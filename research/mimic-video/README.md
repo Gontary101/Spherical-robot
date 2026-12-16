@@ -11,7 +11,8 @@ Files here:
 |---|---|
 | `mimic-video-perf-generalization.patch` | `git am`-able patch against mimic-video `a38dbfe` (7 files, +370/−24) |
 | `tests/test_decoder.py`, `tests/harness.py` | CPU checks of the patched decoder against the original file (TransformerEngine/flash-attn stubbed with plain PyTorch) |
-| `tests/flops.py` | analytic FLOP budget per action chunk |
+| `tests/flops.py`, `tests/vae_flops.py` | analytic FLOP budget per action chunk; measured VAE encode FLOPs |
+| `ARCHITECTURE.md` | whole-system architecture, world-model acceleration with ~no retraining, looped decoder study |
 
 **What was verified and what was not.** No GPU was available, so I did not measure wall-clock speedups on
 GPU and ran no LIBERO or SIMPLER rollouts.
@@ -27,18 +28,22 @@ GPU and ran no LIBERO or SIMPLER rollouts.
 
 ## 1. Where the time goes
 
-One action chunk with the released LIBERO setup costs about 152 TFLOP. That setup is τ_v = 1
+One action chunk with the released LIBERO setup costs about 160 TFLOP. That setup is τ_v = 1
 (`stop_after_step=0`), video layer 20, 10 action flow steps, 480×640 input, and 16 latent frames, which
-gives **19,200 context tokens**. Of those 152 TFLOP, 70% is the video backbone and 26% the action decoder.
+gives **19,200 context tokens**. Of those 160 TFLOP, 67% is the video backbone, 25% the action decoder and
+5% the VAE encode of the observation frames. (The VAE was added after the first version of this report.)
 
 ```
-variant                                                  T5   video  decoder   total  speedup  (TFLOP)
-released (tau_v=1, layer 20, 10 action steps)           4.8   107.2    40.24   152.2     1.0x
-+ cache cross-attn K/V across flow steps [exact]        4.8   107.2     5.45   117.5     1.3x
-+ cache T5 prompt embedding [exact]                     0.0   107.2     5.45   112.6     1.4x
-+ 4 action flow steps                                   0.0   107.2     4.50   111.7     1.4x
-+ video horizon 16 -> 6 latent frames [retrain]         0.0    26.1     1.80    27.9     5.5x
-+ decoder reads 2x2-pooled context [retrain]            0.0    26.1     0.58    26.7     5.7x
+variant                                                VAE     T5   video  decoder   total  speedup  (TFLOP)
+released (tau_v=1, layer 20, 10 action steps)          8.3    4.8   107.2    40.24   160.5     1.0x
++ cache cross-attn K/V across flow steps [exact]       8.3    4.8   107.2     5.45   125.7     1.3x
++ cache T5 prompt embedding [exact]                    8.3    0.0   107.2     5.45   120.9     1.3x
++ 4 action flow steps                                  8.3    0.0   107.2     4.50   120.0     1.3x
++ video horizon 16 -> 6 latent frames [retrain]        8.3    0.0    26.1     1.80    36.2     4.4x
++ decoder reads 2x2-pooled context [retrain]           8.3    0.0    26.1     0.58    34.9     4.6x
+
+video backbone split at 19200 tokens: self-attention 57%, linear layers 43%
+future (noise) tokens: 87.5% of backbone tokens at tau_v=1
 
 decoder alone: 40.2 -> 5.45 TFLOP (7.4x) with exact K/V caching; 8.9x with 4 steps
 K/V share of original decoder FLOPs: 96.1%
@@ -47,10 +52,10 @@ K/V share of original decoder FLOPs: 96.1%
 **Bottom line on "10×".**
 - **The action transformer itself:** 7.4× fewer FLOPs, exactly, with no retraining (in the patch). About 9×
   with 4 flow steps (quality needs checking).
-- **The whole policy:** the exact fixes give only 1.4×, because the video backbone dominates. 10× per chunk
+- **The whole policy:** the exact fixes give only 1.3×, because the video backbone dominates. 10× per chunk
   needs the *[retrain]* items in §4. The largest is shrinking the generated video from 12.2 s to the ~3 s
-  the action chunk actually uses (5.5× in FLOPs). FP8 on the video DiT (TransformerEngine is already a
-  dependency) and real-time chunking would supply the rest.
+  the action chunk actually uses (4.4× in FLOPs once the VAE encode is counted). 8-bit attention, FP8 GEMMs
+  and real-time chunking would supply the rest; see [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ---
 
@@ -112,8 +117,10 @@ Optionally also try 2×2 pooling of the context before the decoder's K/V project
 - **Flow steps.** The decoder acts as an inverse-dynamics model given a video plan, so the action posterior
   is narrow. Sweep `num_action_denoising_steps` (new argument) over 10/6/4/2 on the current checkpoint.
   This needs no retraining.
-- **FP8 for the video DiT.** Use TE `fp8_autocast`; it is already a dependency. This roughly halves the
-  dominant GEMM time on H100/Blackwell. Validate feature drift at layer 20.
+- **FP8 for the video DiT.** The DiT's projections are plain `nn.Linear`, so TransformerEngine's
+  `fp8_autocast` does *not* apply. Use torchao's inference FP8
+  (`quantize_(model, Float8DynamicActivationFloat8WeightConfig())`) on H100/Blackwell. Validate feature
+  drift at layer 20 (see `ARCHITECTURE.md`).
 - **Real-time chunking** (Black et al. 2025, async inpainting of the next chunk). The policy currently
   predicts 60 actions, executes 5 and discards 55. Running the next query while the current chunk executes
   removes the stall.

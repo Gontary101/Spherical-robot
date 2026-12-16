@@ -12,6 +12,8 @@ def decoder(N, steps=10, S=61, D=1024, Dc=2048, L=24, cached=False):
     return (kv if cached else kv * steps) + steps * per_step
 
 T5 = 2 * 4.7e9 * 512                      # T5-XXL encoder (~4.7B params), 512 tokens, if re-encoded per chunk
+VAE = 8.26e12                             # Wan-style causal VAE encode of the 5 obs frames at 480x640
+                                          # (measured with torch FlopCounterMode on the meta device, tests/vae_flops.py)
 
 lat = lambda T, h=30, w=40: T * h * w
 N16 = lat(16)                             # 19,200 tokens: 16 latent frames of 30x40 patches
@@ -27,10 +29,15 @@ rows = [
 ]
 base = sum(rows[0][1:])
 print(f"context tokens: {N16} (released) / {N6} (6 latent frames)")
-print(f"{'variant':52s} {'T5':>6s} {'video':>7s} {'decoder':>8s} {'total':>7s} {'speedup':>8s}  (TFLOP)")
+base += VAE
+print(f"{'variant':52s} {'VAE':>5s} {'T5':>6s} {'video':>7s} {'decoder':>8s} {'total':>7s} {'speedup':>8s}  (TFLOP)")
 for name, t5, v, dcd in rows:
-    tot = t5 + v + dcd
-    print(f"{name:52s} {t5/1e12:6.1f} {v/1e12:7.1f} {dcd/1e12:8.2f} {tot/1e12:7.1f} {base/tot:7.1f}x")
+    tot = VAE + t5 + v + dcd
+    print(f"{name:52s} {VAE/1e12:5.1f} {t5/1e12:6.1f} {v/1e12:7.1f} {dcd/1e12:8.2f} {tot/1e12:7.1f} {base/tot:7.1f}x")
+attn = 4 * N16 * N16 * 2048
+lin = 2 * 14 * 2048 * 2048 * N16
+print(f"\nvideo backbone split at {N16} tokens: self-attention {attn/(attn+lin):.0%}, linear layers {lin/(attn+lin):.0%}")
+print(f"future (noise) tokens: {14/16:.1%} of backbone tokens at tau_v=1")
 print(f"\ndecoder alone: {decoder(N16)/1e12:.1f} -> {decoder(N16, cached=True)/1e12:.2f} TFLOP "
       f"({decoder(N16)/decoder(N16, cached=True):.1f}x) with exact K/V caching; "
       f"{decoder(N16)/decoder(N16, steps=4, cached=True):.1f}x with 4 steps")

@@ -1,7 +1,7 @@
 From e0cf9facfe0a8dbb828a26e8b31a5015969e4c2f Mon Sep 17 00:00:00 2001
 From: analysis <noreply@example.com>
 Date: Wed, 16 Dec 2026 09:15:47 +0000
-Subject: [PATCH] Action decoder: exact K/V caching, prompt caching,
+Subject: [PATCH 1/2] Action decoder: exact K/V caching, prompt caching,
  multi-sample training, deploy-matched video noise, context RoPE (opt-in), bug
  fixes
 
@@ -760,6 +760,59 @@ index a97024c..7f3b4f8 100644
 +        time = time + dt
  
          return x_t.to(prev_xt_dtype), time.to(prev_time_dtype)
+-- 
+2.43.0
+
+
+From 1e6d265a28783fc57935a3d97bb9d122a4dde0a3 Mon Sep 17 00:00:00 2001
+From: analysis <noreply@example.com>
+Date: Wed, 16 Dec 2026 09:55:40 +0000
+Subject: [PATCH 2/2] Opt-in 8-bit attention (SageAttention) for the video
+ backbone via MIMIC_VIDEO_ATTN=sage
+
+---
+ model/cosmos_predict2/module/attention.py | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/model/cosmos_predict2/module/attention.py b/model/cosmos_predict2/module/attention.py
+index 5c30146..c386417 100644
+--- a/model/cosmos_predict2/module/attention.py
++++ b/model/cosmos_predict2/module/attention.py
+@@ -56,6 +56,7 @@
+ # |----------------|-------|
+ #
+ 
++import os
+ from functools import partial
+ 
+ import torch
+@@ -68,6 +69,15 @@ try:
+ except ModuleNotFoundError:
+     FLASH_ATTN_3_AVAILABLE = False
+ 
++# Opt-in, training-free 8-bit attention (SageAttention, https://github.com/thu-ml/SageAttention) for the
++# video backbone. At 19.2k tokens self-attention is ~56% of the backbone's FLOPs. Off by default; enable
++# with MIMIC_VIDEO_ATTN=sage and check layer-20 feature / action drift before deploying (see
++# research notes). Not exercised in CI: needs a CUDA GPU and the `sageattention` package.
++_ATTN_IMPL = os.environ.get("MIMIC_VIDEO_ATTN", "").lower()
++_sageattn = None
++if _ATTN_IMPL == "sage":
++    from sageattention import sageattn as _sageattn
++
+ 
+ def get_device_cc(device) -> int:
+     """
+@@ -112,6 +122,10 @@ def attention(
+     if q_scale is not None:
+         q = q * q_scale
+ 
++    if _sageattn is not None and is_half and q.is_cuda and dropout_p == 0.0:
++        # inputs are [B, S, H, D] ("NHD"), same layout as the flash-attn path returns
++        return _sageattn(q, k, v, tensor_layout="NHD", is_causal=causal, sm_scale=softmax_scale)
++
+     # If Flash Attention 3 is installed, and the user's running on a Hopper GPU (compute capability
+     # 9.0, or SM90), use Flash Attention 3.
+     if compute_cap == 90 and FLASH_ATTN_3_AVAILABLE and is_half:
 -- 
 2.43.0
 
