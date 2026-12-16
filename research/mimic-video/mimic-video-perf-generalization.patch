@@ -1,0 +1,765 @@
+From e0cf9facfe0a8dbb828a26e8b31a5015969e4c2f Mon Sep 17 00:00:00 2001
+From: analysis <noreply@example.com>
+Date: Wed, 16 Dec 2026 09:15:47 +0000
+Subject: [PATCH] Action decoder: exact K/V caching, prompt caching,
+ multi-sample training, deploy-matched video noise, context RoPE (opt-in), bug
+ fixes
+
+---
+ .../cosmos_predict2/models/text2image_dit.py  |  12 +-
+ .../models/world2action_dit.py                | 268 +++++++++++++++++-
+ .../models/world2action_model.py              |  64 ++++-
+ .../pipelines/video2world2action.py           |  14 +
+ .../pipelines/video2world2action_gtvid.py     |   1 +
+ .../cosmos_predict2/pipelines/world2action.py |  29 +-
+ .../schedulers/beta_scheduler.py              |   6 +-
+ 7 files changed, 370 insertions(+), 24 deletions(-)
+
+diff --git a/model/cosmos_predict2/models/text2image_dit.py b/model/cosmos_predict2/models/text2image_dit.py
+index fd3e1c8..6351b03 100644
+--- a/model/cosmos_predict2/models/text2image_dit.py
++++ b/model/cosmos_predict2/models/text2image_dit.py
+@@ -1501,8 +1501,16 @@ class MiniTrainDIT(WeightTrainingStat):
+             "extra_per_block_pos_emb": extra_pos_emb_B_T_H_W_D_or_T_H_W_B_D,
+         }
+         hidden_states = []
++
++        def _record(idx: int, x: torch.Tensor) -> None:
++            # Only copy the layer that is asked for (the action decoder uses a single layer); the other
++            # entries are placeholders so that `hidden_states[idx]` indexing is unchanged. Copying every
++            # layer cost ~80 MB of extra HBM traffic and memory per layer at 19k tokens.
++            keep = return_only_hidden_states_up_to == float("inf") or idx == return_only_hidden_states_up_to
++            hidden_states.append(x.detach().clone() if keep else None)
++
+         if return_hidden_states:
+-            hidden_states.append(x_B_T_H_W_D.detach().clone())
++            _record(0, x_B_T_H_W_D)
+ 
+         for i, block in enumerate(blocks, 1):
+             if return_hidden_states and i > return_only_hidden_states_up_to:
+@@ -1515,7 +1523,7 @@ class MiniTrainDIT(WeightTrainingStat):
+                 **block_kwargs,
+             )
+             if return_hidden_states:
+-                hidden_states.append(x_B_T_H_W_D.detach().clone())
++                _record(i, x_B_T_H_W_D)
+ 
+         x_B_T_H_W_O = self.final_layer(x_B_T_H_W_D, t_embedding_B_T_D, adaln_lora_B_T_3D=adaln_lora_B_T_3D)
+         x_B_C_Tt_Hp_Wp = self.unpatchify(x_B_T_H_W_O)
+diff --git a/model/cosmos_predict2/models/world2action_dit.py b/model/cosmos_predict2/models/world2action_dit.py
+index a2deed9..9d935c8 100644
+--- a/model/cosmos_predict2/models/world2action_dit.py
++++ b/model/cosmos_predict2/models/world2action_dit.py
+@@ -328,19 +328,64 @@ class Attention(nn.Module):
+         result = rearrange(result, "b s h d -> b s (h d)")
+         return self.output_dropout(self.output_proj(result))
+ 
++    def compute_kv(
++        self, context: torch.Tensor, key_rope_emb: torch.Tensor | None = None
++    ) -> tuple[torch.Tensor, torch.Tensor]:
++        """Key/value projection of a cross-attention context, including k_norm (and optional key RoPE).
++
++        The context of the action decoder (video model hidden states) is constant over all action flow
++        steps, so the result can be computed once per action chunk and reused (see World2ActionDIT.precompute_cross_kv).
++        """
++        assert not self.is_selfattn, "K/V caching is only meaningful for cross-attention"
++        k = rearrange(self.k_proj(context), "b n (h d) -> b n h d", h=self.n_heads, d=self.head_dim)
++        v = rearrange(self.v_proj(context), "b n (h d) -> b n h d", h=self.n_heads, d=self.head_dim)
++        k = self.k_norm(k)
++        v = self.v_norm(v)
++        if key_rope_emb is not None:
++            k = apply_rotary_pos_emb(k, key_rope_emb, tensor_format=self.qkv_format, fused=True)
++        return k, v
++
+     def forward(
+         self,
+         x: torch.Tensor,
+         context: torch.Tensor | None = None,
+         rope_emb: torch.Tensor | None = None,
++        *,
++        kv: tuple[torch.Tensor, torch.Tensor] | None = None,
++        query_rope_emb: torch.Tensor | None = None,
++        key_rope_emb: torch.Tensor | None = None,
++        num_samples_per_context: int = 1,
+     ) -> torch.Tensor:
+         """
+         Args:
+             x (Tensor): The query tensor of shape [B, Mq, K]
+             context (Optional[Tensor]): The key tensor of shape [B, Mk, K] or use x as context [self attention] if None
++            kv: precomputed (k, v) from `compute_kv` ([Bc, Mk, H, D] each). Replaces `context`.
++            query_rope_emb / key_rope_emb: RoPE for cross-attention queries / keys (context positional encoding).
++            num_samples_per_context: x holds `num_samples_per_context` consecutive samples per context
++                (x batch = Bc * n). Cross-attention is independent per query token, so the n samples are folded
++                into the query sequence and attend to the *same* K/V without duplicating the (large) context.
+         """
+-        q, k, v = self.compute_qkv(x, context, rope_emb=rope_emb)
+-        return self.compute_attention(q, k, v)
++        plain_cross = query_rope_emb is None and key_rope_emb is None and num_samples_per_context == 1
++        if kv is None and (self.is_selfattn or plain_cross):
++            q, k, v = self.compute_qkv(x, context, rope_emb=rope_emb)
++            return self.compute_attention(q, k, v)
++
++        assert not self.is_selfattn
++        if kv is None:
++            kv = self.compute_kv(context, key_rope_emb=key_rope_emb)
++        k, v = kv
++        q = self.q_norm(rearrange(self.q_proj(x), "b s (h d) -> b s h d", h=self.n_heads, d=self.head_dim))
++        if query_rope_emb is not None:
++            q = apply_rotary_pos_emb(q, query_rope_emb, tensor_format=self.qkv_format, fused=True)
++        n = num_samples_per_context
++        if n > 1:
++            q = rearrange(q, "(b n) s h d -> b (n s) h d", n=n)
++        result = self.attn_op(q, k, v)
++        if n > 1:
++            result = rearrange(result, "b (n s) h d -> (b n) s h d", n=n)
++        result = rearrange(result, "b s h d -> b s (h d)")
++        return self.output_dropout(self.output_proj(result))
+ 
+     def set_context_parallel_group(
+         self, process_group: ProcessGroup, ranks: list[int], stream: torch.cuda.Stream
+@@ -483,8 +528,13 @@ class FinalLayer(nn.Module):
+         out_channels: int,
+         use_adaln_lora: bool = False,
+         adaln_lora_dim: int = 256,
++        emb_dim: int | None = None,
+     ):
+         super().__init__()
++        # With AdaLN-LoRA the conditioning embedding is the rank-R pair-timestep feature, not D-dim.
++        # Previously hard-coded to hidden_size, which only works because R == D in all released configs.
++        emb_dim = hidden_size if emb_dim is None else emb_dim
++        self.emb_dim = emb_dim
+         self.layer_norm = nn.LayerNorm(hidden_size, elementwise_affine=False, eps=1e-6)
+         self.linear = nn.Linear(
+             hidden_size,
+@@ -498,13 +548,13 @@ class FinalLayer(nn.Module):
+         if use_adaln_lora:
+             self.adaln_modulation = nn.Sequential(
+                 nn.SiLU(),
+-                nn.Linear(hidden_size, adaln_lora_dim, bias=False),
++                nn.Linear(emb_dim, adaln_lora_dim, bias=False),
+                 nn.Linear(adaln_lora_dim, self.n_adaln_chunks * hidden_size, bias=False),
+             )
+         else:
+             self.adaln_modulation = nn.Sequential(
+                 nn.SiLU(),
+-                nn.Linear(hidden_size, self.n_adaln_chunks * hidden_size, bias=False),
++                nn.Linear(emb_dim, self.n_adaln_chunks * hidden_size, bias=False),
+             )
+ 
+         self.init_weights()
+@@ -513,7 +563,8 @@ class FinalLayer(nn.Module):
+         std = 1.0 / math.sqrt(self.hidden_size)
+         torch.nn.init.trunc_normal_(self.linear.weight, std=std, a=-3 * std, b=3 * std)
+         if self.use_adaln_lora:
+-            torch.nn.init.trunc_normal_(self.adaln_modulation[1].weight, std=std, a=-3 * std, b=3 * std)
++            std_emb = 1.0 / math.sqrt(self.emb_dim)
++            torch.nn.init.trunc_normal_(self.adaln_modulation[1].weight, std=std_emb, a=-3 * std_emb, b=3 * std_emb)
+             torch.nn.init.zeros_(self.adaln_modulation[2].weight)
+         else:
+             torch.nn.init.zeros_(self.adaln_modulation[1].weight)
+@@ -579,6 +630,7 @@ class Block(nn.Module):
+         use_adaln_lora: bool,
+         adaln_lora_dim: int,
+         backend: str,
++        layer_idx: int | None = None,
+     ):
+         super().__init__()
+         self.x_dim = x_dim
+@@ -607,6 +659,14 @@ class Block(nn.Module):
+         self.layer_norm_mlp = nn.LayerNorm(x_dim, elementwise_affine=False, eps=1e-6)
+         self.mlp = GPT2FeedForward(x_dim, int(x_dim * mlp_ratio))
+ 
++        # index of this block in World2ActionDIT.blocks; selects this block's slice of a precomputed K/V stack.
++        self.layer_idx = layer_idx
++        # Optional RoPE for the cross-attention queries (set by World2ActionDIT when context_rope=True).
++        # Non-persistent: not part of the state dict, so checkpoints stay compatible.
++        self.register_buffer("cross_q_rope", None, persistent=False)
++        # View into World2ActionDIT's static K/V cache, read inside captured CUDA graphs.
++        self.cross_kv_static: torch.Tensor | None = None
++
+         self.use_adaln_lora = use_adaln_lora
+         if self.use_adaln_lora:
+             self.adaln_modulation_cross_attn = nn.Sequential(
+@@ -671,7 +731,25 @@ class Block(nn.Module):
+         rope_emb_L_D: torch.Tensor | None = None,
+         adaln_lora_B_T_3D: torch.Tensor | None = None,
+         extra_per_block_pos_emb: torch.Tensor | None = None,
++        num_samples_per_context: int = 1,
++        cross_k_rope: torch.Tensor | None = None,
+     ) -> torch.Tensor:
++        """
++        `crossattn_emb` is either the (normalized) context [B, N, Dc] or a K/V stack from
++        `World2ActionDIT.precompute_cross_kv` of shape [L, 2, B, N, H, Dh] (passed positionally so that
++        the CUDA-graph helper, which only forwards tensors, can capture it).
++        """
++        if crossattn_emb.ndim == 6:
++            cross_kv = (crossattn_emb[self.layer_idx, 0], crossattn_emb[self.layer_idx, 1])
++            crossattn_ctx = None
++        elif crossattn_emb.ndim == 1:
++            # CUDA-graph path: placeholder argument, K/V live in a static buffer bound by World2ActionDIT
++            cross_kv = (self.cross_kv_static[0], self.cross_kv_static[1])
++            crossattn_ctx = None
++        else:
++            cross_kv = None
++            crossattn_ctx = crossattn_emb
++
+         if extra_per_block_pos_emb is not None:
+             x_B_T_D = x_B_T_D + extra_per_block_pos_emb
+ 
+@@ -711,8 +789,12 @@ class Block(nn.Module):
+             )
+             _result_B_T_D = self.cross_attn(
+                 _normalized_x_B_T_D,
+-                crossattn_emb,
++                crossattn_ctx,
+                 rope_emb=rope_emb_L_D,
++                kv=cross_kv,
++                query_rope_emb=self.cross_q_rope,
++                key_rope_emb=cross_k_rope,
++                num_samples_per_context=num_samples_per_context,
+             )
+             return _result_B_T_D
+ 
+@@ -782,6 +864,13 @@ class World2ActionDIT(nn.Module):
+         adaln_lora_dim: int,
+         pair_timestep_feature_rank: int,
+         sac_config: SACConfig,
++        # --- context positional encoding (opt-in; requires training a new decoder) ---
++        context_rope: bool = False,
++        context_rope_num_obs_tokens: int = 1,
++        context_rope_video_hz: float = 5.0,
++        context_rope_action_hz: float = 20.0,
++        context_rope_num_obs_pixel_frames: int = 5,
++        context_rope_temporal_compression: int = 4,
+     ) -> None:
+         super().__init__()
+         self.max_horizon = max_horizon
+@@ -816,8 +905,9 @@ class World2ActionDIT(nn.Module):
+                     use_adaln_lora=use_adaln_lora,
+                     adaln_lora_dim=adaln_lora_dim,
+                     backend=atten_backend,
++                    layer_idx=i,
+                 )
+-                for _ in range(num_blocks)
++                for i in range(num_blocks)
+             ]
+         )
+ 
+@@ -826,8 +916,22 @@ class World2ActionDIT(nn.Module):
+             out_channels=self.out_channels,
+             use_adaln_lora=self.use_adaln_lora,
+             adaln_lora_dim=self.adaln_lora_dim,
++            emb_dim=pair_timestep_feature_rank if use_adaln_lora else model_channels,
+         )
+ 
++        self.context_rope = context_rope
++        if context_rope:
++            self.context_rope_cfg = dict(
++                num_obs_tokens=context_rope_num_obs_tokens,
++                video_hz=context_rope_video_hz,
++                action_hz=context_rope_action_hz,
++                num_obs_pixel_frames=context_rope_num_obs_pixel_frames,
++                temporal_compression=context_rope_temporal_compression,
++            )
++            q_rope = self._query_rope()
++            for block in self.blocks:
++                block.cross_q_rope = q_rope
++
+         self.t_embedding_norm = te.pytorch.RMSNorm(
+             pair_timestep_feature_rank if use_adaln_lora else model_channels, eps=1e-6
+         )
+@@ -851,6 +955,116 @@ class World2ActionDIT(nn.Module):
+         self.final_layer.init_weights()
+         self.t_embedding_norm.reset_parameters()
+ 
++    # ------------------------------------------------------------------ #
++    # Context positional encoding
++    # ------------------------------------------------------------------ #
++    # The video backbone (Cosmos-Predict2 2B) uses RoPE only (`extra_per_block_abs_pos_emb=False`), so its
++    # hidden states carry no explicit (t, h, w) position, and the original decoder's cross-attention has no
++    # positional encoding either: the decoder sees the ~19k video tokens as an unordered set. With
++    # `context_rope=True` the cross-attention keys get a 3D RoPE (time in video frames, latent row, latent
++    # column) and the queries a time-only RoPE at their own timestamp, so the temporal part of q.k depends
++    # on (t_action - t_frame) -- an inductive bias towards the frames that are aligned with each action --
++    # and the spatial part gives every key an absolute image position.
++    _ROPE_THETA = 10_000.0
++
++    def _rope_split(self) -> tuple[int, int, int]:
++        half = (self.model_channels // self.num_heads) // 2  # number of rotary frequencies per head
++        n_t = half // 2
++        n_h = (half - n_t) // 2
++        n_w = half - n_t - n_h
++        return n_t, n_h, n_w
++
++    @staticmethod
++    def _axis_freqs(n: int) -> torch.Tensor:
++        return 1.0 / (World2ActionDIT._ROPE_THETA ** (torch.arange(n, dtype=torch.float64) / max(n, 1)))
++
++    def _rope_from_angles(self, t: torch.Tensor, h: torch.Tensor, w: torch.Tensor) -> torch.Tensor:
++        """t, h, w: [S] positions -> RoPE freqs [S, 1, 1, head_dim] in TE's non-interleaved layout."""
++        n_t, n_h, n_w = self._rope_split()
++        ang = torch.cat(
++            (
++                t[:, None] * self._axis_freqs(n_t)[None],
++                h[:, None] * self._axis_freqs(n_h)[None],
++                w[:, None] * self._axis_freqs(n_w)[None],
++            ),
++            dim=-1,
++        )
++        return torch.cat((ang, ang), dim=-1)[:, None, None, :].float()
++
++    def _query_rope(self, device: torch.device | str = "cpu") -> torch.Tensor:
++        cfg = self.context_rope_cfg
++        ho = cfg["num_obs_tokens"]
++        ha = self.max_horizon - ho
++        # time in units of video frames, 0 == the most recent observation frame
++        t_obs = torch.zeros(ho, dtype=torch.float64)
++        t_act = (torch.arange(1, ha + 1, dtype=torch.float64)) * cfg["video_hz"] / cfg["action_hz"]
++        t = torch.cat((t_obs, t_act))
++        zeros = torch.zeros_like(t)  # queries have no spatial position: identity rotation on h/w dims
++        return self._rope_from_angles(t, zeros, zeros).to(device)
++
++    def _key_rope(self, T: int, H: int, W: int, device: torch.device) -> torch.Tensor:
++        cfg = self.context_rope_cfg
++        c = cfg["temporal_compression"]
++        # causal video VAE: latent 0 <-> pixel frame 0, latent j>0 <-> pixel frames c*j-c+1 .. c*j (use the center)
++        j = torch.arange(T, dtype=torch.float64)
++        pix = torch.where(j == 0, torch.zeros_like(j), c * j - (c - 1) / 2.0)
++        t = pix - (cfg["num_obs_pixel_frames"] - 1)
++        tt, hh, ww = torch.meshgrid(t, torch.arange(H, dtype=torch.float64), torch.arange(W, dtype=torch.float64), indexing="ij")
++        return self._rope_from_angles(tt.flatten(), hh.flatten(), ww.flatten()).to(device)
++
++    def _ensure_query_rope(self, device: torch.device) -> None:
++        for block in self.blocks:
++            blk = getattr(block, "_checkpoint_wrapped_module", block)
++            q = blk.cross_q_rope
++            if q is None or q.device != device or q.is_meta:
++                blk.cross_q_rope = self._query_rope(device)
++
++    # ------------------------------------------------------------------ #
++    # Cross-attention K/V caching
++    # ------------------------------------------------------------------ #
++    @torch.no_grad()
++    def precompute_cross_kv(
++        self, crossattn_emb: torch.Tensor, context_thw: tuple[int, int, int] | None = None
++    ) -> torch.Tensor:
++        """Project the video context to per-block keys/values once per action chunk.
++
++        The context is identical for every action flow step, but the original forward re-normalized it and
++        re-ran all 2 x num_blocks K/V projections (~19k tokens x 2048 -> 1024 each) at every step: ~3.9 TFLOP per
++        step for the released config, i.e. >95% of the decoder's FLOPs. Returns a [L, 2, B, N, H, Dh] stack
++        that can be passed as `cross_kv` to `forward` (exact; no retraining needed).
++        """
++        return self._compute_cross_kv(crossattn_emb, context_thw)
++
++    def _compute_cross_kv(
++        self, crossattn_emb: torch.Tensor, context_thw: tuple[int, int, int] | None = None
++    ) -> torch.Tensor:
++        ctx = self.ctx_norm(crossattn_emb)
++        key_rope = None
++        if self.context_rope:
++            assert context_thw is not None, "context_rope=True needs the (T, H, W) grid of the context"
++            key_rope = self._key_rope(*context_thw, device=ctx.device)
++        ks, vs = [], []
++        for block in self.blocks:
++            blk = getattr(block, "_checkpoint_wrapped_module", block)
++            k, v = blk.cross_attn.compute_kv(ctx, key_rope_emb=key_rope)
++            ks.append(k)
++            vs.append(v)
++        return torch.stack((torch.stack(ks), torch.stack(vs)), dim=1).contiguous()
++
++    def _bind_static_cross_kv(self, cross_kv: torch.Tensor) -> torch.Tensor:
++        static = getattr(self, "_cross_kv_static", None)
++        if static is None or static.shape != cross_kv.shape or static.dtype != cross_kv.dtype:
++            static = torch.empty_like(cross_kv)
++            self._cross_kv_static = static
++            self._cross_kv_token = torch.zeros(1, device=cross_kv.device, dtype=cross_kv.dtype)
++            self.cuda_graphs.clear()  # captured graphs point at the old buffer
++            for block in self.blocks:
++                blk = getattr(block, "_checkpoint_wrapped_module", block)
++                blk.cross_kv_static = static[blk.layer_idx]
++        if static.data_ptr() != cross_kv.data_ptr():
++            static.copy_(cross_kv)
++        return self._cross_kv_token
++
+     def prepare_embedded_sequence(
+         self,
+         state_B_HO_O: torch.Tensor,
+@@ -874,21 +1088,46 @@ class World2ActionDIT(nn.Module):
+         xt_B_HA_A: torch.Tensor,
+         timesteps_B_T: torch.Tensor,
+         context_timesteps_B_1: torch.Tensor,
+-        crossattn_emb: torch.Tensor,
++        crossattn_emb: torch.Tensor | None,
+         *,
+         obs_dropout: float,
+         use_cuda_graphs: bool = False,
+         return_hidden_states: bool = False,
++        cross_kv: torch.Tensor | None = None,
++        context_thw: tuple[int, int, int] | None = None,
++        num_samples_per_context: int = 1,
+     ) -> torch.Tensor | list[torch.Tensor] | tuple[torch.Tensor, list[torch.Tensor]]:
+         """
+         Args:
+-            x: (B, C, T, H, W) tensor of spatial-temp inputs
+-            timesteps: (B, ) tensor of timesteps
+-            crossattn_emb: (B, N, D) tensor of cross-attention embeddings
++            state_B_HO_O / xt_B_HA_A / timesteps_B_T: batch B * num_samples_per_context
++            context_timesteps_B_1: batch B * num_samples_per_context
++            crossattn_emb: (B, N, D) video context; ignored if `cross_kv` is given
++            cross_kv: output of `precompute_cross_kv` (reused across flow steps)
++            context_thw: (T, H, W) grid of the context tokens (needed for context_rope)
++            num_samples_per_context: number of action samples (different noise / flow time) per context;
++                consecutive groups of this size in the action batch share one context entry.
+         """
+         assert not (self.training and use_cuda_graphs), "CUDA Graphs are supported only for inference"
+         x_B_T_D = self.prepare_embedded_sequence(state_B_HO_O, xt_B_HA_A, obs_dropout=obs_dropout)
+-        crossattn_emb = self.ctx_norm(crossattn_emb)
++        if self.context_rope:
++            assert state_B_HO_O.shape[1] == self.context_rope_cfg["num_obs_tokens"]
++            self._ensure_query_rope(x_B_T_D.device)
++        key_rope = None
++        if use_cuda_graphs:
++            if cross_kv is None:
++                cross_kv = self._compute_cross_kv(crossattn_emb, context_thw)
++            # Graph-captured blocks copy every tensor argument into per-block static inputs, which would mean
++            # one copy of the ~2 GB K/V stack per block. Instead keep one static K/V buffer that blocks read.
++            crossattn_emb = self._bind_static_cross_kv(cross_kv)
++        elif cross_kv is not None:
++            crossattn_emb = cross_kv  # [L, 2, B, N, H, Dh], reused across flow steps
++        else:
++            # Training / eager path: each block projects the normalized context itself (no stacked copy);
++            # with num_samples_per_context > 1 this is done once per context, not once per sample.
++            crossattn_emb = self.ctx_norm(crossattn_emb)
++            if self.context_rope:
++                assert context_thw is not None, "context_rope=True needs the (T, H, W) grid of the context"
++                key_rope = self._key_rope(*context_thw, device=crossattn_emb.device)
+ 
+         t_embedding_B_T_DorR, adaln_lora_B_T_3D = self.t_embedder(timesteps_B_T, context_timesteps_B_1)
+         t_embedding_B_T_DorR = self.t_embedding_norm(t_embedding_B_T_DorR)
+@@ -913,6 +1152,11 @@ class World2ActionDIT(nn.Module):
+             "adaln_lora_B_T_3D": adaln_lora_B_T_3D,
+             "extra_per_block_pos_emb": None,
+         }
++        if num_samples_per_context != 1:
++            assert not use_cuda_graphs
++            block_kwargs["num_samples_per_context"] = num_samples_per_context
++        if key_rope is not None:
++            block_kwargs["cross_k_rope"] = key_rope
+         hidden_states = []
+         for block in blocks:
+             x_B_T_D = block(
+diff --git a/model/cosmos_predict2/models/world2action_model.py b/model/cosmos_predict2/models/world2action_model.py
+index fb8397c..3c0c9e1 100644
+--- a/model/cosmos_predict2/models/world2action_model.py
++++ b/model/cosmos_predict2/models/world2action_model.py
+@@ -68,6 +68,18 @@ class World2ActionModelConfig:
+     fsdp_shard_size: int  # 0 means not using fsdp, -1 means set to world size
+     data_config: DictConfig
+ 
++    # Number of (action noise, action flow time) samples per frozen-video-backbone forward. The backbone
++    # forward (~21 layers over ~19k tokens) dominates the cost of a training step, and the decoder shares one
++    # set of context K/V across the samples, so K > 1 multiplies action supervision per second at small cost
++    # (same idea as MAR's diffusion_batch_mul). 1 == original behaviour.
++    num_action_samples_per_video: int = 1
++    # Probability of training at exactly the deployment video noise level (sigma_max, i.e. tau_v = 1,
++    # `stop_after_step=0`). With the pretraining sigma distribution alone (log-normal around sigma~4 plus 5%
++    # log-uniform in [200, 1e5]) the deployment point sigma=80 is almost never seen during training.
++    # 0.0 == original behaviour.
++    video_sigma_deploy_prob: float = 0.0
++    video_sigma_deploy_value: float | None = None  # None -> the video scheduler's sigma_max
++
+ 
+ def _dp_mean(x: torch.Tensor) -> torch.Tensor:
+     if dist.is_available() and dist.is_initialized():
+@@ -275,6 +287,8 @@ class World2ActionModel(ImaginaireModel):
+         crossattn_emb: torch.Tensor,
+         video_sigma_B_1: torch.Tensor,
+         state_B_HO_O: torch.Tensor,
++        context_thw: tuple[int, int, int] | None = None,
++        num_samples_per_context: int = 1,
+     ) -> tuple[dict, torch.Tensor]:
+         """
+         Compute loss given epsilon and t
+@@ -303,6 +317,8 @@ class World2ActionModel(ImaginaireModel):
+             video_sigma_B_1,
+             obs_dropout=0.2,
+             return_hidden_states=False,
++            context_thw=context_thw,
++            num_samples_per_context=num_samples_per_context,
+         ).float()
+         loss = F.mse_loss(vt_B_HA_A, ut_B_HA_A, reduction=self.loss_reduce) * self.loss_scale
+ 
+@@ -324,7 +340,8 @@ class World2ActionModel(ImaginaireModel):
+         self,
+         data_batch: dict,
+         video_sigma_B_1: torch.Tensor | None = None,
+-    ) -> tuple[torch.Tensor, torch.Tensor]:
++        return_thw: bool = False,
++    ) -> tuple[torch.Tensor, torch.Tensor] | tuple[torch.Tensor, torch.Tensor, tuple[int, int, int]]:
+         video_B_C_T_H_W, condition = self.video2world_pipe.get_mimic_data_and_condition(data_batch)
+ 
+         video_epsilon_B_C_T_H_W = torch.randn(video_B_C_T_H_W.size(), **self.tensor_kwargs)
+@@ -332,8 +349,22 @@ class World2ActionModel(ImaginaireModel):
+         if video_sigma_B_1 is None:
+             video_sigma_B_1 = self.draw_video_sigma(video_B_C_T_H_W.size(), condition)
+ 
++        noisy_input = video_B_C_T_H_W + video_epsilon_B_C_T_H_W * rearrange(video_sigma_B_1, "b t -> b 1 t 1 1")
++        if self.config.video_sigma_deploy_prob > 0.0:
++            # At deployment (tau_v = 1, stop_after_step=0) the future latents are *pure* noise
++            # (`x_sigma_max = randn * sigma_max` in generate_video): no ground-truth future leaks into the
++            # backbone features. Reproduce that exactly for the deployment samples; otherwise the decoder learns
++            # to read the (noised) ground-truth future, which never exists at test time. Conditioning frames are
++            # unaffected: FRAME_REPLACE re-inserts them from condition.gt_frames inside denoise().
++            pure = (video_sigma_B_1 == self._deploy_sigma()).flatten()
++            noisy_input = torch.where(
++                rearrange(pure, "b -> b 1 1 1 1"),
++                video_epsilon_B_C_T_H_W * rearrange(video_sigma_B_1, "b t -> b 1 t 1 1"),
++                noisy_input,
++            )
++
+         world_pred = self.video2world_pipe.denoise(
+-            video_B_C_T_H_W + video_epsilon_B_C_T_H_W * rearrange(video_sigma_B_1, "b t -> b 1 t 1 1"),
++            noisy_input,
+             video_sigma_B_1,
+             condition,
+             use_cuda_graphs=False,
+@@ -349,13 +380,20 @@ class World2ActionModel(ImaginaireModel):
+         B, T, H, W, D = crossattn_emb.shape
+         crossattn_emb = crossattn_emb.reshape(B, T * H * W, D)
+ 
++        if return_thw:
++            return crossattn_emb, video_sigma_B_1, (T, H, W)
+         return crossattn_emb, video_sigma_B_1
+ 
+     def predict(self, data_batch: dict, video_sigma_B_1: torch.Tensor) -> torch.Tensor:
+-        crossattn_emb, video_sigma_B_1 = self.get_crossattn_emb(data_batch, video_sigma_B_1)
++        crossattn_emb, video_sigma_B_1, thw = self.get_crossattn_emb(data_batch, video_sigma_B_1, return_thw=True)
+         state_B_HO_O = data_batch["obs/lowdim_concat"]
+ 
+-        return self.pipe(state_B_HO_O, crossattn_emb, video_sigma_B_1)
++        return self.pipe(state_B_HO_O, crossattn_emb, video_sigma_B_1, context_thw=thw)
++
++    def _deploy_sigma(self) -> float:
++        if self.config.video_sigma_deploy_value is not None:
++            return float(self.config.video_sigma_deploy_value)
++        return float(self.video2world_pipe.scheduler.config.sigma_max)
+ 
+     def draw_video_sigma(self, x0_size: torch.Size, condition: Any) -> tuple[torch.Tensor, torch.Tensor]:
+         batch_size = x0_size[0]
+@@ -376,6 +414,11 @@ class World2ActionModel(ImaginaireModel):
+                 + LOG_200
+             )
+             sigma_B_1 = torch.where(mask, log_new_sigma.exp(), sigma_B_1)
++        p_deploy = self.config.video_sigma_deploy_prob
++        if p_deploy > 0.0:
++            deploy_sigma = self._deploy_sigma()
++            deploy_mask = torch.rand(sigma_B_1.shape, device=sigma_B_1.device) < p_deploy
++            sigma_B_1 = torch.where(deploy_mask, torch.full_like(sigma_B_1, deploy_sigma), sigma_B_1)
+         return sigma_B_1
+ 
+     def training_step(self, data_batch: dict, iteration: int) -> tuple[dict, torch.Tensor]:
+@@ -387,7 +430,7 @@ class World2ActionModel(ImaginaireModel):
+         if "obs/lowdim_concat" not in data_batch:
+             data_batch["obs/lowdim_concat"] = torch.empty((B, 0, A), **self.tensor_kwargs)
+ 
+-        crossattn_emb, video_sigma_B_1 = self.get_crossattn_emb(data_batch)
++        crossattn_emb, video_sigma_B_1, thw = self.get_crossattn_emb(data_batch, return_thw=True)
+ 
+         normalised_data_batch: dict = self.pipe.normalizer(data_batch, strict=False)
+ 
+@@ -395,6 +438,14 @@ class World2ActionModel(ImaginaireModel):
+ 
+         state_B_HO_O = normalised_data_batch["obs/lowdim_concat"]
+ 
++        K = self.config.num_action_samples_per_video
++        if K > 1:
++            # K independent (noise, flow time) draws per video context; the decoder folds them into the
++            # cross-attention query axis so the context K/V are projected once (see Attention.forward).
++            x0_B_HA_A = x0_B_HA_A.repeat_interleave(K, dim=0)
++            state_B_HO_O = state_B_HO_O.repeat_interleave(K, dim=0)
++            video_sigma_B_1 = video_sigma_B_1.repeat_interleave(K, dim=0)
++
+         t_B_HA_1, epsilon_B_HA_A = self.draw_training_t_and_epsilon(x0_B_HA_A.size())
+ 
+         output_batch, loss = self.compute_loss_with_epsilon_and_t(
+@@ -404,6 +455,8 @@ class World2ActionModel(ImaginaireModel):
+             crossattn_emb,
+             video_sigma_B_1,
+             state_B_HO_O,
++            context_thw=thw,
++            num_samples_per_context=K,
+         )
+ 
+         return output_batch, loss
+@@ -476,6 +529,7 @@ class World2ActionModel(ImaginaireModel):
+                 context_timesteps_B_1=video_sigma_B_1,
+                 seed=0,
+                 use_cuda_graphs=False,
++                context_thw=tuple(hidden_state_shape[1:4]),
+             )
+ 
+             mses_genvid = {
+diff --git a/model/cosmos_predict2/pipelines/video2world2action.py b/model/cosmos_predict2/pipelines/video2world2action.py
+index 0045982..3d39991 100644
+--- a/model/cosmos_predict2/pipelines/video2world2action.py
++++ b/model/cosmos_predict2/pipelines/video2world2action.py
+@@ -15,6 +15,9 @@ class Video2World2ActionPipeline(nn.Module):
+ 
+         self.video2world_pipeline = video2world_pipeline
+         self.world2action_pipeline = world2action_pipeline
++        # The task instruction is constant over an episode, but the eval loops pass the raw string on every
++        # policy query, which re-ran the T5 text encoder (~5 TFLOP for 512 tokens) per action chunk.
++        self._prompt_embedding_cache: dict[str, torch.Tensor] = {}
+ 
+     def apply_fsdp(self, dp_mesh: DeviceMesh) -> None:
+         self.video2world_pipeline.apply_fsdp(dp_mesh)
+@@ -34,6 +37,7 @@ class Video2World2ActionPipeline(nn.Module):
+         stop_after_step: int | None = None,
+         seed: int = 0,
+         use_cuda_graphs: bool = False,
++        num_action_denoising_steps: int | None = None,
+     ) -> torch.Tensor:
+         if self.video2world_pipeline.text_guardrail_runner is not None:
+             from cosmos_predict2.auxiliary.guardrail.common import presets as guardrail_presets
+@@ -45,6 +49,14 @@ class Video2World2ActionPipeline(nn.Module):
+         T = input_vid.shape[2]
+         assert T in {1, 5}
+ 
++        if prompt_embedding is None:
++            prompt_embedding = self._prompt_embedding_cache.get(prompt)
++            if prompt_embedding is None:
++                prompt_embedding = self.video2world_pipeline.encode_prompt(prompt).to(
++                    dtype=self.video2world_pipeline.torch_dtype
++                )
++                self._prompt_embedding_cache[prompt] = prompt_embedding
++
+         crossattn_emb, video_sigma = self.video2world_pipeline.generate_video(
+             vid_input=input_vid,
+             is_video_embedding=False,
+@@ -68,4 +80,6 @@ class Video2World2ActionPipeline(nn.Module):
+             context_timesteps_B_1=video_sigma.unsqueeze(1),
+             seed=seed,
+             use_cuda_graphs=use_cuda_graphs,
++            context_thw=tuple(hidden_state_shape[1:4]),
++            num_denoising_steps=num_action_denoising_steps,
+         )
+diff --git a/model/cosmos_predict2/pipelines/video2world2action_gtvid.py b/model/cosmos_predict2/pipelines/video2world2action_gtvid.py
+index 33dff49..e228601 100644
+--- a/model/cosmos_predict2/pipelines/video2world2action_gtvid.py
++++ b/model/cosmos_predict2/pipelines/video2world2action_gtvid.py
+@@ -80,4 +80,5 @@ class Video2World2ActionPipeline(nn.Module):
+             context_timesteps_B_1=video_sigma_B_1,
+             seed=seed,
+             use_cuda_graphs=use_cuda_graphs,
++            context_thw=tuple(hidden_state_shape[1:4]),
+         )
+diff --git a/model/cosmos_predict2/pipelines/world2action.py b/model/cosmos_predict2/pipelines/world2action.py
+index 8db6aa0..46aac45 100644
+--- a/model/cosmos_predict2/pipelines/world2action.py
++++ b/model/cosmos_predict2/pipelines/world2action.py
+@@ -49,6 +49,9 @@ class World2ActionPipeline(BasePipeline):
+         self.ema_dit: torch.nn.Module
+         self.scheduler: BetaScheduler
+         self.model_names = ["dit"]
++        # Only assigned in from_config when EMA is enabled, but read unconditionally (`if self.dit_ema:`) in
++        # apply_fsdp and in World2ActionModel's LoRA path -> AttributeError with EMA disabled.
++        self.dit_ema = None
+         self.use_unified_sequence_parallel = False
+         self.normalizer = StaticBatchNormalizer()
+ 
+@@ -153,6 +156,9 @@ class World2ActionPipeline(BasePipeline):
+         obs_dropout: float,
+         use_cuda_graphs: bool = False,
+         return_hidden_states: bool = False,
++        cross_kv: torch.Tensor | None = None,
++        context_thw: tuple[int, int, int] | None = None,
++        num_samples_per_context: int = 1,
+     ) -> torch.Tensor | tuple[torch.Tensor, list[torch.Tensor]]:
+         """
+         Performs denoising on the input noise data, and condition
+@@ -179,10 +185,13 @@ class World2ActionPipeline(BasePipeline):
+             xt_B_HA_A=xt_B_HA_A.to(**self.tensor_kwargs),
+             timesteps_B_T=timesteps_B_T_1.squeeze(2),
+             context_timesteps_B_1=context_timesteps_B_1,
+-            crossattn_emb=crossattn_emb.to(**self.tensor_kwargs),
++            crossattn_emb=None if crossattn_emb is None else crossattn_emb.to(**self.tensor_kwargs),
+             obs_dropout=obs_dropout,
+             use_cuda_graphs=use_cuda_graphs,
+             return_hidden_states=return_hidden_states,
++            cross_kv=cross_kv,
++            context_thw=context_thw,
++            num_samples_per_context=num_samples_per_context,
+         )  # vt_pred_B_HA_A[, hidden_states]
+         if return_hidden_states:
+             vt_pred_B_T_A, hidden_states = vt_pred_B_T_A
+@@ -202,6 +211,9 @@ class World2ActionPipeline(BasePipeline):
+         context_timesteps_B_1: torch.Tensor,
+         seed: int = 0,
+         use_cuda_graphs: bool = False,
++        context_thw: tuple[int, int, int] | None = None,
++        num_denoising_steps: int | None = None,
++        cache_cross_kv: bool = True,
+     ) -> torch.Tensor:
+         B, HO, _O = state_B_HO_O.shape
+         T = self.config.net.max_horizon
+@@ -221,20 +233,31 @@ class World2ActionPipeline(BasePipeline):
+             device=self.tensor_kwargs["device"],
+         )
+ 
+-        for _ in range(self.scheduler.num_denoising_steps):
++        # The video context is fixed for the whole action flow: project it to per-block K/V once instead of
++        # once per flow step (exact; >95% of the decoder FLOPs for the released configs).
++        cross_kv = None
++        if cache_cross_kv:
++            cross_kv = self.dit.precompute_cross_kv(crossattn_emb.to(**self.tensor_kwargs), context_thw)
++
++        num_steps = self.scheduler.num_denoising_steps if num_denoising_steps is None else num_denoising_steps
++        dt = -1.0 / num_steps
++        for _ in range(num_steps):
+             vt_pred_B_HA_A = self.denoise(
+                 sample_B_HA_A,
+                 timestep_B_HA_1,
+                 state_B_HO_O,
+-                crossattn_emb,
++                None if cache_cross_kv else crossattn_emb,
+                 context_timesteps_B_1,
+                 obs_dropout=0.0,
+                 use_cuda_graphs=use_cuda_graphs,
++                cross_kv=cross_kv,
++                context_thw=context_thw,
+             )
+             sample_B_HA_A, timestep_B_HA_1 = self.scheduler.step(
+                 vt_pred_B_HA_A,
+                 sample_B_HA_A,
+                 timestep_B_HA_1,
++                dt=dt,
+             )
+ 
+         return self.normalizer.norms["action/lowdim_concat"].unnormalize(sample_B_HA_A)
+diff --git a/model/cosmos_predict2/schedulers/beta_scheduler.py b/model/cosmos_predict2/schedulers/beta_scheduler.py
+index a97024c..7f3b4f8 100644
+--- a/model/cosmos_predict2/schedulers/beta_scheduler.py
++++ b/model/cosmos_predict2/schedulers/beta_scheduler.py
+@@ -41,6 +41,7 @@ class BetaScheduler:
+         v_t: torch.Tensor,
+         x_t: torch.Tensor,
+         time: torch.Tensor,
++        dt: float | None = None,
+     ):
+         """The simple euler integration from pi0.
+ 
+@@ -58,7 +59,8 @@ class BetaScheduler:
+         x_t = x_t.to(torch.float64)
+         time = time.to(torch.float64)
+ 
+-        x_t = x_t + self.dt * v_t
+-        time = time + self.dt
++        dt = self.dt if dt is None else dt
++        x_t = x_t + dt * v_t
++        time = time + dt
+ 
+         return x_t.to(prev_xt_dtype), time.to(prev_time_dtype)
+-- 
+2.43.0
+
