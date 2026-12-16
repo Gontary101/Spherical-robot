@@ -1,7 +1,7 @@
 From e0cf9facfe0a8dbb828a26e8b31a5015969e4c2f Mon Sep 17 00:00:00 2001
 From: analysis <noreply@example.com>
 Date: Wed, 16 Dec 2026 09:15:47 +0000
-Subject: [PATCH 1/2] Action decoder: exact K/V caching, prompt caching,
+Subject: [PATCH 1/3] Action decoder: exact K/V caching, prompt caching,
  multi-sample training, deploy-matched video noise, context RoPE (opt-in), bug
  fixes
 
@@ -767,7 +767,7 @@ index a97024c..7f3b4f8 100644
 From 1e6d265a28783fc57935a3d97bb9d122a4dde0a3 Mon Sep 17 00:00:00 2001
 From: analysis <noreply@example.com>
 Date: Wed, 16 Dec 2026 09:55:40 +0000
-Subject: [PATCH 2/2] Opt-in 8-bit attention (SageAttention) for the video
+Subject: [PATCH 2/3] Opt-in 8-bit attention (SageAttention) for the video
  backbone via MIMIC_VIDEO_ATTN=sage
 
 ---
@@ -813,6 +813,606 @@ index 5c30146..c386417 100644
      # If Flash Attention 3 is installed, and the user's running on a Hopper GPU (compute capability
      # 9.0, or SM90), use Flash Attention 3.
      if compute_cap == 90 and FLASH_ATTN_3_AVAILABLE and is_half:
+-- 
+2.43.0
+
+
+From 77a1aead4c5ab692ada71ebcbcc6f448adacb8a2 Mon Sep 17 00:00:00 2001
+From: mimic-video audit <noreply@anthropic.com>
+Date: Wed, 16 Dec 2026 12:42:54 +0000
+Subject: [PATCH 3/3] Frozen video backbone: shorter scratchpad, FP8 GEMMs,
+ fixed deployment noise, backbone feature cache (all opt-in)
+
+- video_num_latent_frames / MIMIC_VIDEO_LATENT_FRAMES: run the backbone on N < 16 latent frames
+  (Video2WorldPipeline.set_num_latent_frames). Training truncates latents (or raw frames: the VAE is
+  causal) and the eval loaders apply the same value from the experiment config.
+- video_fp8 / MIMIC_VIDEO_FP8: torchao FP8 GEMMs for the attention/MLP linears of the DiT blocks.
+- video_deploy_noise_fixed: deployment-point samples use the exact noise deployment uses
+  (arch_invariant_rand, seed 0) instead of fresh noise.
+- video_feature_cache_dir: content-addressed disk cache of the decoder's context features for those
+  deterministic samples; from the second epoch on, cached samples skip the video backbone.
+
+Defaults keep the original behaviour.
+---
+ .../policies/vam/video_action_model.py        |   8 +
+ eval/libero/run.py                            |   8 +
+ .../models/world2action_model.py              | 138 ++++++++++--
+ .../cosmos_predict2/pipelines/video2world.py  |  49 ++++-
+ model/cosmos_predict2/utils/video_speedups.py | 204 ++++++++++++++++++
+ 5 files changed, 382 insertions(+), 25 deletions(-)
+ create mode 100644 model/cosmos_predict2/utils/video_speedups.py
+
+diff --git a/eval/bridge/SimplerEnv/simpler_env/policies/vam/video_action_model.py b/eval/bridge/SimplerEnv/simpler_env/policies/vam/video_action_model.py
+index 57816d1..c3c380b 100644
+--- a/eval/bridge/SimplerEnv/simpler_env/policies/vam/video_action_model.py
++++ b/eval/bridge/SimplerEnv/simpler_env/policies/vam/video_action_model.py
+@@ -19,6 +19,7 @@ from cosmos_predict2.pipelines.video2world2action_gtvid import (
+     Video2World2ActionPipeline as HILVideo2World2ActionPipeline,
+ )
+ from cosmos_predict2.pipelines.world2action import World2ActionPipeline
++from cosmos_predict2.utils.video_speedups import apply_video_speedups
+ from imaginaire.lazy_config import instantiate
+ from imaginaire.utils.config_helper import override
+ 
+@@ -44,6 +45,13 @@ def load_video2world2action_pipeline(
+         load_ema_to_reg=False,
+     )
+ 
++    # Same backbone settings as the decoder was trained with (shorter scratchpad, FP8); env vars override.
++    apply_video_speedups(
++        video2world_pipe,
++        num_latent_frames=getattr(config.model.config, "video_num_latent_frames", None),
++        fp8=getattr(config.model.config, "video_fp8", False),
++    )
++
+     world2action_pipe = World2ActionPipeline.from_config(
+         config.model.config.pipe_config,
+         dit_path=action_model_path,
+diff --git a/eval/libero/run.py b/eval/libero/run.py
+index 034932a..234395d 100644
+--- a/eval/libero/run.py
++++ b/eval/libero/run.py
+@@ -25,6 +25,7 @@ from cosmos_predict2.data.action.utils import extract_normalization_types
+ from cosmos_predict2.pipelines.video2world import Video2WorldPipeline
+ from cosmos_predict2.pipelines.video2world2action import Video2World2ActionPipeline
+ from cosmos_predict2.pipelines.world2action import World2ActionPipeline
++from cosmos_predict2.utils.video_speedups import apply_video_speedups
+ from imaginaire.lazy_config import instantiate
+ from imaginaire.utils.config_helper import override
+ 
+@@ -73,6 +74,13 @@ def load_video2world2action_pipeline(
+         load_ema_to_reg=False,
+     )
+ 
++    # Same backbone settings as the decoder was trained with (shorter scratchpad, FP8); env vars override.
++    apply_video_speedups(
++        video2world_pipe,
++        num_latent_frames=getattr(config.model.config, "video_num_latent_frames", None),
++        fp8=getattr(config.model.config, "video_fp8", False),
++    )
++
+     world2action_pipe = World2ActionPipeline.from_config(
+         config.model.config.pipe_config,
+         dit_path=action_model_path,
+diff --git a/model/cosmos_predict2/models/world2action_model.py b/model/cosmos_predict2/models/world2action_model.py
+index 3c0c9e1..f37b488 100644
+--- a/model/cosmos_predict2/models/world2action_model.py
++++ b/model/cosmos_predict2/models/world2action_model.py
+@@ -15,6 +15,7 @@
+ import collections
+ import gc
+ import math
++import os
+ from collections.abc import Mapping
+ from typing import Any
+ 
+@@ -41,9 +42,15 @@ from cosmos_predict2.pipelines.world2action import World2ActionPipeline
+ from cosmos_predict2.utils.checkpointer import non_strict_load_model
+ from cosmos_predict2.utils.optim_instantiate import get_base_scheduler
+ from cosmos_predict2.utils.torch_future import clip_grad_norm_
++from cosmos_predict2.utils.video_speedups import (
++    BackboneFeatureCache,
++    apply_video_speedups,
++    index_batch_fields,
++    resolve_video_speedups,
++)
+ from imaginaire.lazy_config import LazyDict, instantiate
+ from imaginaire.model import ImaginaireModel
+-from imaginaire.utils import log
++from imaginaire.utils import log, misc
+ 
+ 
+ @attrs.define(slots=False)
+@@ -79,6 +86,26 @@ class World2ActionModelConfig:
+     # 0.0 == original behaviour.
+     video_sigma_deploy_prob: float = 0.0
+     video_sigma_deploy_value: float | None = None  # None -> the video scheduler's sigma_max
++    # Use, for the deployment-point samples, the *same* noise tensor deployment uses (`generate_video` seeds
++    # `arch_invariant_rand` with seed 0 on every query) instead of fresh noise. Training then matches deployment
++    # exactly, and the backbone features of those samples become a deterministic function of the observation and
++    # the prompt, which is what makes `video_feature_cache_dir` possible. False == original behaviour.
++    video_deploy_noise_fixed: bool = False
++    video_deploy_noise_seed: int = 0
++    # Frozen video backbone speedups (see cosmos_predict2/utils/video_speedups.py). The eval loaders read the same
++    # fields from the experiment config, so training and evaluation stay consistent.
++    #   video_num_latent_frames: shorter future scratchpad (16 -> e.g. 6 latent frames: ~4x fewer backbone FLOPs).
++    #   video_fp8: FP8 GEMMs in the backbone blocks (torchao, sm_89+).
++    video_num_latent_frames: int | None = None
++    video_fp8: bool = False
++    # Content-addressed disk cache of the decoder's context features for deployment-point samples. Requires
++    # video_deploy_noise_fixed=True and video_sigma_deploy_prob > 0 (1.0 makes every sample cacheable). From the
++    # second epoch on, cached samples skip the backbone entirely. Entry size: latent_frames*1200*2048*2 bytes (78.6 MB
++    # at 16 frames, 29.5 MB at 6). Change video_feature_cache_tag whenever anything that affects the features changes
++    # outside the fields hashed automatically (backbone weights path, layer, sigma, seed, frames, fp8, attention).
++    video_feature_cache_dir: str | None = None
++    video_feature_cache_max_gb: float | None = None
++    video_feature_cache_tag: str = ""
+ 
+ 
+ def _dp_mean(x: torch.Tensor) -> torch.Tensor:
+@@ -132,6 +159,38 @@ class World2ActionModel(ImaginaireModel):
+             self.video_noise_multiplier = math.sqrt(config.video_pipe_config.state_t)
+         else:
+             self.video_noise_multiplier = 1.0
++        # After the noise multiplier: a shorter scratchpad must not change the training sigma distribution.
++        apply_video_speedups(
++            self.video2world_pipe,
++            num_latent_frames=getattr(config, "video_num_latent_frames", None),
++            fp8=getattr(config, "video_fp8", False),
++        )
++        self._deploy_noise: dict[tuple, torch.Tensor] = {}
++        self.feature_cache: BackboneFeatureCache | None = None
++        if getattr(config, "video_feature_cache_dir", None):
++            if not (config.video_deploy_noise_fixed and config.video_sigma_deploy_prob > 0.0):
++                raise ValueError(
++                    "video_feature_cache_dir needs video_deploy_noise_fixed=True and video_sigma_deploy_prob > 0: "
++                    "only deployment-point samples with fixed noise have deterministic backbone features"
++                )
++            frames, fp8 = resolve_video_speedups(config.video_num_latent_frames, config.video_fp8)
++            signature = repr(
++                (
++                    "mimic-video-backbone-features-v1",
++                    str(config.video_dit_path),
++                    config.pipe_config.xattn_layer_idx,
++                    self.video2world_pipe.state_t,
++                    frames,
++                    fp8,
++                    os.environ.get("MIMIC_VIDEO_ATTN", ""),
++                    config.video_deploy_noise_seed,
++                    config.video_sigma_deploy_value,
++                    config.video_feature_cache_tag,
++                )
++            )
++            self.feature_cache = BackboneFeatureCache(
++                config.video_feature_cache_dir, signature, max_gb=config.video_feature_cache_max_gb
++            )
+ 
+         self.freeze_parameters()
+         if config.train_architecture == "lora":
+@@ -357,25 +416,43 @@ class World2ActionModel(ImaginaireModel):
+             # to read the (noised) ground-truth future, which never exists at test time. Conditioning frames are
+             # unaffected: FRAME_REPLACE re-inserts them from condition.gt_frames inside denoise().
+             pure = (video_sigma_B_1 == self._deploy_sigma()).flatten()
++            if self.config.video_deploy_noise_fixed:
++                # float32 like deployment's x_sigma_max (the input is cast to bf16 only after c_in scaling).
++                pure_epsilon = self._fixed_deploy_noise(video_B_C_T_H_W.shape)
++            else:
++                pure_epsilon = video_epsilon_B_C_T_H_W
+             noisy_input = torch.where(
+                 rearrange(pure, "b -> b 1 1 1 1"),
+-                video_epsilon_B_C_T_H_W * rearrange(video_sigma_B_1, "b t -> b 1 t 1 1"),
++                pure_epsilon * rearrange(video_sigma_B_1, "b t -> b 1 t 1 1"),
+                 noisy_input,
+             )
+ 
+-        world_pred = self.video2world_pipe.denoise(
+-            noisy_input,
+-            video_sigma_B_1,
+-            condition,
+-            use_cuda_graphs=False,
+-            return_only_hidden_states_up_to=self.pipe.config.xattn_layer_idx,
+-            return_decoded_video=False,
+-        )
+-
+-        crossattn_emb = world_pred.hidden_states[self.pipe.config.xattn_layer_idx]
+-
+-        del world_pred
+-        gc.collect(0)
++        def backbone_features(idx: torch.Tensor | None) -> torch.Tensor:
++            if idx is None:
++                x, sigma, cond = noisy_input, video_sigma_B_1, condition
++            else:
++                x, sigma = noisy_input[idx.to(noisy_input.device)], video_sigma_B_1[idx.to(video_sigma_B_1.device)]
++                cond = index_batch_fields(condition, idx, noisy_input.shape[0])
++            world_pred = self.video2world_pipe.denoise(
++                x,
++                sigma,
++                cond,
++                use_cuda_graphs=False,
++                return_only_hidden_states_up_to=self.pipe.config.xattn_layer_idx,
++                return_decoded_video=False,
++            )
++            out = world_pred.hidden_states[self.pipe.config.xattn_layer_idx]
++            del world_pred
++            gc.collect(0)
++            return out
++
++        if self.feature_cache is not None and self.config.video_sigma_deploy_prob > 0.0 and bool(pure.any()):
++            keys = [
++                self._feature_cache_key(condition, i) if bool(pure[i]) else None for i in range(noisy_input.shape[0])
++            ]
++            crossattn_emb = self.feature_cache.lookup_or_compute(keys, backbone_features, device=noisy_input.device)
++        else:
++            crossattn_emb = backbone_features(None)
+ 
+         B, T, H, W, D = crossattn_emb.shape
+         crossattn_emb = crossattn_emb.reshape(B, T * H * W, D)
+@@ -390,6 +467,37 @@ class World2ActionModel(ImaginaireModel):
+ 
+         return self.pipe(state_B_HO_O, crossattn_emb, video_sigma_B_1, context_thw=thw)
+ 
++    def _fixed_deploy_noise(self, shape: torch.Size) -> torch.Tensor:
++        """The exact noise tensor deployment uses: `generate_video` draws arch_invariant_rand((1, C, T, H, W), seed)
++        for a single-environment query (eval runs with batch size 1). Broadcast over the batch."""
++        key = (tuple(shape[1:]), self.config.video_deploy_noise_seed)
++        noise = self._deploy_noise.get(key)
++        if noise is None:
++            noise = misc.arch_invariant_rand(
++                (1, *shape[1:]), torch.float32, self.tensor_kwargs["device"], self.config.video_deploy_noise_seed
++            )
++            self._deploy_noise[key] = noise
++        return noise.expand(shape)
++
++    def _feature_cache_key(self, condition: Any, i: int) -> str:
++        """Hash of everything that reaches the backbone for sample i at the deployment point (fixed noise)."""
++        mask = condition.condition_video_input_mask_B_C_T_H_W
++        num_cond = int(mask[i, 0, :, 0, 0].sum().item())
++        use_video_condition = condition.use_video_condition
++        if isinstance(use_video_condition, torch.Tensor):
++            use_video_condition = bool(
++                use_video_condition.flatten()[i if use_video_condition.numel() > 1 else 0].item()
++            )
++        cond_frames = condition.gt_frames[i, :, :num_cond].to(torch.bfloat16)
++        if not use_video_condition:
++            cond_frames = torch.zeros_like(cond_frames)
++        parts: list = [num_cond, use_video_condition, tuple(condition.gt_frames.shape[2:]), cond_frames]
++        if condition.crossattn_emb is not None:
++            parts.append(condition.crossattn_emb[i].to(torch.bfloat16))
++        if condition.fps is not None:
++            parts.append(float(condition.fps.flatten()[i if condition.fps.numel() > 1 else 0].item()))
++        return self.feature_cache.key(parts)
++
+     def _deploy_sigma(self) -> float:
+         if self.config.video_sigma_deploy_value is not None:
+             return float(self.config.video_sigma_deploy_value)
+diff --git a/model/cosmos_predict2/pipelines/video2world.py b/model/cosmos_predict2/pipelines/video2world.py
+index b4f2f53..2f5c70f 100644
+--- a/model/cosmos_predict2/pipelines/video2world.py
++++ b/model/cosmos_predict2/pipelines/video2world.py
+@@ -253,6 +253,28 @@ class Video2WorldPipeline(BasePipeline):
+         self.height_division_factor = 16
+         self.width_division_factor = 16
+         self.use_unified_sequence_parallel = False
++        # Optional override of config.state_t (see set_num_latent_frames).
++        self._num_latent_frames: int | None = None
++
++    @property
++    def state_t(self) -> int:
++        """Number of latent frames the backbone runs on (config.state_t unless overridden)."""
++        override = getattr(self, "_num_latent_frames", None)
++        return self.config.state_t if override is None else override
++
++    def set_num_latent_frames(self, num_latent_frames: int | None) -> None:
++        """Run the backbone on a shorter (or the default) future scratchpad.
++
++        RoPE-3D is relative, so the DiT itself is length-agnostic; the first ``num_latent_frames`` latent frames keep
++        the same positions as before. The VAE is causal, so the first N latents of a clip equal the latents of its
++        first 1 + 4 (N - 1) pixel frames. Use the same value for training and evaluation of the action decoder.
++        """
++        if num_latent_frames is not None:
++            if not 3 <= num_latent_frames <= self.config.state_t:
++                raise ValueError(f"num_latent_frames must be in [3, {self.config.state_t}], got {num_latent_frames}")
++            if num_latent_frames == self.config.state_t:
++                num_latent_frames = None
++        self._num_latent_frames = num_latent_frames
+ 
+     @staticmethod
+     def from_config(
+@@ -521,7 +543,7 @@ class Video2WorldPipeline(BasePipeline):
+                         video = video[:, :, start_frame:end_frame, :, :]
+                     return video
+ 
+-                expected_length = self.tokenizer.get_pixel_num_frames(self.config.state_t)
++                expected_length = self.tokenizer.get_pixel_num_frames(self.state_t)
+                 original_length = data_batch[input_key].shape[2]
+                 if original_length != expected_length:
+                     data_batch[input_key] = temporal_sample(data_batch[input_key], expected_length)
+@@ -543,17 +565,18 @@ class Video2WorldPipeline(BasePipeline):
+     def encode(self, state: torch.Tensor) -> torch.Tensor:
+         B, C, T, H, W = state.shape
+ 
+-        if T not in {1, 5, 61} or (C, H, W) != (3, 480, 640):
+-            msg = "Unexpected raw images sequence length ({state.shape=})"
++        state_t = self.state_t
++        if T not in {1, 5, 61, self.tokenizer.get_pixel_num_frames(state_t)} or (C, H, W) != (3, 480, 640):
++            msg = f"Unexpected raw images sequence length ({state.shape=})"
+             raise ValueError(msg)
+ 
+         encoded = self.tokenizer.encode(state) * self.sigma_data
+ 
+-        if encoded.shape[2] == 16:
+-            return encoded
++        if encoded.shape[2] >= state_t:
++            return encoded[:, :, :state_t]
+ 
+         # this part is an optimization for only encoding the obs video prefix when the rest (zeros) will be ignored.
+-        res = torch.zeros((B, 16, 16, 60, 80), device=state.device, dtype=state.dtype)
++        res = torch.zeros((B, 16, state_t, 60, 80), device=state.device, dtype=state.dtype)
+         res[:, :, : encoded.shape[2], :, :] = encoded
+         return res
+ 
+@@ -599,10 +622,13 @@ class Video2WorldPipeline(BasePipeline):
+                 (data_batch["obs/workspace_rgb"], data_batch["action/workspace_rgb"]),
+                 dim=2,
+             )
++            if self.state_t != self.config.state_t:
++                # Causal VAE: encoding only the frames the shorter scratchpad keeps gives the same latents.
++                raw_state = raw_state[:, :, : self.tokenizer.get_pixel_num_frames(self.state_t)]
+             latent_state = self.encode(raw_state).contiguous().float()
+             num_conditional_frames = self.tokenizer.get_latent_num_frames(data_batch["obs/workspace_rgb"].shape[2])
+         else:
+-            latent_state = data_batch["obs/workspace_rgb_embedding"]
++            latent_state = data_batch["obs/workspace_rgb_embedding"][:, :, : self.state_t]
+             num_conditional_frames = data_batch[f"obs/{NUM_CONDITIONAL_FRAMES_KEY}"].cpu()
+ 
+         B, *_, H, W = latent_state.shape
+@@ -679,7 +705,7 @@ class Video2WorldPipeline(BasePipeline):
+             DenoisePrediction: The denoised prediction, it includes clean data predicton (x0), \
+                 noise prediction (eps_pred).
+         """
+-        if xt_B_C_T_H_W.shape[2] != self.config.state_t:
++        if xt_B_C_T_H_W.shape[2] != self.state_t:
+             msg = f"Got incorrect num frames {xt_B_C_T_H_W.shape=}."
+             raise ValueError(msg)
+ 
+@@ -896,6 +922,9 @@ class Video2WorldPipeline(BasePipeline):
+             num_latent_conditional_frames=num_latent_conditional_frames,
+         )
+ 
++        if is_video_embedding and data_batch["video_embedding"].shape[2] > self.state_t:
++            data_batch["video_embedding"] = data_batch["video_embedding"][:, :, : self.state_t]
++
+         # preprocess
+         self._normalize_video_databatch_inplace(data_batch)
+         self._augment_image_dim_inplace(data_batch)
+@@ -915,7 +944,7 @@ class Video2WorldPipeline(BasePipeline):
+ 
+             state_shape = (
+                 self.config.state_ch,
+-                self.config.state_t,
++                self.state_t,
+                 H // self.tokenizer.spatial_compression_factor,
+                 W // self.tokenizer.spatial_compression_factor,
+             )
+@@ -1046,7 +1075,7 @@ class Video2WorldPipeline(BasePipeline):
+         elif self.text_guardrail_runner is None:
+             log.warning("Guardrail checks on prompt are disabled")
+ 
+-        num_video_frames = self.tokenizer.get_pixel_num_frames(self.config.state_t)
++        num_video_frames = self.tokenizer.get_pixel_num_frames(self.state_t)
+ 
+         # Detect file extension to determine appropriate reading function
+         ext = os.path.splitext(input_path)[1].lower()
+diff --git a/model/cosmos_predict2/utils/video_speedups.py b/model/cosmos_predict2/utils/video_speedups.py
+new file mode 100644
+index 0000000..aa295d0
+--- /dev/null
++++ b/model/cosmos_predict2/utils/video_speedups.py
+@@ -0,0 +1,204 @@
++"""Opt-in speedups for the frozen video backbone, shared by training (World2ActionModel) and the eval loaders.
++
++* ``num_latent_frames``: run the backbone on a shorter future "scratchpad" (default 16 latent frames = 2 observed
++  + 14 future). RoPE-3D is relative, so the backbone runs unchanged at any length; the decoder must be trained
++  with the same value it is evaluated with. Env override: ``MIMIC_VIDEO_LATENT_FRAMES``.
++* ``fp8``: FP8 (e4m3, per-row scales, dynamic activation scaling) GEMMs for the linear layers inside the DiT blocks
++  via torchao. The DiT uses ``nn.Linear``, so TransformerEngine's ``fp8_autocast`` would do nothing. Needs an
++  sm_89+ GPU (Ada / Hopper / Blackwell). Env override: ``MIMIC_VIDEO_FP8=1``.
++* ``BackboneFeatureCache``: content-addressed disk cache of the decoder's context features (layer-``xattn_layer_idx``
++  hidden states). Valid only when the backbone input is deterministic, i.e. at the deployment point (pure noise at
++  sigma_max) with a fixed noise tensor, see ``World2ActionModelConfig.video_deploy_noise_fixed``.
++
++All of these change the features the decoder reads: validate them with the feature/action gate described in
++``ARCHITECTURE.md`` before trusting them, and train the decoder with the same settings used for evaluation.
++"""
++
++from __future__ import annotations
++
++import hashlib
++import os
++from collections.abc import Callable, Sequence
++from dataclasses import fields, is_dataclass
++
++import torch
++from torch import nn
++
++# Linear layers of a Cosmos-Predict2 DiT block that carry the token-wise GEMM work (attention projections and MLP).
++# The AdaLN modulation linears act on B*T timestep embeddings only: FP8 there costs accuracy and buys nothing.
++_FP8_LINEAR_NAMES = ("q_proj", "k_proj", "v_proj", "output_proj", "layer1", "layer2")
++
++
++def _env_int(name: str) -> int | None:
++    value = os.environ.get(name, "").strip()
++    return int(value) if value else None
++
++
++def _env_flag(name: str) -> bool | None:
++    value = os.environ.get(name, "").strip().lower()
++    if not value:
++        return None
++    return value in {"1", "true", "yes", "on"}
++
++
++def resolve_video_speedups(num_latent_frames: int | None, fp8: bool) -> tuple[int | None, bool]:
++    """Apply the environment overrides (MIMIC_VIDEO_LATENT_FRAMES, MIMIC_VIDEO_FP8) to config values."""
++    env_frames = _env_int("MIMIC_VIDEO_LATENT_FRAMES")
++    env_fp8 = _env_flag("MIMIC_VIDEO_FP8")
++    return (env_frames if env_frames is not None else num_latent_frames), (env_fp8 if env_fp8 is not None else fp8)
++
++
++def fp8_linear_filter(module: nn.Module, fqn: str) -> bool:
++    """Select the token-wise linear layers inside the DiT blocks (``blocks.<i>.<...>.<name>``)."""
++    if not isinstance(module, nn.Linear):
++        return False
++    parts = fqn.split(".")
++    if "blocks" not in parts or parts[-1] not in _FP8_LINEAR_NAMES:
++        return False
++    # torch._scaled_mm needs both GEMM dims to be multiples of 16.
++    return module.in_features % 16 == 0 and module.out_features % 16 == 0
++
++
++def quantize_dit_fp8(dit: nn.Module, check_device: bool = True) -> int:
++    """Swap the DiT blocks' linear layers to FP8 (torchao). Returns the number of layers converted.
++
++    Inference only (the video backbone is frozen). Apply after the weights are loaded and before any FSDP
++    wrapping. Without ``torch.compile`` the dynamic activation quantization runs as separate kernels, so the speedup
++    is smaller than the GEMM speedup alone; measure it.
++    """
++    if check_device:
++        if not torch.cuda.is_available():
++            raise RuntimeError("MIMIC_VIDEO_FP8 / video_fp8 needs a CUDA GPU")
++        major, minor = torch.cuda.get_device_capability()
++        if (major, minor) < (8, 9):
++            raise RuntimeError(f"FP8 GEMMs need compute capability >= 8.9, got {major}.{minor}")
++    try:
++        from torchao.quantization import Float8DynamicActivationFloat8WeightConfig, PerRow, quantize_
++    except ImportError as exc:  # pragma: no cover - depends on the installed torchao
++        raise ImportError("video_fp8 needs torchao >= 0.10 (pip install torchao)") from exc
++
++    selected = [name for name, mod in dit.named_modules() if fp8_linear_filter(mod, name)]
++    quantize_(dit, Float8DynamicActivationFloat8WeightConfig(granularity=PerRow()), filter_fn=fp8_linear_filter)
++    return len(selected)
++
++
++def apply_video_speedups(video2world_pipe, num_latent_frames: int | None = None, fp8: bool = False) -> None:
++    """Configure a Video2WorldPipeline in place. Call right after ``Video2WorldPipeline.from_config``."""
++    num_latent_frames, fp8 = resolve_video_speedups(num_latent_frames, fp8)
++    if num_latent_frames is not None:
++        video2world_pipe.set_num_latent_frames(num_latent_frames)
++    if fp8:
++        quantize_dit_fp8(video2world_pipe.dit)
++
++
++# --------------------------------------------------------------------------------------------------------------- #
++# Backbone feature cache
++# --------------------------------------------------------------------------------------------------------------- #
++
++
++def _tensor_bytes(t: torch.Tensor) -> bytes:
++    t = t.detach().contiguous().reshape(-1).cpu()
++    return t.view(torch.uint8).numpy().tobytes() if t.numel() else b""
++
++
++def index_batch_fields(obj, idx: torch.Tensor, batch_size: int):
++    """Select a subset of the batch from a (frozen) dataclass whose tensor fields are batch-first."""
++    assert is_dataclass(obj)
++    kwargs = {}
++    for f in fields(obj):
++        v = getattr(obj, f.name)
++        if isinstance(v, torch.Tensor) and v.ndim >= 1 and v.shape[0] == batch_size:
++            v = v[idx.to(v.device)]
++        kwargs[f.name] = v
++    return type(obj)(**kwargs)
++
++
++class BackboneFeatureCache:
++    """Content-addressed store of backbone features for deterministic (deployment-point) backbone inputs.
++
++    The key hashes everything that reaches the backbone for that sample: the clean conditioning latent frames (only
++    the frames the conditioning mask selects), the text embedding after any conditioning dropout, the
++    use-video-condition flag and the fps, plus a ``signature`` describing the global setup (backbone weights,
++    layer index, sigma, noise seed, latent frames, attention/precision mode). Identical inputs give identical keys,
++    so a hit returns exactly what the backbone would compute (up to kernel nondeterminism).
++    """
++
++    def __init__(self, directory: str, signature: str, max_gb: float | None = None) -> None:
++        self.directory = directory
++        self.signature = signature
++        os.makedirs(directory, exist_ok=True)
++        self.max_bytes = None if max_gb is None else int(max_gb * 1024**3)
++        self.bytes_used = sum(e.stat().st_size for e in os.scandir(directory) if e.name.endswith(".pt"))
++        self.hits = 0
++        self.misses = 0
++
++    def key(self, parts: Sequence[torch.Tensor | str | int | float | bool]) -> str:
++        h = hashlib.blake2b(digest_size=20)
++        h.update(self.signature.encode())
++        for p in parts:
++            if isinstance(p, torch.Tensor):
++                h.update(str((tuple(p.shape), str(p.dtype))).encode())
++                h.update(_tensor_bytes(p))
++            else:
++                h.update(repr(p).encode())
++            h.update(b"|")
++        return h.hexdigest()
++
++    def _path(self, key: str) -> str:
++        return os.path.join(self.directory, f"{key}.pt")
++
++    def load(self, key: str) -> torch.Tensor | None:
++        path = self._path(key)
++        if not os.path.exists(path):
++            return None
++        try:
++            return torch.load(path, map_location="cpu", weights_only=True)
++        except Exception:  # a partially written or corrupt entry: recompute it
++            return None
++
++    def store(self, key: str, value: torch.Tensor) -> None:
++        if self.max_bytes is not None and self.bytes_used >= self.max_bytes:
++            return
++        path = self._path(key)
++        if os.path.exists(path):
++            return
++        tmp = f"{path}.{os.getpid()}.tmp"
++        torch.save(value.detach().cpu().contiguous(), tmp)
++        os.replace(tmp, path)  # atomic: concurrent ranks never read a partial file
++        self.bytes_used += os.path.getsize(path)
++
++    def lookup_or_compute(
++        self,
++        keys: Sequence[str | None],
++        compute: Callable[[torch.Tensor], torch.Tensor],
++        device: torch.device,
++    ) -> torch.Tensor:
++        """``keys[i] is None`` marks samples that are not cacheable. ``compute(idx)`` returns the features of the
++        selected samples (batch-first). Returns features for the whole batch, in order."""
++        batch_size = len(keys)
++        loaded: dict[int, torch.Tensor] = {}
++        for i, k in enumerate(keys):
++            if k is not None:
++                v = self.load(k)
++                if v is not None:
++                    loaded[i] = v
++        self.hits += len(loaded)
++        self.misses += sum(k is not None for k in keys) - len(loaded)
++
++        miss_idx = [i for i in range(batch_size) if i not in loaded]
++        computed = None
++        if miss_idx:
++            computed = compute(torch.tensor(miss_idx, dtype=torch.long))
++            for j, i in enumerate(miss_idx):
++                if keys[i] is not None:
++                    self.store(keys[i], computed[j])
++        if not loaded:
++            return computed
++
++        ref = computed[0] if computed is not None else next(iter(loaded.values()))
++        out = torch.empty((batch_size, *ref.shape), dtype=ref.dtype, device=device)
++        for i, v in loaded.items():
++            out[i] = v.to(device=device, dtype=out.dtype, non_blocking=True)
++        if computed is not None:
++            out[torch.tensor(miss_idx, device=device)] = computed.to(device=device, dtype=out.dtype)
++        return out
 -- 
 2.43.0
 

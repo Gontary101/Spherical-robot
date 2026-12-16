@@ -9,20 +9,21 @@ Files here:
 
 | file | what |
 |---|---|
-| `mimic-video-perf-generalization.patch` | `git am`-able patch against mimic-video `a38dbfe` (2 commits) |
+| `mimic-video-perf-generalization.patch` | the full `git am`-able patch against mimic-video `a38dbfe` (3 commits; everything below) |
 | `tests/test_decoder.py`, `tests/harness.py` | CPU checks of the patched decoder against the original file (TransformerEngine/flash-attn stubbed with plain PyTorch) |
+| `tests/test_video_speedups.py`, `tests/autostub.py` | CPU checks of the video-backbone switches (shorter scratchpad, fixed deployment noise, feature cache, FP8 layer selection) |
 | `tests/flops.py`, `tests/vae_flops.py` | analytic FLOP budget per action chunk; measured VAE encode FLOPs |
 | `ARCHITECTURE.md` | whole-system architecture, world-model acceleration with ~no retraining, looped decoder study |
 | `loop/` | looped-decoder toy experiment (`loop_exp.py`) and raw results |
 
 **What was verified and what was not.** No GPU was available, so I did not measure wall-clock speedups on
 GPU and ran no LIBERO or SIMPLER rollouts.
-- Verified on CPU in fp32 (14/14 checks pass):
+- Verified on CPU in fp32 (14/14 decoder checks and 22/22 backbone-switch checks pass):
   - the exact changes give bit-identical outputs;
   - the original checkpoints load strictly into the patched model;
   - the new training paths match their reference computation, gradients included;
   - the two findings marked "proven" below.
-- Not verified: anything marked *[retrain]*. Those items are hypotheses with a mechanism behind them. They
+- Not verified: FP8 and 8-bit attention numerics and speed (GPU-only), and anything marked *[retrain]*. Those items are hypotheses with a mechanism behind them. They
   need a training run and a success-rate eval before anyone relies on them.
 
 ---
@@ -105,9 +106,11 @@ The paper shows τ_v = 1 works best, i.e. the future latents fed to the backbone
 other ~10 future latent frames are 12,000 tokens of noise. The backbone runs full attention over them (the
 O(N²) term is about half of video FLOPs).
 
-**Proposal:**
-1. LoRA-finetune the video model at `state_t = 6` (61 → 21 pixel frames). Cosmos RoPE-3D handles the
-   length change.
+**Proposal** (the switch is now in the patch: `video_num_latent_frames=6`):
+1. Cheapest first: keep the video model as is and retrain only the decoder at 6 latent frames. RoPE-3D is
+   relative, so the backbone runs at any length, and the VAE is causal, so the first 6 latents are exactly
+   those of the first 21 pixel frames (test checks this). If action quality drops, LoRA-finetune the video
+   model at `state_t = 6` (61 → 21 pixel frames).
 2. Retrain the decoder (≈26k–50k steps per the paper's Table IV).
 3. Expected: **4.1× fewer video FLOPs** and 3× fewer decoder K/V FLOPs.
 
@@ -118,10 +121,10 @@ Optionally also try 2×2 pooling of the context before the decoder's K/V project
 - **Flow steps.** The decoder acts as an inverse-dynamics model given a video plan, so the action posterior
   is narrow. Sweep `num_action_denoising_steps` (new argument) over 10/6/4/2 on the current checkpoint.
   This needs no retraining.
-- **FP8 for the video DiT.** The DiT's projections are plain `nn.Linear`, so TransformerEngine's
-  `fp8_autocast` does *not* apply. Use torchao's inference FP8
-  (`quantize_(model, Float8DynamicActivationFloat8WeightConfig())`) on H100/Blackwell. Validate feature
-  drift at layer 20 (see `ARCHITECTURE.md`).
+- **FP8 for the video DiT (now in the patch, `video_fp8`).** The DiT's projections are plain `nn.Linear`,
+  so TransformerEngine's `fp8_autocast` does *not* apply. The patch uses torchao's inference FP8 with
+  per-row scales on the attention and MLP linears of the blocks only. Needs sm_89+ (Ada, Hopper,
+  Blackwell). Validate feature drift at layer 20 (see `ARCHITECTURE.md`).
 - **Real-time chunking** (Black et al. 2025, async inpainting of the next chunk). The policy currently
   predicts 60 actions, executes 5 and discards 55. Running the next query while the current chunk executes
   removes the stall.
@@ -204,6 +207,36 @@ Each training step runs the frozen backbone (20 layers, 19k tokens) for one (τ_
 - Forward and gradients match an explicit repeated-context computation (checks 6–8).
 - With K = 4: 4× the action supervision per backbone forward for roughly 10–20% more step time.
 
+Per training example the frozen backbone forward costs ~107 TFLOP and the decoder's forward and backward
+for one flow step ~12 TFLOP, so the backbone is ~90% of training compute. Everything that makes training
+faster therefore attacks the backbone forward:
+
+| switch | training compute per action sample | notes |
+|---|---|---|
+| none | ~119 TFLOP | |
+| `num_action_samples_per_video=8` | ~15 TFLOP (~7.8× less) | samples share one clip, so gain in steps-to-quality is unmeasured |
+| `MIMIC_VIDEO_ATTN=sage` | backbone ~1.2–1.5× faster | frozen backbone only; decoder uses its own attention, gradients untouched |
+| `video_fp8=True` | backbone ~1.15–1.3× faster | frozen backbone only; GPU sm_89+ |
+| `video_num_latent_frames=6` | backbone 107 → 26 TFLOP, decoder K/V ~2.7× less | decoder must be evaluated at the same N |
+| `video_feature_cache_dir` | cached samples: decoder only (~12 TFLOP at 16 frames) | from the 2nd epoch; see T2 |
+
+These multiply: e.g. 6 latent frames with K = 8 is ~4.3 TFLOP per action sample, ~28× less than the original.
+
+### T2. Backbone feature cache (opt-in)
+Deployment always uses the same noise tensor (`seed=0`). With `video_deploy_noise_fixed=True` the
+deployment-point training samples use that same tensor, so their backbone input is a deterministic function
+of the observation frames and the prompt: the ground-truth future never reaches the backbone there.
+`video_feature_cache_dir` stores their layer-20 features on disk, keyed by a hash of exactly those inputs
+plus a signature of the setup (backbone path, layer, sigma, seed, latent frames, FP8, attention mode,
+`video_feature_cache_tag`). A hit returns what the backbone would have computed; checks 14–19 verify hits,
+misses and mixed batches against the uncached path.
+- Needs `video_sigma_deploy_prob > 0`; with 1.0 every sample is cacheable. That also means training only at
+  the deployment point, which is a quality choice to ablate (G2).
+- Entry size: 78.6 MB at 16 latent frames, 29.5 MB at 6, in bf16. `video_feature_cache_max_gb` caps the
+  directory. Use precomputed VAE latents (`*_videmb` configs) so cached steps skip the VAE as well.
+- The first epoch runs at normal speed and fills the cache; later epochs skip the backbone for cached
+  samples. Multiple ranks can share the directory (writes are atomic).
+
 ---
 
 ## 5. Bugs fixed
@@ -228,9 +261,37 @@ Each training step runs the frozen backbone (20 layers, 19k tokens) for one (τ_
 3. **Retrain the decoder** with `num_action_samples_per_video=4`, `video_sigma_deploy_prob=0.5` and
    `context_rope=True`. Ablate each switch separately. Evaluate on LIBERO plus SIMPLER-Bridge "variant
    aggregation", which is the generalization split.
-4. **Shorten the video horizon:** video LoRA at `state_t=6`, then repeat step 3 on top. This is the step
-   that makes the end-to-end speedup large.
-5. **Optional:** FP8 video DiT, real-time chunking, smaller decoder.
+4. **Shorten the video horizon:** `video_num_latent_frames=6`, retrain the decoder and compare. Only if
+   quality drops, add a video LoRA at `state_t=6`. This is the step that makes the end-to-end speedup large.
+5. **Speed up training runs:** `num_action_samples_per_video`, `MIMIC_VIDEO_ATTN=sage`, `video_fp8`, and the
+   feature cache (T2) once the features pass the validation gate in `ARCHITECTURE.md`.
+6. **Optional:** real-time chunking, smaller decoder.
+
+## Applying the patch and the switches
+
+```bash
+cd mimic-video && git checkout a38dbfe && git am /path/to/mimic-video-perf-generalization.patch
+```
+
+With no switch set, behaviour is unchanged except for the exact fixes (K/V caching, prompt cache, bug
+fixes). Everything else is opt-in:
+
+| switch | where | effect | retraining |
+|---|---|---|---|
+| (always on) | decoder, eval | exact K/V caching across flow steps, T5 prompt cache, layer-copy fix | none, bit-identical |
+| `num_action_denoising_steps` | `Video2World2ActionPipeline.__call__` | fewer action flow steps | none; check quality |
+| `MIMIC_VIDEO_ATTN=sage` | env, video backbone | 8-bit attention (SageAttention) | none; validate features |
+| `video_fp8=True` / `MIMIC_VIDEO_FP8=1` | model config or env | FP8 GEMMs in the video DiT blocks (torchao, sm_89+) | none; validate features |
+| `video_num_latent_frames=N` / `MIMIC_VIDEO_LATENT_FRAMES=N` | model config or env | backbone runs on N latent frames instead of 16 (6 → ~4× fewer backbone FLOPs) | decoder (video LoRA optional) |
+| `num_action_samples_per_video=K` | model config | K action samples per backbone forward in training | training option |
+| `video_sigma_deploy_prob=p` | model config | fraction of training samples at the deployment noise point, pure noise | decoder |
+| `video_deploy_noise_fixed=True` | model config | those samples use deployment's exact noise tensor (seed 0) | decoder |
+| `video_feature_cache_dir=...` | model config | disk cache of backbone features for those samples | training option |
+| `context_rope=True` | decoder config | positions for the video tokens in the decoder | decoder |
+
+The eval loaders (`eval/libero/run.py`, `eval/bridge/.../video_action_model.py`) read `video_num_latent_frames`
+and `video_fp8` from the same experiment config, so a decoder trained with a shorter scratchpad is evaluated
+with it. The environment variables override the config in both places.
 
 ## Reproduce the CPU checks
 
@@ -240,5 +301,7 @@ git show HEAD:model/cosmos_predict2/models/world2action_dit.py > /tmp/orig_world
 git am /path/to/research/mimic-video/mimic-video-perf-generalization.patch
 pip install torch einops
 python -I /path/to/research/mimic-video/tests/test_decoder.py model /tmp/orig_world2action_dit.py
+pip install numpy loguru attrs omegaconf termcolor tqdm torchao
+python /path/to/research/mimic-video/tests/test_video_speedups.py model
 python /path/to/research/mimic-video/tests/flops.py
 ```
