@@ -9,10 +9,11 @@ Files here:
 
 | file | what |
 |---|---|
-| `mimic-video-perf-generalization.patch` | `git am`-able patch against mimic-video `a38dbfe` (7 files, +370/−24) |
+| `mimic-video-perf-generalization.patch` | `git am`-able patch against mimic-video `a38dbfe` (2 commits) |
 | `tests/test_decoder.py`, `tests/harness.py` | CPU checks of the patched decoder against the original file (TransformerEngine/flash-attn stubbed with plain PyTorch) |
 | `tests/flops.py`, `tests/vae_flops.py` | analytic FLOP budget per action chunk; measured VAE encode FLOPs |
 | `ARCHITECTURE.md` | whole-system architecture, world-model acceleration with ~no retraining, looped decoder study |
+| `loop/` | looped-decoder toy experiment (`loop_exp.py`) and raw results |
 
 **What was verified and what was not.** No GPU was available, so I did not measure wall-clock speedups on
 GPU and ran no LIBERO or SIMPLER rollouts.

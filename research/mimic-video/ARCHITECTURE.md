@@ -131,4 +131,98 @@ touching the video model.
 
 ## 4. Would a looped action transformer (latent reasoning) help?
 
-*(This section is filled from the controlled experiment below.)*
+**Short answer: not a lot for quality. It is useful for parameters and cost.**
+- At equal compute, a looped decoder matches the plain one at best, and loses when looped too hard.
+- It gave no generalization gain with little data.
+- Extra loops at test time ("thinking longer") gave at most ~4% and saturated.
+- What looping does buy here: 4× fewer parameters at the same quality, and cheaper cross-attention K/V.
+
+### Why, structurally *(code)*
+- **Looping does not save FLOPs.** It trades parameters for iterations (Universal Transformers; recurrent-
+  depth "latent reasoning", Geiping et al. 2025; Saunshi et al. 2025). FLOPs per forward pass equal the
+  unrolled depth. It is not a speed technique by itself.
+- **The decoder is already looped.** The flow sampler applies the 24-block network 10 times per chunk, 240
+  block applications, carrying state in action space. The experiment below shows how much of the needed
+  iteration this already covers.
+- **The decoder is not the bottleneck.** The paper's Fig. 1 shows near-perfect success when the decoder
+  reads features of the *ground-truth* future. Inverse dynamics from a good plan is mostly perception, not
+  multi-step reasoning. The remaining errors come from the video plan.
+- **The system already has a latent-reasoning workspace.** The 16,800 future "scratchpad" tokens are
+  processed by 20 full-attention layers (A1). If you want more thinking, spend it there: a smaller τ_v
+  (more video denoising steps) is exactly test-time compute, and the paper tunes it per task.
+- **One structural benefit is specific to this decoder.** Cross-attention K/V depend only on the block's
+  weights. With U unique blocks looped L times, K/V projection cost and the K/V cache shrink by U/24.
+  - Example, 6 unique blocks × 4 loops: ~3.9 → ~1.0 TFLOP per chunk, a 1.9 → 0.5 GB cache, and ~470M →
+    ~120M parameters.
+  - That is real, but small next to the 107 TFLOP backbone.
+
+### Controlled experiment *(toy experiment; `loop/loop_exp.py`)*
+**Setup.**
+- A mimic-like decoder: AdaLN on flow time, cross-attention → self-attention → MLP blocks, flow matching
+  trained with a velocity target, 10 Euler steps at evaluation.
+- It reads 216 positional "video tokens": a rendered end-effector bump on a 6×6 grid × 6 frames, with
+  static distractors, random noise levels, and occluded frames that force interpolation across frames.
+- It predicts 20 velocity actions at 4× the video rate.
+
+**Variants.** All have 8 block applications per flow step unless noted:
+- unique blocks × loops: 8×1, 2×4, 1×8;
+- 2×4 trained without a loop embedding, evaluated at 2–12 loops;
+- controls: 2×1 (shallow) and 16×1 (deep).
+
+**Training.** 2,000 steps, batch 64, on 1,000 or 20,000 training examples. Two seeds for 1,000, one seed
+for 20,000. Reference points: predicting zero gives MSE 0.18, an oracle mean-velocity predictor 0.06.
+
+**Metric.** Action MSE; lower is better.
+
+| train size | variant | params (M) | iid | ood: faster motion | ood: clutter + noise | ood: 50% occlusion | seed spread (iid) |
+|---|---|---|---|---|---|---|---|
+| 20k | plain 8×1 | 3.35 | 0.0725 | 0.154 | 0.140 | **0.102** | – |
+| 20k | loop 2×4 | 0.87 | 0.0712 | 0.151 | 0.134 | 0.103 | – |
+| 20k | loop 1×8 | 0.46 | 0.0846 | 0.181 | 0.143 | 0.112 | – |
+| 20k | loop 2×4, no loop-emb | 0.87 | 0.0761 | 0.159 | 0.138 | 0.106 | – |
+| 20k | shallow 2×1 (2 applications/step) | 0.87 | 0.0771 | 0.159 | 0.142 | 0.107 | – |
+| 20k | deep 16×1 (16 applications/step) | 6.65 | **0.0697** | **0.150** | **0.123** | 0.104 | – |
+| 1k | plain 8×1 | 3.35 | 0.0927 | **0.195** | **0.155** | **0.116** | 0.0015 |
+| 1k | loop 2×4 | 0.87 | 0.0953 | 0.198 | 0.167 | 0.120 | 0.0009 |
+| 1k | loop 1×8 | 0.46 | **0.0912** | **0.195** | 0.163 | 0.121 | 0.0011 |
+| 1k | loop 2×4, no loop-emb | 0.87 | 0.1004 | 0.210 | 0.172 | 0.124 | 0.0196 |
+| 1k | shallow 2×1 | 0.87 | 0.0992 | 0.207 | 0.174 | 0.125 | 0.0074 |
+
+Test-time extra loops (2×4 trained at 4 loops, no loop embedding):
+
+| train size | 2 loops | 4 (trained) | 6 | 8 | 12 |
+|---|---|---|---|---|---|
+| 20k | 0.1075 | 0.0761 | 0.0735 | 0.0731 | 0.0733 |
+| 1k | 0.1334 | 0.1004 | 0.0983 | 0.0987 | 0.1005 |
+
+**What it says:**
+1. **Depth barely matters on an inverse-dynamics task once the flow sampler iterates.** Going from 2 to 8
+   block applications per step improves in-distribution MSE by only 6–7%, and doubling to 16 by another
+   4%. That is little headroom for any depth-like mechanism, looping included.
+2. **At equal compute, looping ties or loses.**
+   - 2×4 ties 8×1 on in-distribution error (−2% with 20k examples, +3% with 1k).
+   - 1×8 loses 17% with 20k examples.
+   - On the out-of-distribution sets the plain decoder is never worse than the looped ones with 1k
+     examples, and is clearly better under clutter (0.155 vs 0.163–0.167).
+   - Weight sharing did *not* act as a useful regularizer with little data.
+3. **"Thinking longer" saturates fast.** Extra loops at test time gave −3.4% (20k) and −2% (1k), flat
+   after ~6–8 loops and slightly worse at 12. This is not the open-ended test-time scaling seen on
+   reasoning tasks.
+4. **Unique capacity is what helped out-of-distribution.** The 16-block decoder was best under clutter
+   (0.123 vs 0.140).
+5. **A loop-index embedding matters.** Without it, training was unstable with little data (seed spread
+   0.020 vs ~0.001).
+6. **The efficiency side is real.** 2×4 matched 8×1 with 4× fewer parameters and trained 33% faster in
+   this toy, because there are 4× fewer context K/V projections.
+
+**Caveats.** This is a toy on CPU: small models, 2,000 steps, 1–2 seeds, synthetic "video". It tests
+whether an inverse-dynamics-style decoder gets anything from looping. It cannot rule out gains on real
+features or on long-horizon tasks.
+
+### Recommendation
+- **Do not invest in a looped decoder for quality or "latent reasoning".**
+- **Do run one cheap ablation for efficiency:** 6 unique × 4 loops, with a loop-index embedding and input
+  injection, against the 24-block decoder. Train it together with `context_rope` and the deploy-matched
+  noise from the patch. Expect similar success rates with ~4× fewer parameters and ~4× cheaper context K/V.
+- **If you want latent reasoning, put the compute in the video model's scratchpad.** Lower τ_v (more
+  denoising steps) on hard tasks, and improve the video model, which the paper shows bounds policy quality.
