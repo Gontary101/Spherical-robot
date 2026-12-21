@@ -1,6 +1,7 @@
 // node shoot.mjs still 120 out.jpg | node shoot.mjs film out.mp4 [workers] [w] [h] [from] [to]    (frames are split between browser workers)
 import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { spawnSync } from 'child_process';
 const { chromium } = createRequire('/')('playwright'), here = path.dirname(new URL(import.meta.url).pathname), root = path.resolve(here, '../..');
+spawnSync('python3', [path.join(here, 'filmspec.py')], { stdio: 'inherit' });       // film.json -> out/baked.json (cameras)
 const mime = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'application/json', '.glb': 'model/gltf-binary', '.ttf': 'font/ttf' };
 const srv = http.createServer((q, a) => { const f = path.join(root, decodeURIComponent(q.url.split('?')[0])); if (!f.startsWith(root) || !fs.existsSync(f)) { a.statusCode = 404; return a.end(); } a.setHeader('content-type', mime[path.extname(f)] || 'application/octet-stream'); fs.createReadStream(f).pipe(a); }).listen(0);
 const port = srv.address().port, [mode, a1, a2, ...r] = process.argv.slice(2);
@@ -10,5 +11,5 @@ if (mode === 'still') { const [b, p] = await page(+(r[0] || 1920), +(r[1] || 108
 else { const N = +(r[0] || 3), w = +(r[1] || 1920), h = +(r[2] || 1080), dir = path.join(here, 'out/frames'); fs.mkdirSync(dir, { recursive: true });
   const P = await Promise.all([...Array(N)].map(() => page(w, h))), total = await P[0][1].evaluate('total'), i0 = +(r[3] || 0), i1 = Math.min(total, +(r[4] || total)); let next = i0, done = 0; const t0 = Date.now();
   await Promise.all(P.map(async ([b, p]) => { while (next < i1) { const i = next; next += 1; const f = path.join(dir, `f${String(i).padStart(5, '0')}.jpg`); if (process.env.RESUME && fs.existsSync(f)) continue; await p.evaluate(i => frame(i), i); await p.screenshot({ path: f + '.tmp', type: 'jpeg', quality: 94 }); fs.renameSync(f + '.tmp', f); if (++done % 100 === 0) console.log(`${done}/${i1 - i0}  ${((Date.now() - t0) / done).toFixed(0)} ms per frame`); } await b.close(); }));
-  const fps = 30; spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', fps, '-start_number', i0, '-i', path.join(dir, 'f%05d.jpg'), '-frames:v', i1 - i0, '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', a1], { stdio: 'inherit' }); console.log('wrote', a1); }
+  const fps = 24; spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', fps, '-start_number', i0, '-i', path.join(dir, 'f%05d.jpg'), '-frames:v', i1 - i0, '-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', a1], { stdio: 'inherit' }); console.log('wrote', a1); }
 srv.close(); process.exit(0);

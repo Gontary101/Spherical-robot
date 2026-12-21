@@ -25,7 +25,7 @@ H = 0.010                                  # planning step of the axle and of th
 KA, KN = 0.18, 46                          # front tip's place: from KA to KA + KN H ahead of the axle
 PHI0, DPHI, PN = math.radians(-60), math.radians(3), 41    # pitch grid of the postures with the front tip lifted (nose up +)
 A_MIN = math.radians(S.MIN_DEG) + 0.02
-GAP, SWING, BAD = 14.0, 5.0, 1e6           # costs: 10 mm without static support, one swing, impossible
+GAP, GAP_B, SWING, BAD = 14.0, 60.0, 5.0, 1e6    # costs: 10 mm without static support, the same during a swing, one swing, impossible
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
@@ -68,35 +68,35 @@ def at(z, x0, dx, x):
 
 @njit(cache=True)
 def wheel_contacts(h, x0, dx, x, z, eps):
-    """Contact angles (towards +x) of a tyre at (x, z) on the profile: the two outermost places where it touches; second
-    value nan when there is one. An edge ahead: positive."""
-    lo, hi, found = 0.0, 0.0, False
+    """Contact angles (towards +x, an edge ahead: positive) of a tyre at (x, z) on the profile: where it is nearest, and a second
+    place if it touches there too (within eps), else nan."""
     n = int(R / dx)
     i0 = int(round((x - x0) / dx))
-    best, ub = 1e9, 0.0
+    g = np.full(2 * n + 3, 9.0)
+    b = 1
     for j in range(-n, n + 1):
-        i = i0 + j
-        if i < 0 or i >= len(h):
-            continue
-        u = x0 + i * dx - x
-        g = math.hypot(u, z - h[i]) - R if z > h[i] else -1.0
-        if g < best:
-            best, ub = g, u
-    for j in range(-n, n + 1):
-        i = i0 + j
-        if i < 0 or i >= len(h):
-            continue
-        u = x0 + i * dx - x
-        g = math.hypot(u, z - h[i]) - R if z > h[i] else -1.0
-        if g < best + eps:
-            if not found:
-                lo, found = u, True
-            hi = u
-    if not found:
+        i, k = i0 + j, j + n + 1
+        if 0 <= i < len(h):
+            g[k] = math.hypot(x0 + i * dx - x, z - h[i]) - R if z > h[i] else -1.0
+            if g[k] < g[b]:
+                b = k
+    if g[b] > 8.0:
         return 0.0, math.nan
-    if hi - lo < 0.09:
-        return math.asin(max(-0.98, min(0.98, 0.5 * (lo + hi) / R if hi - lo < 0.03 else ub / R))), math.nan
-    return math.asin(max(-0.98, min(0.98, lo / R))), math.asin(max(-0.98, min(0.98, hi / R)))
+    c = -1
+    for k in range(1, 2 * n + 2):
+        if abs(k - b) * dx > 0.06 and g[k] < g[b] + eps and g[k] <= g[k - 1] and g[k] <= g[k + 1] and (c < 0 or g[k] < g[c]):
+            c = k
+    lo, hi = b, b                                               # on the flat: the middle of what is equally near
+    while g[lo - 1] < g[b] + 0.001 and b - lo < 8 and lo > 1:
+        lo -= 1
+    while g[hi + 1] < g[b] + 0.001 and hi - b < 8 and hi < 2 * n + 1:
+        hi += 1
+    u1 = x0 + (i0 + 0.5 * (lo + hi) - n - 1) * dx - x
+    a1 = math.asin(max(-0.98, min(0.98, u1 / R)))
+    if c < 0:
+        return a1, math.nan
+    a2 = math.asin(max(-0.98, min(0.98, (x0 + (i0 + c - n - 1) * dx - x) / R)))
+    return min(a1, a2), max(a1, a2)
 
 
 @njit(cache=True)
@@ -208,7 +208,7 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, use, out):
             flat = abs(a1) < 0.045 and not n2
             shift = 0.0 if flat else DCOM
             v1, w1 = carry(gx, gz, gm, cost, use, 7, drop * sp + shift)
-            if v1 >= BAD and flat and abs(phi) < 0.35:
+            if v1 >= BAD and flat and abs(phi) < 0.08:
                 v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0)
                 v2, w2 = v1, w1
                 out[r, p] = v1 - 1.0 if v1 < BAD else BAD
@@ -273,7 +273,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, X
             statics(a1, a2, F, False, B, Bon, phi, M, zc, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
-                CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP + w) if (r == 0 or Bon) else BAD
+                CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP_B + w) if (r == 0 or Bon) else BAD
 
 
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)

@@ -247,7 +247,7 @@ def main():
     S["table"] = [whole(top[0], 9.0)] + fit("table", *under)
     S["chair"] = fit("chair", *U["chair"])
     v, f = U["bench"]
-    S["bench"] = cells(v, f, (None, [-1.3, -1.035, -0.93, -0.66, 0.66, 0.93, 1.035, 1.3], np.linspace(0, v[:, 2].max(), 15)))
+    S["bench"] = cells(v, f, (None, [-1.3, -1.035, -0.93, -0.66, 0.66, 0.93, 1.035, 1.3], np.linspace(0, v[:, 2].max(), 8)))
     v, f = U["armchair"]
     S["armchair"] = cells(v, f, (None, [-0.6, -0.30, 0.30, 0.6], np.linspace(0, v[:, 2].max(), 9)))
     v, f = U["coffeetable"]
@@ -275,9 +275,9 @@ def main():
         S[k] = slices(v, 2, [0, 0.12, 0.16, 1.02, 1.05, 1.08, float(v[:, 2].max())])
     v, _ = U["car"]
     S["car"] = []
-    for a, b in zip(np.linspace(v[:, 1].min(), v[:, 1].max(), 13)[:-1], np.linspace(v[:, 1].min(), v[:, 1].max(), 13)[1:]):       # under the cover: 12 slices by 5 layers
+    for a, b in zip(np.linspace(v[:, 1].min(), v[:, 1].max(), 8)[:-1], np.linspace(v[:, 1].min(), v[:, 1].max(), 8)[1:]):       # under the cover: 12 slices by 5 layers
         w = v[(v[:, 1] >= a - 0.06) & (v[:, 1] <= b + 0.06)]
-        for t in slices(w, 2, np.linspace(0.0, w[:, 2].max(), 6)):
+        for t in slices(w, 2, np.linspace(0.0, w[:, 2].max(), 5)):
             t[1][1], t[2][1] = round((a + b) / 2, 5), round((b - a) / 2, 5)
             S["car"].append(t)
     S["cone"] = [["box", [0, 0, 0.0145], [0.14, 0.14, 0.0145], None, 1.1]]
@@ -303,8 +303,11 @@ def main():
     S["parasol"] += [["box", [0, 0, 2.30], [1.365, 1.365, 0.40], None, 1.0]]                              # canopy: above every robot and person
     for k in ("bike", "bike_b"):
         v, f = U[k]
-        S[k] = cells(v, f, (np.linspace(v[:, 0].min(), v[:, 0].max(), 15), None, np.linspace(0, v[:, 2].max(), 10)))
-    json.dump({"note": "written by shapes.py", **S}, open(os.path.join(HERE, "shapes.json"), "w"), separators=(",", ":"))
+        S[k] = cells(v, f, (np.linspace(v[:, 0].min(), v[:, 0].max(), 9), None, np.linspace(0, v[:, 2].max(), 6)))
+    p = os.path.join(HERE, "shapes.json")
+    with open(p + ".tmp", "w") as f:
+        json.dump({"note": "written by shapes.py", **S}, f, separators=(",", ":"), default=lambda v: round(float(v), 5))
+    os.replace(p + ".tmp", p)
     print({k: len(s) for k, s in S.items()})
 
 

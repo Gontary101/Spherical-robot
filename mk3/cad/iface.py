@@ -70,7 +70,7 @@ def keepouts():
 
 
 # load cases every structural part is sized for (safety factor on yield >= 1.5, bolts by VDI-style slip/proof checks)
-M_ROBOT = 30.0
+M_ROBOT = 33.0
 LOADS = {
     "LC1 drop, one wheel, 3 g": dict(where="tread contact (0, +-90, -295)", F=(0, 0, 3 * M_ROBOT * 9.81)),
     "LC2 kerb strike": dict(where="tread contact, front (295, +-90, 0)", F=(-1000.0, 0, 0)),

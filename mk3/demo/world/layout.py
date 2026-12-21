@@ -228,7 +228,7 @@ WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0
          ("rampwall3", X_SQ, X_STAIR + RAMP_RUN, RAMP["y0"] - 0.12, RAMP["y0"], 0.0, Z2 + 0.45),
          ("rampwall5", X_SQ, X_STAIR + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
          ("south_wall", X_SQ + 0.24, 13.5, Y_S - 0.24, Y_S, 0.0, Z2 + 0.45)]
-CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2)), x0=X_STAIR - 0.06, x1=X_SQ + 0.24, z0=Z1 + 0.42, z1=Z2 + 0.45)
+CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2)), x0=X_STAIR + 0.004, x1=X_SQ + 0.24, z0=Z1 + 0.42, z1=Z2 + 0.45)
 RAIL_R = 0.021
 # rails: polylines of the top tube, posts under them (x, y, foot z, top z)
 
@@ -293,7 +293,7 @@ THINGS = [
     ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
 HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
-MANHOLE = dict(x=1.35, y=-0.25, r=0.34)
+MANHOLE = dict(x=1.35, y=-0.25, s=0.70)                                    # square cover, flush with the asphalt
 GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
 DOOR_LEAF = dict(x=X_WALL + 0.14, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 

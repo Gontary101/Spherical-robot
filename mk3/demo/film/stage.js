@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { film } from './film.js';
+const film = await (await fetch('out/baked.json')).json();       // film.json + camera path, written by filmspec.py (shoot.mjs runs it)
 
 const q = new URLSearchParams(location.search), W = +(q.get('w') || 1920), H = +(q.get('h') || 1080);
 THREE.Object3D.DEFAULT_UP.set(0, 0, 1);
@@ -62,10 +62,10 @@ function worldUV(geo, pos) {            // planar projection along the dominant 
 }
 function solid(g) {
   let geo; const s = g.size;
-  if (g.type === 'box') geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]); else if (g.type === 'cylinder') { geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40); geo.rotateX(Math.PI / 2); } else geo = new THREE.IcosahedronGeometry(s[0], 4);
+  if (g.type === 'box') geo = new THREE.BoxGeometry(2 * s[0], 2 * s[1], 2 * s[2]); else if (g.type === 'cylinder') { geo = new THREE.CylinderGeometry(s[0], s[0], 2 * s[1], 40); geo.rotateX(Math.PI / 2); } else if (g.type === 'capsule') { geo = new THREE.CapsuleGeometry(s[0], 2 * s[1], 6, 20); geo.rotateX(Math.PI / 2); } else geo = new THREE.IcosahedronGeometry(s[0], 4);
   if (g.mat === 'leaf') { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i), k = 1 + .13 * Math.sin(v.x * 23 + v.y * 17) * Math.sin(v.z * 21 + v.x * 9); p.setXYZ(i, v.x * k, v.y * k, v.z * k); } geo.computeVertexNormals(); }
   const m = new THREE.Mesh(worldUV(geo, g.pos), MAT[g.mat] || MAT.concrete); m.position.set(...g.pos);
-  m.quaternion.setFromEuler(new THREE.Euler(0, g.pitch || 0, g.yaw || 0, 'ZYX')); m.castShadow = m.receiveShadow = true; m.name = g.name; return m;
+  if (g.quat) m.quaternion.set(g.quat[1], g.quat[2], g.quat[3], g.quat[0]); else m.quaternion.setFromEuler(new THREE.Euler(0, g.pitch || 0, g.yaw || 0, 'ZYX')); m.castShadow = m.receiveShadow = true; m.name = g.name; return m;
 }
 
 // ---------------------------------------------------------------- robot
@@ -108,7 +108,8 @@ function walk(g, x, y, z, yaw, dist, v) {
 const recs = {}; let live = null;
 async function use(name) {
   if (live && live.name === name) return live;
-  if (!recs[name]) { const d = await (await fetch(`../rec/${name}.json`)).json(); d.name = name; recs[name] = d; d.world = new THREE.Group(); for (const g of d.geoms) d.world.add(solid(g));
+  if (!recs[name]) { const d = await (await fetch(`../rec/${name}.json`)).json(); d.name = name; recs[name] = d; d.world = new THREE.Group(); d.loose = {}; for (const g of d.geoms) { const m = solid(g); if (!g.dyn || !(d.dyn || {})[g.body]) { d.world.add(m); continue; }        // movable thing: hangs on its recorded body
+      let b = d.loose[g.body]; if (!b) { b = d.loose[g.body] = new THREE.Group(); b.position.set(...g.body_pos); b.quaternion.set(g.body_quat[1], g.body_quat[2], g.body_quat[3], g.body_quat[0]); d.world.add(b); b.updateMatrixWorld(); } b.attach(m); }
     const fl = new THREE.Mesh(worldUV(new THREE.PlaneGeometry(160, 160), [0, 0, 0]), MAT[d.info.floor || 'asphalt']); fl.receiveShadow = true; d.world.add(fl);
     d.crowd = (d.people[0] || []).map((_, i) => person(i)); d.crowd.forEach(p => d.world.add(p)); d.walked = d.crowd.map((_, i) => { let s = 0; return d.people.map((P, k) => s += k ? Math.hypot(P[i][0] - d.people[k - 1][i][0], P[i][1] - d.people[k - 1][i][1]) : 0); }); }
   if (live) scene.remove(live.world); live = recs[name]; scene.add(live.world); mount(live); return live;
@@ -120,6 +121,7 @@ const near = (rec, a, f) => a[Math.min(a.length - 1, Math.max(0, Math.round(f)))
 const latest = (L, f) => { let v = null; for (const [k, x] of L) { if (k <= f) v = x; else break; } return v; };
 function play(rec, f, o) {
   for (const b in robot.bodies) { const g = robot.bodies[b]; if (b === 'mast') { bodyAt(rec, 'base', f, g.position, g.quaternion); g.position.add(new THREE.Vector3(0, 0, near(rec, rec.mast, f)).applyQuaternion(g.quaternion)); } else if (rec.bodies[b]) bodyAt(rec, b, f, g.position, g.quaternion); }
+  for (const b in rec.loose) { const L = rec.dyn[b], g = rec.loose[b], k = 7 * Math.min(L.length / 7 - 1, Math.max(0, Math.round(f))); g.position.set(L[k], L[k + 1], L[k + 2]); g.quaternion.set(L[k + 4], L[k + 5], L[k + 6], L[k + 3]); }
   const n = rec.people.length, i = Math.min(n - 1, Math.max(0, Math.floor(f))), j = Math.min(n - 1, i + 1), u = f - i;
   rec.crowd.forEach((p, k) => { const a = rec.people[i][k], b = rec.people[j][k]; walk(p, a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, a[3], rec.walked[k][i], a[4]); });
   const X = o.explode || 0; for (const m of robot.nodes) { const c = m.userData.centre, d = m.userData; m.position.copy(d.rest); if (X && d.centre) { const w = d.body.startsWith('wheel'), a = d.body.startsWith('arm') || d.body.startsWith('tip'); m.position.y += X * (w ? c[1] * 3.4 + Math.sign(c[1]) * .22 : a ? c[1] * 2.0 : c[1] * 2.4); if (!w && !a) { m.position.x += X * c[0] * .9; m.position.z += X * c[2] * 1.5; } if (a) { m.position.z += X * .42; m.position.x += X * Math.sign(c[0] || 1) * .1; } } }
@@ -127,31 +129,32 @@ function play(rec, f, o) {
 // ---------------------------------------------------------------- what the robot sees and plans
 const see = new THREE.Group(); scene.add(see); let seeKey = {};
 function overlay(rec, f, o) {
-  const want = o.see || {}; const set = (k, val, make) => { const old = seeKey[k]; if (old && old.val === val) return; if (old && old.obj) { see.remove(old.obj); old.obj.geometry.dispose(); } const obj = val ? make(val) : null; if (obj) see.add(obj); seeKey[k] = { val, obj }; };
+  const want = Object.fromEntries((o.see || []).map(k => [k, true])); const set = (k, val, make) => { const old = seeKey[k]; if (old && old.val === val) return; if (old && old.obj) { see.remove(old.obj); old.obj.geometry.dispose(); } const obj = val ? make(val) : null; if (obj) see.add(obj); seeKey[k] = { val, obj }; };
   set('path', want.path ? latest(rec.path, f) : null, P => { if (P.length < 2) return null; const c = new THREE.CatmullRomCurve3(P.map(p => new THREE.Vector3(p[0], p[1], (p[2] || 0) + .035)), false, 'centripetal'), n = Math.min(300, P.length * 4), v = [], ix = []; for (let i = 0; i <= n; i++) { const p = c.getPoint(i / n), t = c.getTangent(i / n), s = new THREE.Vector3(-t.y, t.x, 0).normalize().multiplyScalar(.035); v.push(p.x + s.x, p.y + s.y, p.z, p.x - s.x, p.y - s.y, p.z); if (i < n) ix.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setIndex(ix); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff6a13, transparent: true, opacity: .92, side: THREE.DoubleSide, depthWrite: false })); });
   set('points', want.points ? latest(rec.points, f) : null, P => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P.flat(), 3)); return new THREE.Points(g, new THREE.PointsMaterial({ color: 0x19c3ff, size: .035, sizeAttenuation: true, transparent: true, opacity: .9 })); });
   set('grid', want.grid ? latest(rec.grid, f) : null, G => { const [nx, ny] = G.n, v = [], col = [], ix = [], id = {}, c = new THREE.Color(); let k = 0; const z0 = G.z.filter(z => z !== null).sort((a, b) => a - b), lo = z0[Math.floor(z0.length * .02)] || 0; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const z = G.z[i * ny + j]; if (z === null) continue; id[i * ny + j] = k++; v.push(G.x0 + i * G.d, G.y0 + j * G.d, z + .02); c.setHSL(.56 - .5 * Math.min(1, Math.max(0, (z - lo) / 1.2)), .85, .52); col.push(c.r, c.g, c.b); }
     for (let i = 0; i < nx - 1; i++) for (let j = 0; j < ny - 1; j++) { const a = id[i * ny + j], b = id[(i + 1) * ny + j], d = id[i * ny + j + 1], e = id[(i + 1) * ny + j + 1]; if ([a, b, d, e].every(t => t !== undefined)) ix.push(a, b, d, b, e, d); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(ix); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, wireframe: true, transparent: true, opacity: .5, depthWrite: false })); });
-  set('goal', want.path ? latest(rec.goal, f) : null, P => { const g = new THREE.RingGeometry(.3, .38, 48); g.translate(P[0], P[1], (P[2] || 0) + .04); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff6a13, side: THREE.DoubleSide })); });
+  set('goal', want.goal ? latest(rec.goal, f) : null, P => { const g = new THREE.RingGeometry(.3, .38, 48); g.translate(P[0], P[1], (P[2] || 0) + .04); return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xff6a13, side: THREE.DoubleSide })); });
 }
-// ---------------------------------------------------------------- camera: az/el/dist about a smoothed robot position, or fixed
-function smooth(rec, f, w = 24) { const p = new THREE.Vector3(), L = rec.bodies.base, n = rec.t.length; let s = 0; for (let k = -w; k <= w; k += 3) { const i = Math.min(n - 1, Math.max(0, Math.round(f + k))), g = Math.exp(-(k * k) / (w * w * .4)); p.x += g * L[7 * i]; p.y += g * L[7 * i + 1]; p.z += g * L[7 * i + 2]; s += g; } return p.divideScalar(s); }
-const mix = (a, b, u) => a + (b - a) * u, ease = u => u * u * (3 - 2 * u), val = (x, u) => Array.isArray(x) ? mix(x[0], x[1], ease(u)) : x;
-function aim(rec, f, c, u) {
-  const p = smooth(rec, f, c.smooth || 24), d = Math.PI / 180, o = c.off || [0, 0, 0]; const t = c.look ? new THREE.Vector3(...c.look) : p.clone().add(new THREE.Vector3(...o));
-  if (c.pos) cam.position.set(val(c.pos[0], u), val(c.pos[1], u), val(c.pos[2], u)); else { const a = val(c.az, u) * d, e = val(c.el, u) * d, r = val(c.dist, u); cam.position.set(t.x + r * Math.cos(e) * Math.cos(a), t.y + r * Math.cos(e) * Math.sin(a), t.z + r * Math.sin(e)); }
-  cam.fov = val(c.fov || 34, u); cam.updateProjectionMatrix(); cam.lookAt(t); cam.updateMatrixWorld(); aimSun(p, c.shadow || 7);
+// ---------------------------------------------------------------- camera: the baked path of filmspec.camera(): pos, right, up, back, lens (mm), focus
+const mix = (a, b, u) => a + (b - a) * u, ease = u => u * u * (3 - 2 * u);
+const val = (x, u) => { if (typeof x !== 'object') return x; const K = x.k; if (u <= K[0][0]) return K[0][1]; for (let i = 1; i < K.length; i++) if (u <= K[i][0]) return mix(K[i - 1][1], K[i][1], ease((u - K[i - 1][0]) / (K[i][0] - K[i - 1][0]))); return K[K.length - 1][1]; };
+const M4 = new THREE.Matrix4();
+function aim(rec, f, s, k) {
+  const c = s.cams[Math.min(s.cams.length - 1, Math.max(0, k))], v = i => new THREE.Vector3(c[i], c[i + 1], c[i + 2]);
+  cam.position.copy(v(0)); cam.quaternion.setFromRotationMatrix(M4.makeBasis(v(3), v(6), v(9))); cam.fov = 2 * Math.atan(18 / c[12] * H / W) * 180 / Math.PI; cam.updateProjectionMatrix(); cam.updateMatrixWorld(); aimSun(bodyAt(rec, 'base', f, new THREE.Vector3(), new THREE.Quaternion()), 9);
 }
 // ---------------------------------------------------------------- frames
-const FPS = film.fps; let T0 = 0; for (const s of film.shots) { s.start = T0; T0 += s.dur; }
-window.total = Math.round(T0 * FPS); window.recordings = [...new Set(film.shots.map(s => s.rec))];
+const FPS = film.fps; let T0 = 0; for (const s of film.shots) { s.first = s.start; s.start = T0 / FPS; T0 += s.n; }
+window.total = T0; window.recordings = [...new Set(film.shots.map(s => s.rec))];
 const html = (id, h) => { const e = $(id); if (e._h !== h) { e.innerHTML = h || ''; e._h = h; } e.style.display = h ? '' : 'none'; };
+const tele = (r, i, q) => ({ speed: () => Math.abs(r.v[i]), pitch: () => r.pitch[i], mast: () => 1000 * r.mast[i], yaw: () => r.w[i], time: () => r.t[i], height: () => r.bodies.base[7 * i + 2], torque: () => Math.max(...r.tau[i].map(Math.abs)) }[q.v] || (() => 0))().toFixed(q.digits === undefined ? 1 : q.digits);
 window.frame = async i => {
   const t = i / FPS; let s = film.shots[0]; for (const x of film.shots) if (t >= x.start - 1e-9) s = x; const tl = t - s.start, u = Math.min(1, tl / s.dur), rec = await use(s.rec);
-  const f = Math.min(rec.t.length - 1, ((s.from || 0) + tl * (s.speed === undefined ? 1 : s.speed)) * rec.hz), o = { explode: s.explode ? val(s.explode, Math.min(1, u * 1.25)) : 0, see: s.see };
-  play(rec, f, o); overlay(rec, f, o); aim(rec, f, s.cam, u);
-  const fade = Math.min(1, tl / .35, (s.dur - tl) / .35 + .001), k = s.hold ? 1 : fade; html('cap', s.title ? `<b>${s.title}</b>${s.text ? `<span>${s.text}</span>` : ''}` : ''); $('cap').style.opacity = k; $('shade').style.display = s.title || s.tele ? '' : 'none';
-  html('tele', s.tele ? s.tele(rec, Math.round(f)) : ''); const say = s.say ? latest(rec.say, f) : null; html('say', say || ''); html('card', s.card ? (typeof s.card === 'function' ? s.card(u) : s.card) : ''); $('card').style.opacity = Math.min(1, tl / .5, (s.dur - tl) / .5 + .001);
+  const f = Math.min(rec.t.length - 1, ((s.from || 0) + tl * (s.speed === undefined ? 1 : s.speed)) * rec.hz), o = { explode: s.explode ? val(s.explode, u) : 0, see: s.overlays };
+  play(rec, f, o); overlay(rec, f, o); aim(rec, f, s, i - s.first);
+  const fade = Math.min(1, tl / .35, (s.dur - tl) / .35 + .001), k = s.hold ? 1 : fade; html('cap', s.title ? `<b>${s.title}</b>${s.text ? `<span>${s.text}</span>` : ''}` : ''); $('cap').style.opacity = k; $('shade').style.display = s.title || s.telemetry ? '' : 'none';
+  html('tele', (s.telemetry || []).map(q => `<span style="display:inline-block;margin-left:54px">${tele(rec, Math.round(f), q)} <small style="display:inline;font-size:26px">${q.unit}</small><small>${q.label}</small></span>`).join('')); const say = s.say ? latest(rec.say, f) : null; html('say', say || ''); html('card', s.card ? `<h1>${s.card.title}</h1><p>${s.card.text || ''}</p>${s.card.rows ? '<table>' + s.card.rows.map(r => '<tr>' + r.map(c => `<td>${c}</td>`).join('') + '</tr>').join('') + '</table>' : ''}` : ''); $('card').style.opacity = Math.min(1, tl / .5, (s.dur - tl) / .5 + .001);
   let L = '', G = ''; if (s.tags) for (const g of s.tags) { const m = robot.nodes.find(m => m.name === g.node); if (!m) { if (!i) console.log('no node', g.node); continue; } const v = new THREE.Vector3(...(m.userData.centre)).sub(new THREE.Vector3(...(rec.home[m.userData.body] || [0, 0, 0]))).add(m.position).sub(m.userData.rest); m.parent.updateMatrixWorld(); v.applyMatrix4(m.parent.matrixWorld).project(cam); const x = (v.x + 1) * 960, y = (1 - v.y) * 540; L += `<path d="M${x} ${y}L${g.at[0]} ${g.at[1]}" stroke="#fff" stroke-width="2" fill="none"/><circle cx="${x}" cy="${y}" r="5" fill="#ff6a13"/>`; G += `<div class="tag" style="left:${g.at[0] + (g.left ? 0 : 12)}px;top:${g.at[1] - 17}px;${g.left ? 'transform:translateX(calc(-100% - 12px));text-align:right' : ''}">${g.text}<i>${g.sub || ''}</i></div>`; }
   html('lines', L); html('tags', G); const op = Math.min(1, Math.max(0, (u - .3) / .12)); $('lines').style.opacity = $('tags').style.opacity = op;
   R.render(scene, cam); return R.info.render.triangles;

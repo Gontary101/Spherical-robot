@@ -3,7 +3,8 @@ Verification from the finished geometry.   python mk3/cad/checks.py [module ...]
  1. interference: every pair of parts, bounding-box pruned (allowed: a thread in its member, declared links)
  2. joints: thread engagement, vendor thread depth, screw touches only its own stack
  3. floating parts: each part touches, or is linked to, another part of the same body
- 4. envelope: stationary parts inside R_BODY / |y| <= Y_BODY / above the belly; nothing in another module's keep-out
+ 4. envelope: stationary parts between the plates (R_BODY, belly line) or inside the bowls (iface.pod_envelope), wheels clear of the bowls
+    by BOWL_GAP; nothing in another module's keep-out
 Exits non-zero on any problem. Moving-part clearance is in sweep.py.
 """
 import sys
@@ -76,19 +77,30 @@ def floating(parts, ok, gap=0.35):
 
 def envelope(parts):
     out = []
-    shell = cyl(1000, (0, -400, 0), (0, 400, 0)).cut(cyl(I.R_BODY, (0, -401, 0), (0, 401, 0)))
+    slab = cyl(I.R_BODY, (0, -I.Y_BODY, 0), (0, I.Y_BODY, 0)).cut(box(-400, 400, -400, 400, -400, S.BELLY_Z))
+    heads = [cyl(I.R_BODY, (0, s * I.Y_BODY, 0), (0, s * (I.Y_BODY + 5.0), 0)) for s in (1, -1)]         # screw heads on the plates
+    pods = {s: I.pod_envelope(s) for s in (1, -1)}
+    free = {s: I.pod_envelope(s, I.BOWL_GAP) for s in (1, -1)}
     K = I.keepouts()
     owner = {"drive actuators": "wheel", "arm actuator F": "arm", "arm actuator R": "arm", "arm sweep F": "arm", "arm sweep R": "arm"}
     for p in parts:
+        b = bb(p.shape)
+        if p.body in ("wheelL", "wheelR"):
+            near = math.hypot(max(b[0], -b[1], 0), max(b[4], -b[5], 0))                                   # radius of the box's nearest point
+            if near > I.POD_R1[0][1] + I.BOWL_GAP or min(abs(b[2]), abs(b[3])) > I.POD_Y[1] + I.BOWL_GAP:
+                continue
+            v = p.shape.intersect(free[1 if p.body == "wheelL" else -1])
+            if v.Volume() > 0.5:
+                q = v.BoundingBox()
+                out.append((p.name, f"{v.Volume():.0f} mm3 in the bowl's stationary space, |y| down to {min(abs(q.ymin), abs(q.ymax)):.1f}"))
         if p.body not in ("base", "mast"):
             continue
-        b = bb(p.shape)
-        if b[4] < S.BELLY_Z - 0.01:
-            out.append((p.name, f"below the belly line: z {b[4]:.1f}"))
-        if p.spec.get("sub") != "wheel" and max(-b[2], b[3]) > (I.Y_BODY + (5.0 if p.kind == "fastener" else 0.0)) + 0.01:
-            out.append((p.name, f"outside |y| {I.Y_BODY}: {max(-b[2], b[3]):.1f}"))
-        if max(math.hypot(x, z) for x in b[:2] for z in b[4:]) > I.R_BODY and p.shape.intersect(shell).Volume() > 0.5:
-            out.append((p.name, f"outside radius {I.R_BODY}"))
+        inside = -b[2] <= I.Y_BODY + .01 and b[3] <= I.Y_BODY + .01 and b[4] >= S.BELLY_Z - .01 and max(math.hypot(x, z) for x in b[:2] for z in b[4:]) <= I.R_BODY
+        if not inside and p.spec.get("sub") != "wheel":
+            rest = p.shape.cut(slab, *pods.values(), *(heads if p.kind == "fastener" else []))
+            if rest.Volume() > 0.5:
+                q = rest.BoundingBox()
+                out.append((p.name, f"{rest.Volume():.0f} mm3 outside the body and the bowls: x {q.xmin:.0f} ... {q.xmax:.0f}, y {q.ymin:.1f} ... {q.ymax:.1f}, z {q.zmin:.1f} ... {q.zmax:.1f}"))
         for k, sol in K.items():
             if p.spec.get("sub") == owner[k] or p.name.startswith("plate_"):
                 continue

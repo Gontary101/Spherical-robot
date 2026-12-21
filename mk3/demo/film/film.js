@@ -1,1 +1,0 @@
-export const film = { fps: 30, shots: [ { rec: 'test', from: 3.0, dur: 4, cam: { az: [-60, -30], el: 18, dist: 3.2, off: [0, 0, .1] }, title: 'Kerbs and stairs', text: 'Test shot', see: { path: true }, tele: (r, i) => `${Math.abs(r.v[i]).toFixed(1)}<small>m/s</small>` } ] };

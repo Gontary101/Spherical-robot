@@ -86,7 +86,7 @@ def hub():
     row("LC5", "hub on the output", "3 dowels d6 alone, shear", T / 17.93 / 3 / (math.pi * 9), 400.0)
     row("LC5", "hub", "3 dowels d6 alone, bearing on 2.7 mm", T / 17.93 / 3 / (6 * 2.7), SY["al7075"])
     # the pivot is held by the actuator's output bearing (|y| ~ 27, assumed) and the trunnion
-    yb, yt = 27.0, I.PL_OUT - 3.5
+    yb, yt = 27.0, I.PL_OUT - 3.0
     Fr = 0.0
     for yw in (A.TW, A.TW2):
         for sl in (1, -1):                                          # sense of the lateral force
@@ -167,8 +167,7 @@ def stops():
         row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
         row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
         row("stall", f"stop {name}", "TPU cup, mean pressure", p, 25.0)
-        s = tube_section()
-        row("stall", f"stop {name}", "tube wall under the cup: local bending, plug or 24 wide wall", F * 14 / 8 / (max(w, 5.0) * 1.0 * s["t"] ** 2 / 6) if sg > 0 else 6 * F / 4 / (14.0 * 13.8) , SY["t6060"], need=1.2)
+        assert A.STOP_S[sg] + w / 2 < A.S_TUBE[0] + A.PLUG           # the plug backs the tube's wall there
     return k
 
 

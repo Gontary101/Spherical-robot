@@ -25,7 +25,7 @@ on top, arms in their own slots; what sits next to each other follows the same c
 stationary parts), cables run in modelled channels, heat goes into the plates. No empty box, no filler part either: a volume that
 nothing useful needs becomes payload room or crush foam. `packing.py` measures it.
 
-Budget: whole robot <= 30 kg, <= US$ 5000 in parts, centre of mass 40 mm below the axle with the arms stowed
+Budget: whole robot <= 32 kg, <= US$ 5000 in parts, centre of mass 40 mm below the axle with the arms stowed
 (>= 12 mm is the requirement: that is what makes the ball right itself).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)

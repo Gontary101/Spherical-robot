@@ -14,7 +14,7 @@ the reaction goes into the ground through the tips.
 Drive builds the force problem's references for driving: friction-aware shaping of speed and turn rate, and a hold of
 position and heading that does not trust the wheels alone.
 """
-import json
+import hashlib
 import math
 import os
 import sys
@@ -26,10 +26,22 @@ sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import spec as S  # noqa: E402
 
 try:
-    from numba import njit
+    import numba
+
+    def njit(cache=True):
+        """Compiled code has the dimensions of spec.py built in: its cache is kept per version of spec.py."""
+        def deco(f):
+            old, numba.config.CACHE_DIR = numba.config.CACHE_DIR, CACHE
+            try:
+                return numba.njit(cache=cache)(f)
+            finally:
+                numba.config.CACHE_DIR = old
+        return deco
+    _dims = repr([(k, v) for k, v in sorted(vars(S).items()) if k.isupper()])
+    CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__pycache__", "spec_" + hashlib.md5(_dims.encode()).hexdigest()[:8])
 except ImportError:                       # same results, slower
-    def njit(*a, **k):
-        return a[0] if a and callable(a[0]) else (lambda f: f)
+    def njit(cache=True):
+        return lambda f: f
 
 MM = 1e-3
 R, PX, L, TR, HW = S.R * MM, S.PIVOT_X * MM, S.ARM_L * MM, S.TIP_R * MM, S.WHEEL_Y * MM
@@ -214,9 +226,10 @@ class Params:
     mu_t = 0.60                           # friction of the tips the controller counts on
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
+    w_climb = np.array([0.6, 1.5, 2.2])   # climbing: what the arms push too much away from the edge lifts the tyres off it
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm = 3.0
-    k_ride, d_ride, t_ride = 500.0, 12.0, 30.0    # arm stiffness about the planned posture while climbing, its torque limit
+    k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
 
 
@@ -307,7 +320,7 @@ class WBC:
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
         if r.climbing:                                        # the tyres stay pressed on their edge
             f0[0] = f0[1] = p.press / 2
-            reg = p.reg_climb
+            reg, w = p.reg_climb, p.w_climb * np.array([1.0, 1.0, r.w_th])
         f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, reg, f0, b.Iw / R, at)
         self.f = f
         self.ft = self.mu * (f[0] - f[1] + f[6] - f[7])

@@ -330,7 +330,7 @@ def tag_dynamic(ob):
 def setup(q, threads):
     S = bpy.context.scene; S.render.engine = "CYCLES"; c = S.cycles; c.device = "CPU"; S.render.threads_mode = "FIXED"; S.render.threads = threads
     S.render.use_persistent_data = True; S.render.film_transparent = False
-    c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 8; c.use_light_tree = True; c.sampling_pattern = "AUTOMATIC"
+    c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 8; c.use_light_tree = sum(o.type == "LIGHT" for o in S.objects) > 12; c.sampling_pattern = "AUTOMATIC"
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 6, 2, 3, 6, 16, 0
     c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
     c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2

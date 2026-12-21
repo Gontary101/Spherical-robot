@@ -23,7 +23,7 @@ YF = I.ARM_O + 25.5                    # 34.5 actuator output face
 HW = 15.0                              # tube half width (z)
 WALL = 3.0
 S_TUBE = (30.0, 322.0)
-PLUG = 62.0                            # length of the hub's plug
+PLUG = 72.0                            # length of the hub's plug: it backs the tube wall at both stops
 TW, TW2 = 46.0, -20.0                  # wheel planes, |y|
 YM = (TW + TW2) / 2                    # 13: middle of the tip
 HB = 16.0                              # half width of the bearing housing: y -3 ... 29
@@ -266,7 +266,7 @@ def build():
         jn, bg = f"arm_journal_{s}", f"arm_trunnion_{s}"
         add(jn, W(cyl(7.49, (0, Y1 - 10, 0), (0, I.PL_OUT + 0.2, 0))), A, render="steel", rho="steel")
         J.append(Joint(f"arm_journal_screw_{s}", 8, w((0, I.PL_OUT + 0.2, 0)), dn, [jn, hb], head="BHCS", grade="8.8", L=30, step="A7 journals, after the near plate"))
-        add(bg, W(bearing(15, 28, 7, 58.0, 0)), A, key="61902", render="steel", mass=0.016, kind="cots")
+        add(bg, W(bearing(15, 28, 7, 58.5, 0)), A, key="61902", render="steel", mass=0.016, kind="cots")
         K += [(bg, near, "bonded in place (retaining compound, 0.1 mm gap)"), (bg, jn, "inner ring on the journal, slide fit"), (jn, hb, "seat 15 H7/h6")]
         cut.setdefault(near, []).append(W(cyl(14.1, (0, I.PL_IN - 1, 0), (0, I.PL_OUT + 1, 0))))
         # ---- stops and detent
@@ -276,7 +276,7 @@ def build():
             po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"
             add(po, W(cyl(PIN_R, (ds, 47.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
             add(cu, W(cyl(STOP_R, (ds, 46.0, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, 47.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
-            J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, step="A6 stops on the near plate"))
+            J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, precut=(near,), step="A6 stops on the near plate"))
             cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
             K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
         for k, d in enumerate(DET_S):
