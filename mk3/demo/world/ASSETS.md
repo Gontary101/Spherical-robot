@@ -68,7 +68,6 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | drill_press_01 | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
 | fern_02 | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
 | grass_medium_02 | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |
-| hanging_picture_frame_01 | <https://polyhaven.com/a/hanging_picture_frame_01> | CC0 1.0 |
 | industrial_storage_cart | <https://polyhaven.com/a/industrial_storage_cart> | CC0 1.0 |
 | metal_stool_02 | <https://polyhaven.com/a/metal_stool_02> | CC0 1.0 |
 | metal_tool_chest | <https://polyhaven.com/a/metal_tool_chest> | CC0 1.0 |

@@ -318,6 +318,8 @@ def fea_cases():
             ld = []
             for k, e in enumerate(o["ends"][i] * f):
                 a = W.PHASE + 36.0 * k
+                if i:                                                  # moment about the star's own middle plane: it sits 3.5 mm above the rim's
+                    e = e - [0, 0, 0, (W.T_DISC + W.T_AL) / 2 * e[0] + e[1]]
                 band = lambda r0, r1, a=a: lambda x, yy, z: (r(x, z) > r0) & (r(x, z) < r1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
                 ld += [(band(W.R_IN - .1, 999.0), vec(e[0], 0.0, e[2], a)), (band(W.R_IN - .1, W.R_IN + 1.0), (0.0, e[1] + e[3] / 10.5, 0.0)), (band(W.R_DISC - 1.6, 999.0), (0.0, -e[3] / 10.5, 0.0))]
             out.append(dict(name=f"{part[:4]} {name}", shape=A[part], mat="al7075", fixed=(lambda x, yy, z: r(x, z) < 55.0) if i == 0 else (lambda x, yy, z: r(x, z) < 45.0), loads=ld, h=5.0,

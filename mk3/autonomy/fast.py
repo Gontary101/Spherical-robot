@@ -200,6 +200,30 @@ def _lin(A, x, y, cx, cy, cell, n):
 
 
 @njit(cache=True)
+def hold(h, m, ci, cj):
+    """The ground as it would go on without what is masked: walking outwards from the robot (cell ci, cj), the height in front of
+    the first masked cell (m) is kept for everything behind it."""
+    n = len(h)
+    out = h.copy()
+    for i in range(n):
+        for j in range(n):
+            L = int(np.ceil(max(abs(i - ci), abs(j - cj))))
+            if L < 2:
+                continue
+            di, dj = (i - ci) / L, (j - cj) / L
+            free, z = False, 0.0
+            for q in range(L + 1):
+                a, b = int(ci + di * q + 0.5), int(cj + dj * q + 0.5)
+                a, b = min(max(a, 0), n - 1), min(max(b, 0), n - 1)
+                if not m[a, b]:
+                    free, z = True, h[a, b]                        # masked cells under the robot do not count yet
+                elif free:
+                    out[i, j] = z
+                    break
+    return out
+
+
+@njit(cache=True)
 def clearance(D, x, y, c, s, cx, cy, cell, n, ball, arms):
     """Air around the deployed robot at a pose."""
     d = _lin(D, x, y, cx, cy, cell, n) - ball

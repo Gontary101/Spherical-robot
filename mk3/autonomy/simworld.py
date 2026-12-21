@@ -326,6 +326,11 @@ class KinSim(Sim):
             ux = np.array([-0.15, 0, 0.15, -0.15, 0, 0.15])
             uy = S.WHEEL_Y * 1e-3 * np.array([1, 1, 1, -1, -1, -1])
             h = wd.ground(p[0] + c_ * ux - s_ * uy, p[1] + s_ * ux + c_ * uy)
+            # a kerb is climbed slowly and on purpose, or it is a crash (the wheels' own points: +- 0.05 m)
+            a = wd.ground(p[0] + np.array([0.05, 0.05, -0.05, -0.05]) * c_ - uy[[0, 3, 0, 3]] * s_, p[1] + np.array([0.05, 0.05, -0.05, -0.05]) * s_ + uy[[0, 3, 0, 3]] * c_)
+            if abs(self.v) > 0.45 and np.abs(a[:2] - a[2:]).max() > 0.05:
+                self.hits.append(dict(kind="static", obstacle="edge at speed", part="wheel", t=round(self.t, 2), speed=abs(self.v), toward=abs(self.v), z=0.0, bearing=0.0, at_fault=True))
+                return True
             p[2] = h.max() + S.R * 1e-3 + 0.006
             d.qpos[:3] = wd.to_world(p)
             d.qpos[3:7] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]

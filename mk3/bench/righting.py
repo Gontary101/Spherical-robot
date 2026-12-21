@@ -1,5 +1,6 @@
 """Falls: drop the stowed robot in a random orientation from 0.3 m. Motors off: does the shape alone bring it upright, and when?
-Motors on: when is it upright and still? "Upright" is a lean under 5 deg that lasts to the end of the 20 s.
+Motors on: GetUp works until it reports that it is done, then the motors are off and the robot must stay up. "Upright" is a lean
+under 5 deg that lasts to the end of the 20 s, or until it lies still.
 
     python mk3/bench/righting.py [--n 100] [--procs 2]     # writes mk3/out/score_righting.json
 """
@@ -27,25 +28,22 @@ def go(a):
     q = rng.normal(size=4)
     r.d.qpos[3:7] = q / np.linalg.norm(q)
     r.d.qvel[:2] = rng.uniform(-1, 1, 2)
-    g, last = RC.GetUp(), 0.0
+    g, last, off = RC.GetUp(), 0.0, passive                      # off: torque-free, from the start or after GetUp has finished
     for k in range(int(T_END / DT)):
         s = r.state()
         if abs(math.degrees(s["lean"])) >= 5.0:
             last = k * DT
-        if passive or k < 250:
+        if off or k < 250:
             r.apply(np.zeros(4))
-            if passive and k * DT > last + 5.0 and np.linalg.norm(r.d.qvel[:6]) < 0.02:                    # at rest: nothing more will happen
+            if off and k * DT > last + 5.0 and np.linalg.norm(r.d.qvel[:6]) < 0.02:                      # at rest: nothing more will happen
                 break
         else:
-            T, ok = g.step(s, DT)
+            T, off = g.step(s, DT)
             r.apply(T)
-            if ok:
-                last = k * DT
-                break
         r.step()
     s = r.state()
     lean = math.degrees(s["lean"])
-    return (last if abs(lean) < 5.0 and (passive or k * DT < T_END - DT) else None), round(lean), round(math.degrees(s["swing"]))
+    return (last if abs(lean) < 5.0 and off else None), round(lean), round(math.degrees(s["swing"]))
 
 
 def main():

@@ -14,7 +14,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0, epp=0.09)
+SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT
 ROWS = []
@@ -87,9 +87,10 @@ def packs():
     e, t, b = 8.0 + 2.0, 8.5, 15.0
     row("5 g", "lug of the pack, PA12 FR", "bending at the wall, all on two lugs", (F * 39 / 100 + F) / 2 * e / (b * t ** 2 / 6), SY["pa12fr"], need=3.0)
     row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
-    # a fall on the side: the shell comes in against the foam
-    A = 0.35 * math.pi * (231.6 ** 2 - 131.6 ** 2) * 260 / 360
-    row("LC6", "crash foam, EPP 20 g/l", "pressure on a third of its face (0.09 MPa at 25 % strain)", I.LOADS["LC6 fall on the side"]["F"] / A, SY["epp"], need=1.5)
+    # contactor on its printed tray, the heaviest part of the dial: centre of mass 21 mm off the plate, screws 35 mm apart
+    F = 5 * .22 * G
+    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 6061: 2.5 kN)", F * 21 / 35, 2500.0, "N")
+    row("5 g", "contactor tray, PA12 4.5 mm", "bending under the two M4 of the contactor", F * 21 / (40 * 4.5 ** 2 / 6), SY["pa12"], need=3.0)
 
 
 def mast():
@@ -212,9 +213,9 @@ def heat(avg):
     dT = q * (.0005 / .40 / A_tape) + q / (h * (A_pan + .5 * .20))  # tape, then pan + half of the plates as fins
     dJ = dT + 15 * 1.5 / 1.0 * .35 + 15 * .001 / (6 * .0016)       # spread in the floor, gap pad under the module
     row("40 C, still air", "Jetson NX, lid closed", f"temperature of the module plate, floor {40 + dT:.0f} C", 40 + dJ, 80.0, "C", need=1.1)
-    qr = 7.2 + 1.5 + 7.0 + 2.0                                     # converters, regulator, contactor, clamp
+    qr = 7.2 + 1.5 + 2.0 + 2.0                                     # converters, regulator, contactor (holding), clamp
     A_pl = .16
-    row("40 C, still air", "power ring", "plate behind it (heat of converters, contactor), one side to the bowl", 40 + qr / (h * .5 * 2 * A_pl), 70.0, "C", need=1.1)
+    row("40 C, still air", "dial", "plate behind the converters and the contactor, one side to the bowl", 40 + qr / (h * .5 * 2 * A_pl), 70.0, "C", need=1.1)
     i = avg / 46.0
     qc = 39 * .022 * (i / 3) ** 2 + 3.0
     row("40 C, stairs, one pack", "cells", f"end temperature after climbing until empty at {i:.0f} A, 40 % of the heat leaves", 40 + .6 * qc * 14.0 / i * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)

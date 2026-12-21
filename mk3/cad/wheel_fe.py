@@ -12,6 +12,7 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as sla
 import shapely
+from scipy.optimize import nnls
 
 GP = np.array([[1 / 6, 1 / 6], [2 / 3, 1 / 6], [1 / 6, 2 / 3]])
 
@@ -241,6 +242,66 @@ class Hemisphere:
         m, e = self.m, np.flatnonzero(self.m.reg == 0)
         a = shapely.area(shapely.polygons(m.X[m.T[e, :3]]))
         return max(float((abs(m.hoop(t)[e]) * a).sum()) for t in np.linspace(0, math.pi, 37))
+
+
+class Dent:
+    """The printed shell pressed on flat ground anywhere on its spherical part: unilateral contact through the side pads (springs of k N/mm3), the
+    disc's rim held. The size of the contact patch is a result, not an input."""
+
+    def __init__(self, W, k_pad, h=4.0, nmax=90):
+        q = shapely.set_precision(W.profile(), .02)
+        ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
+        cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
+        self.W, self.k = W, k_pad
+        self.m = m = Section([(q, 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 1500.0, .39), (cap, 2350.0, .37)], h)
+        m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
+        X = m.X
+        R = np.hypot(X[:, 0], X[:, 1])
+        n = np.flatnonzero((abs(R - W.RS) < .06) & (X[:, 1] > W.Y_STEP - .1))
+        b = np.arccos(X[n, 1] / R[n])
+        o = np.argsort(b)
+        self.n, self.b = n[o], b[o]
+        self.n, self.b = self.n[self.b > math.radians(W.B_RING - 1.0)], self.b[self.b > math.radians(W.B_RING - 1.0)]
+
+    def press(self, y, P, span=70.0, step=8.0, dth=2.5):
+        W, m = self.W, self.m
+        b0 = math.acos(y / W.RS)
+        grid = np.arange(max(self.b[0], b0 - span / W.RS), min(self.b[-1], b0 + span / W.RS), step / W.RS)
+        pick = np.unique([np.argmin(abs(self.b - g)) for g in grid])
+        nod, be = self.n[pick], self.b[pick]
+        wb = np.gradient(be) * W.RS                                 # meridional width of each contact cell
+        N, half = len(m.LU), math.radians(dth) / 2
+        S_ = np.sinc(np.arange(N) * half / math.pi)
+        nv = -np.stack([np.sin(be), np.cos(be)], 1)                  # inward normals
+        L = np.zeros((len(nod), 3 * len(m.X)))
+        L[np.arange(len(nod)), 3 * nod], L[np.arange(len(nod)), 3 * nod + 1] = nv.T
+        C = []
+        for n, (fr, lu) in enumerate(m.LU):
+            u = np.zeros((3 * len(m.X), len(nod)))
+            u[fr] = lu.solve(L[:, fr].T * S_[n])
+            C.append(L @ u * S_[n])
+        C = np.array(C)
+        nt = int(span / (W.RS * math.sin(b0)) / math.radians(dth)) + 1
+        th = np.arange(-nt, nt + 1) * math.radians(dth)
+        dt = th[:, None] - th
+        G = np.einsum("nij,nkl->ikjl", C, np.cos(np.arange(N)[:, None, None] * dt), optimize=True).reshape(len(nod) * len(th), -1)
+        area = np.repeat(wb, len(th)) * np.tile(np.full(len(th), 2 * half), len(nod)) * np.repeat(W.RS * np.sin(be), len(th))
+        A = G + np.diag(1 / (self.k * area))
+        A = (A + A.T) / 2
+        Bm, Tm = np.meshgrid(be, th, indexing="ij")
+        h = (W.RS * (1 - np.cos(Bm) * math.cos(b0) - np.sin(Bm) * math.sin(b0) * np.cos(Tm))).ravel()
+        T = np.kron(np.eye(len(nod)), np.vstack([np.eye(nt + 1)[:0:-1], np.eye(nt + 1)]))        # symmetric about theta = 0: half the unknowns
+        A, w = T.T @ A @ T, T.sum(0)
+        Lc = np.linalg.cholesky(A)
+        lo, hi = 0.0, 40.0
+        for _ in range(11):
+            d = (lo + hi) / 2
+            p = nnls(Lc.T, np.linalg.solve(Lc, T.T @ (d - h)), maxiter=20 * len(h))[0]
+            lo, hi = (d, hi) if p @ w < P else (lo, d)
+        p = (T @ p).reshape(len(nod), len(th))
+        m.U = m.back([(p @ np.cos(n * th) * S_[n]) @ L for n in range(N)])
+        v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0)
+        return dict(d=d, v=v, area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ floor=False is right for this world: the gutter lies up to 20 mm below z = 0, wh
 """
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -305,9 +306,9 @@ def xml(G, mu=0.8, part="all"):
         for g in S:
             p = _turn(inv, [u - v for u, v in zip(g["pos"], g0["body_pos"])])
             f = L.FRICTION.get(g0["kind"], 0.5)
-            fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005"' if ball else f'friction="{f}" condim="3"'
+            fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.004 1" margin="0.0004"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="0.004 1" margin="0.0004"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -340,7 +341,7 @@ def settle(t=2.5):
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
     G = geoms(True)
-    x = xml(G).replace(' solimp="0.998 0.9999 0.0005"', "").replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
+    x = re.sub(r' solimp="[^"]*"', "", xml(G)).replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
     m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)
     names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]

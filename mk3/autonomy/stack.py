@@ -158,7 +158,7 @@ class Autonomy:
             self.line = (*self.edge["p"], *self.edge["n"])
         elif not mode_climb(p) and self.escape is None:
             self.line = None
-        self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge > 0, self.line)
+        self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge > 0, self.pos, self.line)
         t4 = time.perf_counter()
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)
@@ -364,7 +364,7 @@ class Autonomy:
         on = p["busy"] or mode_climb(p)
         info = dict(height=round(e["h"], 2), distance=round(-al, 2), side=round(lat, 2), angle=round(math.degrees(hd), 1))
         if self.edge_phase == "align":
-            if al > -0.45 and not on or self.t - self.edge_t > 15:
+            if al > -0.25 and not on or self.t - self.edge_t > 15:
                 self.edge = None                                     # the way went elsewhere
                 self.no_edge_until = self.t + 1.0
                 return False
@@ -484,7 +484,7 @@ class Autonomy:
             e["p0"] = self.pos[:2].copy()
             best = (-9.0, 0.0, None)
             for a in np.linspace(-math.pi, math.pi, 25)[:-1]:
-                c = min(self.view.clearance(self.pos[0] + r * math.cos(self.yaw + a), self.pos[1] + r * math.sin(self.yaw + a), self.yaw + a) for r in (0.25, 0.5, 0.75))
+                c = min(self.view.clearance(self.pos[0] + r * math.cos(self.yaw + a), self.pos[1] + r * math.sin(self.yaw + a), self.yaw + a, edges=True) for r in (0.25, 0.5, 0.75))
                 q = c + 0.10 * math.cos(2 * a) - 0.10 * math.cos(a)            # straight back or ahead rather than sideways, back rather than ahead
                 if q > best[0]:
                     best = (q, a, None)

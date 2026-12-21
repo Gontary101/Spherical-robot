@@ -237,22 +237,29 @@ class ElevationMap:
 
     def _seed(self, pose, h, var, seen, corner, n, r=0.6):
         """The spot the robot was put down on is ground (its own tyres hide it from every sensor): fill it with the plane of
-        the ground seen around it."""
+        the ground seen around it, bent so that it meets that ground at its rim."""
         x = corner[0] + (np.arange(n) + 0.5) * CELL - pose[0]
         y = corner[1] + (np.arange(n) + 0.5) * CELL - pose[1]
         X, Y = np.meshgrid(x, y)
         rr = np.hypot(X, Y)
         k = (rr < 2.5) & ~np.isnan(h)
         zc = pose[2] - AXLE
-        A, b = np.c_[X[k], Y[k]], h[k] - zc
-        p = np.zeros(2)
-        for _ in range(4):                                         # robust plane through the wheels' contact
+        A, b = np.c_[X[k], Y[k], np.ones(k.sum())], h[k] - zc
+        p = np.zeros(3)
+        for _ in range(4):                                         # robust plane
             w = np.abs(b - A @ p) < 0.12
             if w.sum() < 30:
                 break
             p = np.linalg.lstsq(A[w], b[w], rcond=None)[0]
         m = (rr < r) & np.isnan(h)
-        h[m] = (zc + p[0] * X + p[1] * Y)[m]
+        z = zc + p[0] * X + p[1] * Y + p[2]
+        s = np.hypot(X, Y) < r + 0.3
+        bad = np.isnan(h) | (np.abs(h - z) > 0.12)
+        if m.any() and (s & ~bad).any():
+            q = np.where(bad, 0.0, h - z)
+            g = lambda a: ndi.gaussian_filter(a, 3.0, mode="nearest")  # noqa: E731
+            z = z + g(q) / np.maximum(g((~bad).astype(float)), 1e-3)
+        h[m] = z[m]
         var[m], seen[m] = 0.03 ** 2, self.t
         self.seeded = True
 
@@ -323,10 +330,10 @@ class FineMap:
         fast.kuwahara(h, out, 4)
         self.out = self.shown = (out, self.lo[0] * c, self.lo[1] * c)
 
-    def hide(self, coarse, tall, edge, line=None):
+    def hide(self, coarse, tall, edge, xy, line=None):
         """What the controller may take for ground. It climbs whatever stands in its way, so of the edges it is shown only those
-        that the planner has decided to cross (line: point, direction; 0.25 m to either side of it). Obstacles (tall) never:
-        in their place it sees the ground beside them. Both masks are on the coarse map."""
+        that the planner has decided to cross (line: point, direction; 0.25 m to either side of it), obstacles (tall) never.
+        Seen from the robot (xy) the ground in front of them simply goes on behind. Both masks are on the coarse map."""
         p, x0, y0 = self.out
         x, y = x0 + (np.arange(self.N) + 0.5) * self.CELL, y0 + (np.arange(self.N) + 0.5) * self.CELL
         i, j = coarse.idx(x, y)
@@ -335,9 +342,8 @@ class FineMap:
         if line is not None:
             m &= np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) > 0.25
         m |= tall[k]
-        if m.any() and not m.all():
-            a, b = ndi.distance_transform_edt(m, return_distances=False, return_indices=True)
-            p = p[a, b]
+        if m.any():
+            p = fast.hold(p, m, (xy[1] - y0) / self.CELL - 0.5, (xy[0] - x0) / self.CELL - 0.5)
         self.shown = (p, x0, y0)
 
     def height(self, xs, ys):

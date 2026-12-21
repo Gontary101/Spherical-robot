@@ -45,8 +45,9 @@ class View:
         si, sj, self.c = emap.window(xy, half)
         self.n = si.stop - si.start
         tall, edge, known = terrain.tall[si, sj], terrain.edge[si, sj], terrain.known[si, sj]
-        self.D = _dist(tall)
         e = edge > 0
+        self.D = _dist(tall)
+        self.Dw = _dist(tall | e) if e.any() else self.D             # edges are walls until the planner crosses one on purpose (stack._cross)
         self.edges = bool(e.any())
         if self.edges:
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
@@ -62,8 +63,8 @@ class View:
         hid[:4] = hid[-4:] = hid[:, :4] = hid[:, -4:] = False
         self.hidden = _dist(hid)
 
-    def clearance(self, x, y, th):
-        return fast.clearance(self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
+    def clearance(self, x, y, th, edges=False):
+        return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
 
     def slope(self, x, y):
         i, j = [min(max(int((a - b) / CELL), 0), self.n - 1) for a, b in ((y, self.c[1]), (x, self.c[0]))]
@@ -140,7 +141,7 @@ class LocalPlanner:
         instead of the field. lim: (v_min, v_max, w_max) of the whole plan; now: those of the low level at this moment, which hold for the
         first half second (it slows down for a bump ahead, and is fast again behind it). Returns v, w."""
         lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
-        self.room = view.clearance(x0[0], x0[1], x0[2])
+        self.room = view.clearance(x0[0], x0[1], x0[2], edges=True)
         if self.room < 0.01:                                         # touching something, says the map: whatever is right, slowly
             lim = (max(lim[0], -0.35), min(lim[1], 0.35), min(lim[2], 1.2))
         self.path = field.path(x0[0], x0[1], x0[2])
@@ -154,7 +155,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln)
         J = price(U, X)
         b = int(np.argmin(J))

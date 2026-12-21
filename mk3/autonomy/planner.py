@@ -31,7 +31,7 @@ LENGTH = _tip + spec.TIP_R * 1e-3           # from the axle to the end of a tip 
 
 class Caps:
     """What the low level can do (measured on mk3/control)."""
-    roll_over = 0.045                       # height the wheels roll over in any direction (m)
+    roll_over = 0.034                       # height the wheels roll over in any direction (m)
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
@@ -101,12 +101,21 @@ class Terrain:
         h = self.m.h[si, sj].astype(np.float32)
         nan = np.isnan(h)
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
-        apart = 0.003 * np.clip(ndi.maximum_filter(np.where(nan, -1e9, ts), 3) - ndi.minimum_filter(np.where(nan, 1e9, ts), 3), 0, 15)
-        lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
+        # for steps: beside new heights old ones have no say, and the shadow without returns behind the rim of a drop (up to 0.3 m)
+        # belongs to the nearest ground
+        old = nan | (ts < ndi.maximum_filter(np.where(nan, -1e9, ts), 5) - 2.0)
+        apart = 0.003 * np.clip(ndi.maximum_filter(np.where(old, -1e9, ts), 3) - ndi.minimum_filter(np.where(old, 1e9, ts), 3), 0, 15)
+        hs, sig2, gap = h, self.m.var[si, sj], nan
+        if old.any() and not old.all():
+            d, (a, b) = ndi.distance_transform_edt(old, return_indices=True)
+            gap = nan & (d > 3.2)
+            hs, sig2 = [np.where(d > 3.2, q, q[a, b]) for q in (h, sig2)]
+        step = ndi.maximum_filter(np.where(gap, -np.inf, hs), 3) - ndi.minimum_filter(np.where(gap, np.inf, hs), 3)
+        lo_ = np.where(nan, np.inf, h)
         ring = ndi.minimum_filter(lo_, footprint=RING)               # a single deep cell is not a pit
         lo_ = np.where(lo_ < ring - 0.08, ring, lo_)
         lo5 = ndi.minimum_filter(lo_, 5)
-        lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
+        lo3 = ndi.minimum_filter(lo_, 3)
         with np.errstate(invalid="ignore"):
             # higher than an edge that can be climbed; within 0.3 and 0.6 m, higher than three and four steps of a staircase
             tall = ~nan & ((h - lo3 > Caps.kerb + 0.02) | (h - lo5 > Caps.kerb + 0.10) | (h - ndi.minimum_filter(lo_, 13) > 0.53) | (h - ndi.minimum_filter(lo_, 25) > 0.70))
@@ -127,12 +136,11 @@ class Terrain:
         self.tw0[si, sj] = np.where(self.felt[si, sj], c1(c1(H, K_ALONG, 1), K_ACROSS, 0), 0.0)
         self.tw45[si, sj] = np.where(self.felt[si, sj], 0.5 * (c1(H, K_BEND, 0) - c1(H, K_BEND, 1)), 0.0)
         # edges: a height change within 15 cm that the slope does not explain
-        with np.errstate(invalid="ignore"):
-            st = np.where(nan | tall, 0.0, hi3 - lo3)
+        st = np.where(gap | tall, 0.0, step)
         # a steep ramp is steep everywhere, a staircase every few cells
         ramp = ndi.uniform_filter((st > 0.03).astype(np.float32), 11, mode="nearest") > 0.8
         st = st - np.where(ramp, 0.12 * np.minimum(np.hypot(gx, gy), Caps.pitch), 0.0)
-        st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(nan, 0, self.m.var[si, sj]), 3)) - apart
+        st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
@@ -146,7 +154,7 @@ class Terrain:
         phi = 0.5 * np.arctan2(2 * B, A - C)                       # direction of the gradient, modulo 180 deg
         # far away a few scattered returns do not show the shape: expensive ground until seen from close by
         ex, ey = np.meshgrid(corner[0] + (np.arange(h.shape[1]) + 0.5) * CELL - xy[0], corner[1] + (np.arange(h.shape[0]) + 0.5) * CELL - xy[1])
-        close = self.close[si, sj] = self.close[si, sj] | (~nan & (ex ** 2 + ey ** 2 < self.CLOSE ** 2))
+        close = self.close[si, sj] = self.close[si, sj] | (~gap & (ex ** 2 + ey ** 2 < self.CLOSE ** 2))
         dens = U((~nan).astype(np.float32))
         straight = e & (coh > 0.80) & (close | (dens > 0.6))
         self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (st > 0.085))

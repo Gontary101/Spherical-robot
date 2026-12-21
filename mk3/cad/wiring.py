@@ -1,8 +1,9 @@
 """
 Wiring table of Mk3 (the parts are in body.py).   python3 mk3/cad/wiring.py [--csv]     prints it and checks every wire and fuse; exits non-zero if one is too small
 
-Power path: two packs 13S3P, each with its own BMS, 60 A fuse and touch-safe connector -> battery bus -> contactor (pre-charge beside it) -> motor bus -> four
-actuators, regen clamp with brake resistor. The converters hang on the battery bus, so the computer stays on when the emergency stop opens the contactor.
+Power path: two packs 13S3P, each with its own BMS, 60 A fuse and touch-safe connector -> battery bus (rear blocks of both bowls, joined by the rear harness) ->
+contactor in the left bowl (pre-charge beside it) -> motor bus (front blocks of both bowls, joined by the front harness) -> four actuators, regen clamp with
+brake resistor in the right bowl. The minus blocks of a bowl are joined under the hub, those of the two bowls by the front harness. The converters hang on the battery bus, so the computer stays on when the emergency stop opens the contactor.
 Emergency stop loop: 12 V -> button on the console (2 NC in series) -> relay of the radio receiver -> coils of the pre-charge and the contactor relay. Whatever
 opens it takes the 48 V from the motors without software; the computer only reads the loop and may refuse to close it.
 """
@@ -11,29 +12,31 @@ import sys
 
 AMP = {6: 100, 8: 70, 10: 50, 12: 37, 14: 28, 16: 20, 18: 14, 20: 10, 22: 6, 24: 4, 26: 2.5, 28: 1.6}      # A, silicone 200 C, short, 30 K rise; half of it inside a bundle
 MOHM = {6: 1.3, 8: 2.1, 10: 3.3, 12: 5.2, 14: 8.3, 16: 13.2, 18: 21, 20: 33, 22: 53, 24: 84, 26: 134, 28: 213}               # per metre of one wire
-B = "battery bus (WAGO 221-615, ring L)"
-M = "motor bus (WAGO 221-615, ring R)"
-G = "minus bus (WAGO 221-615, ring L)"
-V12 = "12 V rail (ring R)"
+BL, BR = "battery bus L (WAGO, bowl L rear)", "battery bus R (WAGO, bowl R rear)"
+ML, MR = "motor bus L (WAGO, bowl L front)", "motor bus R (WAGO, bowl R front)"
+V12 = "12 V board (PTC fuses, bowl R)"
 # from, to, AWG, parallel wires per pole, length m, connector, volt, amp continuous, amp peak (seconds), fuse
 W = [
     ("cells L", "BMS L", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
     ("cells R", "BMS R", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
     ("BMS L", "connector pack L", 10, 1, 0.20, "Anderson SBS50", 48, 27, 60, "MIDI 60 A 70 V in the pack"),
     ("BMS R", "connector pack R", 10, 1, 0.20, "Anderson SBS50", 48, 27, 60, "MIDI 60 A 70 V in the pack"),
-    ("connector pack L", B, 10, 1, 0.45, "ferrule, two ways of the WAGO", 48, 27, 60, "pack L"),
-    ("connector pack R", B, 10, 1, 0.65, "ferrule, two ways of the WAGO", 48, 27, 60, "pack R"),
-    (B, "contactor SW60B", 8, 1, 0.15, "M6 ring lug", 48, 40, 80, "packs"),
-    ("contactor SW60B", M, 10, 2, 0.60, "M6 ring lug / ferrule", 48, 40, 80, "packs"),
-    (B, "pre-charge relay, 47 R 50 W, " + M, 20, 1, 0.30, "ferrule / solder", 48, 0.1, 1.2, "FHAC 15 A"),
-    (M, "drive L (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
-    (M, "drive R (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
-    (M, "arm F (RS04)", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
-    (M, "arm R (RS04)", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
-    (M, "regen clamp, brake resistor 2.2 R 50 W, bus capacitor", 14, 1, 0.20, "ferrule / M4 lug", 48, 1, 25, "clamp current limit"),
-    (B, "DC-DC 12 V (D42V110F12), DC-DC 24 V (D42V55F24)", 16, 1, 0.50, "solder", 48, 3.5, 5, "FHAC 15 A"),
-    (B, "console NL4MP 48 V", 14, 1, 0.80, "Neutrik NL4FX", 48, 8, 10, "ATO 10 A 58 V in the holder at the bus"),
-    (B, "charge socket NL4MP, rear panel", 12, 1, 0.80, "Neutrik NL4FX", 53.3, 10, 10, "charger 10 A; BMS"),
+    ("connector pack L", BL, 10, 1, 0.20, "ferrule, one way of the WAGO", 48, 27, 60, "pack L"),
+    ("connector pack R", BR, 10, 1, 0.20, "ferrule, one way of the WAGO", 48, 27, 60, "pack R"),
+    (BL, BR, 10, 1, 0.55, "ferrule, rear harness", 48, 27, 60, "packs"),
+    (BL, "contactor SW60B", 10, 1, 0.35, "ferrule / M6 ring lug", 48, 40, 80, "packs"),
+    ("contactor SW60B", ML, 10, 1, 0.30, "M6 ring lug / ferrule", 48, 40, 80, "packs"),
+    (ML, MR, 10, 1, 0.55, "ferrule, front harness, plus and minus", 48, 20, 40, "packs"),
+    ("minus L rear, R rear", "minus L front, R front", 10, 1, 0.45, "ferrule, under the hub", 48, 20, 40, "packs"),
+    (BL, "pre-charge relay, 47 R 50 W, " + ML, 20, 1, 0.60, "ferrule / solder", 48, 0.1, 1.2, "resistor limits to 1.2 A"),
+    (ML, "drive L (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
+    (MR, "drive R (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
+    (ML, "arm R (RS04), on the left plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
+    (MR, "arm F (RS04), on the right plate", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
+    (MR, "regen clamp, brake resistor 2.2 R 50 W, bus capacitor", 14, 1, 0.30, "ferrule / solder", 48, 1, 25, "clamp current limit"),
+    (BR, "DC-DC 12 V (D42V110F12), DC-DC 24 V (D42V55F24)", 16, 1, 0.35, "solder", 48, 3.5, 5, "FHAC 15 A"),
+    (BR, "console NL4MP 48 V", 14, 1, 0.80, "Neutrik NL4FX", 48, 8, 10, "FHAC 10 A"),
+    (BR, "charge socket NL4MP, rear panel", 12, 1, 0.80, "Neutrik NL4FX", 53.3, 10, 10, "charger 10 A; BMS"),
     ("DC-DC 12 V", V12, 18, 1, 0.10, "solder", 12, 6, 9, "DC-DC 9 A"),
     (V12, "computer drawer: J401 DC jack", 18, 1, 0.70, "Micro-Fit 3.0, two circuits, then 5.5 x 2.5", 12, 3, 5, "PTC 5 A"),
     (V12, "LiDAR", 22, 1, 1.10, "M12-A 12 pin", 12, 0.7, 1.5, "PTC 2 A"),

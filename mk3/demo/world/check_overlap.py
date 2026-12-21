@@ -4,7 +4,8 @@ campus.py coincide with what the camera sees.
 
     python3 check_overlap.py [out/visible.npz]        exit code 1 if anything fails
 
-1 overlap    every pair of objects whose boxes touch goes through triangle against triangle tests (fcl). Allowed are only roots and stems in
+1 overlap    every pair of objects whose boxes touch goes through triangle against triangle tests (fcl), and pairs whose surfaces do not meet
+             are tested for one being hidden inside the other. Allowed are only roots and stems in
              soil and the fixtures in EMBEDDED, which are built in on purpose.
 2 support    every object that is not part of the ground must touch another one: gap below 1 mm.
 3 physics    points on the visible surfaces near the route against the union of the collision shapes: how far the visible solid sticks out
@@ -27,6 +28,7 @@ FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", 
 GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls.
+ROOMS = ("lobby_shell", "main_building", "house")          # hollow: things may stand in them
 GROUNDLIKE = ("earth", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
 
 
@@ -80,6 +82,21 @@ class World:
         return float(fcl.distance(self.b[a], self.b[b], fcl.DistanceRequest(), r))
 
 
+def inside(p, t, dirs=((0.31, 0.52, 0.79), (-0.63, 0.44, 0.64), (0.27, -0.78, 0.56))):
+    """Is p enclosed by the triangles t? Odd number of crossings along three rays (meshes that are open somewhere fail one of them)."""
+    a, e, f = t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    for d in np.array(dirs):
+        h = np.cross(d, f)
+        k = np.einsum("ij,ij->i", e, h)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            u = ((p - a) * h).sum(1) / k
+            q = np.cross(p - a, e)
+            v, r = (q @ d) / k, np.einsum("ij,ij->i", f, q) / k
+        if ((u >= 0) & (v >= 0) & (u + v <= 1) & (r > 0)).sum() % 2 == 0:
+            return False
+    return True
+
+
 def overlaps(W, names):
     bad, seen, ok = [], 0, 0
     for i, a in enumerate(names):
@@ -88,7 +105,10 @@ def overlaps(W, names):
                 continue
             seen += 1
             k, p = W.hit(a, b)
-            if not k:
+            if not k:                                        # surfaces apart: is one hidden inside the other?
+                for x, y in ((a, b), (b, a)):
+                    if not y.startswith(ROOMS) and (W.box[x][0] >= W.box[y][0]).all() and (W.box[x][1] <= W.box[y][1]).all() and not allowed(a, b) and inside(W.M[x][0][0], W.M[y][0][W.M[y][1]]):
+                        bad.append((x, "inside " + y, 0, W.M[x][0][0].round(3).tolist(), [0, 0, 0]))
                 continue
             if allowed(a, b):
                 ok += 1

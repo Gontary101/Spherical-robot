@@ -208,8 +208,8 @@ def profile():
     cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=2) for g in cav.geoms for q in [4.0 if g.area > 600 else 2.0]])      # round corners: the skin bends over them
     top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
     foot = beta(RS, Y_FL + 2)
-    at = lambda b: np.interp(b, (top, top + 9.0, foot - 5.0, foot - 1.0), (T_LIP, T_S2, T_S2, T_SK))
-    skin = poly(arc(RS, foot, 28.5, 16), [(q[0] * k, q[1] * k) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 12.0, foot - 5.0, 5), foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
+    at = lambda b: np.interp(b, (top, top + 9.0, foot - 11.0, foot - 1.0), (T_LIP, T_S2, T_S2, T_SK))
+    skin = poly(arc(RS, foot, 28.5, 16), [(q[0] * k, q[1] * k) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 9), foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
     out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin])
     assert out.geom_type == "Polygon"
     return out
