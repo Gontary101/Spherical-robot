@@ -73,9 +73,9 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         for k in range(int(T / DT)):
             q = r.state()
             s = est.update(sen.read(), ll.alpha) if noise else q
-            a = time.perf_counter()
+            a = time.thread_time()
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
-            ms = 1e3 * (time.perf_counter() - a)
+            ms = 1e3 * (time.thread_time() - a)
             r.apply(tau)
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
             r.step()

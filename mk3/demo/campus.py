@@ -180,7 +180,6 @@ def geoms(loose=False):
     for i, (x, y) in enumerate(L.PLANTERS):
         z = L.planter_z(i)
         box(f"planter{i}", x - P["half"], x + P["half"], y - P["half"], y + P["half"], z, z + P["h"], "corten")
-        cyl(f"trunk{i}", x, y, z + 0.5, z + 2.3, 0.06, "bark")
         for k, (dx, dy, dz, rr) in enumerate(((0, 0, 3.2, 1.1), (.6, .3, 2.9, .7), (-.5, .4, 3.0, .7))):
             add(f"leaf{i}_{k}", "sphere", [rr], [x + dx, y + dy, z + dz], "leaf", False)
     for i, (x, y) in enumerate(((L.HATCH["x"], L.HATCH["y"]),)):   # the repaired patch stands 5 mm proud of the old asphalt
@@ -196,6 +195,8 @@ def geoms(loose=False):
         solid(n, k, (x, y, z), bq, mv or (loose and k not in L.FIXED))
     for i, (x, y) in enumerate(L.LAMPS):
         solid(f"lamp{i}", "lamp", (x, y, L.lamp_z(x, y)), [1.0, 0.0, 0.0, 0.0], 0)
+    for n, ty, size, c, q in L.dressing():                 # crockery, things on the desk, tree stems: measured from the picture
+        add(n, ty, size, c, "bark" if n.startswith("trunk") else "white", quat=q)
     # ---- building: stone front with a glazed entrance, lobby behind it, neighbours
     y0, y1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
     H, B = Z2 + 11.4, L.LOBBY
@@ -226,6 +227,9 @@ def geoms(loose=False):
     box("lobby_l", B["x0"], B["x1"], B["y0"] - 0.15, B["y0"], Z2, Z2 + B["h"], "facade")
     box("lobby_r", B["x0"], B["x1"], B["y1"], B["y1"] + 0.15, Z2, Z2 + B["h"], "facade")
     box("lobby_e", B["x1"], B["x1"] + 0.15, B["y0"], B["y1"], Z2, Z2 + B["h"], "facade")
+    for n, xa, xb, c, d in (("skirt_a", B["x0"], B["x0"] + 0.012, B["y0"], P["y0"] - 0.001), ("skirt_b", B["x0"], B["x0"] + 0.012, P["y1"] + 0.001, B["y1"]),
+                            ("skirt_n", B["x0"], B["x1"], B["y1"] - 0.012, B["y1"]), ("skirt_s", B["x0"], B["x1"], B["y0"], B["y0"] + 0.012)):
+        box(n, xa, xb, c, d, Z2, Z2 + 0.101, "wood")
     box("lobby_c", B["x0"], B["x1"], B["y0"], B["y1"], Z2 + B["h"], Z2 + B["h"] + 0.2, "facade")
     box("lobby_slats", B["x1"] - 0.042, B["x1"], B["y0"] + 0.02, B["y1"] - 2.85, Z2 + 0.02, Z2 + 2.72, "wood")
     box("lift", B["x1"] - 0.045, B["x1"], 0.76, 1.94, Z2, Z2 + 2.26, "steel")
@@ -240,6 +244,8 @@ def geoms(loose=False):
     w = _turn(q, (D["w"] / 2, 0, D["h"] / 2 + 0.008))
     add("door_leaf", "box", [D["w"] / 2, D["t"] / 2, D["h"] / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "glass", quat=q, dyn=True, body="door_leaf", obj="door_leaf",
         mass=D["mass"], kind="door", body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
+    for i, z in enumerate(L.HINGES):
+        box(f"hinge{i}", X_WALL + 0.14, D["x"] - 0.0123, D["y"] - 0.009, D["y"] + 0.009, Z2 + z - 0.054, Z2 + z + 0.054, "steel")
     A = L.HANDLE
     for i, e in enumerate((-1, 1)):
         w = _turn(q, (D["w"] - 0.04, e * A["d"], (A["z0"] + A["z1"]) / 2))

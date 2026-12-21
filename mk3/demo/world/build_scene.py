@@ -195,6 +195,77 @@ def set_down(names, ground):
     print("  set down %d things, largest shift %.2f mm" % (len(names), worst * 1e3))
 
 
+def dressing(path=os.path.join(bl.HERE, "dressing.json")):
+    """Small fixed things that are placed by the picture (crockery, things on the desk, pictures) and the bent tree stems, as collision shapes
+    for campus.py: [name, type, size, centre, quaternion], taken from the finished meshes."""
+    import json
+    import mathutils
+    out = []
+
+    def world(o):
+        q = o.rotation_quaternion if o.rotation_mode == "QUATERNION" else o.rotation_euler.to_quaternion()
+        return np.array(q.to_matrix()), np.array(o.location), [q.w, q.x, q.y, q.z], np.array(o.scale)
+
+    def put(n, ty, size, c, o):
+        R, t, q, _ = world(o)
+        out.append([n, ty, [round(float(v), 5) for v in size], [round(float(v), 5) for v in R @ c + t], [round(float(v), 6) for v in q]])
+
+    def dense(o, d=0.012):                                   # points on the surface, in the object's own axes
+        v, t = bl.arrays(o.data)
+        v = v * world(o)[3]
+        T = v[t]
+        n = max(1, int(math.ceil(max(np.linalg.norm(T[:, i] - T[:, i - 1], axis=1).max() for i in range(3)) / d)))
+        n = min(n, 60)
+        g = np.array([(i / n, j / n) for i in range(n + 1) for j in range(n + 1 - i)])
+        return (T[:, None, 0] + g[None, :, :1] * (T[:, None, 1] - T[:, None, 0]) + g[None, :, 1:] * (T[:, None, 2] - T[:, None, 0])).reshape(-1, 3)
+    layers = dict(cup=3, sugar=2, vase=5, lamp=10, screen=3, croissant=2)
+    for o in bpy.data.collections["campus"].all_objects:
+        n = o.name
+        if o.type != "MESH" or not (("table" in n and "_" in n) or n.startswith(("desk_", "picture"))):
+            continue
+        kind = n.split("_")[1].rstrip("0123456789") if "_" in n else "picture"
+        p = dense(o, 0.004)
+        lo, hi = p.min(0), p.max(0)
+        if kind in ("saucer", "plate"):
+            c = (lo + hi) / 2
+            m = hi[2] - lo[2]
+            for i, (a, b) in enumerate(((0, 0.35), (0.35, 0.7), (0.7, 1.0))):
+                w = p[(p[:, 2] >= lo[2] + a * m - 1e-6) & (p[:, 2] <= lo[2] + b * m + 1e-6)]
+                put(f"{n}_{i}", "cylinder", [np.hypot(w[:, 0] - c[0], w[:, 1] - c[1]).max(), (b - a) / 2 * m], [c[0], c[1], lo[2] + (a + b) / 2 * m], o)
+            continue
+        z = np.linspace(lo[2], hi[2], layers.get(kind, 1) + 1)
+        for i, (a, b) in enumerate(zip(z[:-1], z[1:])):
+            w = p[(p[:, 2] >= a - 1e-6) & (p[:, 2] <= b + 1e-6)]
+            l, h = w.min(0), w.max(0)
+            put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
+    for i, (x, y) in enumerate(L.PLANTERS):
+        o = bpy.data.objects.get(f"tree{i}")
+        if o is None:
+            continue
+        me = o.data
+        v, t = bl.arrays(me)
+        mi = np.empty(len(me.loop_triangles), np.int32)
+        me.loop_triangles.foreach_get("material_index", mi)
+        T = v[t[np.isin(mi, [k for k, m in enumerate(me.materials) if m.name.startswith("bark")])]] * world(o)[3]
+        T = T[T[:, :, 2].min(1) < 2.4]
+        g = np.random.default_rng(0).dirichlet((1, 1, 1), 400)
+        p = np.einsum("kj,njc->nkc", g, T).reshape(-1, 3)
+        z0 = L.PLANTER["h"] - 0.03 - (o.location.z - L.planter_z(i))
+        zs = np.arange(z0, 2.2, 0.15)
+        c = np.zeros(2)
+        for j, (a, b) in enumerate(zip(zs[:-1], zs[1:])):
+            w = p[(p[:, 2] >= a) & (p[:, 2] <= b)]
+            w = w[np.hypot(w[:, 0] - c[0], w[:, 1] - c[1]) < 0.11]
+            if len(w) < 20:
+                break
+            c = (w[:, :2].min(0) + w[:, :2].max(0)) / 2
+            put(f"trunk{i}_{j}", "cylinder", [np.hypot(w[:, 0] - c[0], w[:, 1] - c[1]).max(), (b - a) / 2], [c[0], c[1], (a + b) / 2], o)
+    with open(path + ".tmp", "w") as f:
+        f.write("[" + ",\n".join(json.dumps(q) for q in out) + "]\n")
+    os.replace(path + ".tmp", path)
+    print("dressing:", len(out), "shapes")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default=",".join(ALL))
@@ -216,6 +287,8 @@ def main():
         else:
             importlib.import_module(p).build(studio if p == "studio" else campus)
         print(f"{p}: {time.time() - t:.1f} s, objects {len(bpy.data.objects)}", flush=True)
+    if {"things", "street_things", "lobby", "green"} <= set(parts):
+        dressing()
     for n, (loc, at, f) in CAMS.items():
         cam("cam_" + n, loc, at, f)
     bpy.context.scene.camera = bpy.data.objects["cam_street"]

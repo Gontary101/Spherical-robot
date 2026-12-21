@@ -203,11 +203,11 @@ def planters(coll):
 
 def park(coll):
     b = MB(320)
-    x1, y1 = L.X_WEST, -3.5
+    x1, y1 = L.X_WEST, -3.60
     b.quad([(-34, -48, L.Z1 - 0.02), (x1 - 0.3, -48, L.Z1 - 0.02), (x1 - 0.3, y1, L.Z1 - 0.02), (-34, y1, L.Z1 - 0.02)], "lawn")
     y = -47.0
     i = 0
-    y1 -= 0.09
+    y1 -= 0.03
     while y < y1 - 0.01:                                     # low wall with a coping
         e = min(y1 - 0.002, y + 1.2)
         b.abox(x1 - 0.30, x1, y + 0.002, e - 0.002, 0.89, 0.95, "coping", r=0.006, tint=float(b.r.uniform(-1, 1)))

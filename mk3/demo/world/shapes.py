@@ -259,8 +259,10 @@ def main():
     S["carton"], S["parcel"] = [whole(U["carton"][0])], [whole(U["parcel"][0])]
     v = U["wetsign"][0]
     S["wetsign"] = [turned(v[s * v[:, 0] > -0.002]) for s in (-1, 1)]
-    v = U["board"][0]
-    S["board"] = [turned(v[s * v[:, 0] > -0.002]) for s in (-1, 1)]
+    T = [c for c in trimesh.Trimesh(*U["board"], process=True).split(only_watertight=False) if c.area > 0.1]                     # eight timbers and two boards
+    pan = [c for c in T if len(c.faces) == 2]
+    S["board"] = [turned(c.vertices, c.area) for c in T if len(c.faces) > 2]
+    S["board"] += [turned(np.concatenate([c.vertices for c in pan if s * c.vertices[:, 0].mean() > 0]), 2.0) for s in (-1, 1)]
     v = U["crate"][0]
     lo, hi = v.min(0), v.max(0)
     t = 0.016                                               # crate: floor and four sides

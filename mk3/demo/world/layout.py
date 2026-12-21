@@ -282,6 +282,12 @@ SHAPES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shapes.j
 SHAPES = {k: v for k, v in json.load(open(SHAPES_FILE)).items() if k != "note"} if os.path.exists(SHAPES_FILE) else {}
 
 
+def dressing():
+    """Small fixed things measured from the finished picture (build_scene.dressing)."""
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dressing.json")
+    return json.load(open(p)) if os.path.exists(p) else []
+
+
 MASS = dict(chair=4.6, cone=1.9, carton=3.2, parcel=1.6, ball=0.43, crate=1.4, wetsign=1.1, board=7.0)
 FRICTION = dict(chair=0.45, cone=0.8, carton=0.45, parcel=0.45, ball=0.6, crate=0.4, wetsign=0.4, board=0.5)
 
@@ -321,6 +327,7 @@ MANHOLE = dict(x=1.35, y=-0.25, s=0.70)                                    # squ
 GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
 DOOR_LEAF = dict(x=X_WALL + 0.166, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 
+HINGES = (0.25, 1.05, 1.90)                                 # heights of the three hinges
 HANDLE = dict(d=0.060, z0=0.62, z1=1.52, r=0.0125)                          # bar handles of the door leaf, on both sides
 START = (-1.0, -0.6, 0.0)
 GOAL = (23.0, -1.2)

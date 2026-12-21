@@ -369,7 +369,7 @@ def slab(b, s, mat, src, flip=False, r=0.0028):
     b.raw(top @ R.T + c, np.array([[0, 1, 2, 3]]), mat, uv(top), np.tile(R[:, 2], (4, 1)), s["tint"], uvoff=False)
     w = out @ R.T + c
     low = w.copy()
-    zb = bed(w[:, 0], w[:, 1]) + L.Z1 * (s["z"] < 0.6) + L.Z2 * (s["z"] >= 0.6) + 0.0004
+    zb = bed(w[:, 0], w[:, 1]) + L.Z1 * (s["z"] < 0.6) + L.Z2 * (s["z"] >= 0.6) + 0.0012
     low[:, 2] = np.minimum(zb, w[:, 2] - 0.002)
     wt = top @ R.T + c
     for i in range(4):

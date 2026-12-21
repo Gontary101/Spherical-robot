@@ -1,0 +1,85 @@
+"""
+Wiring table of Mk3 (the parts are in body.py).   python3 mk3/cad/wiring.py [--csv]     prints it and checks every wire and fuse; exits non-zero if one is too small
+
+Power path: two packs 13S3P, each with its own BMS, 60 A fuse and touch-safe connector -> battery bus -> contactor (pre-charge beside it) -> motor bus -> four
+actuators, regen clamp with brake resistor. The converters hang on the battery bus, so the computer stays on when the emergency stop opens the contactor.
+Emergency stop loop: 12 V -> button on the console (2 NC in series) -> relay of the radio receiver -> coils of the pre-charge and the contactor relay. Whatever
+opens it takes the 48 V from the motors without software; the computer only reads the loop and may refuse to close it.
+"""
+import os
+import sys
+
+AMP = {6: 100, 8: 70, 10: 50, 12: 37, 14: 28, 16: 20, 18: 14, 20: 10, 22: 6, 24: 4, 26: 2.5, 28: 1.6}      # A, silicone 200 C, short, 30 K rise; half of it inside a bundle
+MOHM = {6: 1.3, 8: 2.1, 10: 3.3, 12: 5.2, 14: 8.3, 16: 13.2, 18: 21, 20: 33, 22: 53, 24: 84, 26: 134, 28: 213}               # per metre of one wire
+B = "battery bus (WAGO 221-615, ring L)"
+M = "motor bus (WAGO 221-615, ring R)"
+G = "minus bus (WAGO 221-615, ring L)"
+V12 = "12 V rail (ring R)"
+# from, to, AWG, parallel wires per pole, length m, connector, volt, amp continuous, amp peak (seconds), fuse
+W = [
+    ("cells L", "BMS L", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
+    ("cells R", "BMS R", 10, 2, 0.15, "spot weld / M4 lug", 48, 30, 60, "BMS 60 A"),
+    ("BMS L", "connector pack L", 10, 1, 0.20, "Anderson SBS50", 48, 27, 60, "MIDI 60 A 70 V in the pack"),
+    ("BMS R", "connector pack R", 10, 1, 0.20, "Anderson SBS50", 48, 27, 60, "MIDI 60 A 70 V in the pack"),
+    ("connector pack L", B, 10, 1, 0.45, "ferrule, two ways of the WAGO", 48, 27, 60, "pack L"),
+    ("connector pack R", B, 10, 1, 0.65, "ferrule, two ways of the WAGO", 48, 27, 60, "pack R"),
+    (B, "contactor SW60B", 8, 1, 0.15, "M6 ring lug", 48, 40, 80, "packs"),
+    ("contactor SW60B", M, 10, 2, 0.60, "M6 ring lug / ferrule", 48, 40, 80, "packs"),
+    (B, "pre-charge relay, 47 R 50 W, " + M, 20, 1, 0.30, "ferrule / solder", 48, 0.1, 1.2, "FHAC 15 A"),
+    (M, "drive L (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
+    (M, "drive R (RS04)", 14, 1, 0.35, "XT30(2+2) of the actuator", 48, 12, 20, "actuator electronics"),
+    (M, "arm F (RS04)", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
+    (M, "arm R (RS04)", 14, 1, 0.45, "XT30(2+2) of the actuator", 48, 8, 20, "actuator electronics"),
+    (M, "regen clamp, brake resistor 2.2 R 50 W, bus capacitor", 14, 1, 0.20, "ferrule / M4 lug", 48, 1, 25, "clamp current limit"),
+    (B, "DC-DC 12 V (D42V110F12), DC-DC 24 V (D42V55F24)", 16, 1, 0.50, "solder", 48, 3.5, 5, "FHAC 15 A"),
+    (B, "console NL4MP 48 V", 14, 1, 0.80, "Neutrik NL4FX", 48, 8, 10, "ATO 10 A 58 V in the holder at the bus"),
+    (B, "charge socket NL4MP, rear panel", 12, 1, 0.80, "Neutrik NL4FX", 53.3, 10, 10, "charger 10 A; BMS"),
+    ("DC-DC 12 V", V12, 18, 1, 0.10, "solder", 12, 6, 9, "DC-DC 9 A"),
+    (V12, "computer drawer: J401 DC jack", 18, 1, 0.70, "Micro-Fit 3.0, two circuits, then 5.5 x 2.5", 12, 3, 5, "PTC 5 A"),
+    (V12, "LiDAR", 22, 1, 1.10, "M12-A 12 pin", 12, 0.7, 1.5, "PTC 2 A"),
+    (V12, "mast servo, through the bus adapter", 20, 1, 0.80, "5264-3", 12, 0.5, 2.5, "PTC 3 A"),
+    (V12, "light seams, head and tail lights (2 MOSFETs)", 20, 1, 0.80, "JST SM", 12, 2.4, 2.8, "PTC 3 A"),
+    (V12, "emergency stop loop and relay coils", 24, 1, 1.00, "M3 ferrule", 12, 0.6, 1.2, "PTC 2 A"),
+    ("DC-DC 24 V", "console NL4MP 24 V, router, Ethernet switch", 20, 1, 0.80, "Neutrik NL4FX / 2 x 4 pin", 24, 2, 4, "DC-DC 4 A"),
+    ("reg 5 V (D24V25F5)", "loudspeaker amplifier, radio receiver", 24, 1, 0.20, "solder", 5, 0.8, 1.5, "regulator 2.5 A"),
+    ("amplifier", "two loudspeakers 8 R in parallel", 22, 1, 0.80, "JST SM", 5, 0.5, 1.0, "amplifier"),
+    # data
+    ("CAN 0 (drawer)", "drive L, drive R", 26, 1, 0.90, "XT30(2+2), Micro-Fit; twisted, 120 R at both ends", 3.3, 0.05, 0.1, "-"),
+    ("CAN 1 (drawer)", "arm F, arm R", 26, 1, 0.90, "XT30(2+2), Micro-Fit; twisted, 120 R at both ends", 3.3, 0.05, 0.1, "-"),
+    ("UART / CAN of the two BMS", "drawer (USB)", 26, 1, 0.90, "JST GH, isolated", 5, 0.05, 0.1, "-"),
+    ("cameras F, R", "J401 USB 3", 24, 1, 0.70, "USB-C, 90 deg, screw lock; plug in the nose of the drawer", 5, 0.7, 0.9, "USB port"),
+    ("LiDAR, console RJ45", "Ethernet switch in the front bay", 26, 1, 0.50, "PicoBlade", 3.3, 0.05, 0.1, "-"),
+    ("Ethernet switch", "J401 RJ45", 26, 1, 0.60, "RJ45 in the nose of the drawer", 3.3, 0.05, 0.1, "-"),
+]
+
+
+def check():
+    bad = []
+    for a, b, g, n, L, con, U, i, ip, fuse in W:
+        dv = 2 * i * MOHM[g] / n * L / 1000
+        if i > 0.8 * AMP[g] * n:
+            bad.append((a, b, f"{i} A in {n} x AWG {g}"))
+        if ip > 2.2 * AMP[g] * n:
+            bad.append((a, b, f"peak {ip} A in {n} x AWG {g}"))
+        if U >= 5 and dv > 0.03 * U:
+            bad.append((a, b, f"drop {dv:.2f} V of {U}"))
+    return bad
+
+
+def main():
+    H = ("from", "to", "AWG", "n", "m", "connector", "V", "A", "A peak", "fuse")
+    if "--csv" in sys.argv:
+        import csv
+        out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "out", "wiring.csv")
+        with open(out, "w", newline="") as f:
+            csv.writer(f).writerows([H, *W])
+    print(f"{H[0]:27s} {H[1]:58s} {'wire':8s} {'m':>4s} {'V':>5s} {'A':>5s} {'peak':>5s}  {'connector':52s} fuse")
+    for a, b, g, n, L, con, U, i, ip, fuse in W:
+        print(f"{a[:27]:27s} {b[:58]:58s} {n} x {g:<4d} {L:4.2f} {U:5.4g} {i:5.4g} {ip:5.4g}  {con[:52]:52s} {fuse}")
+    bad = check()
+    print(f"{len(W)} connections, {len(bad)} too small" + "".join(f"\n   {q}" for q in bad))
+    return len(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

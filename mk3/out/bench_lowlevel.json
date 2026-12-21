@@ -1,0 +1,688 @@
+{
+ "nominal": [
+  {
+   "part": "stops",
+   "name": "stop 1 m/s, mu 0.9",
+   "ok": true,
+   "value": "0.14 m in 0.27 s, creep 3 mm, surge 0.00 m/s, pitch 0.3°, yaw 0.0°",
+   "limit": "< 0.30 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    6,
+    6,
+    6,
+    6
+   ],
+   "tau_peak": 31,
+   "ms": 3.34,
+   "ms99": 20.02,
+   "num": {
+    "dist": 0.1448,
+    "surge": 0.001,
+    "creep": 0.0028
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 2 m/s, mu 0.9",
+   "ok": true,
+   "value": "0.50 m in 0.47 s, creep 2 mm, surge 0.00 m/s, pitch 0.7°, yaw 0.0°",
+   "limit": "< 0.88 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    9,
+    9,
+    7,
+    8
+   ],
+   "tau_peak": 32,
+   "ms": 3.32,
+   "ms99": 16.31,
+   "num": {
+    "dist": 0.5003,
+    "surge": 0.0004,
+    "creep": 0.0016
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 4 m/s, mu 0.9",
+   "ok": true,
+   "value": "1.81 m in 0.88 s, creep 5 mm, surge 0.00 m/s, pitch 1.2°, yaw 0.1°",
+   "limit": "< 2.97 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    12,
+    12,
+    9,
+    10
+   ],
+   "tau_peak": 36,
+   "ms": 0.52,
+   "ms99": 16.34,
+   "num": {
+    "dist": 1.8096,
+    "surge": 0.0019,
+    "creep": 0.005
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 5 m/s, mu 0.9",
+   "ok": true,
+   "value": "2.76 m in 1.08 s, creep 5 mm, surge 0.00 m/s, pitch 1.4°, yaw 0.1°",
+   "limit": "< 4.47 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    14,
+    14,
+    10,
+    11
+   ],
+   "tau_peak": 38,
+   "ms": 0.51,
+   "ms99": 16.36,
+   "num": {
+    "dist": 2.7632,
+    "surge": 0.0019,
+    "creep": 0.0051
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 2 m/s, mu 0.6",
+   "ok": true,
+   "value": "0.55 m in 0.52 s, creep 2 mm, surge 0.00 m/s, pitch 0.4°, yaw 0.1°",
+   "limit": "< 0.97 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    9,
+    9,
+    7,
+    8
+   ],
+   "tau_peak": 32,
+   "ms": 0.67,
+   "ms99": 20.18,
+   "num": {
+    "dist": 0.552,
+    "surge": 0.0046,
+    "creep": 0.002
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 2 m/s, mu 0.3",
+   "ok": true,
+   "value": "0.90 m in 0.89 s, creep 2 mm, surge 0.03 m/s, pitch 3.0°, yaw 0.6°",
+   "limit": "< 1.51 m",
+   "pen_mm": [
+    0.5,
+    0.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    7,
+    7,
+    6,
+    7
+   ],
+   "tau_peak": 30,
+   "ms": 0.59,
+   "ms99": 18.1,
+   "num": {
+    "dist": 0.8983,
+    "surge": 0.0309,
+    "creep": 0.0021
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 2 m/s, mu 0.9, noisy sensors",
+   "ok": true,
+   "value": "0.50 m in 0.48 s, creep 10 mm, surge 0.02 m/s, pitch 0.7°, yaw 0.0°",
+   "limit": "< 0.88 m",
+   "pen_mm": [
+    0.6,
+    0.7,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    9,
+    9,
+    8,
+    8
+   ],
+   "tau_peak": 32,
+   "ms": 0.57,
+   "ms99": 20.33,
+   "num": {
+    "dist": 0.5041,
+    "surge": 0.0238,
+    "creep": 0.0105
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 4 m/s, mu 0.6, noisy sensors",
+   "ok": true,
+   "value": "2.20 m in 1.15 s, creep 44 mm, surge 0.07 m/s, pitch 0.8°, yaw 0.6°",
+   "limit": "< 3.33 m",
+   "pen_mm": [
+    0.6,
+    1.2,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    13,
+    11,
+    8,
+    9
+   ],
+   "tau_peak": 54,
+   "ms": 0.65,
+   "ms99": 20.32,
+   "num": {
+    "dist": 2.1963,
+    "surge": 0.0664,
+    "creep": 0.044
+   }
+  },
+  {
+   "part": "stops",
+   "name": "stop 2 m/s, mu 0.3, noisy sensors",
+   "ok": true,
+   "value": "0.90 m in 0.96 s, creep 34 mm, surge 0.07 m/s, pitch 2.8°, yaw 0.2°",
+   "limit": "< 1.51 m",
+   "pen_mm": [
+    0.6,
+    1.0,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    7,
+    7,
+    6,
+    7
+   ],
+   "tau_peak": 30,
+   "ms": 0.71,
+   "ms99": 20.68,
+   "num": {
+    "dist": 0.9009,
+    "surge": 0.0652,
+    "creep": 0.034
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 9 rad/s at 0 m/s, mu 0.9",
+   "ok": true,
+   "value": "320°/s, roll 0.2°",
+   "limit": "> 183°/s",
+   "pen_mm": [
+    0.5,
+    1.5,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    10,
+    11,
+    4,
+    3
+   ],
+   "tau_peak": 34,
+   "ms": 0.56,
+   "ms99": 20.15,
+   "num": {
+    "yaw_dps": 320.0381,
+    "roll": 0.2389
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 9 rad/s at 0 m/s, mu 0.3",
+   "ok": true,
+   "value": "196°/s, roll 0.1°",
+   "limit": "> 69°/s",
+   "pen_mm": [
+    0.5,
+    1.2,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    7,
+    7,
+    4,
+    3
+   ],
+   "tau_peak": 22,
+   "ms": 0.57,
+   "ms99": 20.16,
+   "num": {
+    "yaw_dps": 195.6887,
+    "roll": 0.0951
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 3 rad/s at 1 m/s, mu 0.9",
+   "ok": true,
+   "value": "152°/s, roll 0.2°",
+   "limit": "> 103°/s",
+   "pen_mm": [
+    0.5,
+    1.7,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    9,
+    10,
+    4,
+    6
+   ],
+   "tau_peak": 31,
+   "ms": 0.59,
+   "ms99": 19.3,
+   "num": {
+    "yaw_dps": 152.2352,
+    "roll": 0.2274
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 9 rad/s at 2 m/s, mu 0.9",
+   "ok": true,
+   "value": "81°/s, roll 0.2°",
+   "limit": "> 46°/s",
+   "pen_mm": [
+    0.5,
+    2.3,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    10,
+    11,
+    7,
+    7
+   ],
+   "tau_peak": 38,
+   "ms": 0.57,
+   "ms99": 17.33,
+   "num": {
+    "yaw_dps": 80.576,
+    "roll": 0.1912
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 9 rad/s at 4 m/s, mu 0.9",
+   "ok": true,
+   "value": "40°/s, roll 0.4°",
+   "limit": "> 17°/s",
+   "pen_mm": [
+    0.5,
+    1.8,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    13,
+    13,
+    9,
+    10
+   ],
+   "tau_peak": 36,
+   "ms": 0.51,
+   "ms99": 17.48,
+   "num": {
+    "yaw_dps": 39.9121,
+    "roll": 0.362
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 9 rad/s at 2 m/s, mu 0.4",
+   "ok": true,
+   "value": "77°/s, roll 0.2°",
+   "limit": "> 34°/s",
+   "pen_mm": [
+    0.5,
+    0.8,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    8,
+    9,
+    5,
+    7
+   ],
+   "tau_peak": 36,
+   "ms": 0.53,
+   "ms99": 16.35,
+   "num": {
+    "yaw_dps": 77.28,
+    "roll": 0.1891
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn 3 rad/s at 0 m/s, mu 0.9, noisy sensors",
+   "ok": true,
+   "value": "173°/s, roll 0.1°",
+   "limit": "> 143°/s",
+   "pen_mm": [
+    0.6,
+    1.0,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    8,
+    8,
+    4,
+    3
+   ],
+   "tau_peak": 33,
+   "ms": 0.59,
+   "ms99": 17.66,
+   "num": {
+    "yaw_dps": 173.0579,
+    "roll": 0.0888
+   }
+  },
+  {
+   "part": "turn",
+   "name": "turn -9 rad/s at 2 m/s, mu 0.9, noisy sensors",
+   "ok": true,
+   "value": "80°/s, roll 0.2°",
+   "limit": "> 46°/s",
+   "pen_mm": [
+    0.6,
+    2.8,
+    0.0
+   ],
+   "pen_rest_mm": 0.0,
+   "pen_ok": true,
+   "tau_rms": [
+    10,
+    10,
+    7,
+    7
+   ],
+   "tau_peak": 43,
+   "ms": 0.57,
+   "ms99": 19.46,
+   "num": {
+    "yaw_dps": 80.3058,
+    "roll": 0.1918
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, mixed, mu 0.9",
+   "ok": false,
+   "value": "v 0.97 of 1, w 0.25 and 0.81 of 1, curve 0.42 of 0.6, creep 2 mm, tilt 77°",
+   "limit": "85 %",
+   "pen_mm": [
+    1.0,
+    12.4,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": false,
+   "tau_rms": [
+    11,
+    12,
+    7,
+    8
+   ],
+   "tau_peak": 88,
+   "ms": 0.63,
+   "ms99": 16.59,
+   "num": {
+    "v": 0.972,
+    "w": 0.2494
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, mixed, mu 0.6",
+   "ok": false,
+   "value": "v 1.00 of 1, w 0.99 and 0.95 of 1, curve 0.48 of 0.6, creep 26 mm, tilt 57°",
+   "limit": "85 %",
+   "pen_mm": [
+    0.7,
+    7.5,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": false,
+   "tau_rms": [
+    8,
+    10,
+    5,
+    6
+   ],
+   "tau_peak": 62,
+   "ms": 0.59,
+   "ms99": 16.42,
+   "num": {
+    "v": 1.0048,
+    "w": 0.9543
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, rough, mu 0.9",
+   "ok": false,
+   "value": "v -0.72 of 1, w 0.04 and 0.57 of 1, curve 0.05 of 0.6, creep 1186 mm, tilt 79°",
+   "limit": "85 %",
+   "pen_mm": [
+    1.9,
+    13.1,
+    0.3
+   ],
+   "pen_rest_mm": 0.2,
+   "pen_ok": false,
+   "tau_rms": [
+    11,
+    10,
+    8,
+    10
+   ],
+   "tau_peak": 85,
+   "ms": 0.31,
+   "ms99": 12.99,
+   "num": {
+    "v": -0.7159,
+    "w": 0.037
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, rough, mu 0.6",
+   "ok": false,
+   "value": "v 0.65 of 1, w 0.03 and 0.70 of 1, curve -0.37 of 0.6, creep 1017 mm, tilt 55°",
+   "limit": "85 %",
+   "pen_mm": [
+    2.3,
+    47.1,
+    1.3
+   ],
+   "pen_rest_mm": 0.2,
+   "pen_ok": false,
+   "tau_rms": [
+    9,
+    8,
+    6,
+    8
+   ],
+   "tau_peak": 88,
+   "ms": 0.32,
+   "ms99": 12.42,
+   "num": {
+    "v": 0.6458,
+    "w": 0.0278
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, hills, mu 0.9",
+   "ok": false,
+   "value": "v 1.11 of 1, w 0.02 and 0.00 of 1, curve 0.00 of 0.6, creep 1 mm, tilt 79°",
+   "limit": "85 %",
+   "pen_mm": [
+    0.8,
+    13.8,
+    0.0
+   ],
+   "pen_rest_mm": 0.2,
+   "pen_ok": false,
+   "tau_rms": [
+    4,
+    5,
+    19,
+    19
+   ],
+   "tau_peak": 40,
+   "ms": 0.12,
+   "ms99": 0.37,
+   "num": {
+    "v": 1.1073,
+    "w": 0.0002
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, curbs, mu 0.6",
+   "ok": false,
+   "value": "v 1.00 of 1, w 1.03 and 0.92 of 1, curve 0.01 of 0.6, creep 743 mm, tilt 52°",
+   "limit": "85 %",
+   "pen_mm": [
+    2.3,
+    5.7,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    9,
+    9,
+    4,
+    6
+   ],
+   "tau_peak": 45,
+   "ms": 0.43,
+   "ms99": 13.71,
+   "num": {
+    "v": 0.9984,
+    "w": 0.9173
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, rough, mu 0.6, noisy sensors",
+   "ok": false,
+   "value": "v 1.03 of 1, w -0.13 and 0.00 of 1, curve -0.00 of 0.6, creep 0 mm, tilt 59°",
+   "limit": "85 %",
+   "pen_mm": [
+    1.7,
+    2.1,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    4,
+    4,
+    5,
+    7
+   ],
+   "tau_peak": 53,
+   "ms": 0.12,
+   "ms99": 0.36,
+   "num": {
+    "v": 1.0285,
+    "w": -0.1342
+   }
+  },
+  {
+   "part": "uneven",
+   "name": "uneven ground, mixed, mu 0.9, noisy sensors",
+   "ok": false,
+   "value": "v 1.01 of 1, w 0.97 and 0.84 of 1, curve 0.43 of 0.6, creep 12 mm, tilt 12°",
+   "limit": "85 %",
+   "pen_mm": [
+    1.1,
+    2.5,
+    0.0
+   ],
+   "pen_rest_mm": 0.1,
+   "pen_ok": true,
+   "tau_rms": [
+    10,
+    10,
+    5,
+    6
+   ],
+   "tau_peak": 32,
+   "ms": 0.35,
+   "ms99": 8.18,
+   "num": {
+    "v": 1.0057,
+    "w": 0.8392
+   }
+  }
+ ]
+}

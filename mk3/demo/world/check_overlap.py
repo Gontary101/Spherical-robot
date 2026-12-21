@@ -9,6 +9,7 @@ campus.py coincide with what the camera sees.
 2 support    every object that is not part of the ground must touch another one: gap below 1 mm.
 3 physics    points on the visible surfaces near the route against the union of the collision shapes: how far the visible solid sticks out
              of them, and how far the collision surface lies in front of the visible one.
+4 obstacles  the other way round: points on the free surface of the collision shapes to the nearest visible triangle.
 """
 import os
 import sys
@@ -22,6 +23,7 @@ import fcl  # noqa: E402
 import layout as L  # noqa: E402
 
 EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree")]
+GHOST = {}                                                  # kinds whose collision shape may stand off further than 25 mm (foliage)
 GROUNDLIKE = ("street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
 
 
@@ -148,9 +150,78 @@ def physics(M, soft):
             continue
         i = r.choice(np.flatnonzero(k), 3000, p=a[k] / a[k].sum())
         w = r.dirichlet((1, 1, 1), len(i))
-        d = sdf((t[i] * w[..., None]).sum(1)) * 1e3
-        rows.append((n, float(np.percentile(d, 99)), float(d.max()), float(np.percentile(d, 1)), float(np.median(np.abs(d)))))
-    return rows
+        X = (t[i] * w[..., None]).sum(1)
+        d = sdf(X) * 1e3
+        rows.append((n, float(np.percentile(d, 99)), float(d.max()), float(np.percentile(d, 1)), float(np.median(np.abs(d))), X[d.argmax()].round(3).tolist()))
+    # the other way round: no invisible obstacle. Points on the free surface of the collision shapes, distance to the visible surface.
+    from scipy.spatial import cKDTree
+    back = []
+    ground = ("street", "kerb", "gutter", "pavement", "square", "stair", "ramp", "paving", "patch", "setts", "sett", "pave")
+    A, B = [], []
+    for i, g in enumerate(G):
+        s, c = np.array(g["size"]), P[i]
+        if not (-4 < c[0] < 26 and L.CORRIDOR[0] - 0.5 < c[1] < L.CORRIDOR[1] + 0.5) or rad[i] > 4 or (g["name"].startswith(ground) and not g["name"].startswith("stairside")):
+            continue
+        m = 260
+        if T[i] == "box":
+            a = np.array([s[1] * s[2], s[0] * s[2], s[0] * s[1]])
+            ax = r.choice(3, m, p=a / a.sum())
+            q = r.uniform(-1, 1, (m, 3)) * s
+            q[np.arange(m), ax] = np.where(r.random(m) < 0.5, -1, 1) * s[ax]
+        elif T[i] == "cylinder":
+            th, top = r.uniform(0, 2 * np.pi, m), r.random(m) < s[0] / (s[0] + 2 * s[1])
+            rr = np.where(top, s[0] * np.sqrt(r.random(m)), s[0])
+            q = np.stack([rr * np.cos(th), rr * np.sin(th), np.where(top, np.where(r.random(m) < 0.5, -1, 1) * s[1], r.uniform(-1, 1, m) * s[1])], 1)
+        elif T[i] == "capsule":
+            u = r.normal(0, 1, (m, 3))
+            q = u / np.linalg.norm(u, axis=1)[:, None] * s[0] + np.stack([0 * u[:, 0], 0 * u[:, 0], np.where(u[:, 2] > 0, 1, -1) * r.uniform(0, 1, m) * s[1]], 1)
+        else:
+            u = r.normal(0, 1, (m, 3))
+            q = u / np.linalg.norm(u, axis=1)[:, None] * s[0]
+        A.append(q @ R[i].T + c)
+        B.append(np.full(m, i))
+    A, B = np.concatenate(A), np.concatenate(B)
+    free = (sdf(A) > -4e-4) & (A[:, 2] > L.ground(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 1.6)
+    A, B = A[free], B[free]
+    F = []
+    for n, (v, f) in M.items():
+        if n in soft or n.startswith(("house", "park", "ceiling")):
+            continue
+        t = v[f]
+        c = t.mean(1)
+        k = (c[:, 1] > L.CORRIDOR[0] - 1) & (c[:, 1] < L.CORRIDOR[1] + 1) & (c[:, 0] > -5) & (c[:, 0] < 27) & (c[:, 2] < 3.2)
+        k |= (t.max(1) - t.min(1)).max(1) > 0.8
+        F.append(t[k])
+    F = np.concatenate(F)
+    a = np.linalg.norm(np.cross(F[:, 1] - F[:, 0], F[:, 2] - F[:, 0]), axis=1) / 2
+    own = np.repeat(np.arange(len(F)), np.clip(np.ceil(a / 1.0e-4), 1, 60000).astype(int))                 # one sample per square centimetre
+    S = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(own)), F[own])
+    tree = cKDTree(S)
+    _, j = tree.query(A, k=12)
+    best = np.full(len(A), 9.0)
+    for q in range(j.shape[1]):
+        best = np.minimum(best, tri_dist(A, F[own[j[:, q]]]))
+    for g in sorted({G[i]["name"].rstrip("0123456789").rstrip("_") for i in set(B)}):
+        m = np.array([G[i]["name"].rstrip("0123456789").rstrip("_") == g for i in B])
+        back.append((g, float(np.percentile(best[m], 99) * 1e3), float(best[m].max() * 1e3), int(m.sum()), A[m][best[m].argmax()].round(3).tolist()))
+    return rows, back
+
+
+def tri_dist(p, t):
+    """Distance of point p[i] to triangle t[i]."""
+    a, ab, ac = t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
+    dot = lambda u, v: np.einsum("ij,ij->i", u, v)                                                         # noqa: E731
+    n = np.cross(ab, ac)
+    nn = np.maximum(dot(n, n), 1e-30)
+    ap = p - a
+    v = dot(np.cross(ap, ac), n) / nn
+    w = dot(np.cross(ab, ap), n) / nn
+    d = np.where((v >= 0) & (w >= 0) & (v + w <= 1), np.abs(dot(ap, n)) / np.sqrt(nn), 9.0)
+    for i in range(3):                                       # edges
+        q, e = t[:, i], t[:, (i + 1) % 3] - t[:, i]
+        k = np.clip(dot(p - q, e) / np.maximum(dot(e, e), 1e-30), 0, 1)
+        d = np.minimum(d, np.linalg.norm(p - q - e * k[:, None], axis=1))
+    return d
 
 
 def main(path=os.path.join(HERE, "out", "visible.npz")):
@@ -169,13 +240,21 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         print(f"    {n}: {1e3 * g:.1f} mm")
     print("3 physics   visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
     out = 0
-    for n, p99, mx, p1, med in sorted(physics(M, soft), key=lambda q: -q[1]):
+    rows, back = physics(M, soft)
+    for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
         ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts")
         flag = p99 > (2.0 if ground else 5.0)
         out += flag
-        print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {'<-- sticks out' if flag else ''}")
-    print("RESULT", "PASS" if not bad and not loose and not out else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape")
-    return bool(bad or loose or out)
+        print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")
+    print("4 invisible obstacles   free collision surface against the visible one, mm")
+    ghost = 0
+    for n, p99, mx, k, at in sorted(back, key=lambda q: -q[1]):
+        flag = p99 > GHOST.get(n, 25.0)
+        ghost += flag
+        if p99 > 5:
+            print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
+    print("RESULT", "PASS" if not bad and not loose and not out and not ghost else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles")
+    return bool(bad or loose or out or ghost)
 
 
 if __name__ == "__main__":

@@ -209,7 +209,7 @@ def build(coll):
     for i, x in enumerate((21.6, 23.2, 24.9)):
         b = MB(410 + i)
         b.box((x, -1.2, z + h - 0.02), (0.075, 2.3, 0.0195), "alu", r=0.002)
-        b.quad([(x - 0.065, -3.45, z + h - 0.0402), (x - 0.065, 1.05, z + h - 0.0402), (x + 0.065, 1.05, z + h - 0.0402), (x + 0.065, -3.45, z + h - 0.0402)], "panel_light")
+        b.quad([(x - 0.065, -3.45, z + h - 0.0392), (x - 0.065, 1.05, z + h - 0.0392), (x + 0.065, 1.05, z + h - 0.0392), (x + 0.065, -3.45, z + h - 0.0392)], "panel_light")
         b.obj(f"ceiling_light{i}", coll)
         a = bpy.data.lights.new(f"lobby_light{i}", "AREA")
         a.shape, a.size, a.size_y, a.energy, a.color = "RECTANGLE", 0.35, 4.6, LIGHT, (1.0, 0.84, 0.66)

@@ -467,6 +467,8 @@ def main_front(coll):
     F.box(a0, a1, hd, hd + 0.08, d0, d1, "bronze", r=0.003)
     F.box(a0, a1, zt - f, zt, d0, d1, "bronze", r=0.003)
     F.quad(a0, a1, hd + 0.08, zt - f, -0.09, "pane")
+    for zz in L.HINGES:                                       # hinge plates between frame and leaf
+        b.abox(L.X_WALL + 0.1402, L.DOOR_LEAF["x"] - 0.0123, L.DOOR_LEAF["y"] - 0.009, L.DOOR_LEAF["y"] + 0.009, z + zz - 0.054, z + zz + 0.054, "inox", r=0.001)
     b.obj("main_building", coll)
     # door leaf: glass in a bronze frame, bar handles; origin on the hinge axis, closed = along -y
     E = L.DOOR_LEAF
@@ -480,6 +482,8 @@ def main_front(coll):
         b.tube([(w - 0.115 + 0.075, y, L.HANDLE["z0"]), (w - 0.115 + 0.075, y, L.HANDLE["z1"])], L.HANDLE["r"], "inox", 16)
         for zz in (L.HANDLE["z0"] + 0.08, L.HANDLE["z1"] - 0.08):
             b.tube([(w - 0.04, s * t / 2, zz), (w - 0.04, y - s * L.HANDLE["r"] * 0.9, zz)], 0.008, "inox", 10, caps=False)
+    for zz in L.HINGES:                                       # knuckles round the axis
+        b.rev([(0.0001, zz - 0.055), (0.0115, zz - 0.055), (0.012, zz - 0.0545), (0.012, zz + 0.0545), (0.0115, zz + 0.055), (0.0001, zz + 0.055)], "inox", 20)
     a = math.radians(E["open"] - 90)
     o = b.obj("door_leaf", coll, (E["x"], E["y"], z), a)
     return o
@@ -498,7 +502,7 @@ def cafe_front(coll):
     b.abox(19.475, 19.985, L.Y_S - 1.0, L.Y_S - 0.03, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_salmon", r=0.01)
     b.obj("house_pier_s", coll)
     b = MB(524)
-    b.abox(13.56, 13.80, L.Y_S - 11.49, L.Y_S - 11.03, L.Z1 + 0.0006, 3.2, "wall_old", r=0.01)
+    b.abox(13.56, 13.80, L.Y_S - 11.36, L.Y_S - 11.03, L.Z1 + 0.0006, 3.2, "wall_old", r=0.01)
     b.obj("house_yard_wall", coll)
 
 
