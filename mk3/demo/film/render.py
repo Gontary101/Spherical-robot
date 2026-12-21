@@ -2,7 +2,8 @@
 Resumable render queue. Every finished frame is kept (out/raw/<quality>/<shot>/f####.json marks it), so the same command continues
 after a stop, a crash or a reboot; workers that die are restarted. Then finish.py grades, titles and encodes.
 
-    python3 render.py [--jobs 2] [--threads 2] [--quality final] [--shots a,b] [--no-film]      start or resume
+    python3 render.py [--jobs 2] [--threads 2] [--quality final] [--shots a,b] [--no-film] [--keep]      start or resume
+                                    shots whose robot, world, people, recording or camera changed start again (--keep: they do not)
     python3 render.py status [--quality final]                                                   progress, seconds per frame, ETA
     python3 render.py redo a,b [--quality final]                                                 throw away the frames of shots that changed
     python3 render.py stop                                                                       ask the running queue to stop after its frames
@@ -33,7 +34,7 @@ def state(F, qn, ids):
     for s in F["shots"]:
         if ids and s["id"] not in ids: continue
         d = os.path.join(FS.OUT, "raw", qn, s["id"]); W, C = [], []
-        for f in glob.glob(d + "/f*.json"):
+        for f in glob.glob(d + "/f[0-9]*.json"):
             try: j = json.load(open(f)); W.append(j["wall"]); C.append(j["cpu"])
             except Exception: pass
         rows.append((s, len(W), sum(W), sum(C)))
@@ -64,6 +65,12 @@ def main():
     for l in glob.glob(os.path.join(FS.OUT, "raw", qn, "*", "*.lock")):                          # locks of dead workers
         try: os.kill(int(open(l).read() or 0), 0)
         except (ProcessLookupError, ValueError, OSError): os.path.exists(l) and os.remove(l)
+    for s in F["shots"]:                                                                         # the scene, the robot, the recording or the camera changed: render the shot again
+        d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = d + "/inputs.json"
+        if (not ids or s["id"] in ids) and os.path.exists(f):
+            a, b = json.load(open(f)), FS.inputs(s); ch = [k for k in b if a.get(k) != b[k]]
+            if ch and "--keep" in sys.argv: say(f"{s['id']}: {', '.join(ch)} changed, frames kept"); json.dump(b, open(f, "w"))
+            elif ch: say(f"{s['id']}: {', '.join(ch)} changed, {len(glob.glob(d + '/f*.json'))} frames thrown away"); shutil.rmtree(d)
     P = [start(i) for i in range(jobs)]; t0 = time.time(); _, n0, total, _ = report(F, qn, ids, jobs); last, fails = 0, 0; say(f"{time.strftime('%F %T')} {jobs} x {th} threads, quality {qn}, {n0}/{total} frames there already")
     while True:
         time.sleep(3); line, done, total, R = report(F, qn, ids, jobs, t0, n0)

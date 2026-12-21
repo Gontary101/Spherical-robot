@@ -304,6 +304,39 @@ def fea_cases():
     out.append(dict(name="drive shaft LC4", shape=A["shaft_L"], mat="al7075", fixed=lambda x, y, z: y < W.Y_OUT + 0.01,
                     loads=[(lambda x, y, z: (abs(y - W.Y_HUB) < 0.05) & (r(x, z) > 36), ("torque", (0, 0, 0), (0, 1, 0), T_PEAK * 1e3))], h=3.5,
                     skip=lambda x, y, z: (y < W.Y_OUT + 0.6) | (r(x, z) > 35.9)))
+
+    # disc, star and hub with the strap forces that wheel_fe.py finds; contact in the direction of a strap (3 deg)
+    H = hemi()
+    tab = [("LC3 in", 90.0, (-F3[2], -F3[1]), 1.0, 1.5), ("1500 N |y| 108", 107.5, tuple(F_FALL * c for c in normal(107.5)), 1.0, 1.5)]
+    tab.append(("drop 0.3 m |y| 108", *tab[1][1:3], None, 1.0))
+    vec = lambda rr, y, t, a: tuple((Vector(*unit(W.P3(1.0, a, 0)).toTuple()) * rr + Vector(0, y, 0) + Vector(*unit(W.P3(1.0, a + 90.0, 0)).toTuple()) * t).toTuple())
+    for name, y, F, f, need in tab:
+        o = H.load(y, F, 0.0, crown=y < W.Y_STEP)
+        f = f or impact(y, o["give"] / F_FALL, 0.3)[0] / F_FALL
+        Q = []
+        for i, part in enumerate(("disc_L", "star_L")):
+            ld = []
+            for k, e in enumerate(o["ends"][i] * f):
+                a = W.PHASE + 36.0 * k
+                foot = lambda x, yy, z, a=a: (r(x, z) > W.R_IN - .1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
+                ld += [(foot, vec(e[0], e[1], e[2], a)), (foot, ("torque", (W.P3(W.R_IN + 5, a, W.Y_FL - (W.T_AL + W.T_DISC / 2 if i == 0 else W.T_AL / 2))).toTuple(), unit(W.P3(1.0, a + 90.0, 0)).toTuple(), e[3]))]
+            out.append(dict(name=f"{part[:4]} {name}", shape=A[part], mat="al7075", fixed=(lambda x, yy, z: r(x, z) < 55.0) if i == 0 else (lambda x, yy, z: r(x, z) < 45.0), loads=ld, h=5.0,
+                            skip=lambda x, yy, z: (r(x, z) < 57.0) | (r(x, z) > W.R_IN - 1.0), sf=need))
+            Q.append(sum(np.array(vec(e[0], 0.0, e[2], W.PHASE + 36.0 * k)) for k, e in enumerate(o["ends"][i] * f)))
+        pilot = lambda q: lambda x, yy, z: (abs(r(x, z) - W.R_HUB_END) < .05) & (yy > W.Y_D - .01) & (yy < W.Y_D + W.T_DISC + .01) & (q[0] * x + q[2] * z < 0)      # the disc pushes from outside, the shaft's pilot from inside
+        spig = lambda q: lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & (yy > W.Y_HUB - 2.5) & (q[0] * x + q[2] * z > 0)
+        bore = lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & ((yy < W.Y_B1 + 24) | ((yy > W.Y_B2) & (yy < W.Y_B2 + 12)))
+        out.append(dict(name=f"hub {name}", shape=A["hub_L"], mat="al7075", fixed=bore, loads=[(pilot(Q[0]), tuple(Q[0])), (spig(Q[1]), tuple(Q[1]))], h=4.5, sf=need,
+                        skip=lambda x, yy, z: bore(x, yy, z) | (yy > W.Y_HUB - 3.0)))
+    # one printed segment alone, held at its seams, at the edge ring and at the disc's flange
+    c = normal(133.0)
+    a0 = math.radians(W.PHASE)
+    u = lambda x, z: x * math.cos(a0) - z * math.sin(a0)
+    w = lambda x, z: x * math.sin(a0) + z * math.cos(a0)
+    out.append(dict(name="shell segment 1500 N on the skin", shape=A["shell0_L"], mat="pa12", h=7.0,
+                    fixed=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 1.0) | (y < W.Y_S0 + .1) | ((abs(y - W.Y_FL) < .1) & (r(x, z) < W.RI)),
+                    loads=[(lambda x, y, z: (abs(np.sqrt(x * x + y * y + z * z) - W.RS) < .3) & (abs(y - 133.0) < 25) & (abs(w(x, z)) < 50), (F_FALL * c[0] * math.cos(a0), F_FALL * c[1], -F_FALL * c[0] * math.sin(a0)))],
+                    skip=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 6.0) | (y < W.Y_S0 + 2) | ((y > W.Y_FL - 1) & (r(x, z) < W.RI + 1))))
     return out
 
 
@@ -312,6 +345,7 @@ def main():
     soft, h1, P = hemisphere()
     F6, d6, _ = pole()
     lip = W.RO * (1 - math.cos(math.radians(W.B_CAP)))
+    row("LC6", "plug and cap", "polycarbonate pressed flat: bending strain t / 2R (%)", 50.0 * W.T_CAP / W.RO, 100 * SY["pc"] / 2350.0, "%")
     row("LC6", "plug and cap", "crush at the pole (the ground reaches the white ring)", d6, lip, "mm")
     # 0.3 m on the pole: the foam until the ground is flat on the white ring, then the whole ring of shell and straps
     F3m, _, E3m = pole(to=lip)

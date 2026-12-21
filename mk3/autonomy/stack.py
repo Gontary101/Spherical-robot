@@ -40,7 +40,7 @@ class Autonomy:
         self.t_far = self.t_near = -9.0
         self.cmd = dict(v=0.0, w=0.0, hold=True, request=None)
         self.people_seen = -1e9
-        self.edge, self.escape = None, None
+        self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.arrived = self.fell = False
@@ -150,9 +150,17 @@ class Autonomy:
                 self._say("idle", "no goal")
             self._out(0.0, 0.0, hold=True)
             return self.cmd
+        if p.get("mode") == "drive":
+            self.local.learn(self.cmd["w"], p["v"], p["w"], p["lean"])
         self._plan_field(t)
         t3 = time.perf_counter()
         self._behave(p)
+        # the edge being crossed, or, until the robot is off it again, the one it has given up
+        if self.edge is not None and self.edge_phase == "climb":
+            self.line = (*self.edge["p"], *self.edge["n"])
+        elif not mode_climb(p) and self.escape is None:
+            self.line = None
+        self.map.fine.hide(self.map, self.terrain.tall | (self.terrain.edge > 0), self.line)
         t4 = time.perf_counter()
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)
@@ -195,15 +203,13 @@ class Autonomy:
             self.local.reset()
             self._out(0, 0, hold=True, request="unfold" if mode == "ball" else None)
             return
-        if mode == "climb" and self.edge is None and self.escape is None:   # the legs met an edge the map had not shown
-            n = np.array([math.cos(self.yaw), math.sin(self.yaw)]) * (1.0 if self.cmd["v"] >= 0 else -1.0)
-            self.edge = dict(p=self.pos[:2] + 0.3 * n, n=n, h=0.0, room=0.0, what="an edge the map had not shown")
-            self.edge_t, self.edge_phase, self.edge_best = self.t, "climb", -0.3
         if self.edge is not None:
             if self._cross(p):
                 return
         if self.escape is not None and self._escape(p):
             return
+        if mode == "climb":
+            return self._carried()
         if d < self.goal["r"] + 0.05 and self.goal["h"] is None:
             self.arrived = True
             self._say("arrived", "at the goal", error=round(d, 2))
@@ -213,9 +219,7 @@ class Autonomy:
             return
         x0 = self._x0()
         watch = 1.0 if self.t - self.people_seen < 60 else 0.4
-        lim = p.get("limits") or (-0.8, Caps.v_max, Caps.w_max)
-        lim = (max(-0.8, lim[0]), min(self.local.v_max, lim[1]), min(Caps.w_max, lim[2]))
-        v, w = self.local.plan(x0, self.view, self.field, self.movers, lim=lim, watch=watch)
+        v, w = self.local.plan(x0, self.view, self.field, self.movers, now=p.get("limits"), watch=watch)
         if self._edge_ahead():
             if self._cross(p):
                 return
@@ -332,6 +336,16 @@ class Autonomy:
         i, j = self.map.idx(x, y)
         n = self.map.N - 1
         return self.map.h[np.clip(i, 0, n), np.clip(j, 0, n)]
+
+    def _carried(self):
+        """The low level climbs something small that was not planned as an edge (rubble): straight on or straight back, to where
+        there is room."""
+        room = {sg: min(self.view.clearance(self.pos[0] + sg * r * math.cos(self.yaw), self.pos[1] + sg * r * math.sin(self.yaw), self.yaw) for r in (0.2, 0.4, 0.6)) for sg in (1, -1)}
+        sg = 1 if self.cmd["v"] >= 0 else -1
+        if room[sg] < 0.02 and room[-sg] > room[sg]:
+            sg = -sg
+        self._say("climb", "over uneven ground, " + ("forwards" if sg > 0 else "backwards"), room=round(room[sg], 2))
+        self._out(0.3 * sg, 0.0)
 
     RUN_UP = 0.80                                 # from the edge to where the robot must stand square (axle)
 

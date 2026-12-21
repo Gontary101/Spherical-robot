@@ -256,10 +256,11 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK = 3.0
 
 
 @njit(cache=True)
-def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
+def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, resp, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
             watch, v_climb, dt_people, X, line):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
-    to edges and their normals; unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
+    to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); resp: share of
+    a yaw command that the robot follows at 0, 0.3, 0.6, 0.9 m/s, and the sideways acceleration it may be given; unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
     P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
@@ -274,8 +275,15 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
         pv, pw = prev[0], prev[1]
         for i in range(T):
             uv, uw = U[k, i, 0], U[k, i, 1]
-            v += min(max((uv - v) / 0.13, -4.5), 4.0) * DT
-            w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
+            # bumps that turn the axle: the low level will not go faster over them (control/ride.py)
+            c, s = np.cos(th), np.sin(th)
+            q = abs(_near(tw0, x, y, cx, cy, cell, n, 0.0) * (c * c - s * s) + _near(tw45, x, y, cx, cy, cell, n, 0.0) * 2 * c * s)
+            vb = bump[0] / max(bump[2] * q - bump[1], 0.05)
+            uv = min(max(uv, -vb), vb)
+            v += min(max((uv - v) / 0.16, -4.5), 4.0) * DT
+            q = min(abs(v) / 0.3, 2.999)
+            m = int(q)
+            w += min(max((uw * (resp[m] + (q - m) * (resp[m + 1] - resp[m])) - w) / 0.25, -12.0), 12.0) * DT
             tm = th + 0.5 * w * DT
             x += v * np.cos(tm) * DT
             y += v * np.sin(tm) * DT
@@ -292,6 +300,8 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
                 cost += DT * W_NEAR * q * q * (0.3 + av)
                 if cl < 0.015:
                     cost += DT * W_HIT * (1.0 + 10.0 * (0.015 - cl))
+            if av > vb:
+                cost += DT * 0.8 * (av - vb)
             # edges: only square on and slowly
             if _near(E, x, y, cx, cy, cell, n, 9.0) < 0.36:
                 al = abs(np.cos(th - _near(Ephi, x, y, cx, cy, cell, n, 0.0)))
@@ -301,8 +311,8 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
                 cost += DT * 3.0 * (av - 0.7)
             # tipping over a wheel: centrifugal force and the slope across the heading add up
             tip = abs(v * w + G * (-_near(gx, x, y, cx, cy, cell, n, 0.0) * s + _near(gy, x, y, cx, cy, cell, n, 0.0) * c))
-            if tip > 1.6:
-                cost += DT * W_TIP * (tip - 1.6) * (1.0 + 2.0 * max(tip - 2.4, 0.0))
+            if tip > resp[4]:
+                cost += DT * W_TIP * (tip - resp[4]) * (1.0 + 2.0 * max(tip - resp[4] - 0.8, 0.0))
             # stop within what is seen
             if blind < 0:
                 sg = 0.25 if v >= 0 else -0.25
@@ -350,6 +360,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
                 if q > 0:
                     cost += DT * W_BUMP * disc * (0.5 + av) * (1.0 + 2.0 * min(q, 0.4))
             # comfort
+            uv = U[k, i, 0]
             cost += 0.02 * min(abs(uv - pv), 1.0) + 0.012 * min(abs(uw - pw), 2.0)
             pv, pw = uv, uw
             cost += DT * (W_BACK * max(0.0, -v) + 0.03 * abs(w))

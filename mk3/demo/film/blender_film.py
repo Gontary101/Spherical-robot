@@ -30,7 +30,8 @@ ROBOT = os.path.join(HERE, "..", "..", "out")
 RAW = os.path.join(FS.OUT, "raw")
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
-Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=96, full=dict(w=1280, h=720, spp=7)),
+Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=48, full=dict(w=1280, h=720, spp=7)),
+         medium=dict(w=1280, h=720, spp=10, noise=.04, plate_spp=32, full=dict(w=1120, h=630, spp=6)),
          draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=8)),
          best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40)))
 
@@ -499,7 +500,9 @@ def worker(F, ids, qn, threads, frames=None):
         d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in (frames or range(s["n"])) if k < s["n"] and not os.path.exists(f"{d}/f{k:04d}.json")]
         st = FS.is_static(s) and not s.get("full") and s["scene"] != "studio"
         if not todo: continue
-        q = Q[qn] if st else {**Q[qn], **Q[qn]["full"]}
+        q = Q[qn] if st else {**Q[qn], **Q[qn]["full"]}; now, f = FS.inputs(s), f"{d}/inputs.json"
+        if not os.path.exists(f): json.dump(now, open(f + f".{os.getpid()}", "w")); os.replace(f + f".{os.getpid()}", f)
+        elif json.load(open(f)) != now: sys.exit(f"inputs of {s['id']} changed during the render: {json.load(open(f))} -> {now}")      # never mix two robots in one shot
         S, act = load_shot(F, s, q, threads); B = Bounds(F, S, act) if st else None; p = f"{d}/plate.exr"
         if st:
             while not os.path.exists(p[:-4] + ".json"):

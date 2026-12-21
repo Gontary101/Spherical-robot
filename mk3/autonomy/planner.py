@@ -39,6 +39,7 @@ class Caps:
     flight = 0.53                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
+    kick, kick_free, kick_gain = 0.25, 0.30, 1.5     # bumps that turn the axle: speed limit of control/ride.py, on this map's scale
     zone = 0.30                             # m from an edge within which the robot is busy with it: climbing speed
     square_up = 1.5                         # s to enter or leave such a zone: a flight is squared up to once, not once per step
 
@@ -56,13 +57,22 @@ def slowness(c, v_max=Caps.v_max):
     return np.where(c < 0.03, s + 60.0 * (0.03 - c) + 1.0, s)
 
 
+def v_bump(k):
+    """Speed the low level allows where the ground turns the axle by k rad per metre."""
+    return np.minimum(Caps.kick / np.maximum(Caps.kick_gain * k - Caps.kick_free, 0.05), Caps.v_max)
+
+
+# finite differences over +- 60 mm along the way and +- 90 mm across it (the crowns), on 50 mm cells
+K_ALONG = np.array([-0.2, -0.8, 0, 0.8, 0.2]) / 0.12
+K_ACROSS = np.array([-0.8, -0.2, 0, 0.2, 0.8]) / 0.18
+K_BEND = np.array([0.12, 0.88, 0, -2, 0, 0.88, 0.12]) / (0.1125 * 0.0987)
 RING = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], bool)
 
 
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
-                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False))
+                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
 
     def __init__(self, emap):
@@ -109,6 +119,13 @@ class Terrain:
         gy, gx = np.gradient(blur(hz, 4.0) / w, CELL)
         weak = w < 0.15
         gx[weak] = gy[weak] = 0.0
+        # twist of the ground (rad per metre by which it turns the axle): for heading a it is tw0 cos 2a + tw45 sin 2a
+        w1 = blur(ok, 1.0)
+        H = np.where(w1 > 0.5, blur(hz, 1.0) / np.maximum(w1, 0.5), blur(hz, 4.0) / w).astype(np.float32)
+        c1 = lambda a, k, ax: ndi.correlate1d(a, k, ax, mode="nearest")  # noqa: E731
+        self.felt[si, sj] = ndi.minimum_filter(w1 > 0.5, 5)
+        self.tw0[si, sj] = np.where(self.felt[si, sj], c1(c1(H, K_ALONG, 1), K_ACROSS, 0), 0.0)
+        self.tw45[si, sj] = np.where(self.felt[si, sj], 0.5 * (c1(H, K_BEND, 0) - c1(H, K_BEND, 1)), 0.0)
         # edges: a height change within 15 cm that the slope does not explain
         with np.errstate(invalid="ignore"):
             st = np.where(nan | tall, 0.0, hi3 - lo3)
@@ -152,6 +169,7 @@ class GlobalPlanner:
         self.V = None
         self.closed = np.zeros((terrain.m.N // 2,) * 2, bool)     # cells where the robot fits in no heading (found by near())
         self.closed_org = terrain.m.org.copy()
+        self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
 
@@ -180,6 +198,10 @@ class GlobalPlanner:
         phi = np.take_along_axis(blk(T.phi[si, sj]).transpose(0, 2, 1, 3).reshape(e.shape), k, -1)[..., 0]
         rough = blk(T.rough[si, sj]).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
+        a0, a45 = T.tw0[si, sj], T.tw45[si, sj]                      # the worse of a cell's four is what counts
+        k = blk(np.hypot(a0, a45)).transpose(0, 2, 1, 3).reshape(known.shape + (4,)).argmax(-1)[..., None]
+        tw0, tw45 = [np.take_along_axis(blk(q).transpose(0, 2, 1, 3).reshape(known.shape + (4,)), k, -1)[..., 0] for q in (a0, a45)]
+        felt = blk(T.felt[si, sj]).any((1, 3))
         # sparse ground returns far away: a cell between seen cells counts as seen
         near = ndi.binary_closing(np.pad(known, 3), np.ones((3, 3)), iterations=2)[3:-3, 3:-3] | known
         X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
@@ -198,13 +220,23 @@ class GlobalPlanner:
         for x, y, r, until in list(extra) + self.blocked:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
-        return dict(tall=tall, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y)
+        return dict(tall=tall, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt)
 
     @staticmethod
     def _clear(block):
         if not block.any():
             return np.full(block.shape, 3.0, np.float32)
         return (np.minimum(ndi.distance_transform_edt(~block) * PC, 3.0) - 0.4 * PC).astype(np.float32)
+
+    def _bumps(self, S, L, a=None):
+        """Slowness with the speed that bumps allow: for heading a, or on average over the headings. Ground whose shape is not
+        known yet is taken to be like what has been seen."""
+        A = np.hypot(L["tw0"], L["tw45"])
+        k = 0.64 * A if a is None else np.abs(L["tw0"] * math.cos(2 * a) + L["tw45"] * math.sin(2 * a))
+        q = np.where(L["felt"], 1.0 / v_bump(k), self.typical)
+        if a is None and L["felt"].sum() > 200:
+            self.typical = float(q[L["felt"] & ~L["tall"]].mean())
+        return np.maximum(S, q)
 
     @staticmethod
     def _edge_zone(S, edge):
@@ -243,7 +275,7 @@ class GlobalPlanner:
         L = self._layers(a, b, pose2map, t, extra)
         ny, nx = L["tall"].shape
         D = self._clear(L["tall"]) - BALL
-        S = slowness(D)
+        S = self._bumps(slowness(D), L)
         S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0)
         S, Z = self._edge_zone(S, L["edge"] > 0)
         self._follow()
@@ -317,7 +349,7 @@ class GlobalPlanner:
             gr = L["gx"] * u[0] + L["gy"] * u[1]
             cr = -L["gx"] * u[1] + L["gy"] * u[0]
             C[k] = c
-            s = slowness(c) + unk + 0.6 * np.abs(gr) + slow
+            s = self._bumps(slowness(c), L, ANG[k]) + unk + 0.6 * np.abs(gr) + slow
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
             S[k] = s

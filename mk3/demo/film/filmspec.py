@@ -16,6 +16,7 @@ A shot:
   title, text, telemetry: [{v, unit, label, digits}], say: true, tags: [{node, at: [x, y], text, sub}], card: {title, text, rows}
 Any number or vector can be keyed over the shot: {"k": [[0, a], [0.5, b], [1, c]]} with u = 0 ... 1, eased in between.
 """
+import hashlib
 import json
 import math
 import os
@@ -119,6 +120,25 @@ def _noise(t, seed):
     R = np.random.default_rng(seed)
     f = np.array([.23, .41, .73, 1.27, 2.1, 3.7]); a = np.array([1, .8, .55, .3, .12, .05]); p = R.uniform(0, 2 * math.pi, 6); f = f * R.uniform(.85, 1.15, 6)
     return float((a * np.sin(2 * math.pi * f * t + p)).sum() / 1.05)
+
+
+_sums = {}
+
+
+def inputs(s):
+    """Checksums of everything a rendered frame of a shot depends on (not the words and numbers laid over it later)."""
+    def sha(p):
+        if not os.path.exists(p):
+            return None
+        k = p, os.path.getmtime(p), os.path.getsize(p)
+        if k not in _sums:
+            _sums[k] = hashlib.sha1(open(p, "rb").read()).hexdigest()[:16]
+        return _sums[k]
+    j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
+    o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=j("..", "..", "out", "robot.glb"), people=j("assets", "people.blend"),
+                                    world=j("..", "world", "out", "campus.blend")).items()}
+    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")}, sort_keys=True).encode()).hexdigest()[:16]
+    return o
 
 
 def is_static(s):

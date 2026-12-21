@@ -35,7 +35,7 @@ EST = {
 # standing flat has two contact points, each with half of its stiffness. Check: python mk3/sim/model.py. IMPRATIO keeps friction
 # stiff beside this soft normal direction.
 FE_LOAD, FE_SINK, FE_LOSS = (130.0, 265.0), (3.4e-3, 5.8e-3), 0.5
-TYRE = dict(D0=0.0347, D1=0.0535, K=17600.0, B=60.0)
+TYRE = dict(D0=0.0347, D1=0.0535, K=17600.0, B=50.0)
 IMPRATIO = 100
 
 
@@ -108,7 +108,9 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
         base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
     tx, tz = L * math.cos(st), L * math.sin(st)
     lo, hi = 0.0, math.radians(S.STOW_DEG - S.MIN_DEG)
-    tyre = f'friction="{mu} 0.012 0.0006" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"'
+    a = math.sqrt(2 * S.R * MM * tyre_sink(155.0))                                # half length of the contact; what the rubber keeps of
+    roll = 2 * FE_LOSS / (3 * math.pi) * a / (S.R * MM) * S.R * MM                # its deformation energy is the rolling resistance
+    tyre = f'friction="{mu} 0.012 {roll:.5f}" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"'
     tipf = f'friction="{min(mu, 0.85)} 0.005 0.0001" condim="4" solref="0.006 1" priority="1"'
     pay = (f'<body name="payload" pos="0 0 0.24"><geom type="box" size="0.08 0.05 0.03" mass="{payload}" contype="0" conaffinity="0" '
            f'rgba="0.3 0.3 0.35 1"/></body>') if payload > 0 else ""
@@ -228,6 +230,7 @@ class Robot:
         self.tau = np.zeros(4)
         self.energy = 0.0                         # electrical, J (copper loss + mechanical power, no regeneration credit)
         self.vbus = S.VBUS
+        self.load, self.sink = [0.0, 0.0], 0.0
         self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
         for n, g in self.gid.items():
             self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 2
@@ -286,12 +289,26 @@ class Robot:
 
 
     def depth(self):
-        """Deepest penetration of tyres, tips and body (with the arms) into whatever they touch now (m)."""
-        out, c = np.zeros(3), self.d.contact
-        if self.d.ncon:
-            k = self.part[c.geom].max(1)
-            for i in (0, 1, 2):
-                out[i] = max(0.0, -c.dist[k == i].min(initial=0.0))
+        """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load
+        (tyre_sink), so for the tyres only what goes beyond that counts; `sink` is the whole compression. The load is the largest of
+        the last 30 ms, because rubber gives back more slowly than it takes."""
+        out, d, sink = np.zeros(3), self.d, [0.0, 0.0]
+        load, f = [0.0, 0.0], np.zeros(6)
+        gl, gr = self.gid["wheelL"], self.gid["wheelR"]
+        if d.ncon:
+            geom, dist = d.contact.geom, d.contact.dist
+            k = self.part[geom].max(1)
+            for i in (1, 2):
+                out[i] = max(0.0, -dist[k == i].min(initial=0.0))
+            for i in np.flatnonzero(k == 0):
+                w = 0 if gl in geom[i] else 1
+                mujoco.mj_contactForce(self.m, d, i, f)
+                load[w] += f[0]
+                sink[w] = max(sink[w], -dist[i])
+        a = 1 - self.m.opt.timestep / 0.030
+        self.load = [max(x, y * a) for x, y in zip(load, self.load)]
+        self.sink = max(sink)
+        out[0] = max(max(x - tyre_sink(n), 0.0) for x, n in zip(sink, self.load))
         return out
 
     def tip_gap(self):
@@ -337,3 +354,24 @@ class Sensors:
         if self.fixes and self.fixes[0][0] <= t - self.fix_delay:
             out["fix"] = self.fixes.pop(0)
         return out
+
+
+def check_tyre():
+    """Compression under a standing load and energy returned by a drop, against the finite-element model."""
+    for f in (0.5, 0.82, 1.0, 1.67):
+        r = Robot(build_xml(gravity=(0, 0, -9.81 * f), pos=(0, 0, 0.294)))
+        r.step(2500)
+        n = 0.5 * (r.contact_force("wheelL") + r.contact_force("wheelR"))
+        r.depth()
+        print(f"load per crown {n:4.0f} N: compressed {r.sink * 1e3:.2f} mm, finite elements {tyre_sink(n) * 1e3:.2f} mm")
+    for h in (0.02, 0.05):
+        r, z = Robot(build_xml(pos=(0, 0, S.R_FREE * MM + h))), []
+        for _ in range(350):
+            r.step()
+            z.append(r.d.qpos[2])
+        k = int(np.argmin(z[:200]))
+        print(f"dropped {h * 1e3:.0f} mm: {100 * (max(z[k:]) - S.R_FREE * MM) / h:.0f} % of the energy comes back, wanted {100 * (1 - FE_LOSS):.0f} %")
+
+
+if __name__ == "__main__":
+    check_tyre()

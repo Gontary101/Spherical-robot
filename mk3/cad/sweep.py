@@ -156,7 +156,7 @@ def dist(a, Ta, b, Tb=None):
 
 
 # Pairs that one bearing or guide holds in line: they may run closer than NEED, but not closer than this (mm; None: sliding surfaces)
-FIT = {("shaft", "snout"): 0.4, ("shaft", "drive"): 0.4, ("hub", "snout"): 0.4, ("bearing", "circlip"): 0.4,
+FIT = {("shaft", "snout"): 0.3, ("shaft", "drive"): 0.4, ("hub", "snout"): 0.4, ("bearing", "circlip"): 0.4,
        ("rod", "bushing"): None, ("rod", "guide_block"): 0.3, ("rack", "guide_block"): 0.4, ("rack", "bushing"): 0.4}
 FREE = ("skate_", "omni_", "tip_end_screw")                         # turns on the tip axle
 
@@ -172,7 +172,7 @@ def bodies(mods):
         rotor["drive_L" if sd > 0 else "drive_R"] = cyl(25.95, (0, sd * (I.DRIVE_O + 15), 0), (0, sd * (I.DRIVE_O + 40), 0))
     for p in parts:
         if p.name.startswith("bearing") and p.body in ("wheelL", "wheelR"):                    # its inner ring stands still
-            rotor[p.name] = cyl(28.15, (0, -300, 0), (0, 300, 0))
+            rotor[p.name] = cyl(28.25, (0, -300, 0), (0, 300, 0))
     M = {p.name: mesh(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape, TOL, 0.3) for p in parts}
     arm, base, near_w, wheel, mast = {1: [], -1: []}, [], [], {1: [], -1: []}, []
     for sd, t in A.TAG.items():

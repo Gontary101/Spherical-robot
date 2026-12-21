@@ -1,0 +1,105 @@
+"""
+Proof of the service jobs: with the robot complete, undo only the screws named here and slide the named pieces out.
+
+    python mk3/cad/service.py            # table and mk3/out/service.json; exits non-zero if a job is not possible as written
+
+Same rules as sequence.py: a key must reach every screw (here with KEY mm of straight shank, so that the hand stays outside the robot), nothing
+that is still in place may be touched, and no remaining screw may hold the piece. Jobs start from the complete robot; the steps of a job
+build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws.
+"""
+import importlib
+import json
+import re
+import sys
+import time
+
+from assemble import MODULES, build
+from base import *
+from sequence import AX, World
+
+KEY = 180.0
+X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
+neg = lambda d: tuple(-x for x in d)
+
+# whole wheel with its bearings on the snout: everything of the wheel module on one side but the actuator and its own screws
+_wheel = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring|disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d|white_ring\d)_L|(edge|rim|disc|hub)_L\d+"
+_pack = r"(pack_floor|pack_frame|pack_window|holder_in|holder_out|cells|strips_in|strips_out|bms|pack_fuse)_L|pack_m3_L\d+"
+_wheel_off = [("cap", r"cap_L\d", r"cap_L", Y_), ("foam plug", None, r"plug_L", Y_), ("wheel with hub and snout", r"(shaft|snout)_L\d", _wheel, Y_)]
+# job: [(piece, screws to undo, parts that leave together, direction or None = any axis)]; regular expressions on part names
+JOBS = {
+    "wheel off": _wheel_off,
+    "battery pack out": _wheel_off + [("pack", r"pack_m5_L\d+", _pack, Y_)],
+    "front tip: change a skate wheel": [("wheel and its cap", r"tip_end_screw_F0", r"skate_(cap|core|tread|boss)_F0", None)],
+    "rear tip: change an omni-wheel": [("wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", None)],
+    "computer drawer out": [("drawer", None, "UNIT:computer drawer", X_)],
+    "user drawer out": [("drawer", None, "UNIT:user drawer", neg(X_))],
+}
+
+
+def units():
+    return {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
+
+
+def match(rx, names, U):
+    if rx is None:
+        return set()
+    f = U[rx[5:]] if rx.startswith("UNIT:") else re.compile(rx).fullmatch
+    return {n for n in names if f(n)}
+
+
+def job(W, steps, U):
+    """-> (screws undone, [problems], [(piece, direction, number of parts)])"""
+    left, bad, done, n = set(W.P), [], [], 0
+    for piece, screws, parts, d in steps:
+        for j in sorted(match(screws, [j for j in W.J if j in left], U)):
+            W.J[j].tool_len = max(W.J[j].tool_len, KEY)
+            ok, o = W.tool(j, left)
+            if not ok:
+                bad.append(f"{piece}: no straight key to {j}: {o}")
+            last, ax = W.J[j].info["members"][-1], -np.array(unit(W.J[j].n).toTuple())
+            own = [q for q in (j, j + "_washer") if q in left]
+            ok, o = W.free(own, left, ax, {frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")})
+            if not ok:
+                bad.append(f"{piece}: {j} cannot leave: {o}")
+            left -= {*own, j + "_nut", j + "_nwasher"}
+            n += 1
+        S_ = match(parts, left, U)
+        S_ |= {q for q in left if W.own.get(q) and q != W.own[q] and W.own[q] not in left and W.J[W.own[q]].info["members"][-1] in S_}      # inserts, press nuts
+        if not S_:
+            bad.append(f"{piece}: no part matches {parts}")
+            continue
+        S_ |= {q for q in left if W.own.get(q) and W.own[q] in S_}
+        held = sorted({h for q in S_ for h in W.hold.get(q, ()) if h in left and h not in S_})
+        if held:
+            bad.append(f"{piece}: still held by {held[:6]}")
+        why = {}
+        for e in ([d] if d else AX):
+            ok, o = W.free(sorted(S_), left, e)
+            if ok:
+                done.append((piece, e, len(S_)))
+                break
+            why[str(e)] = o
+        else:
+            bad.append(f"{piece}: blocked by {why}")
+        left -= S_
+    return n, bad, done
+
+
+def main():
+    t = time.time()
+    parts, joints, links = build(verbose=False)
+    W = World([p for p in parts if p.kind != "consumable"], joints, links)
+    U, out, nbad = units(), {}, 0
+    for k, steps in JOBS.items():
+        n, bad, done = job(W, steps, U)
+        nbad += len(bad)
+        out[k] = dict(screws=n, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
+        print(f"{k}: {n} screws, " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)
+    os.makedirs(OUT, exist_ok=True)
+    json.dump(out, open(os.path.join(OUT, "service.json"), "w"), indent=1)
+    print(f"{len(JOBS)} jobs, {nbad} problems, {time.time() - t:.0f} s")
+    return nbad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

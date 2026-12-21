@@ -54,7 +54,7 @@ def main(blend=os.path.join(bl.HERE, "out", "campus.blend"), out=os.path.join(bl
             a, b = weld(w[u], i.reshape(-1, 3))
             D[n + "|v"], D[n + "|f"] = a.astype(np.float32), b.astype(np.int32)
             names.append(n)
-            if n.startswith(SOFT) or n.endswith("_leaves"):
+            if (n.startswith(SOFT) and not n.startswith("planter")) or n.endswith("_leaves"):
                 soft.append(n)
         if o.name in dyn:
             q = o.rotation_quaternion

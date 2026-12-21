@@ -21,7 +21,7 @@ YL, YR = np.array([W.S.WHEEL_IN * 1e-3 + 0.004, HO]), np.array([-W.S.WHEEL_IN * 
 class Ride:
     KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
     NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
-    BRAKE = 2.5                            # m/s^2 to slow down for them
+    BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     XS = np.arange(-0.10, 1.70, 0.04)
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
@@ -29,13 +29,13 @@ class Ride:
     def __init__(self, body):
         h = W.R - body.zc
         self.I = 0.034 * body.M + body.M * (HO ** 2 + h ** 2)         # rolling about a crown
-        self.m, self.w0 = body.M * G, math.sqrt(body.M * G * math.hypot(h, HO) / self.I)
+        self.PUSH = body.M * G * HO / (2 * LEVER) / 1.0                  # N per rad/s, the crown comes down at 1 rad/s at most
         self.reset()
 
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.side_slope, self.air = 0.0, (False, False)
+        self.side_slope, self.air, self.lim = 0.0, (False, False), 9.0
 
     def look(self, s, height, v):
         """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
@@ -53,7 +53,7 @@ class Ride:
             z.append((np.lib.stride_tricks.sliding_window_view(p, 15) + self.CAP).max(1))
         phi = (z[0] - z[1]) / (2 * W.HW)
         kick = np.maximum(np.abs(phi[3:] - phi[:-3]) / 0.12 - self.NOISE, 0.0)          # rad/m beyond the noise
-        dist = np.maximum(self.XS[1:-2] - 0.05 + 1.7 * far, 0.0)
+        dist = np.maximum(self.XS[1:-2] - 0.05 - self.LAG * abs(s["v"]) + 1.7 * far, 0.0)
         lean = np.clip(1.0 - np.abs(phi[1:-2]) / 0.36, 0.15, 1.0)              # across a slope less is enough to tip it
         v0 = self.KICK * lean / np.maximum(kick, 0.05)
         v = float(np.sqrt(np.maximum(v0, 0.12) ** 2 + 2 * self.BRAKE * dist).min())
@@ -82,8 +82,10 @@ class Ride:
         elif self.acc * self.side < 1.0:                       # touchdown
             self.t_up = 0.0
         self.air = (self.acc < -3.0, self.acc > 3.0)                             # left, right wheel off the ground
-        self.down = self.t_up > 0.02 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > 0.004
-        return clamp(1.6 * self.I * self.w0 * abs(self.rate) / (2 * LEVER), 0.0, 120.0) if self.down else 0.0
+        self.down = self.t_up > 0.02 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
+        lim = min(self.v_near, self.v_far, self.v_feel)
+        self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
+        return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
 
     def limit(self):
-        return min(self.v_near, self.v_far, self.v_feel)
+        return self.lim

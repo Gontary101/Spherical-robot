@@ -321,11 +321,26 @@ class FineMap:
                 h[a[~ok], b[~ok]] = z0
         out = np.empty_like(h)
         fast.kuwahara(h, out, 4)
-        self.out = (out, self.lo[0] * c, self.lo[1] * c)
+        self.out = self.shown = (out, self.lo[0] * c, self.lo[1] * c)
+
+    def hide(self, coarse, mask, line=None):
+        """What the controller may take for ground. It climbs whatever stands in its way, so it is shown the edges the planner has
+        decided to cross (line: point, direction; 0.25 m to either side of it), while everything else that is no ground to
+        drive on (mask, on the coarse map) is replaced by the ground beside it."""
+        p, x0, y0 = self.out
+        x, y = x0 + (np.arange(self.N) + 0.5) * self.CELL, y0 + (np.arange(self.N) + 0.5) * self.CELL
+        i, j = coarse.idx(x, y)
+        m = ndi.binary_dilation(mask[np.ix_(i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1))], iterations=2)
+        if line is not None:
+            m &= np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) > 0.25
+        if m.any() and not m.all():
+            a, b = ndi.distance_transform_edt(m, return_distances=False, return_indices=True)
+            p = p[a, b]
+        self.shown = (p, x0, y0)
 
     def height(self, xs, ys):
         """Bilinear on continuous ground, nearest cell at edges."""
-        p, x0, y0 = self.out
+        p, x0, y0 = self.shown
         m = self.N - 1
         fx = np.clip((np.asarray(xs, float) - x0) / self.CELL - 0.5, 0, m - 1e-6)
         fy = np.clip((np.asarray(ys, float) - y0) / self.CELL - 0.5, 0, m - 1e-6)

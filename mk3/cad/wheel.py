@@ -54,7 +54,7 @@ SPEC = {
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
-    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 ... 9 lines, enclosure 60 C", finish="as printed", price=8.6,
+    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 ... 7 lines, enclosure 60 C", finish="as printed", price=8.6,
                   note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 4 mm", process="waterjet", finish="deburred", price=48.0),
@@ -142,8 +142,8 @@ SEG, HALF = 10, 18.0
 PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout screws lie midway between two straps
 RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
-T_SH, T_SK, T_LIP = 1.2, 2.0, 3.6      # printed walls: box 3 lines of 0.4, outer skin 5 (4 above the disc: T_S2), towards the cap 9
-T_S2 = 1.6
+T_SH, T_SK, T_LIP = 1.2, 2.0, 3.0      # printed walls: box 3 lines of 0.4, outer skin 5, 3 above the disc (T_S2), towards the cap 7
+T_S2 = 1.2
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -209,7 +209,7 @@ def profile():
     top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
     foot = beta(RS, Y_FL + 2)
     at = lambda b: np.interp(b, (top, top + 9.0, foot - 5.0, foot - 1.0), (T_LIP, T_S2, T_S2, T_SK))
-    skin = poly(arc(RS, foot, top), [(q[0] * k, q[1] * k) for b in (*np_lin(top, top + 9.0, 7), foot - 5.0, foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
+    skin = poly(arc(RS, foot, top), [(q[0] * k, q[1] * k) for b in (*np_lin(top, top + 9.0, 7), *np_lin(top + 12.0, foot - 5.0, 5), foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
     lip = poly(arc(RS, 28.5, top, 4), arc(RS - T_LIP, top, 28.5, 4))
     return shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin, lip])
 

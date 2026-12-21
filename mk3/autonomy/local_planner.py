@@ -23,6 +23,7 @@ A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
 T_REACT = 0.15                     # command latency plus the jerk limit
 R_PED = 0.25
 _ARMS = np.array(ARMS)
+BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain])
 
 
 def _close(a, r):
@@ -52,7 +53,7 @@ class View:
             self.E, self.Ephi = (d * CELL).astype(np.float32), terrain.phi[si, sj][ii, jj]
         else:
             self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
-        self.rough, self.gx, self.gy = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy)]
+        self.rough, self.gx, self.gy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.tw0, terrain.tw45)]
         # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
         self.unseen = _dist(~_close(known, 3) & (self.D > 0.10))
         # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
@@ -77,6 +78,8 @@ class LocalPlanner:
         self.U = np.zeros((T, 2))
         self.last = np.zeros(2)
         self.v_max = Caps.v_max
+        self.resp = np.array([1.0, 0.95, 0.85, 0.75, 1.6])           # see learn()
+        self.held, self.rock = 0.0, 0.0
         vs, ws = np.array([-0.8, -0.35, 0.0, 0.35, 0.7, 1.2, 1.7, 2.2]), np.array([-2.0, -1.2, -0.6, -0.25, 0.0, 0.25, 0.6, 1.2, 2.0])
         V, W = [a.ravel() for a in np.meshgrid(vs, ws)]
         A = np.empty((len(V), T, 2))                                # constant arcs
@@ -91,8 +94,21 @@ class LocalPlanner:
     def reset(self):
         self.U[:] = 0
 
+    def learn(self, cmd_w, v, w, lean, dt=0.1):
+        """How the robot answers on this ground: on uneven ground it often stands on one wheel, turns less than it is told to, and
+        the faster the less; and it takes less sideways acceleration the more it rocks."""
+        self.held = self.held + dt if abs(cmd_w) > 0.4 and cmd_w * self.last[1] > 0 else 0.0
+        if self.held > 0.45:
+            r = min(max(w / cmd_w, 0.0), 1.1)
+            q = min(abs(v) / 0.3, 3.0)
+            for i in range(4):
+                a = max(0.0, 1.0 - abs(q - i))
+                self.resp[i] = max(self.resp[i] + 0.06 * a * (min(r, 1.0) - self.resp[i]), 0.25)
+        self.rock += (dt / 2.0) * (lean ** 2 - self.rock)            # mean square over 2 s
+        self.resp[4] = min(max(1.6 - 14.0 * math.sqrt(self.rock), 0.7), 1.6)
+
     # ---------------------------------------------------------------- candidates
-    def _candidates(self, x0, path, lim):
+    def _candidates(self, x0, path, lim, now):
         """Command sequences (K, T, 2): the previous plan and noise around it, stop, constant arcs, ways of following the
         global field's own path."""
         r, U = self.rng, np.concatenate([self.U[1:], self.U[-1:]])
@@ -107,6 +123,9 @@ class LocalPlanner:
         U = np.concatenate(out)
         U[..., 0] = np.clip(U[..., 0], lim[0], lim[1])
         U[..., 1] = np.clip(U[..., 1], -lim[2], lim[2])
+        if now is not None:
+            U[:, :5, 0] = np.clip(U[:, :5, 0], now[0], now[1])
+            U[:, :5, 1] = np.clip(U[:, :5, 1], -now[2], now[2])
         return U
 
     def _followers(self, x0, path):
@@ -131,16 +150,17 @@ class LocalPlanner:
         return out
 
     # ---------------------------------------------------------------- one step
-    def plan(self, x0, view, field, people=(), lim=None, dt_people=0.0, watch=1.0, line=None):
+    def plan(self, x0, view, field, people=(), lim=None, now=None, dt_people=0.0, watch=1.0, line=None):
         """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. line: follow this line (fast.to_line)
-        instead of the field. Returns v, w."""
+        instead of the field. lim: (v_min, v_max, w_max) of the whole plan; now: those of the low level at this moment, which hold for the
+        first half second (it slows down for a bump ahead, and is fast again behind it). Returns v, w."""
         lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
         self.room = view.clearance(x0[0], x0[1], x0[2])
         if self.room < 0.01:                                         # touching something, says the map: whatever is right, slowly
             lim = (max(lim[0], -0.35), min(lim[1], 0.35), min(lim[2], 1.2))
         self.path = field.path(x0[0], x0[1], x0[2])
         ln = np.zeros(7) if line is None else np.array([1.0, *line], float)
-        U = self._candidates(x0, self.path if line is None else (), lim)
+        U = self._candidates(x0, self.path if line is None else (), lim, now)
         P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
@@ -149,7 +169,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, self.resp, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln)
         J = price(U, X)
         b = int(np.argmin(J))

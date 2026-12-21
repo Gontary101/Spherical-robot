@@ -14,7 +14,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0, epp=0.20)
+SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0, epp=0.09)
 MU = 0.15
 M_R = I.M_ROBOT
 ROWS = []
@@ -63,14 +63,14 @@ def frame():
     # torsion of the belly box: one wheel hits, the other end of the body holds back with half the inertia: Bredt
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
-    row("LC1", "pan and deck, 2.5 mm", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * 2.5) * 3, SY["al5052"] / math.sqrt(3))
-    row("LC1", "bulkhead", "shear across the web beside its windows", 3 * M_R * G / 2 / (2 * 2.5 * 60), SY["al5052"] / math.sqrt(3))
+    row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.T) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC1", "bulkhead", "shear across the web beside its windows", 3 * M_R * G / 2 / (2 * B.T * 60), SY["al5052"] / math.sqrt(3))
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
     row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
     row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
-    row("belly, 5 g on a stone", "belly pan 2.5 mm", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * 2.5 ** 2 / 6) * .35, SY["al5052"], need=1.0)
+    row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.T ** 2 / 6) * .35, SY["al5052"], need=1.0)
 
 
 def B_JOINTS():
@@ -89,7 +89,7 @@ def packs():
     row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
     # a fall on the side: the shell comes in against the foam
     A = 0.35 * math.pi * (231.6 ** 2 - 131.6 ** 2) * 260 / 360
-    row("LC6", "crash foam, EPP 30 g/l", "pressure on a third of its face (0.2 MPa at 25 % strain)", I.LOADS["LC6 fall on the side"]["F"] / A, SY["epp"], need=1.5)
+    row("LC6", "crash foam, EPP 20 g/l", "pressure on a third of its face (0.09 MPa at 25 % strain)", I.LOADS["LC6 fall on the side"]["F"] / A, SY["epp"], need=1.5)
 
 
 def mast():
@@ -125,9 +125,9 @@ def drawers():
     row("5 g", "latch E3", f"computer drawer {mf:.2f} kg", 5 * mf * G, lat, "N", need=2.0)
     mr = unit_mass("user drawer") + 1.5
     row("5 g", "latch E3", "user drawer with 1.5 kg", 5 * mr * G, lat, "N", need=2.0)
-    row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange 1.5 mm)", 5 * mr * G / 2, 500.0, "N", need=2.0)
-    sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * 1.5 ** 2)
-    row("5 g", "flange of the drawer 1.5 mm", "bending, 30 wide per screw", sig, SY["al5052"])
+    row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange)", 5 * mr * G / 2, 500.0, "N", need=2.0)
+    sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * B.TS ** 2)
+    row("5 g", "flange of the drawer", "bending, 30 wide per screw", sig, SY["al5052"])
     row("5 g", "slot of the latch in the plate", "bearing of the cam", 5 * mr * G / (4 * 5), SY["al"])
     row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
 

@@ -496,10 +496,10 @@ def cafe_front(coll):
     F, H = house(b, (19.45, L.Y_S), n, 5.92, L.Z2, "salmon", r, floors=3, gf=3.75, fh=3.05, shop="CAFÉ AM PLATZ", style=6, awning="awning_red", depth=11.0, side=(0, 1), zfoot=0.0)
     b.obj("house_cafe", coll)
     b = MB(522)                                               # piers in the corners of the square, where the cornices of the main building end; wall of the yard
-    b.abox(19.475, 19.985, L.Y_N + 0.03, L.Y_N + 1.0, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_sage", r=0.01)
+    b.abox(19.475, 20.60, L.Y_N + 0.03, L.Y_N + 1.0, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_sage", r=0.01)
     b.obj("house_pier_n", coll)
     b = MB(523)
-    b.abox(19.475, 19.985, L.Y_S - 1.0, L.Y_S - 0.03, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_salmon", r=0.01)
+    b.abox(19.475, 20.60, L.Y_S - 1.0, L.Y_S - 0.03, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_salmon", r=0.01)
     b.obj("house_pier_s", coll)
     b = MB(524)
     b.abox(13.56, 13.80, L.Y_S - 11.36, L.Y_S - 11.03, L.Z1 + 0.0006, 3.2, "wall_old", r=0.01)

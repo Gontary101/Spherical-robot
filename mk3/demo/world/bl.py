@@ -302,7 +302,29 @@ def tex_files(key):
     return out
 
 
+FULL = ("PavingStones112", "PavingStones070", "large_grey_tiles", "Granite002B", "large_sandstone_blocks_01", "sandstone_blocks_08", "Asphalt031", "Terrazzo005", "ManholeCover011", "LeafSet")
+
+
+def half(path):
+    """2k scans that no camera comes close to, and all 2k roughness maps, are used at 1k (memory): copy in assets/derived/half."""
+    key = os.path.basename(os.path.dirname(path))
+    if not key.lower().endswith("_2k") or not path.lower().endswith((".jpg", ".png")):
+        return path
+    if key.startswith(FULL) and not any(k in os.path.basename(path).lower() for k in ("rough", "metalness")):
+        return path
+    out = os.path.join(ASSETS, "derived", "half", key + "_" + os.path.splitext(os.path.basename(path))[0] + ".jpg")
+    if not os.path.exists(out):
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        im = bpy.data.images.load(path)
+        im.scale(im.size[0] // 2, im.size[1] // 2)
+        im.filepath_raw, im.file_format = out, "JPEG"
+        im.save(quality=94)
+        bpy.data.images.remove(im)
+    return out
+
+
 def image(path, data=False):
+    path = half(path)
     im = bpy.data.images.load(path, check_existing=True)
     im.colorspace_settings.name = "Non-Color" if data else "sRGB"
     return im
@@ -536,6 +558,7 @@ def move(me, R=EYE, c=(0, 0, 0)):
 def text(body, size, font="Poppins-SemiBold.ttf", depth=0.004, bevel=0.0005):
     """Text as a mesh in the x-y plane, centred, facing +z."""
     cu = bpy.data.curves.new("t", "FONT")
+    cu.resolution_u, cu.bevel_resolution = (6 if size > 0.1 else 3), 0
     cu.body, cu.size, cu.extrude, cu.bevel_depth, cu.align_x, cu.align_y = body, size, depth / 2, bevel, "CENTER", "CENTER"
     cu.font = bpy.data.fonts.load(os.path.join(FONTS, font), check_existing=True)
     o = bpy.data.objects.new("t", cu)
