@@ -111,7 +111,7 @@ class Climber:
     V = 0.32                               # m/s along the wheels' path
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
     T_MIN = 0.12
-    RUN = 0.16                             # m before a stretch without support where the robot starts to speed up
+    RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
         self.mass = mass
@@ -123,6 +123,7 @@ class Climber:
         self.on = [True, True]                                 # tips standing
         self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
         self.q_ref = [None, None]
+        self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
         self.v = 0.0
         self.x_hold = None
@@ -352,10 +353,17 @@ class Climber:
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
             if not self.on[k]:
+                self.ride[k], self.dride[k] = None, 0.0
                 continue
             t = self._touch(pl, look, zl, self.phi, front, math.degrees(W.STOW - s["qF" if front else "qR"]) + 14.0)
             if not math.isnan(t[0]):
                 r.ride[k], r.tip_alpha[k] = W.STOW - t[0], t[3]
+                if self.ride[k] is not None and abs(r.ride[k] - self.ride[k]) < 0.03:
+                    self.dride[k] += 0.08 * ((r.ride[k] - self.ride[k]) / dt - self.dride[k])
+                r.dq[k] = self.dride[k]
+            else:
+                self.dride[k] = 0.0
+            self.ride[k] = r.ride[k]
         # the front tip stays put and pulls, or rolls along and only carries
         mv = 0
         for a, b in zip(path, path[1:]):

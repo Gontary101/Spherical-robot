@@ -22,6 +22,10 @@ LATENCY = 0.05                                # s from scan to command (measured
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
 
+def mode_climb(p):
+    return p.get("mode") == "climb"
+
+
 class Autonomy:
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
@@ -110,17 +114,18 @@ class Autonomy:
             self.map, self.tracker = ElevationMap(pos[:2]), Tracker()
             self.terrain = Terrain(self.map)
             self.field = GlobalPlanner(self.terrain, self.prior)
+        # lay the scan on the map: on all of it when only wheels and gyro count, else on what is old, to take out the drift
         wheel = p["odom"] == "wheel"
-        if self.k > 0 and self.odo is not None and (wheel or self.edge is None):
-            # lay the scan on the map: every time when only the wheels count; else when coming back to a place, to take the drift out
-            c = register(self.map, p["lidar"] @ R.T + pos, pos[:2].copy(), self.tracker.tracks, old=not wheel)
+        if self.k > 0 and self.odo is not None and (wheel or (self.edge is None and self.k % 2 == 0)):
+            c = register(self.map, p["lidar"] @ R.T + pos, pos[:2].copy(), self.tracker.tracks, None if wheel else 6.0)
             if c is not None:
+                if not wheel:
+                    c = 0.5 * c * min(1.0, 0.03 / max(np.hypot(c[0], c[1]), 1e-6))
                 self.odo.correct(*c, pos[:2])
                 cz, sz = math.cos(c[2]), math.sin(c[2])
                 R = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ R
                 pos[:2] += c[:2]
                 yaw += c[2]
-                pos[2] += c[3]
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"], np.concatenate(p["depth"]), self.tracker)
         t1 = time.perf_counter()
@@ -190,17 +195,21 @@ class Autonomy:
             self.local.reset()
             self._out(0, 0, hold=True, request="unfold" if mode == "ball" else None)
             return
+        if mode == "climb" and self.edge is None and self.escape is None:   # the legs met an edge the map had not shown
+            n = np.array([math.cos(self.yaw), math.sin(self.yaw)]) * (1.0 if self.cmd["v"] >= 0 else -1.0)
+            self.edge = dict(p=self.pos[:2] + 0.3 * n, n=n, h=0.0, room=0.0, what="an edge the map had not shown")
+            self.edge_t, self.edge_phase, self.edge_best = self.t, "climb", -0.3
         if self.edge is not None:
             if self._cross(p):
                 return
-        if self.escape is not None and self._escape():
+        if self.escape is not None and self._escape(p):
             return
         if d < self.goal["r"] + 0.05 and self.goal["h"] is None:
             self.arrived = True
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)
             return
-        if self._stuck(d):
+        if self._stuck(d, p):
             return
         x0 = self._x0()
         watch = 1.0 if self.t - self.people_seen < 60 else 0.4
@@ -333,9 +342,10 @@ class Autonomy:
         al, lat = float(d @ e["n"]), float(d @ [-e["n"][1], e["n"][0]])
         hd = wrap(self.yaw - math.atan2(e["n"][1], e["n"][0]))
         up = "up" if e["h"] > 0 else "down"
+        on = p["busy"] or mode_climb(p)
         info = dict(height=round(e["h"], 2), distance=round(-al, 2), side=round(lat, 2), angle=round(math.degrees(hd), 1))
         if self.edge_phase == "align":
-            if al > -0.45 and not p["busy"] or self.t - self.edge_t > 15:
+            if al > -0.45 and not on or self.t - self.edge_t > 15:
                 self.edge = None                                     # the way went elsewhere
                 self.no_edge_until = self.t + 1.0
                 return False
@@ -363,22 +373,22 @@ class Autonomy:
         if al > self.edge_best + 0.04:
             self.edge_best, self.edge_t = al, self.t
         ahead = self._next_edge(e, al)
-        if al > 0.62 and not p["busy"] and not ahead:
+        if al > 0.62 and not on and not ahead:
             self.edge = None
             self.local.reset()
             self._say("drive", "over the edge", **info)
             return False
         stop = self._someone_on(e, al)
-        if stop and not p["busy"] and al < -0.45:
+        if stop and not on and al < -0.45:
             self._say("yield", "somebody is on the way over the edge: waiting", **info)
             self.edge_t = self.t
             self._out(0, 0, hold=True)
             return True
-        if self.t - self.edge_t > 9.0:                               # no progress: back off, and go another way
+        if self.t - self.edge_t > 9.0 or (p.get("blocked") and self.t - self.edge_t > 2.0):       # back off, and go another way
             self.field.blocked.append((float(e["p"][0]), float(e["p"][1]), 0.5, self.t + 60))
             self.t_far = self.t_near = -9.0
             self.edge = None
-            self.escape = dict(t=self.t, d=1.0, why="this edge does not work: backing off")
+            self.escape = dict(t=self.t, d=1.0, T=15.0, h=self.yaw + math.pi, why=f"this edge does not work ({p.get('blocked') or 'no progress'}): backing off")
             return False
         self._say("climb", ("climbing up " if up == "up" else "stepping down ") + (f"{abs(e['h']) * 100:.0f} cm"), **info)
         w = -2.0 * hd - 1.6 * math.atan(1.5 * lat)
@@ -411,7 +421,7 @@ class Autonomy:
         return False
 
     # ---------------------------------------------------------------- stuck
-    def _stuck(self, d):
+    def _stuck(self, d, p):
         """No progress in time-to-go for a while, and nobody to wait for: change something."""
         t, eta = self.t, float(self.field.value(self.pos[0], self.pos[1], self.yaw))
         self.trail.append((t, self.pos[0], self.pos[1], self.yaw, eta))
@@ -435,12 +445,12 @@ class Autonomy:
             self.field.blocked.append((q[0], q[1], 0.3, t + 20.0))
         self.escape = dict(t=t, d=0.5 + 0.2 * (self.n_stuck % 3), why="no progress: making room and looking again")
         self.t_far = self.t_near = -9.0
-        return self._escape()
+        return self._escape(p)
 
-    def _escape(self):
+    def _escape(self, p):
         """Move to where there is more room, away from what is in front, for at most 3 s."""
         e = self.escape
-        if self.t - e["t"] > 3.0 or ("p0" in e and np.linalg.norm(self.pos[:2] - e["p0"]) > e["d"]):
+        if self.t - e["t"] > e.get("T", 3.0) or ("p0" in e and np.linalg.norm(self.pos[:2] - e["p0"]) > e["d"]):
             self.escape = None
             self.t_escape = self.t
             return False
@@ -452,11 +462,14 @@ class Autonomy:
                 q = c + 0.10 * math.cos(2 * a) - 0.10 * math.cos(a)            # straight back or ahead rather than sideways, back rather than ahead
                 if q > best[0]:
                     best = (q, a, None)
-            e["h"] = wrap(self.yaw + best[1])
+            e.setdefault("h", wrap(self.yaw + best[1]))
         self._say("recover", e["why"])
         back = math.cos(e["h"] - self.yaw) < 0
         h = wrap(e["h"] + (math.pi if back else 0.0))
         line = (e["p0"][0], e["p0"][1], math.cos(h), math.sin(h), -e["d"] if back else e["d"], 0.5)
+        if mode_climb(p) and back:                                   # off an edge again: straight, as slowly as it was climbed
+            self._out(-0.3, 0.0)
+            return True
         v, w = self.local.plan(self._x0(), self.view, self.field, self.people, lim=(-0.5, 0.5, 1.5), line=line)
         self._out(v, w)
         return True

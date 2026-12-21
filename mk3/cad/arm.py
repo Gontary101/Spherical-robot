@@ -22,7 +22,7 @@ Y0, Y1 = 36.0, 56.0                    # tube, |y|: 1 mm inside the strip on bot
 YF = I.ARM_O + 25.5                    # 34.5 actuator output face
 HW = 15.0                              # tube half width (z)
 WALL = 3.0
-S_TUBE = (30.0, 322.0)
+S_TUBE = (30.0, S.ARM_L - 78.0)
 PLUG = 72.0                            # length of the hub's plug: it backs the tube wall at both stops
 TW, TW2 = 46.0, -20.0                  # wheel planes, |y|
 YM = (TW + TW2) / 2                    # 13: middle of the tip
@@ -31,15 +31,16 @@ SH_L = 53.0                            # tip shaft
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
 STOP_S = {1: 95.0, -1: 62.0}           # stops, distance along the arm: stow, and minimum (closer in, so that the battery drawer passes)
 STOP_R, PIN_R = 14.0, 8.0
-DET_S, DET_Y = (72.0, 84.0), 57.3      # detents: distances from the pivot, inner end of the pins
-PLG_Y = DET_Y - 0.5 - 19.0             # rear end of the plungers (set with a 0.5 mm feeler: their bodies must not reach the pins)
+STOP_Q = {1: S.STOW_DEG, -1: S.MIN_DEG - 2.0}      # deg at first contact: MIN_DEG itself stays free
+DET_S, DET_Y = (64.0, 76.0), 57.3      # detents: distances from the pivot, inner end of the pins
+PLG_Y = DET_Y - 0.4 - 19.0             # rear end of the plungers (set with a 0.4 mm feeler: their bodies must not reach the pins)
 FAR = {1: "plate_R", -1: "plate_L"}
 NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
 
 SPEC = {
     "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 24 x 52 x 100)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7"),
-    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process="saw to 292, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
+    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
     "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7"),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
@@ -257,7 +258,7 @@ def build():
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"arm_hub_screw_{s}{k}", 5, w(pol(18, d, YF + 6)), dn, [hb, act.name], grade="10.9", max_engage=6.5, L=12, step="A4 arm to actuator"))
         a0, b0 = S_TUBE
-        for k, (sx, yy) in enumerate(((a0 + 17, Y1), (a0 + 29, Y0))):            # on the neutral line: a hole there costs least
+        for k, (sx, yy) in enumerate(((a0 + 10, Y1), (a0 + 22, Y0))):            # on the neutral line: a hole there costs least
             J.append(Joint(f"arm_plug_screw_{s}{k}", 4, w((sx, yy, 0)), dn if yy == Y1 else up, [tb, hb], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
         for k, (sx, yy) in enumerate(((b0 - 12, Y1), (b0 - 24, Y0))):
             J.append(Joint(f"arm_tipplug_screw_{s}{k}", 4, w((sx, yy, 0)), dn if yy == Y1 else up, [tb, tp], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
@@ -270,7 +271,7 @@ def build():
         K += [(bg, near, "bonded in place (retaining compound, 0.1 mm gap)"), (bg, jn, "inner ring on the journal, slide fit"), (jn, hb, "seat 15 H7/h6")]
         cut.setdefault(near, []).append(W(cyl(14.1, (0, I.PL_IN - 1, 0), (0, I.PL_OUT + 1, 0))))
         # ---- stops and detent
-        for k, (q, sg) in enumerate(((S.STOW_DEG, 1), (S.MIN_DEG, -1))):
+        for k, (sg, q) in enumerate(STOP_Q.items()):
             l2 = at(sd, q)
             z, ds = sg * (HW + STOP_R), STOP_S[sg]
             po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"

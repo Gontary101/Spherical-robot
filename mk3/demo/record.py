@@ -12,7 +12,12 @@ import math
 
 import numpy as np
 
-BODIES = ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR")
+BODIES = ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipFi", "tipRi")
+
+
+def _mul(a, b):
+    w, x, y, z = a; p, q, r, s = b
+    return np.array([w * p - x * q - y * r - z * s, w * q + x * p + y * s - z * r, w * r - x * s + y * p + z * q, w * s + x * r - y * q + z * p])
 
 
 class Recorder:
@@ -26,6 +31,10 @@ class Recorder:
                         say=[], people=[], path=[], points=[], grid=[], goal=[])
         self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
         import mujoco
+        # An omni-wheel is a ball on a ball joint in the model; the real one can only turn about its axle (and its rollers about theirs):
+        # record the arm's attitude and the turn about the axle, the y axis of the arm
+        self.omni = {b: dict(turn=0.0, q=None) for b in self.out["bodies"] if b.startswith("tip") and m.body_jntnum[m.body(b).id]
+                     and m.jnt_type[m.body_jntadr[m.body(b).id]] == mujoco.mjtJoint.mjJNT_BALL}
         self.dyn = {}
         for g in self.geoms:
             if g.get("dyn") and g["body"] not in self.dyn:
@@ -34,6 +43,14 @@ class Recorder:
                     self.dyn[g["body"]] = i
         self.out["dyn"] = {b: [] for b in self.dyn}
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
+
+    def _axle(self, b, i):
+        d, o = self.r.d, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
+        if o["q"] is not None:
+            r = _mul(q, o["q"] * [1, -1, -1, -1]); r = r if r[0] >= 0 else -r; n = np.linalg.norm(r[1:])
+            o["turn"] += r[2] / n * 2 * math.atan2(n, r[0]) if n > 1e-12 else 0.0
+        o["q"] = q
+        return _mul(arm, [math.cos(o["turn"] / 2), 0, math.sin(o["turn"] / 2), 0])
 
     def _home(self):
         import mujoco
@@ -57,7 +74,7 @@ class Recorder:
         o["t"].append(round(d.time - self.t0, 4))
         for b, L in o["bodies"].items():
             i = self.r.m.body(b).id
-            L += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
+            L += [round(float(x), 5) for x in d.xpos[i]] + [round(float(x), 6) for x in (self._axle(b, i) if b in self.omni else d.xquat[i])]
         for b, i in self.dyn.items():
             o["dyn"][b] += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
         s = s or self.r.state()

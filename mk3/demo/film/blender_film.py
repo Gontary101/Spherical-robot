@@ -29,8 +29,10 @@ CAMPUS = os.path.join(HERE, "..", "world", "out", "campus.blend")
 ROBOT = os.path.join(HERE, "..", "..", "out")
 RAW = os.path.join(FS.OUT, "raw")
 SUB = 4                                                          # keys per film frame for the robot and clutter
-Q = dict(final=dict(w=1600, h=900, spp=40, noise=.02, plate_spp=96, full_spp=28), draft=dict(w=960, h=540, spp=16, noise=.05, plate_spp=32, full_spp=16),
-         best=dict(w=1920, h=1080, spp=96, noise=.01, plate_spp=256, full_spp=96))
+# w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
+Q = dict(final=dict(w=1600, h=900, spp=20, noise=.03, plate_spp=96, full=dict(w=1280, h=720, spp=9)),
+         draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=8)),
+         best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40)))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -172,7 +174,7 @@ class Actors:
     """Everything that moves in a shot. `dynamic` lists the objects a locked-camera plate must not contain."""
 
     def __init__(self, F, s, studio):
-        self.F, self.s, self.r, self.dynamic = F, s, FS.rec(s["rec"]), []
+        self.F, self.s, self.r, self.dynamic = F, s, FS.shot_rec(s), []
         self.col = collection("film_actors"); self.studio = studio
         self.k = np.arange(-SUB, (s["n"] + 1) * SUB + 1) / SUB   # film frame of each key; Blender frame = film frame
         self.t = FS.rec_time(F, s, self.k)
@@ -190,7 +192,7 @@ class Actors:
         z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); add = channels(m); add("location", 2, self.k, z); self.bodies["mast"] = m
         self.meta, self.parts = RM.load(ROBOT, self.col, S_PROFILE)
         for name, o in self.parts.items():
-            d = self.meta[name]; b = d["body"]; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
+            d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and name[-3:-1] in ("_F", "_R") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
             o.matrix_basis = Matrix.Translation(-h) @ o.matrix_basis; o["rest"] = tuple(o.location)
             if self.s.get("explode") is not None:
                 X = [float(FS.val(self.s["explode"], min(1, max(0, k / max(1, self.s["n"] - 1))))) for k in range(-1, self.s["n"] + 2)]
@@ -342,7 +344,7 @@ def tag_dynamic(ob):
 def setup(q, threads):
     S = bpy.context.scene; S.render.engine = "CYCLES"; c = S.cycles; c.device = "CPU"; S.render.threads_mode = "FIXED"; S.render.threads = threads
     S.render.use_persistent_data = True; S.render.film_transparent = False
-    c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 8; c.use_light_tree = sum(o.type == "LIGHT" for o in S.objects) > 12; c.sampling_pattern = "AUTOMATIC"
+    c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 5; c.use_light_tree = sum(o.type == "LIGHT" for o in S.objects) > 12; c.sampling_pattern = "AUTOMATIC"
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 6, 2, 3, 6, 16, 0
     c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
     c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2
@@ -486,12 +488,12 @@ def claim(path):
 
 
 def worker(F, ids, qn, threads, frames=None):
-    q = Q[qn]
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in (frames or range(s["n"])) if k < s["n"] and not os.path.exists(f"{d}/f{k:04d}.json")]
         st = FS.is_static(s) and not s.get("full") and s["scene"] != "studio"
         if not todo: continue
+        q = Q[qn] if st else {**Q[qn], **Q[qn]["full"]}
         S, act = load_shot(F, s, q, threads); B = Bounds(F, S, act) if st else None; p = f"{d}/plate.exr"
         if st:
             while not os.path.exists(p[:-4] + ".json"):
@@ -503,7 +505,7 @@ def worker(F, ids, qn, threads, frames=None):
             if os.path.exists(f + ".json") or not claim(f + ".lock"): continue
             if os.path.exists(f + ".json"): os.remove(f + ".lock"); continue
             t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; S.frame_set(k); cam = lens(F, s, S, k); S.cycles.seed = 0
-            S.cycles.samples = q["spp"] if st else q["full_spp"]; boxes = B.boxes(k, q, cam) if st else [None]
+            S.cycles.samples = q["spp"]; boxes = B.boxes(k, q, cam) if st else [None]
             for i, b in enumerate(boxes): render(f"{f}_r{i}.exr", b)
             json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
             print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {100 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes if b) / q['w'] / q['h']:.0f} %", flush=True)

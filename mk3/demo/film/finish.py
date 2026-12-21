@@ -178,7 +178,7 @@ def hud(F, s, k):
     """Transparent overlay of a frame (RGBA, 1920 x 1080), or None."""
     W, H = F["width"], F["height"]; L = Image.new("RGBA", (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); t, n = k / F["fps"], s["n"] / F["fps"]; any_ = False
     fade = lambda a=.45, dl=0.0: float(np.clip(min((t - dl) / a, (n - t) / a), 0, 1)) if not s.get("hold") else 1.0
-    f = FS.ease(fade()); A = lambda c, a=1.0: (*c, int(255 * a * f)); r = FS.rec(s["rec"]); rt = float(FS.rec_time(F, s, k)); white, soft = (255, 255, 255), (226, 231, 236)
+    f = FS.ease(fade()); A = lambda c, a=1.0: (*c, int(255 * a * f)); r = FS.shot_rec(s); rt = float(FS.rec_time(F, s, k)); white, soft = (255, 255, 255), (226, 231, 236)
     if s.get("card"):
         c = s["card"]; any_ = True; d.rectangle((0, 0, W, H), fill=(9, 12, 16, int(225 * f))); y = 400 if c.get("rows") else 520
         text(d, (150, y), c["title"], "SemiBold", 84, A(white))

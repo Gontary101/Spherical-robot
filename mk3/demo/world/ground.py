@@ -140,11 +140,11 @@ def _setts(m):
 
 MATS["setts"] = _setts
 pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12)
-pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.36, sat=0.45, macro=0.12)
+pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.60, sat=0.45, macro=0.12)
 pbr("ramp", "ph/brushed_concrete_2k", 2.2, val=1.35, sat=0.5, macro=0.10, nstr=1.2, dirt=0.45)
 pbr("wall_old", "ph/large_sandstone_blocks_01_2k", 2.1, val=0.92, sat=0.70, macro=0.08, nstr=1.0)
 pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=0.10, dirt=0.35, tone=(1.0, 0.97, 0.90))
-plain("inox", (0.60, 0.60, 0.59), 0.24, 1.0, noise=0.10, scale=45)
+plain("inox", (0.60, 0.60, 0.59), 0.27, 1.0, noise=0.035, scale=9)
 
 
 def _sett_uv(x, vf, k, off, rows):
@@ -167,9 +167,9 @@ def street(coll):
     b = MB(1)
     hx, hy = H["sx"] / 2, H["sy"] / 2
     ms = M["s"] / 2
-    X = sorted([-20.0, L.X_OPP, -2, 0, L.GUT_X] + [H["x"] - hx, H["x"] + hx, M["x"] - ms, M["x"] + ms])
+    X = sorted([-20.0, L.X_OPP + 0.0008, -2, 0, L.GUT_X - 0.0008] + [H["x"] - hx, H["x"] + hx, M["x"] - ms, M["x"] + ms])
     Y = sorted([*np.linspace(-48, 48, 13), H["y"] - hy, H["y"] + hy, M["y"] - ms, M["y"] + ms])
-    inside = lambda x, y: x < L.X_OPP or (abs(x - H["x"]) < hx and abs(y - H["y"]) < hy) or (abs(x - M["x"]) < ms and abs(y - M["y"]) < ms)      # noqa: E731
+    inside = lambda x, y: x < L.X_OPP + 0.0005 or (abs(x - H["x"]) < hx and abs(y - H["y"]) < hy) or (abs(x - M["x"]) < ms and abs(y - M["y"]) < ms)      # noqa: E731
     holes(b, X, Y, inside, "asphalt")
     b.obj("street", coll)
     # the repaired patch, 5 mm proud, with a rolled edge of bitumen
@@ -193,7 +193,7 @@ def street(coll):
     rows = json.load(open(os.path.join(DER, "leaves.json")))["sett_rows"]
     r = np.random.default_rng(8)
     gz = lambda x: -L.GUT_D * np.clip((x - L.GUT_X) / 0.22, 0, 1)                                           # noqa: E731
-    xs = np.linspace(L.GUT_X, L.X_KERB + 0.004, 4)
+    xs = np.linspace(L.GUT_X, L.X_KERB - 0.0032, 4)
     gx0, gx1, gy0, gy1 = G["x"] - G["sx"] / 2, G["x"] + G["sx"] / 2, G["y"] - G["sy"] / 2, G["y"] + G["sy"] / 2
     for i, (a, c) in enumerate(zip(xs[:-1], xs[1:])):
         cuts = [-48.0]
@@ -211,6 +211,7 @@ def street(coll):
                 uv = [_sett_uv(yy, ff, k, off, rows) for yy, ff in ((y0, f0), (y0, f1), (y1, f1), (y1, f0))]
                 b.quad(P, "setts", uv, tn - 0.6, uvoff=False)
     b.obj("gutter", coll)
+    gx0, gx1, gy0, gy1 = gx0 + 0.001, min(gx1, L.X_KERB - 0.0045), gy0 + 0.001, gy1 - 0.001
     b = MB(5)
     t = 0.028
     slope = math.atan2(L.GUT_D, 0.22)
@@ -300,7 +301,7 @@ def kerbs(coll):
         block(b, P, j + 0.003, j + 0.997, "kerbstone", t, 0.0025)
     b.obj("kerb_opposite", coll)
     b = MB(8)
-    b.quad([(L.X_KERB + 0.001, -48, -0.03), (L.X_KERB + 0.10, -48, -0.03), (L.X_KERB + 0.10, 48, -0.03), (L.X_KERB + 0.001, 48, -0.03)], "pit")      # dark ground in the joints
+    b.quad([(L.X_KERB - 0.0005, -48, -0.052), (L.X_KERB + 0.10, -48, -0.052), (L.X_KERB + 0.10, 48, -0.052), (L.X_KERB - 0.0005, 48, -0.052)], "pit")      # dark ground in the joints
     b.obj("kerb_joints", coll)
 
 
@@ -341,8 +342,6 @@ def setts(coll):
             g = lambda a, c: S[a % 256, c % 256]              # noqa: E731
             rel = (1 - fi) * ((1 - fj) * g(i0, j0) + fj * g(i0, j0 + 1)) + fi * ((1 - fj) * g(i0 + 1, j0) + fj * g(i0 + 1, j0 + 1))
             Z = Z + 0.0075 * rel
-        else:
-            Z = Z - 0.001
         b.sheet(np.stack([X, Y, Z], -1), "setts", uv, tint=t, uvoff=False)
         y += h
     b.obj("setts", coll)
@@ -398,31 +397,33 @@ def paving(coll):
             slab(q, dict(s, tint=-0.4 + 0.3 * s["tint"]), "flag", L.FLAG_SRC[s["src"]], r=0.002)
     b.obj("pavement_slabs", coll)
     # narrow edging stones between the terrace wall and the first row
-    for y0, y1 in ((L.Y_S, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.12), (L.RAMP["y1"] + 0.12, L.Y_N)):
+    for y0, y1 in ((L.Y_S, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - L.RWALL), (L.RAMP["y1"] + L.RWALL, L.Y_N)):
         n = max(1, int(round((y1 - y0) / 0.9)))
         for j in range(n):
             a, c = y0 + (y1 - y0) * j / n, y0 + (y1 - y0) * (j + 1) / n
             slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(a + c) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=c - a - 0.006, rx=0, ry=0, rot=j % 2, tint=float(q.r.uniform(-1, 1))), "flag", L.FLAG_SRC[j % 9], r=0.002)
     q.obj("square_slabs", coll)
     b = MB(12)
-    bedsheet(b, L.X_BAND - 0.012, L.X_STAIR - 0.001, L.Y_S - 12, L.Y_N + 12, L.Z1, "bed")
+    bedsheet(b, L.X_BAND - 0.003, L.X_STAIR - 0.0015, L.Y_S - 12, L.Y_N + 12, L.Z1, "bed")
     for y0, y1 in ((-14.0, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.002), (L.RAMP["y1"] + 0.002, L.Y_N)):
-        bedsheet(b, L.X_STAIR - 0.001, L.X_SQ + 0.012, y0, y1, L.Z1, "bed")
-    b.quad([(L.X_KERB + 0.13, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.13, L.Y_N + 12, L.Z1 - 0.022)], "bed")
+        bedsheet(b, L.X_STAIR - 0.0015, L.X_SQ + 0.012, y0 + 0.002, y1 - 0.003, L.Z1, "bed")
+    b.quad([(L.X_KERB + 0.149, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.149, L.Y_N + 12, L.Z1 - 0.022)], "bed")
     b.obj("pavement_bed", coll)
     b = MB(13)
     e = L.X_STAIR + L.RAMP_RUN
-    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.Y_S, L.STAIR_Y[0] - 0.2, L.Z2, "bed_dry")
-    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.12, L.Z2, "bed_dry")
-    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.RAMP["y1"] + 0.12, L.Y_N, L.Z2, "bed_dry")
-    bedsheet(b, L.X_NOSE + 0.002, e, L.Y_S, L.RAMP["y0"] - 0.12, L.Z2, "bed_dry")
-    bedsheet(b, L.X_NOSE + 0.002, e, L.RAMP["y1"] + 0.12, L.Y_N, L.Z2, "bed_dry")
-    bedsheet(b, e + 0.001, L.X_DRAIN[0], L.Y_S, L.Y_N, L.Z2, "bed_dry")
-    b.quad([(L.X_THR, L.Y_S, L.Z2 - 0.0095), (L.X_WALL, L.Y_S, L.Z2 - 0.0095), (L.X_WALL, L.Y_N, L.Z2 - 0.0095), (L.X_THR, L.Y_N, L.Z2 - 0.0095)], "bed_dry")
+    g, ya, yb = 0.003, L.Y_S + 0.003, L.Y_N - 0.003
+    for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb)):
+        bedsheet(b, L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1, L.Z2, "bed_dry")
+    bedsheet(b, L.X_NOSE + 0.002, e, ya, L.RAMP["y0"] - L.RWALL - g, L.Z2, "bed_dry")
+    bedsheet(b, L.X_NOSE + 0.002, e, L.RAMP["y1"] + L.RWALL + g, yb, L.Z2, "bed_dry")
+    bedsheet(b, e + 0.001, L.X_DRAIN[0] - 0.001, ya, yb, L.Z2, "bed_dry")
+    bedsheet(b, L.X_THR + 0.001, L.X_WALL - 0.0015, ya, yb, L.Z2, "bed_dry")
     b.obj("square_bed", coll)
     # pavement far along the street, both ends, and the one across: large slabs of texture, hardly seen
     b = MB(14)
-    for x0, x1, y0, y1 in ((L.X_KERB + 0.152, L.X_NSIDE, L.Y_N + 12.002, 48), (L.X_KERB + 0.152, L.X_NSIDE, -48, L.Y_S - 12.002), (-6.5, L.X_OPP - 0.152, -48, 48), (L.X_STAIR + 0.002, 9.9, L.Y_S - 12, L.Y_S - 1.76), (L.X_STAIR + 0.002, L.X_NSIDE, L.Y_N + 0.002, L.Y_N + 12)):
+    g, W, S = 0.003, L.X_NSIDE, L.Y_S
+    for x0, x1, y0, y1 in ((L.X_KERB + 0.152, W - g, L.Y_N + 12.002, 46.99), (L.X_KERB + 0.152, W - g, -46.99, S - 12.002), (L.X_WEST + g, L.X_OPP - 0.152, -46.99, 46.99),
+                           (L.X_STAIR + g, W - g, S - 12.0, S - 11.5), (L.X_STAIR + g, 13.51, S - 11.5 + g, -14.002), (L.X_SQ + g, 13.51, -14.0, S - 0.245), (L.X_STAIR + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_far", coll)
@@ -437,11 +438,16 @@ def steps(coll):
         block(b, nose(s["x0"] + s["dx"], s["x1"] - 0.0025, z0, s["z"] + s["dz"], L.STEP_R, 5, 0.03), s["y0"] + 0.0025, s["y1"] - 0.0025, "step", t, 0.002)
     b.obj("stairs", coll)
     b = MB(16)
-    y0, y1 = L.STAIR_Y
-    for i in range(L.NSTEP):                                 # mortar behind the open joints between the blocks
+    J = {}
+    for q in L.steps():                                      # mortar in the open joints between the blocks and at the cheeks
+        J.setdefault(q["i"], set()).update((q["y0"], q["y1"]))
+    for i, ys in J.items():
         x, z = L.X_STAIR + i * L.RUN, L.Z1 + i * L.RISE
-        b.quad([(x + 0.012, y0, z - (0.05 if i == 0 else 0)), (x + 0.012, y0, z + L.RISE - 0.012), (x + 0.012, y1, z + L.RISE - 0.012), (x + 0.012, y1, z - (0.05 if i == 0 else 0))], "bed_dry")
-        b.quad([(x + 0.012, y0, z + L.RISE - 0.012), (x + 0.31, y0, z + L.RISE - 0.012), (x + 0.31, y1, z + L.RISE - 0.012), (x + 0.012, y1, z + L.RISE - 0.012)], "bed_dry")
+        for y in ys:
+            a, c = y - (0.0021 if y > L.STAIR_Y[0] else 0.0), y + (0.0021 if y < L.STAIR_Y[1] else 0.0)
+            z0, z1 = z + 0.003 if i else z - 0.05, z + L.RISE - 0.010
+            b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
+            b.quad([(x + 0.010, a, z1), (x + 0.29, a, z1), (x + 0.29, c, z1), (x + 0.010, c, z1)], "bed_dry")
     b.obj("stairs_mortar", coll)
 
 
@@ -476,8 +482,8 @@ def ramp(coll):
             b.raw(q, np.array([[3, 2, 1, 0]] if sg < 0 else [[0, 1, 2, 3]]), "ramp", q[:, [1, 2]], np.tile([sg, 0, 0], (4, 1)), t - 1.0)
     b.obj("ramp", coll)
     b = MB(18)
-    P = np.array([[(x, y, z(x) - 0.012) for y in (y0 + 0.01, y1 - 0.01)] for x in (X[0] + 0.01, X[-1])])
-    b.sheet(P, "bed_dry")
+    for x in X[1:-1]:
+        b.sheet(np.array([[(q, y, z(q) - 0.012) for y in (y0, y1)] for q in (x - 0.0027, x + 0.0027)]), "bed_dry")
     b.obj("ramp_bed", coll)
 
 
@@ -535,10 +541,13 @@ def walls(coll):
             d = bl.unit(e - o)
             Rm = np.stack([np.cross((0, 1, 0), d), (0, 1, 0), d], 1)
             b.rev([(L.RAIL_R, 0.0005), (L.RAIL_R * 0.92, 0.006), (L.RAIL_R * 0.6, 0.011), (0.0001, 0.013)], "inox", 20, c=e, R=Rm)
-        for x, y, za, zb in r["posts"]:
-            zr = zb - 0.002
-            b.tube([(x, y, za + 0.0005), (x, y, zr - L.RAIL_R * 0.8)], 0.018, "inox", 16, caps=False)
-            b.rev([(0.045, 0.0005), (0.045, 0.004), (0.043, 0.006), (0.0185, 0.0065)], "inox", 24, c=(x, y, za))
+        for j, (x, y, za, zb) in enumerate(r["posts"]):
+            a = -math.atan2(L.CHEEKS["z1"] - L.CHEEKS["z0"], L.X_SQ - L.CHEEKS["x0"]) if len(r["posts"]) == 3 and j == 0 else 0.0
+            n = ry(a) @ np.array([0, 0, 1.0])                 # the first foot lies on the sloping coping, the post is cut to it
+            b.tube([(x, y, za + 0.0006), (x, y, zb - 0.002 - L.RAIL_R * 0.8)], 0.018, "inox", 16, caps=False)
+            V = b.V[-1]
+            V[:17, 2] = za + 0.0060 / n[2] - (n[0] * (V[:17, 0] - x)) / n[2]
+            b.rev([(0.0001, 0.0003), (0.0445, 0.0003), (0.045, 0.0008), (0.045, 0.004), (0.043, 0.006), (0.0185, 0.0061)], "inox", 24, c=(x, y, za), R=ry(a))
         b.obj(f"rail{i}", coll)
 
 
@@ -557,9 +566,10 @@ def drain(coll):
             c = y + (y1 - y) * (i + 0.5) / n
             b.abox(x0 + 0.0222, x1 - 0.0222, c - 0.0075, c + 0.0075, z - 0.018, z, "cast_iron", r=0.0015)
         y = y1 + 1e-9 if y1 < L.Y_N - 0.02 else 1e9
-    b.quad([(x0 + 0.001, L.Y_S, z - 0.12), (x1 - 0.001, L.Y_S, z - 0.12), (x1 - 0.001, L.Y_N, z - 0.12), (x0 + 0.001, L.Y_N, z - 0.12)], "pit")
+    ya, yb = L.Y_S + 0.004, L.Y_N - 0.004
+    b.quad([(x0 + 0.001, ya, z - 0.12), (x1 - 0.001, ya, z - 0.12), (x1 - 0.001, yb, z - 0.12), (x0 + 0.001, yb, z - 0.12)], "pit")
     for x, s in ((x0 + 0.001, 1), (x1 - 0.001, -1)):
-        q = [(x, L.Y_S, z - 0.12), (x, L.Y_N, z - 0.12), (x, L.Y_N, z), (x, L.Y_S, z)]
+        q = [(x, ya, z - 0.12), (x, yb, z - 0.12), (x, yb, z), (x, ya, z)]
         b.quad(q if s < 0 else q[::-1], "pit")
     b.obj("drain", coll)
 

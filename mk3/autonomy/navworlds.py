@@ -157,6 +157,8 @@ def mk2(scenario, ep, seed0=0, over=None):
               disturb=Disturb(S, np.random.default_rng(seed + 5)), strength=float(S["strength"][0]), tau_noise=S["tau_noise"],
               peds=peds, geo0=e.geo0, seed=seed)
     w.slope = float(sl)
+    if scenario.startswith("slope"):
+        w.name = f"slope {math.degrees(sl):.0f} deg"
     return w
 
 
@@ -213,19 +215,43 @@ def kerbs(ep, seed0=0):
 
 
 def stairs(ep, seed0=0):
-    """A flight of 3-6 steps between two side walls up to a landing with the goal on it."""
+    """Even episodes: one flight of 3-6 steps, up to 150 / 300 mm, between two side walls up to a landing with the goal on it.
+    Odd ones: a platform with a flight in front that is too steep for the robot and one round the corner that is not."""
     r = np.random.default_rng(82000 + seed0 + ep)
-    n = int(r.integers(3, 7))
-    rise, run = [(0.15, 0.30), (0.16, 0.29), (0.17, 0.28), (0.12, 0.35)][ep % 4]
-    w = float(r.uniform(0.9, 1.4))                                  # half width
-    x0, yc = float(r.uniform(-1.0, 1.0)), float(r.uniform(-3, 3))
-    steps = [((x0 + i * run + 7.8) / 2, yc, (7.8 - x0 - i * run) / 2, w, 0.0, (i + 1) * rise) for i in range(n)]
-    a = np.array([float(r.uniform(-6.5, x0 - 2.5)), float(r.uniform(-5, 5))])
-    b = np.array([x0 + n * run + float(r.uniform(1.0, 2.5)), yc])
-    side = [((x0 + 7.9) / 2, yc + sg * (w + 0.06), (7.9 - x0) / 2, 0.06, n * rise + 0.8, 0.0) for sg in (1, -1)]
-    st = _wall_specs(side + _clutter(r, 4, [(a[0], a[1], 0.8)] + [(v, yc, 2.0) for v in np.arange(x0 - 2, 8, 0.8)]))
-    return World(f"stairs {n} x {round(rise * 1000)}/{round(run * 1000)}", st, a, float(r.uniform(-math.pi, math.pi)), b, steps=steps, mu=0.8,
-                 seed=82000 + seed0 + ep, tmax=120.0)
+    yaw = float(r.uniform(-math.pi, math.pi))
+    if ep % 2 == 0:
+        n = int(r.integers(3, 7))
+        rise, run = [(0.15, 0.30), (0.12, 0.35), (0.14, 0.32)][ep // 2 % 3]
+        w = float(r.uniform(0.9, 1.4))                              # half width
+        x0, yc = float(r.uniform(-1.0, 1.0)), float(r.uniform(-3, 3))
+        steps = [((x0 + i * run + 7.8) / 2, yc, (7.8 - x0 - i * run) / 2, w, 0.0, (i + 1) * rise) for i in range(n)]
+        a = np.array([float(r.uniform(-6.5, x0 - 2.5)), float(r.uniform(-5, 5))])
+        b = np.array([x0 + n * run + float(r.uniform(1.0, 2.5)), yc])
+        side = [((x0 + 7.9) / 2, yc + sg * (w + 0.06), (7.9 - x0) / 2, 0.06, n * rise + 0.8, 0.0) for sg in (1, -1)]
+        name = f"stairs {n} x {round(rise * 1000)}/{round(run * 1000)}"
+        free = [(v, yc, 2.0) for v in np.arange(x0 - 2, 8, 0.8)]
+    else:
+        n, rise, run, m, up, tread = [(3, 0.20, 0.28, 4, 0.15, 0.30), (3, 0.16, 0.26, 4, 0.12, 0.32)][ep // 2 % 2]
+        L, w, sg = 1.2, 1.0, float(r.choice([-1, 1]))               # half platform, half flight; side of the gentle flight
+        cx, cy, H = float(r.uniform(1.5, 3.5)), float(r.uniform(-1.5, 1.5)), n * rise
+        steps = [(cx, cy, L, L, 0.0, H)]
+        for i in range(n - 1):
+            d = (n - 1 - i) * run
+            steps.append((cx - L - d / 2, cy, d / 2, w, 0.0, (i + 1) * rise))
+        for i in range(m - 1):
+            d = (m - 1 - i) * tread
+            steps.append((cx, cy + sg * (L + d / 2), w, d / 2, 0.0, (i + 1) * up))
+        dx, dy, t, h = (n - 1) * run, (m - 1) * tread, 0.06, H + 0.8
+        side = [(cx - L - dx / 2, cy + q * (w + t), dx / 2, t, h, 0.0) for q in (1, -1)] + [(cx + q * (w + t), cy + sg * (L + dy / 2), t, dy / 2, h, 0.0) for q in (1, -1)]
+        side += [(cx + L + t, cy, t, L + 2 * t, h, 0.0), (cx, cy - sg * (L + t), L, t, h, 0.0)]
+        c = (L + w) / 2
+        side += [(cx - L - t, cy + q * (c + t), t, (L - w) / 2, h, 0.0) for q in (1, -1)] + [(cx + q * (c + t), cy + sg * (L + t), (L - w) / 2, t, h, 0.0) for q in (1, -1)]
+        a = np.array([float(r.uniform(-6.5, cx - 5.0)), cy - sg * float(r.uniform(-1, 2))])
+        b = np.array([cx, cy])
+        name = f"stairs {n} x {round(rise * 1000)}/{round(run * 1000)} (too steep) or {m} x {round(up * 1000)}/{round(tread * 1000)}"
+        free = [(cx, cy, 3.6)]
+    st = _wall_specs(side + _clutter(r, 4, [(a[0], a[1], 0.8)] + free))
+    return World(name, st, a, yaw, b, steps=steps, mu=0.8, seed=82000 + seed0 + ep, tmax=120.0)
 
 
 def rubble(ep, seed0=0):

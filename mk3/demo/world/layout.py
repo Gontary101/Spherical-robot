@@ -21,6 +21,7 @@ Z2 = KERB + NSTEP * RISE                                    # square: 1.02 m
 X_SQ = X_STAIR + (NSTEP - 1) * RUN                          # last riser: 9.5
 X_WALL = 20.0
 RAMP = dict(y0=2.6, y1=4.8, deg=8.0)
+RWALL = 0.122                                               # walls beside the ramp, 120 mm, and a 2 mm joint
 RAMP_RUN = (Z2 - Z1) / math.tan(math.radians(RAMP["deg"]))
 DOOR = dict(y=-1.2, w=1.0, h=2.15)
 STAIR_Y = (-3.2, 0.6)
@@ -106,9 +107,9 @@ def slabs():
     for i in range(nrow):                                                    # square: natural stone in rows, random lengths
         x0, x1 = X_NOSE + i * p, X_NOSE + (i + 1) * p
         if x0 < ramp_end:
-            spans = [(Y_S, RAMP["y0"] - 0.06), (RAMP["y1"] + 0.06, Y_N)]
+            spans = [(Y_S, RAMP["y0"] - RWALL), (RAMP["y1"] + RWALL, Y_N)]
             if x1 > ramp_end:
-                spans.append((RAMP["y0"] - 0.06, RAMP["y1"] + 0.06))
+                spans.append((RAMP["y0"] - RWALL, RAMP["y1"] + RWALL))
         else:
             spans = [(Y_S, Y_N)]
         for lo, hi in spans:
@@ -121,10 +122,10 @@ def slabs():
                 y1 = y + w
                 if hi - y1 < 0.45:
                     y1 = hi if hi - y < 1.15 else (y + hi) / 2
-                in_ramp = lo == RAMP["y0"] - 0.06
+                in_ramp = lo == RAMP["y0"] - RWALL
                 a0 = max(x0, ramp_end) if in_ramp else x0
                 if x1 - a0 > 0.03:
-                    out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.009, [k], phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
+                    out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.0075, [k], phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
                 y = y1
     n = 18                                                                   # threshold stones along the building
     for j in range(n):
@@ -226,8 +227,8 @@ LAMPS = ((3.62, -11.2), (3.62, 11.2), (10.6, 8.6), (18.8, -9.4))
 
 # walls: name, x0, x1, y0, y1, z0, z1 (top includes the 60 mm coping)
 WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0.45),
-         ("terrace_wall2", X_SQ, X_SQ + 0.24, STAIR_Y[1] + 0.2, RAMP["y0"] - 0.06, 0.0, Z2 + 0.45),
-         ("terrace_wall3", X_SQ, X_SQ + 0.24, RAMP["y1"] + 0.06, Y_N, 0.0, Z2 + 0.45),
+         ("terrace_wall2", X_SQ, X_SQ + 0.24, STAIR_Y[1] + 0.2, RAMP["y0"] - RWALL, 0.0, Z2 + 0.45),
+         ("terrace_wall3", X_SQ, X_SQ + 0.24, RAMP["y1"] + RWALL, Y_N, 0.0, Z2 + 0.45),
          ("rampwall3", X_SQ, X_STAIR + RAMP_RUN, RAMP["y0"] - 0.12, RAMP["y0"], 0.0, Z2 + 0.45),
          ("rampwall5", X_SQ, X_STAIR + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
          ("south_wall", X_SQ + 0.24, 13.5, Y_S - 0.24, Y_S, 0.0, Z2 + 0.45)]
@@ -237,7 +238,7 @@ CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2))
 def lamp_z(x, y, r=0.17):
     """Foot plate of a lamp post: on the highest stone under it."""
     a = np.linspace(0, 2 * math.pi, 24, endpoint=False)
-    return float(max(ground(x + q * np.cos(a), y + q * np.sin(a)).max() for q in (0.0, r / 2, r)))
+    return float(max(ground(x + q * np.cos(a), y + q * np.sin(a)).max() for q in (0.0, r / 2, r))) + 2e-4
 
 
 def planter_z(i, h=0.45):
@@ -257,8 +258,10 @@ def rails():
     for y0, y1 in c["y"]:
         y = (y0 + y1) / 2
         za, zb = c["z0"] + 0.50, c["z1"] + 0.50
-        s.append(dict(line=[(c["x0"] + 0.14, y, za), (X_SQ - 0.02, y, zb), (X_SQ + 0.62, y, zb)], ends=True,
-                      posts=[(c["x0"] + 0.20, y, c["z0"], za), (X_SQ + 0.05, y, c["z1"], zb), (X_SQ + 0.62, y, Z2, zb)]))
+        k = (zb - za) / (X_SQ - c["x0"])                   # the rail runs parallel to the coping
+        foot = max(ground(X_SQ + 0.62 + q * np.cos(t), y + q * np.sin(t)).max() for q in (0.0, 0.025, 0.045) for t in [np.linspace(0, 6.3, 24)])
+        s.append(dict(line=[(c["x0"] + 0.14, y, za + 0.14 * k), (X_SQ, y, zb), (X_SQ + 0.62, y, zb)], ends=True,
+                      posts=[(c["x0"] + 0.20, y, c["z0"] + 0.20 * k, za + 0.20 * k), (X_SQ + 0.05, y, c["z1"], zb), (X_SQ + 0.62, y, float(foot), zb)]))
     x1 = X_STAIR + RAMP_RUN
     for y in (RAMP["y0"] - 0.06, RAMP["y1"] + 0.06):
         zt, xs = Z2 + 0.95, np.linspace(X_SQ + 0.15, x1 - 0.12, 4)
@@ -268,7 +271,7 @@ def rails():
 
 # neighbouring buildings as solids: name, x0, x1, y0, y1, z0, height above z0
 BLOCKS = [("block_main_s", X_WALL, X_WALL + 10, Y_S, LOBBY["y0"] - 0.15, Z2, 11.4), ("block_main_n", X_WALL, X_WALL + 10, LOBBY["y1"] + 0.15, Y_N, Z2, 11.4),
-          ("block_north", X_NSIDE, X_WALL + 10, Y_N, Y_N + 11, 0.0, 11.5), ("block_south", 13.5, X_WALL + 10, Y_S - 11.5, Y_S, 0.0, 10.4),
+          ("block_north", X_NSIDE, X_WALL + 10, Y_N, Y_N + 11, 0.0, 11.5), ("block_south", 13.52, X_WALL + 10, Y_S - 11.5, Y_S, 0.0, 10.4),
           ("block_north2", X_NSIDE, X_NSIDE + 10, Y_N + 11, 47, 0.0, 9.6), ("block_south2", X_NSIDE, X_NSIDE + 12, -47, Y_S - 11.5, 0.0, 9.0),
           ("block_west", X_WEST - 9, X_WEST, -3.5, 47, 0.0, 9.0), ("park_wall", X_WEST - 0.3, X_WEST, -47, -3.5, 0.0, 0.95)]
 
@@ -307,7 +310,7 @@ THINGS = [
     ("cone0", "cone", 0.10, 1.40, 0.0, 12, 1), ("cone1", "cone", 1.62, 1.38, 0.0, 47, 1), ("cone2", "cone", 1.66, 3.10, 0.0, 80, 1), ("cone3", "cone", 0.02, 3.16, 0.0, 30, 1),
     ("car0", "car", -2.95, 8.2, 0.0, 1.0, 0), ("car1", "car", -2.90, 15.4, 0.0, 181.0, 0),
     # lobby
-    ("armchair0", "armchair", 21.05, -4.15, Z2, 18, 0), ("armchair1", "armchair", 23.35, -4.2, Z2, 155, 0), ("coffeetable0", "coffeetable", 22.2, -4.05, Z2, 3, 0),
+    ("armchair0", "armchair", 21.05, -3.92, Z2, 18, 0), ("armchair1", "armchair", 23.35, -3.95, Z2, 155, 0), ("coffeetable0", "coffeetable", 22.2, -3.85, Z2, 3, 0),
     ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
     ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
@@ -316,7 +319,7 @@ MAT = dict(x0=20.42, x1=21.92, y0=-2.05, y1=-0.35)                         # doo
 HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
 MANHOLE = dict(x=1.35, y=-0.25, s=0.70)                                    # square cover, flush with the asphalt
 GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
-DOOR_LEAF = dict(x=X_WALL + 0.14, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
+DOOR_LEAF = dict(x=X_WALL + 0.166, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 
 HANDLE = dict(d=0.060, z0=0.62, z1=1.52, r=0.0125)                          # bar handles of the door leaf, on both sides
 START = (-1.0, -0.6, 0.0)
@@ -351,7 +354,7 @@ def rest_z(name, kind, x, y, yaw):
         else:
             continue
         z.append(ground(x + math.cos(a) * u - math.sin(a) * v, y + math.sin(a) * u + math.cos(a) * v).max())
-    return round(float(max(z)), 5)
+    return round(float(max(z)) + 2e-4, 5)
 
 
 def rot(yaw, p):

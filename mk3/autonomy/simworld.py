@@ -64,16 +64,16 @@ class Odometry:
     def scan_noise(self):
         self.jit = self.r.normal(0, [0.004, 0.004, 0.003, math.radians(0.05)])
 
-    def correct(self, dx, dy, dyaw, dz, about):
+    def correct(self, dx, dy, dyaw, about):
         """What scan matching found: rotate the estimate by dyaw about a point, then shift it."""
-        p = (self.truth + self.e) if self.mode == "lio" else self.p
+        p = self.truth + self.e if self.mode == "lio" else self.p
         c, s = math.cos(dyaw), math.sin(dyaw)
         rx, ry = p[0] - about[0], p[1] - about[1]
-        q = np.array([about[0] + c * rx - s * ry + dx, about[1] + s * rx + c * ry + dy, p[2] + dz, p[3] + dyaw])
+        d = np.array([about[0] + c * rx - s * ry + dx - p[0], about[1] + s * rx + c * ry + dy - p[1], 0.0, dyaw])
         if self.mode == "lio":
-            self.e += q - p
+            self.e += d
         else:
-            self.p[[0, 1, 3]] = q[[0, 1, 3]]
+            self.p += d
 
     def pose(self):
         """x, y, z, yaw estimate now."""
@@ -290,7 +290,7 @@ class Sim:
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
         return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
                     lidar=self.lidar(), depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
-                    mode=self.ll.mode, busy=self.ll.busy, limits=self.ll.limits(), odom=self.odo.mode)
+                    mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode)
 
 
 class KinSim(Sim):

@@ -62,13 +62,17 @@ def put(coll, name, me, x, y, z, yaw, T, gap=1e-4, normal=None):
 def bollards(coll):
     b = MB(200)
     h, R = L.BOLLARD["h"], L.BOLLARD["r"]
-    b.rev([(R, -0.03), (R, 0.010), (R - 0.002, 0.014), (R - 0.0035, 0.10), (R - 0.0035, 0.70), (R - 0.0015, 0.703), (R - 0.0015, 0.715), (R - 0.0038, 0.718, "reflector"), (R - 0.0038, 0.768), (R - 0.0015, 0.771),
+    b.rev([(0.0001, 0.0), (R - 0.002, 0.0), (R, 0.002), (R, 0.010), (R - 0.002, 0.014), (R - 0.0035, 0.10), (R - 0.0035, 0.70), (R - 0.0015, 0.703), (R - 0.0015, 0.715), (R - 0.0038, 0.718, "reflector"), (R - 0.0038, 0.768), (R - 0.0015, 0.771),
            (R - 0.0015, 0.783), (R - 0.0035, 0.786), (R - 0.0035, 0.868), (R - 0.0001, 0.872), (R - 0.0001, 0.888), (R - 0.004, 0.900), (R - 0.016, 0.925), (R - 0.036, 0.943), (0.0001, h)], "bollard", 32)
     me = b.mesh("bollard")
+    T = tree_of([bpy.data.objects["setts"]])
     for i, (x, y) in enumerate(L.BOLLARDS):
         o = bpy.data.objects.new(f"bollard{i}", me)
-        o.location = (x, y, L.Z1)
-        o.rotation_euler = (0, 0, i * 1.1)
+        o.rotation_mode = "QUATERNION"
+        a = np.linspace(0, 2 * math.pi, 40)
+        top = max((T.ray_cast(mathutils.Vector((x + q * math.cos(t), y + q * math.sin(t), 1.0)), mathutils.Vector((0, 0, -1)), 2.0)[0] or mathutils.Vector((0, 0, 0))).z for q in (0.0, 0.03, 0.05, R) for t in a)
+        o.location = (x, y, top + 4e-4)
+        o.rotation_quaternion = (math.cos(i * 0.55), 0, 0, math.sin(i * 0.55))
         coll.objects.link(o)
 
 
@@ -95,7 +99,7 @@ def crockery(coll):
     for s in (-1, 1):
         b.box((s * 0.018, 0, 0.0525), (0.0005, 0.05, 0.053), "paper", r=0, R=bl.ry(-s * 0.33))
     M["card"] = b.mesh("unit_card")
-    sets = dict(table0=[("saucer", -0.17, 0.10, 0), ("cup", -0.17, 0.10, 0.6), ("plate", 0.13, -0.13, 0), ("croissant", 0.13, -0.13, 1.0), ("card", 0.02, 0.24, 0.4), ("spoon", -0.05, -0.02, 2.0)],
+    sets = dict(table0=[("saucer", -0.17, 0.10, 0), ("cup", -0.17, 0.10, 0.6), ("plate", 0.13, -0.13, 0), ("croissant", 0.13, -0.13, 1.0), ("card", 0.02, 0.24, 0.4), ("spoon", -0.02, 0.02, 0.2)],
                 table1=[("saucer", 0.16, 0.14, 1), ("cup", 0.16, 0.14, 2.5), ("saucer", -0.15, -0.11, 0), ("cup", -0.15, -0.11, 4.0), ("sugar", 0.02, -0.24, 1.2), ("card", -0.05, 0.22, 1.9)],
                 table2=[("card", 0.0, 0.02, 0.8), ("saucer", 0.20, -0.08, 0.2), ("cup", 0.20, -0.08, 3.3)],
                 table3=[("saucer", 0.12, 0.10, 0), ("cup", 0.12, 0.10, 5.2), ("plate", -0.14, -0.10, 1), ("sugar", 0.14, -0.20, 2.0), ("card", -0.10, 0.22, 2.7)],

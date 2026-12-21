@@ -17,7 +17,7 @@ from scipy.sparse.csgraph import dijkstra
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import CELL, DRIFT
+from perception import CELL
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -36,6 +36,7 @@ class Caps:
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(15))      # steepest slope across the heading; also the steepest for turning
+    flight = 0.53                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
     edge_time = 3.0                         # s, extra time per edge
@@ -86,14 +87,13 @@ class Terrain:
         h = self.m.h[si, sj].astype(np.float32)
         nan = np.isnan(h)
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
-        apart = DRIFT * np.clip(ndi.maximum_filter(np.where(nan, -1e9, ts), 3) - ndi.minimum_filter(np.where(nan, 1e9, ts), 3), 0, 15)
+        apart = 0.003 * np.clip(ndi.maximum_filter(np.where(nan, -1e9, ts), 3) - ndi.minimum_filter(np.where(nan, 1e9, ts), 3), 0, 15)
         lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
         lo5 = ndi.minimum_filter(lo_, 5)
         lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
         with np.errstate(invalid="ignore"):
-            # higher than an edge that can be climbed, or steeper than a flight of stairs, over 0.1, 0.3 and 0.6 m
-            tall = ~nan & ((h - lo5 > Caps.kerb + 0.02) | (h - ndi.minimum_filter(lo_, 13) > Caps.kerb + 0.02 + 0.30 * 0.65)
-                           | (h - ndi.minimum_filter(lo_, 25) > Caps.kerb + 0.02 + 0.60 * 0.65))
+            # higher than an edge that can be climbed; within 0.3 and 0.6 m, higher than three and four steps of a staircase
+            tall = ~nan & ((h - lo3 > Caps.kerb + 0.02) | (h - lo5 > Caps.kerb + 0.10) | (h - ndi.minimum_filter(lo_, 13) > 0.53) | (h - ndi.minimum_filter(lo_, 25) > 0.70))
         # slope of the ground at the robot's own scale, objects left out
         ok = (~nan & ~ndi.binary_dilation(tall, iterations=1)).astype(np.float32)
         z0 = float(np.median(h[ok > 0])) if ok.any() else 0.0
@@ -105,14 +105,16 @@ class Terrain:
         gx[weak] = gy[weak] = 0.0
         # edges: a height change within 15 cm that the slope does not explain
         with np.errstate(invalid="ignore"):
-            st = np.where(nan | tall, 0.0, hi3 - lo3) - 0.15 * np.minimum(np.hypot(gx, gy), Caps.pitch)
-        st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(nan, 0, self.m.var[si, sj]), 3) + apart ** 2)     # surely
+            st = np.where(nan | tall, 0.0, hi3 - lo3)
+        # a steep ramp is steep everywhere, a staircase every few cells
+        ramp = ndi.uniform_filter((st > 0.03).astype(np.float32), 11, mode="nearest") > 0.8
+        st = st - np.where(ramp, 0.12 * np.minimum(np.hypot(gx, gy), Caps.pitch), 0.0)
+        st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(nan, 0, self.m.var[si, sj]), 3)) - apart
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
-        w1 = blur(ok, 1.0) + 1e-4
-        ey, ex = np.gradient(blur(hz, 1.0) / w1, CELL)
-        bad = w1 < 0.3
-        ex[bad] = ey[bad] = 0.0
+        d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
+        ey, ex = np.gradient(blur(hz[a, b], 1.0), CELL)
+        ex[d > 4] = ey[d > 4] = 0.0
         e = st > Caps.roll_over
         ex, ey = np.where(ndi.binary_dilation(e), ex, 0), np.where(ndi.binary_dilation(e), ey, 0)
         U = lambda a: ndi.uniform_filter(a, 9, mode="constant")  # noqa: E731
@@ -125,6 +127,8 @@ class Terrain:
         dens = U((~nan).astype(np.float32))
         straight = e & (coh > 0.80) & (close | (dens > 0.6))
         self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (st > 0.085))
+        # edge after edge: what counts is the mean slope over a step and its neighbours (one kerb of 200 mm stays below 0.4)
+        self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
         self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
@@ -140,6 +144,8 @@ class GlobalPlanner:
         self.goal = None
         self.G = None
         self.V = None
+        self.closed = np.zeros((terrain.m.N // 2,) * 2, bool)     # cells where the robot fits in no heading (found by near())
+        self.closed_org = terrain.m.org.copy()
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
 
@@ -194,6 +200,15 @@ class GlobalPlanner:
             return np.full(block.shape, 3.0, np.float32)
         return (np.minimum(ndi.distance_transform_edt(~block) * PC, 3.0) - 0.4 * PC).astype(np.float32)
 
+    def _follow(self):
+        d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
+        if d.any():
+            c = np.zeros_like(self.closed)
+            n = len(c)
+            y, x = np.arange(max(0, -d[1]), min(n, n - d[1])), np.arange(max(0, -d[0]), min(n, n - d[0]))
+            c[np.ix_(y, x)] = self.closed[np.ix_(y + d[1], x + d[0])]
+            self.closed, self.closed_org = c, self.T.m.org.copy()
+
     # ---------------------------------------------------------------- far: (x, y)
     def far(self, xy, pose2map, t, extra=()):
         """Time to the goal over everything known, by Dijkstra on 10 cm cells."""
@@ -215,8 +230,9 @@ class GlobalPlanner:
         ny, nx = L["tall"].shape
         D = self._clear(L["tall"]) - BALL
         S = slowness(D)
-        S = S + np.where(L["trust"], 0.0, 0.35) + np.where(L["rough"] > 0, 0.6, 0.0)
-        ok = D > -0.05
+        S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0)
+        self._follow()
+        ok = (D > -0.05) & ~self.closed[a[1]:b[1], a[0]:b[0]]
         idx = np.arange(ny * nx).reshape(ny, nx)
         rows, cols, wts = [], [], []
         cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
@@ -267,7 +283,7 @@ class GlobalPlanner:
         n = 2 * H
         D0 = self._clear(L["tall"])
         has_edge = bool((L["edge"] > 0).any())
-        unk = np.where(L["trust"], 0.0, 0.35).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0)
+        unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0)
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         near_edge = ndi.distance_transform_edt(~(L["edge"] > 0)) * PC if has_edge else None
@@ -296,6 +312,8 @@ class GlobalPlanner:
             s[(c < -0.06) | steep] = np.inf
             S[k] = s
         self.C, self.a = C, a
+        self._follow()
+        self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
         noturn = np.hypot(L["gx"], L["gy"]) > Caps.cross
         if has_edge:
             noturn &= near_edge > 0.30

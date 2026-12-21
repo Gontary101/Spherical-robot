@@ -20,6 +20,7 @@ BOND = 5.0                                                          # MPa, epoxy
 LC5 = I.LOADS["LC5 arm at peak torque"]
 FN, FL, T = LC5["F_normal"], LC5["F_lateral"], LC5["T"] * 1e3
 L, RT, YA = S.ARM_L, S.TIP_R, (A.Y0 + A.Y1) / 2                     # arm, tip wheel radius, tube axis |y|
+FN = min(FN, T / L)                                                 # the actuator can not push harder than this
 MU_TYRE = 0.9                                                       # polyurethane 86A on dry floor, upper end
 ROWS = []
 
@@ -61,11 +62,11 @@ def moving():
 def link():
     s = tube_section()
     Mt = max(twist(A.TW), twist(A.TW2))
-    for x, what in ((A.S_TUBE[0] + A.PLUG, "end of the hub plug"), (A.S_TUBE[0] + 30.0, "plug screws, as if the plug were not there")):
+    for x, what in ((A.S_TUBE[0] + A.PLUG, "end of the hub plug"), (A.S_TUBE[0] + 22.0, "plug screws, as if the plug were not there")):
         sb = FN * (L - x) * s["h"] / 2 / s["In"] + FL * (L - x) * s["b"] / 2 / s["Il"]
         tau = Mt / (2 * s["Am"] * s["t"])
         row("LC5", "tube 30 x 20 x 3", f"{what}: bending 2 axes + torsion", math.sqrt(sb ** 2 + 3 * tau ** 2), SY["t6060"])
-    x = A.S_TUBE[0] + 30.0
+    x = A.S_TUBE[0] + 22.0
     f = S.RS04["T_rated"] / S.RS04["T_peak"]
     row("fatigue", "tube 30 x 20 x 3", "40 N m reversed at the screw holes, Kt 2.5", f * FN * (L - x) * s["h"] / 2 / s["In"] * 2.5, 65.0, need=1.3)     # 6060-T66 at 1e8 cycles
     for x, l, n in ((A.S_TUBE[0] + A.PLUG, A.PLUG, "hub plug"), (A.S_TUBE[1], 36.0, "tip plug")):
@@ -174,9 +175,9 @@ def stops():
 def detent():
     c = A.COTS["plunger"]
     m, M1, M2 = moving()["F"]
-    h = 1.5                                                         # axial overlap of ball and pin at stow
     R = c["ball"] / 2
-    lat = max((c["F1"] + (c["F2"] - c["F1"]) * u / c["stroke"]) * math.sqrt(R * R - (h + u) ** 2) / (h + u) for u in np.arange(0, 1.49, 0.05))
+    h = A.DET_Y - (A.PLG_Y + 19.0 + c["stroke"] - R)                # ball's centre to the pin's edge, axially
+    lat = max((c["F1"] + (c["F2"] - c["F1"]) * u / c["stroke"]) * math.sqrt(R * R - (h + u) ** 2) / (h + u) for u in np.arange(0, R - h, 0.05))
     hold = lat * sum(A.DET_S) / 1e3
     row("5 g bump", "stow detent", "holding torque of 2 plungers, no friction, against 5 g across the arm", hold + 0.8, 5 * G * M1, "N m", 1.0, inverse=True)
     mu = 0.12
@@ -206,7 +207,7 @@ def shapes():
     js = [j for j in o["joints"] if all(m in D for m in j.members) and not any(m.endswith("_R") for m in j.members if not m.startswith("plate"))]
     kernel.apply_joints(D, js)
     inv = A.at(1).inverse
-    return {n: solid(D[n].shape.moved(inv)) for n in ("arm_hub_F", "arm_tube_F", "arm_tip_F", "arm_ring_F", "tip_shaft_F")} | {"post": solid(D["arm_stop_post_F1"].shape.moved(A.at(1, S.MIN_DEG).inverse))}
+    return {n: solid(D[n].shape.moved(inv)) for n in ("arm_hub_F", "arm_tube_F", "arm_tip_F", "arm_ring_F", "tip_shaft_F")} | {"post": solid(D["arm_stop_post_F1"].shape.moved(A.at(1, A.STOP_Q[-1]).inverse))}
 
 
 def fea_cases():
@@ -220,7 +221,7 @@ def fea_cases():
     def at(sel, c):
         M = np.cross(np.array([L, A.TW2, RT]) - c, (0, FL, FN))
         return [(sel, (0, FL, FN))] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
-    xh, xt = 150.0, 260.0                                            # hub half and tip half of the link, cut where the tube is plain
+    xh, xt = 150.0, A.S_TUBE[1] - 62                                            # hub half and tip half of the link, cut where the tube is plain
     root, end_ = solid(link_.intersect(box(-60, xh, 0, 90, -60, 60))), solid(link_.intersect(box(xt, 500, -60, 90, -60, 60)))
     rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0)), h=5.0)
     out = [dict(rl, name="link LC5, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),

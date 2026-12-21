@@ -85,7 +85,7 @@ def leaves(b, P, D, size, mat, name, r, droop=0.35):
         b.raw(V.reshape(-1, 3), f, mat, np.tile(uv, (len(m), 1)), N.reshape(-1, 3), np.repeat(tint[m], len(x)), uvoff=False)
 
 
-def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=12, subs=8, twigs=7, per=12, leaf=0.075, mat="leaf_tree", src="LeafSet024", seg=10):
+def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8, twigs=9, per=15, leaf=0.082, mat="leaf_tree", src="LeafSet024", seg=10):
     """Stem, limbs, branches, twigs. Every branch starts on its parent and bends to the light; the crown is an egg."""
     r = np.random.default_rng(seed)
     b = MB(seed)
@@ -207,14 +207,15 @@ def park(coll):
     b.quad([(-34, -48, L.Z1 - 0.02), (x1 - 0.3, -48, L.Z1 - 0.02), (x1 - 0.3, y1, L.Z1 - 0.02), (-34, y1, L.Z1 - 0.02)], "lawn")
     y = -47.0
     i = 0
+    y1 -= 0.09
     while y < y1 - 0.01:                                     # low wall with a coping
         e = min(y1 - 0.002, y + 1.2)
         b.abox(x1 - 0.30, x1, y + 0.002, e - 0.002, 0.89, 0.95, "coping", r=0.006, tint=float(b.r.uniform(-1, 1)))
         y, i = e, i + 1
     b.abox(x1 - 0.285, x1 - 0.015, -47, y1 - 0.002, 0.0, 0.8895, "wall_old", r=0.004)
     b.obj("park_wall", coll)
-    big = [tree("tree_big_a", 21, stem=2.6, top=8.6, crown=3.0, r0=0.16, limbs=15, subs=11, twigs=9, per=11, leaf=0.17, mat="leaf_tree2", src="LeafSet014", seg=12),
-           tree("tree_big_b", 22, stem=2.3, top=7.4, crown=2.7, r0=0.14, limbs=14, subs=11, twigs=9, per=11, leaf=0.16, mat="leaf_tree", src="LeafSet024", seg=12)]
+    big = [tree("tree_big_a", 21, stem=2.6, top=8.6, crown=3.0, r0=0.16, limbs=16, subs=12, twigs=11, per=15, leaf=0.18, mat="leaf_tree2", src="LeafSet014", seg=12),
+           tree("tree_big_b", 22, stem=2.3, top=7.4, crown=2.7, r0=0.14, limbs=15, subs=12, twigs=11, per=15, leaf=0.17, mat="leaf_tree", src="LeafSet024", seg=12)]
     r = np.random.default_rng(33)
     spots = [(-10.6, -9.0), (-11.5, -16.5), (-9.9, -24.0), (-11.0, -32.0), (-10.2, -40.5), (-17.5, -8.0), (-18.5, -15.0), (-17.0, -23.0), (-18.0, -31.0), (-17.5, -39.0), (-25.0, -11.0), (-25.5, -19.0), (-24.5, -27.5), (-25.0, -36.0)]
     for i, (x, y) in enumerate(spots):

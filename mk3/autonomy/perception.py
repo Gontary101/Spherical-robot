@@ -40,7 +40,7 @@ class ElevationMap:
         f = lambda v: np.full((n, n), v, np.float32)  # noqa: E731
         self.h, self.var = f(np.nan), f(1.0)
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
-        self.up = f(0.0)
+        self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.t = 0.0
         self.fine = FineMap()
         self.seeded = False
@@ -63,7 +63,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -91,8 +91,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up)
-        h, var, seen, hit, free, up = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born)
+        h, var, seen, hit, free, up, born = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -122,10 +122,11 @@ class ElevationMap:
             dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, hit, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
-        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up)
+        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born)
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, up, hit, t, 0.05, 6.0, 0.12)
+            born.ravel()[gone] = NEVER
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
             f = fr[0]
@@ -141,7 +142,7 @@ class ElevationMap:
         X, Y = np.meshgrid(corner[0] + (np.arange(b.start, b.stop) + 0.5) * CELL - pose[0], corner[1] + (np.arange(a.start, a.stop) + 0.5) * CELL - pose[1])
         with np.errstate(invalid="ignore"):
             wrong = outline(X, Y, ch, sh, -0.03) & (h[a, b] > pose[2] - AXLE + 0.22 + 0.3 * np.hypot(X, Y))
-        h[a, b][wrong], hit[a, b][wrong] = np.nan, NEVER
+        h[a, b][wrong], hit[a, b][wrong], born[a, b][wrong] = np.nan, NEVER, NEVER
         if not self.seeded:
             self._seed(pose, h, var, seen, corner, n)
         for a, b in zip(layers, win):
@@ -154,7 +155,7 @@ class ElevationMap:
         # range noise seen in the height, and what 2 cm of ground shift does to it (attitude, neighbours in the cell)
         self.fine.update(t, F, (sr * d[:, 2] / r) ** 2 + 0.004 ** 2, pose[:2], pose[2] - AXLE, self)
 
-    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up):
+    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born):
         if len(c) == 0:
             return
         hh, vv, ss, tt, uu = [a.ravel() for a in (h, var, seen, hit, up)]
@@ -194,7 +195,10 @@ class ElevationMap:
         lower = ~new & (df <= -tol) & ~ob & (tt[cells] < t - 1.0)
         hh[cells[lower]], vv[cells[lower]] = z[lower], r2[lower]
         ss[cells] = t
-        tt[cells[ob]] = t
+        ob = cells[ob]
+        tt[ob] = t
+        b = born.ravel()
+        b[ob[b[ob] < 0]] = t
 
     def _march(self, o, E, corner, n, g, h, step=0.07, rmax=6.0, nmax=2000):
         """Cells crossed by a sample of the rays between the sensor and their returns: (crossed at body height, crossed below
@@ -485,22 +489,23 @@ def near_mask(P, tracks):
     return m
 
 
-def register(emap, P, pose, tracks=(), old=False, it=8):
-    """Correction (dx, dy, dyaw about the robot, dz) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
-    field). P: points in the odometry frame at the predicted pose. old: only on what has not been seen for a while, coming back
-    to it (against what was mapped a moment ago, matching would only add its own drift). None when there is too little to match."""
+def register(emap, P, pose, tracks=(), age=None, it=8):
+    """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
+    field). P: points in the odometry frame at the predicted pose. age: only on objects that have been in the map for so long:
+    against what was drawn a moment ago, matching would only add a drift of its own. Directions that the objects do not
+    determine (along a wall) are left alone. None when there is too little to match."""
     if not hasattr(emap, "g"):
         return None
     sl_i, sl_j = emap.g_slices
     corner = emap.org + [sl_j.start * CELL, sl_i.start * CELL]
     n = sl_i.stop - sl_i.start
     h = emap.h[sl_i, sl_j]
-    before = emap.t - 5.0
     g = np.kron(emap.g, np.ones((TILE, TILE)))
     with np.errstate(invalid="ignore"):
         obj = h - g > TALL
-    if old:
-        obj &= emap.t_hit[sl_i, sl_j] < before
+    if age is not None:
+        b = emap.born[sl_i, sl_j]
+        obj &= (b > 0) & (b < emap.t - age)
     if obj.sum() < 40:
         return None
     dist = np.minimum(ndi.distance_transform_edt(~obj) * CELL, 0.5)
@@ -509,18 +514,12 @@ def register(emap, P, pose, tracks=(), old=False, it=8):
     ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
     P, ix, iy = P[ok], ix[ok], iy[ok]
     zr = P[:, 2] - g[iy, ix]
-    dz = 0.0
-    if old:
-        d = P[:, 2] - h[iy, ix]
-        d = d[(np.abs(d) < 0.25) & (zr < LOW) & (emap.t_seen[sl_i, sl_j][iy, ix] < before) & (np.hypot(P[:, 0] - pose[0], P[:, 1] - pose[1]) < 5.0)]
-        q = np.percentile(d, (25, 50, 75)) if len(d) > 60 else (0.0, 0.0, 1.0)
-        dz = float(q[1]) if q[2] - q[0] < 0.04 else 0.0
     P = P[(zr > TALL) & (zr < HEAD) & ~near_mask(P, tracks)]
     if len(P) < 60:
         return None
     P = P[:: max(1, len(P) // 700), :2]
     x = np.zeros(3)
-    pr = np.diag([20.0, 20.0, 20.0] if old else [4.0, 4.0, 4.0])
+    pr, S = 4.0 * np.eye(3), np.outer([1, 1, 1 / 3.0], [1, 1, 1 / 3.0])
     for _ in range(it):
         c, s = math.cos(x[2]), math.sin(x[2])
         q = P - pose[:2]
@@ -532,9 +531,12 @@ def register(emap, P, pose, tracks=(), old=False, it=8):
         d = (1 - v) * ((1 - u) * dist[i, j] + u * dist[i, j + 1]) + v * ((1 - u) * dist[i + 1, j] + u * dist[i + 1, j + 1])
         a, b = gx[i, j], gy[i, j]
         J = np.c_[a, b, -a * r[:, 1] + b * r[:, 0]]
-        wt = 1.0 / (1.0 + (d / (0.15 if old else 0.08)) ** 2) ** 2    # objects the map does not hold yet have no say
-        A = (J * wt[:, None]).T @ J + pr
-        x = x - np.linalg.solve(A, (J * wt[:, None]).T @ d + pr @ x)
-    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2 or (old and (d < 0.06).sum() < 80):
+        wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2    # objects the map does not hold yet have no say
+        A = (J * wt[:, None]).T @ J
+        dx = np.linalg.solve(A + pr, (J * wt[:, None]).T @ d + pr @ x)
+        l, Q = np.linalg.eigh(A * S)                                 # yaw scaled to metres at 3 m
+        Q = Q[:, l > 25.0]
+        x = x - (Q @ (Q.T @ (dx * [1, 1, 3.0]))) / [1, 1, 3.0]
+    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2:
         return None
-    return np.r_[x, dz]
+    return x

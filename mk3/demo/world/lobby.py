@@ -15,9 +15,9 @@ from street_things import put, tree_of
 def _terrazzo(m):
     n = Nodes(m)
     f = bl.tex_files("acg/Terrazzo005_2K")
-    v = n.uv(1.3)
+    v = n.uv(0.55)
     c = n.hsv(n.img(f["color"], v), s=0.6, v=n.ramp(n.noise(0.8, detail=4), 0.3, 0.7, 0.60, 0.70))
-    c = n.mix(c, n.hsv(c, v=0.8), 0.4)
+    c = n.mix(c, (0.40, 0.385, 0.36), 0.35)
     c = n.mix(c, (1.0, 0.94, 0.84), 1.0, "MULTIPLY")
     dust = n.ramp(n.noise(2.2, detail=8, rough=0.7), 0.40, 0.75, 0.10, 0.27)
     n.bsdf(c, dust, 0.0, n.bump(n.noise(0.9, detail=2), 0.004, 0.12), Specular_IOR_Level=0.55)
@@ -31,6 +31,8 @@ pbr("oak", "acg/Wood049_1K", 1.1, val=0.95, sat=0.85, macro=0.05, tintk=0.12, sp
 pbr("oak_top", "acg/Wood049_1K", 1.6, val=0.82, sat=0.85, macro=0.05, rough=(0.2, 0.6), spec=0.5)
 plain("skirting", (0.16, 0.12, 0.085), 0.45, noise=0.08, scale=8)
 plain("felt", (0.045, 0.043, 0.040), 0.95, noise=0.05, scale=30)
+plain("poster_a", (0.045, 0.21, 0.24), 0.5)
+plain("poster_b", (0.60, 0.20, 0.050), 0.5)
 plain("screen", (0.010, 0.010, 0.011), 0.12)
 plain("lift_steel", (0.55, 0.55, 0.54), 0.34, 1.0, noise=0.08, scale=5)
 bl.glow("panel_light", (1.0, 0.86, 0.68), 9.0)
@@ -69,11 +71,12 @@ def build(coll):
     M = L.MAT
     b = MB(400)
     inside = lambda x, y: M["x0"] < x < M["x1"] and M["y0"] < y < M["y1"]                                 # noqa: E731
-    ground.holes(b, [x0, M["x0"], M["x1"], x1], [y0, M["y0"], M["y1"], y1], inside, "terrazzo", z)
-    p = np.array([(L.X_WALL, P["y0"], z), (x0, P["y0"], z), (x0, P["y1"], z), (L.X_WALL, P["y1"], z)])
+    ground.holes(b, [x0, M["x0"], M["x1"], x1 - 0.001], [y0 + 0.001, M["y0"], M["y1"], y1 - 0.001], inside, "terrazzo", z)
+    p = np.array([(L.X_WALL + 0.001, P["y0"] + 0.001, z), (x0, P["y0"] + 0.001, z), (x0, P["y1"] - 0.001, z), (L.X_WALL + 0.001, P["y1"] - 0.001, z)])
     b.quad(p, "terrazzo", p[:, :2], uvoff=False)
     b.obj("lobby_floor", coll)
     b = MB(401)
+    M = dict(x0=M["x0"] + 0.0006, x1=M["x1"] - 0.0006, y0=M["y0"] + 0.0006, y1=M["y1"] - 0.0006)
     t = 0.004                                                # brass frame, ribbed mat, all flush
     for q in ((M["x0"], M["x0"] + t, M["y0"], M["y1"]), (M["x1"] - t, M["x1"], M["y0"], M["y1"]), (M["x0"] + t, M["x1"] - t, M["y0"], M["y0"] + t), (M["x0"] + t, M["x1"] - t, M["y1"] - t, M["y1"])):
         b.quad([(q[0], q[2], z), (q[1], q[2], z), (q[1], q[3], z), (q[0], q[3], z)], "brass")
@@ -85,6 +88,7 @@ def build(coll):
     b.obj("lobby_mat", coll)
     # shell
     b = MB(402)
+    z += 0.0007
     W = town.Face(b, (x0, y0, 0), (1.0, 0, 0))               # inside of the front wall: a = y - y0
     W.wall(0, y1 - y0, z, z + h, [(P["y0"] - y0, P["y1"] - y0, z, z + P["h"])], "lobby_wall")
     N = town.Face(b, (x0, y1, 0), (0, -1.0, 0))              # a = x - x0
@@ -97,6 +101,7 @@ def build(coll):
     for F, a0, a1 in ((W, 0.0, P["y0"] - y0 - 0.001), (W, P["y1"] - y0 + 0.001, y1 - y0), (N, 0.013, x1 - x0 - 0.013), (S, 0.013, x1 - x0 - 0.013)):
         F.box(a0, a1, z + 0.0005, z + 0.10, 0.0002, 0.012, "skirting", r=0.003)
     b.obj("lobby_shell", coll)
+    z -= 0.0007
     # timber slats behind the desk, lift beside them
     b = MB(403)
     E.b = b
@@ -185,8 +190,8 @@ def build(coll):
     # pictures, posters, clock on the north wall
     b = MB(409)
     N.b = b
-    poster(N, 1.25, z + 1.15, 0.60, 0.85, "LESEABEND", "Freitag 19 Uhr  Eintritt frei", "enamel")
-    poster(N, 2.05, z + 1.15, 0.60, 0.85, "KINDERBUCH", "Neue Bücher im Herbst", "awning_red")
+    poster(N, 1.25, z + 1.15, 0.60, 0.85, "LESEABEND", "Freitag 19 Uhr  Eintritt frei", "poster_a")
+    poster(N, 2.05, z + 1.15, 0.60, 0.85, "KINDERBUCH", "Neue Bücher im Herbst", "poster_b")
     b.obj("posters", coll)
     q = bl.gltf("hanging_picture_frame_01")
     o = next(iter(q.values()))

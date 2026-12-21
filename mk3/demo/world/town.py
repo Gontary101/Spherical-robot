@@ -6,6 +6,7 @@ import numpy as np
 
 import bl
 import layout as L
+import units  # noqa: F401  (its materials)
 from bl import MATS, MB, Nodes, pbr, plain, unit
 
 UP = np.array([0, 0, 1.0])
@@ -119,9 +120,9 @@ class Face:
                 self.quad(p, q, s, t, 0.0, low if low and t <= zlow + 1e-6 else m)
             del run
 
-    def reveal(self, a0, a1, z0, z1, d, m):
+    def reveal(self, a0, a1, z0, z1, d, m, floor=True):
         P = self.P
-        for q in (((a0, z0), (a0, z1)), ((a1, z1), (a1, z0)), ((a1, z0), (a0, z0)), ((a0, z1), (a1, z1))):
+        for q in (((a0, z0), (a0, z1)), ((a1, z1), (a1, z0)), ((a0, z1), (a1, z1))) + ((((a1, z0), (a0, z0)),) if floor else ()):
             (a, s), (c, t) = q
             v = [P(a, s, 0), P(a, s, -d), P(c, t, -d), P(c, t, 0)]
             ln = abs(a - c) + abs(s - t)
@@ -195,7 +196,8 @@ class Face:
             for zz, hh in ((z + 0.18, 0.62), (z + 0.92, (h - 0.42) - 1.10)):
                 self.box(p + 0.12, p + q - 0.12, zz, zz + hh, -0.1495, -0.132, m, r=0.010)
         self.b.rev([(0.011, 0), (0.011, 0.045), (0.028, 0.055), (0.030, 0.07), (0.022, 0.085), (0.0001, 0.088)], "brass", 20, c=self.P(a + 0.07 if q < w else a1 - 0.09, z + 1.05, -0.1495), R=np.stack([self.u, UP, self.n], 1) @ np.diag([1, 1, 1.0]))
-        self.box(a0 - 0.02, a1 + 0.02, z - 0.16, z + 0.010, -0.21, 0.16, "plinth", r=0.010)
+        self.box(a0 - 0.02, a1 + 0.02, z - 0.1592, z + 0.010, 0.002, 0.18, "plinth", r=0.010)
+        self.box(a0 + 0.001, a1 - 0.001, z - 0.02, z + 0.010, -0.21, 0.001, "plinth", r=0.002)
         for p, e in ((a0 - 0.16, a0 - 0.001), (a1 + 0.001, a1 + 0.16)):
             self.box(p, e, z + 0.011, z1, 0.001, 0.045, frame, r=0.006)
         self.box(a0 - 0.16, a1 + 0.16, z1 + 0.001, z1 + 0.20, 0.001, 0.055, frame, r=0.006)
@@ -273,7 +275,7 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
     F.quad(da - 0.36, da + 0.36, z + 0.40, z + 2.05, -0.067, "pane")
     F.quad(da - 0.439, da + 0.439, z + 2.12, z + h - 0.42, -0.067, "pane")
     F.b.tube([F.P(da + 0.33, z + 0.95, -0.02), F.P(da + 0.33, z + 1.30, -0.02)], 0.012, "brass", 10)
-    F.box(a0, a1, z - 0.14, z + 0.004, -0.12, 0.05, "plinth", r=0.008)
+    F.box(a0 + 0.001, a1 - 0.001, z - 0.05, z + 0.004, -0.12, -0.002, "plinth", r=0.003)
     # the room: back wall, floor, ceiling, shelves
     D = 2.4
     z1 = z + h - 0.3
@@ -440,7 +442,7 @@ def main_front(coll):
     # portal: stone jambs, bronze frame, panes; the way through is y -1.2 +- 0.5
     q0, q1 = A(P["y1"]), A(P["y0"])                          # left and right as seen from the square
     zt = z + P["h"]
-    F.reveal(q0, q1, z, zt, 0.25, "trim")
+    F.reveal(q0, q1, z + 0.0006, zt, 0.2485, "trim", False)
     for p, q in ((q0 - 0.24, q0 - 0.001), (q1 + 0.001, q1 + 0.24)):
         F.box(p, q, z + 0.001, zt + 0.0, 0.001, 0.022, "trim", r=0.006)
     F.box(q0 - 0.24, q1 + 0.24, zt + 0.001, zt + 0.40, 0.001, 0.028, "trim", r=0.006)
@@ -487,8 +489,17 @@ def cafe_front(coll):
     b = MB(520)
     r = np.random.default_rng(52)
     n = (0, 1.0, 0)                                           # south side of the square, looking north
-    F, H = house(b, (22.4, L.Y_S), n, 8.86, L.Z2, "salmon", r, floors=3, gf=3.75, fh=3.05, shop="CAFÉ AM PLATZ", style=6, awning="awning_red", depth=11.0, side=(0, 1), zfoot=0.0)
+    F, H = house(b, (19.45, L.Y_S), n, 5.92, L.Z2, "salmon", r, floors=3, gf=3.75, fh=3.05, shop="CAFÉ AM PLATZ", style=6, awning="awning_red", depth=11.0, side=(0, 1), zfoot=0.0)
     b.obj("house_cafe", coll)
+    b = MB(522)                                               # piers in the corners of the square, where the cornices of the main building end; wall of the yard
+    b.abox(19.475, 19.985, L.Y_N + 0.03, L.Y_N + 1.0, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_sage", r=0.01)
+    b.obj("house_pier_n", coll)
+    b = MB(523)
+    b.abox(19.475, 19.985, L.Y_S - 1.0, L.Y_S - 0.03, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_salmon", r=0.01)
+    b.obj("house_pier_s", coll)
+    b = MB(524)
+    b.abox(13.56, 13.80, L.Y_S - 11.49, L.Y_S - 11.03, L.Z1 + 0.0006, 3.2, "wall_old", r=0.01)
+    b.obj("house_yard_wall", coll)
 
 
 def build(coll):
@@ -496,17 +507,16 @@ def build(coll):
     main_front(coll)
     Y, X = L.Y_N, L.X_NSIDE
     # north side of the square, a = towards +x is left to right seen from the south: n = (0,-1,0), u = (1,0,0)
-    row("house_n", coll, (X, Y), (0, -1.0, 0), (9.2, 8.4, 9.8), L.Z2, r, 1, depth=11.0, per={0: dict(tone="cream", floors=3, gf=3.7, shop="BUCHHANDLUNG", style=5, zfoot=-0.2, side=(1, 0)), 1: dict(tone="sage", floors=4, style=1), 2: dict(tone="sand", floors=3, style=3)})
+    row("house_n", coll, (X, Y), (0, -1.0, 0), (5.9, 4.95), L.Z2, r, 1, depth=10.5, per={0: dict(tone="cream", floors=3, gf=3.7, shop="BUCHHANDLUNG", style=5, zfoot=-0.2, side=(1, 0)), 1: dict(tone="sage", floors=4, style=1)})
     # south side: cafe house from the corner x = 13.5
     cafe_front(coll)
-    b = MB(521)
-    house(b, (30.0, L.Y_S), (0, 1.0, 0), 7.58, L.Z2, "white", np.random.default_rng(9), floors=3, gf=3.6, style=1, depth=11.0)
-    b.obj("house_s1", coll)
     # east side of the street, north and south of the square: n = (-1,0,0), a runs towards -y
     row("house_ne", coll, (X, 47.0), (-1.0, 0, 0), (8.0, 7.6, 7.38), L.Z1, r, 2, depth=10.0)
     row("house_se", coll, (X, L.Y_S - 11.5), (-1.0, 0, 0), (7.8, 7.6, 7.5), L.Z1, r, 3, depth=12.0, per={0: dict(side=(1, 0))})
     # west side of the street: n = (1,0,0), a runs towards +y
     row("house_w", coll, (L.X_WEST, -3.5), (1.0, 0, 0), (8.6, 7.4, 9.2, 8.0, 8.8, 8.4), L.Z1, r, 4, depth=9.0, per={0: dict(tone="ochre", floors=3, style=1, side=(1, 0)), 1: dict(tone="white", shop="BÄCKEREI", style=1, awning="awning_red"), 2: dict(tone="rose", style=2), 3: dict(style=8)})
+    # beyond the park
+    row("house_park", coll, (-34.0, -48.0), (1.0, 0, 0), (9.0, 8.2, 9.6, 8.6, 9.4, 8.4), L.Z1, r, 7, depth=9.0)
     # street ends
     row("house_ne_end", coll, (L.X_WEST - 1, 47.0), (0, -1.0, 0), (8.0, 8.1), 0.0, r, 5, depth=10.0)
     row("house_se_end", coll, (X + 1, -47.0), (0, 1.0, 0), (8.2, 8.4, 9.0), 0.0, r, 6, depth=10.0)

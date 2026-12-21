@@ -52,7 +52,7 @@ Budget: whole robot <= 32 kg, <= US$ 5000 in parts, centre of mass 40 mm below t
   clutch bearings (CSK8, 608 envelope): they roll forward and lock backward. Rear tip: two ~80 mm omni-wheels at y = -46, +20,
   load >= 15 kg each, free. Same arm part for both if possible.
 - Hard stops at STOW and MIN angles (rubber), a stow latch if gravity / friction does not hold it, cable-free.
-- Travel MIN_DEG -75 ... STOW 154.4 deg from +x (front; rear mirrored). The arms cross while unfolding, front one leading.
+- Travel MIN_DEG -90 ... STOW 154.4 deg from +x (front; rear mirrored). The arms cross while unfolding, front one leading.
 - `sweep.py`: clearance over the whole travel against everything stationary, wheels and each other.
 
 ## body.py (bodies base, mast)

@@ -116,10 +116,12 @@ async function use(name) {
 }
 const A = new THREE.Vector3(), B = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
 function bodyAt(rec, b, f, pos, quat) { const n = rec.t.length, i = Math.min(n - 1, Math.max(0, Math.floor(f))), j = Math.min(n - 1, i + 1), u = Math.min(1, Math.max(0, f - i)), L = rec.bodies[b];
-  A.fromArray(L, 7 * i); B.fromArray(L, 7 * j); pos.lerpVectors(A, B, u); qa.set(L[7 * i + 4], L[7 * i + 5], L[7 * i + 6], L[7 * i + 3]); qb.set(L[7 * j + 4], L[7 * j + 5], L[7 * j + 6], L[7 * j + 3]); quat.slerpQuaternions(qa, qb, u); return pos; }
+  A.fromArray(L, 7 * i); B.fromArray(L, 7 * j); pos.lerpVectors(A, B, u); qa.set(L[7 * i + 4], L[7 * i + 5], L[7 * i + 6], L[7 * i + 3]); qb.set(L[7 * j + 4], L[7 * j + 5], L[7 * j + 6], L[7 * j + 3]); quat.slerpQuaternions(qa, qb, u);
+  if (rec.shift) { const [x, y, z, a] = rec.shift; pos.sub(A.set(x, y, z)); qa.setFromAxisAngle(B.set(0, 0, 1), -a); pos.applyQuaternion(qa); quat.premultiply(qa); } return pos; }
 const near = (rec, a, f) => a[Math.min(a.length - 1, Math.max(0, Math.round(f)))];
 const latest = (L, f) => { let v = null; for (const [k, x] of L) { if (k <= f) v = x; else break; } return v; };
 function play(rec, f, o) {
+  rec.shift = o.shift; rec.crowd.forEach(p => p.visible = !o.shift);                             // studio: the robot as recorded, moved to the origin
   for (const b in robot.bodies) { const g = robot.bodies[b]; if (b === 'mast') { bodyAt(rec, 'base', f, g.position, g.quaternion); g.position.add(new THREE.Vector3(0, 0, near(rec, rec.mast, f)).applyQuaternion(g.quaternion)); } else if (rec.bodies[b]) bodyAt(rec, b, f, g.position, g.quaternion); }
   for (const b in rec.loose) { const L = rec.dyn[b], g = rec.loose[b], k = 7 * Math.min(L.length / 7 - 1, Math.max(0, Math.round(f))); g.position.set(L[k], L[k + 1], L[k + 2]); g.quaternion.set(L[k + 4], L[k + 5], L[k + 6], L[k + 3]); }
   const n = rec.people.length, i = Math.min(n - 1, Math.max(0, Math.floor(f))), j = Math.min(n - 1, i + 1), u = f - i;

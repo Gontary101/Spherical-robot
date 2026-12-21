@@ -34,6 +34,8 @@ LOOK = {
     "orange":      dict(c=(.80, .14, .010), m=0, r=.42, grain=(.0003, .00001), dust=.10),
     "red":         dict(c=(.52, .012, .010), m=0, r=.35, dust=.06),
     "pcb":         dict(c=(.006, .075, .035), m=0, r=.40, coat=.7, pcb=True),
+    "cap":         dict(c=(.010, .0105, .0115), m=0, r=.20, spec=.5, smudge=.07, dust=.07, grain=(.0006, .000003)),     # thermoformed smoked polycarbonate
+    "foam":        dict(c=(.045, .046, .05), m=0, r=.85, grain=(.0022, .00012), dust=.05),                             # expanded polypropylene
     "glass":       dict(c=(.004, .005, .008), m=0, r=.035, film=430, bevel=0),
     "led":         dict(c=(1, .78, .50), m=0, r=.35, glow=9.0, bevel=0),
     "polycarb":    dict(c=(.96, .97, .98), m=0, r=.03, clear=True, bevel=0),
@@ -177,14 +179,18 @@ def load(folder, col, _=None):
         W = np.array(o.matrix_world); me = o.data; co = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", co); co = (co.reshape(-1, 3) @ W[:3, :3].T + W[:3, 3]) @ C.T
         no = np.empty(3 * len(me.loops)); me.loops.foreach_get("normal", no) if hasattr(me.loops[0], "normal") else None
         me.vertices.foreach_set("co", co.ravel()); o.parent = None; o.matrix_world = Matrix(); old |= {s.material for s in o.material_slots if s.material}
-        if me.has_custom_normals: me.normals_split_custom_set((no.reshape(-1, 3) @ W[:3, :3].T @ C.T).tolist())
+        if me.has_custom_normals:
+            no = no.reshape(-1, 3) @ W[:3, :3].T @ C.T
+            if meta[n]["look"] == "cap":                          # a true sphere: reflections must not show the triangles
+                vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); r = co[vi]; r = r / np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-9); d = (no * r).sum(1); no = np.where((abs(d) > .97)[:, None], np.sign(d)[:, None] * r, no)
+            me.normals_split_custom_set(no.tolist())
         me.materials.clear(); me.materials.append(material(meta[n]["look"], n)); me.update(); parts[n] = o; o.name = n
         for c in list(o.users_collection): c.objects.unlink(o)
         col.objects.link(o)
     for o in new:
         if o.name not in parts and o not in parts.values(): bpy.data.objects.remove(o)
     for m in old: m.users == 0 and bpy.data.materials.remove(m)
-    if not any(meta[n]["body"].startswith("wheel") and max(o.dimensions) > .4 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
+    if not any(meta[n]["body"].startswith("wheel") and np.linalg.norm([max(abs(c[i]) for c in o.bound_box) for i in (0, 2)]) > .27 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
     for n, o in parts.items():
         if meta[n]["look"] == "rubber": crown(o)
     return {n: meta[n] for n in parts}, parts

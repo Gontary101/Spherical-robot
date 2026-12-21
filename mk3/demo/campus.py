@@ -132,9 +132,17 @@ def geoms(loose=False):
     box("square_c", X_STAIR + run, E, RAMP["y0"], RAMP["y1"], Z1, Z2 - 0.012, "paving2")
     box("square_s", X_SQ, L.X_DRAIN[0], L.Y_S, ya, Z1, Z2, "paving2")
     box("square_n", X_SQ, L.X_DRAIN[0], yb, L.Y_N, Z1, Z2, "paving2")
+    rows = sorted({round(q["x"], 4) for q in sq if q["lx"] > 0.5})
+    for i, xc in enumerate(rows):                         # level ground up to the first and from the last single stone of every row
+        r = [q for q in sq if abs(q["x"] - xc) < 0.01]
+        a, b = min(q["y"] - q["ly"] / 2 for q in r), max(q["y"] + q["ly"] / 2 for q in r)
+        if a - ya > 0.01:
+            box(f"square_s{i}", xc - r[0]["lx"] / 2, xc + r[0]["lx"] / 2, ya, a, Z1, Z2, "paving2")
+        if yb - b > 0.01:
+            box(f"square_n{i}", xc - r[0]["lx"] / 2, xc + r[0]["lx"] / 2, b, yb, Z1, Z2, "paving2")
     box("square_d", L.X_DRAIN[0], L.X_DRAIN[1], L.Y_S, L.Y_N, Z2 - 0.2, Z2 - 0.003, "steel_dark")    # drain channel, grating 3 mm low
     box("square_t", L.X_THR, E, L.Y_S, L.Y_N, Z2 - 0.2, Z2, "granite")                             # threshold stones and lobby floor
-    for i, (c, d) in enumerate(((L.Y_S, y0), (y1, RAMP["y0"] - 0.06), (RAMP["y1"] + 0.06, L.Y_N))):
+    for i, (c, d) in enumerate(((L.Y_S, y0), (y1, RAMP["y0"] - L.RWALL), (RAMP["y1"] + L.RWALL, L.Y_N))):
         box(f"square_e{i}", X_SQ, L.X_NOSE, c, d, Z2 - 0.2, Z2, "paving2")
     a = math.radians(RAMP["deg"])
     t, ln = 0.30, (Z2 - Z1) / math.sin(a)
@@ -163,7 +171,8 @@ def geoms(loose=False):
             cap(f"rail{i}{j}", p, q, L.RAIL_R, "steel")
         for j, (x, y, za, zb) in enumerate(r["posts"]):
             cyl(f"railpost{i}{j}", x, y, za, zb, 0.018, "steel")
-            cyl(f"railfoot{i}{j}", x, y, za, za + 0.006, 0.045, "steel")
+            a = -s if len(r["posts"]) == 3 and j == 0 else 0.0                                                # the first foot lies on the sloping coping
+            add(f"railfoot{i}{j}", "cylinder", [0.045, 0.003], [x - 0.003 * math.sin(-a), y, za + 0.003 * math.cos(a)], "steel", pitch=a)
     # ---- street furniture
     for i, (x, y) in enumerate(L.BOLLARDS):
         cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
@@ -192,22 +201,50 @@ def geoms(loose=False):
     H, B = Z2 + 11.4, L.LOBBY
     for n, xa, xb, c, d, za, h in L.BLOCKS:
         box(n, xa + (0.25 if n.startswith("block_main") else 0.0), xb, c, d, za, za + h, "facade")
-    box("facade_a", X_WALL, X_WALL + 0.25, L.Y_S, y0, Z2, H, "facade")
-    box("facade_b", X_WALL, X_WALL + 0.25, y1, L.Y_N, Z2, H, "facade")
-    box("lintel", X_WALL, X_WALL + 0.25, y0, y1, Z2 + DOOR["h"], H, "facade")
-    for n, c, d, h in (("frame_a", y0 - 0.05, y0, DOOR["h"]), ("frame_b", y1, y1 + 0.05, DOOR["h"])):
-        box(n, X_WALL - 0.03, X_WALL + 0.28, c, d, Z2, Z2 + h, "orange", False)
+    P, F0, F1 = L.PORTAL, X_WALL + 0.04, X_WALL + 0.14       # stone front, glazed entrance set back in it (bronze frame 40 .. 140 mm behind the front)
+    zt, zh = Z2 + P["h"], Z2 + DOOR["h"]
+    box("facade_a", X_WALL, X_WALL + 0.25, L.Y_S, P["y0"], Z2, H, "facade")
+    box("facade_b", X_WALL, X_WALL + 0.25, P["y1"], L.Y_N, Z2, H, "facade")
+    box("facade_t", X_WALL, X_WALL + 0.25, P["y0"], P["y1"], zt, H, "facade")
+    box("frame_a", F0, F1, y0 - 0.05, y0, Z2, zt, "steel_dark")
+    box("frame_b", F0, F1, y1, y1 + 0.05, Z2, zt, "steel_dark")
+    box("lintel", F0, F1, y0, y1, zh, zt, "steel_dark")
+    for n, c, d in (("side_a", P["y0"], y0 - 0.05), ("side_b", y1 + 0.05, P["y1"])):                           # panes between posts and rails
+        m_ = (c + d) / 2 + (0.025 if n == "side_a" else -0.025)
+        box(n, X_WALL + 0.085, X_WALL + 0.095, c, d, Z2, zt, "glass")
+        box(n + "_s", F0, F1, c, d, Z2, Z2 + 0.12, "steel_dark")
+        box(n + "_r", F0, F1, c, d, zh, zh + 0.08, "steel_dark")
+        box(n + "_m", F0, F1, m_ - 0.02, m_ + 0.02, Z2, zh, "steel_dark")
+        e = c if n == "side_a" else d - 0.05
+        box(n + "_p", F0, F1, e, e + 0.05, Z2, zt, "steel_dark")
+    box("jamb_a", X_WALL - 0.022, X_WALL, P["y0"] - 0.24, P["y0"], Z2, zt, "facade")
+    box("jamb_b", X_WALL - 0.022, X_WALL, P["y1"], P["y1"] + 0.24, Z2, zt, "facade")
+    for i in range(-4, 6):                                 # window sills
+        y = -1.2 + 2.6 * i
+        if y < P["y0"] - 1.2 or y > P["y1"] + 1.2:
+            box(f"sill{i + 4}", X_WALL - 0.065, X_WALL, y - 0.70, y + 0.70, Z2 + 0.895, Z2 + 0.949, "facade")
     box("lobby_l", B["x0"], B["x1"], B["y0"] - 0.15, B["y0"], Z2, Z2 + B["h"], "facade")
     box("lobby_r", B["x0"], B["x1"], B["y1"], B["y1"] + 0.15, Z2, Z2 + B["h"], "facade")
     box("lobby_e", B["x1"], B["x1"] + 0.15, B["y0"], B["y1"], Z2, Z2 + B["h"], "facade")
     box("lobby_c", B["x0"], B["x1"], B["y0"], B["y1"], Z2 + B["h"], Z2 + B["h"] + 0.2, "facade")
+    box("lobby_slats", B["x1"] - 0.042, B["x1"], B["y0"] + 0.02, B["y1"] - 2.85, Z2 + 0.02, Z2 + 2.72, "wood")
+    box("lift", B["x1"] - 0.045, B["x1"], 0.76, 1.94, Z2, Z2 + 2.26, "steel")
+    Q = L.SHELF
+    box("bookshelf", Q["x0"], Q["x1"], B["y0"] + 0.013, B["y0"] + Q["d"], Z2, Z2 + Q["h"], "wood")
     D = L.DESK
-    box("desk", D["x0"], D["x1"], D["y0"], D["y1"], Z2, Z2 + D["h"], "wood")
+    box("desk_top", D["x0"], D["x1"], D["y0"], D["y1"], Z2 + D["h"] - 0.04, Z2 + D["h"], "wood")
+    box("desk", D["x0"] + 0.015, D["x1"] - 0.015, D["y0"] + 0.015, D["y1"] - 0.015, Z2 + 0.08, Z2 + D["h"] - 0.04, "wood")
+    box("desk_foot", D["x0"] + 0.045, D["x1"] - 0.02, D["y0"] + 0.045, D["y1"] - 0.045, Z2, Z2 + 0.08, "wood")
     D = L.DOOR_LEAF
     q = _q(yaw=math.radians(D["open"] - 90))
     w = _turn(q, (D["w"] / 2, 0, D["h"] / 2 + 0.008))
     add("door_leaf", "box", [D["w"] / 2, D["t"] / 2, D["h"] / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "glass", quat=q, dyn=True, body="door_leaf", obj="door_leaf",
         mass=D["mass"], kind="door", body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
+    A = L.HANDLE
+    for i, e in enumerate((-1, 1)):
+        w = _turn(q, (D["w"] - 0.04, e * A["d"], (A["z0"] + A["z1"]) / 2))
+        add(f"door_handle{i}", "cylinder", [A["r"], (A["z1"] - A["z0"]) / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "steel", quat=q, dyn=True, body="door_leaf", obj="door_leaf", mass=0.6, kind="door",
+            body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
     return G
 
 
@@ -245,7 +282,7 @@ def xml(G, mu=0.8):
             f = L.FRICTION.get(g0["kind"], 0.5)
             fr = f'friction="{f} 0.01 0.0015" condim="6"' if ball else f'friction="{f}" condim="3"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.004 1"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.004 1" margin="0.0004"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -285,7 +322,7 @@ def settle(t=2.5):
         d.qvel[:] *= 0.98
     move = {q: float(np.linalg.norm(d.body(q).xpos[:2] - m.body(q).pos[:2])) for q in names}
     far = {q: round(v, 3) for q, v in move.items() if v > 0.02}
-    json.dump({q: [[round(float(c), 5) for c in d.body(q).xpos], [round(float(c), 6) for c in d.body(q).xquat]] for q in names}, open(L.SETTLED, "w"), indent=0)
+    json.dump({q: [[round(float(c), 6) for c in d.body(q).xpos], [round(float(c), 6) for c in d.body(q).xquat]] for q in names}, open(L.SETTLED, "w"), indent=0)
     print("largest speed left", float(abs(d.qvel).max()), "moved more than 20 mm:", far)
 
 

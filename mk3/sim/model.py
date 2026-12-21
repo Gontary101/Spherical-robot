@@ -59,14 +59,18 @@ def wheel_mesh_vertices(side, n=128):
 
 
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
-              pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0)):
+              pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0):
+    """payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
     M = masses if masses is not None else (load_masses() or None)
+
+    def _inertial(m, com, I, f=globals()["_inertial"]):
+        return f(m * scale, com, np.array(I, float) * scale)
     px, pz, L, tr = S.PIVOT_X * MM, S.PIVOT_Z * MM, S.ARM_L * MM, S.TIP_R * MM
     ya = (S.ARM_Y[0] + S.ARM_Y[1]) / 2 * MM
     st = math.radians(S.STOW_DEG)
     if M is None:
         b, w, a, t = EST["base"], EST["wheelL"], EST["armF"], EST["tip"]
-        base_in = _inertial(b["mass"], b["com"], b["I"])
+        base_in = _inertial(b["mass"], np.add(b["com"], com_shift), b["I"])
         wl_in = _inertial(w["mass"], w["com"], w["I"])
         wr_in = _inertial(w["mass"], [w["com"][0], -w["com"][1], w["com"][2]], w["I"])
 
@@ -77,7 +81,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
         aF, aR = arm_in(1), arm_in(-1)
         tip_in = _inertial(t["mass"], [0, 0, 0], [4e-4, 1.8e-4, 4e-4])
     else:
-        g = lambda k: _inertial(M[k]["mass"], M[k]["com"], M[k]["I"])
+        g = lambda k: _inertial(M[k]["mass"], np.add(M[k]["com"], com_shift if k == "base" else 0.0), M[k]["I"])
         base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
     tx, tz = L * math.cos(st), L * math.sin(st)
     lo, hi = 0.0, math.radians(S.STOW_DEG - S.MIN_DEG)
@@ -96,7 +100,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
             tip_joint = f'<joint name="tip{name}" type="hinge" axis="0 1 0" damping="0.0005" frictionloss="0.01"/>'
             shape, size = "ellipsoid", f"{tr:.4f} 0.0120 {tr:.4f}"
         else:
-            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR"]["mass"]) / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
+            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR"]["mass"]) * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
             return f"""
       <body name="arm{name}" pos="{s * px:.5f} {y:.5f} {pz:.5f}">
         {inert}
@@ -139,7 +143,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
       <freejoint name="root"/>
       {base_in}
       <geom name="belly" type="box" pos="0 0 {(S.BELLY_Z / 2 - 30) * MM:.4f}" size="0.183 0.045 {(-S.BELLY_Z / 2 - 30) * MM:.4f}" rgba="0.75 0.77 0.8 1" friction="0.3"/>
-      <geom name="core" type="cylinder" zaxis="0 1 0" size="0.225 0.034" rgba="0.6 0.62 0.66 1" friction="0.3"/>
+      <geom name="core" type="cylinder" zaxis="0 1 0" size="{(S.BELT_R - 1) * MM:.4f} 0.060" rgba="0.6 0.62 0.66 1" friction="0.3"/>
       <site name="imu" pos="0 0 0"/>
       {pay}
       {visual}
@@ -197,6 +201,9 @@ class Robot:
         self.tau = np.zeros(4)
         self.energy = 0.0                         # electrical, J (copper loss + mechanical power, no regeneration credit)
         self.vbus = S.VBUS
+        self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
+        for n, g in self.gid.items():
+            self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 2
 
     def q(self, n):
         return float(self.d.qpos[self.jq[n]])
@@ -249,6 +256,24 @@ class Robot:
                 w = c.frame.reshape(3, 3).T @ f[:3]
                 F += abs(w[2])
         return F
+
+
+    def depth(self):
+        """Deepest penetration of tyres, tips and body (with the arms) into whatever they touch now (m)."""
+        out, c = np.zeros(3), self.d.contact
+        if self.d.ncon:
+            k = self.part[c.geom].max(1)
+            for i in (0, 1, 2):
+                out[i] = max(0.0, -c.dist[k == i].min(initial=0.0))
+        return out
+
+    def tip_gap(self):
+        """Distance between the axles of the two tips in the arms' plane (m). Their wheels interleave across the robot, so what must
+        never touch is one tip's axle and the other one's wheel: keep it above the wheel's radius plus the axle's."""
+        a, b = self.d.xpos[self.bid["tipF"]], self.d.xpos[self.bid["tipR"]]
+        R = self.d.xmat[self.bid["base"]].reshape(3, 3)
+        e = R.T @ (a - b)
+        return float(math.hypot(e[0], e[2]))
 
 
 class Sensors:

@@ -21,7 +21,7 @@ import layout as L  # noqa: E402
 
 OUT = os.path.join(bl.HERE, "out")
 HDRI = os.path.join(bl.ASSETS, "hdri", "san_giuseppe_bridge_2k.hdr")
-ALL = ("ground", "things", "street_things", "green", "town", "lobby", "litter", "studio")
+ALL = ("ground", "town", "lobby", "things", "street_things", "green", "litter", "studio")
 
 
 def collection(name):
@@ -61,7 +61,21 @@ def sky():
     mp.inputs["Rotation"].default_value = (0, 0, az - want)
     vm.operation = "MINIMUM"
     vm.inputs[1].default_value = (cap,) * 3
-    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (vm.outputs[0], bg.inputs[0]), (bg.outputs[0], out.inputs[0])):
+    # what the camera sees of the sky is taken from above the roofs of the scan: elevation 0 .. 90 deg -> 40 .. 90 deg
+    sep, cmb, z1, mx, lp, z2, en2, vm2, sel = (new(k) for k in ("ShaderNodeSeparateXYZ", "ShaderNodeCombineXYZ", "ShaderNodeMath", "ShaderNodeMath", "ShaderNodeLightPath", "ShaderNodeMath", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeMix"))
+    en2.image = im
+    vm2.operation = "MINIMUM"
+    vm2.inputs[1].default_value = (cap,) * 3
+    z1.operation, z2.operation = "MAXIMUM", "MULTIPLY_ADD"
+    z1.inputs[1].default_value = 0.0
+    z2.inputs[1].default_value, z2.inputs[2].default_value = 0.9, 0.84       # direction (x, y, 0.84 + 0.9 z), the texture node normalises it
+    mx.operation = "MULTIPLY"
+    sel.data_type = "RGBA"
+    for a, b in ((mp.outputs[0], sep.inputs[0]), (sep.outputs[0], cmb.inputs[0]), (sep.outputs[1], cmb.inputs[1]), (sep.outputs[2], z1.inputs[0]), (z1.outputs[0], z2.inputs[0]), (z2.outputs[0], cmb.inputs[2]),
+                 (cmb.outputs[0], en2.inputs[0]), (en2.outputs[0], vm2.inputs[0]), (lp.outputs["Is Camera Ray"], sel.inputs["Factor"]), (vm.outputs[0], sel.inputs[6]), (vm2.outputs[0], sel.inputs[7]), (sel.outputs[2], bg.inputs[0])):
+        t.links.new(a, b)
+    t.nodes.remove(mx)
+    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (bg.outputs[0], out.inputs[0])):
         t.links.new(a, b)
     W.cycles.sampling_method = "MANUAL"
     W.cycles.sample_map_resolution = 1024
@@ -79,7 +93,7 @@ def sky():
     return o
 
 
-SUN_GAIN = 1.0
+SUN_GAIN = 1.6                                              # the scan clips part of the disc; sun to sky as on a clear day
 
 
 def settings():
@@ -110,7 +124,7 @@ def settings():
     s.unit_settings.system = "METRIC"
 
 
-EXPOSURE = 0.0
+EXPOSURE = 0.15
 
 
 def cam(name, loc, at, f=35.0, coll=None, fstop=None, focus=None):
@@ -156,6 +170,31 @@ def things(coll):
         coll.objects.link(o)
 
 
+def set_down(names, ground):
+    """Static things: shift by the last tenths of a millimetre so that the visible feet touch the visible stones (gap 0.2 mm)."""
+    from street_things import clearance, tree_of
+    T = tree_of([bpy.data.objects[n] for n in ground if n in bpy.data.objects])
+    worst = 0.0
+    for n in names:
+        o = bpy.data.objects.get(n)
+        if o is None:
+            continue
+        v, _ = bl.arrays(o.data)
+        import mathutils
+        M = np.array(mathutils.Matrix.LocRotScale(o.location, o.rotation_quaternion, o.scale))
+        w = v @ M[:3, :3].T + M[:3, 3]
+        w = w[w[:, 2] < w[:, 2].min() + 0.012]
+        if len(w) > 6000:
+            w = w[np.argsort(w[:, 2])[:6000]]
+        d = clearance(w, T) - 2e-4
+        if abs(d) < 0.02:
+            o.location.z -= d
+            worst = max(worst, abs(d))
+        else:
+            print("  not set down:", n, round(d * 1e3, 1), "mm")
+    print("  set down %d things, largest shift %.2f mm" % (len(names), worst * 1e3))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default=",".join(ALL))
@@ -172,6 +211,8 @@ def main():
         t = time.time()
         if p == "things":
             things(campus)
+            import litter
+            set_down([t[0] for t in L.THINGS if not t[6]] + [f"lamp{i}" for i in range(len(L.LAMPS))], [n for n in litter.GROUND])
         else:
             importlib.import_module(p).build(studio if p == "studio" else campus)
         print(f"{p}: {time.time() - t:.1f} s, objects {len(bpy.data.objects)}", flush=True)

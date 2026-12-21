@@ -27,6 +27,8 @@ LIMIT = dict(default=.002, tread=.004, sole=.005, cloth=.012, slide=.04, float=.
 
 class Mesh:
     def __init__(self, name, group, v, tri, kind):
+        u, i = np.unique(tri, return_inverse=True) if kind == "world" else (None, None)
+        if u is not None: v, tri = v[u], i.reshape(-1, 3).astype(np.int32)
         self.name, self.group, self.v, self.tri, self.kind = name, group, v, tri, kind; self.lo, self.hi = v.min(0), v.max(0); self._t = None
 
     @property
@@ -66,6 +68,15 @@ def depth(a, b):
     return best
 
 
+def behind(pts, o):
+    """Largest distance of points behind an open surface."""
+    best = (0.0, None)
+    for p in pts[((pts > o.lo - .01) & (pts < o.hi + .01)).all(1)]:
+        loc, nor, i, d = o.tree.find_nearest(Vector(p), .15)
+        if loc is not None and d > best[0] and (Vector(p) - loc).dot(nor) < -.7 * d: best = (d, tuple(round(float(x), 3) for x in p))
+    return best
+
+
 def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; bad = []; home = {}; worst = {}
     dyn = set(act.dynamic); dg = bpy.context.evaluated_depsgraph_get(); path = [np.array(FS.pose(r["B"]["base"], r["hz"], t)[0]) for t in act.t]
@@ -76,7 +87,10 @@ def check(F, s, every, log):
         if o.type != "MESH" or o.original in dyn or (inst.is_instance and inst.parent and inst.parent.original in dyn) or o.original.hide_render: continue
         M = np.array(inst.matrix_world); bb = np.array([c[:] for c in o.bound_box]) @ M[:3, :3].T + M[:3, 3]; lo, hi = bb.min(0) - 1.2, bb.max(0) + 1.2
         if not ((path > lo) & (path < hi)).all(1).any() or any(w in o.name.lower() for w in ("leaf", "leaves", "grass", "foliage")): continue
-        m = evaluated(o, dg, "world", "world", M); m and env.append(m)
+        m = evaluated(o, dg, "world", "world", M)
+        if m:
+            c = m.v[m.tri]; near_ = ((c.max(1) > path.min(0) - 1.5) & (c.min(1) < path.max(0) + 1.5)).all(1)
+            if near_.any(): env.append(Mesh(m.name, "world", m.v, m.tri[near_], "world"))
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 
     def note(pair, d, lim, where, k):
@@ -103,7 +117,8 @@ def check(F, s, every, log):
             b = g[max(v.groups, key=lambda x: x.weight).group]
             arm[v.index] = any(w in b for w in ("Forearm", "Hand", "Finger")); trunk[v.index] = any(w in b for w in ("Pelvis", "Spine", "Thigh")); foot[v.index] = "Foot" in b or "Toe" in b
         co = np.empty(3 * n); ob.data.vertices.foreach_get("co", co); M = np.array(p["rest_world"]); rz = (co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3])[:, 2]
-        return dict(n=n, arm=arm, trunk=trunk, sole=foot & (rz < .012))
+        ob.data.calc_loop_triangles(); t = np.empty(3 * len(ob.data.loop_triangles), np.int32); ob.data.loop_triangles.foreach_get("vertices", t); t = t.reshape(-1, 3)
+        return dict(n=n, trunk_tri=t[trunk[t].all(1)], arm=arm, trunk=trunk, sole=foot & (rz < .012))
     for p in act.people:
         p["rest_world"] = p["rest_matrix"]; p["sets"] = self_sets(p)
     if act.parts:                                                # pairs of robot bodies that touch by design
@@ -128,7 +143,7 @@ def check(F, s, every, log):
                 if b.group != m.group: d, at = depth(m, b); note(f"{m.group} / {b.name}", d, LIMIT["default"], at, k) if d else None
             for e in near(m): d, at = depth(m, e); note(f"{m.group} / {e.name}", d, LIMIT["sole"], at, k) if d else None
             q_ = act.people[i]["sets"]; v0 = m.v[:q_["n"]]
-            t_ = m.tri[(m.tri < len(m.v)).all(1)]; own = Mesh("own", "", m.v, t_, "")     # hands and forearms against the own body
+            own = Mesh("own", "", v0, q_["trunk_tri"], ""); d, at = behind(v0[q_["arm"]], own); note(f"{m.group} arm / own body", d, LIMIT["cloth"], at, k)
             sole = v0[q_["sole"]]; g = L.ground(sole[:, 0], sole[:, 1]) if s["scene"] == "campus" else 0 * sole[:, 0]; h = sole[:, 2] - g
             note(f"{m.group} floats", max(0.0, float(h.min())), LIMIT["float"], tuple(np.round(sole[h.argmin()], 3)), k)
             A = act.people[i]["anim"]; hold = A["hold"][int(np.clip(round(FS.rec_time(F, s, k) * r["hz"]), 0, len(A["hold"]) - 1))]

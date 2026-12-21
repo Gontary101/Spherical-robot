@@ -19,6 +19,7 @@ Any number or vector can be keyed over the shot: {"k": [[0, a], [0.5, b], [1, c]
 import json
 import math
 import os
+import sys
 
 import numpy as np
 
@@ -26,6 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REC = os.path.join(HERE, "..", "rec")
 OUT = os.path.join(HERE, "out")
 _recs = {}
+sys.path.append(os.path.join(HERE, "..", "world"))
 
 
 def film(path=None):
@@ -50,6 +52,25 @@ def rec(name):
         r["D"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r.get("dyn", {}).items()}
         _recs[name] = r
     return _recs[name]
+
+
+def shot_rec(s):
+    """The recording of a shot. In the studio the robot stands where it was, moved as a whole to the origin and heading along x."""
+    r = rec(s["rec"])
+    if s["scene"] != "studio":
+        return r
+    if "_r" not in s:
+        p, q = pose(r["B"]["base"], r["hz"], s["from"]); yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)); g = 0.0
+        try:
+            import layout as L
+            g = float(L.ground(p[0], p[1]))
+        except Exception:
+            pass
+        c, si = math.cos(yaw), math.sin(yaw); M = np.array([[c, si, 0], [-si, c, 0], [0, 0, 1]]); a, b = math.cos(yaw / 2), -math.sin(yaw / 2); B = {}
+        for n, P in r["B"].items():
+            w, x, y, z = P[:, 3:].T; B[n] = np.c_[(P[:, :3] - [p[0], p[1], g]) @ M.T, a * w - b * z, a * x - b * y, a * y + b * x, a * z + b * w]
+        s["_r"] = dict(r, B=B, people=[[] for _ in r["people"]], D={}); s["shift"] = [float(p[0]), float(p[1]), g, yaw]
+    return s["_r"]
 
 
 def rec_time(F, s, k):
@@ -107,7 +128,7 @@ def is_static(s):
 
 def camera(F, s, k):
     """Camera at film frame k (fractional allowed) of a shot: dict(pos, R (columns right, up, back), lens, focus, fstop)."""
-    c, r = s["camera"], rec(s["rec"])
+    c, r = s["camera"], shot_rec(s)
     u = min(1.0, max(0.0, k / max(1, s["n"] - 1))); t = float(rec_time(F, s, k)); tf = k / F["fps"]
     robot = smooth_robot(r, t, c.get("lag", .35) * s["speed"] + .02)
     off = val(c.get("off", [0, 0, 0]), u)
@@ -178,7 +199,7 @@ def bake(F):
     os.makedirs(OUT, exist_ok=True); o = dict(F, shots=[])
     for s in F["shots"]:
         C = [camera(F, s, k) for k in range(s["n"])]
-        o["shots"].append(dict(s, cams=[[round(float(x), 5) for x in [*c["pos"], *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
+        o["shots"].append(dict({k: v for k, v in s.items() if k != "_r"}, cams=[[round(float(x), 5) for x in [*c["pos"], *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
     json.dump(o, open(os.path.join(OUT, "baked.json"), "w"), separators=(",", ":"))
     return o
 

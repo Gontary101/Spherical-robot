@@ -31,7 +31,7 @@ NEED, TOL = 1.0, 0.05
 OVER = {1: 1.0, -1: 1.6}                                # deg into the rubber at 120 N m (calc_arm.py)
 LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
 STAND = {1: -math.degrees(math.asin((S.R - S.TIP_R) / S.ARM_L)), -1: -math.degrees(math.asin((S.R - A.OMNI["R"]) / S.ARM_L))}       # tips on level ground
-LO, HI = S.MIN_DEG - OVER[-1], S.STOW_DEG + OVER[1]
+LO, HI = A.STOP_Q[-1] - OVER[-1], A.STOP_Q[1] + OVER[1]
 
 
 def unfold(u, end=(STAND[1], STAND[-1])):
@@ -159,7 +159,7 @@ def bodies(mods):
         W = {"outer": [], "inner": []}
         for p in parts:
             if p.body in (f"arm{t}", f"tip{t}"):
-                m = mesh(p.shape, TOL, 0.1)
+                m = mesh(p.shape, TOL, 0.3)
                 if p.name.startswith(FREE):
                     W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
                 else:
@@ -172,13 +172,13 @@ def bodies(mods):
                 if p.name == f"arm_act_{t}":                       # its output disc turns with the arm: not an obstacle
                     y0 = sd * (I.ARM_O + 15)
                     sh = sh.cut(cyl(25.95, (sd * S.PIVOT_X, y0, 0), (sd * S.PIVOT_X, sd * 40, 0)))
-            base.append(Body(p.name, *mesh(sh, TOL, 0.1)))
+            base.append(Body(p.name, *mesh(sh, TOL, 0.3)))
         elif p.body in ("wheelL", "wheelR"):
             b = p.shape.BoundingBox()
             if min(abs(b.ymin), abs(b.ymax)) < 75 or b.ymin * b.ymax < 0:
                 s_ = p.shape.intersect(box(-400, 400, -75, 75, -400, 400))           # the arms end at |y| 70
                 if s_.Volume() > 1e-3:
-                    base.append(Body(p.name, *rings(*mesh(s_, TOL, 0.1), (0, 0, 0))))
+                    base.append(Body(p.name, *rings(*mesh(s_, TOL, 0.3), (0, 0, 0))))
     return arm, base, links
 
 
@@ -193,7 +193,7 @@ def by_design(links):
 
 
 # ------------------------------------------------------------------------------------------------ branch and bound
-def minimum(f, box_, rho, budget=40000):
+def minimum(f, box_, rho, budget=20000):
     """Distance f(*angles) over a box of joint angles (deg); it changes by at most rho_i per rad of angle i.
     Proves f >= NEED -> (smallest value met, where, evaluations, True), or stops at a violation (or at the budget) -> (..., False)."""
     best, at_, n, st = 1e9, None, 0, [box_]
@@ -241,40 +241,34 @@ def against_body(arm, base, ok):
     return sorted(out, key=lambda r: r[0]), apart
 
 
-def path_boxes(end, band=BAND, step=4.0):
-    """Boxes of (qF, qR) that cover the unfolding path with +-band on each arm."""
-    n = (S.STOW_DEG - min(end)) + LEAD
-    m = int(math.ceil(n / step))
-    P = [unfold(k / m, end) for k in range(m + 1)]
-    lim = lambda v: max(LO, min(HI, v))
-    return [[(lim(min(a[i], b[i]) - band), lim(max(a[i], b[i]) + band)) for i in (0, 1)] for a, b in zip(P, P[1:])]
+def path(s, end):
+    """The unfolding path over s = 0 ... LEAD + travel, deg: no arm turns faster than s."""
+    return unfold(s / (S.STOW_DEG - min(end) + LEAD), end)
 
 
-def arm_arm(arm, boxes):
-    """Three bodies per arm: the two tip wheels, and the rest. The wheels of one arm pass those of the other 2 mm apart in y at any angle: no search needed."""
+def near(a, ys):
+    """The part of a surface that lies within NEED of a range of y: the rest can not come that close to a body in this range."""
+    y = a.V[:, 1][a.F]
+    F = a.F[(y.max(1) > ys[0] - NEED - 2 * TOL) & (y.min(1) < ys[1] + NEED + 2 * TOL)]
+    return Body(a.name, a.V[np.unique(F)], np.searchsorted(np.unique(F), F)) if len(F) else None
+
+
+def arm_arm(arm, where, box_, slope):
+    """`where` maps the parameters in box_ to the two arm angles; slope: |d angle / d parameter|, a row per arm. Each arm is three bodies: the
+    two tip wheels and the rest."""
     out, G_ = [], {}
     for sd in (1, -1):
         rest = [a for a in arm[sd] if "tip wheel" not in a.name]
-        G_[sd] = [(Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F) for a in rest])), rest)] + [(a, [a]) for a in arm[sd] if "tip wheel" in a.name]
-    for a, pa in G_[1]:
-        ra = a.region((S.PIVOT_X, 0, 0))[3]
-        for b, pb in G_[-1]:
-            g = max(a.y[0] - b.y[1], b.y[0] - a.y[1]) - 2 * TOL
-            if g >= NEED:
-                out.append((g, a.name, b.name, [], True))
+        G_[sd] = [Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F) for a in rest]))] + [a for a in arm[sd] if "tip wheel" in a.name]
+    for a0 in G_[1]:
+        for b0 in G_[-1]:
+            a, b = near(a0, b0.y), near(b0, a0.y)
+            if not a or not b:
+                out.append((max(a0.y[0] - b0.y[1], b0.y[0] - a0.y[1]) - 2 * TOL, a0.name, b0.name, [], True))
                 continue
-            rb = b.region((-S.PIVOT_X, 0, 0))[3]
-            res = []
-            for bx in boxes:
-                res.append(minimum(lambda p, q: dist(a, spin(1, p), b, spin(-1, q)), bx, [ra, rb]))
-                if not res[-1][3]:
-                    break
-            m = min(res, key=lambda r: r[0])
-            if res[-1][3]:
-                out.append((m[0], a.name, b.name, m[1], True))
-            else:                                                             # which parts
-                p, q = res[-1][1]
-                out += [(d, x.name, y.name, (p, q), False) for x in pa for y in pb if (d := dist(x, spin(1, p), y, spin(-1, q))) < NEED] or [(res[-1][0], a.name, b.name, (p, q), False)]
+            ra, rb = a.region((S.PIVOT_X, 0, 0))[3], b.region((-S.PIVOT_X, 0, 0))[3]
+            d, at_, _, good = minimum(lambda *x: dist(a, spin(1, where(*x)[0]), b, spin(-1, where(*x)[1])), box_, [ra * u + rb * v for u, v in zip(*slope)])
+            out.append((d, a.name, b.name, where(*at_), good))
     return sorted(out, key=lambda r: r[0])
 
 
@@ -294,10 +288,13 @@ def main(mods):
     bad += len(v)
     print(f"arms against body and wheels, {LO:.1f} ... {HI:.1f} deg: {len(r)} pairs, {len(v)} not proven >= {NEED} mm; pairs apart in (radius, y): >= {apart[0]:.2f} mm ({apart[1]}) ({time.time() - t:.0f} s)")
     show(r, max(8, len(v)))
-    for what, bx in (("unfolding path to the lowest position, +-%g deg" % BAND, path_boxes((S.MIN_DEG, S.MIN_DEG))),
-                     (f"front arm anywhere below {S.STOW_DEG - LEAD + BAND:.1f} deg, rear arm stowed", [[(LO, S.STOW_DEG - LEAD + BAND), (S.STOW_DEG - BAND, HI)]]),
-                     (f"both arms anywhere below {SAFE_DEG:.0f} deg", [[(LO, SAFE_DEG)] * 2])):
-        r = arm_arm(arm, bx)
+    low, both = (S.MIN_DEG, S.MIN_DEG), ((1, 0), (0, 1))
+    lim = lambda v: max(LO, min(HI, v))
+    for what, where, bx, slope in ((f"unfolding path down to {S.MIN_DEG:.0f} deg, each arm +-{BAND:g} deg off it", lambda s, e, g: tuple(lim(q + d) for q, d in zip(path(s, low), (e, g))),
+                                    [(0.0, S.STOW_DEG - S.MIN_DEG + LEAD), (-BAND, BAND), (-BAND, BAND)], ((1, 1, 0), (1, 0, 1))),
+                                   (f"front arm anywhere below {S.STOW_DEG - LEAD + BAND:.1f} deg, rear arm stowed", lambda *q: q, [(LO, S.STOW_DEG - LEAD + BAND), (S.STOW_DEG - BAND, HI)], both),
+                                   (f"both arms anywhere below {SAFE_DEG:.0f} deg", lambda *q: q, [(LO, SAFE_DEG)] * 2, both)):
+        r = arm_arm(arm, where, bx, slope)
         v = [x for x in r if not x[4]]
         bad += len(v)
         print(f"arm against arm, {what}: {len(r)} pairs, {len(v)} not proven >= {NEED} mm ({time.time() - t:.0f} s)", flush=True)

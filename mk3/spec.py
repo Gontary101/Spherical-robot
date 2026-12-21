@@ -38,7 +38,7 @@ TIP_Y = (46.0, -20.0)             # front tip's wheel planes, y (rear tip mirror
                                   # the robot balanced on a line whenever the arms carried it, and fell over sideways;
                                   # at these offsets the arms still pass each other while they unfold
 STOW_DEG = 154.4                  # arm direction when stowed, from +x toward +z (front arm; the rear is mirrored)
-MIN_DEG = -75.0                   # steepest: arm clears the battery
+MIN_DEG = -90.0                   # straight down: on stairs the rear tip reaches the lower tread 10 to 20 mm longer than at -75; more gives nothing
 BELLY_Z = -181.0
 
 # ---- actuator: RobStride 04 (Seeed 100049824). Geometry measured from the vendor STEP RS04.stp (z along output axis)
