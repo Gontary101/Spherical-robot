@@ -22,7 +22,7 @@ MM = 1e-3
 
 # sizing estimates (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
 EST = {
-    "base": dict(mass=15.6, com=[0.0, 0.0, -0.030], I=[0.16, 0.27, 0.20]),
+    "base": dict(mass=15.6, com=[0.0, 0.0, -0.045], I=[0.16, 0.27, 0.20]),
     "wheelL": dict(mass=4.4, com=[0.0, 0.130, 0.0], I=[0.135, 0.225, 0.135]),
     "armF": dict(mass=0.75, com_along=0.19, I_lat=0.012),
     "tip": dict(mass=0.22),
@@ -45,10 +45,10 @@ def _inertial(m, com, I):
             f'{I[2, 2]:.6f} {I[0, 1]:.6f} {I[0, 2]:.6f} {I[1, 2]:.6f}"/>')
 
 
-def wheel_mesh_vertices(side, n=48):
+def wheel_mesh_vertices(side, n=64):
     """Vertices of the wheel's convex outside (tyre + dome), about the wheel body frame (origin on the axle, y = 0)."""
     v = []
-    for r, y in S.wheel_profile(10, 6):
+    for r, y in S.wheel_profile(12, 22):       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
         if r < 1:
             v.append((0.0, side * y, 0.0))
             continue
@@ -232,7 +232,8 @@ class Robot:
         v = d.qvel[0:3]
         w = d.qvel[3:6]                           # body frame
         f = np.array([math.cos(yaw), math.sin(yaw)])
-        return dict(pos=d.qpos[0:3].copy(), yaw=yaw, pitch=pitch, roll=roll, v=float(v[0] * f[0] + v[1] * f[1]),
+        return dict(lean=math.asin(max(-1.0, min(1.0, -R[2, 1]))), swing=math.atan2(-R[2, 0], R[2, 2]),
+                    pos=d.qpos[0:3].copy(), yaw=yaw, pitch=pitch, roll=roll, v=float(v[0] * f[0] + v[1] * f[1]),
                     vy=float(-v[0] * f[1] + v[1] * f[0]), vz=float(v[2]), w=float((R @ w)[2]), pitch_rate=float(w[1]), roll_rate=float(w[0]),
                     R=R.copy(), wl=self.qd("wheelL"), wr=self.qd("wheelR"), qF=self.q("armF"), qR=self.q("armR"),
                     dF=self.qd("armF"), dR=self.qd("armR"), t=d.time)

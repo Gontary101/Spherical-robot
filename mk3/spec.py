@@ -20,12 +20,14 @@ WHEEL_Y = 122.0                   # tyre centre plane, |y|
 R_LAT = 49.0                      # section radius
 # The dome makes the pair of tyres a ball that rights itself. Leaning by phi about one tyre's shoulder, the axle height is
 # the outline's support function h(phi), and the robot stands up by itself where h(phi) - l cos(phi) only grows from upright
-# (l: centre of mass below the axle, ~20 mm). Two tyres 244 mm apart have a hump of 27 mm at 26 deg, so a dome INSIDE the tyre
-# (base radius 226, pole 290) left a stable rest at ~60 deg lean (49 of 60 drops ended there). Flared just outside the
-# sidewall, base radius 268 and pole 312, the well is < 2 mm deep.
-DOME_POLE = 312.0                 # |y| of the dome's pole: overall width 624 mm
-DOME_R0 = 268.0                   # dome base radius (27 mm above the ground when upright)
+# (l: centre of mass below the axle). Two tyres 244 mm apart have a hump of 27 mm at 26 deg, so a dome INSIDE the tyre (base
+# radius 226, pole 290) left a stable rest at ~60 deg lean (49 of 60 drops ended there). Flared just outside the sidewall,
+# base radius 275 and pole 320, the well is 0.15 mm deep with l = 18 mm and 1.3 mm with l = 10 mm: l >= 18 mm is therefore a
+# requirement on the CAD. The dome turns with its wheel, so its edge, 20 mm above the ground, rolls over what it touches.
+DOME_POLE = 320.0                 # |y| of the dome's pole: overall width 640 mm
+DOME_R0 = 275.0                   # dome base radius
 DOME_Y0 = 176.0
+COM_BELOW_MIN = 18.0              # centre of mass of the whole robot below the axle, arms stowed
 
 # ---- body
 PLATE_IN = 60.0                   # inner face of the side plates, |y|

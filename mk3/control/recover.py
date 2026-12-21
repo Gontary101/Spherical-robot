@@ -1,8 +1,12 @@
 """
-Getting up. Fat tyres 244 mm apart are not a true sphere: dropped anyhow, the robot comes to rest leaning ~60 deg on one
-shoulder (tyre shoulder + dome). It stands up with what it has: driving the LOW wheel makes it roll around the point
-where its axle meets the ground, a circle of ~0.19 m; the centrifugal moment M v^2 / rho * h beats the restoring moment
-M g d (d <= 64 mm) above ~0.65 m/s and tips it upright, where the wheels are stopped and the arms come out.
+Getting up after a fall, whatever the attitude. lean: elevation of the axle (+: right side down), swing: rotation of the
+body about the axle from hanging upright. Both come from the IMU's gravity vector.
+
+The outline (spec.py) makes the robot roll upright by itself on a hard floor. What is left to do actively:
+ 1. leaning > 25 deg (soft ground, slope, wedged): drive the low wheel gently. The robot rolls around in a circle about the
+    point where its axle meets the ground, and the centrifugal moment raises it. The high wheel, in the air, is the
+    reaction wheel that keeps the body from spinning (gravity could hold only m g l cos(lean) ~ 4 N m);
+ 2. on both tyres: turn the body upright about the axle with the wheels, stop, and hand over to the arms.
 """
 import math
 
@@ -10,34 +14,33 @@ import numpy as np
 
 import wbc as W
 
+LEAN = math.radians(25)
+
 
 class GetUp:
-    """The low wheel drives; the high wheel, which is in the air, is the reaction wheel that keeps the body from spinning
-    (gravity alone could hold only m g l cos(lean) ~ 4 N m)."""
-
     def __init__(self, v=1.6, acc=1.0, k=4.0, tmax=8.0, kb=3.0):
         self.v, self.acc, self.k, self.tmax, self.kb = v, acc, k, tmax, kb
-        self.t = 0.0
-        self.done = 0.0
+        self.t = self.quiet = 0.0
         self.side = None
 
     def step(self, s, dt):
-        """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.25 s."""
+        """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s."""
         self.t += dt
-        roll = s["roll"]
-        up = abs(roll) < math.radians(30)
-        self.done = self.done + dt if up else 0.0
         T = [0.0, 0.0, -12.0 * s["qF"] - 2.0 * s["dF"], -12.0 * s["qR"] - 2.0 * s["dR"]]     # arms held in
         w = (s["wl"], s["wr"])
-        if up:
+        lean, swing, rate = s["lean"], s["swing"], s["pitch_rate"]
+        if abs(lean) < LEAN:
             self.side = None
             for i in (0, 1):
-                T[i] = W.clamp(-3.0 * w[i], -20, 20)
+                T[i] = W.clamp(9.0 * swing + 1.6 * rate - 0.8 * w[i], -18, 18)        # torque on the body is -T
+            ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.1 and abs(w[0]) + abs(w[1]) < 1.0
+            self.quiet = self.quiet + dt if ok else 0.0
         else:
+            self.quiet = 0.0
             if self.side is None:
-                self.side, self.t = (1 if roll > 0 else 0), 0.0       # roll > 0: right side down
+                self.side, self.t = (1 if lean > 0 else 0), 0.0
             low, high = self.side, 1 - self.side
             ref = min(self.v, self.acc * self.t) / W.R
             T[low] = W.clamp(self.k * (ref - w[low]), -self.tmax, self.tmax)
-            T[high] = W.clamp(-T[low] + self.kb * s["pitch_rate"], -20, 20)
-        return np.array(T), self.done > 0.25
+            T[high] = W.clamp(-T[low] + self.kb * rate, -20, 20)
+        return np.array(T), self.quiet > 0.3
