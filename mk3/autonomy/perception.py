@@ -527,6 +527,20 @@ def near_mask(P, tracks):
     return m
 
 
+def _normals(obj, r=4):
+    """For each object cell the normal of the line that the object cells around it (0.45 m) form, and whether they form one."""
+    n = obj.shape[0]
+    f = obj.astype(np.float64)
+    y, x = np.mgrid[:n, :n].astype(np.float64) - n / 2
+    U = lambda a: ndi.uniform_filter(a * f, 2 * r + 1, mode="constant")  # noqa: E731
+    m = np.maximum(U(1.0), 1e-9)
+    mx, my = U(x) / m, U(y) / m
+    A, B, C = U(x * x) / m - mx * mx, U(x * y) / m - mx * my, U(y * y) / m - my * my
+    s = np.hypot(A - C, 2 * B)
+    phi = 0.5 * np.arctan2(2 * B, A - C) + math.pi / 2             # across the longest extent
+    return np.cos(phi), np.sin(phi), (s > 0.7 * (A + C)) & (A + C > 1.0)
+
+
 def register(emap, P, pose, tracks=(), age=None, it=8):
     """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
     field). P: points in the odometry frame at the predicted pose. age: only on objects that have been in the map for so long:
@@ -546,8 +560,11 @@ def register(emap, P, pose, tracks=(), age=None, it=8):
         obj &= (b > 0) & (b < emap.t - age)
     if obj.sum() < 40:
         return None
-    dist = np.minimum(ndi.distance_transform_edt(~obj) * CELL, 0.5)
+    dist, near = ndi.distance_transform_edt(~obj, return_indices=True)
+    dist = np.minimum(dist * CELL, 0.5)
     gy, gx = np.gradient(dist, CELL)
+    nx, ny, line = _normals(obj)
+    nx, ny, line = [a[near[0], near[1]] for a in (nx, ny, line)]
     ix, iy = ((P[:, 0] - corner[0]) / CELL).astype(np.int64), ((P[:, 1] - corner[1]) / CELL).astype(np.int64)
     ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
     P, ix, iy = P[ok], ix[ok], iy[ok]
@@ -568,6 +585,10 @@ def register(emap, P, pose, tracks=(), age=None, it=8):
         u, v = np.clip(fx - j, 0, 1), np.clip(fy - i, 0, 1)
         d = (1 - v) * ((1 - u) * dist[i, j] + u * dist[i, j + 1]) + v * ((1 - u) * dist[i + 1, j] + u * dist[i + 1, j + 1])
         a, b = gx[i, j], gy[i, j]
+        # a wall says how far away it is, not where one is along it: its far end in the map is only where the view ended, and
+        # would pull the pose back at every new piece of wall
+        k, q = line[i, j], a * nx[i, j] + b * ny[i, j]
+        a, b, d = np.where(k, q * nx[i, j], a), np.where(k, q * ny[i, j], b), np.where(k, d * np.abs(q), d)
         J = np.c_[a, b, -a * r[:, 1] + b * r[:, 0]]
         wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2    # objects the map does not hold yet have no say
         A = (J * wt[:, None]).T @ J

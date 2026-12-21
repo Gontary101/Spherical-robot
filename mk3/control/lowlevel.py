@@ -115,15 +115,15 @@ class LowLevel:
                 self._enter("climb", s)
                 self.climb.start(s, d, foot.edge_yaw)
                 return self._climb(s, v_cmd, dt, height)
-        lift = foot.lifts(s) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
+        lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt)
-        self.wbc.roll_acc, self.wbc.tip_brake = self.ride.acc, self.ride.brake(s)
-        if self.wbc.tip_brake:
-            dr.yaw = s["yaw"]                                  # the heading is given up for the moment
+        self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
         v_cmd = W.clamp(v_cmd, -lim, lim)
-        slope = dr.slope_from_tips(s, dt, (lift[0] is None and not self.wbc.hovering and s["dF"] < 0.9, lift[1] is None and s["dR"] < 0.9))
+        # (with one tip in the air the slope is not measured: the pitch would follow its own error)
+        both = lift[0] is None and lift[1] is None
+        slope = dr.slope_from_tips(s, dt, (both and not self.wbc.hovering and s["dF"] < 0.9, both and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp = push
@@ -137,7 +137,7 @@ class LowLevel:
     def _climb(self, s, v_cmd, dt, height):
         c = self.climb
         f = self.wbc.f
-        self.wbc.roll_acc = self.wbc.tip_brake = 0.0
+        self.wbc.roll_acc = 0.0
         c.f_wheel = float(f[0] + f[1] + f[6] + f[7]) / (self.wbc.b.M * W.G)
         r = c.update(s, v_cmd, dt, height)
         self._alpha = r.alpha

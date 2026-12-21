@@ -22,8 +22,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
 
-LIMIT = dict(default=.002, tread=.004, sole=.005, cloth=.012, slide=.04, float=.008)
-#            any pair      tread / tip tyre in the ground: 2 mm compression + 2 mm; shoe sole; forearm or hand in the own clothes; m/s; m
+LIMIT = dict(default=.002, tread=.005, sole=.005, cloth=.012, slide=.04, float=.008)
+#            any pair      tread / tip tyre in the ground: the CAD tread is drawn undeformed: 3 mm compression + 2 mm; shoe sole; forearm or hand in the own clothes; m/s; m
 
 
 class Mesh:
@@ -53,19 +53,24 @@ def depth(a, b):
     if not ov: return 0.0, None
     best = (0.0, None)
     for m, o, col in ((a, b, 0), (b, a, 1)):
-        idx = np.unique(m.tri[np.unique([p[col] for p in ov])]); pts = m.v[idx]
-        ring = np.unique(m.tri[np.isin(m.tri, idx).any(1)]) if len(idx) < 4000 else idx; pts = m.v[ring]
-        for p in pts:
-            if (p < o.lo).any() or (p > o.hi).any(): continue
-            loc, nor, i, d = o.tree.find_nearest(Vector(p))
-            if loc is None or d <= best[0] or d > .25: continue
-            if (Vector(p) - loc).dot(nor) < 0:                    # behind the nearest face, and also by the parity of a ray
-                hits, q = 0, Vector(p); r = Vector((.31, .17, .935)).normalized()
-                for _ in range(12):
+        front = np.unique(m.tri[np.unique([p[col] for p in ov])]); seen = np.zeros(len(m.v), bool)
+        for _ in range(12):                                       # from the crossing line inwards, as long as points lie inside
+            ring = np.unique(m.tri[np.isin(m.tri, front).any(1)]); front = ring[~seen[ring]]; seen[front] = True; inside = []
+            for i in front[:4000]:
+                p = m.v[i]
+                if (p < o.lo).any() or (p > o.hi).any(): continue
+                loc, nor, _i, d = o.tree.find_nearest(Vector(p))
+                if loc is None or d > .25 or (Vector(p) - loc).dot(nor) >= 0: continue
+                hits, q = 0, Vector(p); r = Vector((.31, .17, .935)).normalized()      # behind the nearest face, and also by the parity of a ray
+                for _j in range(12):
                     h = o.tree.ray_cast(q, r)
                     if h[0] is None: break
                     hits += 1; q = h[0] + r * 1e-5
-                if hits % 2: best = (d, tuple(round(float(x), 3) for x in p))
+                if hits % 2:
+                    inside.append(i)
+                    if d > best[0]: best = (d, tuple(round(float(x), 3) for x in p))
+            front = np.array(inside, int)
+            if not len(front): break
     return best
 
 
@@ -130,13 +135,15 @@ def check(F, s, every, log):
     if act.parts:                                                # pairs of robot bodies that touch by design
         R, _, _ = meshes(0)
     dt = 1 / F["fps"] * s["speed"]; import layout as L
+    ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
     for k in range(0, s["n"], every):
         R, C, P = meshes(k); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
             for m in R:
                 for e in near(m): d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["tread" if m.kind == "tread" else "default"], at, k) if d else None
-            low = [(m.v[i], float(m.v[i, 2] - L.ground(*m.v[i, :2]))) for m in R for i in np.argsort(m.v[:, 2])[:3]]; at, h = min(low, key=lambda x: x[1]) if low else (None, 0)
-            note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k) if low else None
+            low = [(m, m.v[i], float(m.v[i, 2] - ground(m.v[i]))) for m in R for i in np.argsort(m.v[:, 2])[:6]]
+            if low: m, at, h = min(low, key=lambda x: x[2]); note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k)
+            for m, at, h in low: h < -5e-4 and note(f"{m.name} below the ground", -h, LIMIT["tread" if m.kind == "tread" else "default"], tuple(np.round(at, 3)), k)
             for m in C:
                 for e in near(m): d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
         for i, a in enumerate(R):                                 # moving parts of the robot against each other
@@ -153,6 +160,7 @@ def check(F, s, every, log):
             q_ = act.people[i]["sets"]; v0 = m.v[:q_["n"]]
             own = Mesh("own", "", v0, q_["trunk_tri"], ""); d, at = behind(v0[q_["arm"]], own); note(f"{m.group} arm / own body", d, LIMIT["cloth"], at, k)
             sole = v0[q_["sole"]]; g = L.ground(sole[:, 0], sole[:, 1]) if s["scene"] == "campus" else 0 * sole[:, 0]; h = sole[:, 2] - g
+            if s["scene"] == "campus": below = np.array([ground(p) - p[2] for p in sole[np.argsort(h)[:12]]]); note(f"{m.group} sole below the ground", max(0.0, float(below.max())), LIMIT["sole"], tuple(np.round(sole[h.argmin()], 3)), k)
             note(f"{m.group} floats", max(0.0, float(h.min())), LIMIT["float"], tuple(np.round(sole[h.argmin()], 3)), k)
             A = act.people[i]["anim"]; hold = A["hold"][int(np.clip(round(FS.rec_time(F, s, k) * r["hz"]), 0, len(A["hold"]) - 1))]
             S.frame_set(k + 1); dg = bpy.context.evaluated_depsgraph_get(); n2 = evaluated(m.ob, dg, "", "").v[:q_["n"]][q_["sole"]]; g2 = L.ground(n2[:, 0], n2[:, 1]) if s["scene"] == "campus" else 0 * n2[:, 0]

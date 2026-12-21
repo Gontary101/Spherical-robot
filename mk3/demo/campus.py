@@ -306,7 +306,7 @@ def xml(G, mu=0.8, part="all"):
         for g in S:
             p = _turn(inv, [u - v for u, v in zip(g["pos"], g0["body_pos"])])
             f = L.FRICTION.get(g0["kind"], 0.5)
-            fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
+            fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005" shellinertia="true"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
                        f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="0.004 1" margin="0.0004"/>')
         out.append("</body>")

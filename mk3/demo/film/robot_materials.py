@@ -110,9 +110,9 @@ def material(look, name=""):
         ed = op("MULTIPLY", ramp(op("SUBTRACT", 1.0, dt.outputs["Value"]), .03, .12), ramp(noise(.0035, 4, .7), .54, .66)); cs = mix(ed, cs, k["wear"]); ms = op("MAXIMUM", ed, ms); rs = op("MULTIPLY_ADD", ed, -.1, rs)
     if k.get("tread"):                                          # radius from the ball's centre: crowns at the outline, grooves below it
         ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; at = N.new("ShaderNodeAttribute"); at.attribute_name = "crown"; crown = at.outputs["Fac"]
-        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .20, .03), op("MULTIPLY_ADD", patch, .75, .25))
-        speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .22, .05)))
-        cs = mix(du, cs, (.27, .245, .21)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
+        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .16, .015), op("MULTIPLY_ADD", patch, .75, .25))
+        speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .18, .035)))
+        cs = mix(du, cs, (.24, .225, .20)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
     if k.get("dust"):
         ge = N.new("ShaderNodeNewGeometry"); sn = N.new("ShaderNodeSeparateXYZ"); L.new(ge.outputs["Normal"], sn.inputs[0]); up = op("MULTIPLY_ADD", op("MAXIMUM", sn.outputs[2], 0.0), .6, .4)
         du = op("MULTIPLY", op("MULTIPLY", ramp(noise(.03, 6, .68), .32, .78), up), k["dust"]); cs = mix(du, cs, (.30, .27, .23)); rs = op("MULTIPLY_ADD", du, .5, rs, True); ms = op("MULTIPLY", ms, op("SUBTRACT", 1.0, du)) if metal else ms

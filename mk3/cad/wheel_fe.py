@@ -252,9 +252,12 @@ class Dent:
         q = shapely.set_precision(W.profile(), .02)
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
-        self.W, self.k = W, k_pad
-        self.m = m = Section([(q, 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 1500.0, .39), (cap, 2350.0, .37)], h)
+        self.W, self.k = W, k_pad                                    # the white ring is only clamped, and cut in five: a tenth of its stiffness
+        self.m = m = Section([(q, 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 150.0, .39), (cap, 2350.0, .37)], h)
         m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
+        c = m.X[m.T[:, :3]].mean(1)                                  # stress is infinite at the inner corners between glued parts: 2.5 mm around them do not count
+        tip = [(W.R_DISC, W.Y_FL)] + [(r_ * math.sin(math.radians(b)), r_ * math.cos(math.radians(b))) for r_, b in ((W.RO - W.T_CAP, 28.6), (W.RS, 28.6), (W.RS - W.T_LIP, 28.5), (W.RS, W.B_RING - 0.95))]
+        self.ok = np.all([np.hypot(*(c - t).T) > 2.5 for t in tip], 0)
         X = m.X
         R = np.hypot(X[:, 0], X[:, 1])
         n = np.flatnonzero((abs(R - W.RS) < .06) & (X[:, 1] > W.Y_STEP - .1))
@@ -263,18 +266,18 @@ class Dent:
         self.n, self.b = n[o], b[o]
         self.n, self.b = self.n[self.b > math.radians(W.B_RING - 1.0)], self.b[self.b > math.radians(W.B_RING - 1.0)]
 
-    def press(self, y, P, span=70.0, step=8.0, dth=2.5):
+    def press(self, y, P, span=52.0, step=7.0, dth=2.5):
         W, m = self.W, self.m
         b0 = math.acos(y / W.RS)
         grid = np.arange(max(self.b[0], b0 - span / W.RS), min(self.b[-1], b0 + span / W.RS), step / W.RS)
-        pick = np.unique([np.argmin(abs(self.b - g)) for g in grid])
-        nod, be = self.n[pick], self.b[pick]
-        wb = np.gradient(be) * W.RS                                 # meridional width of each contact cell
+        nod = be = grid                                             # contact cells: hat functions along the meridian, dth wide round the axle
+        wb = np.full(len(be), step)
         N, half = len(m.LU), math.radians(dth) / 2
         S_ = np.sinc(np.arange(N) * half / math.pi)
-        nv = -np.stack([np.sin(be), np.cos(be)], 1)                  # inward normals
+        hat = np.clip(1 - abs(self.b - be[:, None]) * W.RS / step, 0, None) * np.gradient(self.b)
+        hat /= hat.sum(1, keepdims=True)
         L = np.zeros((len(nod), 3 * len(m.X)))
-        L[np.arange(len(nod)), 3 * nod], L[np.arange(len(nod)), 3 * nod + 1] = nv.T
+        L[:, 3 * self.n], L[:, 3 * self.n + 1] = -hat * np.sin(self.b), -hat * np.cos(self.b)                                 # inward normals
         C = []
         for n, (fr, lu) in enumerate(m.LU):
             u = np.zeros((3 * len(m.X), len(nod)))
@@ -300,7 +303,7 @@ class Dent:
             lo, hi = (d, hi) if p @ w < P else (lo, d)
         p = (T @ p).reshape(len(nod), len(th))
         m.U = m.back([(p @ np.cos(n * th) * S_[n]) @ L for n in range(N)])
-        v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0)
+        v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0) * self.ok
         return dict(d=d, v=v, area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
 
 

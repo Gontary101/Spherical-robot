@@ -5,17 +5,23 @@ Proof of the service jobs: with the robot complete, undo only the screws named h
 
 Same rules as sequence.py: a key must reach every screw (here with KEY mm of straight shank, so that the hand stays outside the robot), nothing
 that is still in place may be touched, and no remaining screw may hold the piece. Jobs start from the complete robot; the steps of a job
-build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws.
+build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws. The tip jobs are done with the arms unfolded (POSED).
 """
+import dataclasses
 import importlib
 import json
 import re
 import sys
 import time
 
+import fcl
+import numpy as np
+
+import arm as A
+import body as B
 from assemble import MODULES, build
 from base import *
-from sequence import AX, World
+from sequence import AX, World, bvh, shrunk
 
 KEY = 180.0
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -24,7 +30,7 @@ neg = lambda d: tuple(-x for x in d)
 # whole wheel with its bearings on the snout: everything of the wheel module on one side but the actuator and its own screws
 _wheel = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring|disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d|white_ring\d)_L|(edge|rim|disc|hub)_L\d+"
 _pack = r"(pack_floor|pack_frame|pack_window|holder_in|holder_out|cells|strips_in|strips_out|bms|pack_fuse)_L|pack_m3_L\d+"
-_wheel_off = [("cap", r"cap_L\d", r"cap_L", Y_), ("foam plug", None, r"plug_L", Y_), ("wheel with hub and snout", r"(shaft|snout)_L\d", _wheel, Y_)]
+_wheel_off = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_), ("wheel with hub and snout", r"(shaft|snout)_L\d", _wheel, Y_)]
 # job: [(piece, screws to undo, parts that leave together, direction or None = any axis)]; regular expressions on part names
 JOBS = {
     "wheel off": _wheel_off,
@@ -34,10 +40,42 @@ JOBS = {
     "computer drawer out": [("drawer", None, "UNIT:computer drawer", X_)],
     "user drawer out": [("drawer", None, "UNIT:user drawer", neg(X_))],
 }
+POSED = {k: (20.0, 20.0) for k in JOBS if " tip" in k}
+LATCH = {"computer drawer out": ("latch_F", 1), "user drawer out": ("latch_R", -1)}                  # a quarter turn by hand opens it
 
 
 def units():
     return {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
+
+
+def posed(parts, joints, q):
+    """Parts and screw axes with the arms at q (deg)."""
+    M = {"F": A.at(1, q[0]) * A.at(1).inverse, "R": A.at(-1, q[1]) * A.at(-1).inverse}
+    body = {p.name: p.body for p in parts}
+    at = lambda j: M[body[j.name][-1]] if body[j.name][:3] in ("arm", "tip") else None
+    J = [j if at(j) is None else dataclasses.replace(j, seat=A.pt(at(j), j.seat).toTuple(), n=A.vec(at(j), j.n).toTuple()) for j in joints]
+    return A.pose(parts, *q), J
+
+
+def unlatch(W, name, sg):
+    """Turns a latch by 90 deg about its knob, whichever way is free (its own wall apart, in which it turns) -> [problems]"""
+    c, wall = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), {name, "drawer_face_" + name[-1]}
+    why = []
+    for way in (1, -1):
+        for a in range(0, 91, 5):
+            t = math.radians(way * a)
+            R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
+            ob = fcl.CollisionObject(W.mov[name], fcl.Transform(R, c - R @ c))
+            hit = next((o for o in W.P if o not in wall and fcl.collide(ob, W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
+            if hit:
+                why.append(f"{name} turned {way * a} deg touches {hit}")
+                break
+        else:
+            v, f = W.M[name]
+            v = (v - c) @ R.T + c
+            W.M[name], W.fix[name], W.mov[name], W.bb[name] = (v, f), fcl.CollisionObject(bvh(v, f)), bvh(shrunk(v, f), f), (v.min(0), v.max(0))
+            return []
+    return why
 
 
 def match(rx, names, U):
@@ -88,10 +126,17 @@ def job(W, steps, U):
 def main():
     t = time.time()
     parts, joints, links = build(verbose=False)
-    W = World([p for p in parts if p.kind != "consumable"], joints, links)
-    U, out, nbad = units(), {}, 0
-    for k, steps in JOBS.items():
+    parts = [p for p in parts if p.kind != "consumable"]
+    U, out, nbad, last, W = units(), {}, 0, None, None
+    for k, steps in sorted(JOBS.items(), key=lambda q: q[0] in POSED):
+        q = POSED.get(k)
+        if W is None or q != last:
+            if q:
+                parts, joints = posed(parts, joints, q)
+            W, last = World(parts, joints, links), q
+        first = unlatch(W, *LATCH[k]) if k in LATCH else []
         n, bad, done = job(W, steps, U)
+        bad = first + bad
         nbad += len(bad)
         out[k] = dict(screws=n, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
         print(f"{k}: {n} screws, " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)

@@ -303,7 +303,7 @@ class WBC:
         self.ft = 0.0
         self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
         self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], [False, False]
-        self.roll_acc, self.tip_brake = 0.0, 0.0
+        self.roll_acc = 0.0                                    # rad/s^2, set by whoever knows it
         self.hovering = False
 
     def friction(self, s, vt, dt, frozen=False):
@@ -356,10 +356,6 @@ class WBC:
         lim = 0.06 if r.climbing else 0.15
         self.ex = clamp(self.ex + e * dt, -lim, lim)
         at = clamp(r.a + (r.kv or p.kv) * e + p.ki * self.ex, -10.0, 10.0)
-        if self.tip_brake:                                    # part of the balance, so that the tips carry its reaction
-            i = 1 if self.tip_brake > 0 else 0
-            self.tip_brake = math.copysign(min(abs(self.tip_brake), 0.95 * self.mu * self.load[i] * R), self.tip_brake)
-            at = -math.copysign(abs(self.tip_brake), vt) / (R * b.M) - G * sa
         th, thd = s["pitch"], s["pitch_rate"]
         eth = r.th - th
         self.ith = clamp(self.ith + eth * dt, -0.05, 0.05) if abs(eth) < 0.2 else self.ith
@@ -423,9 +419,6 @@ class WBC:
             j, sg = 1 - i, 1.0 if i == 0 else -1.0
             tau[i] = clamp(tau[i], -cap[i], cap[i])
             tau[j] = clamp((Tw - tau[i] + wy * (sg * Td + tau[i])) / (1 + wy), -cap[j], cap[j])
-        if self.tip_brake:                                    # leaning far onto one crown: that wheel brakes, which turns the support under it
-            i = 1 if self.tip_brake > 0 else 0
-            tau[i], tau[1 - i] = clamp(Tw, -cap[i], cap[i]), 0.0
         self.tw = tau[:2]
         lim = p.v_slip + 0.15 * abs(vt)
         for i in (0, 1):                                      # traction control: a wheel that runs away from the ground is caught

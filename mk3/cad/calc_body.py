@@ -63,14 +63,14 @@ def frame():
     # torsion of the belly box: one wheel hits, the other end of the body holds back with half the inertia: Bredt
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
-    row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.T) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY["al5052"] / math.sqrt(3))
     row("LC1", "bulkhead", "shear across the web beside its windows", 3 * M_R * G / 2 / (2 * B.T * 60), SY["al5052"] / math.sqrt(3))
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
     row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
     row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
-    row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.T ** 2 / 6) * .35, SY["al5052"], need=1.0)
+    row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY["al5052"], need=1.0)
 
 
 def B_JOINTS():
@@ -136,19 +136,21 @@ def drawers():
 # ------------------------------------------------------------------------------------------------ power
 R_PH, KT = S.RS04["R_line"] / 2, S.RS04["kt"]
 CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
-# consumer: W on the 12 / 24 V side (the last one on the bus): all on | driving by day | standing, awake | parked. est = my estimate, to be measured on the bench
+# consumer: W on the 12 / 24 V side (the last one on the bus): all on | as the software runs today | sleeping while it drives by day | standing, awake | parked
+# est = my estimate, to be measured on the bench. "today": nothing is throttled, only the coil driver holds the contactor by itself. The range uses "today";
+# "sleeping" needs perception inside 10 W and one camera at 15 Hz, the rear one only for driving backwards and for stairs: not shown yet
 LOADS = {
-    "Orin NX 16 GB (nvpmodel 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 10.0, 6.5, 0.8),
-    "J401 carrier, NVMe, fan (est)": (6.0, 3.5, 3.0, 0.5),
-    "Mid-360 (sampling | sampling | sampling | standby, est)": (6.5, 6.5, 6.5, 2.0),
-    "2 x D435i (30 Hz | front one, 15 Hz | front one, 6 Hz | off)": (3.8, 1.9, 1.5, 0.0),
-    "router RUT241, switch (WiFi and LTE | idle)": (3.5, 2.5, 2.5, 2.0),
-    "2 x CAN, IMU, receiver": (1.5, 1.5, 1.5, 0.6),
-    "light seams (40 % | 10 % by day | breathing 5 % | off)": (7.9, 2.0, 1.0, 0.0),
-    "head and tail lights (50 % | off by day)": (6.0, 0.0, 0.0, 0.0),
-    "contactor coil and relays (hold at 45 % PWM after 0.2 s, 1/5 of 7 W, est)": (7.0, 1.9, 1.9, 0.0),
-    "mast servo, amplifier (powered | servo torque off, amplifier shut down)": (1.5, 0.4, 0.4, 0.0),
-    "4 actuators, electronics (est; parked: contactor open)": (12.0, 12.0, 12.0, 0.0),
+    "Orin NX 16 GB (nvpmodel 15 W | 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 15.0, 10.0, 6.5, 0.8),
+    "J401 carrier, NVMe, fan (est)": (6.0, 6.0, 3.5, 3.0, 0.5),
+    "Mid-360 (sampling, parked: standby, est)": (6.5, 6.5, 6.5, 6.5, 2.0),
+    "2 x D435i (both 30 Hz | both 30 Hz | front one 15 Hz | front one 6 Hz | off)": (3.8, 3.8, 1.9, 1.5, 0.0),
+    "router RUT241, switch (WiFi and LTE | same | idle)": (3.5, 3.5, 2.5, 2.5, 2.0),
+    "2 x CAN, IMU, receiver": (1.5, 1.5, 1.5, 1.5, 0.6),
+    "light seams (40 % | 40 % | 10 % by day | breathing 5 % | off)": (7.9, 7.9, 2.0, 1.0, 0.0),
+    "head and tail lights (50 % | 50 % | off by day)": (6.0, 6.0, 0.0, 0.0, 0.0),
+    "contactor coil, relays (no driver | driver holds at 45 % PWM after 0.2 s: 1/5 of 7 W, est)": (7.0, 1.9, 1.9, 1.9, 0.0),
+    "mast servo, amplifier (powered | powered | servo torque off, amplifier shut down)": (1.5, 1.5, 0.4, 0.4, 0.0),
+    "4 actuators, electronics (est; parked: contactor open)": (12.0, 12.0, 12.0, 12.0, 0.0),
 }
 EFF = 0.90                                                         # converters
 
@@ -160,22 +162,21 @@ def copper(T):
 
 def power():
     L = list(LOADS.values())
-    full, idle, stand, park = (sum(q[k] for q in L[:-1]) / EFF + L[-1][k] for k in range(4))
-    W = {}
-    for v in (1.0, 1.5, 2.0):
-        Froll = 0.025 * M_R * G + .5 * 1.2 * .6 * .29 * v ** 2     # treaded rubber on asphalt, air
-        T = Froll * S.R / 2000 + 1.0                               # per wheel, 1 N m friction in the actuator
-        w = v / (S.R / 1000)
-        W[v] = idle + 2 * (T * w + copper(T))
+    full, today, sleep, stand, park = (sum(q[k] for q in L[:-1]) / EFF + L[-1][k] for k in range(5))
     use = CAP_WH * .92
     print(f"battery {CAP_WH:.0f} Wh (2 x 13S3P 5 Ah), usable {use:.0f} Wh")
-    print(f"{'consumer, W':92s}{'all on':>8s}{'driving':>8s}{'awake':>8s}{'parked':>8s}")
+    print(f"{'consumer, W':97s}{'all on':>8s}{'today':>8s}{'sleeping':>9s}{'awake':>8s}{'parked':>8s}")
     for k, q in LOADS.items():
-        print(f"{k:92s}" + "".join(f"{v:8.1f}" for v in q))
-    print(f"{'from the bus (converters 90 %)':92s}" + "".join(f"{v:8.1f}" for v in (full, idle, stand, park)))
-    print(f"standing awake {use / stand:.0f} h, parked {use / park / 24:.1f} days")
-    for v, p in W.items():
-        print(f"cruising {v} m/s: {p:.0f} W, {use / p:.1f} h, {use / p * v * 3.6:.0f} km")
+        print(f"{k:97s}{q[0]:8.1f}{q[1]:8.1f}{q[2]:9.1f}{q[3]:8.1f}{q[4]:8.1f}")
+    print(f"{'from the bus (converters 90 %)':97s}{full:8.1f}{today:8.1f}{sleep:9.1f}{stand:8.1f}{park:8.1f}")
+    print(f"standing: today {use / today:.0f} h, sleeping {use / stand:.0f} h; parked {use / park / 24:.1f} days")
+    for name, idle in (("as the software runs today", today), ("sleeping, not shown yet", sleep)):
+        for v in (1.0, 1.5, 2.0):
+            Froll = 0.025 * M_R * G + .5 * 1.2 * .6 * .29 * v ** 2 # treaded rubber on asphalt, air
+            T = Froll * S.R / 2000 + 1.0                           # per wheel, 1 N m friction in the actuator
+            w = v / (S.R / 1000)
+            p = idle + 2 * (T * w + copper(T))
+            print(f"{name}: {v} m/s {p:.0f} W, {use / p:.1f} h, {use / p * v * 3.6:.0f} km")
     # stairs
     idle = full                                                    # everything on while climbing
     hold = 2 * copper(60) + 2 * copper(40) + 2 * 40 * .5 + 33
@@ -187,6 +188,8 @@ def power():
     row("climbing peak", "both packs", "current of one pack against the BMS", Ibat / 2, 60.0, "A", need=1.5)
     row("climbing peak", "cells 50S", "current per cell, against the 25 A of the data sheet", Ibat / 2 / 3, 25.0, "A", need=1.5)
     row("climbing peak", "contactor SW60B", "current, 80 A continuous", Ibat, 80.0, "A", need=1.2)
+    row("stairs, average", "WAGO 221-615, one way", "current of the whole robot through one way, 41 A continuous (peaks of a few seconds are heat, not a limit)", (hold + idle) / 44.0, 41.0, "A", need=1.5)
+    row("climbing peak", "10 AWG from the contactor", "current for seconds; 50 A continuous x 2.2", Ibat, 110.0, "A", need=1.2)
     row("climbing peak", "one pack alone, torque limited to 80 N m", "current against the BMS", (4 * copper(80) + 160 + idle) / (U0 - 4), 60.0, "A", need=1.2)
     row("climbing peak", "bus", "voltage under load, empty battery (3.2 V per cell)", 13 * 3.2 - Ibat * Rp / 2, 30.0, "V", need=1.15, inverse=True)
     t2 = S.torque_limit(2.0 / (S.R / 1e3) * 60 / 2 / math.pi, 13 * 3.2 - 3)

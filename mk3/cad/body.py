@@ -1,9 +1,10 @@
 """
-Body module. Two identical 5 mm side plates are the frame; bent 2 mm sheets tie them (belly pan, deck, two bulkheads, mast box).
+Body module. Two identical 5 mm side plates are the frame; bent sheets tie them (belly pan and deck 1.5 mm, two bulkheads and mast box 2 mm).
 Whatever can be is C2 symmetric about z, so the front part is also the rear one and the left one also the right one.
 
-    bowls       on the outer face of each plate: a crescent battery pack 13S3P around the axle, above it a ring of power electronics around the
-                hub (cover = printed ring, floor = the plate, which is the heat sink). Take the wheel off (5 screws) and both are open
+    bowls       on the outer face of each plate, one flat layer in concentric arcs: a crescent battery pack 13S3P under the axle, around the hub a dial
+                of trays with contactor, converters and terminal blocks (the plate is the heat sink), two shoulders beside the pack with the relays and
+                the battery connector, the wires in lanes between them. Take the wheel off (5 screws) and all of it is open, one hex key each for M3 and M5
     belly       two equal drawers on one pan: front the computer, rear for the user; one quarter turn of a knob, no tool
     centre      mast box: LiDAR on two rods with a rack, E-stop in front of it, a payload bay before and behind it
     belt        printed panels front and rear with camera, lights and a socket; rim of the plates with a light line
@@ -16,8 +17,9 @@ import shapely
 
 YP, YO = I.PL_IN, I.PL_OUT
 T = 2.0                                # bent cross members
-ZB = (-178.5, -176.5)                  # belly pan, 2.5 mm above the lower edges of the plates: those slide on the ground, the pan does not
-ZD = (-88.0, -86.0)                    # deck
+TP = 1.5                               # pan and deck
+ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
+ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
 R_RIM = (270.0, 280.0)                 # rim of the side plates; the light line sits on it
@@ -28,7 +30,7 @@ SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=72.0, qty_note="one part, two pieces"),
-    "belly_pan": dict(SHEET, price=34.0), "deck": dict(SHEET, price=26.0),
+    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
 
@@ -138,6 +140,7 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
+    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1, -1)] + [kidney(0, 250, 263, a, 8.5) for a in (0, 180)]
     w += [window(-X_CAM, Z_KNOB, 9.0, 21.0, 2.0)]                    # strike of the rear drawer's latch
     w += [foot(a, .12) for a in SEAM_FEET]
     return solid(s.cut(*w).clean())
@@ -149,12 +152,12 @@ BH_Z = {1: (-62.0, -33.0, -8.0), -1: (-62.0, -33.0, -8.0, 18.0, 42.0)}      # fr
 
 
 def belly_pan():
-    y = YP - T
+    y = YP - TP
     return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-X_END, X_END, y, YP, ZB[0], -161), box(-X_END, X_END, -YP, -y, ZB[0], -161))
 
 
 def deck():
-    f = box(-136, X_END, YP - T, YP, ZD[0], -72)                                    # the screws of the battery connector end beside it
+    f = box(-136, X_END, YP - TP, YP, ZD[0], -72)                                    # the screws of the battery connector end beside it
     s = fuse(box(-X_END, X_END, -YP, YP, *ZD), f, c2(f))
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-138, -96), (-78, -8), (8, 78), (96, 138))]).clean())
 
@@ -163,7 +166,8 @@ def bulkhead():
     x0, x1 = XB
     s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -1), box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
     s = s.cut(box(x0 - 1, x1 + 1, -40, 40, -72, -52), box(x0 - 1, x1 + 1, -17, 17, 62, 84), box(x0 - 1, x1 + 1, -45, 20, -28, -4))
-    return solid(s.clean())
+    x, z = rt(A_RES, R_RES + 24.55 - 19.85, -10.7)                   # tip of a screw of the resistor in the bowl
+    return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
 
 
 def frame(k):
@@ -292,7 +296,7 @@ A_RES = -19.5                          # wirewound resistor between the harness 
 STOP_HEAD = (86.8, 14.9)               # M8 head of the front arm's upper stop on the plate, y to 69.4; the lower one is at STOP_LOW
 STOP_LOW = (154.0, -56.0)
 SHO_SCREWS = ((141.5, -86.7), (218.8, -56.6))
-GUARD_Y = (104.0, 106.0)
+GUARD_Y = (103.0, 105.0)
 POSTS = ((48.0, -57.5), (60.5, -93.1))
 
 SPEC.update({
@@ -368,8 +372,8 @@ ITEMS = {
           "upR": [("dcdc12", "dcdc12", 77.0, 1.5, 31.8, 43.2, YO + 1, .015, 0)]},
 }
 SHO_ITEMS = {
-    "L": [("relay_pre", "relay", 192.0, -31.0, 30.5, 25.4, 74.0, .016, 0), ("relay_coil", "relay", 192.0, 0.0, 30.5, 25.4, 74.0, .016, 0), ("rc_relay", "rc_relay", 190.0, 31.0, 34.3, 25.4, 74.0, .017, 0)],
-    "R": [("ptc_12v", "ptc_12v", 193.0, -20.0, 25.0, 42.0, 74.0, .012, 0), ("led_drv0", "led_drv", 193.0, 17.0, 25.4, 17.8, 74.0, .003, 0), ("led_drv1", "led_drv", 193.0, 40.0, 25.4, 17.8, 74.0, .003, 0)],
+    "L": [("relay_pre", "relay", 185.0, -31.0, 30.5, 25.4, 74.0, .016, 0), ("relay_coil", "relay", 185.0, 0.0, 30.5, 25.4, 74.0, .016, 0), ("rc_relay", "rc_relay", 185.0, 31.0, 34.3, 25.4, 74.0, .017, 0)],
+    "R": [("ptc_12v", "ptc_12v", 185.0, -20.0, 25.0, 42.0, 74.0, .012, 0), ("led_drv0", "led_drv", 185.0, 17.0, 25.4, 17.8, 74.0, .003, 0), ("led_drv1", "led_drv", 185.0, 40.0, 25.4, 17.8, 74.0, .003, 0)],
 }
 WP = dict(minus=(-19.35, Y_M - 5.05), plus=(19.35, Y_P - 5.05))       # the two terminal blocks of an eye tray: across, underside; the pack's wires come from outside
 R_W = 101.0
@@ -391,7 +395,7 @@ def tray(key, items, side):
         for t, y in WP.values():
             if y > TF + 1:
                 add.append(blk(a, R_W, t, 21.1, 36.7, TF - .5, y).cut(blk(a, R_W + 2, t, 17.1, 32.7, TF - 1, y + 1)))
-            add.append(blk(a, R_W, t, 21.1, 36.7, TF - .5, y + 4, 1.4).cut(blk(a, R_W, t, 21.1, 36.7, TF - 1, y + 5, .2), blk(a, R_W - 5, t, 40, 28, TF, y + 5)))
+            add.append(blk(a, R_W, t, 21.1, 36.7, TF - .5, y + 4, 1.4).cut(blk(a, R_W, t, 21.1, 36.7, TF - 1, y + 5, .2), blk(a, R_W - 5, t, 20, 28, TF, y + 5), blk(a, R_W + 11, t, 20, 34.8, y + 1, y + 5)))
         if key == "eye":
             cut.append(cyl(8.6, (STOP_HEAD[0], YO - 1, STOP_HEAD[1]), (STOP_HEAD[0], TF + 9, STOP_HEAD[1])))
     for n, kind, r, t, wr, wt, y0, *_ in items:
@@ -402,7 +406,8 @@ def tray(key, items, side):
         add += [blk(a, r, 0, 9, 36, TF - .5, TF + 5, 1.6).cut(blk(a, r, 0, 9, 36, TF, TF + 6, .2), blk(a, r - 5, 0, 20, 24, TF, TF + 6)) for r in FUSES]
     if key == "eye" and side == "R":
         add.append(blk(a, 74, 0, 20, 34, TF - .5, 82, 0).cut(rot_y(cyl(11.1, (84, Y_CAP, -30), (84, Y_CAP, 30)), -a), blk(a, 70, 0, 30, 18, TF, 90)))
-    s = s.fuse(*add) if add else s
+    add += [cyl(4.2, (x, TF - .5, z), (x, TF + 1, z)) for x, z in [rt(a, *p) for p in q["scr"]]]
+    s = s.fuse(*add)
     return solid(s.cut(*cut).clean()) if cut else solid(s.clean())
 
 
@@ -503,7 +508,7 @@ def dial(k):
             its = ITEMS[side][key]
             k.add(n, f(tray(key, its, side)), key="tray", render="nylon", rho="pa12")
             for i, (r, t) in enumerate(q["scr"]):
-                fixing(k, f"tray_screw_{key}_{side}{i}", [n], *rt(a, r, t), TF, side, 6, "B7 dial")
+                fixing(k, f"tray_screw_{key}_{side}{i}", [n], *rt(a, r, t), TF + 1, side, 8, "B7 dial")
             for it in its:
                 unit_(k, f, a, it, n)
                 if it[6] < TF:
@@ -517,7 +522,7 @@ def dial(k):
         k.add(f"cradle_{side}", f(shoulder(None)), key="tray", render="nylon", rho="pa12")
         for m, tr in ((1, n), (-1, f"cradle_{side}")):
             for i, (x, z) in enumerate(SHO_SCREWS):
-                fixing(k, f"{'shoulder' if m > 0 else 'cradle'}_screw_{side}{i}", [tr], m * x, z, YO + 7, side, 10, "B7 dial")
+                fixing(k, f"{'shoulder' if m > 0 else 'cradle'}_screw_{side}{i}", [tr], m * x, z, YO + 7, side, 12, "B7 dial")
         n = "precharge" if side == "L" else "brake_res"
         k.add(n, f(resistor(A_RES, R_RES)), render="alu", mass=.045, kind="cots")
         for i, m in enumerate((1, -1)):
@@ -540,7 +545,7 @@ def dial(k):
         k.link(f"dc_fuse{i}_blade", f"dc_fuse{i}", "plugged")
     k.add("bus_cap", c2(rot_y(cyl(11.0, (84, Y_CAP, -20.5), (84, Y_CAP, 20.5)), -a_eye)), render="motor_black", mass=.022, kind="cots")
     k.link("bus_cap", "tray_eye_R", "snap cradle")
-    k.add("rc_rx", blk(sum(SHO) / 2, 192.5, 31.0, 15.0, 30.0 - 10, 74 + 1.6 + 19.5 + .5, 74 + 1.6 + 24.5), render="pcb", mass=0.003, kind="cots")
+    k.add("rc_rx", blk(sum(SHO) / 2, 188.0, 31.0, 15.0, 30.0 - 10, 74 + 1.6 + 19.5 + .5, 74 + 1.6 + 24.5), render="pcb", mass=0.003, kind="cots")
     k.link("rc_rx", "rc_relay_p0", "foam tape")
     wires(k)
 
@@ -609,21 +614,21 @@ def wire_paths(side):
             end = [q]
         pts = [(P_X[0], 66.5, P_X[1]), (P_X[0], Y_K, P_X[1]), *P, (end[0][0], Y_K if m < 0 else 72.5, end[0][1])]
         w[n] = ([(m * x, y, z) for x, y, z in pts], [11.5, *R], ODK, "nylon")
-    a = sum(SHO) / 2
+    a, ts = sum(SHO) / 2, 0.0 if side == "L" else -20.0
     for n, p, q, od, look in (
             ("tail_minus", port(E, lo + 14.2, Y_M), port(E, lo + 14.2, Y_K - 1.5, 146.0), 4.0, "orange"), ("tail_plus", port(E, up + 7.1, Y_P), port(E, up + 7.1, Y_K + 3.0, 146.0), 4.0, "orange"),
             ("tail_bus", port(W, lo - 7.1, Y_P), port(W, lo - 7.1, Y_K + 3.0, 146.0), 4.0, "orange"),
             ("tail_res", (*pxz(125.4, A_RES)[:1], 77.5, pxz(125.4, A_RES)[1]), (*pxz(145.0, A_RES)[:1], Y_K, pxz(145.0, A_RES)[1]), 3.0, "orange"),
-            ("tail_shoulder", (*pxz(151.0, a)[:1], Y_K, pxz(151.0, a)[1]), (*pxz(191.0, a)[:1], 78.6, pxz(191.0, a)[1]), 5.0, "nylon")):
+            ("tail_shoulder", (*rt(a, 149.5, ts)[:1], Y_K, rt(a, 149.5, ts)[1]), (*rt(a, 184.0, ts)[:1], 78.6, rt(a, 184.0, ts)[1]), 5.0, "nylon")):
         w[n] = ([p, q], [], od, look)
-    w["jumper"] = ([(*pxz(99.0, 70)[:1], 71.0, pxz(99.0, 70)[1]), (0, 71.0, 99.0 / math.sin(math.radians(70))), (*pxz(99.0, 110)[:1], 71.0, pxz(99.0, 110)[1])], [98.9], 5.0, "nylon")
+    w["jumper"] = ([(*pxz(103.0, 75)[:1], 71.0, pxz(103.0, 75)[1]), (0, 71.0, 103.0 / math.sin(math.radians(75))), (*pxz(103.0, 105)[:1], 71.0, pxz(103.0, 105)[1])], [102.9], 5.0, "nylon")
     return w
 
 
-COMBS = (("minus", -37.0), ("minus", 217.0), ("loom_F", 28.0), ("loom_R", 200.0))         # clips on the plate: wire, angle
+COMBS = (("minus", -37.0), ("minus", 217.0), ("loom_F", 28.0), ("loom_R", 195.0))         # clips on the plate: wire, angle; the last one holds the minus wire below the loom, too
 
 
-def comb(P, R, od, deg):
+def comb(P, R, od, deg, below=None):
     """Clip around a wire where its path crosses the ray at deg; the mouth is 0.8 of the wire, it snaps in from outside."""
     w = path(P, R)
     q = min((w.positionAt(i / 600) for i in range(601)), key=lambda p: abs((math.degrees(math.atan2(p.z, p.x)) - deg + 180) % 360 - 180))
@@ -632,7 +637,10 @@ def comb(P, R, od, deg):
     m = Vector(-t.z, 0, t.x) * (od / 2 + 2.0)
     u, a, b = Vector(t.x, 0, t.z).normalized() * 4.5, q, Vector(0, 0, 0)
     c = [(a + u + m), (a - u + m), (a - u - m), (a + u - m)]
-    return solid(extrude_xz([(p.x, p.z) for p in c], YO, q.y + .3 * od).cut(cyl(od / 2 + .2, a - u * 2, a + u * 2)))
+    s = extrude_xz([(p.x, p.z) for p in c], YO, q.y + .3 * od).cut(cyl(od / 2 + .2, a - u * 2, a + u * 2))
+    if below:
+        s = s.cut(cable(*below[:2], below[2] + .4), rot_y(box(q.x - 9, q.x + 9, Y_M, q.y, q.z - 2.5, q.z + 2.5), math.degrees(math.atan2(-u.z, u.x)), (q.x, 0, q.z)))
+    return solid(s)
 
 
 def wires(k):
@@ -641,9 +649,10 @@ def wires(k):
             "tail_shoulder": ("loom_F",), "tail_res": ("loom_F",), "jumper": ()}
     for i, (n, deg) in enumerate(COMBS):
         P, R, od, _ = wire_paths("L")[n]
-        k.both(f"comb{i}", comb(P, R, od, deg), "LR", key="comb", render="nylon", rho="pa12")
+        k.both(f"comb{i}", comb(P, R, od, deg, wire_paths("L")["minus"] if n == "loom_R" else None), "LR", key="comb", render="nylon", rho="pa12")
         k.link2(f"comb{i}_{{s}}", "plate_{s}", "structural acrylic", "LR")
         k.link2(f"comb{i}_{{s}}", f"{n}_{{s}}", "snapped in", "LR")
+        k.link2(f"comb{i}_{{s}}", "minus_{s}", "snapped in", "LR")
     for side, f in (("L", lambda q: q), ("R", c2)):
         o = "FR" if side == "L" else "RF"
         for n, (P, R, od, look) in wire_paths(side).items():
@@ -997,6 +1006,7 @@ def bay(front):
     for d in LID_SCREWS:
         c = at(d)
         s = s.fuse(cyl(4.4, c - _n * 10, c).fuse(cyl(4.4, c - _n * 10 + _u * (-6 if d < 50 else 6), c + _u * (-6 if d < 50 else 6))).intersect(extrude_xz(p, -YW, YW)))
+    s = s.cut(*[cyl(4.4, (BAY[0] - 1, y, GUIDE[0] + 6.5), (BAY[0] + t + 1, y, GUIDE[0] + 6.5)) for y in (7, -7)])        # heads of the mast's screws
     if front:
         s = s.cut(box(120, 140, -5, 9, -78.4, -66), box(60, 70, 18, 30, 146, 172))
     return solid(s.clean())
@@ -1320,4 +1330,4 @@ def _panel(t):
     return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"speaker_{t}", "charge_socket" if t == "R" else "power_button") or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer drawer", _drawer("F")), ("user drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "out_power", "out_eth")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer drawer", _drawer("F")), ("user drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

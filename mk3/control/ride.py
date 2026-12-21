@@ -22,7 +22,8 @@ class Ride:
     KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
     NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
-    TIP, K_TIP = math.radians(8), 250.0    # lean from which the loaded wheel brakes, N m per rad beyond it
+    V_SIDE = 1.5                           # m/s, see look()
+    E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XS = np.arange(-0.10, 1.70, 0.04)
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
@@ -30,6 +31,7 @@ class Ride:
     def __init__(self, body):
         h = W.R - body.zc
         self.I = 0.034 * body.M + body.M * (HO ** 2 + h ** 2)         # rolling about a crown
+        self.m, self.d, self.lean = body.M * G, math.hypot(h, HO), math.atan(HO / h)       # it tips over a crown at `lean`
         self.PUSH = body.M * G * HO / (2 * LEVER) / 1.0                  # N per rad/s, the crown comes down at 1 rad/s at most
         self.reset()
 
@@ -57,7 +59,10 @@ class Ride:
         dist = np.maximum(self.XS[1:-2] - 0.05 - self.LAG * abs(s["v"]) + 1.7 * far, 0.0)
         lean = np.clip(1.0 - np.abs(phi[1:-2]) / 0.36, 0.15, 1.0)              # across a slope less is enough to tip it
         v0 = self.KICK * lean / np.maximum(kick, 0.05)
-        v = float(np.sqrt(np.maximum(v0, 0.12) ** 2 + 2 * self.BRAKE * dist).min())
+        # on uneven ground also what the side slope leaves of the energy that tips the robot over
+        left = np.maximum(1 - np.abs(np.arctan(phi[1:-2])) / self.lean, 0.0) ** 2
+        v0 = np.where(np.abs(phi[3:] - phi[:-3]) > 0.015, np.minimum(v0, self.V_SIDE * left), v0)
+        v = float(np.sqrt(np.maximum(v0, 0.08) ** 2 + 2 * self.BRAKE * dist).min())
         if far:
             self.v_far = v
         else:
@@ -73,8 +78,12 @@ class Ride:
         self.acc += a * ((w - self.w1) / dt - self.acc)
         self.w1 = w
         self.rate += a * (w - self.rate)
-        self.E = max(0.5 * self.I * self.rate ** 2, self.E * (1 - dt / 0.6))                      # J, its last peak
-        lim = clamp(1.3 - 0.4 * self.E, 0.25, 9.0) if self.E > 0.6 else 9.0
+        # energy of the rocking (turning and raised) as a share of what it takes from this slope over the crown; its last peak counts
+        up = lambda x: self.m * self.d * math.cos(self.lean - min(x, self.lean))
+        rest = up(abs(self.side_slope))
+        E = 0.5 * self.I * self.rate ** 2 + max(up(abs(s["roll"])) - rest, 0.0)
+        self.E = max(E / max(self.m * self.d - rest, 0.3), self.E * (1 - dt / self.T_CALM))
+        lim = max(self.V_CALM * (1 - self.E / self.E_MAX), 0.08) if self.E > self.E_FREE else 9.0
         self.v_feel = lim if lim < self.v_feel else min(self.v_feel + 0.8 * dt, 9.0) if self.v_feel < 2 else 9.0
         g = 1.0 if self.acc > 0 else -1.0
         if abs(self.acc) > 3.0 and self.rate * g < -0.05:
@@ -86,13 +95,6 @@ class Ride:
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
-
-    def brake(self, s):
-        """Torque (N m, > 0: right wheel) with which the wheel leaned on brakes while the robot goes over: from TIP on, counted with the rate."""
-        x = s["roll"] + 0.15 * self.rate
-        if abs(x) < self.TIP or x * s["roll"] < 0 or abs(s["v"]) < 0.15:
-            return 0.0
-        return math.copysign(min(self.K_TIP * (abs(x) - self.TIP) + 3.0, 40.0), x)
 
     def limit(self):
         return self.lim

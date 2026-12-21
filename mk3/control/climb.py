@@ -48,7 +48,7 @@ class Footing:
     YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
-    TIP = 0.012                            # step a tip's wheel rolls over by itself (m)
+    TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
     def __init__(self):
         self.reset()
@@ -88,7 +88,7 @@ class Footing:
             near = np.abs(self.XS - xt - d * a / 2) < a / 2 + 0.03
             # a step up in the direction of travel, against the slope around it
             step = float((d * (_rise(row) - 0.111 * _over(_smooth(row), 18)))[near].max())
-            self.up[k] = step > self.TIP * (0.6 if self.up[k] else 1.0)
+            self.up[k] = step > (self.TIP if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.zt[k] = float(rows.max(0)[near].max()) + W.TR + 0.03
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
@@ -104,11 +104,11 @@ class Footing:
         a = math.atan2(x[1] - x[0], 2 * W.HO)                  # left line meets it first: turn left ... the normal lies there
         return a if abs(a) < 0.6 else 0.0
 
-    def lifts(self, s):
-        """Arm angles of the tips that have to be off the ground now."""
+    def lifts(self, s, th):
+        """Arm angles of the tips that have to be off the ground now. th: pitch the body should have."""
         out = [None, None]
         for k, fr in enumerate((True, False)):
-            if self.up[k]:
+            if self.up[k] and abs(s["pitch"] - th) < 0.10:     # (the body goes over: it needs both tips now)
                 out[k] = self._q_for_world_z(s, self.zt[k], fr)
         return out
 

@@ -323,7 +323,11 @@ class Walker:
             P = np.array([co[i] for i, n in own.items() if n == f"Bip01 {s}{b}"]).reshape(-1, 3)
             if len(P): a = np.linspace(0, 2 * math.pi, 16, endpoint=False); z = P[:, 2].min(); Q = P[P[:, 2] < z + .012]; P = Q[np.unique([np.argmax(Q[:, :2] @ [math.cos(t), math.sin(t)]) for t in a] + [np.argmin(Q[:, 2])])]
             out.append(P - self.p0[s + b])
-        return out
+        idx = np.flatnonzero((co[:, 2] > .015) & (co[:, 2] < .11)); f = (self.p0[s + " Toe0"] - self.p0[s + " Foot"]) * [1, 1, 0]; f /= np.linalg.norm(f)
+        P = np.array([co[i] for i in idx if len(ob.data.vertices[int(i)].groups) and gn[max(ob.data.vertices[int(i)].groups, key=lambda g: g.weight).group] == f"Bip01 {s} Foot"]).reshape(-1, 3); K = []
+        for lo in (.015, .04, .07): q = P[(P[:, 2] >= lo) & (P[:, 2] < lo + .04)]; K += [q[i] for i in np.argsort(q @ f)[:4]] + [q[i] for i in np.argsort(-(q @ f))[:2]] if len(q) else []
+        out.append(np.array(K).reshape(-1, 3) - self.p0[s + " Foot"]); al = np.concatenate([out[0] @ f, (out[1] + self.p0[s + " Toe0"] - self.p0[s + " Foot"]) @ f, out[2] @ f if len(K) else out[0] @ f])
+        self.ext = getattr(self, "ext", {}); self.ext[s] = (float(al.min()), float(al.max())); return out
 
     def _legs(self, Q):
         """Hip, knee, ankle of both legs relative to the pelvis joint, and the bone deltas."""
@@ -378,10 +382,14 @@ class Walker:
             return np.convolve(np.pad(x, r, mode="edge"), k, "valid")
         x, y = smooth(T[:, 0], .10), smooth(T[:, 1], .10); step = np.hypot(np.diff(x), np.diff(y)); v = smooth(np.r_[step, step[-1:]] * hz, .12)
         yaw = smooth(np.unwrap(T[:, 3]), .15) + math.pi / 2       # avatars face -y
+        # stride: shorter when slower; on a flight of stairs one tread per step
+        hx, hy = np.cos(yaw - math.pi / 2), np.sin(yaw - math.pi / 2)
+        zz = np.stack([self.ground(x + a * hx, y + a * hy) for a in np.arange(-.45, .76, .15)]); jumps = (np.abs(np.diff(zz, axis=0)) > .08).sum(0); on = jumps >= 2
+        amp = np.where(on, .60 / self.stride, np.clip(np.sqrt(np.maximum(v, .05) / 1.25), .5, 1.1)); amp = np.clip(smooth(amp, .15), .25, 1.1); amp = np.where(on, np.minimum(amp, .64 / self.stride), amp)
         # phase: distance over stride; a person who stops finishes the step until one foot passes the other, then stands
         ph, hold = np.zeros(n), np.zeros(n, bool); p = .37 * self.seed % 1; pas = self.pass_ / 64; go = v > .16
         for i in range(n):
-            if go[i]: p += v[i] * dt / self.stride
+            if go[i]: p += v[i] * dt / (self.stride * amp[i])
             else:
                 g = min((q - p) % 1 for q in pas)
                 if g < 1e-6 or g > 1 - 1e-6: hold[i] = True
@@ -396,6 +404,8 @@ class Walker:
         qi = nlerp(self.idle[j], self.idle[j + 1], ui[:, None]); oi = self.ioff[j] * (1 - ui[:, None]) + self.ioff[j + 1] * ui[:, None]
         w = np.clip(smooth(1.0 - hold, .16), 0, 1); w = np.where(hold & (w < .01), 0, w)
         q = nlerp(qi, qg, w[:, None]); o = oi * (1 - w[:, None]) + og * w[:, None]
+        for b in (" Foot", " Toe0"):                              # short steps roll less over heel and ball
+            for s_ in "LR": j_ = BONES.index(s_ + b); q[:, j_] = nlerp(np.tile([1.0, 0, 0, 0], (n, 1)), q[:, j_], np.minimum(1, amp))
         M, J = self._legs(q); Rz = np.stack([np.cos(yaw), -np.sin(yaw), 0 * yaw, np.sin(yaw), np.cos(yaw), 0 * yaw, 0 * yaw, 0 * yaw, 1 + 0 * yaw], 1).reshape(n, 3, 3)
         turn = lambda a: np.einsum("nij,nj->ni", Rz, a)
         pel = np.c_[x, y, o[:, 2]] + turn(o * [1, 1, 0]); prints, lift = [], np.zeros((n, 2)); tgt, fR, tR, con_ = {}, {}, {}, {}
@@ -413,12 +423,14 @@ class Walker:
                 else:                                             # stepped into standing: beside the other foot
                     k = idx[len(idx) // 2]; c = np.array([x[k], y[k]]) + (Rz[k] @ self.stand[s])[:2]; yk = yaw[k]
                 hd = np.array([math.sin(yk), -math.cos(yk)]); sd = np.array([-hd[1], hd[0]]); best = None
+                mid = float(mid_l @ (self.sole[s][1] - self.sole[s][0]) / np.linalg.norm(self.sole[s][1] - self.sole[s][0])); x0, x1 = self.ext[s][0] - mid - .015, self.ext[s][1] - mid + .015
                 for e in sorted(np.arange(-.30, .301, .01), key=abs):
-                    g = self.ground(*(c + hd * e + np.array([[-.10, 0], [.0, .0], [.15, 0], [.08, .035], [.08, -.035]]) @ np.array([hd, sd])).T)
-                    if np.ptp(g) < .010 + .05 * (np.ptp(g[:3]) < .045 and abs(g[1] - (g[0] * .6 + g[2] * .4)) < .004): best = (e, g); break
-                e, g = best or (0, self.ground(*(c + hd * np.array([[-.1], [0], [.15]])).T)); c = c + hd * e
-                sl = (g[2] - g[0]) / .25 if best else 0.0
-                L_.append((a_, b_, c, yk, float(np.max(g[:3])) if abs(sl) < .02 else float(g[0] * .6 + g[2] * .4), sl if abs(sl) > .02 else 0.0)); prints.append((s, a_, b_, *c, L_[-1][4]))
+                    g = self.ground(*(c + hd * e + np.array([[-.09, 0], [.0, .0], [.11, 0], [.08, .035], [.08, -.035], [x0, 0], [x1, 0]]) @ np.array([hd, sd])).T); up = g[5:].max(); g = g[:5]
+                    slope = np.ptp(g[:3]) < .045 and abs(g[1] - (g[0] * .55 + g[2] * .45)) < .004
+                    if np.ptp(g) < .010 + .05 * slope and up < g.max() + .010 + .03 * slope: best = (e, g); break
+                e, g = best or (0, self.ground(*(c + hd * np.array([[-.09], [0], [.11]])).T)); c = c + hd * e
+                sl = (g[2] - g[0]) / .20 if best else 0.0
+                L_.append((a_, b_, c, yk, float(np.max(g[:3])) if abs(sl) < .02 else float(g[0] * .55 + g[2] * .45), sl if abs(sl) > .02 else 0.0)); prints.append((s, a_, b_, *c, L_[-1][4]))
             pos, R = np.empty((n, 3)), Fw.copy(); dl, dy = np.full((n, 3), np.nan), np.full(n, np.nan)
             for a_, b_, c, yk, gz, sl in L_:
                 r = np.arange(a_, b_); da = (yk - fy[r] + math.pi) % (2 * math.pi) - math.pi; dy[r] = da
@@ -439,6 +451,8 @@ class Walker:
                     if a_ < 0: a_ = b_
                     if b_ > n: b_ = a_
                     uu = 0 if a_ == b_ else (t - a_) / (b_ - a_); uu = uu * uu * (3 - 2 * uu); d = dl[a_] * (1 - uu) + dl[b_] * uu
+                    if a_ != b_:                                  # up a step early, down a step late: over the edge, not through it
+                        dz = dl[b_][2] - dl[a_][2]; vv = (t - a_) / (b_ - a_); vv = min(1, vv / .6) if dz > 0 else max(0, (vv - .45) / .55); d[2] = dl[a_][2] + dz * vv * vv * (3 - 2 * vv)
                     pos[t] = anw[t] + d; R[t] = rotz(dy[a_] * (1 - uu) + dy[b_] * uu) @ Fw[t]
                     lo = pos[t] + np.einsum("ij,kj->ki", R[t], self.sole[s]); gg = self.ground(lo[:, 0], lo[:, 1]); need = float((gg + .015 * min(1, 6 * uu * (1 - uu)) - lo[:, 2]).max())
                     pos[t, 2] += max(0, need)
@@ -447,7 +461,9 @@ class Walker:
             rel = np.einsum("nji,njk->nik", M[s + " Foot"], M[s + " Toe0"]); toe = np.einsum("nij,njk->nik", R, rel); yb = np.arctan2(-R[:, 0, 1], R[:, 1, 1]); hu = (R @ (self.sole[s][0] - self.sole[s][1]))[:, 2]
             wt = smooth((con & (hu > .002)).astype(float), .03); tR[s] = q2m(nlerp(m2q(toe), m2q(np.stack([rotz(t) for t in yb])), wt))
             A_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][0]); jt = pos + R @ self.sole[s + "toe"]; Z_ = [A_] + ([jt[:, None] + np.einsum("nij,kj->nki", tR[s], self.pts[s][1])] if len(self.pts[s][1]) else []); Z_ = np.concatenate(Z_, 1)
-            need = (self.ground(Z_[..., 0], Z_[..., 1]) - Z_[..., 2]).max(1); need = np.where(con, need - .0008, np.maximum(0, need + .004)); pos[:, 2] += need
+            need = (self.ground(Z_[..., 0], Z_[..., 1]) - Z_[..., 2]).max(1); K_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][2]); over = (self.ground(K_[..., 0], K_[..., 1]) - K_[..., 2]).max(1) + .006
+            sw = np.where(con, 0, np.maximum(0, np.maximum(need + .004, np.where(over > .012, over, 0)))); q_ = max(1, int(.05 * hz)); up = np.max(np.stack([np.roll(np.pad(sw, q_), k_)[q_:-q_] for k_ in range(-q_, q_ + 1)]), 0)
+            need = np.where(con, need - .0008, np.maximum(sw, smooth(up, .02) * np.clip(np.minimum(k - np.maximum.accumulate(np.where(con, k, -99)), np.minimum.accumulate(np.where(con, k, n + 99)[::-1])[::-1] - k) / 5, 0, 1))); pos[:, 2] += need
             tgt[s], fR[s] = pos, R; lift[:, fi] = [z_ for z_ in g0]
         # pelvis height: clip height over the mean of the footprints, lowered where a leg would not reach
         zg = smooth(lift.mean(1), .13); pel[:, 2] = zg + o[:, 2]; low = np.zeros(n)

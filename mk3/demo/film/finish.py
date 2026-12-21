@@ -144,9 +144,9 @@ def stabilise(F, s, k, d, reach=3):
         return np.array([[1 - 2 * (c * c + e * e), 2 * (b * c - a * e), 2 * (b * e + a * c)], [2 * (b * c + a * e), 1 - 2 * (b * b + e * e), 2 * (c * e - a * b)], [2 * (b * e - a * c), 2 * (c * e + a * b), 1 - 2 * (b * b + c * c)]], np.float32), p.astype(np.float32)
 
     def number(dy, bi):
-        """0 standing world, n body number (edges between bodies: the lowest number beside them), -1 something that bends."""
+        """0 standing world, n body number (edges between bodies: the lowest number beside them), -1 outlines and things that bend."""
         n = np.zeros(dy.shape, np.float32); v = bi / np.maximum(dy, 1e-3); m = (dy > .97) & (v > .5) & (np.abs(v - np.rint(v)) < .02); n[m] = np.rint(v[m]); mv = dy > .02
-        near = cv2.erode(np.where(m, n, 99).astype(np.float32), np.ones((3, 3), np.uint8)); return np.where(mv & ~m, np.where(near < 99, near, -1), n).astype(np.int16), mv & ~m
+        near = cv2.erode(np.where(m, n, 99).astype(np.float32), np.ones((3, 3), np.uint8)); return np.where(mv & ~m, np.where((near < 99) & (dy > .97), near, -1), n).astype(np.int16), mv & ~m
     f, R, o = ray(FS.camera(F, s, k)); X = np.stack([(x + .5 - w / 2) / f * z, -(y + .5 - h / 2) / f * z, -z], -1) @ R.T + o; N, E = number(dyn, bid)
     m = cv2.blur(L, (5, 5)); sd = np.sqrt(np.maximum(cv2.blur(L * L, (5, 5)) - m * m, 0)) * 1.5 + .05; acc, wt = L.copy(), np.ones((h, w), np.float32); ids = [int(i) for i in np.unique(N) if i > 0]; at = {i: np.nonzero(N == i) for i in ids}; now = {i: body(names[i - 1], k) for i in ids}
     for j in range(k - reach, k + reach + 1):
