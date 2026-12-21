@@ -91,9 +91,9 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, up, hit, t, step, rmax, gap):
 
 
 @njit(cache=True)
-def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, tile, G, NG):
+def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG):
     """Fold points into the fine height map (n x n ring buffer cells addressed modulo n): Kalman mean of what agrees within
-    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count)."""
+    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell."""
     n = len(H)
     i0, j0 = int(np.floor(y0 / cell)), int(np.floor(x0 / cell))
     for k in range(len(P)):
@@ -101,6 +101,7 @@ def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, tile, G, NG):
         if i < i0 or j < j0 or i >= i0 + n or j >= j0 + n:
             continue
         i, j, z, r = i % n, j % n, P[k, 2], s2[k]
+        W[i, j] += 1.0
         if T_[i, j] < 0:
             H[i, j], V[i, j], T_[i, j], NG[i, j] = z, r, t, 0
             continue
@@ -111,7 +112,7 @@ def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, tile, G, NG):
             H[i, j] += K * d
             V[i, j] = max((1 - K) * p, 2e-6)
             T_[i, j] = t
-            NG[i, j] = max(NG[i, j] - 0.5, 0.0)
+            NG[i, j] = max(NG[i, j] - 1.0, 0.0)
         elif NG[i, j] > 0 and abs(z - G[i, j]) < 0.03:
             G[i, j] += (z - G[i, j]) / (NG[i, j] + 1)
             NG[i, j] += 1
@@ -119,6 +120,32 @@ def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, tile, G, NG):
                 H[i, j], V[i, j], T_[i, j], NG[i, j] = G[i, j], r / 3, t, 0
         else:
             G[i, j], NG[i, j] = z, 1
+
+
+@njit(cache=True)
+def fill_shadows(h, d, ci, cj, reach):
+    """Cells without a return (d > 0) that lie between two levels, seen from the sensor at cell (ci, cj): the shadow behind a
+    drop. Higher ground there would have been seen, so it takes the level of the first return behind it."""
+    n, m = h.shape
+    out = h.copy()
+    for i in range(n):
+        for j in range(m):
+            if d[i, j] <= 0:
+                continue
+            y, x = i - ci, j - cj
+            r = (y * y + x * x) ** 0.5
+            if r < 1:
+                continue
+            y, x = y / r, x / r
+            for k in range(1, reach):
+                a, b = int(i + k * y + 0.5), int(j + k * x + 0.5)
+                if a < 0 or b < 0 or a >= n or b >= m:
+                    break
+                if d[a, b] <= 0:
+                    if h[a, b] < h[i, j]:
+                        out[i, j] = h[a, b]
+                    break
+    return out
 
 
 @njit(cache=True)

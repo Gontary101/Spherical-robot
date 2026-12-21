@@ -120,7 +120,7 @@ class Climber:
         self.plan = self.next = self.work = None
         self.line, self.d = None, 1
         self.on = [True, True]                                 # tips standing
-        self.t_sw = [0.0, 0.0]
+        self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
         self.q_ref = [None, None]
         self.phi = 0.0
         self.v = 0.0
@@ -129,6 +129,7 @@ class Climber:
         self.blocked = False
         self.why = ""
         self.gap = False
+        self.t_lost = 0.0
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -242,8 +243,9 @@ class Climber:
     def _follow(self, s, r, pl, x, fi, path, v_cmd, dt):
         d = self.d
         go = abs(v_cmd) > 0.01
-        if not path:                                          # a posture the plan has no answer for
-            self.why, self.blocked = "no posture", True
+        self.t_lost = 0.0 if path else self.t_lost + dt
+        self.blocked, self.why = (True, "no posture") if self.t_lost > 1.0 else (False, "")
+        if not path:                                          # a posture the plan has no answer for: stand on all fours
             path = [(int(clamp(round(fi), 0, pl.N - 1)), self.on[0], 0, int(self.on[1]), 0.0, P.END)]
             phi_t = self.phi
         else:
@@ -267,20 +269,24 @@ class Climber:
                 gap = [b[0], b[0]]
             if b[4] >= P.GAP and gap is not None and abs(b[0] - gap[1]) <= 3:
                 gap[1] = b[0]
+        if self.t_lost > 0.2:
+            ev = [None if on else (0.0, path[0], True, True) for on in self.on]
         self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
         # ---- swings
         busy = False
         for k, front in enumerate((True, False)):
             e = ev[k]
             if e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
-                if self.on[k]:                                 # lift off
-                    self.on[k], self.t_sw[k] = False, 0.0
+                if self.on[k]:                                 # lift off, never both at once
+                    if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap:
+                        self.on[k], self.t_sw[k] = False, 0.0
                 elif self.t_sw[k] > self.T_MIN:                # touch down
                     done = self._land(s, pl, x, z_here, k, dt)
                     busy = not done
                     if done:
-                        self.on[k], self.t_sw[k] = True, 0.0
+                        self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
                         continue
+            self.t_on[k] += dt
             if not self.on[k]:
                 self.t_sw[k] += dt
                 if not busy or self.on[1 - k] is False and k == 1:
@@ -314,13 +320,14 @@ class Climber:
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         dv = min(dv, max(now + 0.15 - self.v, -0.02))          # the reference waits for the robot
-        self.v = max(self.v + dv, 0.0)
+        dv = max(dv, -self.v)
+        self.v += dv
         if v == 0.0 and self.v < 0.03:
             self.x_hold = x if self.x_hold is None else self.x_hold
             r.v = clamp(3.0 * (self.x_hold - x), -0.1, 0.1)
         else:
             self.x_hold = None
-            r.v, r.a = d * self.v, d * dv / dt
+            r.v, r.a = d * self.v, d * max(dv / dt, -2.5)
         # ---- where the tyres touch
         xa, eps = (x + 0.004 * d, 0.003) if self.x_hold is None else (x, 0.006)
         a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, xa, P.at(pl.zw, pl.x0, P.DX, xa), eps)

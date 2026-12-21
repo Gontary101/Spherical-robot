@@ -10,12 +10,14 @@ import time
 
 import numpy as np
 
+import paths  # noqa: F401
 import fast
+import spec
 from local_planner import LocalPlanner, View
 from perception import CELL, ElevationMap, Tracker, register
 from planner import Caps, GlobalPlanner, Terrain
-from simworld import LIDAR_Z
 
+LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -37,6 +39,8 @@ class Autonomy:
         self.edge, self.escape = None, None
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
+        self.arrived = self.fell = False
+        self.pos, self.yaw, self.people = np.zeros(3), 0.0, []
 
     # ---------------------------------------------------------------- goals
     def go_to(self, xy, heading=None, frame="map", r=0.25):
@@ -46,7 +50,36 @@ class Autonomy:
         self.arrived = False
         self.edge = self.escape = None
         self.trail.clear()
+        self.n_stuck = 0
         self._say("drive", "new goal", goal=[round(float(c), 2) for c in xy])
+
+    def track(self, xy):
+        """A goal that moves (odometry frame): same task, new place."""
+        if self.goal is None or self.goal["frame"] != "odom":
+            self.go_to(xy, frame="odom", r=0.15)
+        elif np.linalg.norm(self.goal["xy"] - xy) > 0.15:
+            self.goal["xy"] = np.asarray(xy, float)
+            self.arrived = False
+
+    def stop(self):
+        self.goal, self.edge, self.escape = None, None, None
+
+    def map_xy(self):
+        """Position in the prior map's (or start) frame."""
+        if self.p2m is None:
+            return self.pos[:2].copy()
+        c, s, tx, ty = self.p2m
+        return np.array([c * self.pos[0] - s * self.pos[1] + tx, s * self.pos[0] + c * self.pos[1] + ty])
+
+    def no_way(self):
+        """Why the goal looks out of reach, or None."""
+        if self.goal is None or self.field.G is None:
+            return None
+        if not math.isfinite(self.field.far_at(self.pos[:2])):
+            return "no way there: everything around it is closed"
+        if self.n_stuck >= 8:
+            return f"tried {self.n_stuck} times, did not get through"
+        return None
 
     def _goal_odom(self):
         g = self.goal
@@ -101,6 +134,12 @@ class Autonomy:
         if self.people:
             self.people_seen = t
         if self.goal is None:
+            up = p.get("mode") in ("getup", "ball", "unfold")
+            if up:
+                self.fell = p["mode"] == "getup" or (self.fell and self.state == "getting up")
+                self._say("getting up", "standing up")
+            elif self.state != "idle":
+                self._say("idle", "no goal")
             self._out(0.0, 0.0, hold=True)
             return self.cmd
         self._plan_field(t)
@@ -142,6 +181,7 @@ class Autonomy:
         if mode in ("getup", "ball", "unfold", "fold"):
             if self.state != "getting up":
                 self.falls += mode == "getup"
+            self.fell = mode == "getup" or (self.fell and self.state == "getting up")
             self._say("getting up", "fell over" if mode == "getup" else "standing up on the arms", mode=mode)
             self.edge = None
             self.local.reset()

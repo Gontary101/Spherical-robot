@@ -221,9 +221,9 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, use, out):
 
 
 @njit(cache=True)
-def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, XA, CB, XB, zi, ai, slope):
-    """Statics of all postures for axle positions X0 + i H. CA[i, k, r, p], CB[i, j, r]: cost; FA: nose-up pitch; TA: the front tip
-    can be lifted from there / put there; XA, XB: rear tip's x."""
+def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, XA, CB, XB, LB, zi, ai, slope):
+    """Statics of all postures for axle positions X0 + i H. CA[i, k, r, p], CB[i, j, r]: cost; FA: nose-up pitch; XA, XB: rear tip's
+    x; LB: front tip's place when it is lowered at that pitch (-1: none)."""
     out, use = np.zeros((2, 2)), np.zeros(7, np.bool_)
     F, B = np.zeros(3), np.zeros(3)
     top, none = math.radians(75), math.nan
@@ -237,7 +237,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, X
         slope[i] = sl
         for k in range(KN):
             CA[i, k] = BAD
-            FA[i, k], TA[i, k], XA[i, k] = 0.0, False, none
+            FA[i, k], XA[i, k] = 0.0, none
             fx = KA + k * H
             fz = at(zf, x0, dx, X + fx) - Z
             be = math.atan((at(zf, x0, dx, X + fx + 0.006) - at(zf, x0, dx, X + fx - 0.006)) / 0.012)
@@ -252,8 +252,6 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, X
             if phi < -1.05 or phi > 1.05 or a < max(A_MIN, -PLUMB - phi) or not link_clear(rf, x0, dx, X, Z, phi, 1.0, a):
                 continue
             FA[i, k] = phi
-            t = touch(zf, rf, x0, dx, X, Z, phi, True, top, a - 0.03, 30)
-            TA[i, k] = math.isnan(t[0]) or abs(t[0] - a) < 0.05
             F[0], F[1], F[2] = fx, fz, be
             b = touch(zr, rr, x0, dx, X, Z, phi, False, top, A_MIN, 40)
             Bon = not math.isnan(b[0]) and b[4] and abs(b[3]) < 0.75
@@ -270,10 +268,17 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, X
             Bon = not math.isnan(b[0]) and b[4] and abs(b[3]) < 0.75
             B[0], B[1], B[2] = b[1], b[2], b[3]
             XB[i, j] = b[1] if Bon else none
+            LB[i, j] = -1
+            t = touch(zf, rf, x0, dx, X, Z, phi, True, top, A_MIN, 40)
+            if not math.isnan(t[0]) and t[4] and abs(t[3]) < 0.75:
+                k = int(round((t[1] - KA) / H))
+                if 0 <= k < KN and CA[i, k, 0, 0] < BAD:
+                    LB[i, j] = k
             statics(a1, a2, F, False, B, Bon, phi, M, zc, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
                 CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP_B + w) if (r == 0 or Bon) else BAD
+            CB[i, j, 0] += GAP                                  # both in the air: only if nothing else goes
 
 
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
@@ -281,9 +286,10 @@ END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4,
 
 
 @njit(cache=True)
-def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, VB, PA, PB):
+def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, VB, PA, PB):
     """Backward dynamic programming over slices i0 (robot side) ... i1 for travel direction d. V: cost to go; P: (action, argument)."""
     wp = 3.0                                                   # cost per rad of pitch change
+    SB = np.zeros((PN, 2), np.bool_)
     for i in range(i1, i0 - d, -d):
         last = i == i1
         n = i + d
@@ -318,10 +324,9 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, V
                             c += SWING / 2 + 0.3
                         if c < best:
                             best, arg = c, kk + (100 if rr else 0)
-                if TA[i, k]:                                    # the front tip lifts on the way
-                    j = int(round((FA[i, k] - PHI0) / DPHI))
-                    if 0 <= j < PN and VB[n, j, r] < BAD and (r == 0 or abs(XB[n, j] + d * H - XA[i, k]) < 0.045):
-                        c = VB[n, j, r] + CB[n, j, r] + SWING / 2 + 0.3
+                for j in range(PN):                             # the front tip lifts on the way
+                    if LB[i, j] == k and VB[n, j, r] < BAD and (r == 0 or abs(XB[n, j] + d * H - XA[i, k]) < 0.045):
+                        c = VB[n, j, r] + CB[n, j, r] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[i, k])
                         if c < best:
                             best, arg = c, j + 1000 + (100 if r else 0)
                 if best < BAD:
@@ -342,15 +347,18 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, V
                         c = VB[n, jj, rr] + CB[n, jj, rr] + wp * DPHI * abs(jj - j) + (SWING / 2 + 0.3 if rr != r else 0.0)
                         if c < best:
                             best, arg = c, jj + (100 if rr else 0)
-                for kk in range(KN):                            # the front tip touches down on the way
-                    if TA[n, kk] and VA[n, kk, r] < BAD and abs(FA[n, kk] - PHI0 - j * DPHI) < 0.6 * DPHI \
-                            and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
-                        c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3
-                        if c < best:
-                            best, arg = c, kk + 1000 + (100 if r else 0)
+                kk = LB[n, j]                                   # the front tip touches down on the way
+                if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
+                    c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk])
+                    if c < best:
+                        best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:
                     VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = best, MOVE_B if arg < 1000 else MOVE_A, arg % 1000
-        # changes on the spot: only between postures that stand by themselves
+        # changes on the spot: only between postures that stand by themselves, also a centimetre to either side
+        lo, hi = max(i - 1, 0), min(i + 1, len(zi) - 1)
+        for j in range(PN):
+            for r in range(2):
+                SB[j, r] = max(CB[lo, j, r], CB[i, j, r], CB[hi, j, r]) < GAP
         for it in range(3):
             for k in range(KN - 1, -1, -1):
                 for r in range(2):
@@ -367,33 +375,29 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, V
                         c = VA[i, k, q] + SWING / 2
                         if c < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = c, LIFT_R if r else LAND_R, k
-                    if TA[i, k]:                                # lift the front tip
-                        j = int(round((FA[i, k] - PHI0) / DPHI))
-                        if 0 <= j < PN and CB[i, j, r] < GAP:
-                            c = VB[i, j, r] + SWING / 2
-                            if c < VA[i, k, r] - 1e-9:
-                                VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = c, LIFT_F, j
-            for k in range(KN):                                 # land the front tip
-                if TA[i, k]:
-                    j = int(round((FA[i, k] - PHI0) / DPHI))
-                    if 0 <= j < PN:
-                        for r in range(2):
-                            if CA[i, k, r, 1] < GAP and CB[i, j, r] < GAP:
-                                c = VA[i, k, r] + SWING / 2
-                                if c < VB[i, j, r] - 1e-9:
-                                    VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, LAND_F, k
+            for j in range(PN):                                 # lift or land the front tip
+                k = LB[i, j]
+                if k < 0:
+                    continue
+                for r in range(2):
+                    if CA[i, k, r, 1] < GAP and SB[j, r]:
+                        e = SWING / 2 + abs(PHI0 + j * DPHI - FA[i, k])
+                        if VB[i, j, r] + e < VA[i, k, r] - 1e-9:
+                            VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
+                        elif VA[i, k, r] + e < VB[i, j, r] - 1e-9:
+                            VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k
             for sw in range(2):
                 for jj in range(1, PN):
                     j, o = (jj, jj - 1) if sw == 0 else (PN - 1 - jj, PN - jj)
                     for r in range(2):
-                        if CB[i, j, r] >= GAP:
+                        if not SB[j, r]:
                             continue
-                        if CB[i, o, r] < GAP and (r == 0 or abs(XB[i, o] - XB[i, j]) < 0.045):
+                        if SB[o, r] and (r == 0 or abs(XB[i, o] - XB[i, j]) < 0.045):
                             c = VB[i, o, r] + 0.1 + wp * DPHI
                             if c < VB[i, j, r] - 1e-9:
                                 VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, TURN, o
                         q = 1 - r
-                        if CB[i, j, q] < GAP:
+                        if SB[j, q]:
                             c = VB[i, j, q] + SWING / 2
                             if c < VB[i, j, r] - 1e-9:
                                 VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, LIFT_R if r else LAND_R, j
@@ -426,16 +430,17 @@ class Plan:
         self.set_terrain(raw)
         yield
         Z = lambda *sh: np.zeros(sh)  # noqa: E731
-        self.CA, self.FA, self.TA, self.XA = Z(N, KN, 2, 2), Z(N, KN), np.zeros((N, KN), np.bool_), Z(N, KN)
+        self.CA, self.FA, self.XA = Z(N, KN, 2, 2), Z(N, KN), Z(N, KN)
+        self.LB = np.full((N, PN), -1, np.int64)
         self.CB, self.XB, self.zi, self.ai, self.slope = Z(N, PN, 2), Z(N, PN), Z(N), Z(N, 2), Z(N)
         for i in range(0, N, slices):
             plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass[0], self.mass[1],
-                        self.CA, self.FA, self.TA, self.XA, self.CB, self.XB, self.zi, self.ai, self.slope)
+                        self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.zi, self.ai, self.slope)
             yield
         self.VA, self.VB = Z(N, KN, 2), Z(N, PN, 2)
         self.PA, self.PB = np.zeros((N, KN, 2, 2), np.int16), np.zeros((N, PN, 2, 2), np.int16)
         i, end = (N - 1, 0) if self.d > 0 else (0, N - 1)
-        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.TA, self.XA, self.CB, self.XB, self.zi, self.slope,
+        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.zi, self.slope,
               self.VA, self.VB, self.PA, self.PB)
         self.ready = True
 

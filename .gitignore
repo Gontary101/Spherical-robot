@@ -50,3 +50,6 @@ mk3/demo/rec/
 mk3/out/*.log
 mk3/demo/world/out/
 mk3/demo/world/assets/
+mk3/out/robot.glb
+mk3/out/robot.json
+mk3/out/cut/

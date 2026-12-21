@@ -112,7 +112,7 @@ def linear(F, s, k, qn):
     full = os.path.exists(p) and FS.is_static(s) and not s.get("full")
     if not full: return exr(f"{d}/f{k:04d}_r0.exr")[0]
     if p not in _plates: _plates.clear(); _plates[p] = (exr(p)[0], json.load(open(p[:-4] + ".json")))
-    P, PJ = _plates[p]; h = int(round(J["h"])) if "h" in J else None; w = J.get("w") or max(b[2] for b in J["boxes"]); h = h or w * 9 // 16
+    P, PJ = _plates[p]; w, h = J["w"], J["h"]
     sh = s["camera"].get("shutter", .5); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
     n = int(np.clip(math.ceil(move / 1.5), 1, 15)); bg = unplate(P, PJ, F, [FS.camera(F, s, k + sh * ((i + .5) / n - .5)) for i in range(n)], w, h)
     for i, b in enumerate(J["boxes"]):

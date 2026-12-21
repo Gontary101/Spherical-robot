@@ -1,0 +1,569 @@
+"""Everything underfoot: street, gutter, kerb, setts, slabs, steps, ramp, walls. Heights come from layout.py, the same numbers as the physics."""
+import json
+import math
+import os
+
+import numpy as np
+
+import bl
+import layout as L
+from bl import MATS, MB, Nodes, pbr, plain, ry, rx
+
+DER = os.path.join(bl.ASSETS, "derived")
+SETT = 1.15                                                 # metres the scan of the setts covers
+E3 = np.eye(3)
+
+
+# ------------------------------------------------------------------ materials
+def _asphalt(m):
+    n = Nodes(m)
+    a, c = bl.tex_files("acg/Asphalt031_2K"), bl.tex_files("ph/aerial_asphalt_01_2k")
+    v1, v2 = n.uv(1.7), n.uv(9.0, 0.35)
+    c1 = n.hsv(n.img(a["color"], v1), s=0.55, v=0.74)
+    c1b = n.hsv(n.img(a["color"], n.uv(1.13, 1.1)), s=0.55, v=0.70)
+    base = n.mix(c1, c1b, n.ramp(n.noise(0.8, detail=4), 0.42, 0.58))
+    slow = n.hsv(n.img(c["color"], v2), s=0.25, v=1.35)
+    base = n.mix(base, slow, 0.38, "OVERLAY")
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    w, h = L.GUT_X - L.X_OPP, 32.0
+    uv = n.new("ShaderNodeCombineXYZ", {0: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_OPP), w), 1: n.math("DIVIDE", n.math("ADD", p.outputs[1], 16.0), h)})
+    s = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(DER, "street.png"), uv.outputs[0], True, "MIRROR")})
+    paint, crack, stain = s.outputs[0], s.outputs[1], s.outputs[2]
+    fine, mid = n.noise(210, detail=4), n.noise(9, detail=6, rough=0.7)
+    base = n.mul(base, n.ramp(n.math("ADD", stain, n.ramp(mid, 0.2, 0.8, -0.10, 0.10)), 0.0, 1.0, 1.32, 0.42))
+    wear = n.math("ADD", n.math("MULTIPLY", n.ramp(fine, 0.3, 0.7), 0.55), n.math("MULTIPLY", n.ramp(mid, 0.3, 0.7), 0.85))
+    pm = n.math("MULTIPLY", n.ramp(paint, 0.35, 0.6), n.ramp(wear, 0.55, 0.95, 1.0, 0.12))
+    base = n.mix(base, n.mul((0.62, 0.61, 0.57, 1.0), n.ramp(mid, 0.2, 0.8, 0.78, 1.05)), n.math("MULTIPLY", pm, 0.92))
+    seal = n.math("MULTIPLY", n.ramp(crack, 0.10, 0.28), n.ramp(crack, 0.42, 0.55, 1.0, 0.0))
+    deep = n.ramp(crack, 0.55, 0.85)
+    base = n.mix(base, (0.017, 0.016, 0.016), n.math("MULTIPLY", seal, 0.88))
+    base = n.mix(base, (0.010, 0.009, 0.008), n.math("MULTIPLY", deep, 0.92))
+    r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
+    nn = n.normal(a["normal"], v1, 0.9)
+    hgt = n.math("ADD", n.math("MULTIPLY", pm, 0.35), n.math("MULTIPLY", deep, -1.0))
+    n.bsdf(base, r, 0.0, n.bump(hgt, 0.002, 0.8, nn), Specular_IOR_Level=0.35)
+
+
+MATS["asphalt"] = _asphalt
+pbr("asphalt_new", "acg/Asphalt020S_2K", 1.4, val=0.36, sat=0.5, macro=0.04, rough=(0.55, 0.95), nstr=1.3, spec=0.4)
+pbr("manhole", "acg/ManholeCover011_2K", 1.0, val=0.62, macro=0.03, nstr=1.0)
+plain("cast_iron", (0.052, 0.045, 0.040), 0.52, 0.55, noise=0.22, scale=36, bump=0.0006, bscale=260, wear=(0.11, 0.055, 0.03))
+plain("pit", (0.006, 0.005, 0.004), 0.9)
+
+
+def _granite(m, key, tile, val, sat, edge=True, tone=None):
+    """Sawn granite, walked on: grime in the hollows, polished edge, dark run-off."""
+    n = Nodes(m)
+    f = bl.tex_files(key)
+    v = n.uv(tile)
+    c = n.img(f["color"], v)
+    c = n.hsv(c, s=sat, v=n.math("ADD", n.math("MULTIPLY_ADD", n.attr("tint"), 0.13, val), n.ramp(n.noise(1.7, detail=5), 0.3, 0.7, -0.10, 0.08)))
+    c = n.mix(c, n.hsv(c, s=0.8, v=0.72), 0.45)              # softer grain contrast
+    if tone:
+        c = n.mix(c, tone, 1.0, "MULTIPLY")
+    g = n.ramp(n.noise(5.5, detail=7, rough=0.72), 0.44, 0.74, 0.0, 0.62)
+    c = n.mix(c, (0.050, 0.043, 0.034), g)
+    spots = n.ramp(n.noise(46, detail=2), 0.70, 0.74, 0.0, 0.55)
+    c = n.mix(c, (0.040, 0.037, 0.034), spots)
+    nn = n.normal(f["normal"], v, 0.35) if "normal" in f else None
+    nn = n.bump(n.noise(70, detail=5, rough=0.7), 0.0011, 0.7, nn)
+    n.bsdf(c, n.ramp(g, 0.0, 0.6, 0.62, 0.88), 0.0, nn, Specular_IOR_Level=0.4)
+
+
+MATS["kerbstone"] = lambda m: _granite(m, "acg/Granite002B_2K", 0.42, 0.62, 0.7, tone=(1.0, 0.975, 0.93))
+
+
+def _step(m):
+    """Granite of the stairs: dirt in the corner between tread and riser, a trodden lighter lane, dark band inlaid at the nosing."""
+    n = Nodes(m)
+    f = bl.tex_files("acg/Granite002B_2K")
+    v = n.uv(0.40)
+    c = n.img(f["color"], v)
+    c = n.hsv(c, s=0.75, v=n.math("ADD", n.math("MULTIPLY_ADD", n.attr("tint"), 0.10, 0.60), n.ramp(n.noise(1.9, detail=5), 0.3, 0.7, -0.10, 0.08)))
+    c = n.mix(c, n.hsv(c, s=0.8, v=0.72), 0.45)
+    c = n.mix(c, (1.0, 0.965, 0.905), 1.0, "MULTIPLY")
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    fx = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_STAIR - 3.0), L.RUN))
+    fz = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[2], L.Z1 - 0.004), L.RISE))
+    nz = n.new("ShaderNodeSeparateXYZ", {0: n.c["pos"].outputs["Normal"]}).outputs[2]
+    flat = n.ramp(nz, 0.75, 0.95)
+    top = n.math("GREATER_THAN", L.Z2 - 0.004, p.outputs[2])   # the landing has no corner
+    q = n.noise(7, detail=7, rough=0.72)
+    corner = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(n.math("ADD", fx, n.ramp(q, 0.3, 0.7, -0.10, 0.10)), 0.80, 1.0), flat), top)
+    foot = n.math("MULTIPLY", n.ramp(n.math("ADD", fz, n.ramp(q, 0.3, 0.7, -0.22, 0.12)), 0.40, 0.0), n.math("SUBTRACT", 1.0, flat))
+    sides = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", p.outputs[1], (L.STAIR_Y[0] + L.STAIR_Y[1]) / 2)), 1.0, 1.95)
+    grime = n.math("ADD", n.math("MULTIPLY", n.math("MAXIMUM", corner, foot), 0.75), n.math("MULTIPLY", n.ramp(q, 0.44, 0.74), n.math("MULTIPLY_ADD", sides, 0.45, 0.28)), clamp=True)
+    c = n.mix(c, (0.045, 0.038, 0.030), grime)
+    c = n.mix(c, (0.040, 0.037, 0.034), n.ramp(n.noise(46, detail=2), 0.70, 0.74, 0.0, 0.5))
+    band = n.math("MULTIPLY", n.math("MULTIPLY", n.math("GREATER_THAN", fx, 0.10), n.math("LESS_THAN", fx, 0.267)), flat)
+    band = n.math("MULTIPLY", band, n.math("LESS_THAN", p.outputs[0], L.X_SQ + 0.09))
+    c = n.mix(c, n.hsv(c, s=0.6, v=0.34), n.math("MULTIPLY", band, 0.88))
+    nn = n.normal(f["normal"], v, 0.30) if "normal" in f else None
+    nn = n.bump(n.noise(75, detail=5, rough=0.7), 0.0010, 0.7, nn)
+    n.bsdf(c, n.ramp(grime, 0.0, 0.7, 0.58, 0.9), 0.0, nn, Specular_IOR_Level=0.4)
+
+
+MATS["step"] = _step
+
+
+def _slab(key, val, sat, tone, nstr, tintk, warm):
+    def build(m):
+        n = Nodes(m)
+        f = bl.tex_files(key)
+        v = n.uv(1.0)
+        c = n.img(f["color"], v)
+        t = n.attr("tint")
+        c = n.hsv(c, h=n.math("MULTIPLY_ADD", t, 0.006, 0.5), s=sat, v=n.math("ADD", n.math("MULTIPLY_ADD", t, tintk, val), n.ramp(n.noise(0.55, detail=5), 0.3, 0.7, -0.09, 0.09)))
+        c = n.mix(c, tone, 1.0, "MULTIPLY")
+        c = n.mix(c, n.mix(c, warm, 1.0, "MULTIPLY"), n.ramp(t, -0.2, 1.0))
+        g = n.ramp(n.noise(3.1, detail=8, rough=0.72), 0.50, 0.78, 0.0, 0.42)
+        c = n.mix(c, (0.048, 0.041, 0.032), g)
+        gum = n.ramp(n.noise(19, detail=0), 0.80, 0.81, 0.0, 0.55)
+        c = n.mix(c, (0.055, 0.052, 0.050), gum)
+        r = n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 1.0)
+        n.bsdf(c, n.math("ADD", r, n.math("MULTIPLY", g, 0.15), clamp=True), 0.0, n.bump(n.noise(120, detail=4, rough=0.7), 0.0006, 0.5, n.normal(f["normal"], v, nstr)), Specular_IOR_Level=0.38)
+    return build
+
+
+MATS["pave"] = _slab("acg/PavingStones112_2K", 1.05, 0.55, (1.0, 0.955, 0.88), 0.9, 0.16, (1.05, 0.97, 0.86))
+MATS["flag"] = _slab("ph/large_grey_tiles_2k", 1.12, 0.50, (1.0, 0.95, 0.865), 0.9, 0.17, (1.07, 0.96, 0.82))
+
+
+def _setts(m):
+    n = Nodes(m)
+    f = bl.tex_files("acg/PavingStones070_2K")
+    v = n.uv(1.0)
+    c = n.hsv(n.img(f["color"], v), s=0.85, v=n.math("ADD", n.math("MULTIPLY_ADD", n.attr("tint"), 0.12, 0.92), n.ramp(n.noise(0.7, detail=5), 0.3, 0.7, -0.12, 0.10)))
+    c = n.mix(c, (0.05, 0.043, 0.033), n.ramp(n.noise(3.3, detail=7, rough=0.7), 0.50, 0.78, 0.0, 0.45))
+    n.bsdf(c, n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 0.95), 0.0, n.normal(f["normal"], v, 1.0), Specular_IOR_Level=0.45)
+
+
+MATS["setts"] = _setts
+pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12)
+pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.36, sat=0.45, macro=0.12)
+pbr("ramp", "ph/brushed_concrete_2k", 2.2, val=1.35, sat=0.5, macro=0.10, nstr=1.2, dirt=0.45)
+pbr("wall_old", "ph/large_sandstone_blocks_01_2k", 2.1, val=0.92, sat=0.70, macro=0.08, nstr=1.0)
+pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=0.10, dirt=0.35, tone=(1.0, 0.97, 0.90))
+plain("inox", (0.60, 0.60, 0.59), 0.24, 1.0, noise=0.10, scale=45)
+
+
+def _sett_uv(x, vf, k, off, rows):
+    e = rows[(k + 1) % 12] + (1 if k == 11 else 0)
+    return np.stack(np.broadcast_arrays((x + off) / SETT, 1.0 - (rows[k] + (e - rows[k]) * vf)), -1)
+
+
+# ------------------------------------------------------------------ street
+def holes(b, X, Y, skip, mat, z=0.0, uvs=1.0):
+    """Flat sheet cut along the lines X and Y, without the cells for which skip(xc, yc) is true."""
+    for x0, x1 in zip(X[:-1], X[1:]):
+        for y0, y1 in zip(Y[:-1], Y[1:]):
+            if not skip((x0 + x1) / 2, (y0 + y1) / 2):
+                p = np.array([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+                b.quad(p, mat, p[:, :2] * uvs, uvoff=False)
+
+
+def street(coll):
+    H, M, G = L.HATCH, L.MANHOLE, L.GULLY
+    b = MB(1)
+    hx, hy = H["sx"] / 2, H["sy"] / 2
+    ms = M["s"] / 2
+    X = sorted([-20.0, L.X_OPP, -2, 0, L.GUT_X] + [H["x"] - hx, H["x"] + hx, M["x"] - ms, M["x"] + ms])
+    Y = sorted([*np.linspace(-48, 48, 13), H["y"] - hy, H["y"] + hy, M["y"] - ms, M["y"] + ms])
+    inside = lambda x, y: x < L.X_OPP or (abs(x - H["x"]) < hx and abs(y - H["y"]) < hy) or (abs(x - M["x"]) < ms and abs(y - M["y"]) < ms)      # noqa: E731
+    holes(b, X, Y, inside, "asphalt")
+    b.obj("street", coll)
+    # the repaired patch, 5 mm proud, with a rolled edge of bitumen
+    b = MB(2)
+    nx, ny = 23, 27
+    gx, gy = np.linspace(-hx, hx, nx), np.linspace(-hy, hy, ny)
+    Z = np.array([[0.005 * min(1.0, (min(hx - abs(x), hy - abs(y)) / 0.012 + 0.02)) for y in gy] for x in gx])
+    P = np.stack([*np.meshgrid(gx, gy, indexing="ij"), Z], -1) + (H["x"], H["y"], 0)
+    P[..., :2] = P[..., :2]
+    b.sheet(P, "asphalt_new")
+    b.obj("street_patch", coll)
+    # manhole cover, flush
+    b = MB(3)
+    e = 0.955 / 2                                            # part of the picture the cover fills
+    s = ms - 0.002
+    p = np.array([(M["x"] - s, M["y"] - s, 0), (M["x"] + s, M["y"] - s, 0), (M["x"] + s, M["y"] + s, 0), (M["x"] - s, M["y"] + s, 0)])
+    b.quad(p, "manhole", [(0.5 - e, 0.5 - e), (0.5 + e, 0.5 - e), (0.5 + e, 0.5 + e), (0.5 - e, 0.5 + e)], uvoff=False)
+    b.obj("manhole", coll)
+    # gutter: two rows of setts laid lengthwise, falling to the kerb; grate of the gully in it
+    b = MB(4)
+    rows = json.load(open(os.path.join(DER, "leaves.json")))["sett_rows"]
+    r = np.random.default_rng(8)
+    gz = lambda x: -L.GUT_D * np.clip((x - L.GUT_X) / 0.22, 0, 1)                                           # noqa: E731
+    xs = np.linspace(L.GUT_X, L.X_KERB + 0.004, 4)
+    gx0, gx1, gy0, gy1 = G["x"] - G["sx"] / 2, G["x"] + G["sx"] / 2, G["y"] - G["sy"] / 2, G["y"] + G["sy"] / 2
+    for i, (a, c) in enumerate(zip(xs[:-1], xs[1:])):
+        cuts = [-48.0]
+        while cuts[-1] < 48:
+            cuts.append(cuts[-1] + float(r.uniform(2.0, 5.0)))
+        cuts = sorted(set([min(48.0, y) for y in cuts] + [gy0, gy1]))
+        for y0, y1 in zip(cuts[:-1], cuts[1:]):
+            if y1 - y0 < 1e-6 or (gy0 - 1e-6 <= y0 and y1 <= gy1 + 1e-6):
+                continue
+            k, off, tn = int(r.integers(12)), float(r.uniform(0, 9)), float(r.uniform(-1, 1))
+            q = [a] + [v for v in (L.GUT_X + 0.22,) if a < v < c] + [c]
+            for s0, s1 in zip(q[:-1], q[1:]):
+                P = np.array([(s0, y0, gz(s0)), (s1, y0, gz(s1)), (s1, y1, gz(s1)), (s0, y1, gz(s0))])
+                f0, f1 = (s0 - a) / (c - a), (s1 - a) / (c - a)
+                uv = [_sett_uv(yy, ff, k, off, rows) for yy, ff in ((y0, f0), (y0, f1), (y1, f1), (y1, f0))]
+                b.quad(P, "setts", uv, tn - 0.6, uvoff=False)
+    b.obj("gutter", coll)
+    b = MB(5)
+    t = 0.028
+    slope = math.atan2(L.GUT_D, 0.22)
+    z = lambda x: float(gz(np.array(x)))                                                                   # noqa: E731
+    x0, x1 = gx0 + 0.003, gx1 - 0.006
+    R = ry(slope)
+
+    def bar(xa, xb, ya, yb):                                  # a bar whose top lies in the gutter's slope
+        xm = (xa + xb) / 2
+        n = R @ np.array([0, 0, 1.0])
+        c = np.array([xm, (ya + yb) / 2, (z(xa) + z(xb)) / 2]) - n * t / 2 - np.array([0, 0, 0.0008])
+        b.box(c, ((xb - xa) / 2 / math.cos(slope), (yb - ya) / 2, t / 2), "cast_iron", r=0.002, R=R if xb <= L.GUT_X + 0.221 else E3)
+    xk = L.GUT_X + 0.22
+    x1 = min(x1, xk)                                          # the grate covers the sloping part, a flat iron strip the rest
+    bar(x0, x0 + 0.022, gy0 + 0.004, gy1 - 0.004)
+    bar(x1 - 0.022, x1, gy0 + 0.004, gy1 - 0.004)
+    for y in (gy0 + 0.004, gy1 - 0.026):
+        bar(x0 + 0.0225, x1 - 0.0225, y, y + 0.022)
+    n = 11
+    for i in range(1, n):
+        y = gy0 + 0.015 + (G["sy"] - 0.03) * i / n
+        bar(x0 + 0.0225, x1 - 0.0225, y - 0.0085, y + 0.0085)
+    b.box(((xk + gx1) / 2 + 0.002, (gy0 + gy1) / 2, -L.GUT_D - 0.0142), ((gx1 - xk) / 2 - 0.004, G["sy"] / 2 - 0.004, 0.014), "cast_iron", r=0.002)
+    b.quad([(gx0, gy0, -0.40), (gx1, gy0, -0.40), (gx1, gy1, -0.40), (gx0, gy1, -0.40)], "pit")
+    for p, q in (((gx0, gy0), (gx0, gy1)), ((gx0, gy1), (gx1, gy1)), ((gx1, gy1), (gx1, gy0)), ((gx1, gy0), (gx0, gy0))):
+        b.quad([(*p, -0.4), (*q, -0.4), (*q, z(q[0]) - 0.001), (*p, z(p[0]) - 0.001)][::-1], "pit")
+    b.obj("gully", coll)
+
+
+def nose(x0, x1, z0, z1, r, seg=5, back=0.012):
+    """Profile of a block with a rounded front edge at x0: from the foot of the front over the top to the back."""
+    P = [(x0, z0), (x0, z1 - r)]
+    P += [(x0 + r - r * math.cos(a), z1 - r + r * math.sin(a)) for a in np.linspace(0, math.pi / 2, seg + 1)[1:]]
+    return P + [(x1, z1), (x1, z1 - back)]
+
+
+def block(b, P, y0, y1, mat, tint, r=0.0025, seed=None):
+    """Prism along y with the profile P (x, z), smooth over the rounded edge, small bevels at both ends."""
+    P = np.array(P, float)
+    n = len(P)
+    d = bl.unit(np.diff(P, axis=0))
+    fn = np.stack([-d[:, 1], d[:, 0]], 1)                    # outward for a profile that runs up the front and back over the top
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    off = b.r.uniform(0, 7, 2)
+    for i in range(n - 1):
+        e = []
+        for j, o in ((i, i - 1), (i + 1, i + 1)):
+            m = fn[i]
+            if 0 <= o < n - 1 and fn[i] @ fn[o] > math.cos(math.radians(40)):
+                if np.linalg.norm(P[o + 1] - P[o]) > 0.03 and np.linalg.norm(P[i + 1] - P[i]) < 0.03:
+                    m = fn[o]                                # the arc takes the normal of the flat face it runs into
+                elif np.linalg.norm(P[i + 1] - P[i]) < 0.03:
+                    m = bl.unit(fn[i] + fn[o])
+            e.append(m)
+        V, N, U = [], [], []
+        for yy, ins, end in ((y0, r, -0.8), (y0 + r, 0, 0), (y1 - r, 0, 0), (y1, r, 0.8)):
+            for q, m, a in ((P[i], e[0], s[i]), (P[i + 1], e[1], s[i + 1])):
+                V.append((q[0] - m[0] * ins, yy, q[1] - m[1] * ins))
+                N.append(bl.unit(np.array([m[0], end, m[1]])))
+                U.append((yy + off[0], a + off[1]))
+        F = [[2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2] for k in range(3)]
+        V, N, F = np.array(V), np.array(N), np.array(F)
+        fx = np.cross(V[F[1][1]] - V[F[1][0]], V[F[1][2]] - V[F[1][0]])
+        if fx @ np.array([fn[i][0], 0, fn[i][1]]) < 0:
+            F = F[:, ::-1]
+        b.raw(V, F, mat, U, N, tint, uvoff=False)
+    for yy, sg in ((y0, -1.0), (y1, 1.0)):                   # end faces
+        m = P.mean(0)
+        V = np.vstack([[m[0], yy, m[1]], [(p[0] - 0.0, yy, p[1] - 0.0) for p in P]])
+        F = np.array([[0, 1 + i, 2 + i] for i in range(n - 1)] + [[0, n, 1]])
+        fx = np.cross(V[F[0][1]] - V[0], V[F[0][2]] - V[0])
+        b.raw(V, F if fx[1] * sg > 0 else F[:, ::-1], mat, V[:, [0, 2]], np.tile([0, sg, 0], (len(V), 1)), tint)
+
+
+def kerbs(coll):
+    b = MB(6)
+    for k in L.kerbs():
+        x = L.X_KERB + (k["dx"] if k["phys"] else 0.0)
+        z = k["z"] if k["phys"] else L.Z1
+        t = float(np.random.default_rng(k["seed"]).uniform(-1, 1))
+        block(b, nose(x, L.X_KERB + L.KERB_W - 0.002, -0.05, z, L.KERB_R, 6), k["y0"] + 0.003, k["y1"] - 0.003, "kerbstone", t, 0.0025)
+    b.obj("kerb", coll)
+    b = MB(7)                                                # the kerb across the street and the pavement behind it
+    for j in range(-48, 48):
+        t = float(b.r.uniform(-1, 1))
+        P = [(-p[0], p[1]) for p in nose(-L.X_OPP, -L.X_OPP + 0.15, -0.05, L.Z1, L.KERB_R, 4)][::-1]
+        block(b, P, j + 0.003, j + 0.997, "kerbstone", t, 0.0025)
+    b.obj("kerb_opposite", coll)
+    b = MB(8)
+    b.quad([(L.X_KERB + 0.001, -48, -0.03), (L.X_KERB + 0.10, -48, -0.03), (L.X_KERB + 0.10, 48, -0.03), (L.X_KERB + 0.001, 48, -0.03)], "pit")      # dark ground in the joints
+    b.obj("kerb_joints", coll)
+
+
+def setts(coll):
+    """Band of small setts: every row shows a random row of the scan; near the route the relief is real."""
+    J = json.load(open(os.path.join(DER, "leaves.json")))["sett_rows"]
+    S = np.load(os.path.join(DER, "setts.npy"))
+    r = np.random.default_rng(9)
+    C = L.sett_chunks()
+    x0, x1 = L.X_KERB + L.KERB_W + 0.004, L.X_BAND - 0.004
+    cw = (L.X_BAND - L.X_KERB - L.KERB_W) / 2
+    tab = {(int(round((c["x"] - L.X_KERB - L.KERB_W) / cw - 0.5)), int(round((c["y"] - (L.Y_S - 12)) / 0.5 - 0.5))): c for c in C}
+    b = MB(9)
+
+    def plane(X, Y):
+        z = np.zeros_like(X)
+        i, j = np.clip(((X - L.X_KERB - L.KERB_W) / cw).astype(int), 0, 1), ((Y - (L.Y_S - 12)) / 0.5).astype(int)
+        for q in {(int(a), int(c)) for a, c in zip(i.ravel(), j.ravel())}:
+            c = tab.get(q) or tab[(q[0], max(k[1] for k in tab))]
+            m = (i == q[0]) & (j == q[1])
+            z[m] = c["z"] - c["ry"] * (X[m] - c["x"]) + c["rx"] * (Y[m] - c["y"])
+        return z
+    y, k, nr = L.Y_S - 12.0, 0, len(J)
+    yend = L.Y_N + 11.5
+    while y < yend:
+        k = int(r.choice([q for q in range(12) if q != k]))
+        h = ((J[(k + 1) % 12] + (1 if k == 11 else 0)) - J[k]) * SETT
+        off, t = float(r.uniform(0, 9)), float(r.uniform(-1, 1))
+        near = L.CORRIDOR[0] - 0.7 < y < L.CORRIDOR[1] + 0.7
+        X, F = np.meshgrid(np.linspace(x0, x1, 122 if near else 7), np.linspace(0, 1, 15 if near else 2), indexing="ij")
+        Y = y + F * h
+        uv = _sett_uv(X, 1 - F, k, off, J)                     # row k, top of the picture = far side
+        Z = plane(X, Y)
+        if near:
+            q = uv[..., 0] % 1.0 * 256 - 0.5, (1 - uv[..., 1]) % 1.0 * 256 - 0.5
+            i0, j0 = np.floor(q[1]).astype(int), np.floor(q[0]).astype(int)
+            fi, fj = q[1] - i0, q[0] - j0
+            g = lambda a, c: S[a % 256, c % 256]              # noqa: E731
+            rel = (1 - fi) * ((1 - fj) * g(i0, j0) + fj * g(i0, j0 + 1)) + fi * ((1 - fj) * g(i0 + 1, j0) + fj * g(i0 + 1, j0 + 1))
+            Z = Z + 0.0075 * rel
+        else:
+            Z = Z - 0.001
+        b.sheet(np.stack([X, Y, Z], -1), "setts", uv, tint=t, uvoff=False)
+        y += h
+    b.obj("setts", coll)
+
+
+# ------------------------------------------------------------------ slabs
+def bed(x, y):
+    return L.undulation(x, y) - 0.0095
+
+
+def slab(b, s, mat, src, flip=False, r=0.0028):
+    """One stone: planar top (the physics box), small bevel, sides down to the bed; the picture of one scanned stone from joint to joint."""
+    hx, hy = s["lx"] / 2, s["ly"] / 2
+    u0, u1, v0, v1 = src
+    R = ry(s["ry"]) @ rx(s["rx"])
+    c = np.array([s["x"], s["y"], s["z"]])
+    sg = -1.0 if s["rot"] else 1.0
+
+    def uv(p):
+        a, d = p[:, 1] / (2 * hy) * sg, -p[:, 0] / (2 * hx) * sg                                           # u along y, v along -x
+        return np.stack([(u0 + u1) / 2 + a * (u1 - u0), 1 - ((v0 + v1) / 2 - d * (v1 - v0))], 1)
+    q = np.array([(-1, -1), (1, -1), (1, 1), (-1, 1)], float)
+    top = np.concatenate([q * (hx - r, hy - r), np.zeros((4, 1))], 1)
+    out = np.concatenate([q * (hx, hy), np.full((4, 1), -r)], 1)
+    b.raw(top @ R.T + c, np.array([[0, 1, 2, 3]]), mat, uv(top), np.tile(R[:, 2], (4, 1)), s["tint"], uvoff=False)
+    w = out @ R.T + c
+    low = w.copy()
+    zb = bed(w[:, 0], w[:, 1]) + L.Z1 * (s["z"] < 0.6) + L.Z2 * (s["z"] >= 0.6) + 0.0004
+    low[:, 2] = np.minimum(zb, w[:, 2] - 0.002)
+    wt = top @ R.T + c
+    for i in range(4):
+        j = (i + 1) % 4
+        m = np.array([q[i][0] + q[j][0], q[i][1] + q[j][1], 0]) / 2
+        n1, n2 = bl.unit(R @ np.array([m[0], m[1], 0.8])), R @ m
+        b.raw([wt[i], w[i], w[j], wt[j]], np.array([[0, 1, 2, 3]]), mat, uv(np.array([top[i], out[i], out[j], top[j]])), np.array([bl.unit(R[:, 2] + 0.35 * m), n1, n1, bl.unit(R[:, 2] + 0.35 * m)]), s["tint"], uvoff=False)
+        b.raw([w[i], low[i], low[j], w[j]], np.array([[0, 1, 2, 3]]), mat, uv(np.array([out[i], out[i] * (0.99, 0.99, 1), out[j] * (0.99, 0.99, 1), out[j]])), np.array([n1, n2, n2, n1]), s["tint"] - 1.2, uvoff=False)
+
+
+def bedsheet(b, x0, x1, y0, y1, z, mat, d=0.25):
+    X, Y = np.meshgrid(np.linspace(x0, x1, max(2, int((x1 - x0) / d) + 1)), np.linspace(y0, y1, max(2, int((y1 - y0) / d) + 1)), indexing="ij")
+    b.sheet(np.stack([X, Y, z + bed(X, Y)], -1), mat, np.stack([X, Y], -1), uvoff=False)
+
+
+def paving(coll):
+    S = L.slabs()
+    b, q = MB(10), MB(11)
+    for s in S:
+        if s["region"] == "pave":
+            slab(b, s, "pave", L.PAVE_SRC[s["src"]])
+        elif s["region"] == "square":
+            slab(q, s, "flag", L.FLAG_SRC[s["src"]])
+        else:
+            slab(q, dict(s, tint=-0.4 + 0.3 * s["tint"]), "flag", L.FLAG_SRC[s["src"]], r=0.002)
+    b.obj("pavement_slabs", coll)
+    # narrow edging stones between the terrace wall and the first row
+    for y0, y1 in ((L.Y_S, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.12), (L.RAMP["y1"] + 0.12, L.Y_N)):
+        n = max(1, int(round((y1 - y0) / 0.9)))
+        for j in range(n):
+            a, c = y0 + (y1 - y0) * j / n, y0 + (y1 - y0) * (j + 1) / n
+            slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(a + c) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=c - a - 0.006, rx=0, ry=0, rot=j % 2, tint=float(q.r.uniform(-1, 1))), "flag", L.FLAG_SRC[j % 9], r=0.002)
+    q.obj("square_slabs", coll)
+    b = MB(12)
+    bedsheet(b, L.X_BAND - 0.012, L.X_STAIR - 0.001, L.Y_S - 12, L.Y_N + 12, L.Z1, "bed")
+    for y0, y1 in ((-14.0, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.002), (L.RAMP["y1"] + 0.002, L.Y_N)):
+        bedsheet(b, L.X_STAIR - 0.001, L.X_SQ + 0.012, y0, y1, L.Z1, "bed")
+    b.quad([(L.X_KERB + 0.13, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.13, L.Y_N + 12, L.Z1 - 0.022)], "bed")
+    b.obj("pavement_bed", coll)
+    b = MB(13)
+    e = L.X_STAIR + L.RAMP_RUN
+    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.Y_S, L.STAIR_Y[0] - 0.2, L.Z2, "bed_dry")
+    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.12, L.Z2, "bed_dry")
+    bedsheet(b, L.X_SQ + 0.24, L.X_NOSE, L.RAMP["y1"] + 0.12, L.Y_N, L.Z2, "bed_dry")
+    bedsheet(b, L.X_NOSE + 0.002, e, L.Y_S, L.RAMP["y0"] - 0.12, L.Z2, "bed_dry")
+    bedsheet(b, L.X_NOSE + 0.002, e, L.RAMP["y1"] + 0.12, L.Y_N, L.Z2, "bed_dry")
+    bedsheet(b, e + 0.001, L.X_DRAIN[0], L.Y_S, L.Y_N, L.Z2, "bed_dry")
+    b.quad([(L.X_THR, L.Y_S, L.Z2 - 0.0095), (L.X_WALL, L.Y_S, L.Z2 - 0.0095), (L.X_WALL, L.Y_N, L.Z2 - 0.0095), (L.X_THR, L.Y_N, L.Z2 - 0.0095)], "bed_dry")
+    b.obj("square_bed", coll)
+    # pavement far along the street, both ends, and the one across: large slabs of texture, hardly seen
+    b = MB(14)
+    for x0, x1, y0, y1 in ((L.X_KERB + 0.152, L.X_NSIDE, L.Y_N + 12.002, 48), (L.X_KERB + 0.152, L.X_NSIDE, -48, L.Y_S - 12.002), (-6.5, L.X_OPP - 0.152, -48, 48), (L.X_STAIR + 0.002, 9.9, L.Y_S - 12, L.Y_S - 1.76), (L.X_STAIR + 0.002, L.X_NSIDE, L.Y_N + 0.002, L.Y_N + 12)):
+        p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
+        b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
+    b.obj("pavement_far", coll)
+
+
+def steps(coll):
+    b = MB(15)
+    for s in L.steps():
+        i = s["i"]
+        z0 = s["z"] - L.RISE + 0.0016 if i else L.Z1 - 0.06
+        t = float(np.random.default_rng(s["seed"]).uniform(-1, 1))
+        block(b, nose(s["x0"] + s["dx"], s["x1"] - 0.0025, z0, s["z"] + s["dz"], L.STEP_R, 5, 0.03), s["y0"] + 0.0025, s["y1"] - 0.0025, "step", t, 0.002)
+    b.obj("stairs", coll)
+    b = MB(16)
+    y0, y1 = L.STAIR_Y
+    for i in range(L.NSTEP):                                 # mortar behind the open joints between the blocks
+        x, z = L.X_STAIR + i * L.RUN, L.Z1 + i * L.RISE
+        b.quad([(x + 0.012, y0, z - (0.05 if i == 0 else 0)), (x + 0.012, y0, z + L.RISE - 0.012), (x + 0.012, y1, z + L.RISE - 0.012), (x + 0.012, y1, z - (0.05 if i == 0 else 0))], "bed_dry")
+        b.quad([(x + 0.012, y0, z + L.RISE - 0.012), (x + 0.31, y0, z + L.RISE - 0.012), (x + 0.31, y1, z + L.RISE - 0.012), (x + 0.012, y1, z + L.RISE - 0.012)], "bed_dry")
+    b.obj("stairs_mortar", coll)
+
+
+def ramp(coll):
+    b = MB(17)
+    y0, y1 = L.RAMP["y0"] + 0.002, L.RAMP["y1"] - 0.002
+    k = math.tan(math.radians(L.RAMP["deg"]))
+    X = [L.X_STAIR + 0.003] + [L.X_STAIR + 1.6 * i for i in range(1, 4)] + [L.X_STAIR + L.RAMP_RUN - 0.004]
+    z = lambda x: L.Z1 + (x - L.X_STAIR) * k                  # noqa: E731
+    n = bl.unit(np.array([-k, 0, 1.0]))
+    for i, (a, c) in enumerate(zip(X[:-1], X[1:])):          # cast in fields with an open joint
+        a, c = a + 0.003, c - 0.003
+        r = 0.003
+        t = float(b.r.uniform(-1, 1))
+        P = np.array([[(x, y, z(x) - (r if yy in (0, 3) else 0)) for yy, y in enumerate((y0, y0 + r, y1 - r, y1))] for x in (a, a + r, c - r, c)])
+        P[0, :, 2] -= r
+        P[-1, :, 2] -= r
+        uv = np.stack([P[..., 1], P[..., 0]], -1)
+        N = np.tile(n, (16, 1)).reshape(4, 4, 3)
+        N[0] += (-0.8, 0, 0)
+        N[-1] += (0.8, 0, 0)
+        N[:, 0] += (0, -0.8, 0)
+        N[:, -1] += (0, 0.8, 0)
+        ij = [(p, q) for p in range(3) for q in range(3)]
+        F = np.array([[p * 4 + q, (p + 1) * 4 + q, (p + 1) * 4 + q + 1, p * 4 + q + 1] for p, q in ij])
+        b.raw(P, F, "ramp", uv, bl.unit(N.reshape(-1, 3)), t)
+        for y, sg in ((y0, -1), (y1, 1)):                      # flanks
+            q = np.array([(a, y, L.Z1 - 0.03), (c, y, L.Z1 - 0.03), (c, y, z(c) - r), (a, y, z(a) - 2 * r)])
+            b.raw(q, np.array([[0, 1, 2, 3]] if sg < 0 else [[3, 2, 1, 0]]), "ramp", q[:, [0, 2]], np.tile([0, sg, 0], (4, 1)), t - 0.5)
+        for x, sg in ((a, -1), (c, 1)):
+            q = np.array([(x, y0, z(x) - 0.03), (x, y1, z(x) - 0.03), (x, y1, z(x) - 2 * r), (x, y0, z(x) - 2 * r)])
+            b.raw(q, np.array([[3, 2, 1, 0]] if sg < 0 else [[0, 1, 2, 3]]), "ramp", q[:, [1, 2]], np.tile([sg, 0, 0], (4, 1)), t - 1.0)
+    b.obj("ramp", coll)
+    b = MB(18)
+    P = np.array([[(x, y, z(x) - 0.012) for y in (y0 + 0.01, y1 - 0.01)] for x in (X[0] + 0.01, X[-1])])
+    b.sheet(P, "bed_dry")
+    b.obj("ramp_bed", coll)
+
+
+# ------------------------------------------------------------------ walls, rails
+def walls(coll):
+    for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
+        b = MB(sum(map(ord, n)))
+        g = L.WALL_IN
+        b.abox(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, z0 + 0.0 if x0 < 9.6 and n != "rampwall3" and n != "rampwall5" else z0, z1 - L.COPING, "wall_old", r=0.004)
+        along = 1 if y1 - y0 > x1 - x0 else 0
+        a, c = (y0, y1) if along else (x0, x1)
+        k = max(1, int(round((c - a) / 1.15)))
+        for i in range(k):
+            p, q = a + (c - a) * i / k + 0.002, a + (c - a) * (i + 1) / k - 0.002
+            t = float(b.r.uniform(-1, 1))
+            box = (x0, x1, p, q) if along else (p, q, y0, y1)
+            b.abox(*box, z1 - L.COPING + 0.0005, z1, "coping", r=0.005, tint=t)
+        b.obj(n, coll)
+    C = L.CHEEKS
+    for j, (y0, y1) in enumerate(C["y"]):
+        b = MB(30 + j)
+        x0, xs, x1, z0, z1 = C["x0"], L.X_SQ, C["x1"], C["z0"], C["z1"]
+        g, k = L.WALL_IN, (z1 - z0) / (xs - x0)
+        h = L.COPING
+        a = math.atan(k)
+        zc = lambda x: z0 + (x - x0) * k                      # noqa: E731
+        poly = [(x0 + g, L.Z1 - 0.05), (x1 - g, L.Z1 - 0.05), (x1 - g, z1 - h), (xs, z1 - h), (x0 + g, zc(x0 + g) - h)]
+        for y, sg in ((y0 + g, -1), (y1 - g, 1)):
+            V = np.array([(p[0], y, p[1]) for p in poly])
+            F = [np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4]] if sg < 0 else [[2, 1, 0], [3, 2, 0], [4, 3, 0]])]
+            b.raw(V, F, "wall_old", V[:, [0, 2]], np.tile([0, sg, 0], (5, 1)))
+        b.quad([(x0 + g, y0 + g, L.Z1 - 0.05), (x0 + g, y0 + g, zc(x0 + g) - h), (x0 + g, y1 - g, zc(x0 + g) - h), (x0 + g, y1 - g, L.Z1 - 0.05)], "wall_old")
+        b.quad([(x1 - g, y1 - g, L.Z1 - 0.05), (x1 - g, y1 - g, z1 - h), (x1 - g, y0 + g, z1 - h), (x1 - g, y0 + g, L.Z1 - 0.05)], "wall_old")
+        # coping: two sloping stones and a level one
+        ln = (xs - x0) / math.cos(a)
+        for i in range(2):
+            m = (i + 0.5) / 2
+            c = np.array([x0 + (xs - x0) * m, (y0 + y1) / 2, zc(x0 + (xs - x0) * m)]) + h / 2 * np.array([math.sin(a), 0, -math.cos(a)])
+            b.box(c, (ln / 4 - 0.002, (y1 - y0) / 2, h / 2), "coping", r=0.005, R=ry(-a), tint=float(b.r.uniform(-1, 1)))
+        b.abox(xs + h * math.sin(a) + 0.002, x1, y0, y1, z1 - h, z1, "coping", r=0.005, tint=0.3)
+        b.obj(f"stair_cheek{j}", coll)
+    for i, r in enumerate(L.rails()):
+        b = MB(40 + i)
+        P = [np.array(p, float) for p in r["line"]]
+        Q = [P[0]]
+        for p, q, s in zip(P[:-1], P[1:], P[2:] + [None]):     # rounded bends
+            if s is None:
+                Q.append(q)
+            else:
+                d1, d2 = bl.unit(p - q), bl.unit(s - q)
+                w = 0.035
+                Q += [q + d1 * w * (1 - t) ** 2 + d2 * w * t ** 2 for t in np.linspace(0, 1, 6)]
+        b.tube(Q, L.RAIL_R, "inox", 20)
+        for e, o in ((Q[0], Q[1]), (Q[-1], Q[-2])):
+            d = bl.unit(e - o)
+            Rm = np.stack([np.cross((0, 1, 0), d), (0, 1, 0), d], 1)
+            b.rev([(L.RAIL_R, 0.0005), (L.RAIL_R * 0.92, 0.006), (L.RAIL_R * 0.6, 0.011), (0.0001, 0.013)], "inox", 20, c=e, R=Rm)
+        for x, y, za, zb in r["posts"]:
+            zr = zb - 0.002
+            b.tube([(x, y, za + 0.0005), (x, y, zr - L.RAIL_R * 0.8)], 0.018, "inox", 16, caps=False)
+            b.rev([(0.045, 0.0005), (0.045, 0.004), (0.043, 0.006), (0.0185, 0.0065)], "inox", 24, c=(x, y, za))
+        b.obj(f"rail{i}", coll)
+
+
+def drain(coll):
+    """Channel in front of the building with a cast grating, 3 mm below the stones."""
+    b = MB(50)
+    x0, x1 = L.X_DRAIN
+    z = L.Z2 - 0.003
+    y = L.Y_S + 0.01
+    while y < L.Y_N - 0.02:
+        y1 = min(y + 0.5, L.Y_N - 0.01)
+        for a, c in ((x0 + 0.004, x0 + 0.022), (x1 - 0.022, x1 - 0.004)):
+            b.abox(a, c, y + 0.0015, y1 - 0.0015, z - 0.02, z, "cast_iron", r=0.0015)
+        n = 20
+        for i in range(n):
+            c = y + (y1 - y) * (i + 0.5) / n
+            b.abox(x0 + 0.0222, x1 - 0.0222, c - 0.0075, c + 0.0075, z - 0.018, z, "cast_iron", r=0.0015)
+        y = y1 + 1e-9 if y1 < L.Y_N - 0.02 else 1e9
+    b.quad([(x0 + 0.001, L.Y_S, z - 0.12), (x1 - 0.001, L.Y_S, z - 0.12), (x1 - 0.001, L.Y_N, z - 0.12), (x0 + 0.001, L.Y_N, z - 0.12)], "pit")
+    for x, s in ((x0 + 0.001, 1), (x1 - 0.001, -1)):
+        q = [(x, L.Y_S, z - 0.12), (x, L.Y_N, z - 0.12), (x, L.Y_N, z), (x, L.Y_S, z)]
+        b.quad(q if s < 0 else q[::-1], "pit")
+    b.obj("drain", coll)
+
+
+def build(coll):
+    for f in (street, kerbs, setts, paving, steps, ramp, walls, drain):
+        f(coll)

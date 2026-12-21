@@ -3,7 +3,7 @@ Arm module: the rear arm is the front one turned 180 deg about z, with the same 
 
     actuator    RS04 on a prismatic stand-off ring on the far plate: one set of 10 x M4 x 65 from outside goes through plate and ring into
                 its rear threads. Plate, ring and actuator come apart, or off as one piece with the arm, from the outside
-    link        7075 hub (9 x M5 + the actuator's 3 dowels), 30 x 20 x 3 extruded tube, 7075 tip housing: bonded plugs, each with
+    link        7075 hub (9 x M5 + the actuator's 3 dowels), 30 x 20 x 3 extruded tube, 6061 tip housing: bonded plugs, each with
                 M4 countersunk screws that hold on their own if a bond fails. A closed tube, because the inner tip wheel twists the arm
     trunnion    steel journal on the hub in a 61902 in the near plate. The plate's hole is 0.1 mm larger: the bearing is glued in with the
                 arm in place, so plate tolerances do not load the actuator's output bearing
@@ -41,7 +41,7 @@ SPEC = {
     "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 24 x 52 x 100)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7"),
     "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process="saw to 292, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
-    "arm_tip": dict(material="7075-T6", process="CNC mill, 3 setups (block 45 x 60 x 105)", finish="hard anodise black, bore and plug masked", price=78.0, fit="bore 35 H7"),
+    "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7"),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
     "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 20, drill 9", finish="oiled", price=5.0),
     "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8 x 16", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
@@ -157,7 +157,7 @@ def tip_housing():
 def ring():
     """Stand-off ring, modelled about the actuator's axis (its local z), z -69 ... -14."""
     z0, z1 = -(I.PL_IN + I.ARM_O), -14.0
-    s = tube(56.5, 59.0, (0, 0, z0), (0, 0, z1))
+    s = tube(57.4, 59.0, (0, 0, z0), (0, 0, z1))
     for d in RS04_FRONT:
         p = polar((0, 0, 0), (0, 0, 1), (1, 0, 0), 53.0, d)
         s = s.fuse(cyl(4.5, p + Vector(0, 0, z0), p + Vector(0, 0, z1)), cq.Workplane("XY", origin=(0, 0, z0)).center(0, 0).transformed(rotate=(0, 0, d)).center(55.3, 0).rect(3.6, 9).extrude(z1 - z0).val())
@@ -253,14 +253,14 @@ def build():
         hb, tb, tp = f"arm_hub_{s}", f"arm_tube_{s}", f"arm_tip_{s}"
         add(hb, W(hub()), A, rho="al7075")
         add(tb, W(link_tube()), A, rho="al6082")
-        add(tp, W(tip_housing()), A, rho="al7075")
+        add(tp, W(tip_housing()), A, rho="al")
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"arm_hub_screw_{s}{k}", 5, w(pol(18, d, YF + 6)), dn, [hb, act.name], grade="10.9", max_engage=6.5, L=12, step="A4 arm to actuator"))
         a0, b0 = S_TUBE
-        for k, (sx, yy, zz) in enumerate(((a0 + 9, Y1, 6), (a0 + 30, Y1, 6), (a0 + 9, Y0, -6), (a0 + 30, Y0, -6))):
-            J.append(Joint(f"arm_plug_screw_{s}{k}", 4, w((sx, yy, zz)), dn if yy == Y1 else up, [tb, hb], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
-        for k, (yy, zz) in enumerate(((Y1, 6), (Y0, -6))):
-            J.append(Joint(f"arm_tipplug_screw_{s}{k}", 4, w((b0 - 18, yy, zz)), dn if yy == Y1 else up, [tb, tp], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
+        for k, (sx, yy) in enumerate(((a0 + 17, Y1), (a0 + 29, Y0))):            # on the neutral line: a hole there costs least
+            J.append(Joint(f"arm_plug_screw_{s}{k}", 4, w((sx, yy, 0)), dn if yy == Y1 else up, [tb, hb], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
+        for k, (sx, yy) in enumerate(((b0 - 12, Y1), (b0 - 24, Y0))):
+            J.append(Joint(f"arm_tipplug_screw_{s}{k}", 4, w((sx, yy, 0)), dn if yy == Y1 else up, [tb, tp], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
         K += [(tb, hb, "epoxy bond (0.1 mm gap)"), (tb, tp, "epoxy bond (0.1 mm gap)")]
         # ---- trunnion
         jn, bg = f"arm_journal_{s}", f"arm_trunnion_{s}"

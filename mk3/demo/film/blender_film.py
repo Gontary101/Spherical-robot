@@ -366,7 +366,7 @@ class Bounds:
 
     def __init__(self, F, S, act):
         self.F, self.S, self.act, self.sun = F, S, act, sun_direction(); self.v = {}
-        self.static = [o for o in S.objects if o.type == "MESH" and o not in act.dynamic]
+        self.dyn = set(act.dynamic)
 
     def sample(self, dg, o):
         """A few dozen world points on the hull of an object: corners of its bounding box and scattered vertices."""
@@ -385,8 +385,11 @@ class Bounds:
         for n, P in g.items():
             P = np.concatenate(P); hits = []
             for p in P[::max(1, len(P) // 120)]:                      # shadow: follow the light from the object to what it hits
-                ok, x, *_ = S.ray_cast(dg, Vector(p - self.sun * .02), Vector(-self.sun), distance=9)
-                if ok: hits.append(x[:])
+                x = Vector(p)
+                for _ in range(12):
+                    ok, x, _n, _i, hit, _m = S.ray_cast(dg, x - Vector(self.sun) * .004, Vector(-self.sun), distance=12)
+                    if not ok: break
+                    if hit.original not in self.dyn: hits.append(x[:]); break
             lo = P[P[:, 2] < P[:, 2].min() + .25]; ring = np.concatenate([lo + d for d in ([.22, 0, -.03], [-.22, 0, -.03], [0, .22, -.03], [0, -.22, -.03])])
             A = np.concatenate([P, ring] + ([np.array(hits)] if hits else [])); px, z = FS.project(cam, self.F, A); px = px * sc
             if (z > .05).sum() == 0: continue
@@ -416,7 +419,7 @@ class Bounds:
 
 def render(path, border=None, q=None):
     S = bpy.context.scene; w, h = S.render.resolution_x, S.render.resolution_y; S.render.use_border = S.render.use_crop_to_border = border is not None
-    if border: S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = border[0] / w, border[2] / w, 1 - border[3] / h, 1 - border[1] / h
+    if border: S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = (border[0] + .1) / w, (border[2] + .1) / w, (h - border[3] + .1) / h, (h - border[1] + .1) / h
     S.render.filepath = path[:-4] + ".tmp.exr"; bpy.ops.render.render(write_still=True); os.replace(S.render.filepath, path)
 
 
@@ -490,7 +493,7 @@ def worker(F, ids, qn, threads, frames=None):
             t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; S.frame_set(k); cam = lens(F, s, S, k); S.cycles.seed = 0
             S.cycles.samples = q["spp"] if st else q["full_spp"]; boxes = B.boxes(k, q, cam) if st else [None]
             for i, b in enumerate(boxes): render(f"{f}_r{i}.exr", b)
-            json.dump(dict(boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
+            json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
             print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {100 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes if b) / q['w'] / q['h']:.0f} %", flush=True)
 
 

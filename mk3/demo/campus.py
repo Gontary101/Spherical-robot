@@ -57,7 +57,8 @@ def _along(p, q):
     return [(a + b) / 2 for a, b in zip(p, q)], n / 2, [math.cos(h), ax[0] * math.sin(h), ax[1] * math.sin(h), 0.0]
 
 
-def geoms():
+def geoms(loose=False):
+    """loose: all furniture as free bodies (only settle() wants that)."""
     G = []
 
     def add(name, type, size, pos, mat, solid=True, **k):
@@ -84,7 +85,7 @@ def geoms():
         W = sum(s[4] for s in S)
         for i, (ty, c, size, q, w_) in enumerate(S):
             w = _turn(bq, c)
-            k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS[kind] * w_ / W, kind=kind, body_pos=list(at), body_quat=list(bq)) if mv else {}
+            k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS.get(kind, 25.0) * w_ / W, kind=kind, body_pos=list(at), body_quat=list(bq)) if mv else {}
             add(f"{n}_{i}", {"box": "box", "cyl": "cylinder", "ball": "sphere"}[ty], size, [a + b for a, b in zip(at, w)], MAT.get(kind, "steel_dark"), quat=_mul(bq, q or [1.0, 0.0, 0.0, 0.0]), **k_)
 
     # ---- street
@@ -140,23 +141,29 @@ def geoms():
     add("ramp", "box", [ln / 2, (RAMP["y1"] - RAMP["y0"]) / 2, t / 2],
         [X_STAIR + run / 2 + t / 2 * math.sin(a), (RAMP["y0"] + RAMP["y1"]) / 2, (Z1 + Z2) / 2 - t / 2 * math.cos(a)], "paving", pitch=-a)
     # ---- walls, cheeks beside the stairs, rails
+    g_, h_ = L.WALL_IN, L.COPING
     for n, xa, xb, c, d, za, zb in L.WALLS:
-        box(n, xa, xb, c, d, za, zb, "concrete")
+        box(n, xa + g_, xb - g_, c, d, za, zb - h_, "concrete")
+        box(n + "_t", xa, xb, c, d, zb - h_, zb, "concrete")
     C = L.CHEEKS
     s = math.atan2(C["z1"] - C["z0"], X_SQ - C["x0"])
+    ln = (X_SQ - C["x0"]) / math.cos(s)
     for j, (c, d) in enumerate(C["y"]):
-        n = 4
-        for i in range(n):                                # stepped core under the sloping coping
-            xa, xb = C["x0"] + (X_SQ - C["x0"]) * i / n, C["x0"] + (X_SQ - C["x0"]) * (i + 1) / n
-            box(f"stairside{j}{i}", xa, xb, c, d, Z1 - 0.1, C["z0"] + (xa - C["x0"]) * math.tan(s) - 0.01, "concrete")
-        h, ln = 0.10, (X_SQ - C["x0"]) / math.cos(s)
-        add(f"stairside{j}c", "box", [ln / 2, (d - c) / 2, h], [(C["x0"] + X_SQ) / 2 + h * math.sin(s), (c + d) / 2, (C["z0"] + C["z1"]) / 2 - h * math.cos(s)], "concrete", pitch=-s)
-        box(f"stairside{j}t", X_SQ, C["x1"], c, d, Z1, C["z1"], "concrete")
+        n = 5
+        for i in range(n):                                # core in slices under the sloping coping
+            xa, xb = C["x0"] + g_ + (X_SQ - C["x0"] - g_) * i / n, C["x0"] + g_ + (X_SQ - C["x0"] - g_) * (i + 1) / n
+            box(f"stairside{j}{i}", xa, xb, c + g_, d - g_, Z1 - 0.1, C["z0"] + (xa - C["x0"]) * math.tan(s) - h_, "concrete")
+        t = 0.11                                          # the coping and the wedges of the slices below it
+        add(f"stairside{j}c", "box", [ln / 2, (d - c) / 2, h_ / 2], [(C["x0"] + X_SQ) / 2 + h_ / 2 * math.sin(s), (c + d) / 2, (C["z0"] + C["z1"]) / 2 - h_ / 2 * math.cos(s)], "concrete", pitch=-s)
+        add(f"stairside{j}w", "box", [ln / 2 - 0.03, (d - c) / 2 - g_, t / 2], [(C["x0"] + X_SQ) / 2 + (h_ + t / 2) * math.sin(s), (c + d) / 2, (C["z0"] + C["z1"]) / 2 - (h_ + t / 2) * math.cos(s)], "concrete", pitch=-s)
+        box(f"stairside{j}s", X_SQ, C["x1"] - g_, c + g_, d - g_, Z1, C["z1"] - h_, "concrete")
+        box(f"stairside{j}t", X_SQ, C["x1"], c, d, C["z1"] - h_, C["z1"], "concrete")
     for i, r in enumerate(L.rails()):
         for j, (p, q) in enumerate(zip(r["line"][:-1], r["line"][1:])):
             cap(f"rail{i}{j}", p, q, L.RAIL_R, "steel")
         for j, (x, y, za, zb) in enumerate(r["posts"]):
             cyl(f"railpost{i}{j}", x, y, za, zb, 0.018, "steel")
+            cyl(f"railfoot{i}{j}", x, y, za, za + 0.006, 0.045, "steel")
     # ---- street furniture
     for i, (x, y) in enumerate(L.BOLLARDS):
         cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
@@ -173,11 +180,13 @@ def geoms():
     rest = L.settled()
     for n, k, x, y, z, yaw, mv in L.THINGS:
         bq = _q(yaw=math.radians(yaw))
-        if mv and n in rest:
+        if n in rest:
             (x, y, z), bq = rest[n]
-        solid(n, k, (x, y, z), bq, mv)
+        elif k in L.FIXED:
+            z = L.rest_z(n, k, x, y, yaw)
+        solid(n, k, (x, y, z), bq, mv or (loose and k not in L.FIXED))
     for i, (x, y) in enumerate(L.LAMPS):
-        solid(f"lamp{i}", "lamp", (x, y, float(L.ground(x, y))), [1.0, 0.0, 0.0, 0.0], 0)
+        solid(f"lamp{i}", "lamp", (x, y, L.lamp_z(x, y)), [1.0, 0.0, 0.0, 0.0], 0)
     # ---- building: stone front with a glazed entrance, lobby behind it, neighbours
     y0, y1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
     H, B = Z2 + 11.4, L.LOBBY
@@ -236,7 +245,7 @@ def xml(G, mu=0.8):
             f = L.FRICTION.get(g0["kind"], 0.5)
             fr = f'friction="{f} 0.01 0.0015" condim="6"' if ball else f'friction="{f}" condim="3"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.008 1"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.004 1"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -249,24 +258,35 @@ def dynamic(G=None):
     return list(seen.values())
 
 
-def settle(t=4.0):
-    """Drop the movable things from 2 mm and store where they come to rest (world/settled.json); picture and physics start there."""
+def settle(t=2.5):
+    """Set all furniture and all loose things down on the uneven stones and store where they come to rest (world/settled.json). Picture and
+    physics start there: legs stand on the stones they touch, nothing hovers and nothing is pushed into the ground."""
     import json
 
     import mujoco
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
-    G = geoms()
-    m = mujoco.MjModel.from_xml_string(f"<mujoco><option timestep='0.002' integrator='implicitfast' cone='elliptic'/><worldbody>{xml(G)}</worldbody></mujoco>")
+    G = geoms(True)
+    x = xml(G).replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
+    m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)
     names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]
+    mujoco.mj_forward(m, d)
+    owner = lambda g: m.geom(g).name.rsplit("_", 1)[0]
+    hit = {tuple(sorted((owner(c.geom1), owner(c.geom2)))) for c in d.contact if c.dist < -0.002}
+    hit = [h for h in hit if all(q in {t[0] for t in L.THINGS} for q in h)]
+    if hit:
+        print("things that overlap as laid out:", hit)
     for n in names:
-        d.qpos[m.jnt_qposadr[m.joint(n).id] + 2] += 0.004
-    for _ in range(int(t / m.opt.timestep)):
+        d.qpos[m.jnt_qposadr[m.joint(n).id] + 2] += 0.010
+    n = int(t / m.opt.timestep)
+    for i in range(n):
         mujoco.mj_step(m, d)
-        d.qvel[:] *= 0.998
-    json.dump({n: [[round(float(c), 5) for c in d.body(n).xpos], [round(float(c), 6) for c in d.body(n).xquat]] for n in names}, open(L.SETTLED, "w"), indent=0)
-    print("largest speed left", float(abs(d.qvel).max()))
+        d.qvel[:] *= 0.98
+    move = {q: float(np.linalg.norm(d.body(q).xpos[:2] - m.body(q).pos[:2])) for q in names}
+    far = {q: round(v, 3) for q, v in move.items() if v > 0.02}
+    json.dump({q: [[round(float(c), 5) for c in d.body(q).xpos], [round(float(c), 6) for c in d.body(q).xquat]] for q in names}, open(L.SETTLED, "w"), indent=0)
+    print("largest speed left", float(abs(d.qvel).max()), "moved more than 20 mm:", far)
 
 
 def height(G=None):

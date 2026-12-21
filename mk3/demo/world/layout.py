@@ -71,6 +71,9 @@ def _stone(region, x0, x1, y0, y1, z, r, sd, tilt, joint, src, **k):
     gy = float(undulation(xc, yc + e) - undulation(xc, yc - e)) / (2 * e)
     lx, ly = x1 - x0, y1 - y0
     dz = float(np.clip(r.normal(0, sd), -2 * sd, 2 * sd))
+    if not k["phys"]:                                       # away from the route the ground is level, in the picture as in the physics
+        return dict(region=region, x=xc, y=yc, lx=lx - joint, ly=ly - joint, z=z, rx=0.0, ry=0.0, src=int(r.integers(0, src)) if isinstance(src, int) else src[0],
+                    rot=int(r.integers(0, 2)), tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), **k)
     return dict(region=region, x=xc, y=yc, lx=lx - joint, ly=ly - joint, z=z + float(undulation(xc, yc)) + dz,
                 rx=gy + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / ly,       # rotation about x, about y (rad)
                 ry=-gx + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / lx,
@@ -229,7 +232,16 @@ WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0
          ("rampwall5", X_SQ, X_STAIR + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
          ("south_wall", X_SQ + 0.24, 13.5, Y_S - 0.24, Y_S, 0.0, Z2 + 0.45)]
 CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2)), x0=X_STAIR + 0.004, x1=X_SQ + 0.24, z0=Z1 + 0.42, z1=Z2 + 0.45)
+
+
+def lamp_z(x, y, r=0.17):
+    """Foot plate of a lamp post: on the highest stone under it."""
+    a = np.linspace(0, 2 * math.pi, 24, endpoint=False)
+    return float(max(ground(x + q * np.cos(a), y + q * np.sin(a)).max() for q in (0.0, r / 2, r)))
+
+
 RAIL_R = 0.021
+COPING, WALL_IN = 0.06, 0.015                                # coping stones: thickness, how far the wall stands back below them
 # rails: polylines of the top tube, posts under them (x, y, foot z, top z)
 
 
@@ -267,13 +279,13 @@ _deg = math.radians
 # name, shape, x, y, z, yaw (deg), movable
 THINGS = [
     # cafe
-    ("table0", "table", 12.60, -2.95, Z2, 14, 0), ("chair00", "chair", 12.02, -3.02, Z2, 10, 1), ("chair01", "chair", 13.20, -2.72, Z2, 205, 1),
-    ("table1", "table", 13.90, 0.62, Z2, -8, 0), ("chair10", "chair", 13.62, 1.18, Z2, -70, 1), ("chair11", "chair", 14.52, 0.45, Z2, 158, 1),
-    ("table2", "table", 15.40, -3.62, Z2, 31, 0), ("chair20", "chair", 14.92, -4.02, Z2, 38, 1), ("chair21", "chair", 15.72, -3.02, Z2, 238, 1),
-    ("table3", "table", 16.10, 0.02, Z2, 4, 0), ("chair30", "chair", 16.72, 0.12, Z2, 176, 1), ("chair31", "chair", 15.62, 0.56, Z2, -38, 1),
-    ("table4", "table", 14.10, -6.60, Z2, 20, 0), ("chair40", "chair", 14.62, -6.25, Z2, 215, 0), ("chair41", "chair", 13.60, -7.0, Z2, 48, 0),
-    ("table5", "table", 16.0, -7.9, Z2, -12, 0), ("chair50", "chair", 15.40, -7.72, Z2, -14, 0), ("chair51", "chair", 16.25, -8.45, Z2, 105, 0),
-    ("table6", "table", 11.6, -8.9, Z2, 40, 0), ("chair60", "chair", 12.1, -8.6, Z2, 210, 0), ("chair61", "chair", 11.2, -9.4, Z2, 55, 0),
+    ("table0", "table", 12.6, -2.95, Z2, -80.1, 0), ("chair00", "chair", 11.989, -3.084, Z2, 8.5, 1), ("chair01", "chair", 13.215, -2.881, Z2, -175.3, 1),
+    ("table1", "table", 13.9, 0.62, Z2, 22.0, 0), ("chair10", "chair", 13.695, 1.237, Z2, -68.8, 1), ("chair11", "chair", 14.579, 0.866, Z2, -151.6, 1),
+    ("table2", "table", 15.4, -3.62, Z2, -46.2, 0), ("chair20", "chair", 14.974, -4.07, Z2, 46.4, 1), ("chair21", "chair", 15.825, -3.192, Z2, -133.8, 1),
+    ("table3", "table", 16.1, 0.02, Z2, -83.1, 0), ("chair30", "chair", 16.694, 0.124, Z2, -166.9, 1), ("chair31", "chair", 15.978, 0.721, Z2, -73.0, 1),
+    ("table4", "table", 14.1, -6.6, Z2, -52.3, 0), ("chair40", "chair", 14.628, -6.246, Z2, -155.2, 0), ("chair41", "chair", 13.608, -6.98, Z2, 32.4, 0),
+    ("table5", "table", 16.0, -7.9, Z2, 71.6, 0), ("chair50", "chair", 15.408, -7.73, Z2, -22.3, 0), ("chair51", "chair", 15.79, -8.591, Z2, 78.5, 0),
+    ("table6", "table", 11.6, -8.9, Z2, -61.7, 0), ("chair60", "chair", 12.171, -8.611, Z2, -153.0, 0), ("chair61", "chair", 11.062, -9.191, Z2, 19.6, 0),
     ("parasol0", "parasol", 14.20, -4.95, Z2, 12, 0), ("parasol1", "parasol", 13.0, -8.2, Z2, 30, 0), ("board0", "board", 11.35, -4.15, Z2, 152, 0),
     # square, by the building
     ("bench0", "bench", 19.1, 6.9, Z2, 180, 0), ("bin0", "bin", 19.1, 4.6, Z2, 20, 0), ("bench1", "bench", 10.25, -11.0, Z2, 0, 0),
@@ -285,10 +297,10 @@ THINGS = [
     ("stand0", "stand", 6.2, 9.0, Z1, 0, 0), ("stand1", "stand", 6.2, 9.9, Z1, 0, 0), ("stand2", "stand", 6.2, 10.8, Z1, 0, 0),
     ("bike0", "bike", 6.15, 9.13, Z1, 4, 0), ("bike1", "bike_b", 6.28, 10.62, Z1, 183, 0),
     # street: a small patch under repair with cones round it, a car under a cover
-    ("cone0", "cone", 0.30, 1.62, 0.0, 12, 1), ("cone1", "cone", 1.42, 1.50, 0.0, 47, 1), ("cone2", "cone", 1.60, 2.95, 0.0, 80, 1), ("cone3", "cone", 0.12, 3.05, 0.0, 30, 1),
+    ("cone0", "cone", 0.10, 1.40, 0.0, 12, 1), ("cone1", "cone", 1.62, 1.38, 0.0, 47, 1), ("cone2", "cone", 1.66, 3.10, 0.0, 80, 1), ("cone3", "cone", 0.02, 3.16, 0.0, 30, 1),
     ("car0", "car", -2.95, 8.2, 0.0, 1.0, 0), ("car1", "car", -2.90, 15.4, 0.0, 181.0, 0),
     # lobby
-    ("armchair0", "armchair", 21.35, -4.15, Z2, 62, 0), ("armchair1", "armchair", 22.9, -4.25, Z2, 118, 0), ("coffeetable0", "coffeetable", 22.1, -3.95, Z2, 90, 0),
+    ("armchair0", "armchair", 21.05, -4.15, Z2, 18, 0), ("armchair1", "armchair", 23.35, -4.2, Z2, 155, 0), ("coffeetable0", "coffeetable", 22.2, -4.05, Z2, 3, 0),
     ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
     ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
@@ -312,6 +324,24 @@ SETTLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settled.json
 def settled():
     """Rest poses of the movable things: {name: ((x, y, z), (w, x, y, z))}, written by campus.settle()."""
     return {k: (tuple(v[0]), list(v[1])) for k, v in json.load(open(SETTLED)).items()} if os.path.exists(SETTLED) else {}
+
+
+FIXED = ("parasol", "cabinet1", "cabinet2", "car", "stand", "sign", "bike", "bike_b")          # bolted down or too heavy to matter: on the highest stone
+
+
+def rest_z(name, kind, x, y, yaw):
+    """Highest ground under the feet of a fixed thing (lowest 20 mm of its collision shapes)."""
+    z, a = [], _deg(yaw)
+    for t, c, size, q, _ in SHAPES[kind]:
+        if t == "box" and c[2] - size[2] < 0.02:
+            u, v = np.meshgrid(np.linspace(-1, 1, 9) * size[0] + c[0], np.linspace(-1, 1, 9) * size[1] + c[1])
+        elif t == "cyl" and c[2] - size[1] < 0.02:
+            r, w = np.meshgrid(np.linspace(0, 1, 5) * size[0], np.linspace(0, 6.283, 13))
+            u, v = c[0] + r * np.cos(w), c[1] + r * np.sin(w)
+        else:
+            continue
+        z.append(ground(x + math.cos(a) * u - math.sin(a) * v, y + math.sin(a) * u + math.cos(a) * v).max())
+    return round(float(max(z)), 5)
 
 
 def rot(yaw, p):

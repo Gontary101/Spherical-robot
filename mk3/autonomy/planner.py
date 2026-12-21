@@ -17,7 +17,7 @@ from scipy.sparse.csgraph import dijkstra
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import CELL, TILE
+from perception import CELL
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -87,10 +87,10 @@ class Terrain:
         lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
         lo5 = ndi.minimum_filter(lo_, 5)
         lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
-        gi, gj = self.m.g_slices
-        g = np.kron(self.m.g, np.ones((TILE, TILE)))[si.start - gi.start:si.stop - gi.start, sj.start - gj.start:sj.stop - gj.start]
         with np.errstate(invalid="ignore"):
-            tall = ~nan & ((h - lo5 > Caps.kerb + 0.02) | (h - g > 0.55))
+            # higher than an edge that can be climbed, or steeper than a flight of stairs, over 0.1, 0.3 and 0.6 m
+            tall = ~nan & ((h - lo5 > Caps.kerb + 0.02) | (h - ndi.minimum_filter(lo_, 13) > Caps.kerb + 0.02 + 0.30 * 0.65)
+                           | (h - ndi.minimum_filter(lo_, 25) > Caps.kerb + 0.02 + 0.60 * 0.65))
         # slope of the ground at the robot's own scale, objects left out
         ok = (~nan & ~ndi.binary_dilation(tall, iterations=1)).astype(np.float32)
         z0 = float(np.median(h[ok > 0])) if ok.any() else 0.0

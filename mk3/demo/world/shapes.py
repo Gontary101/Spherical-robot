@@ -304,6 +304,19 @@ def main():
     for k in ("bike", "bike_b"):
         v, f = U[k]
         S[k] = cells(v, f, (np.linspace(v[:, 0].min(), v[:, 0].max(), 9), None, np.linspace(0, v[:, 2].max(), 6)))
+    for k, B in S.items():                                  # no corner may reach below the feet of the visible thing: shorten such boxes along their length
+        zmin = float(U[k][0][:, 2].min())
+        for b in B:
+            if b[0] != "box" or b[3] is None:
+                continue
+            R = trimesh.transformations.quaternion_matrix(b[3])[:3, :3]
+            h = np.array(b[2], float)
+            low = b[1][2] - float(np.abs(R[2]) @ h)
+            if low < zmin - 2e-4:
+                j = int(np.argmax(np.abs(R[2]) * h))
+                cut = (zmin - low) / abs(R[2, j])
+                b[2][j] = float(h[j] - cut / 2)
+                b[1] = (np.array(b[1]) + R[:, j] * np.sign(R[2, j]) * cut / 2).round(5).tolist()
     p = os.path.join(HERE, "shapes.json")
     with open(p + ".tmp", "w") as f:
         json.dump({"note": "written by shapes.py", **S}, f, separators=(",", ":"), default=lambda v: round(float(v), 5))

@@ -259,7 +259,7 @@ class FineMap:
     def __init__(self):
         n = self.N
         self.H, self.V, self.G, self.NG = np.zeros((n, n)), np.ones((n, n)), np.zeros((n, n)), np.zeros((n, n))
-        self.T = np.full((n, n), -1.0)
+        self.T, self.W = np.full((n, n), -1.0), np.zeros((n, n))
         self.lo = None
         self.out = None
 
@@ -273,19 +273,24 @@ class FineMap:
                     old = self.lo[1 - ax]
                     k = np.arange(old, old + d) if d > 0 else np.arange(old + n + d, old + n)
                     k = np.unique(k % n) if abs(d) < n else slice(None)
-                    self.T[(k, slice(None)) if ax == 0 else (slice(None), k)] = -1.0
+                    k = (k, slice(None)) if ax == 0 else (slice(None), k)
+                    self.T[k], self.W[k] = -1.0, 0.0
         self.lo = lo
 
     def update(self, t, P, s2, xy, z0, coarse):
         """P: points on the ground and on low objects; s2: variances of their heights; coarse: ElevationMap, for the holes."""
         n, c = self.N, self.CELL
         self._move(xy)
-        fast.fuse_patch(self.H, self.V, self.T, P, s2, c, self.lo[0] * c, self.lo[1] * c, t, 0, self.G, self.NG)
+        fast.fuse_patch(self.H, self.V, self.T, P, s2, c, self.lo[0] * c, self.lo[1] * c, t, self.W, self.G, self.NG)
         ii, jj = (self.lo[1] + np.arange(n)) % n, (self.lo[0] + np.arange(n)) % n
-        h, have = self.H[np.ix_(ii, jj)], self.T[np.ix_(ii, jj)] >= 0
+        h, w = self.H[np.ix_(ii, jj)], self.W[np.ix_(ii, jj)]
+        # range noise carries returns past the rim of a drop: the ground ends where the density of returns has fallen to half
+        have = w > 0
+        mean = ndi.uniform_filter(w, 9) / np.maximum(ndi.uniform_filter(have.astype(float), 9), 0.05)
+        have &= (w > 0.45 * mean) | (mean < 4.0)
         if have.sum() > 50:
             d, (a, b) = ndi.distance_transform_edt(~have, return_indices=True)
-            h = h[a, b]
+            h = fast.fill_shadows(h[a, b], d, xy[1] / c - self.lo[1], xy[0] / c - self.lo[0], 20)
         else:
             d = np.full(h.shape, 99.0)
         far = d > 3                                                 # more than 6 cm from any return: what the coarse map says

@@ -109,16 +109,17 @@ def side_plate():
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(bar((m * 80, 70), (m * 172, 212), 14, YP, YO))
     s = s.fuse(sector(*R_RIM, 8, 172, YP, YO, 72), bar((0, 70), (0, 272), 16, YP, YO))
-    w = [window(x, -128.5, ww, 57, 8) for x, ww in ((-128, 76), (-43, 70), (43, 70), (128, 76))]
+    w = [window(x, -128.5, ww, 57, 8) for x, ww in ((-107, 34), (-43, 70), (43, 70), (107, 34))]
+    w.append(cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0)))      # behind the arm actuator: cable, air
     w += [window(m * 222, -82, 36, 40, 8) for m in (1, -1)]
     for m in (1, -1):
-        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (92, 70)) + arc(5, 0, 360, 12, (128, 62)) + arc(5, 0, 360, 12, (119, 45)) + arc(5, 0, 360, 12, (94, 45))]), YP - 1, YO + 1))
-        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (92, -66)) + arc(5, 0, 360, 12, (135, -66)) + arc(5, 0, 360, 12, (119, -43)) + arc(5, 0, 360, 12, (94, -43))]), YP - 1, YO + 1))
+        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, 70)) + arc(5, 0, 360, 12, (128, 62)) + arc(5, 0, 360, 12, (122, 53)) + arc(5, 0, 360, 12, (94, 53))]), YP - 1, YO + 1))
+        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, -66)) + arc(5, 0, 360, 12, (135, -66)) + arc(5, 0, 360, 12, (125, -53)) + arc(5, 0, 360, 12, (94, -53))]), YP - 1, YO + 1))
     return solid(s.cut(*w).clean())
 
 
 PAN_X = (-168.0, -86.0, 0.0, 86.0, 168.0)
-DECK_X = (-168.0, -86.0, 0.0, 86.0, 140.0)                       # left side: the lower stop of the front arm hangs beside the deck
+DECK_X = (-168.0, -86.0, 0.0, 86.0, 126.0)                       # left side: the lower stop of the front arm hangs beside the deck
 BH_Z = {1: (-62.0, -33.0, -8.0), -1: (-62.0, -33.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y
 
 
@@ -136,7 +137,7 @@ def deck():
 
 def bulkhead(front):
     x0, x1 = XB
-    s = box(x0, x1, -YP, YP, ZD[1], -1).fuse(box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 96), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
+    s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -1), box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 96), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
     if front:
         s = s.fuse(box(50, x0 + 1, 31 - T, 31, 68, 96), box(50, x0 + 1, -31, -31 + T, 68, 96))
     s = s.cut(box(x0 - 1, x1 + 1, -40, 40, -72, -52), box(x0 - 1, x1 + 1, -22, 22, 62, 84), box(x0 - 1, x1 + 1, -45, 20, -28, -4))
@@ -159,7 +160,235 @@ def frame(k):
             k.screw2(f"bulkhead_screw_{{s}}{'ab'[y < 0]}{i}", 4, (74.0, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", "bulkhead_{s}"], **kw)
 
 
-GROUPS = [frame]
+# ------------------------------------------------------------------------------------------------ battery packs (left)
+CELL = dict(d=21.25, h=70.6, m=0.070)
+RC = (174.3, 196.3, 218.3)             # three concentric rows; a radial triple is one parallel group, the 13 groups follow each other along the arc
+PITCH = math.degrees(2 * math.asin(22.4 / 2 / RC[0]))
+TH = [-90.0 + (k - 6) * PITCH for k in range(13)]
+Y_CELL = 68.0                          # inner end of the cells; stack: G10 floor 65-66.5, nickel-copper strip, holder, cells, holder, strip, cover
+LUG = ((178.0, 8.0, 7.5), (196.0, 21.0, 4.5), (215.0, 8.0, 7.5))       # end lugs: radius, distance from the end, corner radius (M5, M3, M5)
+Z_BMS = (-150.0, -136.0)
+
+SPEC.update({
+    "cells": dict(pn="Samsung SDI INR21700-50S", supplier="nkon.nl / akkuteile.de", price=4.9, qty=39, verified=True, url="https://nkon.nl/en/samsung-inr21700-50s-5000mah-35a-stock.html",
+                  source="Samsung data sheet copy + dealers: 21.25 x 70.6 max, 70 g, 5.0 Ah, 25 A continuous (35 A with temperature cut-off)"),
+    "bms": dict(pn="Daly smart BMS NMC 13S 60 A (CAN, RS485, UART)", supplier="Daly", price=48.0, verified=True, url="https://manuals.plus/asin/B0CXM5Y78Y",
+                source="manual: 123 x 65 x 14 mm, 0.17-0.21 kg, 60 A; charge current 30 or 60 A depending on the listing, 30 assumed"),
+    "pack_fuse": dict(pn="Littelfuse 4998060.M-M6 (MIDI 70 V, 60 A)", supplier="Littelfuse / Mouser", price=6.0, verified=False, source="data sheet for the ratings; length and hole distance from the 32 V MIDI family"),
+    "pack_floor": dict(material="G10 / FR4 sheet 1.5 mm", process="waterjet", finish="none", price=14.0),
+    "pack_cover": dict(material="PA12 FR (PA 2210 FR, UL94 V-0)", process="SLS print, 1.6 mm wall", finish="dyed black", price=78.0),
+    "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
+    "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut, spot welded to the cells", finish="none", price=11.0),
+    "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
+})
+
+
+def pack_outline(o, lugs=False):
+    """Prism y 0 ... 1 of the pack, o inside its outer surface."""
+    a = 48.9 - math.degrees(o / 196.0)
+    s = sector(160.3 + o, 231.6 - o, -90 - a, -90 + a, 0, 1, 48)
+    zf = -133.6 - o
+    x = math.sqrt((160.3 + o) ** 2 - zf ** 2) + 2
+    s = s.fuse(extrude_xz([(-x, zf), (x, zf)] + [(x, -160.3 - o - 4), (-x, -160.3 - o - 4)], 0, 1).cut(cyl(0.1, (0, 0, 900), (0, 1, 900))))
+    if lugs:
+        for sg in (1, -1):
+            s = s.fuse(extrude_xz(hull2d([q for r, d, c in LUG for q in arc(c - o, 0, 360, 24, lug(sg, r, d))] + [pxz(170, -90 + sg * 47), pxz(224, -90 + sg * 47)]), 0, 1))
+    return solid(s.clean())
+
+
+def lug(sg, r, d):
+    return pxz(r, -90 + sg * (48.9 + math.degrees(d / r)))
+
+
+def prism(s, y0, y1):
+    """Unit prism (y 0 ... 1) stretched to y0 ... y1."""
+    w = cq.Workplane(obj=s).faces("<Y").wires().vals()
+    f = cq.Face.makeFromWires(w[0], w[1:])
+    return cq.Solid.extrudeLinear(f, Vector(0, y1 - y0, 0)).translate(Vector(0, y0, 0))
+
+
+def cells():
+    return [cyl(CELL["d"] / 2, (x, Y_CELL, z), (x, Y_CELL + CELL["h"], z)) for r in RC for x, z in [pxz(r, t) for t in TH]]
+
+
+def holder(y, lip):
+    """5 mm: pockets 4 mm deep around the cell ends, 1 mm lip (lip = -1 toward the plate)."""
+    s = sector(162.5, 229.6, -90 - 47.9, -90 + 47.9, y, y + 5, 48)
+    a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
+    s = s.cut(*[cyl(CELL["d"] / 2 + .12, (x, a, z), (x, b, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
+    s = s.cut(*[cyl(7.0, (x, y - 1, z), (x, y + 6, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
+    d = PITCH / 2
+    return solid(s.cut(*[cyl(3.6, (x, y - 1, z), (x, y + 6, z)) for r in ((RC[1] + RC[2]) / 2,) for x, z in [pxz(r, t + d) for t in TH[:-1]]]))
+
+
+def strips(first, y):
+    """Series strips on one side: single at one end, then pairs of columns."""
+    g = ([(0, 0)] if first else []) + [(k, k + 1) for k in range(1 if first else 0, 12, 2)] + ([] if first else [(12, 12)])
+    return compound([sector(RC[0] - 7, RC[2] + 7, TH[a] - 2.3, TH[b] + 2.3, y, y + .5, 4) for a, b in g])
+
+
+def packs(k):
+    y0, yt = YO, 143.3
+    ol = lambda o, l=False: pack_outline(o, l)
+    k.both("pack_floor", prism(ol(0, True), y0, y0 + 1.5), "LR", render="nylon_light", rho="gfrp")
+    c = prism(ol(0), y0 + 1.5, yt).fuse(prism(ol(0, True), y0 + 1.5, y0 + 10)).cut(prism(ol(1.6), y0 + 1, yt - 1.6))
+    k.both("pack_cover", solid(c.clean()), "LR", render="nylon", rho="pa12")
+    k.both("holder_in", holder(Y_CELL - 1, -1), "LR", key="holder", render="orange", rho="pc")
+    k.both("holder_out", holder(Y_CELL + CELL["h"] - 4, 1), "LR", key="holder", render="orange", rho="pc")
+    k.both("cells", compound(cells()), "LR", render="battery", mass=39 * CELL["m"], kind="cots")
+    k.both("strips_in", strips(True, Y_CELL - 1.5), "LR", key="strips", render="brass", rho="brass")
+    k.both("strips_out", strips(False, Y_CELL + CELL["h"] + 1), "LR", key="strips", render="brass", rho="brass")
+    k.both("bms", box(-61.5, 61.5, 70, 135, *Z_BMS), "LR", render="alu", mass=0.19, kind="cots")
+    k.both("pack_fuse", box(62.6, 74.4, 75, 116, -144, -136.2), "LR", render="polycarb", mass=0.012, kind="cots")
+    for a, b, how in (("holder_in", "cells", "press fit pockets"), ("holder_out", "cells", "press fit pockets"), ("strips_in", "cells", "spot welded"), ("strips_out", "cells", "spot welded"),
+                      ("bms", "pack_cover", "bonded with thermal silicone"), ("pack_fuse", "pack_cover", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
+                      ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
+        k.link2(a + "_{s}", b + "_{s}", how, "LR")
+    for i, (sg, j) in enumerate([(sg, j) for sg in (1, -1) for j in (0, 1, 2)]):
+        x, z = lug(sg, *LUG[j][:2])
+        if j == 1:
+            k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_cover_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
+        else:
+            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_cover_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", tool_len=130, step="B6 packs")
+    # ---- connector pair behind the pack (left; in front on the right side): the pack's half pulls off
+    z0, y1 = -82.0, YO + 16.5
+    k.both("sbs_body", box(-191.9, -136.0, YO, y1, z0 - 18.05, z0 + 18.05).cut(box(-192, -164.7, YO + 4, y1 - 4, z0 - 14, z0 + 14)), "LR", key="sbs", render="led", mass=0.055, kind="cots")
+    k.both("sbs_pack", box(-220.8, -192.0, YO, y1, z0 - 18.05, z0 + 18.05).fuse(box(-192.0, -165.0, YO + 4.2, y1 - 4.2, z0 - 13.8, z0 + 13.8)), "LR", key="sbs", render="led", mass=0.055, kind="cots")
+    k.link2("sbs_pack_{s}", "sbs_body_{s}", "plugged", "LR")
+    k.link2("sbs_pack_{s}", "pack_cover_{s}", "10 AWG leads through a grommet", "LR")
+    for i, d in enumerate((6.4, 25.5)):
+        k.screw2(f"sbs_screw_{{s}}{i}", 3, (-136.0 - d, y1, z0), (0, -1, 0), ["sbs_body_{s}", "plate_{s}"], tags="LR", L=22, tool_len=120, step="B5 connectors")
+
+
+# ------------------------------------------------------------------------------------------------ power rings (left coordinates)
+RING = (66.0, 127.6)                   # inner and outer radius of the cover
+YT = (YO, YO + 2.0)                    # printed tray: floor and pockets for the boards
+Y_RING = 102.0
+POSTS = (90.0, -90.0, 20.0, -20.0, 160.0, -160.0)
+STOP_HEAD = (86.8, 14.9)               # M8 head of the front arm's upper stop on the plate: the tray has a hole, the box above it stands on feet
+
+SPEC.update({
+    "contactor": dict(pn="Albright SW60B-?? 12 V continuous coil, 96 V blowouts", supplier="Albright dealers", price=58.0, verified=True, source="Albright SW60 data sheet: 81 x 37 x 33, 0.198 kg, 80 A thermal, M6 studs, M4 side holes 17 and 29.7 from the base, 5.75 deep"),
+    "wago": dict(pn="WAGO 221-615", supplier="Farnell / RS 1750358", price=1.6, qty=2, verified=True, url="https://www.farnell.com/datasheets/2617045.pdf", source="WAGO data sheet: 36.7 x 10.1 x 21.1, 7.1 g, 0.5-6 mm2, 41 A"),
+    "relay": dict(pn="Pololu 2482 relay carrier 12 V SPDT", supplier="Pololu", price=7.95, verified=True, url="https://www.pololu.com/product/2482", source="vendor page: 25.4 x 30.5 x 22.9, 16 g"),
+    "rc_relay": dict(pn="Pololu 2804 RC switch with relay", supplier="Pololu", price=19.95, verified=True, url="https://www.pololu.com/product/2804", source="vendor page: 25.4 x 34.3 x 22.9, 17 g"),
+    "rc_rx": dict(pn="RadioMaster ER4 ELRS PWM receiver", supplier="RadioMaster", price=14.99, verified=True, source="vendor page: 30 x 15 x 5, 3 g; fail-safe 'no pulses' to be set and tested"),
+    "bus_cap": dict(pn="Nichicon LGW 2200 uF 80 V snap-in 22 x 40", supplier="Mouser", price=4.5, verified=False, source="usual size of the class"),
+    "precharge": dict(pn="Arcol HS50 47R J", supplier="RS 1623499", price=5.5, verified=True, source="RS: 49.1 long, 14.8 high, 28 over the flange; hole pattern 39.7 x 21.4 from memory, to be measured"),
+    "brake_res": dict(pn="Arcol HS50 2R2 J", supplier="RS", price=5.5, verified=True, source="as HS50 47R"),
+    "clamp": dict(pn="ODrive Regen Clamp (without terminals)", supplier="ODrive Robotics PWR-CLMP1", price=89.0, verified=True, url="https://docs.odriverobotics.com/v/latest/hardware/regen-clamp-datasheet.html", source="data sheet: 66 x 50 x 15.3, 28 g, 10-58 V, 80 A peak brake current"),
+    "dcdc12": dict(pn="Pololu 5677 D42V110F12 (12 V 9 A, input to 60 V)", supplier="Pololu", price=69.95, verified=True, url="https://www.pololu.com/product/5677", source="vendor page: 31.8 x 43.2 x 11.4, 15 g"),
+    "dcdc24": dict(pn="Pololu 5579 D42V55F24 (24 V 4 A, input to 60 V)", supplier="Pololu", price=47.95, verified=True, url="https://www.pololu.com/product/5579", source="vendor page; 25.4 x 25.4 x 9 as its 12 V sister"),
+    "reg5": dict(pn="Pololu 2850 D24V25F5 (5 V 2.5 A)", supplier="Pololu", price=25.95, verified=True, url="https://www.pololu.com/product/2850", source="vendor page: 17.8 x 17.8 x 8.8, 2.6 g"),
+    "servo_if": dict(pn="Waveshare Bus Servo Adapter (A)", supplier="Waveshare", price=5.0, verified=False, source="size 42 x 33 assumed"),
+    "amp": dict(pn="Adafruit 3006 MAX98357A I2S amplifier 3 W", supplier="Adafruit", price=5.95, verified=False, source="19.4 x 17.8 x 3 from memory of the product page"),
+    "led_drv": dict(pn="Adafruit 5648 MOSFET driver", supplier="Adafruit", price=3.95, verified=False, source="25.4 x 17.8 from memory of the product page", qty=2),
+    "dc_fuse": dict(pn="Littelfuse FHAC0002 inline ATO holder with 15 A 58 V fuse", supplier="Mouser", price=5.0, verified=False, source="size assumed"),
+    "ring_cover": dict(PRINT, price=32.0, qty_note="one part, two pieces; 1 mm EPDM tape on the rim"),
+    "ring_tray_L": dict(PRINT, price=16.0), "ring_tray_R": dict(PRINT, price=16.0),
+})
+# name: angle, inner radius, tangential width, radial height, y0, y1, look, mass; y0 = YO: stands on the plate through a window of the tray (heat)
+RING_L = {
+    "contactor": (180, 70, 81, 37, YO, 98, "motor_black", 0.198),
+    "wago_plus": (0, 79, 36.7, 21.1, 71, 91.2, "orange", 0.0143), "wago_minus": (0, 101.2, 36.7, 21.1, 71, 91.2, "nylon_light", 0.0143),
+    "rc_relay": (65, 70, 25.4, 34.3, 67, 90, "pcb", 0.017), "relay_pre": (90, 70, 25.4, 30.5, 67, 90, "pcb", 0.016), "relay_coil": (115, 70, 25.4, 30.5, 67, 90, "pcb", 0.016),
+    "dc_fuse": (42, 82, 9, 36, 67, 88, "polycarb", 0.015), "bus_cap": (-68, 73, 41, 22, 67, 89, "nylon", 0.022), "precharge": (-113, 71, 49.1, 28, YO, 79.8, "alu", 0.045),
+}
+RING_R = {
+    "clamp": (180, 71, 66, 50, YO + 1, 81.3, "pcb", 0.028),
+    "wago_mplus": (0, 79, 36.7, 21.1, 71, 91.2, "orange", 0.0143), "wago_mminus": (0, 101.2, 36.7, 21.1, 71, 91.2, "nylon_light", 0.0143),
+    "servo_if": (96, 71, 42, 33, 67, 79, "pcb", 0.012), "dcdc24": (62, 71, 25.4, 25.4, YO + 1, 75, "pcb", 0.009), "amp": (126, 71, 17.8, 19.4, 67, 70, "pcb", 0.003),
+    "reg5": (41, 84, 17.8, 17.8, 67, 75.8, "pcb", 0.003), "dcdc12": (-68, 71, 43.2, 31.8, YO + 1, 76.4, "pcb", 0.015), "brake_res": (-113, 71, 49.1, 28, YO, 79.8, "alu", 0.045),
+    "led_drv": (-32, 88, 17.8, 25.4, 67, 75, "pcb", 0.006),
+}
+
+
+def blk(a, ri, w, h, y0, y1, g=0.0):
+    """Box standing at angle a (deg, x -> z) around the axle, grown by g in the plane."""
+    return rot_y(box(ri - g, ri + h + g, y0, y1, -w / 2 - g, w / 2 + g), -a)
+
+
+def ring_tray(items):
+    r0, r1 = RING
+    s = tube(r0 + 1.0, r1, (0, YT[0], 0), (0, YT[1], 0))
+    walls, holes = [], [cyl(8.6, (STOP_HEAD[0], YO - 1, STOP_HEAD[1]), (STOP_HEAD[0], YO + 9, STOP_HEAD[1]))]
+    for a, ri, w, h, y0, y1, *_ in items.values():
+        top = min(y0 + 7.0, y1 - 1)
+        walls.append(blk(a, ri, w, h, YT[0], top, 1.7))
+        holes.append(blk(a, ri, w, h, y0 if y0 > YO + 2 else YO - 1, 200, 0.25))
+        d = 0.5 * min(w, h)                                         # corner pockets only: the middles stay open for wires
+        holes.append(blk(a, ri - 5, w - d, h + 10, YT[1], 200))
+        holes.append(blk(a, ri + d / 2, w + 10, h - d, YT[1], 200))
+    for a, ri, w, h, y0, *_ in items.values():
+        if y0 > YT[1] + 1:                                          # on feet
+            walls.append(blk(a, ri, w, h, YT[0], y0, 0))
+    s = s.fuse(*walls).intersect(tube(r0 + 2.8, r1 - 1.9, (0, YO, 0), (0, 200, 0)).fuse(tube(r0 + 1.0, r1, (0, YO, 0), (0, YT[1], 0))))
+    s = s.cut(*holes)
+    for a, ri, w, h, y0, *_ in items.values():
+        if y0 > YT[1] + 1:
+            s = s.fuse(blk(a, ri, w, h, YT[0], y0).cut(blk(a, ri + 2, w - 4, h - 4, YT[1], y0 + 1), holes[0]))
+    for a in (33.0, -147.0):                                        # cable grommets over the windows of the plate
+        x, z = pxz(113.0, a)
+        s = s.cut(cyl(8.0, (x, YO - 1, z), (x, YO + 9, z)))
+    return solid(s.cut(*[cyl(4.7, (*pxz(119.0, a)[:1], YT[1], pxz(119.0, a)[1]), (pxz(119.0, a)[0], 200, pxz(119.0, a)[1])) for a in POSTS]).clean())
+
+
+def ring_cover():
+    r0, r1 = RING
+    y0 = YT[1]
+    s = tube(r0, r1, (0, y0, 0), (0, Y_RING, 0)).cut(tube(r0 + 1.6, r1 - 1.6, (0, y0 - 1, 0), (0, Y_RING - 1.6, 0)))
+    for a in POSTS:
+        x, z = pxz(119.0, a)
+        s = s.fuse(cyl(4.4, (x, y0, z), (x, Y_RING, z)))
+    return solid(s.clean())
+
+
+def resistor(it):
+    a, ri, w, h, y0, y1 = it[:6]
+    return blk(a, ri, w, h, y0, y0 + 2.5).fuse(blk(a, ri + 6.9, w - 8, 14.2, y0, y1))
+
+
+def rings(k):
+    k.both("ring_cover", ring_cover(), "LR", render="nylon", rho="pa12")
+    for side, items, f in (("L", RING_L, lambda q: q), ("R", RING_R, c2)):
+        k.add(f"ring_tray_{side}", f(ring_tray(items)), render="nylon_light", rho="pa12")
+        for n, it in items.items():
+            key = {"wago_plus": "wago", "wago_minus": "wago", "wago_mplus": "wago", "wago_mminus": "wago", "relay_pre": "relay", "relay_coil": "relay"}.get(n, n)
+            g = blk(*it[:6])
+            if n == "contactor":
+                a, ri, w, h, y0, y1 = it[:6]                         # body 63 long, two M6 studs at its upper end
+                g = box(-ri - h, -ri, y0, y1, -40.5, 22.5).fuse(*[cyl(3.0, (x, (y0 + y1) / 2, 22), (x, (y0 + y1) / 2, 40.5)) for x in (-88.5 - 10.5, -88.5 + 10.5)])
+            elif n in ("precharge", "brake_res"):
+                g = resistor(it)
+            elif n == "bus_cap":
+                g = rot_y(cyl(11.0, (73 + 11, 78, -20.5), (73 + 11, 78, 20.5)), -it[0])
+            k.add(n, f(g), key=key, render=it[6], mass=it[7], kind="cots")
+            k.link(n, f"ring_tray_{side}", "snap pocket")
+            if n in ("clamp", "dcdc12", "dcdc24"):
+                k.add(f"{n}_pad", f(blk(*it[:4], YO, YO + 1)), key="pad", render="tpu", mass=it[2] * it[3] * 2.5e-6, kind="consumable")
+        for i, a in enumerate(POSTS):
+            x, z = pxz(119.0, a)
+            p, n = (Vector(x, 85.0, z), Vector(0, -1, 0)) if side == "L" else (Vector(-x, -85.0, z), Vector(0, 1, 0))
+            k.screw(f"ring_screw_{side}{i}", 3, p.toTuple(), n.toTuple(), [f"ring_cover_{side}", f"ring_tray_{side}", f"plate_{side}"], cbore=True, L=25, tool_len=120, step="B7 power rings")
+    for i, d in enumerate((17.0, 29.7)):
+        k.screw(f"contactor_screw{i}", 4, (-88.5, YP, -40.5 + d), (0, 1, 0), ["plate_L", "contactor"], head="FHCS", max_engage=5.75, L=10, step="B4 left ring")
+    a = RING_L["precharge"][0]
+    for n, f, pl in (("precharge", lambda x, z: (x, z), "L"), ("brake_res", lambda x, z: (-x, z), "R")):
+        for i, q in enumerate((1, -1)):
+            v = Vector(71 + 14 + q * 10.7, 0, q * 19.85)
+            x, z = f(*[v.x * math.cos(math.radians(a)) - v.z * math.sin(math.radians(a)), v.x * math.sin(math.radians(a)) + v.z * math.cos(math.radians(a))])
+            y = 1 if pl == "L" else -1
+            k.screw(f"{n}_screw{i}", 3, (x, y * (YO + 2.5), z), (0, -y, 0), [n, f"plate_{pl}"], L=8, tool_len=60, step="B4 left ring" if y > 0 else "B4 right ring")
+    k.link("rc_rx", "rc_relay", "foam tape")
+    k.add("rc_rx", rot_y(box(72, 102, 90, 95, -7.5, 7.5), -65), render="pcb", mass=0.003, kind="cots")
+    k.link("wago_plus", "wago_minus", "side by side")
+    k.link("wago_mplus", "wago_mminus", "side by side")
+
+
+SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2.0, material="silicone gap pad")
+
+
+GROUPS = [frame, packs, rings]
 
 
 def build():
@@ -169,4 +398,9 @@ def build():
     return dict(parts=k.P, joints=k.J, links=k.L, cutouts=k.cut)
 
 
-UNITS = []
+def _pack(s):
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_cover", "holder_in", "holder_out", "cells", "strips_in", "strips_out", "bms", "pack_fuse", "sbs_pack")]
+    return lambda n: n in own or n.startswith(f"pack_m3_{s}")
+
+
+UNITS = [("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

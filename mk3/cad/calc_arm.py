@@ -216,17 +216,17 @@ def fea_cases():
     fill = box(A.S_TUBE[0], A.S_TUBE[0] + A.PLUG, A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05).fuse(box(A.S_TUBE[1] - 36, A.S_TUBE[1], A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05))
     hubs = Q["arm_hub_F"].fuse(Q["arm_tip_F"])
     link_ = solid(Q["arm_tube_F"].fuse(fill, hubs))
-    r0 = lambda x, z: np.hypot(x, z)
-    bore = lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05
-    out_face = lambda x, y, z: (y < A.YF + 0.01) & (r0(x, z) < 24.1)
-    # resultant at the middle of the tip: normal force on the inner wheel, lateral force on the ground, senses that add up
-    Mx = -(FN * (A.YM - A.TW2) + FL * RT)
-    ld = [(bore, (0, FL, FN)), (bore, ("torque", (L, A.YM, 0), (1, 0, 0), Mx))]
-    far = lambda x, y, z: x > L - 21
-    cs = [dict(name="link LC5, tube (6060-T66: 160 MPa)", shape=link_, mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > A.S_TUBE[1] - 1), h=6.0),
-          dict(name="link LC5, hub", shape=link_, mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0), h=6.0),
-          dict(name="link LC5, tip housing", shape=link_, mat="al7075", skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5), h=6.0)]
-    out = [dict(c, fixed=out_face, loads=ld) for c in cs]
+    # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
+    def at(sel, c):
+        M = np.cross(np.array([L, A.TW2, RT]) - c, (0, FL, FN))
+        return [(sel, (0, FL, FN))] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
+    xh, xt = 150.0, 260.0                                            # hub half and tip half of the link, cut where the tube is plain
+    root, end_ = solid(link_.intersect(box(-60, xh, 0, 90, -60, 60))), solid(link_.intersect(box(xt, 500, -60, 90, -60, 60)))
+    rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0)), h=5.0)
+    out = [dict(rl, name="link LC5, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
+           dict(rl, name="link LC5, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
+           dict(name="link LC5, tip housing", shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5),
+                loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0)))]
     end = lambda x, y, z: abs(y - (A.YM + A.SH_L / 2)) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
     out.append(dict(name="tip shaft LC5, wheel on the end", shape=Q["tip_shaft_F"], mat="steel", sf=1.5 * 640 / SY["c45"], fixed=held, h=2.5,

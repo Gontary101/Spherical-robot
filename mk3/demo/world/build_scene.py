@@ -1,0 +1,193 @@
+"""
+Builds the demo world for path tracing: a European town square in low sun, and a small workshop stage. Nothing is made by hand; positions
+come from layout.py (the physics in ../campus.py reads the same file), textures and models are CC0 scans listed in ASSETS.md.
+
+    <bpy python> build_scene.py [--only ground,things,...] [--out out/campus.blend]
+
+Collections `campus` and `studio`, metres, z up. Movable things are single objects whose origin is the body frame of the simulation:
+location = xpos, rotation_quaternion = xquat (w x y z); names as in campus.dynamic().
+"""
+import argparse
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import bl  # noqa: E402
+import layout as L  # noqa: E402
+
+OUT = os.path.join(bl.HERE, "out")
+HDRI = os.path.join(bl.ASSETS, "hdri", "san_giuseppe_bridge_2k.hdr")
+ALL = ("ground", "things", "street_things", "green", "town", "lobby", "litter", "studio")
+
+
+def collection(name):
+    c = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(c)
+    return c
+
+
+def sky():
+    """World: scanned sky without its sun disc; a sun lamp of the same direction, colour and irradiance takes over (sharp, noise free)."""
+    im = bpy.data.images.load(HDRI)
+    w, h = im.size
+    p = np.empty(w * h * 4, np.float32)
+    im.pixels.foreach_get(p)
+    p = p.reshape(h, w, 4)[..., :3]                          # row 0 = bottom
+    lum = p @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    i, j = np.unravel_index(int(lum.argmax()), lum.shape)
+    el = (np.arange(h) + 0.5) / h * math.pi - math.pi / 2
+    dw = (2 * math.pi / w) * (math.pi / h) * np.cos(el)
+    cap = 28.0
+    cut = np.maximum(p - cap, 0.0)
+    E = (cut * dw[:, None, None]).sum((0, 1))                # irradiance of what is cut off, facing the sun
+    up = el > 0
+    sk = (np.minimum(p, cap)[up] * (dw * np.sin(el))[up][:, None, None]).sum((0, 1))
+    phi = ((j + 0.5) / w - 0.5) * 2 * math.pi
+    az = math.atan2(math.sin(phi), -math.cos(phi))
+    want = math.radians(L.SUN["az"])
+    print("sun: elevation %.1f deg, irradiance" % math.degrees(el[i]), E.round(2), "sky", sk.round(2))
+    W = bpy.data.worlds.new("sky")
+    bpy.context.scene.world = W
+    W.use_nodes = True
+    t = W.node_tree
+    t.nodes.clear()
+    new = lambda k: t.nodes.new(k)                            # noqa: E731
+    tc, mp, en, vm, bg, out = (new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeBackground", "ShaderNodeOutputWorld"))
+    en.image = im
+    mp.inputs["Rotation"].default_value = (0, 0, az - want)
+    vm.operation = "MINIMUM"
+    vm.inputs[1].default_value = (cap,) * 3
+    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (vm.outputs[0], bg.inputs[0]), (bg.outputs[0], out.inputs[0])):
+        t.links.new(a, b)
+    W.cycles.sampling_method = "MANUAL"
+    W.cycles.sample_map_resolution = 1024
+    s = bpy.data.lights.new("sun", "SUN")
+    m = float(E.max())
+    s.color = tuple(float(c / m) for c in E)
+    s.energy = m * SUN_GAIN
+    s.angle = math.radians(0.55)
+    o = bpy.data.objects.new("sun", s)
+    a, e = want, float(el[i])
+    d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+    import mathutils
+    o.rotation_euler = mathutils.Vector(d).to_track_quat("Z", "Y").to_euler()
+    o.location = (0, 0, 30)
+    return o
+
+
+SUN_GAIN = 1.0
+
+
+def settings():
+    s = bpy.context.scene
+    s.render.engine = "CYCLES"
+    c = s.cycles
+    c.device = "CPU"
+    c.samples = 24
+    c.use_adaptive_sampling = True
+    c.adaptive_threshold = 0.02
+    c.adaptive_min_samples = 8
+    c.use_denoising = True
+    c.denoiser = "OPENIMAGEDENOISE"
+    c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    c.denoising_prefilter = "FAST"
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 5, 3, 3, 4, 8, 0
+    c.sample_clamp_indirect = 6.0
+    c.sample_clamp_direct = 0.0
+    c.caustics_reflective = c.caustics_refractive = False
+    c.blur_glossy = 0.6
+    c.use_light_tree = True
+    s.render.use_persistent_data = True
+    s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 1280, 720, 100
+    s.render.film_transparent = False
+    s.view_settings.view_transform = "AgX"
+    s.view_settings.look = "AgX - Medium High Contrast"
+    s.view_settings.exposure = EXPOSURE
+    s.unit_settings.system = "METRIC"
+
+
+EXPOSURE = 0.0
+
+
+def cam(name, loc, at, f=35.0, coll=None, fstop=None, focus=None):
+    c = bpy.data.cameras.new(name)
+    c.lens = f
+    c.sensor_width = 36.0
+    c.clip_start, c.clip_end = 0.02, 400
+    if fstop:
+        c.dof.use_dof, c.dof.aperture_fstop, c.dof.focus_distance = True, fstop, focus
+    o = bpy.data.objects.new(name, c)
+    import mathutils
+    d = mathutils.Vector(at) - mathutils.Vector(loc)
+    o.location = loc
+    o.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()
+    (coll or bpy.context.scene.collection).objects.link(o)
+    return o
+
+
+CAMS = dict(street=((-4.0, -3.6, 1.1), (4.0, -0.4, 0.7), 28), kerb=((1.0, -2.3, 0.35), (4.2, 0.2, 0.15), 35), stairs=((5.2, -3.4, 0.75), (9.3, -0.6, 0.75), 32),
+            cafe=((11.2, 1.0, 1.55), (16.5, -3.2, 1.6), 28), square=((10.2, 4.2, 2.6), (20.0, -2.0, 2.6), 24), door=((15.8, -1.9, 1.75), (21.0, -1.1, 1.9), 28),
+            lobby=((20.9, 1.6, 2.4), (24.8, -2.4, 1.7), 24), low=((12.2, 0.4, 1.22), (20.0, -1.6, 1.75), 30), back=((13.0, -0.8, 2.3), (0.0, 0.6, 1.0), 24),
+            top=((-2.5, -9.5, 7.5), (11.0, 1.5, 0.5), 24), patch=((-1.6, 0.4, 0.45), (0.9, 2.3, 0.15), 40), along=((1.2, -7.5, 1.4), (4.0, 12.0, 1.8), 28))
+
+
+def things(coll):
+    import units
+    U = units.build_all()
+    rest = L.settled()
+    for n, k, x, y, z, yaw, mv in L.THINGS:
+        o = bpy.data.objects.new(n, U[k])
+        o.rotation_mode = "QUATERNION"
+        if n in rest:
+            o.location, o.rotation_quaternion = rest[n]
+        else:
+            a = math.radians(yaw)
+            z = L.rest_z(n, k, x, y, yaw) if k in L.FIXED else z
+            o.location, o.rotation_quaternion = (x, y, z), (math.cos(a / 2), 0, 0, math.sin(a / 2))
+        coll.objects.link(o)
+    for i, (x, y) in enumerate(L.LAMPS):
+        o = bpy.data.objects.new(f"lamp{i}", U["lamp"])
+        o.location = (x, y, L.lamp_z(x, y))
+        o.rotation_mode = "QUATERNION"
+        coll.objects.link(o)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only", default=",".join(ALL))
+    ap.add_argument("--out", default=os.path.join(OUT, "campus.blend"))
+    a = ap.parse_args()
+    parts = a.only.split(",")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    campus, studio = collection("campus"), collection("studio")
+    settings()
+    campus.objects.link(sky())
+    import time
+    import importlib
+    for p in parts:
+        t = time.time()
+        if p == "things":
+            things(campus)
+        else:
+            importlib.import_module(p).build(studio if p == "studio" else campus)
+        print(f"{p}: {time.time() - t:.1f} s, objects {len(bpy.data.objects)}", flush=True)
+    for n, (loc, at, f) in CAMS.items():
+        cam("cam_" + n, loc, at, f)
+    bpy.context.scene.camera = bpy.data.objects["cam_street"]
+    os.makedirs(os.path.dirname(a.out), exist_ok=True)
+    for im in bpy.data.images:
+        if im.users == 0:
+            bpy.data.images.remove(im)
+    tmp = a.out + ".tmp.blend"
+    bpy.ops.wm.save_as_mainfile(filepath=tmp, compress=False)
+    os.replace(tmp, a.out)                                   # readers never see half a file
+    tris = sum(len(o.data.loop_triangles) if o.data.loop_triangles else len(o.data.polygons) * 2 for o in bpy.data.objects if o.type == "MESH")
+    print("saved", a.out, "triangles about", tris)
+
+
+if __name__ == "__main__":
+    main()
