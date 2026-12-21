@@ -79,6 +79,14 @@ def geoms():
         box(name + "_t", x + r, x1, y0, y1, z - r - 0.002, z, mat)
         add(name + "_e", "cylinder", [r, (y1 - y0) / 2], [x + r, (y0 + y1) / 2, z - r], mat, quat=[math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0])
 
+    def solid(n, kind, at, bq, mv):
+        S = L.SHAPES[kind]
+        W = sum(s[4] for s in S)
+        for i, (ty, c, size, q, w_) in enumerate(S):
+            w = _turn(bq, c)
+            k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS[kind] * w_ / W, kind=kind, body_pos=list(at), body_quat=list(bq)) if mv else {}
+            add(f"{n}_{i}", {"box": "box", "cyl": "cylinder", "ball": "sphere"}[ty], size, [a + b for a, b in zip(at, w)], MAT.get(kind, "steel_dark"), quat=_mul(bq, q or [1.0, 0.0, 0.0, 0.0]), **k_)
+
     # ---- street
     box("street", -20.0, L.GUT_X, -48.0, 48.0, -0.5, 0.0, "asphalt")
     box("kerb_opp", -20.0, L.X_OPP, -48.0, 48.0, -0.4, Z1, "granite")
@@ -152,10 +160,6 @@ def geoms():
     # ---- street furniture
     for i, (x, y) in enumerate(L.BOLLARDS):
         cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
-    for i, (x, y) in enumerate(L.LAMPS):
-        z = float(L.ground(x, y))
-        cyl(f"lampbase{i}", x, y, z, z + L.LAMP["h_base"], L.LAMP["r_base"], "steel_dark")
-        cyl(f"lamp{i}", x, y, z + L.LAMP["h_base"], z + L.LAMP["h"], L.LAMP["r"], "steel_dark")
     P = L.PLANTER
     for i, (x, y) in enumerate(L.PLANTERS):
         z = Z1 if x < X_STAIR else Z2
@@ -168,24 +172,12 @@ def geoms():
     # ---- furniture, clutter, loose things (movable ones start where they came to rest: settle())
     rest = L.settled()
     for n, k, x, y, z, yaw, mv in L.THINGS:
-        S = L.SHAPES[k]
         bq = _q(yaw=math.radians(yaw))
         if mv and n in rest:
             (x, y, z), bq = rest[n]
-        vol = []
-        for s in S:
-            vol.append({"box": lambda: 8 * s[2][0] * s[2][1] * s[2][2], "cyl": lambda: math.pi * s[2] ** 2 * 2 * s[3], "ball": lambda: 4.19 * s[2] ** 3,
-                        "cap": lambda: 3.0 * math.pi * s[3] ** 2 * math.dist(s[1], s[2])}[s[0]]())
-        for i, s in enumerate(S):
-            if s[0] == "cap":
-                c, h, q = _along(s[1], s[2])
-                ty, size = "capsule", [s[3], h]
-            else:
-                c, q = list(s[1]), [1.0, 0.0, 0.0, 0.0]
-                ty, size = {"box": ("box", s[2]), "cyl": ("cylinder", s[2:4]), "ball": ("sphere", [s[2]])}[s[0]]
-            w = _turn(bq, c)
-            k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS[k] * vol[i] / sum(vol), kind=k, body_pos=[x, y, z], body_quat=bq) if mv else {}
-            add(f"{n}_{i}", ty, size, [x + w[0], y + w[1], z + w[2]], MAT[k], quat=_mul(bq, q), **k_)
+        solid(n, k, (x, y, z), bq, mv)
+    for i, (x, y) in enumerate(L.LAMPS):
+        solid(f"lamp{i}", "lamp", (x, y, float(L.ground(x, y))), [1.0, 0.0, 0.0, 0.0], 0)
     # ---- building: stone front with a glazed entrance, lobby behind it, neighbours
     y0, y1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
     H, B = Z2 + 11.4, L.LOBBY

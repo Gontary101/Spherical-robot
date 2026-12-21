@@ -1,9 +1,9 @@
 {"fps": 24, "width": 1920, "height": 1080, "shots": [
- {"id": "t_kerb", "rec": "test", "from": 2.0, "dur": 3, "scene": "campus", "title": "Kerbs and stairs", "text": "Test shot", "overlays": [],
+ {"id": "t_kerb", "rec": "filmtest", "from": 2.0, "dur": 3, "scene": "campus", "title": "Kerbs and stairs", "text": "Test shot", "overlays": [],
   "camera": {"pos": [1.4, -3.4, 0.62], "aim": "robot", "off": [0.15, 0, -0.02], "lag": 0.4, "lens": 35, "fstop": 4.0, "hand": 1.0},
   "telemetry": [{"v": "speed", "unit": "m/s", "label": "Speed", "digits": 1}]},
- {"id": "t_path", "rec": "test", "from": 0.5, "dur": 3, "scene": "campus", "title": "", "overlays": ["path", "goal"],
+ {"id": "t_path", "rec": "filmtest", "from": 0.5, "dur": 3, "scene": "campus", "title": "", "overlays": ["path", "goal"],
   "camera": {"orbit": {"az": {"k": [[0, -120], [1, -100]]}, "el": 14, "dist": 3.2, "off": [0.4, 0, 0.05]}, "lens": 32, "fstop": 5.6}},
- {"id": "t_studio", "rec": "test", "from": 0.0, "dur": 3, "speed": 0, "scene": "studio", "explode": {"k": [[0, 0], [1, 1]]}, "overlays": [],
+ {"id": "t_studio", "rec": "filmtest", "from": 0.0, "dur": 3, "speed": 0, "scene": "studio", "explode": {"k": [[0, 0], [1, 1]]}, "overlays": [],
   "camera": {"orbit": {"az": {"k": [[0, -70], [1, -40]]}, "el": 16, "dist": 3.4, "off": [0, 0, 0.1]}, "lens": 50, "fstop": 8, "hand": 0}}
 ]}

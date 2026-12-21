@@ -26,9 +26,9 @@ KA, KN = 0.18, 46                          # front tip's place: from KA to KA + 
 PHI0, DPHI, PN = math.radians(-60), math.radians(3), 41    # pitch grid of the postures with the front tip lifted (nose up +)
 A_MIN = math.radians(S.MIN_DEG) + 0.02
 GAP, SWING, BAD = 14.0, 5.0, 1e6           # costs: 10 mm without static support, one swing, impossible
-MU_W, MU_T = 0.60, 0.50                    # friction the plan counts on (the force control may use more)
+MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 ARM_T = 95.0                               # N m, below the peak
-DCOM = 0.012                               # m, error of the centre of mass every posture has to survive
+DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
 # lines the terrain is sampled on: (y, radius of what touches it there); the ball's shoulder counts too
 _sh = [0.165, 0.225]
@@ -202,10 +202,12 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, use, out):
                 continue
             for i in range(7):
                 use[i] = i < 2 or (i < 4 and n2) or (i == 4 and Fon) or (i == 5 and p == 1) or (i == 6 and r == 1)
-            v1, w1 = carry(gx, gz, gm, cost, use, 7, DCOM)
+            # on the flat the body hangs from the axle like a pendulum and takes the error up itself
+            shift = 0.0 if abs(a1) < 0.045 and not n2 else DCOM
+            v1, w1 = carry(gx, gz, gm, cost, use, 7, shift)
             if v1 >= BAD:
                 continue
-            v2, w2 = carry(gx, gz, gm, cost, use, 7, -DCOM)
+            v2, w2 = carry(gx, gz, gm, cost, use, 7, -shift)
             if v2 < BAD:
                 out[r, p] = max(v1, v2) - 1.0 + 3.0 * max(0.0, 0.18 - min(w1, w2))
 
@@ -221,7 +223,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, C
         X = X0 + i * H
         Z = at(zw, x0, dx, X)
         zi[i] = Z
-        a1, a2 = wheel_contacts(hw, x0, dx, X, Z, 0.004)
+        a1, a2 = wheel_contacts(hw, x0, dx, X, Z, 0.002)
         ai[i, 0], ai[i, 1] = a1, a2
         sl = math.atan((at(zw, x0, dx, X + 0.35) - at(zw, x0, dx, X - 0.35)) / 0.7)
         slope[i] = sl
@@ -266,7 +268,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, C
                 CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP + w) if (r == 0 or Bon) else BAD
 
 
-# policy codes: what to do next in a state
+# policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
 END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4, 5, 6, 7, 8
 
 
@@ -294,20 +296,28 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, V
                     if d > 0 and mv < 0 or d < 0 and mv > 0:
                         continue
                     p = 1 if mv == 0 or d < 0 else 0
-                    v = VA[n, kk, r]
-                    if v >= BAD or CA[n, kk, r, p] >= BAD:
-                        continue
-                    if r == 1 and not abs(XA[n, kk] + d * H - XA[i, k]) < 0.045:
-                        continue
                     if mv != 0:
                         x = X0 + i * H + KA + k * H
                         if abs(at(zf, x0, dx, x + mv * H) - at(zf, x0, dx, x)) > 0.013 * abs(mv):
                             continue
-                    c = v + CA[n, kk, r, p] + wp * abs(FA[n, kk] - FA[i, k]) + (0.25 * abs(mv) if d < 0 else 0.0)
-                    if c < best:
-                        best, arg = c, kk
+                    for rr in range(2):                         # the rear tip may touch down or leave on the way
+                        if VA[n, kk, rr] >= BAD or CA[n, kk, rr, p] >= BAD:
+                            continue
+                        if r == 1 and rr == 1 and not abs(XA[n, kk] + d * H - XA[i, k]) < 0.045:
+                            continue
+                        c = VA[n, kk, rr] + CA[n, kk, rr, p] + wp * abs(FA[n, kk] - FA[i, k]) + (0.25 * abs(mv) if d < 0 else 0.0)
+                        if rr != r:
+                            c += SWING / 2 + 0.3
+                        if c < best:
+                            best, arg = c, kk + (100 if rr else 0)
+                if TA[i, k]:                                    # the front tip lifts on the way
+                    j = int(round((FA[i, k] - PHI0) / DPHI))
+                    if 0 <= j < PN and VB[n, j, r] < BAD and (r == 0 or abs(XB[n, j] + d * H - XA[i, k]) < 0.045):
+                        c = VB[n, j, r] + CB[n, j, r] + SWING / 2 + 0.3
+                        if c < best:
+                            best, arg = c, j + 1000 + (100 if r else 0)
                 if best < BAD:
-                    VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = best, MOVE_A, arg
+                    VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = best, MOVE_A if arg < 1000 else MOVE_B, arg % 1000
         for j in range(PN):
             for r in range(2):
                 VB[i, j, r], PB[i, j, r, 0] = BAD, END
@@ -318,13 +328,20 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, TA, XA, CB, XB, zi, slope, VA, V
                     continue
                 best, arg = BAD, 0
                 for jj in range(max(0, j - 1), min(PN, j + 2)):
-                    if VB[n, jj, r] >= BAD or (r == 1 and not abs(XB[n, jj] + d * H - XB[i, j]) < 0.045):
-                        continue
-                    c = VB[n, jj, r] + CB[n, jj, r] + wp * DPHI * abs(jj - j)
-                    if c < best:
-                        best, arg = c, jj
+                    for rr in range(2):
+                        if VB[n, jj, rr] >= BAD or (r == 1 and rr == 1 and not abs(XB[n, jj] + d * H - XB[i, j]) < 0.045):
+                            continue
+                        c = VB[n, jj, rr] + CB[n, jj, rr] + wp * DPHI * abs(jj - j) + (SWING / 2 + 0.3 if rr != r else 0.0)
+                        if c < best:
+                            best, arg = c, jj + (100 if rr else 0)
+                for kk in range(KN):                            # the front tip touches down on the way
+                    if TA[n, kk] and VA[n, kk, r] < BAD and abs(FA[n, kk] - PHI0 - j * DPHI) < 0.6 * DPHI \
+                            and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
+                        c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3
+                        if c < best:
+                            best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:
-                    VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = best, MOVE_B, arg
+                    VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = best, MOVE_B if arg < 1000 else MOVE_A, arg % 1000
         # changes on the spot: only between postures that stand by themselves
         for it in range(3):
             for k in range(KN - 1, -1, -1):

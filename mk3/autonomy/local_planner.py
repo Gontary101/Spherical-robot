@@ -131,11 +131,13 @@ class LocalPlanner:
         return out
 
     # ---------------------------------------------------------------- one step
-    def plan(self, x0, view, field, people=(), lim=None, dt_people=0.0, watch=1.0):
-        """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. Returns v, w."""
+    def plan(self, x0, view, field, people=(), lim=None, dt_people=0.0, watch=1.0, line=None):
+        """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. line: follow this line (fast.to_line)
+        instead of the field. Returns v, w."""
         lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
         self.path = field.path(x0[0], x0[1], x0[2])
-        U = self._candidates(x0, self.path, lim)
+        ln = np.zeros(7) if line is None else np.array([1.0, *line], float)
+        U = self._candidates(x0, self.path if line is None else (), lim)
         P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
@@ -145,7 +147,7 @@ class LocalPlanner:
 
         def price(U, X):
             return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
-                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X)
+                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln)
         J = price(U, X)
         b = int(np.argmin(J))
         # path-integral average over the good ones like the best, if it holds up when rolled out itself

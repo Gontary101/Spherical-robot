@@ -44,6 +44,14 @@ LOBBY = dict(x0=X_WALL + 0.25, x1=X_WALL + 6.0, y0=-5.0, y1=2.6, h=3.4)
 PORTAL = dict(y0=-3.15, y1=0.75, h=2.85)                    # glazed entrance in the stone front, door in the middle
 
 
+# Stones in the scanned paving textures (left, right, top, bottom as fractions of the image): every slab shows one real stone, joint to joint
+_u, _v = (0.0, 0.181, 0.3856, 0.589, 0.7956, 0.998), (0.0, 0.199, 0.398, 0.597, 0.798, 0.998)
+PAVE_SRC = [(_u[i], _u[i + 1], _v[j], _v[j + 1]) for j in range(5) for i in range(5)]                    # PavingStones112
+_rows = ((0.0111, 0.3456, (0.069, 0.443, 0.701, 1.069)), (0.3456, 0.6767, (0.0867, 0.399, 0.7256, 1.0867)), (0.6767, 1.0111, (0.0056, 0.338, 0.629, 1.0056)))
+FLAG_SRC = [(a, b, v0, v1) for v0, v1, c in _rows for a, b in zip(c[:-1], c[1:])]                         # large_grey_tiles, 3 m
+FLAG_TILE = 3.0
+
+
 def rng(k):
     return np.random.default_rng(4100 + k)
 
@@ -66,7 +74,7 @@ def _stone(region, x0, x1, y0, y1, z, r, sd, tilt, joint, src, **k):
     return dict(region=region, x=xc, y=yc, lx=lx - joint, ly=ly - joint, z=z + float(undulation(xc, yc)) + dz,
                 rx=gy + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / ly,       # rotation about x, about y (rad)
                 ry=-gx + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / lx,
-                src=int(r.integers(0, src)), rot=int(r.integers(0, 2)), tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), **k)
+                src=int(r.integers(0, src)) if isinstance(src, int) else src[0], rot=int(r.integers(0, 2)), tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), **k)
 
 
 def in_planter(x, y, m=0.0):
@@ -80,14 +88,14 @@ def slabs():
     for i in range(int(round((X_STAIR - X_BAND) / SLAB))):                   # concrete slabs, square grid
         for j in range(ny):
             y0 = Y_S - 12 + j * SLAB
-            out.append(_stone("pave", X_BAND + i * SLAB, X_BAND + (i + 1) * SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 24,
+            out.append(_stone("pave", X_BAND + i * SLAB, X_BAND + (i + 1) * SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 25,
                               phys=CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2))
     for i in range(3):                                                       # pavement beside the stairs and the ramp, up to the terrace wall
         for lo, hi in ((-14.0, STAIR_Y[0] - 0.2), (STAIR_Y[1] + 0.2, RAMP["y0"]), (RAMP["y1"], Y_N)):
             n = max(1, int(round((hi - lo) / SLAB)))
             for j in range(n):
                 y0, y1 = lo + (hi - lo) * j / n, lo + (hi - lo) * (j + 1) / n
-                out.append(_stone("pave", X_STAIR + i * SLAB, X_STAIR + (i + 1) * SLAB, y0, y1, Z1, r, 0.0009, 0.0010, 0.006, 24, phys=False))
+                out.append(_stone("pave", X_STAIR + i * SLAB, X_STAIR + (i + 1) * SLAB, y0, y1, Z1, r, 0.0009, 0.0010, 0.006, 25, phys=False))
     r = rng(2)
     nrow = int(round((X_DRAIN[0] - X_NOSE) / ROW))
     p = (X_DRAIN[0] - X_NOSE) / nrow
@@ -101,23 +109,25 @@ def slabs():
         else:
             spans = [(Y_S, Y_N)]
         for lo, hi in spans:
-            y = lo
-            first = True
+            y, last, first = lo, -1, True
             while y < hi - 1e-6:
-                w = float(r.uniform(0.60, 0.98)) * (0.6 if first and i % 2 else 1.0)
+                k = int(r.choice([q for q in range(len(FLAG_SRC)) if q != last]))
+                last = k
+                w = (FLAG_SRC[k][1] - FLAG_SRC[k][0]) * FLAG_TILE * ROW / 1.0 * float(r.uniform(0.96, 1.04)) * (0.62 if first and i % 2 else 1.0)
                 first = False
                 y1 = y + w
                 if hi - y1 < 0.45:
                     y1 = hi if hi - y < 1.15 else (y + hi) / 2
-                a0 = max(x0, ramp_end) if (lo, hi) == (RAMP["y0"] - 0.06, RAMP["y1"] + 0.06) else x0
+                in_ramp = lo == RAMP["y0"] - 0.06
+                a0 = max(x0, ramp_end) if in_ramp else x0
                 if not in_planter((a0 + x1) / 2, (y + y1) / 2, -0.4) and x1 - a0 > 0.03:
-                    out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.009, 18, phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
+                    out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.009, [k], phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
                 y = y1
     n = 18                                                                   # threshold stones along the building
     for j in range(n):
         y0, y1 = Y_S + (Y_N - Y_S) * j / n, Y_S + (Y_N - Y_S) * (j + 1) / n
         out.append(dict(region="thr", x=(X_THR + X_WALL) / 2, y=(y0 + y1) / 2, lx=X_WALL - X_THR - 0.004, ly=y1 - y0 - 0.006, z=Z2, rx=0.0, ry=0.0,
-                        src=j % 18, rot=0, tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), phys=False))
+                        src=j % 9, rot=0, tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), phys=False))
     return out
 
 
@@ -210,7 +220,6 @@ PLANTER = dict(half=0.45, h=0.55, t=0.006)
 BOLLARDS = tuple((X_KERB + 0.55, y) for y in (-9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6))
 BOLLARD = dict(r=0.06, h=0.95)
 LAMPS = ((3.62, -11.2), (3.62, 11.2), (10.6, 8.6), (18.8, -9.4))
-LAMP = dict(r_base=0.11, h_base=0.8, r=0.05, h=3.87)
 
 # walls: name, x0, x1, y0, y1, z0, z1 (top includes the 60 mm coping)
 WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0.45),
@@ -245,38 +254,12 @@ BLOCKS = [("block_main_s", X_WALL, X_WALL + 10, Y_S, LOBBY["y0"] - 0.15, Z2, 11.
           ("block_west", X_WEST - 9, X_WEST, -3.5, 47, 0.0, 9.0), ("park_wall", X_WEST - 0.3, X_WEST, -47, -3.5, 0.0, 0.95)]
 
 # ------------------------------------------------------------------ furniture and loose things
-# primitives of the collision shapes, in the object's own frame (origin on the floor under its middle, front +x):
-# ("box", centre, half sizes) | ("cyl", centre, radius, half height) | ("cap", from, to, radius) | ("ball", centre, radius)
-SHAPES = {
-    "table": [("box", (0, 0, 0.715), (0.35, 0.35, 0.013)), ("cap", (-0.30, -0.28, 0.012), (0.26, -0.28, 0.69), 0.011), ("cap", (0.30, -0.28, 0.012), (-0.26, -0.28, 0.69), 0.011),
-              ("cap", (-0.30, 0.28, 0.012), (0.26, 0.28, 0.69), 0.011), ("cap", (0.30, 0.28, 0.012), (-0.26, 0.28, 0.69), 0.011)],
-    "chair": [("box", (0.02, 0, 0.445), (0.19, 0.20, 0.014)), ("box", (-0.235, 0, 0.71), (0.022, 0.21, 0.135)), ("cap", (0.235, -0.20, 0.011), (-0.235, -0.20, 0.84), 0.011),
-              ("cap", (0.235, 0.20, 0.011), (-0.235, 0.20, 0.84), 0.011), ("cap", (-0.215, -0.17, 0.011), (0.16, -0.17, 0.43), 0.010),
-              ("cap", (-0.215, 0.17, 0.011), (0.16, 0.17, 0.43), 0.010)],
-    "cone": [("box", (0, 0, 0.015), (0.14, 0.14, 0.015)), ("cyl", (0, 0, 0.10), 0.092, 0.07), ("cyl", (0, 0, 0.24), 0.068, 0.07), ("cyl", (0, 0, 0.395), 0.040, 0.085)],
-    "carton": [("box", (0, 0, 0.17), (0.17, 0.235, 0.17))],
-    "parcel": [("box", (0, 0, 0.09), (0.15, 0.20, 0.09))],
-    "ball": [("ball", (0, 0, 0.11), 0.11)],
-    "crate": [("box", (0, 0, 0.012), (0.24, 0.19, 0.012)), ("box", (0.238, 0, 0.13), (0.012, 0.20, 0.118)), ("box", (-0.238, 0, 0.13), (0.012, 0.20, 0.118)),
-              ("box", (0, 0.188, 0.13), (0.24, 0.012, 0.118)), ("box", (0, -0.188, 0.13), (0.24, 0.012, 0.118))],
-    "board": [("box", (0, 0.0, 0.60), (0.045, 0.36, 0.60))],
-    "wetsign": [("box", (0, 0, 0.31), (0.06, 0.15, 0.31))],
-    "parasol": [("box", (0, 0, 0.05), (0.32, 0.32, 0.05)), ("cyl", (0, 0, 1.30), 0.024, 1.25)],
-    "bin": [("cyl", (0, 0, 0.44), 0.22, 0.44)],
-    "bench": [("box", (0, 0, 0.43), (0.30, 0.92, 0.025)), ("box", (0.31, 0, 0.68), (0.04, 0.84, 0.18)), ("box", (0, 0.9, 0.2), (0.30, 0.06, 0.2)), ("box", (0, -0.9, 0.2), (0.30, 0.06, 0.2))],
-    "cabinet1": [("box", (0, 0, 0.56), (0.21, 0.26, 0.56))],
-    "cabinet2": [("box", (0, 0, 0.56), (0.21, 0.46, 0.56))],
-    "car": [("box", (0, 0, 0.55), (0.84, 2.18, 0.42)), ("box", (0, 0.1, 1.18), (0.66, 1.15, 0.22))],
-    "bike": [("box", (0, 0, 0.45), (0.85, 0.05, 0.35)), ("box", (0.42, 0, 0.98), (0.10, 0.28, 0.05))],
-    "stand": [("cap", (-0.35, 0, 0), (-0.35, 0, 0.78), 0.024), ("cap", (0.35, 0, 0), (0.35, 0, 0.78), 0.024), ("cap", (-0.35, 0, 0.78), (0.35, 0, 0.78), 0.024)],
-    "sign": [("cyl", (0, 0, 1.25), 0.030, 1.25)],
-    "trashbag": [("ball", (0, 0, 0.23), 0.25)],
-    "tubplant": [("cyl", (0, 0, 0.24), 0.24, 0.24)],
-    "tree": [("cap", (0, 0, 0), (0.05, 0.05, 1.9), 0.075)],
-    "armchair": [("box", (0, 0, 0.30), (0.42, 0.40, 0.14)), ("box", (-0.38, 0, 0.72), (0.08, 0.40, 0.28))],
-    "coffeetable": [("box", (0, 0, 0.195), (0.30, 0.60, 0.195))],
-    "extinguisher": [("cyl", (0, 0, 0.3), 0.11, 0.3)],
-}
+# SHAPES: collision primitives per kind in the object's own frame (origin on the floor under its middle, front +x), fitted to the visible
+# meshes by shapes.py: [type box | cyl | ball, centre, size, quaternion or null, weight]
+SHAPES_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shapes.json")
+SHAPES = {k: v for k, v in json.load(open(SHAPES_FILE)).items() if k != "note"} if os.path.exists(SHAPES_FILE) else {}
+
+
 MASS = dict(chair=4.6, cone=1.9, carton=3.2, parcel=1.6, ball=0.43, crate=1.4, wetsign=1.1, board=7.0)
 FRICTION = dict(chair=0.45, cone=0.8, carton=0.45, parcel=0.45, ball=0.6, crate=0.4, wetsign=0.4, board=0.5)
 
@@ -293,26 +276,25 @@ THINGS = [
     ("table6", "table", 11.6, -8.9, Z2, 40, 0), ("chair60", "chair", 12.1, -8.6, Z2, 210, 0), ("chair61", "chair", 11.2, -9.4, Z2, 55, 0),
     ("parasol0", "parasol", 14.20, -4.95, Z2, 12, 0), ("parasol1", "parasol", 13.0, -8.2, Z2, 30, 0), ("board0", "board", 11.35, -4.15, Z2, 152, 0),
     # square, by the building
-    ("bench0", "bench", 19.0, 6.6, Z2, 0, 0), ("bin0", "bin", 19.1, 4.6, Z2, 20, 0), ("bench1", "bench", 11.35, -11.0, Z2, 180, 0),
+    ("bench0", "bench", 19.1, 6.9, Z2, 180, 0), ("bin0", "bin", 19.1, 4.6, Z2, 20, 0), ("bench1", "bench", 10.25, -11.0, Z2, 0, 0),
     ("carton0", "carton", 19.02, -3.35, Z2, 8, 1), ("carton1", "carton", 18.86, -3.90, Z2, -24, 1), ("parcel0", "parcel", 19.05, -3.32, Z2 + 0.342, 21, 1),
     ("crate0", "crate", 19.12, -2.52, Z2, 86, 1), ("tubplant0", "tubplant", 19.35, 1.35, Z2, 0, 0), ("tubplant1", "tubplant", 19.35, -5.5, Z2, 70, 0),
     # pavement
-    ("ball0", "ball", 5.72, 0.66, Z1, 40, 1), ("bin1", "bin", 7.55, -5.2, Z1, -40, 0), ("bench2", "bench", 7.55, -7.6, Z1, 0, 0),
+    ("ball0", "ball", 5.72, 0.66, Z1, 40, 1), ("bin1", "bin", 7.6, -5.4, Z1, -40, 0), ("bench2", "bench", 7.45, -7.9, Z1, 180, 0),
     ("cabinet1", "cabinet1", 7.72, 6.2, Z1, 180, 0), ("cabinet2", "cabinet2", 7.72, 7.15, Z1, 180, 0), ("sign0", "sign", 3.42, 7.1, Z1, 0, 0), ("sign1", "sign", 3.42, -12.6, Z1, 0, 0),
     ("stand0", "stand", 6.2, 9.0, Z1, 0, 0), ("stand1", "stand", 6.2, 9.9, Z1, 0, 0), ("stand2", "stand", 6.2, 10.8, Z1, 0, 0),
-    ("bike0", "bike", 6.15, 9.09, Z1, 4, 0), ("bike1", "bike", 6.28, 10.72, Z1, 183, 0), ("trashbag0", "trashbag", 7.45, -5.75, Z1, 0, 0),
+    ("bike0", "bike", 6.15, 9.13, Z1, 4, 0), ("bike1", "bike_b", 6.28, 10.62, Z1, 183, 0),
     # street: a small patch under repair with cones round it, a car under a cover
     ("cone0", "cone", 0.30, 1.62, 0.0, 12, 1), ("cone1", "cone", 1.42, 1.50, 0.0, 47, 1), ("cone2", "cone", 1.60, 2.95, 0.0, 80, 1), ("cone3", "cone", 0.12, 3.05, 0.0, 30, 1),
     ("car0", "car", -2.95, 8.2, 0.0, 1.0, 0), ("car1", "car", -2.90, 15.4, 0.0, 181.0, 0),
     # lobby
     ("armchair0", "armchair", 21.35, -4.15, Z2, 62, 0), ("armchair1", "armchair", 22.9, -4.25, Z2, 118, 0), ("coffeetable0", "coffeetable", 22.1, -3.95, Z2, 90, 0),
-    ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
-    ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1),
-    ("extinguisher0", "extinguisher", 20.55, -4.75, Z2, 90, 0)]
+    ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
+    ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
 HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
 MANHOLE = dict(x=1.35, y=-0.25, r=0.34)
-GULLY = dict(x=2.79, y=2.55, sx=0.36, sy=0.50)                               # drain grate in the gutter, over (x 2.61 .. 2.97)
+GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
 DOOR_LEAF = dict(x=X_WALL + 0.14, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 
 START = (-1.0, -0.6, 0.0)
@@ -337,23 +319,35 @@ def rot(yaw, p):
     return (c * p[0] - s * p[1], s * p[0] + c * p[1], p[2])
 
 
-def footprint(extra=0.0, zmax=1.0):
+def _mat(q):
+    if q is None:
+        return np.eye(3)
+    w, x, y, z = q
+    return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+                     [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
+
+
+def footprint(zmax=1.0):
     """Discs and boxes that a robot 0.64 m wide and 0.7 m tall has to stay out of: [(kind, x, y, half x, half y or None, yaw)]."""
     F = []
     for n, k, x, y, z, yaw, mv in THINGS:
         a = _deg(yaw)
-        for s in SHAPES[k]:
-            if s[0] == "box" and s[1][2] - s[2][2] < zmax:
-                p = rot(a, s[1])
-                F.append(("box", x + p[0], y + p[1], s[2][0], s[2][1], a))
-            elif s[0] in ("cyl", "ball"):
-                p = rot(a, s[1])
-                F.append(("disc", x + p[0], y + p[1], s[2], None, 0))
-            elif s[0] == "cap":
-                p, q = rot(a, s[1]), rot(a, s[2])
-                F.append(("box", x + (p[0] + q[0]) / 2, y + (p[1] + q[1]) / 2, math.hypot(q[0] - p[0], q[1] - p[1]) / 2 + s[3], s[3], math.atan2(q[1] - p[1], q[0] - p[0])))
+        for t, c, size, q, _ in SHAPES[k]:
+            p = rot(a, c)
+            if t == "box":
+                R = _mat(q)
+                E = np.abs(R[:, None, :] * np.array(size)[None, None, :]).sum(2)[:, 0]
+                if c[2] - E[2] > zmax:
+                    continue
+                u = R[:2] * np.array(size)                                   # the box's axes in plan: a rectangle along the longest one
+                j = int(np.argmax(np.hypot(u[0], u[1])))
+                b = math.atan2(u[1, j], u[0, j])
+                w = np.array([[math.cos(b), math.sin(b)], [-math.sin(b), math.cos(b)]]) @ u
+                F.append(("box", x + p[0], y + p[1], float(np.abs(w[0]).sum()), float(np.abs(w[1]).sum()), a + b))
+            elif c[2] - size[-1] < zmax:
+                F.append(("disc", x + p[0], y + p[1], size[0], None, 0))
     F += [("box", x, y, 0.45, 0.45, 0) for x, y in PLANTERS] + [("disc", x, y, BOLLARD["r"], None, 0) for x, y in BOLLARDS]
-    F += [("disc", x, y, LAMP["r_base"], None, 0) for x, y in LAMPS]
+    F += [("disc", x, y, 0.13, None, 0) for x, y in LAMPS]
     F += [("box", (a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2, 0) for _, a, b, c, d, _, _ in WALLS]
     F += [("box", (CHEEKS["x0"] + CHEEKS["x1"]) / 2, (a + b) / 2, (CHEEKS["x1"] - CHEEKS["x0"]) / 2, (b - a) / 2, 0) for a, b in CHEEKS["y"]]
     F += [("box", (a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2, 0) for _, a, b, c, d, _, _ in BLOCKS]

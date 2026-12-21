@@ -10,8 +10,9 @@ import time
 
 import numpy as np
 
+import fast
 from local_planner import LocalPlanner, View
-from perception import ElevationMap, Tracker, register
+from perception import CELL, ElevationMap, Tracker, register
 from planner import Caps, GlobalPlanner, Terrain
 from simworld import LIDAR_Z
 
@@ -33,7 +34,9 @@ class Autonomy:
         self.t_far = self.t_near = -9.0
         self.cmd = dict(v=0.0, w=0.0, hold=True, request=None)
         self.people_seen = -1e9
-        self.hist = []
+        self.edge, self.escape = None, None
+        self.no_edge_until = self.t_escape = -1e9
+        self.trail, self.n_stuck, self.falls = [], 0, 0
 
     # ---------------------------------------------------------------- goals
     def go_to(self, xy, heading=None, frame="map", r=0.25):
@@ -41,6 +44,8 @@ class Autonomy:
         self.goal = dict(xy=np.asarray(xy, float), h=heading, frame=frame, r=r)
         self.t_far = self.t_near = -9.0
         self.arrived = False
+        self.edge = self.escape = None
+        self.trail.clear()
         self._say("drive", "new goal", goal=[round(float(c), 2) for c in xy])
 
     def _goal_odom(self):
@@ -129,14 +134,259 @@ class Autonomy:
         th = self.yaw + self.w * LATENCY
         return np.array([self.pos[0] + self.v * LATENCY * math.cos(th), self.pos[1] + self.v * LATENCY * math.sin(th), th, self.v, self.w])
 
+    # ---------------------------------------------------------------- behaviours
     def _behave(self, p):
         g = self.field.goal
         d = float(np.linalg.norm(g - self.pos[:2]))
+        mode = p.get("mode")
+        if mode in ("getup", "ball", "unfold", "fold"):
+            if self.state != "getting up":
+                self.falls += mode == "getup"
+            self._say("getting up", "fell over" if mode == "getup" else "standing up on the arms", mode=mode)
+            self.edge = None
+            self.local.reset()
+            self._out(0, 0, hold=True, request="unfold" if mode == "ball" else None)
+            return
+        if self.edge is not None:
+            if self._cross(p):
+                return
+        if self.escape is not None and self._escape():
+            return
         if d < self.goal["r"] + 0.05 and self.goal["h"] is None:
             self.arrived = True
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)
             return
-        v, w = self.local.plan(self._x0(), self.view, self.field, self.people, watch=1.0 if self.t - self.people_seen < 60 else 0.4)
-        self._say("drive", "on the fastest way", eta=round(self.local.cost, 1), dist=round(d, 1))
+        if self._stuck(d):
+            return
+        x0 = self._x0()
+        watch = 1.0 if self.t - self.people_seen < 60 else 0.4
+        lim = p.get("limits") or (-0.8, Caps.v_max, Caps.w_max)
+        lim = (max(-0.8, lim[0]), min(self.local.v_max, lim[1]), min(Caps.w_max, lim[2]))
+        v, w = self.local.plan(x0, self.view, self.field, self.people, lim=lim, watch=watch)
+        if self._edge_ahead():
+            if self._cross(p):
+                return
+        self._narrate(v, w, d)
         self._out(v, w)
+
+    def _narrate(self, v, w, d):
+        """Names what the trajectory optimiser is doing, from its own numbers."""
+        L, eta = self.local, float(self.field.value(self.pos[0], self.pos[1], self.yaw))
+        near = min(((math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]), q) for q in self.people), default=None, key=lambda a: a[0])
+        base = dict(eta=round(eta, 1), dist=round(d, 1), v=round(v, 2), w=round(w, 2))
+        cl = self.view.clearance(self.pos[0], self.pos[1], self.yaw)
+        if eta >= self.field.vmax - 1e-3:
+            self._say("search", "no way known yet: looking for one", **base)
+        elif near is not None and near[0] < 3.0 and abs(v) < 0.25:
+            self._say("yield", "letting a person pass", person=round(near[0], 1), **base)
+        elif near is not None and near[0] < 2.5:
+            self._say("drive", "going round a person", person=round(near[0], 1), **base)
+        elif cl < 0.12:
+            self._say("drive", "narrow passage: slow and centred", room=round(cl, 2), **base)
+        elif L.path and L.path[0][3] == 0 and abs(v) < 0.3:
+            self._say("drive", "turning towards the way", **base)
+        else:
+            self._say("drive", "on the fastest way", **base)
+
+    # ---------------------------------------------------------------- edges
+    def _edge_ahead(self):
+        """Does the way lead over an edge within reach? Then measure the edge and choose the line to cross it on."""
+        if not self.view.edges or self.t < self.no_edge_until:
+            return False
+        V, far = self.view, 0.0
+        P = [q[:2] for q in self.local.path]
+        for i, q in enumerate(P):
+            if i:
+                far += math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1])
+            if far > 1.5:
+                return False
+            if fast._near(V.E, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 9.0) < 0.06:
+                break
+        else:
+            return False
+        j = min(i + 2, len(P) - 1)
+        k = max(i - 3, 0)
+        way = np.array(P[j]) - np.array(P[k] if k != j else self.pos[:2])
+        e = self._measure_edge(np.array(q), way)
+        if e is None:
+            return False
+        self.edge = e
+        self.edge_t, self.edge_phase, self.edge_try = self.t, "align", 0
+        return True
+
+    def _measure_edge(self, q, way, r=0.45):
+        """Straight line through the edge cells around q: point, normal (along the way), step height (+ up)."""
+        T, m = self.terrain, self.map
+        i, j = m.idx(*q)
+        n = int(r / CELL)
+        s = (slice(i - n, i + n + 1), slice(j - n, j + n + 1))
+        yy, xx = np.nonzero(T.edge[s] > 0)
+        if len(xx) < 6:
+            return None
+        X = np.c_[(xx - n) * CELL, (yy - n) * CELL]
+        ph = T.phi[s][yy, xx]
+        c, sn = np.cos(2 * ph).mean(), np.sin(2 * ph).mean()
+        if math.hypot(c, sn) < 0.7:
+            return None
+        nrm = np.array([math.cos(0.5 * math.atan2(sn, c)), math.sin(0.5 * math.atan2(sn, c))])
+        if nrm @ way < 0:
+            nrm = -nrm
+        for _ in range(3):                                          # refine: line fit through the cells of the nearest edge only
+            u = X @ nrm
+            k = np.abs(u - np.median(u[np.argsort(np.abs(u))[:max(6, len(u) // 4)]])) < 0.09
+            if k.sum() < 6:
+                return None
+            Y = X[k] - X[k].mean(0)
+            w, E = np.linalg.eigh(Y.T @ Y)
+            if w[1] < 6 * w[0]:
+                break
+            a = E[:, 0] * (1 if E[:, 0] @ nrm > 0 else -1)
+            nrm = a
+        o = np.array([m.org[0] + (j + 0.5) * CELL, m.org[1] + (i + 0.5) * CELL])
+        mid = o + X[k].mean(0)
+        tang = np.array([-nrm[1], nrm[0]])
+        p0 = mid + tang * ((q - mid) @ tang)
+        H = lambda d: float(np.nanmedian(self._h(p0[0] + d * nrm[0] + np.linspace(-0.2, 0.2, 9) * tang[0], p0[1] + d * nrm[1] + np.linspace(-0.2, 0.2, 9) * tang[1])))  # noqa: E731
+        with np.errstate(all="ignore"):
+            dh = H(0.13) - H(-0.13)
+        if not math.isfinite(dh) or abs(dh) < Caps.roll_over * 0.7:
+            return None
+        # sideways to where there is most room on both sides of the edge
+        best = max((min(self.view.clearance(*(p0 + b * tang + d * nrm), math.atan2(nrm[1], nrm[0])) for d in (-0.8, -0.4, 0.4, 0.8)) - 0.15 * abs(b), -abs(b), b)
+                   for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
+        return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0])
+
+    def _h(self, x, y):
+        i, j = self.map.idx(x, y)
+        n = self.map.N - 1
+        return self.map.h[np.clip(i, 0, n), np.clip(j, 0, n)]
+
+    RUN_UP = 0.80                                 # from the edge to where the robot must stand square (axle)
+
+    def _cross(self, p):
+        """Square up, then straight over at the climbing speed. Stairs are one edge after another on the same line."""
+        e = self.edge
+        d = self.pos[:2] - e["p"]
+        al, lat = float(d @ e["n"]), float(d @ [-e["n"][1], e["n"][0]])
+        hd = wrap(self.yaw - math.atan2(e["n"][1], e["n"][0]))
+        up = "up" if e["h"] > 0 else "down"
+        info = dict(height=round(e["h"], 2), distance=round(-al, 2), side=round(lat, 2), angle=round(math.degrees(hd), 1))
+        if self.edge_phase == "align":
+            if al > -0.45 and not p["busy"] or self.t - self.edge_t > 15:
+                self.edge = None                                     # the way went elsewhere
+                self.no_edge_until = self.t + 1.0
+                return False
+            if al < -1.9:
+                self.edge = None
+                return False
+            if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.15 and abs(hd) < 0.045 and abs(lat) < 0.15:
+                m = self._measure_edge(e["p"], e["n"])                # once more from close by, standing square
+                if m is not None:
+                    e.update(p=m["p"] if abs(lat) < 0.05 else m["p"] + np.array([-m["n"][1], m["n"][0]]) * lat, n=m["n"], h=m["h"])
+                    if abs(wrap(self.yaw - math.atan2(e["n"][1], e["n"][0]))) > 0.05:
+                        return self._cross_drive(e, info, up)
+                self.edge_phase, self.edge_t, self.edge_best = "climb", self.t, al
+            else:
+                return self._cross_drive(e, info, up)
+        # over the edge
+        if al > self.edge_best + 0.04:
+            self.edge_best, self.edge_t = al, self.t
+        ahead = self._next_edge(e, al)
+        if al > 0.62 and not p["busy"] and not ahead:
+            self.edge = None
+            self.local.reset()
+            self._say("drive", "over the edge", **info)
+            return False
+        stop = self._someone_on(e, al)
+        if stop and not p["busy"] and al < -0.45:
+            self._say("yield", "somebody is on the way over the edge: waiting", **info)
+            self.edge_t = self.t
+            self._out(0, 0, hold=True)
+            return True
+        if self.t - self.edge_t > 9.0:                               # no progress: back off, and go another way
+            self.field.blocked.append((float(e["p"][0]), float(e["p"][1]), 0.5, self.t + 60))
+            self.t_far = self.t_near = -9.0
+            self.edge = None
+            self.escape = dict(t=self.t, d=1.0, why="this edge does not work: backing off")
+            return False
+        self._say("climb", ("climbing up " if up == "up" else "stepping down ") + (f"{abs(e['h']) * 100:.0f} cm"), **info)
+        w = -2.0 * hd - 1.6 * math.atan(1.5 * lat)
+        self._out(Caps.v_climb if up == "up" else 0.28, float(np.clip(w, -0.35, 0.35)))
+        return True
+
+    def _cross_drive(self, e, info, up):
+        self._say("align", f"squaring up to a {abs(e['h']) * 100:.0f} cm edge", **info)
+        x0 = self._x0()
+        line = (*e["p"], *e["n"], -self.RUN_UP, 0.7)
+        v, w = self.local.plan(x0, self.view, self.field, self.people, lim=(-0.5, 1.0, 1.5), line=line)
+        self._out(v, w)
+        return True
+
+    def _next_edge(self, e, al):
+        """Another edge within the robot's length ahead on the same line?"""
+        V = self.view
+        for d in np.arange(max(al, 0.1) + 0.05, al + 0.65, CELL):
+            q = e["p"] + d * e["n"]
+            if fast._near(V.E, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 9.0) < 0.04:
+                return True
+        return False
+
+    def _someone_on(self, e, al):
+        for q in self.people:
+            for t in (0.0, 1.0, 2.0):
+                r = np.array([q[1] + q[3] * t, q[2] + q[4] * t]) - e["p"]
+                if -1.2 < r @ e["n"] < 1.8 and abs(r @ [-e["n"][1], e["n"][0]]) < 0.9:
+                    return True
+        return False
+
+    # ---------------------------------------------------------------- stuck
+    def _stuck(self, d):
+        """No progress in time-to-go for a while, and nobody to wait for: change something."""
+        t, eta = self.t, float(self.field.value(self.pos[0], self.pos[1], self.yaw))
+        self.trail.append((t, self.pos[0], self.pos[1], self.yaw, eta))
+        while self.trail and t - self.trail[0][0] > 5.0:
+            self.trail.pop(0)
+        if t - self.trail[0][0] < 4.8 or t - self.t_escape < 5.0:
+            return False
+        A = np.array(self.trail)
+        moved = max(np.ptp(A[:, 1]), np.ptp(A[:, 2]))
+        if moved > 0.35 or A[0, 4] - A[-1, 4] > 0.6:
+            return False
+        if any(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 1.5 for q in self.people) and t - self.t_escape < 12.0:
+            return False
+        self.n_stuck += 1
+        self.t_escape = t
+        self.trail.clear()
+        self.local.reset()
+        self.map.forget(self.pos[:2], 2.0, t - 1.0)                    # what is there will be seen again
+        if self.n_stuck % 3 == 0 and self.local.path:                  # the way does not work: close it for a while
+            q = self.local.path[min(4, len(self.local.path) - 1)]
+            self.field.blocked.append((q[0], q[1], 0.3, t + 20.0))
+        self.escape = dict(t=t, d=0.5 + 0.2 * (self.n_stuck % 3), why="no progress: making room and looking again")
+        self.t_far = self.t_near = -9.0
+        return self._escape()
+
+    def _escape(self):
+        """Move to where there is more room, away from what is in front, for at most 3 s."""
+        e = self.escape
+        if self.t - e["t"] > 3.0 or ("p0" in e and np.linalg.norm(self.pos[:2] - e["p0"]) > e["d"]):
+            self.escape = None
+            self.t_escape = self.t
+            return False
+        if "p0" not in e:
+            e["p0"] = self.pos[:2].copy()
+            best = (-9.0, 0.0, None)
+            for a in np.linspace(-math.pi, math.pi, 25)[:-1]:
+                c = min(self.view.clearance(self.pos[0] + r * math.cos(self.yaw + a), self.pos[1] + r * math.sin(self.yaw + a), self.yaw + a) for r in (0.25, 0.5, 0.75))
+                q = c + 0.10 * math.cos(2 * a) - 0.10 * math.cos(a)            # straight back or ahead rather than sideways, back rather than ahead
+                if q > best[0]:
+                    best = (q, a, None)
+            e["h"] = wrap(self.yaw + best[1])
+        self._say("recover", e["why"])
+        back = math.cos(e["h"] - self.yaw) < 0
+        h = wrap(e["h"] + (math.pi if back else 0.0))
+        line = (e["p0"][0], e["p0"][1], math.cos(h), math.sin(h), -e["d"] if back else e["d"], 0.5)
+        v, w = self.local.plan(self._x0(), self.view, self.field, self.people, lim=(-0.5, 0.5, 1.5), line=line)
+        self._out(v, w)
+        return True

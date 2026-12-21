@@ -70,13 +70,13 @@ def mesh_object(name, v, f, mat=None, col=None):
 
 
 # ------------------------------------------------------------------------------------------------- environment
-def environment():
-    """Open the environment scene, or build the stand-in."""
+def environment(geoms):
+    """Open the environment scene, or build the stand-in from the solids stored in the recording."""
     if os.path.exists(CAMPUS) and not os.environ.get("STANDIN"):
         bpy.ops.wm.open_mainfile(filepath=CAMPUS, use_scripts=False)
         return True
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    standin(); return False
+    standin(geoms); return False
 
 
 def _box_mat(name, tex=None, scale=.5, color=(.5, .5, .5), rough=.7, metal=0.0):
@@ -94,20 +94,24 @@ def _box_mat(name, tex=None, scale=.5, color=(.5, .5, .5), rough=.7, metal=0.0):
     return m
 
 
-def standin():
-    import campus as C
+def _quat(g):
+    if "quat" in g: return g["quat"]
+    return (Quaternion((0, 0, 1), g.get("yaw", 0)) @ Quaternion((0, 1, 0), g.get("pitch", 0)))[:]
+
+
+def standin(geoms):
     S = bpy.context.scene; camp, stud = collection("campus"), collection("studio")
     G = dict(asphalt=_box_mat("asphalt", "asphalt_02", .35), paving=_box_mat("paving", "concrete_pavement", .5), concrete=_box_mat("concrete", "concrete_floor_worn_001", .4),
              steel=_box_mat("steel_dark", color=(.03, .03, .035), rough=.4, metal=.6), wood=_box_mat("wood", color=(.33, .19, .09), rough=.5), orange=_box_mat("orange", color=(.75, .17, .02)),
              white=_box_mat("white", color=(.75, .75, .75)), glass=_box_mat("glass", color=(.03, .05, .06), rough=.05), leaf=_box_mat("leaf", color=(.06, .13, .03)))
     alias = dict(paving2="paving", granite="concrete", facade="concrete", steel_dark="steel", card="wood", corten="orange", bark="wood", window="glass", rubber="steel", carpaint="glass")
-    groups = {}
-    for g in C.geoms():
+    groups = {}; bpy.ops.mesh.primitive_plane_add(size=160, location=(0, 0, -.001)); o = bpy.context.object; o.data.materials.append(G["asphalt"]); bpy.context.scene.collection.objects.unlink(o); camp.objects.link(o)
+    for g in geoms:
         if g["type"] == "sphere": bpy.ops.mesh.primitive_uv_sphere_add(radius=g["size"][0])
         elif g["type"] == "box": bpy.ops.mesh.primitive_cube_add(size=2); bpy.context.object.scale = g["size"]
         else: bpy.ops.mesh.primitive_cylinder_add(radius=g["size"][0], depth=2 * g["size"][1], vertices=32)
         o = bpy.context.object; o.name = g["name"]; o.data.materials.append(G.get(alias.get(g["mat"], g["mat"]), G["concrete"]))
-        o.location, o.rotation_mode, o.rotation_quaternion = g["pos"], "QUATERNION", C.quat(g)
+        o.location, o.rotation_mode, o.rotation_quaternion = g["pos"], "QUATERNION", _quat(g)
         for c in list(o.users_collection): c.objects.unlink(o)
         camp.objects.link(o)
         if g.get("dyn"): groups.setdefault(g["obj"], []).append((o, g))
@@ -331,7 +335,7 @@ def setup(q, threads):
     c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
     c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2
     c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "FAST"; c.denoising_quality = "BALANCED"
-    c.filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = True; c.tile_size = 4096; c.use_auto_tile = False
+    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = True; c.tile_size = 4096; c.use_auto_tile = False
     S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"; S.render.motion_blur_shutter = .5
     for ob in S.objects:                                            # deformation blur with one step; static things need none
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
@@ -446,7 +450,7 @@ _state = dict(scene=None)
 
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
-    if environment(): pass
+    environment(FS.rec(s["rec"])["geoms"])
     choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; tag_dynamic(o)
     key_camera(F, s, S); S.frame_set(0); return S, act

@@ -148,16 +148,27 @@ def value(V, ang, x, y, th, ox, oy, pc, vmax):
     return num / den if den > 0.02 else vmax
 
 
+@njit(cache=True)
+def to_line(L, x, y, th):
+    """Time to go onto and along a line: L = active, point, direction (cos, sin), where along it to stop, speed."""
+    dx, dy = x - L[1], y - L[2]
+    al, lat = dx * L[3] + dy * L[4], -dx * L[4] + dy * L[3]
+    e = np.arctan2(np.sin(th) * L[3] - np.cos(th) * L[4], np.cos(th) * L[3] + np.sin(th) * L[4])
+    r = L[5] - al
+    # far from the end the side error is free to be steered out, at the end it must be gone
+    return (r if r > 0 else -2.0 * r) / L[6] + 4.0 * abs(lat) / (1.0 + max(r, 0.0)) + 2.5 * abs(e) / (1.0 + 2.0 * max(r, 0.0))
+
+
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
 W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25
 
 
 @njit(cache=True)
 def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
-            watch, v_climb, dt_people, X):
+            watch, v_climb, dt_people, X, line):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
-    P (people): x, y, vx, vy, position sigma, speed sigma, radius. X (K, T, 6) receives x, y, heading, v, w, gap to people.
+    P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
     J = np.zeros(K)
@@ -258,11 +269,10 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
                     worst = min(worst, clearance(D, X[k, m, 0], X[k, m, 1], np.cos(X[k, m, 2]), np.sin(X[k, m, 2]), cx, cy, cell, n, ball, arms))
                 if worst < lim:
                     cost += 200.0 + 200.0 * (lim - worst)
-            if i == 9:
-                cost += 0.15 * value(V, ang, x, y, th, ox, oy, pc, vmax)
-            elif i == 19:
-                cost += 0.10 * value(V, ang, x, y, th, ox, oy, pc, vmax)
-        J[k] = cost + value(V, ang, x, y, th, ox, oy, pc, vmax) + 0.05 * v * v
+            if i == 9 or i == 19 or i == T - 1:
+                g = to_line(line, x, y, th) if line[0] > 0 else value(V, ang, x, y, th, ox, oy, pc, vmax)
+                cost += g * (1.0 if i == T - 1 else 0.15 if i == 9 else 0.10)
+        J[k] = cost + 0.05 * v * v
     return J
 
 

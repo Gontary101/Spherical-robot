@@ -14,9 +14,34 @@ import trimesh
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOL = dict(table=0.006, chair=0.006, crate=0.012, board=0.008, wetsign=0.010, bench=0.010, cabinet1=0.012, cabinet2=0.012, car=0.050, armchair=0.018, coffeetable=0.008,
+TOL = dict(table=0.006, chair=0.006, crate=0.012, board=0.008, wetsign=0.010, bench=0.010, armchair=0.018, coffeetable=0.008,
            stand=0.007, sign=0.012, bike=0.016, bike_b=0.016, carton=0.003, parcel=0.003)
 STEEL = dict(chair=lambda e: e[0] > 0.0095 or e[0] < 0.0075, table=lambda e: not (0.017 < e[0] < 0.019))
+
+
+THIN = dict(table=0.0265, chair=0.0125, crate=0.012, board=0.022, bench=0.030, armchair=0.045, coffeetable=0.045, stand=0.0, sign=0.0, bike=0.004)
+
+
+def solid(T, e, q, thin):
+    """Reference surface of a part. Scans often lack undersides, so a part no thicker than `thin` counts as solid across its thickness."""
+    k = int(np.argmin(e))
+    if e[k] > thin:
+        return q
+    a = T[:3, k]
+    t = (q - T[:3, 3]) @ a
+    return np.vstack([q, q + np.outer(-e[k] / 2 - t, a), q + np.outer(e[k] / 2 - t, a)])
+
+
+def slices(v, ax, cuts):
+    """Axis-aligned boxes round everything between two cuts along an axis."""
+    out = []
+    for a, b in zip(cuts[:-1], cuts[1:]):
+        w = v[(v[:, ax] >= a - 1e-6) & (v[:, ax] <= b + 1e-6)]
+        if len(w):
+            lo, hi = w.min(0), w.max(0)
+            lo[ax], hi[ax] = a, b
+            out.append(["box", ((lo + hi) / 2).round(5).tolist(), ((hi - lo) / 2).round(5).tolist(), None, float(np.prod(hi - lo))])
+    return out
 
 
 def dense(m, d):
@@ -68,8 +93,8 @@ def fit(kind, v, f):
         pv, pf, depth = todo.pop()
         dv, df = dense(trimesh.Trimesh(pv, pf, process=False), max(d, 0.006))
         T, e = obb(dv)
-        ex = excess(T, e, cKDTree(dv)) - d * 0.5
-        if ex <= tol or depth > 7 or e.max() < 0.03:
+        ex = excess(T, e, cKDTree(solid(T, e, dv, THIN.get(kind, 0)))) - d * 0.5
+        if ex <= tol or depth > 6 or e.max() < 0.03:
             done.append((T, e, dv))
             continue
         ax = int(np.argmax(e))
@@ -95,7 +120,7 @@ def fit(kind, v, f):
                 continue
             q = np.vstack([P[i], P[j]])
             T, e = obb(q)
-            if excess(T, e, cKDTree(q)) - d * 0.5 <= tol:
+            if excess(T, e, cKDTree(np.vstack([solid(*b, p, THIN.get(kind, 0)) for b, p in ((B[i], P[i]), (B[j], P[j]))]))) - d * 0.5 <= tol:
                 P.append(q)
                 B.append((T, e))
                 lo.append(q.min(0))
@@ -119,8 +144,9 @@ def fit(kind, v, f):
         R = trimesh.transformations.quaternion_matrix(q)[:3, :3]
         inside |= (np.abs((X - c) @ R) <= np.array(h) + 1e-3).all(1)
     tree = cKDTree(X)
+    tree = cKDTree(np.vstack([solid(*b, p, THIN.get(kind, 0)) for p, b in zip(P, B) if p is not None]))
     ex = max(excess(b[0], b[1], tree) for p, b in zip(P, B) if p is not None)
-    print(f"{kind:12s} boxes {len(out):3d}  vertices outside {int((~inside).sum())}  largest stand-off {1e3 * ex:.1f} mm")
+    print(f"{kind:12s} boxes {len(out):3d}  vertices outside {int((~inside).sum())}  largest stand-off {1e3 * ex:.1f} mm", flush=True)
     return out
 
 
@@ -143,8 +169,16 @@ def main():
     for k, (v, f) in U.items():
         if k in TOL and not k.startswith("bike"):
             S[k] = fit(k, v, f)
-    v, _ = U["cone"]
-    up = v[v[:, 2] > 0.0295]
+    for k in ("cabinet1", "cabinet2"):
+        v = U[k][0]
+        S[k] = slices(v, 2, [0, 0.12, 0.16, 1.02, 1.05, 1.08, float(v[:, 2].max())])
+    v, _ = U["car"]
+    S["car"] = []
+    for a, b in zip(np.linspace(v[:, 1].min(), v[:, 1].max(), 13)[:-1], np.linspace(v[:, 1].min(), v[:, 1].max(), 13)[1:]):       # under the cover: 12 slices by 5 layers
+        w = v[(v[:, 1] >= a - 0.06) & (v[:, 1] <= b + 0.06)]
+        for t in slices(w, 2, np.linspace(0.0, w[:, 2].max(), 6)):
+            t[1][1], t[2][1] = round((a + b) / 2, 5), round((b - a) / 2, 5)
+            S["car"].append(t)
     S["cone"] = [["box", [0, 0, 0.0145], [0.14, 0.14, 0.0145], None, 1.1]]
     z = np.linspace(0.029, 0.470, 12)
     R = lambda z: 0.105 + (0.028 - 0.105) * (z - 0.028) / (0.470 - 0.028) + 0.0008                        # noqa: E731

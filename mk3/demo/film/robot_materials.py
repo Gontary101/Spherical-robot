@@ -22,7 +22,7 @@ LOOK = {
     "motor_black": dict(c=(.016, .0165, .018), m=.35, r=.40, grain=(.00012, .000010), wear=(.5, .5, .51), smudge=.08, dust=.08),
     "steel":       dict(c=(.56, .57, .58), m=1, r=.30, smudge=.12, dust=.05),
     "brass":       dict(c=(.72, .52, .22), m=1, r=.30, smudge=.10),
-    "rubber":      dict(c=(.021, .021, .022), m=0, r=.78, grain=(.0012, .00006), dust=.30, spec=.35),
+    "rubber":      dict(c=(.024, .024, .026), m=0, r=.80, grain=(.0011, .00005), spec=.4, tread=True),
     "tyre":        dict(c=(.019, .019, .020), m=0, r=.80, grain=(.0010, .00006), dust=.45, spec=.35),
     "tpu":         dict(c=(.026, .026, .028), m=0, r=.62, grain=(.0004, .00002), dust=.25),
     "nylon":       dict(c=(.030, .031, .033), m=0, r=.68, grain=(.00022, .00003), dust=.12, sheen=.15),
@@ -35,7 +35,7 @@ LOOK = {
     "red":         dict(c=(.52, .012, .010), m=0, r=.35, dust=.06),
     "pcb":         dict(c=(.006, .075, .035), m=0, r=.40, coat=.7, pcb=True),
     "glass":       dict(c=(.004, .005, .008), m=0, r=.035, film=430, bevel=0),
-    "led":         dict(c=(1, .42, .06), m=0, r=.35, glow=6.0),
+    "led":         dict(c=(1, .78, .50), m=0, r=.35, glow=9.0, bevel=0),
     "polycarb":    dict(c=(.96, .97, .98), m=0, r=.03, clear=True, bevel=0),
 }
 TURNED = re.compile(r"hub|shaft|snout|ring|flange|bearing|spacer|pin|axle|pulley|bush")
@@ -106,6 +106,11 @@ def material(look, name=""):
     if k.get("wear") and nrm is not None:
         ge = N.new("ShaderNodeNewGeometry"); dt = N.new("ShaderNodeVectorMath"); dt.operation = "DOT_PRODUCT"; L.new(nrm, dt.inputs[0]); L.new(ge.outputs["Normal"], dt.inputs[1])
         ed = op("MULTIPLY", ramp(op("SUBTRACT", 1.0, dt.outputs["Value"]), .03, .12), ramp(noise(.0035, 4, .7), .54, .66)); cs = mix(ed, cs, k["wear"]); ms = op("MAXIMUM", ed, ms); rs = op("MULTIPLY_ADD", ed, -.1, rs)
+    if k.get("tread"):                                          # radius from the ball's centre: crowns at the outline, grooves below it
+        ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; at = N.new("ShaderNodeAttribute"); at.attribute_name = "crown"; crown = at.outputs["Fac"]
+        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .42, .06), op("MULTIPLY_ADD", patch, .75, .25))
+        speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .30, .10)))
+        cs = mix(du, cs, (.27, .245, .21)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
     if k.get("dust"):
         ge = N.new("ShaderNodeNewGeometry"); sn = N.new("ShaderNodeSeparateXYZ"); L.new(ge.outputs["Normal"], sn.inputs[0]); up = op("MULTIPLY_ADD", op("MAXIMUM", sn.outputs[2], 0.0), .6, .4)
         du = op("MULTIPLY", op("MULTIPLY", ramp(noise(.03, 6, .68), .32, .78), up), k["dust"]); cs = mix(du, cs, (.30, .27, .23)); rs = op("MULTIPLY_ADD", du, .5, rs, True); ms = op("MULTIPLY", ms, op("SUBTRACT", 1.0, du)) if metal else ms
@@ -119,16 +124,43 @@ def material(look, name=""):
 
 
 def shell_standin(col):
-    """While the CAD has no outer shell: the outline of spec.wheel_profile() as plain rubber, one per side."""
+    """While the CAD has no outer shell: treaded hemispheres, caps, rings and belt on the outline of spec.py."""
     import sys
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     import spec as SP
-    P = np.array(SP.wheel_profile(40, 30)) / 1000; n = 160; a = np.linspace(0, 2 * math.pi, n, endpoint=False); meta, parts = {}, {}
+    P = np.array(SP.wheel_profile(4, 40)) / 1000; meta, parts = {}, {}; cum = np.r_[0, np.cumsum(np.hypot(*np.diff(P, axis=0).T))]
+
+    def at(s, d=0.0):                                             # outline point at arc length s, sunk by d along the normal
+        p = np.array([np.interp(s, cum, P[:, i]) for i in (0, 1)]); q = np.array([np.interp(s + 1e-3, cum, P[:, i]) for i in (0, 1)]) - np.array([np.interp(s - 1e-3, cum, P[:, i]) for i in (0, 1)])
+        q = q / np.linalg.norm(q); return p + d * np.array([-q[1], q[0]])
+
+    def add(name, v, f, look, body, smooth=True):
+        me = bpy.data.meshes.new(name); me.from_pydata([tuple(x) for x in v], [], f); me.validate(); me.shade_auto_smooth(angle=.6) if False else [setattr(p, "use_smooth", smooth) for p in me.polygons]
+        me.materials.append(material(look, name)); o = bpy.data.objects.new(name, me); col.objects.link(o); parts[name] = o; meta[name] = dict(body=body, sub="wheel", kind="custom", look=look, count=1, centre=[0, float(np.mean([x[1] for x in v])), 0])
+
+    def lathe(name, prof, look, body, s=1, n=240, a0=0.0, a1=2 * math.pi):
+        prof = np.asarray(prof, float); full = a1 - a0 > 6.28; a = np.linspace(a0, a1, n, endpoint=not full); m = len(prof); v = np.stack([prof[:, None, 0] * np.cos(a), np.broadcast_to(s * prof[:, None, 1], (m, n)), prof[:, None, 0] * np.sin(a)], -1).reshape(-1, 3)
+        add(name, v, [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)[::-s] for i in range(m - 1) for j in range(n if full else n - 1)], look, body)
+    s_cap = float(np.interp(-SP.CAP_R / 1000, -P[:, 0], cum)); depth, NB = .009, 34
+    rows = [(cum[2] + .002, .052, .30), (.058, .118, -.0), (.124, .190, 0), (.196, s_cap - .012, 0)]; rows = [(a, min(b, s_cap - .012)) for a, b, _ in rows if a < s_cap - .02]
     for s, sd in ((1, "L"), (-1, "R")):
-        v = np.stack([P[:, None, 0] * np.cos(a), np.broadcast_to(s * P[:, None, 1], (len(P), n)), P[:, None, 0] * np.sin(a)], -1).reshape(-1, 3); m = len(P)
-        f = [(i * n + j, i * n + (j + 1) % n, (i + 1) * n + (j + 1) % n, (i + 1) * n + j)[::-s] for i in range(m - 1) for j in range(n)]
-        me = bpy.data.meshes.new("shell_" + sd); me.from_pydata(v.tolist(), [], f); me.shade_smooth(); me.materials.append(material("rubber")); o = bpy.data.objects.new("shell_" + sd, me); col.objects.link(o)
-        parts[o.name] = o; meta[o.name] = dict(body="wheel" + sd, sub="wheel", kind="custom", look="rubber", count=1, centre=[0, s * .2, 0])
+        w = "wheel" + sd; lathe("carcass_" + sd, [at(x, -depth) for x in np.linspace(cum[1], s_cap - .004, 60)], "rubber", w, s)
+        v, f = [], []
+        for r, (a, b) in enumerate(rows):
+            for k in range(NB):
+                k0 = (k + .5 * (r % 2)) * 2 * math.pi / NB; wd = 2 * math.pi / NB * (.62 if r < 3 else .58); n0 = len(v); G = 7
+                for top in (0.0, -depth - .001):
+                    for i in range(G):
+                        x = a + (b - a) * i / (G - 1); sk = .62 * (x - a) / .30 + .10 * r
+                        for j in range(G): p = at(x, top); c = k0 + sk * 1.35 + wd * (j / (G - 1) - .5); v.append((p[0] * math.cos(c), s * p[1], p[0] * math.sin(c)))
+                q = lambda i, j, t: n0 + t * G * G + i * G + j; F_ = [(q(i, j, 0), q(i, j + 1, 0), q(i + 1, j + 1, 0), q(i + 1, j, 0)) for i in range(G - 1) for j in range(G - 1)]
+                for i in range(G - 1): F_ += [(q(i, 0, 1), q(i, 0, 0), q(i + 1, 0, 0), q(i + 1, 0, 1)), (q(i, G - 1, 0), q(i, G - 1, 1), q(i + 1, G - 1, 1), q(i + 1, G - 1, 0)), (q(0, i, 0), q(0, i, 1), q(0, i + 1, 1), q(0, i + 1, 0)), (q(G - 1, i, 1), q(G - 1, i, 0), q(G - 1, i + 1, 0), q(G - 1, i + 1, 1))]
+                f += [t[::-s] for t in F_]
+        add("tread_" + sd, v, f, "rubber", w, smooth=False)
+        rr = SP.CAP_R / 1000; yr = at(s_cap)[1]; lathe("ring_" + sd, [(rr + .0055 * math.cos(t), yr - .001 + .0055 * math.sin(t)) for t in np.linspace(-.6, math.pi + .6, 12)], "white", w, s)
+        lathe("cap_" + sd, [at(x) for x in np.linspace(s_cap + .008, cum[-1] - 1e-4, 40)], "nylon", w, s)
+        lathe("led_" + sd, [(SP.BELT_R / 1000 + d, y) for d, y in ((-.004, .0615), (.0008, .0615), (.0008, .0645), (-.004, .0645))], "led", "base", s, a0=2.55, a1=2 * math.pi + .59)
+    lathe("belt", [(SP.BELT_R / 1000 - (.006 if abs(y) > .0600 else 0), y) for y in np.linspace(-.066, .066, 23)], "nylon", "base", 1, a0=2.55, a1=2 * math.pi + .59)
     return meta, parts
 
 
@@ -153,4 +185,17 @@ def load(folder, col, _=None):
         if o.name not in parts and o not in parts.values(): bpy.data.objects.remove(o)
     for m in old: m.users == 0 and bpy.data.materials.remove(m)
     if not any(("tyre" in n or "shell" in n or "tread" in n) for n in meta): a, b = shell_standin(col); meta.update(a); parts.update(b)
+    for n, o in parts.items():
+        if meta[n]["look"] == "rubber": crown(o)
     return {n: meta[n] for n in parts}, parts
+
+
+def crown(o):
+    """Point attribute `crown`: 1 on the tread's outer surface, 0 at the bottom of the grooves (distance to the outline of spec.py)."""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    import spec as SP
+    me = o.data; co = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3) * 1000
+    P = np.array(SP.wheel_profile(4, 40)); q = np.stack([np.hypot(co[:, 0], co[:, 2]), abs(co[:, 1])], 1); d = np.full(len(q), 1e9)
+    for a, b in zip(P[:-1], P[1:]): t = np.clip(((q - a) @ (b - a)) / max(1e-9, (b - a) @ (b - a)), 0, 1); d = np.minimum(d, np.hypot(*(q - a - t[:, None] * (b - a)).T))
+    at = me.attributes.new("crown", "FLOAT", "POINT"); at.data.foreach_set("value", np.clip(1 - (d - .8) / 5.0, 0, 1).astype(np.float32))

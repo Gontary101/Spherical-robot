@@ -25,8 +25,9 @@ from gyra_kernel import (Joint, Part, V, box, compound, cone, cyl, dowel, extrud
 import cadquery as cq  # noqa: E402,F401
 from cadquery import Vector  # noqa: E402,F401
 
+HERE = os.path.join(ROOT, "mk3", "cad")      # the kernel's star import brings its own HERE (cad/build): Mk3 paths are set after it
+OUT = os.path.join(ROOT, "mk3", "out")
 RHO.update({"tpu": 1.21e-6, "epdm": 0.15e-6, "rubber": 1.15e-6, "petg": 1.27e-6, "asa": 1.07e-6, "al6082": 2.70e-6, "butyl": 1.15e-6})
-OUT = os.path.join(HERE, "..", "out")
 
 
 def polar(c, axis, x, r, deg):

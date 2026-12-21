@@ -20,20 +20,21 @@ checked the dimensions on a datasheet or vendor page), `source`. `Joint`: see `c
 without a Joint. `cutouts`: {part of another module: [solids]}. `Joint.step`: short name of the assembly step.
 Left/right and front/rear copies: same geometry wherever possible, so one drawing serves both (names end in _L/_R or _F/_R).
 
-Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass >= 18 mm below the axle with the arms stowed
-(requirement: that is what makes the ball right itself).
+Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass 18 mm below the axle with the arms stowed
+(>= 12 mm is the requirement: that is what makes the ball right itself).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside
   (countersunk: the snout flange covers them), output face at y = 60.5.
 - Full-floating hub, so the actuator sees torque only: a stationary snout (7075) bolted to the plate, two 6910-2RS
-  (50 x 72 x 12) as wide apart as fits, seal, hub shell with two spoke flanges, and a drive shaft from the actuator output
+  (50 x 72 x 12) as wide apart as fits, seal, hub shell with spoke flanges, and a drive shaft from the actuator output
   (9 x M5, 3 dowels) through the snout to the hub's outer end.
-- 36 spokes laced to an 80 mm 406 rim (centre plane y = 122), 20 x 4.0 tyre (98-406), tube, rim tape, valve.
-- Clear dome (thermoformed polycarbonate): spherical cap, base radius 275 at y = 176, pole at y = 320 (spec.py). It overhangs
-  the tyre sidewall by >= 5 mm, turns with the wheel, must survive LC6, come off with few screws (to inflate the tyre), and
-  carries a replaceable TPU bead on its edge. Support it from hub and rim (light spider / ring).
-- Nothing between |y| 65 and 73 except snout flange, screw heads and hub parts within r < 75.
+- Each wheel is a treaded hemisphere on the outline `S.wheel_profile()`: crown r 297 at |y| 68 ... 104, then the sphere
+  R_SPHERE = 314.7 about the robot's centre. That outline is what makes the robot stand up by itself, so the tread tops must lie
+  on it (run-out <= 0.5 mm radial). Rigid structure from hub to shell, shell in printable segments, replaceable rubber chevron
+  blocks with about 20 mm of compliant section under the crown, smooth cap with a white ring inside r = CAP_R.
+- Rotating mass <= 5.3 kg and parts <= US$ 350 per wheel. Must survive LC6 on any point of the outline.
+- Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ## arm.py (bodies armF, armR, tipF, tipR; on the base: actuators, standoffs, trunnions)
 - RS04 at `ARM_C`, front one outputs toward +y (output face y 34.5), held by its REAR 10 x M4 through a stand-off ring to the
@@ -49,15 +50,19 @@ Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass >= 18 mm belo
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65) and the spacers / cross plates that make a stiff box; belly skid at
   z = -181.
-- Battery: 48 V 13S5P 17.5 Ah Hailong-type pack in its lockable dock (367 x 90 x 111), below the drive actuators (z -66 ...
-  -181), comes out without tools; charge port, main switch / fuse, pre-charge, DC-DC, E-stop (button reachable from above
-  and a wireless relay), motor bus wiring, CAN.
+- Battery: 48 V 13S4P pack, 299 x 110 x 75, below the drive actuators (z -169 ... -94), a drawer that leaves through the
+  front; charge port, main switch / fuse, pre-charge, DC-DC, E-stop (button reachable from above and a wireless relay), motor bus
+  wiring, CAN.
+- Belt: the stationary skin between the hemispheres, at BELT_R = 287, 10 mm inside the tread tops. Rigid parts only: flexible flaps
+  would have to rub on moving parts. Plate rims with a warm-white LED line at |y| 59.5 ... 65 from -36 deg over the top to 216 deg,
+  front and rear panels (polar -36 ... +33 deg) with camera window and headlights that leave the arm strip |y| 35 ... 57 open; the
+  top (33 ... 147 deg) is open because the arms and tips sweep through it, so everything visible there must be tidy.
 - Centre slab |y| < 33, |x| < 130, z 62 ... 225 between the arms: a sealed electronics box with the Jetson Orin NX 16 GB and
   carrier, CAN interfaces, IMU, DC-DC, network. The mast column (|x| < 25) goes through it.
 - Mast (body mast): tube sliding 120 mm in two bushings, rack and servo pinion, Livox Mid-360 upside down, optical centre z = 256
   down and 376 up; when down it must be inside R_BODY. The tips pass over it at z >= 314.
 - RealSense D435i, vertical, front (x ~ 245, z 10 ... 100, looking +x, tilted down as useful) and the same at the rear.
-- Lights / handle / antennas only if they earn their place.
+- Handle / antennas only if they earn their place.
 - Keep out of the arm actuators, arm sweep and drive actuators (`iface.keepouts()`).
 
 ## Load cases

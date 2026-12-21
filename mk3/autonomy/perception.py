@@ -220,6 +220,13 @@ class ElevationMap:
         var[m], seen[m] = 0.03 ** 2, self.t
         self.seeded = True
 
+    def forget(self, xy, r, before):
+        """Drop objects near xy that nothing has hit since `before`."""
+        si, sj, c = self.window(xy, int(r / CELL) + TILE)
+        old = (self.t_hit[si, sj] < before) & (self.t_hit[si, sj] > NEVER / 2)
+        self.h[si, sj] = np.where(old, np.nan, self.h[si, sj])
+        self.t_hit[si, sj] = np.where(old, NEVER, self.t_hit[si, sj])
+
     # ---------------------------------------------------------------- for the controller
     def _control_patch(self, pose, half=32):
         """Hole-free copy of the map around the robot for height()."""
