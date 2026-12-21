@@ -145,7 +145,7 @@ def tip():
     row("LC5", "omni-wheel on its boss", "3 x M5: slip under the lateral force's moment", 3 * p5 * MU, FL * RT / 12.7, "N", inverse=True)
 
 
-def cup(F, r=A.STOP_R, l=A.Y1 - 46.0, t=A.STOP_R - A.PIN_R):
+def cup(F, r=A.STOP_R, l=A.Y1 - A.CUP_Y, t=A.STOP_R - A.PIN_R):
     """TPU sleeve pressed by a flat: compression and mean pressure (Hertz line contact while thin compared with the radius, E 45 MPa for 95A)."""
     d = 0.1
     while True:
@@ -163,8 +163,8 @@ def stops():
         F = T / A.STOP_S[sg]
         d, p, w = cup(F)
         k[sg] = (F, d, math.degrees(d / A.STOP_S[sg]))
-        M = F * (I.PL_IN - 51.0)
-        row("stall", f"stop {name}", "gapping of the post's M8", p8 * (16.0 ** 2 + 10.1 ** 2) / (8 * 16) / 1e3, M / 1e3, "N m", inverse=True)
+        M = F * (I.PL_IN - (A.CUP_Y + A.Y1) / 2)
+        row("stall", f"stop {name}", "gapping of the post's M8", p8 * (4 * A.PIN_R ** 2 + 10.1 ** 2) / (16 * A.PIN_R) / 1e3, M / 1e3, "N m", inverse=True)
         row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
         row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
         row("stall", f"stop {name}", "TPU cup, mean pressure", p, 25.0)
@@ -240,7 +240,7 @@ def fea_cases():
     F = T / A.STOP_S[-1]
     x0, z0 = A.STOP_S[-1], -(A.HW + A.STOP_R)
     out.append(dict(name="stop post at 120 N m (MIN)", shape=Q["post"], mat="al7075", fixed=lambda x, y, z: (y > I.PL_IN - 0.01), h=2.5,
-                    loads=[(lambda x, y, z: (np.hypot(x - x0, z - z0) > 7.95) & (z > z0 + 4) & (y < A.Y1), (0, 0, -F))], skip=lambda x, y, z: y > I.PL_IN - 0.6))
+                    loads=[(lambda x, y, z: (np.hypot(x - x0, z - z0) > A.PIN_R - .05) & (z > z0 + A.PIN_R / 2) & (y < A.Y1), (0, 0, -F))], skip=lambda x, y, z: y > I.PL_IN - 0.6))
     return out
 
 

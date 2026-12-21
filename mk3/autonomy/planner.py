@@ -39,7 +39,8 @@ class Caps:
     flight = 0.53                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
-    edge_time = 3.0                         # s, extra time per edge
+    zone = 0.30                             # m from an edge within which the robot is busy with it: climbing speed
+    square_up = 1.5                         # s to enter or leave such a zone: a flight is squared up to once, not once per step
 
 
 HEADS = [(2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (2, -1)]
@@ -205,6 +206,14 @@ class GlobalPlanner:
             return np.full(block.shape, 3.0, np.float32)
         return (np.minimum(ndi.distance_transform_edt(~block) * PC, 3.0) - 0.4 * PC).astype(np.float32)
 
+    @staticmethod
+    def _edge_zone(S, edge):
+        """Slowness with the climbing speed (and 1.2 s/m for the risk) around edges, and that zone."""
+        if not edge.any():
+            return S, np.zeros(edge.shape, bool)
+        Z = ndi.distance_transform_edt(~edge) * PC < Caps.zone
+        return S + np.where(Z, 1.0 / Caps.v_climb - 1.0 / Caps.v_max + 1.2, 0.0), Z
+
     def _follow(self):
         d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
         if d.any():
@@ -236,6 +245,7 @@ class GlobalPlanner:
         D = self._clear(L["tall"]) - BALL
         S = slowness(D)
         S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0)
+        S, Z = self._edge_zone(S, L["edge"] > 0)
         self._follow()
         ok = (D > -0.05) & ~self.closed[a[1]:b[1], a[0]:b[0]]
         idx = np.arange(ny * nx).reshape(ny, nx)
@@ -254,7 +264,7 @@ class GlobalPlanner:
             keep = ok[sa] & ok[sb] & (~flat | (np.abs(gr) < Caps.pitch))
             al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
             keep &= flat | (al > math.cos(math.radians(24)))
-            w = w + np.where(flat, 0.4 * np.abs(gr) * ln, Caps.edge_time * ln / 0.25 + ln / Caps.v_climb)
+            w = w + np.where(flat, 0.4 * np.abs(gr) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
             rows.append(idx[sa][keep])
             cols.append(idx[sb][keep])
             wts.append(w[keep])
@@ -291,7 +301,7 @@ class GlobalPlanner:
         unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0)
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
-        near_edge = ndi.distance_transform_edt(~(L["edge"] > 0)) * PC if has_edge else None
+        slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
         for k in range(NH):
             u = (math.cos(ANG[k]), math.sin(ANG[k]))
             Dk = D0
@@ -307,21 +317,14 @@ class GlobalPlanner:
             gr = L["gx"] * u[0] + L["gy"] * u[1]
             cr = -L["gx"] * u[1] + L["gy"] * u[0]
             C[k] = c
-            s = slowness(c) + unk + 0.6 * np.abs(gr)
-            if has_edge:
-                on = near_edge < 0.30
-                s = s + np.where(on, 1.0 / Caps.v_climb + Caps.edge_time / 0.6, 0.0)
-                steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
-            else:
-                steep = (np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross)
+            s = slowness(c) + unk + 0.6 * np.abs(gr) + slow
+            steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
             S[k] = s
         self.C, self.a = C, a
         self._follow()
         self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
-        noturn = np.hypot(L["gx"], L["gy"]) > Caps.cross
-        if has_edge:
-            noturn &= near_edge > 0.30
+        noturn = ~on & (np.hypot(L["gx"], L["gy"]) > Caps.cross)
         V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
         I = slice(2, n + 2)
         # rim: the far field; goal: zero
@@ -344,10 +347,14 @@ class GlobalPlanner:
             V[k][I, I] = v
         F, Bk = np.empty((NH, n, n), np.float32), np.empty((NH, n, n), np.float32)
         Sp = np.pad(S, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
+        On = np.pad(on, 2, mode="edge")
         for k, (dx, dy) in enumerate(HEADS):
             ln = PC * math.hypot(dx, dy)
             F[k] = 0.5 * ln * (S[k] + Sp[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
             Bk[k] = 0.5 * ln * 1.35 * (S[k] + Sp[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx]) + 0.02
+            if has_edge:
+                F[k] += Caps.square_up * (on != On[2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
+                Bk[k] += Caps.square_up * (on != On[2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx])
         dth = np.abs(np.diff(np.r_[ANG, ANG[0] + 2 * math.pi])).astype(np.float32)[:, None, None]
         # turning on the spot between k and k+1; a turn while driving costs a little time
         C1 = np.minimum(C, np.roll(C, -1, 0))

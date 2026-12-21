@@ -29,34 +29,36 @@ YM = (TW + TW2) / 2                    # 13: middle of the tip
 HB = 16.0                              # half width of the bearing housing: y -3 ... 29
 SH_L = 53.0                            # tip shaft
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
-STOP_S = {1: 95.0, -1: 62.0}           # stops, distance along the arm: stow, and minimum (closer in, so that the battery drawer passes)
-STOP_R, PIN_R = 14.0, 8.0
+STOP_S = {1: 95.0, -1: 57.0}           # stops, distance along the arm: stow, and minimum (closer in: it stays above the deck)
+CUP_Y = 43.0                           # inner end of the stops' rubber cups
+STOP_R, PIN_R = 14.0, 10.0             # rubber cup, post in it
 STOP_Q = {1: S.STOW_DEG, -1: S.MIN_DEG - 2.0}      # deg at first contact: MIN_DEG itself stays free
-DET_S, DET_Y = (64.0, 76.0), 57.3      # detents: distances from the pivot, inner end of the pins
+DET_S, DET_Y = (64.0, 76.0), 57.2      # detents: distances from the pivot, inner end of the pins
 PLG_Y = DET_Y - 0.4 - 19.0             # rear end of the plungers (set with a 0.4 mm feeler: their bodies must not reach the pins)
 FAR = {1: "plate_R", -1: "plate_L"}
 NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
 
 SPEC = {
-    "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 24 x 52 x 100)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7"),
+    "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7"),
     "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
     "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7"),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
-    "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 20, drill 9", finish="oiled", price=5.0),
+    "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 14.7, drill 9", finish="oiled", price=5.0),
     "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8 x 16", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7"),
     "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
-    "arm_stop_post": dict(material="7075-T6 bar 16", process="turn with a 10 h9 x 4 spigot, tap M8 through", finish="none", price=6.0),
+    "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 through", finish="none", price=6.0),
+    "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn 7.6 long, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),
     "arm_stop_cup": dict(material="TPU 95A", process="FDM print, 100 % infill", finish="none", price=1.0),
 }
 COTS = {
     "csk": dict(pn="CSK15-2RS one-way bearing 15 x 35 x 16", supplier="VXB / Stieber CSK 15-2RS", price=39.99, verified=True, url="https://vxb.com/products/csk15-2rs-one-way-bearing-sealed-sprag-freewheel-c",
                 source="VXB: 15 x 35 x 16 sealed. Stieber catalogue, size 15: 17 N m, C 7.4 kN, C0 3.42 kN, 0.06 kg open; 2RS is 5 mm wider with lip seals. Size 8: only 2.5 N m",
-                torque=17.0, C=7400.0, C0=3420.0),
+                note="mount both the same way round: the shaft turns freely when the robot rolls forward", torque=17.0, C=7400.0, C0=3420.0),
     "6202": dict(pn="6202-2RS (15 x 35 x 11)", supplier="bearing trade", price=4.0, verified=False, source="ISO 15 dimensions; C 7.8 kN, C0 3.75 kN from memory of the SKF catalogue", C=7800.0, C0=3750.0),
     "61902": dict(pn="61902-2RS (15 x 28 x 7)", supplier="RS 144-0863 / bearing trade", price=7.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/1440863",
                   source="SKF via distributors: C 4.36 kN, C0 2.24 kN, 0.016 kg", C=4360.0, C0=2240.0),
@@ -123,7 +125,7 @@ def hub():
              box(S_TUBE[0] - 1, S_TUBE[0] + PLUG, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1))
     cut = [cyl(4.9, pol(18, d, YF + 6), pol(18, d, Y1 + 1)) for d in RS04_OUT]
     cut += [cyl(3.01, pol(17.93, d, YF - 1), pol(17.93, d, YF + 3.2)) for d in RS04_PINS]
-    cut.append(cyl(7.5, (0, Y1 - 10, 0), (0, Y1 + 1, 0)))
+    cut.append(cyl(7.5, (0, Y1 - 6.5, 0), (0, Y1 + 1, 0)))
     cut += [cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]
     return solid(s.cut(*cut))
 
@@ -243,7 +245,6 @@ def build():
         # ---- actuator on its ring
         o, a, x = actuator(sd)
         act = rs04(f"arm_act_{s}", o, a, x)
-        act.shape = act.shape.fuse(*[cyl(2.2, p, p + a * 7.9) for p in rs04_rear_holes(o, a, x)], *[cyl(2.2, p - a * 8, p) for p in rs04_out_holes(o, a, x)])   # the joints drill the vendor's threads
         P.append(act)
         rg = f"arm_ring_{s}"
         add(rg, place(ring(), o, a, x), "base", render="alu", rho="al")
@@ -265,8 +266,8 @@ def build():
         K += [(tb, hb, "epoxy bond (0.1 mm gap)"), (tb, tp, "epoxy bond (0.1 mm gap)")]
         # ---- trunnion
         jn, bg = f"arm_journal_{s}", f"arm_trunnion_{s}"
-        add(jn, W(cyl(7.49, (0, Y1 - 10, 0), (0, I.PL_OUT + 0.2, 0))), A, render="steel", rho="steel")
-        J.append(Joint(f"arm_journal_screw_{s}", 8, w((0, I.PL_OUT + 0.2, 0)), dn, [jn, hb], head="BHCS", grade="8.8", L=30, step="A7 journals, after the near plate"))
+        add(jn, W(cyl(7.49, (0, Y1 - 6.5, 0), (0, I.PL_OUT - 0.8, 0))), A, render="steel", rho="steel")
+        J.append(Joint(f"arm_journal_screw_{s}", 8, w((0, I.PL_OUT - 0.8, 0)), dn, [jn, hb], head="BHCS", grade="8.8", L=25, step="A7 journals, after the near plate"))
         add(bg, W(bearing(15, 28, 7, 58.5, 0)), A, key="61902", render="steel", mass=0.016, kind="cots")
         K += [(bg, near, "bonded in place (retaining compound, 0.1 mm gap)"), (bg, jn, "inner ring on the journal, slide fit"), (jn, hb, "seat 15 H7/h6")]
         cut.setdefault(near, []).append(W(cyl(14.1, (0, I.PL_IN - 1, 0), (0, I.PL_OUT + 1, 0))))
@@ -275,16 +276,15 @@ def build():
             l2 = at(sd, q)
             z, ds = sg * (HW + STOP_R), STOP_S[sg]
             po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"
-            add(po, W(cyl(PIN_R, (ds, 47.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
-            add(cu, W(cyl(STOP_R, (ds, 46.0, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, 47.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
+            add(po, W(cyl(PIN_R, (ds, CUP_Y + 1.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
+            add(cu, W(cyl(STOP_R, (ds, CUP_Y, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, CUP_Y + 1.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
             J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, precut=(near,), step="A6 stops on the near plate"))
             cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
             K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
         for k, d in enumerate(DET_S):
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
             add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")
-            P.append(dowel(dp, 8, 8, pt(loc, (d, DET_Y, -detent_offset())), up, "base", [near]))
-            P[-1].spec.update(price=0.4, step="A6 stops on the near plate")
+            add(dp, W(cyl(4.0, (d, DET_Y, -detent_offset()), (d, I.PL_OUT - 0.1, -detent_offset()))), "base", key="arm_detent_pin", render="steel", rho="steel")
             K += [(pg, hb, "thread M10"), (pg, tb, "thread M10"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
             cut[near].append(P[-1].shape.copy())
         # ---- tip

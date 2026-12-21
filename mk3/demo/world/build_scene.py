@@ -218,7 +218,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
         n = min(n, 60)
         g = np.array([(i / n, j / n) for i in range(n + 1) for j in range(n + 1 - i)])
         return (T[:, None, 0] + g[None, :, :1] * (T[:, None, 1] - T[:, None, 0]) + g[None, :, 1:] * (T[:, None, 2] - T[:, None, 0])).reshape(-1, 3)
-    layers = dict(cup=3, sugar=2, vase=5, lamp=10, screen=3, croissant=2)
+    layers = dict(cup=3, sugar=2, vase=12, lamp=16, screen=10, croissant=2)
     for o in bpy.data.collections["campus"].all_objects:
         n = o.name
         if o.type != "MESH" or not (("table" in n and "_" in n) or n.startswith(("desk_", "picture"))):

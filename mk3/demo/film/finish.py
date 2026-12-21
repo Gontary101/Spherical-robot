@@ -31,16 +31,16 @@ _cpu = {}
 
 
 # ------------------------------------------------------------------------------------------------- pictures
-def exr(path, depth=False):
-    """(rgb float32, dyn coverage or None[, depth]) of a render."""
+def exr(path):
+    """Render -> rgb (float32), dyn (coverage of moving things or None), z (depth or None), bid (body number x coverage or None)."""
     with OpenEXR.File(path, separate_channels=True) as f:
-        rgb, dyn, z = [None] * 3, None, None
+        rgb, o = [None] * 3, {}
         for part in f.parts:
             for n, c in part.channels.items():
                 if n.endswith(("Combined.R", "Combined.G", "Combined.B")) or n in "RGB": rgb["RGB".index(n[-1])] = c.pixels
-                elif ".dyn." in n or n.startswith("dyn"): dyn = np.asarray(c.pixels, np.float32)
-                elif ".Depth." in n: z = np.asarray(c.pixels, np.float32)
-    rgb = np.stack(rgb, -1).astype(np.float32); return (rgb, dyn, z) if depth else (rgb, dyn)
+                for a in ("dyn", "bid", "Depth"):
+                    if f".{a}." in n or n.startswith(a): o[a] = np.nan_to_num(np.asarray(c.pixels, np.float32), nan=1e4 if a == "Depth" else 0)
+    return np.stack(rgb, -1).astype(np.float32), o.get("dyn"), np.minimum(o["Depth"], 1e4) if "Depth" in o else None, o.get("bid")
 
 
 def agx(rgb, look="AgX - Medium High Contrast", exposure=0.0):
@@ -107,36 +107,58 @@ def lay_over(bg, rgb, dyn, box, soft=20):
     f = np.maximum(f, k)[..., None]; bg[y0:y1, x0:x1] = b * (1 - f) + im * f
 
 
-# ------------------------------------------------------------------------------------------------- moving cameras: the same wall in several frames
+# ------------------------------------------------------------------------------------------------- the same place of the same thing in several frames
 _near = {}
 
 
-def stabilise(F, s, k, d, reach=3):
-    """Average the standing part of a frame with its neighbours. Every pixel's place in the world follows from its depth and the
-    known camera; the same place is looked up in the frames before and after. That divides the sampling noise by up to
-    sqrt(2 reach + 1) and stops the crawling of the denoiser. Moving things are left alone; colours are held within the range of
-    the pixel's own neighbourhood, so moving shadows and reflections do not trail."""
-    def get(j):
-        key = d, j
-        if key not in _near:
-            p = f"{d}/f{j:04d}_r0.exr"; _near[key] = exr(p, True) if 0 <= j < s["n"] and os.path.exists(p) else None
-            for q in [q for q in _near if q[0] != d or abs(q[1] - k) > reach + 1]: del _near[q]
-        return _near[key]
-    if get(k) is None: raise FileNotFoundError(f"{d}/f{k:04d}_r0.exr")
-    im, dyn, z = get(k)
-    if z is None or s["scene"] == "studio" and s.get("explode") is not None and dyn is None: return im
-    h, w = z.shape; y, x = np.mgrid[0:h, 0:w].astype(np.float32); z = np.minimum(np.nan_to_num(z, nan=1e4), 1e4); L = np.log(np.maximum(im, 0) + .02)
+def raw(F, s, j, d):
+    """All rectangles of a frame on one canvas: rgb, dyn, z, bid, boxes; pixels outside have z = 0. None if it is not rendered."""
+    key = d, j
+    if key not in _near:
+        p = f"{d}/f{j:04d}"; _near[key] = None
+        if 0 <= j < s["n"] and os.path.exists(p + ".json"):
+            J = json.load(open(p + ".json")); C = [np.zeros((J["h"], J["w"], 3), np.float32), *[np.zeros((J["h"], J["w"]), np.float32) for _ in range(3)]]
+            for i, (x0, y0, x1, y1) in enumerate(J["boxes"]):
+                for c, a in zip(C, exr(f"{p}_r{i}.exr")):
+                    if a is not None: c[y0:y1, x0:x1] = a
+            _near[key] = (*C, J["boxes"])
+    return _near[key]
 
-    def ray(c): f = c["lens"] / 36 * w; return f, c["R"].astype(np.float32), np.asarray(c["pos"], np.float32)
-    f, R, o = ray(FS.camera(F, s, k)); X = np.stack([(x + .5 - w / 2) / f * z, -(y + .5 - h / 2) / f * z, -z], -1) @ R.T + o
-    m = cv2.blur(L, (5, 5)); sd = np.sqrt(np.maximum(cv2.blur(L * L, (5, 5)) - m * m, 0)) * 1.5 + .05; still = 1 - np.clip(cv2.dilate(np.nan_to_num(dyn), np.ones((5, 5), np.uint8)) * 50, 0, 1); acc, wt = L.copy(), np.ones((h, w), np.float32)
+
+def stabilise(F, s, k, d, reach=3):
+    """A frame averaged with its neighbours along the true motion. Every pixel's place in the world follows from its depth and the
+    known camera; the same place of the same rigid body (recorded pose), or of the standing world, is looked up in the frames
+    before and after. That divides the sampling noise by up to sqrt(2 reach + 1) and stops the crawling of the denoiser. People are
+    left alone. Colours are held within the range of the pixel's own neighbourhood, so shadows and reflections do not trail."""
+    for q in [q for q in _near if q[0] != d or abs(q[1] - k) > reach + 1]: del _near[q]
+    A = raw(F, s, k, d)
+    if A is None: raise FileNotFoundError(f"{d}/f{k:04d}.json")
+    im, dyn, z, bid, boxes = A; h, w = z.shape; lg = lambda a: np.log(np.maximum(a, 0) + .02)
+    if not z.any(): return im, dyn, boxes
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32); L = lg(im); r = FS.shot_rec(s); names = [*r["B"], *r["D"]]
+
+    def ray(c): return c["lens"] / 36 * w, c["R"].astype(np.float32), np.asarray(c["pos"], np.float32)
+
+    def body(n, j):
+        p, q = FS.pose(r["B"][n] if n in r["B"] else r["D"][n], r["hz"], float(FS.rec_time(F, s, j))); a, b, c, e = q
+        return np.array([[1 - 2 * (c * c + e * e), 2 * (b * c - a * e), 2 * (b * e + a * c)], [2 * (b * c + a * e), 1 - 2 * (b * b + e * e), 2 * (c * e - a * b)], [2 * (b * e - a * c), 2 * (c * e + a * b), 1 - 2 * (b * b + c * c)]], np.float32), p.astype(np.float32)
+
+    def number(dy, bi):
+        """0 standing world, n body number (edges between bodies: the lowest number beside them), -1 something that bends."""
+        n = np.zeros(dy.shape, np.float32); v = bi / np.maximum(dy, 1e-3); m = (dy > .97) & (v > .5) & (np.abs(v - np.rint(v)) < .02); n[m] = np.rint(v[m]); mv = dy > .02
+        near = cv2.erode(np.where(m, n, 99).astype(np.float32), np.ones((3, 3), np.uint8)); return np.where(mv & ~m, np.where(near < 99, near, -1), n).astype(np.int16), mv & ~m
+    f, R, o = ray(FS.camera(F, s, k)); X = np.stack([(x + .5 - w / 2) / f * z, -(y + .5 - h / 2) / f * z, -z], -1) @ R.T + o; N, E = number(dyn, bid)
+    m = cv2.blur(L, (5, 5)); sd = np.sqrt(np.maximum(cv2.blur(L * L, (5, 5)) - m * m, 0)) * 1.5 + .05; acc, wt = L.copy(), np.ones((h, w), np.float32); ids = [int(i) for i in np.unique(N) if i > 0]; at = {i: np.nonzero(N == i) for i in ids}; now = {i: body(names[i - 1], k) for i in ids}
     for j in range(k - reach, k + reach + 1):
-        if j == k or get(j) is None: continue
-        ij, dj, zj = get(j); g, Rj, oj = ray(FS.camera(F, s, j)); p = (X - oj) @ Rj; q = np.maximum(-p[..., 2], .05); u = (p[..., 0] / q * g + w / 2 - .5).astype(np.float32); v = (-p[..., 1] / q * g + h / 2 - .5).astype(np.float32)
-        t = lambda a, i=cv2.INTER_LINEAR: cv2.remap(a, u, v, i, borderMode=cv2.BORDER_REPLICATE)
-        e = still * (1 - np.clip(t(cv2.dilate(np.nan_to_num(dj), np.ones((3, 3), np.uint8))) * 50, 0, 1)) * (np.abs(t(np.minimum(np.nan_to_num(zj, nan=1e4), 1e4), cv2.INTER_NEAREST) - q) < .03 * q + .02) * (u > 0) * (u < w - 1) * (v > 0) * (v < h - 1)
-        c = np.clip(t(np.log(np.maximum(ij, 0) + .02), cv2.INTER_LANCZOS4), m - sd, m + sd); acc += c * e[..., None]; wt += e
-    return np.maximum(np.exp(acc / wt[..., None]) - .02, 0).astype(np.float32)
+        B = raw(F, s, j, d) if j != k else None
+        if B is None: continue
+        ij, dj, zj, bj, _ = B; g, Rj, oj = ray(FS.camera(F, s, j)); Y = X.copy()
+        for i in ids: (Ra, pa), (Rb, pb) = now[i], body(names[i - 1], j); Y[at[i]] = (X[at[i]] - pa) @ Ra @ Rb.T + pb
+        p = (Y - oj) @ Rj; q = np.maximum(-p[..., 2], .05); u = (p[..., 0] / q * g + w / 2 - .5).astype(np.float32); v = (-p[..., 1] / q * g + h / 2 - .5).astype(np.float32)
+        t = lambda a, i=cv2.INTER_NEAREST: cv2.remap(a, u, v, i, borderMode=cv2.BORDER_REPLICATE)
+        Nj, Ej = number(dj, bj); e = (N >= 0) & (z > 0) & (t(Nj) == N) & (E | (np.abs(t(zj) - q) < .02 * q + .015)) & (u > 0) & (u < w - 1) & (v > 0) & (v < h - 1); e = cv2.GaussianBlur(e.astype(np.float32), (0, 0), .8) * e
+        c = np.clip(t(lg(ij), cv2.INTER_LANCZOS4), m - sd, m + sd); acc += c * e[..., None]; wt += e
+    return np.maximum(np.exp(acc / wt[..., None]) - .02, 0).astype(np.float32), dyn, boxes
 
 
 _plates = {}
@@ -144,15 +166,13 @@ _plates = {}
 
 def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
-    d = os.path.join(FS.OUT, "raw", qn, s["id"]); J = json.load(open(f"{d}/f{k:04d}.json")); p = f"{d}/plate.exr"
-    full = os.path.exists(p) and FS.is_static(s) and not s.get("full")
-    if not full: return stabilise(F, s, k, d)
+    d = os.path.join(FS.OUT, "raw", qn, s["id"]); p = f"{d}/plate.exr"; im, dyn, boxes = stabilise(F, s, k, d)
+    if not FS.is_static(s) or s.get("full") or not os.path.exists(p): return im
     if p not in _plates: _plates.clear(); _plates[p] = (exr(p)[0], json.load(open(p[:-4] + ".json")))
-    P, PJ = _plates[p]; w, h = J["w"], J["h"]
-    sh = s["camera"].get("shutter", .5); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
+    P, PJ = _plates[p]; h, w = dyn.shape
+    sh = s["camera"].get("shutter", .3); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
     n = int(np.clip(math.ceil(move / 1.5), 1, 15)); bg = unplate(P, PJ, F, [FS.camera(F, s, k + sh * ((i + .5) / n - .5)) for i in range(n)], w, h)
-    for i, b in enumerate(J["boxes"]):
-        rgb, dyn = exr(f"{d}/f{k:04d}_r{i}.exr"); lay_over(bg, rgb, dyn, b)
+    for x0, y0, x1, y1 in boxes: lay_over(bg, im[y0:y1, x0:x1], dyn[y0:y1, x0:x1], (x0, y0, x1, y1))
     return bg
 
 

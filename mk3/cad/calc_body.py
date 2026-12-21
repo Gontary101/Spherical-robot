@@ -1,0 +1,274 @@
+"""
+Hand calculations of the body module: strength for iface.LOADS, battery retention, mast, power, wiring, heat.   python3 mk3/cad/calc_body.py
+Prints case, part, value, allowable, safety factor; exits non-zero if a factor is below its minimum. fea_cases() hands the final plates (with every hole that wheel,
+arm and body drill into them) and sheet parts to fea.py. Units N, mm, MPa unless stated.
+"""
+import functools
+import sys
+
+import numpy as np
+
+import body as B
+import iface as I
+import wiring
+from base import *
+
+G = 9.81
+SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0, epp=0.20)
+MU = 0.15
+M_R = I.M_ROBOT
+ROWS = []
+
+
+def row(case, part, what, val, allow, unit="MPa", need=1.5, inverse=False):
+    ROWS.append((case, part, what, val, allow, unit, (val / allow if inverse else allow / max(abs(val), 1e-9)), need))
+
+
+def preload(d, grade):
+    return kernel.TORQUE[grade][d] * 1e3 / (0.2 * d)
+
+
+@functools.lru_cache
+def built(mods=("body",)):
+    from assemble import build, masses
+    P, J, _ = build(list(mods), verbose=False)
+    mp, _, _ = masses(P)
+    return {p.name: p for p in P}, {j.name: j for j in J}, {k: v["mass"] for k, v in mp.items()}
+
+
+def unit_mass(name):
+    P, _, m = built()
+    f = dict(B.UNITS)[name]
+    return sum(v for k, v in m.items() if f(k))
+
+
+# ------------------------------------------------------------------------------------------------ strength
+def contact(F, y=90.0, r=S.R, at="down"):
+    """Force on the tread -> force and moment on the plate at the axle, on its outer face."""
+    p = np.array([0, y - I.PL_OUT, -r]) if at == "down" else np.array([r, y - I.PL_OUT, 0])
+    return np.array(F, float), np.cross(p, F)
+
+
+def frame():
+    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    z = np.array([j.seat[2] for j in J])
+    F, M = contact((0, 400.0, 0.7 * M_R * G))
+    zc = z.mean()
+    t = M[0] * (z - zc) / ((z - zc) ** 2).sum() + F[1] / len(z)
+    p4 = preload(4, "8.8")
+    row("LC3", "M4 8.8 plate to cross members", f"largest of {len(z)} screw forces (one plate takes it all)", abs(t).max(), p4, "N")
+    row("LC2", "M4 8.8 plate to cross members", "slip under 1000 N along x", 1000.0, MU * p4 * len(z), "N")
+    n8 = sum(j.name.startswith("bulkhead") for j in J)
+    row("LC1", "M4 8.8 plate to cross members", "slip under 3 g on one wheel, half goes over", 3 * M_R * G / 2, MU * p4 * len(z), "N")
+    # torsion of the belly box: one wheel hits, the other end of the body holds back with half the inertia: Bredt
+    T = 3 * M_R * G / 2 * 90.0
+    Am = 125.0 * (B.ZD[0] - B.ZB[1])
+    row("LC1", "pan and deck, 2.5 mm", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * 2.5) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC1", "bulkhead", "shear across the web beside its windows", 3 * M_R * G / 2 / (2 * 2.5 * 60), SY["al5052"] / math.sqrt(3))
+    # belly on a kerb edge: 5 g on one plate, between the windows
+    F5 = 5 * M_R * G
+    w, h = 70.0, -157.0 - S.BELLY_Z
+    row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
+    row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
+    row("belly, 5 g on a stone", "belly pan 2.5 mm", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * 2.5 ** 2 / 6) * .35, SY["al5052"], need=1.0)
+
+
+def B_JOINTS():
+    return built()[1].values()
+
+
+def packs():
+    m = unit_mass("battery pack L")
+    F = 5 * m * G
+    p5 = preload(5, "8.8")
+    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5: slip", F, 4 * MU * p5, "N")
+    zl = 2 * 220 * math.sin(math.radians(48.9 + 2))
+    row("5 g", "battery pack", "tension in one screw: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p5, "N")
+    e, t, b = 8.0 + 2.0, 8.5, 15.0
+    row("5 g", "lug of the pack, PA12 FR", "bending at the wall, all on two lugs", (F * 39 / 100 + F) / 2 * e / (b * t ** 2 / 6), SY["pa12fr"], need=3.0)
+    row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
+    # a fall on the side: the shell comes in against the foam
+    A = 0.35 * math.pi * (231.6 ** 2 - 131.6 ** 2) * 260 / 360
+    row("LC6", "crash foam, EPP 30 g/l", "pressure on a third of its face (0.2 MPa at 25 % strain)", I.LOADS["LC6 fall on the side"]["F"] / A, SY["epp"], need=1.5)
+
+
+def mast():
+    P, J, m = built()
+    q = [n for n in m if P[n].body == "mast"]
+    mm = sum(m[n] for n in q)
+    zc = sum(m[n] * P[n].shape.Center().z for n in q if m[n] > .01) / sum(m[n] for n in q if m[n] > .01) + S.MAST_TRAVEL
+    F = 5 * mm * G
+    zb = (B.GUIDE[0] + 5, B.GUIDE[1] - 5)
+    M = F * (zc - zb[1])
+    W = math.pi * 10 ** 3 / 32
+    row("5 g, mast up", "2 rods 10 mm, 6061-T6", f"bending at the upper bushing: {mm:.2f} kg at z {zc:.0f}", M / 2 / W, SY["al"], need=2.5)
+    Rb = M / (zb[1] - zb[0]) + F
+    row("5 g, mast up", "igus bushings 10 x 10", "pressure", Rb / 2 / 100, 20.0, need=2.0)
+    row("5 g, mast up", "4 x M4 in inserts, guide block", "pull-out (M4 insert in PA12 900 N)", M / 22.0 / 2 + F / 4, 900.0, "N", need=2.0)
+    E, Iz = 69e3, 2 * math.pi * 10 ** 4 / 64
+    k = 3 * E * Iz / ((zc - zb[1]) ** 2 * (zc - zb[1] + (zb[1] - zb[0])))
+    f = math.sqrt(k * 1e3 / mm) / 2 / math.pi
+    row("stiffness", "mast up", "first bending mode of the rods", f, 12.0, "Hz", need=1.5, inverse=True)
+    # servo
+    Fl = mm * G + 2.0 * F / 5 * .2 + 6.0                            # weight, friction of the bushings, cable
+    Fs = 30.0 * 98.07 / 15.0                                       # 30 kg cm at 12 V, pitch radius 15
+    row("lift", "servo", "stall force on the rack against weight + friction", Fs, Fl, "N", need=4.0, inverse=True)
+    row("lift", "rack, PA12, m 1.5 x 10 wide", "tooth root at half the stall torque (limit set in the servo)", Fs / 2 / (10 * 1.5 * .32), SY["pa12"])
+    row("5 g along z", "rack", "holding: tooth root, gear 1:345 does not turn back", (F + Fl) / (10 * 1.5 * .32), SY["pa12"])
+    v = 45.0 * 2 * math.pi / 60 * 15 * .7
+    return S.MAST_TRAVEL / v, f
+
+
+def drawers():
+    lat = 300.0
+    mf = unit_mass("computer drawer")
+    row("5 g", "latch E3", f"computer drawer {mf:.2f} kg", 5 * mf * G, lat, "N", need=2.0)
+    mr = unit_mass("user drawer") + 1.5
+    row("5 g", "latch E3", "user drawer with 1.5 kg", 5 * mr * G, lat, "N", need=2.0)
+    row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange 1.5 mm)", 5 * mr * G / 2, 500.0, "N", need=2.0)
+    sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * 1.5 ** 2)
+    row("5 g", "flange of the drawer 1.5 mm", "bending, 30 wide per screw", sig, SY["al5052"])
+    row("5 g", "slot of the latch in the plate", "bearing of the cam", 5 * mr * G / (4 * 5), SY["al"])
+    row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
+
+
+# ------------------------------------------------------------------------------------------------ power
+R_PH, KT = S.RS04["R_line"] / 2, S.RS04["kt"]
+CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
+LOAD_12 = {"computer (NX 16 GB at 15 W + carrier)": 21.0, "LiDAR": 6.5, "cameras": 2 * 1.9, "router, switch": 3.5, "CAN, IMU, receiver": 1.5, "light seams": 2 * 9.9 * .4, "head and tail lights": 4 * 3 * .5,
+           "contactor and relays": 7.0, "servo idle, amplifier": 1.5}
+
+
+def copper(T):
+    """Copper loss of one actuator at the output torque T, N m."""
+    return 1.5 * R_PH * (T / KT * math.sqrt(2)) ** 2
+
+
+def power():
+    p12 = sum(LOAD_12.values()) / .90
+    act = 4 * 3.0                                                  # electronics of four actuators
+    idle = p12 + act
+    W = {}
+    for v in (1.0, 1.5, 2.0):
+        Froll = 0.025 * M_R * G + .5 * 1.2 * .6 * .29 * v ** 2     # treaded rubber on asphalt, air
+        T = Froll * S.R / 2000 + 1.0                               # per wheel, 1 N m friction in the actuator
+        w = v / (S.R / 1000)
+        W[v] = idle + 2 * (T * w + copper(T))
+    use = CAP_WH * .92
+    print(f"battery {CAP_WH:.0f} Wh (2 x 13S3P 5 Ah), usable {use:.0f} Wh")
+    print("12 V and 24 V loads: " + ", ".join(f"{k} {v:.1f}" for k, v in LOAD_12.items()) + f" -> {p12:.0f} W from the bus")
+    print(f"idle {idle:.0f} W ({use / idle:.0f} h)")
+    for v, p in W.items():
+        print(f"cruising {v} m/s: {p:.0f} W, {use / p:.1f} h, {use / p * v * 3.6:.0f} km")
+    # stairs
+    hold = 2 * copper(60) + 2 * copper(40) + 2 * 40 * .5 + 33
+    pk = 2 * copper(120) + 2 * copper(80) + 2 * 120 * 1.0 + idle
+    print(f"stairs: average {hold + idle:.0f} W, one floor of 18 steps in 80 s: {(hold + idle) * 80 / 3600:.0f} Wh, {use / ((hold + idle) * 80 / 3600):.0f} floors; peak {pk:.0f} W (2 x 120 N m, 2 x 80 N m)")
+    Rp = 13 * .022 / 3 + .035                                      # cells 22 mOhm, strips, BMS, fuse, leads
+    U0 = 13 * 3.6
+    Ibat = (U0 - math.sqrt(U0 ** 2 - 4 * pk * Rp / 2)) / Rp
+    row("climbing peak", "both packs", "current of one pack against the BMS", Ibat / 2, 60.0, "A", need=1.5)
+    row("climbing peak", "cells 50S", "current per cell, against the 25 A of the data sheet", Ibat / 2 / 3, 25.0, "A", need=1.5)
+    row("climbing peak", "contactor SW60B", "current, 80 A continuous", Ibat, 80.0, "A", need=1.2)
+    row("climbing peak", "one pack alone, torque limited to 80 N m", "current against the BMS", (4 * copper(80) + 160 + idle) / (U0 - 4), 60.0, "A", need=1.2)
+    row("climbing peak", "bus", "voltage under load, empty battery (3.2 V per cell)", 13 * 3.2 - Ibat * Rp / 2, 30.0, "V", need=1.15, inverse=True)
+    t2 = S.torque_limit(2.0 / (S.R / 1e3) * 60 / 2 / math.pi, 13 * 3.2 - 3)
+    row("2 m/s, empty battery", "drive actuators", "torque that the voltage still allows", t2, 40.0, "N m", need=1.5, inverse=True)
+    row("regen", "charge current of one pack", "full stop from 2 m/s in 1 s, all into one pack", .5 * M_R * 1.3 * 4 / 1 / 50, 30.0, "A", need=1.5)
+    Es = .5 * M_R * 1.3 * 4
+    row("regen, battery full", "HS50 2.2 R", "energy of one stop from 2 m/s, against 5 x 50 W for 5 s", Es, 1250.0, "J", need=2.0)
+    row("regen, battery full", "ODrive clamp", "current at 56 V through 2.2 R", 56 / 2.2, 80.0, "A", need=1.5)
+    C = 2200e-6 + 4 * 1000e-6                                      # own capacitor + four actuators (assumed)
+    row("pre-charge", "HS50 47 R", f"energy per start, {5 * 47 * C:.1f} s", .5 * C * 54.6 ** 2, 1250.0, "J", need=2.0)
+    row("12 V", "D42V110F12", "all loads at once, 12 V side", 12 * 6.0 + 12 * 2.0, 12 * 9.0, "W", need=1.1)
+    row("fuse", "converters, 15 A", "current at 40 V", (12 * 9 + 24 * 4) / .9 / 40, 15.0, "A", need=1.5)
+    bad = wiring.check()
+    row("wiring.py", "all wires", f"connections too small of {len(wiring.W)}", len(bad) + 1, 1.0, "+1", need=1.0)
+    return idle, W, pk
+
+
+def heat(idle):
+    """Sealed boxes in still air at 40 C: h 8 W/m2K (convection + radiation of a dark surface)."""
+    h = 8.0
+    A_pan = .30 * .12 + 2 * .28 * .085                             # pan and outer sides of the plates around the drawer
+    q = 21.0 + 3.0 + 1.0
+    A_tape = .144 * .10
+    dT = q * (.0005 / .40 / A_tape) + q / (h * (A_pan + .5 * .20))  # tape, then pan + half of the plates as fins
+    dJ = dT + 15 * 1.5 / 1.0 * .35 + 15 * .001 / (6 * .0016)       # spread in the floor, gap pad under the module
+    row("40 C, still air", "Jetson NX, lid closed", f"temperature of the module plate, floor {40 + dT:.0f} C", 40 + dJ, 80.0, "C", need=1.1)
+    qr = 7.2 + 1.5 + 7.0 + 2.0                                     # converters, regulator, contactor, clamp
+    A_pl = .16
+    row("40 C, still air", "power ring", "plate behind it (heat of converters, contactor), one side to the bowl", 40 + qr / (h * .5 * 2 * A_pl), 70.0, "C", need=1.1)
+    i = 20.0
+    qc = 39 * .022 * (i / 3) ** 2 + 4.0
+    row("40 C, 20 A per pack", "cells", "end temperature after 60 min, adiabatic x 0.6 (52 C is a hot day's limit, 80 C the cell's)", 40 + .6 * qc * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)
+
+
+# ------------------------------------------------------------------------------------------------ finite elements
+def fea_cases():
+    P, J, _ = built(("wheel", "arm", "body"))
+    out = []
+    pl = P["plate_L"].shape
+    hub = tube(26.0, 58.0, (0, 45, 0), (0, 60, 0))                 # actuator and snout flange clamp the plate between them
+    seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    near = lambda x, z, r: np.min([np.hypot(x - a, z - b) for a, b in seats], axis=0) < r
+    fixed = lambda x, y, z: near(x, z, 5.5) & (y < 60.01)
+    s1 = solid(pl.fuse(hub))
+    face = lambda x, y, z: y < 45.01
+    skip = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 60.0) | (y < 59.9)
+
+    def on_hub(F, M):
+        ld = [(face, tuple(F))]
+        for a, m in zip(np.eye(3), M + np.cross((0, 20.0, 0), F)):  # loads act on the face at y 45
+            if abs(m) > 1:
+                ld.append((face, ("torque", (0, 45, 0), tuple(a), float(m))))
+        return ld
+    for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
+        out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=7.0, skip=skip))
+    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=7.0, skip=skip))
+    q = I.LOADS["LC5 arm at peak torque"]
+    c = (-S.PIVOT_X, 0)
+    ring = tube(44.0, 59.0, (c[0], 45, 0), (c[0], 60, 0))
+    top = lambda x, y, z: (y < 45.01) & (np.hypot(x - c[0], z) < 60)
+    ld = [(top, (0, q["F_lateral"], q["F_normal"])), (top, ("torque", (c[0], 45, 0), (0, 1, 0), q["T"] * 1e3)), (top, ("torque", (c[0], 45, 0), (0, 0, 1), q["F_lateral"] * S.ARM_L)),
+          (top, ("torque", (c[0], 45, 0), (1, 0, 0), q["F_normal"] * 91.0))]
+    out.append(dict(name="side plate LC5 at the far plate, no trunnion", shape=solid(pl.fuse(ring)), mat="al", fixed=lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01)), loads=ld, h=7.0,
+                    skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)))
+    # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
+    mb = P["mast_box"].shape
+    g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]
+    pick = lambda x, y, z: (x < -61.9) & (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 5.0)
+    hold = lambda x, y, z: (abs(x) > 61.9) & (np.min([np.hypot(abs(y) - a, z - b) for a, b in B.FLANGE], axis=0) < 4.5)
+    ns = lambda x, y, z: (np.min([np.hypot(abs(y) - a, z - b) for a, b in B.FLANGE], axis=0) < 6.0) | (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 6.0)
+    F, z = 5 * .75 * G, 330.0                                      # moving mass + guide, servo
+    for n, f, t in (("x", (F, 0, 0), ((0, 1, 0), F * (z - 198))), ("y", (0, F, 0), ((1, 0, 0), -F * (z - 198)))):
+        out.append(dict(name=f"mast box, 5 g along {n}, mast up", shape=mb, mat="al", sf=1.5 * 276 / SY["al5052"], fixed=hold, loads=[(pick, f), (pick, ("torque", (-63, 0, 198), *t))], h=5.0, skip=ns))
+    # pack housing hanging on its lugs, 5 g down
+    pf = P["pack_frame_L"].shape
+    lg = [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in (B.LUG[0], B.LUG[2])]
+    lh = lambda x, y, z: (y > I.PL_OUT + 9.9) & (y < I.PL_OUT + 10.1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 5.5)
+    m = 3.4
+    out.append(dict(name="housing of the pack, 5 g down on its lugs", shape=pf, mat="pa12", sf=2.0 * 45 / 42, fixed=lh, loads=[(lambda x, y, z: (z < -120) & (abs(np.hypot(x, z) - 230.0) < .05) & (abs(x) < 120), (0, 0, -5 * m * G))], h=9.0,
+                    skip=lambda x, y, z: np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 7.5))
+    return out
+
+
+def main():
+    frame()
+    packs()
+    up, f = mast()
+    drawers()
+    idle, W, pk = power()
+    heat(idle)
+    print(f"\n{'case':24s}{'part':42s}{'quantity':104s}{'value':>9s}{'allowed':>9s} unit    SF")
+    bad = 0
+    for c, p, q, v, a, u, sf, need in ROWS:
+        ok = sf >= need
+        bad += not ok
+        print(f"{c:24s}{p:42s}{q[:103]:104s}{v:9.1f}{a:9.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
+    print(f"mast up in {up:.1f} s; {len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[6]:.2f} (needs {r[7]})" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:4]))
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

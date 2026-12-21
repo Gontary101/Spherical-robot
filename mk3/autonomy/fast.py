@@ -344,8 +344,9 @@ def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, 
                         d = min(d, ((dx - a * vx / sp) ** 2 + (dy - a * vy / sp) ** 2) ** 0.5 - rr - P[p, 6])
                     gap = min(gap, d)
                 cost += DT * W_PERSON * np.exp(-max(gap, -0.2) / (0.10 + 0.55 * sig)) * disc * (0.6 + av)
-                if near < 0.02 + 0.35 * min(sig, 0.4):
-                    cost += DT * W_BUMP * disc
+                q = 0.02 + 0.35 * min(sig, 0.4) - near                 # overlap; what cannot be avoided is to happen standing
+                if q > 0:
+                    cost += DT * W_BUMP * disc * (0.5 + av) * (1.0 + 2.0 * min(q, 0.4))
             # comfort
             cost += 0.02 * min(abs(uv - pv), 1.0) + 0.012 * min(abs(uw - pw), 2.0)
             pv, pw = uv, uw

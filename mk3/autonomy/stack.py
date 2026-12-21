@@ -44,7 +44,7 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.arrived = self.fell = False
-        self.pos, self.yaw, self.people = np.zeros(3), 0.0, []
+        self.pos, self.yaw, self.people, self.movers = np.zeros(3), 0.0, [], []
 
     # ---------------------------------------------------------------- goals
     def go_to(self, xy, heading=None, frame="map", r=0.25):
@@ -138,7 +138,7 @@ class Autonomy:
             c, s = math.cos(d), math.sin(d)
             self.p2m = (c, s, m[0] - (c * pos[0] - s * pos[1]), m[1] - (s * pos[0] + c * pos[1]))
         self.k += 1
-        self.people = self.tracker.people()
+        self.people, self.movers = self.tracker.people(), self.tracker.people(all=True)
         if self.people:
             self.people_seen = t
         if self.goal is None:
@@ -215,7 +215,7 @@ class Autonomy:
         watch = 1.0 if self.t - self.people_seen < 60 else 0.4
         lim = p.get("limits") or (-0.8, Caps.v_max, Caps.w_max)
         lim = (max(-0.8, lim[0]), min(self.local.v_max, lim[1]), min(Caps.w_max, lim[2]))
-        v, w = self.local.plan(x0, self.view, self.field, self.people, lim=lim, watch=watch)
+        v, w = self.local.plan(x0, self.view, self.field, self.movers, lim=lim, watch=watch)
         if self._edge_ahead():
             if self._cross(p):
                 return
@@ -399,7 +399,7 @@ class Autonomy:
         self._say("align", e["what"], **info)
         x0 = self._x0()
         line = (*e["p"], *e["n"], -self.RUN_UP, 0.7)
-        v, w = self.local.plan(x0, self.view, self.field, self.people, lim=(-0.5, 1.0, 1.5), line=line)
+        v, w = self.local.plan(x0, self.view, self.field, self.movers, lim=(-0.5, 1.0, 1.5), line=line)
         self._out(v, w)
         return True
 
@@ -413,7 +413,7 @@ class Autonomy:
         return False
 
     def _someone_on(self, e, al):
-        for q in self.people:
+        for q in self.movers:
             for t in (0.0, 1.0, 2.0):
                 r = np.array([q[1] + q[3] * t, q[2] + q[4] * t]) - e["p"]
                 if -1.2 < r @ e["n"] < 1.8 and abs(r @ [-e["n"][1], e["n"][0]]) < 0.9:
@@ -470,6 +470,6 @@ class Autonomy:
         if mode_climb(p) and back:                                   # off an edge again: straight, as slowly as it was climbed
             self._out(-0.3, 0.0)
             return True
-        v, w = self.local.plan(self._x0(), self.view, self.field, self.people, lim=(-0.5, 0.5, 1.5), line=line)
+        v, w = self.local.plan(self._x0(), self.view, self.field, self.movers, lim=(-0.5, 0.5, 1.5), line=line)
         self._out(v, w)
         return True

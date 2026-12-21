@@ -14,6 +14,7 @@ import numpy as np
 
 import climb as C
 import recover as RC
+import ride as RD
 import wbc as W
 
 LEAD = 0.28                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
@@ -32,9 +33,11 @@ class LowLevel:
         self.drive = W.Drive(self.wbc)
         self.foot = C.Footing()
         self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
+        self.ride = RD.Ride(self.wbc.b)
         self.reset()
 
     def reset(self):
+        self.ride.reset()
         self.wbc.reset()
         self.drive.reset()
         self.foot.reset()
@@ -47,7 +50,8 @@ class LowLevel:
     def limits(self):
         if self.mode == "drive":
             a, w, lat = self.drive.limits()
-            return -W.V_TOP, W.V_TOP, min(w, lat / max(abs(self.drive.v), 0.05))
+            v = min(W.V_TOP, self.ride.limit())
+            return -v, v, min(w, lat / max(abs(self.drive.v), 0.05))
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
         if self.mode == "ball":
@@ -71,6 +75,7 @@ class LowLevel:
         if mode == "drive":
             self.drive.reset(s)
             self.foot.reset()
+            self.ride.reset()
 
     def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
         if request:
@@ -111,9 +116,15 @@ class LowLevel:
                 self.climb.start(s, d, foot.edge_yaw)
                 return self._climb(s, v_cmd, dt, height)
         lift = foot.lifts(s) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
-        slope = dr.slope_from_tips(s, dt, (lift[0] is None and not self.wbc.hovering, lift[1] is None))
+        self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
+        push = self.ride.feel(s, dt)
+        self.wbc.air = self.ride.air
+        lim = self.ride.limit()
+        v_cmd = W.clamp(v_cmd, -lim, lim)
+        slope = dr.slope_from_tips(s, dt, (lift[0] is None and not self.wbc.hovering and s["dF"] < 0.9, lift[1] is None and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
+        r.damp = push
         self._alpha = slope
         if abs(r.w) > 0.08 or r.v < -0.05:
             r.hover = dr.q_hover
@@ -122,6 +133,7 @@ class LowLevel:
     def _climb(self, s, v_cmd, dt, height):
         c = self.climb
         f = self.wbc.f
+        self.wbc.air = (False, False)
         c.f_wheel = float(f[0] + f[1] + f[6] + f[7]) / (self.wbc.b.M * W.G)
         r = c.update(s, v_cmd, dt, height)
         self._alpha = r.alpha

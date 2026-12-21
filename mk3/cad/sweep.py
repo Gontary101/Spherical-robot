@@ -27,8 +27,8 @@ from assemble import MODULES, build
 from base import *
 from sequence import bvh, mesh
 
-NEED, TOL = 1.0, 0.05
-OVER = {1: 1.0, -1: 1.6}                                # deg into the rubber at 120 N m (calc_arm.py)
+NEED, TOL = 1.0, 0.03
+OVER = {1: 0.7, -1: 1.3}                                # deg into the rubber at 120 N m: calc_arm.py gives 0.5 and 1.0; the rest is the structure
 LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
 STAND = {1: -math.degrees(math.asin((S.R - S.TIP_R) / S.ARM_L)), -1: -math.degrees(math.asin((S.R - A.OMNI["R"]) / S.ARM_L))}       # tips on level ground
 LO, HI = A.STOP_Q[-1] - OVER[-1], A.STOP_Q[1] + OVER[1]
@@ -47,29 +47,31 @@ def rings(V_, F, c, dy=0.5, solid_core=False):
     """Envelope of revolution about the axis parallel to y through c: closed rings, stacked in y, that contain the surface."""
     r = np.hypot(V_[:, 0] - c[0], V_[:, 2] - c[2])
     k0 = np.floor(V_[:, 1][F].min(1) / dy + 1e-6).astype(int)
-    k1 = np.floor(V_[:, 1][F].max(1) / dy - 1e-6).astype(int)
-    B = {}
-    for a, b, lo, hi in zip(k0, np.maximum(k0, k1), tri_rmin(V_, F, c), r[F].max(1)):
-        for k in range(a, b + 1):
-            B.setdefault(k, []).append((lo, hi))
-    R = []                                                                    # [y0, y1, r0, r1]
-    for k in sorted(B):
-        m = []
-        for lo, hi in sorted(B[k]):
-            if m and (solid_core or lo <= m[-1][1] + 2.0):
-                m[-1][1] = max(m[-1][1], hi)
+    k1 = np.maximum(k0, np.floor(V_[:, 1][F].max(1) / dy - 1e-6).astype(int))
+    r0, r1 = tri_rmin(V_, F, c), r[F].max(1)
+    o = np.argsort(r0)
+    k0, k1, r0, r1 = k0[o], k1[o], r0[o], r1[o]
+    R, last = [], []                                                          # [y0, y1, r0, r1]
+    for k in range(k0.min(), k1.max() + 1):
+        m = (k0 <= k) & (k1 >= k)
+        lo, top = r0[m], np.maximum.accumulate(r1[m])
+        if not len(lo):
+            continue
+        cut = np.nonzero(lo[1:] > top[:-1] + 2.0)[0] + 1 if not solid_core else np.array([], int)      # gaps between rings
+        now = []
+        for a, b in zip(np.r_[0, cut], np.r_[cut, len(lo)]):
+            u, v = 0.05 if solid_core else max(lo[a], 0.05), top[b - 1]
+            q = next((q for q in last if q[1] == k and abs(q[2] - u) < 0.05 and abs(q[3] - v) < 0.05), None)      # the same ring goes on
+            if q:
+                q[1], q[2], q[3] = k + 1, min(q[2], u), max(q[3], v)
             else:
-                m.append([0.05 if solid_core else max(lo, 0.05), hi])
-        for lo, hi in m:
-            for q in R:
-                if q[1] == k and abs(q[2] - lo) < 0.05 and abs(q[3] - hi) < 0.05:         # same ring goes on
-                    q[1], q[2], q[3] = k + 1, min(q[2], lo), max(q[3], hi)
-                    break
-            else:
-                R.append([k, k + 1, lo, hi])
+                q = [k, k + 1, u, v]
+                R.append(q)
+            now.append(q)
+        last = now
     vs, fs, n = [], [], 0
     for y0, y1, lo, hi in R:
-        N = 48 if hi < 60 else 180
+        N = 96 if hi < 60 else 180
         t = np.arange(N) * 2 * math.pi / N
         hi /= math.cos(math.pi / N)                                           # the polygon encloses the circle
         vs.append(np.concatenate([np.stack([c[0] + q * np.cos(t), np.full(N, y * dy), c[2] + q * np.sin(t)], 1) for q, y in ((lo, y0), (hi, y0), (hi, y1), (lo, y1))]))

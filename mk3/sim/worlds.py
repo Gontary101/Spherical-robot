@@ -140,30 +140,42 @@ def as_mapped(height, noise=0.010, shift=(0.0, 0.0), cell=0.02, seed=0):
     return h
 
 
-def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.003):
-    """Put a Robot on this terrain: on its tyres, square to the ground, arms on the ground (standing) or stowed."""
+def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.002):
+    """Put a Robot on this terrain: on both tyres, pitched along the slope, arms on the ground (standing) or stowed."""
     import mujoco
     import spec as S
     W, r, c, s = S.WHEEL_Y * 1e-3, S.R_FREE * 1e-3, math.cos(yaw), math.sin(yaw)
-    e = 0.10
-    gx = float(height(x + e * c, y + e * s) - height(x - e * c, y - e * s)) / (2 * e)            # slope ahead, to the left
-    gy = float(height(x - W * s, y + W * c) - height(x + W * s, y - W * c)) / (2 * W)
-    f, l = np.array([c, s, gx]), np.array([-s, c, gy])
-    n = np.cross(f, l)
-    f, n = f / np.linalg.norm(f), n / np.linalg.norm(n)
-    R, q, d = np.column_stack([f, np.cross(n, f), n]), np.zeros(4), robot.d
+    d, e, a = robot.d, 0.30, np.linspace(-math.pi, 0, 91)
+    pitch = -math.atan2(float(height(x + e * c, y + e * s) - height(x - e * c, y - e * s)), 2 * e)
+
+    def pose(roll):
+        """Rotation with this roll, and the height of the axle's middle at which each tyre touches."""
+        cp, sp, cr, sr = math.cos(pitch), math.sin(pitch), math.cos(roll), math.sin(roll)
+        R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ np.array([[cp, 0, sp], [0, 1, 0], [-sp, 0, cp]]) @ np.array([[1, 0, 0], [0, cr, -sr], [0, sr, cr]])
+        z = []
+        for side in (1, -1):
+            u = np.concatenate([R @ np.array([r * np.cos(a), np.full(91, side * o), r * np.sin(a)]) for o in (S.WHEEL_IN * 1e-3 + 0.004, S.CROWN_Y * 1e-3)], 1)
+            z.append(float((height(x + u[0], y + u[1]) - u[2]).max()))
+        return R, z
+    lo, hi = -0.6, 0.6
+    for _ in range(24):                                        # roll until both tyres touch
+        m = 0.5 * (lo + hi)
+        zl, zr = pose(m)[1]
+        lo, hi = (m, hi) if zl > zr else (lo, m)
+    R, z = pose(0.5 * (lo + hi))
+    q = np.zeros(4)
     mujoco.mju_mat2Quat(q, R.ravel())
-    u = np.linspace(-r, r, 61)[None, :] * 0.999
-    P = np.array([[x], [y]]) + 0.0 * u
-    z = -9.0
-    for side in (1, -1):                                       # the tyres' lowest height above this ground
-        a, o = np.linspace(-np.pi, 0, 90), side * W
-        c3 = R[:, [0]] * (r * np.cos(a)) + R[:, [2]] * (r * np.sin(a)) + R[:, [1]] * o
-        z = max(z, float((height(P[0, 0] + c3[0], P[1, 0] + c3[1]) - c3[2]).max()))
-    d.qpos[:3], d.qpos[3:7], d.qvel[:] = [x, y, z + clear], q, 0.0
+    d.qpos[:3], d.qpos[3:7], d.qvel[:] = [x, y, max(z) + clear], q, 0.0
     if standing:
-        a = math.asin((S.R - S.TIP_R - 6) / S.ARM_L)
-        for n_ in ("armF", "armR"):
-            d.qpos[robot.jq[n_]] = math.radians(S.STOW_DEG) + a
+        L, px, tr, st, v = S.ARM_L * 1e-3, S.PIVOT_X * 1e-3, S.TIP_R * 1e-3, math.radians(S.STOW_DEG), np.linspace(-1, 1, 21) * S.TIP_R * 1e-3
+        for n, sx in (("armF", 1), ("armR", -1)):
+            for k in np.arange(math.radians(90), st - math.radians(S.MIN_DEG), 0.004):         # lower the arm until a tip wheel touches
+                g = 9.0
+                for ty in S.TIP_Y:
+                    w = d.qpos[:3] + R @ np.array([sx * (px + L * math.cos(st - k)), sx * ty * 1e-3, L * math.sin(st - k)])
+                    g = min(g, float((w[2] - np.sqrt(tr * tr - v * v) - height(w[0] + c * v, w[1] + s * v)).min()))
+                if g < 0.003:
+                    break
+            d.qpos[robot.jq[n]] = k
     mujoco.mj_forward(robot.m, d)
     return robot

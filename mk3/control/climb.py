@@ -19,6 +19,23 @@ from wbc import clamp
 ROLL = math.radians(27)                    # contact angle a tyre rolls over without help (an edge of 32 mm)
 
 
+def _over(z, k):
+    """z[i + k/2] - z[i - k/2], as long as z."""
+    p = np.concatenate([np.full(k // 2, z[0]), z, np.full(k - k // 2, z[-1])])
+    return p[k:k + len(z)] - p[:len(z)]
+
+
+def _smooth(z):
+    p = np.concatenate([np.full(3, z[0]), z, np.full(3, z[-1])])
+    return np.convolve(p, np.full(7, 1 / 7), "valid")
+
+
+def _rise(z):
+    """Height change over 40 mm between the means of two samples on either side."""
+    p = np.concatenate([[z[0]], z, [z[-1], z[-1]]])
+    return 0.5 * (p[2:-1] + p[3:] - p[1:-2] - p[:-3])
+
+
 def wrap(a):
     return math.atan2(math.sin(a), math.cos(a))
 
@@ -31,7 +48,7 @@ class Footing:
     YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
-    TIP = 0.010                            # step a tip's wheel rolls over by itself (m)
+    TIP = 0.012                            # step a tip's wheel rolls over by itself (m)
 
     def __init__(self):
         self.reset()
@@ -53,8 +70,8 @@ class Footing:
         pad = np.concatenate([np.full(14, w[0]), w, np.full(14, w[-1])])
         win = np.lib.stride_tricks.sliding_window_view(pad, 29) + self.CAP
         z = win.max(1)                                        # axle height along the line, and its steepest places ahead
-        gap = np.abs(np.diff(z)) / 0.02
-        steep = gap > math.tan(ROLL)
+        gap = np.abs(np.diff(z)) / 0.02                       # (over 40 mm as well: a noisy map is steep everywhere)
+        steep = (gap > math.tan(ROLL)) & (np.abs(_over(z, 2))[:-1] / 0.04 > 0.8 * math.tan(ROLL))
         ahead = (self.XS[:-1] * d > -0.02) & (self.XS[:-1] * d < self.AHEAD - 0.3)
         i = np.flatnonzero(steep & ahead)
         # a steady slope is not an edge
@@ -63,16 +80,18 @@ class Footing:
         self.dist = float(np.abs(self.XS[i]).min()) if len(i) else None
         if self.dist is not None:
             self.edge_yaw = self._square(h, d)
-        for k, (row, (qk, fr)) in enumerate(((h[4:6].max(0), ("qF", True)), (h[6:8].max(0), ("qR", False)))):
+        for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
             x, zb = W.tip_xz(s[qk], fr)
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
             xt = cp * x + sp * zb
-            a = 0.06 + 0.22 * abs(s["v"])
+            a, row = 0.06 + 0.22 * abs(s["v"]), rows.mean(0)
             near = np.abs(self.XS - xt - d * a / 2) < a / 2 + 0.03
-            here = np.abs(self.XS - xt) < 0.035
-            hi, lo = float(row[near].max()), float(row[here].max())
-            self.up[k] = hi - lo > self.TIP or (self.up[k] and hi - lo > 0.6 * self.TIP)
-            self.zt[k] = hi + W.TR + 0.03
+            # a step up in the direction of travel, against the slope around it
+            step = float((d * (_rise(row) - 0.111 * _over(_smooth(row), 18)))[near].max())
+            self.up[k] = step > self.TIP * (0.6 if self.up[k] else 1.0)
+            self.zt[k] = float(rows.max(0)[near].max()) + W.TR + 0.03
+        if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
+            self.up[1 if d > 0 else 0] = False
 
     def _square(self, h, d):
         """Angle between the heading and the normal of the next edge, from where the outer lines meet it."""

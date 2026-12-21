@@ -78,6 +78,9 @@ def route_distance(x, y):
     return best
 
 
+INNER = np.array([(a / 6, b / 6, 1 - (a + b) / 6) for a in range(7) for b in range(7 - a)])                 # points inside a triangle
+
+
 def fallen(coll, D, F, X):
     S = leaf_shapes()
     r = np.random.default_rng(81)
@@ -119,12 +122,13 @@ def fallen(coll, D, F, X):
         k = np.hypot(xy[:, 0], xy[:, 1]) * 2
         h = 0.0009 * k ** 2 if flat else (0.004 + 0.016 * r.random() ** 2) * k ** 2 * (0.6 + 0.4 * np.sin(2 * np.arctan2(xy[:, 1], xy[:, 0]) + a))
         V = np.column_stack([x + q[:, 0], y + q[:, 1], -(nn[0] * q[:, 0] + nn[1] * q[:, 1]) / nn[2] + h])
-        g = [D.hit(float(v[0]), float(v[1]))[0] for v in V]
+        Q = np.concatenate([V, np.einsum("kj,njc->nkc", INNER, V[t]).reshape(-1, 3)])
+        g = [D.hit(float(v[0]), float(v[1]))[0] for v in Q]
         if any(w is None or abs(w - z) > 0.03 for w in g):
             continue                                         # would hang over an edge
-        lift = max(w - v for w, v in zip(g, V[:, 2]))
+        lift = max(w - v for w, v in zip(g, Q[:, 2]))
         V[:, 2] += max(lift, z) + 0.0003
-        if flat and (V[:, 2] - np.array(g)).max() > 0.004:
+        if flat and (V[:, 2] - np.array(g[:len(V)])).max() > 0.004:
             continue
         b.raw(V, t, m, uv, None, float(np.clip(r.normal(0, 0.6), -1.3, 1.3)), uvoff=False)
         used.setdefault(c, []).append((x, y, size))

@@ -11,7 +11,7 @@ A shot:
           orbit  {az, el, dist, off}                    or a camera that travels with the robot (degrees, metres)
           aim    "robot" | [x, y, z] | keys,  off [dx, dy, dz],  lag (s, smoothing of the aim),  frame [u, v] (where the aim sits in
                  the picture, -1 ... 1)
-          lens (mm, 36 mm sensor), fstop, focus ("robot" | m), hand (1 = calm operator, 0 = tripod), roll (deg), shutter (0.5 = 180 deg)
+          lens (mm, 36 mm sensor), fstop, focus ("robot" | m), hand (1 = calm operator, 0 = tripod), roll (deg), shutter (0.5 = 180 deg, default 0.3: treads stay readable)
   overlays: [path, goal, points, grid]    explode: number or keys
   title, text, telemetry: [{v, unit, label, digits}], say: true, tags: [{node, at: [x, y], text, sub}], card: {title, text, rows}
 Any number or vector can be keyed over the shot: {"k": [[0, a], [0.5, b], [1, c]]} with u = 0 ... 1, eased in between.

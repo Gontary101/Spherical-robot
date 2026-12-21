@@ -23,8 +23,10 @@ import fcl  # noqa: E402
 import layout as L  # noqa: E402
 
 EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree")]
-GHOST = {}                                                  # kinds whose collision shape may stand off further than 25 mm (foliage)
-GROUNDLIKE = ("street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
+FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
+GHOST = dict(tubplant=130.0, bin=80.0, crate=35.0, desk_=80.0, table_=50.0, armchair=35.0)        # collision shapes that may stand off further than 25 mm: foliage, the mouth
+                                                            # of the bin, the grips of the crate, hollow things on tables (cups, cards)
+GROUNDLIKE = ("earth", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
 
 
 def match(n, p):
@@ -157,7 +159,7 @@ def physics(M, soft):
     from scipy.spatial import cKDTree
     back = []
     ground = ("street", "kerb", "gutter", "pavement", "square", "stair", "ramp", "paving", "patch", "setts", "sett", "pave")
-    A, B = [], []
+    A, B, N = [], [], []
     for i, g in enumerate(G):
         s, c = np.array(g["size"]), P[i]
         if not (-4 < c[0] < 26 and L.CORRIDOR[0] - 0.5 < c[1] < L.CORRIDOR[1] + 0.5) or rad[i] > 4 or (g["name"].startswith(ground) and not g["name"].startswith("stairside")):
@@ -167,36 +169,45 @@ def physics(M, soft):
             a = np.array([s[1] * s[2], s[0] * s[2], s[0] * s[1]])
             ax = r.choice(3, m, p=a / a.sum())
             q = r.uniform(-1, 1, (m, 3)) * s
-            q[np.arange(m), ax] = np.where(r.random(m) < 0.5, -1, 1) * s[ax]
+            e = np.where(r.random(m) < 0.5, -1.0, 1.0)
+            q[np.arange(m), ax] = e * s[ax]
+            nn = np.zeros((m, 3))
+            nn[np.arange(m), ax] = e
         elif T[i] == "cylinder":
             th, top = r.uniform(0, 2 * np.pi, m), r.random(m) < s[0] / (s[0] + 2 * s[1])
             rr = np.where(top, s[0] * np.sqrt(r.random(m)), s[0])
-            q = np.stack([rr * np.cos(th), rr * np.sin(th), np.where(top, np.where(r.random(m) < 0.5, -1, 1) * s[1], r.uniform(-1, 1, m) * s[1])], 1)
+            e = np.where(r.random(m) < 0.5, -1.0, 1.0)
+            q = np.stack([rr * np.cos(th), rr * np.sin(th), np.where(top, e * s[1], r.uniform(-1, 1, m) * s[1])], 1)
+            nn = np.where(top[:, None], np.stack([0 * e, 0 * e, e], 1), np.stack([np.cos(th), np.sin(th), 0 * th], 1))
         elif T[i] == "capsule":
             u = r.normal(0, 1, (m, 3))
-            q = u / np.linalg.norm(u, axis=1)[:, None] * s[0] + np.stack([0 * u[:, 0], 0 * u[:, 0], np.where(u[:, 2] > 0, 1, -1) * r.uniform(0, 1, m) * s[1]], 1)
+            nn = u / np.linalg.norm(u, axis=1)[:, None]
+            q = nn * s[0] + np.stack([0 * u[:, 0], 0 * u[:, 0], np.where(u[:, 2] > 0, 1, -1) * r.uniform(0, 1, m) * s[1]], 1)
         else:
             u = r.normal(0, 1, (m, 3))
-            q = u / np.linalg.norm(u, axis=1)[:, None] * s[0]
+            nn = u / np.linalg.norm(u, axis=1)[:, None]
+            q = nn * s[0]
         A.append(q @ R[i].T + c)
+        N.append(nn @ R[i].T)
         B.append(np.full(m, i))
-    A, B = np.concatenate(A), np.concatenate(B)
-    free = (sdf(A) > -4e-4) & (A[:, 2] > L.ground(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 1.6)
+    A, B, N = np.concatenate(A), np.concatenate(B), np.concatenate(N)
+    under = (N[:, 2] < -0.9) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 0.08)                               # undersides that nothing can reach
+    free = ~under & (sdf(A + 0.002 * N) > 0.0015) & (A[:, 2] > L.ground(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 1.6)
     A, B = A[free], B[free]
     F = []
     for n, (v, f) in M.items():
-        if n in soft or n.startswith(("house", "park", "ceiling")):
+        if n in soft or n.startswith(("house", "park", "ceiling", "earth")) or n in FLOOR:
             continue
-        t = v[f]
+        t = v[f].astype(np.float32)
         c = t.mean(1)
         k = (c[:, 1] > L.CORRIDOR[0] - 1) & (c[:, 1] < L.CORRIDOR[1] + 1) & (c[:, 0] > -5) & (c[:, 0] < 27) & (c[:, 2] < 3.2)
         k |= (t.max(1) - t.min(1)).max(1) > 0.8
         F.append(t[k])
     F = np.concatenate(F)
     a = np.linalg.norm(np.cross(F[:, 1] - F[:, 0], F[:, 2] - F[:, 0]), axis=1) / 2
-    own = np.repeat(np.arange(len(F)), np.clip(np.ceil(a / 1.0e-4), 1, 60000).astype(int))                 # one sample per square centimetre
-    S = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(own)), F[own])
-    tree = cKDTree(S)
+    own = np.repeat(np.arange(len(F)), np.clip(np.ceil(a / 2.0e-4), 1, 30000).astype(int))                 # one sample per two square centimetres
+    S = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(own)).astype(np.float32), F[own])
+    tree = cKDTree(S, balanced_tree=False)
     _, j = tree.query(A, k=12)
     best = np.full(len(A), 9.0)
     for q in range(j.shape[1]):
@@ -238,6 +249,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
     print(f"2 support   {len(S)} standing, hanging or lying objects, largest gap {1e3 * S[0][0]:.2f} mm, {len(loose)} above 1 mm")
     for g, n in loose:
         print(f"    {n}: {1e3 * g:.1f} mm")
+    sys.stdout.flush()
     print("3 physics   visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
     out = 0
     rows, back = physics(M, soft)
@@ -249,7 +261,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
     print("4 invisible obstacles   free collision surface against the visible one, mm")
     ghost = 0
     for n, p99, mx, k, at in sorted(back, key=lambda q: -q[1]):
-        flag = p99 > GHOST.get(n, 25.0)
+        flag = p99 > next((v for k, v in GHOST.items() if n.startswith(k) or (k == "table_" and n.startswith("table") and "_" in n)), 25.0)
         ghost += flag
         if p99 > 5:
             print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")

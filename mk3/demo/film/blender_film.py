@@ -30,7 +30,7 @@ ROBOT = os.path.join(HERE, "..", "..", "out")
 RAW = os.path.join(FS.OUT, "raw")
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
-Q = dict(final=dict(w=1600, h=900, spp=20, noise=.03, plate_spp=96, full=dict(w=1280, h=720, spp=9)),
+Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=96, full=dict(w=1280, h=720, spp=7)),
          draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=8)),
          best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40)))
 
@@ -176,6 +176,7 @@ class Actors:
     def __init__(self, F, s, studio):
         self.F, self.s, self.r, self.dynamic = F, s, FS.shot_rec(s), []
         self.col = collection("film_actors"); self.studio = studio
+        self.rigid = [*self.r["B"], *self.r["D"]]                # finish.py finds the pose of a pixel's body by this number
         self.k = np.arange(-SUB, (s["n"] + 1) * SUB + 1) / SUB   # film frame of each key; Blender frame = film frame
         self.t = FS.rec_time(F, s, self.k)
         self.robot(); self.clutter()
@@ -194,6 +195,7 @@ class Actors:
         for name, o in self.parts.items():
             d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and name[-3:-1] in ("_F", "_R") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
             o.matrix_basis = Matrix.Translation(-h) @ o.matrix_basis; o["rest"] = tuple(o.location)
+            o.pass_index = 1 + self.rigid.index(b) if b in self.rigid and self.s.get("explode") is None else 0
             if self.s.get("explode") is not None:
                 X = [float(FS.val(self.s["explode"], min(1, max(0, k / max(1, self.s["n"] - 1))))) for k in range(-1, self.s["n"] + 2)]
                 off = np.array([FS.explode_offset(d, x) for x in X]) + np.array(o.location); add = channels(o)
@@ -207,7 +209,9 @@ class Actors:
             if o is None: print("no object for body", b); continue
             loc, q = self.body_track(P); moves = np.abs(loc - loc[0]).max() > 5e-4 or np.abs(np.abs((q * q[0]).sum(1)) - 1).max() > 1e-6
             key_pose(o, self.k, loc, q) if moves else self._rest(o, loc[0], q[0])
-            if moves: self.moved += [o]; self.dynamic += [c for c in [o, *o.children_recursive] if c.type == "MESH"]
+            if moves:
+                self.moved += [o]; L = [c for c in [o, *o.children_recursive] if c.type == "MESH"]; self.dynamic += L
+                for c in L: c.pass_index = 1 + self.rigid.index(b)
 
     @staticmethod
     def _rest(o, p, q):
@@ -339,6 +343,7 @@ def tag_dynamic(ob):
         m = sl.material
         if m is None or m.get("dyn"): continue
         m["dyn"] = 1; N = m.node_tree.nodes; a = N.new("ShaderNodeOutputAOV"); a.aov_name = "dyn"; a.inputs["Value"].default_value = 1.0
+        a = N.new("ShaderNodeOutputAOV"); a.aov_name = "bid"; i = N.new("ShaderNodeObjectInfo"); m.node_tree.links.new(i.outputs["Object Index"], a.inputs["Value"])
 
 
 def setup(q, threads):
@@ -354,7 +359,8 @@ def setup(q, threads):
     for ob in S.objects:                                            # deformation blur with one step; static things need none
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
     vl = S.view_layers[0]; vl.use_pass_z = True
-    if "dyn" not in [a.name for a in vl.aovs]: a = vl.aovs.add(); a.name, a.type = "dyn", "VALUE"
+    for n in ("dyn", "bid"):                                    # coverage of moving things, number of their rigid body
+        if n not in [a.name for a in vl.aovs]: a = vl.aovs.add(); a.name, a.type = n, "VALUE"
     im = S.render.image_settings; im.media_type = "MULTI_LAYER_IMAGE"; im.file_format = "OPEN_EXR_MULTILAYER"; im.color_depth = "16"; im.exr_codec = "ZIP"
     S.render.use_compositing = False; S.render.use_sequencer = False; S.render.resolution_percentage = 100
     S.render.resolution_x, S.render.resolution_y = q["w"], q["h"]
@@ -366,7 +372,7 @@ def setup(q, threads):
 def key_camera(F, s, S):
     co = S.camera; cam = co.data; cam.sensor_width = 36; cam.clip_start, cam.clip_end = .02, 500; k = np.arange(-2, 2 * s["n"] + 3) / 2
     C = [FS.camera(F, s, x) for x in k]; key_pose(co, k, np.array([c["pos"] for c in C]), np.array([Matrix(c["R"].tolist()).to_quaternion()[:] for c in C])); cam.dof.use_dof = True; cam.dof.aperture_blades = 7; cam.dof.aperture_rotation = .3
-    S.render.motion_blur_shutter = s["camera"].get("shutter", .5)
+    S.render.motion_blur_shutter = s["camera"].get("shutter", .3)
     return C
 
 

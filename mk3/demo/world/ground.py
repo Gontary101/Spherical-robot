@@ -369,7 +369,7 @@ def slab(b, s, mat, src, flip=False, r=0.0028):
     b.raw(top @ R.T + c, np.array([[0, 1, 2, 3]]), mat, uv(top), np.tile(R[:, 2], (4, 1)), s["tint"], uvoff=False)
     w = out @ R.T + c
     low = w.copy()
-    zb = bed(w[:, 0], w[:, 1]) + L.Z1 * (s["z"] < 0.6) + L.Z2 * (s["z"] >= 0.6) + 0.0012
+    zb = bed(w[:, 0], w[:, 1]) + L.Z1 * (s["z"] < 0.6) + L.Z2 * (s["z"] >= 0.6) + 0.0030
     low[:, 2] = np.minimum(zb, w[:, 2] - 0.002)
     wt = top @ R.T + c
     for i in range(4):
@@ -574,6 +574,13 @@ def drain(coll):
     b.obj("drain", coll)
 
 
+def earth(coll):
+    """Dark soil under everything: what one sees through an open joint."""
+    b = MB(51)
+    b.quad([(-60, -70, -0.62), (60, -70, -0.62), (60, 70, -0.62), (-60, 70, -0.62)], "pit")
+    b.obj("earth", coll)
+
+
 def build(coll):
-    for f in (street, kerbs, setts, paving, steps, ramp, walls, drain):
+    for f in (earth, street, kerbs, setts, paving, steps, ramp, walls, drain):
         f(coll)

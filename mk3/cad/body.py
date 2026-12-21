@@ -114,7 +114,7 @@ def side_plate():
     w += [window(m * 222, -82, 36, 40, 8) for m in (1, -1)] + [window(-X_CAM, Z_KNOB, 9.0, 21.0, 2.0)]        # strike of the rear drawer's latch
     w += [foot(a, .12) for a in SEAM_FEET]
     for m in (1, -1):
-        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, -66)) + arc(5, 0, 360, 12, (135, -66)) + arc(5, 0, 360, 12, (125, -53)) + arc(5, 0, 360, 12, (94, -53))]), YP - 1, YO + 1))
+        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, -66)) + arc(5, 0, 360, 12, (135, -66)) + arc(5, 0, 360, 12, (125, -57)) + arc(5, 0, 360, 12, (94, -57))]), YP - 1, YO + 1))
     return solid(s.cut(*w).clean())
 
 
@@ -258,7 +258,7 @@ def packs(k):
 RING = (66.0, 127.6)                   # inner and outer radius of the cover
 YT = (YO, YO + 2.0)                    # printed tray: floor and pockets for the boards
 Y_RING = 102.0
-POSTS = (90.0, -90.0, 20.0, -20.0, 160.0, -160.0)
+POSTS = (90.0, -90.0, 23.0, -23.0, 157.0, -157.0)
 STOP_HEAD = (86.8, 14.9)               # M8 head of the front arm's upper stop on the plate: the tray has a hole, the box above it stands on feet
 
 SPEC.update({
@@ -283,7 +283,7 @@ SPEC.update({
 })
 # name: angle, inner radius, tangential width, radial height, y0, y1, look, mass; y0 = YO: stands on the plate through a window of the tray (heat)
 RING_L = {
-    "contactor": (180, 70, 81, 37, YO, 98, "motor_black", 0.198),
+    "contactor": (180, 81, 81, 37, YO, 98, "motor_black", 0.198),
     "wago_plus": (0, 79, 36.7, 21.1, 71, 91.2, "orange", 0.0143), "wago_minus": (0, 101.2, 36.7, 21.1, 71, 91.2, "nylon_light", 0.0143),
     "rc_relay": (65, 70, 25.4, 34.3, 67, 90, "pcb", 0.017), "relay_pre": (90, 70, 25.4, 30.5, 67, 90, "pcb", 0.016), "relay_coil": (115, 70, 25.4, 30.5, 67, 90, "pcb", 0.016),
     "dc_fuse": (42, 82, 9, 36, 67, 88, "polycarb", 0.015), "bus_cap": (-68, 73, 41, 22, 67, 89, "nylon", 0.022), "precharge": (-113, 71, 49.1, 28, YO, 79.8, "alu", 0.045),
@@ -352,7 +352,7 @@ def rings(k):
             g = blk(*it[:6])
             if n == "contactor":
                 a, ri, w, h, y0, y1 = it[:6]                         # body 63 long, two M6 studs at its upper end
-                g = box(-ri - h, -ri, y0, y1, -40.5, 22.5).fuse(*[cyl(3.0, (x, (y0 + y1) / 2, 22), (x, (y0 + y1) / 2, 40.5)) for x in (-88.5 - 10.5, -88.5 + 10.5)])
+                g = box(-ri - h, -ri, y0, y1, -40.5, 22.5).fuse(*[cyl(3.0, (x, (y0 + y1) / 2, 22), (x, (y0 + y1) / 2, 40.5)) for x in (-99.5 - 10.5, -99.5 + 10.5)])
             elif n in ("precharge", "brake_res"):
                 g = resistor(it)
             elif n == "bus_cap":
@@ -366,7 +366,7 @@ def rings(k):
             p, n = (Vector(x, 85.0, z), Vector(0, -1, 0)) if side == "L" else (Vector(-x, -85.0, z), Vector(0, 1, 0))
             k.screw(f"ring_screw_{side}{i}", 3, p.toTuple(), n.toTuple(), [f"ring_cover_{side}", f"ring_tray_{side}", f"plate_{side}"], cbore=True, L=25, tool_len=120, step="B7 power rings")
     for i, d in enumerate((17.0, 29.7)):
-        k.screw(f"contactor_screw{i}", 4, (-88.5, YP, -40.5 + d), (0, 1, 0), ["plate_L", "contactor"], head="FHCS", max_engage=5.75, L=10, step="B4 left ring")
+        k.screw(f"contactor_screw{i}", 4, (-99.5, YP, -40.5 + d), (0, 1, 0), ["plate_L", "contactor"], head="FHCS", max_engage=5.75, L=10, step="B0 contactor on the plate, on the bench")
     a = RING_L["precharge"][0]
     for n, f, pl in (("precharge", lambda x, z: (x, z), "L"), ("brake_res", lambda x, z: (-x, z), "R")):
         for i, q in enumerate((1, -1)):
@@ -417,7 +417,7 @@ DY = 56.0
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.5
 Y_FACE = (-59.0, 33.0)                 # the belt panels leave the strip of the arm open
-X_CAM, Z_KNOB, Y_KNOB = 197.5, -123.5, -20.0
+X_CAM, Z_KNOB, Y_KNOB = 201.0, -122.5, -20.0
 X_LATCH = 232.0                        # outer face of the wall that carries the latch
 Z_PCB = (-156.5, -154.9)
 SPEC.update({
@@ -439,20 +439,22 @@ SPEC.update({
     "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
     "standoff": dict(pn="PEM SOS-M3-18 self-clinching standoff", supplier="PennEngineering", price=0.6, verified=True, source="PEM catalogue: M3, length 18, hex 4.8 / d 5.4"),
 })
-FACE_SCREWS = ((-51.0, -98.5), (26.5, -98.5), (-51.0, -148.0), (26.5, -148.0))
+FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-50.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer
+X_FL = DX[1] + 6.5
+LID_XY = ((11.0, 22.0), (11.0, -22.0), (X_FL, 40.0), (X_FL, -28.0))
 
 
 def drawer(front):
+    """Floor and top edge of the front wall end in 12 mm flanges that carry the face."""
     x0, x1 = DX
     s = box(x0, x1, -DY, DY, DZ[0], DZ[1] - TS).cut(box(x0 + TS, x1 - TS, -DY + TS, DY - TS, DZ[0] + TS, 0))
-    if front:                                                       # tabs for the lid, ports, plug
-        for x in (14, 126):
-            for y in (1, -1):
-                s = s.fuse(box(x, x + 14, min(y * (DY - 11), y * (DY - 1)), max(y * (DY - 11), y * (DY - 1)), DZ[1] - 2 * TS, DZ[1] - TS))
+    s = s.fuse(box(x1 - 1, x1 + 12, -DY, 31, DZ[0], DZ[0] + TS), box(x1 - 1, x1 + 12, -DY, 46 if front else 31, DZ[1] - 2 * TS, DZ[1] - TS))
+    if front:                                                       # tab for the lid, ports, plug
+        s = s.fuse(box(x0 + 1, x0 + 13, -30, 30, DZ[1] - 2 * TS, DZ[1] - TS))
         s = s.cut(box(x1 - 3, x1 + 1, -48.5, 50.5, -173.0, -155.6), box(x1 - 3, x1 + 1, -40, -12, -124, -112))
     else:
         s = s.cut(box(x0 + 30, x1 - 30, -DY - 1, DY + 1, -126, 0))                 # low sides: easy to reach into
-    return solid(s)
+    return solid(s.clean())
 
 
 def drawer_face():
@@ -467,8 +469,11 @@ def drawer_face():
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
     room = box(0, 400, y0, y1, -181, 0)
-    for y, z in FACE_SCREWS:
-        s = s.fuse(cyl(5.0, (DX[1], y, z), (DX[1] + 9.5, y, z)).intersect(room), box(DX[1], DX[1] + 9.5, *((y0, y) if y < 0 else (y, y1)), z - 5, z + 5))
+    for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
+        z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
+        s = s.fuse(box(DX[1] + 1, DX[1] + 12, *((-58, y + 5.5) if y < 0 else (y - 5.5, 32)), z0, z1))
+    s = s.cut(box(DX[1] - 5, DX[1] + 13, -DY - .2, 31.2, DZ[0] - 9, DZ[0] + TS), box(DX[1] - 5, DX[1] + 13, -DY - .2, 47, DZ[1] - 2 * TS, 0))
+    s = max(s.clean().Solids(), key=lambda q: q.Volume())
     return solid(s.intersect(room).clean())
 
 
@@ -479,8 +484,11 @@ def latch():
     return s.fuse(box(X_CAM - 2.0, X_CAM + 2.0, y - 45.0, y + 9, z - 9, z + 9))
 
 
+X_PCB = DX[1] - TS - 1.8               # the ports stay inside the wall: the board goes straight down
+
+
 def j401():
-    x1 = DX[1] - TS - 0.5
+    x1 = X_PCB
     zb, zt = Z_PCB
     s = box(x1 - 80, x1, -50, 50, zb, zt)
     for y0, y1, h, d in ((40, 49.5, 11, 14), (19, 34, 6, 12), (-0.3, 14.6, 15.6, 17), (-17.7, -2, 15.6, 17), (-36.4, -20, 13.5, 21), (-47, -39, 4, 8)):       # DC jack, HDMI, USB x 2, RJ45, USB-C
@@ -499,14 +507,16 @@ def drawers(k):
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
     k.link2("latch_{s}", "drawer_face_{s}", "nut behind the wall")
     k.link2("latch_{s}", "plate_{R}", "cam in the slot")
-    for i, (y, z) in enumerate(FACE_SCREWS):
-        k.screw2(f"face_screw_{{s}}{i}", 3, (x1 - TS, y, z), (1, 0, 0), ["drawer_{s}", "drawer_face_{s}"], end="insert", L=8, tool_len=80, step="D drawers on the bench")
+    for i, (y, up) in enumerate(FACE_SCREWS):
+        z = DZ[1] - TS if up > 0 else DZ[0]
+        k.screw2(f"face_screw_{{s}}{i}", 3, (X_FL, y, z), (0, 0, -up), ["drawer_{s}", "drawer_face_{s}"], end="insert", head="BHCS", L=6, tool_len=80, step="D drawers on the bench")
     # ---- computer drawer
-    k.add("drawer_lid", box(x0, x1 - TS - .1, -DY, DY, DZ[1] - TS, DZ[1]).fuse(box(x1 - TS - .2, x1, -DY, DY, DZ[1] - .01, DZ[1])), rho="al")
-    for i, (x, y) in enumerate(((21, 50.5), (21, -50.5), (133, 50.5), (133, -50.5))):
+    lid = box(x0, x1 + 12, -DY, DY, DZ[1] - TS, DZ[1]).cut(box(x1 + .5, x1 + 13, 46, 60, -100, 0), *[cyl(3.6, (X_FL, y, -100), (X_FL, y, -80)) for y, up in FACE_SCREWS if up > 0])
+    k.add("drawer_lid", solid(lid), rho="al")
+    for i, (x, y) in enumerate(LID_XY):
         k.screw(f"lid_screw{i}", 3, (x, y, DZ[1]), (0, 0, -1), ["drawer_lid", "drawer_F"], end="pem", head="BHCS", L=5, step="D drawers on the bench")
     k.add("j401", j401(), render="pcb", mass=0.115, kind="cots")
-    xb = x1 - TS - 0.5 - 80
+    xb = X_PCB - 80
     k.add("orin_nx", box(xb + 1.5, xb + 46.5, -34.8, 34.8, Z_PCB[0] - 9.0, Z_PCB[0] - 5.2), render="motor_black", mass=0.028, kind="cots")
     k.link("orin_nx", "j401", "SO-DIMM socket, two clips")
     k.add("heat_block", box(xb + 4, xb + 44, -22.5, 22.5, fl, fl + 8), render="alu", rho="al")
@@ -524,11 +534,11 @@ def drawers(k):
         k.link(f"can_tray{i}", "drawer_F", "structural acrylic")
         k.add(f"can_if{i}", m(box(8.0, 58.8, 50.8, 52.4, fl + 2, fl + 33.6).fuse(box(11, 27, 39, 50.9, fl + 10, fl + 26), box(46, 56, 42, 50.9, fl + 10, fl + 26))), key="can_if", render="pcb", mass=0.014, kind="cots")
         k.link(f"can_if{i}", f"can_tray{i}", "snap pocket")
-    k.add("imu", box(16, 42, -18, 18, fl, fl + 9), render="motor_black", mass=0.0115, kind="cots")
+    k.add("imu", box(20, 46, -18, 18, fl, fl + 9), render="motor_black", mass=0.0115, kind="cots")
     k.link("imu", "drawer_F", "bonded with structural acrylic")
-    k.add("router", box(10, 93, -37, 37, DZ[1] - TS - 26, DZ[1] - TS - 1), render="motor_black", mass=0.130, kind="cots")
+    k.add("router", box(19, 102, -37, 37, DZ[1] - TS - 26, DZ[1] - TS - 1), render="motor_black", mass=0.130, kind="cots")
     k.link("router", "drawer_lid", "reclosable tape, 1 mm")
-    k.add("lte_ant", box(X_LATCH - 3.6, X_LATCH - 3.0, -52, 28, -109, -94), render="brass", mass=0.003, kind="cots")
+    k.add("lte_ant", box(X_LATCH - 3.6, X_LATCH - 3.0, -52, 28, -107.5, -92.5), render="brass", mass=0.003, kind="cots")
     k.link("lte_ant", "drawer_face_F", "self-adhesive")
     k.add("main_plug", box(x1 - 14, x1 + 9, -39.5, -12.5, -123.5, -112.5).fuse(box(x1, x1 + 1.2, -42, -10, -126, -110)), render="nylon", mass=0.012, kind="cots")
     k.link("main_plug", "drawer_F", "snap-in")
@@ -575,7 +585,7 @@ def foam(half):
     c.append(prism(pack_outline(-1.5, True), 60, YO + 11.5))
     if half < 0:                                                    # battery connector in its pocket, open to the hand; channels of the leads
         c += [sbs_box(-42.8, 42.8, 18.3, Y_SBS, 200), sbs_box(-34, 34, 29.0, Y_SBS + 14, 200), sbs_box(42, 120, 18.3, 60, 200)]
-        c += [slot(q, R, 8.0, Y_LEAD - 4, 200) for q, R in lead_paths()[2:]]
+        c += [slot(q, R, 8.0, Y_LEAD - 4, 200) for q, R in lead_paths()]
     return solid(s.cut(*c).clean())
 
 
@@ -722,7 +732,7 @@ def mast(k):
     k.link("mast_cap", "lidar_bracket", "two strips of foam tape")
     for t, sg in (("F", 1), ("R", -1)):
         for i, (y, zz) in enumerate(FLANGE):
-            k.screw(f"bay_screw_{t}{i}", 4, (sg * 69.5, sg * y, zz), (-sg, 0, 0), [f"bay_{t}", f"bulkhead_{t}", "mast_box"], end="pem", head="BHCS", tool_len=48, step="B8 mast and bays")
+            k.screw(f"bay_screw_{t}{i}", 4, (sg * 69.5, sg * y, zz), (-sg, 0, 0), [f"bay_{t}", f"bulkhead_{t}", "mast_box"], end="pem", head="BHCS", tool_len=100, step="B8 mast and bays")
 
 
 # ------------------------------------------------------------------------------------------------ centre bays before and behind the mast
@@ -733,7 +743,7 @@ _u = Vector(RIM[1][0] - RIM[0][0], 0, RIM[1][1] - RIM[0][1]).normalized()
 _n = Vector(-_u.z, 0, _u.x)            # out of the console
 at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
-S_ESTOP, S_SOCK = 38.0, 72.5
+S_ESTOP, S_SOCK = 42.0, 76.0
 SPEC.update({
     "bay": dict(PRINT, price=58.0, qty_note="front and rear equal, the front one with two openings for the harness"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
@@ -758,6 +768,7 @@ def bay(front):
     s = extrude_xz(p, -YW, YW).cut(extrude_xz(q, -YW + t, YW - t))
     for y, z in FLANGE:
         s = s.fuse(cyl(6.0, (BAY[0], y, z), (69.5, y, z)).intersect(box(0, 200, -YW, YW, 0, 200)))
+        s = s.cut(cyl(4.6, (110, y, z), (140, y, z)))                # for the key; behind the belt panel
     for d in LID_SCREWS:
         c = at(d)
         s = s.fuse(cyl(4.4, c - _n * 10, c).fuse(cyl(4.4, c - _n * 10 + _u * (-6 if d < 50 else 6), c + _u * (-6 if d < 50 else 6))).intersect(extrude_xz(p, -YW, YW)))
@@ -801,7 +812,7 @@ def bays(k):
         s = s.cut(cyl(12.0, q - _n * 5, q + _n * 9))
     k.add("console_lid", solid(s.clean()), render="nylon", rho="pa12")
     for i, d in enumerate(LID_SCREWS):
-        k.screw(f"lid_screw_top{i}", 3, (at(d, 3.0)).toTuple(), (_n * -1).toTuple(), ["console_lid", "bay_F"], end="insert", head="BHCS", L=8, step="B8 mast and bays", tool_len=60)
+        k.screw(f"console_screw{i}", 3, (at(d, 3.0)).toTuple(), (_n * -1).toTuple(), ["console_lid", "bay_F"], end="insert", head="BHCS", L=8, step="B8 mast and bays", tool_len=60)
     e = cyl(14.5, c + _n * 14, c + _n * 28).fuse(cyl(10.5, c + _n * 3, c + _n * 14.1), cyl(8.0, c - _n * 27.8, c + _n * 3.1), cyl(10.0, c - _n * 6, c - _n * .01))
     k.add("estop", solid(e.clean()), render="red", mass=0.022, kind="cots")
     k.link("estop", "console_lid", "ring nut")
@@ -881,7 +892,7 @@ def belt_panel():
     y0, y1 = Y_PAN
     t = 2.0
     s = slab(panel_room(), y0, y1).cut(slab(panel_room(t), y0 + t, y1 - t))
-    s = s.cut(box(0, S.PIVOT_X + 48, y0 + t, y1 - t, -200, 66 + t + 2), cyl(66.0, (S.PIVOT_X, y0 + t, 0), (S.PIVOT_X, y1 - t, 0)))       # open toward the actuator
+    s = s.cut(box(0, BAY[1] + 6, y0 - 1, y1 + 1, -200, 100), box(0, S.PIVOT_X + 48, y0 + t, y1 - t, -200, 66 + t + 2), cyl(66.0, (S.PIVOT_X, y0 + t, 0), (S.PIVOT_X, y1 - t, 0)))       # open toward the actuator
     a, r, y = CAM
     pocket = cam_box(2.2, dy=0.0).cut(cam_box(.25, r - 1, 300))
     pocket = pocket.cut(*[rot_y(box(200, r + .3, -100, 100, *q), -a) for q in ((34, 60), (-60, -34))])
@@ -1042,7 +1053,7 @@ def cables(k):
     # LiDAR: loop between the moving plug and a clip on the wall of the mast box; it opens by 60 mm when the mast goes up
     xp, xc, yc, zb = 49.0, 6.0, 25.0, 64.5
     r = math.hypot(xp - xc, yc) / 2
-    k.add("lidar_cable", cable([(xp, 0, 222.0), (xp, 0, zb), (xc, yc, zb), (xc, yc, 160.0), (88, yc, 160.0), (88, yc, 60.0)], [r - .01, r - .01, 15.0, 15.0], 6.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
+    k.add("lidar_cable", cable([(xp, 0, 222.0), (xp, 0, zb), (xc, yc, zb), (xc, yc, 160.0), (79, yc, 160.0), (79, yc, 60.0)], [r - .01, r - .01, 15.0, 15.0], 6.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
     k.link("lidar_cable", "lidar_plug", "one piece")
     k.add("cable_clip", box(xc - 7, xc + 7, yc - 5, YW - 2, 118, 126).cut(cyl(3.2, (xc, yc, 100), (xc, yc, 140)), box(xc - 2.4, xc + 2.4, 10, yc, 100, 140)), render="nylon", rho="pa12")
     k.link("cable_clip", "mast_box", "structural acrylic")
@@ -1061,7 +1072,7 @@ def build():
 
 
 def _pack(s):
-    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "strips_in", "strips_out", "bms", "pack_fuse", "sbs_pack")]
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "strips_in", "strips_out", "bms", "pack_fuse")]
     return lambda n: n in own or n.startswith(f"pack_m3_{s}")
 
 
@@ -1070,4 +1081,13 @@ def _drawer(t):
     return lambda n: n in own or n.startswith((f"face_screw_{t}",) + (("lid_screw", "j401_screw", "standoff") if t == "F" else ()))
 
 
-UNITS = [("computer drawer", _drawer("F")), ("user drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+def _mast(n):
+    return n in ("mast_box", "guide_block", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
+        n.startswith(("bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
+
+
+def _panel(t):
+    return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"speaker_{t}", "charge_socket" if t == "R" else "power_button") or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
+
+
+UNITS = [("left plate with contactor", lambda n: n in ("plate_L", "contactor", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer drawer", _drawer("F")), ("user drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

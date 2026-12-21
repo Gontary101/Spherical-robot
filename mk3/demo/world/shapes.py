@@ -14,7 +14,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOL = dict(table=0.006, chair=0.006)
+TOL = dict(table=0.006, chair=0.006, armchair=0.018, coffeetable=0.014)
 STEEL = dict(chair=lambda e: e[0] > 0.0095 or e[0] < 0.0075, table=lambda e: not (0.017 < e[0] < 0.019))
 
 
@@ -248,10 +248,7 @@ def main():
     S["chair"] = fit("chair", *U["chair"])
     v, f = U["bench"]
     S["bench"] = cells(v, f, (None, [-1.3, -1.035, -0.93, -0.66, 0.66, 0.93, 1.035, 1.3], np.linspace(0, v[:, 2].max(), 8)))
-    v, f = U["armchair"]
-    S["armchair"] = cells(v, f, (None, [-0.6, -0.30, 0.30, 0.6], np.linspace(0, v[:, 2].max(), 9)))
-    v, f = U["coffeetable"]
-    S["coffeetable"] = cells(v, f, (np.linspace(-0.6, 0.6, 5), np.linspace(-0.6, 0.6, 5), [0, 0.12, 0.24, v[:, 2].max() - 0.06, v[:, 2].max()]))
+    S["armchair"], S["coffeetable"] = fit("armchair", *U["armchair"]), fit("coffeetable", *U["coffeetable"])
     a, r = np.linspace(0, math.pi / 2, 5), 0.10           # bicycle stand: the bent tube of units.stand()
     P = [(-0.35, 0, 0)] + [(-0.35 + r - r * math.cos(t), 0, 0.76 - r + r * math.sin(t)) for t in a] + [(0.35 - r + r * math.sin(t), 0, 0.76 - r + r * math.cos(t)) for t in a] + [(0.35, 0, 0)]
     S["stand"] = bars(P, 0.024)
@@ -298,8 +295,8 @@ def main():
     for k, zp in (("tubplant", 0.53), ("tubplant_b", 0.34)):
         v, _ = U[k]
         S[k] = discs(k, v, np.linspace(0, zp, 9 if k == "tubplant" else 6))
-        w = v[v[:, 2] > zp]                                 # foliage: a box round it, so that nothing drives through the leaves
-        S[k].append(["box", ((w.min(0) + w.max(0)) / 2).round(5).tolist(), ((w.max(0) - w.min(0)) / 2).round(5).tolist(), None, 1.0])
+        (pv, pf), _ = part(*U[k], U[k][0][:, 2] > zp)       # foliage: boxes where there are leaves, so that nothing drives through them
+        S[k] += cells(pv, pf, [np.linspace(pv[:, i].min(), pv[:, i].max(), n) for i, n in enumerate((4, 4, 5))])
     v, _ = U["parasol"]
     S["parasol"] = [["box", [0, 0, 0.035], [0.30, 0.30, 0.035], None, 50.0]] + discs("parasol", v, [0.07, 0.08]) + [["cyl", [0, 0, 0.22], [0.0305, 0.145], None, 1.0], ["cyl", [0, 0, 1.13], [0.025, 0.77], None, 1.0]]
     S["parasol"] += [["box", [0, 0, 2.30], [1.365, 1.365, 0.40], None, 1.0]]                              # canopy: above every robot and person

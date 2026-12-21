@@ -484,9 +484,10 @@ class Tracker:
     def near(self, P):
         return near_mask(P, self.tracks)
 
-    def people(self):
-        """Confirmed moving objects: (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen)."""
-        return [(k.id, *k.x, math.sqrt(k.P[0, 0]), math.sqrt(k.P[2, 2]), k.r, self.t - k.seen) for k in self.tracks if k.person]
+    def people(self, all=False):
+        """Confirmed moving objects: (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen). all: also those
+        not yet confirmed. The map leaves them out from the second sighting on, so whoever moves the robot must know of them."""
+        return [(k.id, *k.x, math.sqrt(k.P[0, 0]), math.sqrt(k.P[2, 2]), k.r, self.t - k.seen) for k in self.tracks if k.person or (all and k.hits >= 2)]
 
 
 def near_mask(P, tracks):

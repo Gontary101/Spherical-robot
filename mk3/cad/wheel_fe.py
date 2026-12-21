@@ -87,32 +87,40 @@ class Section:
         B[:, 5, 2::3], B[:, 5, 1::3] = dx[:, 1], -n * N / R
         return B
 
-    def factor(self, fixed, nmax):
+    def factor(self, fixed, nmax, ground=None):
+        """ground = (node mask function, N/mm): soft springs to earth, shared evenly by the picked nodes, for a body that nothing else holds."""
         nd = 3 * len(self.X)
         fx = np.asarray(fixed(self.X[:, 0], self.X[:, 1]))
         fx = np.repeat(fx, 3) if fx.ndim == 1 else fx.ravel()
+        soft = np.zeros(nd)
+        if ground:
+            g = ground[0](self.X[:, 0], self.X[:, 1])
+            soft[np.repeat(g, 3)] = ground[1] / g.sum() / 2
         self.LU = []
         for n in range(nmax + 1):
             K = sum(np.einsum("eki,ekl,elj,e->eij", B, self.D, B, self.q[q][3] * math.pi * (2 if n == 0 else 1), optimize=True) for q in range(3) for B in [self.B(q, n)])
-            K = sp.coo_matrix((K.ravel(), (self.I, self.J)), shape=(nd, nd)).tocsc()
+            K = (sp.coo_matrix((K.ravel(), (self.I, self.J)), shape=(nd, nd)) + sp.diags(soft * (2 if n == 0 else 1))).tocsc()
             fr = np.flatnonzero(~fx & ((np.arange(nd) % 3 != 2) | (n > 0)))
             self.LU.append((fr, sla.splu(K[fr][:, fr].tocsc())))
 
+    def back(self, rhs):
+        """Displacement harmonics for generalized load vectors rhs[n]."""
+        U = np.zeros((len(self.LU), 3 * len(self.X)))
+        for n, (fr, lu) in enumerate(self.LU):
+            U[n, fr] = lu.solve(rhs[n][fr])
+        return U
+
     def solve(self, pick, F, half):
         """F = (outward along the ray theta = 0, along the axle), spread evenly over the picked nodes and |theta| < half (rad)."""
-        pk, nd, U = np.flatnonzero(pick(self.X[:, 0], self.X[:, 1])), 3 * len(self.X), []
-        t = np.linspace(-half, half, 401)
-        w = np.full(401, 1 / 400.0)
+        pk = np.flatnonzero(pick(self.X[:, 0], self.X[:, 1]))
+        t, w = np.linspace(-half, half, 401), np.full(401, 1 / 400.0)
         w[[0, -1]] /= 2
-        for n, (fr, lu) in enumerate(self.LU):
-            f = np.zeros(nd)
-            f[3 * pk] = F[0] * (w * np.cos(t) * np.cos(n * t)).sum() / len(pk)
-            f[3 * pk + 2] = -F[0] * (w * np.sin(t) * np.sin(n * t)).sum() / len(pk)
-            f[3 * pk + 1] = F[1] * (w * np.cos(n * t)).sum() / len(pk)
-            u = np.zeros(nd)
-            u[fr] = lu.solve(f[fr])
-            U.append(u)
-        self.U, self.pk = np.array(U), pk
+        self.rhs = np.zeros((len(self.LU), 3 * len(self.X)))
+        for n in range(len(self.LU)):
+            self.rhs[n, 3 * pk] = F[0] * (w * np.cos(t) * np.cos(n * t)).sum() / len(pk)
+            self.rhs[n, 3 * pk + 2] = -F[0] * (w * np.sin(t) * np.sin(n * t)).sum() / len(pk)
+            self.rhs[n, 3 * pk + 1] = F[1] * (w * np.cos(n * t)).sum() / len(pk)
+        self.U, self.pk = self.back(self.rhs), pk
         return self
 
     def disp(self, th):
@@ -146,6 +154,83 @@ class Section:
                 b = np.einsum("ej,ej->e", self.B(q, n)[e, 0], self.U[n][self.dof[e]]) * math.cos(n * th)
                 s, w = s + (b * self.D[e, 0, 0] / self.cov[e] * v).sum(), w + (v.sum() if n == 0 else 0)
         return s / w
+
+
+class Hemisphere:
+    """The wheel: printed shell, edge ring, rim ring of the disc, white ring and cap as one Section; the ten straps of the disc and the ten of the
+    star as beams between the rim and the (rigid) hub. Loads act at theta = 0, straps at 36 k + off deg with off = 0 (on a strap) or 18 (between)."""
+
+    def __init__(self, W, h=4.5, nmax=40, E_shell=1500.0):
+        self.W, self.E = W, E_shell
+        t = W.T_DISC
+        q = shapely.set_precision(W.profile(), .02)
+        ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
+        cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
+        self.names = ("shell", "edge ring", "rim", "feet", "white ring", "cap")
+        self.m = m = Section([(q, E_shell, .39, None), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33, None), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33, None),
+                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33, None), (ring, E_shell, .39, None), (cap, 2350.0, .37, None)], h)
+        X = m.X
+        self.edge = e = np.flatnonzero((abs(X[:, 0] - W.R_IN) < 1e-6) & (X[:, 1] > W.Y_D - 1e-6) & (X[:, 1] < W.Y_D + t + 1e-6))
+        m.factor(lambda r, y: r < -1, nmax, ((lambda r, y: (abs(r - W.R_IN) < 1e-6) & (y < W.Y_D + t + 1e-6)), 20.0))
+        z = X[e, 1] - W.Y_D - t / 2
+        P = np.zeros((4, 3 * len(X)))                              # rim motion: radial, axial, tangential, rotation d(u_r)/dy
+        P[0, 3 * e], P[1, 3 * e + 1], P[2, 3 * e + 2], P[3, 3 * e] = 1 / len(e), 1 / len(e), 1 / len(e), z / (z @ z)
+        self.P = P
+        half = np.linspace(-.07, .07, 41)
+        self.s = [np.cos(n * half).mean() for n in range(nmax + 1)]
+        self.c = []                                                # rim motion per rim force, for each harmonic
+        for n, (fr, lu) in enumerate(m.LU):
+            u = np.zeros((3 * len(X), 4))
+            u[fr] = lu.solve(P[:, fr].T * self.s[n])
+            self.c.append(P @ u)
+
+    def straps(self):
+        """(name, stiffness on the rim's four motions, matrix to (axial, transverse, slope), L, A, thickness, Euler load)."""
+        W, out = self.W, []
+        for name, t, w, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.W_ST, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.W_STAR, (48.0, W.Y_HUB + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
+            r1, y1 = W.R_IN + dr, W.Y_D + W.T_DISC / 2 + dy
+            L = math.hypot(r1 - r0, y1 - y0)
+            c, s = (r1 - r0) / L, -(y1 - y0) / L
+            A, EI, EJ = w * t, 69e3 * w * t ** 3 / 12, 69e3 * t * w ** 3 / 12
+            u = np.array([[1, 0, 0, dy], [0, 1, 0, -dr]])                                  # motion of the strap's end
+            T = np.vstack([np.array([c, -s]) @ u, np.array([s, c]) @ u, [0, 0, 0, -1]])
+            K = np.array([[69e3 * A / L, 0, 0], [0, 12 * EI / L ** 3, -6 * EI / L ** 2], [0, -6 * EI / L ** 2, 4 * EI / L]])
+            Q = T.T @ K @ T
+            Q[2, 2] += 12 * EJ / L ** 3
+            out.append((name, Q, T, L, A, t, 4 * math.pi ** 2 * EI / L ** 2, EI))
+        return out
+
+    def load(self, y, F, off=0.0, a=65.0, crown=False):
+        """Force F = (outward, along the axle) N at |y| on the outline, spread over a contact patch of radius a; returns the strap forces and stresses."""
+        W, m = self.W, self.m
+        if crown:
+            m.solve(lambda r, v: (abs(r - W.SEAT) < .01) & (v > 75) & (v < 101.5), F, a / W.SEAT)
+        else:
+            c = math.sqrt(1 - (y / W.RS) ** 2)
+            m.solve(lambda r, v: (abs(np.hypot(r, v) - W.RS) < .35) & (abs(v - y) < a * c), F, a / (W.RS * c))
+        th, N = np.radians(36.0 * np.arange(10) + off), len(m.LU)
+        g = np.array([[[math.cos(n * t), math.cos(n * t), math.sin(n * t), math.cos(n * t)] for t in th] for n in range(N)])      # n, strap, motion
+        u0 = np.einsum("nik,nk->ik", g, m.U @ self.P.T).ravel()
+        C = np.einsum("nik,nkl,njl->ikjl", g, self.c, g).reshape(40, 40)
+        S_ = self.straps()
+        Ks = np.kron(np.eye(10), sum(s[1] for s in S_))
+        u = np.linalg.solve(np.eye(40) + C @ Ks, u0)
+        f = (Ks @ u).reshape(10, 4)
+        m.rhs -= np.einsum("njk,jk,kx,n->nx", g, f, self.P, self.s)
+        m.U = m.back(m.rhs)
+        d = [T @ u.reshape(10, 4).T for _, _, T, *_ in S_]
+        N_ = [69e3 * A / L * x[0] for x, (_, _, _, L, A, *_) in zip(d, S_)]
+        # buckling: the web (struts 1.6 x 10 at 60 deg) is a foundation of about 120 N/mm2 between the two straps; together they can only bow
+        # against the web's shear stiffness E A sin2 cos and their own bending stiffness
+        P_pair = self.E * 1.6 * W.W_STAR * .75 * .5 + S_[0][6] + S_[1][6]
+        pair = np.minimum(N_[0] + N_[1], 0.0)
+        out = dict(pair=P_pair / max(1e-9, -pair.min()))
+        for (name, Q, T, L, A, t, Pe, EI), (ax, w, psi), Nf in zip(S_, d, N_):
+            M = np.maximum(abs(6 * EI / L ** 2 * w - 4 * EI / L * psi), abs(6 * EI / L ** 2 * w - 2 * EI / L * psi)) / np.clip(1 + pair / P_pair, .05, 1)            # both ends, second order
+            out[name] = dict(N=Nf, sigma=abs(Nf) / A + M * t / 2 / (EI / 69e3), buckling=2 * math.sqrt(120 * self.E / 1500.0 * EI) / max(1e-9, -Nf.min()))
+        d = np.array(F) / math.hypot(*F)
+        out["give"] = float((m.disp(0.0)[m.pk][:, :2] @ d).mean())
+        return out
 
 
 if __name__ == "__main__":

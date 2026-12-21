@@ -6,7 +6,9 @@ wheels meet the stones the camera sees: each slab near the route is its own box 
 edges are rounded, furniture has legs, and loose things are free bodies.
 
     geoms()                     [dict(name, type, size, pos, yaw/pitch/roll or quat, mat, solid[, dyn, body, mass, obj])]
-    xml(gs), height(gs)         MuJoCo string for sim.model.build_xml(world=..., floor=False), true ground height (for scoring only)
+    robot_xml(gs, pos=...)      MuJoCo string of robot and world, robot first in qpos: use this one
+    xml(gs), height(gs)         MuJoCo string of the world alone (sim.model.build_xml(world=..., floor=False) puts loose bodies before the
+                                robot in qpos, which Robot.state() does not expect), true ground height (for scoring only)
     dynamic()                   [dict(name, body, obj)] of the movable bodies: record xpos / xquat of `body` and give them to
                                 the Blender object `obj` (its origin and axes are the body frame): location = xpos,
                                 rotation_quaternion = xquat (both w x y z). The door leaf is a hinged body like the others.
@@ -157,7 +159,7 @@ def geoms(loose=False):
     s = math.atan2(C["z1"] - C["z0"], X_SQ - C["x0"])
     ln = (X_SQ - C["x0"]) / math.cos(s)
     for j, (c, d) in enumerate(C["y"]):
-        n = 5
+        n = 10
         for i in range(n):                                # core in slices under the sloping coping
             xa, xb = C["x0"] + g_ + (X_SQ - C["x0"] - g_) * i / n, C["x0"] + g_ + (X_SQ - C["x0"] - g_) * (i + 1) / n
             box(f"stairside{j}{i}", xa, xb, c + g_, d - g_, Z1 - 0.1, C["z0"] + (xa - C["x0"]) * math.tan(s) - h_, "concrete")
@@ -175,7 +177,10 @@ def geoms(loose=False):
             add(f"railfoot{i}{j}", "cylinder", [0.045, 0.003], [x - 0.003 * math.sin(-a), y, za + 0.003 * math.cos(a)], "steel", pitch=a)
     # ---- street furniture
     for i, (x, y) in enumerate(L.BOLLARDS):
-        cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
+        r, h = L.BOLLARD["r"], L.BOLLARD["h"]
+        cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + 0.900, r, "steel_dark")
+        cyl(f"bollard{i}_a", x, y, Z1 + 0.900, Z1 + 0.925, r - 0.004, "steel_dark")
+        cyl(f"bollard{i}_b", x, y, Z1 + 0.925, Z1 + h, r - 0.018, "steel_dark")
     P = L.PLANTER
     for i, (x, y) in enumerate(L.PLANTERS):
         z = L.planter_z(i)
@@ -232,18 +237,24 @@ def geoms(loose=False):
         box(n, xa, xb, c, d, Z2, Z2 + 0.101, "wood")
     box("lobby_c", B["x0"], B["x1"], B["y0"], B["y1"], Z2 + B["h"], Z2 + B["h"] + 0.2, "facade")
     box("lobby_slats", B["x1"] - 0.042, B["x1"], B["y0"] + 0.02, B["y1"] - 2.85, Z2 + 0.02, Z2 + 2.72, "wood")
-    box("lift", B["x1"] - 0.045, B["x1"], 0.76, 1.94, Z2, Z2 + 2.26, "steel")
+    for n, c, d, za, zb, t in (("lift_a", 0.76, 0.85, 0, 2.16, 0.045), ("lift_b", 1.85, 1.94, 0, 2.16, 0.045), ("lift_t", 0.76, 1.94, 2.16, 2.26, 0.045), ("lift_d", 0.85, 1.85, 0, 2.16, 0.018), ("lift_k", 0.55, 0.63, 1.0, 1.22, 0.016)):
+        box(n, B["x1"] - t, B["x1"], c, d, Z2 + za, Z2 + zb, "steel")
     Q = L.SHELF
     box("bookshelf", Q["x0"], Q["x1"], B["y0"] + 0.013, B["y0"] + Q["d"], Z2, Z2 + Q["h"], "wood")
     D = L.DESK
     box("desk_top", D["x0"], D["x1"], D["y0"], D["y1"], Z2 + D["h"] - 0.04, Z2 + D["h"], "wood")
-    box("desk", D["x0"] + 0.015, D["x1"] - 0.015, D["y0"] + 0.015, D["y1"] - 0.015, Z2 + 0.08, Z2 + D["h"] - 0.04, "wood")
+    box("desk_a", D["x0"] + 0.015, D["x0"] + 0.035, D["y0"] + 0.015, D["y1"] - 0.015, Z2 + 0.08, Z2 + D["h"] - 0.04, "wood")                      # front and sides, open behind
+    box("desk_b", D["x0"] + 0.035, D["x1"] - 0.015, D["y0"] + 0.015, D["y0"] + 0.035, Z2 + 0.08, Z2 + D["h"] - 0.04, "wood")
+    box("desk_c", D["x0"] + 0.035, D["x1"] - 0.015, D["y1"] - 0.035, D["y1"] - 0.015, Z2 + 0.08, Z2 + D["h"] - 0.04, "wood")
     box("desk_foot", D["x0"] + 0.045, D["x1"] - 0.02, D["y0"] + 0.045, D["y1"] - 0.045, Z2, Z2 + 0.08, "wood")
     D = L.DOOR_LEAF
     q = _q(yaw=math.radians(D["open"] - 90))
-    w = _turn(q, (D["w"] / 2, 0, D["h"] / 2 + 0.008))
-    add("door_leaf", "box", [D["w"] / 2, D["t"] / 2, D["h"] / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "glass", quat=q, dyn=True, body="door_leaf", obj="door_leaf",
-        mass=D["mass"], kind="door", body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
+    w_, h_, z_ = D["w"], D["h"], 0.008
+    for n, xa, xb, za, zb, t, m in (("door_leaf", 0.0, 0.075, z_, z_ + h_, D["t"], 0.13), ("door_leaf_b", w_ - 0.075, w_, z_, z_ + h_, D["t"], 0.13), ("door_leaf_c", 0.075, w_ - 0.075, z_, z_ + 0.16, D["t"], 0.09),
+                                    ("door_leaf_d", 0.075, w_ - 0.075, z_ + h_ - 0.09, z_ + h_, D["t"], 0.05), ("door_leaf_e", 0.075, w_ - 0.075, z_ + 0.16, z_ + h_ - 0.09, 0.010, 0.60)):       # stiles, rails, pane
+        w = _turn(q, ((xa + xb) / 2, 0, (za + zb) / 2))
+        add(n, "box", [(xb - xa) / 2, t / 2, (zb - za) / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "glass", quat=q, dyn=True, body="door_leaf", obj="door_leaf",
+            mass=D["mass"] * m, kind="door", body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
     for i, z in enumerate(L.HINGES):
         box(f"hinge{i}", X_WALL + 0.14, D["x"] - 0.0123, D["y"] - 0.009, D["y"] + 0.009, Z2 + z - 0.054, Z2 + z + 0.054, "steel")
     A = L.HANDLE
@@ -262,14 +273,16 @@ def _fmt(v, p=5):
     return " ".join(f"{float(c):.{p}f}" for c in v)
 
 
-def xml(G, mu=0.8):
+def xml(G, mu=0.8, part="all"):
+    """part: "all", "fixed" or "loose" (the movable bodies)."""
     out, bodies = [], {}
     for g in G:
         if not g["solid"]:
             continue
         if g.get("dyn"):
-            bodies.setdefault(g["body"], []).append(g)
-        else:
+            if part != "fixed":
+                bodies.setdefault(g["body"], []).append(g)
+        elif part != "loose":
             out.append(f'<geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(g["pos"])}" quat="{_fmt(quat(g), 7)}" '
                        f'friction="{mu} 0.012 0.0006" condim="6"/>')
     for b, S in bodies.items():
@@ -286,11 +299,22 @@ def xml(G, mu=0.8):
         for g in S:
             p = _turn(inv, [u - v for u, v in zip(g["pos"], g0["body_pos"])])
             f = L.FRICTION.get(g0["kind"], 0.5)
-            fr = f'friction="{f} 0.01 0.0015" condim="6"' if ball else f'friction="{f}" condim="3"'
+            fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005"' if ball else f'friction="{f}" condim="3"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
                        f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.004 1" margin="0.0004"/>')
         out.append("</body>")
     return "\n".join(out)
+
+
+def robot_xml(G=None, mu=0.8, **kw):
+    """The whole model: sim.model.build_xml in this world. The robot stays the first body in qpos / qvel, as its state code expects (it reads
+    qpos[0:7]); with xml(G) as `world` the loose things would come before it."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sim"))
+    import model
+    G = G if G is not None else geoms()
+    s = model.build_xml(world=xml(G, mu, "fixed"), floor=False, **kw)
+    i = s.rindex("</worldbody>")
+    return s[:i] + xml(G, mu, "loose") + "\n" + s[i:]
 
 
 def dynamic(G=None):

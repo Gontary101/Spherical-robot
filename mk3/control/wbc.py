@@ -255,7 +255,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -268,6 +268,7 @@ class Ref:
         self.climbing = False             # the arms carry: a spinning wheel says nothing about friction
         self.planted = False              # climbing: the front tip stays where it is and pulls
         self.boost = False                # climbing: use all the friction there may be
+        self.damp = 0.0                   # force with which both tips slow a crown that comes down (N each)
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
 
@@ -281,7 +282,7 @@ class Params:
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
-    d_arm = 3.0
+    d_arm, d_land, v_land, n_min = 3.0, 40.0, 1.2, 8.0     # arm damping, the same above a speed (rad/s) at which it only looks for the ground
     k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
 
@@ -301,6 +302,7 @@ class WBC:
         self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
         self.ft = 0.0
         self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
+        self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], (False, False)
         self.hovering = False
 
     def friction(self, s, vt, dt, frozen=False):
@@ -310,8 +312,10 @@ class WBC:
         of its load. Without a slip the estimate rises quickly while a tyre works near it, slowly otherwise."""
         nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
         left = clamp(0.5 - (R - self.b.zc) / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
+        if self.air[0] != self.air[1]:                         # rocking: one tyre carries
+            left = 0.03 if self.air[0] else 0.97
         self.load = (left * nw, (1 - left) * nw)
-        slipping, busy, mu0 = False, 0.0, self.mu
+        slipping, busy, mu0, use = False, 0.0, self.mu, [0.0, 0.0]
         for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
             vg = vt - s["w"] * y
             self.slip[i] = sl = R * (wi + s["pitch_rate"]) - vg
@@ -319,13 +323,17 @@ class WBC:
                 self.dw[i] += min(dt / 0.012, 1.0) * ((wi - self.wi[i]) / dt - self.dw[i])
             self.wi[i] = wi
             self.push[i] += min(dt / 0.012, 1.0) * ((self.tw[i] - 0.5 * self.b.Iw * self.dw[i]) / R - self.push[i])     # force on the ground
-            use = abs(self.push[i]) / self.load[i]
+            self.t_air[i] = 0.0 if self.air[i] else self.t_air[i] + dt
+            self.held[i] += min(dt / 0.04, 1.0) * (self.push[i] - self.held[i])
+            use[i] = abs(self.push[i]) / self.load[i]
             busy = max(busy, abs(self.tw[i]) / R / self.load[i])
-            slips = abs(sl) > 0.15 + 0.13 * abs(vg) and sl * self.push[i] > 0 and use > max(0.12, 0.35 * abs(self.tw[i]) / R / self.load[i])
+            slips = abs(sl) > 0.15 + 0.13 * abs(vg) and sl * self.push[i] > 0 and use[i] > max(0.12, 0.35 * abs(self.tw[i]) / R / self.load[i])
+            slips = slips and self.held[i] / self.push[i] > 0.6 and self.t_air[i] > 0.08       # it was pushing before (not landing from a hop)
             self.t_slip[i] = max(self.t_slip[i], 0.0) + dt if slips else 0.0
-            if self.t_slip[i] > (0.030 if abs(sl) < 0.5 else 0.016):
+        for i in (0, 1):
+            if self.t_slip[i] > (0.030 if abs(self.slip[i]) < 0.5 else 0.016):
                 slipping = True
-                self.mu += min(clamp(0.95 * use, 0.18, 1.0) - self.mu, 0.0) * min(20.0 * dt, 1.0)
+                self.mu += min(clamp(0.95 * max(use), 0.18, 1.0) - self.mu, 0.0) * min(20.0 * dt, 1.0)      # what the other tyre holds, this ground holds
         self.quiet = 0.0 if slipping else self.quiet + dt
         if self.quiet > 0.15 and busy > 0.8 * self.mu:         # carried near the estimate without slipping: there is more
             self.mu = min(0.95, self.mu + (1.5 if abs(vt) < 0.6 else 0.4) * dt)
@@ -373,6 +381,8 @@ class WBC:
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load)
         f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
+        if r.damp > 0 and lift[0] is None and lift[1] is None:
+            f0[2] = f0[4] = max(r.damp, f0[2])
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
         if r.climbing:                                        # the tyres stay pressed on their edge
             f0[0] = f0[1] = p.press / 2
@@ -410,20 +420,23 @@ class WBC:
         lim = p.v_slip + 0.15 * abs(vt)
         for i in (0, 1):                                      # traction control: a wheel that runs away from the ground is caught
             over = self.slip[i]
-            if abs(over) > lim:
+            if self.air[i] and not self.air[1 - i]:           # in the air: turn with the ground, ready to land
+                tau[i] = clamp(-3.0 * over, -8.0, 8.0)
+            elif abs(over) > lim:
                 tau[i] -= 30.0 * (over - math.copysign(lim, over))
         for k, (q, qd) in enumerate(((s["qF"], s["dF"]), (s["qR"], s["dR"]))):
             a = STOW - q
             grav = -G * b.arm_g * math.cos(a - (th if k == 0 else -th))
             if stand[k]:
                 i = 2 + 2 * k
-                fx, fz = f[i] * F[0, i] + f[i + 1] * F[0, i + 1], f[i] * F[1, i] + f[i + 1] * F[1, i + 1]
+                n = f[i] if r.climbing else max(f[i], p.n_min)                # always enough to find the ground
+                fx, fz = n * F[0, i] + f[i + 1] * F[0, i + 1], n * F[1, i] + f[i + 1] * F[1, i + 1]
                 jx, jz = J[k]
                 tt = -(jx * fx + jz * fz) + grav
                 if r.ride[k] is not None:
                     tt += clamp(p.k_ride * (r.ride[k] - q), -p.t_ride, p.t_ride) - p.d_ride * (qd - r.dq[k])
                 else:
-                    tt -= p.d_arm * qd
+                    tt -= p.d_arm * qd + p.d_land * max(qd - p.v_land, 0.0)      # nothing under it: do not hit the ground hard
                 if q > QMAX - 0.05:
                     tt -= 300 * (q - QMAX + 0.05)
             else:

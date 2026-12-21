@@ -208,7 +208,7 @@ def build(coll):
     # light: three lines of panels in the ceiling
     for i, x in enumerate((21.6, 23.2, 24.9)):
         b = MB(410 + i)
-        b.box((x, -1.2, z + h - 0.02), (0.075, 2.3, 0.0195), "alu", r=0.002)
+        b.box((x, -1.2, z + h - 0.0190), (0.075, 2.3, 0.0195), "alu", r=0.002)
         b.quad([(x - 0.065, -3.45, z + h - 0.0392), (x - 0.065, 1.05, z + h - 0.0392), (x + 0.065, 1.05, z + h - 0.0392), (x + 0.065, -3.45, z + h - 0.0392)], "panel_light")
         b.obj(f"ceiling_light{i}", coll)
         a = bpy.data.lights.new(f"lobby_light{i}", "AREA")
