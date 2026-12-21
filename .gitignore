@@ -48,3 +48,5 @@ mk3/demo/film/node_modules/
 mk3/demo/film/out/
 mk3/demo/rec/
 mk3/out/*.log
+mk3/demo/world/out/
+mk3/demo/world/assets/
