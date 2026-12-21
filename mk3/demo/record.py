@@ -1,0 +1,70 @@
+"""Recorder: samples a MuJoCo run at 60 Hz into the JSON that the film renderer (stage.js) plays.
+
+    rec = Recorder(robot, geoms); each control step: rec.tick(mast=..., say=..., people=[(x, y, z, heading, speed)], path=[[x, y, z]...],
+          goal=(x, y, z), points=Nx3, grid=dict(x0, y0, d, z=2D array)); rec.save(path)
+"""
+import json
+import math
+
+import numpy as np
+
+BODIES = ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR")
+
+
+class Recorder:
+    def __init__(self, robot, geoms=(), hz=60, info=None):
+        self.r, self.hz, self.geoms = robot, hz, list(geoms)
+        self.next = robot.d.time
+        self.t0 = robot.d.time
+        m = robot.m
+        home = robot.home if hasattr(robot, "home") else self._home()
+        self.out = dict(hz=hz, home=home, info=info or {}, bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
+                        say=[], people=[], path=[], points=[], grid=[], goal=[])
+        self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
+        self.n = m.nbody
+
+    def _home(self):
+        import mujoco
+        d = mujoco.MjData(self.r.m)
+        d.qpos[:] = self.r.m.qpos0
+        mujoco.mj_kinematics(self.r.m, d)
+        o = d.xpos[self.r.m.body("base").id].copy()
+        h = {}
+        for b in BODIES:
+            i = mujoco.mj_name2id(self.r.m, mujoco.mjtObj.mjOBJ_BODY, b)
+            if i >= 0:
+                h[b] = [round(float(c), 6) for c in d.xpos[i] - o]
+        return h
+
+    def tick(self, mast=0.0, say=None, people=None, path=None, goal=None, points=None, grid=None, s=None):
+        d = self.r.d
+        if d.time + 1e-9 < self.next:
+            return
+        self.next += 1.0 / self.hz
+        o, k = self.out, len(self.out["t"])
+        o["t"].append(round(d.time - self.t0, 4))
+        for b, L in o["bodies"].items():
+            i = self.r.m.body(b).id
+            L += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
+        s = s or self.r.state()
+        o["mast"].append(round(float(mast), 4))
+        o["tau"].append([round(float(x), 1) for x in self.r.tau])
+        o["v"].append(round(s["v"], 3))
+        o["w"].append(round(float(s.get("w", s.get("yaw_rate", 0.0))), 3))
+        o["pitch"].append(round(math.degrees(s["pitch"]), 2))
+        o["people"].append([[round(float(x), 3) for x in p] for p in people] if people is not None else [])
+        for key, val in dict(say=say, path=path, goal=goal, points=points, grid=grid).items():      # sparse: only when it changes
+            if val is None or (key in ("say", "goal") and val == self.last[key]):
+                continue
+            self.last[key] = val
+            if key in ("path", "points"):
+                val = np.round(np.asarray(val, float), 3).tolist()
+            elif key == "grid":
+                val = dict(x0=round(float(val["x0"]), 3), y0=round(float(val["y0"]), 3), d=val["d"], n=list(np.shape(val["z"])),
+                           z=[None if not np.isfinite(z) else round(float(z), 3) for z in np.ravel(val["z"])])
+            o[key].append([k, val])
+
+    def save(self, path):
+        self.out["geoms"] = self.geoms
+        json.dump(self.out, open(path, "w"), separators=(",", ":"))
+        return len(self.out["t"])
