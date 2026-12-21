@@ -79,7 +79,7 @@ class Odometry:
 
 
 class Sim:
-    N_LIDAR, CAM_W, CAM_H = 6000, 24, 36
+    N_LIDAR, CAM_W, CAM_H = 6000, 48, 72
     physics = True
 
     def __init__(self, world, seed=0, trace=False):

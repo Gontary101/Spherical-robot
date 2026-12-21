@@ -66,6 +66,7 @@ class Body:
         xt, zt = PX + L * math.cos(a0), -(R - TR)
         self.mb = mb + 2 * (ma + t) + (self.M - self.nominal)      # stationary part; a payload counts as body
         self.cz = (mb * zb + 2 * ma * z + 2 * t * zt) / self.mb
+        self.zc = -self.cz * self.mb / self.M                     # centre of mass of the whole robot below the axle
         self.Ib = Ib + mb * zb ** 2 + 2 * (Ia + ma * (x * x + z * z) + t * (xt * xt + zt * zt))
 
 
@@ -190,7 +191,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -200,6 +201,7 @@ class Ref:
         self.pull = 0.0                   # friction the front tip may use to pull (its clutch locks; only while it is planted)
         self.ride = [None, None]          # arm angle at which a standing arm would carry the planned posture
         self.alpha2 = math.nan            # second place where the tyres touch (the notch between two treads)
+        self.climbing = False             # the arms carry: a spinning wheel says nothing about friction
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
 
@@ -212,14 +214,14 @@ class Params:
     mu_t = 0.60                           # friction of the tips the controller counts on
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
+    press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm = 3.0
-    k_ride, d_ride = 700.0, 18.0          # arm stiffness about the planned posture while climbing
+    k_ride, d_ride, t_ride = 500.0, 12.0, 30.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
 
 
 class WBC:
     MU0 = 0.72                            # friction assumed until a slip says otherwise
-    H_COM = 0.28                          # height of the robot's CoM above the ground
 
     def __init__(self, mass=None, params=None):
         self.b = Body(mass)
@@ -235,13 +237,14 @@ class WBC:
         self.t_slip = 0.0
         self.hovering = False
 
-    def friction(self, s, vt, dt):
+    def friction(self, s, vt, dt, frozen=False):
         """Load share of each wheel (side slope, turning) and the friction estimate: what a tyre carried per newton of its
         own load when it broke away; creeps up again afterwards."""
         nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
-        left = clamp(0.5 - self.H_COM / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
+        left = clamp(0.5 - (R - self.b.zc) / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
         self.load = (left * nw, (1 - left) * nw)
         slipping, busy = False, 0.0
+        mu0 = max(self.mu, 0.6)
         for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
             vg = vt - s["w"] * y
             self.slip[i] = R * (wi + s["pitch_rate"]) - vg
@@ -259,15 +262,18 @@ class WBC:
                 self.mu = min(self.mu_top, self.mu + 0.5 * dt)
             else:
                 self.mu += clamp(self.MU0 - self.mu, -0.5 * dt, 0.05 * dt)
+        if frozen:
+            self.mu = mu0
 
     def step(self, s, r, dt):
         """s: state, r: Ref. Returns (wheelL, wheelR, armF, armR) torques."""
         p, b = self.p, self.b
         ca, sa = math.cos(r.alpha), math.sin(r.alpha)
         vt = s["v"] * ca + s["vz"] * sa
-        self.friction(s, vt, dt)
+        self.friction(s, vt, dt, r.climbing)
         e = r.v - vt
-        self.ex = clamp(self.ex + e * dt, -0.15, 0.15)
+        lim = 0.06 if r.climbing else 0.15
+        self.ex = clamp(self.ex + e * dt, -lim, lim)
         at = clamp(r.a + (r.kv or p.kv) * e + p.ki * self.ex, -10.0, 10.0)
         th, thd = s["pitch"], s["pitch_rate"]
         eth = r.th - th
@@ -298,8 +304,11 @@ class WBC:
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load)
         f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
-        w = p.w * np.array([1.0, 1.0, r.w_th])
-        f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, p.reg, f0, b.Iw / R, at)
+        w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
+        if r.climbing:                                        # the tyres stay pressed on their edge
+            f0[0] = f0[1] = p.press / 2
+            reg = p.reg_climb
+        f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, reg, f0, b.Iw / R, at)
         self.f = f
         self.ft = self.mu * (f[0] - f[1] + f[6] - f[7])
         Tw = R * self.ft + b.Iw / R * at
@@ -331,7 +340,7 @@ class WBC:
                 jx, jz = J[k]
                 tt = -(jx * fx + jz * fz) + grav
                 if r.ride[k] is not None:
-                    tt += clamp(p.k_ride * (r.ride[k] - q), -90, 90) - p.d_ride * (qd - r.dq[k])
+                    tt += clamp(p.k_ride * (r.ride[k] - q), -p.t_ride, p.t_ride) - p.d_ride * (qd - r.dq[k])
                 else:
                     tt -= p.d_arm * qd
                 if q > QMAX - 0.05:
@@ -356,11 +365,11 @@ V_TOP = max(v for v in np.arange(3.0, 7.0, 0.05) if motor_limit(v) > 9.0)     # 
 
 class Drive:
     """Speed and heading references for driving on whatever slope the robot stands on."""
-    A_LAT = 0.62 * G * HO / WBC.H_COM     # m/s^2: 62 % of what lifts the inner wheel
     JERK, ALPHA = 60.0, 14.0
 
     def __init__(self, wbc):
         self.c = wbc
+        self.a_lat = 0.65 * G * HO / (R - wbc.b.zc)            # 65 % of what lifts the inner wheel
         self.reset()
 
     def reset(self, s=None):
@@ -379,7 +388,7 @@ class Drive:
     def limits(self):
         a = self.grip()
         w = min(6.0, 9.0 * self.c.mu)
-        lat = min(self.A_LAT, 0.7 * self.c.mu * G)
+        lat = min(self.a_lat, 0.7 * self.c.mu * G)
         return a, w, lat
 
     def slope_from_tips(self, s, dt, ground=(True, True)):

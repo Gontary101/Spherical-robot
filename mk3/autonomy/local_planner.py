@@ -135,6 +135,9 @@ class LocalPlanner:
         """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. line: follow this line (fast.to_line)
         instead of the field. Returns v, w."""
         lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
+        self.room = view.clearance(x0[0], x0[1], x0[2])
+        if self.room < 0.01:                                         # touching something, says the map: whatever is right, slowly
+            lim = (max(lim[0], -0.35), min(lim[1], 0.35), min(lim[2], 1.2))
         self.path = field.path(x0[0], x0[1], x0[2])
         ln = np.zeros(7) if line is None else np.array([1.0, *line], float)
         U = self._candidates(x0, self.path if line is None else (), lim)

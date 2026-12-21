@@ -129,7 +129,8 @@ class Climber:
         self.blocked = False
         self.why = ""
         self.gap = False
-        self.age = 0
+        self.al = 0.0
+        self.f_wheel = 1.0
 
     # ---------------------------------------------------------------- start, planning in the background
     def start(self, s, d, edge_yaw):
@@ -164,6 +165,7 @@ class Climber:
         self._background(x, height)
         pl = self.plan
         r = W.Ref()
+        r.climbing = True
         r.yaw = self.line[2] - clamp(1.5 * y * self.d, -0.12, 0.12)
         if pl is None or not (pl.X0 + 0.02 < x < pl.X0 + (pl.N - 3) * P.H):
             return self._stand(s, r, x, dt, height)
@@ -310,7 +312,9 @@ class Climber:
             v = 0.0
         acc = 3.0 if boost > self.V else 1.2
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
-        self.v += dv
+        now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
+        dv = min(dv, max(now + 0.15 - self.v, -0.02))          # the reference waits for the robot
+        self.v = max(self.v + dv, 0.0)
         if v == 0.0 and self.v < 0.03:
             self.x_hold = x if self.x_hold is None else self.x_hold
             r.v = clamp(3.0 * (self.x_hold - x), -0.1, 0.1)
@@ -318,20 +322,21 @@ class Climber:
             self.x_hold = None
             r.v, r.a = d * self.v, d * dv / dt
         # ---- where the tyres touch
-        a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, x + 0.004 * d, P.at(pl.zw, pl.x0, P.DX, x + 0.004 * d), 0.003)
+        xa, eps = (x + 0.004 * d, 0.003) if self.x_hold is None else (x, 0.006)
+        a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, xa, P.at(pl.zw, pl.x0, P.DX, xa), eps)
         if math.isnan(a2):
             r.alpha = a1
         else:
-            r.alpha, r.alpha2 = (a2, a1) if d > 0 else (a1, a2)
-            if self.x_hold is not None:                        # standing in a notch: along the tread
+            if self.x_hold is None:                            # leaving the notch: only what lies ahead will still be there
+                r.alpha = a2 if d > 0 else a1
+            else:                                              # standing in it: along the tread, both carry
                 r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
         # ---- posture
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
         r.th = -self.phi
-        share = self.f_wheel if hasattr(self, "f_wheel") else 1.0
-        if share > 0.3:
+        if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
-        look = x + (0.012 * d if self.x_hold is None else 0.0)
+        look = x + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
             if not self.on[k]:
@@ -340,6 +345,7 @@ class Climber:
             if not math.isnan(t[0]):
                 r.ride[k], r.tip_alpha[k] = W.STOW - t[0], t[3]
         r.pull = W.Params.mu_t if self.on[0] else 0.0
+        self.al = r.alpha
         r.n0 = 12.0
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r

@@ -91,6 +91,69 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, up, hit, t, step, rmax, gap):
 
 
 @njit(cache=True)
+def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, tile, G, NG):
+    """Fold points into the fine height map (n x n ring buffer cells addressed modulo n): Kalman mean of what agrees within
+    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count)."""
+    n = len(H)
+    i0, j0 = int(np.floor(y0 / cell)), int(np.floor(x0 / cell))
+    for k in range(len(P)):
+        j, i = int(np.floor(P[k, 0] / cell)), int(np.floor(P[k, 1] / cell))
+        if i < i0 or j < j0 or i >= i0 + n or j >= j0 + n:
+            continue
+        i, j, z, r = i % n, j % n, P[k, 2], s2[k]
+        if T_[i, j] < 0:
+            H[i, j], V[i, j], T_[i, j], NG[i, j] = z, r, t, 0
+            continue
+        p = V[i, j] + 1e-6 * min(max((t - T_[i, j]) / 0.1, 0.0), 100.0)
+        d = z - H[i, j]
+        if d * d < 9.0 * (p + r) + 1e-4:
+            K = p / (p + r)
+            H[i, j] += K * d
+            V[i, j] = max((1 - K) * p, 2e-6)
+            T_[i, j] = t
+            NG[i, j] = max(NG[i, j] - 0.5, 0.0)
+        elif NG[i, j] > 0 and abs(z - G[i, j]) < 0.03:
+            G[i, j] += (z - G[i, j]) / (NG[i, j] + 1)
+            NG[i, j] += 1
+            if NG[i, j] >= 3:
+                H[i, j], V[i, j], T_[i, j], NG[i, j] = G[i, j], r / 3, t, 0
+        else:
+            G[i, j], NG[i, j] = z, 1
+
+
+@njit(cache=True)
+def kuwahara(A, out, r):
+    """Edge-preserving smoothing: each cell takes the mean of the most even one of the nine windows that contain it. Ramps that
+    range noise makes of a step become steps again."""
+    n, m = A.shape
+    S = np.zeros((n + 1, m + 1))
+    Q = np.zeros((n + 1, m + 1))
+    for i in range(n):
+        a = b = 0.0
+        for j in range(m):
+            a += A[i, j]
+            b += A[i, j] * A[i, j]
+            S[i + 1, j + 1] = S[i, j + 1] + a
+            Q[i + 1, j + 1] = Q[i, j + 1] + b
+    for i in range(n):
+        for j in range(m):
+            best, val = 1e18, A[i, j]
+            for a in range(3):
+                i0 = i - r + (a * r) // 2
+                i0, i1 = max(i0, 0), min(i0 + r + 1, n)
+                for b in range(3):
+                    j0 = j - r + (b * r) // 2
+                    j0_, j1 = max(j0, 0), min(j0 + r + 1, m)
+                    N = (i1 - i0) * (j1 - j0_)
+                    s = (S[i1, j1] - S[i0, j1] - S[i1, j0_] + S[i0, j0_]) / N
+                    q = (Q[i1, j1] - Q[i0, j1] - Q[i1, j0_] + Q[i0, j0_]) / N - s * s
+                    q += 2e-7 * ((a - 1) ** 2 + (b - 1) ** 2)            # on even ground the centred one
+                    if q < best:
+                        best, val = q, s
+            out[i, j] = val
+
+
+@njit(cache=True)
 def _near(A, x, y, cx, cy, cell, n, out):
     j, i = int(np.floor((x - cx) / cell)), int(np.floor((y - cy) / cell))
     if i < 0 or j < 0 or i >= n or j >= n:

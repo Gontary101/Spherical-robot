@@ -184,7 +184,7 @@ def load(folder, col, _=None):
     for o in new:
         if o.name not in parts and o not in parts.values(): bpy.data.objects.remove(o)
     for m in old: m.users == 0 and bpy.data.materials.remove(m)
-    if not any(("tyre" in n or "shell" in n or "tread" in n) for n in meta): a, b = shell_standin(col); meta.update(a); parts.update(b)
+    if not any(meta[n]["body"].startswith("wheel") and max(o.dimensions) > .4 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
     for n, o in parts.items():
         if meta[n]["look"] == "rubber": crown(o)
     return {n: meta[n] for n in parts}, parts

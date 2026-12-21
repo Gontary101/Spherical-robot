@@ -27,6 +27,7 @@ PHI0, DPHI, PN = math.radians(-60), math.radians(3), 41    # pitch grid of the p
 A_MIN = math.radians(S.MIN_DEG) + 0.02
 GAP, SWING, BAD = 14.0, 5.0, 1e6           # costs: 10 mm without static support, one swing, impossible
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
+PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
@@ -105,6 +106,7 @@ def touch(z, raw, x0, dx, X, Z, phi, front, a_from, a_to, n):
     s = 1.0 if front else -1.0
     c, sn = math.cos(phi), math.sin(phi)
     prev, pa = 1.0, a_from
+    a_to = max(a_to, -PLUMB - s * phi)                        # past plumb a millimetre of height moves the tip by centimetres
     for k in range(n + 1):
         a = a_from + (a_to - a_from) * k / n
         bx, bz = s * (PX + L * math.cos(a)), L * math.sin(a)
@@ -167,9 +169,9 @@ def carry(gx, gz, gm, cost, use, n, shift):
 
 
 @njit(cache=True)
-def statics(a1, a2, F, Fon, B, Bon, phi, M, use, out):
+def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, use, out):
     """Cost of standing in a posture for (rear lifted, rear standing) x (front rolls, front may pull). F, B: x, z, slope of the
-    ground at the front and rear tips (from the axle)."""
+    ground at the front and rear tips (from the axle); drop: centre of mass of the whole robot below the axle."""
     gx, gz, gm, cost = np.zeros(7), np.zeros(7), np.zeros(7), np.ones(7)
     n2 = not math.isnan(a2)
     for m in range(2):
@@ -202,18 +204,24 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, use, out):
                 continue
             for i in range(7):
                 use[i] = i < 2 or (i < 4 and n2) or (i == 4 and Fon) or (i == 5 and p == 1) or (i == 6 and r == 1)
-            # on the flat the body hangs from the axle like a pendulum and takes the error up itself
-            shift = 0.0 if abs(a1) < 0.045 and not n2 else DCOM
-            v1, w1 = carry(gx, gz, gm, cost, use, 7, shift)
+            # on the flat the body hangs from the axle like a pendulum and finds its balance itself
+            flat = abs(a1) < 0.045 and not n2
+            shift = 0.0 if flat else DCOM
+            v1, w1 = carry(gx, gz, gm, cost, use, 7, drop * sp + shift)
+            if v1 >= BAD and flat and abs(phi) < 0.35:
+                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0)
+                v2, w2 = v1, w1
+                out[r, p] = v1 - 1.0 if v1 < BAD else BAD
+                continue
             if v1 >= BAD:
                 continue
-            v2, w2 = carry(gx, gz, gm, cost, use, 7, -shift)
+            v2, w2 = carry(gx, gz, gm, cost, use, 7, drop * sp - shift)
             if v2 < BAD:
                 out[r, p] = max(v1, v2) - 1.0 + 3.0 * max(0.0, 0.18 - min(w1, w2))
 
 
 @njit(cache=True)
-def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, CB, XB, zi, ai, slope):
+def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, TA, XA, CB, XB, zi, ai, slope):
     """Statics of all postures for axle positions X0 + i H. CA[i, k, r, p], CB[i, j, r]: cost; FA: nose-up pitch; TA: the front tip
     can be lifted from there / put there; XA, XB: rear tip's x."""
     out, use = np.zeros((2, 2)), np.zeros(7, np.bool_)
@@ -241,7 +249,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, C
                 continue
             phi = math.atan2(fz, fx) + math.acos(cg)
             a = math.atan2(fz - PX * math.sin(phi), fx - PX * math.cos(phi)) - phi
-            if phi < -1.05 or phi > 1.05 or a < A_MIN or not link_clear(rf, x0, dx, X, Z, phi, 1.0, a):
+            if phi < -1.05 or phi > 1.05 or a < max(A_MIN, -PLUMB - phi) or not link_clear(rf, x0, dx, X, Z, phi, 1.0, a):
                 continue
             FA[i, k] = phi
             t = touch(zf, rf, x0, dx, X, Z, phi, True, top, a - 0.03, 30)
@@ -251,7 +259,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, C
             Bon = not math.isnan(b[0]) and b[4] and abs(b[3]) < 0.75
             B[0], B[1], B[2] = b[1], b[2], b[3]
             XA[i, k] = b[1] if Bon else none
-            statics(a1, a2, F, True, B, Bon, phi, M, use, out)
+            statics(a1, a2, F, True, B, Bon, phi, M, zc, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6)
             for r in range(2):
                 for p in range(2):
@@ -262,7 +270,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, CA, FA, TA, XA, C
             Bon = not math.isnan(b[0]) and b[4] and abs(b[3]) < 0.75
             B[0], B[1], B[2] = b[1], b[2], b[3]
             XB[i, j] = b[1] if Bon else none
-            statics(a1, a2, F, False, B, Bon, phi, M, use, out)
+            statics(a1, a2, F, False, B, Bon, phi, M, zc, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
                 CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP + w) if (r == 0 or Bon) else BAD
@@ -396,7 +404,8 @@ class Plan:
     BACK, AHEAD = 0.35, 1.05
 
     def __init__(self, line, x, d, mass):
-        self.line, self.d, self.mass = line, d, mass          # line: (x0, y0, yaw) of the heading line; x: along it
+        self.line, self.d, self.mass = line, d, mass          # line: (x0, y0, yaw) of the heading line; x: along it;
+                                                               # mass: (kg, centre of mass below the axle)
         back, ahead = (self.BACK, self.AHEAD) if d > 0 else (self.AHEAD, self.BACK)
         self.N = int((back + ahead) / H) + 1
         self.X0 = round((x - back) / H) * H
@@ -420,7 +429,7 @@ class Plan:
         self.CA, self.FA, self.TA, self.XA = Z(N, KN, 2, 2), Z(N, KN), np.zeros((N, KN), np.bool_), Z(N, KN)
         self.CB, self.XB, self.zi, self.ai, self.slope = Z(N, PN, 2), Z(N, PN), Z(N), Z(N, 2), Z(N)
         for i in range(0, N, slices):
-            plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass,
+            plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass[0], self.mass[1],
                         self.CA, self.FA, self.TA, self.XA, self.CB, self.XB, self.zi, self.ai, self.slope)
             yield
         self.VA, self.VB = Z(N, KN, 2), Z(N, PN, 2)

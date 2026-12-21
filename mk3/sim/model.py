@@ -22,7 +22,7 @@ MM = 1e-3
 
 # sizing estimates (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
 EST = {
-    "base": dict(mass=15.6, com=[0.0, 0.0, -0.045], I=[0.16, 0.27, 0.20]),
+    "base": dict(mass=18.6, com=[0.0, 0.0, -0.080], I=[0.30, 0.38, 0.31]),
     "wheelL": dict(mass=4.4, com=[0.0, 0.130, 0.0], I=[0.135, 0.225, 0.135]),
     "armF": dict(mass=0.75, com_along=0.19, I_lat=0.012),
     "tip": dict(mass=0.22),

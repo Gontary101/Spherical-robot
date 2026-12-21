@@ -212,49 +212,68 @@ class Autonomy:
         if e is None:
             return False
         self.edge = e
+        e["what"] = f"squaring up to a {abs(e['h']) * 100:.0f} cm edge"
         self.edge_t, self.edge_phase, self.edge_try = self.t, "align", 0
         return True
 
-    def _measure_edge(self, q, way, r=0.45):
-        """Straight line through the edge cells around q: point, normal (along the way), step height (+ up)."""
+    def _measure_edge(self, q, way, n0=None):
+        """The straight edge near q: point on it, normal (along the way), step height (+ up), sideways room. The line is the one
+        that best splits the heights around it into two levels: no threshold, and every cell counts."""
         T, m = self.terrain, self.map
         i, j = m.idx(*q)
-        n = int(r / CELL)
-        s = (slice(i - n, i + n + 1), slice(j - n, j + n + 1))
-        yy, xx = np.nonzero(T.edge[s] > 0)
-        if len(xx) < 6:
-            return None
-        X = np.c_[(xx - n) * CELL, (yy - n) * CELL]
-        ph = T.phi[s][yy, xx]
-        c, sn = np.cos(2 * ph).mean(), np.sin(2 * ph).mean()
-        if math.hypot(c, sn) < 0.7:
-            return None
-        nrm = np.array([math.cos(0.5 * math.atan2(sn, c)), math.sin(0.5 * math.atan2(sn, c))])
-        if nrm @ way < 0:
-            nrm = -nrm
-        for _ in range(3):                                          # refine: line fit through the cells of the nearest edge only
-            u = X @ nrm
-            k = np.abs(u - np.median(u[np.argsort(np.abs(u))[:max(6, len(u) // 4)]])) < 0.09
+        r = int(0.75 / CELL)
+        s = (slice(i - r, i + r + 1), slice(j - r, j + r + 1))
+        X, Y = np.meshgrid((np.arange(-r, r + 1)) * CELL, (np.arange(-r, r + 1)) * CELL)
+        o = np.array([m.org[0] + (j + 0.5) * CELL, m.org[1] + (i + 0.5) * CELL])
+        h, e = m.h[s], T.edge[s] > 0
+        ok = np.isfinite(h) & ~T.tall[s]
+        if n0 is None:
+            k = e & (np.hypot(X, Y) < 0.45)
             if k.sum() < 6:
                 return None
-            Y = X[k] - X[k].mean(0)
-            w, E = np.linalg.eigh(Y.T @ Y)
-            if w[1] < 6 * w[0]:
-                break
-            a = E[:, 0] * (1 if E[:, 0] @ nrm > 0 else -1)
-            nrm = a
-        o = np.array([m.org[0] + (j + 0.5) * CELL, m.org[1] + (i + 0.5) * CELL])
-        mid = o + X[k].mean(0)
-        tang = np.array([-nrm[1], nrm[0]])
-        p0 = mid + tang * ((q - mid) @ tang)
-        H = lambda d: float(np.nanmedian(self._h(p0[0] + d * nrm[0] + np.linspace(-0.2, 0.2, 9) * tang[0], p0[1] + d * nrm[1] + np.linspace(-0.2, 0.2, 9) * tang[1])))  # noqa: E731
-        with np.errstate(all="ignore"):
-            dh = H(0.13) - H(-0.13)
-        if not math.isfinite(dh) or abs(dh) < Caps.roll_over * 0.7:
+            c, sn = np.cos(2 * T.phi[s][k]).mean(), np.sin(2 * T.phi[s][k]).mean()
+            if math.hypot(c, sn) < 0.6:
+                return None
+            n0 = np.array([math.cos(0.5 * math.atan2(sn, c)), math.sin(0.5 * math.atan2(sn, c))])
+            if n0 @ way < 0:
+                n0 = -n0
+            u = X[k] * n0[0] + Y[k] * n0[1]
+            c0 = float(np.median(u[np.argsort(np.abs(u))[:max(6, len(u) // 3)]]))
+        else:
+            c0 = float((q - o) @ n0)
+        a0 = math.atan2(n0[1], n0[0])
+        x, y, z = X[ok], Y[ok], h[ok].astype(float)
+        for span, half in ((0.30, 0.16), (0.10, 0.13), (0.04, 0.13)):   # narrower than half a tread: one edge of a flight at a time
+            u, v = x * math.cos(a0) + y * math.sin(a0) - c0, -x * math.sin(a0) + y * math.cos(a0)
+            k = (np.abs(u) < half) & (np.abs(v) < 0.7)
+            if k.sum() < 30:
+                return None
+            zk = z[k]
+            A = a0 + np.linspace(-span, span, 25)
+            U = x[k][:, None] * np.cos(A) + y[k][:, None] * np.sin(A)  # (cells, angles)
+            I = np.argsort(U, 0)
+            Z, U = zk[I], np.take_along_axis(U, I, 0)
+            N = len(zk)
+            c1, c2, w = np.cumsum(Z, 0)[4:-5], Z.sum(0), np.arange(5, N - 4)[:, None]
+            gain = c1 ** 2 / w + (c2 - c1) ** 2 / (N - w)              # what a two-level split explains
+            b = np.unravel_index(np.argmax(gain), gain.shape)
+            # many angles split a grid the same way: take the mean of all, by likelihood
+            i_, a_ = gain.argmax(0), np.arange(len(A))
+            s2 = max(float((zk ** 2).sum() - gain[b]) / N, 0.008 ** 2)
+            w_ = np.exp((gain[i_, a_] - gain[b]) / (2 * s2))
+            w_ /= w_.sum()
+            a0, c0 = float(w_ @ A), float(w_ @ (0.5 * (U[4 + i_, a_] + U[5 + i_, a_])))
+            lo, hi = c1[b] / w[b[0], 0], (c2[b[1]] - c1[b]) / (N - w[b[0], 0])
+            left = float((zk ** 2).sum() - gain[b]) / N                # unexplained variance
+        dh = float(hi - lo)
+        if abs(dh) < Caps.roll_over * 0.7 or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None
+        nrm = np.array([math.cos(a0), math.sin(a0)])
+        tang = np.array([-nrm[1], nrm[0]])
+        p0 = o + c0 * nrm + tang * ((q - o) @ tang)
         # sideways to where there is most room on both sides of the edge
-        best = max((min(self.view.clearance(*(p0 + b * tang + d * nrm), math.atan2(nrm[1], nrm[0])) for d in (-0.8, -0.4, 0.4, 0.8)) - 0.15 * abs(b), -abs(b), b)
-                   for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
+        room = lambda b: min(0.4, *(self.view.clearance(*(p0 + b * tang + d * nrm), a0) for d in (-0.8, -0.4, 0.4, 0.8)))  # noqa: E731
+        best = max((room(b) - 0.15 * abs(b), -abs(b), b) for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
         return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0])
 
     def _h(self, x, y):
@@ -280,14 +299,22 @@ class Autonomy:
             if al < -1.9:
                 self.edge = None
                 return False
-            if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.15 and abs(hd) < 0.045 and abs(lat) < 0.15:
-                m = self._measure_edge(e["p"], e["n"])                # once more from close by, standing square
-                if m is not None:
-                    e.update(p=m["p"] if abs(lat) < 0.05 else m["p"] + np.array([-m["n"][1], m["n"][0]]) * lat, n=m["n"], h=m["h"])
-                    if abs(wrap(self.yaw - math.atan2(e["n"][1], e["n"][0]))) > 0.05:
-                        return self._cross_drive(e, info, up)
+            m = self._measure_edge(e["p"], e["n"], e["n"])            # better from close by: keep measuring
+            if m is not None:
+                k = 0.4
+                n = (1 - k) * e["n"] + k * m["n"]
+                e["n"] = n / np.linalg.norm(n)
+                e["p"] = e["p"] + e["n"] * (k * float((m["p"] - e["p"]) @ e["n"]))
+                e["h"] += k * (m["h"] - e["h"])
+                e["seen"] = e.get("seen", 0) + 1
+            if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.15 and abs(hd) < 0.04 and abs(self.w) < 0.25 and abs(lat) < 0.15 and e.get("seen", 0) >= 5:
+                e["p"] = e["p"] + np.array([-e["n"][1], e["n"][0]]) * lat   # straight on from here, not back to the line
                 self.edge_phase, self.edge_t, self.edge_best = "climb", self.t, al
             else:
+                if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.22 and abs(lat) < 0.12 and abs(self.v) < 0.3:   # there: turn on the spot
+                    self._say("align", e["what"], **info)
+                    self._out(float(np.clip(-0.5 * (al + self.RUN_UP), -0.15, 0.15)), float(np.clip(-2.5 * hd, -1.2, 1.2)))
+                    return True
                 return self._cross_drive(e, info, up)
         # over the edge
         if al > self.edge_best + 0.04:
@@ -316,7 +343,7 @@ class Autonomy:
         return True
 
     def _cross_drive(self, e, info, up):
-        self._say("align", f"squaring up to a {abs(e['h']) * 100:.0f} cm edge", **info)
+        self._say("align", e["what"], **info)
         x0 = self._x0()
         line = (*e["p"], *e["n"], -self.RUN_UP, 0.7)
         v, w = self.local.plan(x0, self.view, self.field, self.people, lim=(-0.5, 1.0, 1.5), line=line)

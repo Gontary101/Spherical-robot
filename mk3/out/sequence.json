@@ -1416,6 +1416,66 @@
    ]
   },
   {
+   "what": "plate_L",
+   "how": "slide",
+   "dir": [
+    0.0,
+    1.0,
+    0.0
+   ],
+   "parts": [
+    "plate_L"
+   ]
+  },
+  {
+   "what": "plate_R",
+   "how": "slide",
+   "dir": [
+    0.0,
+    -1.0,
+    0.0
+   ],
+   "parts": [
+    "plate_R"
+   ]
+  },
+  {
+   "what": "arm_stop_screw_R1",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 8,
+    "L": 16,
+    "members": [
+     "plate_R",
+     "arm_stop_post_R1"
+    ]
+   },
+   "step": "A6 stops on the near plate"
+  },
+  {
+   "what": "arm_stop_screw_R0",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 8,
+    "L": 16,
+    "members": [
+     "plate_R",
+     "arm_stop_post_R0"
+    ]
+   },
+   "step": "A6 stops on the near plate"
+  },
+  {
    "what": "arm_journal_screw_R",
    "how": "screw",
    "dir": [
@@ -1434,6 +1494,232 @@
    "step": "A7 journals, after the near plate"
   },
   {
+   "what": "arm_act_screw_R9",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R8",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R7",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R6",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R5",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R4",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R3",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R2",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R1",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_R0",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_L",
+     "arm_ring_R",
+     "arm_act_R"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_stop_screw_F1",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 8,
+    "L": 16,
+    "members": [
+     "plate_L",
+     "arm_stop_post_F1"
+    ]
+   },
+   "step": "A6 stops on the near plate"
+  },
+  {
+   "what": "arm_stop_screw_F0",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 8,
+    "L": 16,
+    "members": [
+     "plate_L",
+     "arm_stop_post_F0"
+    ]
+   },
+   "step": "A6 stops on the near plate"
+  },
+  {
    "what": "arm_journal_screw_F",
    "how": "screw",
    "dir": [
@@ -1450,6 +1736,196 @@
     ]
    },
    "step": "A7 journals, after the near plate"
+  },
+  {
+   "what": "arm_act_screw_F9",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F8",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F7",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F6",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F5",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F4",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F3",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F2",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F1",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
+  },
+  {
+   "what": "arm_act_screw_F0",
+   "how": "screw",
+   "dir": [
+    -0.0,
+    -1.0,
+    -0.0
+   ],
+   "info": {
+    "d": 4,
+    "L": 65,
+    "members": [
+     "plate_R",
+     "arm_ring_F",
+     "arm_act_F"
+    ]
+   },
+   "step": "A5 arm unit to the far plate"
   }
  ]
 }

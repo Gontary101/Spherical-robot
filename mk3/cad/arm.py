@@ -31,8 +31,8 @@ SH_L = 53.0                            # tip shaft
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
 STOP_S = {1: 95.0, -1: 62.0}           # stops, distance along the arm: stow, and minimum (closer in, so that the battery drawer passes)
 STOP_R, PIN_R = 14.0, 8.0
-DET_S, DET_Y = (72.0, 84.0), 57.0      # detents: distances from the pivot, inner end of the pins
-PLG_Y = DET_Y - 0.2 - 19.0             # rear end of the plungers
+DET_S, DET_Y = (72.0, 84.0), 57.3      # detents: distances from the pivot, inner end of the pins
+PLG_Y = DET_Y - 0.5 - 19.0             # rear end of the plungers (set with a 0.5 mm feeler: their bodies must not reach the pins)
 FAR = {1: "plate_R", -1: "plate_L"}
 NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
@@ -107,17 +107,18 @@ def flip(s):
 
 
 def actuator(side):
-    """Placement of the RS04: a dowel lies along the stowed arm, so the hub is symmetric; the connector then points inward and 19 deg down."""
+    """Placement of the RS04: a dowel lies along the stowed arm, so the hub is symmetric; of the three ways to do that, the one whose
+    connector points outward and down, away from the body's boxes."""
     a = Vector(0, side, 0)
     d = vec(at(side), (1, 0, 0))
-    t = math.radians(-135.0)
+    t = math.radians(105.0)
     x = d * math.cos(t) + a.cross(d) * math.sin(t)
     return I.ARM_C[side], a, x
 
 
 # ------------------------------------------------------------------------------------------------ made parts, arm frame
 def hub():
-    s = fuse(cyl(24.0, (0, YF, 0), (0, YF + 6, 0)), cyl(12.6, (0, YF, 0), (0, Y1, 0)), box(0, S_TUBE[0], YF, Y1, -HW, HW),
+    s = fuse(cyl(24.0, (0, YF, 0), (0, YF + 6, 0)), cyl(12.6, (0, YF, 0), (0, Y1, 0)), box(0, S_TUBE[0], YF + 1, Y1, -HW, HW),     # 1.5 mm from the actuator's fixed face
              box(S_TUBE[0] - 1, S_TUBE[0] + PLUG, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1))
     cut = [cyl(4.9, pol(18, d, YF + 6), pol(18, d, Y1 + 1)) for d in RS04_OUT]
     cut += [cyl(3.01, pol(17.93, d, YF - 1), pol(17.93, d, YF + 3.2)) for d in RS04_PINS]

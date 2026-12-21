@@ -299,7 +299,7 @@ class Walker:
     def __init__(self, arm, cast, data, ground=None, seed=0):
         self.arm, self.seed = arm, seed
         self.ground = ground or (lambda x, y: np.zeros(np.broadcast(x, y).shape))
-        O = arm.matrix_world; self.Or = np.array(O.to_3x3().normalized()); self.scale = O.to_scale()[0]
+        O = arm.matrix_world; self.Or = np.array(O.to_3x3().normalized()); self.t0 = np.array(O.translation)
         self.rest = {b.name: np.array(b.matrix_local.to_3x3().normalized()) for b in arm.data.bones}
         self.par = {b.name: (b.parent.name if b.parent else None) for b in arm.data.bones}
         self.p0 = {b.name[6:]: np.array(O @ b.head_local) for b in arm.data.bones}
@@ -310,8 +310,20 @@ class Walker:
         for s_ in "LR":                                           # heel and ball on the ground under the rest foot, relative to the ankle
             an, to = p[s_ + " Foot"], p[s_ + " Toe0"]; f = (to - an) * [1, 1, 0]; f /= np.linalg.norm(f)
             self.sole[s_] = np.array([an * [1, 1, 0] - f * .045 - an, to * [1, 1, 0] - an]); self.sole[s_ + "yaw"] = math.atan2(f[1], f[0]) + math.pi / 2
-            self.sole[s_ + "toe"] = to - an
+            self.sole[s_ + "toe"] = to - an; self.pts = getattr(self, "pts", {}); self.pts[s_] = self._sole_points(s_)
+            h = (self.pts[s_][0] @ f); self.sole[s_][0] = np.r_[(f * (h.min() + .012))[:2], self.sole[s_][0][2]]        # heel: the shoe's own edge
         self._lock()
+
+    def _sole_points(self, s):
+        """Points of the shoe sole from the avatar's mesh: (moved by the foot bone, relative to the ankle), (by the toe bone, relative to the toe joint)."""
+        ob = next((c for c in self.arm.children if c.type == "MESH" and c.name.startswith("M_")), None); out = []
+        co = np.empty(3 * len(ob.data.vertices)); ob.data.vertices.foreach_get("co", co); M = np.array(ob.matrix_world); co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+        gn = {g.index: g.name for g in ob.vertex_groups}; low = np.flatnonzero(co[:, 2] < .03); own = {i: gn[max(ob.data.vertices[int(i)].groups, key=lambda g: g.weight).group] for i in low if len(ob.data.vertices[int(i)].groups)}
+        for b in (" Foot", " Toe0"):
+            P = np.array([co[i] for i, n in own.items() if n == f"Bip01 {s}{b}"]).reshape(-1, 3)
+            if len(P): a = np.linspace(0, 2 * math.pi, 16, endpoint=False); z = P[:, 2].min(); Q = P[P[:, 2] < z + .012]; P = Q[np.unique([np.argmax(Q[:, :2] @ [math.cos(t), math.sin(t)]) for t in a] + [np.argmin(Q[:, 2])])]
+            out.append(P - self.p0[s + b])
+        return out
 
     def _legs(self, Q):
         """Hip, knee, ankle of both legs relative to the pelvis joint, and the bone deltas."""
@@ -329,6 +341,13 @@ class Walker:
 
     def _lock(self):
         """Pelvis path that keeps the supporting foot still, the stride it gives, and the contact phases of each foot."""
+        self.gait = self.gait.copy()
+        for s in "LR":                                            # the capture's ankle has an offset: flat in mid stance, hardly any roll
+            _, J = self._legs(self.gait); an = J[s][2]; oth = J["R" if s == "L" else "L"][2]; i_, t_ = BONES.index(s + " Foot"), BONES.index(s + " Toe0"); R = q2m(self.gait[:, i_]); f0 = self.sole[s][1] - self.sole[s][0]; f0 = f0 / np.linalg.norm(f0)
+            fw = R @ f0; pit = np.arcsin(np.clip(fw[:, 2], -1, 1)); yw = np.arctan2(fw[:, 1], fw[:, 0]) - math.atan2(f0[1], f0[0]); yw = (yw + math.pi) % (2 * math.pi) - math.pi
+            st = np.where((an[:, 2] < oth[:, 2]) & (np.abs(an[:, 1] - oth[:, 1]) < .22))[0]; p_ = pit - np.median(pit[st]); side = np.array([f0[1], -f0[0], 0])     # pitch about the foot's lateral axis
+            K = np.array([[0, -side[2], side[1]], [side[2], 0, -side[0]], [-side[1], side[0], 0]]); Rp = np.eye(3) + np.sin(p_)[:, None, None] * K + (1 - np.cos(p_))[:, None, None] * (K @ K); Rn = np.stack([rotz(y) for y in yw * .6 + .4 * np.median(yw)]) @ Rp
+            rel = np.einsum("nji,njk->nik", R, q2m(self.gait[:, t_])); self.gait[:, i_] = m2q(Rn); self.gait[:, t_] = nlerp(m2q(Rn @ rel), m2q(Rn), .5)
         P = self._soles(self.gait); n = len(P); k = np.exp(-.5 * (np.arange(-4, 5) / 1.5) ** 2); k /= k.sum()
         sm = lambda x: np.stack([np.convolve(np.r_[c[-4:], c, c[:4]], k, "valid") for c in np.atleast_2d(x.T)], -1).reshape(x.shape)
         z = -P[..., 2].min(1); w = np.exp(-(P[..., 2] + z[:, None]) / .006); w /= w.sum(1, keepdims=True)
@@ -369,8 +388,8 @@ class Walker:
                 else: p += min(g, .55 * dt)
                 hold[i] = hold[i] or g < .02
             ph[i] = p
-        if hold[0]:                                               # someone who stands from the start stands still
-            m = int(np.argmin(hold)) if not hold.all() else n; ph[:m] = ph[m - 1]
+        if not go[0]:                                             # someone who stands from the start stands still
+            m = int(np.argmax(go)) if go.any() else n; ph[:m] = pas[0] + math.floor(ph[0]); hold[:m] = True; ph[m:] += pas[0] - (ph[m] - math.floor(ph[m])) if m < n else 0
         f = (ph % 1) * 64; i = np.floor(f).astype(int) % 64; u = f - np.floor(f)
         qg = nlerp(self.gait[i], self.gait[(i + 1) % 64], u[:, None]); og = self.osc[i] * (1 - u[:, None]) + self.osc[(i + 1) % 64] * u[:, None]
         m = len(self.idle); ti = np.arange(n) * dt * 15 + 31 * self.seed; ti = np.abs((ti + m - 1) % (2 * m - 2) - (m - 1)); j = np.clip(np.floor(ti).astype(int), 0, m - 2); ui = ti - j
@@ -379,7 +398,7 @@ class Walker:
         q = nlerp(qi, qg, w[:, None]); o = oi * (1 - w[:, None]) + og * w[:, None]
         M, J = self._legs(q); Rz = np.stack([np.cos(yaw), -np.sin(yaw), 0 * yaw, np.sin(yaw), np.cos(yaw), 0 * yaw, 0 * yaw, 0 * yaw, 1 + 0 * yaw], 1).reshape(n, 3, 3)
         turn = lambda a: np.einsum("nij,nj->ni", Rz, a)
-        pel = np.c_[x, y, o[:, 2]] + turn(o * [1, 1, 0]); prints, lift = [], np.zeros((n, 2)); tgt, fR, con_ = {}, {}, {}
+        pel = np.c_[x, y, o[:, 2]] + turn(o * [1, 1, 0]); prints, lift = [], np.zeros((n, 2)); tgt, fR, tR, con_ = {}, {}, {}, {}
         for fi, s in enumerate("LR"):
             con = self.con[i, fi] | hold; con_[s] = con; Fw = np.einsum("nij,njk->nik", Rz, M[s + " Foot"])          # foot delta in the world
             fwd = -Fw[:, :, 1] ; fy = np.unwrap(np.arctan2(fwd[:, 1], fwd[:, 0]) + math.pi / 2)
@@ -424,6 +443,11 @@ class Walker:
                     lo = pos[t] + np.einsum("ij,kj->ki", R[t], self.sole[s]); gg = self.ground(lo[:, 0], lo[:, 1]); need = float((gg + .015 * min(1, 6 * uu * (1 - uu)) - lo[:, 2]).max())
                     pos[t, 2] += max(0, need)
             else: pos = anw + [0, 0, 1]
+            # toes: flat on the ground while the heel rises; then the true ground lifts or lowers the whole foot until the sole touches it
+            rel = np.einsum("nji,njk->nik", M[s + " Foot"], M[s + " Toe0"]); toe = np.einsum("nij,njk->nik", R, rel); yb = np.arctan2(-R[:, 0, 1], R[:, 1, 1]); hu = (R @ (self.sole[s][0] - self.sole[s][1]))[:, 2]
+            wt = smooth((con & (hu > .002)).astype(float), .03); tR[s] = q2m(nlerp(m2q(toe), m2q(np.stack([rotz(t) for t in yb])), wt))
+            A_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][0]); jt = pos + R @ self.sole[s + "toe"]; Z_ = [A_] + ([jt[:, None] + np.einsum("nij,kj->nki", tR[s], self.pts[s][1])] if len(self.pts[s][1]) else []); Z_ = np.concatenate(Z_, 1)
+            need = (self.ground(Z_[..., 0], Z_[..., 1]) - Z_[..., 2]).max(1); need = np.where(con, need - .0008, np.maximum(0, need + .004)); pos[:, 2] += need
             tgt[s], fR[s] = pos, R; lift[:, fi] = [z_ for z_ in g0]
         # pelvis height: clip height over the mean of the footprints, lowered where a leg would not reach
         zg = smooth(lift.mean(1), .13); pel[:, 2] = zg + o[:, 2]; low = np.zeros(n)
@@ -444,10 +468,7 @@ class Walker:
             for b, old, new in ((" Thigh", kb, kn - hip), (" Calf", ab - kb, an - kn)):
                 D[s + b] = np.stack([Ri[k] @ between(old[k], new[k]) @ Rz[k] @ M[s + b][k] for k in range(n)])
             D[s + " Foot"] = np.einsum("nij,njk->nik", Ri, fR[s])
-            rel = np.einsum("nji,njk->nik", M[s + " Foot"], M[s + " Toe0"]); toe = np.einsum("nij,njk->nik", D[s + " Foot"], rel)
-            up = con_[s]; yb = np.arctan2(-fR[s][:, 0, 1], fR[s][:, 1, 1]); fl = np.einsum("nij,njk->nik", Ri, np.stack([rotz(t) for t in yb]))
-            pit = np.einsum("nij,j->ni", fR[s], self.sole[s][0] - self.sole[s][1])[:, 2]                                        # heel above ball: toes stay flat
-            wt = smooth((up & (pit > .002)).astype(float), .025); D[s + " Toe0"] = q2m(nlerp(m2q(toe), m2q(fl), wt))
+            D[s + " Toe0"] = np.einsum("nij,njk->nik", Ri, tR[s])
         if self.abduct:
             for s, sg in (("L", 1), ("R", -1)):
                 c, z_ = math.cos(self.abduct), math.sin(self.abduct) * sg; A_ = np.array([[c, 0, z_], [0, 1, 0], [-z_, 0, c]])
@@ -463,7 +484,7 @@ class Walker:
         for k, b in enumerate(FINGERS):
             n_ = "Bip01 " + b
             if n_ in self.rest: B[n_] = m2q(self.rest[n_].T @ self.Or.T @ q2m(self.fing[k]) @ self.Or @ self.rest[n_])
-        c, s = np.cos(yaw), np.sin(yaw); p0 = self.p0["Pelvis"]   # object origin so that the pelvis joint lands on `pel`
+        c, s = np.cos(yaw), np.sin(yaw); p0 = self.p0["Pelvis"] - self.t0   # object origin so that the pelvis joint lands on `pel`
         org = np.c_[pel[:, 0] - (c * p0[0] - s * p0[1]), pel[:, 1] - (s * p0[0] + c * p0[1]), pel[:, 2] - p0[2]]
         return dict(loc=org, yaw=yaw, bones=B, prints=prints, hold=hold)
 

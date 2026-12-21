@@ -3,6 +3,7 @@ Triangulated robot for the renderer: mk3/out/robot.glb, one node per part (faste
 part, in metres, robot axes (z up), stowed pose. mk3/out/robot.json: node -> body, module, kind, material, joint frames.
 
     python mk3/cad/mesh.py [module ...]
+    python mk3/cad/mesh.py --cut            # mk3/out/cut/: the left wheel and belt sectioned through the solids (cutaway pictures)
 """
 import json
 import sys
@@ -31,8 +32,30 @@ def tri(shape, tol, ang):
     return trimesh.Trimesh(np.array([p.toTuple() for p in v]) * 1e-3, np.array(f), process=True)
 
 
-def main(mods):
+def section(parts):
+    """Take the quarter x > 0, z > 0 out of everything that hides the inside on the left: the wheel's structure and tread."""
+    big, out = box(0, 400, 40, 400, 0, 400), []
+    for p in parts:
+        bb = p.shape.BoundingBox()
+        hides = p.body == "wheelL" and p.kind != "fastener" and max(bb.xlen, bb.zlen) > 200
+        lone = p.body == "wheelL" and not hides and bb.center.x > 0 and bb.center.z > 0 and math.hypot(bb.center.x, bb.center.z) > 60       # blocks and screws of the removed quarter
+        if lone:
+            if bb.xmin > 0 and bb.zmin > 0:
+                continue
+            hides = p.kind != "fastener"
+        if hides:
+            q = p.shape.cut(big)
+            if q.isNull() or q.Volume() < 1:
+                continue
+            p.shape = q
+        out.append(p)
+    return out
+
+
+def main(mods, cut=False):
     parts, joints, links = build(mods)
+    parts = section(parts) if cut else parts
+    out = os.path.join(OUT, "cut") if cut else OUT
     scene, meta, groups, n = trimesh.Scene(), {}, {}, 0
     for p in parts:
         small = p.kind == "fastener"
@@ -50,12 +73,12 @@ def main(mods):
         c = m.bounds.mean(0)
         meta[key] = dict(body=p.body, sub=p.spec.get("sub"), kind=p.kind, look=p.render, count=len(L), centre=[round(float(x), 4) for x in c])
     missing = sorted({p.render for p in parts} - set(LOOK))
-    os.makedirs(OUT, exist_ok=True)
-    scene.export(os.path.join(OUT, "robot.glb"))
+    os.makedirs(out, exist_ok=True)
+    scene.export(os.path.join(out, "robot.glb"))
     json.dump(dict(nodes=meta, pivots=dict(armF=[S.PIVOT_X / 1e3, 0, S.PIVOT_Z / 1e3], armR=[-S.PIVOT_X / 1e3, 0, S.PIVOT_Z / 1e3]), stow_deg=S.STOW_DEG,
-                   arm_L=S.ARM_L / 1e3), open(os.path.join(OUT, "robot.json"), "w"), indent=0)
-    print(f"{len(parts)} parts, {len(meta)} nodes, {n} triangles, {os.path.getsize(os.path.join(OUT, 'robot.glb')) / 1e6:.1f} MB; no look for {missing}")
+                   arm_L=S.ARM_L / 1e3), open(os.path.join(out, "robot.json"), "w"), indent=0)
+    print(f"{len(parts)} parts, {len(meta)} nodes, {n} triangles, {os.path.getsize(os.path.join(out, 'robot.glb')) / 1e6:.1f} MB; no look for {missing}")
 
 
 if __name__ == "__main__":
-    main([a for a in sys.argv[1:] if not a.startswith("-")] or MODULES)
+    main([a for a in sys.argv[1:] if not a.startswith("-")] or MODULES, "--cut" in sys.argv)

@@ -126,10 +126,6 @@ class Terrain:
         self.known[si, sj] = ~nan
 
 
-class Field:
-    """Local view for the trajectory planner: clearances and time-to-goal, sampled at arbitrary poses."""
-
-
 class GlobalPlanner:
     HALF = 50                                # planning cells: 10 x 10 m on (x, y, heading)
 

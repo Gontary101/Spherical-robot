@@ -1,0 +1,84 @@
+"""
+Resumable render queue. Every finished frame is kept (out/raw/<quality>/<shot>/f####.json marks it), so the same command continues
+after a stop, a crash or a reboot; workers that die are restarted. Then finish.py grades, titles and encodes.
+
+    python3 render.py [--jobs 2] [--threads 2] [--quality final] [--shots a,b] [--no-film]      start or resume
+    python3 render.py status [--quality final]                                                   progress, seconds per frame, ETA
+    python3 render.py redo a,b [--quality final]                                                 throw away the frames of shots that changed
+    python3 render.py stop                                                                       ask the running queue to stop after its frames
+
+BPY: python with bpy 5; FPY: python with numpy, OpenEXR, opencv-python-headless, pillow, opencolorio (both can be set in the environment).
+"""
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+
+import filmspec as FS
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCR = "/tmp/claude-0/s/525340786753/scratchpad/"
+BPY, FPY = os.environ.get("BPY", SCR + "bpyenv/bin/python"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
+STOP = os.path.join(FS.OUT, "STOP")
+
+
+def opt(n, d): return type(d)(sys.argv[sys.argv.index("--" + n) + 1]) if "--" + n in sys.argv else d
+
+
+def state(F, qn, ids):
+    rows = []
+    for s in F["shots"]:
+        if ids and s["id"] not in ids: continue
+        d = os.path.join(FS.OUT, "raw", qn, s["id"]); W, C = [], []
+        for f in glob.glob(d + "/f*.json"):
+            try: j = json.load(open(f)); W.append(j["wall"]); C.append(j["cpu"])
+            except Exception: pass
+        rows.append((s, len(W), sum(W), sum(C)))
+    return rows
+
+
+def report(F, qn, ids, jobs, t0=None, n0=0):
+    R = state(F, qn, ids); done, total = sum(r[1] for r in R), sum(r[0]["n"] for r in R); line = f"{time.strftime('%H:%M:%S')} {done}/{total}"
+    if t0 and done > n0: v = (time.time() - t0) / (done - n0); line += f"  {v:.1f} s per frame, {(total - done) * v / 3600:.2f} h left"
+    return line, done, total, R
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "run"; qn, jobs, th = opt("quality", "final"), opt("jobs", 2), opt("threads", 2); ids = [x for x in opt("shots", "").split(",") if x]; F = FS.film(); os.makedirs(FS.OUT, exist_ok=True)
+    if cmd == "stop": open(STOP, "w").close(); return
+    if cmd == "redo":
+        for i in sys.argv[2].split(","): shutil.rmtree(os.path.join(FS.OUT, "raw", qn, i), ignore_errors=True)
+        return
+    if cmd == "status":
+        line, *_, R = report(F, qn, ids, jobs); print(line)
+        for s, n, w, c in R: print(f"  {s['id']:12s} {n:4d}/{s['n']:4d}" + (f"  {c / n:6.1f} core-s per frame, {w / n:5.1f} s in one worker" if n else ""))
+        return
+    if os.path.exists(STOP): os.remove(STOP)
+    log = open(os.path.join(FS.OUT, f"render_{qn}.log"), "a"); say = lambda *a: (print(*a, flush=True), print(*a, file=log, flush=True)); sel = ",".join(ids) or "all"
+
+    def start(i):
+        f = open(os.path.join(FS.OUT, f"worker{i}.log"), "a"); return subprocess.Popen(["nice", "-n", str(opt("nice", 5)), BPY, os.path.join(HERE, "blender_film.py"), "--", "worker", sel, "--threads", str(th), "--quality", qn], stdout=f, stderr=f, cwd=HERE)
+    for l in glob.glob(os.path.join(FS.OUT, "raw", qn, "*", "*.lock")):                          # locks of dead workers
+        try: os.kill(int(open(l).read() or 0), 0)
+        except (ProcessLookupError, ValueError, OSError): os.path.exists(l) and os.remove(l)
+    P = [start(i) for i in range(jobs)]; t0 = time.time(); _, n0, total, _ = report(F, qn, ids, jobs); last, fails = 0, 0; say(f"{time.strftime('%F %T')} {jobs} x {th} threads, quality {qn}, {n0}/{total} frames there already")
+    while True:
+        time.sleep(3); line, done, total, R = report(F, qn, ids, jobs, t0, n0)
+        if time.time() - last > 60: say(line, " ", next((s["id"] for s, n, *_ in R if n < s["n"]), "")); last = time.time()
+        if done >= total: [p.wait() for p in P]; break
+        if os.path.exists(STOP): [p.terminate() for p in P]; [p.wait() for p in P]; os.remove(STOP); say("stopped; the same command continues"); return
+        for i, p in enumerate(P):
+            if p.poll() is not None and done < total:
+                if p.returncode == 0 and any(q.poll() is None for q in P): continue            # nothing left for this one
+                fails += 1; say(f"worker {i} ended with {p.returncode}: restarted (see out/worker{i}.log)")
+                if fails > 12: say("too many failures"); sys.exit(1)
+                P[i] = start(i)
+    say(report(F, qn, ids, jobs, t0, n0)[0])
+    if "--no-film" not in sys.argv and not ids: subprocess.run([FPY, os.path.join(HERE, "finish.py"), "film", qn], check=True, cwd=HERE)
+
+
+if __name__ == "__main__":
+    main()

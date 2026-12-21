@@ -15,6 +15,9 @@ import numpy as np
 from scipy import ndimage as ndi
 from scipy.optimize import linear_sum_assignment
 
+import paths  # noqa: F401
+import spec
+import fast
 from fast import HAVE, march
 
 CELL = 0.05
@@ -23,6 +26,7 @@ AXLE = 0.297                      # axle above the ground
 LOW, TALL = 0.12, 0.25            # counted as an object above LOW; people and most obstacles reach above TALL
 TILE = 8                          # cells per ground-reference tile (0.4 m)
 NEVER = -1e6
+R_BALL, HALF_LEN, HALF_ARM = spec.R_SPHERE * 1e-3, 0.50, 0.07
 
 
 class ElevationMap:
@@ -37,7 +41,7 @@ class ElevationMap:
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
         self.up = f(0.0)
         self.t = 0.0
-        self.ctl = None
+        self.fine = FineMap()
         self.seeded = False
 
     # ---------------------------------------------------------------- indexing
@@ -78,6 +82,8 @@ class ElevationMap:
         L = lidar @ R.T + pose
         L = L[_isolated(L, o)]
         D = depth @ R.T + pose
+        ch, sh = R[:2, 0] / math.hypot(R[0, 0], R[1, 0])
+        L, D = [q[~outline(q[:, 0] - pose[0], q[:, 1] - pose[1], ch, sh, -0.02)] for q in (L, D)]     # nothing is inside the robot
         sl_i, sl_j, corner = self.window(pose[:2], self.HALF)
         n = 2 * (self.HALF // TILE) * TILE
         P = np.concatenate([L, D])
@@ -128,11 +134,24 @@ class ElevationMap:
             gone = thru[(hit.ravel()[thru] < t - 0.45)]
             hh[gone] = g.ravel()[(gone // n // TILE) * nt + gone % n // TILE]
             hv[gone] = 0.02 ** 2 * 9
+        # where the robot is there is no object, whatever was taken for one before
+        a = slice(int((pose[1] - corner[1]) / CELL) - 12, int((pose[1] - corner[1]) / CELL) + 13)
+        b = slice(int((pose[0] - corner[0]) / CELL) - 12, int((pose[0] - corner[0]) / CELL) + 13)
+        X, Y = np.meshgrid(corner[0] + (np.arange(b.start, b.stop) + 0.5) * CELL - pose[0], corner[1] + (np.arange(a.start, a.stop) + 0.5) * CELL - pose[1])
+        with np.errstate(invalid="ignore"):
+            wrong = outline(X, Y, ch, sh, -0.03) & (h[a, b] > pose[2] - AXLE + 0.22 + 0.3 * np.hypot(X, Y))
+        h[a, b][wrong], hit[a, b][wrong] = np.nan, NEVER
         if not self.seeded:
             self._seed(pose, h, var, seen, corner, n)
         for a, b in zip(layers, win):
             a[sl_i, sl_j] = b
-        self._control_patch(pose)
+        q = use & (zr < 0.45 + 1.0 * np.abs(P[:, 0] - pose[0]) + 1.0 * np.abs(P[:, 1] - pose[1]))
+        F = P[q]
+        d = F - o
+        r = np.linalg.norm(d, axis=1)
+        sr = np.where(np.arange(len(P))[q] < k, 0.02, 0.02 * r)
+        # range noise seen in the height, and what 2 cm of ground shift does to it (attitude, neighbours in the cell)
+        self.fine.update(t, F, (sr * d[:, 2] / r) ** 2 + 0.004 ** 2, pose[:2], pose[2] - AXLE, self)
 
     def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up):
         if len(c) == 0:
@@ -165,7 +184,7 @@ class ElevationMap:
         hh[cells[same]] = old[same] + (K * df)[same]
         vv[cells[same]] = ((1 - K) * pv)[same]
         rise = ~same & (new | (df > 0))
-        uu[cells[rise]] += m[rise]
+        uu[cells[rise]] += np.minimum(m[rise], 1.0)                  # a second scan, that is, and no ray through it in between
         first = rise & ((uu[cells] >= 2) | (new & ~ob))
         hh[cells[first]], vv[cells[first]], uu[cells[first]] = z[first], r2[first], 0.0
         lower = ~new & (df <= -tol) & ~ob & (tt[cells] < t - 1.0)
@@ -227,33 +246,80 @@ class ElevationMap:
         self.h[si, sj] = np.where(old, np.nan, self.h[si, sj])
         self.t_hit[si, sj] = np.where(old, NEVER, self.t_hit[si, sj])
 
-    # ---------------------------------------------------------------- for the controller
-    def _control_patch(self, pose, half=32):
-        """Hole-free copy of the map around the robot for height()."""
-        i, j = self.idx(*pose[:2])
-        i0, j0 = int(np.clip(i - half, 0, self.N - 2 * half)), int(np.clip(j - half, 0, self.N - 2 * half))
-        p = self.h[i0:i0 + 2 * half, j0:j0 + 2 * half].astype(np.float64)
-        bad = np.isnan(p)
-        if bad.all():
-            p[:] = pose[2] - AXLE
-        elif bad.any():
-            ii, jj = ndi.distance_transform_edt(bad, return_distances=False, return_indices=True)
-            p = p[ii, jj]
-        self.ctl = (p, self.org[0] + j0 * CELL, self.org[1] + i0 * CELL, 2 * half - 1)
+    def height(self, xs, ys):
+        """Ground height at odometry-frame points, for the low-level controller."""
+        return self.fine.height(xs, ys)
+
+
+class FineMap:
+    """The ground around the robot (3.2 x 3.2 m) in 2 cm cells for placing wheels and tips: depth images and near LiDAR returns,
+    sharpened at edges, holes filled. Ring buffer in the odometry frame."""
+    CELL, N = 0.02, 160
+
+    def __init__(self):
+        n = self.N
+        self.H, self.V, self.G, self.NG = np.zeros((n, n)), np.ones((n, n)), np.zeros((n, n)), np.zeros((n, n))
+        self.T = np.full((n, n), -1.0)
+        self.lo = None
+        self.out = None
+
+    def _move(self, xy):
+        """Forget the cells that leave the window."""
+        n = self.N
+        lo = np.floor(np.asarray(xy) / self.CELL).astype(int) - n // 2
+        if self.lo is not None:
+            for ax, d in ((1, lo[0] - self.lo[0]), (0, lo[1] - self.lo[1])):
+                if d:
+                    old = self.lo[1 - ax]
+                    k = np.arange(old, old + d) if d > 0 else np.arange(old + n + d, old + n)
+                    k = np.unique(k % n) if abs(d) < n else slice(None)
+                    self.T[(k, slice(None)) if ax == 0 else (slice(None), k)] = -1.0
+        self.lo = lo
+
+    def update(self, t, P, s2, xy, z0, coarse):
+        """P: points on the ground and on low objects; s2: variances of their heights; coarse: ElevationMap, for the holes."""
+        n, c = self.N, self.CELL
+        self._move(xy)
+        fast.fuse_patch(self.H, self.V, self.T, P, s2, c, self.lo[0] * c, self.lo[1] * c, t, 0, self.G, self.NG)
+        ii, jj = (self.lo[1] + np.arange(n)) % n, (self.lo[0] + np.arange(n)) % n
+        h, have = self.H[np.ix_(ii, jj)], self.T[np.ix_(ii, jj)] >= 0
+        if have.sum() > 50:
+            d, (a, b) = ndi.distance_transform_edt(~have, return_indices=True)
+            h = h[a, b]
+        else:
+            d = np.full(h.shape, 99.0)
+        far = d > 3                                                 # more than 6 cm from any return: what the coarse map says
+        if far.any():
+            a, b = np.nonzero(far)
+            i, j = coarse.idx((self.lo[0] + b + 0.5) * c, (self.lo[1] + a + 0.5) * c)
+            q = coarse.h[i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1)]
+            ok = np.isfinite(q)
+            h[a[ok], b[ok]] = q[ok]
+            if have.sum() <= 50:
+                h[a[~ok], b[~ok]] = z0
+        out = np.empty_like(h)
+        fast.kuwahara(h, out, 4)
+        self.out = (out, self.lo[0] * c, self.lo[1] * c)
 
     def height(self, xs, ys):
-        """Ground height at odometry-frame points: bilinear on continuous ground, nearest cell at edges."""
-        p, x0, y0, m = self.ctl
-        fx = (np.asarray(xs, float) - x0) / CELL - 0.5
-        fy = (np.asarray(ys, float) - y0) / CELL - 0.5
-        fx, fy = np.clip(fx, 0, m - 1e-6), np.clip(fy, 0, m - 1e-6)
+        """Bilinear on continuous ground, nearest cell at edges."""
+        p, x0, y0 = self.out
+        m = self.N - 1
+        fx = np.clip((np.asarray(xs, float) - x0) / self.CELL - 0.5, 0, m - 1e-6)
+        fy = np.clip((np.asarray(ys, float) - y0) / self.CELL - 0.5, 0, m - 1e-6)
         fx, fy = np.broadcast_arrays(fx, fy)
         j, i = fx.astype(np.int64), fy.astype(np.int64)
         u, v = fx - j, fy - i
         a, b, c, d = p[i, j], p[i, j + 1], p[i + 1, j], p[i + 1, j + 1]
         hi, lo = np.maximum(np.maximum(a, b), np.maximum(c, d)), np.minimum(np.minimum(a, b), np.minimum(c, d))
         z = (1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * c + u * d)
-        return np.where(hi - lo < 0.045, z, p[i + (v > 0.5), j + (u > 0.5)])
+        return np.where(hi - lo < 0.015, z, p[i + (v > 0.5), j + (u > 0.5)])
+
+
+def outline(x, y, c, s, margin=0.0):
+    """Points (relative to the axle centre) under the robot: the ball and the two arms along the heading (c, s)."""
+    a, b = x * c + y * s, -x * s + y * c
+    return (x * x + y * y < (R_BALL + margin) ** 2) | ((np.abs(a) < HALF_LEN + margin) & (np.abs(b) < HALF_ARM + margin))
 
 
 def _isolated(P, o):
@@ -271,7 +337,7 @@ def _isolated(P, o):
             k = np.searchsorted(u, u + s).clip(0, len(u) - 1)
             tot += np.where(u[k] == u + s, cnt[k], 0)
     dens = len(P) / (2 * math.pi * 1.0)                            # rays per steradian (the field of view is ~6 sr)
-    need = np.clip(0.12 * dens * (0.12 / np.maximum(r, 0.2)) ** 2, 1.0, 6.0)
+    need = np.clip(0.15 * dens * (0.12 / np.maximum(r, 0.2)) ** 2, 1.0, 9.0)
     return (tot[inv] - 1 >= need) | (r > 4.0)
 
 

@@ -14,12 +14,11 @@ import trimesh
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOL = dict(table=0.006, chair=0.006, crate=0.012, board=0.008, wetsign=0.010, bench=0.010, armchair=0.018, coffeetable=0.008,
-           stand=0.007, sign=0.012, bike=0.016, bike_b=0.016, carton=0.003, parcel=0.003)
+TOL = dict(table=0.006, chair=0.006)
 STEEL = dict(chair=lambda e: e[0] > 0.0095 or e[0] < 0.0075, table=lambda e: not (0.017 < e[0] < 0.019))
 
 
-THIN = dict(table=0.0265, chair=0.0125, crate=0.012, board=0.022, bench=0.030, armchair=0.045, coffeetable=0.045, stand=0.0, sign=0.0, bike=0.004)
+THIN = dict(table=0.0265, chair=0.0125)
 
 
 def solid(T, e, q, thin):
@@ -47,6 +46,12 @@ def slices(v, ax, cuts):
 def dense(m, d):
     v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, d, max_iter=12)
     return np.asarray(v), np.asarray(f)
+
+
+def bar(e, tol):
+    """A round bar fills its box except for the corners (0.41 r): do not chop it for that."""
+    m = float(np.sort(e)[1])
+    return max(tol, 0.25 * m) if m < 0.05 else tol
 
 
 def thin_out(p, d=0.0045):
@@ -102,7 +107,7 @@ def fit(kind, v, f):
         T, e = obb(dv)
         ex, at = excess(T, e, cKDTree(solid(T, e, thin_out(dv), THIN.get(kind, 0))), where=True)
         ex -= d * 0.5
-        if ex <= tol or depth > 6 or e.max() < 0.03:
+        if ex <= bar(e, tol) or depth > 6 or e.max() < 0.07:
             done.append((T, e, thin_out(dv)))
             continue
         ax = int(np.argmax(e))
@@ -130,7 +135,7 @@ def fit(kind, v, f):
                 continue
             q = np.vstack([P[i], P[j]])
             T, e = obb(q)
-            if excess(T, e, cKDTree(np.vstack([solid(*b, p, THIN.get(kind, 0)) for b, p in ((B[i], P[i]), (B[j], P[j]))]))) - d * 0.5 <= tol:
+            if e.max() < 0.07 or excess(T, e, cKDTree(np.vstack([solid(*b, p, THIN.get(kind, 0)) for b, p in ((B[i], P[i]), (B[j], P[j]))]))) - d * 0.5 <= bar(e, tol):
                 P.append(q)
                 B.append((T, e))
                 lo.append(q.min(0))
@@ -172,13 +177,99 @@ def discs(kind, v, zs, inner=None):
     return out
 
 
+def whole(v, w=1.0):
+    """One box round all of it, along the axes."""
+    lo, hi = v.min(0), v.max(0)
+    return ["box", ((lo + hi) / 2).round(5).tolist(), ((hi - lo) / 2).round(5).tolist(), None, w]
+
+
+def turned(v, w=1.0):
+    """One box round all of it, turned about y (panels of an A-board)."""
+    best = None
+    for a in np.radians(np.arange(-35, 35.01, 0.25)):
+        c, s = math.cos(a), math.sin(a)
+        R = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
+        q = v @ R
+        lo, hi = q.min(0), q.max(0)
+        vol = float(np.prod(hi - lo))
+        if best is None or vol < best[0]:
+            best = (vol, R @ ((lo + hi) / 2), (hi - lo) / 2, [math.cos(a / 2), 0.0, math.sin(a / 2), 0.0])
+    return ["box", best[1].round(5).tolist(), best[2].round(5).tolist(), [round(c, 6) for c in best[3]], w]
+
+
+def cells(v, f, cuts):
+    """Bounding boxes of the surface inside each cell of a grid; an axis without cuts is not divided."""
+    p, _ = dense(trimesh.Trimesh(v, f, process=False), 0.02)
+    ix = [np.zeros(len(p), int) if c is None else np.clip(np.searchsorted(c, p[:, k], side="right") - 1, 0, len(c) - 2) for k, c in enumerate(cuts)]
+    key = ix[0] * 10000 + ix[1] * 100 + ix[2]
+    out = []
+    for q in np.unique(key):
+        w = p[key == q]
+        lo, hi = w.min(0), w.max(0)
+        i = (q // 10000, q // 100 % 100, q % 100)
+        for k, c in enumerate(cuts):                        # neighbours touch
+            if c is not None:
+                if (ix[k] == i[k] - 1).any() and lo[k] - c[i[k]] < 0.022:
+                    lo[k] = c[i[k]]
+                if (ix[k] == i[k] + 1).any() and c[i[k] + 1] - hi[k] < 0.022:
+                    hi[k] = c[i[k] + 1]
+        if (hi - lo).max() > 0.004:
+            out.append(["box", ((lo + hi) / 2).round(5).tolist(), (np.maximum(hi - lo, 0.002) / 2).round(5).tolist(), None, float(np.prod(np.maximum(hi - lo, 0.002)))])
+    return out
+
+
+def bars(P, r):
+    """Round bars along a polyline."""
+    out = []
+    for p, q in zip(np.asarray(P[:-1], float), np.asarray(P[1:], float)):
+        d = q - p
+        n = float(np.linalg.norm(d))
+        T = trimesh.geometry.align_vectors([0, 0, 1], d / n)
+        out.append(["cyl", ((p + q) / 2).round(5).tolist(), [r, round(n / 2, 5)], [round(float(c), 6) for c in trimesh.transformations.quaternion_from_matrix(T)], n])
+    return out
+
+
+def part(v, f, keep):
+    """Triangles whose corners all satisfy `keep`, and the others."""
+    t = keep[f].all(1)
+    out = []
+    for g in (f[t], f[~t]):
+        u, i = np.unique(g, return_inverse=True)
+        out.append((v[u], i.reshape(-1, 3)))
+    return out
+
+
 def main():
     d = np.load(os.path.join(HERE, "out", "units.npz"))
     U = {k[:-2]: (d[k], d[k[:-2] + "|f"]) for k in d.files if k.endswith("|v")}
     S = {}
-    for k, (v, f) in U.items():
-        if k in TOL and not k.startswith("bike"):
-            S[k] = fit(k, v, f)
+    top, under = part(*U["table"], U["table"][0][:, 2] > 0.7045)                                              # the boards of the top are one plate
+    S["table"] = [whole(top[0], 9.0)] + fit("table", *under)
+    S["chair"] = fit("chair", *U["chair"])
+    v, f = U["bench"]
+    S["bench"] = cells(v, f, (None, [-1.3, -1.035, -0.93, -0.66, 0.66, 0.93, 1.035, 1.3], np.linspace(0, v[:, 2].max(), 15)))
+    v, f = U["armchair"]
+    S["armchair"] = cells(v, f, (None, [-0.6, -0.30, 0.30, 0.6], np.linspace(0, v[:, 2].max(), 9)))
+    v, f = U["coffeetable"]
+    S["coffeetable"] = cells(v, f, (np.linspace(-0.6, 0.6, 5), np.linspace(-0.6, 0.6, 5), [0, 0.12, 0.24, v[:, 2].max() - 0.06, v[:, 2].max()]))
+    a, r = np.linspace(0, math.pi / 2, 5), 0.10           # bicycle stand: the bent tube of units.stand()
+    P = [(-0.35, 0, 0)] + [(-0.35 + r - r * math.cos(t), 0, 0.76 - r + r * math.sin(t)) for t in a] + [(0.35 - r + r * math.sin(t), 0, 0.76 - r + r * math.cos(t)) for t in a] + [(0.35, 0, 0)]
+    S["stand"] = bars(P, 0.024)
+    S["sign"] = [["cyl", [0, 0, 1.28], [0.0305, 1.28], None, 6.0], ["cyl", [0.0375, 0, 2.20], [0.302, 0.0040], [math.sqrt(0.5), 0.0, math.sqrt(0.5), 0.0], 2.0]]
+    S["carton"], S["parcel"] = [whole(U["carton"][0])], [whole(U["parcel"][0])]
+    v = U["wetsign"][0]
+    S["wetsign"] = [turned(v[s * v[:, 0] > -0.002]) for s in (-1, 1)]
+    v = U["board"][0]
+    S["board"] = [turned(v[s * v[:, 0] > -0.002]) for s in (-1, 1)]
+    v = U["crate"][0]
+    lo, hi = v.min(0), v.max(0)
+    t = 0.016                                               # crate: floor and four sides
+    S["crate"] = [whole(np.array([lo, [hi[0], hi[1], lo[2] + t]]), 1.0)]
+    for ax in (0, 1):
+        for a in ((lo[ax], lo[ax] + t), (hi[ax] - t, hi[ax])):
+            p, q = lo.copy(), hi.copy()
+            p[ax], q[ax] = a
+            S["crate"].append(whole(np.array([p, q]), 1.0))
     for k in ("cabinet1", "cabinet2"):
         v = U[k][0]
         S[k] = slices(v, 2, [0, 0.12, 0.16, 1.02, 1.05, 1.08, float(v[:, 2].max())])
@@ -212,37 +303,9 @@ def main():
     S["parasol"] += [["box", [0, 0, 2.30], [1.365, 1.365, 0.40], None, 1.0]]                              # canopy: above every robot and person
     for k in ("bike", "bike_b"):
         v, f = U[k]
-        S[k] = S.get("bike") or bike(v, f)
+        S[k] = cells(v, f, (np.linspace(v[:, 0].min(), v[:, 0].max(), 15), None, np.linspace(0, v[:, 2].max(), 10)))
     json.dump({"note": "written by shapes.py", **S}, open(os.path.join(HERE, "shapes.json"), "w"), separators=(",", ":"))
     print({k: len(s) for k, s in S.items()})
-
-
-def bike(v, f):
-    """Wheels as thin discs (spokes included), everything else fitted."""
-    a = math.radians(-3.2)
-    R = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
-    m = trimesh.Trimesh(v, f, process=False)
-    m.merge_vertices(merge_norm=True, merge_tex=True, digits_vertex=5)
-    parts = m.split(only_watertight=False)
-    out, rest = [], []
-    dz = None
-    for p in parts:
-        e = p.vertices @ R                                  # back to the upright bicycle
-        x = e.max(0) - e.min(0)
-        if abs(x[0] - 0.69) < 0.01 and abs(x[2] - 0.69) < 0.01:                                             # a tyre
-            c = (p.vertices.min(0) + p.vertices.max(0)) / 2
-            q = trimesh.transformations.quaternion_from_matrix(np.block([[R @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), np.zeros((3, 1))], [np.zeros((1, 3)), 1]]))
-            out.append(["cyl", c.round(5).tolist(), [0.3455, 0.0195], [round(float(t), 6) for t in q], 1.5])
-            dz = c
-    for p in parts:
-        e = p.vertices @ R
-        x = e.max(0) - e.min(0)
-        c = e.mean(0)
-        if abs(abs(c[0]) - 0.54) < 0.36 and c[2] < 0.72 and x[1] < 0.06 and len(p.vertices) < 60 and x.max() < 0.36:
-            continue                                        # spokes
-        rest.append(p)
-    r = trimesh.util.concatenate(rest)
-    return out + fit("bike", r.vertices, r.faces)
 
 
 if __name__ == "__main__":

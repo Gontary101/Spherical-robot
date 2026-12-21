@@ -31,7 +31,7 @@ class LowLevel:
         self.wbc = W.WBC(mass)
         self.drive = W.Drive(self.wbc)
         self.foot = C.Footing()
-        self.climb = C.Climber(self.wbc.b.M)
+        self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
         self.reset()
 
     def reset(self):

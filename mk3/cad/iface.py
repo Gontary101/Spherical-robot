@@ -17,8 +17,23 @@ ARM_O = 9.0                                                  # |y| of the origin
 ARM_C = {1: (S.PIVOT_X, ARM_O, S.PIVOT_Z), -1: (-S.PIVOT_X, -ARM_O, S.PIVOT_Z)}       # side +1 = front arm, -1 = rear arm
 
 R_BODY = 288.0             # nothing of the stationary body outside this radius (x-z; the covers are its surface), nor below z = S.BELLY_Z
-Y_BODY = 65.0              # nor outside |y| = 65 except the wheel module's snout (fasteners on the plates: <= 70)
+Y_BODY = 65.0              # nor outside |y| = 65 except the snout and what is inside pod_envelope()
 Y_TYRE = S.WHEEL_IN                                           # 68: inner side of the tread; 3 mm static clearance minimum to it
+
+
+# ---- the bowls: each wheel hangs on one disc at the outer end of its hub, so the hemisphere is an open bowl around stationary equipment
+# that is bolted to the outer face of the side plate. Undo the snout screws and the wheel leaves as one piece: everything in the bowl is open.
+POD_R0 = 62.0                      # stationary equipment stays outside the hub and the snout flange,
+POD_Y = (65.0, 146.0)              # between the plate and this plane; the wheel's disc stays at |y| >= 150 outside r 62
+POD_R1 = ((65.0, 245.0), (110.0, 245.0), (146.0, 232.0))        # (|y|, r): outer limit; only ever smaller outward, so the wheel slides off
+BOWL_GAP = 4.0                     # the wheel's inner surface stays this far outside that limit, deflected under the load cases
+
+
+def pod_envelope(side, grow=0.0):
+    """Stationary space inside a wheel (side +1 left, -1 right); with grow, what the rotating parts must keep out of."""
+    y0, y1 = POD_Y[0], POD_Y[1] + grow
+    pts = [(POD_R0 - grow, y0)] + [(r + grow, y) for y, r in POD_R1[:-1]] + [(POD_R1[-1][1] + grow, y1), (POD_R0 - grow, y1)]
+    return revolve_y([(r, side * y) for r, y in pts])
 
 
 def arm_sweep(side, margin=2.0):
@@ -55,12 +70,12 @@ def keepouts():
 
 
 # load cases every structural part is sized for (safety factor on yield >= 1.5, bolts by VDI-style slip/proof checks)
-M_ROBOT = 27.0
+M_ROBOT = 30.0
 LOADS = {
-    "LC1 drop, one wheel, 3 g": dict(where="tyre contact (0, +-122, -295)", F=(0, 0, 3 * M_ROBOT * 9.81)),
-    "LC2 kerb strike": dict(where="tyre contact, front (295, +-122, 0)", F=(-1000.0, 0, 0)),
-    "LC3 side load": dict(where="tyre contact (0, +-122, -295)", F=(0, 400.0, 0.7 * M_ROBOT * 9.81)),
+    "LC1 drop, one wheel, 3 g": dict(where="tread contact (0, +-90, -295)", F=(0, 0, 3 * M_ROBOT * 9.81)),
+    "LC2 kerb strike": dict(where="tread contact, front (295, +-90, 0)", F=(-1000.0, 0, 0)),
+    "LC3 side load": dict(where="tread contact (0, +-90, -295)", F=(0, 400.0, 0.7 * M_ROBOT * 9.81)),
     "LC4 drive torque": dict(where="wheel, about y", T=120.0),
     "LC5 arm at peak torque": dict(where="tip, normal to the arm", F_normal=300.0, F_lateral=120.0, T=120.0),
-    "LC6 fall on the dome": dict(where="dome pole, inward", F=1500.0),
+    "LC6 fall on the side": dict(where="pole of the cap, inward", F=1500.0),
 }

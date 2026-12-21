@@ -216,10 +216,10 @@ class Actors:
                 if o.parent in mp: c.parent = mp[o.parent]
                 for md in c.modifiers:
                     if md.type == "ARMATURE" and md.object in mp: md.object = mp[md.object]
-            arm = next(c for c in mp.values() if c.type == "ARMATURE"); w = PP.Walker(arm, cast, data, ground, seed=i); A = w.solve(tr, r["hz"])
+            arm = next(c for c in mp.values() if c.type == "ARMATURE"); bpy.context.view_layer.update(); rest = arm.matrix_world.copy(); w = PP.Walker(arm, cast, data, ground, seed=i); A = w.solve(tr, r["hz"])
             i0, i1 = [int(np.clip(round(x), 0, len(tr) - 1)) for x in (self.t[0] * r["hz"] - 3, self.t[-1] * r["hz"] + 3)]; ii = np.arange(i0, i1 + 1)
             fr = (ii / r["hz"] - self.s["from"]) / self.s["speed"] * self.F["fps"] if self.s["speed"] else ii * 0.0
-            B0 = arm.matrix_world.copy(); base = B0.to_quaternion(); arm.parent = None; sc = B0.to_scale(); arm.scale = sc; arm.rotation_mode = "QUATERNION"
+            base = rest.to_quaternion(); arm.parent = None; arm.scale = rest.to_scale(); arm.rotation_mode = "QUATERNION"
             q = np.array([(Quaternion((0, 0, 1), a) @ base)[:] for a in A["yaw"][ii]]); fr = np.maximum.accumulate(fr + np.arange(len(fr)) * 1e-7)
             for k in range(1, len(q)):
                 if q[k] @ q[k - 1] < 0: q[k] *= -1
@@ -230,7 +230,7 @@ class Actors:
                 pb = arm.pose.bones[b]; pb.rotation_mode = "QUATERNION"
                 if v.ndim == 1: pb.rotation_quaternion = v; continue
                 for k in range(4): add(f'pose.bones["{b}"].rotation_quaternion', k, fr, v[ii, k])
-            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms; out.append(dict(arm=arm, meshes=ms, walker=w, anim=A))
+            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms; out.append(dict(arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
         return out
 
 

@@ -20,7 +20,12 @@ checked the dimensions on a datasheet or vendor page), `source`. `Joint`: see `c
 without a Joint. `cutouts`: {part of another module: [solids]}. `Joint.step`: short name of the assembly step.
 Left/right and front/rear copies: same geometry wherever possible, so one drawing serves both (names end in _L/_R or _F/_R).
 
-Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass 18 mm below the axle with the arms stowed
+Packing: the space inside the ball is used on purpose. Batteries low in the wheel bowls, electronics in the belly, payload
+on top, arms in their own slots; what sits next to each other follows the same curves, gaps are even (3 ... 6 mm between
+stationary parts), cables run in modelled channels, heat goes into the plates. No empty box, no filler part either: a volume that
+nothing useful needs becomes payload room or crush foam. `packing.py` measures it.
+
+Budget: whole robot <= 30 kg, <= US$ 5000 in parts, centre of mass 40 mm below the axle with the arms stowed
 (>= 12 mm is the requirement: that is what makes the ball right itself).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
@@ -31,8 +36,11 @@ Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass 18 mm below t
   (9 x M5, 3 dowels) through the snout to the hub's outer end.
 - Each wheel is a treaded hemisphere on the outline `S.wheel_profile()`: crown r 297 at |y| 68 ... 104, then the sphere
   R_SPHERE = 314.7 about the robot's centre. That outline is what makes the robot stand up by itself, so the tread tops must lie
-  on it (run-out <= 0.5 mm radial). Rigid structure from hub to shell, shell in printable segments, replaceable rubber chevron
-  blocks with about 20 mm of compliant section under the crown, smooth cap with a white ring inside r = CAP_R.
+  on it (run-out <= 0.5 mm radial). It is an open bowl: one disc (or spokes) from the outer end of the hub, |y| >= 150, to a stiff
+  shell that reaches inward to |y| 68 with a stiffening edge; replaceable rubber chevron blocks with about 20 mm of compliant section
+  under the crown; smooth cap with a white ring inside r = CAP_R, with an EPP crush core.
+- The bowl belongs to the body: keep out of `iface.pod_envelope(side, BOWL_GAP)`, also deflected under the load cases. The disc has
+  openings so that a tool reaches the five snout screws, and the wheel leaves axially over the equipment.
 - Rotating mass <= 5.3 kg and parts <= US$ 350 per wheel. Must survive LC6 on any point of the outline.
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
@@ -50,15 +58,20 @@ Budget: whole robot <= 27 kg, <= US$ 5000 in parts, centre of mass 18 mm below t
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65) and the spacers / cross plates that make a stiff box; belly skid at
   z = -181.
-- Battery: 48 V 13S4P pack, 299 x 110 x 75, below the drive actuators (z -169 ... -94), a drawer that leaves through the
-  front; charge port, main switch / fuse, pre-charge, DC-DC, E-stop (button reachable from above and a wireless relay), motor bus
-  wiring, CAN.
+- Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
+  lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,
+  each with its own BMS, fuse and connector, so one pack alone brings the robot home. Charged through a port on the belt.
+- Upper halves of the bowls: whatever is best near the outside of the plate (heat into the plate): DC-DC converters, contactor,
+  pre-charge, brake chopper, fuses, wireless E-stop receiver, loudspeaker, routers. Ring-shaped arrangement around the hub, same radii left
+  and right.
+- Belly (|y| < 60, z -169 ... -94, |x| < 150): the electronics drawer: Jetson Orin NX 16 GB and carrier, CAN interfaces, IMU, network switch,
+  on one tray that comes out through the front with one blind-mate connector.
 - Belt: the stationary skin between the hemispheres, at BELT_R = 287, 10 mm inside the tread tops. Rigid parts only: flexible flaps
   would have to rub on moving parts. Plate rims with a warm-white LED line at |y| 59.5 ... 65 from -36 deg over the top to 216 deg,
   front and rear panels (polar -36 ... +33 deg) with camera window and headlights that leave the arm strip |y| 35 ... 57 open; the
   top (33 ... 147 deg) is open because the arms and tips sweep through it, so everything visible there must be tidy.
-- Centre slab |y| < 33, |x| < 130, z 62 ... 225 between the arms: a sealed electronics box with the Jetson Orin NX 16 GB and
-  carrier, CAN interfaces, IMU, DC-DC, network. The mast column (|x| < 25) goes through it.
+- Centre slab |y| < 33, |x| < 130, z 62 ... 225 between the arms: payload bay (about 2 x 1 l beside the mast column |x| < 25) with a lid that
+  the user opens by hand, 48 V / 24 V / Ethernet socket and a mounting rail; E-stop button reachable from above.
 - Mast (body mast): tube sliding 120 mm in two bushings, rack and servo pinion, Livox Mid-360 upside down, optical centre z = 256
   down and 376 up; when down it must be inside R_BODY. The tips pass over it at z >= 314.
 - RealSense D435i, vertical, front (x ~ 245, z 10 ... 100, looking +x, tilted down as useful) and the same at the rear.

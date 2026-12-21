@@ -1,8 +1,10 @@
 """
 Navigation benchmark of GYRA Mk3 in full physics: Mk2's 13 scenarios on the same seeds, and new ones (kerbs, stairs, slopes,
-rubble, crowds). Writes mk3/out/bench_nav.json.
+rubble, crowds). Every episode goes to --out; --report turns such files into mk3/out/bench_nav.json and
+mk3/out/score_nav.json (full physics only: kinematic episodes are refused).
 
     python mk3/autonomy/bench.py --sets mk2 new --episodes 16 --procs 2
+    python mk3/autonomy/bench.py --report mk3/out/nav_*.json
     python mk3/autonomy/bench.py --only "maze" --kin --episodes 4            # kinematic surrogate, for tuning only
 """
 import argparse
@@ -58,7 +60,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "success"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
                lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, pen_mm=round(1000 * max(sim.pen.values()), 1), wall=round(time.time() - t_wall, 1),
@@ -88,6 +90,49 @@ def summary(E):
                 v_mean=round(float(np.mean([e["v_mean"] for e in ok])), 2) if ok else None, spl=round(float(np.mean(spl)), 3) if spl else None)
 
 
+def mk2_results():
+    """Mk2's published episodes on the same scenarios and seeds."""
+    E = {}
+    for s0, n in ((100, "heldout"), (0, "standard")):
+        for e in json.load(open(os.path.join(paths.ROOT, "rl", "runs", "nav2", "bench", f"pipe_loco31m_{n}.json"))):
+            E[e["scenario"], s0, e["ep"]] = e
+    return E
+
+
+def report(files):
+    E = {}
+    for f in files:
+        for e in json.load(open(f)):
+            if e.get("physics") != "full" and e["failure"] != "error":
+                sys.exit(f"{f}: contains kinematic episodes, not reportable")
+            E[e["scenario"], e["seed0"], e["ep"], e.get("prior", True)] = e
+    E = list(E.values())
+    A = [e for e in E if e.get("prior", True)]
+    M2 = mk2_results()
+    same = [e for e in A if (e["scenario"], e["seed0"], e["ep"]) in M2]
+    pair = [(M2[e["scenario"], e["seed0"], e["ep"]], e) for e in same]
+    both = [(a["time"], b["time"]) for a, b in pair if a["success"] and b["success"]]
+    R = dict(physics="full", missions=len(E),
+             mk2_set={k: summary([e for e in same if e["seed0"] == s0]) for k, s0 in (("held-out", 100), ("standard", 0))},
+             paired=dict(n=len(pair), mk2_success=sum(a["success"] for a, _ in pair), mk3_success=sum(b["success"] for _, b in pair),
+                         only_mk2=sum(a["success"] and not b["success"] for a, b in pair), only_mk3=sum(b["success"] and not a["success"] for a, b in pair),
+                         mean_time_where_both=[round(float(np.mean(x)), 2) for x in zip(*both)] if both else None),
+             scenarios={s: summary([e for e in A if e["scenario"] == s]) for s in dict.fromkeys(e["scenario"] for e in A)},
+             no_prior_map=summary([e for e in E if not e.get("prior", True)]),
+             pen_mm=dict(max=max((e.get("pen_mm", 0) for e in E), default=None), over_6=sum(e.get("pen_mm", 0) > 6 for e in E)),
+             ms={k: [round(float(np.mean([e["ms"][k][i] for e in E if k in e.get("ms", {})])), 1) for i in (0, 1)] for k in ("map", "terrain", "field", "local")},
+             failures=[{k: e[k] for k in ("scenario", "world", "seed0", "ep", "failure", "time", "left", "falls", "lean", "hit", "error") if k in e}
+                       | dict(last=[f"{q['t']} {q['state']}: {q['why']}" for q in e.get("log", [])[-4:]]) for e in E if not e["success"]],
+             episodes=[{k: v for k, v in e.items() if k not in ("log", "ms")} for e in E])
+    json.dump(R, open(os.path.join(paths.OUT, "bench_nav.json"), "w"), indent=1)
+    held = R["mk2_set"]["held-out"]
+    if held["n"]:
+        f = 416 / len(same)
+        json.dump(dict(nav_ok=round(100 * held["success"], 1), nav_collisions=round(f * sum(e["failure"] == "collision" for e in same), 1),
+                       nav_timeouts=round(f * sum(e["failure"] == "timeout" for e in same), 1)), open(os.path.join(paths.OUT, "score_nav.json"), "w"))
+    print(json.dumps({k: v for k, v in R.items() if k not in ("episodes", "failures")}, indent=1))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sets", nargs="+", default=["mk2"], help="mk2, slopes, new")
@@ -99,7 +144,10 @@ def main():
     ap.add_argument("--kin", action="store_true", help="kinematic surrogate (tuning only)")
     ap.add_argument("--no-prior", action="store_true", help="never give the planner a prior map")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--report", nargs="+", help="merge full-physics result files")
     a = ap.parse_args()
+    if a.report:
+        return report(a.report)
     S = a.only or sum([dict(mk2=MK2, slopes=SLOPES, new=NEW)[s] for s in a.sets], [])
     jobs = [(s, e, s0, a.kin, None, not a.no_prior) for s in S for s0 in a.seed0 for e in range(a.first, a.first + a.episodes)]
     E = []
@@ -109,7 +157,8 @@ def main():
             print(f"{r['scenario'][:26]:26s} {r['seed0']:3d}/{r['ep']:2d} {'ok  ' if r['success'] else r['failure']:9s} t {r['time']:5.1f} path {r.get('path', 0):5.1f}/{r.get('geo0') or 0:4.1f} "
                   f"v {r.get('v_mean', 0):4.2f} max {r.get('v_max', 0):4.2f} lean {r.get('lean', 0):4.1f} wall {r.get('wall', 0):5.1f} {r.get('hit', '') or r.get('error', '')}", flush=True)
             if a.out:
-                json.dump(E, open(a.out, "w"))
+                json.dump(E, open(a.out + ".tmp", "w"))
+                os.replace(a.out + ".tmp", a.out)
     for s0 in a.seed0:
         print(f"seed0 {s0}:", summary([e for e in E if e["seed0"] == s0]))
     for s in S:
