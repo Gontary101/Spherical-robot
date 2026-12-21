@@ -49,7 +49,7 @@ SPEC = {
     "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
-    "arm_stop_post": dict(material="7075-T6 bar 16", process="turn, tap M8 through", finish="none", price=6.0),
+    "arm_stop_post": dict(material="7075-T6 bar 16", process="turn with a 10 h9 x 4 spigot, tap M8 through", finish="none", price=6.0),
     "arm_stop_cup": dict(material="TPU 95A", process="FDM print, 100 % infill", finish="none", price=1.0),
 }
 COTS = {
@@ -274,9 +274,10 @@ def build():
             l2 = at(sd, q)
             z, ds = sg * (HW + STOP_R), STOP_S[sg]
             po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"
-            add(po, W(cyl(PIN_R, (ds, 47.5, z), (ds, I.PL_IN, z)), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
+            add(po, W(cyl(PIN_R, (ds, 47.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
             add(cu, W(cyl(STOP_R, (ds, 46.0, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, 47.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
             J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, step="A6 stops on the near plate"))
+            cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
             K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
         for k, d in enumerate(DET_S):
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"

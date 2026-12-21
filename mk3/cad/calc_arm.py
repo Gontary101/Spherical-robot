@@ -1,0 +1,265 @@
+"""
+Hand calculations of the arm module for iface.LOADS.   python3 mk3/cad/calc_arm.py
+Prints case, part, value, allowable, safety factor; exits non-zero if a factor is below its minimum. fea_cases() hands the made
+parts to fea.py. Units N, mm, MPa; moments N mm unless stated. The front arm stands for both (the rear one has the same parts, and
+bearings instead of clutches).
+"""
+import functools
+import sys
+
+import numpy as np
+
+import arm as A
+import iface as I
+from base import *
+
+G, MU = 9.81, 0.15
+SY = dict(al=276.0, al7075=503.0, t6060=160.0, c45=340.0)
+AS = {4: 8.78, 5: 14.2, 8: 36.6}                                    # stress areas
+BOND = 5.0                                                          # MPa, epoxy or retaining compound: about a quarter of the lap shear strength
+LC5 = I.LOADS["LC5 arm at peak torque"]
+FN, FL, T = LC5["F_normal"], LC5["F_lateral"], LC5["T"] * 1e3
+L, RT, YA = S.ARM_L, S.TIP_R, (A.Y0 + A.Y1) / 2                     # arm, tip wheel radius, tube axis |y|
+MU_TYRE = 0.9                                                       # polyurethane 86A on dry floor, upper end
+ROWS = []
+
+
+def row(case, part, what, val, allow, unit="MPa", need=1.5, inverse=False):
+    sf = val / allow if inverse else allow / max(abs(val), 1e-9)
+    ROWS.append((case, part, what, val, allow, unit, sf, need))
+
+
+def preload(d, grade):
+    return kernel.TORQUE[grade][d] * 1e3 / (0.2 * d)                # tightening torque, nut factor 0.2
+
+
+def tube_section():
+    b, h, t = A.Y1 - A.Y0, 2 * A.HW, A.WALL                         # y, z
+    bi, hi = b - 2 * t, h - 2 * t
+    Am = (b - t) * (h - t)
+    return dict(A=b * h - bi * hi, In=(b * h ** 3 - bi * hi ** 3) / 12, Il=(h * b ** 3 - hi * bi ** 3) / 12, Am=Am, J=4 * Am ** 2 * t / (2 * (b + h - 2 * t)), b=b, h=h, t=t)
+
+
+def twist(yw):
+    """Moment about the tube's axis when the ground force is on the wheel at |y| = yw; the lateral force acts one wheel radius below."""
+    return FN * abs(YA - yw) + FL * RT
+
+
+@functools.lru_cache
+def moving():
+    """First and second mass moments (kg m, kg m2) of the front and rear arm about the pivot, and their mass."""
+    P, J, _, _ = (A.build()[k] for k in ("parts", "joints", "links", "cutouts"))
+    out = {}
+    for sd, t in A.TAG.items():
+        q = [p for p in P if p.body in (f"arm{t}", f"tip{t}")]
+        mp = [mass_props(p) for p in q]
+        d = [(m["mass"], math.hypot(m["com_mm"][0] - sd * S.PIVOT_X, m["com_mm"][2]) / 1e3) for m in mp]
+        out[t] = (sum(m for m, _ in d), sum(m * r for m, r in d), sum(m * r * r for m, r in d))
+    return out
+
+
+def link():
+    s = tube_section()
+    Mt = max(twist(A.TW), twist(A.TW2))
+    for x, what in ((A.S_TUBE[0] + A.PLUG, "end of the hub plug"), (A.S_TUBE[0] + 30.0, "plug screws, as if the plug were not there")):
+        sb = FN * (L - x) * s["h"] / 2 / s["In"] + FL * (L - x) * s["b"] / 2 / s["Il"]
+        tau = Mt / (2 * s["Am"] * s["t"])
+        row("LC5", "tube 30 x 20 x 3", f"{what}: bending 2 axes + torsion", math.sqrt(sb ** 2 + 3 * tau ** 2), SY["t6060"])
+    x = A.S_TUBE[0] + 30.0
+    f = S.RS04["T_rated"] / S.RS04["T_peak"]
+    row("fatigue", "tube 30 x 20 x 3", "40 N m reversed at the screw holes, Kt 2.5", f * FN * (L - x) * s["h"] / 2 / s["In"] * 2.5, 65.0, need=1.3)     # 6060-T66 at 1e8 cycles
+    for x, l, n in ((A.S_TUBE[0] + A.PLUG, A.PLUG, "hub plug"), (A.S_TUBE[1], 36.0, "tip plug")):
+        a, b = s["b"] - 2 * s["t"], s["h"] - 2 * s["t"]
+        row("LC5", n, "bearing pressure on the tube if the bond is broken", 6 * FN * (L - x + l) / (a * l ** 2), SY["t6060"])
+        row("LC5", n, "bond, torsion", Mt / (2 * a * b * l), BOND)
+    E = 69e3
+    x0 = L - A.S_TUBE[0] - A.PLUG
+    dn = FN * x0 ** 3 / (3 * E * s["In"])
+    dl = FL * x0 ** 3 / (3 * E * s["Il"])
+    tw = Mt * (A.S_TUBE[1] - A.S_TUBE[0]) / (26e3 * s["J"])
+    return dn, dl, math.degrees(tw)
+
+
+def hub():
+    p5, p8 = preload(5, "10.9"), preload(8, "8.8")
+    row("LC5", "hub on the output", "slip torque of 9 x M5 10.9 on PCD 36, dowels ignored", 9 * p5 * MU * 18e-3, T / 1e3, "N m", inverse=True)
+    row("LC5", "hub on the output", "3 dowels d6 alone, shear", T / 17.93 / 3 / (math.pi * 9), 400.0)
+    row("LC5", "hub", "3 dowels d6 alone, bearing on 2.7 mm", T / 17.93 / 3 / (6 * 2.7), SY["al7075"])
+    # the pivot is held by the actuator's output bearing (|y| ~ 27, assumed) and the trunnion
+    yb, yt = 27.0, I.PL_OUT - 3.5
+    Fr = 0.0
+    for yw in (A.TW, A.TW2):
+        for sl in (1, -1):                                          # sense of the lateral force
+            Fr = max(Fr, math.hypot(FL * L / (yt - yb), (FN * (yw - yb) + sl * FL * RT) / (yt - yb)))
+    b = A.COTS["61902"]
+    row("LC5", "61902 trunnion", "static load, both forces at once", Fr, b["C0"], "N")
+    n = 2.0                                                         # cycles per minute of +-30 deg, all day
+    row("5000 h", "61902 trunnion", "revolutions carried at LC5", (b["C"] / Fr) ** 3 * 1e6, 5000 * 60 * n * 2 / 6, "rev", 1.0, inverse=True)
+    D, d = 15.0, 9.0
+    M = Fr * (yt - A.Y1)
+    row("LC5", "journal", "bending at the hub face", 32 * M * D / math.pi / (D ** 4 - d ** 4), SY["c45"])
+    row("LC5", "journal screw M8", "gapping: moment that opens the joint", p8 * (D ** 2 + d ** 2) / (8 * D) / 1e3, M / 1e3, "N m", inverse=True)
+    return Fr, FL * L / (yt - yb)
+
+
+def ring():
+    p4 = preload(4, "8.8")
+    row("LC5", "actuator on its ring", "slip torque of 10 x M4 8.8 on PCD 106", 10 * p4 * MU * 53e-3, T / 1e3, "N m", inverse=True)
+    M = math.hypot(FN * (max(A.TW, 0) + I.PL_IN), FL * L)
+    row("LC5", "actuator on its ring", "screw tension at the far plate, trunnion ignored", 4 * M / (10 * 106.0), p4, "N")
+    row("LC5", "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(FN, FL), MU * 10 * p4, "N")
+    row("tightening", "M4 in the RS04 housing", "thread shear, 5 mm", p4 / (math.pi * 4 * 0.75 * 5.0), 0.6 * 170, need=1.25)             # housing assumed 170 MPa yield, vendor gives none
+    p5 = preload(5, "10.9")
+    row("tightening", "M5 in the RS04 output", "thread shear, 6 mm", p5 / (math.pi * 5 * 0.75 * 6.0), 0.6 * 276, need=1.25)
+    row("tightening", "ring under 10 x M4", "compression of the bosses", p4 / (math.pi * (4.5 ** 2 - 2.25 ** 2)), SY["al"])
+
+
+def tip():
+    yb = [A.YM + 8.0, A.YM - 8.0]                                   # clutches side by side (rear: 6202 at +-10.5)
+    c, o = A.COTS["csk"], A.COTS["6202"]
+    for yw in (A.TW,):                                              # the two wheels are symmetric about the housing
+        r1 = (FN * (yw - yb[1]) + FL * RT) / (yb[0] - yb[1])
+        r2 = r1 - FN
+        row("LC5", "CSK15-2RS clutch", "static load, all force on one wheel", 0.6 * r1 + 0.5 * FL, c["C0"], "N") if 0.6 * r1 + 0.5 * FL > r1 else row("LC5", "CSK15-2RS clutch", "static load, all force on one wheel", r1, c["C0"], "N")
+        r3 = (FN * (yw - A.YM + 10.5) + FL * RT) / 21.0
+        row("LC5", "6202 rear tip", "static load, all force on one wheel", r3, o["C0"], "N")
+        n = 2.0 / (2 * math.pi * RT / 1e3) * 60
+        f = S.RS04["T_rated"] / S.RS04["T_peak"] * 1.5              # held at the actuator's rated torque, shocks 1.5
+        row("2 m/s", "CSK15-2RS clutch", f"L10 at {f * r1:.0f} N, one wheel carries all, {n:.0f} rpm", (c["C"] / f / r1) ** 3 * 1e6 / 60 / n, 5000.0, "h", 1.0, inverse=True)
+        row("2 m/s", "6202 rear tip", f"L10 at {f * r3:.0f} N", (o["C"] / f / r3) ** 3 * 1e6 / 60 / n, 5000.0, "h", 1.0, inverse=True)
+        M = FN * (yw - A.YM - A.HB) + FL * RT
+        D, d = 15.0, 6.8
+        row("LC5", "tip shaft", "bending at the bearing, tapped section", 32 * M * D / math.pi / (D ** 4 - d ** 4), SY["c45"])
+        row("fatigue", "tip shaft", "rotating bending at the rated load, Kt 1.8", 1.8 * f * 32 * M * D / math.pi / (D ** 4 - d ** 4), 180.0)
+    Tw = MU_TYRE * FN * RT / 1e3
+    row("LC5", "one-way clutches", f"both, against the friction torque of a mu {MU_TYRE} floor", 2 * c["torque"], Tw, "N m", 2.0, inverse=True)
+    row("LC5", "one-way clutches", "one alone", c["torque"], Tw, "N m", 1.3, inverse=True)
+    row("LC5", "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, FL) / (math.pi * 35 * 32), BOND)
+    row("LC5", "skate boss on the shaft", "bond 15 x 12", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * 11), BOND)
+    row("LC5", "skate boss in the core", "bond 22 x 11", math.hypot(Tw * 1e3 / 11.0, FL) / (math.pi * 22 * 7), BOND)
+    p8 = preload(8, "8.8")
+    row("tightening", "skate wheel core", "M8 clamp on the web between the bearing seats", p8 / (math.pi * (11 ** 2 - 5.5 ** 2)), 170.0)
+    row("LC5", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole force", 2 * 22.68 * G, FN, "N", 1.0, inverse=True)
+    p5 = preload(5, "8.8")
+    row("LC5", "omni-wheel on its boss", "3 x M5: slip under the lateral force's moment", 3 * p5 * MU, FL * RT / 12.7, "N", inverse=True)
+
+
+def cup(F, r=A.STOP_R, l=A.Y1 - 46.0, t=A.STOP_R - A.PIN_R):
+    """TPU sleeve pressed by a flat: compression and mean pressure (Hertz line contact while thin compared with the radius, E 45 MPa for 95A)."""
+    d = 0.1
+    while True:
+        w = 2 * math.sqrt(2 * r * d - d * d)                        # chord of the flat pressed into the round
+        shape = 1 + (w / 2 / t) ** 2                                # a flat pad much wider than thick hardly bulges
+        if 45.0 * shape * (0.6 * d / t) * w * l >= F or d > t * 0.8:
+            return d, F / (w * l), w
+        d += 0.005
+
+
+def stops():
+    p8 = preload(8, "8.8")
+    k = {}
+    for name, sg in (("STOW", 1), ("MIN", -1)):
+        F = T / A.STOP_S[sg]
+        d, p, w = cup(F)
+        k[sg] = (F, d, math.degrees(d / A.STOP_S[sg]))
+        M = F * (I.PL_IN - 51.0)
+        row("stall", f"stop {name}", "gapping of the post's M8", p8 * (16.0 ** 2 + 10.1 ** 2) / (8 * 16) / 1e3, M / 1e3, "N m", inverse=True)
+        row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
+        row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
+        row("stall", f"stop {name}", "TPU cup, mean pressure", p, 25.0)
+        s = tube_section()
+        row("stall", f"stop {name}", "tube wall under the cup: local bending, plug or 24 wide wall", F * 14 / 8 / (max(w, 5.0) * 1.0 * s["t"] ** 2 / 6) if sg > 0 else 6 * F / 4 / (14.0 * 13.8) , SY["t6060"], need=1.2)
+    return k
+
+
+def detent():
+    c = A.COTS["plunger"]
+    m, M1, M2 = moving()["F"]
+    h = 1.5                                                         # axial overlap of ball and pin at stow
+    R = c["ball"] / 2
+    lat = max((c["F1"] + (c["F2"] - c["F1"]) * u / c["stroke"]) * math.sqrt(R * R - (h + u) ** 2) / (h + u) for u in np.arange(0, 1.49, 0.05))
+    hold = lat * sum(A.DET_S) / 1e3
+    row("5 g bump", "stow detent", "holding torque of 2 plungers, no friction, against 5 g across the arm", hold + 0.8, 5 * G * M1, "N m", 1.0, inverse=True)
+    mu = 0.12
+    th = math.atan2(h, math.sqrt(R * R - h * h))
+    rel = hold * (math.cos(th) + mu * math.sin(th)) / (math.sin(th) - mu * math.cos(th)) / (math.cos(th) / math.sin(th))
+    row("release", "stow detent", "motor's rated torque against the torque that opens it, friction 0.12", S.RS04["T_rated"], rel, "N m", 1.5, inverse=True)
+    return hold, rel, m, M1, M2
+
+
+def core():
+    d = link()
+    Fr, _ = hub()
+    ring()
+    tip()
+    k = stops()
+    return dict(defl=d, Fr=Fr, stops=k, det=detent())
+
+
+# ------------------------------------------------------------------------------------------------ finite elements
+@functools.lru_cache
+def shapes():
+    """Final shapes with every hole, on stub plates, back in the arm's own frame (origin at the pivot, x along the arm)."""
+    o = A.build()
+    D = {p.name: p for p in o["parts"]}
+    for s, y0, y1 in (("L", 60, 65), ("R", -65, -60)):
+        D[f"plate_{s}"] = Part(f"plate_{s}", box(-280, 280, y0, y1, -120, 280).cut(*o["cutouts"].get(f"plate_{s}", [])), "base", "alu", rho="al")
+    js = [j for j in o["joints"] if all(m in D for m in j.members) and not any(m.endswith("_R") for m in j.members if not m.startswith("plate"))]
+    kernel.apply_joints(D, js)
+    inv = A.at(1).inverse
+    return {n: solid(D[n].shape.moved(inv)) for n in ("arm_hub_F", "arm_tube_F", "arm_tip_F", "arm_ring_F", "tip_shaft_F")} | {"post": solid(D["arm_stop_post_F1"].shape.moved(A.at(1, S.MIN_DEG).inverse))}
+
+
+def fea_cases():
+    Q = shapes()
+    w = A.WALL
+    # link as one solid: the bond gaps are filled (metal instead of glue: stiffness only)
+    fill = box(A.S_TUBE[0], A.S_TUBE[0] + A.PLUG, A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05).fuse(box(A.S_TUBE[1] - 36, A.S_TUBE[1], A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05))
+    hubs = Q["arm_hub_F"].fuse(Q["arm_tip_F"])
+    link_ = solid(Q["arm_tube_F"].fuse(fill, hubs))
+    r0 = lambda x, z: np.hypot(x, z)
+    bore = lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05
+    out_face = lambda x, y, z: (y < A.YF + 0.01) & (r0(x, z) < 24.1)
+    # resultant at the middle of the tip: normal force on the inner wheel, lateral force on the ground, senses that add up
+    Mx = -(FN * (A.YM - A.TW2) + FL * RT)
+    ld = [(bore, (0, FL, FN)), (bore, ("torque", (L, A.YM, 0), (1, 0, 0), Mx))]
+    far = lambda x, y, z: x > L - 21
+    cs = [dict(name="link LC5, tube (6060-T66: 160 MPa)", shape=link_, mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > A.S_TUBE[1] - 1), h=6.0),
+          dict(name="link LC5, hub", shape=link_, mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0), h=6.0),
+          dict(name="link LC5, tip housing", shape=link_, mat="al7075", skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5), h=6.0)]
+    out = [dict(c, fixed=out_face, loads=ld) for c in cs]
+    end = lambda x, y, z: abs(y - (A.YM + A.SH_L / 2)) < 0.01
+    held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
+    out.append(dict(name="tip shaft LC5, wheel on the end", shape=Q["tip_shaft_F"], mat="steel", sf=1.5 * 640 / SY["c45"], fixed=held, h=2.5,
+                    loads=[(end, (0, 0, FN)), (end, ("torque", (L, A.YM + A.SH_L / 2, 0), (1, 0, 0), FN * (A.TW - A.YM - A.SH_L / 2) + FL * RT))], skip=lambda x, y, z: (y < A.YM + A.HB + 0.6) | (y > A.YM + A.SH_L / 2 - 1)))
+    yp, ya = -I.PL_IN, I.ARM_O - 14.0
+    top = lambda x, y, z: y > ya - 0.01
+    out.append(dict(name="stand-off ring LC5, no trunnion", shape=Q["arm_ring_F"], mat="al", fixed=lambda x, y, z: y < yp + 0.01, h=5.0,
+                    loads=[(top, (0, FL, FN)), (top, ("torque", (0, ya, 0), (0, 1, 0), T)), (top, ("torque", (0, ya, 0), (0, 0, 1), FL * L)), (top, ("torque", (0, ya, 0), (1, 0, 0), FN * (A.TW - ya)))],
+                    skip=lambda x, y, z: (y < yp + 2) | (y > ya - 2)))
+    F = T / A.STOP_S[-1]
+    x0, z0 = A.STOP_S[-1], -(A.HW + A.STOP_R)
+    out.append(dict(name="stop post at 120 N m (MIN)", shape=Q["post"], mat="al7075", fixed=lambda x, y, z: (y > I.PL_IN - 0.01), h=2.5,
+                    loads=[(lambda x, y, z: (np.hypot(x - x0, z - z0) > 7.95) & (z > z0 + 4) & (y < A.Y1), (0, 0, -F))], skip=lambda x, y, z: y > I.PL_IN - 0.6))
+    return out
+
+
+def main():
+    x = core()
+    print(f"{'case':12s}{'part':24s}{'quantity':72s}{'value':>11s}{'allowable':>11s} unit    SF")
+    bad = 0
+    for c, p, q, v, a, u, sf, need in ROWS:
+        ok = sf >= need
+        bad += not ok
+        print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
+    dn, dl, tw = x["defl"]
+    print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
+    print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))
+    h, r, m, M1, M2 = x["det"]
+    print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")
+    print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))
+    return bad
+
+
+if __name__ == "__main__":
+    sys.exit(1 if main() else 0)

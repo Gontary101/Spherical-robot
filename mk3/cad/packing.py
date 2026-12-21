@@ -14,26 +14,31 @@ from base import *
 
 
 def sample(parts, step=4.0):
-    """Occupancy on a grid from the triangulated parts (ray parity along z), so that hollow boxes count as what they hold."""
-    import trimesh
+    """Occupancy grid (part number or 0). Column test: a grid point is inside a part when the part's surface, triangulated, is crossed
+    an odd number of times below it. The tiny offsets keep columns off edges that lie on round numbers."""
     R = S.R_SPHERE
-    xs, ys, zs = (np.arange(-R + step / 2, R, step) for _ in range(3))
-    occ = np.zeros((len(xs), len(ys), len(zs)), np.int16)
+    xs = ys = zs = np.arange(-R + step / 2, R, step)
+    gx, gy = xs + 1.37e-3, ys + 2.71e-3
+    occ = np.zeros((len(xs),) * 3, np.int16)
     for n, p in enumerate(parts, 1):
         v, t = p.shape.tessellate(0.3, 0.3)
-        m = trimesh.Trimesh([q.toTuple() for q in v], t, process=True)
-        lo, hi = m.bounds
-        ix, iy = np.where((xs > lo[0]) & (xs < hi[0]))[0], np.where((ys > lo[1]) & (ys < hi[1]))[0]
-        if not len(ix) or not len(iy):
-            continue
-        gx, gy = np.meshgrid(ix, iy, indexing="ij")
-        o = np.c_[xs[gx.ravel()] + 1e-3, ys[gy.ravel()] + 1.3e-3, np.full(gx.size, lo[2] - 1.0)]
-        loc, ray, _ = m.ray.intersects_location(o, np.tile([0, 0, 1.0], (len(o), 1)), multiple_hits=True)
-        for r in np.unique(ray):
-            z = np.sort(loc[ray == r, 2])
-            for a, b in zip(z[::2], z[1::2]):
-                k = (zs > a) & (zs < b)
-                occ[gx.ravel()[r], gy.ravel()[r], k] = n
+        T = np.array([q.toTuple() for q in v])[np.array(t)]
+        odd = np.zeros(occ.shape, bool)
+        for A, B, C in T:
+            det = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])
+            if abs(det) < 1e-9:
+                continue
+            i0, i1 = np.searchsorted(gx, (min(A[0], B[0], C[0]), max(A[0], B[0], C[0])))
+            j0, j1 = np.searchsorted(gy, (min(A[1], B[1], C[1]), max(A[1], B[1], C[1])))
+            if i0 == i1 or j0 == j1:
+                continue
+            X, Y = np.meshgrid(gx[i0:i1], gy[j0:j1], indexing="ij")
+            u = ((X - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Y - A[1])) / det
+            w = ((B[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (B[1] - A[1])) / det
+            for i, j in zip(*np.where((u >= 0) & (w >= 0) & (u + w <= 1))):
+                z = A[2] + u[i, j] * (B[2] - A[2]) + w[i, j] * (C[2] - A[2])
+                odd[i0 + i, j0 + j, np.searchsorted(zs, z):] ^= True
+        occ[odd] = n
     return xs, ys, zs, occ
 
 
