@@ -140,7 +140,7 @@ def drawing_sheet(pdf, name, part, qty, joints_by_member):
         fig.text(0.575, 0.27, "\n".join(txt), fontsize=5.6, family="DejaVu Sans Mono", va="top")
         if len(chunks) > 1 and len(rows) - 2 <= 2 * col:
             fig.text(0.78, 0.27, "\n".join(chunks[1]), fontsize=5.6, family="DejaVu Sans Mono", va="top")
-    fig.text(0.97, 0.012, "GYRA Mk2.1 build  -  generated from cad/build (do not scale)", fontsize=7, ha="right", color="#6b7280")
+    fig.text(0.97, 0.012, "GYRA build  -  generated from the CAD source (do not scale)", fontsize=7, ha="right", color="#6b7280")
     pdf.savefig(fig)
     if os.environ.get("GYRA_SINGLE_PDF", "1") == "1":
         with PdfPages(os.path.join(REL, "drawings", f"{name}.pdf")) as one:

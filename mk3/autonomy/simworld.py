@@ -1,0 +1,321 @@
+"""
+The simulated robot in a benchmark world: MuJoCo physics at 500 Hz under the low-level controller, simulated sensors, contact
+bookkeeping. KinSim is the kinematic surrogate (same worlds, sensors and contacts; velocities tracked with lag and
+friction-limited accelerations): for tuning only, never for reported results.
+
+What the autonomy may know leaves through sense(): LiDAR and depth points, a drifting pose estimate, speed, battery, low-level
+state. Ground truth stays in here.
+"""
+import math
+
+import mujoco
+import numpy as np
+
+import paths  # noqa: F401
+import model as M
+import spec as S
+import wbc as W
+from lowlevel import LowLevel
+
+DT = 0.002
+LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3
+CAM_X, CAM_Z, CAM_TILT = 0.245, 0.055, math.radians(25)
+BATTERY_WH = 48.0 * 17.5
+MAST = ('<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" mass="0" rgba=".2 .2 .2 1"/>')
+
+
+class Odometry:
+    """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry, truth plus a drift of ~1 % of distance and a slow
+    ~0.2 deg heading wander. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
+    scans against it and hands the correction back (correct())."""
+
+    def __init__(self, mode, rng, x, y, z, yaw):
+        self.mode, self.r = mode, rng
+        self.bias = rng.normal(0, 0.007, 2)
+        self.zb = rng.normal(0, 0.003)
+        self.scale, self.gyro = 1 + rng.normal(0, 0.02), 0.01 + rng.normal(0, 0.01)
+        self.e = np.zeros(4)                                       # x, y, z, yaw error (lio)
+        self.jit = np.zeros(4)
+        self.p = np.array([x, y, z, yaw], float)                   # dead reckoning (wheel)
+        self.c = np.zeros(3)                                       # correction: rotation about the origin, then shift
+        self.tilt = rng.normal(0, math.radians(0.15), 2)
+        self.last = np.array([x, y])
+        self.truth = np.array([x, y, z, yaw], float)
+
+    def step(self, s, dt):
+        pos, yaw = s["pos"], s["yaw"]
+        ds = float(np.linalg.norm(pos[:2] - self.last))
+        self.last = pos[:2].copy()
+        self.truth[:] = pos[0], pos[1], pos[2], yaw
+        r = self.r
+        if self.mode == "lio":
+            self.e[:2] += ds * self.bias + math.sqrt(ds) * r.normal(0, 0.003, 2)
+            self.e[2] += ds * self.zb
+            a = dt / 10.0
+            self.e[3] += -a * self.e[3] + math.sqrt(2 * a) * r.normal(0, math.radians(0.2))
+        else:
+            v = 0.5 * (s["wl"] + s["wr"] + 2 * s["pitch_rate"]) * W.R * self.scale
+            self.p[3] += (s["w"] + self.gyro + r.normal(0, 0.02)) * dt
+            self.p[0] += v * dt * math.cos(self.p[3]) * math.cos(s["pitch"])
+            self.p[1] += v * dt * math.sin(self.p[3]) * math.cos(s["pitch"])
+            self.p[2] = pos[2] + self.e[2]
+            self.e[2] += ds * self.zb
+
+    def scan_noise(self):
+        self.jit = self.r.normal(0, [0.004, 0.004, 0.003, math.radians(0.05)])
+
+    def correct(self, dx, dy, dyaw, about):
+        """Rotate the estimate by dyaw about a point, then shift it."""
+        c, s = math.cos(dyaw), math.sin(dyaw)
+        for q in (self.p,):
+            rx, ry = q[0] - about[0], q[1] - about[1]
+            q[0], q[1], q[3] = about[0] + c * rx - s * ry + dx, about[1] + s * rx + c * ry + dy, q[3] + dyaw
+
+    def pose(self):
+        """x, y, z, yaw estimate now."""
+        if self.mode == "lio":
+            return self.truth + self.e + self.jit
+        return self.p + self.jit * [1, 1, 1, 0]
+
+
+class Sim:
+    N_LIDAR, CAM_W, CAM_H = 6000, 24, 36
+    physics = True
+
+    def __init__(self, world, seed=0, trace=False):
+        self.w = w = world
+        self.rng = np.random.default_rng(world.seed * 7 + seed + 17)
+        x, y = w.start
+        xml, assets = w.xml()
+        self.r = r = M.Robot(M.build_xml(xml, assets, mu=w.mu, payload=w.payload, floor=False, visual=MAST))
+        m, d = r.m, r.d
+        if w.hdata is not None:
+            m.hfield_data[:] = w.hdata.ravel()
+        q = W.q_for_height(-S.R * 1e-3 + W.TR + 0.004)
+        for n in ("armF", "armR"):
+            d.qpos[r.jq[n]] = q
+        # rest on the highest point under the tyres
+        c, s_ = math.cos(w.yaw), math.sin(w.yaw)
+        ux, uy = [g.ravel() for g in np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(-0.17, 0.17, 5))]
+        z = float(w.ground(x + c * ux - s_ * uy, y + s_ * ux + c * uy).max()) + S.R * 1e-3 + 0.004
+        d.qpos[:3] = w.Rs @ [x, y, z]
+        q0, q1 = np.zeros(4), np.array([math.cos(w.yaw / 2), 0, 0, math.sin(w.yaw / 2)])
+        mujoco.mju_mat2Quat(q0, w.Rs.ravel())
+        mujoco.mju_mulQuat(d.qpos[3:7], q0, q1)
+        mujoco.mj_forward(m, d)
+        gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)  # noqa: E731
+        self.kind = np.zeros(m.ngeom + 1, np.int8)                 # 1 static obstacle, 2 person, 3 robot, 0 ground
+        for o in w.statics:
+            self.kind[gid(o["name"])] = 1
+        for n in w.ped_names:
+            self.kind[gid(n)] = 2
+        rb = set(r.bid.values()) | {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "base")}
+        for g in range(m.ngeom):
+            if m.geom_bodyid[g] in rb:
+                self.kind[g] = 3
+        self.quat_w = q0
+        self.ll = LowLevel(r.mass)
+        self.ll.reset()
+        self.t, self.k = 0.0, 0
+        self.s = r.state()
+        self.odo = Odometry(w.faults["odom"], np.random.default_rng(w.seed + 31), *self.s["pos"], self.s["yaw"])
+        self.loc_err = np.zeros(3)                                 # localisation in the prior map: OU, 3 cm / 0.3 deg (as Mk2)
+        self.hits, self.first_hit = [], None
+        self.path_len, self.vmax, self.max_tilt = 0.0, 0.0, 0.0
+        self.tnoise = np.ones(4)
+        self.height = None
+        self.soc = 1.0
+        self.seq = self.rng.random(3)
+        self.trace = [] if trace else None
+        self.fallen = False
+        self._peds(0.0)
+
+    # ---------------------------------------------------------------- stepping
+    def plane_xy(self):
+        return self.w.to_plane(self.s["pos"])[:2]
+
+    def _peds(self, dt):
+        w = self.w
+        if w.peds is None:
+            return
+        mp = w.peds.step(dt, self.plane_xy()) if dt > 0 else np.array([[o["p"][0], o["p"][1], o["z"]] for o in w.peds.dyn])
+        self.r.d.mocap_pos[:len(mp)] = mp @ w.Rs.T
+        self.r.d.mocap_quat[:len(mp)] = self.quat_w
+
+    def est_state(self):
+        """Robot.state() as the robot knows it: pose from the estimator."""
+        p = self.odo.pose()
+        return dict(self.s, pos=p[:3], yaw=p[3])
+
+    def advance(self, v, w, T, hold=False, request=None):
+        """Run T seconds under a constant command. Returns True when the episode ended (contact or fall)."""
+        r, wd = self.r, self.w
+        for i in range(int(round(T / DT))):
+            if self.k % 10 == 0:
+                self._peds(0.02)
+                if wd.disturb is not None:
+                    r.d.xfrc_applied[r.bid["base"]] = wd.disturb.step()
+                if wd.tau_noise:
+                    self.tnoise = 1 + wd.tau_noise * self.rng.normal(size=4)
+            s = self.s
+            tau = self.ll.step(self.est_state(), v, w, DT, self.height, hold=hold, request=request if i == 0 else None)
+            lim = S.RS04["T_peak"] * wd.strength
+            r.apply(np.clip(tau, -lim, lim) * self.tnoise)
+            r.step()
+            self._after(s)
+            if self.k % 5 == 0 and self._contacts():
+                return True
+        return False
+
+    def _after(self, s0):
+        self.k += 1
+        self.t = self.k * DT
+        self.s = s = self.r.state()
+        self.path_len += float(math.hypot(*(s["pos"][:2] - s0["pos"][:2])))
+        self.vmax = max(self.vmax, abs(s["v"]))
+        self.max_tilt = max(self.max_tilt, abs(s["lean"]))
+        self.odo.step(s, DT)
+        a = DT / 5.0
+        self.loc_err += -a * self.loc_err + math.sqrt(2 * a) * self.rng.normal(0, [0.03, 0.03, math.radians(0.3)])
+        self.soc = 1.0 - (self.r.energy / 3600.0 + 25.0 * self.t / 3600.0) / BATTERY_WH    # 25 W for computer and sensors
+        self.fallen = abs(s["lean"]) > 0.6
+
+    def _contacts(self):
+        d = self.r.d
+        n = d.ncon
+        if n == 0:
+            return False
+        g = d.contact.geom[:n]
+        k = self.kind[g]
+        hit = ((k[:, 0] == 3) & ((k[:, 1] == 1) | (k[:, 1] == 2))) | ((k[:, 1] == 3) & ((k[:, 0] == 1) | (k[:, 0] == 2)))
+        if not hit.any():
+            return False
+        i = int(np.argmax(hit))
+        rg, og = (int(g[i, 0]), int(g[i, 1])) if k[i, 0] == 3 else (int(g[i, 1]), int(g[i, 0]))
+        p, m = d.contact.pos[i].copy(), self.r.m
+        s = self.s
+        rel = p[:2] - s["pos"][:2]
+        u = rel / max(np.linalg.norm(rel), 1e-6)
+        vel = d.qvel[:2]
+        rec = dict(kind="static" if self.kind[og] == 1 else "pedestrian", obstacle=m.geom(og).name, part=m.geom(rg).name, t=round(self.t, 2),
+                   speed=float(np.linalg.norm(vel)), toward=float(vel @ u), z=float(self.w.to_plane(p)[2]),
+                   bearing=math.degrees((math.atan2(rel[1], rel[0]) - s["yaw"] + math.pi) % (2 * math.pi) - math.pi))
+        # same definition as Mk2's benchmark (rl/diagnose_nav.py): the robot moved toward the contact faster than 0.1 m/s
+        rec["at_fault"] = bool(rec["toward"] > 0.1 or rec["kind"] == "static")
+        if rec["kind"] == "pedestrian":
+            o = self.w.peds.dyn[self.w.ped_names.index(rec["obstacle"])]
+            rec["ped_speed"], rec["attentive"] = float(np.linalg.norm(o["v"])), bool(o["attentive"])
+        self.hits.append(rec)
+        return True
+
+    # ---------------------------------------------------------------- sensors
+    def _cast(self, o, D, n, cut):
+        dist, gid = np.zeros(n), np.zeros(n, np.int32)
+        mujoco.mj_multiRay(self.r.m, self.r.d, o, np.ascontiguousarray(D).ravel(), np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, -1, gid, dist, None, n, cut)
+        ok = (gid >= 0) & (dist > 0)
+        return dist, ok & (self.kind[gid] != 3)
+
+    def lidar(self):
+        """One 0.1 s frame of the upside-down Mid-360: a representative subset of its non-repetitive pattern. Rays that end on
+        the robot itself are dropped. Points in the body frame."""
+        f, n = self.w.faults, self.N_LIDAR
+        s, R = self.s, self.s["R"]
+        i = np.arange(n)
+        self.seq = (self.seq + [0.7548776662466927 * n, 0.5698402909980532 * n, 0]) % 1.0
+        az = 2 * math.pi * ((self.seq[0] + i * 0.7548776662466927) % 1.0) - math.pi
+        el = np.radians(-52.0 + 59.0 * ((self.seq[1] + i * 0.5698402909980532) % 1.0))
+        ce = np.cos(el)
+        D = np.stack([ce * np.cos(az), ce * np.sin(az), np.sin(el)], 1)
+        o = s["pos"] + R @ [0, 0, LIDAR_Z]
+        dist, ok = self._cast(o, D @ R.T, n, 25.0)
+        r = self.rng
+        ok &= dist > 0.1
+        dist = dist + r.normal(0, 0.02, n)
+        ok &= r.random(n) > 0.02
+        if f["lidar_spurious"] > 0:
+            sp = r.random(n) < f["lidar_spurious"]
+            dist[sp], ok[sp] = r.uniform(0.3, 3.0, sp.sum()), True
+        if f["lidar_sector"] is not None:
+            a0, wd = f["lidar_sector"]
+            ok &= np.abs((az - a0 + np.pi) % (2 * np.pi) - np.pi) >= wd / 2
+        return D[ok] * dist[ok, None] + [0, 0, LIDAR_Z]
+
+    def depth(self, front):
+        """One D435i frame (vertical mount, 58 x 87 deg, tilted 25 deg down), 0.2 - 3 m, noise 2 % of range. Body frame."""
+        f, r = self.w.faults, self.rng
+        if f["depth_blackout"] or (f["depth_drop"] > 0 and r.random() < f["depth_drop"]):
+            return np.zeros((0, 3))
+        sg = 1.0 if front else -1.0
+        u = np.tan(np.radians(29)) * (2 * (np.arange(self.CAM_W) + r.random()) / self.CAM_W - 1)
+        v = np.tan(np.radians(43.5)) * (2 * (np.arange(self.CAM_H) + r.random()) / self.CAM_H - 1)
+        U, V = np.meshgrid(u, v)
+        n = U.size
+        ct, st = math.cos(CAM_TILT), math.sin(CAM_TILT)
+        c = np.stack([np.ones(n), U.ravel(), V.ravel()], 1)
+        L = np.linalg.norm(c, axis=1)
+        D = np.stack([sg * (ct * c[:, 0] + st * c[:, 2]), sg * c[:, 1], -st * c[:, 0] + ct * c[:, 2]], 1) / L[:, None]
+        o = np.array([sg * CAM_X, 0.0, CAM_Z])
+        s = self.s
+        dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0)
+        z = dist / L                                               # depth along the optical axis
+        ok &= (z > 0.2) & (z < 3.0)
+        dist = dist * (1 + r.normal(0, 0.02, n))
+        return D[ok] * dist[ok, None] + o
+
+    def sense(self):
+        """Everything the autonomy gets, 10 times a second."""
+        s = self.s
+        self.odo.scan_noise()
+        p = self.odo.pose()
+        # attitude: gravity from the IMU (0.15 deg of misalignment), heading from the estimator
+        cr, sr = math.cos(p[3] - s["yaw"]), math.sin(p[3] - s["yaw"])
+        tx, ty = self.odo.tilt
+        Rz, E = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]), np.array([[1, 0, ty], [0, 1, -tx], [-ty, tx, 1]])
+        loc = None
+        if self.w.prior is not None:
+            loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
+        return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
+                    lidar=self.lidar(), depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
+                    mode=self.ll.mode, busy=self.ll.busy, limits=self.ll.limits(), odom=self.odo.mode)
+
+
+class KinSim(Sim):
+    """Kinematic surrogate."""
+    physics = False
+
+    def __init__(self, world, seed=0, trace=False):
+        super().__init__(world, seed, trace)
+        self.v = self.om = self.a = 0.0
+        self.ll.mode = "drive"
+
+    def advance(self, v, w, T, hold=False, request=None):
+        r, wd, dt = self.r, self.w, 0.02
+        d = r.d
+        v = 0.0 if hold else v
+        for i in range(int(round(T / dt))):
+            self._peds(0.02)
+            s = self.s
+            am = 0.6 * 9.81 * wd.mu
+            ad = float(np.clip((v - self.v) / 0.12, -min(5.0, am), min(5.0, am)))
+            self.a += float(np.clip(ad - self.a, -60 * dt, 60 * dt))
+            self.v += self.a * dt
+            self.om += float(np.clip((w - self.om) / 0.10, -14, 14)) * dt
+            yaw = s["yaw"] + self.om * dt
+            p = wd.to_plane(s["pos"]) + np.array([self.v * math.cos(yaw) * dt, self.v * math.sin(yaw) * dt, 0])
+            c_, s_ = math.cos(yaw), math.sin(yaw)
+            ux = np.array([-0.15, 0, 0.15, -0.15, 0, 0.15])
+            uy = np.array([0.12, 0.12, 0.12, -0.12, -0.12, -0.12])
+            h = wd.ground(p[0] + c_ * ux - s_ * uy, p[1] + s_ * ux + c_ * uy)
+            p[2] = h.max() + S.R * 1e-3 + 0.006
+            d.qpos[:3] = wd.to_world(p)
+            d.qpos[3:7] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+            d.qvel[:3] = [self.v * c_, self.v * s_, 0]
+            d.qvel[3:6] = [0, 0, self.om]
+            mujoco.mj_forward(r.m, d)
+            self.k += 9
+            self._after(s)
+            for _ in range(9):
+                self.odo.step(self.s, DT)
+            if self._contacts():
+                return True
+        return False
