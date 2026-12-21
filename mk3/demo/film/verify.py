@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
 
+BF.MERGE = False                                                  # every single part
 LIMIT = dict(default=.002, tread=.005, sole=.005, cloth=.012, slide=.04, float=.008)
 #            any pair      tread / tip tyre in the ground: the CAD tread is drawn undeformed: 3 mm compression + 2 mm; shoe sole; forearm or hand in the own clothes; m/s; m
 

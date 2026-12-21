@@ -195,6 +195,15 @@ def rotz(a):
     return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
 
 
+def _axis(ax, ang):
+    """Rotations about y (1), z (2), or a nod about the lateral axis of a head turned by yaw ("side", (nod, yaw))."""
+    if ax == "side":
+        nod, y = ang; Z = _axis(2, y); c, s = np.cos(nod), np.sin(nod); o = 0 * c
+        X = np.stack([1 + o, o, o, o, c, -s, o, s, c], 1).reshape(-1, 3, 3); return Z @ X @ np.transpose(Z, (0, 2, 1))
+    c, s = np.cos(ang), np.sin(ang); o = 0 * c
+    return np.stack([c, o, s, o, 1 + o, o, -s, o, c] if ax == 1 else [c, -s, o, s, c, o, o, o, 1 + o], 1).reshape(-1, 3, 3)
+
+
 def m2q(R):
     R = np.asarray(R); q = np.empty(R.shape[:-2] + (4,))
     t = np.trace(R, axis1=-2, axis2=-1)
@@ -373,8 +382,8 @@ class Walker:
         Pi = self._soles(self.idle[:1])[0]; Pi = Pi - (Pi.mean(0) * [1, 1, 0]); self.stand = {s: (Pi[2 * f] + Pi[2 * f + 1]) / 2 for f, s in enumerate("LR")}
         P_ = self._soles(self.idle); self.ioff = np.c_[-P_[..., :2].mean(1), -P_[..., 2].min(1)]
 
-    def solve(self, track, hz):
-        """Whole track at its own rate -> dict(loc, yaw, off, quats per bone, prints)."""
+    def solve(self, track, hz, look=None):
+        """Whole track at its own rate -> dict(loc, yaw, off, quats per bone, prints). look: (n, 3) points the person watches."""
         T = np.asarray(track, float); n = len(T); dt = 1 / hz
 
         def smooth(x, s):
@@ -404,9 +413,23 @@ class Walker:
         qi = nlerp(self.idle[j], self.idle[j + 1], ui[:, None]); oi = self.ioff[j] * (1 - ui[:, None]) + self.ioff[j + 1] * ui[:, None]
         w = np.clip(smooth(1.0 - hold, .16), 0, 1); w = np.where(hold & (w < .01), 0, w)
         q = nlerp(qi, qg, w[:, None]); o = oi * (1 - w[:, None]) + og * w[:, None]
+        # standing: the weight rests on one leg and changes over every 9 s or so; the free hip drops, the shoulders lean back the other way
+        R_ = np.random.default_rng(50 + self.seed); per = R_.uniform(8, 12); ph_ = R_.uniform(0, 2 * math.pi); side = np.tanh(2.6 * np.sin(2 * math.pi * np.arange(n) * dt / per + ph_)) * (1 - w); lean = np.zeros((n, 3)); lean[:, 0] = .038 * side; lean[:, 2] = -.012 * np.abs(side)
+
+        def tilt(b, ax, ang):                                     # turn a bone (and what hangs on it) in the body frame
+            q[:, BONES.index(b)] = m2q(np.einsum("nij,njk->nik", _axis(ax, ang), q2m(q[:, BONES.index(b)])))
+        up_ = ["Neck", "Head"] + [f"{s_} {b}" for s_ in "LR" for b in ("Clavicle", "UpperArm", "Forearm", "Hand")]
+        tilt("Pelvis", 1, -.065 * side); tilt("Spine", 1, -.02 * side)
+        for b in ("Spine1", "Spine2", *up_): tilt(b, 1, .035 * side)
+        # head and, less, chest towards the thing they watch: eyes lead, the head covers most of the angle, at most 55 degrees
+        if look is not None:
+            a_ = np.arctan2(look[:, 1] - y, look[:, 0] - x) - (yaw - math.pi / 2); a_ = (a_ + math.pi) % (2 * math.pi) - math.pi; vis = np.clip((1.9 - np.abs(a_)) / .5, 0, 1); a_ = smooth(np.clip(a_, -1.25, 1.25) * vis, .35) * (1 - .55 * w)
+            dn_ = np.arctan2(1.55 - (look[:, 2] - self.ground(x, y)), np.hypot(look[:, 0] - x, look[:, 1] - y)); dn_ = smooth(np.clip(dn_, -.1, .6) * vis, .35) * (1 - .55 * w)
+            for b, c_ in (("Spine1", .08), ("Spine2", .16), *[(u, .16) for u in up_[2:]], ("Neck", .45), ("Head", .75)): tilt(b, 2, c_ * a_)
+            for b, c_ in (("Neck", .30), ("Head", .65)): tilt(b, "side", (c_ * dn_, .75 * a_))
         for b in (" Foot", " Toe0"):                              # short steps roll less over heel and ball
             for s_ in "LR": j_ = BONES.index(s_ + b); q[:, j_] = nlerp(np.tile([1.0, 0, 0, 0], (n, 1)), q[:, j_], np.minimum(1, amp))
-        M, J = self._legs(q); Rz = np.stack([np.cos(yaw), -np.sin(yaw), 0 * yaw, np.sin(yaw), np.cos(yaw), 0 * yaw, 0 * yaw, 0 * yaw, 1 + 0 * yaw], 1).reshape(n, 3, 3)
+        o = o + lean; M, J = self._legs(q); Rz = np.stack([np.cos(yaw), -np.sin(yaw), 0 * yaw, np.sin(yaw), np.cos(yaw), 0 * yaw, 0 * yaw, 0 * yaw, 1 + 0 * yaw], 1).reshape(n, 3, 3)
         turn = lambda a: np.einsum("nij,nj->ni", Rz, a)
         pel = np.c_[x, y, o[:, 2]] + turn(o * [1, 1, 0]); prints, lift = [], np.zeros((n, 2)); tgt, fR, tR, con_ = {}, {}, {}, {}
         for fi, s in enumerate("LR"):
@@ -456,14 +479,19 @@ class Walker:
                     pos[t] = anw[t] + d; R[t] = rotz(dy[a_] * (1 - uu) + dy[b_] * uu) @ Fw[t]
                     lo = pos[t] + np.einsum("ij,kj->ki", R[t], self.sole[s]); gg = self.ground(lo[:, 0], lo[:, 1]); need = float((gg + .015 * min(1, 6 * uu * (1 - uu)) - lo[:, 2]).max())
                     pos[t, 2] += max(0, need)
+                cut = np.flatnonzero(np.diff(np.r_[0, (~ok).astype(int), 0]))
+                for a_, b_ in zip(cut[::2], cut[1::2]):           # up a step: first straight up, then forward
+                    if a_ > 0 and b_ < n and dl[b_][2] + anw[b_][2] - dl[a_ - 1][2] - anw[a_ - 1][2] > .06:
+                        r = np.arange(a_ - 1, b_ + 1); u_ = (r - r[0]) / (r[-1] - r[0]); g_ = np.clip((u_ - .16) / .84, 0, 1); old = pos[r, :2].copy()
+                        for c_ in (0, 1): pos[r, c_] = np.interp(g_, u_, old[:, c_])
             else: pos = anw + [0, 0, 1]
             # toes: flat on the ground while the heel rises; then the true ground lifts or lowers the whole foot until the sole touches it
             rel = np.einsum("nji,njk->nik", M[s + " Foot"], M[s + " Toe0"]); toe = np.einsum("nij,njk->nik", R, rel); yb = np.arctan2(-R[:, 0, 1], R[:, 1, 1]); hu = (R @ (self.sole[s][0] - self.sole[s][1]))[:, 2]
             wt = smooth((con & (hu > .002)).astype(float), .03); tR[s] = q2m(nlerp(m2q(toe), m2q(np.stack([rotz(t) for t in yb])), wt))
             A_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][0]); jt = pos + R @ self.sole[s + "toe"]; Z_ = [A_] + ([jt[:, None] + np.einsum("nij,kj->nki", tR[s], self.pts[s][1])] if len(self.pts[s][1]) else []); Z_ = np.concatenate(Z_, 1)
             need = (self.ground(Z_[..., 0], Z_[..., 1]) - Z_[..., 2]).max(1); K_ = pos[:, None] + np.einsum("nij,kj->nki", R, self.pts[s][2]); over = (self.ground(K_[..., 0], K_[..., 1]) - K_[..., 2]).max(1) + .006
-            sw = np.where(con, 0, np.maximum(0, np.maximum(need + .004, np.where(over > .012, over, 0)))); q_ = max(1, int(.05 * hz)); up = np.max(np.stack([np.roll(np.pad(sw, q_), k_)[q_:-q_] for k_ in range(-q_, q_ + 1)]), 0)
-            need = np.where(con, need - .0008, np.maximum(sw, smooth(up, .02) * np.clip(np.minimum(k - np.maximum.accumulate(np.where(con, k, -99)), np.minimum.accumulate(np.where(con, k, n + 99)[::-1])[::-1] - k) / 5, 0, 1))); pos[:, 2] += need
+            sw = np.where(con, 0, np.maximum(0, np.maximum(need + .004, np.where(over > .012, over, 0)))); q_ = max(1, int(.08 * hz)); up = np.max(np.stack([np.roll(np.pad(sw, q_), k_)[q_:-q_] for k_ in range(-q_, q_ + 1)]), 0)
+            need = np.where(con, need - .0008, np.maximum(sw, smooth(up, .02) * np.clip(np.minimum(k - np.maximum.accumulate(np.where(con, k, -99)), np.minimum.accumulate(np.where(con, k, n + 99)[::-1])[::-1] - k) / 3, 0, 1))); pos[:, 2] += need
             tgt[s], fR[s] = pos, R; lift[:, fi] = [z_ for z_ in g0]
         # pelvis height: clip height over the mean of the footprints, lowered where a leg would not reach
         zg = smooth(lift.mean(1), .13); pel[:, 2] = zg + o[:, 2]; low = np.zeros(n)

@@ -143,8 +143,8 @@ PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout sc
 RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
 T_SH, T_SK, T_LIP = 1.2, 2.0, 3.0      # printed walls: box 3 lines of 0.4, outer skin 5, 3 above the disc (T_S2), towards the cap 7
-T_S2, T_ROOT = 1.4, 3.0
-R_ROOT, T_CELL = 10.0, 1.6              # fillet between flange and skin, and the walls of the hollow cell in it
+T_S2, T_ROOT, TAPER = 1.4, 4.0, 14.0
+R_ROOT, T_CELL, R_BOX = 8.0, 0.0, 6.0              # fillet between flange and skin, and the walls of the hollow cell in it
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -206,10 +206,10 @@ def profile():
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
     cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS]))
     cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS])))      # inner wall: 3 lines
-    cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=3) for g in cav.geoms for q in [6.0 if g.area > 600 else 2.0]])      # round corners: the skin bends over them
+    cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=3) for g in cav.geoms for q in [R_BOX if g.area > 600 else 2.0]])      # round corners: the skin bends over them
     top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
     foot = beta(RS, Y_FL + 2)
-    at = lambda b: np.interp(b, (top, top + 9.0, foot - 18.0, foot - 13.0, foot - 9.0, foot - 4.0), (T_LIP, T_S2, T_S2, 2.0, 2.9, T_ROOT))          # thick again where it bends over the flange
+    at = lambda b: np.interp(b, (top, top + 9.0, foot - TAPER, foot - 4.0), (T_LIP, T_S2, T_S2, T_ROOT))          # thick again where it bends over the flange
     skin = poly(arc(RS, foot, B_RING - 0.95, 14), arc(RS, B_RING - 0.95, 28.6, 2)[1:], arc(RS, 28.5, 28.5, 1)[:1], [(q[0] * k, q[1] * k) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 12), foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
     out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin])
     corner = out.union(out.buffer(R_ROOT, quad_segs=12).buffer(-R_ROOT, quad_segs=12).intersection(shapely.box(240.0, Y_FL + 3.0, 262.0, Y_FL + 40.0)).simplify(0.05))

@@ -309,22 +309,21 @@ def fea_cases():
     H = hemi()
     tab = [("LC3 in", 90.0, (-F3[2], -F3[1]), 1.0, 1.5), ("1500 N |y| 108", 107.5, tuple(F_FALL * c for c in normal(107.5)), 1.0, 1.5)]
     tab.append(("drop 0.3 m |y| 108", *tab[1][1:3], None, 1.0))
+    both = solid(A["disc_L"].fuse(A["star_L"]))                       # one strap alone is only steady when its end forces balance to the last newton
     vec = lambda rr, y, t, a: tuple((Vector(*unit(W.P3(1.0, a, 0)).toTuple()) * rr + Vector(0, y, 0) + Vector(*unit(W.P3(1.0, a + 90.0, 0)).toTuple()) * t).toTuple())
     for name, y, F, f, need in tab:
         o = H.load(y, F, 0.0, crown=y < W.Y_STEP)
         f = f or impact(y, o["give"] / F_FALL, 0.3)[0] / F_FALL
-        Q = []
-        for i, part in enumerate(("disc_L", "star_L")):
-            ld = []
+        ld = []
+        for i, zone in enumerate((lambda yy: yy < W.Y_D + W.T_DISC + .01, lambda yy: yy > W.Y_D + W.T_DISC - .01)):
             for k, e in enumerate(o["ends"][i] * f):
                 a = W.PHASE + 36.0 * k
-                if i:                                                  # moment about the star's own middle plane: it sits 3.5 mm above the rim's
-                    e = e - [0, 0, 0, (W.T_DISC + W.T_AL) / 2 * e[0] + e[1]]
-                band = lambda r0, r1, a=a: lambda x, yy, z: (r(x, z) > r0) & (r(x, z) < r1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
+                e = e - [0, 0, 0, i * (W.T_DISC + W.T_AL) / 2 * e[0]]          # the moments are about the disc's middle plane, the star pulls in its own
+                band = lambda r0, r1, a=a, zone=zone: lambda x, yy, z: zone(yy) & (r(x, z) > r0) & (r(x, z) < r1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
                 ld += [(band(W.R_IN - .1, 999.0), vec(e[0], 0.0, e[2], a)), (band(W.R_IN - .1, W.R_IN + 1.0), (0.0, e[1] + e[3] / 10.5, 0.0)), (band(W.R_DISC - 1.6, 999.0), (0.0, -e[3] / 10.5, 0.0))]
-            out.append(dict(name=f"{part[:4]} {name}", shape=A[part], mat="al7075", fixed=(lambda x, yy, z: r(x, z) < 55.0) if i == 0 else (lambda x, yy, z: r(x, z) < 45.0), loads=ld, h=5.0,
-                            skip=lambda x, yy, z: (r(x, z) < 57.0) | (r(x, z) > W.R_IN - 1.0), sf=need))
-            Q.append(sum(np.array(vec(e[0], 0.0, e[2], W.PHASE + 36.0 * k)) for k, e in enumerate(o["ends"][i] * f)))
+        out.append(dict(name=f"disc + star {name}", shape=both, mat="al7075", fixed=lambda x, yy, z: r(x, z) < np.where(yy < W.Y_D + 5, 55.0, 45.0), loads=ld, h=7.0,
+                        skip=lambda x, yy, z: (r(x, z) < 57.0) | (r(x, z) > W.R_IN - 1.0), sf=need))
+        Q = [sum(np.array(vec(e[0], 0.0, e[2], W.PHASE + 36.0 * k)) for k, e in enumerate(o["ends"][i] * f)) for i in (0, 1)]
         pilot = lambda q: lambda x, yy, z: (abs(r(x, z) - W.R_HUB_END) < .05) & (yy > W.Y_D - .01) & (yy < W.Y_D + W.T_DISC + .01) & (q[0] * x + q[2] * z < 0)      # the disc pushes from outside, the shaft's pilot from inside
         spig = lambda q: lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & (yy > W.Y_HUB - 2.5) & (q[0] * x + q[2] * z > 0)
         bore = lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & ((yy < W.Y_B1 + 24) | ((yy > W.Y_B2) & (yy < W.Y_B2 + 12)))

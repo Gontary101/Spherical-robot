@@ -471,6 +471,7 @@ V_TOP = max(v for v in np.arange(3.0, 7.0, 0.05) if motor_limit(v) > 9.0)     # 
 class Drive:
     """Speed and heading references for driving on whatever slope the robot stands on."""
     JERK, ALPHA = 60.0, 14.0
+    STEEP, ACROSS = math.radians(14), math.radians(11)
 
     def __init__(self, wbc):
         self.c = wbc
@@ -529,6 +530,9 @@ class Drive:
             v_cmd = w_cmd = 0.0
         a = min(dt / 0.05, 1.0)
         self.roll += a * (s["roll"] + 0.25 * s["roll_rate"] - self.roll)
+        # on a steep slope no turn that brings the robot further across it (it would tip over sideways)
+        if math.hypot(self.slope, self.roll) > self.STEEP and abs(self.roll) > self.ACROSS and w_cmd * self.slope * self.roll < 0:
+            w_cmd = 0.0
         ag, w_max, lat = self.limits(math.copysign(1.0, w_cmd))
         v_cmd = clamp(v_cmd, -V_TOP, V_TOP)
         # tight turns only at speeds that keep all four contacts down, whichever is asked first

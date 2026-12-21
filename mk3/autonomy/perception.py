@@ -41,6 +41,7 @@ class ElevationMap:
         self.h, self.var = f(np.nan), f(1.0)
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
+        self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
         self.low = f(1e9)                                          # lowest height at which rays went through while it was free
         self.t = 0.0
         self.fine = FineMap()
@@ -64,7 +65,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.low, 1e9)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.low, 1e9)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -92,8 +93,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.low)
-        h, var, seen, hit, free, up, born, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.low)
+        h, var, seen, hit, free, up, born, side, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -129,7 +130,7 @@ class ElevationMap:
             dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
-        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born)
+        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side)
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
@@ -162,7 +163,7 @@ class ElevationMap:
         # range noise seen in the height, and what 2 cm of ground shift does to it (attitude, neighbours in the cell)
         self.fine.update(t, F, (sr * d[:, 2] / r) ** 2 + 0.004 ** 2, pose[:2], pose[2] - AXLE, self)
 
-    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born):
+    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born, side):
         if len(c) == 0:
             return
         hh, vv, ss, tt, uu = [a.ravel() for a in (h, var, seen, hit, up)]
@@ -207,7 +208,11 @@ class ElevationMap:
         ob = cells[ob]
         tt[ob] = t
         b = born.ravel()
-        b[ob[b[ob] < 0]] = t
+        nb = ob[b[ob] < 0]
+        b[nb] = t
+        k = np.zeros(n, np.int64)
+        k[c] = np.arange(len(c))
+        side.ravel()[nb] = np.arctan2(d[k[nb], 1], d[k[nb], 0])
 
     def _march(self, o, E, corner, n, g, h, step=0.07, rmax=6.0, nmax=2000):
         """Cells crossed by a sample of the rays between the sensor and their returns: (crossed at body height, crossed below
@@ -544,7 +549,8 @@ def _normals(obj, r=4):
 def register(emap, P, pose, tracks=(), age=None, it=8):
     """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
     field). P: points in the odometry frame at the predicted pose. age: only on objects that have been in the map for so long:
-    against what was drawn a moment ago, matching would only add a drift of its own. Directions that the objects do not
+    against what was drawn a moment ago, matching would only add a drift of its own; and then only the shift, as the heading of
+    LiDAR-inertial odometry (0.2 deg) is better than what matching gives. Directions that the objects do not
     determine (along a wall) are left alone. None when there is too little to match."""
     if not hasattr(emap, "g"):
         return None
@@ -558,12 +564,17 @@ def register(emap, P, pose, tracks=(), age=None, it=8):
     if age is not None:
         b = emap.born[sl_i, sl_j]
         obj &= (b > 0) & (b < emap.t - age)
+    # only faces that are in view from here: matched with the back of a thin wall, its front would shift the pose by its thickness
+    nx, ny, line = _normals(obj)
+    a = emap.side[sl_i, sl_j]
+    X, Y = np.meshgrid(corner[0] + (np.arange(n) + 0.5) * CELL - pose[0], corner[1] + (np.arange(n) + 0.5) * CELL - pose[1])
+    then, now = np.cos(a) * nx + np.sin(a) * ny, X * nx + Y * ny
+    obj &= np.where(line, then * now > 0, np.cos(a) * X + np.sin(a) * Y > 0)
     if obj.sum() < 40:
         return None
     dist, near = ndi.distance_transform_edt(~obj, return_indices=True)
     dist = np.minimum(dist * CELL, 0.5)
     gy, gx = np.gradient(dist, CELL)
-    nx, ny, line = _normals(obj)
     nx, ny, line = [a[near[0], near[1]] for a in (nx, ny, line)]
     ix, iy = ((P[:, 0] - corner[0]) / CELL).astype(np.int64), ((P[:, 1] - corner[1]) / CELL).astype(np.int64)
     ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
@@ -589,7 +600,7 @@ def register(emap, P, pose, tracks=(), age=None, it=8):
         # would pull the pose back at every new piece of wall
         k, q = line[i, j], a * nx[i, j] + b * ny[i, j]
         a, b, d = np.where(k, q * nx[i, j], a), np.where(k, q * ny[i, j], b), np.where(k, d * np.abs(q), d)
-        J = np.c_[a, b, -a * r[:, 1] + b * r[:, 0]]
+        J = np.c_[a, b, (-a * r[:, 1] + b * r[:, 0]) * (age is None)]
         wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2    # objects the map does not hold yet have no say
         A = (J * wt[:, None]).T @ J
         dx = np.linalg.solve(A + pr, (J * wt[:, None]).T @ d + pr @ x)

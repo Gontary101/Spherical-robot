@@ -12,7 +12,6 @@ import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as sla
 import shapely
-from scipy.optimize import nnls
 
 GP = np.array([[1 / 6, 1 / 6], [2 / 3, 1 / 6], [1 / 6, 2 / 3]])
 
@@ -295,12 +294,20 @@ class Dent:
         h = (W.RS * (1 - np.cos(Bm) * math.cos(b0) - np.sin(Bm) * math.sin(b0) * np.cos(Tm))).ravel()
         T = np.kron(np.eye(len(nod)), np.vstack([np.eye(nt + 1)[:0:-1], np.eye(nt + 1)]))        # symmetric about theta = 0: half the unknowns
         A, w = T.T @ A @ T, T.sum(0)
-        Lc = np.linalg.cholesky(A)
-        lo, hi = 0.0, 40.0
-        for _ in range(11):
-            d = (lo + hi) / 2
-            p = nnls(Lc.T, np.linalg.solve(Lc, T.T @ (d - h)), maxiter=20 * len(h))[0]
-            lo, hi = (d, hi) if p @ w < P else (lo, d)
+        h = h @ T / T.sum(0)
+        on = h < 1.5
+        for _ in range(80):                                         # active set, with the approach d as one more unknown and the force given
+            k = np.flatnonzero(on)
+            K = np.block([[A[np.ix_(k, k)], -T.T[k].sum(1)[:, None]], [w[k][None], np.zeros((1, 1))]])
+            q = np.linalg.solve(K, np.append(-T.T[k].sum(1) * h[k], P))
+            p, d = np.zeros(len(h)), q[-1]
+            p[k] = q[:-1]
+            new = np.where(on, p > 0, (A @ p) / T.sum(0) + h - d < 0)
+            if (new == on).all():
+                break
+            on = new
+        else:
+            raise RuntimeError("contact did not settle")
         p = (T @ p).reshape(len(nod), len(th))
         m.U = m.back([(p @ np.cos(n * th) * S_[n]) @ L for n in range(N)])
         v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0) * self.ok

@@ -28,6 +28,7 @@ import robot_materials as RM  # noqa: E402
 CAMPUS = os.path.join(HERE, "..", "world", "out", "campus.blend")
 ROBOT = os.path.join(HERE, "..", "..", "out")
 RAW = os.path.join(FS.OUT, "raw")
+MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
 Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=48, full=dict(w=1280, h=720, spp=7)),
@@ -192,9 +193,9 @@ class Actors:
             e = bpy.data.objects.new("B_" + b, None); self.col.objects.link(e); key_pose(e, self.k, *self.body_track(P)); self.bodies[b] = e
         m = bpy.data.objects.new("B_mast", None); self.col.objects.link(m); m.parent = self.bodies["base"]
         z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); add = channels(m); add("location", 2, self.k, z); self.bodies["mast"] = m
-        self.meta, self.parts = RM.load(ROBOT, self.col, S_PROFILE)
+        self.meta, self.parts = RM.load(ROBOT, self.col, film=MERGE and self.s.get("explode") is None)
         for name, o in self.parts.items():
-            d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and name[-3:-1] in ("_F", "_R") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
+            d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and b.startswith("tip") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
             o.matrix_basis = Matrix.Translation(-h) @ o.matrix_basis; o["rest"] = tuple(o.location)
             o.pass_index = 1 + self.rigid.index(b) if b in self.rigid and self.s.get("explode") is None else 0
             if self.s.get("explode") is not None:
@@ -235,7 +236,7 @@ class Actors:
                 if o.parent in mp: c.parent = mp[o.parent]
                 for md in c.modifiers:
                     if md.type == "ARMATURE" and md.object in mp: md.object = mp[md.object]
-            arm = next(c for c in mp.values() if c.type == "ARMATURE"); bpy.context.view_layer.update(); rest = arm.matrix_world.copy(); w = PP.Walker(arm, cast, data, ground, seed=i); A = w.solve(tr, r["hz"])
+            arm = next(c for c in mp.values() if c.type == "ARMATURE"); bpy.context.view_layer.update(); rest = arm.matrix_world.copy(); w = PP.Walker(arm, cast, data, ground, seed=i); B_ = r["B"]["base"][:, :3]; A = w.solve(tr, r["hz"], B_[np.minimum(np.arange(len(tr)), len(B_) - 1)] + [0, 0, .1])
             i0, i1 = [int(np.clip(round(x), 0, len(tr) - 1)) for x in (self.t[0] * r["hz"] - 3, self.t[-1] * r["hz"] + 3)]; ii = np.arange(i0, i1 + 1)
             fr = (ii / r["hz"] - self.s["from"]) / self.s["speed"] * self.F["fps"] if self.s["speed"] else ii * 0.0
             base = rest.to_quaternion(); arm.parent = None; arm.scale = rest.to_scale(); arm.rotation_mode = "QUATERNION"
@@ -251,9 +252,6 @@ class Actors:
                 for k in range(4): add(f'pose.bones["{b}"].rotation_quaternion', k, fr, v[ii, k])
             ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms; out.append(dict(arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
         return out
-
-
-S_PROFILE = {}
 
 
 # ------------------------------------------------------------------------------------------------- overlays: what the robot sees and plans
@@ -285,8 +283,8 @@ def glow(name, color, strength, alpha=1.0, edge=False, lines=0.0):
 class Overlays:
     def __init__(self, F, s, act):
         self.F, self.s, self.r, self.col, self.act, self.key, self.ob = F, s, act.r, act.col, act, {}, {}
-        self.mat = dict(path=glow("ov_path", (1.0, .30, .045), 5.0, .85, edge=True), goal=glow("ov_goal", (1.0, .30, .045), 5.0, .8, edge=True),
-                        points=glow("ov_points", (.10, .62, 1.0), 7.0), grid=glow("ov_grid", (.25, .75, 1.0), 2.6, .75, lines=.035))
+        self.mat = dict(path=glow("ov_path", (1.0, .34, .07), 1.5, .62, edge=True), goal=glow("ov_goal", (1.0, .34, .07), 1.4, .55, edge=True),
+                        points=glow("ov_points", (.16, .60, 1.0), 2.2), grid=glow("ov_grid", (.30, .70, 1.0), 1.0, .45, lines=.025))
         try:
             import layout as L; self.ground = L.ground
         except Exception: self.ground = lambda x, y: np.zeros(np.shape(x))
@@ -316,10 +314,10 @@ class Overlays:
                 if c[-1] > .2:
                     m = np.arange(0, c[-1], .03); X = np.stack([np.interp(m, c, P[:, q]) for q in (0, 1)], 1); g = np.exp(-.5 * (np.arange(-6, 7) / 2.5) ** 2); g /= g.sum()
                     X = np.stack([np.convolve(np.pad(X[:, q], 6, mode="edge"), g, "valid") for q in (0, 1)], 1); fa = np.clip((m - .28) / .5, 0, 1) * np.clip((c[-1] - m) / .3, 0, 1)
-                    self._set("path", X, lambda X: self._ribbon("path", X, .055, fa))
+                    self._set("path", X, lambda X: self._ribbon("path", X, .026, fa))
         if "goal" in ov:
             g = FS.latest(self.r["goal"], i); a = np.linspace(0, 2 * math.pi, 73)
-            if g and self.key.get("goal_") != g: self.key["goal_"] = g; self._set("goal", np.c_[g[0] + .34 * np.cos(a), g[1] + .34 * np.sin(a)], lambda X: self._ribbon("goal", X, .05))
+            if g and self.key.get("goal_") != g: self.key["goal_"] = g; self._set("goal", np.c_[g[0] + .30 * np.cos(a), g[1] + .30 * np.sin(a)], lambda X: self._ribbon("goal", X, .020))
         if "points" in ov: self._set("points", FS.latest(self.r["points"], i), self._points)
         if "grid" in ov: self._set("grid", FS.latest(self.r["grid"], i), self._grid)
 
@@ -502,7 +500,7 @@ def worker(F, ids, qn, threads, frames=None):
         if not todo: continue
         q = Q[qn] if st else {**Q[qn], **Q[qn]["full"]}; now, f = FS.inputs(s), f"{d}/inputs.json"
         if not os.path.exists(f): json.dump(now, open(f + f".{os.getpid()}", "w")); os.replace(f + f".{os.getpid()}", f)
-        elif json.load(open(f)) != now: sys.exit(f"inputs of {s['id']} changed during the render: {json.load(open(f))} -> {now}")      # never mix two robots in one shot
+        elif json.load(open(f)) != now: print(f"inputs of {s['id']} changed during the render: {json.load(open(f))} -> {now}", flush=True); sys.exit(3)      # never mix two robots in one shot
         S, act = load_shot(F, s, q, threads); B = Bounds(F, S, act) if st else None; p = f"{d}/plate.exr"
         if st:
             while not os.path.exists(p[:-4] + ".json"):

@@ -22,7 +22,7 @@ Y_TYRE = S.WHEEL_IN                                           # 68: inner side o
 
 
 # ---- the bowls: each wheel hangs on one disc at the outer end of its hub, so the hemisphere is an open bowl around stationary equipment
-# that is bolted to the outer face of the side plate. Undo the snout screws and the wheel leaves as one piece: everything in the bowl is open.
+# that is bolted to the outer face of the side plate. The wheel leaves as one piece (cap, shaft and snout screws: service.py proves it and counts them): then everything in the bowl is open.
 POD_R0 = 62.0                      # stationary equipment stays outside the hub and the snout flange,
 POD_Y = (65.0, 146.0)              # between the plate and this plane; the wheel's disc stays at |y| >= 150 outside r 62
 POD_R1 = ((65.0, 245.0), (110.0, 245.0), (146.0, 232.0))        # (|y|, r): outer limit; only ever smaller outward, so the wheel slides off

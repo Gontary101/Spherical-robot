@@ -95,9 +95,11 @@ def lay_over(bg, rgb, dyn, box, soft=20):
     k = np.clip(cv2.dilate(np.nan_to_num(dyn), np.ones((3, 3), np.uint8)), 0, 1); w = 1 - np.clip(k * 1.5, 0, 1) + 1e-4
     bl = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
     r = np.log((lum(rgb) + e) / (lum(b) + e)); s1, s2 = bl(r * w, 1.3) / bl(w, 1.3), bl(r * w, 5) / bl(w, 5)
-    edge = np.clip(np.abs(s1 - s2) * 6, 0, 1); s = s1 * edge + s2 * (1 - edge); s = np.sign(s) * np.maximum(np.abs(s) - .035, 0) * (1 + .035 / (np.abs(s) + .035))
+    edge = np.clip(np.abs(s1 - s2) * 6, 0, 1); s = s1 * edge + s2 * (1 - edge); s = np.sign(s) * np.maximum(np.abs(s) - .015, 0) * (1 + .015 / (np.abs(s) + .015))
     c = np.stack([bl(np.log((rgb[..., i] + e) / (b[..., i] + e)) * w, 6) / bl(w, 6) for i in range(3)], -1); c = c - c.mean(-1, keepdims=True); c *= np.clip(np.abs(s) * 5, 0, 1)[..., None]
-    base = b * np.exp(np.clip(s[..., None] + c, -4, 1.5)); im = base + (rgb - base) * k[..., None]
+    # close to the moving thing the render itself: contact shadows and reflected colour keep their full depth
+    n = cv2.distanceTransform((k < .5).astype(np.uint8), cv2.DIST_L2, 5) / bg.shape[1]; n = np.maximum(k, np.clip(1 - (n - .012) / .03, 0, 1)); n = n * n * (3 - 2 * n)
+    base = b * np.exp(np.clip(s[..., None] + c, -4, 1.5)); im = base + (rgb - base) * n[..., None]
     h, w_ = k.shape; f = np.ones((h, w_), np.float32)                # feather towards sides that are inside the picture
     H, W = bg.shape[:2]; ax, ay = np.arange(w_, dtype=np.float32), np.arange(h, dtype=np.float32)
     if x0 > 0: f *= np.clip(ax / soft, 0, 1)

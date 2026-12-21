@@ -166,7 +166,52 @@ def shell_standin(col):
     return meta, parts
 
 
-def load(folder, col, _=None):
+def visible(folder, parts, meta, pivots):
+    """Names of the parts that can be seen from outside in any pose: rays from all around against the whole robot with its arms
+    stowed, half open and down, and the mast up. Kept in out/visible.json per robot file."""
+    import hashlib
+    from mathutils.bvhtree import BVHTree
+    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, "out", "visible.json"); key = hashlib.sha1(open(os.path.join(folder, "robot.glb"), "rb").read()).hexdigest()[:16]
+    try:
+        J = json.load(open(f))
+        if J["robot"] == key: return set(J["seen"])
+    except (FileNotFoundError, KeyError, ValueError): pass
+    geo = {}
+    for n, o in parts.items():
+        me = o.data; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); me.calc_loop_triangles(); t = np.empty(3 * len(me.loop_triangles), np.int32); me.loop_triangles.foreach_get("vertices", t); geo[n] = v.reshape(-1, 3), t.reshape(-1, 3)
+    R = np.random.default_rng(1); seen, names = {}, list(geo)
+    for arm, mast in ((0, 0), (90, .15), (185, .3), (215, 0)):
+        V, F, own, k = [], [], [], 0
+        for i, n in enumerate(names):
+            v, t = geo[n]; b = meta[n]["body"]
+            if b.startswith(("arm", "tip")):                      # front arm over the top to the front, rear arm mirrored
+                s = 1 if b.rstrip("i").endswith("F") else -1; a = math.radians(arm) * s; c = np.array(pivots["armF" if s > 0 else "armR"]); M = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); v = (v - c) @ M.T + c
+            elif b == "mast": v = v + [0, 0, mast]
+            V.append(v); F.append(t + k); own.append(np.full(len(t), i)); k += len(v)
+        own = np.concatenate(own); T = BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(F).tolist(), all_triangles=True)
+        for _ in range(60000):
+            d = R.normal(size=3); d /= np.linalg.norm(d); d[2] = max(d[2], -.35); q = R.normal(size=3); q *= .40 * R.uniform() ** (1 / 3) / np.linalg.norm(q); h = T.ray_cast(Vector(q + 2.5 * d), Vector(-d))
+            if h[2] is not None: seen[names[own[h[2]]]] = seen.get(names[own[h[2]]], 0) + 1
+    out = sorted(n for n, c in seen.items() if c > 1); os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(robot=key, seen=out, parts=len(names)), open(f, "w")); return set(out)
+
+
+def merge(parts, meta, keep):
+    """Film version: parts that nobody can see are dropped, the others joined per body and material."""
+    G = {}
+    for n, o in parts.items():
+        if n in keep: G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name), []).append((n, o))
+        else: bpy.data.objects.remove(o)
+    P, M = {}, {}
+    for (b, m), L in G.items():
+        obs = [o for _, o in L]
+        if len(obs) > 1:
+            with bpy.context.temp_override(active_object=obs[0], object=obs[0], selected_objects=obs, selected_editable_objects=obs): bpy.ops.object.join()
+        n = f"{b}_{m}"; obs[0].name = n + ("1" if b.endswith("i") else ""); P[obs[0].name] = obs[0]; M[obs[0].name] = dict(meta[L[0][0]], count=len(L))
+    print(f"robot: {len(parts)} nodes, {len(keep)} visible, {len(P)} objects, {sum(len(o.data.polygons) for o in P.values())} triangles")
+    return M, P
+
+
+def load(folder, col, _=None, film=False):
     if not os.path.exists(os.path.join(folder, "robot.glb")) or os.environ.get("ROBOT"):
         folder = os.environ.get("ROBOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "robot_test")
     J = json.load(open(os.path.join(folder, "robot.json"))); meta, parts = dict(J["nodes"]), {}
@@ -193,6 +238,7 @@ def load(folder, col, _=None):
     if not any(meta[n]["body"].startswith("wheel") and np.linalg.norm([max(abs(c[i]) for c in o.bound_box) for i in (0, 2)]) > .27 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
     for n, o in parts.items():
         if meta[n]["look"] == "rubber": crown(o)
+    if film: return merge(parts, meta, visible(folder, parts, meta, J["pivots"]) | {n for n in parts if n not in J["nodes"]})[::1]
     return {n: meta[n] for n in parts}, parts
 
 

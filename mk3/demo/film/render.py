@@ -80,6 +80,7 @@ def main():
         for i, p in enumerate(P):
             if p.poll() is not None and done < total:
                 if p.returncode == 0 and any(q.poll() is None for q in P): continue            # nothing left for this one
+                if p.returncode == 3: [q.terminate() for q in P if q is not p]; say(open(os.path.join(FS.OUT, f"worker{i}.log")).read().strip().splitlines()[-1]); say("stopped: start again to render that shot anew, or with --keep"); sys.exit(3)
                 fails += 1; say(f"worker {i} ended with {p.returncode}: restarted (see out/worker{i}.log)")
                 if fails > 12: say("too many failures"); sys.exit(1)
                 P[i] = start(i)

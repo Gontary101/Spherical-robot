@@ -233,7 +233,9 @@ def fea_cases():
     seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
     near = lambda x, z, r: np.min([np.hypot(x - a, z - b) for a, b in seats], axis=0) < r
     fixed = lambda x, y, z: near(x, z, 5.5) & (y < 60.01)
-    s1 = solid(pl.fuse(hub))
+    # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes and the dovetails of the rim are closed, for the size of the mesh. LC5 has all of them
+    m3 = [cyl(1.51, (j.seat[0], 60, j.seat[2]), (j.seat[0], 65, j.seat[2])) for j in J.values() if j.d == 3 and "plate_L" in j.members]
+    s1 = solid(pl.fuse(hub, *m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
     face = lambda x, y, z: y < 45.01
     skip = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 60.0) | (y < 59.9)
 
@@ -244,8 +246,8 @@ def fea_cases():
                 ld.append((face, ("torque", (0, 45, 0), tuple(a), float(m))))
         return ld
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
-        out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=7.0, skip=skip))
-    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=7.0, skip=skip))
+        out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
+    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
     q = I.LOADS["LC5 arm at peak torque"]
     c = (-S.PIVOT_X, 0)
     ring = tube(44.0, 59.0, (c[0], 45, 0), (c[0], 60, 0))
