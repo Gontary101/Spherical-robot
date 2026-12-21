@@ -55,6 +55,9 @@ def slowness(c, v_max=Caps.v_max):
     return np.where(c < 0.03, s + 60.0 * (0.03 - c) + 1.0, s)
 
 
+RING = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], bool)
+
+
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
@@ -89,6 +92,8 @@ class Terrain:
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
         apart = 0.003 * np.clip(ndi.maximum_filter(np.where(nan, -1e9, ts), 3) - ndi.minimum_filter(np.where(nan, 1e9, ts), 3), 0, 15)
         lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
+        ring = ndi.minimum_filter(lo_, footprint=RING)               # a single deep cell is not a pit
+        lo_ = np.where(lo_ < ring - 0.08, ring, lo_)
         lo5 = ndi.minimum_filter(lo_, 5)
         lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
         with np.errstate(invalid="ignore"):

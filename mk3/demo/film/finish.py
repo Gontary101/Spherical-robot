@@ -7,6 +7,7 @@ the cut never needs a new render.
     $FPY finish.py film [quality] [out.mp4]           -> out/film.mp4 (frames that are missing are skipped with a warning)
     $FPY finish.py view a.exr [b.jpg]                 grade one raw picture
 """
+import glob
 import json
 import math
 import multiprocessing
@@ -24,7 +25,8 @@ import filmspec as FS
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
 if not os.path.isdir(FONTS): FONTS = os.path.join(HERE, "..", "..", "..", "render", "fonts")
-OCIO_CONFIG = os.environ.get("OCIO_CONFIG", "/tmp/claude-0/s/525340786753/scratchpad/bpyenv/lib/python3.11/site-packages/bpy/5.0/datafiles/colormanagement/config.ocio")
+BPY = os.environ.get("BPY", "/tmp/claude-0/s/525340786753/scratchpad/bpyenv/bin/python")
+OCIO_CONFIG = os.environ.get("OCIO_CONFIG") or next(iter(glob.glob(os.path.join(os.path.dirname(BPY), "..", "lib/python3*/site-packages/bpy/*/datafiles/colormanagement/config.ocio"))), "")    # Blender's own AgX
 _cpu = {}
 
 

@@ -114,7 +114,6 @@ def side_plate():
     w += [window(m * 222, -82, 36, 40, 8) for m in (1, -1)] + [window(-X_CAM, Z_KNOB, 9.0, 21.0, 2.0)]        # strike of the rear drawer's latch
     w += [foot(a, .12) for a in SEAM_FEET]
     for m in (1, -1):
-        w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, 70)) + arc(5, 0, 360, 12, (128, 62)) + arc(5, 0, 360, 12, (122, 53)) + arc(5, 0, 360, 12, (94, 53))]), YP - 1, YO + 1))
         w.append(extrude_xz(hull2d([(m * x, z) for x, z in arc(5, 0, 360, 12, (94, -66)) + arc(5, 0, 360, 12, (135, -66)) + arc(5, 0, 360, 12, (125, -53)) + arc(5, 0, 360, 12, (94, -53))]), YP - 1, YO + 1))
     return solid(s.cut(*w).clean())
 
@@ -231,6 +230,8 @@ def packs(k):
     ol = lambda o, l=False: pack_outline(o, l)
     k.both("pack_floor", prism(ol(0, True), y0, y0 + 1.5), "LR", render="nylon_light", rho="gfrp")
     c = prism(ol(0), y0 + 1.5, yt).fuse(prism(ol(0, True), y0 + 1.5, y0 + 10)).cut(prism(ol(1.6), y0 + 1, yt - 3.0), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - 2.0, yt + 1))
+    n = pxz(4.0, 221.1 + 90)                                        # grommets of the leads in the end wall
+    c = c.cut(*[cable([q[-2], q[-1], (q[-1][0] + n[0], Y_LEAD, q[-1][2] + n[1])], 14.0, 6.6) for q, _ in lead_paths()[:2]])
     k.both("pack_frame", solid(c.clean()), "LR", render="nylon", rho="pa12")
     k.both("pack_window", prism(ol(1.0), yt - 2.0, yt), "LR", render="polycarb", rho="pc")
     k.link2("pack_window_{s}", "pack_frame_{s}", "bonded", "LR")
@@ -251,14 +252,6 @@ def packs(k):
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
             k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", tool_len=130, step="B6 packs")
-    # ---- connector pair behind the pack (left; in front on the right side): the pack's half pulls off
-    z0, y1 = -82.0, YO + 16.5
-    k.both("sbs_body", box(-191.9, -136.0, YO, y1, z0 - 18.05, z0 + 18.05).cut(box(-192, -164.7, YO + 4, y1 - 4, z0 - 14, z0 + 14)), "LR", key="sbs", render="red", mass=0.055, kind="cots")
-    k.both("sbs_pack", box(-220.8, -192.0, YO, y1, z0 - 18.05, z0 + 18.05).fuse(box(-192.0, -165.0, YO + 4.2, y1 - 4.2, z0 - 13.8, z0 + 13.8)), "LR", key="sbs", render="red", mass=0.055, kind="cots")
-    k.link2("sbs_pack_{s}", "sbs_body_{s}", "plugged", "LR")
-    k.link2("sbs_pack_{s}", "pack_frame_{s}", "10 AWG leads through a grommet", "LR")
-    for i, d in enumerate((6.4, 25.5)):
-        k.screw2(f"sbs_screw_{{s}}{i}", 3, (-136.0 - d, y1, z0), (0, -1, 0), ["sbs_body_{s}", "plate_{s}"], tags="LR", L=22, tool_len=120, step="B5 connectors")
 
 
 # ------------------------------------------------------------------------------------------------ power rings (left coordinates)
@@ -300,7 +293,7 @@ RING_R = {
     "wago_mplus": (0, 79, 36.7, 21.1, 71, 91.2, "orange", 0.0143), "wago_mminus": (0, 101.2, 36.7, 21.1, 71, 91.2, "nylon_light", 0.0143),
     "servo_if": (96, 71, 42, 33, 67, 79, "pcb", 0.012), "dcdc24": (62, 71, 25.4, 25.4, YO + 1, 75, "pcb", 0.009), "amp": (126, 71, 17.8, 19.4, 67, 70, "pcb", 0.003),
     "reg5": (41, 84, 17.8, 17.8, 67, 75.8, "pcb", 0.003), "dcdc12": (-68, 71, 43.2, 31.8, YO + 1, 76.4, "pcb", 0.015), "brake_res": (-113, 71, 49.1, 28, YO, 79.8, "alu", 0.045),
-    "led_drv": (-32, 88, 17.8, 25.4, 67, 75, "pcb", 0.006),
+    "led_drv": (-34, 71, 17.8, 25.4, 67, 75, "pcb", 0.006),
 }
 
 
@@ -328,7 +321,7 @@ def ring_tray(items):
     for a, ri, w, h, y0, *_ in items.values():
         if y0 > YT[1] + 1:
             s = s.fuse(blk(a, ri, w, h, YT[0], y0).cut(blk(a, ri + 2, w - 4, h - 4, YT[1], y0 + 1), holes[0]))
-    for a in (33.0, -147.0):                                        # cable grommets over the windows of the plate
+    for a in (-33.0, -147.0):                                       # cable grommets over the lower windows of the plate
         x, z = pxz(113.0, a)
         s = s.cut(cyl(8.0, (x, YO - 1, z), (x, YO + 9, z)))
     return solid(s.cut(*[cyl(4.7, (*pxz(119.0, a)[:1], YT[1], pxz(119.0, a)[1]), (pxz(119.0, a)[0], 200, pxz(119.0, a)[1])) for a in POSTS]).clean())
@@ -341,7 +334,8 @@ def ring_cover():
     for a in POSTS:
         x, z = pxz(119.0, a)
         s = s.fuse(cyl(4.4, (x, y0, z), (x, Y_RING, z)))
-    return solid(s.clean())
+    leads = [q[-1][2] for q, _ in lead_paths()[2:]]
+    return solid(s.cut(*[box(-132, -118, y0 - 1, Y_LEAD, z - 3.3, z + 3.3).fuse(cyl(3.3, (-132, Y_LEAD, z), (-118, Y_LEAD, z))) for z in leads]).clean())
 
 
 def resistor(it):
@@ -548,18 +542,16 @@ FOAM = (131.6, 231.6)                  # radii; outside the ring cover, same out
 A_FOAM = (-39.95, 219.95)              # 4 mm from the ends of the pack; six fields of 43.3 deg, cut into two halves at the top
 Y_FOAM = (70.0, 143.3)
 FOAM_SCREWS = ((150.0, 25.03), (181.6, 46.68))      # (r, deg) of the front half: in the core of the plate, and where the spoke crosses the second grid line
-SW_AT = (111.65, 140.0)                # field of the Ethernet switch (right side, written for the left)
 RHO.setdefault("epp", 0.03e-6)
 SPEC.update({
     "foam": dict(material="EPP 30 g/l black, flame retarded (ARPRO 5135 FR class)", process="CNC hot wire and router from block", finish="none", price=24.0,
-                 qty_note="takes the blow of a fall on the side, stops the shell from booming, holds the switch; one screw key opens it"),
+                 qty_note="takes the blow of a fall on the side, stops the shell from booming, holds the battery connector and its leads"),
     "foam_cup": dict(PRINT, price=1.0, qty_note="sleeve and load spreader: the screw clamps the sleeve, not the foam"),
-    "switch": dict(pn="Teltonika TSW114 (5 x gigabit, 9-30 V)", supplier="Teltonika dealers", price=52.0, verified=True, source="data sheet: 113.1 x 80.5 x 27.4 mm, 174 g, 9-30 V DC, -40 ... 75 C"),
 })
 
 
-def foam(half, side):
-    """Front (1) or rear (-1) half of the left bowl; side: what sits in it."""
+def foam(half):
+    """Front (1) or rear (-1) half of the left bowl."""
     r0, r1 = FOAM
     y0, y1 = Y_FOAM
     am = 90.0
@@ -579,14 +571,11 @@ def foam(half, side):
     sg = 1 if half > 0 else -1
     for r, d, _ in LUG:                                             # wells over the lugs of the pack
         x, z = lug(sg, r, d)
-        c += [cyl(9.0, (x, 60, z), (x, YO + 14, z)), cyl(6.0, (x, 60, z), (x, 200, z))]
-    if half < 0:
-        c.append(window(-179, -82, 94, 44, 6, 60, 200))             # battery connector: open to the hand
-    if half < 0 and side == "R":
-        a, ri = SW_AT
-        c.append(blk(a, ri, 113.1, 80.5, y1 - 27.4, 200, .3))
-        c.append(blk(a, ri + 20, 153.0, 40.0, y1 - 18, 200))        # plugs and cable bends beside it
-        c.append(blk(a + 11.0, 125, 16.0, 40.0, 60, 200))
+        c.append(cyl(6.0, (x, 60, z), (x, 200, z)))
+    c.append(prism(pack_outline(-1.5, True), 60, YO + 11.5))
+    if half < 0:                                                    # battery connector in its pocket, open to the hand; channels of the leads
+        c += [sbs_box(-42.8, 42.8, 18.3, Y_SBS, 200), sbs_box(-34, 34, 29.0, Y_SBS + 14, 200), sbs_box(42, 120, 18.3, 60, 200)]
+        c += [slot(q, R, 8.0, Y_LEAD - 4, 200) for q, R in lead_paths()[2:]]
     return solid(s.cut(*c).clean())
 
 
@@ -595,7 +584,7 @@ def bowls(k):
     for side, f in (("L", lambda q: q), ("R", c2)):
         for h, t in ((1, "a"), (-1, "b")):
             n = f"foam_{side}{t}"
-            k.add(n, f(foam(h, side)), key="foam", render="tyre", rho="epp")
+            k.add(n, f(foam(h)), key="foam", render="tyre", rho="epp")
             for i, (r, d) in enumerate(FOAM_SCREWS):
                 x, z = pxz(r, d if h > 0 else 180 - d)
                 c = tube(1.7, 3.5, (x, YO, z), (x, YO + 12, z)).fuse(tube(1.7, 12.0, (x, YO + 12, z), (x, YO + 13.5, z)))
@@ -603,9 +592,6 @@ def bowls(k):
                 p, m = ((x, YO + 13.5, z), (0, -1, 0)) if side == "L" else ((-x, -YO - 13.5, z), (0, 1, 0))
                 k.screw(f"foam_screw_{side}{t}{i}", 3, p, m, [f"foam_cup_{side}{t}{i}", f"plate_{side}"], precut=(f"foam_cup_{side}{t}{i}",), tool_len=120, step="B9 foam")
                 k.link(n, f"foam_cup_{side}{t}{i}", "clamped under the cup")
-    a, ri = SW_AT
-    k.add("switch", c2(blk(a, ri, 113.1, 80.5, Y_FOAM[1] - 27.4, Y_FOAM[1])), render="alu", mass=0.174, kind="cots")
-    k.link("switch", "foam_Rb", "press fit pocket, hook-and-loop strap")
 
 
 # ------------------------------------------------------------------------------------------------ mast: LiDAR on two rods, rack and servo
@@ -749,7 +735,7 @@ at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
 S_ESTOP, S_SOCK = 38.0, 72.5
 SPEC.update({
-    "bay": dict(PRINT, price=58.0, qty_note="front and rear equal but for the floor: open for the harness, closed under the payload"),
+    "bay": dict(PRINT, price=58.0, qty_note="front and rear equal, the front one with two openings for the harness"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
     "estop": dict(pn="IDEC XA1E-BV3U02R (16 mm hole, 29 mm mushroom, 2 NC, IP65)", supplier="Mouser / RS", price=24.0, verified=True, source="IDEC catalogue XA series: button 29, 28 above the panel, 27.8 behind it"),
     "out_power": dict(pn="Neutrik NL4MP (48 V fused 10 A, 24 V)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
@@ -776,7 +762,7 @@ def bay(front):
         c = at(d)
         s = s.fuse(cyl(4.4, c - _n * 10, c).fuse(cyl(4.4, c - _n * 10 + _u * (-6 if d < 50 else 6), c + _u * (-6 if d < 50 else 6))).intersect(extrude_xz(p, -YW, YW)))
     if front:
-        s = s.cut(window(100, 0, 0.1, 0.1, .01), box(74, 116, -22, 22, Z_BAY - 1, Z_BAY + 3), box(60, 70, -14, 14, 100, 180))
+        s = s.cut(box(120, 140, -8, 12, -74, -50), box(60, 70, 18, 30, 146, 172))
     return solid(s.clean())
 
 
@@ -950,7 +936,121 @@ def belts(k):
     k.link("power_button", "belt_panel_F", "two thread-forming screws of the plate")
 
 
-GROUPS = [frame, packs, rings, seams, drawers, bowls, mast, bays, belts]
+# ------------------------------------------------------------------------------------------------ cables with their real radii; battery connectors
+OD10 = 5.5                             # 10 AWG silicone
+A_SBS, R_SBS, Y_SBS = 195.0, 190.0, 74.0                             # pair of connectors in the foam: tangential, between the pack and the ring
+Y_LEAD = Y_SBS + 8.25
+SPEC.update({
+    "lead": dict(material="silicone wire 10 AWG, 1050 x 0.08", process="cut, crimp", finish="red and black", price=2.5),
+    "bundle": dict(material="wires as in wiring.py, braided PET sleeve", process="made on a board", finish="black", price=14.0),
+    "eth_switch": dict(pn="BotBlox SwitchBlox (5 x 10/100, 45 x 45 mm)", supplier="BotBlox", price=75.0, verified=True, source="vendor listing: 44.5 mm square, 5-60 V, Molex PicoBlade; height 10 assumed"),
+    "cable_clip": dict(PRINT, price=1.0),
+})
+
+
+def path(pts, R):
+    """Wire along pts with bends of radius R (or a list, one per corner)."""
+    P = [Vector(*p) for p in pts]
+    R = R if isinstance(R, (list, tuple)) else [R] * (len(P) - 2)
+    e, a = [], P[0]
+    for i in range(1, len(P) - 1):
+        u, v = (P[i - 1] - P[i]).normalized(), (P[i + 1] - P[i]).normalized()
+        th = math.acos(max(-1.0, min(1.0, u.dot(v))))
+        if math.pi - th < 1e-3:
+            continue
+        r = R[i - 1]
+        d = r / math.tan(th / 2)
+        q0, q1 = P[i] + u * d, P[i] + v * d
+        m = P[i] + (u + v).normalized() * (r / math.sin(th / 2) - r)
+        if (q0 - a).Length > 1e-3:
+            e.append(cq.Edge.makeLine(a, q0))
+        e.append(cq.Edge.makeThreePointArc(q0, m, q1))
+        a = q1
+    if (P[-1] - a).Length > 1e-3:
+        e.append(cq.Edge.makeLine(a, P[-1]))
+    return cq.Wire.assembleEdges(e)
+
+
+def cable(pts, R, od):
+    w = path(pts, R)
+    d = (Vector(*pts[1]) - Vector(*pts[0])).normalized()
+    return cq.Solid.sweep(cq.Wire.makeCircle(od / 2, Vector(*pts[0]), d), [], w, transitionMode="right")
+
+
+def slot(pts, R, wd, y0, y1):
+    """Channel for a path that lies in a plane y = const."""
+    w = path(pts, R)
+    p, d = Vector(*pts[0]), (Vector(*pts[1]) - Vector(*pts[0])).normalized()
+    n = d.cross(Vector(0, 1, 0)) * (wd / 2)
+    q = [Vector((p + n * s).x, y, (p + n * s).z) for s, y in ((1, y0), (-1, y0), (-1, y1), (1, y1))]
+    return cq.Solid.sweep(cq.Wire.makePolygon([*q, q[0]]), [], w, transitionMode="right")
+
+
+def _sbs(s, u=0.0):
+    """Point of the connector pair: s along the pair toward the pack, u toward the axle."""
+    c, t, r = pxz(R_SBS, A_SBS), pxz(1, A_SBS + 90), pxz(1, A_SBS)
+    return c[0] + t[0] * s - r[0] * u, c[1] + t[1] * s - r[1] * u
+
+
+def sbs_box(s0, s1, w, y0, y1):
+    return extrude_xz([_sbs(s0, w), _sbs(s1, w), _sbs(s1, -w), _sbs(s0, -w)], y0, y1)
+
+
+def lead_paths():
+    """Four wires of the left pack: two from the pack to its connector, two from there into the ring."""
+    out = []
+    y = Y_LEAD
+    for sg, r in ((1, 187.0), (-1, 205.0)):
+        a, b, e = _sbs(42.4, 7.5 * sg), _sbs(52.0, 7.5 * sg), pxz(r, 221.1)
+        n = pxz(1, 221.1 - 90)
+        m = (e[0] + n[0] * 11, e[1] + n[1] * 11)
+        out.append(([(p[0], y, p[1]) for p in (a, b, m, e)], 14.0))
+    for sg in (1, -1):
+        a = _sbs(-42.4, 7.5 * sg)
+        d = pxz(1, A_SBS - 90)
+        z = 26.0 - 7.5 * sg
+        b = (a[0] + d[0] * (z - a[1]) / d[1], z)
+        out.append(([(a[0], y, a[1]), (b[0], y, b[1]), (-math.sqrt(126.0 ** 2 - z * z), y, z)], 25.0 - 7.5 * sg))
+    return out
+
+
+def cables(k):
+    y0 = Y_SBS
+    b = sbs_box(-42.4, 13.5, 18.05, y0, y0 + 16.5).cut(sbs_box(-15.2, 14, 14, y0 + 4, y0 + 12.5))
+    p = sbs_box(13.6, 42.4, 18.05, y0, y0 + 16.5).fuse(sbs_box(-13.4, 13.7, 13.8, y0 + 4.2, y0 + 12.3))
+    k.both("sbs_body", solid(b), "LR", key="sbs", render="red", mass=0.055, kind="cots")
+    k.both("sbs_pack", solid(p), "LR", key="sbs", render="red", mass=0.055, kind="cots")
+    k.link2("sbs_pack_{s}", "sbs_body_{s}", "plugged", "LR")
+    k.link2("sbs_pack_{s}", "pack_frame_{s}", "10 AWG leads through grommets", "LR")
+    k.link2("sbs_body_{s}", "foam_{s}b", "in its pocket", "LR")
+    for i, (pts, R) in enumerate(lead_paths()):
+        n = f"lead{i}"
+        k.both(n, cable(pts, R, OD10), "LR", key="lead", render="red" if i % 2 == 0 else "rubber", mass=0.004, kind="consumable")
+        k.link2(n + "_{s}", "sbs_pack_{s}" if i < 2 else "sbs_body_{s}", "crimped", "LR")
+        k.link2(n + "_{s}", "pack_frame_{s}" if i < 2 else "ring_cover_{s}", "through its wall", "LR")
+    # ---- harness: from ring to ring in front of the bay, down to the computer, up to the console and the mast
+    x, z = pxz(113.0, -33.0)
+    xf = BAY[1] + 7.5
+    k.add("harness", cable([(x, 72, z), (x, 45, z), (xf, 45, z), (xf, -45, z), (x, -45, z), (x, -72, z)], 14.0, 11.0), key="bundle", render="nylon", mass=0.09, kind="consumable")
+    k.link("harness", "ring_tray_L", "grommet")
+    k.link("harness", "ring_tray_R", "grommet")
+    k.add("harness_drawer", cable([(xf, -26, z - 10), (174, -26, z - 10), (174, -26, -118), (161, -26, -118)], [14.0, 11.0], 8.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
+    k.link("harness_drawer", "harness", "branch")
+    k.link("harness_drawer", "main_plug", "plug")
+    k.add("harness_bay", cable([(xf, 2, z), (102, 2, z), (102, 2, 118)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")
+    k.link("harness_bay", "harness", "branch")
+    # LiDAR: loop between the moving plug and a clip on the wall of the mast box; it opens by 60 mm when the mast goes up
+    xp, xc, yc, zb = 49.0, 6.0, 25.0, 64.5
+    r = math.hypot(xp - xc, yc) / 2
+    k.add("lidar_cable", cable([(xp, 0, 222.0), (xp, 0, zb), (xc, yc, zb), (xc, yc, 160.0), (88, yc, 160.0), (88, yc, 60.0)], [r - .01, r - .01, 15.0, 15.0], 6.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
+    k.link("lidar_cable", "lidar_plug", "one piece")
+    k.add("cable_clip", box(xc - 7, xc + 7, yc - 5, YW - 2, 118, 126).cut(cyl(3.2, (xc, yc, 100), (xc, yc, 140)), box(xc - 2.4, xc + 2.4, 10, yc, 100, 140)), render="nylon", rho="pa12")
+    k.link("cable_clip", "mast_box", "structural acrylic")
+    k.add("eth_switch", box(68.2, 78.2, -22.5, 22.5, -20, 25), render="pcb", mass=0.015, kind="cots")
+    k.link("eth_switch", "bay_F", "in clips on the wall")
+
+
+GROUPS = [frame, packs, rings, seams, drawers, bowls, mast, bays, belts, cables]
 
 
 def build():

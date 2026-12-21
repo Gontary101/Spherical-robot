@@ -3,6 +3,7 @@ Is the picture physically possible? Takes the very meshes Cycles renders (robot 
 motion evaluated) at every Nth film frame and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
 
     $BPY verify.py -- [shot,shot|all] [--every 6] [--json out/verify.json]
+    $BPY verify.py -- <shot> --sink .02 --json /tmp/x.json          known-answer test: robot and people 20 mm too low must be reported
 
 Depth of a pair: triangles of both meshes that cross (BVH overlap) give the candidates; the depth is the largest distance of a
 vertex of one mesh behind the surface of the other. Limits (m) are in LIMIT. Pairs that touch by design in the stowed pose (press
@@ -98,6 +99,11 @@ def check(F, s, every, log):
         if w is None or d > w["depth"]: worst[pair] = dict(depth=round(float(d), 5), limit=lim, at=where, frame=k)
         if d > lim: bad.append(dict(shot=s["id"], frame=k, pair=pair, depth=round(float(d), 5), limit=lim, at=where))
 
+    sink = BF.opt("sink", 0.0)                                   # known answer: press everything that moves this far into the ground
+    if sink:
+        for o in [*act.bodies.values(), *[p["arm"] for p in act.people]]:
+            if not o.parent: o.delta_location = (0, 0, -sink)
+
     def meshes(k):
         S.frame_set(int(k), subframe=k - int(k)); dg = bpy.context.evaluated_depsgraph_get(); R, C, P = [], [], []
         for n, o in act.parts.items(): m = evaluated(o, dg, act.meta[n]["body"], "tread" if act.meta[n]["look"] in ("rubber", "tyre", "tpu") else "robot"); m and R.append(m)
@@ -129,6 +135,8 @@ def check(F, s, every, log):
         if s["scene"] == "campus":
             for m in R:
                 for e in near(m): d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["tread" if m.kind == "tread" else "default"], at, k) if d else None
+            low = [(m.v[i], float(m.v[i, 2] - L.ground(*m.v[i, :2]))) for m in R for i in np.argsort(m.v[:, 2])[:3]]; at, h = min(low, key=lambda x: x[1]) if low else (None, 0)
+            note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k) if low else None
             for m in C:
                 for e in near(m): d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
         for i, a in enumerate(R):                                 # moving parts of the robot against each other

@@ -19,8 +19,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "assets")
 LIB, GAITS = os.path.join(A, "people.blend"), os.path.join(A, "gaits.npz")
 
-# avatar, gait clip, idle clip, height scale, clothing tint (r, g, b multiplier for the body texture)
-CAST = [("male-adult-07", "g0", "m-idle-look-around-02", 1.00), ("female-adult-14", "g1", "f-idle-neutral-01", 0.97),
+# avatar, gait clip, idle clip, height scale[, degrees the upper arms are held away from the body, so that sleeves clear the jacket]
+CAST = [("male-adult-07", "g0", "m-idle-look-around-02", 1.00, 3.5), ("female-adult-14", "g1", "f-idle-neutral-01", 0.97),
         ("male-adult-12", "g2", "m-idle-waiting-01", 1.02), ("female-adult-05", "g3", "f-cell-phone-textmessage", 0.98),
         ("male-adult-02", "g3", "m-idle-neutral-01", 0.99), ("female-adult-09", "g1", "f-idle-look-around-01", 1.00),
         ("male-adult-08", "g2", "m-gestic-listen-accept-01", 1.01), ("female-adult-13", "g0", "f-gestic-listen-accept-01", 0.98)]

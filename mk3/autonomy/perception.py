@@ -98,8 +98,14 @@ class ElevationMap:
         hn = np.where(np.isnan(h), np.inf, h)
         g, new = [a.reshape(nt, TILE, nt, TILE).min((1, 3)).astype(np.float64) for a in (hn, np.where(seen > t - 5.0, hn, np.inf))]
         ti = (iy[inside] // TILE) * nt + ix[inside] // TILE
+        # of a tile's returns the lowest tenth is skipped: some lie below the ground
+        o_ = np.lexsort((P[inside, 2], ti))
+        tt, zt = ti[o_], P[inside, 2][o_]
+        cnt = np.bincount(tt, minlength=nt * nt)
+        at = np.r_[0, np.cumsum(cnt)[:-1]] + cnt // 10 + (cnt > 6)
+        got = cnt >= 4
         gf = new.ravel()
-        np.minimum.at(gf, ti, P[inside, 2])
+        gf[got] = np.minimum(gf[got], zt[at[got]])
         # heights seen long ago are off by the drift since then: they count where they are clearly lower, or nothing newer is there
         g = np.where(np.isfinite(new) & (new < g + 0.16), new, g)
         g = ndi.minimum_filter(g, 3, mode="nearest")
@@ -180,6 +186,8 @@ class ElevationMap:
         df = np.where(new, 0.0, z - old)
         obj = np.zeros(n, bool)
         obj[c[zr > LOW]] = True
+        deep = np.zeros(n, bool)                                     # far below its surroundings: seen twice, or it is not true
+        deep[c[zr < -LOW]] = True
         ob = obj[cells]
         # heights that agree are fused; a higher return needs a second one; a lower one says nothing (the foot of an object is
         # seen too): only rays passing through take an object away. Ground that turns out lower is believed slowly
@@ -190,7 +198,7 @@ class ElevationMap:
         vv[cells[same]] = np.maximum((1 - K) * pv, 0.5 * far[cells] ** 2)[same]
         rise = ~same & (new | (df > 0))
         uu[cells[rise]] += np.minimum(m[rise], 1.0)                  # a second scan, that is, and no ray through it in between
-        first = rise & ((uu[cells] >= 2) | (new & ~ob))
+        first = rise & ((uu[cells] >= 2) | (new & ~ob & ~deep[cells]))
         hh[cells[first]], vv[cells[first]], uu[cells[first]] = z[first], r2[first], 0.0
         lower = ~new & (df <= -tol) & ~ob & (tt[cells] < t - 1.0)
         hh[cells[lower]], vv[cells[lower]] = z[lower], r2[lower]

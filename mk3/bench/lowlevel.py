@@ -1,0 +1,388 @@
+"""
+Benchmark of the low-level control (mk3/control/lowlevel.py) in MuJoCo. Every row is one manoeuvre with a limit, its measured
+value, the deepest penetration of tyres / tips / body into the ground, and pass or fail.
+
+    python mk3/bench/lowlevel.py                    # everything (about a quarter of an hour on two processes)
+    python mk3/bench/lowlevel.py stops kerbs        # some parts, see PARTS
+    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass
+Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
+"""
+import json
+import math
+import multiprocessing as mp
+import os
+import sys
+import time
+
+import numpy as np
+
+H = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(H, ".."), os.path.join(H, "..", "sim"), os.path.join(H, "..", "control")]
+import estimator as E  # noqa: E402
+import lowlevel as LL  # noqa: E402
+import model as M  # noqa: E402
+import worlds as WD  # noqa: E402
+
+PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10")
+DT, OUT = 0.002, os.path.join(H, "..", "out")
+MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
+PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
+TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
+P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
+STEP10, FLIGHTS = (100, 150, 200), ((130, 320), (150, 300), (170, 290))
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap ms".split())}
+deg, rad = math.degrees, math.radians
+
+
+class Log:
+    """One run: a row per control step."""
+
+    def __init__(self, rows, robot, ll):
+        self.a, self.r, self.ll = np.array(rows), robot, ll
+
+    def __getitem__(self, k):
+        return self.a[:, C[k]]
+
+    def depth(self):
+        """mm: deepest of tyres, tips, body; and at rest (95th percentile while the robot hardly moves)."""
+        d = self.a[:, C["pw"]:C["pb"] + 1] * 1e3
+        still = self["speed"] < 0.03
+        return d.max(0), float(np.percentile(d[still].max(1), 95)) if still.sum() > 50 else 0.0
+
+
+def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
+        push=None, until=None, standing=True, drop=None):
+    """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
+    mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
+    sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude."""
+    xml, h = world or WD.flat()
+    if mass:
+        scale = mass / M.Robot(M.build_xml()).mass
+    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, 0)))
+    if drop is None:
+        WD.place(r, h, x, y, yaw, standing)
+    else:
+        rng = np.random.default_rng(drop)
+        q = rng.normal(size=4)
+        r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = 0.6, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
+    ll = LL.LowLevel(mass)
+    est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
+    rows, base, tau = [], r.bid["base"], r.tau
+    for p in prog:
+        T, v, w, hold, req = (*p, *(False, None)[len(p) - 3:]) if len(p) < 5 else p
+        for k in range(int(T / DT)):
+            q = r.state()
+            s = est.update(sen.read(), ll.alpha) if noise else q
+            a = time.perf_counter()
+            tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
+            ms = 1e3 * (time.perf_counter() - a)
+            r.apply(tau)
+            r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
+            r.step()
+            rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ms])
+            if until and until(q) or abs(q["lean"]) > 1.2 and drop is None:
+                return Log(rows, r, ll)
+    return Log(rows, r, ll)
+
+
+def row(part, name, ok, value, L, limit="", **num):
+    """One line of the table."""
+    d, rest = L.depth()
+    tq = L.a[:, C["tl"]:C["tb"] + 1]
+    return dict(part=part, name=name, ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
+                pen_ok=bool(d.max() <= PEN[1] and rest <= PEN[0]), tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
+                num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
+
+
+# ---------------------------------------------------------------- the manoeuvres
+def stop(part, name, v0, lim, **kw):
+    T = 4.5 if v0 > 3 else 3.0
+    L = run([(0.5, 0, 0), (T, v0, 0), (4.0, 0, 0)], **kw)
+    i = min(int((T + 0.5) / DT), len(L.a) - 1)
+    c, s, v = math.cos(L["yaw"][i]), math.sin(L["yaw"][i]), L["v"][i:]
+    d = ((L["x"] - L["x"][i]) * c + (L["y"] - L["y"][i]) * s)[i:]
+    k = int(np.argmax(np.abs(v) < 0.02))                       # the wrong way: faster ahead after the command, or backwards after the stop
+    surge, creep = float(max((v[:400] - v[0]).max(), (-v).max(), 0.0)), float(np.abs(d[k:] - d[k]).max())
+    dyaw, pitch = deg(np.abs(np.unwrap(L["yaw"][i:]) - L["yaw"][i]).max()), deg(np.abs(L["pitch"][i:]).max())
+    ok = abs(v[0]) > 0.95 * v0 and 0 < d[k] < lim and pitch < 12 and dyaw < 8
+    return row(part, name, ok, f"{d[k]:.2f} m in {k * DT:.2f} s, creep {creep * 1e3:.0f} mm, surge {surge:.2f} m/s, pitch {pitch:.1f}°, yaw {dyaw:.1f}°", L,
+               f"< {lim:.2f} m", dist=d[k], surge=surge, creep=creep)
+
+
+def spin(part, name, v, w, wmin, **kw):
+    t = 2.0 if v < 3 else 3.5
+    L = run([(0.5, 0, 0), (t, v, 0), (3.5, v, w), (1.5, 0, 0)], **kw)
+    i, j = int((t + 1.0) / DT), int((t + 3.5) / DT)
+    wm, roll = float(np.abs(L["w"][i:j]).mean()), deg(np.abs(L["roll"]).max())
+    return row(part, name, wm > wmin and roll < 4.0 and len(L.a) > j, f"{deg(wm):.0f}°/s, roll {roll:.1f}°", L, f"> {deg(wmin):.0f}°/s", yaw_dps=deg(wm), roll=roll)
+
+
+def slope(part, name, a, w, lim, **kw):
+    L = run([(2.0, 0, 0), (5.0, 0, w)], WD.slope(a), **kw)
+    i = int(2 / DT)
+    d = np.hypot(L["x"] - L["x"][i], L["y"] - L["y"][i])[i:] * 1e3
+    turned = deg(np.unwrap(L["yaw"])[-1] - L["yaw"][i])
+    return row(part, name, d.max() < lim and (w == 0 or abs(turned) > 0.6 * abs(deg(w)) * 5), f"drift {d.max():.0f} mm" + (f", turned {turned:.0f}°" if w else ""), L,
+               f"< {lim} mm", drift=d.max() * 1e-3)
+
+
+def grade(part, name, a, v, **kw):
+    """Climb a slope from standing, stop on it and stay."""
+    L = run([(1.5, 0, 0), (4.0, v, 0), (3.0, 0, 0)], WD.slope(a), **kw)
+    i, j, x = int(3.5 / DT), int(5.5 / DT), L["x"][int(7.0 / DT):]
+    u, held = (L["x"][j] - L["x"][i]) / 2.0 / math.cos(rad(a)), float(np.abs(x - x[0]).max())
+    ok = abs(u) > 0.8 * abs(v) and held < 0.02 and np.abs(L["roll"]).max() < 0.2
+    return row(part, name, ok, f"{u:.2f} m/s along it, then drifts {held * 1e3:.0f} mm", L, f"{v} m/s", deg=a)
+
+
+def top(part, name, **kw):
+    L = run([(0.5, 0, 0), (6.0, 9.0, 0), (4.5, 0, 0)], **kw)
+    i = int(6.5 / DT)
+    v, k = float(np.percentile(L["v"], 98)), int(np.argmax(np.abs(L["v"][i:]) < 0.02))
+    return row(part, name, v > 4.5 and k > 0, f"{v:.2f} m/s, stops in {L['x'][i + k] - L['x'][i]:.2f} m", L, "> 4.5 m/s", v=v)
+
+
+def wander(part, name, seed, family="mixed", **kw):
+    """Uneven ground: drive, turn both ways on the spot, drive a curve, stop."""
+    at = 6.0 * np.array([math.cos(seed), math.sin(seed)]) * (1 + 0.3 * (seed % 3))
+    prog = [(1.0, 0, 0), (3.0, 1.0, 0), (0.8, 0, 0), (2.5, 0, 1.0), (2.5, 0, -1.0), (3.0, 1.0, 0.6), (1.0, 1.5, 0), (3.0, 0, 0)]
+    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, **kw)
+    f = lambda k, a, b: float(L[k][int(a / DT):int(b / DT)].mean())
+    v, wl, wr, wc = f("v", 2.5, 4.0), f("w", 5.8, 7.3), -f("w", 8.3, 9.8), f("w", 11, 12.8)
+    x, y = L["x"][-1000:], L["y"][-1000:]
+    creep, tilt = float(np.hypot(x - x[0], y - y[0]).max()), deg(max(np.abs(L["pitch"]).max(), np.abs(L["roll"]).max()))
+    ok = len(L.a) > 8300 and v > 0.85 and min(wl, wr) > 0.8 and wc > 0.45 and creep < 0.02
+    return row(part, name, ok, f"v {v:.2f} of 1, w {wl:.2f} and {wr:.2f} of 1, curve {wc:.2f} of 0.6, creep {creep * 1e3:.0f} mm, tilt {tilt:.0f}°", L, "85 %", v=v, w=min(wl, wr))
+
+
+def edge(part, name, world, v, x0, goal, T, vmax=1.0, **kw):
+    """Drive over a terrain from x0 to goal (along x)."""
+    d = 1 if goal > x0 else -1
+    L = run([(0.5, 0, 0), (T, v, 0)], world, x=x0, until=lambda q: (q["pos"][0] - goal) * d > 0, yaw=0.0, **kw)
+    done, pitch, sp = (L["x"][-1] - goal) * d > -0.01, deg(np.abs(L["pitch"]).max()), float(L["speed"].max())
+    ok = done and pitch < 62 and sp < vmax and np.abs(L["roll"]).max() < 0.35
+    say = f"{L['t'][-1]:.0f} s" if done else f"stopped at x {L['x'][-1]:.2f}"
+    return row(part, name, ok, f"{say}, pitch {pitch:.0f}°, fastest {sp:.2f} m/s" + (f" ({L.ll.blocked})" if not done and L.ll.blocked else ""), L, f"< {vmax} m/s",
+               x=L["x"][-1], z=L["z"][-1], pitch=pitch, vmax=sp)
+
+
+def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None, **kw):
+    """turn: heading of the kerb (deg). mapped: (noise, shift, seed) of the height map the controller sees instead of the terrain."""
+    d, a = -1 if rev else 1, rad(turn)
+    if up:
+        w, goal = WD.kerb(h, x0=1.0 if d > 0 else -5.0, depth=4.0, yaw=a), d * 1.8
+    else:
+        w, goal = WD.kerb(h, x0=-4.0 if d > 0 else -1.0, depth=5.0, yaw=a), d * 1.9
+    if mapped:
+        kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
+    return edge(part, name, w, d * v, 0.0, goal, T, **kw)
+
+
+def flight(part, name, rise, tread, n=6, up=True, rev=False, turn=0.0, v=0.35, jitter=0.0, js=0, mapped=None, **kw):
+    """Stairs of n risers (mm). Down starts on the landing."""
+    rise, tread = rise * 1e-3, tread * 1e-3
+    ln = (n - 1) * tread
+    w = WD.stairs(rise, tread, n, landing=2.4, yaw=rad(turn), jitter=jitter, seed=js)
+    x0, goal = (0.0, 1 + ln + 0.7) if up else (2.2 + ln, 0.0) if rev else (2.2 + ln, 4.3 + 2 * ln)
+    if mapped:
+        kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
+    r = edge(part, name, w, v if goal > x0 else -v, x0, goal, 6 + 5.0 * n, vmax=1.3, **kw)
+    if up:
+        r["num"]["steps"] = max(0, round((r["num"]["z"] - 0.297) / rise))
+        if not r["ok"]:
+            r["value"] += f", {r['num']['steps']} of {n} steps"
+    return r
+
+
+def modes(part, name, prog, **kw):
+    """Folding, unfolding, driving, getting up after a fall."""
+    L = run(prog, standing=False, **kw)
+    m = L["mode"].astype(int)
+    seq = [MODES[m[0]]] + [MODES[b] for a, b in zip(m, m[1:]) if a != b]
+    free = L.a[np.isin(m, [MODES.index(k) for k in ("unfold", "fold", "ball", "getup")])]
+    gap, drive = float(free[:, C["gap"]].min()) * 1e3, np.flatnonzero(m == MODES.index("drive"))
+    ok = seq[-1] == "drive" and abs(L["roll"][-1]) < 0.1 and L["speed"][-1] < 0.05 and gap > TIP_GAP
+    return row(part, name, ok, f"{' > '.join(seq)}; stands after {L['t'][drive[0]] if len(drive) else math.nan:.1f} s, tips {gap:.0f} mm apart", L, f"tips > {TIP_GAP:.0f} mm", gap=gap)
+
+
+def ball(part, name, v, **kw):
+    """Arms folded: speed up, turn, stop."""
+    L = run([(1.0, 0, 0, False, "fold"), (4.0, v, 0), (3.0, v, 0.8), (4.0, 0, 0)], standing=False, **kw)
+    i, c = int(8.0 / DT), L["v"]
+    u, sw = float(c[int(3.5 / DT):int(5.0 / DT)].mean()), deg(np.abs(L["pitch"]).max())
+    d, rise = float(np.hypot(L["x"][-1] - L["x"][i], L["y"][-1] - L["y"][i])), float(np.argmax(c > 0.8 * v)) * DT - 1.0
+    w = float(L["w"][int(6.5 / DT):i].mean())
+    return row(part, name, u > 0.9 * v and w > 0.6 and sw < 60 and abs(c[-1]) < 0.05, f"{u:.2f} m/s, 80 % after {rise:.1f} s, turns {w:.2f} of 0.8 rad/s, body swings {sw:.0f}°, stops in {d:.2f} m", L, "", v=u, swing=sw)
+
+
+def shove(part, name, F, side=False, v=0.0, **kw):
+    """A push of F newtons for half a second."""
+    L = run([(2.0, v, 0), (4.0, v, 0)], push=(2.0, 0.5, 0 if side else F, F if side else 0), **kw)
+    i = int(2 / DT)
+    dev = float((np.abs(L["y"][i:] - L["y"][i]) if v else np.hypot(L["x"][i:] - L["x"][i], L["y"][i:] - L["y"][i])).max())
+    return row(part, name, dev < 0.10 and np.abs(L["roll"]).max() < 0.15 and abs(L["v"][-1] - v) < 0.1, f"moves {dev * 1e3:.0f} mm, pitch {deg(np.abs(L['pitch']).max()):.1f}°", L, "< 100 mm", dev=dev)
+
+
+def rough(part, name, h, seed, **kw):
+    L = run([(0.5, 0, 0), (18.0, 0.35, 0)], WD.rubble(h * 1e-3, seed, x0=.8, length=2.0), until=lambda q: q["pos"][0] > 3.6, **kw)
+    tilt = [deg(np.abs(L[k]).max()) for k in ("pitch", "roll")]
+    return row(part, name, L["x"][-1] > 3.6, f"x {L['x'][-1]:.2f} of 3.60 m in {L['t'][-1]:.0f} s, pitch {tilt[0]:.0f}°, roll {tilt[1]:.0f}°", L)
+
+
+def walk(part, name, v, **kw):
+    """Energy per distance on the level, computer and sensors included."""
+    a, L = (run([(1.0, 0, 0), (T, v, 0)], **kw) for T in (2.0, 12.0))
+    e, x = L.r.energy - a.r.energy, L["x"][-1] - a["x"][-1]
+    wh = (e + P_COMP * 10.0) / 3600 / x * 1000
+    return row(part, name, True, f"{wh:.1f} Wh/km: {e / 10:.0f} W in the motors and {P_COMP:.0f} W beside", L, "", wh=wh, motors=e / 10, v=x / 10)
+
+
+# ---------------------------------------------------------------- what is run
+def jobs(part, mass):
+    m, J = dict(mass=mass) if mass else {}, []
+    n = dict(noise=True, **m)
+    say = lambda k: ", noisy sensors" if k is n else ""
+    add = lambda f, name, *a, **k: J.append((f, (part, name, *a), k))
+    if part == "stops":
+        for v, mu, k in ((1, .9, m), (2, .9, m), (4, .9, m), (5, .9, m), (2, .6, m), (2, .3, m), (2, .9, n), (4, .6, n), (2, .3, n)):
+            u = .85 * min(mu, .72)                             # friction, a margin for it, 0.12 s to build it up
+            add(stop, f"stop {v} m/s, mu {mu}{say(k)}", v, 1.35 * v * v / (2 * 9.81 * u / (1 + .6 * u)) + .12 * v + .03, mu=mu, seed=int(v * 10), **k)
+    elif part == "turn":
+        for v, w, g, mu, k in ((0, 9, 3.2, .9, m), (0, 9, 1.2, .3, m), (1, 3, 1.8, .9, m), (2, 9, .8, .9, m), (4, 9, .3, .9, m), (2, 9, .6, .4, m), (0, 3, 2.5, .9, n), (2, -9, .8, .9, n)):
+            add(spin, f"turn {w} rad/s at {v} m/s, mu {mu}{say(k)}", v, w, g, mu=mu, **k)
+    elif part == "slopes":
+        for d, mu, k in ((8, .9, m), (12, .9, m), (15, .9, m), (15, .6, m), (15, .9, n)):
+            add(slope, f"turn on {d}°, mu {mu}{say(k)}", d, .8, 20, mu=mu, **k)
+        for y, k in ((0, m), (45, m), (90, m), (30, n)):
+            add(slope, f"stand on 20°, heading {y}°{say(k)}", 20, 0.0, 20, yaw=rad(y), **k)
+        for d, v, mu in ((20, .8, .9), (25, .8, .9), (28, .5, .9), (30, .5, .9), (25, -.8, .9), (12, .8, .4)):
+            add(grade, f"climb {d}° at {v} m/s, mu {mu}", d, v, mu=mu, **m)
+    elif part == "speed":
+        add(top, "top speed", **m)
+        add(top, "top speed, noisy sensors", **n)
+    elif part == "uneven":
+        for f, s, mu, k in (("mixed", 1, .9, m), ("mixed", 2, .6, m), ("rough", 3, .9, m), ("rough", 4, .6, m), ("hills", 5, .9, m), ("curbs", 6, .6, m), ("rough", 7, .6, n), ("mixed", 8, .9, n)):
+            add(wander, f"uneven ground, {f}, mu {mu}{say(k)}", s, f, mu=mu, **k)
+    elif part == "kerbs":
+        for u in (True, False):
+            for h in (50, 100, 150, 200):
+                add(kerb, f"kerb {'up' if u else 'down'} {h} mm", h / 1e3, u, **m)
+        for u, h in ((True, 50), (True, 100), (False, 100), (False, 150)):
+            add(kerb, f"kerb {'up' if u else 'down'} {h} mm, backwards", h / 1e3, u, True, **m)
+        for u, h, a in ((True, 100, 15), (True, 150, 15), (True, 150, -15), (False, 150, 15)):
+            add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {a}°", h / 1e3, u, False, a, **m)
+        for u, mu in ((True, .7), (False, .7), (False, .5)):
+            add(kerb, f"kerb {'up' if u else 'down'} 150 mm, mu {mu}", .15, u, mu=mu, **m)
+    elif part == "stairs":
+        for a, b, mu in ((130, 320, .9), (150, 300, .9), (150, 300, .7), (170, 290, .9), (170, 280, .9)):
+            add(flight, f"stairs up {a} x {b}, mu {mu}", a, b, mu=mu, **m)
+        for a, b, mu in ((130, 320, .9), (150, 300, .9), (150, 300, .7), (170, 280, .9)):
+            add(flight, f"stairs down {a} x {b}, mu {mu}", a, b, up=False, mu=mu, **m)
+        add(flight, "stairs down 150 x 300, backwards", 150, 300, up=False, rev=True, **m)
+        add(flight, "stairs up 130 x 320, irregular by 10 mm", 130, 320, jitter=.01, js=3, **m)
+        add(flight, "stairs up 130 x 320 at 10°", 130, 320, turn=10, **m)
+    elif part == "modes":
+        seq = [(3, 0, 0, False, "unfold"), (2, 1, 0), (2, 1, .8), (1.5, 0, 0), (4, 0, 0, False, "fold"), (4, 0, 0, False, "unfold")]
+        add(modes, "ball, stand, drive, fold, ball, stand", seq, **m)
+        add(modes, "the same, noisy sensors", seq, **n)
+        add(ball, "driving as a ball, 1 m/s", 1.0, **m)
+        add(ball, "driving as a ball, 1.5 m/s, noisy sensors", 1.5, **n)
+        for k in range(10):
+            add(modes, f"dropped from 0.6 m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
+    elif part == "robust":
+        off = {"10 % heavier than believed": dict(scale=1.1), "10 % lighter": dict(scale=.9), "5 kg payload": dict(payload=5.0), "centre of mass 15 mm ahead": dict(com=.015), "centre of mass 15 mm back": dict(com=-.015)}
+        for t, k in off.items():
+            add(stop, f"stop 2 m/s, {t}", 2, .95, noise=True, **k)
+        for t in ("5 kg payload", "centre of mass 15 mm back"):
+            add(slope, f"turn on 12°, {t}", 12, .8, 40, noise=True, **off[t])
+        for a in (("50 N push ahead, standing", 50), ("50 N push sideways, standing", 50, True), ("50 N push sideways at 1.5 m/s", 50, True, 1.5)):
+            add(shove, *a, noise=True)
+        for h, t, k in ((100, "noisy sensors", {}), (150, "noisy sensors", {}), (150, "5 kg payload", off["5 kg payload"]), (150, "10 % heavier than believed", off["10 % heavier than believed"])):
+            add(kerb, f"kerb up {h} mm, {t}", h / 1e3, noise=True, **k)
+        add(kerb, "kerb down 150 mm, noisy sensors", .15, False, noise=True)
+        for h, s in ((40, 1), (80, 1), (80, 2)):
+            add(rough, f"rubble up to {h} mm, seed {s}", h, s, noise=True)
+    elif part == "maps":                                       # what the robot's own elevation maps look like
+        add(stop, "flat floor, map noise 5 mm", 2, .95, noise=True, hmap=WD.as_mapped(WD.flat()[1], .005), **m)
+        add(stop, "flat floor, map noise 10 mm", 1, .5, noise=True, hmap=WD.as_mapped(WD.flat()[1], .010, seed=2), **m)
+        for h, u, e, s in ((100, True, 10, 0.004), (150, True, 20, 0.004), (150, True, -20, 0.004), (150, True, 20, .010), (150, False, 20, .005), (150, False, -20, .005)):
+            add(kerb, f"kerb {'up' if u else 'down'} {h} mm, map {s * 1e3:.0f} mm noise, edge {e:+d} mm", h / 1e3, u, mapped=(s, e / 1e3, h + e), noise=True, **m)
+    elif part == "energy":
+        for v in (1.2, 2.5):
+            add(walk, f"{v} m/s", v, **m)
+    elif part in ("step10", "stairs10"):                       # ten tries each: heading, speed, friction, sensor noise at random
+        rng = np.random.default_rng(5)
+        for h in STEP10 if part == "step10" else FLIGHTS:
+            for k in range(10):
+                a = dict(turn=float(rng.uniform(-5, 5)), v=float(rng.uniform(.3, .5)), mu=float(rng.uniform(.75, .95)), seed=k, **n)
+                if part == "step10":
+                    add(kerb, f"kerb up {h} mm, try {k}", h / 1e3, **a)
+                else:
+                    add(flight, f"stairs up {h[0]} x {h[1]}, try {k}", *h, **a)
+    else:
+        raise SystemExit(f"no part called {part}")
+    return J
+
+
+def one(j):
+    f, a, kw = j
+    try:
+        r = f(*a, **kw)
+    except Exception as e:                                     # one crash must not hide the other rows
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm  "
+          f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
+    return r
+
+
+def score(rows):
+    """Keys of the scorecard, only from what has been measured on the nominal robot."""
+    K, N, by = {}, {r["name"]: r for r in rows}, lambda p: [r for r in rows if r["part"] == p]
+    num = lambda name, k: N[name]["num"].get(k) if name in N else None
+    K["stop2_m"] = num("stop 2 m/s, mu 0.9", "dist")
+    if by("stops"):
+        K["surge_mps"], K["creep_m"] = (round(float(np.percentile([r["num"][k] for r in by("stops")], 95)), 4) for k in ("surge", "creep"))
+    K["turn_drift8_m"] = num("turn on 8°, mu 0.9", "drift")
+    g = [r["num"]["deg"] for r in by("slopes") if r["ok"] and "deg" in r["num"] and "mu 0.9" in r["name"] and " -" not in r["name"]]
+    K["grade_deg"] = max(g) if g else None
+    if by("step10"):
+        K["step_mm"] = max([h for h in STEP10 if sum(r["ok"] for r in by("step10") if f"up {h} mm" in r["name"]) == 10], default=0)
+    if by("stairs10"):
+        n = {f: sum(r["ok"] for r in by("stairs10") if f"up {f[0]} x {f[1]}," in r["name"]) for f in FLIGHTS}
+        best = max([f for f in FLIGHTS if n[f] >= 9], default=(0, 0))
+        K["stairs_riser_mm"], K["stairs_tread_mm"] = best
+    k = "stairs up 170 x 290, mu 0.9"
+    if k in N:
+        K["stairs"] = 6 if N[k]["ok"] else 0
+    K["top_speed_mps"], K["wh_per_km"] = num("top speed", "v"), num("1.2 m/s", "wh")
+    k = "turn 9 rad/s at 0 m/s, mu 0.9"
+    if k in N and N[k]["ok"]:
+        K["yaw_dps"] = N[k]["num"]["yaw_dps"]
+    K["deepest_contact_mm"] = max(max(r["pen_mm"]) for r in rows)
+    return {k: v for k, v in K.items() if v is not None}
+
+
+def main():
+    a, mass = sys.argv[1:], None
+    if "--mass" in a:
+        i = a.index("--mass")
+        mass = float(a[i + 1])
+        del a[i:i + 2]
+    with mp.Pool(2) as pool:
+        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass)], chunksize=1)
+    f, key = os.path.join(OUT, "bench_lowlevel.json"), f"{mass:g} kg" if mass else "nominal"
+    old = json.load(open(f)) if os.path.exists(f) else {}
+    old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
+    os.makedirs(OUT, exist_ok=True)
+    json.dump(old, open(f, "w"), indent=1, ensure_ascii=False)
+    print(f"{sum(r['ok'] and r['pen_ok'] for r in rows)}/{len(rows)} pass; deepest contact of tyres, tips, body {np.max([r['pen_mm'] for r in rows], axis=0)} mm, at rest {max(r['pen_rest_mm'] for r in rows)} mm")
+    if not mass:
+        s = score(old[key])
+        json.dump(s, open(os.path.join(OUT, "score_lowlevel.json"), "w"), indent=1)
+        print(s)
+
+
+if __name__ == "__main__":
+    main()

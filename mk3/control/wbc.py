@@ -296,40 +296,43 @@ class WBC:
 
     def reset(self):
         self.ex = self.ith = 0.0
-        self.mu, self.mu_top = self.MU0, 0.95
+        self.mu, self.quiet = self.MU0, 0.0
         self.f = np.zeros(8)
         self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
         self.ft = 0.0
-        self.t_slip = 0.0
+        self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
         self.hovering = False
 
     def friction(self, s, vt, dt, frozen=False):
-        """Load share of each wheel (side slope, turning) and the friction estimate: what a tyre carried per newton of its
-        own load when it broke away; creeps up again afterwards."""
+        """Load share of each wheel (side slope, turning) and the friction estimate. A slip counts only if the tyre also behaves like
+        a slipping one: for a while the wheel runs ahead of the ground in the direction in which it pushes, and most of its torque
+        reaches the ground (a wheel that hops over a dent does neither). Then friction is what the tyre carried per newton
+        of its load. Without a slip the estimate rises quickly while a tyre works near it, slowly otherwise."""
         nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
         left = clamp(0.5 - (R - self.b.zc) / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
         self.load = (left * nw, (1 - left) * nw)
-        slipping, busy = False, 0.0
-        mu0 = max(self.mu, 0.6)
+        slipping, busy, mu0 = False, 0.0, self.mu
         for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
             vg = vt - s["w"] * y
-            self.slip[i] = R * (wi + s["pitch_rate"]) - vg
-            use = abs(self.tw[i]) / R / self.load[i]
-            busy = max(busy, use)
-            if abs(self.slip[i]) > 0.15 + 0.13 * abs(vg):                      # a rolling tyre always creeps by some percent
+            self.slip[i] = sl = R * (wi + s["pitch_rate"]) - vg
+            if self.wi[i] is not None:
+                self.dw[i] += min(dt / 0.012, 1.0) * ((wi - self.wi[i]) / dt - self.dw[i])
+            self.wi[i] = wi
+            self.push[i] += min(dt / 0.012, 1.0) * ((self.tw[i] - 0.5 * self.b.Iw * self.dw[i]) / R - self.push[i])     # force on the ground
+            use = abs(self.push[i]) / self.load[i]
+            busy = max(busy, abs(self.tw[i]) / R / self.load[i])
+            slips = abs(sl) > 0.15 + 0.13 * abs(vg) and sl * self.push[i] > 0 and use > max(0.12, 0.35 * abs(self.tw[i]) / R / self.load[i])
+            self.t_slip[i] = max(self.t_slip[i], 0.0) + dt if slips else 0.0
+            if self.t_slip[i] > (0.030 if abs(sl) < 0.5 else 0.016):
                 slipping = True
-                if self.t_slip > 0.012:
-                    self.mu += min(clamp(0.95 * use, 0.18, 1.0) - self.mu, 0.0) * min(20.0 * dt, 1.0)
-                    self.mu_top = self.mu
-        self.t_slip = max(self.t_slip, 0.0) + dt if slipping else min(self.t_slip, 0.0) - dt
-        if not slipping:                                      # carried at the limit without slipping: there may be more
-            self.mu_top = min(0.95, self.mu_top + 0.05 * dt)
-            if abs(vt) < 0.4 and busy > 0.9 * self.mu and self.t_slip < -0.05:
-                self.mu = min(self.mu_top, self.mu + 0.5 * dt)
-            else:
-                self.mu += clamp(self.MU0 - self.mu, -0.5 * dt, 0.05 * dt)
+                self.mu += min(clamp(0.95 * use, 0.18, 1.0) - self.mu, 0.0) * min(20.0 * dt, 1.0)
+        self.quiet = 0.0 if slipping else self.quiet + dt
+        if self.quiet > 0.15 and busy > 0.8 * self.mu:         # carried near the estimate without slipping: there is more
+            self.mu = min(0.95, self.mu + (1.5 if abs(vt) < 0.6 else 0.4) * dt)
+        elif not slipping:
+            self.mu += clamp(self.MU0 - self.mu, -0.5 * dt, 0.10 * dt)
         if frozen:
-            self.mu = mu0
+            self.mu = max(mu0, 0.6)
 
     def step(self, s, r, dt):
         """s: state, r: Ref. Returns (wheelL, wheelR, armF, armR) torques."""

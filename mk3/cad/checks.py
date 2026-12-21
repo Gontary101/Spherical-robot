@@ -6,10 +6,14 @@ Verification from the finished geometry.   python mk3/cad/checks.py [module ...]
  4. envelope: stationary parts between the plates (R_BODY, belly line) or inside the bowls (iface.pod_envelope), wheels clear of the bowls
     by BOWL_GAP; nothing in another module's keep-out
 Exits non-zero on any problem. Moving-part clearance is in sweep.py.
+
+The wheels repeat about the axle and left equals right turned over, so many pairs are the same pair in another place. Such copies are
+recognised by volume, area, position and inertia of both parts relative to each other and solved once. --full solves every pair.
 """
 import sys
 import time
 
+import numpy as np
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 
 import iface as I
@@ -37,13 +41,45 @@ def allowed(joints, links):
     return ok
 
 
-def interference(parts, ok, tol=0.05):
-    B, out = [bb(p.shape) for p in parts], []
+class Congruent:
+    """Remembers a result per pair of parts up to a turn about the axle and turning the robot over about x."""
+
+    def __init__(self, parts, on=True):
+        self.on, self.memo, self.hits, self.f = on, {}, 0, {}
+        for p in parts if on else ():
+            c = p.shape.Center()
+            r = math.hypot(c.x, c.z)
+            if r > 1.0:                                             # a part centred on the axle has no angle of its own
+                self.f[id(p)] = (p.shape.Volume(), p.shape.Area(), r, c.y, math.atan2(c.z, c.x), np.array(cq.Shape.matrixOfInertia(p.shape)))
+
+    def _local(self, p, s):
+        v, a, r, y, phi, M = self.f[id(p)]
+        er, ey = np.array([math.cos(phi), 0, math.sin(phi)]), np.array([0, s, 0.0])
+        F = np.array([er, ey, np.cross(er, ey)]).T
+        q = F.T @ M @ F
+        q = np.round(q / np.trace(q), 5) + 0.0
+        return (f"{v:.6g}", f"{a:.6g}", round(r, 3), round(s * y, 3) + 0.0, *q[np.triu_indices(3)]), s * phi
+
+    def __call__(self, a, b, solve):
+        if id(a) not in self.f or id(b) not in self.f:
+            return solve()
+        s = 1.0 if self.f[id(a)][3] >= 0 else -1.0
+        (ka, fa), (kb, fb) = self._local(a, s), self._local(b, s)
+        key = (ka, kb, round(math.degrees(fb - fa) % 360.0, 3) % 360.0)
+        if key in self.memo:
+            self.hits += 1
+        else:
+            self.memo[key] = solve()
+        return self.memo[key]
+
+
+def interference(parts, ok, tol=0.05, full=False):
+    B, out, same = [bb(p.shape) for p in parts], [], Congruent(parts, not full)
     for i, a in enumerate(parts):
         for k in range(i + 1, len(parts)):
             b = parts[k]
             if hit(B[i], B[k]) and frozenset((a.name, b.name)) not in ok:
-                v = a.shape.intersect(b.shape).Volume()
+                v = same(a, b, lambda: a.shape.intersect(b.shape).Volume())
                 if v > tol:
                     out.append((a.name, b.name, round(v, 2)))
     return out
@@ -111,12 +147,12 @@ def envelope(parts):
     return out
 
 
-def main(mods):
+def main(mods, full=False):
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
     ok = allowed(joints, links)
     n = 0
-    for name, r in (("interference", interference(parts, ok)), ("joints", joint_problems(joints)), ("floating", floating(parts, ok)),
+    for name, r in (("interference", interference(parts, ok, full=full)), ("joints", joint_problems(joints)), ("floating", floating(parts, ok)),
                     ("envelope", envelope(parts))):
         n += len(r)
         print(f"{name}: {len(r)}" + ("" if not r else "\n   " + "\n   ".join(map(str, r[:40]))), flush=True)
@@ -125,4 +161,4 @@ def main(mods):
 
 
 if __name__ == "__main__":
-    sys.exit(1 if main([a for a in sys.argv[1:] if not a.startswith("-")] or MODULES) else 0)
+    sys.exit(1 if main([a for a in sys.argv[1:] if not a.startswith("-")] or MODULES, "--full" in sys.argv) else 0)

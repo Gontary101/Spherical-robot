@@ -4,6 +4,8 @@ model.build_xml(world=...) and height(xs, ys) -> ground heights (m, vectorised, 
 floor at z = 0 is build_xml's. Friction belongs to the robot's tyres and tips (build_xml(mu=...)), not to the world.
 """
 import math
+import os
+import sys
 
 import numpy as np
 
@@ -91,6 +93,31 @@ def rubble(hmax=0.08, seed=0, x0=1.0, length=4.0, width=3.0, density=9.0, size=(
         T.box(x0 + rng.uniform(0, length), rng.uniform(-width / 2, width / 2), rng.uniform(*size) / 2, rng.uniform(*size) / 2,
               hmax * rng.uniform(0.2, 1.0) ** 1.3, rng.uniform(0, math.pi), int(rng.integers(3)))
     return T.out()
+
+
+def uneven(seed=0, family="mixed", k=1.0, half=7.0, centre=(0.0, 0.0)):
+    """Uneven ground of the Mk2 benchmark (sim/terrain.py: hills, gravel, potholes, low kerbs), the piece of 2 half x 2 half metres
+    around `centre`, lifted so that all of it is above the floor. centre: away from the flat pad at the origin."""
+    sys.path.insert(1, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sim"))
+    import terrain as T
+    h = T.make(np.random.default_rng(seed), family, k)
+    sp = 2 * T.HALF / (T.N - 1)
+    c, r, n = round((centre[0] + T.HALF) / sp), round((centre[1] + T.HALF) / sp), round(half / sp)
+    z = h[r - n:r + n + 1, c - n:c + n + 1]
+    z = z - z.min() + 0.01
+    lo, span, a, m = float(z.min()), float(z.max() - z.min()), n * sp, 2 * n + 1
+    text = " ".join(f"{v:.5f}" for v in z[::-1].ravel())                              # (the file format counts rows from the far side)
+    xml = (f'</worldbody><asset><hfield name="uneven" nrow="{m}" ncol="{m}" size="{a:.6f} {a:.6f} {span:.6f} 0.5" elevation="{text}"/></asset>'
+           f'<worldbody><geom name="uneven" type="hfield" hfield="uneven" pos="0 0 {lo:.6f}" rgba="{COL[0]}" friction="0.9 0.01 0.001"/>')
+
+    def height(xs, ys):                                        # each cell is split along its diagonal, as in MuJoCo
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        u, v = np.clip((x + a) / sp, 0, 2 * n - 1e-6), np.clip((y + a) / sp, 0, 2 * n - 1e-6)
+        i, j = v.astype(int), u.astype(int)
+        u, v = u - j, v - i
+        A, B, C, D = z[i, j], z[i, j + 1], z[i + 1, j], z[i + 1, j + 1]
+        return np.where(u >= v, A + u * (B - A) + v * (D - B), A + v * (C - A) + u * (D - C))
+    return xml, height
 
 
 def start_z(height, x=0.0, y=0.0, clear=0.004):
