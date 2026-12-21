@@ -27,9 +27,9 @@ from assemble import MODULES, build
 from base import *
 from sequence import bvh, mesh
 
-NEED, EPS, TOL = 1.0, 0.1, 0.05
+NEED, TOL = 1.0, 0.05
 OVER = {1: 1.0, -1: 1.6}                                # deg into the rubber at 120 N m (calc_arm.py)
-LEAD, BAND, SAFE_DEG = 25.0, 2.0, 90.0
+LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
 STAND = {1: -math.degrees(math.asin((S.R - S.TIP_R) / S.ARM_L)), -1: -math.degrees(math.asin((S.R - A.OMNI["R"]) / S.ARM_L))}       # tips on level ground
 LO, HI = S.MIN_DEG - OVER[-1], S.STOW_DEG + OVER[1]
 
@@ -44,36 +44,47 @@ def unfold(u, end=(STAND[1], STAND[-1])):
 
 # ------------------------------------------------------------------------------------------------ surfaces
 def rings(V_, F, c, dy=0.5, solid_core=False):
-    """Envelope of revolution about the axis parallel to y through c: closed rings, one per slab of y, that contain the surface."""
+    """Envelope of revolution about the axis parallel to y through c: closed rings, stacked in y, that contain the surface."""
     r = np.hypot(V_[:, 0] - c[0], V_[:, 2] - c[2])
-    k0 = np.floor(V_[:, 1][F].min(1) / dy).astype(int)
+    k0 = np.floor(V_[:, 1][F].min(1) / dy + 1e-6).astype(int)
     k1 = np.floor(V_[:, 1][F].max(1) / dy - 1e-6).astype(int)
-    rmin, rmax = tri_rmin(V_, F, c), r[F].max(1)
     B = {}
-    for a, b, lo, hi in zip(k0, np.maximum(k0, k1), rmin, rmax):
+    for a, b, lo, hi in zip(k0, np.maximum(k0, k1), tri_rmin(V_, F, c), r[F].max(1)):
         for k in range(a, b + 1):
             B.setdefault(k, []).append((lo, hi))
-    vs, fs, n = [], [], 0
-    for k, iv in B.items():
-        iv.sort()
-        m = [list(iv[0])]
-        for lo, hi in iv[1:]:
-            if lo <= m[-1][1] + 2.0:
+    R = []                                                                    # [y0, y1, r0, r1]
+    for k in sorted(B):
+        m = []
+        for lo, hi in sorted(B[k]):
+            if m and (solid_core or lo <= m[-1][1] + 2.0):
                 m[-1][1] = max(m[-1][1], hi)
             else:
-                m.append([lo, hi])
-        for lo, hi in ([[0.0, m[-1][1]]] if solid_core else m):
-            N = 48 if hi < 60 else 180
-            t = np.arange(N) * 2 * math.pi / N
-            R = [(max(lo, 0.05) * 1.0, k * dy), (hi / math.cos(math.pi / N), k * dy), (hi / math.cos(math.pi / N), (k + 1) * dy), (max(lo, 0.05), (k + 1) * dy)]
-            vs.append(np.concatenate([np.stack([c[0] + q * np.cos(t), np.full(N, y), c[2] + q * np.sin(t)], 1) for q, y in R]))
-            i = np.arange(N)
-            j = (i + 1) % N
-            for e in range(4):
-                a, b = e * N + n, ((e + 1) % 4) * N + n
-                fs += [np.stack([a + i, a + j, b + j], 1), np.stack([a + i, b + j, b + i], 1)]
-            n += 4 * N
+                m.append([0.05 if solid_core else max(lo, 0.05), hi])
+        for lo, hi in m:
+            for q in R:
+                if q[1] == k and abs(q[2] - lo) < 0.05 and abs(q[3] - hi) < 0.05:         # same ring goes on
+                    q[1], q[2], q[3] = k + 1, min(q[2], lo), max(q[3], hi)
+                    break
+            else:
+                R.append([k, k + 1, lo, hi])
+    vs, fs, n = [], [], 0
+    for y0, y1, lo, hi in R:
+        N = 48 if hi < 60 else 180
+        t = np.arange(N) * 2 * math.pi / N
+        hi /= math.cos(math.pi / N)                                           # the polygon encloses the circle
+        vs.append(np.concatenate([np.stack([c[0] + q * np.cos(t), np.full(N, y * dy), c[2] + q * np.sin(t)], 1) for q, y in ((lo, y0), (hi, y0), (hi, y1), (lo, y1))]))
+        i = np.arange(N)
+        j = (i + 1) % N
+        for e in range(4):
+            a, b = e * N + n, ((e + 1) % 4) * N + n
+            fs += [np.stack([a + i, a + j, b + j], 1), np.stack([a + i, b + j, b + i], 1)]
+        n += 4 * N
     return np.concatenate(vs), np.concatenate(fs)
+
+
+def merged(ms):
+    n = np.cumsum([0] + [len(v) for v, _ in ms])
+    return np.concatenate([v for v, _ in ms]), np.concatenate([f + i for (_, f), i in zip(ms, n)])
 
 
 def tri_rmin(V_, F, c):
@@ -102,7 +113,24 @@ class Body:
         self.y = (V_[:, 1].min(), V_[:, 1].max())
 
     def region(self, c):
-        return tri_rmin(self.V, self.F, c).min(), np.hypot(self.V[:, 0] - c[0], self.V[:, 2] - c[2]).max()
+        """(y from, y to) of the surface for every mm of radius about the axis through c, and its largest radius."""
+        r = np.hypot(self.V[:, 0] - c[0], self.V[:, 2] - c[2])
+        a, b = np.floor(tri_rmin(self.V, self.F, c)).astype(int), np.floor(r[self.F].max(1)).astype(int)
+        y0, y1 = self.V[:, 1][self.F].min(1), self.V[:, 1][self.F].max(1)
+        lo, hi = np.full(b.max() + 1, np.inf), np.full(b.max() + 1, -np.inf)
+        for k in range((b - a).max() + 1):
+            m = a + k <= b
+            np.minimum.at(lo, a[m] + k, y0[m])
+            np.maximum.at(hi, a[m] + k, y1[m])
+        i = np.nonzero(np.isfinite(lo))[0]
+        return i, lo[i], hi[i], r.max()
+
+
+def gap(p, q):
+    """Lower bound of the distance between two bodies that turn about the same axis, whatever their angles."""
+    dr = np.maximum(0, np.abs(p[0][:, None] - q[0][None]) - 1)
+    dy = np.maximum(0, np.maximum(p[1][:, None] - q[2][None], q[1][None] - p[2][:, None]))
+    return np.hypot(dr, dy).min() - 2 * TOL
 
 
 def spin(side, q):
@@ -120,25 +148,30 @@ def dist(a, Ta, b, Tb=None):
     return max(d, 0.0) - 2 * TOL
 
 
-FREE = ("skate_", "omni_", "tip_shaft", "tip_end_screw")            # turns on the tip axle
+FREE = ("skate_", "omni_", "tip_end_screw")                         # turns on the tip axle
 
 
 def bodies(mods):
     parts, joints, links = build(mods, verbose=False)
     arm, base = {1: [], -1: []}, []
     for sd, t in A.TAG.items():
-        c = A.pt(A.at(sd), (S.ARM_L, 0, 0))
+        c = A.pt(A.at(sd), (S.ARM_L, 0, 0)).toTuple()
+        W = {"outer": [], "inner": []}
         for p in parts:
             if p.body in (f"arm{t}", f"tip{t}"):
-                V_, F = mesh(p.shape, TOL, 0.1)
-                arm[sd].append(Body(p.name, *(rings(V_, F, c.toTuple(), solid_core=True) if p.name.startswith(FREE) else (V_, F))))
+                m = mesh(p.shape, TOL, 0.1)
+                if p.name.startswith(FREE):
+                    W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
+                else:
+                    arm[sd].append(Body(p.name, *m))
+        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m), c, solid_core=True)) for k, m in W.items()]
     for p in parts:
         if p.body in ("base", "mast"):
             sh = p.shape
             for sd, t in A.TAG.items():
                 if p.name == f"arm_act_{t}":                       # its output disc turns with the arm: not an obstacle
                     y0 = sd * (I.ARM_O + 15)
-                    sh = sh.cut(cyl(25.0, (sd * S.PIVOT_X, y0, 0), (sd * S.PIVOT_X, sd * 40, 0)))
+                    sh = sh.cut(cyl(25.95, (sd * S.PIVOT_X, y0, 0), (sd * S.PIVOT_X, sd * 40, 0)))
             base.append(Body(p.name, *mesh(sh, TOL, 0.1)))
         elif p.body in ("wheelL", "wheelR"):
             b = p.shape.BoundingBox()
@@ -154,18 +187,15 @@ def by_design(links):
     ok = {frozenset(l[:2]) for l in links}
     for t in "FR":
         for k in (0, 1):
-            ok |= {frozenset((f"arm_tube_{t}", f"arm_stop_cup_{t}{k}")), *(frozenset((f"arm_detent_plunger_{t}{k}", f"arm_detent_pin_{t}{m}")) for m in (0, 1))}
-            ok |= {frozenset((f"arm_tube_{t}", f"arm_stop_cup_{t}{k}"))}
-        n = A.NEAR[1 if t == "F" else -1]
-        ok |= {frozenset((f"arm_{p}_{t}", n)) for p in ("trunnion", "journal")}
+            ok |= {frozenset((f"arm_{p}_{t}", f"arm_stop_cup_{t}{k}")) for p in ("tube", "hub")}              # hub: its plug, inside the tube
+            ok |= {frozenset((f"arm_detent_plunger_{t}{k}", f"arm_detent_pin_{t}{m}")) for m in (0, 1)}
     return ok
 
 
 # ------------------------------------------------------------------------------------------------ branch and bound
-def minimum(f, box_, rho, exact=False, budget=40000):
+def minimum(f, box_, rho, budget=40000):
     """Distance f(*angles) over a box of joint angles (deg); it changes by at most rho_i per rad of angle i.
-    Proves f >= NEED -> (smallest value met, where, evaluations, True), or stops at a violation (or at the budget) -> (..., False).
-    exact: goes on until the smallest value is known to EPS."""
+    Proves f >= NEED -> (smallest value met, where, evaluations, True), or stops at a violation (or at the budget) -> (..., False)."""
     best, at_, n, st = 1e9, None, 0, [box_]
     while st:
         b = st.pop()
@@ -177,7 +207,7 @@ def minimum(f, box_, rho, exact=False, budget=40000):
         if best < NEED or n > budget:
             return best, at_, n, False
         w = [r * math.radians(h - l) / 2 for r, (l, h) in zip(rho, b)]
-        if d - sum(w) >= (best - EPS if exact else NEED):
+        if d - sum(w) >= NEED:
             continue
         i = int(np.argmax(w))
         m = (b[i][0] + b[i][1]) / 2
@@ -195,19 +225,19 @@ def against_body(arm, base, ok):
             for b in base:
                 if frozenset((a.name, b.name)) in ok:
                     continue
-                rb = R[id(b)]
-                g = math.hypot(max(0.0, a.y[0] - b.y[1], b.y[0] - a.y[1]), max(0.0, ra[0] - rb[1], rb[0] - ra[1])) - 2 * TOL
+                g = gap(ra, R[id(b)])
                 if g >= NEED:
                     apart = min(apart, [g, f"{a.name} / {b.name}"])
                     continue
                 f = lambda q, a=a, b=b, sd=sd: dist(a, spin(sd, q), b)
-                r = minimum(f, [(LO, HI)], [ra[1]])
-                out.append((r[0], a.name, b.name, r[1], r[3], f, ra[1]))
+                r = minimum(f, [(LO, HI)], [ra[3]])
+                out.append((r[0], a.name, b.name, r[1], r[3], f, ra[3]))
     out.sort(key=lambda r: r[0])
-    for k, r in enumerate(out[:8]):                                          # how close do the closest really come
+    for k, r in enumerate(out[:8]):                                          # proven already; how close do the closest really come?
         if r[4]:
-            m = minimum(r[5], [(LO, HI)], [r[6]], exact=True)
-            out[k] = (m[0], r[1], r[2], m[1], m[3])
+            q = min((r[3][0], *np.linspace(LO, HI, 120)), key=r[5])
+            q = min(np.linspace(max(LO, q - 2), min(HI, q + 2), 41), key=r[5])
+            out[k] = (min(r[0], r[5](q)), r[1], r[2], [q], True)
     return sorted(out, key=lambda r: r[0]), apart
 
 
@@ -221,27 +251,36 @@ def path_boxes(end, band=BAND, step=4.0):
 
 
 def arm_arm(arm, boxes):
-    out = []
-    cF, cR = (S.PIVOT_X, 0, 0), (-S.PIVOT_X, 0, 0)
-    for a in arm[1]:
-        ra = a.region(cF)[1]
-        for b in arm[-1]:
-            if max(a.y[0] - b.y[1], b.y[0] - a.y[1]) - 2 * TOL >= NEED:
+    """Three bodies per arm: the two tip wheels, and the rest. The wheels of one arm pass those of the other 2 mm apart in y at any angle: no search needed."""
+    out, G_ = [], {}
+    for sd in (1, -1):
+        rest = [a for a in arm[sd] if "tip wheel" not in a.name]
+        G_[sd] = [(Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F) for a in rest])), rest)] + [(a, [a]) for a in arm[sd] if "tip wheel" in a.name]
+    for a, pa in G_[1]:
+        ra = a.region((S.PIVOT_X, 0, 0))[3]
+        for b, pb in G_[-1]:
+            g = max(a.y[0] - b.y[1], b.y[0] - a.y[1]) - 2 * TOL
+            if g >= NEED:
+                out.append((g, a.name, b.name, [], True))
                 continue
-            rb = b.region(cR)[1]
+            rb = b.region((-S.PIVOT_X, 0, 0))[3]
             res = []
             for bx in boxes:
                 res.append(minimum(lambda p, q: dist(a, spin(1, p), b, spin(-1, q)), bx, [ra, rb]))
                 if not res[-1][3]:
                     break
             m = min(res, key=lambda r: r[0])
-            out.append((m[0], a.name, b.name, m[1], res[-1][3]))
+            if res[-1][3]:
+                out.append((m[0], a.name, b.name, m[1], True))
+            else:                                                             # which parts
+                p, q = res[-1][1]
+                out += [(d, x.name, y.name, (p, q), False) for x in pa for y in pb if (d := dist(x, spin(1, p), y, spin(-1, q))) < NEED] or [(res[-1][0], a.name, b.name, (p, q), False)]
     return sorted(out, key=lambda r: r[0])
 
 
 def show(rows, n=8):
     for r in rows[:n]:
-        print(f"   {r[0]:6.2f} mm {r[1]:24s} {r[2]:24s} at " + ", ".join(f"{q:.1f}" for q in r[3]) + " deg")
+        print(f"   {r[0]:6.2f} mm {r[1]:24s} {r[2]:24s}" + (" at " + ", ".join(f"{q:.1f}" for q in r[3]) + " deg" if r[3] else " in y, at any angle"))
 
 
 def main(mods):

@@ -29,6 +29,7 @@ GAP, GAP_B, SWING, BAD = 14.0, 60.0, 5.0, 1e6    # costs: 10 mm without static s
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
+PUSH = 0.05                                # g, acceleration along the path every posture has to allow
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
 # lines the terrain is sampled on: (y, radius of what touches it there); the ball's shoulder counts too
@@ -105,7 +106,7 @@ def touch(z, raw, x0, dx, X, Z, phi, front, a_from, a_to, n):
     Returns (arm angle, x of the tip from the axle, z, slope of the ground there, whether the link clears the terrain)."""
     s = 1.0 if front else -1.0
     c, sn = math.cos(phi), math.sin(phi)
-    prev, pa = 1.0, a_from
+    pa = a_from
     a_to = max(a_to, -PLUMB - s * phi)                        # past plumb a millimetre of height moves the tip by centimetres
     for k in range(n + 1):
         a = a_from + (a_to - a_from) * k / n
@@ -115,13 +116,19 @@ def touch(z, raw, x0, dx, X, Z, phi, front, a_from, a_to, n):
         if d <= 0:
             if k == 0:
                 return math.nan, 0.0, 0.0, 0.0, False
-            f = prev / max(prev - d, 1e-9)
-            a = pa + f * (a - pa)
-            bx, bz = s * (PX + L * math.cos(a)), L * math.sin(a)
+            for _ in range(7):                                # (bisection: next to a riser the distance jumps)
+                m = 0.5 * (pa + a)
+                bx, bz = s * (PX + L * math.cos(m)), L * math.sin(m)
+                x, zt = c * bx - sn * bz, sn * bx + c * bz
+                if Z + zt - at(z, x0, dx, X + x) > 0:
+                    pa = m
+                else:
+                    a = m
+            bx, bz = s * (PX + L * math.cos(pa)), L * math.sin(pa)
             x, zt = c * bx - sn * bz, sn * bx + c * bz
             sl = (at(z, x0, dx, X + x + 0.006) - at(z, x0, dx, X + x - 0.006)) / 0.012
-            return a, x, zt, math.atan(sl), link_clear(raw, x0, dx, X, Z, phi, s, a)
-        prev, pa = d, a
+            return pa, x, zt, math.atan(sl), link_clear(raw, x0, dx, X, Z, phi, s, pa)
+        pa = a
     return math.nan, 0.0, 0.0, 0.0, False
 
 
@@ -136,10 +143,15 @@ def link_clear(raw, x0, dx, X, Z, phi, s, a):
 
 
 @njit(cache=True)
-def carry(gx, gz, gm, cost, use, n, shift):
-    """Cheapest non-negative combination of the contact generators that carries unit weight with the centre of mass `shift`
-    ahead of the axle; returns (cost, wheel share) or (BAD, 0). A linear programme with three equations: its optimum is one
-    of the triples."""
+def det3(ax, az, am, bx, bz, bm, cx, cz, cm):
+    return ax * (bz * cm - bm * cz) - az * (bx * cm - bm * cx) + am * (bx * cz - bz * cx)
+
+
+@njit(cache=True)
+def carry(gx, gz, gm, cost, use, n, bx, bz, bm):
+    """Cheapest non-negative combination of the contact generators that gives the force (bx, bz) and moment bm (per unit weight;
+    moment: centre of mass ahead of the axle); returns (cost, wheel share) or (BAD, 0). A linear programme with three
+    equations: its optimum is one of the triples."""
     best, share = BAD, 0.0
     for i in range(n):
         if not use[i]:
@@ -147,18 +159,15 @@ def carry(gx, gz, gm, cost, use, n, shift):
         for j in range(i + 1, n):
             if not use[j]:
                 continue
-            cxy, cxm, czm = gx[i] * gz[j] - gz[i] * gx[j], gx[i] * gm[j] - gm[i] * gx[j], gz[i] * gm[j] - gm[i] * gz[j]
             for k in range(j + 1, n):
                 if not use[k]:
                     continue
-                det = cxy * gm[k] - cxm * gz[k] + czm * gx[k]
+                det = det3(gx[i], gz[i], gm[i], gx[j], gz[j], gm[j], gx[k], gz[k], gm[k])
                 if abs(det) < 1e-7:
                     continue
-                # right-hand side (0, 1, shift)
-                bi = gx[j] * (gm[k] - shift * gz[k]) - gx[k] * (gm[j] - shift * gz[j])
-                bj = -(gx[i] * (gm[k] - shift * gz[k]) - gx[k] * (gm[i] - shift * gz[i]))
-                bk = gx[i] * (gm[j] - shift * gz[j]) - gx[j] * (gm[i] - shift * gz[i])
-                fi, fj, fk = -bi / det, -bj / det, -bk / det
+                fi = det3(bx, bz, bm, gx[j], gz[j], gm[j], gx[k], gz[k], gm[k]) / det
+                fj = det3(gx[i], gz[i], gm[i], bx, bz, bm, gx[k], gz[k], gm[k]) / det
+                fk = det3(gx[i], gz[i], gm[i], gx[j], gz[j], gm[j], bx, bz, bm) / det
                 if fi < -1e-6 or fj < -1e-6 or fk < -1e-6:
                     continue
                 v = fi * cost[i] + fj * cost[j] + fk * cost[k]
@@ -169,9 +178,10 @@ def carry(gx, gz, gm, cost, use, n, shift):
 
 
 @njit(cache=True)
-def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, use, out):
+def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, d, use, out):
     """Cost of standing in a posture for (rear lifted, rear standing) x (front rolls, front may pull). F, B: x, z, slope of the
-    ground at the front and rear tips (from the axle); drop: centre of mass of the whole robot below the axle."""
+    ground at the front and rear tips (from the axle); drop: centre of mass of the whole robot below the axle;
+    d: direction of travel. A posture also has to be able to speed up a little (PUSH), or the robot could stand but not go on."""
     gx, gz, gm, cost = np.zeros(7), np.zeros(7), np.zeros(7), np.ones(7)
     n2 = not math.isnan(a2)
     for m in range(2):
@@ -207,21 +217,23 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, use, out):
             # on the flat the body hangs from the axle like a pendulum and finds its balance itself
             flat = abs(a1) < 0.045 and not n2
             shift = 0.0 if flat else DCOM
-            v1, w1 = carry(gx, gz, gm, cost, use, 7, drop * sp + shift)
+            al = a1 if not n2 or d < 0 else a2
+            bx, bz = d * PUSH * math.cos(al), 1.0 + max(d * PUSH * math.sin(al), 0.0)
+            v1, w1 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp + shift)
             if v1 >= BAD and flat and abs(phi) < 0.08:
-                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0)
+                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0, 1.0, 0.0)
                 v2, w2 = v1, w1
                 out[r, p] = v1 - 1.0 if v1 < BAD else BAD
                 continue
             if v1 >= BAD:
                 continue
-            v2, w2 = carry(gx, gz, gm, cost, use, 7, drop * sp - shift)
+            v2, w2 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp - shift)
             if v2 < BAD:
                 out[r, p] = max(v1, v2) - 1.0 + 3.0 * max(0.0, 0.18 - min(w1, w2))
 
 
 @njit(cache=True)
-def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, XA, CB, XB, LB, zi, ai, slope):
+def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA, CB, XB, LB, zi, ai, slope):
     """Statics of all postures for axle positions X0 + i H. CA[i, k, r, p], CB[i, j, r]: cost; FA: nose-up pitch; XA, XB: rear tip's
     x; LB: front tip's place when it is lowered at that pitch (-1: none)."""
     out, use = np.zeros((2, 2)), np.zeros(7, np.bool_)
@@ -257,8 +269,10 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, XA, C
             Bon = not math.isnan(b[0]) and b[4] and abs(b[3]) < 0.75
             B[0], B[1], B[2] = b[1], b[2], b[3]
             XA[i, k] = b[1] if Bon else none
-            statics(a1, a2, F, True, B, Bon, phi, M, zc, use, out)
+            statics(a1, a2, F, True, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6)
+            if a > -0.30:                                        # arm almost in line with its pivot and the axle: cannot pull forward
+                out[0, 1], out[1, 1] = out[0, 0], out[1, 0]
             for r in range(2):
                 for p in range(2):
                     CA[i, k, r, p] = (out[r, p] + w if out[r, p] < BAD else GAP + w) if (r == 0 or Bon) else BAD
@@ -270,11 +284,11 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, CA, FA, XA, C
             XB[i, j] = b[1] if Bon else none
             LB[i, j] = -1
             t = touch(zf, rf, x0, dx, X, Z, phi, True, top, A_MIN, 40)
-            if not math.isnan(t[0]) and t[4] and abs(t[3]) < 0.75:
+            if not math.isnan(t[0]) and t[4] and abs(t[3]) < 0.45:       # not on the very nose of a tread
                 k = int(round((t[1] - KA) / H))
                 if 0 <= k < KN and CA[i, k, 0, 0] < BAD:
                     LB[i, j] = k
-            statics(a1, a2, F, False, B, Bon, phi, M, zc, use, out)
+            statics(a1, a2, F, False, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
                 CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP_B + w) if (r == 0 or Bon) else BAD
@@ -288,7 +302,7 @@ END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4,
 @njit(cache=True)
 def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, VB, PA, PB):
     """Backward dynamic programming over slices i0 (robot side) ... i1 for travel direction d. V: cost to go; P: (action, argument)."""
-    wp = 3.0                                                   # cost per rad of pitch change
+    wp = 5.0                                                   # cost per rad of pitch change
     SB = np.zeros((PN, 2), np.bool_)
     for i in range(i1, i0 - d, -d):
         last = i == i1
@@ -349,7 +363,8 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                             best, arg = c, jj + (100 if rr else 0)
                 kk = LB[n, j]                                   # the front tip touches down on the way
                 if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
-                    c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk])
+                    c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
+                        + (GAP_B if CA[n, kk, r, 1] >= GAP else 0.0)
                     if c < best:
                         best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:
@@ -434,7 +449,7 @@ class Plan:
         self.LB = np.full((N, PN), -1, np.int64)
         self.CB, self.XB, self.zi, self.ai, self.slope = Z(N, PN, 2), Z(N, PN), Z(N), Z(N, 2), Z(N)
         for i in range(0, N, slices):
-            plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass[0], self.mass[1],
+            plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass[0], self.mass[1], self.d,
                         self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.zi, self.ai, self.slope)
             yield
         self.VA, self.VB = Z(N, KN, 2), Z(N, PN, 2)

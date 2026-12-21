@@ -17,7 +17,7 @@ from scipy.sparse.csgraph import dijkstra
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import CELL
+from perception import CELL, DRIFT
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -57,7 +57,8 @@ def slowness(c, v_max=Caps.v_max):
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
-                  rough=(np.float32, 0.0), known=(bool, False))
+                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False))
+    CLOSE = 2.0                             # m from which the shape of an edge can be told
 
     def __init__(self, emap):
         self.m = emap
@@ -81,9 +82,11 @@ class Terrain:
 
     def update(self, xy, half=96):
         self._follow()
-        si, sj, _ = self.m.window(xy, half)
+        si, sj, corner = self.m.window(xy, half)
         h = self.m.h[si, sj].astype(np.float32)
         nan = np.isnan(h)
+        ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
+        apart = DRIFT * np.clip(ndi.maximum_filter(np.where(nan, -1e9, ts), 3) - ndi.minimum_filter(np.where(nan, 1e9, ts), 3), 0, 15)
         lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
         lo5 = ndi.minimum_filter(lo_, 5)
         lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
@@ -103,7 +106,7 @@ class Terrain:
         # edges: a height change within 15 cm that the slope does not explain
         with np.errstate(invalid="ignore"):
             st = np.where(nan | tall, 0.0, hi3 - lo3) - 0.15 * np.minimum(np.hypot(gx, gy), Caps.pitch)
-        st = np.where(np.isfinite(st), st, 0.0)
+        st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(nan, 0, self.m.var[si, sj]), 3) + apart ** 2)     # surely
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         w1 = blur(ok, 1.0) + 1e-4
@@ -116,9 +119,12 @@ class Terrain:
         A, B, C = U(ex * ex), U(ex * ey), U(ey * ey)
         coh = np.hypot(A - C, 2 * B) / (A + C + 1e-9)
         phi = 0.5 * np.arctan2(2 * B, A - C)                       # direction of the gradient, modulo 180 deg
-        dens = U((~nan).astype(np.float32)) > 0.6                    # few returns (far away) say nothing about direction
-        straight = e & ((coh > 0.80) | ~dens)
-        self.tall[si, sj] = tall | (e & ~straight & (st > 0.085))
+        # far away a few scattered returns do not show the shape: expensive ground until seen from close by
+        ex, ey = np.meshgrid(corner[0] + (np.arange(h.shape[1]) + 0.5) * CELL - xy[0], corner[1] + (np.arange(h.shape[0]) + 0.5) * CELL - xy[1])
+        close = self.close[si, sj] = self.close[si, sj] | (~nan & (ex ** 2 + ey ** 2 < self.CLOSE ** 2))
+        dens = U((~nan).astype(np.float32))
+        straight = e & (coh > 0.80) & (close | (dens > 0.6))
+        self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (st > 0.085))
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
         self.rough[si, sj] = np.where(e & ~straight, st, 0.0)

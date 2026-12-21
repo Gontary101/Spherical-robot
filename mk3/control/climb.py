@@ -111,6 +111,7 @@ class Climber:
     V = 0.32                               # m/s along the wheels' path
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
     T_MIN = 0.12
+    RUN = 0.16                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
         self.mass = mass
@@ -302,6 +303,10 @@ class Climber:
         for k in (0, 1):                                      # a swing takes time: arrive when it is over
             if not self.on[k] and ev[k] is not None and ev[k][2] and not ev[k][3]:
                 v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
+        near = [q for q in path if abs(q[0] - path[0][0]) <= 3]
+        turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
+        run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
+        v = min(v, max((4.0 if run else 1.5) / max(turn, 0.1), 0.08))        # no faster than the body can pitch
         boost = 0.0
         if gap is not None and go or self.gap:
             z0, z1 = pl.zi[int(clamp(gap[0] - d, 0, pl.N - 1))], pl.zi[int(clamp(gap[1] + d, 0, pl.N - 1))]
@@ -313,13 +318,13 @@ class Climber:
             boost = math.sqrt(need)
             da = (gap[0] - fi) * d * P.H
             if not busy and (stop is None or stop > da):
-                v = max(min(v, 10.0), min(boost, math.sqrt(0.05 + 2 * 2.2 * max(0.14 - da, 0.0)) if da > 0 else boost))
+                v = max(min(v, 10.0), min(boost, boost if run else 0.0))
         if busy or self.blocked and not self.gap:
             v = 0.0
-        acc = 3.0 if boost > self.V else 1.2
+        acc = 4.0 if boost > self.V else 1.2
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
-        dv = min(dv, max(now + 0.15 - self.v, -0.02))          # the reference waits for the robot
+        dv = min(dv, max(now + (0.30 if run else 0.15) - self.v, -0.02))          # the reference waits for the robot
         dv = max(dv, -self.v)
         self.v += dv
         if v == 0.0 and self.v < 0.03:
@@ -351,9 +356,21 @@ class Climber:
             t = self._touch(pl, look, zl, self.phi, front, math.degrees(W.STOW - s["qF" if front else "qR"]) + 14.0)
             if not math.isnan(t[0]):
                 r.ride[k], r.tip_alpha[k] = W.STOW - t[0], t[3]
-        r.pull = W.Params.mu_t if self.on[0] else 0.0
+        # the front tip stays put and pulls, or rolls along and only carries
+        mv = 0
+        for a, b in zip(path, path[1:]):
+            if a[1] and b[1] and b[0] != a[0]:
+                mv = b[2] - a[2] + d
+                if pl.CA[b[0], b[2], b[3], 0] >= P.GAP > pl.CA[b[0], b[2], b[3], 1]:
+                    mv = 0                                     # only a pull carries it
+                break
+        if self.gap and path[0][1] and abs(W.STOW - s["qF"]) > 0.3 and self.phi < 0.9:
+            mv = 0                                             # across a gap the pull helps, whatever the pitch does
+        r.planted = self.on[0] and mv == 0
+        r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
         r.n0 = 12.0
+        r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
 

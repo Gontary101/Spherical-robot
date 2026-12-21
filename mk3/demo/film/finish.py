@@ -9,6 +9,7 @@ the cut never needs a new render.
 """
 import json
 import math
+import multiprocessing
 import os
 import subprocess
 import sys
@@ -28,15 +29,16 @@ _cpu = {}
 
 
 # ------------------------------------------------------------------------------------------------- pictures
-def exr(path):
-    """(rgb float32, dyn coverage or None) of a render."""
+def exr(path, depth=False):
+    """(rgb float32, dyn coverage or None[, depth]) of a render."""
     with OpenEXR.File(path, separate_channels=True) as f:
-        rgb, dyn = [None] * 3, None
+        rgb, dyn, z = [None] * 3, None, None
         for part in f.parts:
             for n, c in part.channels.items():
                 if n.endswith(("Combined.R", "Combined.G", "Combined.B")) or n in "RGB": rgb["RGB".index(n[-1])] = c.pixels
                 elif ".dyn." in n or n.startswith("dyn"): dyn = np.asarray(c.pixels, np.float32)
-    return np.stack(rgb, -1).astype(np.float32), dyn
+                elif ".Depth." in n: z = np.asarray(c.pixels, np.float32)
+    rgb = np.stack(rgb, -1).astype(np.float32); return (rgb, dyn, z) if depth else (rgb, dyn)
 
 
 def agx(rgb, look="AgX - Medium High Contrast", exposure=0.0):
@@ -103,6 +105,38 @@ def lay_over(bg, rgb, dyn, box, soft=20):
     f = np.maximum(f, k)[..., None]; bg[y0:y1, x0:x1] = b * (1 - f) + im * f
 
 
+# ------------------------------------------------------------------------------------------------- moving cameras: the same wall in several frames
+_near = {}
+
+
+def stabilise(F, s, k, d, reach=3):
+    """Average the standing part of a frame with its neighbours. Every pixel's place in the world follows from its depth and the
+    known camera; the same place is looked up in the frames before and after. That divides the sampling noise by up to
+    sqrt(2 reach + 1) and stops the crawling of the denoiser. Moving things are left alone; colours are held within the range of
+    the pixel's own neighbourhood, so moving shadows and reflections do not trail."""
+    def get(j):
+        key = d, j
+        if key not in _near:
+            p = f"{d}/f{j:04d}_r0.exr"; _near[key] = exr(p, True) if 0 <= j < s["n"] and os.path.exists(p) else None
+            for q in [q for q in _near if q[0] != d or abs(q[1] - k) > reach + 1]: del _near[q]
+        return _near[key]
+    if get(k) is None: raise FileNotFoundError(f"{d}/f{k:04d}_r0.exr")
+    im, dyn, z = get(k)
+    if z is None or s["scene"] == "studio" and s.get("explode") is not None and dyn is None: return im
+    h, w = z.shape; y, x = np.mgrid[0:h, 0:w].astype(np.float32); z = np.minimum(np.nan_to_num(z, nan=1e4), 1e4); L = np.log(np.maximum(im, 0) + .02)
+
+    def ray(c): f = c["lens"] / 36 * w; return f, c["R"].astype(np.float32), np.asarray(c["pos"], np.float32)
+    f, R, o = ray(FS.camera(F, s, k)); X = np.stack([(x + .5 - w / 2) / f * z, -(y + .5 - h / 2) / f * z, -z], -1) @ R.T + o
+    m = cv2.blur(L, (5, 5)); sd = np.sqrt(np.maximum(cv2.blur(L * L, (5, 5)) - m * m, 0)) * 1.5 + .05; still = 1 - np.clip(cv2.dilate(np.nan_to_num(dyn), np.ones((5, 5), np.uint8)) * 50, 0, 1); acc, wt = L.copy(), np.ones((h, w), np.float32)
+    for j in range(k - reach, k + reach + 1):
+        if j == k or get(j) is None: continue
+        ij, dj, zj = get(j); g, Rj, oj = ray(FS.camera(F, s, j)); p = (X - oj) @ Rj; q = np.maximum(-p[..., 2], .05); u = (p[..., 0] / q * g + w / 2 - .5).astype(np.float32); v = (-p[..., 1] / q * g + h / 2 - .5).astype(np.float32)
+        t = lambda a, i=cv2.INTER_LINEAR: cv2.remap(a, u, v, i, borderMode=cv2.BORDER_REPLICATE)
+        e = still * (1 - np.clip(t(cv2.dilate(np.nan_to_num(dj), np.ones((3, 3), np.uint8))) * 50, 0, 1)) * (np.abs(t(np.minimum(np.nan_to_num(zj, nan=1e4), 1e4), cv2.INTER_NEAREST) - q) < .03 * q + .02) * (u > 0) * (u < w - 1) * (v > 0) * (v < h - 1)
+        c = np.clip(t(np.log(np.maximum(ij, 0) + .02), cv2.INTER_LANCZOS4), m - sd, m + sd); acc += c * e[..., None]; wt += e
+    return np.maximum(np.exp(acc / wt[..., None]) - .02, 0).astype(np.float32)
+
+
 _plates = {}
 
 
@@ -110,7 +144,7 @@ def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
     d = os.path.join(FS.OUT, "raw", qn, s["id"]); J = json.load(open(f"{d}/f{k:04d}.json")); p = f"{d}/plate.exr"
     full = os.path.exists(p) and FS.is_static(s) and not s.get("full")
-    if not full: return exr(f"{d}/f{k:04d}_r0.exr")[0]
+    if not full: return stabilise(F, s, k, d)
     if p not in _plates: _plates.clear(); _plates[p] = (exr(p)[0], json.load(open(p[:-4] + ".json")))
     P, PJ = _plates[p]; w, h = J["w"], J["h"]
     sh = s["camera"].get("shutter", .5); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
@@ -196,17 +230,24 @@ def compose(F, s, k, qn, with_hud=True):
     return im
 
 
-def film(qn, out, crf=16):
+def _piece(a):
+    F = FS.film(); s = FS.shot(F, a[1]); out = []
+    for k in a[2]:
+        try: out.append(compose(F, s, k, a[0]).tobytes())
+        except FileNotFoundError: out.append(None)
+    return out
+
+
+def film(qn, out, crf=16, jobs=int(os.environ.get("JOBS", 4))):
     F = FS.film(); p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{F['width']}x{F['height']}", "-r", str(F["fps"]), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
                                          "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
     miss = 0; last = None
-    for s in F["shots"]:
-        for k in range(s["n"]):
-            try: last = compose(F, s, k, qn)
-            except FileNotFoundError:
-                miss += 1
-                if os.environ.get("SKIP") or last is None: continue
-            p.stdin.write(last.tobytes())
+    with multiprocessing.Pool(jobs, cv2.setNumThreads, (1,)) as pool:        # pieces of a shot: neighbours share what they have read
+        work = [(qn, s["id"], range(a, min(a + 12, s["n"]))) for s in F["shots"] for a in range(0, s["n"], 12)]
+        for pics in pool.imap(_piece, work):
+            for im in pics:
+                miss += im is None; last = im if im is not None else None if os.environ.get("SKIP") else last
+                if last is not None: p.stdin.write(last)
     p.stdin.close(); p.wait(); print("wrote", out, f"({miss} frames missing)" if miss else "")
 
 

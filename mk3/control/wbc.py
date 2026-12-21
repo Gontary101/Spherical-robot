@@ -183,6 +183,58 @@ def distribute(alpha, alpha2, mu_w, ft, fz, my, tips, w, reg, f0, Iw_R, at):
     return x, F
 
 
+@njit(cache=True)
+def climb_forces(alpha, alpha2, mu_w, tips, M, a0, bm, ka, Ib, planted, reg, f0, w_a, w_th):
+    """Contact forces while climbing. Unlike in `distribute` the balance is exact and the accelerations give way, because here
+    they are tied together: an excess of force away from the edge would lift the tyres off it, and a planted front tip leaves
+    the body one freedom only, along the wheels' path with the pitch following. a0: wanted acceleration along the path; bm: moment
+    the contacts have to give then, ka: its change per m/s^2, Ib: per rad/s^2 of pitch. Returns f[8], cone edges, change of a0."""
+    ca, sa = math.cos(alpha), math.sin(alpha)
+    F, mom = np.zeros((2, 8)), np.zeros(8)
+    for m in range(2):
+        al = alpha if m == 0 else alpha2
+        if math.isnan(al):
+            continue
+        c, s = math.cos(al), math.sin(al)
+        for e in range(2):
+            i, mu = 6 * m + e, mu_w if e == 0 else -mu_w
+            F[0, i], F[1, i], mom[i] = -s + mu * c, c + mu * s, -R * mu
+    for k in range(2):
+        x, z, be, mu, on = tips[k]
+        if on < 0.5:
+            continue
+        cb, sb = math.cos(be), math.sin(be)
+        xc, zc = x + TR * sb, z - TR * cb
+        for e in range(2 if mu > 0 else 1):
+            i = 2 + 2 * k + e
+            F[0, i], F[1, i] = -sb + e * mu * cb, cb + e * mu * sb
+            mom[i] = zc * F[0, i] - xc * F[1, i]
+    A, b, n = np.zeros((3, 12)), np.zeros(3), 12
+    wt = np.array([3.0, 3.0, 9.0])
+    for i in range(8):
+        A[0, i], A[1, i], A[2, i] = ca * F[0, i] + sa * F[1, i], -sa * F[0, i] + ca * F[1, i], mom[i]
+    A[0, 8], A[0, 9], A[2, 8], A[2, 9], A[2, 10], A[2, 11] = -M, M, -ka, ka, -Ib, Ib
+    b[0], b[1], b[2] = M * (a0 + G * sa), M * G * ca, bm
+    H, g = np.zeros((n, n)), np.zeros(n)
+    for i in range(n):
+        for j in range(n):
+            for r in range(3):
+                H[i, j] += wt[r] ** 2 * A[r, i] * A[r, j]
+        for r in range(3):
+            g[i] += wt[r] ** 2 * A[r, i] * b[r]
+        w = reg[i] if i < 8 else w_a * M if i < 10 else w_th * Ib
+        H[i, i] += w * w
+        if i < 8:
+            g[i] += w * w * f0[i]
+            if F[0, i] == 0.0 and F[1, i] == 0.0:
+                g[i] = -1.0
+        elif i > 9 and planted:
+            g[i] = -1e9
+    x, P = np.zeros(n), np.zeros(n, np.bool_)
+    nnls(H, g, n, x, P)
+    return x[:8], F, x[8] - x[9]
+
+
 def tip_xz(q, front):
     """Tip-wheel centre in the body frame (x, z) for an arm angle."""
     a = STOW - q
@@ -203,7 +255,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -214,6 +266,8 @@ class Ref:
         self.ride = [None, None]          # arm angle at which a standing arm would carry the planned posture
         self.alpha2 = math.nan            # second place where the tyres touch (the notch between two treads)
         self.climbing = False             # the arms carry: a spinning wheel says nothing about friction
+        self.planted = False              # climbing: the front tip stays where it is and pulls
+        self.boost = False                # climbing: use all the friction there may be
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
 
@@ -226,7 +280,6 @@ class Params:
     mu_t = 0.60                           # friction of the tips the controller counts on
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
-    w_climb = np.array([0.6, 1.5, 2.2])   # climbing: what the arms push too much away from the edge lifts the tyres off it
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm = 3.0
     k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
@@ -320,10 +373,22 @@ class WBC:
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
         if r.climbing:                                        # the tyres stay pressed on their edge
             f0[0] = f0[1] = p.press / 2
-            reg, w = p.reg_climb, p.w_climb * np.array([1.0, 1.0, r.w_th])
-        f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, reg, f0, b.Iw / R, at)
+            reg = p.reg_climb
+        if r.climbing:
+            ka = b.Iw / R - b.mb * (cbx * sa - cbz * ca)      # moment per m/s^2 along the path at constant pitch
+            grav, K = -cbx * b.mb * G, 0.0
+            if r.planted:
+                K = -_turn(tips[0], th, r.alpha)
+            mu = self.mu
+            if r.boost:
+                mu, tips[0, 3] = self.mu + 0.13, 1.25 * tips[0, 3]
+            f, F, da = climb_forces(r.alpha, r.alpha2, mu, tips, M, at, b.Ib * (K * at if r.planted else thdd) + grav + ka * at,
+                                    ka + b.Ib * K, b.Ib, r.planted, reg, f0, 0.15, 1.2)
+            at += da
+        else:
+            f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, reg, f0, b.Iw / R, at)
         self.f = f
-        self.ft = self.mu * (f[0] - f[1] + f[6] - f[7])
+        self.ft = (mu if r.climbing else self.mu) * (f[0] - f[1] + f[6] - f[7])
         Tw = R * self.ft + b.Iw / R * at
         ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
         Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw
@@ -362,6 +427,14 @@ class WBC:
                 tt = clamp(140.0 * (lift[k] - q) + 9.0 * (r.dq[k] - qd), -90, 90) + grav
             tau[2 + k] = clamp(tt, -120, 120)
         return np.array(tau)
+
+
+def _turn(tip, th, alpha):
+    """Nose-up pitch per metre of the wheels' path while the front tip stays where it is (rad/m)."""
+    ux, uz = PX * math.cos(th) - tip[0], -PX * math.sin(th) - tip[1]
+    un = -math.sin(-th) * ux + math.cos(th) * uz
+    ut = math.cos(alpha) * ux + math.sin(alpha) * uz
+    return clamp(-ut / (PX * un), -14.0, 14.0) if abs(un) > 0.02 else 0.0
 
 
 def motor_limit(v, n=[None]):

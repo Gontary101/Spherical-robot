@@ -169,7 +169,7 @@ def geoms(loose=False):
         cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
     P = L.PLANTER
     for i, (x, y) in enumerate(L.PLANTERS):
-        z = Z1 if x < X_STAIR else Z2
+        z = L.planter_z(i)
         box(f"planter{i}", x - P["half"], x + P["half"], y - P["half"], y + P["half"], z, z + P["h"], "corten")
         cyl(f"trunk{i}", x, y, z + 0.5, z + 2.3, 0.06, "bark")
         for k, (dx, dy, dz, rr) in enumerate(((0, 0, 3.2, 1.1), (.6, .3, 2.9, .7), (-.5, .4, 3.0, .7))):

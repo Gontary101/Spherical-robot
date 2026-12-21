@@ -26,6 +26,7 @@ AXLE = 0.297                      # axle above the ground
 LOW, TALL = 0.12, 0.25            # counted as an object above LOW; people and most obstacles reach above TALL
 TILE = 8                          # cells per ground-reference tile (0.4 m)
 NEVER = -1e6
+DRIFT = 0.008                     # m/s: 1 % of the distance at walking speed
 R_BALL, HALF_LEN, HALF_ARM = spec.R_SPHERE * 1e-3, 0.50, 0.07
 
 
@@ -94,12 +95,14 @@ class ElevationMap:
         h, var, seen, hit, free, up = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
-        with np.errstate(invalid="ignore"):
-            g = np.where(np.isnan(h), np.inf, h).reshape(nt, TILE, nt, TILE).min((1, 3)).astype(np.float64)
+        hn = np.where(np.isnan(h), np.inf, h)
+        g, new = [a.reshape(nt, TILE, nt, TILE).min((1, 3)).astype(np.float64) for a in (hn, np.where(seen > t - 5.0, hn, np.inf))]
         ti = (iy[inside] // TILE) * nt + ix[inside] // TILE
-        gf = g.ravel().copy()
+        gf = new.ravel()
         np.minimum.at(gf, ti, P[inside, 2])
-        g = ndi.minimum_filter(gf.reshape(nt, nt), 3, mode="nearest")
+        # heights seen long ago are off by the drift since then: they count where they are clearly lower, or nothing newer is there
+        g = np.where(np.isfinite(new) & (new < g + 0.16), new, g)
+        g = ndi.minimum_filter(g, 3, mode="nearest")
         bad = ~np.isfinite(g)
         if bad.any():
             if bad.all():
@@ -123,8 +126,7 @@ class ElevationMap:
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, up, hit, t, 0.05, 6.0, 0.12)
-            h.ravel()[gone] = g.ravel()[(gone // n // TILE) * nt + gone % n // TILE]
-            var.ravel()[gone] = 0.06 ** 2
+            h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
             f = fr[0]
             free.ravel()[f] = t
@@ -132,8 +134,7 @@ class ElevationMap:
             thru = fr[1]
             u[thru] = 0.0
             gone = thru[(hit.ravel()[thru] < t - 0.45)]
-            hh[gone] = g.ravel()[(gone // n // TILE) * nt + gone % n // TILE]
-            hv[gone] = 0.02 ** 2 * 9
+            hh[gone], hv[gone] = np.nan, 1.0
         # where the robot is there is no object, whatever was taken for one before
         a = slice(int((pose[1] - corner[1]) / CELL) - 12, int((pose[1] - corner[1]) / CELL) + 13)
         b = slice(int((pose[0] - corner[0]) / CELL) - 12, int((pose[0] - corner[0]) / CELL) + 13)
@@ -163,14 +164,17 @@ class ElevationMap:
         near = P[:, 2] > top[c] - 0.03                                 # the top surface: points within 3 cm of the highest
         d = P - o
         r = np.linalg.norm(d, axis=1)
-        s = np.where(np.arange(len(P)) < nl, 0.02, 0.02 * r) * np.abs(d[:, 2]) / r + 0.004
+        hr = np.hypot(d[:, 0], d[:, 1])
+        s = np.where(np.arange(len(P)) < nl, 0.02, 0.02 * r) * np.abs(d[:, 2]) / r + 0.004 + 0.002 * hr       # last: attitude error
         w = 1.0 / s ** 2
         W_ = np.bincount(c[near], w[near], n)
         Z = np.bincount(c[near], w[near] * P[near, 2], n)
         cnt = np.bincount(c[near], minlength=n)
         cells = np.flatnonzero(cnt)
-        z, r2, m = Z[cells] / W_[cells], 1.0 / W_[cells] + 0.004 ** 2, cnt[cells]
-        old, pv = hh[cells], vv[cells] + 0.002 ** 2
+        far = np.zeros(n)
+        far[c] = 0.002 * hr                                          # common to all points of a scan: averaging does not help
+        z, r2, m = Z[cells] / W_[cells], 1.0 / W_[cells] + 0.004 ** 2 + far[cells] ** 2, cnt[cells]
+        old, pv = hh[cells], vv[cells] + 0.002 ** 2 + (DRIFT * np.clip(t - ss[cells], 0, 15)) ** 2      # the pose drifts meanwhile
         new = np.isnan(old)
         df = np.where(new, 0.0, z - old)
         obj = np.zeros(n, bool)
@@ -182,7 +186,7 @@ class ElevationMap:
         same = ~new & (np.abs(df) < tol)
         K = pv / (pv + r2)
         hh[cells[same]] = old[same] + (K * df)[same]
-        vv[cells[same]] = ((1 - K) * pv)[same]
+        vv[cells[same]] = np.maximum((1 - K) * pv, 0.5 * far[cells] ** 2)[same]
         rise = ~same & (new | (df > 0))
         uu[cells[rise]] += np.minimum(m[rise], 1.0)                  # a second scan, that is, and no ray through it in between
         first = rise & ((uu[cells] >= 2) | (new & ~ob))
@@ -481,18 +485,22 @@ def near_mask(P, tracks):
     return m
 
 
-def register(emap, P, pose, tracks=(), it=8):
-    """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
-    field). P: points in the odometry frame at the predicted pose. None when there is too little to match."""
+def register(emap, P, pose, tracks=(), old=False, it=8):
+    """Correction (dx, dy, dyaw about the robot, dz) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
+    field). P: points in the odometry frame at the predicted pose. old: only on what has not been seen for a while, coming back
+    to it (against what was mapped a moment ago, matching would only add its own drift). None when there is too little to match."""
     if not hasattr(emap, "g"):
         return None
     sl_i, sl_j = emap.g_slices
     corner = emap.org + [sl_j.start * CELL, sl_i.start * CELL]
     n = sl_i.stop - sl_i.start
     h = emap.h[sl_i, sl_j]
+    before = emap.t - 5.0
     g = np.kron(emap.g, np.ones((TILE, TILE)))
     with np.errstate(invalid="ignore"):
         obj = h - g > TALL
+    if old:
+        obj &= emap.t_hit[sl_i, sl_j] < before
     if obj.sum() < 40:
         return None
     dist = np.minimum(ndi.distance_transform_edt(~obj) * CELL, 0.5)
@@ -501,11 +509,18 @@ def register(emap, P, pose, tracks=(), it=8):
     ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
     P, ix, iy = P[ok], ix[ok], iy[ok]
     zr = P[:, 2] - g[iy, ix]
+    dz = 0.0
+    if old:
+        d = P[:, 2] - h[iy, ix]
+        d = d[(np.abs(d) < 0.25) & (zr < LOW) & (emap.t_seen[sl_i, sl_j][iy, ix] < before) & (np.hypot(P[:, 0] - pose[0], P[:, 1] - pose[1]) < 5.0)]
+        q = np.percentile(d, (25, 50, 75)) if len(d) > 60 else (0.0, 0.0, 1.0)
+        dz = float(q[1]) if q[2] - q[0] < 0.04 else 0.0
     P = P[(zr > TALL) & (zr < HEAD) & ~near_mask(P, tracks)]
     if len(P) < 60:
         return None
     P = P[:: max(1, len(P) // 700), :2]
     x = np.zeros(3)
+    pr = np.diag([20.0, 20.0, 20.0] if old else [4.0, 4.0, 4.0])
     for _ in range(it):
         c, s = math.cos(x[2]), math.sin(x[2])
         q = P - pose[:2]
@@ -517,9 +532,9 @@ def register(emap, P, pose, tracks=(), it=8):
         d = (1 - v) * ((1 - u) * dist[i, j] + u * dist[i, j + 1]) + v * ((1 - u) * dist[i + 1, j] + u * dist[i + 1, j + 1])
         a, b = gx[i, j], gy[i, j]
         J = np.c_[a, b, -a * r[:, 1] + b * r[:, 0]]
-        wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2                       # objects the map does not hold yet have no say
-        A = (J * wt[:, None]).T @ J + np.diag([4.0, 4.0, 4.0])
-        x = x - np.linalg.solve(A, (J * wt[:, None]).T @ d + np.diag([4.0, 4.0, 4.0]) @ x)
-    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2:
+        wt = 1.0 / (1.0 + (d / (0.15 if old else 0.08)) ** 2) ** 2    # objects the map does not hold yet have no say
+        A = (J * wt[:, None]).T @ J + pr
+        x = x - np.linalg.solve(A, (J * wt[:, None]).T @ d + pr @ x)
+    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2 or (old and (d < 0.06).sum() < 80):
         return None
-    return x
+    return np.r_[x, dz]

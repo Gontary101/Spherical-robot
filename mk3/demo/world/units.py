@@ -107,6 +107,14 @@ def coffeetable():
 
 def tubplant():
     p = bl.gltf("potted_plant_01")
+    q = p["potted_plant_01_pebbles"]                        # keep the pebbles one can see
+    import bmesh
+    b = bmesh.new()
+    b.from_mesh(q.data)
+    bmesh.ops.delete(b, geom=[f for f in b.faces if f.calc_center_median().z < 0.40], context="FACES")
+    bmesh.ops.delete(b, geom=[e for e in b.verts if not e.link_faces], context="VERTS")
+    b.to_mesh(q.data)
+    b.free()
     return _norm(bl.join(list(p.values()), "tubplant"), (1, 0), (0, 0, 0))
 
 
@@ -311,7 +319,7 @@ def bike(paint="bike_paint", name="bike", seed=11):
         p = bb + np.array([0, 0.068 * s, 0])
         b.tube([p, p + d], [0.011, 0.0085], "alu", 10)
         b.box(p + d + (0, 0.055 * s, 0), (0.042, 0.045, 0.010), "black_plastic", r=0.004)
-    b.tube([bb + (-0.05, 0.03, -0.01), (-0.16, 0.175, 0.005)], 0.0075, "alu", 10)         # kickstand
+    b.tube([bb + (-0.05, 0.03, -0.01), (-0.16, 0.175, 0.0173)], 0.0075, "alu", 10)         # kickstand
     b.rev([(0.012, -0.04), (0.030, -0.036), (0.034, 0.010), (0.028, 0.030), (0.0001, 0.034)], "chrome", 20, c=(0.468, 0, 0.70), R=ry(math.pi / 2 + 0.05))
     o = b.obj(name, bpy.context.scene.collection)
     bl.move(o.data, rx(math.radians(-3.2)), (0, 0, 0))

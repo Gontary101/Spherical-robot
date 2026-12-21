@@ -123,7 +123,7 @@ def slabs():
                     y1 = hi if hi - y < 1.15 else (y + hi) / 2
                 in_ramp = lo == RAMP["y0"] - 0.06
                 a0 = max(x0, ramp_end) if in_ramp else x0
-                if not in_planter((a0 + x1) / 2, (y + y1) / 2, -0.4) and x1 - a0 > 0.03:
+                if x1 - a0 > 0.03:
                     out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.009, [k], phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
                 y = y1
     n = 18                                                                   # threshold stones along the building
@@ -218,7 +218,7 @@ def ground(x, y):
 
 
 # ------------------------------------------------------------------ fixed things
-PLANTERS = ((5.6, -5.2), (5.8, 7.2), (12.2, -5.8), (17.6, -5.2), (17.8, 1.6))
+PLANTERS = ((5.6, -5.2), (5.8, 7.2), (11.7, -5.9), (17.6, -5.2), (17.8, 1.6))
 PLANTER = dict(half=0.45, h=0.55, t=0.006)
 BOLLARDS = tuple((X_KERB + 0.55, y) for y in (-9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6))
 BOLLARD = dict(r=0.06, h=0.95)
@@ -238,6 +238,13 @@ def lamp_z(x, y, r=0.17):
     """Foot plate of a lamp post: on the highest stone under it."""
     a = np.linspace(0, 2 * math.pi, 24, endpoint=False)
     return float(max(ground(x + q * np.cos(a), y + q * np.sin(a)).max() for q in (0.0, r / 2, r)))
+
+
+def planter_z(i, h=0.45):
+    """A planter stands on the highest stone under it."""
+    x, y = PLANTERS[i]
+    u, v = np.meshgrid(np.linspace(-h, h, 46), np.linspace(-h, h, 46))
+    return round(float(ground(x + u, y + v).max()) + 2e-4, 5)
 
 
 RAIL_R = 0.021
@@ -286,7 +293,7 @@ THINGS = [
     ("table4", "table", 14.1, -6.6, Z2, -52.3, 0), ("chair40", "chair", 14.628, -6.246, Z2, -155.2, 0), ("chair41", "chair", 13.608, -6.98, Z2, 32.4, 0),
     ("table5", "table", 16.0, -7.9, Z2, 71.6, 0), ("chair50", "chair", 15.408, -7.73, Z2, -22.3, 0), ("chair51", "chair", 15.79, -8.591, Z2, 78.5, 0),
     ("table6", "table", 11.6, -8.9, Z2, -61.7, 0), ("chair60", "chair", 12.171, -8.611, Z2, -153.0, 0), ("chair61", "chair", 11.062, -9.191, Z2, 19.6, 0),
-    ("parasol0", "parasol", 14.20, -4.95, Z2, 12, 0), ("parasol1", "parasol", 13.0, -8.2, Z2, 30, 0), ("board0", "board", 11.35, -4.15, Z2, 152, 0),
+    ("parasol0", "parasol", 14.55, -5.05, Z2, 12, 0), ("parasol1", "parasol", 13.2, -8.55, Z2, 30, 0), ("board0", "board", 11.35, -4.15, Z2, 152, 0),
     # square, by the building
     ("bench0", "bench", 19.1, 6.9, Z2, 180, 0), ("bin0", "bin", 19.1, 4.6, Z2, 20, 0), ("bench1", "bench", 10.25, -11.0, Z2, 0, 0),
     ("carton0", "carton", 19.02, -3.35, Z2, 8, 1), ("carton1", "carton", 18.86, -3.90, Z2, -24, 1), ("parcel0", "parcel", 19.05, -3.32, Z2 + 0.342, 21, 1),
@@ -304,11 +311,14 @@ THINGS = [
     ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
     ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
+SHELF = dict(x0=20.55, x1=24.55, d=0.26, h=2.25)                           # book shelf along the south wall of the lobby
+MAT = dict(x0=20.42, x1=21.92, y0=-2.05, y1=-0.35)                         # door mat, flush with the floor
 HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
 MANHOLE = dict(x=1.35, y=-0.25, s=0.70)                                    # square cover, flush with the asphalt
 GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
 DOOR_LEAF = dict(x=X_WALL + 0.14, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 
+HANDLE = dict(d=0.060, z0=0.62, z1=1.52, r=0.0125)                          # bar handles of the door leaf, on both sides
 START = (-1.0, -0.6, 0.0)
 GOAL = (23.0, -1.2)
 # people: waypoint loops (x, y), walking speed
@@ -326,7 +336,7 @@ def settled():
     return {k: (tuple(v[0]), list(v[1])) for k, v in json.load(open(SETTLED)).items()} if os.path.exists(SETTLED) else {}
 
 
-FIXED = ("parasol", "cabinet1", "cabinet2", "car", "stand", "sign", "bike", "bike_b")          # bolted down or too heavy to matter: on the highest stone
+FIXED = ("bench", "parasol", "cabinet1", "cabinet2", "car", "stand", "sign", "bike", "bike_b")          # bolted down or too heavy to matter: on the highest stone
 
 
 def rest_z(name, kind, x, y, yaw):

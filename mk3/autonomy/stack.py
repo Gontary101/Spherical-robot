@@ -110,14 +110,17 @@ class Autonomy:
             self.map, self.tracker = ElevationMap(pos[:2]), Tracker()
             self.terrain = Terrain(self.map)
             self.field = GlobalPlanner(self.terrain, self.prior)
-        if p["odom"] == "wheel" and self.k > 0:
-            c = register(self.map, p["lidar"] @ R.T + pos, np.array([pos[0], pos[1]]), self.tracker.tracks)
+        wheel = p["odom"] == "wheel"
+        if self.k > 0 and self.odo is not None and (wheel or self.edge is None):
+            # lay the scan on the map: every time when only the wheels count; else when coming back to a place, to take the drift out
+            c = register(self.map, p["lidar"] @ R.T + pos, pos[:2].copy(), self.tracker.tracks, old=not wheel)
             if c is not None:
-                self.odo.correct(c[0], c[1], c[2], pos[:2])
+                self.odo.correct(*c, pos[:2])
                 cz, sz = math.cos(c[2]), math.sin(c[2])
                 R = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ R
                 pos[:2] += c[:2]
                 yaw += c[2]
+                pos[2] += c[3]
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"], np.concatenate(p["depth"]), self.tracker)
         t1 = time.perf_counter()

@@ -286,7 +286,7 @@ def main():
     S["cone"] += [["cyl", [0, 0, round((a + b) / 2, 5)], [round(R((a + b) / 2) + 0.002, 5), round((b - a) / 2, 5)], None, 0.07] for a, b in zip(z[:-1], z[1:])]
     v, _ = U["ball"]
     c = (v.min(0) + v.max(0)) / 2
-    S["ball"] = [["ball", c.round(5).tolist(), [round(float(np.linalg.norm(v - c, axis=1).max()), 5)], None, 1.0]]
+    S["ball"] = [["ball", c.round(5).tolist(), [round(float(np.percentile(np.linalg.norm(v - c, axis=1), 97)), 5)], None, 1.0]]
     v, _ = U["bin"]
     S["bin"] = discs("bin", v, [0, 0.055, 0.68, 0.826, 0.85, 0.875, 0.907])
     v, _ = U["lamp"]

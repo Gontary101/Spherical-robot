@@ -74,6 +74,12 @@ def environment(geoms):
     """Open the environment scene, or build the stand-in from the solids stored in the recording."""
     if os.path.exists(CAMPUS) and not os.environ.get("STANDIN"):
         bpy.ops.wm.open_mainfile(filepath=CAMPUS, use_scripts=False)
+        world = os.path.realpath(os.path.join(HERE, "..", "world"))
+        for im in bpy.data.images:                               # the file may have been saved somewhere else: find its textures again
+            if im.source == "FILE" and not im.packed_file and not os.path.exists(bpy.path.abspath(im.filepath)):
+                p = os.path.join(world, im.filepath.replace(os.sep, "/").split("/demo/world/")[-1])
+                if os.path.exists(p): im.filepath = p
+                else: raise FileNotFoundError(f"texture {im.filepath} of {CAMPUS}")
         return True
     bpy.ops.wm.read_factory_settings(use_empty=True)
     standin(geoms); return False
@@ -99,6 +105,17 @@ def _quat(g):
     return (Quaternion((0, 0, 1), g.get("yaw", 0)) @ Quaternion((0, 1, 0), g.get("pitch", 0)))[:]
 
 
+def studio_sweep(stud):
+    """A paper sweep and three soft boxes, used while the environment file has no studio of its own."""
+    grey = _box_mat("studio_grey", color=(.42, .43, .44), rough=.55); v, f = [], []
+    prof = [(-6, 0), (2.2, 0)] + [(2.2 + 1.2 * math.sin(a), 1.2 - 1.2 * math.cos(a)) for a in np.linspace(.1, math.pi / 2, 12)] + [(3.4, 6)]
+    for y, z in prof: v += [(-9, y, z), (9, y, z)]
+    f = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(prof) - 1)]; o = mesh_object("sweep", v, f, grey, stud)
+    for p in o.data.polygons: p.use_smooth = True
+    for n, loc, size, e in (("key", (-2.6, -2.6, 3.4), 2.0, 260), ("rim", (2.8, 1.6, 2.6), 1.4, 170), ("fill", (2.6, -3.4, 1.4), 2.4, 50)):
+        l = bpy.data.lights.new(n, "AREA"); l.size, l.energy = size, e; o = bpy.data.objects.new(n, l); o.location = loc; o.rotation_euler = (Vector((0, 0, .4)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler(); stud.objects.link(o)
+
+
 def standin(geoms):
     S = bpy.context.scene; camp, stud = collection("campus"), collection("studio")
     G = dict(asphalt=_box_mat("asphalt", "asphalt_02", .35), paving=_box_mat("paving", "concrete_pavement", .5), concrete=_box_mat("concrete", "concrete_floor_worn_001", .4),
@@ -119,13 +136,7 @@ def standin(geoms):
         e = bpy.data.objects.new(n, None); camp.objects.link(e); e.location, e.rotation_mode, e.rotation_quaternion = L[0][1]["body_pos"], "QUATERNION", L[0][1]["body_quat"]
         bpy.context.view_layer.update()
         for o, g in L: o.parent = e; o.matrix_parent_inverse = e.matrix_world.inverted()
-    grey = _box_mat("studio_grey", color=(.42, .43, .44), rough=.55); v, f = [], []
-    prof = [(-6, 0), (2.2, 0)] + [(2.2 + 1.2 * math.sin(a), 1.2 - 1.2 * math.cos(a)) for a in np.linspace(.1, math.pi / 2, 12)] + [(3.4, 6)]
-    for y, z in prof: v += [(-9, y, z), (9, y, z)]
-    f = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(prof) - 1)]; o = mesh_object("sweep", v, f, grey, stud)
-    for p in o.data.polygons: p.use_smooth = True
-    for n, loc, size, e in (("key", (-2.6, -2.6, 3.4), 2.0, 260), ("rim", (2.8, 1.6, 2.6), 1.4, 170), ("fill", (2.6, -3.4, 1.4), 2.4, 50)):
-        l = bpy.data.lights.new(n, "AREA"); l.size, l.energy = size, e; o = bpy.data.objects.new(n, l); o.location = loc; o.rotation_euler = (Vector((0, 0, .4)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler(); stud.objects.link(o)
+    studio_sweep(stud)
     w = bpy.data.worlds.new("w"); S.world = w; w.use_nodes = True; N, L = w.node_tree.nodes, w.node_tree.links; e = N.new("ShaderNodeTexEnvironment")
     e.image = bpy.data.images.load(os.path.join(HERE, "assets/polyhaven/urban_street_04/urban_street_04_4k.hdr")); L.new(e.outputs[0], N["Background"].inputs[0])
 
@@ -140,6 +151,7 @@ def choose_scene(which):
             for lc in S.view_layers[0].layer_collection.children:
                 if lc.name == n: lc.exclude = n != which
     if which == "studio":
+        if not bpy.data.collections["studio"].all_objects: studio_sweep(bpy.data.collections["studio"])
         w = bpy.data.worlds.get("studio") or bpy.data.worlds.new("studio"); S.world = w; w.use_nodes = True
         b = w.node_tree.nodes.get("Background"); b.inputs[0].default_value = (.75, .8, .85, 1); b.inputs[1].default_value = .12
 
@@ -339,7 +351,7 @@ def setup(q, threads):
     S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"; S.render.motion_blur_shutter = .5
     for ob in S.objects:                                            # deformation blur with one step; static things need none
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
-    vl = S.view_layers[0]
+    vl = S.view_layers[0]; vl.use_pass_z = True
     if "dyn" not in [a.name for a in vl.aovs]: a = vl.aovs.add(); a.name, a.type = "dyn", "VALUE"
     im = S.render.image_settings; im.media_type = "MULTI_LAYER_IMAGE"; im.file_format = "OPEN_EXR_MULTILAYER"; im.color_depth = "16"; im.exr_codec = "ZIP"
     S.render.use_compositing = False; S.render.use_sequencer = False; S.render.resolution_percentage = 100
