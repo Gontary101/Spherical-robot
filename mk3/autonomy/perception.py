@@ -41,6 +41,7 @@ class ElevationMap:
         self.h, self.var = f(np.nan), f(1.0)
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
+        self.low = f(1e9)                                          # lowest height at which rays went through while it was free
         self.t = 0.0
         self.fine = FineMap()
         self.seeded = False
@@ -63,7 +64,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.low, 1e9)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -91,8 +92,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born)
-        h, var, seen, hit, free, up, born = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.low)
+        h, var, seen, hit, free, up, born, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -122,21 +123,21 @@ class ElevationMap:
         zr = np.where(inside, P[:, 2] - gp, 9.0)
         # rays that crossed cells at body height: free there, and evidence against anything stored higher than the ray
         fr = None if HAVE else self._march(o, L[inside[:k]], corner, n, g, h)
-        free0 = free.copy() if HAVE else free                      # what was known before this scan
+        free0, low0 = (free.copy(), low.copy()) if HAVE else (free, low)     # what was known before this scan
         dyn = np.zeros(len(P), bool)
         if tracker is not None:
-            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, hit, h, g, n, corner)
+            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
         self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born)
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
-            gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, up, hit, t, 0.05, 6.0, 0.12)
+            gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
             born.ravel()[gone] = NEVER
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
             f = fr[0]
-            free.ravel()[f] = t
+            free.ravel()[f], low.ravel()[f] = t, -1e9
             hh, hv, u = h.ravel(), var.ravel(), up.ravel()
             thru = fr[1]
             u[thru] = 0.0
@@ -372,7 +373,7 @@ class Track:
         self.z0 = z.copy()
         self.hits, self.moving, self.person = 1, False, False
         self.r = 0.25
-        self.still = 0.0
+        self.still, self.spot = 0.0, (z[0], z[1], t)
         Track.n_id += 1
         self.id = Track.n_id
 
@@ -406,21 +407,21 @@ class Track:
         if self.hits >= 4 and sp > 0.25 and gone > max(0.22, 0.4 * sp * (t - self.t0)):
             self.moving = self.person = True
         if sp < 0.15:
-            self.still += dt
             self.moving = False
-        else:
-            self.still = 0.0
+        if math.hypot(self.x[0] - self.spot[0], self.x[1] - self.spot[1]) > 0.35:
+            self.spot = (self.x[0], self.x[1], t)
+        self.still = t - self.spot[2]
 
 
 class Tracker:
     COAST = 1.2                    # s a track lives without being seen
-    FORGET = 6.0                   # s standing still after which an object becomes part of the map
+    FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map
 
     def __init__(self):
-        self.tracks = []
+        self.tracks, self.settled = [], []                             # settled: (x, y, until) of what has just gone to the map
         self.t = None
 
-    def update(self, t, L, o, zr, inside, c, free, hit, h, g, n, corner):
+    def update(self, t, L, o, zr, inside, c, free, low, hit, h, g, n, corner):
         """Returns the mask of LiDAR points that belong to moving objects."""
         dt = 0.1 if self.t is None else max(t - self.t, 1e-3)
         self.t = t
@@ -428,13 +429,17 @@ class Tracker:
             k.predict(t)
         body = inside & (zr > TALL) & (zr < 1.8)
         fresh = np.zeros(len(L), bool)
-        # violations of known free space: a ray crossed this cell at body height within the last 3 s, and nothing was hit there
-        # since well before; the neighbours must be free too, so that a wall's noise beside its own cells does not count
+        # violations of known free space: rays crossed this cell within the last 3 s, lower than this return (above a stair or a
+        # box there is always free space), and nothing was hit there since well before; the neighbours must be free too, so that
+        # a wall's noise beside its own cells does not count
         fr = (free > t - 3.0) & (free > hit + 0.25)
         with np.errstate(invalid="ignore"):
             fixed = h - np.repeat(np.repeat(g, TILE, 0), TILE, 1) > LOW
         fr = ndi.minimum_filter(fr, 3, mode="constant") & ~ndi.maximum_filter(fixed, 3)
-        fresh[body] = fr.ravel()[c[body]]
+        fresh[body] = fr.ravel()[c[body]] & (L[body, 2] > ndi.maximum_filter(low, 3).ravel()[c[body]] + 0.06)
+        self.settled = [q for q in self.settled if q[2] > t]
+        for x, y, _ in self.settled:
+            fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5
         near = np.zeros(len(L), bool)
         for k in self.tracks:
             if k.hits >= 3:
@@ -477,8 +482,9 @@ class Tracker:
         for j, z in enumerate(Z):
             if j not in used and all(np.linalg.norm(z - k.x[:2]) > 0.45 for k in T):
                 T.append(Track(z, t))
-        self.tracks = [k for k in T if (t - k.seen < (self.COAST if k.person else 0.35)) and k.still < self.FORGET
-                       and not (not k.person and t - k.t0 > 2.5)]
+        done = [k for k in T if k.still > self.FORGET or (not k.person and t - k.t0 > 2.5)]        # not moving (any more): the map's
+        self.settled += [(k.x[0], k.x[1], t + 1.5) for k in done]
+        self.tracks = [k for k in T if k not in done and t - k.seen < (self.COAST if k.person else 0.35)]
         return near_mask(L, self.tracks) | (cand & fresh)
 
     def near(self, P):

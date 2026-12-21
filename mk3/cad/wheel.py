@@ -38,14 +38,14 @@ SPIG = 1.5                             # depth of the shaft flange's pilot in th
 T_AL, T_DISC = 3.0, 4.0                # laser-cut parts: star and edge ring, flat disc
 Y_HUB = Y_SN + 0.8 + SPIG              # 207.8 hub outer face, the star between it and the drive flange
 R_BORE = 22.5                          # snout bore: the heads on PCD 36 (r 22.25) pass
-SH_D, SH_BORE = 23.0, 12.0
+SH_D, SH_BORE = 23.0, 14.0
 SH_FL, SH_FO = 5.6, 3.5                # shaft flanges, inner and outer
 R_PCD_HUB, R_HUB_END = 40.5, 45.5      # 6 x M5 hub screws
 SLOT_W = 9.4
 Y_OUT = I.DRIVE_O + 25.5               # 60.5 actuator output face
-Y_D = 150.0                            # inner face of the flat disc
+Y_D = 151.0                            # inner face of the flat disc: 1 mm more than BOWL_GAP asks, for its deflection
 SCREW_A = 10.0                         # hub screw angle
-R_FLA, T_HF = 57.9, 7.0                           # hub flange for the flat disc (nothing of the wheel outside r 58 below |y| 150)
+R_FLA, T_HF = 57.9, 6.5                           # hub flange for the flat disc (nothing of the wheel outside r 58 below |y| 150)
 
 SPEC = {
     "snout": dict(material="7075-T6 bar", process="CNC turn, 5 holes", finish="hard anodise 25 um (sealing face r 40-48 left as turned)", price=85.0,
@@ -54,8 +54,8 @@ SPEC = {
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
-    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 4 ... 9 lines, enclosure 60 C", finish="as printed", price=8.6,
-                  note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 14 ... 17 mm tongues; repair: saw one segment out, bond a new one in"),
+    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 ... 9 lines, enclosure 60 C", finish="as printed", price=8.6,
+                  note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 4 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t: cold bending in T6 is safe)", finish="deburred", price=60.0),
@@ -129,7 +129,7 @@ def vring():
 def hub():
     y1, y2 = Y_B1 + 2 * BRG["B"], Y_B2
     prof = [(36.0, Y0 + FL_T + 1.0), (39.0, Y0 + FL_T + 1.0), (39.0, y1 + 1.0), (36.7, y1 + 4.0), (36.7, Y_D - 13.0), (R_HUB_END - 1, Y_D - T_HF), (R_FLA, Y_D - T_HF), (R_FLA, Y_D),
-            (R_HUB_END, Y_D), (R_HUB_END, Y_D + T_DISC), (39.0, Y_D + T_DISC + 4.0), (39.0, Y_HUB - 11.0), (R_HUB_END, Y_HUB - 8.0), (R_HUB_END, Y_HUB), (36.0, Y_HUB), (36.0, y2),
+            (R_HUB_END, Y_D), (R_HUB_END, Y_D + T_DISC), (40.0, Y_D + T_DISC + 2.0), (36.7, Y_D + T_DISC + 6.0), (36.7, y2 - 4.0), (39.0, y2 - 1.0), (39.0, Y_HUB - 11.0), (R_HUB_END, Y_HUB - 8.0), (R_HUB_END, Y_HUB), (36.0, Y_HUB), (36.0, y2),
             (34.2, y2), (34.2, y1), (36.0, y1)]
     h = rev(prof)
     for d in RS04_FRONT[0::2]:                                     # the hex key to the snout screws passes between five lobes
@@ -141,8 +141,9 @@ def hub():
 SEG, HALF = 10, 18.0
 PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout screws lie midway between two straps
 RO = S.R_SPHERE                        # 314.7 tread tops
-RS = RO - 6.5                          # 308.2 printed skin under the side pads
-T_SH, T_SK, T_LIP = 1.6, 2.0, 3.6      # printed walls: box 4 lines of 0.4, outer skin 5, towards the cap 9
+RS = RO - 4.5                          # 310.2 printed skin under the side pads
+T_SH, T_SK, T_LIP = 1.2, 2.0, 3.6      # printed walls: box 3 lines of 0.4, outer skin 5 (4 above the disc: T_S2), towards the cap 9
+T_S2 = 1.6
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -201,20 +202,21 @@ def profile():
     """Printed cross-section (r, y): the closed box, the flange, the skin and its lip."""
     b0 = beta(RS, Y_STEP)
     out = [(RI, Y_S0), (SEAT - 3, Y_S0), (SEAT - 3, 78.0), (SEAT, 75.5), (SEAT, 101.0), (SEAT - 3, 101.0), (SEAT - 3, 109.0), (SEAT, Y_STEP)]
-    box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 4)), (RI, Y_FL + 4))
-    cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + T_SH) for y in WEBS]))
-    cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + T_SH) for y in WEBS])))      # inner wall: 3 lines
+    box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
+    cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS]))
+    cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS])))      # inner wall: 3 lines
     cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=2) for g in cav.geoms for q in [4.0 if g.area > 600 else 2.0]])      # round corners: the skin bends over them
-    top = B_RING + 0.6                                             # towards the lip the skin grows from T_SK to T_LIP: it carries the cap's edge
-    grow = [(q[0] * k, q[1] * k) for i, q in enumerate(arc(RS, top, top + 9.0, 6)) for k in [1 - (T_LIP + (T_SK - T_LIP) * i / 6) / RS]]
-    skin = poly(arc(RS, beta(RS, Y_FL + 2), top), grow, arc(RS - T_SK, top + 9.0, beta(RS - T_SK, Y_FL + 2)))
-    lip = poly(arc(RS + 2, 28.5, B_RING - 1.0, 3), arc(RS, B_RING - 1.0, top, 2), arc(RS - T_LIP, top, 31.0, 2), arc(RS + 2 - T_LIP, 30.2, 28.5, 2))
-    return shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 4), skin, lip])
+    top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
+    foot = beta(RS, Y_FL + 2)
+    at = lambda b: np.interp(b, (top, top + 9.0, foot - 5.0, foot - 1.0), (T_LIP, T_S2, T_S2, T_SK))
+    skin = poly(arc(RS, foot, top), [(q[0] * k, q[1] * k) for b in (*np_lin(top, top + 9.0, 7), foot - 5.0, foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
+    lip = poly(arc(RS, 28.5, top, 4), arc(RS - T_LIP, top, 28.5, 4))
+    return shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin, lip])
 
 
 T_PAD = 0.7                            # base of the side pads
 STUDS = [(90 - 25.9, (-13.5, -4.5, 4.5, 13.5)), (90 - 38.85, (-9.0, 0.0, 9.0)), (90 - 51.55, (-13.5, -4.5, 4.5, 13.5))]      # row (deg from the axle), angles: symmetric, so mirrored pads fit
-TONGUE = 3.2                           # deg: 13 ... 17 mm of bonded overlap
+TONGUE = 2.4                           # deg: 10 ... 13 mm of bonded overlap
 
 
 def dirv(b, deg):
@@ -236,16 +238,15 @@ def shell():
         tn = shapely.box(r0 + (g if inner else 0), y0, r1 - (0 if inner else g), y1)
         rt = shapely.box(r0 - (0.3 if inner else 0), y0, r1 + (0 if inner else 0.3), y1)
         add += [sec(tn, HALF - 0.02, HALF + TONGUE), sec(rt, HALF - 1.0, HALF)]
-    for y0, y1 in ((113.0, 153.0), (168.0, 228.0)):
-        R1 = RS - T_SK
+    for y0, y1, R1 in ((113.0, 153.0, RS - T_SK), (174.0, 228.0, RS - T_S2)):
         add += [sec(poly(arc(R1 - 0.15, beta(R1, y0), beta(R1, y1), 8), arc(R1 - 2.0, beta(R1, y1), beta(R1, y0), 8)), HALF - 0.02, HALF + TONGUE),
                 sec(poly(arc(R1 + 0.3, beta(R1, y0), beta(R1, y1), 8), arc(R1 - 2.0, beta(R1, y1), beta(R1, y0), 8)), HALF - 1.0, HALF)]
     add += [cyl(5.0, P3(264.0, d, Y_S0 + 1), P3(264.0, d, Y_S0 + 10.5)) for d in (-9.0, 9.0)]                      # inserts of the edge ring
-    add += [cyl(5.0, P3(R_RIM, d, Y_FL + 3), P3(R_RIM, d, Y_FL + 10.0)) for d in (-4.0, 4.0)]                     # of the disc pair
-    add += [cyl(5.0, dirv(B_SCR, 0) * (RS - 7.2), dirv(B_SCR, 0) * (RS + 1.4))]                                     # of the cap
+    add += [cyl(5.0, P3(R_RIM, d, Y_FL + 2), P3(R_RIM, d, Y_FL + 10.0)) for d in (-4.0, 4.0)]                     # of the disc pair
+    add += [cyl(5.0, dirv(B_SCR, 0) * (RS - 8.0), dirv(B_SCR, 0) * (RS - 1.0))]                                     # of the cap
     add += [sec(shapely.box(SEAT - 4, Y_S0, SEAT, 77.0), d - 0.65, d + 0.65) for d in (-4.5, 4.5)]                # teeth: drive torque into the crown pad
     for b, A in STUDS:
-        add += [turned([(0, RS - 1), (2.6, RS - 1), (2.6, RS + 2.2), (3.5, RS + 3.0), (2.4, RS + 4.2), (0, RS + 4.2)], b, a) for a in A]
+        add += [turned([(0, RS - 1), (2.6, RS - 1), (2.6, RS + 1.1), (3.5, RS + 1.8), (2.6, RS + 2.7), (0, RS + 2.7)], b, a) for a in A]
     return solid(s.fuse(*add))
 
 
@@ -254,11 +255,15 @@ def edge_ring():
 
 
 def disc():
-    """Flat disc: rim ring, ten straps, hub ring."""
-    a = [(R_HUB_END + 0.1, 62.0), (R_IN, R_DISC)]
-    s = fuse(*[tube(r0, r1, (0, Y_D, 0), (0, Y_D + T_DISC, 0)) for r0, r1 in a],
-             *[box(58.0, 242.0, Y_D, Y_D + T_DISC, -W_ST / 2, W_ST / 2).rotate(Vector(0, 0, 0), Vector(0, 1, 0), 36.0 * k) for k in range(SEG)])
-    return solid(s.cut(*[cyl(4.5, P3(53.0, 72.0 * k + 3 * HALF, Y_D - 1), P3(53.0, 72.0 * k + 3 * HALF, Y_D + 5)) for k in range(5)]))
+    """Flat disc cut out of one round blank: ten windows with R 6 corners; between two straps the rim is 16 mm deep, at the straps 12."""
+    e = lambda r: HALF - math.degrees(math.asin(W_ST / 2 / r))
+    q = [P3(r, a, Y_D - 1) for r, a in ((62.0, -e(62.0)), (62.0, 0), (62.0, e(62.0)), (R_IN, e(R_IN)), (R_IN - 4.0, 0), (R_IN, -e(R_IN)))]
+    w = cq.Wire.assembleEdges([cq.Edge.makeThreePointArc(*q[:3]), cq.Edge.makeLine(q[2], q[3]), cq.Edge.makeThreePointArc(*q[3:]), cq.Edge.makeLine(q[5], q[0])])
+    w = cq.Solid.extrudeLinear(w, [], Vector(0, T_DISC + 2, 0))
+    w = w.fillet(6.0, [x for x in w.Edges() if abs(x.startPoint().y - x.endPoint().y) > 1])
+    s = tube(R_HUB_END + 0.1, R_DISC, (0, Y_D, 0), (0, Y_D + T_DISC, 0))
+    return solid(s.cut(*[w.rotate(Vector(0, 0, 0), Vector(0, 1, 0), 36.0 * k + HALF) for k in range(SEG)],
+                       *[cyl(4.5, P3(53.0, 72.0 * k + 3 * HALF, Y_D - 1), P3(53.0, 72.0 * k + 3 * HALF, Y_D + 5)) for k in range(5)]))
 
 
 def strap(line, deg, w=W_STAR):
@@ -301,7 +306,7 @@ def web():
 
 def plug():
     """EPP from the shaft flange and the star to the cap, in one piece."""
-    y0, r1 = Y_HUB + T_AL + SH_FO, 144.5
+    y0, r1 = Y_HUB + T_AL + SH_FO, 130.0
     return rev_arc([(0, y0 + 0.3), (35.0, y0 + 0.3), (35.0, y0 + 5.4), (46.5, y0 + 5.4), (46.5, star_top(46.5) + 0.4), (r1, star_top(r1) + 0.4)] + arc(RO - T_CAP - 0.05, math.degrees(math.asin(r1 / (RO - T_CAP - 0.05))), 0.0, 3))
 
 
@@ -318,13 +323,13 @@ def cap():
 
 
 def ring_section(g=0.05):
-    return poly(arc(RS + 2 + g, 28.6, B_RING - 0.95, 2), arc(RS + 2.6, B_RING - 0.95, B_RING, 1), arc(RO, B_RING, B_CAP + 0.1, 1), arc(RO - T_CAP - g, B_CAP + 0.1, 28.6, 2))
+    return poly(arc(RS + g, 28.6, B_RING - 0.95, 2), arc(RS + 0.85, B_RING - 0.95, B_RING, 1), arc(RO, B_RING, B_CAP + 0.1, 1), arc(RO - T_CAP - g, B_CAP + 0.1, 28.6, 2))
 
 
 def white_ring():
     """A fifth of the ring; its inner flange lies under the cap, its toe holds down the side pads."""
     r = sec(ring_section(), -2 * HALF + 0.05, 2 * HALF - 0.05)
-    return solid(r.cut(*[cyl(2.7, dirv(B_SCR, d) * 300.0, dirv(B_SCR, d) * 320.0) for d in (-HALF, HALF)]))          # room for the cone of the M4 head
+    return solid(r.cut(*[cyl(3.1, dirv(B_SCR, d) * 300.0, dirv(B_SCR, d) * 320.0) for d in (-HALF, HALF)]))          # room for the cone of the M4 head
 
 
 # ---- tread: half spaces are big boxes; a block is a layer cut by planes through the robot's centre, with 45 deg chamfers
@@ -354,12 +359,12 @@ def block(layer, R_, ba, bb_, arc_deg, skew, deg, draft=6.0, ch=1.0):
 def side_pad():
     R0, R1, R2 = RS + 0.05, RS + 0.05 + T_PAD, RO
     b0 = beta(RS, Y_STEP + 0.15)
-    base = sec(poly(arc(R0, b0, B_RING - 0.85, 4), arc(RS + 2.5, B_RING - 0.85, B_RING + 0.08, 1), arc(R1, B_RING + 0.08, b0, 4)), -HALF + 0.03, HALF - 0.03)
+    base = sec(poly(arc(R0, b0, B_RING - 0.85, 4), arc(R1, B_RING - 0.85, b0, 4)), -HALF + 0.03, HALF - 0.03)
     layer = sec(poly(arc(R1 - 0.3, 75, 27, 4), arc(R2, 27, 75, 4)), -30, 30)
     wedge = sec(poly((60.0, Y_STEP + 0.15), (330.0, Y_STEP + 0.15), (330.0, 330.0), (60.0, 330.0)), -HALF + 0.03, HALF - 0.03)
     out = []
-    for i, (ba, bb_) in enumerate(((beta(RO, Y_STEP + 0.25), 58.1), (56.9, 45.4), (44.2, B_LIP))):
-        proto = block(layer, RO, ba, bb_, 6.1, 6.5, 0.0)
+    for i, (ba, bb_) in enumerate(((beta(RO, Y_STEP + 0.25), 58.2), (56.7, 45.5), (44.0, B_LIP))):
+        proto = block(layer, RO, ba, bb_, 5.7, 6.5, 0.0)
         for a in ((-22.5, -13.5, -4.5, 4.5, 13.5, 22.5) if i % 2 == 0 else (-18.0, -9.0, 0.0, 9.0, 18.0)):
             q = proto.rotate(Vector(0, 0, 0), Vector(0, 1, 0), a)
             if abs(a) > 10 or i == 0:
@@ -367,10 +372,12 @@ def side_pad():
             if q.Volume() > 1:
                 out.append(q)
     p = base.fuse(*out).clean()
-    return solid(p.cut(*[turned([(0, RS - 1), (2.8, RS - 1), (2.8, RS + 2.1), (3.7, RS + 2.9), (2.6, RS + 4.4), (0, RS + 4.4)], b, a) for b, A in STUDS for a in A]))
+    return solid(p.cut(*[turned([(0, RS - 1), (2.8, RS - 1), (2.8, RS + 1.0), (3.7, RS + 1.7), (2.8, RS + 2.9), (0, RS + 2.9)], b, a) for b, A in STUDS for a in A]))
 
 
-CELL = dict(N=180, w=1.8, k=4.3, r0=276.6, r1=290.0)               # struts per turn, thickness, kink, core radii
+CELL = dict(N=180, w=1.8, k=4.3, r0=276.4, r1=290.0, band=1.4)    # struts per turn, thickness, kink, core radii, band under the blocks
+E_TPU = 20.0                           # MPa at small strain (BASF Ultrafuse TPU 85A, printed flat; 27 upright)
+CROWN_F = ((0, 0), (.6, 18), (1.72, 59), (2.47, 89), (3.22, 120), (3.97, 153), (4.72, 189), (5.48, 233), (6.0, 277))        # mm, N from wheel_crown.py
 
 
 def crown_pad():
@@ -391,8 +398,8 @@ def crown_pad():
         voids.append(extrude_xz(list(v.exterior.coords)[:-1], 60.0, 120.0))
     core = core.cut(*voids).cut(*[sec(shapely.box(268, 70, SEAT + 0.02, 78.5), d - 0.75, d + 0.75) for d in (-4.5, 4.5)])
     top = [(r, y) for r, y in S.wheel_profile() if S.WHEEL_IN <= y < Y_STEP - 0.3 and r > 292.5] + [(sph(RO, y1), y1)]
-    band = shapely.box(c["r1"], S.WHEEL_IN, c["r1"] + 2.0, y1)
-    layer = sec(poly((c["r1"] + 1.5, S.WHEEL_IN), top, (c["r1"] + 1.5, y1)), -HALF - 4, HALF + 4)
+    band = shapely.box(c["r1"], S.WHEEL_IN, c["r1"] + c["band"], y1)
+    layer = sec(poly((c["r1"] + 1.0, S.WHEEL_IN), top, (c["r1"] + 1.0, y1)), -HALF - 4, HALF + 4)
     wedge = sec(shapely.box(200, 50, 330, 150), -HALF + e, HALF - e)
     proto = crown_block(layer)
     blocks = []
@@ -430,7 +437,7 @@ def shapes():
         G[n + "_m"] = G[n].mirror("XY")
     base = math.radians(36) * T_PAD * RO * (RO * math.cos(math.radians(B_RING)) - Y_STEP) * 0.98
     G["m_side"] = TPU * (base + (G["side_pad"].Volume() - base) * (0.26 + 0.74 * 0.10))                      # blocks: 0.9 mm walls, 1 mm top, 10 % inside
-    tops = 8 * 36.0 * math.radians(3.06) * 294.5 * 5.0
+    tops = 8 * 36.0 * math.radians(3.06) * 294.5 * 5.6
     G["m_crown"] = TPU * (G["crown_pad"].Volume() - tops * 0.56 * (1 - 0.25))                                 # blocks: 1.8 mm walls, 25 % inside
     return G
 

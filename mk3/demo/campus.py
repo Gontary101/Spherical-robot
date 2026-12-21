@@ -334,7 +334,7 @@ def settle(t=2.5):
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
     G = geoms(True)
-    x = xml(G).replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
+    x = xml(G).replace(' solimp="0.998 0.9999 0.0005"', "").replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
     m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)
     names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]

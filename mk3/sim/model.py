@@ -29,6 +29,22 @@ EST = {
 }
 
 
+# Tread, from the wheel's finite-element model (cad/wheel_fe.py): compression of one crown under a load, and what an impact loses.
+# MuJoCo's soft constraint with a small impedance d is a true spring, f = d / (1 - d) K d / dmax^2 x / A (A: inverse mass of the wheel in
+# the model, so K is set in Robot(), after compiling). d rises from D0 at the surface to D1 at 12 mm: rubber stiffens. A crown
+# standing flat has two contact points, each with half of its stiffness. Check: python mk3/sim/model.py. IMPRATIO keeps friction
+# stiff beside this soft normal direction.
+FE_LOAD, FE_SINK, FE_LOSS = (130.0, 265.0), (3.4e-3, 5.8e-3), 0.5
+TYRE = dict(D0=0.0347, D1=0.0535, K=17600.0, B=60.0)
+IMPRATIO = 100
+
+
+def tyre_sink(load):
+    """Real compression of one crown (m) under a normal load (N)."""
+    p = math.log(FE_SINK[1] / FE_SINK[0]) / math.log(FE_LOAD[1] / FE_LOAD[0])
+    return FE_SINK[0] * (max(load, 0.0) / FE_LOAD[0]) ** p
+
+
 def load_masses(path=None):
     path = path or MASS_FILE
     if os.path.exists(path):
@@ -58,6 +74,13 @@ def wheel_mesh_vertices(side, n=128):
     return " ".join(f"{c * MM:.5f}" for p in v for c in p)
 
 
+def body_mesh_vertices():
+    """Outline of the stationary body between the wheels: round from 36 deg below the horizontal upwards, open and flat below."""
+    r = (S.BELT_R - 1) * MM
+    p = [(r * math.cos(a), r * math.sin(a)) for a in np.radians(np.arange(-36, 217, 6))] + [(x, S.BELLY_Z * MM) for x in (0.183, -0.183)]
+    return " ".join(f"{x:.5f} {y:.4f} {z:.5f}" for x, z in p for y in (-0.062, 0.062))
+
+
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
               pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0):
     """payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
@@ -85,7 +108,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
         base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
     tx, tz = L * math.cos(st), L * math.sin(st)
     lo, hi = 0.0, math.radians(S.STOW_DEG - S.MIN_DEG)
-    tyre = f'friction="{mu} 0.012 0.0006" condim="6" solref="0.010 0.9" solimp="0.9 0.96 0.004" priority="1"'
+    tyre = f'friction="{mu} 0.012 0.0006" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"'
     tipf = f'friction="{min(mu, 0.85)} 0.005 0.0001" condim="4" solref="0.006 1" priority="1"'
     pay = (f'<body name="payload" pos="0 0 0.24"><geom type="box" size="0.08 0.05 0.03" mass="{payload}" contype="0" conaffinity="0" '
            f'rgba="0.3 0.3 0.35 1"/></body>') if payload > 0 else ""
@@ -126,11 +149,12 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     return f"""
 <mujoco model="gyra_mk3">
   <compiler angle="radian" autolimits="true"/>
-  <option timestep="{timestep}" integrator="implicitfast" cone="elliptic" impratio="3" gravity="{gravity[0]:.5f} {gravity[1]:.5f} {gravity[2]:.5f}"/>
+  <option timestep="{timestep}" integrator="implicitfast" cone="elliptic" impratio="{IMPRATIO}" gravity="{gravity[0]:.5f} {gravity[1]:.5f} {gravity[2]:.5f}"/>
   <size memory="64M"/>
   <asset>
     <mesh name="wheelL" vertex="{wheel_mesh_vertices(1)}"/>
     <mesh name="wheelR" vertex="{wheel_mesh_vertices(-1)}"/>
+    <mesh name="body" vertex="{body_mesh_vertices()}"/>
     <texture name="grid" type="2d" builtin="checker" width="512" height="512" rgb1="0.36 0.38 0.40" rgb2="0.30 0.32 0.34"/>
     <material name="ground" texture="grid" texrepeat="60 60"/>
     {assets}
@@ -142,8 +166,8 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     <body name="base" pos="{pos[0]} {pos[1]} {pos[2]}">
       <freejoint name="root"/>
       {base_in}
-      <geom name="belly" type="box" pos="0 0 {(S.BELLY_Z / 2 - 30) * MM:.4f}" size="0.183 0.045 {(-S.BELLY_Z / 2 - 30) * MM:.4f}" rgba="0.75 0.77 0.8 1" friction="0.3"/>
-      <geom name="core" type="cylinder" zaxis="0 1 0" size="{(S.BELT_R - 1) * MM:.4f} 0.060" rgba="0.6 0.62 0.66 1" friction="0.3"/>
+      <geom name="belly" type="mesh" mesh="body" rgba="0.75 0.77 0.8 1" friction="0.3"/>
+      <geom name="core" type="cylinder" zaxis="0 1 0" size="0.18 0.034" rgba="0.6 0.62 0.66 1" friction="0.3"/>
       <site name="imu" pos="0 0 0"/>
       {pay}
       {visual}
@@ -196,6 +220,9 @@ class Robot:
         self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi")}
         self.aid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in ("wheelL", "wheelR", "armF", "armR")}
         self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR")}
+        for n in ("wheelL", "wheelR"):            # the tread's own stiffness, whatever the wheel weighs
+            A = m.body_invweight0[self.bid[n], 0]
+            m.geom_solref[self.gid[n]] = -TYRE["K"] * A, -TYRE["B"] * A
         self.mass = float(sum(m.body_mass[b] for b in self.bid.values())) + (
             float(m.body_mass[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload")]) if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload") >= 0 else 0.0)
         self.tau = np.zeros(4)

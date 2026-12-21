@@ -380,6 +380,12 @@ class Autonomy:
             return False
         stop = self._someone_on(e, al)
         if stop and not on and al < -0.45:
+            e.setdefault("wait", self.t)
+            if self.t - e["wait"] > 12.0:                            # they are staying: another way, or later again
+                self.field.blocked.append((float(e["p"][0]), float(e["p"][1]), 0.6, self.t + 20))
+                self.t_far = self.t_near = -9.0
+                self.edge = None
+                return False
             self._say("yield", "somebody is on the way over the edge: waiting", **info)
             self.edge_t = self.t
             self._out(0, 0, hold=True)

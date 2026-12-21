@@ -1,21 +1,27 @@
 """
 Hand calculations of the wheel module for iface.LOADS.   python3 mk3/cad/calc_wheel.py
 Prints case, part, value, allowable, safety factor; exits non-zero if a factor is below its minimum. fea_cases() hands the
-machined parts to fea.py. Units N, mm, MPa; moments N m where stated.
+machined parts to fea.py; the hemisphere is solved here with wheel_fe.py. Units N, mm, MPa; moments N m where stated.
+Beside the load cases: 1500 N on any point of the outline, and a drop of 0.3 m on any point (nothing of metal may yield: factor 1).
 """
 import functools
 import sys
 
+import numpy as np
+from scipy.integrate import solve_ivp
+
 import iface as I
 import wheel as W
+import wheel_fe
 from base import *
 
 G, MU = 9.81, 0.15
-SY = dict(al=276.0, al7075=503.0, pc=62.0)
+SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=45.0)
 AS = {4: 8.78, 5: 14.2, 6: 20.1}                                    # stress areas
 PROOF = {"8.8": 580.0, "10.9": 830.0, "A2-70": 450.0}
 yw, R = S.WHEEL_Y, S.R
-yb = [W.Y_B1 + W.BRG["B"] / 2, W.Y_B2 + W.BRG["B"] / 2]             # bearing centres
+yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
+SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 ROWS = []
 
 
@@ -30,7 +36,7 @@ def preload(d, grade):
 
 # hub loads of each case: force on the wheel (Fx, Fy, Fz) and moment (Mx, Mz) at (0, WHEEL_Y, 0); left wheel, outside = +y
 F1, F2, F3 = I.LOADS["LC1 drop, one wheel, 3 g"]["F"], I.LOADS["LC2 kerb strike"]["F"], I.LOADS["LC3 side load"]["F"]
-T_PEAK, F_FALL = I.LOADS["LC4 drive torque"]["T"], I.LOADS["LC6 fall on the dome"]["F"]
+T_PEAK, F_FALL = I.LOADS["LC4 drive torque"]["T"], I.LOADS["LC6 fall on the side"]["F"]
 T_RATED = S.RS04["T_rated"]
 HUB = {"1 g, one wheel": ((0, 0, I.M_ROBOT * G), (0, 0)), "LC1": (F1, (0, 0)), "LC2": (F2, (0, 0)),
        "LC3 out": ((0, F3[1], F3[2]), (R * F3[1], 0)), "LC3 in": ((0, -F3[1], F3[2]), (-R * F3[1], 0)), "LC6": ((0, -F_FALL, 0), (0, 0))}
@@ -61,16 +67,16 @@ def core():
         for k, r in enumerate((r1, r2)):
             if math.hypot(*r) + abs(A) < 1:
                 continue
-            Fr, Fa = math.hypot(*r), abs(A) if (A <= 0) == (k == 0) else 0.0     # inward thrust: inner bearing, outward: outer
+            Fr, Fa = SHARE[k] * math.hypot(*r), SHARE[k] * abs(A) if (A <= 0) == (k == 0) else 0.0     # inward thrust: inner pair, outward: outer bearing
             P1.append((c, k, Fr, Fa))
             if Fr + Fa > 1:
-                row(c, f"bearing {k}", "static load P0", max(Fr, 0.6 * Fr + 0.5 * Fa), C0, "N")
+                row(c, ("inner bearings", "outer bearing")[k], "static load P0", max(Fr, 0.6 * Fr + 0.5 * Fa), C0, "N")
     # life at 2 m/s: 80 % straight with half the robot, 15 % on one wheel, 5 % at the side load
     n = 2.0 / (2 * math.pi * R / 1e3) * 60
     for k in (0, 1):
         Q = {c: max(Fr, 0.56 * Fr + 1.6 * Fa) * 1.5 for c, kk, Fr, Fa in P1 if kk == k}    # 1.5: shocks
         P = (0.8 * (Q["1 g, one wheel"] / 2) ** 3 + 0.15 * Q["1 g, one wheel"] ** 3 + 0.05 * max(Q["LC3 out"], Q["LC3 in"]) ** 3) ** (1 / 3)
-        row("2 m/s", f"bearing {k}", f"L10 at P = {P:.0f} N", (C / P) ** 3 * 1e6 / 60 / n, 5000.0, "h", 1.0, inverse=True)
+        row("2 m/s", ("inner bearings", "outer bearing")[k], f"L10 at P = {P:.0f} N", (C / P) ** 3 * 1e6 / 60 / n, 5000.0, "h", 1.0, inverse=True)
 
     D, d = W.BRG["d"], 2 * W.R_BORE
     Z = ring_I(D, d) / (D / 2)
@@ -116,6 +122,158 @@ def core():
     return dict(windup=math.degrees(T_PEAK * 1e3 * a / (26.9e3 * J)), GJ=26.9e3 * J / a / 1e3)
 
 
+# ------------------------------------------------------------------------------------------------ hemisphere
+def normal(y):
+    """Inward unit vector (radial, axial) at |y| on the outline."""
+    if y < W.Y_STEP:
+        return -1.0, 0.0
+    return -math.sqrt(1 - (y / W.RS) ** 2), -y / W.RS
+
+
+POINTS = (90.0, 107.5, 130.0, 155.0, 170.0, 217.0, 250.0, 262.0)     # |y| of contact, crown to white ring
+
+
+@functools.lru_cache
+def hemi():
+    return wheel_fe.Hemisphere(W)
+
+
+def pads(y):
+    """Force of the tread on the ground at a deflection: crown cells (then solid), side blocks on a sphere (Winkler, E/h x 60 % contact)."""
+    if y < W.Y_STEP:
+        d, F = zip(*W.CROWN_F, (8.0, 500), (10.0, 900), (11.0, 1500), (12.0, 3500), (13.0, 12000))
+        return lambda x: float(np.interp(x, d, F))
+    c = math.pi * W.RO * W.E_TPU * .6 * 1.6 / 6.5
+    return lambda x: c * max(x, 0.0) ** 2 if x < 2.5 else c * (6.25 + 5 * (x - 2.5))
+
+
+def impact(y, give, h):
+    """Drop from h (m): ground, tread, rim (3.9 kg), wheel (give, mm/N), robot, far wheel; returns the largest force in disc and star (N) and in the
+    tread. Flat on both crowns each wheel stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all."""
+    flat = y < W.Y_STEP
+    m1, m2, m3 = np.array([3.9, I.M_ROBOT / 2 - 3.9, 1e-3] if flat else [3.9, I.M_ROBOT - 9.4, 5.5]) * 1e-3          # t, N, mm, s
+    v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / 4000.0), pads(y), 0.05                            # 4000 N/mm: snout, bearings, plates
+    c, cf = 2 * z * math.sqrt(k * m2), 2 * z * math.sqrt(k * m3)
+    path = lambda q: k * (q[1] - q[0]) + c * (q[4] - q[3])
+
+    def f(t, q):
+        a, b = path(q), k * (q[2] - q[1]) + cf * (q[5] - q[4])
+        return [*q[3:], (a - pad(q[0])) / m1, (b - a) / m2, -b / m3]
+    q = solve_ivp(f, (0, .035), [0, 0, 0, v, v, v], max_step=5e-5, rtol=1e-6).y
+    return max(path(q[:, i]) for i in range(q.shape[1])), max(pad(x) for x in q[0])
+
+
+RIM_K = ((W.R_DISC - W.R_IN) / (W.R_DISC - W.R_IN + 4.0)) ** 2 * 1.1                                         # the rim is 4 mm deeper between the straps than in the model
+
+
+def hemisphere():
+    H, w3, w4 = hemi(), W.W_STAR * W.T_AL, W.W_ST * W.T_DISC
+    p5, rad = preload(5, "10.9"), lambda e: abs((e[:, 0] * np.cos(np.radians(36.0 * np.arange(10)))).sum())
+    cases = [("LC1", 90.0, (-F1[2], 0.0), 0.0), ("LC2", 90.0, (F2[0], 0.0), 18.0), ("LC3 in", 90.0, (-F3[2], -F3[1]), 0.0), ("LC3 out", 90.0, (-F3[2], F3[1]), 0.0)]
+    cases += [(f"1500 N |y| {y:.0f}", y, tuple(F_FALL * c for c in normal(y)), off) for y in POINTS for off in (0.0, 18.0)]
+    worst, soft, drop = {}, 1e9, {}
+
+    def note(what, val, allow, case, unit="MPa", need=1.5, part="hemisphere", inverse=False):
+        sf = val / allow if inverse else allow / max(val, 1e-9)
+        if (part, what) not in worst or sf < worst[part, what][0]:
+            worst[part, what] = (sf, case, val, allow, unit, need, inverse)
+    for case, y, F, off in cases:
+        o = H.load(y, F, off, crown=y < W.Y_STEP)
+        m = H.m
+        v = np.array([m.stress(a) for a in (0.0, .1, .2, math.radians(18.0), math.radians(36.0))]).max(0)
+        note("printed shell, von Mises", v[m.reg == 0].max(), SY["pa12"], case)
+        note("edge ring", v[m.reg == 1].max(), SY["al"], case)
+        note("rim of the disc", v[m.reg == 2].max() * RIM_K, SY["al7075"], case)
+        note("white ring", v[m.reg == 4].max(), SY["pa12"], case)
+        for n, A in (("disc", w4), ("star", w3)):
+            note(f"{n} straps, axial + bending", o[n]["sigma"].max(), SY["al7075"], case)
+            note(f"{n} straps, buckling against the web", o[n]["buckling"], 1.0, case, "-", 2.0, inverse=True)
+        note("pairs of straps, buckling", o["pair"], 1.0, case, "-", 2.0, inverse=True)
+        note("seam bond, all hoop stress in the lap", H.seam() / 4700.0, 3.7, case)                        # 3M: DP8910NS on nylon 6, 24 h
+        note("star feet bonded to the rim (screws not counted)", o["star"]["N"].max() / 552.0, 5.0, case)
+        note("star on hub: slip, 6 x M5 10.9", rad(o["ends"][1]), 6 * p5 * MU * 2, case, "N")
+        note("disc on hub: slip, 5 x M5 10.9", rad(o["ends"][0]), 5 * p5 * MU, case, "N", 1.0)             # beyond that its bore bears on the hub's pilot
+        # bowl: elastic, + rigid motion of the hub on the snout, + 0.05 mm slip and play at the disc's pilot
+        give = hub_tilt(-F[0], y)
+        lean = give + (0.05 if o["ends"] is not None else 0)
+        note("gap to the bowl's equipment, deflected, less hub and slip", H.gap(I.POD_R1) - lean, I.BOWL_GAP, case, "mm", 1.0, inverse=True)
+        if case.startswith("1500"):
+            soft = min(soft, F_FALL / o["give"])
+            note("stiffness at the contact", F_FALL / o["give"], 100.0, case, "N/mm", 1.0, inverse=True)
+            P, Pt = impact(y, o["give"] / F_FALL, 0.3)
+            f = P / F_FALL
+            d = f"0.3 m |y| {y:.0f}"
+            drop[y, off] = (P, f, v, o)
+            for n in ("disc", "star"):
+                note(f"{n} straps, axial + bending", o[n]["sigma"].max() * f, SY["al7075"], d, need=1.0, part="drop 0.3 m")
+                note(f"{n} straps, buckling against the web", o[n]["buckling"] / f, 1.0, d, "-", 1.0, "drop 0.3 m", True)
+            note("pairs of straps, buckling", o["pair"] / f, 1.0, d, "-", 1.0, "drop 0.3 m", True)
+            note("rim of the disc", v[m.reg == 2].max() * RIM_K * f, SY["al7075"], d, need=1.0, part="drop 0.3 m")
+            Fr, Fa = -P * normal(y)[0], -P * normal(y)[1]
+            lever = 0.0 if y > W.Y_STEP else yw                                                          # where the force line meets the axle
+            r2 = Fr * (lever - yb[0]) / (yb[1] - yb[0])
+            r1 = Fr - r2
+            for k, r in enumerate((abs(r1), abs(r2))):
+                a_ = SHARE[k] * Fa if k == 0 else 0.0
+                note(("inner bearings", "outer bearing")[k] + ", static load", max(SHARE[k] * r, .6 * SHARE[k] * r + .5 * a_), W.BRG["C0"], d, "N", 1.0, "drop 0.3 m")
+            M = lambda yy: abs(Fr * (yy - lever))
+            D_, d_ = W.BRG["d"], 2 * W.R_BORE
+            note("snout, seat root, Kt 2.2", M(W.Y_SH) / (ring_I(D_, d_) / (D_ / 2)) * 2.2 + Fa / (math.pi / 4 * (D_ ** 2 - d_ ** 2)), SY["al7075"], d, need=1.0, part="drop 0.3 m")
+            t, q = max(2 * M(I.PL_OUT) / (5 * 53.0) - Fa / 5, 0), max(Fr - MU * Fa, 0) / 5
+            note("5 snout screws M4 8.8, tension and shear", math.sqrt((t / AS[4]) ** 2 + 3 * (q / AS[4]) ** 2), 640.0, d, need=1.0, part="drop 0.3 m")
+            Q = rad(o["ends"][1]) * f
+            note("hub tube between disc and star, shear", 2 * Q / (math.pi * (36.7 ** 2 - 34.2 ** 2)) * math.sqrt(3), SY["al7075"], d, need=1.0, part="drop 0.3 m")
+            note("star on the shaft's pilot, bearing", max(Q - 12 * p5 * MU, 0) / (2 * 36.0 * W.SPIG), 1.5 * SY["al7075"], d, need=1.0, part="drop 0.3 m")
+    for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
+        row(case, part, what, val, allow, unit, need, inv)
+    # torque: strap ends in the plane of the disc, seat of the crown pad
+    row("LC4", "disc straps", "in-plane bending at the hub", .632 * T_PEAK * 1e3 / 10 * .7 / (W.T_DISC * W.W_ST ** 2 / 6), SY["al7075"])
+    N, d, F = I.M_ROBOT * G / 2, *map(np.array, zip(*W.CROWN_F))
+    row("half the robot", "crown pads", "deflection (3 ... 5 mm wanted)", float(np.interp(N, F, d)), 5.0, "mm", 1.0)
+    row("265 N", "crown pads", "deflection", float(np.interp(265.0, F, d)), 8.0, "mm", 1.3)
+    e = .084 * float(np.interp(N, F, d)) / 6.0
+    row("1e6 loads", "crown pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.1f} % strain (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 50.0, "J/m2", 1.5)    # threshold of rubber, assumed for TPU
+    # what goes first when it falls from higher: the printed shell's skin (local), then metal
+    h1 = {}
+    for (y, off), (P, f, v, o) in drop.items():
+        m = {"shell skin dents (local yield)": np.percentile(v[H.m.reg == 0], 99.5) / SY["pa12"], "disc straps": o["disc"]["sigma"].max() / SY["al7075"], "star straps": o["star"]["sigma"].max() / SY["al7075"], "rim": v[H.m.reg == 2].max() * RIM_K / SY["al7075"]}
+        for n, u in m.items():
+            h1[n] = min(h1.get(n, (9, 0)), (.3 / (u * f) ** 2, y))                                   # force goes with the root of the height
+    return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}
+
+
+def hub_tilt(Fr, y):
+    """Radial motion (mm) of the shell's free edge from the bending of the snout, clearance (0.02 mm) and elasticity of the bearings."""
+    if abs(Fr) < 1:
+        return 0.0
+    lever = 0.0 if y > W.Y_STEP else yw
+    r2 = Fr * (lever - yb[0]) / (yb[1] - yb[0])
+    r1, EI, s = Fr - r2, 71.7e3 * ring_I(W.BRG["d"], 2 * W.R_BORE), np.linspace(I.PL_OUT + W.FL_T, yb[1], 200)
+    M = r1 * np.clip(yb[0] - s, 0, None) + r2 * (yb[1] - s)
+    ds = s[1] - s[0]
+    th = np.cumsum(M) * ds / EI
+    w = np.cumsum(th) * ds
+    a, b = np.interp(yb[0], s, w) + r1 / 2 / 1.5e5, w[-1] + r2 / 1.0e5                                      # 100 ... 150 N/um per bearing
+    return abs(a + (b - a) / (yb[1] - yb[0]) * (W.Y_E - yb[0])) + 0.02
+
+
+def pole(to=None):
+    """Load on the middle of the cap. The foam is crushed from outside by the ground and from inside by hub and straps. At LC6 or at the crush `to`: N, mm, J."""
+    eps, sig = (0, .03, .25, .5, .75, .85), (0, .06, .10, .162, .31, .8)                                   # JSP ARPRO 20 g/l
+    t = W.RO - W.T_CAP - (W.Y_HUB + W.T_AL + W.SH_FO)
+    base = math.pi * 46.0 ** 2 + 10 * W.W_STAR * (130.0 - 46.0)
+    r = np.linspace(0, 130.0, 200)
+    x = np.linspace(0, 46.0, 400)
+    outer = np.array([(np.interp(np.clip((d - r * r / 2 / W.RO) / (.6 * t), 0, .85), eps, sig) * 2 * math.pi * r).sum() * (r[1] - r[0]) for d in x])
+    inner = np.array([np.interp(d / (.4 * t), eps, sig) * base for d in x])
+    F = np.linspace(0, min(outer[-1], inner[-1]), 400)
+    d = np.interp(F, outer, x) + np.interp(F, inner, x)
+    E = np.concatenate([[0], np.cumsum((F[1:] + F[:-1]) / 2 * np.diff(d))]) / 1e3
+    if to is None:
+        return F_FALL, float(np.interp(F_FALL, F, d)), float(np.interp(F_FALL, F, E))
+    return float(np.interp(to, d, F)), to, float(np.interp(to, d, E))
+
+
 # ------------------------------------------------------------------------------------------------ finite elements
 @functools.lru_cache
 def shapes():
@@ -149,18 +307,31 @@ def fea_cases():
     return out
 
 
-import numpy as np  # noqa: E402
-
-
 def main():
     x = core()
-    print(f"{'case':16s}{'part':20s}{'quantity':64s}{'value':>10s}{'allowable':>11s} unit    SF")
+    soft, h1, P = hemisphere()
+    F6, d6, _ = pole()
+    lip = W.RO * (1 - math.cos(math.radians(W.B_CAP)))
+    row("LC6", "plug and cap", "crush at the pole (the ground reaches the white ring)", d6, lip, "mm")
+    # 0.3 m on the pole: the foam until the ground is flat on the white ring, then the whole ring of shell and straps
+    F3m, _, E3m = pole(to=lip)
+    H = hemi()
+    o = H.load(264.0, (0.0, -1000.0), ring=True)
+    left = max(I.M_ROBOT * G * 0.3 - E3m, 0.0)
+    Fl = math.sqrt(2e3 * left * 1000.0 / o["give"])
+    v = H.m.stress(0.0) * Fl / 1e3
+    row("0.3 m on the pole", "shell", f"foam {E3m:.0f} J, white ring {left:.0f} J at {Fl / 1e3:.1f} kN: skin", np.percentile(v[H.m.reg == 0], 99.5), SY["pa12"], need=1.0)
+    row("0.3 m on the pole", "star and disc", "straps, axial + bending", max(o[n]["sigma"].max() for n in ("disc", "star")) * Fl / 1e3, SY["al7075"], need=1.0)
+    row("0.3 m on the pole", "inner bearings", "thrust, static", .5 * SHARE[0] * (F3m + Fl), W.BRG["C0"], "N", 1.0)
+    print(f"{'case':18s}{'part':18s}{'quantity':64s}{'value':>10s}{'allowable':>11s} unit    SF")
     bad = 0
     for c, p, q, v, a, u, sf, need in ROWS:
         ok = sf >= need
         bad += not ok
-        print(f"{c:16s}{p:20s}{q:64s}{v:10.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
+        print(f"{c:18s}{p:18s}{q:64s}{v:10.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
     print(f"drive shaft: wind-up {x['windup']:.2f} deg at {T_PEAK:.0f} N m, {x['GJ']:.0f} N m/rad")
+    print("largest force through disc and star, 0.3 m: " + ", ".join(f"|y| {y:.0f}: {v / 1e3:.1f} kN" for y, v in P.items()))
+    print("first yield, drop height by simple scaling: " + ", ".join(f"{n} {h * 100:.0f} cm at |y| {y:.0f}" for n, (h, y) in sorted(h1.items(), key=lambda q: q[1][0])))
     print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:4]))
     return bad
 

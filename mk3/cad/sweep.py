@@ -1,16 +1,18 @@
 """
-Moving clearance of the arms: proof, not sampling, that nothing comes closer than NEED = 1 mm anywhere in the motion.
+Moving clearance: proof, not sampling, that nothing comes closer than NEED = 1 mm to anything it moves against.
 
-    python mk3/cad/sweep.py [module ...]        # default: every module that exists; exits non-zero on a violation
+    python mk3/cad/sweep.py [module ...]        # default: every module that exists; exits non-zero on a violation; mk3/out/clearance.json
 
  1. each arm with its tip against every stationary part (bodies base, mast: LiDAR down) and against the wheels, over the whole
     travel including the over-travel into the rubber stops
- 2. arm against arm along the unfolding path, with a tracking error of +-BAND deg on each arm
- 3. which joint positions are safe at all: with the rear arm stowed the front one may go anywhere; with both below SAFE_DEG no rule is needed
+ 2. arm against arm along the unfolding path, with a tracking error of +-BAND deg on each arm; and which joint positions need no rule:
+    with the rear arm stowed the front one may go anywhere below its lead, and both may go anywhere below SAFE_DEG
+ 3. the turning wheels against everything stationary (turned parts that share a bearing: table FIT)
+ 4. the mast over its stroke against the body, and against both arms anywhere below SAFE_DEG
 
-Method: at the middle of an angle interval the distance d between the two surfaces is computed; no point of the arm part moves further
-than rho * half width inside the interval (rho: its largest distance from the pivot), so d - rho * h is a lower bound for all of it.
-Intervals (boxes for two arms) are split until that bound is at least NEED everywhere. Pairs whose (radius about the pivot, y)
+Method: at the middle of an interval the distance d between the two surfaces is computed; no point of the moving part goes further than
+rho * half width inside the interval (rho: its largest distance from the pivot; 1 for a slide), so d - rho * h is a lower bound for all of it.
+Intervals (boxes for two motions) are split until that bound is at least NEED everywhere. Pairs whose (radius about the axis, y)
 regions are already apart need no angles. Surfaces are triangulated to TOL; twice that is subtracted. What turns freely (tip wheels,
 robot wheels) is replaced by its envelope of revolution, so its own angle does not matter. The mast must be down while an arm passes above it.
 """
@@ -25,11 +27,14 @@ import arm as A
 import iface as I
 from assemble import MODULES, build
 from base import *
+from checks import allowed
 from sequence import bvh, mesh
 
 NEED, TOL = 1.0, 0.03
+CLEAR = 3.0                                              # pairs further apart than this are not listed
 OVER = {1: 0.7, -1: 1.3}                                # deg into the rubber at 120 N m: calc_arm.py gives 0.5 and 1.0; the rest is the structure
 LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
+DEG = math.pi / 180
 STAND = {1: -math.degrees(math.asin((S.R - S.TIP_R) / S.ARM_L)), -1: -math.degrees(math.asin((S.R - A.OMNI["R"]) / S.ARM_L))}       # tips on level ground
 LO, HI = A.STOP_Q[-1] - OVER[-1], A.STOP_Q[1] + OVER[1]
 
@@ -46,8 +51,8 @@ def unfold(u, end=(STAND[1], STAND[-1])):
 def rings(V_, F, c, dy=0.5, solid_core=False):
     """Envelope of revolution about the axis parallel to y through c: closed rings, stacked in y, that contain the surface."""
     r = np.hypot(V_[:, 0] - c[0], V_[:, 2] - c[2])
-    k0 = np.floor(V_[:, 1][F].min(1) / dy + 1e-6).astype(int)
-    k1 = np.maximum(k0, np.floor(V_[:, 1][F].max(1) / dy - 1e-6).astype(int))
+    k0 = np.floor(V_[:, 1][F].min(1) / dy + 1e-3).astype(int)
+    k1 = np.maximum(k0, np.floor(V_[:, 1][F].max(1) / dy - 1e-3).astype(int))
     r0, r1 = tri_rmin(V_, F, c), r[F].max(1)
     o = np.argsort(r0)
     k0, k1, r0, r1 = k0[o], k1[o], r0[o], r1[o]
@@ -150,43 +155,51 @@ def dist(a, Ta, b, Tb=None):
     return max(d, 0.0) - 2 * TOL
 
 
+# Pairs that one bearing or guide holds in line: they may run closer than NEED, but not closer than this (mm; None: sliding surfaces)
+FIT = {("shaft", "snout"): 0.4, ("shaft", "drive"): 0.4, ("hub", "snout"): 0.4, ("bearing", "circlip"): 0.4,
+       ("rod", "bushing"): None, ("rod", "guide_block"): 0.3, ("rack", "guide_block"): 0.4, ("rack", "bushing"): 0.4}
 FREE = ("skate_", "omni_", "tip_end_screw")                         # turns on the tip axle
 
 
 def bodies(mods):
+    """-> arms {side: [Body]}, stationary parts, wheel parts as envelopes (those that reach |y| < 75, where the arms end), {side: [(name, V, F)] of the whole wheels},
+    mast, links."""
     parts, joints, links = build(mods, verbose=False)
-    arm, base = {1: [], -1: []}, []
+    rotor = {}                                                     # rings of bought parts that move with the other side: not an obstacle
+    for sd in (1, -1):
+        x, y = sd * S.PIVOT_X, sd * I.ARM_O
+        rotor[f"arm_act_{A.TAG[sd]}"] = cyl(25.95, (x, y + sd * 15, 0), (x, y + sd * 40, 0))
+        rotor["drive_L" if sd > 0 else "drive_R"] = cyl(25.95, (0, sd * (I.DRIVE_O + 15), 0), (0, sd * (I.DRIVE_O + 40), 0))
+    for p in parts:
+        if p.name.startswith("bearing") and p.body in ("wheelL", "wheelR"):                    # its inner ring stands still
+            rotor[p.name] = cyl(28.15, (0, -300, 0), (0, 300, 0))
+    M = {p.name: mesh(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape, TOL, 0.3) for p in parts}
+    arm, base, near_w, wheel, mast = {1: [], -1: []}, [], [], {1: [], -1: []}, []
     for sd, t in A.TAG.items():
         c = A.pt(A.at(sd), (S.ARM_L, 0, 0)).toTuple()
         W = {"outer": [], "inner": []}
         for p in parts:
             if p.body in (f"arm{t}", f"tip{t}"):
-                m = mesh(p.shape, TOL, 0.3)
+                m = M[p.name]
                 if p.name.startswith(FREE):
                     W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
                 else:
                     arm[sd].append(Body(p.name, *m))
-        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m), c, solid_core=True)) for k, m in W.items()]
+        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m), c, solid_core=True)) for k, m in W.items() if m]
     for p in parts:
+        V_, F = M[p.name]
         if p.body in ("base", "mast"):
-            sh = p.shape
-            for sd, t in A.TAG.items():
-                if p.name == f"arm_act_{t}":                       # its output disc turns with the arm: not an obstacle
-                    y0 = sd * (I.ARM_O + 15)
-                    sh = sh.cut(cyl(25.95, (sd * S.PIVOT_X, y0, 0), (sd * S.PIVOT_X, sd * 40, 0)))
-            base.append(Body(p.name, *mesh(sh, TOL, 0.3)))
+            (mast if p.body == "mast" else base).append(Body(p.name, V_, F))
         elif p.body in ("wheelL", "wheelR"):
-            b = p.shape.BoundingBox()
-            if min(abs(b.ymin), abs(b.ymax)) < 75 or b.ymin * b.ymax < 0:
-                s_ = p.shape.intersect(box(-400, 400, -75, 75, -400, 400))           # the arms end at |y| 70
-                if s_.Volume() > 1e-3:
-                    base.append(Body(p.name, *rings(*mesh(s_, TOL, 0.3), (0, 0, 0))))
-    return arm, base, links
+            wheel[1 if p.body == "wheelL" else -1].append((p.name, V_, F))
+            F = F[np.abs(V_[:, 1][F]).min(1) < 75]
+            if len(F):
+                near_w.append(Body(p.name, *rings(V_, F, (0, 0, 0))))
+    return arm, base, near_w, wheel, mast, allowed(joints, links) | {frozenset((j.name, m)) for j in joints for m in j.info["members"]}
 
 
-def by_design(links):
-    """Pairs that touch on purpose: declared links, the tube on its rubber stops, the detent balls behind their pins."""
-    ok = {frozenset(l[:2]) for l in links}
+def by_design(ok):
+    """Pairs that touch on purpose: joints, declared links, the tube on its rubber stops, the detent balls behind their pins."""
     for t in "FR":
         for k in (0, 1):
             ok |= {frozenset((f"arm_{p}_{t}", f"arm_stop_cup_{t}{k}")) for p in ("tube", "hub")}              # hub: its plug, inside the tube
@@ -196,7 +209,7 @@ def by_design(links):
 
 # ------------------------------------------------------------------------------------------------ branch and bound
 def minimum(f, box_, rho, budget=20000):
-    """Distance f(*angles) over a box of joint angles (deg); it changes by at most rho_i per rad of angle i.
+    """Distance f(*x) over a box of motions x (deg, mm); it changes by at most rho_i per unit of x_i.
     Proves f >= NEED -> (smallest value met, where, evaluations, True), or stops at a violation (or at the budget) -> (..., False)."""
     best, at_, n, st = 1e9, None, 0, [box_]
     while st:
@@ -208,7 +221,7 @@ def minimum(f, box_, rho, budget=20000):
             best, at_ = d, q
         if best < NEED or n > budget:
             return best, at_, n, False
-        w = [r * math.radians(h - l) / 2 for r, (l, h) in zip(rho, b)]
+        w = [r * (h - l) / 2 for r, (l, h) in zip(rho, b)]
         if d - sum(w) >= NEED:
             continue
         i = int(np.argmax(w))
@@ -232,7 +245,7 @@ def against_body(arm, base, ok):
                     apart = min(apart, [g, f"{a.name} / {b.name}"])
                     continue
                 f = lambda q, a=a, b=b, sd=sd: dist(a, spin(sd, q), b)
-                r = minimum(f, [(LO, HI)], [ra[3]])
+                r = minimum(f, [(LO, HI)], [ra[3] * DEG])
                 out.append((r[0], a.name, b.name, r[1], r[3], f, ra[3]))
     out.sort(key=lambda r: r[0])
     for k, r in enumerate(out[:8]):                                          # proven already; how close do the closest really come?
@@ -269,41 +282,123 @@ def arm_arm(arm, where, box_, slope):
                 out.append((max(a0.y[0] - b0.y[1], b0.y[0] - a0.y[1]) - 2 * TOL, a0.name, b0.name, [], True))
                 continue
             ra, rb = a.region((S.PIVOT_X, 0, 0))[3], b.region((-S.PIVOT_X, 0, 0))[3]
-            d, at_, _, good = minimum(lambda *x: dist(a, spin(1, where(*x)[0]), b, spin(-1, where(*x)[1])), box_, [ra * u + rb * v for u, v in zip(*slope)])
+            d, at_, _, good = minimum(lambda *x: dist(a, spin(1, where(*x)[0]), b, spin(-1, where(*x)[1])), box_, [(ra * u + rb * v) * DEG for u, v in zip(*slope)])
             out.append((d, a.name, b.name, where(*at_), good))
     return sorted(out, key=lambda r: r[0])
 
 
-def show(rows, n=8):
+def wheels(wheel, base, ok):
+    """Whole wheels, as envelopes of revolution about the axle, against the stationary parts: one distance per pair settles every angle."""
+    out, O, seen = [], (0, 0, 0), {}
+    R = [(b, b.region(O)) for b in base]
+    for sd in (1, -1):
+        for name, V_, F in wheel[sd]:
+            w = Body(name, V_, F)
+            rw = w.region(O)
+            key = (sd, *(np.round(q, 1).tobytes() for q in rw[:3]))
+            mates = frozenset(next(iter(p - {name})) for p in ok if name in p and len(p) == 2)
+            if mates & {b.name for b in base} == seen.get(key):          # one of several equal parts around the axle
+                continue
+            seen[key] = mates & {b.name for b in base}
+            env = None
+            for b, rb in R:
+                if b.name in mates or rw[0][0] - rb[0][-1] > CLEAR or rb[0][0] - rw[0][-1] > CLEAR or w.y[0] - b.y[1] > CLEAR or b.y[0] - w.y[1] > CLEAR:
+                    continue
+                d = gap(rw, rb)
+                if d < CLEAR:
+                    env = env or Body(name, *rings(V_, F, O))
+                    d = dist(env, fcl.Transform(), b)
+                    if d < NEED:
+                        d = dist(Body(name, *rings(V_, F, O, 0.05)), fcl.Transform(), b)
+                out.append((d, name, b.name, [], d >= NEED))
+    return sorted(out, key=lambda r: r[0])
+
+
+def fits(rows):
+    """Takes the pairs of FIT out of a result -> (the rest, [(d, a, b, x, good, need)])."""
+    rest, fit = [], []
+    for r in rows:
+        k = next((k for k in FIT if r[1].startswith(k[0]) and r[2].startswith(k[1])), None)
+        if k is None or r[0] >= NEED:
+            rest.append(r)
+        else:
+            fit.append((*r[:4], FIT[k] is None or r[0] >= FIT[k]))
+    return rest, fit
+
+
+def lift(h):
+    return fcl.Transform(np.array([0.0, 0.0, h]))
+
+
+def mast_body(mast, base, ok):
+    out = []
+    for a in mast:
+        for b in base:
+            if frozenset((a.name, b.name)) in ok or (np.r_[a.V.min(0) - b.V.max(0), b.V.min(0)[:2] - a.V.max(0)[:2]] > CLEAR).any() or b.V[:, 2].min() - a.V[:, 2].max() - S.MAST_TRAVEL > CLEAR:
+                continue
+            d, h, _, good = minimum(lambda h: dist(a, lift(h), b), [(0.0, S.MAST_TRAVEL)], [1.0])
+            out.append((d, a.name, b.name, h, good))
+    return sorted(out, key=lambda r: r[0])
+
+
+def mast_arms(mast, arm):
+    m, out = Body("mast", *merged([(a.V, a.F) for a in mast])), []
+    for sd in (1, -1):
+        a = Body(f"arm {A.TAG[sd]} with its tip", *merged([(q.V, q.F) for q in arm[sd]]))
+        d, x, _, good = minimum(lambda h, q: dist(m, lift(h), a, spin(sd, q)), [(0.0, S.MAST_TRAVEL), (LO, SAFE_DEG)], [1.0, a.region((sd * S.PIVOT_X, 0, 0))[3] * DEG])
+        out.append((d, m.name, a.name, x, good))
+    return sorted(out, key=lambda r: r[0])
+
+
+def show(rows, n=8, u="deg"):
     for r in rows[:n]:
-        print(f"   {r[0]:6.2f} mm {r[1]:24s} {r[2]:24s}" + (" at " + ", ".join(f"{q:.1f}" for q in r[3]) + " deg" if r[3] else " in y, at any angle"))
+        print(f"   {r[0]:6.2f} mm {r[1]:24s} {r[2]:24s}" + (" at " + ", ".join(f"{q:.1f}" for q in r[3]) + f" {u}" if r[3] else " at any angle"))
 
 
 def main(mods):
     t = time.time()
-    arm, base, links = bodies(mods)
-    ok = by_design(links)
-    print(f"{len(arm[1])} + {len(arm[-1])} moving parts, {len(base)} stationary parts and wheel envelopes ({time.time() - t:.0f} s)", flush=True)
-    bad = 0
-    r, apart = against_body(arm, base, ok)
-    v = [x for x in r if not x[4]]
-    bad += len(v)
-    print(f"arms against body and wheels, {LO:.1f} ... {HI:.1f} deg: {len(r)} pairs, {len(v)} not proven >= {NEED} mm; pairs apart in (radius, y): >= {apart[0]:.2f} mm ({apart[1]}) ({time.time() - t:.0f} s)")
-    show(r, max(8, len(v)))
-    low, both = (S.MIN_DEG, S.MIN_DEG), ((1, 0), (0, 1))
-    lim = lambda v: max(LO, min(HI, v))
-    for what, where, bx, slope in ((f"unfolding path down to {S.MIN_DEG:.0f} deg, each arm +-{BAND:g} deg off it", lambda s, e, g: tuple(lim(q + d) for q, d in zip(path(s, low), (e, g))),
-                                    [(0.0, S.STOW_DEG - S.MIN_DEG + LEAD), (-BAND, BAND), (-BAND, BAND)], ((1, 1, 0), (1, 0, 1))),
-                                   (f"front arm anywhere below {S.STOW_DEG - LEAD + BAND:.1f} deg, rear arm stowed", lambda *q: q, [(LO, S.STOW_DEG - LEAD + BAND), (S.STOW_DEG - BAND, HI)], both),
-                                   (f"both arms anywhere below {SAFE_DEG:.0f} deg", lambda *q: q, [(LO, SAFE_DEG)] * 2, both)):
-        r = arm_arm(arm, where, bx, slope)
+    arm, base, near_w, wheel, mast, ok = bodies(mods)
+    ok = by_design(ok)
+    print(f"arms {len(arm[1])} + {len(arm[-1])} parts, wheels {len(wheel[1])} + {len(wheel[-1])}, mast {len(mast)}, stationary {len(base)} ({time.time() - t:.0f} s)", flush=True)
+    table, bad = [], 0
+
+    def report(what, r, n=6, u="deg"):
+        nonlocal bad
         v = [x for x in r if not x[4]]
         bad += len(v)
-        print(f"arm against arm, {what}: {len(r)} pairs, {len(v)} not proven >= {NEED} mm ({time.time() - t:.0f} s)", flush=True)
-        show(r, max(4, len(v)))
+        print(f"{what}: {len(r)} pairs searched, {len(v)} not proven ({time.time() - t:.0f} s)", flush=True)
+        show(r, max(n, len(v)), u)
+        table.append(dict(motion=what, pairs=len(r), violations=len(v), min_mm=round(r[0][0], 2) if r else None, between=list(r[0][1:3]) if r else None))
+
+    if arm[1]:
+        for what, st in ((f"arms {LO:.1f} ... {HI:.1f} deg against the body, mast down", base + mast), (f"arms {LO:.1f} ... {HI:.1f} deg against the wheels", near_w)):
+            r, apart = against_body(arm, st, ok)
+            report(what, r)
+            print(f"   all other pairs are apart in (radius, y) by at least {apart[0]:.2f} mm" + (f": {apart[1]}" if apart[1] else ""))
+        low, both = (S.MIN_DEG, S.MIN_DEG), ((1, 0), (0, 1))
+        lim = lambda v: max(LO, min(HI, v))
+        report(f"arm against arm, unfolding path down to {S.MIN_DEG:.0f} deg, each arm +-{BAND:g} deg off it",
+               arm_arm(arm, lambda s, e, g: tuple(lim(q + d) for q, d in zip(path(s, low), (e, g))), [(0.0, S.STOW_DEG - S.MIN_DEG + LEAD), (-BAND, BAND), (-BAND, BAND)], ((1, 1, 0), (1, 0, 1))), 2)
+        report(f"arm against arm, front anywhere below {S.STOW_DEG - LEAD + BAND:.1f} deg, rear stowed", arm_arm(arm, lambda *q: q, [(LO, S.STOW_DEG - LEAD + BAND), (S.STOW_DEG - BAND, HI)], both), 2)
+        report(f"arm against arm, both anywhere below {SAFE_DEG:.0f} deg", arm_arm(arm, lambda *q: q, [(LO, SAFE_DEG)] * 2, both), 2)
+    tight = []
+    if wheel[1]:
+        r, f = fits(wheels(wheel, base, ok))
+        tight += f
+        report("turning wheels against everything stationary", r, 12)
+    if mast:
+        r, f = fits(mast_body(mast, base, ok))
+        tight += f
+        report(f"mast 0 ... {S.MAST_TRAVEL:.0f} mm against the body", r, u="mm")
+        if arm[1]:
+            report(f"mast 0 ... {S.MAST_TRAVEL:.0f} mm against both arms anywhere below {SAFE_DEG:.0f} deg", mast_arms(mast, arm), u="mm, deg")
+    if tight:
+        report("running fits at the hub and the mast guide, against the smaller gaps of FIT", sorted(tight, key=lambda r: r[0]), 30, "mm")
     T = [(round(k / 20, 3), *(round(q, 2) for q in unfold(k / 20))) for k in range(21)]
     print("unfold(u): " + "  ".join(f"{u:g}: {a:.0f}/{b:.0f}" for u, a, b in T[::2]))
+    os.makedirs(OUT, exist_ok=True)
     json.dump(dict(lead_deg=LEAD, band_deg=BAND, stand_deg=[STAND[1], STAND[-1]], columns=["u", "front_deg", "rear_deg"], table=T), open(os.path.join(OUT, "unfold.json"), "w"), indent=1)
+    json.dump(dict(modules=list(mods), need_mm=NEED, rows=table), open(os.path.join(OUT, "clearance.json"), "w"), indent=1)
     print(f"{'PROVEN CLEAR' if not bad else f'{bad} VIOLATIONS'}, {time.time() - t:.0f} s")
     return bad
 

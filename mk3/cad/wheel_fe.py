@@ -1,8 +1,8 @@
 """
 Finite elements for the hemisphere: a body of revolution under loads that are not. The section (r, y) is meshed with 6-node triangles and the
 displacement round the axle is a Fourier series, so the thin 600 mm shell is solved in seconds with several elements through each box.
-    m = Section([(polygon, E, nu, coverage), ...], h); m.factor(fixed, nmax); m.solve(pick, (F_radial, F_axial), half_angle); m.disp(theta); m.stress(theta)
-coverage None: isotropic; a function of r: straps (radial and shear stiffness times coverage, next to nothing round the axle).
+    m = Section([(polygon, E, nu), ...], h); m.factor(fixed, nmax); m.solve(pick, (F_radial, F_axial), half_angle); m.disp(theta); m.stress(theta)
+Hemisphere puts the wheel together: that section plus the twenty straps as beams.
     python3 mk3/cad/wheel_fe.py      # validation: the pinched cylinder with diaphragms (MacNeal and Harder: 1.8248e-5)
 """
 import math
@@ -55,20 +55,15 @@ class Section:
         self.X, self.T = xyz.reshape(-1, 3)[used, :2], inv.reshape(-1, 6)
         c = self.X[self.T[:, :3]].mean(1)
         self.reg = np.full(len(T), -1)
-        self.D, self.cov = np.zeros((len(T), 6, 6)), np.ones(len(T))
-        for k, (P, E, nu, cover) in enumerate(regions):
+        self.D = np.zeros((len(T), 6, 6))
+        for k, (P, E, nu) in enumerate(regions):
             e = np.flatnonzero(shapely.contains_xy(P, c[:, 0], c[:, 1]))
             self.reg[e] = k
             G = E / 2 / (1 + nu)
-            if cover is None:
-                a = E / ((1 + nu) * (1 - 2 * nu))
-                D = np.diag([a * (1 - 2 * nu)] * 3 + [G] * 3)
-                D[:3, :3] += a * nu
-                self.D[e] = D
-            else:
-                f = self.cov[e] = np.minimum(1.0, cover(c[e, 0]))
-                for i, q in enumerate((E, E, .02 * E, G, .02 * G, .02 * G)):              # rr, yy, tt, ry, rt, yt
-                    self.D[e, i, i] = q * f
+            a = E / ((1 + nu) * (1 - 2 * nu))
+            D = np.diag([a * (1 - 2 * nu)] * 3 + [G] * 3)
+            D[:3, :3] += a * nu
+            self.D[e] = D
         assert (self.reg >= 0).all()
         dof = np.stack([3 * self.T, 3 * self.T + 1, 3 * self.T + 2], -1).reshape(len(T), 18)
         self.dof, self.I, self.J, self.q = dof, np.repeat(dof, 18, 1).ravel(), np.tile(dof, (1, 18)).ravel(), []
@@ -130,7 +125,7 @@ class Section:
         return np.stack([(self.U[:, 0::3] * c).sum(0), (self.U[:, 1::3] * c).sum(0), (self.U[:, 2::3] * s).sum(0)], 1)
 
     def stress(self, th):
-        """von Mises stress per element at theta (in straps: of the strap itself)."""
+        """von Mises stress per element at theta."""
         out = 0
         for q in range(3):
             e = 0
@@ -139,21 +134,14 @@ class Section:
                 b[:, [0, 1, 2, 3]] *= math.cos(n * th)
                 b[:, 4:] *= math.sin(n * th)
                 e = e + b
-            s = np.einsum("eij,ej->ei", self.D, e) / self.cov[:, None]
+            s = np.einsum("eij,ej->ei", self.D, e)
             out = np.maximum(out, np.sqrt(((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) / 2 + 3 * (s[:, 3:] ** 2).sum(1)))
         return out
 
-    def pull(self, k, th, r0, r1):
-        """Mean radial stress of region k between r0 and r1 at theta: the axial stress of its straps."""
-        c = self.X[self.T[:, :3], 0].mean(1)
-        e = np.flatnonzero((self.reg == k) & (c > r0) & (c < r1))
-        s = w = 0
-        for q in range(3):
-            v = self.q[q][3][e] / self.q[q][2][e]
-            for n in range(len(self.U)):
-                b = np.einsum("ej,ej->e", self.B(q, n)[e, 0], self.U[n][self.dof[e]]) * math.cos(n * th)
-                s, w = s + (b * self.D[e, 0, 0] / self.cov[e] * v).sum(), w + (v.sum() if n == 0 else 0)
-        return s / w
+    def hoop(self, th):
+        """Mean hoop stress per element at theta."""
+        e = sum(np.einsum("eij,ej->ei", self.B(q, n), self.U[n][self.dof])[:, :4] * math.cos(n * th) for q in range(3) for n in range(len(self.U))) / 3
+        return np.einsum("ej,ej->e", self.D[:, 2, :4], e)
 
 
 class Hemisphere:
@@ -167,8 +155,8 @@ class Hemisphere:
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         self.names = ("shell", "edge ring", "rim", "feet", "white ring", "cap")
-        self.m = m = Section([(q, E_shell, .39, None), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33, None), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33, None),
-                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33, None), (ring, E_shell, .39, None), (cap, 2350.0, .37, None)], h)
+        self.m = m = Section([(q, E_shell, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33),
+                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell, .39), (cap, 2350.0, .37)], h)
         X = m.X
         self.edge = e = np.flatnonzero((abs(X[:, 0] - W.R_IN) < 1e-6) & (X[:, 1] > W.Y_D - 1e-6) & (X[:, 1] < W.Y_D + t + 1e-6))
         m.factor(lambda r, y: r < -1, nmax, ((lambda r, y: (abs(r - W.R_IN) < 1e-6) & (y < W.Y_D + t + 1e-6)), 20.0))
@@ -200,11 +188,14 @@ class Hemisphere:
             out.append((name, Q, T, L, A, t, 4 * math.pi ** 2 * EI / L ** 2, EI))
         return out
 
-    def load(self, y, F, off=0.0, a=65.0, crown=False):
-        """Force F = (outward, along the axle) N at |y| on the outline, spread over a contact patch of radius a; returns the strap forces and stresses."""
+    def load(self, y, F, off=0.0, a=65.0, crown=False, ring=False):
+        """Force F = (outward, along the axle) N at |y| on the outline, spread over a contact patch of radius a; returns the strap forces and stresses.
+        crown: on the pads' seat; ring: all round the axle (F in total, axial)."""
         W, m = self.W, self.m
         if crown:
             m.solve(lambda r, v: (abs(r - W.SEAT) < .01) & (v > 75) & (v < 101.5), F, a / W.SEAT)
+        elif ring:
+            m.solve(lambda r, v: (abs(np.hypot(r, v) - W.RS) < .35) & (abs(v - y) < 3), F, math.pi)
         else:
             c = math.sqrt(1 - (y / W.RS) ** 2)
             m.solve(lambda r, v: (abs(np.hypot(r, v) - W.RS) < .35) & (abs(v - y) < a * c), F, a / (W.RS * c))
@@ -230,12 +221,31 @@ class Hemisphere:
             out[name] = dict(N=Nf, sigma=abs(Nf) / A + M * t / 2 / (EI / 69e3), buckling=2 * math.sqrt(120 * self.E / 1500.0 * EI) / max(1e-9, -Nf.min()))
         d = np.array(F) / math.hypot(*F)
         out["give"] = float((m.disp(0.0)[m.pk][:, :2] @ d).mean())
+        out["ends"] = [(u.reshape(10, 4) @ Q.T) for _, Q, *_ in S_]                                    # N, N, N, N mm on the rim end of each strap (r, y, t, rotation)
+        out["rim"] = u.reshape(10, 4)
         return out
+
+    def gap(self, limit):
+        """Smallest distance between the deformed inner surface and the bowl's stationary outline [(|y|, r)] for a solution of load()."""
+        W, X = self.W, self.m.X
+        pod = shapely.Polygon([(r, y) for y, r in limit] + [(0, limit[-1][0]), (0, limit[0][0])])
+        n = np.flatnonzero((X[:, 0] < W.R_E + .1) & (X[:, 1] < W.Y_D + .1))
+        out = 1e9
+        for th in np.linspace(0, math.pi, 49):
+            q = X[n] + self.m.disp(th)[n][:, :2]
+            out = min(out, float(shapely.distance(pod, shapely.points(q)).min()))
+        return out
+
+    def seam(self):
+        """Largest force per mm2 of bonded lap if a whole seam carried the hoop stress in its section, bending counted as if it were tension."""
+        m, e = self.m, np.flatnonzero(self.m.reg == 0)
+        a = shapely.area(shapely.polygons(m.X[m.T[e, :3]]))
+        return max(float((abs(m.hoop(t)[e]) * a).sum()) for t in np.linspace(0, math.pi, 37))
 
 
 if __name__ == "__main__":
     R, t, L = 300.0, 3.0, 300.0
-    m = Section([(shapely.box(R - t / 2, 0, R + t / 2, L), 3e6, .3, None)], 10.0)
+    m = Section([(shapely.box(R - t / 2, 0, R + t / 2, L), 3e6, .3)], 10.0)
     m.factor(lambda r, y: np.stack([y > L - 1e-6, y < 1e-6, y > L - 1e-6], 1), 80)
     m.solve(lambda r, y: y < 1e-6, (0.25, 0.0), 1e-4)
     m.U[1::2] = 0                                                  # two opposite loads, half the length: even harmonics, twice

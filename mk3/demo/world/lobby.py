@@ -1,5 +1,6 @@
 """The lit room behind the entrance: polished terrazzo, timber slats, desk, shelves with books, lift."""
 import math
+import os
 
 import bpy
 import numpy as np
@@ -31,6 +32,8 @@ pbr("oak", "acg/Wood049_1K", 1.1, val=0.95, sat=0.85, macro=0.05, tintk=0.12, sp
 pbr("oak_top", "acg/Wood049_1K", 1.6, val=0.82, sat=0.85, macro=0.05, rough=(0.2, 0.6), spec=0.5)
 plain("skirting", (0.16, 0.12, 0.085), 0.45, noise=0.08, scale=8)
 plain("felt", (0.045, 0.043, 0.040), 0.95, noise=0.05, scale=30)
+plain("black_wood", (0.022, 0.020, 0.018), 0.45, noise=0.05, scale=30)
+plain("mount", (0.74, 0.72, 0.68), 0.85)
 plain("poster_a", (0.045, 0.21, 0.24), 0.5)
 plain("poster_b", (0.60, 0.20, 0.050), 0.5)
 plain("screen", (0.010, 0.010, 0.011), 0.12)
@@ -62,6 +65,48 @@ def poster(F, a, z, w, h, title, sub, m, col="sign_white"):
     F.b.rev([(w * 0.17, 0.0), (w * 0.17, 0.0002), (0.0001, 0.0002)], m, 40, c=F.P(a + w * 0.1, z + h * 0.5, 0.002), R=np.stack([F.u, np.array([0, 0, 1.0]), F.n], 1))
     town.letters(F, title, a, z + h * 0.85, w * 0.13, 0.0017, col, 0.0004, "Poppins-Bold.ttf")
     town.letters(F, sub, a, z + h * 0.14, w * 0.062, 0.0017, col, 0.0004, "Poppins-Medium.ttf")
+
+
+def photo(name, az, el, fov, w=512, h=724):
+    """A framed photograph: a view into the sky scan (its houses and bridges are not used anywhere else)."""
+    p = os.path.join(bl.ASSETS, "derived", name + ".png")
+    if not os.path.exists(p):
+        im = bpy.data.images.load(os.path.join(bl.ASSETS, "hdri", "san_giuseppe_bridge_2k.hdr"))
+        W, H = im.size
+        a = np.empty(W * H * 4, np.float32)
+        im.pixels.foreach_get(a)
+        a = a.reshape(H, W, 4)[..., :3]
+        t = math.tan(math.radians(fov) / 2)
+        X, Y = np.meshgrid(np.linspace(-t, t, w) * w / h, np.linspace(-t, t, h))
+        ph = np.arctan2(X, 1.0) + math.radians(az)
+        th = np.arctan2(Y, np.hypot(X, 1.0)) + math.radians(el)
+        c = a[np.clip(((th / math.pi + 0.5) * H).astype(int), 0, H - 1), ((ph / (2 * math.pi) + 0.5) % 1.0 * W).astype(int)]
+        g = float(np.exp(np.log(c.mean(-1) + 1e-4).mean()))
+        c = c * 0.20 / g
+        c = np.clip(c / (1 + c * 0.8), 0, 1)
+        c = (0.75 * c + 0.25 * c.mean(-1, keepdims=True)) ** (1 / 2.2)
+        out = bpy.data.images.new(name, w, h)
+        out.pixels.foreach_set(np.concatenate([c, np.ones((h, w, 1))], -1).astype(np.float32).ravel())
+        out.filepath_raw, out.file_format = p, "PNG"
+        out.save()
+        bpy.data.images.remove(out)
+        bpy.data.images.remove(im)
+
+    def mat(m):
+        n = Nodes(m)
+        n.bsdf(n.img(p, n.uv(1.0)), 0.35, Specular_IOR_Level=0.3)
+    MATS[name] = mat
+
+
+def framed(F, a, z, name, w=0.52, h=0.735):
+    """Black wooden frame, white mount, photograph."""
+    e = 0.022
+    for q in ((a - w / 2, a + w / 2, z, z + e), (a - w / 2, a + w / 2, z + h - e, z + h), (a - w / 2, a - w / 2 + e, z + e, z + h - e), (a + w / 2 - e, a + w / 2, z + e, z + h - e)):
+        F.box(*q, 0.0006, 0.024, "black_wood", r=0.002)
+    F.quad(a - w / 2 + e, a + w / 2 - e, z + e, z + h - e, 0.010, "mount")
+    x, y = w / 2 - e - 0.055, 0.055 + e
+    P = [F.P(a - x, z + y, 0.0104), F.P(a + x, z + y, 0.0104), F.P(a + x, z + h - y, 0.0104), F.P(a - x, z + h - y, 0.0104)]
+    F.b.quad(P, name, [(0, 0), (1, 0), (1, 1), (0, 1)], uvoff=False)
 
 
 def build(coll):
@@ -193,13 +238,12 @@ def build(coll):
     poster(N, 1.25, z + 1.15, 0.60, 0.85, "LESEABEND", "Freitag 19 Uhr  Eintritt frei", "poster_a")
     poster(N, 2.05, z + 1.15, 0.60, 0.85, "KINDERBUCH", "Neue Bücher im Herbst", "poster_b")
     b.obj("posters", coll)
-    q = bl.gltf("hanging_picture_frame_01")
-    o = next(iter(q.values()))
-    v, _ = bl.arrays(o.data)
-    for i, x in enumerate((23.45, 24.35)):
-        k = bpy.data.objects.new(f"picture{i}", o.data)
-        k.location = (x, y1 - float(v[:, 1].max()) - 0.001, z + 1.62)
-        coll.objects.link(k)
+    for i, (x, az, el) in enumerate(((23.45, -60, 2), (24.35, 100, 3))):
+        photo(f"photo_{i}", az, el, 58)
+        b = MB(420 + i)
+        N.b = b
+        framed(N, x - x0, z + 1.20, f"photo_{i}")
+        b.obj(f"picture{i}", coll)
     q = bl.gltf("wall_clock")
     o = bl.join(list(q.values()), "wall_clock")
     v, _ = bl.arrays(o.data)

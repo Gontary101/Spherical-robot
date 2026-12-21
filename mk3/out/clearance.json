@@ -1,0 +1,18 @@
+{
+ "modules": [
+  "body"
+ ],
+ "need_mm": 1.0,
+ "rows": [
+  {
+   "motion": "mast 0 ... 120 mm against the body",
+   "pairs": 40,
+   "violations": 9,
+   "min_mm": -0.04,
+   "between": [
+    "rod_L",
+    "bushing_L1"
+   ]
+  }
+ ]
+}

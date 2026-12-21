@@ -251,7 +251,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
         g = np.random.default_rng(0).dirichlet((1, 1, 1), 400)
         p = np.einsum("kj,njc->nkc", g, T).reshape(-1, 3)
         z0 = L.PLANTER["h"] - 0.03 - (o.location.z - L.planter_z(i))
-        zs = np.arange(z0, 2.2, 0.15)
+        zs = np.arange(z0, 2.3, 0.25)
         c = np.zeros(2)
         for j, (a, b) in enumerate(zip(zs[:-1], zs[1:])):
             w = p[(p[:, 2] >= a) & (p[:, 2] <= b)]

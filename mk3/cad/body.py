@@ -642,11 +642,11 @@ def mast_box():
 def guide_block():
     z0, z1 = GUIDE
     x, z = PIN
-    s = box(-62, -35.5, -28, 28, z0, z1)
+    s = box(-62, -36.6, -28, 28, z0, z1)
     zb = z - 12.6
-    s = s.fuse(box(-36, 30.5, -30.8, 3.5, zb - 3.4, zb), box(-36, -23.6, -30.8, 3.5, zb - 3.4, z + 12.4), box(22.4, 30.5, -30.8, 3.5, zb - 3.4, z + 12.4))
+    s = s.fuse(box(-37, 30.5, -30.8, 3.5, zb - 3.4, zb), box(-37, -23.6, -30.8, 3.5, zb - 3.4, z + 12.4), box(22.4, 30.5, -30.8, 3.5, zb - 3.4, z + 12.4))
     for m in (1, -1):
-        s = s.cut(cyl(5.4, (X_ROD, m * Y_ROD, 100), (X_ROD, m * Y_ROD, 300)), cyl(6.0, (X_ROD, m * Y_ROD, z0 - 1), (X_ROD, m * Y_ROD, z0 + 10)), cyl(6.0, (X_ROD, m * Y_ROD, z1 - 10), (X_ROD, m * Y_ROD, z1 + 1)))
+        s = s.cut(cyl(6.4, (X_ROD, m * Y_ROD, z0 + 10), (X_ROD, m * Y_ROD, z1 - 10)), cyl(6.0, (X_ROD, m * Y_ROD, z0 - 1), (X_ROD, m * Y_ROD, z0 + 10)), cyl(6.0, (X_ROD, m * Y_ROD, z1 - 10), (X_ROD, m * Y_ROD, z1 + 1)))
     return solid(s.cut(box(-20, 18, -24, -4, 150, zb + 1), box(-57, -41, -10, 10, z0 + 8, z1 - 8)).clean())
 
 
@@ -664,8 +664,8 @@ def rack():
             q += [(xt - 1.9, c + 1.8), (xt + 1.4, c + .60), (xt + 1.4, c - .60), (xt - 1.9, c - 1.8)]
     q += [(xt - 1.9, z0)]
     s = extrude_xz(pts[:2] + q, 9.0, 19.0)
-    eye = box(-52, -34, 9, 28, 215.6, 221).cut(cyl(5.0, (X_ROD, Y_ROD, 200), (X_ROD, Y_ROD, 240)))
-    tail = box(-50.5, -38, -26, 26, 50, 59).fuse(box(-40, -30, 9, 19, 52, 62))
+    eye = box(-52, -34, 9, 28, 216.6, 221).cut(cyl(5.0, (X_ROD, Y_ROD, 200), (X_ROD, Y_ROD, 240)))
+    tail = box(-50.5, -38, -26, 26, 50, 59).fuse(box(-40, -30, 9, 19, 52, 58.9))
     k_ = cyl(62.3, (0, -40, 0), (0, 40, 0))
     return solid(s.fuse(eye, tail).cut(k_).clean())
 
@@ -701,6 +701,7 @@ def mast(k):
         for i, z0 in enumerate((GUIDE[0], GUIDE[1] - 10)):
             k.add(f"bushing_{s}{i}", tube(5.03, 6.0, (X_ROD, m * Y_ROD, z0), (X_ROD, m * Y_ROD, z0 + 10)), key="bushing", render="nylon_light", mass=0.0005, kind="cots")
             k.link(f"bushing_{s}{i}", "guide_block", "press fit")
+            k.link(f"bushing_{s}{i}", f"rod_{s}", "slides in it")
         r = cyl(5.0, (X_ROD, m * Y_ROD, Z_ROD[0]), (X_ROD, m * Y_ROD, Z_ROD[1])).cut(*[box(*q, -40, 40, 221.2, 260) for q in ((-60, X_ROD - 4.2), (X_ROD + 4.2, 0))])
         k.add(f"rod_{s}", r, key="rod", body="mast", render="alu", rho="al")
         k.link(f"rod_{s}", "rack", "eye" if m > 0 else "tail")
@@ -743,7 +744,7 @@ _u = Vector(RIM[1][0] - RIM[0][0], 0, RIM[1][1] - RIM[0][1]).normalized()
 _n = Vector(-_u.z, 0, _u.x)            # out of the console
 at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
-S_ESTOP, S_SOCK = 42.0, 76.0
+S_ESTOP, S_SOCK = 44.5, 78.0
 SPEC.update({
     "bay": dict(PRINT, price=58.0, qty_note="front and rear equal, the front one with two openings for the harness"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
@@ -773,7 +774,7 @@ def bay(front):
         c = at(d)
         s = s.fuse(cyl(4.4, c - _n * 10, c).fuse(cyl(4.4, c - _n * 10 + _u * (-6 if d < 50 else 6), c + _u * (-6 if d < 50 else 6))).intersect(extrude_xz(p, -YW, YW)))
     if front:
-        s = s.cut(box(120, 140, -8, 12, -74, -50), box(60, 70, 18, 30, 146, 172))
+        s = s.cut(box(120, 140, -5, 9, -78.4, -66), box(60, 70, 18, 30, 146, 172))
     return solid(s.clean())
 
 
@@ -789,7 +790,7 @@ def bay_lid():
     def body(o, grow):
         a, b = at(0.4 + o), at(103.0 - o)
         s = extrude_xz([(a.x, a.z), (b.x, b.z), (b.x, 300), (a.x, 300)], -YW + o, YW - o).intersect(clear_top(grow))
-        return s.cut(cyl(S.TIP_R + 5.0 + o, (tip[0], -80, tip[1]), (tip[0], 80, tip[1])))
+        return s.cut(cyl(S.TIP_R + 9.5 + o, (tip[0], -80, tip[1]), (tip[0], 80, tip[1])))
     s = body(0, 1.0).cut(body(1.8, 3.0))
     a, b = at(3.0), at(100.4)
     rim = [(v.x, v.z) for v in (a + _n * 2, b + _n * 2, b - _n * 6, a - _n * 6)]
@@ -860,7 +861,7 @@ def tangent(p, c, r, sgn):
 
 def trough(o=0.0):
     """Line from the bay under the tip wheels to the top of the panel (x, z); o further down."""
-    c, r = stowed_tip(), S.TIP_R + 6.0 + o
+    c, r = stowed_tip(), S.TIP_R + 9.5 + o                         # the tip goes 7 deeper when the arm runs into its rubber stop
     p0, p1 = (BAY[1] + 1.5 + o * .4, RIM[1][1] - 1.5 - o), (pxz(S.BELT_R, A_PAN[1])[0], pxz(S.BELT_R, A_PAN[1])[1] - o)
     b0, _ = tangent(p0, c, r, 1)
     b1, _ = tangent(p1, c, r, -1)
@@ -1041,14 +1042,14 @@ def cables(k):
         k.link2(n + "_{s}", "pack_frame_{s}" if i < 2 else "ring_cover_{s}", "through its wall", "LR")
     # ---- harness: from ring to ring in front of the bay, down to the computer, up to the console and the mast
     x, z = pxz(113.0, -33.0)
-    xf = BAY[1] + 7.5
-    k.add("harness", cable([(x, 72, z), (x, 45, z), (xf, 45, z), (xf, -45, z), (x, -45, z), (x, -72, z)], 14.0, 11.0), key="bundle", render="nylon", mass=0.09, kind="consumable")
+    xf, zf = BAY[1] + 13.0, -79.0                                  # below the lower stop of the front arm
+    k.add("harness", cable([(x, 72, z), (x, 40, z), (118, 40, zf), (xf, 40, zf), (xf, -40, zf), (118, -40, zf), (x, -40, z), (x, -72, z)], 14.0, 10.0), key="bundle", render="nylon", mass=0.09, kind="consumable")
     k.link("harness", "ring_tray_L", "grommet")
     k.link("harness", "ring_tray_R", "grommet")
-    k.add("harness_drawer", cable([(xf, -26, z - 10), (174, -26, z - 10), (174, -26, -118), (161, -26, -118)], [14.0, 11.0], 8.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
+    k.add("harness_drawer", cable([(xf, -26, zf), (174, -26, zf), (174, -26, -118), (161, -26, -118)], [14.0, 11.0], 8.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
     k.link("harness_drawer", "harness", "branch")
     k.link("harness_drawer", "main_plug", "plug")
-    k.add("harness_bay", cable([(xf, 2, z), (102, 2, z), (102, 2, 118)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")
+    k.add("harness_bay", cable([(xf, 2, zf + 5), (102, 2, zf + 5), (102, 2, 112)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")
     k.link("harness_bay", "harness", "branch")
     # LiDAR: loop between the moving plug and a clip on the wall of the mast box; it opens by 60 mm when the mast goes up
     xp, xc, yc, zb = 49.0, 6.0, 25.0, 64.5

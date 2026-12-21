@@ -128,6 +128,8 @@ class LowLevel:
         self._alpha = slope
         if abs(r.w) > 0.08 or r.v < -0.05:
             r.hover = dr.q_hover
+        if abs(r.w) > 0.08:                                    # the front tip's wheels do not roll sideways: no more load than needed
+            r.n0 = 2.0
         return self.wbc.step(s, r, dt)
 
     def _climb(self, s, v_cmd, dt, height):

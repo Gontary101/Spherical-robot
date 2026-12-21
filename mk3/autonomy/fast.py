@@ -59,9 +59,9 @@ def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
 
 
 @njit(cache=True)
-def march(o, E, cx, cy, cell, n, g, tile, h, free, up, hit, t, step, rmax, gap):
-    """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t), clears pending rises (up) and returns
-    the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
+def march(o, E, cx, cy, cell, n, g, tile, h, free, low, up, hit, t, step, rmax, gap):
+    """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t, low = the lowest such height for as long
+    as they stay free), clears pending rises (up) and returns the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
     out = np.empty(4096, np.int64)
     k = 0
     for r in range(len(E)):
@@ -81,6 +81,8 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, up, hit, t, step, rmax, gap):
             z = o[2] + dz * q
             zr = z - g[i // tile, j // tile]
             if 0.12 < zr < 1.1:
+                if free[i, j] < t - 3.0 or z < low[i, j]:
+                    low[i, j] = z
                 free[i, j] = t
             if h[i, j] - z > 0.05:                                    # false for unknown cells (nan)
                 up[i, j] = 0.0

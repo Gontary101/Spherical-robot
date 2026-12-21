@@ -14,7 +14,7 @@ import trimesh
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-TOL = dict(table=0.006, chair=0.006, armchair=0.018, coffeetable=0.014)
+TOL = dict(table=0.006, chair=0.006)
 STEEL = dict(chair=lambda e: e[0] > 0.0095 or e[0] < 0.0075, table=lambda e: not (0.017 < e[0] < 0.019))
 
 
@@ -248,7 +248,16 @@ def main():
     S["chair"] = fit("chair", *U["chair"])
     v, f = U["bench"]
     S["bench"] = cells(v, f, (None, [-1.3, -1.035, -0.93, -0.66, 0.66, 0.93, 1.035, 1.3], np.linspace(0, v[:, 2].max(), 8)))
-    S["armchair"], S["coffeetable"] = fit("armchair", *U["armchair"]), fit("coffeetable", *U["coffeetable"])
+    P = {k: [c for c in trimesh.Trimesh(*U[k], process=True).split(only_watertight=False) if c.area > 0.1] for k in ("armchair", "coffeetable")}
+    n = lambda a, b, d: np.linspace(a, b, max(2, int(math.ceil((b - a) / d)) + 1))                       # noqa: E731
+    S["armchair"], S["coffeetable"] = [], []
+    for c in P["armchair"]:                                 # side frames in small cells, cushions as leaning boxes
+        lo, hi = c.bounds
+        side = hi[1] - lo[1] < 0.12
+        S["armchair"] += cells(np.asarray(c.vertices), np.asarray(c.faces), (n(lo[0], hi[0], 0.11), None, n(lo[2], hi[2], 0.11))) if side else [turned(np.asarray(c.vertices), 3.0)]
+    for c in P["coffeetable"]:                              # top, feet and bars whole, trestles in cells
+        lo, hi = c.bounds
+        S["coffeetable"] += cells(np.asarray(c.vertices), np.asarray(c.faces), (n(lo[0], hi[0], 0.10), n(lo[1], hi[1], 0.13), n(lo[2], hi[2], 0.10))) if hi[2] - lo[2] > 0.1 else [whole(np.asarray(c.vertices))]
     a, r = np.linspace(0, math.pi / 2, 5), 0.10           # bicycle stand: the bent tube of units.stand()
     P = [(-0.35, 0, 0)] + [(-0.35 + r - r * math.cos(t), 0, 0.76 - r + r * math.sin(t)) for t in a] + [(0.35 - r + r * math.sin(t), 0, 0.76 - r + r * math.cos(t)) for t in a] + [(0.35, 0, 0)]
     S["stand"] = bars(P, 0.024)

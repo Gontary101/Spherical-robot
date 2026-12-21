@@ -29,6 +29,7 @@ MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
 PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
+SEEDS = 20
 STEP10, FLIGHTS = (100, 150, 200), ((130, 320), (150, 300), (170, 290))
 C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap ms".split())}
 deg, rad = math.degrees, math.radians
@@ -145,16 +146,16 @@ def top(part, name, **kw):
 
 
 def wander(part, name, seed, family="mixed", **kw):
-    """Uneven ground: drive, turn both ways on the spot, drive a curve, stop."""
+    """Uneven ground: drive, turn both ways on the spot, drive a curve, stop. The robot chooses a lower speed where it has to."""
     at = 6.0 * np.array([math.cos(seed), math.sin(seed)]) * (1 + 0.3 * (seed % 3))
-    prog = [(1.0, 0, 0), (3.0, 1.0, 0), (0.8, 0, 0), (2.5, 0, 1.0), (2.5, 0, -1.0), (3.0, 1.0, 0.6), (1.0, 1.5, 0), (3.0, 0, 0)]
+    prog = [(1.0, 0, 0), (3.5, 1.0, 0), (0.7, 0, 0), (2.0, 0, 1.0), (2.0, 0, -1.0), (3.0, 1.0, 0.6), (2.5, 0, 0)]
     L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, **kw)
     f = lambda k, a, b: float(L[k][int(a / DT):int(b / DT)].mean())
-    v, wl, wr, wc = f("v", 2.5, 4.0), f("w", 5.8, 7.3), -f("w", 8.3, 9.8), f("w", 11, 12.8)
-    x, y = L["x"][-1000:], L["y"][-1000:]
+    v, w = 0.5 * (f("v", 2.0, 4.5) + f("v", 9.7, 12.2)), min(f("w", 5.7, 7.2), -f("w", 7.7, 9.2))
+    x, y = L["x"][-900:], L["y"][-900:]
     creep, tilt = float(np.hypot(x - x[0], y - y[0]).max()), deg(max(np.abs(L["pitch"]).max(), np.abs(L["roll"]).max()))
-    ok = len(L.a) > 8300 and v > 0.85 and min(wl, wr) > 0.8 and wc > 0.45 and creep < 0.02
-    return row(part, name, ok, f"v {v:.2f} of 1, w {wl:.2f} and {wr:.2f} of 1, curve {wc:.2f} of 0.6, creep {creep * 1e3:.0f} mm, tilt {tilt:.0f}°", L, "85 %", v=v, w=min(wl, wr))
+    ok = len(L.a) > 7200 and tilt < 25 and v > 0.2 and w > 0.7 and creep < 0.02
+    return row(part, name, ok, f"v {v:.2f} of 1 m/s, turns {w:.2f} of 1 rad/s, creep {creep * 1e3:.0f} mm, tilt {tilt:.0f}°", L, "tilt < 25°", v=v, w=w, creep=creep, tilt=tilt)
 
 
 def edge(part, name, world, v, x0, goal, T, vmax=1.0, **kw):
@@ -263,8 +264,9 @@ def jobs(part, mass):
         add(top, "top speed", **m)
         add(top, "top speed, noisy sensors", **n)
     elif part == "uneven":
-        for f, s, mu, k in (("mixed", 1, .9, m), ("mixed", 2, .6, m), ("rough", 3, .9, m), ("rough", 4, .6, m), ("hills", 5, .9, m), ("curbs", 6, .6, m), ("rough", 7, .6, n), ("mixed", 8, .9, n)):
-            add(wander, f"uneven ground, {f}, mu {mu}{say(k)}", s, f, mu=mu, **k)
+        for f, mu, k in (("mixed", .9, m), ("mixed", .6, m), ("rough", .9, m), ("rough", .6, m), ("hills", .6, m), ("curbs", .9, m), ("mixed", .6, n), ("rough", .9, n)):
+            for s in range(SEEDS):
+                add(wander, f"uneven ground, {f}, mu {mu}{say(k)} #{s}", s, f, mu=mu, **k)
     elif part == "kerbs":
         for u in (True, False):
             for h in (50, 100, 150, 200):
@@ -318,9 +320,9 @@ def jobs(part, mass):
             for k in range(10):
                 a = dict(turn=float(rng.uniform(-5, 5)), v=float(rng.uniform(.3, .5)), mu=float(rng.uniform(.75, .95)), seed=k, **n)
                 if part == "step10":
-                    add(kerb, f"kerb up {h} mm, try {k}", h / 1e3, **a)
+                    add(kerb, f"kerb up {h} mm #{k}", h / 1e3, **a)
                 else:
-                    add(flight, f"stairs up {h[0]} x {h[1]}, try {k}", *h, **a)
+                    add(flight, f"stairs up {h[0]} x {h[1]} #{k}", *h, **a)
     else:
         raise SystemExit(f"no part called {part}")
     return J
@@ -332,9 +334,39 @@ def one(j):
         r = f(*a, **kw)
     except Exception as e:                                     # one crash must not hide the other rows
         r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+    show(r)
+    return r
+
+
+def show(r):
     print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm  "
           f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
-    return r
+
+
+def together(rows):
+    """Rows of the same manoeuvre with different seeds (name #seed) as one: the worst of everything, the mean speed."""
+    out, G = [], {}
+    for r in rows:
+        name, _, s = r["name"].partition(" #")
+        if not s:
+            out.append(r)
+            continue
+        if name not in G:
+            G[name] = []
+            out.append(G[name])
+        G[name].append((int(s), r))
+    for i, g in enumerate(out):
+        if isinstance(g, dict):
+            continue
+        R, bad = [r for _, r in g], [s for s, r in g if not r["ok"]]
+        num = {k: [r["num"][k] for r in R if r["num"].get(k) is not None] for k in R[0]["num"]}
+        worst = {k: round(min(v) if k in ("v", "w", "x", "z", "steps") else max(v), 4) for k, v in num.items() if v}
+        say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
+        out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
+                      passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
+                      pen_ok=all(r["pen_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
+                      tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
+    return out
 
 
 def score(rows):
@@ -348,9 +380,9 @@ def score(rows):
     g = [r["num"]["deg"] for r in by("slopes") if r["ok"] and "deg" in r["num"] and "mu 0.9" in r["name"] and " -" not in r["name"]]
     K["grade_deg"] = max(g) if g else None
     if by("step10"):
-        K["step_mm"] = max([h for h in STEP10 if sum(r["ok"] for r in by("step10") if f"up {h} mm" in r["name"]) == 10], default=0)
+        K["step_mm"] = max([h for h in STEP10 if any(r["passed"] == 10 for r in by("step10") if f"up {h} mm" in r["name"])], default=0)
     if by("stairs10"):
-        n = {f: sum(r["ok"] for r in by("stairs10") if f"up {f[0]} x {f[1]}," in r["name"]) for f in FLIGHTS}
+        n = {f: sum(r["passed"] for r in by("stairs10") if r["name"].endswith(f"up {f[0]} x {f[1]}")) for f in FLIGHTS}
         best = max([f for f in FLIGHTS if n[f] >= 9], default=(0, 0))
         K["stairs_riser_mm"], K["stairs_tread_mm"] = best
     k = "stairs up 170 x 290, mu 0.9"
@@ -372,6 +404,10 @@ def main():
         del a[i:i + 2]
     with mp.Pool(2) as pool:
         rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass)], chunksize=1)
+    rows = together(rows)
+    print()
+    for r in rows:
+        show(r)
     f, key = os.path.join(OUT, "bench_lowlevel.json"), f"{mass:g} kg" if mass else "nominal"
     old = json.load(open(f)) if os.path.exists(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows

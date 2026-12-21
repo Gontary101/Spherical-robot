@@ -182,12 +182,12 @@ def power():
     row("pre-charge", "HS50 47 R", f"energy per start, {5 * 47 * C:.1f} s", .5 * C * 54.6 ** 2, 1250.0, "J", need=2.0)
     row("12 V", "D42V110F12", "all loads at once, 12 V side", 12 * 6.0 + 12 * 2.0, 12 * 9.0, "W", need=1.1)
     row("fuse", "converters, 15 A", "current at 40 V", (12 * 9 + 24 * 4) / .9 / 40, 15.0, "A", need=1.5)
-    bad = wiring.check()
-    row("wiring.py", "all wires", f"connections too small of {len(wiring.W)}", len(bad) + 1, 1.0, "+1", need=1.0)
-    return idle, W, pk
+    for a, b, w in wiring.check():
+        row("wiring.py", a[:40], f"too small: {b}, {w}", 2.0, 1.0, "-")
+    return hold + idle
 
 
-def heat(idle):
+def heat(avg):
     """Sealed boxes in still air at 40 C: h 8 W/m2K (convection + radiation of a dark surface)."""
     h = 8.0
     A_pan = .30 * .12 + 2 * .28 * .085                             # pan and outer sides of the plates around the drawer
@@ -199,9 +199,9 @@ def heat(idle):
     qr = 7.2 + 1.5 + 7.0 + 2.0                                     # converters, regulator, contactor, clamp
     A_pl = .16
     row("40 C, still air", "power ring", "plate behind it (heat of converters, contactor), one side to the bowl", 40 + qr / (h * .5 * 2 * A_pl), 70.0, "C", need=1.1)
-    i = 20.0
-    qc = 39 * .022 * (i / 3) ** 2 + 4.0
-    row("40 C, 20 A per pack", "cells", "end temperature after 60 min, adiabatic x 0.6 (52 C is a hot day's limit, 80 C the cell's)", 40 + .6 * qc * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)
+    i = avg / 46.0
+    qc = 39 * .022 * (i / 3) ** 2 + 3.0
+    row("40 C, stairs, one pack", "cells", f"end temperature after climbing until empty at {i:.0f} A, 40 % of the heat leaves", 40 + .6 * qc * 14.0 / i * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)
 
 
 # ------------------------------------------------------------------------------------------------ finite elements
@@ -258,15 +258,15 @@ def main():
     packs()
     up, f = mast()
     drawers()
-    idle, W, pk = power()
-    heat(idle)
+    avg = power()
+    heat(avg)
     print(f"\n{'case':24s}{'part':42s}{'quantity':104s}{'value':>9s}{'allowed':>9s} unit    SF")
     bad = 0
     for c, p, q, v, a, u, sf, need in ROWS:
         ok = sf >= need
         bad += not ok
         print(f"{c:24s}{p:42s}{q[:103]:104s}{v:9.1f}{a:9.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
-    print(f"mast up in {up:.1f} s; {len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[6]:.2f} (needs {r[7]})" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:4]))
+    print(f"mast up in {up:.1f} s; {len(ROWS)} checks and {len(wiring.W)} wires, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[6]:.2f} (needs {r[7]})" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:4]))
     return bad
 
 

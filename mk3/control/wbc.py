@@ -380,7 +380,7 @@ class WBC:
         n0 = p.n0 if r.n0 is None else r.n0
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load)
-        f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
+        f0 = np.array([0.0, 0.0, min(n0 + (0.8 * abs(self.ft * math.sin(s["roll"])) if n0 > 4.0 else 0.0), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
         if r.damp > 0 and lift[0] is None and lift[1] is None:
             f0[2] = f0[4] = max(r.damp, f0[2])
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
@@ -429,7 +429,7 @@ class WBC:
             grav = -G * b.arm_g * math.cos(a - (th if k == 0 else -th))
             if stand[k]:
                 i = 2 + 2 * k
-                n = f[i] if r.climbing else max(f[i], p.n_min)                # always enough to find the ground
+                n = f[i] if r.climbing else max(f[i], min(p.n_min, n0 + 2.0))                # always enough to find the ground
                 fx, fz = n * F[0, i] + f[i + 1] * F[0, i + 1], n * F[1, i] + f[i + 1] * F[1, i + 1]
                 jx, jz = J[k]
                 tt = -(jx * fx + jz * fz) + grav

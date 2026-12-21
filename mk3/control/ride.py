@@ -19,8 +19,9 @@ YL, YR = np.array([W.S.WHEEL_IN * 1e-3 + 0.004, HO]), np.array([-W.S.WHEEL_IN * 
 
 
 class Ride:
-    KICK = 0.55                            # rad/s the map's bumps may give the robot on level ground
-    NOISE = 0.45                           # rad/m, what the noise of an elevation map looks like
+    KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
+    NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
+    BRAKE = 2.5                            # m/s^2 to slow down for them
     XS = np.arange(-0.10, 1.70, 0.04)
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
@@ -33,17 +34,18 @@ class Ride:
 
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
-        self.v_map, self.v_feel, self.E = 9.0, 9.0, 0.0
+        self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
         self.side_slope, self.air = 0.0, (False, False)
 
     def look(self, s, height, v):
-        """Speed limit from the map (every 10th step)."""
+        """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
         self.k += 1
-        if self.k % 10 != 1:
+        far = self.k % 10 == 6 and abs(s["v"]) > 1.4
+        if self.k % 10 != 1 and not far:
             return
         d = 1 if v >= 0 else -1
         c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
-        X, Y = d * self.XS[None, :], np.concatenate([YL, YR])[:, None]
+        X, Y = d * (self.XS[None, :] + 1.7 * far), np.concatenate([YL, YR])[:, None]
         h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
         z = []
         for a in (h[:2].mean(0), h[2:].mean(0)):
@@ -51,11 +53,15 @@ class Ride:
             z.append((np.lib.stride_tricks.sliding_window_view(p, 15) + self.CAP).max(1))
         phi = (z[0] - z[1]) / (2 * W.HW)
         kick = np.maximum(np.abs(phi[3:] - phi[:-3]) / 0.12 - self.NOISE, 0.0)          # rad/m beyond the noise
-        dist = np.maximum(self.XS[1:-2] - 0.05, 0.0)
+        dist = np.maximum(self.XS[1:-2] - 0.05 + 1.7 * far, 0.0)
         lean = np.clip(1.0 - np.abs(phi[1:-2]) / 0.36, 0.15, 1.0)              # across a slope less is enough to tip it
         v0 = self.KICK * lean / np.maximum(kick, 0.05)
-        self.side_slope = float(phi[2] + (phi[3] - phi[2]) * 0.5)
-        self.v_map = float(np.sqrt(np.maximum(v0, 0.12) ** 2 + 2 * 1.0 * dist).min())   # there is room to slow down
+        v = float(np.sqrt(np.maximum(v0, 0.12) ** 2 + 2 * self.BRAKE * dist).min())
+        if far:
+            self.v_far = v
+        else:
+            self.v_near, self.side_slope = v, float(phi[2] + (phi[3] - phi[2]) * 0.5)
+            self.v_far = self.v_far if abs(s["v"]) > 1.4 else 9.0
 
     def feel(self, s, dt):
         """Rocking from the gyro; returns the push of each tip (N). On one crown gravity turns the robot back at about 10 rad/s^2: first
@@ -80,4 +86,4 @@ class Ride:
         return clamp(1.6 * self.I * self.w0 * abs(self.rate) / (2 * LEVER), 0.0, 120.0) if self.down else 0.0
 
     def limit(self):
-        return min(self.v_map, self.v_feel)
+        return min(self.v_near, self.v_far, self.v_feel)
