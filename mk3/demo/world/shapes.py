@@ -1,0 +1,205 @@
+"""
+Collision shapes from the visible meshes: every loose part gets its oriented box; parts are cut until the box stands off the
+surface by less than the tolerance and glued back together where one box still fits. Round things become stacks of discs.
+Reads out/units.npz (units.py), writes shapes.json: {kind: [[type, centre, size, quaternion or null, weight], ...]}.
+
+    python3 shapes.py
+"""
+import json
+import math
+import os
+
+import numpy as np
+import trimesh
+from scipy.spatial import cKDTree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOL = dict(table=0.006, chair=0.006, crate=0.012, board=0.008, wetsign=0.010, bench=0.010, cabinet1=0.012, cabinet2=0.012, car=0.050, armchair=0.018, coffeetable=0.008,
+           stand=0.007, sign=0.012, bike=0.016, bike_b=0.016, carton=0.003, parcel=0.003)
+STEEL = dict(chair=lambda e: e[0] > 0.0095 or e[0] < 0.0075, table=lambda e: not (0.017 < e[0] < 0.019))
+
+
+def dense(m, d):
+    v, f = trimesh.remesh.subdivide_to_size(m.vertices, m.faces, d, max_iter=12)
+    return np.asarray(v), np.asarray(f)
+
+
+def obb(p):
+    try:
+        T, e = trimesh.bounds.oriented_bounds(p, ordered=False)
+        T = np.linalg.inv(T)
+    except Exception:                                       # flat or degenerate part
+        c = (p.min(0) + p.max(0)) / 2
+        T, e = np.eye(4), np.maximum(p.max(0) - p.min(0), 5e-4)
+        T[:3, 3] = c
+    if np.linalg.det(T[:3, :3]) < 0:
+        T[:3, 0] *= -1
+    # an axis-aligned box that is as good is preferred
+    e2 = p.max(0) - p.min(0)
+    if np.prod(np.maximum(e2, 1e-3)) < 1.02 * np.prod(np.maximum(e, 1e-3)):
+        T = np.eye(4)
+        T[:3, 3] = (p.min(0) + p.max(0)) / 2
+        e = e2
+    return T, np.maximum(e, 8e-4)
+
+
+def excess(T, e, tree, d=0.008):
+    q = []
+    for ax in range(3):
+        a, b = [k for k in range(3) if k != ax]
+        na, nb = [max(2, min(40, int(e[k] / d) + 1)) for k in (a, b)]
+        A, B = np.meshgrid(np.linspace(-0.5, 0.5, na) * e[a], np.linspace(-0.5, 0.5, nb) * e[b])
+        for s in (-0.5, 0.5):
+            P = np.zeros((A.size, 3))
+            P[:, ax], P[:, a], P[:, b] = s * e[ax], A.ravel(), B.ravel()
+            q.append(P)
+    q = np.concatenate(q) @ T[:3, :3].T + T[:3, 3]
+    return float(tree.query(q)[0].max())
+
+
+def fit(kind, v, f):
+    tol = TOL[kind]
+    m = trimesh.Trimesh(v, f, process=False)
+    m.merge_vertices(merge_norm=True, merge_tex=True, digits_vertex=5)
+    d = max(0.004, tol * 0.6)
+    boxes, done = [], []
+    todo = [(p.vertices, p.faces, 0) for p in m.split(only_watertight=False)]
+    while todo:
+        pv, pf, depth = todo.pop()
+        dv, df = dense(trimesh.Trimesh(pv, pf, process=False), max(d, 0.006))
+        T, e = obb(dv)
+        ex = excess(T, e, cKDTree(dv)) - d * 0.5
+        if ex <= tol or depth > 7 or e.max() < 0.03:
+            done.append((T, e, dv))
+            continue
+        ax = int(np.argmax(e))
+        t = (dv[df].mean(1) - T[:3, 3]) @ T[:3, ax]
+        for s in (t < 0, t >= 0):
+            if s.any():
+                u, inv = np.unique(df[s], return_inverse=True)
+                todo.append((dv[u], inv.reshape(-1, 3), depth + 1))
+    done = [b for b in done if b[1].max() > 0.012]
+    # glue neighbours while one box still fits both
+    P = [b[2] for b in done]
+    B = [(b[0], b[1]) for b in done]
+    lo, hi = [p.min(0) for p in P], [p.max(0) for p in P]
+    changed = True
+    bad = set()
+    while changed:
+        changed = False
+        order = sorted(((float(np.linalg.norm((lo[i] + hi[i] - lo[j] - hi[j]) / 2)), i, j) for i in range(len(P)) for j in range(i + 1, len(P))
+                        if P[i] is not None and P[j] is not None and (np.maximum(lo[i], lo[j]) - np.minimum(hi[i], hi[j])).max() < 2 * tol and (i, j) not in bad))
+        used = set()
+        for _, i, j in order:
+            if i in used or j in used or (i, j) in bad:
+                continue
+            q = np.vstack([P[i], P[j]])
+            T, e = obb(q)
+            if excess(T, e, cKDTree(q)) - d * 0.5 <= tol:
+                P.append(q)
+                B.append((T, e))
+                lo.append(q.min(0))
+                hi.append(q.max(0))
+                P[i] = P[j] = None
+                used |= {i, j}
+                changed = True
+            else:
+                bad.add((i, j))
+    out = []
+    for p, b in zip(P, B):
+        if p is not None:
+            T, e = b
+            q = trimesh.transformations.quaternion_from_matrix(T)
+            w = float(np.prod(e)) * (7800 if kind in STEEL and STEEL[kind](np.sort(e)) else 650)
+            out.append(["box", T[:3, 3].round(5).tolist(), (e / 2).round(5).tolist(), [round(float(c), 6) for c in q], w])
+    # proof: every vertex lies in a box (1 mm slack), worst stand-off of a box from the mesh
+    X = np.vstack([p for p in P if p is not None])
+    inside = np.zeros(len(X), bool)
+    for t, c, h, q, _ in out:
+        R = trimesh.transformations.quaternion_matrix(q)[:3, :3]
+        inside |= (np.abs((X - c) @ R) <= np.array(h) + 1e-3).all(1)
+    tree = cKDTree(X)
+    ex = max(excess(b[0], b[1], tree) for p, b in zip(P, B) if p is not None)
+    print(f"{kind:12s} boxes {len(out):3d}  vertices outside {int((~inside).sum())}  largest stand-off {1e3 * ex:.1f} mm")
+    return out
+
+
+def discs(kind, v, zs, inner=None):
+    """Stack of discs between the heights zs, each as wide as the mesh there."""
+    r = np.hypot(v[:, 0], v[:, 1])
+    out = []
+    for a, b in zip(zs[:-1], zs[1:]):
+        m = (v[:, 2] >= a - 1e-4) & (v[:, 2] <= b + 1e-4)
+        if m.any():
+            R = float(r[m].max())
+            out.append(["cyl", [0, 0, round((a + b) / 2, 5)], [round(R, 5), round((b - a) / 2, 5)], None, math.pi * R * R * (b - a) * 300])
+    return out
+
+
+def main():
+    d = np.load(os.path.join(HERE, "out", "units.npz"))
+    U = {k[:-2]: (d[k], d[k[:-2] + "|f"]) for k in d.files if k.endswith("|v")}
+    S = {}
+    for k, (v, f) in U.items():
+        if k in TOL and not k.startswith("bike"):
+            S[k] = fit(k, v, f)
+    v, _ = U["cone"]
+    up = v[v[:, 2] > 0.0295]
+    S["cone"] = [["box", [0, 0, 0.0145], [0.14, 0.14, 0.0145], None, 1.1]]
+    z = np.linspace(0.029, 0.470, 12)
+    R = lambda z: 0.105 + (0.028 - 0.105) * (z - 0.028) / (0.470 - 0.028) + 0.0008                        # noqa: E731
+    S["cone"] += [["cyl", [0, 0, round((a + b) / 2, 5)], [round(R((a + b) / 2) + 0.002, 5), round((b - a) / 2, 5)], None, 0.07] for a, b in zip(z[:-1], z[1:])]
+    v, _ = U["ball"]
+    c = (v.min(0) + v.max(0)) / 2
+    S["ball"] = [["ball", c.round(5).tolist(), [round(float(np.linalg.norm(v - c, axis=1).max()), 5)], None, 1.0]]
+    v, _ = U["bin"]
+    S["bin"] = discs("bin", v, [0, 0.055, 0.68, 0.826, 0.85, 0.875, 0.907])
+    v, _ = U["lamp"]
+    S["lamp"] = discs("lamp", v, [0, 0.12, 0.25, 0.4, 0.6, 0.8, 0.95, 1.1, 1.3, 2.6])
+    w = v[v[:, 2] > 2.6]
+    S["lamp"].append(["box", ((w.min(0) + w.max(0)) / 2).round(5).tolist(), ((w.max(0) - w.min(0)) / 2).round(5).tolist(), None, 1.0])
+    for k, zp in (("tubplant", 0.53), ("tubplant_b", 0.34)):
+        v, _ = U[k]
+        S[k] = discs(k, v, np.linspace(0, zp, 9 if k == "tubplant" else 6))
+        w = v[v[:, 2] > zp]                                 # foliage: a box round it, so that nothing drives through the leaves
+        S[k].append(["box", ((w.min(0) + w.max(0)) / 2).round(5).tolist(), ((w.max(0) - w.min(0)) / 2).round(5).tolist(), None, 1.0])
+    v, _ = U["parasol"]
+    S["parasol"] = [["box", [0, 0, 0.035], [0.30, 0.30, 0.035], None, 50.0]] + discs("parasol", v, [0.07, 0.08]) + [["cyl", [0, 0, 0.22], [0.0305, 0.145], None, 1.0], ["cyl", [0, 0, 1.13], [0.025, 0.77], None, 1.0]]
+    S["parasol"] += [["box", [0, 0, 2.30], [1.365, 1.365, 0.40], None, 1.0]]                              # canopy: above every robot and person
+    for k in ("bike", "bike_b"):
+        v, f = U[k]
+        S[k] = S.get("bike") or bike(v, f)
+    json.dump({"note": "written by shapes.py", **S}, open(os.path.join(HERE, "shapes.json"), "w"), separators=(",", ":"))
+    print({k: len(s) for k, s in S.items()})
+
+
+def bike(v, f):
+    """Wheels as thin discs (spokes included), everything else fitted."""
+    a = math.radians(-3.2)
+    R = np.array([[1, 0, 0], [0, math.cos(a), -math.sin(a)], [0, math.sin(a), math.cos(a)]])
+    m = trimesh.Trimesh(v, f, process=False)
+    m.merge_vertices(merge_norm=True, merge_tex=True, digits_vertex=5)
+    parts = m.split(only_watertight=False)
+    out, rest = [], []
+    dz = None
+    for p in parts:
+        e = p.vertices @ R                                  # back to the upright bicycle
+        x = e.max(0) - e.min(0)
+        if abs(x[0] - 0.69) < 0.01 and abs(x[2] - 0.69) < 0.01:                                             # a tyre
+            c = (p.vertices.min(0) + p.vertices.max(0)) / 2
+            q = trimesh.transformations.quaternion_from_matrix(np.block([[R @ np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]]), np.zeros((3, 1))], [np.zeros((1, 3)), 1]]))
+            out.append(["cyl", c.round(5).tolist(), [0.3455, 0.0195], [round(float(t), 6) for t in q], 1.5])
+            dz = c
+    for p in parts:
+        e = p.vertices @ R
+        x = e.max(0) - e.min(0)
+        c = e.mean(0)
+        if abs(abs(c[0]) - 0.54) < 0.36 and c[2] < 0.72 and x[1] < 0.06 and len(p.vertices) < 60 and x.max() < 0.36:
+            continue                                        # spokes
+        rest.append(p)
+    r = trimesh.util.concatenate(rest)
+    return out + fit("bike", r.vertices, r.faces)
+
+
+if __name__ == "__main__":
+    main()

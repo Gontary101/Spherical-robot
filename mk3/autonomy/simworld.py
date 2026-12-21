@@ -96,7 +96,7 @@ class Sim:
             d.qpos[r.jq[n]] = q
         # rest on the highest point under the tyres
         c, s_ = math.cos(w.yaw), math.sin(w.yaw)
-        ux, uy = [g.ravel() for g in np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(-0.17, 0.17, 5))]
+        ux, uy = [g.ravel() for g in np.meshgrid(np.linspace(-0.2, 0.2, 9), np.linspace(-0.12, 0.12, 5))]
         z = float(w.ground(x + c * ux - s_ * uy, y + s_ * ux + c * uy).max()) + S.R * 1e-3 + 0.004
         d.qpos[:3] = w.Rs @ [x, y, z]
         q0, q1 = np.zeros(4), np.array([math.cos(w.yaw / 2), 0, 0, math.sin(w.yaw / 2)])
@@ -109,7 +109,7 @@ class Sim:
             self.kind[gid(o["name"])] = 1
         for n in w.ped_names:
             self.kind[gid(n)] = 2
-        rb = set(r.bid.values()) | {mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "base")}
+        rb = set(r.bid.values()) | {b for b in range(m.nbody) if m.body(b).name == "payload"}
         for g in range(m.ngeom):
             if m.geom_bodyid[g] in rb:
                 self.kind[g] = 3
@@ -120,14 +120,15 @@ class Sim:
         self.s = r.state()
         self.odo = Odometry(w.faults["odom"], np.random.default_rng(w.seed + 31), *self.s["pos"], self.s["yaw"])
         self.loc_err = np.zeros(3)                                 # localisation in the prior map: OU, 3 cm / 0.3 deg (as Mk2)
-        self.hits, self.first_hit = [], None
+        self.hits = []
+        self.pen = dict(ground=0.0, contact=0.0)                   # deepest penetration of any robot contact, m
         self.path_len, self.vmax, self.max_tilt = 0.0, 0.0, 0.0
         self.tnoise = np.ones(4)
         self.height = None
         self.soc = 1.0
         self.seq = self.rng.random(3)
         self.trace = [] if trace else None
-        self.fallen = False
+        self.fallen, self.falls = False, 0
         self._peds(0.0)
 
     # ---------------------------------------------------------------- stepping
@@ -178,7 +179,9 @@ class Sim:
         a = DT / 5.0
         self.loc_err += -a * self.loc_err + math.sqrt(2 * a) * self.rng.normal(0, [0.03, 0.03, math.radians(0.3)])
         self.soc = 1.0 - (self.r.energy / 3600.0 + 25.0 * self.t / 3600.0) / BATTERY_WH    # 25 W for computer and sensors
-        self.fallen = abs(s["lean"]) > 0.6
+        f = abs(s["lean"]) > 0.6 or abs(s["swing"]) > 1.25         # the low level calls that fallen too
+        self.falls += f and not self.fallen
+        self.fallen = f
 
     def _contacts(self):
         d = self.r.d
@@ -187,6 +190,13 @@ class Sim:
             return False
         g = d.contact.geom[:n]
         k = self.kind[g]
+        ds = d.contact.dist[:n]
+        ob = (k == 1).any(1) | (k == 2).any(1)
+        rb = (k == 3).any(1)
+        if (rb & ~ob).any():
+            self.pen["ground"] = max(self.pen["ground"], -float(ds[rb & ~ob].min()))
+        if (rb & ob).any():
+            self.pen["contact"] = max(self.pen["contact"], -float(ds[rb & ob].min()))
         hit = ((k[:, 0] == 3) & ((k[:, 1] == 1) | (k[:, 1] == 2))) | ((k[:, 1] == 3) & ((k[:, 0] == 1) | (k[:, 0] == 2)))
         if not hit.any():
             return False
@@ -272,7 +282,7 @@ class Sim:
         tx, ty = self.odo.tilt
         Rz, E = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]), np.array([[1, 0, ty], [0, 1, -tx], [-ty, tx, 1]])
         loc = None
-        if self.w.prior is not None:
+        if self.w.prior is not None and (self.odo.mode == "lio" or self.k == 0):    # LiDAR odometry lost: only the start is known
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
         return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
                     lidar=self.lidar(), depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
@@ -304,7 +314,7 @@ class KinSim(Sim):
             p = wd.to_plane(s["pos"]) + np.array([self.v * math.cos(yaw) * dt, self.v * math.sin(yaw) * dt, 0])
             c_, s_ = math.cos(yaw), math.sin(yaw)
             ux = np.array([-0.15, 0, 0.15, -0.15, 0, 0.15])
-            uy = np.array([0.12, 0.12, 0.12, -0.12, -0.12, -0.12])
+            uy = S.WHEEL_Y * 1e-3 * np.array([1, 1, 1, -1, -1, -1])
             h = wd.ground(p[0] + c_ * ux - s_ * uy, p[1] + s_ * ux + c_ * uy)
             p[2] = h.max() + S.R * 1e-3 + 0.006
             d.qpos[:3] = wd.to_world(p)

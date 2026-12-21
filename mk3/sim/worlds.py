@@ -1,0 +1,142 @@
+"""
+Test worlds shared by the benches, autonomy and the demo. Every function returns (xml, height): the string for
+model.build_xml(world=...) and height(xs, ys) -> ground heights (m, vectorised, world coordinates) of the same terrain. The flat
+floor at z = 0 is build_xml's. Friction belongs to the robot's tyres and tips (build_xml(mu=...)), not to the world.
+"""
+import math
+
+import numpy as np
+
+COL = (".62 .54 .43 1", ".55 .57 .60 1", ".50 .55 .48 1")
+
+
+class Terrain:
+    """Boxes standing on the floor (yawed), infinite ramps (tilted planes) and finite wedges."""
+
+    def __init__(self):
+        self.boxes, self.ramps, self.xml = [], [], []
+
+    def box(self, x, y, hx, hy, top, yaw=0.0, col=0):
+        self.boxes.append((x, y, hx, hy, top, math.cos(yaw), math.sin(yaw)))
+        self.xml.append(f'<geom type="box" pos="{x:.5f} {y:.5f} {top / 2:.5f}" size="{hx:.5f} {hy:.5f} {top / 2:.5f}" '
+                        f'euler="0 0 {yaw:.6f}" rgba="{COL[col % 3]}" friction="0.9 0.01 0.001"/>')
+        return self
+
+    def ramp(self, x0, y0, yaw, slope, length=None, width=40.0, col=1):
+        """Plane rising at `slope` (rad) along direction yaw from the line through (x0, y0); length (horizontal) None: endless."""
+        L = 40.0 if length is None else length
+        c, s, cy, sy, th = math.cos(slope), math.sin(slope), math.cos(yaw), math.sin(yaw), 0.5
+        half = L / c / 2
+        # a slab whose upper face is the ramp
+        u, z = L / 2 + s * th, L / 2 * math.tan(slope) - c * th
+        X = (c * cy, c * sy, s)
+        self.xml.append(f'<geom type="box" pos="{x0 + cy * u:.5f} {y0 + sy * u:.5f} {z:.5f}" size="{half:.5f} {width / 2:.4f} {th}" '
+                        f'xyaxes="{X[0]:.7f} {X[1]:.7f} {X[2]:.7f} {-sy:.7f} {cy:.7f} 0" rgba="{COL[col]}" friction="0.9 0.01 0.001"/>')
+        self.ramps.append((x0, y0, cy, sy, math.tan(slope), L, width / 2))
+        return self
+
+    def height(self, xs, ys):
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        z = np.zeros(x.shape)
+        for bx, by, hx, hy, top, c, s in self.boxes:
+            dx, dy = x - bx, y - by
+            z = np.where((np.abs(c * dx + s * dy) <= hx) & (np.abs(c * dy - s * dx) <= hy), np.maximum(z, top), z)
+        for x0, y0, c, s, t, L, w in self.ramps:
+            u, v = (x - x0) * c + (y - y0) * s, (y - y0) * c - (x - x0) * s
+            z = np.where((u >= 0) & (u <= L) & (np.abs(v) <= w), np.maximum(z, u * t), z)
+        return z
+
+    def out(self):
+        return "\n    ".join(self.xml), self.height
+
+
+def flat():
+    return "", Terrain().height
+
+
+def slope(deg, x0=-20.0, yaw=0.0):
+    """Endless slope rising along yaw; with x0 = -20 its height at the origin is 20 tan(deg): see start_z()."""
+    return Terrain().ramp(x0 * math.cos(yaw), x0 * math.sin(yaw), yaw, math.radians(deg), 60.0, 60.0).out()
+
+
+def ramp(deg, x0=1.5, length=4.0, landing=3.0, width=3.0):
+    """Ramp up to a landing and a drop at its end."""
+    a = math.radians(deg)
+    return Terrain().ramp(x0, 0, 0.0, a, length, width).box(x0 + length + landing / 2, 0, landing / 2, width / 2, length * math.tan(a)).out()
+
+
+def kerb(h, x0=1.0, depth=4.0, yaw=0.0, width=3.0):
+    """One edge up at x0 and one down at x0 + depth, turned by yaw about (x0, 0)."""
+    c, s = math.cos(yaw), math.sin(yaw)
+    return Terrain().box(x0 + c * depth / 2, s * depth / 2, depth / 2, width / 2, h, yaw).out()
+
+
+def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, yaw=0.0, width=2.4):
+    """n risers up from x0, a landing, and the same flight down again. jitter: random error of every edge and tread height
+    (m, uniform +-). yaw turns the flight about (x0, 0)."""
+    rng = np.random.default_rng(seed)
+    T, c, s = Terrain(), math.cos(yaw), math.sin(yaw)
+    j = lambda: float(rng.uniform(-jitter, jitter)) if jitter else 0.0
+    end = (n - 1) * run + landing + ((n - 1) * run if down else 0.0)
+    for i in range(n):
+        a, b = i * run + (j() if i else 0.0), end - (i * run + j() if down else 0.0)
+        T.box(x0 + c * (a + b) / 2, s * (a + b) / 2, (b - a) / 2, width / 2, (i + 1) * rise + j(), yaw, i)
+    return T.out()
+
+
+def rubble(hmax=0.08, seed=0, x0=1.0, length=4.0, width=3.0, density=9.0, size=(0.10, 0.45)):
+    """Random flat stones and boards up to hmax, any heading, overlapping."""
+    rng, T = np.random.default_rng(seed), Terrain()
+    for _ in range(int(density * length * width)):
+        T.box(x0 + rng.uniform(0, length), rng.uniform(-width / 2, width / 2), rng.uniform(*size) / 2, rng.uniform(*size) / 2,
+              hmax * rng.uniform(0.2, 1.0) ** 1.3, rng.uniform(0, math.pi), int(rng.integers(3)))
+    return T.out()
+
+
+def start_z(height, x=0.0, y=0.0, clear=0.004):
+    """Axle height for a robot placed at (x, y): the ground under both tyres, dilated by the wheel."""
+    import spec as S
+    R, W = S.R_FREE * 1e-3, S.WHEEL_Y * 1e-3
+    u = np.linspace(-R, R, 121) * 0.999
+    return float(max((height(x + u, np.full(u.shape, y + s * W)) + np.sqrt(R * R - u * u)).max() for s in (1, -1))) + clear
+
+
+def as_mapped(height, noise=0.010, shift=(0.0, 0.0), cell=0.02, seed=0):
+    """The same terrain as an elevation map would show it: cells, frozen noise per cell, and a shift of the whole map."""
+    def h(xs, ys):
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        i, j = np.floor((x - shift[0]) / cell), np.floor((y - shift[1]) / cell)
+        n = np.sin(i * 12.9898 + j * 78.233 + seed * 37.719) * 43758.5453            # hash -> uniform, then a triangular law
+        m = np.sin(i * 39.3467 + j * 11.135 + seed * 83.155) * 24634.6345
+        e = ((n - np.floor(n)) + (m - np.floor(m)) - 1.0) * noise * 2.449             # standard deviation = noise
+        return height((i + 0.5) * cell, (j + 0.5) * cell) + e
+    return h
+
+
+def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.003):
+    """Put a Robot on this terrain: on its tyres, square to the ground, arms on the ground (standing) or stowed."""
+    import mujoco
+    import spec as S
+    W, r, c, s = S.WHEEL_Y * 1e-3, S.R_FREE * 1e-3, math.cos(yaw), math.sin(yaw)
+    e = 0.10
+    gx = float(height(x + e * c, y + e * s) - height(x - e * c, y - e * s)) / (2 * e)            # slope ahead, to the left
+    gy = float(height(x - W * s, y + W * c) - height(x + W * s, y - W * c)) / (2 * W)
+    f, l = np.array([c, s, gx]), np.array([-s, c, gy])
+    n = np.cross(f, l)
+    f, n = f / np.linalg.norm(f), n / np.linalg.norm(n)
+    R, q, d = np.column_stack([f, np.cross(n, f), n]), np.zeros(4), robot.d
+    mujoco.mju_mat2Quat(q, R.ravel())
+    u = np.linspace(-r, r, 61)[None, :] * 0.999
+    P = np.array([[x], [y]]) + 0.0 * u
+    z = -9.0
+    for side in (1, -1):                                       # the tyres' lowest height above this ground
+        a, o = np.linspace(-np.pi, 0, 90), side * W
+        c3 = R[:, [0]] * (r * np.cos(a)) + R[:, [2]] * (r * np.sin(a)) + R[:, [1]] * o
+        z = max(z, float((height(P[0, 0] + c3[0], P[1, 0] + c3[1]) - c3[2]).max()))
+    d.qpos[:3], d.qpos[3:7], d.qvel[:] = [x, y, z + clear], q, 0.0
+    if standing:
+        a = math.asin((S.R - S.TIP_R - 6) / S.ARM_L)
+        for n_ in ("armF", "armR"):
+            d.qpos[robot.jq[n_]] = math.radians(S.STOW_DEG) + a
+    mujoco.mj_forward(robot.m, d)
+    return robot

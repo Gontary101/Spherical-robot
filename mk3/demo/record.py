@@ -2,6 +2,10 @@
 
     rec = Recorder(robot, geoms); each control step: rec.tick(mast=..., say=..., people=[(x, y, z, heading, speed)], path=[[x, y, z]...],
           goal=(x, y, z), points=Nx3, grid=dict(x0, y0, d, z=2D array)); rec.save(path)
+
+Movable things are recorded by body name: every body named by a geom with dyn=True (campus.geoms()) that exists in the model
+goes to out["dyn"][body] = [x y z qw qx qy qz, ...]; one that never moves keeps a single pose. out["dyn_obj"][body] is the name
+of its object in the Blender scene.
 """
 import json
 import math
@@ -21,7 +25,15 @@ class Recorder:
         self.out = dict(hz=hz, home=home, info=info or {}, bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
                         say=[], people=[], path=[], points=[], grid=[], goal=[])
         self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
-        self.n = m.nbody
+        import mujoco
+        self.dyn = {}
+        for g in self.geoms:
+            if g.get("dyn") and g["body"] not in self.dyn:
+                i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, g["body"])
+                if i >= 0:
+                    self.dyn[g["body"]] = i
+        self.out["dyn"] = {b: [] for b in self.dyn}
+        self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
 
     def _home(self):
         import mujoco
@@ -46,6 +58,8 @@ class Recorder:
         for b, L in o["bodies"].items():
             i = self.r.m.body(b).id
             L += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
+        for b, i in self.dyn.items():
+            o["dyn"][b] += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
         s = s or self.r.state()
         o["mast"].append(round(float(mast), 4))
         o["tau"].append([round(float(x), 1) for x in self.r.tau])
@@ -65,6 +79,10 @@ class Recorder:
             o[key].append([k, val])
 
     def save(self, path):
-        self.out["geoms"] = self.geoms
-        json.dump(self.out, open(path, "w"), separators=(",", ":"))
+        out = dict(self.out, geoms=self.geoms, dyn={})
+        for b, L in self.out["dyn"].items():
+            a = np.reshape(L, (-1, 7)) if L else np.zeros((0, 7))
+            still = len(a) and np.abs(a - a[0]).max() < 4e-4
+            out["dyn"][b] = L[:7] if still else L
+        json.dump(out, open(path, "w"), separators=(",", ":"))
         return len(self.out["t"])

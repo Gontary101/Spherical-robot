@@ -1,0 +1,190 @@
+"""
+Film description (film.json) -> numbers: timeline, camera path, telemetry, label positions. Shared by the Cycles renderer
+(blender_film.py), the grade/HUD stage (finish.py) and the three.js preview (stage.js reads out/baked.json). numpy only.
+
+    python filmspec.py            bake out/baked.json for the preview and list the shots
+
+A shot:
+  id, rec (demo/rec/<rec>.json), from (s in the recording), dur (s of film), speed (1 = real time), scene (campus | studio)
+  camera: pos    [x, y, z] or keys                      locked or sliding camera (a locked one may pan, tilt and shake: the
+                                                        background is then rendered once per shot, see render.py)
+          orbit  {az, el, dist, off}                    or a camera that travels with the robot (degrees, metres)
+          aim    "robot" | [x, y, z] | keys,  off [dx, dy, dz],  lag (s, smoothing of the aim),  frame [u, v] (where the aim sits in
+                 the picture, -1 ... 1)
+          lens (mm, 36 mm sensor), fstop, focus ("robot" | m), hand (1 = calm operator, 0 = tripod), roll (deg), shutter (0.5 = 180 deg)
+  overlays: [path, goal, points, grid]    explode: number or keys
+  title, text, telemetry: [{v, unit, label, digits}], say: true, tags: [{node, at: [x, y], text, sub}], card: {title, text, rows}
+Any number or vector can be keyed over the shot: {"k": [[0, a], [0.5, b], [1, c]]} with u = 0 ... 1, eased in between.
+"""
+import json
+import math
+import os
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REC = os.path.join(HERE, "..", "rec")
+OUT = os.path.join(HERE, "out")
+_recs = {}
+
+
+def film(path=None):
+    F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
+    t = 0
+    for s in F["shots"]:
+        s.setdefault("speed", 1.0); s.setdefault("from", 0.0); s.setdefault("scene", "campus"); s.setdefault("overlays", [])
+        s["n"] = int(round(s["dur"] * F["fps"])); s["start"] = t; t += s["n"]
+    F["total"] = t
+    return F
+
+
+def shot(F, sid):
+    return next(s for s in F["shots"] if s["id"] == sid)
+
+
+def rec(name):
+    if name not in _recs:
+        r = json.load(open(os.path.join(REC, name + ".json")))
+        r["name"] = name
+        r["B"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r["bodies"].items()}
+        r["D"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r.get("dyn", {}).items()}
+        _recs[name] = r
+    return _recs[name]
+
+
+def rec_time(F, s, k):
+    """Recording time (s) of film frame k (may be fractional) of a shot."""
+    return s["from"] + np.asarray(k, float) / F["fps"] * s["speed"]
+
+
+def ease(u):
+    return u * u * (3 - 2 * u)
+
+
+def val(x, u):
+    """Constant or keyed value at u (0 ... 1)."""
+    if not isinstance(x, dict):
+        return np.asarray(x, float)
+    K = x["k"]
+    if u <= K[0][0]:
+        return np.asarray(K[0][1], float)
+    for (a, p), (b, q) in zip(K[:-1], K[1:]):
+        if u <= b:
+            w = ease((u - a) / (b - a)) if x.get("ease", True) else (u - a) / (b - a)
+            return np.asarray(p, float) * (1 - w) + np.asarray(q, float) * w
+    return np.asarray(K[-1][1], float)
+
+
+def pose(P, hz, t):
+    """Interpolated pose (pos, quat wxyz) of a recorded body at time t."""
+    f = np.clip(t * hz, 0, len(P) - 1)
+    i = min(int(f), max(len(P) - 2, 0)); u = f - i; j = min(i + 1, len(P) - 1)
+    a, b = P[i], P[j]; q = b[3:] if a[3:] @ b[3:] >= 0 else -b[3:]
+    q = a[3:] * (1 - u) + q * u
+    return a[:3] * (1 - u) + b[:3] * u, q / np.linalg.norm(q)
+
+
+def smooth_robot(r, t, lag):
+    """Robot position smoothed over a window (the operator follows the machine, not its vibration)."""
+    P, hz = r["B"]["base"][:, :3], r["hz"]
+    w = max(lag, 1e-3) * hz; i = np.arange(-int(2.5 * w) - 1, int(2.5 * w) + 2) + t * hz
+    g = np.exp(-.5 * ((i - t * hz) / w) ** 2)
+    x = np.stack([np.interp(i, np.arange(len(P)), P[:, k]) for k in range(3)], 1)
+    return (g[:, None] * x).sum(0) / g.sum()
+
+
+def _noise(t, seed):
+    """Smooth hand movement: a few incommensurate slow sines, unit rms or so."""
+    R = np.random.default_rng(seed)
+    f = np.array([.23, .41, .73, 1.27, 2.1, 3.7]); a = np.array([1, .8, .55, .3, .12, .05]); p = R.uniform(0, 2 * math.pi, 6); f = f * R.uniform(.85, 1.15, 6)
+    return float((a * np.sin(2 * math.pi * f * t + p)).sum() / 1.05)
+
+
+def is_static(s):
+    c = s["camera"]
+    return "pos" in c and not isinstance(c["pos"], dict)
+
+
+def camera(F, s, k):
+    """Camera at film frame k (fractional allowed) of a shot: dict(pos, R (columns right, up, back), lens, focus, fstop)."""
+    c, r = s["camera"], rec(s["rec"])
+    u = min(1.0, max(0.0, k / max(1, s["n"] - 1))); t = float(rec_time(F, s, k)); tf = k / F["fps"]
+    robot = smooth_robot(r, t, c.get("lag", .35) * s["speed"] + .02)
+    off = val(c.get("off", [0, 0, 0]), u)
+    aim = c.get("aim", "robot")
+    target = robot + off if isinstance(aim, str) else val(aim, u) + (off if "off" in c else 0)
+    if "orbit" in c:
+        o = c["orbit"]; az, el, d = (math.radians(float(val(o["az"], u))), math.radians(float(val(o["el"], u))), float(val(o["dist"], u)))
+        centre = smooth_robot(r, t, c.get("lag", .35) * 2 * s["speed"] + .02) + val(o.get("off", c.get("off", [0, 0, 0])), u)
+        pos = centre + d * np.array([math.cos(el) * math.cos(az), math.cos(el) * math.sin(az), math.sin(el)])
+    else:
+        pos = val(c["pos"], u)
+    hand = c.get("hand", 1.0); sd = sum(map(ord, s["id"])) * 7
+    if not is_static(s):
+        pos = pos + hand * .004 * np.array([_noise(tf, sd + 11), _noise(tf, sd + 12), .7 * _noise(tf, sd + 13)])
+    z = pos - target; z /= np.linalg.norm(z)
+    x = np.cross([0, 0, 1.0], z); x /= np.linalg.norm(x); y = np.cross(z, x)
+    lens = float(val(c.get("lens", 35), u)); R = np.stack([x, y, z], 1)
+    fu, fv = val(c.get("frame", [0, 0]), u); h = 18.0 / lens
+    a = -math.radians(hand * .13) * np.array([_noise(tf, sd + 1), _noise(tf, sd + 2), .5 * _noise(tf, sd + 3)]) * min(1.0, 35 / lens)
+    pan, tilt, roll = math.atan(fu * h) + a[0], -math.atan(fv * h * F["height"] / F["width"]) + a[1], a[2] + math.radians(float(val(c.get("roll", 0), u)))
+
+    def rot(ax, q):
+        co, si = math.cos(q), math.sin(q); i, j = [(1, 2), (2, 0), (0, 1)][ax]; M = np.eye(3); M[i, i] = M[j, j] = co; M[i, j], M[j, i] = -si, si; return M
+    R = R @ rot(1, pan) @ rot(0, tilt) @ rot(2, roll)
+    fo = c.get("focus", "robot")
+    if isinstance(fo, str):
+        p = smooth_robot(r, t, .25 * s["speed"] + .02); focus = float(-(p - pos) @ R[:, 2]) - .15
+    else:
+        focus = float(val(fo, u))
+    return dict(pos=pos, R=R, lens=lens, focus=max(.12, focus), fstop=float(val(c.get("fstop", 4.0), u)))
+
+
+def project(cam, F, P):
+    """World points -> pixels (x right, y down) of the final picture, and depth."""
+    q = (np.atleast_2d(P) - cam["pos"]) @ cam["R"]
+    w, h = F["width"], F["height"]; f = cam["lens"] / 36 * w; d = np.maximum(-q[:, 2], 1e-6)
+    return np.stack([w / 2 + f * q[:, 0] / d, h / 2 - f * q[:, 1] / d], 1), -q[:, 2]
+
+
+def explode_offset(m, X):
+    """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
+    c, b = m["centre"], m["body"]; w, a = b.startswith("wheel"), b.startswith(("arm", "tip"))
+    sg = lambda v: (v > 0) - (v < 0)
+    d = [0.0, c[1] * (3.4 if w else 2.0 if a else 2.4) + (.22 * sg(c[1]) if w else 0), 0.0]
+    if a: d[0], d[2] = .1 * (sg(c[0]) or 1), .42
+    elif not w: d[0], d[2] = .9 * c[0], 1.5 * c[2]
+    return X * np.array(d)
+
+
+def latest(L, k):
+    v = None
+    for i, x in L:
+        if i <= k: v = x
+        else: break
+    return v
+
+
+def telemetry(r, t, v):
+    """Recorded quantity at time t."""
+    i = int(np.clip(round(t * r["hz"]), 0, len(r["t"]) - 1)); m = r["v"]
+    j0, j1 = max(0, i - 6), min(len(m), i + 7)
+    return {"speed": lambda: abs(float(np.mean(m[j0:j1]))), "pitch": lambda: float(np.mean(r["pitch"][j0:j1])), "mast": lambda: 1000 * r["mast"][i],
+            "yaw": lambda: float(np.mean(r["w"][j0:j1])), "time": lambda: t, "height": lambda: float(r["B"]["base"][i, 2]),
+            "torque": lambda: float(np.max(np.abs(r["tau"][i]))), "travelled": lambda: float(np.hypot(*np.diff(r["B"]["base"][:i + 1, :2], axis=0).T).sum())}[v]()
+
+
+def bake(F):
+    os.makedirs(OUT, exist_ok=True); o = dict(F, shots=[])
+    for s in F["shots"]:
+        C = [camera(F, s, k) for k in range(s["n"])]
+        o["shots"].append(dict(s, cams=[[round(float(x), 5) for x in [*c["pos"], *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
+    json.dump(o, open(os.path.join(OUT, "baked.json"), "w"), separators=(",", ":"))
+    return o
+
+
+if __name__ == "__main__":
+    F = film(); bake(F)
+    for s in F["shots"]:
+        print(f"{s['id']:12s} {s['start']:5d} +{s['n']:4d}  {s['rec']:14s} {s['scene']:7s} {'plate' if is_static(s) else 'full '}  {s.get('title', '')}")
+    print(F["total"], "frames,", round(F["total"] / F["fps"], 1), "s")

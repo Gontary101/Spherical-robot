@@ -43,7 +43,7 @@ class Footing:
     def axle_path(self, s, x):
         """Height the axle needs at heading-frame position x for the tyres to just touch (dilation by the wheel)."""
         xs = x + self.U
-        h = np.maximum(self.heights(s, xs, 0.12), self.heights(s, xs, -0.12))
+        h = np.maximum(self.heights(s, xs, W.HW), self.heights(s, xs, -W.HW))
         return float((h + self.CAP).max())
 
     def tip_world(self, s, front, q=None, z=None, th=None):
@@ -104,7 +104,7 @@ class Footing:
     def contact_angle(self, s, dirn):
         """Direction of the ground tangent where the wheels touch: the foremost ground point touching the tyre."""
         xs = np.linspace(-0.295, 0.295, 119)
-        h = np.maximum(self.heights(s, xs, 0.12), self.heights(s, xs, -0.12))
+        h = np.maximum(self.heights(s, xs, W.HW), self.heights(s, xs, -W.HW))
         dz = s["pos"][2] - h
         gap = np.hypot(xs, dz) - W.R
         gap[dz < 0] = 1.0
@@ -179,7 +179,7 @@ class Climber(Footing):
         """Next edge the wheels cannot roll over: (distance of the edge, its top height), from the axle path."""
         x = dirn * np.linspace(0.02, 0.32, 61)
         cur = s["pos"][2] - W.R
-        h = np.maximum(self.heights(s, x, 0.12), self.heights(s, x, -0.12))
+        h = np.maximum(self.heights(s, x, W.HW), self.heights(s, x, -W.HW))
         # an edge: height jump within 2 cm that the tyre meets above 0.28 R
         j = np.flatnonzero((h[4:] - h[:-4] > 0.035) & (h[4:] - cur > 0.055))
         if len(j) == 0:

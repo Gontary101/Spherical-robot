@@ -16,16 +16,16 @@ DRIVE_X = {1: (1, 0, 0), -1: (1, 0, 0)}                      # local x of the dr
 ARM_O = 9.0                                                  # |y| of the origin: body y -18.2 ... 34, output face 34.5
 ARM_C = {1: (S.PIVOT_X, ARM_O, S.PIVOT_Z), -1: (-S.PIVOT_X, -ARM_O, S.PIVOT_Z)}       # side +1 = front arm, -1 = rear arm
 
-R_BODY = 286.0             # nothing of the stationary body outside this radius (x-z), nor below z = S.BELLY_Z
+R_BODY = 288.0             # nothing of the stationary body outside this radius (x-z; the covers are its surface), nor below z = S.BELLY_Z
 Y_BODY = 65.0              # nor outside |y| = 65 except the wheel module's snout (fasteners on the plates: <= 70)
-Y_TYRE = S.WHEEL_Y - S.R_LAT                                 # 73: inner side of the tyre; 3 mm static clearance minimum to it
+Y_TYRE = S.WHEEL_IN                                           # 68: inner side of the tread; 3 mm static clearance minimum to it
 
 
 def arm_sweep(side, margin=2.0):
     """Volume swept by an arm (strip + tip wheels) over its whole travel, for keep-out checks."""
     sg = side
     px = sg * S.PIVOT_X
-    hw, L, tr = 21.0 + margin, S.ARM_L, S.TIP_R + margin
+    hw, L, tr = 16.0 + margin, S.ARM_L, S.TIP_R + margin         # arm at most 32 mm wide where it passes the drive actuator
     a0, a1 = S.MIN_DEG, S.STOW_DEG
     def sector(r0, r1, y0, y1, n=60):
         pts = [(px + sg * r1 * math.cos(math.radians(a0 + (a1 - a0) * k / n)), r1 * math.sin(math.radians(a0 + (a1 - a0) * k / n))) for k in range(n + 1)]

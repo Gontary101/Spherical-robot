@@ -56,12 +56,7 @@ def rs04(name, origin, axis, x, body="base"):
     b = cyl(60, (0, 0, -14), (0, 0, 25)).fuse(cyl(47, (0, 0, -27.2), (0, 0, -13.9)), cyl(24, (0, 0, 24.9), (0, 0, 25.5)),
                                              box(3.5, 18.6, 25.2, 57.0, -23.5, -16.2))
     cuts = [tube(24, 26, (0, 0, 24.5), (0, 0, 26))]
-    for d in RS04_FRONT:
-        p = polar((0, 0, 0), z, (1, 0, 0), 53.0, d)
-        cuts += [cyl(1.65, p + z * 18.5, p + z * 26), cyl(1.65, p - z * 15, p - z * 8)]
-    for d in RS04_OUT:
-        p = polar((0, 0, 0), z, (1, 0, 0), 18.0, d)
-        cuts.append(cyl(2.1, p + z * 18.0, p + z * 26))
+    # its tapped holes are left solid: a joint drills them, and max_engage (6 mm M4, 6.5 mm M5) keeps the real depth
     b = b.cut(*cuts)
     for d in RS04_PINS:
         p = polar((0, 0, 0), z, (1, 0, 0), 17.93, d)

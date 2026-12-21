@@ -3,31 +3,28 @@ GYRA Mk3 specification: every governing dimension, in millimetres, in one place 
 
 Frame: x forward, y left, z up, origin at the axle centre between the wheels.
 
-Architecture: a split sphere. Two 20 x 4.0 in fat-bike tyres (each closed by a clear dome, so the outside is a ball)
-on a stationary body 130 mm wide. Four identical RobStride 04 actuators: two drive the wheels, two swing the arms. The
+Architecture: a split sphere. Two hemispheres covered with chevron rubber tread turn on a stationary body 130 mm wide. Four identical RobStride 04 actuators: two drive the wheels, two swing the arms. The
 arms fold inside the sphere; deployed, their tips stand on the ground fore and aft, so drive and brake torque react
 on the ground through a 0.49 m lever instead of on a hanging mass (Mk2: m g L = 39.7 N m, and a lever shorter than
 the wheel radius, which made every brake command first push the robot the wrong way).
 """
 import math
 
-# ---- wheels: 20 x 4.0 fat-bike tyre (ETRTO 98-406) on an 80 mm rim
-BSD = 406.0                       # bead seat diameter
-TYRE_W = 98.0                     # section width on the 80 mm rim
-R = 295.0                         # rolling radius under load (free OD ~ 594)
-R_FREE = 297.0
-WHEEL_Y = 122.0                   # tyre centre plane, |y|
-R_LAT = 49.0                      # section radius
-# The dome makes the pair of tyres a ball that rights itself. Leaning by phi about one tyre's shoulder, the axle height is
-# the outline's support function h(phi), and the robot stands up by itself where h(phi) - l cos(phi) only grows from upright
-# (l: centre of mass below the axle). Two tyres 244 mm apart have a hump of 27 mm at 26 deg, so a dome INSIDE the tyre (base
-# radius 226, pole 290) left a stable rest at ~60 deg lean (49 of 60 drops ended there). Flared just outside the sidewall,
-# base radius 275 and pole 320, the well is 0.15 mm deep with l = 18 mm and 1.3 mm with l = 10 mm: l >= 18 mm is therefore a
-# requirement on the CAD. The dome turns with its wheel, so its edge, 20 mm above the ground, rolls over what it touches.
-DOME_POLE = 320.0                 # |y| of the dome's pole: overall width 640 mm
-DOME_R0 = 275.0                   # dome base radius
-DOME_Y0 = 176.0
-COM_BELOW_MIN = 18.0              # centre of mass of the whole robot below the axle, arms stowed
+# ---- wheels: two treaded hemispheres. The robot is a ball
+# Leaning by phi about its shoulder, the axle height is the outline's support function h(phi); the robot stands up by itself where
+# h(phi) - l cos(phi) only grows from upright (l: centre of mass below the axle). For a wheel that stands on a crown at |y| = CROWN_Y,
+# the narrowest outline that satisfies this is a sphere about the robot's centre through that crown: so the best shape is a ball,
+# R_SPHERE = sqrt(CROWN_Y^2 + R_FREE^2) = 314.7 mm, its equator shaved by 17.7 mm so that it stands on two tread rings.
+R_FREE = 297.0                    # crown radius
+R = 295.0                         # rolling radius under load (tread compression)
+WHEEL_IN = 68.0                   # inner edge of the tread, |y| (3 mm from the side plates)
+CROWN_Y = 104.0                   # outer edge of the crown; outside it the outline is the sphere
+WHEEL_Y = 90.0                    # effective contact plane, |y| (middle of the crown)
+R_SPHERE = math.hypot(CROWN_Y, R_FREE)
+WIDTH = 2 * R_SPHERE              # 629 mm
+BELT_R = 287.0                    # surface of the stationary belt between the hemispheres
+CAP_R = 165.0                     # smooth end cap inside this radius, chevron tread outside it
+COM_BELOW_MIN = 12.0              # centre of mass of the whole robot below the axle, arms stowed
 
 # ---- body
 PLATE_IN = 60.0                   # inner face of the side plates, |y|
@@ -77,25 +74,20 @@ def torque_limit(rpm, vbus=VBUS, a=RS04):
     return min(a["kt"] * i / math.sqrt(2), a["T_peak"])
 
 
-def wheel_profile(n_tyre=14, n_dome=10):
-    """(r, |y|) outline of the outside of a wheel: tyre section from its inner side to the dome, then the dome cap."""
-    c = R_FREE - R_LAT
-    pts = []
-    for k in range(n_tyre + 1):
-        a = math.radians(-95 + (95 + 62) * k / n_tyre)       # -95 deg: inner side; 0: crown; +62: outer shoulder
-        pts.append((c + R_LAT * math.cos(a), WHEEL_Y + R_LAT * math.sin(a)))
-    h, r0 = DOME_POLE - DOME_Y0, DOME_R0
-    rho = (r0 * r0 + h * h) / (2 * h)
-    yc = DOME_POLE - rho
-    a0 = math.asin(r0 / rho)
-    for k in range(n_dome + 1):
-        a = a0 * (1 - k / n_dome)
-        pts.append((rho * math.sin(a), yc + rho * math.cos(a)))
+def wheel_profile(n_crown=4, n_sphere=22):
+    """(r, |y|) outline of a wheel over the tread tops: inner edge, crown (1.5 mm of taper), sphere to the pole."""
+    pts = [(R_FREE - 22.0, WHEEL_IN), (R_FREE - 4.0, WHEEL_IN), (R_FREE - 1.5, WHEEL_IN + 3.0)]
+    for k in range(1, n_crown + 1):
+        y = WHEEL_IN + 3.0 + (CROWN_Y - WHEEL_IN - 3.0) * k / n_crown
+        pts.append((R_FREE - 1.5 * max(0.0, 1 - (y - WHEEL_IN) / 20.0), y))
+    a0 = math.asin(CROWN_Y / R_SPHERE)
+    for k in range(1, n_sphere + 1):
+        a = a0 + (math.pi / 2 - a0) * k / n_sphere
+        pts.append((R_SPHERE * math.cos(a), R_SPHERE * math.sin(a)))
+    pts[-1] = (0.0, R_SPHERE)
     return pts
 
 
 if __name__ == "__main__":
     for rpm in (0, 60, 100, 140, 160, 180, 190, 200, 210):
         print(f"{rpm:4d} rpm = {rpm * 2 * math.pi / 60 * R / 1000:4.2f} m/s: {torque_limit(rpm):6.1f} N m")
-    h, r0 = DOME_POLE - DOME_Y0, DOME_R0
-    print("dome sphere radius", (r0 * r0 + h * h) / (2 * h))

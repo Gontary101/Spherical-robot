@@ -1,0 +1,162 @@
+"""
+What to do in the next three seconds: sampling model-predictive control on (v, w), 10 times a second.
+
+Every candidate is rolled out through the robot's own response (acceleration limits, lag), its real outline is checked against
+the map and against where people will be, and it is judged in seconds: time-to-goal of the pose it ends in (planner.py) plus
+the price of the risks it takes (fast.rollout). Three rules are as good as hard:
+  1. whatever happens after the next 0.3 s, braking from there must end on free ground;
+  2. inside the seen world only as fast as the robot can stop before the unseen part begins;
+  3. of people, the predicted region grows with time: standing where someone is about to walk counts as driving into them.
+"""
+import math
+
+import numpy as np
+from scipy import ndimage as ndi
+
+import fast
+from perception import CELL
+from planner import ANG, ARMS, BALL, PC, Caps
+
+DT = 0.1
+T = 30
+A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
+T_REACT = 0.15                     # command latency plus the jerk limit
+R_PED = 0.25
+_ARMS = np.array(ARMS)
+
+
+def _close(a, r):
+    """Fill gaps up to 2 r cells wide."""
+    p = np.pad(a, r, mode="edge").astype(np.uint8)
+    return ndi.minimum_filter(ndi.maximum_filter(p, 2 * r + 1), 2 * r + 1)[r:-r, r:-r].astype(bool)
+
+
+def _dist(m):
+    if not m.any():
+        return np.full(m.shape, 3.0, np.float32)
+    return (np.minimum(ndi.distance_transform_edt(~m) * CELL, 3.0) - 0.4 * CELL).astype(np.float32)
+
+
+class View:
+    """Clearances around the robot at the map's resolution, recomputed with every scan."""
+
+    def __init__(self, terrain, emap, xy, t, half=80):
+        si, sj, self.c = emap.window(xy, half)
+        self.n = si.stop - si.start
+        tall, edge, known = terrain.tall[si, sj], terrain.edge[si, sj], terrain.known[si, sj]
+        self.D = _dist(tall)
+        e = edge > 0
+        self.edges = bool(e.any())
+        if self.edges:
+            d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
+            self.E, self.Ephi = (d * CELL).astype(np.float32), terrain.phi[si, sj][ii, jj]
+        else:
+            self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
+        self.rough, self.gx, self.gy = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy)]
+        # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
+        self.unseen = _dist(~_close(known, 3) & (self.D > 0.10))
+        # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
+        hid = ~_close(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)
+        hid = ndi.maximum_filter(ndi.minimum_filter(hid.astype(np.uint8), 5), 5).astype(bool)
+        hid[:4] = hid[-4:] = hid[:, :4] = hid[:, -4:] = False
+        self.hidden = _dist(hid)
+
+    def clearance(self, x, y, th):
+        return fast.clearance(self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
+
+    def slope(self, x, y):
+        i, j = [min(max(int((a - b) / CELL), 0), self.n - 1) for a, b in ((y, self.c[1]), (x, self.c[0]))]
+        return float(self.gx[i, j]), float(self.gy[i, j])
+
+
+class LocalPlanner:
+    K_NOISE = 256
+
+    def __init__(self, seed=0):
+        self.rng = np.random.default_rng(seed)
+        self.U = np.zeros((T, 2))
+        self.last = np.zeros(2)
+        self.v_max = Caps.v_max
+        vs, ws = np.array([-0.8, -0.35, 0.0, 0.35, 0.7, 1.2, 1.7, 2.2]), np.array([-2.0, -1.2, -0.6, -0.25, 0.0, 0.25, 0.6, 1.2, 2.0])
+        V, W = [a.ravel() for a in np.meshgrid(vs, ws)]
+        A = np.empty((len(V), T, 2))                                # constant arcs
+        A[..., 0], A[..., 1] = V[:, None], W[:, None]
+        B = A.copy()                                                # turn first, then straight
+        B[:, 8:, 1] = 0.0
+        B[:, :8, 0] *= 0.4
+        self.fixed = np.concatenate([np.zeros((1, T, 2)), A, B])
+        g = np.meshgrid([0.3, 0.6, 1.0, 1.5, 2.0], [0.35, 0.7], [-0.15, 0.0, 0.15], indexing="ij")
+        self.fol = [a.ravel() for a in g]
+
+    def reset(self):
+        self.U[:] = 0
+
+    # ---------------------------------------------------------------- candidates
+    def _candidates(self, x0, path, lim):
+        """Command sequences (K, T, 2): the previous plan and noise around it, stop, constant arcs, ways of following the
+        global field's own path."""
+        r, U = self.rng, np.concatenate([self.U[1:], self.U[-1:]])
+        k = self.K_NOISE
+        kn = np.linspace(0, 6, T)
+        i0 = np.minimum(kn.astype(int), 5)
+        f = (kn - i0)[None, :, None]
+        z = r.normal(size=(k, 7, 2)) * [0.5, 0.7] * np.repeat([0.35, 1.0, 1.6], [k // 3, k // 3, k - 2 * (k // 3)])[:, None, None]
+        out = [U[None], self.fixed, U[None] + z[:, i0] * (1 - f) + z[:, i0 + 1] * f]
+        if len(path) > 1:
+            out.append(self._followers(x0, path))
+        U = np.concatenate(out)
+        U[..., 0] = np.clip(U[..., 0], lim[0], lim[1])
+        U[..., 1] = np.clip(U[..., 1], -lim[2], lim[2])
+        return U
+
+    def _followers(self, x0, path):
+        """Only up to the path's first change of direction: what comes after a reversal or a turn on the spot is another manoeuvre."""
+        P, sg = np.array([p[:3] for p in path]), [p[3] for p in path]
+        d0 = next((s for s in sg if s != 0), 1)
+        turn = 0
+        while turn < len(sg) - 1 and sg[turn] == 0:
+            turn += 1
+        end = next((i for i in range(turn, len(sg)) if sg[i] != d0), len(sg) - 1)
+        Q = P[turn:end + 1, :2]
+        if len(Q) > 1:
+            t_ = np.diff(Q, axis=0)
+            t_ = np.r_[t_, t_[-1:]]
+            t_ = t_ / np.maximum(np.linalg.norm(t_, axis=1, keepdims=True), 1e-6)
+        else:
+            t_ = np.array([[math.cos(P[turn, 2]), math.sin(P[turn, 2])]]) * d0
+        N = np.c_[-t_[:, 1], t_[:, 0]]
+        s = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(Q, axis=0), axis=1))]
+        out = np.empty((len(self.fol[0]), T, 2))
+        fast.follow(x0, np.ascontiguousarray(Q), N, s, float(d0), float(P[min(end, len(P) - 1), 2]), *self.fol, T, DT, out)
+        return out
+
+    # ---------------------------------------------------------------- one step
+    def plan(self, x0, view, field, people=(), lim=None, dt_people=0.0, watch=1.0):
+        """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. Returns v, w."""
+        lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
+        self.path = field.path(x0[0], x0[1], x0[2])
+        U = self._candidates(x0, self.path, lim)
+        P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
+        gx, gy = view.slope(x0[0], x0[1])
+        down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
+        brake = max(A_BRAKE - 9.81 * down, 1.0)                      # downhill, gravity takes its share of the grip
+        o = field.T.m.org + field.a * PC
+        X = np.empty((len(U), T, 6))
+
+        def price(U, X):
+            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X)
+        J = price(U, X)
+        b = int(np.argmin(J))
+        # path-integral average over the good ones like the best, if it holds up when rolled out itself
+        el = np.argsort(J)[:48]
+        el = el[np.abs(U[el, :8] - U[b, :8]).mean((1, 2)) < 0.8]
+        w = np.exp(-(J[el] - J[b]) / 0.12)
+        Ua = (w[:, None, None] * U[el]).sum(0) / w.sum()
+        X2 = np.empty((2, T, 6))
+        J2 = price(np.stack([Ua, U[b]]), X2)
+        k = 0 if J2[0] <= J2[1] + 0.02 else 1
+        self.U = (Ua, U[b])[k].copy()
+        self.traj, self.cost, self.J_stop = X2[k], float(J2[k]), float(J[1])
+        self.last = self.U[0].copy()
+        return self.last

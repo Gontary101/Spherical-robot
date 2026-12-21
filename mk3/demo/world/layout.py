@@ -1,0 +1,367 @@
+"""
+Layout of the demo world: one set of numbers for the picture (build_scene.py, Blender) and for the physics (../campus.py, MuJoCo).
+Metres, x forward, y left, z up. numpy only, so that both interpreters can read it.
+
+    street  x < 2.70, z = 0          gutter 2.70 .. 3.00, falls 20 mm to the kerb
+    kerb    x = 3.00, 120 mm         setts to 4.00, slabs to the stairs
+    stairs  x = 8.00 .. 9.50, six risers of 150 mm, treads 300 mm, y -3.2 .. 0.6
+    ramp    x = 8.00 .. 14.40, 8 deg, y 2.6 .. 4.8
+    square  z = 1.02                 building front x = 20.0, doorway y = -1.2 +- 0.5, lobby behind it
+"""
+import json
+import math
+import os
+
+import numpy as np
+
+KERB, RISE, RUN, NSTEP = 0.12, 0.15, 0.30, 6
+X_KERB, X_STAIR = 3.0, 8.0
+Z1 = KERB
+Z2 = KERB + NSTEP * RISE                                    # square: 1.02 m
+X_SQ = X_STAIR + (NSTEP - 1) * RUN                          # last riser: 9.5
+X_WALL = 20.0
+RAMP = dict(y0=2.6, y1=4.8, deg=8.0)
+RAMP_RUN = (Z2 - Z1) / math.tan(math.radians(RAMP["deg"]))
+DOOR = dict(y=-1.2, w=1.0, h=2.15)
+STAIR_Y = (-3.2, 0.6)
+
+GUT_X, GUT_D = 2.70, 0.020                                  # gutter: from here to the kerb, this deep at the kerb
+KERB_W, KERB_R, KERB_L = 0.15, 0.014, 1.0                   # kerb stones: width, edge radius, length
+STEP_R = 0.009                                              # step edge radius
+X_BAND = 4.0                                                # setts from the kerb to here
+SLAB = 0.50                                                 # pavement slabs
+ROW = 0.80                                                  # rows of natural stone on the square
+X_NOSE = 9.85                                               # the landing's stone 9.50 .. 9.85
+X_DRAIN = (19.45, 19.60)                                    # channel in front of the building
+X_THR = 19.60                                               # threshold stones to the building
+Y_S, Y_N = -12.5, 13.0                                      # south edge, north edge of the square
+CORRIDOR = (-3.6, 5.0)                                      # y range where every stone is its own collision box
+SUN = dict(el=28.6, az=math.degrees(math.atan2(-0.77, -0.64)))    # direction the light comes from (azimuth from +x)
+
+X_WEST, X_NSIDE = -6.5, 8.6                                 # building line across the street; front of the north block on the street
+X_OPP = -4.2                                                # kerb across the street
+LOBBY = dict(x0=X_WALL + 0.25, x1=X_WALL + 6.0, y0=-5.0, y1=2.6, h=3.4)
+PORTAL = dict(y0=-3.15, y1=0.75, h=2.85)                    # glazed entrance in the stone front, door in the middle
+
+
+def rng(k):
+    return np.random.default_rng(4100 + k)
+
+
+# ------------------------------------------------------------------ ground
+def undulation(x, y):
+    """Settlement of the paving, +-4 mm over a few metres."""
+    x, y = np.asarray(x, float), np.asarray(y, float)
+    return 0.0016 * np.sin(1.31 * x + 0.7 * y + 0.3) + 0.0014 * np.sin(-0.83 * x + 1.57 * y + 1.9) + 0.0010 * np.sin(2.9 * x + 0.4 * y) \
+        * np.sin(2.3 * y + 0.8)
+
+
+def _stone(region, x0, x1, y0, y1, z, r, sd, tilt, joint, src, **k):
+    xc, yc = (x0 + x1) / 2, (y0 + y1) / 2
+    e = 0.05
+    gx = float(undulation(xc + e, yc) - undulation(xc - e, yc)) / (2 * e)
+    gy = float(undulation(xc, yc + e) - undulation(xc, yc - e)) / (2 * e)
+    lx, ly = x1 - x0, y1 - y0
+    dz = float(np.clip(r.normal(0, sd), -2 * sd, 2 * sd))
+    return dict(region=region, x=xc, y=yc, lx=lx - joint, ly=ly - joint, z=z + float(undulation(xc, yc)) + dz,
+                rx=gy + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / ly,       # rotation about x, about y (rad)
+                ry=-gx + float(np.clip(r.normal(0, tilt), -2 * tilt, 2 * tilt)) / lx,
+                src=int(r.integers(0, src)), rot=int(r.integers(0, 2)), tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), **k)
+
+
+def in_planter(x, y, m=0.0):
+    return any(abs(x - px) < 0.45 + m and abs(y - py) < 0.45 + m for px, py in PLANTERS)
+
+
+def slabs():
+    """Every slab of the pavement and of the square: a rectangle with its own height and tilt."""
+    out, r = [], rng(1)
+    ny = int(round((Y_N - Y_S + 24) / SLAB))
+    for i in range(int(round((X_STAIR - X_BAND) / SLAB))):                   # concrete slabs, square grid
+        for j in range(ny):
+            y0 = Y_S - 12 + j * SLAB
+            out.append(_stone("pave", X_BAND + i * SLAB, X_BAND + (i + 1) * SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 24,
+                              phys=CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2))
+    for i in range(3):                                                       # pavement beside the stairs and the ramp, up to the terrace wall
+        for lo, hi in ((-14.0, STAIR_Y[0] - 0.2), (STAIR_Y[1] + 0.2, RAMP["y0"]), (RAMP["y1"], Y_N)):
+            n = max(1, int(round((hi - lo) / SLAB)))
+            for j in range(n):
+                y0, y1 = lo + (hi - lo) * j / n, lo + (hi - lo) * (j + 1) / n
+                out.append(_stone("pave", X_STAIR + i * SLAB, X_STAIR + (i + 1) * SLAB, y0, y1, Z1, r, 0.0009, 0.0010, 0.006, 24, phys=False))
+    r = rng(2)
+    nrow = int(round((X_DRAIN[0] - X_NOSE) / ROW))
+    p = (X_DRAIN[0] - X_NOSE) / nrow
+    ramp_end = X_STAIR + RAMP_RUN
+    for i in range(nrow):                                                    # square: natural stone in rows, random lengths
+        x0, x1 = X_NOSE + i * p, X_NOSE + (i + 1) * p
+        if x0 < ramp_end:
+            spans = [(Y_S, RAMP["y0"] - 0.06), (RAMP["y1"] + 0.06, Y_N)]
+            if x1 > ramp_end:
+                spans.append((RAMP["y0"] - 0.06, RAMP["y1"] + 0.06))
+        else:
+            spans = [(Y_S, Y_N)]
+        for lo, hi in spans:
+            y = lo
+            first = True
+            while y < hi - 1e-6:
+                w = float(r.uniform(0.60, 0.98)) * (0.6 if first and i % 2 else 1.0)
+                first = False
+                y1 = y + w
+                if hi - y1 < 0.45:
+                    y1 = hi if hi - y < 1.15 else (y + hi) / 2
+                a0 = max(x0, ramp_end) if (lo, hi) == (RAMP["y0"] - 0.06, RAMP["y1"] + 0.06) else x0
+                if not in_planter((a0 + x1) / 2, (y + y1) / 2, -0.4) and x1 - a0 > 0.03:
+                    out.append(_stone("square", a0, x1, y, y1, Z2, r, 0.0010, 0.0012, 0.009, 18, phys=y1 > CORRIDOR[0] and y < CORRIDOR[1]))
+                y = y1
+    n = 18                                                                   # threshold stones along the building
+    for j in range(n):
+        y0, y1 = Y_S + (Y_N - Y_S) * j / n, Y_S + (Y_N - Y_S) * (j + 1) / n
+        out.append(dict(region="thr", x=(X_THR + X_WALL) / 2, y=(y0 + y1) / 2, lx=X_WALL - X_THR - 0.004, ly=y1 - y0 - 0.006, z=Z2, rx=0.0, ry=0.0,
+                        src=j % 18, rot=0, tint=float(r.uniform(-1, 1)), tint2=float(r.uniform(-1, 1)), phys=False))
+    return out
+
+
+def sett_chunks():
+    """Sett band behind the kerb: half-metre patches with a common height and tilt; the relief of the stones stays below them."""
+    r = rng(3)
+    out = []
+    n = 2
+    for i in range(n):
+        for j in range(int((Y_N + 12 - Y_S + 12) / 0.5)):
+            y0 = Y_S - 12 + j * 0.5
+            w = (X_BAND - X_KERB - KERB_W) / n
+            out.append(_stone("sett", X_KERB + KERB_W + i * w, X_KERB + KERB_W + (i + 1) * w, y0, y0 + 0.5, Z1 - 0.001, r, 0.0008, 0.0010, 0.0, 1,
+                              phys=CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2))
+    return out
+
+
+def kerbs():
+    """Granite kerb stones, 1 m long."""
+    r = rng(4)
+    out = []
+    n0 = int(Y_S - 12) - 8
+    for j in range(n0, int(Y_N + 32)):
+        out.append(dict(y0=j * KERB_L, y1=(j + 1) * KERB_L, z=Z1 + float(np.clip(r.normal(0, 0.0012), -0.0025, 0.0025)), rx=float(r.normal(0, 0.0008)),
+                        dx=float(np.clip(r.normal(0, 0.0012), -0.0025, 0.0025)), seed=int(r.integers(1 << 30)), phys=-4.0 <= j <= 5.0))
+    return out
+
+
+def steps():
+    """Solid granite steps: three blocks across, joints staggered."""
+    r = rng(5)
+    out = []
+    for i in range(NSTEP):
+        y0, y1 = STAIR_Y
+        cuts = [y0, y0 + 1.28, y0 + 2.52, y1] if i % 2 else [y0, y0 + 0.92, y0 + 2.12, y0 + 3.02, y1]
+        depth = (X_NOSE - X_SQ) if i == NSTEP - 1 else RUN + 0.05
+        for a, b in zip(cuts[:-1], cuts[1:]):
+            out.append(dict(i=i, x0=X_STAIR + i * RUN, x1=X_STAIR + i * RUN + depth, y0=a, y1=b, z=Z1 + (i + 1) * RISE,
+                            dx=float(r.uniform(-0.001, 0.001)), dz=float(r.uniform(-0.0008, 0.0008)), seed=int(r.integers(1 << 30))))
+    return out
+
+
+_RASTER = {}
+
+
+def raster(d=0.02):
+    """True ground height on a grid of 20 mm cells: (x0, y0, d, z[ix, iy]). Steps and kerb fall on cell borders."""
+    if d in _RASTER:
+        return _RASTER[d]
+    x0, y0, x1, y1 = -8.0, -14.0, 27.0, 14.0
+    X = x0 + d * (np.arange(int(round((x1 - x0) / d))) + 0.5)
+    Y = y0 + d * (np.arange(int(round((y1 - y0) / d))) + 0.5)
+    z = np.zeros((len(X), len(Y)), np.float32)
+    ix = lambda v: int(np.clip(round((v - x0) / d), 0, len(X)))      # noqa: E731
+    iy = lambda v: int(np.clip(round((v - y0) / d), 0, len(Y)))      # noqa: E731
+    z[:ix(X_OPP)] = Z1
+    g = slice(ix(GUT_X), ix(X_KERB))
+    z[g] = -GUT_D * np.clip((X[g] - GUT_X) / 0.22, 0, 1)[:, None]
+    z[ix(X_KERB):] = Z1
+    j0, j1 = iy(STAIR_Y[0]), iy(STAIR_Y[1])
+    for i in range(NSTEP - 1):
+        z[ix(X_STAIR + i * RUN):, j0:j1] = Z1 + (i + 1) * RISE
+    z[ix(X_SQ):] = Z2
+    a, b = ix(X_STAIR), ix(X_STAIR + RAMP_RUN)
+    z[a:b, iy(RAMP["y0"]):iy(RAMP["y1"])] = (Z1 + (X[a:b] - X_STAIR) * math.tan(math.radians(RAMP["deg"])))[:, None]
+    for s in slabs() + sett_chunks():
+        i0, i1, k0, k1 = ix(s["x"] - s["lx"] / 2), ix(s["x"] + s["lx"] / 2), iy(s["y"] - s["ly"] / 2), iy(s["y"] + s["ly"] / 2)
+        if i1 > i0 and k1 > k0:
+            z[i0:i1, k0:k1] = s["z"] - s["ry"] * (X[i0:i1, None] - s["x"]) + s["rx"] * (Y[None, k0:k1] - s["y"])
+    for k in kerbs():
+        z[ix(X_KERB):ix(X_KERB + KERB_W), iy(k["y0"]):iy(k["y1"])] = k["z"]
+    for s in steps():
+        if s["i"] == NSTEP - 1:
+            z[ix(s["x0"]):ix(s["x1"]), iy(s["y0"]):iy(s["y1"])] = Z2
+    _RASTER[d] = (x0, y0, d, z)
+    return _RASTER[d]
+
+
+def ground(x, y):
+    """True ground height, any shape of arrays."""
+    x0, y0, d, z = raster()
+    i = np.floor((np.asarray(x, float) - x0) / d + 1e-6).astype(np.int64)
+    j = np.floor((np.asarray(y, float) - y0) / d + 1e-6).astype(np.int64)
+    return z[np.clip(i, 0, z.shape[0] - 1), np.clip(j, 0, z.shape[1] - 1)].astype(float)
+
+
+# ------------------------------------------------------------------ fixed things
+PLANTERS = ((5.6, -5.2), (5.8, 7.2), (12.2, -5.8), (17.6, -5.2), (17.8, 1.6))
+PLANTER = dict(half=0.45, h=0.55, t=0.006)
+BOLLARDS = tuple((X_KERB + 0.55, y) for y in (-9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6))
+BOLLARD = dict(r=0.06, h=0.95)
+LAMPS = ((3.62, -11.2), (3.62, 11.2), (10.6, 8.6), (18.8, -9.4))
+LAMP = dict(r_base=0.11, h_base=0.8, r=0.05, h=3.87)
+
+# walls: name, x0, x1, y0, y1, z0, z1 (top includes the 60 mm coping)
+WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0.45),
+         ("terrace_wall2", X_SQ, X_SQ + 0.24, STAIR_Y[1] + 0.2, RAMP["y0"] - 0.06, 0.0, Z2 + 0.45),
+         ("terrace_wall3", X_SQ, X_SQ + 0.24, RAMP["y1"] + 0.06, Y_N, 0.0, Z2 + 0.45),
+         ("rampwall3", X_SQ, X_STAIR + RAMP_RUN, RAMP["y0"] - 0.12, RAMP["y0"], 0.0, Z2 + 0.45),
+         ("rampwall5", X_SQ, X_STAIR + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
+         ("south_wall", X_SQ + 0.24, 13.5, Y_S - 0.24, Y_S, 0.0, Z2 + 0.45)]
+CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2)), x0=X_STAIR - 0.06, x1=X_SQ + 0.24, z0=Z1 + 0.42, z1=Z2 + 0.45)
+RAIL_R = 0.021
+# rails: polylines of the top tube, posts under them (x, y, foot z, top z)
+
+
+def rails():
+    c, s = CHEEKS, []
+    for y0, y1 in c["y"]:
+        y = (y0 + y1) / 2
+        za, zb = c["z0"] + 0.50, c["z1"] + 0.50
+        s.append(dict(line=[(c["x0"] + 0.14, y, za), (X_SQ - 0.02, y, zb), (X_SQ + 0.62, y, zb)], ends=True,
+                      posts=[(c["x0"] + 0.20, y, c["z0"], za), (X_SQ + 0.05, y, c["z1"], zb), (X_SQ + 0.62, y, Z2, zb)]))
+    x1 = X_STAIR + RAMP_RUN
+    for y in (RAMP["y0"] - 0.06, RAMP["y1"] + 0.06):
+        zt, xs = Z2 + 0.95, np.linspace(X_SQ + 0.15, x1 - 0.12, 4)
+        s.append(dict(line=[(xs[0], y, zt), (xs[-1], y, zt)], ends=True, posts=[(float(x), y, Z2 + 0.45, zt) for x in xs]))
+    return s
+
+
+# neighbouring buildings as solids: name, x0, x1, y0, y1, z0, height above z0
+BLOCKS = [("block_main_s", X_WALL, X_WALL + 10, Y_S, LOBBY["y0"] - 0.15, Z2, 11.4), ("block_main_n", X_WALL, X_WALL + 10, LOBBY["y1"] + 0.15, Y_N, Z2, 11.4),
+          ("block_north", X_NSIDE, X_WALL + 10, Y_N, Y_N + 11, 0.0, 11.5), ("block_south", 13.5, X_WALL + 10, Y_S - 11.5, Y_S, 0.0, 10.4),
+          ("block_north2", X_NSIDE, X_NSIDE + 10, Y_N + 11, 47, 0.0, 9.6), ("block_south2", X_NSIDE, X_NSIDE + 12, -47, Y_S - 11.5, 0.0, 9.0),
+          ("block_west", X_WEST - 9, X_WEST, -3.5, 47, 0.0, 9.0), ("park_wall", X_WEST - 0.3, X_WEST, -47, -3.5, 0.0, 0.95)]
+
+# ------------------------------------------------------------------ furniture and loose things
+# primitives of the collision shapes, in the object's own frame (origin on the floor under its middle, front +x):
+# ("box", centre, half sizes) | ("cyl", centre, radius, half height) | ("cap", from, to, radius) | ("ball", centre, radius)
+SHAPES = {
+    "table": [("box", (0, 0, 0.715), (0.35, 0.35, 0.013)), ("cap", (-0.30, -0.28, 0.012), (0.26, -0.28, 0.69), 0.011), ("cap", (0.30, -0.28, 0.012), (-0.26, -0.28, 0.69), 0.011),
+              ("cap", (-0.30, 0.28, 0.012), (0.26, 0.28, 0.69), 0.011), ("cap", (0.30, 0.28, 0.012), (-0.26, 0.28, 0.69), 0.011)],
+    "chair": [("box", (0.02, 0, 0.445), (0.19, 0.20, 0.014)), ("box", (-0.235, 0, 0.71), (0.022, 0.21, 0.135)), ("cap", (0.235, -0.20, 0.011), (-0.235, -0.20, 0.84), 0.011),
+              ("cap", (0.235, 0.20, 0.011), (-0.235, 0.20, 0.84), 0.011), ("cap", (-0.215, -0.17, 0.011), (0.16, -0.17, 0.43), 0.010),
+              ("cap", (-0.215, 0.17, 0.011), (0.16, 0.17, 0.43), 0.010)],
+    "cone": [("box", (0, 0, 0.015), (0.14, 0.14, 0.015)), ("cyl", (0, 0, 0.10), 0.092, 0.07), ("cyl", (0, 0, 0.24), 0.068, 0.07), ("cyl", (0, 0, 0.395), 0.040, 0.085)],
+    "carton": [("box", (0, 0, 0.17), (0.17, 0.235, 0.17))],
+    "parcel": [("box", (0, 0, 0.09), (0.15, 0.20, 0.09))],
+    "ball": [("ball", (0, 0, 0.11), 0.11)],
+    "crate": [("box", (0, 0, 0.012), (0.24, 0.19, 0.012)), ("box", (0.238, 0, 0.13), (0.012, 0.20, 0.118)), ("box", (-0.238, 0, 0.13), (0.012, 0.20, 0.118)),
+              ("box", (0, 0.188, 0.13), (0.24, 0.012, 0.118)), ("box", (0, -0.188, 0.13), (0.24, 0.012, 0.118))],
+    "board": [("box", (0, 0.0, 0.60), (0.045, 0.36, 0.60))],
+    "wetsign": [("box", (0, 0, 0.31), (0.06, 0.15, 0.31))],
+    "parasol": [("box", (0, 0, 0.05), (0.32, 0.32, 0.05)), ("cyl", (0, 0, 1.30), 0.024, 1.25)],
+    "bin": [("cyl", (0, 0, 0.44), 0.22, 0.44)],
+    "bench": [("box", (0, 0, 0.43), (0.30, 0.92, 0.025)), ("box", (0.31, 0, 0.68), (0.04, 0.84, 0.18)), ("box", (0, 0.9, 0.2), (0.30, 0.06, 0.2)), ("box", (0, -0.9, 0.2), (0.30, 0.06, 0.2))],
+    "cabinet1": [("box", (0, 0, 0.56), (0.21, 0.26, 0.56))],
+    "cabinet2": [("box", (0, 0, 0.56), (0.21, 0.46, 0.56))],
+    "car": [("box", (0, 0, 0.55), (0.84, 2.18, 0.42)), ("box", (0, 0.1, 1.18), (0.66, 1.15, 0.22))],
+    "bike": [("box", (0, 0, 0.45), (0.85, 0.05, 0.35)), ("box", (0.42, 0, 0.98), (0.10, 0.28, 0.05))],
+    "stand": [("cap", (-0.35, 0, 0), (-0.35, 0, 0.78), 0.024), ("cap", (0.35, 0, 0), (0.35, 0, 0.78), 0.024), ("cap", (-0.35, 0, 0.78), (0.35, 0, 0.78), 0.024)],
+    "sign": [("cyl", (0, 0, 1.25), 0.030, 1.25)],
+    "trashbag": [("ball", (0, 0, 0.23), 0.25)],
+    "tubplant": [("cyl", (0, 0, 0.24), 0.24, 0.24)],
+    "tree": [("cap", (0, 0, 0), (0.05, 0.05, 1.9), 0.075)],
+    "armchair": [("box", (0, 0, 0.30), (0.42, 0.40, 0.14)), ("box", (-0.38, 0, 0.72), (0.08, 0.40, 0.28))],
+    "coffeetable": [("box", (0, 0, 0.195), (0.30, 0.60, 0.195))],
+    "extinguisher": [("cyl", (0, 0, 0.3), 0.11, 0.3)],
+}
+MASS = dict(chair=4.6, cone=1.9, carton=3.2, parcel=1.6, ball=0.43, crate=1.4, wetsign=1.1, board=7.0)
+FRICTION = dict(chair=0.45, cone=0.8, carton=0.45, parcel=0.45, ball=0.6, crate=0.4, wetsign=0.4, board=0.5)
+
+_deg = math.radians
+# name, shape, x, y, z, yaw (deg), movable
+THINGS = [
+    # cafe
+    ("table0", "table", 12.60, -2.95, Z2, 14, 0), ("chair00", "chair", 12.02, -3.02, Z2, 10, 1), ("chair01", "chair", 13.20, -2.72, Z2, 205, 1),
+    ("table1", "table", 13.90, 0.62, Z2, -8, 0), ("chair10", "chair", 13.62, 1.18, Z2, -70, 1), ("chair11", "chair", 14.52, 0.45, Z2, 158, 1),
+    ("table2", "table", 15.40, -3.62, Z2, 31, 0), ("chair20", "chair", 14.92, -4.02, Z2, 38, 1), ("chair21", "chair", 15.72, -3.02, Z2, 238, 1),
+    ("table3", "table", 16.10, 0.02, Z2, 4, 0), ("chair30", "chair", 16.72, 0.12, Z2, 176, 1), ("chair31", "chair", 15.62, 0.56, Z2, -38, 1),
+    ("table4", "table", 14.10, -6.60, Z2, 20, 0), ("chair40", "chair", 14.62, -6.25, Z2, 215, 0), ("chair41", "chair", 13.60, -7.0, Z2, 48, 0),
+    ("table5", "table", 16.0, -7.9, Z2, -12, 0), ("chair50", "chair", 15.40, -7.72, Z2, -14, 0), ("chair51", "chair", 16.25, -8.45, Z2, 105, 0),
+    ("table6", "table", 11.6, -8.9, Z2, 40, 0), ("chair60", "chair", 12.1, -8.6, Z2, 210, 0), ("chair61", "chair", 11.2, -9.4, Z2, 55, 0),
+    ("parasol0", "parasol", 14.20, -4.95, Z2, 12, 0), ("parasol1", "parasol", 13.0, -8.2, Z2, 30, 0), ("board0", "board", 11.35, -4.15, Z2, 152, 0),
+    # square, by the building
+    ("bench0", "bench", 19.0, 6.6, Z2, 0, 0), ("bin0", "bin", 19.1, 4.6, Z2, 20, 0), ("bench1", "bench", 11.35, -11.0, Z2, 180, 0),
+    ("carton0", "carton", 19.02, -3.35, Z2, 8, 1), ("carton1", "carton", 18.86, -3.90, Z2, -24, 1), ("parcel0", "parcel", 19.05, -3.32, Z2 + 0.342, 21, 1),
+    ("crate0", "crate", 19.12, -2.52, Z2, 86, 1), ("tubplant0", "tubplant", 19.35, 1.35, Z2, 0, 0), ("tubplant1", "tubplant", 19.35, -5.5, Z2, 70, 0),
+    # pavement
+    ("ball0", "ball", 5.72, 0.66, Z1, 40, 1), ("bin1", "bin", 7.55, -5.2, Z1, -40, 0), ("bench2", "bench", 7.55, -7.6, Z1, 0, 0),
+    ("cabinet1", "cabinet1", 7.72, 6.2, Z1, 180, 0), ("cabinet2", "cabinet2", 7.72, 7.15, Z1, 180, 0), ("sign0", "sign", 3.42, 7.1, Z1, 0, 0), ("sign1", "sign", 3.42, -12.6, Z1, 0, 0),
+    ("stand0", "stand", 6.2, 9.0, Z1, 0, 0), ("stand1", "stand", 6.2, 9.9, Z1, 0, 0), ("stand2", "stand", 6.2, 10.8, Z1, 0, 0),
+    ("bike0", "bike", 6.15, 9.09, Z1, 4, 0), ("bike1", "bike", 6.28, 10.72, Z1, 183, 0), ("trashbag0", "trashbag", 7.45, -5.75, Z1, 0, 0),
+    # street: a small patch under repair with cones round it, a car under a cover
+    ("cone0", "cone", 0.30, 1.62, 0.0, 12, 1), ("cone1", "cone", 1.42, 1.50, 0.0, 47, 1), ("cone2", "cone", 1.60, 2.95, 0.0, 80, 1), ("cone3", "cone", 0.12, 3.05, 0.0, 30, 1),
+    ("car0", "car", -2.95, 8.2, 0.0, 1.0, 0), ("car1", "car", -2.90, 15.4, 0.0, 181.0, 0),
+    # lobby
+    ("armchair0", "armchair", 21.35, -4.15, Z2, 62, 0), ("armchair1", "armchair", 22.9, -4.25, Z2, 118, 0), ("coffeetable0", "coffeetable", 22.1, -3.95, Z2, 90, 0),
+    ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
+    ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1),
+    ("extinguisher0", "extinguisher", 20.55, -4.75, Z2, 90, 0)]
+DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
+HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
+MANHOLE = dict(x=1.35, y=-0.25, r=0.34)
+GULLY = dict(x=2.79, y=2.55, sx=0.36, sy=0.50)                               # drain grate in the gutter, over (x 2.61 .. 2.97)
+DOOR_LEAF = dict(x=X_WALL + 0.14, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
+
+START = (-1.0, -0.6, 0.0)
+GOAL = (23.0, -1.2)
+# people: waypoint loops (x, y), walking speed
+PEOPLE = [dict(path=[(4.55, -8.5), (4.5, 9.0)], v=1.25, start=0.45), dict(path=[(6.9, 8.1), (6.9, 1.0), (6.7, -5.2), (6.5, -8.8)], v=1.05, start=0.55),
+          dict(path=[(17.3, -10.9), (17.5, -7.2), (16.55, -5.3), (16.75, -2.1), (10.9, -1.6), (10.5, -4.6), (10.5, -7.9)], v=1.15, start=0.2),
+          dict(path=[(15.3, 9.5), (15.3, 2.6), (14.6, 1.98), (12.3, 1.9), (11.2, -0.6), (10.6, -3.3)], v=1.2, start=0.35),
+          dict(path=[(18.0, 9.2), (18.1, 3.6), (18.68, 1.6), (18.5, -1.0), (17.7, -2.7), (18.1, -4.2), (18.55, -5.2), (18.4, -6.6), (17.7, -10.6)], v=1.3, start=0.5)]
+
+
+SETTLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settled.json")
+
+
+def settled():
+    """Rest poses of the movable things: {name: ((x, y, z), (w, x, y, z))}, written by campus.settle()."""
+    return {k: (tuple(v[0]), list(v[1])) for k, v in json.load(open(SETTLED)).items()} if os.path.exists(SETTLED) else {}
+
+
+def rot(yaw, p):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return (c * p[0] - s * p[1], s * p[0] + c * p[1], p[2])
+
+
+def footprint(extra=0.0, zmax=1.0):
+    """Discs and boxes that a robot 0.64 m wide and 0.7 m tall has to stay out of: [(kind, x, y, half x, half y or None, yaw)]."""
+    F = []
+    for n, k, x, y, z, yaw, mv in THINGS:
+        a = _deg(yaw)
+        for s in SHAPES[k]:
+            if s[0] == "box" and s[1][2] - s[2][2] < zmax:
+                p = rot(a, s[1])
+                F.append(("box", x + p[0], y + p[1], s[2][0], s[2][1], a))
+            elif s[0] in ("cyl", "ball"):
+                p = rot(a, s[1])
+                F.append(("disc", x + p[0], y + p[1], s[2], None, 0))
+            elif s[0] == "cap":
+                p, q = rot(a, s[1]), rot(a, s[2])
+                F.append(("box", x + (p[0] + q[0]) / 2, y + (p[1] + q[1]) / 2, math.hypot(q[0] - p[0], q[1] - p[1]) / 2 + s[3], s[3], math.atan2(q[1] - p[1], q[0] - p[0])))
+    F += [("box", x, y, 0.45, 0.45, 0) for x, y in PLANTERS] + [("disc", x, y, BOLLARD["r"], None, 0) for x, y in BOLLARDS]
+    F += [("disc", x, y, LAMP["r_base"], None, 0) for x, y in LAMPS]
+    F += [("box", (a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2, 0) for _, a, b, c, d, _, _ in WALLS]
+    F += [("box", (CHEEKS["x0"] + CHEEKS["x1"]) / 2, (a + b) / 2, (CHEEKS["x1"] - CHEEKS["x0"]) / 2, (b - a) / 2, 0) for a, b in CHEEKS["y"]]
+    F += [("box", (a + b) / 2, (c + d) / 2, (b - a) / 2, (d - c) / 2, 0) for _, a, b, c, d, _, _ in BLOCKS]
+    d0, d1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
+    L = LOBBY
+    F += [("box", X_WALL + 0.125, (Y_S + d0) / 2, 0.125, (d0 - Y_S) / 2, 0), ("box", X_WALL + 0.125, (Y_N + d1) / 2, 0.125, (Y_N - d1) / 2, 0),
+          ("box", (L["x0"] + L["x1"]) / 2, L["y0"], (L["x1"] - L["x0"]) / 2, 0.1, 0), ("box", (L["x0"] + L["x1"]) / 2, L["y1"], (L["x1"] - L["x0"]) / 2, 0.1, 0),
+          ("box", L["x1"], (L["y0"] + L["y1"]) / 2, 0.1, (L["y1"] - L["y0"]) / 2, 0), ("box", (DESK["x0"] + DESK["x1"]) / 2, (DESK["y0"] + DESK["y1"]) / 2, 0.35, 1.3, 0)]
+    a = _deg(DOOR_LEAF["open"] - 90)
+    F.append(("box", DOOR_LEAF["x"] + math.cos(a) * DOOR_LEAF["w"] / 2, DOOR_LEAF["y"] + math.sin(a) * DOOR_LEAF["w"] / 2, DOOR_LEAF["w"] / 2, DOOR_LEAF["t"] / 2, a))
+    return F

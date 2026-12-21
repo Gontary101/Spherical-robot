@@ -1,0 +1,305 @@
+"""Compiled inner loops (numba, present on the Jetson too). Without numba, planner.py falls back on its numpy version."""
+import numpy as np
+
+try:
+    from numba import njit
+    HAVE = True
+except ImportError:
+    HAVE = False
+
+    def njit(*a, **k):
+        return a[0] if a and callable(a[0]) else (lambda f: f)
+
+
+@njit(cache=True, fastmath=False)
+def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
+    """Value iteration on (heading, y, x) with in-place updates in four alternating orders. V: (K, n, m), inf where unknown;
+    F, B: cost of one step forward / back from each state; R: turning on the spot from k to k + 1 (same place); arc: extra for
+    turning by one while driving. Returns the number of sweeps."""
+    K, n, m = V.shape
+    for it in range(maxit):
+        change = 0.0
+        yf, xf = it % 2 == 0, (it // 2) % 2 == 0
+        for a in range(n):
+            i = a if yf else n - 1 - a
+            for b in range(m):
+                j = b if xf else m - 1 - b
+                for rep in range(2):                                 # headings, round and back
+                    for q in range(K):
+                        k = q if rep == 0 else K - 1 - q
+                        kp, km = (k + 1) % K, (k - 1) % K
+                        v0 = V[k, i, j]
+                        v = v0
+                        if rep == 0:
+                            f = F[k, i, j]
+                            if f < 1e8:
+                                ii, jj = i + DY[k], j + DX[k]
+                                if 0 <= ii < n and 0 <= jj < m:
+                                    w = min(V[k, ii, jj], V[kp, ii, jj] + arc[k], V[km, ii, jj] + arc[km]) + f
+                                    if w < v:
+                                        v = w
+                            f = B[k, i, j]
+                            if f < 1e8:
+                                ii, jj = i - DY[k], j - DX[k]
+                                if 0 <= ii < n and 0 <= jj < m:
+                                    w = min(V[k, ii, jj], V[kp, ii, jj] + arc[k], V[km, ii, jj] + arc[km]) + f
+                                    if w < v:
+                                        v = w
+                        w = min(V[kp, i, j] + R[k, i, j], V[km, i, j] + R[km, i, j])
+                        if w < v:
+                            v = w
+                        if v < v0:
+                            V[k, i, j] = v
+                            d = v0 - v
+                            if d > change:
+                                change = d
+        if change < tol:
+            return it + 1
+    return maxit
+
+
+@njit(cache=True)
+def march(o, E, cx, cy, cell, n, g, tile, h, free, up, hit, t, step, rmax, gap):
+    """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t), clears pending rises (up) and returns
+    the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
+    out = np.empty(4096, np.int64)
+    k = 0
+    for r in range(len(E)):
+        dx, dy, dz = E[r, 0] - o[0], E[r, 1] - o[1], E[r, 2] - o[2]
+        L = (dx * dx + dy * dy) ** 0.5
+        if L < 0.4:
+            continue
+        s = 0.35
+        end = min(L - gap, rmax)
+        while s < end:
+            q = s / L
+            s += step
+            fx, fy = (o[0] + dx * q - cx) / cell, (o[1] + dy * q - cy) / cell
+            if fx < 0 or fy < 0 or fx >= n or fy >= n:
+                break
+            i, j = int(fy), int(fx)
+            z = o[2] + dz * q
+            zr = z - g[i // tile, j // tile]
+            if 0.12 < zr < 1.1:
+                free[i, j] = t
+            if h[i, j] - z > 0.05:                                    # false for unknown cells (nan)
+                up[i, j] = 0.0
+                if hit[i, j] < t - 0.45 and k < 4096:
+                    out[k] = i * n + j
+                    k += 1
+    return out[:k]
+
+
+@njit(cache=True)
+def _near(A, x, y, cx, cy, cell, n, out):
+    j, i = int(np.floor((x - cx) / cell)), int(np.floor((y - cy) / cell))
+    if i < 0 or j < 0 or i >= n or j >= n:
+        return out
+    return A[i, j]
+
+
+@njit(cache=True)
+def _lin(A, x, y, cx, cy, cell, n):
+    fx = min(max((x - cx) / cell - 0.5, 0.0), n - 1.001)
+    fy = min(max((y - cy) / cell - 0.5, 0.0), n - 1.001)
+    j, i = int(fx), int(fy)
+    u, v = fx - j, fy - i
+    return (1 - v) * ((1 - u) * A[i, j] + u * A[i, j + 1]) + v * ((1 - u) * A[i + 1, j] + u * A[i + 1, j + 1])
+
+
+@njit(cache=True)
+def clearance(D, x, y, c, s, cx, cy, cell, n, ball, arms):
+    """Air around the deployed robot at a pose."""
+    d = _lin(D, x, y, cx, cy, cell, n) - ball
+    for q in range(len(arms)):
+        e = _lin(D, x + arms[q, 0] * c, y + arms[q, 0] * s, cx, cy, cell, n) - arms[q, 1]
+        if e < d:
+            d = e
+    return d
+
+
+@njit(cache=True)
+def value(V, ang, x, y, th, ox, oy, pc, vmax):
+    """Time to go at a pose: bilinear over reachable cells, linear in heading."""
+    K, n, m = V.shape
+    fx = min(max((x - ox) / pc - 0.5, 0.0), m - 1.001)
+    fy = min(max((y - oy) / pc - 0.5, 0.0), n - 1.001)
+    j, i = int(fx), int(fy)
+    u, v = fx - j, fy - i
+    th = th % (2 * np.pi)
+    k = K - 1
+    for q in range(1, K):
+        if ang[q] > th:
+            k = q - 1
+            break
+    nxt = 2 * np.pi if k == K - 1 else ang[k + 1]
+    a = (th - ang[k]) / (nxt - ang[k])
+    num, den = 0.0, 0.0
+    for r in range(2):
+        kk = k if r == 0 else (k + 1) % K
+        wk = 1 - a if r == 0 else a
+        for di in range(2):
+            for dj in range(2):
+                f = V[kk, i + di, j + dj]
+                if f < 1e8:
+                    w = wk * (v if di else 1 - v) * (u if dj else 1 - u)
+                    num += w * f
+                    den += w
+    return num / den if den > 0.02 else vmax
+
+
+# weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
+W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25
+
+
+@njit(cache=True)
+def rollout(x0, U, DT, D, E, Ephi, rough, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
+            watch, v_climb, dt_people, X):
+    """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
+    to edges and their normals; unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
+    P (people): x, y, vx, vy, position sigma, speed sigma, radius. X (K, T, 6) receives x, y, heading, v, w, gap to people.
+    Returns the costs (s)."""
+    K, T = U.shape[0], U.shape[1]
+    J = np.zeros(K)
+    r_ped, vp, G = 0.25, 1.0, 9.81
+    c0 = clearance(D, x0[0], x0[1], np.cos(x0[2]), np.sin(x0[2]), cx, cy, cell, n, ball, arms)
+    lim = min(0.01, c0 - 0.005)                                       # closer than that already: anything not worse is allowed
+    np_ = len(P)
+    for k in range(K):
+        x, y, th, v, w = x0[0], x0[1], x0[2], x0[3], x0[4]
+        cost, blind, trav = 0.0, -1.0, 0.0
+        pv, pw = prev[0], prev[1]
+        for i in range(T):
+            uv, uw = U[k, i, 0], U[k, i, 1]
+            v += min(max((uv - v) / 0.13, -4.5), 4.0) * DT
+            w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
+            tm = th + 0.5 * w * DT
+            x += v * np.cos(tm) * DT
+            y += v * np.sin(tm) * DT
+            th += w * DT
+            c, s, av = np.cos(th), np.sin(th), abs(v)
+            trav += av * DT
+            # walls: speed is bought with clearance, contact is out of the question
+            cl = clearance(D, x, y, c, s, cx, cy, cell, n, ball, arms)
+            q = av - (0.35 + 3.2 * max(cl, 0.0))
+            if q > 0:
+                cost += DT * W_SPEED * q
+            if cl < 0.25:
+                q = (0.25 - max(cl, 0.0)) / 0.25
+                cost += DT * W_NEAR * q * q * (0.3 + av)
+                if cl < 0.015:
+                    cost += DT * W_HIT * (1.0 + 10.0 * (0.015 - cl))
+            # edges: only square on and slowly
+            if _near(E, x, y, cx, cy, cell, n, 9.0) < 0.36:
+                al = abs(np.cos(th - _near(Ephi, x, y, cx, cy, cell, n, 0.0)))
+                mis = max(1.0 - al * al, 0.0) ** 0.5
+                cost += DT * (40.0 * max(mis - 0.10, 0.0) + 4.0 * max(av - v_climb, 0.0) + 3.0 * abs(w))
+            if av > 0.7 and _near(rough, x, y, cx, cy, cell, n, 0.0) > 0:
+                cost += DT * 3.0 * (av - 0.7)
+            # tipping over a wheel: centrifugal force and the slope across the heading add up
+            tip = abs(v * w + G * (-_near(gx, x, y, cx, cy, cell, n, 0.0) * s + _near(gy, x, y, cx, cy, cell, n, 0.0) * c))
+            if tip > 1.6:
+                cost += DT * W_TIP * (tip - 1.6) * (1.0 + 2.0 * max(tip - 2.4, 0.0))
+            # stop within what is seen
+            if blind < 0:
+                sg = 0.25 if v >= 0 else -0.25
+                if _near(unseen, x + sg * c, y + sg * s, cx, cy, cell, n, 0.0) < 0.20:
+                    blind = trav
+                    # price the way there backwards: at distance d before the unseen part the speed may be sqrt(2 a d)
+                    for m in range(i + 1):
+                        d = blind - X[k, m, 5]
+                        va = max(((brake * react) ** 2 + 2 * brake * max(d, 0.0)) ** 0.5 - brake * react, 0.35)
+                        if m < i and abs(X[k, m, 3]) > va:
+                            cost += DT * W_BLIND * (abs(X[k, m, 3]) - va)
+            elif av > 0.35:
+                cost += DT * W_BLIND * (av - 0.35)
+            # ... and before whoever may step out of a hidden corner gets here
+            dh = max(_near(hidden, x, y, cx, cy, cell, n, 3.0) - ball - r_ped, 0.0)
+            if dh < 2.5 and av > 0.5:
+                b = react + vp / brake
+                va = brake * (-b + (b * b + 2 / brake * max(dh - vp * react, 0.0)) ** 0.5)
+                if av > max(va, 0.5):
+                    cost += watch * DT * W_CORNER * (av - max(va, 0.5))
+            X[k, i, 0], X[k, i, 1], X[k, i, 2], X[k, i, 3], X[k, i, 4], X[k, i, 5] = x, y, th, v, w, trav
+            # people: a line walked at constant speed, blurred by what is not known; the half second in front of somebody
+            # belongs to them (pass behind, do not cut across)
+            t = (i + 1) * DT + dt_people
+            disc = np.exp(-t / 2.5)
+            for p in range(np_):
+                vx, vy = P[p, 2], P[p, 3]
+                sp = (vx * vx + vy * vy) ** 0.5
+                px, py = P[p, 0] + vx * t, P[p, 1] + vy * t
+                if (x - px) ** 2 + (y - py) ** 2 > 9.0:
+                    continue
+                sig = 0.05 + min(P[p, 4], 0.3) + (0.16 + 0.35 * min(P[p, 5], 0.5)) * t
+                near, gap = 9.0, 9.0
+                for q in range(3):
+                    off, rr = (0.0, ball) if q == 0 else (arms[2 * q - 1, 0], arms[2 * q - 1, 1])
+                    dx, dy = x + off * c - px, y + off * s - py
+                    d = (dx * dx + dy * dy) ** 0.5 - rr - P[p, 6]
+                    near = min(near, d)
+                    if sp > 0.2:
+                        a = min(max((dx * vx + dy * vy) / sp, 0.0), 0.55 * sp)
+                        d = min(d, ((dx - a * vx / sp) ** 2 + (dy - a * vy / sp) ** 2) ** 0.5 - rr - P[p, 6])
+                    gap = min(gap, d)
+                cost += DT * W_PERSON * np.exp(-max(gap, -0.2) / (0.10 + 0.55 * sig)) * disc * (0.6 + av)
+                if near < 0.02 + 0.35 * min(sig, 0.4):
+                    cost += DT * W_BUMP * disc
+            # comfort
+            cost += 0.02 * min(abs(uv - pv), 1.0) + 0.012 * min(abs(uw - pw), 2.0)
+            pv, pw = uv, uw
+            cost += DT * (W_BACK * max(0.0, -v) + 0.03 * abs(w))
+            if i == 2:                                               # braking from here ends on free ground, whatever comes after
+                L = (1.0 if v > 0 else -1.0) * (v * v / (2 * brake) + 0.05 * av)
+                worst = cl
+                for m in range(1, 5):
+                    worst = min(worst, clearance(D, x + 0.25 * m * L * c, y + 0.25 * m * L * s, c, s, cx, cy, cell, n, ball, arms))
+                for m in range(2):
+                    worst = min(worst, clearance(D, X[k, m, 0], X[k, m, 1], np.cos(X[k, m, 2]), np.sin(X[k, m, 2]), cx, cy, cell, n, ball, arms))
+                if worst < lim:
+                    cost += 200.0 + 200.0 * (lim - worst)
+            if i == 9:
+                cost += 0.15 * value(V, ang, x, y, th, ox, oy, pc, vmax)
+            elif i == 19:
+                cost += 0.10 * value(V, ang, x, y, th, ox, oy, pc, vmax)
+        J[k] = cost + value(V, ang, x, y, th, ox, oy, pc, vmax) + 0.05 * v * v
+    return J
+
+
+@njit(cache=True)
+def follow(x0, Q, N, s, d0, face_end, vs, las, offs, T, DT, out):
+    """Pure pursuit along the polyline Q (normals N, arc length s) at several speeds, look-aheads and side offsets, closed loop
+    through a simple unicycle: writes the command sequences to out (K, T, 2)."""
+    m = len(Q)
+    for k in range(len(vs)):
+        x, y, th, v, w = x0[0], x0[1], x0[2], x0[3], x0[4]
+        prog = 0
+        for i in range(T):
+            best = 1e9
+            b = prog
+            for q in range(prog, min(prog + 12, m)):
+                d = (Q[q, 0] + offs[k] * N[q, 0] - x) ** 2 + (Q[q, 1] + offs[k] * N[q, 1] - y) ** 2
+                if d < best:
+                    best, b = d, q
+            prog = b
+            la = prog
+            while la < m - 1 and s[la] < s[prog] + las[k]:
+                la += 1
+            tx, ty = Q[la, 0] + offs[k] * N[la, 0] - x, Q[la, 1] + offs[k] * N[la, 1] - y
+            dist = (tx * tx + ty * ty) ** 0.5
+            if la == m - 1 and dist < 0.12:
+                e = (face_end - th + np.pi) % (2 * np.pi) - np.pi
+                vc, wc = 0.0, 2.0 * e
+            else:
+                e = np.arctan2(ty, tx) - th + (0.0 if d0 > 0 else np.pi)
+                e = (e + np.pi) % (2 * np.pi) - np.pi
+                ce = max(np.cos(e), 0.0)
+                vc = min(vs[k] * ce * ce, (4.0 * (s[m - 1] - s[prog] + 0.05)) ** 0.5) * d0
+                wc = 2.6 * e
+            wc = min(max(wc, -2.2), 2.2)
+            out[k, i, 0], out[k, i, 1] = vc, wc
+            v += min(max((vc - v) / 0.12, -4.0), 4.0) * DT
+            w += min(max((wc - w) / 0.12, -12.0), 12.0) * DT
+            th += w * DT
+            x += v * np.cos(th) * DT
+            y += v * np.sin(th) * DT

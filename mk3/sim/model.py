@@ -45,10 +45,10 @@ def _inertial(m, com, I):
             f'{I[2, 2]:.6f} {I[0, 1]:.6f} {I[0, 2]:.6f} {I[1, 2]:.6f}"/>')
 
 
-def wheel_mesh_vertices(side, n=64):
+def wheel_mesh_vertices(side, n=128):
     """Vertices of the wheel's convex outside (tyre + dome), about the wheel body frame (origin on the axle, y = 0)."""
     v = []
-    for r, y in S.wheel_profile(12, 22):       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
+    for r, y in S.wheel_profile():       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
         if r < 1:
             v.append((0.0, side * y, 0.0))
             continue
@@ -174,6 +174,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     <motor name="armF" joint="armF" ctrlrange="-120 120"/>
     <motor name="armR" joint="armR" ctrlrange="-120 120"/>
   </actuator>
+  <sensor><gyro name="gyro" site="imu"/><accelerometer name="acc" site="imu"/></sensor>
 </mujoco>"""
 
 
@@ -248,3 +249,39 @@ class Robot:
                 w = c.frame.reshape(3, 3).T @ f[:3]
                 F += abs(w[2])
         return F
+
+
+class Sensors:
+    """What the robot's own electronics report, for control/estimator.py: encoders, IMU (gyro noise, a constant attitude
+    bias) after a transport delay, and at a lower rate the pose from the LiDAR localisation, later still."""
+
+    def __init__(self, robot, seed=0, att_bias_deg=0.3, gyro=0.01, acc=0.06, vel=0.02, delay=0.005, fix_hz=20.0, fix_pos=0.006,
+                 fix_yaw_deg=0.2, fix_delay=0.05):
+        self.r, self.rng = robot, np.random.default_rng(seed)
+        self.sd = (gyro, acc, vel, fix_pos, math.radians(fix_yaw_deg))
+        b = self.rng.normal(size=3) * [1, 1, 0.0]
+        b *= math.radians(att_bias_deg) / max(np.linalg.norm(b), 1e-9)
+        self.B = np.eye(3) + np.array([[0, -b[2], b[1]], [b[2], 0, -b[0]], [-b[1], b[0], 0]])
+        self.delay, self.fix_delay, self.fix_dt = delay, fix_delay, 1.0 / fix_hz
+        self.q, self.fixes, self.t_fix = [], [], -1.0
+
+    def read(self):
+        """Newest sample that has arrived: gyro and acc (body frame), R (attitude), wl wr qF qR dF dR, t; "fix": None or
+        (time it was taken, position, yaw)."""
+        r, n, (sg, sa, sv, sp, sy) = self.r, self.rng.normal, self.sd
+        d, t = r.d, r.d.time
+        R = d.xmat[r.bid["base"]].reshape(3, 3)
+        S_ = dict(t=t, gyro=d.sensor("gyro").data + n(0, sg, 3), acc=d.sensor("acc").data + n(0, sa, 3), R=R @ self.B, fix=None)
+        for k, j in (("wl", "wheelL"), ("wr", "wheelR"), ("dF", "armF"), ("dR", "armR")):
+            S_[k] = r.qd(j) + n(0, sv)
+        S_["qF"], S_["qR"] = r.q("armF"), r.q("armR")
+        self.q.append(S_)
+        if t - self.t_fix >= self.fix_dt - 1e-9:
+            self.t_fix = t
+            self.fixes.append((t, d.qpos[0:3] + n(0, sp, 3), math.atan2(R[1, 0], R[0, 0]) + n(0, sy)))
+        while len(self.q) > 1 and self.q[1]["t"] <= t - self.delay + 1e-9:
+            self.q.pop(0)
+        out = dict(self.q[0])
+        if self.fixes and self.fixes[0][0] <= t - self.fix_delay:
+            out["fix"] = self.fixes.pop(0)
+        return out

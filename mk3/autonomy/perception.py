@@ -1,0 +1,447 @@
+"""
+What the robot knows about the world around it, from its own sensors, in the odometry frame.
+
+ElevationMap  2.5D grid, 5 cm cells, updated in a 12 x 12 m window around the robot and remembered beyond it (a robot that
+              forgets explores the same dead end twice). Per cell: height and variance (Kalman), when it was last seen, when it
+              was last hit, when a ray last crossed it at body height. Anything more than 0.8 m above the ground of its
+              neighbourhood is overhead and ignored. Rays that cross a cell below its stored height take the obstacle away again.
+Tracker       moving objects: points at body height where rays recently passed (violations of the known free space), clustered
+              and followed by constant-velocity Kalman filters.
+register()    scan-to-map registration, for when the pose source is only wheels and gyro.
+"""
+import math
+
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.optimize import linear_sum_assignment
+
+from fast import HAVE, march
+
+CELL = 0.05
+HEAD = 0.80                       # the raised mast ends 0.72 m above the ground: higher things are not obstacles
+AXLE = 0.297                      # axle above the ground
+LOW, TALL = 0.12, 0.25            # counted as an object above LOW; people and most obstacles reach above TALL
+TILE = 8                          # cells per ground-reference tile (0.4 m)
+NEVER = -1e6
+
+
+class ElevationMap:
+    N = 960                       # 48 m; recentred when the robot gets near the rim
+    HALF = 120                    # cells: half window updated per scan (6 m)
+
+    def __init__(self, xy):
+        n = self.N
+        self.org = np.floor(np.asarray(xy, float) / (CELL * TILE)) * CELL * TILE - n * CELL / 2
+        f = lambda v: np.full((n, n), v, np.float32)  # noqa: E731
+        self.h, self.var = f(np.nan), f(1.0)
+        self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
+        self.up = f(0.0)
+        self.t = 0.0
+        self.ctl = None
+        self.seeded = False
+
+    # ---------------------------------------------------------------- indexing
+    def idx(self, x, y):
+        return np.floor((np.asarray(y) - self.org[1]) / CELL).astype(np.int64), np.floor((np.asarray(x) - self.org[0]) / CELL).astype(np.int64)
+
+    def window(self, xy, half):
+        """Slices of a square window (multiple of TILE cells) around xy, and the world position of its corner."""
+        i, j = self.idx(*xy)
+        half = (half // TILE) * TILE
+        i0 = int(np.clip((i // TILE) * TILE - half, 0, self.N - 2 * half))
+        j0 = int(np.clip((j // TILE) * TILE - half, 0, self.N - 2 * half))
+        return slice(i0, i0 + 2 * half), slice(j0, j0 + 2 * half), self.org + [j0 * CELL, i0 * CELL]
+
+    def _recentre(self, xy):
+        i, j = self.idx(*xy)
+        m = self.HALF + 2 * TILE
+        if m < i < self.N - m and m < j < self.N - m:
+            return
+        di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0)):
+            b = np.roll(a, (-di, -dj), (0, 1))
+            for ax, d in ((0, di), (1, dj)):
+                if d:
+                    sl = [slice(None)] * 2
+                    sl[ax] = slice(self.N - d, None) if d > 0 else slice(0, -d)
+                    b[tuple(sl)] = fill
+            a[:] = b
+        self.org += [dj * CELL, di * CELL]
+
+    # ---------------------------------------------------------------- update
+    def update(self, t, pose, R, lidar_o, lidar, depth, tracker=None):
+        """pose: x, y, z of the axle centre. R: body attitude in the odometry frame. lidar_o: optical centre, body frame. lidar,
+        depth: points in the body frame."""
+        self.t = t
+        self._recentre(pose[:2])
+        o = pose + R @ lidar_o
+        L = lidar @ R.T + pose
+        L = L[_isolated(L, o)]
+        D = depth @ R.T + pose
+        sl_i, sl_j, corner = self.window(pose[:2], self.HALF)
+        n = 2 * (self.HALF // TILE) * TILE
+        P = np.concatenate([L, D])
+        k = len(L)
+        ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
+        inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up)
+        h, var, seen, hit, free, up = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        # ground reference: lowest height per tile and its neighbours
+        nt = n // TILE
+        with np.errstate(invalid="ignore"):
+            g = np.where(np.isnan(h), np.inf, h).reshape(nt, TILE, nt, TILE).min((1, 3)).astype(np.float64)
+        ti = (iy[inside] // TILE) * nt + ix[inside] // TILE
+        gf = g.ravel().copy()
+        np.minimum.at(gf, ti, P[inside, 2])
+        g = ndi.minimum_filter(gf.reshape(nt, nt), 3, mode="nearest")
+        bad = ~np.isfinite(g)
+        if bad.any():
+            if bad.all():
+                g[:] = pose[2] - AXLE
+            else:
+                ii, jj = ndi.distance_transform_edt(bad, return_distances=False, return_indices=True)
+                g = g[ii, jj]
+        self.g, self.g_slices = g, (sl_i, sl_j)
+        c = np.where(inside, iy.clip(0, n - 1) * n + ix.clip(0, n - 1), 0)
+        gp = g[iy.clip(0, n - 1) // TILE, ix.clip(0, n - 1) // TILE]
+        zr = np.where(inside, P[:, 2] - gp, 9.0)
+        # rays that crossed cells at body height: free there, and evidence against anything stored higher than the ray
+        fr = None if HAVE else self._march(o, L[inside[:k]], corner, n, g, h)
+        free0 = free.copy() if HAVE else free                      # what was known before this scan
+        dyn = np.zeros(len(P), bool)
+        if tracker is not None:
+            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, hit, h, g, n, corner)
+            dyn[k:] = tracker.near(D)
+        use = inside & (zr < HEAD) & ~dyn
+        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up)
+        if HAVE:
+            E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
+            gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, up, hit, t, 0.05, 6.0, 0.12)
+            h.ravel()[gone] = g.ravel()[(gone // n // TILE) * nt + gone % n // TILE]
+            var.ravel()[gone] = 0.06 ** 2
+        elif fr is not None:
+            f = fr[0]
+            free.ravel()[f] = t
+            hh, hv, u = h.ravel(), var.ravel(), up.ravel()
+            thru = fr[1]
+            u[thru] = 0.0
+            gone = thru[(hit.ravel()[thru] < t - 0.45)]
+            hh[gone] = g.ravel()[(gone // n // TILE) * nt + gone % n // TILE]
+            hv[gone] = 0.02 ** 2 * 9
+        if not self.seeded:
+            self._seed(pose, h, var, seen, corner, n)
+        for a, b in zip(layers, win):
+            a[sl_i, sl_j] = b
+        self._control_patch(pose)
+
+    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up):
+        if len(c) == 0:
+            return
+        hh, vv, ss, tt, uu = [a.ravel() for a in (h, var, seen, hit, up)]
+        n = h.size
+        top = np.full(n, -np.inf)
+        np.maximum.at(top, c, P[:, 2])
+        near = P[:, 2] > top[c] - 0.03                                 # the top surface: points within 3 cm of the highest
+        d = P - o
+        r = np.linalg.norm(d, axis=1)
+        s = np.where(np.arange(len(P)) < nl, 0.02, 0.02 * r) * np.abs(d[:, 2]) / r + 0.004
+        w = 1.0 / s ** 2
+        W_ = np.bincount(c[near], w[near], n)
+        Z = np.bincount(c[near], w[near] * P[near, 2], n)
+        cnt = np.bincount(c[near], minlength=n)
+        cells = np.flatnonzero(cnt)
+        z, r2, m = Z[cells] / W_[cells], 1.0 / W_[cells] + 0.004 ** 2, cnt[cells]
+        old, pv = hh[cells], vv[cells] + 0.002 ** 2
+        new = np.isnan(old)
+        df = np.where(new, 0.0, z - old)
+        obj = np.zeros(n, bool)
+        obj[c[zr > LOW]] = True
+        ob = obj[cells]
+        # heights that agree are fused; a higher return needs a second one; a lower one says nothing (the foot of an object is
+        # seen too): only rays passing through take an object away. Ground that turns out lower is believed slowly
+        tol = np.maximum(0.05, 3 * np.sqrt(pv + r2))
+        same = ~new & (np.abs(df) < tol)
+        K = pv / (pv + r2)
+        hh[cells[same]] = old[same] + (K * df)[same]
+        vv[cells[same]] = ((1 - K) * pv)[same]
+        rise = ~same & (new | (df > 0))
+        uu[cells[rise]] += m[rise]
+        first = rise & ((uu[cells] >= 2) | (new & ~ob))
+        hh[cells[first]], vv[cells[first]], uu[cells[first]] = z[first], r2[first], 0.0
+        lower = ~new & (df <= -tol) & ~ob & (tt[cells] < t - 1.0)
+        hh[cells[lower]], vv[cells[lower]] = z[lower], r2[lower]
+        ss[cells] = t
+        tt[cells[ob]] = t
+
+    def _march(self, o, E, corner, n, g, h, step=0.07, rmax=6.0, nmax=2000):
+        """Cells crossed by a sample of the rays between the sensor and their returns: (crossed at body height, crossed below
+        the stored height)."""
+        if len(E) == 0:
+            return None
+        if len(E) > nmax:
+            E = E[np.random.default_rng(int(self.t * 1000)).choice(len(E), nmax, replace=False)]
+        d = E - o
+        L = np.hypot(d[:, 0], d[:, 1])
+        s = np.arange(0.35, rmax, step, dtype=np.float32)
+        k = s[None, :] < (L - 0.12)[:, None]
+        q = (s[None, :] / L[:, None].astype(np.float32))[k]
+        ray = np.nonzero(k)[0]
+        z = (o[2] + d[ray, 2] * q).astype(np.float32)
+        ix = ((o[0] - corner[0] + d[ray, 0] * q) / CELL).astype(np.int64)
+        iy = ((o[1] - corner[1] + d[ray, 1] * q) / CELL).astype(np.int64)
+        ok = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
+        ix, iy, z = ix[ok], iy[ok], z[ok]
+        zr = z - g[iy // TILE, ix // TILE]
+        c = iy * n + ix
+        body = (zr > 0.12) & (zr < 1.1)
+        hz = h[iy, ix]
+        with np.errstate(invalid="ignore"):
+            under = (hz - z > 0.05)
+        return c[body], c[under]
+
+    def _seed(self, pose, h, var, seen, corner, n, r=0.6):
+        """The spot the robot was put down on is ground (its own tyres hide it from every sensor): fill it with the plane of
+        the ground seen around it."""
+        x = corner[0] + (np.arange(n) + 0.5) * CELL - pose[0]
+        y = corner[1] + (np.arange(n) + 0.5) * CELL - pose[1]
+        X, Y = np.meshgrid(x, y)
+        rr = np.hypot(X, Y)
+        k = (rr < 2.5) & ~np.isnan(h)
+        zc = pose[2] - AXLE
+        A, b = np.c_[X[k], Y[k]], h[k] - zc
+        p = np.zeros(2)
+        for _ in range(4):                                         # robust plane through the wheels' contact
+            w = np.abs(b - A @ p) < 0.12
+            if w.sum() < 30:
+                break
+            p = np.linalg.lstsq(A[w], b[w], rcond=None)[0]
+        m = (rr < r) & np.isnan(h)
+        h[m] = (zc + p[0] * X + p[1] * Y)[m]
+        var[m], seen[m] = 0.03 ** 2, self.t
+        self.seeded = True
+
+    # ---------------------------------------------------------------- for the controller
+    def _control_patch(self, pose, half=32):
+        """Hole-free copy of the map around the robot for height()."""
+        i, j = self.idx(*pose[:2])
+        i0, j0 = int(np.clip(i - half, 0, self.N - 2 * half)), int(np.clip(j - half, 0, self.N - 2 * half))
+        p = self.h[i0:i0 + 2 * half, j0:j0 + 2 * half].astype(np.float64)
+        bad = np.isnan(p)
+        if bad.all():
+            p[:] = pose[2] - AXLE
+        elif bad.any():
+            ii, jj = ndi.distance_transform_edt(bad, return_distances=False, return_indices=True)
+            p = p[ii, jj]
+        self.ctl = (p, self.org[0] + j0 * CELL, self.org[1] + i0 * CELL, 2 * half - 1)
+
+    def height(self, xs, ys):
+        """Ground height at odometry-frame points: bilinear on continuous ground, nearest cell at edges."""
+        p, x0, y0, m = self.ctl
+        fx = (np.asarray(xs, float) - x0) / CELL - 0.5
+        fy = (np.asarray(ys, float) - y0) / CELL - 0.5
+        fx, fy = np.clip(fx, 0, m - 1e-6), np.clip(fy, 0, m - 1e-6)
+        fx, fy = np.broadcast_arrays(fx, fy)
+        j, i = fx.astype(np.int64), fy.astype(np.int64)
+        u, v = fx - j, fy - i
+        a, b, c, d = p[i, j], p[i, j + 1], p[i + 1, j], p[i + 1, j + 1]
+        hi, lo = np.maximum(np.maximum(a, b), np.maximum(c, d)), np.minimum(np.minimum(a, b), np.minimum(c, d))
+        z = (1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * c + u * d)
+        return np.where(hi - lo < 0.045, z, p[i + (v > 0.5), j + (u > 0.5)])
+
+
+def _isolated(P, o):
+    """Keep returns that have neighbours: a surface returns a cluster, dust single points. The number of neighbours asked for
+    follows from how many rays a 12 cm patch gets at that range."""
+    if len(P) == 0:
+        return np.zeros(0, bool)
+    r = np.linalg.norm(P - o, axis=1)
+    q = np.floor((P - o) / 0.12).astype(np.int64) + 512
+    key = (q[:, 0] << 20) | (q[:, 1] << 10) | q[:, 2]
+    u, inv, cnt = np.unique(key, return_inverse=True, return_counts=True)
+    tot = cnt.astype(float)
+    for d in (1 << 20, 1 << 10, 1):                                # plus the six face neighbours
+        for s in (d, -d):
+            k = np.searchsorted(u, u + s).clip(0, len(u) - 1)
+            tot += np.where(u[k] == u + s, cnt[k], 0)
+    dens = len(P) / (2 * math.pi * 1.0)                            # rays per steradian (the field of view is ~6 sr)
+    need = np.clip(0.12 * dens * (0.12 / np.maximum(r, 0.2)) ** 2, 1.0, 6.0)
+    return (tot[inv] - 1 >= need) | (r > 4.0)
+
+
+class Track:
+    n_id = 0
+
+    def __init__(self, z, t):
+        self.x = np.array([z[0], z[1], 0.0, 0.0])
+        self.P = np.diag([0.05 ** 2, 0.05 ** 2, 1.0, 1.0])
+        self.t0 = self.t = self.seen = t
+        self.z0 = z.copy()
+        self.hits, self.moving, self.person = 1, False, False
+        self.r = 0.25
+        self.still = 0.0
+        Track.n_id += 1
+        self.id = Track.n_id
+
+    def predict(self, t):
+        dt = max(t - self.t, 0.0)
+        self.t = t
+        F = np.eye(4)
+        F[0, 2] = F[1, 3] = dt
+        self.x = F @ self.x
+        q = 3.0 ** 2
+        G = np.array([[dt ** 3 / 3, dt ** 2 / 2], [dt ** 2 / 2, dt]]) * q * 0.5
+        Q = np.zeros((4, 4))
+        Q[np.ix_([0, 2], [0, 2])] = G
+        Q[np.ix_([1, 3], [1, 3])] = G
+        self.P = F @ self.P @ F.T + Q
+
+    def correct(self, z, t, dt):
+        H = np.eye(2, 4)
+        S = H @ self.P @ H.T + np.eye(2) * 0.05 ** 2
+        e = z - self.x[:2]
+        if e @ np.linalg.solve(S, e) > 12.0:                       # people stop and start abruptly
+            self.P[2, 2] += 1.0
+            self.P[3, 3] += 1.0
+            S = H @ self.P @ H.T + np.eye(2) * 0.05 ** 2
+        K = self.P @ H.T @ np.linalg.inv(S)
+        self.x = self.x + K @ e
+        self.P = (np.eye(4) - K @ H) @ self.P
+        self.seen, self.hits = t, self.hits + 1
+        sp = math.hypot(*self.x[2:])
+        gone = np.linalg.norm(z - self.z0)
+        if self.hits >= 4 and sp > 0.25 and gone > max(0.22, 0.4 * sp * (t - self.t0)):
+            self.moving = self.person = True
+        if sp < 0.15:
+            self.still += dt
+            self.moving = False
+        else:
+            self.still = 0.0
+
+
+class Tracker:
+    COAST = 1.2                    # s a track lives without being seen
+    FORGET = 6.0                   # s standing still after which an object becomes part of the map
+
+    def __init__(self):
+        self.tracks = []
+        self.t = None
+
+    def update(self, t, L, o, zr, inside, c, free, hit, h, g, n, corner):
+        """Returns the mask of LiDAR points that belong to moving objects."""
+        dt = 0.1 if self.t is None else max(t - self.t, 1e-3)
+        self.t = t
+        for k in self.tracks:
+            k.predict(t)
+        body = inside & (zr > TALL) & (zr < 1.8)
+        fresh = np.zeros(len(L), bool)
+        # violations of known free space: a ray crossed this cell at body height within the last 3 s, and nothing was hit there
+        # since well before; the neighbours must be free too, so that a wall's noise beside its own cells does not count
+        fr = (free > t - 3.0) & (free > hit + 0.25)
+        with np.errstate(invalid="ignore"):
+            fixed = h - np.repeat(np.repeat(g, TILE, 0), TILE, 1) > LOW
+        fr = ndi.minimum_filter(fr, 3, mode="constant") & ~ndi.maximum_filter(fixed, 3)
+        fresh[body] = fr.ravel()[c[body]]
+        near = np.zeros(len(L), bool)
+        for k in self.tracks:
+            if k.hits >= 3:
+                d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
+                near |= d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)
+        cand = body & (fresh | near)
+        ids = np.flatnonzero(cand)
+        Z = []
+        if len(ids):
+            gx, gy = [np.floor((L[ids, a] - corner[a]) / 0.10).astype(np.int64) for a in (0, 1)]
+            m = n // 2 + 2
+            occ = np.zeros((m, m), bool)
+            gx, gy = gx.clip(0, m - 1), gy.clip(0, m - 1)
+            occ[gy, gx] = True
+            lab, nl = ndi.label(occ, np.ones((3, 3)))
+            lb = lab[gy, gx]
+            for q in range(1, nl + 1):
+                p = L[ids[lb == q]]
+                rr = float(np.hypot(*(p[:, :2].mean(0) - o[:2])))
+                if len(p) < max(3, min(8, 24.0 / max(rr, 1.0) ** 2)):
+                    continue
+                e = p[:, :2].max(0) - p[:, :2].min(0)
+                if max(e) > 1.3:
+                    continue
+                mc = p[:, :2].mean(0)
+                u = (mc - o[:2]) / max(rr, 1e-6)
+                half = 0.5 * np.ptp(p[:, :2] @ [-u[1], u[0]])
+                back = 0.72 * float(np.clip(half, 0.12, 0.28))         # the visible half of a round body: its mean lies this far in front
+                Z.append(mc + u * back)
+        T = self.tracks
+        used = set()
+        if Z and T:
+            C = np.array([[np.linalg.norm(z - k.x[:2]) for z in Z] for k in T])
+            gate = np.array([0.35 + 2.0 * min(math.sqrt(k.P[0, 0]), 0.3) for k in T])
+            a, b = linear_sum_assignment(np.where(C < gate[:, None], C, 1e3))
+            for i, j in zip(a, b):
+                if C[i, j] < gate[i]:
+                    T[i].correct(Z[j], t, dt)
+                    used.add(j)
+        for j, z in enumerate(Z):
+            if j not in used and all(np.linalg.norm(z - k.x[:2]) > 0.45 for k in T):
+                T.append(Track(z, t))
+        self.tracks = [k for k in T if (t - k.seen < (self.COAST if k.person else 0.35)) and k.still < self.FORGET
+                       and not (not k.person and t - k.t0 > 2.5)]
+        return near_mask(L, self.tracks) | (cand & fresh)
+
+    def near(self, P):
+        return near_mask(P, self.tracks)
+
+    def people(self):
+        """Confirmed moving objects: (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen)."""
+        return [(k.id, *k.x, math.sqrt(k.P[0, 0]), math.sqrt(k.P[2, 2]), k.r, self.t - k.seen) for k in self.tracks if k.person]
+
+
+def near_mask(P, tracks):
+    m = np.zeros(len(P), bool)
+    for k in tracks:
+        if k.hits >= 2:
+            m |= np.hypot(P[:, 0] - k.x[0], P[:, 1] - k.x[1]) < k.r + 0.17
+    return m
+
+
+def register(emap, P, pose, tracks=(), it=8):
+    """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
+    field). P: points in the odometry frame at the predicted pose. None when there is too little to match."""
+    if not hasattr(emap, "g"):
+        return None
+    sl_i, sl_j = emap.g_slices
+    corner = emap.org + [sl_j.start * CELL, sl_i.start * CELL]
+    n = sl_i.stop - sl_i.start
+    h = emap.h[sl_i, sl_j]
+    g = np.kron(emap.g, np.ones((TILE, TILE)))
+    with np.errstate(invalid="ignore"):
+        obj = h - g > TALL
+    if obj.sum() < 40:
+        return None
+    dist = np.minimum(ndi.distance_transform_edt(~obj) * CELL, 0.5)
+    gy, gx = np.gradient(dist, CELL)
+    ix, iy = ((P[:, 0] - corner[0]) / CELL).astype(np.int64), ((P[:, 1] - corner[1]) / CELL).astype(np.int64)
+    ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
+    P, ix, iy = P[ok], ix[ok], iy[ok]
+    zr = P[:, 2] - g[iy, ix]
+    P = P[(zr > TALL) & (zr < HEAD) & ~near_mask(P, tracks)]
+    if len(P) < 60:
+        return None
+    P = P[:: max(1, len(P) // 700), :2]
+    x = np.zeros(3)
+    for _ in range(it):
+        c, s = math.cos(x[2]), math.sin(x[2])
+        q = P - pose[:2]
+        r = np.c_[c * q[:, 0] - s * q[:, 1], s * q[:, 0] + c * q[:, 1]]
+        w = r + pose[:2] + x[:2]
+        fx, fy = (w[:, 0] - corner[0]) / CELL - 0.5, (w[:, 1] - corner[1]) / CELL - 0.5
+        j, i = np.clip(fx.astype(np.int64), 0, n - 2), np.clip(fy.astype(np.int64), 0, n - 2)
+        u, v = np.clip(fx - j, 0, 1), np.clip(fy - i, 0, 1)
+        d = (1 - v) * ((1 - u) * dist[i, j] + u * dist[i, j + 1]) + v * ((1 - u) * dist[i + 1, j] + u * dist[i + 1, j + 1])
+        a, b = gx[i, j], gy[i, j]
+        J = np.c_[a, b, -a * r[:, 1] + b * r[:, 0]]
+        wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2                       # objects the map does not hold yet have no say
+        A = (J * wt[:, None]).T @ J + np.diag([4.0, 4.0, 4.0])
+        x = x - np.linalg.solve(A, (J * wt[:, None]).T @ d + np.diag([4.0, 4.0, 4.0]) @ x)
+    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2:
+        return None
+    return x

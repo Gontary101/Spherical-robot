@@ -1,16 +1,20 @@
 """
-Whole-body controller of GYRA Mk3 (500 Hz).
+Whole-body force control of GYRA Mk3 (500 Hz).
 
 Every step it solves one small force problem in the heading plane: which contact forces at the wheels and at the two
 arm tips, each inside its friction cone, give the wanted acceleration along the ground, carry the weight and hold the
 body's pitch? The cones are written as non-negative combinations of their edges, so the whole problem is a 9 x 6
 non-negative least squares. Flat driving, full braking, slopes, kerbs and stairs are all the same problem with a
-different ground normal under the wheels; nothing is switched. Actuator torques follow from the forces by the
+different ground normal under each contact; nothing is switched. Actuator torques follow from the forces by the
 Jacobian transpose.
 
 Mk2 could only balance drive torque with a hanging mass (torque capped at m g L, first response the wrong way). Here
 the reaction goes into the ground through the tips.
+
+Drive builds the force problem's references for driving: friction-aware shaping of speed and turn rate, and a hold of
+position and heading that does not trust the wheels alone.
 """
+import json
 import math
 import os
 import sys
@@ -18,10 +22,18 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(1, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sim"))
 import spec as S  # noqa: E402
+
+try:
+    from numba import njit
+except ImportError:                       # same results, slower
+    def njit(*a, **k):
+        return a[0] if a and callable(a[0]) else (lambda f: f)
 
 MM = 1e-3
 R, PX, L, TR, HW = S.R * MM, S.PIVOT_X * MM, S.ARM_L * MM, S.TIP_R * MM, S.WHEEL_Y * MM
+HO = S.CROWN_Y * MM                                   # the robot leans about the outer edge of its crowns
 STOW, QMAX = math.radians(S.STOW_DEG), math.radians(S.STOW_DEG - S.MIN_DEG)
 G = 9.81
 
@@ -30,36 +42,128 @@ def clamp(x, lo, hi):
     return lo if x < lo else hi if x > hi else x
 
 
-def nnls(A, b, it=30):
-    """Lawson-Hanson active set for min |A x - b|, x >= 0 (tiny dense problems)."""
-    n = A.shape[1]
-    AtA, Atb = A.T @ A, A.T @ b
-    x, P = np.zeros(n), np.zeros(n, bool)
-    w = Atb.copy()
-    for _ in range(it):
-        if P.all():
-            break
-        w_ = np.where(P, -1.0, w)
-        j = int(np.argmax(w_))
-        if w_[j] <= 1e-9:
-            break
+class Body:
+    """Masses the controller counts on, from the same source as the simulator (CAD table when it exists)."""
+
+    def __init__(self, mass=None):
+        import model
+        M, ar = model.load_masses(), 0.030                         # ar: rotor inertia at the output
+        if M is None:
+            E = model.EST
+            b, w, a, t = E["base"], E["wheelL"], E["armF"], E["tip"]["mass"]
+            mb, zb, Ib, mw, Iw = b["mass"], b["com"][2], b["I"][1], w["mass"], w["I"][1]
+            ma, lc, Ia = a["mass"], a["com_along"], a["I_lat"]
+        else:
+            I = lambda k: float(np.array(M[k]["I"])[1] if np.ndim(M[k]["I"]) == 1 else np.array(M[k]["I"])[1, 1])
+            mb, zb, Ib, mw, Iw = M["base"]["mass"], M["base"]["com"][2], I("base"), M["wheelL"]["mass"], I("wheelL")
+            ma, lc, Ia, t = M["armF"]["mass"], float(np.hypot(*np.array(M["armF"]["com"])[[0, 2]])), I("armF"), M["tip"]["mass"]
+        self.nominal = mb + 2 * mw + 2 * (ma + t)
+        self.M = mass or self.nominal
+        self.Iw = 2 * (Iw + ar)
+        self.arm_g = ma * lc + t * L                               # first moment of an arm about its pivot (kg m)
+        a0 = math.asin((R - TR) / L)                               # standing on level ground
+        x, z = PX + lc * math.cos(a0), -lc * math.sin(a0)
+        xt, zt = PX + L * math.cos(a0), -(R - TR)
+        self.mb = mb + 2 * (ma + t) + (self.M - self.nominal)      # stationary part; a payload counts as body
+        self.cz = (mb * zb + 2 * ma * z + 2 * t * zt) / self.mb
+        self.Ib = Ib + mb * zb ** 2 + 2 * (Ia + ma * (x * x + z * z) + t * (xt * xt + zt * zt))
+
+
+@njit(cache=True)
+def nnls(H, g, n, x, P):
+    """Lawson-Hanson active set for min x'Hx/2 - g'x, x >= 0 (H = A'A + regularisation, positive definite)."""
+    Lc, idx, z = np.zeros((n, n)), np.zeros(n, np.int64), np.zeros(n)
+    x[:] = 0.0
+    P[:] = False
+    for _ in range(4 * n):
+        j, best = -1, 1e-9
+        for i in range(n):
+            if not P[i]:
+                w = g[i]
+                for k in range(n):
+                    w -= H[i, k] * x[k]
+                if w > best:
+                    j, best = i, w
+        if j < 0:
+            return
         P[j] = True
         while True:
-            idx = np.flatnonzero(P)
-            z = np.zeros(n)
-            z[idx] = np.linalg.solve(AtA[np.ix_(idx, idx)], Atb[idx])
-            if z[idx].min() > 0:
-                x = z
+            m = 0
+            for i in range(n):
+                if P[i]:
+                    idx[m] = i
+                    m += 1
+            if m == 0:
                 break
-            neg = idx[z[idx] <= 0]
-            al = np.min(x[neg] / np.maximum(x[neg] - z[neg], 1e-12))
-            x = x + al * (z - x)
-            P &= x > 1e-10
-            x[~P] = 0.0
-            if not P.any():
+            for a in range(m):                               # Cholesky solve on the free set
+                for b in range(a + 1):
+                    v = H[idx[a], idx[b]]
+                    for c in range(b):
+                        v -= Lc[a, c] * Lc[b, c]
+                    Lc[a, b] = math.sqrt(max(v, 1e-14)) if a == b else v / Lc[b, b]
+            for a in range(m):
+                v = g[idx[a]]
+                for c in range(a):
+                    v -= Lc[a, c] * z[c]
+                z[a] = v / Lc[a, a]
+            for a in range(m - 1, -1, -1):
+                v = z[a]
+                for c in range(a + 1, m):
+                    v -= Lc[c, a] * z[c]
+                z[a] = v / Lc[a, a]
+            al = 1.0
+            for a in range(m):
+                if z[a] <= 0:
+                    al = min(al, x[idx[a]] / max(x[idx[a]] - z[a], 1e-12))
+            for a in range(m):
+                x[idx[a]] += al * (z[a] - x[idx[a]])
+            if al >= 1.0:
                 break
-        w = Atb - AtA @ x
-    return x
+            for a in range(m):
+                if x[idx[a]] <= 1e-10:
+                    x[idx[a]], P[idx[a]] = 0.0, False
+
+
+@njit(cache=True)
+def distribute(alpha, mu_w, ft, fz, my, tips, w, reg, f0, Iw_R, at):
+    """Contact forces for the wanted net force (ft along the ground tangent, fz normal to it, N) and pitch moment my on
+    the body (N m, nose down positive) at the axle. tips: per arm x, z of the tip's centre from the axle, angle of the
+    ground under it, friction it may use along its rolling direction (0: rolls), 1 if it stands. Returns f[6] =
+    wheel cone edges (forward, backward), then per tip its normal force and its forward-push edge."""
+    ca, sa = math.cos(alpha), math.sin(alpha)
+    A, b = np.zeros((3, 6)), np.zeros(3)
+    F = np.zeros((2, 6))
+    F[0, 0], F[1, 0], F[0, 1], F[1, 1] = -sa + mu_w * ca, ca + mu_w * sa, -sa - mu_w * ca, ca - mu_w * sa
+    mom = np.zeros(6)
+    mom[0], mom[1] = -R * mu_w, R * mu_w
+    for k in range(2):
+        x, z, be, mu, on = tips[k]
+        if on < 0.5:
+            continue
+        cb, sb = math.cos(be), math.sin(be)
+        xc, zc = x + TR * sb, z - TR * cb
+        for e in range(2):
+            if e == 1 and mu <= 0:
+                continue
+            gx, gz = -sb + e * mu * cb, cb + e * mu * sb
+            F[0, 2 + 2 * k + e], F[1, 2 + 2 * k + e] = gx, gz
+            mom[2 + 2 * k + e] = zc * gx - xc * gz
+    for i in range(6):
+        A[0, i] = w[0] * (ca * F[0, i] + sa * F[1, i])
+        A[1, i] = w[1] * (-sa * F[0, i] + ca * F[1, i])
+        A[2, i] = w[2] * mom[i]
+    b[0], b[1], b[2] = w[0] * ft, w[1] * fz, w[2] * (my + Iw_R * at)
+    H, g = np.zeros((6, 6)), np.zeros(6)
+    for i in range(6):
+        for j in range(6):
+            H[i, j] = A[0, i] * A[0, j] + A[1, i] * A[1, j] + A[2, i] * A[2, j]
+        H[i, i] += reg[i] ** 2
+        g[i] = A[0, i] * b[0] + A[1, i] * b[1] + A[2, i] * b[2] + reg[i] ** 2 * f0[i]
+        if F[0, i] == 0.0 and F[1, i] == 0.0:
+            g[i] = -1.0
+    x, P = np.zeros(6), np.zeros(6, np.bool_)
+    nnls(H, g, 6, x, P)
+    return x, F
 
 
 def tip_xz(q, front):
@@ -80,149 +184,265 @@ def q_for_height(z_body):
     return STOW - math.asin(clamp(z_body / L, -math.sin(math.radians(-S.MIN_DEG)), 0.95))
 
 
+class Ref:
+    """What the force problem is asked for in one step."""
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover")
+
+    def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
+        self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
+        self.lift = [None, None]          # arm angle of a swinging arm; None: it stands on the ground
+        self.dq = [0.0, 0.0]              # and its rate
+        self.tip_alpha = [0.0, 0.0]       # angle of the ground under each tip
+        self.pull = 0.0                   # friction the front tip may use to pull (its clutch locks; only while it is planted)
+        self.ride = [None, None]          # arm angle at which a standing arm would carry the planned posture
+        self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
+        self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
+
+
 class Params:
-    kp_th, kd_th = 90.0, 14.0             # pitch acceleration per rad, rad/s
+    kp_th, kd_th, ki_th = 90.0, 14.0, 60.0         # pitch acceleration per rad, rad/s, rad s
     kv, ki = 9.0, 14.0                    # acceleration per m/s of speed error, per m of position error
-    kw, kiw = 26.0, 60.0                  # yaw torque per rad/s, per rad (wheel pair)
+    kw, kyaw = 26.0, 90.0                 # yaw torque per rad/s, per rad (wheel pair)
     n0 = 14.0                             # preload of a standing tip (N)
-    mu_w, mu_t = 0.75, 0.60               # friction the controller counts on
-    mu_yaw = 0.60
-    w_t, w_n, w_th = 1.0, 0.35, 2.2       # weights: along the ground, normal, pitch
-    r_wheel, r_tip, r_push = 0.010, 0.045, 0.10   # regularisation of wheel, tip and tip-push forces
+    mu_t = 0.60                           # friction of the tips the controller counts on
+    w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
+    reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10])    # regularisation of wheel, tip and tip-push forces
     d_arm = 3.0
-    k_ride, d_ride = 900.0, 22.0          # arm stiffness while the body rides on the arms
-    v_ride = 30.0                         # wheel torque limit (each) while riding
-    k_ride_v, push_ride, v_slip = 40.0, 0.15, 0.25
+    k_ride, d_ride = 700.0, 18.0          # arm stiffness about the planned posture while climbing
+    v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
 
 
 class WBC:
-    def __init__(self, mass=26.1, a_max=5.0, body_mass=17.3, body_com=(0.0, -0.026), I_body=0.40, params=None):
-        self.M, self.a_max = mass, a_max
-        self.mb, self.cb, self.Ib = body_mass, body_com, I_body
+    MU0 = 0.72                            # friction assumed until a slip says otherwise
+    H_COM = 0.28                          # height of the robot's CoM above the ground
+
+    def __init__(self, mass=None, params=None):
+        self.b = Body(mass)
         self.p = params or Params()
         self.reset()
 
     def reset(self):
-        self.vr = self.wr = self.ar = 0.0
-        self.ex = self.eyaw = 0.0
+        self.ex = self.ith = 0.0
+        self.mu, self.mu_top = self.MU0, 0.95
         self.f = np.zeros(6)
-        self.slip = 0.0
-        self.q_hover = STOW - math.asin((-R + TR + 0.018) / L)     # front tip 18 mm above level ground
+        self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
+        self.ft = 0.0
+        self.t_slip = 0.0
+        self.hovering = False
 
-    def shape(self, v_cmd, w_cmd, dt, a_max=None, jerk=60.0, alpha=14.0):
-        """Acceleration- and jerk-limited speed reference that lands on the command without overshoot."""
-        am = a_max or self.a_max
-        e = v_cmd - self.vr
-        a_des = clamp(math.copysign(math.sqrt(2 * jerk * abs(e)) * 0.9, e), -am, am)
-        self.ar += clamp(a_des - self.ar, -jerk * dt, jerk * dt)
-        nv = self.vr + self.ar * dt
-        if (v_cmd - self.vr) * (v_cmd - nv) <= 0 and abs(e) < 0.06:
-            nv, self.ar = v_cmd, 0.0
-        self.vr = nv
-        self.wr += clamp(w_cmd - self.wr, -alpha * dt, alpha * dt)
+    def friction(self, s, vt, dt):
+        """Load share of each wheel (side slope, turning) and the friction estimate: what a tyre carried per newton of its
+        own load when it broke away; creeps up again afterwards."""
+        nw = max(self.f[0] + self.f[1], 20.0)
+        left = clamp(0.5 - self.H_COM / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
+        self.load = (left * nw, (1 - left) * nw)
+        slipping, busy = False, 0.0
+        for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
+            vg = vt - s["w"] * y
+            self.slip[i] = R * (wi + s["pitch_rate"]) - vg
+            use = abs(self.tw[i]) / R / self.load[i]
+            busy = max(busy, use)
+            if abs(self.slip[i]) > 0.15 + 0.13 * abs(vg):                      # a rolling tyre always creeps by some percent
+                slipping = True
+                if self.t_slip > 0.012:
+                    self.mu += min(clamp(0.95 * use, 0.18, 1.0) - self.mu, 0.0) * min(20.0 * dt, 1.0)
+                    self.mu_top = self.mu
+        self.t_slip = max(self.t_slip, 0.0) + dt if slipping else min(self.t_slip, 0.0) - dt
+        if not slipping:                                      # carried at the limit without slipping: there may be more
+            self.mu_top = min(0.95, self.mu_top + 0.05 * dt)
+            if abs(vt) < 0.4 and busy > 0.9 * self.mu and self.t_slip < -0.05:
+                self.mu = min(self.mu_top, self.mu + 0.5 * dt)
+            else:
+                self.mu += clamp(self.MU0 - self.mu, -0.5 * dt, 0.05 * dt)
 
-    def step(self, s, v_cmd, w_cmd, dt, alpha=0.0, th_ref=0.0, lift=(None, None), n0=None, tip_alpha=(0.0, 0.0), g_x=0.0, ride=None, hold=False):
-        """alpha: angle of the ground tangent at the wheels' contact (rad, + = uphill ahead; ~64 deg when the wheel meets
-        a 170 mm edge). lift: arm angles for swinging arms (None = standing on the ground). g_x: gravity along the
-        level frame's x (slopes in the test rig). Returns (wheelL, wheelR, armF, armR) torques."""
-        p = self.p
-        self.shape(0.0 if hold else v_cmd, w_cmd, dt)
-        ca, sa = math.cos(alpha), math.sin(alpha)
-        # speed along the contact tangent from the wheels
-        wl, wr = s["wl"] + s["pitch_rate"], s["wr"] + s["pitch_rate"]
-        v = 0.5 * (wl + wr) * R
-        yaw = s["w"]
-        e = self.vr - v
-        self.ex = clamp(self.ex + e * dt, -0.12, 0.12)
-        at = self.ar + p.kv * e + p.ki * self.ex
-        at = clamp(at, -9.0, 9.0)
+    def step(self, s, r, dt):
+        """s: state, r: Ref. Returns (wheelL, wheelR, armF, armR) torques."""
+        p, b = self.p, self.b
+        ca, sa = math.cos(r.alpha), math.sin(r.alpha)
+        vt = s["v"] * ca + s["vz"] * sa
+        self.friction(s, vt, dt)
+        e = r.v - vt
+        self.ex = clamp(self.ex + e * dt, -0.15, 0.15)
+        at = clamp(r.a + (r.kv or p.kv) * e + p.ki * self.ex, -10.0, 10.0)
         th, thd = s["pitch"], s["pitch_rate"]
-        thdd = clamp(p.kp_th * (th_ref - th) - p.kd_th * thd, -40, 40)
+        eth = r.th - th
+        self.ith = clamp(self.ith + eth * dt, -0.05, 0.05) if abs(eth) < 0.2 else self.ith
+        thdd = clamp(p.kp_th * eth + p.kd_th * (r.thd - thd) + p.ki_th * self.ith, -40, 40)
         c, sn = math.cos(th), math.sin(th)
-        cbx, cbz = c * self.cb[0] + sn * self.cb[1], -sn * self.cb[0] + c * self.cb[1]
-        tips = []
-        for q, fr in ((s["qF"], True), (s["qR"], False)):
-            x, z = tip_xz(q, fr)
-            jx, jz = tip_jac(q, fr)
-            tips.append(((c * x + sn * z, -sn * x + c * z), (c * jx + sn * jz, -sn * jx + c * jz)))
-        # generators: wheel cone edges, then for each tip its normal and its forward-push edge
-        t, n = np.array([ca, sa]), np.array([-sa, ca])
-        gw1, gw2 = n + p.mu_w * t, n - p.mu_w * t
-        cols, mom, tq = [gw1, gw2], [-R * p.mu_w, R * p.mu_w], None
-        for k in range(2):
-            (x, z), _ = tips[k]
-            b = tip_alpha[k]
-            nt, tt = np.array([-math.sin(b), math.cos(b)]), np.array([math.cos(b), math.sin(b)])
-            zc = z - TR * math.cos(b)
-            xc = x + TR * math.sin(b)
-            for gf in (nt, nt + p.mu_t * tt):
-                cols.append(gf)
-                mom.append(zc * gf[0] - xc * gf[1])
-        F = np.array(cols).T                                 # 2 x 6
-        MT = self.M * 1.0
-        ax, az = at * ca, at * sa
-        want = np.array([MT * (ax - g_x), MT * (az + G)])
-        # body pitch about the axle: I thdd = -T_wheel + sum tip moments + gravity and inertia of the body's offset
-        m_off = cbx * self.mb * (G + az) - cbz * self.mb * (ax - g_x)
-        m_want = self.Ib * thdd - m_off
-        n0 = p.n0 if n0 is None else n0
-        # the front tip has grip (it pulls the robot up edges); while turning it hovers unless it has to carry
-        if lift[0] is None and ride is None and abs(self.wr) > 0.08 and m_want > -4.0:
-            lift = (s["qF"] + clamp(self.q_hover - s["qF"], -0.3, 0.3), lift[1])
-        up = [lift[0] is None, lift[1] is None]
-        A = np.zeros((9, 6))
-        b_ = np.zeros(9)
-        A[0], b_[0] = p.w_t * (t @ F), p.w_t * (t @ want)
-        A[1], b_[1] = p.w_n * (n @ F), p.w_n * (n @ want)
-        A[2], b_[2] = p.w_th * np.array(mom), p.w_th * m_want
-        reg = [p.r_wheel, p.r_wheel, p.r_tip, p.r_push, p.r_tip, p.r_push]
-        for i in range(6):
-            A[3 + i, i] = reg[i]
-        for i in (5, 7):
-            if up[(i - 5) // 2]:
-                b_[i] = p.r_tip * n0
-        # the tips roll forward (their clutches only lock backward), so neither can push along while the robot moves
-        A[:3, 3] = A[:3, 5] = 0.0
-        for k in range(2):
-            if not up[k]:
-                A[:3, 2 + 2 * k] = A[:3, 3 + 2 * k] = 0.0
-                b_[5 + 2 * k] = 0.0
-        f = nnls(A, b_)
+        cbx, cbz = sn * b.cz, c * b.cz
+        M, ax, az = b.M, at * ca, at * sa
+        # body pitch about the axle: I thdd = -T_wheel + sum of tip moments + gravity and inertia of the body's offset
+        m_want = b.Ib * thdd - (cbx * b.mb * (G + az) - cbz * b.mb * ax)
+        lift = list(r.lift)
+        if r.hover is not None and lift[0] is None:
+            need = m_want + R * M * (at + G * sa)                      # > 0: the rear tip and the wheels do it alone
+            self.hovering = need > (-9.0 if self.hovering else -3.0)
+            if self.hovering:
+                lift[0] = s["qF"] + clamp(r.hover - s["qF"], -0.3, 0.3)
+        else:
+            self.hovering = False
+        tips, J, stand = np.zeros((2, 5)), [], []
+        for k, q in enumerate((s["qF"], s["qR"])):
+            x, z = tip_xz(q, k == 0)
+            jx, jz = tip_jac(q, k == 0)
+            on = lift[k] is None
+            tips[k] = (c * x + sn * z, -sn * x + c * z, r.tip_alpha[k], r.pull if k == 0 else 0.0, on)
+            J.append((c * jx + sn * jz, -sn * jx + c * jz))
+            stand.append(on)
+        n0 = p.n0 if r.n0 is None else r.n0
+        # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
+        room = 0.35 * min(self.load)
+        f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0])
+        w = p.w * np.array([1.0, 1.0, r.w_th])
+        f, F = distribute(r.alpha, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, p.reg, f0, b.Iw / R, at)
         self.f = f
-        Tw = R * p.mu_w * (f[0] - f[1])
-        # yaw: differential torque
-        ew = self.wr - yaw
-        self.eyaw = clamp(self.eyaw + ew * dt, -0.35, 0.35)
-        # the friction left over after holding / driving goes to turning: each wheel has mu N_w / 2 in total
-        free = max(p.mu_yaw * (f[0] + f[1]) / 2 - abs(Tw) / (2 * R), 6.0)
-        Td = clamp(p.kw * ew + p.kiw * self.eyaw, -2 * R * free, 2 * R * free)
-        if ride is not None:                                  # the arms carry: the wheels follow at the commanded speed
-            # (body speed, not wheel speed: a lightly loaded wheel that spins up says nothing about progress; the
-            # wheels may run at most v_slip faster than the ground)
-            vb = s["v"] * ca + s["vz"] * sa
-            Tw = 2 * p.k_ride_v * (self.vr - vb) + p.push_ride * self.M * G * R * (1.0 if self.vr >= 0 else -1.0)
-            over = v - vb - math.copysign(p.v_slip, self.vr)
-            if over * self.vr > 0:
-                Tw -= 2 * 14.0 * over
-            Tw = clamp(Tw, -2 * p.v_ride, 2 * p.v_ride)
-            self.ex = 0.0
+        self.ft = self.mu * (f[0] - f[1])
+        Tw = R * self.ft + b.Iw / R * at
+        ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
+        Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw
+        # turning takes what friction the drive leaves on each tyre; what one of them cannot carry goes to the other
+        cap = [max(0.95 * self.mu * n * R, 1.0) for n in self.load]
+        room = min(cap[0] + Tw / 2 if Td > 0 else cap[0] - Tw / 2, cap[1] - Tw / 2 if Td > 0 else cap[1] + Tw / 2)
+        # (turning on the spot across a slope the uphill tyre may scrub: the other one holds the robot)
+        room = max(room, 1.5) + (0.35 * max(cap) * clamp(1 - abs(vt) / 0.5, 0.0, 1.0) if abs(r.w) > 0.02 else 0.0)
+        Td = clamp(Td, -2 * room, 2 * room)
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
+        for i in (0, 1):
+            over = Tw / 2 - clamp(Tw / 2, -cap[i], cap[i])
+            tau[i] -= over
+            tau[1 - i] += over
+        self.tw = tau[:2]
+        lim = p.v_slip + 0.15 * abs(vt)
+        for i in (0, 1):                                      # traction control: a wheel that runs away from the ground is caught
+            over = self.slip[i]
+            if abs(over) > lim:
+                tau[i] -= 30.0 * (over - math.copysign(lim, over))
         for k, (q, qd) in enumerate(((s["qF"], s["dF"]), (s["qR"], s["dR"]))):
             a = STOW - q
-            grav = -0.75 * G * 0.21 * math.cos(a - (th if k == 0 else -th))
-            if up[k] and ride is not None and ride[k] is not None:
-                # riding on the arms (climb.py): the tip is held where it touches for the wanted axle height and pitch;
-                # the share of the weight the force problem gave it is the feedforward
-                fv = f[2 + 2 * k] * cols[2 + 2 * k]
-                jx, jz = tips[k][1]
-                tt = -(jx * fv[0] + jz * fv[1]) + clamp(p.k_ride * (ride[k] - q), -110, 110) - p.d_ride * qd + grav
-            elif up[k]:
-                fv = f[2 + 2 * k] * cols[2 + 2 * k] + f[3 + 2 * k] * cols[3 + 2 * k]
-                jx, jz = tips[k][1]
-                tt = -(jx * fv[0] + jz * fv[1]) - p.d_arm * qd + grav
+            grav = -G * b.arm_g * math.cos(a - (th if k == 0 else -th))
+            if stand[k]:
+                i = 2 + 2 * k
+                fx, fz = f[i] * F[0, i] + f[i + 1] * F[0, i + 1], f[i] * F[1, i] + f[i + 1] * F[1, i + 1]
+                jx, jz = J[k]
+                tt = -(jx * fx + jz * fz) + grav
+                if r.ride[k] is not None:
+                    tt += clamp(p.k_ride * (r.ride[k] - q), -90, 90) - p.d_ride * (qd - r.dq[k])
+                else:
+                    tt -= p.d_arm * qd
                 if q > QMAX - 0.05:
                     tt -= 300 * (q - QMAX + 0.05)
             else:
-                tt = clamp(110.0 * (lift[k] - q) - 7.0 * qd, -80, 80) + grav
+                tt = clamp(140.0 * (lift[k] - q) + 9.0 * (r.dq[k] - qd), -90, 90) + grav
             tau[2 + k] = clamp(tt, -120, 120)
         return np.array(tau)
+
+
+def motor_limit(v, n=[None]):
+    """Peak torque of a wheel actuator at a ground speed (N m), from the vendor's constants."""
+    if n[0] is None:
+        n[0] = np.array([S.torque_limit(x * 60 / (2 * math.pi * R)) for x in np.arange(0, 8, 0.05)])
+    i = min(abs(v) / 0.05, len(n[0]) - 1.001)
+    j = int(i)
+    return float(n[0][j] + (i - j) * (n[0][j + 1] - n[0][j]))
+
+
+V_TOP = max(v for v in np.arange(3.0, 7.0, 0.05) if motor_limit(v) > 9.0)     # leaves torque to hold the body up
+
+
+class Drive:
+    """Speed and heading references for driving on whatever slope the robot stands on."""
+    A_LAT = 0.62 * G * HO / WBC.H_COM     # m/s^2: 62 % of what lifts the inner wheel
+    JERK, ALPHA = 60.0, 14.0
+
+    def __init__(self, wbc):
+        self.c = wbc
+        self.reset()
+
+    def reset(self, s=None):
+        self.v = s["v"] if s else 0.0
+        self.a = self.w = 0.0
+        self.yaw = s["yaw"] if s else None
+        self.anchor = None
+        self.slope = -s["pitch"] / 0.85 if s and min(s["qF"], s["qR"]) > 2.6 else 0.0
+        self.q_hover = q_for_height(-R + TR + 0.018)
+
+    def grip(self):
+        """Friction-limited acceleration, with what the front tip takes off the wheels when it carries the brake moment."""
+        mu = 0.85 * self.c.mu
+        return mu * G / (1 + 0.6 * mu)
+
+    def limits(self):
+        a = self.grip()
+        w = min(6.0, 9.0 * self.c.mu)
+        lat = min(self.A_LAT, 0.7 * self.c.mu * G)
+        return a, w, lat
+
+    def slope_from_tips(self, s, dt, ground=(True, True)):
+        """Slope under the robot from its own legs: the line through the points where the tips touch."""
+        c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
+        P = []
+        for q, fr in ((s["qF"], True), (s["qR"], False)):
+            x, z = tip_xz(q, fr)
+            P.append((c * x + sn * z, -sn * x + c * z))
+        (xf, zf), (xr, zr) = P
+        zw = -R + TR
+        if ground[0] and ground[1]:
+            a = math.atan2(zf - zr, xf - xr)
+        elif ground[0]:                                       # tangent from the wheel to the tip that stands
+            a = self._tangent(xf, zf)
+        elif ground[1]:
+            a = -self._tangent(-xr, zr)
+        else:
+            return self.slope
+        self.slope += clamp(clamp(a, -0.6, 0.6) - self.slope, -1.2 * dt, 1.2 * dt)
+        return self.slope
+
+    @staticmethod
+    def _tangent(x, z):
+        d = math.hypot(x, z)
+        return math.atan2(z, x) + math.asin(clamp((R - TR) / max(d, 0.1), -1, 1))
+
+    def update(self, s, v_cmd, w_cmd, dt, hold=False, a_max=None):
+        """References for WBC.step. hold: stand still here."""
+        if hold:
+            v_cmd = w_cmd = 0.0
+        ag, w_max, lat = self.limits()
+        v_cmd = clamp(v_cmd, -V_TOP, V_TOP)
+        # tight turns only at speeds that keep all four contacts down, whichever is asked first
+        w_lim = min(w_max, lat / max(abs(self.v), 0.05))
+        w_cmd = clamp(w_cmd, -w_lim, w_lim)
+        T = max(motor_limit(self.v) - 6.0, 2.0) * 0.85
+        acc = 2 * T / R / (self.c.b.M + self.c.b.Iw / R ** 2)
+        e = v_cmd - self.v
+        used = abs(self.v * self.w)
+        lim = math.sqrt(max((ag * 1.02) ** 2 - used ** 2, 0.6))
+        am = min(lim, 5.0 if a_max is None else a_max)
+        if e * self.v >= 0:
+            am = min(am, acc)                                 # braking is helped by the back-EMF, accelerating is not
+        des = clamp(math.copysign(math.sqrt(2 * self.JERK * abs(e)) * 0.9, e), -am, am)
+        self.a += clamp(des - self.a, -self.JERK * dt, self.JERK * dt)
+        nv = self.v + self.a * dt
+        if (v_cmd - self.v) * (v_cmd - nv) <= 0 and abs(e) < 0.06:
+            nv, self.a = v_cmd, 0.0
+        self.v = nv
+        al = min(self.ALPHA, 20 * self.c.mu)
+        dw = clamp(w_cmd - self.w, -al * dt, al * dt)
+        self.w += dw
+        if self.yaw is None:
+            self.yaw = s["yaw"]
+        self.yaw += self.w * dt
+        ey = math.atan2(math.sin(self.yaw - s["yaw"]), math.cos(self.yaw - s["yaw"]))
+        if abs(ey) > 0.25:                                    # do not wind up what friction does not give
+            self.yaw = s["yaw"] + math.copysign(0.25, ey)
+        r = Ref(self.v, self.a, self.w, dw / dt)
+        r.yaw = self.yaw
+        # hold: position error along the heading; while turning on the spot the other component comes round by itself
+        if v_cmd == 0 and self.v == 0 and self.a == 0:
+            if self.anchor is None and abs(s["v"]) < 0.05:
+                self.anchor = np.array(s["pos"][:2])
+            if self.anchor is not None:
+                d = self.anchor - s["pos"][:2]
+                r.v += clamp(3.0 * (d[0] * math.cos(s["yaw"]) + d[1] * math.sin(s["yaw"])), -0.25, 0.25)
+        else:
+            self.anchor = None
+        return r

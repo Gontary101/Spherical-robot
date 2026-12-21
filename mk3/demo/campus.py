@@ -1,135 +1,294 @@
 """
-Demo world: a street, a 120 mm kerb, a pavement with bollards, six 150 x 300 mm stairs (or an 8 deg ramp) up to a square with
-cafe tables, planters and people, and a building with a 1.0 m doorway. Physics and picture come from the same list of solids.
+Demo world, physics face: a European town square. A street with gutter, 120 mm kerb and a pavement with bollards, six
+150 x 300 mm granite steps (or an 8 deg ramp) up to a square with a cafe, trees in planters and people, and a building with
+a 1.0 m doorway and a lobby. Every number comes from world/layout.py, which also feeds the picture (world/build_scene.py), so
+wheels meet the stones the camera sees: each slab near the route is its own box with its own height and tilt, kerb and step
+edges are rounded, furniture has legs, and loose things are free bodies.
 
-    geoms()                     [dict(name, type, size, pos, yaw/pitch, mat, solid)]
-    xml(gs), height(gs)         MuJoCo string for sim.model.build_xml(world=...), true ground height (for scoring only)
+    geoms()                     [dict(name, type, size, pos, yaw/pitch/roll or quat, mat, solid[, dyn, body, mass, obj])]
+    xml(gs), height(gs)         MuJoCo string for sim.model.build_xml(world=..., floor=False), true ground height (for scoring only)
+    dynamic()                   [dict(name, body, obj)] of the movable bodies: record xpos / xquat of `body` and give them to
+                                the Blender object `obj` (its origin and axes are the body frame): location = xpos,
+                                rotation_quaternion = xquat (both w x y z). The door leaf is a hinged body like the others.
+
+floor=False is right for this world: the gutter lies up to 20 mm below z = 0, where build_xml's own floor plane would fill it.
 """
 import math
+import os
+import sys
 
 import numpy as np
 
-KERB, RISE, RUN, NSTEP = 0.12, 0.15, 0.30, 6
-X_KERB, X_STAIR = 3.0, 8.0
-Z1 = KERB
-Z2 = KERB + NSTEP * RISE                                 # square: 1.02 m
-X_SQ = X_STAIR + NSTEP * RUN                             # 9.8
-X_WALL = 20.0
-RAMP = dict(y0=2.6, y1=4.8, deg=8.0)
-DOOR = dict(y=-1.2, w=1.0, h=2.15)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "world"))
+import layout as L  # noqa: E402
+from layout import (DOOR, GOAL, KERB, NSTEP, PEOPLE, RAMP, RISE, RUN, START, X_KERB, X_SQ, X_STAIR, X_WALL, Z1, Z2)  # noqa: E402, F401
+
+MAT = dict(table="wood", chair="wood", cone="orange", carton="card", parcel="card", ball="white", crate="orange", board="wood", wetsign="orange", parasol="steel_dark",
+           bin="steel_dark", bench="wood", cabinet1="steel_dark", cabinet2="steel_dark", car="carpaint", bike="steel_dark", stand="steel", sign="steel", trashbag="rubber",
+           tubplant="corten", tree="bark", armchair="wood", coffeetable="wood", extinguisher="orange")
+
+
+def _q(roll=0.0, pitch=0.0, yaw=0.0):
+    """w x y z of Rz(yaw) Ry(pitch) Rx(roll)"""
+    (a, b), (c, d), (e, f) = [(math.cos(v / 2), math.sin(v / 2)) for v in (roll, pitch, yaw)]
+    return [e * c * a + f * d * b, e * c * b - f * d * a, e * d * a + f * c * b, f * c * a - e * d * b]
+
+
+def _mul(p, q):
+    a, b, c, d = p
+    e, f, g, h = q
+    return [a * e - b * f - c * g - d * h, a * f + b * e + c * h - d * g, a * g - b * h + c * e + d * f, a * h + b * g - c * f + d * e]
+
+
+def _turn(q, v):
+    w, x, y, z = q
+    t = [2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0])]
+    return [v[0] + w * t[0] + y * t[2] - z * t[1], v[1] + w * t[1] + z * t[0] - x * t[2], v[2] + w * t[2] + x * t[1] - y * t[0]]
+
+
+def _along(p, q):
+    """Pose of a capsule whose axis runs from p to q: centre, half length, quaternion turning z into the axis."""
+    d = [b - a for a, b in zip(p, q)]
+    n = math.sqrt(sum(c * c for c in d))
+    u = [c / n for c in d]
+    h = math.acos(max(-1.0, min(1.0, u[2]))) / 2
+    s = math.hypot(u[0], u[1])
+    ax = (-u[1] / s, u[0] / s) if s > 1e-9 else (1.0, 0.0)
+    return [(a + b) / 2 for a, b in zip(p, q)], n / 2, [math.cos(h), ax[0] * math.sin(h), ax[1] * math.sin(h), 0.0]
 
 
 def geoms():
     G = []
 
+    def add(name, type, size, pos, mat, solid=True, **k):
+        G.append(dict(name=name, type=type, size=[float(s) for s in size], pos=[float(p) for p in pos], mat=mat, solid=solid, **k))
+
     def box(name, x0, x1, y0, y1, z0, z1, mat, solid=True, **k):
-        G.append(dict(name=name, type="box", size=[(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2],
-                      pos=[(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], mat=mat, solid=solid, **k))
+        add(name, "box", [(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2], [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], mat, solid, **k)
 
-    def cyl(name, x, y, z0, z1, r, mat, solid=True):
-        G.append(dict(name=name, type="cylinder", size=[r, (z1 - z0) / 2], pos=[x, y, (z0 + z1) / 2], mat=mat, solid=solid))
+    def cyl(name, x, y, z0, z1, r, mat, solid=True, **k):
+        add(name, "cylinder", [r, (z1 - z0) / 2], [x, y, (z0 + z1) / 2], mat, solid, **k)
 
-    def ball(name, x, y, z, r, mat, solid=False):
-        G.append(dict(name=name, type="sphere", size=[r], pos=[x, y, z], mat=mat, solid=solid))
-    Y = 11.0
-    L = Z2 - Z1
-    run = L / math.tan(math.radians(RAMP["deg"]))
-    # pavement and square; the ramp is cut into the square
-    box("pavement", X_KERB, X_WALL + 9, -Y, Y, -0.5, Z1, "paving")
-    box("kerbstone", X_KERB - 0.001, X_KERB + 0.14, -Y, Y, -0.5, Z1 + 0.0005, "granite", solid=False)
-    for i in range(NSTEP - 1):
-        box(f"stair{i}", X_STAIR + i * RUN, X_SQ + 0.02, -3.2, 0.6, Z1, Z1 + (i + 1) * RISE, "granite")
-    box("squareA", X_SQ, X_WALL + 9, -Y, RAMP["y0"] - 0.0, Z1, Z2, "paving2")
-    box("squareB", X_SQ, X_WALL + 9, RAMP["y1"], Y, Z1, Z2, "paving2")
-    box("squareC", X_STAIR + run, X_WALL + 9, RAMP["y0"], RAMP["y1"], Z1, Z2, "paving2")
+    def cap(name, p, q, r, mat, **k):
+        c, h, quat_ = _along(p, q)
+        add(name, "capsule", [r, h], c, mat, quat=quat_, **k)
+
+    def edge(name, x, y0, y1, z, r, x1, z0, mat):
+        """A block with a rounded front edge: lower part, upper part set back by the radius, a bar in the edge."""
+        box(name, x, x1, y0, y1, z0, z - r, mat)
+        box(name + "_t", x + r, x1, y0, y1, z - r - 0.002, z, mat)
+        add(name + "_e", "cylinder", [r, (y1 - y0) / 2], [x + r, (y0 + y1) / 2, z - r], mat, quat=[math.sqrt(0.5), math.sqrt(0.5), 0.0, 0.0])
+
+    # ---- street
+    box("street", -20.0, L.GUT_X, -48.0, 48.0, -0.5, 0.0, "asphalt")
+    box("kerb_opp", -20.0, L.X_OPP, -48.0, 48.0, -0.4, Z1, "granite")
+    a = math.atan2(L.GUT_D, 0.22)
+    t = 0.10
+    add("gutter", "box", [0.11 / math.cos(a), 48.0, t], [L.GUT_X + 0.11 - t * math.sin(a), 0.0, -L.GUT_D / 2 - t * math.cos(a)], "granite", pitch=a)
+    box("gutter_low", L.GUT_X + 0.22, X_KERB + 0.01, -48.0, 48.0, -0.5, -L.GUT_D, "granite")
+    # ---- kerb, setts, slabs
+    near = [k for k in L.kerbs() if k["phys"]]
+    lo, hi = near[0]["y0"], near[-1]["y1"]
+    for i, k in enumerate(near):
+        edge(f"kerb{i}", X_KERB + k["dx"], k["y0"] + 0.003, k["y1"] - 0.003, k["z"], L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
+    edge("kerb_s", X_KERB, -48.0, lo, Z1, L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
+    edge("kerb_n", X_KERB, hi, 48.0, Z1, L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
+    stones = [s for s in L.sett_chunks() + L.slabs() if s["phys"]]
+    count = {}
+    for s in stones:                                      # stones near the route, one box each
+        n = count[s["region"]] = count.get(s["region"], -1) + 1
+        q = _q(s["rx"], s["ry"])
+        h = 0.05
+        c = _turn(q, (0, 0, -h))
+        add(f"{s['region']}{n}", "box", [s["lx"] / 2, s["ly"] / 2, h], [s["x"] + c[0], s["y"] + c[1], s["z"] + c[2]], "paving2" if s["region"] == "square" else "paving",
+            quat=q)
+    x1 = X_KERB + L.KERB_W
+    ya, yb = min(s["y"] - s["ly"] / 2 for s in stones if s["region"] != "square"), max(s["y"] + s["ly"] / 2 for s in stones if s["region"] != "square")
+    box("pavement", x1, X_WALL + 10, -48.0, 48.0, -0.5, Z1 - 0.012, "paving")           # bed under the stones; flat paving elsewhere
+    box("pavement_s", x1, X_STAIR + 1.5, -48.0, ya, -0.4, Z1, "paving")
+    box("pavement_n", x1, X_STAIR + 1.5, yb, 48.0, -0.4, Z1, "paving")
+    for i, (y0, y1) in enumerate(((ya, L.STAIR_Y[0]), (L.STAIR_Y[1], RAMP["y0"]), (RAMP["y1"], yb))):
+        box(f"pavement_t{i}", X_STAIR, X_SQ, y0, y1, -0.4, Z1, "paving")
+    # ---- stairs
+    y0, y1 = L.STAIR_Y
+    for i in range(NSTEP):
+        edge(f"stair{i}", X_STAIR + i * RUN, y0, y1, Z1 + (i + 1) * RISE, L.STEP_R, L.X_NOSE if i == NSTEP - 1 else X_STAIR + (i + 1) * RUN + 0.02, Z1 - 0.1, "granite")
+    # ---- square: the ramp is cut into it
+    sq = [s for s in stones if s["region"] == "square"]
+    ya, yb = min(s["y"] - s["ly"] / 2 for s in sq if s["y"] < 0), max(s["y"] + s["ly"] / 2 for s in sq)
+    run = L.RAMP_RUN
+    E = X_WALL + 10
+    box("square_a", X_SQ, E, L.Y_S, RAMP["y0"], Z1, Z2 - 0.012, "paving2")
+    box("square_b", X_SQ, E, RAMP["y1"], L.Y_N, Z1, Z2 - 0.012, "paving2")
+    box("square_c", X_STAIR + run, E, RAMP["y0"], RAMP["y1"], Z1, Z2 - 0.012, "paving2")
+    box("square_s", X_SQ, L.X_DRAIN[0], L.Y_S, ya, Z1, Z2, "paving2")
+    box("square_n", X_SQ, L.X_DRAIN[0], yb, L.Y_N, Z1, Z2, "paving2")
+    box("square_d", L.X_DRAIN[0], L.X_DRAIN[1], L.Y_S, L.Y_N, Z2 - 0.2, Z2 - 0.003, "steel_dark")    # drain channel, grating 3 mm low
+    box("square_t", L.X_THR, E, L.Y_S, L.Y_N, Z2 - 0.2, Z2, "granite")                             # threshold stones and lobby floor
+    for i, (c, d) in enumerate(((L.Y_S, y0), (y1, RAMP["y0"] - 0.06), (RAMP["y1"] + 0.06, L.Y_N))):
+        box(f"square_e{i}", X_SQ, L.X_NOSE, c, d, Z2 - 0.2, Z2, "paving2")
     a = math.radians(RAMP["deg"])
-    t, ln = 0.30, L / math.sin(a)
-    cx, cz = X_STAIR + run / 2, Z1 + L / 2
-    G.append(dict(name="ramp", type="box", size=[ln / 2, (RAMP["y1"] - RAMP["y0"]) / 2, t / 2],
-                  pos=[cx + t / 2 * math.sin(a), (RAMP["y0"] + RAMP["y1"]) / 2, cz - t / 2 * math.cos(a)], pitch=-a, mat="paving", solid=True))
-    for y in (RAMP["y0"], RAMP["y1"]):                    # walls along the ramp and the terrace
-        box(f"rampwall{y:.0f}", X_SQ, X_STAIR + run, y - 0.06, y + 0.06, Z2, Z2 + 0.45, "concrete")
-    box("terrace_wall1", X_SQ, X_SQ + 0.12, -Y, -3.2, Z2, Z2 + 0.45, "concrete")
-    box("terrace_wall2", X_SQ, X_SQ + 0.12, 0.6, RAMP["y0"], Z2, Z2 + 0.45, "concrete")
-    box("terrace_wall3", X_SQ, X_SQ + 0.12, RAMP["y1"], Y, Z2, Z2 + 0.45, "concrete")
-    box("stairside1", X_STAIR, X_SQ, -3.4, -3.2, Z1, Z2 + 0.25, "concrete")
-    box("stairside2", X_STAIR, X_SQ, 0.6, 0.8, Z1, Z2 + 0.25, "concrete")
-    # street furniture on the pavement
-    for i, y in enumerate((-6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4)):
-        cyl(f"bollard{i}", X_KERB + 0.55, y, Z1, Z1 + 0.95, 0.06, "steel_dark")
-    for i, (x, y) in enumerate(((5.6, -5.2), (5.8, 7.2), (12.2, -5.8), (17.6, -5.2), (17.8, 1.6))):
+    t, ln = 0.30, (Z2 - Z1) / math.sin(a)
+    add("ramp", "box", [ln / 2, (RAMP["y1"] - RAMP["y0"]) / 2, t / 2],
+        [X_STAIR + run / 2 + t / 2 * math.sin(a), (RAMP["y0"] + RAMP["y1"]) / 2, (Z1 + Z2) / 2 - t / 2 * math.cos(a)], "paving", pitch=-a)
+    # ---- walls, cheeks beside the stairs, rails
+    for n, xa, xb, c, d, za, zb in L.WALLS:
+        box(n, xa, xb, c, d, za, zb, "concrete")
+    C = L.CHEEKS
+    s = math.atan2(C["z1"] - C["z0"], X_SQ - C["x0"])
+    for j, (c, d) in enumerate(C["y"]):
+        n = 4
+        for i in range(n):                                # stepped core under the sloping coping
+            xa, xb = C["x0"] + (X_SQ - C["x0"]) * i / n, C["x0"] + (X_SQ - C["x0"]) * (i + 1) / n
+            box(f"stairside{j}{i}", xa, xb, c, d, Z1 - 0.1, C["z0"] + (xa - C["x0"]) * math.tan(s) - 0.01, "concrete")
+        h, ln = 0.10, (X_SQ - C["x0"]) / math.cos(s)
+        add(f"stairside{j}c", "box", [ln / 2, (d - c) / 2, h], [(C["x0"] + X_SQ) / 2 + h * math.sin(s), (c + d) / 2, (C["z0"] + C["z1"]) / 2 - h * math.cos(s)], "concrete", pitch=-s)
+        box(f"stairside{j}t", X_SQ, C["x1"], c, d, Z1, C["z1"], "concrete")
+    for i, r in enumerate(L.rails()):
+        for j, (p, q) in enumerate(zip(r["line"][:-1], r["line"][1:])):
+            cap(f"rail{i}{j}", p, q, L.RAIL_R, "steel")
+        for j, (x, y, za, zb) in enumerate(r["posts"]):
+            cyl(f"railpost{i}{j}", x, y, za, zb, 0.018, "steel")
+    # ---- street furniture
+    for i, (x, y) in enumerate(L.BOLLARDS):
+        cyl(f"bollard{i}", x, y, Z1 - 0.05, Z1 + L.BOLLARD["h"], L.BOLLARD["r"], "steel_dark")
+    for i, (x, y) in enumerate(L.LAMPS):
+        z = float(L.ground(x, y))
+        cyl(f"lampbase{i}", x, y, z, z + L.LAMP["h_base"], L.LAMP["r_base"], "steel_dark")
+        cyl(f"lamp{i}", x, y, z + L.LAMP["h_base"], z + L.LAMP["h"], L.LAMP["r"], "steel_dark")
+    P = L.PLANTER
+    for i, (x, y) in enumerate(L.PLANTERS):
         z = Z1 if x < X_STAIR else Z2
-        box(f"planter{i}", x - 0.45, x + 0.45, y - 0.45, y + 0.45, z, z + 0.55, "corten")
-        cyl(f"trunk{i}", x, y, z + 0.5, z + 2.3, 0.055, "bark")
-        for k, (dx, dy, dz, r) in enumerate(((0, 0, 2.7, .72), (.42, .2, 2.45, .5), (-.35, .3, 2.55, .52), (.05, -.42, 2.45, .5), (0, .05, 3.2, .5))):
-            ball(f"leaf{i}_{k}", x + dx, y + dy, z + dz, r, "leaf")
-    # cafe tables (top at 0.74 m) and stools on the square
-    for i, (x, y) in enumerate(((12.6, -2.9), (13.9, 0.5), (15.4, -3.4), (16.1, -0.4))):
-        cyl(f"tablefoot{i}", x, y, Z2, Z2 + 0.03, 0.24, "steel_dark")
-        cyl(f"tableleg{i}", x, y, Z2 + 0.03, Z2 + 0.72, 0.03, "steel_dark")
-        cyl(f"tabletop{i}", x, y, Z2 + 0.72, Z2 + 0.75, 0.36, "wood")
-        for k in range(2):
-            b = 1.0 + 2.4 * i + math.pi * k
-            sx, sy = x + 0.62 * math.cos(b), y + 0.62 * math.sin(b)
-            cyl(f"stool{i}{k}", sx, sy, Z2, Z2 + 0.44, 0.045, "steel_dark")
-            cyl(f"stooltop{i}{k}", sx, sy, Z2 + 0.44, Z2 + 0.48, 0.17, "wood")
-    box("bench", 11.2, 11.65, -9.0, -7.2, Z2, Z2 + 0.45, "wood")
-    # building: facade with a doorway, a lobby behind it
-    d0, d1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
-    H = Z2 + 4.2
-    box("facadeA", X_WALL, X_WALL + 0.25, -Y, d0, Z2, H, "facade")
-    box("facadeB", X_WALL, X_WALL + 0.25, d1, Y, Z2, H, "facade")
-    box("lintel", X_WALL, X_WALL + 0.25, d0, d1, Z2 + DOOR["h"], H, "facade")
-    box("frameA", X_WALL - 0.03, X_WALL + 0.28, d0 - 0.05, d0, Z2, Z2 + DOOR["h"] + 0.05, "orange", solid=False)
-    box("frameB", X_WALL - 0.03, X_WALL + 0.28, d1, d1 + 0.05, Z2, Z2 + DOOR["h"] + 0.05, "orange", solid=False)
-    box("frameC", X_WALL - 0.03, X_WALL + 0.28, d0 - 0.05, d1 + 0.05, Z2 + DOOR["h"], Z2 + DOOR["h"] + 0.05, "orange", solid=False)
-    for i, y in enumerate((-9, -6.6, -4.2, 1.4, 3.8, 6.2, 8.6)):
-        box(f"window{i}", X_WALL - 0.015, X_WALL + 0.01, y - 0.8, y + 0.8, Z2 + 0.9, Z2 + 2.6, "window", solid=False)
-    box("lobbyL", X_WALL + 0.25, X_WALL + 6, -5.0, -4.85, Z2, Z2 + 3, "facade")
-    box("lobbyR", X_WALL + 0.25, X_WALL + 6, 2.6, 2.75, Z2, Z2 + 3, "facade")
-    box("lobbyE", X_WALL + 6, X_WALL + 6.15, -5.0, 2.75, Z2, Z2 + 3, "facade")
-    box("desk", X_WALL + 4.6, X_WALL + 5.3, -3.2, -0.6, Z2, Z2 + 1.05, "wood")
-    # a parked car on the street (boxes), far from the route
-    box("car_body", -3.4, -1.6, 5.2, 9.4, 0.28, 0.82, "carpaint")
-    box("car_cabin", -3.25, -1.75, 6.1, 8.5, 0.82, 1.42, "window")
-    for i, (x, y) in enumerate(((-3.3, 6.1), (-1.7, 6.1), (-3.3, 8.5), (-1.7, 8.5))):
-        G.append(dict(name=f"car_wheel{i}", type="cylinder", size=[0.32, 0.11], pos=[x, y, 0.32], pitch=math.pi / 2, mat="rubber", solid=True))
+        box(f"planter{i}", x - P["half"], x + P["half"], y - P["half"], y + P["half"], z, z + P["h"], "corten")
+        cyl(f"trunk{i}", x, y, z + 0.5, z + 2.3, 0.06, "bark")
+        for k, (dx, dy, dz, rr) in enumerate(((0, 0, 3.2, 1.1), (.6, .3, 2.9, .7), (-.5, .4, 3.0, .7))):
+            add(f"leaf{i}_{k}", "sphere", [rr], [x + dx, y + dy, z + dz], "leaf", False)
+    for i, (x, y) in enumerate(((L.HATCH["x"], L.HATCH["y"]),)):   # the repaired patch stands 5 mm proud of the old asphalt
+        box(f"patch{i}", x - L.HATCH["sx"] / 2, x + L.HATCH["sx"] / 2, y - L.HATCH["sy"] / 2, y + L.HATCH["sy"] / 2, -0.1, 0.005, "asphalt")
+    # ---- furniture, clutter, loose things (movable ones start where they came to rest: settle())
+    rest = L.settled()
+    for n, k, x, y, z, yaw, mv in L.THINGS:
+        S = L.SHAPES[k]
+        bq = _q(yaw=math.radians(yaw))
+        if mv and n in rest:
+            (x, y, z), bq = rest[n]
+        vol = []
+        for s in S:
+            vol.append({"box": lambda: 8 * s[2][0] * s[2][1] * s[2][2], "cyl": lambda: math.pi * s[2] ** 2 * 2 * s[3], "ball": lambda: 4.19 * s[2] ** 3,
+                        "cap": lambda: 3.0 * math.pi * s[3] ** 2 * math.dist(s[1], s[2])}[s[0]]())
+        for i, s in enumerate(S):
+            if s[0] == "cap":
+                c, h, q = _along(s[1], s[2])
+                ty, size = "capsule", [s[3], h]
+            else:
+                c, q = list(s[1]), [1.0, 0.0, 0.0, 0.0]
+                ty, size = {"box": ("box", s[2]), "cyl": ("cylinder", s[2:4]), "ball": ("sphere", [s[2]])}[s[0]]
+            w = _turn(bq, c)
+            k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS[k] * vol[i] / sum(vol), kind=k, body_pos=[x, y, z], body_quat=bq) if mv else {}
+            add(f"{n}_{i}", ty, size, [x + w[0], y + w[1], z + w[2]], MAT[k], quat=_mul(bq, q), **k_)
+    # ---- building: stone front with a glazed entrance, lobby behind it, neighbours
+    y0, y1 = DOOR["y"] - DOOR["w"] / 2, DOOR["y"] + DOOR["w"] / 2
+    H, B = Z2 + 11.4, L.LOBBY
+    for n, xa, xb, c, d, za, h in L.BLOCKS:
+        box(n, xa + (0.25 if n.startswith("block_main") else 0.0), xb, c, d, za, za + h, "facade")
+    box("facade_a", X_WALL, X_WALL + 0.25, L.Y_S, y0, Z2, H, "facade")
+    box("facade_b", X_WALL, X_WALL + 0.25, y1, L.Y_N, Z2, H, "facade")
+    box("lintel", X_WALL, X_WALL + 0.25, y0, y1, Z2 + DOOR["h"], H, "facade")
+    for n, c, d, h in (("frame_a", y0 - 0.05, y0, DOOR["h"]), ("frame_b", y1, y1 + 0.05, DOOR["h"])):
+        box(n, X_WALL - 0.03, X_WALL + 0.28, c, d, Z2, Z2 + h, "orange", False)
+    box("lobby_l", B["x0"], B["x1"], B["y0"] - 0.15, B["y0"], Z2, Z2 + B["h"], "facade")
+    box("lobby_r", B["x0"], B["x1"], B["y1"], B["y1"] + 0.15, Z2, Z2 + B["h"], "facade")
+    box("lobby_e", B["x1"], B["x1"] + 0.15, B["y0"], B["y1"], Z2, Z2 + B["h"], "facade")
+    box("lobby_c", B["x0"], B["x1"], B["y0"], B["y1"], Z2 + B["h"], Z2 + B["h"] + 0.2, "facade")
+    D = L.DESK
+    box("desk", D["x0"], D["x1"], D["y0"], D["y1"], Z2, Z2 + D["h"], "wood")
+    D = L.DOOR_LEAF
+    q = _q(yaw=math.radians(D["open"] - 90))
+    w = _turn(q, (D["w"] / 2, 0, D["h"] / 2 + 0.008))
+    add("door_leaf", "box", [D["w"] / 2, D["t"] / 2, D["h"] / 2], [D["x"] + w[0], D["y"] + w[1], Z2 + w[2]], "glass", quat=q, dyn=True, body="door_leaf", obj="door_leaf",
+        mass=D["mass"], kind="door", body_pos=[D["x"], D["y"], Z2], body_quat=q, hinge=(D["lo"], D["hi"]))
     return G
 
 
 def quat(g):
-    p, y = g.get("pitch", 0.0) / 2, g.get("yaw", 0.0) / 2
-    return [math.cos(y) * math.cos(p), -math.sin(y) * math.sin(p), math.cos(y) * math.sin(p), math.sin(y) * math.cos(p)]
+    return g["quat"] if "quat" in g else _q(g.get("roll", 0.0), g.get("pitch", 0.0), g.get("yaw", 0.0))
+
+
+def _fmt(v, p=5):
+    return " ".join(f"{float(c):.{p}f}" for c in v)
 
 
 def xml(G, mu=0.8):
-    out = []
+    out, bodies = [], {}
     for g in G:
-        if g["solid"]:
-            out.append(f'<geom name="{g["name"]}" type="{g["type"]}" size="{" ".join(f"{s:.4f}" for s in g["size"])}" pos="{g["pos"][0]:.4f} {g["pos"][1]:.4f} '
-                       f'{g["pos"][2]:.4f}" quat="{" ".join(f"{q:.6f}" for q in quat(g))}" friction="{mu} 0.012 0.0006" condim="6"/>')
+        if not g["solid"]:
+            continue
+        if g.get("dyn"):
+            bodies.setdefault(g["body"], []).append(g)
+        else:
+            out.append(f'<geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(g["pos"])}" quat="{_fmt(quat(g), 7)}" '
+                       f'friction="{mu} 0.012 0.0006" condim="6"/>')
+    for b, S in bodies.items():
+        g0 = S[0]
+        bq = g0["body_quat"]
+        inv = [bq[0], -bq[1], -bq[2], -bq[3]]
+        if "hinge" in g0:
+            lo, hi = (math.radians(a) for a in g0["hinge"])
+            joint = f'<joint name="{b}" type="hinge" axis="0 0 1" range="{lo:.4f} {hi:.4f}" damping="1.5" frictionloss="1.2"/>'
+        else:
+            joint = f'<freejoint name="{b}"/>'
+        out.append(f'<body name="{b}" pos="{_fmt(g0["body_pos"])}" quat="{_fmt(bq, 7)}">{joint}')
+        ball = g0["kind"] == "ball"
+        for g in S:
+            p = _turn(inv, [u - v for u, v in zip(g["pos"], g0["body_pos"])])
+            f = L.FRICTION.get(g0["kind"], 0.5)
+            fr = f'friction="{f} 0.01 0.0015" condim="6"' if ball else f'friction="{f}" condim="3"'
+            out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
+                       f'mass="{g["mass"]:.4f}" {fr} priority="1" solref="0.008 1"/>')
+        out.append("</body>")
     return "\n".join(out)
 
 
-def height(G):
-    """True walkable height: the highest solid below head height that is part of the ground."""
-    ground = [g for g in G if g["name"].startswith(("pavement", "stair", "square")) and not g["name"].startswith("stairside")]
-    run = (Z2 - Z1) / math.tan(math.radians(RAMP["deg"]))
+def dynamic(G=None):
+    seen = {}
+    for g in G if G is not None else geoms():
+        if g.get("dyn"):
+            seen.setdefault(g["body"], dict(name=g["body"], body=g["body"], obj=g["obj"]))
+    return list(seen.values())
+
+
+def settle(t=4.0):
+    """Drop the movable things from 2 mm and store where they come to rest (world/settled.json); picture and physics start there."""
+    import json
+
+    import mujoco
+    if os.path.exists(L.SETTLED):
+        os.remove(L.SETTLED)
+    G = geoms()
+    m = mujoco.MjModel.from_xml_string(f"<mujoco><option timestep='0.002' integrator='implicitfast' cone='elliptic'/><worldbody>{xml(G)}</worldbody></mujoco>")
+    d = mujoco.MjData(m)
+    names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]
+    for n in names:
+        d.qpos[m.jnt_qposadr[m.joint(n).id] + 2] += 0.004
+    for _ in range(int(t / m.opt.timestep)):
+        mujoco.mj_step(m, d)
+        d.qvel[:] *= 0.998
+    json.dump({n: [[round(float(c), 5) for c in d.body(n).xpos], [round(float(c), 6) for c in d.body(n).xquat]] for n in names}, open(L.SETTLED, "w"), indent=0)
+    print("largest speed left", float(abs(d.qvel).max()))
+
+
+def height(G=None):
+    """True walkable height of street, kerb, pavement, stairs, ramp and square (furniture is not ground)."""
+    run = L.RAMP_RUN
+    k = math.tan(math.radians(RAMP["deg"]))
 
     def h(xs, ys):
         xs, ys = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
-        z = np.zeros(xs.shape)
-        for g in ground:
-            m = (abs(xs - g["pos"][0]) <= g["size"][0]) & (abs(ys - g["pos"][1]) <= g["size"][1])
-            z = np.where(m, np.maximum(z, g["pos"][2] + g["size"][2]), z)
+        z = L.ground(xs, ys)
         m = (ys > RAMP["y0"]) & (ys < RAMP["y1"]) & (xs > X_STAIR) & (xs < X_STAIR + run)
-        return np.where(m, Z1 + (xs - X_STAIR) * math.tan(math.radians(RAMP["deg"])), z)
+        return np.where(m, Z1 + (xs - X_STAIR) * k, z)
     return h
 
 
-START = (-1.0, -0.6, 0.0)
-GOAL = (23.0, -1.2)
-# people: waypoint loops (x, y), walking speed
-PEOPLE = [dict(path=[(4.6, -8.5), (4.7, 9.0)], v=1.25, start=0.45), dict(path=[(6.3, 9.0), (6.4, -9.0)], v=1.05, start=0.55),
-          dict(path=[(18.6, -8.5), (11.0, -1.6), (11.3, -8.5)], v=1.15, start=0.2), dict(path=[(14.8, 9.0), (14.7, -1.4), (18.9, -7.5)], v=1.2, start=0.35),
-          dict(path=[(19.0, 8.0), (18.7, -9.0)], v=1.3, start=0.5)]
+if __name__ == "__main__":
+    settle()

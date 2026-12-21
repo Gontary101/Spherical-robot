@@ -20,12 +20,15 @@ LEAD = 0.28                               # rad, front arm ahead of the rear one
 Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
 
 
+FLAT = lambda x, y: np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)  # noqa: E731
+
+
 class LowLevel:
     ARM_RATE = 2.4                        # rad/s of the folding arms
 
     def __init__(self, mass=None):
-        self.mass = mass or 26.3
-        self.wbc = W.WBC(self.mass)
+        self.wbc = W.WBC(mass)
+        self.drive = W.Drive(self.wbc)
         self.reset()
 
     def reset(self):
@@ -38,7 +41,8 @@ class LowLevel:
 
     def limits(self):
         if self.mode == "drive":
-            return -2.0, 4.0, 3.0
+            a, w, lat = self.drive.limits()
+            return -W.V_TOP, W.V_TOP, min(w, lat / max(abs(self.drive.v), 0.05))
         if self.mode == "climb":
             return 0.0, 0.35, 0.3
         if self.mode == "ball":
@@ -54,11 +58,13 @@ class LowLevel:
             self.get = RC.GetUp()
         if mode == "drive":
             self.wbc.reset()
-            self.wbc.vr = s["v"]
+            self.drive.reset(s)
 
     def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
         if request:
             self.want = request
+        if height is None:
+            height = FLAT
         if self.foot is None:
             self.foot = C.Climber(height)
         self.foot.h = height
@@ -79,10 +85,20 @@ class LowLevel:
         if self.mode in ("ball", "unfold", "fold"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         out = self.foot.update(s, v_cmd, dt)
-        self.mode = "climb" if self.foot.phase != "ROLL" else "drive"
-        self.busy = self.mode == "climb"
-        g = out.pop("hold", False) or hold
-        return self.wbc.step(s, v_cmd, w_cmd, dt, hold=g, **out)
+        climbing = self.foot.phase != "ROLL"
+        if self.mode == "climb" and not climbing:
+            self.drive.reset(s)
+        self.mode = "climb" if climbing else "drive"
+        self.busy = climbing
+        slope = self.drive.slope_from_tips(s, dt, (out["lift"][0] is None and not self.wbc.hovering, out["lift"][1] is None))
+        r = self.drive.update(s, v_cmd, w_cmd, dt, hold or out.get("hold", False), 1.5 if climbing else None)
+        r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], list(out["lift"])
+        if climbing or abs(out["alpha"]) > 0.3:
+            r.alpha, r.th, r.tip_alpha, r.pull = out["alpha"], out["th_ref"], [0.0, 0.0], self.wbc.p.mu_t
+            r.ride = list(out.get("ride", (None, None)))
+        elif abs(r.w) > 0.08 or r.v < -0.05:
+            r.hover = self.drive.q_hover
+        return self.wbc.step(s, r, dt)
 
     def _arms_free(self, s, v_cmd, w_cmd, dt):
         """Arms off the ground: the body hangs between the wheels; they keep it upright and still."""

@@ -1,0 +1,439 @@
+"""
+Where the robot can go, and the best way there.
+
+Terrain        traversability of the elevation map: obstacles, edges (kerbs, stairs) with their direction, slope, unknown.
+GlobalPlanner  time-to-goal, in seconds. Far away on (x, y) over everything known (prior map where nothing has been seen yet, own
+               map where it has), within 5 m on (x, y, heading) with the robot's real outline, so that turning needs room, edges are
+               only crossed square, slopes only straight up or down. The result is a field, not a path: the local planner reads the
+               time-to-goal of any pose it might reach, and a detour appears by itself when the field changes.
+"""
+import math
+
+import numpy as np
+from scipy import ndimage as ndi
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
+
+import paths  # noqa: F401
+import spec
+from fast import HAVE, sweep
+from perception import CELL, TILE
+
+# outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
+# heading, radius of a disc around them)
+_a = math.asin((spec.R - spec.TIP_R - 15.0) / spec.ARM_L)           # the arms slope down to tips on the ground
+_tip = (spec.PIVOT_X + spec.ARM_L * math.cos(_a)) * 1e-3
+_rt = math.hypot(spec.TIP_R, max(abs(y) for y in spec.TIP_Y) + 12.0) * 1e-3
+BALL = spec.R_SPHERE * 1e-3 + 0.004
+ARMS = ((_tip - 0.10, _rt), (_tip, _rt), (-_tip + 0.10, _rt), (-_tip, _rt))
+LENGTH = _tip + spec.TIP_R * 1e-3           # from the axle to the end of a tip wheel
+
+
+class Caps:
+    """What the low level can do (measured on mk3/control)."""
+    roll_over = 0.045                       # height the wheels roll over in any direction (m)
+    kerb = 0.205                            # highest edge climbed, square on (m)
+    align = math.radians(15)                # planner: heading within this of an edge's normal
+    pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
+    cross = math.tan(math.radians(15))      # steepest slope across the heading; also the steepest for turning
+    v_max, w_max = 2.0, 2.2
+    v_climb = 0.35
+    edge_time = 3.0                         # s, extra time per edge
+
+
+HEADS = [(2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (2, -1)]
+NH = len(HEADS)
+ANG = np.unwrap([math.atan2(b, a) for a, b in HEADS])
+PC = 2 * CELL                                # planning cell
+
+
+def slowness(c, v_max=Caps.v_max):
+    """Seconds per metre at clearance c: the speed that room allows, walls kept at a distance where there is room."""
+    v = np.clip(0.35 + 3.2 * np.maximum(c, 0.0), 0.35, v_max)
+    s = 1.0 / v + 1.2 * np.clip(0.25 - c, 0.0, 0.25) / 0.25
+    return np.where(c < 0.03, s + 60.0 * (0.03 - c) + 1.0, s)
+
+
+class Terrain:
+    """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
+    LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
+                  rough=(np.float32, 0.0), known=(bool, False))
+
+    def __init__(self, emap):
+        self.m = emap
+        n = emap.N
+        for k, (dt, v) in self.LAYERS.items():
+            setattr(self, k, np.full((n, n), v, dt))
+        self.org = emap.org.copy()
+
+    def _follow(self):
+        d = np.round((self.m.org - self.org) / CELL).astype(int)
+        if d.any():
+            for k, (_, v) in self.LAYERS.items():
+                a = np.roll(getattr(self, k), (-d[1], -d[0]), (0, 1))
+                for ax, s in ((0, d[1]), (1, d[0])):
+                    if s:
+                        sl = [slice(None)] * 2
+                        sl[ax] = slice(a.shape[0] - s, None) if s > 0 else slice(0, -s)
+                        a[tuple(sl)] = v
+                setattr(self, k, a)
+            self.org = self.m.org.copy()
+
+    def update(self, xy, half=96):
+        self._follow()
+        si, sj, _ = self.m.window(xy, half)
+        h = self.m.h[si, sj].astype(np.float32)
+        nan = np.isnan(h)
+        lo_, hi_ = np.where(nan, np.inf, h), np.where(nan, -np.inf, h)
+        lo5 = ndi.minimum_filter(lo_, 5)
+        lo3, hi3 = ndi.minimum_filter(lo_, 3), ndi.maximum_filter(hi_, 3)
+        gi, gj = self.m.g_slices
+        g = np.kron(self.m.g, np.ones((TILE, TILE)))[si.start - gi.start:si.stop - gi.start, sj.start - gj.start:sj.stop - gj.start]
+        with np.errstate(invalid="ignore"):
+            tall = ~nan & ((h - lo5 > Caps.kerb + 0.02) | (h - g > 0.55))
+        # slope of the ground at the robot's own scale, objects left out
+        ok = (~nan & ~ndi.binary_dilation(tall, iterations=1)).astype(np.float32)
+        z0 = float(np.median(h[ok > 0])) if ok.any() else 0.0
+        hz = np.where(ok > 0, h - z0, 0).astype(np.float32)
+        blur = lambda a, s: ndi.gaussian_filter(a, s, mode="nearest", truncate=2.5)  # noqa: E731
+        w = blur(ok, 4.0) + 1e-4
+        gy, gx = np.gradient(blur(hz, 4.0) / w, CELL)
+        weak = w < 0.15
+        gx[weak] = gy[weak] = 0.0
+        # edges: a height change within 15 cm that the slope does not explain
+        with np.errstate(invalid="ignore"):
+            st = np.where(nan | tall, 0.0, hi3 - lo3) - 0.15 * np.minimum(np.hypot(gx, gy), Caps.pitch)
+        st = np.where(np.isfinite(st), st, 0.0)
+        # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
+        # one; rubble has not
+        w1 = blur(ok, 1.0) + 1e-4
+        ey, ex = np.gradient(blur(hz, 1.0) / w1, CELL)
+        bad = w1 < 0.3
+        ex[bad] = ey[bad] = 0.0
+        e = st > Caps.roll_over
+        ex, ey = np.where(ndi.binary_dilation(e), ex, 0), np.where(ndi.binary_dilation(e), ey, 0)
+        U = lambda a: ndi.uniform_filter(a, 9, mode="constant")  # noqa: E731
+        A, B, C = U(ex * ex), U(ex * ey), U(ey * ey)
+        coh = np.hypot(A - C, 2 * B) / (A + C + 1e-9)
+        phi = 0.5 * np.arctan2(2 * B, A - C)                       # direction of the gradient, modulo 180 deg
+        dens = U((~nan).astype(np.float32)) > 0.6                    # few returns (far away) say nothing about direction
+        straight = e & ((coh > 0.80) | ~dens)
+        self.tall[si, sj] = tall | (e & ~straight & (st > 0.085))
+        self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
+        self.phi[si, sj] = phi
+        self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
+        self.gx[si, sj], self.gy[si, sj] = gx, gy
+        self.known[si, sj] = ~nan
+
+
+class Field:
+    """Local view for the trajectory planner: clearances and time-to-goal, sampled at arbitrary poses."""
+
+
+class GlobalPlanner:
+    HALF = 50                                # planning cells: 10 x 10 m on (x, y, heading)
+
+    def __init__(self, terrain, prior=None):
+        self.T, self.prior = terrain, prior
+        self.goal = None
+        self.G = None
+        self.V = None
+        self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
+        self.t_ms = {}
+
+    def set_goal(self, xy, heading=None, r=0.25):
+        self.goal, self.goal_h, self.goal_r = np.asarray(xy, float), heading, r
+        self.G = self.V = None
+
+    # ---------------------------------------------------------------- layers on the planning grid
+    def _grid(self, lo, hi):
+        """Planning-cell index range covering world points lo..hi."""
+        o, n = self.T.m.org, self.T.m.N // 2
+        a = np.floor((np.asarray(lo) - o) / PC).astype(int)
+        b = np.ceil((np.asarray(hi) - o) / PC).astype(int)
+        return np.clip(a, 0, n), np.clip(b, 0, n)
+
+    def _layers(self, a, b, pose2map, t, extra=()):
+        """Obstacles, edges, slopes and unknown on cells a..b (x, y): own map where seen, prior map elsewhere."""
+        T = self.T
+        si, sj = slice(2 * a[1], 2 * b[1]), slice(2 * a[0], 2 * b[0])
+        blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
+        tall = blk(T.tall[si, sj]).any((1, 3))
+        known = blk(T.known[si, sj]).any((1, 3))
+        e = blk(T.edge[si, sj]).transpose(0, 2, 1, 3).reshape(known.shape + (4,))
+        k = e.argmax(-1)[..., None]
+        edge = np.take_along_axis(e, k, -1)[..., 0]
+        phi = np.take_along_axis(blk(T.phi[si, sj]).transpose(0, 2, 1, 3).reshape(e.shape), k, -1)[..., 0]
+        rough = blk(T.rough[si, sj]).max((1, 3))
+        gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
+        # sparse ground returns far away: a cell between seen cells counts as seen
+        near = ndi.binary_closing(np.pad(known, 3), np.ones((3, 3)), iterations=2)[3:-3, 3:-3] | known
+        X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
+        Y = T.m.org[1] + (np.arange(a[1], b[1]) + 0.5) * PC
+        trust = near.copy()
+        if self.prior is not None and pose2map is not None:
+            P = self.prior
+            c, s, tx, ty = pose2map
+            mx, my = c * X[None, :] - s * Y[:, None] + tx, s * X[None, :] + c * Y[:, None] + ty
+            ix, iy = np.floor((mx - P["origin"][0]) / P["cell"]).astype(int), np.floor((my - P["origin"][1]) / P["cell"]).astype(int)
+            ins = (ix >= 0) & (iy >= 0) & (ix < P["occ"].shape[1]) & (iy < P["occ"].shape[0])
+            occ = np.ones(mx.shape, bool)
+            occ[ins] = P["occ"][iy[ins], ix[ins]]
+            tall = tall | (occ & ~near)
+            trust = trust | ins
+        for x, y, r, until in list(extra) + self.blocked:
+            if until > t:
+                tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
+        return dict(tall=tall, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y)
+
+    @staticmethod
+    def _clear(block):
+        if not block.any():
+            return np.full(block.shape, 3.0, np.float32)
+        return (np.minimum(ndi.distance_transform_edt(~block) * PC, 3.0) - 0.4 * PC).astype(np.float32)
+
+    # ---------------------------------------------------------------- far: (x, y)
+    def far(self, xy, pose2map, t, extra=()):
+        """Time to the goal over everything known, by Dijkstra on 10 cm cells."""
+        T, g = self.T, self.goal
+        kn = np.argwhere(T.known[::8, ::8])
+        o = T.m.org
+        lo, hi = np.minimum(xy, g) - 2.0, np.maximum(xy, g) + 2.0
+        if len(kn):
+            lo, hi = np.minimum(lo, o + kn.min(0)[::-1] * 8 * CELL - 0.5), np.maximum(hi, o + kn.max(0)[::-1] * 8 * CELL + 0.9)
+        if self.prior is not None and pose2map is not None:
+            c, s, tx, ty = pose2map
+            P = self.prior
+            hh, ww = P["occ"].shape
+            cs = np.array([[u, v] for u in (P["origin"][0], P["origin"][0] + ww * P["cell"]) for v in (P["origin"][1], P["origin"][1] + hh * P["cell"])])
+            q = (cs - [tx, ty]) @ np.array([[c, -s], [s, c]])
+            lo, hi = np.minimum(lo, q.min(0)), np.maximum(hi, q.max(0))
+        a, b = self._grid(lo, hi)
+        L = self._layers(a, b, pose2map, t, extra)
+        ny, nx = L["tall"].shape
+        D = self._clear(L["tall"]) - BALL
+        S = slowness(D)
+        S = S + np.where(L["trust"], 0.0, 0.35) + np.where(L["rough"] > 0, 0.6, 0.0)
+        ok = D > -0.05
+        idx = np.arange(ny * nx).reshape(ny, nx)
+        rows, cols, wts = [], [], []
+        cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
+        E = L["edge"] > 0
+        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+            sa = (slice(0, ny - dy), slice(max(0, -dx), nx - max(0, dx)))
+            sb = (slice(dy, ny), slice(max(0, dx), nx + min(0, dx)))
+            ln = PC * math.hypot(dx, dy)
+            w = 0.5 * (S[sa] + S[sb]) * ln
+            u = np.array([dx, dy]) / math.hypot(dx, dy)
+            # slope along the step, both ways the same limit
+            gr = 0.5 * (L["gx"][sa] + L["gx"][sb]) * u[0] + 0.5 * (L["gy"][sa] + L["gy"][sb]) * u[1]
+            flat = ~(E[sa] | E[sb])
+            keep = ok[sa] & ok[sb] & (~flat | (np.abs(gr) < Caps.pitch))
+            al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
+            keep &= flat | (al > math.cos(math.radians(24)))
+            w = w + np.where(flat, 0.4 * np.abs(gr) * ln, Caps.edge_time * ln / 0.25 + ln / Caps.v_climb)
+            rows.append(idx[sa][keep])
+            cols.append(idx[sb][keep])
+            wts.append(w[keep])
+        A = csr_matrix((np.concatenate(wts), (np.concatenate(rows), np.concatenate(cols))), shape=(ny * nx, ny * nx))
+        jg = int(np.clip((g[0] - o[0]) / PC - a[0], 0, nx - 1))
+        ig = int(np.clip((g[1] - o[1]) / PC - a[1], 0, ny - 1))
+        if not ok[ig, jg]:                                          # the goal is on something: nearest free cell
+            yy, xx = np.nonzero(ok)
+            k = np.argmin((yy - ig) ** 2 + (xx - jg) ** 2)
+            ig, jg = int(yy[k]), int(xx[k])
+        self.goal_cell_gap = math.hypot(L["X"][jg] - g[0], L["Y"][ig] - g[1])
+        self.G = dijkstra(A, directed=False, indices=ig * nx + jg).reshape(ny, nx).astype(np.float32)
+        self.Ga = a
+
+    def far_at(self, xy):
+        """Time to go at a point (nearest reachable cell within 0.3 m), inf if there is no way."""
+        i = int((xy[1] - self.T.m.org[1]) / PC) - self.Ga[1]
+        j = int((xy[0] - self.T.m.org[0]) / PC) - self.Ga[0]
+        w = self.G[max(i - 3, 0):i + 4, max(j - 3, 0):j + 4]
+        return float(w.min()) if w.size else math.inf
+
+    # ---------------------------------------------------------------- near: (x, y, heading)
+    def near(self, xy, pose2map, t, extra=(), sweeps=160):
+        """Value iteration on (heading, y, x) around the robot; the window's rim carries the far field."""
+        T, H = self.T, self.HALF
+        o = T.m.org
+        ci = np.floor((np.asarray(xy) - o) / PC).astype(int)
+        a = np.clip(ci - H, 0, T.m.N // 2 - 2 * H)
+        b = a + 2 * H
+        L = self._layers(a, b, pose2map, t, extra)
+        n = 2 * H
+        D0 = self._clear(L["tall"])
+        has_edge = bool((L["edge"] > 0).any())
+        unk = np.where(L["trust"], 0.0, 0.35).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0)
+        S = np.empty((NH, n, n), np.float32)
+        C = np.empty((NH, n, n), np.float32)
+        near_edge = ndi.distance_transform_edt(~(L["edge"] > 0)) * PC if has_edge else None
+        for k in range(NH):
+            u = (math.cos(ANG[k]), math.sin(ANG[k]))
+            Dk = D0
+            if has_edge:                                            # edges not square to this heading are walls
+                al = np.abs(np.cos(L["phi"]) * u[0] + np.sin(L["phi"]) * u[1])
+                mis = (L["edge"] > 0) & (al < math.cos(Caps.align))
+                if mis.any():
+                    Dk = np.minimum(D0, self._clear(mis))
+            c = Dk - BALL
+            for off, r in ARMS:
+                dx, dy = off * u[0] / PC, off * u[1] / PC
+                c = np.minimum(c, _shift(D0, dx, dy) - r)
+            gr = L["gx"] * u[0] + L["gy"] * u[1]
+            cr = -L["gx"] * u[1] + L["gy"] * u[0]
+            C[k] = c
+            s = slowness(c) + unk + 0.6 * np.abs(gr)
+            if has_edge:
+                on = near_edge < 0.30
+                s = s + np.where(on, 1.0 / Caps.v_climb + Caps.edge_time / 0.6, 0.0)
+                steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
+            else:
+                steep = (np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross)
+            s[(c < -0.06) | steep] = np.inf
+            S[k] = s
+        self.C, self.a = C, a
+        noturn = np.hypot(L["gx"], L["gy"]) > Caps.cross
+        if has_edge:
+            noturn &= near_edge > 0.30
+        V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
+        I = slice(2, n + 2)
+        # rim: the far field; goal: zero
+        ga = a - self.Ga
+        far = np.full((n, n), np.inf, np.float32)
+        gy0, gx0 = max(-ga[1], 0), max(-ga[0], 0)
+        gy1, gx1 = min(n, self.G.shape[0] - ga[1]), min(n, self.G.shape[1] - ga[0])
+        far[gy0:gy1, gx0:gx1] = self.G[gy0 + ga[1]:gy1 + ga[1], gx0 + ga[0]:gx1 + ga[0]]
+        rim = np.ones((n, n), bool)
+        rim[2:-2, 2:-2] = False
+        gd = np.hypot(L["X"][None, :] - self.goal[0], L["Y"][:, None] - self.goal[1])
+        tgt = gd < max(self.goal_r, 0.09, getattr(self, "goal_cell_gap", 0.0) + 0.1)
+        for k in range(NH):
+            v = np.where(rim & np.isfinite(S[k]), far, np.inf)
+            if tgt.any():
+                w = 0.0
+                if self.goal_h is not None:
+                    w = 1.5 * abs(math.remainder(ANG[k] - self.goal_h, 2 * math.pi))
+                v = np.where(tgt & np.isfinite(S[k]), np.minimum(v, w), v)
+            V[k][I, I] = v
+        F, Bk = np.empty((NH, n, n), np.float32), np.empty((NH, n, n), np.float32)
+        Sp = np.pad(S, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
+        for k, (dx, dy) in enumerate(HEADS):
+            ln = PC * math.hypot(dx, dy)
+            F[k] = 0.5 * ln * (S[k] + Sp[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
+            Bk[k] = 0.5 * ln * 1.35 * (S[k] + Sp[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx]) + 0.02
+        dth = np.abs(np.diff(np.r_[ANG, ANG[0] + 2 * math.pi])).astype(np.float32)[:, None, None]
+        # turning on the spot between k and k+1; a turn while driving costs a little time
+        C1 = np.minimum(C, np.roll(C, -1, 0))
+        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~noturn, dth / 1.8 + 0.12, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
+        Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
+        arc = 0.35 * dth
+        if HAVE:
+            W_ = V[:, 2:-2, 2:-2].copy()
+            hd = np.array(HEADS)
+            self.sweeps = sweep(W_, F, Bk, Rt[:, 2:-2, 2:-2].copy(), arc.ravel(), hd[:, 0], hd[:, 1], 40, 0.01)
+            V[:, 2:-2, 2:-2] = W_
+        else:
+            up, dn = np.empty_like(V), np.empty_like(V)
+            for it in range(sweeps):
+                chk = it % 10 == 9
+                if chk:
+                    old = V[:, 2:-2:4, 2:-2:4].copy()
+                for _ in range(2):                                       # turns: two steps per sweep
+                    up[:-1], up[-1] = V[1:], V[0]
+                    dn[1:], dn[0] = V[:-1] + Rt[:-1], V[-1] + Rt[-1]
+                    np.minimum(V, up + Rt, out=V)
+                    np.minimum(V, dn, out=V)
+                up[:-1], up[-1] = V[1:], V[0]
+                up += arc
+                dn[1:], dn[0] = V[:-1] + arc[:-1], V[-1] + arc[-1]
+                np.minimum(up, dn, out=up)
+                np.minimum(up, V, out=up)                                # best over heading k and its neighbours
+                for k, (dx, dy) in enumerate(HEADS):
+                    v = V[k][I, I]
+                    np.minimum(v, F[k] + up[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx], out=v)
+                    np.minimum(v, Bk[k] + up[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx], out=v)
+                if chk:
+                    with np.errstate(invalid="ignore"):
+                        d = old - V[:, 2:-2:4, 2:-2:4]
+                    if not np.nanmax(np.where(np.isnan(d), 0, d)) > 0.02:
+                        break
+            self.sweeps = it + 1
+        self.V = V[:, 2:-2, 2:-2]
+        self.L, self.vt = L, t
+        fin = self.V[np.isfinite(self.V)]
+        self.vmax = float(fin.max()) + 15.0 if len(fin) else 1e3
+
+    # ---------------------------------------------------------------- queries
+    def value(self, x, y, th):
+        """Time to go at poses (arrays): bilinear in position over reachable cells, linear in heading."""
+        o = self.T.m.org
+        n = self.V.shape[1]
+        fx = np.clip((np.asarray(x) - o[0]) / PC - self.a[0] - 0.5, 0, n - 1.001)
+        fy = np.clip((np.asarray(y) - o[1]) / PC - self.a[1] - 0.5, 0, n - 1.001)
+        j, i = fx.astype(np.int32), fy.astype(np.int32)
+        u, v = fx - j, fy - i
+        th = np.mod(np.asarray(th), 2 * math.pi)
+        k = np.searchsorted(ANG, th, side="right") - 1
+        k = np.clip(k, 0, NH - 1)
+        nxt = np.where(k == NH - 1, 2 * math.pi, ANG[np.minimum(k + 1, NH - 1)])
+        a = (th - ANG[k]) / (nxt - ANG[k])
+        num, den = 0.0, 1e-9
+        for kk, wk in ((k, 1 - a), ((k + 1) % NH, a)):
+            for di, dj, w in ((0, 0, (1 - u) * (1 - v)), (0, 1, u * (1 - v)), (1, 0, (1 - u) * v), (1, 1, u * v)):
+                q = self.V[kk, i + di, j + dj]
+                f = np.isfinite(q)
+                ww = w * wk * f
+                num = num + ww * np.where(f, q, 0.0)
+                den = den + ww
+        return np.where(den > 0.02, num / den, self.vmax)
+
+    def path(self, x, y, th, n=60):
+        """The field's own way from a pose: a list of (x, y, heading, direction) by greedy descent."""
+        o = self.T.m.org
+        N = self.V.shape[1]
+        j, i = int(np.clip((x - o[0]) / PC - self.a[0], 2, N - 3)), int(np.clip((y - o[1]) / PC - self.a[1], 2, N - 3))
+        k = int(np.argmin(np.abs(np.angle(np.exp(1j * (ANG - th))))))
+        V, out = self.V, []
+        if not np.isfinite(V[k, i, j]):                             # start from the best finite neighbour
+            W = V[:, i - 2:i + 3, j - 2:j + 3]
+            if not np.isfinite(W).any():
+                return out
+            dk = np.abs(np.angle(np.exp(1j * (ANG - th))))[:, None, None]
+            q = np.argmin(np.where(np.isfinite(W), W + 1.0 * dk, np.inf))
+            k, di, dj = np.unravel_index(q, W.shape)
+            i, j = i + di - 2, j + dj - 2
+        for _ in range(n):
+            out.append((o[0] + (self.a[0] + j + 0.5) * PC, o[1] + (self.a[1] + i + 0.5) * PC, float(ANG[k]), 1))
+            v0 = V[k, i, j]
+            if v0 < 1e-3:
+                break
+            best, arg = v0 - 1e-4, None
+            dx, dy = HEADS[k]
+            for sg in (1, -1):
+                ii, jj = i + sg * dy, j + sg * dx
+                if 0 <= ii < N and 0 <= jj < N:
+                    for kk in (k, (k + 1) % NH, (k - 1) % NH):
+                        q = V[kk, ii, jj] + 0.05 * (kk != k) + (0.05 if sg < 0 else 0)
+                        if q < best:
+                            best, arg = q, (kk, ii, jj, sg)
+            for kk in ((k + 1) % NH, (k - 1) % NH):
+                q = V[kk, i, j] + 0.05
+                if q < best:
+                    best, arg = q, (kk, i, j, 0)
+            if arg is None:
+                break
+            k, i, j, sg = arg
+            out[-1] = out[-1][:3] + (sg,)
+        return out
+
+
+def _shift(D, dx, dy):
+    """D sampled at (x + dx, y + dy) (cells, bilinear); outside: the edge value."""
+    n, m = D.shape
+    j0, i0 = math.floor(dx), math.floor(dy)
+    u, v = dx - j0, dy - i0
+    p = np.pad(D, 8, mode="edge")
+    s = lambda i, j: p[8 + i:8 + i + n, 8 + j:8 + j + m]  # noqa: E731
+    return (1 - v) * ((1 - u) * s(i0, j0) + u * s(i0, j0 + 1)) + v * ((1 - u) * s(i0 + 1, j0) + u * s(i0 + 1, j0 + 1))

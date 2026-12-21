@@ -1,0 +1,330 @@
+"""
+Arm module: the rear arm is the front one turned 180 deg about z, with the same parts except the wheels on its tip.
+
+    actuator    RS04 on a prismatic stand-off ring on the far plate: one set of 10 x M4 x 65 from outside goes through plate and ring into
+                its rear threads. Plate, ring and actuator come apart, or off as one piece with the arm, from the outside
+    link        7075 hub (9 x M5 + the actuator's 3 dowels), 30 x 20 x 3 extruded tube, 7075 tip housing: bonded plugs, each with
+                M4 countersunk screws that hold on their own if a bond fails. A closed tube, because the inner tip wheel twists the arm
+    trunnion    steel journal on the hub in a 61902 in the near plate. The plate's hole is 0.1 mm larger: the bearing is glued in with the
+                arm in place, so plate tolerances do not load the actuator's output bearing
+    tip         live axle: both wheels are clamped on one shaft by an M8 at each end, the shaft runs in the housing between them. Front: two
+                CSK15-2RS one-way bearings bonded in the housing, each holds the whole friction force alone. Rear: two 6202 on the same seats
+    stops       four equal posts with a printed TPU cup on the near plate, against the side of the tube
+    stow detent two spring plungers in the arm snap behind two dowel pins in the near plate: gravity and friction (0.8 N m) do not hold an arm
+                against bumps
+
+Local frame of an arm: x along the arm from its pivot, y as the robot's (front arm), z toward "beyond stow"; `at(side, q)` places it.
+"""
+from base import *
+import iface as I
+
+Y0, Y1 = 36.0, 56.0                    # tube, |y|: 1 mm inside the strip on both sides
+YF = I.ARM_O + 25.5                    # 34.5 actuator output face
+HW = 15.0                              # tube half width (z)
+WALL = 3.0
+S_TUBE = (30.0, 322.0)
+PLUG = 62.0                            # length of the hub's plug
+TW, TW2 = 46.0, -20.0                  # wheel planes, |y|
+YM = (TW + TW2) / 2                    # 13: middle of the tip
+HB = 16.0                              # half width of the bearing housing: y -3 ... 29
+SH_L = 53.0                            # tip shaft
+R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
+STOP_S = {1: 95.0, -1: 62.0}           # stops, distance along the arm: stow, and minimum (closer in, so that the battery drawer passes)
+STOP_R, PIN_R = 14.0, 8.0
+DET_S, DET_Y = (72.0, 84.0), 57.0      # detents: distances from the pivot, inner end of the pins
+PLG_Y = DET_Y - 0.2 - 19.0             # rear end of the plungers
+FAR = {1: "plate_R", -1: "plate_L"}
+NEAR = {1: "plate_L", -1: "plate_R"}
+TAG = {1: "F", -1: "R"}
+
+SPEC = {
+    "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 24 x 52 x 100)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7"),
+    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process="saw to 292, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
+                     note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
+    "arm_tip": dict(material="7075-T6", process="CNC mill, 3 setups (block 45 x 60 x 105)", finish="hard anodise black, bore and plug masked", price=78.0, fit="bore 35 H7"),
+    "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
+    "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 20, drill 9", finish="oiled", price=5.0),
+    "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8 x 16", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
+    "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7"),
+    "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
+    "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
+    "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
+    "arm_stop_post": dict(material="7075-T6 bar 16", process="turn, tap M8 through", finish="none", price=6.0),
+    "arm_stop_cup": dict(material="TPU 95A", process="FDM print, 100 % infill", finish="none", price=1.0),
+}
+COTS = {
+    "csk": dict(pn="CSK15-2RS one-way bearing 15 x 35 x 16", supplier="VXB / Stieber CSK 15-2RS", price=39.99, verified=True, url="https://vxb.com/products/csk15-2rs-one-way-bearing-sealed-sprag-freewheel-c",
+                source="VXB: 15 x 35 x 16 sealed. Stieber catalogue, size 15: 17 N m, C 7.4 kN, C0 3.42 kN, 0.06 kg open; 2RS is 5 mm wider with lip seals. Size 8: only 2.5 N m",
+                torque=17.0, C=7400.0, C0=3420.0),
+    "6202": dict(pn="6202-2RS (15 x 35 x 11)", supplier="bearing trade", price=4.0, verified=False, source="ISO 15 dimensions; C 7.8 kN, C0 3.75 kN from memory of the SKF catalogue", C=7800.0, C0=3750.0),
+    "61902": dict(pn="61902-2RS (15 x 28 x 7)", supplier="RS 144-0863 / bearing trade", price=7.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/1440863",
+                  source="SKF via distributors: C 4.36 kN, C0 2.24 kN, 0.016 kg", C=4360.0, C0=2240.0),
+    "skate": dict(pn="Famus Alu Core 80 mm 86A (pack of 4, aluminium hub, 608 seats)", supplier="inlinewarehouse.com", price=11.25, verified=False,
+                  url="https://www.inlinewarehouse.com/Famus_Alu_Core_80mm/descpage-FS80.html",
+                  source="vendor page: 80 mm, 86A, aluminium core, 128 g with 2 bearings and spacer, US$ 44.97 per 4. Not stated: width (24 assumed, as every 608 inline wheel) and tread profile"),
+    "omni": dict(pn="AndyMark am-4967 3 in aluminium omni-wheel", supplier="AndyMark", price=28.0, verified=True, url="https://www.andymark.com/products/3-in-aluminum-omni-wheel-with-3-8-hex-bore",
+                 source="vendor page and STEP: 76.2 mm, 50 lb (22.7 kg) rating, 0.27 lb, plates 12.7 thick, bore 10.92, 6 x 5.1 on 25.4, rollers 18.7 wide, SBR 85A. Its hex hub is not used"),
+    "plunger": dict(pn="Halder 22050.0210 spring plunger M10, ball, heavy", supplier="Halder / Bossard", price=5.0, verified=True, url="https://halder.com/file-download/object_file_dsag_eh22050_1_en",
+                    source="Halder data sheet: M10 x 19, ball 6, stroke 2.0, 57 ... 104 N, 6.7 g", F1=57.0, F2=104.0, stroke=2.0, ball=6.0),
+}
+
+
+# ------------------------------------------------------------------------------------------------ frames
+def at(side, q=S.STOW_DEG):
+    """Location of an arm's local frame at arm angle q (deg above the horizontal, outward)."""
+    L = cq.Location(Vector(S.PIVOT_X, 0, S.PIVOT_Z)) * cq.Location(Vector(0, 0, 0), Vector(0, 1, 0), -q)
+    return L if side > 0 else cq.Location(Vector(0, 0, 0), Vector(0, 0, 1), 180) * L
+
+
+def pt(loc, p):
+    v = cq.Vertex.makeVertex(*(p.toTuple() if isinstance(p, Vector) else p)).moved(loc)
+    return Vector(*v.toTuple())
+
+
+def vec(loc, d):
+    return pt(loc, d) - pt(loc, (0, 0, 0))
+
+
+def pose(parts, qF, qR):
+    """Copies of `parts` (CAD pose: stowed) with the arms at qF, qR (deg)."""
+    M = {"F": at(1, qF) * at(1).inverse, "R": at(-1, qR) * at(-1).inverse}
+    return [p.copy(p.shape.moved(M[p.body[-1]])) if p.body in ("armF", "tipF", "armR", "tipR") else p for p in parts]
+
+
+def pol(r, deg, y):
+    """Point at radius r about the pivot in the arm's frame, angle measured like base.rs04_* from the direction of dowel 135 deg (= along the arm)."""
+    return polar((0, y, 0), (0, 1, 0), (1, 0, 0), r, deg - 135.0)
+
+
+def turn(pts, x=S.ARM_L):
+    """Closed (r, y) profile revolved about the axis parallel to y at x."""
+    return cq.Workplane("XY").polyline([(x + r, y) for r, y in pts]).close().revolve(360, (x, 0, 0), (x, 1, 0)).val()
+
+
+def flip(s):
+    """Outer wheel's parts -> inner wheel's: half a turn about the middle of the tip."""
+    return s.rotate(Vector(0, YM, 0), Vector(1, YM, 0), 180)
+
+
+def actuator(side):
+    """Placement of the RS04: a dowel lies along the stowed arm, so the hub is symmetric; the connector then points inward and 19 deg down."""
+    a = Vector(0, side, 0)
+    d = vec(at(side), (1, 0, 0))
+    t = math.radians(-135.0)
+    x = d * math.cos(t) + a.cross(d) * math.sin(t)
+    return I.ARM_C[side], a, x
+
+
+# ------------------------------------------------------------------------------------------------ made parts, arm frame
+def hub():
+    s = fuse(cyl(24.0, (0, YF, 0), (0, YF + 6, 0)), cyl(12.6, (0, YF, 0), (0, Y1, 0)), box(0, S_TUBE[0], YF, Y1, -HW, HW),
+             box(S_TUBE[0] - 1, S_TUBE[0] + PLUG, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1))
+    cut = [cyl(4.9, pol(18, d, YF + 6), pol(18, d, Y1 + 1)) for d in RS04_OUT]
+    cut += [cyl(3.01, pol(17.93, d, YF - 1), pol(17.93, d, YF + 3.2)) for d in RS04_PINS]
+    cut.append(cyl(7.5, (0, Y1 - 10, 0), (0, Y1 + 1, 0)))
+    cut += [cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]
+    return solid(s.cut(*cut))
+
+
+def link_tube():
+    a, b = S_TUBE
+    s = box(a, b, Y0, Y1, -HW, HW).cut(box(a - 1, b + 1, Y0 + WALL, Y1 - WALL, -HW + WALL, HW - WALL))
+    return solid(s.cut(*[cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]))
+
+
+def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TW):
+    """Space of a skate wheel (rounded tread: a half circle of its own width) grown by c, about the tip axle."""
+    q = [(0, y - w - c), (r - w, y - w - c)] + [(r - w + (w + c) * math.sin(t), y - (w + c) * math.cos(t)) for t in [math.pi * k / 16 for k in range(1, 16)]] + [(r - w, y + w + c), (0, y + w + c)]
+    return turn(q)
+
+
+def tip_housing():
+    L = S.ARM_L
+    a = S_TUBE[1]
+    s = box(a - 36, a + 1, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1)                      # plug
+    s = s.fuse(extrude_xz([(a, -HW), (a, HW), (a, -HW)][:2] + [(a + 3, 16), (L - 30, 16), (L - 30, -16), (a + 3, -16)], YM + 6, Y1))
+    s = s.fuse(extrude_xz([(L - 42, -16), (L - 42, 16), (L - 36, 16), (L - 20, 21.6), (L + 4, 21.6), (L + 4, -21.6), (L - 20, -21.6), (L - 36, -16)], YM + 4, 32.5))      # web beside the outer wheel
+    gus = cq.Workplane("XY").polyline([(L - 41, 30), (L - 41, YM + 6), (L - 18, YM - 13), (L, YM - 13), (L, 30)]).close().extrude(11, both=True).val()
+    s = s.fuse(gus, cyl(22.0, (L, YM - HB, 0), (L, YM + HB, 0)))
+    s = s.cut(cyl(R_KEEP, (0, -30, 0), (0, 35.0, 0)))
+    s = s.cut(wheel_clear())
+    s = s.cut(cyl(17.5, (L, YM - HB - 1, 0), (L, YM + HB + 0.01, 0)), cyl(20.0, (L, YM + HB, 0), (L, 40, 0)))
+    s = s.cut(extrude_xz([(a + 4, -12), (a + 4, 12), (L - 50, 12), (L - 50, -12)], Y0 + 4, Y1 + 1))        # weight relief
+    return solid(s)
+
+
+def ring():
+    """Stand-off ring, modelled about the actuator's axis (its local z), z -69 ... -14."""
+    z0, z1 = -(I.PL_IN + I.ARM_O), -14.0
+    s = tube(56.5, 59.0, (0, 0, z0), (0, 0, z1))
+    for d in RS04_FRONT:
+        p = polar((0, 0, 0), (0, 0, 1), (1, 0, 0), 53.0, d)
+        s = s.fuse(cyl(4.5, p + Vector(0, 0, z0), p + Vector(0, 0, z1)), cq.Workplane("XY", origin=(0, 0, z0)).center(0, 0).transformed(rotate=(0, 0, d)).center(55.3, 0).rect(3.6, 9).extrude(z1 - z0).val())
+    s = s.intersect(tube(48.6, 59.0, (0, 0, z0), (0, 0, z1)))
+    return solid(s.cut(box(1.9, 23.6, 20, 70, -34.0, z1 + 1)))                    # the connector and its cable leave here
+
+
+def skate_parts():
+    """Outer skate wheel: aluminium core (608 seats 22 x 7), polyurethane tread; boss in the inner seat, cap in the outer one. About the tip axle."""
+    L = S.ARM_L
+    rv = lambda q: turn([(r, TW + y) for r, y in q])
+    core = rv([(5.5, -5), (11, -5), (11, -12), (14, -12), (15.5, -8), (22, -7), (24, -9), (26.5, -9), (26.5, 9), (24, 9), (22, 7), (15.5, 8), (14, 12), (11, 12), (11, 5), (5.5, 5)])
+    core = core.cut(*[cyl(3.6, (L + 18.6 * math.cos(t), 30, 18.6 * math.sin(t)), (L + 18.6 * math.cos(t), 60, 18.6 * math.sin(t))) for t in [2 * math.pi * k / 10 for k in range(10)]])
+    c = S.TIP_R - 12.0
+    tread = rv([(24, -9), (24.6, -11), (27, -12), (c, -12)] + [(c + 12 * math.sin(t), -12 * math.cos(t)) for t in [math.pi * k / 24 for k in range(1, 24)]] + [(c, 12), (27, 12), (24.6, 11), (24, 9), (26.5, 9), (26.5, -9)])
+    y0, y1 = YM + HB, TW - 5.0
+    boss = rv([(7.5, y0 - TW), (10.0, y0 - TW), (10.0, y0 + 1 - TW), (11.0, y0 + 1 - TW), (11.0, y1 - TW), (7.5, y1 - TW)])
+    cap = cyl(10.9, (L, TW + 5, 0), (L, TW + 8, 0))
+    return core, tread, boss, cap
+
+
+OMNI = dict(R=38.1, plate=33.02, t=12.7, w=18.7, rc=28.75, bc=12.7)
+
+
+def omni_parts(phase=0.0):
+    """Outer omni-wheel (from the vendor's STEP: plates, 6 barrel rollers) and the boss that replaces its hex hub."""
+    L, o = S.ARM_L, OMNI
+    c = Vector(L, TW, 0)
+    plates = tube(5.46, o["plate"], (L, TW - o["t"] / 2, 0), (L, TW + o["t"] / 2, 0))
+    rollers = []
+    for k in range(6):
+        t = math.radians(60 * k + phase)
+        er, et = Vector(math.cos(t), 0, math.sin(t)), Vector(-math.sin(t), 0, math.cos(t))
+        prof = [(1.6, -11.9)] + [(math.sqrt(o["R"] ** 2 - u * u) - o["rc"], u) for u in [-11.9 + 23.8 * i / 10 for i in range(11)]] + [(1.6, 11.9)]
+        rollers.append(revolve_axis([(min(r, o["w"] / 2), u) for r, u in prof], tuple((c + er * o["rc"]).toTuple()), tuple(et.toTuple()), (0, 1, 0)))
+        pocket = cyl(o["w"] / 2 + 0.6, c + er * o["rc"] - et * 12.6, c + er * o["rc"] + et * 12.6)
+        plates = plates.cut(pocket).fuse(cyl(1.6, c + er * o["rc"] - et * 14.5, c + er * o["rc"] + et * 14.5))
+        plates = plates.cut(cyl(2.55, c + (er * math.cos(math.pi / 6) + et * math.sin(math.pi / 6)) * o["bc"] - Vector(0, 9, 0), c + (er * math.cos(math.pi / 6) + et * math.sin(math.pi / 6)) * o["bc"] + Vector(0, 9, 0)))
+    y0, y1 = YM + HB, TW - o["t"] / 2
+    boss = tube(7.5, 18.0, (L, y0 + 1, 0), (L, y1, 0)).fuse(tube(7.5, 10.0, (L, y0, 0), (L, y0 + 1.01, 0)))
+    return solid(plates), compound(rollers), boss
+
+
+def omni_screw_pts(phase=0.0):
+    return [Vector(S.ARM_L + OMNI["bc"] * math.cos(t), TW + OMNI["t"] / 2, OMNI["bc"] * math.sin(t)) for t in [math.radians(phase + 30 + 120 * k) for k in range(3)]]
+
+
+def bearing(d, D, B, y, x=S.ARM_L):
+    r0, r1 = d / 2, D / 2
+    a, b = r0 + (r1 - r0) * 0.27, r1 - (r1 - r0) * 0.27
+    return turn([(r0, y), (a, y), (a, y + .4), (b, y + .4), (b, y), (r1, y), (r1, y + B), (b, y + B), (b, y + B - .4), (a, y + B - .4), (a, y + B), (r0, y + B)], x)
+
+
+def plunger(d):
+    c = COTS["plunger"]
+    ye = PLG_Y + 19.0                                                      # end of the body; the ball stands `stroke` proud
+    return fuse(cyl(5.0, (d, PLG_Y, 0), (d, ye, 0)), sphere(c["ball"] / 2, (d, ye + c["stroke"] - c["ball"] / 2, 0)))
+
+
+def detent_offset():
+    """Distance pin axis - plunger axis at stow: the ball (3 mm) just touches the pin's edge."""
+    c = COTS["plunger"]
+    yc = PLG_Y + 19.0 + c["stroke"] - c["ball"] / 2
+    return 3.7 + math.sqrt((c["ball"] / 2) ** 2 - (DET_Y - yc) ** 2) + 0.1
+
+
+# ------------------------------------------------------------------------------------------------ assembly
+def build():
+    P, J, K, cut = [], [], [], {}
+    for sd in (1, -1):
+        s, A, T0 = TAG[sd], f"arm{TAG[sd]}", f"tip{TAG[sd]}"
+        far, near = FAR[sd], NEAR[sd]
+        loc = at(sd)
+        W = lambda q, l=loc: q.moved(l)
+        w = lambda p, l=loc: tuple(pt(l, p).toTuple())
+        up, dn = tuple(vec(loc, (0, 1, 0)).toTuple()), tuple(vec(loc, (0, -1, 0)).toTuple())
+
+        def add(name, shape, body, key=None, render="alu_dark", rho=None, mass=None, kind="custom", **kw):
+            P.append(Part(name, shape, body, render, rho=rho, mass=mass, kind=kind, spec={**(COTS if kind == "cots" else SPEC).get(key or name.rsplit("_", 1)[0], {}), **kw}))
+            return P[-1]
+
+        # ---- actuator on its ring
+        o, a, x = actuator(sd)
+        act = rs04(f"arm_act_{s}", o, a, x)
+        act.shape = act.shape.fuse(*[cyl(2.2, p, p + a * 7.9) for p in rs04_rear_holes(o, a, x)], *[cyl(2.2, p - a * 8, p) for p in rs04_out_holes(o, a, x)])   # the joints drill the vendor's threads
+        P.append(act)
+        rg = f"arm_ring_{s}"
+        add(rg, place(ring(), o, a, x), "base", render="alu", rho="al")
+        for k, p in enumerate(rs04_rear_holes(o, a, x)):
+            J.append(Joint(f"arm_act_screw_{s}{k}", 4, tuple((p - a * (I.PL_IN + I.ARM_O - 14 + S.PLATE_T)).toTuple()), tuple(a.toTuple()), [far, rg, act.name], grade="8.8", max_engage=6.0, L=65,
+                           step="A5 arm unit to the far plate"))
+        # ---- link
+        hb, tb, tp = f"arm_hub_{s}", f"arm_tube_{s}", f"arm_tip_{s}"
+        add(hb, W(hub()), A, rho="al7075")
+        add(tb, W(link_tube()), A, rho="al6082")
+        add(tp, W(tip_housing()), A, rho="al7075")
+        for k, d in enumerate(RS04_OUT):
+            J.append(Joint(f"arm_hub_screw_{s}{k}", 5, w(pol(18, d, YF + 6)), dn, [hb, act.name], grade="10.9", max_engage=6.5, L=12, step="A4 arm to actuator"))
+        a0, b0 = S_TUBE
+        for k, (sx, yy, zz) in enumerate(((a0 + 9, Y1, 6), (a0 + 30, Y1, 6), (a0 + 9, Y0, -6), (a0 + 30, Y0, -6))):
+            J.append(Joint(f"arm_plug_screw_{s}{k}", 4, w((sx, yy, zz)), dn if yy == Y1 else up, [tb, hb], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
+        for k, (yy, zz) in enumerate(((Y1, 6), (Y0, -6))):
+            J.append(Joint(f"arm_tipplug_screw_{s}{k}", 4, w((b0 - 18, yy, zz)), dn if yy == Y1 else up, [tb, tp], head="FHCS", grade="10.9", L=10, step="A1 bond and screw the arm"))
+        K += [(tb, hb, "epoxy bond (0.1 mm gap)"), (tb, tp, "epoxy bond (0.1 mm gap)")]
+        # ---- trunnion
+        jn, bg = f"arm_journal_{s}", f"arm_trunnion_{s}"
+        add(jn, W(cyl(7.49, (0, Y1 - 10, 0), (0, I.PL_OUT + 0.2, 0))), A, render="steel", rho="steel")
+        J.append(Joint(f"arm_journal_screw_{s}", 8, w((0, I.PL_OUT + 0.2, 0)), dn, [jn, hb], head="BHCS", grade="8.8", L=30, step="A7 journals, after the near plate"))
+        add(bg, W(bearing(15, 28, 7, 58.0, 0)), A, key="61902", render="steel", mass=0.016, kind="cots")
+        K += [(bg, near, "bonded in place (retaining compound, 0.1 mm gap)"), (bg, jn, "inner ring on the journal, slide fit"), (jn, hb, "seat 15 H7/h6")]
+        cut.setdefault(near, []).append(W(cyl(14.1, (0, I.PL_IN - 1, 0), (0, I.PL_OUT + 1, 0))))
+        # ---- stops and detent
+        for k, (q, sg) in enumerate(((S.STOW_DEG, 1), (S.MIN_DEG, -1))):
+            l2 = at(sd, q)
+            z, ds = sg * (HW + STOP_R), STOP_S[sg]
+            po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"
+            add(po, W(cyl(PIN_R, (ds, 47.5, z), (ds, I.PL_IN, z)), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
+            add(cu, W(cyl(STOP_R, (ds, 46.0, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, 47.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
+            J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, step="A6 stops on the near plate"))
+            K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
+        for k, d in enumerate(DET_S):
+            pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
+            add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")
+            P.append(dowel(dp, 8, 8, pt(loc, (d, DET_Y, -detent_offset())), up, "base", [near]))
+            P[-1].spec.update(price=0.4, step="A6 stops on the near plate")
+            K += [(pg, hb, "thread M10"), (pg, tb, "thread M10"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
+            cut[near].append(P[-1].shape.copy())
+        # ---- tip
+        sh = f"tip_shaft_{s}"
+        add(sh, W(cyl(7.5, (S.ARM_L, YM - SH_L / 2, 0), (S.ARM_L, YM + SH_L / 2, 0))), T0, render="steel", rho="steel")
+        for k, F in ((0, lambda q: q), (1, flip)):
+            fw = lambda p, F=F: tuple(pt(loc, F(cq.Vertex.makeVertex(*p)).toTuple()).toTuple())
+            nd = dn if k == 0 else up
+            if sd > 0:
+                core, tread, boss, cap = skate_parts()
+                c0, bs, cp = f"skate_core_{s}{k}", f"skate_boss_{s}{k}", f"skate_cap_{s}{k}"
+                add(c0, W(F(core)), T0, key="skate", render="alu", mass=0.045, kind="cots")
+                add(f"skate_tread_{s}{k}", W(F(tread)), T0, key="skate", render="tyre", mass=0.057, kind="cots", qty=0)
+                add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
+                add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + 8, 0)), nd, [cp, c0, sh], head="BHCS", grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
+                K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs, c0, "bonded in the bearing seat"), (bs, sh, "bonded on the shaft")]
+                bn = f"tip_clutch_{s}{k}"
+                add(bn, W(F(bearing(15, 35, 16, YM))), T0, key="csk", render="steel", mass=0.075, kind="cots")
+                if k:
+                    K.append((bn, f"tip_clutch_{s}0", "side by side"))
+            else:
+                plates, rollers, boss = omni_parts(30.0 * k)
+                c0, bs = f"omni_plates_{s}{k}", f"omni_boss_{s}{k}"
+                add(c0, W(F(plates)), T0, key="omni", render="alu", mass=0.064, kind="cots")
+                add(f"omni_rollers_{s}{k}", W(F(rollers)), T0, key="omni", render="tyre", mass=0.034, kind="cots", qty=0)
+                add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
+                for m, p in enumerate(omni_screw_pts(30.0 * k)):
+                    J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], L=20, precut=(c0,), step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="BHCS", washer=True, grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
+                K += [(f"omni_rollers_{s}{k}", c0, "on their pins"), (bs, sh, "slide fit 15 H7/h6")]
+                bn = f"tip_bearing_{s}{k}"
+                add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")
+            K += [(bn, tp, "bonded in the housing (removable retaining compound)"), (bn, sh, "slide fit, clamped between the bosses")]
+        if sd < 0:
+            add(f"tip_spacer_{s}", W(tube(7.55, 10.0, (S.ARM_L, YM - 5, 0), (S.ARM_L, YM + 5, 0))), T0, render="steel", rho="steel")
+    return dict(parts=P, joints=J, links=K, cutouts=cut)
+
+
+def _unit(s):
+    own = (f"arm_hub_{s}", f"arm_tube_{s}", f"arm_tip_{s}", f"arm_detent_plunger_{s}0", f"arm_detent_plunger_{s}1")
+    return lambda n: n in own or n.startswith((f"arm_plug_screw_{s}", f"arm_tipplug_screw_{s}", "skate_" if s == "F" else "omni_", f"tip_clutch_{s}", f"tip_bearing_{s}", f"tip_shaft_{s}",
+                                               f"tip_spacer_{s}", f"tip_end_screw_{s}"))
+
+
+UNITS = [("arm F with its tip", _unit("F")), ("arm R with its tip", _unit("R"))]
