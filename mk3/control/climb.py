@@ -1,309 +1,387 @@
 """
-Terrain-aware posture: where the arms' tips go, how high the body rides and how it pitches, from the height map.
+Terrain under and ahead of the robot: small edges are rolled over with the tips lifted (Footing); anything the wheels cannot
+grip is climbed, up or down, by following the contact plan of gait.py (Climber).
 
-Climbing principle - lift, then roll. A wheel can only roll over an edge whose contact angle lies inside its friction
-cone (~42 deg at mu 0.9: an edge of 75 mm for a 295 mm wheel). Instead of asking the wheels for more, the arms raise
-the axle ahead of time along the path a wheel centre has to take over the terrain (the terrain dilated by the wheel),
-a little in front of where the wheel is now, so the wheels only ever meet slopes they can grip. The arms are strong
-enough to carry the whole robot (120 N m peak at 0.3 - 0.4 m), the wheels keep it pressed against the edge.
+Climber turns the plan's policy into references for the force control, step by step: where the axle goes next, how the body
+pitches, which tip stands, which one swings and where it lands. It stops for a swing that needs the robot to stand, holds the
+wheels where they are and moves on when the tip carries; before a stretch without static support it gathers just the speed that
+carries it across. A new plan is prepared in the background all the time from the newest map, so nothing depends on how the last
+edge went.
 """
 import math
 
 import numpy as np
 
+import gait as P
 import wbc as W
+from wbc import clamp
+
+ROLL = math.radians(27)                    # contact angle a tyre rolls over without help (an edge of 32 mm)
+
+
+def wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
 
 
 class Footing:
-    CLEAR = 0.045                         # tip clearance over an edge while swinging (m)
-    LOOK = 0.10                           # start lifting a tip this far before an edge
-    AHEAD = 0.075                         # the body rides the wheel-centre path this far ahead of the wheel (m)
-    U = np.linspace(-0.29, 0.29, 59)
+    """Driving over small edges: a tip is lifted before an edge its little wheel cannot roll over. Also looks out for the edges
+    that need the climber."""
+    AHEAD = 1.5
+    XS = np.arange(-0.70, 1.55, 0.02)
+    YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
+    U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
+    TIP = 0.010                            # step a tip's wheel rolls over by itself (m)
 
-    def __init__(self, height):
-        """height(xs, ys) -> ground heights (world), vectorised."""
-        self.h = height
+    def __init__(self):
         self.reset()
 
     def reset(self):
-        self.swing = [False, False]
-        self.pitch_ref = 0.0
-        self.z_ref = None
-        self.alpha = 0.0
-        self.active = False
-        self.t_swing = [0.0, 0.0]
+        self.k, self.up = 0, [False, False]
+        self.zt, self.dist, self.edge_yaw = [None, None], None, 0.0
 
-    # ---------------------------------------------------------------- terrain queries in the heading frame
-    def heights(self, s, xs, y):
-        cy, sy = math.cos(s["yaw"]), math.sin(s["yaw"])
-        xs = np.asarray(xs, float)
-        return self.h(s["pos"][0] + cy * xs - sy * y, s["pos"][1] + sy * xs + cy * y)
+    def look(self, s, height, d):
+        """Sample the ground (every 5th step); d: direction of travel."""
+        self.k += 1
+        if self.k % 5 != 1 and self.zt[0] is not None:
+            return
+        c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
+        X, Y = self.XS[None, :], self.YS[:, None]
+        h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
+        w = h[:4].max(0)
+        n = len(w)
+        pad = np.concatenate([np.full(14, w[0]), w, np.full(14, w[-1])])
+        win = np.lib.stride_tricks.sliding_window_view(pad, 29) + self.CAP
+        z = win.max(1)                                        # axle height along the line, and its steepest places ahead
+        gap = np.abs(np.diff(z)) / 0.02
+        steep = gap > math.tan(ROLL)
+        ahead = (self.XS[:-1] * d > -0.02) & (self.XS[:-1] * d < self.AHEAD - 0.3)
+        i = np.flatnonzero(steep & ahead)
+        # a steady slope is not an edge
+        if len(i):
+            i = i[[abs(z[min(j + 8, n - 1)] - z[max(j - 8, 0)] - (z[j + 1] - z[j]) * (min(j + 8, n - 1) - max(j - 8, 0))) > 0.02 for j in i]]
+        self.dist = float(np.abs(self.XS[i]).min()) if len(i) else None
+        if self.dist is not None:
+            self.edge_yaw = self._square(h, d)
+        for k, (row, (qk, fr)) in enumerate(((h[4:6].max(0), ("qF", True)), (h[6:8].max(0), ("qR", False)))):
+            x, zb = W.tip_xz(s[qk], fr)
+            cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
+            xt = cp * x + sp * zb
+            a = 0.06 + 0.22 * abs(s["v"])
+            near = np.abs(self.XS - xt - d * a / 2) < a / 2 + 0.03
+            here = np.abs(self.XS - xt) < 0.035
+            hi, lo = float(row[near].max()), float(row[here].max())
+            self.up[k] = hi - lo > self.TIP or (self.up[k] and hi - lo > 0.6 * self.TIP)
+            self.zt[k] = hi + W.TR + 0.03
 
-    def axle_path(self, s, x):
-        """Height the axle needs at heading-frame position x for the tyres to just touch (dilation by the wheel)."""
-        xs = x + self.U
-        h = np.maximum(self.heights(s, xs, W.HW), self.heights(s, xs, -W.HW))
-        return float((h + self.CAP).max())
+    def _square(self, h, d):
+        """Angle between the heading and the normal of the next edge, from where the outer lines meet it."""
+        x = []
+        for row in (h[0], h[3]):
+            j = np.flatnonzero((np.abs(np.diff(row)) > 0.03) & (self.XS[:-1] * d > 0.10))
+            if len(j) == 0:
+                return 0.0
+            x.append(self.XS[j[0 if d > 0 else -1]])
+        a = math.atan2(x[1] - x[0], 2 * W.HO)                  # left line meets it first: turn left ... the normal lies there
+        return a if abs(a) < 0.6 else 0.0
 
-    def tip_world(self, s, front, q=None, z=None, th=None):
-        q = (s["qF"] if front else s["qR"]) if q is None else q
-        x, zb = W.tip_xz(q, front)
-        th = s["pitch"] if th is None else th
-        c, sn = math.cos(th), math.sin(th)
-        return c * x + sn * zb, (s["pos"][2] if z is None else z) - sn * x + c * zb
-
-    # ---------------------------------------------------------------- main update
-    def update(self, s, v_ref, dt):
-        dirn = 1.0 if v_ref >= 0 else -1.0
-        lift, under_ = [None, None], []
-        for k, front in enumerate((True, False)):
-            y = 0.046 if front else -0.046
-            xt, zt = self.tip_world(s, front)
-            under = float(self.heights(s, xt + np.linspace(-W.TR, W.TR, 7) * 0.5, y).max())
-            ahead = float(self.heights(s, xt + dirn * np.linspace(0, W.TR + self.LOOK, 9), y).max())
-            bottom = zt - W.TR
-            if self.swing[k]:
-                self.t_swing[k] += dt
-                if (ahead - under < 0.012 and bottom > under - 0.005):
-                    self.swing[k] = False
-            elif ahead - min(bottom, under + 0.03) > 0.022:
-                self.swing[k], self.t_swing[k] = True, 0.0
-            if self.swing[k]:
-                lift[k] = self._q_for_world_z(s, ahead + W.TR + self.CLEAR, front)
-            under_.append((xt, under))
-        (xf, hf), (xr, hr) = under_
-        zg = self.axle_path(s, 0.0)
-        # terrain ahead of the wheel that it cannot simply roll over -> ride on the arms
-        need = self.axle_path(s, dirn * self.AHEAD) - zg
-        rise = max(self.axle_path(s, dirn * 0.03) - zg, need)
-        steep = rise > 0.020
-        if steep and not self.swing[0 if dirn > 0 else 1]:
-            self.active = True
-        elif self.active and rise < 0.004:
-            self.active = False
-        slope = math.atan2(hf - hr, max(xf - xr, 0.3))
-        tgt = -W.clamp(0.85 * slope, -0.55, 0.55)            # nose up = negative pitch
-        rate = 1.6 if self.active else 0.9
-        self.pitch_ref += W.clamp(tgt - self.pitch_ref, -rate * dt, rate * dt)
-        out = dict(lift=tuple(lift), th_ref=self.pitch_ref, alpha=self.contact_angle(s, dirn))
-        if self.active:
-            z_t = max(self.axle_path(s, dirn * self.AHEAD), zg) + 0.004
-            if self.z_ref is None:
-                self.z_ref = s["pos"][2]
-            self.z_ref += W.clamp(z_t - self.z_ref, -0.35 * dt, 0.35 * dt)
-            q = [None, None]
-            for k, front in enumerate((True, False)):
-                if lift[k] is None:
-                    q[k] = self._q_touch(s, front, self.z_ref, self.pitch_ref)
-            out["ride"] = tuple(q)
-        else:
-            self.z_ref = None
+    def lifts(self, s):
+        """Arm angles of the tips that have to be off the ground now."""
+        out = [None, None]
+        for k, fr in enumerate((True, False)):
+            if self.up[k]:
+                out[k] = self._q_for_world_z(s, self.zt[k], fr)
         return out
 
-    def contact_angle(self, s, dirn):
-        """Direction of the ground tangent where the wheels touch: the foremost ground point touching the tyre."""
-        xs = np.linspace(-0.295, 0.295, 119)
-        h = np.maximum(self.heights(s, xs, W.HW), self.heights(s, xs, -W.HW))
-        dz = s["pos"][2] - h
-        gap = np.hypot(xs, dz) - W.R
-        gap[dz < 0] = 1.0
-        touch = np.flatnonzero(gap < min(gap.min(), 0.0) + 0.012)
-        i = int(touch[np.argmax(dirn * xs[touch])]) if len(touch) else int(np.argmin(gap))
-        a = math.asin(W.clamp(xs[i] / W.R, -0.95, 0.95))
-        tgt = a if abs(a) > 0.30 or h[i] > h[len(h) // 2] + 0.01 else 0.0
-        self.alpha += W.clamp(tgt - self.alpha, -0.08, 0.08)
-        return self.alpha
-
-    # ---------------------------------------------------------------- arm geometry
-    def _q_for_world_z(self, s, z_target, front):
-        """Arm angle whose tip axle is at world height z_target now (bisection on the deployed branch)."""
-        lo, hi = math.radians(40), W.QMAX
-        for _ in range(18):
+    @staticmethod
+    def _q_for_world_z(s, z, front):
+        lo, hi = math.radians(100), W.QMAX
+        c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
+        for _ in range(12):
             mid = 0.5 * (lo + hi)
-            if self.tip_world(s, front, mid)[1] > z_target:
+            x, zb = W.tip_xz(mid, front)
+            if s["pos"][2] - sn * x + c * zb > z:
                 lo = mid
             else:
                 hi = mid
         return 0.5 * (lo + hi)
 
-    def _q_touch(self, s, front, z, th, q0=None):
-        """Arm angle at which the tip wheel first meets the ground when it is lowered from a raised pose (from q0, default
-        well above the ground), for a wanted axle height and pitch."""
-        y = 0.046 if front else -0.046
-        u = np.linspace(-0.9, 0.9, 7) * W.TR
-        cap = np.sqrt(W.TR ** 2 - u ** 2)
-        lo0 = math.radians(95) if q0 is None else q0
-        q = np.linspace(lo0, W.QMAX, 48)
-        a = W.STOW - q
-        sg = 1.0 if front else -1.0
-        xb, zb = sg * (W.PX + W.L * np.cos(a)), W.L * np.sin(a)
-        c, sn = math.cos(th), math.sin(th)
-        xt, zt = c * xb + sn * zb, z - sn * xb + c * zb
-        clr = (zt[:, None] - cap[None, :] - self.heights(s, (xt[:, None] + u[None, :]).ravel(), y).reshape(len(q), -1)).min(1)
-        hit = np.flatnonzero(clr <= 0)
-        if len(hit) == 0:
-            return W.QMAX
-        i = hit[0]
-        if i == 0:
-            return float(q[0])
-        f = clr[i - 1] / max(clr[i - 1] - clr[i], 1e-9)
-        return float(q[i - 1] + f * (q[i] - q[i - 1]))
 
+class Climber:
+    V = 0.32                               # m/s along the wheels' path
+    LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
+    T_MIN = 0.12
 
-class Climber(Footing):
-    """Explicit climbing gait over one edge after another (kerbs, stairs). Per edge:
-
-        PLACE   the wheels rest against the edge, held; first the front tip, then the rear tip swing to their next stand
-        PULL    the front tip is planted beyond the edge (its clutch locks when the arm pulls); the axle is led on the
-                circle of radius R around the edge, the wheels pressed against it; the body's pitch follows from the
-                planted tip, the rear arm pushes from below
-        ROLL    over the top: back to the ordinary force control
-
-    The wheels keep a horizontal press on the edge all the way, which is what holds the robot upright sideways while
-    the arms carry it."""
-    PRESS = 0.016                          # how far ahead of the contact the axle is led (m): the press on the edge
-    V_ARC = 0.24                           # speed along the arc (m/s)
-    MAXUP = math.radians(40)
+    def __init__(self, mass):
+        self.mass = mass
+        self.reset()
 
     def reset(self):
-        super().reset()
-        self.phase, self.t_ph = "ROLL", 0.0
-        self.edge = None
-        self.P = None
-        self.a = 0.0
-        self.q_goal = [None, None]
-        self.stage = 0
+        self.plan = self.next = self.work = None
+        self.line, self.d = None, 1
+        self.on = [True, True]                                 # tips standing
+        self.t_sw = [0.0, 0.0]
+        self.q_ref = [None, None]
+        self.phi = 0.0
+        self.v = 0.0
+        self.x_hold = None
+        self.dz = 0.0
+        self.blocked = False
+        self.why = ""
+        self.gap = False
+        self.age = 0
 
-    def find_edge(self, s, dirn=1.0):
-        """Next edge the wheels cannot roll over: (distance of the edge, its top height), from the axle path."""
-        x = dirn * np.linspace(0.02, 0.32, 61)
-        cur = s["pos"][2] - W.R
-        h = np.maximum(self.heights(s, x, W.HW), self.heights(s, x, -W.HW))
-        # an edge: height jump within 2 cm that the tyre meets above 0.28 R
-        j = np.flatnonzero((h[4:] - h[:-4] > 0.035) & (h[4:] - cur > 0.055))
-        if len(j) == 0:
-            return None
-        k = j[0] + 4
-        while k > 0 and h[k - 1] > h[k] - 0.01:
-            k -= 1
-        return float(x[k]), float(h[k])
+    # ---------------------------------------------------------------- start, planning in the background
+    def start(self, s, d, edge_yaw):
+        self.reset()
+        self.d = d
+        self.line = (float(s["pos"][0]), float(s["pos"][1]), s["yaw"] + clamp(edge_yaw, -0.5, 0.5))
+        self.phi = -s["pitch"]
+        self.v = abs(s["v"])
 
-    def update(self, s, v_ref, dt):
-        self.t_ph += dt
-        e = self.find_edge(s) if v_ref > 0.02 else None
-        X = self.odo(s)
-        if self.phase == "ROLL":
-            if e is not None and math.hypot(e[0], s["pos"][2] - e[1]) < W.R + 0.018 and e[0] > 0.12:
-                self.phase, self.t_ph, self.stage = "PLACE", 0.0, 0
-                self.edge = (X + e[0], e[1])
-                self.active = False
-                self.swing = [False, False]
+    def along(self, s):
+        dx, dy, c, sn = s["pos"][0] - self.line[0], s["pos"][1] - self.line[1], math.cos(self.line[2]), math.sin(self.line[2])
+        return c * dx + sn * dy, -sn * dx + c * dy
+
+    def _background(self, x, height):
+        if self.work is None:
+            self.next = P.Plan(self.line, x, self.d, self.mass)
+            self.work = self.next.build(height)
+        try:
+            next(self.work)
+        except StopIteration:
+            self.work = None
+            if self.next.d == self.d:
+                self.plan = self.next
+
+    # ---------------------------------------------------------------- one control step
+    def update(self, s, v_cmd, dt, height):
+        """References (wbc.Ref) for this step."""
+        x, y = self.along(s)
+        if v_cmd * self.d < -0.01 and not self.gap and self.on[0] and self.on[1]:
+            self.d = -self.d
+            self.plan = self.work = None
+        self._background(x, height)
+        pl = self.plan
+        r = W.Ref()
+        r.yaw = self.line[2] - clamp(1.5 * y * self.d, -0.12, 0.12)
+        if pl is None or not (pl.X0 + 0.02 < x < pl.X0 + (pl.N - 3) * P.H):
+            return self._stand(s, r, x, dt, height)
+        fi = (x - pl.X0) / P.H
+        i = int(clamp(round(fi), 0, pl.N - 1))
+        path = self._rollout(pl, i, s)
+        return self._follow(s, r, pl, x, fi, path, v_cmd, dt)
+
+    def _stand(self, s, r, x, dt, height):
+        """No plan yet: stay."""
+        self.x_hold = x if self.x_hold is None else self.x_hold
+        r.v = clamp(2.0 * (self.x_hold - x), -0.1, 0.1)
+        r.th = -self.phi
+        r.lift = [None if self.on[k] else self.q_ref[k] for k in (0, 1)]
+        self.v = 0.0
+        return r
+
+    def _state(self, pl, i, s):
+        """The robot's posture as a state of the plan: (front tip stands, index, rear tip stands)."""
+        r = 1 if self.on[1] else 0
+        if self.on[0]:
+            k0 = int(round((self.tip_x(s, True) - P.KA) / P.H))
+            best = None
+            for dk in (0, 1, -1, 2, -2, 3, -3, 5, -5):
+                k = k0 + dk
+                if 0 <= k < P.KN and pl.VA[i, k, r] < P.BAD:
+                    best = k
+                    break
+            if best is not None:
+                return True, best, r
+        j = int(clamp(round((self.phi - P.PHI0) / P.DPHI), 0, P.PN - 1))
+        for dj in (0, 1, -1, 2, -2, 3, -3, 4, -4):
+            if 0 <= j + dj < P.PN and pl.VB[i, j + dj, r] < P.BAD:
+                return False, j + dj, r
+        return None
+
+    def _rollout(self, pl, i, s, n=26):
+        """What the policy does from here: list of (slice, front stands, index, rear stands, cost, action)."""
+        st = self._state(pl, i, s)
+        if st is None:
+            return []
+        f, a, r = st
+        out = []
+        for _ in range(n):
+            act, arg = (pl.PA if f else pl.PB)[i, a, r]
+            c = pl.CA[i, a, r].min() if f else pl.CB[i, a, r]
+            out.append((i, f, a, r, c, int(act)))
+            if act == P.END:
+                break
+            if act in (P.MOVE_A, P.MOVE_B):
+                i, f, r, a = i + pl.d, act == P.MOVE_A, int(arg >= 100), arg % 100
+            elif act == P.LIFT_F:
+                f, a = False, arg
+            elif act == P.LAND_F:
+                f, a = True, arg
+            elif act in (P.LIFT_R, P.LAND_R):
+                r = 1 - r
             else:
-                out = super().update(s, v_ref, dt)
-                out.pop("ride", None)
-                return out
-        if self.phase == "PLACE":
-            return self._place(s, X, dt)
-        return self._pull(s, X, dt)
+                a = arg
+        return out
 
-    def odo(self, s):
-        return s["pos"][0] * math.cos(s["yaw"]) + s["pos"][1] * math.sin(s["yaw"])
+    @staticmethod
+    def phi_of(pl, n):
+        return pl.FA[n[0], n[2]] if n[1] else P.PHI0 + n[2] * P.DPHI
 
-    # ------------------------------------------------------------ PLACE
-    def _place(self, s, X, dt):
-        """Hold the wheels against the edge; swing the front tip, then the rear tip, to where they stand next."""
-        th = s["pitch"]
-        want = [self._q_touch(s, True, s["pos"][2], th), self._q_touch(s, False, s["pos"][2], th)]
-        lift = [None, None]
-        front, k = (self.stage == 0), 0 if self.stage == 0 else 1
-        if self.stage < 2:
-            q = s["qF"] if front else s["qR"]
-            sub = getattr(self, "sub", 0)
-            if self.t_ph < dt * 1.5:
-                self.sub = sub = 0
-                # already standing where it should? (a kerb: the front tip was put on top while approaching)
-                xt, zt = self.tip_world(s, front)
-                if front and self._under(s, True) > self.edge[1] - 0.02 and abs(q - want[0]) < 0.12:
-                    self.sub = sub = 2
-                if not front and abs(q - want[1]) < 0.12:
-                    self.sub = sub = 2
-            up = (self._q_for_world_z(s, self._max_ahead(s, front) + W.TR + 0.05, front))
-            if sub == 0:
-                lift[k] = up
-                if abs(q - up) < 0.06 or self.t_ph > 0.6:
-                    self.sub = 1
-            elif sub == 1:
-                want_k = want[k]
-                lift[k] = min(q + 0.10, want_k + 0.02)
-                if abs(q - want_k) < 0.03 or self.t_ph > 1.2:
-                    self.sub = 2
-            else:
-                self.stage += 1
-                self.t_ph = 0.0
+    def tip_x(self, s, front):
+        x, z = W.tip_xz(s["qF" if front else "qR"], front)
+        return math.cos(s["pitch"]) * x + math.sin(s["pitch"]) * z
+
+    def _touch(self, pl, x, z, phi, front, top=75.0):
+        zz, raw = (pl.zf, pl.rf) if front else (pl.zr, pl.rr)
+        return P.touch(zz, raw, pl.x0, P.DX, x, z, phi, front, math.radians(top), P.A_MIN, 40)
+
+    def _follow(self, s, r, pl, x, fi, path, v_cmd, dt):
+        d = self.d
+        go = abs(v_cmd) > 0.01
+        if not path:                                          # a posture the plan has no answer for
+            self.why, self.blocked = "no posture", True
+            path = [(int(clamp(round(fi), 0, pl.N - 1)), self.on[0], 0, int(self.on[1]), 0.0, P.END)]
+            phi_t = self.phi
         else:
-            xt, zt = self.tip_world(s, True)
-            self.P = [X + xt, zt]
-            dx, dz = self.edge[0] - X, s["pos"][2] - self.edge[1]
-            self.a = math.atan2(dx, dz)                    # angle of the axle around the edge (0 = on top)
-            self.phase, self.t_ph = "PULL", 0.0
-            return self._pull(s, X, dt)
-        self.pitch_ref += W.clamp(th * 0.98 - self.pitch_ref, -1.5 * dt, 1.5 * dt)
-        return dict(lift=tuple(lift), th_ref=self.pitch_ref, alpha=0.0, hold=True)
-
-    def _under(self, s, front):
-        xt, _ = self.tip_world(s, front)
-        return float(self.heights(s, xt + np.linspace(-0.02, 0.02, 5), 0.046 if front else -0.046).max())
-
-    def _max_ahead(self, s, front):
-        xt, _ = self.tip_world(s, front)
-        y = 0.046 if front else -0.046
-        # what the tip may meet while it swings: ahead of it for the front tip, up to the wheels for the rear one
-        r = np.linspace(-0.05, 0.16, 15) if front else np.linspace(-0.03, 0.16, 13)
-        return float(self.heights(s, xt + r, y).max())
-
-    # ------------------------------------------------------------ PULL
-    def _pull(self, s, X, dt):
-        self.a = max(self.a - self.V_ARC / W.R * dt, -0.05)
-        # do not run away from the robot: the lead over the actual angle is bounded
-        a_now = math.atan2(self.edge[0] - X, s["pos"][2] - self.edge[1])
-        self.a = max(self.a, a_now - 0.22)
-        rr = W.R - 0.003
-        xt = self.edge[0] - rr * math.sin(self.a) + self.PRESS * math.sin(max(self.a, 0.0))
-        zt = self.edge[1] + rr * math.cos(self.a) + 0.004
-        rx, rz = xt - X, zt
-        th = self._pitch_for_tip(self.P[0] - xt, self.P[1] - zt)
-        if th is None or th < -self.MAXUP:
-            th = -self.MAXUP                               # beyond that the tip rolls on (its clutch lets it)
-        self.pitch_ref += W.clamp(th - self.pitch_ref, -2.5 * dt, 2.5 * dt)
-        th = self.pitch_ref
-        s2 = dict(s, pos=s["pos"] + np.array([rx * math.cos(s["yaw"]), rx * math.sin(s["yaw"]), 0.0]))
-        # front arm angle from the planted tip, or from the ground when it has to roll on
-        c, sn = math.cos(th), math.sin(th)
-        pvx, pvz = xt + c * W.PX, zt - sn * W.PX
-        d = math.hypot(self.P[0] - pvx, self.P[1] - pvz)
-        if abs(d - W.L) < 0.02:
-            ang = math.atan2(self.P[1] - pvz, self.P[0] - pvx) + th
-            qF = W.clamp(W.STOW - ang, 0.5, W.QMAX)
+            phi_t = None
+        z_here = P.at(pl.zw, pl.x0, P.DX, x)
+        # ---- pitch: a little ahead on the policy's path
+        if phi_t is None:
+            n = next((q for q in path if abs(q[0] - path[0][0]) >= 2), path[-1])
+            phi_t = self.phi_of(pl, n)
+        # ---- events: the first changes of contact and the first stretch without support on this path
+        ev = [None, None]                                     # per arm: distance to the next change, slice, new state, on the spot
+        gap, stop = None, None
+        for a, b in zip(path, path[1:]):
+            dist = max((a[0] - fi) * d * P.H, 0.0)
+            for k, now, new in ((0, a[1], b[1]), (1, a[3], b[3])):
+                if now != new and ev[k] is None:
+                    ev[k] = (dist, b, bool(new), a[0] == b[0])
+            if a[0] == b[0] and stop is None and a[5] in (P.LIFT_F, P.LAND_F, P.LIFT_R, P.LAND_R):
+                stop = dist
+            if b[4] >= P.GAP and gap is None:
+                gap = [b[0], b[0]]
+            if b[4] >= P.GAP and gap is not None and abs(b[0] - gap[1]) <= 3:
+                gap[1] = b[0]
+        self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
+        # ---- swings
+        busy = False
+        for k, front in enumerate((True, False)):
+            e = ev[k]
+            if e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
+                if self.on[k]:                                 # lift off
+                    self.on[k], self.t_sw[k] = False, 0.0
+                elif self.t_sw[k] > self.T_MIN:                # touch down
+                    done = self._land(s, pl, x, z_here, k, dt)
+                    busy = not done
+                    if done:
+                        self.on[k], self.t_sw[k] = True, 0.0
+                        continue
+            if not self.on[k]:
+                self.t_sw[k] += dt
+                if not busy or self.on[1 - k] is False and k == 1:
+                    r.lift[k], r.dq[k] = self._hover(s, pl, x, z_here, phi_t, k, e, dt)
+                else:
+                    r.lift[k], r.dq[k] = self.q_ref[k], 0.0
+                if self.t_sw[k] < 0.16:
+                    busy = busy or (e is not None and e[3])
+        # ---- speed along the wheels' path
+        v = min(self.V, abs(v_cmd)) if go else 0.0
+        if stop is not None:
+            v = min(v, math.sqrt(2 * 0.5 * max(stop - 0.004, 0.0)))
+        for k in (0, 1):                                      # a swing takes time: arrive when it is over
+            if not self.on[k] and ev[k] is not None and ev[k][2] and not ev[k][3]:
+                v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
+        boost = 0.0
+        if gap is not None and go or self.gap:
+            z0, z1 = pl.zi[int(clamp(gap[0] - d, 0, pl.N - 1))], pl.zi[int(clamp(gap[1] + d, 0, pl.N - 1))]
+            rise = max(pl.zi[min(gap):max(gap) + 1].max() - z0, 0.0) if z1 > z0 else 0.0
+            if rise > 0.05:
+                self.blocked, self.why = True, "no support for %.0f mm" % (1e3 * rise)
+            z_now = s["pos"][2] - self.dz
+            need = 1.25 * 2 * W.G * 0.85 * max(rise - max(z_now - z0, 0.0), 0.0) + 0.16 ** 2
+            boost = math.sqrt(need)
+            da = (gap[0] - fi) * d * P.H
+            if not busy and (stop is None or stop > da):
+                v = max(min(v, 10.0), min(boost, math.sqrt(0.05 + 2 * 2.2 * max(0.14 - da, 0.0)) if da > 0 else boost))
+        if busy or self.blocked and not self.gap:
+            v = 0.0
+        acc = 3.0 if boost > self.V else 1.2
+        dv = clamp(v - self.v, -2.5 * dt, acc * dt)
+        self.v += dv
+        if v == 0.0 and self.v < 0.03:
+            self.x_hold = x if self.x_hold is None else self.x_hold
+            r.v = clamp(3.0 * (self.x_hold - x), -0.1, 0.1)
         else:
-            qF = self._q_touch(s2, True, zt, th, q0=max(s["qF"] - 0.12, 1.0))
-            tx, tz = self.tip_world(s, True)
-            self.P = [X + tx, tz]
-        qR = self._q_touch(s2, False, zt, th, q0=max(s["qR"] - 0.12, 1.0))
-        if self.a <= 0.12 and a_now < 0.20 or X > self.edge[0] - 0.02:
-            self.phase, self.t_ph, self.alpha = "ROLL", 0.0, 0.0
-        # the next edge comes into contact first (stairs: the notch between two treads)
-        e = self.find_edge(s)
-        if e is not None and X + e[0] > self.edge[0] + 0.10 and math.hypot(e[0], s["pos"][2] - e[1]) < W.R + 0.012:
-            self.phase, self.t_ph, self.stage = "PLACE", 0.0, 0
-            self.edge = (X + e[0], e[1])
-        return dict(lift=(None, None), th_ref=th, alpha=max(a_now, 0.0), ride=(qF, qR))
+            self.x_hold = None
+            r.v, r.a = d * self.v, d * dv / dt
+        # ---- where the tyres touch
+        a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, x + 0.004 * d, P.at(pl.zw, pl.x0, P.DX, x + 0.004 * d), 0.003)
+        if math.isnan(a2):
+            r.alpha = a1
+        else:
+            r.alpha, r.alpha2 = (a2, a1) if d > 0 else (a1, a2)
+            if self.x_hold is not None:                        # standing in a notch: along the tread
+                r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
+        # ---- posture
+        self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
+        r.th = -self.phi
+        share = self.f_wheel if hasattr(self, "f_wheel") else 1.0
+        if share > 0.3:
+            self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
+        look = x + (0.012 * d if self.x_hold is None else 0.0)
+        zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
+        for k, front in enumerate((True, False)):
+            if not self.on[k]:
+                continue
+            t = self._touch(pl, look, zl, self.phi, front, math.degrees(W.STOW - s["qF" if front else "qR"]) + 14.0)
+            if not math.isnan(t[0]):
+                r.ride[k], r.tip_alpha[k] = W.STOW - t[0], t[3]
+        r.pull = W.Params.mu_t if self.on[0] else 0.0
+        r.n0 = 12.0
+        self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
+        return r
 
-    def _pitch_for_tip(self, px, pz):
-        """Pitch (nose up = negative) that keeps the front pivot at arm's length from a planted tip at (px, pz)
-        relative to the axle: |P - PX (cos a, sin a)| = L."""
-        d = math.hypot(px, pz)
-        c = (d * d + W.PX ** 2 - W.L ** 2) / (2 * d * W.PX)
-        if abs(c) > 1:
-            return None
-        return W.clamp(-(math.atan2(pz, px) + math.acos(c)), -0.95, 0.35)
+    def _hover(self, s, pl, x, z, phi, k, e, dt):
+        """Arm angle of a tip in the air: over what lies under its arc from here to where it lands."""
+        front = k == 0
+        top = -10.0
+        far = 0.05 if e is None or not e[2] else min(max(e[0], 0.0) + 0.01, 0.08)
+        for f in (0.0, 0.5, 1.0):
+            X = x + self.d * far * f
+            t = self._touch(pl, X, P.at(pl.zw, pl.x0, P.DX, X) + self.dz, self.phi, front)
+            if not math.isnan(t[0]):
+                top = max(top, t[0])
+        a = max(top + self.LIFT, math.radians(-62)) if top > -10 else math.radians(-45)
+        if e is not None and e[2] and e[0] < 0.03 and self.t_sw[k] > 0.2:
+            a = min(a, top + 0.06) if top > -10 else a          # about to land: just above the ground
+        q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
+        rate = 7.0
+        self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)
+        return self.q_ref[k], 0.0
+
+    def _land(self, s, pl, x, z, k, dt):
+        """Lower a tip to the ground; True once it stands."""
+        front = k == 0
+        q, dq = s["qF" if front else "qR"], s["dF" if front else "dR"]
+        t = self._touch(pl, x, z + self.dz, -s["pitch"], front)
+        goal = W.STOW - t[0] if not math.isnan(t[0]) else W.QMAX
+        q0 = self.q_ref[k] if self.q_ref[k] is not None else q
+        self.q_ref[k] = min(q0 + 2.6 * dt, goal + 0.03)
+        near = goal - q
+        return near < 0.025 or (near < 0.14 and abs(dq) < 0.12 and self.q_ref[k] - q > 0.05)
+
+    # ---------------------------------------------------------------- done?
+    def clear(self, s):
+        """Nothing left to climb within reach, both tips stand and the posture is that of driving."""
+        pl = self.plan
+        if pl is None or not (self.on[0] and self.on[1]):
+            return False
+        x, _ = self.along(s)
+        i0 = int((x - pl.X0) / P.H)
+        a, b = sorted((i0 - int(0.12 / P.H) * self.d, i0 + int(0.55 / P.H) * self.d))
+        ang = pl.ai[max(a, 0):b + 1]
+        dz = np.abs(np.diff(pl.zi[max(a, 0):b + 1])).max() if b > max(a, 0) else 0.0
+        return b < pl.N and a >= 0 and dz < P.H * math.tan(ROLL) and np.nanmax(np.abs(ang)) < 0.6 and abs(-s["pitch"] - pl.slope[min(i0, pl.N - 1)]) < 0.25

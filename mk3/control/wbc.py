@@ -125,17 +125,21 @@ def nnls(H, g, n, x, P):
 
 
 @njit(cache=True)
-def distribute(alpha, mu_w, ft, fz, my, tips, w, reg, f0, Iw_R, at):
+def distribute(alpha, alpha2, mu_w, ft, fz, my, tips, w, reg, f0, Iw_R, at):
     """Contact forces for the wanted net force (ft along the ground tangent, fz normal to it, N) and pitch moment my on
-    the body (N m, nose down positive) at the axle. tips: per arm x, z of the tip's centre from the axle, angle of the
-    ground under it, friction it may use along its rolling direction (0: rolls), 1 if it stands. Returns f[6] =
-    wheel cone edges (forward, backward), then per tip its normal force and its forward-push edge."""
+    the body (N m, nose down positive) at the axle. alpha2: a second place where the tyres touch, or nan. tips: per arm x, z of the tip's centre from the axle, angle of the
+    ground under it, friction it may use along its rolling direction (0: rolls), 1 if it stands. Returns f[8] = wheel cone
+    edges (forward, backward), then per tip its normal force and its forward-push edge, then the second wheel contact."""
     ca, sa = math.cos(alpha), math.sin(alpha)
-    A, b = np.zeros((3, 6)), np.zeros(3)
-    F = np.zeros((2, 6))
+    A, b = np.zeros((3, 8)), np.zeros(3)
+    F = np.zeros((2, 8))
     F[0, 0], F[1, 0], F[0, 1], F[1, 1] = -sa + mu_w * ca, ca + mu_w * sa, -sa - mu_w * ca, ca - mu_w * sa
-    mom = np.zeros(6)
+    mom = np.zeros(8)
     mom[0], mom[1] = -R * mu_w, R * mu_w
+    if not math.isnan(alpha2):
+        c2, s2 = math.cos(alpha2), math.sin(alpha2)
+        F[0, 6], F[1, 6], F[0, 7], F[1, 7] = -s2 + mu_w * c2, c2 + mu_w * s2, -s2 - mu_w * c2, c2 - mu_w * s2
+        mom[6], mom[7] = -R * mu_w, R * mu_w
     for k in range(2):
         x, z, be, mu, on = tips[k]
         if on < 0.5:
@@ -148,21 +152,21 @@ def distribute(alpha, mu_w, ft, fz, my, tips, w, reg, f0, Iw_R, at):
             gx, gz = -sb + e * mu * cb, cb + e * mu * sb
             F[0, 2 + 2 * k + e], F[1, 2 + 2 * k + e] = gx, gz
             mom[2 + 2 * k + e] = zc * gx - xc * gz
-    for i in range(6):
+    for i in range(8):
         A[0, i] = w[0] * (ca * F[0, i] + sa * F[1, i])
         A[1, i] = w[1] * (-sa * F[0, i] + ca * F[1, i])
         A[2, i] = w[2] * mom[i]
     b[0], b[1], b[2] = w[0] * ft, w[1] * fz, w[2] * (my + Iw_R * at)
-    H, g = np.zeros((6, 6)), np.zeros(6)
-    for i in range(6):
-        for j in range(6):
+    H, g = np.zeros((8, 8)), np.zeros(8)
+    for i in range(8):
+        for j in range(8):
             H[i, j] = A[0, i] * A[0, j] + A[1, i] * A[1, j] + A[2, i] * A[2, j]
         H[i, i] += reg[i] ** 2
         g[i] = A[0, i] * b[0] + A[1, i] * b[1] + A[2, i] * b[2] + reg[i] ** 2 * f0[i]
         if F[0, i] == 0.0 and F[1, i] == 0.0:
             g[i] = -1.0
-    x, P = np.zeros(6), np.zeros(6, np.bool_)
-    nnls(H, g, 6, x, P)
+    x, P = np.zeros(8), np.zeros(8, np.bool_)
+    nnls(H, g, 8, x, P)
     return x, F
 
 
@@ -186,7 +190,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -195,6 +199,7 @@ class Ref:
         self.tip_alpha = [0.0, 0.0]       # angle of the ground under each tip
         self.pull = 0.0                   # friction the front tip may use to pull (its clutch locks; only while it is planted)
         self.ride = [None, None]          # arm angle at which a standing arm would carry the planned posture
+        self.alpha2 = math.nan            # second place where the tyres touch (the notch between two treads)
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
 
@@ -206,7 +211,7 @@ class Params:
     n0 = 14.0                             # preload of a standing tip (N)
     mu_t = 0.60                           # friction of the tips the controller counts on
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
-    reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10])    # regularisation of wheel, tip and tip-push forces
+    reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
     d_arm = 3.0
     k_ride, d_ride = 700.0, 18.0          # arm stiffness about the planned posture while climbing
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
@@ -224,7 +229,7 @@ class WBC:
     def reset(self):
         self.ex = self.ith = 0.0
         self.mu, self.mu_top = self.MU0, 0.95
-        self.f = np.zeros(6)
+        self.f = np.zeros(8)
         self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
         self.ft = 0.0
         self.t_slip = 0.0
@@ -233,7 +238,7 @@ class WBC:
     def friction(self, s, vt, dt):
         """Load share of each wheel (side slope, turning) and the friction estimate: what a tyre carried per newton of its
         own load when it broke away; creeps up again afterwards."""
-        nw = max(self.f[0] + self.f[1], 20.0)
+        nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
         left = clamp(0.5 - self.H_COM / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
         self.load = (left * nw, (1 - left) * nw)
         slipping, busy = False, 0.0
@@ -292,11 +297,11 @@ class WBC:
         n0 = p.n0 if r.n0 is None else r.n0
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load)
-        f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0])
+        f0 = np.array([0.0, 0.0, min(n0 + 0.8 * abs(self.ft * math.sin(s["roll"])), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
         w = p.w * np.array([1.0, 1.0, r.w_th])
-        f, F = distribute(r.alpha, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, p.reg, f0, b.Iw / R, at)
+        f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, p.reg, f0, b.Iw / R, at)
         self.f = f
-        self.ft = self.mu * (f[0] - f[1])
+        self.ft = self.mu * (f[0] - f[1] + f[6] - f[7])
         Tw = R * self.ft + b.Iw / R * at
         ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
         Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw

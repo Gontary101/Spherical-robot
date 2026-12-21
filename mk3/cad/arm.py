@@ -144,9 +144,9 @@ def tip_housing():
     s = s.fuse(extrude_xz([(a, -HW), (a, HW), (L - 44, 16), (L - 30, 16), (L - 30, -16), (L - 44, -16)], 30.0, Y1))             # flush with the tube
     rim = [(22 * math.cos(math.radians(t)), 22 * math.sin(math.radians(t))) for t in range(-100, 101, 4)]
     web = hull2d([(L - 44, -16), (L - 44, 16)] + [(L + x, z) for x, z in rim])                                  # tangent to the bearing housing
-    side = [(L - 45, 32.5), (L - 45, YM + 6), (L - 19, bot + 5), (L - 19, bot), (L + 1, bot), (L + 1, top), (L - 19, top), (L - 25, 32.5)]
+    side = [(L - 45, 32.5), (L - 45, YM + 6), (L - 20, bot), (L + 1, bot), (L + 1, top), (L - 19, top), (L - 25, 32.5)]
     s = s.fuse(extrude_xz(web, bot - 1, 40).intersect(cq.Workplane("XY").polyline(side).close().extrude(30, both=True).val()))
-    s = s.fuse(turn([(0, bot), (21, bot), (22, bot + 1), (22, top - 1), (21, top), (0, top)]))
+    s = s.fuse(cyl(22.0, (L, bot, 0), (L, top, 0)))
     s = s.cut(cyl(R_KEEP, (0, -30, 0), (0, 35.0, 0))).cut(wheel_clear())
     s = s.cut(cyl(17.5, (L, bot - 1, 0), (L, top + 1, 0)))
     x0, x1 = a + 5, L - 50                                                                                      # weight relief

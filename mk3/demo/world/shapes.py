@@ -49,6 +49,12 @@ def dense(m, d):
     return np.asarray(v), np.asarray(f)
 
 
+def thin_out(p, d=0.0045):
+    """One point per cell; the extreme points of the cloud stay."""
+    _, i = np.unique(np.floor(p / d).astype(np.int64), axis=0, return_index=True)
+    return p[np.unique(np.concatenate([i, p.argmin(0), p.argmax(0)]))]
+
+
 def obb(p):
     try:
         T, e = trimesh.bounds.oriented_bounds(p, ordered=False)
@@ -68,7 +74,7 @@ def obb(p):
     return T, np.maximum(e, 8e-4)
 
 
-def excess(T, e, tree, d=0.008):
+def excess(T, e, tree, d=0.008, where=False):
     q = []
     for ax in range(3):
         a, b = [k for k in range(3) if k != ax]
@@ -79,7 +85,8 @@ def excess(T, e, tree, d=0.008):
             P[:, ax], P[:, a], P[:, b] = s * e[ax], A.ravel(), B.ravel()
             q.append(P)
     q = np.concatenate(q) @ T[:3, :3].T + T[:3, 3]
-    return float(tree.query(q)[0].max())
+    r = tree.query(q)[0]
+    return (float(r.max()), q[int(np.argmax(r))]) if where else float(r.max())
 
 
 def fit(kind, v, f):
@@ -93,12 +100,15 @@ def fit(kind, v, f):
         pv, pf, depth = todo.pop()
         dv, df = dense(trimesh.Trimesh(pv, pf, process=False), max(d, 0.006))
         T, e = obb(dv)
-        ex = excess(T, e, cKDTree(solid(T, e, dv, THIN.get(kind, 0)))) - d * 0.5
+        ex, at = excess(T, e, cKDTree(solid(T, e, thin_out(dv), THIN.get(kind, 0))), where=True)
+        ex -= d * 0.5
         if ex <= tol or depth > 6 or e.max() < 0.03:
-            done.append((T, e, dv))
+            done.append((T, e, thin_out(dv)))
             continue
         ax = int(np.argmax(e))
-        t = (dv[df].mean(1) - T[:3, 3]) @ T[:3, ax]
+        w = float((at - T[:3, 3]) @ T[:3, ax])                                # cut beside the place where the box stands off most
+        w = float(np.clip(w - math.copysign(2.0 * ex, w), -0.40 * e[ax], 0.40 * e[ax]))
+        t = (dv[df].mean(1) - T[:3, 3]) @ T[:3, ax] - w
         for s in (t < 0, t >= 0):
             if s.any():
                 u, inv = np.unique(df[s], return_inverse=True)
@@ -142,7 +152,7 @@ def fit(kind, v, f):
     inside = np.zeros(len(X), bool)
     for t, c, h, q, _ in out:
         R = trimesh.transformations.quaternion_matrix(q)[:3, :3]
-        inside |= (np.abs((X - c) @ R) <= np.array(h) + 1e-3).all(1)
+        inside |= (np.abs((X - c) @ R) <= np.array(h) + 1.5e-3).all(1)
     tree = cKDTree(X)
     tree = cKDTree(np.vstack([solid(*b, p, THIN.get(kind, 0)) for p, b in zip(P, B) if p is not None]))
     ex = max(excess(b[0], b[1], tree) for p, b in zip(P, B) if p is not None)
