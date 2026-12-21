@@ -22,6 +22,7 @@ class Ride:
     KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
     NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
+    TIP, K_TIP = math.radians(8), 250.0    # lean from which the loaded wheel brakes, N m per rad beyond it
     XS = np.arange(-0.10, 1.70, 0.04)
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
@@ -35,7 +36,7 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.side_slope, self.air, self.lim = 0.0, (False, False), 9.0
+        self.side_slope, self.lim = 0.0, 9.0
 
     def look(self, s, height, v):
         """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
@@ -81,11 +82,17 @@ class Ride:
             self.side = g
         elif self.acc * self.side < 1.0:                       # touchdown
             self.t_up = 0.0
-        self.air = (self.acc < -3.0, self.acc > 3.0)                             # left, right wheel off the ground
         self.down = self.t_up > 0.02 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
+
+    def brake(self, s):
+        """Torque (N m, > 0: right wheel) with which the wheel leaned on brakes while the robot goes over: from TIP on, counted with the rate."""
+        x = s["roll"] + 0.15 * self.rate
+        if abs(x) < self.TIP or x * s["roll"] < 0 or abs(s["v"]) < 0.15:
+            return 0.0
+        return math.copysign(min(self.K_TIP * (abs(x) - self.TIP) + 3.0, 40.0), x)
 
     def limit(self):
         return self.lim

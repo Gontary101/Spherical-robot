@@ -302,7 +302,7 @@ def fea_cases():
     out.append(dict(name="snout LC6 axial", shape=sn, mat="al7075", fixed=lambda x, y, z: (y < I.PL_OUT + 0.01) & (r(x, z) > 46),
                     loads=[(lambda x, y, z: (abs(y - W.Y_SH) < 0.05) & (r(x, z) < 27.6), (0, -F_FALL, 0))], h=4.0, skip=near))
     out.append(dict(name="drive shaft LC4", shape=A["shaft_L"], mat="al7075", fixed=lambda x, y, z: y < W.Y_OUT + 0.01,
-                    loads=[(lambda x, y, z: (abs(y - W.Y_HUB) < 0.05) & (r(x, z) > 36), ("torque", (0, 0, 0), (0, 1, 0), T_PEAK * 1e3))], h=3.5,
+                    loads=[(lambda x, y, z: (abs(y - W.Y_HUB - W.T_AL) < 0.05) & (r(x, z) > 36.5), ("torque", (0, 0, 0), (0, 1, 0), T_PEAK * 1e3))], h=3.5,
                     skip=lambda x, y, z: (y < W.Y_OUT + 0.6) | (r(x, z) > 35.9)))
 
     # disc, star and hub with the strap forces that wheel_fe.py finds; contact in the direction of a strap (3 deg)
@@ -318,8 +318,8 @@ def fea_cases():
             ld = []
             for k, e in enumerate(o["ends"][i] * f):
                 a = W.PHASE + 36.0 * k
-                foot = lambda x, yy, z, a=a: (r(x, z) > W.R_IN - .1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
-                ld += [(foot, vec(e[0], e[1], e[2], a)), (foot, ("torque", (W.P3(W.R_IN + 5, a, W.Y_FL - (W.T_AL + W.T_DISC / 2 if i == 0 else W.T_AL / 2))).toTuple(), unit(W.P3(1.0, a + 90.0, 0)).toTuple(), e[3]))]
+                band = lambda r0, r1, a=a: lambda x, yy, z: (r(x, z) > r0) & (r(x, z) < r1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
+                ld += [(band(W.R_IN - .1, 999.0), vec(e[0], 0.0, e[2], a)), (band(W.R_IN - .1, W.R_IN + 1.0), (0.0, e[1] + e[3] / 10.5, 0.0)), (band(W.R_DISC - 1.6, 999.0), (0.0, -e[3] / 10.5, 0.0))]
             out.append(dict(name=f"{part[:4]} {name}", shape=A[part], mat="al7075", fixed=(lambda x, yy, z: r(x, z) < 55.0) if i == 0 else (lambda x, yy, z: r(x, z) < 45.0), loads=ld, h=5.0,
                             skip=lambda x, yy, z: (r(x, z) < 57.0) | (r(x, z) > W.R_IN - 1.0), sf=need))
             Q.append(sum(np.array(vec(e[0], 0.0, e[2], W.PHASE + 36.0 * k)) for k, e in enumerate(o["ends"][i] * f)))

@@ -209,9 +209,10 @@ def profile():
     top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
     foot = beta(RS, Y_FL + 2)
     at = lambda b: np.interp(b, (top, top + 9.0, foot - 5.0, foot - 1.0), (T_LIP, T_S2, T_S2, T_SK))
-    skin = poly(arc(RS, foot, top), [(q[0] * k, q[1] * k) for b in (*np_lin(top, top + 9.0, 7), *np_lin(top + 12.0, foot - 5.0, 5), foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
-    lip = poly(arc(RS, 28.5, top, 4), arc(RS - T_LIP, top, 28.5, 4))
-    return shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin, lip])
+    skin = poly(arc(RS, foot, 28.5, 16), [(q[0] * k, q[1] * k) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 12.0, foot - 5.0, 5), foot - 1.0, foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
+    out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin])
+    assert out.geom_type == "Polygon"
+    return out
 
 
 T_PAD = 0.7                            # base of the side pads
@@ -408,7 +409,7 @@ def crown_pad():
         q = q.intersect(wedge) if i in (-5, -4, 3, 4) else q
         if q.Volume() > 1:
             blocks.append(q)
-    return solid(core.fuse(sec(band, -HALF + e, HALF - e), *blocks).clean())
+    return max(core.fuse(sec(band, -HALF + e, HALF - e), *blocks).clean().Solids(), key=lambda q: q.Volume())        # without the crumb of a strut at the seam
 
 
 def crown_block(layer, arc_deg=3.06, skew=4.5, draft=6.0, ch=1.0):
@@ -435,6 +436,7 @@ def shapes():
     G = {f.__name__: f() for f in (shell, disc, star, web, edge_ring, cap, plug, white_ring, side_pad, crown_pad)}
     for n in ("side_pad", "crown_pad"):
         G[n + "_m"] = G[n].mirror("XY")
+    assert all(len(q.Solids()) == 1 for q in G.values()), [n for n, q in G.items() if len(q.Solids()) != 1]
     base = math.radians(36) * T_PAD * RO * (RO * math.cos(math.radians(B_RING)) - Y_STEP) * 0.98
     G["m_side"] = TPU * (base + (G["side_pad"].Volume() - base) * (0.26 + 0.74 * 0.10))                      # blocks: 0.9 mm walls, 1 mm top, 10 % inside
     tops = 8 * 36.0 * math.radians(3.06) * 294.5 * 5.6

@@ -1,24 +1,68 @@
-"""Falls: drop the stowed robot in random orientations from 0.3 m, let it settle, then let it get up by itself."""
-import math, os, sys, multiprocessing as mp
+"""Falls: drop the stowed robot in a random orientation from 0.3 m. Motors off: does the shape alone bring it upright, and when?
+Motors on: when is it upright and still? "Upright" is a lean under 5 deg that lasts to the end of the 20 s.
+
+    python mk3/bench/righting.py [--n 100] [--procs 2]     # writes mk3/out/score_righting.json
+"""
+import json
+import math
+import multiprocessing as mp
+import os
+import sys
+
 import numpy as np
-H=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[os.path.join(H,'..'),os.path.join(H,'../sim'),os.path.join(H,'../control')]
-import model as M, recover as RC
+
+H = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [os.path.join(H, ".."), os.path.join(H, "..", "sim"), os.path.join(H, "..", "control")]
+import model as M  # noqa: E402
+import recover as RC  # noqa: E402
+
+DT, T_END = 0.002, 20.0
+
+
 def go(a):
-    seed,mu,passive=a; rng=np.random.default_rng(seed); r=M.Robot(M.build_xml(pos=(0,0,0.597),mu=mu))
-    q=rng.normal(size=4); r.d.qpos[3:7]=q/np.linalg.norm(q); r.d.qvel[:2]=rng.uniform(-1,1,2)
-    g=RC.GetUp(); t=None
-    for k in range(5000 if passive else 7500):
-        s=r.state()
-        if passive or k<250: r.apply(np.zeros(4))
+    """-> time (s) at which it was upright, or None; final lean and swing (deg)."""
+    seed, mu, passive = a
+    rng = np.random.default_rng(seed)
+    r = M.Robot(M.build_xml(pos=(0, 0, 0.597), mu=mu))
+    q = rng.normal(size=4)
+    r.d.qpos[3:7] = q / np.linalg.norm(q)
+    r.d.qvel[:2] = rng.uniform(-1, 1, 2)
+    g, last = RC.GetUp(), 0.0
+    for k in range(int(T_END / DT)):
+        s = r.state()
+        if abs(math.degrees(s["lean"])) >= 5.0:
+            last = k * DT
+        if passive or k < 250:
+            r.apply(np.zeros(4))
+            if passive and k * DT > last + 5.0 and np.linalg.norm(r.d.qvel[:6]) < 0.02:                    # at rest: nothing more will happen
+                break
         else:
-            T,ok=g.step(s,.002); r.apply(T)
-            if ok: t=k*.002; break
+            T, ok = g.step(s, DT)
+            r.apply(T)
+            if ok:
+                last = k * DT
+                break
         r.step()
-    s=r.state(); return math.degrees(s['lean']),math.degrees(s['swing']),t
-if __name__=="__main__":
-    with mp.Pool(4) as p:
-        X=p.map(go,[(s,.9,True) for s in range(100)])
-        print(f"motors off: {sum(abs(x[0])<5 for x in X)}/100 back on both tyres in 10 s; others lean", [round(x[0]) for x in X if abs(x[0])>=5])
-        for mu in (.9,.4):
-            X=p.map(go,[(s,mu,False) for s in range(100)]); t=[x[2] for x in X if x[2] is not None]
-            print(f"motors on, mu {mu}: upright and still {len(t)}/100, time from drop: median {np.median(t):.1f} s, max {max(t):.1f} s; failed (lean, swing)", [(round(x[0]),round(x[1])) for x in X if x[2] is None])
+    s = r.state()
+    lean = math.degrees(s["lean"])
+    return (last if abs(lean) < 5.0 and (passive or k * DT < T_END - DT) else None), round(lean), round(math.degrees(s["swing"]))
+
+
+def main():
+    opt = lambda n, d: int(sys.argv[sys.argv.index(n) + 1]) if n in sys.argv else d
+    n, out = opt("--n", 100), {}
+    with mp.Pool(opt("--procs", 2)) as p:
+        for name, mu, passive in (("motors off, mu 0.9", .9, True), ("motors off, mu 0.4", .4, True), ("motors on, mu 0.9", .9, False), ("motors on, mu 0.4", .4, False)):
+            X = p.map(go, [(s, mu, passive) for s in range(n)], chunksize=4)
+            t = sorted(x[0] for x in X if x[0] is not None)
+            print(f"{name}: upright {len(t)}/{n}; time median {np.median(t):.1f} s, 95 % {t[int(.95 * (len(t) - 1))]:.1f} s, longest {t[-1]:.1f} s"
+                  + ("" if len(t) == n else f"; not upright (seed, lean, swing): {[(i, *x[1:]) for i, x in enumerate(X) if x[0] is None]}"), flush=True)
+            if passive:
+                out["righting"] = min(out.get("righting", 100.0), 100.0 * len(t) / n)
+                out["righting_longest_s"] = max(out.get("righting_longest_s", 0), round(t[-1], 1))
+    if n >= 100:
+        json.dump(out, open(os.path.join(H, "..", "out", "score_righting.json"), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

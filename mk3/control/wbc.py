@@ -302,7 +302,8 @@ class WBC:
         self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
         self.ft = 0.0
         self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
-        self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], (False, False)
+        self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], [False, False]
+        self.roll_acc, self.tip_brake = 0.0, 0.0
         self.hovering = False
 
     def friction(self, s, vt, dt, frozen=False):
@@ -311,9 +312,12 @@ class WBC:
         reaches the ground (a wheel that hops over a dent does neither). Then friction is what the tyre carried per newton
         of its load. Without a slip the estimate rises quickly while a tyre works near it, slowly otherwise."""
         nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
-        left = clamp(0.5 - (R - self.b.zc) / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G), 0.04, 0.96)
-        if self.air[0] != self.air[1]:                         # rocking: one tyre carries
-            left = 0.03 if self.air[0] else 0.97
+        # roll balance about the ground: what the lean, the turn and the roll acceleration (gyro) leave to each tyre
+        h = R - self.b.zc
+        left = 0.5 - h / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G)
+        left += self.b.M * (0.034 + h * h) * self.roll_acc / (2 * HO * nw)
+        self.air = [left < 0.02, left > 0.98]
+        left = clamp(left, 0.04, 0.96)
         self.load = (left * nw, (1 - left) * nw)
         slipping, busy, mu0, use = False, 0.0, self.mu, [0.0, 0.0]
         for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
@@ -405,17 +409,19 @@ class WBC:
         Tw = R * self.ft + b.Iw / R * at
         ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
         Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw
-        # turning takes what friction the drive leaves on each tyre; what one of them cannot carry goes to the other
+        # each tyre gives what its load allows; where one of them cannot, the other one serves the drive and the turn as a compromise
+        # (standing, the drive counts more: it holds the robot on a slope)
         cap = [max(0.95 * self.mu * n * R, 1.0) for n in self.load]
-        room = min(cap[0] + Tw / 2 if Td > 0 else cap[0] - Tw / 2, cap[1] - Tw / 2 if Td > 0 else cap[1] + Tw / 2)
-        # (turning on the spot across a slope the uphill tyre may scrub: the other one holds the robot)
-        room = max(room, 1.5) + (0.35 * max(cap) * clamp(1 - abs(vt) / 0.5, 0.0, 1.0) if abs(r.w) > 0.02 else 0.0)
-        Td = clamp(Td, -2 * room, 2 * room)
+        wy = 1.0 if abs(vt) > 0.4 else 0.35
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
-        for i in (0, 1):
-            over = Tw / 2 - clamp(Tw / 2, -cap[i], cap[i])
-            tau[i] -= over
-            tau[1 - i] += over
+        i = 0 if abs(tau[0]) - cap[0] > abs(tau[1]) - cap[1] else 1
+        if abs(tau[i]) > cap[i]:
+            j, sg = 1 - i, 1.0 if i == 0 else -1.0
+            tau[i] = clamp(tau[i], -cap[i], cap[i])
+            tau[j] = clamp((Tw - tau[i] + wy * (sg * Td + tau[i])) / (1 + wy), -cap[j], cap[j])
+        if self.tip_brake:                                    # leaning far onto one crown: that wheel brakes, which turns the support under it
+            i = 1 if self.tip_brake > 0 else 0
+            tau[i] = clamp(-math.copysign(abs(self.tip_brake), vt), -cap[i], cap[i])
         self.tw = tau[:2]
         lim = p.v_slip + 0.15 * abs(vt)
         for i in (0, 1):                                      # traction control: a wheel that runs away from the ground is caught
@@ -471,14 +477,14 @@ class Drive:
 
     def __init__(self, wbc):
         self.c = wbc
-        self.a_lat = 0.65 * G * HO / (R - wbc.b.zc)            # 65 % of what lifts the inner wheel
+        self.lean = HO / (R - wbc.b.zc)                       # tangent of the lean at which it tips over a crown
         self.reset()
 
     def reset(self, s=None):
         self.v = s["v"] if s else 0.0
         self.a = self.w = 0.0
         self.yaw = s["yaw"] if s else None
-        self.anchor = None
+        self.anchor, self.roll = None, 0.0
         self.slope = -s["pitch"] / 0.85 if s and min(s["qF"], s["qR"]) > 2.6 else 0.0
         self.q_hover = q_for_height(-R + TR + 0.018)
 
@@ -487,11 +493,13 @@ class Drive:
         mu = 0.85 * self.c.mu
         return mu * G / (1 + 0.6 * mu)
 
-    def limits(self):
-        a = self.grip()
-        w = min(6.0, 9.0 * self.c.mu)
-        lat = min(self.a_lat, 0.7 * self.c.mu * G)
-        return a, w, lat
+    def limits(self, turn=0.0):
+        """Acceleration, turn rate, sideways acceleration allowed now. The last one is 65 % of what would lift the inner wheel from the lean
+        the robot will have in 0.25 s; turn: direction (0: the worse one)."""
+        x = math.tan(clamp(self.roll, -1.0, 1.0))             # > 0: leans to the right, where a left turn pushes it too
+        x = abs(x) if turn == 0 else x * turn
+        lat = 0.65 * G * clamp(self.lean - max(x, 0.0), 0.05, 1.0)
+        return self.grip(), min(6.0, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
 
     def slope_from_tips(self, s, dt, ground=(True, True)):
         """Slope under the robot from its own legs: the line through the points where the tips touch."""
@@ -522,7 +530,9 @@ class Drive:
         """References for WBC.step. hold: stand still here."""
         if hold:
             v_cmd = w_cmd = 0.0
-        ag, w_max, lat = self.limits()
+        a = min(dt / 0.05, 1.0)
+        self.roll += a * (s["roll"] + 0.25 * s["roll_rate"] - self.roll)
+        ag, w_max, lat = self.limits(math.copysign(1.0, w_cmd))
         v_cmd = clamp(v_cmd, -V_TOP, V_TOP)
         # tight turns only at speeds that keep all four contacts down, whichever is asked first
         w_lim = min(w_max, lat / max(abs(self.v), 0.05))

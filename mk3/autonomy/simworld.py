@@ -125,7 +125,8 @@ class Sim:
         self.odo = Odometry(w.faults["odom"], np.random.default_rng(w.seed + 31), *self.s["pos"], self.s["yaw"])
         self.loc_err = np.zeros(3)                                 # localisation in the prior map: OU, 3 cm / 0.3 deg (as Mk2)
         self.hits = []
-        self.pen = dict(ground=0.0, contact=0.0)                   # deepest penetration of any robot contact, m
+        self.pen = np.zeros(3)                                     # deepest penetration of tyres (beyond their compression), tips, body; m
+        self.leans, self.t_lean, self.leaning = 0, 0.0, False      # over 25 deg: how often, and seconds until it drives upright again
         self.path_len, self.vmax, self.max_tilt = 0.0, 0.0, 0.0
         self.tnoise = np.ones(4)
         self.height = None
@@ -186,6 +187,13 @@ class Sim:
         f = abs(s["lean"]) > 0.6 or abs(s["swing"]) > 1.25         # the low level calls that fallen too
         self.falls += f and not self.fallen
         self.fallen = f
+        if not self.leaning and abs(s["lean"]) > math.radians(25):
+            self.leaning, self.leans = True, self.leans + 1
+        elif self.leaning and abs(s["lean"]) < math.radians(10) and self.ll.mode in ("drive", "climb"):
+            self.leaning = False
+        self.t_lean += DT * self.leaning
+        if self.physics:
+            self.pen = np.maximum(self.pen, self.r.depth())
 
     def _contacts(self):
         d = self.r.d
@@ -194,13 +202,6 @@ class Sim:
             return False
         g = d.contact.geom[:n]
         k = self.kind[g]
-        ds = d.contact.dist[:n]
-        ob = (k == 1).any(1) | (k == 2).any(1)
-        rb = (k == 3).any(1)
-        if (rb & ~ob).any():
-            self.pen["ground"] = max(self.pen["ground"], -float(ds[rb & ~ob].min()))
-        if (rb & ob).any():
-            self.pen["contact"] = max(self.pen["contact"], -float(ds[rb & ob].min()))
         hit = ((k[:, 0] == 3) & ((k[:, 1] == 1) | (k[:, 1] == 2))) | ((k[:, 1] == 3) & ((k[:, 0] == 1) | (k[:, 0] == 2)))
         if not hit.any():
             return False
@@ -306,9 +307,14 @@ class KinSim(Sim):
         r, wd, dt = self.r, self.w, 0.02
         d = r.d
         v = 0.0 if hold else v
+        ride = self.ll.ride
         for i in range(int(round(T / dt))):
             self._peds(0.02)
             s = self.s
+            if self.height is not None:                            # the low level's own speed limit for bumps, from the map it gets
+                ride.k = 0
+                ride.look(self.est_state(), self.height, v if abs(v) > 0.01 else self.v)
+                v = float(np.clip(v, -ride.limit(), ride.limit()))
             am = 0.6 * 9.81 * wd.mu
             ad = float(np.clip((v - self.v) / 0.12, -min(5.0, am), min(5.0, am)))
             self.a += float(np.clip(ad - self.a, -60 * dt, 60 * dt))

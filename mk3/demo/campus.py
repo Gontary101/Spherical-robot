@@ -184,7 +184,13 @@ def geoms(loose=False):
     P = L.PLANTER
     for i, (x, y) in enumerate(L.PLANTERS):
         z = L.planter_z(i)
-        box(f"planter{i}", x - P["half"], x + P["half"], y - P["half"], y + P["half"], z, z + P["h"], "corten")
+        a, w, zt = P["half"], 0.051, z + P["h"]           # box up to the soil, folded rim round it, soil banked up at the stem
+        box(f"planter{i}", x - a, x + a, y - a, y + a, z, zt - 0.062, "corten")
+        for k, v, zb in (("w", P["t"], zt - 0.064), ("l", w, zt - P["t"])):                                  # sheet walls, lip
+            for n, xa, xb, c, d in (("a", -a, -a + v, -a, a), ("b", a - v, a, -a, a), ("c", -a + v, a - v, -a, -a + v), ("d", -a + v, a - v, a - v, a)):
+                box(f"planter{i}_{k}{n}", x + xa, x + xb, y + c, y + d, zb, zt, "corten")
+        for k, r, q in ((0, 0.31, 0.050), (1, 0.20, 0.037), (2, 0.10, 0.026)):
+            cyl(f"planter{i}_s{k}", x, y, zt - 0.064, zt - q, r, "corten")
         for k, (dx, dy, dz, rr) in enumerate(((0, 0, 3.2, 1.1), (.6, .3, 2.9, .7), (-.5, .4, 3.0, .7))):
             add(f"leaf{i}_{k}", "sphere", [rr], [x + dx, y + dy, z + dz], "leaf", False)
     for i, (x, y) in enumerate(((L.HATCH["x"], L.HATCH["y"]),)):   # the repaired patch stands 5 mm proud of the old asphalt

@@ -1,13 +1,17 @@
 """
 Navigation benchmark of GYRA Mk3 in full physics: Mk2's 13 scenarios on the same seeds, and new ones (kerbs, stairs, slopes,
 rubble, crowds). Every episode goes to --out; --report turns such files into mk3/out/bench_nav.json and
-mk3/out/score_nav.json (full physics only: kinematic episodes are refused).
+mk3/out/score_nav.json. It takes full physics only, and only episodes of one and the same code (their hash).
 
-    python mk3/autonomy/bench.py --sets mk2 new --episodes 16 --procs 2
-    python mk3/autonomy/bench.py --report mk3/out/nav_*.json
+The score comes from a block of seeds that nobody has looked at before the code was frozen: seed0 7000, 32 episodes per
+scenario, 416 in all. TUNED lists the blocks that development has seen.
+
+    python mk3/autonomy/bench.py --sets mk2 --seed0 7000 --episodes 32 --procs 1 --out mk3/out/nav_final.json
+    python mk3/autonomy/bench.py --report mk3/out/nav_final.json --mk2 <Mk2's episodes on the same seeds, from rl/diagnose_nav.py>
     python mk3/autonomy/bench.py --only "maze" --kin --episodes 4            # kinematic surrogate, for tuning only
 """
 import argparse
+import hashlib
 import json
 import math
 import multiprocessing as mp
@@ -25,10 +29,25 @@ from simworld import KinSim, Sim  # noqa: E402
 from stack import LATENCY, Autonomy  # noqa: E402
 
 TICK = 0.1
+FINAL = 7000
+TUNED = {100: "episodes 0-9, kinematic model", 500: "all", 700: "all"}
 MK2 = ["clutter", "forest (thin poles)", "rooms, 1.0 m doors", "maze", "mixed", "maze, no map", "mixed, 40 % stale map", "6 pedestrians to 1.4 m/s",
        "LiDAR 60 deg blind sector", "depth camera dead", "dust: spurious returns 3 %", "LiDAR odometry lost (wheel+gyro)", "everything at once"]
 SLOPES = ["slope 8 deg", "slope 12 deg"]
 NEW = ["kerbs", "stairs", "slope 20 deg", "rubble", "crowd of 12"]
+
+
+def code_id():
+    """Hash of everything an episode depends on."""
+    H = hashlib.sha1()
+    for d in (paths.HERE, os.path.join(paths.CTL, "control"), os.path.join(paths.CTL, "sim"), paths.CTL):
+        for f in sorted(os.listdir(d)):
+            if f.endswith(".py") and (d != paths.CTL or f == "spec.py") and f not in ("bench.py", "test_mission.py"):
+                H.update(f.encode() + open(os.path.join(d, f), "rb").read())
+    return H.hexdigest()[:10]
+
+
+CODE = code_id()
 
 
 def make_run(scenario, ep, seed0, kin=False, trace=False, prior=True):
@@ -60,10 +79,10 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "success"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, code=CODE, physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
-               lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, pen_mm=round(1000 * max(sim.pen.values()), 1), wall=round(time.time() - t_wall, 1),
+               lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
                ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in au.ms.items()}, log=au.log[-40:])
     if w.geo0:
         rec["spl"] = float(rec["success"]) * w.geo0 / max(sim.path_len, w.geo0)
@@ -86,20 +105,21 @@ def summary(E):
     f = [e["failure"] for e in E]
     spl = [e["spl"] for e in E if "spl" in e]
     return dict(n=len(E), success=round(len(ok) / n, 4), collisions=f.count("collision"), at_fault=sum(bool(e.get("at_fault")) for e in E), timeouts=f.count("timeout"),
-                errors=f.count("error"), falls=sum(e.get("falls", 0) for e in E), time=round(float(np.mean([e["time"] for e in ok])), 1) if ok else None,
+                errors=f.count("error"), falls=sum(e.get("falls", 0) for e in E), leans=sum(e.get("leans", 0) for e in E), t_lean=round(sum(e.get("t_lean", 0) for e in E), 1), time=round(float(np.mean([e["time"] for e in ok])), 1) if ok else None,
                 v_mean=round(float(np.mean([e["v_mean"] for e in ok])), 2) if ok else None, spl=round(float(np.mean(spl)), 3) if spl else None)
 
 
-def mk2_results():
-    """Mk2's published episodes on the same scenarios and seeds."""
+def mk2_results(final=None):
+    """Mk2's episodes on the same scenarios and seeds: the published ones, and those of the final block."""
     E = {}
-    for s0, n in ((100, "heldout"), (0, "standard")):
-        for e in json.load(open(os.path.join(paths.ROOT, "rl", "runs", "nav2", "bench", f"pipe_loco31m_{n}.json"))):
+    B = os.path.join(paths.ROOT, "rl", "runs", "nav2", "bench")
+    for s0, f in ((100, os.path.join(B, "pipe_loco31m_heldout.json")), (0, os.path.join(B, "pipe_loco31m_standard.json")), (FINAL, final)):
+        for e in json.load(open(f)) if f else []:
             E[e["scenario"], s0, e["ep"]] = e
     return E
 
 
-def report(files):
+def report(files, mk2=None):
     E = {}
     for f in files:
         for e in json.load(open(f)):
@@ -107,29 +127,32 @@ def report(files):
                 sys.exit(f"{f}: contains kinematic episodes, not reportable")
             E[e["scenario"], e["seed0"], e["ep"], e.get("prior", True)] = e
     E = list(E.values())
+    code = {e["code"] for e in E if "code" in e}
+    if len(code) > 1:
+        sys.exit(f"episodes of different code {sorted(code)}: not one benchmark")
     A = [e for e in E if e.get("prior", True)]
-    M2 = mk2_results()
+    M2 = mk2_results(mk2)
     same = [e for e in A if (e["scenario"], e["seed0"], e["ep"]) in M2]
+    final = [e for e in A if e["seed0"] == FINAL and e["scenario"] in MK2]
     pair = [(M2[e["scenario"], e["seed0"], e["ep"]], e) for e in same]
     both = [(a["time"], b["time"]) for a, b in pair if a["success"] and b["success"]]
-    R = dict(physics="full", missions=len(E),
-             mk2_set={k: summary([e for e in same if e["seed0"] == s0]) for k, s0 in (("held-out", 100), ("standard", 0))},
+    R = dict(physics="full", code=sorted(code), missions=len(E), tuned_on={str(k): v for k, v in TUNED.items()},
+             final=summary(final), blocks={str(s0): summary([e for e in A if e["seed0"] == s0 and e["scenario"] in MK2]) for s0 in sorted({e["seed0"] for e in A})},
              paired=dict(n=len(pair), mk2_success=sum(a["success"] for a, _ in pair), mk3_success=sum(b["success"] for _, b in pair),
                          only_mk2=sum(a["success"] and not b["success"] for a, b in pair), only_mk3=sum(b["success"] and not a["success"] for a, b in pair),
                          mean_time_where_both=[round(float(np.mean(x)), 2) for x in zip(*both)] if both else None),
              scenarios={s: summary([e for e in A if e["scenario"] == s]) for s in dict.fromkeys(e["scenario"] for e in A)},
              no_prior_map=summary([e for e in E if not e.get("prior", True)]),
-             pen_mm=dict(max=max((e.get("pen_mm", 0) for e in E), default=None), over_6=sum(e.get("pen_mm", 0) > 6 for e in E)),
+             pen_mm=dict(zip(("tyres", "tips", "body"), np.max([e["pen_mm"] for e in E if "pen_mm" in e], 0).tolist())) | dict(over_6=sum(max(e.get("pen_mm", [0])) > 6 for e in E)),
              ms={k: [round(float(np.mean([e["ms"][k][i] for e in E if k in e.get("ms", {})])), 1) for i in (0, 1)] for k in ("map", "terrain", "field", "local")},
              failures=[{k: e[k] for k in ("scenario", "world", "seed0", "ep", "failure", "time", "left", "falls", "lean", "hit", "error") if k in e}
                        | dict(last=[f"{q['t']} {q['state']}: {q['why']}" for q in e.get("log", [])[-4:]]) for e in E if not e["success"]],
              episodes=[{k: v for k, v in e.items() if k not in ("log", "ms")} for e in E])
     json.dump(R, open(os.path.join(paths.OUT, "bench_nav.json"), "w"), indent=1)
-    held = R["mk2_set"]["held-out"]
-    if held["n"]:
-        f = 416 / len(same)
-        json.dump(dict(nav_ok=round(100 * held["success"], 1), nav_collisions=round(f * sum(e["failure"] == "collision" for e in same), 1),
-                       nav_timeouts=round(f * sum(e["failure"] == "timeout" for e in same), 1)), open(os.path.join(paths.OUT, "score_nav.json"), "w"))
+    if final:
+        f, q = 416 / len(final), R["final"]
+        json.dump(dict(nav_ok=round(100 * q["success"], 1), nav_collisions=round(f * q["collisions"], 1), nav_timeouts=round(f * q["timeouts"], 1)),
+                  open(os.path.join(paths.OUT, "score_nav.json"), "w"))
     print(json.dumps({k: v for k, v in R.items() if k not in ("episodes", "failures")}, indent=1))
 
 
@@ -137,7 +160,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sets", nargs="+", default=["mk2"], help="mk2, slopes, new")
     ap.add_argument("--only", nargs="*", help="scenario names")
-    ap.add_argument("--seed0", nargs="+", type=int, default=[100, 0], help="100: held-out, 0: standard")
+    ap.add_argument("--seed0", nargs="+", type=int, default=[100, 0], help="block of seeds; 100, 0: Mk2's held-out and standard sets")
     ap.add_argument("--episodes", type=int, default=16)
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--procs", type=int, default=2)
@@ -145,9 +168,10 @@ def main():
     ap.add_argument("--no-prior", action="store_true", help="never give the planner a prior map")
     ap.add_argument("--out", default=None)
     ap.add_argument("--report", nargs="+", help="merge full-physics result files")
+    ap.add_argument("--mk2", help="with --report: Mk2's episodes on the final block")
     a = ap.parse_args()
     if a.report:
-        return report(a.report)
+        return report(a.report, a.mk2)
     S = a.only or sum([dict(mk2=MK2, slopes=SLOPES, new=NEW)[s] for s in a.sets], [])
     jobs = [(s, e, s0, a.kin, None, not a.no_prior) for s in S for s0 in a.seed0 for e in range(a.first, a.first + a.episodes)]
     E = []
