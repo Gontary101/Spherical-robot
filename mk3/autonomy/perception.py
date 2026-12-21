@@ -323,16 +323,18 @@ class FineMap:
         fast.kuwahara(h, out, 4)
         self.out = self.shown = (out, self.lo[0] * c, self.lo[1] * c)
 
-    def hide(self, coarse, mask, line=None):
-        """What the controller may take for ground. It climbs whatever stands in its way, so it is shown the edges the planner has
-        decided to cross (line: point, direction; 0.25 m to either side of it), while everything else that is no ground to
-        drive on (mask, on the coarse map) is replaced by the ground beside it."""
+    def hide(self, coarse, tall, edge, line=None):
+        """What the controller may take for ground. It climbs whatever stands in its way, so of the edges it is shown only those
+        that the planner has decided to cross (line: point, direction; 0.25 m to either side of it). Obstacles (tall) never:
+        in their place it sees the ground beside them. Both masks are on the coarse map."""
         p, x0, y0 = self.out
         x, y = x0 + (np.arange(self.N) + 0.5) * self.CELL, y0 + (np.arange(self.N) + 0.5) * self.CELL
         i, j = coarse.idx(x, y)
-        m = ndi.binary_dilation(mask[np.ix_(i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1))], iterations=2)
+        k = np.ix_(i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1))
+        m = ndi.binary_dilation(edge[k], iterations=2)
         if line is not None:
             m &= np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) > 0.25
+        m |= tall[k]
         if m.any() and not m.all():
             a, b = ndi.distance_transform_edt(m, return_distances=False, return_indices=True)
             p = p[a, b]

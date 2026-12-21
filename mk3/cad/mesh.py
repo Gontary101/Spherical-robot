@@ -60,7 +60,7 @@ def main(mods, cut=False):
     scene, meta, groups, n = trimesh.Scene(), {}, {}, 0
     for p in parts:
         small = p.kind == "fastener"
-        m = tri(p.shape, 0.25 if small else 0.12, 0.6 if small else 0.30)
+        m = tri(p.shape, *((0.25, 0.6) if small else (0.03, 0.06) if p.render in ("cap", "white") else (0.12, 0.30)))      # smooth where light glides over it
         key = (f"fasteners_{p.spec.get('sub')}_{p.body}_{p.render}" if small else p.name)
         groups.setdefault(key, []).append((p, m))
     for key, L in groups.items():

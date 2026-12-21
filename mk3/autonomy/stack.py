@@ -150,8 +150,6 @@ class Autonomy:
                 self._say("idle", "no goal")
             self._out(0.0, 0.0, hold=True)
             return self.cmd
-        if p.get("mode") == "drive":
-            self.local.learn(self.cmd["w"], p["v"], p["w"], p["lean"])
         self._plan_field(t)
         t3 = time.perf_counter()
         self._behave(p)
@@ -160,7 +158,7 @@ class Autonomy:
             self.line = (*self.edge["p"], *self.edge["n"])
         elif not mode_climb(p) and self.escape is None:
             self.line = None
-        self.map.fine.hide(self.map, self.terrain.tall | (self.terrain.edge > 0), self.line)
+        self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge > 0, self.line)
         t4 = time.perf_counter()
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)
@@ -340,12 +338,19 @@ class Autonomy:
     def _carried(self):
         """The low level climbs something small that was not planned as an edge (rubble): straight on or straight back, to where
         there is room."""
-        room = {sg: min(self.view.clearance(self.pos[0] + sg * r * math.cos(self.yaw), self.pos[1] + sg * r * math.sin(self.yaw), self.yaw) for r in (0.2, 0.4, 0.6)) for sg in (1, -1)}
         sg = 1 if self.cmd["v"] >= 0 else -1
-        if room[sg] < 0.02 and room[-sg] > room[sg]:
+        if self._ahead(sg) < self.TOUCH:
             sg = -sg
-        self._say("climb", "over uneven ground, " + ("forwards" if sg > 0 else "backwards"), room=round(room[sg], 2))
-        self._out(0.3 * sg, 0.0)
+        go = self._ahead(sg) >= self.TOUCH
+        self._say("climb", "over uneven ground, " + ("forwards" if sg > 0 else "backwards") if go else "no room to go on or back: standing still", room=round(self._ahead(sg), 2))
+        self._out(0.3 * sg if go else 0.0, 0.0, hold=not go)
+
+    TOUCH = 0.01                                  # m of air below which nothing moves that way while climbing (it cannot steer)
+
+    def _ahead(self, sg):
+        """Least air around the robot's outline over the next 0.35 m straight on (sg 1) or back (-1), more than it needs to stop."""
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        return min(self.view.clearance(self.pos[0] + sg * r * c, self.pos[1] + sg * r * s, self.yaw) for r in (0.05, 0.15, 0.25, 0.35))
 
     RUN_UP = 0.80                                 # from the edge to where the robot must stand square (axle)
 
@@ -404,11 +409,12 @@ class Autonomy:
             self.edge_t = self.t
             self._out(0, 0, hold=True)
             return True
-        if self.t - self.edge_t > 9.0 or (p.get("blocked") and self.t - self.edge_t > 2.0):       # back off, and go another way
+        shut = self._ahead(1) < self.TOUCH                            # an obstacle on the line: whatever was planned, not that way
+        if shut or self.t - self.edge_t > 9.0 or (p.get("blocked") and self.t - self.edge_t > 2.0):       # back off, and go another way
             self.field.blocked.append((float(e["p"][0]), float(e["p"][1]), 0.5, self.t + 60))
             self.t_far = self.t_near = -9.0
             self.edge = None
-            self.escape = dict(t=self.t, d=1.0, T=15.0, h=self.yaw + math.pi, why=f"this edge does not work ({p.get('blocked') or 'no progress'}): backing off")
+            self.escape = dict(t=self.t, d=1.0, T=15.0, h=self.yaw + math.pi, why=f"this edge does not work ({'an obstacle behind it' if shut else p.get('blocked') or 'no progress'}): backing off")
             return False
         self._say("climb", ("climbing up " if up == "up" else "stepping down ") + (f"{abs(e['h']) * 100:.0f} cm"), **info)
         w = -2.0 * hd - 1.6 * math.atan(1.5 * lat)
@@ -488,7 +494,8 @@ class Autonomy:
         h = wrap(e["h"] + (math.pi if back else 0.0))
         line = (e["p0"][0], e["p0"][1], math.cos(h), math.sin(h), -e["d"] if back else e["d"], 0.5)
         if mode_climb(p) and back:                                   # off an edge again: straight, as slowly as it was climbed
-            self._out(-0.3, 0.0)
+            go = self._ahead(-1) >= self.TOUCH
+            self._out(-0.3 if go else 0.0, 0.0, hold=not go)
             return True
         v, w = self.local.plan(self._x0(), self.view, self.field, self.movers, lim=(-0.5, 0.5, 1.5), line=line)
         self._out(v, w)

@@ -22,8 +22,8 @@ Left/right and front/rear copies: same geometry wherever possible, so one drawin
 
 Packing: the space inside the ball is used on purpose. Batteries low in the wheel bowls, electronics in the belly, payload
 on top, arms in their own slots; what sits next to each other follows the same curves, gaps are even (3 ... 6 mm between
-stationary parts), cables run in modelled channels, heat goes into the plates. No empty box, no filler part either: a volume that
-nothing useful needs becomes payload room or crush foam. `packing.py` measures it.
+stationary parts), cables run in modelled channels, heat goes into the plates. What fills a space must do a job and be worth its mass: no empty box, no
+filler, no foam to hide a gap. `packing.py` measures the filled share, for information.
 
 Budget: whole robot <= 32 kg, <= US$ 5000 in parts, centre of mass 40 mm below the axle with the arms stowed
 (>= 12 mm is the requirement: that is what makes the ball right itself).

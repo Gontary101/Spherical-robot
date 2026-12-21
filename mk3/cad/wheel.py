@@ -54,19 +54,19 @@ SPEC = {
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
-    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 ... 7 lines, enclosure 60 C", finish="as printed", price=8.6,
-                  note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in"),
+    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 ... 7 lines, enclosure 60 C", finish="as printed", price=8.0,
+                  note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 4 mm", process="waterjet", finish="deburred", price=48.0),
-    "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t: cold bending in T6 is safe)", finish="deburred", price=60.0),
+    "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
     "web": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM on its side, 4 lines of 0.4", finish="as printed", price=0.4),
     "white_ring": dict(material="PA12 filament, natural white", process="FDM, 5 per wheel", finish="as printed", price=0.7),
     "cap": dict(material="polycarbonate sheet 1.5 mm, 420 x 420, smoke or black", process="dry 3 h at 120 C, drape over the printed mould at 185 C, trim, drill 10", finish="matt", price=16.0,
                 note="mould: 4 printed quarters, shared by both wheels (US$ 10 in the price)"),
     "plug": dict(material="EPP foam 20 g/l (1.3 lb/ft3), 3 layers of 50 mm sheet", process="hot-wire cut, bonded with contact adhesive", finish="-", price=14.0,
                  source="JSP ARPRO at 20 g/l, ASTM D3575: 100 / 162 / 310 kPa at 25 / 50 / 75 %"),
-    "side_pad": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on", finish="as printed", price=3.0),
-    "crown_pad": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid", finish="as printed", price=2.8),
+    "side_pad": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on", finish="as printed", price=2.2),
+    "crown_pad": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid", finish="as printed", price=2.6),
     "circlip": dict(pn="DIN 471 circlip 50 x 2", supplier="Zoro / Wuerth", price=0.8, verified=True, source="groove 47 x 2.15; McMaster lists the ring's thrust capacity"),
     "shim": dict(pn="DIN 988 PS 50 x 62 x 0.5 (assortment 0.1 ... 0.5)", supplier="Zoro / Huyett PS-050062", price=0.6, verified=True, source="DIN 988 size table"),
     "vring": dict(pn="SKF 75 VA R (V-ring, NBR)", supplier="RS 267-3851", price=6.3, verified=True, url="https://uk.rs-online.com/web/p/seals/2673851",
@@ -377,7 +377,7 @@ def side_pad():
 
 CELL = dict(N=180, w=1.8, k=4.3, r0=276.4, r1=290.0, band=1.4)    # struts per turn, thickness, kink, core radii, band under the blocks
 E_TPU = 20.0                           # MPa at small strain (BASF Ultrafuse TPU 85A, printed flat; 27 upright)
-CROWN_F = ((0, 0), (.6, 18), (1.72, 59), (2.47, 89), (3.22, 120), (3.97, 153), (4.72, 189), (5.48, 233), (6.0, 277))        # mm, N from wheel_crown.py
+CROWN_F = ((0, 0), (.6, 18), (1.05, 33), (1.72, 58), (2.47, 87), (3.22, 118), (3.97, 150), (4.72, 186), (5.47, 229), (6.0, 272))        # mm, N from wheel_crown.py
 
 
 def crown_pad():

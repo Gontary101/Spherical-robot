@@ -135,8 +135,21 @@ def drawers():
 # ------------------------------------------------------------------------------------------------ power
 R_PH, KT = S.RS04["R_line"] / 2, S.RS04["kt"]
 CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
-LOAD_12 = {"computer (NX 16 GB at 15 W + carrier)": 21.0, "LiDAR": 6.5, "cameras": 2 * 1.9, "router, switch": 3.5, "CAN, IMU, receiver": 1.5, "light seams": 2 * 9.9 * .4, "head and tail lights": 4 * 3 * .5,
-           "contactor and relays": 7.0, "servo idle, amplifier": 1.5}
+# consumer: W on the 12 / 24 V side (the last one on the bus): all on | driving by day | standing, awake | parked. est = my estimate, to be measured on the bench
+LOADS = {
+    "Orin NX 16 GB (nvpmodel 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 10.0, 6.5, 0.8),
+    "J401 carrier, NVMe, fan (est)": (6.0, 3.5, 3.0, 0.5),
+    "Mid-360 (sampling | sampling | sampling | standby, est)": (6.5, 6.5, 6.5, 2.0),
+    "2 x D435i (30 Hz | front one, 15 Hz | front one, 6 Hz | off)": (3.8, 1.9, 1.5, 0.0),
+    "router RUT241, switch (WiFi and LTE | idle)": (3.5, 2.5, 2.5, 2.0),
+    "2 x CAN, IMU, receiver": (1.5, 1.5, 1.5, 0.6),
+    "light seams (40 % | 10 % by day | breathing 5 % | off)": (7.9, 2.0, 1.0, 0.0),
+    "head and tail lights (50 % | off by day)": (6.0, 0.0, 0.0, 0.0),
+    "contactor coil and relays (hold at 45 % PWM after 0.2 s, 1/5 of 7 W, est)": (7.0, 1.9, 1.9, 0.0),
+    "mast servo, amplifier (powered | servo torque off, amplifier shut down)": (1.5, 0.4, 0.4, 0.0),
+    "4 actuators, electronics (est; parked: contactor open)": (12.0, 12.0, 12.0, 0.0),
+}
+EFF = 0.90                                                         # converters
 
 
 def copper(T):
@@ -145,9 +158,8 @@ def copper(T):
 
 
 def power():
-    p12 = sum(LOAD_12.values()) / .90
-    act = 4 * 3.0                                                  # electronics of four actuators
-    idle = p12 + act
+    L = list(LOADS.values())
+    full, idle, stand, park = (sum(q[k] for q in L[:-1]) / EFF + L[-1][k] for k in range(4))
     W = {}
     for v in (1.0, 1.5, 2.0):
         Froll = 0.025 * M_R * G + .5 * 1.2 * .6 * .29 * v ** 2     # treaded rubber on asphalt, air
@@ -156,11 +168,15 @@ def power():
         W[v] = idle + 2 * (T * w + copper(T))
     use = CAP_WH * .92
     print(f"battery {CAP_WH:.0f} Wh (2 x 13S3P 5 Ah), usable {use:.0f} Wh")
-    print("12 V and 24 V loads: " + ", ".join(f"{k} {v:.1f}" for k, v in LOAD_12.items()) + f" -> {p12:.0f} W from the bus")
-    print(f"idle {idle:.0f} W ({use / idle:.0f} h)")
+    print(f"{'consumer, W':92s}{'all on':>8s}{'driving':>8s}{'awake':>8s}{'parked':>8s}")
+    for k, q in LOADS.items():
+        print(f"{k:92s}" + "".join(f"{v:8.1f}" for v in q))
+    print(f"{'from the bus (converters 90 %)':92s}" + "".join(f"{v:8.1f}" for v in (full, idle, stand, park)))
+    print(f"standing awake {use / stand:.0f} h, parked {use / park / 24:.1f} days")
     for v, p in W.items():
         print(f"cruising {v} m/s: {p:.0f} W, {use / p:.1f} h, {use / p * v * 3.6:.0f} km")
     # stairs
+    idle = full                                                    # everything on while climbing
     hold = 2 * copper(60) + 2 * copper(40) + 2 * 40 * .5 + 33
     pk = 2 * copper(120) + 2 * copper(80) + 2 * 120 * 1.0 + idle
     print(f"stairs: average {hold + idle:.0f} W, one floor of 18 steps in 80 s: {(hold + idle) * 80 / 3600:.0f} Wh, {use / ((hold + idle) * 80 / 3600):.0f} floors; peak {pk:.0f} W (2 x 120 N m, 2 x 80 N m)")

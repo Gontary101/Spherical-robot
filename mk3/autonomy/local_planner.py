@@ -78,8 +78,6 @@ class LocalPlanner:
         self.U = np.zeros((T, 2))
         self.last = np.zeros(2)
         self.v_max = Caps.v_max
-        self.resp = np.array([1.0, 0.95, 0.85, 0.75, 1.6])           # see learn()
-        self.held, self.rock = 0.0, 0.0
         vs, ws = np.array([-0.8, -0.35, 0.0, 0.35, 0.7, 1.2, 1.7, 2.2]), np.array([-2.0, -1.2, -0.6, -0.25, 0.0, 0.25, 0.6, 1.2, 2.0])
         V, W = [a.ravel() for a in np.meshgrid(vs, ws)]
         A = np.empty((len(V), T, 2))                                # constant arcs
@@ -93,19 +91,6 @@ class LocalPlanner:
 
     def reset(self):
         self.U[:] = 0
-
-    def learn(self, cmd_w, v, w, lean, dt=0.1):
-        """How the robot answers on this ground: on uneven ground it often stands on one wheel, turns less than it is told to, and
-        the faster the less; and it takes less sideways acceleration the more it rocks."""
-        self.held = self.held + dt if abs(cmd_w) > 0.4 and cmd_w * self.last[1] > 0 else 0.0
-        if self.held > 0.45:
-            r = min(max(w / cmd_w, 0.0), 1.1)
-            q = min(abs(v) / 0.3, 3.0)
-            for i in range(4):
-                a = max(0.0, 1.0 - abs(q - i))
-                self.resp[i] = max(self.resp[i] + 0.06 * a * (min(r, 1.0) - self.resp[i]), 0.25)
-        self.rock += (dt / 2.0) * (lean ** 2 - self.rock)            # mean square over 2 s
-        self.resp[4] = min(max(1.6 - 14.0 * math.sqrt(self.rock), 0.7), 1.6)
 
     # ---------------------------------------------------------------- candidates
     def _candidates(self, x0, path, lim, now):
@@ -169,7 +154,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, self.resp, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.D, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln)
         J = price(U, X)
         b = int(np.argmin(J))

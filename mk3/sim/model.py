@@ -356,21 +356,35 @@ class Sensors:
         return out
 
 
+def one_wheel(kg, z):
+    """One wheel alone on a vertical guide, loaded with a mass: the test bench of the tread."""
+    m = mujoco.MjModel.from_xml_string(f'''<mujoco><option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="{IMPRATIO}"/>
+      <asset><mesh name="wheel" vertex="{wheel_mesh_vertices(1)}"/></asset><worldbody><geom type="plane" size="2 2 0.1"/>
+      <body pos="0 0 {S.R_FREE * MM + z:.5f}"><joint type="slide" axis="0 0 1"/><inertial pos="0 0 0" mass="{kg}" diaginertia="0.1 0.1 0.1"/>
+      <geom name="wheel" type="mesh" mesh="wheel" condim="6" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"/></body></worldbody></mujoco>''')
+    m.geom_solref[1] = -TYRE["K"] / kg, -TYRE["B"] / kg
+    return m, mujoco.MjData(m)
+
+
 def check_tyre():
-    """Compression under a standing load and energy returned by a drop, against the finite-element model."""
-    for f in (0.5, 0.82, 1.0, 1.67):
-        r = Robot(build_xml(gravity=(0, 0, -9.81 * f), pos=(0, 0, 0.294)))
-        r.step(2500)
-        n = 0.5 * (r.contact_force("wheelL") + r.contact_force("wheelR"))
-        r.depth()
-        print(f"load per crown {n:4.0f} N: compressed {r.sink * 1e3:.2f} mm, finite elements {tyre_sink(n) * 1e3:.2f} mm")
-    for h in (0.02, 0.05):
-        r, z = Robot(build_xml(pos=(0, 0, S.R_FREE * MM + h))), []
-        for _ in range(350):
-            r.step()
-            z.append(r.d.qpos[2])
-        k = int(np.argmin(z[:200]))
-        print(f"dropped {h * 1e3:.0f} mm: {100 * (max(z[k:]) - S.R_FREE * MM) / h:.0f} % of the energy comes back, wanted {100 * (1 - FE_LOSS):.0f} %")
+    """Press test and drop test of one wheel against the finite-element model, then the whole robot standing."""
+    for f in (65, 130, 200, 265, 400):
+        m, d = one_wheel(f / 9.81, -0.002)
+        mujoco.mj_step(m, d, 2000)
+        print(f"press {f:4d} N: {-d.qpos[0] * 1e3 + 2:.2f} mm, finite elements {tyre_sink(f) * 1e3:.2f} mm")
+    for h in (0.01, 0.02, 0.05):
+        m, d = one_wheel(16.0, h)
+        z = []
+        for _ in range(400):
+            mujoco.mj_step(m, d)
+            z.append(d.qpos[0] + h)
+        k = int(np.argmin(z))
+        print(f"drop {h * 1e3:.0f} mm with 16 kg: compressed {-min(z) * 1e3:.1f} mm, {100 * max(z[k:]) / h:.0f} % of the height comes back, wanted {100 * (1 - FE_LOSS):.0f} %")
+    r = Robot(build_xml(pos=(0, 0, 0.294)))
+    r.step(2500)
+    r.depth()
+    n = 0.5 * (r.contact_force("wheelL") + r.contact_force("wheelR"))
+    print(f"robot standing, {n:.0f} N per wheel: {r.sink * 1e3:.2f} mm, finite elements {tyre_sink(n) * 1e3:.2f} mm")
 
 
 if __name__ == "__main__":
