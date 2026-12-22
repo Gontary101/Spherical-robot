@@ -179,16 +179,22 @@ def raster(d=0.1):
         t = (X - k) * s
         n = z & (t >= 0) & (t < 0.8)
         H[n] = ZEBRA["drop"] + (L.KERB - ZEBRA["drop"]) * t[n] / 0.8
+    def window(g):                                           # only the cells near a solid
+        r = g["size"][0] if g["type"] != "box" else math.hypot(*g["size"])
+        w = tuple(slice(max(int((p - r - o) / d), 0), max(int((p + r - o) / d) + 2, 0)) for p, o in ((g["pos"][0], X0), (g["pos"][1], Y0)))
+        return w, X[w], Y[w]
     for g in own:
         if g["kind"] == "ground":
-            i, top, _ = _foot(g, X, Y)
-            H[i] = np.maximum(H, top)[i]
+            w, x, y = window(g)
+            i, top, _ = _foot(g, x, y)
+            H[w] = np.where(i, np.maximum(H[w], top), H[w])
     occ = H < -0.5
     for g in own + [dict(g, kind="solid") for g in old if g.get("solid", True)]:
         if g["kind"] == "ground":
             continue
-        i, top, low = _foot(g, X, Y)
-        occ |= i & (top > H + BLOCK_STEP) & (low < H + 0.66)
+        w, x, y = window(g)
+        i, top, low = _foot(g, x, y)
+        occ[w] |= i & (top > H[w] + BLOCK_STEP) & (low < H[w] + 0.66)
     return xs, ys, H, occ, edt(~occ) * d
 
 
@@ -312,27 +318,27 @@ def draw(W, legs, out=os.path.join(HERE, "out", "quarter_map.png")):
         if m == "daily_round":
             w = np.array(w)
             ax.plot(-w[:, 1], w[:, 0], color="#e0602a", lw=2.6, solid_joinstyle="round", zorder=4)
-    label = dict(home="Home, charger", bookshop="Bookshop", library_desk="Library desk", hill="Hill", bridge="Bridge", market="Market", bakery="Bakery", dock="Loading dock", crossing_east="Crossing",
+    label = dict(home="Home", bookshop="Bookshop", library_desk="Library desk", hill="Hill", bridge="Bridge", market="Market", bakery="Bakery", dock="Loading dock", crossing_east="Crossing",
                  stairs="Stairs", passage_east="Passage")
     for n, t in label.items():
         px, py, _ = PLACES[n]
         ax.plot(-py, px, "o", ms=7, mfc="#ffffff", mec=ink, mew=1.6, zorder=6)
         ax.annotate(t, (-py, px), xytext=(8, 7), textcoords="offset points", fontsize=10.5, color=ink, zorder=7,
                     bbox=dict(boxstyle="round,pad=0.22", fc="#ffffff", ec="none", alpha=0.86))
-    ax.plot([-46, -36], [-17.5, -17.5], color=ink, lw=2.5)
-    ax.text(-41, -16.6, "10 m", ha="center", fontsize=10, color=ink)
+    ax.plot([-46, -36], [-12.5, -12.5], color=ink, lw=2.5)
+    ax.text(-41, -11.7, "10 m", ha="center", fontsize=10, color=ink)
     ax.add_patch(Rectangle((-13.0, -6.5), 25.5, 32.5, fill=False, ec=ink, lw=1.4, ls=(0, (5, 4)), zorder=5))
     ax.text(-12.4, -5.6, "world until today", fontsize=10, color=ink, zorder=7, bbox=dict(boxstyle="round,pad=0.2", fc="#ffffff", ec="none", alpha=0.86))
     L_ = sum(q[3] for q in legs if q[0] == "daily_round")
     ax.set_title(f"The quarter: {X1 - X0:.0f} x {Y1 - Y0:.0f} m, daily round of {L_:.0f} m", loc="left", fontsize=17, color=ink, pad=14)
-    ax.set_xlim(-Y1, -Y0)
-    ax.set_ylim(X0, X1)
+    ax.set_xlim(-Y1 + 1, -Y0)
+    ax.set_ylim(-15.2, X1)
     ax.set_aspect("equal")
     ax.set_xticks([])
     ax.set_yticks([])
     for s in ax.spines.values():
         s.set_visible(False)
-    fig.text(0.125, 0.085, "Orange: way of the main mission, found by the planner. Dark: houses and solid things. Plan, not yet the finished look.", fontsize=10, color=mut)
+    ax.text(0.0, -0.02, "Orange: way of the main mission, found by the planner. Dark: houses and solid things.\nA plan that has been checked for drivable ways, not yet the finished look.", transform=ax.transAxes, va="top", fontsize=10.5, color=mut, linespacing=1.5)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fig.savefig(out, bbox_inches="tight", facecolor=fig.get_facecolor())
 

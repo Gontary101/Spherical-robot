@@ -14,11 +14,13 @@ import os
 
 import numpy as np
 
-KERB, RISE, RUN, NSTEP = 0.12, 0.15, 0.30, 6
-X_KERB, X_STAIR = 3.0, 8.0
+NSTEP, RUN = 6, 0.30                                        # stairs: number of risers, depth of a tread; everything near the foot follows
+KERB, CLIMB = 0.12, 0.90
+RISE = CLIMB / NSTEP
+X_KERB, X_SQ, X_RAMP = 3.0, 9.5, 8.0                        # kerb, last riser of the stairs, foot of the ramp
+X_STAIR = round(X_SQ - (NSTEP - 1) * RUN, 6)                # first riser
 Z1 = KERB
-Z2 = KERB + NSTEP * RISE                                    # square: 1.02 m
-X_SQ = X_STAIR + (NSTEP - 1) * RUN                          # last riser: 9.5
+Z2 = round(KERB + CLIMB, 6)                                 # square: 1.02 m
 X_WALL = 20.0
 RAMP = dict(y0=2.6, y1=4.8, deg=8.0)
 RWALL = 0.122                                               # walls beside the ramp, 120 mm, and a 2 mm joint
@@ -90,21 +92,29 @@ def slabs():
     """Every slab of the pavement and of the square: a rectangle with its own height and tilt."""
     out, r = [], rng(1)
     ny = int(round((Y_N - Y_S + 24) / SLAB))
-    for i in range(int(round((X_STAIR - X_BAND) / SLAB))):                   # concrete slabs, square grid
+    cut = rng(21)
+    fy0, fy1 = STAIR_Y[0] - 0.2, STAIR_Y[1] + 0.2                            # stairs and cheeks
+    for i in range(int(round((X_RAMP - X_BAND) / SLAB))):                    # concrete slabs, square grid; cut where the stairs begin
         for j in range(ny):
-            y0 = Y_S - 12 + j * SLAB
-            out.append(_stone("pave", X_BAND + i * SLAB, X_BAND + (i + 1) * SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 25,
-                              phys=CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2))
+            y0, x0 = Y_S - 12 + j * SLAB, X_BAND + i * SLAB
+            ph = CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2
+            q = _stone("pave", x0, x0 + SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 25, phys=ph)
+            if x0 + SLAB <= X_STAIR + 1e-6 or y0 + SLAB <= fy0 + 1e-6 or y0 >= fy1 - 1e-6:
+                out.append(q)
+                continue
+            for a, b, c, d in ((x0, X_STAIR, y0, y0 + SLAB), (max(x0, X_STAIR), x0 + SLAB, y0, fy0), (max(x0, X_STAIR), x0 + SLAB, fy1, y0 + SLAB)):
+                if b - a > 0.04 and d - c > 0.04:
+                    out.append(_stone("pave", a, b, c, d, Z1, cut, 0.0009, 0.0010, 0.006, 25, phys=ph))
     for i in range(3):                                                       # pavement beside the stairs and the ramp, up to the terrace wall
         for lo, hi in ((-14.0, STAIR_Y[0] - 0.2), (STAIR_Y[1] + 0.2, RAMP["y0"]), (RAMP["y1"], Y_N)):
             n = max(1, int(round((hi - lo) / SLAB)))
             for j in range(n):
                 y0, y1 = lo + (hi - lo) * j / n, lo + (hi - lo) * (j + 1) / n
-                out.append(_stone("pave", X_STAIR + i * SLAB, X_STAIR + (i + 1) * SLAB, y0, y1, Z1, r, 0.0009, 0.0010, 0.006, 25, phys=False))
+                out.append(_stone("pave", X_RAMP + i * SLAB, X_RAMP + (i + 1) * SLAB, y0, y1, Z1, r, 0.0009, 0.0010, 0.006, 25, phys=False))
     r = rng(2)
     nrow = int(round((X_DRAIN[0] - X_NOSE) / ROW))
     p = (X_DRAIN[0] - X_NOSE) / nrow
-    ramp_end = X_STAIR + RAMP_RUN
+    ramp_end = X_RAMP + RAMP_RUN
     for i in range(nrow):                                                    # square: natural stone in rows, random lengths
         x0, x1 = X_NOSE + i * p, X_NOSE + (i + 1) * p
         if x0 < ramp_end:
@@ -296,8 +306,8 @@ def raster(d=0.02):
     for i in range(NSTEP - 1):
         z[ix(X_STAIR + i * RUN):, j0:j1] = Z1 + (i + 1) * RISE
     z[ix(X_SQ):] = Z2
-    a, b = ix(X_STAIR), ix(X_STAIR + RAMP_RUN)
-    z[a:b, iy(RAMP["y0"]):iy(RAMP["y1"])] = (Z1 + (X[a:b] - X_STAIR) * math.tan(math.radians(RAMP["deg"])))[:, None]
+    a, b = ix(X_RAMP), ix(X_RAMP + RAMP_RUN)
+    z[a:b, iy(RAMP["y0"]):iy(RAMP["y1"])] = (Z1 + (X[a:b] - X_RAMP) * math.tan(math.radians(RAMP["deg"])))[:, None]
     for s in slabs() + sett_chunks():
         i0, i1, k0, k1 = ix(s["x"] - s["lx"] / 2), ix(s["x"] + s["lx"] / 2), iy(s["y"] - s["ly"] / 2), iy(s["y"] + s["ly"] / 2)
         if i1 > i0 and k1 > k0:
@@ -320,8 +330,10 @@ def ground(x, y):
 
 
 # ------------------------------------------------------------------ fixed things
-MARKS = dict(pave=(4.0, 9.5, -13.0, 13.0), square=(9.5, 20.0, -12.5, 13.0))          # x0, x1, y0, y1; history of the paving, prep.marks -> ground.marks
-POOLS = ((12.68, 0.98, 1.15, -2.6), (13.50, -3.05, 0.55, -3.0), (19.30, 4.55, 0.70, -2.7), (5.35, -3.90, 0.95, -2.4), (7.15, 1.70, 0.60, -2.3))          # low places of the paving: x, y, reach, water level (mm against the nominal height)
+MARKS = dict(pave=(4.0, 9.5, -13.0, 13.0), square=(9.5, 20.0, -12.5, 13.0), street=(-4.0, 2.72, -13.0, 13.0))          # x0, x1, y0, y1; history of the paving, prep.marks -> ground.marks
+POOLS = ((12.68, 0.98, 1.15, -2.6), (13.50, -3.05, 0.55, -3.0), (19.30, 4.55, 0.70, -2.7), (5.35, -3.90, 0.95, -2.4), (7.15, 1.70, 0.60, -2.3), (4.70, 4.75, 0.85, None), (8.55, -6.10, 0.95, None), (8.75, 7.90, 0.90, None), (16.30, -8.10, 1.10, None),
+         (15.10, 7.40, 1.00, None), (10.45, 6.10, 0.80, None), (18.60, -7.00, 0.75, None), (6.60, -9.00, 1.10, None),
+         (1.95, 4.30, 1.10, 0.9), (2.10, -4.10, 1.30, 1.0), (-0.40, 7.60, 1.20, 0.8), (-2.90, 1.90, 1.00, 0.7), (1.20, -9.00, 1.50, 0.9), (2.25, 7.40, 0.70, 1.1))          # low places of the ground: x, y, reach, water level (mm against the nominal height, None = 0.8 mm over the lower third of the stones there); none within 0.9 m of the robot's way
 PLANTERS = ((5.6, -5.2), (5.8, 7.2), (11.7, -5.9), (17.6, -5.2), (17.8, 1.6))
 PLANTER = dict(half=0.45, h=0.55, t=0.006)
 BOLLARDS = tuple((X_KERB + 0.55, y) for y in (-9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6))
@@ -332,8 +344,8 @@ LAMPS = ((3.62, -11.2), (3.62, 11.2), (10.6, 8.6), (18.8, -9.4))
 WALLS = [("terrace_wall1", X_SQ, X_SQ + 0.24, Y_S, STAIR_Y[0] - 0.2, 0.0, Z2 + 0.45),
          ("terrace_wall2", X_SQ, X_SQ + 0.24, STAIR_Y[1] + 0.2, RAMP["y0"] - RWALL, 0.0, Z2 + 0.45),
          ("terrace_wall3", X_SQ, X_SQ + 0.24, RAMP["y1"] + RWALL, Y_N, 0.0, Z2 + 0.45),
-         ("rampwall3", X_SQ, X_STAIR + RAMP_RUN, RAMP["y0"] - 0.12, RAMP["y0"], 0.0, Z2 + 0.45),
-         ("rampwall5", X_SQ, X_STAIR + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
+         ("rampwall3", X_SQ, X_RAMP + RAMP_RUN, RAMP["y0"] - 0.12, RAMP["y0"], 0.0, Z2 + 0.45),
+         ("rampwall5", X_SQ, X_RAMP + RAMP_RUN, RAMP["y1"], RAMP["y1"] + 0.12, 0.0, Z2 + 0.45),
          ("south_wall", X_SQ + 0.24, 13.5, Y_S - 0.24, Y_S, 0.0, Z2 + 0.45)]
 CHEEKS = dict(y=((STAIR_Y[0] - 0.2, STAIR_Y[0]), (STAIR_Y[1], STAIR_Y[1] + 0.2)), x0=X_STAIR + 0.004, x1=X_SQ + 0.24, z0=Z1 + 0.42, z1=Z2 + 0.45)
 
@@ -365,7 +377,7 @@ def rails():
         foot = max(ground(X_SQ + 0.62 + q * np.cos(t), y + q * np.sin(t)).max() for q in (0.0, 0.025, 0.045) for t in [np.linspace(0, 6.3, 24)])
         s.append(dict(line=[(c["x0"] + 0.14, y, za + 0.14 * k), (X_SQ, y, zb), (X_SQ + 0.62, y, zb)], ends=True,
                       posts=[(c["x0"] + 0.20, y, c["z0"] + 0.20 * k, za + 0.20 * k), (X_SQ + 0.05, y, c["z1"], zb), (X_SQ + 0.62, y, float(foot), zb)]))
-    x1 = X_STAIR + RAMP_RUN
+    x1 = X_RAMP + RAMP_RUN
     for y in (RAMP["y0"] - 0.06, RAMP["y1"] + 0.06):
         zt, xs = Z2 + 0.95, np.linspace(X_SQ + 0.15, x1 - 0.12, 4)
         s.append(dict(line=[(xs[0], y, zt), (xs[-1], y, zt)], ends=True, posts=[(float(x), y, Z2 + 0.45, zt) for x in xs]))

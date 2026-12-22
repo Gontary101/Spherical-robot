@@ -90,6 +90,8 @@ def _asphalt(m):
     hgt = n.math("ADD", n.math("MULTIPLY", pm, 0.35), n.math("MULTIPLY", deep, -1.0))
     low = n.ramp(n.img(a["disp"], v1, True), 0.52, 0.45) if "disp" in a else 0.0
     base, r, nn, sp = n.rain(base, r, n.bump(hgt, 0.002, 0.8, nn), porous=0.62, cavity=n.math("MAXIMUM", deep, n.math("MULTIPLY", low, 0.8)), spec=0.35)
+    _, wet, _, _ = marks(n, "street")
+    base, r, nn = water(n, base, r, nn, wet)
     n.bsdf(base, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
@@ -141,7 +143,7 @@ def _step(m):
     c = n.mix(c, n.hsv(c, s=0.8, v=0.72), 0.45)
     c = n.mix(c, (1.0, 0.965, 0.905), 1.0, "MULTIPLY")
     p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
-    fx = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_STAIR - 3.0), L.RUN))
+    fx = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_STAIR - 10 * L.RUN), L.RUN))
     fz = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[2], L.Z1 - 0.004), L.RISE))
     nz = n.new("ShaderNodeSeparateXYZ", {0: n.c["pos"].outputs["Normal"]}).outputs[2]
     flat = n.ramp(nz, 0.75, 0.95)
@@ -476,13 +478,17 @@ def paving(coll):
             slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(a + c) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=c - a - 0.006, rx=0, ry=0, rot=j % 2, tint=float(q.r.uniform(-1, 1))), "flag", L.FLAG_SRC[j % 9], r=0.002)
     q.obj("square_slabs", coll)
     b = MB(12)
-    bedsheet(b, L.X_BAND - 0.003, L.X_STAIR - 0.0015, L.Y_S - 12, L.Y_N + 12, L.Z1, "bed")
+    foot = min(L.X_STAIR, L.X_RAMP)
+    bedsheet(b, L.X_BAND - 0.003, foot - 0.0015, L.Y_S - 12, L.Y_N + 12, L.Z1, "bed")
+    if foot < L.X_RAMP - 0.01:                                 # the stairs begin before the ramp does
+        bedsheet(b, foot - 0.0015, L.X_RAMP - 0.0015, L.Y_S - 12, L.STAIR_Y[0] - 0.2 - 0.003, L.Z1, "bed")
+        bedsheet(b, foot - 0.0015, L.X_RAMP - 0.0015, L.STAIR_Y[1] + 0.2 + 0.003, L.Y_N + 12, L.Z1, "bed")
     for y0, y1 in ((-14.0, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.002), (L.RAMP["y1"] + 0.002, L.Y_N)):
-        bedsheet(b, L.X_STAIR - 0.0015, L.X_SQ + 0.012, y0 + 0.002, y1 - 0.003, L.Z1, "bed")
+        bedsheet(b, L.X_RAMP - 0.0015, L.X_SQ + 0.012, y0 + 0.002, y1 - 0.003, L.Z1, "bed")
     b.quad([(L.X_KERB + 0.149, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.149, L.Y_N + 12, L.Z1 - 0.022)], "bed")
     b.obj("pavement_bed", coll)
     b = MB(13)
-    e = L.X_STAIR + L.RAMP_RUN
+    e = L.X_RAMP + L.RAMP_RUN
     g, ya, yb = 0.003, L.Y_S + 0.003, L.Y_N - 0.003
     for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb)):
         bedsheet(b, L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1, L.Z2, "bed_dry")
@@ -495,7 +501,7 @@ def paving(coll):
     b = MB(14)
     g, W, S = 0.003, L.X_NSIDE, L.Y_S
     for x0, x1, y0, y1 in ((L.X_KERB + 0.152, W - g, L.Y_N + 12.002, 46.99), (L.X_KERB + 0.152, W - g, -46.99, S - 12.002), (L.X_WEST + g, L.X_OPP - 0.152, -46.99, 46.99),
-                           (L.X_STAIR + g, W - g, S - 12.0, S - 11.5), (L.X_STAIR + g, 13.51, S - 11.5 + g, -14.002), (L.X_SQ + g, 13.51, -14.0, S - 0.245), (L.X_STAIR + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
+                           (L.X_RAMP + g, W - g, S - 12.0, S - 11.5), (L.X_RAMP + g, 13.51, S - 11.5 + g, -14.002), (L.X_SQ + g, 13.51, -14.0, S - 0.245), (L.X_RAMP + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_far", coll)
@@ -527,8 +533,8 @@ def ramp(coll):
     b = MB(17)
     y0, y1 = L.RAMP["y0"] + 0.002, L.RAMP["y1"] - 0.002
     k = math.tan(math.radians(L.RAMP["deg"]))
-    X = [L.X_STAIR + 0.003] + [L.X_STAIR + 1.6 * i for i in range(1, 4)] + [L.X_STAIR + L.RAMP_RUN - 0.004]
-    z = lambda x: L.Z1 + (x - L.X_STAIR) * k                  # noqa: E731
+    X = [L.X_RAMP + 0.003] + [L.X_RAMP + 1.6 * i for i in range(1, 4)] + [L.X_RAMP + L.RAMP_RUN - 0.004]
+    z = lambda x: L.Z1 + (x - L.X_RAMP) * k                   # noqa: E731
     n = bl.unit(np.array([-k, 0, 1.0]))
     for i, (a, c) in enumerate(zip(X[:-1], X[1:])):          # cast in fields with an open joint
         a, c = a + 0.003, c - 0.003

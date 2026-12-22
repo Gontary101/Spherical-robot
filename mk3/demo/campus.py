@@ -41,7 +41,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "world"))
 import layout as L  # noqa: E402
-from layout import (DOOR, GOAL, KERB, NSTEP, PEOPLE, RAMP, RISE, RUN, START, X_KERB, X_SQ, X_STAIR, X_WALL, Z1, Z2)  # noqa: E402, F401
+from layout import (DOOR, GOAL, KERB, NSTEP, PEOPLE, RAMP, RISE, RUN, START, X_KERB, X_RAMP, X_SQ, X_STAIR, X_WALL, Z1, Z2)  # noqa: E402, F401
 
 MAT = dict(table="wood", chair="wood", cone="orange", carton="card", parcel="card", ball="white", crate="orange", board="wood", wetsign="orange", parasol="steel_dark",
            bin="steel_dark", bench="wood", cabinet1="steel_dark", cabinet2="steel_dark", car="carpaint", bike="steel_dark", stand="steel", sign="steel", trashbag="rubber",
@@ -145,10 +145,10 @@ def geoms(loose=False):
     ya, yb = min(s["y"] - s["ly"] / 2 for s in stones if s["region"] != "square"), max(s["y"] + s["ly"] / 2 for s in stones if s["region"] != "square")
     box("pavement", L.X_BAND, X_WALL + 10, -48.0, 48.0, -0.5, Z1 - 0.012, "paving")     # bed under the stones; flat paving elsewhere
     box("sett_bed", x1, L.X_BAND, -48.0, 48.0, -0.5, Z1 - 0.014, "paving")
-    box("pavement_s", x1, X_STAIR + 1.5, -48.0, ya, -0.4, Z1, "paving")
-    box("pavement_n", x1, X_STAIR + 1.5, yb, 48.0, -0.4, Z1, "paving")
+    box("pavement_s", x1, X_SQ, -48.0, ya, -0.4, Z1, "paving")
+    box("pavement_n", x1, X_SQ, yb, 48.0, -0.4, Z1, "paving")
     for i, (y0, y1) in enumerate(((ya, L.STAIR_Y[0]), (L.STAIR_Y[1], RAMP["y0"]), (RAMP["y1"], yb))):
-        box(f"pavement_t{i}", X_STAIR, X_SQ, y0, y1, -0.4, Z1, "paving")
+        box(f"pavement_t{i}", X_RAMP, X_SQ, y0, y1, -0.4, Z1, "paving")
     # ---- stairs
     y0, y1 = L.STAIR_Y
     for i in range(NSTEP):
@@ -160,7 +160,7 @@ def geoms(loose=False):
     E = X_WALL + 10
     box("square_a", X_SQ, E, L.Y_S, RAMP["y0"], Z1, Z2 - 0.012, "paving2")
     box("square_b", X_SQ, E, RAMP["y1"], L.Y_N, Z1, Z2 - 0.012, "paving2")
-    box("square_c", X_STAIR + run, E, RAMP["y0"], RAMP["y1"], Z1, Z2 - 0.012, "paving2")
+    box("square_c", X_RAMP + run, E, RAMP["y0"], RAMP["y1"], Z1, Z2 - 0.012, "paving2")
     box("square_s", X_SQ, L.X_DRAIN[0], L.Y_S, ya, Z1, Z2, "paving2")
     box("square_n", X_SQ, L.X_DRAIN[0], yb, L.Y_N, Z1, Z2, "paving2")
     rows = sorted({round(q["x"], 4) for q in sq if q["lx"] > 0.5})
@@ -178,7 +178,7 @@ def geoms(loose=False):
     a = math.radians(RAMP["deg"])
     t, ln = 0.30, (Z2 - Z1) / math.sin(a)
     add("ramp", "box", [ln / 2, (RAMP["y1"] - RAMP["y0"]) / 2, t / 2],
-        [X_STAIR + run / 2 + t / 2 * math.sin(a), (RAMP["y0"] + RAMP["y1"]) / 2, (Z1 + Z2) / 2 - t / 2 * math.cos(a)], "paving", pitch=-a)
+        [X_RAMP + run / 2 + t / 2 * math.sin(a), (RAMP["y0"] + RAMP["y1"]) / 2, (Z1 + Z2) / 2 - t / 2 * math.cos(a)], "paving", pitch=-a)
     # ---- walls, cheeks beside the stairs, rails
     g_, h_ = L.WALL_IN, L.COPING
     for n, xa, xb, c, d, za, zb in L.WALLS:
@@ -479,8 +479,8 @@ def height(G=None):
         z = L.ground(xs, ys)
         b = (xs > X_KERB + L.KERB_W) & (xs < L.X_BAND) & (ys > L.CORRIDOR[0]) & (ys < L.CORRIDOR[1])
         z = np.where(b, L.sett_z(xs, ys), z)
-        m = (ys > RAMP["y0"]) & (ys < RAMP["y1"]) & (xs > X_STAIR) & (xs < X_STAIR + run)
-        return np.where(m, Z1 + (xs - X_STAIR) * k, z)
+        m = (ys > RAMP["y0"]) & (ys < RAMP["y1"]) & (xs > X_RAMP) & (xs < X_RAMP + run)
+        return np.where(m, Z1 + (xs - X_RAMP) * k, z)
     return h
 
 

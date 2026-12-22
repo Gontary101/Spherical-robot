@@ -197,7 +197,7 @@ def main():
             done[k] = dict(result="passed" if p.returncode == 0 else "failed", s=round(time.time() - t), say=(f"stopped after {q[3]} min; " if late else "") + re.sub(re.escape(work) + r"/tree/", "", say)[:300])
             del live[k]
             print(f"{done[k]['result']:7s} {k}, {done[k]['s']} s: {done[k]['say'][:200]}", flush=True)
-            S["steps"] = done
+            S["steps"].update(done)                                # what failed before and is not repeated now stays in the table
             json.dump(S, open(note, "w"))
     state = {q[0]: done.get(q[0], S["steps"].get(q[0], dict(result="not run", s=0, say="left out"))) for q in todo}
     was, now = S["before"], files(tree)

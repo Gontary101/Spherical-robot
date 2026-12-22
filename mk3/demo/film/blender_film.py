@@ -360,8 +360,21 @@ def tag_dynamic(ob):
         a = N.new("ShaderNodeOutputAOV"); a.aov_name = "bid"; i = N.new("ShaderNodeObjectInfo"); m.node_tree.links.new(i.outputs["Object Index"], a.inputs["Value"])
 
 
+def gpu():
+    """FILM_DEVICE=GPU: OptiX, else CUDA; stops when there is neither (never silently on the processor). Default: processor."""
+    if os.environ.get("FILM_DEVICE", "CPU") != "GPU": return "CPU"
+    p = bpy.context.preferences.addons["cycles"].preferences
+    for t in ("OPTIX", "CUDA"):
+        try: p.compute_device_type = t; p.refresh_devices()
+        except TypeError: continue
+        if any(d.type == t for d in p.devices):
+            for d in p.devices: d.use = d.type == t
+            return "GPU"
+    raise SystemExit("FILM_DEVICE=GPU, but Blender finds neither OptiX nor CUDA")
+
+
 def setup(q, threads):
-    S = bpy.context.scene; S.render.engine = "CYCLES"; c = S.cycles; c.device = "CPU"; S.render.threads_mode = "FIXED"; S.render.threads = threads
+    S = bpy.context.scene; S.render.engine = "CYCLES"; c = S.cycles; c.device = gpu(); S.render.threads_mode = "FIXED"; S.render.threads = threads
     S.render.use_persistent_data = True; S.render.film_transparent = False
     c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 5; c.use_light_tree = sum(o.type == "LIGHT" for o in S.objects) > 12; c.sampling_pattern = "AUTOMATIC"
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 6, 2, 3, 6, 16, 0

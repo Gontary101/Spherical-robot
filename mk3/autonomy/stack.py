@@ -373,6 +373,11 @@ class Autonomy:
         nrm = np.array([math.cos(a0), math.sin(a0)])
         tang = np.array([-nrm[1], nrm[0]])
         p0 = o + c0 * nrm + tang * ((q - o) @ tang)
+        if not Caps.stairs:                                         # behind it there has to be flat ground, seen, as long as the robot's stance
+            u, v = np.meshgrid(np.arange(0.25, Caps.landing, CELL), np.arange(-0.2, 0.21, CELL))
+            i, j = m.idx(p0[0] + u * nrm[0] - v * nrm[1], p0[1] + u * nrm[1] + v * nrm[0])
+            if np.isfinite(m.h[i, j]).mean() < 0.8 or T.tall[i, j].any() or (T.edge[i, j] > 0).mean() > 0.1:
+                return None
         # sideways to where there is most room on both sides of the edge
         room = lambda b: min(0.4, *(self.view.clearance(*(p0 + b * tang + d * nrm), a0) for d in (-0.8, -0.4, 0.4, 0.8)))  # noqa: E731
         best = max((room(b) - 0.15 * abs(b), -abs(b), b) for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))

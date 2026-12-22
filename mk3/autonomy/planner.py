@@ -38,7 +38,9 @@ class Caps:
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(13))      # steepest slope across the heading (15 deg stands, 20 tips over; 14 is the limit agreed with the controller)
-    flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
+    stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
+    flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
+    landing = 0.80                          # (without) m of flat ground behind an edge without another one: longer than the robot's stance
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
     # speed limit of control/ride.py on uneven ground, fitted to it on this map's scale: rad/s the ground may throw the robot with, twist in rad/m
@@ -182,6 +184,18 @@ class Terrain:
         self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
+        if not Caps.stairs:                                         # another edge along the way within a landing's length: a flight, or a beam
+            i, j = np.nonzero(straight)
+            c, s, flight = np.cos(phi[i, j]), np.sin(phi[i, j]), np.zeros(len(i), bool)
+            at = lambda d: ((i + d * s / CELL + 0.5).astype(int).clip(0, h.shape[0] - 1), (j + d * c / CELL + 0.5).astype(int).clip(0, h.shape[1] - 1))  # noqa: E731
+            for sg in (1, -1):
+                gone = np.zeros(len(i), bool)                       # past the edge itself, which is several cells wide
+                for d in np.arange(0.05, Caps.landing, CELL):
+                    q = at(sg * d)
+                    hit = straight[q] & (np.abs(np.cos(phi[q] - phi[i, j])) > 0.9)
+                    flight |= gone & hit
+                    gone |= ~hit & (d > 0.12)
+            self.tall[si, sj][i[flight], j[flight]] = True
         for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)

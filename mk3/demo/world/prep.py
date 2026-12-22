@@ -266,7 +266,7 @@ def marks():
         rag = np.clip(1 + 0.30 * mid + 0.18 * small, 0.45, 2.2)   # ragged edges
         line = lambda q, w, s: s * np.exp(-np.abs(q * rag / w) ** 1.6)                                    # noqa: E731
         S = T.STAIR_Y
-        for a, b, c, e, w, s in ((9.46, -13, 9.46, S[0] - 0.2, 0.16, 0.55), (9.46, S[1] + 0.2, 9.46, 2.5, 0.16, 0.55), (9.46, 4.9, 9.46, 13, 0.16, 0.55), (7.97, S[0], 7.97, S[1], 0.09, 0.50), (7.97, 2.6, 7.97, 4.8, 0.10, 0.45), (4.0, -13, 4.0, 13, 0.10, 0.22),
+        for a, b, c, e, w, s in ((9.46, -13, 9.46, S[0] - 0.2, 0.16, 0.55), (9.46, S[1] + 0.2, 9.46, 2.5, 0.16, 0.55), (9.46, 4.9, 9.46, 13, 0.16, 0.55), (T.X_STAIR - 0.03, S[0], T.X_STAIR - 0.03, S[1], 0.09, 0.50), (T.X_RAMP - 0.03, 2.6, T.X_RAMP - 0.03, 4.8, 0.10, 0.45), (4.0, -13, 4.0, 13, 0.10, 0.22),
                                  (9.80, -12.4, 9.80, -3.4, 0.14, 0.50), (9.80, 4.9, 9.80, 13, 0.14, 0.50), (9.9, 2.44, 14.4, 2.44, 0.12, 0.5), (9.9, 4.96, 14.4, 4.96, 0.12, 0.5), (19.4, -12.5, 19.4, 13, 0.14, 0.40), (9.6, 12.95, 20, 12.95, 0.2, 0.5), (9.6, -12.45, 20, -12.45, 0.2, 0.5)):
             dirt += line(seg(a, b, c, e), w, s)
         for W, w, s in (([(4.0, -0.6), (7.0, -1.0), (8.0, -1.2)], 0.42, -0.15), ([(4.55, -13), (4.5, 13)], 0.40, -0.12), ([(6.9, -13), (6.9, 13)], 0.45, -0.10), ([(9.6, -1.3), (12.0, -1.0), (15.0, -1.6), (19.6, -1.2)], 0.55, -0.18),
@@ -295,7 +295,7 @@ def marks():
                 for _ in range(3 if k == "table" else 1):       # coffee, fat, a dropped scoop of ice
                     a, w = r.normal(0, 0.45, 2), r.uniform(0.02, 0.07)
                     dirt += r.uniform(0.2, 0.7) * np.exp(-(np.hypot(X - x - a[0], Y - y - a[1]) * rag / w) ** 4)
-        gum += 0.55 * np.exp(-(np.hypot(X - 19.2, (Y + 1.2) * 0.6) / 1.3) ** 2) + 0.30 * np.exp(-(np.hypot(X - 7.6, Y + 1.3) / 1.2) ** 2)
+        gum += 0.55 * np.exp(-(np.hypot(X - 19.2, (Y + 1.2) * 0.6) / 1.3) ** 2) + 0.30 * np.exp(-(np.hypot(X - T.X_STAIR + 0.4, Y + 1.3) / 1.2) ** 2)
         for _ in range(int((x1 - x0) * (y1 - y0) * 0.9)):       # old spots without a history
             a, b, w = r.uniform(x0, x1), r.uniform(y0, y1), r.choice([0.012, 0.025, 0.05, 0.14, 0.25], p=[0.42, 0.28, 0.18, 0.08, 0.04])
             i, j, m = int((a - x0) / d), int((b - y0) / d), int(w * 2.6 / d) + 2
@@ -313,11 +313,18 @@ def marks():
         for cx, cy, R, h0, h1, s in (((6.4, 14.0, 9.2, 4.05, 4.75, 0.24), (6.4, 14.0, 10.75, 4.05, 4.75, 0.24)) if name == "pave" else ((15.5, 9.0, 3.4, 2.2, 4.4, 0.22), (15.5, 9.0, 4.9, 2.2, 4.4, 0.22), (13.0, -11.5, 2.3, 0.6, 2.4, 0.20))):
             q, h = np.hypot(X - cx, Y - cy) - R, np.arctan2(Y - cy, X - cx) % (2 * np.pi)                     # a van has turned here
             dirt += s * np.exp(-np.abs(q / 0.075) ** 6) * np.clip(0.8 + 0.5 * mid, 0, 1.3) * np.clip(np.minimum(h - h0, h1 - h) / 0.25, 0, 1)
-        z = (T.ground(X, Y) - (T.Z1 if name == "pave" else T.Z2)) * 1e3
+        if name == "street":                                  # its dirt, cracks and paint are in street.png
+            dirt, gum, rust = 0 * X, 0 * X, 0 * X
+        z = (T.ground(X, Y) - dict(pave=T.Z1, square=T.Z2, street=0.0)[name]) * 1e3 + (0.45 * small + 0.25 * mid if name == "street" else 0)
         wet = np.full(X.shape, -9.0)
         for px, py, R, lev in T.POOLS:
+            if not x0 < px < x1:
+                continue
             q = np.hypot(X - px, (Y - py) * 1.25) / R
+            if lev is None:
+                lev = float(np.percentile(z[q < 0.6], 33)) + 0.8
             wet = np.where(q < 1.4, np.maximum(wet, lev + 0.15 * mid - z - 9.0 * np.clip(q - 0.62 + 0.20 * big + 0.10 * mid + 0.03 * small, 0, 1)), wet)
+        wet = np.where(X > 2.64, -9.0, wet) if name == "street" else wet
         if (wet > 0).any():
             print("  water: %.2f m2, deepest %.1f mm" % ((wet > 0).sum() * d * d, wet.max()))
             assert wet.max() < 3.2
