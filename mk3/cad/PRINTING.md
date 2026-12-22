@@ -143,5 +143,8 @@ After a fall from higher up, or if nobody knows the height, before the robot dri
 5. Shell: no crack along the seams and at the inner fillets. Pads: every stud in its place.
 6. While the cap is off: the screws of hub and snout still hold their torque.
 7. If the arms were out: move both once through their whole range by hand.
+8. If a tip of an arm took a side blow (the robot fell over onto an arm that was out): the bearing in the side plate at that arm's pivot (61902) and the one inside the arm's motor may have small dents.
+   Motor without power, take the tip and swing the arm slowly from stop to stop, twice. A click or a rough spot always at the same angle: change the 61902; if it stays, the motor. Then push the tip
+   sideways by hand, both ways: more play than at the other arm means the same.
 
 To replace a segment, saw it out along its seams, clean the laps, bond a new one in.

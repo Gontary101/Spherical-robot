@@ -39,12 +39,15 @@ EDGE, FLAT = M.EDGE_LIMIT, (1440.0, 2180.0)  # N of a main wheel on an edge and 
 TILT = 15.0                                    # deg: leaning more than this a wheel stands on the edge of its tread
 LOADS = (FLAT[0], 515.0, 383.0, 90.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line, it stands across 16° and tips over from 17°"]
+# N below 100 Hz on one arm's tip, (again and again, never): sideways; across the arm in its plane while its motor holds with more, less than 60 N m;
+# in the arm's plane on the inner wheel, together with side (share + share < 1). Wheel calculation, 22 Dec: bearing of the trunnion, tube, flange
+BLOW = dict(side=(260.0, 520.0), hard=(350.0, 420.0), soft=(480.0, 570.0), inner=570.0)
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 MAST = float(os.environ.get("MAST", 1))        # 0: the mast stays down, for comparison only
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean fa fs fc ra rs rc ia is ic ja js jc".split())}
 _b = M.load_masses()["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
@@ -83,6 +86,35 @@ class Log:
             np.maximum(top, y, out=top)
         return [round(float(v)) for v in top]
 
+    def arm_series(self, hz=100):
+        """N below `hz`, (step, front or rear, along or side or across): load of an arm's two tip wheels in the arm's axes: along it
+        (+ pulls), sideways (along the tip's axle, + left), across it in its plane; then the same (front, rear) of the inner wheel alone."""
+        a, y, o = 1 - math.exp(-2 * math.pi * hz * DT), np.zeros(12), []
+        for x in self.a[:, C["fa"]:C["jc"] + 1]:
+            y = y + a * (x - y)
+            o.append(y)
+        return np.array(o).reshape(-1, 4, 3)
+
+    def arm(self, hz=100):
+        """{front, rear: {along, side, across: the three loads when that one is largest}}."""
+        o = self.arm_series(hz)
+        return {n: {q: [round(float(v)) for v in o[int(np.abs(o[:, i, j]).argmax()), i]] for j, q in enumerate(("along", "side", "across"))}
+                for i, n in enumerate(("front", "rear"))}
+
+    def blows(self):
+        """Short blows on a tip (below 100 Hz) against BLOW. side, across, inner: largest share of what the arm takes again and again (inner: both at
+        once on the inner wheel); again: blows above that; never: largest share of what it must never get; N: (sideways, across), lasting: N below
+        15 Hz across the arm in its plane."""
+        o = self.arm_series(100)
+        hard = np.abs(np.stack([self["tf"], self["tb"]], 1)) > 60.0                  # N m of the arm's motor
+        _, s, c = np.abs(o[:, :2]).transpose(2, 0, 1)
+        i = np.abs(o[:, 2:, 1]) / BLOW["side"][0] + np.hypot(o[:, 2:, 0], o[:, 2:, 2]) / BLOW["inner"]
+        lim = lambda k: np.where(hard, BLOW["hard"][k], BLOW["soft"][k])  # noqa: E731
+        q = np.stack([s / BLOW["side"][0], c / lim(0), i])
+        return dict(zip(("side", "across", "inner"), map(float, q.max((1, 2)))), again=sum(often(q[:, :, k].max(0), 1.0) for k in (0, 1)),
+                    never=float(max((s / BLOW["side"][1]).max(), (c / lim(1)).max())), N=[round(float(s.max())), round(float(c.max()))],
+                    lasting=round(float(np.abs(self.arm_series(15)[:, :2, 2]).max())))
+
     def edge(self):
         """N: largest load of one main wheel on an edge, low-passed likewise."""
         y = top = 0.0
@@ -96,6 +128,14 @@ class Log:
         return wheel(self.a[:, C["eL"]:C["gR"] + 1], self["v"], self["lean"])
 
 
+def often(f, lim):
+    """How often a load goes above `lim` (and once back below 0.8 of it in between)."""
+    n, on = 0, False
+    for q in f:
+        n, on = n + (q > lim and not on), q > (0.8 if on else 1.0) * lim
+    return n
+
+
 def wheel(x, v, lean):
     """Main wheels, each value as (contact force, the same below 15 Hz): largest load on an edge and on flat ground (N), how often above the
     limit for 20,000 times on km of way; and the largest load of one wheel while the robot leans more than TILT, with the lean (deg).
@@ -105,12 +145,6 @@ def wheel(x, v, lean):
         y = y + a * (f - y)
         lp.append(y)
     lp = np.array(lp)
-
-    def often(f, lim):
-        n, on = 0, False
-        for q in f:
-            n, on = n + (q > lim and not on), q > (0.8 if on else 1.0) * lim
-        return n
     o = {}
     for name, i, lim in (("edge", 0, EDGE[0]), ("flat", 2, FLAT[0])):
         o[name] = [round(float(z[:, i:i + 2].max())) for z in (x, lp)]
@@ -126,6 +160,24 @@ def worst(W):
     W = W or [dict(edge=[0, 0], flat=[0, 0], edge_n=[0, 0], flat_n=[0, 0], km=0.0, tilt=[0, 0, 0.0])]
     o = {k: [f(w[k][i] for w in W) for i in (0, 1)] for k, f in (("edge", max), ("flat", max), ("edge_n", sum), ("flat_n", sum))}
     return dict(o, km=round(sum(w["km"] for w in W), 5), tilt=max((w["tilt"] for w in W)))
+
+
+def arms(r):
+    """N now on the front arm's tip (both wheels) along the arm, sideways, across it; the same for the rear arm; both again for the inner wheel alone."""
+    F, f, d, inner = np.zeros((4, 3)), np.zeros(6), r.d, (r.gid["tipFi"], r.gid["tipRi"])
+    k = r.carrier[d.contact.geom].max(1) if d.ncon else ()
+    for i in np.flatnonzero(np.asarray(k) >= 2):
+        M.mujoco.mj_contactForce(r.m, d, i, f)
+        g = d.contact.frame[i].reshape(3, 3).T @ f[:3] * (1.0 if r.carrier[d.contact.geom[i, 1]] >= 0 else -1.0)
+        F[k[i] - 2] += g
+        if inner[k[i] - 2] in d.contact.geom[i]:
+            F[k[i]] += g
+    for i, (n, s) in enumerate((("armF", 1), ("armR", -1))):
+        R, a = d.xmat[r.bid[n]].reshape(3, 3), rad(M.S.STOW_DEG)
+        u = R @ (s * math.cos(a), 0.0, math.sin(a))
+        for j in (i, i + 2):
+            F[j] = F[j] @ u, F[j] @ R[:, 1], F[j] @ np.cross(u, R[:, 1])
+    return F.ravel()
 
 
 def wheels(r):
@@ -202,7 +254,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
                 r.step()
                 touch.append(r.tip_sink())
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], *wheels(r), q["lean"]])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], *wheels(r), q["lean"], *arms(r)])
             if replay and q["t"] > replay[0] + 0.03:
                 raise Replayed(max(x[C["tn"]] for x in rows[start:]))
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:

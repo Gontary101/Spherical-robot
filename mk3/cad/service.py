@@ -65,7 +65,7 @@ JOBS = {
         ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_), ("outer boss", None, r"omni_boss_R0", neg(Y_)), ("inner boss", None, r"omni_boss_R1", Y_),
         ("shaft with its bearings", None, r"tip_shaft_R|tip_(bearing|spacer)_R\d?", None, PRESS), ("detent plungers", None, r"arm_detent_plunger_R\d", None)],
 }
-JOBS["drive actuators out, the left half is off"] = [("axle: drives, ring, mast box with mast and both bays", r"act_R\d", "UNIT:axle with mast and bays", Y_)]
+JOBS["drive actuators out, the left half is off"] = [("deck", r"deck_screw_R\d", r"deck", X_), ("axle: drives, ring, mast box with mast and both bays", r"act_R\d", "UNIT:axle with mast and bays", Y_)]
 JOBS["axle on the bench: mast and bays off"] = [
     ("front bay", r"bay_screw_F\d", "UNIT:front bay", X_), ("rear bay", r"bay_screw_R\d", r"bay_R", neg(X_)), ("front pins, pulled with an M5 screw in their thread", None, r"mast_pin_F\d", X_),
     ("rear pins", None, r"mast_pin_R\d", neg(X_)), ("mast with its box, up off the ring", r"mast_screw_[FR]\d", "UNIT:mast", Z_)]
@@ -77,7 +77,7 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
-        {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; deck and front arm stay, the arm swung out. "
+        {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
 

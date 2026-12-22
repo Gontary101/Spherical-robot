@@ -277,10 +277,15 @@ class LowLevel:
         if c.again:
             go = 1 if v_cmd > 0 else -1
             self.retreat = (s["pos"][0], s["pos"][1], go) if self._free(s, -go, height) else None
-        if c.clear(s, dt):
+        if c.clear(s, dt) and not self._edge(s, height, c.d):
             self._enter("drive", s)
             self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)
         return tau
+
+    def _edge(self, s, height, d):
+        """Would driving hand over to the climber again at once? (On a noisy map the two judge an edge of 30 mm differently.)"""
+        self.foot.look(s, height, d)
+        return self.foot.dist is not None and self.foot.dist < 0.65
 
     # ---------------------------------------------------------------- arms off the ground
     def _arms_free(self, s, v_cmd, w_cmd, dt):

@@ -55,6 +55,8 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 2. Which alloy and process is the housing, with what yield strength (die-cast, 140 MPa), and how deep are the rear M4 threads (5.5 mm carry), with what torque (2.3 N m)?
 3. Which grade are the twelve M2.5 of the front cover, tightened how far (8.8)? If A2-70: factor about 0.9 in the hardest landing, change them for 12.9.
 4. Type, basic static and dynamic load rating and play of the output bearing (deep-groove 61810, 4.15 kN, 3 mrad).
+5. What torque may go through gear and output for 5 to 10 ms, again and again and once, when a blow from outside also has to turn the rotor (130 and 154 N m; the data sheet only gives 120 N m of peak torque)?
+   And what tilting moment for the same time (78 N m again and again, 157 N m once; on a 61810 that is about its static rating of 4.15 kN)?
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside

@@ -632,7 +632,7 @@ def ends(coll):
     for r in left_over(L.X_SQ + 0.24 - L.WALL_IN + 0.0005, L.X_NOSE, ya, yb, standing() + beds, 0.0005):
         bedsheet(b, *r, L.Z2, "bed_dry")
     bedsheet(b, L.X_DRAIN[1] + 0.003, 19.9985, S - 0.028, ya - 0.0005, L.Z2, "bed_dry")
-    bedsheet(b, L.X_DRAIN[0] + 0.0015, L.X_DRAIN[1] + 0.0025, S - 0.028, S + 0.0105, L.Z2, "bed_dry")         # between the end of the channel and the pier
+    bedsheet(b, L.X_DRAIN[0] + 0.0015, L.X_DRAIN[1] + 0.0025, S - 0.028, ya - 0.0005, L.Z2, "bed_dry")         # between the end of the channel and the pier
     for y0, y1 in L.CHEEKS["y"]:
         slab(b, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(y0 + y1) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=y1 - y0 - 0.006, rx=0, ry=0, rot=0, tint=0.2), "flag", L.FLAG_SRC[4], r=0.002)
     b.obj("square_ends", coll)

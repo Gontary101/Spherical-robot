@@ -277,7 +277,7 @@ class Mission:
         """Does something stand between the two places? One can see over a fence, but beyond it is not a step behind."""
         T, d = self.nav.terrain, float(np.linalg.norm(b - a))
         w = np.linspace(0.0, max(1.0 - 0.45 / max(d, 0.46), 0.0), int(d / 0.04) + 2)
-        i, j = np.array([T.m.idx(*(a + (b - a) * k)) for k in w]).T
+        i, j = np.clip(np.array([T.m.idx(*(a + (b - a) * k)) for k in w]).T, 0, T.m.N - 1)
         return bool((T.tall[i, j] & T.known[i, j]).sum() > 2)
 
     @staticmethod
@@ -368,6 +368,6 @@ class Mission:
             if still and abs(r - KEEP) < 0.35:
                 g = me
             if self._fenced(g, q["x"]):
-                g = self._trail(q["trail"], KEEP)
+                g = self._trail(q.get("trail", [q["x"]]), KEEP)
         nav.track(g)
         return cmd

@@ -43,6 +43,13 @@ Same blocks, seeds 14000 to 14199, new code (the commit is written here before t
 2. B1, to the end: refusals are counted apart. At most 5 of 100 refused, and of the climbs BEGUN at most 2 not to the end. Reason: the old mark is older than the friction test; with true friction from .60 on and the scatter of the test (.025), 1 to 3 refusals in 100 are to be expected, and a refusal near the limit is right. Giving up before step 1 without a reason counts as not to the end. The first proof would have missed under these marks too.
 3. A: nobody rolled back. A, B1, C: no HARD stop (it stands, but a part went beyond its limit and has to be inspected; column of its own).
 4. B2, B3: at least 27 of 30 inside every limit.
+5. Added 22 Dec 23:46 UTC, from the wheel agent's calculation of short blows, before any value of a tip at 100 Hz had been looked at. The same marks hold for control. They belong to "inside every limit".
+   - Along the arm at its root, 100 Hz: front 600 N, rear 570 N, never above (replaces the 515 N of mark 1, which stays the target).
+   - 15 Hz, lasting: 80 N sideways, 300 N across the arm in its plane. The whole load of the rear tip counts as on one of its wheels (383 N): the real omni-wheels have gaps.
+   - 100 Hz, "again and again", passed at most ONCE in a climb: sideways 260 N at the tip or 95 N m at the root; in the plane 350 N (480 N while the motor holds with 60 N m or less); inner wheel: side / 260 + (along and in-plane) / 570 = 1.
+   - 100 Hz, "never": sideways 520 N or 190 N m; in the plane 420 N (570 N while the motor holds with 60 N m or less).
+   - How it is counted: all of these blows of both arms together, one count each time any of them passes its line (ended when it is back below .7 of it); more than one in a climb is outside. "Along and in-plane" is the resultant of the two. Inner wheel: its own share at the front, the whole tip at the rear.
+   - Seen before these marks were set: only the sideways moment at the arm's root at 100 Hz, printed by cl.py as the worst of each batch since the first proof: 19 to 67 N m, batches with failed climbs included. No tip load at 100 Hz.
 If it misses too, there is no third try on the same way: then the success rate is stated as it is.
 
 ## What the next owner must know

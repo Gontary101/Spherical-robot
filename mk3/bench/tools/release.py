@@ -6,8 +6,9 @@ import json, multiprocessing as mp
 D=np.degrees; H=[]; o=B.Log.__init__
 def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
 B.Log.__init__=init
-# N: main wheel upright, front tip, rear tip, a tip sideways, main wheel on an edge; each repeated, once (tips and sideways below 15 Hz)
-LIM=dict(flat=B.FLAT,front=(383.,515.),rear=(383.,383.),side=(90.,90.),edge=B.EDGE)
+# N: main wheel upright, front tip, rear tip, a tip sideways, across an arm in its plane (all below 15 Hz), main wheel on an edge; each repeated, once.
+# Short blows on a tip (below 100 Hz, bench/lowlevel.py: BLOW): again: above what the arm takes again and again, once in a run at most; never: 1 = the limit
+LIM=dict(flat=B.FLAT,front=(383.,515.),rear=(383.,383.),side=(90.,90.),across=(300.,300.),edge=B.EDGE,again=(1,1),never=(1.,1.))
 def cases(G,s0,n):
     J=[]
     for s in range(s0,s0+(n or 24)):
@@ -40,21 +41,24 @@ def cases(G,s0,n):
             for d in (12,20): J.append(('climb %d deg and stop'%d,'grade',(d,.5),dict(mu=.8,noise=True,seed=s)))
     return J
 def job(x):
-    name,f,p,k=x; H.clear(); r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w=r['loads'],r['wheel']
+    name,f,p,k=x; H.clear(); r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w,q=r['loads'],r['wheel'],L.blows()
     return dict(case=name,seed=k.get('seed',p[0] if f=='street' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
+        across=q['lasting'],again=q['again'],never=q['never'],blow=q,arm=L.arm(100),arm15=L.arm(15),
         safe=not r['ok'] and not B.fell(L)[1],fall=f=='modes')
 # (in a fall the wheels and the shell take the ground)
-def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge')) and r[k]>LIM[k][once]]
+def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge','again')) and r[k]>LIM[k][once]]
 if __name__=='__main__':
     G,s0,n=a[2].split('+'),int(a[3]),int(a[5]) if len(a)>5 else 0
     with mp.Pool(int(a[1]),maxtasksperchild=8) as P: R=P.map(job,cases(G,s0,n),chunksize=1)
     json.dump(dict(tyre=B.M.tread_name(),mast=B.MAST,first_seed=s0,limits=LIM,runs=R),open(a[4],'w'),default=float)
     print(B.M.tread_name(),'| seeds from',s0,'| mast',B.MAST)
-    print('%-46s %8s %7s %7s | %5s %5s %5s %5s %5s %5s | %5s %5s %4s'%('case','arrived','inside','safe','front','rear','side','edge','flat','body','pitch','lean','>600'))
+    print('%-46s %8s %7s %7s | %5s %5s %5s %5s %5s %5s | %6s %6s %5s %5s | %5s %5s %4s'%('case','arrived','inside','safe','front','rear','side','edge','flat','body','side*','acr.*','again','never','pitch','lean','>600'))
     for c in dict.fromkeys(r['case'] for r in R):
         Q=[r for r in R if r['case']==c]; m=lambda k: max(r[k] for r in Q)
-        print('%-46s %3d / %2d %3d /%2d %7s | %5.0f %5.0f %5.0f %5.0f %5.0f %5.1f | %5.1f %5.1f %4d'%(c,sum(r['ok'] for r in Q),len(Q),sum(r['ok'] and not worst(r) and (r['body']==0 or r['fall']) for r in Q),len(Q),sum(r['safe'] for r in Q) or '-',m('front'),m('rear'),m('side'),m('edge'),m('flat'),m('body'),m('pitch'),m('lean'),sum(r['over'] for r in Q)))
+        print('%-46s %3d / %2d %3d /%2d %7s | %5.0f %5.0f %5.0f %5.0f %5.0f %5.1f | %6.0f %6.0f %5d %5.2f | %5.1f %5.1f %4d'%(c,sum(r['ok'] for r in Q),len(Q),sum(r['ok'] and not worst(r) and (r['body']==0 or r['fall']) for r in Q),len(Q),sum(r['safe'] for r in Q) or '-',m('front'),m('rear'),m('side'),m('edge'),m('flat'),m('body'),max(r['blow']['N'][0] for r in Q),max(r['blow']['N'][1] for r in Q),sum(r['again'] for r in Q),m('never'),m('pitch'),m('lean'),sum(r['over'] for r in Q)))
     for r in R:
         w=worst(r)+(['body'] if r['body']>0 and not r['fall'] else [])
-        if w or not r['ok']: print('  %s: %s #%d %s | front %d rear %d side %d edge %d flat %d N body %.1f mm'%('over '+' '.join(w)+('' if not worst(r,True) else ' (also above what it may take once)') if w else 'not',r['case'],r['seed'],r['value'],r['front'],r['rear'],r['side'],r['edge'],r['flat'],r['body']))
+        if w or not r['ok']: print('  %s: %s #%d %s | front %d rear %d side %d edge %d flat %d N body %.1f mm | 100 Hz side %d across %d N, again %d never %.2f'%('over '+' '.join(w)+('' if not worst(r,True) else ' (also above what it may take once)') if w else 'not',r['case'],r['seed'],r['value'],r['front'],r['rear'],r['side'],r['edge'],r['flat'],r['body'],*r['blow']['N'],r['again'],r['never']))
+    for r in R:
+        if r['fall'] and r['again']: print('  look at the trunnion\'s bearing: %s #%d, 100 Hz side %d across %d N, %d blows'%(r['case'],r['seed'],*r['blow']['N'],r['again']))
     print('step time mean %.2f ms, 99 %% %.2f ms'%(np.mean([r['ms'][0] for r in R]),max(r['ms'][1] for r in R)))

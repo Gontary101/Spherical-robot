@@ -233,12 +233,12 @@ class Climber:
     STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
     HANG = 3.0                             # s without getting on, whatever it stands on: both tips down, then the same
     FACE = 0.015                           # m between the raised tip and the face of a step it is not above yet (a map may be wrong by that much)
-    TOUCH = 0.20                           # m/s at which the tyres meet the edge
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
         self.mass = mass
         self.tries, self.off, self.at = 0, 0.0, None           # tries at one place; where its edges are against the map (m), says the front tip
+        self.best, self.t_hang = None, 0.0                     # where it got on last (x, y in the world), s since then: outlive a new start at the same place
         self.reset()
 
     def reset(self):
@@ -258,7 +258,7 @@ class Climber:
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
-        self.best, self.t_hang, self.hang, self.lean = None, 0.0, False, None
+        self.hang = False
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -314,10 +314,14 @@ class Climber:
         (x is not what the wheels turned: slipping, they are outvoted by the IMU and the LiDAR, see estimator.py.)"""
         go, pl = 1 if v_cmd > 0 else -1, self.plan
         if abs(v_cmd) < 0.01 or pl is None or go != self.d:
-            self.far, self.best, self.t_low, self.given_up, self.hang = None, None, 0.0, False, False
+            self.far, self.t_low, self.given_up, self.hang = None, 0.0, False, False
+            if abs(v_cmd) < 0.01 or go != self.d:
+                self.best = None
+            elif self.best is not None:
+                self.t_hang += dt
             return False
-        if self.best is None or (x - self.best) * go > 0.005:
-            self.best, self.t_hang = x, 0.0
+        if self.best is None or not -0.05 < (x - self.along(dict(pos=self.best))[0]) * go < 0.005:
+            self.best, self.t_hang = (s["pos"][0], s["pos"][1]), 0.0
         self.t_hang += dt
         if self.hang:
             if not (self.on[0] and self.on[1]):
@@ -518,8 +522,6 @@ class Climber:
             da = (gap[0] - fi) * d * P.H
             if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
-        if d > 0 and not self.on[0] and abs(self.al) < 0.12:
-            boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air it can hardly brake
         if busy or self.hang or self.blocked and (self.given_up or not self.gap):
             v = 0.0
         acc = 4.0 if boost > self.V else 1.2
@@ -583,15 +585,9 @@ class Climber:
         r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
         r.n0 = 12.0
-        if self.on[0] != self.on[1] and abs(r.alpha) < 0.12:
-            # one tip holds against the other: alone, a front one that presses or pulls drives the wheels backwards, a rear one forwards. The body
-            # hangs, and its lean sets the speed: nose up for more, nose down for less
-            r.planted, r.pull, r.n0, r.hover = False, 0.0, 2.0, 0.012
-            self.lean = -s["pitch"] if self.lean is None else self.lean
-            self.lean += clamp(clamp(1.2 * (r.v - d * now), -0.17, 0.17) - self.lean, -0.8 * dt, 0.8 * dt)
-            self.phi, r.th = self.lean, -self.lean
-        else:
-            self.lean = None
+        if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
+            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards
+            r.planted, r.pull, r.n0 = False, 0.0, 2.0
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
