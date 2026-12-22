@@ -302,13 +302,15 @@ def fea_cases():
     out.append(dict(name="snout LC6 axial", shape=sn, mat="al7075", fixed=lambda x, y, z: (y < I.PL_OUT + 0.01) & (r(x, z) > 46),
                     loads=[(lambda x, y, z: (abs(y - W.Y_SH) < 0.05) & (r(x, z) < 27.6), (0, -F_FALL, 0))], h=4.0, skip=near))
     out.append(dict(name="drive shaft LC4", shape=A["shaft_L"], mat="al7075", fixed=lambda x, y, z: y < W.Y_OUT + 0.01,
-                    loads=[(lambda x, y, z: (abs(y - W.Y_HUB - W.T_AL) < 0.05) & (r(x, z) > 36.5), ("torque", (0, 0, 0), (0, 1, 0), T_PEAK * 1e3))], h=3.5,
+                    loads=[(lambda x, y, z: (abs(y - W.Y_HUB) < 0.05) & (r(x, z) > 36.5), ("torque", (0, 0, 0), (0, 1, 0), T_PEAK * 1e3))], h=4.0,
                     skip=lambda x, y, z: (y < W.Y_OUT + 0.6) | (r(x, z) > 35.9)))
 
     # disc, star and hub with the strap forces that wheel_fe.py finds; contact in the direction of a strap (3 deg)
     H = hemi()
     tab = [("LC3 in", 90.0, (-F3[2], -F3[1]), 1.0, 1.5), ("1500 N |y| 108", 107.5, tuple(F_FALL * c for c in normal(107.5)), 1.0, 1.5)]
     tab.append(("drop 0.3 m |y| 108", *tab[1][1:3], None, 1.0))
+    scr = [W.P3(W.R_PCD_HUB, W.SCREW_A + 60.0 * k, 0) for k in range(6)]
+    heads = lambda x, y, z: (y > W.Y_STAR - .1) & np.any([np.hypot(x - q.x, z - q.z) < 4.3 for q in scr], 0)          # the star is held by its screw heads only
     both = solid(A["disc_L"].fuse(A["star_L"]))                       # one strap alone is only steady when its end forces balance to the last newton
     vec = lambda rr, y, t, a: tuple((Vector(*unit(W.P3(1.0, a, 0)).toTuple()) * rr + Vector(0, y, 0) + Vector(*unit(W.P3(1.0, a + 90.0, 0)).toTuple()) * t).toTuple())
     for name, y, F, f, need in tab:
@@ -321,7 +323,7 @@ def fea_cases():
                 e = e - [0, 0, 0, i * (W.T_DISC + W.T_AL) / 2 * e[0]]          # the moments are about the disc's middle plane, the star pulls in its own
                 band = lambda r0, r1, a=a, zone=zone: lambda x, yy, z: zone(yy) & (r(x, z) > r0) & (r(x, z) < r1) & (abs((np.degrees(np.arctan2(-z, x)) - a + 180) % 360 - 180) < 3.0)
                 ld += [(band(W.R_IN - .1, 999.0), vec(e[0], 0.0, e[2], a)), (band(W.R_IN - .1, W.R_IN + 1.0), (0.0, e[1] + e[3] / 10.5, 0.0)), (band(W.R_DISC - 1.6, 999.0), (0.0, -e[3] / 10.5, 0.0))]
-        out.append(dict(name=f"disc + star {name}", shape=both, mat="al7075", fixed=lambda x, yy, z: r(x, z) < np.where(yy < W.Y_D + 5, 55.0, 45.0), loads=ld, h=7.0,
+        out.append(dict(name=f"disc + star {name}", shape=both, mat="al7075", fixed=lambda x, yy, z: (r(x, z) < 55.0) & (yy < W.Y_D + 5) | heads(x, yy, z), loads=ld, h=7.0,
                         skip=lambda x, yy, z: (r(x, z) < 57.0) | (r(x, z) > W.R_IN - 1.0), sf=need))
         Q = [sum(np.array(vec(e[0], 0.0, e[2], W.PHASE + 36.0 * k)) for k, e in enumerate(o["ends"][i] * f)) for i in (0, 1)]
         pilot = lambda q: lambda x, yy, z: (abs(r(x, z) - W.R_HUB_END) < .05) & (yy > W.Y_D - .01) & (yy < W.Y_D + W.T_DISC + .01) & (q[0] * x + q[2] * z < 0)      # the disc pushes from outside, the shaft's pilot from inside

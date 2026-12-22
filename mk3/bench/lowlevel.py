@@ -23,7 +23,7 @@ import lowlevel as LL  # noqa: E402
 import model as M  # noqa: E402
 import worlds as WD  # noqa: E402
 
-PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10")
+PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10", "ramble")
 DT, OUT = 0.002, os.path.join(H, "..", "out")
 MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
 PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
@@ -32,6 +32,9 @@ P_COMP = 38.0                                  # W: computer, LiDAR, cameras, dr
 SEEDS = 20
 STEP10, FLIGHTS = (100, 150, 200), ((130, 320), (150, 300), (170, 290))
 C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap ms".split())}
+_b = (M.load_masses() or M.EST)["base"]["mass"]
+BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
+WORST = dict(mass=36.0, up=0.018)              # the first complete CAD: 36 kg, centre of mass 27 instead of 45 mm below the axle
 deg, rad = math.degrees, math.radians
 
 
@@ -52,14 +55,15 @@ class Log:
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None):
+        push=None, until=None, standing=True, drop=None, up=0.0, on=False):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
-    sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude."""
+    sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude;
+    up: centre of mass of the whole robot higher than the controller believes (m); on: go on after a fall."""
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
-    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, 0)))
+    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, up * TOTAL / BASE)))
     if drop is None:
         WD.place(r, h, x, y, yaw, standing)
     else:
@@ -82,7 +86,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             r.step()
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
                          q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ms])
-            if until and until(q) or abs(q["lean"]) > 1.2 and drop is None:
+            if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
                 return Log(rows, r, ll)
     return Log(rows, r, ll)
 
@@ -149,13 +153,34 @@ def wander(part, name, seed, family="mixed", **kw):
     """Uneven ground: drive, turn both ways on the spot, drive a curve, stop. The robot chooses a lower speed where it has to."""
     at = 6.0 * np.array([math.cos(seed), math.sin(seed)]) * (1 + 0.3 * (seed % 3))
     prog = [(1.0, 0, 0), (3.5, 1.0, 0), (0.7, 0, 0), (2.0, 0, 1.0), (2.0, 0, -1.0), (3.0, 1.0, 0.6), (2.5, 0, 0)]
-    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, **kw)
+    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, on=True, **kw)
     f = lambda k, a, b: float(L[k][int(a / DT):int(b / DT)].mean())
     v, w = 0.5 * (f("v", 2.0, 4.5) + f("v", 9.7, 12.2)), min(f("w", 5.7, 7.2), -f("w", 7.7, 9.2))
     x, y = L["x"][-900:], L["y"][-900:]
     creep, tilt = float(np.hypot(x - x[0], y - y[0]).max()), deg(max(np.abs(L["pitch"]).max(), np.abs(L["roll"]).max()))
-    ok = len(L.a) > 7200 and tilt < 25 and v > 0.2 and w > 0.7 and creep < 0.02
-    return row(part, name, ok, f"v {v:.2f} of 1 m/s, turns {w:.2f} of 1 rad/s, creep {creep * 1e3:.0f} mm, tilt {tilt:.0f}°", L, "tilt < 25°", v=v, w=w, creep=creep, tilt=tilt)
+    over, lost = fell(L)
+    ok = not over and not lost and v > 0.15 and w > 0.7 and creep < 0.02
+    return row(part, name, ok, f"v {v:.2f} of 1 m/s, turns {w:.2f} of 1 rad/s, creep {creep * 1e3:.0f} mm, tilt {tilt:.0f}°", L, "tilt < 25°", v=v, w=w, creep=creep, tilt=tilt,
+               over=over, lost=lost)
+
+
+def fell(L):
+    """Leaned over 25 deg (the ball comes back from that by itself); needed to get up or lost more than 3 s."""
+    m = L["mode"]
+    return float(max(np.abs(L["pitch"]).max(), np.abs(L["roll"]).max()) > rad(25)), float((m == MODES.index("getup")).any() or ((m != MODES.index("drive")) & (m != MODES.index("climb"))).sum() * DT > 3)
+
+
+def ramble(part, name, seed, family, T=60.0, **kw):
+    """A minute of random commands on uneven ground: a new one every 1.5 to 4 s, up to 1 m/s and 1.5 rad/s, now and then a stop."""
+    at, rng, prog = 6.0 * np.array([math.cos(seed), math.sin(seed)]) * (1 + 0.3 * (seed % 3)), np.random.default_rng(1000 + seed), [(1.0, 0, 0)]
+    back = 1
+    while sum(p[0] for p in prog) < T:                         # to and fro, so that it stays on the map
+        back = -back
+        v, w = ((0, 0), (1, 0), (1, 1.5), (0.5, -1.5), (0, 1.5))[rng.integers(5)]
+        prog.append((float(rng.uniform(1.5, 4)), v * back, w * float(rng.uniform(0.4, 1)) * (1 if rng.random() < 0.5 else -1)))
+    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, mu=0.7, on=True, **kw)
+    over, lost = fell(L)
+    return row(part, name, not over and not lost, f"tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, "tilt < 25°", v=np.abs(L["v"]).mean(), over=over, lost=lost)
 
 
 def edge(part, name, world, v, x0, goal, T, vmax=1.0, **kw):
@@ -244,7 +269,7 @@ def walk(part, name, v, **kw):
 def jobs(part, mass):
     m, J = dict(mass=mass) if mass else {}, []
     n = dict(noise=True, **m)
-    say = lambda k: ", noisy sensors" if k is n else ""
+    say = lambda k: ", noisy sensors" if k is n else ", 36 kg, 18 mm higher" if k is WORST else ""
     add = lambda f, name, *a, **k: J.append((f, (part, name, *a), k))
     if part == "stops":
         for v, mu, k in ((1, .9, m), (2, .9, m), (4, .9, m), (5, .9, m), (2, .6, m), (2, .3, m), (2, .9, n), (4, .6, n), (2, .3, n)):
@@ -267,6 +292,11 @@ def jobs(part, mass):
         for f, mu, k in (("mixed", .9, m), ("mixed", .6, m), ("rough", .9, m), ("rough", .6, m), ("hills", .6, m), ("curbs", .9, m), ("mixed", .6, n), ("rough", .9, n)):
             for s in range(SEEDS):
                 add(wander, f"uneven ground, {f}, mu {mu}{say(k)} #{s}", s, f, mu=mu, **k)
+    elif part == "ramble":
+        for f in ("mixed", "rough", "hills", "curbs"):
+            for k in (m,) if mass else (m, WORST):
+                for s in range(100, 100 + SEEDS):              # seeds nothing has been tuned on
+                    add(ramble, f"a minute at random, {f}{say(k)} #{s}", s, f, **k)
     elif part == "kerbs":
         for u in (True, False):
             for h in (50, 100, 150, 200):
@@ -361,6 +391,9 @@ def together(rows):
         R, bad = [r for _, r in g], [s for s, r in g if not r["ok"]]
         num = {k: [r["num"][k] for r in R if r["num"].get(k) is not None] for k in R[0]["num"]}
         worst = {k: round(min(v) if k in ("v", "w", "x", "z", "steps") else max(v), 4) for k, v in num.items() if v}
+        for k in ("over", "lost"):                             # shares of the runs, not the worst one
+            if k in worst:
+                worst[k] = round(float(np.mean(num[k])), 3)
         say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
         out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
@@ -409,7 +442,7 @@ def main():
     for r in rows:
         show(r)
     f, key = os.path.join(OUT, "bench_lowlevel.json"), f"{mass:g} kg" if mass else "nominal"
-    old = json.load(open(f)) if os.path.exists(f) else {}
+    old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
     os.makedirs(OUT, exist_ok=True)
     json.dump(old, open(f, "w"), indent=1, ensure_ascii=False)

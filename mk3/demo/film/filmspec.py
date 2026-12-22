@@ -5,7 +5,7 @@ Film description (film.json) -> numbers: timeline, camera path, telemetry, label
     python filmspec.py            bake out/baked.json for the preview and list the shots
 
 A shot:
-  id, rec (demo/rec/<rec>.json), from (s in the recording), dur (s of film), speed (1 = real time), scene (campus | studio)
+  id, rec (demo/rec/<rec>.json), from (s in the recording, or {"when": "x > 2.3", "lead": 1}: see when()), dur (s of film), speed (1 = real time), scene (campus | studio)
   camera: pos    [x, y, z] or keys                      locked or sliding camera (a locked one may pan, tilt and shake: the
                                                         background is then rendered once per shot, see render.py)
           orbit  {az, el, dist, off}                    or a camera that travels with the robot (degrees, metres)
@@ -33,12 +33,28 @@ sys.path.append(os.path.join(HERE, "..", "world"))
 
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
-    t = 0
-    for s in F["shots"]:
+    t = 0; F["missing"] = {}
+    for s in list(F["shots"]):
+        why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"
+        if why is None and isinstance(s.get("from"), dict):
+            s["from"] = when(rec(s["rec"]), s["from"]); why = None if s["from"] is not None else f"{s['rec']} never gets there"
+        if why:
+            F["missing"][s["id"]] = why; F["shots"].remove(s); continue
         s.setdefault("speed", 1.0); s.setdefault("from", 0.0); s.setdefault("scene", "campus"); s.setdefault("overlays", [])
         s["n"] = int(round(s["dur"] * F["fps"])); s["start"] = t; t += s["n"]
     F["total"] = t
     return F
+
+
+def when(r, w):
+    """Moment of a recording: {"when": "x > 2.3", "lead": 1.0} is 1 s before the robot first passes x = 2.3. Quantities: x, y, z (m),
+    v (m/s), pitch (deg), mast (m), t (s); several conditions joined by "and". "after": s skips the start. So a cut follows
+    the event when the run is recorded again."""
+    P = r["B"]["base"]; q = dict(x=P[:, 0], y=P[:, 1], z=P[:, 2], v=np.array(r["v"]), pitch=np.array(r["pitch"]), mast=np.array(r["mast"]), t=np.arange(len(P)) / r["hz"])
+    ok = q["t"] >= w.get("after", 0)
+    for c in w["when"].split(" and "):
+        a, op, b = c.split(); ok = ok & (q[a] > float(b) if op == ">" else q[a] < float(b))
+    return max(0.0, float(np.argmax(ok)) / r["hz"] - w.get("lead", 0.0)) if ok.any() else None
 
 
 def shot(F, sid):
@@ -220,7 +236,7 @@ def bake(F):
     for s in F["shots"]:
         C = [camera(F, s, k) for k in range(s["n"])]
         o["shots"].append(dict({k: v for k, v in s.items() if k != "_r"}, cams=[[round(float(x), 5) for x in [*c["pos"], *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
-    json.dump(o, open(os.path.join(OUT, "baked.json"), "w"), separators=(",", ":"))
+    o.pop("missing", None); json.dump(o, open(os.path.join(OUT, "baked.json"), "w"), separators=(",", ":"))
     return o
 
 
@@ -228,4 +244,6 @@ if __name__ == "__main__":
     F = film(); bake(F)
     for s in F["shots"]:
         print(f"{s['id']:12s} {s['start']:5d} +{s['n']:4d}  {s['rec']:14s} {s['scene']:7s} {'plate' if is_static(s) else 'full '}  {s.get('title', '')}")
+    for i, w in F["missing"].items():
+        print(f"{i:12s} left out: {w}")
     print(F["total"], "frames,", round(F["total"] / F["fps"], 1), "s")

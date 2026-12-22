@@ -175,7 +175,7 @@ class Hemisphere:
     def straps(self):
         """(name, stiffness on the rim's four motions, matrix to (axial, transverse, slope), L, A, thickness, Euler load)."""
         W, out = self.W, []
-        for name, t, w, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.W_ST, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.W_STAR, (48.0, W.Y_HUB + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
+        for name, t, w, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.W_ST, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.W_STAR, (48.0, W.Y_STAR + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
             r1, y1 = W.R_IN + dr, W.Y_D + W.T_DISC / 2 + dy
             L = math.hypot(r1 - r0, y1 - y0)
             c, s = (r1 - r0) / L, -(y1 - y0) / L
@@ -252,7 +252,8 @@ class Dent:
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         self.W, self.k = W, k_pad                                    # the white ring is only clamped, and cut in five: a tenth of its stiffness
-        self.m = m = Section([(q, 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 150.0, .39), (cap, 2350.0, .37)], h)
+        fill = shapely.set_precision(W.infill(), .02)
+        self.m = m = Section([(q.difference(fill), 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 150.0, .39), (cap, 2350.0, .37), (fill, 1500.0 * W.FILL ** 2, .3)], h)
         m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
         c = m.X[m.T[:, :3]].mean(1)                                  # stress is infinite at the inner corners between glued parts: 2.5 mm around them do not count
         tip = [(W.R_DISC, W.Y_FL)] + [(r_ * math.sin(math.radians(b)), r_ * math.cos(math.radians(b))) for r_, b in ((W.RO - W.T_CAP, 28.6), (W.RS, 28.6), (W.RS - W.T_LIP, 28.5), (W.RS, W.B_RING - 0.95))]

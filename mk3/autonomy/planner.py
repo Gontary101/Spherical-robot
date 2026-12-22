@@ -36,7 +36,7 @@ class Caps:
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(15))      # steepest slope across the heading; also the steepest for turning
-    flight = 0.53                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
+    flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
     kick, kick_free, kick_gain = 0.25, 0.30, 1.5     # bumps that turn the axle: speed limit of control/ride.py, on this map's scale
@@ -105,6 +105,7 @@ class Terrain:
         # belongs to the nearest ground
         old = nan | (ts < ndi.maximum_filter(np.where(nan, -1e9, ts), 5) - 2.0)
         apart = 0.003 * np.clip(ndi.maximum_filter(np.where(old, -1e9, ts), 3) - ndi.minimum_filter(np.where(old, 1e9, ts), 3), 0, 15)
+        seen = np.where(old, 0.0, ndi.maximum_filter(np.where(old, -np.inf, h), 3) - ndi.minimum_filter(np.where(old, np.inf, h), 3))
         hs, sig2, gap = h, self.m.var[si, sj], nan
         if old.any() and not old.all():
             d, (a, b) = ndi.distance_transform_edt(old, return_indices=True)
@@ -157,7 +158,7 @@ class Terrain:
         close = self.close[si, sj] = self.close[si, sj] | (~gap & (ex ** 2 + ey ** 2 < self.CLOSE ** 2))
         dens = U((~nan).astype(np.float32))
         straight = e & (coh > 0.80) & (close | (dens > 0.6))
-        self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (st > 0.085))
+        self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (np.minimum(st, seen) > 0.085))      # an obstacle has to have been measured
         # edge after edge: what counts is the mean slope over a step and its neighbours (one kerb of 200 mm stays below 0.4)
         self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)

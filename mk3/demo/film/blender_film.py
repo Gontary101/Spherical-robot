@@ -12,6 +12,7 @@ Output per shot in out/raw/<shot>/: f####[_r#].exr (scene-linear RGB, `dyn` cove
 import json
 import math
 import os
+import resource
 import sys
 import time
 
@@ -353,7 +354,7 @@ def setup(q, threads):
     c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
     c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2
     c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "FAST"; c.denoising_quality = "BALANCED"
-    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = True; c.tile_size = 4096; c.use_auto_tile = False
+    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = False; c.tile_size = 4096; c.use_auto_tile = False
     S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"; S.render.motion_blur_shutter = .5
     for ob in S.objects:                                            # deformation blur with one step; static things need none
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
@@ -515,7 +516,7 @@ def worker(F, ids, qn, threads, frames=None):
             S.cycles.samples = q["spp"]; boxes = B.boxes(k, q, cam) if st else [None]
             for i, b in enumerate(boxes): render(f"{f}_r{i}.exr", b)
             json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
-            print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {100 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes if b) / q['w'] / q['h']:.0f} %", flush=True)
+            print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {100 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes if b) / q['w'] / q['h']:.0f} %, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB", flush=True)
 
 
 def opt(name, default):
@@ -531,7 +532,7 @@ def main():
         s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["best"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc))
         S, act = load_shot(F, s, q, th); act.overlays.update(k); S.frame_set(k); lens(F, s, S, k); S.cycles.samples = opt("samples", 64)
         if a[0] == "save": p = os.path.join(FS.OUT, s["id"] + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=p); print("wrote", p); return
-        t, c = time.time(), time.process_time(); p = os.path.join(FS.OUT, f"still_{s['id']}_{k:04d}.exr"); render(p); print("wrote", p, f"{time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s")
+        t, c = time.time(), time.process_time(); p = os.path.join(FS.OUT, f"still_{s['id']}_{k:04d}.exr"); render(p); print("wrote", p, f"{time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB")
 
 
 if __name__ == "__main__":

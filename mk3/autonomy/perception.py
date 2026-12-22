@@ -45,7 +45,7 @@ class ElevationMap:
         self.low = f(1e9)                                          # lowest height at which rays went through while it was free
         self.t = 0.0
         self.fine = FineMap()
-        self.seeded = False
+        self.spot = None                                           # where the robot was put down (_guess)
 
     # ---------------------------------------------------------------- indexing
     def idx(self, x, y):
@@ -151,8 +151,8 @@ class ElevationMap:
         with np.errstate(invalid="ignore"):
             wrong = outline(X, Y, ch, sh, -0.03) & (h[a, b] > pose[2] - AXLE + 0.22 + 0.3 * np.hypot(X, Y))
         h[a, b][wrong], hit[a, b][wrong], born[a, b][wrong] = np.nan, NEVER, NEVER
-        if not self.seeded:
-            self._seed(pose, h, var, seen, corner, n)
+        if self.spot != ():
+            self._guess(pose, h, var, seen, corner, n)
         for a, b in zip(layers, win):
             a[sl_i, sl_j] = b
         q = use & (zr < 0.45 + 1.0 * np.abs(P[:, 0] - pose[0]) + 1.0 * np.abs(P[:, 1] - pose[1]))
@@ -240,33 +240,40 @@ class ElevationMap:
             under = (hz - z > 0.05)
         return c[body], c[under]
 
-    def _seed(self, pose, h, var, seen, corner, n, r=0.6):
-        """The spot the robot was put down on is ground (its own tyres hide it from every sensor): fill it with the plane of
-        the ground seen around it, bent so that it meets that ground at its rim."""
-        x = corner[0] + (np.arange(n) + 0.5) * CELL - pose[0]
-        y = corner[1] + (np.arange(n) + 0.5) * CELL - pose[1]
-        X, Y = np.meshgrid(x, y)
-        rr = np.hypot(X, Y)
-        k = (rr < 2.5) & ~np.isnan(h)
-        zc = pose[2] - AXLE
-        A, b = np.c_[X[k], Y[k], np.ones(k.sum())], h[k] - zc
-        p = np.zeros(3)
-        for _ in range(4):                                         # robust plane
-            w = np.abs(b - A @ p) < 0.12
-            if w.sum() < 30:
-                break
-            p = np.linalg.lstsq(A[w], b[w], rcond=None)[0]
-        m = (rr < r) & np.isnan(h)
-        z = zc + p[0] * X + p[1] * Y + p[2]
-        s = np.hypot(X, Y) < r + 0.3
-        bad = np.isnan(h) | (np.abs(h - z) > 0.12)
-        if m.any() and (s & ~bad).any():
-            q = np.where(bad, 0.0, h - z)
-            g = lambda a: ndi.gaussian_filter(a, 3.0, mode="nearest")  # noqa: E731
-            z = z + g(q) / np.maximum(g((~bad).astype(float)), 1e-3)
-        h[m] = z[m]
-        var[m], seen[m] = 0.03 ** 2, self.t
-        self.seeded = True
+    def _guess(self, pose, h, var, seen, corner, n, r=0.6):
+        """The spot the robot was put down on is hidden from every sensor by its own tyres, but it is ground. Until it is seen, it
+        is filled from the ground around it: the plane through that, bent to meet it (weights 1 / distance^3)."""
+        if self.spot is None:
+            x, y = [corner[k] + (np.arange(n) + 0.5) * CELL for k in (0, 1)]
+            X, Y = np.meshgrid(x, y)
+            m = (np.hypot(X - pose[0], Y - pose[1]) < r) & np.isnan(h)
+            self.spot = np.c_[X[m], Y[m]], self.t, pose[:2].copy(), pose[2] - AXLE
+        Q, t0, xy, zc = self.spot
+        i, j = [((Q[:, k] - corner[k]) / CELL).astype(np.int64) for k in (1, 0)]
+        ok = (i >= 0) & (j >= 0) & (i < n) & (j < n)
+        i, j = i[ok], j[ok]
+        k = (seen[i, j] <= t0) if self.t > t0 else np.ones(len(i), bool)
+        i, j = i[k], j[k]
+        if len(i) == 0 or np.hypot(*(pose[:2] - xy)) > 4.0:
+            self.spot = ()
+            return
+        h[i, j] = np.nan
+        a, b = [slice(max(q.min() - 6, 0), q.max() + 7) for q in (i, j)]
+        g = h[a, b]
+        u, v = np.nonzero(np.isfinite(g) & (np.abs(g - zc) < 0.25))
+        z = np.full(len(i), zc)
+        if len(u) > 30:
+            z = g[u, v].astype(float)
+            A = np.c_[u, v, np.ones(len(u))]
+            w = np.ones(len(u), bool)
+            for _ in range(3):                                     # objects beside the robot are not part of the ground
+                p = np.linalg.lstsq(A[w], z[w], rcond=None)[0]
+                q = np.abs(z - A @ p) < 0.08
+                w = q if q.sum() > 30 else w
+            u, v, z, A = u[w], v[w], z[w], A[w]
+            D = 1.0 / ((i[:, None] - a.start - u) ** 2 + (j[:, None] - b.start - v) ** 2) ** 1.5
+            z = np.c_[i - a.start, j - b.start, np.ones(len(i))] @ p + D @ (z - A @ p) / D.sum(1)
+        h[i, j], var[i, j], seen[i, j] = z, 0.03 ** 2, t0
 
     def forget(self, xy, r, before):
         """Drop objects near xy that nothing has hit since `before`."""

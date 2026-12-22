@@ -410,9 +410,9 @@ class WBC:
         ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
         Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw
         # each tyre gives what its load allows; where one of them cannot, the other one serves the drive and the turn as a compromise
-        # (standing, the drive counts more: it holds the robot on a slope)
+        # (standing or braking the drive counts more: it holds the robot on a slope)
         cap = [max(0.95 * self.mu * n * R, 1.0) for n in self.load]
-        wy = 1.0 if abs(vt) > 0.4 else 0.35
+        wy = 1.0 if abs(vt) > 0.4 and Tw * vt > 0 else 0.35
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
         i = 0 if abs(tau[0]) - cap[0] > abs(tau[1]) - cap[1] else 1
         if abs(tau[i]) > cap[i]:
@@ -427,6 +427,9 @@ class WBC:
                 tau[i] = clamp(-3.0 * over, -8.0, 8.0)
             elif abs(over) > lim:
                 tau[i] -= 30.0 * (over - math.copysign(lim, over))
+        T = tau[0] + tau[1]
+        if abs(T - Tw) > 1.0 and not r.climbing:              # the arms carry the reaction of what the wheels really do
+            f, F = distribute(r.alpha, r.alpha2, max(self.mu, 0.5), (T - b.Iw / R * at) / R, M * G * ca, m_want, tips, w * np.array([3.0, 1.0, 1.0]), reg, f0, b.Iw / R, at)
         for k, (q, qd) in enumerate(((s["qF"], s["dF"]), (s["qR"], s["dR"]))):
             a = STOW - q
             grav = -G * b.arm_g * math.cos(a - (th if k == 0 else -th))

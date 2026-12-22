@@ -129,7 +129,7 @@ def drawers():
     row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange)", 5 * mr * G / 2, 500.0, "N", need=2.0)
     sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * B.TS ** 2)
     row("5 g", "flange of the drawer", "bending, 30 wide per screw", sig, SY["al5052"])
-    row("5 g", "slot of the latch in the plate", "bearing of the cam", 5 * mr * G / (4 * 5), SY["al"])
+    row("5 g", "slot of the latch in the plate", "bearing of the cam, 3.5 mm deep", 5 * mr * G / (4 * 3.5), SY["al"])
     row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
 
 

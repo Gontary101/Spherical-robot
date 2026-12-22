@@ -140,8 +140,8 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1, -1)] + [kidney(0, 250, 263, a, 8.5) for a in (0, 180)]
-    w += [window(-X_CAM, Z_KNOB, 9.0, 21.0, 2.0)]                    # strike of the rear drawer's latch
+    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1,)] + [kidney(0, 250, 263, a, 8.5) for a in (0, 180)]
+    w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 28.0, 2.0)]              # strike of the rear drawer's latch: its cam swings down out of it
     w += [foot(a, .12) for a in SEAM_FEET]
     return solid(s.cut(*w).clean())
 
@@ -707,7 +707,7 @@ DY = 56.0
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
 Y_FACE = (-59.0, 33.0)                 # the belt panels leave the strip of the arm open
-X_CAM, Z_KNOB, Y_KNOB = 201.0, -122.5, -20.0
+X_CAM, Z_KNOB, Y_KNOB, R_CAM = 201.0, -122.5, -20.0, 43.5             # the knob turns the cam 90 deg down: the slots in face and plate are as high as that needs
 X_LATCH = 232.0                        # outer face of the wall that carries the latch
 Z_PCB = (-157.0, -155.4)
 SPEC.update({
@@ -758,6 +758,7 @@ def drawer_face():
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
+    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 24, Z_KNOB + 8))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
@@ -771,7 +772,8 @@ def latch():
     y, z, xo = Y_KNOB, Z_KNOB, X_LATCH
     s = cyl(14.0, (xo, y, z), (xo + 21.5, y, z)).fuse(box(xo + 5, xo + 21.5, y - 28, y + 28, z - 7, z + 7))
     s = s.fuse(cyl(11.0, (xo - 33, y, z), (xo + 1, y, z)), tube(11.0, 14.5, (xo - 11, y, z), (xo - 3, y, z)), cyl(5.0, (xo - 40, y, z), (xo - 30, y, z)))
-    return s.fuse(box(X_CAM - 2.0, X_CAM + 2.0, y - 45.0, y + 9, z - 9, z + 9))
+    cam = box(X_CAM - 2.0, X_CAM + 2.0, y - 45.0, y + 8, z - 6, z + 6).intersect(cyl(R_CAM, (X_CAM - 3, y, z), (X_CAM + 3, y, z)))      # 3.5 mm into the plate
+    return s.fuse(cam)
 
 
 X_PCB = DX[1] - TS - 1.8               # the ports stay inside the wall: the board goes straight down
