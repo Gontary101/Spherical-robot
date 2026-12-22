@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["FILM_AIR"] = "0"                                    # mist is no body
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
+import apart
 import steps  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, top  # noqa: E402
 
@@ -46,7 +47,7 @@ def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
     if s.get("explode") is not None:                             # drawn apart on purpose, nothing touches; but nothing may jump either
-        L = steps.film(F, s, S, act); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
+        L = steps.film(F, s, S, act) + apart.check(F, s); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 

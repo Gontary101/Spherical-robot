@@ -24,7 +24,7 @@ import model as M
 U = np.array([.9018, 0, .43216])                                    # arm in its body frame at stow, front: x mirrored
 KB, KS, KT, KX = 8915.0, 4480.0, 2576.0, 20e6                       # tube between its plugs, 0.298 m, as hinges at S0: N m/rad about y, across, twist (tip moves as with 3EI/l3); N/m along, with the bearings
 S0 = .2013
-GAP = 1.5e-3                                                        # am-4967 on the gap between two rollers stands that much lower (vendor's STEP, 36.2 for 37.8); the two wheels are turned 30 deg against each other
+GAP = 1.7e-3                                                        # an omni-wheel on the gap between two rollers stands that much lower (36.1 for 37.8: crown and corners of arm.ROLLER); the two wheels are turned 30 deg against each other
 E_PU = 35.0                                                         # MPa, polyurethane 86A: 14 (Gent) to 24 (Qi) from the hardness, times 1.5 for a blow of 5 ms; upper end, a stiffer tread lands harder
 TAB = {k: (np.array(a) * 1e-3, np.array(b)) for k, a, b in (                                     # --tread, nu .45: depth in mm, N per MPa of Young's modulus; .48 is 5 % stiffer
     ("edge", (0, .25, .5, .875, 1.375, 1.875, 2.375, 2.875, 3.375, 3.875, 4.375, 4.875), (0, .692, 2.053, 4.94, 10.30, 17.28, 25.89, 36.23, 48.50, 62.82, 79.50, 98.92)),

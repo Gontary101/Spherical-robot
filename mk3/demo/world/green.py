@@ -936,6 +936,7 @@ def planters(coll):
                 if free(*at):
                     break
             dead_leaf(b, r, at, lambda u, w: _soil(u, w, bumps, H), bank)
+        b.seat([(k, k + 1) for k in range(1, len(b.V))])
         o = b.obj(f"planter_bed{i}", coll, loc=(x, y, z))
         # plants
         for j, (k, dx, dy, s_) in enumerate(beds):

@@ -62,6 +62,7 @@ def _pass_wall(m):
 
 
 MATS["pass_wall"] = _pass_wall
+plain("bed_mortar", (0.30, 0.285, 0.25), 0.9, noise=0.2, scale=30, bump=0.001, bscale=60)
 plain("gas_yellow", (0.52, 0.36, 0.045), 0.5, noise=0.2, scale=22, wear=(0.20, 0.10, 0.05))
 bl.glow("bulkhead", (1.0, 0.72, 0.42), 55.0)
 
@@ -142,6 +143,11 @@ def garden_wall(coll, name, x0, x1, y0, y1, h, seed):
                 b.quad(v, "brick_red", [(0, 0), (0.03, 0), (0.03, top), (0, top)])
                 b.quad(v[::-1], "brick_red", [(0, top), (0.03, top), (0.03, 0), (0, 0)])
             prev = dp
+            if s == 0:                                        # bed of mortar under the coping
+                o = ((y0 + y1) / 2 if not along else (x0 + x1) / 2) * 2 - d
+                c0, c1 = d + 0.001 + dp * 1.17, o - 0.001 - dp * 1.17
+                v = [np.array([c, a, top]) if along else np.array([a, c, top]) for a, c in ((p, c0), (q, c0), (q, c1), (p, c1))]
+                b.quad(v[::-1] if along else v, "bed_mortar", uvoff=False)
     for a, sg in ((P[0], -1), (P[-1], 1)):                    # ends
         c0, c1 = (x0 + e, x1 - e) if along else (y0 + e, y1 - e)
         v = [np.array([c, a, z]) if along else np.array([a, c, z]) for c, z in ((c0, low(a, c0)), (c1, low(a, c1)), (c1, top), (c0, top))]
@@ -201,9 +207,9 @@ def cheese(coll, o, z):
     F.box(a0, a1, z + 0.62, z + 0.65, -0.64, -0.13, "door_wood", r=0.004)
     F.box(a0, a1, z + 0.90, z + 0.925, -0.94, -0.64, "door_wood", r=0.004)
     for a in (a0 + 0.12, (a0 + a1) / 2, a1 - 0.12):
-        F.box(a - 0.025, a + 0.025, z + 0.0035, z + 0.615, -0.60, -0.55, "door_wood", r=0.003)
-        F.box(a - 0.025, a + 0.025, z + 0.0035, z + 0.895, -0.90, -0.85, "door_wood", r=0.003)
-    for zz, d in ((0.652, -0.385), (0.927, -0.79)):
+        F.box(a - 0.025, a + 0.025, z + 0.0008, z + 0.6198, -0.60, -0.55, "door_wood", r=0.003)
+        F.box(a - 0.025, a + 0.025, z + 0.0008, z + 0.8998, -0.90, -0.85, "door_wood", r=0.003)
+    for zz, d in ((0.6503, -0.385), (0.9253, -0.79)):
         a = a0 + 0.06
         while a < a1 - 0.36:
             R = float(r.uniform(0.09, 0.165 if d > -0.5 else 0.115))
@@ -223,7 +229,7 @@ def cheese(coll, o, z):
                         b.quad(q if s > 0 else q[::-1], "cheese_cut", tint=float(r.normal(0, 1)))
                 top += h + 0.001
             if r.random() < 0.7:
-                F.box(a + R - 0.035, a + R + 0.035, z + zz + 0.001, z + zz + 0.052, d + R + 0.020, d + R + 0.022, "sign_white", r=0.0004)
+                F.box(a + R - 0.035, a + R + 0.035, z + zz + 0.0003, z + zz + 0.052, d + R + 0.020, d + R + 0.022, "sign_white", r=0.0004)
             a += 2 * R + float(r.uniform(0.02, 0.09))
     for k, zz in enumerate((0.9, 1.35, 1.8, 2.25)):           # shelves at the back: loaves below, jars and bottles above
         a = 0.45 + 0.34
@@ -240,7 +246,7 @@ def cheese(coll, o, z):
                     if a + 2 * R > 4.71 - 0.40:
                         break
                     c = tuple(F.P(a + R, top, d + float(r.normal(0, 0.012))))
-                    b.rev([(0.0, 0.0), (R - 0.004, 0.0), (R, 0.006), (R, h - 0.016), (R - 0.007, h - 0.004), (R - 0.007, h)], m, 16, c=c)
+                    b.rev([(0.0, 0.0), (R - 0.004, 0.0), (R, 0.006), (R, h - 0.016), (R - 0.007, h - 0.004), (R - 0.007, h + 0.0155)], m, 16, c=c)
                     b.rev([(R - 0.003, h - 0.001), (R - 0.003, h + 0.013), (R - 0.006, h + 0.016), (0.0, h + 0.016)], lid, 16, c=c)
                     a += 2 * R + 0.006
                 a -= 2 * R
@@ -332,7 +338,7 @@ def lane(coll):
     cheese(coll, (19.12, YN), z_lane(19.12 + 5.16) + 0.02)
     b, F, H, r = front(coll, "ln3e", "ln3e", (X1, YN + 0.001), (1.0, 0, 0), Q.Z_LANE, -0.2, 715)
     balcony(b, F, 4.70, Q.Z_LANE + 5.90, 2.3, r)
-    pipe(F, 9.2, 2.55, H)
+    pipe(F, 9.2, 2.55, H, arms=True)
     b.obj("house_ln3e", coll)
     # south side: rear of the bookshop under its own eaves
     b, F, H, r = front(coll, "ls1", "ls1", (14.51, YS), (0, 1.0, 0), z_lane(14.51), 0.0, 716)
@@ -366,7 +372,7 @@ def lane(coll):
     b.obj("house_ls3", coll)
     b, F, H, r = front(coll, "ls3e", "ls3e", (X1 + 0.003, YS - 9.4), (1.0, 0, 0), Q.Z_LANE, -0.2, 719)
     balcony(b, F, 3.55, Q.Z_LANE + 6.10, 2.2, r)
-    pipe(F, 9.15, 2.55, H)
+    pipe(F, 9.15, 2.55, H, arms=True)
     G = Face(b, (X1 - 0.12, L.Y_N + 0.03, 0.0), (1.0, 0, 0))   # low wing between it and the library
     w, h = YS - 9.4 - L.Y_N - 0.05, 4.15
     G.wall(0, w, -0.2, h, [(0.42, 1.12, 2.85, 3.65)], "pl_r_white62", drips=[(0.4, 1.14, 2.83, 1.0, 0.6)])
@@ -526,7 +532,7 @@ def passage(coll):
     zd = z_pass(24.0) + 0.02
     S.wall(0, ws, -0.05, top, [(d1, d1 + d2, zd, zd + d3)], "pass_wall", drips=drips(ws))
     S.reveal(d1, d1 + d2, zd, zd + d3, 0.09, "steel_paint")
-    S.box(d1 + 0.004, d1 + d2 - 0.004, zd + 0.006, zd + d3 - 0.004, -0.085, -0.050, "steel_paint", r=0.003)
+    S.box(d1 + 0.002, d1 + d2 - 0.004, zd + 0.006, zd + d3 - 0.004, -0.085, -0.050, "steel_paint", r=0.003)
     b.tube([S.P(d1 + 0.12, zd + 1.0, -0.05), S.P(d1 + 0.12, zd + 1.0, -0.012), S.P(d1 + 0.24, zd + 1.0, -0.012)], 0.009, "inox", 8)
     # ceiling: planks on beams, then beams under plaster
     b.quad([(xa, ys - e, top), (xb, ys - e, top), (xb, yi, top), (xa, yi, top)][::-1], "soot_ceiling")

@@ -153,6 +153,7 @@ plain("petal_white", (0.68, 0.66, 0.58), 0.6, tintk=0.12)
 plain("petal_red", (0.38, 0.030, 0.022), 0.6, tintk=0.30)
 plain("flower_eye", (0.060, 0.034, 0.014), 0.9, tintk=0.3)
 plain("leaf_cut", (0.040, 0.085, 0.022), 0.5, tintk=0.35)
+plain("heath_twig", (0.10, 0.060, 0.035), 0.8, tintk=0.3)
 plain("heath_bell", (0.33, 0.085, 0.20), 0.75, tintk=0.35)
 
 
@@ -318,13 +319,16 @@ def goods(b, key, kind, R, c, POSE, seed):
     P = np.array([t[2:5] for t in T])
     rad = float(np.mean([np.ptp(v[0][0], axis=0).mean() / 2 for v in hi]))
     hid = _hidden(P, rad)
+    G = []
     for t, h in zip(T, hid):
+        G.append(len(b.V))
         j, s = int(t[0]), SIZES[int(t[1])]
         M = np.array(Quaternion(t[5:9]).to_matrix())
         tint = float(np.clip(r.normal(0, 1), -2, 2))
         if kind == "pepper":
             tint = abs(tint) + 0.05 if (key.endswith("b") or t[2] > 0.02) else -abs(tint) - 0.05                  # two colours, each on its side
         add_fruit(b, (lo if h else hi)[j], R @ M, R @ np.array(t[2:5]) + c, s, tint)
+    return list(zip(G, G[1:] + [len(b.V)]))
 
 
 def price(b, at, R, k, w=0.135):
@@ -559,7 +563,7 @@ def crates(S, coll, POSE, seed, u0):
         q = MB(seed + 10 + i)
         c = np.array([u0 + CRATE[0] / 2 + i * 0.474, IN_F + 0.022, zt + 0.0003]) - R @ low
         crate_box(q, R, c, seed + 20 + i)
-        goods(q, f"{S.name}_0{i}", kind, R, c, POSE, seed + 40 + i)
+        q.seat(goods(q, f"{S.name}_0{i}", kind, R, c, POSE, seed + 40 + i))
         price(q, R @ np.array([0.02 * (-1) ** i, CRATE[1] / 2 + 0.0002, CRATE[2] - 0.004]) + c, R, k)
         made.append(S.add(q, f"{S.name}_crate{i}", coll))
     vr = S.D - 0.040 - CRATE[1] / 2 - 0.045                   # rear row
@@ -576,7 +580,7 @@ def crates(S, coll, POSE, seed, u0):
         c = np.array([IN_U + 0.015 + gap * (i + 0.5), vr, zs + 0.0204])
         Z = rz(float(q.r.normal(0, 0.008)))
         crate_box(q, Z, c, seed + 80 + i)
-        goods(q, f"{S.name}_1{i}", kind, Z, c, POSE, seed + 90 + i)
+        q.seat(goods(q, f"{S.name}_1{i}", kind, Z, c, POSE, seed + 90 + i))
         price(q, Z @ np.array([0.0, CRATE[1] / 2 + 0.0002, CRATE[2] - 0.004]) + c, Z, k)
         made.append(S.add(q, f"{S.name}_crate1{i}", coll))
     made.append(S.add(b, f"{S.name}_boards", coll))
@@ -713,7 +717,7 @@ def bloom(b, r, c, n, kind, size):
     n = unit(np.asarray(n, float))
     a = unit(np.cross(n, (0.3, 0.2, 1.0) if abs(n[2]) < 0.9 else (1.0, 0, 0)))
     e = np.cross(n, a)
-    mat, rows, m = dict(sun=("petal_yellow", ((1.0, 0.10, 0.42), (0.92, 0.30, 0.40)), 17), aster=("petal_mix", ((1.0, 0.05, 0.16), (0.78, 0.35, 0.14)), 19), mum=("petal_red", ((1.0, 0.0, 0.1), (0.85, 0.40, 0.1), (0.62, 0.75, 0.05), (0.35, 0.95, 0.0)), 13),
+    mat, rows, m = dict(sun=("petal_yellow", ((1.0, 0.10, 0.385), (0.92, 0.30, 0.385)), 17), aster=("petal_mix", ((1.0, 0.05, 0.16), (0.78, 0.35, 0.14)), 19), mum=("petal_red", ((1.0, 0.0, 0.1), (0.85, 0.40, 0.1), (0.62, 0.75, 0.05), (0.35, 0.95, 0.0)), 13),
                         white=("petal_white", ((1.0, 0.05, 0.24), (0.80, 0.35, 0.2)), 15))[kind]
     V, F, t = [], [], []
     tn = float(r.normal(0, 1))
@@ -747,11 +751,11 @@ def bouquet(b, at, kind, n, seed, h=0.30, spread=0.17, size=0.045, rim=0.095):
         top = at + d * spread * q + (0, 0, h * r.uniform(0.90, 1.10) * (1.05 - 0.28 * q ** 2))
         foot = at + d * rim * 0.75 * q + (0, 0, -0.10)
         mid = (top + foot) / 2 + d * 0.012
-        b.tube([foot, mid, top], 0.0022 if kind != "sun" else 0.0042, "leaf_cut", 5, caps=False, tint=float(r.normal(0, 1)))
+        b.tube([foot - (0, 0, 0.0196), foot, mid, top], 0.0022 if kind != "sun" else 0.0042, "leaf_cut", 5, caps=False, tint=float(r.normal(0, 1)))
         bloom(b, r, top, d * q * 0.9 + (0, 0, 0.75) + r.normal(0, 0.12, 3), kind, size * r.uniform(0.85, 1.12))
         for _ in range(3):                                    # leaves on the stalk
             t = r.uniform(0.45, 0.92)
-            p = foot + (top - foot) * t
+            p = foot + (top - foot) * t + d * 0.012 * (1 - abs(2 * t - 1))          # on the stalk, which is bent
             g = unit(d * r.uniform(0.2, 1) + r.normal(0, 0.5, 3) * (1, 1, 0.3) + (0, 0, 0.25))
             s = unit(np.cross(g, (0, 0, 1.0)))
             L_ = r.uniform(0.05, 0.085)
@@ -780,6 +784,7 @@ def heath(b, at, seed):
         ax = unit(d * q * 0.75 + (0, 0, 1.0))
         p0 = at + d * 0.045 * q + (0, 0, 0.0945)
         m = int(H / 0.0048)
+        b.tube([p0 - ax * 0.003, p0 + ax * H / 2, p0 + ax * H], (0.0011, 0.0008, 0.0004), "heath_twig", 4, caps=False)
         for j in range(m):
             t = (j + 1) / m
             a = j * 2.4 + w
@@ -889,6 +894,7 @@ def site(coll, POSE, G):
         h = np.array(t[0:3])
         M = np.array(Quaternion(t[6:10]).to_matrix())
         b.box(T @ np.array(t[3:6]) + c, tuple(h), "sett_loose", r=0.007, R=T @ M, tint=float(r.normal(0, 1)))
+    b.seat([(i, i + 1) for i in range(len(b.V))], G.T)        # they were tipped with sharp corners and are worn round
     b.obj("site_setts", coll)
 
 

@@ -541,10 +541,12 @@ def lean(b, F, r, k=1.0):
         b.V[i] = v + k * (out[:, None] * F.n + dz[:, None] * UP)
 
 
-def pipe(F, a, z0, z1, m="zinc"):
+def pipe(F, a, z0, z1, m="zinc", arms=False):
     F.b.tube([F.P(a, z0 + 0.12, 0.085), F.P(a, z1 - 0.55, 0.085), F.P(a, z1 - 0.25, 0.30), F.P(a, z1 - 0.06, 0.40)], 0.045, m, 12)
     for z in np.arange(z0 + 1.0, z1 - 1.0, 2.2):
         F.b.rev([(0.046, -0.012), (0.051, -0.012), (0.051, 0.012), (0.046, 0.012)], m, 14, c=F.P(a, z, 0.085))
+        if arms:                                              # it ends above the ground: only the clips hold it
+            F.box(a - 0.006, a + 0.006, z - 0.009, z + 0.009, 0.001, 0.0365, m, r=0.0005)
 
 
 MATS["roof_clay"] = lambda m: _tile(m, ((0.0, (0.115, 0.062, 0.045)), (0.22, (0.235, 0.105, 0.062)), (0.55, (0.335, 0.150, 0.085)), (0.82, (0.400, 0.205, 0.120)), (1.0, (0.300, 0.215, 0.150))))

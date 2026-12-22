@@ -147,9 +147,54 @@ def tip():
     row("tightening", "M8 in the tip shaft", f"thread shear, {A.BOND_L:g} mm in C45", p8 / (math.pi * 8 * 0.75 * A.BOND_L), 0.577 * SY["c45"])
     row("tightening", "M8 in the rear tip shaft", "thread shear, 10.5 mm in CF53", preload(8, "8.8") / (math.pi * 8 * 0.75 * 10.5), 0.577 * SY["c45"])
     row("tightening", "skate wheel core", "M8 clamp on the web between the bearing seats", p8 / (math.pi * (11 ** 2 - 5.5 ** 2)), 170.0)
-    row("LC5", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole force", 2 * 22.68 * G, FN, "N", 1.0, inverse=True)
+    omni("LC5", FN, f"{FN:.0f} N", 1.5)
     p5 = preload(5, "8.8")
     row("LC5", "omni-wheel on its boss", "3 x M5: slip under the lateral force's moment", 3 * p5 * MU, FL * RT / 12.7, "N", inverse=True)
+
+
+BULGE = ((0, .282, .87, 2.192, 4.692, 7.997, 12.055, 16.803, 22.215, 28.267, 34.978, 42.431), (0, .003, .010, .027, .064, .116, .187, .275, .377, .490, .610, .738))      # finite elements, one roller on flat ground: F / E in mm2 -> mm that the tread's ends move out
+
+
+def omni(lc, F, word, need):
+    """One rear wheel alone, all on one roller: pin in the slots of the middle plate, bronze sleeve over it with play, tread. Two beams that touch only where the sleeve presses; load in the middle, off it and near the end."""
+    o, q, (d, l), n, x1 = A.OMNI, A.ROLLER, A.ROLLER["pin"], 113, (A.OMNI["room"] + A.ROLLER["pin"][1] / 2) / 2
+    x = np.linspace(-x1, x1, n)
+    h, on, play, D = x[1] - x[0], np.abs(x) <= q["sleeve"] + 1e-9, (q["bore"] + .03 - d) / 2, q["od"]
+    e = np.array([[12, 6 * h, -12, 6 * h], [6 * h, 4 * h * h, -6 * h, 2 * h * h], [-12, -6 * h, 12, -6 * h], [6 * h, 2 * h * h, -6 * h, 4 * h * h]]) / h ** 3
+    EI, Z = (205e3 * math.pi / 64 * d ** 4, 110e3 * math.pi / 64 * (D ** 4 - q["bore"] ** 4)), (math.pi / 32 * d ** 3, math.pi / 32 * (D ** 4 - q["bore"] ** 4) / D)
+    K = np.eye(4 * n) * 1e-6
+    for i in range(n - 1):
+        K[2 * i:2 * i + 4, 2 * i:2 * i + 4] += EI[0] * e
+        if on[i] and on[i + 1]:
+            K[2 * n + 2 * i:2 * n + 2 * i + 4, 2 * n + 2 * i:2 * n + 2 * i + 4] += EI[1] * e
+    K[0, 0] += 1e9
+    K[2 * n - 2, 2 * n - 2] += 1e9
+    top = [0.0, 0.0, 0.0]
+    for off in (0.0, 5.0, 8.0):
+        w, act, c = on * np.exp(-((x - off) / 4.0) ** 2), on.copy(), 2e5 * h
+        for _ in range(60):
+            M, f = K.copy(), np.zeros(4 * n)
+            f[2 * n::2] = F * w / w.sum()
+            i = 2 * np.flatnonzero(act); j = i + 2 * n
+            M[i, i] += c; M[j, j] += c; M[i, j] -= c; M[j, i] -= c
+            f[i] -= c * play; f[j] += c * play
+            u = np.linalg.solve(M, f)
+            new = on & (u[2 * n::2] - u[:2 * n:2] - play > 0)
+            if (new == act).all():
+                break
+            act = new if new.any() else act
+        for k in (0, 1):
+            v = u[2 * n * k:2 * n * (k + 1)]
+            m = [abs(EI[k] * (e[1] @ v[2 * i:2 * i + 4])) for i in range(n - 1) if k == 0 or on[i] and on[i + 1]]
+            top[k] = max(top[k], max(m) / Z[k])
+        top[2] = max(top[2], 1e9 * abs(u[0]), 1e9 * abs(u[2 * n - 2]))
+    row(lc, "omni-wheel, one alone", f"pin 1/8 inch hardened, bending: {word}", top[0], 1250.0, need=need)     # 3,200 lb in double shear -> 1,500 MPa tensile, yield at least 0.85 of it
+    row(lc, "omni-wheel, one alone", "roller's sleeve CuSn8, bending", top[1], 280.0, need=need)
+    row(lc, "omni-wheel, one alone", "pin in the slot of the middle plate, bearing pressure", top[2] / d / (l / 2 - o["room"]), 195.0, need=need)      # the vendor does not state the alloy: 5052-H32
+    row(lc, "omni-wheel, one alone", f"bond of the tread, friction {MU_TYRE} along the roller", MU_TYRE * F / (math.pi * D * 2 * q["pu"]), 5.0, need=need)
+    if lc != "LC8":                                                 # the roller must turn: the ends must not reach the plates, with the sleeve against one side; soft end of 86A
+        row(lc, "omni-wheel, one alone", "the tread's end moves out, room to the plate", float(np.interp(F / 14.0, *BULGE)), q["sleeve"] - q["pu"], "mm", 1.2)
+        row(lc, "omni-wheel, one alone", "pin, fatigue, from zero to full load at each turn", top[0] / 2 / (1 - top[0] / 2 / 1500.0), 400.0, need=need)
 
 
 def output_bearing():
@@ -202,7 +247,7 @@ def weight():
             row(lc, "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel (the outer one's boss is the shaft's head)", math.hypot(Tw * 1e3 / 7.5, W1L) / (math.pi * 15 * A.BOND_L), BOND, need=need)
         row(lc, "skate wheel on its boss", "slip torque of the M8 clamp on one ring face, no bond", MU * p8 * face(5.5), Tw, "N m", need, inverse=True)
         if lc == "LC7":
-            row(lc, "omni-wheels", "vendor's working load (2 x 50 lb) against the force", 2 * 22.68 * G, P, "N", 1.0, inverse=True)
+            omni(lc, P, f"{P:.0f} N", need)
 
 
 def landed(w, at, root, a):
@@ -276,8 +321,8 @@ def landing():
         row("LC8", "tube 30 x 20 x 3", f"fatigue, {n} blows on the {'front' if a == 'F' else 'rear'} arm, all as hard as the hardest, holes Kt 2.5", 2.5 * st / 2 / (1 - st / 2 / 215.0), 1.67 * 215 * (2 * n) ** -0.095, need=1.3)
     row("LC8", "tip shaft", "fatigue, Kt 1.8, all blows as hard as the hardest, against the endless limit", 1.8 * worst["tip shaft", "bending at the bearing, tapped section"][0], 180.0, need=1.3)
     row("LC8", "61902 trunnion", "blows carried, all as hard as the hardest and at the same angle", (A.COTS["61902"]["C"] / worst["61902 trunnion", "static load"][0]) ** 3 * 1e6, BLOWS["R"], "", 10.0, inverse=True)
-    BEYOND.append(f"not proven: LC8 puts {most['R']:.0f} N on one omni-wheel (its rollers have gaps, one wheel can carry all), LC7 {W1:.0f} N; the vendor: {22.68 * G:.0f} N, above it the rollers do not turn (their rubber "
-                  "reaches the plates). It then rubs sideways instead of rolling. Proposed: rollers of our own, polyurethane on one through sleeve")
+    omni("LC8", most["R"], "the hardest landing that the arm stands", 1.2)
+    BEYOND.append("not calculated: the rear rollers' wear, and a load on the very end of a roller (on the edge of a stair). Before the first use: one wheel 1,000 N once, then 350 N while it rolls sideways, then some km")
     return lim
 
 

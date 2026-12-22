@@ -64,6 +64,11 @@ SPEC = {
                        note="inner wheel only; must stand 0.1 ... 0.4 proud of the shaft's end"),
     "skate_cap": dict(material="steel S235 4 mm", process="laser cut 21.8 / 9, countersink 90 deg", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
+    "omni_roller": dict(material="sleeve CuSn8 (CW453K), tread polyether polyurethane (PTMEG), cast, 86 Shore A +-3", process="turn the sleeve, blast it, primer, cast the polyurethane, turn the barrel", finish="none", price=21.0,
+                        fit="bore 3.2 +0.03 / 0, runs on a pin of 3.175; sleeve 19.0 0 / -0.1 long; barrel 18.72 0 / -0.1, round to 0.1 about the bore; tread 17.6 +-0.1 long, crown radius 37.8, corners 0.8", qty=7, set=6,
+                        note="make 14: 12 in the two rear wheels, 2 spare. Bond: sleeve blasted to Ra 3 ... 6, primer for cast polyurethane, at least 5 MPa in shear; test one spare: press the sleeve out with 1,650 N, "
+                             "it must hold. Bore clean, one drop of oil. Price is a guess and holds the pin: hardened ground dowel pin 1/8 x 1 inch, ASME B18.8.2, core HRC 47 ... 58, 3,200 lb in double shear, "
+                             "Kent / Lawson 93009 (pack of 25). Order these, do not use the pins of the kit: their hardness is not stated"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
     "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 from the spigot", finish="none", price=6.0),
     "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn to length, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),
@@ -84,7 +89,7 @@ COTS = {
                   source="vendor page: 80 mm, 86A, aluminium core, 128 g with 2 bearings and spacer, US$ 44.97 per 4. Not stated: width (24 assumed, as every 608 inline wheel) and tread profile"),
     "omni": dict(pn="AndyMark am-4967 3 in aluminium omni-wheel", supplier="AndyMark", price=28.0, verified=True, url="https://www.andymark.com/products/3-in-aluminum-omni-wheel-with-3-8-hex-bore",
                  source="vendor page and STEP: 76.2 mm, 50 lb (22.7 kg) rating, 0.27 lb, plates 12.7 thick, bore 10.92, 6 x 5.1 on 25.4, rollers 18.7 wide, SBR 85A. Its hex hub is not used",
-                 note="countersink the bore 90 deg to 16.5 on the outer face for the flush M8"),
+                 note="countersink the bore 90 deg to 16.5 on the outer face for the flush M8. Its rubber rollers, brass sleeves and pins are not used: above 50 lb they do not turn (vendor)"),
     "plunger": dict(pn="Halder 22050.0210 spring plunger M10, ball, heavy", supplier="Halder / Bossard", price=5.0, verified=True, url="https://halder.com/file-download/object_file_dsag_eh22050_1_en",
                     source="Halder data sheet: M10 x 19, ball 6, stroke 2.0, 57 ... 104 N, 6.7 g", F1=57.0, F2=104.0, stroke=2.0, ball=6.0),
 }
@@ -221,11 +226,20 @@ def skate_parts(tw=TWO):
     return core, tread, boss, cap
 
 
-OMNI = dict(R=38.1, plate=33.02, t=12.7, w=18.7, rc=28.75, bc=12.7)
+OMNI = dict(R=37.8, plate=33.02, t=12.7, w=18.72, rc=28.445, bc=12.7, room=9.66)      # room: free half length of a roller's pocket
+ROLLER = dict(pu=8.8, edge=0.8, sleeve=9.5, od=6.0, bore=3.2, pin=(3.175, 25.4))      # half lengths; the sleeve guides the ends: the tread bulges by 0.5 under load and must not reach the plates
+
+
+def omni_roller():
+    """One roller, its axis along z: polyurethane barrel on a bronze sleeve."""
+    L, o = ROLLER, OMNI
+    u, r = L["pu"] - L["edge"], lambda z: math.sqrt(o["R"] ** 2 - z * z) - o["rc"]
+    s = cq.Workplane("XZ").moveTo(0, -L["pu"]).lineTo(r(u) - L["edge"], -L["pu"]).lineTo(r(u), -u).threePointArc((r(0), 0), (r(u), u)).lineTo(r(u) - L["edge"], L["pu"]).lineTo(0, L["pu"]).close().revolve(360, (0, 0, 0), (0, 1, 0)).val()
+    return solid(s.fuse(cyl(L["od"] / 2, (0, 0, -L["sleeve"]), (0, 0, L["sleeve"]))).cut(cyl(L["bore"] / 2, (0, 0, -10), (0, 0, 10))))
 
 
 def omni_parts(phase=0.0):
-    """Outer omni-wheel (from the vendor's STEP: plates, 6 barrel rollers) and the boss that replaces its hex hub."""
+    """Outer omni-wheel (vendor's plates, from his STEP; six rollers of our own on hardened pins) and the boss that replaces its hex hub."""
     L, o = S.ARM_L, OMNI
     c = Vector(L, TW, 0)
     plates = tube(5.46, o["plate"], (L, TW - o["t"] / 2, 0), (L, TW + o["t"] / 2, 0))
@@ -233,10 +247,9 @@ def omni_parts(phase=0.0):
     for k in range(6):
         t = math.radians(60 * k + phase)
         er, et = Vector(math.cos(t), 0, math.sin(t)), Vector(-math.sin(t), 0, math.cos(t))
-        prof = [(1.6, -11.9)] + [(math.sqrt(o["R"] ** 2 - u * u) - o["rc"], u) for u in [-11.9 + 23.8 * i / 10 for i in range(11)]] + [(1.6, 11.9)]
-        rollers.append(revolve_axis([(min(r, o["w"] / 2), u) for r, u in prof], tuple((c + er * o["rc"]).toTuple()), tuple(et.toTuple()), (0, 1, 0)))
-        pocket = cyl(o["w"] / 2 + 0.6, c + er * o["rc"] - et * 12.6, c + er * o["rc"] + et * 12.6)
-        plates = plates.cut(pocket).fuse(cyl(1.6, c + er * o["rc"] - et * 14.5, c + er * o["rc"] + et * 14.5))
+        rollers.append(omni_roller().moved(cq.Location(cq.Plane(c + er * o["rc"], er, et))))
+        pocket = cyl(o["w"] / 2 + 0.6, c + er * o["rc"] - et * o["room"], c + er * o["rc"] + et * o["room"])
+        plates = plates.cut(pocket).fuse(cyl(ROLLER["pin"][0] / 2, c + er * o["rc"] - et * ROLLER["pin"][1] / 2, c + er * o["rc"] + et * ROLLER["pin"][1] / 2))
         plates = plates.cut(cyl(2.55, c + (er * math.cos(math.pi / 6) + et * math.sin(math.pi / 6)) * o["bc"] - Vector(0, 9, 0), c + (er * math.cos(math.pi / 6) + et * math.sin(math.pi / 6)) * o["bc"] + Vector(0, 9, 0)))
     y0, y1 = YM + HB, TW - o["t"] / 2
     boss = tube(7.5, 18.0, (L, y0 + 1, 0), (L, y1, 0)).fuse(tube(7.5, 10.0, (L, y0, 0), (L, y0 + 1.01, 0)))
@@ -360,12 +373,12 @@ def build():
                 plates, rollers, boss = omni_parts(30.0 * k)
                 c0, bs = f"omni_plates_{s}{k}", f"omni_boss_{s}{k}"
                 add(c0, W(F(plates)), T0, key="omni", render="alu", mass=0.064, kind="cots")
-                add(f"omni_rollers_{s}{k}", W(F(rollers)), T0, key="omni", render="tyre", mass=0.034, kind="cots", qty=0)
+                add(f"omni_rollers_{s}{k}", W(F(rollers)), T0, key="omni_roller", render="tyre", mass=0.047)                 # six in one: see `set` in release.py
                 add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
                 for m, p in enumerate(omni_screw_pts(30.0 * k)):
                     J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], head="BHCS", L=20, precut=(c0,), step="A2 tip wheels"))
                 J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
-                K += [(f"omni_rollers_{s}{k}", c0, "on their pins"), (bs, sh, "slide fit 15 H7/h6")]
+                K += [(f"omni_rollers_{s}{k}", c0, "each on its hardened pin, running fit; laid in while the wheel's three plates are apart"), (bs, sh, "slide fit 15 H7/h6")]
                 bn = f"tip_bearing_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")
             K += [(bn, tp, "bonded in the housing (removable retaining compound)"), (bn, sh, "slide fit, clamped between the bosses")]

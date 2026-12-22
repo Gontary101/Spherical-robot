@@ -313,6 +313,61 @@ def test_not_lost_far_off():
         assert not s.movers and len(s.persons(near)) == n, (sure, near, s.persons(near))
 
 
+def test_a_name_takes_nothing_away():
+    """Step by step with chance names, walkers and points: whoever the planner would know without names is there, at the same place, as large, as fast, as uncertain.
+    trial.py compares the same at every call of the planner in every drive ("less" in its results), and the speed limit too."""
+    from seen import Seen
+    r = np.random.default_rng(5)
+    for run in range(12):
+        s, T = Seen(lambda P: np.hypot(P[:, 0] - 2, P[:, 1]) < .2), {i: np.r_[r.uniform(-4, 4, 2), r.uniform(-1, 1, 2)] for i in range(4)}
+        O = {i: [str(r.choice(["person", "bicycle", "car", "ball", "chair", "dog", "suitcase"])), r.uniform(-4, 4, 2), bool(r.random() < .5)] for i in range(8)}
+        for n in range(80):
+            t = .1 * n
+            for i, q in T.items():
+                q[:2] += .1 * q[2:]
+                if r.random() < .03:
+                    T[i] = np.r_[r.uniform(-4, 4, 2), r.uniform(-1, 1, 2)]
+            for o in O.values():
+                if r.random() < .3:                          # a name jumps onto a walker, onto the post, or anywhere
+                    o[1] = [T[int(r.integers(4))][:2].copy(), np.array([2.0, 0.0]), r.uniform(-4, 4, 2)][int(r.integers(3))]
+            rows = [(i, *q, .1, .2, .25, 0.0) for i, q in T.items() if r.random() < .9]
+            s.step(t, r.uniform(-1, 1, 2), 0.0, [obj(i, c, *p, t, sure=e) for i, (c, p, e) in O.items() if r.random() < .8], rows, np.concatenate([post(*q[:2]) for q in T.values()] + [post(2, 0)]))
+            for given in (s.rows(rows), rows + s.movers):
+                assert {q[1:] for q in rows} <= {q[1:] for q in given}, (run, n)
+
+
+def test_search():
+    """Lost: stands and looks, goes once to where they were last (0.6 m/s, 15 m, seen ground, no road), looks all round there, says that they are lost."""
+    from follow import Search, FIRST, TURNS, EACH, SLOW
+    q = dict(x=np.array([4.0, 0.0]), v=np.zeros(2), t=0.0)
+
+    def drive(q, free, speed=.5):
+        S, me, t, L = Search(q, 0.0, (0, 0)), np.zeros(2), 0.0, []
+        while t < 90:
+            a = S.step(t, me, free, [me + (.5, 0)])
+            if not L or L[-1][0] != a["n"]:
+                L.append((a["n"], a["state"], me.copy(), t))
+            if a["state"] == "lost":
+                return L
+            assert a["v"] <= SLOW == .6
+            if a["state"] == "going":
+                d = a["xy"] - me
+                me = me + d / max(np.linalg.norm(d), 1e-6) * min(speed * .1, np.linalg.norm(d))
+            t += .1
+        raise AssertionError("never says so")
+    S = Search(q, 0.0, (0, 0))
+    assert [round(math.degrees(S.step(t, (0, 0))["heading"])) for t in (0, 3.1, 6.1)] == [0, 45, -45]
+    L = drive(q, lambda P: True)
+    assert [q[1] for q in L] == ["looking"] * FIRST + ["going"] + ["looking"] * len(TURNS) + ["lost"] and abs(L[-1][2][0] - 3.2) < .4            # once there, not again
+    assert abs(L[FIRST][3] - FIRST * EACH) < .2
+    for q_, free in ((q, lambda P: (np.atleast_2d(P)[:, 0] < 2).all()), (dict(q, x=np.array([20.0, 0.0])), lambda P: True)):                       # a road at 2 m on the way; 20 m off
+        L = drive(q_, free)
+        assert "going" not in [q[1] for q in L] and np.allclose(L[-1][2], 0)
+    L = drive(q, lambda P, n=[0]: (n.__setitem__(0, n[0] + 1), n[0] < 12)[1])                                                                      # the way turns out to lead into a road
+    assert L[-1][1] == "lost" and L[-1][2][0] < 1.0
+    assert drive(q, lambda P: True, speed=.01)[-1][3] < 60                                                                                         # held up: gives up after 30 s
+
+
 def test_walks_past():
     """Somebody walks past 0.6 m beside somebody who stands: the name stays with who stands. If they set off themselves, it goes with them."""
     from seen import Seen
@@ -386,8 +441,6 @@ def test_whom_to_follow():
     seen_beside = set()
     W.beside(q, [row(1, 3.0, 0), row(2, 4.2, 0), row(4, 3.3, 0)], seen_beside)
     assert seen_beside == {2} and not W.again(q, 4.0, [row(2, 6.0, .3)], name, seen_beside)   # was there at the same time: somebody else
-    h = [W.look(q, 1.2 + 3 * i, np.zeros(2)) for i in range(4)]
-    assert [i for _, i in h] == [0, 1, 2, 3] and abs(h[0][0]) < .01 and all(abs(math.degrees(a - h[0][0]) - b) < 1 for (a, _), b in zip(h, W.TURNS))
 
 
 def test_talking():

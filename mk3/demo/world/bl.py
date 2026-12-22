@@ -242,6 +242,52 @@ class MB:
             self.M.append(lut[m])
         self.n += o.n
 
+    def seat(self, groups, under=None, reach=0.012, near=0.0005):
+        """Loose pieces (groups: ranges (i, j) of self.V) that lie on the others and on the BVH tree `under`. Whoever hangs in the air, because he was laid
+        down with a simpler body than he shows, goes straight down until he touches."""
+        from mathutils import Vector
+        from mathutils.bvhtree import BVHTree
+        start = np.cumsum([0] + [len(v) for v in self.V])
+        tri = np.concatenate([q[:, k] for q in self.F for k in ((0, 1, 2), (0, 2, 3))[:q.shape[1] - 2]])
+        V = np.concatenate(self.V)
+        down, moved = Vector((0, 0, -1)), 0
+        for i, j in sorted(groups, key=lambda g: V[start[g[0]]:start[g[1]], 2].min()):
+            a, e = start[i], start[j]
+            own = (tri[:, 0] >= a) & (tri[:, 0] < e)
+            lo, hi = V[a:e].min(0) - reach, V[a:e].max(0) + 0.002
+            o = tri[~own & (V[tri].min(1) < hi).all(1) & (V[tri].max(1) > lo).all(1)]
+            p = V[np.unique(o)] if len(o) else V[:0]
+            p = p[((p > lo) & (p < hi)).all(1)]
+            t = tri[own] - a
+
+            def hang(w):                                      # distance to the others, and how far it is down to them
+                me = BVHTree.FromPolygons(w.tolist(), t.tolist(), all_triangles=True)
+                d, h = 1.0, 1.0
+                for T in ([BVHTree.FromPolygons(V.tolist(), o.tolist(), all_triangles=True)] if len(o) else []) + ([under] if under else []):
+                    if me.overlap(T):
+                        return 0.0, 0.0
+                    for q in w:
+                        n = T.find_nearest(Vector(q), reach)
+                        d = min(d, n[3]) if n[0] is not None else d
+                        n = T.ray_cast(Vector(q), down, reach)
+                        h = min(h, n[3]) if n[0] is not None else h
+                for q in p:
+                    n = me.find_nearest(Vector(q), reach)
+                    d = min(d, n[3]) if n[0] is not None else d
+                    n = me.ray_cast(Vector(q), -down, reach)
+                    h = min(h, n[3]) if n[0] is not None else h
+                return d, h
+            d, h = hang(V[a:e])
+            if d < near or h > reach:
+                continue
+            h -= 1e-4
+            while h > 0 and hang(V[a:e] - (0, 0, h))[0] == 0.0:
+                h -= 2e-4                                     # edge upon edge: the rays pass by
+            V[a:e, 2] -= max(h, 0.0)
+            moved += 1
+        self.V = [V[a:e] for a, e in zip(start[:-1], start[1:])]
+        return moved
+
     def mesh(self, name):
         V, N, UV, T = (np.concatenate(a) for a in (self.V, self.N, self.UV, self.T))
         me = bpy.data.meshes.new(name)

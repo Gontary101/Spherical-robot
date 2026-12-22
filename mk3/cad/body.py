@@ -1,5 +1,5 @@
 """
-Body module. Two identical 5 mm side plates are the frame; bent sheets tie them (belly pan 1.5 mm, deck 2.5 mm); the mast box stands on the ring between the drives and carries the bays.
+Body module. Two identical 5 mm side plates are the frame; bent sheets tie them (belly pan 1.5 mm, deck 3 mm); the mast box stands on the ring between the drives and carries the bays.
 Whatever can be is C2 symmetric about z, so the front part is also the rear one and the left one also the right one.
 
     bowls       on the outer face of each plate, one ring of sectors around the hub with equal gaps: a crescent battery pack 13S3P under the axle, contactor (left)
@@ -20,9 +20,9 @@ import shapely
 
 YP, YO = I.PL_IN, I.PL_OUT
 T = 2.0                                # bent cross members
-TP, TD = 1.5, 2.5                      # pan, deck: the ends of the deck take the push of the wheel's edge on the rim in a hard landing (calc_drop.py)
+TP, TD = 1.5, 3.0                      # pan, deck: the ends of the deck take the push of the wheel's edge on the rim in a hard landing (calc_drop.py)
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
-ZD = (-88.0, -85.5)                    # deck
+ZD = (-88.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
 X_END = 161.5                          # pan and deck: beyond it the arms pass on their way under the robot
 R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
@@ -35,7 +35,7 @@ SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
-    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 2.5 mm", price=28.0),
+    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
     "sheet_strip": dict(material="5052-H32 strip 38 x 28 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
 }
@@ -202,7 +202,7 @@ def side_plate():
     w = ramps() + pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-164, -96), (-178, -74), (-241, -63), (-236, -80), (-229, -97)], 6)]
+    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-164, -97), (-174, -86), (-186, -79), (-240, -66), (-236, -80), (-229, -97)], 6)]
     w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]

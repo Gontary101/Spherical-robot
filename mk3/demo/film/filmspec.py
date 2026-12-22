@@ -450,6 +450,7 @@ def explode_offset(m, X):
     d = [0.0, c[1] * (3.4 if w else 2.0 if a else 2.4) + (.22 * sg(c[1]) if w else 0), 0.0]
     if a: d[0], d[2] = .1 * (sg(c[0]) or 1), .42
     elif not w: d[0], d[2] = .9 * c[0], 1.5 * c[2]
+    d[2] += .22                                                  # the whole robot rises, so that nothing is pushed through the floor (apart.py)
     return X * np.array(d)
 
 

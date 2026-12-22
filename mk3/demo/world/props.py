@@ -762,7 +762,7 @@ def bin_():
         z += 0.0005
     b.rev([(0.0001, 0.0), (0.028, 0.0), (0.040, 0.105), (0.0415, 0.106)], "cup_paper", 28, c=(0.02, 0.045, z), R=R)
     b.rev([(0.0425, 0.103), (0.0425, 0.110), (0.038, 0.112), (0.037, 0.118), (0.0001, 0.118)], "cup_lid", 28, c=(0.02, 0.045, z), R=R)
-    b.rev([(0.1495, 0.3602), (0.115, 0.3671), (0.0001, 0.3673)], "bin_bag", 40)                      # the full bag they lie on
+    b.rev([(0.1495, 0.3602), (0.115, 0.3680), (0.0001, 0.3682)], "bin_bag", 40)                      # the full bag they lie on
     q = b.obj("binbag", bpy.context.scene.collection)
     for x in (o, q):
         for c in list(x.users_collection):

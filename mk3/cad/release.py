@@ -98,7 +98,8 @@ def twin(A, B):
 def pieces(parts):
     """-> [(name, [as drawn], [mirrored], do the parts have other names than this?)]"""
     G, N, out = [], {}, []
-    for p in parts:
+    one = lambda p: [p] if "set" not in p.spec else [Part(f"{p.name}{i}", q, p.body, p.render, p.rho, p.mass / p.spec["set"], p.kind, p.spec) for i, q in enumerate(p.shape.Solids())]     # drawn as one part, made one by one
+    for p in (q for p in parts for q in one(p)):
         if p.kind == "custom":
             what, vol, c = (p.spec.get("material"), p.spec.get("process")), p.shape.Volume(), cloud(p.shape)
             for w, v, c0, same, other in G:

@@ -163,7 +163,7 @@ R90 = math.pi / 2
 UP = rx(R90)                                                  # wheel axis (robot y) upwards
 FACE = rz(R90)                                                # wheel axis towards the camera's side (-x)
 WINDOW = (61.0, 64.1, 2.85, 3.85)                             # x from, to; z from, to
-SIDE = 80.0                                                   # W, soft light from the right, for the robot alone
+SIDE = 200.0                                                  # W, soft light from the right, for the robot alone
 DOOR = (56.6, 59.9, 3.0)                                      # roller door in the north wall: x from, to, height
 
 CALM = dict(industrial_pastic_container=(0.465, 0.62, 0.55), plastic_crate_02=(0.5, 0.86, 0.85))      # hue (0.5: as it is), saturation, value: nothing louder than the robot's lamps

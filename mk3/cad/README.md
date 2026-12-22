@@ -189,6 +189,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **Mast box** (`mast_box`): stands on four lugs of the ring between the drives (8 x M4, `mast_screw`), moves with the axle and touches neither plate. It carries both bays and the mast.
   On the bench it comes from above over the ring; its screws are tightened, the four pin holes reamed 8 H7 through wall and lug, the pins pressed in, then the bays go on. The rods of the mast are to be the first to go in a fall on the head: guide block, box, lugs and ring
   are calculated with the 490 N that bend them.
+  Its walls are doubled on the lugs (`lug_pad`, 4 bonded plates 52 x 29 x 2, drilled together with the wall).
   Bays and box move by up to 1 mm against pan, deck and plates in a hard landing: every cable from them to a plate keeps a loop of 10 mm, nothing is glued or tied across.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
   lean the hub by 15 ... 25 mrad and overload the deck. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
@@ -199,6 +200,8 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
+- The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the
+  deck's last screw too high; it prints those numbers, but does not judge them. The mesh there is as fine in both, and `calc_drop.py --finer` repeats the worst places with a finer one: at most 5 % more stress is allowed.
 - Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
   rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm. Behind it, between the plates, 6 mm stay free: it gives.
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,

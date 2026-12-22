@@ -93,9 +93,10 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, t, step, rmax,
 
 
 @njit(cache=True)
-def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG):
+def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG, S, F, face):
     """Fold points into the fine height map (n x n ring buffer cells addressed modulo n): Kalman mean of what agrees within
-    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell."""
+    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell;
+    S: variance of its heights beyond the sensors' noise, over the last ten returns or so; F: returns while that was above face^2."""
     n = len(H)
     i0, j0 = int(np.floor(y0 / cell)), int(np.floor(x0 / cell))
     for k in range(len(P)):
@@ -105,10 +106,12 @@ def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG):
         i, j, z, r = i % n, j % n, P[k, 2], s2[k]
         W[i, j] += 1.0
         if T_[i, j] < 0:
-            H[i, j], V[i, j], T_[i, j], NG[i, j] = z, r, t, 0
+            H[i, j], V[i, j], T_[i, j], NG[i, j], S[i, j], F[i, j] = z, r, t, 0, 0.0, 0.0
             continue
         p = V[i, j] + 1e-6 * min(max((t - T_[i, j]) / 0.1, 0.0), 100.0)
         d = z - H[i, j]
+        S[i, j] += (min(d * d, 0.01) - r - S[i, j]) / min(W[i, j], 10.0)
+        F[i, j] += S[i, j] > face * face
         if d * d < 9.0 * (p + r) + 1e-4:
             K = p / (p + r)
             H[i, j] += K * d
@@ -215,6 +218,33 @@ def edge_steps(h, skip, look, r=4, half=4.2, mid=1.3):
                 if A[3, 3] > 0.5:
                     best = max(best, abs(b[3] / A[3, 3]))
             out[i, j] = best
+    return out
+
+
+@njit(cache=True)
+def off_the_face(h, gap, F, steps=8):
+    """Cells on the face of a step take the height of the tread on their side: away from where most of its returns are, to the first cell that is
+    not on the face."""
+    n, m = h.shape
+    out = h.copy()
+    for i in range(n):
+        for j in range(m):
+            if not gap[i, j]:
+                continue
+            a, b = i, j
+            for _ in range(steps):
+                best, p, q = F[a, b], a, b
+                for u in range(max(a - 1, 0), min(a + 2, n)):
+                    for v in range(max(b - 1, 0), min(b + 2, m)):
+                        if F[u, v] < best:
+                            best, p, q = F[u, v], u, v
+                if p == a and q == b:
+                    break
+                a, b = p, q
+                if not gap[a, b]:
+                    break
+            if not gap[a, b]:
+                out[i, j] = h[a, b]
     return out
 
 
