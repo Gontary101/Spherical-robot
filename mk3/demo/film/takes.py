@@ -14,11 +14,12 @@ import time
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__)); MK3 = os.path.join(HERE, "..", "..")
-sys.path[:0] = [os.path.join(MK3, x) for x in ("demo", "sim", "control", "bench", "demo/world", "")]
+sys.path[:0] = [os.path.join(MK3, x) for x in ("demo", "sim", "control", "bench", "demo/world", "autonomy", "")]
 import campus as C  # noqa: E402
 import layout as L  # noqa: E402
 import lowlevel as LL  # noqa: E402
 import worlds  # noqa: E402
+from play import Loads  # noqa: E402
 from record import Recorder  # noqa: E402
 
 DT = 0.002
@@ -43,7 +44,7 @@ def run(name, k):
     G = C.geoms(); h = C.height(G); x, y, yaw = k["at"]; r = C.robot(G, pos=(x, y, .4)); worlds.place(r, h, x, y, yaw, standing=not k.get("stowed")); m, d = r.m, r.d
     if "roll" in k:                                              # lies on its side: turned about the way it looks, resting on the ball's outline
         a = k["roll"] / 2; q = np.array([math.cos(yaw / 2) * math.cos(a), math.cos(yaw / 2) * math.sin(a), math.sin(yaw / 2) * math.sin(a), math.sin(yaw / 2) * math.cos(a)]); d.qpos[3:7] = q; d.qpos[2] = float(h(x, y)) + .3165; mujoco.mj_forward(m, d)
-    c = LL.LowLevel(); info = dict(take=name); kick = k.get("kick"); R = Recorder(r, G, info=info); t0 = time.time(); modes = []; lean = pitch = speed = 0.0; hit = None
+    c = LL.LowLevel(); W = Loads(r); info = dict(take=name); kick = k.get("kick"); R = Recorder(r, G, info=info); t0 = time.time(); modes = []; lean = pitch = speed = 0.0; hit = None
     for i in range(int(k["T"] / DT)):
         t = i * DT; s = r.state()
         if kick and i == round(kick["t"] / DT):                  # the kick: the ball leaves the foot of somebody out of the picture
@@ -63,7 +64,7 @@ def run(name, k):
             if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
             k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
             speed = float(v[:2] @ u[:2])
-        tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step()
+        tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step(); W.step(r, t, d.xpos[m.body("base").id], c.mode)      # what the parts carry, below 15 Hz, by the rule of every other run
         if kick and r.deepest > .0005 and "deep" not in k:
             x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")
         if not modes or modes[-1][1] != c.mode: modes.append((round(t, 2), c.mode))
@@ -73,8 +74,8 @@ def run(name, k):
         lean, pitch = max(lean, abs(s["lean"])) if t > 1 else 0, max(pitch, abs(s["pitch"])) if t > 1 else 0
         if i % 4 == 0: R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
-    p = d.xpos[m.body("base").id]; info.update(modes=modes); R.save(os.path.join(HERE, "..", "rec", name + ".json"))
-    print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)", flush=True)
+    p = d.xpos[m.body("base").id]; info.update(modes=modes, loads=W.result()); R.save(os.path.join(HERE, "..", "rec", name + ".json"))
+    print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)", flush=True); W_ = info["loads"]; print(f"        N below 15 Hz: front tip {W_['front']}, rear tip {W_['rear']}, sideways {W_['side']}, wheel on an edge {W_['edge']}, over the repeated limit {W_['over']}, BEYOND: {W_['beyond'] or 'nothing'}; at {W_['at']}", flush=True)
 
 
 if __name__ == "__main__":

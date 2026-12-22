@@ -593,7 +593,7 @@ class Climber:
         else:                                                  # the link clears the edge as well
             raw, ph = pl.rf if front else pl.rr, -s["pitch"]
             for _ in range(16):
-                if P.link_clear(raw, pl.x0, P.DX, x, s["pos"][2], ph, 1.0 if front else -1.0, a, 0.018 if front else P.REAR):
+                if P.arm_clear(raw, pl.x0, P.DX, x, s["pos"][2], ph, 1.0 if front else -1.0, a):
                     break
                 a += 0.04
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a

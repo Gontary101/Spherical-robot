@@ -30,7 +30,8 @@ GAP, GAP_B, SWING, BAD = 25.0, 80.0, 5.0, 1e6    # costs: 10 mm without static s
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
-REAR = 0.038                               # m, axis of the rear arm above an edge: it leans over the one just climbed, which may be 20 mm further back
+ARM_F, ARM_R = 0.020, 0.034                # m, axis of an arm (14 mm thick) above an edge; the rear one leans over the edge just climbed, which may be
+                                           # 20 mm further back than the map says
 RISE = 0.035                               # m, higher than this is a step
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
@@ -130,16 +131,29 @@ def touch(z, raw, x0, dx, X, Z, phi, front, a_from, a_to, n):
             bx, bz = s * (PX + L * math.cos(pa)), L * math.sin(pa)
             x, zt = c * bx - sn * bz, sn * bx + c * bz
             sl = (at(z, x0, dx, X + x + 0.006) - at(z, x0, dx, X + x - 0.006)) / 0.012
-            return pa, x, zt, math.atan(sl), link_clear(raw, x0, dx, X, Z, phi, s, pa, 0.018 if front else REAR)
+            return pa, x, zt, math.atan(sl), arm_clear(raw, x0, dx, X, Z, phi, s, pa)
         pa = a
     return math.nan, 0.0, 0.0, 0.0, False
 
 
 @njit(cache=True)
-def link_clear(raw, x0, dx, X, Z, phi, s, a, room=0.018):
+def link_clear(raw, x0, dx, X, Z, phi, s, a):
     c, sn = math.cos(phi), math.sin(phi)
     for f in (0.3, 0.45, 0.6, 0.75, 0.87):
         bx, bz = s * (PX + f * L * math.cos(a)), f * L * math.sin(a)
+        if Z + sn * bx + c * bz - at(raw, x0, dx, X + c * bx - sn * bz) < 0.018:
+            return False
+    return True
+
+
+@njit(cache=True)
+def arm_clear(raw, x0, dx, X, Z, phi, s, a):
+    """The same for climbing: every 20 mm of the arm, square to it, because it leans steeply over edges."""
+    c, sn, ca, sa = math.cos(phi), math.sin(phi), math.cos(a), math.sin(a)
+    room = (ARM_F if s > 0 else ARM_R) / max(abs(c * s * ca - sn * sa), 0.4)
+    for k in range(11):
+        f = (0.3 + 0.05 * k) * L
+        bx, bz = s * (PX + f * ca), f * sa
         if Z + sn * bx + c * bz - at(raw, x0, dx, X + c * bx - sn * bz) < room:
             return False
     return True
@@ -264,7 +278,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
                 continue
             phi = math.atan2(fz, fx) + math.acos(cg)
             a = math.atan2(fz - PX * math.sin(phi), fx - PX * math.cos(phi)) - phi
-            if phi < -1.05 or phi > 1.05 or a < max(A_MIN, -PLUMB - phi) or not link_clear(rf, x0, dx, X, Z, phi, 1.0, a):
+            if phi < -1.05 or phi > 1.05 or a < max(A_MIN, -PLUMB - phi) or not arm_clear(rf, x0, dx, X, Z, phi, 1.0, a):
                 continue
             FA[i, k] = phi
             F[0], F[1], F[2] = fx, fz, be

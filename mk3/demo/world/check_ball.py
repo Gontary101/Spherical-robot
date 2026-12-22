@@ -21,7 +21,8 @@ import lowlevel  # noqa: E402
 import worlds  # noqa: E402
 
 LEAN, DT = 4.0, 0.002
-KICKS = [(5.0, 66), (5.0, 78), (5.0, 58), (5.0, 90), (3.0, 66), (5.0, 180), (5.0, 140), (5.0, -90), (7.0, 66), (2.0, 90), (5.0, 0)]     # m/s, from where (deg from the robot's nose)
+KICKS = [(5.0, 66), (5.0, 78), (5.0, 58), (5.0, 90), (3.0, 66), (5.0, 180), (5.0, 140), (5.0, -90), (7.0, 66), (2.0, 90), (5.0, 0),
+         (6.5, 66), (6.5, 90), (9.0, 66), (9.0, 90), (9.0, 180)]     # m/s, from where (deg from the robot's nose)
 
 
 class Ball:
@@ -38,6 +39,11 @@ class Ball:
         self.d.qpos[self.p:self.p + 7] = *(np.asarray(at, float) - self.o), 1, 0, 0, 0
         self.d.qvel[self.v:self.v + 6] = *(np.asarray(vel, float) - np.cross(rot, self.o)), *rot
         self.mj.mj_forward(self.m, self.d)
+
+    def pressed(self):
+        """How deep it is pressed in, m."""
+        c = self.d.contact
+        return max(0.0, -float(np.min(c.dist, where=(c.geom == self.g).any(1), initial=0.0))) if self.d.ncon else 0.0
 
     def now(self):
         """Middle, speed and energy of the ball."""
@@ -76,11 +82,12 @@ def main():
             r.step()
             if each:
                 each(i * DT)
-    for v in (2.0, 5.0, 8.0):
+    for v in (2.0, 5.0, 6.5, 8.0, 9.0):
         q.put(far, u * v)
-        go(0.3 / v + 0.03)
+        deep = [0.0]
+        go(0.3 / v + 0.03, each=lambda t: deep.append(q.pressed()))
         e = -float(q.now()[1] @ u) / v
-        say(0.72 <= e <= 0.82, f"wall   {v:.0f} m/s: {e:.2f} of the speed back")
+        say(0.72 <= e <= 0.82, f"wall   {v:.1f} m/s: {e:.2f} of the speed back, pressed in by {1e3 * max(deep):.1f} mm")
     x, y = X + 3.0, Y - 3.0
     q.put((x, y, float(h(x, y)) + 1.0 + q.rad), (0, 0, 0))
     top, low = [0.0], [9.0]
@@ -110,7 +117,7 @@ def main():
             at = r.d.qpos[:2] + away * np.array([math.cos(a), math.sin(a)])
             u = (aim - at) / np.linalg.norm(aim - at)
             b.put((*at, float(h(*at)) + b.rad + 0.001), (*(u * v), 0.0), True)
-        S, hit = [], [None]
+        S, hit, deep = [], [None], [0.0]
         robot = np.isin(r.m.geom_bodyid, list(r.bid.values()))
 
         def note(t):
@@ -118,23 +125,24 @@ def main():
             g = c.geom
             if kick and hit[0] is None and len(g) and ((g == b.g).any(1) & robot[g].any(1) & (c.dist < 0)).any():
                 hit[0] = t
+            deep[0] = max(deep[0], b.pressed()) if kick else 0.0
             s = r.state()
             S.append((t, s["lean"], s["pitch"], *(b.now()[1:] if kick else (np.zeros(3), 0.0))))
         go(2.5, 0.6, note)
-        return S, hit[0], b
+        return S, hit[0], b, deep[0]
     calm = drive(None)[0]
     for k in KICKS:
-        S, t, b = drive(k)
+        S, t, b, deep = drive(k)
         if t is None:
-            say(False, f"robot  {k[0]:.0f} m/s from {k[1]:4.0f} deg: missed")
+            say(False, f"robot  {k[0]:.1f} m/s from {k[1]:4.0f} deg: missed")
             continue
         i, j = round(t / DT), min(round((t + 0.06) / DT), len(S) - 1)
         i = max(i - 3, 0)
         tilt = max(math.degrees(max(abs(p[1] - o[1]), abs(p[2] - o[2]))) for p, o in zip(S, calm))
         v0, v1, e0, e1 = S[i][3], S[j][3], S[i][4], S[j][4]
         push = b.mass * float(np.linalg.norm(v1 - v0))
-        say(e1 <= e0 + 0.02 and tilt < LEAN, f"robot  {k[0]:.0f} m/s from {k[1]:4.0f} deg: comes with {np.linalg.norm(v0):.1f} m/s, leaves with {np.hypot(*v1[:2]):.1f} m/s and {v1[2]:+.1f} m/s up,"
-            f" energy {e0 - b.mass * 9.81 * L.Z1:.1f} -> {e1 - b.mass * 9.81 * L.Z1:.1f} J, push {push:.1f} Ns, robot tilts {tilt:.1f} deg more than without")
+        say(e1 <= e0 + 0.02 and tilt < LEAN, f"robot  {k[0]:.1f} m/s from {k[1]:4.0f} deg: comes with {np.linalg.norm(v0):.1f} m/s, leaves with {np.hypot(*v1[:2]):.1f} m/s and {v1[2]:+.1f} m/s up,"
+            f" pressed in by {1e3 * deep:.1f} mm, energy {e0 - b.mass * 9.81 * L.Z1:.1f} -> {e1 - b.mass * 9.81 * L.Z1:.1f} J, push {push:.1f} Ns, robot tilts {tilt:.1f} deg more than without")
     print("RESULT", "FAIL" if bad else "PASS", "ball,", len(bad), "outside the limits")
     return bool(bad)
 

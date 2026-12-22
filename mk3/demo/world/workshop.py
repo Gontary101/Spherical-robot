@@ -182,7 +182,16 @@ class Shop:
     def tree(self, me):
         if me.name not in self.trees:
             v, t = bl.arrays(me)
-            self.trees[me.name] = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True), v.astype(float)
+            v = v.astype(float)
+            e = np.unique(np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), 1), axis=0)
+            n = np.minimum(np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1) / 0.004, 600).astype(int)      # points every 4 mm along the edges: edges meet as well
+            if n.sum() < 400000:
+                i = np.repeat(np.arange(len(e)), n)
+                f = ((np.arange(len(i)) - np.repeat(np.cumsum(n) - n, n) + 1) / (n[i] + 1))[:, None]
+                p = np.vstack([v, v[e[i, 0]] * (1 - f) + v[e[i, 1]] * f])
+            else:
+                p = v
+            self.trees[me.name] = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True), p
         return self.trees[me.name]
 
     def settle(self, o, d=(0, 0, -1.0), start=0.03, gap=0.0002):

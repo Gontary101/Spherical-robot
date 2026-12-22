@@ -480,6 +480,7 @@ def kerbs(coll):
     b = MB(8)
     for x0, x1 in ((L.X_KERB - 0.0005, L.X_KERB + L.KERB_W + 0.002), (L.X_OPP - 0.155, L.X_OPP + 0.0005)):
         b.quad([(x0, -48, -0.052), (x1, -48, -0.052), (x1, 48, -0.052), (x0, 48, -0.052)], "pit")      # dark ground in the joints, both sides of the street
+    b.quad([(2.9903, 2.302, -0.021), (L.X_KERB - 0.0007, 2.302, -0.021), (L.X_KERB - 0.0007, 2.798, -0.021), (2.9903, 2.798, -0.021)], "bed")          # between the frame of the gully and the kerb
     b.obj("kerb_joints", coll)
 
 
@@ -538,6 +539,27 @@ def bedsheet(b, x0, x1, y0, y1, z, mat, d=0.25):
     b.sheet(np.stack([X, Y, z + bed(X, Y)], -1), mat, np.stack([X, Y], -1), uvoff=False)
 
 
+def standing():
+    """Outlines (x0, x1, y0, y1) of the terrace walls and the cheeks of the stairs as they stand: some faces lie WALL_IN behind the outline of the coping (walls())."""
+    g = L.WALL_IN
+    return [(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001) for _, x0, x1, y0, y1, *_z in L.WALLS] + [(L.CHEEKS["x0"] + g, L.CHEEKS["x1"] - g, y0 + g, y1 - g) for y0, y1 in L.CHEEKS["y"]]
+
+
+def left_over(x0, x1, y0, y1, taken, gap=0.002):
+    """What a floor from x0 to x1 and y0 to y1 still needs round the outlines in `taken`: rectangles that end `gap` before them, cut at every one of their edges."""
+    T = [(a - gap, b + gap, c - gap, d + gap) for a, b, c, d in taken]
+    X = sorted({x0, x1, *(v for t in T for v in t[:2] if x0 < v < x1)})
+    out = []
+    for a, b in zip(X[:-1], X[1:]):
+        free = [(y0, y1)]
+        for t in T:
+            if t[0] < (a + b) / 2 < t[1]:
+                free = [q for c, d in free for q in ((c, min(d, t[2])), (max(c, t[3]), d)) if q[1] - q[0] > 1e-4]
+        if b - a > 1e-3:
+            out += [(a, b, *q) for q in free]
+    return out
+
+
 def paving(coll):
     S = L.slabs()
     b, q = MB(10), MB(11)
@@ -555,6 +577,8 @@ def paving(coll):
         for j in range(n):
             a, c = y0 + (y1 - y0) * j / n, y0 + (y1 - y0) * (j + 1) / n
             slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(a + c) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=c - a - 0.006, rx=0, ry=0, rot=j % 2, tint=float(q.r.uniform(-1, 1))), "flag", L.FLAG_SRC[j % 9], r=0.002)
+    for y0, y1 in L.CHEEKS["y"]:                              # and one behind the head of each cheek of the stairs
+        slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(y0 + y1) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=y1 - y0 - 0.006, rx=0, ry=0, rot=0, tint=0.2), "flag", L.FLAG_SRC[4], r=0.002)
     q.obj("square_slabs", coll)
     b = MB(12)
     foot = min(L.X_STAIR, L.X_RAMP)
@@ -565,6 +589,11 @@ def paving(coll):
     for y0, y1 in ((-14.0, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.002), (L.RAMP["y1"] + 0.002, L.Y_N)):
         bedsheet(b, L.X_RAMP - 0.0015, L.X_SQ + 0.012, y0 + 0.002, y1 - 0.003, L.Z1, "bed")
     b.quad([(L.X_KERB + 0.149, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.149, L.Y_N + 12, L.Z1 - 0.022)], "bed")
+    # up to the feet of the cheeks, beside which the beds above end at the outline of the coping
+    beds = [(foot - 0.0015, L.X_SQ + 0.012, L.Y_S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.003, L.RAMP["y0"] - 0.005)]
+    for y0, y1 in ((L.CHEEKS["y"][0][0] - 0.004, L.CHEEKS["y"][0][1] - L.WALL_IN), (L.CHEEKS["y"][1][0] + L.WALL_IN, L.CHEEKS["y"][1][1] + 0.004)):
+        for r in left_over(foot - 0.0015, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
+            bedsheet(b, *r, L.Z1, "bed")
     b.obj("pavement_bed", coll)
     b = MB(13)
     e = L.X_RAMP + L.RAMP_RUN
@@ -575,12 +604,18 @@ def paving(coll):
     bedsheet(b, L.X_NOSE + 0.002, e, L.RAMP["y1"] + L.RWALL + g, yb, L.Z2, "bed_dry")
     bedsheet(b, e + 0.001, L.X_DRAIN[0] - 0.001, ya, yb, L.Z2, "bed_dry")
     bedsheet(b, L.X_THR + 0.001, L.X_WALL - 0.0015, ya, yb, L.Z2, "bed_dry")
+    # the strip between the first row and the walls as they stand, and the one before the front of the house in the south
+    beds = [(L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1) for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb))]
+    beds += [(0, L.X_NOSE, *L.STAIR_Y), (0, L.X_NOSE, L.RAMP["y0"], L.RAMP["y1"])]
+    for r in left_over(L.X_SQ + 0.24 - L.WALL_IN + 0.0005, L.X_NOSE, ya, yb, standing() + beds, 0.0005):
+        bedsheet(b, *r, L.Z2, "bed_dry")
+    bedsheet(b, L.X_DRAIN[1] + 0.003, 19.9985, L.Y_S - 0.028, ya - 0.0005, L.Z2, "bed_dry")
     b.obj("square_bed", coll)
     # pavement far along the street, both ends, and the one across: large slabs of texture, hardly seen
     b = MB(14)
     g, W, S = 0.003, L.X_NSIDE, L.Y_S
     for x0, x1, y0, y1 in ((L.X_KERB + 0.152, W - g, L.Y_N + 12.002, 46.99), (L.X_KERB + 0.152, W - g, -46.99, S - 12.002), (L.X_WEST + g, L.X_OPP - 0.152, -46.99, 46.99),
-                           (L.X_RAMP + g, W - g, S - 12.0, S - 11.5), (L.X_RAMP + g, 13.51, S - 11.5 + g, -14.002), (L.X_SQ + g, 13.51, -14.0, S - 0.245), (L.X_RAMP + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
+                           (L.X_RAMP + g, W - g, S - 12.0, S - 11.5), (L.X_RAMP + g, 13.528, S - 11.5 + g, -14.002), *left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing()), (L.X_RAMP + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_far", coll)
@@ -666,7 +701,8 @@ def steps(coll):
     for i, ys in J.items():
         x, z = L.X_STAIR + i * L.RUN, L.Z1 + i * L.RISE
         for y in ys:
-            a, c = y - (0.0021 if y > L.STAIR_Y[0] else 0.0), y + (0.0021 if y < L.STAIR_Y[1] else 0.0)
+            w = L.WALL_IN - 0.0005                           # the cheek stands that far behind the edge of its coping
+            a, c = y - (0.0021 if y > L.STAIR_Y[0] else w), y + (0.0021 if y < L.STAIR_Y[1] else w)
             z0, z1 = z + 0.003 if i else z - 0.05, z + L.RISE - 0.010
             b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
             b.quad([(x + 0.010, a, z1), (x + L.RUN - 0.01, a, z1), (x + L.RUN - 0.01, c, z1), (x + 0.010, c, z1)], "bed_dry")
@@ -815,6 +851,21 @@ def masonry(b, x0, x1, y0, y1, z0, z1, mat, r=0.006):
     b.quad(P, mat, P[:, :2], uvoff=False)
 
 
+def abut(b, y, w, flush):
+    """Mortar in the upright joint, seen from the street, between the end of a terrace wall at y and what stands w beside it: a ramp wall in the same plane
+    (flush: rounded edge on both sides, coping above) or the cheek of the stairs. Set back 3 to 5 mm like that of the other joints."""
+    x, r, sg, top = L.X_SQ + L.WALL_IN, 0.006, math.copysign(1, w), L.WALLS[0][6]
+    V = []
+    for z in np.linspace(L.Z1 - 0.05, top - L.COPING - 0.0005, 60):
+        t = 0.0040 + 0.0006 * math.sin(z * 23 + y) + 0.0004 * math.sin(z * 71 + 2 * y)                   # depth; the rounded edges close in with it
+        V.append([(x + t, y - sg * (r - t - 0.0002), z), (x + t, y + w + (sg * (r - t - 0.0002) if flush else -sg * 0.0003), z)][::-int(sg)])
+    b.sheet(np.array(V)[:, ::-1], "bed_dry", np.array(V)[:, ::-1][..., 1:], uvoff=False)
+    if flush:                                                # and through the coping
+        x, a, c = L.X_SQ + 0.0036, y + w / 2 - 0.0028, y + w / 2 + 0.0028
+        b.quad([(x, c, top - L.COPING + 0.001), (x, a, top - L.COPING + 0.001), (x, a, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
+        b.quad([(x, a, top - 0.0036), (L.X_SQ + 0.24, a, top - 0.0036), (L.X_SQ + 0.24, c, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
+
+
 def walls(coll):
     for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
         b = MB(sum(map(ord, n)))
@@ -828,6 +879,10 @@ def walls(coll):
             t = float(b.r.uniform(-1, 1))
             box = (x0, x1, p, q) if along else (p, q, y0, y1)
             b.abox(*box, z1 - L.COPING + 0.0005, z1, "coping", r=0.005, tint=t)
+        if n in ("terrace_wall2", "terrace_wall3"):
+            abut(b, y1 - 0.001 if n == "terrace_wall2" else y0 + 0.001, 0.004 if n == "terrace_wall2" else -0.004, True)               # the ramp wall
+        if n in ("terrace_wall1", "terrace_wall2"):
+            abut(b, y1 - 0.001 if n == "terrace_wall1" else y0 + 0.001, 0.016 if n == "terrace_wall1" else -0.016, False)              # the cheek of the stairs
         b.obj(n, coll)
     C = L.CHEEKS
     for j, (y0, y1) in enumerate(C["y"]):

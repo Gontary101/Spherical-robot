@@ -290,8 +290,8 @@ class Loads:
                 self.when[q if q != "tip" else ("front", "rear")[j]] = dict(t=round(t, 2), at=np.round(where, 2).tolist(), mode=mode)
             if q != "body":
                 lim, was = self.LIMIT[q][0], self.on.get(j, False)
-                self.on[j] = self.y[j] > (0.8 if was else 1.0) * lim
-                self.n[q] += self.on[j] and not was
+                self.on[j] = bool(self.y[j] > (0.8 if was else 1.0) * lim)
+                self.n[q] += int(self.on[j] and not was)
 
     def result(self):
         t = self.top

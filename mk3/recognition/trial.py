@@ -5,6 +5,7 @@ surrogate, no pictures: what the camera would have reported comes from sensor.py
     python3 trial.py follow <out.jsonl> <with | without | perfect> <light> <seeds a-b> [stops]
     python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
     python3 trial.py posts  <out.jsonl> <without | with | posts> night <seeds a-b>
+    python3 trial.py table  <files>                                                        the table of "follow me"
     python3 trial.py <mission> <out.jsonl> <with | without> <light> <seeds a-b>             first_aid, no_stairs ...: what the caution costs
 
 follow: the person walks 32 m along the pavement from the crossing to the bookshop (LEG=cafe: from the library past the cafe tables, as in missions.json) on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
@@ -467,6 +468,30 @@ def posts(mode, light, seed):
                 stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], slowed=round(P.nav.slowed, 1))
 
 
+def table(*files):
+    """The table of "follow me" out of result files. Rule, fixed before the seeds 10 to 17 were driven: per seed the time of the longer of the runs counts for all of them; what a run
+    that ended earlier is short of counts as lost. So a robot that gives up early gains nothing by it."""
+    L = {}
+    for f in files:
+        for q in open(f):
+            q = json.loads(q) if q[0] == "{" else {}
+            if q.get("what") == "follow":
+                L.setdefault(q["seed"], {})[q["mode"]] = q
+    S, modes = {}, sorted({m for q in L.values() for m in q}, reverse=True)
+    full = {k: v for k, v in L.items() if len(v) == len(modes)}
+    for s, v in sorted(L.items()):
+        T = max(sum(q[k] for k in ("right", "wrong", "lost", "thing")) for q in v.values())
+        for m, q in sorted(v.items(), reverse=True):
+            a = [q["right"] / T, (q["wrong"] + q["thing"]) / T, 1 - (q["right"] + q["wrong"] + q["thing"]) / T, q["longest_wrong"], q["finished"], len(q["touches"]), q["seconds"]]
+            print(f"seed {s:2d} {m:8s} right {a[0]:4.0%}  wrong {a[1]:4.0%}  lost {a[2]:4.0%}  longest wrong {a[3]:5.1f} s  {'arrived' if a[4] else 'not arrived':11s}  touches {a[5]}  ended {a[6]:5.1f} s  {q['steps'][-1][-1] if q['steps'] else ''}")
+            if s in full:
+                S.setdefault(m, []).append(a)
+    for m in modes:
+        a = np.array(S.get(m, []), float)
+        if len(a):
+            print(f"{m:8s} {len(a)} seeds: right {a[:, 0].mean():.0%} (worst {a[:, 0].min():.0%}), wrong {a[:, 1].mean():.0%}, lost {a[:, 2].mean():.0%}, longest wrong {a[:, 3].max():.1f} s, arrived {int(a[:, 4].sum())} of {len(a)}, touches {int(a[:, 5].sum())}")
+
+
 def main(what, out, mode, light, seeds, *more):
     a, b = [int(q) for q in seeds.split("-")] if "-" in seeds else [int(seeds)] * 2
     for s in range(a, b + 1):
@@ -479,4 +504,4 @@ def main(what, out, mode, light, seeds, *more):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    table(*sys.argv[2:]) if sys.argv[1] == "table" else main(*sys.argv[1:])

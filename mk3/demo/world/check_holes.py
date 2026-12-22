@@ -207,8 +207,8 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
     dg = bpy.context.evaluated_depsgraph_get()
 
     def seen(p, q):
-        """Can one look from p at the point q of an opening?"""
-        p, q = Vector(p), Vector(q)
+        """Can one look from p at the point q of an opening? (aimed 3 mm over its rim: through a crack of a millimetre under a wall nobody sees anything)"""
+        p, q = Vector(p), Vector((q[0], q[1], q[2] + 3e-3))
         u, left = (q - p).normalized(), (q - p).length - 5e-4
         for _ in range(24):
             ok, loc, _, idx, ob, _ = S.ray_cast(dg, p, u, distance=left)

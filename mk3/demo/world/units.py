@@ -254,17 +254,26 @@ def cone():
     return b.obj("cone", bpy.context.scene.collection)
 
 
-def _receipt(m):
-    n = bl.Nodes(m)
-    s = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
-    row = n.math("GREATER_THAN", n.math("SINE", n.math("MULTIPLY", s.outputs[1], 2 * math.pi / 0.0042)), 0.1)
-    w = n.new("ShaderNodeTexWhiteNoise", {0: n.new("ShaderNodeCombineXYZ", {0: n.math("FLOOR", n.math("DIVIDE", s.outputs[0], 0.0019)), 1: n.math("FLOOR", n.math("DIVIDE", s.outputs[1], 0.0042))}).outputs[0]}).outputs[0]
-    ink = n.math("MULTIPLY", n.math("MULTIPLY", row, n.math("GREATER_THAN", w, 0.42)), n.math("LESS_THAN", n.math("ABSOLUTE", s.outputs[0]), 0.024))
-    c = n.mix((0.70, 0.69, 0.65), (0.22, 0.22, 0.25), n.math("MULTIPLY", ink, 0.7))
-    n.bsdf(n.mix(c, (0.20, 0.17, 0.12), n.ramp(n.noise(25, detail=6), 0.50, 0.75, 0.0, 0.6)), 0.75)
+def _wet_paper(size, rows):
+    def make(m):
+        """Printed paper that lay in the rain two hours ago and was trodden on: grey and see-through where it is still wet, a fold, dirt of soles."""
+        n = bl.Nodes(m)
+        s = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+        u, v = s.outputs[0], s.outputs[1]
+        row = n.math("GREATER_THAN", n.math("SINE", n.math("MULTIPLY", v, 2 * math.pi / rows)), 0.1)
+        w = n.new("ShaderNodeTexWhiteNoise", {0: n.new("ShaderNodeCombineXYZ", {0: n.math("FLOOR", n.math("DIVIDE", u, 0.0019)), 1: n.math("FLOOR", n.math("DIVIDE", v, rows))}).outputs[0]}).outputs[0]
+        ink = n.math("MULTIPLY", n.math("MULTIPLY", row, n.math("GREATER_THAN", w, 0.36)), n.math("LESS_THAN", n.math("ABSOLUTE", u), size * 0.42))
+        head = n.math("MULTIPLY", n.math("LESS_THAN", n.math("ABSOLUTE", n.math("SUBTRACT", v, size * 0.55)), 0.005), n.math("LESS_THAN", n.math("ABSOLUTE", u), size * 0.26))
+        c = n.mix((0.50, 0.485, 0.44), (0.12, 0.12, 0.14), n.math("MULTIPLY", n.math("MAXIMUM", ink, head), 0.75))
+        c = n.mix(c, (0.23, 0.215, 0.185), n.ramp(n.noise(14, detail=5), 0.42, 0.62, 0.0, 0.75))                                  # wet through: the stone below shows
+        fold = n.math("LESS_THAN", n.math("ABSOLUTE", n.math("ADD", v, n.math("MULTIPLY", u, 0.12))), 0.0009)
+        c = n.mix(c, (0.17, 0.15, 0.12), n.math("MULTIPLY", fold, 0.6))
+        n.bsdf(n.mix(c, (0.10, 0.085, 0.065), n.ramp(n.noise(38, detail=8), 0.50, 0.70, 0.0, 0.7)), 0.6)
+    return make
 
 
-bl.MATS["receipt"] = _receipt
+bl.MATS["paper_wet"] = _wet_paper(0.10, 0.0060)
+bl.MATS["receipt"] = _wet_paper(0.057, 0.0042)
 
 
 def bin_():
