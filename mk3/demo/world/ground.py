@@ -88,12 +88,14 @@ def _asphalt(m):
     r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
     nn = n.normal(a["normal"], v1, 0.9)
     hgt = n.math("ADD", n.math("MULTIPLY", pm, 0.35), n.math("MULTIPLY", deep, -1.0))
-    n.bsdf(base, r, 0.0, n.bump(hgt, 0.002, 0.8, nn), Specular_IOR_Level=0.35)
+    low = n.ramp(n.img(a["disp"], v1, True), 0.52, 0.45) if "disp" in a else 0.0
+    base, r, nn, sp = n.rain(base, r, n.bump(hgt, 0.002, 0.8, nn), porous=0.62, cavity=n.math("MAXIMUM", deep, n.math("MULTIPLY", low, 0.8)), spec=0.35)
+    n.bsdf(base, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
 MATS["asphalt"] = _asphalt
-pbr("asphalt_new", "acg/Asphalt020S_2K", 1.4, val=0.36, sat=0.5, macro=0.04, rough=(0.55, 0.95), nstr=1.3, spec=0.4)
-pbr("manhole", "acg/ManholeCover011_2K", 1.0, val=0.62, macro=0.03, nstr=1.0)
+pbr("asphalt_new", "acg/Asphalt020S_2K", 1.4, val=0.36, sat=0.5, macro=0.04, rough=(0.55, 0.95), nstr=1.3, spec=0.4, rain=dict(porous=0.45))
+pbr("manhole", "acg/ManholeCover011_2K", 1.0, val=0.62, macro=0.03, nstr=1.0, rain=dict(porous=0.3))
 plain("cast_iron", (0.052, 0.045, 0.040), 0.52, 0.55, noise=0.22, scale=36, bump=0.0006, bscale=260, wear=(0.11, 0.055, 0.03))
 plain("pit", (0.006, 0.005, 0.004), 0.9)
 
@@ -122,7 +124,8 @@ def _granite(m, key, tile, val, sat, edge=True, tone=None, street=False):
         c = n.mix(c, (0.030, 0.029, 0.028), n.math("MULTIPLY", n.math("MULTIPLY", rub, face), n.ramp(n.noise(130, detail=3), 0.35, 0.6, 0.2, 0.75)))
     nn = n.normal(f["normal"], v, 0.35) if "normal" in f else None
     nn = n.bump(n.noise(70, detail=5, rough=0.7), 0.0011, 0.7, nn)
-    n.bsdf(c, n.ramp(g, 0.0, 0.6, 0.62, 0.88), 0.0, nn, Specular_IOR_Level=0.4)
+    c, r, nn, sp = n.rain(c, n.ramp(g, 0.0, 0.6, 0.62, 0.88), nn, porous=0.7, foot=-0.10 if street else None, spec=0.4, bias=n.math("MULTIPLY", n.attr("tint"), 0.10))
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
 MATS["kerbstone"] = lambda m: _granite(m, "acg/Granite002B_2K", 0.42, 0.62, 0.7, tone=(1.0, 0.975, 0.93), street=True)
@@ -155,13 +158,14 @@ def _step(m):
     c = n.mix(c, n.hsv(c, s=0.6, v=0.34), n.math("MULTIPLY", band, 0.88))
     nn = n.normal(f["normal"], v, 0.30) if "normal" in f else None
     nn = n.bump(n.noise(75, detail=5, rough=0.7), 0.0010, 0.7, nn)
-    n.bsdf(c, n.ramp(grime, 0.0, 0.7, 0.58, 0.9), 0.0, nn, Specular_IOR_Level=0.4)
+    c, r, nn, sp = n.rain(c, n.ramp(grime, 0.0, 0.7, 0.58, 0.9), nn, porous=0.7, cavity=n.math("MAXIMUM", corner, n.math("MULTIPLY", foot, 0.6)), spec=0.4, bias=n.math("MULTIPLY", n.attr("tint"), 0.10))
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
 MATS["step"] = _step
 
 
-def _slab(key, val, sat, tone, nstr, tintk, warm, hist):
+def _slab(key, val, sat, tone, nstr, tintk, warm, hist, hollow=(0.40, 0.33)):
     def build(m):
         n = Nodes(m)
         f = bl.tex_files(key)
@@ -180,13 +184,15 @@ def _slab(key, val, sat, tone, nstr, tintk, warm, hist):
         r = n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 1.0)
         r = n.math("ADD", r, n.math("MULTIPLY", g, 0.15), clamp=True)
         nn = n.bump(n.noise(120, detail=4, rough=0.7), 0.0006, 0.5, n.normal(f["normal"], v, nstr))
+        low = n.ramp(n.img(f["disp"], v, True), *hollow) if "disp" in f else 0.0
+        c, r, nn, sp = n.rain(c, r, nn, porous=0.85, cavity=n.math("MULTIPLY", low, 0.75), spec=0.38, bias=n.math("MULTIPLY_ADD", n.math("FRACT", n.math("MULTIPLY", n.attr("tint"), 13.7)), 0.50, -0.25))
         c, r, nn = water(n, c, r, nn, wet)
-        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=0.38)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
     return build
 
 
 MATS["pave"] = _slab("acg/PavingStones112_2K", 1.05, 0.55, (1.0, 0.955, 0.88), 0.9, 0.16, (1.05, 0.97, 0.86), "pave")
-MATS["flag"] = _slab("ph/large_grey_tiles_2k", 1.12, 0.50, (1.0, 0.95, 0.865), 0.9, 0.17, (1.07, 0.96, 0.82), "square")
+MATS["flag"] = _slab("ph/large_grey_tiles_2k", 1.12, 0.50, (1.0, 0.95, 0.865), 0.9, 0.17, (1.07, 0.96, 0.82), "square", (0.57, 0.48))
 
 
 def _setts(m):
@@ -205,8 +211,9 @@ def _setts(m):
     lev = n.math("ADD", n.ramp(n.noise(0.42, n.new("ShaderNodeCombineXYZ", {0: p.outputs[1]}).outputs[0], 2), 0.38, 0.60, -24.0, -17.6), n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", p.outputs[1], L.GULLY["y"] - 3.2)), -0.45))
     wet = n.math("SUBTRACT", n.math("MULTIPLY_ADD", n.math("SUBTRACT", 1.0, gut), -30.0, lev), n.math("MULTIPLY", p.outputs[2], 1000.0))
     r = n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 0.95)
-    c, r, nn = water(n, c, r, n.normal(f["normal"], v, 1.0), wet)
-    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=0.45)
+    c, r, nn, sp = n.rain(c, r, n.normal(f["normal"], v, 1.0), porous=0.8, cavity=joint, spec=0.45, bias=n.math("MULTIPLY", n.attr("tint"), 0.12))
+    c, r, nn = water(n, c, r, nn, wet)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
 MATS["setts"] = _setts
@@ -219,9 +226,9 @@ def _joint(n, k, vec):
     k["color"] = n.mix(c, n.mix((0.030, 0.052, 0.012), (0.090, 0.135, 0.030), n.noise(60, detail=3)), n.ramp(q, 0.55, 0.62, 0.0, 0.90))
 
 
-pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12, extra=_joint)
-pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.60, sat=0.45, macro=0.12, extra=_joint)
-pbr("ramp", "ph/brushed_concrete_2k", 2.2, val=1.35, sat=0.5, macro=0.10, nstr=1.2, dirt=0.45)
+pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12, extra=_joint, rain=dict(porous=1.0, cavity=0.75))
+pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.60, sat=0.45, macro=0.12, extra=_joint, rain=dict(porous=1.0, cavity=0.75))
+pbr("ramp", "ph/brushed_concrete_2k", 2.2, val=1.35, sat=0.5, macro=0.10, nstr=1.2, dirt=0.45, rain=dict(porous=0.85))
 
 
 def _wall_old(m):
@@ -237,11 +244,12 @@ def _wall_old(m):
     q = n.noise(2.2, detail=7, rough=0.68)
     foot = n.ramp(n.math("ADD", p.outputs[2], n.ramp(q, 0.3, 0.7, -0.20, 0.20)), L.Z1 + 0.02, L.Z1 + 0.42, 0.85, 0.0)
     c = n.mix(c, n.mix(n.mix(c, (0.28, 0.24, 0.19), 1.0, "MULTIPLY"), (0.050, 0.068, 0.020), n.ramp(q, 0.52, 0.64, 0.0, 0.7)), foot)
-    n.bsdf(c, 0.9, 0.0, n.normal(f["normal"], v, 1.1), Specular_IOR_Level=0.25)
+    c, r, nn, sp = n.rain(c, 0.9, n.normal(f["normal"], v, 1.1), porous=0.85, foot=L.Z1, run=n.ramp(s, 0.60, 0.80, 0.0, 0.8), spec=0.25)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
 MATS["wall_old"] = _wall_old
-pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=0.10, dirt=0.35, tone=(1.0, 0.97, 0.90))
+pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=0.10, dirt=0.35, tone=(1.0, 0.97, 0.90), rain=dict(porous=0.85))
 plain("inox", (0.60, 0.60, 0.59), 0.27, 1.0, noise=0.035, scale=9)
 
 

@@ -1,0 +1,48 @@
+{
+  "note": "Missions as plain data for simulation, film and game. place: key of quarter.PLACES. do: goto, take (parcel into the belly drawer), give, wait, follow, look, dock. on: what happens on the way, by zone; the robot does not know it beforehand. Speeds in m/s, times in s, masses in kg.",
+  "score": {"time": "seconds per metre of the shortest way", "energy": "Wh per km", "touches": "contacts with people or things, 0 is the only good number", "cargo": "largest shock on the parcel, g", "help": "times a person had to help"},
+  "missions": [
+    {
+      "id": "daily_round", "name": "The daily round", "kind": "main", "start": "home",
+      "story": "One afternoon after the rain: a book order for the library, a loaf for the desk, and home before the light goes.",
+      "steps": [
+        {"do": "wait", "place": "home", "seconds": 4, "text": "Leaves the charger, checks itself"},
+        {"do": "goto", "place": "passage_west", "text": "Through the passage, past the building site"},
+        {"do": "goto", "place": "crossing_east", "text": "Waits at the crossing until the car has stopped"},
+        {"do": "goto", "place": "crossing_west"},
+        {"do": "take", "place": "bakery", "item": "bread", "kg": 0.8, "text": "The baker puts a loaf into the drawer"},
+        {"do": "goto", "place": "crossing_west"},
+        {"do": "goto", "place": "crossing_east"},
+        {"do": "take", "place": "bookshop", "item": "books", "kg": 1.9, "text": "Three books for the library"},
+        {"do": "goto", "place": "stairs", "text": "Stairs or ramp: it decides by load and people"},
+        {"do": "goto", "place": "cafe", "text": "Between tables, chairs and guests"},
+        {"do": "give", "place": "library_desk", "item": "books", "text": "Delivers books and bread"},
+        {"do": "give", "place": "library_desk", "item": "bread"},
+        {"do": "goto", "place": "back_door"},
+        {"do": "goto", "place": "bridge", "text": "Across the brook"},
+        {"do": "look", "place": "hill", "seconds": 5, "text": "Up the hill, looks over the quarter"},
+        {"do": "goto", "place": "culvert"},
+        {"do": "goto", "place": "market", "text": "The lane is full of people"},
+        {"do": "goto", "place": "lane_west"},
+        {"do": "goto", "place": "passage_west"},
+        {"do": "dock", "place": "home", "text": "Home, on the charger"}
+      ],
+      "on": [
+        {"zone": "street", "event": "car_passes", "chance": 1.0}, {"zone": "square", "event": "people_cross", "count": 4}, {"zone": "square", "event": "ball_hits", "mass": 0.43, "speed": 5.0},
+        {"zone": "library", "event": "door_swings"}, {"zone": "park", "event": "dog_ball_rolls_by"}, {"zone": "lane", "event": "way_blocked", "until": "robot has looked for another way"}
+      ]
+    },
+    {"id": "first_aid", "name": "First aid", "kind": "timed", "start": "home", "limit": 240, "story": "Someone fell at the bench in the park. Bring the kit, take the short way.",
+      "steps": [{"do": "take", "place": "home", "item": "first aid kit", "kg": 1.5}, {"do": "give", "place": "bench", "item": "first aid kit"}]},
+    {"id": "no_stairs", "name": "Fragile", "kind": "careful", "start": "bookshop", "limit_g": 1.5, "story": "A glass lamp for the library: no steps, no shocks.",
+      "steps": [{"do": "take", "place": "bookshop", "item": "lamp", "kg": 1.2, "stairs": false}, {"do": "give", "place": "library_desk", "item": "lamp", "stairs": false}]},
+    {"id": "lost_ball", "name": "The lost ball", "kind": "search", "start": "cafe", "story": "A child lost a ball. It rolled down the ramp or into the park.",
+      "steps": [{"do": "look", "place": "stairs", "for": "ball"}, {"do": "look", "place": "back_door", "for": "ball"}, {"do": "look", "place": "bench", "for": "ball"}, {"do": "goto", "place": "cafe"}]},
+    {"id": "follow_me", "name": "Follow me", "kind": "follow", "start": "library_door", "story": "Carries the shopping of a person from the library to the market and home.",
+      "steps": [{"do": "follow", "place": "cafe"}, {"do": "follow", "place": "bookshop"}, {"do": "follow", "place": "lane_west"}, {"do": "follow", "place": "market"}]},
+    {"id": "night_watch", "name": "Night watch", "kind": "patrol", "start": "home", "light": "night", "story": "A round through yard, dock and park gate, with its own light. The dock ends in a 1 m drop.",
+      "steps": [{"do": "goto", "place": "yard"}, {"do": "look", "place": "dock"}, {"do": "look", "place": "gate"}, {"do": "look", "place": "passage_east"}, {"do": "dock", "place": "home"}]},
+    {"id": "time_trial", "name": "Round the block", "kind": "race", "start": "passage_west", "story": "Once around the quarter as fast as safety allows.",
+      "steps": [{"do": "goto", "place": "stairs"}, {"do": "goto", "place": "library_desk"}, {"do": "goto", "place": "hill"}, {"do": "goto", "place": "lane_west"}, {"do": "goto", "place": "passage_west"}]}
+  ]
+}

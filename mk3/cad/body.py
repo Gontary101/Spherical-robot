@@ -468,7 +468,7 @@ def terminal_tray(cap):
     return solid(max(s.clean().Solids(), key=lambda q: q.Volume()))
 
 
-T_SCREWS, Y_CAP = (101.5, 113.5), 81.6
+T_SCREWS, Y_CAP = (110.0, 122.0), 81.6         # not nearer to the axle: there the arm's load bends the plate most, a hole triples it
 
 
 def bottom_tray(side):

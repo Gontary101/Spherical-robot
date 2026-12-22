@@ -374,6 +374,21 @@ def image(path, data=False):
     return im
 
 
+WET_BOX = (-6.0, 26.0, -16.0, 18.0)                         # x0, x1, y0, y1 of the map of the drying ground
+
+
+def wet_map():
+    """The map of build_scene.weather(): R how damp the ground still is, G how much rain came there. Until it exists: half dry everywhere."""
+    p = os.path.join(ASSETS, "derived", "wet.png")
+    if not os.path.exists(p):
+        im = bpy.data.images.new("wet0", 16, 16)
+        im.pixels.foreach_set(np.tile(np.array([0.4, 1.0, 0.0, 1.0], np.float32), 256))
+        im.filepath_raw, im.file_format = p, "PNG"
+        im.save()
+        bpy.data.images.remove(im)
+    return p
+
+
 class Nodes:
     """Short-hand for node trees: n = Nodes(material); x = n.mix(a, b, f) ..."""
 
@@ -469,12 +484,79 @@ class Nodes:
             self.t.links.new(x.outputs[0], self.out.inputs[0])
         return x.outputs[0]
 
+    def rain(self, c, r, normal=None, porous=0.8, cavity=0.0, foot=None, run=0.0, spec=0.5, k=1.0, bias=0.0):
+        """The rain of two hours ago, the same for every surface of the world: call it last, just before bsdf().
+            c, r, nn, sp = n.rain(c, r, nn, porous=0.8, cavity=joint, foot=L.Z2);  n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+        porous   how much water darkens the stuff: plaster 1, stone, brick, timber 0.8, asphalt 0.5, varnish 0.2, metal, glass, enamel, leaf 0
+                 (0: no dark patch, drops on faces that look up instead)
+        cavity   0..1, number or socket: joints, cracks, hollows of the texture; they dry last
+        foot     height (m, world) of the ground in front of an upright surface: splash zone of 0.4 m, wet as long as the ground there is
+        run      0..1, number or socket: where water comes down a wall (under sills, beside pipes, leaking gutters)
+        k        0 switches everything off, 1 = this rain
+        bias     -0.3..0.3, number or socket: this stone dries faster (-) or slower (+) than its neighbour, for example 0.2 * tint
+        Where the ground has dried and where rain never came is in assets/derived/wet.png, cast by build_scene.weather() from the finished scene
+        (sun of the last two hours, open sky, awnings and trees). Outside of WET_BOX: dry where the sun shines on, damp elsewhere."""
+        import layout as L
+        g = self.new("ShaderNodeNewGeometry")
+        N = self.new("ShaderNodeSeparateXYZ", {0: g.outputs["Normal"]})
+        el, az = math.radians(L.SUN["el"]), math.radians(L.SUN["az"])
+        sun = (math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el))
+        lit = self.ramp(self.new("ShaderNodeVectorMath", {0: g.outputs["Normal"], 1: sun}, operation="DOT_PRODUCT").outputs["Value"], 0.0, 0.35)
+        up = self.ramp(N.outputs[2], 0.30, 0.75)
+        # the map is read a hand's breadth in front of the surface: for a wall that is the ground at its foot
+        q = self.new("ShaderNodeVectorMath", {0: g.outputs["Normal"], 1: g.outputs["Position"]}, operation="MULTIPLY_ADD")
+        q.inputs[1].default_value = (0.14, 0.14, 0.0)
+        self.t.links.new(g.outputs["Position"], q.inputs[2])
+        p = self.new("ShaderNodeSeparateXYZ", {0: q.outputs[0]})
+        x0, x1, y0, y1 = WET_BOX
+        uv = self.new("ShaderNodeCombineXYZ", {0: self.ramp(p.outputs[0], x0, x1), 1: self.ramp(p.outputs[1], y0, y1)})
+        tx = self.new("ShaderNodeTexImage", {"Vector": uv}, image=image(wet_map(), True), extension="EXTEND")
+        s = self.new("ShaderNodeSeparateColor", {0: tx.outputs[0]})
+        inside = self.math("MULTIPLY", self.math("COMPARE", p.outputs[0], (x0 + x1) / 2, (x1 - x0) / 2 - 0.1), self.math("COMPARE", p.outputs[1], (y0 + y1) / 2, (y1 - y0) / 2 - 0.1))
+        far = self.math("MULTIPLY_ADD", lit, -0.55, 0.60)
+        wet = self.math("ADD", self.math("MULTIPLY", s.outputs[0], inside), self.math("MULTIPLY", far, self.math("SUBTRACT", 1.0, inside)))
+        came = self.math("MAXIMUM", s.outputs[1], self.math("SUBTRACT", 1.0, inside))
+        d = self.math("MULTIPLY", wet, up)
+        if foot is not None:                                  # splashes and rising damp
+            h = self.math("SUBTRACT", p.outputs[2], foot)
+            rag = self.ramp(self.noise(3.1, detail=5, rough=0.62), 0.3, 0.7, -0.14, 0.14)
+            side = self.math("MULTIPLY", self.ramp(self.math("ADD", h, rag), 0.42, 0.04), self.math("SUBTRACT", 1.0, up))
+            d = self.math("MAXIMUM", d, self.math("MULTIPLY", side, self.math("MULTIPLY_ADD", wet, 0.8, 0.15)))
+        d = self.math("MAXIMUM", d, self.math("MULTIPLY", run, self.math("MULTIPLY_ADD", lit, -0.45, 0.80)))
+        if cavity != 0.0:                                     # what lies deep holds its water two to three times as long
+            d = self.math("MAXIMUM", d, self.math("MULTIPLY", cavity, self.math("MULTIPLY_ADD", wet, 0.65, 0.40)))
+        if bias != 0.0:
+            d = self.math("ADD", d, self.math("MULTIPLY", bias, self.ramp(d, 0.02, 0.25)))
+        d = self.math("MULTIPLY", self.math("MULTIPLY", d, came), k)
+        frag = self.ramp(self.noise(1.9, detail=8, rough=0.66), 0.25, 0.75, -0.30, 0.30)      # it dries in patches with an edge
+        d = self.math("MULTIPLY", self.ramp(self.math("ADD", d, self.math("MULTIPLY", frag, self.ramp(d, 0.0, 0.15))), 0.30, 0.68), k)
+        if porous > 0:
+            c = self.mix(c if not isinstance(c, tuple) else (*c, 1.0)[:4], self.hsv(c if not isinstance(c, tuple) else (*c, 1.0)[:4], s=1.0 + 0.25 * porous, v=1.0 - 0.52 * porous), d)
+        r = self.math("MULTIPLY", r, self.math("MULTIPLY_ADD", d, -0.42 if porous > 0 else 0.0, 1.0))
+        if porous < 0.25:                                     # drops of 1.5 to 5 mm that have not run off
+            v = self.new("ShaderNodeTexVoronoi", {"Vector": self.pos(), "Scale": 150.0})
+            z = self.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]})
+            rad = self.ramp(z.outputs[0], 0.45, 1.0, 0.0, 0.42)
+            drop = self.math("MULTIPLY", self.math("SQRT", self.math("MAXIMUM", self.math("SUBTRACT", self.math("MULTIPLY", rad, rad), self.math("MULTIPLY", v.outputs["Distance"], v.outputs["Distance"])), 0.0)), self.math("MULTIPLY", self.math("GREATER_THAN", d, 0.5), up))
+            normal = self.bump(drop, 0.0035, 1.0, normal)
+            r = self.mix(self.grey(r), (0.03, 0.03, 0.03), self.math("GREATER_THAN", drop, 0.02))
+        return c, r, normal, self.math("MULTIPLY_ADD", d, 0.12, spec, clamp=True)
+
+    def dirt(self, c, foot, k=1.0, high=0.35, tone=(0.22, 0.185, 0.14)):
+        """Splashed soil and dust at the foot of an upright thing that stands on the ground at height `foot` (m)."""
+        h = self.math("SUBTRACT", self.new("ShaderNodeSeparateXYZ", {0: self.pos()}).outputs[2], foot)
+        rag = self.ramp(self.noise(5.0, detail=8, rough=0.7), 0.3, 0.7, -0.45 * high, 0.45 * high)
+        f = self.math("MULTIPLY", self.ramp(self.math("ADD", h, rag), high, 0.0), 0.75 * k)
+        spots = self.math("MULTIPLY", self.ramp(self.noise(85, detail=2), 0.60, 0.66), self.ramp(h, high * 1.8, 0.0, 0.0, 0.5 * k))
+        c = c if not isinstance(c, tuple) else (*c, 1.0)[:4]
+        return self.mix(self.mix(c, self.mix(c, tone, 1.0, "MULTIPLY"), f), tone, self.math("MULTIPLY", spots, 0.6))
+
     def surface(self, s):
         self.t.links.new(s if isinstance(s, bpy.types.NodeSocket) else s.outputs[0], self.out.inputs[0])
 
 
-def pbr(name, key, tile, val=1.0, sat=1.0, hue=0.5, rough=(0.0, 1.0), nstr=1.0, macro=0.10, tintk=0.12, metal=None, dirt=0.0, rot=0.0, spec=0.5, tone=None, extra=None):
-    """Material from a scanned set. tile: size of the texture in metres. macro: slow brightness variation in world space, tintk: effect
+def pbr(name, key, tile, val=1.0, sat=1.0, hue=0.5, rough=(0.0, 1.0), nstr=1.0, macro=0.10, tintk=0.12, metal=None, dirt=0.0, rot=0.0, spec=0.5, tone=None, extra=None, rain=None):
+    """Material from a scanned set. rain: keywords for Nodes.rain(), e.g. dict(porous=0.8, foot=L.Z2), None = indoors. tile: size of the texture in metres. macro: slow brightness variation in world space, tintk: effect
     of the per-part `tint` attribute, dirt: grime towards the part's `tint`-independent world noise, tone: multiply colour."""
     def build(m):
         n = Nodes(m)
@@ -498,12 +580,15 @@ def pbr(name, key, tile, val=1.0, sat=1.0, hue=0.5, rough=(0.0, 1.0), nstr=1.0, 
         k = dict(color=c, rough=r, normal=nn, metal=me)
         if extra:
             extra(n, k, vec)
-        n.bsdf(k["color"], k["rough"], k["metal"], k["normal"], Specular_IOR_Level=spec)
+        sp = spec
+        if rain is not None:
+            k["color"], k["rough"], k["normal"], sp = n.rain(k["color"], k["rough"], k["normal"], spec=spec, **rain)
+        n.bsdf(k["color"], k["rough"], k["metal"], k["normal"], Specular_IOR_Level=sp)
     MATS[name] = build
 
 
-def plain(name, color, rough=0.5, metal=0.0, noise=0.0, scale=30.0, bump=0.0, bscale=200.0, wear=None, tintk=0.0, **k):
-    """Simple material; noise: roughness / brightness mottling, wear: colour that shows through in spots."""
+def plain(name, color, rough=0.5, metal=0.0, noise=0.0, scale=30.0, bump=0.0, bscale=200.0, wear=None, tintk=0.0, rain=None, **k):
+    """Simple material; noise: roughness / brightness mottling, wear: colour that shows through in spots, rain: as in pbr()."""
     def build(m):
         n = Nodes(m)
         c, r = color, rough
@@ -517,7 +602,10 @@ def plain(name, color, rough=0.5, metal=0.0, noise=0.0, scale=30.0, bump=0.0, bs
             w = n.ramp(n.noise(scale * 0.7, n.objpos(), 8, 0.7), 0.60, 0.68)
             c = n.mix(c if not isinstance(c, tuple) else (*c, 1.0), (*wear, 1.0), w)
         nn = n.bump(n.noise(bscale, n.objpos(), 3), bump) if bump else None
-        n.bsdf(c, r, metal, nn, **k)
+        q = dict(k)
+        if rain is not None:
+            c, r, nn, q["Specular_IOR_Level"] = n.rain(c, r, nn, spec=k.get("Specular_IOR_Level", 0.5), **rain)
+        n.bsdf(c, r, metal, nn, **q)
     MATS[name] = build
 
 

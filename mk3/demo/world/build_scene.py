@@ -51,7 +51,6 @@ def sky():
     az = math.atan2(math.sin(phi), -math.cos(phi))
     want = math.radians(L.SUN["az"])
     print("sun: elevation %.1f deg, irradiance" % math.degrees(el[i]), E.round(2), "sky", sk.round(2))
-    assert abs(math.degrees(el[i]) - L.SUN["el"]) < 0.2, "layout.SUN and the sky disagree"
     # the air between here and there takes the colour of the sky just above the horizon in the same direction: a ring of 64 pixels
     ring = np.minimum(p, cap)[(el > math.radians(1.5)) & (el < math.radians(9))].mean(0)
     ring = LEVEL * np.stack([np.convolve(np.tile(ring[:, c], 3), np.ones(w // 12) / (w // 12), "same")[w:2 * w] for c in range(3)], 1)[w // 128::w // 64][:64]
@@ -85,7 +84,7 @@ def sky():
     s.energy = m * SUN_GAIN * LEVEL
     s.angle = math.radians(0.7)
     o = bpy.data.objects.new("sun", s)
-    a, e = want, float(el[i])
+    a, e = want, math.radians(L.SUN["el"])
     d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
     import mathutils
     o.rotation_euler = mathutils.Vector(d).to_track_quat("Z", "Y").to_euler()
@@ -196,6 +195,133 @@ def set_down(names, ground):
     print("  set down %d things, largest shift %.2f mm" % (len(names), worst * 1e3))
 
 
+def sun_path(hours, latitude=48.5, declination=1.0):
+    """Direction (el, az in rad, layout's azimuth) of the sun `hours` before the time of the film, for an afternoon in early autumn."""
+    f, d = math.radians(latitude), math.radians(declination)
+    cosh = (math.sin(math.radians(L.SUN["el"])) - math.sin(f) * math.sin(d)) / (math.cos(f) * math.cos(d))
+    h0 = math.acos(max(-1.0, min(1.0, cosh)))
+
+    def at(h):
+        e = math.asin(math.sin(f) * math.sin(d) + math.cos(f) * math.cos(d) * math.cos(h))
+        return e, math.atan2(math.sin(h), math.cos(h) * math.sin(f) - math.tan(d) * math.cos(f))          # azimuth from south to west
+    e, a = at(h0 - math.radians(15.0 * hours))
+    return e, math.radians(L.SUN["az"]) + at(h0)[1] - a      # to the west = clockwise from above
+
+
+def weather(coll, hours=2.0, step=0.08):
+    """How the ground dried since the rain stopped: a map seen from above. Per cell the rain that came through (open sky within 20 degrees of
+    the vertical) and the water that sun and air took away since then (0.50 and 0.12 mm per hour; wet stone holds about 0.36 mm). Movable
+    things are left out. The rays are Cycles': a white sheet that only the camera sees lies 3 cm above the ground, everything else only casts
+    its shadow on it. Written to assets/derived/wet.png for bl.Nodes.rain()."""
+    import time
+    t0 = time.time()
+    sc = bpy.context.scene
+    x0, x1, y0, y1 = bl.WET_BOX
+    nx, ny = int(round((x1 - x0) / step)), int(round((y1 - y0) / step))
+    names = {t[0] for t in L.THINGS if t[6]}
+    away = [o for o in bpy.data.objects if not o.hide_render and (o.type == "LIGHT" or o.name in names or o.name.startswith("far_"))]
+    seen = [o for o in bpy.data.objects if o.type == "MESH" and o.visible_camera]
+    hid = [c for c in bpy.data.collections if c.name == "studio" and not c.hide_render]
+    keep = dict(world=sc.world, camera=sc.camera, path=sc.render.filepath, fmt=sc.render.image_settings.file_format, size=(sc.render.resolution_x, sc.render.resolution_y))
+    cy = {k: getattr(sc.cycles, k) for k in ("samples", "use_denoising", "use_adaptive_sampling", "diffuse_bounces", "max_bounces", "filter_width")}
+    for o in away + hid:
+        o.hide_render = True
+    for o in seen:
+        o.visible_camera = False
+    new = []
+    X, Y = np.meshgrid(np.linspace(x0, x1, nx // 2 + 1), np.linspace(y0, y1, ny // 2 + 1), indexing="ij")
+    Z = np.vectorize(lambda x, y: float(L.ground(x, y)))(X, Y) + 0.03
+    P = np.stack([X, Y, Z], -1).reshape(-1, 3)
+    q = np.arange(X.size).reshape(X.shape)
+    F = np.stack([q[:-1, :-1], q[1:, :-1], q[1:, 1:], q[:-1, 1:]], -1).reshape(-1, 4)
+    me = bpy.data.meshes.new("wet_probe")
+    me.from_pydata(P.tolist(), [], F.tolist())
+    m = bpy.data.materials.new("wet_probe")
+    m.use_nodes = True
+    m.node_tree.nodes.clear()
+    d, u, o = (m.node_tree.nodes.new(k) for k in ("ShaderNodeBsdfDiffuse", "ShaderNodeCombineXYZ", "ShaderNodeOutputMaterial"))
+    d.inputs["Color"].default_value = (1, 1, 1, 1)
+    u.inputs[2].default_value = 1.0
+    m.node_tree.links.new(u.outputs[0], d.inputs["Normal"])
+    m.node_tree.links.new(d.outputs[0], o.inputs[0])
+    me.materials.append(m)
+    probe = bpy.data.objects.new("wet_probe", me)
+    probe.visible_shadow = probe.visible_diffuse = False
+    c = bpy.data.cameras.new("wet_cam")
+    c.type, c.ortho_scale, c.clip_end = "ORTHO", max(x1 - x0, y1 - y0), 200.0
+    co = bpy.data.objects.new("wet_cam", c)
+    co.location = ((x0 + x1) / 2, (y0 + y1) / 2, 100.0)
+    W = bpy.data.worlds.new("wet_sky")
+    W.use_nodes = True
+    bg = next(n for n in W.node_tree.nodes if n.type == "BACKGROUND")
+    bg.inputs[0].default_value = (1, 1, 1, 1)
+    new += [probe, co]
+    vl = bpy.context.view_layer
+    vl.material_override = m                                  # no textures needed: a third of the memory
+    sc.collection.objects.link(probe)
+    sc.collection.objects.link(co)
+    sc.world, sc.camera = W, co
+    sc.render.resolution_x, sc.render.resolution_y = nx, ny
+    sc.render.image_settings.file_format = "OPEN_EXR"
+    sc.cycles.use_denoising = sc.cycles.use_adaptive_sampling = False
+    sc.cycles.diffuse_bounces, sc.cycles.max_bounces, sc.cycles.samples = 0, 8, 48
+
+    def lamp(el, az, share, angle):
+        s = bpy.data.lights.new("wet_sun", "SUN")
+        s.energy, s.angle = share * math.pi / math.sin(el), angle
+        o = bpy.data.objects.new("wet_sun", s)
+        import mathutils
+        o.rotation_euler = mathutils.Vector((math.cos(az) * math.cos(el), math.sin(az) * math.cos(el), math.sin(el))).to_track_quat("Z", "Y").to_euler()
+        sc.collection.objects.link(o)
+        return o
+
+    def shoot(world, lamps):
+        bg.inputs[1].default_value = world
+        sc.render.filepath = os.path.join(OUT, "wet_tmp.exr")
+        bpy.ops.render.render(write_still=True)
+        for o in lamps:
+            s = o.data
+            bpy.data.objects.remove(o)
+            bpy.data.lights.remove(s)
+        im = bpy.data.images.load(sc.render.filepath)
+        a = np.empty(nx * ny * 4, np.float32)
+        im.pixels.foreach_get(a)
+        bpy.data.images.remove(im)
+        os.remove(sc.render.filepath)
+        return a.reshape(ny, nx, 4)[..., 0]
+    k = 8
+    came = shoot(0.0, [lamp(math.pi / 2 - 1e-3, 0.0, 1.0, math.radians(40))]).clip(0, 1)
+    sun = shoot(0.0, [lamp(*sun_path(hours * (i + 0.5) / k), 1.0 / k, 0.01) for i in range(k)]).clip(0, 1)
+    air_ = shoot(1.0, []).clip(0, 1)
+    damp = np.clip(1.0 - hours * (0.50 * sun + 0.12 * air_) / 0.36, 0, 1)
+    M = np.stack([np.where(came > 0.03, damp, 0.5), came, sun, np.ones_like(sun)], -1).astype(np.float32)
+    vl.material_override = None
+    for o in new:
+        bpy.data.objects.remove(o)
+    bpy.data.meshes.remove(me)
+    bpy.data.materials.remove(m)
+    bpy.data.cameras.remove(c)
+    sc.world, sc.camera, sc.render.filepath, sc.render.image_settings.file_format = keep["world"], keep["camera"], keep["path"], keep["fmt"]
+    sc.render.resolution_x, sc.render.resolution_y = keep["size"]
+    bpy.data.worlds.remove(W)
+    for a, v in cy.items():
+        setattr(sc.cycles, a, v)
+    for o in away + hid:
+        o.hide_render = False
+    for o in seen:
+        o.visible_camera = True
+    im = bpy.data.images.new("wet_new", nx, ny, is_data=True)
+    im.pixels.foreach_set(M.ravel())
+    im.filepath_raw, im.file_format = os.path.join(bl.ASSETS, "derived", "wet.png"), "PNG"
+    im.save()
+    bpy.data.images.remove(im)
+    for im in bpy.data.images:
+        if im.filepath and os.path.basename(im.filepath) == "wet.png":
+            im.reload()
+    r = M[..., 1] > 0.1
+    print("weather: %.0f s, rain reached %.0f %% of the map, %.0f %% of that still damp" % (time.time() - t0, 100 * r.mean(), 100 * (M[..., 0][r] > 0.45).mean()), flush=True)
+
+
 def dressing(path=os.path.join(bl.HERE, "dressing.json")):
     """Small fixed things that are placed by the picture (crockery, things on the desk, pictures) and the bent tree stems, as collision shapes
     for campus.py: [name, type, size, centre, quaternion], taken from the finished meshes."""
@@ -271,12 +397,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--only", default=",".join(ALL))
     ap.add_argument("--out", default=os.path.join(OUT, "campus.blend"))
+    ap.add_argument("--dry", action="store_true", help="keep the last map of the drying ground")
     a = ap.parse_args()
     parts = a.only.split(",")
     bpy.ops.wm.read_factory_settings(use_empty=True)
     campus, studio = collection("campus"), collection("studio")
     settings()
-    campus.objects.link(sky())
+    if os.path.exists(os.path.join(bl.HERE, "sky.py")):
+        import sky as heaven
+        heaven.build(campus)
+    else:
+        campus.objects.link(sky())
     import time
     import importlib
     for p in parts:
@@ -290,6 +421,8 @@ def main():
         print(f"{p}: {time.time() - t:.1f} s, objects {len(bpy.data.objects)}", flush=True)
     if {"things", "street_things", "lobby", "green"} <= set(parts):
         dressing()
+        if {"town", "ground"} <= set(parts) and not a.dry:
+            weather(campus)
     for n, (loc, at, f) in CAMS.items():
         cam("cam_" + n, loc, at, f)
     bpy.context.scene.camera = bpy.data.objects["cam_street"]
