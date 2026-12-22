@@ -476,5 +476,114 @@ def bin_():
 plain("newsprint2", (0.50, 0.48, 0.42), 0.9, noise=0.10, scale=40)
 
 
-UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_)
+# ------------------------------------------------------------------ the football
+PRINT = 24                                                    # face of units._faces32 that carries the maker's name (a white hexagon)
+
+
+def _leather(m):
+    """Hand sewn ball that lives outside: coated panels, the coat cracked and rubbed through to the cloth where the ball rolls on stone, thread in
+    every seam, mud that dried in the grooves, asphalt grey, a grass stain, half a name."""
+    n = Nodes(m)
+    p = n.objpos()
+    seam, along, black, tone = (n.attr(k) for k in ("seam", "along", "black", "panel"))
+    N = lambda sc, d=4, r=0.6, v=None: n.noise(sc, p if v is None else v, d, r)                          # noqa: E731
+    M_ = lambda *a: n.math("MULTIPLY", *a)                                                              # noqa: E731
+    warp = n.new("ShaderNodeVectorMath", {0: p, 1: n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeTexNoise", {"Vector": p, "Scale": 60.0}).outputs[1], "Scale": 0.004}, operation="SCALE").outputs[0]}, operation="ADD").outputs[0]
+    cell = n.new("ShaderNodeTexVoronoi", {"Vector": warp, "Scale": 520.0}, feature="DISTANCE_TO_EDGE").outputs["Distance"]
+    grain = n.ramp(cell, 0.02, 0.22)
+    dark = n.math("GREATER_THAN", black, 0.5)
+    c = n.mix((0.565, 0.535, 0.465), (0.030, 0.029, 0.030), dark)
+    c = n.hsv(c, v=n.math("ADD", n.math("MULTIPLY_ADD", tone, 0.055, 1.0), n.ramp(N(13, 5), 0.3, 0.7, -0.06, 0.06)))
+    c = n.mix(c, n.mix(c, (0.93, 0.80, 0.55), 1.0, "MULTIPLY"), n.ramp(N(8, 4), 0.42, 0.72, 0.0, 0.8))          # yellowed
+    # name on one panel
+    F, h = units._faces32()
+    f = F[PRINT]
+    ax = unit(np.cross((0.2, 0.1, 1.0), f))
+    up = np.cross(f, ax)
+    q = n.new("ShaderNodeVectorMath", {0: p, 1: (0, 0, -units.BALL_R)}, operation="ADD").outputs[0]
+    dot = lambda v: n.new("ShaderNodeVectorMath", {0: q, 1: tuple(float(t) for t in v)}, operation="DOT_PRODUCT").outputs["Value"]                  # noqa: E731
+    u0, u1, v0, v1, asp = art("ball")
+    W = 0.064
+    px, py = n.math("MULTIPLY_ADD", dot(ax), 1 / W, 0.5), n.math("MULTIPLY_ADD", dot(up), asp / W, 0.5)
+    on = M_(M_(n.math("GREATER_THAN", px, 0.01), n.math("LESS_THAN", px, 0.99)), M_(M_(n.math("GREATER_THAN", py, 0.01), n.math("LESS_THAN", py, 0.99)), n.math("GREATER_THAN", dot(f), 0.05)))
+    t = n.new("ShaderNodeTexImage", {"Vector": n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY_ADD", px, u1 - u0, u0), 1: n.math("MULTIPLY_ADD", py, v1 - v0, v0)})}, image=bl.image(os.path.join(DER, "print.png")))
+    t.image.alpha_mode = "CHANNEL_PACKED"
+    c = n.mix(c, (0.016, 0.030, 0.085), M_(M_(t.outputs[1], on), n.ramp(N(75, 8, 0.7), 0.60, 0.44, 0.10, 0.92)))
+    # wear: the coat cracks first, then flakes off; the cloth below is grey-brown and rough
+    patch = n.ramp(N(9.5, 4, 0.55), 0.47, 0.66)
+    crack = M_(n.ramp(n.new("ShaderNodeTexVoronoi", {"Vector": warp, "Scale": 230.0}, feature="DISTANCE_TO_EDGE").outputs["Distance"], 0.045, 0.012), n.ramp(patch, 0.10, 0.60))
+    flake = n.ramp(n.math("ADD", N(85, 8, 0.72), M_(patch, 0.20)), 0.655, 0.690)
+    lip = n.ramp(n.math("ADD", N(85, 8, 0.72), M_(patch, 0.20)), 0.60, 0.67)
+    c = n.mix(c, n.mix((0.20, 0.175, 0.14), (0.16, 0.15, 0.14), dark), M_(crack, 0.80))
+    cloth_ = n.mix((0.285, 0.235, 0.170), (0.175, 0.150, 0.120), N(700, 2))
+    c = n.mix(c, cloth_, M_(flake, 0.92))
+    scr = scratches(n, p, 0.9, 0.012, (75.0, 16.0))
+    c = n.mix(c, n.mix((0.115, 0.105, 0.095), (0.27, 0.26, 0.24), dark), M_(scr, 0.70))
+    grey = M_(n.ramp(N(26, 9, 0.74), 0.44, 0.70), n.ramp(N(5.0, 3), 0.36, 0.62, 0.25, 1.0))            # rolled on asphalt
+    c = n.mix(c, n.mix((0.21, 0.195, 0.17), (0.085, 0.080, 0.075), dark), M_(grey, 0.62))
+    mud = M_(n.ramp(N(17, 9, 0.72), 0.54, 0.66), n.ramp(N(5.5, 2), 0.50, 0.62))
+    c = n.mix(c, n.mix((0.165, 0.118, 0.070), (0.26, 0.20, 0.135), N(60, 4)), M_(mud, 0.88))
+    c = n.mix(c, (0.085, 0.105, 0.028), M_(n.ramp(N(1.0, 5, 0.6, n.new("ShaderNodeMapping", {"Vector": p, "Rotation": (0.7, 0.3, 0.2), "Scale": (6.0, 34.0, 26.0)}).outputs[0]), 0.58, 0.72), M_(n.ramp(N(4.1, 1), 0.52, 0.64), 0.55)))
+    # seams: dirt beside them, thread in them
+    rim = M_(n.ramp(seam, 0.0062, 0.0012), n.ramp(N(24, 6, 0.65), 0.3, 0.7, 0.30, 0.95))
+    c = n.mix(c, n.mix((0.115, 0.085, 0.055), (0.20, 0.155, 0.105), N(90, 5)), M_(rim, 0.85))
+    c = n.mix(c, (0.014, 0.011, 0.008), n.ramp(seam, 0.0011, 0.0003))
+    s = n.math("PINGPONG", n.math("ADD", along, 0.5), 0.00215)                                          # a stitch every 4.3 mm, drawn in at its holes
+    hole = M_(n.ramp(s, 0.00052, 0.00022), M_(n.ramp(seam, 0.0010, 0.0015), n.ramp(seam, 0.0027, 0.0021)))
+    pull = M_(n.ramp(s, 0.0018, 0.0002), n.ramp(seam, 0.0052, 0.0012))
+    c = n.mix(c, (0.020, 0.016, 0.012), M_(hole, 0.9))
+    thr = M_(n.math("LESS_THAN", seam, 0.0011), n.ramp(s, 0.0011, 0.0007))
+    c = n.mix(c, (0.23, 0.205, 0.165), M_(thr, 0.65))
+    vd = n.new("ShaderNodeVectorMath", {0: p, 1: tuple(float(k) for k in np.array([0, 0, units.BALL_R]) + F[25] * units.BALL_R)}, operation="DISTANCE").outputs["Value"]
+    c = n.mix(c, (0.040, 0.037, 0.033), M_(n.ramp(vd, 0.0047, 0.0043), 0.92))
+    c = n.mix(c, (0.120, 0.095, 0.065), M_(n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", vd, 0.0050)), 0.0009, 0.0002), 0.8))
+    c = n.mix(c, (0.002, 0.002, 0.002), n.ramp(vd, 0.0012, 0.0008))
+    h_ = n.math("ADD", M_(grain, 0.13), M_(n.math("ADD", M_(crack, -0.35), M_(flake, -0.55)), 1.0))
+    h_ = n.math("ADD", h_, n.math("ADD", M_(lip, 0.16), M_(scr, -0.25)))
+    h_ = n.math("ADD", h_, n.math("ADD", M_(hole, -0.9), M_(pull, -0.55)))
+    h_ = n.math("ADD", h_, n.math("ADD", M_(mud, n.ramp(N(140, 5, 0.7), 0.3, 0.7, 0.2, 0.9)), M_(thr, 0.8)))
+    h_ = n.math("ADD", h_, n.math("ADD", M_(n.ramp(vd, 0.0050, 0.0044), -0.5), M_(n.ramp(vd, 0.0012, 0.0008), -1.2)))
+    r = n.math("MAXIMUM", n.math("MAXIMUM", M_(flake, 0.92), M_(mud, 0.95)), n.math("MAXIMUM", M_(grey, 0.70), n.ramp(N(30, 5), 0.3, 0.7, 0.34, 0.50)))
+    n.bsdf(c, r, 0.0, n.bump(h_, 0.0010, 0.85), Specular_IOR_Level=0.42)
+
+
+MATS["football_used"] = _leather
+
+
+def ball():
+    """The ball of units.py (same radius, same origin) with softer, uneven panels: air low by a tenth of a bar, one panel puffed where the lining gave."""
+    o = units.ball()
+    me = o.data
+    v, _ = bl.arrays(me)
+    k = len(v)
+    get = lambda nm: (lambda a: (me.attributes[nm].data.foreach_get("value", a), a)[1])(np.empty(k, np.float32))                # noqa: E731
+    seam, tone = get("seam").astype(float), get("panel").astype(float)
+    c = (v.min(0) + v.max(0)) / 2
+    d = v - c
+    r = np.linalg.norm(d, axis=1)
+    e = d / r[:, None]
+    puff = 0.00045 * tone.clip(-1.5, 2.0) * (1 - np.exp(-(seam / 0.010) ** 2))                          # +-0.7 mm
+    crease = np.zeros(k)
+    q = np.random.default_rng(12)
+    for _ in range(26):                                       # short creases in the coat running from the seams
+        a = unit(q.normal(0, 1, 3))
+        t = unit(np.cross(a, q.normal(0, 1, 3)))
+        s = np.cross(a, t)
+        x, y = (e @ t) * r, (e @ s) * r + 0.10 * (e @ t) ** 2 * r
+        crease += (e @ a > 0.9) * np.exp(-(y / 0.0011) ** 2) * np.exp(-(x / q.uniform(0.006, 0.016)) ** 2) * q.uniform(0.0002, 0.0006)
+    r = r + puff - crease
+    r = np.minimum(r, units.BALL_R + 0.0009)
+    v = c + e * r[:, None]
+    v[:, 2] -= v[:, 2].min()
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    me.materials[0] = bl.mat("football_used")
+    me.update()
+    return o
+
+
+UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_, ball=ball)
 units.BUILD.update(UNITS)
+
+
+def build(coll):
+    """Single things that belong to no other file."""

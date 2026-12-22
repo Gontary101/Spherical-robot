@@ -12,6 +12,7 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
 """
 import atexit
 import hashlib
+import importlib
 import json
 import os
 import pickle
@@ -84,6 +85,8 @@ def run(tool, work):
     def build(mods=assemble.MODULES, verbose=True):
         if tuple(mods) != tuple(assemble.MODULES):
             return real(mods, verbose=verbose)
+        for m in assemble.MODULES:                                 # a real build imports them, and they bring materials with them
+            importlib.import_module(m)
         parts, joints, links = pickle.load(open(f, "rb"))
         for p in parts:
             p.shape = cq.Shape.importBrep(io.BytesIO(p.shape))
@@ -158,6 +161,8 @@ def main():
             subprocess.run(["tar", "-x", "-C", tree], input=git("archive", com, "mk3", "cad/build"), check=True)
         json.dump(dict(commit=com, start=time.time(), before=files(tree), steps={}), open(note, "w"))
     S = json.load(open(note))
+    if "--tree" in a:
+        com = S["commit"]                                          # goes on with the copy that it made then
     assert S["commit"] == com, f"{work} holds {S['commit']}"
     only = [q for q in a[a.index("--only") + 1:]] if "--only" in a else None
     only = only and only[:next((i for i, q in enumerate(only) if q.startswith("--")), None)]

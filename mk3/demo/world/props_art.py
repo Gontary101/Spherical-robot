@@ -422,7 +422,7 @@ def pieces():
         a[..., :3] = a[..., :3] * (1 - q) + q * 200
         P[f"cover_{i}"] = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
     s = Sheet(70, 46, 4.0, (0, 0, 0, 0), 90)                  # what is printed on the football, half gone
-    s.text(35, 3, "VENTO", 17, "Bold", (24, 40, 74, 255), "mt")
+    s.text(35, 5.5, "TORVELO", 13.5, "Bold", (24, 40, 74, 255), "mt")
     s.rect(6, 22.5, 64, 24.2, (24, 40, 74, 255))
     s.text(35, 27, "GRÖSSE 5   410–450 g", 4.6, "SemiBold", (24, 40, 74, 255), "mt")
     s.text(35, 34, "0,6–0,8 bar   handgenäht", 4.6, "Medium", (24, 40, 74, 255), "mt")

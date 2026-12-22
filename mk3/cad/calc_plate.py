@@ -1,0 +1,271 @@
+"""
+The far side plate (it carries the arm's actuator) under the arm's loads at EVERY arm angle, and the clearances of the robot bent by them.
+    python3 mk3/cad/calc_plate.py [--stress]                    # exits non-zero below a safety factor of iface.py's cases, or when something touches
+
+Six unit loads on the actuator's ring are solved once (CalculiX); every state is a sum of them: LC5, LC7, LC7b, both wheels of the tip, both senses of the side
+force, arm from stop to stop, motor from full torque one way to full torque the other way.
+ stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Then, for information, with the trunnion:
+             the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
+             Both numbers are assumptions, no data sheet gives them; the lower stiffness shows how much depends on them
+ clearance   arm on the ground (up to 45 deg above the horizontal): the full cases. Folded: 5 g on the arm's own mass. The plate and what is screwed to it move with the
+             plate's own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
+"""
+import subprocess
+import sys
+import tempfile
+
+import fcl
+import gmsh
+import numpy as np
+from scipy.spatial import cKDTree
+
+import body as B
+import calc_body as C
+import iface as I
+import sweep as W
+from base import *
+
+C0 = np.array((-S.PIVOT_X, 45.0, 0.0))                              # ring's face; the rear arm is the one on the left plate
+YB, YT = -27.0, -62.0                                               # output bearing, trunnion's bearing
+YW = [-y for y in S.TIP_Y]
+K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
+CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
+FOLDED = "folded, 5 g on the arm itself"
+TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
+
+
+# ------------------------------------------------------------------------------------------------ unit loads
+class Plate:
+    def __init__(self, h=7.0):
+        P, J, _ = C.built(("wheel", "arm", "body"))
+        sh = solid(P["plate_L"].shape.intersect(box(-400, 30, 0, 100, -400, 400)).fuse(tube(44.0, 59.0, (C0[0], 45, 0), (C0[0], 60, 0))))      # nothing is stressed beyond the clamped hub
+        at = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0 and j.seat[0] < 30]
+        near = lambda r: np.min([np.hypot(x - a, z - b) for a, b in at], axis=0) < r
+        with tempfile.TemporaryDirectory(prefix="plate_") as tmp:
+            ids, T = self.mesh(sh, h, tmp)
+            x, y, z = self.P.T
+            self.top = (y < 45.01) & (np.hypot(x - C0[0], z) < 60)
+            self.ok = ~(near(9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - C0[0], z) < 60))      # not judged: under the screw heads and the two rings
+            self.run(ids, T, ids[(near(5.5) | (np.hypot(x, z) < 58)) & (y < 60.01)], tmp)
+        A = rigid(self.P[self.top] - C0)
+        self.C = np.array([np.linalg.lstsq(A, u[self.top].reshape(-1), rcond=None)[0] for u in self.U]).T      # motion of the ring (mm, rad) per unit load
+
+    def mesh(self, sh, h, tmp):
+        cq.exporters.export(cq.Workplane(obj=sh), f"{tmp}/p.step")
+        gmsh.initialize(["-nt", "1"], interruptible=False)
+        for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", h / 5), ("Mesh.MeshSizeFromCurvature", 12), ("Mesh.HighOrderOptimize", 1)):
+            gmsh.option.setNumber(k, v)
+        gmsh.model.occ.importShapes(f"{tmp}/p.step")
+        gmsh.model.occ.synchronize()
+        gmsh.model.mesh.generate(3)
+        gmsh.model.mesh.setOrder(2)
+        tags, X, _ = gmsh.model.mesh.getNodes()
+        et, _, en = gmsh.model.mesh.getElements(3)
+        T = en[list(et).index(11)].reshape(-1, 10).astype(int)[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
+        gmsh.finalize()
+        ids, pos = np.unique(T), np.full(int(tags.max()) + 1, -1)
+        pos[tags.astype(int)] = np.arange(len(tags))
+        self.P = X.reshape(-1, 3)[pos[ids]]
+        return ids, T
+
+    def run(self, ids, T, hold, tmp):
+        n, r = ids[self.top], self.P[self.top] - C0
+        L = [np.tile(np.eye(3)[k] / len(n), (len(n), 1)) for k in range(3)]
+        for a in np.eye(3):                                         # 1 N m about a: tangential, growing with the radius
+            q = r - np.outer(r @ a, a)
+            L.append(np.cross(a, q) * 1000 / (q * q).sum())
+        with open(f"{tmp}/p.inp", "w") as o:
+            o.write("*NODE,NSET=ALL\n" + "".join(f"{i},{q[0]:.6f},{q[1]:.6f},{q[2]:.6f}\n" for i, q in zip(ids, self.P)))
+            o.write("*ELEMENT,TYPE=C3D10,ELSET=E\n" + "".join(f"{k + 1}," + ",".join(map(str, t)) + "\n" for k, t in enumerate(T)))
+            o.write("*MATERIAL,NAME=M\n*ELASTIC\n69000,0.33\n*SOLID SECTION,ELSET=E,MATERIAL=M\n*BOUNDARY\n" + "".join(f"{i},1,3\n" for i in hold))
+            for f in L:                                             # times 100: more digits in the result file
+                o.write("*STEP\n*STATIC\n*CLOAD,OP=NEW\n" + "".join(f"{i},{k + 1},{100 * v[k]:.9g}\n" for i, v in zip(n, f) for k in range(3) if abs(v[k]) > 1e-15) + "*EL FILE\nS\n*NODE FILE\nU\n*END STEP\n")
+        q = subprocess.run(["ccx", "p"], cwd=tmp, capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
+        if q.returncode or "*ERROR" in q.stdout:
+            raise RuntimeError(f"ccx {q.returncode}: " + q.stdout[-400:])
+        R, block, ix = {"DISP": [], "STRESS": []}, None, {int(i): k for k, i in enumerate(ids)}
+        for line in open(f"{tmp}/p.frd"):
+            if line.startswith(" -4"):
+                block = line.split()[1]
+                w = {"DISP": 3, "STRESS": 6}.get(block)
+                if w:
+                    R[block].append(np.zeros((len(ids), w)))
+            elif line.startswith(" -3"):
+                block = None
+            elif line.startswith(" -1") and block in R:
+                R[block][-1][ix[int(line[3:13])]] = [float(line[13 + 12 * m:25 + 12 * m]) for m in range(w)]
+        assert len(R["DISP"]) == len(R["STRESS"]) == 6, "six load steps"
+        self.U, self.S = np.array(R["DISP"]) / 100, np.array(R["STRESS"]) / 100
+
+    def mises(self, v, sub):
+        s = np.tensordot(v, self.S[:, sub], 1)
+        return np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
+
+
+def rigid(r):
+    """Matrix that takes (ux, uy, uz, turn about x, y, z) to the displacements of points r."""
+    A = np.zeros((3 * len(r), 6))
+    for k in range(3):
+        A[k::3, k] = 1
+    A[0::3, 4], A[0::3, 5], A[1::3, 3], A[1::3, 5], A[2::3, 3], A[2::3, 4] = r[:, 2], -r[:, 1], -r[:, 2], r[:, 0], r[:, 1], -r[:, 0]
+    return A
+
+
+# ------------------------------------------------------------------------------------------------ statics of the arm
+def on_ring(F, at):
+    """Force at a point -> force (N) and moment (N m) on the ring's face."""
+    return np.r_[F, np.cross(at - C0, F) / 1000]
+
+
+def axes(q):
+    a = math.radians(180 - q)                                       # the rear arm points to -x
+    return np.array((math.cos(a), 0, math.sin(a))), np.array((-math.sin(a), 0, math.cos(a)))
+
+
+def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
+    """-> force, point, (arm angle, share of the motor's torque, y of the wheel, sense of the side force), its distance along the arm."""
+    W_, H, _ = CASES[name]
+    T = I.LOADS["LC5 arm at peak torque"]["T"] * 1000 / S.ARM_L
+    for q in qs:
+        e, n = axes(q)
+        for t in shares if W_ > T + 1 else (-1.0, 1.0):
+            f = (T * t * n - math.sqrt(max(0, W_ ** 2 - (T * t) ** 2)) * e) / W_      # what the motor can not hold across the arm goes along it, toward the pivot
+            for y in YW:
+                for s in (1, -1):
+                    yield W_ * f + np.array((0, s * H, 0)), C0 * (1, 0, 1) + S.ARM_L * e + (0, y, 0) - S.TIP_R * f, (q, t, y, s), S.ARM_L
+
+
+def two_supports(pl, F, at, k=K_TILT, play=PLAY):
+    """-> loads on the ring, motion of the hub at its bearing, its tilt, force of the trunnion, moment in the actuator's bearing (N m)."""
+    B_, Q = C0 * (1, 0, 1) + (0, YB, 0), C0 * (1, 0, 1) + (0, YT, 0)
+    off = np.zeros(3)
+
+    def res(w):
+        R, th = np.array((w[0], 0, w[1])), np.array((w[2], 0, w[3]))
+        v = on_ring(F, at) + on_ring(R, Q)
+        m = pl.C @ v
+        d = th - (m[3], 0, m[5])
+        u = m[:3] + np.cross(m[3:], B_ - C0) + np.cross(th, Q - B_)
+        M = np.cross(at - B_, F) + np.cross(Q - B_, R) - k * (d - off)
+        return np.array((u[0] + C_TRUNNION * R[0], u[2] + C_TRUNNION * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
+    for _ in range(60):
+        z = res(np.zeros(4))[0]
+        w = np.linalg.solve(np.array([res(e)[0] - z for e in np.eye(4)]).T, -z)
+        _, v, m, d, R = res(w)
+        new = d / max(np.linalg.norm(d), 1e-12) * play
+        if np.linalg.norm(new - off) < 1e-3 * play:
+            break
+        off = (off + new) / 2
+    return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000
+
+
+def stress(pl):
+    """-> cases below their factor."""
+    lim = np.array([600, 130, 600, 60, 120, 90.0])[:, None]
+    sub = np.flatnonzero(pl.ok)
+    sub = sub[(np.abs(pl.S[:, sub]).max(2) * lim).sum(0) > 40]      # the others can not come near the worst
+    qs, bad = np.arange(-90, 155.1, 5.0), 0
+    for name, (_, _, need) in CASES.items():
+        for how, k in (("plate alone", 0), (f"with trunnion, {K_TILT:.0e} N mm/rad", K_TILT), (f"with trunnion, {K_LOW:.0e} N mm/rad", K_LOW)):
+            best = (0,)
+            for F, at, tag, _ in states(name, qs):
+                v, _, _, R, M = two_supports(pl, F, at, k) if k else (on_ring(F, at), 0, 0, 0.0, 0.0)
+                s = pl.mises(v, sub)
+                i = int(s.argmax())
+                if s[i] > best[0]:
+                    best = (s[i], pl.P[sub[i]].round(0).tolist(), tag, R, M)
+            sf = C.SY["al"] / best[0]
+            bad += sf < need
+            print(f"{name:5s} {how:34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, "
+                  f"side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N, bearing 61810 {best[4]:.0f} N m" if k else ""), flush=True)
+    return bad
+
+
+# ------------------------------------------------------------------------------------------------ clearances of the bent robot
+def field(pl, V_):
+    """Displacements of points beside the plate for the six unit loads: rigid motion of the plate around each of them."""
+    g, inv = np.unique(np.round(V_[:, [0, 2]] / 8) * 8, axis=0, return_inverse=True)
+    out, tree = np.zeros((6, len(V_), 3)), cKDTree(pl.P[:, [0, 2]])
+    for i, c in enumerate(g):
+        m = tree.query_ball_point(c, 12.0)
+        m = m if len(m) > 30 else tree.query(c, 60)[1]
+        o = pl.P[m].mean(0)
+        s = np.linalg.lstsq(rigid(pl.P[m] - o), pl.U[:, m].reshape(6, -1).T, rcond=None)[0]
+        w = np.flatnonzero(inv.ravel() == i)
+        out[:, w] = (rigid(V_[w] - o) @ s).T.reshape(6, -1, 3)
+    return out
+
+
+def clearances(pl):
+    arm, base, _, wheel, mast, ok = W.bodies(["wheel", "body", "arm"])
+    ok, base, arm = W.by_design(ok), base + mast, arm[-1]
+    has = lambda n: {next(iter(p - {n})) for p in ok if n in p and len(p) == 2}
+    N = {b.name: b for b in base}
+    rides = ({"plate_L"} | has("plate_L") | {x for n in has("plate_L") if n.startswith(("arm_act_R", "arm_ring_R")) for x in has(n)}) & set(N) - (has("plate_R") - {"plate_L"})
+    U = {n: field(pl, N[n].V) for n in rides}
+    few = {n: u[:, ::max(1, u.shape[1] // 400)] for n, u in U.items()}
+    moves = lambda n, v: 1.1 * np.linalg.norm(np.tensordot(v, few[n], 1), axis=1).max() if n in few else 0.0
+    bent = lambda b, v: W.Body(b.name, b.V + np.tensordot(v, U[b.name], 1), b.F, b.err)
+    c = (C0[0], 0, 0)
+    reg = {b.name: b.region(c) for b in base}
+    pairs = [(a, b) for a in arm for ra in [a.region(c)] for b in base if frozenset((a.name, b.name)) not in ok and W.gap(ra, reg[b.name]) < 9.0]
+    env = [W.Body(n, *W.rings(V_, F, (0, 0, 0), 0.25), e) for sd in (1, -1) for n, V_, F, e in wheel[sd] if np.abs(V_[:, 1]).min() < 110]
+    wp = [(d, w, N[n]) for w in env for n in rides if frozenset((w.name, n)) not in ok for d in [W.dist(w, fcl.Transform(), N[n])] if d < 9.0]
+    P, _, m = C.built(("arm",))
+    q = [(m[n], P[n].shape.Center().toTuple()) for n in m if P[n].body in ("armR", "tipR")]
+    ma = sum(a for a, _ in q)
+    cm = sum(a * np.array(p) for a, p in q) / ma
+    sa = math.hypot(cm[0] - C0[0], cm[2])
+    print(f"\n{len(rides)} parts ride on the plate; {len(pairs)} pairs with the arm, {len(wp)} with the wheels; arm {ma:.2f} kg, {sa:.0f} mm out")
+
+    def folded():
+        for a in np.arange(45, 155.1, 5.0):
+            e, n = axes(a)
+            for d in [np.array((0, s, 0)) for s in (1.0, -1.0)] + [n, -n] + [(s * n + np.array((0, t, 0))) / 2 ** .5 for s in (1, -1) for t in (1, -1)]:
+                yield 5 * 9.81 * ma * d, C0 * (1, 0, 1) + sa * e + (0, cm[1], 0), (a, 0.0, cm[1], int(np.sign(d[1]))), sa
+    unbent, bad = {}, 0
+    for name in (*CASES, FOLDED):
+        for k in (K_TILT, K_LOW):
+            best, big = {}, [0.0, 0.0, 0.0]
+            for F, at, tag, l0 in folded() if name == FOLDED else states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0)):
+                v, uB, th, _, _ = two_supports(pl, F, at, k)
+                e, n = axes(tag[0])
+                T0 = W.spin(-1, tag[0])
+                R0, t0, l_ = np.array(T0.getRotation()), np.array(T0.getTranslation()), l0 - 25.0
+
+                def move(X):
+                    s = np.clip((X - C0) @ e - 25.0, 0, None)       # the tube starts 25 mm from the pivot
+                    t = np.minimum(s, l_)
+                    f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
+                    return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
+                if tag[0] not in unbent:
+                    unbent[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in pairs) if r[0] < 14]
+                big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * e)[None]))))]
+                far = {}
+                for d0, a, b in unbent[tag[0]]:
+                    if a.name not in far:
+                        far[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
+                    if d0 - far[a.name] - moves(b.name, v) > min(3.0, best.get((a.name, b.name), (9,))[0]):
+                        continue
+                    X = a.V @ R0.T + t0
+                    d = W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
+                    best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (d, d0, tag))
+                for d0, w, b in wp:
+                    if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
+                        best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
+            r = sorted((*x, *n) for n, x in best.items())
+            bad += sum(x[0] <= 0 for x in r)
+            print(f"\n{name}, bearing {k:.0e} N mm/rad: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f}, end of the arm {big[2]:.2f}")
+            for d, d0, tag, a, b in r[:6]:
+                print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
+    return bad
+
+
+if __name__ == "__main__":
+    pl = Plate()
+    print(f"plate: {len(pl.P)} nodes; ring turns {pl.C[3, 3] * 1e3:.3f} mrad per N m about x, {pl.C[5, 5] * 1e3:.3f} about z")
+    bad = stress(pl)
+    if "--stress" not in sys.argv:
+        bad += clearances(pl)
+    print("\nPLATE HOLDS, NOTHING TOUCHES" if not bad else f"\n{bad} BELOW")
+    sys.exit(1 if bad else 0)

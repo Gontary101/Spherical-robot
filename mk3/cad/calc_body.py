@@ -375,7 +375,7 @@ def fea_cases():
     seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
     near = lambda x, z, r: np.min([np.hypot(x - a, z - b) for a, b in seats], axis=0) < r
     fixed = lambda x, y, z: near(x, z, 5.5) & (y < 60.01)
-    # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes and the dovetails of the rim are closed, for the size of the mesh. LC5 has all of them
+    # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes and the dovetails of the rim are closed, for the size of the mesh. The far plate has all of them
     m3 = [cyl(1.51, (j.seat[0], 60, j.seat[2]), (j.seat[0], 65, j.seat[2])) for j in J.values() if j.d == 3 and "plate_L" in j.members]
     s1 = solid(pl.fuse(hub, *m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
     face = lambda x, y, z: y < 45.01
@@ -390,27 +390,22 @@ def fea_cases():
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
         out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
     out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
-    q = I.LOADS["LC5 arm at peak torque"]
+    # far plate alone, everything on the actuator's ring as if there were no trunnion, at the worst of all arm angles: calc_plate.py finds it (LC7b: the state of LC7, less severe)
+    import calc_plate as CP
     c = (-S.PIVOT_X, 0)
-    ring = tube(44.0, 59.0, (c[0], 45, 0), (c[0], 60, 0))
-    top = lambda x, y, z: (y < 45.01) & (np.hypot(x - c[0], z) < 60)
-    ld = [(top, (0, q["F_lateral"], q["F_normal"])), (top, ("torque", (c[0], 45, 0), (0, 1, 0), q["T"] * 1e3)), (top, ("torque", (c[0], 45, 0), (0, 0, 1), q["F_lateral"] * S.ARM_L)),
-          (top, ("torque", (c[0], 45, 0), (1, 0, 0), q["F_normal"] * 91.0))]
-    s2, ft = solid(pl.fuse(ring)), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
+    s2 = solid(pl.intersect(box(-400, 30, 0, 100, -400, 400)).fuse(tube(44.0, 59.0, (c[0], 45, 0), (c[0], 60, 0))))
+    top, ft = lambda x, y, z: (y < 45.01) & (np.hypot(x - c[0], z) < 60), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
     sk = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)
-    out.append(dict(name="side plate LC5 at the far plate, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
-    # LC7: near plate, force on the seat of the trunnion's bearing; far plate, everything on the actuator's ring as if there were no trunnion
-    # (in fact the near plate is a hundred times stiffer in its plane than the far one is in bending, and takes the moment)
-    Fr, W, H = climbing(), LC7["F"], LC7["F_lateral"]
+    for n, a, t in (("LC5", -35.0, 1.0), ("LC7", 5.0, 0.0)):
+        v = next(CP.on_ring(F, at) for F, at, tag, _ in CP.states(n, [a]) if tag[1:] == (t, -46.0, -1))
+        ld = [(top, tuple(v[:3]))] + [(top, ("torque", (c[0], 45, 0), tuple(d), 1000 * m)) for d, m in zip(np.eye(3), v[3:]) if abs(m) > .01]
+        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
+    # near plate: force on the seat of the trunnion's bearing
+    Fr = climbing()
     s0 = solid(pl.fuse(*m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
         out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
-    tq = lambda a, m: (top, ("torque", (c[0], 45, 0), a, m))
-    a, b = q["T"] * 1e3 / S.ARM_L, math.sqrt(W ** 2 - (q["T"] * 1e3 / S.ARM_L) ** 2)         # across the arm as much as the motor holds, the rest along it
-    for n, l in (("arm down", [(top, (0, H, W)), tq((1, 0, 0), W * 91.0 + H * (S.ARM_L + S.TIP_R))]),
-                 ("arm level, motor at its limit", [(top, (b, H, a)), tq((0, 1, 0), q["T"] * 1e3), tq((0, 0, 1), b * 91.0 + H * (S.ARM_L + S.TIP_R)), tq((1, 0, 0), a * 91.0)])):
-        out.append(dict(name=f"side plate LC7 at the far plate, {n}", shape=s2, mat="al", fixed=ft, loads=l, h=7.0, skip=sk))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
     g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]
@@ -423,7 +418,7 @@ def fea_cases():
     # pack: closed box of floor, housing and window (floor taken as soft as PA12), the cells stand on the floor in silicone; held under the four screw heads
     pf = solid(P["pack_floor_L"].shape.fuse(P["pack_frame_L"].shape, P["pack_window_L"].shape).clean())
     lg = [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in (B.LUG[0], B.LUG[2])]
-    lh = lambda x, y, z: (y > I.PL_OUT + 9.9) & (y < I.PL_OUT + 10.1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 5.5)
+    lh = lambda x, y, z: (abs(y - I.PL_OUT - B.H_LUG) < .1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 5.5)
     bed = lambda x, y, z: (abs(y - I.PL_OUT - B.T_G10) < .01) & (np.hypot(x, z) > 164) & (np.hypot(x, z) < 228) & (abs(np.degrees(np.arctan2(z, x)) + 90) < 47)
     m = 3.4
     for n, f in (("down", (0, 0, -5 * m * G)), ("away from the plate", (0, 5 * m * G, 0)), ("forward", (5 * m * G, 0, 0))):
