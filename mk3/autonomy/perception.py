@@ -329,13 +329,12 @@ class FineMap:
     sharpened at edges, holes filled. Ring buffer in the odometry frame."""
     CELL, N = 0.02, 160
     LOW = 0.036                              # m, edges up to this on the coarse map (25 to 45 mm in truth) are always shown: under one tyre they tip the robot over unless the controller sees them
-    FACE = 0.018                             # m, scatter of the heights in one cell beyond the sensors' noise
     GENTLE = math.tan(math.radians(25))      # the steepest slope driven; the climber starts at 27 deg (control/climb.py, ROLL)
 
     def __init__(self):
         n = self.N
         self.H, self.V, self.G, self.NG = np.zeros((n, n)), np.ones((n, n)), np.zeros((n, n)), np.zeros((n, n))
-        self.T, self.W, self.S = np.full((n, n), -1.0), np.zeros((n, n)), np.zeros((n, n))
+        self.T, self.W = np.full((n, n), -1.0), np.zeros((n, n))
         self.lo = None
         self.out = None
 
@@ -357,17 +356,13 @@ class FineMap:
         """P: points on the ground and on low objects; s2: variances of their heights; coarse: ElevationMap, for the holes."""
         n, c = self.N, self.CELL
         self._move(xy)
-        fast.fuse_patch(self.H, self.V, self.T, P, s2, c, self.lo[0] * c, self.lo[1] * c, t, self.W, self.G, self.NG, self.S)
+        fast.fuse_patch(self.H, self.V, self.T, P, s2, c, self.lo[0] * c, self.lo[1] * c, t, self.W, self.G, self.NG)
         ii, jj = (self.lo[1] + np.arange(n)) % n, (self.lo[0] + np.arange(n)) % n
         h, w = self.H[np.ix_(ii, jj)], self.W[np.ix_(ii, jj)]
         # range noise carries returns past the rim of a drop: the ground ends where the density of returns has fallen to half
         have = w > 0
         mean = ndi.uniform_filter(w, 9) / np.maximum(ndi.uniform_filter(have.astype(float), 9), 0.05)
         have &= (w > 0.45 * mean) | (mean < 4.0)
-        # The face of a step returns any height between the two, ten times as densely as the treads, and range noise spreads it over the cells before and
-        # behind it: taken for ground it draws the step 10 to 20 mm nearer. Those cells are left out, and the treads meet in the middle of them.
-        face = (self.S[np.ix_(ii, jj)] > self.FACE ** 2) & (w > 3)
-        have &= ~face
         if have.sum() > 50:
             d, (a, b) = ndi.distance_transform_edt(~have, return_indices=True)
             h = fast.fill_shadows(h[a, b], d, xy[1] / c - self.lo[1], xy[0] / c - self.lo[0], 20)

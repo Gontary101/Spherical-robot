@@ -233,6 +233,7 @@ class Climber:
     STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
     HANG = 3.0                             # s without getting on, whatever it stands on: both tips down, then the same
     FACE = 0.015                           # m between the raised tip and the face of a step it is not above yet (a map may be wrong by that much)
+    TOUCH = 0.20                           # m/s at which the tyres meet the edge
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -517,6 +518,8 @@ class Climber:
             da = (gap[0] - fi) * d * P.H
             if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
+        if d > 0 and not self.on[0] and abs(self.al) < 0.12:
+            boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air it can hardly brake
         if busy or self.hang or self.blocked and (self.given_up or not self.gap):
             v = 0.0
         acc = 4.0 if boost > self.V else 1.2
@@ -580,9 +583,9 @@ class Climber:
         r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
         r.n0 = 12.0
-        if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
-            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards. The body
-            # hangs, and only its lean (nose up) speeds the robot up
+        if self.on[0] != self.on[1] and abs(r.alpha) < 0.12:
+            # one tip holds against the other: alone, a front one that presses or pulls drives the wheels backwards, a rear one forwards. The body
+            # hangs, and its lean sets the speed: nose up for more, nose down for less
             r.planted, r.pull, r.n0, r.hover = False, 0.0, 2.0, 0.012
             self.lean = -s["pitch"] if self.lean is None else self.lean
             self.lean += clamp(clamp(1.2 * (r.v - d * now), -0.17, 0.17) - self.lean, -0.8 * dt, 0.8 * dt)

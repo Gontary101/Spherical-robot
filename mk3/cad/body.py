@@ -36,6 +36,7 @@ PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 2.5 mm", price=28.0),
+    "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
     "sheet_strip": dict(material="5052-H32 strip 38 x 28 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
 }
 
@@ -216,7 +217,7 @@ DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 def belly_pan():
     y = YP - TP
-    return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-145.3, 145.3, y, YP, ZB[0], -161), box(-145.3, 145.3, -YP, -y, ZB[0], -161)).cut(*_ends())        # ends as at the deck
+    return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-DECK_F - 12, DECK_F + 12, y, YP, ZB[0], -161), box(-DECK_F - 12, DECK_F + 12, -YP, -y, ZB[0], -161)).cut(*_ends())        # ends as at the deck
 
 
 def _ends():
@@ -230,7 +231,7 @@ def deck():
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
 
 
-DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, 8 mm were not enough for the plate that carries an arm (calc_drop.py)
+DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
 STRIP = (124.0, X_END, 2.0, 32.0)      # x, thickness, |y| from
 
 
@@ -253,6 +254,7 @@ SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order 
 
 LUG_Z, LUG_A, MAST_AT = (28.7, 41.0), (28.2, 42.0), (13.0, 34.2)      # lugs at the posts at 36 deg, clear of the way of the screws in the windows; y, z of the screws of the mast box in them
 PIN_R, PIN_L = 4.0, 20.0
+X_LUG = XB[0] - 2.0                    # face of the lugs; the walls of the mast box are doubled there
 WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (2.5, 0), 8: (0, -2.5), 3: (0, -2.5), 6: (2.5, 0)}      # deg that the windows beside the lugs give up to the posts
 
 
@@ -261,7 +263,7 @@ def drive_ring():
     and its flange is open. Shims at the left drive bring drives and ring to the length that the frame has between its plates: else a wrong length would bend the plates (calc_drop.py)."""
     (a, b), y, f = RING_R, RING_Y, RING_F
     s = tube(a, b, (0, -y, 0), (0, y - RING_SH, 0))
-    p = [pxz(b - 2, LUG_A[1] - .5), pxz(b, LUG_A[1]), (XB[0], LUG_Z[1]), (XB[0], LUG_Z[0]), pxz(b, LUG_A[0]), pxz(b - 2, LUG_A[0] + .5)]
+    p = [pxz(b - 2, LUG_A[1] - .5), pxz(b, LUG_A[1]), (X_LUG, LUG_Z[1]), (X_LUG, LUG_Z[0]), pxz(b, LUG_A[0]), pxz(b - 2, LUG_A[0] + .5)]
     s = s.fuse(*[extrude_xz([(m * u, n * v) for u, v in p], -y, y - RING_SH) for m in (1, -1) for n in (1, -1)])
     return solid(s.cut(*[_window(k) for k in range(10)], *_notches(), *[mast_pin(m, n) for m in (1, -1) for n in (1, -1)]).clean())
 
@@ -1220,6 +1222,11 @@ def mast_box():
     return solid(s.clean())
 
 
+def lug_pads():
+    """Double the walls on the ring's lugs: the bays pull at the wall 28 mm below the lower ones, and a blow on the raised head goes through the upper ones (calc_drop.py)."""
+    return [box(*sorted((m * X_LUG, m * XB[0])), -26, 26, *sorted((n * 27, n * 56))).cut(mast_pin(m, n)) for m in (1, -1) for n in (1, -1)]
+
+
 def guide_block():
     z0, z1 = GUIDE
     x, z = PIN
@@ -1298,8 +1305,11 @@ def mast(k):
     for t, sg in (("F", 1), ("R", -1)):
         for i in (0, 1):
             k.link(f"mast_pin_{t}{i}", "mast_box", "8 H7 reamed through wall and lug together, after the eight screws of the box are tight")
+            k.add(f"lug_pad_{t}{i}", lug_pads()[2 * (sg < 0) + i], key="lug_pad", rho="al")
+            k.link(f"lug_pad_{t}{i}", "mast_box", "structural epoxy")
+            k.link(f"lug_pad_{t}{i}", f"mast_pin_{t}{i}", "round it")
         for i, (a, b) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
-            k.screw(f"mast_screw_{t}{i}", 4, (sg * XB[1], a * MAST_AT[0], b * MAST_AT[1]), (-sg, 0, 0), ["mast_box", "drive_ring"], head="BHCS", grade="8.8", max_engage=8.0, L=10, step="B8 mast and bays", tool_len=60)
+            k.screw(f"mast_screw_{t}{i}", 4, (sg * XB[1], a * MAST_AT[0], b * MAST_AT[1]), (-sg, 0, 0), ["mast_box", f"lug_pad_{t}{i // 2}", "drive_ring"], head="BHCS", grade="8.8", max_engage=8.0, L=12, step="B8 mast and bays", tool_len=60)
     k.add("guide_block", guide_block(), render="nylon", rho="pa12")
     for m in (1, -1):
         s = "LR"[m < 0]
@@ -1779,7 +1789,7 @@ def _drawer(t):
 
 def _mast(n):
     return n in ("mast_box", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
-        n.startswith(("bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
+        n.startswith(("lug_pad_", "bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
 
 
 def _panel(t):

@@ -43,7 +43,7 @@ def displaced():
 
 
 def check(F, s, every, log):
-    q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world if s["scene"] == "campus" else None; bad = []; home = {}; worst = {}
+    q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
     if s.get("explode") is not None:                             # drawn apart on purpose, nothing touches; but nothing may jump either
         L = steps.film(F, s, S, act); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]

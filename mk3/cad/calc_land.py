@@ -24,6 +24,7 @@ import model as M
 U = np.array([.9018, 0, .43216])                                    # arm in its body frame at stow, front: x mirrored
 KB, KS, KT, KX = 8915.0, 4480.0, 2576.0, 20e6                       # tube between its plugs, 0.298 m, as hinges at S0: N m/rad about y, across, twist (tip moves as with 3EI/l3); N/m along, with the bearings
 S0 = .2013
+GAP = 1.5e-3                                                        # am-4967 on the gap between two rollers stands that much lower (vendor's STEP, 36.2 for 37.8); the two wheels are turned 30 deg against each other
 E_PU = 35.0                                                         # MPa, polyurethane 86A: 14 (Gent) to 24 (Qi) from the hardness, times 1.5 for a blow of 5 ms; upper end, a stiffer tread lands harder
 TAB = {k: (np.array(a) * 1e-3, np.array(b)) for k, a, b in (                                     # --tread, nu .45: depth in mm, N per MPa of Young's modulus; .48 is 5 % stiffer
     ("edge", (0, .25, .5, .875, 1.375, 1.875, 2.375, 2.875, 3.375, 3.875, 4.375, 4.875), (0, .692, 2.053, 4.94, 10.30, 17.28, 25.89, 36.23, 48.50, 62.82, 79.50, 98.92)),
@@ -58,8 +59,9 @@ def flexible(x):
     return x
 
 
-def land(f, law="real", k=E_PU, flex=True, dt=5e-5, lam=.3, lock=100.0):
-    """The landing of file f; law "sim": as in the simulation, flex: arm gives, lam: damping of the tread (s/m), lock: N m s/rad of the one-way clutch when it holds"""
+def land(f, law="real", k=E_PU, flex=True, dt=5e-5, lam=.3, lock=100.0, gap=(0.0, 0.0)):
+    """The landing of file f; law "sim": as in the simulation, flex: arm gives, lam: damping of the tread (s/m), lock: N m s/rad of the one-way clutch when it holds,
+    gap: m that the outer and the inner wheel miss, an omni-wheel that stands on the gap between two rollers"""
     z = np.load(f); x0 = str(z["xml"]); m0 = mujoco.MjModel.from_xml_string(x0); x = flexible(x0) if flex else x0
     m = mujoco.MjModel.from_xml_string(x); d = mujoco.MjData(m)
     nm = lambda mm, t, i: mujoco.mj_id2name(mm, t, i)
@@ -89,6 +91,8 @@ def land(f, law="real", k=E_PU, flex=True, dt=5e-5, lam=.3, lock=100.0):
         if d.ncon:
             t.law()
         if law != "sim":
+            for c in range(d.ncon):
+                d.contact.dist[c] += sum(o for o, w in zip(gap, tip) if w in d.contact.geom[c])
             real(m, d, every, k, lam)
         mujoco.mj_makeConstraint(m, d); mujoco.mj_island(m, d); mujoco.mj_projectConstraint(m, d); mujoco.mj_transmission(m, d); mujoco.mj_sensorPos(m, d)
         mujoco.mj_forwardSkip(m, d, mujoco.mjtStage.mjSTAGE_POS, 0)
@@ -205,15 +209,16 @@ def main(check):
             R = land(f, "sim", 1.0, False, None, lock=3.0); j = np.abs(R["root"][:, 0]).max(); g = abs(R["E"][0] @ z["root"][:, a:a + 3].T).max()
             print(f"{n:18s} along the arm: recorded {g:.0f} N, again {j:.0f} N", flush=True); continue
         import calc_arm as C
-        R = land(f); W = np.linalg.norm(R["wheel"], axis=2); lo = lowpass(R["root"], 5e-5); keep = {}
-        for i in np.flatnonzero(W.sum(1) > 50):                     # instants at which some row of the arm is at its lowest
-            for k, (v, al, need) in C.landed(R["wheel"][i], R["at"][i] * 1e3, R["root"][i], R["a"]).items():
-                if v / al > keep.get(k, (0,))[0]:
-                    keep[k] = v / al, i
-        out[n] = dict(speed=round(float((R["sink"][6:] - R["sink"][:-6]).max() / 3e-4), 2), sim100=round(float(z["info"][3])), along=round(np.abs(R["root"][:, 0]).max()), along100=round(np.abs(lo[:, 0]).max()), wheels=W.max(0).round().tolist(),
-                      both=round(W.sum(1).max()), bend=round(float(np.abs(R["root"][:, 4]).max()), 1), sideways=round(float(np.abs(R["root"][:, 5]).max()), 1), ms=round(5e-2 * int((W.sum(1) > W.sum(1).max() / 2).sum()), 1), sink=round(float(1e3 * R["sink"].max()), 2),
-                      states=[dict(wheel=R["wheel"][i].round(1).tolist(), at=(R["at"][i] * 1e3).round(2).tolist(), root=R["root"][i].round(2).tolist()) for i in sorted({i for _, i in keep.values()})])
-        print(n, {k: v for k, v in out[n].items() if k != "states"}, len(out[n]["states"]), "states", flush=True)
+        for word, gap in ((("", (0.0, 0.0)),) if not a else (("", (0.0, 0.0)), (", outer on a gap", (GAP, 0.0)), (", inner on a gap", (0.0, GAP)))):
+            R = land(f, gap=gap); W = np.linalg.norm(R["wheel"], axis=2); lo = lowpass(R["root"], 5e-5); keep = {}
+            for i in np.flatnonzero(W.sum(1) > 50):                     # instants at which some row of the arm is at its lowest
+                for k, (v, al, need) in C.landed(R["wheel"][i], R["at"][i] * 1e3, R["root"][i], R["a"]).items():
+                    if v / al > keep.get(k, (0,))[0]:
+                        keep[k] = v / al, i
+            out[n + word] = dict(speed=round(float((R["sink"][6:] - R["sink"][:-6]).max() / 3e-4), 2), sim100=round(float(z["info"][3])), along=round(np.abs(R["root"][:, 0]).max()), along100=round(np.abs(lo[:, 0]).max()), wheels=W.max(0).round().tolist(),
+                          both=round(W.sum(1).max()), bend=round(float(np.abs(R["root"][:, 4]).max()), 1), sideways=round(float(np.abs(R["root"][:, 5]).max()), 1), ms=round(5e-2 * int((W.sum(1) > W.sum(1).max() / 2).sum()), 1), sink=round(float(1e3 * R["sink"].max()), 2),
+                          states=[dict(wheel=R["wheel"][i].round(1).tolist(), at=(R["at"][i] * 1e3).round(2).tolist(), root=R["root"][i].round(2).tolist()) for i in sorted({i for _, i in keep.values()})])
+            print(n + word, {k: v for k, v in out[n + word].items() if k != "states"}, len(out[n + word]["states"]), "states", flush=True)
     if out:
         json.dump(out, open(here + "/land.json", "w"), indent=0)
 

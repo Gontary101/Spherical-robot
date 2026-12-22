@@ -230,6 +230,14 @@ def loops(folder, files):
               f"waiting at the end {nf('waiting')[0]} ({nf('waiting')[1]} false)")
         for o in out:
             print("      " + o)
+        if "gaps" in z.files and len(z["gaps"]):                   # what happened at the cuts
+            g, P, s = z["gaps"], lay(z["live"][0], G[0]) @ z["live"], z["sure"]
+            e = np.linalg.norm((P - G)[:, :3, 3], axis=1)
+            for a, b in zip(g, [*g[1:], len(G)]):
+                k = np.flatnonzero(s[a:b])
+                print(f"      cut at {z['t'][a] - z['t'][0]:.1f} s, way {way[a]:.0f} m, {b - a} keyframes until the next: " + (f"joined again after {way[a + k[0]] - way[a]:.1f} m, {z['t'][a + k[0]] - z['t'][a]:.0f} s, then {e[a + k[0]]:.2f} m off"
+                      if len(k) else "not joined before the next cut or the end"))
+            print(f"      while it says it knows where it is: at most {e[s].max():.2f} m off")
 
 
 def reloc(folder, files):
@@ -328,7 +336,7 @@ def start(folder, files):
         t, G = z["t"] - z["t"][0], f(z["t"])
         a = np.degrees(np.arccos((z["up"] * G[:, 2, :3]).sum(1).clip(-1, 1)))
         print(f"{os.path.basename(n):26s} tilt (deg), mean of 1 s, at " + ", ".join(f"{x} s {a[(t > x - 0.5) & (t < x + 0.5)].mean():.2f}" for x in (2, 5, 8, 12, 20, 30, 45, 58) if x < t[-1])
-              + f"; largest from 20 s on {a[t > 20].max():.2f}; offset found {z['ba'].round(3)}, true {np.round(b, 3)}")
+              + f"; largest from 20 s on {a[t > 20].max():.2f}, above 0.3 / 0.5 deg in {100 * (a[t > 20] > 0.3).mean():.0f} / {100 * (a[t > 20] > 0.5).mean():.1f} % of the time; offset found {z['ba'].round(3)}, true {np.round(b, 3)}")
 
 
 if __name__ == "__main__":

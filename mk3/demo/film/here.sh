@@ -3,7 +3,7 @@
 #   bash mk3/demo/film/here.sh <shot> [first:last:step] [final|check|preview|draft]        here.sh kerb 50:51     here.sh kerb ::12 check     here.sh kerb
 # Makes what is missing, every step once: Blender, recording, robot, people, town. Then renders what is not there yet (start it again after a stop) and writes
 # out/<shot>_<frame>.jpg for one frame, out/<shot>_<quality>.mp4 for more. Shots: film.json. In the film (quality final) goes a shot only after verify.py: see handoff/film.md.
-# From outside: THREADS, SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json), FALL (its fall.npz).
+# From outside: THREADS, SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (the packed town of the film), WORKSHOP (the same for home, inside, end), ROBOT (folder with robot.glb, robot.json), FALL (its fall.npz).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"; H=$PWD; M=$(cd ../.. && pwd); s=${1:?shot, for example kerb}; k=${2:-}; q=${3:-final}
 say() { echo "[$(date -u +%T)] $*"; }; stop() { echo "MISSING: $*" >&2; exit 1; }
@@ -34,9 +34,17 @@ if [ ! -s "$R/robot.glb" ]; then
   need cadquery; say "robot from the CAD, 10 minutes on 8 cores"; (cd "$M/.." && "$SIM" mk3/cad/mesh.py | tail -2)
 fi
 [ -s assets/people.blend ] && [ -s assets/gaits.npz ] || { say "people, 340 MB"; "$B" fetch_people.py; }
-W=${CAMPUS:-$M/demo/world/out/campus.blend}
-[ -s "$W" ] || { [ -z "${CAMPUS:-}" ] || stop "$CAMPUS"; say "town: scans 1.8 GB, then about 15 minutes"; BPY= bash ../cloud/setup.sh; }
-export CAMPUS=$W ROBOT=$R
+O=$M/demo/world/out; if [ "$scene" = studio ]; then given=${WORKSHOP:-}; W=${given:-$O/workshop.blend}; else given=${CAMPUS:-}; W=${given:-$O/campus.blend}; fi
+if [ ! -s "$W" ]; then
+  [ -z "$given" ] || stop "$given"
+  if [ "$scene" = studio ]; then
+    say "workshop: scans 1.8 GB, then a few minutes"; uv pip install -q --python "$B" scipy pillow matplotlib shapely mujoco
+    (cd ../world; "$B" assets.py; [ -e assets/derived/.done ] || { "$B" prep.py; touch assets/derived/.done; }; "$B" workshop_prep.py; "$B" workshop.py out/workshop.blend) | tail -3
+  else say "town: scans 1.8 GB, then about 15 minutes"; BPY= bash ../cloud/setup.sh; fi
+fi
+export ROBOT=$R; if [ "$scene" = studio ]; then export WORKSHOP=$W; else export CAMPUS=$W; fi
+no=$("$FPY" -c "import filmspec as F; print(F.pinned(dict(scene='$scene')) or '')")
+if [ -n "$no" ] && [ -z "$given" ] && [ -z "${SCENE:-}" ]; then export SCENE=any; say "a scene built here, not the file in scenes.json: right for looking at, not for the film"; fi
 L=${FALL:-$(dirname "$W")/../fall.npz}                         # the loose leaves of that town, written when it is built
 if [ "$scene" = campus ] && [ -s "$L" ]; then say "loose leaves that would touch something"; "$FPY" leaves.py "$L" | tail -1; fi
 

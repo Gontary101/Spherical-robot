@@ -70,7 +70,7 @@ def frame():
     q = [(v, P[n].shape.Center()) for n, v in m.items() if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))]
     kg = sum(v for v, _ in q) + B.CARGO["bay"]
     zh = (sum(v * (c.z + (S.MAST_TRAVEL if P[n].body == "mast" else 0)) for (v, c), n in zip(q, [n for n in m if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))])) + B.CARGO["bay"] * 90.0) / kg
-    row("5 g, mast up", "mast box on the ring, 8 x M4", f"{kg:.1f} kg with cargo, {zh:.0f} mm above the axle: slip", 5 * G * kg * (zh / (2 * B.XB[0]) + .5), 4 * MU * p4, "N")
+    row("5 g, mast up", "mast box on the ring, 8 x M4", f"{kg:.1f} kg with cargo, {zh:.0f} mm above the axle: slip", 5 * G * kg * (zh / (2 * B.X_LUG) + .5), 4 * MU * p4, "N")
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
@@ -415,10 +415,10 @@ def fea_cases():
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
         out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
-    mb = P["mast_box"].shape
+    mb = solid(P["mast_box"].shape.fuse(*[P[f"lug_pad_{n}"].shape for n in ("F0", "F1", "R0", "R1")]))
     g = B.GUIDE_AT
     pick = lambda x, y, z: (x < -B.XB[0] + .1) & (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 5.0)
-    hold = lambda x, y, z: (abs(abs(x) - B.XB[0]) < .1) & (np.hypot(abs(y) - B.MAST_AT[0], abs(z) - B.MAST_AT[1]) < 4.5)
+    hold = lambda x, y, z: (abs(abs(x) - B.X_LUG) < .1) & (np.hypot(abs(y) - B.MAST_AT[0], abs(z) - B.MAST_AT[1]) < 4.5)
     ns = lambda x, y, z: (np.hypot(abs(y) - B.MAST_AT[0], abs(z) - B.MAST_AT[1]) < 6.0) | (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 6.0)
     F, z = 5 * .75 * G, 330.0                                      # moving mass + guide, servo
     for n, f, t in (("x", (F, 0, 0), ((0, 1, 0), F * (z - 198))), ("y", (0, F, 0), ((1, 0, 0), -F * (z - 198)))):

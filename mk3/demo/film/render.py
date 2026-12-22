@@ -3,7 +3,8 @@ Resumable render queue on rented graphics cards. Every shot stands alone: any or
 
     [GPU_SESSION=card2] python3 render.py --shots kerb                 one shot (a list a,b also works); the same command continues after a stop, a crash or on a new machine
     [GPU_SESSION=card2] python3 render.py                              takes one ready shot after the other that no other queue has; start it once for each machine
-                        --quality q | --frames a:b:step | --slice s (a card of its own: 3600 for the film, about 50 frames, so that loading stays under 4 %; the shared one: 1050) | --scene <path of the world over there> | --world (build it there again)
+                        --quality q | --frames a:b:step | --slice s (a card of its own: 3600 for the film, about 50 frames, so that loading stays under 4 %; the shared one: 1050) | --scene <path of the packed town over there>
+                        --studio <path of the workshop over there>, for home, inside, end | --any-scene: drafts from a scene file that is not the one in scenes.json
                         --pack <folder with the packed world, *.tar.*>: sets up a bare machine first (Blender, world); on later calls it finds everything there
                         --renew: frames made of something that has changed since are rendered again | --keep: they stay (without either the queue leaves such a shot alone)
                         --workers n: several Blenders share the card, one prepares its frame while another renders (needs 10 GB of main memory each)
@@ -168,6 +169,7 @@ class Fetch(threading.Thread):
                 if not self.load(f"f{k:04d}.json", a) or not os.path.getsize(a): continue      # empty: a mark for a frame that is here already
                 J = json.load(open(a)); no = [x for x, v in self.now.items() if J.get("made_of", {}).get(x) != v]
                 if no: self.bad = f"frame {k} was made with another {', '.join(no)}"; continue
+                if self.qn == "final" and (w := FS.pinned(self.s, J.get("scene") or "-")): self.bad = f"frame {k}: {w}"; continue
                 if have and self.world != J["world"]: self.bad = f"frame {k} was made in another world ({J['world']}) than the frames that are here ({self.world})"; continue
                 if self.proof and self.proof != J["world"]: self.bad = f"frame {k} shows world {J['world']}, verify.py looked at {self.proof}"; continue
                 if not self.load(f"f{k:04d}.exr", b) or os.path.getsize(b) != J["bytes"]: continue      # the next round gets it
@@ -189,11 +191,12 @@ def shot(F, s, qn):
     """One shot, from whatever is here already to its last frame. True: complete."""
     d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = os.path.join(d, "inputs_here.json"); now = made_of(s); ch = changed(qn, s) if "--keep" not in sys.argv else []; fresh = bool(ch) or not frames(qn, s["id"])
     if ch: say(f"{s['id']}: {', '.join(ch)} changed, starts again"); shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; scene = furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); want = wanted(s)
+    os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; room = s["scene"] == "studio"; scene = opt("studio", "") if room else furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); want = wanted(s)
     while want - frames(qn, s["id"]):
         if os.path.exists(STOP): return False
         have = " ".join(f"f{k:04d}.json" for k in sorted(frames(qn, s["id"]))); o = f"out/raw/{qn}/{s['id']}"
-        world = f'export CAMPUS={scene}; [ -s "$CAMPUS" ] || {{ echo "no world at $CAMPUS"; exit 1; }}' if scene else ("rm -f out/campus.blend; " if fresh and "--world" in sys.argv else "") + '[ -s out/campus.blend ] || { python build_scene.py > out/build.log 2>&1 || { tail -5 out/build.log; exit 1; }; }'
+        world = f'export {"WORKSHOP" if room else "CAMPUS"}={scene}' if scene else "true"
+        if "--any-scene" in sys.argv and qn != "final": world += "; export SCENE=any"
         job = f"""export PATH={VENV}/bin:$PATH{CACHE}; {world}
 cd ../film; {f'rm -rf {o};' if fresh else ''} mkdir -p {o}; for f in {have}; do [ -s {o}/$f ] || touch {o}/$f; done
 export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; rc=0; P=""

@@ -6,7 +6,7 @@ robot, the clutter or the people's paths: every pose comes from a recording (dem
     $BPY blender_film.py -- still  <shot> <frame> [--scale .5] [--samples 48]                         one full frame -> out/still_<shot>_<frame>.exr
     $BPY blender_film.py -- save   <shot> [frame]                                                     out/<shot>.blend, to look around in Blender
 
-Scene: world/out/campus.blend (collections `campus` and `studio`), else a simple stand-in from campus.geoms(). Robot: mk3/out/robot.glb.
+Scene: CAMPUS (the packed town), for home, inside and end WORKSHOP (world/workshop.py), both with the checksum in scenes.json; SCENE=any: another file, SCENE=boxes: a simple stand-in. Robot: mk3/out/robot.glb.
 Output per shot in out/raw/<quality>/<shot>/: f####.exr (scene-linear RGB) + f####.json. FILM_DEVICE=GPU renders on the graphics card.
 """
 import hashlib
@@ -31,7 +31,7 @@ from paths import place  # noqa: E402
 import robot_materials as RM  # noqa: E402
 import touch  # noqa: E402
 
-CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
+ROBOT = FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
 FPY = place("FPY")
 DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the processor: small textures for what is far, nothing out of sight
@@ -80,16 +80,24 @@ def mesh_object(name, v, f, mat=None, col=None):
 
 
 # ------------------------------------------------------------------------------------------------- environment
-def environment(geoms):
-    """Open the environment scene, or build the stand-in from the solids stored in the recording."""
-    if os.path.exists(CAMPUS) and not os.environ.get("STANDIN"):
-        bpy.ops.wm.open_mainfile(filepath=CAMPUS, use_scripts=False)
+def scene_file(s):
+    """The scene file of a shot. Only the file named in scenes.json, else it stops: SCENE=any takes another one, SCENE=boxes none (a stand-in from the solids stored in the recording)."""
+    which = os.environ.get("SCENE", ""); f = FS.world(s); why = None if which == "boxes" or which == "any" and os.path.exists(f) else FS.pinned(s)
+    if why: raise SystemExit(f"NOT THE FILM'S SCENE: {why}. On purpose: SCENE=any, or SCENE=boxes for a stand-in")
+    return None if which == "boxes" else f
+
+
+def environment(geoms, s=None):
+    """Open the scene file of a shot (default: the town), or build the stand-in."""
+    scene = scene_file(s or dict(scene="campus"))
+    if scene:
+        bpy.ops.wm.open_mainfile(filepath=scene, use_scripts=False)
         world = os.path.realpath(os.path.join(HERE, "..", "world"))
         for im in bpy.data.images:                               # the file may have been saved somewhere else: find its textures again
             if im.source == "FILE" and not im.packed_file and not os.path.exists(bpy.path.abspath(im.filepath)):
                 f = im.filepath.replace(os.sep, "/"); p = next((q for q in (os.path.join(world, f.split("/demo/world/")[-1]), os.path.normpath(os.path.join(world, "out", f.lstrip("/")))) if os.path.exists(q)), None)
                 if p: im.filepath = os.path.normpath(p)
-                else: raise FileNotFoundError(f"texture {im.filepath} of {CAMPUS}")
+                else: raise FileNotFoundError(f"texture {im.filepath} of {scene}")
         return True
     bpy.ops.wm.read_factory_settings(use_empty=True)
     standin(geoms); return False
@@ -575,7 +583,7 @@ def pose4(c):
 
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
-    environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
+    environment(FS.rec(s["rec"])["geoms"], s); bpy.context.preferences.edit.use_global_undo = False
     choose_scene(s["scene"]); sign = world_sign(bpy.context.scene); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
     RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
     act = Actors(F, s, s["scene"] == "studio"); act.world = sign; act.overlays = Overlays(F, s, act)
@@ -601,7 +609,7 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
         if ids != "all" and s["id"] not in ids.split(","): continue
         d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in range(s["n"])[frames or slice(None)] if k % part[1] == part[0] and not os.path.exists(f"{d}/f{k:04d}.json")]
         if not todo: continue
-        now, f = FS.inputs(s), f"{d}/inputs.json"
+        scene_file(s); now, f = FS.inputs(s), f"{d}/inputs.json"
         if not os.path.exists(f): json.dump(now, open(f, "w"))
         elif json.load(open(f)) != now and "--keep" not in sys.argv: print(f"inputs of {s['id']} changed: {json.load(open(f))} -> {now}", flush=True); sys.exit(3)      # never mix two robots in one shot
         S = None
@@ -616,7 +624,7 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
             T["rooms"] = list(act.air.rooms(S.camera)) if act.air and FS.mist(s) else []
             if T["rooms"] and act.air.due(k, s["n"], S.camera): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
-            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
+            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, scene=now["world"], bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 
 
 def card():

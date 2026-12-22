@@ -250,15 +250,16 @@ def main():
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
         gaps = {a} if o.get("known") else gaps
     gaps |= {int(np.searchsorted(t, a - 1e-6)) for a in cuts} - {0}   # where the filter had to begin a new map
-    S, live = Slam(o.get("loops", 1)), []
+    S, live, sure = Slam(o.get("loops", 1)), [], []
     for i in range(len(T)):
         if i in gaps:
             S.gap()
         S.add(T[i], X[i])
         live.append(S.G.T[-1])                                     # the pose the robot had at that time
+        sure.append(S.G.joined(0, i))                              # and whether it knew where it is
     f = lambda q: np.array([[x[c] for c in ("t", "q", "s", "share", "against", "lead", "ok")] for x in q]).reshape(-1, 7)  # noqa: E731
     d = lambda q: np.array([x["D"] for x in q]).reshape(-1, 4, 4)  # noqa: E731
-    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), taken=f(S.taken), taken_D=d(S.taken), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
+    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), sure=sure, gaps=sorted(gaps), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), taken=f(S.taken), taken_D=d(S.taken), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
                         log_D=d(S.log), events=np.array(S.events).reshape(-1, 3))
 
 

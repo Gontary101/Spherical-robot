@@ -46,7 +46,7 @@ def drive_housing():
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     X = [m * x for x in (56, 85, 104, 120, B.DECK_F - 1, 141, 148, 159) for m in (1, -1)]
-    q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 159) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < B.DECK_F for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > B.DECK_F]
+    q = [("belly_pan", 1, x, z) for x in X if abs(x) < B.DECK_F + 12 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 159) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < B.DECK_F for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > B.DECK_F]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
     return q
 
@@ -58,7 +58,7 @@ def pieces(real="L"):
     out = {}
     for s, sg in (("L", 1), ("R", -1)):
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
-        fill = [cyl(4.6, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and f"plate_{s}" in j.members]
+        fill = [cyl(5.5, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and f"plate_{s}" in j.members]
         q = P[f"plate_{s}"].shape
         if s != real:
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
@@ -69,8 +69,8 @@ def pieces(real="L"):
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
     pins = [B.mast_pin(m, n) for m in (1, -1) for n in (1, -1)]
-    wall = fuse(*[box(*sorted((m * B.XB[0], m * B.XB[1])), -5, 5, -60, 60) for m in (1, -1)])
-    out["mast_box"] = solid(B.mast_box().fuse(*[p.intersect(wall) for p in pins]).cut(*[box(*sorted((sg * (B.XB[0] - 1), sg * (B.XB[0] + SLIT))), -24, 24, *sorted((b * 26, b * 43))).cut(
+    wall = fuse(*[box(*sorted((m * B.X_LUG, m * B.XB[1])), -5, 5, -60, 60) for m in (1, -1)])
+    out["mast_box"] = solid(B.mast_box().fuse(*B.lug_pads(), *[p.intersect(wall) for p in pins]).cut(*[box(*sorted((sg * (B.X_LUG - 1), sg * (B.X_LUG + SLIT))), -27, 27, *sorted((b * 26, b * 43))).cut(
         *[cyl(R_DISC, (sg * 60, a * B.MAST_AT[0], b * B.MAST_AT[1]), (sg * 70, a * B.MAST_AT[0], b * B.MAST_AT[1])) for a in (1, -1)], cyl(B.PIN_R, (sg * 60, 0, b * B.MAST_AT[1]), (sg * 70, 0, b * B.MAST_AT[1]))) for sg in (1, -1) for b in (1, -1)]).clean())      # touches the ring's lugs under its screws only, and at the pins
     out["guide block"] = box(-B.XB[0], -B.XB[0] + 7.8, -B.YW + B.T, B.YW - B.T, B.Z_FOOT, B.GUIDE[1])      # 27 mm of PA12 bend like 7.8 mm of aluminium
     h = drive_housing()                                             # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
@@ -102,8 +102,10 @@ def inertia(P, full=False):
 def hung(p, c):
     if AXLE(p.name):
         return "axle"
-    if p.name == "mast_box" or B._mast(p.name):
-        return "mast_box" if p.name == "mast_box" else "mast"
+    if p.name.startswith(("mast_box", "lug_pad")):
+        return "mast_box"
+    if B._mast(p.name):
+        return "mast"
     return ("bay_F" if c.x > 0 else "bay_R") if 62 < abs(c.x) < 134 and -81 < c.z < 201 and abs(c.y) < 33.5 else "cross"
 
 
@@ -455,7 +457,7 @@ class Report:
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
         for a, r in ((B.MAST_AT[0], 0.0), (0.0, R_DISC - B.PIN_R)):
-            d = np.minimum(d, np.hypot(abs(c[:, 1]) - a, abs(c[:, 2]) - B.MAST_AT[1]) + r + 99 * (abs(abs(c[:, 0]) - B.XB[0]) > 4))
+            d = np.minimum(d, np.hypot(abs(c[:, 1]) - a, abs(c[:, 2]) - B.MAST_AT[1]) + r + 99 * (abs(abs(c[:, 0]) - B.X_LUG) > 5))
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
         self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0) & (self.own != fr.names.index("guide block"))
@@ -503,12 +505,12 @@ class Report:
         q, pull, slip, pin = np.unique(t), [], [], []
         for sg in (1, -1):
             for b in (1, -1):
-                F = [fr.handed(t, q[(abs(X[q, 0] - sg * B.XB[0]) < 1e-3) & (np.hypot(X[q, 1] - a * B.MAST_AT[0], X[q, 2] - b * B.MAST_AT[1]) < (R_DISC if a else B.PIN_R) + .01)], W)[0] for a in (1, -1, 0)]
+                F = [fr.handed(t, q[(abs(X[q, 0] - sg * B.X_LUG) < 1e-3) & (np.hypot(X[q, 1] - a * B.MAST_AT[0], X[q, 2] - b * B.MAST_AT[1]) < (R_DISC if a else B.PIN_R) + .01)], W)[0] for a in (1, -1, 0)]
                 f = [-sg * f[0] for f in F]
                 pull += [np.clip(f[k] + np.clip(f[2], 0, None) / 2, 0, None) for k in (0, 1)]
                 slip += [np.hypot(*F[k][1:]) for k in (0, 1)]
                 pin.append(np.hypot(*F[2][1:]) + sum(np.clip(np.hypot(*F[k][1:]) - C.MU * (p4 - pull[k - 2]), 0, None) for k in (0, 1)))
-        for what, v, allow, name in (("M4 8.8 of the mast box, pull", pull, p4, f"the preload of {p4:.0f} N"), ("pins 8 mm of the mast box, with what the friction of the screws leaves", pin, 1.39 * C.SY["al5052"] * 2 * B.PIN_R * B.T, "yield of the hole's wall")):
+        for what, v, allow, name in (("M4 8.8 of the mast box, pull", pull, p4, f"the preload of {p4:.0f} N"), ("pins 8 mm of the mast box, with what the friction of the screws leaves", pin, 1.39 * C.SY["al5052"] * 2 * B.PIN_R * (B.XB[1] - B.X_LUG), "yield of the hole's wall")):
             v = np.array(v)
             i = np.unravel_index(v.argmax(), v.shape)
             self.line(f"{what}: {v[i]:.0f} N, {cases[i[1]][0]}, against {name}", allow / max(v[i], 1e-9), need, f"; across a screw at most {np.max(slip):.0f} N" if what[0] == "M" else "")

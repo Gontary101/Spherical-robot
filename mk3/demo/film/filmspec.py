@@ -31,7 +31,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REC = os.path.join(HERE, "..", "rec")
 OUT = os.path.join(HERE, "out")
-WORLD = os.environ.get("CAMPUS") or os.path.join(HERE, "..", "world", "out", "campus.blend")          # set CAMPUS / ROBOT to frozen copies for a long render
+WORLD = os.environ.get("CAMPUS") or os.path.join(HERE, "..", "world", "out", "campus.blend")          # set CAMPUS / WORKSHOP / ROBOT to frozen copies for a long render
+WORKSHOP = os.environ.get("WORKSHOP") or os.path.join(HERE, "..", "world", "out", "workshop.blend")   # world/workshop.py: a file of its own for home, inside, end
 ROBOT = os.environ.get("ROBOT") or os.path.join(HERE, "..", "..", "out")
 _recs = {}
 sys.path.append(os.path.join(HERE, "..", "world"))
@@ -73,7 +74,8 @@ def frozen():
 
 def fit(s):
     """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
-    why = frozen(); r = rec(s["rec"])
+    why = json.load(open(SCENES))["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
+    why = why or frozen(); r = rec(s["rec"])
     if why: return why
     if s.get("explode") is not None: return None                 # stands still and is drawn apart: the parts are what it shows, no controller and no motion
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
@@ -347,26 +349,47 @@ def mist(s):
 
 def proven(s):
     """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
-    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py")}
+    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py", "pads")}
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     return None if v["violations"] == 0 else f"{v['violations']} violations (verify.py)"
 
 
+def sha(p):
+    if not os.path.exists(p): return None
+    k = p, os.path.getmtime(p), os.path.getsize(p)
+    if k not in _sums:
+        h = hashlib.sha1()
+        with open(p, "rb") as f:
+            while b := f.read(1 << 24): h.update(b)
+        _sums[k] = h.hexdigest()[:16]
+    return _sums[k]
+
+
+SCENES = os.path.join(HERE, "scenes.json")                       # the one place where the film's scene files are named: {"campus": {"name", "sha1": [..], "draft": why it may not be in the film}, "studio": ..}
+
+
+def world(s):
+    """The scene file of a shot."""
+    return WORKSHOP if s.get("scene") == "studio" else WORLD
+
+
+def pinned(s, have=None):
+    """Why the scene file of a shot (or the one with the checksum `have`) is not the film's, or None."""
+    w = json.load(open(SCENES))["studio" if s.get("scene") == "studio" else "campus"]; p = world(s); v = "WORKSHOP" if s.get("scene") == "studio" else "CAMPUS"
+    if have is None and not os.path.exists(p): return f"no scene file at {p}: set {v} to the {w['name']}"
+    have = have or sha(p)
+    if not w["sha1"]: return f"no checksum of the {w['name']} in {os.path.basename(SCENES)} yet"
+    return None if any(x.startswith(have) for x in w["sha1"]) else f"the scene file has sha1 {have}, the {w['name']}, has {w['sha1'][0][:16]} ({os.path.basename(SCENES)}): set {v} to the right file"
+
+
 def inputs(s):
     """Checksums of everything a rendered frame of a shot depends on (not the words and numbers laid over it later)."""
-    def sha(p):
-        if not os.path.exists(p):
-            return None
-        k = p, os.path.getmtime(p), os.path.getsize(p)
-        if k not in _sums:
-            _sums[k] = hashlib.sha1(open(p, "rb").read()).hexdigest()[:16]
-        return _sums[k]
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
-    o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"),
+    o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"), pads=j("..", "..", "out", "pad_on_edge.json"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
-                                    wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=WORLD).items()}
+                                    wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=world(s)).items()}
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
