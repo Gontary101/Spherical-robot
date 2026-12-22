@@ -107,14 +107,38 @@ def B_JOINTS():
     return built()[1].values()
 
 
+def crept(d, head):
+    """What is left of a screw's preload when a printed part lies under its head: tightened to P_PRINT, half of it gone by creep."""
+    D = {"washer": kernel.WASHER, "SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[head][d][1 if head == "washer" else 0]
+    return B.P_PRINT * math.pi / 4 * (D ** 2 - kernel.CLEAR[d] ** 2) / 2
+
+
+def printed_heads():
+    """Joints whose screw clamps a printed part: only half of a preload that the plastic bears."""
+    P, J, m = built()
+    q = [n for n in m if P[n].body == "mast"]
+    q = [(m[n], P[n].shape.Center().z + S.MAST_TRAVEL) for n in q] + [(m[n], P[n].shape.Center().z) for n in ("mast_box", "guide_block", "servo", "servo_clip", "pinion")]
+    F, zf = 5 * G * sum(a for a, _ in q), sum(z for _, z in B.FLANGE) / 4
+    v = math.hypot(5 * G * sum(a * (z - zf) for a, z in q) / 139.0, F / 2)       # on one of the two flanges, 139 mm apart
+    c4 = crept(4, "BHCS")
+    row("5 g, mast up", "mast box on the bulkheads, 4 x M4 per flange", "slip, bay of PA12 under the heads", v, 4 * MU * c4, "N")
+    mb = m["bay_F"] + B.CARGO["bay"]
+    row("5 g", "bay on its bulkhead, 4 x M4", f"{mb:.1f} kg with its cargo: slip", 5 * G * mb, 4 * MU * c4, "N")
+    row("5 g", "bay on its bulkhead, 4 x M4", "pull on the upper pair, weight 34 mm off the sheet", 5 * G * mb * (34 / 18.0 + .5) / 2, c4, "N")
+    Fs = 30.0 * 98.07 / 15.0
+    row("lift", "rack on the rods, 2 x M4", "down with the servo's full stall force: pull on one screw", Fs / 2, c4, "N")
+    row("5 g", "contactor, 2 x M4 countersunk in PA12", "pull on one screw", 5 * .22 * G * (21 / 12.7 + .5), crept(4, "FHCS"), "N")
+    row("5 g", "housing of the computer, 2 long M3 alone", "slip", 5 * G * unit_mass("computer"), 2 * MU * crept(3, "SHCS"), "N")
+
+
 def packs():
     m = unit_mass("battery pack L")
     F = 5 * m * G
-    p5 = min(preload(5, "8.8"), B.P_PRINT * math.pi / 4 * (kernel.WASHER[5][1] ** 2 - 5.5 ** 2))        # washer on the printed lug: 1.6 N m
-    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5, half of the preload lost by creep: slip", F, 4 * MU * p5 / 2, "N")
+    p5 = crept(5, "washer")
+    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5, half of the preload lost by creep: slip", F, 4 * MU * p5, "N")
     zl = 2 * 220 * math.sin(math.radians(48.9 + 2))
-    row("5 g", "battery pack", "tension in one screw: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p5, "N")
-    e, t, b = 8.0 + 2.0, 8.5, 15.0
+    row("5 g", "battery pack", "tension in one screw against what is left of its preload: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p5, "N")
+    e, t, b = 8.0 + 2.0, B.H_LUG - B.T_G10, 15.0
     row("5 g", "lug of the pack, PA12 FR", "bending at the wall, all on two lugs", (F * 39 / 100 + F) / 2 * e / (b * t ** 2 / 6), SY["pa12fr"], need=3.0)
     row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
     # contactor on its printed tray, the heaviest part of the dial: centre of mass 21 mm off the plate, screws 35 mm apart
@@ -413,6 +437,7 @@ def main():
     camera_gap()
     packs()
     up, f = mast()
+    printed_heads()
     drawers()
     avg = power()
     interconnect(avg)

@@ -12,7 +12,6 @@ from bl import MB, plain
 
 plain("bollard", (0.022, 0.027, 0.028), 0.40, noise=0.14, scale=20, bump=0.0004, bscale=380, wear=(0.09, 0.075, 0.06))
 plain("reflector", (0.72, 0.72, 0.70), 0.30, noise=0.04, scale=60)
-plain("paper", (0.74, 0.73, 0.69), 0.8, noise=0.05, scale=40)
 
 
 def tree_of(objs):
@@ -130,3 +129,5 @@ def build(coll):
     bollards(coll)
     crockery(coll)
     signs(coll)
+    import lobby
+    lobby.low_table(coll)

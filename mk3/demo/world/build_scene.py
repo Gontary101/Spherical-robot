@@ -20,7 +20,7 @@ import bl  # noqa: E402
 import layout as L  # noqa: E402
 
 OUT = os.path.join(bl.HERE, "out")
-HDRI = os.path.join(bl.ASSETS, "hdri", "san_giuseppe_bridge_2k.hdr")
+HDRI = os.path.join(bl.ASSETS, "hdri", "kloofendal_38d_partly_cloudy_puresky_4k.hdr")
 ALL = ("ground", "town", "lobby", "things", "street_things", "green", "litter", "studio")
 
 
@@ -31,7 +31,8 @@ def collection(name):
 
 
 def sky():
-    """World: scanned sky without its sun disc; a sun lamp of the same direction, colour and irradiance takes over (sharp, noise free)."""
+    """World: a photographed sky with its own clouds, for the light, the reflections and the background alike. Only the sun disc is taken out
+    of it; a sun lamp at exactly that place, of the same colour and irradiance, takes over (sharp shadows, no noise)."""
     im = bpy.data.images.load(HDRI)
     w, h = im.size
     p = np.empty(w * h * 4, np.float32)
@@ -41,7 +42,7 @@ def sky():
     i, j = np.unravel_index(int(lum.argmax()), lum.shape)
     el = (np.arange(h) + 0.5) / h * math.pi - math.pi / 2
     dw = (2 * math.pi / w) * (math.pi / h) * np.cos(el)
-    cap = 28.0
+    cap = 24.0
     cut = np.maximum(p - cap, 0.0)
     E = (cut * dw[:, None, None]).sum((0, 1))                # irradiance of what is cut off, facing the sun
     up = el > 0
@@ -50,40 +51,39 @@ def sky():
     az = math.atan2(math.sin(phi), -math.cos(phi))
     want = math.radians(L.SUN["az"])
     print("sun: elevation %.1f deg, irradiance" % math.degrees(el[i]), E.round(2), "sky", sk.round(2))
+    assert abs(math.degrees(el[i]) - L.SUN["el"]) < 0.2, "layout.SUN and the sky disagree"
+    # the air between here and there takes the colour of the sky just above the horizon in the same direction: a ring of 64 pixels
+    ring = np.minimum(p, cap)[(el > math.radians(1.5)) & (el < math.radians(9))].mean(0)
+    ring = LEVEL * np.stack([np.convolve(np.tile(ring[:, c], 3), np.ones(w // 12) / (w // 12), "same")[w:2 * w] for c in range(3)], 1)[w // 128::w // 64][:64]
+    a = bpy.data.images.new("air", 64, 1, float_buffer=True)
+    a.pixels.foreach_set(np.concatenate([ring, np.ones((64, 1))], 1).astype(np.float32).ravel())
+    a.filepath_raw, a.file_format = bl.AIR, "OPEN_EXR"
+    os.makedirs(os.path.dirname(bl.AIR), exist_ok=True)
+    a.save()
+    bpy.data.images.remove(a)
     W = bpy.data.worlds.new("sky")
     bpy.context.scene.world = W
     W.use_nodes = True
     t = W.node_tree
     t.nodes.clear()
     new = lambda k: t.nodes.new(k)                            # noqa: E731
-    tc, mp, en, vm, bg, out = (new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeBackground", "ShaderNodeOutputWorld"))
+    tc, mp, en, vm, lv, bg, out = (new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeVectorMath", "ShaderNodeBackground", "ShaderNodeOutputWorld"))
     en.image = im
+    en.interpolation = "Cubic"
     mp.inputs["Rotation"].default_value = (0, 0, az - want)
     vm.operation = "MINIMUM"
     vm.inputs[1].default_value = (cap,) * 3
-    # what the camera sees of the sky is taken from above the roofs of the scan: elevation 0 .. 90 deg -> 40 .. 90 deg
-    sep, cmb, z1, mx, lp, z2, en2, vm2, sel = (new(k) for k in ("ShaderNodeSeparateXYZ", "ShaderNodeCombineXYZ", "ShaderNodeMath", "ShaderNodeMath", "ShaderNodeLightPath", "ShaderNodeMath", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeMix"))
-    en2.image = im
-    vm2.operation = "MINIMUM"
-    vm2.inputs[1].default_value = (cap,) * 3
-    z1.operation, z2.operation = "MAXIMUM", "MULTIPLY_ADD"
-    z1.inputs[1].default_value = 0.0
-    z2.inputs[1].default_value, z2.inputs[2].default_value = 0.9, 0.84       # direction (x, y, 0.84 + 0.9 z), the texture node normalises it
-    mx.operation = "MULTIPLY"
-    sel.data_type = "RGBA"
-    for a, b in ((mp.outputs[0], sep.inputs[0]), (sep.outputs[0], cmb.inputs[0]), (sep.outputs[1], cmb.inputs[1]), (sep.outputs[2], z1.inputs[0]), (z1.outputs[0], z2.inputs[0]), (z2.outputs[0], cmb.inputs[2]),
-                 (cmb.outputs[0], en2.inputs[0]), (en2.outputs[0], vm2.inputs[0]), (lp.outputs["Is Camera Ray"], sel.inputs["Factor"]), (vm.outputs[0], sel.inputs[6]), (vm2.outputs[0], sel.inputs[7]), (sel.outputs[2], bg.inputs[0])):
-        t.links.new(a, b)
-    t.nodes.remove(mx)
-    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (bg.outputs[0], out.inputs[0])):
+    lv.operation = "SCALE"
+    lv.inputs["Scale"].default_value = LEVEL
+    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (vm.outputs[0], lv.inputs[0]), (lv.outputs[0], bg.inputs[0]), (bg.outputs[0], out.inputs[0])):
         t.links.new(a, b)
     W.cycles.sampling_method = "MANUAL"
     W.cycles.sample_map_resolution = 1024
     s = bpy.data.lights.new("sun", "SUN")
     m = float(E.max())
-    s.color = tuple(float(c / m) for c in E)
-    s.energy = m * SUN_GAIN
-    s.angle = math.radians(0.55)
+    s.color = tuple(float(c / m * k) for c, k in zip(E, (1.05, 1.0, 0.92)))              # low through the haze of the town
+    s.energy = m * SUN_GAIN * LEVEL
+    s.angle = math.radians(0.7)
     o = bpy.data.objects.new("sun", s)
     a, e = want, float(el[i])
     d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
@@ -93,7 +93,8 @@ def sky():
     return o
 
 
-SUN_GAIN = 1.6                                              # the scan clips part of the disc; sun to sky as on a clear day
+SUN_GAIN = 2.6                                              # the sun between two of the thin clouds that lie before it in the scan: 2.8 times the light of the sky on the ground
+LEVEL = 1.35                                                # the scan is exposed for the sky; brings sunlit stone to the brightness the exposures of the film expect
 
 
 def settings():
@@ -103,12 +104,12 @@ def settings():
     c.device = "CPU"
     c.samples = 24
     c.use_adaptive_sampling = True
-    c.adaptive_threshold = 0.02
+    c.adaptive_threshold = 0.015
     c.adaptive_min_samples = 8
     c.use_denoising = True
     c.denoiser = "OPENIMAGEDENOISE"
     c.denoising_input_passes = "RGB_ALBEDO_NORMAL"
-    c.denoising_prefilter = "FAST"
+    c.denoising_prefilter = "ACCURATE"                      # keeps the grain of stone and leaves
     c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 5, 3, 3, 4, 8, 0
     c.sample_clamp_indirect = 6.0
     c.sample_clamp_direct = 0.0

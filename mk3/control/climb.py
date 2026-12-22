@@ -53,6 +53,7 @@ class Footing:
     that need the climber."""
     AHEAD = 1.5
     XS = np.arange(-0.70, 1.55, 0.02)
+    AXLE = int(np.abs(XS).argmin())
     YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
@@ -67,6 +68,7 @@ class Footing:
 
     def reset(self):
         self.k, self.up, self.raw = 0, [False, False], [None, None]
+        self.under = [0.0, 0.0]                                # ground under each tip above that under the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
 
     def look(self, s, height, d):
@@ -110,6 +112,7 @@ class Footing:
             step = float((d * (_rise(row) - _slope(row)))[near].max())
             self.up[k] = step > (self.TIP if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
+            self.under[k] = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max() - w[self.AXLE])
             self.zt[k] = float(self.raw[k][near].max()) + W.TR + 0.03
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
@@ -169,7 +172,7 @@ class Footing:
 class Climber:
     V = 0.32                               # m/s along the wheels' path
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
-    T_MIN = 0.12
+    T_MIN, SWING = 0.12, 4.5               # s in the air at least, rad/s
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -357,7 +360,7 @@ class Climber:
                     r.lift[k], r.dq[k] = self._hover(s, pl, x, z_here, phi_t, k, e, dt)
                 else:
                     r.lift[k], r.dq[k] = self.q_ref[k], 0.0
-                if self.t_sw[k] < 0.16:
+                if self.t_sw[k] < 0.16 or self.t_sw[k] < 0.5 and s["qF" if front else "qR"] - self.q_ref[k] > 0.15:
                     busy = busy or (e is not None and e[3])
         # ---- speed along the wheels' path
         v = min(self.V, abs(v_cmd)) if go else 0.0
@@ -468,7 +471,10 @@ class Climber:
                     break
                 a += 0.04
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
-        rate = 7.0
+        # (gently off the ground: the arm's reaction would throw the body and with it the robot against the edge)
+        rate = min(1.0 + 25.0 * self.t_sw[k], self.SWING)
+        if q > q0 and top > -10:                               # and slowly down to it
+            rate = min(rate, 0.6 + 12.0 * max(W.STOW - q0 - top - 0.06, 0.0))
         self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)
         return self.q_ref[k], 0.0
 

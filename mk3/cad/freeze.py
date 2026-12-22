@@ -25,6 +25,29 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+PROVES = {
+    "build": "all modules build, every screw meets the parts it names and finds a standard length | that anyone can make the parts",
+    "known answers: checks": "the checks find faults put in on purpose, and the error of the triangles is what tri.py says | faults of a kind nobody thought of",
+    "known answers: assembly": "the assembly proof gives the right answer on small examples whose answer is known | cases without an example",
+    "checks --full": "no two parts overlap at nominal size, every part is held, every pair solved exactly | tolerances, cables and other flexible parts",
+    "sweep": "nothing comes closer than 1 mm in any position of arms, mast and wheels; bound, not samples; the triangles' error is subtracted | bending under load, tolerances, loose cables",
+    "sequence": "the robot can be put together by straight moves, a straight key reaches every screw | snapping parts (listed), bought items, cables, hands, the weight of the pieces",
+    "service": "each job works with the screws it names | cables, the force to break a bond, hands",
+    "calc arm": "stresses and life in the load cases of iface.py by formulas | falls on stairs; that the load cases are the real ones",
+    "calc body": "loads on frame, battery packs and trays; heat and energy, by formulas | falls on stairs; cooling by air is estimated, not measured",
+    "calc wheel": "loads on wheel, hub and shaft, and the drop, by formulas and a shell model | strength of bonds and prints: from data sheets, not tested",
+    "shell model": "the shell program meets a published result (pinched cylinder) | the wheel itself",
+    "fea arm": "peak stresses of single parts, linear; the solver meets beam theory first | contact, bonds, fatigue, buckling",
+    "fea body": "as fea arm, for side plates, mast box and battery pack | as fea arm",
+    "fea wheel": "as fea arm, for snout, shaft, hub, disc with star, shell segment | as fea arm",
+    "wiring": "current and voltage drop of every wire | plugs and their pins, interference",
+    "packing": "how much of the inside is used | nothing about function",
+    "bom": "every part is in the list with the basis of its price | prices of made parts: estimates, no quotations",
+    "drawings": "each made part has its files; STL files closed and within 0.03 mm | that a workshop has read them",
+    "guide": "the steps are the proven order backwards | anything the assembly proof does not cover",
+    "to_sim": "the simulator's masses are those of this CAD | masses of bought parts beyond their data sheets",
+    "mesh": "pictures show this CAD | nothing about function",
+}
 # name, tool and arguments, needs, limit in minutes, line of the log for the table (default: the last one)
 STEPS = [
     ("known answers: checks", ["test_checks.py"], (), 20, None),
@@ -107,6 +130,7 @@ def table(state, com, t0, new):
     T = [f"# All checks and outputs, commit {com}", "", f"{n['passed']} passed, {n['failed']} failed, {n['not run']} not run. {time.strftime('%Y-%m-%d %H:%M', time.gmtime(t0))} UTC. Made by freeze.py.", "",
          "| step | result | time | last word |", "|---|---|---|---|"]
     T += [f"| {k} | {s['result'] if s['result'] == 'passed' else '**' + s['result'] + '**'} | {s['s'] / 60:.0f} min | {s['say'].replace('|', '/')} |" for k, s in state.items()]
+    T += ["", "## What each step proves, and what it does not", ""] + [f"- **{k}**: {a}. *Not*: {b}." for k, (a, b) in ((k, v.split(" | ")) for k, v in PROVES.items())]
     return "\n".join(T + ["", f"{len(new)} result files were written, listed with their check sums in freeze.json.", ""]), n
 
 

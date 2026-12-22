@@ -26,7 +26,7 @@ about 0.13 m, the height of a kerb.**
   service's tolerance (0.2 mm + 0.2 % on Protolabs' data sheet). Ask for one orientation for all pieces, so that they shrink alike.
 - Write this on the order: "Powder: the thick root has a channel with ribs every 3 degrees, each with a window of 5 x 6 mm, all in line. It is open at both
   seam faces. Please blow it out from both sides." Check: a 4 mm pipe brush must go through from seam to seam. Up to 3 g of powder per piece (2 %) are allowed for in the mass.
-- **Weigh all ten.** A piece has 148 g without powder. Put the heaviest opposite the lightest pair and so on; ten per cent of difference are allowed for.
+- **Weigh all ten.** A piece has 149 g without powder. Put the heaviest opposite the lightest pair and so on; ten per cent of difference are allowed for.
 - Screw inserts M4 go in with a soldering iron at 230 C: two in the free edge, two in the flange, one under every second cap screw.
 
 ## The other printed parts
@@ -46,8 +46,8 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
 
 **Shell ring** (one person, on a flat table, free edge down on baking paper):
 
-1. Lay out the ten in the order found by weighing and try everything without glue. Each segment has its tongues on the same side; put five together one after the other, each slid straight onto the tongues of
-   the one before. That is one half. Make the second half the same way.
+1. Lay out the ten in the order found by weighing and try everything without glue. Each segment has its tongues on the same side; put five together
+   one after the other, each slid straight onto the tongues of the one before. That is one half. Make the second half the same way.
 2. Push the two halves together: both seams close at once, in one straight move. Nothing has to be bent or tilted.
 3. Take it apart again, roughen and wipe the laps (isopropanol). Glue one seam after the other with 3M DP8910NS: it stays workable for 10 minutes and holds
    a piece after 16 (3M flyer), so allow 20 minutes per seam, 8 seams for the two halves.
@@ -80,7 +80,7 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
 
 - Shell at 1500 N on any point: a factor of 1.5 on strength was asked. It has **1.22** (44 MPa at one fillet, against 54). Against 1.27 times the strength,
   which is what a peak at a fillet in bending can carry, it has 1.55; that is the row the calculation checks.
-- Fatigue on the shoulder was judged by a line for sharply notched PA12, and had 1.18 with the filament shell (16.9 MPa). The PA11 shell has 20.3 MPa there and is
+- Fatigue on the shoulder was judged by a line for sharply notched PA12, and had 1.18 with the filament shell (16.9 MPa). The PA11 shell has 20.4 MPa there and is
   judged by PA11's own tests with the factor of 1.57. By the old line it would have 1.04 after 5,000 km and **0.96 after 20,000 km**. A larger fillet would lower
   the stress, but it makes the shell stiffer and the inner bearings would then limit the drop to less than 0.29 m.
 - Kerb edge: a factor of 1.5 was asked, then "no first yield". Both were wrong, because this load repeats in every turn. Hence the rule above.

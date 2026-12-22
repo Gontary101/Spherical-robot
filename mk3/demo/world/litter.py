@@ -17,6 +17,8 @@ from street_things import tree_of
 GROUND = ("street", "street_patch", "manhole", "gutter", "gully", "kerb", "setts", "pavement_slabs", "square_slabs", "stairs", "ramp", "pavement_far", "drain", "square_bed", "pavement_bed", "kerb_opposite", "lobby_floor", "lobby_mat")
 for _n, _k in (("fallen_maple", "LeafSet027"), ("fallen_field", "LeafSet028"), ("fallen_oak", "LeafSet030")):
     MATS[_n] = _leafmat(f"acg/{_k}_2K", 0.485, 0.80, 0.55, trans=0.22, rough=0.65, spec=0.25, vary=0.02)
+for _n, _k, _h, _s, _v in (("fallen_beech", "LeafSet024", 0.372, 0.85, 0.80), ("fallen_brown", "LeafSet024", 0.342, 0.58, 0.44), ("fallen_green", "LeafSet024", 0.460, 0.62, 0.55)):
+    MATS[_n] = _leafmat(f"acg/{_k}_2K", _h, _s, _v, trans=0.22, rough=0.7, spec=0.2, vary=0.02)
 plain("cig_paper", (0.70, 0.67, 0.60), 0.85, noise=0.10, scale=120)
 plain("cig_filter", (0.62, 0.33, 0.12), 0.85, noise=0.12, scale=200)
 plain("ash", (0.045, 0.043, 0.042), 0.95, noise=0.2, scale=300)
@@ -44,7 +46,7 @@ def blocked(F, x, y, m):
 def leaf_shapes():
     """Flat outlines with triangles: list of (material, uv, xy unit length, triangles)."""
     out = []
-    for m, k in (("fallen_maple", "LeafSet027"), ("fallen_field", "LeafSet028"), ("fallen_oak", "LeafSet030")):
+    for m, k in (*[("fallen_beech", "LeafSet024")] * 3, *[("fallen_brown", "LeafSet024")] * 5, ("fallen_green", "LeafSet024"), ("fallen_maple", "LeafSet027")):
         asp = json.load(open(os.path.join(bl.ASSETS, "derived", "leaves.json")))[k]["aspect"]
         for p in outlines(k):
             q = p * (1, asp)
@@ -142,7 +144,7 @@ def ends(coll, D, F, X, used):
     """Cigarette ends, bottle caps, torn paper: never where the robot drives."""
     r = np.random.default_rng(83)
     b = MB(610)
-    spots = [(2.90 - abs(r.normal(0, 0.05)), r.uniform(-8, 9)) for _ in range(26)] + [(r.uniform(3.2, 9.3), r.uniform(-9, 9)) for _ in range(26)] + [(19.1 + r.normal(0, 0.35), 4.1 + r.normal(0, 0.3)) for _ in range(9)] + [(r.uniform(10, 19), r.uniform(-10, 9)) for _ in range(28)]
+    spots = [(2.90 - abs(r.normal(0, 0.05)), r.uniform(-8, 9)) for _ in range(34)] + [(7.45 + r.normal(0, 0.6), -7.6 + r.normal(0, 0.7)) for _ in range(12)] + [(7.6 + r.normal(0, 0.45), -5.4 + r.normal(0, 0.45)) for _ in range(9)] + [(r.uniform(3.2, 9.3), r.uniform(-9, 9)) for _ in range(20)] + [(19.1 + r.normal(0, 0.35), 4.1 + r.normal(0, 0.3)) for _ in range(9)] + [(r.uniform(10, 19), r.uniform(-10, 9)) for _ in range(28)]
     n = 0
     for i, (x, y) in enumerate(spots):
         if route_distance(x, y) < 0.62 or blocked(F, x, y, 0.05):
@@ -179,6 +181,103 @@ def ends(coll, D, F, X, used):
     print("  ends", n)
 
 
+OCT = np.array([(1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)], float)
+OCTF = np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5)])
+plain("grit", (0.27, 0.24, 0.20), 0.9, tintk=0.45)
+plain("twig", (0.085, 0.060, 0.040), 0.9, noise=0.15, scale=60, tintk=0.25)
+
+
+def grit(coll, D, F, X):
+    """Sand and small stones where rain and tyres leave them: against the kerb, in the inner corners of the steps, at the foot of walls.
+    None stands higher than 3 mm."""
+    r = np.random.default_rng(91)
+    H = L.X_KERB
+    lines = [((H - 0.008, -7.0), (H - 0.008, 7.5), 5200, 0.045), ((H - 0.008, -16.0), (H - 0.008, -7.0), 900, 0.05), ((2.62, -6.0), (2.62, 6.0), 1500, 0.10), ((L.X_SQ - 0.045, -11), (L.X_SQ - 0.045, -3.5), 700, 0.04), ((L.X_SQ - 0.045, 0.9), (L.X_SQ - 0.045, 2.4), 260, 0.04),
+             ((7.985, -3.1), (7.985, 0.5), 420, 0.035)]
+    for i in range(1, L.NSTEP):
+        x = L.X_STAIR + i * L.RUN - 0.010
+        lines += [((x, L.STAIR_Y[0] + 0.02), (x, L.STAIR_Y[1] - 0.02), 170, 0.020)]
+    P, S = [], []
+    for (x0, y0), (x1, y1), n, w in lines:
+        heap = np.cumsum(np.maximum(0.05, 1 + 1.3 * np.interp(np.linspace(0, 1, 200), np.linspace(0, 1, 26), r.normal(0, 0.8, 26))))             # lies in drifts
+        t = np.interp(r.random(n) * heap[-1], heap, np.linspace(0, 1, 200))
+        x, y = x0 + (x1 - x0) * t - np.abs(r.normal(0, w, n)), y0 + (y1 - y0) * t
+        for a, c in zip(x, y):
+            s = float(np.clip(r.lognormal(-7.05, 0.42), 0.0004, 0.0015))
+            z, nn = D.hit(a, c)
+            if z is None or nn[2] < 0.9 or blocked(F, a, c, -0.02):
+                continue
+            q = max([z] + [D.hit(a + dx, c + dy)[0] or z for dx, dy in ((s, 0), (-s, 0), (0, s), (0, -s))])
+            if q - z > 0.004 or X.find_nearest(mathutils.Vector((a, c, q + s)), s * 1.2)[0] is not None:
+                continue
+            P.append((a, c, q + s * 0.62))
+            S.append(s)
+    P, S = np.array(P), np.array(S)
+    k = len(P)
+    A = r.uniform(0, 6.28, k)
+    c, s_ = np.cos(A), np.sin(A)
+    V = OCT[None] * r.uniform(0.6, 1.15, (k, 6, 1))
+    V = np.stack([V[..., 0] * c[:, None] - V[..., 1] * s_[:, None], V[..., 0] * s_[:, None] + V[..., 1] * c[:, None], np.clip(V[..., 2], -0.6, 0.75)], -1) * S[:, None, None] + P[:, None]
+    b = MB(620)
+    b.raw(V.reshape(-1, 3), (OCTF[None] + np.arange(k)[:, None, None] * 6).reshape(-1, 3), "grit", None, None, np.repeat(r.normal(0, 1, k), 6))
+    b.obj("lit_grit", coll)
+    print("  grit", k)
+
+
+def twigs(coll, D, F, X, used):
+    r = np.random.default_rng(92)
+    b = MB(630)
+    spots = [(p[0] + r.normal(0, 0.9), p[1] + r.normal(0, 0.9)) for p in L.PLANTERS for _ in range(16)] + [(2.94 - abs(r.normal(0, 0.05)), r.uniform(-9, 9)) for _ in range(24)] + [(9.40, r.uniform(-11, -4)) for _ in range(6)]
+    n = 0
+    for x, y in spots:
+        ln, a = float(r.uniform(0.04, 0.13)), float(r.uniform(0, 6.28) if x > 3 else r.normal(math.pi / 2, 0.35))
+        if route_distance(x, y) < 0.8:
+            continue
+        m = np.linspace(-0.5, 0.5, 9) * ln
+        bend = float(r.normal(0, 0.10)) * ln
+        q = np.stack([x + m * math.cos(a) - bend * (m / ln * 2) ** 2 * math.sin(a), y + m * math.sin(a) + bend * (m / ln * 2) ** 2 * math.cos(a)], 1)
+        if any(blocked(F, *p, 0.01) for p in q) or any(math.hypot(x - u, y - v) < 0.6 * s + ln / 2 for L_ in used.values() for u, v, s in L_ if abs(u - x) < 0.3):
+            continue
+        h = [D.hit(*p) for p in q]
+        if any(g[0] is None or g[1][2] < 0.95 for g in h) or np.ptp([g[0] for g in h]) > 0.006 or any(X.find_nearest(mathutils.Vector((*p, g[0] + 0.002)), 0.006)[0] is not None for p, g in zip(q, h)):
+            continue
+        z = np.array([g[0] for g in h])
+        t = np.arange(9.0)
+        fit = np.polyfit(t, z, 1)
+        zz = np.polyval(fit, t)
+        zz += (z - zz).max()                                  # stiff: lies on the highest stones
+        rad = np.linspace(1.0, 0.5, 9) * float(r.uniform(0.0008, 0.0014))
+        b.tube(np.column_stack([q, zz + rad + 0.0001]), rad, "twig", 5, tint=float(r.normal(0, 1)))
+        used.setdefault((int(x * 8), int(y * 8)), []).append((x, y, ln))
+        n += 1
+    b.obj("lit_twigs", coll)
+    print("  twigs", n)
+
+
+def papers(coll, D, F, X, used):
+    """A till receipt, a paper napkin, a sweet wrapper, pressed flat by feet and rain (under 3 mm)."""
+    r = np.random.default_rng(93)
+    b = MB(640)
+    n = 0
+    for x, y, w, h, m in ((4.35, -2.75, 0.057, 0.14, "receipt"), (2.70, -1.72, 0.057, 0.10, "receipt"), (7.05, -5.75, 0.10, 0.10, "paper"), (13.2, -1.95, 0.057, 0.12, "receipt"), (15.95, -2.35, 0.11, 0.11, "paper"), (18.35, 4.35, 0.07, 0.045, "awning_red"), (5.05, 2.95, 0.057, 0.09, "receipt"), (11.3, 3.0, 0.11, 0.09, "paper")):
+        a = float(r.uniform(0, 6.28))
+        if route_distance(x, y) < 0.62:
+            continue
+        U, V = np.meshgrid(np.linspace(-0.5, 0.5, 10) * w, np.linspace(-0.5, 0.5, 14) * h, indexing="ij")
+        px, py = x + U * math.cos(a) - V * math.sin(a), y + U * math.sin(a) + V * math.cos(a)
+        g = np.array([[D.hit(float(p), float(q))[0] or -9 for p, q in zip(A, B)] for A, B in zip(px, py)])
+        if g.min() < -1 or np.ptp(g) > 0.02 or blocked(F, x, y, 0.08) or X.find_nearest(mathutils.Vector((x, y, float(g.max()))), 0.6 * max(w, h))[0] is not None:
+            continue
+        top = np.maximum(g, np.median(g) - 0.0015)               # bridges the joints
+        f = r.uniform(0, 6.28, 4)
+        crease = 0.0007 + 0.0006 * np.sin(U / w * 9 + f[0] + 3 * np.sin(V / h * 4 + f[1])) + 0.0005 * np.abs(np.sin(V / h * 11 + f[2] + U / w * 3))
+        b.sheet(np.stack([px, py, top + crease + 0.0002], -1), m, np.stack([U, V], -1), uvoff=False)
+        used.setdefault((int(x * 8), int(y * 8)), []).append((x, y, 0.16))
+        n += 1
+    b.obj("lit_papers", coll)
+    print("  papers", n)
+
+
 def weeds(coll, D, F):
     """Small plants where no one walks: foot of walls, back of the kerb."""
     p = bl.gltf("weed_plant_02")
@@ -190,7 +289,7 @@ def weeds(coll, D, F):
         bl.move(o.data, bl.EYE, (-c[0], -c[1], -0.0))
         M.append(o.data)
     r = np.random.default_rng(84)
-    lines = [((9.44, -12), (9.44, -3.6), 16), ((9.44, 5.2), (9.44, 12.6), 14), ((9.80, -12), (9.80, -4.0), 9), ((9.80, 5.4), (9.80, 12.6), 9), ((2.985, -14), (2.985, -4.2), 9), ((2.985, 5.0), (2.985, 16), 9), ((8.62, 13.5), (8.62, 24), 0)]
+    lines = [((9.44, -12), (9.44, -3.6), 26), ((9.44, 5.2), (9.44, 12.6), 24), ((9.80, -12), (9.80, -4.0), 16), ((9.80, 5.4), (9.80, 12.6), 14), ((2.985, -14), (2.985, -4.2), 15), ((2.985, 5.0), (2.985, 16), 14), ((8.62, 13.5), (8.62, 24), 0)]
     i = 0
     for (x0, y0), (x1, y1), n in lines:
         for _ in range(n):
@@ -217,5 +316,8 @@ def build(coll):
     stand = ("table", "chair", "parasol", "board", "bench", "bin", "carton", "crate", "tubplant", "ball", "cabinet", "sign", "stand", "bike", "cone", "car", "planter", "bollard", "lamp", "terrace", "south_wall", "rampwall", "stair_cheek", "rail", "house", "main_building", "door_leaf", "lobby_shell", "stairs")
     X = tree_of([o for o in coll.objects if o.type == "MESH" and o.name.startswith(stand)])
     used = fallen(coll, D, F, X)
+    papers(coll, D, F, X, used)
     ends(coll, D, F, X, used)
+    twigs(coll, D, F, X, used)
+    grit(coll, D, F, X)
     weeds(coll, D, F)

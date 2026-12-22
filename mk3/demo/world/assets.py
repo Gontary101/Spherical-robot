@@ -24,7 +24,7 @@ def needed():
     acg = set(re.findall(r'"acg/(\w+?_[124]K)"', src)) | {f"{n}_2K" for n in re.findall(r'"(LeafSet\d+)"', src)} | {f"{n}_2K" for n in re.findall(r"/(PavingStones\d+)_2K/", src)}
     ph = set(re.findall(r'"ph/(\w+?_[124]k)"', src))
     model = set(re.findall(r'gltf\("(\w+)"\)', src)) | set(re.findall(r'add\("(\w+)", (?:None|\()', src))
-    hdri = set(re.findall(r'"hdri", "(\w+?_[1248]k)\.hdr"', src))
+    hdri = set(re.findall(r'"hdri", "(\w+?_[1248]k)\.hdr"', src)) | set(re.findall(r'=\("(\w+?_8k)", ', src))
     return sorted(acg), sorted(ph), sorted(model), sorted(hdri)
 
 

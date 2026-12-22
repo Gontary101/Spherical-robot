@@ -286,7 +286,51 @@ def mat(name):
         if name not in MATS:
             raise KeyError("material " + name)
         MATS[name](m)
+        if name.startswith(FAR):
+            air(m)
     return m
+
+
+AIR = os.path.join(ASSETS, "derived", "air.exr")            # colour of the sky above the horizon, all round (build_scene.sky)
+SIGHT = 850.0                                               # metres after which 63 % of the light one sees comes from the air (a hazy summer day, stray light in the lens included)
+FAR = ("pl_", "pls_", "window", "roof", "frame_", "shutter_", "trim", "plinth", "ashlar", "brick", "leaf_tree", "bark", "wall_old", "coping", "zinc", "copper", "lawn", "asphalt", "awning", "far_", "pave", "kerbstone", "setts")
+
+
+def air(m):
+    """Aerial perspective without a volume: what the camera sees fades with the distance into the colour of the low sky behind it."""
+    import layout as L
+    t = m.node_tree
+    out = next(n for n in t.nodes if n.type == "OUTPUT_MATERIAL")
+    s = out.inputs[0].links[0].from_socket
+    new, link = t.nodes.new, t.links.new
+    cd, lp, geo, xyz, at, ma, ex, fa, uv, im, em, mx = (new(k) for k in ("ShaderNodeCameraData", "ShaderNodeLightPath", "ShaderNodeNewGeometry", "ShaderNodeSeparateXYZ", "ShaderNodeMath", "ShaderNodeMath", "ShaderNodeMath", "ShaderNodeMath",
+                                                                       "ShaderNodeCombineXYZ", "ShaderNodeTexImage", "ShaderNodeEmission", "ShaderNodeMixShader"))
+    ex.operation, ex.inputs[0].default_value = "POWER", math.exp(-1 / SIGHT)
+    link(cd.outputs["View Distance"], ex.inputs[1])
+    fa.operation, fa.inputs[0].default_value = "SUBTRACT", 1.0
+    link(ex.outputs[0], fa.inputs[1])
+    cam = new("ShaderNodeMath")
+    cam.operation = "MULTIPLY"
+    link(fa.outputs[0], cam.inputs[0])
+    link(lp.outputs["Is Camera Ray"], cam.inputs[1])
+    link(geo.outputs["Incoming"], xyz.inputs[0])             # from the surface to the camera; seen from the camera it is the opposite direction
+    at.operation = "ARCTAN2"
+    link(xyz.outputs[1], at.inputs[0])
+    link(xyz.outputs[0], at.inputs[1])
+    ma.operation = "MULTIPLY_ADD"                            # column of the scan: 0.5 - azimuth / 360 deg, turned with the sun
+    ma.inputs[1].default_value = -1 / (2 * math.pi)
+    ma.inputs[2].default_value = L.SKY_U + math.radians(L.SUN["az"]) / (2 * math.pi) + 0.5
+    link(at.outputs[0], ma.inputs[0])
+    link(ma.outputs[0], uv.inputs[0])
+    uv.inputs[1].default_value = 0.5
+    link(uv.outputs[0], im.inputs[0])
+    im.image, im.extension = image(AIR, True), "REPEAT"
+    link(im.outputs[0], em.inputs[0])
+    link(cam.outputs[0], mx.inputs[0])
+    link(s, mx.inputs[1])
+    link(em.outputs[0], mx.inputs[2])
+    link(mx.outputs[0], out.inputs[0])
+    m.cycles.emission_sampling = "NONE"
 
 
 def tex_files(key):

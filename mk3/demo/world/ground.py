@@ -13,6 +13,53 @@ E3 = np.eye(3)
 
 
 # ------------------------------------------------------------------ materials
+def marks(n, name):
+    """History of the paving (prep.marks): dirt, depth of water (mm), density of chewing gum, rust."""
+    x0, x1, y0, y1 = L.MARKS[name]
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    uv = n.new("ShaderNodeCombineXYZ", {0: n.ramp(p.outputs[0], x0, x1), 1: n.ramp(p.outputs[1], y0, y1)})
+    im = bl.image(os.path.join(DER, f"marks_{name}.png"), True)
+    im.alpha_mode = "CHANNEL_PACKED"
+    t = n.new("ShaderNodeTexImage", {"Vector": uv}, image=im, extension="EXTEND")
+    s = n.new("ShaderNodeSeparateColor", {0: t.outputs[0]})
+    out = n.math("MAXIMUM", n.math("GREATER_THAN", y0 + 0.02, p.outputs[1]), n.math("GREATER_THAN", p.outputs[1], y1 - 0.02))      # beyond the picture: dry, clean
+    keep = n.math("SUBTRACT", 1.0, out)
+    wet = n.math("MULTIPLY_ADD", n.math("SUBTRACT", s.outputs[1], 0.5), 8.0, n.math("MULTIPLY", out, -9.0))
+    return n.math("MULTIPLY", n.math("SUBTRACT", s.outputs[0], 0.5), n.math("MULTIPLY", keep, 2.0)), wet, s.outputs[2], n.math("MULTIPLY", n.math("SUBTRACT", 1.0, t.outputs[1]), keep)
+
+
+def dirty(n, c, d, k=0.80):
+    """d > 0: dirt, d < 0: trodden bright."""
+    c = n.mix(c, n.mix(c, (0.20, 0.175, 0.14), 1.0, "MULTIPLY"), n.math("MULTIPLY", n.math("MAXIMUM", d, 0.0), k, clamp=True))
+    return n.hsv(c, v=n.math("MULTIPLY_ADD", n.math("MINIMUM", d, 0.0), -0.9, 1.0))
+
+
+def gum(n, c, dens):
+    """Trodden chewing gum: flat spots of 15 to 30 mm, most of them long black."""
+    x = n.new("ShaderNodeTexVoronoi", {"Vector": n.new("ShaderNodeVectorMath", {0: n.pos(), 1: (1.0, 1.0, 0.0)}, operation="MULTIPLY").outputs[0], "Scale": 3.4})
+    q = n.new("ShaderNodeSeparateColor", {0: x.outputs["Color"]})
+    size = n.ramp(q.outputs[1], 0.0, 1.0, 0.024, 0.050)
+    edge = n.math("MULTIPLY_ADD", n.noise(55, detail=2), 0.026, n.math("SUBTRACT", x.outputs["Distance"], 0.013))
+    m = n.math("MULTIPLY", n.ramp(n.math("SUBTRACT", edge, size), 0.004, -0.002), n.math("LESS_THAN", q.outputs[0], dens))
+    c = n.mix(c, n.mix((0.040, 0.037, 0.034), (0.27, 0.255, 0.23), n.math("GREATER_THAN", q.outputs[2], 0.72)), n.math("MULTIPLY", m, 0.88))
+    return c, m
+
+
+def water(n, c, r, nn, depth):
+    """depth in mm: a film of water where it is positive, a dark damp rim down to -2 mm."""
+    d = n.math("ADD", depth, n.math("MULTIPLY", n.math("SUBTRACT", n.noise(24, detail=5), 0.5), 1.6))
+    film, damp = n.ramp(d, 0.0, 0.35), n.ramp(d, -1.8, -0.2)
+    c = n.mix(c, n.hsv(c, s=1.15, v=0.46), n.math("MAXIMUM", film, damp))
+    c = n.mix(c, (0.045, 0.040, 0.032), n.math("MULTIPLY", n.ramp(d, 0.3, 3.0), 0.40))
+    r = n.math("MULTIPLY", n.math("MULTIPLY_ADD", damp, -0.35, 1.0), r)
+    r = n.math("MULTIPLY_ADD", film, n.math("SUBTRACT", 0.015, r), r)
+    x = n.new("ShaderNodeMix", data_type="VECTOR")
+    n.put(x.inputs["Factor"], film)
+    n.put(x.inputs[4], nn)
+    n.put(x.inputs[5], n.bump(n.noise(3.0, detail=1), 0.0006, 0.25, n.new("ShaderNodeCombineXYZ", {2: 1.0}).outputs[0]))
+    return c, r, x.outputs[1]
+
+
 def _asphalt(m):
     n = Nodes(m)
     a, c = bl.tex_files("acg/Asphalt031_2K"), bl.tex_files("ph/aerial_asphalt_01_2k")
@@ -36,6 +83,8 @@ def _asphalt(m):
     deep = n.ramp(crack, 0.55, 0.85)
     base = n.mix(base, (0.017, 0.016, 0.016), n.math("MULTIPLY", seal, 0.88))
     base = n.mix(base, (0.010, 0.009, 0.008), n.math("MULTIPLY", deep, 0.92))
+    grit = n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(1.7, detail=8, rough=0.72), 0.3, 0.7, -0.30, 0.30)), 2.15, 2.70)              # sand and dust that the wheels throw to the side
+    base = n.mix(base, n.mul((0.235, 0.205, 0.155, 1.0), n.ramp(fine, 0.3, 0.7, 0.55, 1.15)), n.math("MULTIPLY", grit, 0.55))
     r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
     nn = n.normal(a["normal"], v1, 0.9)
     hgt = n.math("ADD", n.math("MULTIPLY", pm, 0.35), n.math("MULTIPLY", deep, -1.0))
@@ -49,7 +98,7 @@ plain("cast_iron", (0.052, 0.045, 0.040), 0.52, 0.55, noise=0.22, scale=36, bump
 plain("pit", (0.006, 0.005, 0.004), 0.9)
 
 
-def _granite(m, key, tile, val, sat, edge=True, tone=None):
+def _granite(m, key, tile, val, sat, edge=True, tone=None, street=False):
     """Sawn granite, walked on: grime in the hollows, polished edge, dark run-off."""
     n = Nodes(m)
     f = bl.tex_files(key)
@@ -63,12 +112,20 @@ def _granite(m, key, tile, val, sat, edge=True, tone=None):
     c = n.mix(c, (0.050, 0.043, 0.034), g)
     spots = n.ramp(n.noise(46, detail=2), 0.70, 0.74, 0.0, 0.55)
     c = n.mix(c, (0.040, 0.037, 0.034), spots)
+    if street:                                                # splashed foot, black rubber of tyres that rubbed along the face
+        p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+        face = n.math("LESS_THAN", n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[0], -0.6)
+        wet = n.ramp(n.math("ADD", p.outputs[2], n.ramp(n.noise(7, detail=6, rough=0.7), 0.3, 0.7, -0.035, 0.035)), 0.055, -0.015, 0.0, 0.72)
+        c = n.mix(c, n.mix(c, (0.30, 0.255, 0.20), 1.0, "MULTIPLY"), n.math("MULTIPLY", wet, face))
+        q = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", p.outputs[1], 2.4), 1: n.math("MULTIPLY", p.outputs[2], 95.0)}).outputs[0]
+        rub = n.math("MULTIPLY", n.ramp(n.noise(1.0, q, 3, 0.6), 0.56, 0.68), n.ramp(n.noise(0.55, n.new("ShaderNodeCombineXYZ", {0: p.outputs[1]}).outputs[0], 2), 0.50, 0.60))
+        c = n.mix(c, (0.030, 0.029, 0.028), n.math("MULTIPLY", n.math("MULTIPLY", rub, face), n.ramp(n.noise(130, detail=3), 0.35, 0.6, 0.2, 0.75)))
     nn = n.normal(f["normal"], v, 0.35) if "normal" in f else None
     nn = n.bump(n.noise(70, detail=5, rough=0.7), 0.0011, 0.7, nn)
     n.bsdf(c, n.ramp(g, 0.0, 0.6, 0.62, 0.88), 0.0, nn, Specular_IOR_Level=0.4)
 
 
-MATS["kerbstone"] = lambda m: _granite(m, "acg/Granite002B_2K", 0.42, 0.62, 0.7, tone=(1.0, 0.975, 0.93))
+MATS["kerbstone"] = lambda m: _granite(m, "acg/Granite002B_2K", 0.42, 0.62, 0.7, tone=(1.0, 0.975, 0.93), street=True)
 
 
 def _step(m):
@@ -104,7 +161,7 @@ def _step(m):
 MATS["step"] = _step
 
 
-def _slab(key, val, sat, tone, nstr, tintk, warm):
+def _slab(key, val, sat, tone, nstr, tintk, warm, hist):
     def build(m):
         n = Nodes(m)
         f = bl.tex_files(key)
@@ -114,17 +171,22 @@ def _slab(key, val, sat, tone, nstr, tintk, warm):
         c = n.hsv(c, h=n.math("MULTIPLY_ADD", t, 0.006, 0.5), s=sat, v=n.math("ADD", n.math("MULTIPLY_ADD", t, tintk, val), n.ramp(n.noise(0.55, detail=5), 0.3, 0.7, -0.09, 0.09)))
         c = n.mix(c, tone, 1.0, "MULTIPLY")
         c = n.mix(c, n.mix(c, warm, 1.0, "MULTIPLY"), n.ramp(t, -0.2, 1.0))
-        g = n.ramp(n.noise(3.1, detail=8, rough=0.72), 0.50, 0.78, 0.0, 0.42)
+        g = n.ramp(n.noise(3.1, detail=8, rough=0.72), 0.50, 0.78, 0.0, 0.30)
         c = n.mix(c, (0.048, 0.041, 0.032), g)
-        gum = n.ramp(n.noise(19, detail=0), 0.80, 0.81, 0.0, 0.55)
-        c = n.mix(c, (0.055, 0.052, 0.050), gum)
+        d, wet, dens, rust = marks(n, hist)
+        c = dirty(n, c, d, 1.0)
+        c = n.mix(c, n.mix(c, (0.62, 0.27, 0.105), 1.0, "MULTIPLY"), n.math("MULTIPLY", rust, 0.92))
+        c, _ = gum(n, c, n.math("MULTIPLY", dens, 1.6))
         r = n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 1.0)
-        n.bsdf(c, n.math("ADD", r, n.math("MULTIPLY", g, 0.15), clamp=True), 0.0, n.bump(n.noise(120, detail=4, rough=0.7), 0.0006, 0.5, n.normal(f["normal"], v, nstr)), Specular_IOR_Level=0.38)
+        r = n.math("ADD", r, n.math("MULTIPLY", g, 0.15), clamp=True)
+        nn = n.bump(n.noise(120, detail=4, rough=0.7), 0.0006, 0.5, n.normal(f["normal"], v, nstr))
+        c, r, nn = water(n, c, r, nn, wet)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=0.38)
     return build
 
 
-MATS["pave"] = _slab("acg/PavingStones112_2K", 1.05, 0.55, (1.0, 0.955, 0.88), 0.9, 0.16, (1.05, 0.97, 0.86))
-MATS["flag"] = _slab("ph/large_grey_tiles_2k", 1.12, 0.50, (1.0, 0.95, 0.865), 0.9, 0.17, (1.07, 0.96, 0.82))
+MATS["pave"] = _slab("acg/PavingStones112_2K", 1.05, 0.55, (1.0, 0.955, 0.88), 0.9, 0.16, (1.05, 0.97, 0.86), "pave")
+MATS["flag"] = _slab("ph/large_grey_tiles_2k", 1.12, 0.50, (1.0, 0.95, 0.865), 0.9, 0.17, (1.07, 0.96, 0.82), "square")
 
 
 def _setts(m):
@@ -133,14 +195,52 @@ def _setts(m):
     v = n.uv(1.0)
     c = n.hsv(n.img(f["color"], v), s=0.85, v=n.math("ADD", n.math("MULTIPLY_ADD", n.attr("tint"), 0.12, 0.92), n.ramp(n.noise(0.7, detail=5), 0.3, 0.7, -0.12, 0.10)))
     c = n.mix(c, (0.05, 0.043, 0.033), n.ramp(n.noise(3.3, detail=7, rough=0.7), 0.50, 0.78, 0.0, 0.45))
-    n.bsdf(c, n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 0.95), 0.0, n.normal(f["normal"], v, 1.0), Specular_IOR_Level=0.45)
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    gut = n.math("LESS_THAN", p.outputs[0], L.X_KERB)
+    joint = n.ramp(n.img(f["disp"], v, True), 0.60, 0.47)     # sand and moss in the joints
+    c = n.mix(c, n.mix((0.30, 0.255, 0.18), (0.055, 0.085, 0.022), n.ramp(n.noise(0.9, detail=4), 0.44, 0.60)), n.math("MULTIPLY", joint, n.ramp(n.noise(2.6, detail=5), 0.35, 0.62, 0.15, 0.85)))
+    silt = n.math("MULTIPLY", n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(4.0, detail=7, rough=0.7), 0.3, 0.7, -0.09, 0.09)), L.GUT_X + 0.10, L.X_KERB - 0.02), gut)
+    c = n.mix(c, (0.155, 0.128, 0.090), n.math("MULTIPLY", silt, 0.72))
+    # the gutter has no fall along the street: after rain a few millimetres stand in its flat part against the kerb, up to the gully
+    lev = n.math("ADD", n.ramp(n.noise(0.42, n.new("ShaderNodeCombineXYZ", {0: p.outputs[1]}).outputs[0], 2), 0.38, 0.60, -24.0, -17.6), n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", p.outputs[1], L.GULLY["y"] - 3.2)), -0.45))
+    wet = n.math("SUBTRACT", n.math("MULTIPLY_ADD", n.math("SUBTRACT", 1.0, gut), -30.0, lev), n.math("MULTIPLY", p.outputs[2], 1000.0))
+    r = n.ramp(n.img(f["rough"], v, True), 0.0, 1.0, 0.25, 0.95)
+    c, r, nn = water(n, c, r, n.normal(f["normal"], v, 1.0), wet)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=0.45)
 
 
 MATS["setts"] = _setts
-pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12)
-pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.60, sat=0.45, macro=0.12)
+
+
+def _joint(n, k, vec):
+    """Filling of the joints: grey sand, here and there moss, black where it is shaded."""
+    q = n.noise(0.75, detail=6, rough=0.62)
+    c = n.mix(k["color"], n.mul((0.33, 0.285, 0.21, 1.0), n.ramp(n.noise(160, detail=3), 0.3, 0.7, 0.6, 1.1)), n.ramp(q, 0.50, 0.40, 0.0, 0.75))
+    k["color"] = n.mix(c, n.mix((0.030, 0.052, 0.012), (0.090, 0.135, 0.030), n.noise(60, detail=3)), n.ramp(q, 0.55, 0.62, 0.0, 0.90))
+
+
+pbr("bed", "acg/Ground037_2K", 1.3, val=0.42, sat=0.75, macro=0.12, extra=_joint)
+pbr("bed_dry", "acg/Ground037_2K", 1.1, val=0.60, sat=0.45, macro=0.12, extra=_joint)
 pbr("ramp", "ph/brushed_concrete_2k", 2.2, val=1.35, sat=0.5, macro=0.10, nstr=1.2, dirt=0.45)
-pbr("wall_old", "ph/large_sandstone_blocks_01_2k", 2.1, val=0.92, sat=0.70, macro=0.08, nstr=1.0)
+
+
+def _wall_old(m):
+    """Retaining walls of old sandstone: water comes down from the joints of the coping, moss and splashes at the foot, each block its own tone."""
+    n = Nodes(m)
+    f = bl.tex_files("ph/large_sandstone_blocks_01_2k")
+    v = n.uv(1.75)
+    c = n.hsv(n.img(f["color"], v), s=0.62, v=n.ramp(n.noise(0.7, detail=5), 0.3, 0.7, 0.80, 1.08))
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    run = n.math("ADD", p.outputs[0], p.outputs[1])
+    s = n.noise(1.0, n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", run, 5.0), 1: n.math("MULTIPLY", p.outputs[2], 0.45)}).outputs[0], 6, 0.65)
+    c = n.mix(c, n.mix(c, (0.26, 0.24, 0.205), 1.0, "MULTIPLY"), n.math("MULTIPLY", n.ramp(s, 0.48, 0.78, 0.0, 0.60), n.ramp(n.noise(0.6, detail=2), 0.40, 0.62)))
+    q = n.noise(2.2, detail=7, rough=0.68)
+    foot = n.ramp(n.math("ADD", p.outputs[2], n.ramp(q, 0.3, 0.7, -0.20, 0.20)), L.Z1 + 0.02, L.Z1 + 0.42, 0.85, 0.0)
+    c = n.mix(c, n.mix(n.mix(c, (0.28, 0.24, 0.19), 1.0, "MULTIPLY"), (0.050, 0.068, 0.020), n.ramp(q, 0.52, 0.64, 0.0, 0.7)), foot)
+    n.bsdf(c, 0.9, 0.0, n.normal(f["normal"], v, 1.1), Specular_IOR_Level=0.25)
+
+
+MATS["wall_old"] = _wall_old
 pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=0.10, dirt=0.35, tone=(1.0, 0.97, 0.90))
 plain("inox", (0.60, 0.60, 0.59), 0.27, 1.0, noise=0.035, scale=9)
 
@@ -452,11 +552,40 @@ def ramp(coll):
 
 
 # ------------------------------------------------------------------ walls, rails
+def wrap(p, k, x0, x1, y0, y1):
+    """Texture coordinates of masonry: courses at the same height everywhere, blocks that run on round the corners of a wall and across the
+    joints between two walls in one plane. k = (axis, side) of the face."""
+    p = np.asarray(p, float)
+    x, y = p[..., 0], p[..., 1]
+    u = {(0, -1): -y, (0, 1): -y0 + (x1 - x0) + (y - y0), (1, -1): -y0 + (x - x0), (1, 1): -y1 - (x - x0)}[k]
+    return np.stack([u, p[..., 2]], -1)
+
+
+def masonry(b, x0, x1, y0, y1, z0, z1, mat, r=0.006):
+    """Upright wall whose edges are worn round (r)."""
+    box = (x0, x1, y0, y1)
+    F = {(0, -1): [(x0, y1 - r), (x0, y0 + r)], (1, -1): [(x0 + r, y0), (x1 - r, y0)], (0, 1): [(x1, y0 + r), (x1, y1 - r)], (1, 1): [(x1 - r, y1), (x0 + r, y1)]}
+    N = {(0, -1): (-1, 0, 0), (0, 1): (1, 0, 0), (1, -1): (0, -1, 0), (1, 1): (0, 1, 0)}
+    K = list(F)
+    for i, k in enumerate(K):
+        (a, c), (d, e) = F[k]
+        P = np.array([(a, c, z0), (d, e, z0), (d, e, z1), (a, c, z1)])
+        b.quad(P, mat, wrap(P, k, *box), uvoff=False)
+        q = K[(i + 1) % 4]
+        g, h = F[q][0]
+        P = np.array([(d, e, z0), (g, h, z0), (g, h, z1), (d, e, z1)])
+        U = wrap(P, k, *box)
+        n0, n1 = np.array(N[k], float), np.array(N[q], float)
+        b.raw(P, np.array([[0, 1, 2, 3]]), mat, U, np.array([n0, n1, n1, n0]), 0.0, uvoff=False)
+    P = np.array([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
+    b.quad(P, mat, P[:, :2], uvoff=False)
+
+
 def walls(coll):
     for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
         b = MB(sum(map(ord, n)))
         g = L.WALL_IN
-        b.abox(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, z0 + 0.0 if x0 < 9.6 and n != "rampwall3" and n != "rampwall5" else z0, z1 - L.COPING, "wall_old", r=0.004)
+        masonry(b, x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, z0, z1 - L.COPING, "wall_old")
         along = 1 if y1 - y0 > x1 - x0 else 0
         a, c = (y0, y1) if along else (x0, x1)
         k = max(1, int(round((c - a) / 1.15)))
@@ -474,13 +603,15 @@ def walls(coll):
         h = L.COPING
         a = math.atan(k)
         zc = lambda x: z0 + (x - x0) * k                      # noqa: E731
+        box = (x0 + g, x1 - g, y0 + g, y1 - g)
         poly = [(x0 + g, L.Z1 - 0.05), (x1 - g, L.Z1 - 0.05), (x1 - g, z1 - h), (xs, z1 - h), (x0 + g, zc(x0 + g) - h)]
         for y, sg in ((y0 + g, -1), (y1 - g, 1)):
             V = np.array([(p[0], y, p[1]) for p in poly])
             F = [np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4]] if sg < 0 else [[2, 1, 0], [3, 2, 0], [4, 3, 0]])]
-            b.raw(V, F, "wall_old", V[:, [0, 2]], np.tile([0, sg, 0], (5, 1)))
-        b.quad([(x0 + g, y0 + g, L.Z1 - 0.05), (x0 + g, y0 + g, zc(x0 + g) - h), (x0 + g, y1 - g, zc(x0 + g) - h), (x0 + g, y1 - g, L.Z1 - 0.05)], "wall_old")
-        b.quad([(x1 - g, y1 - g, L.Z1 - 0.05), (x1 - g, y1 - g, z1 - h), (x1 - g, y0 + g, z1 - h), (x1 - g, y0 + g, L.Z1 - 0.05)], "wall_old")
+            b.raw(V, F, "wall_old", wrap(V, (1, sg), *box), np.tile([0, sg, 0], (5, 1)), uvoff=False)
+        for xx, sg, zt in ((x0 + g, -1, zc(x0 + g) - h), (x1 - g, 1, z1 - h)):
+            V = np.array([(xx, y1 - g, L.Z1 - 0.05), (xx, y0 + g, L.Z1 - 0.05), (xx, y0 + g, zt), (xx, y1 - g, zt)])[::1 if sg < 0 else -1]
+            b.quad(V, "wall_old", wrap(V, (0, sg), *box), uvoff=False)
         # coping: two sloping stones and a level one
         ln = (xs - x0) / math.cos(a)
         for i in range(2):

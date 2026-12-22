@@ -139,8 +139,9 @@ def side_plate():
     s = s.fuse(*[cyl(7.5, (*pxz(272.0, 180 - a)[:1], YP, pxz(272.0, 180 - a)[1]), (pxz(272.0, 180 - a)[0], YO, pxz(272.0, 180 - a)[1])).intersect(cyl(R_RIM[1], (0, 50, 0), (0, 70, 0))) for a in PAN_SCREWS])
     w = []
     for m in (1, -1):
-        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), win([(108, -71), (108, -55), (128, -55), (138, -71)], 5, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
+        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
     w += [win([(164, -84), (178, -76), (242, -63), (252, -80), (232, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-242, -63), (-253, -80), (-245, -106)], 6)]
+    w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
@@ -286,11 +287,14 @@ def strips(first, y):
     return compound([q for s in f for q in s.Solids()])
 
 
+H_LUG = 9.2                            # lugs of the pack with its floor: an M5 x 18 with washer ends 0.8 past the press nut, 1.2 before the arm's tube
+
+
 def packs(k):
     y0, yt = YO, 143.3
     ol = lambda o, l=False: pack_outline(o, l)
     k.both("pack_floor", prism(ol(0, True), y0, y0 + T_G10), "LR", render="nylon_light", rho="gfrp")
-    c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + 10)).cut(prism(ol(1.6), y0 + 1, yt - 3.0), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - 2.0, yt + 1))
+    c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 3.0), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - 2.0, yt + 1))
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
     c = c.cut(*[cyl(3.3, (q[-1][0] - 2 * n[0], q[-1][1], q[-1][2] - 2 * n[1]), (q[-1][0] + n[0], q[-1][1], q[-1][2] + n[1])) for q, _ in lead_paths()])
     k.both("pack_frame", solid(c.clean()), "LR", render="nylon", rho="pa12")
@@ -314,7 +318,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=18, tool_len=130, step="B6 packs")
+            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=17, tool_len=130, step="B6 packs")      # M5 x 18: the kernel counts from under the washer
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer

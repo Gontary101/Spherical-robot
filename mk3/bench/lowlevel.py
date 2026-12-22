@@ -437,7 +437,7 @@ def one(j):
     try:
         r = f(*a, **kw)
     except Exception as e:                                     # one crash must not hide the other rows
-        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0, 0, 0], loads=[0, 0, 0, 0], load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, loads=[0, 0, 0, 0], load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
     show(r)
     return r
 

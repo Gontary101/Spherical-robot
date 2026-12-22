@@ -21,6 +21,7 @@ import weigh as WG
 
 LEAD = 0.30                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
 Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
+HOVER = 0.015                              # m the front tip is held above the ground while the robot turns
 
 
 def FLAT(x, y):
@@ -72,7 +73,7 @@ class LowLevel:
         """Slope of the wheels' path now (rad), for the estimator."""
         return self._alpha
 
-    _alpha = 0.0
+    _alpha, turning = 0.0, 0.0
 
     def _enter(self, mode, s):
         self.mode = mode
@@ -152,11 +153,15 @@ class LowLevel:
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp, r.coast = push, self.ride.out
         self._alpha = slope
-        if abs(r.w) > 0.08 and abs(r.v) < 0.15 or r.v < -0.05:  # (faster: the tip stays down, a brake may need it any time)
-            r.hover = dr.q_hover
+        # (0.4 s longer than needed: small corrections of the heading must not make the tip hop)
+        self.turning = 0.4 if abs(r.w) > 0.12 or abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
+        if self.turning or r.v < -0.05:
+            r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
-            r.hover, r.n0 = dr.q_hover, 2.0
-        if abs(r.w) > 0.08:                                    # the front tip's wheels do not roll sideways: no more load than needed
+            r.hover, r.n0 = HOVER, 2.0
+        if r.hover is not None:                                # (over what lies there, if that is more than the slope)
+            r.hover += max(foot.under[0] - W.tip_xz(s["qF"], True)[0] * math.tan(slope) - 0.006, 0.0)
+        if self.turning:                                       # the front tip's wheels do not roll sideways: no more load than needed
             r.n0 = 2.0
         return self.wbc.step(s, r, dt)
 

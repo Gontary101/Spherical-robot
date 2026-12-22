@@ -12,6 +12,7 @@ pbr("cardboard", "acg/Cardboard002_1K", 0.6, val=0.78, sat=0.72, macro=0.05, tin
 pbr("cardboard_worn", "acg/Cardboard004_1K", 0.7, val=0.70, sat=0.66, macro=0.06, spec=0.3)
 plain("tape", (0.42, 0.27, 0.12), 0.28, noise=0.08, scale=60, Coat_Weight=0.3)
 plain("label", (0.78, 0.77, 0.73), 0.55, noise=0.05, scale=40)
+plain("paper", (0.74, 0.73, 0.69), 0.8, noise=0.05, scale=40)
 plain("ink", (0.02, 0.02, 0.022), 0.5)
 plain("cone_orange", (0.80, 0.115, 0.018), 0.48, noise=0.10, scale=14, bump=0.0006, bscale=260, wear=(0.23, 0.08, 0.04))
 plain("cone_white", (0.72, 0.71, 0.68), 0.35, noise=0.12, scale=18, wear=(0.36, 0.33, 0.30))
@@ -72,8 +73,84 @@ def crate():
     return _norm(bl.gltf("plastic_crate_02")["plastic_crate_02"], (1, 0))
 
 
+BALL_R = 0.10994                                            # as the physics (shapes.json)
+
+
+def _faces32():
+    """Unit normals of a truncated icosahedron: 12 pentagons, 20 hexagons, and their distances from the middle (edge = 1)."""
+    g = (1 + 5 ** 0.5) / 2
+    P = unit(np.array([q for a in (-1, 1) for b in (-g, g) for q in ((0, a, b), (a, b, 0), (b, 0, a))], float))
+    H = [unit(P[i] + P[j] + P[k]) for i in range(12) for j in range(i) for k in range(j) if min(P[i] @ P[j], P[j] @ P[k], P[i] @ P[k]) > 0.4]
+    return np.vstack([P, H]), np.array([2.32744] * 12 + [2.26728] * 20)
+
+
+def _football(m):
+    """Old ball: white and black panels of coated leather, cracked and scuffed, grey from asphalt and green from grass; stitched seams, valve."""
+    n = bl.Nodes(m)
+    p = n.objpos()
+    seam, along, black, tone = (n.attr(k) for k in ("seam", "along", "black", "panel"))
+    N = lambda sc, d=4, r=0.6: n.noise(sc, p, d, r)                                                      # noqa: E731
+    grain = n.new("ShaderNodeTexVoronoi", {"Vector": p, "Scale": 620.0}).outputs[0]
+    c = n.mix((0.60, 0.575, 0.515), (0.022, 0.021, 0.021), n.math("GREATER_THAN", black, 0.5))
+    c = n.hsv(c, v=n.math("MULTIPLY_ADD", tone, 0.10, 1.0))
+    worn = n.math("MULTIPLY", n.ramp(N(42, 9, 0.72), 0.52, 0.66), n.ramp(N(11, 3), 0.42, 0.62))           # coating rubbed off, fabric below
+    c = n.mix(c, (0.30, 0.265, 0.215), n.math("MULTIPLY", worn, 0.85))
+    sq = n.new("ShaderNodeMapping", {"Vector": p, "Rotation": (0.4, 0.9, 0.2), "Scale": (14.0, 150.0, 60.0)}).outputs[0]
+    sq2 = n.new("ShaderNodeMapping", {"Vector": p, "Rotation": (1.4, 0.2, 1.1), "Scale": (190.0, 16.0, 70.0)}).outputs[0]
+    scr = n.math("MAXIMUM", n.ramp(n.noise(1.0, sq, 2), 0.66, 0.72), n.ramp(n.noise(1.0, sq2, 2), 0.67, 0.73))
+    scr = n.math("MULTIPLY", scr, n.ramp(N(16, 2), 0.45, 0.60))                                          # scratches from asphalt
+    c = n.mix(c, n.mix((0.10, 0.095, 0.088), (0.26, 0.245, 0.22), n.math("GREATER_THAN", black, 0.5)), n.math("MULTIPLY", scr, 0.75))
+    dirt = n.ramp(N(9, 8, 0.7), 0.46, 0.76)
+    c = n.mix(c, (0.150, 0.118, 0.078), n.math("MULTIPLY", dirt, 0.62))
+    c = n.mix(c, (0.105, 0.125, 0.040), n.math("MULTIPLY", n.ramp(N(7, 6, 0.65), 0.60, 0.74), 0.55))
+    rim = n.ramp(seam, 0.0055, 0.0010)                       # dirt stays beside the seams, black in them
+    c = n.mix(c, (0.075, 0.058, 0.040), n.math("MULTIPLY", rim, n.ramp(N(30, 4), 0.3, 0.7, 0.45, 0.85)))
+    c = n.mix(c, (0.012, 0.010, 0.008), n.ramp(seam, 0.0012, 0.0004))
+    st = n.math("MULTIPLY", n.ramp(n.math("SINE", n.math("MULTIPLY", along, 2 * math.pi / 0.0052)), 0.45, 0.75), n.math("MULTIPLY", n.ramp(seam, 0.0010, 0.0014), n.ramp(seam, 0.0030, 0.0025)))
+    vd = n.new("ShaderNodeVectorMath", {0: p, 1: tuple(float(q) for q in np.array([0, 0, BALL_R]) + _faces32()[0][25] * BALL_R)}, operation="DISTANCE").outputs["Value"]
+    c = n.mix(c, (0.030, 0.028, 0.026), n.math("MULTIPLY", n.ramp(vd, 0.0056, 0.0050), 0.9))
+    c = n.mix(c, (0.002, 0.002, 0.002), n.ramp(vd, 0.0013, 0.0009))
+    h = n.math("ADD", n.math("MULTIPLY", grain, 0.10), n.math("MULTIPLY", st, -0.55))
+    h = n.math("ADD", h, n.math("ADD", n.math("MULTIPLY", N(170, 5, 0.65), 0.22), n.math("MULTIPLY", n.math("MAXIMUM", worn, scr), -0.12)))
+    h = n.math("ADD", h, n.math("ADD", n.math("MULTIPLY", n.ramp(vd, 0.0058, 0.0050), -0.35), n.math("MULTIPLY", n.ramp(vd, 0.0013, 0.0009), -1.2)))
+    r = n.ramp(n.math("MAXIMUM", n.math("MAXIMUM", worn, scr), n.math("MULTIPLY", dirt, 0.8)), 0.0, 1.0, 0.40, 0.85)
+    n.bsdf(c, r, 0.0, n.bump(h, 0.0011, 0.8), Specular_IOR_Level=0.45)
+
+
+bl.MATS["football"] = _football
+
+
 def ball():
-    return _norm(bl.gltf("dirty_football")["dirty_football"], (1, 0))
+    """32 panels, bulged between the seams; 2 mm mesh so that the seams are real grooves. Radius as in the physics."""
+    import bmesh
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=7, radius=1.0)
+    me = bpy.data.meshes.new("ball")
+    bm.to_mesh(me)
+    bm.free()
+    d, _ = bl.arrays(me)
+    d = unit(d.astype(float))
+    F, h = _faces32()
+    q = d @ F.T / h
+    o = np.argsort(-q, axis=1)[:, :2]
+    i, j = o[:, 0], o[:, 1]
+    k = np.arange(len(d))
+    g = np.linalg.norm(F[i] / h[i, None] - F[j] / h[j, None], axis=1)
+    dist = (q[k, i] - q[k, j]) / g * BALL_R                    # distance from the nearest seam, on the surface
+    al = np.einsum("ij,ij->i", d, unit(np.cross(F[np.minimum(i, j)], F[np.maximum(i, j)]))) * BALL_R
+    r = np.random.default_rng(3)
+    rad = BALL_R + 0.0005 - 0.0019 * np.exp(-(dist / 0.0019) ** 2) - 0.0007 * np.exp(-(dist / 0.0070) ** 2)
+    low = sum(0.00022 * np.sin(d @ (r.normal(0, 1, 3) * 3.1) + r.uniform(0, 6.28)) for _ in range(4))       # not perfectly round any more
+    v = d * (rad + low)[:, None]
+    v[:, 2] += -v[:, 2].min()
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    tone = r.normal(0, 1, 32)
+    for n, a in (("seam", dist), ("along", al), ("black", (i < 12).astype(float)), ("panel", tone[i])):
+        me.attributes.new(n, "FLOAT", "POINT").data.foreach_set("value", a.astype(np.float32))
+    me.polygons.foreach_set("use_smooth", np.ones(len(me.polygons), bool))
+    me.materials.append(bl.mat("football"))
+    me.update()
+    return bpy.data.objects.new("ball", me)
 
 
 def board():
@@ -175,6 +252,19 @@ def cone():
     P += [(r1 + 0.001, z1 - 0.004, "cone_orange"), (r1 - 0.002, z1, "cone_orange"), (r1 - 0.007, z1 - 0.002, "cone_orange"), (r1 - 0.006, z1 - 0.06, "ink"), (0.0001, z1 - 0.06, "ink")]
     b.rev(P, "cone_orange", 40)
     return b.obj("cone", bpy.context.scene.collection)
+
+
+def _receipt(m):
+    n = bl.Nodes(m)
+    s = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+    row = n.math("GREATER_THAN", n.math("SINE", n.math("MULTIPLY", s.outputs[1], 2 * math.pi / 0.0042)), 0.1)
+    w = n.new("ShaderNodeTexWhiteNoise", {0: n.new("ShaderNodeCombineXYZ", {0: n.math("FLOOR", n.math("DIVIDE", s.outputs[0], 0.0019)), 1: n.math("FLOOR", n.math("DIVIDE", s.outputs[1], 0.0042))}).outputs[0]}).outputs[0]
+    ink = n.math("MULTIPLY", n.math("MULTIPLY", row, n.math("GREATER_THAN", w, 0.42)), n.math("LESS_THAN", n.math("ABSOLUTE", s.outputs[0]), 0.024))
+    c = n.mix((0.70, 0.69, 0.65), (0.22, 0.22, 0.25), n.math("MULTIPLY", ink, 0.7))
+    n.bsdf(n.mix(c, (0.20, 0.17, 0.12), n.ramp(n.noise(25, detail=6), 0.50, 0.75, 0.0, 0.6)), 0.75)
+
+
+bl.MATS["receipt"] = _receipt
 
 
 def bin_():

@@ -8,7 +8,10 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 
 | asset | page | licence |
 |---|---|---|
+| kloofendal_38d_partly_cloudy_puresky_4k | <https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky> | CC0 1.0 |
+| rotes_rathaus_8k | <https://polyhaven.com/a/rotes_rathaus> | CC0 1.0 |
 | san_giuseppe_bridge_2k | <https://polyhaven.com/a/san_giuseppe_bridge> | CC0 1.0 |
+| ulmer_muenster_8k | <https://polyhaven.com/a/ulmer_muenster> | CC0 1.0 |
 
 ## Surfaces (Poly Haven)
 
@@ -19,6 +22,7 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | clay_roof_tiles_02_2k | <https://polyhaven.com/a/clay_roof_tiles_02> | CC0 1.0 |
 | large_grey_tiles_2k | <https://polyhaven.com/a/large_grey_tiles> | CC0 1.0 |
 | large_sandstone_blocks_01_2k | <https://polyhaven.com/a/large_sandstone_blocks_01> | CC0 1.0 |
+| oak_veneer_01_2k | <https://polyhaven.com/a/oak_veneer_01> | CC0 1.0 |
 | painted_plaster_wall_2k | <https://polyhaven.com/a/painted_plaster_wall> | CC0 1.0 |
 | plastered_wall_03_2k | <https://polyhaven.com/a/plastered_wall_03> | CC0 1.0 |
 | plastered_wall_2k | <https://polyhaven.com/a/plastered_wall> | CC0 1.0 |
@@ -46,11 +50,13 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | LeafSet027_2K | <https://ambientcg.com/a/LeafSet027> | CC0 1.0 |
 | LeafSet028_2K | <https://ambientcg.com/a/LeafSet028> | CC0 1.0 |
 | LeafSet030_2K | <https://ambientcg.com/a/LeafSet030> | CC0 1.0 |
+| Leaking008_2K | <https://ambientcg.com/a/Leaking008> | CC0 1.0 |
 | ManholeCover011_2K | <https://ambientcg.com/a/ManholeCover011> | CC0 1.0 |
 | PaintedPlaster017_2K | <https://ambientcg.com/a/PaintedPlaster017> | CC0 1.0 |
 | PavingStones070_2K | <https://ambientcg.com/a/PavingStones070> | CC0 1.0 |
 | PavingStones112_2K | <https://ambientcg.com/a/PavingStones112> | CC0 1.0 |
 | Planks012_1K | <https://ambientcg.com/a/Planks012> | CC0 1.0 |
+| Plaster007_2K | <https://ambientcg.com/a/Plaster007> | CC0 1.0 |
 | Rust007_2K | <https://ambientcg.com/a/Rust007> | CC0 1.0 |
 | Terrazzo005_2K | <https://ambientcg.com/a/Terrazzo005> | CC0 1.0 |
 | Wood049_1K | <https://ambientcg.com/a/Wood049> | CC0 1.0 |
@@ -64,7 +70,6 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | covered_car | <https://polyhaven.com/a/covered_car> | CC0 1.0 |
 | croissant | <https://polyhaven.com/a/croissant> | CC0 1.0 |
 | desk_lamp_arm_01 | <https://polyhaven.com/a/desk_lamp_arm_01> | CC0 1.0 |
-| dirty_football | <https://polyhaven.com/a/dirty_football> | CC0 1.0 |
 | drill_press_01 | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
 | fern_02 | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
 | grass_medium_02 | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |

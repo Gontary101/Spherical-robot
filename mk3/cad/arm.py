@@ -40,7 +40,7 @@ FAR = {1: "plate_R", -1: "plate_L"}
 NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
 
-TAP10 = {8.5: "M10, tapped after bonding, through tube and hub in one go"}
+TAP10 = {8.5: "M10, tapped through tube and hub in one go, after they are joined"}
 PLUG_FIT = "plug 0.2 mm smaller than the inside of the real tube (24 x 14 nominal): 0.1 mm of epoxy all round"
 SPEC = {
     "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, tap=TAP10, fit="3 x 6 H7 dowel holes, journal seat 15 H7; " + PLUG_FIT),
@@ -291,7 +291,7 @@ def build():
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
             add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")
             add(dp, W(cyl(4.0, (d, DET_Y, -detent_offset()), (d, I.PL_OUT - 0.1, -detent_offset()))), "base", key="arm_detent_pin", render="steel", rho="steel")
-            K += [(pg, hb, "thread M10, tapped after bonding"), (pg, tb, "thread M10, tapped after bonding"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
+            K += [(pg, hb, "thread M10, tapped through tube and hub in one go"), (pg, tb, "thread M10, tapped through tube and hub in one go"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
             cut[near].append(P[-1].shape.copy())
         # ---- tip
         sh = f"tip_shaft_{s}"

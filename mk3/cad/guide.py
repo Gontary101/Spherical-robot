@@ -346,7 +346,8 @@ def main(mods):
         f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque screwdriver 0.2 to 2 N m, torque wrench 2 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings"
         + "".join(f"; {t}" for t in sorted({str(p.spec["tool"]) for p in P if p.spec.get("tool")})) + ".",
         "<b>Torques</b> are those of the screw's grade (nut factor 0.2) in metal. Where the head bears on a plastic part they are lower, so that it is pressed with 30 MPa at most; "
-        "plastic creeps, so these screws need thread locker (medium strength, on the metal thread only: it attacks polycarbonate). Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
+        "plastic creeps, so these screws need thread locker (medium strength, on the metal thread only: it attacks polycarbonate). "
+        "<b>Tighten every screw that clamps plastic once more after a week,</b> then look at them at every service. Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
     for n, u in enumerate(pages, 2):

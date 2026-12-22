@@ -273,7 +273,7 @@ class Ref:
         self.boost = False                # climbing: use all the friction there may be
         self.coast = False                # going over sideways: the tips stand beside the crown that carries and would lever the robot over
         self.damp = 0.0                   # force with which both tips slow a crown that comes down (N each)
-        self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
+        self.hover = None                 # height (m) at which the front tip is held above the ground whenever it has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
 
 
@@ -379,9 +379,10 @@ class WBC:
         lift = list(r.lift)
         if r.hover is not None and lift[0] is None:
             need = m_want + R * M * (at + G * sa)                      # > 0: the rear tip and the wheels do it alone
-            self.hovering = need > (-9.0 if self.hovering else -3.0)
+            spin = 1.0 * min(abs(s["w"]), 6.0)                         # (turning fast it hangs askew rather than scraping)
+            self.hovering = need > (-9.0 if self.hovering else -3.0) - spin
             if self.hovering:
-                lift[0] = r.hover
+                lift[0] = _q_above(s["qF"], th, r.alpha, r.hover, True)
         else:
             self.hovering = False
         if not r.climbing:                                     # no push or brake that needs a tip which is not down yet: the body would go over
@@ -495,9 +496,21 @@ class WBC:
                 q0 = q if self.q_air[k] is None else self.q_air[k]
                 self.q_air[k] = q0 + clamp(lift[k] - q0, -p.v_swing * dt, p.v_swing * dt)
                 rate = r.dq[k] if r.climbing else (self.q_air[k] - q0) / dt
-                tt = clamp(140.0 * (self.q_air[k] - q) + 9.0 * (rate - qd), -90, 90) + grav
+                lim = 20.0 if k == 0 and self.hovering else 90.0          # (hovering low it may touch something: it must not lean on it)
+                tt = clamp(140.0 * (self.q_air[k] - q) + 9.0 * (rate - qd), -lim, lim) + grav
             tau[2 + k] = clamp(tt, -120, 120)
         return np.array(tau)
+
+
+def _q_above(q, th, alpha, h, front):
+    """Arm angle (from q, two Newton steps) that holds a tip h above the ground, however the body leans."""
+    c, sn, t = math.cos(th), math.sin(th), math.tan(alpha)
+    for _ in range(2):
+        (x, z), (jx, jz) = tip_xz(q, front), tip_jac(q, front)
+        e = -sn * x + c * z - (-R + TR) / math.cos(alpha) - h - t * (c * x + sn * z)
+        J = -sn * jx + c * jz - t * (c * jx + sn * jz)
+        q = clamp(q - clamp(e / min(J, -0.1), -0.3, 0.3), 2.0, QMAX)
+    return q
 
 
 def _turn(tip, th, alpha):
@@ -537,7 +550,6 @@ class Drive:
         self.yaw = s["yaw"] if s else None
         self.anchor, self.roll = None, 0.0
         self.slope = -s["pitch"] / 0.85 if s and min(s["qF"], s["qR"]) > 2.6 else 0.0
-        self.q_hover = q_for_height(-R + TR + 0.018)
 
     def grip(self):
         """Friction-limited acceleration, with what the front tip takes off the wheels when it carries the brake moment."""

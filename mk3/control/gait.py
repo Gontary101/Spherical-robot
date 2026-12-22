@@ -308,9 +308,9 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
     for i in range(i1, i0 - d, -d):
         last = i == i1
         n = i + d
-        for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 30 mm
+        for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 50 mm
             UP[j] = LB[i, j]
-            for m in range(1, 4):
+            for m in range(1, 6):
                 if UP[j] >= 0 and 0 <= i + m * d < N and abs(LB[i + m * d, j] - UP[j]) > 1:
                     UP[j] = -1
         for k in range(KN):

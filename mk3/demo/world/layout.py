@@ -37,7 +37,8 @@ X_DRAIN = (19.45, 19.60)                                    # channel in front o
 X_THR = 19.60                                               # threshold stones to the building
 Y_S, Y_N = -12.5, 13.0                                      # south edge, north edge of the square
 CORRIDOR = (-3.6, 5.0)                                      # y range where every stone is its own collision box
-SUN = dict(el=28.6, az=math.degrees(math.atan2(-0.77, -0.64)))    # direction the light comes from (azimuth from +x)
+SUN = dict(el=37.8, az=math.degrees(math.atan2(-0.77, -0.64)))    # direction the light comes from (azimuth from +x)
+SKY_U = 0.599                                               # where the sun stands in the sky picture (share of its width)
 
 X_WEST, X_NSIDE = -6.5, 8.6                                 # building line across the street; front of the north block on the street
 X_OPP = -4.2                                                # kerb across the street
@@ -319,6 +320,8 @@ def ground(x, y):
 
 
 # ------------------------------------------------------------------ fixed things
+MARKS = dict(pave=(4.0, 9.5, -13.0, 13.0), square=(9.5, 20.0, -12.5, 13.0))          # x0, x1, y0, y1; history of the paving, prep.marks -> ground.marks
+POOLS = ((12.68, 0.98, 1.15, -2.6), (13.50, -3.05, 0.55, -3.0), (19.30, 4.55, 0.70, -2.7), (5.35, -3.90, 0.95, -2.4), (7.15, 1.70, 0.60, -2.3))          # low places of the paving: x, y, reach, water level (mm against the nominal height)
 PLANTERS = ((5.6, -5.2), (5.8, 7.2), (11.7, -5.9), (17.6, -5.2), (17.8, 1.6))
 PLANTER = dict(half=0.45, h=0.55, t=0.006)
 BOLLARDS = tuple((X_KERB + 0.55, y) for y in (-9.6, -8.0, -6.4, -4.8, -3.2, -1.6, 1.6, 3.2, 4.8, 6.4, 8.0, 9.6))

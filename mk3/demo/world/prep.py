@@ -157,6 +157,8 @@ def street(d=0.008, seed=7):
         walk((x0, y), 0.0 + r.normal(0, 0.1), int(6.9 / 0.02), 0.018, seal, 0.22)
     for i in range(13):
         walk((r.uniform(x0, x1), r.uniform(y0, y1)), r.uniform(0, 6.3), int(r.uniform(40, 170)), 0.0026, crack, 0.55, 0.012)
+    for y in (7.05, 7.83):                                   # a trench across the road, filled and sealed along both edges
+        walk((x0, y), 0.0, int(6.9 / 0.02), 0.030, seal, 0.05)
     walk((0.55, -1.9), 1.2, 210, 0.003, crack, 0.6, 0.012)
     walk((2.05, 0.3), 1.9, 150, 0.003, crack, 0.6, 0.012)
     stain = np.zeros((H, W), np.float32)
@@ -168,6 +170,12 @@ def street(d=0.008, seed=7):
     for x in (-3.0, -1.55, 0.05, 1.75):                        # polished wheel tracks are lighter, the middle of the lane collects oil
         stain -= 0.20 * np.exp(-((X[None] - x) / 0.24) ** 2)
     stain += 0.16 * np.exp(-((X[None] - 0.9) / 0.22) ** 2)
+    m = nd.gaussian_filter(r.normal(0, 1, stain.shape), 6) * 15
+    stain += 0.30 * ((Y > 7.05) & (Y < 7.83))[:, None]        # the filling is younger and darker
+    for cx, cy, R, a0, a1, s in ((14.0, -5.5, 15.35, 2.75, 3.55, 0.42), (14.0, -5.5, 13.85, 2.80, 3.50, 0.36), (-14.0, 3.0, 15.2, -0.42, 0.05, 0.30), (-14.0, 3.0, 13.7, -0.38, 0.02, 0.26)):          # tyre marks: someone braked, someone pulled out of the bay
+        q, h = np.hypot(X[None] - cx, Y[:, None] - cy) - R, np.arctan2(Y[:, None] - cy, X[None] - cx)
+        h = np.where((h < 0) & (a0 > 1), h + 2 * np.pi, h)
+        stain += s * np.exp(-np.abs(q / 0.085) ** 6) * np.clip(np.minimum(h - a0, a1 - h) / 0.12, 0, 1) * np.clip(0.85 + 0.35 * m, 0.2, 1.2)
     g = np.clip(0.9 * seal, 0, 1)
     im = np.stack([paint, np.where(crack > 0.05, 0.5 + 0.5 * crack, 0.45 * g), np.clip(0.4 + 0.6 * stain, 0, 1)], 2)
     Image.fromarray((im[::-1] * 255).astype(np.uint8)).save(f"{OUT}/street.png")
@@ -201,7 +209,7 @@ def hdr(name):
 
 
 LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
-FAR = dict(ulm=("ulmer_muenster_8k", 0.662, 0.895, 21.0), trees_a=("rotes_rathaus_8k", 0.995, 1.195, 21.0), trees_b=("rotes_rathaus_8k", 0.375, 0.628, 21.0))       # scan, columns, top (degrees)
+FAR = dict(ulm=("ulmer_muenster_8k", 0.662, 0.815, 27.0), trees_a=("rotes_rathaus_8k", 0.995, 1.195, 30.0), trees_b=("rotes_rathaus_8k", 0.375, 0.628, 30.0))       # scan, columns, top (degrees)
 
 
 def far():
@@ -215,14 +223,16 @@ def far():
         lum = q @ LUM
         smooth = nd.gaussian_gradient_magnitude(np.log(lum + 1e-3), 1.2)
         blue = q[..., 2] / (q[..., 0] + 1e-4)
-        ref = np.median(lum[:40], 0)
-        ref = nd.gaussian_filter1d(ref, 60)
-        cand = (lum > 0.42 * ref[None]) & (blue > 0.86) & ((smooth < 0.16) | (lum > 0.75 * ref[None]))
+        m = (blue > 0.86) & (smooth < 0.05)                       # certainly sky: smooth, not green or red; its brightness, column by column
+        m[len(m) // 2:] = False
+        g = np.where(m, lum, 0.0)
+        ref = nd.gaussian_filter1d((g ** 4).sum(0), 90) / (nd.gaussian_filter1d((g ** 3).sum(0), 90) + 1e-9)
+        cand = (lum > 0.55 * ref[None]) & (blue > 0.86) & ((smooth < 0.10) | (lum > 0.75 * ref[None]))
         lab, _ = nd.label(cand)
         ids = np.unique(lab[0])
         sky = np.isin(lab, ids[ids > 0])
         size = nd.sum(cand, lab, np.arange(lab.max() + 1))
-        sky |= cand & (size[lab] < 4000) & (size[lab] > 6) & (lum > 0.6 * ref[None]) & (np.arange(len(lum))[:, None] < 0.80 * len(lum))     # holes between leaves
+        sky |= cand & (size[lab] < 4000) & (size[lab] > 6) & (lum > 0.7 * ref[None]) & (np.arange(len(lum))[:, None] < 0.80 * len(lum))     # holes between leaves
         a = nd.gaussian_filter((~sky).astype(np.float32), 0.8)
         s = float(np.median(lum[sky]))
         c = np.sqrt(np.clip(q / s / 1.6, 0, 1))
@@ -235,13 +245,187 @@ def far():
         print("far", n, im.size, "sky %.2f" % s)
 
 
+# ------------------------------------------------------------------ history of the paving
+
+
+def marks():
+    """R dirt (0.5 = none, more = dark, less = trodden or washed clean), G depth of water in mm / 8 + 0.5 (true height of the stones against
+    the water level in the lowest places), B density of chewing gum, A rust running off the steel planters."""
+    import layout as T
+    for name, (x0, x1, y0, y1) in T.MARKS.items():
+        d = 0.01
+        X, Y = np.meshgrid(np.arange(x0 + d / 2, x1, d), np.arange(y0 + d / 2, y1, d), indexing="ij")
+        r = np.random.default_rng(len(name))
+        cloud = lambda s: (lambda g: (g - g.mean()) / g.std())(nd.gaussian_filter(r.normal(0, 1, X.shape), s / d))         # noqa: E731
+        big, mid, small = cloud(0.45), cloud(0.12), cloud(0.03)
+        dirt, gum, rust = 0.10 * big + 0.07 * mid, np.full(X.shape, 0.10), np.zeros(X.shape)
+
+        def seg(a, b, c, e):                                  # distance from a segment
+            t = np.clip(((X - a) * (c - a) + (Y - b) * (e - b)) / ((c - a) ** 2 + (e - b) ** 2 + 1e-9), 0, 1)
+            return np.hypot(X - a - t * (c - a), Y - b - t * (e - b))
+        rag = np.clip(1 + 0.30 * mid + 0.18 * small, 0.45, 2.2)   # ragged edges
+        line = lambda q, w, s: s * np.exp(-np.abs(q * rag / w) ** 1.6)                                    # noqa: E731
+        S = T.STAIR_Y
+        for a, b, c, e, w, s in ((9.46, -13, 9.46, S[0] - 0.2, 0.16, 0.55), (9.46, S[1] + 0.2, 9.46, 2.5, 0.16, 0.55), (9.46, 4.9, 9.46, 13, 0.16, 0.55), (7.97, S[0], 7.97, S[1], 0.09, 0.50), (7.97, 2.6, 7.97, 4.8, 0.10, 0.45), (4.0, -13, 4.0, 13, 0.10, 0.22),
+                                 (9.80, -12.4, 9.80, -3.4, 0.14, 0.50), (9.80, 4.9, 9.80, 13, 0.14, 0.50), (9.9, 2.44, 14.4, 2.44, 0.12, 0.5), (9.9, 4.96, 14.4, 4.96, 0.12, 0.5), (19.4, -12.5, 19.4, 13, 0.14, 0.40), (9.6, 12.95, 20, 12.95, 0.2, 0.5), (9.6, -12.45, 20, -12.45, 0.2, 0.5)):
+            dirt += line(seg(a, b, c, e), w, s)
+        for W, w, s in (([(4.0, -0.6), (7.0, -1.0), (8.0, -1.2)], 0.42, -0.15), ([(4.55, -13), (4.5, 13)], 0.40, -0.12), ([(6.9, -13), (6.9, 13)], 0.45, -0.10), ([(9.6, -1.3), (12.0, -1.0), (15.0, -1.6), (19.6, -1.2)], 0.55, -0.18),
+                        ([(18.3, -12), (18.4, 12)], 0.40, -0.10), ([(14.6, 3.7), (16.8, 1.0), (18.8, -1.0)], 0.40, -0.14)):
+            for p, q in zip(W[:-1], W[1:]):                   # where people walk the stone is bright
+                dirt += line(seg(*p, *q), w, s)
+        for x, y in T.PLANTERS:
+            q = np.maximum(np.abs(X - x), np.abs(Y - y)) - T.PLANTER["half"]
+            run = np.clip(1 + 0.9 * mid, 0, 2.2)
+            rust += np.where(q > -0.03, np.exp(-np.maximum(q, 0) / (0.035 * run + 0.006)), 0) * np.clip(0.85 + 0.35 * small, 0, 1)
+            rust += 0.35 * np.exp(-np.maximum(q, 0) / 0.20) * np.clip(mid - 0.6, 0, 1.4)
+            dirt += 0.22 * np.exp(-np.maximum(q, 0) / 0.5) * np.clip(0.6 + 0.5 * big, 0, 1.5)
+        for x, y in T.LAMPS + T.BOLLARDS:
+            dirt += 0.5 * np.exp(-np.hypot(X - x, Y - y) * rag / 0.15)
+        for n, k, x, y, *_ in T.THINGS:
+            if not (x0 < x < x1 and y0 < y < y1):
+                continue
+            q = np.hypot(X - x, Y - y)
+            if k == "bin":                                    # what drips when it is emptied
+                dirt += 0.75 * np.exp(-(q * rag / 0.42) ** 2) + 0.35 * np.exp(-seg(x, y, x - 0.9, y + 0.3) * rag / 0.07)
+                gum += 0.35 * np.exp(-(q / 1.2) ** 2)
+            elif k == "bench":
+                gum += 0.75 * np.exp(-(q / 1.1) ** 2)
+                dirt += 0.20 * np.exp(-(q * rag / 0.8) ** 2)
+            elif k in ("table", "chair"):
+                for _ in range(3 if k == "table" else 1):       # coffee, fat, a dropped scoop of ice
+                    a, w = r.normal(0, 0.45, 2), r.uniform(0.02, 0.07)
+                    dirt += r.uniform(0.2, 0.7) * np.exp(-(np.hypot(X - x - a[0], Y - y - a[1]) * rag / w) ** 4)
+        gum += 0.55 * np.exp(-(np.hypot(X - 19.2, (Y + 1.2) * 0.6) / 1.3) ** 2) + 0.30 * np.exp(-(np.hypot(X - 7.6, Y + 1.3) / 1.2) ** 2)
+        for _ in range(int((x1 - x0) * (y1 - y0) * 0.9)):       # old spots without a history
+            a, b, w = r.uniform(x0, x1), r.uniform(y0, y1), r.choice([0.012, 0.025, 0.05, 0.14, 0.25], p=[0.42, 0.28, 0.18, 0.08, 0.04])
+            i, j, m = int((a - x0) / d), int((b - y0) / d), int(w * 2.6 / d) + 2
+            q = (slice(max(0, i - m), i + m), slice(max(0, j - m), j + m))
+            dirt[q] += r.uniform(-0.12, 0.55) * np.exp(-(np.hypot(X[q] - a, Y[q] - b) * rag[q] / w) ** (4 if w < 0.1 else 2))
+        for _ in range(4):                                    # trails of drops
+            a, b, h = r.uniform(x0 + 1, x1 - 1), r.uniform(y0 + 2, y1 - 2), r.uniform(0, 6.28)
+            for _k in range(int(r.integers(12, 40))):
+                h += r.normal(0, 0.12)
+                a, b = a + 0.17 * np.cos(h) * r.uniform(0.6, 1.6), b + 0.17 * np.sin(h) * r.uniform(0.6, 1.6)
+                i, j = int((a - x0) / d), int((b - y0) / d)
+                if 6 < i < X.shape[0] - 6 and 6 < j < X.shape[1] - 6:
+                    q = (slice(i - 5, i + 6), slice(j - 5, j + 6))
+                    dirt[q] += 0.5 * np.exp(-(np.hypot(X[q] - a, Y[q] - b) / r.uniform(0.008, 0.02)) ** 4)
+        for cx, cy, R, h0, h1, s in (((6.4, 14.0, 9.2, 4.05, 4.75, 0.24), (6.4, 14.0, 10.75, 4.05, 4.75, 0.24)) if name == "pave" else ((15.5, 9.0, 3.4, 2.2, 4.4, 0.22), (15.5, 9.0, 4.9, 2.2, 4.4, 0.22), (13.0, -11.5, 2.3, 0.6, 2.4, 0.20))):
+            q, h = np.hypot(X - cx, Y - cy) - R, np.arctan2(Y - cy, X - cx) % (2 * np.pi)                     # a van has turned here
+            dirt += s * np.exp(-np.abs(q / 0.075) ** 6) * np.clip(0.8 + 0.5 * mid, 0, 1.3) * np.clip(np.minimum(h - h0, h1 - h) / 0.25, 0, 1)
+        z = (T.ground(X, Y) - (T.Z1 if name == "pave" else T.Z2)) * 1e3
+        wet = np.full(X.shape, -9.0)
+        for px, py, R, lev in T.POOLS:
+            q = np.hypot(X - px, (Y - py) * 1.25) / R
+            wet = np.where(q < 1.4, np.maximum(wet, lev + 0.15 * mid - z - 9.0 * np.clip(q - 0.62 + 0.20 * big + 0.10 * mid + 0.03 * small, 0, 1)), wet)
+        if (wet > 0).any():
+            print("  water: %.2f m2, deepest %.1f mm" % ((wet > 0).sum() * d * d, wet.max()))
+            assert wet.max() < 3.2
+        dirt += 0.30 * np.exp(-((wet + 0.8) / 0.5) ** 2)          # a tide mark where it dries
+        im = np.stack([0.5 + 0.5 * dirt, wet / 8 + 0.5, gum, 1 - 0.95 * np.clip(rust, 0, 1)], -1)
+        Image.fromarray((np.clip(im, 0, 1).transpose(1, 0, 2)[::-1] * 255 + 0.5).astype(np.uint8), "RGBA").save(f"{OUT}/marks_{name}.png")
+        print("marks", name, im.shape)
+
+
+# ------------------------------------------------------------------ spines of the books in the lobby
+TITLES = """Der lange Weg zum Meer|Stadt am Fluss|Garten im Winter|Das stille Haus|Wolkenkunde|Kleine Geschichte des Brotes|Unter alten Linden|Die Brückenbauer|Holz und Handwerk|Sommer ohne Regen|Alpenpflanzen|Der Uhrmacher|
+Licht und Schatten|Vögel im Auwald|Das zweite Ufer|Nachtzug|Grundlagen der Statik|Steine lesen|Die Kartenzeichnerin|Im Schilf|Bergwerke im Harz|Leise Töne|Zwölf Briefe|Pilze sicher bestimmen|Der blaue Koffer|Wege durch das Moor|
+Mathematik für alle|Eis und Feuer der Erde|Das Salz der Küste|Kochen mit Kräutern|Am Rand der Karte|Werkzeuge|Die Ruhe danach|Sternbilder|Eine Kindheit im Dorf|Papier|Der Garten meiner Tante|Landschaft lesen|Fahrräder reparieren|Hinter dem Deich|
+Kleine Tiere, große Reisen|Architektur der Bahnhöfe|Glas|Der letzte Fährmann|Rosen und Hecken|Wind|Die Glockengießer|Kaffee: ein Weltgetränk|Atlas der Flüsse|Die Schreibmaschine|Ein Jahr im Wald|Maschinenkunde II|Theorie der Farben|Die Insel im Nebel|
+Alte Apfelsorten|Der Mann am Fenster|Tausend Treppen|Physik des Alltags|Tonstudio|Das Haus der Schwestern|Gedichte|Reise nach Osten|Wörter und Wege|Moose und Flechten|Seekarten|Die Stille der Berge""".replace("\n", "").split("|")
+
+
+def books(n=230, seed=5):
+    """A strip chart of spines, 2 px per mm: cloth, card and foil jackets, invented titles, shelf marks of the library. books.json: places."""
+    from PIL import ImageDraw, ImageFont
+    import matplotlib.colors as mc
+    r = np.random.default_rng(seed)
+    K, H, W = 2, 620, 4096
+    fonts = os.path.join(A, "..", "..", "..", "..", "render", "fonts")
+    F = lambda f, z: ImageFont.truetype(os.path.join(fonts, f"Poppins-{f}.ttf"), int(z))                  # noqa: E731
+    sheet, x, y, meta = Image.new("RGB", (W, 4 * H), (90, 85, 78)), 2, 0, []
+    base = [(0.02, 0.62, 0.42), (0.0, 0.70, 0.30), (0.60, 0.55, 0.30), (0.58, 0.35, 0.45), (0.10, 0.30, 0.82), (0.11, 0.15, 0.90), (0.12, 0.05, 0.93), (0.33, 0.45, 0.28), (0.40, 0.30, 0.38), (0.07, 0.65, 0.62), (0.13, 0.70, 0.80), (0.0, 0.0, 0.10), (0.0, 0.0, 0.16), (0.50, 0.40, 0.42), (0.95, 0.45, 0.48), (0.08, 0.50, 0.32)]
+    for i in range(n):
+        t, h = int(np.clip(r.lognormal(3.18, 0.36), 9, 58)), int(np.clip(r.normal(226, 26), 172, 288))          # mm
+        w, ht = t * K, h * K
+        if x + w + 4 > W:
+            x, y = 2, y + H
+            if y + H > sheet.size[1]:
+                break
+        c = np.array(base[int(r.integers(len(base)))]) + r.normal(0, (0.012, 0.07, 0.05))
+        c = np.array(mc.hsv_to_rgb(np.clip(c, 0, 1)))
+        dark = c @ (0.3, 0.6, 0.1) < 0.5
+        ink = np.array([0.93, 0.90, 0.80]) if dark else np.array([0.10, 0.09, 0.09])
+        if r.random() < 0.18:
+            ink = np.array(mc.hsv_to_rgb((r.choice([0.12, 0.0, 0.6]), 0.65, 0.80 if dark else 0.45)))
+        col = lambda q: tuple(int(255 * v) for v in np.clip(q, 0, 1))                                     # noqa: E731
+        im = Image.new("RGB", (ht, w), col(c))                  # drawn lying, title from top to bottom
+        d = ImageDraw.Draw(im)
+        kind = int(r.integers(6))
+        if kind == 1:                                         # another colour at the head or as a band
+            q = np.array(mc.hsv_to_rgb((r.random(), 0.30, 0.72)))
+            d.rectangle((0, 0, int(ht * r.uniform(0.10, 0.28)), w), fill=col(q))
+        elif kind == 2:
+            for q in (0.05, 0.065, 0.90, 0.915):
+                d.line((ht * q, 0, ht * q, w), fill=col(ink), width=2)
+        elif kind == 3:
+            a0 = int(ht * r.uniform(0.18, 0.3))
+            d.rectangle((a0, 0, a0 + int(ht * r.uniform(0.25, 0.42)), w), fill=col(c * 0.55 if not dark else c * 1.5 + 0.08))
+        s = TITLES[int(r.integers(len(TITLES)))]
+        z = min(w * r.uniform(0.50, 0.70), 46)
+        f = F(str(r.choice(["Bold", "SemiBold", "Medium", "Regular", "Light"])), z)
+        while d.textlength(s, font=f) > ht * 0.64 and z > 7:
+            z *= 0.92
+            f = F("Medium", z)
+        a0 = ht * r.choice([0.09, 0.14, 0.24])
+        if r.random() < 0.25:
+            s = s.upper()
+            while d.textlength(s, font=f) > ht * 0.64 and z > 7:
+                z *= 0.92
+                f = F("Medium", z)
+        d.text((a0, w * 0.5), s, font=f, fill=col(ink), anchor="lm")
+        if w > 34 and r.random() < 0.6:                       # mark of a publisher that does not exist
+            u = ht * 0.80
+            m = w * 0.16
+            (d.ellipse if r.random() < 0.5 else d.rectangle)((u - m, w / 2 - m, u + m, w / 2 + m), outline=col(ink), width=2)
+        if r.random() < 0.72:                                 # shelf mark on a white label near the foot
+            u = ht - int(r.uniform(44, 58)) * K // 2 - 16
+            d.rectangle((u - 22, 1, u + 26, w - 2), fill=(226, 223, 210))
+            g = Image.new("RGB", (w - 3, 46), (226, 223, 210))
+            q = ImageDraw.Draw(g)
+            for k, v in enumerate((str(r.choice(["Kb", "Gn", "Ro", "Te", "Na", "Ge", "Ku", "Ma"])), str(int(r.integers(10, 990))))):
+                q.text((g.size[0] / 2, 12 + 21 * k), v, font=F("SemiBold", min(17, max(8, w * 0.42))), fill=(35, 32, 30), anchor="mm")
+            im.paste(g.rotate(90, expand=True), (int(u) - 21, 2))
+        a = np.asarray(im).astype(np.float32) / 255
+        v = np.linspace(-1, 1, w)[:, None, None]
+        edge = np.minimum(np.arange(ht), ht - 1 - np.arange(ht))[None, :, None]
+        wear = nd.gaussian_filter(r.normal(0, 1, (w, ht)), 1.6)[..., None] * 3.2
+        rub = np.clip(np.exp(-edge / 5.0) * (0.9 + 0.5 * wear) + 0.6 * np.clip(np.abs(v) - 0.90, 0, 1) * 10 * np.clip(wear + 0.2, 0, 1), 0, 0.8) * r.uniform(0.2, 1.0)
+        a = a * (1 - rub) + rub * (0.55 * a + 0.45 * np.array([0.80, 0.76, 0.68]))
+        fade = r.uniform(0, 0.30)
+        a = a * (1 - fade) + fade * (a.mean(-1, keepdims=True) * 0.6 + 0.32)       # bleached by the light
+        a = a * (1 + 0.05 * wear * 0.6)
+        if r.random() < 0.35:                                 # creases of a paperback that was read
+            for q in r.uniform(-0.6, 0.6, int(r.integers(1, 5))):
+                a += 0.16 * np.exp(-((v - q) / 0.05) ** 2) * np.clip(nd.gaussian_filter1d(r.normal(0, 1, ht), 9)[None, :, None] * 6 + 0.4, 0, 1)
+        im = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8)).rotate(-90, expand=True)          # head up
+        sheet.paste(im, (x, y + H - ht))
+        k = np.clip(c * (1 - fade) + fade * 0.55, 0, 1)
+        meta.append([x / W, (x + w) / W, 1 - (y + H) / sheet.size[1], 1 - (y + H - ht) / sheet.size[1], t / 1000, h / 1000, bool(r.random() < 0.55)])
+        del k
+        x += w + 4
+    sheet.save(f"{OUT}/books.png")
+    json.dump(meta, open(f"{OUT}/books.json", "w"))
+    print("books", len(meta), sheet.size)
+
+
 # ------------------------------------------------------------------ main
 def leafset():
     L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014")}
     json.dump(L, open(f"{OUT}/leaves.json", "w"), separators=(",", ":"))
 
 
-STEPS = dict(leaves=leafset, setts=setts, street=street, far=far)
+STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:

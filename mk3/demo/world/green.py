@@ -9,6 +9,7 @@ import numpy as np
 import bl
 import layout as L
 from bl import MATS, MB, Nodes, pbr, plain, unit
+from ground import masonry
 
 _L = None
 
@@ -20,20 +21,27 @@ def outlines(name):
     return [np.array(p) for p in _L[name]["polys"]]
 
 
-def _leafmat(key, hue, sat, val, trans=0.38, rough=0.5, spec=0.35, vary=0.05):
+def _leafmat(key, hue, sat, val, trans=0.50, rough=0.62, spec=0.25, vary=0.05, turn=None):
+    """Leaf: matt, a little shiny on the upper side only, paler below; about as much light goes through as comes back, yellower.
+    `tint` is the shade of the single leaf; beyond 1.0 it has begun to turn (turn = its colour then)."""
     def build(m):
         n = Nodes(m)
         f = bl.tex_files(key)
         t = n.attr("tint")
-        c = n.hsv(n.img(f["color"], n.uv(1.0)), h=n.math("MULTIPLY_ADD", t, vary, hue), s=sat, v=n.math("MULTIPLY_ADD", t, 0.16, val))
-        a = n.bsdf(c, rough, 0.0, None, False, Specular_IOR_Level=spec)
-        b = n.new("ShaderNodeBsdfTranslucent", {"Color": n.hsv(c, s=1.15, v=1.25)})
+        tex = n.img(f["color"], n.uv(1.0))
+        c = n.hsv(tex, h=n.math("MULTIPLY_ADD", t, vary, hue), s=n.math("MULTIPLY_ADD", t, 0.06, sat), v=n.math("MULTIPLY_ADD", t, 0.20, val))
+        if turn:
+            c = n.mix(c, n.mix(n.hsv(tex, s=0.0, v=1.9), turn, 1.0, "MULTIPLY"), n.ramp(t, 0.95, 1.35, 0.0, 0.85))
+        back = n.new("ShaderNodeNewGeometry").outputs["Backfacing"]
+        top = n.mix(c, n.hsv(c, s=0.72, v=1.22), back)
+        a = n.bsdf(top, n.ramp(back, 0.0, 1.0, rough, 0.85), 0.0, None, False, Specular_IOR_Level=spec)
+        b = n.new("ShaderNodeBsdfTranslucent", {"Color": n.hsv(c, h=0.488, s=1.12, v=1.65)})
         n.surface(n.new("ShaderNodeMixShader", {0: trans, 1: a, 2: b}))
     return build
 
 
-MATS["leaf_tree"] = _leafmat("acg/LeafSet024_2K", 0.487, 0.95, 0.62)
-MATS["leaf_tree2"] = _leafmat("acg/LeafSet014_2K", 0.478, 0.82, 0.60)
+MATS["leaf_tree"] = _leafmat("acg/LeafSet024_2K", 0.490, 0.86, 0.58, turn=(0.62, 0.42, 0.07))
+MATS["leaf_tree2"] = _leafmat("acg/LeafSet014_2K", 0.492, 0.80, 0.44, turn=(0.60, 0.40, 0.08))
 pbr("bark", "acg/Bark012_2K", 0.7, val=0.85, sat=0.7, macro=0.08, nstr=1.2)
 pbr("corten", "acg/Rust007_2K", 1.3, val=0.62, sat=0.85, macro=0.12, nstr=0.4, rough=(0.45, 1.0), metal=0.0, spec=0.3)
 pbr("soil", "acg/Ground037_2K", 0.8, val=0.30, sat=0.6, macro=0.10, nstr=1.4)
@@ -62,7 +70,7 @@ def blades(name, ns=5):
     return out, np.array(F)[:, ::-1]
 
 
-def leaves(b, P, D, size, mat, name, r, droop=0.35):
+def leaves(b, P, D, size, mat, name, r, droop=0.35, shade=0.0):
     """Leaves at the points P growing in direction D: blades turn to the light, folded along the midrib, curved."""
     B, F = blades(name)
     n = len(P)
@@ -71,10 +79,10 @@ def leaves(b, P, D, size, mat, name, r, droop=0.35):
     d = unit(D + r.normal(0, 0.35, (n, 3)) + np.array([0, 0, -droop]))
     s = unit(np.cross(d, up))
     nn = np.cross(s, d)
-    sz = size * r.uniform(0.65, 1.15, n)
+    sz = size * np.clip(r.lognormal(-0.10, 0.28, n), 0.42, 1.45)
     fold = r.uniform(0.15, 0.55, n)
     curl = r.uniform(-0.05, 0.35, n)
-    tint = np.clip(r.normal(0, 0.5, n), -1.2, 1.4)
+    tint = np.clip(r.normal(0, 0.42, n) + shade, -1.3, 1.5)
     for k, (x, y, uv) in enumerate(B):
         m = np.flatnonzero(kind == k)
         X, Y = x[None], y[None]
@@ -85,7 +93,7 @@ def leaves(b, P, D, size, mat, name, r, droop=0.35):
         b.raw(V.reshape(-1, 3), f, mat, np.tile(uv, (len(m), 1)), N.reshape(-1, 3), np.repeat(tint[m], len(x)), uvoff=False)
 
 
-def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8, twigs=9, per=15, leaf=0.082, mat="leaf_tree", src="LeafSet024", seg=10):
+def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8, twigs=9, per=19, leaf=0.062, mat="leaf_tree", src="LeafSet024", seg=10):
     """Stem, limbs, branches, twigs. Every branch starts on its parent and bends to the light; the crown is an egg."""
     r = np.random.default_rng(seed)
     b = MB(seed)
@@ -110,15 +118,16 @@ def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8,
             q = q + e * ln / n
             Q.append(q)
         return np.array(Q), e
-    TP, TD = [], []
+    TP, TD, TS = [], [], []
     g = 2.39996
+    lump = [(r.normal(0, 1.0, 3) * (1.7 / crown), float(r.uniform(0, 6.28))) for _ in range(5)]            # thin and dense parts of the crown
     for i in range(limbs):
         t = stem * 0.96 + (top * 0.90 - stem * 0.96) * (i + 0.3) / limbs
         p = at(t)
         a = i * g + r.uniform(-0.3, 0.3)
         el = 0.25 + 0.75 * (i / limbs)
         z_end = t + 0.35 * reach(t)
-        ln = max(0.25, reach(min(z_end, top * 0.97)) * r.uniform(0.78, 1.0)) / math.cos(min(el, 1.0)) ** 0.5
+        ln = max(0.25, reach(min(z_end, top * 0.97)) * (r.uniform(0.80, 1.12) if r.random() < 0.75 else r.uniform(0.50, 0.75))) / math.cos(min(el, 1.0)) ** 0.5
         ra = np.interp(t, zs, rad) * 0.55
         Q, _ = branch(p, np.array([math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)]), ln, ra, 0.10, 0.04)
         b.tube(Q, np.linspace(ra, ra * 0.30, len(Q)), "bark", 8, caps=False)
@@ -132,11 +141,14 @@ def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8,
             r2 = max(0.0022, ra * 0.42 * (1 - 0.55 * s))
             Q2, _ = branch(p2, d2, l2, r2, 0.16, 0.05)
             b.tube(Q2, np.linspace(r2, r2 * 0.4, len(Q2)), "bark", 5, caps=False)
-            for h in range(twigs):
-                s2 = (h + r.uniform(0.3, 1.0)) / twigs
+            thin = sum(math.sin(float(w @ Q2[-1]) + c) for w, c in lump) / 2.2
+            some = twigs if thin > -0.35 else max(1, int(twigs * (1.0 + 0.9 * (thin + 0.35))))
+            tone = float(r.normal(0, 0.30))
+            for h in range(some):
+                s2 = (h + r.uniform(0.3, 1.0)) / some
                 p3 = np.array([np.interp(s2 * (len(Q2) - 1), np.arange(len(Q2)), Q2[:, c]) for c in range(3)])
                 d3 = unit(unit(Q2[-1] - Q2[0]) * 0.6 + r.normal(0, 0.7, 3) + np.array([0, 0, 0.12]))
-                l3 = l2 * r.uniform(0.30, 0.60)
+                l3 = l2 * r.uniform(0.38, 0.80)
                 r3 = max(0.0012, r2 * 0.4)
                 e3 = p3 + d3 * l3 + np.array([0, 0, -0.10 * l3])
                 b.tube([p3, (p3 + e3) / 2 + np.array([0, 0, 0.03 * l3]), e3], [r3, r3 * 0.8, r3 * 0.5], "bark", 3, caps=False)
@@ -144,10 +156,11 @@ def tree(name, seed, stem=2.15, top=4.3, crown=1.25, r0=0.052, limbs=13, subs=8,
                 q = p3 + (e3 - p3) * u[:, None]
                 sd = unit(np.cross(d3, (0, 0, 1.0)))
                 TP.append(q)
+                TS.append(np.full(per, tone + float(r.normal(0, 0.15))))
                 TD.append(d3 * 0.5 + sd * np.where(np.arange(per) % 2, 1, -1)[:, None] * 0.8)
     P, D = np.concatenate(TP), np.concatenate(TD)
-    keep = P[:, 2] > stem * 0.93
-    leaves(b, P[keep], D[keep], leaf, mat, src, r)
+    keep = (P[:, 2] > stem * 0.93) & (r.random(len(P)) > 0.10)
+    leaves(b, P[keep], D[keep], leaf, mat, src, r, shade=np.concatenate(TS)[keep])
     return b.mesh(name)
 
 
@@ -212,10 +225,10 @@ def park(coll):
         e = min(y1 - 0.002, y + 1.2)
         b.abox(x1 - 0.30, x1, y + 0.002, e - 0.002, 0.89, 0.95, "coping", r=0.006, tint=float(b.r.uniform(-1, 1)))
         y, i = e, i + 1
-    b.abox(x1 - 0.285, x1 - 0.015, -47, y1 - 0.002, 0.0, 0.8895, "wall_old", r=0.004)
+    masonry(b, x1 - 0.285, x1 - 0.015, -47, y1 - 0.002, 0.0, 0.8895, "wall_old")
     b.obj("park_wall", coll)
-    big = [tree("tree_big_a", 21, stem=2.6, top=8.6, crown=3.0, r0=0.16, limbs=16, subs=12, twigs=11, per=15, leaf=0.18, mat="leaf_tree2", src="LeafSet014", seg=12),
-           tree("tree_big_b", 22, stem=2.3, top=7.4, crown=2.7, r0=0.14, limbs=15, subs=12, twigs=11, per=15, leaf=0.17, mat="leaf_tree", src="LeafSet024", seg=12)]
+    big = [tree("tree_big_a", 21, stem=2.6, top=8.6, crown=3.0, r0=0.16, limbs=17, subs=13, twigs=12, per=22, leaf=0.105, mat="leaf_tree2", src="LeafSet014", seg=12),
+           tree("tree_big_b", 22, stem=2.3, top=7.4, crown=2.7, r0=0.14, limbs=16, subs=13, twigs=12, per=22, leaf=0.100, mat="leaf_tree", src="LeafSet024", seg=12)]
     r = np.random.default_rng(33)
     spots = [(-10.6, -9.0), (-11.5, -16.5), (-9.9, -24.0), (-11.0, -32.0), (-10.2, -40.5), (-17.5, -8.0), (-18.5, -15.0), (-17.0, -23.0), (-18.0, -31.0), (-17.5, -39.0), (-25.0, -11.0), (-25.5, -19.0), (-24.5, -27.5), (-25.0, -36.0)]
     for i, (x, y) in enumerate(spots):

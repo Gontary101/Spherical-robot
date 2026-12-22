@@ -1,11 +1,13 @@
 """
 Proof of the service jobs: with the robot complete, undo only the screws named here and slide the named pieces out.
 
-    python mk3/cad/service.py            # table and mk3/out/service.json; exits non-zero if a job is not possible as written
+    python mk3/cad/service.py [words]    # table and mk3/out/service.json (only jobs whose name holds one of the words); exits non-zero if a job is not possible as written
 
 Same rules as sequence.py: a key must reach every screw (here with KEY mm of straight shank, so that the hand stays outside the robot), nothing
 that is still in place may be touched, and no remaining screw may hold the piece. Jobs start from the complete robot; the steps of a job
-build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws. The tip jobs are done with the arms unfolded (POSED).
+build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws. The jobs on the arms are done with the arms unfolded (POSED).
+A bond may only be undone where the job says how (fifth entry of a step). BENCH: a job on a piece that has left the robot; it starts with that piece alone.
+NOTES: what the proof does not see (cables, heat) and what one has to know to put it back.
 """
 import importlib
 import json
@@ -28,7 +30,20 @@ _hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d)_L|(edge|rim
 _hub = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring)_L|hub_L\d+"
 _open = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_)]
 _wheel_off = _open + [("hemisphere", r"(disc|hub)_L\d", _hemi, Y_)]                                   # hub, shaft and snout stay on the plate
-# job: [(piece, screws to undo, parts that leave together, direction or None = any axis)]; regular expressions on part names
+_other = [(p, j and j.replace("_L", "_R"), q.replace("_L", "_R"), neg(d)) for p, j, q, d in _wheel_off]
+_unit = lambda t: rf"arm_(hub|tube|tip|ring|act|detent_plunger)_{t}\d?|(tip|skate|omni)_\w+_{t}\d?"
+
+
+def _arm(t, near, d, drawer):
+    """Arm t between the plates; `near` is the wheel on the side of its trunnion, d the way out"""
+    off, y = (_wheel_off, _other) if near == "L" else (_other, _wheel_off), Y_ if near == "L" else neg(Y_)
+    return [(f"{side} wheel: {q[0]}", *q[1:]) for side, w in zip(("near", "far"), off) for q in w] + [
+        ("battery plug, lifted out of its cradle", None, f"sbs_(body|pack)_{'R' if near == 'L' else 'L'}", neg(y)), ("drawer", None, f"UNIT:{drawer} drawer", d), ("belt panel", rf"panel_screw_{t}\d", f"UNIT:belt panel {t}", d), ("journal", f"arm_journal_screw_{t}", f"arm_journal_{t}", y),
+        ("arm with its actuator and ring", rf"arm_act_screw_{t}\d", _unit(t), d), ("only if it is worn: trunnion bearing", None, f"arm_trunnion_{t}", y, PRESS)]
+
+
+PRESS = "medium-strength retaining compound (e.g. Loctite 641: 12 MPa on steel): press out, up to 21 kN for each bearing 35 x 16, 6 kN for the trunnion's; a complete spare arm avoids it"
+# job: [(piece, screws to undo, parts that leave together, direction or None = any axis[, how a bond is undone])]; regular expressions on part names
 JOBS = {
     "wheel off": _wheel_off,
     "wheel off with its hub, for the drive actuator": _open + [("wheel, hub, shaft and snout", r"(shaft|snout)_L\d", _hemi + "|" + _hub + r"|disc_L\d", Y_)],
@@ -39,9 +54,23 @@ JOBS = {
     "computer out": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_)],
     "front drawer out": [("drawer", None, "UNIT:front drawer", X_)],
     "rear drawer out": [("drawer", None, "UNIT:rear drawer", neg(X_))],
+    "change the front arm": _arm("F", "L", X_, "front"),
+    "change the rear arm": _arm("R", "R", neg(X_), "rear"),
+    "front arm on the bench: new link": [
+        ("actuator with its ring", r"arm_hub_screw_F\d", r"arm_(act|ring)_F", neg(Y_)), ("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_),
+        ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_)), ("shaft with clutches and inner boss", None, r"tip_shaft_F|skate_boss_F1|tip_clutch_F\d", None, PRESS), ("detent plungers", None, r"arm_detent_plunger_F\d", None)],
+    "rear arm on the bench: new link": [
+        ("actuator with its ring", r"arm_hub_screw_R\d", r"arm_(act|ring)_R", Y_), ("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
+        ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_), ("outer boss", None, r"omni_boss_R0", neg(Y_)), ("inner boss", None, r"omni_boss_R1", Y_),
+        ("shaft with its bearings", None, r"tip_shaft_R|tip_(bearing|spacer)_R\d?", None, PRESS), ("detent plungers", None, r"arm_detent_plunger_R\d", None)],
 }
-POSED = {k: ARMS for k in JOBS if " tip" in k}
-LATCH = {"front drawer out": ("latch_F", 1), "rear drawer out": ("latch_R", -1)}                      # a quarter turn by hand opens it
+POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k}
+LATCH = {k: ("latch_F", 1) if "front" in k else ("latch_R", -1) for k in JOBS if "drawer" in k or "change the" in k and "arm" in k}      # a quarter turn by hand opens it
+BENCH = {k: _unit("F" if "front" in k else "R") for k in JOBS if "on the bench" in k}
+NOTES = {k: "Both wheels have to come off: the journal's screw is behind the near one, the actuator's ten screws are behind the far one. Robot on a stand, both batteries unplugged. Unplug the actuator, the belt panel's camera and lights. "
+            "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
+        {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
+            "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH}
 
 
 def units():
@@ -55,10 +84,11 @@ def match(rx, names, U):
     return {n for n in names if f(n)}
 
 
-def job(W, steps, U):
-    """-> (screws undone, [problems], [(piece, direction, number of parts)])"""
-    left, bad, done, n = set(W.P), [], [], 0
-    for piece, screws, parts, d in steps:
+def job(W, steps, U, start=None):
+    """-> (screws undone, [problems], [(piece, direction, number of parts)], {key: screws})"""
+    left, bad, done, n, keys = set(W.P) if start is None else set(start), [], [], 0, {}
+    left |= {q for q in W.P if start is not None and W.own.get(q) and set(W.J[W.own[q]].info["members"]) <= left}
+    for piece, screws, parts, d, *undo in steps:
         for j in sorted(match(screws, [j for j in W.J if j in left], U)):
             W.J[j].tool_len = max(W.J[j].tool_len, KEY)
             ok, o = W.tool(j, left)
@@ -71,17 +101,20 @@ def job(W, steps, U):
                 bad.append(f"{piece}: {j} cannot leave: {o}")
             left -= {*own, j + "_nut", j + "_nwasher"}
             n += 1
+            k = f"{ {'SHCS': kernel.SHCS, 'BHCS': kernel.BHCS, 'FHCS': kernel.FHCS}[W.J[j].head][W.J[j].d][2]:g} mm".strip()
+            keys[k] = keys.get(k, 0) + 1
         S_ = match(parts, left, U)
         S_ |= {q for q in left if W.own.get(q) and q != W.own[q] and W.own[q] not in left and W.J[W.own[q]].info["members"][-1] in S_}      # inserts, press nuts
         if not S_:
             bad.append(f"{piece}: no part matches {parts}")
             continue
+        S_ |= {q for q in left if W.own.get(q) and set(W.J[W.own[q]].info["members"]) <= S_}                 # screws within the piece stay in it
         S_ |= {q for q in left if W.own.get(q) and W.own[q] in S_}
         held = sorted({h for q in S_ for h in W.hold.get(q, ()) if h in left and h not in S_})
         if held:
             bad.append(f"{piece}: still held by {held[:6]}")
         glue = sorted(tuple(sorted(q)) for q in W.bond if len(q & S_) == 1 and q <= left)
-        if glue:
+        if glue and not undo:
             bad.append(f"{piece}: bonded to what stays: {glue[:6]}")
         why = {}
         for e in ([d] if d else AX):
@@ -93,7 +126,7 @@ def job(W, steps, U):
         else:
             bad.append(f"{piece}: blocked by {why}")
         left -= S_
-    return n, bad, done
+    return n, bad, done, keys
 
 
 def main():
@@ -101,22 +134,21 @@ def main():
     parts, joints, links = build(verbose=False)
     parts = [p for p in parts if p.kind != "consumable"]
     U, out, nbad, last, W = units(), {}, 0, None, None
-    for k, steps in sorted(JOBS.items(), key=lambda q: q[0] in POSED):
+    only = sys.argv[1:]
+    for k, steps in sorted(((k, s) for k, s in JOBS.items() if not only or any(o in k for o in only)), key=lambda q: q[0] in POSED):
         q = POSED.get(k)
         if W is None or q != last:
-            if q:
-                parts, joints = posed(parts, joints, q)
-            W, last = World(parts, joints, links), q
+            W, last = World(*(posed(parts, joints, q) if q else (parts, joints)), links), q
         first = unlatch(W, *LATCH[k]) if k in LATCH else []
-        n, bad, done = job(W, steps, U)
+        n, bad, done, keys = job(W, steps, U, match(BENCH[k], W.P, U) if k in BENCH else None)
         bad = first + bad
         W = None if first == [] and k in LATCH else W                    # the next job starts with the latch shut
         nbad += len(bad)
-        out[k] = dict(screws=n, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
-        print(f"{k}: {n} screws, " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)
+        out[k] = dict(screws=n, keys=keys, note=NOTES.get(k, ""), undo={q[0]: q[4] for q in steps if len(q) > 4}, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
+        print(f"{k}: {n} screws" + (f" (keys {', '.join(f'{a}: {b}' for a, b in sorted(keys.items()))})" if keys else "") + ", " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)
     os.makedirs(OUT, exist_ok=True)
     json.dump(dict(commit=commit(), jobs=out), open(os.path.join(OUT, "service.json"), "w"), indent=1)
-    print(f"{len(JOBS)} jobs, {nbad} problems, {time.time() - t:.0f} s")
+    print(f"{len(out)} jobs, {nbad} problems, {time.time() - t:.0f} s")
     return nbad
 
 

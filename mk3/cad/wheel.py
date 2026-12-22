@@ -157,9 +157,9 @@ E_SH, SY_SH = 1750.0, 54.0             # MPa, printed shell, MJF PA11 (HP 3D HR 
 E_LOW = 1425.0                         # softest shell: 1500 (lower end of HP's scatter) less 5 % for moisture (Arkema Rilsan BMNO TLD: 1320 dry, 1250 at 50 % humidity)
 E_PA12, SY_PA12 = 1440.0, 43.0         # webs and white ring, PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12)
 POWDER = 1.02                          # what stays in the pockets of the root
-T_WALL, T_RIB, A_RIB = 1.6, 2.6, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
-WIN = (256.3, 162.9, 5.0, 6.0)         # window in each rib: r, y, width, height along the skin's normal; where the ribs are stressed least, long in the direction of the load
-CORE = 0.144                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
+T_WALL, T_RIB, A_RIB = 1.6, 2.7, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
+WIN = (256.4, 162.4, 5.0, 6.0)         # window in each rib: r, y, width, height along the skin's normal; where the ribs are stressed least, long in the direction of the load
+CORE = 0.150                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
 RI = 252.8                             # inner cylinder: 7.8 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
