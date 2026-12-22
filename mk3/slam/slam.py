@@ -67,7 +67,7 @@ class Graph:
         up = gtsam.noiseModel.Isotropic.Sigma(2, rad(0.3))
         for i, T in enumerate(self.T):
             v.insert(i, gtsam.Pose3(T))
-            g.add(gtsam.Pose3AttitudeFactor(i, gtsam.Unit3(0, 0, 1), up, gtsam.Unit3(*self.odo[i][2, :3])))
+            g.add(gtsam.AttitudeFactorPose3(i, gtsam.Unit3(0, 0, 1), up, gtsam.Unit3(*self.odo[i][2, :3])))
             if i:
                 D = L.inv(self.odo[i - 1]) @ self.odo[i]
                 q = math.sqrt(np.linalg.norm(D[:3, 3]) + 0.02)

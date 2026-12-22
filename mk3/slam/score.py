@@ -183,5 +183,23 @@ def loops(folder, files):
             print("      " + o)
 
 
+def reloc(folder, files):
+    """Own place in a known map: reloc <folder of the map drive> <folder of the other drive> <file> [<folder> <file> ...]. Right: within 0.5 m and 5 deg of the truth, measured against the old
+    keyframe it was found on. Possible: an old keyframe within 5 m."""
+    f = truth(folder)
+    for d, n in zip(files[::2], files[1::2]):
+        z, g = np.load(n), truth(d)
+        a, G = z["tries"], f(z["map_t"])
+        q, P = g(a[:, 0]), a[:, 9:].reshape(-1, 4, 4)
+        t = a[:, 2].astype(int)
+        e = inv(inv(G[t]) @ q) @ inv(z["map_T"][t]) @ P
+        off, w = np.linalg.norm(e[:, :3, 3], axis=1), ang(e[:, :3, :3])
+        right, sure = (t >= 0) & (off < 0.5) & (w < 5), a[:, 7] > 0
+        can = np.array([(np.linalg.norm(G[:, :3, 3] - x[:3, 3], axis=1) < 5).any() for x in q])
+        m = right & sure
+        print(f"{os.path.basename(n):30s} {len(a)} tries, {int(can.sum())} on known ground: sure and right {int(m.sum())}, SURE AND WRONG {int((sure & ~right).sum())}, not sure {int((~sure).sum())} "
+              f"(its best guess was right in {int((~sure & right).sum())}); off {100 * np.median(off[m]) if m.any() else 0:.0f} cm median, {100 * off[m].max() if m.any() else 0:.0f} cm at most")
+
+
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table, loops=loops)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc)[sys.argv[1]](sys.argv[2], sys.argv[3:])

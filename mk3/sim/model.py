@@ -40,7 +40,7 @@ EST = {
 # convex edge (nosing or kerb, radius 4 mm). Soft until the side pads touch at about 1.8 mm, then steadily stiffer. The band low / best /
 # high is the uncertainty of the calculation: TREAD=low or set_tread("low"). tread_law() below gives every contact of the main wheels this
 # law, whatever the number of contact points.
-TREAD_LAW = "2.1"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated
+TREAD_LAW = "2.2"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated; 2.2: like 2.1, stiffer above 2 kN on the shoulder (SHOULDER)
 TREADS = dict(
     low=(((0, 0), (1, 27), (1.5, 43), (2, 94), (2.5, 202), (3, 335), (3.5, 492), (4, 666), (4.5, 855), (5, 1053), (5.5, 1263), (6, 1476), (6.5, 1701), (7, 1936)),
          ((0, 0), (1, 21), (1.5, 30), (2, 45), (2.5, 73), (3, 113), (3.5, 165), (4, 226), (4.5, 298), (5, 378), (5.5, 470), (6, 573), (6.5, 694), (7, 832))),
@@ -81,6 +81,19 @@ def set_tread(name):
 
 
 set_tread(os.environ.get("TREAD", "best"))
+
+# A hard landing on the wheel's shoulder (leaning more than about 15 deg): the thin side pads take it, not the tread. Above 2 kN the load then goes
+# on with the pads (2,920 N/mm^2 x d^2, linear from 2.5 mm), the shell with its straps (1,480 N/mm) and snout and frame (8,000 to 12,000 N/mm)
+# in series, says the wheel calculation of 22 Dec. Below 2 kN nothing differs from the upright wheel.
+SHOULDER = dict(F0=2000.0, PAD=2920.0, D=2.5, SHELL=1480.0, FRAME=10000.0, LEAN=(12.0, 18.0))
+
+
+def shoulder_load(x):
+    """Load of one main wheel (N) that lands leaning, compressed by x (m), on the points X, F of a table."""
+    s, F = SHOULDER, np.linspace(SHOULDER["F0"], 40000.0, 400)
+    pad = lambda f: math.sqrt(f / s["PAD"]) if f < s["PAD"] * s["D"] ** 2 else s["D"] + (f / s["PAD"] - s["D"] ** 2) / (2 * s["D"])
+    way = np.array([pad(f) + f / s["SHELL"] + f / s["FRAME"] for f in F]) * 1e-3
+    return np.interp(x, tyre_sink(s["F0"]) + way - way[0], F)
 
 
 def _load(x, X, F):
@@ -128,7 +141,7 @@ def _press(i, w, x, xm, part, t, u, pos, solref, solreff, solimp, axle, A, X, F,
 
 
 @njit(cache=True)
-def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel, centre, axle, A, gtype, gsize, gpos, gmat, gbody, X, F, OV, bar, K, B, D0, D1, FX, FF, LY, my):
+def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel, centre, axle, A, gtype, gsize, gpos, gmat, gbody, X, F, OV, bar, K, B, D0, D1, FX, FS, LY, my, frame, sl):
     """Gives the contacts of the two main wheels the law of the tread, between MuJoCo's collision and its constraints. All contacts of a wheel
     on one edge, or in one direction on flat ground, share the load at the deepest one's compression. An edge is a corner of a fixed box or a thin fixed cylinder (a rounded nosing: the cylinder and the boxes it lies in are
     one edge). What counts is where the wheel's centre stands, in the plane of the tread that touches: before the face of the box, the wheel
@@ -136,7 +149,8 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
     far, 0..1, 1.5 where the edge begins); everything else is flat ground (kind 0). Contacts that only repeat another one are dropped.
     Returns how many contacts were changed."""
     ii, oo, kk, gg, ax, ss, uu, dd = np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64), np.zeros(64), np.zeros((64, 3))
-    changed, zone = 0, OV[0, -1]
+    changed, zone = 0, OV[0, -1]                          # FS: load on flat ground, upright and on the shoulder; sl: sine of the lean between which it changes
+    FF = FS[0]
     for w in range(2):
         n = 0
         for i in range(nc):
@@ -252,6 +266,11 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
             if kk[a] != 0 or kind[ii[a]] != 0:
                 continue
             xm, tot = 0.0, 0.0
+            y = 0.0
+            for j in range(3):
+                y += frame[ii[a], j] * axle[w, j]
+            y = min(max((abs(y) - sl[0]) / (sl[1] - sl[0]), 0.0), 1.0)
+            FL = (1 - y) * FS[0] + y * FS[1]
             for q in range(2):
                 for b in range(n):
                     if kk[b] == 0 and kind[ii[b]] == 0 and dd[a, 0] * dd[b, 0] + dd[a, 1] * dd[b, 1] + dd[a, 2] * dd[b, 2] > 0.98:
@@ -268,14 +287,14 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                 if part <= 0.0:
                     exclude[i], kind[i] = 1, -1.0
                 else:
-                    _press(i, w, x, xm, part, 1.0, uu[b], pos, solref, solreff, solimp, axle, A, X, F, FX, FF, LY, my, K, B, D0, D1)
+                    _press(i, w, x, xm, part, 1.0, uu[b], pos, solref, solreff, solimp, axle, A, X, F, FX, FL, LY, my, K, B, D0, D1)
             i, x, kk[a] = ii[a], -dist[ii[a]], 3
             part = max(x - 0.8 * xm, 0.0) / tot
             changed += 1
             if part <= 0.0:
                 exclude[i], kind[i] = 1, -1.0
             else:
-                _press(i, w, x, xm, part, 1.0, uu[a], pos, solref, solreff, solimp, axle, A, X, F, FX, FF, LY, my, K, B, D0, D1)
+                _press(i, w, x, xm, part, 1.0, uu[a], pos, solref, solreff, solimp, axle, A, X, F, FX, FL, LY, my, K, B, D0, D1)
     return changed
 
 
@@ -287,15 +306,19 @@ class Tread:
         self.m, self.d = m, d
         self.g = np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in wheels] * 2)[:2]
         self.b = m.geom_bodyid[self.g]
-        self.kind = np.zeros(4000)
+        self.kind, self.name = np.zeros(4000), None
         self.euler = m.opt.integrator == mujoco.mjtIntegrator.mjINT_EULER
 
     def law(self):
         m, d, n = self.m, self.d, self.d.ncon
         c, g = d.contact, m.geom_solref[self.g]
+        if self.name != TREAD:                                 # both tables on the same points
+            self.name, x = TREAD, np.unique(np.concatenate([FLAT_X, [tyre_sink(SHOULDER["F0"])], np.linspace(FLAT_X[-1], 0.05, 80)]))
+            up = np.array([tyre_load(u) for u in x])
+            self.flat = x, np.stack([up, np.where(up <= SHOULDER["F0"] + 1e-6, up, shoulder_load(x))])
         return tread_law(n, c.geom, c.dist, c.pos, c.solref, c.solreffriction, c.solimp, c.exclude, self.kind, self.g, d.xpos[self.b], d.xmat[self.b][:, 1::3].copy(),
                          -g[:, 0] / TYRE["K"], m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, OVER, EDGE_BAR,
-                         LAW["K"], LAW["B"], LAW["D0"], LAW["D1"], FLAT_X, FLAT_F, LOAD_Y, MESH_Y)
+                         LAW["K"], LAW["B"], LAW["D0"], LAW["D1"], *self.flat, LOAD_Y, MESH_Y, c.frame, np.sin(np.radians(SHOULDER["LEAN"])))
 
     def step(self, n=1):
         m, d = self.m, self.d

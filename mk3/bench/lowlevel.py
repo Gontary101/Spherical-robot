@@ -34,10 +34,11 @@ MODES = ("getup", "ball", "unfold", "drive", "climb", "fold", "weigh")
 PEN = (3.0, 6.0)                               # mm a tyre may be deeper than its load compresses it: at rest, in impacts
 PEN_TIP, PEN_BODY = 0.15, 0.0                  # mm: a tip wheel deeper than a real one is compressed by its force and its landing (above 0
                                                # only if half the time step does not make it more); the body with its arms
-FALL = 0.29                                    # m the lowest point falls: what the wheels are made for (cad/calc_wheel.py)
+FALL, FALL4 = 0.22, 0.20                       # m the lowest point falls, empty and with 4 kg: what the wheels are made for (wheel calculation, 22 Dec; 0.29 before)
 EDGE, FLAT = M.EDGE_LIMIT, (1440.0, 2180.0)  # N of a main wheel on an edge and upright on flat ground: 20,000 times, once
 TILT = 15.0                                    # deg: leaning more than this a wheel stands on the edge of its tread
 LOADS = (FLAT[0], 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
+NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line, it stands across 16° and tips over from 17°"]
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
@@ -176,7 +177,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
     else:
         rng = np.random.default_rng(drop)
         q = rng.normal(size=4)
-        r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = LL.W.R + FALL, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
+        r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = LL.W.R + (FALL4 if cargo else FALL), q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
     rows, base, tau, sub = [], r.bid["base"], r.tau, 1
@@ -384,6 +385,14 @@ def modes(part, name, prog, **kw):
     return row(part, name, ok, f"{' > '.join(seq)}; stands after {L['t'][drive[0]] if len(drive) else math.nan:.1f} s, tips {gap:.0f} mm apart", L, f"tips > {TIP_GAP:.0f} mm", drop="drop" in kw, gap=gap)
 
 
+def away(part, name, a, yaw, **kw):
+    """Lies folded on a slope, as after a fall: it must not roll away. It is told to stand."""
+    L = run([(8, 0, 0, False, "unfold")], WD.slope(a), standing=False, yaw=rad(yaw), **kw)
+    d, up = float(np.hypot(L["x"] - L["x"][0], L["y"] - L["y"][0]).max()), np.flatnonzero(L["mode"] == MODES.index("drive"))
+    ok = len(up) > 0 and int(L["mode"][-1]) == MODES.index("drive") and L["speed"][-1] < 0.05 and d < 5.0
+    return row(part, name, ok, f"rolls {d:.2f} m, fastest {L['speed'].max():.2f} m/s, " + (f"on its arms after {L['t'][up[0]]:.1f} s" if ok else "does not stop"), L, "< 5 m", d=d)
+
+
 def ball(part, name, v, **kw):
     """Arms folded: speed up, stop."""
     L = run([(1.0, 0, 0, False, "fold"), (8.0, v, 0), (6.0, 0, 0)], standing=False, **kw)
@@ -431,8 +440,10 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
     elif part == "slopes":
         for d, mu, k in ((8, .9, m), (12, .9, m), (15, .9, m), (15, .6, m), (15, .9, n)):
             add(slope, f"turn on {d}°, mu {mu}{say(k)}", d, .8, 20, mu=mu, **k)
-        for y, k in ((0, m), (45, m), (90, m), (30, n)):
-            add(slope, f"stand on 20°, heading {y}°{say(k)}", 20, 0.0, 20, yaw=rad(y), **k)
+        for a, y, k in ((20, 0, m), (20, 45, m), (16, 90, m), (20, 30, n)):        # see NOT_POSSIBLE
+            add(slope, f"stand on {a}°, heading {y}°{say(k)}", a, 0.0, 20, yaw=rad(y), **k)
+        for d, y, mu in ((5, 0, .9), (8, 45, .9), (12, 0, .9), (12, 90, .9), (12, 180, .5), (16, 0, .9), (16, 90, .9), (16, 180, .9)):
+            add(away, f"folded on {d}°, heading {y}°, mu {mu}", d, y, mu=mu, **m)
         for d, v, mu in ((20, .8, .9), (25, .8, .9), (28, .5, .9), (30, .5, .9), (25, -.5, .9), (12, .8, .4)):
             add(grade, f"climb {d}° at {v} m/s, mu {mu}", d, v, mu=mu, **m)
     elif part == "speed":
@@ -479,6 +490,8 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
         add(ball, "driving as a ball, 0.3 m/s, noisy sensors", 0.3, **n)
         for k in range(int(os.environ.get("DROPS", 10))):
             add(modes, f"dropped by {FALL} m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
+            if "cargo" not in m:
+                add(modes, f"dropped by {FALL4} m with 4 kg, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, cargo="drawers", **m)
     elif part == "robust":
         off = {"10 % heavier than believed": dict(scale=1.1), "10 % lighter": dict(scale=.9), "5 kg payload": dict(payload=5.0), "centre of mass 15 mm ahead": dict(com=.015), "centre of mass 15 mm back": dict(com=-.015)}
         for t, k in off.items():
@@ -632,6 +645,8 @@ def main():
     key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {cg * 1e3:g} mm higher"] * bool(cg) + [f"cargo: {opt['--cargo']}"] * bool(opt["--cargo"])) or "nominal"
     old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
+    old["not possible"] = NOT_POSSIBLE
+    print("not possible:", *NOT_POSSIBLE, sep="\n  ")
     if not dry:
         os.makedirs(OUT, exist_ok=True)
         json.dump(old, open(f, "w"), indent=1, ensure_ascii=False, default=lambda x: x.item())

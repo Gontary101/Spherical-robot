@@ -1,34 +1,42 @@
 """
-Hard tilted drop: one wheel lands on its shoulder. What that does to the side plate, the sheets between the plates and their screws, in the whole frame, nothing held rigidly.
-    python3 mk3/cad/calc_drop.py                                # exits non-zero below a factor of 1.15 against yield
+The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any place of the rim, lifting by the rim, lying on its side, 5 g sideways; what the ring between the two drives carries.
+    python3 mk3/cad/calc_drop.py            # 10 GB, needs pypardiso; exits non-zero if something is below its factor or touches
 
-Each landing twice: as if the hub had to take everything alone, and with the edge of the wheel lying on the plate's rim, which takes RIM off the hub.
-
-The frame flies free: the wrench at the wheel's hub is balanced by the inertia of everything the frame carries. Six unit wrenches at the hub are solved once (CalculiX), each with the
-rigid acceleration it gives; every landing is a sum of them. Plates, pan, deck and bulkheads touch each other only where a screw holds them (discs of 9 mm). Left out: mast box, bays,
-drawers, belt panels, arms as struts between the plates (they would only help), and the contact of the flanges beside the screws.
-Loads: calc_wheel.py's side, largest values for the hardest tread, landing on |y| 142 of the wheel, the wheel's own inertia already taken off.
+Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, bulkheads, the housings of the drives with the ring between them, the arches on the rims.
+Pieces touch each other only where a screw holds them (discs of 9 mm). Left out: mast box, bays, drawers, belt panels, arms as struts between the plates (they would only help).
+Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
+by itself and together with the hub's.
 """
-import subprocess
 import sys
 import tempfile
 
 import gmsh
+import scipy.sparse as sp
 
 import arm as A
 import body as B
 import calc_body as C
 from base import *
 
-STATES = {"35 kg from 0.29 m, 39 kg from 0.25 m": (11300.0, -5800.0, -678.0)}      # radial (away from the ground), along y (- towards the robot's middle), N m about the axis through the point of contact's radius
-PITCH = (-45, -30, -15, 0, 15, 30, 45)                            # deg, body against the ground
-RIM = (2300.0, 262.0, 35.0)                                         # N along the axle, mean radius, half of the arc around the point of contact (deg)
-NEED = 1.15
+STATES = {"drop on |y| 142": (10800.0, -6200.0, -663.0), "drop on |y| 190": (9200.0, -7100.0, -591.0)}      # 35 kg from 0.22 m, 39 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
+PITCH = range(-180, 180, 15)                                        # deg, body against the ground
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), (510.0, 2000.0), 6.0         # deg; N as the rim is, N if it were rigid; half width of the place, deg
+NEED, PUSH, SEAM, OWN, LIFT = 1.15, 50.0, 3.0, 0.6, 1.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 R_DISC, SLIT = 4.5, 0.1
+STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
+COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
+LENGTHS = {"ring": .03, "two drives": .20, "sheets between the plates": .20}         # mm, worst case; the ring from its drawing, the drives assumed (maker states none: measure), bent sheets +-0.1 at each end
+WARM, HALF = 50.0, B.YP                                           # K, drives at their limit on a long stair while the frame is cold; mm, half the length between the plates
+SY_CAST = 140.0                                                    # MPa, housing taken as the weakest usual die-cast aluminium (EN AC-46000: 140)
 
 
-def pieces():
+def drive_housing():
+    """Left drive: wall and rear flange of its housing (maker's STEP file: r 55.2 ... 60, flange 6 mm) up to |y| 45, where the hub's seat in pieces() begins."""
+    return revolve_y([(43.5, 21.0), (59.0, 21.0), (60.0, 22.0), (60.0, 45.0), (55.2, 45.0), (55.2, 27.0), (43.5, 27.0)])
+
+
+def pieces(ring=True):
     P, J, _ = C.built(("wheel", "arm", "body"))
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw", "bulkhead_screw"))]
     out = {}
@@ -39,11 +47,17 @@ def pieces():
         if sg < 0:                                                  # the far plate only passes the load on: its outline and large windows, 5 mm all over
             f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
-        out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), *fill).clean())
+        out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
     bh = B.bulkhead().cut(box(-400, 400, -100, 100, -200, B.ZD[1] + SLIT))
     for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", bh), ("bulkhead_R", B.c2(bh))):
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*[cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for k, j in scr if n in j.members and j.seat[1] * sg > 0]) for sg in (1, -1)]
         out[n] = solid(q.cut(*slit).clean())
+    if ring:
+        r, h, y = B.drive_ring(), drive_housing(), B.RING_Y
+        for sg in (1, -1):
+            pts = rs04_rear_holes((0, sg * B.I.DRIVE_O, 0), (0, sg, 0), B.I.DRIVE_X[sg])
+            r = r.cut(tube(40, 70, (0, sg * (y - SLIT), 0), (0, sg * (y + 1), 0)).cut(*[cyl(R_DISC, (p.x, sg * 10, p.z), (p.x, sg * 30, p.z)) for p in pts]))
+        out["drive_ring"] = solid(fuse(r, h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     return out, scr, P
 
 
@@ -117,53 +131,117 @@ def body_weights(P, T):
     return w
 
 
-def solve(P, T, L, hold, tmp):
-    """L: loads on all nodes, one array per step -> displacements, stresses."""
-    with open(f"{tmp}/p.inp", "w") as o:
-        o.write("*NODE,NSET=ALL\n" + "".join(f"{i + 1},{q[0]:.6f},{q[1]:.6f},{q[2]:.6f}\n" for i, q in enumerate(P)))
-        o.write("*ELEMENT,TYPE=C3D10,ELSET=E\n" + "".join(f"{k + 1}," + ",".join(map(str, t + 1)) + "\n" for k, t in enumerate(T)))
-        o.write(f"*MATERIAL,NAME=M\n*ELASTIC\n{E_AL},{NU}\n*SOLID SECTION,ELSET=E,MATERIAL=M\n*BOUNDARY\n" + "".join(f"{i + 1},{a}\n" for i, a in hold))
-        for f in L:
-            o.write("*STEP\n*STATIC\n*CLOAD,OP=NEW\n" + "".join(f"{i + 1},{k + 1},{f[i, k]:.9g}\n" for i, k in zip(*np.nonzero(f))) + "*EL FILE\nS\n*NODE FILE\nU\n*END STEP\n")
-    q = subprocess.run(["ccx", "p"], cwd=tmp, capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if q.returncode or "*ERROR" in q.stdout:
-        raise RuntimeError(f"ccx {q.returncode}: " + q.stdout[-400:])
-    R, block = {"DISP": [], "STRESS": []}, None
-    for line in open(f"{tmp}/p.frd"):
-        if line.startswith(" -4"):
-            block = line.split()[1]
-            w = {"DISP": 3, "STRESS": 6}.get(block)
-            if w:
-                R[block].append(np.zeros((len(P), w)))
-        elif line.startswith(" -3"):
-            block = None
-        elif line.startswith(" -1") and block in R:
-            R[block][-1][int(line[3:13]) - 1] = [float(line[13 + 12 * m:25 + 12 * m]) for m in range(w)]
-    assert len(R["DISP"]) == len(R["STRESS"]) == len(L)
-    return np.array(R["DISP"]), np.array(R["STRESS"])
+def strain(X, T, L):
+    """Strain matrix of the elements T (gmsh's order of nodes) at the barycentric point L, and det J."""
+    a, b, c, d = 4 * np.asarray(L)
+    g = np.array([[a - 1, 0, 0, 0], [0, b - 1, 0, 0], [0, 0, c - 1, 0], [0, 0, 0, d - 1], [b, a, 0, 0], [0, c, b, 0], [c, 0, a, 0], [d, 0, 0, a], [0, 0, d, c], [0, d, 0, b]])
+    d = (g[:, 1:] - g[:, :1]).T
+    J = np.einsum("ab,ebc->eac", d, X[T])
+    G = np.einsum("eab,bc->eac", np.linalg.inv(J), d)
+    H = np.zeros((len(J), 6, 30))
+    for k, (i, j) in enumerate(((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))):
+        H[:, k, j::3] = G[:, i]
+        if i != j:
+            H[:, k, i::3] = G[:, j]
+    return H, abs(np.linalg.det(J))
 
 
-def inner_forces(P, T, U):
-    """Nodal forces of the given elements (10-node tetrahedra, 4 points) for the displacements U: what they hand over at their borders."""
-    a, b = .58541020, .13819660
-    lam, mu = E_AL * NU / (1 + NU) / (1 - 2 * NU), E_AL / 2 / (1 + NU)
-    pairs, out, q, u = ((0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)), np.zeros((len(P), 3)), P[T], U[T]
-    g4 = np.array([[-1, -1, -1], [1, 0, 0], [0, 1, 0], [0, 0, 1.0]])
-    for k in range(4):
-        l = np.full(4, b)
-        l[k] = a
-        dN = np.vstack([(4 * l[:, None] - 1) * g4] + [4 * (l[i] * g4[j] + l[j] * g4[i])[None] for i, j in pairs])
-        Jm = np.einsum("eni,nj->eij", q, dN)
-        B_ = np.einsum("nj,eji->eni", dN, np.linalg.inv(Jm))
-        g = np.einsum("eni,enj->eij", u, B_)
-        e = (g + g.transpose(0, 2, 1)) / 2
-        s = 2 * mu * e + lam * np.trace(e, axis1=1, axis2=2)[:, None, None] * np.eye(3)
-        np.add.at(out, T, np.einsum("eij,enj->eni", s, B_) * (np.abs(np.linalg.det(Jm)) / 24)[:, None, None])
-    return out
+GAUSS = np.full((4, 4), .1381966011) + np.eye(4) * (.5854101966 - .1381966011)
+ELAST = np.zeros((6, 6))
+ELAST[:3, :3] = E_AL / (1 + NU) / (1 - 2 * NU) * (NU * np.ones((3, 3)) + (1 - 2 * NU) * np.eye(3))
+ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 
 
-def mises(s):
-    return np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
+class Frame:
+    """Displacements for any number of loads with one factorization."""
+
+    def __init__(self, ring=True, h=8.0):
+        shapes, self.scr, parts = pieces(ring)
+        self.G = inertia(parts)
+        with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
+            X, T, own = mesh(shapes, tmp, h)
+        T, self.names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
+        self.X, self.el = X, {n: T[own == k] for k, n in enumerate(self.names)}
+        self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
+        far = np.unique(self.el["plate_R"])
+        a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
+        self.free = fr = np.setdiff1d(np.arange(3 * len(X)), [3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 1])        # six supports that see no force: the loads are balanced
+        new = np.full(3 * len(X), -1)
+        new[fr] = np.arange(len(fr))
+        K = sp.csr_matrix((len(fr), len(fr)))
+        for q in np.array_split(T, max(1, len(T) // 40000)):
+            k = 0
+            for L in GAUSS:
+                H, J = strain(X, q, L)
+                k = k + np.einsum("eki,kl,elj,e->eij", H, ELAST, H, J / 24, optimize=True)
+            dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
+            i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
+            m = (i >= 0) & (j >= i)
+            K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
+        self.K, self.R, self.key = K, [], {}
+        cross = np.vstack([t for n, t in self.el.items() if not n.startswith(("plate", "drive"))])
+        wt = {"plate_L": body_weights(X, self.el["plate_L"]), "plate_R": body_weights(X, self.el["plate_R"]), "cross": body_weights(X, cross)}
+        for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
+            o, m = wt[n] * 2.75e-6, self.r > 235
+            wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())
+        self.wt, self.tot, self.cross = wt, combine(list(self.G.values())), np.unique(cross)
+        self.seat = {s: (lambda n: n[(abs(X[n, 1]) < 59.9) & (self.r[n] < 58.1)])(np.unique(self.el["plate_" + s])) for s in "LR"}
+
+    def add(self, key, nodes, f):
+        """Load f (N) on the nodes, balanced by inertia."""
+        q = np.zeros((len(self.X), 3))
+        q[nodes] = f
+        ct, It = np.array(self.tot["com_mm"]), np.array(self.tot["I_com_kgm2"]) * 1e6
+        acc, al = q.sum(0) / self.tot["mass"], np.linalg.solve(It, np.cross(self.X - ct, q).sum(0))
+        for n, g in self.G.items():
+            c = np.array(g["com_mm"])
+            q = q + spread(self.X, self.wt[n], -g["mass"] * (acc + np.cross(al, c - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6, c)
+        assert np.abs(np.r_[q.sum(0), np.cross(self.X, q).sum(0) / 1e3]).max() < 1e-6
+        self.key[key] = len(self.R)
+        self.R.append(q)
+
+    def place(self, a, half, r0, r1, edge=False):
+        """Nodes of the left plate's rim on its outer face, or on its outer edge."""
+        n = np.unique(self.el["plate_L"])
+        n = n[(self.r[n] > r0) & (self.r[n] < r1) & (abs((self.a[n] - a + 180) % 360 - 180) < half) & (self.X[n, 1] < 65.01)]
+        return n[self.r[n] > self.r[n].max() - .5] if edge else n[self.X[n, 1] > self.X[n, 1].max() - .7]
+
+    def solve(self):
+        from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
+        R = np.stack([f.ravel() for f in self.R], 1)
+        U = np.zeros_like(R)
+        ps = PyPardisoSolver(mtype=2)
+        U[self.free] = ps.solve(self.K, np.asfortranarray(R[self.free]))
+        ps.free_memory(everything=True)
+        self.K, self.U = None, U.reshape(len(self.X), 3, -1)
+
+    def motion(self, n, o):
+        """Rigid motion (6, about o) of the nodes n, per load."""
+        H = np.zeros((3 * len(n), 6))
+        for i, w in enumerate(np.eye(3)):
+            H[i::3, i], H[:, 3 + i] = 1, np.cross(w, self.X[n] - o).ravel()
+        return np.linalg.lstsq(H, self.U[n].reshape(len(H), -1), rcond=None)[0]
+
+    def stress(self, T, W):
+        """Largest von Mises stress of each element of T under each column of W (combinations of the loads)."""
+        out = np.zeros((len(T), W.shape[1]))
+        for k in np.array_split(np.arange(len(T)), max(1, len(T) // 30000)):
+            u = (self.U[T[k]] @ W).reshape(len(k), 30, -1)
+            for L in GAUSS:
+                s = np.einsum("ij,ejk,ekw->eiw", ELAST, strain(self.X, T[k], L)[0], u, optimize=True)
+                out[k] = np.maximum(out[k], np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1)))
+        return out
+
+    def handed(self, T, nodes, W):
+        """Force (N) and moment about the origin (N m) that the elements T take in at the nodes, per column of W."""
+        T = T[np.isin(T, nodes).any(1)]
+        u, f = (self.U[T] @ W).reshape(len(T), 30, -1), 0
+        for L in GAUSS:
+            H, J = strain(self.X, T, L)
+            f = f + np.einsum("eji,jk,ekl,elw,e->eiw", H, ELAST, H, u, J / 24, optimize=True)
+        f, m, x = f.reshape(len(T), 10, 3, -1), np.isin(T, nodes), self.X[T]
+        q = lambda i, j: np.einsum("en,enw,en->w", x[..., i], f[:, :, j], m)
+        return np.einsum("enkw,en->kw", f, m), np.stack([q(1, 2) - q(2, 1), q(2, 0) - q(0, 2), q(0, 1) - q(1, 0)]) / 1e3
 
 
 def turn(F, M, a):
@@ -173,110 +251,168 @@ def turn(F, M, a):
     return np.r_[R @ F, R @ M]
 
 
-def main():
-    shapes, scr, parts = pieces()
-    G_ = inertia(parts)
-    tot = combine(list(G_.values()))
-    print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(G_.items())) + f"; together {tot['mass']:.2f} kg without the wheel that lands", flush=True)
-    names, hub = list(shapes), np.array([0, 60.0, 0])
-    with tempfile.TemporaryDirectory(prefix="drop_") as tmp:
-        P, T, own = mesh(shapes, tmp)
-        print(f"{len(P)} nodes, {len(T)} elements", flush=True)
-        el = {n: T[own == k] for k, n in enumerate(names)}
-        el["cross"] = T[~np.isin(own, [names.index("plate_L"), names.index("plate_R")])]
-        top = np.unique(el["plate_L"])
-        top = top[(P[top, 1] < 45.01) & (np.hypot(P[top, 0], P[top, 2]) < 59)]
-        mt, ct, It = tot["mass"], np.array(tot["com_mm"]), np.array(tot["I_com_kgm2"]) * 1e6        # kg mm2
-        wt = {n: body_weights(P, el[n]) for n in G_}
-        L = []
-        for w in np.eye(6):
-            F, M = w[:3], w[3:] * 1e3                               # 1 N, 1 N m at the hub in the plate's plane
-            acc, al = F / mt, np.linalg.solve(It, M + np.cross(hub - ct, F))            # N/kg, N/(kg mm)
-            f = np.zeros((len(P), 3))
-            f[top] = spread(P[top], np.ones(len(top)), F, M, hub)
-            for n, q in G_.items():
-                c = np.array(q["com_mm"])
-                f += spread(P, wt[n], -q["mass"] * (acc + np.cross(al, c - ct)), -np.array(q["I_com_kgm2"]) @ al * 1e6, c)
-            left = np.r_[f.sum(0), np.cross(P - hub, f).sum(0) / 1e3]
-            assert np.abs(left).max() < 1e-6, left
-            L.append(f)
-        f_rim = {}
-        q = np.unique(el["plate_L"])
-        r_, a_ = np.hypot(P[q, 0], P[q, 2]), np.degrees(np.arctan2(P[q, 2], P[q, 0]))
-        for a in PITCH:                                             # 1 N on the rim, most of it at the point of contact
-            d = np.abs((a_ + 90 - a + 180) % 360 - 180)
-            on = (P[q, 1] > 62.3) & (abs(r_ - RIM[1]) < 9.0) & (d < RIM[2])
-            if not on.any():
+O = {"L": np.array([0, 60.0, 0]), "R": np.array([0, -60.0, 0])}
+
+
+def loads(fr):
+    X = fr.X
+    for s in "LR":
+        for i, w in enumerate(np.eye(6)):                           # 1 N, 1 N m at the hub in the plate's inner face
+            fr.add(f"hub {s}{i}", fr.seat[s], spread(X[fr.seat[s]], np.ones(len(fr.seat[s])), w[:3], w[3:] * 1e3, O[s]))
+    for a in RIM_AT:
+        n = fr.place(a, RIM_W, 252.0, 274.0)
+        fr.add(f"edge {a}", n, (0, -1 / len(n), 0))
+    for a in STATION:
+        n = fr.place(a, 3.0, 276.5, 288.0)
+        fr.add(f"push {a}", n, (0, 1 / len(n), 0))
+        n, e = fr.place(a, 6.0, 276.5, 288.0, True), B.pxz(1.0, a)
+        fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
+    fr.solve()
+
+
+class Report:
+    def __init__(self, fr):
+        X, self.fr, self.bad = fr.X, fr, 0
+        self.H = {s: fr.motion(fr.seat[s], O[s]) for s in "LR"}
+        self.ref = fr.motion(fr.cross[X[fr.cross, 1] > 45], O["L"])
+        self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
+        self.c = c = X[self.T[:, :4]].mean(1)
+        d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
+        r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
+        # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there), the slits of the ring's screws
+        self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0) & ~((abs(y - B.RING_Y) < 1) & (r > 43))
+        al = "al7075" if "7075" in B.SPEC["plate"]["material"] else "al"
+        self.SY = {n: C.SY[al if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
+        if "drive_ring" in fr.names:
+            k = fr.names.index("drive_ring")
+            self.own[(self.own == k) & (y > B.RING_Y)] = len(fr.names)
+
+    def comb(self, d):
+        return np.array([d.get(k, 0.0) for k in self.fr.key])
+
+    def hub(self, s, w):
+        return {f"hub {s}{i}": v for i, v in enumerate(w)}
+
+    def judge(self, title, cases, need):
+        W = np.stack([self.comb(w) for _, w in cases], 1)
+        v = self.fr.stress(self.T, W)
+        print(f"\n{title}")
+        for k, n in enumerate([*self.fr.names, "drive housing"]):
+            q = np.flatnonzero((self.own == k) & self.judged)
+            if not len(q):
                 continue
-            f, w = np.zeros((len(P), 3)), np.cos(np.radians(d[on]) * 90 / RIM[2])
-            f[q[on], 1] = -w / w.sum()
-            F, M = f.sum(0), np.cross(P - hub, f).sum(0)
-            acc, al = F / mt, np.linalg.solve(It, M + np.cross(hub - ct, F))
-            for n, g in G_.items():
-                c = np.array(g["com_mm"])
-                f += spread(P, wt[n], -g["mass"] * (acc + np.cross(al, c - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6, c)
-            f_rim[a] = (len(L), np.r_[F, M / 1e3])
-            L.append(f)
-        far = np.unique(el["plate_R"])
-        a, b, c = (far[np.argmin(np.linalg.norm(P[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
-        hold = [(a, 1), (a, 2), (a, 3), (b, 2), (b, 3), (c, 2)]
-        U, Sg = solve(P, T, [100 * f for f in L], hold, tmp)       # times 100: more digits in the result file
-        U, Sg = U / 100, Sg / 100
-    # screws of the plate that is hit: what its elements hand over in each disc
-    pl = el["plate_L"]
-    discs = {n: np.array([j.seat[0], 60.0, j.seat[2]]) for n, j in scr if j.seat[1] > 0}
-    near = {n: np.unique(pl)[(np.abs(P[np.unique(pl)] - c)[:, 1] < 1e-3) & (np.hypot(*(P[np.unique(pl)] - c)[:, (0, 2)].T) < R_DISC + .01)] for n, c in discs.items()}
-    some = pl[np.isin(pl, np.concatenate(list(near.values()))).any(1)]
-    H = np.array([inner_forces(P, some, u) for u in U])
-    N = {n: H[:, q].sum(1) for n, q in near.items()}                # per load: force of the plate's elements on their own border nodes = force of the sheet on the plate, sign turned below
-    al = lambda x, y, z: np.min([np.hypot(x - c[0], z - c[2]) for c in discs.values()], axis=0)
-    ok_, bad, p4 = {}, 0, C.preload(4, "8.8")
-    x, y, z = P.T
-    for n in names:
-        q = np.unique(el[n])
-        d = al(x[q], y[q], z[q])
-        ok_[n] = q[(d > (9.0 if n.startswith("plate") else 6.0)) & ~((np.hypot(x[q], z[q]) < 60) & (abs(y[q]) < 59.9))]
-    SY = {n: C.SY["al7075" if n.startswith("plate") else "al5052"] for n in names}
-    for (title, (Fr, Fy, Mx)), stop in [(q, k) for q in STATES.items() for k in (False, True)]:
-        print(f"\n{title}: {Fr / 1e3:.1f} kN radial, {-Fy / 1e3:.1f} kN inward, {-Mx:.0f} N m on the plate; " + (f"{RIM[0] / 1e3:.1f} kN of it on the rim" if stop else "all of it at the hub"))
-        worst, S_, total = {}, {}, []
-        for a in PITCH:
-            w = np.r_[turn(np.array([0, Fy, Fr]), np.array([Mx, 0, 0]), a), np.zeros(len(L) - 6)]
-            if stop:
-                if a not in f_rim:
-                    continue
-                k, on = f_rim[a]
-                w[k] = RIM[0]
-                w[:6] -= RIM[0] * on
-            for n in names:
-                v = mises(np.tensordot(w, Sg[:, ok_[n]], 1))
-                k = int(v.argmax())
-                worst[n] = max(worst.get(n, (0,)), (float(v[k]), a, P[ok_[n][k]].round(0).tolist()))
-            u = np.tensordot(w, U[:, top], 1)
-            A_ = np.zeros((3 * len(top), 6))
-            for i, r in enumerate(P[top] - (0, 45.0, 0)):
-                A_[3 * i:3 * i + 3, :3], A_[3 * i:3 * i + 3, 3:] = np.eye(3), [[0, r[2], -r[1]], [-r[2], 0, r[0]], [r[1], -r[0], 0]]
-            tilt = np.linalg.lstsq(A_, u.reshape(-1), rcond=None)[0][3:]
-            rim = np.unique(pl)[np.hypot(*P[np.unique(pl)][:, (0, 2)].T) > 270]
-            fit = np.linalg.lstsq(np.c_[np.ones(len(rim)), P[rim][:, (0, 2)]], np.tensordot(w, U[:, rim, 1], 1), rcond=None)[0]
-            S_[a] = 1e3 * np.hypot(tilt[0] - fit[2], tilt[2] + fit[1])
-            total.append(sum(np.tensordot(w, N[n], 1) for n in discs)[[0, 2]])
-            for n in discs:
-                f = np.tensordot(w, N[n], 1)
-                worst.setdefault("pull", {}).setdefault(n, []).append((-f[1], float(np.hypot(f[0], f[2])), a))
-        for n in names:
-            v, a, at = worst[n]
-            sf = SY[n] / v
-            bad += sf < NEED
-            print(f"   {n:12s} {v:6.1f} MPa at {at}, body pitched {a:+d} deg    SF {sf:5.2f} (needs {NEED}){'' if sf >= NEED else '   LOW'}")
-        print("   lean of the hub against the plate's rim: " + ", ".join(f"{a:+d} deg {v:.1f} mrad" for a, v in S_.items()))
-        pu = {n: max(q, key=lambda t: abs(t[0])) for n, q in worst["pull"].items()}
-        sh = {n: max(q, key=lambda t: t[1]) for n, q in worst["pull"].items()}
-        for n in sorted(pu, key=lambda n: -abs(pu[n][0]))[:6]:
-            print(f"   {n:20s} at x {discs[n][0]:5.0f}, z {discs[n][2]:5.0f}: {pu[n][0]:+6.0f} N along its axis ({pu[n][2]:+d} deg), up to {sh[n][1]:5.0f} N across; preload {p4:.0f} N")
-        print(f"   all screws together across: {max(np.hypot(*q) for q in total):.0f} N, friction of {len(discs)} preloaded screws {C.MU * p4 * len(discs):.0f} N")
-    print("\nFRAME HOLDS" if not bad else "\nBELOW ITS FACTOR")
-    return bad
+            e, w = np.unravel_index(v[q].argmax(), v[q].shape)
+            sf = self.SY[n] / max(v[q[e], w], 1e-9)
+            self.bad += sf < need
+            print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}", flush=True)
+        return W
+
+    def line(self, text, sf, need, more=""):
+        self.bad += sf < need
+        print(f"   {text}    SF {sf:.2f} (needs {need}){'' if sf >= need else '   LOW'}{more}")
+
+    def screws(self, W, cases, need):
+        """Pull and shear in the screws between plates and sheets."""
+        fr, X, p4, out = self.fr, self.fr.X, C.preload(4, "8.8"), []
+        for n, j in fr.scr:
+            pl = fr.el["plate_L" if j.seat[1] > 0 else "plate_R"]
+            q = np.unique(pl)
+            q = q[(abs(abs(X[q, 1]) - 60) < 1e-3) & (np.hypot(X[q, 0] - j.seat[0], X[q, 2] - j.seat[2]) < R_DISC + .01)]
+            F = fr.handed(pl, q, W)[0]
+            out.append((n, F[1] * np.sign(j.seat[1]), np.hypot(F[0], F[2])))        # forces of the plate's elements: pulled inward by the sheet = the plate takes in an outward force
+        for what, k, allow, name in (("pull", 1, p4, f"the preload of {p4:.0f} N"), ("across", 2, 370 * 8.78, "yield of the shank in shear, 3249 N")):
+            n = max(out, key=lambda t: t[k].max())
+            self.line(f"M4 8.8 of the sheets, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
+        slip = np.array([t[2] - C.MU * np.clip(p4 - np.clip(t[1], 0, None), 0, None) for t in out]).max(1)
+        print(f"      friction is passed in {int((slip > 0).sum())} of {len(out)} screws for some milliseconds: check them after such a drop")
+
+    def axle(self, W, cases, need):
+        """Moment, shear and thrust along the axle through both drives, and its screws."""
+        fr, t, out, p4 = self.fr, self.fr.el["drive_ring"], {}, C.preload(4, "8.8")
+        q = np.unique(t)
+        for s, y in (("L", 45.0), ("R", -45.0)):
+            out[s] = fr.handed(t, q[(abs(fr.X[q, 1] - y) < 1e-3) & (fr.r[q] < 58.1)], W)
+
+        def at(s, y):                                               # about (0, y, 0)
+            F, M = out[s]
+            return np.hypot(M[0] - y / 1e3 * F[2], M[2] + y / 1e3 * F[0]), np.hypot(F[0], F[2]), F[1] * (-1 if s == "L" else 1)
+        for what, s, y, n, pcd, allow, name in (("front cover of the drive, 12 x M2.5", "L", COVER["y"], COVER["n"], COVER["pcd"], 640 * COVER["As"], "yield of 8.8, 2170 N"), ("ring on the left drive, 10 x M4", "L", B.RING_Y, 10, 106.0, p4, f"the preload of {p4:.0f} N"),
+                                                ("ring on the right drive, 10 x M4", "R", -B.RING_Y, 10, 106.0, p4, f"the preload of {p4:.0f} N")):
+            M, V, N = at(s, y)
+            f = 4e3 * M / n / pcd                                   # the thrust closes the joint: left out
+            k = int(f.argmax())
+            self.line(f"{what}: {M[k]:.0f} N m, {V[k] / 1e3:.1f} kN across, {N[k] / 1e3:.1f} kN pressing: {f[k]:.0f} N in the worst screw, {cases[k][0]}, against {name}", allow / f[k], need,
+                      f"; friction {C.MU * p4 * n / V.max():.2f} times the shear" if n == 10 else "")
+        f = max(4e3 * at(s, y)[0].max() / 1060 for s, y in (("L", B.RING_Y), ("R", -B.RING_Y)))
+        tau = (p4 + .25 * f) / (math.pi * 4 * .75 * 5.5)
+        self.line(f"thread M4, 5.5 mm in the drive's rear flange: {tau:.0f} MPa of {.6 * SY_CAST:.0f} in shear (cast alloy of {SY_CAST:.0f} MPa assumed)", .6 * SY_CAST / tau, need)
+        l = (self.H["L"] - self.ref) @ W
+        l = 1e3 * np.hypot(l[3], l[5])
+        print(f"   the hub leans {l.min():.1f} ... {l.max():.1f} mrad against the frame")
+
+    def gap(self, w, a):
+        """mm that the rim comes nearer to the wheel on the left hub at a."""
+        fr, n = self.fr, self.fr.place(a, 3.0, 276.5, 288.0)
+        m = self.H["L"] @ w
+        return float((fr.U[n, 1] @ w).mean() - m[1] - np.cross(m[3:], fr.X[n].mean(0) - O["L"])[1])
+
+
+def fit(R):
+    """Ring, drives, plates and sheets make a closed loop: what a wrong length and warm drives do. The drives stand on the plates with their housings, so the loop does not pass their output bearings."""
+    fr, k = R.fr, 1e3                                               # 1 kN that presses the hubs apart
+    w = R.comb({"hub L1": k, "hub R1": -k})[:, None]
+    q = np.unique(fr.el["drive_ring"])
+    ring = abs(fr.handed(fr.el["drive_ring"], q[(abs(fr.X[q, 1] - 45.0) < 1e-3) & (fr.r[q] < 58.1)], w)[0][1, 0])
+    way = float((R.H["L"] @ w)[1, 0] - (R.H["R"] @ w)[1, 0])
+    kf, kr = (k - ring) / way, ring / way                           # N/mm: plates with sheets; ring with the housings
+    print(f"\nclosed loop: plates and sheets give {k / kf:.3f} mm per kN at the hubs, ring with both housings {k / kr:.4f}")
+    v = R.fr.stress(R.T, w)[:, 0] * (k / (k - ring))                # per kN that the plates take
+    top = {n: v[(R.own == fr.names.index(n)) & R.judged].max() for n in ("plate_L", "plate_R", "deck", "belly_pan")}
+    warm = 23.6e-6 * WARM * 2 * HALF
+    for what, d in (("length: " + " + ".join(f"{n} {t}" for n, t in LENGTHS.items()), sum(LENGTHS.values())), (f"drives and ring {WARM:.0f} K warmer than the frame", warm), ("both", sum(LENGTHS.values()) + warm)):
+        F = d * kf * kr / (kf + kr)
+        n, m = max(top.items(), key=lambda t: t[1] / R.SY[t[0]])
+        R.line(f"{what}: {d:.2f} mm, {F:.0f} N between the plates, {F / 10:.0f} N more or less in each screw of the ring; {m * F / 1e3:.0f} MPa in {n}", R.SY[n] / max(m * F / 1e3, 1e-9), LIFT)
+
+
+def main():
+    fr = Frame()
+    print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(fr.G.items())) + f"; together {fr.tot['mass']:.2f} kg without the wheel that lands")
+    print(f"{len(fr.X)} nodes, elements: " + ", ".join(f"{n} {len(t)}" for n, t in fr.el.items()), flush=True)
+    loads(fr)
+    R, G, M = Report(fr), C.G, C.M_R
+    land = lambda q, a: R.hub("L", turn(np.array([0, q[1], q[0]]), np.array([q[2], 0, 0]), a))
+    for title, q in STATES.items():
+        cases = [(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH]
+        W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
+        R.screws(W, cases, NEED)
+        R.axle(W, cases, NEED)
+    for F in RIM_F:
+        cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(STATES["drop on |y| 142"], a + 90)) for a in RIM_AT]
+        R.judge(f"edge of the wheel on the rim: {F / 1e3:.2f} kN on 12 deg, r 252 ... 274", cases, NEED)
+        print("   the rim gives, mm: " + ", ".join(f"{a} deg {-(fr.U[fr.place(a, RIM_W, 252, 274), 1] @ R.comb({f'edge {a}': F})).mean():.1f}" for a in RIM_AT))
+    # the robot on its wheels: both take half of the push and the tipping moment
+    res = []
+    for a in STATION:
+        (x, z), w = B.pxz(281.0, a), {f"push {a}": PUSH}
+        for s, sg in (("L", 1), ("R", -1)):
+            f = np.array([sg * PUSH * x / 284, -PUSH / 2, sg * PUSH * (z + 295) / 284])
+            w |= R.hub(s, np.r_[f, np.cross(np.array([0, sg * 142.0, -295.0]) - O[s], f) / 1e3])
+        res.append((R.gap(R.comb(w), a), a))
+    print(f"\n{PUSH:.0f} N sideways on the rim, wheels on the ground: mm towards the wheel, by the angle on the rim\n   " + "  ".join(f"{a}:{g:.2f}" for g, a in res))
+    g, a = max(res)
+    print(f"   at most {g:.2f} mm, at {a} deg; seam {SEAM} mm, the wheel itself comes {OWN} mm nearer: {SEAM - OWN - g:.2f} mm stay free; it would touch at {PUSH * (SEAM - OWN) / g:.0f} N{'' if g < SEAM - OWN else '   TOUCHES'}")
+    R.bad += g >= SEAM - OWN
+    R.judge(f"lifted by one hand at the rim, {M:.0f} kg", [(f"held at {a} deg", {f"lift {a}": M * G}) for a in STATION if 40 < a < 140], LIFT)
+    side = [("5 g sideways", {"hub L1": 2.5 * M * G, "hub R1": 2.5 * M * G}), ("5 g to the other side", {"hub L1": -2.5 * M * G, "hub R1": -2.5 * M * G}), ("lying on its side", {"hub L1": -M * G}), ("falls on its side", {"hub L1": -B.I.LOADS["LC6 fall on the side"]["F"]})]
+    R.judge("sideways", side, LIFT)
+    for n, w in side:
+        g = max(R.gap(R.comb(w), a) for a in STATION)
+        print(f"   {n}: rim {g:.2f} mm towards the wheel{'' if g < SEAM - OWN else '   TOUCHES'}")
+        R.bad += g >= SEAM - OWN
+    fit(R)
+    print("\nFRAME HOLDS" if not R.bad else f"\n{R.bad} BELOW ITS FACTOR")
+    return R.bad
 
 
 if __name__ == "__main__":

@@ -24,6 +24,7 @@ import fuse  # noqa: E402
 
 MAIN = ("person", "ball", "bicycle", "car", "suitcase", "chair", "dog")
 ALARM, IOU = 0.03, 0.4
+PLACE = "dfine_s"                                           # the errors of the place are worked out for this one
 DIST = ((1, 2), (2, 3.5), (3.5, 6), (6, 10.5))
 
 
@@ -128,20 +129,28 @@ def detail(net, P, J, R, d):
         print(f"{c:9s} 1-2 m {a[0]} | 2-3.5 m {a[1]} | 3.5-6 m {a[2]} | 6-10 m {a[3]} || {b[0]} / {b[1]} / {b[2]} / {b[3]} || free {e[0]} | partly hidden {e[1]}")
     L = [q for q in Q["person"] if q["light"] in day and q["hidden"] < .5]
     print("person, by how high the picture reaches on the body:", " | ".join(f"to {n}: " + say(f"person seen to {n}", [q for q in L if lo <= q["seen_to"] < hi]) for n, lo, hi in (("knee (under 0.6 m)", 0, .6), ("hip (0.6-1.0)", .6, 1.0), ("chest (1.0-1.45)", 1.0, 1.45), ("head", 1.45, 9))))
-    print("place (day; middle of the thing, and distance to its front):")
-    E = []
+    big = lambda t: max(t["box"][2] - t["box"][0], t["box"][3] - t["box"][1]) >= 100                                      # noqa: E731
+    F = [(t, h[0] >= th[t["cls"]]) for j in J[net] if j["light"] == "photo" for t, h in zip(j["things"], j["judged"][0]) if j["split"] == "test" and big(t)]
+    print("same size and free (longer side at least 100 pixels, under 30 % hidden), pictures by day / photographs:")
     for c in MAIN[:-1]:
-        for q in Q[c]:
-            if q["hit"] and q["light"] in day:
-                e = place(P[q["pic"]], q, q["det"], d)
-                E.append((c, q["dist"], q["hidden"], e, q["pic"]))
-        for lo, hi in ((1, 3.5), (3.5, 6), (6, 10.5)):
-            K = [e for k, x, h, e, _ in E if k == c and lo <= x < hi]
-            if K:
-                m, r = np.array([e[0] for e in K if e]), np.abs([e[1] for e in K if e])
-                out[f"place {c} {lo}-{hi} m"] = dict(n=len(K), none=sum(e is None for e in K), middle_median=round(float(np.median(m)), 3), middle_90=round(float(np.percentile(m, 90)), 3), front_median=round(float(np.median(r)), 3),
-                                                     front_90=round(float(np.percentile(r, 90)), 3), over_half_metre=int((r > .5).sum()), how=dict(collections.Counter(e[2] for e in K if e)))
-                print(f"  {c:9s} {lo}-{hi} m n {len(K):3d}: middle {np.median(m):.2f} m (90 %: {np.percentile(m, 90):.2f}), front {np.median(r):.2f} m (90 %: {np.percentile(r, 90):.2f}), off by more than 0.5 m: {int((r > .5).sum())}  {dict(collections.Counter(e[2] for e in K if e))}")
+        x = say(f"{c} big and free", [q for q in Q[c] if q["light"] in day and q["hidden"] < .3 and big(q)])
+        out[f"{c} big, photograph"] = [sum(h for t, h in F if t["cls"] == c), sum(t["cls"] == c for t, _ in F)]
+        print(f"  {c:9s} {x} / {rate(*out[c + ' big, photograph'])}")
+    print("each object by day:", ", ".join(f"{o} {sum(q['hit'] for q in L)} of {len(L)}" for o, L in sorted(((o, [q for q in Q[c] if q["obj"] == o and q["light"] in day]) for c in MAIN[:-1] for o in {q["obj"] for q in Q[c]}), key=lambda x: x[0]) if len(L) > 3))
+    E = []
+    if net == PLACE:
+        print("place, by day (middle of the thing; distance to its front; reported too near or too far by more than 0.5 m):")
+        for c in MAIN[:-1]:
+            for q in Q[c]:
+                if q["hit"] and q["light"] in day:
+                    E.append((c, q["dist"], q["hidden"], place(P[q["pic"]], q, q["det"], d), q["pic"]))
+            for n, f in [(f"{lo}-{hi} m", lambda x, h, lo=lo, hi=hi: lo <= x < hi) for lo, hi in ((1, 3.5), (3.5, 6), (6, 10.5))] + [("free", lambda x, h: h < .3), ("partly hidden", lambda x, h: h >= .3)]:
+                K = [e for k, x, h, e, _ in E if k == c and f(x, h)]
+                if any(K):
+                    m, r = np.array([e[0] for e in K if e]), np.array([e[1] for e in K if e])
+                    v = out[f"place {c} {n}"] = dict(n=len(K), none=sum(e is None for e in K), middle_median=round(float(np.median(m)), 3), middle_90=round(float(np.percentile(m, 90)), 3), front_median=round(float(np.median(abs(r))), 3),
+                                                     front_90=round(float(np.percentile(abs(r), 90)), 3), too_near=int((r < -.5).sum()), too_far=int((r > .5).sum()), how=dict(collections.Counter(e[2] for e in K if e)))
+                    print(f"  {c:9s} {n:13s} n {v['n']:3d}, no place {v['none']}: middle {v['middle_median']:.2f} m (90 %: {v['middle_90']:.2f}), front {v['front_median']:.2f} m (90 %: {v['front_90']:.2f}), too near {v['too_near']}, too far {v['too_far']}  {v['how']}")
     R[net]["detail"] = out
     return E
 

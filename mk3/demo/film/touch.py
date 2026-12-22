@@ -12,7 +12,7 @@ import os
 import bmesh
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from mathutils.bvhtree import BVHTree
 
 RUBBER = ("rubber", "tyre", "tpu")
@@ -163,6 +163,25 @@ class Pad:
             k = np.arange(-c, c + 1) + i; ok = (k >= 0) & (k < n); k, f = k[ok], f[ok]; g = np.maximum(f[:, 1], 0) ** 8 * 1e18
             out[k, 0] += g * f[:, 0]; w[k] += g; out[k, 1] = np.maximum(out[k, 1], f[:, 1])
         out[:, 0] /= w; return out
+
+
+def sweep(act, names=("lit_grit",), HALF=.145, LONG=.075, EDGE=.004):
+    """Grains of sand (2 mm, one mesh) that a wheel rolls over in this shot are taken out: in reality they press into the rubber or jump aside, and nobody sees either.
+    -> how many triangles went"""
+    n = 0
+    for o in [bpy.data.objects[x] for x in names if x in bpy.data.objects]:
+        me = o.data; v = np.empty(3 * len(me.vertices), np.float32); me.vertices.foreach_get("co", v); M = np.array(o.matrix_world); v = v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; hit = np.zeros(len(v), bool)
+        for b in [b for b in act.r["B"] if b.startswith("wheel")]:
+            for c, q in zip(*act.body_track(act.r["B"][b])):
+                y = np.array(Quaternion(q) @ Vector((0, 1, 0))); d = v - c; near = np.flatnonzero((np.abs(d[:, 0]) < .35) & (np.abs(d[:, 1]) < .35) & (d[:, 2] < 0))
+                if len(near): a = d[near] @ y; f = d[near] - a[:, None] * y; hit[near[(np.abs(a) < HALF) & (np.hypot(f[:, 0], f[:, 1]) < LONG) & (np.linalg.norm(f, axis=1) < .32 + EDGE)]] = True
+        if not hit.any(): continue
+        e = np.empty(2 * len(me.edges), np.int32); me.edges.foreach_get("vertices", e); e = e.reshape(-1, 2)
+        for _ in range(64):                                      # whole grains only
+            k = hit.sum(); hit[e[hit[e].any(1)]] = True
+            if hit.sum() == k: break
+        bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table(); f0 = len(bm.faces); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.flatnonzero(hit)], context="VERTS"); n += f0 - len(bm.faces); bm.to_mesh(me); bm.free()
+    return n
 
 
 class Rubber:

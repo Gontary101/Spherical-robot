@@ -5,7 +5,7 @@ State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gra
 21 error states [dp, dv, dth (body), dba, dbg, dg, de]. The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has
 none, and the IMU carries on alone.
 Vertical: the first attitude comes from the mean specific force, wrong by 10 deg and more when the robot is speeding up. The map is therefore levelled by g whenever g shows a lean
-that is clearly larger than its own uncertainty: map, state and (through `levelled`, for whoever keeps them) all poses so far are turned about the place where the robot is.
+that is clearly larger than its own uncertainty: map, state and in the first 30 s (through `levelled`, for whoever keeps them) all poses so far are turned about the place where the robot is.
 Mounting: which angles show. Every turn on the spot has the IMU's axis and the LiDAR's axis for the same turn: that gives the turns about x and y (sideways and ahead). The turn about z shows only
 when the body pitches or rolls, or in the direction of the push when speeding up: weakly. The place of the LiDAR is not estimated.
 A scan that comes too late is left out: call with x = None, the IMU carries on, nothing is queued."""
@@ -63,6 +63,7 @@ def propagate(I, t, p, v, R, ba, bg, g, P, q, at):
             P[6 + i, 6 + i] += q[1] ** 2 * dt
             P[9 + i, 9 + i] += q[2] ** 2 * dt
             P[12 + i, 12 + i] += q[3] ** 2 * dt
+            P[15 + i, 15 + i] += q[4] ** 2 * dt
         p = p + v * dt + 0.5 * a * dt * dt
         v = v + a * dt
         R = R @ H @ H
@@ -89,14 +90,15 @@ def deskew(x, s, T, X, Q, p, R):
 
 class LIO:
     def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.15, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
-                 q=(0.05, 0.004, 3e-4, 5e-5), move=0.05, level=1, mount=0.5, C=None, **_):
-        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated. C: that turn as found before (calibration)."""
+                 q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, C=None, **_):
+        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated. C: that turn as found before (calibration).
+        bend: the map bends as it grows, so its vertical may walk (m/s2 per root second)."""
         self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, horizon=int(horizon))
         self.floor = np.diag([math.radians(floor_r) ** 2] * 3 + [floor_t ** 2] * 3)
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
         self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
         self.C, self.mount = np.eye(3) if C is None else np.array(C, float), math.radians(mount)
-        self.q = np.array(q)
+        self.q = np.r_[q, bend]
         self.map = self._new_map()
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=100), None, None, 0
 
@@ -124,6 +126,10 @@ class LIO:
         T = np.eye(4)
         T[:3, :3], T[:3, 3] = self.R, self.p - self.R @ self.at
         return T
+
+    def up(self):
+        """The vertical in the body, now."""
+        return -self.R.T @ self.g / G
 
     def lost(self):
         """No scan has fitted the map for a second."""
@@ -188,6 +194,7 @@ class LIO:
             self.map.insert(c, T)
         self.key = (self.p.copy(), self.R.copy(), self.t)
         self.levelled, self.level_at = A, self.t
+        self.whole = self.t - self.t0 < 30                         # at the start the whole map leans; later it has bent, and what lies behind keeps its place
 
     def _flat(self):
         B, u = np.eye(21), self.g / G

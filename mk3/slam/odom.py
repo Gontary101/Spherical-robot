@@ -57,7 +57,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, **o):
     """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds.
     kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py."""
     from lio import LIO
-    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], level_at=[], mount=[], lost=[])
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[])
     r, last, keys, clouds = np.random.default_rng(5), None, [], []
     for k in range(len(log)):
         x, s = log.body(k)
@@ -66,9 +66,9 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, **o):
         f(None if off else x, s, I[i:j])
         ms.append(1e3 * (time.perf_counter() - a))
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
-            T = [f.levelled @ q for q in T]
+            T = [f.levelled @ q for q in T] if f.whole else T
             extra["level_at"].append(f.t)
-        T.append(f.pose()), t.append(f.t), extra["up"].append(f.R[2].copy()), extra["lost"].append(f.lost())
+        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost())
         extra["mount"].append(LOG3(f.C))
         if kf and not off and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
             last = k

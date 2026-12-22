@@ -27,7 +27,8 @@ def FLAT(x, y):
     return np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)
 
 
-STEEP = 0.23                               # slope (13 deg) on which it does not turn across
+SAFE = 0.035                               # slope (2 deg) on which a folded robot certainly stays where it is
+ACROSS = 0.255                             # side slope (14 deg) on which it still stands on its arms
 
 
 class LowLevel:
@@ -59,6 +60,7 @@ class LowLevel:
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
         self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
+        self.k_fold, self.t_held = 0, 0.0
 
     def limits(self):
         if self.mode == "drive":
@@ -105,15 +107,16 @@ class LowLevel:
         if self.mode == "getup":
             g = self._grad(s, height)
             tau, ok = self.get.step(s, dt, g)
-            if math.hypot(*g) > STEEP and abs(s["swing"]) < 0.5 and abs(s["lean"]) < 0.3:
-                self.want = "unfold"                           # it would tip over across the slope: arms down at once, rolling or not
+            side = abs(g[1] * math.cos(s["yaw"]) - g[0] * math.sin(s["yaw"]))
+            if math.hypot(*g) > 0.05 and side < ACROSS and abs(s["swing"]) < 0.5 and abs(s["lean"]) < 0.3:
+                self.want = "unfold"                           # it would roll away: arms down at once, rolling or not; they and the wheels brake it
                 self._enter("unfold", s)
             elif ok:
                 self._enter("ball", s)
             return tau
         if self.mode == "ball" and self.scale and abs(s["swing"]) < 0.05 and abs(s["pitch_rate"]) < 0.1 and abs(s["v"]) < 0.03:
             self._enter("weigh", s)
-        # folded, only the hanging body holds the robot, on 4 deg along its heading at most: on more than half of that it does not fold, and a ball that comes
+        # folded, only the hanging body holds the robot, on 4 deg along its heading at most: it folds only where it cannot start to roll, and a ball that comes
         # onto such a slope turns across it and stands up
         if self.mode in ("ball", "fold", "unfold") or self.want == "fold":
             gx, gy = self._grad(s, height)
@@ -124,13 +127,23 @@ class LowLevel:
                 self.want = "unfold"
             elif self.mode == "ball" and self.want == "unfold" and not self.scale:
                 self._enter("unfold", s)
-            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1 and along < 0.04:
-                self._enter("fold", s)
+            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1:
+                self.k_fold = (self.k_fold + 1) % 50
+                if self.k_fold == 1 and self._level(s, height):
+                    self._enter("fold", s)
         if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         if self.mode == "climb":
             return self._climb(s, 0.0 if hold else v_cmd, dt, height)
         return self._drive(s, v_cmd, w_cmd, dt, height, hold)
+
+    @staticmethod
+    def _level(s, height):
+        """Nowhere within 5 m, as far as the map reaches, does the ground fall by more than 2 deg over a metre, nor does it rise so here."""
+        a, r = np.arange(16)[:, None] * math.pi / 8, np.arange(-0.5, 5.01, 0.25)[None, :]
+        h = height(s["pos"][0] + r * np.cos(a), s["pos"][1] + r * np.sin(a))
+        fall = h[:, :-4] - h[:, 4:]                            # (metre by metre away from the robot, all around)
+        return bool(fall.max() < SAFE)
 
     @staticmethod
     def _grad(s, height):
@@ -226,7 +239,10 @@ class LowLevel:
         if self.mode == "unfold":
             f = c(touch[0], f - r, f + r)
             b = c(min(touch[1], f - RC.LEAD if f < Q_FREE else touch[1]), b - r, b + r)
-            if abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08:
+            # there, or held up by ground that is higher than under the wheels
+            held = min(s["qF"], s["qR"]) > 2.4 and max(abs(f - s["qF"]), abs(b - s["qR"])) > 0.06 and max(abs(s["dF"]), abs(s["dR"])) < 0.2
+            self.t_held = self.t_held + dt if held else 0.0
+            if abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08 or self.t_held > 0.3:
                 self._enter("drive", s)
         else:
             b = c(0.0, b - r, b + r)

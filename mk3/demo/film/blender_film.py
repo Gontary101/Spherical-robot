@@ -529,7 +529,7 @@ def load_shot(F, s, q, threads):
     RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
     act = Actors(F, s, s["scene"] == "studio"); act.world = sign; act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
-    key_camera(F, s, S); act.goto(S, 0)
+    key_camera(F, s, S); act.goto(S, 0); n = 0 if act.studio else touch.sweep(act); n and print(f"grains under the wheels taken out: {n} triangles", flush=True)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
     if s["scene"] == "campus" and os.environ.get("FILM_WIND") != "0" and any("rig" in o for o in S.objects): act.breeze = Breeze(F, s, S)

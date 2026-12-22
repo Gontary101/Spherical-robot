@@ -7,8 +7,8 @@ The outline (spec.py) makes the robot roll upright by itself on a hard floor. Wh
     point where its axle meets the ground, and the centrifugal moment raises it. The high wheel, in the air, is the
     reaction wheel that keeps the body from spinning (gravity could hold only m g l cos(lean) ~ 4 N m);
  2. on both tyres: turn the body upright about the axle with the wheels, stop, and hand over to the arms. The hanging body holds
-    the robot on 4 to 5 deg at most; on more it would roll away, so there it first turns across the slope (which the wheels do
-    against each other, without the body).
+    the robot on 4 to 5 deg at most: on more the arms go down at once (lowlevel.py). Where it lies across a slope on which it
+    would tip over sideways, it first turns down the slope (which the wheels do against each other, without the body).
 """
 import math
 
@@ -47,8 +47,8 @@ class GetUp:
             for i in (0, 1):
                 T[i] = W.clamp(9.0 * (swing - ref) + 1.6 * rate - 3.5 * math.sin(ref) - 0.2 * w[i], -18, 18)        # torque on the body is -T
             steep = math.hypot(*grad)
-            if steep > 0.03:
-                e = math.atan(math.tan(math.atan2(grad[1], grad[0]) + math.pi / 2 - s["yaw"]))         # to the nearer of the two ways across
+            if steep > 0.03:                                   # to the nearer of the two ways across, or up and down where it is too steep for that
+                e = math.atan(math.tan(math.atan2(grad[1], grad[0]) + (math.pi / 2 if steep < 0.2 else 0.0) - s["yaw"]))
                 most = min(3.0, 1.5 / max(abs(s["v"]), 0.1))   # (turning fast while it rolls throws it over)
                 d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.05, 1.0)
                 T[0], T[1] = T[0] - d, T[1] + d
