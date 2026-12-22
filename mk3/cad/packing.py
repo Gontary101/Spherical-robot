@@ -13,25 +13,28 @@ from assemble import build
 from base import *
 
 
-def sample(parts, step=4.0):
-    """Occupancy grid (part number or 0). Column test: a grid point is inside a part when the part's surface, triangulated, is crossed
-    an odd number of times below it. The tiny offsets keep columns off edges that lie on round numbers."""
+def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
+    """Grid points (x, y, z) in the robot frame and the part that fills each (number or 0). Column test: a point is inside a part when
+    the part's surface, triangulated, is crossed an odd number of times below it. The grid is turned by odd angles: on a grid parallel
+    to the plates, one thinner than the step counts fully or not at all."""
+    a, b, c = turn
+    Rz, Ry, Rx = (np.array(m) for m in ([[np.cos(a), -np.sin(a), 0], [np.sin(a), np.cos(a), 0], [0, 0, 1]],
+                                        [[np.cos(b), 0, np.sin(b)], [0, 1, 0], [-np.sin(b), 0, np.cos(b)]],
+                                        [[1, 0, 0], [0, np.cos(c), -np.sin(c)], [0, np.sin(c), np.cos(c)]]))
+    Q = Rz @ Ry @ Rx                                               # robot = Q @ grid
     R = S.R_SPHERE
     xs = ys = zs = np.arange(-R + step / 2, R, step)
-    gx, gy = xs + 1.37e-3, ys + 2.71e-3
+    gx, gy = xs, ys
     occ = np.zeros((len(xs),) * 3, np.int16)
     for n, p in enumerate(parts, 1):
         v, t = p.shape.tessellate(0.3, 0.3)
-        T = np.array([q.toTuple() for q in v])[np.array(t)]
+        T = (np.array([q.toTuple() for q in v]) @ Q)[np.array(t)]
         odd = np.zeros(occ.shape, bool)
-        for A, B, C in T:
-            det = (B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1])
-            if abs(det) < 1e-9:
-                continue
-            i0, i1 = np.searchsorted(gx, (min(A[0], B[0], C[0]), max(A[0], B[0], C[0])))
-            j0, j1 = np.searchsorted(gy, (min(A[1], B[1], C[1]), max(A[1], B[1], C[1])))
-            if i0 == i1 or j0 == j1:
-                continue
+        lo, hi = T[:, :, :2].min(1), T[:, :, :2].max(1)
+        box = np.stack([np.searchsorted(g, v[:, k]) for k, g in ((0, gx), (1, gy)) for v in (lo, hi)], 1)
+        det_ = (T[:, 1, 0] - T[:, 0, 0]) * (T[:, 2, 1] - T[:, 0, 1]) - (T[:, 2, 0] - T[:, 0, 0]) * (T[:, 1, 1] - T[:, 0, 1])
+        hit = (box[:, 0] < box[:, 1]) & (box[:, 2] < box[:, 3]) & (np.abs(det_) >= 1e-9)            # most triangles are smaller than the grid
+        for (A, B, C), (i0, i1, j0, j1), det in zip(T[hit], box[hit], det_[hit]):
             X, Y = np.meshgrid(gx[i0:i1], gy[j0:j1], indexing="ij")
             u = ((X - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (Y - A[1])) / det
             w = ((B[0] - A[0]) * (Y - A[1]) - (X - A[0]) * (B[1] - A[1])) / det
@@ -39,15 +42,27 @@ def sample(parts, step=4.0):
                 z = A[2] + u[i, j] * (B[2] - A[2]) + w[i, j] * (C[2] - A[2])
                 odd[i0 + i, j0 + j, np.searchsorted(zs, z):] ^= True
         occ[odd] = n
-    return xs, ys, zs, occ
+    P = np.stack(np.meshgrid(xs, ys, zs, indexing="ij"), -1) @ Q.T
+    return P[..., 0], P[..., 1], P[..., 2], occ
+
+
+def test():
+    """Known answers: a cup with 3 mm walls, a bored ball, a 1.5 mm sheet, each within 3 %."""
+    W = cq.Workplane
+    P = [W().circle(100).extrude(80).faces(">Z").shell(-3).translate((3, -9, 20)), W().sphere(45).cut(W().circle(12).extrude(200, both=True)).translate((-120, 60, -50)),
+         W("XZ").circle(150).extrude(1.5).translate((0, 120, 0))]
+    occ = sample([type("P", (), {"shape": p.val()}) for p in P])[3]
+    for n, p in enumerate(P, 1):
+        got, exact = (occ == n).sum() * 0.064, p.val().Volume() / 1000
+        print(f"{got:7.1f} cm3 sampled, {exact:7.1f} exact")
+        assert abs(got / exact - 1) < 0.03
 
 
 def main():
     parts, _, _ = build(verbose=False)
     body = [p for p in parts if p.kind != "fastener"]
-    xs, ys, zs, occ = sample(body)
-    X, Y, Z = np.meshgrid(xs, ys, zs, indexing="ij")
-    r, ay, L = np.hypot(X, Z), np.abs(Y), (xs[1] - xs[0]) ** 3 * 1e-6
+    X, Y, Z, occ = sample(body)
+    r, ay, L = np.hypot(X, Z), np.abs(Y), 4.0 ** 3 * 1e-6
     pr = np.array(S.wheel_profile())
     order = np.argsort(pr[3:, 1])
     ball = r < np.where(ay < S.WHEEL_IN, S.BELT_R, np.interp(ay, pr[3:, 1][order], pr[3:, 0][order]))
@@ -77,4 +92,5 @@ def main():
 
 
 if __name__ == "__main__":
+    test()
     main()

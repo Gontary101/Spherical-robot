@@ -474,6 +474,7 @@ V_TOP = max(v for v in np.arange(3.0, 7.0, 0.05) if motor_limit(v) > 9.0)     # 
 class Drive:
     """Speed and heading references for driving on whatever slope the robot stands on."""
     JERK, ALPHA = 60.0, 14.0
+    J_LAT, SHARE = 7.0, 0.6               # m/s^3: sideways acceleration builds up over half a period of roll on the tread (2.5 Hz), or it overshoots
     STEEP, ACROSS = math.radians(14), math.radians(11)
 
     def __init__(self, wbc):
@@ -495,11 +496,11 @@ class Drive:
         return mu * G / (1 + 0.6 * mu)
 
     def limits(self, turn=0.0):
-        """Acceleration, turn rate, sideways acceleration allowed now. The last one is 65 % of what would lift the inner wheel from the lean
+        """Acceleration, turn rate, sideways acceleration allowed now. The last one is SHARE of what would lift the inner wheel from the lean
         the robot will have in 0.25 s; turn: direction (0: the worse one)."""
         x = math.tan(clamp(self.roll, -1.0, 1.0))             # > 0: leans to the right, where a left turn pushes it too
         x = abs(x) if turn == 0 else x * turn
-        lat = 0.65 * G * clamp(self.lean - max(x, 0.0), 0.05, 1.0)
+        lat = self.SHARE * G * clamp(self.lean - max(x, 0.0), 0.05, 1.0)
         return self.grip(), min(6.0, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
 
     def slope_from_tips(self, s, dt, ground=(True, True)):
@@ -555,7 +556,7 @@ class Drive:
         if (v_cmd - self.v) * (v_cmd - nv) <= 0 and abs(e) < 0.06:
             nv, self.a = v_cmd, 0.0
         self.v = nv
-        al = min(self.ALPHA, 20 * self.c.mu)
+        al = min(self.ALPHA, 20 * self.c.mu, self.J_LAT / max(abs(self.v), 0.1))
         dw = clamp(w_cmd - self.w, -al * dt, al * dt)
         self.w += dw
         if self.yaw is None:
