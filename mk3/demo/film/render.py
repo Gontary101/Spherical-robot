@@ -97,9 +97,9 @@ def send(s):
     """The code goes with git's list of files; recordings and people are too large for git and go when they changed."""
     for _ in range(4):
         rc, o = gpu("sync", NAME)
-        if "SYNCED" in o: break
+        if rc == 0 and "SYNCED" in o and "NOT SYNCED" not in o: break
         time.sleep(20)                                           # the line to the machine drops now and then
-    if "SYNCED" not in o: sys.exit("sync failed: " + o[-400:])
+    else: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
     files = {f"rec/{s['rec']}.json": j("..", "rec", s["rec"] + ".json")} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/out/film_now.json": os.environ.get("FILM", j("film.json"))}
     o = subprocess.run([UP, "?", *files], capture_output=True, text=True).stdout.split()[1:]; size = dict(zip(files, map(int, o)))      # a new machine is empty

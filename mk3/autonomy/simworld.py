@@ -480,12 +480,15 @@ class KinSim(Sim):
         return p
 
     def advance(self, v, w, T, hold=False, request=None):
-        r, wd, dt = self.r, self.w, 0.02
+        r, wd = self.r, self.w
         d = r.d
         v = 0.0 if hold else v
         ride = self.ll.ride
-        for i in range(int(round(T / dt))):
-            self._peds(0.02)
+        left = int(round(T / DT))
+        while left > 0:                                            # steps of 20 ms; the last one is what is left
+            n = min(left, 10)
+            left, dt = left - n, n * DT
+            self._peds(dt)
             s = self.s
             if self.height is not None:                            # the low level's own speed limit for bumps, from the map it gets
                 ride.k = 0
@@ -538,9 +541,9 @@ class KinSim(Sim):
             d.qvel[:3] = [self.v * c_, self.v * s_, 0]
             d.qvel[3:6] = [0, 0, self.om]
             mujoco.mj_forward(r.m, d)
-            self.k += 9
+            self.k += n - 1
             self._after(s)
-            for _ in range(9):
+            for _ in range(n - 1):
                 self.odo.step(self.s, DT)
             if self._contacts():
                 return True

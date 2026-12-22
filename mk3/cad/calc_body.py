@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -173,14 +173,17 @@ def mast():
     zb = (B.GUIDE[0] + 5, B.GUIDE[1] - 5)
     M = F * (zc - zb[1])
     W = math.pi * 10 ** 3 / 32
-    row("5 g, mast up", "2 rods 10 mm, 6061-T6", f"bending at the upper bushing: {mm:.2f} kg at z {zc:.0f}", M / 2 / W, SY["al"], need=2.5)
+    row("5 g, mast up", "2 rods 10 mm, 7075-T6", f"bending at the upper bushing: {mm:.2f} kg at z {zc:.0f}", M / 2 / W, SY["al7075"], need=2.5)
     Rb = M / (zb[1] - zb[0]) + F
     row("5 g, mast up", "igus bushings 10 x 10", "pressure", Rb / 2 / 100, 20.0, need=2.0)
     row("5 g, mast up", "4 x M4 in inserts, guide block", "pull-out (M4 insert in PA12 900 N)", M / 22.0 / 2 + F / 4, 900.0, "N", need=2.0)
-    E, Iz = 69e3, 2 * math.pi * 10 ** 4 / 64
+    E, Iz = 71.7e3, 2 * math.pi * 10 ** 4 / 64
     k = 3 * E * Iz / ((zc - zb[1]) ** 2 * (zc - zb[1] + (zb[1] - zb[0])))
     f = math.sqrt(k * 1e3 / mm) / 2 / math.pi
     row("stiffness", "mast up", "first bending mode of the rods", f, 12.0, "Hz", need=1.5, inverse=True)
+    h = 290.0 + S.MAST_TRAVEL - zb[1]                               # top of the cap above the upper bushing
+    Fh = 2 * W * SY["al7075"] / h
+    print(f"mast up, blow on the top of its cap: comes back up to {Fh:.0f} N and {Fh * h * h * (h + zb[1] - zb[0]) / 3 / E / Iz:.0f} mm ({Fh * Fh * h * h * (h + zb[1] - zb[0]) / 6 / E / Iz / 1e3:.1f} J); beyond that the rods stay bent (change them: two screws each and the rack's)")
     # servo
     Fl = mm * G + 2.0 * F / 5 * .2 + 6.0 + 3.0                      # weight, friction of the bushings, cable, friction of the sprung shoes
     Fs = 30.0 * 98.07 / 15.0                                       # 30 kg cm at 12 V, pitch radius 15

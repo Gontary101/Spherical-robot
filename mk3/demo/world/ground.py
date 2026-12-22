@@ -467,6 +467,9 @@ def kerbs(coll):
         z = k["z"] if k["phys"] else L.Z1
         t = float(np.random.default_rng(k["seed"]).uniform(-1, 1))
         block(b, nose(x, L.X_KERB + L.KERB_W - 0.002, -0.05, z, L.KERB_R, 6), k["y0"] + 0.003, k["y1"] - 0.003, "kerbstone", t, 0.0025)
+    Y = [k["y0"] for k in L.kerbs()]
+    for j in [*range(-48, round(min(Y))), *range(round(max(Y)) + 1, 48)]:                                          # on to the ends of the street, as in the physics
+        block(b, nose(L.X_KERB, L.X_KERB + L.KERB_W - 0.002, -0.05, L.Z1, L.KERB_R, 6), j + 0.003, j + 0.997, "kerbstone", float(b.r.uniform(-1, 1)), 0.0025)
     b.obj("kerb", coll)
     b = MB(7)                                                # the kerb across the street and the pavement behind it
     for j in range(-48, 48):

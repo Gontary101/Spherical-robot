@@ -7,7 +7,8 @@ surrogate, no pictures: what the camera would have reported comes from sensor.py
     python3 trial.py <mission> <out.jsonl> <with | without> <light> <seeds a-b>             first_aid, no_stairs ...: what the caution costs
 
 follow: the person walks 32 m along the pavement from the crossing to the bookshop (LEG=cafe: from the library past the cafe tables, as in missions.json) on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
-window, a talk, a telephone), while other people walk past. Counted: how long the robot kept to the right person, whom it ended up with.
+window, a talk, a telephone), while other people walk past. Counted in seconds from 4 s on: right (place followed < 0.7 m from the guide), wrong (somebody else's), thing (nobody's),
+lost (nobody followed or not seen for 1 s), and the longest time with a wrong one. finished: the guide is there and the robot within 2.6 m (play.py).
 ball: the ball lies at one of the places BALLS; the robot goes round as in missions.json. With recognition it goes to a ball it has found twice, and says where it lies.
 """
 import json
@@ -25,6 +26,7 @@ import play as Y  # noqa: E402
 import stack  # noqa: E402
 from mission import Mission  # noqa: E402
 
+import follow as follow_  # noqa: E402
 import memory  # noqa: E402
 import seen  # noqa: E402
 import sensor  # noqa: E402
@@ -75,23 +77,33 @@ class Seeing(stack.Autonomy):
             f.near = lambda xy, m, t, extra=(): near(xy, m, t, list(extra) + self.seen.closed)
 
 
-WALKING = .4                                                # m/s
-
-
 class Following(Mission):
-    """Follows who has the name of a person, or no name yet; never a track that is called something else. Who is out of sight for more than a second is looked for
-    among those with the name of a person and those without a name who walk (the camera sees 43 degrees only): what the tracker takes for moving and is
-    a chair seen through chairs hardly gets that fast."""
+    """The mission of ../autonomy, whom it follows decided by name (follow.py): begins with somebody who has the name of a person; who is lost makes the robot stop and look around."""
+
+    def _again(self, q):
+        return follow_.again(q, self.t - q["t"], self.nav.people, self.nav.seen.name) if self.nav.on else super()._again(q)
 
     def _follow(self, p, cmd):
-        nav = self.nav
+        nav, q, k = self.nav, self.person, self.task
         if not nav.on:
             return super()._follow(p, cmd)
-        all_ = nav._people
-        lost = self.person is not None and self.t - self.person["t"] > 1.0
-        name = {r[0]: nav.seen.name(r[0]) for r in all_}
-        nav._people = [r for r in all_ if name[r[0]] == "person" or name[r[0]] is None and (not lost or math.hypot(r[3], r[4]) > WALKING)]
+        all_, name = nav._people, nav.seen.name
+        nav._people = [r for r in all_ if name(r[0]) == "person" or q is not None and name(r[0]) is None]
         try:
+            if q is not None and self.t - q["t"] > self.LOST and all(r[0] != q["id"] for r in nav._people) and not self._again(q):
+                gone = self.t - q["t"]
+                if gone > self.GIVE_UP:
+                    self._finish("failed", "lost the person")
+                    return cmd
+                h, i = follow_.look(q, gone, nav.pos[:2])
+                if k.get("look") != (q["t"], i):
+                    k["stop"] = k["stop"] if k.get("look", (None,))[0] == q["t"] else nav.pos[:2].copy()
+                    k["look"] = q["t"], i
+                    nav.go_to(k["stop"], heading=h, frame="odom", r=.3)
+                self._to("searching", "lost sight of the person: standing still and looking around")
+                return cmd
+            if k.pop("look", None):
+                nav.goal = None                              # (the heading of the search)
             return super()._follow(p, cmd)
         finally:
             nav._people = all_
@@ -197,8 +209,9 @@ def follow(mode, light, seed, stops):
     A = P.stage.actors
     pause = sorted(r.uniform(3, 28, 3)) if stops else []     # m walked when they stop
     state = dict(walked=0.0, last=None, until=-1.0)
-    log = dict(t=0, right=0, wrong=0, none=0, wrong_name=[], switches=0, far=0.0)
-    was = None
+    log = dict(right=0.0, wrong=0.0, lost=0.0, thing=0.0, longest_wrong=0.0, wrong_name=[], losses=0, far=0.0, guide_there=None)       # seconds from 4 s after the start
+    goal = json.load(open(os.path.join(Y.Q.DEMO, "world", "quarter.json")))["places"][LEG[1][-1]][:2]
+    now = dict(t=None, wrong=0.0, lost=False)
     act = A.step
 
     def step(dt, robot):
@@ -216,27 +229,27 @@ def follow(mode, light, seed, stops):
     order = P.mis.step
 
     def tick(p):
-        nonlocal was
         c = order(p)
         if P.mis.task is not None and P.mis.task["kind"] == "follow" and P.sim.t > 4:
             q, g = P.mis.person, A.find("guide")
-            log["t"] += 1
-            if q is None:
-                log["none"] += 1
-            else:                                           # who is it really? (the estimate of the robot's own place is good to centimetres here)
+            dt = P.sim.t - (now["t"] if now["t"] is not None else P.sim.t)
+            now["t"], what = P.sim.t, "lost"
+            if q is not None and p["t"] - q["t"] < 1.0:      # who is it really? (the estimate of the robot's own place is good to centimetres here)
                 e = P.nav
                 b = np.array([math.cos(P.sim.s["yaw"] - e.yaw), math.sin(P.sim.s["yaw"] - e.yaw)])
                 d = np.array(q["x"]) - e.pos[:2]
                 x = P.sim.plane_xy() + [b[0] * d[0] - b[1] * d[1], b[1] * d[0] + b[0] * d[1]]
-                L = sorted((float(np.linalg.norm(o["p"] - x)), a["name"]) for a, o in zip(A.specs, A.dyn) if o["here"])
-                on = L[0][1] if L[0][0] < .7 else None
-                ok = math.dist(x, g["p"]) < .7
-                log["right"] += ok
-                log["wrong"] += not ok and on is not None and p["t"] - q["t"] < .5
-                if on not in (was, None) and not ok:
-                    log["wrong_name"].append((round(P.sim.t, 1), on))
-                    log["switches"] += 1
-                was = "guide" if ok else on or was
+                near, other = min(((float(np.linalg.norm(o["p"] - x)), a["name"]) for a, o in zip(A.specs, A.dyn) if o["here"] and a["name"].startswith("person")), default=(99.0, None))
+                what = "right" if math.dist(x, g["p"]) < .7 else "wrong" if near < .7 else "thing"
+                if what == "wrong" and now["wrong"] == 0.0:
+                    log["wrong_name"].append((round(P.sim.t, 1), other))
+            log[what] += dt
+            log["losses"] += what == "lost" and not now["lost"]
+            now["lost"] = what == "lost"
+            now["wrong"] = now["wrong"] + dt if what == "wrong" else 0.0
+            log["longest_wrong"] = max(log["longest_wrong"], now["wrong"])
+            if log["guide_there"] is None and math.dist(g["p"], goal) < .6:
+                log["guide_there"] = round(P.sim.t, 1)
             if os.environ.get("TRACE") and int(P.sim.t / .5) != state.get("k"):
                 state["k"] = int(P.sim.t / .5)
                 n, r2 = P.nav, lambda a: [round(float(b), 1) for b in a]         # noqa: E731
@@ -247,7 +260,7 @@ def follow(mode, light, seed, stops):
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 170)))
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
-                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), slowed=round(P.nav.slowed, 1), **log)
+                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
 
 def spot(w, r, places):
@@ -350,7 +363,7 @@ def plain(mid, mode, light, seed):
         return order(p)
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
 
 
 def main(what, out, mode, light, seeds, *more):

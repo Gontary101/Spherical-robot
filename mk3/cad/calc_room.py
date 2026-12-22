@@ -457,7 +457,7 @@ def stop(H, pl, y, M, h, turn, o):
     F, pc, n, nl = C.normal(y), turn - math.pi / 2, len(pl.st), pl.H.shape[1]
     up, a = -e_(pc), np.array([s[2] for s in pl.st])
     ang = a - pc
-    one = Case(H, y, F, 0.0, 1.0, o=o)                          # per N; no play here
+    one = Case(H, y, F, 0.0, 1.0, o=o)                          # per N; the play: free0
     q1 = np.zeros(nl)
     ground = np.array([one.Fr * up[0], -one.Fa, one.Fr * up[1]])
     # moment about O: of the force at the contact point, but for its part along the axle's direction (the bearings turn)
@@ -471,7 +471,7 @@ def stop(H, pl, y, M, h, turn, o):
     at = lambda r: np.array([e(np.array([[v, W.Y_E]]))[0] for e, v in zip(ed, r)]) + hub
     lo, hi = np.where(pl.tread, 290.0, W.R_E + .5), np.where(pl.tread, 297.0, W.SEAT - .5)
     rad = at(pl.rr)[:, 0]
-    free0, free1 = W.Y_E - 1 - np.array(pl.face), at(np.clip(pl.rr - P0 * rad, lo, hi))[:, 1] + pl.Q @ q1          # the place of the wheel that has come to lie over the rim's
+    free0, free1 = W.Y_E - 1 - np.array(pl.face) - PLAY[1] - TILT * R_EDGE, at(np.clip(pl.rr - P0 * rad, lo, hi))[:, 1] + pl.Q @ q1          # the place of the wheel that has come to lie over the rim's
     s0, s1 = np.array([s[0] for s in pl.st]), np.array([s[1] for s in pl.st])
 
     def touch(P):

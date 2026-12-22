@@ -21,7 +21,7 @@ import numpy as np
 import paths
 import quarterworld as Q
 from mission import Mission
-from perception import Track
+from perception import AXLE, Track
 from planner import ARMS, BALL
 from simworld import CAM_FINAL, DT, KinSim, Sim
 from stack import LATENCY, Autonomy
@@ -348,6 +348,7 @@ class Play:
         self.sim = (PlaySim if full else PlayKin)(self.w, seed)
         self.nav = Autonomy(prior=self.w.prior, odometry=self.sim.odo, seed=seed)
         self.mis = Mission(self.nav, home=self.places["home"][:2])
+        self.scan, self.shown, self.with_ = np.zeros((0, 3)), -1, [0.0] * 5
         self.steps, self.i, self.phase, self.t0 = self.m["steps"], -1, None, 0.0
         self.cargo, self.done, self.failed, self.help = {}, [], [], 0
         self.track, self.text, self.loop = [], None, None
@@ -410,6 +411,54 @@ class Play:
                 s += sum(float(np.linalg.norm(b - a)) for a, b in zip(w, w[1:]))
             at = to
         return s
+
+    def _seen(self):
+        """What the robot has in mind, for the film, in the world's frame: its way (whenever it has a new one), the LiDAR's points (every scan) and
+        its height map (twice a second). Taken from the running stack as it is."""
+        nav, out = self.nav, {}
+        if nav.p2m is None or nav.k == self.shown:
+            return out
+        self.shown, (c, s, x, y) = nav.k, nav.p2m
+        dz = float(self.sim.s["pos"][2] - nav.pos[2])
+        to = lambda p, z: np.stack([c * p[:, 0] - s * p[:, 1] + x, s * p[:, 0] + c * p[:, 1] + y, z + dz], 1)  # noqa: E731
+        m = nav.map
+        if nav.goal is not None and nav.field.V is not None:
+            q = np.array([k[:2] for k in nav.field.path(nav.pos[0], nav.pos[1], nav.yaw, 80)]).reshape(-1, 2)
+            z = m.h[tuple(m.idx(q[:, 0], q[:, 1]))]
+            out["path"] = to(q, np.where(np.isfinite(z), z, nav.pos[2] - AXLE))
+        L = self.scan @ m.R.T + nav.pos
+        out["points"] = to(L, L[:, 2])[np.hypot(*(L - nav.pos)[:, :2].T) < 12.0]
+        if nav.k % 5 == 0:                                          # its cells laid out along the axes of the world
+            d, r = 0.10, 6.0
+            gx = np.floor((self.sim.plane_xy() - r) / d) * d
+            a = np.arange(int(2 * r / d)) * d + d / 2
+            X, Y = np.meshgrid(gx[0] + a - x, gx[1] + a - y)
+            z = m.h[tuple(m.idx(c * X + s * Y, -s * X + c * Y))] + dz
+            out["grid"] = dict(x0=gx[0], y0=gx[1], d=d, z=z)
+        return out
+
+    def _judge_follow(self, dt):
+        """Is it the right person? right: the place it follows is less than 0.7 m from the guide; wrong: less than 0.7 m from somebody else; lost:
+        nobody, or not seen for a second. From 4 s after the start of the step."""
+        o, q, t = self.steps[min(self.i, len(self.steps) - 1)], self.mis.person, self.sim.t
+        if o["do"] != "follow" or self.phase != "going" or t - self.t0 < 4.0 or self.nav.p2m is None:
+            self.with_[4] = 0.0
+            return
+        w = self.with_
+        w[0] += dt
+        wrong = False
+        if q is None or t - q["t"] > 1.0:
+            w[2] += dt
+        else:
+            c, s, x, y = self.nav.p2m
+            at = c * q["x"][0] - s * q["x"][1] + x, s * q["x"][0] + c * q["x"][1] + y
+            near = {a["name"]: math.dist(at, b["p"]) for a, b in zip(self.stage.actors.specs, self.stage.actors.dyn) if b["here"]}
+            if near.pop("guide", 9.0) < 0.7:
+                w[1] += dt
+            else:
+                wrong = min(near.values(), default=9.0) < 0.7
+        w[4] = w[4] + dt if wrong else 0.0
+        w[3] = max(w[3], w[4])
 
     def _advance(self):
         """Looks whether the present step is finished."""
@@ -481,7 +530,7 @@ class Play:
             import record
             R = record.Recorder(sim.r, self.w.G, info=dict(mission=self.m["id"]))
             sim.tick = lambda: R.tick(mast=sim.mast, say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
-                                                             for o in self.stage.actors.dyn], s=sim.s)
+                                                             for o in self.stage.actors.dyn], s=sim.s, **self._seen())
         if self.loop is None:
             self.loop = dict(v=0.0, w=0.0, hold=True, request=None), 0.0, sim.plane_xy()
             self._begin()
@@ -495,6 +544,8 @@ class Play:
             self.stage.step(sim, nav, sim.t)
             new = mis.step(p)
             sim.height = nav.map.height
+            self.scan = p["lidar"]
+            self._judge_follow(0.1)
             self._advance()
             text = mis.explain()["text"]
             if text != self.text:
@@ -529,7 +580,8 @@ class Play:
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
                                cargo=round(sim.shock, 2) if self.full else None, help=self.help),
                     seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),
-                    pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
+                    pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()},
+                    follow=dict(zip(("right", "lost", "longest_wrong_s"), (round(self.with_[1] / self.with_[0], 3), round(self.with_[2] / self.with_[0], 3), round(self.with_[3], 1)))) if self.with_[0] else None, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
                     edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
                     log=self.nav.log, wall=round(wall, 1))
 

@@ -1,11 +1,11 @@
-"""kerbs with a map that is wrong: mapstat.py PROCS '(heights mm, minus: down)' '(shifts mm)' '(noises mm)' seeds"""
+"""kerbs with a map that is wrong: mapstat.py PROCS '(heights mm, minus: down)' '(shifts mm)' '(noises mm)' seeds [first seed]"""
 import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 import multiprocessing as mp
 def job(x):
-    h,e,n,k=x; g=np.random.default_rng(70+k); r=B.kerb('m','k',abs(h)/1e3,h>0,turn=float(g.uniform(-5,5)),mu=float(g.uniform(.7,.95)),seed=k,noise=True,mapped=(n/1e3,e/1e3,1000*k+abs(h)+e),T=20)
-    return x,r['ok'],r['value'],r['num']['pitch'],r['num']['vmax'],r['num'].get('x')
+    h,e,n,k=x; g=np.random.default_rng(70+k); r=B.kerb('m','k',abs(h)/1e3,h>0,turn=float(g.uniform(-5,5)),mu=float(g.uniform(.7,.95)),seed=k,noise=True,mapped=(n/1e3,e/1e3,1000*k+abs(h)+e),T=30)
+    return x,r['ok'],r['value']+(', side %.0f'%r['num']['side'] if 'side' in r['num'] else ''),r['num']['pitch'],r['num']['vmax'],r['num'].get('x')
 if __name__=='__main__':
-    H,E_,N=[eval(q) for q in a[2:5]]; J=[(h,e,n,k) for h in H for n in N for e in E_ for k in range(int(a[5]))]
+    H,E_,N=[eval(q) for q in a[2:5]]; J=[(h,e,n,k) for h in H for n in N for e in E_ for k in range(int((a+[0])[6]),int((a+[0])[6])+int(a[5]))]
     with mp.Pool(int(a[1])) as P: R=P.map(job,J,chunksize=1)
     print(B.M.tread_name())
     for h in H:

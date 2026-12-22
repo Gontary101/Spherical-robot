@@ -24,7 +24,7 @@ import layout as L  # noqa: E402
 import quarter as Q  # noqa: E402
 
 THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # materials light goes through
-SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece|lantern|cast_iron")
+SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece|lantern|cast_iron|zinc")
 
 
 GREEN = re.compile(r"fly_|weed|plant|tubplant|tree|park_tree|fallen|lit_|leaf|leaves|ivy|grass|shoot")

@@ -346,7 +346,8 @@ class Atlas:
         self.max_step = max_step
         self.known = ndi.binary_dilation(prior["occ"], iterations=2)          # seen again a cell or two beside where the map has it: nothing new
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
-        self.grade = np.array(prior.get("grade", np.zeros((2,) + self.shape)), np.float32)
+        self.grade = np.nan_to_num(np.array(prior.get("grade", np.zeros((2,) + self.shape)), np.float32))
+        self.last = np.full(self.shape, -1e9, np.float32)            # when a cell was measured
         self.jams, self.n_jams = [], 0                               # places where it did not get through: x, y, radius, until
         self.since = np.full(prior["occ"].shape, np.inf, np.float32)
         self.goal, self.G, self.dirty, self.t, self.t_forgot = None, None, True, -1e9, -1e9
@@ -368,7 +369,7 @@ class Atlas:
         i, j, new = i[k], j[k], closed[k]
         self.since[i, j] = np.where(new, np.minimum(self.since[i, j], t), np.inf)
         was, new = self.shut[i, j], new & ~self.known[i, j] & (t - self.since[i, j] >= self.LASTS)
-        self.shut[i, j] = new
+        self.shut[i, j], self.last[i, j] = new, t
         if grade is not None:                                       # a window is seen again and again: only what changes the way is news
             g = np.stack(grade)[:, k]
             self.dirty |= (np.hypot(*(g - self.grade[:, i, j])) > 0.05).sum() > 60
@@ -389,7 +390,7 @@ class Atlas:
             D = np.minimum(ndi.distance_transform_edt(~wall) * c, 3.0) - 0.4 * c - BALL
             L = dict(sx=self.grade[0], sy=self.grade[1])
             ok = (D > -0.05) & (np.hypot(L["sx"], L["sy"]) < Caps.long)
-            S = slowness(D) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
+            S = slowness(D) + (0.0 if "seen" not in self.p else np.where(self.p["seen"], 0.0, 0.6)) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
             R = [(a[k], b[k], ((0.5 * (S[sa] + S[sb]) + askew(L, (u / n, v / n), sa, 0.45)) * n * c)[k]) for sa, sb, a, b, n, u, v in edges_of(self.shape) for k in [ok[sa] & ok[sb]]]
             A = csr_matrix((np.concatenate([r[2] for r in R]), (np.concatenate([r[0] for r in R]), np.concatenate([r[1] for r in R]))), shape=(ok.size,) * 2)
             i, j, k = self.cells(np.array([goal[0]]), np.array([goal[1]]))
@@ -420,10 +421,8 @@ class GlobalPlanner:
     HALF = 50                                # planning cells: 10 x 10 m on (x, y, heading)
 
     def __init__(self, terrain, prior=None):
-        if prior is not None and "stairs" in prior and not Caps.stairs:        # known flights stay closed, however open they look from afar
-            prior = prior | dict(closed=prior["stairs"] | prior.get("closed", False))
-        self.T, self.prior = terrain, prior
-        self.atlas = Atlas(prior) if Atlas.large(prior) else None
+        self.T = terrain
+        self._lay(prior)
         self.max_step = Caps.kerb            # m, higher edges are closed to this mission
         self.goal = None
         self.G = None
@@ -433,6 +432,30 @@ class GlobalPlanner:
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
+
+    def _lay(self, prior):
+        if prior is not None and "stairs" in prior and not Caps.stairs:        # known flights stay closed, however open they look from afar
+            prior = prior | dict(closed=prior["stairs"] | prior.get("closed", False))
+        self.prior = prior
+        self.atlas = Atlas(prior) if Atlas.large(prior) else None
+
+    def new_map(self, prior, was, now, t):
+        """Another map, or the same one corrected (was, now: from the odometry frame into it, before and after). What was found closed in the last
+        5 s goes over, older finds are in it. Places where it did not get through go over unless they moved by more than 0.3 m."""
+        old = self.atlas
+        self._lay(prior)
+        if old is None or self.atlas is None or was is None:
+            return
+        o, c = old.p["origin"], old.p["cell"]
+        back = lambda x, y: (was[0] * (x - was[2]) + was[1] * (y - was[3]), -was[1] * (x - was[2]) + was[0] * (y - was[3]))  # noqa: E731
+        to = lambda x, y: (now[0] * x - now[1] * y + now[2], now[1] * x + now[0] * y + now[3])  # noqa: E731
+        i, j = np.nonzero(old.shut & (old.last > t - 5.0))
+        a, b, k = self.atlas.cells(*to(*back(o[0] + (j + 0.5) * c, o[1] + (i + 0.5) * c)))
+        self.atlas.shut[a[k], b[k]], self.atlas.since[a[k], b[k]], self.atlas.last[a[k], b[k]] = True, t - Atlas.LASTS, t
+        for x, y, r, until in old.jams:
+            u, v = to(*back(x, y))
+            if math.hypot(u - x, v - y) < 0.3:
+                self.atlas.jams.append((u, v, r, until))
 
     def set_goal(self, xy, heading=None, r=0.25):
         self.goal, self.goal_h, self.goal_r = np.asarray(xy, float), heading, r
@@ -481,13 +504,13 @@ class GlobalPlanner:
             mx, my = c * X[None, :] - s * Y[:, None] + tx, s * X[None, :] + c * Y[:, None] + ty
             ix, iy = np.floor((mx - P["origin"][0]) / P["cell"]).astype(int), np.floor((my - P["origin"][1]) / P["cell"]).astype(int)
             ins = (ix >= 0) & (iy >= 0) & (ix < P["occ"].shape[1]) & (iy < P["occ"].shape[0])
-            occ = np.ones(mx.shape, bool)
+            occ = np.full(mx.shape, "seen" not in P)                 # a map the robot draws itself has gaps, and beyond it nothing is known
             occ[ins] = P["occ"][iy[ins], ix[ins]]
             tall = tall | (occ & ~near)
             if "closed" in P:                                       # rules of the map (the road beside its crossings) hold whatever is seen there
                 occ[ins] = P["closed"][iy[ins], ix[ins]]
                 tall |= occ & ins
-            trust = trust | ins
+            trust = trust | (ins if "seen" not in P else ins & P["seen"][iy.clip(0, P["occ"].shape[0] - 1), ix.clip(0, P["occ"].shape[1] - 1)])
             g = self.atlas.grade if self.atlas is not None else P.get("grade")
             if g is not None and Caps.ramp_rules:                   # slopes not seen yet, as the map has them
                 g = np.where(ins & ~known, g[:, iy.clip(0, g.shape[1] - 1), ix.clip(0, g.shape[2] - 1)], 0)

@@ -251,6 +251,24 @@ def test_first_sight_of_somebody_who_left():
     assert len(s.movers) == 1
 
 
+def test_whom_to_follow():
+    """Lost means lost: the nearest one is not taken instead."""
+    import follow as W
+    q = dict(id=1, x=np.array([3.0, 0]), v=np.array([.9, 0]))
+    row = lambda i, x, y, vx=0.0, vy=0.0: (i, x, y, vx, vy, .1, .2, .25, 0.0)                 # noqa: E731
+    name = {2: "person", 3: "person", 4: None, 5: "chair"}.get
+    assert W.again(q, .5, [row(4, 3.4, .1, .9)], name)                                        # a new number at once, where they must be: the same one, also without a name
+    assert not W.again(q, .5, [row(5, 3.4, .1)], name)                                        # a chair is not
+    assert not W.again(q, 4.0, [row(2, 2.0, 3.0)], name)                                      # somebody nearby, but not on their way
+    assert not W.again(q, 4.0, [row(4, 6.0, 0, .9)], name)                                    # on their way, but without a name: look first
+    assert W.again(q, 4.0, [row(2, 6.0, .3, .9), row(5, 4.0, 0)], name)[0][0] == 2            # on their way and a person
+    assert W.again(q, 4.0, [row(2, 3.1, .1)], name)                                           # stayed
+    assert not W.again(q, 4.0, [row(2, 6.0, .3), row(3, 4.0, 0)], name)                       # two: it cannot know
+    assert not W.again(q, 4.0, [row(2, 6.0, .3), row(4, 4.0, 0, .9)], name)                   # one of them without a name, but walking: neither
+    h = [W.look(q, 1.2 + 3 * i, np.zeros(2)) for i in range(4)]
+    assert [i for _, i in h] == [0, 1, 2, 3] and abs(h[0][0]) < .01 and all(abs(math.degrees(a - h[0][0]) - b) < 1 for (a, _), b in zip(h, W.TURNS))
+
+
 def test_talking():
     from seen import Seen
     s = Seen()

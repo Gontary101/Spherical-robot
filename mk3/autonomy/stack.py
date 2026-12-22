@@ -41,6 +41,7 @@ class Autonomy:
         self.map = None
         self.goal = None
         self.p2m = None
+        self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
         self.k = 0
         self.log = []
         self.state, self.why = "idle", {}
@@ -99,6 +100,28 @@ class Autonomy:
             return self.pos[:2].copy()
         c, s, tx, ty = self.p2m
         return np.array([c * self.pos[0] - s * self.pos[1] + tx, s * self.pos[0] + c * self.pos[1] + ty])
+
+    def new_map(self, prior, p2m, number, sure):
+        """From slam/mapper.py: a new map (None: the same one), where the odometry frame lies in it (c, s, x, y) and whether it is sure of that. Taken
+        at the next tick at which nothing is going on that must not change its mind."""
+        old = self.news
+        self.news = (prior if prior is not None or old is None else old[0]), p2m, number, sure
+
+    def _take_map(self, t):
+        prior, p2m, self.number, self.sure = self.news
+        self.news = None
+        if not self.sure or p2m is None:
+            return
+        g = self._goal_odom()[0] if self.goal is not None else None
+        was, self.p2m = self.p2m, p2m
+        if prior is not None:
+            self.prior = prior
+            self.field.new_map(prior, was, p2m, t)
+        self.t_far = self.t_near = -9.0
+        if g is not None:
+            d = float(np.linalg.norm(self._goal_odom()[0] - g))
+            if d > 0.5:
+                self.log.append(dict(t=round(t, 1), state="map", why=f"map {self.number}: the goal is {d:.1f} m from where it was taken to be"))
 
     JAM, AGAIN = 600.0, 30.0                 # s for which a place where it did not get through counts as closed while there is another way (longer than
                                             # any way round, or it turns back half way); s after which it is tried again when there is none
@@ -178,6 +201,10 @@ class Autonomy:
             self.p2m = (c, s, m[0] - (c * pos[0] - s * pos[1]), m[1] - (s * pos[0] + c * pos[1]))
         self.k += 1
         self.on_edge = p.get("busy") or mode_climb(p) or (self.edge is not None and self.edge_phase == "climb")
+        if self.news is not None:
+            i, j = self.map.idx(pos[0], pos[1])
+            if not self.news[3] or not self.on_edge and math.hypot(self.terrain.sx[i, j], self.terrain.sy[i, j]) < fast.ACROSS[0]:
+                self._take_map(t)
         self.people, self.movers = self.tracker.people(), self.tracker.people(all=True)
         if self.people:
             self.people_seen = t
@@ -192,6 +219,10 @@ class Autonomy:
             return self.cmd
         if "lidar" in self.deaf:                                   # blind: the depth cameras alone do not show where people come from
             self._say("blind", "LiDAR " + self.health.state["lidar"])
+            self._out(0.0, 0.0, hold=True)
+            return self.cmd
+        if not self.sure and not self.on_edge:
+            self._say("lost", "does not know where it is in the map: standing until it does")
             self._out(0.0, 0.0, hold=True)
             return self.cmd
         self._plan_field(t)

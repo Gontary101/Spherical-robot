@@ -1159,7 +1159,8 @@ SPEC.update({
     "rod_pad": dict(material="POM-C", process="mill or print", finish="none", price=4.0),
     "pad_spring": dict(pn="compression spring 4.8 x 0.5 x 25, about 0.6 N/mm, pressed to 16 mm (5 N)", supplier="Gutekunst / Misumi", price=1.0, verified=False, source="any spring of this size"),
     "bushing": dict(pn="igus iglidur G GSM-1012-10", supplier="igus", price=1.4, verified=True, source="igus catalogue: 10 x 12 x 10, press fit H7, dry running"),
-    "rod": dict(material="6061-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=9.0),
+    "rod": dict(material="7075-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=11.0, qty=2,
+                qty_note="two built in, two spare", note="the LiDAR's head gives 21 mm and comes back; bent after a fall: change both"),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
     "pinion": dict(material="POM-C", process="gear m 1.5 z 20, 11.5 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
     "servo": dict(pn="Feetech ST3215-C047 (12 V, 1:345)", supplier="Feetech / Waveshare", price=25.0, verified=True, source="maker's drawing: 45.2 x 24.7 x 35 with horn, 55 g, stall 30 kg cm at 12 V"),
@@ -1260,7 +1261,7 @@ def mast(k):
             k.link(f"bushing_{s}{i}", "guide_block", "press fit")
             k.link(f"bushing_{s}{i}", f"rod_{s}", "slides in it")
         r = cyl(5.0, (X_ROD, m * Y_ROD, Z_ROD[0]), (X_ROD, m * Y_ROD, Z_ROD[1])).cut(*[box(*q, -40, 40, 221.2, 260) for q in ((-60, X_ROD - 4.2), (X_ROD + 4.2, 0))])
-        k.add(f"rod_{s}", r, key="rod", body="mast", render="alu", rho="al")
+        k.add(f"rod_{s}", r, key="rod", body="mast", render="alu", rho="al7075")
         k.link(f"rod_{s}", "rack", "eye" if m > 0 else "tail")
         for i, zz in enumerate((230.0, 250.0)):
             k.screw(f"rod_screw_{s}{i}", 4, (X_ROD - 4.2, m * Y_ROD, zz), (1, 0, 0), [f"rod_{s}", "lidar_bracket"], end="pem", head="BHCS", L=14, step="M mast on the bench", tool_len=60)

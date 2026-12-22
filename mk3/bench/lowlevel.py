@@ -37,7 +37,7 @@ PEN_TIP, PEN_BODY = 0.15, 0.0                  # mm: a tip wheel deeper than a r
 FALL, FALL4 = 0.22, 0.20                       # m the lowest point falls, empty and with 4 kg: what the wheels are made for (wheel calculation, 22 Dec; 0.29 before)
 EDGE, FLAT = M.EDGE_LIMIT, (1440.0, 2180.0)  # N of a main wheel on an edge and upright on flat ground: 20,000 times, once
 TILT = 15.0                                    # deg: leaning more than this a wheel stands on the edge of its tread
-LOADS = (FLAT[0], 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
+LOADS = (FLAT[0], 515.0, 383.0, 90.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line, it stands across 16° and tips over from 17°"]
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 MAST = float(os.environ.get("MAST", 1))        # 0: the mast stays down, for comparison only
@@ -217,7 +217,7 @@ def row(part, name, ok, value, L, limit="", drop=False, **num):
     return dict(part=part, name=name, tyre=M.tread_name(), ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
                 pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), wheel=wh, half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and wh["edge"][0] <= EDGE[0] and wh["flat"][0] <= FLAT[0], tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
-                num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
+                cap_mm=round(1e3 * float(L.r.cap_max.max()), 2), num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
 
 # ---------------------------------------------------------------- the manoeuvres

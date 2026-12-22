@@ -7,6 +7,7 @@ Plates and sheets hold each other where the screws are (discs of 9 mm), and they
 Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
 by itself and together with the hub's.
 """
+import re
 import sys
 import tempfile
 
@@ -21,9 +22,11 @@ from base import *
 
 STATES = {"drop on |y| 142": (10900.0, -6250.0, -668.0), "drop on |y| 190": (9250.0, -7150.0, -595.0)}      # 35.3 kg from 0.22 m, 39.3 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 650.0, 6.0         # deg; N (calc_room.py: at most 640 on this rim); half width of the place, deg
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT = 1.15, 50.0, 3.0, 0.6, 1.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
+N_LAND, SWINGS = 1000, 10                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down
+LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
 COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
@@ -70,21 +73,30 @@ def pieces(ring=True):
     return out, scr, P
 
 
-def inertia(P):
-    """What each piece of the frame carries: {piece: (kg, centre, tensor about it)}; the wheel that lands is not among it, its hub's wrench stands for it."""
-    G_ = {}
+HUNG = re.compile(r"bay_.*|console.*|estop.*|lidar.*|cable_clip|pad_spring|rod_.*").fullmatch
+
+
+def inertia(P, full=False):
+    """What each piece of the frame carries: {piece: (kg, centre, tensor about it)}; the wheel that lands is not among it, its hub's wrench stands for it. full: with 4 kg of cargo, and
+    apart from the rest what hangs on the bulkheads (mast, bays)."""
+    G_ = {"hung": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (90.0, 0, -140.0))]} if full else {}
     for p in P.values():
         if p.body == "wheelL":
             continue
-        q, y = mass_props(p), p.shape.Center().y
+        q, c = mass_props(p), p.shape.Center()
         if p.body.startswith(("arm", "tip")) or p.name.startswith(("arm_act_F", "arm_act_R")):
             n = A.FAR[1 if (p.body[-1] if p.body.startswith(("arm", "tip")) else p.name[8]) == "F" else -1]
-        elif p.body == "wheelR" or y < -40:
+        elif p.body == "wheelR" or c.y < -40:
             n = "plate_R"
         else:
-            n = "plate_L" if y > 40 else "cross"
+            n = "plate_L" if c.y > 40 else "hung" if full and (p.body == "mast" or HUNG(p.name) or c.z > 62) else "cross"
         G_.setdefault(n, []).append(q)
     return {n: combine(v) for n, v in G_.items()}
+
+
+def point(m, c):
+    """Cargo as a cube of 80 mm"""
+    return dict(mass=m, com_mm=list(c), I_com_kgm2=(np.eye(3) * m * .08 ** 2 / 6).tolist())
 
 
 def mesh(shapes, tmp, h=8.0):
@@ -166,7 +178,7 @@ class Frame:
 
     def __init__(self, ring=True, h=8.0):
         shapes, self.scr, parts = pieces(ring)
-        self.G = inertia(parts)
+        self.G = inertia(parts, True)
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
             X, T, own = mesh(shapes, tmp, h)
         T, self.names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
@@ -188,8 +200,8 @@ class Frame:
             m = (i >= 0) & (j >= i)
             K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
         self.K, self.R, self.key, self.pads = K, [], {}, []
-        cross = np.vstack([t for n, t in self.el.items() if not n.startswith(("plate", "drive"))])
-        wt = {"plate_L": body_weights(X, self.el["plate_L"]), "plate_R": body_weights(X, self.el["plate_R"]), "cross": body_weights(X, cross)}
+        cross = np.vstack([self.el["belly_pan"], self.el["deck"]])
+        wt = {"cross": body_weights(X, cross), "hung": body_weights(X, np.vstack([t for n, t in self.el.items() if n.startswith(("bulk", "mast"))]))} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
             o, m = wt[n] * 2.75e-6, self.r > 235
             wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())
@@ -303,7 +315,27 @@ def loads(fr):
         fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
     for k, p in enumerate(pads()):
         fr.pad(k, *p)
+    for n, g in fr.G.items():                                       # 1 N, 1 N mm on what each piece carries: for the modes
+        for i, w in enumerate(np.eye(6)):
+            fr.add(f"lump {n}{i}", slice(None), spread(X, fr.wt[n], w[:3], w[3:], np.array(g["com_mm"])))
     fr.solve()
+
+
+def modes(fr):
+    """Frequencies (Hz) and shapes of the free frame with its masses as lumps: plate_L with pack L, plate_R with pack R and its wheel, mast and bays, drawers. A lump moves with the frame as spread() loads it."""
+    k = [(n, i) for n in fr.G for i in range(6)]
+    c, u = [fr.key[f"lump {n}{i}"] for n, i in k], []
+    A = [spread(fr.X, fr.wt[n], w[:3], w[3:], np.array(fr.G[n]["com_mm"])) for n in fr.G for w in np.eye(6)]
+    F = np.stack([np.einsum("nd,ndk->k", a, fr.U[:, :, c]) for a in A])                                           # motion of lump j under 1 on lump k, each balanced
+    G = np.zeros((len(k), len(k)))
+    for j, (n, g) in enumerate(fr.G.items()):
+        G[6 * j:6 * j + 6, 6 * j:6 * j + 6] = np.diag([g["mass"]] * 3 + [0] * 3) / 1e3 + np.pad(np.array(g["I_com_kgm2"]) * 1e3, (3, 0))      # N per mm/s2, N mm per rad/s2
+        u.append(np.vstack([np.hstack([np.eye(3), np.array([[0, z, -y], [-z, 0, x], [y, -x, 0]])]) for x, y, z in [g["com_mm"]]] + [np.hstack([np.zeros((3, 3)), np.eye(3)])]))
+    R = np.vstack(u)
+    P = np.eye(len(k)) - R @ np.linalg.solve(R.T @ G @ R, R.T @ G)
+    e, v = np.linalg.eig(P @ F @ P.T @ G)
+    o = np.argsort(-e.real)[:4]
+    return [(1 / math.sqrt(e[i].real) / 2 / math.pi, k[int(np.argmax(abs(np.sqrt(np.diag(G)) * v[:, i].real)))]) for i in o]
 
 
 class Report:
@@ -340,7 +372,14 @@ class Report:
             e, w = np.unravel_index(v[q].argmax(), v[q].shape)
             sf = self.SY[n] / max(v[q[e], w], 1e-9)
             self.bad += sf < need
-            print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}", flush=True)
+            life = ""
+            if need < LIFT and n != "drive housing":                          # a hard landing: every point from nothing to its largest stress, SWINGS times each
+                t = {"plate": "al", "drive": "al"}.get(n[:5], "al5052")
+                su, se = LIFE_AL[t]
+                lf = .9 * su * (1e3 / N_LAND / SWINGS) ** (math.log10(.9 * su / se) / 5.7) / (v[q[e], w] / 2 / (1 - v[q[e], w] / 2 / su))
+                self.bad += lf < 1
+                life = f"; {N_LAND:,} such landings {lf:.2f}{'' if lf >= 1 else '   LOW'}"
+            print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
         return W
 
     def line(self, text, sf, need, more=""):
@@ -442,10 +481,12 @@ def main():
     R.judge(f"lifted by one hand at the rim, {M:.0f} kg", [(f"held at {a} deg", {f"lift {a}": M * G}) for a in STATION if 40 < a < 140], LIFT)
     side = [("5 g sideways", {"hub L1": 2.5 * M * G, "hub R1": 2.5 * M * G}), ("5 g to the other side", {"hub L1": -2.5 * M * G, "hub R1": -2.5 * M * G}), ("lying on its side", {"hub L1": -M * G}), ("falls on its side", {"hub L1": -B.I.LOADS["LC6 fall on the side"]["F"]})]
     R.judge("sideways", side, LIFT)
+    R.judge("5 g on both wheels", [(t, {f"hub {s}{i}": 2.5 * M * G * m for s in "LR"}) for t, i, m in (("upwards", 2, 1), ("downwards", 2, -1), ("forwards", 0, 1), ("backwards", 0, -1))], LIFT)
     for n, w in side:
         g = max(R.gap(R.comb(w), a) for a in STATION)
         print(f"   {n}: rim {g:.2f} mm towards the wheel{'' if g < SEAM - OWN else '   TOUCHES'}")
         R.bad += g >= SEAM - OWN
+    print("\nfirst modes, robot free: " + ", ".join(f"{f:.0f} Hz ({n} {'xyz'[i % 3] if i < 3 else 'round ' + 'xyz'[i - 3]})" for f, (n, i) in modes(fr)))
     fit(R)
     print("\nFRAME HOLDS" if not R.bad else f"\n{R.bad} BELOW ITS FACTOR")
     return R.bad

@@ -87,8 +87,8 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
   Until then 0.29 m stood here. That was wrong: the frame's give had been guessed, not calculated. The arms must be stowed: beside a wheel that is bent so far their tips have no room.
 - **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by more than about 5 deg: at the ground
   the edge comes 8.7 mm inward (the wheel's own bending, even with a stiff frame), the seam is 3 mm wide; without a guard aluminium would meet aluminium from about 13 deg on. So the edge ring carries a **rubber strip** (`stop_strip`, ten pieces, TPU 85A, 1 mm, 27 g per wheel) that keeps metal off metal. It is
-  a guard, not a support: the load path is calculated without its help. In use nothing touches, with at least 1 mm to spare (`calc_room.py`, every solid against every solid, wheel and frame bent).
-  - Load on it: up to 0.66 kN (2.0 kN if the rim were rigid). It is pressed as a wedge, most at its outer edge: 27 MPa there, and 0.82 mm of the millimetre are left. Metal stays 0.5 mm or more off metal. Below 0.5 mm the check fails.
+  a guard, not a support: the load path is calculated without its help. In use nothing touches, with at least 1 mm to spare, 0.7 mm in a blow of 400 N from the side (`calc_room.py`, every solid against every solid, wheel and frame bent).
+  - Load on it: up to 0.68 kN (2.0 kN if the rim were rigid). It is pressed as a wedge, most at its outer edge: 28 MPa there, and 0.82 mm of the millimetre are left. Metal stays 0.5 mm or more off metal. Below 0.5 mm the check fails.
   - Friction (0.5 assumed): at most 270 N m for some 9 ms. A wheel that rolls at 1.5 m/s sweeps 7 ... 12 mm along the rim meanwhile; the actuator passes 40 N m of it, its peak is 120 (estimates).
   - Wear, estimated from TPU's abrasion: less than 0.001 mm per landing. Change a strip when it is cut, loose or thinner than 0.6 mm.
   - Held by three studs each that snap through the edge ring, and by 0.13 mm tape. To change one: wheel off, pull the strip off, clean the ring, press the new one in until all three studs click.
@@ -175,7 +175,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.
-  Pan and deck are screwed to both plates, each bulkhead only to one (front right, rear left), with the mast box between them: a tie between the plates beside the axle would break in a hard landing.
+  Pan and deck are screwed to both plates, each bulkhead only to one (front right, rear left), with the mast box between them, by a flange that is a leaf spring (20 mm from bend to screws, the plate stands 1 mm back behind the bend): a stiff tie between the plates beside the axle would break in a hard landing.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
   lean the hub by 15 ... 25 mrad and overload deck and bulkheads. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
   the threads (6 mm deep) and the twelve M2.5 of the front cover from his STEP file. Read the grade on the heads of those M2.5 when the drives arrive: 8.8 or more is asked.
@@ -203,6 +203,10 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   the user opens by hand, 48 V / 24 V / Ethernet socket and a mounting rail; E-stop button reachable from above.
 - Mast (body mast): tube sliding 120 mm in two bushings, rack and servo pinion, Livox Mid-360 upside down, optical centre z = 256
   down and 376 up; when down it must be inside R_BODY. The tips pass over it at z >= 314.
+  - Its two rods are 7075-T6, 10 mm, hard anodised: a blow on the top of the raised head bends them elastically up to about 490 N and 21 mm (5 J; calc_body.py). It stays up on stairs, because localisation
+    needs the LiDAR there. A sideways fall on the head faster than about 0.8 m/s bends the rods for good (by hand, with 15 kg of the robot behind the head: an estimate); in the measured falls it met the
+    ground at 0.4 ... 1.6 m/s. The rods are a spare part (US$ 11 each, two spare ones are in the parts list): two M4 at the LiDAR's bracket and one M4 at the rack for each, then out through the bushings.
+  - Two sprung POM shoes in the guide block (`rod_pad`) take the play of the bushings out, about 5 N on each rod.
 - RealSense D435i, vertical, front (x ~ 245, z 10 ... 100, looking +x, tilted down as useful) and the same at the rear.
 - Handle / antennas only if they earn their place.
 - Keep out of the arm actuators, arm sweep and drive actuators (`iface.keepouts()`).

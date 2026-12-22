@@ -15,6 +15,6 @@ for s in sys.argv[1].split(","):
     f = sorted(glob.glob(os.path.join(FS.OUT, "raw", q, s, "f????.exr"))); R = []; shot = next(x for x in F["shots"] if x["id"] == s)
     if not f: print(s, "has no frames"); continue
     for i in (0, len(f) // 2, len(f) - 1):
-        k = int(os.path.basename(f[i])[1:-4]); im = cv2.resize((X.grade(X.linear(F, shot, k, q), k, None, shot.get("exposure", 0.0))[..., ::-1] * 255).astype(np.uint8), (1280, 720), interpolation=cv2.INTER_AREA)
+        k = int(os.path.basename(f[i])[1:-4]); im = cv2.resize((X.grade(X.linear(F, shot, k, q), k, exposure=shot.get("exposure", 0.0))[..., ::-1] * 255).astype(np.uint8), (1280, 720), interpolation=cv2.INTER_AREA)
         cv2.putText(im, f"{s}  frame {k}", (14, 30), cv2.FONT_HERSHEY_SIMPLEX, .8, (0, 0, 0), 4); cv2.putText(im, f"{s}  frame {k}", (14, 30), cv2.FONT_HERSHEY_SIMPLEX, .8, (255, 255, 255), 2); R.append(im)
     p = os.path.join(FS.OUT, f"sheet_{s}.jpg"); cv2.imwrite(p, np.vstack(R), [1, 90]); print(p)

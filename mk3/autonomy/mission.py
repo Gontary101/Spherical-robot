@@ -273,6 +273,23 @@ class Mission:
         self._start()
 
     # ---------------------------------------------------------------- follow a person
+    def _again(self, q):
+        """The person followed under a new number. Somebody who walks past must not take their place: the robot does not know a face, so it accepts
+        only who starts from the very place where they stood, or who is alone where they must have got to within the last 3 s."""
+        dt, start = self.t - q["t"], {k.id: k.z0 for k in self.nav.tracker.tracks}
+        if np.linalg.norm(q["v"]) < 0.25:
+            c = [a for a in self.nav.people if a[0] in start and np.linalg.norm(start[a[0]] - q["x"]) < 0.6]
+        else:
+            c = [a for a in self.nav.people if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt] if dt < 3.0 else []
+        return c if len(c) == 1 else []
+
+    def _empty(self, q):
+        """Has the place where they were seen last been seen empty since?"""
+        m = self.nav.map
+        i, j = m.idx(*q["x"])
+        w = slice(max(i - 3, 0), i + 4), slice(max(j - 3, 0), j + 4)
+        return bool((m.t_free[w] > q["t"] + 0.5).mean() > 0.7 and m.t_hit[w].max() < self.t - 1.0)
+
     def _follow(self, p, cmd):
         k, nav = self.task, self.nav
         me = nav.pos[:2]
@@ -288,10 +305,8 @@ class Mission:
                 self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
-            if not same:                                              # a new track where they can have got to by now
-                dt = self.t - q["t"]
-                c = [(float(np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5))), a) for a in nav.people]
-                same = [a for d, a in sorted(c, key=lambda x: x[0]) if d < 0.5 + 1.2 * dt][:1]
+            if not same:
+                same = self._again(q)
             if same:
                 a = same[0]
                 q.update(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
@@ -300,7 +315,7 @@ class Mission:
                 self._finish("failed", "nobody here to follow")
             return cmd
         gone = self.t - q["t"]
-        still = np.linalg.norm(q["v"]) < 0.25
+        still = np.linalg.norm(q["v"]) < 0.25 and not self._empty(q)
         if gone > self.GIVE_UP and not still:
             self._finish("failed", "lost the person")
             return cmd

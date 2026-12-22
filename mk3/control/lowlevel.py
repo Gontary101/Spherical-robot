@@ -255,6 +255,13 @@ class LowLevel:
         self.wbc.brake = not self.caught
         return self.wbc.step(s, r, dt)
 
+    def _free(self, s, d, height):
+        """Is the ground flat as far as the tip on that side gets when it backs up (d = -1: backwards)? What stands there only the caller knows:
+        busy and retreat say that it is about to happen, v_cmd = 0 stops it."""
+        a = d * np.arange(0.04, 0.56 + C.Climber.BACK + 0.1, 0.03)
+        z = height(s["pos"][0] + a * math.cos(s["yaw"]), s["pos"][1] + a * math.sin(s["yaw"]))
+        return bool(np.abs(z[2:] - z[:-2]).max() < 0.035)
+
     def _climb(self, s, v_cmd, dt, height):
         c = self.climb
         f = self.wbc.f
@@ -267,7 +274,8 @@ class LowLevel:
         self.blocked = c.why if c.blocked else None
         tau = self.wbc.step(s, r, dt)
         if c.again:
-            self.retreat = (s["pos"][0], s["pos"][1], 1 if v_cmd > 0 else -1)
+            go = 1 if v_cmd > 0 else -1
+            self.retreat = (s["pos"][0], s["pos"][1], go) if self._free(s, -go, height) else None
         if c.clear(s, dt):
             self._enter("drive", s)
             self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)

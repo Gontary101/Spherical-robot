@@ -240,7 +240,7 @@ class Climber:
         self.why = ""
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
-        self.far, self.t_still, self.t_low, self.again = None, 0.0, 0.0, False
+        self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -295,10 +295,10 @@ class Climber:
         """Does it not get on, or did the front tip slide down the face of a step it should stand on? Notes where the edge really is."""
         go, pl = 1 if v_cmd > 0 else -1, self.plan
         if abs(v_cmd) < 0.01 or self.gap or pl is None or go != self.d or not self.on[0 if go < 0 else 1]:
-            self.far, self.t_low = None, 0.0
+            self.far, self.t_low, self.given_up = None, 0.0, False
             return False
         if self.far is None or (x - self.far) * go > 0.005:
-            self.far, self.t_still = x, 0.0
+            self.far, self.t_still, self.given_up = x, 0.0, False
         self.t_still += dt
         ahead = ()
         if self.on[0] and go > 0:
@@ -311,7 +311,7 @@ class Climber:
         if self.t_still < self.STILL and self.t_low < 0.3:
             return False
         if self.tries >= self.TRIES:
-            self.blocked, self.why = True, "stuck"
+            self.given_up = True
             return False
         if len(ahead):                                         # its front touches the face
             self.off = clamp(self.dx + self.off + pl.x0 + (i + ahead[0]) * P.DX - xt - W.TR, -0.04, 0.04)
@@ -401,7 +401,7 @@ class Climber:
         d = self.d
         go = abs(v_cmd) > 0.01
         self.t_lost = 0.0 if path else self.t_lost + dt
-        self.blocked, self.why = (True, "no posture") if self.t_lost > 1.0 else (False, "")
+        self.blocked, self.why = (True, "no posture") if self.t_lost > 1.0 else (self.given_up, "stuck" if self.given_up else "")
         if not path:                                          # a posture the plan has no answer for: stand on all fours
             path = [(int(clamp(round(fi), 0, pl.N - 1)), self.on[0], 0, int(self.on[1]), 0.0, P.END)]
             phi_t = self.phi
