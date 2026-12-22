@@ -127,6 +127,11 @@ def position(cls, box, depth, lidar, pitch=0.0, ground=None, m="built", k=2):
         r = np.hypot(P[:, 0] - o[0], P[:, 1] - o[1])
         i = np.argsort(r)
         P, S, src, r = P[i], S[i], src[i], r[i]
+        if len(r):                                          # single points between two things (false depth at edges) would tie them together
+            g = .5 * (.12 + .02 * r + np.where(src == 0, 1.5 * SD_DEPTH * r ** 2, 0))
+            c = np.r_[0, np.cumsum(S)]
+            q = c[np.searchsorted(r, r + g, "right")] - c[np.searchsorted(r, r - g, "left")] > np.minimum(.04, .25 * S.sum())
+            P, S, src, r = P[q], S[q], src[q], r[q]
         if len(r):
             gap = np.diff(r) > .12 + .02 * r[1:] + np.where(src[1:] == 0, 1.5 * SD_DEPTH * r[1:] ** 2, 0)
             lab = np.r_[0, np.cumsum(gap)]

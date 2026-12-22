@@ -64,7 +64,10 @@ def setts():
         e.append(int(idx[np.argmin(row[idx])]))
     print("sett rows", [round(x / 2048, 3) for x in e])
     e = [x / 2048 for x in e]                                       # layout.py (picture and physics) reads this file; it is kept in the repository
-    np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz"), relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e), stones=stones(z, e))
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz")
+    if os.path.exists(out) and "setts!" not in sys.argv:            # physics and recordings stand on it: another JPEG decoder gives other last digits. Anew: python prep.py setts!
+        return e
+    np.savez_compressed(out, relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e), stones=stones(z, e))
     return e
 
 
@@ -689,4 +692,4 @@ STEPS = dict(shop=shop, leaves=leafset, setts=setts, street=street, far=far, mar
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:
-        STEPS[n]()
+        STEPS[n.rstrip("!")]()

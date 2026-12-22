@@ -139,6 +139,8 @@ class LowLevel:
             if abs(skew) > 0.06:
                 w_cmd = W.clamp(2.5 * skew, -0.8, 0.8)
                 v_cmd = d * min(abs(v_cmd), max(foot.low - 0.05, 0.0))
+        m = self.wbc.b.M
+        foot.feel(s, dr.v if abs(dr.slope) < 0.15 and not hold else 0.0, float(sum(self.wbc.tw)) / W.R - m * W.G * math.sin(dr.slope), m, self.wbc.touch, dt)
         lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt)

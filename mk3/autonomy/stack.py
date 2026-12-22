@@ -53,6 +53,7 @@ class Autonomy:
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
         self.v = self.w = self.v_was = 0.0
+        self.held_w, self.went = 0, 1                             # ticks it was told to turn and did not; the way it last drove
         self.back = None                                           # going back because the robot did not follow (_touched)
         self.acc = (0.0, 0.0)                                      # how speed and turn rate changed since the last tick, per second
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
@@ -617,6 +618,18 @@ class Autonomy:
         gain, self.v_was = (self.v - self.v_was) * (1 if v > 0 else -1), self.v
         slow = abs(v) > 0.15 and self.v * v < 0.4 * v * v and not self.cmd["hold"]    # (a robot with a wedged foot still creeps, on slipping wheels)
         self.held = 0 if not slow else self.held + (gain < 0.02)    # (who still gathers speed at 0.2 m/s2 or more is only starting)
+        if abs(self.v) > 0.08:
+            self.went = 1 if self.v > 0 else -1
+        w = self.cmd["w"]
+        turn = abs(v) < 0.15 and abs(w) > 0.4 and self.w * w < 0.25 * w * w and self.back is None and not self.cmd["hold"]
+        self.held_w = 0 if not turn else self.held_w + 1
+        if self.held_w >= 6:                                        # told to turn and does not: held at a foot. Out of there the way it came
+            self.held_w = 0
+            self.touches.append((round(self.t, 1), *np.round(self.pos[:2], 2)))
+            self.back = dict(t=self.t, p=self.pos[:2].copy(), v=-0.3 * self.went, w=0.0)
+            self._say("recover", "told to turn and does not: held by something, going back the way it came")
+            self._out(0.0, 0.0)
+            return True
         if self.held < 5:
             return False
         self.held, s = 0, 1 if v > 0 else -1

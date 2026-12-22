@@ -42,9 +42,9 @@ def outline(V, F, R, o, m, k=2):
 
 def one(p, d, index, lib, vis):
     N = cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED)
+    N = N[:N.shape[1]]                                      # of an upright picture only the upper square goes through the network: that is the picture here
     _, _, w, h, _ = C.mount(p["mount"])
     R, o = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
-    Z = np.load(f"{d}/{p['id']}.npz")
     item = {i["obj"]: i for i in p["items"]}
     out = []
     for k in np.unique(N):
@@ -70,7 +70,7 @@ def one(p, d, index, lib, vis):
             Q = V - it["centre"]
             V = np.stack([a * Q[:, 0] - b * Q[:, 1], b * Q[:, 0] + a * Q[:, 1], Q[:, 2]], 1) + it["at"]
         M = outline(V, F, R, o, p["mount"])
-        full = M[h // 2:h, w // 2:w]
+        full = M[h // 2:h // 2 + min(w, h) // 2, w // 2:w]
         vis_px, in_px, all_px = int(S.sum()), int(full.sum()) * 4, int(M.sum()) * 4
         if c == "plant" or c == "umbrella":
             in_px = max(in_px, vis_px)
@@ -84,10 +84,10 @@ def one(p, d, index, lib, vis):
         if c == "person":
             top = V[V[:, 2] > hi[2] - 0.24]
             u, v, z = C.project(top, R, o, p["mount"])
-            ok = (u >= 0) & (u < w) & (v >= 0) & (v < h) & (z > 0)
+            ok = (u >= 0) & (u < w) & (v >= 0) & (v < min(w, h)) & (z > 0)
             e["head"] = round(float(ok.mean()), 2)
             u, v, z = C.project(V, R, o, p["mount"])
-            ok = (u >= 0) & (u < w) & (v >= 0) & (v < h) & (z > 0)
+            ok = (u >= 0) & (u < w) & (v >= 0) & (v < min(w, h)) & (z > 0)
             e["seen_to"] = round(float((V[ok, 2].max() - lo[2]) if ok.any() else 0), 2)        # height up to which the picture reaches on this person
         out.append(e)
     return out

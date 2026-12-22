@@ -4,7 +4,7 @@ Counts what the detectors found in the pictures of run.py against the truth: hit
     python3 measure.py <plan.json> <truth.json> <dir of pictures> <photos.json> <results.json> <dets.json ...>
 
 Hit: a box of the right class above its threshold that covers the visible part, or the whole outline inside the picture, with an overlap (IoU) of at least 0.4.
-Counted are things of which at least 150 pixels and 15 % are to be seen; smaller ones and unclear ones in the photographs count neither way. False alarm: a box that
+Counted are things up to 10.5 m of which at least 150 pixels and 15 % are to be seen; smaller ones and unclear ones in the photographs count neither way. False alarm: a box that
 lies on no thing of its class (IoU < 0.2 and less than half of it inside one). Thresholds come from the tuning pictures only: the lowest from 0.30 on that
 leaves at most ALARM false alarms of a class per picture there.
 """
@@ -56,7 +56,7 @@ def judge(dets, things, ignore=()):
 
 
 def counted(t):
-    return t["cls"] in MAIN and t["px"] >= 150 and t["hidden"] <= .85
+    return t["cls"] in MAIN and t["px"] >= 150 and t["hidden"] <= .85 and t.get("dist", 0) < 10.5
 
 
 def rate(k, n):
@@ -68,19 +68,25 @@ def rate(k, n):
     return f"{100 * p:.0f} % ({100 * max(0, m - d):.0f}-{100 * min(1, m + d):.0f}, n {n})"
 
 
+def square(im):
+    return im[:im.shape[1]]                                 # of an upright picture only the upper square goes through the network
+
+
 def place(p, t, b, d, cal=True):
     """Place of the thing in a box, with the noise and the errors of alignment that are assumed: camera to LiDAR 0.3 deg, tilt of the robot 0.2 deg,
     map of the ground 1.5 cm (each one sigma, one draw per picture). Returns (error of the middle, error of the distance to the seen surface, how, said sd)."""
     import layout as L
     r = np.random.default_rng([int(p["id"][2:]), 77])
     e = np.radians(r.normal(0, [.3, .2, .3])) * cal
-    zt = cv2.imread(f"{d}/{p['id']}_z.png", cv2.IMREAD_UNCHANGED).astype(np.float32) / 1000
+    zt = square(cv2.imread(f"{d}/{p['id']}_z.png", cv2.IMREAD_UNCHANGED)).astype(np.float32) / 1000
     z = fuse.sim_depth(np.where(zt > 0, zt, 60.0), int(p["id"][2:]))
     c, s = math.cos(p["yaw"]), math.sin(p["yaw"])
     B = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])                    # level frame of the robot -> world
     o = np.array([p["x"], p["y"], p["ground"]])
-    q = np.load(f"{d}/{p['id']}.npz")["lidar"].astype(float)
     eye = o + [0, 0, C.R_WHEEL] + C.rot(p["yaw"], p["pitch"]) @ C.LIDAR
+    R, lens = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
+    q = fuse.scan_from_depth(np.where(zt > 0, zt, 60.0), R, lens, eye, C.rot(p["yaw"], p["pitch"]), int(p["id"][2:]), p["mount"])
+    q = q[np.isfinite(q[:, 0])]
     q = q[r.random(len(q)) > .02]
     v = q - eye
     n = np.linalg.norm(v, axis=1, keepdims=True)
@@ -93,8 +99,7 @@ def place(p, t, b, d, cal=True):
         return None
     g = B @ np.array(f["xyz"]) + o
     # true distance to the seen surface: the pixels of the thing itself
-    N = cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED)[::2, ::2]
-    R, lens = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
+    N = square(cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED))[::2, ::2]
     vv, uu = np.nonzero((N == t["k"]) & (zt > 0))
     if len(vv) == 0:
         return None
@@ -177,6 +182,15 @@ def main(plan, truth, d, photos, out, *files):
                 row[c] = dict(hits=int(sum(h)), n=len(h), false=fa)
             R[net][name] = dict(pictures=len(L), classes=row)
             print(f"{name:12s} {len(L):4d} pictures | " + " | ".join(f"{c} {rate(v['hits'], v['n'])}, false {v['false']}" for c, v in row.items()) + f" | false alarms per picture {sum(v['false'] for v in row.values()) / max(1, len(L)):.2f}")
+    for net in nets:                                        # the same scenes from three places of the camera
+        th = R[net]["thresholds"]["person"]
+        same = [i[2:] for i in T if P[i]["mount"] == "mast" and "le" + i[2:] in T and "te" + i[2:] in T]
+        for m, a in (("built", "te"), ("level", "le"), ("mast", "ma")):
+            L = [(t, h[0] >= th) for j in J[net] if j["id"][:2] == a and j["id"][2:] in same and j["light"] in ("sun", "shade") for t, h in zip(j["things"], j["judged"][0]) if t["cls"] == "person" and t["dist"] < 3.7]
+            if L:
+                R[net]["mount " + m] = dict(pictures=len(same), people=len(L), hits=sum(h for _, h in L), head=sum(t["head"] > .5 for t, _ in L), head_hit=sum(t["head"] > .5 and h for t, h in L), seen_to=float(np.median([t["seen_to"] for t, _ in L])))
+                q = R[net]["mount " + m]
+                print(f"{net} camera {m}: {len(same)} pictures, people up to 3.7 m hit {rate(q['hits'], q['people'])}, head in the picture {q['head']} of {q['people']}, reaches on the body to {q['seen_to']:.2f} m (median)")
     E = {net: detail(net, P, J, R, d) for net in nets} if any(j["light"] != "photo" for j in J[nets[0]]) else {}
     json.dump(R, open(out, "w"), indent=1)
     return P, T, F, J, R, E

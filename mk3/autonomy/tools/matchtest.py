@@ -1,6 +1,6 @@
 """Does scan matching ever make the position worse than odometry alone? Same worlds, same drives, with and without it (kinematic, all sensor
 faults). Compared is what the map suffers from: how far the position error moves within 10 s (largest and median).
-    matchtest.py [seeds] [scenario,...]     "ledge": standing and creeping on a 1 m platform, one straight wall in sight"""
+    matchtest.py [seeds] ["scenario;scenario"]     "ledge": standing and creeping on a 1 m platform, one straight wall in sight"""
 import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import numpy as np
@@ -8,7 +8,7 @@ import bench, match, navworlds, simworld
 from stack import Autonomy
 
 N = int(sys.argv[1]) if len(sys.argv) > 1 else 10
-SC = sys.argv[2].split(",") if len(sys.argv) > 2 else ["ledge", "rooms", "doors", "maze", "clutter"]
+SC = sys.argv[2].split(";") if len(sys.argv) > 2 else ["ledge", "rooms, 1.0 m doors", "maze", "forest (thin poles)", "mixed"]
 T = 40.0
 
 
@@ -70,7 +70,7 @@ for sc in SC:
         S.append((*p, *q))
         worse = q[0] > p[0] + 0.03
         bad += worse
-        print(f"{sc:>9}/{k:<3} {l:6.1f} m | {p[0]:.3f} {q[0]:.3f} | {p[1]:.3f} {q[1]:.3f} {'  WORSE' if worse else ''}", flush=True)
+        print(f"{sc[:18]:>18}/{k:<3} {l:6.1f} m | {p[0]:.3f} {q[0]:.3f} | {p[1]:.3f} {q[1]:.3f} {'  WORSE' if worse else ''}", flush=True)
     S = np.array(S)
-    print(f"{sc:>9} all: largest {S[:, 0].max():.3f} {S[:, 2].max():.3f} | median {np.median(S[:, 1]):.3f} {np.median(S[:, 3]):.3f}", flush=True)
+    print(f"{sc[:18]:>18} all: largest {S[:, 0].max():.3f} {S[:, 2].max():.3f} | median {np.median(S[:, 1]):.3f} {np.median(S[:, 3]):.3f}", flush=True)
 print("all fine" if not bad else f"{bad} WORSE than odometry alone")
