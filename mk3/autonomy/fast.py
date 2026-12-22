@@ -383,10 +383,10 @@ def facing(g):
 
 
 @njit(cache=True)
-def in_view(h, ci, cj, eye, z0, R, cell, r1):
-    """Cells without a height (nan) within r1 cells whose ground, at the height z0, the LiDAR at the height eye above (ci, cj) must see:
+def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1):
+    """Cells without a height (nan) within r1 cells whose ground, at the height z0 and with the slope (gx, gy) of the ground under the robot, the LiDAR at the height eye above (ci, cj) must see:
     nothing known stands before it, nor does the robot's own hull (attitude R), which covers what is nearer than 0.82 m ahead and behind
-    and 1.04 m to the sides (measured on flat ground; 6 cm of margin here)."""
+    and 1.04 m to the sides (measured on flat ground; margin for 2 deg of error in the slope)."""
     n, m = h.shape
     out = np.zeros((n, m), np.bool_)
     for i in range(max(int(ci - r1), 0), min(int(ci + r1) + 1, n)):
@@ -394,16 +394,17 @@ def in_view(h, ci, cj, eye, z0, R, cell, r1):
             r = ((i - ci) ** 2 + (j - cj) ** 2) ** 0.5
             if h[i, j] == h[i, j] or r < 0.8 / cell or r > r1:
                 continue
-            dx, dy, dz = (j - cj) * cell, (i - ci) * cell, z0 - eye
+            dx, dy = (j - cj) * cell, (i - ci) * cell
+            dz = z0 + gx * dx + gy * dy - eye
             bx, by, bz = R[0, 0] * dx + R[1, 0] * dy + R[2, 0] * dz, R[0, 1] * dx + R[1, 1] * dy + R[2, 1] * dz, R[0, 2] * dx + R[1, 2] * dy + R[2, 2] * dz
             b = (bx * bx + by * by) ** 0.5
-            if -bz > b * (0.76 if abs(bx) > 0.96 * b else 0.61):
+            if -bz > b * (0.72 if abs(bx) > 0.96 * b else 0.57):
                 continue
             L, free = int(r) + 1, True
             for q in range(2, L):
                 f = q / L
                 a, b = int(ci + (i - ci) * f + 0.5), int(cj + (j - cj) * f + 0.5)
-                if h[a, b] > eye + (z0 - eye) * f + 0.03:
+                if h[a, b] > eye + dz * f + 0.03:
                     free = False
                     break
             out[i, j] = free

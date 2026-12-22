@@ -214,7 +214,8 @@ class Terrain:
         # no data is no ground
         eye, L = self.m.eye, self.look[si, sj]
         ci, cj = (eye[1] - corner[1]) / CELL - 0.5, (eye[0] - corner[0]) / CELL - 0.5
-        L += fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, self.m.R, CELL, self.VOID[0] / CELL) & (L < 200)
+        k = min(max(int(ci), 0), h.shape[0] - 1), min(max(int(cj), 0), h.shape[1] - 1)
+        L += fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, float(gx[k]), float(gy[k]), self.m.R, CELL, self.VOID[0] / CELL) & (L < 200)
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
         r = np.hypot(ex, ey)

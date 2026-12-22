@@ -32,7 +32,7 @@ C0 = np.array((-S.PIVOT_X, 45.0, 0.0))                              # ring's fac
 YB, YT = -27.0, -62.0                                               # output bearing, trunnion's bearing
 YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
-K_REST = 300.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
+K_REST = 200.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
@@ -390,9 +390,9 @@ def clearances(pl, names=(*CASES, MOVING, STOWED)):
         for d, d0, tag, a, b in r[:6]:
             print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
         bad += sum(x[0] <= 0 for x in r) if k == K_TILT else 0
-    # the closest places of each case with a worse bearing: at which reading of the bench test would they touch?
-    near = sorted((r[0], name, sd) for (name, k, sd), (_, r) in R.items() if k == K_TILT)
-    d, name, sd = near[0]
+    # the closest place of each case with a worse bearing: at which reading of the bench test would it touch?
+    near = [(next(x for x in r if x[3] in {a.name for a in sc[sd].arm}), n, sd) for (n, k, sd), (_, r) in R.items() if k == K_TILT]
+    d, name, sd = min(near)
     print(f"\nsmallest gap under load: {d[0]:.2f} mm, {d[3]} / {d[4]}, {name}, {sc[sd].title} at {d[2][0]:.0f} deg\nbench test: assumed and allowed {gauge(M_TEST):.1f} mm on the gauge; they would touch at")
     for (d, name, sd), t in spread(lambda x: (x, sc[x[2]].touch(x[1], *x[0][2:])), near):
         print(f"   {gauge(0, t['softer']):5.1f} mm (softer), {gauge(0, t['more play']):5.1f} mm (more play)   {d[3]} / {d[4]}, {name}")
@@ -405,6 +405,8 @@ if __name__ == "__main__":
     bad = stress(pl)
     pass_mark(pl)
     if "--stress" not in sys.argv:
+        q = A.pt(A.at(1), (A.STOP_S[1], 0, A.HW + A.STOP_R))
+        assert math.hypot(q.x - B.REST[0], q.z - B.REST[1]) < 0.1    # the plate has its pad where the rest stands
         bad += clearances(pl)
     print("\nPLATE HOLDS, NOTHING TOUCHES" if not bad else f"\n{bad} BELOW")
     sys.exit(1 if bad else 0)

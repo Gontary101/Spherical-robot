@@ -198,8 +198,8 @@ def weight():
             row(lc, "omni-wheels", "vendor's working load (2 x 50 lb) against the force", 2 * 22.68 * G, P, "N", 1.0, inverse=True)
 
 
-def cup(F, r=A.STOP_R, l=A.Y1 - A.CUP_Y, t=A.STOP_R - A.PIN_R):
-    """TPU sleeve pressed by a flat: compression and mean pressure (Hertz line contact while thin compared with the radius, E 45 MPa for 95A)."""
+def cup(F, l, r=A.STOP_R, t=A.STOP_R - A.PIN_R):
+    """TPU sleeve pressed by a flat of length l: compression and mean pressure (Hertz line contact while thin compared with the radius, E 45 MPa for 95A)."""
     d = 0.1
     while True:
         w = 2 * math.sqrt(2 * r * d - d * d)                        # chord of the flat pressed into the round
@@ -210,19 +210,36 @@ def cup(F, r=A.STOP_R, l=A.Y1 - A.CUP_Y, t=A.STOP_R - A.PIN_R):
 
 
 def stops():
-    p8 = preload(8, "8.8")
     k = {}
     for name, sg in (("STOW", 1), ("MIN", -1)):
-        F = T / A.STOP_S[sg]
-        d, p, w = cup(F)
+        F, y0 = T / A.STOP_S[sg], A.CUP_Y[sg]
+        d, p, w = cup(F, A.Y1 - y0 - (2 * (A.TONGUE[0] + A.REST_GAP) if sg > 0 else 0))
         k[sg] = (F, d, math.degrees(d / A.STOP_S[sg]))
-        M = F * (I.PL_IN - (A.CUP_Y + A.Y1) / 2)
-        row("stall", f"stop {name}", "gapping of the post's M8", p8 * (4 * A.PIN_R ** 2 + 10.1 ** 2) / (16 * A.PIN_R) / 1e3, M / 1e3, "N m", inverse=True)
-        row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
-        row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
+        M = F * (I.PL_IN - (y0 + A.Y1) / 2)
+        if sg > 0:
+            p6 = 0.8 * preload(6, "8.8")                            # countersunk head
+            row("stall", "rest of the folded arm", "gapping of the post's M6", p6 * (4 * A.PIN_R ** 2 + 6.0 ** 2) / (16 * A.PIN_R) / 1e3, M / 1e3, "N m", inverse=True)
+            row("stall", "rest of the folded arm", "post on the plate, slip", MU * p6, F, "N", inverse=True)
+            row("stall", "rest of the folded arm", "post at its groove 17, tapped M6", 32 * F * (A.YT - y0) * 17 / math.pi / (17 ** 4 - 6 ** 4), SY["al7075"])
+        else:
+            p8 = preload(8, "8.8")
+            row("stall", f"stop {name}", "gapping of the post's M8", p8 * (4 * A.PIN_R ** 2 + 10.1 ** 2) / (16 * A.PIN_R) / 1e3, M / 1e3, "N m", inverse=True)
+            row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
+            row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
         row("stall", f"stop {name}", "TPU cup, mean pressure", p, 25.0)
-        assert A.STOP_S[sg] + w / 2 < A.S_TUBE[0] + A.PLUG           # the plug backs the tube's wall there
+        assert A.S_TUBE[0] < A.STOP_S[sg] - w / 2 and (A.STOP_S[sg] + w / 2 < A.S_TUBE[0] + A.PLUG or A.STOP_S[sg] - w / 2 > A.S_TUBE[1] - 36)       # a plug backs the tube's wall there
     return k
+
+
+def rest():
+    """Folded arm on its rest, 5 g sideways on all of it: the tongue in the slot takes it, not the actuator's bearing. -> stiffness sideways (N/mm), calc_plate.py counts with less."""
+    (a, _, h), G_ = A.TONGUE, 45.0 / 3
+    chord = 2 * math.sqrt((A.STOP_R + h) ** 2 - A.STOP_R ** 2)
+    F = 5 * G * max(moving()[t][1] for t in "FR") * 1e3 / A.STOP_S[1]
+    c = 1.2 * 1.5 / (G_ * chord * 2 * a) + a / (45.0 * chord * 1.0) + math.log(A.STOP_R / A.PIN_R) / (G_ * 2 * math.pi * (I.PL_IN - A.CUP_Y[1] - 6.0))      # shear of the tongue, its flank pressed in 1 mm high, sleeve sheared along the post
+    row("5 g bump", "rest of the folded arm", f"tongue in the slot, sideways: gives {F * c:.2f} mm, shear at its foot", F / (chord * 2 * a), 8.0, need=3.0)
+    row("5 g bump", "rest of the folded arm", "bead of the cup in the post's groove, shear", F / (math.pi * 17 * 3), 8.0, need=3.0)
+    return 1 / c
 
 
 def detent():
@@ -247,7 +264,7 @@ def core():
     tip()
     weight()
     k = stops()
-    return dict(defl=d, Fr=Fr, stops=k, det=detent())
+    return dict(defl=d, Fr=Fr, stops=k, det=detent(), rest=rest())
 
 
 # ------------------------------------------------------------------------------------------------ finite elements
@@ -316,6 +333,7 @@ def main():
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))
+    print(f"rest of the folded arm, sideways: {x['rest']:.0f} N/mm")
     h, r, m, M1, M2 = x["det"]
     print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")
     print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))

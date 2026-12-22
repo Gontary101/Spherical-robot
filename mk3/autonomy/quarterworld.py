@@ -237,6 +237,8 @@ class Quarter:
             s = s[:i] + campus.xml(G, mu, "loose") + "\n" + s[i:]
             i = s.rindex("</mujoco>")
             return s[:i] + '<option><flag sleep="enable"/></option>\n' + s[i:]
+        if not hasattr(M, "Tread"):                         # control's c5 steps with mj_step, which wakes what is touched by itself
+            M.Tread = type("Tread", (), dict(__init__=lambda self, m, d: None))
         was, campus.robot_xml = campus.robot_xml, whole     # (robot() has no way in for a height field and for people)
         try:
             return campus.robot(self.G, self.mu, payload=self.payload, visual=visual)

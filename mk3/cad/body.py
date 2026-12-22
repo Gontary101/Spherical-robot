@@ -137,7 +137,7 @@ def side_plate():
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(bar((m * 80, 70), (m * 176, 204.2), 10, YP, YO))
     s = s.fuse(sector(*R_RIM, 8, 172, YP, YO, 72), bar((0, 70), (0, 272), 12, YP, YO))
-    s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-95, 82)]), YP, YO))      # under the folded arm's rest
+    s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     s = s.fuse(*[cyl(7.5, (*pxz(272.0, 180 - a)[:1], YP, pxz(272.0, 180 - a)[1]), (pxz(272.0, 180 - a)[0], YO, pxz(272.0, 180 - a)[1])).intersect(cyl(R_RIM[1], (0, 50, 0), (0, 70, 0))) for a in PAN_SCREWS])
     w = []
     for m in (1, -1):

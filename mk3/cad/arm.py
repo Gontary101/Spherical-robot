@@ -81,7 +81,8 @@ COTS = {
                   url="https://www.inlinewarehouse.com/Famus_Alu_Core_80mm/descpage-FS80.html",
                   source="vendor page: 80 mm, 86A, aluminium core, 128 g with 2 bearings and spacer, US$ 44.97 per 4. Not stated: width (24 assumed, as every 608 inline wheel) and tread profile"),
     "omni": dict(pn="AndyMark am-4967 3 in aluminium omni-wheel", supplier="AndyMark", price=28.0, verified=True, url="https://www.andymark.com/products/3-in-aluminum-omni-wheel-with-3-8-hex-bore",
-                 source="vendor page and STEP: 76.2 mm, 50 lb (22.7 kg) rating, 0.27 lb, plates 12.7 thick, bore 10.92, 6 x 5.1 on 25.4, rollers 18.7 wide, SBR 85A. Its hex hub is not used"),
+                 source="vendor page and STEP: 76.2 mm, 50 lb (22.7 kg) rating, 0.27 lb, plates 12.7 thick, bore 10.92, 6 x 5.1 on 25.4, rollers 18.7 wide, SBR 85A. Its hex hub is not used",
+                 note="countersink the bore 90 deg to 16.5 on the outer face for the flush M8"),
     "plunger": dict(pn="Halder 22050.0210 spring plunger M10, ball, heavy", supplier="Halder / Bossard", price=5.0, verified=True, url="https://halder.com/file-download/object_file_dsag_eh22050_1_en",
                     source="Halder data sheet: M10 x 19, ball 6, stroke 2.0, 57 ... 104 N, 6.7 g", F1=57.0, F2=104.0, stroke=2.0, ball=6.0),
 }
@@ -357,7 +358,7 @@ def build():
                 add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
                 for m, p in enumerate(omni_screw_pts(30.0 * k)):
                     J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], head="BHCS", L=20, precut=(c0,), step="A2 tip wheels"))
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=25, step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
                 K += [(f"omni_rollers_{s}{k}", c0, "on their pins"), (bs, sh, "slide fit 15 H7/h6")]
                 bn = f"tip_bearing_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")

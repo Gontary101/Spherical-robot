@@ -36,7 +36,7 @@ from tri import surface
 
 NEED, TOL = 1.0, 0.03                                   # TOL: what the triangulation aims at; the error it really has is measured and subtracted
 CLEAR = 3.0                                              # pairs further apart than this are not listed
-OVER = {1: 0.7, -1: 1.3}                                # deg into the rubber at 120 N m: calc_arm.py gives 0.5 and 1.0; the rest is the structure
+OVER = {1: 0.35, -1: 1.3}                               # deg into the rubber at 120 N m: calc_arm.py gives 0.1 and 1.0; the rest is the structure (the tube bends 1.3 mm above its rest)
 LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
 DEG = math.pi / 180
 STAND = {1: -math.degrees(math.asin((S.R - S.TIP_R) / S.ARM_L)), -1: -math.degrees(math.asin((S.R - A.OMNI["R"]) / S.ARM_L))}       # tips on level ground
@@ -210,7 +210,7 @@ def by_design(ok):
     """Pairs that touch on purpose: joints, declared links, the tube on its rubber stops, the detent balls behind their pins."""
     for t in "FR":
         for k in (0, 1):
-            ok |= {frozenset((f"arm_{p}_{t}", f"arm_stop_cup_{t}{k}")) for p in ("tube", "hub")}              # hub: its plug, inside the tube
+            ok |= {frozenset((f"arm_{p}_{t}", f"arm_stop_cup_{t}{k}")) for p in ("tube", "hub", "tip")}       # hub, tip: their plugs, inside the tube
             ok |= {frozenset((f"arm_detent_plunger_{t}{k}", f"arm_detent_pin_{t}{m}")) for m in (0, 1)}
     return ok
 

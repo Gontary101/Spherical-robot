@@ -536,7 +536,7 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, yellow=0.0):
     shade = 0.34 * f + 0.24 * (np.clip(E, 0, 1.2) - 0.5) + r.normal(0, 0.22, k) + turn + 0.10 + 0.55 * (r.random(k) < 0.05)
     if yellow:                                                # the shoots that turn first are drawn up in shade, the others stay
         rank = np.argsort(np.argsort(f * 0.8 + shade)) / k
-        shade = np.minimum(shade, 0.62) + 1.05 * np.clip((rank - (1 - 2 * yellow)) / (2 * yellow), 0, 1) ** 0.8
+        shade = np.minimum(shade, 0.55) + 0.70 * np.clip((rank - (1 - 2 * yellow)) / (2 * yellow), 0, 1) ** 0.8
     return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip((1.04 - 0.16 * np.clip(E, 0, 1)) * r.normal(1.0, 0.12, k), 0.62, 1.10))
 
 

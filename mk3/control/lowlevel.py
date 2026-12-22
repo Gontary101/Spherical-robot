@@ -150,7 +150,8 @@ class LowLevel:
         v_cmd = W.clamp(v_cmd, -lim, lim)
         # (with one tip in the air the slope is not measured: the pitch would follow its own error)
         both = lift[0] is None and lift[1] is None
-        slope = dr.slope_from_tips(s, dt, (both and not self.wbc.hovering and s["dF"] < 0.9, both and s["dR"] < 0.9))
+        touch = self.wbc.touch
+        slope = dr.slope_from_tips(s, dt, (both and touch[0] and not self.wbc.hovering and s["dF"] < 0.9, both and touch[1] and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp, r.coast, r.bal = push, self.ride.out, self.ride.steer(s)
