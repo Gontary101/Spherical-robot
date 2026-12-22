@@ -60,8 +60,17 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path: 0.29 m with the empty robot (35 kg), 0.25 m with 4 kg of cargo** (calculated first yield 0.297 and 0.255 m).
-  The static rating of the inner bearings sets it.
+- **Drop on any point of the wheel, no yield in the load path, as often as you like: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo.** The static rating of the
+  inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it:
+
+  | snout, bearings and frame at the point of contact | 35 kg | 39 kg |
+  |---|---|---|
+  | rigid: **valid** | 0.220 m | 0.201 m |
+  | 15,000 N/mm | 0.242 m | 0.219 m |
+  | 6,000 N/mm | 0.275 m | 0.238 m |
+  | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
+
+  Until then 0.29 m stood here. That was wrong: the frame's give had been guessed, not calculated. The arms must be stowed: beside a wheel that is bent so far their tips have no room.
 - **Do not drive along a kerb edge on the shoulder**; crossing one is fine. Stairs and kerbs on the crown: next section. All limits of use with their numbers: PRINTING.md.
 - **Fatigue on the shoulder** (415 N, 5 % of the way, 1.15 on stress is asked). Both results for the same 20.4 MPa at the fillet:
 
@@ -72,7 +81,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 
   The criterion was changed after the shell had been drawn. Reason: the shell became PA11, and the PA12 line belongs to another material. The new line rests on nine smooth bars
   only; the turns asked for (540,000) lie inside the range they were tested in (2e5 to 1e6). The 1.57 stands for the few bars, surface and moisture. A larger fillet would lower the
-  stress, but it makes the shell stiffer, and the bearings would then limit the drop to less than 0.29 m. Hence the bending test below.
+  stress, but it makes the shell stiffer, and the bearings would then allow a smaller drop. Hence the bending test below.
 - **Strength at 1500 N on any point:** 1.5 is asked. The shell has **1.22** on its plain strength (44 MPa at one fillet, strength 54) and **1.55** on 1.27 times the strength; the second
   is the row that is checked. The 1.27 is the FKM guideline's factor for a stress peak at a notch of a ductile material, sqrt(E x 5 % strain / strength) = sqrt(1750 x 0.05 / 54).
 
@@ -101,8 +110,17 @@ rubber, the bending of the printed shell. `calc_wheel.py` compares it with the t
   rest of the pad give way at about 50 N. With the rib every angle of the wheel gives the same force within 1 %.
 - Origin: crown pad `wheel_crown.py` (plane strain); side pad 3D finite elements of the real pad on a rigid shell, large deflection, no friction, up to 3.5 mm on an edge and 2 mm on flat
   ground; shell `wheel_fe.py`, linear. The band is an assumption for the scatter of printed TPU 85A.
+- Checked on 22 December with a harder contact in the finite elements (1000 instead of 60 N/mm3; the old one let the ground sink into the rubber): the wheel is 3 ... 8 % stiffer on flat ground
+  and 4 ... 17 % on an edge between 2 and 7 mm. That lies inside the band but for 1 % at 7 mm on an edge, and the stress changes by less than 5 %, so table 2 and the limits stay.
 
-**Limits per wheel on an edge: 820 N once, 600 N for 20,000 steps.** The rubber sets them, no longer the printed shell: at 820 N about 1 mm of the side pads' 4.5 mm is left between edge and skin, and the
+**Limits per wheel, contact force itself (not smoothed over more than 3 ms):**
+
+| wheel upright on | once | 20,000 times | what gives first |
+|---|---|---|---|
+| an edge (nosing, kerb) | 820 N | 600 N | the side pads' rubber |
+| flat ground | 2180 N | 1440 N | the shell's corner beside the crown (strength; 1.15 on fatigue) |
+
+On an edge the rubber sets them, no longer the printed shell: at 820 N about 1 mm of the side pads' 4.5 mm is left between edge and skin, and the
 table ends near there. The shell's corner beside the crown sees 25 MPa at 820 N (strength 54: factor 2.1) and 17 MPa at 600 N (31.6 allowed for 20,000 loads: factor 1.9; 1.15 is asked).
 At 600 N the rib is stretched by 27 %, 0.45 kJ/m2 at a flaw of 0.1 mm; moulded TPU grows a crack by less than 1 nm per load below 1.0 kJ/m2 (Scetta et al., Polymer Testing 97 (2021) 107140). Printed TPU
 is not tested, hence the bench test. Upright on flat ground the corner sees 6.5 MPa at the daily 415 N: factor 3.1 after 20,000 km.
@@ -115,8 +133,8 @@ scale, and read the way with a caliper from the first touch. Wait 10 s at each s
 |---|---|---|
 | crown | flat plate | 2.0: 69 (62 ... 89); 3.5: 130 (117 ... 169); 5.0: 202 (182 ... 263) |
 | crown | edge | 2.0: 44 (39 ... 57); 3.5: 68 (61 ... 88); 5.0: 88 (79 ... 114) |
-| side, on its rib | flat plate | 0.5: 101 (76 ... 136); 1.0: 385 (289 ... 520); 1.3: 688 (516 ... 929) |
-| side, on its rib | edge | 1.0: 45 (34 ... 61); 2.0: 184 (138 ... 249); 3.0: 442 (331 ... 596) |
+| side, on its rib | flat plate | 0.5: 131 (98 ... 177); 1.0: 485 (364 ... 655); 1.3: 870 (652 ... 1170) |
+| side, on its rib | edge | 1.0: 55 (41 ... 75); 2.0: 250 (188 ... 338); 3.0: 660 (495 ... 890) |
 
 Too soft: too few lines in the cells' walls, or the rib is not solid. Too stiff: another TPU than 85A, or cells fused to each other. Do not print the rest before both pads pass; if only the hardness is off,
 send the measured values into `tyre.CROWN` and `tyre.SIDE` and run `tyre.py` again.

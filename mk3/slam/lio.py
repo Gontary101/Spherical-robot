@@ -1,8 +1,15 @@
 """LiDAR-inertial odometry: an error-state Kalman filter carried on by the IMU at 200 Hz, corrected ten times a second by the registration of the de-skewed scan
 against a local voxel map (small_gicp, planes against planes). Comparison with ready-made odometries: README.
 
-State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gravity vector; 18 error states [dp, dv, dth (body), dba, dbg, dg].
-The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has none, and the IMU carries on alone."""
+State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gravity vector g, and the turn C of the LiDAR against its believed mounting;
+21 error states [dp, dv, dth (body), dba, dbg, dg, de]. The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has
+none, and the IMU carries on alone.
+Vertical: the first attitude comes from the mean specific force, wrong by 10 deg and more when the robot is speeding up. The map is therefore levelled by g whenever g shows a lean
+that is clearly larger than its own uncertainty: map, state and (through `levelled`, for whoever keeps them) all poses so far are turned about the place where the robot is.
+Mounting: which angles show. Every turn on the spot has the IMU's axis and the LiDAR's axis for the same turn: that gives the turns about x and y (sideways and ahead). The turn about z shows only
+when the body pitches or rolls, or in the direction of the push when speeding up: weakly. The place of the LiDAR is not estimated.
+A scan that comes too late is left out: call with x = None, the IMU carries on, nothing is queued."""
+import collections
 import math
 
 import numba as nb
@@ -46,7 +53,7 @@ def propagate(I, t, p, v, R, ba, bg, g, P, q, at):
         w, f = I[k, 1:4] - bg, I[k, 4:7] - ba
         H = exp3(w * dt / 2)
         a = R @ (H @ f) + g
-        F = np.eye(18)
+        F = np.eye(21)
         for i in range(3):
             F[i, 3 + i], F[3 + i, 15 + i], F[6 + i, 12 + i] = dt, dt, -dt
         F[3:6, 6:9], F[3:6, 9:12], F[6:9, 6:9] = -(R @ skew(f)) * dt, -R * dt, exp3(-w * dt)
@@ -81,26 +88,35 @@ def deskew(x, s, T, X, Q, p, R):
 
 
 class LIO:
-    def __init__(self, T_bi=None, voxel=0.3, down=0.15, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.03, threads=1,
-                 q=(0.05, 0.004, 3e-4, 5e-5), move=0.05, **_):
-        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move)
+    def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.15, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.03, threads=1,
+                 q=(0.05, 0.004, 3e-4, 5e-5), move=0.05, level=1, mount=0.5, C=None, **_):
+        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated. C: that turn as found before (calibration)."""
+        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, horizon=int(horizon))
         self.floor = np.diag([math.radians(floor_r) ** 2] * 3 + [floor_t ** 2] * 3)
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
+        self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
+        self.C, self.mount = np.eye(3) if C is None else np.array(C, float), math.radians(mount)
         self.q = np.array(q)
-        self.map = small_gicp.GaussianVoxelMap(voxel)
-        self.map.set_lru(int(horizon), 10)
-        self.t, self.info, self.key = None, {}, None
+        self.map = self._new_map()
+        self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=100), None, None, 0
+
+    def _new_map(self):
+        m = small_gicp.GaussianVoxelMap(self.o["voxel"])
+        m.set_lru(self.o["horizon"], 10)
+        return m
 
     def _start(self, I):
-        """Attitude from the mean specific force; not standing still only costs accuracy, the filter corrects it."""
         f = I[:, 4:7].mean(0)
         z = f / np.linalg.norm(f)
         x = np.array([1.0, 0, 0]) - z[0] * z
         x /= np.linalg.norm(x)
         self.R = np.stack([x, np.cross(z, x), z])
         self.p, self.v, self.ba, self.bg, self.g = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G])
-        self.P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [0.3 ** 2, 0.3 ** 2, 0.02 ** 2])
-        self.t = I[0, 0] - 0.005
+        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2, 2.0 ** 2, 0.5 ** 2] + [max(self.mount, 1e-7) ** 2] * 3)
+        A = np.eye(21)                                             # the first scan makes the map frame, with the mounting error in it: dth = -de, dp = -R [l] de
+        A[6:9, 18:], A[:3, 18:] = -np.eye(3), -self.R @ skew(self.l)
+        self.P = A @ P @ A.T
+        self.t = self.t0 = I[0, 0] - 0.005
 
     def pose(self):
         """Body in the map frame, 4 x 4."""
@@ -108,42 +124,98 @@ class LIO:
         T[:3, :3], T[:3, 3] = self.R, self.p - self.R @ self.at
         return T
 
+    def lost(self):
+        """No scan has fitted the map for a second."""
+        return self.bad >= 10
+
+    def vertical(self):
+        """How far the map leans by the filter's own knowledge, and how well that is known (deg)."""
+        u = -self.g / np.linalg.norm(self.g)
+        N = np.eye(3) - np.outer(u, u)
+        s = math.sqrt(max(np.linalg.eigvalsh(N @ self.P[15:18, 15:18] @ N)[-1], 0)) / G
+        return math.degrees(math.atan2(math.hypot(u[0], u[1]), u[2])), math.degrees(s)
+
     def __call__(self, x, s, I):
-        """One scan (points in the body frame, their times) and the IMU rows since the last one. Returns the pose at self.t (the last IMU stamp)."""
+        """One scan (points in the body frame as the mounting is believed, their times; or None) and the IMU rows since the last one. Returns the pose at self.t (the last IMU stamp)."""
+        self.levelled = None
         if self.t is None:
             self._start(I)
         self.t, self.p, self.v, self.R, self.P, T, X, Q = propagate(I, self.t, self.p, self.v, self.R, self.ba, self.bg, self.g, self.P, self.q, self.at)
+        if x is None or len(x) < 500:
+            self.bad += x is not None
+            return self.pose()
         r = np.einsum("ij,ij->i", x, x)
         k = (r > self.o["rmin"] ** 2) & (r < self.o["rmax"] ** 2)
-        y = deskew(x[k] - self.at, s[k], T, X, Q, self.p, self.R)
+        y = deskew((x[k] - self.at - self.l) @ self.C.T + self.l, s[k], T, X, Q, self.p, self.R)
         c, _ = small_gicp.preprocess_points(y, self.o["down"], self.o["k"], self.o["threads"])
         self.cloud = y
+        T1, ok = self._T(), True
         if self.key is not None:
-            T0 = np.eye(4)
-            T0[:3, :3], T0[:3, 3] = self.R, self.p
-            m = small_gicp.align(self.map, c, T0, max_correspondence_distance=self.o["corr"], num_threads=self.o["threads"], max_iterations=20)
-            self._update(m.T_target_source, m.H)
-            self.info = dict(n=c.size(), inliers=m.num_inliers, it=m.iterations, err=m.error)
-        T1 = np.eye(4)
-        T1[:3, :3], T1[:3, 3] = self.R, self.p
-        if self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0:
+            sp = math.sqrt(max(np.linalg.eigvalsh(self.P[:3, :3])[-1], 0))
+            m = small_gicp.align(self.map, c, T1, max_correspondence_distance=float(np.clip(3 * sp, self.o["corr"], 1.5)), num_threads=self.o["threads"], max_iterations=20)
+            ok = self._update(m.T_target_source, m.H, m.num_inliers / max(c.size(), 1))
+            self.info = dict(n=c.size(), inliers=m.num_inliers, it=m.iterations, err=m.error, ok=ok)
+            self.bad = 0 if ok else self.bad + 1
+            T1 = self._T() @ self._turn
+        if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
             self.map.insert(c, T1)
             self.key = (self.p.copy(), self.R.copy(), self.t)
+            self.kept.append((c, T1))
+            if self.o["level"]:
+                self._level()
         return self.pose()
 
-    def _update(self, M, H):
-        """Registration M with information H (order rotation, translation, both in the body)."""
-        l, U = np.linalg.eigh((H + H.T) / 2 * self.o["scale"])
-        l = np.maximum(l, 1e-6)
-        S = (U / l) @ U.T + self.floor                             # covariance; no information: huge
-        z = np.r_[log3(self.R.T @ M[:3, :3]), self.R.T @ (M[:3, 3] - self.p)]
-        J = np.zeros((6, 18))
-        J[:3, 6:9], J[3:, :3] = np.eye(3), self.R.T
+    def _T(self):
+        T = np.eye(4)
+        T[:3, :3], T[:3, 3] = self.R, self.p
+        return T
+
+    def _level(self):
+        lean, known = self.vertical()
+        if lean < max(1.5 * known, 0.1 if self.t - self.t0 < 30 else 0.25):
+            return
+        u = -self.g / np.linalg.norm(self.g)
+        L = exp3(np.cross(u, [0, 0, 1.0]) / max(math.hypot(u[0], u[1]), 1e-12) * math.radians(lean))
+        A = np.eye(4)
+        A[:3, :3], A[:3, 3] = L, self.p - L @ self.p               # about the robot: its place does not jump
+        B = np.eye(21)
+        B[:3, :3], B[3:6, 3:6], B[15:18, 15:18] = L, L, L
+        self.P, self.R, self.v, self.g = B @ self.P @ B.T, L @ self.R, L @ self.v, L @ self.g
+        self.map = self._new_map()
+        self.kept = collections.deque([(c, A @ T) for c, T in self.kept], maxlen=100 if self.level_at is None else 40)
+        for c, T in self.kept:
+            self.map.insert(c, T)
+        self.key = (self.p.copy(), self.R.copy(), self.t)
+        self.levelled, self.level_at = A, self.t
+
+    def _correct(self, z, J, S):
         K = np.linalg.solve(J @ self.P @ J.T + S, J @ self.P).T
         d = K @ z
-        A = np.eye(18) - K @ J
+        A = np.eye(21) - K @ J
         self.P = A @ self.P @ A.T + K @ S @ K.T
         self.p, self.v, self.R = self.p + d[:3], self.v + d[3:6], self.R @ exp3(d[6:9])
-        self.ba, self.bg, self.g = self.ba + d[9:12], self.bg + d[12:15], self.g + d[15:]
+        self.ba, self.bg, self.g = self.ba + d[9:12], self.bg + d[12:15], self.g + d[15:18]
         u, _, w = np.linalg.svd(self.R)
         self.R = u @ w
+        E = exp3(d[18:])
+        self.C = E @ self.C
+        return E
+
+    def _update(self, M, H, share):
+        """Registration M with information H (order rotation, translation, both in the body). False: it does not fit, nothing is changed."""
+        self._turn = np.eye(4)
+        w, U = np.linalg.eigh((H + H.T) / 2 * self.o["scale"])
+        S = (U / np.maximum(w, 1e-6)) @ U.T + self.floor           # covariance; no information: huge
+        z = np.r_[log3(self.R.T @ M[:3, :3]), self.R.T @ (M[:3, 3] - self.p)]
+        J = np.zeros((6, 21))
+        J[:3, 6:9], J[3:, :3] = np.eye(3), self.R.T
+        J[:3, 18:], J[3:, 18:] = np.eye(3), skew(self.l)
+        if share < 0.3 or z @ np.linalg.solve(J @ self.P @ J.T + S + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
+            return False
+        E = self._correct(z, J, S)
+        self._turn[:3, :3], self._turn[:3, 3] = E, self.l - E @ self.l      # this scan was de-skewed with the mounting as believed before
+        J = np.zeros((1, 21))
+        n = np.linalg.norm(self.g)
+        J[0, 15:18] = self.g / n
+        self._correct(np.array([G - n]), J, np.array([[0.01 ** 2]]))
+        return True

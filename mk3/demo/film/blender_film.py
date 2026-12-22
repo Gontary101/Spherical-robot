@@ -536,12 +536,12 @@ def load_shot(F, s, q, threads):
     return S, act
 
 
-def worker(F, ids, qn, threads, frames=None, seconds=0):
+def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
     """Missing frames of the shots, one after the other; stops by itself after `seconds` (a rented machine gives out time in slices)."""
     t0, last = time.time(), 0.0
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
-        d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in range(s["n"])[frames or slice(None)] if not os.path.exists(f"{d}/f{k:04d}.json")]
+        d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in range(s["n"])[frames or slice(None)] if k % part[1] == part[0] and not os.path.exists(f"{d}/f{k:04d}.json")]
         if not todo: continue
         now, f = FS.inputs(s), f"{d}/inputs.json"
         if not os.path.exists(f): json.dump(now, open(f, "w"))
@@ -572,7 +572,7 @@ def opt(name, default):
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; F = FS.film(); th = opt("threads", 2)
     if a[0] == "worker":
-        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, slice(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0))
+        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, slice(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0), tuple(map(int, opt("part", "0/1").split("/"))))
     elif a[0] in ("still", "save"):
         s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["final"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc), spp=opt("samples", 192))
         S, act = load_shot(F, s, q, th); act.breeze = None if a[0] == "save" else act.breeze; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k)      # a scene is never saved with the plants posed

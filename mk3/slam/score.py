@@ -28,6 +28,24 @@ def inv(T):
     return O
 
 
+def lay(E0, G0):
+    """The movement that lays the first pose of the estimate on the true one: place and heading ONLY. A map that is not level stays not level."""
+    a = np.arctan2(G0[1, 0], G0[0, 0]) - np.arctan2(E0[1, 0], E0[0, 0])
+    A = np.eye(4)
+    A[:2, :2] = [[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]
+    A[:3, 3] = G0[:3, 3] - A[:3, :3] @ E0[:3, 3]
+    return A
+
+
+def lean(z, f):
+    """How far 'up' as the odometry gave it at the time was off true gravity (deg), without any alignment: after 5, 20, 60 s and the largest from 20 s on."""
+    t = z["t"]
+    a = np.degrees(np.arccos(((z["up"] if "up" in z else z["T"][:, 2, :3]) * f(t)[:, 2, :3]).sum(1).clip(-1, 1)))
+    at = lambda s: a[min(np.searchsorted(t, t[0] + s), len(t) - 1)]  # noqa: E731
+    late = a[t >= t[0] + 20]
+    return dict(a0=a[0], a5=at(5), a20=at(20), a60=at(60), rms=np.sqrt((late ** 2).mean()), max=late.max())
+
+
 def ang(R):
     return np.degrees(Ro.from_matrix(R).magnitude())
 
@@ -63,12 +81,13 @@ def odom(folder, files):
         best = min(((np.linalg.norm((np.diff(E[:, :3, 3], axis=0)), axis=1) - np.linalg.norm(np.diff(f(t + d)[:, :3, 3], axis=0), axis=1)).std(), d) for d in np.arange(-0.12, 0.121, 0.01))
         G = f(t)
         d, s = drift(E, G)
-        A = G[0] @ inv(E[0])
+        A = lay(E[0], G[0])
         P = A @ E
         e = P[:, :3, 3] - G[:, :3, 3]
-        tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
-        print(f"{os.path.basename(n):28s} {str(z['method'])[:40]:40s} {s[-1]:5.0f} m  end off {np.linalg.norm(e[-1]):6.2f} m ({100 * np.linalg.norm(e[-1]) / s[-1]:.2f} %, z {e[-1, 2]:+.2f})  tilt end {tilt[-1]:.2f}  "
+        print(f"{os.path.basename(n):28s} {str(z['method'])[:40]:40s} {s[-1]:5.0f} m  end off {np.linalg.norm(e[-1]):6.2f} m ({100 * np.linalg.norm(e[-1]) / s[-1]:.2f} %, z {e[-1, 2]:+.2f})  "
               f"ms {np.mean(z['ms']):.0f}/{np.percentile(z['ms'], 99):.0f}  stamp {best[1] * 1e3:+.0f} ms")
+        g = lean(z, f)
+        print(f"      LEAN against gravity: start {g['a0']:.2f}, after 5 s {g['a5']:.2f}, 20 s {g['a20']:.2f}, 60 s {g['a60']:.2f}, from 20 s on rms {g['rms']:.2f} max {g['max']:.2f} deg")
         for L, r in d.items():
             print(f"      {L:4d} m: {r['pct']:.2f} % (95 %: {r['pct95']:.2f})  {r['deg'] * 100 / L:.2f} deg/100 m  yaw rms {r['yaw_rms']:.2f} mean {r['yaw_mean']:+.2f} deg  z rms {r['z_rms']:.3f} m")
 
@@ -85,9 +104,9 @@ def model(folder, files):
         G = f(t)
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(G[:, :3, 3], axis=0), axis=1))]
         D = inv(inv(G[:-1]) @ G[1:]) @ (inv(E[:-1]) @ E[1:])
-        P = G[0] @ inv(E[0]) @ E
-        tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
-        print(f"{os.path.basename(n):26s} jitter {1e3 * np.sqrt((D[:, :3, 3] ** 2).mean()) / 2 ** 0.5:.1f} mm {np.sqrt((Ro.from_matrix(D[:, :3, :3]).as_rotvec(degrees=True) ** 2).mean()) / 2 ** 0.5:.3f} deg per axis; tilt rms {np.sqrt((tilt ** 2).mean()):.2f} max {tilt.max():.2f} deg")
+        P = lay(E[0], G[0]) @ E
+        g = lean(z, f)
+        print(f"{os.path.basename(n):26s} jitter {1e3 * np.sqrt((D[:, :3, 3] ** 2).mean()) / 2 ** 0.5:.1f} mm {np.sqrt((Ro.from_matrix(D[:, :3, :3]).as_rotvec(degrees=True) ** 2).mean()) / 2 ** 0.5:.3f} deg per axis; lean from 20 s on rms {g['rms']:.2f} max {g['max']:.2f} deg")
         j = np.searchsorted(s, s + 3)
         i = np.flatnonzero(j < len(s))
         j = j[i]
@@ -119,14 +138,15 @@ def table(folder, files):
         E, t = z["T"][k], z["t"][k]
         G = f(t)
         d, s = drift(E, G, (10, 100))
-        P = G[0] @ inv(E[0]) @ E
+        d.setdefault(100, dict.fromkeys(d[10], float('nan')))
+        P = lay(E[0], G[0]) @ E
         e = np.linalg.norm(P[-1, :3, 3] - G[-1, :3, 3])
         a = lambda T: np.unwrap(np.arctan2(T[:, 1, 0], T[:, 0, 0]))  # noqa: E731
         h = np.degrees(a(P) - a(G))
-        tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
+        g = lean(z, f)
         w = np.linalg.norm((P - G)[:, :2, 3], axis=1)
         print(f"| {os.path.basename(n)[:-4]} | {s[-1]:.0f} m, {t[-1] - t[0]:.0f} s | {e:.2f} m = {100 * e / s[-1]:.2f} % | {w.max():.2f} m | {d[10]['pct']:.2f} ({d[10]['pct95']:.2f}) % | {d[100]['pct']:.2f} ({d[100]['pct95']:.2f}) % | "
-              f"{d[100]['yaw_rms']:.2f} | {np.abs(h).max():.2f} | {np.sqrt((tilt ** 2).mean()):.2f} | {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f} |")
+              f"{d[100]['yaw_rms']:.2f} | {np.abs(h).max():.2f} | {g['a5']:.2f} / {g['a20']:.2f} / {g['a60']:.2f} / {g['max']:.2f} | {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f} |")
 
 
 if __name__ == "__main__":

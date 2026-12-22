@@ -1,7 +1,7 @@
 """
 Weighing itself: with the arms folded the body hangs between the wheels like a pendulum. The wheels shake it gently on the spot for
 five seconds; how far the body swings against the torque gives its first moment (weight times distance of the centre of mass below
-the axle), how quickly the robot follows gives its mass. Slope of the floor, friction of the
+the axle), how quickly the robot follows its mass (not good enough to be used). Slope of the floor, friction of the
 drives and rolling resistance are unknowns of the same fit.
 """
 import math
@@ -57,7 +57,6 @@ class Weigh:
         self.err = (float(S(B, e2)[0]), float(S(A, e1)[1]))
         M = float(m) - self.b.Iw / W.R ** 2
         self.raw = dict(I=float(I), p1=float(p1), p2=float(p2), f=float(f), M=M)
-        if self.err[0] < 1.5 and 0.7 * self.b.nominal < M < 1.6 * self.b.nominal:
-            self.mass = M
+        # (the mass is in raw only: it comes out 5 to 11 % too high, worse than the table's. mass stays None)
         if self.err[1] < 0.15 and 0.0 < p1 < 6.0:
             self.up = (self.b.p1_folded - float(p1)) / (self.mass or self.b.M)

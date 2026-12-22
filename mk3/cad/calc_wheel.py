@@ -27,8 +27,8 @@ DAILY = 415.0                                                       # N, peak on
 yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 DAY_V = 5.8                                                         # m/s, top speed
-DROP, DROP_FULL = 0.29, 0.25                                        # m on any point without yield in the load path: no cargo, 4 kg
-K_HUB = 4000.0                                                      # N/mm: snout, bearings and the whole frame in free flight, seen from the point of contact
+DROP, DROP_FULL = 0.22, 0.20                                        # m on any point without yield in the load path, no cargo and 4 kg: the inner bearings' static rating sets it
+K_HUB = 1e9                                                         # N/mm of snout, bearings and frame at the point of contact: taken as rigid, the hardest landing. With 15,000: 0.242 and 0.219 m, with 4,000: 0.297 and 0.255 m
 ONCE, OFTEN = 820.0, 600.0                                           # N, one wheel on a straight edge
 ROWS, say = [], []
 

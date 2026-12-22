@@ -31,6 +31,7 @@ def mode_climb(p):
 
 
 class Autonomy:
+    STAND = 25          # ticks without driving after switching on: a drop beside it shows only after 6 looks, and the LiDAR odometry takes the vertical from a standstill
 
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
@@ -271,7 +272,7 @@ class Autonomy:
                 self.back = None
             else:
                 v, w, hold, request = self.back["v"], self.back["w"], False, None
-        if self.k <= Terrain.VOID[1] + 1:                          # just switched on: a drop beside it shows only after that many looks
+        if self.k <= self.STAND:
             v, w, hold = 0.0, 0.0, True
         a, b = self._feet(self._guard(v, w), w)
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s

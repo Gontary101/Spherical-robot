@@ -11,6 +11,7 @@ import play, quarterworld as Q
 from planner import Caps
 OUT, UNTIL = sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 1e9
 SEED, V = int(sys.argv[3]) if len(sys.argv) > 3 else 0, float(sys.argv[4]) if len(sys.argv) > 4 else 1.0
+STILL = float(os.environ.get("STILL", 0))                          # s it stands before it starts
 LAP = ["home", "passage_west", "crossing_east", "crossing_west", "bakery", "crossing_west", "crossing_east", "bookshop", "cafe", "library_desk", "back_door", "bridge",
        "hill", "culvert", "market", "lane_west", "passage_west", "home"]
 STOPS = LAP + LAP[-2::-1] + LAP[1:9]
@@ -108,6 +109,8 @@ def main():
                 break
         if sim.t < back:
             v, om = -0.35, 0.0
+        if sim.t < STILL:
+            v, om = 0.0, 0.0
         lo, hi, wm = sim.ll.limits()
         v, om = float(np.clip(v, lo, hi)), float(np.clip(om, -max(wm, 0.2), max(wm, 0.2)))
         sim.advance(v, om, 0.02, hold=v == 0 and om == 0, request="unfold" if sim.ll.mode == "ball" else None)

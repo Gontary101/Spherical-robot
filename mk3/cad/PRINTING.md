@@ -8,7 +8,7 @@ about 0.13 m, the height of a kerb.**
 
 | | PA11 by a print service (multi jet fusion) | PA12 filament at home |
 |---|---|---|
-| drop on the shell, 35 kg | 0.29 m, no crack | **about 0.13 m: beyond that the bond between the layers can crack** |
+| drop on the shell, 35 kg | 0.22 m, no crack | **about 0.13 m: beyond that the bond between the layers can crack** |
 | strength across the layers | 54 MPa, breaks at 25 % (HP data sheet) | 27 MPa, **assumed**: test every batch |
 | smallest gap to the bowl's equipment (at least 4.0 mm) | 4.7 mm, 4.2 mm with the softest material | 4.2 mm, **3.95 mm with 10 % less stiffness: below the minimum** |
 | 1500 N on any point: stress at the worst fillet | 44 MPa of 54 | 41 MPa of 43 |
@@ -21,7 +21,7 @@ about 0.13 m, the height of a kerb.**
 ## Shell from a print service
 
 - Order: 20 x `wheel_shell_mjf.stl`, **HP 3D High Reusability PA 11, multi jet fusion**, bead-blasted, dyed black. Not PA12: it breaks at 9 % strain across
-  the layers, and a drop from 0.29 m needs up to 15 % at one fillet.
+  the layers, and a drop from 0.22 m needs up to FILLET % at one fillet.
 - Size 152 x 201 x 190 mm; the machine (HP Jet Fusion 5200) takes 380 x 284 x 380 mm. Thinnest wall 1.0 mm. The glue joints have 0.3 mm of play for the
   service's tolerance (0.2 mm + 0.2 % on Protolabs' data sheet). Ask for one orientation for all pieces, so that they shrink alike.
 - Write this on the order: "Powder: the thick root has a channel with ribs every 3 degrees, each with a window of 5 x 6 mm, all in line. It is open at both
@@ -43,7 +43,7 @@ Times are estimates from volume and flow, not from a slicer.
 
 **Side pad: print the closed rib beside the crown solid** (the 12 mm wide band without grooves along the long straight edge; a modifier block with 100 % filling in the slicer), the rest with 0.9 mm walls,
 1 mm top and 10 % filling. An upright wheel stands on this rib; hollow it gives way under the robot's own weight on a stair. Do not print the whole pad solid either: the wheel then falls harder, and the
-height it survives drops from 0.29 to about 0.28 m.
+height it survives drops by about 0.01 m.
 
 **First print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl`, and test them** (README.md, "The tyre", table with pass marks). Print the other pads only when both pass.
 
@@ -82,8 +82,9 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
   test: README.md, "The tyre".
 - Driving upright (crown and the ribs of the side pads): factor 3.1 on stress after 20,000 km.
 - Driving on the shoulder, counted for 5 % of the way (an assumption): factor 1.28 after 20,000 km, 1.15 is asked (four times the life).
-- Drop on any point without yield in the load path: 0.29 m at 35 kg, 0.25 m with 4 kg of cargo. The inner bearings' static rating sets it, then the straps
-  of the disc (0.32 m). The shell itself yields a little at some fillets (up to 15 % strain, it breaks at 25 %).
+- Wheel upright on flat ground: at most 2180 N per wheel once, 1440 N for 20,000 times.
+- Drop on any point without yield in the load path: 0.22 m at 35 kg, 0.20 m with 4 kg of cargo, arms stowed. The inner bearings' static rating sets it, then the
+  straps of the disc. The shell itself yields a little at some fillets (up to FILLET % strain, it breaks at 25 %).
 
 **Criteria that were changed on the way, so that nobody has to find out alone:**
 
@@ -91,7 +92,7 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
   which the FKM guideline allows for a stress peak at a notch of a ductile material (5 % strain), it has 1.55; that is the row the calculation checks.
 - Fatigue on the shoulder was judged by a line for sharply notched PA12, and had 1.18 with the filament shell (16.9 MPa). The PA11 shell has 20.4 MPa there and is
   judged by PA11's own tests with the factor of 1.57. By the old line it would have 1.04 after 5,000 km and **0.96 after 20,000 km**. A larger fillet would lower
-  the stress, but it makes the shell stiffer and the inner bearings would then limit the drop to less than 0.29 m. Bending test for it: README.md.
+  the stress, but it makes the shell stiffer and the inner bearings would then allow a smaller drop. Bending test for it: README.md.
 - Kerb edge: a factor of 1.5 was asked, then "no first yield". Both were wrong, because this load repeats in every turn. Hence the rule above.
 
 ## Filament version of the shell
@@ -126,5 +127,6 @@ Do it again for each new roll and after each change of settings.
 
 ## Service
 
-After a fall from about 0.3 m: no yield in the load path, local plastic strain in a shell segment possible, segment replaceable. Look for white
+After a fall from 0.2 m: no yield in the load path, local plastic strain in a shell segment possible, segment replaceable. After a higher one: turn each wheel by hand;
+if it no longer runs smoothly, the inner bearings are dented and have to be changed. Look for white
 lines or cracks at the inner fillets beside the disc's flange. To replace a segment, saw it out along its seams, clean the laps, bond a new one in.

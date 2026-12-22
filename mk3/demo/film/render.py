@@ -4,6 +4,8 @@ Resumable render queue on rented graphics cards. Every shot stands alone: any or
     [GPU_SESSION=card2] python3 render.py --shots kerb                 one shot (a list a,b also works); the same command continues after a stop, a crash or on a new machine
     [GPU_SESSION=card2] python3 render.py                              takes one ready shot after the other that no other queue has; start it once for each machine
                         --quality q | --frames a:b:step | --slice 1050 | --scene <path of the world over there> | --world (build it there again)
+                        --pack <folder with the packed world, *.tar.*>: sets up a bare machine first (Blender, world); on later calls it finds everything there
+                        --workers n: several Blenders share the card, one prepares its frame while another renders (needs 10 GB of main memory each)
                         --wait: does not end, but looks every minute whether another shot has become ready | --film: grade, titles, encode when all is here | --stats: what Blender does before the rays
     python3 render.py status [--quality final]                         progress, seconds per frame, who renders, what is not ready and why
     python3 render.py redo a,b [--quality final]                       throw away the frames of these shots
@@ -101,6 +103,36 @@ def send(s):
         sent[there] = k; json.dump(sent, open(SENT, "w")); say("sent", there, f"{os.path.getsize(here) / 1e6:.1f} MB")
 
 
+def exec_there(code):
+    """Runs a few lines of Python on the machine, for short questions; -> what they print."""
+    with tempfile.NamedTemporaryFile("w", suffix=".py", dir=FS.OUT) as f:
+        f.write(code); f.flush()
+        for _ in range(3):
+            try: o = subprocess.run([COLAB, "exec", "-s", CARD, "-f", f.name], capture_output=True, text=True, timeout=90).stdout
+            except subprocess.TimeoutExpired: continue
+            if "ANSWER" in o: return o.split("ANSWER", 1)[1].split("\n")[0].split()
+            time.sleep(5)
+    sys.exit(f"machine {CARD} does not answer")
+
+
+def furnish(pack):
+    """A bare machine gets Blender and the packed world. -> path of the world over there"""
+    parts = sorted(glob.glob(os.path.join(pack, "*.tar*"))); size = sum(map(os.path.getsize, parts)); base = f"/content/pack/{size}"; ask = f"import os; p = '{base}/path'; print('ANSWER', os.path.exists('/content/bpyenv/bin/python'), open(p).read().strip() if os.path.exists(p) else '-', *[f'{{x}}:{{os.path.getsize(\"{base}/\" + x)}}' for x in (os.listdir('{base}') if os.path.isdir('{base}') else []) if os.path.isfile('{base}/' + x)], *[os.makedirs('{base}', exist_ok=True) or '.'])"
+    a = exec_there(ask); there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in a[2:-1]}
+    if a[1] == "-":
+        if not parts: sys.exit(f"no packed world in {pack}")
+        for f in parts:
+            for _ in range(3):
+                if there.get(os.path.basename(f)) == str(os.path.getsize(f)): break
+                subprocess.run([COLAB, "upload", "-s", CARD, f, f"{base}/{os.path.basename(f)}"], capture_output=True); there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in exec_there(ask)[2:-1]}
+            else: sys.exit(f"{f} did not arrive")
+        say(f"world sent, {size / 1e6:.0f} MB")
+    if a[0] != "True" or a[1] == "-":
+        gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* | tar x{'z' if parts and '.tgz' in parts[0] or '.tar.gz' in parts[0] else ''}; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)
+        if rc: sys.exit(1)
+    return a[1]
+
+
 class Fetch(threading.Thread):
     """Brings the finished frames of a shot here while the machine goes on rendering."""
 
@@ -145,20 +177,21 @@ def shot(F, s, qn):
     if ch and frames(qn, s["id"]): say(f"{s['id']}: {', '.join(ch)} changed, starts again")
     fresh = bool(ch) or old is None
     if ch: shutil.rmtree(d, ignore_errors=True)
-    os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; scene = opt("scene", ""); want = wanted(s)
+    os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; scene = furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); want = wanted(s)
     while want - frames(qn, s["id"]):
         if os.path.exists(STOP): return False
         have = " ".join(f"f{k:04d}.json" for k in sorted(frames(qn, s["id"]))); o = f"out/raw/{qn}/{s['id']}"
         world = f'export CAMPUS={scene}; [ -s "$CAMPUS" ] || {{ echo "no world at $CAMPUS"; exit 1; }}' if scene else ("rm -f out/campus.blend; " if fresh and "--world" in sys.argv else "") + '[ -s out/campus.blend ] || { python build_scene.py > out/build.log 2>&1 || { tail -5 out/build.log; exit 1; }; }'
         job = f"""{world}
 cd ../film; {f'rm -rf {o};' if fresh else ''} mkdir -p {o}; for f in {have}; do [ -s {o}/$f ] || touch {o}/$f; done
-export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; python blender_film.py -- worker {s['id']} --quality {qn} --threads $(nproc) --seconds {opt("slice", 1050)} --frames {opt("frames", ":")} > out/worker.log 2>&1; rc=$?
-grep -vE "^Fra:|Saved:|^Time:|^$|INFO|WARN" out/worker.log | tail -12; exit $rc"""
+export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; rc=0; P=""
+for i in $(seq 0 {N - 1}); do python blender_film.py -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 1050)} --frames {opt("frames", ":")} --part $i/{N} > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done
+nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; for i in $(seq 0 {N - 1}); do grep -vE "^Fra:|Saved:|^Time:|^$|INFO|WARN" out/worker$i.log | tail -{12 // N}; done; exit $rc"""
         t, F_ = time.time(), Fetch(qn, s, now); n0 = len(frames(qn, s["id"])); F_.start(); rc, out = gpu("run", NAME, job); F_.end.set(); F_.join(); F_.bad = None
         for _ in range(4):                                       # what was finished last
             F_.once()
             if not want - frames(qn, s["id"]): break
-        n = len(frames(qn, s["id"])) - n0; left = len(want - frames(qn, s["id"])); say(f"{s['id']}: {n} frames in {time.time() - t:.0f} s with waiting, {left} left; exit {rc}\n" + out[-900:]); fresh = False
+        n = len(frames(qn, s["id"])) - n0; left = len(want - frames(qn, s["id"])); say(f"{s['id']}: {n} frames in {time.time() - t:.0f} s with waiting, {left} left; exit {rc}\n" + out[-1500:]); fresh = False
         if F_.bad: say(f"{s['id']} refused: {F_.bad}"); return False
         fails = 0 if n else fails + 1
         if fails > 2: say(f"{s['id']}: three slices without a frame, given up"); return False

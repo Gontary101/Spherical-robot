@@ -80,34 +80,42 @@ class Glass:
 
 
 class Odometry:
-    """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry, truth plus a drift of ~1 % of distance and a slow
-    ~0.2 deg heading wander. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
+    """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry with the error measured on mk3/slam's own filter
+    (README there, test drives 101 to 104, the worse end): a share of the way fixed to the body (it cancels on a round), a heading that
+    wanders for good and bends the way after it, and a fast error that does not grow. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
     scans against it and hands the correction back (correct())."""
 
     def __init__(self, mode, rng, x, y, z, yaw):
         self.mode, self.r = mode, rng
-        self.bias = rng.normal(0, 0.007, 2)
+        self.bias = rng.choice([-1, 1], 3) * [0.0015, 0.006, 0.0065]                        # ahead, sideways, up; per metre driven
         self.zb = rng.normal(0, 0.003)
+        self.fast = np.zeros((2, 4))
         self.scale, self.gyro = 1 + rng.normal(0, 0.02), 0.01 + rng.normal(0, 0.01)
         self.e = np.zeros(4)                                       # x, y, z, yaw error (lio)
         self.jit = np.zeros(4)
         self.p = np.array([x, y, z, yaw], float)                   # dead reckoning (wheel)
         self.c = np.zeros(3)                                       # correction: rotation about the origin, then shift
-        self.tilt = rng.normal(0, math.radians(0.15), 2)
+        self.tilt = rng.normal(0, math.radians(0.3), 2)            # assumed: the mounting; the filter's own is not measured yet
         self.last = np.array([x, y])
         self.truth = np.array([x, y, z, yaw], float)
 
+    FAST = 1.41 * np.array([0.012, 0.012, 0.008, math.radians(0.045)])                       # (1.41: the second smoothing takes that much)
+
     def step(self, s, dt):
         pos, yaw = s["pos"], s["yaw"]
-        ds = float(np.linalg.norm(pos[:2] - self.last))
+        d = pos[:2] - self.last
+        ds = float(np.linalg.norm(d))
         self.last = pos[:2].copy()
         self.truth[:] = pos[0], pos[1], pos[2], yaw
         r = self.r
         if self.mode == "lio":
-            self.e[:2] += ds * self.bias + math.sqrt(ds) * r.normal(0, 0.003, 2)
-            self.e[2] += ds * self.zb
-            a = dt / 10.0
-            self.e[3] += -a * self.e[3] + math.sqrt(2 * a) * r.normal(0, math.radians(0.2))
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            ahead = c * d[0] + s_ * d[1]
+            q = d + ahead * (self.bias[0] * np.array([c, s_]) + self.bias[1] * np.array([-s_, c]))
+            c, s_ = math.cos(self.e[3]), math.sin(self.e[3])
+            self.e[:2] += np.array([c * q[0] - s_ * q[1], s_ * q[0] + c * q[1]]) - d
+            self.e[2] += ahead * self.bias[2]
+            self.e[3] += math.sqrt(ds) * r.normal(0, math.radians(0.032))
         else:
             v = 0.5 * (s["wl"] + s["wr"] + 2 * s["pitch_rate"]) * W.R * self.scale
             self.p[3] += (s["w"] + self.gyro + r.normal(0, 0.02)) * dt
@@ -117,7 +125,14 @@ class Odometry:
             self.e[2] += ds * self.zb
 
     def scan_noise(self):
-        self.jit = self.r.normal(0, [0.004, 0.004, 0.003, math.radians(0.05)])
+        if self.mode != "lio":
+            self.jit = self.r.normal(0, [0.004, 0.004, 0.003, math.radians(0.05)])
+            return
+        a = math.exp(-0.1 / 0.6)                                   # twice smoothed: 12 mm in all, only 2 mm from scan to scan
+        f = self.fast
+        f[0] = a * f[0] + math.sqrt(1 - a * a) * self.r.normal(size=4)
+        f[1] = a * f[1] + (1 - a) * f[0]
+        self.jit = f[1] * self.FAST + np.r_[0, 0, 0, self.r.normal(0, math.radians(0.025))]
 
     def correct(self, dx, dy, dyaw, about):
         """What scan matching found: rotate the estimate by dyaw about a point, then shift it."""
@@ -171,9 +186,15 @@ class Sim:
         # at rest: both tyres on the ground (the body leans with them), then both feet. A tyre left hanging would throw the robot over at t = 0
         def gap(names, rad=None):
             p = np.array([w.Rs.T @ d.geom_xpos[gid(k)] for k in names])
-            return p[:, 2] - (rad or np.array([m.geom_size[gid(k)][0] for k in names])) - w.ground(p[:, 0], p[:, 1])
+            g = p[:, 2] - (rad or np.array([m.geom_size[gid(k)][0] for k in names])) - w.ground(p[:, 0], p[:, 1])
+            # the ground under the middle is not all: a slab beside it can reach into the tyre or the foot, and starting inside it throws the robot over
+            for c in d.contact[:d.ncon]:
+                for i, k in enumerate(names):
+                    if gid(k) in c.geom:
+                        g[i] = min(g[i], c.dist)
+            return g
         roll = np.zeros(4)
-        for _ in range(6):
+        for _ in range(20):
             a = gap(("wheelL", "wheelR"), S.R * 1e-3)
             width = np.linalg.norm(d.geom_xpos[gid("wheelL")] - d.geom_xpos[gid("wheelR")])
             r_ = math.atan2(a[1] - a[0], width) / 2
@@ -191,6 +212,9 @@ class Sim:
             hs = z - S.R * 1e-3 + np.arange(0.08, -0.08, -0.002)
             h = next((b for b in hs if at(b) < 0.003), hs[-1])
             at(h + max(0.0, 0.001 - at(h)))
+        deep = min((c.dist for c in d.contact[:d.ncon]), default=0.0)
+        if deep < -0.004:
+            raise ValueError(f"the robot would start {-1e3 * deep:.0f} mm inside something: not a possible start")
         self.kind = np.zeros(m.ngeom + 1, np.int8)                 # 1 static obstacle, 2 person, 3 robot, 0 ground
         for o in w.statics:
             self.kind[gid(o["name"])] = 1

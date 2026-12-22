@@ -4,7 +4,7 @@
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
     kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
 Options lag, turn, shift, gain, mast, height, shake: faults, see data.Log.disturb.
-Written: t (time of each pose), T (4 x 4, body in the frame of the first pose), ms (computing time per scan, one core of the machine used)."""
+Written: t (time of each pose), T (4 x 4, body in the map; lio: levelled afterwards too), up (lio: the vertical in the body as it was given at the time), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
 import time
@@ -12,6 +12,7 @@ import time
 import numpy as np
 
 from data import Log
+from lio import log3 as LOG3
 
 
 def kiss(log, deskew=True, voxel=0.4, max_range=40.0, min_range=0.5, sigma=2.0, motion=0.1, **_):
@@ -52,17 +53,24 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     return t, T, ms
 
 
-def lio(log, **o):
+def lio(log, skip=0.0, blind=0.0, at=0.0, **o):
+    """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds."""
     from lio import LIO
-    f, T, t, ms, i, I = LIO(log.T_bi, **o), [], [], [], 0, log.imu
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], level_at=[], mount=[], lost=[])
+    r = np.random.default_rng(5)
     for k in range(len(log)):
         x, s = log.body(k)
-        a, j = time.perf_counter(), int(np.searchsorted(I[:, 0], s.max() + 1e-4))
-        f(x, s, I[i:j])
+        e, off = s.max(), r.random() < skip or at <= s.max() < at + blind
+        a, j = time.perf_counter(), int(np.searchsorted(I[:, 0], e + 1e-4))
+        f(None if off else x, s, I[i:j])
         ms.append(1e3 * (time.perf_counter() - a))
-        T.append(f.pose()), t.append(f.t)
+        if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
+            T = [f.levelled @ q for q in T]
+            extra["level_at"].append(f.t)
+        T.append(f.pose()), t.append(f.t), extra["up"].append(f.R[2].copy()), extra["lost"].append(f.lost())
+        extra["mount"].append(LOG3(f.C))
         i = j
-    return t, T, ms
+    return t, T, ms, extra
 
 
 def kissd(log, voxel=0.2, max_range=40.0, min_range=0.5, **o):
@@ -95,8 +103,8 @@ def main():
     log.files = log.files[:a.scans]
     o = {k: float(v) for k, v in (s.split("=") for s in a.set)}
     log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake") if k in o}, seed=a.fault_seed)
-    t, T, ms = METHODS[a.method](log, **o)
-    np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, method=a.method + " " + " ".join(a.set))
+    t, T, ms, *extra = METHODS[a.method](log, **o)
+    np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, **(extra[0] if extra else {}), method=a.method + " " + " ".join(a.set))
 
 
 if __name__ == "__main__":

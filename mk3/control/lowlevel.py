@@ -55,7 +55,7 @@ class LowLevel:
         self.get = RC.GetUp()
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
-        self.want, self.scale, self.vb = "unfold", None, 0.0
+        self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
 
     def limits(self):
         if self.mode == "drive":
@@ -106,10 +106,19 @@ class LowLevel:
             return tau
         if self.mode == "ball" and self.scale and abs(s["swing"]) < 0.05 and abs(s["pitch_rate"]) < 0.1 and abs(s["v"]) < 0.03:
             self._enter("weigh", s)
-        if self.mode == "ball" and self.want == "unfold" and not self.scale:
-            self._enter("unfold", s)
-        if self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1:
-            self._enter("fold", s)
+        # folded, only the hanging body holds the robot, on 4 deg along its heading at most: on more than half of that it does not fold, and a ball that comes
+        # onto such a slope turns across it and stands up
+        if self.mode in ("ball", "fold", "unfold") or self.want == "fold":
+            gx, gy = self._grad(s, height)
+            self.along = gx * math.cos(s["yaw"]) + gy * math.sin(s["yaw"])
+            along = abs(self.along)
+            if self.mode == "ball" and (along > 0.08 or along > 0.03 and self.want == "unfold" and not self.scale):
+                self._enter("getup", s)
+                self.want = "unfold"
+            elif self.mode == "ball" and self.want == "unfold" and not self.scale:
+                self._enter("unfold", s)
+            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1 and along < 0.04:
+                self._enter("fold", s)
         if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         if self.mode == "climb":
@@ -158,6 +167,8 @@ class LowLevel:
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
+        if self.want == "fold" and abs(s["v"]) < 0.1:
+            self.blocked = "slope"
         if foot.stop * v_cmd > 0:                              # it felt an edge it cannot see and did not get over it
             self.blocked, v_cmd = "unseen edge", 0.0
         v_cmd = W.clamp(v_cmd, -min(lim, self.V_BACK), lim)
@@ -219,6 +230,10 @@ class LowLevel:
         v = 0.5 * (s["wl"] + s["wr"]) * W.R
         vref = c(v_cmd, -self.V_BALL, self.V_BALL) if self.mode == "ball" else 0.0
         T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] - 6.0 * v, -9, 9)
+        if self.mode == "ball":                                # standing: the body leans against the slope
+            pg = W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
+            ref = c(0.25 * v / W.R - math.asin(c(self.wbc.b.M * W.G * W.R * self.along / pg, -0.8, 0.8)), -0.9, 0.9)
+            T = c(9.0 * (s["swing"] - ref) + 1.6 * s["pitch_rate"] - pg * math.sin(ref), -9, 9)
         up, dn = 0.15 * dt, 0.35 * dt
         self.vb += c(vref - self.vb, -dn if self.vb > 0 else -up, dn if self.vb < 0 else up)
         if abs(self.vb) > 0.01:                                # rolling: the hanging body is all the wheels can push against

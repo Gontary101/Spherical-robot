@@ -47,10 +47,10 @@ class GetUp:
             for i in (0, 1):
                 T[i] = W.clamp(9.0 * (swing - ref) + 1.6 * rate - 3.5 * math.sin(ref) - 0.2 * w[i], -18, 18)        # torque on the body is -T
             steep = math.hypot(*grad)
-            if steep > 0.05:
+            if steep > 0.03:
                 e = math.atan(math.tan(math.atan2(grad[1], grad[0]) + math.pi / 2 - s["yaw"]))         # to the nearer of the two ways across
                 most = min(3.0, 1.5 / max(abs(s["v"]), 0.1))   # (turning fast while it rolls throws it over)
-                d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.07, 1.0)
+                d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.05, 1.0)
                 T[0], T[1] = T[0] - d, T[1] + d
             ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.3 and abs(w[0]) + abs(w[1]) < 1.0
             self.quiet = self.quiet + dt if ok else 0.0
