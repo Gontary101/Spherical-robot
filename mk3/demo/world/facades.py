@@ -185,6 +185,27 @@ def windows(k, tw, th, cols):
     return big, mask, at
 
 
+def foot(p, m, pg, mg):
+    """Upper windows of the library: the sill hides their lowest quarter from the camera in the street. The last row of panes goes on
+    downwards, the rail comes from a window below; the shaded top of the frame is frame too."""
+    p, m, h = p.copy(), m.copy(), len(p)
+    r = lambda v: int(round(v * h))                           # noqa: E731
+    a, b = r(0.828), r(0.930)
+    t = np.arange(r(0.17), r(0.225))                          # glazing bars: how far apart
+    full = p[r(0.40):r(0.835)].mean((1, 2))
+    full = full - full.mean()
+    d = int(t[np.argmax([(full[k:] * full[:-k]).mean() for k in t])])
+    p[a:b], m[a:b] = p[a - d:b - d].copy(), m[a - d:b - d].copy()
+    white = lambda q, w: np.median(q[w > 0.8], 0)             # noqa: E731
+    p[b:] = pg[b:] * white(p[r(0.62):r(0.80)], m[r(0.62):r(0.80)]) / white(pg[r(0.62):r(0.80)], mg[r(0.62):r(0.80)])
+    m[b:] = 1.0
+    u, v = r(0.058), r(0.135)
+    m[u:v] = np.median(m[v:r(0.175)], 0)
+    m[:u] = 1.0
+    m[r(0.322):r(0.400)] = 1.0                                # the transom with its shadows
+    return p, m
+
+
 # ------------------------------------------------------------------ walls
 def canvas(spec, ppm):
     """spec: w, h (m) of the front, tone(s), parts [(scan, x0, x1, z0, z1, a0, a1, s0, s1, tone, feather)]: the piece a0..a1, s0..s1 of the scan
@@ -371,6 +392,9 @@ def main(only=(), meta=False):
         for i, n in enumerate(at):
             y, x = (i // cols) * th, (i % cols) * tw
             q = (slice(y, y + th), slice(x, x + tw))
+            if k == "cob" and n[0] in "um":
+                g = (slice(0, th), slice(0, tw))              # g0, seen in full, lends its bottom rail
+                big[q], mask[q] = foot(big[q], mask[q], big[g], mask[g])
             if k == "zaw":
                 big[q], mask[q] = inhabit(n, big[q], mask[q], i)
             elif n != "door":

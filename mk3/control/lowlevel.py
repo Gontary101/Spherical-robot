@@ -140,13 +140,19 @@ class LowLevel:
                 w_cmd = W.clamp(2.5 * skew, -0.8, 0.8)
                 v_cmd = d * min(abs(v_cmd), max(foot.low - 0.05, 0.0))
         m = self.wbc.b.M
-        foot.feel(s, dr.v if abs(dr.slope) < 0.15 and not hold else 0.0, float(sum(self.wbc.tw)) / W.R - m * W.G * math.sin(dr.slope), m, self.wbc.touch, dt)
+        if foot.feel(s, dr.v if abs(dr.slope) < 0.15 and not hold else 0.0, float(sum(self.wbc.tw)) / W.R - m * W.G * math.sin(dr.slope), m, self.wbc.touch, dt):
+            dr.v = 0.0                                         # it stands, whatever the wheels say
         lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
+        for k, q in enumerate(("qF", "qR")):                   # back from an unseen edge until the tip is free of it: pressed against it, it cannot rise
+            if foot.felt[k] and lift[k] is not None and s[q] - lift[k] > 0.05:
+                v_cmd = -0.15 * (1 - 2 * k)
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt)
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
+        if foot.stop * v_cmd > 0:                              # it felt an edge it cannot see and did not get over it
+            self.blocked, v_cmd = "unseen edge", 0.0
         v_cmd = W.clamp(v_cmd, -min(lim, self.V_BACK), lim)
         # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
         # (with one tip lifted the other one stands only while it carries: the body may just be going over the lifted one)

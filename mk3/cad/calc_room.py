@@ -1,16 +1,15 @@
 """
 Room round the wheel: every solid that stands still against every solid of the wheel, the wheel deformed by its loads.
-    python3 mk3/cad/calc_room.py            # some twenty minutes on two cores, 12 GB
-Moves together: printed shell, edge ring and rim (finite elements round the axle), straps (second order), snout, bearings with their play, side plate (finite elements).
-Pan, deck and bulkheads are taken as rigid; FRAME is the allowance for them.
+    python3 mk3/cad/calc_room.py            # some twenty minutes on four cores, 20 GB; needs pypardiso
+Moves together: printed shell, edge ring and rim (finite elements round the axle), straps (second order), snout, bearings with their play, the whole frame in free flight
+(finite elements). Its stress: calc_drop.py.
 Demands, whatever the pitch of the body: FREE to every part under every load of use; the same to every part in the drop that calc_wheel.py allows, but for the rim of the side plate.
 There the wheel's edge lands with its rubber strip, unless the body is level (the rim ends 45 deg above the lowest point): nothing yields, and the metal behind the strip stays off the plate.
 """
 import math
-import os
 import sys
+import tempfile
 
-import gmsh
 import numpy as np
 import scipy.sparse as sp
 from scipy.spatial import cKDTree
@@ -22,11 +21,10 @@ import wheel_fe
 from base import *
 from tri import tri
 
-FRAME = 1.10                             # on the lean of the side plate: seats of its screws, bent flanges of pan and deck (estimate)
+FRAME = 1.10                             # on the lean under the loads of use: seats of the screws, bent flanges (estimate)
 PLAY = 0.05, 0.10                        # mm: disc on its pilot, axial play of the bearings
 TILT = 0.02 / (C.yb[1] - C.yb[0])        # their radial play
 FREE, METAL = 1.0, 0.5                   # mm; METAL: between side plate and the wheel's metal and shell while the strip carries
-SY_PL = dict(al=276.0, al7075=480.0)     # side plate: 7075-T651 sheet, 1.5 ... 6 mm (AMS 4045: 462 ... 483)
 O = np.array([0.0, 60.0, 0.0])           # middle of the snout's seat, inner face of the side plate
 yb, LB = C.yb, C.yb[1] - C.yb[0]
 R_EDGE = 280.0                           # where the wheel's edge meets the rim, on average
@@ -34,53 +32,48 @@ RUBBER = ("stop_strip", "crown_pad")
 e_ = lambda a: np.array([math.cos(a), math.sin(a)])                                  # (x, z)
 
 
-# ------------------------------------------------------------------------------------------------ side plate
-class Plate:
-    """Side plate, 10-node tetrahedra, held at its screws, loaded at the snout's seat and on the rim; one factorization for all loads."""
+# ------------------------------------------------------------------------------------------------ frame
+class Frame:
+    """Both side plates, pan, deck and bulkheads of calc_drop.py in free flight: every load is balanced by the inertia of what the frame carries. One factorization for the loads of
+    the left hub and for 1 N on each place of the left plate's rim. Motions count from the ends of pan, deck and bulkheads at the left plate, where the equipment is fixed."""
 
-    def __init__(self, h=9.0):
-        import calc_body as CB
-        c = next(q for q in CB.fea_cases() if q["name"] == "side plate LC1")
-        self.skip, self.mat = c["skip"], c["mat"]
-        gmsh.initialize(["-nt", "1"], interruptible=False)
-        gmsh.option.setNumber("General.Terminal", 0)
-        f = f"/tmp/room_{os.getpid()}.step"
-        cq.exporters.export(cq.Workplane(obj=c["shape"]), f)
-        gmsh.model.occ.importShapes(f)
-        os.remove(f)
-        gmsh.model.occ.synchronize()
-        for k, v in (("MeshSizeMax", h), ("MeshSizeMin", h / 5), ("MeshSizeFromCurvature", 12), ("HighOrderOptimize", 1)):
-            gmsh.option.setNumber("Mesh." + k, v)
-        gmsh.model.mesh.generate(3)
-        gmsh.model.mesh.setOrder(2)
-        tag, xyz, _ = gmsh.model.mesh.getNodes()
-        et, _, en = gmsh.model.mesh.getElements(3)
-        gmsh.finalize()
-        ids, T = np.unique(en[list(et).index(11)].astype(int), return_inverse=True)
-        pos = np.zeros(int(tag.max()) + 1, int)
-        pos[tag.astype(int)] = np.arange(len(tag))
-        self.X, self.T = X, T = xyz.reshape(-1, 3)[pos[ids]], T.reshape(-1, 10)
-        E, nu = 71e3, .33
-        self.D = D = np.zeros((6, 6))
-        D[:3, :3] = E / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
-        D[3:, 3:] = np.eye(3) * E / 2 / (1 + nu)
-        a, b, K = .5854101966, .1381966011, 0
-        for L in np.full((4, 4), b) + np.eye(4) * (a - b):
-            B, J = self.B(L)
-            K = K + np.einsum("eki,kl,elj,e->eij", B, D, B, J / 24, optimize=True)
-        dof = (3 * T[:, :, None] + np.arange(3)).reshape(len(T), 30)
-        K = sp.coo_matrix((K.ravel(), (np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel())), shape=(3 * len(X),) * 2).tocsr()
-        self.fr = np.flatnonzero(~np.repeat(c["fixed"](*X.T), 3))
-        self.K = K[self.fr][:, self.fr]
-        self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])
-        self.hub = (self.r < 58.5) & (X[:, 1] < 60.01)
+    def __init__(self):
+        import calc_drop as D
+        shapes, _, parts = D.pieces()
+        self.G = D.inertia(parts)
+        with tempfile.TemporaryDirectory(prefix="room_") as tmp:
+            X, T, own = D.mesh(shapes, tmp)
+        T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
+        el = {n: T[own == k] for k, n in enumerate(names)}
+        el["cross"] = T[~np.isin(own, [names.index("plate_L"), names.index("plate_R")])]
+        self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
+        nu = D.NU
+        C_ = np.zeros((6, 6))
+        C_[:3, :3] = D.E_AL / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
+        C_[3:, 3:] = np.eye(3) * D.E_AL / 2 / (1 + nu)
+        far = np.unique(el["plate_R"])
+        a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
+        fr = np.setdiff1d(np.arange(3 * len(X)), [3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 1])
+        new = np.full(3 * len(X), -1)
+        new[fr] = np.arange(len(fr))
+        K = sp.csr_matrix((len(fr), len(fr)))
+        for q in np.array_split(T, max(1, len(T) // 40000)):
+            k = 0
+            for L in np.full((4, 4), .1381966011) + np.eye(4) * (.5854101966 - .1381966011):
+                B, J = self.B(L, q)
+                k = k + np.einsum("eki,kl,elj,e->eij", B, C_, B, J / 24, optimize=True)
+            dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
+            i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
+            m = (i >= 0) & (j >= i)                                 # upper half
+            K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
+        self.K, self.fr = K, fr
 
-    def B(self, L):
-        """Strain matrix of all elements at the barycentric point L (gmsh's order of nodes), and det J."""
+    def B(self, L, T):
+        """Strain matrix of the elements T at the barycentric point L (gmsh's order of nodes), and det J."""
         a, b, c, d = 4 * np.asarray(L)
         g = np.array([[a - 1, 0, 0, 0], [0, b - 1, 0, 0], [0, 0, c - 1, 0], [0, 0, 0, d - 1], [b, a, 0, 0], [0, c, b, 0], [c, 0, a, 0], [d, 0, 0, a], [0, 0, d, c], [0, d, 0, b]])
         d = (g[:, 1:] - g[:, :1]).T
-        J = np.einsum("ab,ebc->eac", d, self.X[self.T])
+        J = np.einsum("ab,ebc->eac", d, self.X[T])
         G = np.einsum("eab,bc->eac", np.linalg.inv(J), d)
         B = np.zeros((len(J), 6, 30))
         for k, (i, j) in enumerate(((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))):
@@ -89,64 +82,64 @@ class Plate:
                 B[:, k, i::3] = G[:, j]
         return B, abs(np.linalg.det(J))
 
-    def solve(self, R):
-        U = np.zeros_like(R)
-        try:
-            import pypardiso
-            U[self.fr] = pypardiso.spsolve(self.K, R[self.fr])
-        except ImportError:
-            import scipy.sparse.linalg as sla
-            U[self.fr] = sla.splu(self.K.tocsc(), permc_spec="MMD_AT_PLUS_A", options=dict(SymmetricMode=True)).solve(R[self.fr])
-        return U
-
-    def on(self, m, F):
-        R = np.zeros((len(self.X), 3))
-        R[m] = np.array(F, float) / m.sum()
-        return R
-
     def flex(self, st):
-        """Unit loads: force x, y, z and moment x, z at O, and 1 N inward on each station (r0, r1, angle, half width) of the outer face."""
-        X, m = self.X, self.X[:, 1] < 45.01                          # the actuator's ring
+        """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the outer face."""
+        from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
+        D, X = self.D, self.X
+        tot = combine(list(self.G.values()))
+        mt, ct, It = tot["mass"], np.array(tot["com_mm"]), np.array(tot["I_com_kgm2"]) * 1e6
+        wt = {n: D.body_weights(X, self.el[n]) for n in self.G}
+        r, a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])
+        for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
+            own, m = wt[n] * 2.81e-6, r > 235
+            wt[n] = np.where(m, own, own * (self.G[n]["mass"] - own[m].sum()) / own[~m].sum())
 
-        def moment(a):
-            R = np.zeros((len(X), 3))
-            R[m] = np.cross(a, (X[m] - O) * (1, 0, 1))
-            return R / (np.cross(X[m] - O, R[m]).sum(0) @ np.array(a))
-        mx, mz = moment((1, 0, 0)), moment((0, 0, 1))
-        R = [self.on(m, (1, 0, 0)) - 15 * mz, self.on(m, (0, 1, 0)), self.on(m, (0, 0, 1)) + 15 * mx, mx, mz]
-        for k, q in enumerate(R):
-            assert abs(np.r_[q.sum(0), np.cross(X - O, q).sum(0)][[0, 1, 2, 3, 5]] - np.eye(5)[k]).max() < 2e-2 * (1 if k > 2 else 60), (k, q.sum(0), np.cross(X - O, q).sum(0))
+        def fly(f):
+            F, M = f.sum(0), np.cross(X - O, f).sum(0)
+            acc, al = F / mt, np.linalg.solve(It, M + np.cross(O - ct, F))
+            for n, q in self.G.items():
+                c = np.array(q["com_mm"])
+                f = f + D.spread(X, wt[n], -q["mass"] * (acc + np.cross(al, c - ct)), -np.array(q["I_com_kgm2"]) @ al * 1e6, c)
+            return f
+        pl = np.unique(self.T)
+        top = pl[(X[pl, 1] < 45.01) & (r[pl] < 59)]
+        R = []
+        for w in np.eye(6)[[0, 1, 2, 3, 5]]:
+            f = np.zeros((len(X), 3))
+            f[top] = D.spread(X[top], np.ones(len(top)), w[:3], w[3:], O)
+            R.append(fly(f))
         self.st, self.sel, self.face = [], [], []
         for s in st:
-            n = np.flatnonzero((self.r >= s[0]) & (self.r <= s[1]) & (abs((self.a - s[2] + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (X[:, 1] > 61.9))
+            n = pl[(r[pl] >= s[0]) & (r[pl] <= s[1]) & (abs((a[pl] - s[2] + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (X[pl, 1] > 61.9)]
             n = n[X[n, 1] > X[n, 1].max() - 1.6] if len(n) else n
             if len(n) > 8:
                 self.st.append(s)
                 self.sel.append(n)
                 self.face.append(X[n, 1].mean())
-        for n in self.sel:
-            q = np.zeros((len(X), 3))
-            q[n, 1] = -1 / len(n)
-            R.append(q)
-        self.U = self.solve(np.stack([q.ravel() for q in R], 1))
-        P, A = X[self.hub] - O, np.zeros((3 * self.hub.sum(), 6))
-        for i, w in enumerate(np.eye(3)):
-            A[i::3, i] = 1
-            A[:, 3 + i] = np.cross(w, P).ravel()
-        U = self.U.reshape(len(X), 3, -1)
-        self.H = np.linalg.lstsq(A, U[self.hub].reshape(len(A), -1), rcond=None)[0]              # motion of the snout's seat (6) x loads
-        self.Q = np.array([-U[n, 1].mean(0) for n in self.sel])                                  # stations x loads, inward
-        return self
+                f = np.zeros((len(X), 3))
+                f[n, 1] = -1 / len(n)
+                R.append(fly(f))
+        R = np.stack([q.ravel() for q in R], 1)
+        U = np.zeros_like(R)
+        ps = PyPardisoSolver(mtype=2)
+        U[self.fr] = ps.solve(self.K, np.asfortranarray(R[self.fr]))
+        ps.free_memory(everything=True)
+        self.C = R.T @ U                                            # flexibility between the loads, whatever holds the frame
+        self.K = None
+        U = U.reshape(len(X), 3, -1)
 
-    def stress(self, q):
-        """von Mises stress of every element, near its corners, for the loads q."""
-        u = (self.U @ q)[(3 * self.T[:, :, None] + np.arange(3)).reshape(len(self.T), 30)]
-        out, at = np.zeros(len(self.T)), self.X[self.T[:, :4]].mean(1)
-        for L in np.full((4, 4), .05) + np.eye(4) * .8:
-            s = np.einsum("kl,elj,ej->ek", self.D, self.B(L)[0], u, optimize=True)
-            out = np.maximum(out, np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1)))
-        out[self.skip(*at.T)] = 0
-        return out, at
+        def motion(n):
+            q = X[n] - O
+            A = np.zeros((3 * len(n), 6))
+            for i, w in enumerate(np.eye(3)):
+                A[i::3, i] = 1
+                A[:, 3 + i] = np.cross(w, q).ravel()
+            return np.linalg.lstsq(A, U[n].reshape(len(A), -1), rcond=None)[0]
+        ends = np.unique(self.el["cross"])
+        ref = motion(ends[X[ends, 1] > 45])
+        self.H = motion(top) - ref                                  # motion of the snout's seat (6) x loads
+        self.Q = -np.array([U[n, 1].mean(0) - (ref[1] + ref[5] * (X[n, 0] - O[0]).mean() - ref[3] * (X[n, 2] - O[2]).mean()) for n in self.sel])       # stations x loads, inward
+        return self
 
 
 # ------------------------------------------------------------------------------------------------ wheel
@@ -351,7 +344,7 @@ def lean(pl, f, w, q):
     """Hub and snout: way (x, z) and slope (x, z) of the axle, motion (6) of the snout's seat, from the forces f and moments w = f |y| on the bearings and the loads q of the plate."""
     r2 = w / LB
     k = [shaft(f[i] - r2[i], r2[i]) for i in (0, 1)]
-    return np.array([v[0] for v in k]), np.array([v[1] for v in k]), pl.H @ q * FRAME
+    return np.array([v[0] for v in k]), np.array([v[1] for v in k]), pl.H @ q
 
 
 def shift(L, a, r, y):
@@ -414,8 +407,9 @@ def stop(H, pl, y, M, h, turn, o):
         q[5:] = N
         return N, q, w
     back = np.array([section(H.stop, t)[o["pk"]].mean(0) @ F for t in ang])                       # way of the contact point from 1 N on the edge
-    way = lambda P, N, q, w: P * o["give"] / 1500 + N @ back + shift(lean(pl, P * one.Fr * up, w, q), pc, one.rc, y) @ F
-    rigid = shift(L1, pc, one.rc, y) @ F                             # mm/N of snout, bearings and plate; calc_wheel.py takes 1 / 4000
+    snout = lambda P, w: shift((*lean(pl, P * one.Fr * up, w, np.zeros(nl))[:2], np.zeros(6)), pc, one.rc, y) @ F
+    way = lambda P, N, q, w: P * o["give"] / 1500 + N @ back + snout(P, w) + q1 @ pl.C @ q          # against the middle of the robot's mass
+    rigid = snout(1.0, w1) + q1 @ pl.C @ q1                         # mm/N of snout, bearings and frame; calc_wheel.py takes 1 / K_HUB
     PP = np.r_[0:22e3:1e3]
     d = np.array([way(P, *touch(P)) for P in PP])
     assert (np.diff(d) > 0).all(), d
@@ -425,7 +419,7 @@ def stop(H, pl, y, M, h, turn, o):
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
-    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=C.impact(y, o["give"] / 1500 + rigid - 1 / 4000.0, h, M)[0], soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
+    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=C.impact(y, o["give"] / 1500 + rigid - 1 / C.K_HUB, h, M)[0], soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
              bend=pl.Q @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
     return r
 
@@ -467,6 +461,17 @@ def strip(pl, r):
     return out
 
 
+def push(pl, F=50.0, need=FREE):
+    """A hand on the rim: way of the rim against the wheel's edge, which follows its hub."""
+    q = []
+    for j, s in enumerate(pl.st):
+        w = shift((0 * e_(0), 0 * e_(0), pl.H[:, 5 + j]), s[2], R_EDGE, W.Y_E - 1)[1] + pl.Q[j, 5 + j]
+        q.append((F * w, math.degrees(s[2]), s[0]))
+    left = W.Y_E - 1 - np.array(pl.face) - [v[0] for v in q]
+    print(f"\n{F:.0f} N on the rim, at least {need} mm to the wheel's edge: " + ", ".join(f"{a:.0f} deg r {r:.0f}: moves {v:.2f}, left {l:.2f}" for (v, a, r), l in zip(q, left) if r > 279))
+    return int((left < need).sum())
+
+
 def landings(pl, HH):
     """Every pitch of the body: forces, stresses, what is left of the strip. Returns the number of broken demands and the worst landing of each pitch."""
     print("\nlanding on the rim of the side plate, the worst of both loads, both shells and |y| 107 ... 190 for each pitch of the body")
@@ -484,18 +489,11 @@ def landings(pl, HH):
         for y in (107.5, 130.0, 142.0, 155.0, 190.0):
             o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.0)
             L.append((H, y, dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())))
-    bad, keep, sy = 0, [], SY_PL[pl.mat]
-    big = np.zeros(6)
+    bad, keep, big = 0, [], np.zeros(5)
     for turn in range(0, 360, 15):
-        R = [stop(H, pl, y, M, h, math.radians(turn), o) for H, y, o in L for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, .25))]
+        R = [stop(H, pl, y, M, h, math.radians(turn), o) for H, y, o in L for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL))]
         r = max(R, key=lambda q: q["N"].sum())
         t = max(R, key=lambda q: np.hypot(*(q["q"][3:5])) - 1e-3 * (q is r))
-        out = []
-        for q in (r["q"], t["q"], max(R, key=lambda q: q["P0"])["q1"] * max(q["P0"] for q in R)):
-            v, at = pl.stress(q)
-            f = np.hypot(at[:, 0], at[:, 2]) < 66
-            out.append([(v[m].max(), *at[m][v[m].argmax()].round(0)) for m in (f, ~f)])
-        fl, el = (max((o[k] for o in out[:2]), key=lambda v: v[0]) for k in (0, 1))
         p, left, w = max((strip(pl, q) for q in R), key=lambda v: 1 - v[1])
         s = 0.0
         for q in (r, t):
@@ -506,16 +504,15 @@ def landings(pl, HH):
                 q["c"].bend(q["ways"], False)
                 s = 999.0
         pair, br = min(q["pair"] for q in R), [max(math.hypot(*q[k]) for q in R) / 1e3 for k in ("r1", "r2")]
-        ok = max(fl[0], el[0]) * 1.15 <= sy and left >= .5 and s <= C.SY["al7075"] and pair >= 1
+        ok = left >= .5 and s <= C.SY["al7075"] and pair >= 1
         bad += not ok
         keep += [r] if t is r else [r, t]
         tr = max((q["N"][pl.tread].sum(), q["y"]) for q in R)
         i = [i for i in np.argsort(-r["N"])[:4] if r["N"][i] > 1]
-        big = np.maximum(big, (r["N"].sum(), max(q["P"] for q in R), max(fl[0], el[0]), s, *br))
-        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and plate {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
-              + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; plate MPa: flange {fl[0]:.0f} at {[float(k) for k in fl[1:]]}, "
-              + f"elsewhere {el[0]:.0f} at {[float(k) for k in el[1:]]}; without the rim {out[2][0][0]:.0f} / {out[2][1][0]:.0f}{'' if ok else '   < BROKEN'}", flush=True)
-    print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, plate {:.0f} MPa (yield {:.0f}), straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big[:3], sy, *big[3:]))
+        big = np.maximum(big, (r["N"].sum(), max(q["P"] for q in R), s, *br))
+        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and frame {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
+              + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; load of the frame at O (N, N m) {(r['q'][:3]).round(0).tolist()} {(r['q'][3:5] / 1e3).round(0).tolist()}{'' if ok else '   < BROKEN'}", flush=True)
+    print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big))
     return bad, keep
 
 
@@ -544,11 +541,12 @@ def landed_room(res, pl, sol):
 
 
 def main(pl=None, sol=None):
-    pl = pl or Plate().flex(STN)
+    pl = pl or Frame().flex(STN)
     k = max(pl.H[3, 3], pl.H[5, 4])
-    print(f"side plate: {len(pl.X)} nodes, {pl.mat}; lean at the snout {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
+    print(f"frame: {len(pl.X)} nodes; lean at the snout {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
     HH = wheels()
     bad, res = landings(pl, HH)
+    bad += push(pl)
     sol, use, fall = sol or solids(), [], []
     for H in HH:
         for off in (0.0, 18.0):
@@ -556,7 +554,7 @@ def main(pl=None, sol=None):
             for n, a, u in (("LC1", 0, C.F1[2]), ("LC3 inward", -abs(C.F3[1]), C.F3[2]), ("LC3 outward", abs(C.F3[1]), C.F3[2]), ("stairs' edge 820 N, 80 N inward", -80.0, 820.0), ("stairs' edge 820 N, 80 N outward", 80.0, 820.0)):
                 p = math.hypot(a, u)
                 use += [Case(H, y, (-u / p, a / p), off, p, k, crown=y < W.Y_STEP, flat=True, name=f"{n} at |y| {y:.0f}") for y in (90.0, C.RIB)]
-            for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, .25)):
+            for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL)):
                 for y in (107.5, 130.0, 142.0, 155.0, 190.0, 217.0, C.RIB):
                     F = (-1.0, 0.0) if y == C.RIB else C.normal(y)
                     P = C.impact(y, H.load(y, tuple(1500 * f for f in F), off)["give"] / 1500, h, M, flat=y == C.RIB)[0]

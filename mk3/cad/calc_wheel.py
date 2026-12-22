@@ -27,7 +27,8 @@ DAILY = 415.0                                                       # N, peak on
 yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 DAY_V = 5.8                                                         # m/s, top speed
-DROP = 0.29                                                         # m on any point without yield in the load path, no cargo: the inner bearings' static rating sets it
+DROP, DROP_FULL = 0.29, 0.25                                        # m on any point without yield in the load path: no cargo, 4 kg
+K_HUB = 4000.0                                                      # N/mm: snout, bearings and the whole frame in free flight, seen from the point of contact
 ONCE, OFTEN = 820.0, 600.0                                           # N, one wheel on a straight edge
 ROWS, say = [], []
 
@@ -172,7 +173,7 @@ def impact(y, give, h, M=I.M_ROBOT, flat=False, curve=None):
     tread. Flat on both wheels each stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all.
     curve: (way of the contact, force) of wheel, snout and plate where it is no straight line."""
     m1, m2, m3 = np.array([3.9, M / 2 - 3.9, 1e-3] if flat else [3.9, M - 9.4, 5.5]) * 1e-3          # t, N, mm, s
-    v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / 4000.0), pads(y, flat), 0.05                            # 4000 N/mm: snout, bearings, plates
+    v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / K_HUB), pads(y, flat), 0.05
     c, cf = 2 * z * math.sqrt(k * m2), 2 * z * math.sqrt(k * m3)
     path = lambda q: (k * (q[1] - q[0]) if curve is None else np.interp(q[1] - q[0], *curve)) + c * (q[4] - q[3])
 

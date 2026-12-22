@@ -477,6 +477,8 @@ def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0, splay=0.0
     n, a0, a1, z0, z1, turned, k, rise = q
     if "/" in n:
         scan, n = n.split("/")
+    if scan == "cob" and n == "u1":                           # burnt out by the sun in the photograph: the other one, turned
+        n, turned = "u0", not turned
     J = facts()["win"][scan]
     d = max(J["d"][n] * k, deep)
     P = F.P

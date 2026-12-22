@@ -50,6 +50,21 @@ def leaves(name, tol=0.008, thr=0.5):
     return dict(aspect=H / W, polys=out)
 
 
+def keep(name, new, near):
+    """A file kept in the repository that physics and recordings stand on is never written again on the way: another machine gives other last digits (JPEG
+    decoder). What comes out here is compared with it and the program stops if it is another result. Made anew on purpose: python prep.py setts!"""
+    f = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+    if not os.path.exists(f) or any(q.endswith("!") for q in sys.argv[1:]):
+        np.savez_compressed(f, **new)
+        return
+    with np.load(f) as old:
+        d = {k: float(np.abs(old[k].astype(float) - v).max()) if old[k].shape == np.shape(v) else 9e9 for k, v in new.items()}
+    far = {k: v for k, v in d.items() if v > near[k]}
+    if far:
+        sys.exit(f"{name}: made here it differs from the one in the repository by {far}, more than {near}. Nothing written.")
+    print(f"{name}: as in the repository, largest difference {d}")
+
+
 def setts():
     d = np.asarray(Image.open(f"{A}/acg/PavingStones070_2K/PavingStones070_2K-JPG_Displacement.jpg").convert("F"))
     lo, hi = np.percentile(d, [4, 97])
@@ -64,10 +79,8 @@ def setts():
         e.append(int(idx[np.argmin(row[idx])]))
     print("sett rows", [round(x / 2048, 3) for x in e])
     e = [x / 2048 for x in e]                                       # layout.py (picture and physics) reads this file; it is kept in the repository
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz")
-    if os.path.exists(out) and "setts!" not in sys.argv:            # physics and recordings stand on it: another JPEG decoder gives other last digits. Anew: python prep.py setts!
-        return e
-    np.savez_compressed(out, relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e), stones=stones(z, e))
+    new = dict(relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e), stones=stones(z, e))
+    keep("setts.npz", new, dict(relief=2, rows=1e-6, stones=1e-6))
     return e
 
 

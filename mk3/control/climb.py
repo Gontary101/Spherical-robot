@@ -76,6 +76,7 @@ class Footing:
         self.under, self.floor = [0.0, 0.0], [-9.0, -9.0]      # ground under each tip above that under the axle, above the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
         self.felt, self.against, self.past, self.v1 = [0.0, 0.0], 0.0, 0.0, 0.0
+        self.tries, self.t_try, self.stop = 0, 9.0, 0          # attempts at the same place, s since the last, direction in which it gave up
 
     def look(self, s, height, d):
         """Sample the ground (every 5th step); d: direction of travel."""
@@ -158,7 +159,8 @@ class Footing:
 
     def feel(self, s, v, push, m, touch, dt):
         """v: speed it should have, push: force of the wheels without what the slope takes (N), m: mass. An edge that is not in the map stops
-        the tip ahead; pushing on only tilts the body over it. (The speed does not show it: the wheels slip, and they measure it.)"""
+        the tip ahead; pushing on only tilts the body over it. (The speed does not show it: the wheels slip, and they measure it.)
+        Returns True in the moment it feels one."""
         k = 0 if v > 0 else 1
         self.felt = [max(t - dt, 0.0) for t in self.felt]
         self.past += abs(s["v"]) * dt
@@ -166,15 +168,24 @@ class Footing:
             self.felt = [0.0, 0.0]
         self.against += dt / 0.10 * ((push - m * (s["v"] - self.v1) / dt) * (1 - 2 * k) - self.against)
         self.v1 = s["v"]
+        self.t_try += dt
+        if self.t_try > 2.5:
+            self.tries, self.stop = 0, 0
         if self.against > self.STUCK and touch[k] and abs(v) > 0.12 and not self.felt[k]:
-            self.against, self.past, self.felt[k] = 0.0, 0.0, self.FEEL
+            if self.tries < 2:
+                self.tries, self.felt[k] = self.tries + 1, self.FEEL
+            else:
+                self.stop = 1 - 2 * k
+            self.against, self.past, self.t_try = 0.0, 0.0, 0.0
+            return True
+        return False
 
     def lifts(self, s, th):
         """Arm angles of the tips that have to be off the ground now. th: pitch the body should have."""
         out = [None, None]
         for k, fr in enumerate((True, False)):
             if (self.up[k] or self.felt[k]) and abs(s["pitch"] - th) < (0.10 if abs(s["v"]) > 0.6 else 0.25):     # (the body goes over: it needs both tips now)
-                q = self._q_for_world_z(s, self.zt[k] + (0.0 if self.up[k] else 0.025), fr)
+                q = self._q_for_world_z(s, self.zt[k] + (0.0 if self.up[k] else 0.025 * self.tries), fr)
                 for _ in range(12):                            # the arm behind the tip has to clear the edge, too
                     if P.link_clear(self.raw[k], self.XS[0], 0.02, 0.0, s["pos"][2], -s["pitch"], 1.0 if fr else -1.0, W.STOW - q):
                         break

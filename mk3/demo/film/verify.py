@@ -28,7 +28,7 @@ NEAR = 1.0                                                        # m from the r
 LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, laid=.002)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; rubber moved beyond what the pad's calculation says
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
 JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
-          ("fasteners_arm_arm", "arm_act_", "same screws, same drawing"), ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing")]
+          ("fasteners_arm_arm", "arm_act_", "same screws, same drawing"), ("lit_grit", "crown_pad", "a grain of sand of 2 mm under the tyre presses into the rubber"), ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing")]
 
 
 def joined(a, b):
