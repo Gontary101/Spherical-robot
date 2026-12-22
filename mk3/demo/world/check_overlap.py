@@ -13,6 +13,7 @@ campus.py coincide with what the camera sees.
 4 obstacles  the other way round: points on the free surface of the collision shapes to the nearest visible triangle.
 """
 import json
+import multiprocessing
 import os
 import sys
 import time
@@ -29,11 +30,12 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             ("fence", "park_ground"), ("fence", "yard_ground"), ("fence", "yard_bed"), ("garden_wall", "park_ground"), ("garden_wall", "earth"), ("gate_wall", "park_ground"), ("gate_wall", "yard_ground"),
             ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
-GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall=215.0, site_fence=235.0, site_heap_setts=215.0, site_heap_sand=130.0)
+GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall=215.0, site_fence=235.0, site_heap_setts=215.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
 # the open ends under the tables of the stalls and the opening between the two boards of the fence, both too small for the robot;
 # heaps behind that fence.
+JOB, PARTS = {}, 12                                         # what the parallel parts share
 ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
 # (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)
 GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall",
@@ -107,7 +109,7 @@ def inside(p, t, dirs=((0.31, 0.52, 0.79), (-0.63, 0.44, 0.64), (0.27, -0.78, 0.
 
 def overlaps(W, names):
     bad, seen, ok = [], 0, 0
-    for i, a in enumerate(names):
+    for a in names:
         for b in W.near(a):
             if b <= a:
                 continue
@@ -146,18 +148,19 @@ def zones(M):
     S = {g["name"]: g for g in Q.solids()}
     H = [g for g in Z[0]["G"] if g["name"] not in S and g["name"].startswith("block_")]
     for g in S.values():                                      # nothing gets over a stall or the fence: what stands on them counts as part of them
-        if g["name"].startswith(("stall", "site_")):
+        if g["name"].startswith(("stall", "site_")) and g["type"] == "box":
             H.append(dict(g, pos=[g["pos"][0], g["pos"][1], g["pos"][2] + 1.5], size=[g["size"][0], g["size"][1], g["size"][2] + 1.5], solid=True))
     for n, q in (("lane", Q.LANE), ("passage", Q.PASS)):
         if n in M:
             g = S[n]
-            Z.append(dict(name=n, top=1.25, G=[dict(k, solid=True) for k in S.values()], over=H, box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
+            Z.append(dict(name=n, top=1.2, G=[dict(k, solid=True) for k in S.values()], over=H, box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
                           ground=("lane", "passage", "cable_bridge", "yard"), floor=lambda x, y, g=g: g["pos"][2] + g["size"][2] / np.cos(g["pitch"]) - np.tan(g["pitch"]) * (np.asarray(x) - g["pos"][0])))
     return Z
 
 
-def physics(M, soft, zone):
-    """Signed distance of visible points to the union of the collision shapes (positive: the visible point sticks out)."""
+def physics(M, soft, zone, part):
+    """part 0 .. PARTS - 1: signed distance of the visible points of every PARTS-th object to the union of the collision shapes (positive: the visible point
+    sticks out); part -1: the other way round."""
     import campus as C
     G, (x0, x1, y0, y1), floor = zone["G"], zone["box"], zone["floor"]
     own = len(G)
@@ -186,9 +189,9 @@ def physics(M, soft, zone):
                 d = np.linalg.norm(q, axis=1) - s[0]
             best[m] = np.minimum(best[m], d)
         return best
-    r = np.random.default_rng(0)
     rows = []
-    for n, (v, f) in M.items():
+    for n, (v, f) in list(M.items())[part::PARTS] if part >= 0 else ():
+        r = np.random.default_rng(sum(map(ord, n)))
         # not compared: what gives way (leaves, loose soil and bark in the planters, dry twigs in the vase) and what the robot cannot get near
         if n in soft or n.endswith(("_bed", "_joints", "_mortar")) or n.startswith(zone["skip"]) and not n.startswith("passage"):
             continue
@@ -211,8 +214,10 @@ def physics(M, soft, zone):
         d = sdf(X) * 1e3
         rows.append((n, float(np.percentile(d, 99)), float(d.max()), float(np.percentile(d, 1)), float(np.median(np.abs(d))), X[d.argmax()].round(3).tolist()))
     # the other way round: no invisible obstacle. Points on the free surface of the collision shapes, distance to the visible surface.
+    if part >= 0:
+        return rows
     from scipy.spatial import cKDTree
-    back = []
+    r, back = np.random.default_rng(0), []
     A, B, N = [], [], []
     for i, g in enumerate(G[:own]):
         s, c = np.array(g["size"]), P[i]
@@ -245,7 +250,7 @@ def physics(M, soft, zone):
         N.append(nn @ R[i].T)
         B.append(np.full(m, i))
     if not A:
-        return rows, back
+        return back
     A, B, N = np.concatenate(A), np.concatenate(B), np.concatenate(N)
     under = (N[:, 2] < -0.9) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 0.08)                               # undersides that nothing can reach
     free = ~under & (sdf(A + 0.002 * N) > 0.0015) & (A[:, 2] > floor(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 1.6)
@@ -271,7 +276,7 @@ def physics(M, soft, zone):
     for g in sorted({G[i]["name"].rstrip("0123456789").rstrip("_") for i in set(B)}):
         m = np.array([G[i]["name"].rstrip("0123456789").rstrip("_") == g for i in B])
         back.append((g, float(np.percentile(best[m], 99) * 1e3), float(best[m].max() * 1e3), int(m.sum()), A[m][best[m].argmax()].round(3).tolist()))
-    return rows, back
+    return back
 
 
 def tri_dist(p, t):
@@ -291,6 +296,14 @@ def tri_dist(p, t):
     return d
 
 
+def _part(k, i):
+    return physics(JOB["M"], JOB["soft"], JOB["zones"][k], i)
+
+
+def _pairs(i):
+    return overlaps(JOB["W"], JOB["names"][i::PARTS])
+
+
 def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
     t = time.time()
     was, now = json.loads(str(np.load(path)["state"])) if "state" in np.load(path).files else {}, L.stamp()
@@ -304,7 +317,12 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
     names, M, dyn, soft = load(path)
     W = World(M)
     names = [n for n in names if n in W.box]
-    bad, seen, ok = overlaps(W, names)
+    Z = zones(M)
+    JOB.update(M=M, soft=soft, W=W, names=names, zones=Z)
+    pool = multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", min(4, os.cpu_count()))))       # the same points whatever the number of processes
+    back = [pool.apply_async(_part, (k, -1)) for k in range(len(Z))]
+    front = [[pool.apply_async(_part, (k, i)) for i in range(PARTS)] for k in range(len(Z))]
+    bad, seen, ok = [sum(q, type(q[0])()) for q in zip(*pool.map(_pairs, range(PARTS), 1))]
     print(f"1 overlap   {len(names)} objects, {seen} pairs tested, {ok} built-in fixtures (roots, stems), {len(bad)} overlaps   [{time.time() - t:.0f} s]")
     for a, b, k, p, e in bad:
         print(f"    {a} x {b}: {k} triangles at {p}, extent mm {e}")
@@ -315,8 +333,8 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
         print(f"    {n}: {1e3 * g:.1f} mm")
     sys.stdout.flush()
     out = ghost = 0
-    for zone in zones(M):
-        rows, back = physics(M, soft, zone)
+    for zone, q, rows in zip(Z, back, front):
+        rows, back = sum([k.get() for k in rows], []), q.get()
         print(f"3 physics   {zone['name']}: visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
         for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
             ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage")
@@ -332,6 +350,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
                 print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
         sys.stdout.flush()
     print("RESULT", "PASS" if not bad and not loose and not out and not ghost else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles")
+    print(f"{time.time() - t:.0f} s")
     return bool(bad or loose or out or ghost)
 
 

@@ -3,8 +3,8 @@ Room round the wheel: every solid that stands still against every solid of the w
     python3 mk3/cad/calc_room.py            # some twenty minutes on two cores, 12 GB
 Moves together: printed shell, edge ring and rim (finite elements round the axle), straps (second order), snout, bearings with their play, side plate (finite elements).
 Pan, deck and bulkheads are taken as rigid; FRAME is the allowance for them.
-Demands: FREE to every part under every load of use, whatever the pitch of the body; the same to every part in the drop that calc_wheel.py allows, body pitched up to LEVEL.
-Beyond that pitch the edge of the wheel may land on the rim of the side plate, on nothing else, and nothing yields.
+Demands, whatever the pitch of the body: FREE to every part under every load of use; the same to every part in the drop that calc_wheel.py allows, but for the rim of the side plate.
+There the wheel's edge lands with its rubber strip, unless the body is level (the rim ends 45 deg above the lowest point): nothing yields, and the metal behind the strip stays off the plate.
 """
 import math
 import os
@@ -24,12 +24,12 @@ from tri import tri
 
 FRAME = 1.10                             # on the lean of the side plate: seats of its screws, bent flanges of pan and deck (estimate)
 PLAY = 0.05, 0.10                        # mm: disc on its pilot, axial play of the bearings
-FREE, LEVEL = 1.0, 45.0                  # mm, deg
+FREE, METAL = 1.0, 0.5                   # mm; METAL: between side plate and the wheel's metal and shell while the strip carries
 SY_PL = dict(al=276.0, al7075=480.0)     # side plate: 7075-T651 sheet, 1.5 ... 6 mm (AMS 4045: 462 ... 483)
 O = np.array([0.0, 60.0, 0.0])           # middle of the snout's seat, inner face of the side plate
 yb, LB = C.yb, C.yb[1] - C.yb[0]
 R_EDGE = 280.0                           # where the wheel's edge meets the rim, on average
-RIMPARTS = ("plate_", "led_line", "seam", "belt_panel", "panel_screw")              # they give way together with the rim: see stop()
+RUBBER = ("stop_strip", "crown_pad")
 e_ = lambda a: np.array([math.cos(a), math.sin(a)])                                  # (x, z)
 
 
@@ -274,7 +274,7 @@ def solids():
     S.append(np.vstack([np.c_[np.full(len(r), len(name)), np.full(len(r), a), r, np.full(len(r), arms)] for a in range(-180, 180, 3)]))
     name.append(f"arms, out, |y| {arms:.1f}")
     S = np.vstack(S)
-    near, X, K = cKDTree(grid(S[:, 2:], .5)), [], []
+    near, X, K, soft = cKDTree(grid(S[:, 2:], .5)), [], [], []
     for n, v, f in wh:
         q = grid(fine(v, f, .6, near)[0], .2)
         inner = q[:, 0] < W.R_IN
@@ -283,14 +283,29 @@ def solids():
         k[(q[:, 1] < 80) & n.startswith("crown_pad")] = 4
         X.append(q)
         K.append(k)
+        soft.append(np.full(len(q), n.startswith(RUBBER)))
     print(f"{len(P)} parts: {len(wh)} of the left wheel, {len(st)} that do not turn with it (both sides, |y| above 48); {len(S)} points near the wheel, {sum(map(len, X))} on it", flush=True)
-    return name, S, np.vstack(X), np.concatenate(K)
+    return name, S, np.vstack(X), np.concatenate(K), np.concatenate(soft)
+
+
+def nearest(name, q, moved, best, tag):
+    """Updates best = {name: (mm, tag..., r, |y|)} with the distances of the points q = (part, r, |y|) to the moved points of the wheel."""
+    i = q[:, 0].astype(int)
+    g = np.minimum(cKDTree(moved).query(q[:, 1:], distance_upper_bound=15.0)[0], 15.0)
+    g = np.sqrt(np.maximum(g * g - .4 ** 2, 0))                       # points up to 0.4 mm beside the nearest place
+    m = np.full(len(name), 99.0)
+    np.minimum.at(m, i, g)
+    for k in np.flatnonzero(m < 14):
+        if m[k] < best.get(name[k], (99,))[0]:
+            j = np.flatnonzero(i == k)
+            j = j[g[j].argmin()]
+            best[name[k]] = (float(m[k]), *tag, q[j, 1], q[j, 2])
 
 
 def room(cases, sol, pitch=180.0, steps=(1.0,), skip=()):
     """Smallest distance to each part that stands still: {name: (mm, case, angle from the contact, r, |y|)}; the body pitched by up to so many degrees either way.
     steps: parts of the motion that are looked at too, so that nothing passes through something."""
-    name, S, X, K = sol
+    name, S, X, K, _ = sol
     S = S[~np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith(tuple(skip) or "-")])]
     d, TH = abs((S[:, 1] + 270) % 360 - 180), np.arange(0, 181, 6)                       # angle from straight down
     Q = [np.unique(S[abs(d - p) <= pitch + 3][:, [0, 2, 3]], axis=0) for p in TH] if pitch < 180 else [np.unique(S[:, [0, 2, 3]], axis=0)] * len(TH)
@@ -300,17 +315,8 @@ def room(cases, sol, pitch=180.0, steps=(1.0,), skip=()):
         for p, q in zip(TH, Q):
             if not len(q):
                 continue
-            i = q[:, 0].astype(int)
             for f in steps:
-                g = np.minimum(cKDTree(c.at(math.radians(p), node, K, X, f)).query(q[:, 1:], distance_upper_bound=15.0)[0], 15.0)
-                g = np.sqrt(np.maximum(g * g - .4 ** 2, 0))           # points up to 0.4 mm beside the nearest place
-                m = np.full(len(name), 99.0)
-                np.minimum.at(m, i, g)
-                for k in np.flatnonzero(m < 14):
-                    if m[k] < best.get(name[k], (99,))[0]:
-                        j = np.flatnonzero(i == k)
-                        j = j[g[j].argmin()]
-                        best[name[k]] = (float(m[k]), c.name, p, q[j, 1], q[j, 2])
+                nearest(name, q, c.at(math.radians(p), node, K, X, f), best, (c.name, p))
     return best
 
 
@@ -323,7 +329,7 @@ def report(what, best, need=FREE, count=True):
 
 
 # ------------------------------------------------------------------------------------------------ the wheel's edge on the rim of the side plate
-STN = [(a, b, math.radians(t), math.radians(6.0)) for t in range(-32, 214, 12) for a, b in ((250.0, 266.0), (266.0, 280.0), (280.0, 287.0))]
+STN = [(a, b, math.radians(t), math.radians(6.0)) for t in range(-42, 224, 12) for a, b in ((250.0, 262.0), (262.0, 274.0), (280.0, 287.0))]
 K_TREAD = 60.0                           # N/mm on 12 deg: the tread's edge, pressed along the axle (20 MPa x 7 x 60 mm x 0.7 over 36 mm, less for the core that shears: estimate)
 
 
@@ -347,9 +353,9 @@ def stop(H, pl, y, M, h, turn):
     q0, w0 = np.zeros(nl), -c.Fr * yb[0] * up
     q0[:5] = five(ground, np.cross(-O, ground))
     us = [edge(H, section(c.U, t))(np.array([[r, W.Y_E]]))[0] for t, r in zip(ang, rr)]
-    free = np.where(tread, W.Y_E - 1, W.Y_E) - np.array(pl.face) + np.array([u[1] for u in us]) + stiff(c.Fr * up, w0, q0) + pl.Q @ q0
+    free = W.Y_E - 1 - np.array(pl.face) + np.array([u[1] for u in us]) + stiff(c.Fr * up, w0, q0) + pl.Q @ q0
     rad = np.array([u[0] for u in us]) + np.array([c.a * (up @ e_(s[2])) for s in pl.st])
-    lo, hi = np.where(tread, 290.0, W.R_E) + rad, np.where(tread, 297.0, W.SEAT) + rad
+    lo, hi = np.where(tread, 290.0, W.R_E + .5) + rad, np.where(tread, 297.0, W.SEAT - .5) + rad
     meets = np.minimum(hi, [s[1] for s in pl.st]) - np.maximum(lo, [s[0] for s in pl.st]) > 1.0
     G = np.zeros((n, n))
     for j in range(n):
@@ -374,12 +380,65 @@ def stop(H, pl, y, M, h, turn):
     q[5:] = N
     w = w0 - R_EDGE * sum(k * e_(s[2]) for k, s in zip(N, pl.st))
     r2 = w / LB
-    return dict(H=H.lab, M=M, h=h, y=y, turn=math.degrees(turn), P=P, N=N, q=q, q0=q0, r1=math.hypot(*(c.Fr * up - r2)), r2=math.hypot(*r2), Fa=c.Fa - N.sum(), bend=(pl.Q @ q), tread=tread, free=free, meets=meets, Fr=c.Fr)
+    r1 = c.Fr * up - r2
+    return dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, N=N, q=q, q0=q0, r1=r1, r2=r2, r0=(c.Fr * (1 + yb[0] / LB), c.Fr * yb[0] / LB), bend=pl.Q @ q, tread=tread, c=c, pc=pc, ph=[s[2] for s in pl.st])
+
+
+class Landed:
+    """The wheel at the end of a landing on the rim: motion of its points at the angle a of the body."""
+
+    def __init__(self, r, pl):
+        self.r, self.h = r, pl.H @ r["q"] * FRAME
+        k = [shaft(r["r1"][i], r["r2"][i]) for i in (0, 1)]
+        self.a, self.sl = (np.array([q[j] for q in k]) for j in (0, 1))
+        self.name = f"drop {r['h']} m {r['M']:.0f} kg on |y| {r['y']:.0f}, body pitched {r['turn']:.0f} deg, {r['H'].lab}"
+
+    def at(self, a, node, kind, X):
+        r, e, c, th = self.r, e_(a), self.r["c"], a - self.r["pc"]
+        u = section(c.U, th) + sum(n * section(r["H"].stop, a - p) for n, p in zip(r["N"], r["ph"]) if n > 0)
+        d = u[node]
+        m = (kind == 1) | (kind == 2)                               # straps: as without the rim's help
+        if m.any():
+            k = X[m]
+            d[m] = c.at(abs((th + math.pi) % (2 * math.pi) - math.pi), node[m], kind[m], k) - k + np.stack(
+                [math.cos(th) * (c.a + c.sl * (k[:, 1] - yb[0]) + c.w * (k[:, 1] - O[1])) + PLAY[0], -math.cos(th) * (c.sl + c.w) * k[:, 0] + PLAY[1]], 1)
+        d[kind == 3] = 0
+        d[kind == 4] = edge(r["H"], u)(X[kind == 4])
+        p = np.stack([X[:, 0] * e[0], X[:, 1], X[:, 0] * e[1]], 1) - O
+        g = self.h[:3] + np.cross(self.h[3:], p)
+        d[:, 0] += self.a @ e + (X[:, 1] - yb[0]) * (self.sl @ e) + g[:, [0, 2]] @ e - PLAY[0]
+        d[:, 1] += -X[:, 0] * (self.sl @ e) + g[:, 1] - PLAY[1]
+        return X + d
+
+
+def landed_room(res, pl, sol):
+    """All parts but the side plate against the whole wheel; the side plate, bent, against metal and shell of the wheel."""
+    name, S, X, K, soft = sol
+    S = S[S[:, 0] != len(name) - 1]
+    own = np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith("plate_")])
+    A = (np.round(S[:, 1] / 6) * 6 + 180) % 360 - 180
+    parts, plate, hard = {}, {}, ~soft
+    Q = {(a, k): np.unique(S[(A == a) & (own if k else ~own)][:, [0, 2, 3]], axis=0) for a in range(-180, 180, 6) for k in (0, 1)}
+    for r in res:
+        l, node = Landed(r, pl), r["H"].tree.query(X)[1]
+        ph = np.degrees(r["ph"])
+        for a in range(-180, 180, 6):
+            moved = l.at(math.radians(a), node, K, X)
+            if len(Q[a, 0]):
+                nearest(name, Q[a, 0], moved, parts, (l.name, a))
+            if len(Q[a, 1]):                                       # the rim bends inward under the force
+                q = Q[a, 1].copy()
+                j = (abs((ph - a + 180) % 360 - 180) + 1e-3 * r["tread"]).argmin()
+                if abs((ph[j] - a + 180) % 360 - 180) < 8:
+                    q[:, 2] -= max(r["bend"][j], 0) * np.clip((q[:, 1] - 150) / 110, 0, 1)
+                nearest(name, q, moved[hard], plate, (l.name, a))
+    return parts, plate
 
 
 def landings(pl, HH):
-    print("\nlanding on the rim of the side plate, body pitched, worst of both loads, both shells and |y| 130 and 155")
-    bad = 0
+    """Every pitch of the body: forces, stresses, what is left of the strip. Returns the number of broken demands and the worst landing of each pitch."""
+    print("\nlanding on the rim of the side plate, worst of both loads, both shells and |y| 130 and 155")
+    bad, keep, sy = 0, [], SY_PL[pl.mat]
     for turn in range(0, 360, 15):
         R = [stop(H, pl, y, M, h, math.radians(turn)) for H in HH for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, .25)) for y in (130.0, 155.0)]
         r = max(R, key=lambda q: q["N"].sum())
@@ -388,19 +447,24 @@ def landings(pl, HH):
             v, at = pl.stress(q)
             f = np.hypot(at[:, 0], at[:, 2]) < 66
             out += [(v[m].max(), *at[m][v[m].argmax()].round(0)) for m in (f, ~f)]
-        t = [i for i in np.argsort(-r["N"])[:4] if r["N"][i] > 1]
-        print(f"  {turn:3d} deg, {r['H']}, {r['M']:.0f} kg |y| {r['y']:.0f}: P {r['P'] / 1e3:.1f} kN, on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in t)
-              + f"), rim gives {r['bend'].max():.1f} mm, bearings {r['r1'] / 1e3:.1f} / {r['r2'] / 1e3:.1f} kN; plate MPa: flange {out[0][0]:.0f} at {out[0][1:]}, elsewhere {out[1][0]:.0f} at {out[1][1:]}; without the rim's help {out[2][0]:.0f} / {out[3][0]:.0f} at {out[3][1:]}", flush=True)
-        bad += max(o[0] for o in out[:2]) * 1.15 > SY_PL[pl.mat]
-    return bad
+        t = [i for i in np.argsort(-r["N"])[:5] if r["N"][i] > 1]
+        p = r["N"][~r["tread"]].max() / (12.0 * 13.0)                # all of one place's force on 12 mm of the strip: a spoke
+        left = 1 - p / (20.0 * (1 + 2 * (12 * 13 / (2 * 25 * 1.0)) ** 2))
+        ok = max(o[0] for o in out[:2]) * 1.15 <= sy and left >= .5
+        bad += not ok
+        keep.append(r)
+        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: P {r['P'] / 1e3:.1f} kN, on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in t)
+              + f"), strip at most {p:.1f} MPa, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {math.hypot(*r['r1']) / 1e3:.1f} / {math.hypot(*r['r2']) / 1e3:.1f} kN (without {r['r0'][0] / 1e3:.1f} / {r['r0'][1] / 1e3:.1f}); plate MPa: flange {out[0][0]:.0f} at {[float(k) for k in out[0][1:]]}, "
+              + f"elsewhere {out[1][0]:.0f} at {[float(k) for k in out[1][1:]]}; without the rim's help {out[2][0]:.0f} / {out[3][0]:.0f} at {[float(k) for k in out[3][1:]]}{'' if ok else '   < 1.15 or strip'}", flush=True)
+    return bad, keep
 
 
 def main():
     pl = Plate().flex(STN)
     lean = max(pl.H[3, 3], pl.H[5, 4])
-    print(f"side plate: {len(pl.X)} nodes; lean at the snout {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
+    print(f"side plate: {len(pl.X)} nodes, {pl.mat}; lean at the snout {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
     HH = wheels()
-    bad = landings(pl, HH)
+    bad, res = landings(pl, HH)
     sol, use, fall = solids(), [], []
     for H in HH:
         for off in (0.0, 18.0):
@@ -415,10 +479,15 @@ def main():
                     fall.append(Case(H, y, F, off, P, lean, flat=y == C.RIB, name=f"drop {h} m {M:.0f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}"))
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
     bad += report("use, body at any pitch", room(use, sol))
-    part = (.34, .67, 1.0)
-    bad += report(f"drop, body pitched up to {LEVEL:.0f} deg", room(fall, sol, LEVEL, part, ("arms",)))
-    bad += report("drop, body at any pitch, all but the rim of the side plate and what sits on it", room(fall, sol, 180.0, part, RIMPARTS + ("arms",)))
-    report("for information: drop with the arms out beside the wheel", {k: v for k, v in room(fall, (["arms, out"], np.c_[np.zeros((sol[1][:, 0] == len(sol[0]) - 1).sum()), sol[1][sol[1][:, 0] == len(sol[0]) - 1][:, 1:]], *sol[2:])).items()}, count=False)
+    bad += report("drop, body level, no help from the rim", room(fall, sol, 0.0, (.34, .67, 1.0), ("arms", "plate_")))
+    bad += report("drop, inside the bowl at any pitch, no help from the rim", {k: v for k, v in room(fall, sol, 180.0, (.34, .67, 1.0), ("arms", "plate_")).items() if v[4] > 66})
+    parts, plate = landed_room(res, pl, sol)
+    bad += report("drop, body at any pitch, wheel resting on the rim: all other parts", parts)
+    bad += report("the same: side plate against metal and shell of the wheel", plate, METAL)
+    i = len(sol[0]) - 1
+    q = sol[1][sol[1][:, 0] == i].copy()
+    q[:, 0] = 0
+    report("for information: drop with the arms out beside the wheel", room(fall, ([sol[0][i]], q, *sol[2:])), count=False)
     print(f"{bad} below their minimum")
     return bad
 

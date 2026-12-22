@@ -3,7 +3,7 @@
     rko    RKO-LIO (IMU for de-skewing, prediction and gravity)
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
     kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
-Options lag, turn, shift, gain: faults, see data.Log.disturb.
+Options lag, turn, shift, gain, mast, height, shake: faults, see data.Log.disturb.
 Written: t (time of each pose), T (4 x 4, body in the frame of the first pose), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
@@ -89,12 +89,12 @@ METHODS = dict(lio=lio, kissd=kissd, kiss=kiss, kiss0=lambda log, **k: kiss(log,
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder"), ap.add_argument("out"), ap.add_argument("set", nargs="*"), ap.add_argument("--method", default="rko"), ap.add_argument("--scans", type=int)
+    ap.add_argument("folder"), ap.add_argument("out"), ap.add_argument("set", nargs="*"), ap.add_argument("--method", default="rko"), ap.add_argument("--scans", type=int), ap.add_argument("--fault-seed", type=int, default=0)
     a = ap.parse_args()
     log = Log(a.folder)
     log.files = log.files[:a.scans]
     o = {k: float(v) for k, v in (s.split("=") for s in a.set)}
-    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain") if k in o})
+    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake") if k in o}, seed=a.fault_seed)
     t, T, ms = METHODS[a.method](log, **o)
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, method=a.method + " " + " ".join(a.set))
 

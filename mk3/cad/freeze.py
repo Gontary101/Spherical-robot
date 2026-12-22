@@ -63,6 +63,8 @@ STEPS = [
     ("calc arm", ["calc_arm.py"], (), 20, r"lowest"),
     ("calc body", ["calc_body.py"], (), 60, r"lowest"),
     ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
+    ("room in the wheels", ["calc_room.py"], (), 60, None),
+    ("tilted drop", ["calc_drop.py"], (), 60, r"FRAME HOLDS|BELOW"),
     ("shell model", ["wheel_fe.py"], (), 10, None),
     ("fea arm", ["fea.py", "arm"], (), 60, None),
     ("fea body", ["fea.py", "body"], (), 120, None),                # needs 5 GB

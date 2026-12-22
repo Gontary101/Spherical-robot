@@ -880,7 +880,7 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
             a = a0 + 0.3
             while a < a1 - 0.5:
                 bw, bh = float(r.uniform(0.05, 0.16)), float(r.uniform(0.10, 0.30))
-                if r.random() < 0.8:
+                if r.random() < 0.8 and sign != "KÄSELADEN":     # that one is filled by town_quarter.cheese()
                     F.box(a, a + bw, z + zz + 0.001, z + zz + bh, -D + 0.06, -D + 0.06 + min(bw, 0.16), str(r.choice(["cardboard", "sign_white", "enamel", "awning_red", "shutter_green", "door_wood", "brass"])), r=0.004)
                 a += bw + float(r.uniform(0.02, 0.12))
     F.box(a0 + 0.6, a1 - 0.6, z + 0.004, z + 1.02, -D + 0.9, -D + 1.45, "door_wood", r=0.01)

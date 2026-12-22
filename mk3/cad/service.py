@@ -26,7 +26,7 @@ KEY = 180.0
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 neg = lambda d: tuple(-x for x in d)
 
-_hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d)_L|(edge|rim)_L\d+"
+_hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d|stop_strip\d)_L|(edge|rim)_L\d+"
 _hub = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring)_L|hub_L\d+"
 _open = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_)]
 _wheel_off = _open + [("hemisphere", r"(disc|hub)_L\d", _hemi, Y_)]                                   # hub, shaft and snout stay on the plate

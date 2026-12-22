@@ -36,6 +36,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | painted_plaster_wall_2k | <https://polyhaven.com/a/painted_plaster_wall> | CC0 1.0 |
 | plastered_wall_03_2k | <https://polyhaven.com/a/plastered_wall_03> | CC0 1.0 |
 | plastered_wall_2k | <https://polyhaven.com/a/plastered_wall> | CC0 1.0 |
+| red_bricks_04_2k | <https://polyhaven.com/a/red_bricks_04> | CC0 1.0 |
 | red_plaster_weathered_2k | <https://polyhaven.com/a/red_plaster_weathered> | CC0 1.0 |
 | roof_slates_02_2k | <https://polyhaven.com/a/roof_slates_02> | CC0 1.0 |
 | rough_plaster_broken_2k | <https://polyhaven.com/a/rough_plaster_broken> | CC0 1.0 |
@@ -85,6 +86,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | asset | page | licence |
 |---|---|---|
 | WetFloorSign_01_1k | <https://polyhaven.com/a/WetFloorSign_01> | CC0 1.0 |
+| bananas_1k | <https://polyhaven.com/a/bananas> | CC0 1.0 |
 | ceramic_vase_01_1k | <https://polyhaven.com/a/ceramic_vase_01> | CC0 1.0 |
 | covered_car_1k | <https://polyhaven.com/a/covered_car> | CC0 1.0 |
 | croissant_1k | <https://polyhaven.com/a/croissant> | CC0 1.0 |
@@ -92,9 +94,16 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | dirty_football_2k | <https://polyhaven.com/a/dirty_football> | CC0 1.0 |
 | drill_press_01_1k | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
 | fern_02_1k | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
+| food_apple_01_1k | <https://polyhaven.com/a/food_apple_01> | CC0 1.0 |
+| food_avocado_01_1k | <https://polyhaven.com/a/food_avocado_01> | CC0 1.0 |
+| food_kiwi_01_1k | <https://polyhaven.com/a/food_kiwi_01> | CC0 1.0 |
+| food_lime_01_1k | <https://polyhaven.com/a/food_lime_01> | CC0 1.0 |
+| food_pears_asian_01_1k | <https://polyhaven.com/a/food_pears_asian_01> | CC0 1.0 |
+| food_pomegranate_01_1k | <https://polyhaven.com/a/food_pomegranate_01> | CC0 1.0 |
 | grass_medium_02_1k | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |
 | hand_truck_1k | <https://polyhaven.com/a/hand_truck> | CC0 1.0 |
 | industrial_storage_cart_1k | <https://polyhaven.com/a/industrial_storage_cart> | CC0 1.0 |
+| lemon_1k | <https://polyhaven.com/a/lemon> | CC0 1.0 |
 | metal_stool_02_1k | <https://polyhaven.com/a/metal_stool_02> | CC0 1.0 |
 | metal_tool_chest_1k | <https://polyhaven.com/a/metal_tool_chest> | CC0 1.0 |
 | metal_toolbox_1k | <https://polyhaven.com/a/metal_toolbox> | CC0 1.0 |
@@ -113,12 +122,14 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
 | steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
 | street_lamp_01_1k | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |
+| sweet_potato_1k | <https://polyhaven.com/a/sweet_potato> | CC0 1.0 |
 | tool_cart_1k | <https://polyhaven.com/a/tool_cart> | CC0 1.0 |
 | utility_box_01_1k | <https://polyhaven.com/a/utility_box_01> | CC0 1.0 |
 | utility_box_02_1k | <https://polyhaven.com/a/utility_box_02> | CC0 1.0 |
 | wall_clock_1k | <https://polyhaven.com/a/wall_clock> | CC0 1.0 |
 | weed_plant_02_1k | <https://polyhaven.com/a/weed_plant_02> | CC0 1.0 |
 | worn_metal_rack_1k | <https://polyhaven.com/a/worn_metal_rack> | CC0 1.0 |
+| yellow_onion_1k | <https://polyhaven.com/a/yellow_onion> | CC0 1.0 |
 
 ## Panoramas of the house fronts
 

@@ -251,7 +251,9 @@ class Autonomy:
             if all(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) > 0.7 + 0.4 * abs(self.v) for q in self.people):        # else: whatever it takes
                 v = min(max(v, u - 0.1 * self.local.rate), u + 0.1 * self.local.rate)
                 hold = hold and abs(v) < 0.05
-        v, w = self._feet(self._guard(v, w), w)
+        a, b = self._feet(self._guard(v, w), w)
+        hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
+        v, w = a, b
         self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
 
     def _plan_field(self, t):

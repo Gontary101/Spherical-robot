@@ -84,7 +84,7 @@ class Plate:
         with open(f"{tmp}/p.inp", "w") as o:
             o.write("*NODE,NSET=ALL\n" + "".join(f"{i},{q[0]:.6f},{q[1]:.6f},{q[2]:.6f}\n" for i, q in zip(ids, self.P)))
             o.write("*ELEMENT,TYPE=C3D10,ELSET=E\n" + "".join(f"{k + 1}," + ",".join(map(str, t)) + "\n" for k, t in enumerate(T)))
-            o.write("*MATERIAL,NAME=M\n*ELASTIC\n69000,0.33\n*SOLID SECTION,ELSET=E,MATERIAL=M\n*BOUNDARY\n" + "".join(f"{i},1,3\n" for i in hold))
+            o.write("*MATERIAL,NAME=M\n*ELASTIC\n71700,0.33\n*SOLID SECTION,ELSET=E,MATERIAL=M\n*BOUNDARY\n" + "".join(f"{i},1,3\n" for i in hold))
             for f in L:                                             # times 100: more digits in the result file
                 o.write("*STEP\n*STATIC\n*CLOAD,OP=NEW\n" + "".join(f"{i},{k + 1},{100 * v[k]:.9g}\n" for i, v in zip(n, f) for k in range(3) if abs(v[k]) > 1e-15) + "*EL FILE\nS\n*NODE FILE\nU\n*END STEP\n")
         q = subprocess.run(["ccx", "p"], cwd=tmp, capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
@@ -198,7 +198,7 @@ def stress(pl):
         return name, k, best, top
     bad = most = 0
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
-        sf, need = C.SY["al"] / best[0], CASES[name][2]
+        sf, need = C.SY["al7075"] / best[0], CASES[name][2]
         bad, most = bad + (sf < need), max(most, top)
         print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
@@ -232,7 +232,7 @@ def pass_mark(pl, M=M_TEST):
     sub = np.flatnonzero(pl.ok)
     sub = sub[np.argsort((np.abs(pl.S[:, sub]).max(2) * lim).max(0))[-600:]]      # the worst places are among these
     L = [(CASES[n][2], F, at) for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 15.0))]
-    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al"]
+    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al7075"]
 
     def edge(f, a, b):                                              # f(a) < 1 holds; b: far beyond any bearing
         if f(b) < 1:

@@ -25,8 +25,8 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
-R_RIM = (272.0, 283.0, 287.0)          # rim of the side plates: inside, floor of the light line's groove, top of the 2 mm lip in front of that groove
-A_RIM, A_LINE = -36.0, -26.0           # polar: it starts below the horizontal, front and rear; there its face falls back, and the light line starts above that
+R_RIM = (252.0, 272.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
+A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
 Y_BOX = 33.0                           # centre box between the arms, outside of its 2 mm walls
@@ -34,7 +34,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends), countersink M4, tap M3 and M4", finish="black anodise", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
+    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends), countersink M4, tap M3 and M4", finish="black anodise 15-20 um on every face and edge, seats and threads masked", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="not 6061-T6: it would keep only 1.05 against yield when a wheel lands tilted from 0.29 m. Never without its anodising, 7075 corrodes sooner in road salt. Left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
@@ -51,13 +51,6 @@ def arc(r, a0, a1, n=24, c=(0.0, 0.0)):
 
 def sector(r0, r1, a0, a1, y0, y1, n=36):
     return extrude_xz(arc(r1, a0, a1, n) + arc(r0, a1, a0, n), y0, y1)
-
-
-def bar(p, q, w, y0, y1):
-    """Flat bar from p to q (x, z), w wide."""
-    d = unit((q[0] - p[0], 0, q[1] - p[1]))
-    n = Vector(-d.z, 0, d.x) * (w / 2)
-    return extrude_xz([(p[0] + n.x, p[1] + n.z), (p[0] - n.x, p[1] - n.z), (q[0] - n.x, q[1] - n.z), (q[0] + n.x, q[1] + n.z)], y0, y1)
 
 
 def rrect(cx, cz, w, h, r):
@@ -127,23 +120,39 @@ def kidney(cx, r0, r1, a, da, m=1):
     return s.translate(Vector(cx, 0, 0))
 
 
+def along(pts, a, r0, r1):
+    """Prism with its axis along the radius at the polar angle a: pts = (mm along the rim, y)."""
+    return rot_y(extrude_xz(pts, r0, r1).rotate(Vector(0, 0, 0), Vector(1, 1, 1), -120), -a)
+
+
 def rim():
-    """Rim of the side plate. Its outer face is where the edge of the tread lands in a hard tilted drop, 3 mm further in than it runs: smooth, without a hole from r 274 on, outer edge
-    rounded. The light line lies in a groove behind the lip, open towards the belt."""
-    a, b, c = R_RIM
-    h = 1.5
-    face = [(c - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)] + [(a, YO)]
-    seg = lambda q, a0: revolve_y(q).intersect(sector(200.0, 300.0, a0, 180.0 - a0, YP - 1, YO + 1, 24))
-    return seg([(a, YP), (b, YP), (b, YO - T_LIP), (c, YO - T_LIP)] + face, A_LINE).fuse(seg([(a, YP), (c, YP)] + face, A_RIM).cut(sector(200.0, 300.0, A_LINE, 180.0 - A_LINE, YP - 1, YO + 1, 24)))
+    """Rim of the side plate. In a hard tilted drop the edge of the wheel (rubber strip on its aluminium ring r 259-275, and the edge of the tread) lands on its outer face, 3 mm further in than it
+    runs: at the front and the rear with the body pitched, up to 12 mm nearer to the axle than in driving. So the face is wide and closed there, edges the strip slides over are broken by 1 mm,
+    and below the horizontal it falls back by 2.6 mm: with the body level the wheel leans in at the bottom, 4 to 6 mm at the ends of the rim. The light line lies in a groove behind the lip,
+    open towards the belt."""
+    a, b, c, d = R_RIM
+    h, lo = 1.5, -46.0
+    face = [(d - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)]
+    ring = lambda r0, groove: revolve_y([(r0, YP)] + ([(c, YP), (c, YO - T_LIP), (d, YO - T_LIP)] if groove else [(d, YP)]) + face + [(r0 + 1, YO), (r0, YO - 1)])
+    part = lambda q, a0, a1: q.intersect(sector(200.0, 300.0, a0, a1, YP - 1, YO + 1, 24))
+    end = part(ring(a, False), lo, A_LINE).intersect(box(0, 300, 0, 100, S.BELLY_Z, 0)).fuse(part(ring(a, True), A_LINE, A_WIDE))
+    end = end.cut(along([(-1, YO), (0, YO - 1), (3, YO - 1), (3, YO + 1), (-1, YO + 1)], A_WIDE, a - 5, b + .5))
+    return end.fuse(end.mirror("YZ"), part(ring(b, True), A_WIDE - 1, 181 - A_WIDE))
 
 
 def ramps():
-    """Cutters: over the last 10 deg the plate's face falls back by 2.6 mm. In a level landing the wheel leans in at the bottom, and 54 deg from the ground the edge of the tread is 4.2 mm nearer
-    than in driving, 45 deg from it 5.6, the ring at the edge of the shell (r 259 ... 275) 1 less."""
-    d, l = 2.6, 280.0 * math.radians(A_LINE - A_RIM)
-    s = extrude_xz([(0, YO), (0, YO + 1), (-l - 60, YO + 1), (-l - 60, YO - d), (-l, YO - d)], 236.0, 300.0)       # along the rim, y, radius
-    s = rot_y(s.rotate(Vector(0, 0, 0), Vector(1, 1, 1), -120), -A_LINE)
+    """Cutters at the lower ends of the rim: its face falls back by 2.6 mm over 10 deg and stays there."""
+    n = math.radians(A_LINE - A_RAMP) * 280.0
+    s = along([(0, YO), (0, YO + 1), (-n - 60, YO + 1), (-n - 60, YO - 2.6), (-n, YO - 2.6)], A_LINE, 236.0, 300.0)
     return [s, s.mirror("YZ")]
+
+
+def spoke(p, q, w):
+    """Bar of the plate from p to q (x, z), edges towards the wheel broken by 1 mm."""
+    p, q, h = Vector(p[0], 0, p[1]), Vector(q[0], 0, q[1]), w / 2
+    u = (q - p).normalized()
+    f = [Vector(0, y, 0) + Vector(-u.z, 0, u.x) * t + p for t, y in ((-h, YP), (h, YP), (h, YO - 1), (h - 1, YO), (1 - h, YO), (-h, YO - 1))]
+    return cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(f, close=True)), q - p)
 
 
 def side_plate():
@@ -152,21 +161,19 @@ def side_plate():
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
     s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
     for m in (1, -1):
-        end = [(150.0, S.BELLY_Z), (176.0, S.BELLY_Z)] + arc(280.0, A_RIM, 14, 20) + [(200, 60), (150, 40)]
+        end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(bar((m * 80, 70), (m * 178.5, 207.7), 10, YP, YO))
-    s = s.fuse(rim(), bar((0, 70), (0, 275), 12, YP, YO))
+        s = s.fuse(spoke((m * 80, 70), (m * 178.5, 207.7), 10))
+    s = s.fuse(rim(), spoke((0, 70), (0, 275), 12))
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
-    s = s.fuse(*[cyl(7.5, (x, YP, z), (x, YO, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])
     w = ramps()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(164, -84), (178, -76), (242, -63), (252, -80), (232, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-242, -63), (-253, -80), (-245, -106)], 6)]
+    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (214, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-241, -63), (-236, -80), (-226, -106)], 6)]
     w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1,)] + [kidney(0, 250, 261, a, 7.0) for a in (0, 180)]
     w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 28.0, 2.0)]              # strike of the rear drawer's latch: its cam swings down out of it
     return solid(s.cut(*w).clean())
 
@@ -201,7 +208,7 @@ P_PRINT = 30.0                         # MPa under a screw head or washer on a p
 
 # A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
 def frame(k):
-    k.both("plate", side_plate(), "LR", rho="al")
+    k.both("plate", side_plate(), "LR", rho="al7075")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
     k.both("bulkhead", bulkhead(), rho="al")
@@ -221,7 +228,7 @@ RC = (174.3, 196.3, 218.3)             # three concentric rows; a radial triple 
 PITCH = math.degrees(2 * math.asin(22.4 / 2 / RC[0]))
 TH = [-90.0 + (k - 6) * PITCH for k in range(13)]
 T_G10 = 1.0
-Y_CELL = 68.0                          # inner end of the cells; stack: G10 floor 65-66, silicone, nickel-copper strip, holder, cells, holder, strip, cover
+Y_CELL = 67.5                          # inner end of the cells; stack: G10 floor 65-66, silicone, nickel-copper strip, holder, cells, holder, strip, cover
 LUG = ((172.0, 8.0, 7.5), (196.0, 8.0, 5.5), (220.0, 8.0, 7.5))       # end lugs: radius, distance from the end, corner radius (M4, M3, M4)
 Z_BMS = (-150.0, -136.0)
 
@@ -233,8 +240,8 @@ SPEC.update({
     "pack_fuse": dict(pn="Littelfuse 4998060.M-M6 (MIDI 70 V, 60 A)", supplier="Littelfuse / Mouser", price=6.0, verified=False, source="data sheet for the ratings; length and hole distance from the 32 V MIDI family"),
     "pack_floor": dict(material="G10 / FR4 sheet 1 mm", process="waterjet", finish="none", price=11.0),
     "pack_frame": dict(material="PA12 FR (PA 2210 FR, UL94 V-0)", process="SLS print, 1.6 mm wall", finish="dyed black", price=66.0),
-    "pack_window": dict(material="clear polycarbonate sheet 2 mm, UL94 V-0 (Exolon FR clear, or Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0, verified=True,
-                        url="https://www.arcat.com/product/exolon-fr-223411", source="maker: Exolon FR is V-0 from 2 mm, clear from 2 to 5 mm; Tuffak FI is V-0 at 1.52 mm"),
+    "pack_window": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0 (Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0,
+                        source="maker: Tuffak FI is V-0 at 1.52 mm; Exolon FR only from 2 mm, too thick here"),
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
     "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
     "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
@@ -270,13 +277,15 @@ def cells(d=CELL["d"], a=.3, b=.3):
 
 
 def holder(y, lip):
-    """5 mm: pockets 4 mm deep around the cell ends, 1 mm lip (lip = -1 toward the plate) with channels in which the strips lie flat on the cells."""
+    """5 mm: pockets 4 mm deep around the cell ends, 1 mm lip (lip = -1 toward the plate) with channels in which the strips lie flat on the cells. The lip ends inside the ledge that holds the window."""
     s = sector(162.5, 229.6, -90 - 47.9, -90 + 47.9, y, y + 5, 48)
     a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
     s = s.cut(*[cyl(CELL["d"] / 2 + .12, (x, a, z), (x, b, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
     s = s.cut(*[cyl(8.6, (x, y - 1, z), (x, y + 6, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
     y0 = y if lip < 0 else y + 4
     s = s.cut(*[extrude_xz(list(g.exterior.coords)[:-1], y0 - .5, y0 + 1.0) for g in ladder(lip < 0, .6, False)])
+    lip_ = extrude_xz([(-260, -260), (260, -260), (260, 0), (-260, 0)], *((y - 1, y + 1) if lip < 0 else (y + 4, y + 6)))
+    s = s.cut(lip_.cut(prism(pack_outline(4.25), y - 2, y + 7)))
     d = PITCH / 2
     return solid(s.cut(*[cyl(3.6, (x, y - 1, z), (x, y + 6, z)) for r in ((RC[1] + RC[2]) / 2,) for x, z in [pxz(r, t + d) for t in TH[:-1]]]))
 
@@ -311,14 +320,14 @@ H_LUG = 8.2                            # lugs of the pack with its floor: an M4 
 
 
 def packs(k):
-    y0, yt = YO, 143.3
+    y0, yt, tw = YO, 141.3, 1.5                                     # top: 1.1 mm and more under the straps of the wheel's disc in the hardest tilted drop (calc_room.py)
     ol = lambda o, l=False: pack_outline(o, l)
     k.both("pack_floor", prism(ol(0, True), y0, y0 + T_G10), "LR", render="nylon_light", rho="gfrp")
-    c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 3.0), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - 2.0, yt + 1))
+    c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
     c = c.cut(*[cyl(3.3, (q[-1][0] - 2 * n[0], q[-1][1], q[-1][2] - 2 * n[1]), (q[-1][0] + n[0], q[-1][1], q[-1][2] + n[1])) for q, _ in lead_paths()])
     k.both("pack_frame", solid(c.clean()), "LR", render="nylon", rho="pa12")
-    k.both("pack_window", prism(ol(1.0), yt - 2.0, yt), "LR", render="polycarb", rho="pc")
+    k.both("pack_window", prism(ol(1.0), yt - tw, yt), "LR", render="polycarb", rho="pc")
     k.link2("pack_window_{s}", "pack_frame_{s}", "bonded", "LR")
     k.both("holder_in", holder(Y_CELL - 1, -1), "LR", key="holder", render="orange", rho="pc")
     k.both("holder_out", holder(Y_CELL + CELL["h"] - 4, 1), "LR", key="holder", render="orange", rho="pc")
@@ -961,7 +970,7 @@ SPEC.update({
 
 def seams(k):
     """Glued to the floor of the rim's groove: the aluminium takes the heat, the lip keeps the tread off. It ends 2 mm below the lip's top."""
-    b = R_RIM[1]
+    b = R_RIM[2]
     k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_LINE + .3, 180.0 - A_LINE - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
     k.link2("led_line_{s}", "plate_{s}", "adhesive tape and silicone in the groove", "LR")
 
@@ -1294,7 +1303,7 @@ def bays(k):
 # ------------------------------------------------------------------------------------------------ belt panels: front and rear face of the ball, with camera, lights, speaker
 A_PAN = (-17.6, 34.0)                  # polar; below it follows the face of the drawer
 Y_PAN = (-59.5, 33.0)
-PAN_SCREWS, R_PS = (-12.0, 8.0, 32.4), 269.0        # polar; radius: heads out of the tread's reach (inner edge r 276), through the rim of the right plate
+PAN_SCREWS, R_PS = (-12.0, 8.0, 32.4), 269.0        # polar; radius: through the rim of the right plate, heads flush with the face on which the wheel's edge can land
 CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 0), degrees below the horizontal. It stands upright, colour lens at the bottom: 58 deg wide, 87 deg high.
                                        # From there it sees the ground 60 mm in front of the belt, 283 mm away (it measures from 280 on), and 2 mm stay to the arm actuator
 CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y

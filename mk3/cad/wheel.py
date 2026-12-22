@@ -63,7 +63,10 @@ SPEC = {
     "shell": dict(material="PA11, HP 3D High Reusability PA 11, black", process="multi jet fusion (HP Jet Fusion 5200, 380 x 284 x 380 mm) by a print service, box 152 x 201 x 190 mm; blow the powder out of the root's channel from seam to seam", finish="bead-blasted, dyed black", price=190.0,
                   source="HP data sheet 4AA7-0715; price is an estimate", tool="ratchet strap 25 mm x 3 m, soft (shell ring, while the adhesive sets)",
                   note="see PRINTING.md; bonded to its neighbours with toughened acrylic over 10 ... 13 mm tongues; weigh all ten, heavy ones opposite each other; repair: saw one segment out, bond a new one in"),
-    "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
+    "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20 on the outside, 30 on the inside", finish="deburred", price=27.0, note="cut from one 550 x 550 sheet"),
+    "stop_strip": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM flat, solid, face down on a smooth sheet, studs up", finish="as printed", price=0.3,
+                       note="ten per wheel on the edge ring: three snap studs each and 3M 300LSE tape (9472LE, 0.13 mm) under them. In a hard tilted drop the wheel's edge lands with it on the side plate. "
+                            "Look at it after such a drop; pull a torn one off, press a new one in"),
     "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 17 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
     "web": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM on its side, 4 lines of 0.4", finish="as printed", price=0.4),
@@ -325,8 +328,26 @@ def coupon():
     return solid(s.cut(*[cyl(4.0, (0, -5, z), (0, 5, z)) for z in (10.0, 50.0)]))
 
 
+STUD_E = (-16.0, 0.0, 16.0)           # snap studs of a strip on the edge ring, deg from its middle; the ring's screws are at -9 and 9
+
+
 def edge_ring():
-    return tube(R_E, SEAT - 0.2, (0, Y_E, 0), (0, Y_E + T_AL, 0))
+    """Its inner side is countersunk for the heads of the strips' studs."""
+    s = tube(R_E, SEAT - 0.2, (0, Y_E, 0), (0, Y_E + T_AL, 0))
+    return solid(s.cut(*[turned_at(264.0, PHASE + 36.0 * k + d, [(0, -1), (2.5, -1), (2.5, 1.3), (3.7, 2.2), (3.7, 4), (0, 4)]) for k in range(SEG) for d in STUD_E]))
+
+
+def turned_at(r, deg, prof):
+    """Body of revolution about the line parallel to the axle through (r, deg); profile (radius, height above the ring's outer face)."""
+    q = P3(r, deg, 0)
+    return revolve_y([(a, Y_E + h) for a, h in prof]).translate(Vector(q.x, 0, q.z))
+
+
+def stop_strip():
+    """Rubber on the edge ring, its face in the plane of the tread's edge: what lands on the side plate when a drop bends the wheel inward. Holes for the heads of the ring's screws."""
+    s = sec(shapely.box(R_E + .5, S.WHEEL_IN, SEAT - .5, Y_E - .13), -HALF + .06, HALF - .06)
+    s = s.fuse(*[turned_at(264.0, d, [(0, -.5), (2.4, -.5), (2.4, 1.45), (3.5, 2.25), (3.5, 2.5), (2.9, 2.85), (0, 2.85)]) for d in STUD_E])
+    return solid(s.cut(*[cyl(4.6, P3(264.0, d, S.WHEEL_IN - 1), P3(264.0, d, Y_E + 1)) for d in (-9.0, 9.0)]).clean())
 
 
 def disc():
@@ -567,6 +588,10 @@ def build():
         add("cap", turn(G["cap"], 0), "cap", render="cap", rho="pc")
         add("plug", G["plug"], "plug", render="foam", rho="epp20")
         L += [(f"plug_{s}", f"{q}_{s}", "foam against it") for q in ("cap", "star", "shaft")] + [(f"star_{s}", f"shaft_{s}", "clamped on its flange"), (f"star_{s}", f"disc_{s}", "feet bonded to the rim (3M DP8910NS)")]
+        strip = stop_strip()
+        for k in range(SEG):
+            add(f"stop_strip{k}", turn(strip, k), "stop_strip", render="rubber", mass=TPU * strip.Volume())
+            L.append((f"stop_strip{k}_{s}", f"edge_ring_{s}", "three snap studs, 3M 300LSE tape"))
         side, crown = ("side_pad", "crown_pad") if sg > 0 else ("side_pad_m", "crown_pad_m")
         for k in range(SEG):
             q = (k + 1) % SEG
@@ -606,7 +631,7 @@ def build():
 
 
 def _wheel(s):
-    own = ("disc", "star", "web", "edge_ring", "shell", "side_pad", "crown_pad")
+    own = ("disc", "star", "web", "edge_ring", "stop_strip", "shell", "side_pad", "crown_pad")
     return lambda n: n.endswith(f"_{s}") and n[: -2].rstrip("0123456789") in own or n.startswith((f"edge_{s}", f"rim_{s}"))
 
 

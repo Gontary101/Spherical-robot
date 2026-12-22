@@ -225,6 +225,34 @@ def cheese(coll, o, z):
             if r.random() < 0.7:
                 F.box(a + R - 0.035, a + R + 0.035, z + zz + 0.001, z + zz + 0.052, d + R + 0.020, d + R + 0.022, "sign_white", r=0.0004)
             a += 2 * R + float(r.uniform(0.02, 0.09))
+    for k, zz in enumerate((0.9, 1.35, 1.8, 2.25)):           # shelves at the back: loaves below, jars and bottles above
+        a = 0.45 + 0.34
+        while a < 4.71 - 0.55:
+            top, d = z + zz + 0.001, -2.4 + 0.155
+            if k < 2:
+                R, h = float(r.uniform(0.075, 0.125)), float(r.uniform(0.06, 0.12))
+                m = str(r.choice(["cheese_rind", "cheese_grey", "cheese_rind", "cheese_red"]))
+                b.rev([(0.0, 0.0), (R - 0.008, 0.0), (R, 0.010), (R, h - 0.010), (R - 0.008, h), (0.0, h)], m, 20, c=tuple(F.P(a + R, top, d)), tint=float(r.normal(0, 1)))
+            elif k == 2 or r.random() < 0.5:                  # preserving jars in rows of a kind
+                R, h = float(r.uniform(0.036, 0.046)), float(r.uniform(0.09, 0.13))
+                m, lid = str(r.choice(["jar_amber", "jar_red", "jar_olive"])), str(r.choice(["cheese_red", "brass", "cheese_cut"]))
+                for j in range(int(r.integers(2, 6))):
+                    if a + 2 * R > 4.71 - 0.40:
+                        break
+                    c = tuple(F.P(a + R, top, d + float(r.normal(0, 0.012))))
+                    b.rev([(0.0, 0.0), (R - 0.004, 0.0), (R, 0.006), (R, h - 0.016), (R - 0.007, h - 0.004), (R - 0.007, h)], m, 16, c=c)
+                    b.rev([(R - 0.003, h - 0.001), (R - 0.003, h + 0.013), (R - 0.006, h + 0.016), (0.0, h + 0.016)], lid, 16, c=c)
+                    a += 2 * R + 0.006
+                a -= 2 * R
+            else:                                             # bottles
+                R, h = 0.037, float(r.uniform(0.29, 0.32))
+                for j in range(int(r.integers(1, 5))):
+                    if a + 2 * R > 4.71 - 0.40:
+                        break
+                    b.rev([(0.0, 0.0), (R, 0.0), (R, h * 0.60), (R * 0.75, h * 0.69), (0.0145, h * 0.78), (0.0145, h), (0.0, h)], "bottle_green", 16, c=tuple(F.P(a + R, top, d + float(r.normal(0, 0.012)))))
+                    a += 2 * R + 0.012
+                a -= 2 * R
+            a += 2 * R + float(r.uniform(0.015, 0.10))
     b.obj("shop_cheese", coll)
     for i, a in enumerate((2.6, 4.1)):
         lamp(coll, f"cheese_light{i}", F.P(a, z + 2.25, -0.75), 22.0, 0.07)
@@ -233,6 +261,10 @@ def cheese(coll, o, z):
 plain("cheese_rind", (0.56, 0.36, 0.10), 0.55, noise=0.2, scale=16, wear=(0.42, 0.27, 0.10))
 plain("cheese_red", (0.36, 0.045, 0.025), 0.35, noise=0.1, scale=12)
 plain("cheese_grey", (0.38, 0.34, 0.27), 0.9, noise=0.35, scale=22, wear=(0.60, 0.56, 0.48))
+plain("jar_amber", (0.34, 0.15, 0.025), 0.08)
+plain("jar_red", (0.20, 0.018, 0.012), 0.08)
+plain("jar_olive", (0.13, 0.13, 0.035), 0.08)
+plain("bottle_green", (0.020, 0.038, 0.016), 0.06)
 plain("cheese_cut", (0.74, 0.60, 0.30), 0.45, noise=0.06, scale=30)
 
 
@@ -341,13 +373,13 @@ def bills(F, r, a0, a1):
                 P += [c + e1 * t for t in (0.45, 0.5, 0.55)]
             out[grow] = np.vstack([[(0.5, 0.5)], np.array(P)])
         kind = i % 4
-        for grow, m, d in ((0.86, "paper_torn", 0.0007), (1.0, f"bill{kind}", 0.0011)):
+        for grow, m, d in ((0.86, "paper_torn", 0.0007 + 0.0009 * (i % 2)), (1.0, f"bill{kind}", 0.0011 + 0.0009 * (i % 2))):
             U = out[grow]
             k = len(U) - 1
             j = np.arange(k)
             F.b.raw(place(U, d), np.stack([np.zeros(k, int), 1 + j, 1 + (j + 1) % k], 1), m, U, np.tile(F.n, (len(U), 1)), float(r.normal(0, 1)), uvoff=False)
         for q, y, sz in zip(T_[kind], (0.335, 0.235, 0.165), (0.115, 0.050, 0.050)):
-            T.letters(F, q, a + w / 2, z + h * y, w * sz * (9.0 / max(9, len(q)) if sz > 0.1 else 1.0), 0.0014, "print_ink", 0.0002, "Poppins-SemiBold.ttf" if sz > 0.1 else "Poppins-Medium.ttf")
+            T.letters(F, q, a + w / 2, z + h * y, w * sz * (9.0 / max(9, len(q)) if sz > 0.1 else 1.0), 0.0014 + 0.0009 * (i % 2), "print_ink", 0.0002, "Poppins-SemiBold.ttf" if sz > 0.1 else "Poppins-Medium.ttf")
         a += w + float(r.uniform(-0.05, 0.30))
         i += 1
 

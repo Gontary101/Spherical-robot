@@ -2,6 +2,8 @@
 Hard tilted drop: one wheel lands on its shoulder. What that does to the side plate, the sheets between the plates and their screws, in the whole frame, nothing held rigidly.
     python3 mk3/cad/calc_drop.py                                # exits non-zero below a factor of 1.15 against yield
 
+Each landing twice: as if the hub had to take everything alone, and with the edge of the wheel lying on the plate's rim, which takes RIM off the hub.
+
 The frame flies free: the wrench at the wheel's hub is balanced by the inertia of everything the frame carries. Six unit wrenches at the hub are solved once (CalculiX), each with the
 rigid acceleration it gives; every landing is a sum of them. Plates, pan, deck and bulkheads touch each other only where a screw holds them (discs of 9 mm). Left out: mast box, bays,
 drawers, belt panels, arms as struts between the plates (they would only help), and the contact of the flanges beside the screws.
@@ -20,6 +22,7 @@ from base import *
 
 STATES = {"35 kg from 0.29 m, 39 kg from 0.25 m": (11300.0, -5800.0, -678.0)}      # radial (away from the ground), along y (- towards the robot's middle), N m about the axis through the point of contact's radius
 PITCH = (-45, -30, -15, 0, 15, 30, 45)                            # deg, body against the ground
+RIM = (2300.0, 262.0, 35.0)                                         # N along the axle, mean radius, half of the arc around the point of contact (deg)
 NEED = 1.15
 E_AL, NU = 70.0e3, .33
 R_DISC, SLIT = 4.5, 0.1
@@ -198,6 +201,23 @@ def main():
             left = np.r_[f.sum(0), np.cross(P - hub, f).sum(0) / 1e3]
             assert np.abs(left).max() < 2e-3, left
             L.append(f)
+        f_rim = {}
+        q = np.unique(el["plate_L"])
+        r_, a_ = np.hypot(P[q, 0], P[q, 2]), np.degrees(np.arctan2(P[q, 2], P[q, 0]))
+        for a in PITCH:                                             # 1 N on the rim, most of it at the point of contact
+            d = np.abs((a_ + 90 - a + 180) % 360 - 180)
+            on = (P[q, 1] > 62.3) & (abs(r_ - RIM[1]) < 9.0) & (d < RIM[2])
+            if not on.any():
+                continue
+            f, w = np.zeros((len(P), 3)), np.cos(np.radians(d[on]) * 90 / RIM[2])
+            f[q[on], 1] = -w / w.sum()
+            F, M = f.sum(0), np.cross(P - hub, f).sum(0)
+            acc, al = F / mt, np.linalg.solve(It, M + np.cross(hub - ct, F))
+            for n, g in G_.items():
+                c = np.array(g["com_mm"])
+                f += linear_load(P, el[n], -g["mass"] * (acc + np.cross(al, c - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6, c)
+            f_rim[a] = (len(L), np.r_[F, M / 1e3])
+            L.append(f)
         far = np.unique(el["plate_R"])
         a, b, c = (far[np.argmin(np.linalg.norm(P[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
         hold = [(a, 1), (a, 2), (a, 3), (b, 2), (b, 3), (c, 2)]
@@ -209,7 +229,7 @@ def main():
     near = {n: np.unique(pl)[(np.abs(P[np.unique(pl)] - c)[:, 1] < 1e-3) & (np.hypot(*(P[np.unique(pl)] - c)[:, (0, 2)].T) < R_DISC + .01)] for n, c in discs.items()}
     some = pl[np.isin(pl, np.concatenate(list(near.values()))).any(1)]
     H = np.array([inner_forces(P, some, u) for u in U])
-    N = {n: H[:, q].sum(1) for n, q in near.items()}                # 6 x 3: force of the plate's elements on their own border nodes = force of the sheet on the plate, sign turned below
+    N = {n: H[:, q].sum(1) for n, q in near.items()}                # per load: force of the plate's elements on their own border nodes = force of the sheet on the plate, sign turned below
     al = lambda x, y, z: np.min([np.hypot(x - c[0], z - c[2]) for c in discs.values()], axis=0)
     ok_, bad, p4 = {}, 0, C.preload(4, "8.8")
     x, y, z = P.T
@@ -218,11 +238,17 @@ def main():
         d = al(x[q], y[q], z[q])
         ok_[n] = q[(d > (9.0 if n.startswith("plate") else 6.0)) & ~((np.hypot(x[q], z[q]) < 60) & (abs(y[q]) < 59.9))]
     SY = {n: C.SY["al7075" if n.startswith("plate") else "al5052"] for n in names}
-    for title, (Fr, Fy, Mx) in STATES.items():
-        print(f"\n{title}: {Fr / 1e3:.1f} kN radial, {-Fy / 1e3:.1f} kN inward, {-Mx:.0f} N m on the plate")
-        worst, S_ = {}, {}
+    for (title, (Fr, Fy, Mx)), stop in [(q, k) for q in STATES.items() for k in (False, True)]:
+        print(f"\n{title}: {Fr / 1e3:.1f} kN radial, {-Fy / 1e3:.1f} kN inward, {-Mx:.0f} N m on the plate; " + (f"{RIM[0] / 1e3:.1f} kN of it on the rim" if stop else "all of it at the hub"))
+        worst, S_, total = {}, {}, []
         for a in PITCH:
-            w = turn(np.array([0, Fy, Fr]), np.array([Mx, 0, 0]), a)
+            w = np.r_[turn(np.array([0, Fy, Fr]), np.array([Mx, 0, 0]), a), np.zeros(len(L) - 6)]
+            if stop:
+                if a not in f_rim:
+                    continue
+                k, on = f_rim[a]
+                w[k] = RIM[0]
+                w[:6] -= RIM[0] * on
             for n in names:
                 v = mises(np.tensordot(w, Sg[:, ok_[n]], 1))
                 k = int(v.argmax())
@@ -235,6 +261,7 @@ def main():
             rim = np.unique(pl)[np.hypot(*P[np.unique(pl)][:, (0, 2)].T) > 270]
             fit = np.linalg.lstsq(np.c_[np.ones(len(rim)), P[rim][:, (0, 2)]], np.tensordot(w, U[:, rim, 1], 1), rcond=None)[0]
             S_[a] = 1e3 * np.hypot(tilt[0] - fit[2], tilt[2] + fit[1])
+            total.append(sum(np.tensordot(w, N[n], 1) for n in discs)[[0, 2]])
             for n in discs:
                 f = np.tensordot(w, N[n], 1)
                 worst.setdefault("pull", {}).setdefault(n, []).append((-f[1], float(np.hypot(f[0], f[2])), a))
@@ -248,7 +275,7 @@ def main():
         sh = {n: max(q, key=lambda t: t[1]) for n, q in worst["pull"].items()}
         for n in sorted(pu, key=lambda n: -abs(pu[n][0]))[:6]:
             print(f"   {n:20s} at x {discs[n][0]:5.0f}, z {discs[n][2]:5.0f}: {pu[n][0]:+6.0f} N along its axis ({pu[n][2]:+d} deg), up to {sh[n][1]:5.0f} N across; preload {p4:.0f} N")
-        print(f"   all screws together across, level: {np.linalg.norm(sum(np.tensordot(turn(np.array([0, Fy, Fr]), np.array([Mx, 0, 0]), 0), N[n], 1) for n in discs)[[0, 2]]):.0f} N, friction of {len(discs)} preloaded screws {C.MU * p4 * len(discs):.0f} N")
+        print(f"   all screws together across: {max(np.hypot(*q) for q in total):.0f} N, friction of {len(discs)} preloaded screws {C.MU * p4 * len(discs):.0f} N")
     print("\nFRAME HOLDS" if not bad else "\nBELOW ITS FACTOR")
     return bad
 
