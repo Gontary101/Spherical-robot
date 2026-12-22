@@ -23,6 +23,7 @@ class Ride:
     W_ROLL = 16.0                          # rad/s, rolling on the springs of its treads
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
+    ACROSS = math.radians(15.5)            # side slope of the axle it does not enter
     V_SIDE = 1.5                           # m/s, see look()
     E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XS = np.arange(-0.10, 1.70, 0.04)
@@ -39,7 +40,7 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.side_slope, self.lim, self.out = 0.0, 9.0, False
+        self.side_slope, self.lim, self.out, self.wall = 0.0, 9.0, False, False
 
     def look(self, s, height, v):
         """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
@@ -67,7 +68,11 @@ class Ride:
         v0 = np.where(self.W_ROLL * step > ok, np.minimum(v0, edge), v0)
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
         v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
-        v = float(np.sqrt(np.maximum(v0, 0.08) ** 2 + 2 * self.BRAKE * dist).min())
+        # not onto a side slope on which it could hardly stand (out of one it may always go)
+        wall = (np.abs(phi[1:-2]) > self.ACROSS) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
+        v = float(np.sqrt(np.where(wall, 0.0, np.maximum(v0, 0.08)) ** 2 + 2 * self.BRAKE * dist).min())
+        if not far:
+            self.wall = bool((wall & (self.XS[1:-2] < 0.5)).any())
         if far:
             self.v_far = v
         else:

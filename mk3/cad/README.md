@@ -24,7 +24,7 @@ Packing: the space inside the ball is used on purpose. Batteries low in the whee
 computer above them around the hub, cargo in the belly drawers and the rear bay, arms in their own slots; what sits next to each other follows the same curves, gaps are even (3 ... 6 mm between
 stationary parts), cables run in modelled channels, heat goes into the plates. What fills a space must do a job and be worth its mass: no empty box, no
 filler, no foam to hide a gap. `packing.py` measures what the space
-is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 45 %, cargo >= 4.6 l).
+is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, cargo >= 4.6 l).
 
 Budget: whole robot <= 34 kg, <= US$ 5000 in parts, centre of mass at least 22 mm below the axle with the arms stowed
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).

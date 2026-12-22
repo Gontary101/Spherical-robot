@@ -168,6 +168,56 @@ def steps(h, skip, gx, gy):
 
 
 @njit(cache=True)
+def edge_steps(h, skip, look, r=4, half=3.2):
+    """Height of the straight step through each cell where look is set: least squares of plane + step over a patch of (2 r + 1)
+    cells along and 2 half across it, the best of eight directions. An edge is long: some 60 cells tell of it, not two."""
+    n, m = h.shape
+    out = np.zeros((n, m), np.float32)
+    A, b = np.empty((4, 4)), np.empty(4)
+    f = np.empty(4)
+    for i in range(n):
+        for j in range(m):
+            if not look[i, j]:
+                continue
+            best = 0.0
+            for q in range(8):
+                c, s = np.cos(q * np.pi / 8), np.sin(q * np.pi / 8)
+                A[:] = 0.0
+                b[:] = 0.0
+                lo, hi = 0, 0
+                for k in range(-5, 6):
+                    for l in range(-5, 6):
+                        u, v = l * c + k * s, -l * s + k * c
+                        y, x = i + k, j + l
+                        if abs(u) > half or abs(v) > r or y < 0 or x < 0 or y >= n or x >= m or skip[y, x]:
+                            continue
+                        if abs(u) < 0.45:                          # the cell on the edge itself holds a bit of both
+                            continue
+                        f[0], f[1], f[2], f[3] = 1.0, u, v, 0.5 if u > 0 else -0.5
+                        lo += u < 0
+                        hi += u > 0
+                        z = h[y, x] - h[i, j]
+                        for a in range(4):
+                            b[a] += f[a] * z
+                            for d in range(4):
+                                A[a, d] += f[a] * f[d]
+                if lo < 12 or hi < 12:
+                    continue
+                for a in range(4):
+                    A[a, a] += 1e-3
+                for a in range(3):                                 # elimination down to the step
+                    for d in range(a + 1, 4):
+                        w = A[d, a] / A[a, a]
+                        for e in range(a, 4):
+                            A[d, e] -= w * A[a, e]
+                        b[d] -= w * b[a]
+                if A[3, 3] > 0.5:
+                    best = max(best, abs(b[3] / A[3, 3]))
+            out[i, j] = best
+    return out
+
+
+@njit(cache=True)
 def kuwahara(A, out, r):
     """Edge-preserving smoothing: each cell takes the mean of the most even one of the nine windows that contain it. Ramps that
     range noise makes of a step become steps again."""

@@ -1,0 +1,87 @@
+"""Known-answer tests of sweep.py (clearance of moving parts) and sequence.py (taking apart).   python mk3/cad/test_motion.py"""
+import sys
+
+import numpy as np
+
+import sequence as Q
+import sweep as W
+from base import *
+from tri import surface
+
+bad = 0
+
+
+def check(name, good, *info):
+    global bad
+    bad += not good
+    print("PASS" if good else "FAIL", name + ":", *info)
+
+
+def body(name, s):
+    return W.Body(name, *surface(s, W.TOL))
+
+
+# ---------------------------------------------------------------- sweep: a ball on the arm's circle passes a fixed ball at a known distance
+q0 = math.radians(S.STOW_DEG)
+at = lambda r, q: (S.PIVOT_X + r * math.cos(q), 45.0, S.PIVOT_Z + r * math.sin(q))
+for sd in (1, -1):
+    turn = lambda s: s if sd > 0 else s.rotate(Vector(0, 0, 0), Vector(0, 0, 1), 180)
+    for true in (0.90, 0.99, 1.15, 2.5):
+        a, b = body("moving ball", turn(sphere(5, at(400, q0)))), body("fixed ball", turn(sphere(5, at(410 + true, math.radians(37.3)))))
+        e = a.err + b.err
+        d, x, n, good = W.minimum(lambda q: W.dist(a, W.spin(sd, q), b), [(-90.0, 154.0)], [a.region((sd * S.PIVOT_X, 0, S.PIVOT_Z))[3] * W.DEG])
+        gap_ = lambda q: math.sqrt((400 - (410 + true) * math.cos(math.radians(q - 37.3))) ** 2 + ((410 + true) * math.sin(math.radians(q - 37.3))) ** 2) - 10
+        check(f"arm {sd:+d}, balls pass at {true} mm", good == (true > 1.1) and (d <= gap_(x[0]) + 1e-6 and d >= gap_(x[0]) - 2 * e if good else d < 1), f"smallest distance met {d:.2f} at {x[0]:.1f} deg, true there {gap_(x[0]):.2f}, {n} steps, proven {good}")
+
+# a pair whose regions are apart must never be further apart in truth than region() says
+a, b = body("a", box(100, 140, 0, 10, -10, 10)), body("b", box(-10, 10, 12, 20, 100, 150))
+g = W.gap(a.region((0, 0, 0)), b.region((0, 0, 0)))
+check("regions apart by 2 mm in y", 1.8 < g <= 2.0, f"{g:.2f}")
+
+# envelope of what turns: corner of a block at r 100.4988 inside a ring of r 102; a skewed plate; the same for a large radius
+for n, s, st, true in (("block in a ring", box(80, 100, 0, 20, -10, 10), tube(102, 110, (0, -5, 0), (0, 25, 0)), 102 - math.hypot(100, 10)),
+                       ("block beside a plate", box(80, 100, 0, 20, -10, 10), box(60, 120, 21.3, 25, -60, 60), 1.3),
+                       ("shell R 300 in a ring R 301.5", sphere(300, (0, 0, 0)).cut(sphere(290, (0, 0, 0))).intersect(box(200, 320, -40, 40, -80, 80)), tube(301.5, 310, (0, -50, 0), (0, 50, 0)), 1.5)):
+    r = W.wheels({1: [("part_L", *surface(s, W.TOL))], -1: []}, [body("fixed", st)], set())
+    d, e = r[0][0], W.ERR["part_L"] + W.ERR["fixed"]
+    check(n, true - 2 * e - .1 <= d <= true + 1e-6, f"{d:.2f} mm, true {true:.2f}, mesh error {e:.2f}")
+
+# ---------------------------------------------------------------- sequence
+P = lambda n, s: Part(n, s, "base", "alu", rho="al")
+UP, SIDE = (0, 0, 1), (1, 0, 0)
+block = box(-20, 20, -20, 20, 0, 30)
+
+
+def world(*parts, joints=(), links=()):
+    return Q.World(list(parts), list(joints), list(links))
+
+
+def free(w, n, d):
+    return w.free([n], set(w.P), d)[0]
+
+
+w = world(P("block", block.cut(cyl(5, (0, 0, 10), (0, 0, 31)))), P("pin", cyl(5, (0, 0, 10), (0, 0, 40))))
+check("pin 10 in a blind hole 10", free(w, "pin", UP) and not free(w, "pin", SIDE) and not free(w, "pin", (0, 0, -1)), "leaves along its axis only")
+for t in (0.3, 0.8, 2.0):
+    w = world(P("piece", box(0, 5, 0, 5, 0, 5)), P("sheet", box(-50, 50, -50, 50, 203.7, 203.7 + t)))
+    check(f"{t} mm sheet 200 mm away in the path", not free(w, "piece", UP) and free(w, "piece", SIDE), "is seen")
+ball = sphere(300, (0, 0, 0)).intersect(box(250, 310, -60, 60, -60, 60))
+for off in (-0.5, 0.0):                                             # a plate that reaches 0.5 mm into the ball's track, one that just touches it
+    w = world(P("ball", ball), P("plate", box(300 + off, 310, 70, 90, -60, 60)))
+    r = free(w, "ball", (0, 1, 0))
+    check(f"round face R 300 slides past a plate {abs(off)} mm in its way", r == (off == 0.0), "free" if r else "blocked")
+dove = lambda c: extrude_xz([(-6 - c, 30), (-9 - c, 22 - c), (9 + c, 22 - c), (6 + c, 30)], -20, 20)
+w = world(P("block", block.cut(dove(0.0))), P("key", dove(0.0)))
+check("dovetail", free(w, "key", (0, 1, 0)) and not free(w, "key", UP) and not free(w, "key", SIDE), "leaves along its groove only")
+
+hollow = box(0, 60, 0, 60, 0, 60).cut(box(10, 50, 10, 50, 10, 50))
+o, stuck = Q.take_apart(world(P("box", hollow), P("ball", sphere(10, (30, 30, 30)))), {"box", "ball"}, [])
+check("ball in a closed box", set(stuck) == {"box", "ball"}, "stuck")
+
+D = {p.name: p for p in (P("base_plate", box(-20, 20, -20, 20, 0, 10)), P("top_plate", box(-20, 20, -20, 20, 10, 16)), P("cover", box(-20, 20, -20, 20, 40, 42)))}
+J = [Joint("screw", 5, (0, 0, 16), (0, 0, -1), ["top_plate", "base_plate"], L=14)]
+new = kernel.apply_joints(D, J)
+o, stuck = Q.take_apart(world(*D.values(), *(new or []), joints=J), {p.name for p in [*D.values(), *(new or [])]}, [])
+o = [m["what"] for m in o]
+check("cover over a screw", not stuck and o.index("cover") < o.index("screw") < min(o.index("top_plate"), o.index("base_plate") if "base_plate" in o else 99), " -> ".join(o))
+sys.exit(1 if bad else 0)

@@ -120,6 +120,7 @@ class LowLevel:
         push = self.ride.feel(s, dt)
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
+        self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else None
         v_cmd = W.clamp(v_cmd, -lim, lim)
         # (with one tip in the air the slope is not measured: the pitch would follow its own error)
         both = lift[0] is None and lift[1] is None

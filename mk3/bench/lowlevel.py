@@ -155,7 +155,8 @@ def wander(part, name, seed, family="mixed", **kw):
     """Uneven ground: drive, turn both ways on the spot, drive a curve, stop. The robot chooses a lower speed where it has to."""
     at = 6.0 * np.array([math.cos(seed), math.sin(seed)]) * (1 + 0.3 * (seed % 3))
     prog = [(1.0, 0, 0), (3.5, 1.0, 0), (0.7, 0, 0), (2.0, 0, 1.0), (2.0, 0, -1.0), (3.0, 1.0, 0.6), (2.5, 0, 0)]
-    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, on=True, **kw)
+    W = WD.uneven(seed, family, centre=at, half=9.0)
+    L = run(prog, W, x=WD.spot(W[1]), seed=seed, on=True, **kw)
     f = lambda k, a, b: float(L[k][int(a / DT):int(b / DT)].mean())
     v, w = 0.5 * (f("v", 2.0, 4.5) + f("v", 9.7, 12.2)), min(f("w", 5.7, 7.2), -f("w", 7.7, 9.2))
     x, y = L["x"][-900:], L["y"][-900:]
@@ -180,7 +181,8 @@ def ramble(part, name, seed, family, T=60.0, **kw):
         back = -back
         v, w = ((0, 0), (1, 0), (1, 1.5), (0.5, -1.5), (0, 1.5))[rng.integers(5)]
         prog.append((float(rng.uniform(1.5, 4)), v * back, w * float(rng.uniform(0.4, 1)) * (1 if rng.random() < 0.5 else -1)))
-    L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, mu=0.7, on=True, **kw)
+    W = WD.uneven(seed, family, centre=at, half=9.0)
+    L = run(prog, W, x=WD.spot(W[1]), seed=seed, mu=0.7, on=True, **kw)
     (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
     return row(part, name, not over and not lost, f"tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, "tilt < 25°", v=np.abs(L["v"]).mean(), over=over, lost=lost,
                wh=(L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6))

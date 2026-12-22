@@ -16,7 +16,7 @@ from scipy.ndimage import distance_transform_edt as edt
 from tri import tri
 
 BELLY = -177.0                                                                             # below the pan: ground clearance
-CARGO = ((-131.7, -67.3, -31.7, 31.7, 10, 200), (-230, -5, -55, 55, -175, -92.5))      # rear bay, rear drawer (x, y, z from-to)
+CARGO = ((-131.7, -67.3, -31.7, 31.7, 10, 200), (-149, -5, -55, 55, -175, -92.5))      # rear bay, rear drawer (x, y, z from-to)
 
 
 def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):

@@ -199,6 +199,13 @@ def sec(pg, a0, a1):
     return cq.Solid.revolve(wire(list(pg.exterior.coords)[:-1], a0), [wire(list(i.coords)[:-1], a0) for i in pg.interiors], a1 - a0, Vector(0, 0, 0), Vector(0, 1, 0))
 
 
+def under(b, d=0.0):
+    """(r, y) on the inner face of the skin beyond the disc, or d deeper; towards the lip the skin grows to T_LIP, it carries the cap's edge."""
+    top, foot = B_RING + 0.6, beta(RS, Y_FL + 2)
+    q = RS - d - np.interp(b, (top, top + 9.0, foot - TAPER, foot - 4.0), (T_LIP, T_S2, T_S2, T_ROOT))
+    return q * math.sin(math.radians(b)), q * math.cos(math.radians(b))
+
+
 @functools.lru_cache
 def profile():
     """Printed cross-section (r, y): the closed box, the flange, the skin and its lip."""
@@ -208,10 +215,8 @@ def profile():
     cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS]))
     cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS])))      # inner wall: 3 lines
     cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=3) for g in cav.geoms for q in [R_BOX if g.area > 600 else 2.0]])      # round corners: the skin bends over them
-    top = B_RING + 0.6                                             # towards the lip the skin grows to T_LIP: it carries the cap's edge
-    foot = beta(RS, Y_FL + 2)
-    at = lambda b: np.interp(b, (top, top + 9.0, foot - TAPER, foot - 4.0), (T_LIP, T_S2, T_S2, T_ROOT))          # thick again where it bends over the flange
-    skin = poly(arc(RS, foot, B_RING - 0.95, 14), arc(RS, B_RING - 0.95, 28.6, 2)[1:], arc(RS, 28.5, 28.5, 1)[:1], [(q[0] * k, q[1] * k) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 12), foot) for q in arc(RS, b, b, 1)[:1] for k in [1 - at(b) / RS]])
+    top, foot = B_RING + 0.6, beta(RS, Y_FL + 2)
+    skin = poly(arc(RS, foot, B_RING - 0.95, 14), arc(RS, B_RING - 0.95, 28.6, 2)[1:], arc(RS, 28.5, 28.5, 1)[:1], [under(b) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 12), foot)])
     out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin.difference(shapely.box(0, 0, 400, Y_FL + 1.0))])
     out = out.union(out.buffer(R_ROOT, quad_segs=12).buffer(-R_ROOT, quad_segs=12).intersection(shapely.box(240.0, Y_FL + 3.0, 262.0, Y_FL + 40.0)).simplify(0.05))
     assert out.geom_type == "Polygon"
@@ -242,16 +247,17 @@ def turned(prof, b, deg):
 
 def shell():
     s = sec(profile(), -HALF, HALF)
-    add = []
+    add, cells = [], shapely.unary_union([shapely.Polygon(i) for i in profile().interiors]).buffer(-0.13)         # the tongues clear the round corners of the next segment
     for y0, y1, r0, r1 in ((79.5, 87.0, SEAT - T_SH - 1.85, SEAT - T_SH), (90.5, 99.5, SEAT - T_SH - 1.85, SEAT - T_SH), (76.0, 87.0, RI + 1.2, RI + 2.8), (90.5, 107.0, RI + 1.2, RI + 2.8), (113.0, 154.0, RI + 1.2, RI + 2.8)):
         inner = r1 < 260
         g = 0.15
         tn = shapely.box(r0 + (g if inner else 0), y0, r1 - (0 if inner else g), y1)
         rt = shapely.box(r0 - (0.3 if inner else 0), y0, r1 + (0 if inner else 0.3), y1)
-        add += [sec(tn, HALF - 0.02, HALF + TONGUE), sec(rt, HALF - 1.0, HALF)]
-    for y0, y1, R1 in ((113.0, 153.0, RS - T_SK), (174.0, 228.0, RS - T_S2)):
-        add += [sec(poly(arc(R1 - 0.15, beta(R1, y0), beta(R1, y1), 8), arc(R1 - 2.0, beta(R1, y1), beta(R1, y0), 8)), HALF - 0.02, HALF + TONGUE),
-                sec(poly(arc(R1 + 0.3, beta(R1, y0), beta(R1, y1), 8), arc(R1 - 2.0, beta(R1, y1), beta(R1, y0), 8)), HALF - 1.0, HALF)]
+        add += [sec(tn.intersection(cells), HALF - 0.02, HALF + TONGUE), sec(rt, HALF - 1.0, HALF)]
+    box_in = lambda b, d: arc(RS - T_SK - d, b, b, 1)[0]
+    for face, b in ((box_in, np_lin(beta(RS, 115.0), beta(RS, 152.0), 9)), (under, np_lin(52.5, 40.5, 9))):
+        lap = poly([face(q, 0.15) for q in b], [face(q, 2.0) for q in b[::-1]])
+        add += [sec(lap.intersection(cells) if face is box_in else lap, HALF - 0.02, HALF + TONGUE), sec(poly([face(q, -0.3) for q in b], [face(q, 2.0) for q in b[::-1]]), HALF - 1.0, HALF)]
     add += [cyl(5.0, P3(264.0, d, Y_S0 + 1), P3(264.0, d, Y_S0 + 10.5)) for d in (-9.0, 9.0)]                      # inserts of the edge ring
     add += [cyl(5.0, P3(R_RIM, d, Y_FL + 2), P3(R_RIM, d, Y_FL + 10.0)) for d in (-4.0, 4.0)]                     # of the disc pair
     add += [cyl(5.0, dirv(B_SCR, 0) * (RS - 8.0), dirv(B_SCR, 0) * (RS - 1.0))]                                     # of the cap

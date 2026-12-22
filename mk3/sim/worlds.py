@@ -178,6 +178,17 @@ def as_mapped(height, noise=0.010, shift=(0.0, 0.0), cell=0.02, seed=0):
     return h
 
 
+def spot(height, lean=12.0):
+    """x of a place near the origin (y = 0, heading along x) where the robot can stand: its axle leans less than this (deg)."""
+    a = np.linspace(-1, 1, 41) * 0.28
+    cap = np.sqrt(0.297 ** 2 - a ** 2) - 0.297
+    for x in (0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5, 2.0, -2.0, 2.5, -2.5):
+        z = [max(float((height(x + a, y) + cap).max()) for y in (s * 0.072, s * 0.104)) for s in (1, -1)]
+        if abs(math.degrees(math.atan2(z[0] - z[1], 0.18))) < lean:
+            return x
+    raise ValueError("no place to stand")
+
+
 def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.002):
     """Put a Robot on this terrain: on both tyres, pitched along the slope, arms on the ground (standing) or stowed."""
     import mujoco

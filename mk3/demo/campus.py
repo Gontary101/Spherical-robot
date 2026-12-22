@@ -114,10 +114,14 @@ def geoms(loose=False):
         c = _turn(q, (0, 0, -h))
         add(f"{s['region']}{n}", "box", [s["lx"] / 2, s["ly"] / 2, h], [s["x"] + c[0], s["y"] + c[1], s["z"] + c[2]], "paving2" if s["region"] == "square" else "paving",
             quat=q)
+    for i, s in enumerate(c for c in L.sett_chunks() if c["phys"]):              # filling of the joints between the setts, half-metre patches
+        q = _q(s["rx"], s["ry"])
+        c = _turn(q, (0, 0, -0.02))
+        add(f"settjoint{i}", "box", [s["lx"] / 2, s["ly"] / 2, 0.02], [s["x"] + c[0], s["y"] + c[1], s["z"] - 0.0045 + c[2]], "paving", quat=q)
     x1 = X_KERB + L.KERB_W
     ya, yb = min(s["y"] - s["ly"] / 2 for s in stones if s["region"] != "square"), max(s["y"] + s["ly"] / 2 for s in stones if s["region"] != "square")
     box("pavement", L.X_BAND, X_WALL + 10, -48.0, 48.0, -0.5, Z1 - 0.012, "paving")     # bed under the stones; flat paving elsewhere
-    box("sett_bed", x1, L.X_BAND, -48.0, 48.0, -0.5, Z1 - 0.014, "paving")               # the joints of the setts reach down to here
+    box("sett_bed", x1, L.X_BAND, -48.0, 48.0, -0.5, Z1 - 0.014, "paving")
     box("pavement_s", x1, X_STAIR + 1.5, -48.0, ya, -0.4, Z1, "paving")
     box("pavement_n", x1, X_STAIR + 1.5, yb, 48.0, -0.4, Z1, "paving")
     for i, (y0, y1) in enumerate(((ya, L.STAIR_Y[0]), (L.STAIR_Y[1], RAMP["y0"]), (RAMP["y1"], yb))):

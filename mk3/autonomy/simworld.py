@@ -12,6 +12,7 @@ import mujoco
 import numpy as np
 
 import paths  # noqa: F401
+import climb
 import model as M
 import spec as S
 import wbc as W
