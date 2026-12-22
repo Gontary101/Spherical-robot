@@ -563,11 +563,12 @@ class Tracker:
         self.settled = [q for q in self.settled if q[2] > t]
         for x, y, _ in self.settled:
             fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5
-        near = np.zeros(len(L), bool)
+        near, b = np.zeros(len(L), bool), born.ravel()[c]
+        stood = (b > 0) & (b < t - 2.0)                                # where something has been for more than 2 s: not somebody who walks past it
         for k in self.tracks:
             if k.hits >= 3:
                 d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
-                near |= d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)
+                near |= (d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)) & ~(stood & (math.hypot(*k.x[2:]) > 0.4))
         cand = body & (fresh | near)
         up = self._stands_out(L, h, corner, n)
         Z = [q for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]

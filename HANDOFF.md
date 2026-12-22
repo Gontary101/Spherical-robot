@@ -257,15 +257,16 @@ $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      #
 BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 ```
 
-### town (`mk3/handoff/town.md`, changed 22 Dec, 20:23 UTC)
-State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
-- **Works, town:** `town.py, sky.py, facades.py, town_quarter.py` are frozen in world J5 (commit e562170). Joint pictures of J4 looked at: lane, passage, crossing, WIDE, no open fault of the town. T4, 1920x1080, 192 samples: 62 to 82 s, 4.4 GB of graphics memory.
-- **Works, air:** `air.py` (motes in the picture, mist as a picture of its own per frame, mixed in when grading). Built into `../film/blender_film.py` and `../film/finish.py` by the film's owner. Strength decided: 0.8 outside, 0.6 in the lobby, none in "wide" and in the workshop.
-- **Air, price measured on the T4:** mist picture (half size, 16 samples) 8.1 to 10.0 s; motes about 0.3 s; the picture after a mist picture about 5 s longer. Limit: 10 s in all.
-- **Running:** measurement of `air.WAIT = True` (mist stays in the scene, switched off), which may save those 5 s. If it does not: 8 samples or a third of the size. After that the line "air.py is final" goes to the film's owner; until then no final frame of a town shot may start.
-- **Next:** `workshop.py`, a new workshop for the shots home, inside, end. Not written yet. `studio.py` (old workshop, part of J5) stays as it is.
+### town (`mk3/handoff/town.md`, changed 22 Dec, 22:35 UTC)
+State 22 December 2026, 22:45 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
+- **Works, town:** `town.py, sky.py, facades.py, town_quarter.py` are frozen since world J5 (commit e562170).
+- **Works, air:** `air.py` is final. Motes in the picture (0.3 s), mist as a picture of its own (T4: 8 to 10 s, and the next frame 5 to 6 s longer). Outside only every other frame has one, the frames between take it from their neighbours: about 7 s a frame. In the lobby every frame: about 14 s. `air.due(k, n, camera)` decides.
+- **Mist by shot:** every other frame: zebra, people, stairs, top, cafe, lane; every frame: desk; none: wide, kerb, ramp, push, getup, sense, home, inside, end. Shots without a recording: estimated from the camera and the robot's likely place.
+- **Works, workshop:** `workshop.py` (scene of home, inside, end), `workshop_prep.py` (its pictures), `check_workshop.py` (overlap, support, distance to the robot): PASS, 102 objects, nearest thing 3.1 m from the robot. `check_selfcut.py`: PASS. `check_holes.py`: no hole from the cameras of the workshop; its RESULT says FAIL because the collection `campus` is empty in this file.
+- **Running:** second round of light and small things as frames of the film on the T4.
+- **Next:** one sheet (home 0, 60, 108, inside, end) to the coordinator and the film's owner; then the .blend for the film.
 - **Blocked by:** only the queue for the graphics card.
-- **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
+- **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop.blend; <bpy python> check_workshop.py out/workshop.blend; <bpy python> tools/pack.py out/workshop.blend out/workshop_packed.blend`
 
 ### film (`mk3/handoff/film.md`, changed 22 Dec, 22:27 UTC)
 22 December 2026, 22:30 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).

@@ -316,7 +316,9 @@ class Mission:
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
             if same:
-                q["others"] |= {a[0] for a in nav.people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8}
+                start = {k.id: k.z0 for k in nav.tracker.tracks}     # (whoever turned up right beside them may be them: the number can stay behind on a post)
+                q["others"] |= {a[0] for a in nav.people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8
+                                and np.linalg.norm(start.get(a[0], np.full(2, 1e3)) - q["x"]) > 1.5}
             else:
                 same = self._again(q)
             if same:

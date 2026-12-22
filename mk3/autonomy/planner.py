@@ -649,9 +649,10 @@ class GlobalPlanner:
         S = self._bumps(slowness(D), L)
         S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S, Z = self._edge_zone(S, L["edge"] > 0)
-        S = S * self._mine(L)
+        mine = self._mine(L)
+        S = S * mine
         self._follow()
-        ok = (D > -0.05) & (t - self.closed[a[1]:b[1], a[0]:b[0]] > self.STALE)
+        ok = (D > np.where(mine < 1.0, -0.08, -0.05)) & (t - self.closed[a[1]:b[1], a[0]:b[0]] > self.STALE)
         rows, cols, wts = [], [], []
         cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
         E = L["edge"] > 0
@@ -731,6 +732,7 @@ class GlobalPlanner:
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
         mine = self._mine(L)
+        tight = np.where(mine < 1.0, -0.09, -0.06)                   # a gap it is on its way through does not close for a return more or less at its side
         grad, away = np.hypot(L["gx"], L["gy"]), np.empty((NH, n, n), bool)
         deg, down = np.degrees(np.arctan(grad)), np.empty((NH, n, n), bool)
         mean = np.hypot(L["sx"], L["sy"])
@@ -753,7 +755,7 @@ class GlobalPlanner:
             C[k] = c
             s = self._bumps(slowness(c), L, ANG[k]) + unk + 0.6 * np.abs(gr) + slow
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
-            s[(c < -0.06) | steep] = np.inf
+            s[(c < tight) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
             S[k] = (s + 4.0 * away[k] + askew(L, u) * ~on) * mine
             down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0

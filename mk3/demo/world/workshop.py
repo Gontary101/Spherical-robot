@@ -307,6 +307,8 @@ def shell(coll):
     b.quad([(DOOR[1], Y1, dh), (DOOR[1], y2, dh), (DOOR[1], y2, 0), (DOOR[1], Y1, 0)], "shop_plaster")
     b.quad([(DOOR[0], y2, dh), (DOOR[1], y2, dh), (DOOR[1], Y1, dh), (DOOR[0], Y1, dh)], "shop_plaster")
     b.quad([(DOOR[0], Y1, 0), (DOOR[1], Y1, 0), (DOOR[1], y2, 0), (DOOR[0], y2, 0)], "concrete_cast")
+    b.quad([(X0 - 60, y2, -0.02), (X1 + 60, y2, -0.02), (X1 + 60, y2 + 90, -0.02), (X0 - 60, y2 + 90, -0.02)], "concrete_cast")      # the yard, only for light and reflections
+    b.quad([(DOOR[0], y2, 0), (DOOR[1], y2, 0), (DOOR[1], y2, -0.02), (DOOR[0], y2, -0.02)][::-1], "concrete_cast")
     for x in (DOOR[0] - 0.06, DOOR[1]):
         b.abox(x, x + 0.06, Y1 - 0.075, Y1 - 0.0003, 0.0005, dh + 0.1, "door_steel", r=0.003)
     b.abox(DOOR[0] - 0.1, DOOR[1] + 0.1, Y1 - 0.42, Y1 - 0.0003, dh + 0.101, dh + 0.54, "door_steel", r=0.012)

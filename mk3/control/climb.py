@@ -254,7 +254,7 @@ class Climber:
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
-        self.al = 0.0
+        self.al = self.bow = 0.0
         self.f_wheel = 1.0
 
     # ---------------------------------------------------------------- start, planning in the background
@@ -485,7 +485,7 @@ class Climber:
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
         run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
         v = min(v, max((4.0 if run else 1.5) / max(turn, 0.1), 0.08))        # no faster than the body can pitch
-        boost = 0.0
+        boost = bow = 0.0
         if gap is not None and go or self.gap:
             z0, z1 = pl.zi[int(clamp(gap[0] - d, 0, pl.N - 1))], pl.zi[int(clamp(gap[1] + d, 0, pl.N - 1))]
             rise = max(pl.zi[min(gap):max(gap) + 1].max() - z0, 0.0) if z1 > z0 else 0.0
@@ -498,7 +498,8 @@ class Climber:
             if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
         if d > 0 and not self.on[0] and np.nanmax(np.abs(pl.ai[path[0][0]])) < 0.25:
-            boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air it can hardly brake
+            boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air the wheels can only brake against
+            bow = clamp(1.2 * (now - v), 0.0, 0.17)            # the hanging body, which has to lean forward for it
         if busy or self.blocked and not self.gap:
             v = 0.0
         acc = 4.0 if boost > self.V else 1.2
@@ -527,7 +528,8 @@ class Climber:
                 r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
         # ---- posture
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
-        r.th = -self.phi
+        self.bow += clamp(bow - self.bow, -0.6 * dt, 0.6 * dt)
+        r.th = self.bow - self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
         look = x + (0.004 * d if self.x_hold is None else 0.0)

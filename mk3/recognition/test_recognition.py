@@ -313,17 +313,34 @@ def test_not_lost_far_off():
         assert not s.movers and len(s.persons(near)) == n, (sure, near, s.persons(near))
 
 
+def test_walks_past():
+    """Somebody walks past 0.6 m beside somebody who stands: the name stays with who stands. If they set off themselves, it goes with them."""
+    from seen import Seen
+    for passes in (True, False):
+        s = Seen()
+        for i in range(60):
+            t = .1 * i
+            w = (3 + 1.2 * (t - 2.5), .6) if passes else (3 + 1.2 * max(t - 2.5, 0), 0)
+            T = [(50, *w, 1.2, 0, .1, .2, .25, 0.0)] if t > 2.3 else []
+            c = np.concatenate([post(3, 0)] * passes + [post(*w)])
+            if i % 5 == 0:                                   # (a picture; the memory goes on naming what it knows in between)
+                o = [obj(1, "person", *((3, 0) if passes else w), t)]
+            s.step(t, (0, 0), 0.0, o, T, c)
+        k = [q for q in s.persons() if q[0] == -2][0]
+        assert math.dist(k[1:3], (3, 0) if passes else w) < .4, (passes, k)
+
+
 def test_name_does_not_jump():
     """A false name 3 m beside somebody under their number: they keep theirs as long as the LiDAR has somebody there. If the place is empty, they have walked on."""
     from seen import Seen
     for stays in (True, False):
-        s = Seen()
+        s, to = Seen(), (2, 2.6) if stays else (3, 1.2)      # (1.2 m in 0.7 s)
         for i in range(12):
             s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, .1 * i)], [], post(3, 0))
         for i in range(12, 40):
-            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 2, 2.6, .1 * i)], [], np.concatenate([post(2, 2.6)] + [post(3, 0)] * stays))
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", *to, .1 * i)] if i > 17 else [obj(1, "person", 3, 0, 1.1)], [], np.concatenate([post(*to)] + [post(3, 0)] * stays))
         P = {p[0]: p[1:3] for p in s.persons()}
-        assert math.dist(P[-2], (3, 0) if stays else (2, 2.6)) < .4 and len(P) == 1 + stays, (stays, P)
+        assert math.dist(P[-2], (3, 0) if stays else to) < .4 and len(P) == 1 + stays, (stays, P)
 
 
 def test_name_without_a_body():

@@ -322,13 +322,13 @@ def follow(mode, light, seed, stops):
             if os.environ.get("TRACE") and int(P.sim.t / .5) != state.get("k"):
                 state["k"] = int(P.sim.t / .5)
                 n, r2 = P.nav, lambda a: [round(float(b), 1) for b in a]         # noqa: E731
-                print(round(P.sim.t, 1), "me", r2(n.pos[:2]), "guide", r2(g["p"]), "stands" if P.sim.t < state["until"] else "", P.mis.state, "follows", q and (q["id"], r2(q["x"]), round(p["t"] - q["t"], 1)),
+                print(round(P.sim.t, 1), "me", r2(n.pos[:2]), "guide", r2(g["p"]), "stands" if P.sim.t < state["until"] else "", "v", round(P.sim.s["v"], 2), "|", n.why.get("state"), n.why.get("why"), "|", P.mis.state, "follows", q and (q["id"], r2(q["x"]), round(p["t"] - q["t"], 1)),
                       "| tracks", [(k[0], *r2(k[1:3])) for k in n._people], "| named", [(k["id"], k["cls"], k["track"], *r2(k["xy"]), "sure" if k["sure"] else "", round(P.sim.t - k["t"], 1)) for k in n.seen.K.values()], flush=True)
             log["far"] = max(log["far"], round(math.dist(g["p"], P.sim.plane_xy()), 1))
         return c
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 170)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
 
@@ -412,7 +412,7 @@ def ball(mode, light, seed):
         return c
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 420)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], slowed=round(nav.slowed, 1), **log)
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], slowed=round(nav.slowed, 1), **log)
 
 
 def plain(mid, mode, light, seed):
@@ -440,7 +440,7 @@ def plain(mid, mode, light, seed):
     say, said = P.say, []
     P.say = lambda text: (said.append([round(P.sim.t, 1), *P.sim.plane_xy().round(1).tolist(), str(text)[:90]]), say(text))[1]
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
 
 
 def posts(mode, light, seed):
@@ -470,7 +470,7 @@ def posts(mode, light, seed):
         return order(p)
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], slowed=round(P.nav.slowed, 1))
 
 

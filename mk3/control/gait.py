@@ -339,6 +339,19 @@ def near_edge(zf, x0, dx, x):
 
 
 @njit(cache=True)
+def rolls(zf, x0, dx, x, xn):
+    """Can a tip roll from x to xn? Not over a step of more than about 25 mm: it would run into the face."""
+    n = max(int(round(abs(xn - x) / DX)), 1)
+    a = at(zf, x0, dx, x)
+    for m in range(1, n + 1):
+        b = at(zf, x0, dx, x + (xn - x) * m / n)
+        if abs(b - a) > 0.010:
+            return False
+        a = b
+    return True
+
+
+@njit(cache=True)
 def seen(zf, x0, dx, x, z, a, d):
     """May the front tip come down at x? On a step the wheels are not on yet only when they stand against it: that touch says where its edge is."""
     return d < 0 or at(zf, x0, dx, x) - TR < z - R + RISE or max(abs(a[0]), 0.0 if math.isnan(a[1]) else abs(a[1])) > 0.25
@@ -385,7 +398,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, ai, slope, V
                     p = 1 if mv == 0 or d < 0 else 0
                     if mv != 0:
                         x = X0 + i * H + KA + k * H
-                        if abs(at(zf, x0, dx, x + mv * H) - at(zf, x0, dx, x)) > 0.013 * abs(mv):
+                        if not rolls(zf, x0, dx, x, x + mv * H):
                             continue
                     for rr in range(2):                         # the rear tip may touch down or leave on the way
                         if VA[n, kk, rr] >= BAD or CA[n, kk, rr, p] >= BAD:
@@ -440,7 +453,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, ai, slope, V
                         continue
                     if k + 1 < KN and d > 0 and CA[i, k + 1, r, 0] < GAP and (r == 0 or abs(XA[i, k + 1] - XA[i, k]) < 0.045):
                         x = X0 + i * H + KA + k * H
-                        if abs(at(zf, x0, dx, x + H) - at(zf, x0, dx, x)) < 0.013:
+                        if rolls(zf, x0, dx, x, x + H):
                             c = VA[i, k + 1, r] + 0.15 + wp * abs(FA[i, k + 1] - FA[i, k])
                             if c < VA[i, k, r] - 1e-9:
                                 VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = c, ROLL, k + 1

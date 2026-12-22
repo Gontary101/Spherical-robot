@@ -116,13 +116,14 @@ class Seen:
         free = [r for r in tracks if all(k["track"] != r[0] for k in self.K.values())]
         P = sorted((float(np.hypot(r[1] - k["xy"][0], r[2] - k["xy"][1])), i, j) for i, k in self.K.items() if k["track"] is None and k["cls"] in WALKS for j, r in enumerate(free))
         used = set()
+        C = None if cloud is None or not len(cloud) else np.asarray(cloud)[:, :2]
         for d, i, j in P:
             if d > .7:
                 break
-            if self.K[i]["track"] is None and j not in used:
-                self.K[i].update(track=free[j][0], left=False)
+            k = self.K[i]
+            if k["track"] is None and j not in used and not (C is not None and self._stays(k, free[j], C)):
+                k.update(track=free[j][0], left=False)
                 used.add(j)
-        C = None if cloud is None or not len(cloud) else np.asarray(cloud)[:, :2]
         H = np.asarray(cloud)[:, 2] if C is not None else None
         for k in self.K.values():
             if k["cls"] not in WALKS:
@@ -150,6 +151,13 @@ class Seen:
                     if np.linalg.norm(new - k["at"]) < .5:   # farther than that somebody else's points draw it away
                         k["xy"] = new
                     k["seen"] = t
+
+    def _stays(self, k, r, C):
+        """Somebody walks past somebody who stands: are there still points at the old place that the walker cannot be? Then the name stays there."""
+        if k["measured"] is False or np.hypot(*k["v"]) > .3:
+            return False
+        m = C[(np.hypot(*(C - k["xy"]).T) < .3) & (np.hypot(C[:, 0] - r[1], C[:, 1] - r[2]) > .35)]
+        return len(m) >= 3 and (~np.asarray(self.known(m), bool)).sum() >= 2
 
     def _over(self, i, k, now, t):
         """Is this name to be forgotten? (The obstacle stays in the map in any case.)"""
@@ -207,10 +215,11 @@ class Seen:
         return [(by.get(r[0], r[0]), *r[1:]) for r in tracks] + self.movers
 
     def persons(self, near=None):
-        """For follow.py only, never for the planner: everybody with the name of a person whom no track carries, at any distance (movers ends at REACH, and somebody 6.4 m ahead is not lost).
+        """For follow.py only, never for the planner: everybody with the name of a person, at any distance (movers ends at REACH, and somebody 6.4 m ahead is not lost) and also with a track
+        that the tracker has not confirmed yet. The caller leaves out whom rows() has already.
         near: who is seen for a second within 0.8 m of this place counts before the second look from elsewhere, for the robot stands still while it looks for somebody."""
         return [(k["id"], *k["xy"], *k["v"], k["sd"], .3, RADIUS["person"], self.t - k["seen"]) for k in self.K.values()
-                if k["cls"] == "person" and k["track"] is None and k["measured"] and not self._post(k) and self.t - max(k["seen"], k["body"]) < GONE
+                if k["cls"] == "person" and k["measured"] and not self._post(k) and self.t - max(k["seen"], k["body"]) < GONE
                 and (k["sure"] or near is not None and self.t - k["born"] > 1.0 and math.dist(k["xy"], near) < .8)]
 
     def name(self, i):
