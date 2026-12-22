@@ -153,7 +153,8 @@ class Following(Mission):
                 nav.v_cap = a["v"]
                 if k["n"] != a["n"]:
                     k["n"] = a["n"]
-                    nav.go_to(a["xy"], heading=a["heading"], frame="odom", r=.3)
+                    k["flip"] = -k.get("flip", -1)               # stack._plan_field takes a new heading only with a new place (more than 5 cm)
+                    nav.go_to(a["xy"] + np.array([.03 * k["flip"], 0]), heading=a["heading"], frame="odom", r=.3)
                 self._to("searching", "lost sight of the person: standing still and looking around" if a["state"] == "looking" else "lost sight of the person: going to where they were last")
                 return cmd
             nav.v_cap = 9.0

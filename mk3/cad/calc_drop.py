@@ -379,8 +379,8 @@ TRUNNION = CP.C0 * (1, 0, 1) + (0, CP.YT, 0)
 
 
 def arms(R):
-    """The arm whose actuator sits on the real plate: LC5 ... LC7b as if it had no trunnion in the other plate; LC8, a blow of 5 ms, with it, and with the actuator's bearing from rigid to softer than the bench test
-    allows. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
+    """The arm whose actuator sits on the real plate: LC5 ... LC7b as if it had no trunnion in the other plate; LC8, a blow of 5 ms, with it: with its largest play and
+    without any, and with the actuator's bearing from rigid to softer than the bench test allows. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
     fr, keep, c, who = R.fr, R.judged, R.c, "rear arm, plate_L" if R.fr.sg > 0 else "front arm, plate_R"
     t, a, b = arm_seats(fr)
     r = np.hypot(c[:, 0] - t[0] * CP.C0[0], c[:, 2])
@@ -398,10 +398,12 @@ def arms(R):
             R.judge(f"{who}, LC8 as if without a trunnion: for information", alone, 0.0)
             alone = []
             for what, k, play in (("bearing rigid", 1e10, 0.0), ("bearing at the bench test's limit", CP.K_TILT, CP.PLAY), ("bearing softer than that", CP.K_LOW, CP.PLAY)):
-                for F, at, g, _ in S_:
-                    v, *_, f = CP.two_supports(pl, F, at, k, play)
-                    alone.append((f"{CP.say(g)}, {what}", n6(v) | {"trunnion x": -f[0], "trunnion z": -f[2]}))
-            print(f"\nLC8: the trunnion pushes up to {max(math.hypot(w['trunnion x'], w['trunnion z']) for _, w in alone):.0f} N on its plate", end="")
+                for gap in (0.0, CP.GAP):
+                    for F, at, g, _ in S_:
+                        v, *_, f = CP.two_supports(pl, F, at, k, play, gap)
+                        alone.append((f"{CP.say(g)}, {what}{', trunnion with its play' if gap else ''}", n6(v) | {"trunnion x": -f[0], "trunnion z": -f[2]}))
+            print(f"\nLC8: the trunnion pushes up to {max(math.hypot(w['trunnion x'], w['trunnion z']) for _, w in alone):.0f} N on its plate; a rigid bearing in the actuator puts up to "
+                  f"{max(CP.closes(pl, F, at) for F, at, _, _ in S_):.0f} N m on the ring alone before the trunnion's play of {CP.GAP * 1e3:.0f} um is used up", end="")
         W = R.judge(f"{who}, {n}: " + ("with its trunnion" if n == "LC8" else "as if without a trunnion") + ", robot free", alone, need, BLOWS if n == "LC8" else N_LAND)
         u = m @ W
         print(f"   the actuator's ring moves by up to {np.linalg.norm(u[:3], axis=0).max():.2f} mm and turns by {np.linalg.norm(u[3:], axis=0).max() * 1e3:.1f} mrad against the other plate")

@@ -157,7 +157,7 @@ BULGE = ((0, .282, .87, 2.192, 4.692, 7.997, 12.055, 16.803, 22.215, 28.267, 34.
 
 def omni(lc, F, word, need):
     """One rear wheel alone, all on one roller: pin in the slots of the middle plate, bronze sleeve over it with play, tread. Two beams that touch only where the sleeve presses; load in the middle, off it and near the end."""
-    o, q, (d, l), n, x1 = A.OMNI, A.ROLLER, A.ROLLER["pin"], 113, (A.OMNI["room"] + A.ROLLER["pin"][1] / 2) / 2
+    o, q, (d, l), n, x1 = A.OMNI, A.ROLLER, A.ROLLER["pin"], 61, (A.OMNI["room"] + A.ROLLER["pin"][1] / 2) / 2
     x = np.linspace(-x1, x1, n)
     h, on, play, D = x[1] - x[0], np.abs(x) <= q["sleeve"] + 1e-9, (q["bore"] + .03 - d) / 2, q["od"]
     e = np.array([[12, 6 * h, -12, 6 * h], [6 * h, 4 * h * h, -6 * h, 2 * h * h], [-12, -6 * h, 12, -6 * h], [6 * h, 2 * h * h, -6 * h, 4 * h * h]]) / h ** 3
@@ -172,7 +172,7 @@ def omni(lc, F, word, need):
     top = [0.0, 0.0, 0.0]
     for off in (0.0, 5.0, 8.0):
         w, act, c = on * np.exp(-((x - off) / 4.0) ** 2), on.copy(), 2e5 * h
-        for _ in range(60):
+        for _ in range(25):
             M, f = K.copy(), np.zeros(4 * n)
             f[2 * n::2] = F * w / w.sum()
             i = 2 * np.flatnonzero(act); j = i + 2 * n

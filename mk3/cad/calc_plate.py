@@ -35,6 +35,7 @@ C0 = np.array((-S.PIVOT_X, 45.0, 0.0))                              # ring's fac
 YB, YT = -27.0, -62.0                                               # output bearing, trunnion's bearing
 YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
+GAP = 0.058                                                         # mm, most that the trunnion gives before it carries, all on one side: journal h6 in the hub H7 29 um, bearing on the journal 11, clearance in a 61902 (CN) 18; outside it is glued
 K_REST = 200.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
 SIDE = max(C.LC7["F_lateral"], 90.0)                                # N sideways on a tip that the control may cause
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], SIDE, 1.5), "LC7b": (515.0, SIDE, 1.2),      # force in the arm's plane, sideways, factor
@@ -180,8 +181,8 @@ def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0), arms="FR"):
                     yield W_ * f + np.array((0, s * H, 0)), C0 * (1, 0, 1) + S.ARM_L * e + (0, y, 0) - S.TIP_R * f, (q, t, y, s), S.ARM_L
 
 
-def two_supports(pl, F, at, k=K_TILT, play=PLAY):
-    """-> loads on the ring, motion of the hub at its bearing, its tilt, force of the trunnion, moment in the actuator's bearing (N m)."""
+def two_supports(pl, F, at, k=K_TILT, play=PLAY, gap=0.0):
+    """gap: mm that the trunnion gives before it carries. -> loads on the ring, motion of the hub at its bearing, its tilt, force of the trunnion, moment in the actuator's bearing (N m)."""
     B_, Q, soft = C0 * (1, 0, 1) + (0, YB, 0), C0 * (1, 0, 1) + (0, YT, 0), getattr(pl, "soft", C_TRUNNION)
 
     def res(w, F, at, off):                                         # w: force of the trunnion (x, z), tilt of the hub (about x, z)
@@ -192,29 +193,37 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
         u = m[:3] + np.cross(m[3:], B_ - C0) + np.cross(th, Q - B_)
         M = np.atleast_2d(np.cross(at - B_, F)).sum(0) + np.cross(Q - B_, R) - k * (d - off)
         return np.array((u[0] + soft * R[0], u[2] + soft * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
-    o = np.zeros(3)
+    o, by = np.zeros(3), np.zeros(4)
     if k not in pl.inv:
         pl.inv[k] = np.linalg.inv(np.array([res(e, o, C0, o)[0] for e in np.eye(4)]).T)
     off = o
     for _ in range(80):
-        w = -pl.inv[k] @ res(np.zeros(4), F, at, off)[0]
+        w = -pl.inv[k] @ (res(np.zeros(4), F, at, off)[0] + by)
         _, v, m, d, R = res(w, F, at, off)
-        new = d / max(np.linalg.norm(d), 1e-12) * play
-        if np.linalg.norm(new - off) <= 1e-3 * play:
+        new, to = d / max(np.linalg.norm(d), 1e-12) * play, np.r_[R[[0, 2]] / max(np.linalg.norm(R), 1e-12) * gap, 0, 0]
+        if np.linalg.norm(new - off) <= 1e-3 * play and np.linalg.norm(to - by) <= 1e-3 * gap:
             break
-        off = (off + new) / 2
+        off, by = (off + new) / 2, (by + to) / 2 if by.any() else to
     return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000, R
 
 
 BEARING = {"LC5 at 90 N": (300.0, SIDE)} | {n: q[:2] for n, q in CASES.items()}      # LC5's 120 N sideways were a guess before any simulation: calc_arm.py shows that line, but does not judge it
 
 
-def on_bearing(pl, F, at, k, play):
+def on_bearing(pl, F, at, k, play, gap=0.0):
     """Static load (N) on the actuator's output bearing in one state -> (equivalent, across, along, moment): what the trunnion leaves of the force, and the moment, both of the same state.
     A moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts."""
-    _, _, _, _, M, R = two_supports(pl, F, at, k, play)
+    _, _, _, _, M, R = two_supports(pl, F, at, k, play, gap)
     r, a = np.hypot(*(np.atleast_2d(F).sum(0) + R)[[0, 2]]), abs(np.atleast_2d(F).sum(0)[1])
     return max(r, .6 * r + .5 * a) + .874 * M * 1e3 / (57.5 * math.sin(math.radians(23))), r, a, M
+
+
+def closes(pl, F, at, gap=None):
+    """Moment (N m) on the ring that the actuator's bearing, taken as rigid, passes on alone until the trunnion's play is used up; at most that of the whole load."""
+    v = on_ring(F, at)
+    m, r = pl.C @ v, C0 * (1, 0, 1) + (0, YT, 0) - C0
+    u = np.linalg.norm((m[:3] + np.cross(m[3:], r))[[0, 2]])
+    return math.hypot(v[3], v[5]) * min(1.0, (gap or GAP) / max(u, 1e-12))
 
 
 def stress(pl):
@@ -238,7 +247,7 @@ def stress(pl):
         sf, need = C.SY["al"] / best[0], CASES[name][2]
         bad, most = bad + (k > 0 and sf < need), max(most, top)
         print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} ({f'needs {need}' if k else 'judged in calc_drop.py'}){' LOW' if k and sf < need else ''}   {say(best[2])}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
-    q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in BEARING}
+    q = {n: [on_bearing(pl, F, at, k, p, g) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p, g in ((1e10, 0.0, 0.0), (1e10, 0.0, GAP), (K_TILT, PLAY, 0.0), (K_TILT, 0.0, 0.0))] for n in BEARING}
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))
     fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")
     old = json.load(open(fn)) if os.path.exists(fn) else {}
