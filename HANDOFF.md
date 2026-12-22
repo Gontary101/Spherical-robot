@@ -75,7 +75,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | arms | all checks pass but one new row, two accepted exceptions (`handoff/freeze.md`) | the bearing 61810 inside the drive (new row, 22 Dec 20:39): 0.94 of 1.0 with 300 N and 120 N sideways, a first guess that is beyond what is allowed; to be run on the final plates with what is allowed and real (300/90, 145/110, 356/64 N), about 1.05 and 1.3 expected by hand |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
 | driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm with the right map 12 of 12 up and down (tip loads of these runs still to be looked at). Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on the front tip up to 110 N on slabs (90 allowed): it catches sideways on an edge while the robot turns; cured on the seven worst tuning seeds (at most 70 N: the tip also looks 1 cm beside its wheels and lifts before the touch), 24 fresh seeds must confirm it. Known limits left for c7: at 150 mm the wheels slip on the edge while the controller believes it moves, and the front tip hits the face of the kerb. **Kerbs with a wrong map (edge 10 to 20 mm off) overload the arm:** the robot arrives (100 mm 16 of 16, 150 mm 13 to 14, 200 mm 11 of 16), but the front tip runs into the face with up to 1,279 N, 515 allowed, in 5 of 9 traced runs at 100 mm. These are NOT successes. Cure in test: arm up early, the touch of the tyres tells where the edge is |
-| stairs up | tuning seeds, final code, real map errors, 35.3 kg + 0 to 4 kg, mast up: 45 of 45 to the end, 44 inside every limit (largest tip load 331 N along with everything, 51 N sideways); soft end of the tyre law 29 of 30 and one safe stop. Friction is measured on the ground before step 1 (wheels jerk for about 1 s, error 0.08 at most in 40 tests), below 0.60 measured the robot refuses. Stopped on the stairs with motors off: stays (2 of 2, 60 s). Given up on purpose near the top: 45 of 45 come back to their tread. Camera failing: 5 of 5 stop safely | the proof: 100 + 30 + 30 climbs on seeds from 13000 on, frozen code; at least 98 of the first 100 to the end and 90 inside every limit, none rolled back with the refusal test. Being run from commit d571fa5. **Open:** when a tip lands, a short pulse of 643 N goes along the arm (through 100 Hz; 515 N proven): calculate the pulse or land softer. Without the refusal, friction 0.45 to 0.60 rolled back in 3 or more of 120 (caught by both arms after 1 to 3 treads, with 1.5 kN on a tip: arm to be inspected) |
+| stairs up | **First proof (22 Dec 22:00, commit d571fa5, seeds 13000 to 13199) missed its marks:** 97 of 100 to the end (98 wanted), 88 inside every limit (90 wanted). Its safety part passed: friction 0.3 to 1.0, 30 runs, 16 up, 14 refused, none rolled back; in all 200 runs no roll back and no touch of the body. Soft end of the tyre law 29 of 30, stiff end 30 of 30. Stopped on the stairs: 9 of 9 stay 60 s, 5 of them with motors off | force along the arm when the rear tip lands: up to 1,107 N (100 Hz), 515 proven. Cause: the controller counts the rear tip as standing while it is 15 to 35 mm in the air. Repair in test (484 N at most in 12 climbs), then a second proof on seeds 14000 to 14199, marks in `handoff/stairs.md` |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; put the slip of the pose into the simulation, then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
@@ -192,16 +192,16 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: the masses file from the CAD.
 - Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
-### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 21:51 UTC)
-22 Dec 2026, 21:52 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
-- Up, TUNING seeds: 104 of 105 climbs to the end, 98 inside every limit, 1 safe stop, none rolled back; 1 more refused at the bottom. About 34 s per climb. 32 repeats with today's masses: 32 to the end, 31 inside every limit.
-- Friction test on the ground before the first step (`grip.py`, 1 s, own signals only): error +.02 +-.025; measured below .60 = it does not climb.
-- Without that refusal: friction .55 to .60: 33 of 40 to the end, none rolled back; .50 to .55: 24 of 40, 1 rolled back; .45 to .50: 11 of 40, at least 2 rolled back.
-- A robot that rolls back over the edge behind is caught on a tread below (1 to 3 treads, body never touched, but up to 1.5 kN on a tip: inspect the arm). That counts as a failure.
+### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 22:11 UTC)
+22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
+- **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
+- Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
+- Open: force along the arm at its root when the REAR tip lands: 35 of 97 climbs above 515 N at 100 Hz, worst 1,107 N. Cause found: the climber took the rear tip for standing while it was still 15 to 35 mm in the air, and the drive then swung the nose up and threw the tip onto the tread.
+- In work: a repair of that (12 tuning climbs: worst 484 N instead of 643, mean 329 instead of 450), then the climb that waited, then a new proof on seeds 14000 to 14199.
+- Standing: stopped on the stairs it stays 60 s, held (4 of 4) and with the motors off (5 of 5, moved at most 13 mm).
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Running: the PROOF (next section). Then: the way down, tail first.
-- Open with the arm: force along it at its root, 100 Hz, up to 643 N at a landing (it is calculated for 515); bending 89 N m (120).
-- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 14000` (the same proof on other seeds, 4 processes, about 20 minutes)
+- Blocked by: nothing.
+- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
 
 ### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 21:58 UTC)
 22 Dec 22:00 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
@@ -215,7 +215,7 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: controller c6 (not released yet) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
-### slam (`mk3/handoff/slam.md`, changed 22 Dec, 22:03 UTC)
+### slam (`mk3/handoff/slam.md`, changed 22 Dec, 22:11 UTC)
 (22 Dec, 22:05 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
 - Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
 - Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
@@ -223,7 +223,7 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
 - COUNTED so far, 2 of 7 (112 round, 358 m; 215 blocks, 404 m): over 100 m 0.20 and 0.25 %, heading 0.27 and 0.22 deg/100 m, off at the end 0.57 and 0.39 m, after closing loops 0.06 and 0.12 m. False loops 0 in 12 runs (as it is, 1 %,
-  twice 3 %, carried 15 m unnoticed and noticed), 211 loops taken. Carried unnoticed it never finds back (known limit).
+  twice 3 %, carried 15 m unnoticed and noticed), 229 loops taken. Carried unnoticed it never finds back (known limit).
 - Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
   wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (113, 115 and 117 were recorded but never scanned or looked at; dropped. The odometry of 111 had been run before, with version 2 of the filter.)
 - Next: look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
