@@ -6,9 +6,6 @@ The quarter (demo/world/quarter.json) with the square (demo/campus.py) in MuJoCo
                                                           # been moved (chairs, cars, stalls, fences, pallets)
 fine: every stone of the square is its own box and chairs, cones and the door can be pushed (full physics). Without it the square is level and all
 furniture is fixed (planning tests).
-
-CUTS and the zebra crossing are what quarter.json leaves open: solids of the square that stand in the new ways are cut out here. Each is a place
-that the picture has to show in the same way.
 """
 import json
 import math
@@ -26,35 +23,40 @@ sys.path.insert(1, DEMO)
 import campus  # noqa: E402
 import layout as L  # noqa: E402
 
-GROUND = re.compile(r"^(street|kerb|gutter|patch|sett|pave|stair\d+(_t|_e)?$|square|ramp$|zebra)")
+GROUND = re.compile(r"^(street|kerb|gutter|patch|sett|pave|stair\d+(_t|_e)?$|square|ramp$)")
 STONES = re.compile(r"^(sett\d|settjoint|pave\d|square\d)")
 MOVED = re.compile(r"^(parked|car\d|van|stall|site_fence|pallets|container|chair|table|bike|board|wetsign|carton|parcel|crate|cone|trashbag|ball|stand|armchair|coffeetable|sign)")
-CUTS = [("back door of the library", (25.9, 26.2), (0.9, 2.0), (1.021, 3.22), r"^(lobby_e|lift_|lobby_slats)"),      # end wall of the lobby and the lift's door
-        ("passage", (8.6, 30.0), (-27.2, -24.0), (-0.2, 0.3), r"^pavement")]
 D = 0.02                                                    # m, cells of the true ground
 
 
 def cut(g, X, Y, Z):
-    """What is left of a solid without the box X x Y x Z. Boxes parallel to the axes and bars along y (kerb edges) only."""
+    """What is left of a solid without the box X x Y x Z. For boxes parallel to the axes; along y also for bars (kerb edges) and pitched boxes."""
     p, s = g["pos"], g["size"]
     if g["type"] == "cylinder" and "quat" in g:
         r = [s[0], s[1], s[0]]
+    elif g["type"] == "box" and g.get("pitch") and not any(g.get(k) for k in ("yaw", "roll", "quat")):
+        c, n = abs(math.cos(g["pitch"])), abs(math.sin(g["pitch"]))
+        r = [c * s[0] + n * s[2], s[1], n * s[0] + c * s[2]]
+        if max(X[0] - p[0] + r[0], p[0] + r[0] - X[1], Z[0] - p[2] + r[2], p[2] + r[2] - Z[1]) > 0.03:              # (a lower corner may reach a little farther)
+            raise ValueError(f"{g['name']} is pitched: only cuts through its whole section are possible")
     elif g["type"] == "box" and not any(g.get(k) for k in ("yaw", "pitch", "roll", "quat")):
         r = s
     else:
         raise ValueError(f"{g['name']} is not parallel to the axes")
     lo, hi = [a - b for a, b in zip(p, r)], [a + b for a, b in zip(p, r)]
     c = [(max(a, q[0]), min(b, q[1])) for a, b, q in zip(lo, hi, (X, Y, Z))]
+    if g.get("pitch"):
+        c[0], c[2] = (lo[0], hi[0]), (lo[2], hi[2])
     if any(b - a < 1e-6 for a, b in c):
         return [g]
     out = []
     for k in range(3):                                      # slabs before and behind the hole along x, then y, then z
         for a, b in ((lo[k], c[k][0]), (c[k][1], hi[k])):
-            if b - a > 1e-6 and (g["type"] == "box" or k == 1):
+            if b - a > 1e-6 and (k == 1 or not (g["type"] == "cylinder" or g.get("pitch"))):
                 l_, h_ = list(lo), list(hi)
                 l_[k], h_[k] = a, b
                 q = [(v - u) / 2 for u, v in zip(l_, h_)]
-                out.append(dict(g, name=f"{g['name']}_c{len(out)}", pos=[(u + v) / 2 for u, v in zip(l_, h_)], size=q if g["type"] == "box" else [s[0], q[1]]))
+                out.append(dict(g, name=f"{g['name']}_c{len(out)}", pos=[(u + v) / 2 for u, v in zip(l_, h_)], size=[s[0], q[1]] if g["type"] == "cylinder" else [s[0], q[1], s[2]] if g.get("pitch") else q))
         lo[k], hi[k] = c[k]
     return out
 
@@ -78,18 +80,9 @@ def geometry(q, fine):
                 g["pos"][2] += d / 2
                 g["size"][2] += d / 2
             g.pop("dyn", None)
-    Z = q["zebra"]
-    Y = (Z["y"] - Z["w"] / 2, Z["y"] + Z["w"] / 2)
-    holes = [(X, Y_, Z_, re.compile(r)) for _, X, Y_, Z_, r in CUTS]
-    for x, s in ((L.X_KERB, 1), (L.X_OPP, -1)):
-        holes.append(((x, x + 0.8) if s > 0 else (x - 0.8, x), Y, (-0.3, 0.5), re.compile(r"^(kerb|sett_bed|pavement)")))
-    for X, Y_, Z_, r in holes:
-        G = [p for g in G for p in (cut(g, X, Y_, Z_) if r.match(g["name"]) else [g])]
-    for i, (x, s) in enumerate(((L.X_KERB, 1), (L.X_OPP, -1))):
-        a, t = math.atan2(L.KERB - Z["drop"], 0.8), 0.3
-        n = math.hypot(L.KERB - Z["drop"], 0.8)
-        own.append(dict(name=f"zebra{i}", type="box", kind="ground", mat="granite", solid=True, pitch=-s * a, size=[n / 2, Z["w"] / 2, t / 2],
-                        pos=[x + s * (0.4 + t / 2 * math.sin(a)), Z["y"], (L.KERB + Z["drop"]) / 2 - t / 2 * math.cos(a)]))
+    for c in q["cuts"]:                                     # what stands in the new ways is taken out of the square
+        r = re.compile(c["names"])
+        G = [p for g in G for p in (cut(g, c["x"], c["y"], c["z"]) if r.match(g["name"]) else [g])]
     ground = {g["name"] for g in own if g.get("kind") == "ground"} | {g["name"] for g in G if GROUND.match(g["name"])}
     return G + own, ground
 

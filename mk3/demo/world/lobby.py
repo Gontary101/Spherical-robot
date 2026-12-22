@@ -225,7 +225,6 @@ plain("crook", (0.13, 0.060, 0.025), 0.30, noise=0.12, scale=30, Coat_Weight=0.5
 plain("extinguisher", (0.42, 0.010, 0.012), 0.24, noise=0.07, scale=14, Coat_Weight=0.4)
 plain("umbrella_black", (0.012, 0.012, 0.014), 0.45, noise=0.12, scale=40, bump=0.0004, bscale=700)
 plain("umbrella_red", (0.20, 0.012, 0.022), 0.48, noise=0.12, scale=40, bump=0.0004, bscale=700)
-bl.pane("acrylic", (0.97, 0.98, 0.98))
 
 
 def _leaf_dry(m):
@@ -471,6 +470,14 @@ def build(coll):
     b.box((0.03, 0, 0.16), (0.009, 0.03, 0.152), "black_plastic", r=0.003)
     b.box((0.012, 0, 0.32), (0.007, 0.27, 0.16), "black_plastic", r=0.003)
     b.box((0.0205, 0, 0.32), (0.001, 0.262, 0.152), "screen", r=0.0)
+    b.box((0.0005, 0, 0.292), (0.0095, 0.150, 0.085), "black_plastic", r=0.007)                         # back: housing with air slots, foot joint, plugs
+    for i in range(23):
+        b.box((-0.0090, -0.110 + 0.010 * i, 0.352), (0.0003, 0.0030, 0.0090), "ink", r=0.0)
+    b.box((-0.0100, 0, 0.268), (0.0035, 0.036, 0.036), "black_plastic", r=0.0025)
+    b.box((-0.0100, 0.095, 0.231), (0.0010, 0.022, 0.010), "sign_white", r=0.0003)
+    for y in (-0.085, -0.060):
+        b.box((-0.002, y, 0.200), (0.005, 0.0075, 0.012), "ink", r=0.002)
+        b.tube([(-0.002, y, 0.190), (0.000, y * 0.95, 0.120), (0.012, y * 0.6, 0.045), (0.050, y * 0.4, 0.0115), (0.110, y * 0.3 - 0.01, 0.0045)], 0.0026, "ink", 8)
     me = b.mesh("unit_screen")
     T = tree_of(base)
     put(coll, "desk_screen", me, 24.93, -1.35, zt + 0.02, 0.12, T)
@@ -479,6 +486,9 @@ def build(coll):
     v, _ = bl.arrays(o.data)
     lo = v.min(0)
     foot = v[v[:, 2] < lo[2] + 0.02].mean(0)
+    for m in o.data.materials:
+        if "_light" in m.name:                                # its bulb
+            props.Refit(m).give(Emission_Color=(1.0, 0.70, 0.40, 1.0), Emission_Strength=60.0)
     bl.move(o.data, bl.EYE, (-foot[0], -foot[1], -lo[2]))
     o = put(coll, "desk_lamp", o.data, 24.98, -2.75, zt + 0.02, 2.6, T)
     a = bpy.data.lights.new("desk_bulb", "SPOT")              # it is on: warm light on the papers
@@ -653,8 +663,8 @@ def desk_more(coll, zt, T):
     b = MB(470)                                               # dried branches in the vase, leaning on its neck
     o = bpy.data.objects["desk_vase"]
     v = tree_of([o])
-    mid = np.array([24.92, -0.8647, 2.440])
-    neck = lambda a: v.ray_cast(mathutils.Vector(mid), mathutils.Vector((math.cos(a), math.sin(a), 0)), 0.2)[3] or 0.03         # noqa: E731
+    mid = np.array([24.92, -0.8647, 2.462])
+    neck = lambda a: min(v.ray_cast(mathutils.Vector(mid - (0, 0, q)), mathutils.Vector((math.cos(a), math.sin(a), 0)), 0.2)[3] or 0.03 for q in np.linspace(0, 0.075, 9))         # noqa: E731
     for i in range(9):
         a, t = 0.7 * i + float(r.uniform(-0.3, 0.3)), float(r.uniform(0.16, 0.42))
         d = np.array([math.cos(a) * t, math.sin(a) * t, 1.0])
@@ -662,7 +672,7 @@ def desk_more(coll, zt, T):
         s = np.linspace(0, 1, 12)
         g = np.array([math.cos(a), math.sin(a), 0]) * (neck(a) - 0.0019)
         P = mid + g + (s[:, None] * d + (s ** 2)[:, None] * d * (0.45, 0.45, -0.20)) * ln
-        b.tube(np.vstack([[P[0] - g * 0.25 - (0, 0, 0.06)], P]), 0.0016, "twig", 5)
+        b.tube(np.vstack([[P[0] - g * 1.25 - (0, 0, 0.07)], P]), 0.0016, "twig", 5)
         for q in range(3, 26):
             c = P[0] + (P[-1] - P[0]) * 0 + np.array([np.interp(0.30 + 0.70 * q / 25, s, P[:, k]) for k in range(3)])
             w = float(r.uniform(0, 6.28))
@@ -698,7 +708,7 @@ def wall_more(coll, W, N, S, E, z, h):
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
     b = MB(481)
-    props.coat(b, (xs - 0.001, -0.42, z + 1.735), "wool_coat")
+    props.coat(b, (xs - 0.001, -0.42, z + 1.72), "wool_coat")
     b.obj("prop_coat", coll)
     b = MB(482)
     props.scarf(b, (xs - 0.001, -0.98, z + 1.72), "wool_scarf")
@@ -744,8 +754,8 @@ def wall_more(coll, W, N, S, E, z, h):
     b.rev([(0.105, 0.0065), (0.105, 0.478), (0.1075, 0.482), (0.1075, 0.487), (0.1035, 0.487), (0.1035, 0.0065)], "steel_paint", 40, c=(X, Y, z))
     b.obj("prop_stand", coll)
     b = MB(486)
-    umbrella(b, np.array([X - 0.046, Y - 0.050, z + 0.0102]), np.array([X + 0.042, Y + 0.046, z + 0.487]), 0.90, "umbrella_black", True)
-    umbrella(b, np.array([X + 0.052, Y - 0.040, z + 0.0102]), np.array([X - 0.046, Y - 0.040, z + 0.487]), 0.84, "umbrella_red", False)
+    umbrella(b, np.array([X - 0.046, Y - 0.050, z + 0.0072]), np.array([X + 0.042, Y + 0.046, z + 0.487]), 0.90, "umbrella_black", True)
+    umbrella(b, np.array([X + 0.052, Y - 0.040, z + 0.0072]), np.array([X - 0.046, Y - 0.040, z + 0.487]), 0.84, "umbrella_red", False)
     b.obj("prop_umbrellas", coll)
     b = MB(487)                                               # leaves the plants have dropped
     r = np.random.default_rng(91)

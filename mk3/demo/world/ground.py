@@ -69,6 +69,17 @@ def _asphalt(m):
     base = n.mix(c1, c1b, n.ramp(n.noise(0.8, detail=4), 0.42, 0.58))
     slow = n.hsv(n.img(c["color"], v2), s=0.25, v=1.35)
     base = n.mix(base, slow, 0.38, "OVERLAY")
+    # broken stone of 5 to 11 mm in black bitumen: every stone has its own grey and stands out a little; seen from near only
+    near = n.ramp(n.new("ShaderNodeLightPath").outputs["Ray Length"], 7.0, 2.5)
+    bent = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeTexNoise", {"Vector": n.pos(), "Scale": 90.0, "Detail": 1.0}).outputs["Color"], 1: (0.006, 0.006, 0.0), 2: n.pos()}, operation="MULTIPLY_ADD")
+    v = n.new("ShaderNodeTexVoronoi", {"Vector": bent.outputs[0], "Scale": 118.0}, voronoi_dimensions="2D")
+    q = n.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]})
+    size = n.ramp(q.outputs[1], 0.0, 1.0, 0.20, 0.52)
+    stone = n.math("MULTIPLY", n.ramp(n.math("SUBTRACT", v.outputs["Distance"], size), 0.03, -0.09), n.math("GREATER_THAN", q.outputs[0], 0.22))
+    shade = n.ramp(n.math("POWER", q.outputs[2], 1.7), 0.0, 1.0, 0.85, 2.1)
+    grain = n.math("MULTIPLY_ADD", stone, n.math("SUBTRACT", shade, 0.74), 0.74)
+    base = n.mul(base, n.math("MULTIPLY_ADD", near, n.math("SUBTRACT", grain, 1.0), 1.0))
+    dome = n.math("MULTIPLY", n.math("MULTIPLY", stone, n.math("SUBTRACT", 1.0, n.math("MULTIPLY", v.outputs["Distance"], 0.9))), near)
     p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
     w, h = L.GUT_X - L.X_OPP, 32.0
     uv = n.new("ShaderNodeCombineXYZ", {0: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_OPP), w), 1: n.math("DIVIDE", n.math("ADD", p.outputs[1], 16.0), h)})
@@ -88,6 +99,7 @@ def _asphalt(m):
     r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
     nn = n.normal(a["normal"], v1, 0.9)
     hgt = n.math("ADD", n.math("MULTIPLY", pm, 0.35), n.math("MULTIPLY", deep, -1.0))
+    nn = n.bump(dome, 0.0011, 0.6, nn)
     low = n.ramp(n.img(a["disp"], v1, True), 0.52, 0.45) if "disp" in a else 0.0
     base, r, nn, sp = n.rain(base, r, n.bump(hgt, 0.002, 0.8, nn), porous=0.62, cavity=n.math("MAXIMUM", deep, n.math("MULTIPLY", low, 0.8)), spec=0.35)
     _, wet, _, _ = marks(n, "street")

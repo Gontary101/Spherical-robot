@@ -478,7 +478,7 @@ class GlobalPlanner:
         else:
             G = dijkstra(A, directed=False, indices=ig * nx + jg)
         self.G = G.reshape(ny, nx).astype(np.float32)
-        self.Ga = a
+        self.Go = o + a * PC                                        # corner of G (odometry frame: the map may be moved under it)
 
     def _rim(self, L, ok, pose2map, t, g, graph):
         """Tell the atlas what has been seen, and join the window's rim to the goal by what the atlas says. Returns the index of that node."""
@@ -499,8 +499,7 @@ class GlobalPlanner:
 
     def far_at(self, xy):
         """Time to go at a point (nearest reachable cell within 0.3 m), inf if there is no way."""
-        i = int((xy[1] - self.T.m.org[1]) / PC) - self.Ga[1]
-        j = int((xy[0] - self.T.m.org[0]) / PC) - self.Ga[0]
+        j, i = [int(q) for q in (np.asarray(xy) - self.Go) / PC]
         w = self.G[max(i - 3, 0):i + 4, max(j - 3, 0):j + 4]
         return float(w.min()) if w.size else math.inf
 
@@ -543,16 +542,16 @@ class GlobalPlanner:
             s[(c < -0.06) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
             S[k] = s + 4.0 * away[k]
-        self.C, self.a = C, a
+        self.C, self.Vo = C, o + a * PC
         self._follow()
         self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
         V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
         I = slice(2, n + 2)
         # rim: the far field; goal: zero
-        ga = a - self.Ga
+        ga = np.round((self.Vo - self.Go) / PC).astype(int)
         far = np.full((n, n), np.inf, np.float32)
         gy0, gx0 = max(-ga[1], 0), max(-ga[0], 0)
-        gy1, gx1 = min(n, self.G.shape[0] - ga[1]), min(n, self.G.shape[1] - ga[0])
+        gy1, gx1 = max(min(n, self.G.shape[0] - ga[1]), gy0), max(min(n, self.G.shape[1] - ga[0]), gx0)
         far[gy0:gy1, gx0:gx1] = self.G[gy0 + ga[1]:gy1 + ga[1], gx0 + ga[0]:gx1 + ga[0]]
         rim = np.ones((n, n), bool)
         rim[2:-2, 2:-2] = False
@@ -624,10 +623,10 @@ class GlobalPlanner:
     # ---------------------------------------------------------------- queries
     def value(self, x, y, th):
         """Time to go at poses (arrays): bilinear in position over reachable cells, linear in heading."""
-        o = self.T.m.org
+        o = self.Vo
         n = self.V.shape[1]
-        fx = np.clip((np.asarray(x) - o[0]) / PC - self.a[0] - 0.5, 0, n - 1.001)
-        fy = np.clip((np.asarray(y) - o[1]) / PC - self.a[1] - 0.5, 0, n - 1.001)
+        fx = np.clip((np.asarray(x) - o[0]) / PC - 0.5, 0, n - 1.001)
+        fy = np.clip((np.asarray(y) - o[1]) / PC - 0.5, 0, n - 1.001)
         j, i = fx.astype(np.int32), fy.astype(np.int32)
         u, v = fx - j, fy - i
         th = np.mod(np.asarray(th), 2 * math.pi)
@@ -647,9 +646,9 @@ class GlobalPlanner:
 
     def path(self, x, y, th, n=60):
         """The field's own way from a pose: a list of (x, y, heading, direction) by greedy descent."""
-        o = self.T.m.org
+        o = self.Vo
         N = self.V.shape[1]
-        j, i = int(np.clip((x - o[0]) / PC - self.a[0], 2, N - 3)), int(np.clip((y - o[1]) / PC - self.a[1], 2, N - 3))
+        j, i = int(np.clip((x - o[0]) / PC, 2, N - 3)), int(np.clip((y - o[1]) / PC, 2, N - 3))
         k = int(np.argmin(np.abs(np.angle(np.exp(1j * (ANG - th))))))
         V, out = self.V, []
         if not np.isfinite(V[k, i, j]):                             # start from the best finite neighbour
@@ -661,7 +660,7 @@ class GlobalPlanner:
             k, di, dj = np.unravel_index(q, W.shape)
             i, j = i + di - 2, j + dj - 2
         for _ in range(n):
-            out.append((o[0] + (self.a[0] + j + 0.5) * PC, o[1] + (self.a[1] + i + 0.5) * PC, float(ANG[k]), 1))
+            out.append((o[0] + (j + 0.5) * PC, o[1] + (i + 0.5) * PC, float(ANG[k]), 1))
             v0 = V[k, i, j]
             if v0 < 1e-3:
                 break

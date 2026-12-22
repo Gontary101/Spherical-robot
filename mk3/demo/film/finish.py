@@ -1,6 +1,6 @@
 """
-Second stage: raw renders -> pictures -> film. Lays the moving part over the locked camera's plate, applies the lens and film
-response (bloom, vignette, AgX, grain), upscales to 1080p, draws titles and telemetry, encodes. Changing words, colour or music of
+Second stage: raw renders -> pictures -> film. Applies the lens and film response (bloom, vignette, AgX, grain; exposure and look from
+world/layout.py), draws titles and telemetry, encodes. Changing words, colour or music of
 the cut never needs a new render.
 
     $FPY finish.py frame <shot> <frame> [quality]     -> out/<shot>_<frame>.jpg          (FPY: python with numpy, OpenEXR, opencv, pillow, opencolorio)
@@ -22,6 +22,9 @@ from PIL import Image, ImageDraw, ImageFont
 
 import filmspec as FS
 
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "world"))
+import layout as L  # noqa: E402  (exposure and look belong to the light)
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
 if not os.path.isdir(FONTS): FONTS = os.path.join(HERE, "..", "..", "..", "render", "fonts")
@@ -32,18 +35,13 @@ _cpu = {}
 
 # ------------------------------------------------------------------------------------------------- pictures
 def exr(path):
-    """Render -> rgb (float32), dyn (coverage of moving things or None), z (depth or None), bid (body number x coverage or None)."""
+    """Render -> scene-linear rgb (float32)."""
+    if not os.path.exists(path): raise FileNotFoundError(path)
     with OpenEXR.File(path, separate_channels=True) as f:
-        rgb, o = [None] * 3, {}
-        for part in f.parts:
-            for n, c in part.channels.items():
-                if n.endswith(("Combined.R", "Combined.G", "Combined.B")) or n in "RGB": rgb["RGB".index(n[-1])] = c.pixels
-                for a in ("dyn", "bid", "Depth"):
-                    if f".{a}." in n or n.startswith(a): o[a] = np.nan_to_num(np.asarray(c.pixels, np.float32), nan=1e4 if a == "Depth" else 0)
-    return np.stack(rgb, -1).astype(np.float32), o.get("dyn"), np.minimum(o["Depth"], 1e4) if "Depth" in o else None, o.get("bid")
+        c = f.parts[0].channels; return np.stack([c[next(n for n in c if n.split(".")[-1] == x)].pixels for x in "RGB"], -1).astype(np.float32)
 
 
-def agx(rgb, look="AgX - Medium High Contrast", exposure=0.0):
+def agx(rgb, look=L.LOOK, exposure=0.0):
     """Scene-linear Rec.709 -> display sRGB through Blender's own AgX (the config file that ships with it)."""
     import PyOpenColorIO as O
     if look not in _cpu:
@@ -66,111 +64,18 @@ def grain(im, k, amount=.010):
     l = im.mean(-1, keepdims=True); return im + amount * (.35 + 2.6 * l * (1 - l)) * (n[..., None] + .35 * c)
 
 
-def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look="AgX - Medium High Contrast", film=True):
-    im = lens_effects(rgb) if film else rgb
-    im = agx(np.maximum(im, 0), look, exposure)
+def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True):
+    """exposure: stops on top of the light of the world (layout.EXPOSURE)."""
+    im = np.maximum(rgb, 0) * 2.0 ** (L.EXPOSURE + exposure); im = agx(lens_effects(im) if film else im, look)
     if (im.shape[1], im.shape[0]) != tuple(size):
         im = cv2.resize(im, size, interpolation=cv2.INTER_CUBIC if im.shape[1] < size[0] else cv2.INTER_AREA)
         im = im + .45 * (im - cv2.GaussianBlur(im, (0, 0), 1.1 * size[0] / 1920 + .2))
     return np.clip(grain(im, k) if film else im, 0, 1)
 
 
-# ------------------------------------------------------------------------------------------------- locked cameras: plate + moving part
-def unplate(P, J, F, cams, w, h):
-    """The plate (equirectangular window) seen by the camera, averaged over the shutter: cams = several cameras in the open time."""
-    H, W = P.shape[:2]; y, x = np.mgrid[0:h, 0:w].astype(np.float32); out = 0
-    for c in cams:
-        f = c["lens"] / 36 * w; d = np.stack([(x + .5 - w / 2) / f, -(y + .5 - h / 2) / f, -np.ones_like(x)], -1) @ c["R"].T.astype(np.float32)
-        lon = (np.arctan2(d[..., 1], d[..., 0]) - J["yaw"] + math.pi) % (2 * math.pi) - math.pi; lat = np.arctan2(d[..., 2], np.hypot(d[..., 0], d[..., 1]))
-        u = (J["lon"][1] - lon) / (J["lon"][1] - J["lon"][0]) * W - .5; v = (J["lat"][1] - lat) / (J["lat"][1] - J["lat"][0]) * H - .5
-        out = out + cv2.remap(P, u.astype(np.float32), v.astype(np.float32), cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
-    return np.maximum(out / len(cams), 0)
-
-
-def lay_over(bg, rgb, dyn, valid, soft=20):
-    """Put the rendered rectangles over the plate. Moving things and what is close to them are taken as rendered; further out only
-    the change of light (shadow, bounce) is, smoothed and with small differences ignored, so that the ground keeps the plate's
-    clean texture. valid: where there is a render."""
-    e = .02; lum = lambda i: i @ np.array([.2126, .7152, .0722], np.float32); bl = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    k = np.clip(cv2.dilate(dyn, np.ones((3, 3), np.uint8)), 0, 1); w = (1 - np.clip(k * 1.5, 0, 1)) * valid + 1e-4
-    r = np.log((lum(rgb) + e) / (lum(bg) + e)) * valid; s1, s2 = bl(r * w, 1.3) / bl(w, 1.3), bl(r * w, 5) / bl(w, 5)
-    edge = np.clip(np.abs(s1 - s2) * 6, 0, 1); s = s1 * edge + s2 * (1 - edge); s = np.sign(s) * np.maximum(np.abs(s) - .015, 0) * (1 + .015 / (np.abs(s) + .015))
-    c = np.stack([bl(np.log((rgb[..., i] + e) / (bg[..., i] + e)) * w, 6) / bl(w, 6) for i in range(3)], -1); c = c - c.mean(-1, keepdims=True); c *= np.clip(np.abs(s) * 5, 0, 1)[..., None]
-    # close to the moving thing the render itself: contact shadows and reflected colour keep their full depth
-    n = cv2.distanceTransform((k < .5).astype(np.uint8), cv2.DIST_L2, 5) / bg.shape[1]; n = np.maximum(k, np.clip(1 - (n - .012) / .03, 0, 1)); n = n * n * (3 - 2 * n)
-    base = bg * np.exp(np.clip(s[..., None] + c, -4, 1.5)); im = base + (rgb - base) * n[..., None]
-    f = cv2.distanceTransform(np.pad((valid > 0).astype(np.uint8), 1, mode="edge"), cv2.DIST_L2, 5)[1:-1, 1:-1]            # soft towards rectangle sides inside the picture
-    f = np.maximum(np.clip(f / soft, 0, 1), k)[..., None] * valid[..., None]; return bg * (1 - f) + im * f
-
-
-# ------------------------------------------------------------------------------------------------- the same place of the same thing in several frames
-_near = {}
-
-
-def raw(F, s, j, d):
-    """All rectangles of a frame on one canvas: rgb, dyn, z, bid, boxes; pixels outside have z = 0. None if it is not rendered."""
-    key = d, j
-    if key not in _near:
-        p = f"{d}/f{j:04d}"; _near[key] = None
-        if 0 <= j < s["n"] and os.path.exists(p + ".json"):
-            J = json.load(open(p + ".json")); C = [np.zeros((J["h"], J["w"], 3), np.float32), *[np.zeros((J["h"], J["w"]), np.float32) for _ in range(3)]]
-            for i, (x0, y0, x1, y1) in enumerate(J["boxes"]):
-                for c, a in zip(C, exr(f"{p}_r{i}.exr")):
-                    if a is not None: c[y0:y1, x0:x1] = a
-            _near[key] = (*C, J["boxes"])
-    return _near[key]
-
-
-def stabilise(F, s, k, d, reach=3):
-    """A frame averaged with its neighbours along the true motion. Every pixel's place in the world follows from its depth and the
-    known camera; the same place of the same rigid body (recorded pose), or of the standing world, is looked up in the frames
-    before and after. That divides the sampling noise by up to sqrt(2 reach + 1) and stops the crawling of the denoiser. People are
-    left alone. Colours are held within the range of the pixel's own neighbourhood, so shadows and reflections do not trail."""
-    for q in [q for q in _near if q[0] != d or abs(q[1] - k) > reach + 1]: del _near[q]
-    A = raw(F, s, k, d)
-    if A is None: raise FileNotFoundError(f"{d}/f{k:04d}.json")
-    im, dyn, z, bid, boxes = A; h, w = z.shape; lg = lambda a: np.log(np.maximum(a, 0) + .02)
-    if not z.any(): return im, dyn, boxes
-    y, x = np.mgrid[0:h, 0:w].astype(np.float32); L = lg(im); r = FS.shot_rec(s); names = [*r["B"], *r["D"]]
-
-    def ray(c): return c["lens"] / 36 * w, c["R"].astype(np.float32), np.asarray(c["pos"], np.float32)
-
-    def body(n, j):
-        p, q = FS.pose(r["B"][n] if n in r["B"] else r["D"][n], r["hz"], float(FS.rec_time(F, s, j))); a, b, c, e = q
-        return np.array([[1 - 2 * (c * c + e * e), 2 * (b * c - a * e), 2 * (b * e + a * c)], [2 * (b * c + a * e), 1 - 2 * (b * b + e * e), 2 * (c * e - a * b)], [2 * (b * e - a * c), 2 * (c * e + a * b), 1 - 2 * (b * b + c * c)]], np.float32), p.astype(np.float32)
-
-    def number(dy, bi):
-        """0 standing world, n body number (edges between bodies: the lowest number beside them), -1 outlines and things that bend."""
-        n = np.zeros(dy.shape, np.float32); v = bi / np.maximum(dy, 1e-3); m = (dy > .97) & (v > .5) & (np.abs(v - np.rint(v)) < .02); n[m] = np.rint(v[m]); mv = dy > .02
-        near = cv2.erode(np.where(m, n, 99).astype(np.float32), np.ones((3, 3), np.uint8)); return np.where(mv & ~m, np.where((near < 99) & (dy > .97), near, -1), n).astype(np.int16), mv & ~m
-    f, R, o = ray(FS.camera(F, s, k)); X = np.stack([(x + .5 - w / 2) / f * z, -(y + .5 - h / 2) / f * z, -z], -1) @ R.T + o; N, E = number(dyn, bid)
-    m = cv2.blur(L, (5, 5)); sd = np.sqrt(np.maximum(cv2.blur(L * L, (5, 5)) - m * m, 0)) * 1.5 + .05; acc, wt = L.copy(), np.ones((h, w), np.float32); ids = [int(i) for i in np.unique(N) if i > 0]; at = {i: np.nonzero(N == i) for i in ids}; now = {i: body(names[i - 1], k) for i in ids}
-    for j in range(k - reach, k + reach + 1):
-        B = raw(F, s, j, d) if j != k else None
-        if B is None: continue
-        ij, dj, zj, bj, _ = B; g, Rj, oj = ray(FS.camera(F, s, j)); Y = X.copy()
-        for i in ids: (Ra, pa), (Rb, pb) = now[i], body(names[i - 1], j); Y[at[i]] = (X[at[i]] - pa) @ Ra @ Rb.T + pb
-        p = (Y - oj) @ Rj; q = np.maximum(-p[..., 2], .05); u = (p[..., 0] / q * g + w / 2 - .5).astype(np.float32); v = (-p[..., 1] / q * g + h / 2 - .5).astype(np.float32)
-        t = lambda a, i=cv2.INTER_NEAREST: cv2.remap(a, u, v, i, borderMode=cv2.BORDER_REPLICATE)
-        Nj, Ej = number(dj, bj); e = (N >= 0) & (z > 0) & (t(Nj) == N) & (E | (np.abs(t(zj) - q) < .02 * q + .015)) & (u > 0) & (u < w - 1) & (v > 0) & (v < h - 1); e = cv2.GaussianBlur(e.astype(np.float32), (0, 0), .8) * e
-        c = np.clip(t(lg(ij), cv2.INTER_LANCZOS4), m - sd, m + sd); acc += c * e[..., None]; wt += e
-    return np.maximum(np.exp(acc / wt[..., None]) - .02, 0).astype(np.float32), dyn, boxes
-
-
-_plates = {}
-
-
 def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
-    d = os.path.join(FS.OUT, "raw", qn, s["id"]); p = f"{d}/plate.exr"; im, dyn, boxes = stabilise(F, s, k, d)
-    if not FS.is_static(s) or s.get("full") or not os.path.exists(p): return im
-    if p not in _plates: _plates.clear(); _plates[p] = (exr(p)[0], json.load(open(p[:-4] + ".json")))
-    P, PJ = _plates[p]; h, w = dyn.shape
-    sh = s["camera"].get("shutter", .3); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
-    n = int(np.clip(math.ceil(move / 1.5), 1, 15)); bg = unplate(P, PJ, F, [FS.camera(F, s, k + sh * ((i + .5) / n - .5)) for i in range(n)], w, h)
-    valid = np.zeros((h, w), np.float32)
-    for x0, y0, x1, y1 in boxes: valid[y0:y1, x0:x1] = 1
-    return lay_over(bg, im, dyn, valid)
+    return exr(os.path.join(FS.OUT, "raw", qn, s["id"], f"f{k:04d}.exr"))
 
 
 # ------------------------------------------------------------------------------------------------- titles and telemetry
@@ -240,7 +145,7 @@ def _robot():
 
 
 def compose(F, s, k, qn, with_hud=True):
-    im = grade(linear(F, s, k, qn), s["start"] + k, (F["width"], F["height"]), s.get("exposure", F.get("exposure", 0.0)), F.get("look", "AgX - Medium High Contrast"))
+    im = grade(linear(F, s, k, qn), s["start"] + k, (F["width"], F["height"]), s.get("exposure", 0.0))
     im = (im * 255 + .5).astype(np.uint8)
     f = min(1.0, k / (F["fps"] * s["fade_in"])) if s.get("fade_in") else 1.0; f *= min(1.0, (s["n"] - 1 - k) / (F["fps"] * s["fade_out"])) if s.get("fade_out") else 1.0
     if f < 1: im = (im * f).astype(np.uint8)
@@ -273,7 +178,7 @@ def film(qn, out, ids="", crf=16, jobs=int(os.environ.get("JOBS", 4))):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "view":
-        im = exr(a[1])[0]; o = a[2] if len(a) > 2 else a[1][:-4] + ".jpg"; Image.fromarray((grade(im, 0, (im.shape[1], im.shape[0]), float(os.environ.get("EV", 0))) * 255).astype(np.uint8)).save(o, quality=93); print(o, im.shape)
+        im = exr(a[1]); o = a[2] if len(a) > 2 else a[1][:-4] + ".jpg"; Image.fromarray((grade(im, 0, (im.shape[1], im.shape[0]), float(os.environ.get("EV", 0))) * 255).astype(np.uint8)).save(o, quality=93); print(o, im.shape)
     elif a[0] == "frame":
         F = FS.film(); s = FS.shot(F, a[1]); o = os.path.join(FS.OUT, f"{a[1]}_{int(a[2]):04d}.jpg"); Image.fromarray(compose(F, s, int(a[2]), a[3] if len(a) > 3 else "final")).save(o, quality=94); print(o)
     else: film(a[1] if len(a) > 1 else "final", a[2] if len(a) > 2 else os.path.join(FS.OUT, "film.mp4"), a[3] if len(a) > 3 else "")

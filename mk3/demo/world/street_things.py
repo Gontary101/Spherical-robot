@@ -101,7 +101,6 @@ plain("crumb", (0.38, 0.20, 0.075), 0.85, noise=0.25, scale=300)
 plain("napkin", (0.74, 0.72, 0.67), 0.95, noise=0.03, scale=60, bump=0.0004, bscale=900)
 plain("sachet", (0.70, 0.67, 0.60), 0.45, noise=0.05, scale=90)
 plain("sachet_brown", (0.30, 0.17, 0.075), 0.50, noise=0.05, scale=90)
-bl.pane("tumbler", (0.95, 0.975, 0.97))
 
 
 def _water(m):
@@ -115,17 +114,20 @@ MATS["water"] = _water
 def leftovers(M):
     """Things of a table somebody has just left: napkin, torn sugar sachets, glass with a rest of water, menu, crumbs. Unit meshes."""
     r = np.random.default_rng(213)
-    b = MB(213)                                              # paper napkin, crushed and let go
-    n = 34
-    i, j = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, n), indexing="ij")
-    z = np.zeros_like(i)
-    for _ in range(9):                                       # creases: folded planes
-        a, o = r.uniform(0, math.pi), r.uniform(-0.6, 0.6)
-        z += r.uniform(0.004, 0.012) * np.abs(((i * math.cos(a) + j * math.sin(a) - o) * r.uniform(1.0, 2.2)) % 1.0 - 0.5) * 2
-    z *= 0.35 + 0.65 * np.exp(-(i ** 2 + j ** 2) * 1.6)
-    k = 0.052 * (1 - 0.12 * np.sin(3 * i + 1) * np.cos(2 * j))
-    G = np.stack([i * k + 0.004 * np.sin(7 * j), j * k + 0.005 * np.sin(6 * i + 1), z - z.min()], -1)
-    b.sheet(G, "napkin")
+    b = MB(213)                                              # paper napkin: still folded in four, wiped with, pushed together and let go
+    i, j = np.meshgrid(np.linspace(-1, 1, 45), np.linspace(-1, 1, 45), indexing="ij")
+    f = r.uniform(0, 6.28, 8)
+    base = np.zeros_like(i)
+    for q, (a, o, k) in enumerate(((0.5, -0.25, 0.0060), (2.0, 0.30, 0.0045), (1.1, 0.45, 0.0035), (2.8, -0.5, 0.0030), (0.1, 0.05, 0.0025))):          # ridges where it was squeezed
+        t = i * math.cos(a) + j * math.sin(a) - o + 0.05 * np.sin(3 * (j * math.cos(a) - i * math.sin(a)) + f[q])
+        base += k * np.maximum(0, 1 - np.abs(t) / 0.22) ** 1.3 * (0.6 + 0.4 * np.sin(2.2 * (j * math.cos(a) - i * math.sin(a)) + f[q]))
+    for q in range(4):
+        k = 0.054 - 0.0012 * q
+        w = 0.05 * (q - 1.5)
+        x, y = i * k, j * k
+        lift = 0.0006 + 0.0011 * q + base * (1 + 0.05 * q)
+        lift = lift + (q + 1) / 4 * (0.012 * np.clip((i + j) / 2 - 0.35, 0, 1) ** 1.3 + 0.006 * np.clip((-i + j) / 2 - 0.5, 0, 1)) + 0.0003 * np.sin(9 * i + f[5]) * np.sin(8 * j + q)
+        b.sheet(np.stack([x * math.cos(w) - y * math.sin(w), x * math.sin(w) + y * math.cos(w), lift], -1), "napkin")
     M["napkin"] = b.mesh("unit_napkin")
     for q in range(2):
         b = MB(214 + q)                                      # sugar sachet, corner torn off, a little sugar beside it

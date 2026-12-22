@@ -249,7 +249,7 @@ def bake(F):
 if __name__ == "__main__":
     F = film(); bake(F)
     for s in F["shots"]:
-        print(f"{s['id']:12s} {s['start']:5d} +{s['n']:4d}  {s['rec']:14s} {s['scene']:7s} {'plate' if is_static(s) else 'full '}  {s.get('title', '')}")
+        print(f"{s['id']:12s} {s['start']:5d} +{s['n']:4d}  {s['rec']:14s} {s['scene']:7s} {'locked' if is_static(s) else 'moving'}  {s.get('title', '')}")
     for i, w in F["missing"].items():
         print(f"{i:12s} left out: {w}")
     print(F["total"], "frames,", round(F["total"] / F["fps"], 1), "s")

@@ -2,12 +2,12 @@
 Photoreal renderer of the demo film: Blender Cycles plays the recordings of the physics simulation. Nothing here moves the
 robot, the clutter or the people's paths: every pose comes from a recording (demo/record.py).
 
-    $BPY blender_film.py -- worker <shot,shot|all> [--threads 2] [--quality q] [--frames a:b:step]   render missing frames (render.py calls this)
+    $BPY blender_film.py -- worker <shot,shot|all> [--threads 2] [--quality q] [--frames a:b:step] [--seconds n]   render missing frames (render.py calls this)
     $BPY blender_film.py -- still  <shot> <frame> [--scale .5] [--samples 48]                         one full frame -> out/still_<shot>_<frame>.exr
     $BPY blender_film.py -- save   <shot> [frame]                                                     out/<shot>.blend, to look around in Blender
 
 Scene: world/out/campus.blend (collections `campus` and `studio`), else a simple stand-in from campus.geoms(). Robot: mk3/out/robot.glb.
-Output per shot in out/raw/<shot>/: f####[_r#].exr (scene-linear RGB, `dyn` coverage) + f####.json, plate.exr for locked cameras.
+Output per shot in out/raw/<quality>/<shot>/: f####.exr (scene-linear RGB) + f####.json. FILM_DEVICE=GPU renders on the graphics card.
 """
 import hashlib
 import json
@@ -32,15 +32,11 @@ import touch  # noqa: E402
 CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
 FPY = os.environ.get("FPY", "/tmp/claude-0/s/525340786753/scratchpad/film/pyenv/bin/python")
-DIET = True                                                      # small textures for what is far, nothing out of sight
-COMPACT = os.environ.get("COMPACT", "0") == "1"                    # smaller ray tracing trees: 0.1 GB less, 14 % slower
+DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the processor: small textures for what is far, nothing out of sight
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
-# w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
-Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=48, full=dict(w=1280, h=720, spp=6, hero=20)),
-         medium=dict(w=1280, h=720, spp=10, noise=.04, plate_spp=32, full=dict(w=1120, h=630, spp=5, hero=16)),
-         draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=6, hero=14)),
-         best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40, hero=64)))
+# every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. draft: for a look on the processor
+Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.015), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -169,18 +165,7 @@ def choose_scene(which):
         b = w.node_tree.nodes.get("Background"); b.inputs[0].default_value = (.75, .8, .85, 1); b.inputs[1].default_value = .12
 
 
-def sun_direction():
-    """Unit vector towards the light, for the shadow bounds."""
-    for o in bpy.context.scene.objects:
-        if o.type == "LIGHT" and o.data.type == "SUN" and not o.hide_render: return np.array((o.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized())
-    try:
-        import layout as L
-        e, a = math.radians(L.SUN["el"]), math.radians(L.SUN["az"]); return np.array([math.cos(e) * math.cos(a), math.cos(e) * math.sin(a), math.sin(e)])
-    except Exception:
-        return np.array([-.4, -.5, .75])
 
-
-# ------------------------------------------------------------------------------------------------- robot, clutter, people
 class Actors:
     """Everything that moves in a shot. `dynamic` lists the objects a locked-camera plate must not contain."""
 
@@ -317,7 +302,7 @@ class Overlays:
         old = self.ob.pop(name, None)
         if old: me = old.data; bpy.data.objects.remove(old); getattr(bpy.data, "pointclouds" if me.id_type == "POINTCLOUD" else "meshes").remove(me)
         self.key[name] = val; ob = make(val) if val is not None else None
-        if ob: self.ob[name] = ob; ob.visible_shadow = False; ob["dyn"] = 1; tag_dynamic(ob)
+        if ob: self.ob[name] = ob; ob.visible_shadow = False
 
     def update(self, k):
         t = float(FS.rec_time(self.F, self.s, k)); i = t * self.r["hz"]; ov = self.s["overlays"]
@@ -351,15 +336,6 @@ class Overlays:
 
 
 # ------------------------------------------------------------------------------------------------- render set-up
-def tag_dynamic(ob):
-    """Materials of moving things write their pixel coverage to the `dyn` pass (used to lay them over the plate)."""
-    for sl in ob.material_slots if ob.type != "POINTCLOUD" else [type("S", (), dict(material=m)) for m in ob.data.materials]:
-        m = sl.material
-        if m is None or m.get("dyn"): continue
-        m["dyn"] = 1; N = m.node_tree.nodes; a = N.new("ShaderNodeOutputAOV"); a.aov_name = "dyn"; a.inputs["Value"].default_value = 1.0
-        a = N.new("ShaderNodeOutputAOV"); a.aov_name = "bid"; i = N.new("ShaderNodeObjectInfo"); m.node_tree.links.new(i.outputs["Object Index"], a.inputs["Value"])
-
-
 def gpu():
     """FILM_DEVICE=GPU: OptiX, else CUDA; stops when there is neither (never silently on the processor). Default: processor."""
     if os.environ.get("FILM_DEVICE", "CPU") != "GPU": return "CPU"
@@ -376,19 +352,15 @@ def gpu():
 def setup(q, threads):
     S = bpy.context.scene; S.render.engine = "CYCLES"; c = S.cycles; c.device = gpu(); S.render.threads_mode = "FIXED"; S.render.threads = threads
     S.render.use_persistent_data = True; S.render.film_transparent = False
-    c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = 5; c.use_light_tree = sum(o.type == "LIGHT" for o in S.objects) > 12; c.sampling_pattern = "AUTOMATIC"
-    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 6, 2, 3, 6, 16, 0
-    c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
-    c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2
-    c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "FAST"; c.denoising_quality = "BALANCED"
-    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = False; c.debug_use_compact_bvh = COMPACT; c.tile_size = 4096; c.use_auto_tile = False
-    S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"; S.render.motion_blur_shutter = .5
-    for ob in S.objects:                                            # deformation blur with one step; static things need none
+    c.samples = q["spp"]; c.use_adaptive_sampling = True; c.adaptive_threshold = q["noise"]; c.adaptive_min_samples = min(32, q["spp"]); c.use_light_tree = True; c.sampling_pattern = "AUTOMATIC"
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces, c.transmission_bounces, c.transparent_max_bounces, c.volume_bounces = 8, 4, 4, 8, 16, 0
+    c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 8, .5, False, False; c.use_fast_gi = False
+    c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "ACCURATE"; c.denoising_quality = "HIGH"; c.denoising_use_gpu = c.device == "GPU"
+    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.5; c.use_animated_seed = False; c.tile_size = 4096; c.use_auto_tile = False
+    S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"
+    for ob in S.objects:                                            # static things need no motion data
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
-    vl = S.view_layers[0]; vl.use_pass_z = True
-    for n in ("dyn", "bid"):                                    # coverage of moving things, number of their rigid body
-        if n not in [a.name for a in vl.aovs]: a = vl.aovs.add(); a.name, a.type = n, "VALUE"
-    im = S.render.image_settings; im.media_type = "MULTI_LAYER_IMAGE"; im.file_format = "OPEN_EXR_MULTILAYER"; im.color_depth = "16"; im.exr_codec = "ZIP"
+    im = S.render.image_settings; im.media_type = "IMAGE"; im.file_format = "OPEN_EXR"; im.color_mode = "RGB"; im.color_depth = "16"; im.exr_codec = "DWAA"
     S.render.use_compositing = False; S.render.use_sequencer = False; S.render.resolution_percentage = 100
     S.render.resolution_x, S.render.resolution_y = q["w"], q["h"]
     if S.camera is None or S.camera.name != "film_cam":
@@ -399,7 +371,7 @@ def setup(q, threads):
 def key_camera(F, s, S):
     co = S.camera; cam = co.data; cam.sensor_width = 36; cam.clip_start, cam.clip_end = .02, 500; k = np.arange(-2, 2 * s["n"] + 3) / 2
     C = [FS.camera(F, s, x) for x in k]; key_pose(co, k, np.array([c["pos"] for c in C]), np.array([Matrix(c["R"].tolist()).to_quaternion()[:] for c in C])); cam.dof.use_dof = True; cam.dof.aperture_blades = 7; cam.dof.aperture_rotation = .3
-    S.render.motion_blur_shutter = s["camera"].get("shutter", .3)
+    S.render.motion_blur_shutter = s["camera"].get("shutter", .5)
     return C
 
 
@@ -407,112 +379,8 @@ def lens(F, s, S, k):
     c = FS.camera(F, s, k); d = S.camera.data; d.lens, d.dof.focus_distance, d.dof.aperture_fstop = c["lens"], c["focus"], c["fstop"]; return c
 
 
-# ------------------------------------------------------------------------------------------------- which part of a frame moves
-class Bounds:
-    """Rectangles of the picture that hold moving things, their shadows and contact shadows."""
-
-    def __init__(self, F, S, act):
-        self.F, self.S, self.act, self.sun = F, S, act, sun_direction(); self.v = {}
-        self.dyn = set(act.dynamic)
-
-    def sample(self, dg, o):
-        """A few dozen world points on the hull of an object: corners of its bounding box and scattered vertices."""
-        e = o.evaluated_get(dg); M = np.array(e.matrix_world)
-        if len(o.data.vertices) > 400 and any(m.type == "ARMATURE" for m in o.modifiers):
-            me = e.data; co = np.empty(3 * len(me.vertices), np.float32); me.vertices.foreach_get("co", co); p = co.reshape(-1, 3)[::max(1, len(me.vertices) // 160)]
-        else: p = np.array([c[:] for c in o.bound_box])
-        return p @ M[:3, :3].T + M[:3, 3]
-
-    def boxes(self, k, q, cam, rmax=3, pad=16):
-        S = self.S; dg = bpy.context.evaluated_depsgraph_get(); g = {}; w, h = q["w"], q["h"]; sc = w / self.F["width"]
-        for o in self.act.dynamic:
-            root = o.parent.name if o.parent and o.parent.type == "ARMATURE" else "robot" if o.name in self.act.parts else o.name
-            g.setdefault(root, []).append(self.sample(dg, o))
-        rects, shade = [], []
-
-        def box(A, need=0.0, pad=pad):
-            """Rectangle around points; what passes behind the camera is taken to leave the picture at the bottom."""
-            px, z = FS.project(cam, self.F, A); px = px * sc; f = z > .15
-            if not f.any(): return None
-            behind = need and (~f).mean() > need; px = px[f]; a, b = np.floor(px.min(0)).astype(int) - pad, np.ceil(px.max(0)).astype(int) + pad
-            if behind: a[:], b[:] = 0, (w, h)
-            elif (~f).any(): b[1] = h
-            a, b = np.clip(a, 0, (w, h)), np.clip(b, 0, (w, h)); return [*a, *b] if (b - a).min() > 2 else None
-        for n, P in g.items():
-            P = np.concatenate(P); hits = []
-            for p in P[::max(1, len(P) // 120)]:                      # shadow: follow the light from the object to what it hits
-                x = Vector(p)
-                for _ in range(12):
-                    ok, x, _n, _i, hit, _m = S.ray_cast(dg, x - Vector(self.sun) * .004, Vector(-self.sun), distance=12)
-                    if not ok: break
-                    if hit.original not in self.dyn: hits.append(x[:]); break
-            lo = P[P[:, 2] < P[:, 2].min() + .25]; ring = np.concatenate([lo + d for d in ([.10, 0, -.02], [-.10, 0, -.02], [0, .10, -.02], [0, -.10, -.02])])
-            r = box(np.concatenate([P, ring]), need=.02, pad=8); r and rects.append(r)
-            wide = np.concatenate([lo + d for d in ([.3, 0, -.03], [-.3, 0, -.03], [0, .3, -.03], [0, -.3, -.03])] + ([np.array(hits)] if hits else [])); r = box(wide); r and shade.append(r)
-        for n, o in self.ov():
-            r = box(np.array([v.co[:] for v in o.data.vertices])) if o.type == "MESH" and len(o.data.vertices) else [0, 0, w, h]; r and rects.append(r)
-
-        def join(R, limit, spp):
-            area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); fixed = .65 / spp * w * h                             # a separate render costs as much as 0.65 samples per pixel of the whole picture (measured)
-            while len(R) > 1:                                     # join while it saves work
-                best = None
-                for i in range(len(R)):
-                    for j in range(i):
-                        u = [min(R[i][0], R[j][0]), min(R[i][1], R[j][1]), max(R[i][2], R[j][2]), max(R[i][3], R[j][3])]; c = area(u) - area(R[i]) - area(R[j]) - fixed
-                        if best is None or c < best[0]: best = (c, i, j, u)
-                if best[0] > 0 and len(R) <= limit: break
-                _, i, j, u = best; R = [r for k_, r in enumerate(R) if k_ not in (i, j)] + [u]
-            return R
-        few = max(3, round(.3 * q["spp"])); rects = join(rects, rmax, q["spp"]); shade = [r for r in join(shade, 2, few) if not any(q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in rects)]
-        return [(r, few) for r in shade] + [(r, q["spp"]) for r in rects]      # shadows need few samples: only their ratio to the plate counts
-
-    def ov(self):
-        return list(self.act.overlays.ob.items()) if getattr(self.act, "overlays", None) else []
-
-
-def render(path, border=None, q=None):
-    S = bpy.context.scene; w, h = S.render.resolution_x, S.render.resolution_y; S.render.use_border = S.render.use_crop_to_border = border is not None
-    if border: S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = (border[0] + .1) / w, (border[2] + .1) / w, (h - border[3] + .1) / h, (h - border[1] + .1) / h
-    S.render.filepath = path[:-4] + ".tmp.exr"; bpy.ops.render.render(write_still=True); os.replace(S.render.filepath, path)
-
-
-def hero(F, act, cam, q, pad=10):
-    """Moving camera: the robot again with more samples, in its own rectangle."""
-    if not q.get("hero") or act.s.get("explode") is not None: return []
-    dg = bpy.context.evaluated_depsgraph_get(); P = []
-    for o in act.parts.values(): e = o.evaluated_get(dg); P += [(e.matrix_world @ Vector(c))[:] for c in e.bound_box]
-    px, z = FS.project(cam, F, np.array(P)); px = px * q["w"] / F["width"]
-    if (z < .1).any(): return []
-    a, b = np.clip(np.floor(px.min(0)).astype(int) - pad, 0, (q["w"], q["h"])), np.clip(np.ceil(px.max(0)).astype(int) + pad, 0, (q["w"], q["h"]))
-    return [([*a, *b], q["hero"])] if (b - a).min() > 8 else []
-
-
-def plate(F, s, S, act, q, path):
-    """Background of a locked camera without the moving things, as an equirectangular window that holds every view of the shot."""
-    C = [FS.camera(F, s, k) for k in np.arange(-1, s["n"] + 1, .5)]; w, h = F["width"], F["height"]; D = []
-    for c in C:
-        x, y = [np.linspace(-1, 1, 13) * a * 18 / c["lens"] for a in (1.0, h / w)]
-        for a in x: D += [c["R"] @ np.array([a, y[0], -1]), c["R"] @ np.array([a, y[-1], -1])]
-        for a in y: D += [c["R"] @ np.array([x[0], a, -1]), c["R"] @ np.array([x[-1], a, -1])]
-    D = np.array(D); D /= np.linalg.norm(D, axis=1, keepdims=True); f0 = C[len(C) // 2]["R"][:, 2] * -1; yaw = math.atan2(f0[1], f0[0]); lon = (np.arctan2(D[:, 1], D[:, 0]) - yaw + math.pi) % (2 * math.pi) - math.pi; lat = np.arcsin(D[:, 2])
-    m = math.radians(.6); lo0, lo1, la0, la1 = lon.min() - m, lon.max() + m, lat.min() - m, lat.max() + m; dens = 1.15 * max(c["lens"] for c in C) / 36 * q["w"]
-    W, H = int(math.ceil((lo1 - lo0) * dens)), int(math.ceil((la1 - la0) * dens)); co, cam = S.camera, S.camera.data; ad = co.animation_data.action, co.animation_data.action_slot; co.animation_data.action = None
-    # Cycles' equirect: longitude grows to the left of the picture; camera looks along -z with y up, turned to the yaw
-    co.location = C[0]["pos"]; co.rotation_quaternion = Matrix(((math.sin(yaw), 0, -math.cos(yaw)), (-math.cos(yaw), 0, -math.sin(yaw)), (0, 1, 0))).to_quaternion()
-    cam.type = "PANO"; cam.panorama_type = "EQUIRECTANGULAR"; cam.longitude_min, cam.longitude_max, cam.latitude_min, cam.latitude_max = -lo1, -lo0, la0, la1
-    keep = S.render.resolution_x, S.render.resolution_y, S.cycles.samples, S.cycles.adaptive_threshold, S.render.use_motion_blur
-    S.render.resolution_x, S.render.resolution_y, S.cycles.samples, S.cycles.adaptive_threshold, S.render.use_motion_blur = W, H, q["plate_spp"], q["noise"] / 2, False
-    fo = [c["focus"] for c in C]; cam.dof.focus_distance = float(np.median(fo)); cam.dof.aperture_fstop = C[0]["fstop"]
-    hid = [o for o in act.dynamic if not o.hide_render]
-    for o in hid: o.hide_render = True
-    render(path)
-    for o in hid: o.hide_render = False
-    S.render.resolution_x, S.render.resolution_y, S.cycles.samples, S.cycles.adaptive_threshold, S.render.use_motion_blur = keep; cam.type = "PERSP"; co.animation_data.action, co.animation_data.action_slot = ad
-    json.dump(dict(yaw=yaw, lon=[lo0, lo1], lat=[la0, la1], size=[W, H], focus=cam.dof.focus_distance), open(path[:-4] + ".json", "w"))
-
-
-# ------------------------------------------------------------------------------------------------- shots
-_state = dict(scene=None)
+def render(path):
+    S = bpy.context.scene; S.render.filepath = path[:-4] + ".tmp.exr"; bpy.ops.render.render(write_still=True); os.replace(S.render.filepath, path)
 
 
 # ------------------------------------------------------------------------------------------------- only what the shot needs
@@ -573,51 +441,36 @@ def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
     choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
-    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers); tag_dynamic(o)      # rigid parts: only their pose moves
+    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 2; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # rigid parts: only their pose moves
     key_camera(F, s, S); act.goto(S, 0)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
     return S, act
 
 
-def claim(path):
-    """Lock a job against other workers; locks of dead processes are taken over."""
-    try:
-        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, str(os.getpid()).encode()); os.close(fd); return True
-    except FileExistsError:
-        try:
-            pid = int(open(path).read() or 0); os.kill(pid, 0); return False
-        except (ProcessLookupError, ValueError):
-            try: os.remove(path)
-            except FileNotFoundError: pass
-            return claim(path)
-        except (FileNotFoundError, PermissionError): return False
-
-
-def worker(F, ids, qn, threads, frames=None):
+def worker(F, ids, qn, threads, frames=None, seconds=0):
+    """Missing frames of the shots, one after the other; stops by itself after `seconds` (a rented machine gives out time in slices)."""
+    t0, last = time.time(), 0.0
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in (frames or range(s["n"])) if k < s["n"] and not os.path.exists(f"{d}/f{k:04d}.json")]
-        st = FS.is_static(s) and not s.get("full") and s["scene"] != "studio"
         if not todo: continue
-        q = Q[qn] if st else {**Q[qn], **Q[qn]["full"]}; now, f = FS.inputs(s), f"{d}/inputs.json"
-        if not os.path.exists(f): json.dump(now, open(f + f".{os.getpid()}", "w")); os.replace(f + f".{os.getpid()}", f)
-        elif json.load(open(f)) != now: print(f"inputs of {s['id']} changed during the render: {json.load(open(f))} -> {now}", flush=True); sys.exit(3)      # never mix two robots in one shot
-        S, act = load_shot(F, s, q, threads); B = Bounds(F, S, act) if st else None; p = f"{d}/plate.exr"
-        if st:
-            while not os.path.exists(p[:-4] + ".json"):
-                if claim(p + ".lock"):
-                    t = time.time(); c = time.process_time(); act.goto(S, 0); plate(F, s, S, act, q, p); os.remove(p + ".lock"); print(f"{s['id']} plate {time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s", flush=True)
-                else: time.sleep(3)
+        now, f = FS.inputs(s), f"{d}/inputs.json"
+        if not os.path.exists(f): json.dump(now, open(f, "w"))
+        elif json.load(open(f)) != now and "--keep" not in sys.argv: print(f"inputs of {s['id']} changed: {json.load(open(f))} -> {now}", flush=True); sys.exit(3)      # never mix two robots in one shot
+        S = None
         for k in todo:
-            f = f"{d}/f{k:04d}"
-            if os.path.exists(f + ".json") or not claim(f + ".lock"): continue
-            if os.path.exists(f + ".json"): os.remove(f + ".lock"); continue
-            t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; act.goto(S, k); cam = lens(F, s, S, k); S.cycles.seed = 0
-            work = B.boxes(k, q, cam) if st else [(None, q["spp"])] + hero(F, act, cam, q); boxes = [b for b, _ in work]
-            for i, (b, n) in enumerate(work): S.cycles.samples = n; render(f"{f}_r{i}.exr", b)
-            json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
-            print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {sum((b[2] - b[0]) * (b[3] - b[1]) / q['w'] / q['h'] * n if b else n for b, n in work):.1f} samples per pixel of the whole picture, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB", flush=True)
+            if seconds and time.time() - t0 + 1.3 * last > seconds: print("time is up", flush=True); return
+            t = time.time()
+            if S is None: S, act = load_shot(F, s, Q[qn], threads); print(f"{s['id']} loaded in {time.time() - t:.0f} s", flush=True); t = time.time()
+            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; render(f + ".exr"); last = time.time() - t
+            json.dump(dict(wall=round(last, 1), prepare=round(ready, 1)), open(f + ".json", "w")); print(f"{s['id']} {k} {last:.1f} s ({ready:.1f} s of it to set the scene), {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
+
+
+def card():
+    """Graphics memory in use (MB), 0 without a card."""
+    try: return int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout.split()[0])
+    except (OSError, IndexError, ValueError): return 0
 
 
 def opt(name, default):
@@ -628,10 +481,10 @@ def opt(name, default):
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; F = FS.film(); th = opt("threads", 2)
     if a[0] == "worker":
-        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, range(*[int(x) if x else None for x in fr.split(":")]) if fr else None)
+        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, range(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0))
     elif a[0] in ("still", "save"):
-        s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["best"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc))
-        S, act = load_shot(F, s, q, th); act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.samples = opt("samples", 64)
+        s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["final"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc), spp=opt("samples", 192))
+        S, act = load_shot(F, s, q, th); act.overlays.update(k); act.goto(S, k); lens(F, s, S, k)
         if a[0] == "save": p = os.path.join(FS.OUT, s["id"] + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=p); print("wrote", p); return
         t, c = time.time(), time.process_time(); p = os.path.join(FS.OUT, f"still_{s['id']}_{k:04d}.exr"); render(p); print("wrote", p, f"{time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB")
 

@@ -14,6 +14,7 @@ import heapq
 import json
 import math
 import os
+import re
 import sys
 
 import numpy as np
@@ -102,7 +103,12 @@ def solids():
           box("pallets1", 47.0, 48.2, -36.4, -35.6, Z_YARD, 1.1, mat="wood"), box("pallets2", 45.4, 46.6, -36.6, -35.8, Z_YARD, 0.65, mat="wood"),
           box("van", 52.0, 57.4, -21.0, -19.0, Z_YARD + 0.25, 2.5, mat="carpaint")]
     # passage: building site that leaves 1.2 m; a cable bridge of 45 mm
-    B += [box("site_fence", 17.0, 23.0, -25.3, -25.2, 0.05, 1.2, mat="orange"), box("cable_bridge", 25.6, 26.2, PASS["y0"], PASS["y1"], 0.05, 0.115, "ground", "rubber")]
+    _floor = h + (Z_YARD - h) * (25.9 - PASS["x0"]) / (PASS["x1"] - PASS["x0"])
+    B += [box("site_fence", 17.0, 23.0, -25.3, -25.2, 0.05, 1.2, mat="orange"), box("cable_bridge", 25.75, 26.05, PASS["y0"], PASS["y1"], 0.02, _floor + 0.045, "ground", "rubber")]
+    for n, x, s in (("cable_bridge_w", 25.75, 1), ("cable_bridge_e", 26.05, -1)):                                 # its sloping flanks, 0.15 m each
+        a = math.atan2(0.045, 0.15)
+        B.append(dict(name=n, type="box", kind="ground", mat="rubber", pitch=-s * a, size=[0.15 / math.cos(a) / 2, (PASS["y1"] - PASS["y0"]) / 2, 0.02],
+                      pos=[x - s * (0.075 - 0.02 * math.sin(a)), (PASS["y0"] + PASS["y1"]) / 2, _floor + 0.0225 - 0.02 * math.cos(a)]))
     # lane: market stalls
     B += [box("stall1", 12.0, 14.2, 26.0, 27.15, 0.1, 0.95, mat="wood"), box("stall2", 17.0, 19.2, 24.05, 25.1, 0.2, 1.05, mat="wood"),
           box("stall3", 23.0, 25.2, 26.1, 27.15, 0.3, 1.15, mat="wood")]
@@ -119,10 +125,29 @@ def solids():
           box("fence_e", 61.8, 62.0, -48.0, 30.0, 0, 1.9, mat="steel"), box("fence_n", 30.0, 62.0, 29.8, 30.0, 0, 1.9, mat="steel"),
           box("garden_wall1", 30.0, 30.24, 2.75, LANE["y0"], 0, 2.6, mat="brick"), box("garden_wall2", 30.0, 30.24, -12.0, L.LOBBY["y0"] - 0.15, 0, 2.6, mat="brick"),
           box("garden_wall3", 30.0, 30.24, LANE["y1"], 30.0, 0, 2.6, mat="brick")]
-    # street: cars parked on both sides, zebra crossing with lowered kerbs
+    # zebra crossing: pavements sunk to 30 mm at the kerb over 0.8 m, the gutter filled up to the level of the street
+    ya, yb = ZEBRA["y"] - ZEBRA["w"] / 2, ZEBRA["y"] + ZEBRA["w"] / 2
+    a, n, t = math.atan2(h - ZEBRA["drop"], 0.8), math.hypot(h - ZEBRA["drop"], 0.8), 0.3
+    for m, x, s in (("zebra_e", L.X_KERB, 1), ("zebra_w", L.X_OPP, -1)):
+        B.append(dict(name=m, type="box", kind="ground", mat="granite", pitch=-s * a, size=[n / 2, ZEBRA["w"] / 2, t / 2],
+                      pos=[x + s * (0.4 + t / 2 * math.sin(a)), ZEBRA["y"], (h + ZEBRA["drop"]) / 2 - t / 2 * math.cos(a)]))
+    B.append(box("zebra_gutter", L.GUT_X, L.X_KERB, ya, yb, -0.3, 0.0, "ground", "granite"))
+    # street: cars parked on both sides
     for i, (x, y) in enumerate(((1.75, -34.0), (1.75, 21.0), (1.75, 34.0), (-3.1, -30.0), (-3.1, 12.0), (-3.1, 27.0))):
         B.append(box(f"parked{i}", x - 0.9, x + 0.9, y - 2.15, y + 2.15, 0.18, 1.45, mat="carpaint"))
     return B
+
+
+def cuts():
+    """Where the ways of the quarter go through solids of the square (campus.geoms()): what lies inside the box is taken away from every solid
+    whose name matches. The lift of the film's lobby gives way to the back door: same place, same planes."""
+    ya, yb = ZEBRA["y"] - ZEBRA["w"] / 2, ZEBRA["y"] + ZEBRA["w"] / 2
+    w = BACK["w"] / 2
+    return [dict(what="back door of the library", x=[25.9, 26.2], y=[BACK["y"] - w, BACK["y"] + w], z=[L.Z2 + 0.001, L.Z2 + 2.2], names=r"^(lobby_e|lift_|lobby_slats)"),
+            dict(what="passage", x=[PASS["x0"], PASS["x1"]], y=[PASS["y0"], PASS["y1"]], z=[-0.2, 0.3], names=r"^pavement"),
+            dict(what="lowered kerb, square side", x=[L.X_KERB, L.X_KERB + 0.8], y=[ya, yb], z=[-0.3, 0.5], names=r"^(kerb|sett_bed|pavement)"),
+            dict(what="lowered kerb, far side", x=[L.X_OPP - 0.8, L.X_OPP], y=[ya, yb], z=[-0.3, 0.5], names=r"^(kerb|pavement)"),
+            dict(what="gutter at the crossing", x=[L.GUT_X, L.X_KERB], y=[ya, yb], z=[-0.3, 0.01], names=r"^gutter")]
 
 
 ZONES = [dict(id="square", name="Market square", x=[3.0, 20.0], y=[-12.5, 13.0], tests="kerb, stairs, ramp, people, chairs"),
@@ -194,6 +219,9 @@ def raster(d=0.1):
             continue
         w, x, y = window(g)
         i, top, low = _foot(g, x, y)
+        for c in cuts():
+            if re.match(c["names"], g["name"]):
+                i = i & ~((x > c["x"][0]) & (x < c["x"][1]) & (y > c["y"][0]) & (y < c["y"][1]))
         occ[w] |= i & (top > H[w] + BLOCK_STEP) & (low < H[w] + 0.66)
     return xs, ys, H, occ, edt(~occ) * d
 
@@ -278,7 +306,7 @@ def main():
     bad, legs = check(W)
     hx, hy = np.arange(PARK["x0"], PARK["x1"] + 1e-6, 0.2), np.arange(PARK["y0"], PARK["y1"] + 1e-6, 0.2)
     data = dict(note="block-out of the quarter; metres, z up; frame of layout.py; made by quarter.py", outline=[X0, X1, Y0, Y1], zones=ZONES,
-                places={k: list(v) for k, v in PLACES.items()}, solids=solids(), zebra=ZEBRA,
+                places={k: list(v) for k, v in PLACES.items()}, solids=solids(), cuts=cuts(), zebra=ZEBRA,
                 replaces=[b[0] for b in L.BLOCKS if b[0] in {g["name"] for g in solids()}],
                 heightfield=dict(x0=PARK["x0"], y0=PARK["y0"], d=0.2, nx=len(hx), ny=len(hy), order="x major",
                                  z=[round(float(v), 4) for v in park_z(*np.meshgrid(hx, hy, indexing="ij")).ravel()]))

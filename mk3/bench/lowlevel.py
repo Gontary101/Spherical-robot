@@ -421,7 +421,7 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
         add(modes, "the same, noisy sensors", seq, **n)
         add(ball, "driving as a ball, 0.5 m/s", 0.5, **m)
         add(ball, "driving as a ball, 0.3 m/s, noisy sensors", 0.3, **n)
-        for k in range(10):
+        for k in range(int(os.environ.get("DROPS", 10))):
             add(modes, f"dropped by {FALL} m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
     elif part == "robust":
         off = {"10 % heavier than believed": dict(scale=1.1), "10 % lighter": dict(scale=.9), "5 kg payload": dict(payload=5.0), "centre of mass 15 mm ahead": dict(com=.015), "centre of mass 15 mm back": dict(com=-.015)}

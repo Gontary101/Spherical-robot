@@ -85,7 +85,7 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
     stands on the edge (kind 1); over the face but less than `zone` behind the edge the law changes over to the one of flat ground
     (kind 2 + how far, 0..1); everything else (kind 0) keeps the law of flat ground. Contacts that only repeat another one are dropped.
     Returns how many contacts were changed."""
-    ii, kk, gg, ss = np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64)
+    ii, oo, kk, gg, ax, ss = np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64)
     changed = 0
     for w in range(2):
         n = 0
@@ -95,7 +95,7 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
             o = b if a == wheel[w] else a if b == wheel[w] else -1
             if o < 0 or gbody[o] != 0 or dist[i] >= 0 or n >= 64 or (gtype[o] != 6 and gtype[o] != 5):
                 continue
-            ii[n], kk[n], gg[n], ss[n] = i, 0, o, 0.0
+            ii[n], oo[n], kk[n], gg[n], ax[n], ss[n] = i, o, 0, o, -1, 0.0
             if gtype[o] == 5:
                 kk[n] = 1 if gsize[o, 0] <= bar else 0
             else:
@@ -109,32 +109,40 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                         q += gmat[o, 3 * j + k] * (centre[w, j] + u * axle[w, j] - gpos[o, j])
                     m = gsize[o, k] - abs(q)
                     if m < 0:
-                        out += 1
+                        out, ax[n] = out + 1, k
                     else:
                         s = min(s, m)
                 kk[n] = 1 if out > 1 else 2 if out == 1 and s < zone else 0
                 ss[n] = s
             n += 1
         for a in range(n):                               # which boxes belong to which bar
-            if gtype[gg[a]] == 6 and kk[a]:
-                o, near = gg[a], False
+            if gtype[oo[a]] == 6:
+                o, near = oo[a], False
                 for b in range(n):
-                    c = gg[b]
+                    c = oo[b]
                     if gtype[c] == 5 and kk[b] == 1:
-                        inside = True
+                        inside, skin = True, 0.0
                         for k in range(3):
                             q = 0.0
                             for j in range(3):
                                 q += gmat[o, 3 * j + k] * (gpos[c, j] - gpos[o, j])
                             inside = inside and abs(q) < gsize[o, k] + 1e-3
+                            if k == ax[a]:
+                                skin = gsize[o, k] - abs(q)
                         if inside:
-                            gg[a], near = c, True
+                            if kk[a] != 1 and abs(skin - gsize[c, 0]) > 1e-3:      # a face inside the nosing, not its surface
+                                gg[a], kk[a], near = c, 1, True
+                            elif kk[a]:
+                                gg[a], near = c, True
+                            else:                        # the wheel stands on the face well behind this nosing
+                                gg[a] = -2 - c
                             break
                 if kk[a] == 2 and not near:              # the ground goes on beyond the edge (foot of a ramp, a joint): no edge
-                    for b in range(n):
-                        if gg[b] == o or gtype[gg[b]] != 6:
+                    for i in range(nc):
+                        c = geom[i, 1] if geom[i, 0] == wheel[w] else geom[i, 0] if geom[i, 1] == wheel[w] else -1
+                        if c < 0 or c == o or gtype[c] == 5 or gbody[c] != 0 or dist[i] >= 0:
                             continue
-                        i, over = ii[b], False
+                        over = False
                         for k in range(3):
                             q = 0.0
                             for j in range(3):
@@ -142,6 +150,12 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                             over = over or abs(q) > gsize[o, k] + 2e-3
                         if over:
                             kk[a] = 0
+        for a in range(n):
+            if gg[a] < -1:
+                for b in range(n):
+                    if gg[b] == -2 - gg[a] and kk[b] == 1:
+                        kk[b], exclude[ii[b]], kind[ii[b]] = 0, 1, -1.0
+                        changed += 1
         for a in range(n):                               # edge by edge
             if kk[a] == 0 or gg[a] < 0:
                 continue
@@ -650,10 +664,17 @@ def check_edge():
             Tread(m, d, ("wheelL",)).step(3000)
             out.append(-d.qpos[0] * 1e3)
         print(f"edge {f:4.0f} N: finite elements {x * 1e3:4.1f} mm; rounded 9 mm, 5 20 40 deg: {out[0]:.2f} {out[1]:.2f} {out[2]:.2f}; sharp: {out[3]:.2f} {out[4]:.2f} {out[5]:.2f}")
-    for s in (0.001, 0.01, 0.02, 0.03, 0.04, 0.05, 0.08):
-        m, d = wheel_on_edge(155.0, 0, behind=s)
-        Tread(m, d, ("wheelL",)).step(3000)
-        print(f"{s * 1e3:3.0f} mm behind the edge, 155 N: {-d.qpos[0] * 1e3:.2f} mm (edge {edge_sink(155) * 1e3:.2f}, flat {tyre_sink(155) * 1e3:.2f})")
+    for nose in (0.009, 0.0):                 # the whole crossing, from 40 mm before the edge to 60 mm behind it: no jumps
+        for f in (60.0, 155.0, 540.0):
+            z = []
+            for s in np.arange(-0.040, 0.0605, 0.001):
+                m, d = wheel_on_edge(f, math.degrees(math.asin(-s / (S.R_FREE * MM + nose))) if s < 0 else 0, nose, s if s >= 0 else None)
+                d.qpos[0] = -edge_sink(f, min(max(s / EDGE_ZONE, 0.0), 1.0))
+                Tread(m, d, ("wheelL",)).step(1000)
+                z.append(-d.qpos[0] * 1e3)
+            z = np.array(z)
+            print(f"nose {nose * 1e3:.0f} mm, {f:.0f} N: before the edge {z[:40].min():.2f} to {z[:40].max():.2f} mm (table {edge_sink(f) * 1e3:.2f}), 60 mm behind {z[-1]:.2f} "
+                  f"(flat {tyre_sink(f) * 1e3:.2f}), largest step from one mm to the next {abs(np.diff(z)).max():.2f} mm")
 
 
 def check_tyre():

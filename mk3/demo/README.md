@@ -10,7 +10,7 @@
 ## The larger world
 
 `python3 world/quarter.py` checks for every leg of every mission in `world/missions.json` that a way exists that the robot can drive (0.8 m wide, no step
-above 155 mm, no slope above 14.5 deg), and writes `quarter.json` and a map. State: 82 x 96 m, seven missions, the main round is 441 m long.
+above 155 mm, no slope above 14.5 deg), and writes `quarter.json` and a map. State: 82 x 96 m, seven missions, the main round is about 370 m long.
 **This is a plan.** Only the square in the middle is built in detail; the rest is ground, solids and places. The check is about geometry only: no
 mission has been driven in physics yet.
 

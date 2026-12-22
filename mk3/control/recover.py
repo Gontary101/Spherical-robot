@@ -15,18 +15,26 @@ import numpy as np
 import wbc as W
 
 LEAN = math.radians(25)
+LEAD = 0.32                                # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
+FOLD = 6.0                                 # rad/s, arms in
 
 
 class GetUp:
     def __init__(self, v=1.6, acc=1.0, k=4.0, tmax=8.0, kb=3.0):
         self.v, self.acc, self.k, self.tmax, self.kb = v, acc, k, tmax, kb
+        self.q = None
         self.t = self.quiet = 0.0
         self.side = None
 
     def step(self, s, dt):
         """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s."""
         self.t += dt
-        T = [0.0, 0.0, *(W.clamp(-90.0 * s[q] - 6.0 * s[dq], -40, 40) for q, dq in (("qF", "dF"), ("qR", "dR")))]     # arms held in
+        f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
+        b = max(b - FOLD * dt, 0.0)
+        r = max(b, s["qR"])
+        f = W.clamp(r + LEAD if r > 0.1 else 0.0, f - FOLD * dt, f + FOLD * dt)
+        self.q = f, b
+        T = [0.0, 0.0, *(W.clamp(90.0 * (r - s[q]) - 6.0 * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
         w = (s["wl"], s["wr"])
         lean, swing, rate = s["lean"], s["swing"], s["pitch_rate"]
         if abs(lean) < LEAN:

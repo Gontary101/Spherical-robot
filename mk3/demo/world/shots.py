@@ -1,4 +1,4 @@
-"""Test pictures of the built world: raw light as OpenEXR (half, DWAA), graded afterwards like the film (film/finish.py view).
+"""Test pictures of the built world: raw light as OpenEXR (half), graded afterwards like the film (film/finish.py view).
 
     <bpy python> shots.py <out dir> <views> [1920x1080] [samples] [scene.blend] [crop x0,x1,y0,y1]
 
@@ -45,7 +45,7 @@ def main(out, views, size="1920x1080", samples="192", scene=os.path.join(HERE, "
     s.render.resolution_x, s.render.resolution_y = map(int, size.split("x"))
     s.render.resolution_percentage, s.cycles.samples, s.render.use_persistent_data = 100, int(samples), True
     s.render.image_settings.media_type = "IMAGE"
-    s.render.image_settings.file_format, s.render.image_settings.color_depth, s.render.image_settings.exr_codec = "OPEN_EXR", "16", "DWAA"
+    s.render.image_settings.file_format, s.render.image_settings.color_depth, s.render.image_settings.exr_codec = "OPEN_EXR", "16", "ZIP"
     if crop:
         s.render.use_border = s.render.use_crop_to_border = True
         s.render.border_min_x, s.render.border_max_x, s.render.border_min_y, s.render.border_max_y = map(float, crop.split(","))

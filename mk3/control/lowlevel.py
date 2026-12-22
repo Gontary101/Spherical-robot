@@ -19,7 +19,6 @@ import ride as RD
 import wbc as W
 import weigh as WG
 
-LEAD = 0.30                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
 Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
 HOVER = 0.015                              # m the front tip is held above the ground while the robot turns
 
@@ -190,12 +189,12 @@ class LowLevel:
         f, b = self.qr
         if self.mode == "unfold":
             f = c(touch[0], f - r, f + r)
-            b = c(min(touch[1], f - LEAD if f < Q_FREE else touch[1]), b - r, b + r)
+            b = c(min(touch[1], f - RC.LEAD if f < Q_FREE else touch[1]), b - r, b + r)
             if abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08:
                 self._enter("drive", s)
         else:
             b = c(0.0, b - r, b + r)
-            f = c(max(0.0, b + LEAD if 0.1 < b < Q_FREE else 0.0), f - r, f + r) if b < Q_FREE else f
+            f = c(max(0.0, b + RC.LEAD if 0.1 < b < Q_FREE else 0.0), f - r, f + r) if b < Q_FREE else f
             if self.mode == "fold" and max(s["qF"], s["qR"]) < 0.06:
                 self._enter("ball", s)
         self.qr = [f, b]

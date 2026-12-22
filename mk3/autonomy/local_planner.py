@@ -151,7 +151,7 @@ class LocalPlanner:
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
         brake = max(A_BRAKE - 9.81 * down, 1.0)                      # downhill, gravity takes its share of the grip
-        o = field.T.m.org + field.a * PC
+        o = field.Vo
         X = np.empty((len(U), T, 6))
 
         def price(U, X):

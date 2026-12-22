@@ -316,10 +316,25 @@ def pieces():
     S["move"] = s
     for i, (k, s) in enumerate(S.items()):
         P["st_" + k] = ragged(s.done(fade=0.18, grain=0.03), 60 + i, (0.62, 0.80, 0.42, 0.55, 0.30)[i], 5.0, (5, 2, 7, 4, 6)[i])
-    s = Sheet(120, 40, 2.0, (232, 188, 28), 58)
-    s.rect(1.5, 1.5, 118.5, 38.5, None, INK, 0.8, 2)
-    s.text(60, 20, "KVz 0417", 20, "SemiBold", a="mm")
-    P["plate"] = s.done(grain=0.03, fade=0.08)
+    for k, nm in (("plate", "KVz 0417"), ("plate2", "KVz 0423")):
+        s = Sheet(120, 40, 2.0, (232, 188, 28), 58)
+        s.rect(1.5, 1.5, 118.5, 38.5, None, INK, 0.8, 2)
+        s.text(60, 20, nm, 20, "SemiBold", a="mm")
+        P[k] = s.done(grain=0.03, fade=0.08)
+    s = Sheet(148, 150, 2.0, (222, 178, 34), 60)                # enamelled warning plate
+    s.rect(2.5, 2.5, 145.5, 147.5, None, INK, 1.6, 3)
+    s.poly([(74, 10), (128, 104), (20, 104)], INK)
+    s.poly([(74, 22), (117.5, 98), (30.5, 98)], (222, 178, 34))
+    s.poly([(78, 38), (63, 70), (74, 70), (67, 93), (88, 60), (76, 60), (85, 38)], INK)
+    s.text(74, 110, "Hochspannung", 15.5, "Bold", a="mt", fit=132)
+    s.text(74, 129, "Lebensgefahr", 13, "SemiBold", a="mt", fit=132)
+    P["volt_sign"] = s.done(grain=0.03, fade=0.10)
+    s = Sheet(104, 122, 2.0, (226, 222, 212), 61)
+    s.text(52, 12, "Störung?", 15, "Bold", a="mt")
+    s.text(52, 34, "Bitte melden:", 10.5, "Medium", a="mt")
+    s.text(52, 52, "0000 5512", 16, "Bold", a="mt", fit=92)
+    s.lines(12, 92, 82, 112, 5.5, (110, 106, 100), 1.4)
+    P["fault"] = s.done(grain=0.03, fade=0.16)
     s = Sheet(80, 70, 2.5, (0, 0, 0, 0), 59)                    # warning of electric voltage
     s.poly([(40, 1), (79, 69), (1, 69)], INK)
     s.poly([(40, 8), (72.5, 65.5), (7.5, 65.5)], (240, 192, 24))
