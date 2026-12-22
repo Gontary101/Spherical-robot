@@ -46,9 +46,32 @@ def sim_depth(z, seed, gone=None):
     return np.where(ok, z * (1 + r.normal(0, .005)) + SD_DEPTH * z * z * math.sqrt(.5) * (m + r.normal(0, 1, z.shape)), np.nan)
 
 
+def scan_from_depth(z, R, o, eye, B, seed, m="built", k=2, n=20000):
+    """The part of a scan of 0.1 s of the Mid-360 (20,000 points over 360 x 59 deg) in the camera's field, taken from the true depth picture: each ray goes
+    out until it passes a visible surface from the front; what only the LiDAR sees, 14 cm over the camera, is missing. World points in and out."""
+    r = np.random.default_rng([seed, 360])
+    q = int(n * 50 / 360)
+    az, el = np.radians(r.uniform(-25, 25, q)), np.radians(r.uniform(-52, 7, q))
+    return march(z, R, o, eye, np.stack([np.cos(el) * np.cos(az), np.cos(el) * np.sin(az), np.sin(el)], 1) @ B.T, m, k)
+
+
+def march(z, R, o, eye, D, m="built", k=2):
+    t = np.geomspace(.25, 20, 700)
+    u, v, zc = C.project(eye + D[:, None] * t[None, :, None], R, o, m)
+    i, j = np.floor(v / k).astype(int), np.floor(u / k).astype(int)
+    ok = (zc > .1) & (i >= 0) & (j >= 0) & (i < z.shape[0]) & (j < z.shape[1])
+    d = np.where(ok, zc - z[np.where(ok, i, 0), np.where(ok, j, 0)], np.nan)          # > 0: behind the visible surface
+    hit = (d[:, :-1] <= 0) & (d[:, 1:] > 0) & (d[:, 1:] - d[:, :-1] < .06 + .06 * t[1:])
+    a, first = hit.any(1), hit.argmax(1)
+    x = np.arange(len(D))
+    s = np.clip(-d[x, first] / np.where(a, d[x, first + 1] - d[x, first], 1), 0, 1)
+    return np.where(a[:, None], eye + D * (t[first] + s * (t[first + 1] - t[first]))[:, None], np.nan)
+
+
 def prior(cls, box, R, o, ground, m="built"):
     """(distance, its standard error) from the picture alone, or None: lower edge on the ground; a ball also from its size."""
     _, _, w, h, f = C.mount(m)
+    h = min(w, h)                                           # the network sees the upper square
     u0, v0, u1, v1 = box
     est = []
     if v1 < h - 4:

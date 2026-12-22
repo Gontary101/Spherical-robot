@@ -1,4 +1,4 @@
-"""one bench street run: where tilt and wheel load peak. st.py kind seed [v]; env TR=t0,t1,every prints a stretch"""
+"""one bench street run: where tilt and wheel load peak. st.py kind seed [v]; env TR=t0,t1,every prints a stretch; MAP='(.003,.01)': noise and shift along x of the map (m)"""
 import sys; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 D=np.degrees; H=[]; o=B.Log.__init__
 def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
@@ -13,7 +13,7 @@ def pk(L,k,n=5):
         i=int(y.argmax()); out.append((round(float(L['t'][i]),2),round(float(y[i]),3))); y[max(i-200,0):i+200]=0
     return out
 def go(kind,seed,v=1.5):
-    H.clear(); J.clear(); r=B.street('street','x',seed,kind,v,**({'noise':True} if os.environ.get('NOISE')=='1' else {})); L=H[0]
+    H.clear(); J.clear(); r=B.street('street','x',seed,kind,v,**({'noise':True} if os.environ.get('NOISE')=='1' else {}),mapped=eval(os.environ.get('MAP','None'))); L=H[0]
     print(kind,seed,r['value'],'pitch',[(t,round(float(D(a)),1)) for t,a in pk(L,'pitch')],'roll',[(t,round(float(D(a)),1)) for t,a in pk(L,'roll')],'fw',pk(L,'fw',3),'edge',pk(L,'fe',3),'front',pk(L,'ff',3),'rear',pk(L,'fr',2),'side',pk(L,'fy',3),'load',r['loads'],flush=True)
     if os.environ.get('TR'):
         a,b,e=map(float,os.environ['TR'].split(',')); 

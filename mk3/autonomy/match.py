@@ -29,6 +29,7 @@ def normals(obj, x, y, r=4):
 class Matcher:
     SIGMA, FLOOR = 0.03, 0.008    # m: scatter of a return about its surface; error that all returns of a match share
     DRIFT = dict(lio=(0.012, 0.0, 0.0), wheel=(0.03, 0.01, 0.02))   # odometry: m per sqrt(m), rad per sqrt(m), rad per sqrt(s)
+    CELLS = 8                                                       # so many must agree on a direction; one lone hit is off by 2 to 5 cm itself
     AGE = dict(lio=3.0, wheel=1.0)                                  # s: younger parts of the map are not matched against
 
     def __init__(self):
@@ -127,7 +128,7 @@ class Matcher:
             b_ = (J * W[:, None]).T @ e + (K * V[:, None]).T @ f
             S = np.array([1, 1, 1 / 3.0])
             l, Q = np.linalg.eigh(A * np.outer(S, S))
-            Q, l = Q[:, l > 1 / 0.02 ** 2], l[l > 1 / 0.02 ** 2]    # known to better than 2 cm, or not at all
+            Q, l = Q[:, l > self.CELLS / self.SIGMA ** 2], l[l > self.CELLS / self.SIGMA ** 2]      # a direction that few cells speak for: not known
             if len(l) == 0:
                 return None
             d = S * (Q @ ((Q.T @ (S * b_)) / l))

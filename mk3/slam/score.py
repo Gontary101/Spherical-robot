@@ -88,6 +88,14 @@ def model(folder, files):
         P = G[0] @ inv(E[0]) @ E
         tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
         print(f"{os.path.basename(n):26s} jitter {1e3 * np.sqrt((D[:, :3, 3] ** 2).mean()) / 2 ** 0.5:.1f} mm {np.sqrt((Ro.from_matrix(D[:, :3, :3]).as_rotvec(degrees=True) ** 2).mean()) / 2 ** 0.5:.3f} deg per axis; tilt rms {np.sqrt((tilt ** 2).mean()):.2f} max {tilt.max():.2f} deg")
+        j = np.searchsorted(s, s + 3)
+        i = np.flatnonzero(j < len(s))
+        j = j[i]
+        m = inv(G[i]) @ G[j]
+        i, j = i[np.abs(m[:, 0, 3]) > 2.9], j[np.abs(m[:, 0, 3]) > 2.9]          # straight pieces of 3 m
+        g, e = (inv(G[i]) @ G[j])[:, :3, 3], (inv(E[i]) @ E[j])[:, :3, 3]
+        q = 100 * (e - g) * np.sign(g[:, :1]) / 3
+        print(f"      straight pieces of 3 m, error seen from the body: ahead {q[:, 0].mean():+.2f}, left {q[:, 1].mean():+.2f}, up {q[:, 2].mean():+.2f} % always the same; scatter {q[:, 0].std():.2f} {q[:, 1].std():.2f} {q[:, 2].std():.2f} %")
         for L in (1, 3, 10, 30, 100, 300):
             j = np.searchsorted(s, s + L)
             i = np.flatnonzero(j < len(s))[::3]

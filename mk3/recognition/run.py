@@ -19,6 +19,7 @@ def lights(p):
 
 def picture(d, p, light):
     im = C.unpack(cv2.imread(f"{d}/{p['id']}.jpg")[..., ::-1])
+    im = im[:720] if im.shape[0] > im.shape[1] else im              # upright: only the square that goes through the network
     return C.expose(im, light, p["yaw_rate"], p["pitch_rate"], int(p["id"][2:]) + 1000 * (p["split"] == "tune"), C.mount(p["mount"])[4])[0]
 
 

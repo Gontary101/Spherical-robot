@@ -40,6 +40,9 @@ def load(scene):
                 print("texture missing:", im.filepath)
 
 
+UNDER = -60.0                                               # m, where things wait that are not in the picture
+
+
 class People:
     def __init__(self, names, lib):
         self.lib, self.arm, self.obs, self.base = lib, {}, {}, {}
@@ -61,15 +64,14 @@ class People:
             arm.parent, arm.scale = None, S
 
     def show(self, n, it=None):
-        for o in self.obs[n]:
-            o.hide_render = it is None
-        if it:
-            k = f"{n}|{it['pose']}"
-            poses.set_pose(self.arm[n], self.base[n], self.lib[k + "|loc"], float(self.lib[k + "|yaw"]), list(zip(self.lib[n + "|bones"].tolist(), self.lib[k + "|q"].tolist())), it["at"], it["turn"])
+        """Not used: far under the ground, not hidden (hiding rebuilds the whole scene for every picture)."""
+        k = f"{n}|{it['pose']}" if it else next(q[:-4] for q in self.lib.files if q.startswith(n + "|") and q.endswith("|loc"))
+        poses.set_pose(self.arm[n], self.base[n], self.lib[k + "|loc"], float(self.lib[k + "|yaw"]), list(zip(self.lib[n + "|bones"].tolist(), self.lib[k + "|q"].tolist())),
+                       it["at"] if it else (0, 0, UNDER), it["turn"] if it else 0.0)
 
 
 def lidar(p, dg, n=20000):
-    """What a scan of 0.1 s of the Mid-360 (20,000 points over 360 x 59 deg) meets in the camera's field: true points and the object they lie on."""
+    """Only to check fuse.scan_from_depth (LIDAR=1; takes 55 s per picture on the rented machine). What a scan of 0.1 s of the Mid-360 (20,000 points over 360 x 59 deg) meets in the camera's field: true points and the object they lie on."""
     r = np.random.default_rng([int(p["id"][2:]), 360])
     B = C.rot(p["yaw"], p["pitch"])
     o = np.array([p["x"], p["y"], p["ground"] + C.R_WHEEL]) + B @ C.LIDAR
@@ -88,7 +90,12 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000"):
     t0 = time.time()
     os.makedirs(out, exist_ok=True)
     plan = json.load(open(plan))
-    todo = [p for p in plan if not os.path.exists(os.path.join(out, p["id"] + ".done"))]
+    n = {s: sum(p["split"] == s for p in plan) for s in ("tune", "test", "mount")}
+    at = dict.fromkeys(n, 0)
+    for p in plan:                                           # the three sets in step, so that a stop leaves the same share of each
+        p["turn"] = (at[p["split"]] + .5) / n[p["split"]]
+        at[p["split"]] += 1
+    todo = [p for p in sorted(plan, key=lambda p: p["turn"]) if not os.path.exists(os.path.join(out, p["id"] + ".done"))]
     load(scene)
     S = bpy.context.scene
     kind, name = bench.device()
@@ -120,6 +127,8 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000"):
     json.dump(index, open(os.path.join(out, "index.json"), "w"))
     for n in {i["obj"] for p in plan for i in p["items"] if i["cls"] != "person"} | {"x_" + n for n in poses.THINGS}:
         home[n] = bpy.data.objects[n].matrix_world.copy()
+    for n in ("x_" + n for n in poses.THINGS):
+        bpy.data.objects[n].hide_render = bpy.data.objects[n].hide_viewport = False
     c = bpy.data.cameras.new("robot")
     c.clip_start, c.clip_end = 0.02, 600
     cam = bpy.data.objects.new("robot", c)
@@ -134,6 +143,10 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000"):
     S.render.image_settings.media_type = "MULTI_LAYER_IMAGE"
     S.render.image_settings.file_format, S.render.image_settings.color_depth, S.render.image_settings.exr_codec = "OPEN_EXR_MULTILAYER", "16", "ZIP"
     suns = [o for o in bpy.data.objects if o.type == "LIGHT" and o.data.type == "SUN"]
+    power = {o.name: o.data.energy for o in suns}
+    away = {"x_" + n: Matrix.Translation((0, 0, UNDER)) @ home["x_" + n] for n in poses.THINGS}
+    for n, M in away.items():
+        bpy.data.objects[n].matrix_world = M
     up = Matrix(((1, 0, 0), (0, -1, 0), (0, 0, -1)))          # Blender's camera looks along -z with y up
     mem = bench.Memory()
     mem.start()
@@ -147,10 +160,8 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000"):
             if n in Pp.arm:
                 Pp.show(n)
             else:
-                bpy.data.objects[n].matrix_world = home[n]
+                bpy.data.objects[n].matrix_world = away[n] if n in away else home[n]
         shown = set()
-        for n in poses.THINGS:
-            bpy.data.objects["x_" + n].hide_render = True
         mats = {}
         for it in p["items"]:
             n = it["obj"]
@@ -160,24 +171,20 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000"):
                 continue
             M = Matrix.Translation(it["at"]) @ Matrix.Rotation(it["turn"], 4, "Z") @ Matrix.Translation([-a for a in it["centre"]])
             o = bpy.data.objects[n]
-            o.hide_render = False
             o.matrix_world = M @ home[n]
             mats[n] = np.array(M)
         for o in suns:
-            o.hide_render = not p["sun"]
+            o.data.energy = power[o.name] if p["sun"] else 0.0
         _, _, w, h, f = C.mount(p["mount"])
         S.render.resolution_x, S.render.resolution_y = w, h
+        S.render.use_border = S.render.use_crop_to_border = h > w                      # of an upright picture only the upper square goes through the network
+        S.render.border_min_x, S.render.border_max_x, S.render.border_min_y, S.render.border_max_y = 0, 1, max(0.0, 1 - w / h), 1
         c.sensor_fit, c.sensor_height, c.lens = "VERTICAL", 24.0, 24.0 * f / h
         R, q = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
         cam.matrix_world = Matrix.Translation(q) @ (Matrix(R.tolist()) @ up).to_4x4()
-        for n in ("x_" + n for n in poses.THINGS):            # what the camera does not see the LiDAR must not see either
-            bpy.data.objects[n].hide_viewport = bpy.data.objects[n].hide_render
-        for n in Pp.arm:
-            for o in Pp.obs[n]:
-                o.hide_viewport = o.hide_render
         bpy.context.view_layer.update()
         a = time.time()
-        P, N = lidar(p, bpy.context.evaluated_depsgraph_get())
+        P, N = lidar(p, bpy.context.evaluated_depsgraph_get()) if os.environ.get("LIDAR") else (np.zeros((0, 3), np.float32), np.zeros(0, np.int16))
         b = time.time()
         S.render.filepath = os.path.join(os.path.abspath(out), p["id"] + ".exr")
         bpy.ops.render.render(write_still=True)

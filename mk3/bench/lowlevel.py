@@ -242,6 +242,8 @@ def spin(part, name, v, w, wmin, **kw):
 def slope(part, name, a, w, lim, **kw):
     L = run([(2.0, 0, 0), (5.0, 0, w)], WD.slope(a), **kw)
     i = int(2 / DT)
+    if len(L["t"]) < int(6.9 / DT):                            # (a run ends when the robot lies)
+        return row(part, name, False, f"tips over after {L['t'][-1]:.1f} s, roll {deg(np.abs(L['roll']).max()):.0f}°", L, f"< {lim} mm", drift=9.0)
     d = np.hypot(L["x"] - L["x"][i], L["y"] - L["y"][i])[i:] * 1e3
     turned = deg(np.unwrap(L["yaw"])[-1] - L["yaw"][i])
     return row(part, name, d.max() < lim and (w == 0 or abs(turned) > 0.6 * abs(deg(w)) * 5), f"drift {d.max():.0f} mm" + (f", turned {turned:.0f}°" if w else ""), L,
@@ -301,7 +303,7 @@ def ramble(part, name, seed, family, T=60.0, **kw):
                wh=(L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6))
 
 
-def street(part, name, seed, kind, v=1.5, n=3, **kw):
+def street(part, name, seed, kind, v=1.5, n=3, mapped=None, **kw):
     """Paving, cobbles, asphalt with edges at walking pace and above: n stretches forwards in gentle curves with a stop after each, then 1.2 m
     back. The speed counts from a second after each start."""
     rng, w = np.random.default_rng(2000 + seed), 0.0
@@ -310,7 +312,10 @@ def street(part, name, seed, kind, v=1.5, n=3, **kw):
         w = -math.copysign(1, w) * abs(0.12 * rng.uniform(-1, 1)) if k % 2 else 0.12 * float(rng.uniform(-1, 1))
         prog += [(6.75 / v, v, w), (1.5, 0, 0)]
     prog += [(2.4, -0.5, 0), (1.0, 0, 0)]
-    L = run(prog, WD.street(kind, seed, half=(12.0, 6.0)), x=-11.0, seed=seed, mu=0.7, on=True, **kw)
+    W = WD.street(kind, seed, half=(12.0, 6.0))
+    if mapped:
+        kw["hmap"] = WD.as_mapped(W[1], mapped[0], (mapped[1], 0.0), seed=seed)
+    L = run(prog, W, x=-11.0, seed=seed, mu=0.7, on=True, **kw)
     go = np.concatenate([np.full(int(p[0] / DT), p[1]) for p in prog])[:len(L.a)]
     go = np.concatenate([go, np.zeros(len(L.a) - len(go))]) > 0
     late = np.convolve(go, np.ones(500), "full")[:len(go)] > 499                                # moving for a second already

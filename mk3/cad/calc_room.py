@@ -415,6 +415,7 @@ def stop(H, pl, y, M, h, turn, o):
         return N, q, w
     back = np.array([section(H.stop, t)[o["pk"]].mean(0) @ F for t in ang])                       # way of the contact point from 1 N on the edge
     way = lambda P, N, q, w: P * o["give"] / 1500 + N @ back + shift(lean(pl, P * one.Fr * up, w, q), pc, one.rc, y) @ F
+    rigid = shift(L1, pc, one.rc, y) @ F                             # mm/N of snout, bearings and plate; calc_wheel.py takes 1 / 4000
     PP = np.r_[0:22e3:1e3]
     d = np.array([way(P, *touch(P)) for P in PP])
     assert (np.diff(d) > 0).all(), d
@@ -424,7 +425,7 @@ def stop(H, pl, y, M, h, turn, o):
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
-    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=C.impact(y, o["give"] / 1500, h, M)[0], N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
+    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=C.impact(y, o["give"] / 1500 + rigid - 1 / 4000.0, h, M)[0], soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
              bend=pl.Q @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
     return r
 
@@ -511,7 +512,7 @@ def landings(pl, HH):
         tr = max((q["N"][pl.tread].sum(), q["y"]) for q in R)
         i = [i for i in np.argsort(-r["N"])[:4] if r["N"][i] > 1]
         big = np.maximum(big, (r["N"].sum(), max(q["P"] for q in R), max(fl[0], el[0]), s, *br))
-        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
+        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and plate {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
               + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; plate MPa: flange {fl[0]:.0f} at {[float(k) for k in fl[1:]]}, "
               + f"elsewhere {el[0]:.0f} at {[float(k) for k in el[1:]]}; without the rim {out[2][0][0]:.0f} / {out[2][1][0]:.0f}{'' if ok else '   < BROKEN'}", flush=True)
     print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, plate {:.0f} MPa (yield {:.0f}), straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big[:3], sy, *big[3:]))
@@ -540,30 +541,6 @@ def landed_room(res, pl, sol):
                     q[:, 2] -= max(r["bend"][j], 0) * np.clip((q[:, 1] - 150) / 110, 0, 1)
                 nearest(name, q, moved[hard], plate, (l.name, a))
     return parts, plate
-
-
-def landings(pl, HH):
-    """Every pitch of the body: forces, stresses, what is left of the strip. Returns the number of broken demands and the worst landing of each pitch."""
-    print("\nlanding on the rim of the side plate, worst of both loads, both shells and |y| 130 and 155")
-    bad, keep, sy = 0, [], SY_PL[pl.mat]
-    for turn in range(0, 360, 15):
-        R = [stop(H, pl, y, M, h, math.radians(turn)) for H in HH for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, .25)) for y in (130.0, 155.0)]
-        r = max(R, key=lambda q: q["N"].sum())
-        out = []
-        for q in (r["q"], r["q0"]):
-            v, at = pl.stress(q)
-            f = np.hypot(at[:, 0], at[:, 2]) < 66
-            out += [(v[m].max(), *at[m][v[m].argmax()].round(0)) for m in (f, ~f)]
-        t = [i for i in np.argsort(-r["N"])[:5] if r["N"][i] > 1]
-        p = r["N"][~r["tread"]].max() / (12.0 * 13.0)                # all of one place's force on 12 mm of the strip: a spoke
-        left = 1 - p / (20.0 * (1 + 2 * (12 * 13 / (2 * 25 * 1.0)) ** 2))
-        ok = max(o[0] for o in out[:2]) * 1.15 <= sy and left >= .5
-        bad += not ok
-        keep.append(r)
-        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: P {r['P'] / 1e3:.1f} kN, on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in t)
-              + f"), strip at most {p:.1f} MPa, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {math.hypot(*r['r1']) / 1e3:.1f} / {math.hypot(*r['r2']) / 1e3:.1f} kN (without {r['r0'][0] / 1e3:.1f} / {r['r0'][1] / 1e3:.1f}); plate MPa: flange {out[0][0]:.0f} at {[float(k) for k in out[0][1:]]}, "
-              + f"elsewhere {out[1][0]:.0f} at {[float(k) for k in out[1][1:]]}; without the rim's help {out[2][0]:.0f} / {out[3][0]:.0f} at {[float(k) for k in out[3][1:]]}{'' if ok else '   < 1.15 or strip'}", flush=True)
-    return bad, keep
 
 
 def main(pl=None, sol=None):
