@@ -22,7 +22,7 @@ LOOK = {
     "motor_black": dict(c=(.016, .0165, .018), m=.35, r=.40, grain=(.00012, .000010), wear=(.5, .5, .51), smudge=.08, dust=.08),
     "steel":       dict(c=(.56, .57, .58), m=1, r=.30, smudge=.12, dust=.05),
     "brass":       dict(c=(.72, .52, .22), m=1, r=.30, smudge=.10),
-    "rubber":      dict(c=(.020, .020, .0215), m=0, r=.78, grain=(.0011, .00005), spec=.4, tread=True),
+    "rubber":      dict(c=(.0145, .0147, .0160), m=0, r=.80, grain=(.0011, .00004), spec=.26, tread=True),
     "tyre":        dict(c=(.019, .019, .020), m=0, r=.80, grain=(.0010, .00006), dust=.45, spec=.35),
     "tpu":         dict(c=(.026, .026, .028), m=0, r=.62, grain=(.0004, .00002), dust=.25),
     "nylon":       dict(c=(.030, .031, .033), m=0, r=.68, grain=(.00022, .00003), dust=.12, sheen=.15),

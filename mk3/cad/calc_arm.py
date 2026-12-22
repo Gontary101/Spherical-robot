@@ -22,6 +22,8 @@ FN, FL, T = LC5["F_normal"], LC5["F_lateral"], LC5["T"] * 1e3
 L, RT, YA = S.ARM_L, S.TIP_R, (A.Y0 + A.Y1) / 2                     # arm, tip wheel radius, tube axis |y|
 FN = min(FN, T / L)                                                 # the actuator can not push harder than this
 MU_TYRE = 0.9                                                       # polyurethane 86A on dry floor, upper end
+CARGO = 4.0
+W1 = (I.M_ROBOT + CARGO) * G                                        # LC7: climbing, the loaded robot stands on one tip
 ROWS = []
 
 
@@ -145,6 +147,40 @@ def tip():
     row("LC5", "omni-wheel on its boss", "3 x M5: slip under the lateral force's moment", 3 * p5 * MU, FL * RT / 12.7, "N", inverse=True)
 
 
+def weight():
+    """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and
+    LC5's lateral force at the ground. LC5 alone is what the motor can push; along the arm the weight is not limited by it. Quasi-static: in
+    simulated kerb climbs of 100 and 150 mm with 4 kg of cargo the force on one tip peaks at 357 N (15 Hz low-pass)."""
+    s, c, o, b = tube_section(), A.COTS["csk"], A.COTS["6202"], A.COTS["61902"]
+    a0 = math.acos(min(1.0, T / L / W1))
+    yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
+    tube = trun = (0.0,)
+    for a in np.linspace(a0, math.pi / 2, 40):
+        f = np.array([-math.sin(a), 0, math.cos(a)])                # x along the arm, y the axle, z across the arm
+        for yw in (A.TW, A.TW2):
+            for sl in (1, -1):
+                F, p = W1 * f + (0, sl * FL, 0), np.array([L, yw, 0]) - RT * f
+                Mx, My, Mz = np.cross(p - (x, YA, 0), F)
+                sig = abs(My) * s["h"] / 2 / s["In"] + abs(Mz) * s["b"] / 2 / s["Il"] + abs(F[0]) / s["A"]
+                tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
+                M = np.cross(p - (0, yb, 0), F)
+                trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
+    row("LC7", "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"])
+    row("LC7", "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N")
+    row("LC7", "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(W1, FL), MU * 10 * preload(4, "8.8"), "N")
+    r1 = (W1 * (A.TW - A.YM + 8.0) + FL * RT) / 16.0
+    row("LC7", "CSK15-2RS clutch", "static load, one wheel carries all", max(r1, 0.6 * r1 + 0.5 * FL), c["C0"], "N")
+    row("LC7", "6202 rear tip", "static load, one wheel carries all", (W1 * (A.TW - A.YM + 10.5) + FL * RT) / 21.0, o["C0"], "N")
+    row("LC7", "tip shaft", "bending at the bearing, tapped section", 32 * (W1 * (A.TW - A.YM - A.HB) + FL * RT) * 15.0 / math.pi / (15.0 ** 4 - 6.8 ** 4), SY["c45"])
+    Tw = MU_TYRE * W1 * RT / 1e3
+    row("LC7", "one-way clutches", f"both, against the friction torque of a mu {MU_TYRE} floor", 2 * c["torque"], Tw, "N m", 2.0, inverse=True)
+    row("LC7", "one-way clutches", "one alone", c["torque"], Tw, "N m", 1.3, inverse=True)
+    row("LC7", "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, FL) / (math.pi * 35 * 32), BOND)
+    row("LC7", "skate boss on the shaft", "bond 15 x 12", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * 11), BOND)
+    row("LC7", "skate wheel on its boss", "slip torque of the M8 clamp on one ring face, no bond", MU * preload(8, "8.8") * 9.35e-3, Tw, "N m", inverse=True)
+    row("LC7", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole weight", 2 * 22.68 * G, W1, "N", 1.0, inverse=True)
+
+
 def cup(F, r=A.STOP_R, l=A.Y1 - A.CUP_Y, t=A.STOP_R - A.PIN_R):
     """TPU sleeve pressed by a flat: compression and mean pressure (Hertz line contact while thin compared with the radius, E 45 MPa for 95A)."""
     d = 0.1
@@ -192,6 +228,7 @@ def core():
     Fr, _ = hub()
     ring()
     tip()
+    weight()
     k = stops()
     return dict(defl=d, Fr=Fr, stops=k, det=detent())
 
@@ -218,16 +255,22 @@ def fea_cases():
     hubs = Q["arm_hub_F"].fuse(Q["arm_tip_F"])
     link_ = solid(Q["arm_tube_F"].fuse(fill, hubs))
     # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
-    def at(sel, c):
-        M = np.cross(np.array([L, A.TW2, RT]) - c, (0, FL, FN))
-        return [(sel, (0, FL, FN))] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
+    a7 = math.acos(min(1.0, T / L / W1))                                        # LC7: as far across the arm as the actuator can hold
+    f7 = np.array([-math.sin(a7), 0, math.cos(a7)])
+    LC = dict(LC5=((0, FL, FN), np.array([L, A.TW2, RT])), LC7=(tuple(W1 * f7 - (0, FL, 0)), np.array([L, A.TW2, 0]) - RT * f7))
+    def at(sel, c, lc="LC5"):
+        F, p = LC[lc]
+        M = np.cross(p - c, F)
+        return [(sel, F)] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
     xh, xt = 150.0, A.S_TUBE[1] - 62                                            # hub half and tip half of the link, cut where the tube is plain
     root, end_ = solid(link_.intersect(box(-60, xh, 0, 90, -60, 60))), solid(link_.intersect(box(xt, 500, -60, 90, -60, 60)))
-    rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0)), h=5.0)
-    out = [dict(rl, name="link LC5, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
-           dict(rl, name="link LC5, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
-           dict(name="link LC5, tip housing", shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5),
-                loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0)))]
+    out = []
+    for lc in LC:
+        rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0), lc), h=5.0)
+        out += [dict(rl, name=f"link {lc}, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
+                dict(rl, name=f"link {lc}, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
+                dict(name=f"link {lc}, tip housing", shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5),
+                     loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))]
     end = lambda x, y, z: abs(y - (A.YM + A.SH_L / 2)) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
     out.append(dict(name="tip shaft LC5, wheel on the end", shape=Q["tip_shaft_F"], mat="steel", sf=1.5 * 640 / SY["c45"], fixed=held, h=2.5,

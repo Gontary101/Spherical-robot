@@ -26,7 +26,7 @@ import worlds as WD  # noqa: E402
 
 PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "kerbs10", "stairs10", "ramble", "street")
 DT, OUT = 0.002, os.path.join(H, "..", "out")
-MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
+MODES = ("getup", "ball", "unfold", "drive", "climb", "fold", "weigh")
 PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling

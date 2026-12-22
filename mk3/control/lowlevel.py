@@ -5,7 +5,8 @@ Low-level control of GYRA Mk3, one class used by everything above it (autonomy, 
     tau = ll.step(s, v_cmd, w_cmd, dt, height, hold=False, request=None)     # wheelL, wheelR, armF, armR (N m)
 
 s: Robot.state() or the estimator's version of it. height(xs, ys): ground heights in world coordinates (vectorised).
-request: None, "fold" or "unfold". Attributes: mode ("ball", "getup", "unfold", "drive", "climb", "fold"), busy (do not
+request: None, "fold", "unfold" or "weigh" (next time the arms are folded: shakes itself for 5 s and learns where its centre of mass
+is, see weigh.py; needs level ground). Attributes: mode ("ball", "weigh", "getup", "unfold", "drive", "climb", "fold"), busy (do not
 interrupt), limits() -> (v_min, v_max, w_max) allowed now, blocked (reason, when an edge ahead cannot be climbed).
 """
 import math
@@ -16,6 +17,7 @@ import climb as C
 import recover as RC
 import ride as RD
 import wbc as W
+import weigh as WG
 
 LEAD = 0.28                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
 Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
@@ -30,12 +32,16 @@ class LowLevel:
 
     def __init__(self, mass=None, up=0.0):
         """mass (kg), up (m): the robot's own mass and how much higher its centre of mass is than in the table, where known."""
+        self.body(mass, up)
+        self.reset()
+
+    def body(self, mass=None, up=0.0):
+        """Everything that depends on the robot's mass and centre of mass."""
         self.wbc = W.WBC(mass, up)
         self.drive = W.Drive(self.wbc)
         self.foot = C.Footing()
         self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
         self.ride = RD.Ride(self.wbc.b)
-        self.reset()
 
     def reset(self):
         self.ride.reset()
@@ -46,7 +52,7 @@ class LowLevel:
         self.get = RC.GetUp()
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
-        self.want = "unfold"
+        self.want, self.scale = "unfold", None
 
     def limits(self):
         if self.mode == "drive":
@@ -68,7 +74,7 @@ class LowLevel:
 
     def _enter(self, mode, s):
         self.mode = mode
-        self.busy = mode in ("getup", "unfold", "fold")
+        self.busy = mode in ("getup", "unfold", "fold", "weigh")
         if mode in ("unfold", "fold"):
             self.qr = [s["qF"], s["qR"]]
         if mode == "getup":
@@ -79,7 +85,9 @@ class LowLevel:
             self.ride.reset()
 
     def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
-        if request:
+        if request == "weigh":
+            self.scale = WG.Weigh(self.wbc.b)
+        elif request:
             self.want = request
         height = height or FLAT
         fallen = abs(s["lean"]) > 0.6 or (abs(s["swing"]) > 1.35 and self.mode != "climb")
@@ -93,11 +101,13 @@ class LowLevel:
             if ok:
                 self._enter("ball", s)
             return tau
-        if self.mode == "ball" and self.want == "unfold":
+        if self.mode == "ball" and self.scale and abs(s["swing"]) < 0.05 and abs(s["pitch_rate"]) < 0.1 and abs(s["v"]) < 0.03:
+            self._enter("weigh", s)
+        if self.mode == "ball" and self.want == "unfold" and not self.scale:
             self._enter("unfold", s)
         if self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1:
             self._enter("fold", s)
-        if self.mode in ("ball", "unfold", "fold"):
+        if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         if self.mode == "climb":
             return self._climb(s, 0.0 if hold else v_cmd, dt, height)
@@ -108,13 +118,14 @@ class LowLevel:
         dr, foot = self.drive, self.foot
         d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
         foot.look(s, height, d)
+        back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
             # arrive slowly at an edge that has to be climbed, then hand over
             near, skew = foot.dist - 0.30, foot.edge_yaw
             v_cmd = d * min(abs(v_cmd), math.sqrt(self.climb.V ** 2 + 2 * 1.5 * max(near - 0.2, 0.0)))
             if near < 0.6:                                     # square to it
                 w_cmd = W.clamp(2.5 * skew, -0.6, 0.6)
-            if near < 0.25 and abs(skew) > 0.03:
+            if near < 0.25 and (abs(skew) > 0.03 or d < 0):
                 v_cmd = 0.0
             elif near < 0.25:
                 self._enter("climb", s)
@@ -130,7 +141,7 @@ class LowLevel:
         push = self.ride.feel(s, dt)
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
-        self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else None
+        self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
         v_cmd = W.clamp(v_cmd, -lim, lim)
         # (with one tip in the air the slope is not measured: the pitch would follow its own error)
         both = lift[0] is None and lift[1] is None
@@ -181,6 +192,14 @@ class LowLevel:
         vref = c(v_cmd, -0.3, 0.3) if self.mode == "ball" else 0.0
         T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] + 6.0 * (vref - v), -9, 9)
         Td = c(5.0 * ((w_cmd if self.mode == "ball" else 0.0) - s["w"]), -6, 6)
+        if self.mode == "weigh":
+            T, done = self.scale.step(s, dt)
+            T *= 0.5
+            if done:
+                w, self.scale = self.scale, None
+                if w.up is not None:
+                    self.body(w.mass or self.wbc.b.M, w.up)
+                self._enter("ball", s)
         tau = [T - Td, T + Td]
         g = W.G * self.wbc.b.arm_g
         for q, qd, ref in ((s["qF"], s["dF"], f), (s["qR"], s["dR"], b)):

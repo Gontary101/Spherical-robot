@@ -50,6 +50,7 @@ class Footing:
     CAP = np.sqrt(W.R ** 2 - U ** 2)
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
+    DROP = W.R * math.sin(ROLL) + 0.06     # m
     LOW = 0.027                            # m, lowest edge that is taken square
 
     def __init__(self):
@@ -79,7 +80,8 @@ class Footing:
         # a steady slope is not an edge
         if len(i):
             i = i[[abs(z[min(j + 8, n - 1)] - z[max(j - 8, 0)] - (z[j + 1] - z[j]) * (min(j + 8, n - 1) - max(j - 8, 0))) > 0.02 for j in i]]
-        self.dist = float(np.abs(self.XS[i]).min()) if len(i) else None
+        # (down an edge the wheel's path is steep only behind it, but the tip ahead must not run over it)
+        self.dist = float((np.abs(self.XS[i]) - self.DROP * ((z[i + 1] - z[i]) * d < 0)).min()) if len(i) else None
         self.low = self._low(h, d) if self.dist is None else None
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)

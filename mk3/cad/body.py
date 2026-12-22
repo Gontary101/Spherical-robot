@@ -708,21 +708,23 @@ def computer(k):
         x, z = pxz(*q)
         k.screw(f"cover_screw{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=120, step="C computer on the bench")
     for n, v in GLANDS.items():
-        k.add(n, gland(*v)[1], key="grommet", render="rubber", rho="tpu")
+        k.add(n, gland(*v)[1], key="grommet", render="rubber", rho="tpu", kind="consumable")            # pressed into the hole of the wall
     # plugs and leads inside: they lie one above the other in front of the ports
     P = {"usb_a": box(3, 16.7, 76.2, 82.6, ZP, ZP + 20), "usb_b": box(-13.6, -.7, 76.2, 82.6, ZP, ZP + 20), "rj45": box(22, 34.4, 70, 82.4, ZP, ZP + 21), "usbc": box(38.5, 47.5, 78.5, 83, ZP, ZP + 12), "dc": box(-49.5, -40, 73, 82.5, ZP, ZP + 13)}
     yr = Y_CAR + 13.0
-    P["lan2"], P["lan1"] = box(22, 34.4, yr - 6, yr + 6, 158, 179), box(3, 15.4, yr - 6, yr + 6, 158, 179)
+    Q = {}
+    Q["lan2"], Q["lan1"] = box(22, 34.4, yr - 6, yr + 6, 158, 179), box(3, 15.4, yr - 6, yr + 6, 158, 179)
     for i, x in enumerate((9.85, -7.15)):                           # USB for the two adapters, in the lower ports
         P[f"can{i}"] = box(x - 6.5, x + 6.5, 68.2, 74.6, ZP, ZP + 16)
         a = A_WING[i]
-        P[f"canp{i}"] = blk(a, R_CAN + 50.9, 0, 7.5, 9.0, Y_CAR + 6.0, Y_CAR + 14.0)
-    k.add("plugs", compound([*P.values()]), render="nylon", mass=0.035, kind="cots")
+        Q[f"canp{i}"] = blk(a, R_CAN + 50.9, 0, 7.5, 9.0, Y_CAR + 6.0, Y_CAR + 14.0)
+    k.add("plugs", compound([*P.values()]), render="nylon", mass=0.024, kind="cots")
     k.link("plugs", "j401", "plugged")
-    k.link("plugs", "router", "plugged")
+    k.add("plugs_top", compound([*Q.values()]), key="plugs", render="nylon", mass=0.012, kind="cots", part_of="plugs", pn="other ends of the same cables", price=0.001)
+    k.link("plugs_top", "router", "plugged")
     for i in (0, 1):
-        k.link("plugs", f"can_if{i}", "plugged")
-        k.link("plugs", f"can_if{i}_p0", "plugged")
+        k.link("plugs_top", f"can_if{i}", "plugged")
+        k.link("plugs_top", f"can_if{i}_p0", "plugged")
         k.link(f"can_lead{i}", f"can_if{i}_p1", "in its terminal")
         k.link(f"can_lead{i}", f"loom_{'FR'[i]}_L", "leaves it")
     for n, (pts, R, od) in lead_in().items():
@@ -730,6 +732,7 @@ def computer(k):
         k.add(n, c, key="data_lead", render="nylon", mass=c.Volume() * DATA, kind="consumable", price=8.0 if n.startswith(("cam", "eth", "usbc")) else 2.0)
         if not n.startswith("can_"):
             k.link(n, "plugs", "moulded")
+        k.link(n, "plugs_top", "moulded")
     g, o = pxz(R_ANT, TOP[1]), pxz(1, TOP[1] + 90)
     x, z = HOLE_ANT
     k.add("ant_lead", cable([(-34.0, Y_ANT, 79.5), (-48.0, Y_ANT, 79.5), (-66.0, Y_ANT, z0_(g, o, -66.0)), (g[0] + 22 * o[0], Y_ANT - 2, g[1] + 22 * o[1]), (-x, 76.0, z), (-x, 50.0, z)], [8.0, 8.0, 12.0, 10.0], 5.0),
@@ -1342,7 +1345,7 @@ def belt_panel():
     s = s.cut(box(0, BAY[1] + 6, y0 - 1, y1 + 1, -200, 100), box(0, S.PIVOT_X + 48, y0 + t, y1 - t, -200, 66 + t + 2), cyl(66.0, (S.PIVOT_X, y0 + t, 0), (S.PIVOT_X, y1 - t, 0)))       # open toward the actuator
     a, r, y = CAM                                                   # the camera goes in from outside, through the opening of its window; two bridges behind it, open between them
     lo = lambda r0, r1, h0, h1: rot_y(box(r0, r1, -40, 40, H_CAM + h0, H_CAM + h1), -a)
-    pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r + 3, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
+    pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r - 8, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
     s = s.cut(sector(285.4, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
     s = s.fuse(pocket.intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))))
     s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25), cyl(62.6, (S.PIVOT_X, -40, 0), (S.PIVOT_X, 34, 0)))
@@ -1406,7 +1409,8 @@ def belts(k):
 
 # ------------------------------------------------------------------------------------------------ cables with their real radii; battery connectors
 R_SBS, T_SBS = 161.0, -70.4            # pair of battery connectors behind the pack's end, on its side: axis parallel to the mouths of the terminals, middle of the pair
-Y_C = TF + 18.1                        # its middle: the two wires lie one above the other
+Y_C = TF + 20.3                        # its middle: the two wires lie one above the other, and the plug passes over the screw heads of the arm actuator (to y 69)
+ACT_HEADS = ((-146.6, 36.5), (-162.1, -47.8), (-194.6, -52.1))      # the ones beside it
 CRADLE_SCREWS = ((157.0, 0.0), (146.5, -104.0))
 LEAD_OUT = (186.0, 221.1)              # where the leads leave the pack (r, deg), between the heads of its screws
 SPEC.update({
@@ -1482,8 +1486,9 @@ def cradle():
                              shapely.unary_union([q(CRADLE_SCREWS[0][0], CRADLE_SCREWS[0][1]).buffer(5.0), q(R_SBS + 5, -40).buffer(3), q(R_SBS - 7, -40).buffer(3)]).convex_hull,
                              shapely.unary_union([q(*CRADLE_SCREWS[1]).buffer(5.0), q(R_SBS - 6, -92).buffer(3), q(R_SBS - 6, -106).buffer(3)]).convex_hull]).buffer(1.5).buffer(-1.5)
     s = mirror_yz(flat(g, YO, TF))
-    s = s.fuse(sbs_box(-39.5, 39.5, w, TF - .5, TF + 12).cut(sbs_box(-50, 50, 8.4, TF, 200), sbs_box(-26, 26, 30, TF, 200)))
-    return solid(s.fuse(*[cyl(4.2, (-x, YO, z), (-x, TF + 1, z)) for x, z in [rt(A_T, *c) for c in CRADLE_SCREWS]]).clean())
+    s = s.fuse(sbs_box(-39.5, 39.5, w, TF - .5, TF + 14).cut(sbs_box(-50, 50, 8.4, Y_C - 18.05, 200), sbs_box(-26, 26, 30, TF, 200)))
+    s = s.fuse(*[cyl(4.2, (-x, YO, z), (-x, TF + 1, z)) for x, z in [rt(A_T, *c) for c in CRADLE_SCREWS]])
+    return solid(s.cut(*[cyl(4.3, (x, YO - 1, z), (x, YO + 4.4, z)) for x, z in ACT_HEADS]).clean())
 
 
 def lead_paths():
@@ -1544,9 +1549,9 @@ def cables(k):
     k.add("eth_switch", box(68.2, 78.2, -22.5, 22.5, -20, 25), render="pcb", mass=0.015, kind="cots")
     k.link("eth_switch", "bay_F", "in clips on the wall")
     k.add("servo_if", box(67.8, 69.4, -21, 21, 29, 62), render="pcb", mass=0.005, kind="cots")                      # on the wall above it, a hand's breadth from the servo
-    k.add("servo_if_parts", compound([box(69.4, 80.4, -18, -9, 31, 44), box(69.4, 76.4, 6, 20, 52, 59), cyl(4.5, (69.4, 12, 38), (73.4, 12, 38))]), render="nylon", mass=0.007, kind="cots", part_of="servo_if", pn="on the adapter", price=0.001, verified=True)
+    k.add("servo_if_p0", compound([box(69.4, 80.4, -18, -9, 31, 44), box(69.4, 76.4, 6, 20, 52, 59), cyl(4.5, (69.4, 12, 38), (73.4, 12, 38))]), render="nylon", mass=0.007, kind="cots", part_of="servo_if", pn="on the adapter", price=0.001, verified=True)
     k.link("servo_if", "bay_F", "in clips on the wall")
-    k.link("servo_if_parts", "servo_if", "soldered")
+    k.link("servo_if_p0", "servo_if", "soldered")
 
 
 GROUPS = [frame, packs, dial, seams, drawers, mast, bays, belts, cables]
@@ -1565,7 +1570,7 @@ def _pack(s):
 
 
 def _comp(n):
-    return n in ("comp_tray", "comp_cover", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "ant_plugs", "comp_fan", *GLANDS) or n.startswith(("j401_screw", "carrier_screw", "cover_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
+    return n in ("comp_tray", "comp_cover", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "plugs_top", "ant_plugs", "comp_fan", *GLANDS) or n.startswith(("j401_screw", "carrier_screw", "cover_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
 
 
 def _drawer(t):
