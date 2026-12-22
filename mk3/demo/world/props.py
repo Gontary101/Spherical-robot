@@ -918,10 +918,11 @@ def ball_made():
 
 
 # ------------------------------------------------------------------ the cafe: scans that have to stand in the weather
-def _patio(m, ax=0, end=0.35):
+def _patio(m, ax=0, end=0.35, slats=None):
     """Oiled hardwood and galvanised steel of the cafe set: the scan is new and orange; three summers have bleached and greyed it, glasses left
     rings, hands darkened the arms, the last shower stands in drops on it. Every piece has its own age (o["age"], see AGES): some oiled in spring,
-    some silver. ax, end: direction of the slats and where they end (m from the middle)."""
+    some silver. ax, end: direction of the slats and where they end (m from the middle). slats: pitch and thinnest height of a table top whose
+    boards differ: one darker, one new, one split at its screw, dirt along the gaps, nicks in the edges."""
     n = Refit(m)
     c, r, me, nn = n.take("Base Color"), n.take("Roughness"), n.take("Metallic"), n.take("Normal")
     p, o = n.pos(), n.objpos()
@@ -940,10 +941,38 @@ def _patio(m, ax=0, end=0.35):
     tip = n.math("ABSOLUTE", n.new("ShaderNodeSeparateXYZ", {0: o}).outputs[ax])                        # end grain drinks: dark, split
     tip = n.math("MULTIPLY", n.ramp(n.math("ADD", tip, n.ramp(n.noise(38, o, 5, 0.7), 0.3, 0.7, -0.018, 0.018)), end - 0.045, end), n.ramp(n.noise(9, o, 2), 0.35, 0.6, 0.45, 1.0))
     w = n.mix(w, n.mix(w, (0.36, 0.31, 0.27), 1.0, "MULTIPLY"), n.math("MULTIPLY", tip, 0.85))
+    if slats:
+        s = n.new("ShaderNodeSeparateXYZ", {0: o})
+        x, y = s.outputs[0], s.outputs[1]
+        top = n.math("GREATER_THAN", s.outputs[2], slats[1])
+        i = n.math("FLOOR", n.math("ADD", n.math("DIVIDE", y, slats[0]), 0.5))
+        mid = n.math("LESS_THAN", n.math("ABSOLUTE", x), 0.258)
+        i = n.math("ADD", n.math("MULTIPLY", i, mid), n.math("MULTIPLY", n.math("SIGN", x), n.math("MULTIPLY", 20.0, n.math("SUBTRACT", 1.0, mid))))                # the two end boards count as well
+        w1 = n.new("ShaderNodeTexWhiteNoise", {"Vector": n.new("ShaderNodeCombineXYZ", {0: i, 1: n.math("MULTIPLY", age, 57.0), 2: 0.0}).outputs[0]})
+        f1 = n.new("ShaderNodeSeparateColor", {0: w1.outputs["Color"]})
+        w = n.hsv(w, h=n.ramp(f1.outputs[1], 0, 1, 0.494, 0.506), s=n.ramp(f1.outputs[2], 0, 1, 0.75, 1.2), v=n.math("MULTIPLY", n.ramp(f1.outputs[0], 0, 1, 0.80, 1.16), n.ramp(f1.outputs[0], 0.10, 0.20, 0.62, 1.0)))
+        d = n.math("MULTIPLY", n.math("SUBTRACT", 0.5, n.math("ABSOLUTE", n.math("SUBTRACT", n.math("FRACT", n.math("ADD", n.math("DIVIDE", y, slats[0]), 0.5)), 0.5))), slats[0])            # to the middle of the gap
+        dirt = n.math("MULTIPLY", n.ramp(n.math("ADD", d, n.ramp(n.noise(30, o, 6, 0.7), 0.3, 0.7, -0.004, 0.005)), 0.0125, 0.0040), n.math("MULTIPLY", mid, 0.60))
+        w = n.mix(w, n.mix(w, (0.30, 0.25, 0.21), 1.0, "MULTIPLY"), dirt)
+        nick = n.math("MULTIPLY", n.math("GREATER_THAN", n.noise(75, o, 5, 0.7), 0.60), n.math("MULTIPLY", mid, n.math("LESS_THAN", d, 0.0058)))
+        w = n.mix(w, (0.40, 0.315, 0.215), n.math("MULTIPLY", nick, 0.7))
+        for k_, (row, side) in enumerate(((2, 1.0), (-3, -1.0))):                                         # a screw head set a little deep, and the split that starts there
+            cy = row * slats[0] + 0.006
+            dy = n.math("ADD", n.math("SUBTRACT", y, cy), n.ramp(n.noise(22, o, 4), 0.3, 0.7, -0.0040, 0.0040))
+            run = n.math("SUBTRACT", 0.238, n.math("MULTIPLY", x, side))                                  # from the screw towards the middle
+            long = 0.150 - 0.05 * k_
+            wide = n.math("MULTIPLY", n.ramp(run, 0.0, long, 0.0011, 0.0), n.math("GREATER_THAN", run, -0.019))
+            w = n.mix(w, (0.030, 0.021, 0.015), n.math("MULTIPLY", n.math("LESS_THAN", n.math("ABSOLUTE", dy), wide), n.math("MULTIPLY", top, 0.95)))
+        dx = n.math("SUBTRACT", n.math("ABSOLUTE", x), 0.238)
+        dc = n.math("MULTIPLY", n.math("SUBTRACT", n.math("FRACT", n.math("ADD", n.math("DIVIDE", y, slats[0]), 0.5)), 0.5), slats[0])
+        rs = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", dx, dx), n.math("MULTIPLY", dc, dc)))
+        w = n.mix(w, n.mix(w, (0.42, 0.36, 0.31), 1.0, "MULTIPLY"), n.math("MULTIPLY", top, n.ramp(rs, 0.0095, 0.0042)))
+        w = n.mix(w, (0.115, 0.105, 0.095), n.math("MULTIPLY", top, n.math("LESS_THAN", rs, 0.0038)))
+        w = n.mix(w, (0.020, 0.018, 0.016), n.math("MULTIPLY", top, n.math("MULTIPLY", n.math("LESS_THAN", rs, 0.0030), n.math("LESS_THAN", n.math("ABSOLUTE", n.math("ADD", dx, n.math("MULTIPLY", dc, 0.7))), 0.0006))))
     v = n.new("ShaderNodeTexVoronoi", {"Vector": n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1, 1, 0.02)}).outputs[0], "Scale": 5.5, "Randomness": 0.9})
     z = n.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]})
-    ring = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ADD", v.outputs["Distance"], n.ramp(n.noise(30, p, 3), 0.3, 0.7, -0.012, 0.012)), 0.185)), 0.016, 0.006), n.math("GREATER_THAN", z.outputs[0], 0.62))
-    w = n.mix(w, (0.075, 0.052, 0.036), n.math("MULTIPLY", n.math("MULTIPLY", ring, n.ramp(n.noise(17, p, 3), 0.40, 0.56)), n.math("MULTIPLY", n.math("GREATER_THAN", up, 0.9), 0.62)))
+    ring = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ADD", v.outputs["Distance"], n.ramp(n.noise(30, p, 3), 0.3, 0.7, -0.012, 0.012)), 0.185)), 0.016, 0.006), n.math("GREATER_THAN", z.outputs[0], 0.45))
+    w = n.mix(w, (0.060, 0.040, 0.027), n.math("MULTIPLY", n.math("MULTIPLY", ring, n.ramp(n.noise(17, p, 3), 0.36, 0.52)), n.math("MULTIPLY", n.math("GREATER_THAN", up, 0.9), 0.75)))
     g = n.hsv(c, v=n.ramp(n.noise(9, o, 6, 0.7), 0.3, 0.7, 0.62, 1.05))                                  # steel: dull zinc, dirt towards the feet
     g = n.mix(g, (0.13, 0.105, 0.075), n.ramp(n.noise(26, o, 8, 0.72), 0.55, 0.75, 0.0, 0.55))
     c = n.mix(g, w, wood)
@@ -975,7 +1004,7 @@ _u = dict(table=units.table, chair=units.chair, board=units.board, crate=units.c
 
 
 def table():
-    return _once(_u["table"](), _patio)
+    return _once(_u["table"](), lambda m: _patio(m, slats=(0.0776, 0.715)))
 
 
 def chair():

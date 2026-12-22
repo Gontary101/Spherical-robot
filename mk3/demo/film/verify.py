@@ -1,6 +1,6 @@
 """
 Is the picture physically possible? Takes the very meshes Cycles renders (robot parts, people, clutter, environment; modifiers and
-motion evaluated, tread flattened on the ground) and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
+motion evaluated, pads folded over what the wheel stands on) and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
 Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other. Every Nth frame: people, and
 the robot's moving parts against each other.
 
@@ -25,9 +25,10 @@ from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, t
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
 NEAR = 1.0                                                        # m from the robot: loose things in this range are checked in every frame
-LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, tyre=.008)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; flattening of the tread
+LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, tyre=.0119, laid=.002)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; pad on an edge as far as it is calculated; rubber moved beyond what the pad's calculation says
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
-JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange")]
+JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
+          ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing")]
 
 
 def joined(a, b):
@@ -57,7 +58,7 @@ def check(F, s, every, log):
 
     def meshes(k, crowd=True):
         act.goto(S, k); dg = bpy.context.evaluated_depsgraph_get(); R, C, P = [], [], []
-        for n, o in act.parts.items(): m = evaluated(o, dg, act.meta[n]["body"], "tread") if act.meta[n]["look"] in RUBBER else rigid(o, dg, act.meta[n]["body"], "robot"); m and R.append(m)
+        for n, o in act.parts.items(): m = evaluated(o, dg, act.meta[n]["body"], "tread") if act.rubber and o in act.rubber.P else rigid(o, dg, act.meta[n]["body"], "robot"); m and R.append(m)
         lo, hi = np.min([m.lo for m in R], 0) - NEAR, np.max([m.hi for m in R], 0) + NEAR
         for o in act.loose:
             for c in [o, *o.children_recursive]:
@@ -86,11 +87,11 @@ def check(F, s, every, log):
         R, _, _ = meshes(0)
     dt = 1 / F["fps"] * s["speed"]; import layout as L
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
-    still, tyre = {}, []
+    still, tyre, skin = {}, [], []
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
         full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
-            if act.rubber: tyre.append(act.rubber.deepest); note("tread flattened", tyre[-1], LIMIT["tyre"], None, k)
+            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad folded", tyre[-1], LIMIT["tyre"], None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
                 for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
                 for o in C[: i - len(R)] if i >= len(R) else C:
@@ -122,8 +123,9 @@ def check(F, s, every, log):
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
         print(f"  {s['id']} {k}: {len(bad)} violations so far", flush=True)
-    if tyre: print(f"  tread flattened by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (sim/model.py, tyre_sink: 3 to 4 mm at rest; limit here {1e3 * LIMIT['tyre']:.0f} mm)")
-    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
+    if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 3 to 4 mm at rest)")
+    if skin and max(skin) > 1e-4: print(f"  NOT PROVEN: beside the crown an edge bends the printed skin of the shoulder by up to {1e3 * max(skin):.1f} mm (frame {int(np.argmax(skin))}); neither the simulation nor the calculation of the pad knows this contact")
+    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
 
 
 def main():

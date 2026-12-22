@@ -36,15 +36,19 @@ DOCK = dict(x0=50.0, x1=62.0, y0=-48.0, y1=-38.0, z=1.05)   # loading dock: an e
 DOCK_RAMP = dict(x0=58.0, x1=60.6, y0=-38.0, deg=8.0)
 HOME = dict(x0=30.0, x1=40.0, y0=-48.0, y1=-38.0, h=4.6, door=(-44.4, -42.0))      # workshop, roller door to the east
 HILL = dict(x=52.5, y=11.0, h=1.6, s=4.6)                   # steepest 12 deg
-BROOK = dict(x=44.0, a=1.4, k=0.21, half=0.8, depth=0.55)   # middle line x + a sin(k y)
+BROOK = dict(x=44.0, a=1.4, k=0.21, half=0.8, z=-0.50, fall=0.002, water=0.12)       # middle line x + a sin(k y); bed at z in the south, rising northwards; depth of water
 BRIDGE = dict(y=-0.6, w=1.8, l=3.4)                         # planks across the brook
 CULVERT = dict(y=21.5, w=2.6, l=2.8)                        # slab across the brook
+# gravel paths of the park: middle lines and half width (looks only, the ground is the same height field)
+PATHS = (((29.9, 1.45), (33.0, 1.35), (37.0, 0.6), (40.0, -0.3), (42.1, -0.6), (45.6, -0.6), (47.4, 0.1), (48.9, 2.2), (49.4, 5.0), (50.5, 8.0), (52.0, 10.3), (52.6, 11.6), (52.0, 14.2), (50.6, 17.6), (48.3, 20.7), (46.3, 21.5),
+          (44.1, 21.5), (41.2, 21.5), (38.2, 22.4), (35.0, 24.3), (32.5, 25.4), (29.9, 25.6)), 0.95), (((47.6, -12.1), (47.4, -8.0), (46.9, -3.6), (46.2, -0.7)), 1.10)
 BLOCK_STEP = 0.155                                          # highest step the robot is expected to take
 STEEP = 14.5                                                # deg
 HALF = 0.40                                                 # half of the free width the robot needs
 
 smooth = lambda t: (lambda u: u * u * (3 - 2 * u))(np.clip(t, 0.0, 1.0))
 brook_x = lambda y: BROOK["x"] + BROOK["a"] * np.sin(BROOK["k"] * np.asarray(y, float))
+brook_z = lambda y: BROOK["z"] + BROOK["fall"] * (np.asarray(y, float) - PARK["y0"])
 
 
 def park_z(x, y, brook=True):
@@ -55,7 +59,8 @@ def park_z(x, y, brook=True):
     z = z + HILL["h"] * np.exp(-((x - HILL["x"]) ** 2 + (y - HILL["y"]) ** 2) / (2 * HILL["s"] ** 2))
     if brook:
         d = np.abs(x - brook_x(y))
-        z = z - BROOK["depth"] * smooth((BROOK["half"] + 0.45 - d) / 0.6)
+        w = smooth((BROOK["half"] + 0.45 - d) / 0.6)
+        z = z * (1 - w) + brook_z(y) * w                      # the bed falls evenly from north to south, whatever the banks do
     return z
 
 

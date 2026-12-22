@@ -426,7 +426,7 @@ def photo_glass(scan, k, refl=1.0):
     return build
 
 
-MATS["window_zaw"] = photo_glass("zaw", 0.50)
+MATS["window_zaw"] = photo_glass("zaw", 0.30)
 MATS["window_cob"] = photo_glass("cob", 0.80)
 MATS["window_green"] = photo_glass("green", 0.80)
 

@@ -8,6 +8,8 @@
       far      far_*.png, photographed trees and houses behind the last modelled row
       marks    marks_pave.png, marks_square.png: dirt, damp, trodden lanes and sand where wind and water leave them
       books    books.png, spines with invented titles
+      park     park.png, paths, trodden earth and damp shade in the park of the quarter
+      art      print.png, everything printed (props_art.py)
 """
 import json
 import os
@@ -465,7 +467,41 @@ def art():
     props_art.floor_map()
 
 
-STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, art=art)
+def park(d=0.02, seed=61):
+    """Ground of the park seen from above: R gravel path, G bare trodden earth, B damp shade, moss."""
+    import quarter as Q
+    r = np.random.default_rng(seed)
+    P = Q.PARK
+    W, H = int(round((P["x1"] - P["x0"]) / d)), int(round((P["y1"] - P["y0"]) / d))
+    X, Y = np.meshgrid(P["x0"] + (np.arange(W) + 0.5) * d, P["y0"] + (np.arange(H) + 0.5) * d)
+    f = lambda s: (lambda a: a / a.std())(nd.zoom(nd.gaussian_filter(r.normal(0, 1, (H // 4 + 2, W // 4 + 2)), s / d / 4), 4, order=1)[:H, :W])      # noqa: E731
+    big, mid, small = f(1.4), f(0.35), f(0.09)
+    path, side = np.zeros((H, W)), np.full((H, W), 9.0)
+    for line, half in Q.PATHS:
+        q = np.array(line, float)
+        for _ in range(3):                                   # rounded corners
+            q = np.concatenate([q[:1], np.stack([0.75 * q[:-1] + 0.25 * q[1:], 0.25 * q[:-1] + 0.75 * q[1:]], 1).reshape(-1, 2), q[-1:]])
+        for a, b in zip(q[:-1], q[1:]):
+            e = b - a
+            w = np.clip(((X - a[0]) * e[0] + (Y - a[1]) * e[1]) / (e @ e), 0, 1)
+            side = np.minimum(side, np.hypot(X - a[0] - w * e[0], Y - a[1] - w * e[1]) - half)
+    path = np.clip(0.5 - (side + 0.05 * mid + 0.025 * small) / 0.10, 0, 1)
+    bare = 0.75 * np.exp(-np.clip(side + 0.10 * big, 0, 9) / 0.22)
+    for t in Q.solids():
+        x, y, *_ = t["pos"]
+        if t["name"].startswith("park_tree"):
+            bare = np.maximum(bare, 0.9 * np.exp(-(np.hypot(X - x, Y - y) / (1.0 + 0.12 * mid)) ** 4))
+        if t["name"].startswith("bench"):
+            bare = np.maximum(bare, np.exp(-(np.hypot((X - x) / 1.2, (Y - y + (0.55 if "1" in t["name"] else -0.55)) / 0.65) + 0.1 * mid) ** 4))
+    bare = np.clip(bare + 0.30 * np.clip(big - 1.1, 0, 1), 0, 1)
+    brook = np.abs(X - Q.brook_x(Y))
+    damp = np.clip(1.25 - (brook - 0.6) / 1.4 + 0.25 * mid, 0, 1) + 0.35 * np.clip(big, 0, 1.5)
+    im = np.stack([path, bare, np.clip(damp, 0, 1)], -1)
+    Image.fromarray((im[::-1] * 255 + 0.5).astype(np.uint8)).save(f"{OUT}/park.png")
+    print("park", im.shape)
+
+
+STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, park=park, art=art)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:

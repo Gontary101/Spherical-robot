@@ -215,7 +215,7 @@ def place(k, parts):
 
 
 ZL, ZR = (-14.05, -1.45), (0.38, 12.93)                      # the two bays of the grey school, four windows each
-TONES = dict(cream=(0.60, 0.49, 0.32), ochre=(0.50, 0.37, 0.20), rose=(0.52, 0.33, 0.25), sage=(0.38, 0.40, 0.28), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
+TONES = dict(cream=(0.60, 0.49, 0.32), ochre=(0.47, 0.375, 0.24), rose=(0.52, 0.33, 0.25), sage=(0.38, 0.40, 0.28), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
 
 
 def school(w, tone, bay, turned=False, cols=(0, 4), rows=2, stone=(1.0, 1.0, 1.0), base=0.95):

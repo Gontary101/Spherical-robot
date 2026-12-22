@@ -88,6 +88,9 @@ def write():
     for head, names, url in (("Sky (Poly Haven)", hdri, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0]), ("Surfaces (Poly Haven)", ph, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0]),
                              ("Surfaces, leaves (ambientCG)", acg, lambda n: "https://ambientcg.com/a/" + n.rsplit("_", 1)[0]), ("Objects (Poly Haven)", model, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0])):
         t += [f"## {head}", "", "| asset | page | licence |", "|---|---|---|"] + [f"| {n} | <{url(n)}> | CC0 1.0 |" for n in names] + [""]
+    import facades
+    t += ["## Panoramas of the house fronts", "", "Sources of `fronts/` (in the repository, 7 MB), fetched only by `assets.py --fronts` and checked by `facades.py`.", "", "| file | address | SHA-256 |", "|---|---|---|"]
+    t += [f"| {n}.hdr | <{index(n.rsplit('_', 1)[0])['hdri'][n.rsplit('_', 1)[1]]['hdr']['url']}> | `{h}` |" for n, h in sorted(facades.SHA256.items())] + [""]
     open(os.path.join(HERE, "ASSETS.md"), "w").write("\n".join(t))
     print("ASSETS.md:", len(hdri), "sky,", len(ph) + len(acg), "surfaces,", len(model), "objects")
 

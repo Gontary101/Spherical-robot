@@ -21,15 +21,24 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | asset | page | licence |
 |---|---|---|
 | aerial_asphalt_01_2k | <https://polyhaven.com/a/aerial_asphalt_01> | CC0 1.0 |
+| brown_mud_leaves_01_2k | <https://polyhaven.com/a/brown_mud_leaves_01> | CC0 1.0 |
 | brushed_concrete_2k | <https://polyhaven.com/a/brushed_concrete> | CC0 1.0 |
 | clay_roof_tiles_02_2k | <https://polyhaven.com/a/clay_roof_tiles_02> | CC0 1.0 |
+| ganges_river_pebbles_2k | <https://polyhaven.com/a/ganges_river_pebbles> | CC0 1.0 |
+| grass_ground_2k | <https://polyhaven.com/a/grass_ground> | CC0 1.0 |
+| gravel_floor_02_2k | <https://polyhaven.com/a/gravel_floor_02> | CC0 1.0 |
 | large_grey_tiles_2k | <https://polyhaven.com/a/large_grey_tiles> | CC0 1.0 |
 | large_sandstone_blocks_01_2k | <https://polyhaven.com/a/large_sandstone_blocks_01> | CC0 1.0 |
+| leafy_grass_2k | <https://polyhaven.com/a/leafy_grass> | CC0 1.0 |
+| medieval_blocks_03_2k | <https://polyhaven.com/a/medieval_blocks_03> | CC0 1.0 |
 | oak_veneer_01_2k | <https://polyhaven.com/a/oak_veneer_01> | CC0 1.0 |
+| old_planks_02_2k | <https://polyhaven.com/a/old_planks_02> | CC0 1.0 |
 | painted_plaster_wall_2k | <https://polyhaven.com/a/painted_plaster_wall> | CC0 1.0 |
 | plastered_wall_03_2k | <https://polyhaven.com/a/plastered_wall_03> | CC0 1.0 |
 | plastered_wall_2k | <https://polyhaven.com/a/plastered_wall> | CC0 1.0 |
+| red_plaster_weathered_2k | <https://polyhaven.com/a/red_plaster_weathered> | CC0 1.0 |
 | roof_slates_02_2k | <https://polyhaven.com/a/roof_slates_02> | CC0 1.0 |
+| rough_plaster_broken_2k | <https://polyhaven.com/a/rough_plaster_broken> | CC0 1.0 |
 | sandstone_blocks_08_2k | <https://polyhaven.com/a/sandstone_blocks_08> | CC0 1.0 |
 | white_sandstone_bricks_03_2k | <https://polyhaven.com/a/white_sandstone_bricks_03> | CC0 1.0 |
 
@@ -43,6 +52,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | Cardboard002_1K | <https://ambientcg.com/a/Cardboard002> | CC0 1.0 |
 | Cardboard004_1K | <https://ambientcg.com/a/Cardboard004> | CC0 1.0 |
 | Concrete034_2K | <https://ambientcg.com/a/Concrete034> | CC0 1.0 |
+| Concrete036_2K | <https://ambientcg.com/a/Concrete036> | CC0 1.0 |
 | Concrete047A_2K | <https://ambientcg.com/a/Concrete047A> | CC0 1.0 |
 | Fabric030_1K | <https://ambientcg.com/a/Fabric030> | CC0 1.0 |
 | Foliage001_2K | <https://ambientcg.com/a/Foliage001> | CC0 1.0 |
@@ -98,10 +108,19 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
 | steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
 | street_lamp_01_1k | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |
-| tea_set_01_1k | <https://polyhaven.com/a/tea_set_01> | CC0 1.0 |
 | tool_cart_1k | <https://polyhaven.com/a/tool_cart> | CC0 1.0 |
 | utility_box_01_1k | <https://polyhaven.com/a/utility_box_01> | CC0 1.0 |
 | utility_box_02_1k | <https://polyhaven.com/a/utility_box_02> | CC0 1.0 |
 | wall_clock_1k | <https://polyhaven.com/a/wall_clock> | CC0 1.0 |
 | weed_plant_02_1k | <https://polyhaven.com/a/weed_plant_02> | CC0 1.0 |
 | worn_metal_rack_1k | <https://polyhaven.com/a/worn_metal_rack> | CC0 1.0 |
+
+## Panoramas of the house fronts
+
+Sources of `fronts/` (in the repository, 7 MB), fetched only by `assets.py --fronts` and checked by `facades.py`.
+
+| file | address | SHA-256 |
+|---|---|---|
+| braustuble_alley_16k.hdr | <https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/braustuble_alley_16k.hdr> | `76c6818b5f5743ef97d75b9cd9d6195fa6672fd09fc7f6bc8a2834885291dceb` |
+| cobblestone_parish_road_16k.hdr | <https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/cobblestone_parish_road_16k.hdr> | `8a2b5ad85abe72dd23bd483f04342357ca86a47fdd877b54f148be28b4e76bd1` |
+| zawiszy_czarnego_16k.hdr | <https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/16k%2B/zawiszy_czarnego_16k.hdr> | `5c785ca01a3c8a4198e48a850243412912483fc0fc99accba71867b59511f80d` |

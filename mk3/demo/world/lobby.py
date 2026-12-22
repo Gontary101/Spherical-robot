@@ -38,13 +38,14 @@ def _terrazzo(m):
         return n.math("MULTIPLY", n.ramp(across, w, w * 0.25), ends)
     walk = n.math("MAXIMUM", lane(20.3, -1.2, 24.1, -1.9, 0.75), lane(21.9, -1.0, 25.4, 1.3, 0.60))
     cloud = n.noise(2.2, detail=8, rough=0.7)
-    dull = n.math("ADD", n.ramp(cloud, 0.40, 0.75, 0.0, 0.55), n.math("MULTIPLY", walk, n.ramp(cloud, 0.3, 0.6, 0.15, 0.60)), clamp=True)
+    dull = n.math("ADD", n.ramp(cloud, 0.40, 0.75, 0.0, 0.55), n.math("MULTIPLY", walk, n.ramp(cloud, 0.3, 0.6, 0.45, 0.95)), clamp=True)
     mop = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Rotation": (0, 0, 0.5), "Scale": (1.1, 11.0, 1.0)}).outputs[0], 4, 0.6)
     dull = n.math("ADD", dull, n.ramp(mop, 0.45, 0.75, 0.0, 0.25), clamp=True)
     F = FLOOR
     q = n.new("ShaderNodeCombineXYZ", {0: n.ramp(x, F[0], F[1]), 1: n.ramp(y, F[2], F[3])}).outputs[0]
     m3 = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(bl.ASSETS, "derived", "lobby_floor.png"), q, True, "EXTEND")})
     wet, dirt, dark = m3.outputs[0], m3.outputs[1], m3.outputs[2]                                          # props_art.floor_map
+    c = n.mix(c, n.mix(c, (0.70, 0.66, 0.60), 1.0, "MULTIPLY"), n.math("MULTIPLY", walk, n.ramp(cloud, 0.3, 0.65, 0.35, 0.90)))                   # the track is greyer, the sealer has gone
     # laid in fields of 1.2 m with zinc strips; every field has its own mix
     cell = n.new("ShaderNodeTexWhiteNoise", {0: n.new("ShaderNodeCombineXYZ", {0: n.math("FLOOR", n.math("DIVIDE", x, FIELD)), 1: n.math("FLOOR", n.math("DIVIDE", y, FIELD))}).outputs[0]}).outputs[0]
     c = n.hsv(c, v=n.math("MULTIPLY_ADD", cell, 0.07, 0.965))
@@ -56,7 +57,7 @@ def _terrazzo(m):
     c = n.mix(c, n.mix(c, (0.42, 0.37, 0.31), 1.0, "MULTIPLY"), n.math("MULTIPLY", dirt, 0.62))
     c = n.mix(c, (0.040, 0.037, 0.035), n.math("MULTIPLY", dark, 0.75))
     c = n.hsv(c, v=n.math("MULTIPLY_ADD", wet, -0.30, 1.0))
-    r = n.math("ADD", n.ramp(dull, 0.0, 1.0, 0.070, 0.30), n.math("ADD", n.math("MULTIPLY", dirt, 0.24), n.math("MULTIPLY", dark, 0.20)))
+    r = n.math("ADD", n.ramp(dull, 0.0, 1.0, 0.045, 0.34), n.math("ADD", n.math("MULTIPLY", dirt, 0.24), n.math("MULTIPLY", dark, 0.20)))
     r = n.math("MULTIPLY_ADD", wet, n.math("SUBTRACT", 0.025, r), r)
     nn = n.bump(n.noise(0.9, detail=2), 0.004, 0.12)
     nn = n.bump(n.math("ADD", wet, n.math("MULTIPLY", grime, -0.35)), 0.0006, 0.6, nn)
