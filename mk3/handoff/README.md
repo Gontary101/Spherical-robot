@@ -1,4 +1,4 @@
-# Where the Mk3 work stands (22 December 2026, 16:40 UTC)
+# Where the Mk3 work stands (22 December 2026, 17:00 UTC)
 
 For whoever goes on after a pause. One note per area lies beside this file (control, stairs, body, autonomy, world, town, nature, things, film, freeze);
 an area without a note was interrupted before it could write one. The code on this branch is the state all of them worked on.
@@ -9,7 +9,7 @@ an area without a note was interrupted before it could write one. The code on th
 ## State
 | area | state |
 |---|---|
-| wheel | Tyre law 2 (crown + side pads with a closed solid rib + shell), calculated, not yet pressed: 172 N at 2.3 mm on flat ground, 3.3 mm on an edge, 540 N at 5.45 mm on an edge. calc_wheel: 110 checks pass, one of them compares sim/model.py with the solids. Edge limits 600 N repeated, 820 N once; flat 1,440 N repeated, 2,180 N once. OPEN: THE DROP HEIGHT. 0.29 m (empty) and 0.25 m (4 kg) are withdrawn: with the real plate the landing force may be about 14 kN instead of 12.7, and today's frame does not hold the tilted case. Calculated again with the body's new frame, force and frame together |
+| wheel | Tyre law 2 (crown + side pads with a closed solid rib + shell), calculated, not yet pressed: 172 N at 2.3 mm on flat ground, 3.3 mm on an edge, 540 N at 5.45 mm on an edge. calc_wheel: 110 checks pass, one of them compares sim/model.py with the solids. Edge limits 600 N repeated, 820 N once; flat 1,440 N repeated, 2,180 N once. DROP HEIGHT 0.22 m empty (35 kg), 0.20 m with 4 kg (0.29 / 0.25 m are withdrawn): any point of the wheel, any pitch, repeated, no yield, calculated with a rigid frame, so later changes to the frame cannot lower it; ground at most 12.6 kN, bearings 20.1 of 20.4 kN. A TPU strip guards the tread edge (from 5 deg pitch the wheel touches the plate's rim). OPEN: battery line and plate line, room check with the new plate and ring, then frozen |
 | arms | all calculations passed; two accepted exceptions (one clutch alone 1.23, bearing 61902 in LC7 1.47) |
 | body | stress and assembly passed for upright loads. TILTED DROP: today's frame does NOT hold it (deck 690 MPa at its screws), because the two drive actuators are not joined. In work: a ring between their rear flanges (first model: plate 270 -> 57 MPa, deck 690 -> 67 MPa, hub lean 15-20 -> 0.8-1.5 mrad, about +0.2 kg). RIM: 50 N by hand closes the 3 mm seam to the wheel (5.0 mm); ribs on the outer face in work (1.2-1.6 mm). Belt panels cannot be screwed to both plates (arm slot). Folded arm: rubber rest at the tip added |
 | whole robot | 1,007 parts, 34.97 kg (limit 35.0), before ring and ribs; 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |

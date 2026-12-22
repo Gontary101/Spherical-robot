@@ -1,0 +1,193 @@
+"""Loop closure and correction of the whole way.   slam.py <keyframes.npz from odom.py kf=0.4> <out.npz> [name=value ...]
+The pieces come one after the other as on the robot. For each new one: where in the older map does it fit (loops.fit), confirmed by registration (loops.register), then
+  1. it must fit well by itself (SCORE, SHARE, AGAINST),
+  2. no other place within reach may fit nearly as well (LEAD),
+  3. a second, separate loop must tell the same story (AGREE); until then it waits and nothing is moved.
+Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
+Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
+carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none."""
+import math
+import sys
+
+import gtsam
+import numpy as np
+
+import loops as L
+
+SCORE, SHARE, AGAINST, LEAD = 0.70, 0.80, 0.12, 0.06               # tuned on the tuning drives only
+OLD = 25.0                                                         # m of way that must lie between
+REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
+
+
+def heading(T):
+    return math.atan2(T[1, 0], T[0, 0])
+
+
+def turn(a):
+    T = np.eye(4)
+    T[:2, :2] = [[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]]
+    return T
+
+
+def wrap(a):
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+def worsen(T, rate, seed):
+    """Odometry made worse: a constant error fixed to the body (share `rate` of the way, any direction, a third of it upwards) and a walk of the heading of 10 * rate deg per root metre."""
+    r, out = np.random.default_rng((seed, 99)), [T[0]]
+    a = r.uniform(0, 2 * math.pi)
+    b = rate * np.array([math.cos(a), math.sin(a), r.uniform(-0.33, 0.33)])
+    for A, B in zip(T, T[1:]):
+        D = L.inv(A) @ B
+        ds = np.linalg.norm(D[:3, 3])
+        D[:3, 3] += b * ds * (np.sign(D[0, 3]) or 1)
+        W = out[-1] @ D
+        h = turn(math.radians(10 * rate) * math.sqrt(ds) * r.normal())
+        W[:3, :3] = h[:3, :3] @ W[:3, :3]
+        out.append(W)
+    return np.array(out)
+
+
+class Graph:
+    """All keyframes, held together by the odometry, by the vertical the filter knows, and by the loops."""
+
+    def __init__(self):
+        self.odo, self.T, self.loops, self.gap = [], [], [], None
+
+    def add(self, T):
+        """New keyframe, pose T of the odometry. The corrected pose goes on from the last corrected one."""
+        self.odo.append(T)
+        self.T.append(T if len(self.odo) == 1 else self.T[-1] @ L.inv(self.odo[-2]) @ T)
+
+    def balance(self):
+        g, v, rad = gtsam.NonlinearFactorGraph(), gtsam.Values(), math.radians
+        S = lambda r, h, t: gtsam.noiseModel.Diagonal.Sigmas(np.array([r, r, h, t, t, t]))  # noqa: E731
+        g.add(gtsam.PriorFactorPose3(0, gtsam.Pose3(self.odo[0]), S(1e-3, 1e-4, 1e-4)))
+        up = gtsam.noiseModel.Isotropic.Sigma(2, rad(0.3))
+        for i, T in enumerate(self.T):
+            v.insert(i, gtsam.Pose3(T))
+            g.add(gtsam.Pose3AttitudeFactor(i, gtsam.Unit3(0, 0, 1), up, gtsam.Unit3(*self.odo[i][2, :3])))
+            if i:
+                D = L.inv(self.odo[i - 1]) @ self.odo[i]
+                q = math.sqrt(np.linalg.norm(D[:3, 3]) + 0.02)
+                g.add(gtsam.BetweenFactorPose3(i - 1, i, gtsam.Pose3(D), S(rad(0.1), rad(0.15) * q, 0.02 * q) if i != self.gap else S(rad(1), 3.0, 100.0)))
+        for lp in self.loops:
+            g.add(gtsam.BetweenFactorPose3(lp["t"], lp["q"], gtsam.Pose3(lp["D"]), S(rad(0.5), rad(0.3), 0.04)))
+        r = gtsam.LevenbergMarquardtOptimizer(g, v).optimize()
+        return [r.atPose3(i).matrix() for i in range(len(self.T))]
+
+    def close(self, new):
+        """Takes loops in and balances; loops that then do not sit in their place are thrown out, worst first. Returns those that stayed out."""
+        self.loops += new
+        out = []
+        while self.loops:
+            T = self.balance()
+            e = [np.linalg.norm((L.inv(T[lp["t"]]) @ T[lp["q"]] @ L.inv(lp["D"]))[:3, 3]) for lp in self.loops]
+            k = int(np.argmax(e))
+            if e[k] < 0.25:
+                self.T = T
+                break
+            out.append(self.loops.pop(k))
+        return out
+
+
+def same_story(a, b, G):
+    """Do two loops agree? The way round over both of them and the odometry between must close."""
+    E = a["D"] @ L.inv(G.odo[a["q"]]) @ G.odo[b["q"]] @ L.inv(b["D"]) @ L.inv(G.odo[b["t"]]) @ G.odo[a["t"]]
+    w = abs(a["wq"] - b["wq"]) + abs(a["wt"] - b["wt"])
+    return np.linalg.norm(E[:3, 3]) < 0.25 + 0.05 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
+
+
+def look(q, old, place, reach):
+    """The best place of piece q on the pieces `old`. place(t): level pose of an old piece in the map. reach(t): where to look on it (as in loops.fit), None: everywhere, False: not at all.
+    Returns None if nothing fits at all, else the loop with all its marks; ok: it has passed the single test."""
+    found = []
+    for t in old:
+        near = reach(t)
+        if near is False:
+            continue
+        for f in L.fit(q, t, near, best=2):
+            A = place(t) @ turn(f[3])
+            A[:3, 3] = (place(t) @ [f[1], f[2], 0, 1])[:3]
+            found.append((f[0], t, f, A))                          # A: where q would then stand in the map
+    found.sort(key=lambda z: -z[0])
+    tried = []
+    for s, t, f, A in found[:4]:
+        m = L.register(q, t, f[1], f[2], f[3])
+        if m is not None:
+            tried.append((m[2], m[3], m[5] / max(m[4], 1), t, m, place(t) @ m[0]))
+    if not tried:
+        return None
+    tried.sort(key=lambda z: -z[0] * z[1])
+    s, share, against, t, m, B = tried[0]
+    lead = s - max([x[0] for x in found if np.linalg.norm((x[3] - B)[:2, 3]) > 1.5 or abs(wrap(heading(x[3]) - heading(B))) > math.radians(20)], default=0.0)
+    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
+
+
+def run(T, X, way, loops=1, gap=None, verbose=True):
+    G, P, log, wait, events = Graph(), L.pieces(T, X, way), [], [], []
+    if gap:                                                        # no piece reaches over the gap
+        P = [p for p in P if not way[gap] - L.PIECE / 2 < p.at < way[gap] + L.PIECE / 2]
+    G.gap = gap
+    for T_ in T:
+        G.add(T_)
+    live = [np.array(x) for x in G.T]                              # the pose the robot had at each keyframe, at that time
+    for n, q in enumerate(P if loops else []):
+        old = [t for t in P[:n] if way[q.key] - way[t.key] > OLD]
+        away = gap and q.key >= gap and not any(g["t"] < gap <= g["q"] for g in G.loops)      # it knows that it was carried, and has not found itself yet
+
+        def reach(t):
+            if away and t.key < gap:
+                return None
+            D, w = L.inv(L.flat(G.T[t.key])) @ L.flat(G.T[q.key]), q.at - t.at
+            r = REACH[0] + REACH[1] * w
+            if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
+                return False
+            return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
+        lp = look(q, old, lambda t: L.flat(G.T[t.key]), reach)
+        if lp is not None:
+            log.append(lp)
+        if lp is None or not lp["ok"]:
+            continue
+        mates = [w for w in wait if same_story(lp, w, G)]
+        if G.loops and any(same_story(lp, g, G) for g in G.loops[-6:]) or mates:
+            before = G.T[q.key].copy()
+            thrown = G.close(mates + [lp])
+            wait = [w for w in wait if w not in mates]
+            for k in range(q.key, len(T)):
+                live[k] = G.T[k]
+            events.append((q.key, float(np.linalg.norm(G.T[q.key][:3, 3] - before[:3, 3])), len(thrown)))
+            if verbose:
+                print(f"way {way[q.key]:6.1f} m: loop to way {way[lp['t']]:6.1f} (score {lp['s']:.2f}, share {lp['share']:.2f}, against {lp['against']:.2f}, lead {lp['lead']:.2f}), {len(G.loops)} loops, robot moved {events[-1][1]:.2f} m, thrown out {len(thrown)}", flush=True)
+        else:
+            wait.append(lp)
+    return dict(T=np.array(G.T), live=np.array(live), odo=np.array(G.odo), loops=G.loops, waiting=wait, log=log, events=events)
+
+
+def main():
+    z = np.load(sys.argv[1])
+    o = {k: float(v) for k, v in (a.split("=") for a in sys.argv[3:])}
+    k = z["kf"]
+    T, n = z["T"][k], np.r_[0, np.cumsum(z["kf_n"])]
+    X = [z["kf_x"][a:b] for a, b in zip(n, n[1:])]
+    if o.get("worse"):
+        T = worsen(T, o["worse"], int(o.get("seed", 0)))
+    way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
+    t, gap = z["t"][k], None
+    if o.get("cut"):
+        a, b = np.searchsorted(way, [o["cut"], o["cut"] + o["carry"]])
+        T[b:] = T[a - 1] @ L.inv(T[b]) @ T[b:]
+        k = np.r_[0:a, b:len(T)]
+        T, X, t = T[k], [X[i] for i in k], t[k]
+        way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
+        gap = a if o.get("known") else None
+    r = run(T, X, way, o.get("loops", 1), gap)
+    f = lambda q: np.array([[x[c] for c in ("t", "q", "s", "share", "against", "lead", "ok")] for x in q]).reshape(-1, 7)  # noqa: E731
+    d = lambda q: np.array([x["D"] for x in q]).reshape(-1, 4, 4)  # noqa: E731
+    np.savez_compressed(sys.argv[2], t=t, way=way, T=r["T"], live=r["live"], odo=r["odo"], loops=f(r["loops"]), loops_D=d(r["loops"]), waiting=f(r["waiting"]), waiting_D=d(r["waiting"]), log=f(r["log"]), log_D=d(r["log"]),
+                        events=np.array(r["events"]).reshape(-1, 3))
+
+
+if __name__ == "__main__":
+    main()

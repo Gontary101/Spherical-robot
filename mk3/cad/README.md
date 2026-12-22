@@ -71,8 +71,8 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
 
   Until then 0.29 m stood here. That was wrong: the frame's give had been guessed, not calculated. The arms must be stowed: beside a wheel that is bent so far their tips have no room.
-- **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by about 15 deg or more: the wheel itself bends by 4 ... 8 mm at the
-  ground, the seam is 3 mm wide. No frame can prevent that. So the edge ring carries a **rubber strip** (`stop_strip`, ten pieces, TPU 85A, 1 mm, 27 g per wheel) that keeps metal off metal. It is
+- **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by more than about 5 deg: at the ground
+  the edge comes 8.7 mm inward (the wheel's own bending, even with a stiff frame), the seam is 3 mm wide; without a guard aluminium would meet aluminium from about 13 deg on. So the edge ring carries a **rubber strip** (`stop_strip`, ten pieces, TPU 85A, 1 mm, 27 g per wheel) that keeps metal off metal. It is
   a guard, not a support: the load path is calculated without its help. In use nothing touches, with at least 1 mm to spare (`calc_room.py`, every solid against every solid, wheel and frame bent).
   - Load on it: up to 0.45 kN when the rim gives, 2.0 kN if the rim were rigid; at most 11 MPa, 0.9 mm of the millimetre are left. Below 0.5 mm the check fails.
   - Friction (0.5 assumed): at most 270 N m for some 9 ms. A wheel that rolls at 1.5 m/s sweeps 7 ... 12 mm along the rim meanwhile; the actuator passes 40 N m of it, its peak is 120 (estimates).

@@ -142,8 +142,9 @@ def rim():
 
 def ramps():
     """Cutters at the lower ends of the rim: its face falls back by 2.6 mm over 10 deg and stays there."""
-    n = math.radians(A_LINE - A_RAMP) * 280.0
-    s = along([(0, YO), (0, YO + 1), (-n - 60, YO + 1), (-n - 60, YO - 2.6), (-n, YO - 2.6)], A_LINE, 236.0, 300.0)
+    n, R = math.radians(A_LINE - A_RAMP) * 280.0, 150.0             # its start is rounded with R: most of the force is there
+    t = R * math.tan(math.atan(2.6 / n) / 2)
+    s = along([(t, YO), (t, YO + 1), (-n - 60, YO + 1), (-n - 60, YO - 2.6), (-n, YO - 2.6)] + [(q, YO - (t - q) ** 2 / 2 / R) for q in (-t, -t / 2, 0, t / 2)], A_LINE, 236.0, 300.0)
     return [s, s.mirror("YZ")]
 
 
@@ -161,6 +162,24 @@ def spoke(p, q, w):
     return cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(f, close=True)), q - p)
 
 
+R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 24.0, (28.0, 68.0, 112.0, 152.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
+SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
+                        fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
+
+
+def arch():
+    """Without it 50 N at the top of the rim closed the seam to the wheel (5 mm); the arms sweep the whole strip between the plates there, so nothing else can hold it."""
+    a, b, w = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2, 1.5
+    return solid(sector(a, b, A_ARCH, 180 - A_ARCH, YO, YO + W_ARCH, 40).cut(sector(a + w, b - w, A_ARCH - 1, 181 - A_ARCH, YO + w, YO + W_ARCH - w, 40)).clean())
+
+
+def arch_points():
+    (x0, z0), (x1, z1) = SPOKE(1)
+    u = shapely.LineString([(x0, z0), (x1, z1)]).intersection(shapely.Point(0, 0).buffer(R_ARCH, 256).exterior)
+    return [pxz(R_ARCH, a) for a in (*ARCH_TABS, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
+
+
 def side_plate():
     """Left plate. Webs run between the screws of pan, deck, bulkheads, packs and arms; full metal where a converter or a resistor gives off its heat."""
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
@@ -169,8 +188,8 @@ def side_plate():
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(spoke((m * 80, 70), (m * 181.0, 211.2), 9))
-    s = s.fuse(rim(), spoke((0, 70), (0, 279), 10))
+        s = s.fuse(spoke(*SPOKE(m), 14))
+    s = s.fuse(rim(), spoke((0, 70), (0, 279), 10), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = ramps() + pockets()
     for m in (1, -1):
@@ -242,6 +261,11 @@ def frame(k):
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
     k.both("bulkhead", bulkhead(), rho="al")
+    k.both("rim_arch", arch(), "LR", rho="al")
+    k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
+    for i, (x, z) in enumerate(arch_points()):
+        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + W_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=20, tool_len=60, step="B1 frame")
+    drive_axle(k)
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
@@ -1010,7 +1034,7 @@ DX = (4.0, X_END)
 DY = 56.0
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
-Y_FACE = (-59.0, 33.0)                 # the belt panels leave the strip of the arm open
+Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, whose rim gives up to 5 mm there when the wheel lands on it
 X_CAM, Z_KNOB, Y_KNOB, R_CAM = 201.0, -122.5, -20.0, 43.5             # the knob turns the cam 90 deg down: the slots in face and plate are as high as that needs
 X_LATCH = 232.0                        # outer face of the wall that carries the latch
 SPEC.update({

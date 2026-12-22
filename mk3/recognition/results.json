@@ -1,0 +1,2140 @@
+{
+ "dfine_s": {
+  "thresholds": {
+   "person": 0.405,
+   "ball": 0.3,
+   "bicycle": 0.379,
+   "car": 0.325,
+   "suitcase": 0.543,
+   "chair": 0.45,
+   "dog": 0.484
+  },
+  "tuning": {
+   "pictures": 95,
+   "classes": {
+    "person": {
+     "hits": 61,
+     "n": 65,
+     "false": 2
+    },
+    "ball": {
+     "hits": 11,
+     "n": 27,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 18,
+     "n": 22,
+     "false": 1
+    },
+    "car": {
+     "hits": 16,
+     "n": 21,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 12,
+     "n": 27,
+     "false": 1
+    },
+    "chair": {
+     "hits": 20,
+     "n": 43,
+     "false": 1
+    },
+    "dog": {
+     "hits": 7,
+     "n": 7,
+     "false": 2
+    }
+   }
+  },
+  "test, day": {
+   "pictures": 156,
+   "classes": {
+    "person": {
+     "hits": 108,
+     "n": 113,
+     "false": 5
+    },
+    "ball": {
+     "hits": 42,
+     "n": 56,
+     "false": 1
+    },
+    "bicycle": {
+     "hits": 32,
+     "n": 35,
+     "false": 0
+    },
+    "car": {
+     "hits": 17,
+     "n": 27,
+     "false": 3
+    },
+    "suitcase": {
+     "hits": 20,
+     "n": 55,
+     "false": 3
+    },
+    "chair": {
+     "hits": 44,
+     "n": 89,
+     "false": 9
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 0
+    }
+   }
+  },
+  "dusk": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 45,
+     "n": 53,
+     "false": 4
+    },
+    "ball": {
+     "hits": 16,
+     "n": 33,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 14,
+     "n": 15,
+     "false": 3
+    },
+    "car": {
+     "hits": 7,
+     "n": 12,
+     "false": 4
+    },
+    "suitcase": {
+     "hits": 6,
+     "n": 23,
+     "false": 3
+    },
+    "chair": {
+     "hits": 11,
+     "n": 40,
+     "false": 0
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 3
+    }
+   }
+  },
+  "night": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 30,
+     "n": 53,
+     "false": 17
+    },
+    "ball": {
+     "hits": 9,
+     "n": 33,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 8,
+     "n": 15,
+     "false": 1
+    },
+    "car": {
+     "hits": 4,
+     "n": 12,
+     "false": 7
+    },
+    "suitcase": {
+     "hits": 2,
+     "n": 23,
+     "false": 0
+    },
+    "chair": {
+     "hits": 0,
+     "n": 40,
+     "false": 0
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 1
+    }
+   }
+  },
+  "photographs": {
+   "pictures": 72,
+   "classes": {
+    "person": {
+     "hits": 68,
+     "n": 70,
+     "false": 2
+    },
+    "ball": {
+     "hits": 12,
+     "n": 12,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 14,
+     "n": 14,
+     "false": 1
+    },
+    "car": {
+     "hits": 18,
+     "n": 18,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 16,
+     "n": 17,
+     "false": 0
+    },
+    "chair": {
+     "hits": 8,
+     "n": 8,
+     "false": 1
+    },
+    "dog": {
+     "hits": 19,
+     "n": 19,
+     "false": 0
+    }
+   }
+  },
+  "mount built": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 0,
+   "head_hit": 0,
+   "seen_to": 0.92
+  },
+  "mount level": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 13,
+   "head_hit": 13,
+   "seen_to": 1.69
+  },
+  "mount mast": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 21,
+   "head_hit": 21,
+   "seen_to": 1.72
+  },
+  "detail": {
+   "person 1-2 m": [
+    35,
+    36
+   ],
+   "person 2-3.5 m": [
+    31,
+    33
+   ],
+   "person 3.5-6 m": [
+    19,
+    21
+   ],
+   "person 6-10.5 m": [
+    23,
+    23
+   ],
+   "person sun": [
+    56,
+    60
+   ],
+   "person shade": [
+    52,
+    53
+   ],
+   "person dusk": [
+    45,
+    53
+   ],
+   "person night": [
+    30,
+    53
+   ],
+   "person hidden under 0.3": [
+    87,
+    88
+   ],
+   "person hidden 0.3 to 0.85": [
+    21,
+    25
+   ],
+   "ball 1-2 m": [
+    20,
+    22
+   ],
+   "ball 2-3.5 m": [
+    9,
+    13
+   ],
+   "ball 3.5-6 m": [
+    10,
+    13
+   ],
+   "ball 6-10.5 m": [
+    3,
+    8
+   ],
+   "ball sun": [
+    16,
+    23
+   ],
+   "ball shade": [
+    26,
+    33
+   ],
+   "ball dusk": [
+    16,
+    33
+   ],
+   "ball night": [
+    9,
+    33
+   ],
+   "ball hidden under 0.3": [
+    41,
+    45
+   ],
+   "ball hidden 0.3 to 0.85": [
+    1,
+    11
+   ],
+   "bicycle 1-2 m": [
+    13,
+    14
+   ],
+   "bicycle 2-3.5 m": [
+    9,
+    10
+   ],
+   "bicycle 3.5-6 m": [
+    4,
+    4
+   ],
+   "bicycle 6-10.5 m": [
+    6,
+    7
+   ],
+   "bicycle sun": [
+    17,
+    20
+   ],
+   "bicycle shade": [
+    15,
+    15
+   ],
+   "bicycle dusk": [
+    14,
+    15
+   ],
+   "bicycle night": [
+    8,
+    15
+   ],
+   "bicycle hidden under 0.3": [
+    19,
+    21
+   ],
+   "bicycle hidden 0.3 to 0.85": [
+    13,
+    14
+   ],
+   "car 1-2 m": [
+    0,
+    0
+   ],
+   "car 2-3.5 m": [
+    6,
+    8
+   ],
+   "car 3.5-6 m": [
+    7,
+    10
+   ],
+   "car 6-10.5 m": [
+    4,
+    9
+   ],
+   "car sun": [
+    11,
+    15
+   ],
+   "car shade": [
+    6,
+    12
+   ],
+   "car dusk": [
+    7,
+    12
+   ],
+   "car night": [
+    4,
+    12
+   ],
+   "car hidden under 0.3": [
+    15,
+    22
+   ],
+   "car hidden 0.3 to 0.85": [
+    2,
+    5
+   ],
+   "suitcase 1-2 m": [
+    12,
+    16
+   ],
+   "suitcase 2-3.5 m": [
+    5,
+    11
+   ],
+   "suitcase 3.5-6 m": [
+    3,
+    17
+   ],
+   "suitcase 6-10.5 m": [
+    0,
+    11
+   ],
+   "suitcase sun": [
+    12,
+    32
+   ],
+   "suitcase shade": [
+    8,
+    23
+   ],
+   "suitcase dusk": [
+    6,
+    23
+   ],
+   "suitcase night": [
+    2,
+    23
+   ],
+   "suitcase hidden under 0.3": [
+    20,
+    42
+   ],
+   "suitcase hidden 0.3 to 0.85": [
+    0,
+    13
+   ],
+   "chair 1-2 m": [
+    3,
+    11
+   ],
+   "chair 2-3.5 m": [
+    14,
+    19
+   ],
+   "chair 3.5-6 m": [
+    15,
+    27
+   ],
+   "chair 6-10.5 m": [
+    12,
+    32
+   ],
+   "chair sun": [
+    23,
+    49
+   ],
+   "chair shade": [
+    21,
+    40
+   ],
+   "chair dusk": [
+    11,
+    40
+   ],
+   "chair night": [
+    0,
+    40
+   ],
+   "chair hidden under 0.3": [
+    27,
+    39
+   ],
+   "chair hidden 0.3 to 0.85": [
+    17,
+    50
+   ],
+   "person seen to knee (under 0.6 m)": [
+    15,
+    15
+   ],
+   "person seen to hip (0.6-1.0)": [
+    33,
+    34
+   ],
+   "person seen to chest (1.0-1.45)": [
+    26,
+    26
+   ],
+   "person seen to head": [
+    26,
+    26
+   ],
+   "place person 1-3.5 m": {
+    "n": 66,
+    "none": 0,
+    "middle_median": 0.066,
+    "middle_90": 0.138,
+    "front_median": 0.008,
+    "front_90": 0.057,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 66
+    }
+   },
+   "place person 3.5-6 m": {
+    "n": 19,
+    "none": 0,
+    "middle_median": 0.095,
+    "middle_90": 0.43,
+    "front_median": 0.078,
+    "front_90": 0.424,
+    "over_half_metre": 2,
+    "how": {
+     "lidar": 2,
+     "lidar+depth": 17
+    }
+   },
+   "place person 6-10.5 m": {
+    "n": 23,
+    "none": 1,
+    "middle_median": 0.051,
+    "middle_90": 2.106,
+    "front_median": 0.017,
+    "front_90": 2.152,
+    "over_half_metre": 3,
+    "how": {
+     "lidar": 14,
+     "lidar+depth": 8
+    }
+   },
+   "place ball 1-3.5 m": {
+    "n": 29,
+    "none": 0,
+    "middle_median": 0.039,
+    "middle_90": 0.045,
+    "front_median": 0.01,
+    "front_90": 0.044,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 28,
+     "depth": 1
+    }
+   },
+   "place ball 3.5-6 m": {
+    "n": 10,
+    "none": 0,
+    "middle_median": 0.061,
+    "middle_90": 0.526,
+    "front_median": 0.15,
+    "front_90": 0.471,
+    "over_half_metre": 1,
+    "how": {
+     "lidar": 2,
+     "picture": 3,
+     "lidar+depth": 4,
+     "depth": 1
+    }
+   },
+   "place ball 6-10.5 m": {
+    "n": 3,
+    "none": 0,
+    "middle_median": 0.845,
+    "middle_90": 1.188,
+    "front_median": 0.788,
+    "front_90": 1.132,
+    "over_half_metre": 3,
+    "how": {
+     "picture": 3
+    }
+   },
+   "place bicycle 1-3.5 m": {
+    "n": 22,
+    "none": 0,
+    "middle_median": 0.198,
+    "middle_90": 0.749,
+    "front_median": 0.028,
+    "front_90": 0.476,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 22
+    }
+   },
+   "place bicycle 3.5-6 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 0.191,
+    "middle_90": 0.28,
+    "front_median": 0.053,
+    "front_90": 0.184,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 3,
+     "lidar": 1
+    }
+   },
+   "place bicycle 6-10.5 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 4.256,
+    "middle_90": 6.68,
+    "front_median": 4.518,
+    "front_90": 6.274,
+    "over_half_metre": 5,
+    "how": {
+     "lidar": 3,
+     "lidar+depth": 3
+    }
+   },
+   "place car 1-3.5 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 1.52,
+    "middle_90": 1.768,
+    "front_median": 0.015,
+    "front_90": 0.995,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 6
+    }
+   },
+   "place car 3.5-6 m": {
+    "n": 7,
+    "none": 0,
+    "middle_median": 1.336,
+    "middle_90": 1.534,
+    "front_median": 0.009,
+    "front_90": 0.337,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 7
+    }
+   },
+   "place car 6-10.5 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 1.44,
+    "middle_90": 1.55,
+    "front_median": 0.07,
+    "front_90": 0.096,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 1,
+     "lidar": 3
+    }
+   },
+   "place suitcase 1-3.5 m": {
+    "n": 17,
+    "none": 0,
+    "middle_median": 0.112,
+    "middle_90": 0.227,
+    "front_median": 0.005,
+    "front_90": 0.026,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 17
+    }
+   },
+   "place suitcase 3.5-6 m": {
+    "n": 3,
+    "none": 0,
+    "middle_median": 0.263,
+    "middle_90": 0.266,
+    "front_median": 0.053,
+    "front_90": 0.114,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 3
+    }
+   },
+   "place chair 1-3.5 m": {
+    "n": 17,
+    "none": 0,
+    "middle_median": 0.217,
+    "middle_90": 0.484,
+    "front_median": 0.016,
+    "front_90": 0.421,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 17
+    }
+   },
+   "place chair 3.5-6 m": {
+    "n": 15,
+    "none": 1,
+    "middle_median": 0.234,
+    "middle_90": 0.565,
+    "front_median": 0.036,
+    "front_90": 0.229,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 4,
+     "lidar": 10
+    }
+   },
+   "place chair 6-10.5 m": {
+    "n": 12,
+    "none": 1,
+    "middle_median": 0.214,
+    "middle_90": 1.328,
+    "front_median": 0.07,
+    "front_90": 1.268,
+    "over_half_metre": 2,
+    "how": {
+     "lidar": 8,
+     "lidar+depth": 2,
+     "picture": 1
+    }
+   }
+  }
+ },
+ "rtdetr2_r18": {
+  "thresholds": {
+   "person": 0.377,
+   "ball": 0.312,
+   "bicycle": 0.3,
+   "car": 0.3,
+   "suitcase": 0.413,
+   "chair": 0.411,
+   "dog": 0.428
+  },
+  "tuning": {
+   "pictures": 95,
+   "classes": {
+    "person": {
+     "hits": 62,
+     "n": 65,
+     "false": 2
+    },
+    "ball": {
+     "hits": 14,
+     "n": 27,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 18,
+     "n": 22,
+     "false": 1
+    },
+    "car": {
+     "hits": 16,
+     "n": 21,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 18,
+     "n": 27,
+     "false": 2
+    },
+    "chair": {
+     "hits": 20,
+     "n": 43,
+     "false": 2
+    },
+    "dog": {
+     "hits": 7,
+     "n": 7,
+     "false": 2
+    }
+   }
+  },
+  "test, day": {
+   "pictures": 156,
+   "classes": {
+    "person": {
+     "hits": 107,
+     "n": 113,
+     "false": 5
+    },
+    "ball": {
+     "hits": 40,
+     "n": 56,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 33,
+     "n": 35,
+     "false": 4
+    },
+    "car": {
+     "hits": 20,
+     "n": 27,
+     "false": 5
+    },
+    "suitcase": {
+     "hits": 28,
+     "n": 55,
+     "false": 4
+    },
+    "chair": {
+     "hits": 47,
+     "n": 89,
+     "false": 17
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 3
+    }
+   }
+  },
+  "dusk": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 46,
+     "n": 53,
+     "false": 9
+    },
+    "ball": {
+     "hits": 17,
+     "n": 33,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 14,
+     "n": 15,
+     "false": 2
+    },
+    "car": {
+     "hits": 7,
+     "n": 12,
+     "false": 7
+    },
+    "suitcase": {
+     "hits": 10,
+     "n": 23,
+     "false": 2
+    },
+    "chair": {
+     "hits": 9,
+     "n": 40,
+     "false": 1
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 5
+    }
+   }
+  },
+  "night": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 35,
+     "n": 53,
+     "false": 12
+    },
+    "ball": {
+     "hits": 11,
+     "n": 33,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 11,
+     "n": 15,
+     "false": 3
+    },
+    "car": {
+     "hits": 0,
+     "n": 12,
+     "false": 11
+    },
+    "suitcase": {
+     "hits": 9,
+     "n": 23,
+     "false": 3
+    },
+    "chair": {
+     "hits": 3,
+     "n": 40,
+     "false": 5
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 1
+    }
+   }
+  },
+  "photographs": {
+   "pictures": 72,
+   "classes": {
+    "person": {
+     "hits": 68,
+     "n": 70,
+     "false": 2
+    },
+    "ball": {
+     "hits": 12,
+     "n": 12,
+     "false": 1
+    },
+    "bicycle": {
+     "hits": 14,
+     "n": 14,
+     "false": 1
+    },
+    "car": {
+     "hits": 17,
+     "n": 18,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 17,
+     "n": 17,
+     "false": 0
+    },
+    "chair": {
+     "hits": 8,
+     "n": 8,
+     "false": 2
+    },
+    "dog": {
+     "hits": 19,
+     "n": 19,
+     "false": 0
+    }
+   }
+  },
+  "mount built": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 19,
+   "head": 0,
+   "head_hit": 0,
+   "seen_to": 0.92
+  },
+  "mount level": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 13,
+   "head_hit": 13,
+   "seen_to": 1.69
+  },
+  "mount mast": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 21,
+   "head_hit": 21,
+   "seen_to": 1.72
+  },
+  "detail": {
+   "person 1-2 m": [
+    35,
+    36
+   ],
+   "person 2-3.5 m": [
+    29,
+    33
+   ],
+   "person 3.5-6 m": [
+    20,
+    21
+   ],
+   "person 6-10.5 m": [
+    23,
+    23
+   ],
+   "person sun": [
+    56,
+    60
+   ],
+   "person shade": [
+    51,
+    53
+   ],
+   "person dusk": [
+    46,
+    53
+   ],
+   "person night": [
+    35,
+    53
+   ],
+   "person hidden under 0.3": [
+    86,
+    88
+   ],
+   "person hidden 0.3 to 0.85": [
+    21,
+    25
+   ],
+   "ball 1-2 m": [
+    21,
+    22
+   ],
+   "ball 2-3.5 m": [
+    9,
+    13
+   ],
+   "ball 3.5-6 m": [
+    7,
+    13
+   ],
+   "ball 6-10.5 m": [
+    3,
+    8
+   ],
+   "ball sun": [
+    16,
+    23
+   ],
+   "ball shade": [
+    24,
+    33
+   ],
+   "ball dusk": [
+    17,
+    33
+   ],
+   "ball night": [
+    11,
+    33
+   ],
+   "ball hidden under 0.3": [
+    38,
+    45
+   ],
+   "ball hidden 0.3 to 0.85": [
+    2,
+    11
+   ],
+   "bicycle 1-2 m": [
+    13,
+    14
+   ],
+   "bicycle 2-3.5 m": [
+    10,
+    10
+   ],
+   "bicycle 3.5-6 m": [
+    4,
+    4
+   ],
+   "bicycle 6-10.5 m": [
+    6,
+    7
+   ],
+   "bicycle sun": [
+    18,
+    20
+   ],
+   "bicycle shade": [
+    15,
+    15
+   ],
+   "bicycle dusk": [
+    14,
+    15
+   ],
+   "bicycle night": [
+    11,
+    15
+   ],
+   "bicycle hidden under 0.3": [
+    20,
+    21
+   ],
+   "bicycle hidden 0.3 to 0.85": [
+    13,
+    14
+   ],
+   "car 1-2 m": [
+    0,
+    0
+   ],
+   "car 2-3.5 m": [
+    5,
+    8
+   ],
+   "car 3.5-6 m": [
+    8,
+    10
+   ],
+   "car 6-10.5 m": [
+    7,
+    9
+   ],
+   "car sun": [
+    11,
+    15
+   ],
+   "car shade": [
+    9,
+    12
+   ],
+   "car dusk": [
+    7,
+    12
+   ],
+   "car night": [
+    0,
+    12
+   ],
+   "car hidden under 0.3": [
+    17,
+    22
+   ],
+   "car hidden 0.3 to 0.85": [
+    3,
+    5
+   ],
+   "suitcase 1-2 m": [
+    13,
+    16
+   ],
+   "suitcase 2-3.5 m": [
+    9,
+    11
+   ],
+   "suitcase 3.5-6 m": [
+    5,
+    17
+   ],
+   "suitcase 6-10.5 m": [
+    1,
+    11
+   ],
+   "suitcase sun": [
+    15,
+    32
+   ],
+   "suitcase shade": [
+    13,
+    23
+   ],
+   "suitcase dusk": [
+    10,
+    23
+   ],
+   "suitcase night": [
+    9,
+    23
+   ],
+   "suitcase hidden under 0.3": [
+    26,
+    42
+   ],
+   "suitcase hidden 0.3 to 0.85": [
+    2,
+    13
+   ],
+   "chair 1-2 m": [
+    2,
+    11
+   ],
+   "chair 2-3.5 m": [
+    14,
+    19
+   ],
+   "chair 3.5-6 m": [
+    16,
+    27
+   ],
+   "chair 6-10.5 m": [
+    15,
+    32
+   ],
+   "chair sun": [
+    27,
+    49
+   ],
+   "chair shade": [
+    20,
+    40
+   ],
+   "chair dusk": [
+    9,
+    40
+   ],
+   "chair night": [
+    3,
+    40
+   ],
+   "chair hidden under 0.3": [
+    27,
+    39
+   ],
+   "chair hidden 0.3 to 0.85": [
+    20,
+    50
+   ],
+   "person seen to knee (under 0.6 m)": [
+    15,
+    15
+   ],
+   "person seen to hip (0.6-1.0)": [
+    32,
+    34
+   ],
+   "person seen to chest (1.0-1.45)": [
+    26,
+    26
+   ],
+   "person seen to head": [
+    26,
+    26
+   ],
+   "place person 1-3.5 m": {
+    "n": 64,
+    "none": 0,
+    "middle_median": 0.066,
+    "middle_90": 0.123,
+    "front_median": 0.009,
+    "front_90": 0.045,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 64
+    }
+   },
+   "place person 3.5-6 m": {
+    "n": 20,
+    "none": 0,
+    "middle_median": 0.101,
+    "middle_90": 0.126,
+    "front_median": 0.081,
+    "front_90": 0.116,
+    "over_half_metre": 0,
+    "how": {
+     "lidar": 2,
+     "lidar+depth": 18
+    }
+   },
+   "place person 6-10.5 m": {
+    "n": 23,
+    "none": 1,
+    "middle_median": 0.052,
+    "middle_90": 4.19,
+    "front_median": 0.016,
+    "front_90": 4.112,
+    "over_half_metre": 4,
+    "how": {
+     "lidar": 14,
+     "lidar+depth": 8
+    }
+   },
+   "place ball 1-3.5 m": {
+    "n": 30,
+    "none": 0,
+    "middle_median": 0.039,
+    "middle_90": 0.044,
+    "front_median": 0.011,
+    "front_90": 0.042,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 29,
+     "depth": 1
+    }
+   },
+   "place ball 3.5-6 m": {
+    "n": 7,
+    "none": 0,
+    "middle_median": 0.043,
+    "middle_90": 0.306,
+    "front_median": 0.137,
+    "front_90": 0.356,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 4,
+     "lidar": 1,
+     "picture": 1,
+     "depth": 1
+    }
+   },
+   "place ball 6-10.5 m": {
+    "n": 3,
+    "none": 0,
+    "middle_median": 0.665,
+    "middle_90": 0.855,
+    "front_median": 0.61,
+    "front_90": 0.798,
+    "over_half_metre": 3,
+    "how": {
+     "picture": 3
+    }
+   },
+   "place bicycle 1-3.5 m": {
+    "n": 23,
+    "none": 0,
+    "middle_median": 0.186,
+    "middle_90": 0.729,
+    "front_median": 0.023,
+    "front_90": 0.459,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 23
+    }
+   },
+   "place bicycle 3.5-6 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 0.185,
+    "middle_90": 0.28,
+    "front_median": 0.043,
+    "front_90": 0.184,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 3,
+     "lidar": 1
+    }
+   },
+   "place bicycle 6-10.5 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 4.256,
+    "middle_90": 6.681,
+    "front_median": 4.519,
+    "front_90": 6.275,
+    "over_half_metre": 5,
+    "how": {
+     "lidar": 3,
+     "lidar+depth": 3
+    }
+   },
+   "place car 1-3.5 m": {
+    "n": 5,
+    "none": 0,
+    "middle_median": 1.508,
+    "middle_90": 1.594,
+    "front_median": 0.016,
+    "front_90": 0.808,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 5
+    }
+   },
+   "place car 3.5-6 m": {
+    "n": 8,
+    "none": 0,
+    "middle_median": 1.307,
+    "middle_90": 1.531,
+    "front_median": 0.02,
+    "front_90": 0.276,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 8
+    }
+   },
+   "place car 6-10.5 m": {
+    "n": 7,
+    "none": 0,
+    "middle_median": 1.433,
+    "middle_90": 2.974,
+    "front_median": 0.043,
+    "front_90": 1.573,
+    "over_half_metre": 1,
+    "how": {
+     "lidar": 5,
+     "lidar+depth": 2
+    }
+   },
+   "place suitcase 1-3.5 m": {
+    "n": 22,
+    "none": 0,
+    "middle_median": 0.118,
+    "middle_90": 0.209,
+    "front_median": 0.007,
+    "front_90": 0.03,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 22
+    }
+   },
+   "place suitcase 3.5-6 m": {
+    "n": 5,
+    "none": 0,
+    "middle_median": 0.263,
+    "middle_90": 1.649,
+    "front_median": 0.053,
+    "front_90": 1.634,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 5
+    }
+   },
+   "place suitcase 6-10.5 m": {
+    "n": 1,
+    "none": 0,
+    "middle_median": 0.151,
+    "middle_90": 0.151,
+    "front_median": 0.028,
+    "front_90": 0.028,
+    "over_half_metre": 0,
+    "how": {
+     "lidar": 1
+    }
+   },
+   "place chair 1-3.5 m": {
+    "n": 16,
+    "none": 0,
+    "middle_median": 0.206,
+    "middle_90": 0.405,
+    "front_median": 0.018,
+    "front_90": 0.057,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 16
+    }
+   },
+   "place chair 3.5-6 m": {
+    "n": 16,
+    "none": 0,
+    "middle_median": 0.311,
+    "middle_90": 2.317,
+    "front_median": 0.059,
+    "front_90": 2.223,
+    "over_half_metre": 4,
+    "how": {
+     "lidar+depth": 7,
+     "lidar": 9
+    }
+   },
+   "place chair 6-10.5 m": {
+    "n": 15,
+    "none": 0,
+    "middle_median": 0.249,
+    "middle_90": 1.292,
+    "front_median": 0.095,
+    "front_90": 1.227,
+    "over_half_metre": 5,
+    "how": {
+     "lidar": 9,
+     "picture": 2,
+     "lidar+depth": 4
+    }
+   }
+  }
+ },
+ "yolox_s": {
+  "thresholds": {
+   "person": 0.3,
+   "ball": 0.3,
+   "bicycle": 0.3,
+   "car": 0.3,
+   "suitcase": 0.3,
+   "chair": 0.3,
+   "dog": 0.3
+  },
+  "tuning": {
+   "pictures": 95,
+   "classes": {
+    "person": {
+     "hits": 60,
+     "n": 65,
+     "false": 1
+    },
+    "ball": {
+     "hits": 6,
+     "n": 27,
+     "false": 2
+    },
+    "bicycle": {
+     "hits": 18,
+     "n": 22,
+     "false": 0
+    },
+    "car": {
+     "hits": 12,
+     "n": 21,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 12,
+     "n": 27,
+     "false": 0
+    },
+    "chair": {
+     "hits": 11,
+     "n": 43,
+     "false": 1
+    },
+    "dog": {
+     "hits": 7,
+     "n": 7,
+     "false": 1
+    }
+   }
+  },
+  "test, day": {
+   "pictures": 156,
+   "classes": {
+    "person": {
+     "hits": 104,
+     "n": 113,
+     "false": 0
+    },
+    "ball": {
+     "hits": 25,
+     "n": 56,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 28,
+     "n": 35,
+     "false": 0
+    },
+    "car": {
+     "hits": 11,
+     "n": 27,
+     "false": 0
+    },
+    "suitcase": {
+     "hits": 21,
+     "n": 55,
+     "false": 0
+    },
+    "chair": {
+     "hits": 41,
+     "n": 89,
+     "false": 4
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 2
+    }
+   }
+  },
+  "dusk": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 44,
+     "n": 53,
+     "false": 0
+    },
+    "ball": {
+     "hits": 6,
+     "n": 33,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 12,
+     "n": 15,
+     "false": 0
+    },
+    "car": {
+     "hits": 3,
+     "n": 12,
+     "false": 1
+    },
+    "suitcase": {
+     "hits": 7,
+     "n": 23,
+     "false": 1
+    },
+    "chair": {
+     "hits": 8,
+     "n": 40,
+     "false": 0
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 1
+    }
+   }
+  },
+  "night": {
+   "pictures": 75,
+   "classes": {
+    "person": {
+     "hits": 22,
+     "n": 53,
+     "false": 9
+    },
+    "ball": {
+     "hits": 0,
+     "n": 33,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 4,
+     "n": 15,
+     "false": 0
+    },
+    "car": {
+     "hits": 0,
+     "n": 12,
+     "false": 0
+    },
+    "suitcase": {
+     "hits": 1,
+     "n": 23,
+     "false": 0
+    },
+    "chair": {
+     "hits": 0,
+     "n": 40,
+     "false": 0
+    },
+    "dog": {
+     "hits": 0,
+     "n": 0,
+     "false": 1
+    }
+   }
+  },
+  "photographs": {
+   "pictures": 72,
+   "classes": {
+    "person": {
+     "hits": 66,
+     "n": 70,
+     "false": 0
+    },
+    "ball": {
+     "hits": 11,
+     "n": 12,
+     "false": 0
+    },
+    "bicycle": {
+     "hits": 13,
+     "n": 14,
+     "false": 0
+    },
+    "car": {
+     "hits": 16,
+     "n": 18,
+     "false": 0
+    },
+    "suitcase": {
+     "hits": 16,
+     "n": 17,
+     "false": 1
+    },
+    "chair": {
+     "hits": 7,
+     "n": 8,
+     "false": 3
+    },
+    "dog": {
+     "hits": 19,
+     "n": 19,
+     "false": 0
+    }
+   }
+  },
+  "mount built": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 20,
+   "head": 0,
+   "head_hit": 0,
+   "seen_to": 0.92
+  },
+  "mount level": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 13,
+   "head_hit": 13,
+   "seen_to": 1.69
+  },
+  "mount mast": {
+   "pictures": 18,
+   "people": 21,
+   "hits": 21,
+   "head": 21,
+   "head_hit": 21,
+   "seen_to": 1.72
+  },
+  "detail": {
+   "person 1-2 m": [
+    32,
+    36
+   ],
+   "person 2-3.5 m": [
+    30,
+    33
+   ],
+   "person 3.5-6 m": [
+    19,
+    21
+   ],
+   "person 6-10.5 m": [
+    23,
+    23
+   ],
+   "person sun": [
+    54,
+    60
+   ],
+   "person shade": [
+    50,
+    53
+   ],
+   "person dusk": [
+    44,
+    53
+   ],
+   "person night": [
+    22,
+    53
+   ],
+   "person hidden under 0.3": [
+    84,
+    88
+   ],
+   "person hidden 0.3 to 0.85": [
+    20,
+    25
+   ],
+   "ball 1-2 m": [
+    14,
+    22
+   ],
+   "ball 2-3.5 m": [
+    5,
+    13
+   ],
+   "ball 3.5-6 m": [
+    4,
+    13
+   ],
+   "ball 6-10.5 m": [
+    2,
+    8
+   ],
+   "ball sun": [
+    9,
+    23
+   ],
+   "ball shade": [
+    16,
+    33
+   ],
+   "ball dusk": [
+    6,
+    33
+   ],
+   "ball night": [
+    0,
+    33
+   ],
+   "ball hidden under 0.3": [
+    25,
+    45
+   ],
+   "ball hidden 0.3 to 0.85": [
+    0,
+    11
+   ],
+   "bicycle 1-2 m": [
+    9,
+    14
+   ],
+   "bicycle 2-3.5 m": [
+    9,
+    10
+   ],
+   "bicycle 3.5-6 m": [
+    4,
+    4
+   ],
+   "bicycle 6-10.5 m": [
+    6,
+    7
+   ],
+   "bicycle sun": [
+    15,
+    20
+   ],
+   "bicycle shade": [
+    13,
+    15
+   ],
+   "bicycle dusk": [
+    12,
+    15
+   ],
+   "bicycle night": [
+    4,
+    15
+   ],
+   "bicycle hidden under 0.3": [
+    15,
+    21
+   ],
+   "bicycle hidden 0.3 to 0.85": [
+    13,
+    14
+   ],
+   "car 1-2 m": [
+    0,
+    0
+   ],
+   "car 2-3.5 m": [
+    1,
+    8
+   ],
+   "car 3.5-6 m": [
+    6,
+    10
+   ],
+   "car 6-10.5 m": [
+    4,
+    9
+   ],
+   "car sun": [
+    6,
+    15
+   ],
+   "car shade": [
+    5,
+    12
+   ],
+   "car dusk": [
+    3,
+    12
+   ],
+   "car night": [
+    0,
+    12
+   ],
+   "car hidden under 0.3": [
+    10,
+    22
+   ],
+   "car hidden 0.3 to 0.85": [
+    1,
+    5
+   ],
+   "suitcase 1-2 m": [
+    12,
+    16
+   ],
+   "suitcase 2-3.5 m": [
+    3,
+    11
+   ],
+   "suitcase 3.5-6 m": [
+    6,
+    17
+   ],
+   "suitcase 6-10.5 m": [
+    0,
+    11
+   ],
+   "suitcase sun": [
+    11,
+    32
+   ],
+   "suitcase shade": [
+    10,
+    23
+   ],
+   "suitcase dusk": [
+    7,
+    23
+   ],
+   "suitcase night": [
+    1,
+    23
+   ],
+   "suitcase hidden under 0.3": [
+    20,
+    42
+   ],
+   "suitcase hidden 0.3 to 0.85": [
+    1,
+    13
+   ],
+   "chair 1-2 m": [
+    3,
+    11
+   ],
+   "chair 2-3.5 m": [
+    11,
+    19
+   ],
+   "chair 3.5-6 m": [
+    15,
+    27
+   ],
+   "chair 6-10.5 m": [
+    12,
+    32
+   ],
+   "chair sun": [
+    21,
+    49
+   ],
+   "chair shade": [
+    20,
+    40
+   ],
+   "chair dusk": [
+    8,
+    40
+   ],
+   "chair night": [
+    0,
+    40
+   ],
+   "chair hidden under 0.3": [
+    25,
+    39
+   ],
+   "chair hidden 0.3 to 0.85": [
+    16,
+    50
+   ],
+   "person seen to knee (under 0.6 m)": [
+    13,
+    15
+   ],
+   "person seen to hip (0.6-1.0)": [
+    32,
+    34
+   ],
+   "person seen to chest (1.0-1.45)": [
+    25,
+    26
+   ],
+   "person seen to head": [
+    26,
+    26
+   ],
+   "place person 1-3.5 m": {
+    "n": 62,
+    "none": 0,
+    "middle_median": 0.063,
+    "middle_90": 0.138,
+    "front_median": 0.008,
+    "front_90": 0.057,
+    "over_half_metre": 3,
+    "how": {
+     "lidar+depth": 62
+    }
+   },
+   "place person 3.5-6 m": {
+    "n": 19,
+    "none": 0,
+    "middle_median": 0.079,
+    "middle_90": 0.149,
+    "front_median": 0.083,
+    "front_90": 0.116,
+    "over_half_metre": 1,
+    "how": {
+     "lidar": 2,
+     "lidar+depth": 17
+    }
+   },
+   "place person 6-10.5 m": {
+    "n": 23,
+    "none": 1,
+    "middle_median": 0.046,
+    "middle_90": 0.098,
+    "front_median": 0.02,
+    "front_90": 0.146,
+    "over_half_metre": 1,
+    "how": {
+     "lidar": 14,
+     "lidar+depth": 8
+    }
+   },
+   "place ball 1-3.5 m": {
+    "n": 19,
+    "none": 0,
+    "middle_median": 0.04,
+    "middle_90": 0.049,
+    "front_median": 0.011,
+    "front_90": 0.043,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 19
+    }
+   },
+   "place ball 3.5-6 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 0.245,
+    "middle_90": 0.529,
+    "front_median": 0.238,
+    "front_90": 0.473,
+    "over_half_metre": 1,
+    "how": {
+     "picture": 2,
+     "lidar+depth": 2
+    }
+   },
+   "place ball 6-10.5 m": {
+    "n": 2,
+    "none": 0,
+    "middle_median": 0.768,
+    "middle_90": 0.85,
+    "front_median": 0.712,
+    "front_90": 0.793,
+    "over_half_metre": 2,
+    "how": {
+     "picture": 2
+    }
+   },
+   "place bicycle 1-3.5 m": {
+    "n": 18,
+    "none": 0,
+    "middle_median": 0.238,
+    "middle_90": 1.004,
+    "front_median": 0.048,
+    "front_90": 0.738,
+    "over_half_metre": 5,
+    "how": {
+     "lidar+depth": 18
+    }
+   },
+   "place bicycle 3.5-6 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 0.262,
+    "middle_90": 1.715,
+    "front_median": 0.135,
+    "front_90": 1.768,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 3,
+     "lidar": 1
+    }
+   },
+   "place bicycle 6-10.5 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 3.69,
+    "middle_90": 5.541,
+    "front_median": 3.699,
+    "front_90": 5.38,
+    "over_half_metre": 5,
+    "how": {
+     "lidar": 3,
+     "lidar+depth": 3
+    }
+   },
+   "place car 1-3.5 m": {
+    "n": 1,
+    "none": 0,
+    "middle_median": 0.667,
+    "middle_90": 0.667,
+    "front_median": 0.017,
+    "front_90": 0.017,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 1
+    }
+   },
+   "place car 3.5-6 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 1.529,
+    "middle_90": 2.752,
+    "front_median": 0.024,
+    "front_90": 1.833,
+    "over_half_metre": 2,
+    "how": {
+     "lidar+depth": 6
+    }
+   },
+   "place car 6-10.5 m": {
+    "n": 4,
+    "none": 0,
+    "middle_median": 1.388,
+    "middle_90": 1.56,
+    "front_median": 0.032,
+    "front_90": 0.228,
+    "over_half_metre": 0,
+    "how": {
+     "lidar": 3,
+     "lidar+depth": 1
+    }
+   },
+   "place suitcase 1-3.5 m": {
+    "n": 15,
+    "none": 0,
+    "middle_median": 0.117,
+    "middle_90": 0.206,
+    "front_median": 0.004,
+    "front_90": 0.012,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 15
+    }
+   },
+   "place suitcase 3.5-6 m": {
+    "n": 6,
+    "none": 0,
+    "middle_median": 0.204,
+    "middle_90": 0.322,
+    "front_median": 0.058,
+    "front_90": 0.235,
+    "over_half_metre": 0,
+    "how": {
+     "lidar+depth": 4,
+     "lidar": 1,
+     "picture": 1
+    }
+   },
+   "place chair 1-3.5 m": {
+    "n": 14,
+    "none": 0,
+    "middle_median": 0.217,
+    "middle_90": 0.594,
+    "front_median": 0.019,
+    "front_90": 0.078,
+    "over_half_metre": 1,
+    "how": {
+     "lidar+depth": 14
+    }
+   },
+   "place chair 3.5-6 m": {
+    "n": 15,
+    "none": 0,
+    "middle_median": 0.239,
+    "middle_90": 1.628,
+    "front_median": 0.035,
+    "front_90": 1.698,
+    "over_half_metre": 3,
+    "how": {
+     "lidar+depth": 6,
+     "lidar": 9
+    }
+   },
+   "place chair 6-10.5 m": {
+    "n": 12,
+    "none": 0,
+    "middle_median": 0.233,
+    "middle_90": 1.328,
+    "front_median": 0.069,
+    "front_90": 1.243,
+    "over_half_metre": 3,
+    "how": {
+     "lidar": 10,
+     "lidar+depth": 1,
+     "picture": 1
+    }
+   }
+  }
+ }
+}

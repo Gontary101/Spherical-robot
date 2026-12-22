@@ -27,6 +27,9 @@ def FLAT(x, y):
     return np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)
 
 
+STEEP = 0.23                               # slope (13 deg) on which it does not turn across
+
+
 class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
@@ -100,8 +103,12 @@ class LowLevel:
         if fallen and self.mode != "getup":
             self._enter("getup", s)
         if self.mode == "getup":
-            tau, ok = self.get.step(s, dt, self._grad(s, height))
-            if ok:
+            g = self._grad(s, height)
+            tau, ok = self.get.step(s, dt, g)
+            if math.hypot(*g) > STEEP and abs(s["swing"]) < 0.5 and abs(s["lean"]) < 0.3:
+                self.want = "unfold"                           # it would tip over across the slope: arms down at once, rolling or not
+                self._enter("unfold", s)
+            elif ok:
                 self._enter("ball", s)
             return tau
         if self.mode == "ball" and self.scale and abs(s["swing"]) < 0.05 and abs(s["pitch_rate"]) < 0.1 and abs(s["v"]) < 0.03:

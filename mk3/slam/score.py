@@ -149,5 +149,39 @@ def table(folder, files):
               f"{d[100]['yaw_rms']:.2f} | {np.abs(h).max():.2f} | {g['a5']:.2f} / {g['a20']:.2f} / {g['a60']:.2f} / {g['max']:.2f} | {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f} |")
 
 
+def loops(folder, files):
+    """Loop closure. A loop is FALSE when the movement it claims is more than 0.5 m or 5 deg off the truth. Possible: pieces that truly lie within 5 m of an older one, any heading.
+    Two passes: every pair of keyframes of different passes within 3 m of each other; their error against each other is what makes walls double."""
+    f = truth(folder)
+    for n in files:
+        z = np.load(n)
+        G, way = f(z["t"]), z["way"]
+
+        def bad(rows, D):
+            e = inv(inv(G[rows[:, 0].astype(int)]) @ G[rows[:, 1].astype(int)]) @ D
+            return (np.linalg.norm(e[:, :3, 3], axis=1) > 0.5) | (ang(e[:, :3, :3]) > 5), np.linalg.norm(e[:, :3, 3], axis=1)
+        out = []
+        for name in ("odo", "live", "T"):
+            P = lay(z[name][0], G[0]) @ z[name]
+            e = np.linalg.norm((P - G)[:, :3, 3], axis=1)
+            i, j = np.triu_indices(len(G), 1)
+            k = (np.abs(way[i] - way[j]) > 25) & (np.linalg.norm(G[i, :2, 3] - G[j, :2, 3], axis=1) < 3) & (np.abs(G[i, 2, 3] - G[j, 2, 3]) < 1)
+            i, j = i[k], j[k]
+            w = np.linalg.norm((inv(inv(G[i]) @ G[j]) @ (inv(P[i]) @ P[j]))[:, :3, 3], axis=1) if len(i) else np.zeros(1)
+            out.append(f"{name}: end {e[-1]:.2f} max {e.max():.2f} m, passes {np.median(w):.2f} ({np.percentile(w, 95):.2f}) m, over 0.15 m {100 * (w > 0.15).mean():.0f} %")
+        nf = lambda a: (0, 0, 0.0) if not len(z[a]) else (len(z[a]), int(bad(z[a], z[a + "_D"])[0].sum()), float(np.median(bad(z[a], z[a + "_D"])[1])))  # noqa: E731
+        a, b, c = nf("loops")
+        L_ = z["log"]
+        ok = L_[:, 6] > 0 if len(L_) else np.zeros(0, bool)
+        fb = bad(L_, z["log_D"])[0] if len(L_) else ok
+        q = np.arange(0, way[-1], 5.0)
+        kq = np.searchsorted(way, q).clip(0, len(way) - 1)
+        can = sum(bool((np.linalg.norm(G[kq[m], :3, 3] - G[way < way[kq[m]] - 25][:, :3, 3], axis=1) < 5).any()) if (way < way[kq[m]] - 25).any() else False for m in range(len(kq)))
+        print(f"{os.path.basename(n):30s} {way[-1]:4.0f} m  loops taken {a}, FALSE {b}, off {100 * c:.0f} cm; possible {can}; looked at {len(L_)}: passed the single test {int(ok.sum())} of which false {int((ok & fb).sum())}; "
+              f"waiting at the end {nf('waiting')[0]} ({nf('waiting')[1]} false)")
+        for o in out:
+            print("      " + o)
+
+
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table, loops=loops)[sys.argv[1]](sys.argv[2], sys.argv[3:])
