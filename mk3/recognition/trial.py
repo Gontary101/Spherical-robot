@@ -456,8 +456,8 @@ def posts(mode, light, seed):
         if os.environ.get("TRACE") and P.nav.tracker is not None and int(P.sim.t) != log.get("s"):
             log["s"], n, S = int(P.sim.t), P.nav, P.nav.seen
             x = n.pos[:2]
-            print(int(P.sim.t), "at", x.round(1).tolist(), "v", round(P.sim.s["v"], 2), "limit", round(n.local.v_max, 2), n.why.get("state"), "|", n.why.get("why"), "| tracks", len(n.tracker.people(all=True)), "movers", sorted((round(math.dist(q[1:3], x), 1), S.name(q[0])) for q in S.movers)[:4],
-                  "closed", len(S.closed), "near", sorted((round(math.dist(k["xy"], x), 1), k["cls"], "post" if k["cls"] == "person" and S._post(k) else "", round(float(np.hypot(*k["v"])), 1), k["track"]) for k in S.K.values())[:5], flush=True)
+            print(int(P.sim.t), "at", x.round(1).tolist(), "v", round(P.sim.s["v"], 2), "limit", round(n.local.v_max, 2), n.why.get("state"), "|", n.why.get("why"), "| tracks", len(n.tracker.people(all=True)), "movers", sorted((round(math.dist(q[1:3], x), 1), S.name(q[0])) for q in getattr(S, "movers", []))[:4],
+                  "closed", len(getattr(S, "closed", [])), "near", sorted((round(math.dist(k["xy"], x), 1), k["cls"], "post" if k["cls"] == "person" and S._post(k) else "", round(float(np.hypot(*k["v"])), 1), k["track"]) for k in S.K.values())[:5], flush=True)
         if mode != "without":
             log["named"] = max(log["named"], sum(k["cls"] == "person" for k in P.nav.seen.K.values()))
         return order(p)

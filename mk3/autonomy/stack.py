@@ -358,7 +358,7 @@ class Autonomy:
         """Far field once a second, near field twice, in the background on the robot."""
         g, h = self._goal_odom()
         f = self.field
-        f.max_step = Caps.kerb if self.max_step is None else self.max_step
+        f.max_step = min(Caps.highest, self.max_step or 1.0)
         if f.goal is None or np.linalg.norm(g - f.goal) > 0.05:
             f.set_goal(g, h, self.goal["r"])
         # people standing still are in the way; walking ones are the local planner's business

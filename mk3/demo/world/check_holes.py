@@ -62,17 +62,18 @@ def ways(step=5.0, park=False):
     return [q[:3] for q in out]
 
 
-def surface(Z, names, x, y, look, top):
+def surface(Z, x, y, look, top):
     """Height of the highest visible surface below top[i, j] at the columns look[i, j] of the grid x[i], y[j], triangle by triangle, exactly at the column; -9: none
-    down to 0.3 m under the street (the soil pit lies lower still)."""
+    down to 0.3 m under the street (the soil pit lies lower still). Z: triangles (n, 3, 3) of every object."""
     out, d = np.full(look.shape, -9.0), x[1] - x[0]
-    for n in names:
-        T = Z[n + "|v"].astype(float)[Z[n + "|f"]]
+    N = np.zeros((look.shape[0] + 1, look.shape[1] + 1), int)              # how many columns lie in a rectangle of the grid
+    N[1:, 1:] = look.cumsum(0).cumsum(1)
+    for T in Z:
         lo, hi = T.min(1), T.max(1)
-        a, b = np.ceil((lo[:, :2] - (x[0], y[0])) / d).astype(int).clip(0), (np.floor((hi[:, :2] - (x[0], y[0])) / d).astype(int) + 1).clip(None, look.shape)
-        m = (b - a).clip(0)
-        k = (m.prod(1) > 0) & (hi[:, 2] > -0.3)
-        T, a, m = T[k], a[k], m[k]
+        a, b = np.ceil((lo[:, :2] - (x[0], y[0])) / d).astype(int).clip(0, look.shape), (np.floor((hi[:, :2] - (x[0], y[0])) / d).astype(int) + 1).clip(0, look.shape)
+        k = (b > a).all(1) & (hi[:, 2] > -0.3)
+        k[k] = N[b[k, 0], b[k, 1]] - N[a[k, 0], b[k, 1]] - N[b[k, 0], a[k, 1]] + N[a[k, 0], a[k, 1]] > 0
+        T, a, m = T[k].astype(float), a[k], (b - a)[k]
         num = m.prod(1)
         for c in np.array_split(np.arange(len(T)), int(num.sum() // 3_000_000) + 1) if len(T) else []:
             r = np.repeat(c, num[c])
@@ -101,34 +102,36 @@ def walled(x, y):
 
 def ground(path, d=0.03):
     """Looks straight down on every 3 cm of the whole quarter where no wall, house or leg stands: a single column that meets nothing but the soil pit is an
-    opening. Narrower than 10 mm in one direction it is a joint, dark in the street as well. Prints a spot a line: [columns, x0, x1, y0, y1, [points at its rim's height]]."""
+    opening, if a square of 10 mm round it is open as well; else it is a joint, dark in the street too.
+    Prints a spot a line: [columns, x0, x1, y0, y1, [middles of open squares, at the height of the rim]]."""
     from scipy import ndimage as ND
     V = np.load(path)
-    names = [str(n) for n in V["names"]]
+    Z = [V[f"{n}|v"][V[f"{n}|f"]] for n in V["names"]]
     xs, ys, H, occ, _ = Q.raster(d, 0.05)
-    look, h, joints, G, at = ~occ & (H > -0.9), H + 0.15, 0, np.zeros(H.shape, bool), np.zeros(H.shape)
+    look, h, joints, at = ~occ & (H > -0.9), ND.maximum_filter(H, 3) + 0.15, 0, np.full((*H.shape, 2), np.nan)
     for k in (-1, 0, 1):                                     # three times, 10 mm on: no straight slit of 10 mm along the walls can lie between the columns
         x, y = xs + 0.0037 + 0.01 * k, ys + 0.0041 + 0.01 * k
         g = look & ~walled(x, y)
-        g &= surface(V, names, x, y, g, h) < -1
+        g &= surface(Z, x, y, g, h) < -1
         joints += int(g.sum())
-        if g.any():
-            o = [~walled(x + a, y + b) & (surface(V, names, x + a, y + b, g, h) < -1) for a, b in ((0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01))]
-            g &= (o[0] | o[1]) & (o[2] | o[3])
-            joints -= int(g.sum())
-        G, at = G | g, np.where(g, 0.01 * k, at)
-    x, y = xs + 0.0037, ys + 0.0041
+        o = {(a, b): ~walled(x + a, y + b) & (surface(Z, x + a, y + b, g, h) < -1) for a in (-0.01, 0, 0.01) for b in (-0.01, 0, 0.01) if a or b}
+        for a in (-0.01, 0.01):
+            for b in (-0.01, 0.01):
+                q = g & o[a, 0] & o[0, b] & o[a, b]
+                joints -= int((q & np.isnan(at[..., 0])).sum())
+                at[q] = (0.01 * k + a / 2, 0.01 * k + b / 2)
+    x, y, G = xs + 0.0037, ys + 0.0041, ~np.isnan(at[..., 0])
     ring = ND.binary_dilation(G, np.ones((5, 5))) & ~G
-    z = surface(V, names, x, y, ring, h)
+    z = surface(Z, x, y, ring, h)
     z = np.where(G, ND.maximum_filter(z, 7), z)              # the opening lies as high as what is round it
     lab, n = ND.label(G, np.ones((3, 3)))
     print(f"  {3 * look.sum()} columns, {joints} in joints narrower than 10 mm, {n} open spots")
     for k, s in enumerate(ND.find_objects(lab)):
         I = np.argwhere(lab[s] == k + 1) + (s[0].start, s[1].start)
         P = I[:: max(1, len(I) // 60)]
-        g = z[tuple(P.T)]
+        p = np.c_[x[P[:, 0]], y[P[:, 1]]] + at[tuple(P.T)]
         print(json.dumps([len(I), *(round(float(v), 2) for v in (x[I[:, 0].min()], x[I[:, 0].max()], y[I[:, 1].min()], y[I[:, 1].max()])),
-                          [[round(float(v), 4) for v in (x[i] + at[i, j], y[j] + at[i, j], q)] for (i, j), q in zip(P, g) if q > -1]]))
+                          [[round(float(v), 4) for v in (*q, r)] for q, r in zip(p, z[tuple(P.T)]) if r > -1]]))
 
 
 def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
@@ -164,6 +167,8 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
             mats.clear()
         if i and i % 50 == 0 or i == fine:
             print(f"  {i} places, {rays} rays, {time.time() - t1:.0f} s", flush=True)
+        if os.environ.get("ONLY") == "ground":
+            break
         for u in dense if i < fine else coarse:
             u, o, far = Vector(u), Vector(p), 0.0
             for _ in range(24):
@@ -229,7 +234,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
         why = next((w for (a, b, c, d), w in MEANT.items() if a <= x0 and x1 <= b and c <= y0 and y1 <= d), None)
         film = {k: v for k, v in see.items() if not k.startswith("way")}
         print(f"  open ground x {x0} to {x1}, y {y0} to {y1}, {num} columns: " + (f"meant so: {why}" if why else f"line of sight from {len(film)} film cameras {film if film else ''} and {len(see) - len(film)} other places"))
-        if see and not why:
+        if film and not why:
             openings.append((x0, x1, y0, y1))
 
     def inside(p, u):

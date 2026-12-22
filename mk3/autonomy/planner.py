@@ -38,6 +38,8 @@ class Caps:
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
     kerb = 0.205                            # highest edge climbed, square on (m)
+    kerb_mm = float(os.environ.get("GYRA_KERB_MM", 200))         # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
+    highest = max(min(kerb_mm * 1e-3 + 0.010, kerb), roll_over + 0.006)        # 0: only what the wheels roll over); 10 mm for the error of the map
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(10 if ramp_rules else 13))      # steepest slope across the heading: 9 deg, and 1 for the error of the map; from 5 deg on it is dear (askew)
@@ -350,7 +352,7 @@ class Atlas:
     AGAIN = 3.0                              # s between two searches because of news
     LASTS = 3.0                              # s for which something has to be in the way
 
-    def __init__(self, prior, max_step=Caps.kerb):
+    def __init__(self, prior, max_step=Caps.highest):
         self.p, self.shape = prior, prior["occ"].shape
         step = prior.get("step")
         self.step = np.zeros(self.shape, np.float32) if step is None else step
@@ -438,7 +440,7 @@ class GlobalPlanner:
     def __init__(self, terrain, prior=None):
         self.T = terrain
         self._lay(prior)
-        self.max_step = Caps.kerb            # m, higher edges are closed to this mission
+        self.max_step = Caps.highest         # m, higher edges are closed to this mission
         self.goal = None
         self.G = None
         self.V = None

@@ -228,6 +228,7 @@ class Climber:
     T_MIN, SWING = 0.12, 4.5               # s in the air at least, rad/s
     EARLY, MAP = 0.10, 0.035               # m/s, m: the wheels stand against an edge the map shows further on: its place moves towards them
     STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
+    FACE = 0.015                           # m between the raised tip and the face of a step it is not above yet (a map may be wrong by that much)
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -334,7 +335,8 @@ class Climber:
         the map says there: then it is further on.)
         Or the front tip came down short of an edge that is further on than the map shows it."""
         now = self.d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
-        stuck = abs(v_cmd) > 0.01 and self.v > 0.08 and (now < 0.05 or self.t_still > 0.4) and self.on[0] and self.on[1]
+        up = self.d > 0 and not self.on[0] and self.t_sw[0] > 0.3                # (the front tip waits in the air for just this)
+        stuck = abs(v_cmd) > 0.01 and self.v > 0.08 and (now < 0.05 or self.t_still > 0.4) and (self.on[0] and self.on[1] or up)
         self.t_stall = self.t_stall + dt if stuck else 0.0
         if self.t_stall > 0.06:
             pl, x0 = self.plan, x + self.d * max(self.dx, 0.0)
@@ -474,6 +476,8 @@ class Climber:
         for k in (0, 1):                                      # a swing takes time: arrive when it is over
             if not self.on[k] and ev[k] is not None and ev[k][2] and not ev[k][3]:
                 v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
+        room = self._face(s, pl, x) if d > 0 and not self.on[0] and not self.gap else 1.0
+        v = min(v, math.sqrt(2 * 0.8 * max(room, 0.0)))
         near = [q for q in path if abs(q[0] - path[0][0]) <= 3]
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
         run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
@@ -504,6 +508,8 @@ class Climber:
         else:
             self.x_hold = None
             r.v, r.a = d * self.v, d * max(dv / dt, -2.5)
+        if room < -0.004 and go and not self.on[0]:            # too close to it: a little back, then up
+            self.v, r.v, r.a = 0.0, -0.12, 0.0
         # ---- where the tyres touch
         xa, eps = (x + 0.004 * d, 0.003) if self.x_hold is None else (x, 0.006)
         a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, xa, P.at(pl.zw, pl.x0, P.DX, xa), eps)
@@ -555,13 +561,29 @@ class Climber:
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
 
+    def _face(self, s, pl, x):
+        """The front tip is in the air: how far the axle may still go before the tip, on its arc up, meets the face of the step in front of it (m)."""
+        c, sn, (a, b) = math.cos(s["pitch"]), math.sin(s["pitch"]), W.tip_xz(s["qF"], True)
+        xt, zt = x + c * a + sn * b, s["pos"][2] - sn * a + c * b - W.TR
+        i = int((xt - pl.x0) / P.DX)
+        z = pl.rf[max(i, 0):i + int(0.20 / P.DX)]
+        j = np.flatnonzero(z > zt - 0.005)                     # what it is not above yet
+        if len(j) == 0 or z[j].max() < zt - W.TR:
+            return 1.0
+        face, top = pl.x0 + (max(i, 0) + j[0]) * P.DX, float(z[j[0]:j[0] + 12].max()) + W.TR + 0.01
+        px, pz = c * W.PX, s["pos"][2] - sn * W.PX             # the pivot; the tip leaves its arc at the height top
+        h = clamp((pz - top) / W.L, -1.0, 1.0)
+        return face - W.TR - self.FACE - (x + px + W.L * math.sqrt(1 - h * h))
+
     def _hover(self, s, pl, x, z, phi, k, e, dt):
         """Arm angle of a tip in the air: over what lies under its arc from here to where it lands."""
         front = k == 0
         top = -10.0
-        far = 0.05 if e is None or not e[2] else min(max(e[0], 0.0) + 0.01, 0.08)
-        for f in (0.0, 0.5, 1.0):
-            X = x + self.d * far * f
+        land = e is not None and e[2]
+        far = 0.05 if not land else min(max(e[0], 0.0) + 0.01, 0.08)
+        early = front and self.d > 0 and not (land and e[0] < 0.03)            # up at once, long before the edge: the map may be wrong
+        for f in ((0.0, 0.04, 0.08, 0.12, 0.16, 0.20) if early else (0.0, 0.5 * far, far)):
+            X = x + self.d * f
             t = self._touch(pl, X, P.at(pl.zw, pl.x0, P.DX, X) + self.dz, self.phi, front)
             if not math.isnan(t[0]):
                 top = max(top, t[0])
@@ -571,7 +593,7 @@ class Climber:
         else:                                                  # the link clears the edge as well
             raw, ph = pl.rf if front else pl.rr, -s["pitch"]
             for _ in range(16):
-                if P.link_clear(raw, pl.x0, P.DX, x, s["pos"][2], ph, 1.0 if front else -1.0, a):
+                if P.link_clear(raw, pl.x0, P.DX, x, s["pos"][2], ph, 1.0 if front else -1.0, a, 0.018 if front else P.REAR):
                     break
                 a += 0.04
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
@@ -598,6 +620,11 @@ class Climber:
         if not (b < pl.N and a >= 0 and dz < P.H * math.tan(ROLL) and np.nanmax(np.abs(ang)) < 0.6 and abs(-s["pitch"] - pl.slope[i0]) < 0.25):
             self.t_clear = 0.0
             return False
+        if self.d > 0:                                         # the rear tip is up, too: its arm must not lie on the edge
+            xr = x + self.tip_x(s, False)
+            if abs(P.at(pl.zr, pl.x0, P.DX, xr) - W.TR - pl.zi[i0] + W.R - (xr - x) * math.tan(pl.slope[i0])) > P.RISE:
+                self.t_clear = 0.0
+                return False
         self.t_clear += dt
         a, b = sorted((i0 - int(0.08 / P.H) * self.d, i0))
         return np.nanmax(np.abs(pl.ai[max(a, 0):b + 1] - pl.slope[i0])) < 0.15 or self.t_clear > 0.6

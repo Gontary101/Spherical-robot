@@ -34,7 +34,7 @@ TAKES = dict(
     unfold=dict(T=7.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, request=lambda t: "unfold" if t > 2.2 else "fold", v=lambda t: 0.0),
     kerb=dict(T=9.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
     ramp=dict(T=13.0, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
-    push=dict(T=7.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=2.4, off=(1.15, 2.6), v=5.0, body="ball0")),
+    push=dict(T=7.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=1.5, to=(-.35, -.16, .02), v=6.0, body="ball0")),      # to: where the ball meets the robot, from its axle's middle
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))
 
 
@@ -47,19 +47,22 @@ def run(name, k):
     for i in range(int(k["T"] / DT)):
         t = i * DT; s = r.state()
         if kick and i == round(kick["t"] / DT):                  # the kick: the ball leaves the foot of somebody out of the picture
-            b = m.body(kick["body"]).id; j = m.body_jntadr[b]; p, w = m.jnt_qposadr[j], m.jnt_dofadr[j]
-            bx, by = d.qpos[0] + kick["off"][0], d.qpos[1] + kick["off"][1]; far = math.hypot(*kick["off"]) - .42; aim = np.array([d.qpos[0] + s["v"] * far / kick["v"], d.qpos[1]]); u = aim - [bx, by]; u /= np.linalg.norm(u)
-            off = m.geom_pos[m.body_geomadr[b]].copy(); rad = float(m.geom_size[m.body_geomadr[b]][0]); rot = np.array([-u[1], u[0], 0]) * kick["v"] / rad; vel = np.r_[u * kick["v"], 0] - np.cross(rot, off)      # the body's origin is not the ball's centre
-            d.qpos[p:p + 7] = *(np.array([bx, by, float(h(bx, by)) + rad + .001]) - off), 1, 0, 0, 0; d.qvel[w:w + 6] = *vel, *rot; mujoco.mj_forward(m, d)
-            info["outside"] = f"{kick['body']} kicked at t = {t:.2f} s with {kick['v']} m/s from ({bx:.2f}, {by:.2f})"; mujoco.mj_forward(m, d)
-            deep = min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0)
-            if deep < -.002: raise SystemExit(f"{name}: the ball starts {-1e3 * deep:.0f} mm inside something")
+            b = m.body(kick["body"]).id; w = m.jnt_dofadr[m.body_jntadr[b]]; off = m.geom_pos[m.body_geomadr[b]].copy(); rad = float(m.geom_size[m.body_geomadr[b]][0]); mass = float(m.body_mass[b])
+            p0 = d.xpos[b] + d.xmat[b].reshape(3, 3) @ off; bx, by = p0[:2]; T = math.hypot(d.qpos[0] - bx, d.qpos[1] - by) / kick["v"]; k["air"] = .5 * 1.2 * .43 * math.pi * rad ** 2      # drag of a football below its critical speed (12 m/s)
+            to = d.qpos[:3] + kick["to"] + [s["v"] * T, 0, 0]; v0 = (to - p0) / T + [0, 0, 4.905 * T]
+            for _ in range(20):                                  # the kick that brings it there against gravity and air
+                q, v = p0.copy(), v0.copy()
+                for _ in range(round(T / DT)): v += DT * (np.array([0, 0, -9.81]) - k["air"] / mass * np.linalg.norm(v) * v); q += DT * v
+                v0 += (to - q) / T
+            d.qvel[w:w + 6] = *v0, 0, 0, 0; u = v0 * [1, 1, 0]; u /= np.linalg.norm(u); speed = float(v0[:2] @ u[:2]); mujoco.mj_forward(m, d)
+            info["outside"] = f"{kick['body']} kicked at t = {t:.2f} s with {np.linalg.norm(v0):.1f} m/s from where it lies, ({bx:.2f}, {by:.2f})"
         if kick and t > kick["t"] and "left" not in k:               # the bounce itself lies between two steps: it shows in the ball's speed
-            X = d.xmat[b].reshape(3, 3); v = d.qvel[w:w + 3] + np.cross(X @ d.qvel[w + 3:w + 6], X @ off); q = d.xpos[b] + X @ off; far = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
-            if hit is None and v[:2] @ u < .5 * speed and far < .6: hit, came = t, speed
+            X = d.xmat[b].reshape(3, 3); v = d.qvel[w:w + 3] + np.cross(X @ d.qvel[w + 3:w + 6], X @ off); d.xfrc_applied[b, :3] = -k["air"] * np.linalg.norm(v) * v; q = d.xpos[b] + X @ off; far = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
+            if not any(b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2]) for x in d.contact[:d.ncon]): k["fast"] = float(np.linalg.norm(v)); k["free"] = t      # the last moment without a contact
+            if hit is None and v[:2] @ u[:2] < .5 * speed and far < .6: hit, came = t, k["fast"]; info["hit"] = round(k["free"] + DT, 3)
             if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
             k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
-            speed = float(v[:2] @ u)
+            speed = float(v[:2] @ u[:2])
         tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step()
         if kick and r.deepest > .0005 and "deep" not in k:
             x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")

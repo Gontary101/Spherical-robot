@@ -22,7 +22,7 @@ import paths
 import quarterworld as Q
 from mission import Mission
 from perception import AXLE, Track
-from planner import ARMS, BALL
+from planner import ARMS, BALL, Caps
 from simworld import CAM_FINAL, DT, KinSim, Sim
 from stack import LATENCY, Autonomy
 
@@ -243,13 +243,70 @@ class Touching:
         return False
 
 
+FOLDED = "ball", "getup", "unfold", "fold", "weigh"
+
+
+class Loads:
+    """What the parts carry (N), each after a 15 Hz low-pass as the parts have been designed: tip along (in the arm's plane) and across, one main
+    wheel on an edge (corner of a box, axle not yet behind it), body or arms on the ground. LIMIT: often, once."""
+    LIMIT = dict(tip=(383.0, 515.0), side=(90.0, 90.0), edge=(600.0, 820.0))
+    A = 1 - math.exp(-2 * math.pi * 15 * DT)
+
+    def __init__(self, robot):
+        r = robot
+        name = [r.m.geom(g).name for g in range(r.m.ngeom)]
+        self.of = np.array([-1 if r.part[g] < 0 else 0 if n in ("wheelL", "capL") else 1 if n in ("wheelR", "capR") else 2 if n in ("tipF", "tipFi")
+                            else 3 if n in ("tipR", "tipRi") else 4 for g, n in enumerate(name)])
+        self.y, self.top, self.n, self.on, self.when, self.body_s = np.zeros(7), np.zeros(7), dict(tip=0, side=0, edge=0), {}, {}, 0.0
+
+    def step(self, r, t, where, mode):
+        """y: front tip, rear tip, their sides, the main wheels on an edge, the body."""
+        import mujoco
+        d, f, F, E, body = r.d, np.zeros(6), np.zeros((4, 3)), np.zeros(2), 0.0
+        if d.ncon:
+            k = self.of[d.contact.geom]
+            for i in np.flatnonzero((k.min(1) < 0) & (k.max(1) >= 0)):
+                mujoco.mj_contactForce(r.m, d, i, f)
+                w, B = int(k[i].max()), d.contact.frame[i].reshape(3, 3)
+                if w == 4:
+                    body += f[0]
+                    continue
+                F[w] += B.T @ f[:3] * (1.0 if k[i, 1] >= 0 else -1.0)
+                o = int(d.contact.geom[i][int(k[i].argmin())])
+                if w < 2 and not hasattr(r, "edge_loads") and r.m.geom_type[o] == mujoco.mjtGeom.mjGEOM_BOX and np.abs(d.geom_xmat[o].reshape(3, 3).T @ B[0]).max() < 0.999 \
+                        and (d.xpos[r.bid["wheelL" if w == 0 else "wheelR"]][2] - d.contact.pos[i][2]) > 0:
+                    E[w] += f[0]
+        if hasattr(r, "edge_loads"):
+            E = r.edge_loads()
+        F = F @ d.xmat[r.bid["base"]].reshape(3, 3)
+        x = np.array([math.hypot(F[2, 0], F[2, 2]), math.hypot(F[3, 0], F[3, 2]), abs(F[2, 1]), abs(F[3, 1]), *E, body])
+        self.y += self.A * (x - self.y)
+        self.body_s += DT * (body > 0 and mode not in FOLDED)
+        if mode in FOLDED:                                          # as a ball it lies on its shell
+            self.y[6] = 0.0
+        for j, q in enumerate(("tip", "tip", "side", "side", "edge", "edge", "body")):
+            if self.y[j] > self.top[j]:
+                self.top[j] = self.y[j]
+                self.when[q if q != "tip" else ("front", "rear")[j]] = dict(t=round(t, 2), at=np.round(where, 2).tolist(), mode=mode)
+            if q != "body":
+                lim, was = self.LIMIT[q][0], self.on.get(j, False)
+                self.on[j] = self.y[j] > (0.8 if was else 1.0) * lim
+                self.n[q] += self.on[j] and not was
+
+    def result(self):
+        t = self.top
+        out = dict(front=t[0], rear=t[1], side=max(t[2:4]), edge=max(t[4:6]), body=t[6])
+        why = [q for q, v in (("tip", max(t[:2])), ("side", out["side"]), ("edge", out["edge"])) if v > self.LIMIT[q][1] or self.n[q] > (q != "side")]
+        return dict({k: round(float(v)) for k, v in out.items()}, over=self.n, body_s=round(self.body_s, 2), beyond=why + ["body"] * (self.body_s > 0), at=self.when)
+
+
 class PlaySim(Touching, Sim):
     def __init__(self, world, seed=0):
         super().__init__(world, seed)
         self.start()
         self.v0, self.shock, self.shocks = None, 0.0, []
         self.pay = self.r.m.body("payload").id
-        self.cargo = 0.0
+        self.cargo, self.loads = 0.0, Loads(self.r)
         self.tick = None
 
     def load(self, kg):
@@ -283,6 +340,7 @@ class PlaySim(Touching, Sim):
 
     def _after(self, s0):
         super()._after(s0)
+        self.loads.step(self.r, self.t, self.s["pos"][:2], self.ll.mode)
         for b, (until, tau) in list(self.push.items()):
             self.r.d.qfrc_applied[self.r.m.jnt_dofadr[self.r.m.joint(b).id]] = tau if self.t < until else 0.0
             if self.t >= until:
@@ -581,7 +639,9 @@ class Play:
         way = self.length()
         km = max(sim.path_len, 1e-3) / 1000
         ok = self.i >= len(self.steps) and all(e["ok"] for e in self.done)
+        loads = sim.loads.result() if self.full else None           # passed: everything done, and no part has carried more than it can
         return dict(mission=self.m["id"], physics="full" if self.full else "kinematic", camera="final" if CAM_FINAL else "provisional", finished=ok,
+                    passed=ok and not loads["beyond"] and not sim.falls if self.full else None, loads=loads, kerb_mm=Caps.kerb_mm,
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
                                cargo=round(sim.shock, 2) if self.full else None, help=self.help),
                     seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),

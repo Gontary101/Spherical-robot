@@ -155,7 +155,9 @@ def film(path=None):
 def when(r, w):
     """Moment of a recording: {"when": "x > X_KERB - 0.7", "lead": 1.0} is 1 s before the robot first passes that place. Quantities: x, y, z (m),
     v (m/s), pitch (deg), mast (m), t (s); several conditions joined by "and". "after": s skips the start. So a cut follows
-    the event when the run is recorded again."""
+    the event when the run is recorded again. {"when": .., "hit": 21}: the ball meets the robot just after the exposure of frame 21, so that the few milliseconds in
+    which it is pressed in fall between two exposures."""
+    if "hit" in w and "hit" in r["info"]: return r["info"]["hit"] - 0.0114 - w["hit"] / 24
     P = r["B"]["base"]; q = dict(x=P[:, 0], y=P[:, 1], z=P[:, 2], v=np.array(r["v"]), pitch=np.array(r["pitch"]), mast=np.array(r["mast"]), t=np.arange(len(P)) / r["hz"])
     ok = q["t"] >= w.get("after", 0)
     for c in w["when"].split(" and "):

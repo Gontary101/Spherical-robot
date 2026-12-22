@@ -45,6 +45,12 @@ def towards_sun(R):
     return float(-np.array(R)[:3, 2] @ (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)))
 
 
+def weight(R):
+    """Strength of the square's mist for this view: it fades in between 75 and 60 degrees from the sun, so that it cannot jump in when a camera turns."""
+    x = min(1.0, max(0.0, (towards_sun(R) - 0.25) / 0.25))
+    return x * x * (3 - 2 * x)
+
+
 def rooms(camera):
     """Rooms whose mist is worth its time from this camera."""
     M = np.array(camera.matrix_world)
@@ -201,7 +207,7 @@ def mist(scene, camera, path, samples=16, seed=0, percent=50):
     old = scene.camera
     try:
         for k in R:
-            _mist(k, coll, 1.0)
+            _mist(k, coll, weight(camera.matrix_world) if k == "square" else 1.0)
         scene.camera = camera
         c.samples, c.use_adaptive_sampling, c.use_denoising, c.max_bounces, c.seed, c.use_animated_seed = samples, False, False, 0, seed, False
         w.start, w.depth, w.falloff = 0.0, DEPTH, "LINEAR"

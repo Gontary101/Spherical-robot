@@ -13,6 +13,7 @@ import sys
 import bpy
 import mathutils
 import numpy as np
+from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, "..", "film")]
@@ -159,12 +160,13 @@ rx, ry, rz = bl.rx, bl.ry, bl.rz
 R90 = math.pi / 2
 UP = rx(R90)                                                  # wheel axis (robot y) upwards
 FACE = rz(R90)                                                # wheel axis towards the camera's side (-x)
+WINDOW = (61.0, 64.1, 2.85, 3.85)                             # x from, to; z from, to
 DOOR = (56.6, 59.9, 3.0)                                      # roller door in the north wall: x from, to, height
 
 
 class Shop:
     def __init__(self, coll):
-        self.c, self.R, self.cache, self.log = coll, parts(), {}, []
+        self.c, self.R, self.cache, self.log, self.trees = coll, parts(), {}, [], {}
 
     def model(self, name, pick=None, skip=()):
         """Mesh of a Poly Haven model; its floor centre at the origin."""
@@ -176,6 +178,54 @@ class Shop:
             bl.move(me, bl.EYE, (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
             self.cache[name, pick] = me
         return self.cache[name, pick]
+
+    def tree(self, me):
+        if me.name not in self.trees:
+            v, t = bl.arrays(me)
+            self.trees[me.name] = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True), v.astype(float)
+        return self.trees[me.name]
+
+    def settle(self, o, d=(0, 0, -1.0), start=0.03, gap=0.0002):
+        """Takes the thing back by `start` and moves it along d until it touches what is already there."""
+        d = np.array(d, float)
+        ax = [i for i in range(3) if not d[i]]
+        T, me = lambda q: (np.array(mathutils.Matrix.LocRotScale(None, q.rotation_quaternion, q.scale).to_3x3()), np.array(q.location)), o.data       # noqa: E731
+        A, a = T(o)
+        a = a - d * start
+        tr, v = self.tree(me)
+        w = v @ A.T + a
+        lo, hi = w.min(0), w.max(0)
+        far = 1.0
+        for q in self.c.objects:
+            if q is o or q.type != "MESH":
+                continue
+            B, b = T(q)
+            t2, v2 = self.tree(q.data)
+            u = v2 @ B.T + b
+            l2, h2 = u.min(0), u.max(0)
+            if any(l2[i] > hi[i] or h2[i] < lo[i] for i in ax) or min(w @ d) > max(u @ d) or min(u @ d) - max(w @ d) > start + 0.3:
+                continue
+            for P, box, tree, M, m, e in ((w, (l2, h2), t2, B, b, d), (u, (lo, hi), tr, A, a, -d)):
+                k = np.ones(len(P), bool)
+                for i in ax:
+                    k &= (P[:, i] >= box[0][i]) & (P[:, i] <= box[1][i])
+                P = P[k]
+                if len(P) > 60000:
+                    f = P @ e
+                    P = P[f > np.partition(f, -60000)[-60000]]
+                I = np.linalg.inv(M)
+                n = np.linalg.norm(I @ e)
+                e_ = mathutils.Vector(I @ e / n)
+                for p in (P - m) @ I.T:
+                    h = tree.ray_cast(mathutils.Vector(p), e_, far * n)
+                    if h[0] is not None:
+                        far = min(far, h[3] / n)
+        if far == 1.0:
+            print("   nothing under", o.name)
+            far = start
+        o.location = a + d * (far - gap)
+        if abs(far - start) > 0.004:
+            print("   settled %-26s by %.1f mm" % (o.name, 1e3 * (far - start)))
 
     def put(self, me, x, y, z, R=bl.EYE, name=None, scale=1.0, slope=None, on="z"):
         """Object with the mesh `me`, turned by R, its box centred over (x, y), lowest point on z + 0.3 mm. slope: angle; the thing lies on a plane
@@ -195,6 +245,9 @@ class Shop:
         o.rotation_quaternion = mathutils.Matrix(np.asarray(R).tolist()).to_quaternion()
         o.location, o.scale = off, (scale,) * 3
         self.c.objects.link(o)
+        if slope is None:
+            self.settle(o, *(((1.0, 0, 0), 0.05) if on == "wall" else ()))
+        off = np.array(o.location)
         self.log.append((o.name, (np.asarray(off) + (lo if slope is None else 0)).round(3).tolist(), (hi - lo).round(3).tolist()))
         return o
 
@@ -231,6 +284,11 @@ def shell(coll):
     b.abox(DOOR[0] - 0.1, DOOR[1] + 0.1, Y1 - 0.42, Y1 - 0.0003, dh + 0.101, dh + 0.54, "door_steel", r=0.012)
     for k in range(3):
         b.abox(DOOR[0] + 0.001, DOOR[1] - 0.001, Y1 - 0.05, Y1 - 0.03, dh + 0.0005 - 0.1 * k, dh + 0.0995 - 0.1 * k, "door_steel", r=0.008)
+    w = WINDOW
+    for x in np.linspace(w[0], w[1], 5):
+        b.abox(x - 0.022, x + 0.022, Y1 - 0.055, Y1 - 0.0003, w[2], w[3], "steel_paint", r=0.002)
+    for z in (w[2], (w[2] + w[3]) / 2, w[3]):
+        b.abox(w[0] - 0.022, w[1] + 0.022, Y1 - 0.060, Y1 - 0.0003, z - 0.022, z + 0.022, "steel_paint", r=0.002)
     L = X1 - X0
     for F, u0, u1 in ((E, 0.0, Y1 - Y0), (N, 0.0, a0 - 0.065), (N, a1 + 0.065, L), (q, 0.0, L), (W, 0.0, Y1 - Y0)):
         F.box(u0 + 0.012, u1 - 0.012, 0.0005, 0.10, 0.0005, 0.010, "shop_cove", r=0.003)
@@ -272,7 +330,7 @@ def dress(sh, coll):
     put(M("industrial_pastic_container"), x - 0.005, 3.97, 0.66, rz(R90))
     k = put(M("plastic_crate_02"), x - 0.03, 3.50, 0.66, bl.EYE)
     for i in range(2):
-        put(P["shell"], x - 0.10 + 0.17 * i, 3.52, 0.66 + 0.02, rz(0.3 + 2.7 * i) @ UP, f"shell_box{i}")
+        put(P["shell"], x - 0.148 + 0.236 * i, 3.50, 0.66 + 0.02, rz(math.pi * i) @ UP, f"shell_box{i}")
     full = put(P["wheel"], x - 0.10, 2.32, 1.09, FACE, "wheel_ready")
     q = sh.R["cap"]
     o = bpy.data.objects.new("wheel_ready_cap", q)
@@ -293,9 +351,9 @@ def dress(sh, coll):
     put(M("cardboard_box_01"), x - 0.01, 2.86, 1.75, rz(R90 + 0.05), "cardboard_c")
     put(M("plastic_crate_03"), x - 0.02, 2.30, 1.75, rz(R90))
     for i, y in enumerate((2.98, 2.50)):                      # on the floor under the shelf
-        put(M("plastic_crate_02"), x - 0.03, y - 0.10, 0.055, rz(0.02 * i), f"crate_low{i}")
+        put(M("plastic_crate_02"), x - 0.03, y - 0.10, 0.0005, rz(0.02 * i), f"crate_low{i}")
     for i in range(4):
-        put(P["pad"], x - 0.16 + 0.10 * i, 2.40, 0.055 + 0.02, rz(math.pi) @ UP, f"pad{i}")
+        put(P["pad"], x - 0.16 + 0.10 * i, 2.40, 0.02, rz(math.pi) @ UP, f"pad{i}")
     # ---- work bench
     b = MB(703)
     bx0, bx1, by0, by1, zt = X - 0.76, X - 0.02, -1.6, 1.3, 0.90
@@ -345,20 +403,21 @@ def dress(sh, coll):
             b.abox(X1 - 0.0100, X1 - 0.0003, y - 0.02, y + 0.02, z - 0.02, z + 0.02, "steel_paint", r=0.001)
     face = X1 - 0.0222
 
-    def hang(me, y, top, R, name=None, scale=1.0, hook=True):
-        o = put(me, face, y, top, R, name, scale, on="wall")
-        if hook:
-            b.tube([(face + 0.004, y, top - 0.018), (face - 0.045, y, top - 0.018), (face - 0.052, y, top - 0.006)], 0.0021, "steel", seg=8)
-        return o
+    for z in (1.50, 1.13):                                    # magnetic bars hold the tools
+        b.abox(face - 0.014, face, py0 + 0.03, py1 - 0.03, z - 0.016, z + 0.016, "steel_paint", r=0.001)
+    held = []
+
+    def hang(me, y, top, R, name=None, scale=1.0):
+        held.append((me, y, top, R, name, scale))
     flat = rz(R90)                                            # models stand upright with their broad side to -y: broad side towards the room
     y = -0.10
     for i, s in enumerate((1.0, 0.88, 0.77, 0.68, 0.60, 0.53)):
         me = M("combination_wrench")
         hang(me, y - 0.062 * i, 1.56, rz(R90) @ rx(R90), f"wrench{i}", s)
-    for nm, y, R in (("pliers", -0.53, flat), ("adjustable_wrench", -0.63, flat), ("cross_pein_hammer", -0.76, flat), ("wooden_hammer_01", -0.91, flat), ("ratchet_wrench", -1.03, flat),
-                     ("pipe_wrench", -1.13, flat), ("rusted_hacksaw", -1.44, rx(R90) @ flat)):
+    for nm, y, R in (("pliers", -0.53, flat), ("adjustable_wrench", -0.63, flat), ("cross_pein_hammer", -0.76, flat), ("ratchet_wrench", -0.90, flat),
+                     ("pipe_wrench", -1.03, flat), ("rusted_hacksaw", -1.44, rx(R90) @ flat)):
         hang(M(nm), y, 1.56, R)
-    hang(M("tongue_groove_pliers"), -1.23, 1.56, rz(R90) @ rx(R90))
+    hang(M("tongue_groove_pliers"), -1.17, 1.56, rz(R90) @ rx(R90))
     for i in range(5):
         hang(M(("screwdriver", "flathead_screwdriver")[i % 2]), -0.13 - 0.055 * i, 1.19, bl.EYE, f"driver{i}", 1.0 - 0.06 * (i // 2))
     v, _ = bl.arrays(P["arm"])                                # arms without their tips hang by the ring on pins
@@ -379,12 +438,19 @@ def dress(sh, coll):
     for i in range(4):
         y, z, rp = 1.37 + 0.14 * i, 1.485, min(0.008, ri - 0.0005)
         b.tube([(X1 - 0.02, y, z), (X1 - 0.12, y, z)], rp, "steel", seg=16)
-        o = bpy.data.objects.new(f"arm{i}", P["arm"])
+        held.append((Rh, c, X1 - 0.0225 - back, y, z, f"arm{i}"))
+    b.obj("work_bench", coll)
+    for h in held:
+        if isinstance(h[0], bpy.types.Mesh):
+            put(h[0], face - 0.014, *h[1:], on="wall")
+            continue
+        Rh, c, x, y, z, name = h
+        o = bpy.data.objects.new(name, P["arm"])
         o.rotation_mode = "QUATERNION"
         o.rotation_quaternion = mathutils.Matrix(Rh.tolist()).to_quaternion()
-        o.location = np.array([X1 - 0.0225 - back, y, z + rp - ri - 0.0002]) - Rh @ np.array([c[0], 0, c[1]])
+        o.location = np.array([x, y, z]) - Rh @ np.array([c[0], 0, c[1]])
         coll.objects.link(o)
-    b.obj("work_bench", coll)
+        sh.settle(o, start=0.0)
     for i in range(4):
         put(P["skate"], bx0 + 0.10, 0.02 + 0.105 * i, zt, UP, f"skate{i}")
     put(M("drill_press_01"), X - 0.42, 1.06, zt, rz(R90))
@@ -393,12 +459,12 @@ def dress(sh, coll):
     put(P["drive"], bx0 + 0.16, -0.075, zt + 0.0032, UP)
     put(P["pack"], px, py, zt + 0.0035, rz(-R90) @ UP, slope=sl)
     put(P["frame"], X - 0.30, -1.08, zt + 0.045, FACE)
-    put(M("retro_multimeter"), bx0 + 0.42, -0.50, zt + 0.0032, rz(-R90 + 0.25))
+    put(M("retro_multimeter"), bx0 + 0.42, -0.62, zt + 0.0032, rz(-R90 + 0.25))
     put(M("Drill_01"), bx0 + 0.16, -1.42, zt, rz(R90 + 0.5))
     for i, (nm, y, R) in enumerate((("plastic_crate_02", 0.82, bl.EYE), ("plastic_crate_02", 0.36, rz(0.03)), ("metal_toolbox", -0.52, rz(-R90 + 0.05)), ("cardboard_box_01", -1.06, rz(-R90)))):
         put(M(nm), X - 0.40, y, 0.22, R, f"low{i}")
-    for i in range(3):
-        put(P["shell"], X - 0.52 + 0.13 * i, 0.82, 0.24, rz(2.9) @ UP, f"shell_low{i}")
+    for i in range(2):
+        put(P["shell"], X - 0.518 + 0.236 * i, 0.82, 0.24, rz(math.pi * i) @ UP, f"shell_low{i}")
     put(M("metal_stool_02"), X - 1.30, 0.62, 0.0002, rz(0.3))
     # ---- by the north wall: finished wheels on a pallet, crates
     b, x, y = MB(706), 62.62, 4.60
@@ -421,7 +487,7 @@ def dress(sh, coll):
     for z in (0.352, 0.469, 0.586):                           # labels on the drawers, crates and boxes
         for y in (3.98, 3.50):
             label(b, X - 0.42 - 0.3605, y, z - 0.012)
-    b.obj("studio_labels", coll)
+    sh.settle(b.obj("studio_labels", coll), (1.0, 0, 0), 0.02)
 
 
 def lights(coll):
@@ -437,16 +503,18 @@ def lights(coll):
         o.visible_camera = False
         return o
     dx, dh = (DOOR[0] + DOOR[1]) / 2, DOOR[2]
-    lamp("AREA", "door_sky", (dx, Y1 + 0.28, dh / 2 + 0.02), (dx, 0, dh / 2 - 0.4), 520, (0.86, 0.93, 1.0), shape="RECTANGLE", size=DOOR[1] - DOOR[0] - 0.02, size_y=dh - 0.06)
+    lamp("AREA", "door_sky", (dx, Y1 + 0.28, dh / 2 + 0.02), (dx, 0, dh / 2 - 0.4), 900, (0.86, 0.93, 1.0), shape="RECTANGLE", size=DOOR[1] - DOOR[0] - 0.02, size_y=dh - 0.06)
     a, e = math.radians(-28), math.radians(20)                # way of the sun: through the door, behind the robot, to the shelf
     d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), -math.sin(e)])
-    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 7.0, (1.0, 0.80, 0.58), angle=math.radians(0.6))
+    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 12.0, (1.0, 0.80, 0.58), angle=math.radians(0.6))
+    w = WINDOW                                                # high window behind the robot: the bright edge on its tread
+    lamp("AREA", "window_sky", ((w[0] + w[1]) / 2, Y1 - 0.02, (w[2] + w[3]) / 2), (S[0], 0, 0.4), 300, (0.88, 0.94, 1.0), shape="RECTANGLE", size=w[1] - w[0] - 0.1, size_y=w[3] - w[2] - 0.1)
     X = X1 - 0.02
     for i, y in enumerate((-0.9, 1.2)):                       # tubes under the ceiling above the bench
         lamp("AREA", f"tube{i}", (X - 0.95, y, 3.0), (X - 0.15, y, 1.2), 34, (1.0, 0.86, 0.66), shape="RECTANGLE", size=0.10, size_y=1.2)
     lamp("AREA", "bench_light", (X - 0.62, -0.35, 1.98), (X - 0.05, -0.45, 1.25), 9, (1.0, 0.74, 0.46), shape="RECTANGLE", size=0.9, size_y=0.05)
     lamp("AREA", "back_window", (62.9, Y0 + 0.05, 3.1), (S[0], 0, 0.5), 75, (0.82, 0.91, 1.0), shape="RECTANGLE", size=2.2, size_y=0.9)
-    lamp("AREA", "ceiling_bounce", (S[0], -0.5, 4.1), (S[0], -0.5, 0), 45, (0.95, 0.97, 1.0), shape="RECTANGLE", size=4.0, size_y=3.0)
+    lamp("AREA", "ceiling_bounce", (S[0], -0.5, 4.1), (S[0], -0.5, 0), 25, (0.95, 0.97, 1.0), shape="RECTANGLE", size=4.0, size_y=3.0)
 
 
 def build(coll):

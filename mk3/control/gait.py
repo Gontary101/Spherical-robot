@@ -30,6 +30,8 @@ GAP, GAP_B, SWING, BAD = 25.0, 80.0, 5.0, 1e6    # costs: 10 mm without static s
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
+REAR = 0.038                               # m, axis of the rear arm above an edge: it leans over the one just climbed, which may be 20 mm further back
+RISE = 0.035                               # m, higher than this is a step
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
@@ -128,17 +130,17 @@ def touch(z, raw, x0, dx, X, Z, phi, front, a_from, a_to, n):
             bx, bz = s * (PX + L * math.cos(pa)), L * math.sin(pa)
             x, zt = c * bx - sn * bz, sn * bx + c * bz
             sl = (at(z, x0, dx, X + x + 0.006) - at(z, x0, dx, X + x - 0.006)) / 0.012
-            return pa, x, zt, math.atan(sl), link_clear(raw, x0, dx, X, Z, phi, s, pa)
+            return pa, x, zt, math.atan(sl), link_clear(raw, x0, dx, X, Z, phi, s, pa, 0.018 if front else REAR)
         pa = a
     return math.nan, 0.0, 0.0, 0.0, False
 
 
 @njit(cache=True)
-def link_clear(raw, x0, dx, X, Z, phi, s, a):
+def link_clear(raw, x0, dx, X, Z, phi, s, a, room=0.018):
     c, sn = math.cos(phi), math.sin(phi)
     for f in (0.3, 0.45, 0.6, 0.75, 0.87):
         bx, bz = s * (PX + f * L * math.cos(a)), f * L * math.sin(a)
-        if Z + sn * bx + c * bz - at(raw, x0, dx, X + c * bx - sn * bz) < 0.018:
+        if Z + sn * bx + c * bz - at(raw, x0, dx, X + c * bx - sn * bz) < room:
             return False
     return True
 
@@ -322,21 +324,29 @@ def near_edge(zf, x0, dx, x):
     return 25.0 if at(zf, x0, dx, x) - min(at(zf, x0, dx, x - 0.06), at(zf, x0, dx, x + 0.06)) > 0.012 else 0.0
 
 
+@njit(cache=True)
+def seen(zf, x0, dx, x, z, a, d):
+    """May the front tip come down at x? On a step the wheels are not on yet only when they stand against it: that touch says where its edge is."""
+    return d < 0 or at(zf, x0, dx, x) - TR < z - R + RISE or max(abs(a[0]), 0.0 if math.isnan(a[1]) else abs(a[1])) > 0.25
+
+
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
 END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4, 5, 6, 7, 8
 
 
 @njit(cache=True)
-def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, VB, PA, PB):
+def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, ai, slope, VA, VB, PA, PB):
     """Backward dynamic programming over slices i0 (robot side) ... i1 for travel direction d. V: cost to go; P: (action, argument)."""
     wp = 5.0                                                   # cost per rad of pitch change
     SB, UP = np.zeros((PN, 2), np.bool_), np.zeros(PN, np.int64)
     for i in range(i1, i0 - d, -d):
         last = i == i1
         n = i + d
-        for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 50 mm
-            UP[j] = LB[i, j]
-            for m in range(1, 6):
+        for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 50 mm,
+            UP[j] = LB[i, j]                                   # a rise by 110 mm: the map may be 20 mm wrong, and the robot rolls on
+            x = X0 + i * H + KA + UP[j] * H
+            far = 12 if d > 0 and max(at(zf, x0, dx, x + 0.12), at(zf, x0, dx, x + 0.22)) > at(zf, x0, dx, x) + RISE else 6
+            for m in range(1, far):
                 if UP[j] >= 0 and 0 <= i + m * d < N and abs(LB[i + m * d, j] - UP[j]) > 1:
                     UP[j] = -1
         for k in range(KN):
@@ -394,7 +404,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                         if c < best:
                             best, arg = c, jj + (100 if rr else 0)
                 kk = LB[n, j]                                   # the front tip touches down on the way
-                if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
+                if kk >= 0 and VA[n, kk, r] < BAD and seen(zf, x0, dx, X0 + n * H + KA + kk * H, zi[n], ai[n], d) and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
                     c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
                         + (GAP_B if CA[n, kk, r, 1] >= GAP else 0.0) + near_edge(zf, x0, dx, X0 + n * H + KA + kk * H)
                     if c < best:
@@ -433,7 +443,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
                         else:
                             e += near_edge(zf, x0, dx, X0 + i * H + KA + k * H)
-                            if VA[i, k, r] + e < VB[i, j, r] - 1e-9:
+                            if VA[i, k, r] + e < VB[i, j, r] - 1e-9 and seen(zf, x0, dx, X0 + i * H + KA + k * H, zi[i], ai[i], d):
                                 VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k
             for sw in range(2):
                 for jj in range(1, PN):
@@ -492,7 +502,7 @@ class Plan:
         self.VA, self.VB = Z(N, KN, 2), Z(N, PN, 2)
         self.PA, self.PB = np.zeros((N, KN, 2, 2), np.int16), np.zeros((N, PN, 2, 2), np.int16)
         i, end = (N - 1, 0) if self.d > 0 else (0, N - 1)
-        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.zi, self.slope,
+        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.zi, self.ai, self.slope,
               self.VA, self.VB, self.PA, self.PB)
         self.ready = True
 
