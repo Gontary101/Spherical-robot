@@ -29,6 +29,7 @@ def FLAT(x, y):
 
 class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
+    V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
     ARM_RATE = 2.4                        # rad/s of the folding arms
 
     def __init__(self, mass=None, up=0.0):
@@ -60,7 +61,7 @@ class LowLevel:
         if self.mode == "drive":
             a, w, lat = self.drive.limits()
             v = min(W.V_TOP, self.ride.limit())
-            return -v, v, min(w, lat / max(abs(self.drive.v), 0.05))
+            return -min(v, self.V_BACK), v, min(w, lat / max(abs(self.drive.v), 0.05))
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
         if self.mode == "ball":
@@ -73,8 +74,6 @@ class LowLevel:
         return self._alpha
 
     _alpha, turning = 0.0, 0.0
-    import os
-    REV = float(os.environ.get("RH", 0))
 
     def _enter(self, mode, s):
         self.mode = mode
@@ -146,7 +145,7 @@ class LowLevel:
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
-        v_cmd = W.clamp(v_cmd, -lim, lim)
+        v_cmd = W.clamp(v_cmd, -min(lim, self.V_BACK), lim)
         # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
         touch = self.wbc.touch
         slope = dr.slope_from_tips(s, dt, (lift[0] is None and touch[0] and not self.wbc.hovering and s["dF"] < 0.9, lift[1] is None and touch[1] and s["dR"] < 0.9))
@@ -156,7 +155,7 @@ class LowLevel:
         self._alpha = slope
         # (0.4 s longer than needed, and not for what bumps do to the heading: the tip must not hop)
         self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
-        if self.turning or r.v < -0.05 and self.REV:
+        if self.turning:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
             r.hover, r.n0 = HOVER, 2.0

@@ -15,10 +15,10 @@ def job(a):
         if fell or q['pos'][0]>5: break
     return h,v,seen,bool(fell),D(np.abs(ro).max()),vs[0] if vs else float('nan'),q['pos'][0],np.max(F,0)
 if __name__=='__main__':
-    WD=B.WD; n=int(sys.argv[2]); J=[(h/1e3,v,s,k) for v,s in((0,0),(.5,0),(1.,0),(1.5,0),(.5,1),(1.,1),(1.5,1)) for h in(10,20,30,40) for k in range(n)]
+    WD=B.WD; n=int(sys.argv[2]); J=[(h/1e3,v,s,k) for v,s in((0,0),(.5,0),(1.,0),(1.5,0),(.5,1),(1.,1),(1.5,1)) for h in(10,20,25,30,40) for k in range(n)]
     with mp.Pool(int(sys.argv[1]),maxtasksperchild=8) as P: R=P.map(job,J,chunksize=1)
     print(B.M.tread_name(),flush=True)
     for v,s in((0,0),(.5,0),(1.,0),(1.5,0),(.5,1),(1.,1),(1.5,1)):
-        for h in(10,20,30,40):
+        for h in(10,20,25,30,40):
             Q=[r for r in R if r[:3]==(h/1e3,v,s)]; F=np.max([r[7] for r in Q],0)
             print(os.environ.get('TREAD','best'),'%2d mm %s %s: fell %d, over 25 deg %d of %d, lean max %.0f (median %.0f), speed at the edge %.2f, went past it %d, wheel %d N tips %d %d side %d'%(h,'%.1f m/s'%v if v else 'standing','map' if s else 'blind' if v else '',sum(r[3] for r in Q),sum(r[4]>25 for r in Q),len(Q),max(r[4] for r in Q),np.median([r[4] for r in Q]),np.nanmedian([r[5] for r in Q]) if v else 0,sum(r[6]>.2 for r in Q),*F),flush=True)

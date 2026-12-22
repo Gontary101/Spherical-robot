@@ -18,7 +18,7 @@ def job(a):
     def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
     B.Log.__init__=init
     r=B.street('street','x',seed,kind,v,**({'noise':True} if os.environ.get('NOISE')=='1' else {})); B.Log.__init__=o; L=H[0]
-    return st,seed,v,D(np.abs(L['pitch']).max()),D(np.abs(L['roll']).max()),r['loads'],float(r['value'].split()[0]),r['num']['over'],r['num']['lost'],r['pen_mm'],r['tip'][3],r['tip'][4],over838(L)
+    return st,seed,v,D(np.abs(L['pitch']).max()),D(np.abs(L['roll']).max()),r['loads'],r['num']['v'],r['num']['over'],r['num']['lost'],r['pen_mm'],r['tip'][3],r['tip'][4],over838(L)
 if __name__=='__main__':
     procs,kind,seeds,V=int(sys.argv[1]),sys.argv[2],list(eval(sys.argv[3])),[float(x) for x in sys.argv[4].split(',')]
     with mp.Pool(procs,maxtasksperchild=8) as P: R=P.map(job,[(st,kind,s,v) for st in sys.argv[5:] for v in V for s in seeds],chunksize=1)

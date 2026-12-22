@@ -22,7 +22,7 @@ LOOK = {
     "motor_black": dict(c=(.016, .0165, .018), m=.35, r=.40, grain=(.00012, .000010), wear=(.5, .5, .51), smudge=.08, dust=.08),
     "steel":       dict(c=(.56, .57, .58), m=1, r=.30, smudge=.12, dust=.05),
     "brass":       dict(c=(.72, .52, .22), m=1, r=.30, smudge=.10),
-    "rubber":      dict(c=(.030, .0302, .0315), m=0, r=.78, grain=(.0011, .00004), spec=.40, tread=True),
+    "rubber":      dict(c=(.024, .0242, .0253), m=0, r=.78, grain=(.0011, .00004), spec=.40, tread=True),
     "tyre":        dict(c=(.019, .019, .020), m=0, r=.80, grain=(.0010, .00006), dust=.45, spec=.35),
     "tpu":         dict(c=(.026, .026, .028), m=0, r=.62, grain=(.0004, .00002), dust=.25),
     "nylon":       dict(c=(.030, .031, .033), m=0, r=.68, grain=(.00022, .00003), dust=.12, sheen=.15),
@@ -34,7 +34,7 @@ LOOK = {
     "orange":      dict(c=(.80, .14, .010), m=0, r=.42, grain=(.0003, .00001), dust=.10),
     "red":         dict(c=(.52, .012, .010), m=0, r=.35, dust=.06),
     "pcb":         dict(c=(.006, .075, .035), m=0, r=.40, coat=.7, pcb=True),
-    "cap":         dict(c=(.010, .0105, .0115), m=0, r=.14, spec=.5, smudge=.06, dust=.035, grain=(.0006, .000003)),     # thermoformed smoked polycarbonate
+    "cap":         dict(c=(.0125, .013, .014), m=0, r=.36, spec=.42, smudge=.13, dust=.07, grain=(.0007, .000011), scuff=True),     # thermoformed polycarbonate, satin side out
     "foam":        dict(c=(.045, .046, .05), m=0, r=.85, grain=(.0022, .00012), dust=.05),                             # expanded polypropylene
     "glass":       dict(c=(.004, .005, .008), m=0, r=.035, film=430, bevel=0),
     "led":         dict(c=(1, .78, .50), m=0, r=.35, glow=9.0, bevel=0),
@@ -78,6 +78,17 @@ def material(look, name=""):
         N.remove(b); out = N["Material Output"]; f = N.new("ShaderNodeFresnel"); f.inputs[0].default_value = 1.585; g = N.new("ShaderNodeBsdfGlossy"); t = N.new("ShaderNodeBsdfTransparent"); mx = N.new("ShaderNodeMixShader")
         t.inputs[0].default_value = (*k["c"], 1); sm = ramp(noise(.03, 4), .45, .75); L.new(op("MULTIPLY_ADD", sm, .10, .025), g.inputs["Roughness"])
         L.new(op("MULTIPLY", f.outputs[0], 1.5, clamp=True), mx.inputs[0]); L.new(t.outputs[0], mx.inputs[1]); L.new(g.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs[0]); return m
+    # fine scratches round the five screws of the wheel cover (the driver slips), a few anywhere else (cloth and sand): lines a quarter of a millimetre wide
+    sc = None
+    if k.get("scuff"):
+        rs_, ph = k.get("screws", (.15, 0.0)); sx = N.new("ShaderNodeSeparateXYZ"); L.new(tc, sx.inputs[0]); X, _, Z = sx.outputs; rr = op("SQRT", op("ADD", op("MULTIPLY", X, X), op("MULTIPLY", Z, Z)))
+        a = op("WRAP", op("SUBTRACT", op("ARCTAN2", Z, X), ph), math.pi / 5, -math.pi / 5); d = op("SQRT", op("ADD", op("POWER", op("SUBTRACT", rr, rs_), 2.0), op("POWER", op("MULTIPLY", a, rs_), 2.0)))
+        near = op("POWER", op("SUBTRACT", 1.0, op("DIVIDE", d, .034), clamp=True), 1.3)
+
+        def lines(turn, thr):
+            mp = N.new("ShaderNodeMapping"); mp.inputs["Rotation"].default_value = (0, turn, 0); mp.inputs["Scale"].default_value = (1 / .022, 1 / .022, 1 / .00045); L.new(tc, mp.inputs[0])
+            n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1; n.inputs["Detail"].default_value = 0; n.inputs["Distortion"].default_value = .25; L.new(mp.outputs[0], n.inputs["Vector"]); return op("MULTIPLY_ADD", n.outputs[0], 1 / .05, -thr / .05, True)
+        close = op("MAXIMUM", lines(.5, .69), op("MAXIMUM", lines(1.7, .70), lines(2.6, .69))); far = op("MULTIPLY", op("MAXIMUM", lines(.95, .775), lines(2.1, .78)), .55); sc = op("MAXIMUM", op("MULTIPLY", close, near), far)
     # height field in metres -> bump
     h = None
     if k.get("grain"): s, d = k["grain"]; h = op("MULTIPLY", noise(s, 1), d)
@@ -113,6 +124,7 @@ def material(look, name=""):
         patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .17, .012), op("MULTIPLY_ADD", patch, .75, .25))
         speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .13, .02)))
         cs = mix(du, cs, (.20, .192, .178)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
+    if sc is not None: cs = mix(op("MULTIPLY", sc, .55), cs, (.11, .112, .115)); rs = op("MULTIPLY_ADD", sc, .22, rs, True)
     if k.get("dust"):
         ge = N.new("ShaderNodeNewGeometry"); sn = N.new("ShaderNodeSeparateXYZ"); L.new(ge.outputs["Normal"], sn.inputs[0]); up = op("MULTIPLY_ADD", op("MAXIMUM", sn.outputs[2], 0.0), .6, .4)
         du = op("MULTIPLY", op("MULTIPLY", ramp(noise(.03, 6, .68), .32, .78), up), k["dust"]); cs = mix(du, cs, (.30, .27, .23)); rs = op("MULTIPLY_ADD", du, .5, rs, True); ms = op("MULTIPLY", ms, op("SUBTRACT", 1.0, du)) if metal else ms
@@ -246,7 +258,7 @@ def load(folder, col, _=None, film=False):
     J = json.load(open(os.path.join(folder, "robot.json"))); meta, parts = dict(J["nodes"]), {}
     before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(folder, "robot.glb"), merge_vertices=False); new = [o for o in bpy.data.objects if o not in before]
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)       # the importer turned (x, y, z) into (x, -z, y): undo it, the file is z up
-    old = set()
+    old = set(); LOOK["cap"].pop("screws", None)
     for o in [o for o in new if o.type == "MESH"]:
         n = o.name if o.name in meta else o.name.rsplit(".", 1)[0] if o.name.rsplit(".", 1)[0] in meta else o.parent.name if o.parent and o.parent.name in meta else None
         if n is None: print("unknown node", o.name); continue
@@ -258,6 +270,9 @@ def load(folder, col, _=None, film=False):
             if meta[n]["look"] == "cap":                          # a true sphere: reflections must not show the triangles
                 vi = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", vi); r = co[vi]; r = r / np.maximum(np.linalg.norm(r, axis=1, keepdims=True), 1e-9); d = (no * r).sum(1); no = np.where((abs(d) > .97)[:, None], np.sign(d)[:, None] * r, no)
             me.normals_split_custom_set(no.tolist())
+        if meta[n]["look"] == "cap" and "screws" not in LOOK["cap"]:      # the screw holes: the points inside the rim, five times round the axle
+            q = np.hypot(co[:, 0], co[:, 2]); w = np.arctan2(co[:, 2], co[:, 0]); i = (q > .8 * q.max()) & (q < q.max() - .0025); z = np.exp(5j * w[i]).mean() if i.sum() > 20 else 0
+            if abs(z) > .5: LOOK["cap"]["screws"] = float(np.median(q[i])), float(np.angle(z) / 5)
         me.materials.clear(); me.materials.append(material(meta[n]["look"], n)); me.update(); parts[n] = o; o.name = n
         for c in list(o.users_collection): c.objects.unlink(o)
         col.objects.link(o)

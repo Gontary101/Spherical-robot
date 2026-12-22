@@ -154,7 +154,7 @@ class LocalPlanner:
         """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. line: follow this line (fast.to_line)
         instead of the field. lim: (v_min, v_max, w_max) of the whole plan; now: those of the low level at this moment, which hold for the
         first half second (it slows down for a bump ahead, and is fast again behind it). Returns v, w."""
-        lim = (-0.8, self.v_max, Caps.w_max) if lim is None else lim
+        lim = (-Caps.v_back, self.v_max, Caps.w_max) if lim is None else lim
         self.room = view.clearance(x0[0], x0[1], x0[2], edges=True)
         if self.room < 0.01:                                         # touching something, says the map: whatever is right, slowly
             lim = (max(lim[0], -0.35), min(lim[1], 0.35), min(lim[2], 1.2))

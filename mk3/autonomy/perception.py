@@ -303,6 +303,7 @@ class FineMap:
     """The ground around the robot (3.2 x 3.2 m) in 2 cm cells for placing wheels and tips: depth images and near LiDAR returns,
     sharpened at edges, holes filled. Ring buffer in the odometry frame."""
     CELL, N = 0.02, 160
+    LOW = 0.036                              # m, edges up to this on the coarse map (25 to 45 mm in truth) are always shown: under one tyre they tip the robot over unless the controller sees them
     GENTLE = math.tan(math.radians(25))      # the steepest slope driven; the climber starts at 27 deg (control/climb.py, ROLL)
 
     def __init__(self):
@@ -357,7 +358,7 @@ class FineMap:
 
     def hide(self, coarse, tall, edge, xy, line=None):
         """What the controller may take for ground. It climbs whatever stands in its way, so of the edges it is shown only those
-        that the planner has decided to cross (line: point, direction; 0.25 m to either side of it), obstacles (tall) never.
+        that the planner has decided to cross (line: point, direction; 0.25 m to either side of it) and low ones, obstacles (tall) never.
         Seen from the robot (xy) the ground in front of them simply goes on behind. What is left there is shown no steeper than
         GENTLE: the path of the axle, a running maximum of it, cannot be steeper either, and only steep places start the climber.
         Both masks are on the coarse map."""
@@ -365,7 +366,7 @@ class FineMap:
         x, y = x0 + (np.arange(self.N) + 0.5) * self.CELL, y0 + (np.arange(self.N) + 0.5) * self.CELL
         i, j = coarse.idx(x, y)
         k = np.ix_(i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1))
-        m = ndi.binary_dilation(edge[k], iterations=2)
+        m = ndi.binary_dilation(edge[k] > self.LOW, iterations=2)
         way = np.zeros(m.shape, bool)
         if line is not None:
             way = np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) < 0.25

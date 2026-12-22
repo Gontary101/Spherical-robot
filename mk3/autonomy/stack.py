@@ -183,7 +183,7 @@ class Autonomy:
             self.line = (*self.edge["p"], *self.edge["n"])
         elif not mode_climb(p) and self.escape is None:
             self.line = None
-        self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge > 0, self.pos, self.line)
+        self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge, self.pos, self.line)
         t4 = time.process_time()
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)

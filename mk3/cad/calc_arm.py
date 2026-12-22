@@ -52,6 +52,7 @@ def twist(yw):
 
 
 @functools.lru_cache
+@functools.lru_cache
 def moving():
     """First and second mass moments (kg m, kg m2) of the front and rear arm about the pivot, and their mass."""
     P, J, _, _ = (A.build()[k] for k in ("parts", "joints", "links", "cutouts"))
@@ -258,6 +259,33 @@ def detent():
     return hold, rel, m, M1, M2
 
 
+def folding(mu=0.12, mu_t=0.5):
+    """Last degrees of folding, the robot stands still: torque that the plungers and the tongue of the rest ask for, against what the controller gives there (control/lowlevel.py:
+    90 N m per rad that is missing, 40 at most; it carries the arm's weight besides). Plungers: ball on the pin's edge as in detent(): they resist, slide over the pin, then
+    push the arm home. Tongue: from where its crest is level with the tube, the arm leaning sideways with 1 g."""
+    c = A.COTS["plunger"]
+    R, off, (a, b, H), x = c["ball"] / 2, A.detent_offset(), A.TONGUE, A.STOP_S[1]
+    h = A.DET_Y - (A.PLG_Y + 19.0 + c["stroke"] - R)
+    Fl = G * max(moving()[t][1] for t in "FR") * 1e3 / x
+    side = 0.25 + 3e-3 * x + Fl / 150.0                              # mm: tolerance of the arm's place, play of the actuator's bearing as in calc_plate.py, spring of bearing and tube
+    row("folding", "rest of the folded arm", "tongue finds the slot: room beside its crest against the arm's offset", a + A.REST_GAP - b, side, "mm", inverse=True)
+    slope, out = (a - b) / (H - 1), []
+    for e in np.arange(12.0, 0.0, -0.02):
+        t = 0.0
+        for d in A.DET_S:
+            z = off - math.radians(e) * d                           # ball's centre from the pin's axis, + is home
+            r = max(0.0, abs(z) - 3.7)
+            if r * r < R * R - h * h:
+                g = math.sqrt(R * R - r * r)
+                F, tan = c["F1"] + (c["F2"] - c["F1"]) * min(1.0, (g - h) / c["stroke"]), r / g
+                t += F * ((tan + mu) / (1 - mu * tan) if z < 0 else (mu - tan) / (1 + mu * tan)) * d / 1e3
+        rest_ = Fl * (slope + mu_t) / (1 - mu_t * slope) * x / 1e3 if math.radians(e) * x < H else 0.0
+        out.append((e, t, rest_, min(40.0, 90.0 * math.radians(e))))
+    e, t, r_, have = min((q for q in out if q[1] + q[2] > 0.3), key=lambda q: q[3] / (q[1] + q[2]))
+    row("folding", "stow detent and rest", f"controller's torque against what they ask for, least {e:.1f} deg before the end", have, t + r_, "N m", 1.1, inverse=True)
+    return out
+
+
 def core():
     d = link()
     Fr, _ = hub()
@@ -265,7 +293,7 @@ def core():
     tip()
     weight()
     k = stops()
-    return dict(defl=d, Fr=Fr, stops=k, det=detent(), rest=rest())
+    return dict(defl=d, Fr=Fr, stops=k, det=detent(), rest=rest(), fold=folding())
 
 
 # ------------------------------------------------------------------------------------------------ finite elements

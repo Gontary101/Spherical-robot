@@ -30,10 +30,11 @@ def _smooth(z):
     return np.convolve(p, np.full(7, 1 / 7), "valid")
 
 
-def _rise(z):
-    """Height change over 40 mm between the means of two samples on either side."""
-    p = np.concatenate([[z[0]], z, [z[-1], z[-1]]])
-    return 0.5 * (p[2:-1] + p[3:] - p[1:-2] - p[:-3])
+def _rise(z, k=0):
+    """Height change over 40 mm (k = 1: 80 mm) between the means of two samples on either side."""
+    p = np.concatenate([np.full(1 + k, z[0]), z, np.full(2 + k, z[-1])])
+    n = len(z)
+    return 0.5 * (p[2 + 2 * k:][:n] + p[3 + 2 * k:][:n] - p[1:][:n] - p[:n])
 
 
 def _slope(z):
@@ -109,7 +110,9 @@ class Footing:
             x0, x1 = sorted((xt, self.STAND if fr else -self.STAND)) if self.up[k] else (xt, xt)
             near = (self.XS > x0 - 0.03 + min(d * a, 0.0)) & (self.XS < x1 + 0.03 + max(d * a, 0.0))
             # a step up in the direction of travel, against the slope around it
-            step = float((d * (_rise(row) - _slope(row)))[near].max())
+            # (the two wheels of a tip meet a slanted edge one after the other: in their mean it stretches over 80 mm)
+            g = _slope(row)
+            step = float(np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))[near].max())
             self.up[k] = step > (self.TIP if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
             self.under[k] = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max() - w[self.AXLE])

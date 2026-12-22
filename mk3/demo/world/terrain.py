@@ -147,6 +147,11 @@ def cobbled(name, s, coll, seed):
         P = tops(s, (u + F * h) / ln * 2 - 1, V) + np.minimum(L.sett_relief(uv) - top, 0.0)[..., None] * nz
         b.sheet(P, "setts", uv, tint=float(r.uniform(-1, 1)), uvoff=False, flip=True)
         u += h
+    # sand in the joints, uneven and here and there washed out, so that no slit between two rows is open
+    X, V = np.meshgrid(np.linspace(-1, 1, int(ln / 0.03)), np.linspace(-1, 1, int(2 * half / 0.03)), indexing="ij")
+    P = tops(s, X, V)
+    P = P + (L.sett_sand(P[..., 0], P[..., 1]) - L.sett_plane(P[..., 0], P[..., 1]) - 0.0015)[..., None] * nz
+    b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=P[1, 0, 0] < P[0, 0, 0])
     b.obj(name, coll)
 
 

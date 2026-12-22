@@ -246,7 +246,7 @@ def ramble(part, name, seed, family, T=60.0, **kw):
     while sum(p[0] for p in prog) < T:                         # to and fro, so that it stays on the map
         back = -back
         v, w = ((0, 0), (1, 0), (1, 1.5), (0.5, -1.5), (0, 1.5))[rng.integers(5)]
-        prog.append((float(rng.uniform(1.5, 4)), v * back, w * float(rng.uniform(0.4, 1)) * (1 if rng.random() < 0.5 else -1)))
+        prog.append((float(rng.uniform(1.5, 4)) * (2 if v * back < -0.6 else 1), v * back, w * float(rng.uniform(0.4, 1)) * (1 if rng.random() < 0.5 else -1)))
     W = WD.uneven(seed, family, centre=at, half=9.0)
     L = run(prog, W, x=WD.spot(W[1]), seed=seed, mu=0.7, on=True, **kw)
     (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
@@ -254,19 +254,23 @@ def ramble(part, name, seed, family, T=60.0, **kw):
                wh=(L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6))
 
 
-def street(part, name, seed, kind, v=1.5, T=20.0, **kw):
-    """Paving, cobbles, asphalt with edges at walking pace and above: straight on, gentle curves, some stops."""
-    rng, prog, x = np.random.default_rng(2000 + seed), [(1.0, 0, 0)], 1
-    while sum(p[0] for p in prog) < T:
-        prog += [(4.5, v * x, 0.12 * float(rng.uniform(-1, 1))), (1.5, 0, 0)]
-        x = -x
-    L = run(prog, WD.street(kind, seed), seed=seed, mu=0.7, on=True, **kw)
-    go = np.concatenate([np.full(int(p[0] / DT), p[1]) for p in prog])[:len(L.a)] != 0
+def street(part, name, seed, kind, v=1.5, n=3, **kw):
+    """Paving, cobbles, asphalt with edges at walking pace and above: n stretches forwards in gentle curves with a stop after each, then 1.2 m
+    back. The speed counts from a second after each start."""
+    rng, w = np.random.default_rng(2000 + seed), 0.0
+    prog = [(1.0, 0, 0)]
+    for k in range(n):                                         # to one side, then to the other
+        w = -math.copysign(1, w) * abs(0.12 * rng.uniform(-1, 1)) if k % 2 else 0.12 * float(rng.uniform(-1, 1))
+        prog += [(6.75 / v, v, w), (1.5, 0, 0)]
+    prog += [(2.4, -0.5, 0), (1.0, 0, 0)]
+    L = run(prog, WD.street(kind, seed, half=(12.0, 6.0)), x=-11.0, seed=seed, mu=0.7, on=True, **kw)
+    go = np.concatenate([np.full(int(p[0] / DT), p[1]) for p in prog])[:len(L.a)]
+    go = np.concatenate([go, np.zeros(len(L.a) - len(go))]) > 0
     late = np.convolve(go, np.ones(500), "full")[:len(go)] > 499                                # moving for a second already
     (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
     vm, lim = float(np.abs(L["v"][go & late]).mean()), L["lim"][go]
     wh = (L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6)
-    return row(part, name, not over and not lost and vm > 0.8 * v, f"{vm:.2f} m/s, tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, f"{v} m/s", v=vm,
+    return row(part, name, not over and not lost and vm > 0.8 * v, f"cruises at {vm:.2f} m/s, tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, f"{v} m/s", v=vm,
                lim=np.median(lim), lim10=np.percentile(lim, 10), over=over, lost=lost, wh=wh)
 
 
@@ -387,9 +391,9 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
             for s in range(SEEDS):
                 add(wander, f"uneven ground, {f}, mu {mu}{say(k)} #{s}", s, f, mu=mu, **k)
     elif part == "street":
-        for f in ("slabs", "cobbles", "asphalt"):
+        for f in ("slabs", "slabs20", "cobbles", "asphalt"):
             for s in range(300, 300 + SEEDS):
-                add(street, f"{f} at 1.5 m/s #{s}", s, f, **m)
+                add(street, f"{f} at {1.0 if f == 'slabs20' else 1.5} m/s #{s}", s, f, 1.0 if f == "slabs20" else 1.5, **m)
     elif part == "ramble":
         for f in ("mixed", "rough", "hills", "curbs"):
             for s in range(100, 100 + SEEDS):                  # seeds nothing has been tuned on

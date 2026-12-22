@@ -398,7 +398,7 @@ IN_U, IN_F = 0.047, 0.028                                     # cloth back from 
 
 
 def table(S, G, coll, cloth, seed):
-    """Boards on two trestles, a cloth that hangs over the front and round the corners; the ends stay open."""
+    """Boards on two trestles, a cloth that hangs to the ground in front and by a hand over the ends, falling from the corners in a cascade."""
     b = MB(seed)
     r = b.r
     zt = S.top - 0.0015                                       # upper face of the cloth's middle
@@ -422,13 +422,14 @@ def table(S, G, coll, cloth, seed):
     o1 = S.add(b, f"{S.name}_table", coll)
     # cloth: flat on the boards, over the edge, down in folds
     b = MB(seed + 1)
-    rad, side = 0.035, 0.24
+    rad = 0.035
     U0, U1, V0 = IN_U, S.W - IN_U, IN_F
-    path = [(U0, V0 + side + rad - q, (-1, 0)) for q in np.linspace(0, side, 14)]
+    side = S.D - 0.034 - V0 - rad
+    path = [(U0, V0 + side + rad - q, (-1, 0)) for q in np.linspace(0, side, 60)]
     path += [(U0 + rad - rad * math.cos(t), V0 + rad - rad * math.sin(t), (-math.cos(t), -math.sin(t))) for t in np.linspace(0, math.pi / 2, 9)[1:]]
     path += [(u, V0, (0, -1)) for u in np.linspace(U0 + rad, U1 - rad, 230)[1:]]
     path += [(U1 - rad + rad * math.sin(t), V0 + rad - rad * math.cos(t), (math.sin(t), -math.cos(t))) for t in np.linspace(0, math.pi / 2, 9)[1:]]
-    path += [(U1, V0 + rad + q, (1, 0)) for q in np.linspace(0, side, 14)[1:]]
+    path += [(U1, V0 + rad + q, (1, 0)) for q in np.linspace(0, side, 60)[1:]]
     p = np.array([(u, v) for u, v, _ in path])
     nn = np.array([q for _, _, q in path], float)
     s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
@@ -442,24 +443,26 @@ def table(S, G, coll, cloth, seed):
     zg = min(S.foot(G, u, 0.05, 0.02, 0.02) for u in (0.1, S.W - 0.1))
     hem = max(S.foot(G, u, 0.05, 0.02, 0.02) for u in (0.1, S.W - 0.1)) + 0.085
     prof = [(-0.024, 0.0, 0.0)] + [(-0.008 + 0.008 * math.sin(t), -0.008 + 0.008 * math.cos(t), 0.0) for t in np.linspace(0, math.pi / 2, 6)] + [(0.0, -0.008 - q, 1.0) for q in np.linspace(0, zt - hem - 0.008, 26)[1:]]
+    e = np.minimum(s, s[-1] - s)                              # way from the rear end of the cloth
+    short = 0.215 + 0.020 * np.sin(4.1 * s + f[0])
+    q = np.clip((e - (side - 0.36)) / 0.36, 0, 1)
+    fall = np.where(e >= side, 1.0, 0.0)
+    drop = (short + (zt - hem - short) * np.maximum(q ** 1.25, fall)) / (zt - hem)                         # length of the cloth: full in front
+    ridge = 0.5 + 0.5 * np.sin(2 * math.pi * np.clip(q, 0, 1) * 2.6 - 0.7)                                  # folds of the cascade
+    x = np.where((e < side) & (q > 0), (1 - q) * x + q * ridge * 0.95, x)
     C = np.zeros((len(p), len(prof), 3))
     for j, (d, z, k) in enumerate(prof):
         t = max(0.0, (-z - 0.008) / (zt - hem - 0.008))
         o_ = d + k * (out * x * min(1.0, 2.2 * t) ** 0.8 * (0.75 + 0.25 * np.sin(5 * t + s * 7)) - 0.010 * (1 - x) * t * 0.6)
         C[:, j, :2] = p + nn * o_[:, None]
-        C[:, j, 2] = zt + z + (0.004 * np.sin(9 * s + 1.0) * t ** 3)
+        C[:, j, 2] = zt + (z if k == 0 else -0.008 + (z + 0.008) * (drop * (zt - hem) - 0.008) / (zt - hem - 0.008)) + (0.004 * np.sin(9 * s + 1.0) * t ** 3)
     uv = np.stack(np.broadcast_arrays(s[:, None], np.array([-z - d for d, z, _ in prof])[None]), -1)
     b.sheet(C, cloth, uv, flip=False, uvoff=False)
-    i0 = C[:, 0]
-    back = np.array([[U1 - 0.024 + 0.0, S.D - 0.034, zt], [U0 + 0.024, S.D - 0.034, zt]])
-    ring = np.vstack([i0, back])
+    ring = C[:, 0]
     m = np.array([[S.W / 2, S.D / 2, zt]])
     v = np.vstack([m, ring])
     k = len(ring)
     b.raw(v, np.array([[0, 1 + i, 1 + (i + 1) % k] for i in range(k)]), cloth, v[:, :2], np.tile((0, 0, 1.0), (k + 1, 1)), uvoff=False)
-    for a, c in ((U0, 1), (U1, -1)):                          # the cloth lies over the ends by a hand further back
-        g = np.array([[(a + c * 0.024, v_, zt), (a + c * 0.008, v_, zt), (a + c * 0.0015, v_, zt - 0.003), (a, v_, zt - 0.010), (a - c * 0.002, v_, zt - 0.10 - 0.012 * math.sin(6 * v_))] for v_ in np.linspace(V0 + side + rad + 0.001, S.D - 0.034, 20)])
-        b.sheet(g, cloth, flip=c < 0, uvoff=False)
     o2 = S.add(b, f"{S.name}_cloth", coll)
     return o1, o2, hem
 
@@ -630,7 +633,24 @@ def spare(S, G, coll, u, v, n, seed):
     for i in range(n):
         b = MB(seed + i)
         crate_box(b, R @ rz(float(b.r.normal(0, 0.02))), c + R @ np.array([b.r.normal(0, 0.004), b.r.normal(0, 0.004), i * (CRATE[2] + 0.0092)]), seed + 5 + i)
-        S.add(b, f"{S.name}_spare{seed % 7}{i}", coll)
+        S.add(b, f"{S.name}_spare{seed // 7 % 10}{i}", coll)
+
+
+def hung_bags(S, coll, u, v, z, seed):
+    """Paper bags on a string from the rear post."""
+    b = MB(seed)
+    r = b.r
+    for i in range(9):
+        b.box((u + 0.0021 * (i - 4), v + r.normal(0, 0.002), z - 0.115 + r.normal(0, 0.0015)), (0.00085, 0.070, 0.105), "kraft", r=0.0003, R=rx(float(r.normal(0, 0.02))), tint=float(r.normal(0, 1)))
+    w = S.D - 0.016
+    b.tube([(u - 0.011, v, z - 0.020), (u - 0.010, v + 0.004, z + 0.03), (u + 0.004, w - 0.030, z + 0.150), (u + 0.010, w - 0.0165, z + 0.158)], 0.0011, "cork_stalk", 5)
+    b.tube([(u + 0.011, v, z - 0.020), (u + 0.010, v + 0.004, z + 0.03), (u + 0.006, w - 0.030, z + 0.154), (u + 0.012, w - 0.0165, z + 0.162)], 0.0011, "cork_stalk", 5)
+    b.tube([(u - 0.011, v, z - 0.020), (u + 0.011, v, z - 0.020)], 0.0011, "cork_stalk", 5)
+    q = S.W - 0.016
+    c = [(q - 0.0137, w - 0.0137), (q + 0.0137, w - 0.0137), (q + 0.0137, w + 0.0137), (q - 0.0137, w + 0.0137)]
+    for k in range(3):
+        b.tube([(*p, z + 0.158 + 0.0024 * k) for p in c], 0.0011, "cork_stalk", 5, closed=True)
+    S.add(b, f"{S.name}_hung", coll)
 
 
 def bananas(S, coll, slots, seed):
@@ -873,6 +893,8 @@ def build(coll):
     crates(S2, coll, POSE, 720, 0.075)
     pumpkins(S2, coll, POSE, S2.W - 0.345, 0.27, 750)
     paper_bags(S1, coll, 1.60, 0.40, 763)
+    hung_bags(S2, coll, S2.W - 0.043, S2.D - 0.105, S2.top + 0.56, 765)
+    stand_bag(S1, coll, 1.72, 0.44, 0.3, 766)
     spare(S2, G, coll, S2.W - 0.82, 0.50, 3, 770)
     spare(S2, G, coll, 0.84, 0.50, 2, 777)
     table(S3, G, coll, "cloth_grey", 810)

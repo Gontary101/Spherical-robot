@@ -66,17 +66,24 @@ def materials(name, mats):
                 if hasattr(v, "links") or hasattr(v, "is_output"): L.new(v, n.inputs[k])
                 else: n.inputs[k].default_value = v
             return n.outputs[0]
+        def flesh(col):
+            """Skin as it is: less orange than the scan, redder and paler patches of 1 to 4 cm."""
+            hs = N.new("ShaderNodeHueSaturation"); hs.inputs["Hue"].default_value = 0.488; hs.inputs["Saturation"].default_value = 0.60; hs.inputs["Value"].default_value = 0.92; L.new(col, hs.inputs["Color"])
+            n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 26; n.inputs["Detail"].default_value = 4; n.inputs["Roughness"].default_value = 0.6; L.new(uv.outputs[0], n.inputs[0])
+            r = N.new("ShaderNodeMapRange"); r.inputs["From Min"].default_value, r.inputs["From Max"].default_value = 0.36, 0.66; L.new(n.outputs[0], r.inputs["Value"])
+            tint = N.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.inputs[6].default_value, tint.inputs[7].default_value = (0.93, 0.97, 0.96, 1), (1.06, 0.88, 0.86, 1); L.new(r.outputs[0], tint.inputs[0])
+            m = N.new("ShaderNodeMix"); m.data_type, m.blend_type = "RGBA", "MULTIPLY"; m.inputs[0].default_value = 1; L.new(hs.outputs[0], m.inputs[6]); L.new(tint.outputs[2], m.inputs[7]); return m.outputs[2]
         nm = None
         if "nor" in img:
             nt_ = _tex(nt, img["nor"], uv, False)
-            nm = N.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = 1.35 if kind == "body" else 0.9
+            nm = N.new("ShaderNodeNormalMap"); nm.inputs["Strength"].default_value = 1.0 if kind == "body" else 0.9
             L.new(nt_.outputs[0], nm.inputs["Color"])
         pos = N.new("ShaderNodeTexCoord")
         if kind == "body":
             hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.86; hsv.inputs["Value"].default_value = 0.86
             L.new(c.outputs[0], hsv.inputs["Color"])
             gain = N.new("ShaderNodeGamma"); gain.inputs["Gamma"].default_value = 1.12; L.new(hsv.outputs[0], gain.inputs[0])
-            L.new(gain.outputs[0], b.inputs["Base Color"])
+            hand = N.new("ShaderNodeMix"); hand.data_type = "RGBA"; L.new(skin.outputs["Fac"], hand.inputs[0]); L.new(gain.outputs[0], hand.inputs[6]); L.new(flesh(c.outputs[0]), hand.inputs[7]); L.new(hand.outputs[2], b.inputs["Base Color"])
             # weave: two crossed waves in uv, 0.5 mm yarns, plus soft creases
             w = [N.new("ShaderNodeTexWave") for _ in range(2)]
             for k, n in enumerate(w):
@@ -88,19 +95,22 @@ def materials(name, mats):
             L.new(h, bump.inputs["Height"]); L.new(nm.outputs[0], bump.inputs["Normal"]); L.new(bump.outputs[0], b.inputs["Normal"])
             b.inputs["Roughness"].default_value = 0.86
             L.new(math_("SUBTRACT", 0.86, math_("MULTIPLY", skin.outputs["Fac"], 0.36)), b.inputs["Roughness"])
-            b.inputs["Specular IOR Level"].default_value = 0.35
-            L.new(math_("SUBTRACT", 0.35, math_("MULTIPLY", skin.outputs["Fac"], 0.35)), b.inputs["Sheen Weight"])
-            b.inputs["Sheen Roughness"].default_value = 0.45
+            L.new(math_("ADD", 0.18, math_("MULTIPLY", skin.outputs["Fac"], 0.20)), b.inputs["Specular IOR Level"])
+            L.new(math_("SUBTRACT", 0.07, math_("MULTIPLY", skin.outputs["Fac"], 0.07)), b.inputs["Sheen Weight"])      # wool and denim: a little fuzz, in the colour of the cloth. More looks like satin along every crease in low sun
+            b.inputs["Sheen Roughness"].default_value = 0.6; L.new(gain.outputs[0], b.inputs["Sheen Tint"])
             sss = math_("MULTIPLY", skin.outputs["Fac"], 0.35)
         elif kind == "head":
-            hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.74; hsv.inputs["Value"].default_value = 0.88
-            L.new(c.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], b.inputs["Base Color"])
+            L.new(flesh(c.outputs[0]), b.inputs["Base Color"])
             pore = N.new("ShaderNodeTexVoronoi"); pore.inputs["Scale"].default_value = 260; L.new(uv.outputs[0], pore.inputs[0])
             bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.18; bump.inputs["Distance"].default_value = 0.0006
             L.new(pore.outputs[0], bump.inputs["Height"]); L.new(nm.outputs[0], bump.inputs["Normal"]); L.new(bump.outputs[0], b.inputs["Normal"])
             rn = N.new("ShaderNodeTexNoise"); rn.inputs["Scale"].default_value = 14; L.new(uv.outputs[0], rn.inputs[0])
             base = math_("ADD", 0.40, math_("MULTIPLY", rn.outputs[0], 0.18))
-            L.new(math_("MULTIPLY", base, math_("SUBTRACT", 1.0, math_("MULTIPLY", eye.outputs["Fac"], 0.85))), b.inputs["Roughness"])
+            bw = N.new("ShaderNodeRGBToBW"); L.new(c.outputs[0], bw.inputs[0]); dark = N.new("ShaderNodeMapRange"); L.new(bw.outputs[0], dark.inputs["Value"])      # painted hair and stubble under the strands: matt, not shining skin
+            for k, v in (("From Min", .055), ("From Max", .025), ("To Min", 0.0), ("To Max", 1.0)): dark.inputs[k].default_value = v
+            dull = math_("MULTIPLY", dark.outputs[0], math_("SUBTRACT", 1.0, eye.outputs["Fac"]))
+            L.new(math_("ADD", math_("MULTIPLY", base, math_("SUBTRACT", 1.0, math_("MULTIPLY", eye.outputs["Fac"], 0.85))), math_("MULTIPLY", dull, 0.4)), b.inputs["Roughness"])
+            L.new(math_("SUBTRACT", 0.5, math_("MULTIPLY", dull, 0.45)), b.inputs["Specular IOR Level"])
             sss = math_("MULTIPLY", math_("SUBTRACT", 1.0, eye.outputs["Fac"]), 0.30)
         else:
             L.new(c.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.42; b.inputs["Anisotropic"].default_value = 0.6
@@ -138,13 +148,18 @@ def hair(col, arm, ob, seed=0, n=26000):
         crown = np.median(rgb[p[:, 2] > top - .02], 0); lum = rgb.mean(1); d = np.abs(rgb - crown).max(1); face = (p[:, 1] < c0[1] - .02) & (p[:, 2] < top - .085); keep = (d < .11 + .10 * (lum < crown.mean())) & ~face & (p[:, 2] > top - .20) & (nr[:, 2] > -.6); j = np.flatnonzero(keep)[:n]; p, nr, rgb = p[j], nr[j], rgb[j]
         if len(j) < 500: return None
         back = np.array([0, .55, -.45]) + np.c_[np.sign(p[:, 0]) * .25, np.zeros(len(p)), np.zeros(len(p))]; tan = back - nr * (back * nr).sum(1, keepdims=True); tan /= np.linalg.norm(tan, axis=1, keepdims=True) + 1e-6
-        clump = np.sin(p @ np.array([310., 190., 260.]) + seed)[:, None] * .22; tan = tan + clump * np.cross(nr, tan) + R.normal(0, .16, p.shape); L = (.026 if woman else .015) * R.uniform(.55, 1.25, len(p)) * np.clip((p[:, 2] - (top - .17)) / .07, .25, 1); up = (.16 if woman else .42) * R.uniform(.6, 1.5, len(p)); K = 6
+        clump = np.sin(p @ np.array([310., 190., 260.]) + seed)[:, None] * .22; tan = tan + clump * np.cross(nr, tan) + R.normal(0, .16, p.shape); L = (.034 if woman else .027) * R.uniform(.6, 1.2, len(p)) * np.clip((p[:, 2] - (top - .15)) / .11, .22, 1); up = (.20 if woman else .46) * R.uniform(.7, 1.35, len(p)); K = 6
+        from mathutils.kdtree import KDTree                      # locks: hairs that lie together have one direction, lift and length, and their tips draw together. Without them it is a smooth cap
+        nc = len(p) // 26; kd = KDTree(nc)
+        for q in range(nc): kd.insert(p[q], q)
+        kd.balance(); ci = np.array([kd.find(v)[1] for v in p]); tan += (R.normal(0, .34, (nc, 3)))[ci]; L *= R.uniform(.72, 1.35, nc)[ci]; up *= R.uniform(.55, 1.7, nc)[ci]
         X = np.empty((len(p), K, 3)); X[:, 0] = p - nr * .001; u = nr
         for q in range(1, K): s = tan + nr * (up * (1.25 - q / K * 1.1))[:, None]; X[:, q] = X[:, q - 1] + s / np.linalg.norm(s, axis=1, keepdims=True) * (L / (K - 1))[:, None]
+        pull = (np.arange(K) / (K - 1)) ** 1.4 * .62; X += pull[None, :, None] * (X[ci] + .22 * (p - p[ci])[:, None] - X)
         r = np.linalg.norm(X - c0, axis=2); lo = r[:, :1] + np.arange(K) * .0004; X = c0 + (X - c0) * (np.maximum(r, np.minimum(lo, r + .004)) / r)[..., None]      # never back into the head
         cu = bpy.data.hair_curves.new(name); cu.add_curves([K] * len(p)); cu.position_data.foreach_set("vector", X.astype(np.float32).ravel()); rad = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); rad.data.foreach_set("value", np.tile(np.linspace(4.2e-5, 1.4e-5, K), len(p)).astype(np.float32))
         lin = np.where(rgb < .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4); lin = lin * R.uniform(.7, 1.35, (len(p), 1)); at = cu.attributes.new("root", "FLOAT_COLOR", "CURVE"); at.data.foreach_set("color", np.c_[lin, np.ones(len(p))].astype(np.float32).ravel())
-        m = bpy.data.materials.new(name); nt, N, L_ = _nodes(m); o_, b_, c_ = N.new("ShaderNodeOutputMaterial"), N.new("ShaderNodeBsdfHairPrincipled"), N.new("ShaderNodeAttribute"); c_.attribute_name = "root"; b_.parametrization = "COLOR"; L_.new(c_.outputs["Color"], b_.inputs["Color"]); b_.inputs["Roughness"].default_value = .32; b_.inputs["Radial Roughness"].default_value = .45; b_.inputs["Random Roughness"].default_value = .3; L_.new(b_.outputs[0], o_.inputs[0]); cu.materials.append(m)
+        m = bpy.data.materials.new(name); nt, N, L_ = _nodes(m); o_, b_, c_ = N.new("ShaderNodeOutputMaterial"), N.new("ShaderNodeBsdfHairPrincipled"), N.new("ShaderNodeAttribute"); c_.attribute_name = "root"; b_.parametrization = "COLOR"; L_.new(c_.outputs["Color"], b_.inputs["Color"]); b_.inputs["Roughness"].default_value = .40; b_.inputs["Radial Roughness"].default_value = .55; b_.inputs["Random Roughness"].default_value = .5; L_.new(b_.outputs[0], o_.inputs[0]); cu.materials.append(m)
     o = bpy.data.objects.new(name, cu); (ob.users_collection[0]).objects.link(o); o.parent, o.parent_type, o.parent_bone = arm, "BONE", bone.name
     o.matrix_parent_inverse = (arm.matrix_world @ bone.matrix_local @ Matrix.Translation((0, bone.length, 0))).inverted(); return o
 

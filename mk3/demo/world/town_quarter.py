@@ -71,9 +71,9 @@ bl.glow("bulkhead", (1.0, 0.72, 0.42), 55.0)
 # ------------------------------------------------------------------ fronts (a from the left, z over the ground of the house)
 FREE.update(
     # corner of street and lane: shop towards the street, long side in the lane
-    ln0=dict(w=4.148, h=H_CORNER - L.Z1, tone="sage", foot=0.0, band="pl_band", paint=0, gf=3.45,
+    ln0=dict(w=4.148, h=H_CORNER - L.Z1, tone="white", foot=0.0, band="pl_band", paint=0, gf=3.45,
              win=_row(["green/n0", "green/n1"], (1.16, 2.98), 4.25, 1.0, 1.52, 0.80, turned=(1,)) + _row(["green/n1", "green/n0"], (1.16, 2.98), 6.85, 1.0, 1.36, 0.80)),
-    ln1=dict(w=9.965, h=H_CORNER - z_lane(18.58), tone="sage", foot=0.52, band="pl_band", paint=0, gate=(8.75, 1.04, 2.30, "shutter_green"),
+    ln1=dict(w=9.965, h=H_CORNER - z_lane(18.58), tone="white", foot=0.52, band="pl_band", paint=0, gate=(8.75, 1.04, 2.30, "shutter_green"),
              win=_row(["zaw/b3", "green/n1", "zaw/g7"], (1.35, 3.85, 6.35), 1.28, 0.98, 1.40, 0.62, turned=(1,)) + _row(["green/n0", "green/n1", "green/n0", "green/n1"], (1.35, 3.85, 6.35, 8.75), 4.03, 1.0, 1.52, 0.80, turned=(2,))
              + _row(["green/n1", "green/n0", "green/n1", "green/n0"], (1.35, 3.85, 6.35, 8.75), 6.63, 1.0, 1.36, 0.80, turned=(0,))),
     ln2=dict(w=5.16, h=7.95, tone="rose", foot=0.0, band="trim", paint=1, gf=3.35,
@@ -85,7 +85,7 @@ FREE.update(
     # south side: rear of the bookshop, a workshop, the house next to the library
     ls1=dict(w=5.905, h=H_REAR0 - z_lane(14.51), tone="cream", foot=0.50, band=None, paint=1, gate=(4.75, 1.06, 2.30, "shutter_brown"),
              win=_row(["zaw/g7", "zaw/b3"], (1.20, 3.00), 1.45, 0.92, 1.15, 0.50) + _row(["zaw/b0", "zaw/a5"], (1.25, 4.75), 4.15, 1.02, 1.62, 0.55, turned=(1,)) + _row(["zaw/g3"], (3.05,), 5.15, 0.80, 1.40, 0.45) + _row(["zaw/a1", "zaw/b3"], (1.25, 4.75), 7.05, 1.02, 1.55, 0.55)),
-    ls2=dict(w=4.86, h=3.72, tone="grey", foot=0.40, band=None, paint=2, gate=(4.02, 0.98, 2.12, "shutter_brown"), entry=False, roller=(0.45, 3.05, 2.62), win=[]),
+    ls2=dict(w=4.86, h=3.72, tone="cream", foot=0.40, band=None, paint=2, gate=(4.02, 0.98, 2.12, "shutter_brown"), entry=False, roller=(0.45, 3.05, 2.62), roller_m="roller_pale", win=[]),
     ls3=dict(w=10.455, h=9.05, tone="white", foot=0.60, band="trim", paint=0, gate=(7.35, 2.15, 2.75, "shutter_green"),
              win=_row(["zaw/b0", "cob/u0", "zaw/g3"], (1.45, 3.75, 5.45), 1.25, 1.02, 1.66, 0.60, turned=(1,)) + _row(["cob/u0", "zaw/a5", "cob/u0", "zaw/b3", "cob/u0"], (1.25, 3.20, 5.20, 7.25, 9.25), 4.15, 1.0, 1.80, 0.62, turned=(2, 4))
              + _row(["zaw/a3", "cob/u0", "zaw/b0", "cob/u0", "zaw/a1"], (1.25, 3.20, 5.20, 7.25, 9.25), 6.85, 0.98, 1.42, 0.58, turned=(1, 3))),
@@ -188,6 +188,57 @@ def front(coll, name, key, o, n, zg, zfoot, seed, **k):
 
 
 # ------------------------------------------------------------------ the lane
+def lamp(coll, name, p, watt, size=0.09):
+    q = bpy.data.lights.new(name, "POINT")
+    q.energy, q.color, q.shadow_soft_size = watt, (1.0, 0.74, 0.46), size
+    o = bpy.data.objects.new(q.name, q)
+    o.location = p
+    coll.objects.link(o)
+
+
+def cheese(coll, o, z):
+    """Window of the cheese shop: loaves on two boards behind the pane, cut ones among them, price cards, two lamps that are on."""
+    b, r = MB(721), np.random.default_rng(721)
+    F = Face(b, (o[0], o[1], 0.0), (0, -1.0, 0))
+    a0, a1 = 2.02, 4.62
+    F.box(a0, a1, z + 0.62, z + 0.65, -0.64, -0.13, "door_wood", r=0.004)
+    F.box(a0, a1, z + 0.90, z + 0.925, -0.98, -0.68, "door_wood", r=0.004)
+    for a in (a0 + 0.12, (a0 + a1) / 2, a1 - 0.12):
+        F.box(a - 0.025, a + 0.025, z + 0.012, z + 0.615, -0.60, -0.55, "door_wood", r=0.003)
+        F.box(a - 0.025, a + 0.025, z + 0.012, z + 0.895, -0.94, -0.89, "door_wood", r=0.003)
+    for zz, d in ((0.652, -0.385), (0.927, -0.83)):
+        a = a0 + 0.06
+        while a < a1 - 0.36:
+            R = float(r.uniform(0.09, 0.165 if d > -0.5 else 0.135))
+            m = str(r.choice(["cheese_rind", "cheese_rind", "cheese_red", "cheese_grey"]))
+            top = z + zz
+            for k in range(int(r.integers(1, 4 if R > 0.12 else 3))):
+                h = float(r.uniform(0.060, 0.105))
+                c = F.P(a + R + float(r.normal(0, 0.004)), top, d + float(r.normal(0, 0.010)))
+                cut = float(r.uniform(0.6, 1.7)) if r.random() < 0.45 else 0.0
+                t0 = float(r.uniform(math.pi * 1.15, math.pi * 1.5)) + cut                      # the cut looks at the street
+                prof = [(0.0, 0.0), (R - 0.010, 0.0), (R, 0.012), (R + 0.003, h / 2), (R, h - 0.012), (R - 0.010, h), (0.0, h)]
+                b.rev(prof, m, 28, c=tuple(c), a0=t0, a1=t0 + 2 * math.pi - cut, tint=float(r.normal(0, 1)))
+                if cut:
+                    for t, s in ((t0, 1), (t0 - cut, -1)):
+                        e = np.array([math.cos(t), math.sin(t), 0.0]) * (R - 0.004)
+                        q = [c + (0, 0, 0.003), c + e + (0, 0, 0.003), c + e + (0, 0, h - 0.003), c + (0, 0, h - 0.003)]
+                        b.quad(q if s > 0 else q[::-1], "cheese_cut", tint=float(r.normal(0, 1)))
+                top += h + 0.001
+            if r.random() < 0.7:
+                F.box(a + R - 0.035, a + R + 0.035, z + zz + 0.001, z + zz + 0.052, d + R + 0.020, d + R + 0.022, "sign_white", r=0.0004)
+            a += 2 * R + float(r.uniform(0.02, 0.09))
+    b.obj("shop_cheese", coll)
+    for i, a in enumerate((2.6, 4.1)):
+        lamp(coll, f"cheese_light{i}", F.P(a, z + 2.25, -0.75), 22.0, 0.07)
+
+
+plain("cheese_rind", (0.56, 0.36, 0.10), 0.55, noise=0.2, scale=16, wear=(0.42, 0.27, 0.10))
+plain("cheese_red", (0.36, 0.045, 0.025), 0.35, noise=0.1, scale=12)
+plain("cheese_grey", (0.38, 0.34, 0.27), 0.9, noise=0.35, scale=22, wear=(0.60, 0.56, 0.48))
+plain("cheese_cut", (0.74, 0.60, 0.30), 0.45, noise=0.06, scale=30)
+
+
 def lane(coll):
     X0, X1, YS, YN = 8.6, 29.968, Q.LANE["y0"] - IN, Q.LANE["y1"] + IN
     drop(coll, "house_ne2")
@@ -197,7 +248,7 @@ def lane(coll):
     photo_house(b, (X0, YN + 4.148), (-1.0, 0, 0), "ln0", L.Z1, r, depth=10.0, side=(0, 2), rooftop="roof_pan", pitch=46, dormers=0, shop="PAPIERWAREN", style="shutter_blue", door=None, flush=True, zfoot=0.0)
     b.obj("house_ln0", coll)
     b, F, H, r = front(coll, "ln1", "ln1", (X0 + 0.002, YN - 0.002), (0, -1.0, 0), z_lane(18.58), 0.0, 712)
-    F.quad(9.966, 10.51, 0.0, H - 0.66, -0.001, "pl_r_sage%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
+    F.quad(9.966, 10.51, 0.0, H - 0.66, -0.001, "pl_r_white%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
     F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, 0.0005, 0.028, "plinth", r=0.006)
     T.cable(F, [(0.35, 3.62), (5.1, 3.60), (9.6, 3.66)], r)
     b.obj("house_ln1", coll)
@@ -205,6 +256,7 @@ def lane(coll):
         b = MB(seed)
         photo_house(b, (x, YN), (0, -1.0, 0), key, z_lane(x + w), np.random.default_rng(seed), door=None, flush=True, zfoot=0.1, **kw)
         b.obj("house_" + key, coll)
+    cheese(coll, (19.12, YN), z_lane(19.12 + 5.16) + 0.02)
     b, F, H, r = front(coll, "ln3e", "ln3e", (X1, YN + 0.001), (1.0, 0, 0), Q.Z_LANE, -0.2, 715)
     balcony(b, F, 4.70, Q.Z_LANE + 5.90, 2.3, r)
     pipe(F, 9.2, 2.55, H)
@@ -229,8 +281,8 @@ def lane(coll):
     b.sheet(V, "rooftile", np.stack(np.meshgrid(u, np.linspace(0, (d + 0.36) * 1.085, 8), indexing="ij"), -1), uvoff=False)
     b.quad([F.P(0, H - 0.02, 0.0), F.P(4.86, H - 0.02, 0.0), F.P(4.86, H - 0.12, 0.36), F.P(0, H - 0.12, 0.36)][::-1], "frame_brown")
     for a in (0.004, 4.856):
-        b.quad([F.P(a, -0.1, 0), F.P(a, -0.1, -d), F.P(a, H + 0.42 * d, -d), F.P(a, H, 0)], "pl_r_grey38")
-    MATS.setdefault("pl_r_grey38", T._render((0.36, 0.34, 0.31), 0.38))
+        b.quad([F.P(a, -0.1, 0), F.P(a, -0.1, -d), F.P(a, H + 0.42 * d, -d), F.P(a, H, 0)], "pl_r_cream38")
+    MATS.setdefault("pl_r_cream38", T._render((0.555, 0.495, 0.385), 0.38))
     T.letters(F, "WERKSTATT", 1.75, z_lane(19.47) + 3.08, 0.26, 0.004, "soot_letters", 0.0012, "Poppins-Medium.ttf")
     b.obj("house_ls2", coll)
     b = MB(718)
@@ -248,6 +300,7 @@ def lane(coll):
     b.obj("house_ls3e", coll)
 
 
+plain("roller_pale", (0.50, 0.495, 0.47), 0.5, noise=0.25, scale=2.4, tintk=0.08, wear=(0.34, 0.30, 0.24), rain=dict(porous=0.1, run=0.35))
 plain("soot_letters", (0.10, 0.075, 0.055), 0.85, noise=0.3, scale=14, wear=(0.36, 0.34, 0.31))
 
 
@@ -360,11 +413,7 @@ def passage(coll):
         b.rev([(0.098, 0.046), (0.094, 0.075), (0.070, 0.105), (0.035, 0.122), (0.0001, 0.126)], "bulkhead", 24, c=c, R=R)
         for q in (0.0, math.pi / 2):                          # cage
             b.tube([c + R @ np.array([math.cos(q) * v, math.sin(q) * v, h]) for v, h in ((-0.110, 0.03), (-0.102, 0.082), (-0.055, 0.128), (0.0, 0.138), (0.055, 0.128), (0.102, 0.082), (0.110, 0.03))], 0.0035, "steel_paint", 6)
-        q = bpy.data.lights.new(f"passage_light{i}", "POINT")
-        q.energy, q.color, q.shadow_soft_size = 14.0, (1.0, 0.74, 0.46), 0.09
-        o = bpy.data.objects.new(q.name, q)
-        o.location = G.P(a, 2.42, 0.26)
-        coll.objects.link(o)
+        lamp(coll, f"passage_light{i}", G.P(a, 2.42, 0.26), 14.0)
     T.letters(S, "DURCHGANG FREIHALTEN", ws - 1.9, z_pass(10.5) + 1.72, 0.085, 0.0072, "enamel_white", 0.0008, "Poppins-Medium.ttf")
     S.box(ws - 2.62, ws - 1.18, z_pass(10.5) + 1.64, z_pass(10.5) + 1.82, 0.0005, 0.0070, "enamel", r=0.003)
     b.obj("passage_inside", coll)
