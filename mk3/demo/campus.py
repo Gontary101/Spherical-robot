@@ -264,10 +264,9 @@ def geoms(loose=False):
         box(n + "_p", F0, F1, e, e + 0.05, Z2, zt, "steel_dark")
     box("jamb_a", X_WALL - 0.022, X_WALL, P["y0"] - 0.24, P["y0"], Z2, zt, "facade")
     box("jamb_b", X_WALL - 0.022, X_WALL, P["y1"], P["y1"] + 0.24, Z2, zt, "facade")
-    for i in range(-4, 6):                                 # window sills
-        y = -1.2 + 2.6 * i
-        if y < P["y0"] - 1.2 or y > P["y1"] + 1.2:
-            box(f"sill{i + 4}", X_WALL - 0.065, X_WALL, y - 0.70, y + 0.70, Z2 + 0.895, Z2 + 0.949, "facade")
+    for i, (a, b) in enumerate(L.SILLS):                    # window sills with the stone below them
+        box(f"sill{i}", X_WALL - 0.105, X_WALL, a, b, Z2 + 0.655, Z2 + 0.696, "facade")
+        box(f"sill{i}_a", X_WALL - 0.065, X_WALL, a + 0.026, b - 0.026, Z2 + 0.535, Z2 + 0.655, "facade")
     box("lobby_l", B["x0"], B["x1"], B["y0"] - 0.15, B["y0"], Z2, Z2 + B["h"], "facade")
     box("lobby_r", B["x0"], B["x1"], B["y1"], B["y1"] + 0.15, Z2, Z2 + B["h"], "facade")
     box("lobby_e", B["x1"], B["x1"] + 0.15, B["y0"], B["y1"], Z2, Z2 + B["h"], "facade")

@@ -15,10 +15,10 @@ an area without a note was interrupted before it could write one. The code on th
 | whole robot | 1,007 parts, 34.69 kg, 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |
 | kerbs 45-200 mm | 300 of 300 climbed or descended, 244 inside every rule (frozen controller, new edge law). Hand-over at the end of the climb changed since: single starts only |
 | slabs | OPEN, first priority: pitch of 12-22 deg came from hopping when stopping and starting; cause found and changed, one run only (19.5 -> 6.9 deg); 20 mm steps not at their target; counts of 100 runs missing |
-| stairs | OPEN, closed for the planner: climbs work, none inside every rule yet. Film: 0.90 m = 7 x 128.6 mm, tread 340 or 320 mm, whichever is proven |
+| stairs | OPEN, the largest gap: with the softer edge law only 2 of 8 climbs reach the top of 7 x 128.6 x 320 mm, none inside the 540 N limit (583-835 N); main fall: the front arm is still low after a crossing and hits the next riser. Closed for the planner |
 | drop-off | trial: 0 of 100 over the edge; the counted run waits for a controller that is steady on slabs |
-| missions | "Fragile" and "First aid" done in the kinematic world; daily round stopped after 12 of 20 steps |
-| world | rain, low sun, wear done; new house fronts, trees, lobby not yet in a joint picture |
+| missions | "First aid" and "Fragile" done in the kinematic world only. In full physics "Fragile" FAILED (gave up 6.8 m before the desk after 99 s, cargo shock 1.85 g with 1.5 g allowed); the fix is written, not tested. Daily round: 12 of 20 steps |
+| world | new town, trees, lobby, rain in one joint picture (demo/world/pictures). Overlap check of that state FAILS: 24 overlaps, 7 hovering objects, being repaired. No state to pin yet |
 | film | nothing final rendered. 1920x1080 at 192 samples: 44-62 s per frame on a T4 without robot and people |
 
 ## Rules that hold

@@ -162,6 +162,7 @@ def weight():
     yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
     p8 = preload(8, "10.9")
     face = lambda r0, r1=11.0: 2 / 3 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2) / 1e3               # friction radius of a ring, m
+    TILT = {"LC7": 49, "LC7b": 57}
     for lc, P, wheels, need in (("LC7", W1, (A.TW, A.TW2), 1.5), ("LC7b", W1B, (A.TW,), 1.2)):
         tube, trun, out = (0.0,), (0.0,), 0.0
         for a in np.linspace(math.acos(min(1.0, T / L / P)), math.pi / 2, 40):
@@ -177,7 +178,7 @@ def weight():
                     r = math.hypot(F[0] + M[2] / (yt - yb), F[2] - M[0] / (yt - yb))          # what is left for the actuator's output bearing: 61810 in the vendor's STEP,
                     out = max(out, r, 0.6 * r + 0.5 * W1L)                                  # C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF); a moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts
         row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
-        row(lc, "61810 in the RS04", "static load as if it also took 47 N m of tilting (calc_plate.py); C0 of a sealed one, not known which it is", out + 0.874 * 47e3 / (57.5 * math.sin(math.radians(23))), 4150.0, "N", 1.0)
+        row(lc, "61810 in the RS04", f"static load as if it also took {TILT[lc]} N m of tilting (upper bound of calc_plate.py); C0 of a sealed one, not known which it is", out + 0.874 * TILT[lc] * 1e3 / (57.5 * math.sin(math.radians(23))), 4150.0, "N", 1.0)
         row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
         row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
         r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0

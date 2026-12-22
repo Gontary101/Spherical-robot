@@ -143,7 +143,7 @@ def run(tool, work):
                 (f"{k} x AWG {g}: current", G["AMP"][g] * k / i, 1 / .8), (f"{k} x AWG {g}: peak current", G["AMP"][g] * k / ip, 1 / 2.2), (f"{k} x AWG {g}: voltage drop, 3 % allowed", .03 * U / (2 * i * G["MOHM"][g] / k * L / 1000), 1.0 if U >= 5 else 0))])
         leave(code)
     sys.exit = last
-    sys.argv = tool
+    sys.argv = list(tool)                                          # runpy changes its first entry
     runpy.run_path(os.path.join(work, "tree", "mk3", "cad", tool[0]), run_name="__main__")
 
 
@@ -178,7 +178,7 @@ def margins(work, n=10):
     T = [f"## The {n} smallest margins", "", f"Factor found divided by the factor required, over all {len(rows)} checks of all calculations; 1.00 is just enough. Accepted exceptions are below 1. The required factor differs from check to check:"
          " 1.0 stands where the load is an accident or already the worst case. Finite elements count with the materials that fea.py knows; if a part is of another one, factor and minimum are scaled alike.", "",
          "| ratio | factor | required | calculation | load case | part | what |", "|---|---|---|---|---|---|---|"]
-    T += [f"| {a:.2f} | {b:.2f} | {c:.2f} | {k} | {case} | {part} | {what} |" for a, b, c, k, case, part, what in rows[:n]]
+    T += [f"| {a:.2f} | {b:.2f} | {c:.2f} | " + " | ".join(x.replace("|", "/") for x in t) + " |" for a, b, c, *t in rows[:n]]
     return T + ([""] + ["**Not in this list, no result:** " + "; ".join(miss)] if miss else []), rows
 
 

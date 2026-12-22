@@ -323,7 +323,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             f = (z - p[m, 2]) / (q[m, 2] - p[m, 2])
             P.append(p[m] + f[:, None] * (q[m] - p[m]))
         return np.concatenate(P)
-    layers = dict(cup=3, sugar=2, vase=12, lamp=16, screen=10, croissant=2)
+    layers = dict(cup=3, sugar=2, vase=12, lamp=16, screen=10, croissant=2, bag=12)
     for o in bpy.data.collections["campus"].all_objects:
         n = o.name
         if o.type != "MESH" or not (("table" in n and "_" in n) or n.startswith(("desk_", "picture"))):
@@ -357,7 +357,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             q = v[np.unique(t[k])]
             if q[:, 2].min() < z0:
                 B.append((q.min(0) - 0.006, q.max(0) + 0.006, k))
-        while True:                                          # pieces that touch are one thing
+        while n != "prop_umbrellas":                         # pieces that touch are one thing; umbrellas lean across each other
             for i, j in ((i, j) for i in range(len(B)) for j in range(i)):
                 if (B[i][0] <= B[j][1]).all() and (B[j][0] <= B[i][1]).all():
                     B[j] = (np.minimum(B[i][0], B[j][0]), np.maximum(B[i][1], B[j][1]), np.concatenate([B[i][2], B[j][2]]))

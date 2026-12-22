@@ -399,6 +399,7 @@ class WBC:
                 at = max(at, alone - 0.5)
             if lift[1] is not None or not self.touch[1]:
                 at = min(at, alone + 0.5)
+        self.lifted = lift
         tips, J, stand = np.zeros((2, 5)), [], []
         for k, q in enumerate((s["qF"], s["qR"])):
             x, z = tip_xz(q, k == 0)

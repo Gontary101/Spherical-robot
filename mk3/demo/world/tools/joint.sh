@@ -1,6 +1,6 @@
 #!/bin/bash
 # One joint state: build, export for the checks, all views of tools/views.txt. Run in mk3/demo/world on a machine with a graphics card; python = Blender 5.0.1.
-#   bash tools/joint.sh <out dir> [samples] [1920x1080]        about 8 min to build (2 cores) and 22 to 25 s per picture at 64 samples (T4), 5 GB of graphics memory
+#   bash tools/joint.sh <out dir> [samples] [1920x1080]        about 8 min to build (2 cores) and 22 to 25 s per picture at 64 samples (T4), 3.8 GB of graphics memory
 set -e
 python assets.py
 python prep.py leaves street marks books art
