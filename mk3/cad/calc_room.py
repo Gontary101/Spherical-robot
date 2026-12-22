@@ -125,19 +125,25 @@ class Frame:
         self.st, self.sel, self.face = [], [], []
         for s in st:
             n = pl[(r[pl] >= s[0]) & (r[pl] <= s[1]) & (abs((a[pl] - s[2] + math.pi) % (2 * math.pi) - math.pi) <= s[3])]
-            if len(n) > 3:
+            if len(n) > 1:                                          # a spoke may have only a few nodes
                 self.st.append((r[n].min(), r[n].max(), s[2], s[3]))    # the face that is really there
                 self.sel.append(n)
                 self.face.append(X[n, 1].max())
                 f = np.zeros((len(X), 3))
                 f[n, 1] = -1 / len(n)
                 R.append(fly(f))
+        right, nl = np.unique(self.el["plate_R"]), len(R)            # upright both wheels land at once: forces x, z and moments x, z on the right hub
+        right = right[(X[right, 1] > -45.01) & (r[right] < 59)]
+        for w in np.eye(6)[[0, 2, 3, 5]]:
+            f = np.zeros((len(X), 3))
+            f[right] = D.spread(X[right], np.ones(len(right)), w[:3], w[3:], -O)
+            R.append(fly(f))
         R = np.stack([q.ravel() for q in R], 1)
         U = np.zeros_like(R)
         ps = PyPardisoSolver(mtype=2)
         U[self.fr] = ps.solve(self.K, np.asfortranarray(R[self.fr]))
         ps.free_memory(everything=True)
-        self.C = R.T @ U                                            # flexibility between the loads, whatever holds the frame
+        self.C = (R.T @ U)[:nl, :nl]                                # flexibility between the loads, whatever holds the frame
         self.K = None
         U = U.reshape(len(X), 3, -1)
 
@@ -150,7 +156,8 @@ class Frame:
             return np.linalg.lstsq(A, U[n].reshape(len(A), -1), rcond=None)[0]
         ends = np.unique(self.el["cross"])
         ref = motion(ends[X[ends, 1] > 45])
-        self.H = motion(top) - ref                                  # motion of the snout's seat (6) x loads
+        H = motion(top) - ref                                       # motion of the snout's seat (6) x loads
+        self.H, self.Hr, U, ref = H[:, :nl], H[:, nl:], U[:, :, :nl], ref[:, :nl]
         self.Q = -np.array([U[n, 1].mean(0) - (ref[1] + ref[5] * (X[n, 0] - O[0]).mean() - ref[3] * (X[n, 2] - O[2]).mean()) for n in self.sel])       # stations x loads, inward
         return self
 
@@ -201,7 +208,7 @@ def edge(H, u):
 class Case:
     """The wheel under one load P (N) at |y|: motion of any of its points (r, |y|) at the angle th from the contact. F: direction (outward, along the axle) on the wheel."""
 
-    def __init__(self, H, y, F, off, P, pl=None, crown=False, flat=False, name="", o=None, turns=range(0, 360, 15)):
+    def __init__(self, H, y, F, off, P, pl=None, crown=False, flat=False, name="", o=None, turns=range(0, 360, 15), both=False):
         o = o or H.load(y, tuple(1500 * f for f in F), off, crown=crown)
         self.y = y
         self.H, self.U, self.name, self.off = H, o.get("U", H.m.U) * (P / 1500), f"{name}, {H.lab}, straps {off:.0f}", math.radians(off)
@@ -210,11 +217,11 @@ class Case:
         r2 = (Fr * (y - yb[0]) - Fa * rc) / LB
         self.a, self.sl = shaft(Fr - r2, r2)
         self.Fr, self.Fa, self.rc, self.turns = Fr, Fa, rc, turns
-        self.seat = [(0.0, 0.0, 0.0)] if pl is None else self.lean(pl, y)
+        self.seat = [(0.0, 0.0, 0.0)] if pl is None else self.lean(pl, y, both)
         if "U" not in o:
             self.bend(o["rim"] * (P / 1500))
 
-    def lean(self, pl, y):
+    def lean(self, pl, y, both):
         """Motion of the snout's seat (slope: bottom outward, along the axle: outward, radial: towards the contact), the furthest inward and outward of all pitches of the body."""
         L = []
         for t in self.turns:
@@ -222,7 +229,7 @@ class Case:
             e, q = e_(pc), np.zeros(pl.H.shape[1])
             f = np.array([-self.Fr * e[0], -self.Fa, -self.Fr * e[1]])
             q[:5] = five(f, np.cross(np.array([self.rc * e[0], y, self.rc * e[1]]) - O, f))
-            h = pl.H @ q * FRAME
+            h = (pl.H @ q + both * pl.Hr @ [q[0], q[2], -q[3], -q[4]]) * FRAME                    # both: the same on the other wheel, mirrored
             w = h[5] * e[0] - h[3] * e[1]
             L.append((w + math.copysign(TILT, w), h[1], h[[0, 2]] @ e))
         k = lambda v: v[0] * R_EDGE + v[1]
@@ -457,10 +464,14 @@ def stop(H, pl, y, M, h, turn, o):
     q1[:5] = five(ground, np.cross(np.array([one.rc * math.cos(pc), y, one.rc * math.sin(pc)]) - O, ground))
     w1 = one.Fr * y * up - one.rc * one.Fa * up - one.Fr * yb[0] * up
     L1 = lean(pl, one.Fr * up, w1, q1)
-    us = np.array([edge(H, section(one.U, t))(np.array([[r, W.Y_E]]))[0] for t, r in zip(ang, pl.rr)])
-    free0, free1 = W.Y_E - 1 - np.array(pl.face), us[:, 1] + [shift(L1, t, R_EDGE, W.Y_E - 1)[1] for t in a] + pl.Q @ q1
-    rad = us[:, 0] + [shift(L1, t, R_EDGE, W.Y_E - 1)[0] for t in a]
+    snout = lambda P, w: shift((*lean(pl, P * one.Fr * up, w, np.zeros(nl))[:2], np.zeros(6)), pc, one.rc, y) @ F
+    rigid = snout(1.0, w1) + q1 @ pl.C @ q1                         # mm/N of snout, bearings and frame; calc_wheel.py takes 1 / K_HUB
+    P0 = C.impact(y, o["give"] / 1500 + rigid - 1 / C.K_HUB, h, M)[0]
+    ed, hub = [edge(H, section(one.U, t)) for t in ang], np.array([shift(L1, t, R_EDGE, W.Y_E - 1) for t in a])
+    at = lambda r: np.array([e(np.array([[v, W.Y_E]]))[0] for e, v in zip(ed, r)]) + hub
     lo, hi = np.where(pl.tread, 290.0, W.R_E + .5), np.where(pl.tread, 297.0, W.SEAT - .5)
+    rad = at(pl.rr)[:, 0]
+    free0, free1 = W.Y_E - 1 - np.array(pl.face), at(np.clip(pl.rr - P0 * rad, lo, hi))[:, 1] + pl.Q @ q1          # the place of the wheel that has come to lie over the rim's
     s0, s1 = np.array([s[0] for s in pl.st]), np.array([s[1] for s in pl.st])
 
     def touch(P):
@@ -481,9 +492,7 @@ def stop(H, pl, y, M, h, turn, o):
         q[5:] = N
         return N, q, w
     back = np.array([section(H.stop, t)[o["pk"]].mean(0) @ F for t in ang])                       # way of the contact point from 1 N on the edge
-    snout = lambda P, w: shift((*lean(pl, P * one.Fr * up, w, np.zeros(nl))[:2], np.zeros(6)), pc, one.rc, y) @ F
     way = lambda P, N, q, w: P * o["give"] / 1500 + N @ back + snout(P, w) + q1 @ pl.C @ q          # against the middle of the robot's mass
-    rigid = snout(1.0, w1) + q1 @ pl.C @ q1                         # mm/N of snout, bearings and frame; calc_wheel.py takes 1 / K_HUB
     PP = np.r_[0:22e3:1e3]
     d = np.array([way(P, *touch(P)) for P in PP])
     assert (np.diff(d) > 0).all(), d
@@ -493,7 +502,7 @@ def stop(H, pl, y, M, h, turn, o):
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
-    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=C.impact(y, o["give"] / 1500 + rigid - 1 / C.K_HUB, h, M)[0], soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
+    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
              bend=pl.Q @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
     return r
 
@@ -503,7 +512,7 @@ class Landed:
 
     def __init__(self, r):
         self.r = r
-        self.name = f"drop {r['h']} m {r['M']:.0f} kg on |y| {r['y']:.0f}, body pitched {r['turn']:.0f} deg, {r['H'].lab}"
+        self.name = f"drop {r['h']} m {r['M']:.1f} kg on |y| {r['y']:.0f}, body pitched {r['turn']:.0f} deg, {r['H'].lab}"
 
     def moved(self, a, node, kind, X):
         r, e, c, th = self.r, e_(a), self.r["c"], a - self.r["pc"]
@@ -586,8 +595,7 @@ def landed_room(res, pl, sol):
     own = np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith(ON_RIM)])
     A, turns, ang = (np.round(S[:, 1] / 3) * 3 + 180) % 360 - 180, range(-180, 180, 3), np.array([s[2] for s in pl.st])
     Q = {(a, k): np.unique(S[(A == a) & (own if k else ~own)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1)}
-    R3 = sorted({round(v / 5) for v in pl.rr})                      # the three rows of places
-    row_ = [np.array(sorted((i for i in range(len(ang)) if round(pl.rr[i] / 5) == v), key=lambda i: ang[i])) for v in R3]
+    row_ = [np.array(sorted(np.flatnonzero((pl.rr >= p) & (pl.rr < q)), key=lambda i: ang[i])) for p, q in ((250, 262), (262, 275), (275, 290))]      # the three rows of places
 
     def one(r):
         l, node, best = Landed(r), r["H"].tree.query(X[:, :2])[1], {}
@@ -646,7 +654,7 @@ def main(pl=None, sol=None):
                     o = dict(o, U=H.m.U.copy())
                     P = C.impact(y, o["give"] / 1500, h, M, flat=y == C.RIB)[0]
                     for l, t in ((fall, range(0, 360, 15)), (level, (0,))):
-                        c = Case(H, y, F, off, P, pl, flat=y == C.RIB, name=f"drop {h} m {M:.0f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}", o=o, turns=t)
+                        c = Case(H, y, F, off, P, pl, flat=y == C.RIB, name=f"drop {h} m {M:.1f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}", o=o, turns=t, both=y == C.RIB)
                         c.bend(o["rim"] * (P / 1500)) if l is fall else setattr(c, "shape", fall[-1].shape)
                         l.append(c)
     way = (.34, .67, 1.0)

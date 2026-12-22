@@ -21,7 +21,7 @@ from base import *
 
 STATES = {"drop on |y| 142": (10900.0, -6250.0, -668.0), "drop on |y| 190": (9250.0, -7150.0, -595.0)}      # 35.3 kg from 0.22 m, 39.3 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 600.0, 6.0         # deg; N (calc_room.py: at most 530 on this rim); half width of the place, deg
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 650.0, 6.0         # deg; N (calc_room.py: at most 640 on this rim); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT = 1.15, 50.0, 3.0, 0.6, 1.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 R_DISC, SLIT = 4.5, 0.1

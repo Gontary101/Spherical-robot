@@ -72,7 +72,7 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 
   | stiffness of snout, bearings and frame at the point of contact | 35.3 kg | 39.3 kg |
   |---|---|---|
-  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.227 m | 0.208 m |
+  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.228 m | 0.209 m |
   | 15,000 N/mm, about the frame as it is | 0.240 m | 0.217 m |
   | 4,000 N/mm, assumed until 22 December | 0.294 m | 0.253 m |
 

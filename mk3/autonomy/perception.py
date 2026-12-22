@@ -43,6 +43,7 @@ class ElevationMap:
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
         self.mx, self.my, self.mn = f(0.0), f(0.0), f(0.0)         # mean position of its returns in its first second, and their number
+        self.top = f(1e9)                                          # and the highest
         self.low = f(1e9)                                          # lowest height at which rays went through while it was free
         self.t = 0.0
         self.fine = FineMap()
@@ -95,7 +96,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.low, 1e9)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.low, 1e9), (self.top, 1e9)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -124,8 +125,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.low)
-        h, var, seen, hit, free, up, born, side, mx, my, mn, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.low, self.top)
+        h, var, seen, hit, free, up, born, side, mx, my, mn, low, top = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -148,22 +149,22 @@ class ElevationMap:
         zr = np.where(inside, P[:, 2] - gp, 9.0)
         # rays that crossed cells at body height: free there, and evidence against anything stored higher than the ray
         fr = None if HAVE else self._march(o, L[inside[:k]], corner, n, g, h)
-        free0, low0 = (free.copy(), low.copy()) if HAVE else (free, low)     # what was known before this scan
+        free0, low0, top0 = (free.copy(), low.copy(), top.copy()) if HAVE else (free, low, top)     # what was known before this scan
         dyn = np.zeros(len(P), bool)
         if tracker is not None:
             tracker.own = pose[2] - AXLE
-            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, born, h, g, n, corner)
+            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, top0, hit, born, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
         self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn))
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
-            gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
+            gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, low, top, up, hit, t, 0.05, 6.0, 0.12)
             born.ravel()[gone] = NEVER
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
             f = fr[0]
-            free.ravel()[f], low.ravel()[f] = t, -1e9
+            free.ravel()[f], low.ravel()[f], top.ravel()[f] = t, -1e9, 1e9
             hh, hv, u = h.ravel(), var.ravel(), up.ravel()
             thru = fr[1]
             u[thru] = 0.0
@@ -526,7 +527,7 @@ class Tracker:
         self.tracks, self.settled = [], []                             # settled: (x, y, until) of what has just gone to the map
         self.t, self.own = None, 0.0                                   # own: height of the ground on which the robot stands
 
-    def update(self, t, L, o, zr, inside, c, free, low, hit, born, h, g, n, corner):
+    def update(self, t, L, o, zr, inside, c, free, low, top, hit, born, h, g, n, corner):
         """Returns the mask of LiDAR points that belong to moving objects."""
         dt = 0.1 if self.t is None else max(t - self.t, 1e-3)
         self.t = t
@@ -542,6 +543,10 @@ class Tracker:
             fixed = h - g > LOW
         fr = ndi.minimum_filter(fr, 3, mode="constant") & ~ndi.maximum_filter(fixed, 3)
         fresh[body] = fr.ravel()[c[body]] & (L[body, 2] > ndi.maximum_filter(low, 3).ravel()[c[body]] + 0.06)
+        # rays that pass under a van or a bench say nothing about the height at which it is hit; those that reach nearly up to the eye are the
+        # highest there can be
+        z = top.ravel()[c[body]]
+        fresh[body] &= (L[body, 2] < z + 0.10) | (z > o[2] - 0.30)
         self.settled = [q for q in self.settled if q[2] > t]
         for x, y, _ in self.settled:
             fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5

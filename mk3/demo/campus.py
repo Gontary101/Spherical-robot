@@ -51,8 +51,11 @@ MAT = dict(table="wood", chair="wood", cone="orange", carton="card", parcel="car
 # A hit at v m/s sinks in by about v x step before the solver first sees it (cone falling on its rim: 3 mm at 2 ms, 0.15 mm at 0.5 ms), hence
 # the short steps of robot() when something hits. MARGIN: distance at which the force begins.
 SOFT, MARGIN = 0.0004, 0.0004
-# the football: leaves a hard wall with 0.72 to 0.79 of its speed (1 to 8 m/s, steps of 0.5 to 2 ms), pressed in for 7 ms, by 1.7 mm at 1 m/s and 10 mm at 5 m/s
-BOUNCE, DENT = "0.03 0.08", 0.012                           # DENT: m, so far the skin of the ball may be pressed in
+# The football, while it moves: a real spring and damper, 52 N/mm for its 0.43 kg (-K/m, -c/m), so a kick lasts 9 ms, presses it in by 2.2 mm for every
+# m/s and gives back 0.78 of the speed at a hard wall. The impedance is low on purpose. MuJoCo's stiffness grows with the mass behind a contact:
+# with 0.99 a ball caught between robot and ground kicked the robot over (47 Ns out of nothing); with 0.05 the force stays that of the ball. Low
+# impedance creeps, so at rest the ball has the hard contact of all other things. ROLLS: m/s, above it the ball counts as moving.
+BOUNCE, REST, ROLLS = ((-120900.0, -54.8), (0.05, 0.05, 0.001)), ((SOFT, 1.0), (0.998, 0.9999, 0.0005)), 0.15
 SINK = 0.0002                                               # m, deeper than this no loose body may be at the end of a step
 
 
@@ -346,7 +349,7 @@ def xml(G, mu=0.8, part=None):
             f = L.FRICTION.get(g0["kind"], 0.5)
             fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005" shellinertia="true"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="{BOUNCE if ball else f"{SOFT} 1"}" margin="{MARGIN}"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="{SOFT} 1" margin="{MARGIN}"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -408,12 +411,13 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             self._things, self._tree = things, m.body_treeid[things]
             self._first = int(m.body_geomadr[things].min())                                                       # geoms: world, robot, things
             self.tread.first = self._first
-            self._ball = np.array([m.body(b).name.startswith("ball") for b in m.geom_bodyid])
+            self._balls = [(int(m.body_geomadr[b]), int(m.body_dofadr[b]), [False]) for b in things if m.body(b).name.startswith("ball")]
             self._reach = 0.75 + np.array([max(np.linalg.norm(m.geom_pos[g]) + m.geom_rbound[g] for g in np.flatnonzero(m.geom_bodyid == b)) for b in things])
             self._next, self._asleep = mujoco.MjData(m), None                                                      # the state after the step, to look at
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
             self._near = True
             self.steps = self.refined = 0
+            self._dent = 0.0                                # m, so far a football is pressed in now
             self.deepest = 0.0                              # m, of the whole run so far
 
         def _depth(self):
@@ -426,11 +430,24 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             e.qpos[:] = d.qpos
             mujoco.mj_kinematics(m, e)
             mujoco.mj_collision(m, e)
+            self._dent = 0.0
             if not e.ncon:
                 return 0.0
             g = e.contact.geom
-            free = np.where(self._ball[g].any(1), DENT, 0.0)                                                       # a football is pressed in, nothing else is
-            return max(0.0, -float(np.where(np.maximum(g[:, 0], g[:, 1]) >= self._first, e.contact.dist + free, 0.0).min()))
+            hard = np.maximum(g[:, 0], g[:, 1]) >= self._first
+            for b, _, moving in self._balls:
+                its = (g == b).any(1)
+                if moving[0] and its.any():                 # a football that bounces is pressed in, nothing else is
+                    self._dent = max(self._dent, -float(e.contact.dist[its].min()))
+                    hard &= ~its
+            return max(0.0, -float(np.where(hard, e.contact.dist, 0.0).min()))
+
+        def _bounce(self):
+            """Contact of the footballs, for the speed they have now."""
+            m, d = self.m, self.d
+            for g, v, moving in self._balls:
+                moving[0] = float(np.linalg.norm(d.qvel[v:v + 3])) > ROLLS or (moving[0] and self._dent > SINK)
+                m.geom_solref[g], m.geom_solimp[g, :3] = BOUNCE if moving[0] else REST
 
         def step(self, n=1):
             m, d, h = self.m, self.d, self.m.opt.timestep
@@ -444,11 +461,12 @@ def robot(G=None, mu=0.8, seed=0, **kw):
                     super().step(1)
                     continue
                 mujoco.mj_getState(m, d, self._x, STATE)
-                used = self.energy
+                used, was = self.energy, self._dent
+                self._bounce()
                 super().step(1)
                 k, deep = 1, self._depth()
-                while deep > SINK and k < 64:
-                    k = min(64, max(2 * k, math.ceil(deep / SINK) + 1))
+                while deep > SINK and k < 64 or k < 8 and max(was, self._dent) > SINK:                             # (a bounce is made in steps of 0.25 ms)
+                    k = min(64, max(2 * k, math.ceil(deep / SINK) + 1, 8 if max(was, self._dent) > SINK else 1))
                     mujoco.mj_setState(m, d, self._x, STATE)
                     self.energy = used
                     m.opt.timestep = h / k
