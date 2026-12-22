@@ -111,7 +111,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 - Recognition only adds caution: a name never takes away an obstacle. "Follow me": if the person is lost, stop and look, never take the nearest one.
 - Odometry in the missions is an error model on the true pose, with figures measured on the filter in `slam/`; the filter itself is not linked in yet. The slip beside
   a lone wall (72 mm in 10 s) or on open ground (160 mm) is not in the model yet: it must be before the counted drop-off runs.
-- Film: mist 0.8 outside, 0.6 in the library lobby, none in "wide" and in the workshop; noise threshold .03; at most 75 s a frame on a T4.
+- Film: mist 0.8 outside, 0.6 in the library lobby, none in "wide" and in the workshop, a mist picture of its own only for every other frame (the frames between take it from their neighbours; still to be checked round moving things); noise threshold .03; at most 75 s a frame on a T4.
 
 ## 8. Traps that cost time
 - **Old numbers.** Results from before a change of tyre law, controller or world are void. Results with dates before 22 December, 16:00 UTC: check first.
@@ -157,9 +157,11 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
 - **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:01 UTC)
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:07 UTC)
 Changed 22 December, 21:05 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
-- **Works:** REHEARSED
+- **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, table and ten
+  smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
+- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0 (row and loads are new since 20:39). `tilted drop`: the bulkheads.
 - **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
 - **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
   smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.

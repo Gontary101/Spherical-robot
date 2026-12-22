@@ -2,7 +2,7 @@
 The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any place of the rim, lifting by the rim, lying on its side, 5 g sideways; what the ring between the two drives carries.
     python3 mk3/cad/calc_drop.py            # 10 GB, needs pypardiso; exits non-zero if something is below its factor or touches
 
-Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, bulkheads with the mast box between them, the housings of the drives with the ring between them, the arches on the rims.
+Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, the housings of the drives with the ring between them and the mast box on it, the arches on the rims.
 Plates and sheets hold each other where the screws are (discs of 9 mm), and they press on each other, but do not pull, at the places of pads(). Left out: bays, drawers, belt panels, arms as struts between the plates (they would only help).
 Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
 by itself and together with the hub's.
@@ -45,13 +45,12 @@ def pads():
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
     q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, B.ZB[0] - .2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > 134]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
-    return q + [("bulkhead_F", -1, x, z) for x in (69.5, 79.5) for z in (-46, -24, 9, 43, 72, 90)] + [("bulkhead_R", -1, -x, z) for x in (69.5, 79.5) for z in (-46, -26, 2, 24.5)] + \
-        [("mast_shelf", -1, x, z) for x in (27, 43, 59) for z in (65.5, 78.0)]
+    return q
 
 
-def pieces(ring=True):
+def pieces():
     P, J, _ = C.built(("wheel", "arm", "body"))
-    scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw", "bulkhead_screw"))]
+    scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw"))]
     out = {}
     for s, sg in (("L", 1), ("R", -1)):
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
@@ -61,16 +60,14 @@ def pieces(ring=True):
             f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips(B.ZB[0]))), ("deck", fuse(B.deck(), *B.end_strips(B.ZD[0]))), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R")), ("mast_shelf", B.shelf())):
+    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips(B.ZB[0]))), ("deck", fuse(B.deck(), *B.end_strips(B.ZD[0])))):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
-    discs = [cyl(R_DISC, (sg * 60, sg * y, z), (sg * 65, sg * y, z)) for sg in (1, -1) for y, z in B.FLANGE]                # mast box on the bulkheads
-    out["mast_box"] = solid(B.mast_box().cut(*[box(*sorted((sg * (B.XB[0] - SLIT), sg * 65)), -50, 50, 50, 230).cut(*discs) for sg in (1, -1)]).clean())
-    out["mast_shelf"] = solid(out["mast_shelf"].cut(box(-100, 100, -B.YW - SLIT, -B.YW, 0, 100).cut(*[cyl(R_DISC, (x, -40, z), (x, -30, z)) for x, z in B.SHELF_AT])).clean())
-    if ring:
-        h = drive_housing()                                         # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
-        out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
+    out["mast_box"] = solid(B.mast_box().cut(*[box(*sorted((sg * (B.XB[0] - 1), sg * (B.XB[0] + SLIT))), -21, 21, *sorted((b * 28, b * 40))).cut(
+        *[cyl(R_DISC, (sg * 60, a * B.MAST_AT[0], b * B.MAST_AT[1]), (sg * 70, a * B.MAST_AT[0], b * B.MAST_AT[1])) for a in (1, -1)]) for sg in (1, -1) for b in (1, -1)]).clean())      # touches the ring's lugs under its screws only
+    h = drive_housing()                                             # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
+    out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     return out, scr, P
 
 
@@ -79,7 +76,7 @@ HUNG = re.compile(r"bay_.*|console.*|estop.*|lidar.*|cable_clip|pad_spring|rod_.
 
 def inertia(P, full=False):
     """What each piece of the frame carries: {piece: (kg, centre, tensor about it)}; the wheel that lands is not among it, its hub's wrench stands for it. full: with 4 kg of cargo, and
-    apart from the rest what hangs on the bulkheads (mast, bays)."""
+    apart from the rest what the mast box carries (mast, bays)."""
     G_ = {"hung": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (90.0, 0, -140.0))]} if full else {}
     for p in P.values():
         if p.body == "wheelL":
@@ -177,8 +174,8 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, ring=True, h=8.0):
-        shapes, self.scr, parts = pieces(ring)
+    def __init__(self, h=8.0):
+        shapes, self.scr, parts = pieces()
         self.G = inertia(parts, True)
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
             X, T, own = mesh(shapes, tmp, h)
@@ -202,7 +199,7 @@ class Frame:
             K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
         self.K, self.R, self.key, self.pads = K, [], {}, []
         cross = np.vstack([self.el["belly_pan"], self.el["deck"]])
-        wt = {"cross": body_weights(X, cross), "hung": body_weights(X, np.vstack([t for n, t in self.el.items() if n.startswith(("bulk", "mast"))]))} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
+        wt = {"cross": body_weights(X, cross), "hung": body_weights(X, np.vstack([t for n, t in self.el.items() if n == "mast_box"]))} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
             o, m = wt[n] * 2.75e-6, self.r > 235
             wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())
@@ -348,15 +345,12 @@ class Report:
         self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
-        d = np.minimum(d, np.min([np.hypot(c[:, 1] - sg * y, c[:, 2] - z) + 99 * (abs(c[:, 0] - sg * B.XB[0]) > 4) for sg in (1, -1) for y, z in B.FLANGE], axis=0))
-        d = np.minimum(d, np.min([np.hypot(c[:, 0] - x, c[:, 2] - z) + 99 * (abs(c[:, 1] + B.YW) > 4) for x, z in B.SHELF_AT], axis=0))
+        d = np.minimum(d, np.hypot(abs(c[:, 1]) - B.MAST_AT[0], abs(c[:, 2]) - B.MAST_AT[1]) + 99 * (abs(abs(c[:, 0]) - B.XB[0]) > 4))
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
         self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0)
         self.SY = {n: C.SY["al" if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
-        if "drive_ring" in fr.names:
-            k = fr.names.index("drive_ring")
-            self.own[(self.own == k) & (y > B.RING_Y)] = len(fr.names)
+        self.own[(self.own == fr.names.index("drive_ring")) & (y > B.RING_Y)] = len(fr.names)
 
     def comb(self, d):
         return self.fr.press(np.array([d.get(k, 0.0) for k in self.fr.key]))
@@ -386,12 +380,26 @@ class Report:
         return W
 
     def tower(self, W, what):
-        """How far mast box and bays, which hang on the right plate, move against pan and deck: at the corners of the bays and at the LiDAR's head."""
+        """How far mast box and bays, which stand on the axle, move against pan and deck: at the corners of the bays and at the LiDAR's head."""
         m, out = self.sway @ W, []
         for name, q in (("bays", [(x, y, z) for x in B.BAY for x in (x, -x) for y in (-B.YW, B.YW) for z in (B.Z_BAY, 200.0)]), ("LiDAR, mast down", [(0, 0, 320.0)])):
             d = np.stack([m[:3] + np.cross(m[3:], np.array(p), axisa=0).T for p in q])
             out.append(name + " " + ", ".join(f"{v:.2f} mm along {a}" for v, a in zip(abs(d).max((0, 2)), "xyz")))
         print(f"   {what}, against pan and deck: " + "; ".join(out))
+
+    def feet(self, W, cases, need):
+        """Pull and shear in the eight screws that hold the mast box on the ring's lugs."""
+        fr, X, p4, out, t = self.fr, self.fr.X, C.preload(4, "8.8"), [], self.fr.el["mast_box"]
+        q = np.unique(t)
+        for sg in (1, -1):
+            for a in (1, -1):
+                for b in (1, -1):
+                    F = fr.handed(t, q[(abs(X[q, 0] - sg * B.XB[0]) < 1e-3) & (np.hypot(X[q, 1] - a * B.MAST_AT[0], X[q, 2] - b * B.MAST_AT[1]) < R_DISC + .01)], W)[0]
+                    out.append((-sg * F[0], np.hypot(F[1], F[2])))
+        f, v = np.array(out)[:, 0], np.array(out)[:, 1]
+        i, k = np.unravel_index(f.argmax(), f.shape), np.unravel_index((v - C.MU * (p4 - np.clip(f, 0, None))).argmax(), v.shape)
+        self.line(f"M4 8.8 of the mast box, pull: {f[i]:.0f} N, {cases[i[1]][0]}, against the preload of {p4:.0f} N", p4 / max(f[i], 1e-9), need)
+        self.line(f"M4 8.8 of the mast box, across: {v[k]:.0f} N, {cases[k[1]][0]}, against friction", C.MU * max(p4 - max(f[k], 0), 0) / v[k], 1.0)
 
     def line(self, text, sf, need, more=""):
         self.bad += sf < need
@@ -473,6 +481,7 @@ def main():
         W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
+        R.feet(W, cases, NEED)
         R.tower(W, "mast and bays move at most")
     F = RIM_F
     cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(q, a + 90)) for a in RIM_AT for q in STATES.values()]
