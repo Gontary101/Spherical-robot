@@ -128,14 +128,14 @@ def hasty(s, r):
 
 def claims(s, r):
     """Why the caption of a shot says more than its recording, or None. film.json: "claim": {"pitch": [-1, 1]} holds in every frame; {"slope": {"most": [7.8, 8.2]}} the largest value;
-    "first" and "last": the first and last frame. A caption with a number in it needs a claim."""
+    "first" and "last": the first and last frame; "end": the last half second. A caption with a number in it needs a claim."""
     c = s.get("claim", {}); words = f"{s.get('title') or ''} {s.get('text') or ''}"
     if re.search(r"(?<![A-Za-z])\d", words) and not c: return f"the caption \"{words.strip()}\" has a number and no claim in film.json that checks it"
     Q = quantities(s, r) if c else {}
     for q, w in c.items():
         for how, (lo, hi) in (w.items() if isinstance(w, dict) else [("all", w)]):
-            x = dict(all=Q[q], most=Q[q].max(), least=Q[q].min(), first=Q[q][0], last=Q[q][-1])[how]; a, b = float(np.min(x)), float(np.max(x))
-            if not (a >= lo and b <= hi): return f"the caption needs {q} ({how}) between {lo} and {hi}, the recording has {a:.3g}" + (f" to {b:.3g}" if how == "all" else "")
+            x = dict(all=Q[q], most=Q[q].max(), least=Q[q].min(), first=Q[q][0], last=Q[q][-1], end=Q[q][-12:])[how]; a, b = float(np.min(x)), float(np.max(x))
+            if not (a >= lo and b <= hi): return f"the caption needs {q} ({how}) between {lo} and {hi}, the recording has {a:.3g}" + (f" to {b:.3g}" if how in ("all", "end") else "")
     return None
 
 

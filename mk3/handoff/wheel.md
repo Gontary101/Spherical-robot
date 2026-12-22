@@ -35,6 +35,18 @@ The wheel's own largest force on the rim is 683 N (all pitches, nominal shell; i
 - The side blow (LC3, 400 N with 268 N of weight) is asked 0.5 mm instead of 1.0: the tyre's friction cannot give so much force.
 - Landing upright on the shoulder rib loads both hubs, every other landing one. The check must do both.
 
+**Falls on both wheels with the body tumbled: the metal cure that was not taken** (model of two wheels, body and tread, nothing designed)
+The rims of the side plates (r 287) stand 10 mm behind the crown (r 297). From 0.22 m the tread sinks 15 mm. With the body upright the flat belly is down, so it only matters from a pitch of some 35 deg on.
+Decided on 22 December: no metal, a limit of 0.05 m for a tumbled robot (`cad/README.md`). Whoever wants more starts from curve D: ribs under the crown pad that buckle, crown 3 mm higher (radius 300).
+| force of one wheel in kN at mm of travel | 3 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 |
+|---|---|---|---|---|---|---|---|---|---|
+| today | 0.4 | 1.1 | 1.6 | 2.0 | 2.5 | 3.0 | 3.5 | 4.1 | 4.6 |
+| A: ribs that work from 7.2 mm on, law 2.4 kept to 2,180 N | 0.4 | 1.1 | 1.6 | 2.0 | 6.8 | 10.6 | | | |
+| D: ribs from 4.7 mm on, crown 3 mm higher | 0.4 | 1.5 | 3.5 | 4.8 | 5.9 | 6.9 | 7.9 | 8.8 | 9.8 |
+
+A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 m (9.6 kN, 47 g) or 0.22 m (11.7 kN, 57 g); today's tread gives 37 g. One more mm of travel saves about 2 kN and 8 to 10 g.
+D changes the tread's law above 1,000 N on flat ground and above some 400 N on edges: every counted run would have to be repeated. A rubber strip on the rims instead gives about 100 g or more: no.
+
 **Traps**
 - `mk3/out/pad_on_edge.json` (shape of the pressed tread, for the film) is made by `python3 mk3/cad/pad_shapes.py`, which needs CalculiX (6 minutes on 4 cores). Flat ground up to 1,440 N, edges up to 600 N: never stretch the
   last shape, add a load in `LOADS` instead. After a change of the tread it has to run again.

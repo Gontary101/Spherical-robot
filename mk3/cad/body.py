@@ -201,12 +201,13 @@ def side_plate():
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = ramps() + pockets()
     for m in (1, -1):
-        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
+        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -159), (76, -92), (108, -92), (160, -148), (160, -159)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
     w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-164, -97), (-174, -86), (-186, -79), (-240, -66), (-236, -80), (-229, -97)], 6)]
-    w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
+    w += [win([(109, -69), (109, -55), (128, -55), (137, -69)], 6)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
+    w += [cyl(2.1, (x, YP - 1, z), (x, YO + 1, z)) for x, z in map(thru, (1, -1))]                           # M5 of the posts of the pack
     w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.0)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
     return solid(s.cut(*w).clean())
 
@@ -335,7 +336,7 @@ PITCH = math.degrees(2 * math.asin(22.4 / 2 / RC[0]))
 TH = [-90.0 + (k - 6) * PITCH for k in range(13)]
 T_G10 = 1.0
 Y_CELL = 67.5                          # inner end of the cells; stack: G10 floor 65-66, silicone, nickel-copper strip, holder, cells, holder, strip, cover
-LUG = ((172.0, 8.0, 7.5), (196.0, 8.0, 5.5), (220.0, 8.0, 7.5))       # end lugs: radius, distance from the end, corner radius (M4, M3, M4)
+LUG = ((172.0, 8.0, 7.5), (220.0, 8.0, 7.5))                          # end lugs: radius, distance from the end, corner radius
 Z_BMS = (-150.0, -136.0)
 
 SPEC.update({
@@ -349,6 +350,8 @@ SPEC.update({
     "pack_window": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0 (Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0,
                         source="maker: Tuffak FI is V-0 at 1.52 mm; Exolon FR only from 2 mm, too thick here"),
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
+    "pack_post": dict(material="7075-T6 rod 7 h9", process="turn, M5 x 4.6 outside, M4 x 12 inside, cross hole 2.5 for a pin to turn it", finish="clear anodise", price=9.0, note="stays on the plate, with thread lock; guides the pack when it goes on"),
+    "pack_liner": dict(material="PEEK rod 14", process="turn", finish="none", price=11.0, fit="bonded into floor and window with structural epoxy; 0.2 longer than the post, so that the screw clamps the pack"),
     "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
     "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
 })
@@ -369,6 +372,11 @@ def pack_outline(o, lugs=False):
 
 def lug(sg, r, d):
     return pxz(r, -90 + sg * (48.9 + math.degrees(d / r)))
+
+
+def thru(sg):
+    """Middle of the gap between four cells where a post passes through the pack: 10.6 mm wide there."""
+    return pxz((RC[0] + RC[1]) / 2, -90.0 + sg * 3.5 * PITCH)
 
 
 def prism(s, y0, y1):
@@ -393,7 +401,7 @@ def holder(y, lip):
     lip_ = extrude_xz([(-260, -260), (260, -260), (260, 0), (-260, 0)], *((y - 1, y + 1) if lip < 0 else (y + 4, y + 6)))
     s = s.cut(lip_.cut(prism(pack_outline(4.25), y - 2, y + 7)))
     d = PITCH / 2
-    return solid(s.cut(*[cyl(3.6, (x, y - 1, z), (x, y + 6, z)) for r in ((RC[1] + RC[2]) / 2,) for x, z in [pxz(r, t + d) for t in TH[:-1]]]))
+    return solid(s.cut(*[cyl(3.6, (x, y - 1, z), (x, y + 6, z)) for r in ((RC[1] + RC[2]) / 2,) for x, z in [pxz(r, t + d) for t in TH[:-1]]], *[cyl(4.55, (x, y - 1, z), (x, y + 6, z)) for x, z in map(thru, (1, -1))]))
 
 
 W_RUNG, W_TIE, T_CU, T_NI = 8.0, 4.0, 0.3, 0.2                        # rungs carry the current from group to group, ties keep the three cells of a group level
@@ -428,12 +436,14 @@ H_LUG = 8.2                            # lugs of the pack with its floor: an M4 
 def packs(k):
     y0, yt, tw = YO, 141.3, 1.5                                     # top: 1.1 mm and more under the straps of the wheel's disc in the hardest tilted drop (calc_room.py)
     ol = lambda o, l=False: pack_outline(o, l)
-    k.both("pack_floor", prism(ol(0, True), y0, y0 + T_G10), "LR", render="nylon_light", rho="gfrp")
+    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).cut(*[cyl(3.75, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
     c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
+    P = [thru(1), thru(-1)]                                         # posts between the cells: the lugs alone let the middle of the pack swing out in a hard landing (calc_modules.py)
+    c = c.cut(*[cyl(7.2, (x, yt - 4, z), (x, yt + 1, z)) for x, z in P])
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
     c = c.cut(*[cyl(3.3, (q[-1][0] - 2 * n[0], q[-1][1], q[-1][2] - 2 * n[1]), (q[-1][0] + n[0], q[-1][1], q[-1][2] + n[1])) for q, _ in lead_paths()])
     k.both("pack_frame", solid(c.clean()), "LR", render="nylon", rho="pa12")
-    k.both("pack_window", prism(ol(1.0), yt - tw, yt), "LR", render="polycarb", rho="pc")
+    k.both("pack_window", solid(prism(ol(1.0), yt - tw, yt).cut(*[cyl(7.2, (x, yt - 4, z), (x, yt + 1, z)) for x, z in P])), "LR", render="polycarb", rho="pc")
     k.link2("pack_window_{s}", "pack_frame_{s}", "bonded", "LR")
     k.both("holder_in", holder(Y_CELL - 1, -1), "LR", key="holder", render="orange", rho="pc")
     k.both("holder_out", holder(Y_CELL + CELL["h"] - 4, 1), "LR", key="holder", render="orange", rho="pc")
@@ -448,12 +458,20 @@ def packs(k):
                       ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
                       ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
         k.link2(a + "_{s}", b + "_{s}", how, "LR")
-    for i, (sg, j) in enumerate([(sg, j) for sg in (1, -1) for j in (0, 1, 2)]):
+    k.link2("pack_frame_{s}", "pack_floor_{s}", "bonded with 2K polyurethane, all around", "LR")
+    for i, (sg, j) in enumerate([(sg, j) for sg in (1, -1) for j in (0, 1)]):
         x, z = lug(sg, *LUG[j][:2])
-        if j == 1:
-            k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
-        else:
-            k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer
+        k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer, the screw from its head
+    a, b = yt - 5.3, yt - 2.2                                       # shoulder of the liner under the screw's cone; its flange lies on the outer holder
+    for i, (x, z) in enumerate(P):
+        q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
+        k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(2.5, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
+        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
+        k.link2(f"pack_post{i}_{{s}}", "plate_{s}", "M5 thread with thread lock", "LR")
+        k.link2(f"pack_liner{i}_{{s}}", "pack_window_{s}", "bonded", "LR")
+        k.link2(f"pack_liner{i}_{{s}}", "pack_floor_{s}", "bonded", "LR")
+        k.link2(f"pack_liner{i}_{{s}}", "holder_out_{s}", "its flange lies on it", "LR")
+        k.screw2(f"pack_top_{{s}}{i}", 4, (x, yt, z), (0, -1, 0), [f"pack_liner{i}_{{s}}", f"pack_post{i}_{{s}}"], tags="LR", head="FHCS", L=12, T=.8, tool_len=60, step="B6 packs")
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer

@@ -754,8 +754,11 @@ def wall_more(coll, W, N, S, E, z, h):
     b.box((c[0], y - 0.018, c[2] + 0.522), (0.009, 0.058, 0.004), "black_plastic", r=0.003, R=bl.rx(-0.05))
     b.rev([(0.0165, 0.0), (0.0165, 0.012), (0.0145, 0.014), (0.0001, 0.014)], "sign_white", 20, c=(c[0] + 0.016, y - 0.004, c[2] + 0.505), R=bl.ry(math.pi / 2))
     q = np.linspace(0, 1, 24)
-    b.tube(np.stack([c[0] - 0.018 - 0.082 * np.sin(math.pi * np.clip(q * 1.15, 0, 0.5)) ** 0.8 + 0.008 * np.clip((q - 0.435) / 0.565, 0, 1) ** 2, y - 0.02 + 0 * q, c[2] + 0.505 - 0.33 * q], 1), 0.0075, "rubber", 10)
-    b.tube([(c[0] - 0.092, y - 0.02, c[2] + 0.19), (c[0] - 0.0895, y - 0.02, c[2] + 0.11)], [0.009, 0.0138], "black_plastic", 12)
+    P = np.stack([-0.018 - 0.082 * np.sin(math.pi * np.clip(q * 1.15, 0, 1)) ** 0.8, np.full(24, -0.02), 0.505 - 0.33 * q], 1)
+    k = [16, 17, 18, 23]                                      # from here round the bottle; the horn hangs beside it, within the square of its collision shape
+    P[16:, 0], P[16:, 1] = np.interp(range(16, 24), k, (-0.0775, -0.0665, -0.0650, -0.0638)), np.interp(range(16, 24), k, (-0.040, -0.0585, -0.0622, -0.0638))
+    b.tube(P + (c[0], y, c[2]), 0.0075, "rubber", 10)
+    b.tube([(c[0] - 0.0638, y - 0.0638, c[2] + 0.19), (c[0] - 0.0638, y - 0.0638, c[2] + 0.11)], [0.009, 0.0110], "black_plastic", 12)
     u0, u1, v0, v1, q = props.art("foam")
     a = np.linspace(-0.72, 0.72, 13)
     G = np.array([[(c[0] + 0.0756 * math.sin(t), y - 0.0756 * math.cos(t), c[2] + 0.16 + 0.147 * k) for k in (0, 1)] for t in a])
@@ -799,7 +802,7 @@ def umbrella(b, foot, at, length, m, crook):
         w = a + 2.1 * t                                       # the panels are wound round the stick
         G.append([foot + e * (q * length / 0.9) + (R * (1 + k * np.abs(np.sin(4 * p + 1.4 * t)) - k * 0.5)) * (math.cos(p) * u + math.sin(p) * v) for p in w])
     ring = lambda q, R: [foot + e * (q * length / 0.9) + R * (math.cos(p) * u + math.sin(p) * v) for p in a]                 # noqa: E731
-    b.sheet(np.array([ring(0.042, 0.0047)] + G + [ring(0.706, 0.0048)]), m, flip=True)                  # gathered on the stick at both ends
+    b.sheet(np.array([ring(s[0], 0.0047)] + G + [ring(s[-1], 0.0048)]), m, flip=True)                  # gathered on the stick at both ends
     c = foot + e * (0.70 * length / 0.9)
     b.tube([c - e * 0.01, foot + e * (length * 0.93)], 0.0045, "steel", 8)
     if crook:

@@ -28,7 +28,7 @@ from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, t
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
 NEAR = 1.0                                                        # m from the robot: loose things in this range are checked in every frame
-LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, laid=.002)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; rubber moved beyond what the pad's calculation says
+LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, laid=.002, hull=1e-4)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; rubber moved beyond what the pad's calculation says
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
 JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
           ("fasteners_arm_arm", "arm_act_", "same screws, same drawing"), ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing")]
@@ -93,18 +93,20 @@ def check(F, s, every, log):
         R, _, _ = meshes(0)
     dt = 1 / F["fps"] * s["speed"]; import layout as L
     ground = lambda p: float(min(L.ground(p[0] + a, p[1] + b) for a, b in ((0, 0), (.004, 0), (-.004, 0), (0, .004), (0, -.004))))      # lowest within 4 mm: risers are checked by the pair test
-    still, tyre, skin = {}, [], []
+    still, tyre, skin, gap = {}, [], [], (9.0, "", 0)
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
         full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
             if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
-                for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
+                for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["hull" if m.kind != "clutter" and m.group in ("base", "mast") else "default"], at, k) if d else None      # the body and the mast touch nothing at all
                 for o in C[: i - len(R)] if i >= len(R) else C:
                     if o.group != m.group: d, at = depth(m, o); note(f"{m.name} / {o.name}", d, LIMIT["default"], at, k) if d else None
                 if m.kind == "clutter": still[m.name] = m.v[::50].copy()
             low = [(m, m.v[i], float(m.v[i, 2] - h)) for m in R for i in np.argpartition(m.v[:, 2], min(6, len(m.v) - 1))[:6] for h in [top(env, *m.v[i])] if h is not None]
             if low: m, at, h = min(low, key=lambda x: x[2]); note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k)
+            hull = min((x for x in low if x[0].group in ("base", "mast")), key=lambda x: x[2], default=None)
+            if hull and hull[2] < gap[0]: gap = (hull[2], hull[0].name, k)
             for m, at, h in low: h < -5e-4 and note(f"{m.name} below the ground", -h, LIMIT["default"], tuple(np.round(at, 3)), k)
         for a in (-.25, .25) if s["scene"] == "campus" else ():   # what flies about: also where the exposure begins and ends, from there Cycles draws its streak
             f = k + a; j = int(np.floor(f)); S.frame_set(j, subframe=f - j); dg = bpy.context.evaluated_depsgraph_get(); M = []
@@ -141,9 +143,10 @@ def check(F, s, every, log):
         print(f"  {s['id']} {k}: {len(bad)} violations so far", flush=True)
     if s["n"] <= BF.opt("frames", s["n"]) and not sink:         # nothing jumps between the frames looked at: every object, at three moments of every exposure
         for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
+    if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
-    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
+    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), body_above_ground_mm=round(1e3 * gap[0], 1), body_lowest=gap[1:], displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
 
 
 def main():

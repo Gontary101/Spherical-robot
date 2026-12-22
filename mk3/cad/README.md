@@ -77,6 +77,11 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 ### Limits of the wheel, and two criteria that were changed
 - **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.7 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
   inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it.
+  **On both wheels, or nearly (axle less than 20 deg off level), only with the body upright within 30 deg,** as the robot holds it whenever it is awake: then the flat belly is down, 114 mm above the
+  ground. Tumbled further, or switched off: **0.05 m** (0.04 m with cargo). The treads sink in by 15 mm from 0.22 m, but the round rims of the side plates stand only 10 mm behind them and meet the ground
+  from a pitch of about 35 deg on. From 0.22 m such a hit comes with 1.8 m/s; estimated, not calculated in detail: the plate stays bent and has to be replaced, for which the frame is taken apart. Its lip
+  is no part of its own; it is flattened by about 1 mm, the plate behind it yields from about 10 kN near the pan and from less than 2 kN where the rim is a free bow, and the hit wants up to 25 kN.
+  Such a level fall gives 6.5 kN per wheel and 37 g on the body for 12 ms (calculated). A stiffer crown instead of this limit was looked at and rejected: `handoff/wheel.md`.
   Height of first yield:
 
   | stiffness of snout, bearings and frame at the point of contact | 35.7 kg | 39.7 kg |

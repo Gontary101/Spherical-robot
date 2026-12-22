@@ -627,6 +627,7 @@ class Play:
                 self.mis.cancel()
                 self.mis.results.clear()
                 self._end(False, f"no progress for 90 s: {self.text}")
+        self.loop = cmd, stand, where
         if rec:
             if self.full:
                 R.save(rec)
