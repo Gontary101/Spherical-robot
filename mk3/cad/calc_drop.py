@@ -29,7 +29,7 @@ R_DISC, SLIT = 4.5, 0.1
 
 
 def pieces():
-    P, J, m = C.built(("wheel", "arm", "body"))
+    P, J, _ = C.built(("wheel", "arm", "body"))
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw", "bulkhead_screw"))]
     out = {}
     for s, sg in (("L", 1), ("R", -1)):
@@ -40,7 +40,7 @@ def pieces():
     for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", bh), ("bulkhead_R", B.c2(bh))):
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*[cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for k, j in scr if n in j.members and j.seat[1] * sg > 0]) for sg in (1, -1)]
         out[n] = solid(q.cut(*slit).clean())
-    return out, scr, P, m
+    return out, scr, P
 
 
 def inertia(P):
@@ -62,7 +62,7 @@ def inertia(P):
 
 def mesh(shapes, tmp, h=8.0):
     gmsh.initialize(["-nt", "1"], interruptible=False)
-    for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", 1.2), ("Mesh.MeshSizeFromCurvature", 10), ("Mesh.HighOrderOptimize", 1)):
+    for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", 1.2), ("Mesh.MeshSizeFromCurvature", 10), ("Mesh.SecondOrderLinear", 1)):        # straight edges: thin sheets with small discs, curved elements would fold
         gmsh.option.setNumber(k, v)
     tags = {}
     for n, s in shapes.items():
@@ -171,7 +171,7 @@ def turn(F, M, a):
 
 
 def main():
-    shapes, scr, parts, m = pieces()
+    shapes, scr, parts = pieces()
     G_ = inertia(parts)
     tot = combine(list(G_.values()))
     print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(G_.items())) + f"; together {tot['mass']:.2f} kg without the wheel that lands", flush=True)

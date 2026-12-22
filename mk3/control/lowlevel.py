@@ -147,8 +147,10 @@ class LowLevel:
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
         v_cmd = W.clamp(v_cmd, -min(lim, self.V_BACK), lim)
         # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
-        touch = self.wbc.touch
-        slope = dr.slope_from_tips(s, dt, (lift[0] is None and touch[0] and not self.wbc.hovering and s["dF"] < 0.9, lift[1] is None and touch[1] and s["dR"] < 0.9))
+        # (with one tip lifted the other one stands only while it carries: the body may just be going over the lifted one)
+        touch, f = self.wbc.touch, self.wbc.f
+        slope = dr.slope_from_tips(s, dt, (lift[0] is None and touch[0] and not self.wbc.hovering and s["dF"] < 0.9 and (lift[1] is None or f[2] > 5.0),
+                                           lift[1] is None and touch[1] and s["dR"] < 0.9 and (lift[0] is None or f[4] > 5.0)))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp, r.coast = push, self.ride.out

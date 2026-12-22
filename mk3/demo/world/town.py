@@ -1102,12 +1102,12 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
         drips = [d for d in drips if not any(abs(d[0] + 0.03 - q[1]) < 1e-6 and abs(d[2] + 0.03 - q[3]) < 1e-6 for q in gone)]
     F.wall(0, w, zg + (0.003 if arch else 0.0), H, holes, m, drips=drips, pipes=(w - 0.16,) if r.random() < 0.8 else ())
     if zfoot is not None:
-        F.quad(0, w, zfoot, zg, 0.0, "plinth")
+        F.quad(0, w, zfoot, zg, 0.0, f.get("plinth", "plinth"))
     base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, s0 - 0.01 if not shop_a0 else shop_a0 - 0.37), (w - 0.44, w - 0.002)) if shop else [(p, q) for p, q in (((0.002, f["gate"][0] - f["gate"][1] / 2 - 0.17), (f["gate"][0] + f["gate"][1] / 2 + 0.17, w - 0.002)) if "gate" in f else ((0.002, w - 0.002),)) if f["foot"] and q - p > 0.05] if free else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
     if arch:
         base = [(max(p, arch[3]), q) for p, q in base if q > arch[3] + 0.1]
     for p, q in base:
-        F.box(p, q, zfoot if flush else zg + 0.002, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
+        F.box(p, q, zfoot if flush else zg + 0.002, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, f.get("plinth", "plinth"), r=0.012)                                  # base course of granite
     if gate:
         a, h = (gate[1] + gate[2]) / 2, gate[4] - zg - 0.15
         F.door(a, zg + 0.16, gate[2] - gate[1] - 0.004, h - 0.012, str(r.choice(["door_wood", "shutter_green", "shutter_brown"])), "trim")

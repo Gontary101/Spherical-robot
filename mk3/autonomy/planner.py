@@ -188,7 +188,8 @@ class Terrain:
         straight = e & (coh > 0.80) & (close | (dens > 0.6))
         self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (np.minimum(st, seen) > 0.085))      # an obstacle has to have been measured
         # edge after edge: what counts is the mean slope over a step and its neighbours (one kerb of 200 mm stays below 0.4)
-        self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
+        if Caps.stairs:                                             # (this slope is too steep across the shadow behind a single high edge; without stairs the profile below decides)
+            self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
         if not Caps.stairs:                                         # another edge along the way within a landing's length: a flight, or a beam

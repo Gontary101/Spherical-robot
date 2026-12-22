@@ -497,8 +497,10 @@ class WBC:
                 self.q_air[k] = None
                 i = 2 + 2 * k
                 n = max(f[i], p.n_min if r.climbing else min(p.n_min, n0 + 2.0))         # always enough to find the ground
+                x_over = 1.0
                 if lift[1 - k] is not None and not r.climbing and f[i] < p.n_min:        # (but it must not push the body over the other, lifted one)
-                    n = max(f[i], n * clamp(1 - (-eth if k else eth) / 0.03, 0.0, 1.0))
+                    x_over = clamp(1 - (-eth if k else eth) / 0.03, 0.0, 1.0)
+                    n = max(f[i], n * x_over)
                 fx, fz = n * F[0, i] + f[i + 1] * F[0, i + 1], n * F[1, i] + f[i + 1] * F[1, i + 1]
                 tt = -(jx * fx + jz * fz) + grav
                 if r.ride[k] is not None:
@@ -510,6 +512,7 @@ class WBC:
                 fall = p.v_down + 0.15 * abs(vt)
                 if vn < -fall and abs(jn) > 0.08:              # never faster down than this, even while the plan believes it stands
                     tt -= 2 * p.d_land * (qd - (-fall - v0) / jn)
+                tt = grav + x_over * (tt - grav)
                 if q > QMAX - 0.05:
                     tt -= 300 * (q - QMAX + 0.05)
             else:

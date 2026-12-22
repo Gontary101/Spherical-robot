@@ -135,8 +135,12 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - `sweep.py`: clearance over the whole travel against everything stationary, wheels and each other.
 
 ## body.py (bodies base, mast)
-- Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65) and the spacers / cross plates that make a stiff box; belly skid at
-  z = -181.
+- Plates `plate_L`, `plate_R` (7075-T651, 5 mm, |y| 60 ... 65) and the spacers / cross plates that make a stiff box; belly skid at
+  z = -181. Not 6061-T6: when a wheel lands tilted from 0.29 m, that would keep a factor of only 1.05 against yield (calc_drop.py). 7075 corrodes
+  sooner in road salt: anodise every face, edge and hole (15-20 um), mask only the seats of the bearings and detent pins and the threads, grease
+  the threads, and touch up scratches. No press nuts in it (too hard for them): the packs' screws are tapped M4.
+- Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 274 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
+  rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm.
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
   lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,
   each with its own BMS, fuse and connector, so one pack alone brings the robot home. Charged through a port on the belt.
@@ -146,7 +150,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - Belly (|y| < 60, z -169 ... -94, |x| < 150): the electronics drawer: Jetson Orin NX 16 GB and carrier, CAN interfaces, IMU, network switch,
   on one tray that comes out through the front with one blind-mate connector.
 - Belt: the stationary skin between the hemispheres, at BELT_R = 287, 10 mm inside the tread tops. Rigid parts only: flexible flaps
-  would have to rub on moving parts. Plate rims with a warm-white LED line at |y| 59.5 ... 65 from -36 deg over the top to 216 deg,
+  would have to rub on moving parts. Plate rims with a warm-white LED line in a groove at |y| 60 ... 63 from -26 deg over the top to 206 deg, behind a 2 mm lip,
   front and rear panels (polar -36 ... +33 deg) with camera window and headlights that leave the arm strip |y| 35 ... 57 open; the
   top (33 ... 147 deg) is open because the arms and tips sweep through it, so everything visible there must be tidy.
 - Centre slab |y| < 33, |x| < 130, z 62 ... 225 between the arms: payload bay (about 2 x 1 l beside the mast column |x| < 25) with a lid that

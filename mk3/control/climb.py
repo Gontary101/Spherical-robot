@@ -114,7 +114,10 @@ class Footing:
             # a step up in the direction of travel, against the slope around it
             # (the two wheels of a tip meet a slanted edge one after the other: in their mean it stretches over 80 mm)
             g = _slope(row)
-            step = float(np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))[near].max())
+            step = np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))
+            for one in rows:                                   # (an edge under one of its wheels only; a single row is noisier)
+                step = np.maximum(step, d * (_rise(one) - _slope(one)) / 1.3)
+            step = float(step[near].max())
             # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
             tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)

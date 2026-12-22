@@ -268,6 +268,46 @@ plain("bottle_green", (0.020, 0.038, 0.016), 0.06)
 plain("cheese_cut", (0.74, 0.60, 0.30), 0.45, noise=0.06, scale=30)
 
 
+def _plinth_lane(m):
+    """Sandstone at the foot of the houses in the lane, brighter than the granite of the square; soil thrown up along the falling setts."""
+    n = Nodes(m)
+    q = bl.tex_files("acg/Granite005B_2K")
+    c = n.mul(n.hsv(n.img(q["color"], n.uv(0.8)), s=0.45, v=n.ramp(n.noise(0.9, detail=5), 0.3, 0.7, 0.92, 1.22)), 1.0)
+    c = n.mix(c, (1.0, 0.90, 0.74, 1.0), 1.0, "MULTIPLY")
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    foot = n.ramp(p.outputs[0], Q.LANE["x0"], Q.LANE["x1"], z_lane(Q.LANE["x0"]), z_lane(Q.LANE["x1"]))
+    h = n.math("SUBTRACT", p.outputs[2], foot)
+    g = n.noise(4.5, detail=8, rough=0.7)
+    c = n.mix(c, n.mix(c, (0.40, 0.33, 0.25, 1.0), 1.0, "MULTIPLY"), n.ramp(n.math("ADD", h, n.ramp(g, 0.3, 0.7, -0.12, 0.12)), 0.24, 0.0, 0.0, 0.85))
+    c = n.mix(c, (0.060, 0.072, 0.030, 1.0), n.math("MULTIPLY", n.ramp(n.math("ADD", h, n.ramp(g, 0.3, 0.7, -0.04, 0.04)), 0.05, 0.0), n.ramp(n.noise(1.3, detail=3), 0.45, 0.6, 0.0, 0.8)))
+    a = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", n.math("ADD", p.outputs[0], p.outputs[1]), 6.0), 1: n.math("MULTIPLY", p.outputs[2], 0.8)}).outputs[0]
+    c = n.mix(c, n.mix(c, (0.50, 0.46, 0.40, 1.0), 1.0, "MULTIPLY"), n.ramp(n.noise(1.0, a, 5, 0.65), 0.48, 0.72, 0.0, 0.6))
+    n.bsdf(c, 0.72, 0.0, n.normal(q["normal"], n.uv(0.8), 0.6))
+
+
+MATS["plinth_lane"] = _plinth_lane
+for _k in ("ln1", "ln2", "ln3", "ls1", "ls2", "ls3"):
+    FREE[_k]["plinth"] = "plinth_lane"
+
+
+def lantern(b, F, a, z):
+    """Old gas lantern on a bracket, turned to electric light; switched off by day."""
+    F.box(a - 0.05, a + 0.05, z - 0.02, z + 0.26, 0.001, 0.016, "cast_iron", r=0.004)
+    b.tube([F.P(a, z + 0.20, 0.014), F.P(a, z + 0.29, 0.10), F.P(a, z + 0.31, 0.24), F.P(a, z + 0.27, 0.34), F.P(a, z + 0.20, 0.36)], 0.010, "cast_iron", 10)
+    b.tube([F.P(a, z + 0.02, 0.014), F.P(a, z + 0.10, 0.12), F.P(a, z + 0.28, 0.20)], 0.007, "cast_iron", 8)
+    c = F.P(a, z - 0.24, 0.36)
+    b.rev([(0.0, 0.0), (0.030, 0.0), (0.075, 0.030), (0.078, 0.040), (0.0, 0.042)], "cast_iron", 12, c=tuple(c))
+    b.rev([(0.074, 0.043), (0.115, 0.300)], "milk_glass", 6, c=tuple(c))
+    for i in range(6):
+        t = 2 * math.pi * i / 6
+        d = np.array([math.cos(t), math.sin(t), 0.0])
+        b.tube([c + d * 0.077 + (0, 0, 0.040), c + d * 0.119 + (0, 0, 0.304)], 0.0045, "cast_iron", 6)
+    b.rev([(0.134, 0.300), (0.136, 0.312), (0.070, 0.375), (0.036, 0.385), (0.036, 0.410), (0.012, 0.425), (0.0, 0.440)], "cast_iron", 12, c=tuple(c))
+
+
+plain("milk_glass", (0.62, 0.62, 0.58), 0.22, noise=0.06, scale=9)
+
+
 def lane(coll):
     X0, X1, YS, YN = 8.6, 29.968, Q.LANE["y0"] - IN, Q.LANE["y1"] + IN
     drop(coll, "house_ne2")
@@ -280,10 +320,14 @@ def lane(coll):
     F.quad(9.966, 10.51, 0.0, H - 0.66, -0.001, "pl_r_white%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
     F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, 0.0005, 0.028, "plinth", r=0.006)
     T.cable(F, [(0.35, 3.62), (5.1, 3.60), (9.6, 3.66)], r)
+    lantern(b, F, 5.10, 3.30)
     b.obj("house_ln1", coll)
     for key, x, w, seed, kw in (("ln2", 19.12, 5.16, 713, dict(shop="KÄSELADEN", style="frame_brown", rooftop="roof_clay", dormers=2, depth=9.2)), ("ln3", 24.30, 5.665, 714, dict(rooftop="roof_pan", dormers=1, depth=9.45, side=(0, 2), pitch=42))):
         b = MB(seed)
-        photo_house(b, (x, YN), (0, -1.0, 0), key, z_lane(x + w), np.random.default_rng(seed), door=None, flush=True, zfoot=0.1, **kw)
+        F, _ = photo_house(b, (x, YN), (0, -1.0, 0), key, z_lane(x + w), np.random.default_rng(seed), door=None, flush=True, zfoot=0.1, **kw)
+        rf = np.random.default_rng(seed + 50)
+        for a, z, q in ((1.30, 4.05, 1.08), (3.80, 4.05, 1.08), (1.30, 6.20, 1.0)) if key == "ln2" else ((1.05, 4.05, 0.98), (4.65, 4.05, 0.98)):
+            T.flowerbox(F, a, z_lane(x + w) + z, q * 0.86, rf)
         b.obj("house_" + key, coll)
     cheese(coll, (19.12, YN), z_lane(19.12 + 5.16) + 0.02)
     b, F, H, r = front(coll, "ln3e", "ln3e", (X1, YN + 0.001), (1.0, 0, 0), Q.Z_LANE, -0.2, 715)
@@ -315,7 +359,10 @@ def lane(coll):
     T.letters(F, "WERKSTATT", 1.75, z_lane(19.47) + 3.08, 0.26, 0.004, "soot_letters", 0.0012, "Poppins-Medium.ttf")
     b.obj("house_ls2", coll)
     b = MB(718)
-    photo_house(b, (X1, YS), (0, 1.0, 0), "ls3", Q.Z_LANE, np.random.default_rng(718), depth=9.4, side=(2, 0), rooftop="roof_clay", pitch=43, dormers=3, door=None, flush=True, zfoot=0.1)
+    F, _ = photo_house(b, (X1, YS), (0, 1.0, 0), "ls3", Q.Z_LANE, np.random.default_rng(718), depth=9.4, side=(2, 0), rooftop="roof_clay", pitch=43, dormers=3, door=None, flush=True, zfoot=0.1)
+    lantern(b, F, 4.60, Q.Z_LANE + 3.35)
+    for a in (1.25, 5.20):
+        T.flowerbox(F, a, Q.Z_LANE + 4.15, 0.86, np.random.default_rng(int(a * 100)))
     b.obj("house_ls3", coll)
     b, F, H, r = front(coll, "ls3e", "ls3e", (X1 + 0.003, YS - 9.4), (1.0, 0, 0), Q.Z_LANE, -0.2, 719)
     balcony(b, F, 3.55, Q.Z_LANE + 6.10, 2.2, r)

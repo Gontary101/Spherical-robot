@@ -25,7 +25,7 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
-R_RIM = (252.0, 272.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
+R_RIM = (252.0, 274.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
@@ -34,7 +34,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends), countersink M4, tap M3 and M4", finish="black anodise 15-20 um on every face and edge, seats and threads masked", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="not 6061-T6: it would keep only 1.05 against yield when a wheel lands tilted from 0.29 m. Never without its anodising, 7075 corrodes sooner in road salt. Left and right have the same outline but not the same holes"),
+    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends, pockets behind), countersink M4, tap M3 and M4", finish="black anodise 15-20 um on every face and edge, seats and threads masked", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="not 6061-T6: it would keep only 1.05 against yield when a wheel lands tilted from 0.29 m. Never without its anodising, 7075 corrodes sooner in road salt. Left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
@@ -147,6 +147,12 @@ def ramps():
     return [s, s.mirror("YZ")]
 
 
+def pockets():
+    """Cutters behind the wide parts of the rim: 2.8 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
+    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + 2.2, 24)
+    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])]
+
+
 def spoke(p, q, w):
     """Bar of the plate from p to q (x, z), edges towards the wheel broken by 1 mm."""
     p, q, h = Vector(p[0], 0, p[1]), Vector(q[0], 0, q[1]), w / 2
@@ -166,7 +172,7 @@ def side_plate():
         s = s.fuse(spoke((m * 80, 70), (m * 178.5, 207.7), 10))
     s = s.fuse(rim(), spoke((0, 70), (0, 275), 12))
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
-    w = ramps()
+    w = ramps() + pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
     w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (214, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-241, -63), (-236, -80), (-226, -106)], 6)]
