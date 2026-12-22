@@ -9,9 +9,9 @@ an area without a note was interrupted before it could write one. The code on th
 ## State
 | area | state |
 |---|---|
-| wheel | frozen: 5.389 kg per side, drop 0.29 m empty, 0.25 m with 4 kg of cargo |
+| wheel | shell, hub, bearings done (5.389 kg per side, drop 0.29 m empty, 0.25 m with 4 kg). The crown PAD changes once more: on an edge it folds solid at 170 N, the static load is 172 N; a stiffer one with a belt is being designed |
 | arms | all calculations passed; two accepted exceptions (one clutch alone 1.23, bearing 61902 in LC7 1.47) |
-| body | stress and assembly passed; the second run of calc_plate.py (clearances under load) was still going on the rented machine |
+| body | stress and assembly passed; calc_plate.py: the folded arm touches the plate with a bearing at the pass mark, a rest at the tip is being added |
 | whole robot | 1,007 parts, 34.69 kg, 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |
 | kerbs 45-200 mm | 300 of 300 climbed or descended, 244 inside every rule (frozen controller, new edge law). Hand-over at the end of the climb changed since: single starts only |
 | slabs | OPEN, first priority: pitch of 12-22 deg came from hopping when stopping and starting; cause found and changed, one run only (19.5 -> 6.9 deg); 20 mm steps not at their target; counts of 100 runs missing |
