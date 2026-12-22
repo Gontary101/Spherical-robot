@@ -446,7 +446,8 @@ def settle(t=2.5):
     import mujoco
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
-    G = geoms(True)
+    things = {t[0] for t in L.THINGS}
+    G = [g for g in geoms(True) if not (g["name"] not in things and g["name"].split("_")[0] in things and g["name"] in {q[0] for q in L.dressing()})]      # a table comes to rest first, then it is laid
     x = re.sub(r' solimp="[^"]*"', "", xml(G, part="all")).replace(f'solref="{SOFT} 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
     m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)

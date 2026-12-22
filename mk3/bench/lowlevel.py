@@ -6,6 +6,8 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
     python mk3/bench/lowlevel.py stops kerbs        # some parts, see PARTS
     python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --cg 17: and its centre of mass 17 mm higher;
                                                     # --cargo drawers | bay: full to the limit of use; --procs 1
+    python mk3/bench/lowlevel.py --cases DIR kerbs  # keeps a file per case in DIR and does not run again what is there (one DIR per state of
+                                                    # the code and per robot); needs only mk3/, and sim/ beside it for the uneven ground
     python mk3/bench/lowlevel.py --dry kerbs        # print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
@@ -88,6 +90,13 @@ class Log:
         return round(top)
 
 
+replay = []                                    # [t]: run() repeats a run to 60 ms before t, goes on from there with half the time step
+
+
+class Replayed(Exception):
+    """The same landing with half the time step: what the tip wheel is deeper than allowed (m)."""
+
+
 @functools.lru_cache(None)
 def weighed(mass, scale, payload, com, cg):
     """What the robot finds out about its centre of mass by shaking itself (m higher than it believes), noisy sensors."""
@@ -104,17 +113,17 @@ def weighed(mass, scale, payload, com, cg):
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, sub=1):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
-    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too. sub: steps of the physics per control step."""
+    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too."""
     payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
-    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE), timestep=DT / sub))
+    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
     if drop is None:
         WD.place(r, h, x, y, yaw, standing)
     else:
@@ -123,7 +132,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = LL.W.R + FALL, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
-    rows, base, tau = [], r.bid["base"], r.tau
+    rows, base, tau, sub = [], r.bid["base"], r.tau, 1
     for p in prog:
         T, v, w, hold, req = (*p, *(False, None)[len(p) - 3:]) if len(p) < 5 else p
         for k in range(int(T / DT)):
@@ -134,12 +143,16 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             ms = 1e3 * (time.thread_time() - a)
             r.apply(tau)
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
+            if replay and sub == 1 and q["t"] > replay[0] - 0.06:
+                sub, r.m.opt.timestep, start = 2, DT / 2, len(rows)
             touch = []
             for _ in range(sub):
                 r.step()
                 touch.append(r.tip_sink())
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
                          q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], max(r.edge_loads())])
+            if replay and q["t"] > replay[0] + 0.03:
+                raise Replayed(max(x[C["tn"]] for x in rows[start:]))
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
                 return Log(rows, r, ll)
     return Log(rows, r, ll)
@@ -150,7 +163,7 @@ def row(part, name, ok, value, L, limit="", drop=False, **num):
     (d, rest), tip, F = L.depth(), L.tip(), L.loads()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
     return dict(part=part, name=name, ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
-                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, loads=F, edge=L.edge(), half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and L.edge() <= EDGE, tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and L.edge() <= EDGE, tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
@@ -452,11 +465,31 @@ def one(j):
     try:
         r = f(*a, **kw)
         if r["ok"] and 0 < r["tip"][3] <= PEN_TIP:
-            r["half"] = f(*a, **kw, sub=2)["tip"][3]
-            r["pen_ok"] = r["pen_ok"] and r["half"] <= r["tip"][3]
+            replay[:] = [r["tip_t"]]
+            try:
+                f(*a, **kw)
+            except Replayed as x:
+                r["half"] = round(max(x.args[0], 0.0) * 1e3, 2)
+            finally:
+                replay.clear()
+            r["pen_ok"] = r["pen_ok"] and r["half"] is not None and r["half"] <= r["tip"][3]
     except Exception as e:                                     # one crash must not hide the other rows
-        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, loads=[0, 0, 0, 0], edge=0, half=None, load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, tip_t=0, loads=[0, 0, 0, 0], edge=0, half=None, load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
     show(r)
+    return r
+
+
+def case(folder, j):
+    """one(), kept as a file of its own; a case whose file is there already is not run again."""
+    if not folder:
+        return one(j)
+    f = os.path.join(folder, "".join(c if c.isalnum() or c in "+-.#" else "_" for c in f"{j[1][0]}_{j[1][1]}") + ".json")
+    if os.path.exists(f):
+        return json.load(open(f))
+    os.makedirs(folder, exist_ok=True)
+    r = one(j)
+    json.dump(r, open(f + "~", "w"), ensure_ascii=False)
+    os.replace(f + "~", f)
     return r
 
 
@@ -523,16 +556,16 @@ def score(rows):
 
 
 def main():
-    a, opt = sys.argv[1:], {"--mass": None, "--cg": None, "--cargo": None, "--procs": 2}
+    a, opt = sys.argv[1:], {"--mass": None, "--cg": None, "--cargo": None, "--procs": 2, "--cases": None}
     for k in opt:
         if k in a:
             i = a.index(k)
-            opt[k] = a[i + 1] if k == "--cargo" else float(a[i + 1])
+            opt[k] = a[i + 1] if k in ("--cargo", "--cases") else float(a[i + 1])
             del a[i:i + 2]
     mass, cg, dry = opt["--mass"], (opt["--cg"] or 0.0) * 1e-3, "--dry" in a
     a = [x for x in a if x != "--dry"]
     with mp.Pool(int(opt["--procs"])) as pool:
-        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, cg, opt["--cargo"])], chunksize=1)
+        rows = pool.map(functools.partial(case, opt["--cases"]), [j for p in a or PARTS for j in jobs(p, mass, cg, opt["--cargo"])], chunksize=1)
     rows = together(rows)
     print()
     for r in rows:

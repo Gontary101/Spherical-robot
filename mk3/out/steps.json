@@ -1,10 +1,24 @@
 {
- "commit": "42384a1 + changes",
+ "commit": "2008f6c",
  "stuck": 0,
  "units": {
-  "right half": [
+  "dc_fuse0": [],
+  "dc_fuse1": [],
+  "servo_if": [],
+  "wago_minus_eyeL": [],
+  "wago_minus_eyeR": [],
+  "wago_minus_eyeRL": [],
+  "wago_minus_eyeRR": [],
+  "wago_plus_eyeL": [],
+  "wago_plus_eyeR": [],
+  "wago_plus_eyeRL": [],
+  "wago_plus_eyeRR": [],
+  "amp": [],
+  "clamp": [],
+  "reg5": [],
+  "front bay": [
    {
-    "put": "drive_R",
+    "put": "eth_switch",
     "parts": 1,
     "along": [
      -0.0,
@@ -13,21 +27,49 @@
     ],
     "screws": {},
     "label": ""
-   }
-  ],
-  "left half": [
+   },
    {
-    "put": "drive_L",
+    "put": "bay_F",
     "parts": 1,
     "along": [
      -0.0,
-     -1.0,
-     -0.0
+     -0.0,
+     1.0
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      1.0,
+      -0.0,
+      -0.0
+     ],
+     38.6
+    ]
+   },
+   {
+    "put": "servo_if",
+    "parts": 2,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
     ],
     "screws": {},
     "label": ""
    }
   ],
+  "can_if0": [],
+  "can_if1": [],
+  "coil_drv": [],
+  "dcdc12": [],
+  "dcdc24": [],
+  "led_drv0": [],
+  "led_drv1": [],
+  "ptc_12v": [],
+  "rc_relay": [],
+  "relay_coil": [],
+  "relay_pre": [],
   "half shell a L": [
    {
     "put": "shell4_L",
@@ -254,6 +296,163 @@
     ],
     "screws": {},
     "label": ""
+   }
+  ],
+  "contactor tray": [
+   {
+    "put": "contactor_studs",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "contactor",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "tray_main_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 8 FHCS A2-70, 2.5 mm key, 1.1 N m": 2
+    },
+    "label": "B0 contactor on its tray, on the bench"
+   }
+  ],
+  "console": [
+   {
+    "put": "out_eth",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "console_lid",
+    "parts": 1,
+    "along": [
+     0.776,
+     -0.0,
+     0.631
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "estop_nut",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "estop",
+    "parts": 1,
+    "along": [
+     -0.776,
+     -0.0,
+     -0.631
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "out_power",
+    "parts": 1,
+    "along": [
+     -0.776,
+     -0.0,
+     -0.631
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "usb_port",
+    "parts": 1,
+    "along": [
+     -0.776,
+     -0.0,
+     -0.631
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "right half": [
+   {
+    "put": "plate_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "drive_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 10 FHCS 8.8, 2.5 mm key, 2.9 N m": 5
+    },
+    "label": "W1 actuator to plate"
+   }
+  ],
+  "left half": [
+   {
+    "put": "plate_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "drive_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 10 FHCS 8.8, 2.5 mm key, 2.9 N m": 5
+    },
+    "label": "W1 actuator to plate"
    }
   ],
   "hub core L": [
@@ -504,6 +703,1019 @@
     ],
     "screws": {},
     "label": ""
+   }
+  ],
+  "belt panel F": [
+   {
+    "put": "light_pcb_F0",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_lens_F0",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "belt_panel_F",
+    "parts": 1,
+    "along": [
+     0.948,
+     -0.0,
+     0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cam_plug_F",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "power_button",
+    "parts": 1,
+    "along": [
+     -0.933,
+     -0.0,
+     -0.359
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "camera_F",
+    "parts": 1,
+    "along": [
+     -0.94,
+     -0.0,
+     0.342
+    ],
+    "screws": {
+     "M3 x 5 FHCS A2-70, 2 mm key, 0.47 N m": 2
+    },
+    "label": "N belt panel on the bench"
+   },
+   {
+    "put": "cam_window_F",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "speaker_F",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_pcb_F1",
+    "parts": 1,
+    "along": [
+     -0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_lens_F1",
+    "parts": 1,
+    "along": [
+     -0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "front drawer": [
+   {
+    "put": "drawer_face_F",
+    "parts": 5,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "latch_cam_F",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "latch_nut_F",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "latch_F",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "drawer_F",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 6 BHCS A2-70, 2 mm key, by hand, into a printed part": 4
+    },
+    "label": "D drawers on the bench"
+   }
+  ],
+  "rear drawer": [
+   {
+    "put": "drawer_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "latch_nut_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "drawer_face_R",
+    "parts": 5,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 6 BHCS A2-70, 2 mm key, by hand, into a printed part": 4
+    },
+    "label": "D drawers on the bench"
+   },
+   {
+    "put": "latch_cam_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "latch_R",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "belt panel R": [
+   {
+    "put": "belt_panel_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "speaker_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_pcb_R1",
+    "parts": 1,
+    "along": [
+     0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_lens_R1",
+    "parts": 1,
+    "along": [
+     0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "camera_R",
+    "parts": 1,
+    "along": [
+     0.94,
+     -0.0,
+     0.342
+    ],
+    "screws": {
+     "M3 x 5 FHCS A2-70, 2 mm key, 0.47 N m": 2
+    },
+    "label": "N belt panel on the bench"
+   },
+   {
+    "put": "cam_plug_R",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "charge_socket",
+    "parts": 1,
+    "along": [
+     0.935,
+     -0.0,
+     -0.355
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cam_window_R",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_pcb_R0",
+    "parts": 1,
+    "along": [
+     0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "light_lens_R0",
+    "parts": 1,
+    "along": [
+     0.948,
+     -0.0,
+     -0.317
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wifi_ant0",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "lte_ant",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wifi_ant1",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "battery pack L": [
+   {
+    "put": "cell_ends_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cells_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "holder_out_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "holder_in_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_frame_L",
+    "parts": 3,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bms_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_fuse_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "strips_out_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "strips_in_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_window_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_floor_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 6 FHCS A2-70, 2 mm key, by hand, into a printed part": 2
+    },
+    "label": "P pack on the bench"
+   }
+  ],
+  "battery pack R": [
+   {
+    "put": "cell_ends_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cells_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "holder_out_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "holder_in_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_frame_R",
+    "parts": 3,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bms_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_fuse_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "strips_out_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "strips_in_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_window_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pack_floor_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 6 FHCS A2-70, 2 mm key, by hand, into a printed part": 2
+    },
+    "label": "P pack on the bench"
+   }
+  ],
+  "mast": [
+   {
+    "put": "bushing_R0",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "servo",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "servo_clip",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "guide_block",
+    "parts": 7,
+    "along": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "screws": {
+     "M3 x 10 FHCS A2-70, 2 mm key, by hand, into a printed part": 2
+    },
+    "label": "M mast on the bench"
+   },
+   {
+    "put": "bushing_R1",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "rod_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bushing_L0",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bushing_L1",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "rack",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 16 BHCS A2-70, 2.5 mm key, 0.71 N m": 1
+    },
+    "label": "M mast on the bench"
+   },
+   {
+    "put": "rod_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 16 BHCS A2-70, 2.5 mm key, 0.71 N m": 1
+    },
+    "label": "M mast on the bench"
+   },
+   {
+    "put": "mast_box",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 8 BHCS A2-70, 2.5 mm key, by hand, into a printed part": 4
+    },
+    "label": "M mast on the bench"
+   },
+   {
+    "put": "lidar_plug",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "lidar",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "lidar_bracket",
+    "parts": 5,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 14 BHCS A2-70, 2.5 mm key, 2.3 N m": 4,
+     "M3 x 8 BHCS A2-70, 2 mm key, 1 N m": 4
+    },
+    "label": "M mast on the bench"
+   },
+   {
+    "put": "mast_cap",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cable_clip",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "pinion",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "computer": [
+   {
+    "put": "comp_tray",
+    "parts": 14,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "orin_nx",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "j401",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, by hand, into a printed part": 4
+    },
+    "label": "C computer on the bench"
+   },
+   {
+    "put": "plugs",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "carrier",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, by hand, into a printed part": 4
+    },
+    "label": "C computer on the bench"
+   },
+   {
+    "put": "ant_plugs",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "heat_block",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "can_if1",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "can_if0",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "coil_drv",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "reg5",
+    "parts": 3,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "router",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comp_fan",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "amp",
+    "parts": 3,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "plugs_top",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comp_cover",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, by hand, into a printed part": 5
+    },
+    "label": "C computer on the bench"
    }
   ],
   "hemisphere L": [
@@ -1429,7 +2641,7 @@
   "robot": [
    {
     "put": "right half",
-    "parts": 1,
+    "parts": 11,
     "along": [
      -0.0,
      -1.0,
@@ -1437,9 +2649,173 @@
     ],
     "screws": {},
     "label": ""
+   },
+   {
+    "put": "deck",
+    "parts": 11,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 8 FHCS 8.8, 2.5 mm key, 2.9 N m": 5
+    },
+    "label": "B1 frame"
+   },
+   {
+    "put": "imu",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bulkhead_R",
+    "parts": 9,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 10 FHCS 8.8, 2.5 mm key, 2.9 N m": 3
+    },
+    "label": "B1 frame"
+   },
+   {
+    "put": "bulkhead_F",
+    "parts": 9,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 10 FHCS 8.8, 2.5 mm key, 2.9 N m": 5
+    },
+    "label": "B1 frame"
+   },
+   {
+    "put": "belly_pan",
+    "parts": 11,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 8 FHCS 8.8, 2.5 mm key, 2.9 N m": 5
+    },
+    "label": "B1 frame"
+   },
+   {
+    "put": "mast",
+    "parts": 51,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "front bay",
+    "parts": 6,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 10 BHCS A2-70, 2.5 mm key, 0.71 N m": 4
+    },
+    "label": "B8 mast and bays"
+   },
+   {
+    "put": "bay_R",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 10 BHCS A2-70, 2.5 mm key, 0.71 N m": 4
+    },
+    "label": "B8 mast and bays"
    },
    {
     "put": "left half",
+    "parts": 11,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 8 FHCS 8.8, 2.5 mm key, 2.9 N m": 10,
+     "M4 x 10 FHCS 8.8, 2.5 mm key, 2.9 N m": 8
+    },
+    "label": "B1 frame"
+   },
+   {
+    "put": "tray_shoulder_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_eyeR_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_eye_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "rc_relay",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "grommet_RF_R",
     "parts": 1,
     "along": [
      -0.0,
@@ -1450,8 +2826,265 @@
     "label": ""
    },
    {
-    "put": "hub core R",
-    "parts": 9,
+    "put": "wago_minus_eyeRL",
+    "parts": 2,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_plus_eyeRL",
+    "parts": 2,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb1_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "contactor tray",
+    "parts": 5,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "guard_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 45 BHCS A2-70, 2 mm key, 0.3 N m": 4
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "grommet_LF_F",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb0_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_plus_eyeL",
+    "parts": 2,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_minus_eyeL",
+    "parts": 2,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "precharge",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 1 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "comb3_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb2_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cradle_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "sbs_body_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "sbs_pack_L",
+    "parts": 1,
+    "along": [
+     0.342,
+     -0.0,
+     0.94
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "relay_pre",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "rc_rx",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "relay_coil",
+    "parts": 4,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "computer",
+    "parts": 55,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 3,
+     "M3 x 60 SHCS A2-70, 2.5 mm key, 0.26 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_eye_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_top_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 4
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_eyeR_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "clamp",
+    "parts": 3,
     "along": [
      -0.0,
      1.0,
@@ -1461,6 +3094,315 @@
     "label": ""
    },
    {
+    "put": "bus_cap",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "brake_res",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 1 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "tray_main_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "grommet_LF_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_plus_eyeR",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "dc_fuse1",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "dcdc24",
+    "parts": 4,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_minus_eyeR",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb0_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "dc_fuse0",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "guard_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 45 BHCS A2-70, 2 mm key, 0.3 N m": 4
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "grommet_RF_F",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "dcdc12",
+    "parts": 4,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb1_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_minus_eyeRR",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "comb2_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "wago_plus_eyeRR",
+    "parts": 2,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "tray_shoulder_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "comb3_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "ptc_12v",
+    "parts": 4,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "sbs_body_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "led_drv0",
+    "parts": 4,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "sbs_pack_R",
+    "parts": 1,
+    "along": [
+     -0.342,
+     -0.0,
+     0.94
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "cradle_R",
+    "parts": 1,
+    "along": [
+     -0.342,
+     -0.0,
+     0.94
+    ],
+    "screws": {
+     "M3 x 8 BHCS A2-70, 2 mm key, 0.3 N m": 2
+    },
+    "label": "B7 dial"
+   },
+   {
+    "put": "led_drv1",
+    "parts": 4,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "battery pack R",
+    "parts": 15,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M5 x 16 SHCS 8.8 with washer, 4 mm key, 1.6 N m": 4
+    },
+    "label": "B6 packs"
+   },
+   {
+    "put": "battery pack L",
+    "parts": 15,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M5 x 16 SHCS 8.8 with washer, 4 mm key, 1.6 N m": 4
+    },
+    "label": "B6 packs"
+   },
+   {
     "put": "hub core L",
     "parts": 9,
     "along": [
@@ -1468,8 +3410,36 @@
      -1.0,
      -0.0
     ],
-    "screws": {},
-    "label": ""
+    "screws": {
+     "M4 x 16 SHCS 10.9, 3 mm key, 3.9 N m": 5
+    },
+    "label": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "put": "hub core R",
+    "parts": 9,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M4 x 16 SHCS 10.9, 3 mm key, 3.9 N m": 5
+    },
+    "label": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "put": "shaft_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {
+     "M5 x 12 SHCS 10.9, 4 mm key, 7.6 N m": 9
+    },
+    "label": "W3 shaft to actuator"
    },
    {
     "put": "shaft_L",
@@ -1485,17 +3455,176 @@
     "label": "W3 shaft to actuator"
    },
    {
-    "put": "shaft_R",
+    "put": "seam4_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam5_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "belt panel R",
+    "parts": 18,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {
+     "M4 x 12 FHCS 8.8, 2.5 mm key, by hand, into a printed part": 3
+    },
+    "label": "B10 belt panels"
+   },
+   {
+    "put": "seam3_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam2_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "hemisphere L",
+    "parts": 128,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {
+     "M5 x 14 SHCS 10.9, 4 mm key, 7.6 N m": 6,
+     "M5 x 12 SHCS 10.9, 4 mm key, 7.6 N m": 5
+    },
+    "label": "W2 disc to hub"
+   },
+   {
+    "put": "seam1_L",
     "parts": 1,
     "along": [
      -0.0,
      1.0,
      -0.0
     ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam0_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "belt panel F",
+    "parts": 15,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
     "screws": {
-     "M5 x 12 SHCS 10.9, 4 mm key, 7.6 N m": 9
+     "M4 x 12 FHCS 8.8, 2.5 mm key, by hand, into a printed part": 3
     },
-    "label": "W3 shaft to actuator"
+    "label": "B10 belt panels"
+   },
+   {
+    "put": "seam1_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam0_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam4_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam3_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam2_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "seam5_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
    },
    {
     "put": "hemisphere R",
@@ -1512,18 +3641,50 @@
     "label": "W2 disc to hub"
    },
    {
-    "put": "hemisphere L",
-    "parts": 128,
+    "put": "front drawer",
+    "parts": 13,
     "along": [
-     -0.0,
      -1.0,
+     -0.0,
      -0.0
     ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bay_lid",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "console",
+    "parts": 6,
+    "along": [
+     -0.541,
+     -0.0,
+     -0.841
+    ],
     "screws": {
-     "M5 x 14 SHCS 10.9, 4 mm key, 7.6 N m": 6,
-     "M5 x 12 SHCS 10.9, 4 mm key, 7.6 N m": 5
+     "M3 x 8 BHCS A2-70, 2 mm key, by hand, into a printed part": 2
     },
-    "label": "W2 disc to hub"
+    "label": "B8 mast and bays"
+   },
+   {
+    "put": "rear drawer",
+    "parts": 13,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
    },
    {
     "put": "plug_L",

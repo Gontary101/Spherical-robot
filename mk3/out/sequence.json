@@ -1,10 +1,24 @@
 {
- "commit": "42384a1 + changes",
+ "commit": "2008f6c",
  "stuck": 0,
  "units": {
-  "right half": [
+  "dc_fuse0": [],
+  "dc_fuse1": [],
+  "servo_if": [],
+  "wago_minus_eyeL": [],
+  "wago_minus_eyeR": [],
+  "wago_minus_eyeRL": [],
+  "wago_minus_eyeRR": [],
+  "wago_plus_eyeL": [],
+  "wago_plus_eyeR": [],
+  "wago_plus_eyeRL": [],
+  "wago_plus_eyeRR": [],
+  "amp": [],
+  "clamp": [],
+  "reg5": [],
+  "front bay": [
    {
-    "what": "drive_R",
+    "what": "eth_switch",
     "how": "slide",
     "dir": [
      0.0,
@@ -12,24 +26,54 @@
      0.0
     ],
     "parts": [
-     "drive_R"
+     "eth_switch"
     ]
-   }
-  ],
-  "left half": [
+   },
    {
-    "what": "drive_L",
+    "what": "bay_F",
     "how": "slide",
     "dir": [
      0.0,
-     1.0,
-     0.0
+     0.0,
+     -1.0
+    ],
+    "first": [
+     [
+      -1.0,
+      0.0,
+      0.0
+     ],
+     38.6
     ],
     "parts": [
-     "drive_L"
+     "bay_F"
+    ]
+   },
+   {
+    "what": "servo_if",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "servo_if",
+     "servo_if_p0"
     ]
    }
   ],
+  "can_if0": [],
+  "can_if1": [],
+  "coil_drv": [],
+  "dcdc12": [],
+  "dcdc24": [],
+  "led_drv0": [],
+  "led_drv1": [],
+  "ptc_12v": [],
+  "rc_relay": [],
+  "relay_coil": [],
+  "relay_pre": [],
   "half shell a L": [
    {
     "what": "shell4_L",
@@ -276,6 +320,386 @@
     "parts": [
      "shell9_R"
     ]
+   }
+  ],
+  "contactor tray": [
+   {
+    "what": "contactor_studs",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "contactor_studs"
+    ]
+   },
+   {
+    "what": "contactor",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "contactor"
+    ]
+   },
+   {
+    "what": "tray_main_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_main_L"
+    ]
+   },
+   {
+    "what": "contactor_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "tray_main_L",
+      "contactor"
+     ]
+    },
+    "step": "B0 contactor on its tray, on the bench"
+   },
+   {
+    "what": "contactor_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "tray_main_L",
+      "contactor"
+     ]
+    },
+    "step": "B0 contactor on its tray, on the bench"
+   }
+  ],
+  "console": [
+   {
+    "what": "out_eth",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "out_eth"
+    ]
+   },
+   {
+    "what": "console_lid",
+    "how": "slide",
+    "dir": [
+     -0.776,
+     0.0,
+     -0.631
+    ],
+    "parts": [
+     "console_lid"
+    ]
+   },
+   {
+    "what": "estop_nut",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "estop_nut"
+    ]
+   },
+   {
+    "what": "estop",
+    "how": "slide",
+    "dir": [
+     0.776,
+     0.0,
+     0.631
+    ],
+    "parts": [
+     "estop"
+    ]
+   },
+   {
+    "what": "out_power",
+    "how": "slide",
+    "dir": [
+     0.776,
+     0.0,
+     0.631
+    ],
+    "parts": [
+     "out_power"
+    ]
+   },
+   {
+    "what": "usb_port",
+    "how": "slide",
+    "dir": [
+     0.776,
+     0.0,
+     0.631
+    ],
+    "parts": [
+     "usb_port"
+    ]
+   }
+  ],
+  "right half": [
+   {
+    "what": "plate_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "plate_R"
+    ]
+   },
+   {
+    "what": "drive_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "drive_R"
+    ]
+   },
+   {
+    "what": "act_R9",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_R7",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_R5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   }
+  ],
+  "left half": [
+   {
+    "what": "plate_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "plate_L"
+    ]
+   },
+   {
+    "what": "drive_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "drive_L"
+    ]
+   },
+   {
+    "what": "act_L9",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_L7",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_L5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W1 actuator to plate"
+   },
+   {
+    "what": "act_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W1 actuator to plate"
    }
   ],
   "hub core L": [
@@ -564,6 +988,1936 @@
      "shell3_R",
      "shell4_R"
     ]
+   }
+  ],
+  "belt panel F": [
+   {
+    "what": "light_pcb_F0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "light_pcb_F0"
+    ]
+   },
+   {
+    "what": "light_lens_F0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "light_lens_F0"
+    ]
+   },
+   {
+    "what": "belt_panel_F",
+    "how": "slide",
+    "dir": [
+     -0.948,
+     0.0,
+     -0.317
+    ],
+    "parts": [
+     "belt_panel_F"
+    ]
+   },
+   {
+    "what": "cam_plug_F",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "cam_plug_F"
+    ]
+   },
+   {
+    "what": "power_button",
+    "how": "slide",
+    "dir": [
+     0.933,
+     0.0,
+     0.359
+    ],
+    "parts": [
+     "power_button"
+    ]
+   },
+   {
+    "what": "camera_F",
+    "how": "slide",
+    "dir": [
+     0.94,
+     0.0,
+     -0.342
+    ],
+    "parts": [
+     "camera_F"
+    ]
+   },
+   {
+    "what": "camera_screw_F1",
+    "how": "screw",
+    "dir": [
+     -0.94,
+     -0.0,
+     0.342
+    ],
+    "info": {
+     "d": 3,
+     "L": 5,
+     "members": [
+      "belt_panel_F",
+      "camera_F"
+     ]
+    },
+    "step": "N belt panel on the bench"
+   },
+   {
+    "what": "camera_screw_F0",
+    "how": "screw",
+    "dir": [
+     -0.94,
+     -0.0,
+     0.342
+    ],
+    "info": {
+     "d": 3,
+     "L": 5,
+     "members": [
+      "belt_panel_F",
+      "camera_F"
+     ]
+    },
+    "step": "N belt panel on the bench"
+   },
+   {
+    "what": "cam_window_F",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "cam_window_F"
+    ]
+   },
+   {
+    "what": "speaker_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "speaker_F"
+    ]
+   },
+   {
+    "what": "light_pcb_F1",
+    "how": "slide",
+    "dir": [
+     0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_pcb_F1"
+    ]
+   },
+   {
+    "what": "light_lens_F1",
+    "how": "slide",
+    "dir": [
+     0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_lens_F1"
+    ]
+   }
+  ],
+  "front drawer": [
+   {
+    "what": "drawer_face_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "drawer_face_F",
+     "face_screw_F0_insert",
+     "face_screw_F1_insert",
+     "face_screw_F2_insert",
+     "face_screw_F3_insert"
+    ]
+   },
+   {
+    "what": "latch_cam_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "latch_cam_F"
+    ]
+   },
+   {
+    "what": "latch_nut_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "latch_nut_F"
+    ]
+   },
+   {
+    "what": "latch_F",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "latch_F"
+    ]
+   },
+   {
+    "what": "drawer_F",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "drawer_F"
+    ]
+   },
+   {
+    "what": "face_screw_F3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_F",
+      "drawer_face_F"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_F2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_F",
+      "drawer_face_F"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_F1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_F",
+      "drawer_face_F"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_F0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_F",
+      "drawer_face_F"
+     ]
+    },
+    "step": "D drawers on the bench"
+   }
+  ],
+  "rear drawer": [
+   {
+    "what": "drawer_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "drawer_R"
+    ]
+   },
+   {
+    "what": "latch_nut_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "latch_nut_R"
+    ]
+   },
+   {
+    "what": "drawer_face_R",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "drawer_face_R",
+     "face_screw_R0_insert",
+     "face_screw_R1_insert",
+     "face_screw_R2_insert",
+     "face_screw_R3_insert"
+    ]
+   },
+   {
+    "what": "face_screw_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_R",
+      "drawer_face_R"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_R",
+      "drawer_face_R"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_R",
+      "drawer_face_R"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "face_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "drawer_R",
+      "drawer_face_R"
+     ]
+    },
+    "step": "D drawers on the bench"
+   },
+   {
+    "what": "latch_cam_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "latch_cam_R"
+    ]
+   },
+   {
+    "what": "latch_R",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "latch_R"
+    ]
+   }
+  ],
+  "belt panel R": [
+   {
+    "what": "belt_panel_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "belt_panel_R"
+    ]
+   },
+   {
+    "what": "speaker_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "speaker_R"
+    ]
+   },
+   {
+    "what": "light_pcb_R1",
+    "how": "slide",
+    "dir": [
+     -0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_pcb_R1"
+    ]
+   },
+   {
+    "what": "light_lens_R1",
+    "how": "slide",
+    "dir": [
+     -0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_lens_R1"
+    ]
+   },
+   {
+    "what": "camera_R",
+    "how": "slide",
+    "dir": [
+     -0.94,
+     0.0,
+     -0.342
+    ],
+    "parts": [
+     "camera_R"
+    ]
+   },
+   {
+    "what": "camera_screw_R1",
+    "how": "screw",
+    "dir": [
+     0.94,
+     -0.0,
+     0.342
+    ],
+    "info": {
+     "d": 3,
+     "L": 5,
+     "members": [
+      "belt_panel_R",
+      "camera_R"
+     ]
+    },
+    "step": "N belt panel on the bench"
+   },
+   {
+    "what": "camera_screw_R0",
+    "how": "screw",
+    "dir": [
+     0.94,
+     -0.0,
+     0.342
+    ],
+    "info": {
+     "d": 3,
+     "L": 5,
+     "members": [
+      "belt_panel_R",
+      "camera_R"
+     ]
+    },
+    "step": "N belt panel on the bench"
+   },
+   {
+    "what": "cam_plug_R",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "cam_plug_R"
+    ]
+   },
+   {
+    "what": "charge_socket",
+    "how": "slide",
+    "dir": [
+     -0.935,
+     0.0,
+     0.355
+    ],
+    "parts": [
+     "charge_socket"
+    ]
+   },
+   {
+    "what": "cam_window_R",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "cam_window_R"
+    ]
+   },
+   {
+    "what": "light_pcb_R0",
+    "how": "slide",
+    "dir": [
+     -0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_pcb_R0"
+    ]
+   },
+   {
+    "what": "light_lens_R0",
+    "how": "slide",
+    "dir": [
+     -0.948,
+     0.0,
+     0.317
+    ],
+    "parts": [
+     "light_lens_R0"
+    ]
+   },
+   {
+    "what": "wifi_ant0",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "wifi_ant0"
+    ]
+   },
+   {
+    "what": "lte_ant",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "lte_ant"
+    ]
+   },
+   {
+    "what": "wifi_ant1",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "wifi_ant1"
+    ]
+   }
+  ],
+  "battery pack L": [
+   {
+    "what": "cell_ends_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cell_ends_L"
+    ]
+   },
+   {
+    "what": "cells_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cells_L"
+    ]
+   },
+   {
+    "what": "holder_out_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "holder_out_L"
+    ]
+   },
+   {
+    "what": "holder_in_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "holder_in_L"
+    ]
+   },
+   {
+    "what": "pack_frame_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_frame_L",
+     "pack_m3_L1_insert",
+     "pack_m3_L4_insert"
+    ]
+   },
+   {
+    "what": "bms_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "bms_L"
+    ]
+   },
+   {
+    "what": "pack_fuse_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_fuse_L"
+    ]
+   },
+   {
+    "what": "strips_out_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "strips_out_L"
+    ]
+   },
+   {
+    "what": "strips_in_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "strips_in_L"
+    ]
+   },
+   {
+    "what": "pack_window_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_window_L"
+    ]
+   },
+   {
+    "what": "pack_floor_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_floor_L"
+    ]
+   },
+   {
+    "what": "pack_m3_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "pack_floor_L",
+      "pack_frame_L"
+     ]
+    },
+    "step": "P pack on the bench"
+   },
+   {
+    "what": "pack_m3_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "pack_floor_L",
+      "pack_frame_L"
+     ]
+    },
+    "step": "P pack on the bench"
+   }
+  ],
+  "battery pack R": [
+   {
+    "what": "cell_ends_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cell_ends_R"
+    ]
+   },
+   {
+    "what": "cells_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cells_R"
+    ]
+   },
+   {
+    "what": "holder_out_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "holder_out_R"
+    ]
+   },
+   {
+    "what": "holder_in_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "holder_in_R"
+    ]
+   },
+   {
+    "what": "pack_frame_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_frame_R",
+     "pack_m3_R1_insert",
+     "pack_m3_R4_insert"
+    ]
+   },
+   {
+    "what": "bms_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bms_R"
+    ]
+   },
+   {
+    "what": "pack_fuse_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_fuse_R"
+    ]
+   },
+   {
+    "what": "strips_out_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "strips_out_R"
+    ]
+   },
+   {
+    "what": "strips_in_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "strips_in_R"
+    ]
+   },
+   {
+    "what": "pack_window_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_window_R"
+    ]
+   },
+   {
+    "what": "pack_floor_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "pack_floor_R"
+    ]
+   },
+   {
+    "what": "pack_m3_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "pack_floor_R",
+      "pack_frame_R"
+     ]
+    },
+    "step": "P pack on the bench"
+   },
+   {
+    "what": "pack_m3_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 6,
+     "members": [
+      "pack_floor_R",
+      "pack_frame_R"
+     ]
+    },
+    "step": "P pack on the bench"
+   }
+  ],
+  "mast": [
+   {
+    "what": "bushing_R0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bushing_R0"
+    ]
+   },
+   {
+    "what": "servo",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "servo"
+    ]
+   },
+   {
+    "what": "servo_clip",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "servo_clip"
+    ]
+   },
+   {
+    "what": "guide_block",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     -1.0
+    ],
+    "parts": [
+     "clip_screw0_insert",
+     "clip_screw1_insert",
+     "guide_block",
+     "guide_screw0_insert",
+     "guide_screw1_insert",
+     "guide_screw2_insert",
+     "guide_screw3_insert"
+    ]
+   },
+   {
+    "what": "clip_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 10,
+     "members": [
+      "servo_clip",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "clip_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 10,
+     "members": [
+      "servo_clip",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "bushing_R1",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bushing_R1"
+    ]
+   },
+   {
+    "what": "rod_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "rod_R"
+    ]
+   },
+   {
+    "what": "bushing_L0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bushing_L0"
+    ]
+   },
+   {
+    "what": "bushing_L1",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bushing_L1"
+    ]
+   },
+   {
+    "what": "rack",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "rack"
+    ]
+   },
+   {
+    "what": "tail_screw_R",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "rack",
+      "rod_R"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "rod_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "rod_L"
+    ]
+   },
+   {
+    "what": "tail_screw_L",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     -1.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "rack",
+      "rod_L"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "mast_box",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "mast_box"
+    ]
+   },
+   {
+    "what": "guide_screw3",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "mast_box",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "guide_screw2",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "mast_box",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "guide_screw1",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "mast_box",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "guide_screw0",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "mast_box",
+      "guide_block"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "lidar_plug",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "lidar_plug"
+    ]
+   },
+   {
+    "what": "lidar",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "lidar"
+    ]
+   },
+   {
+    "what": "lidar_bracket",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "lidar_bracket",
+     "rod_screw_L0_pem",
+     "rod_screw_L1_pem",
+     "rod_screw_R0_pem",
+     "rod_screw_R1_pem"
+    ]
+   },
+   {
+    "what": "rod_screw_R1",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 14,
+     "members": [
+      "rod_R",
+      "lidar_bracket"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "rod_screw_R0",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 14,
+     "members": [
+      "rod_R",
+      "lidar_bracket"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "rod_screw_L1",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 14,
+     "members": [
+      "rod_L",
+      "lidar_bracket"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "rod_screw_L0",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 14,
+     "members": [
+      "rod_L",
+      "lidar_bracket"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "lidar_screw3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "lidar_bracket",
+      "lidar"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "lidar_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "lidar_bracket",
+      "lidar"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "lidar_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "lidar_bracket",
+      "lidar"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "lidar_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "lidar_bracket",
+      "lidar"
+     ]
+    },
+    "step": "M mast on the bench"
+   },
+   {
+    "what": "mast_cap",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "mast_cap"
+    ]
+   },
+   {
+    "what": "cable_clip",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cable_clip"
+    ]
+   },
+   {
+    "what": "pinion",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "pinion"
+    ]
+   }
+  ],
+  "computer": [
+   {
+    "what": "comp_tray",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "carrier_screw0_insert",
+     "carrier_screw1_insert",
+     "carrier_screw2_insert",
+     "carrier_screw3_insert",
+     "comp_tray",
+     "cover_screw2_insert",
+     "cover_screw3_insert",
+     "cover_screw4_insert",
+     "cover_screw5_insert",
+     "cover_screw6_insert",
+     "j401_screw0_insert",
+     "j401_screw1_insert",
+     "j401_screw2_insert",
+     "j401_screw3_insert"
+    ]
+   },
+   {
+    "what": "orin_nx",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "orin_nx"
+    ]
+   },
+   {
+    "what": "j401",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "j401"
+    ]
+   },
+   {
+    "what": "j401_screw3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "j401",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "j401_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "j401",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "j401_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "j401",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "j401_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "j401",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "plugs",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "plugs"
+    ]
+   },
+   {
+    "what": "carrier",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "carrier"
+    ]
+   },
+   {
+    "what": "carrier_screw3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "carrier",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "carrier_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "carrier",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "carrier_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "carrier",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "carrier_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "carrier",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "ant_plugs",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "ant_plugs"
+    ]
+   },
+   {
+    "what": "heat_block",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "heat_block"
+    ]
+   },
+   {
+    "what": "can_if1",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "can_if1",
+     "can_if1_p0",
+     "can_if1_p1",
+     "can_if1_p2"
+    ]
+   },
+   {
+    "what": "can_if0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "can_if0",
+     "can_if0_p0",
+     "can_if0_p1",
+     "can_if0_p2"
+    ]
+   },
+   {
+    "what": "coil_drv",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "coil_drv",
+     "coil_drv_p0",
+     "coil_drv_p1",
+     "coil_drv_p2"
+    ]
+   },
+   {
+    "what": "reg5",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "reg5",
+     "reg5_p0",
+     "reg5_p1"
+    ]
+   },
+   {
+    "what": "router",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "router"
+    ]
+   },
+   {
+    "what": "comp_fan",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comp_fan"
+    ]
+   },
+   {
+    "what": "amp",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "amp",
+     "amp_p0",
+     "amp_p1"
+    ]
+   },
+   {
+    "what": "plugs_top",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "plugs_top"
+    ]
+   },
+   {
+    "what": "comp_cover",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comp_cover"
+    ]
+   },
+   {
+    "what": "cover_screw6",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_cover",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "cover_screw5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_cover",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "cover_screw4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_cover",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "cover_screw3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_cover",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
+   },
+   {
+    "what": "cover_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_cover",
+      "comp_tray"
+     ]
+    },
+    "step": "C computer on the bench"
    }
   ],
   "hemisphere L": [
@@ -3134,8 +5488,681 @@
      0.0
     ],
     "parts": [
-     "drive_R"
+     "act_R1",
+     "act_R3",
+     "act_R5",
+     "act_R7",
+     "act_R9",
+     "drive_R",
+     "pack_m5_R0_pem",
+     "pack_m5_R2_pem",
+     "pack_m5_R3_pem",
+     "pack_m5_R5_pem",
+     "plate_R"
     ]
+   },
+   {
+    "what": "deck",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "deck",
+     "deck_screw_L0_pem",
+     "deck_screw_L1_pem",
+     "deck_screw_L2_pem",
+     "deck_screw_L3_pem",
+     "deck_screw_L4_pem",
+     "deck_screw_R0_pem",
+     "deck_screw_R1_pem",
+     "deck_screw_R2_pem",
+     "deck_screw_R3_pem",
+     "deck_screw_R4_pem"
+    ]
+   },
+   {
+    "what": "deck_screw_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "imu",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "imu"
+    ]
+   },
+   {
+    "what": "bulkhead_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bulkhead_R",
+     "bulkhead_screw_Ra0_pem",
+     "bulkhead_screw_Ra1_pem",
+     "bulkhead_screw_Ra2_pem",
+     "bulkhead_screw_Rb0_pem",
+     "bulkhead_screw_Rb1_pem",
+     "bulkhead_screw_Rb2_pem",
+     "bulkhead_screw_Rb3_pem",
+     "bulkhead_screw_Rb4_pem"
+    ]
+   },
+   {
+    "what": "bulkhead_screw_Ra2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Ra1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Ra0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bulkhead_F",
+     "bulkhead_screw_Fa0_pem",
+     "bulkhead_screw_Fa1_pem",
+     "bulkhead_screw_Fa2_pem",
+     "bulkhead_screw_Fb0_pem",
+     "bulkhead_screw_Fb1_pem",
+     "bulkhead_screw_Fb2_pem",
+     "bulkhead_screw_Fb3_pem",
+     "bulkhead_screw_Fb4_pem"
+    ]
+   },
+   {
+    "what": "bulkhead_screw_Fb4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fb3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fb2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fb1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fb0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_R",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "belly_pan",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "belly_pan",
+     "pan_screw_L0_pem",
+     "pan_screw_L1_pem",
+     "pan_screw_L2_pem",
+     "pan_screw_L3_pem",
+     "pan_screw_L4_pem",
+     "pan_screw_R0_pem",
+     "pan_screw_R1_pem",
+     "pan_screw_R2_pem",
+     "pan_screw_R3_pem",
+     "pan_screw_R4_pem"
+    ]
+   },
+   {
+    "what": "pan_screw_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_R",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "mast",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bay_screw_F0_pem",
+     "bay_screw_F1_pem",
+     "bay_screw_F2_pem",
+     "bay_screw_F3_pem",
+     "bay_screw_R0_pem",
+     "bay_screw_R1_pem",
+     "bay_screw_R2_pem",
+     "bay_screw_R3_pem",
+     "bushing_L0",
+     "bushing_L1",
+     "bushing_R0",
+     "bushing_R1",
+     "cable_clip",
+     "clip_screw0",
+     "clip_screw0_insert",
+     "clip_screw1",
+     "clip_screw1_insert",
+     "guide_block",
+     "guide_screw0",
+     "guide_screw0_insert",
+     "guide_screw1",
+     "guide_screw1_insert",
+     "guide_screw2",
+     "guide_screw2_insert",
+     "guide_screw3",
+     "guide_screw3_insert",
+     "lidar",
+     "lidar_bracket",
+     "lidar_plug",
+     "lidar_screw0",
+     "lidar_screw1",
+     "lidar_screw2",
+     "lidar_screw3",
+     "mast_box",
+     "mast_cap",
+     "pinion",
+     "rack",
+     "rod_L",
+     "rod_R",
+     "rod_screw_L0",
+     "rod_screw_L0_pem",
+     "rod_screw_L1",
+     "rod_screw_L1_pem",
+     "rod_screw_R0",
+     "rod_screw_R0_pem",
+     "rod_screw_R1",
+     "rod_screw_R1_pem",
+     "servo",
+     "servo_clip",
+     "tail_screw_L",
+     "tail_screw_R"
+    ]
+   },
+   {
+    "what": "front bay",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "bay_F",
+     "console_screw0_insert",
+     "console_screw1_insert",
+     "eth_switch",
+     "servo_if",
+     "servo_if_p0"
+    ]
+   },
+   {
+    "what": "bay_screw_F3",
+    "how": "screw",
+    "dir": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_F",
+      "bulkhead_F",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_F2",
+    "how": "screw",
+    "dir": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_F",
+      "bulkhead_F",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_F1",
+    "how": "screw",
+    "dir": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_F",
+      "bulkhead_F",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_F0",
+    "how": "screw",
+    "dir": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_F",
+      "bulkhead_F",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_R",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "parts": [
+     "bay_R"
+    ]
+   },
+   {
+    "what": "bay_screw_R3",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_R",
+      "bulkhead_R",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_R2",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_R",
+      "bulkhead_R",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_R1",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_R",
+      "bulkhead_R",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
+   },
+   {
+    "what": "bay_screw_R0",
+    "how": "screw",
+    "dir": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "bay_R",
+      "bulkhead_R",
+      "mast_box"
+     ]
+    },
+    "step": "B8 mast and bays"
    },
    {
     "what": "left half",
@@ -3146,8 +6173,2067 @@
      0.0
     ],
     "parts": [
-     "drive_L"
+     "act_L1",
+     "act_L3",
+     "act_L5",
+     "act_L7",
+     "act_L9",
+     "drive_L",
+     "pack_m5_L0_pem",
+     "pack_m5_L2_pem",
+     "pack_m5_L3_pem",
+     "pack_m5_L5_pem",
+     "plate_L"
     ]
+   },
+   {
+    "what": "pan_screw_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "pan_screw_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "belly_pan"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "deck_screw_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 8,
+     "members": [
+      "plate_L",
+      "deck"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Rb4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Rb3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Rb2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Rb1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Rb0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_R"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fa2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fa1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "bulkhead_screw_Fa0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 10,
+     "members": [
+      "plate_L",
+      "bulkhead_F"
+     ]
+    },
+    "step": "B1 frame"
+   },
+   {
+    "what": "tray_shoulder_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_shoulder_L"
+    ]
+   },
+   {
+    "what": "shoulder_screw_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_shoulder_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "shoulder_screw_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_shoulder_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_eyeR_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_eyeR_L"
+    ]
+   },
+   {
+    "what": "tray_screw_eyeR_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eyeR_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_screw_eyeR_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eyeR_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_eye_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_eye_L"
+    ]
+   },
+   {
+    "what": "tray_screw_eye_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eye_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_screw_eye_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eye_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "rc_relay",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "rc_relay",
+     "rc_relay_p0",
+     "rc_relay_p1",
+     "rc_relay_p2"
+    ]
+   },
+   {
+    "what": "grommet_RF_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "grommet_RF_R"
+    ]
+   },
+   {
+    "what": "wago_minus_eyeRL",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_minus_eyeRL",
+     "wago_minus_eyeRL_levers"
+    ]
+   },
+   {
+    "what": "wago_plus_eyeRL",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_plus_eyeRL",
+     "wago_plus_eyeRL_levers"
+    ]
+   },
+   {
+    "what": "comb1_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comb1_L"
+    ]
+   },
+   {
+    "what": "contactor tray",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "contactor",
+     "contactor_screw0",
+     "contactor_screw1",
+     "contactor_studs",
+     "tray_main_L"
+    ]
+   },
+   {
+    "what": "guard_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "guard_L"
+    ]
+   },
+   {
+    "what": "guard_screw_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_L",
+      "tray_main_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_L",
+      "tray_main_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_L",
+      "tray_main_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_L",
+      "tray_main_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "grommet_LF_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "grommet_LF_F"
+    ]
+   },
+   {
+    "what": "comb0_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comb0_L"
+    ]
+   },
+   {
+    "what": "wago_plus_eyeL",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_plus_eyeL",
+     "wago_plus_eyeL_levers"
+    ]
+   },
+   {
+    "what": "wago_minus_eyeL",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_minus_eyeL",
+     "wago_minus_eyeL_levers"
+    ]
+   },
+   {
+    "what": "precharge",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "precharge"
+    ]
+   },
+   {
+    "what": "precharge_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "precharge",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "precharge_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "precharge",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comb3_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comb3_L"
+    ]
+   },
+   {
+    "what": "comb2_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "comb2_L"
+    ]
+   },
+   {
+    "what": "cradle_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cradle_L"
+    ]
+   },
+   {
+    "what": "cradle_screw_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "cradle_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "cradle_screw_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "cradle_L",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "sbs_body_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "sbs_body_L"
+    ]
+   },
+   {
+    "what": "sbs_pack_L",
+    "how": "slide",
+    "dir": [
+     -0.342,
+     0.0,
+     -0.94
+    ],
+    "parts": [
+     "sbs_pack_L"
+    ]
+   },
+   {
+    "what": "relay_pre",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "relay_pre",
+     "relay_pre_p0",
+     "relay_pre_p1",
+     "relay_pre_p2"
+    ]
+   },
+   {
+    "what": "rc_rx",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "rc_rx"
+    ]
+   },
+   {
+    "what": "relay_coil",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "relay_coil",
+     "relay_coil_p0",
+     "relay_coil_p1",
+     "relay_coil_p2"
+    ]
+   },
+   {
+    "what": "computer",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "amp",
+     "amp_p0",
+     "amp_p1",
+     "ant_plugs",
+     "can_if0",
+     "can_if0_p0",
+     "can_if0_p1",
+     "can_if0_p2",
+     "can_if1",
+     "can_if1_p0",
+     "can_if1_p1",
+     "can_if1_p2",
+     "carrier",
+     "carrier_screw0",
+     "carrier_screw0_insert",
+     "carrier_screw1",
+     "carrier_screw1_insert",
+     "carrier_screw2",
+     "carrier_screw2_insert",
+     "carrier_screw3",
+     "carrier_screw3_insert",
+     "coil_drv",
+     "coil_drv_p0",
+     "coil_drv_p1",
+     "coil_drv_p2",
+     "comp_cover",
+     "comp_fan",
+     "comp_tray",
+     "cover_screw2",
+     "cover_screw2_insert",
+     "cover_screw3",
+     "cover_screw3_insert",
+     "cover_screw4",
+     "cover_screw4_insert",
+     "cover_screw5",
+     "cover_screw5_insert",
+     "cover_screw6",
+     "cover_screw6_insert",
+     "heat_block",
+     "j401",
+     "j401_screw0",
+     "j401_screw0_insert",
+     "j401_screw1",
+     "j401_screw1_insert",
+     "j401_screw2",
+     "j401_screw2_insert",
+     "j401_screw3",
+     "j401_screw3_insert",
+     "orin_nx",
+     "plugs",
+     "plugs_top",
+     "reg5",
+     "reg5_p0",
+     "reg5_p1",
+     "router"
+    ]
+   },
+   {
+    "what": "comp_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_tray",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comp_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_tray",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comp_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "comp_tray",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comp_bolt1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 60,
+     "members": [
+      "comp_cover",
+      "comp_tray",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comp_bolt0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 60,
+     "members": [
+      "comp_cover",
+      "comp_tray",
+      "plate_L"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_eye_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_eye_R"
+    ]
+   },
+   {
+    "what": "tray_screw_eye_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eye_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_screw_eye_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eye_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_top_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_top_R"
+    ]
+   },
+   {
+    "what": "top_screw3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_top_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "top_screw2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_top_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "top_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_top_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "top_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_top_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_eyeR_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_eyeR_R"
+    ]
+   },
+   {
+    "what": "tray_screw_eyeR_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eyeR_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_screw_eyeR_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_eyeR_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "clamp",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "clamp",
+     "clamp_p0",
+     "clamp_p1"
+    ]
+   },
+   {
+    "what": "bus_cap",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "bus_cap"
+    ]
+   },
+   {
+    "what": "brake_res",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "brake_res"
+    ]
+   },
+   {
+    "what": "brake_res_screw1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "brake_res",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "brake_res_screw0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "brake_res",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "tray_main_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_main_R"
+    ]
+   },
+   {
+    "what": "grommet_LF_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "grommet_LF_R"
+    ]
+   },
+   {
+    "what": "wago_plus_eyeR",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_plus_eyeR",
+     "wago_plus_eyeR_levers"
+    ]
+   },
+   {
+    "what": "dc_fuse1",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "dc_fuse1",
+     "dc_fuse1_blade"
+    ]
+   },
+   {
+    "what": "dcdc24",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "dcdc24",
+     "dcdc24_p0",
+     "dcdc24_p1",
+     "dcdc24_p2"
+    ]
+   },
+   {
+    "what": "wago_minus_eyeR",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_minus_eyeR",
+     "wago_minus_eyeR_levers"
+    ]
+   },
+   {
+    "what": "comb0_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "comb0_R"
+    ]
+   },
+   {
+    "what": "dc_fuse0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "dc_fuse0",
+     "dc_fuse0_blade"
+    ]
+   },
+   {
+    "what": "guard_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "guard_R"
+    ]
+   },
+   {
+    "what": "guard_screw_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_R",
+      "tray_main_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_R",
+      "tray_main_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_R",
+      "tray_main_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "guard_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 45,
+     "members": [
+      "guard_R",
+      "tray_main_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "grommet_RF_F",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "grommet_RF_F"
+    ]
+   },
+   {
+    "what": "dcdc12",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "dcdc12",
+     "dcdc12_p0",
+     "dcdc12_p1",
+     "dcdc12_p2"
+    ]
+   },
+   {
+    "what": "comb1_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "comb1_R"
+    ]
+   },
+   {
+    "what": "wago_minus_eyeRR",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_minus_eyeRR",
+     "wago_minus_eyeRR_levers"
+    ]
+   },
+   {
+    "what": "comb2_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "comb2_R"
+    ]
+   },
+   {
+    "what": "wago_plus_eyeRR",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "wago_plus_eyeRR",
+     "wago_plus_eyeRR_levers"
+    ]
+   },
+   {
+    "what": "tray_shoulder_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "tray_shoulder_R"
+    ]
+   },
+   {
+    "what": "shoulder_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_shoulder_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "shoulder_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "tray_shoulder_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "comb3_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "comb3_R"
+    ]
+   },
+   {
+    "what": "ptc_12v",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "ptc_12v",
+     "ptc_12v_p0",
+     "ptc_12v_p1",
+     "ptc_12v_p2"
+    ]
+   },
+   {
+    "what": "sbs_body_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "sbs_body_R"
+    ]
+   },
+   {
+    "what": "led_drv0",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "led_drv0",
+     "led_drv0_p0",
+     "led_drv0_p1",
+     "led_drv0_p2"
+    ]
+   },
+   {
+    "what": "sbs_pack_R",
+    "how": "slide",
+    "dir": [
+     0.342,
+     0.0,
+     -0.94
+    ],
+    "parts": [
+     "sbs_pack_R"
+    ]
+   },
+   {
+    "what": "cradle_R",
+    "how": "slide",
+    "dir": [
+     0.342,
+     0.0,
+     -0.94
+    ],
+    "parts": [
+     "cradle_R"
+    ]
+   },
+   {
+    "what": "cradle_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "cradle_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "cradle_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 3,
+     "L": 8,
+     "members": [
+      "cradle_R",
+      "plate_R"
+     ]
+    },
+    "step": "B7 dial"
+   },
+   {
+    "what": "led_drv1",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "led_drv1",
+     "led_drv1_p0",
+     "led_drv1_p1",
+     "led_drv1_p2"
+    ]
+   },
+   {
+    "what": "battery pack R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "bms_R",
+     "cell_ends_R",
+     "cells_R",
+     "holder_in_R",
+     "holder_out_R",
+     "pack_floor_R",
+     "pack_frame_R",
+     "pack_fuse_R",
+     "pack_m3_R1",
+     "pack_m3_R1_insert",
+     "pack_m3_R4",
+     "pack_m3_R4_insert",
+     "pack_window_R",
+     "strips_in_R",
+     "strips_out_R"
+    ]
+   },
+   {
+    "what": "pack_m5_R5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_R",
+      "pack_floor_R",
+      "plate_R"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_R",
+      "pack_floor_R",
+      "plate_R"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_R",
+      "pack_floor_R",
+      "plate_R"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_R",
+      "pack_floor_R",
+      "plate_R"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "battery pack L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bms_L",
+     "cell_ends_L",
+     "cells_L",
+     "holder_in_L",
+     "holder_out_L",
+     "pack_floor_L",
+     "pack_frame_L",
+     "pack_fuse_L",
+     "pack_m3_L1",
+     "pack_m3_L1_insert",
+     "pack_m3_L4",
+     "pack_m3_L4_insert",
+     "pack_window_L",
+     "strips_in_L",
+     "strips_out_L"
+    ]
+   },
+   {
+    "what": "pack_m5_L5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_L",
+      "pack_floor_L",
+      "plate_L"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_L",
+      "pack_floor_L",
+      "plate_L"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_L",
+      "pack_floor_L",
+      "plate_L"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "pack_m5_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 16,
+     "members": [
+      "pack_frame_L",
+      "pack_floor_L",
+      "plate_L"
+     ]
+    },
+    "step": "B6 packs"
+   },
+   {
+    "what": "hub core L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bearing0_L",
+     "bearing1_L",
+     "bearing2_L",
+     "circlip_L",
+     "hub_L",
+     "shim0_L",
+     "shim1_L",
+     "snout_L",
+     "vring_L"
+    ]
+   },
+   {
+    "what": "snout_L8",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_L",
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_L6",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_L",
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_L",
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_L",
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_L",
+      "plate_L",
+      "drive_L"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
    },
    {
     "what": "hub core R",
@@ -3170,24 +8256,273 @@
     ]
    },
    {
-    "what": "hub core L",
+    "what": "snout_R8",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_R",
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_R6",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_R",
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_R",
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_R",
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "snout_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 16,
+     "members": [
+      "snout_R",
+      "plate_R",
+      "drive_R"
+     ]
+    },
+    "step": "W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"
+   },
+   {
+    "what": "shaft_R",
     "how": "slide",
     "dir": [
      0.0,
-     1.0,
+     -1.0,
      0.0
     ],
     "parts": [
-     "bearing0_L",
-     "bearing1_L",
-     "bearing2_L",
-     "circlip_L",
-     "hub_L",
-     "shim0_L",
-     "shim1_L",
-     "snout_L",
-     "vring_L"
+     "shaft_R"
     ]
+   },
+   {
+    "what": "shaft_R8",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R7",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R6",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
    },
    {
     "what": "shaft_L",
@@ -3364,7 +8699,481 @@
     "step": "W3 shaft to actuator"
    },
    {
-    "what": "shaft_R",
+    "what": "seam4_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "seam4_L"
+    ]
+   },
+   {
+    "what": "seam5_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "seam5_L"
+    ]
+   },
+   {
+    "what": "belt panel R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     0.0,
+     1.0
+    ],
+    "parts": [
+     "belt_panel_R",
+     "cam_plug_R",
+     "cam_window_R",
+     "camera_R",
+     "camera_screw_R0",
+     "camera_screw_R1",
+     "charge_socket",
+     "light_lens_R0",
+     "light_lens_R1",
+     "light_pcb_R0",
+     "light_pcb_R1",
+     "lte_ant",
+     "panel_screw_R0_insert",
+     "panel_screw_R1_insert",
+     "panel_screw_R2_insert",
+     "speaker_R",
+     "wifi_ant0",
+     "wifi_ant1"
+    ]
+   },
+   {
+    "what": "panel_screw_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 12,
+     "members": [
+      "plate_L",
+      "belt_panel_R"
+     ]
+    },
+    "step": "B10 belt panels"
+   },
+   {
+    "what": "panel_screw_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 12,
+     "members": [
+      "plate_L",
+      "belt_panel_R"
+     ]
+    },
+    "step": "B10 belt panels"
+   },
+   {
+    "what": "panel_screw_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 4,
+     "L": 12,
+     "members": [
+      "plate_L",
+      "belt_panel_R"
+     ]
+    },
+    "step": "B10 belt panels"
+   },
+   {
+    "what": "seam3_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "seam3_L"
+    ]
+   },
+   {
+    "what": "seam2_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "seam2_L"
+    ]
+   },
+   {
+    "what": "hemisphere L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "cap_L0_insert",
+     "cap_L1_insert",
+     "cap_L2_insert",
+     "cap_L3_insert",
+     "cap_L4_insert",
+     "crown_pad0_L",
+     "crown_pad1_L",
+     "crown_pad2_L",
+     "crown_pad3_L",
+     "crown_pad4_L",
+     "crown_pad5_L",
+     "crown_pad6_L",
+     "crown_pad7_L",
+     "crown_pad8_L",
+     "crown_pad9_L",
+     "disc_L",
+     "edge_L00",
+     "edge_L00_insert",
+     "edge_L01",
+     "edge_L01_insert",
+     "edge_L10",
+     "edge_L10_insert",
+     "edge_L11",
+     "edge_L11_insert",
+     "edge_L20",
+     "edge_L20_insert",
+     "edge_L21",
+     "edge_L21_insert",
+     "edge_L30",
+     "edge_L30_insert",
+     "edge_L31",
+     "edge_L31_insert",
+     "edge_L40",
+     "edge_L40_insert",
+     "edge_L41",
+     "edge_L41_insert",
+     "edge_L50",
+     "edge_L50_insert",
+     "edge_L51",
+     "edge_L51_insert",
+     "edge_L60",
+     "edge_L60_insert",
+     "edge_L61",
+     "edge_L61_insert",
+     "edge_L70",
+     "edge_L70_insert",
+     "edge_L71",
+     "edge_L71_insert",
+     "edge_L80",
+     "edge_L80_insert",
+     "edge_L81",
+     "edge_L81_insert",
+     "edge_L90",
+     "edge_L90_insert",
+     "edge_L91",
+     "edge_L91_insert",
+     "edge_ring_L",
+     "rim_L00",
+     "rim_L00_insert",
+     "rim_L01",
+     "rim_L01_insert",
+     "rim_L10",
+     "rim_L10_insert",
+     "rim_L11",
+     "rim_L11_insert",
+     "rim_L20",
+     "rim_L20_insert",
+     "rim_L21",
+     "rim_L21_insert",
+     "rim_L30",
+     "rim_L30_insert",
+     "rim_L31",
+     "rim_L31_insert",
+     "rim_L40",
+     "rim_L40_insert",
+     "rim_L41",
+     "rim_L41_insert",
+     "rim_L50",
+     "rim_L50_insert",
+     "rim_L51",
+     "rim_L51_insert",
+     "rim_L60",
+     "rim_L60_insert",
+     "rim_L61",
+     "rim_L61_insert",
+     "rim_L70",
+     "rim_L70_insert",
+     "rim_L71",
+     "rim_L71_insert",
+     "rim_L80",
+     "rim_L80_insert",
+     "rim_L81",
+     "rim_L81_insert",
+     "rim_L90",
+     "rim_L90_insert",
+     "rim_L91",
+     "rim_L91_insert",
+     "shell0_L",
+     "shell1_L",
+     "shell2_L",
+     "shell3_L",
+     "shell4_L",
+     "shell5_L",
+     "shell6_L",
+     "shell7_L",
+     "shell8_L",
+     "shell9_L",
+     "side_pad0_L",
+     "side_pad1_L",
+     "side_pad2_L",
+     "side_pad3_L",
+     "side_pad4_L",
+     "side_pad5_L",
+     "side_pad6_L",
+     "side_pad7_L",
+     "side_pad8_L",
+     "side_pad9_L",
+     "star_L",
+     "web0_L",
+     "web1_L",
+     "web2_L",
+     "web3_L",
+     "web4_L",
+     "web5_L",
+     "web6_L",
+     "web7_L",
+     "web8_L",
+     "web9_L"
+    ]
+   },
+   {
+    "what": "hub_L5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "hub_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "hub_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "hub_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "hub_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "hub_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 14,
+     "members": [
+      "star_L",
+      "shaft_L",
+      "hub_L"
+     ]
+    },
+    "step": "W4 shaft to hub"
+   },
+   {
+    "what": "disc_L4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "disc_L",
+      "hub_L"
+     ]
+    },
+    "step": "W2 disc to hub"
+   },
+   {
+    "what": "disc_L3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "disc_L",
+      "hub_L"
+     ]
+    },
+    "step": "W2 disc to hub"
+   },
+   {
+    "what": "disc_L2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "disc_L",
+      "hub_L"
+     ]
+    },
+    "step": "W2 disc to hub"
+   },
+   {
+    "what": "disc_L1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "disc_L",
+      "hub_L"
+     ]
+    },
+    "step": "W2 disc to hub"
+   },
+   {
+    "what": "disc_L0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "disc_L",
+      "hub_L"
+     ]
+    },
+    "step": "W2 disc to hub"
+   },
+   {
+    "what": "seam1_L",
     "how": "slide",
     "dir": [
      0.0,
@@ -3372,47 +9181,49 @@
      0.0
     ],
     "parts": [
-     "shaft_R"
+     "seam1_L"
     ]
    },
    {
-    "what": "shaft_R8",
-    "how": "screw",
+    "what": "seam0_L",
+    "how": "slide",
     "dir": [
-     -0.0,
+     0.0,
      -1.0,
-     -0.0
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "seam0_L"
+    ]
    },
    {
-    "what": "shaft_R7",
-    "how": "screw",
+    "what": "belt panel F",
+    "how": "slide",
     "dir": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.0,
+     0.0,
+     1.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "belt_panel_F",
+     "cam_plug_F",
+     "cam_window_F",
+     "camera_F",
+     "camera_screw_F0",
+     "camera_screw_F1",
+     "light_lens_F0",
+     "light_lens_F1",
+     "light_pcb_F0",
+     "light_pcb_F1",
+     "panel_screw_F0_insert",
+     "panel_screw_F1_insert",
+     "panel_screw_F2_insert",
+     "power_button",
+     "speaker_F"
+    ]
    },
    {
-    "what": "shaft_R6",
+    "what": "panel_screw_F2",
     "how": "screw",
     "dir": [
      -0.0,
@@ -3420,17 +9231,17 @@
      -0.0
     ],
     "info": {
-     "d": 5,
+     "d": 4,
      "L": 12,
      "members": [
-      "shaft_R",
-      "drive_R"
+      "plate_R",
+      "belt_panel_F"
      ]
     },
-    "step": "W3 shaft to actuator"
+    "step": "B10 belt panels"
    },
    {
-    "what": "shaft_R5",
+    "what": "panel_screw_F1",
     "how": "screw",
     "dir": [
      -0.0,
@@ -3438,17 +9249,17 @@
      -0.0
     ],
     "info": {
-     "d": 5,
+     "d": 4,
      "L": 12,
      "members": [
-      "shaft_R",
-      "drive_R"
+      "plate_R",
+      "belt_panel_F"
      ]
     },
-    "step": "W3 shaft to actuator"
+    "step": "B10 belt panels"
    },
    {
-    "what": "shaft_R4",
+    "what": "panel_screw_F0",
     "how": "screw",
     "dir": [
      -0.0,
@@ -3456,86 +9267,86 @@
      -0.0
     ],
     "info": {
-     "d": 5,
+     "d": 4,
      "L": 12,
      "members": [
-      "shaft_R",
-      "drive_R"
+      "plate_R",
+      "belt_panel_F"
      ]
     },
-    "step": "W3 shaft to actuator"
+    "step": "B10 belt panels"
    },
    {
-    "what": "shaft_R3",
-    "how": "screw",
+    "what": "seam1_R",
+    "how": "slide",
     "dir": [
-     -0.0,
+     0.0,
      -1.0,
-     -0.0
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "seam1_R"
+    ]
    },
    {
-    "what": "shaft_R2",
-    "how": "screw",
+    "what": "seam0_R",
+    "how": "slide",
     "dir": [
-     -0.0,
+     0.0,
      -1.0,
-     -0.0
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "seam0_R"
+    ]
    },
    {
-    "what": "shaft_R1",
-    "how": "screw",
+    "what": "seam4_R",
+    "how": "slide",
     "dir": [
-     -0.0,
+     0.0,
      -1.0,
-     -0.0
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "seam4_R"
+    ]
    },
    {
-    "what": "shaft_R0",
-    "how": "screw",
+    "what": "seam3_R",
+    "how": "slide",
     "dir": [
-     -0.0,
+     0.0,
      -1.0,
-     -0.0
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
+    "parts": [
+     "seam3_R"
+    ]
+   },
+   {
+    "what": "seam2_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "seam2_R"
+    ]
+   },
+   {
+    "what": "seam5_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "seam5_R"
+    ]
    },
    {
     "what": "hemisphere R",
@@ -3881,347 +9692,117 @@
     "step": "W2 disc to hub"
    },
    {
-    "what": "hemisphere L",
+    "what": "front drawer",
     "how": "slide",
     "dir": [
-     0.0,
      1.0,
+     0.0,
      0.0
     ],
     "parts": [
-     "cap_L0_insert",
-     "cap_L1_insert",
-     "cap_L2_insert",
-     "cap_L3_insert",
-     "cap_L4_insert",
-     "crown_pad0_L",
-     "crown_pad1_L",
-     "crown_pad2_L",
-     "crown_pad3_L",
-     "crown_pad4_L",
-     "crown_pad5_L",
-     "crown_pad6_L",
-     "crown_pad7_L",
-     "crown_pad8_L",
-     "crown_pad9_L",
-     "disc_L",
-     "edge_L00",
-     "edge_L00_insert",
-     "edge_L01",
-     "edge_L01_insert",
-     "edge_L10",
-     "edge_L10_insert",
-     "edge_L11",
-     "edge_L11_insert",
-     "edge_L20",
-     "edge_L20_insert",
-     "edge_L21",
-     "edge_L21_insert",
-     "edge_L30",
-     "edge_L30_insert",
-     "edge_L31",
-     "edge_L31_insert",
-     "edge_L40",
-     "edge_L40_insert",
-     "edge_L41",
-     "edge_L41_insert",
-     "edge_L50",
-     "edge_L50_insert",
-     "edge_L51",
-     "edge_L51_insert",
-     "edge_L60",
-     "edge_L60_insert",
-     "edge_L61",
-     "edge_L61_insert",
-     "edge_L70",
-     "edge_L70_insert",
-     "edge_L71",
-     "edge_L71_insert",
-     "edge_L80",
-     "edge_L80_insert",
-     "edge_L81",
-     "edge_L81_insert",
-     "edge_L90",
-     "edge_L90_insert",
-     "edge_L91",
-     "edge_L91_insert",
-     "edge_ring_L",
-     "rim_L00",
-     "rim_L00_insert",
-     "rim_L01",
-     "rim_L01_insert",
-     "rim_L10",
-     "rim_L10_insert",
-     "rim_L11",
-     "rim_L11_insert",
-     "rim_L20",
-     "rim_L20_insert",
-     "rim_L21",
-     "rim_L21_insert",
-     "rim_L30",
-     "rim_L30_insert",
-     "rim_L31",
-     "rim_L31_insert",
-     "rim_L40",
-     "rim_L40_insert",
-     "rim_L41",
-     "rim_L41_insert",
-     "rim_L50",
-     "rim_L50_insert",
-     "rim_L51",
-     "rim_L51_insert",
-     "rim_L60",
-     "rim_L60_insert",
-     "rim_L61",
-     "rim_L61_insert",
-     "rim_L70",
-     "rim_L70_insert",
-     "rim_L71",
-     "rim_L71_insert",
-     "rim_L80",
-     "rim_L80_insert",
-     "rim_L81",
-     "rim_L81_insert",
-     "rim_L90",
-     "rim_L90_insert",
-     "rim_L91",
-     "rim_L91_insert",
-     "shell0_L",
-     "shell1_L",
-     "shell2_L",
-     "shell3_L",
-     "shell4_L",
-     "shell5_L",
-     "shell6_L",
-     "shell7_L",
-     "shell8_L",
-     "shell9_L",
-     "side_pad0_L",
-     "side_pad1_L",
-     "side_pad2_L",
-     "side_pad3_L",
-     "side_pad4_L",
-     "side_pad5_L",
-     "side_pad6_L",
-     "side_pad7_L",
-     "side_pad8_L",
-     "side_pad9_L",
-     "star_L",
-     "web0_L",
-     "web1_L",
-     "web2_L",
-     "web3_L",
-     "web4_L",
-     "web5_L",
-     "web6_L",
-     "web7_L",
-     "web8_L",
-     "web9_L"
+     "drawer_F",
+     "drawer_face_F",
+     "face_screw_F0",
+     "face_screw_F0_insert",
+     "face_screw_F1",
+     "face_screw_F1_insert",
+     "face_screw_F2",
+     "face_screw_F2_insert",
+     "face_screw_F3",
+     "face_screw_F3_insert",
+     "latch_F",
+     "latch_cam_F",
+     "latch_nut_F"
     ]
    },
    {
-    "what": "hub_L5",
-    "how": "screw",
+    "what": "bay_lid",
+    "how": "slide",
     "dir": [
-     -0.0,
-     1.0,
-     -0.0
+     0.0,
+     0.0,
+     1.0
     ],
-    "info": {
-     "d": 5,
-     "L": 14,
-     "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
-     ]
-    },
-    "step": "W4 shaft to hub"
+    "parts": [
+     "bay_lid"
+    ]
    },
    {
-    "what": "hub_L4",
-    "how": "screw",
+    "what": "console",
+    "how": "slide",
     "dir": [
-     -0.0,
-     1.0,
-     -0.0
+     0.541,
+     0.0,
+     0.841
     ],
-    "info": {
-     "d": 5,
-     "L": 14,
-     "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
-     ]
-    },
-    "step": "W4 shaft to hub"
+    "parts": [
+     "console_lid",
+     "estop",
+     "estop_nut",
+     "out_eth",
+     "out_power",
+     "usb_port"
+    ]
    },
    {
-    "what": "hub_L3",
+    "what": "console_screw1",
     "how": "screw",
     "dir": [
-     -0.0,
-     1.0,
-     -0.0
+     0.776,
+     0.0,
+     0.631
     ],
     "info": {
-     "d": 5,
-     "L": 14,
+     "d": 3,
+     "L": 8,
      "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
+      "console_lid",
+      "bay_F"
      ]
     },
-    "step": "W4 shaft to hub"
+    "step": "B8 mast and bays"
    },
    {
-    "what": "hub_L2",
+    "what": "console_screw0",
     "how": "screw",
     "dir": [
-     -0.0,
-     1.0,
-     -0.0
+     0.776,
+     0.0,
+     0.631
     ],
     "info": {
-     "d": 5,
-     "L": 14,
+     "d": 3,
+     "L": 8,
      "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
+      "console_lid",
+      "bay_F"
      ]
     },
-    "step": "W4 shaft to hub"
+    "step": "B8 mast and bays"
    },
    {
-    "what": "hub_L1",
-    "how": "screw",
+    "what": "rear drawer",
+    "how": "slide",
     "dir": [
-     -0.0,
-     1.0,
-     -0.0
+     -1.0,
+     0.0,
+     0.0
     ],
-    "info": {
-     "d": 5,
-     "L": 14,
-     "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
-     ]
-    },
-    "step": "W4 shaft to hub"
-   },
-   {
-    "what": "hub_L0",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 14,
-     "members": [
-      "star_L",
-      "shaft_L",
-      "hub_L"
-     ]
-    },
-    "step": "W4 shaft to hub"
-   },
-   {
-    "what": "disc_L4",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "disc_L",
-      "hub_L"
-     ]
-    },
-    "step": "W2 disc to hub"
-   },
-   {
-    "what": "disc_L3",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "disc_L",
-      "hub_L"
-     ]
-    },
-    "step": "W2 disc to hub"
-   },
-   {
-    "what": "disc_L2",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "disc_L",
-      "hub_L"
-     ]
-    },
-    "step": "W2 disc to hub"
-   },
-   {
-    "what": "disc_L1",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "disc_L",
-      "hub_L"
-     ]
-    },
-    "step": "W2 disc to hub"
-   },
-   {
-    "what": "disc_L0",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "disc_L",
-      "hub_L"
-     ]
-    },
-    "step": "W2 disc to hub"
+    "parts": [
+     "drawer_R",
+     "drawer_face_R",
+     "face_screw_R0",
+     "face_screw_R0_insert",
+     "face_screw_R1",
+     "face_screw_R1_insert",
+     "face_screw_R2",
+     "face_screw_R2_insert",
+     "face_screw_R3",
+     "face_screw_R3_insert",
+     "latch_R",
+     "latch_cam_R",
+     "latch_nut_R"
+    ]
    },
    {
     "what": "plug_L",
