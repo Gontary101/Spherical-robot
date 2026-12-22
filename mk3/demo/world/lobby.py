@@ -3,6 +3,7 @@ import math
 import os
 
 import bpy
+import mathutils
 import numpy as np
 
 import bl
@@ -20,7 +21,7 @@ def _terrazzo(m):
     """Ground and polished, dulled where everybody walks (door, desk, lift), black strokes of rubber heels, a cleaner's cloth marks."""
     n = Nodes(m)
     f = bl.tex_files("acg/Terrazzo005_2K")
-    v = n.uv(0.55)
+    v = n.uv(0.34)
     c = n.hsv(n.img(f["color"], v), s=0.6, v=n.ramp(n.noise(0.8, detail=4), 0.3, 0.7, 0.60, 0.70))
     c = n.mix(c, (0.40, 0.385, 0.36), 0.35)
     c = n.mix(c, (1.0, 0.94, 0.84), 1.0, "MULTIPLY")
@@ -89,6 +90,8 @@ def _scuffed(n, k, vec):
     low = n.math("MULTIPLY", n.ramp(h, 1.15, 0.75), n.ramp(h, 0.10, 0.25))
     q = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", run, 3.2), 1: n.math("MULTIPLY", h, 55.0)}).outputs[0]
     stroke = n.math("MULTIPLY", n.ramp(n.noise(1.0, q, 2), 0.67, 0.72), n.ramp(n.noise(0.9, detail=3), 0.46, 0.60))
+    k["color"] = n.mix(k["color"], (0.640, 0.615, 0.560), 0.80)                                          # two coats of paint over the plaster
+    k["normal"] = n.bump(n.noise(230, detail=3, rough=0.6), 0.0007, 0.5, k["normal"])
     soil = n.math("MULTIPLY", n.ramp(n.noise(1.4, detail=6, rough=0.65), 0.45, 0.75), n.ramp(h, 1.7, 0.2, 0.10, 0.50))
     c = n.mix(k["color"], n.mix(k["color"], (0.62, 0.56, 0.47), 1.0, "MULTIPLY"), soil)
     k["color"] = n.mix(c, (0.16, 0.15, 0.14), n.math("MULTIPLY", n.math("MULTIPLY", stroke, low), 0.55))
@@ -96,7 +99,7 @@ def _scuffed(n, k, vec):
 
 MATS["terrazzo"] = _terrazzo
 MATS["mat_rib"] = _matting
-pbr("lobby_wall", "acg/PaintedPlaster017_2K", 2.6, val=1.18, sat=0.3, macro=0.03, nstr=0.5, tone=(1.0, 0.965, 0.90), extra=_scuffed)
+pbr("lobby_wall", "acg/PaintedPlaster017_2K", 2.6, val=1.18, sat=0.3, macro=0.03, nstr=0.10, tone=(1.0, 0.965, 0.90), extra=_scuffed)
 plain("ceiling", (0.78, 0.77, 0.74), 0.9, noise=0.02, scale=3)
 def _kicked(n, k, vec):
     """Front of the desk: shoe polish and dents below knee height, darker where hands pull the doors."""
@@ -167,9 +170,9 @@ def _tube_light(color, power):
 
 
 WARM = ((1.0, 0.80, 0.58), (1.0, 0.80, 0.58), (1.0, 0.88, 0.73))                                          # the last row was fitted with new tubes
-LIGHT = 120.0                                                 # W per row
+LIGHT = (13.0, 21.0, 30.0)                                    # W per row: a sensor dims those near the glass; the day outside gives 9 W/m2
 for _i, _c in enumerate(WARM):
-    MATS[f"panel_light{_i}"] = _tube_light(_c, LIGHT / (math.pi * 0.13 * 4.5))
+    MATS[f"panel_light{_i}"] = _tube_light(_c, LIGHT[_i] / (math.pi * 0.13 * 4.5))
 bl.glow("led", (1.0, 0.45, 0.12), 6.0)
 
 
@@ -191,7 +194,23 @@ MATS["book"], MATS["pages"] = _book, _pages
 
 
 plain("cork", (0.36, 0.22, 0.12), 0.95, noise=0.20, scale=120, bump=0.0008, bscale=260)
-plain("tote", (0.50, 0.44, 0.34), 0.95, noise=0.10, scale=10, bump=0.0012, bscale=520)
+
+
+def _cotton(m):
+    """Raw cotton, plain weave, handled for years: grey at the straps and along the bottom."""
+    n = Nodes(m)
+    p, u = n.objpos(), n.new("ShaderNodeSeparateXYZ", {0: n.uv(1.0)})
+    w = n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", u.outputs[0], 2 * math.pi / 0.0011)), n.math("SINE", n.math("MULTIPLY", u.outputs[1], 2 * math.pi / 0.0011)))
+    fleck = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.uv(1.0), "Scale": (900, 60, 1)}).outputs[0], 3)
+    c = n.hsv((0.47, 0.405, 0.30, 1.0), v=n.math("ADD", n.ramp(fleck, 0.3, 0.7, 0.86, 1.10), n.math("MULTIPLY", w, 0.04)))
+    z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
+    soil = n.math("MULTIPLY", n.ramp(n.noise(12, p, 6, 0.65), 0.35, 0.70), n.math("MAXIMUM", n.ramp(z, 0.09, 0.0), n.ramp(z, 0.33, 0.42)))
+    c = n.mix(c, (0.20, 0.165, 0.12), n.math("MULTIPLY", soil, 0.65))
+    a = n.bsdf(c, 0.95, 0.0, n.bump(n.math("ADD", w, n.math("MULTIPLY", fleck, 0.8)), 0.0003, 0.6), link=False, Specular_IOR_Level=0.15, Sheen_Weight=0.1)
+    n.surface(n.new("ShaderNodeMixShader", {0: 0.12, 1: a, 2: n.new("ShaderNodeBsdfTranslucent", {0: c})}))
+
+
+MATS["tote"] = _cotton
 plain("mug", (0.055, 0.085, 0.12), 0.25, noise=0.05, scale=20, Coat_Weight=0.5)
 plain("coffee", (0.030, 0.013, 0.006), 0.08)
 plain("note_yellow", (0.78, 0.62, 0.13), 0.8)
@@ -217,6 +236,20 @@ def _leaf_dry(m):
 
 
 MATS["leaf_dry"] = _leaf_dry
+plain("twig", (0.115, 0.080, 0.052), 0.8, noise=0.1, scale=120)
+plain("leaf_grey", (0.150, 0.165, 0.115), 0.62, noise=0.12, scale=60, tintk=0.28)
+
+
+def _apple(m):
+    n = Nodes(m)
+    p = n.objpos()
+    q = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (150.0, 150.0, 14.0)}).outputs[0], 4)
+    s = n.ramp(n.math("ADD", n.noise(16, p, 2), n.math("MULTIPLY", q, 0.35)), 0.50, 0.80)
+    c = n.mix((0.36, 0.30, 0.055), n.mix((0.30, 0.022, 0.018), (0.36, 0.075, 0.030), q), s)
+    n.bsdf(c, 0.28, 0.0, n.bump(n.noise(300, p, 2), 0.0002, 0.3), Subsurface_Weight=0.12, Subsurface_Radius=(0.006, 0.002, 0.001), Subsurface_Scale=0.5)
+
+
+MATS["apple"] = _apple
 bl.glow("exit_green", (0.02, 0.55, 0.16), 2.2)
 bl.glow("exit_white", (0.9, 1.0, 0.92), 3.0)
 
@@ -266,7 +299,7 @@ def shelve(b, S, a, c, z, room, depth, r):
     fit = [i for i, q in enumerate(_BOOKS) if q[5] < room - 0.006]
     ax, up, out = S.u, np.array([0, 0, 1.0]), S.n
     size = r.choice([0.19, 0.21, 0.23, 0.25])                  # neighbours are of a kind
-    fit = sorted(fit, key=lambda i: abs(_BOOKS[i][5] - size) + 0.03 * r.random())[:70]
+    fit = sorted(fit, key=lambda i: abs(_BOOKS[i][5] - size) + 0.085 * r.random())[:110]
     stop = r.random() < 0.30                                  # a book end of bent sheet instead of a leaning book
     k, end = a + 0.003, a + (c - a) * float(np.clip(r.normal(0.80, 0.18), 0.30, 1.0))
     front = depth - 0.030
@@ -447,7 +480,13 @@ def build(coll):
     lo = v.min(0)
     foot = v[v[:, 2] < lo[2] + 0.02].mean(0)
     bl.move(o.data, bl.EYE, (-foot[0], -foot[1], -lo[2]))
-    put(coll, "desk_lamp", o.data, 24.98, -2.75, zt + 0.02, 2.6, T)
+    o = put(coll, "desk_lamp", o.data, 24.98, -2.75, zt + 0.02, 2.6, T)
+    a = bpy.data.lights.new("desk_bulb", "SPOT")              # it is on: warm light on the papers
+    a.energy, a.color, a.shadow_soft_size, a.spot_size, a.spot_blend = 9.0, (1.0, 0.66, 0.36), 0.022, math.radians(105), 0.35
+    a = bpy.data.objects.new("desk_bulb", a)
+    a.location, a.visible_camera = (24.90, -2.88, 2.80), False
+    a.rotation_euler = mathutils.Vector((0.10, -0.55, 1.0)).to_track_quat("Z", "Y").to_euler()
+    coll.objects.link(a)
     q = bl.gltf("ceramic_vase_01")
     put(coll, "desk_vase", next(iter(q.values())).data, 24.92, -0.86, zt + 0.02, 0.0, T)
     b = MB(407)                                              # leaflets
@@ -487,6 +526,9 @@ def build(coll):
     N.b = b
     poster(N, 1.25, z + 1.15, 0.60, "poster_a")
     poster(N, 2.05, z + 1.15, 0.60, "poster_b")
+    S.b = b
+    poster(S, 25.24 - x0, z + 1.02, 0.66, "concert")
+    S.b = None
     b.obj("posters", coll)
     for i, (x, az, el) in enumerate(((23.45, -60, 2), (24.35, 100, 3))):
         photo(f"photo_{i}", az, el, 58)
@@ -509,7 +551,7 @@ def build(coll):
         b.quad(q, f"panel_light{i}", [(p[0] - x + 0.065, p[1]) for p in q], uvoff=False)
         b.obj(f"ceiling_light{i}", coll)
         a = bpy.data.lights.new(f"lobby_light{i}", "AREA")
-        a.shape, a.size, a.size_y, a.energy, a.color = "RECTANGLE", 0.35, 4.6, LIGHT, WARM[i]
+        a.shape, a.size, a.size_y, a.energy, a.color = "RECTANGLE", 0.13, 4.5, LIGHT[i], WARM[i]
         o = bpy.data.objects.new(f"lobby_light{i}", a)
         o.location = (x, -1.2, z + h - 0.06)
         o.visible_camera = False
@@ -608,6 +650,36 @@ def desk_more(coll, zt, T):
         b.box((0.022, y, 0.036), (0.020, 0.0025, 0.026), "black_plastic", r=0.002)
     b.box((-0.066, 0, 0.034), (0.004, 0.017, 0.012), "steel", r=0.0012)
     put(coll, "desk_tape", b.mesh("unit_tape"), 25.13, -2.62, zt + 0.02, 1.35, T)
+    b = MB(470)                                               # dried branches in the vase, leaning on its neck
+    o = bpy.data.objects["desk_vase"]
+    v = tree_of([o])
+    mid = np.array([24.92, -0.8647, 2.440])
+    neck = lambda a: v.ray_cast(mathutils.Vector(mid), mathutils.Vector((math.cos(a), math.sin(a), 0)), 0.2)[3] or 0.03         # noqa: E731
+    for i in range(9):
+        a, t = 0.7 * i + float(r.uniform(-0.3, 0.3)), float(r.uniform(0.16, 0.42))
+        d = np.array([math.cos(a) * t, math.sin(a) * t, 1.0])
+        ln = float(r.uniform(0.26, 0.52))
+        s = np.linspace(0, 1, 12)
+        g = np.array([math.cos(a), math.sin(a), 0]) * (neck(a) - 0.0019)
+        P = mid + g + (s[:, None] * d + (s ** 2)[:, None] * d * (0.45, 0.45, -0.20)) * ln
+        b.tube(np.vstack([[P[0] - g * 0.25 - (0, 0, 0.06)], P]), 0.0016, "twig", 5)
+        for q in range(3, 26):
+            c = P[0] + (P[-1] - P[0]) * 0 + np.array([np.interp(0.30 + 0.70 * q / 25, s, P[:, k]) for k in range(3)])
+            w = float(r.uniform(0, 6.28))
+            e = bl.unit(np.array([math.cos(w), math.sin(w), float(r.uniform(-0.1, 0.8))]))
+            u = bl.unit(np.cross(e, r.normal(0, 1, 3)))
+            l_ = float(r.uniform(0.020, 0.034)) * (1.1 - 0.4 * q / 25)
+            x, y = np.meshgrid(np.linspace(0, 1, 6), np.linspace(-1, 1, 3), indexing="ij")
+            wd = 0.42 * l_ * np.sin(math.pi * np.clip(x, 0.03, 1.0) ** 0.75) ** 0.7
+            b.sheet(c + 0.003 * e + (x * l_)[..., None] * e + (y * wd)[..., None] * u + (0.18 * l_ * (x ** 2 + 0.6 * np.abs(y)))[..., None] * np.cross(e, u), "leaf_grey", np.stack([x, y], -1), tint=float(r.uniform(-1, 1)))
+    b.obj("prop_twigs", coll)
+    b = MB(471)                                               # an apple for later
+    t = np.linspace(0.04, math.pi - 0.05, 22)
+    R = 0.036 * (1 + 0.05 * np.cos(t)) * np.sin(t) ** 0.88
+    Z = 0.031 * (np.cos(math.pi - t) + 1) - 0.010 * np.exp(-((t - math.pi) / 0.42) ** 2) - 0.0
+    b.rev([(0.0001, float(Z[0]) + 0.004)] + [(float(x), float(y)) for x, y in zip(R, Z)], "apple", 36, crease=80)
+    b.tube([(0, 0, float(Z[-1]) - 0.002), (0.002, 0.001, float(Z[-1]) + 0.008), (0.005, 0.002, float(Z[-1]) + 0.016)], 0.0012, "twig", 6)
+    put(coll, "desk_apple", b.mesh("unit_apple"), 25.17, -0.80, zt + 0.02, 0.6, T)
     b = MB(468)                                               # what is stuck on the desk: note, returned leaflets, a pen
     props.sheet(b, (0.0, 0.0, 0.0007), (0, -1.0, 0), (1.0, 0, 0), 0.076, "note_b", "print", curl=0.004, n=(4, 5))
     put(coll, "desk_note", b.mesh("unit_note"), 24.66, -0.72, zt + 0.02, -0.25, T)
@@ -626,8 +698,8 @@ def wall_more(coll, W, N, S, E, z, h):
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
     b = MB(481)
-    if props.cloth(b, "coat", "wool_coat", bl.rz(math.pi), (xs - 0.003, -0.42, z + 1.7515)):
-        b.obj("prop_coat", coll)
+    props.coat(b, (xs - 0.001, -0.42, z + 1.735), "wool_coat")
+    b.obj("prop_coat", coll)
     b = MB(482)
     props.scarf(b, (xs - 0.001, -0.98, z + 1.72), "wool_scarf")
     b.obj("prop_scarf", coll)
@@ -672,8 +744,8 @@ def wall_more(coll, W, N, S, E, z, h):
     b.rev([(0.105, 0.0065), (0.105, 0.478), (0.1075, 0.482), (0.1075, 0.487), (0.1035, 0.487), (0.1035, 0.0065)], "steel_paint", 40, c=(X, Y, z))
     b.obj("prop_stand", coll)
     b = MB(486)
-    umbrella(b, np.array([X - 0.046, Y - 0.050, z + 0.024]), np.array([X + 0.042, Y + 0.046, z + 0.487]), 0.90, "umbrella_black", True)
-    umbrella(b, np.array([X + 0.052, Y - 0.040, z + 0.024]), np.array([X - 0.046, Y - 0.040, z + 0.487]), 0.84, "umbrella_red", False)
+    umbrella(b, np.array([X - 0.046, Y - 0.050, z + 0.0102]), np.array([X + 0.042, Y + 0.046, z + 0.487]), 0.90, "umbrella_black", True)
+    umbrella(b, np.array([X + 0.052, Y - 0.040, z + 0.0102]), np.array([X - 0.046, Y - 0.040, z + 0.487]), 0.84, "umbrella_red", False)
     b.obj("prop_umbrellas", coll)
     b = MB(487)                                               # leaves the plants have dropped
     r = np.random.default_rng(91)
@@ -752,11 +824,6 @@ def low_table(coll):
             u0, u1, v0, v1, _ = props.art("paper")
             b.sheet(G, "print", np.stack([u0 + x * (u1 - u0), v0 + y * (v1 - v0)], -1), uvoff=False)
     put(coll, "coffeetable0_paper", b.mesh("unit_newspaper"), 22.20, -3.93, z, 1.72, T)
-    b = MB(439)
-    o = bpy.data.objects["armchair1"]
-    if props.cloth(b, "throw", "wool_throw"):
-        t = b.obj("prop_throw", coll, o.location)
-        t.rotation_quaternion = o.rotation_quaternion
 
 
 def clutter(coll, zt, T):
@@ -786,19 +853,44 @@ def clutter(coll, zt, T):
     b.box((0.05, 0.02, 0.0215 - 0.0035), (0.038, 0.038, 0.0012), "note_yellow", r=0, R=bl.rz(0.2))
     put(coll, "desk_forms", b.mesh("unit_forms"), 25.08, -2.35, zt + 0.02, 0.12, T)
     pile(coll, "desk_books0", 24.86, -2.44, zt, 1.75, 4, 31, T)
-    b = MB(440)                                               # cloth bag, half full, against the front of the desk
-    U, V = np.meshgrid(np.linspace(-1, 1, 25), np.linspace(0, 1, 21), indexing="ij")
-    f = r.uniform(0, 6.28, 6)
-    fold = 0.006 * np.sin(U * 7 + f[0] + 3 * V) + 0.005 * np.sin(U * 13 + f[1] - 5 * V) * V + 0.004 * np.sin(V * 16 + f[2] + 2 * U) * (1 - V)
-    body = (1 - np.abs(U) ** 2.8) ** 0.5 * (0.085 * np.sin(np.clip(V * 1.05 + 0.16, 0, 1) * math.pi) ** 0.55 * (1 - 0.72 * V ** 2.2))
-    lean = 0.070 * V ** 1.4
-    half = 0.17 + 0.012 * np.sin(V * 5 + f[3])
-    H = 0.36 * V - 0.030 * V * np.abs(np.sin(U * 2.2 + f[4])) * (V > 0.5)
+    b = MB(440)                                               # cloth bag of the library, half full, against the front of the desk
+    U, V = np.meshgrid(np.linspace(-1, 1, 81), np.linspace(0, 1, 71), indexing="ij")
+    f = r.uniform(0, 6.28, 40)
+
+    def crease(u, v, sd):                                     # soft folds and sharp ones that run from the handles and the bottom corners
+        z = 0.004 * np.sin(u * 7 + f[0] + 3 * v + sd) + 0.003 * np.sin(v * 12 + f[2] + 3 * u + sd)
+        for i in range(11):
+            t = f[5 + i] + sd
+            x = (u * math.cos(t) + 1.6 * v * math.sin(t)) * (2.0 + (i % 4) * 1.1) + f[16 + i] + 0.7 * np.sin(2.1 * u * v + i)
+            z = z + (0.0042 / (1 + 0.25 * i)) * (1 - 2 * np.abs((x % 1.0) - 0.5) * 2) ** 3
+        for a in (-0.45, 0.45):                               # pulled up at the handles
+            z = z - 0.010 * np.exp(-((u - a) / 0.10) ** 2) * v ** 3
+        return z
+    body = (1 - np.abs(U) ** 2.6) ** 0.5 * (0.088 * np.sin(np.clip(V * 1.05 + 0.16, 0, 1) * math.pi) ** 0.55 * (1 - 0.74 * V ** 2.0))
+    lean = 0.075 * V ** 1.4
+    half = 0.175 + 0.010 * np.sin(V * 5 + f[3]) - 0.012 * V
+    H = 0.375 * V - 0.040 * V ** 3 * np.abs(np.sin(U * 2.4 + f[4]))
+    edge = (1 - np.abs(U) ** 8)
+    front = None
     for s in (-1, 1):
-        b.sheet(np.stack([s * (body + fold * (np.abs(U) < 0.98)) - 0.0 + lean, U * half, H + 0.001], -1), "tote", np.stack([U * 0.2, V * 0.36 + s], -1), flip=s < 0)
-    for s in (-1, 1):
-        a = np.linspace(0, math.pi, 15)
-        b.tube(np.stack([lean[0, -1] + s * (0.012 + 0.030 * np.sin(a)), 0.075 * np.cos(a) + 0.01 * s, 0.350 + 0.055 * np.sin(a) * (1.0 if s > 0 else 0.45)], 1), 0.0042, "tote", 6)
+        G = np.stack([s * (body + crease(U, V, s) * edge) + lean, U * half, np.maximum(H + 0.001 + 0.004 * crease(V, U, s) / 0.004 * 0.3 * V, 0.001)], -1)
+        b.sheet(G, "tote", np.stack([U * 0.2, V * 0.36 + s], -1), flip=s < 0)
+        q = G[:, -8:].copy()                                  # hem
+        q[..., 0] += s * 0.0016
+        b.sheet(q, "tote", np.stack([U[:, -8:] * 0.2 + 0.4, V[:, -8:] * 0.36], -1), flip=s < 0)
+        front = G if s < 0 else front
+    i0, i1, j0, j1 = 17, 64, 17, 55                           # print
+    G = front[i0:i1, j0:j1] - (0.0009, 0, 0)
+    u0, u1, v0, v1, _ = props.art("bag")
+    i, j = np.meshgrid(np.linspace(1, 0, i1 - i0), np.linspace(0, 1, j1 - j0), indexing="ij")
+    b.sheet(G, "print_worn", np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), flip=True, uvoff=False)
+    for s in (-1, 1):                                         # flat straps
+        a = np.linspace(0, math.pi, 25)
+        k = 1.0 if s > 0 else 0.35
+        C = np.stack([lean[0, -1] + s * 0.010 + (0.012 - 0.050 * (1 - k)) * np.sin(a) * -s, 0.075 * np.cos(a) + 0.012 * s, 0.335 + 0.120 * np.sin(a) ** 0.8 * k], 1)
+        e = np.stack([np.zeros(25), np.cos(a), np.sin(a) * k + 0.02], 1)
+        e = e / np.linalg.norm(e, axis=1, keepdims=True)
+        b.sheet(np.stack([C - e * 0.012, C + (0.002 * s, 0, 0), C + e * 0.012], 1), "tote")
     lob = tree_of([bpy.data.objects["lobby_floor"]])
     put(coll, "desk_bag", b.mesh("unit_bag"), 24.44, -0.98, L.Z2 + 0.02, 0.04, lob)
 

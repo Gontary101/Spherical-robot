@@ -427,6 +427,32 @@ def pieces():
     s.text(35, 27, "GRÖSSE 5   410–450 g", 4.6, "SemiBold", (24, 40, 74, 255), "mt")
     s.text(35, 34, "0,6–0,8 bar   handgenäht", 4.6, "Medium", (24, 40, 74, 255), "mt")
     P["ball"] = s.done(grain=0.0)
+    s = Sheet(150, 235, 2.2, (0, 0, 0, 0), 91)                # floor sign: own drawing of somebody who slips
+    k = (24, 23, 22, 255)
+    s.text(75, 4, "ACHTUNG", 26, "Bold", k, "mt", fit=140)
+    T = np.array([(75, 42), (141, 156), (9, 156)], float)
+    s.poly(T.tolist(), k)
+    m = T.mean(0)
+    s.poly((m + (T - m) * 0.80).tolist(), (0, 0, 0, 0))
+    s.disc(92, 88, 7.0, k)
+    for q, w in (((84, 97), (70, 116)), 11), (((82, 100), (99, 108), (108, 99)), 5), (((82, 99), (64, 98), (56, 106)), 5), (((70, 116), (88, 126), (104, 119)), 6.5), (((70, 116), (76, 134), (64, 144)), 6.5):
+        s.line(q, k, w)
+        for x, y in q:
+            s.disc(x, y, w / 2, k)
+    s.line([(36, 148), (112, 148)], k, 2.4)
+    s.text(75, 170, "Rutschgefahr", 23, "Bold", k, "mt", fit=142)
+    s.text(75, 204, "Boden ist nass", 15, "Medium", k, "mt")
+    P["wet"] = s.done(grain=0.0)
+    s = Sheet(150, 160, 1.8, (0, 0, 0, 0), 92)                # print on the library's cloth bag
+    k = (30, 66, 62, 255)
+    for q in (-1, 1):
+        s.poly([(75, 34), (75 + q * 50, 22), (75 + q * 50, 78), (75, 90)], k)
+        for i in range(4):
+            s.line([(75 + q * 8, 45 + 10 * i), (75 + q * 42, 37 + 10 * i)], (0, 0, 0, 0), 2.2)
+    s.line([(75, 32), (75, 92)], (0, 0, 0, 0), 2.6)
+    s.text(75, 100, "Stadtbibliothek", 17, "SemiBold", k, "mt", fit=140)
+    s.text(75, 124, "am Markt", 17, "SemiBold", k, "mt")
+    P["bag"] = s.done(grain=0.0)
     return P
 
 

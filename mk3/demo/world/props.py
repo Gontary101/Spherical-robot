@@ -1,7 +1,7 @@
 """Things with a history: printed matter, cloth, parcels with labels, cabinets, bins, the football, and the materials that show their use.
 
 Meshes for units.py (outside dimensions as in shapes.json, +-1 mm): UNITS. Single things: build(coll). Printed matter comes from
-props_art.py, cloth from cloth.py; both are made once and read here."""
+props_art.py, made once and read here."""
 import json
 import math
 import os
@@ -18,7 +18,7 @@ from bl import MATS, MB, Nodes, plain, rx, ry, rz, unit
 
 UP = np.array([0, 0, 1.0])
 DER = os.path.join(bl.ASSETS, "derived")
-_ART, _CLOTH = {}, {}
+_ART = {}
 
 
 # ------------------------------------------------------------------ printed matter
@@ -49,6 +49,7 @@ def _print(rough, coat=0.0, cut=False, wear=0.0, porous=None):
 MATS["print"] = _print(0.62)
 MATS["print_gloss"] = _print(0.30, 0.35)
 MATS["print_cut"] = _print(0.55, cut=True)
+MATS["print_worn"] = _print(0.45, cut=True, wear=0.35)
 MATS["print_out"] = _print(0.50, cut=True, wear=0.75, porous=0.6)
 
 
@@ -67,19 +68,62 @@ def sheet(b, o, ax, up, w, name, mat="print", curl=0.0, foot=0.0, wave=0.0, n=(5
 
 
 # ------------------------------------------------------------------ cloth
-def cloth(b, name, mat, R=bl.EYE, c=(0, 0, 0)):
-    """Adds a piece of cloth.npz; False if it has not been made yet (cloth.py)."""
-    p = os.path.join(bl.HERE, "cloth.npz")
-    if not _CLOTH and os.path.exists(p):
-        with np.load(p) as f:
-            _CLOTH.update({k: f[k] for k in f})
-    if name + "|v" not in _CLOTH:
-        print("cloth missing:", name)
-        return False
-    v, f = _CLOTH[name + "|v"].astype(float), _CLOTH[name + "|f"]
-    tri = f[:, 2] == f[:, 3]
-    b.raw(v @ np.asarray(R).T + np.asarray(c, float), [f[~tri], f[tri][:, :3]], mat, v[:, [1, 2]], uvoff=False)
-    return True
+def coat(b, c, mat, length=1.02, seed=9):
+    """Coat hung by its loop on a peg (c: top of the peg at the wall, wall: plane through c, the room in -x). It falls together: steep shoulders,
+    folds that start at the collar and open downwards, one front edge over the other, sleeves before the sides."""
+    r = np.random.default_rng(seed)
+    c = np.asarray(c, float)
+    n, m = 84, 97
+    a = np.linspace(0, 2 * math.pi, m)                        # 0: right side, pi/2: front (room), 3/2 pi: wall
+    f = r.uniform(0, 6.28, 12)
+    ph = [f[i] + (0.6 + 0.2 * i) * np.sin(a + f[6 + i]) for i in range(4)]
+    G = np.zeros((n, m, 3))
+    for i, t in enumerate(np.linspace(0, 1, n)):
+        z = 0.030 - length * t
+        w = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.050, 0.056, 0.105, 0.178, 0.186, 0.212))
+        d = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.034, 0.036, 0.046, 0.058, 0.060, 0.070))
+        k = np.interp(t, (0, 0.08, 0.3, 1.0), (0.0, 0.05, 0.16, 0.30))
+        fold = 1 + k * (0.55 * np.cos(5 * a + ph[0]) + 0.40 * np.cos(9 * a + ph[1] + 0.8 * t) + 0.22 * np.cos(14 * a + ph[2] - 1.1 * t))
+        x = d * np.sin(a) * fold + 0.020 * np.cos(3 * a + 5 * t) * k
+        y = w * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.85 * (1 + 0.10 * k * np.cos(7 * a + ph[3]))
+        lap = np.exp(-((a - 1.42) / 0.05) ** 2) * (t > 0.10) - 0.8 * np.exp(-((a - 1.56) / 0.05) ** 2) * (t > 0.10)            # front edge
+        x = x + 0.007 * lap
+        sag = 0.05 * (np.abs(np.cos(a)) ** 2) * math.exp(-((t - 0.13) / 0.08) ** 2)
+        G[i] = np.stack([x, y + 0.010 * math.sin(3 * t + f[4]), np.full(m, z) - sag + 0.006 * np.sin(4 * a + f[5]) * t], 1)
+    G[:, -1] = G[:, 0]
+    G[..., 0] = np.maximum(G[..., 0], -0.046 + 0.0) + 0.052   # against the wall
+    put = lambda P: P * (-1, -1, 1) + c                       # noqa: E731
+    u = np.stack(np.broadcast_arrays((a * 0.19)[None], (np.linspace(0, length, n))[:, None]), -1)
+    b.sheet(put(G), mat, u, flip=True, uvoff=False)
+    b.sheet(put(np.stack([G[-1], G[-1] * (0.86, 0.94, 1) + (0.004, 0, 0.012), G[-1] * (0.6, 0.8, 1) + (0.01, 0, 0.10)], 0)), mat, flip=True)
+    b.sheet(put(np.stack([G[0] * (0.7, 0.75, 1) + (0.015, 0, -0.022), G[0] * (0.92, 0.93, 1) + (0.003, 0, 0.002), G[0]], 0)), mat, flip=True)
+    e = np.linspace(-0.42, math.pi + 0.42, 41)                # collar, turned down
+    C = np.array([[(0.052 + (0.037 + q[0]) * np.sin(t), (0.056 + q[0]) * np.cos(t), q[1] + 0.010 * np.cos(2 * t) - 0.012 * abs(np.cos(t)) ** 3) for t in e] for q in ((0.000, 0.026), (0.004, 0.036), (0.010, 0.030), (0.019, 0.002), (0.026, -0.036), (0.028, -0.052))])
+    b.sheet(put(C), mat, flip=True)
+    j = np.linspace(0, 2 * math.pi, 33)
+    for s in (-1, 1):                                         # sleeves
+        q = np.linspace(0, 1, 60)
+        S = np.zeros((60, 33, 3))
+        for i, t in enumerate(q):
+            w = 0.074 - 0.020 * t
+            d = 0.036 - 0.004 * t
+            br = 0.12 * (0.5 + 0.5 * math.sin(26 * t + 1.7 * math.sin(6 * t + f[7]) + s)) * math.exp(-((t - 0.48) / 0.22) ** 2)
+            fold = 1 + 0.10 * np.cos(3 * j + 6 * t + f[8]) + br * np.cos(2 * j + 9 * t)
+            if t > 0.955:
+                fold = np.full(33, 1.06)
+            g = min(1.0, 0.35 + 6 * t)
+            S[i] = np.stack([0.098 + 0.022 * math.sin(math.pi * min(1, 1.3 * t)) + d * np.sin(j) * fold * g, s * (0.128 + 0.050 * min(1, 3 * t) + 0.012 * math.sin(4 * t + f[9])) + s * w * np.cos(j) * fold * (0.6 + 0.4 * g), np.full(33, -0.085 - 0.60 * t) - 0.03 * np.cos(j) * (1 - t)], 1)
+        S[:, -1] = S[:, 0]
+        b.sheet(put(S), mat, np.stack(np.broadcast_arrays((j * 0.05)[None], (0.6 * q)[:, None]), -1), flip=s > 0)
+        b.sheet(put(np.stack([S[-1], S[-1] * 0.7 + S[-1].mean(0) * 0.3 + (0, 0, 0.05)], 0)), mat, flip=s > 0)
+        b.sheet(put(np.stack([np.tile(S[0].mean(0) + (0, 0, 0.012), (33, 1)), S[0]], 0)), mat, flip=s > 0)
+    for t in (0.20, 0.33, 0.46, 0.59):                        # buttons
+        i, k = int(t * (n - 1)), int(np.argmin(np.abs(a - 1.33)))
+        p = put(G[i, k])
+        b.rev([(0.0115, 0.0), (0.0118, 0.0020), (0.0100, 0.0032), (0.0085, 0.0024), (0.0001, 0.0022)], "horn", 18, c=p - (0.0006, 0, 0), R=ry(-math.pi / 2))
+
+
+plain("horn", (0.050, 0.032, 0.020), 0.32, noise=0.15, scale=90)
 
 
 def scarf(b, c, mat, seed=5):
@@ -98,13 +142,13 @@ def scarf(b, c, mat, seed=5):
         g = 1 if t > 0 else -1
         o = d / (d + 0.16)
         th = math.radians(88 - 74 * o ** 1.2)                 # gathered along the peg, then turning flat to the wall
-        w = 0.026 + 0.062 * o ** 1.5
+        w = 0.018 + 0.070 * o ** 1.5
         k = 2.5 if g > 0 else 3.0
         fold = (0.010 + 0.007 * o) * np.sin(math.pi * k * j + f[0 if g > 0 else 1] + 0.9 * o) + 0.004 * np.sin(math.pi * 5.3 * j + f[2] + 4 * d)
         fold = fold * min(1.0, d / 0.05) + (0.0025 * np.sin(math.pi * 6 * j + f[3])) * (1 - min(1.0, d / 0.05))
         y0 = g * (R * abs(math.sin(a)) + 0.020 * o + 0.030 * o ** 2) + 0.010 * math.sin(7 * d + f[4]) * o
         z = R * math.cos(a) + 0.001 - d - 0.010 * (1 - o) * 0
-        x = 0.039 - 0.008 * o + w * j * math.sin(th) - fold * math.cos(th) * 0.9
+        x = 0.033 - 0.002 * o + w * j * math.sin(th) - fold * math.cos(th) * 0.9
         y = y0 + g * fold * math.sin(th) + w * j * math.cos(th) * g
         if abs(t) < R * 2.2:
             z = z + 0.002 * np.cos(math.pi * 3 * j)
@@ -188,7 +232,6 @@ def _wool(col, fuzz=0.35, scale=900, stripe=None):
 
 MATS["wool_coat"] = _wool((0.046, 0.050, 0.040))
 MATS["wool_scarf"] = _wool((0.42, 0.20, 0.045), 0.5, 700, (0.10, 0.045, 0.030))
-MATS["wool_throw"] = _wool((0.080, 0.062, 0.050), 0.3)
 MATS["fleece"] = _wool((0.24, 0.045, 0.035), 0.6, 1100)
 MATS["cushion"] = _wool((0.36, 0.33, 0.27), 0.2, 1300)
 
@@ -557,8 +600,12 @@ def stick(o, items, mat="print_out"):
         P = ax * a + UP * z + ((i - 0.5) * w)[..., None] * u + ((j - 0.5) * h)[..., None] * k + n * 1.0
         d = [T.ray_cast(mathutils.Vector(q), mathutils.Vector(-n), 2.0)[3] for q in P.reshape(-1, 3)]
         d = np.array([q if q is not None else 9.0 for q in d])
-        d = np.median(d[d < 9]) if (d < 9).any() else 0.8
-        P = P - n * (d - 0.0009)
+        k_ = d < 9                                            # plane through what lies below, without its rivets and slots
+        A = np.c_[i.ravel(), j.ravel(), np.ones(d.size)]
+        for _ in range(4):
+            q = A @ np.linalg.lstsq(A[k_], d[k_], rcond=None)[0]
+            k_ = (d < 9) & (np.abs(d - q) < max(0.0015, 1.2 * np.median(np.abs(d - q)[k_])))
+        P = P - n * (np.minimum(q, np.where(np.abs(d - q) < 0.004, d, 9)) - 0.0009).reshape(5, 5)[..., None]
         b.sheet(P, mat, np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), uvoff=False)
     c = b.obj("stickers", bpy.context.scene.collection)
     for l_ in list(c.users_collection):
@@ -921,7 +968,12 @@ def crate():
 
 
 def wetsign():
-    return _once(_u["wetsign"](), _handled)
+    """The scanned floor sign with our own print: its yellow is one even colour, what is written on it goes."""
+    def fix(m):
+        n = Refit(m)
+        n.give(Base_Color=(0.62, 0.47, 0.022, 1.0))
+        _handled(m)
+    return stick(_once(_u["wetsign"](), fix), [("wet", 0.165, "x", 0.0, 0.30, 0.0), ("wet", 0.165, "-x", 0.0, 0.30, 0.0)], "print_worn")
 
 
 # ------------------------------------------------------------------ shop window of the bookshop (called by town.shopfront)
@@ -961,5 +1013,81 @@ UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2,
 units.BUILD.update(UNITS)
 
 
+def back_path(v, rear, front):
+    """Path over the back rest of the cafe chair (v: its vertices): rear, hanging, from `rear` m below the top; over it; down the front to z = front."""
+    z = np.linspace(0.62, 0.845, 8)
+    f = np.array([v[np.abs(v[:, 2] - q) < 0.022][:, 0].max() for q in z])
+    k = np.polyfit(z, f, 1)
+    k[1] += float((f - np.polyval(k, z)).max()) + 0.001
+    top, back = float(v[:, 2].max()), float(v[:, 0].min())
+    d = np.array([q for q in (0.02, 0.06, 0.12, 0.2, 0.28, 0.36, 0.44, 0.5) if q < rear - 0.02] + [rear])[::-1]
+    return [(back - 0.003, top - q) for q in d] + [(back - 0.003, top - 0.002), ((np.polyval(k, top) + back) / 2, top + 0.004)] + [(np.polyval(k, q), q) for q in np.linspace(top - 0.002, front, 10)]
+
+
+def _drill(m):
+    """Jacket of cotton drill, washed often: pale at the seams and edges, a twill one feels more than sees."""
+    n = Nodes(m)
+    p, u = n.objpos(), n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+    tw = n.math("SINE", n.math("MULTIPLY", n.math("ADD", u.outputs[0], u.outputs[1]), 2 * math.pi / 0.0016))
+    c = n.hsv((0.060, 0.066, 0.048, 1.0), v=n.math("ADD", n.ramp(n.noise(10, p, 6, 0.65), 0.3, 0.7, 0.78, 1.22), n.math("MULTIPLY", tw, 0.05)))
+    e = n.ramp(n.attr("tint"), 0.3, 1.0)
+    c = n.mix(c, (0.155, 0.155, 0.120), n.math("MULTIPLY", e, n.ramp(n.noise(60, p, 5, 0.7), 0.35, 0.65, 0.2, 0.75)))
+    y = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[1]
+    seam = n.ramp(n.math("ABSOLUTE", n.math("ADD", y, n.ramp(n.noise(7, p, 2), 0.3, 0.7, -0.004, 0.004))), 0.0022, 0.0006)
+    c = n.mix(c, (0.030, 0.032, 0.024), n.math("MULTIPLY", seam, 0.7))
+    h = n.math("ADD", n.math("MULTIPLY", tw, 0.12), n.math("ADD", n.math("MULTIPLY", seam, -0.8), n.math("MULTIPLY", n.noise(45, p, 5, 0.6), 1.4)))
+    n.bsdf(c, 0.92, 0.0, n.bump(h, 0.0012, 0.7), Specular_IOR_Level=0.2, Sheen_Weight=0.12)
+
+
+MATS["drill"] = _drill
+
+
+def jacket(b, v):
+    """A jacket laid over the back of the cafe chair, its sleeves hanging behind. Returns the boxes (centre, half sizes, turn about y) for the physics."""
+    r = np.random.default_rng(31)
+    folded(b, back_path(v, 0.47, 0.50), 0.395, "drill", t=0.024, seed=31, wave=0.011, free=0.40)
+    top, back = float(v[:, 2].max()), float(v[:, 0].min())
+    n = 48
+    a = np.linspace(0, 2 * math.pi, 37)
+    for s in (-1, 1):
+        q = np.linspace(0, 1, n)
+        ln = 0.50 + 0.03 * s
+        z = top - 0.035 - ln * q
+        x = back - 0.036 - 0.020 * np.sin(math.pi * np.clip(q * 1.2, 0, 1)) - 0.010 * q
+        y = s * (0.150 + 0.030 * q + 0.012 * np.sin(5 * q + s))
+        G = np.zeros((n, len(a), 3))
+        f = r.uniform(0, 6.28, 5)
+        for i in range(n):
+            w = 0.062 - 0.016 * q[i] + 0.003 * math.sin(9 * q[i] + f[0])
+            d = 0.020 + 0.006 * math.sin(math.pi * q[i])
+            fold = 1 + 0.10 * np.sin(3 * a + 11 * q[i] + f[1]) + 0.16 * (0.5 + 0.5 * math.sin(38 * q[i] + 2.2 * math.sin(9 * q[i] + f[2]))) * np.sin(2 * a + 4 * q[i])
+            if q[i] > 0.93:                                   # cuff
+                fold = fold * 0 + 1.08
+            g = min(1.0, 0.25 + q[i] * 9)
+            G[i] = np.stack([x[i] - np.maximum(-0.6, np.sin(a)) * d * fold * g, y[i] + s * np.cos(a) * w * fold, np.full(len(a), z[i]) + 0.004 * np.sin(a + f[3])], 1)
+        t = np.zeros((n, len(a)))
+        t[-3:] = 1.0
+        b.sheet(G, "drill", np.stack(np.broadcast_arrays((a * 0.045)[None], (ln * q)[:, None]), -1), flip=s > 0, tint=t.ravel())
+        b.sheet(np.stack([G[-1], G[-1] * 0.8 + G[-1].mean(0) * 0.2 + (0, 0, 0.02)], 0), "drill", flip=s > 0)
+        b.sheet(np.stack([G[0], np.tile(G[0].mean(0), (len(a), 1))], 0), "drill", flip=s < 0)
+    P = np.concatenate(b.V)
+    out = []
+    k = np.polyfit([0.62, 0.845], [v[np.abs(v[:, 2] - q) < 0.022][:, 0].max() for q in (0.62, 0.845)], 1)[0]
+    rear = P[:, 0] < back - 0.002
+    for sel, th in ((rear, 0.0), (~rear & (P[:, 2] < top - 0.004), math.atan(k)), (~rear & (P[:, 2] >= top - 0.004), 0.0)):
+        q = P[sel] @ ry(th)
+        lo, hi = q.min(0), q.max(0)
+        out.append([(ry(th) @ ((lo + hi) / 2)).round(4).tolist(), ((hi - lo) / 2).round(4).tolist(), round(th, 4)])
+    return out
+
+
 def build(coll):
-    """Single things that belong to no other file."""
+    """Single things that belong to no other file. chair21 wears a jacket: same object, its own mesh (campus.py knows the boxes)."""
+    o = bpy.data.objects.get("chair21")
+    if o:
+        b = MB(48)
+        q = jacket(b, bl.arrays(o.data)[0].astype(float))
+        print("jacket on chair21, boxes [centre, half sizes, turn about y]:", q)
+        me = o.data.copy()
+        a, c = bpy.data.objects.new("a", me), bpy.data.objects.new("c", b.mesh("jacket"))
+        o.data = bl.join([a, c], "unit_chair_jacket").data

@@ -238,15 +238,8 @@ def comfort(coll):
             put(coll, f"prop_cushion{i}", b.mesh(f"cushion{i}"), p.x, p.y, p.z, 2 * math.atan2(q.z, q.w) + 0.05 * (i - 1), tree_of([o]), normal=q @ mathutils.Vector((0, 0, 1)))
     o = bpy.data.objects.get("chair50")
     if o:
-        v = bl.arrays(o.data)[0]
-        z = np.linspace(0.62, 0.845, 8)
-        front = np.array([v[np.abs(v[:, 2] - q) < 0.022][:, 0].max() for q in z])
-        k = np.polyfit(z, front, 1)
-        k[1] += float((front - np.polyval(k, z)).max()) + 0.001
-        top, back = float(v[:, 2].max()), float(v[:, 0].min())
-        path = [(back - 0.003, top - q) for q in (0.36, 0.28, 0.2, 0.12, 0.06, 0.02, 0.002)] + [((np.polyval(k, top) + back) / 2, top + 0.004)] + [(np.polyval(k, q), q) for q in np.linspace(top - 0.002, 0.565, 10)]
         b = MB(233)
-        props.folded(b, path, 0.34, "fleece")
+        props.folded(b, props.back_path(bl.arrays(o.data)[0], 0.36, 0.565), 0.34, "fleece")
         t = b.obj("prop_fleece", coll, o.location)
         t.rotation_quaternion = o.rotation_quaternion
 

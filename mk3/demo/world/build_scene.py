@@ -196,6 +196,9 @@ def weather(coll, hours=2.0, step=0.08):
     sc.render.image_settings.file_format = "OPEN_EXR"
     sc.cycles.use_denoising = sc.cycles.use_adaptive_sampling = False
     sc.cycles.diffuse_bounces, sc.cycles.max_bounces, sc.cycles.samples = 0, 8, 48
+    sys.path.append(os.path.join(bl.HERE, "..", "cloud"))
+    import bench
+    sc.cycles.device = "GPU" if bench.device()[0] else "CPU"
 
     def lamp(el, az, share, angle):
         s = bpy.data.lights.new("wet_sun", "SUN")
@@ -237,6 +240,7 @@ def weather(coll, hours=2.0, step=0.08):
     bpy.data.worlds.remove(W)
     for a, v in cy.items():
         setattr(sc.cycles, a, v)
+    sc.cycles.device = "CPU"
     for o in away + hid:
         o.hide_render = False
     for o in seen:

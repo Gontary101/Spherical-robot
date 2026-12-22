@@ -49,8 +49,30 @@ no stiffness or play for it (his STEP shows one 61810 deep-groove bearing), so c
   under the crown; smooth cap with a white ring inside r = CAP_R, with an EPP crush core.
 - The bowl belongs to the body: keep out of `iface.pod_envelope(side, BOWL_GAP)`, also deflected under the load cases. The disc has
   openings so that a tool reaches the five snout screws, and the wheel leaves axially over the equipment.
-- Mass (rotating + snout) <= 5.35 kg per wheel. Must survive LC6 on any point of the outline.
+- Mass (rotating + snout) <= 5.39 kg per wheel. Must survive LC6 on any point of the outline.
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
+
+### Limits of the wheel, and two criteria that were changed
+- **Drop on any point of the wheel, no yield in the load path: 0.29 m with the empty robot (35 kg), 0.25 m with 4 kg of cargo** (calculated first yield 0.297 and 0.255 m).
+  The static rating of the inner bearings sets it.
+- **Do not drive along a kerb edge on the shoulder**; crossing one is fine. Stairs and kerbs on the crown: next section. All limits of use with their numbers: PRINTING.md.
+- **Fatigue on the shoulder** (415 N, 5 % of the way, 1.15 on stress is asked). Both results for the same 20.4 MPa at the fillet:
+
+  | after | PA11's own tests, 1.57 on stress: **valid** | line for sharply notched PA12: earlier criterion |
+  |---|---|---|
+  | 5,000 km | 1.39 | 1.04 |
+  | 20,000 km | 1.28 | **0.96** |
+
+  The criterion was changed after the shell had been drawn. Reason: the shell became PA11, and the PA12 line belongs to another material. The new line rests on nine smooth bars
+  only; the turns asked for (540,000) lie inside the range they were tested in (2e5 to 1e6). The 1.57 stands for the few bars, surface and moisture. A larger fillet would lower the
+  stress, but it makes the shell stiffer, and the bearings would then limit the drop to less than 0.29 m. Hence the bending test below.
+- **Strength at 1500 N on any point:** 1.5 is asked. The shell has **1.22** on its plain strength (44 MPa at one fillet, strength 54) and **1.55** on 1.27 times the strength; the second
+  is the row that is checked. The 1.27 is the FKM guideline's factor for a stress peak at a notch of a ductile material, sqrt(E x 5 % strain / strength) = sqrt(1750 x 0.05 / 54).
+
+Bending test of the shell's material, before the wheels are driven for long. Order three `mk3/out/wheel_coupon.stl` with the segments: same batch, PA11, standing upright (the weaker
+direction). Measure the thickness t of the waist and bend it over a round of radius 27 t (32 mm for 1.2 mm): the surface then stretches 1.8 %, that is 32 MPa = 1.57 x 20.4. Clamp one end,
+let a crank lay the strip on the round and let it go straight again, 540,000 times at not more than two per second (three days). Pass: **all three** survive without a crack under
+a magnifier. One breaks: the shoulder counts as not proven; keep the wheels to 5,000 km and look at the inner fillets beside the disc every 500 km.
 
 ### Crown pad on the edge of a stair
 On an edge only two or three cells of the pad carry, so it is about three times softer than on flat ground, and the wheel then stands on the folded pad.

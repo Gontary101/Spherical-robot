@@ -8,7 +8,7 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
                                                     # --cargo drawers | bay: full to the limit of use; --procs 1
     python mk3/bench/lowlevel.py --cases DIR kerbs  # keeps a file per case in DIR and does not run again what is there (one DIR per state of
                                                     # the code and per robot); needs only mk3/, and sim/ beside it for the uneven ground
-    python mk3/bench/lowlevel.py --dry kerbs        # print only
+    python mk3/bench/lowlevel.py --dry kerbs        # print only; --only "a|b": only rows with a or b in their name, print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
 import functools
@@ -488,8 +488,9 @@ def case(folder, j):
         return json.load(open(f))
     os.makedirs(folder, exist_ok=True)
     r = one(j)
-    json.dump(r, open(f + "~", "w"), ensure_ascii=False)
-    os.replace(f + "~", f)
+    if not r["value"].startswith("crashed"):
+        json.dump(r, open(f + "~", "w"), ensure_ascii=False, default=lambda x: x.item())
+        os.replace(f + "~", f)
     return r
 
 
@@ -556,16 +557,17 @@ def score(rows):
 
 
 def main():
-    a, opt = sys.argv[1:], {"--mass": None, "--cg": None, "--cargo": None, "--procs": 2, "--cases": None}
+    a, opt = sys.argv[1:], {"--mass": None, "--cg": None, "--cargo": None, "--procs": 2, "--cases": None, "--only": None}
     for k in opt:
         if k in a:
             i = a.index(k)
-            opt[k] = a[i + 1] if k in ("--cargo", "--cases") else float(a[i + 1])
+            opt[k] = a[i + 1] if k in ("--cargo", "--cases", "--only") else float(a[i + 1])
             del a[i:i + 2]
-    mass, cg, dry = opt["--mass"], (opt["--cg"] or 0.0) * 1e-3, "--dry" in a
+    mass, cg, dry = opt["--mass"], (opt["--cg"] or 0.0) * 1e-3, "--dry" in a or bool(opt["--only"])
+    only = (opt["--only"] or "").split("|")
     a = [x for x in a if x != "--dry"]
     with mp.Pool(int(opt["--procs"])) as pool:
-        rows = pool.map(functools.partial(case, opt["--cases"]), [j for p in a or PARTS for j in jobs(p, mass, cg, opt["--cargo"])], chunksize=1)
+        rows = pool.map(functools.partial(case, opt["--cases"]), [j for p in a or PARTS for j in jobs(p, mass, cg, opt["--cargo"]) if any(x in j[1][1] for x in only)], chunksize=1)
     rows = together(rows)
     print()
     for r in rows:
@@ -576,7 +578,7 @@ def main():
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
     if not dry:
         os.makedirs(OUT, exist_ok=True)
-        json.dump(old, open(f, "w"), indent=1, ensure_ascii=False)
+        json.dump(old, open(f, "w"), indent=1, ensure_ascii=False, default=lambda x: x.item())
     print(f"{sum(r['ok'] and r['pen_ok'] for r in rows)}/{len(rows)} pass; deepest contact of tyres, tips, body {np.max([r['pen_mm'] for r in rows], axis=0)} mm, at rest {max(r['pen_rest_mm'] for r in rows)} mm")
     if key == "nominal" and not dry:
         s = score(old[key])

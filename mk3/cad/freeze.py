@@ -6,7 +6,9 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
 
     --rev REV        another commit than HEAD
     --tree           the working tree as it is now instead of a commit (rehearsal; the table says "+ changes")
-    --work DIR       where it runs, default /tmp/gyra_<commit>; started again it goes on with what has not passed yet
+    --work DIR       where it runs, default /tmp/gyra_<commit>; started again it goes on with what has not passed yet. The directory holds everything, so it can be
+                     moved to a faster machine and back:  DIR/tree/mk3/cad/freeze.py --work DIR  needs no git there
+    --prepare        only makes that directory
     --only a b ...   these steps only, the others count as not run
     --copy           at the end copies the new results to mk3/out and mk3/release of the working tree
 """
@@ -95,12 +97,13 @@ def run(tool, work):
         return parts, joints, links
     if tool == ["build"]:
         parts, joints, links = real()
+        com = assemble.masses(parts)[2]
         for p in parts:
             b = io.BytesIO()
             cq.Shape.exportBrep(p.shape, b)
             p.shape = b.getvalue()
         pickle.dump((parts, joints, links), open(f, "wb"))
-        print(f"{len(parts)} parts, {len(joints)} screwed joints")
+        print(f"{len(parts)} parts, {len(joints)} screwed joints, {com['mass']:.4f} kg, centre of mass " + " ".join(f"{x:.3f}" for x in com["com_mm"]) + " mm")
         return
     assemble.build = build
     if tool[0] in ("sequence.py", "guide.py"):
@@ -143,13 +146,19 @@ def main():
     a = sys.argv[1:]
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     git = lambda *q, **k: subprocess.run(["git", "-C", ROOT, *q], capture_output=True, check=True, **k).stdout
-    com = git("rev-parse", "--short", opt("--rev", "HEAD"), text=True).strip()
-    dirty = git("status", "--porcelain", "--", "mk3/cad/*.py", "mk3/spec.py", text=True).splitlines()
-    if "--tree" in a:
-        com += " + changes" if dirty else ""
-    elif dirty:
-        print("NOT in this run, because not committed: " + ", ".join(q[3:] for q in dirty))
-    work = os.path.abspath(opt("--work", "/tmp/gyra_" + com.replace(" ", "")))
+    work = opt("--work", None)
+    if work and os.path.exists(os.path.join(work, "state.json")):
+        com = json.load(open(os.path.join(work, "state.json")))["commit"]
+        assert "--rev" not in a or git("rev-parse", "--short", opt("--rev", ""), text=True).strip() == com, f"{work} holds {com}"
+        print(f"goes on with {work}: commit {com}")
+    else:
+        com = git("rev-parse", "--short", opt("--rev", "HEAD"), text=True).strip()
+        dirty = git("status", "--porcelain", "--", "mk3/cad/*.py", "mk3/spec.py", text=True).splitlines()
+        if "--tree" in a:
+            com += " + changes" if dirty else ""
+        elif dirty:
+            print("NOT in this run, because not committed: " + ", ".join(q[3:] for q in dirty))
+    work = os.path.abspath(work or "/tmp/gyra_" + com.replace(" ", ""))
     tree, log, note = os.path.join(work, "tree"), os.path.join(work, "log"), os.path.join(work, "state.json")
     if not os.path.exists(tree):
         os.makedirs(log)
@@ -163,9 +172,9 @@ def main():
             subprocess.run(["tar", "-x", "-C", tree], input=git("archive", com, "mk3", "cad/build"), check=True)
         json.dump(dict(commit=com, start=time.time(), before=files(tree), steps={}), open(note, "w"))
     S = json.load(open(note))
-    if "--tree" in a:
-        com = S["commit"]                                          # goes on with the copy that it made then
     assert S["commit"] == com, f"{work} holds {S['commit']}"
+    if "--prepare" in a:
+        return print(f"commit {com} is in {work}") or 0
     only = [q for q in a[a.index("--only") + 1:]] if "--only" in a else None
     only = only and only[:next((i for i, q in enumerate(only) if q.startswith("--")), None)]
     todo = [("build", ["build"], (), 30, None), *STEPS]
@@ -208,7 +217,7 @@ def main():
             json.dump(S, open(note, "w"))
     state = {q[0]: done.get(q[0], S["steps"].get(q[0], dict(result="not run", s=0, say="left out"))) for q in todo}
     was, now = S["before"], files(tree)
-    new = {f: h for f, (h, t) in now.items() if f not in was or [h, t] != was[f]}
+    new = {f: h for f, (h, t) in now.items() if f not in was or h != was[f][0] or abs(t - was[f][1]) > 2}
     text, n = table(state, com, S["start"], new)
     os.makedirs(os.path.join(tree, "mk3", "out"), exist_ok=True)
     open(os.path.join(tree, "mk3/out/freeze.md"), "w").write(text)
