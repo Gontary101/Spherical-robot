@@ -295,7 +295,7 @@ def steps(W, order):
         t = "by hand, into a printed part" if T is None else f"{T:g} N m"
         if not out:
             out.append(dict(put="", parts=0, along=[], screws={}, label=""))
-        w = f"M{j.d:g} x {j.info.get('L')} {j.head} {j.grade}{' with washer' if j.washer else ''}, {k:g} mm key, {t}"
+        w = f"M{j.d:g} x {W.P[j.name].spec['L']:g} {j.head} {j.grade}{' with washer' if j.washer else ''}, {k:g} mm key, {t}"
         out[-1]["screws"][w] = out[-1]["screws"].get(w, 0) + 1
         out[-1]["label"] = j.step or out[-1]["label"]
     return out

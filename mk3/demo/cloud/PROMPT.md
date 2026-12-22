@@ -8,7 +8,7 @@ WHAT THIS IS FOR: the film is rendered in Blender Cycles. We need to know how ma
 
 RULES
 - I have 200 Colab compute units this month. This job may use at most 5. Stop and tell me if it would take more.
-- GPU: L4. If there is no L4, T4. Not an A100: it costs more and has no ray tracing hardware.
+- GPU: L4. If Colab has no L4 free (error 503), T4: it costs less per hour and is slower. Not an A100: it costs more and has no ray tracing hardware.
 - Give the runtime back when you are done (`runtime.unassign()`), otherwise it keeps using units. Check that it is really gone.
 - No passwords, tokens or keys in Colab or in any file. The repository is public, so Colab needs none. If a Google login is needed, ask me to do it in the browser.
 - Do not commit to `claude/pensive-bohr-u0sl8n`: another agent works there. Results go to a branch of their own, see step 5.

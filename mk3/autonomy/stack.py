@@ -366,22 +366,27 @@ class Autonomy:
         dh = float(hi - lo)
         u, v = x * math.cos(a0) + y * math.sin(a0) - c0, -x * math.sin(a0) + y * math.cos(a0)
         k = (np.abs(u) < 0.21) & (np.abs(u) > 0.065) & (np.abs(v) < 0.5)                 # beyond the slope of the ground, its face left out
-        step = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0][2] if k.sum() > 20 else 0.0
+        _, grade, step = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0] if k.sum() > 20 else (0.0, 0.0, 0.0)
         felt = any(math.hypot(o[0] + c0 * math.cos(a0) - t[0], o[1] + c0 * math.sin(a0) - t[1]) < 0.4 for t in T.touched)
         if abs(step) < Caps.edge * (0.5 if felt else 1.0) or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None
         nrm = np.array([math.cos(a0), math.sin(a0)])
         tang = np.array([-nrm[1], nrm[0]])
         p0 = o + c0 * nrm + tang * ((q - o) @ tang)
+        sure = True
         if not Caps.stairs:                                         # behind it there has to be flat ground, seen, as long as the robot's stance
-            u, v = np.meshgrid(np.arange(0.25, Caps.landing, CELL), np.arange(-0.2, 0.21, CELL))
+            u, v = np.meshgrid(np.arange(0.20, Caps.landing, CELL), np.arange(-0.2, 0.21, CELL))
             i, j = m.idx(p0[0] + u * nrm[0] - v * nrm[1], p0[1] + u * nrm[1] + v * nrm[0])
-            if np.isfinite(m.h[i, j]).mean() < 0.8 or T.tall[i, j].any() or (T.edge[i, j] > 0).mean() > 0.1:
+            z, seen = m.h[i, j], np.isfinite(m.h[i, j])
+            n = seen.sum(0)
+            z = np.where(n > 3, np.where(seen, z, 0).sum(0) / np.maximum(n, 1), np.nan) - u[0] * grade
+            if T.tall[i, j].mean() > 0.05 or seen.mean() < 0.4 or np.nan_to_num(np.abs(z[4:] - z[:-4])).max() > Caps.second:
                 return None
+            sure = seen.mean() > 0.8
         # sideways to where there is most room on both sides of the edge
         room = lambda b: min(0.4, *(self.view.clearance(*(p0 + b * tang + d * nrm), a0) for d in (-0.8, -0.4, 0.4, 0.8)))  # noqa: E731
         best = max((room(b) - 0.15 * abs(b), -abs(b), b) for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
-        return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0])
+        return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0], sure=sure)
 
     def _trace_edge(self, m, step=0.35, far=4.0):
         """A touched edge does not end where it was touched: follow it both ways for as long as the step goes on."""
@@ -443,8 +448,8 @@ class Autonomy:
                 e["n"] = n / np.linalg.norm(n)
                 e["p"] = e["p"] + e["n"] * (k * float((m["p"] - e["p"]) @ e["n"]))
                 e["h"] += k * (m["h"] - e["h"])
-                e["seen"] = e.get("seen", 0) + 1
-            if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.15 and abs(hd) < 0.04 and abs(self.w) < 0.25 and abs(lat) < 0.15 and e.get("seen", 0) >= 5:
+                e["seen"], e["sure"] = e.get("seen", 0) + 1, m["sure"]
+            if -self.RUN_UP - 0.35 < al < -self.RUN_UP + 0.15 and abs(hd) < 0.04 and abs(self.w) < 0.25 and abs(lat) < 0.15 and e.get("seen", 0) >= 5 and e["sure"]:
                 e["p"] = e["p"] + np.array([-e["n"][1], e["n"][0]]) * lat   # straight on from here, not back to the line
                 self.edge_phase, self.edge_t, self.edge_best = "climb", self.t, al
             else:

@@ -292,7 +292,7 @@ def mat(name):
 
 
 AIR = os.path.join(ASSETS, "derived", "air.exr")            # colour of the sky above the horizon, all round (build_scene.sky)
-SIGHT = 850.0                                               # metres after which 63 % of the light one sees comes from the air (a hazy summer day, stray light in the lens included)
+SIGHT = 2500.0                                              # metres after which 63 % of the light one sees comes from the air (washed clean by the rain)
 FAR = ("pl_", "pls_", "window", "roof", "frame_", "shutter_", "trim", "plinth", "ashlar", "brick", "leaf_tree", "bark", "wall_old", "coping", "zinc", "copper", "lawn", "asphalt", "awning", "far_", "pave", "kerbstone", "setts")
 
 

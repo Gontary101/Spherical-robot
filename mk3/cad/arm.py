@@ -324,7 +324,7 @@ def build():
                 add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
                 for m, p in enumerate(omni_screw_pts(30.0 * k)):
                     J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], L=20, precut=(c0,), step="A2 tip wheels"))
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="BHCS", washer=True, grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="BHCS", washer=True, grade="8.8", L=23.4, precut=(c0,), step="A2 tip wheels"))       # M8 x 25: the kernel counts from under the washer of 1.6
                 K += [(f"omni_rollers_{s}{k}", c0, "on their pins"), (bs, sh, "slide fit 15 H7/h6")]
                 bn = f"tip_bearing_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")

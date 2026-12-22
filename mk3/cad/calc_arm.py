@@ -144,6 +144,7 @@ def tip():
     row("LC5", "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * A.BOND_L), BOND)
     p8 = preload(8, "10.9")
     row("tightening", "M8 in the tip shaft", f"thread shear, {A.BOND_L:g} mm in C45", p8 / (math.pi * 8 * 0.75 * A.BOND_L), 0.577 * SY["c45"])
+    row("tightening", "M8 in the rear tip shaft", "thread shear, 10.5 mm in CF53", preload(8, "8.8") / (math.pi * 8 * 0.75 * 10.5), 0.577 * SY["c45"])
     row("tightening", "skate wheel core", "M8 clamp on the web between the bearing seats", p8 / (math.pi * (11 ** 2 - 5.5 ** 2)), 170.0)
     row("LC5", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole force", 2 * 22.68 * G, FN, "N", 1.0, inverse=True)
     p5 = preload(5, "8.8")
@@ -162,7 +163,7 @@ def weight():
     p8 = preload(8, "10.9")
     face = lambda r0, r1=11.0: 2 / 3 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2) / 1e3               # friction radius of a ring, m
     for lc, P, wheels, need in (("LC7", W1, (A.TW, A.TW2), 1.5), ("LC7b", W1B, (A.TW,), 1.2)):
-        tube = trun = (0.0,)
+        tube, trun, out = (0.0,), (0.0,), 0.0
         for a in np.linspace(math.acos(min(1.0, T / L / P)), math.pi / 2, 40):
             f = np.array([-math.sin(a), 0, math.cos(a)])            # x along the arm, y the axle, z across the arm
             for yw in wheels:
@@ -173,7 +174,10 @@ def weight():
                     tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
                     M = np.cross(p - (0, yb, 0), F)
                     trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
+                    r = math.hypot(F[0] + M[2] / (yt - yb), F[2] - M[0] / (yt - yb))          # what is left for the actuator's output bearing: 61810 in the vendor's STEP,
+                    out = max(out, r, 0.6 * r + 0.5 * W1L)                                  # C0 5.8 (Timken) ... 6.8 kN (SKF) open; a moment loads the balls like 0.874 M / (Dm sin a)
         row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
+        row(lc, "61810 in the RS04", "static load as if it also took 47 N m of tilting (calc_plate.py), contact angle 15 deg assumed", out + 0.874 * 47e3 / (57.5 * math.sin(math.radians(15))), 5800.0, "N", 1.0)
         row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
         row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
         r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0

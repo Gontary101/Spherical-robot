@@ -40,6 +40,7 @@ PROVES = {
     "shell model": "the shell program meets a published result (pinched cylinder) | the wheel itself",
     "fea arm": "peak stresses of single parts, linear; the solver meets beam theory first | contact, bonds, fatigue, buckling",
     "fea body": "as fea arm, for side plates, mast box and battery pack | as fea arm",
+    "plate under load": "the plate that carries an arm holds at every arm angle, and nothing touches when the load bends the robot | falls; the stiffness of the actuator's bearing is assumed",
     "fea wheel": "as fea arm, for snout, shaft, hub, disc with star, shell segment | as fea arm",
     "wiring": "current and voltage drop of every wire | plugs and their pins, interference",
     "packing": "how much of the inside is used | nothing about function",
@@ -62,7 +63,8 @@ STEPS = [
     ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
     ("shell model", ["wheel_fe.py"], (), 10, None),
     ("fea arm", ["fea.py", "arm"], (), 60, None),
-    ("fea body", ["fea.py", "body"], (), 60, None),
+    ("fea body", ["fea.py", "body"], (), 120, None),                # needs 5 GB
+    ("plate under load", ["calc_plate.py"], (), 120, r"PLATE HOLDS|BELOW"),
     ("fea wheel", ["fea.py", "wheel"], (), 60, None),
     ("wiring", ["wiring.py", "--csv"], (), 5, r"too small"),
     ("packing", ["packing.py"], ("build",), 30, r"unused"),

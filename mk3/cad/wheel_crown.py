@@ -1,6 +1,6 @@
 """
 Crown pad on the ground: plane strain, large deflection, contact (CalculiX, neo-Hooke). Cells and blocks as in wheel.CELL, seat rigid.
-    python3 mk3/cad/wheel_crown.py      # F(deflection) with a strut, then with a cell over the contact point; about 3 min
+    python3 mk3/cad/wheel_crown.py      # F(deflection) with a strut, then with a cell over the contact point, then on the nosing of a stair; about 4 min
 wheel.CROWN_F holds the result that calc_wheel.py uses.
 """
 import math
@@ -26,7 +26,7 @@ def cells(ri,ro,p,w,k,half,phase=0.0,N=None):
     return out
 
 
-def run(rs=275.,base=1.6,ri=None,ro=290.,rs2=292.,rt=297.,p=10.,w=1.8,k=4.,W=36.,frac=.68,E=15.,dmax=6.,half=22.,h=1.0,phase=0.,fr=0.0,fil=0.8,keep=False,ns=10):
+def run(rs=275.,base=1.6,ri=None,ro=290.,rs2=292.,rt=297.,p=10.,w=1.8,k=4.,W=36.,frac=.68,E=15.,dmax=6.,half=22.,h=1.0,phase=0.,fr=0.0,fil=0.8,keep=False,ns=10,edge=None):
     ri=ri or rs+base
     gmsh.initialize(["-nt","1"],interruptible=False); gmsh.option.setNumber("General.Terminal",0)
     o=gmsh.model.occ; H=math.radians(half)
@@ -61,6 +61,11 @@ def run(rs=275.,base=1.6,ri=None,ro=290.,rs2=292.,rt=297.,p=10.,w=1.8,k=4.,W=36.
     tmp=tempfile.mkdtemp()
     Wg=rt*math.sin(H)*1.05; m=80; y0=-rt-0.002
     G=[(-Wg+2*Wg*i/(2*m),y0-j*2.0) for i in range(2*m+1) for j in range(3)]
+    if edge:                                                                   # nosing of a stair: 90 deg, rounded with this radius, pointing at the axle
+        La=edge*math.pi/4; m=60; G=[]
+        for i in range(2*m+1):
+            q=(La+14.0)*(i/m-1); a=math.copysign(min(abs(q),La)/edge,q); t=max(abs(q)-La,0)*math.sqrt(.5)
+            G+=[((edge-j*.5)*math.sin(a)+math.copysign(t,q),y0-edge+(edge-j*.5)*math.cos(a)-t) for j in range(3)]
     gid=lambda i,j: nb+1+3*i+j
     with open(tmp+"/p.inp","w") as f:
         f.write("*NODE\n"+"".join(f"{i},{q[0]:.6f},{q[1]:.6f},0\n" for i,q in zip(ids,XY))+"".join(f"{nb+1+i},{q[0]:.6f},{q[1]:.6f},0\n" for i,q in enumerate(G)))
@@ -101,6 +106,15 @@ def run(rs=275.,base=1.6,ri=None,ro=290.,rs2=292.,rt=297.,p=10.,w=1.8,k=4.,W=36.
 if __name__ == "__main__":
     import wheel as W
     c = W.CELL
+    base = dict(rs=W.SEAT, base=c["r0"] - W.SEAT, ro=c["r1"], rs2=c["r1"] + c["band"], rt=297.0, p=2 * math.pi * (c["r0"] + c["r1"]) / 2 / c["N"], w=c["w"], k=c["k"], W=34.6, E=W.E_TPU, half=14.0)
     for phase in (0.0, 0.5):
-        d, F, _, e, n = run(rs=W.SEAT, base=c["r0"] - W.SEAT, ro=c["r1"], rs2=c["r1"] + c["band"], rt=297.0, p=2 * math.pi * (c["r0"] + c["r1"]) / 2 / c["N"], w=c["w"], k=c["k"], W=34.6, E=W.E_TPU, dmax=6.0, half=14.0, h=2.0, ns=8, phase=phase)
-        print(f"phase {phase}: largest strain {e:.3f}; " + ", ".join(f"{x:.2f} mm {y:.0f} N" for x, y in zip(d, F)))
+        d, F, _, e, n = run(**base, dmax=6.0, h=2.0, ns=8, phase=phase)
+        print(f"flat ground, phase {phase}: largest strain {e:.3f}; " + ", ".join(f"{x:.2f} mm {y:.0f} N" for x, y in zip(d, F)))
+    # the walls of the cells touch from 9 mm on (no contact between them here)
+    d, F, _, e, n = run(**base, dmax=8.3, h=1.4, ns=8, phase=0.5, edge=4.0)
+    print(f"nosing of a stair, R 4: largest strain {e:.3f}; " + ", ".join(f"{x:.2f} mm {y:.0f} N" for x, y in zip(d, F)))
+    # folded solid at 10.0 mm: 12 mm of rubber (22 - base, two walls, band and block = 12.0) on the edge, line contact; shell behind it 0.0506 MPa/N (wheel_fe.Hemisphere, a = 12)
+    for P in (468.0, 540.0, 900.0):
+        q, E_ = P / 34.6, W.E_TPU * 0.825 / 0.75
+        b = math.sqrt(4 * q * 4.0 / (math.pi * E_))
+        print(f"folded pad on that nosing, {P:.0f} N: {10.0 + q / (math.pi * E_) * (2 * math.log(48.0 / b) - 1):.1f} mm, shell {0.0506 * P:.0f} MPa")

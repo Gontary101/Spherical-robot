@@ -20,80 +20,13 @@ import bl  # noqa: E402
 import layout as L  # noqa: E402
 
 OUT = os.path.join(bl.HERE, "out")
-HDRI = os.path.join(bl.ASSETS, "hdri", "kloofendal_38d_partly_cloudy_puresky_4k.hdr")
-ALL = ("ground", "town", "lobby", "things", "street_things", "green", "litter", "studio")
+ALL = tuple(p for p in ("ground", "town", "lobby", "things", "street_things", "props", "green", "litter", "wind", "studio") if os.path.exists(os.path.join(bl.HERE, p + ".py")) or p == "things")      # props: after the furniture; wind: last
 
 
 def collection(name):
     c = bpy.data.collections.new(name)
     bpy.context.scene.collection.children.link(c)
     return c
-
-
-def sky():
-    """World: a photographed sky with its own clouds, for the light, the reflections and the background alike. Only the sun disc is taken out
-    of it; a sun lamp at exactly that place, of the same colour and irradiance, takes over (sharp shadows, no noise)."""
-    im = bpy.data.images.load(HDRI)
-    w, h = im.size
-    p = np.empty(w * h * 4, np.float32)
-    im.pixels.foreach_get(p)
-    p = p.reshape(h, w, 4)[..., :3]                          # row 0 = bottom
-    lum = p @ np.array([0.2126, 0.7152, 0.0722], np.float32)
-    i, j = np.unravel_index(int(lum.argmax()), lum.shape)
-    el = (np.arange(h) + 0.5) / h * math.pi - math.pi / 2
-    dw = (2 * math.pi / w) * (math.pi / h) * np.cos(el)
-    cap = 24.0
-    cut = np.maximum(p - cap, 0.0)
-    E = (cut * dw[:, None, None]).sum((0, 1))                # irradiance of what is cut off, facing the sun
-    up = el > 0
-    sk = (np.minimum(p, cap)[up] * (dw * np.sin(el))[up][:, None, None]).sum((0, 1))
-    phi = ((j + 0.5) / w - 0.5) * 2 * math.pi
-    az = math.atan2(math.sin(phi), -math.cos(phi))
-    want = math.radians(L.SUN["az"])
-    print("sun: elevation %.1f deg, irradiance" % math.degrees(el[i]), E.round(2), "sky", sk.round(2))
-    # the air between here and there takes the colour of the sky just above the horizon in the same direction: a ring of 64 pixels
-    ring = np.minimum(p, cap)[(el > math.radians(1.5)) & (el < math.radians(9))].mean(0)
-    ring = LEVEL * np.stack([np.convolve(np.tile(ring[:, c], 3), np.ones(w // 12) / (w // 12), "same")[w:2 * w] for c in range(3)], 1)[w // 128::w // 64][:64]
-    a = bpy.data.images.new("air", 64, 1, float_buffer=True)
-    a.pixels.foreach_set(np.concatenate([ring, np.ones((64, 1))], 1).astype(np.float32).ravel())
-    a.filepath_raw, a.file_format = bl.AIR, "OPEN_EXR"
-    os.makedirs(os.path.dirname(bl.AIR), exist_ok=True)
-    a.save()
-    bpy.data.images.remove(a)
-    W = bpy.data.worlds.new("sky")
-    bpy.context.scene.world = W
-    W.use_nodes = True
-    t = W.node_tree
-    t.nodes.clear()
-    new = lambda k: t.nodes.new(k)                            # noqa: E731
-    tc, mp, en, vm, lv, bg, out = (new(k) for k in ("ShaderNodeTexCoord", "ShaderNodeMapping", "ShaderNodeTexEnvironment", "ShaderNodeVectorMath", "ShaderNodeVectorMath", "ShaderNodeBackground", "ShaderNodeOutputWorld"))
-    en.image = im
-    en.interpolation = "Cubic"
-    mp.inputs["Rotation"].default_value = (0, 0, az - want)
-    vm.operation = "MINIMUM"
-    vm.inputs[1].default_value = (cap,) * 3
-    lv.operation = "SCALE"
-    lv.inputs["Scale"].default_value = LEVEL
-    for a, b in ((tc.outputs["Generated"], mp.inputs[0]), (mp.outputs[0], en.inputs[0]), (en.outputs[0], vm.inputs[0]), (vm.outputs[0], lv.inputs[0]), (lv.outputs[0], bg.inputs[0]), (bg.outputs[0], out.inputs[0])):
-        t.links.new(a, b)
-    W.cycles.sampling_method = "MANUAL"
-    W.cycles.sample_map_resolution = 1024
-    s = bpy.data.lights.new("sun", "SUN")
-    m = float(E.max())
-    s.color = tuple(float(c / m * k) for c, k in zip(E, (1.05, 1.0, 0.92)))              # low through the haze of the town
-    s.energy = m * SUN_GAIN * LEVEL
-    s.angle = math.radians(0.7)
-    o = bpy.data.objects.new("sun", s)
-    a, e = want, math.radians(L.SUN["el"])
-    d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
-    import mathutils
-    o.rotation_euler = mathutils.Vector(d).to_track_quat("Z", "Y").to_euler()
-    o.location = (0, 0, 30)
-    return o
-
-
-SUN_GAIN = 2.6                                              # the sun between two of the thin clouds that lie before it in the scan: 2.8 times the light of the sky on the ground
-LEVEL = 1.35                                                # the scan is exposed for the sky; brings sunlit stone to the brightness the exposures of the film expect
 
 
 def settings():
@@ -119,12 +52,9 @@ def settings():
     s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 1280, 720, 100
     s.render.film_transparent = False
     s.view_settings.view_transform = "AgX"
-    s.view_settings.look = "AgX - Medium High Contrast"
-    s.view_settings.exposure = EXPOSURE
+    s.view_settings.look = L.LOOK
+    s.view_settings.exposure = L.EXPOSURE
     s.unit_settings.system = "METRIC"
-
-
-EXPOSURE = 0.15
 
 
 def cam(name, loc, at, f=35.0, coll=None, fstop=None, focus=None):
@@ -421,11 +351,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     campus, studio = collection("campus"), collection("studio")
     settings()
-    if os.path.exists(os.path.join(bl.HERE, "sky.py")):
-        import sky as heaven
-        heaven.build(campus)
-    else:
-        campus.objects.link(sky())
+    import sky
+    sky.build(campus)
     import time
     import importlib
     for p in parts:

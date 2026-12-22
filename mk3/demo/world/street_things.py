@@ -1,4 +1,4 @@
-"""Bollards, crockery on the cafe tables, small signs."""
+"""Bollards, what stands and lies on the cafe tables (used, two hours after the rain), small signs."""
 import math
 
 import bpy
@@ -8,9 +8,10 @@ from mathutils.bvhtree import BVHTree
 
 import bl
 import layout as L
-from bl import MB, plain
+import props
+from bl import MATS, MB, Nodes, plain
 
-plain("bollard", (0.022, 0.027, 0.028), 0.40, noise=0.14, scale=20, bump=0.0004, bscale=380, wear=(0.09, 0.075, 0.06))
+UP = np.array([0, 0, 1.0])                                   # the paint of the bollards is in props.py
 plain("reflector", (0.72, 0.72, 0.70), 0.30, noise=0.04, scale=60)
 
 
@@ -75,6 +76,105 @@ def bollards(coll):
         coll.objects.link(o)
 
 
+def _glazed(m):
+    """The scanned porcelain after use: a coffee edge inside the cup, runs, crumbs of brown on the saucer."""
+    n = props.Refit(m)
+    c, r = n.take("Base Color"), n.take("Roughness")
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.objpos()})
+    rad = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", p.outputs[0], p.outputs[0]), n.math("MULTIPLY", p.outputs[1], p.outputs[1])))
+    stain = n.math("MULTIPLY", n.ramp(n.noise(75, n.objpos(), 6, 0.7), 0.56, 0.66), 0.35)
+    ring = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ADD", rad, n.ramp(n.noise(40, n.objpos(), 3), 0.3, 0.7, -0.0015, 0.0015)), 0.0275)), 0.0016, 0.0004), n.ramp(n.noise(28, n.objpos(), 2), 0.40, 0.56, 0.0, 0.6))
+    c = n.mix(c, (0.20, 0.095, 0.032), n.math("MAXIMUM", stain, ring))
+    n.give(Base_Color=c, Roughness=r)
+
+
+def _coffee(m):
+    """What is left in the cup: dried foam along the edge, a dark mirror in the middle."""
+    n = Nodes(m)
+    u = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+    f = n.ramp(n.math("ADD", u.outputs[0], n.ramp(n.noise(160, n.objpos(), 6, 0.7), 0.3, 0.7, -0.5, 0.35)), 0.55, 0.95)
+    n.bsdf(n.mix((0.028, 0.011, 0.005), (0.33, 0.185, 0.085), f), n.ramp(f, 0, 1, 0.04, 0.6), 0.0, n.bump(n.math("MULTIPLY", f, n.noise(900, n.objpos(), 3)), 0.0008, 0.6))
+
+
+MATS["coffee"] = _coffee
+plain("crumb", (0.38, 0.20, 0.075), 0.85, noise=0.25, scale=300)
+plain("napkin", (0.74, 0.72, 0.67), 0.95, noise=0.03, scale=60, bump=0.0004, bscale=900)
+plain("sachet", (0.70, 0.67, 0.60), 0.45, noise=0.05, scale=90)
+plain("sachet_brown", (0.30, 0.17, 0.075), 0.50, noise=0.05, scale=90)
+bl.pane("tumbler", (0.95, 0.975, 0.97))
+
+
+def _water(m):
+    n = Nodes(m)
+    n.bsdf((0.94, 0.97, 0.965), 0.0, 0.0, Transmission_Weight=1.0, IOR=1.33)
+
+
+MATS["water"] = _water
+
+
+def leftovers(M):
+    """Things of a table somebody has just left: napkin, torn sugar sachets, glass with a rest of water, menu, crumbs. Unit meshes."""
+    r = np.random.default_rng(213)
+    b = MB(213)                                              # paper napkin, crushed and let go
+    n = 34
+    i, j = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, n), indexing="ij")
+    z = np.zeros_like(i)
+    for _ in range(9):                                       # creases: folded planes
+        a, o = r.uniform(0, math.pi), r.uniform(-0.6, 0.6)
+        z += r.uniform(0.004, 0.012) * np.abs(((i * math.cos(a) + j * math.sin(a) - o) * r.uniform(1.0, 2.2)) % 1.0 - 0.5) * 2
+    z *= 0.35 + 0.65 * np.exp(-(i ** 2 + j ** 2) * 1.6)
+    k = 0.052 * (1 - 0.12 * np.sin(3 * i + 1) * np.cos(2 * j))
+    G = np.stack([i * k + 0.004 * np.sin(7 * j), j * k + 0.005 * np.sin(6 * i + 1), z - z.min()], -1)
+    b.sheet(G, "napkin")
+    M["napkin"] = b.mesh("unit_napkin")
+    for q in range(2):
+        b = MB(214 + q)                                      # sugar sachet, corner torn off, a little sugar beside it
+        i, j = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 9), indexing="ij")
+        puff = 0.0035 * (np.sin(math.pi * i) * np.sin(math.pi * j)) ** 0.6 * (1 + 0.3 * np.sin(9 * i + 4 * j))
+        cut = np.where(i > 0.8, 1 - (i - 0.8) * (2.2 if q else 0.7), 1)
+        for s in (1, -1):
+            b.sheet(np.stack([(i - 0.5) * 0.062, (j * cut - 0.5) * 0.042, 0.0008 + (puff if s > 0 else -0.0002) + 0.004 * q * i ** 2], -1), ("sachet", "sachet_brown")[q], flip=s < 0)
+        for _ in range(26):
+            p = (0.033 + abs(r.normal(0, 0.011)), r.normal(0.004, 0.010), 0.00035)
+            b.box(p, (0.00035,) * 3, "sachet", r=0, R=bl.rz(r.uniform(0, 3)))
+        M[f"sachet{q}"] = b.mesh(f"unit_sachet{q}")
+    b = MB(216)                                              # tumbler; wall and water separate, both closed
+    b.rev([(0.0001, 0.0), (0.0255, 0.0), (0.0272, 0.0012), (0.0330, 0.0955), (0.0336, 0.1000), (0.0332, 0.1004), (0.0326, 0.1000), (0.0258, 0.0075), (0.0240, 0.0060), (0.0001, 0.0060)], "tumbler", 44)
+    b.rev([(0.0001, 0.0066), (0.0236, 0.0066), (0.0253, 0.0080), (0.02745, 0.0350), (0.0001, 0.0346)], "water", 44)
+    M["glass"] = b.mesh("unit_glass")
+    b = MB(217)                                              # menu: two boards of printed card, lying
+    b.box((0, 0, 0.0009), (0.0525, 0.074, 0.0007), "paper", r=0.0003)
+    props.sheet(b, (-0.0525, -0.074, 0.0019), (1.0, 0, 0), (0, 1.0, 0), 0.105, "menu", "print_gloss", wave=0.0004)
+    M["menu"] = b.mesh("unit_menu")
+    for q in range(2):
+        b = MB(218 + q)                                      # crumbs of a croissant: flakes, most of them near the plate
+        for _ in range(70):
+            a, d = r.uniform(0, 6.28), abs(r.normal(0, 0.045)) + 0.004
+            s = r.uniform(0.0005, 0.0016) * (1.8 if r.random() < 0.12 else 1)
+            b.box((d * math.cos(a), d * math.sin(a), 0.45 * s), (s * r.uniform(0.8, 1.9), s, 0.42 * s), "crumb", r=0.2 * s, R=bl.rz(r.uniform(0, 3)))
+        M[f"crumbs{q}"] = b.mesh(f"unit_crumbs{q}")
+    return M
+
+
+def coffee_in(me, level):
+    """A rest of coffee inside the cup mesh: a disc at `level` (m above its foot), as wide as the inner wall there."""
+    v, t = bl.arrays(me)
+    T = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True)
+    a = np.linspace(0, 2 * math.pi, 49)
+    R = []
+    for w in a:
+        h = T.ray_cast(mathutils.Vector((0, 0, level)), mathutils.Vector((math.cos(w), math.sin(w), 0)), 0.1)
+        R.append(h[3] if h[0] is not None else 0.02)
+    R = np.minimum(np.array(R), np.median(R) * 1.03) - 0.0002
+    b = MB(220)
+    rr = np.linspace(0, 1, 9)
+    G = np.array([[(q * k * math.cos(w), q * k * math.sin(w), level + 0.0006 * q ** 12) for q in rr] for k, w in zip(R, a)])
+    b.sheet(G, "coffee", np.array([[(q, w) for q in rr] for w in a]), uvoff=False)
+    o = bpy.data.objects.new("rest", b.mesh("rest"))
+    c = bpy.data.objects.new("cup", me)
+    return bl.join([c, o], me.name + "_used").data
+
+
 def crockery(coll):
     p = bl.gltf("tea_set_01")
     c = bl.gltf("croissant")
@@ -86,6 +186,12 @@ def crockery(coll):
         bl.move(o.data, bl.EYE, (-m[0], -m[1], -lo[2]))
         o.data.name = "unit_" + k
         M[k] = o.data
+        if k != "croissant" and not o.data.materials[0].get("used"):
+            _glazed(o.data.materials[0])
+            o.data.materials[0]["used"] = True
+    M["cupb"] = coffee_in(M["cup"].copy(), 0.012)
+    M["cup"] = coffee_in(M["cup"], 0.020)
+    leftovers(M)
     b = MB(210)                                              # teaspoon: a bent strip
     s = np.linspace(0, 1, 12)
     w = np.where(s < 0.62, 0.0022 + 0.0012 * (0.62 - s), 0.0022 + 0.0085 * np.sin(np.clip((s - 0.62) / 0.38, 0, 1) * math.pi) ** 0.7)
@@ -98,11 +204,13 @@ def crockery(coll):
     for s in (-1, 1):
         b.box((s * 0.018, 0, 0.0525), (0.0005, 0.05, 0.053), "paper", r=0, R=bl.ry(-s * 0.33))
     M["card"] = b.mesh("unit_card")
-    sets = dict(table0=[("saucer", -0.17, 0.10, 0), ("cup", -0.17, 0.10, 0.6), ("plate", 0.13, -0.13, 0), ("croissant", 0.13, -0.13, 1.0), ("card", 0.02, 0.24, 0.4), ("spoon", -0.02, 0.02, 0.2)],
-                table1=[("saucer", 0.16, 0.14, 1), ("cup", 0.16, 0.14, 2.5), ("saucer", -0.15, -0.11, 0), ("cup", -0.15, -0.11, 4.0), ("sugar", 0.02, -0.24, 1.2), ("card", -0.05, 0.22, 1.9)],
-                table2=[("card", 0.0, 0.02, 0.8), ("saucer", 0.20, -0.08, 0.2), ("cup", 0.20, -0.08, 3.3)],
-                table3=[("saucer", 0.12, 0.10, 0), ("cup", 0.12, 0.10, 5.2), ("plate", -0.14, -0.10, 1), ("sugar", 0.14, -0.20, 2.0), ("card", -0.10, 0.22, 2.7)],
-                table4=[("card", 0.03, 0.0, 0.2)], table5=[("card", 0.03, 0.05, 1.2), ("saucer", 0.17, 0.12, 0), ("cup", 0.17, 0.12, 1.0)], table6=[("card", -0.06, 0.0, 2.2)])
+    sets = dict(table0=[("saucer", -0.17, 0.10, 0), ("cup", -0.17, 0.10, 0.6), ("plate", 0.13, -0.13, 0), ("croissant", 0.13, -0.13, 1.0), ("card", 0.02, 0.24, 0.4), ("spoon", -0.02, 0.02, 0.2), ("crumbs0", 0.05, -0.05, 0.0)],
+                table1=[("saucer", 0.16, 0.14, 1), ("cup", 0.16, 0.14, 2.5), ("saucer", -0.15, -0.11, 0), ("cupb", -0.15, -0.11, 4.0), ("sugar", 0.02, -0.24, 1.2), ("menu", -0.17, 0.19, 1.9), ("napkin", 0.02, -0.03, 0.4), ("sachet0", 0.05, 0.16, 2.1),
+                        ("sachet1", 0.22, -0.04, 0.7), ("spoon", -0.19, 0.02, 0.35), ("glass", -0.02, 0.10, 0.0), ("crumbs0", 0.09, 0.02, 0.0)],
+                table2=[("card", 0.0, 0.02, 0.8), ("saucer", 0.20, -0.08, 0.2), ("cup", 0.20, -0.08, 3.3), ("sachet0", 0.10, -0.03, 1.0)],
+                table3=[("saucer", 0.12, 0.10, 0), ("cupb", 0.12, 0.10, 5.2), ("plate", -0.14, -0.10, 1), ("sugar", 0.14, -0.20, 2.0), ("card", -0.10, 0.22, 2.7), ("napkin", -0.12, -0.105, 1.1), ("sachet1", 0.03, 0.02, 2.6), ("spoon", 0.20, 0.00, 1.2),
+                        ("glass", 0.01, 0.17, 0.0), ("crumbs1", -0.05, -0.02, 0.0)],
+                table4=[("card", 0.03, 0.0, 0.2)], table5=[("card", 0.03, 0.05, 1.2), ("saucer", 0.17, 0.12, 0), ("cup", 0.17, 0.12, 1.0), ("napkin", 0.02, -0.12, 0.3)], table6=[("card", -0.06, 0.0, 2.2)])
     for t, S in sets.items():
         o = bpy.data.objects[t]
         q = o.rotation_quaternion

@@ -41,6 +41,7 @@ Y_S, Y_N = -12.5, 13.0                                      # south edge, north 
 CORRIDOR = (-3.6, 5.0)                                      # y range where every stone is its own collision box
 SUN = dict(el=27.0, az=-140.0)                                # degrees: direction the light comes from (azimuth from +x, counter-clockwise)
 SKY_U = (0.5 - SUN["az"] / 360.0) % 1.0                       # where the sun stands in the sky picture (share of its width)
+EXPOSURE, LOOK = -0.8, "AgX - Very High Contrast"            # camera for this light (direct sun 9.0 facing it, open sky 2.0 on the ground): a sunlit grey card at sRGB 130
 
 X_WEST, X_NSIDE = -6.5, 8.6                                 # building line across the street; front of the north block on the street
 X_OPP = -4.2                                                # kerb across the street
@@ -331,7 +332,7 @@ def ground(x, y):
 
 # ------------------------------------------------------------------ fixed things
 MARKS = dict(pave=(4.0, 9.5, -13.0, 13.0), square=(9.5, 20.0, -12.5, 13.0), street=(-4.0, 2.72, -13.0, 13.0))          # x0, x1, y0, y1; history of the paving, prep.marks -> ground.marks
-POOLS = ((12.68, 0.98, 1.15, -2.6), (13.50, -3.05, 0.55, -3.0), (19.30, 4.55, 0.70, -2.7), (5.35, -3.90, 0.95, -2.4), (7.15, 1.70, 0.60, -2.3), (4.70, 4.75, 0.85, None), (8.55, -6.10, 0.95, None), (8.75, 7.90, 0.90, None), (16.30, -8.10, 1.10, None),
+POOLS = ((12.68, 0.98, 1.15, -2.6), (13.50, -3.05, 0.55, -3.0), (19.30, 4.55, 0.70, -2.7), (5.35, -3.90, 0.95, -2.4), (7.15, 1.70, 0.60, -2.3), (4.75, 4.85, 1.25, None), (8.55, -6.10, 0.95, None), (8.75, 7.90, 0.90, None), (16.30, -8.10, 1.10, None),
          (15.10, 7.40, 1.00, None), (10.45, 6.10, 0.80, None), (18.60, -7.00, 0.75, None), (6.60, -9.00, 1.10, None),
          (1.95, 4.30, 1.10, 0.9), (2.10, -4.10, 1.30, 1.0), (-0.40, 7.60, 1.20, 0.8), (-2.90, 1.90, 1.00, 0.7), (1.20, -9.00, 1.50, 0.9), (2.25, 7.40, 0.70, 1.1))          # low places of the ground: x, y, reach, water level (mm against the nominal height, None = 0.8 mm over the lower third of the stones there); none within 0.9 m of the robot's way
 WAYS = (((-3.0, -0.6), (3.0, -0.6), (7.0, -1.0), (9.9, -1.3), (12.0, -1.0), (15.0, -1.6), (19.0, -1.2), (24.0, -1.2)),

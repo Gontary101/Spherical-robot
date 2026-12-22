@@ -436,7 +436,7 @@ def _bag(m):
 MATS["bin_bag"] = _bag
 plain("cup_paper", (0.60, 0.58, 0.53), 0.6, noise=0.08, scale=60)
 plain("cup_lid", (0.030, 0.028, 0.027), 0.35)
-_bin = units.BUILD["bin"]
+_bin = units.bin_
 
 
 def bin_():
@@ -550,7 +550,60 @@ def _leather(m):
 MATS["football_used"] = _leather
 
 
+def _scanned_ball(m):
+    """Photoscan of an old hand sewn ball (Poly Haven `dirty_football`, CC0): its leather, stitches and scratches stay; black and white paint, as good
+    as gone on the seams and where it rolls, goes over them."""
+    n = Refit(m)
+    c, r, nn, p = n.take("Base Color"), n.take("Roughness"), n.take("Normal"), n.objpos()
+    lum = n.new("ShaderNodeRGBToBW", {0: c}).outputs[0]
+    t = n.ramp(lum, 0.05, 0.42, 0.30, 1.18)
+    dark = n.ramp(n.attr("black"), -0.0006, 0.0006)
+    white = n.hsv(n.mix((0.60, 0.575, 0.51), n.hsv(c, s=0.55, v=1.6), 0.25), v=t)
+    ink = n.hsv((0.036, 0.034, 0.034, 1.0), v=n.math("ADD", t, n.ramp(n.noise(7, p, 4), 0.3, 0.7, -0.1, 0.5)))
+    paint = n.mix(white, ink, dark)
+    q = n.math("ADD", n.noise(70, p, 9, 0.74), n.math("ADD", n.ramp(n.noise(8, p, 4), 0.35, 0.7, -0.10, 0.13), n.ramp(n.attr("seam"), 0.007, 0.0, 0.0, 0.11)))
+    gone = n.ramp(q, 0.60, 0.64)
+    s = scratches(n, p, 0.9, 0.012, (75.0, 16.0))
+    gone = n.math("MAXIMUM", gone, n.math("MULTIPLY", s, 0.7))
+    c = n.mix(paint, n.hsv(c, s=0.85, v=0.80), n.math("MULTIPLY", gone, 0.92))
+    grey = n.math("MULTIPLY", n.ramp(n.noise(26, p, 9, 0.74), 0.46, 0.72), n.ramp(n.noise(5, p, 3), 0.36, 0.62, 0.2, 1.0))
+    c = n.mix(c, n.mix((0.19, 0.170, 0.140), (0.095, 0.085, 0.075), dark), n.math("MULTIPLY", grey, 0.55))
+    c = n.mix(c, (0.085, 0.105, 0.028), n.math("MULTIPLY", n.ramp(n.noise(6.0, p, 6, 0.65), 0.60, 0.74), 0.45))
+    rr = n.math("ADD", n.math("MULTIPLY", n.grey(r), 0.85), n.math("MULTIPLY", n.math("SUBTRACT", 1.0, gone), -0.22))
+    n.give(Base_Color=c, Roughness=rr, Normal=n.bump(gone, -0.0003, 0.6, nn), Specular_IOR_Level=0.42)
+
+
+SCAN_Q = None                                                 # turns the scan so that its panels are those of units._faces32
+
+
 def ball():
+    """The scanned ball, made round to the radius of the physics; origin on the ground below it like every mesh of units.py."""
+    o = bl.gltf("dirty_football", "2k")["dirty_football"]
+    me = o.data
+    v = bl.arrays(me)[0].astype(float)
+    c = (v.min(0) + v.max(0)) / 2
+    for _ in range(12):
+        r = np.linalg.norm(v - c, axis=1)
+        e = (v - c) / r[:, None]
+        k = r > np.median(r) - 0.002
+        c = c + np.linalg.lstsq(np.c_[e[k], np.ones(k.sum())], r[k], rcond=None)[0][:3]
+    r = np.linalg.norm(v - c, axis=1)
+    e = (v - c) / r[:, None] @ np.array(SCAN_Q)
+    dev = r - np.median(r)
+    r = units.BALL_R - 0.0003 + np.clip(np.where(dev < 0, 0.6, 0.35) * dev, -0.0024, 0.0010)
+    F, h = units._faces32()
+    q = e @ F.T / h * h.mean() * units.BALL_R
+    s = np.sort(q, 1)
+    for nm, a in (("seam", s[:, -1] - s[:, -2]), ("black", q[:, :12].max(1) - q[:, 12:].max(1))):
+        me.attributes.new(nm, "FLOAT", "POINT").data.foreach_set("value", a.astype(np.float32))
+    v = e * r[:, None] + (0, 0, units.BALL_R)
+    v[:, 2] -= v[:, 2].min()
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    me.update()
+    return _once(o, _scanned_ball)
+
+
+def ball_made():
     """The ball of units.py (same radius, same origin) with softer, uneven panels: air low by a tenth of a bar, one panel puffed where the lining gave."""
     o = units.ball()
     me = o.data
@@ -581,7 +634,127 @@ def ball():
     return o
 
 
-UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_, ball=ball)
+# ------------------------------------------------------------------ the cafe: scans that have to stand in the weather
+def _patio(m, foot=None):
+    """Oiled hardwood and galvanised steel of the cafe set: the scan is new and orange; three summers have bleached and greyed it, glasses left
+    rings, hands darkened the arms, the last shower stands in drops on it."""
+    n = Refit(m)
+    c, r, me, nn = n.take("Base Color"), n.take("Roughness"), n.take("Metallic"), n.take("Normal")
+    p, o = n.pos(), n.objpos()
+    k = n.new("ShaderNodeSeparateColor", {0: c}, mode="HSV")
+    wood = n.ramp(k.outputs[1], 0.25, 0.50)
+    up = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
+    w = n.hsv(c, s=0.58, v=0.60)
+    line = n.ramp(k.outputs[2], 0.45, 0.80, 0.55, 1.12)                                                 # its own grain, stronger
+    w = n.hsv(w, v=line)
+    grey = n.math("MULTIPLY", n.ramp(n.noise(4.2, o, 7, 0.68), 0.36, 0.66), n.ramp(up, 0.0, 0.8, 0.35, 0.85))
+    w = n.mix(w, n.hsv((0.315, 0.275, 0.225, 1.0), v=line), grey)
+    dark = n.ramp(n.noise(11, o, 7, 0.7), 0.56, 0.72)
+    w = n.mix(w, n.mix(w, (0.45, 0.38, 0.32), 1.0, "MULTIPLY"), n.math("MULTIPLY", dark, 0.75))
+    v = n.new("ShaderNodeTexVoronoi", {"Vector": n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1, 1, 0.02)}).outputs[0], "Scale": 5.5, "Randomness": 0.9})
+    z = n.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]})
+    ring = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ADD", v.outputs["Distance"], n.ramp(n.noise(30, p, 3), 0.3, 0.7, -0.012, 0.012)), 0.185)), 0.016, 0.006), n.math("GREATER_THAN", z.outputs[0], 0.62))
+    w = n.mix(w, (0.075, 0.052, 0.036), n.math("MULTIPLY", n.math("MULTIPLY", ring, n.ramp(n.noise(17, p, 3), 0.40, 0.56)), n.math("MULTIPLY", n.math("GREATER_THAN", up, 0.9), 0.62)))
+    g = n.hsv(c, v=n.ramp(n.noise(9, o, 6, 0.7), 0.3, 0.7, 0.62, 1.05))                                  # steel: dull zinc, dirt towards the feet
+    g = n.mix(g, (0.13, 0.105, 0.075), n.ramp(n.noise(26, o, 8, 0.72), 0.55, 0.75, 0.0, 0.55))
+    c = n.mix(g, w, wood)
+    rw = n.math("ADD", n.math("MULTIPLY", grey, 0.22), n.ramp(n.noise(40, o, 4), 0.3, 0.7, 0.42, 0.62))
+    r = n.math("ADD", n.math("MULTIPLY", wood, rw), n.math("MULTIPLY", n.math("SUBTRACT", 1.0, wood), n.math("ADD", n.grey(r), 0.06)))
+    c, r, nn, sp = n.rain(c, r, nn, porous=0.24, k=1.0)
+    n.give(Base_Color=c, Roughness=r, Metallic=n.math("MULTIPLY", n.math("SUBTRACT", 1.0, wood), n.grey(me) if me is not None else 0.8), Normal=nn, Specular_IOR_Level=sp)
+
+
+def _worn_board(m):
+    """Chalk board that is wiped with a wet cloth every evening: grey veils, ghosts of older menus."""
+    n = Refit(m)
+    c, r, nn, o = n.take("Base Color"), n.take("Roughness"), n.take("Normal"), n.objpos()
+    q = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": o, "Rotation": (0.5, 0, 0), "Scale": (1.0, 2.5, 9.0)}).outputs[0], 6, 0.62)
+    c = n.mix(c, (0.20, 0.20, 0.19), n.ramp(q, 0.36, 0.76, 0.0, 0.30))
+    c, r, nn, sp = n.rain(c, n.grey(r), nn, porous=0.0)
+    n.give(Base_Color=c, Roughness=r, Normal=nn, Specular_IOR_Level=sp)
+
+
+def _once(o, fix, pick=None):
+    for m in o.data.materials:
+        if (pick is None or pick in m.name) and not m.get("used"):
+            fix(m)
+            m["used"] = True
+    return o
+
+
+_u = dict(table=units.table, chair=units.chair, board=units.board, crate=units.crate, wetsign=units.wetsign)
+
+
+def table():
+    return _once(_u["table"](), _patio)
+
+
+def chair():
+    return _once(_u["chair"](), _patio)
+
+
+def board():
+    """Pavement sign with today's dishes in chalk on both sides, one a little more wiped than the other."""
+    o = _once(_u["board"](), _worn_board, "_board")
+    me = o.data
+    v, _t = bl.arrays(me)
+    k = next(i for i, m in enumerate(me.materials) if m.name.split(".")[0].endswith("_board"))
+    ids = np.unique([i for q in me.polygons if q.material_index == k for i in q.vertices])
+    w = v[ids].astype(float)
+    b = MB(46)
+    for s in (1, -1):
+        q = w[w[:, 0] * s > 0]
+        lo, hi = q[q[:, 2] < q[:, 2].min() + 0.01], q[q[:, 2] > q[:, 2].max() - 0.01]
+        y0, y1 = q[:, 1].min(), q[:, 1].max()
+        a = np.array([(lo[:, 0] * s).max() * s, 0, lo[:, 2].mean()])
+        t = unit(np.array([(hi[:, 0] * s).max() * s, 0, hi[:, 2].mean()]) - a)
+        ax = np.array([0, float(s), 0])
+        nn = np.cross(ax, t)
+        W = 0.60
+        mid = (y0 + y1) / 2
+        o0 = a + t * 0.075 + np.array([0, mid - s * W / 2, 0]) + nn * 0.0008
+        sheet(b, o0, ax, t, W, "chalk", "chalk", n=(2, 2))
+    c = b.obj("chalk_text", bpy.context.scene.collection)
+    for x in (c,):
+        for l in list(x.users_collection):
+            l.objects.unlink(x)
+    return bl.join([o, c], "board")
+
+
+def _chalk(m):
+    n = Nodes(m)
+    t = n.new("ShaderNodeTexImage", {"Vector": n.uv(1.0)}, image=bl.image(os.path.join(DER, "print.png")), extension="EXTEND")
+    t.image.alpha_mode = "CHANNEL_PACKED"
+    dry = n.ramp(n.noise(330, n.objpos(), 4, 0.7), 0.42, 0.56, 0.30, 1.0)                                # skips over the grain of the board
+    wipe = n.ramp(n.noise(5, n.objpos(), 3), 0.34, 0.60, 0.45, 1.0)
+    a = n.math("MULTIPLY", t.outputs[1], n.math("MULTIPLY", dry, wipe))
+    b = n.bsdf(t.outputs[0], 0.95, link=False, Specular_IOR_Level=0.1)
+    n.surface(n.new("ShaderNodeMixShader", {0: a, 1: n.new("ShaderNodeBsdfTransparent"), 2: b}))
+
+
+MATS["chalk"] = _chalk
+
+
+def _handled(m):
+    """Plastic things that are carried and dropped (crate, floor sign): scratches, grey corners, dust."""
+    n = Refit(m)
+    c, r, nn, o = n.take("Base Color"), n.take("Roughness"), n.take("Normal"), n.objpos()
+    s = scratches(n, o, 0.7, 0.016, (45.0, 9.0))
+    c = n.mix(c, n.hsv(c, s=0.35, v=1.25), n.math("MULTIPLY", s, 0.6))
+    c = n.mix(c, (0.075, 0.066, 0.055), n.math("MULTIPLY", n.ramp(n.noise(13, o, 8, 0.72), 0.52, 0.72), 0.55))
+    c = n.mix(c, (0.30, 0.265, 0.21), n.ramp(n.noise(6, o, 7, 0.7), 0.40, 0.80, 0.0, 0.34))
+    n.give(Base_Color=c, Roughness=n.math("ADD", n.grey(r), n.math("MULTIPLY", s, 0.2)), Normal=n.bump(s, -0.0004, 0.6, nn))
+
+
+def crate():
+    return _once(_u["crate"](), _handled)
+
+
+def wetsign():
+    return _once(_u["wetsign"](), _handled)
+
+
+UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_, ball=ball, table=table, chair=chair, board=board, crate=crate, wetsign=wetsign)
 units.BUILD.update(UNITS)
 
 

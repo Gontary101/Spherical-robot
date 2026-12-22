@@ -487,7 +487,7 @@ def score(rows):
     g = [r["num"]["deg"] for r in by("slopes") if r["ok"] and "deg" in r["num"] and "mu 0.9" in r["name"] and " -" not in r["name"]]
     K["grade_deg"] = max(g) if g else None
     if by("kerbs10"):
-        K["step_mm"] = max([h for h in STEP10 if any(r["passed"] == 10 for r in by("kerbs10") if f"up {h} mm at 0" in r["name"])], default=0)
+        K["step_mm"] = max([h for h in STEP10 if all(r["passed"] == 10 for r in by("kerbs10") if f"up {h} mm at" in r["name"])], default=0)
     if by("stairs10"):
         n = {f: sum(r["passed"] for r in by("stairs10") if r["name"].endswith(f"up {f[0]} x {f[1]}")) for f in FLIGHTS}
         best = max([f for f in FLIGHTS if n[f] >= 9], default=(0, 0))

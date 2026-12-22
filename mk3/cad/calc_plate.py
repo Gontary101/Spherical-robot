@@ -6,7 +6,8 @@ Six unit loads on the actuator's ring are solved once (CalculiX); every state is
 force, arm from stop to stop, motor from full torque one way to full torque the other way.
  stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Then, for information, with the trunnion:
              the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
-             Both numbers are assumptions, no data sheet gives them; the lower stiffness shows how much depends on them
+             Both numbers are assumptions, no data sheet gives them; the lower stiffness shows how much depends on them. Without any
+             moment in that bearing the plate would carry MORE than "alone": pass_mark() says how far it may tilt, to be measured on the first actuator
  clearance   arm on the ground (up to 45 deg above the horizontal): the full cases. Folded: 5 g on the arm's own mass. The plate and what is screwed to it move with the
              plate's own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
 """
@@ -47,7 +48,7 @@ class Plate:
             self.top = (y < 45.01) & (np.hypot(x - C0[0], z) < 60)
             self.ok = ~(near(9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - C0[0], z) < 60))      # not judged: under the screw heads and the two rings
             self.run(ids, T, ids[(near(5.5) | (np.hypot(x, z) < 58)) & (y < 60.01)], tmp)
-        A = rigid(self.P[self.top] - C0)
+        self.inv, A = {}, rigid(self.P[self.top] - C0)
         self.C = np.array([np.linalg.lstsq(A, u[self.top].reshape(-1), rcond=None)[0] for u in self.U]).T      # motion of the ring (mm, rad) per unit load
 
     def mesh(self, sh, h, tmp):
@@ -138,9 +139,8 @@ def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
 def two_supports(pl, F, at, k=K_TILT, play=PLAY):
     """-> loads on the ring, motion of the hub at its bearing, its tilt, force of the trunnion, moment in the actuator's bearing (N m)."""
     B_, Q = C0 * (1, 0, 1) + (0, YB, 0), C0 * (1, 0, 1) + (0, YT, 0)
-    off = np.zeros(3)
 
-    def res(w):
+    def res(w, F, at, off):                                         # w: force of the trunnion (x, z), tilt of the hub (about x, z)
         R, th = np.array((w[0], 0, w[1])), np.array((w[2], 0, w[3]))
         v = on_ring(F, at) + on_ring(R, Q)
         m = pl.C @ v
@@ -148,12 +148,15 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
         u = m[:3] + np.cross(m[3:], B_ - C0) + np.cross(th, Q - B_)
         M = np.cross(at - B_, F) + np.cross(Q - B_, R) - k * (d - off)
         return np.array((u[0] + C_TRUNNION * R[0], u[2] + C_TRUNNION * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
-    for _ in range(60):
-        z = res(np.zeros(4))[0]
-        w = np.linalg.solve(np.array([res(e)[0] - z for e in np.eye(4)]).T, -z)
-        _, v, m, d, R = res(w)
+    o = np.zeros(3)
+    if k not in pl.inv:
+        pl.inv[k] = np.linalg.inv(np.array([res(e, o, C0, o)[0] for e in np.eye(4)]).T)
+    off = o
+    for _ in range(80):
+        w = -pl.inv[k] @ res(np.zeros(4), F, at, off)[0]
+        _, v, m, d, R = res(w, F, at, off)
         new = d / max(np.linalg.norm(d), 1e-12) * play
-        if np.linalg.norm(new - off) < 1e-3 * play:
+        if np.linalg.norm(new - off) <= 1e-3 * play:
             break
         off = (off + new) / 2
     return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000
@@ -179,6 +182,28 @@ def stress(pl):
             print(f"{name:5s} {how:34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, "
                   f"side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N, bearing 61810 {best[4]:.0f} N m" if k else ""), flush=True)
     return bad
+
+
+def pass_mark(pl, M=40.0):
+    """How soft may the actuator's bearing be? -> the tilt of its output against its housing at M (N m) with which the plate just keeps its factors, for the test."""
+    lim = np.array([1500, 130, 1500, 60, 120, 130.0])[:, None]
+    sub = np.flatnonzero(pl.ok)
+    sub = sub[np.argsort((np.abs(pl.S[:, sub]).max(2) * lim).max(0))[-600:]]      # the worst places are among these
+    L = [(CASES[n][2], F, at) for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 15.0))]
+    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al"]
+
+    def edge(f, a, b):                                              # f(a) < 1 holds; b: far beyond any bearing
+        if f(b) < 1:
+            return b
+        for _ in range(9):
+            c = math.sqrt(a * b)
+            a, b = (c, b) if f(c) < 1 else (a, c)
+        return a
+    soft = edge(lambda t: use(M * 1000 / t, 0.0), 1e-3, 0.2)        # all of it springs
+    loose = edge(lambda t: use(K_TILT, max(t - M * 1000 / K_TILT, 0.0)), 5e-3, 0.2)      # all of it is play, but for K_TILT
+    print(f"\nthe plate alone is the proof, and that is only safe because the RS04's bearing takes moment; its maker states no stiffness. Test on the first actuator: {M:.0f} N m of tilt on its"
+          f"\noutput (100 N sideways, 400 mm out). The plate keeps its factors up to {soft * 1e3:.1f} mrad if all of that is spring, {loose * 1e3:.1f} mrad if it is play; assumed {(PLAY + M * 1000 / K_TILT) * 1e3:.1f}", flush=True)
+    return min(soft, loose)
 
 
 # ------------------------------------------------------------------------------------------------ clearances of the bent robot
@@ -223,7 +248,7 @@ def clearances(pl):
             e, n = axes(a)
             for d in [np.array((0, s, 0)) for s in (1.0, -1.0)] + [n, -n] + [(s * n + np.array((0, t, 0))) / 2 ** .5 for s in (1, -1) for t in (1, -1)]:
                 yield 5 * 9.81 * ma * d, C0 * (1, 0, 1) + sa * e + (0, cm[1], 0), (a, 0.0, cm[1], int(np.sign(d[1]))), sa
-    unbent, bad = {}, 0
+    unbent, bad, least = {}, 0, (9e9,)
     for name in (*CASES, FOLDED):
         for k in (K_TILT, K_LOW):
             best, big = {}, [0.0, 0.0, 0.0]
@@ -254,10 +279,12 @@ def clearances(pl):
                     if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
                         best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
             r = sorted((*x, *n) for n, x in best.items())
+            least = min(least, (*r[0], name))
             bad += sum(x[0] <= 0 for x in r)
             print(f"\n{name}, bearing {k:.0e} N mm/rad: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f}, end of the arm {big[2]:.2f}")
             for d, d0, tag, a, b in r[:6]:
                 print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
+    print(f"\nsmallest gap under load: {least[0]:.2f} mm, {least[3]} / {least[4]}, {least[5]}, arm {least[2][0]:.0f} deg")
     return bad
 
 
@@ -265,6 +292,7 @@ if __name__ == "__main__":
     pl = Plate()
     print(f"plate: {len(pl.P)} nodes; ring turns {pl.C[3, 3] * 1e3:.3f} mrad per N m about x, {pl.C[5, 5] * 1e3:.3f} about z")
     bad = stress(pl)
+    pass_mark(pl)
     if "--stress" not in sys.argv:
         bad += clearances(pl)
     print("\nPLATE HOLDS, NOTHING TOUCHES" if not bad else f"\n{bad} BELOW")

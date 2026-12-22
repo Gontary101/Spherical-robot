@@ -53,6 +53,11 @@ def build(mods=MODULES, verbose=True):
             q = Vector(*j.seat) + n * (j.info["grip"] + j.info["engagement"])
             nut = next(f for f in fast if f.name == j.name + "_pem")
             nut.shape = solid(nut.shape.fuse(tube(j.d / 2, D_ / 2, q, q + n * h)).clean())
+        if j.washer:                                                # it draws a screw with washer longer by the washer, but names it without
+            L = round(j.info["L"] + kernel.WASHER[j.d][2], 3)
+            if L not in kernel.LEN[j.head]:
+                raise RuntimeError(f"joint {j.name}: {j.head} M{j.d:g} x {L:g} with its washer is no stock length; L counts from under the washer")
+            j.info["L"] = next(f for f in fast if f.name == j.name).spec["L"] = int(L)
     sub = {j.name: j.sub for j in todo}
     for f in fast:
         f.spec["sub"] = sub.get(f.spec.get("joint"), "?")

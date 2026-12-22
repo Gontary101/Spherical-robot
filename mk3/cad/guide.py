@@ -57,7 +57,7 @@ def screw_text(W, j):
     T = Q.torque(W, J)
     t = "hand-tight, short end of the key (insert in a print)" if T is None else f"<b>{T:g} N m</b>" + (", thread locker" if T < .9 * kernel.TORQUE[J.grade][J.d] else "")
     reach = f", reach {J.tool_len:.0f} mm" if J.tool_len > 80 else ""
-    return f"M{J.d:g} x {J.info.get('L')} {J.head} {J.grade}{' with washer' if J.washer else ''}, key {key:g} mm{reach}, {t}", key
+    return f"M{J.d:g} x {W.P[j].spec['L']:g} {J.head} {J.grade}{' with washer' if J.washer else ''}, key {key:g} mm{reach}, {t}", key
 
 
 class Unit:

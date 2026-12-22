@@ -8,7 +8,7 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 
 | asset | page | licence |
 |---|---|---|
-| kloofendal_38d_partly_cloudy_puresky_4k | <https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky> | CC0 1.0 |
+| driving_school_8k | <https://polyhaven.com/a/driving_school> | CC0 1.0 |
 | rotes_rathaus_8k | <https://polyhaven.com/a/rotes_rathaus> | CC0 1.0 |
 | san_giuseppe_bridge_2k | <https://polyhaven.com/a/san_giuseppe_bridge> | CC0 1.0 |
 | ulmer_muenster_8k | <https://polyhaven.com/a/ulmer_muenster> | CC0 1.0 |

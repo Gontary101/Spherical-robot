@@ -40,7 +40,8 @@ class Caps:
     cross = math.tan(math.radians(13))      # steepest slope across the heading (15 deg stands, 20 tips over; 14 is the limit agreed with the controller)
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
-    landing = 0.80                          # (without) m of flat ground behind an edge without another one: longer than the robot's stance
+    landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
+    second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
     # speed limit of control/ride.py on uneven ground, fitted to it on this map's scale: rad/s the ground may throw the robot with, twist in rad/m
@@ -185,17 +186,17 @@ class Terrain:
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
         if not Caps.stairs:                                         # another edge along the way within a landing's length: a flight, or a beam
-            i, j = np.nonzero(straight)
-            c, s, flight = np.cos(phi[i, j]), np.sin(phi[i, j]), np.zeros(len(i), bool)
-            at = lambda d: ((i + d * s / CELL + 0.5).astype(int).clip(0, h.shape[0] - 1), (j + d * c / CELL + 0.5).astype(int).clip(0, h.shape[1] - 1))  # noqa: E731
-            for sg in (1, -1):
-                gone = np.zeros(len(i), bool)                       # past the edge itself, which is several cells wide
-                for d in np.arange(0.05, Caps.landing, CELL):
-                    q = at(sg * d)
-                    hit = straight[q] & (np.abs(np.cos(phi[q] - phi[i, j])) > 0.9)
-                    flight |= gone & hit
-                    gone |= ~hit & (d > 0.12)
-            self.tall[si, sj][i[flight], j[flight]] = True
+            i, j = np.nonzero(straight & close)
+            if len(i):
+                c, s = np.cos(phi[i, j])[:, None], np.sin(phi[i, j])[:, None]
+                d = np.arange(0.20, Caps.landing + 0.05, CELL)      # from where the edge's own height change ends (its cells lie up to 0.15 m beside it)
+                d = np.r_[-d[::-1], d]
+                a, b = (i[:, None] + d * s / CELL + 0.5).astype(int).clip(0, h.shape[0] - 1), (j[:, None] + d * c / CELL + 0.5).astype(int).clip(0, h.shape[1] - 1)
+                z = np.where(gap, np.nan, ndi.uniform_filter(hs, 3))[a, b] - d * (px[i, j][:, None] * c + py[i, j][:, None] * s) / CELL
+                k = len(d) // 2
+                jump = np.abs(np.concatenate([z[:, 4:k] - z[:, :k - 4], z[:, k + 4:] - z[:, k:-4]], 1))         # over 0.20 m
+                flight = np.nan_to_num(jump).max(1) > Caps.second
+                self.tall[si, sj][i[flight], j[flight]] = True
         for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
@@ -250,6 +251,8 @@ class GlobalPlanner:
         k = e.argmax(-1)[..., None]
         edge = np.take_along_axis(e, k, -1)[..., 0]
         phi = np.take_along_axis(blk(T.phi[si, sj]).transpose(0, 2, 1, 3).reshape(e.shape), k, -1)[..., 0]
+        if (edge > 0).any():
+            self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)))
         rough = blk(T.rough[si, sj]).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
         a0, a45 = T.tw0[si, sj], T.tw45[si, sj]                      # the worse of a cell's four is what counts
@@ -275,6 +278,26 @@ class GlobalPlanner:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
         return dict(tall=tall, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt)
+
+    @staticmethod
+    def _go_on(edge, phi, close, far=40):
+        """A kerb does not end where the robot has not looked closely yet: straight edges go on (up to 4 m) through such cells. Otherwise the
+        way always seems free just beyond the part that is known, and the robot runs along the kerb after it."""
+        E = edge > 0
+        (i, j), (n, m) = np.nonzero(E), E.shape
+        c, s, h = np.cos(phi[i, j]), np.sin(phi[i, j]), edge[i, j]
+        at = lambda d: ((i + d * c + 0.5).astype(int).clip(0, n - 1), (j - d * s + 0.5).astype(int).clip(0, m - 1))  # noqa: E731
+        same = lambda q: E[q] & (np.abs(np.cos(phi[q]) * c + np.sin(phi[q]) * s) > 0.95)  # noqa: E731
+        k = sum(same(at(d)).astype(int) for d in (-4, -3, -2, 2, 3, 4)) >= 3
+        i, j, c, s, h, f = i[k], j[k], c[k], s[k], h[k], phi[i, j][k]
+        gone = close & ~ndi.binary_dilation(E, iterations=2)
+        for sg in (1, -1):
+            on = np.ones(len(i), bool)
+            for d in range(1, far):
+                q = at(sg * d)
+                on &= ~gone[q]
+                new = on & ~close[q]
+                edge[q[0][new], q[1][new]], phi[q[0][new], q[1][new]] = h[new], f[new]
 
     @staticmethod
     def _clear(block):

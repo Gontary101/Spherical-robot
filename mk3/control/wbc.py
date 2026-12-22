@@ -306,7 +306,7 @@ class WBC:
         self.ex = self.ith = 0.0
         self.mu, self.quiet = self.MU0, 0.0
         self.f = np.zeros(8)
-        self.slip, self.tw, self.load = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0)
+        self.slip, self.tw, self.load, self.shift = [0.0, 0.0], [0.0, 0.0], (130.0, 130.0), 0.0
         self.ft = 0.0
         self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
         self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], [False, False]
@@ -325,7 +325,11 @@ class WBC:
         h = R - self.b.zc
         left = 0.5 - h / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G)
         left += self.b.M * (0.034 + h * h) * self.roll_acc / (2 * HO * nw)
-        self.air = [left < 0.02, left > 0.98]
+        # on an edge that is not quite square to the robot one tyre carries and the other runs free: the slip tells which
+        d = clamp((abs(self.slip[1]) - abs(self.slip[0])) / 0.3, -1.0, 1.0) if frozen else 0.0
+        self.shift += min(dt / 0.06, 1.0) * (0.45 * d - self.shift)
+        left += self.shift
+        self.air = [left < 0.02 and not frozen, left > 0.98 and not frozen]
         left = clamp(left, 0.04, 0.96)
         self.load = (left * nw, (1 - left) * nw)
         slipping, busy, mu0, use = False, 0.0, self.mu, [0.0, 0.0]
@@ -435,7 +439,7 @@ class WBC:
         if not r.climbing and lift[0] is None:                 # the front tip's wheels scrape sideways in a turn: help with what the
             x = p.scrape * self.mu * f[2] * tips[0, 0] * R / HW                     # drive leaves (or the robot slides down the slope)
             Td += clamp(r.w / 0.05, -1.0, 1.0) * clamp(1.8 * min(cap) - abs(Tw) - abs(Td), 0.0, x)
-        wy = 1.0 if abs(vt) > 0.4 and Tw * vt > 0 else 0.35
+        wy = 0.1 if r.climbing else 1.0 if abs(vt) > 0.4 and Tw * vt > 0 else 0.35
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
         i = 0 if abs(tau[0]) - cap[0] > abs(tau[1]) - cap[1] else 1
         if abs(tau[i]) > cap[i]:
