@@ -36,7 +36,7 @@ PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 2 mm", price=26.0),
-    "sheet_strip": dict(material="5052-H32 strip 14 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
+    "sheet_strip": dict(material="5052-H32 strip 38 x 28 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
 }
 
 
@@ -217,13 +217,18 @@ DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 def belly_pan():
     y = YP - TP
-    return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-145.3, 145.3, y, YP, ZB[0], -161), box(-145.3, 145.3, -YP, -y, ZB[0], -161))        # ends as at the deck
+    return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-145.3, 145.3, y, YP, ZB[0], -161), box(-145.3, 145.3, -YP, -y, ZB[0], -161)).cut(*_ends())        # ends as at the deck
+
+
+def _ends():
+    """The last 12 mm of pan and deck are there only beside the plates, which lean on them."""
+    return [box(*sorted((m * 150.0, m * (X_END + 1))), -STRIP[3], STRIP[3], -200, -70) for m in (1, -1)]
 
 
 def deck():
     f = box(-134, 134, YP - TD, YP, ZD[0], -72)                    # at its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too
     s = fuse(box(-X_END, X_END, -YP, YP, *ZD), f, c2(f))                          # the windows leave 28 mm at the ends
-    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))]).clean())
+    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
 
 
 STRIP = (124.0, X_END, 2.0, 32.0)      # x, thickness, |y| from
@@ -288,6 +293,10 @@ def drive_axle(k):
     """Called by wheel.py: the ring stands in the drives' space and is bolted to nothing else."""
     k.add("drive_ring", drive_ring(), render="alu", rho="al")
     k.add("ring_shim", ring_shim(), render="steel", rho="ss")
+    for t, sg in (("F", 1), ("R", -1)):
+        for i in (0, 1):
+            k.add(f"mast_pin_{t}{i}", mast_pin(sg, 1 - 2 * i), key="mast_pin", render="steel", mass=0.0065, kind="cots")
+            k.link(f"mast_pin_{t}{i}", "drive_ring", "press fit H7/m6")
     for sg, s in ((1, "L"), (-1, "R")):
         for i, h in enumerate(rs04_rear_holes((0, sg * I.DRIVE_O, 0), (0, sg, 0), I.DRIVE_X[sg])):
             k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", *(["ring_shim"] if sg > 0 else []), f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=18, T=RING_T, step="A drives on the bench")
@@ -1088,7 +1097,7 @@ SPEC.update({
 })
 CARGO = dict(drawer=2.0, bay=2.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
 SPEC["cargo_label"] = dict(pn=f"printed polyester label: MAX {CARGO['bay']:.0f} kg HERE, {CARGO['all']:.0f} kg IN THE WHOLE ROBOT", supplier="label printer", price=1.0, material="polyester 0.1 mm")
-FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-50.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer
+FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-26.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer; the lower ones between the tongues of the pan
 X_FL = DX[1] + 6.5
 
 
@@ -1177,7 +1186,7 @@ Z_LID = 260.0                          # base plane of the LiDAR, which hangs up
 GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
 Z_FOOT, GUIDE_SIDE = 165.0, (-58.2, 170.5, 209.5)          # x, z of the guide block's screws in the side walls
-GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0), (25.0, 170.5), (-25.0, 170.5))
+GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0), (17.0, 170.5), (-17.0, 170.5))
 BAY_AT = [(m * y, z) for y, z in ((24.0, 72.0), (24.0, 90.0), (25.0, -62.0)) for m in (1, -1)]         # y, z of the screws of the bays in the mast box: press nuts beside a bend
 SPEC.update({
     "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
@@ -1289,8 +1298,6 @@ def mast(k):
     k.add("mast_box", mast_box(), rho="al")
     for t, sg in (("F", 1), ("R", -1)):
         for i in (0, 1):
-            k.add(f"mast_pin_{t}{i}", mast_pin(sg, 1 - 2 * i), key="mast_pin", render="steel", mass=0.0065, kind="cots")
-            k.link(f"mast_pin_{t}{i}", "drive_ring", "press fit H7/m6")
             k.link(f"mast_pin_{t}{i}", "mast_box", "in its hole, both reamed together")
         for i, (a, b) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
             k.screw(f"mast_screw_{t}{i}", 4, (sg * XB[1], a * MAST_AT[0], b * MAST_AT[1]), (-sg, 0, 0), ["mast_box", "drive_ring"], head="BHCS", grade="8.8", max_engage=8.0, L=10, step="B8 mast and bays", tool_len=60)
@@ -1355,7 +1362,7 @@ at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
 S_ESTOP, S_SOCK, Y_USB = 44.5, 78.0, 23.5
 SPEC.update({
-    "bay": dict(PRINT, price=58.0, qty_note="front and rear equal, the front one with two openings for the harness"),
+    "bay": dict(PRINT, price=58.0, qty_note="the front one with walls of 1.3 mm and two openings for the harness, the rear one for cargo: 2 mm"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
     "estop": dict(pn="IDEC XA1E-BV3U02R (16 mm hole, 29 mm mushroom, 2 NC, IP65)", supplier="Mouser / RS", price=24.0, verified=True, source="IDEC catalogue XA series: button 29, 28 above the panel, 27.8 behind it"),
     "out_power": dict(pn="Neutrik NL4MP (48 V fused 10 A, 24 V)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
@@ -1415,6 +1422,9 @@ def bay_lid():
     for d in LID_SCREWS:
         c = at(d)
         s = s.cut(cyl(5.6, c - _n * 12, c - _n * .01).fuse(box(c.x - 7, c.x + 7, -5.6, 5.6, c.z - 14, c.z + 14).intersect(lid_plate(-12))))
+    for y, z in GUIDE_AT:                                           # open downwards: it lifts off over the heads
+        if z > 200:
+            s = s.cut(cyl(4.4, (BAY[0] - 1, y, z), (BAY[0] + 2.6, y, z)), box(BAY[0] - 1, BAY[0] + 2.6, y - 4.4, y + 4.4, z - 30, z))
     return solid(max(s.Solids(), key=lambda q: q.Volume()).clean())
 
 

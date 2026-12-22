@@ -301,6 +301,18 @@ def test_bollard():
     assert run(lambda t: bollard, at=lambda t: (2.0, .35))[-1] == 1                           # the camera puts somebody beside the post, the LiDAR sees only the post
 
 
+def test_not_lost_far_off():
+    """Somebody 7 m away is no matter for the planner, but whoever follows them has not lost them. While the robot stands, a name at the very place counts without a second look; elsewhere not."""
+    from seen import Seen
+    for sure, near, n in ((True, None, 1), (False, None, 0), (False, (7.2, 0), 1), (False, (5.0, 0), 0)):
+        s = Seen()
+        for i in range(25):
+            o = obj(1, "person", 7, 0, .1 * i)
+            o["sure"] = sure
+            s.step(.1 * i, (0, 0), 0.0, [o], [], post(7, 0))
+        assert not s.movers and len(s.persons(near)) == n, (sure, near, s.persons(near))
+
+
 def test_name_without_a_body():
     """A name where the LiDAR sees nothing, or inside the robot, closes no way. It still slows down."""
     from seen import Seen

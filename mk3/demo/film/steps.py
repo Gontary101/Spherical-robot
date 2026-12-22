@@ -6,7 +6,7 @@ somewhere else, appears, vanishes or runs faster than it moves is found here wit
     $BPY steps.py -- [push|all] [--json f]             the picture: every object of the scene at the beginning, middle and end of every exposure
     python3 steps.py test                              known answers: a ball set 10 mm further, a person who skips 0.1 s, .. must be found
 
-Recorded bodies: the step must be the recorded speed times the time, to within half of what the speed changed meanwhile and FIT. A body whose speed changes
+Recorded bodies: the step must be what the speeds of all physics steps in between add up to (record.py), to within FIT. A body whose speed changes
 without a contact (the kick of a ball) shows as a change of speed, never as a step. What has no recorded speed (leaves, twigs, cloth, limbs of people,
 camera) must not make a single step that is out of line with the steps before and after it (ALONE times the larger of them, and SMALL).
 verify.py runs the second kind over the whole shot; its limits count like every other one there.
@@ -20,7 +20,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import filmspec as FS  # noqa: E402
 
-FIT = .003                                                        # m in a step of 1/60 s or less: 0.18 m/s; a pixel or so of the nearest shot
+FIT = .001                                                        # m between two moments: less than a pixel of the nearest shot
 SPIN = .06                                                        # rad, the same for turning
 ALONE, SMALL = 3.0, .008                                          # times, m: gravity alone changes a half-frame step by 4 mm
 AT = -.25, 0.0, .25                                               # frames: exposure opens, middle, closes (shutter .5)
@@ -31,18 +31,11 @@ def turn(a, b):
     return 2 * np.arccos(np.clip(np.abs((a * b).sum(-1)) / np.linalg.norm(a, axis=-1) / np.linalg.norm(b, axis=-1), 0, 1))
 
 
-def way(V, hz, t):
-    """What the recorded speeds add up to until the times t: m, and rad as a sum of amounts; and how much the speed changed until then."""
-    C = np.vstack([np.zeros(3), np.cumsum((V[1:, :3] + V[:-1, :3]) / 2 / hz, 0)]); w = np.linalg.norm(V[:, 3:], axis=1); A = np.r_[0, np.cumsum(np.maximum(w[1:], w[:-1]) / hz)]
-    D = np.r_[0, np.cumsum(np.linalg.norm(np.diff(V[:, :3], axis=0), axis=1))]; x = np.arange(len(V)) / hz; f = lambda y: np.interp(t, x, y)
-    return np.stack([f(C[:, k]) for k in range(3)], -1), f(A), f(D)
-
-
-def follows(X, Q, V, hz, t, turns=True):
-    """Largest misfit of the places X (and attitudes Q) at the times t with the recorded speeds: (m, index), (rad, index)."""
+def follows(X, Q, W, hz, t, turns=True):
+    """Largest misfit of the places X (and attitudes Q) at the times t with what the recorded speeds add up to (W, record.py): (m, index), (rad, index)."""
     if len(X) < 2: return (0.0, 0), (0.0, 0)
-    W, A, D = way(V, hz, t); dt = np.maximum(np.diff(t), 1 / hz); miss = np.linalg.norm(np.diff(X, axis=0) - np.diff(W, axis=0), axis=1) - np.diff(D) * dt / 2; i = int(miss.argmax())
-    spin = turn(Q[1:], Q[:-1]) - np.minimum(np.diff(A), np.pi) if turns else np.zeros(1); j = int(spin.argmax()); return (max(0.0, float(miss[i])), i), (max(0.0, float(spin[j])), j)
+    x = np.arange(len(W)) / hz; C = np.stack([np.interp(t, x, W[:, k]) for k in range(5)], 1); D = np.diff(C, axis=0); miss = np.linalg.norm(np.diff(X, axis=0) - D[:, :3], axis=1) - D[:, 4]; i = int(miss.argmax())
+    spin = turn(Q[1:], Q[:-1]) - np.minimum(D[:, 3], np.pi) if turns else np.zeros(1); j = int(spin.argmax()); return (max(0.0, float(miss[i])), i), (max(0.0, float(spin[j])), j)
 
 
 def alone(X, t):
@@ -54,12 +47,12 @@ def alone(X, t):
 
 def recording(r):
     """[(what, amount, limit, time)] of the worst steps of every body and person of a recording."""
-    hz, out, Z = r["hz"], [], r.get("vel", {})
+    hz, out, Z = r["hz"], [], r.get("way", {})
     for b, P in [*r["B"].items(), *r["D"].items()]:
         if len(P) < 2: continue
         t = np.arange(len(P)) / hz
-        if Z.get(b):
-            V = np.reshape(np.array(Z[b], float), (-1, 6)); (d, i), (a, j) = follows(P[:, :3], P[:, 3:], V, hz, t, not b.startswith("tip")); out += [(f"step {b}", d, FIT, i / hz), (f"turn {b} (rad)", a, SPIN, j / hz)]
+        if b in Z:
+            (d, i), (a, j) = follows(P[:, :3], P[:, 3:], Z[b], hz, t, not b.startswith("tip")); out += [(f"step {b}", d, FIT, i / hz), (f"turn {b} (rad)", a, SPIN, j / hz)]
         else: d, i, _ = alone(P[:, None, :3], t); out.append((f"step {b} (no speeds recorded)", d, SMALL, i / hz))
     for p in range(max((len(x) for x in r["people"]), default=0)):
         k = [i for i, x in enumerate(r["people"]) if len(x) > p]; T = np.array([r["people"][i][p] for i in k], float)
@@ -74,7 +67,7 @@ def recording(r):
 def film(F, s, S, act):
     """[(what, amount, limit, place, frame)] for the picture itself: what Blender has at the three moments of every exposure."""
     import bpy
-    r, hz, n, o = act.r, act.r["hz"], s["n"], []; Z = r.get("vel", {}) if s["scene"] != "studio" else {}; name = {b: next((x for x in act.loose if x.name == r.get("dyn_obj", {}).get(b, b)), None) for b in r["D"]}
+    r, hz, n, o = act.r, act.r["hz"], s["n"], []; Z = r.get("way", {}) if s["scene"] != "studio" else {}; name = {b: next((x for x in act.loose if x.name == r.get("dyn_obj", {}).get(b, b)), None) for b in r["D"]}
     rigid = {**{b: act.bodies[b] for b in r["B"]}, **{b: x for b, x in name.items() if x is not None}, "mast": act.bodies["mast"]}; B = act.breeze; fly = list(B.flying) if B else []; plants = B.moving if B else []; cloth = B.cloth if B else []
     off = [x for x in plants if not x.hide_viewport]; T, seen, X, bones, leaf, twig, veil, eye = [], None, {b: [] for b in rigid}, [[] for _ in act.people], {x.name: [] for x in fly}, {x.name: [] for x in plants}, {x.name: [] for x in cloth}, []
     for x in off: x.hide_viewport = True                         # their places come from the wind's own numbers below, not from a scene built again three times a frame
@@ -96,8 +89,8 @@ def film(F, s, S, act):
     T = np.array(T); fr = lambda i: i // 3; at = lambda P: tuple(np.round(np.asarray(P, float)[:3], 2).tolist()); t = np.clip(s["from"] + T * s["speed"], 0, None)
     for b, P in X.items():
         P = np.array(P)
-        if np.ptp(P[:, :3], 0).max() < 5e-4 and turn(P, P[:1]).max() < 1e-3 if False else np.ptp(P, 0).max() < 5e-4: continue
-        if Z.get(b): V = np.reshape(np.array(Z[b], float), (-1, 6)); (d, i), (a, j) = follows(P[:, :3], P[:, 3:], V, hz, t, not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
+        if np.ptp(P, 0).max() < 5e-4: continue
+        if b in Z: (d, i), (a, j) = follows(P[:, :3], P[:, 3:], Z[b], hz, t, not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
         else: d, i, _ = alone(P[:, None, :3], T); o.append((f"step {b} alone", d, SMALL, at(P[i]), fr(i)))
     for j, H in enumerate(bones): H = np.array(H); d, i, p = alone(H, T); o.append((f"step person{j} limb alone", d, SMALL, at(H[i, p]), fr(i)))
     for what, L, u in (("leaf", leaf, 3), ("cloth", veil, 1)):
@@ -113,7 +106,9 @@ def film(F, s, S, act):
 def test():
     """Known answers on a recording made up here: a ball that flies, a person who walks."""
     hz = 60; t = np.arange(181) / hz; g = np.array([0, 0, -9.81]); v0 = np.array([5.0, 1, 6]); v = v0 + g * t[:, None]; P = v0 * t[:, None] + g * t[:, None] ** 2 / 2; w = 9.0; Q = np.c_[np.cos(w * t / 2), 0 * t, np.sin(w * t / 2), 0 * t]; V = np.c_[v, 0 * t, 0 * t + w, 0 * t]
-    man = [[[1.3 * x, 0, 0, 0, 1.3]] for x in t]; mk = lambda P=P, Q=Q, V=V, man=man, vel=True: dict(hz=hz, B={}, D=dict(ball=np.c_[P, Q]), vel=dict(ball=V.ravel().tolist()) if vel else {}, people=man, mast=[0.0] * len(t))
+    man = [[[1.3 * x, 0, 0, 0, 1.3]] for x in t]; mk = lambda P=P, Q=Q, V=V, man=man, vel=True: dict(hz=hz, B={}, D=dict(ball=np.c_[P, Q]), way=dict(ball=add(V)) if vel else {}, people=man, mast=[0.0] * len(t))
+    def add(V):
+        a = np.linalg.norm(V[:, 3:], axis=1); return np.vstack([np.zeros(5), np.cumsum(np.c_[(V[1:, :3] + V[:-1, :3]) / 2, np.maximum(a[1:], a[:-1]), np.linalg.norm(np.diff(V[:, :3], axis=0), axis=1) / 2] / hz, 0)])
     fails = lambda r: sorted({x[0].split(" (")[0] for x in recording(r) if x[1] > x[2]}); J = P.copy(); J[90:] += [.01, 0, 0]; K = P.copy(); K[90:] += [6.7, 0, 0]; H = P.copy(); H[80:] = H[80]; W = V.copy(); W[:60] = 0; R_ = P.copy(); R_[:60] = R_[60]; Q2 = Q.copy(); Q2[90:] = np.c_[np.cos((w * t[90:] + .5) / 2), 0 * t[90:], np.sin((w * t[90:] + .5) / 2), 0 * t[90:]]
     cases = [("nothing wrong", mk(), []), ("nothing wrong, no speeds", mk(vel=False), []), ("10 mm further", mk(P=J), ["step ball"]), ("6.7 m further", mk(P=K), ["step ball"]), ("6.7 m further, no speeds", mk(P=K, vel=False), ["step ball"]), ("stands still although it has speed", mk(P=H), ["step ball"]),
              ("kicked where it lies", mk(P=R_, V=W, Q=Q), ["turn ball"]), ("turned by 0.5 rad", mk(Q=Q2), ["turn ball"]), ("person skips 0.1 s", mk(man=man[:90] + man[96:] + man[-6:]), ["step person0"]), ("person gone for 0.1 s", mk(man=man[:90] + [[]] * 6 + man[96:]), ["person0 vanishes for a while", "step person0"])]

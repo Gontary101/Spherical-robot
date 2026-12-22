@@ -74,6 +74,8 @@ def fit(s):
     now = _released(tuple((p, os.path.getmtime(p)) for p in f))
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
         if not r.get(k): return f"made before recordings kept their {what}"
+    if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
+    if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, the released one is {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
     if bad: return "made with other masses, inertia or centre of mass than the released ones: " + ", ".join(bad)
@@ -181,7 +183,7 @@ def even(r):
     for k in "BD": r[k] = {b: poses(P) for b, P in r[k].items()}
     for k in ("mast", "tau", "v", "w", "pitch"):
         if len(r.get(k, ())) == n: r[k] = mix(np.array(r[k], float)).tolist()
-    r["vel"] = {b: mix(np.reshape(np.array(v, float), (n, -1))).ravel().tolist() if v else v for b, v in r.get("vel", {}).items()}; P = r["people"]
+    r["way"] = {b: mix(np.reshape(np.array(v, float), (n, -1))) for b, v in r.get("way", {}).items() if v}; P = r["people"]
     def crowd(j):
         a, b = P[i[j]], P[i[j] + 1]
         if len(a) != len(b): return a if u[j] < .5 else b
@@ -191,13 +193,13 @@ def even(r):
     r["people"] = [crowd(j) for j in range(n)] if any(P) else P; return r
 
 
+def load(path):
+    r = json.load(open(path)); r["name"] = os.path.basename(path)[:-5]
+    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); return even(r)
+
+
 def rec(name):
-    if name not in _recs:
-        r = json.load(open(os.path.join(REC, name + ".json")))
-        r["name"] = name
-        r["B"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r["bodies"].items()}
-        r["D"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r.get("dyn", {}).items()}
-        _recs[name] = even(r)
+    if name not in _recs: _recs[name] = load(os.path.join(REC, name + ".json"))
     return _recs[name]
 
 

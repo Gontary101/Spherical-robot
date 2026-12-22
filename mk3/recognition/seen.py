@@ -81,7 +81,7 @@ class Seen:
             now.add(i)
             k = self.K.get(i)
             if k is None:
-                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, track=None, sure=False, high=0.0, body=-9.0, more=-9.0, moved=False, first=(new, o["sd"]))
+                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, born=t, track=None, sure=False, high=0.0, body=-9.0, more=-9.0, moved=False, first=(new, o["sd"]))
             if o["t"] > k["t"]:                              # a new picture has shown it
                 if k["track"] is None:                       # (the tracker knows better where somebody is who walks)
                     k["xy"] = new
@@ -201,6 +201,13 @@ class Seen:
     def rows(self, tracks):
         by = {k["track"]: k["id"] for k in self.K.values() if k["track"] is not None and k["cls"] == "person"}
         return [(by.get(r[0], r[0]), *r[1:]) for r in tracks] + self.movers
+
+    def persons(self, near=None):
+        """For follow.py only, never for the planner: everybody with the name of a person whom no track carries, at any distance (movers ends at REACH, and somebody 6.4 m ahead is not lost).
+        near: who is seen for a second within 0.8 m of this place counts before the second look from elsewhere, for the robot stands still while it looks for somebody."""
+        return [(k["id"], *k["xy"], *k["v"], k["sd"], .3, RADIUS["person"], self.t - k["seen"]) for k in self.K.values()
+                if k["cls"] == "person" and k["track"] is None and k["measured"] and not self._post(k) and self.t - max(k["seen"], k["body"]) < GONE
+                and (k["sure"] or near is not None and self.t - k["born"] > 1.0 and math.dist(k["xy"], near) < .8)]
 
     def name(self, i):
         c = [k for k in self.K.values() if i in (k["track"], k["id"])]

@@ -549,10 +549,10 @@ class Autonomy:
         if min((k & (u > 0)).sum(), (k & (u < 0)).sum()) > 20:
             far = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0][2]
             if far * dh > 0:                                        # no more than what is seen to rise there: behind a ridge the ground falls again and tilts the fit
-                sg, q = math.copysign(1, dh), (np.abs(u) * 20).astype(int)
-                b = [np.median(z[c]) for c in (ok_ & (q == n) for ok_ in [(u * sg > 0) & (np.abs(v) < 0.5)] for n in range(1, 9)) if c.sum() > 5]
-                low = (u * sg < -0.10) & (u * sg > -0.25) & (np.abs(v) < 0.5)
-                height = math.copysign(min(abs(far), max(max(b) - np.median(z[low]), abs(dh)) if b and low.sum() > 5 else 9.0), dh)
+                a, bin_, near = u * math.copysign(1, dh), (np.abs(u) * 20).astype(int), np.abs(v) < 0.5
+                top = [float(np.median(z[c])) for c in (near & (a > 0) & (bin_ == n) for n in range(1, 9)) if c.sum() > 5]
+                c = near & (a < -0.10) & (a > -0.25)
+                height = math.copysign(min(abs(far), max(max(top) - float(np.median(z[c])), abs(dh)) if top and c.sum() > 5 else 9.0), dh)
         felt = any(math.hypot(o[0] + c0 * math.cos(a0) - t[0], o[1] + c0 * math.sin(a0) - t[1]) < 0.4 for t in T.touched)
         if abs(step) < Caps.edge * (0.5 if felt else 1.0) or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None

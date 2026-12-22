@@ -299,6 +299,7 @@ def main():
     json.dump(dict(commit=com, steps=state, margins=margins(work)[1], files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
     print("\n" + text)
     if "--copy" in a:
+        new = [f for f in new if not re.match(r"mk3/release/(parts|stl|dxf)/|.*gyra_mk3\.step", f)]      # they are in the zips
         for f in [*new, "mk3/out/freeze.md", "mk3/out/freeze.json"]:
             os.makedirs(os.path.dirname(os.path.join(ROOT, f)), exist_ok=True)
             shutil.copy2(os.path.join(tree, f), os.path.join(ROOT, f))

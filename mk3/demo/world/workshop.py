@@ -350,11 +350,11 @@ def dress(sh, coll):
         b.abox(x - 0.17, x + 0.17, cy + sg * 0.075 - 0.010, cy + sg * 0.075 + 0.010, 1.0902, 1.115, "pine", r=0.001, grain=0)
     lift = math.sqrt(r * r - 0.065 ** 2)                      # they touch the inner edges of the rails
     for i in range(5):
-        cx = x - 0.135 + 0.062 * i
-        put(P["cap"], cx, cy, 1.115 + lift - r - 0.0003, FACE, f"cap{i}")
         for sg in (-1, 1):
-            b.tube([(cx + 0.031, cy + sg * 0.075, 1.112), (cx + 0.031, cy + sg * 0.075, 1.19)], 0.003, "steel", seg=8)
+            b.tube([(x - 0.104 + 0.062 * i, cy + sg * 0.075, 1.112), (x - 0.104 + 0.062 * i, cy + sg * 0.075, 1.19)], 0.003, "steel", seg=8)
     b.obj("cap_rack", coll)
+    for i in range(5):
+        put(P["cap"], x - 0.135 + 0.062 * i, cy, 1.115 + lift - r, FACE, f"cap{i}")
     put(M("cardboard_box_01"), x - 0.02, 3.98, 1.32, rz(-R90 + 0.06))
     put(M("cardboard_box_01"), x + 0.01, 3.46, 1.32, rz(R90 - 0.04), "cardboard_b")
     put(M("cardboard_box_01"), x - 0.01, 2.86, 1.75, rz(R90 + 0.05), "cardboard_c")

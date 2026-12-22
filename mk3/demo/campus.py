@@ -381,7 +381,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
         The law of the tread is one for ground that does not give way: against a thing of 1 to 7 kg it would let the wheel in by a centimetre.
         Contacts of a wheel with a loose thing keep the hard contact that the thing brings along: the motion is right (nothing sinks
         in), the forces of such a contact are those of a hard wheel and too high; they are not loads to calculate parts with."""
-        watch, first = True, 1 << 30
+        watch, first, balls = True, 1 << 30, ()
 
         def law(self):
             g = self.d.contact.geom
@@ -395,7 +395,27 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             for _ in range(n):
                 if self.watch and (self.d.tree_asleep >= 0).any():
                     mujoco.mj_fwdPosition(self.m, self.d)
+                q = [q for q in self.balls if abs(self.d.qvel[q[2] + 3:q[2] + 6]).max() > 1.0]
+                for b in q:
+                    self.origin(*b, -1.0)
                 super().step(1)
+                for b in q:
+                    self.origin(*b, 1.0)
+
+        def origin(self, b, p, v, g, o, s):
+            """The origin of a ball's body lies on its skin, where it touches the ground at first. MuJoCo solves contacts and makes its steps for the
+            motion of that point: on a circle of 82 rad/s for a ball that rolls at 9 m/s, 740 m/s2 that no contact force belongs to. In steps of 2 ms the
+            centre then swung by 8 % of the speed even in free flight. So a ball that spins is stepped with its origin in the centre (s = -1) and gets the
+            old one back (s = 1); for everybody outside nothing changes."""
+            m, d, r, w = self.m, self.d, np.zeros(3), np.zeros(3)
+            mujoco.mju_rotVecQuat(r, -s * o, d.qpos[p + 3:p + 7])
+            mujoco.mju_rotVecQuat(w, d.qvel[v + 3:v + 6], d.qpos[p + 3:p + 7])
+            d.qpos[p:p + 3] += r
+            d.qvel[v:v + 3] += np.cross(w, r)
+            m.geom_pos[g] = m.body_ipos[b] = o if s > 0 else 0.0
+            if s > 0:                                       # as MuJoCo leaves it: the place at the start of the step
+                mujoco.mju_rotVecQuat(r, -o, d.xquat[b])
+                d.xpos[b] += r
 
     class CampusRobot(model.Robot):
         """Steps of 2 ms. Where one would end with a loose body deeper than SINK in something, it is taken back and made again in as many short
@@ -412,6 +432,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             self._first = int(m.body_geomadr[things].min())                                                       # geoms: world, robot, things
             self.tread.first = self._first
             self._balls = [(int(m.body_geomadr[b]), int(m.body_dofadr[b]), [False]) for b in things if m.body(b).name.startswith("ball")]
+            self.tread.balls = [(int(m.geom_bodyid[g]), int(m.jnt_qposadr[m.body_jntadr[m.geom_bodyid[g]]]), v, g, m.geom_pos[g].copy()) for g, v, _ in self._balls]
             self._reach = 0.75 + np.array([max(np.linalg.norm(m.geom_pos[g]) + m.geom_rbound[g] for g in np.flatnonzero(m.geom_bodyid == b)) for b in things])
             self._next, self._asleep = mujoco.MjData(m), None                                                      # the state after the step, to look at
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
@@ -446,7 +467,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             """Contact of the footballs, for the speed they have now."""
             m, d = self.m, self.d
             for g, v, moving in self._balls:
-                moving[0] = float(np.linalg.norm(d.qvel[v:v + 3])) > ROLLS or (moving[0] and self._dent > SINK)
+                u = max(np.linalg.norm(d.qvel[v:v + 3]), m.geom_size[g][0] * np.linalg.norm(d.qvel[v + 3:v + 6]))      # (rolling, the origin stands still where it touches the ground)
+                moving[0] = bool(u > ROLLS or (moving[0] and self._dent > SINK))
                 m.geom_solref[g], m.geom_solimp[g, :3] = BOUNCE if moving[0] else REST
 
         def step(self, n=1):

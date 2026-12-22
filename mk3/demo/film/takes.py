@@ -16,10 +16,12 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); MK3 = os.path.join(HERE, "..", "..")
 sys.path[:0] = [os.path.join(MK3, x) for x in ("demo", "sim", "control", "bench", "demo/world", "autonomy", "")]
 import campus as C  # noqa: E402
+import filmspec as FS  # noqa: E402
 import layout as L  # noqa: E402
 import lowlevel as LL  # noqa: E402
 import worlds  # noqa: E402
 from play import Loads  # noqa: E402
+import steps  # noqa: E402
 from record import Recorder  # noqa: E402
 
 DT = 0.002
@@ -33,9 +35,9 @@ def walker(x, y, heading, v, t0=0.0):
 # of the picture are not the ground of the physics
 TAKES = dict(
     unfold=dict(T=7.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, request=lambda t: "unfold" if t > 2.2 else "fold", v=lambda t: 0.0),
-    kerb=dict(T=9.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
-    ramp=dict(T=13.0, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
-    push=dict(T=7.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=1.5, to=(-.35, -.16, .02), v=6.0, body="ball0")),      # to: where the ball meets the robot, from its axle's middle
+    kerb=dict(T=9.0, ends=L.X_KERB + 1.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
+    ramp=dict(T=13.0, ends=L.X_RAMP, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
+    push=dict(T=7.0, ends=L.X_SQ + 3.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=1.5, to=(-.35, -.16, .02), v=6.0, body="ball0")),      # to: where the ball meets the robot, from its axle's middle
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))
 
 
@@ -74,9 +76,16 @@ def run(name, k):
         lean, pitch = max(lean, abs(s["lean"])) if t > 1 else 0, max(pitch, abs(s["pitch"])) if t > 1 else 0
         R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
-    p = d.xpos[m.body("base").id]; info.update(modes=modes, loads=W.result()); R.save(os.path.join(HERE, "..", "rec", name + ".json"))
-    print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)", flush=True); W_ = info["loads"]; print(f"        N below 15 Hz: front tip {W_['front']}, rear tip {W_['rear']}, sideways {W_['side']}, wheel on an edge {W_['edge']}, over the repeated limit {W_['over']}, BEYOND: {W_['beyond'] or 'nothing'}; at {W_['at']}", flush=True)
+    p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", name + ".json"); why = []
+    if W_["beyond"]: why.append(f"beyond what the parts may carry: {', '.join(W_['beyond'])}")
+    if k.get("ends") and (modes[-1][1] != "drive" or p[0] < k["ends"]): why.append(f"not over it: ends in mode {modes[-1][1]} at x {p[0]:.2f}, wanted driving beyond {k['ends']:.2f}")
+    R.save(f + ".new"); st = [x for x in steps.recording(FS.load(f + ".new")) if x[1] > x[2]]
+    why += [f"{w}: {a:.4f} (limit {lim}) at {t:.2f} s does not fit its speed" for w, a, lim, t in st]; os.replace(f + ".new", f if not why else f[:-5] + "_failed.json")
+    print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)")
+    print(f"        N below 15 Hz (once at most / often): front tip {W_['front']}, rear tip {W_['rear']} (515 / 383), sideways {W_['side']} (90), wheel on an edge {W_['edge']} (820 / 600), over the second limit {W_['over']}, at {W_['at']}")
+    print("        every step fits its speed" if not st else "", *[f"FAILED: {w}, kept as {name}_failed.json" for w in why], sep="\n" if why else "", flush=True); return not why
+
 
 
 if __name__ == "__main__":
-    for n in (sys.argv[1].split(",") if len(sys.argv) > 1 else TAKES): run(n, TAKES[n])
+    sys.exit(0 if all([run(n, TAKES[n]) for n in (sys.argv[1].split(",") if len(sys.argv) > 1 else TAKES)]) else 1)

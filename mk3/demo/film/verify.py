@@ -2,7 +2,7 @@
 Is the picture physically possible? Takes the very meshes Cycles renders (robot parts, people, clutter, environment; modifiers and
 motion evaluated, pads folded over what the wheel stands on) and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
 Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other. Every Nth frame: people, and
-the robot's moving parts against each other.
+the robot's moving parts against each other. At the end the steps of everything that moves against its speed (steps.py).
 
     $BPY verify.py -- [shot,shot|all] [--every 6] [--json out/verify.json]
     $BPY verify.py -- <shot> --sink .02 --frames 2 --json /tmp/x.json         known-answer test: robot and people 20 mm too low must be reported
@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["FILM_AIR"] = "0"                                    # mist is no body
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
+import steps  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, top  # noqa: E402
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
@@ -124,6 +125,8 @@ def check(F, s, every, log):
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
         print(f"  {s['id']} {k}: {len(bad)} violations so far", flush=True)
+    if s["n"] <= BF.opt("frames", s["n"]) and not sink:         # nothing jumps between the frames looked at: every object, at three moments of every exposure
+        for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
     log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad

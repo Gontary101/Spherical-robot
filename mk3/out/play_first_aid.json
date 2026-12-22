@@ -1,0 +1,222 @@
+{
+ "mission": "first_aid",
+ "physics": "full",
+ "camera": "final",
+ "finished": false,
+ "passed": false,
+ "loads": {
+  "front": 111,
+  "rear": 90,
+  "side": 83,
+  "edge": 0,
+  "body": 0,
+  "over": {
+   "tip": 0,
+   "side": 0,
+   "edge": 0
+  },
+  "body_s": 0.0,
+  "beyond": [],
+  "at": {
+   "front": {
+    "t": 10.81,
+    "at": [
+     32.94,
+     -42.56
+    ],
+    "mode": "drive"
+   },
+   "rear": {
+    "t": 9.66,
+    "at": [
+     33.04,
+     -43.09
+    ],
+    "mode": "drive"
+   },
+   "side": {
+    "t": 10.81,
+    "at": [
+     32.94,
+     -42.56
+    ],
+    "mode": "drive"
+   }
+  }
+ },
+ "kerb_mm": 200.0,
+ "score": {
+  "time": 0.2,
+  "energy": 62.4,
+  "touches": 0,
+  "cargo": 1.48,
+  "help": 0
+ },
+ "seconds": 12.0,
+ "shortest_way": 59.7,
+ "driven": 3.4,
+ "v_max": 1.75,
+ "falls": 0,
+ "leans": 0,
+ "lean_max": 1.9,
+ "pen_mm": [
+  0.5,
+  1.4,
+  0.0
+ ],
+ "ramp": {
+  "over5": 0.0,
+  "askew": 0.0,
+  "turned": 0.0,
+  "stood": 0.0,
+  "steepest": 0.0
+ },
+ "follow": null,
+ "loose_mm": 0.0,
+ "steps": [
+  {
+   "step": 0,
+   "do": "take",
+   "place": "home",
+   "ok": true,
+   "t": 3.0,
+   "took": 3.0,
+   "path": 0.0,
+   "off": 0.03,
+   "why": ""
+  }
+ ],
+ "touches": [],
+ "shocks": [
+  {
+   "t": 4.42,
+   "g": 0.64,
+   "at": [
+    32.56,
+    -43.19
+   ],
+   "mode": "drive",
+   "v": -0.02
+  },
+  {
+   "t": 7.13,
+   "g": 0.69,
+   "at": [
+    32.84,
+    -43.25
+   ],
+   "mode": "drive",
+   "v": -0.25
+  },
+  {
+   "t": 8.6,
+   "g": 1.14,
+   "at": [
+    33.13,
+    -42.94
+   ],
+   "mode": "drive",
+   "v": 0.67
+  },
+  {
+   "t": 9.32,
+   "g": 1.15,
+   "at": [
+    33.07,
+    -43.01
+   ],
+   "mode": "drive",
+   "v": -0.24
+  },
+  {
+   "t": 10.82,
+   "g": 1.48,
+   "at": [
+    32.94,
+    -42.55
+   ],
+   "mode": "drive",
+   "v": 0.91
+  }
+ ],
+ "events": [],
+ "edge_at_speed": [],
+ "ms": {
+  "map": [
+   21.5,
+   25.5
+  ],
+  "terrain": [
+   31.6,
+   74.4
+  ],
+  "field": [
+   67.6,
+   172.3
+  ],
+  "local": [
+   5.3,
+   7.9
+  ]
+ },
+ "log": [
+  {
+   "t": 0.0,
+   "state": "getting up",
+   "why": "standing up"
+  },
+  {
+   "t": 0.1,
+   "state": "idle",
+   "why": "no goal"
+  },
+  {
+   "t": 3.0,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    50.8,
+    5.2
+   ]
+  },
+  {
+   "t": 3.1,
+   "state": "start",
+   "why": "half a turn before the map begins",
+   "left": 180
+  },
+  {
+   "t": 4.9,
+   "state": "start",
+   "why": "turned: the map begins"
+  },
+  {
+   "t": 5.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 33.9,
+   "dist": 51.7,
+   "v": 0.0,
+   "w": -1.2
+  },
+  {
+   "t": 7.2,
+   "state": "drive",
+   "why": "turning towards the way",
+   "eta": 34.2,
+   "dist": 51.7,
+   "v": 0.17,
+   "w": -2.2
+  },
+  {
+   "t": 7.3,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 34.2,
+   "dist": 51.7,
+   "v": 1.7,
+   "w": -0.6
+  }
+ ],
+ "wall": 51.1
+}

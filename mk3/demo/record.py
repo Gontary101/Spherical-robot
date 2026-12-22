@@ -1,6 +1,6 @@
 """Recorder: samples a MuJoCo run at 60 Hz into the JSON that the film renderer (stage.js) plays.
 
-    rec = Recorder(robot, geoms); each control step: rec.tick(mast=..., say=..., people=[(x, y, z, heading, speed)], path=[[x, y, z]...],
+    rec = Recorder(robot, geoms); each physics step: rec.tick(mast=..., say=..., people=[(x, y, z, heading, speed)], path=[[x, y, z]...],
           goal=(x, y, z), points=Nx3, grid=dict(x0, y0, d, z=2D array)); rec.save(path)
 
 Movable things are recorded by body name: every body named by a geom with dyn=True (campus.geoms()) that exists in the model
@@ -64,6 +64,7 @@ class Recorder:
                         say=[], people=[], path=[], points=[], grid=[], goal=[])
         self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
         import mujoco
+        self.now = mujoco.MjData(m)
         # An omni-wheel is a ball on a ball joint in the model; the real one can only turn about its axle (and its rollers about theirs):
         # record the arm's attitude and the turn about the axle, the y axis of the arm
         self.omni = {b: dict(turn=0.0, q=None) for b in self.out["bodies"] if b.startswith("tip") and m.body_jntnum[m.body(b).id]
@@ -76,11 +77,14 @@ class Recorder:
                     self.dyn[g["body"]] = i
         if self.dyn and not hasattr(robot, "deepest"):
             raise ValueError("loose objects can sink into the ground with this robot's step(): build it with campus.robot()")
-        self.out["dyn"] = {b: [] for b in self.dyn}; self.out["vel"] = {b: [] for b in [*self.out["bodies"], *self.dyn]}      # m/s of the recorded point, rad/s, world axes: film/steps.py holds every step of the picture against them
+        self.out["dyn"] = {b: [] for b in self.dyn}
+        # what the speeds add up to since the start, for film/steps.py, which holds every step of the picture against it: the way of the recorded point (m, world axes),
+        # the turn (rad), and how far the way is uncertain because the speed changed within a physics step (m)
+        self.out["way"] = {b: [] for b in [*self.out["bodies"], *self.dyn]}; self._id = np.array([self.dyn.get(b) or m.body(b).id for b in self.out["way"]]); self._way = np.zeros((len(self._id), 5)); self._v = None
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
 
     def _axle(self, b, i):
-        d, o = self.r.d, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
+        d, o = self.now, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
         if o["q"] is not None:
             r = _mul(q, o["q"] * [1, -1, -1, -1]); r = r if r[0] >= 0 else -r; n = np.linalg.norm(r[1:])
             o["turn"] += r[2] / n * 2 * math.atan2(n, r[0]) if n > 1e-12 else 0.0
@@ -100,8 +104,18 @@ class Recorder:
                 h[b] = [round(float(c), 6) for c in d.xpos[i] - o]
         return h
 
+    def _walk(self):
+        """Adds up the speeds of every body, at every call: call tick() after every physics step. Places and speeds are worked out anew for this very moment:
+        what MuJoCo leaves in d.xpos belongs to the start of its last step, which is 2 ms or, in a bounce, 0.25 ms ago."""
+        import mujoco
+        m, e, d, i = self.r.m, self.r.d, self.now, self._id; d.qpos[:], d.qvel[:], d.time = e.qpos, e.qvel, e.time
+        mujoco.mj_kinematics(m, d); mujoco.mj_comPos(m, d); mujoco.mj_comVel(m, d); w = d.cvel[i, :3]; v = d.cvel[i, 3:] + np.cross(w, d.xpos[i] - d.subtree_com[m.body_rootid[i]]); a = np.linalg.norm(w, axis=1)
+        if self._v is not None:
+            dt = d.time - self._v[2]; self._way[:, :3] += (v + self._v[0]) / 2 * dt; self._way[:, 3] += np.maximum(a, self._v[1]) * dt; self._way[:, 4] += np.linalg.norm(v - self._v[0], axis=1) / 2 * dt
+        self._v = v, a, d.time
+
     def tick(self, mast=0.0, say=None, people=None, path=None, goal=None, points=None, grid=None, s=None):
-        d = self.r.d
+        self._walk(); d = self.now
         if d.time + 1e-9 < self.next:
             return
         self.next += 1.0 / self.hz
@@ -112,10 +126,7 @@ class Recorder:
             L += [round(float(x), 5) for x in d.xpos[i]] + [round(float(x), 6) for x in (self._axle(b, i) if b in self.omni else d.xquat[i])]
         for b, i in self.dyn.items():
             o["dyn"][b] += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
-        import mujoco
-        six = np.empty(6)
-        for b, L in o["vel"].items():
-            mujoco.mj_objectVelocity(self.r.m, d, mujoco.mjtObj.mjOBJ_XBODY, self.dyn.get(b, -1) if b in self.dyn else self.r.m.body(b).id, six, 0); L += [round(float(x), 3) + 0.0 for x in (*six[3:], *six[:3])]
+        for (b, L), w in zip(o["way"].items(), self._way): L += [round(float(x), 5) + 0.0 for x in w]
         s = s or self.r.state()
         o["mast"].append(round(float(mast), 4))
         o["tau"].append([round(float(x), 1) for x in self.r.tau])
@@ -144,6 +155,6 @@ class Recorder:
             a = np.reshape(L, (-1, 7)) if L else np.zeros((0, 7))
             still = len(a) and np.abs(a - a[0]).max() < 4e-4
             out["dyn"][b] = L[:7] if still else L
-            if still: out["vel"] = {k: v for k, v in out["vel"].items() if k != b}
+            if still: out["way"] = {k: v for k, v in out["way"].items() if k != b}
         json.dump(out, open(path, "w"), separators=(",", ":"))
         return len(self.out["t"])

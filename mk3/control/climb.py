@@ -127,7 +127,7 @@ class Footing:
             for one in rows:                                   # (an edge under one of its wheels only; a single row is noisier)
                 step = np.maximum(step, d * (_rise(one) - _slope(one)) / 1.3)
             step, high = float(step[near].max()), 0.0
-            if fr == (d > 0):                                  # an edge it meets at a slant or comes to sideways in a turn
+            if fr or d < 0:                                    # an edge it meets at a slant or comes to sideways in a turn (the front tip behind, too)
                 Yb = self.YB[:, None] if fr else -self.YB[:, None]
                 Xb = self.XS[near][None, :]
                 hb = height(s["pos"][0] + c * Xb - sn * Yb, s["pos"][1] + sn * Xb + c * Yb)
@@ -558,7 +558,8 @@ class Climber:
         r.planted = self.on[0] and mv == 0
         r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
-        r.n0 = 12.0
+        # (with the rear tip in the air nothing holds against the front one: pressed down, it would drive the wheels backwards)
+        r.n0 = 2.0 if self.on[0] and not self.on[1] and not r.planted and abs(r.alpha) < 0.12 else 12.0
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r

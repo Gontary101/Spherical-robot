@@ -5,6 +5,9 @@
 wall   5 m/s against a wall: speed after it 0.72 to 0.82 of the speed before (a football on a hard wall: 0.75 to 0.8)
 drop   from 1 m onto the paving: back up to 0.50 to 0.68 m (0.7 to 0.82 of the speed; the stones are not level)
 rest   left alone it lies still: 1 mm in 4 s at most
+flight spinning at 9 m/s of its skin it flies like any body: speed along the ground and energy keep to 0.2 %, the fall is that of the formula
+roll   over the slabs of the pavement and the setts of the square at 3 to 9 m/s: it never has more energy than at the start (spring of the
+       pressed skin counted in, 0.2 % allowed), and half steps give the same way to 1 %
 robot  kicked at the driving robot from many sides: ball and robot together get no energy from the hit, the momentum they have grows by no
        more than the ground gives, and the robot leans and pitches as without the ball to within LEAN degrees"""
 import math
@@ -104,6 +107,26 @@ def main():
     a = q.now()[0]
     go(4.0)
     say(np.linalg.norm(q.now()[0] - a) < 1e-3, f"rest   moves {1e3 * np.linalg.norm(q.now()[0] - a):.2f} mm in 4 s")
+
+    q.put((X + 0.25, Y + 5.5, 6.0), (9.0, 0, 0), True)
+    e0, E, U = q.now()[2], [], []
+    go(0.5, each=lambda t: (E.append(q.now()[2] / e0), U.append(q.now()[1][0] / 9.0)))
+    fall = (6.0 - q.now()[0][2]) / (0.5 * 9.81 * 0.5 ** 2)
+    say(max(abs(np.array(E + U) - 1)) < 2e-3 and abs(fall - 1) < 6e-3, f"flight spinning, 0.5 s: energy {min(E):.4f} to {max(E):.4f}, speed {min(U):.4f} to {max(U):.4f} of the start, fall {fall:.3f} of the formula")
+    for name, at, u, far in (("slabs", (8.5, -14.0), np.array([0, 1.0, 0]), 4.8), ("setts", (11.0, 4.5), np.array([1.0, 0, 0]), 2.2)):
+        for v in (3.0, 5.0, 6.5, 9.0):
+            way = []
+            for k in (1, 2):
+                q.put((*at, float(h(*at)) + q.rad + 0.0005), u * v, True)
+                e0, E, n0, was = q.now()[2], [], q.now()[0], m.opt.timestep
+                m.opt.timestep = was / k
+                for _ in range(round(far / v / DT) * k):
+                    r.step()
+                    E.append(q.now()[2] + 0.5 * 120900.0 * q.mass * q.pressed() ** 2 - e0)
+                m.opt.timestep = was
+                way.append(float((q.now()[0] - n0) @ u))
+            e = 0.5 * q.mass * v * v * (1 + 2 / 3)
+            say(max(E) <= 2e-3 * e and abs(way[1] / way[0] - 1) < 0.01, f"roll   {name}, {v:.1f} m/s: energy at most {1 + max(E) / e:.3f}, at the end {1 + E[-1] / e:.3f} of the start; {way[0]:.2f} m, in half steps {way[1]:.2f} m")
 
     def drive(kick):
         nonlocal r, ll

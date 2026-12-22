@@ -12,6 +12,7 @@ import multiprocessing
 import os
 import sys
 import tempfile
+from unittest import mock
 
 import numpy as np
 import scipy.sparse as sp
@@ -45,12 +46,13 @@ class Frame:
     def __init__(self):
         import calc_drop as D
         shapes, _, parts = D.pieces()
-        self.G = D.inertia(parts)
+        with mock.patch.dict(D.B.CARGO, {k: 0.0 for k in D.B.CARGO}):       # empty: the higher drop
+            self.G = D.inertia(parts, True)
         with tempfile.TemporaryDirectory(prefix="room_") as tmp:
             X, T, own = D.mesh(shapes, tmp)
         T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         el = {n: T[own == k] for k, n in enumerate(names)}
-        el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n.startswith(("belly", "deck", "bulk"))])]
+        el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n in ("belly_pan", "deck")])]
         self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
         nu = D.NU
         C_ = np.zeros((6, 6))
@@ -93,7 +95,13 @@ class Frame:
         D, X = self.D, self.X
         tot = combine(list(self.G.values()))
         mt, ct, It = tot["mass"], np.array(tot["com_mm"]), np.array(tot["I_com_kgm2"]) * 1e6
-        wt = {n: D.body_weights(X, self.el[n]) for n in self.G}
+        box = np.unique(self.el["mast_box"])                        # as in calc_drop.py: the bays pull at their screws in the mast box, the mast at its guide, the drives at their ring
+        wt = {n: D.body_weights(X, self.el[q]) for n, q in dict(cross="cross", axle="drive_ring", mast_box="mast_box", plate_L="plate_L", plate_R="plate_R").items()}
+        for n, sg in (("bay_F", 1), ("bay_R", -1), ("mast", 0)):
+            i = box[(abs(X[box, 0] - sg * D.B.XB[1]) < 1e-3) & (np.min([np.hypot(X[box, 1] - y, X[box, 2] - z) for y, z in D.B.BAY_AT], axis=0) < 7)] if sg else np.unique(self.el["guide block"])
+            assert len(i) > 11, n
+            wt[n] = np.isin(np.arange(len(X)), i) * 1.0
+        assert set(self.G) == set(wt), (set(self.G), set(wt))
         r, a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
             own, m = wt[n] * 2.81e-6, r > 235

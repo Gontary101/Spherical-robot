@@ -1,6 +1,7 @@
 """Does somebody with nothing but a clone get a picture?  Plays that through in an empty folder of a rented machine, with here.sh and none of Colab's scripts.
 
     python3 tools/bare_clone.py run [frame, 50] [--robot <folder over there with robot.glb, robot.json>]      without --robot it is made from the CAD (long, no card needed)
+    python3 tools/bare_clone.py again [frame] [--robot ..]                                                    after a failure: the present files over the old ones, what was made there stays
     python3 tools/bare_clone.py away                                                                         removes everything of the test over there
 
 What git holds (or would hold after the next commit; without mk3/release and the old robots) goes to /content/bare/clone. Blender, scans and people are fetched beside the
@@ -52,15 +53,15 @@ def send(path, name):
     sys.exit(f"{name} did not arrive: {(r.stdout + r.stderr)[-300:]}")
 
 
-def run(k, robot):
+def run(k, robot, again=False):
     t0 = time.time(); took = lambda: f"{time.time() - t0:5.0f} s"
-    if away() != "empty": sys.exit("the folder over there is not empty")
+    if not again and away() != "empty": sys.exit("the folder over there is not empty")
     with tempfile.TemporaryDirectory() as t:
         names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "--", "mk3", "render/fonts", "cad/build"], cwd=TOP, capture_output=True, text=True, check=True).stdout.splitlines()
         names = [n for n in names if not n.startswith("mk3/release/") and os.path.isfile(os.path.join(TOP, n))]; open(f"{t}/list", "w").write("\n".join(names))
         subprocess.run(["tar", "czf", f"{t}/clone.tgz", "-C", TOP, "-T", f"{t}/list"], check=True); open(f"{t}/here.sh", "w").write(JOB.format(D=D, k=k, k1=k + 1, robot=f"export ROBOT={robot}" if robot else ""))
         print(took(), f"{len(names)} files, {os.path.getsize(t + '/clone.tgz') / 1e6:.0f} MB", flush=True); send(f"{t}/clone.tgz", "clone.tgz"); send(f"{t}/here.sh", "here.sh")
-    if there(f"import os, subprocess as s; os.makedirs('{D}/clone'); os.makedirs('{D}/home'); s.run(['tar', 'xzf', '{SENT}/mk3/demo/clone.tgz', '-C', '{D}/clone'], check=True); "
+    if there(f"import os, subprocess as s; os.makedirs('{D}/clone', exist_ok=True); os.makedirs('{D}/home', exist_ok=True); [os.remove(f) for f in ('{D}/get.rc', '{D}/done') if os.path.exists(f)]; s.run(['tar', 'xzf', '{SENT}/mk3/demo/clone.tgz', '-C', '{D}/clone'], check=True); "
              f"s.Popen('nice -n 19 bash {SENT}/mk3/demo/here.sh get > {D}/get.log 2>&1; echo $? > {D}/get.rc', shell=True, start_new_session=True); print('ANSWER started')") != "started": sys.exit("the downloads did not start")
     for _ in range(120):
         time.sleep(20); a = there(f"import os; print('ANSWER', open('{D}/get.rc').read().strip() if os.path.exists('{D}/get.rc') else 'running', open('{D}/get.log').read().strip().split(chr(10))[-1][:140])")
@@ -75,5 +76,5 @@ def run(k, robot):
 
 if __name__ == "__main__":
     if args[:1] == ["away"]: print(away())
-    elif args[:1] == ["run"]: run(int(args[1]) if len(args) > 1 and args[1].isdigit() else 50, args[args.index("--robot") + 1] if "--robot" in args else "")
+    elif args[:1] in (["run"], ["again"]): run(int(args[1]) if len(args) > 1 and args[1].isdigit() else 50, args[args.index("--robot") + 1] if "--robot" in args else "", args[0] == "again")
     else: print(__doc__)

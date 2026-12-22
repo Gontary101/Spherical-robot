@@ -74,7 +74,7 @@ def pieces():
     return out, scr, P
 
 
-AXLE = re.compile(r"drive_ring|ring_shim|drive_[LR]").fullmatch
+AXLE = re.compile(r"drive_ring|ring_shim|drive_[LR]|mast_pin_\w+").fullmatch
 
 
 def inertia(P, full=False):

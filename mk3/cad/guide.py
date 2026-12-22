@@ -28,7 +28,7 @@ from stamp import commit
 W_, H_ = landscape(A4)
 INK, GREY, LINE, MARK = HexColor("#1b1f24"), HexColor("#6a727c"), HexColor("#c9ced4"), HexColor("#c2410c")
 TX = ParagraphStyle("t", fontName="Helvetica", fontSize=7.6, leading=9.2, textColor=INK)
-STAGE = ["The right half", "Frame", "Bays and mast", "The left half closes the frame", "Arm journals", "Power electronics", "Battery packs", "Hub cores", "Drive shafts", "Hemispheres",
+STAGE = ["The right half", "The drives", "Pan and deck", "Bays and mast", "The left half closes the frame", "Arm journals", "Power electronics", "Battery packs", "Hub cores", "Drive shafts", "Hemispheres",
          "Belt, lights, console, drawers", "Foam plugs", "Caps"]
 GLUE = re.compile(r"bond|press|compound|adhesive|acryl|epoxy|glue|fit|snap|weld|solder|thread|stretch|clip|tongue|dovetail|hook|magnet", re.I)
 
@@ -287,6 +287,7 @@ def cable_pages(c, no):
 
 
 def units_of(W, U):
+    assert len(STAGE) == len(Q.STAGES), "a stage has no title"
     pages, small = [], {u for u, _ in Q.bought_together(W)}
     for u, (S_, inner, moves, _) in U.items():
         if u == "robot" or u in small:
@@ -304,7 +305,7 @@ def units_of(W, U):
         s, y = groups[-1][:2] if groups else (0, 0)
         if e["how"] == "slide":
             s = Q.stage(e["what"])
-            y = int(-np.sign(round(e["dir"][1], 2))) if s in (4, 5, 6, 7, 8, 9, 11, 12) else 0
+            y = int(-np.sign(round(e["dir"][1], 2))) if s in (5, 6, 7, 8, 9, 10, 12, 13) else 0
         if not groups or (s, y) != groups[-1][:2]:
             groups.append((s, y, []))
         groups[-1][2].append(e)

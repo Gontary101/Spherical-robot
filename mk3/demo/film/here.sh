@@ -3,7 +3,7 @@
 #   bash mk3/demo/film/here.sh <shot> [first:last:step] [final|check|preview|draft]        here.sh kerb 50:51     here.sh kerb ::12 check     here.sh kerb
 # Makes what is missing, every step once: Blender, recording, robot, people, town. Then renders what is not there yet (start it again after a stop) and writes
 # out/<shot>_<frame>.jpg for one frame, out/<shot>_<quality>.mp4 for more. Shots: film.json. In the film (quality final) goes a shot only after verify.py: see handoff/film.md.
-# From outside: THREADS, SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
+# From outside: THREADS, SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json), FALL (its fall.npz).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"; H=$PWD; M=$(cd ../.. && pwd); s=${1:?shot, for example kerb}; k=${2:-}; q=${3:-final}
 say() { echo "[$(date -u +%T)] $*"; }; stop() { echo "MISSING: $*" >&2; exit 1; }
@@ -37,6 +37,8 @@ fi
 W=${CAMPUS:-$M/demo/world/out/campus.blend}
 [ -s "$W" ] || { [ -z "${CAMPUS:-}" ] || stop "$CAMPUS"; say "town: scans 1.8 GB, then about 15 minutes"; BPY= bash ../cloud/setup.sh; }
 export CAMPUS=$W ROBOT=$R
+L=${FALL:-$(dirname "$W")/../fall.npz}                         # the loose leaves of that town, written when it is built
+if [ "$scene" = campus ] && [ -s "$L" ]; then say "loose leaves that would touch something"; "$FPY" leaves.py "$L" | tail -1; fi
 
 say "$s, $q, ${FILM_DEVICE}: missing frames"
 "$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "${THREADS:-$(nproc)}" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]

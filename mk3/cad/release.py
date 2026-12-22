@@ -3,17 +3,21 @@ Files for the workshop -> mk3/release/
     drawings.pdf               one A3 sheet per part that a workshop makes (turned, milled, waterjet, laser and bent), then the lists of printed parts and of parts cut from sheet or stock
     parts/<name>.step          every made part;  dxf/<name>.dxf  flat plates;  stl/<name>.stl  printed parts;  *_mirrored: the other hand, where it is not the same piece turned round
     gyra_mk3.step              whole robot, every part named and coloured
+    parts_<module>.zip         the files of parts/, stl/ and dxf/;  gyra_mk3.zip  the whole robot;  contents.txt  their checksums;  README.md
+The folders and gyra_mk3.step stay out of git (.gitignore), the rest goes in: whoever clones can order every part without running the CAD.
 
-    python mk3/cad/release.py [--no-step] [--only part ...]
+    python mk3/cad/release.py [--no-step] [--only part ...]        ends with an error if the files for git are together larger than 60 MB
 
 The shape is in the STEP file. The sheet has what a STEP file cannot carry: material, fits, threads, countersinks, finish, quantity, and the sizes to check. Holes and steps are
 read from the solid itself, threads and nuts from the joints, fits from the text of the part ("bearing seats 72 P7").
 """
+import hashlib
 import math
 import re
 import shutil
 import sys
 import textwrap
+import zipfile
 
 import matplotlib
 
@@ -24,7 +28,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface  # noqa: E402
 from OCP.BRepTools import BRepTools  # noqa: E402
 from OCP.GCPnts import GCPnts_QuasiUniformDeflection  # noqa: E402
 from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane  # noqa: E402
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf  # noqa: E402
 from OCP.HLRAlgo import HLRAlgo_Projector  # noqa: E402
 from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape  # noqa: E402
 from OCP.TopAbs import TopAbs_EDGE  # noqa: E402
@@ -42,6 +46,7 @@ PRINT = re.compile(r"MJF|[Mm]ulti jet fusion|SLS|FDM|^print\b")
 CUT = re.compile(r"^(routed|hot-wire|dry 3 h|own board|cut 88)|copper|FR4|S235")     # flat or simple: the DXF or one line in the list says it all
 SCALES = (5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10)
 A3 = (420.0, 297.0)
+LIMIT = 60                                                                         # MB in git
 PEM = {3: 4.22, 4: 5.41, 5: 6.35}                                                  # hole for the press nut CLS, +0.08 / 0 (PEM bulletin CL); the CAD draws d + 1.5
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 arr = lambda v: np.array(v.toTuple() if hasattr(v, "toTuple") else (v.X(), v.Y(), v.Z()), float)
@@ -59,7 +64,8 @@ def cloud(s):
 
 
 def twin(A, B):
-    """Is the solid B the solid A turned round ("same") or its mirror image ("mirrored")? Compares middles and areas of all faces; None: neither."""
+    """Is the solid B the solid A turned round ("same") or its mirror image ("mirrored")? Compares middles and areas of all faces; None: neither.
+    -> (which, M) with B = A @ M about their middles; M is None for a turned piece"""
     (P, a), (Q, b) = A, B
     if len(P) != len(Q):
         return None
@@ -71,7 +77,7 @@ def twin(A, B):
     i = next((i for i in o if da[i] > 1), None)
     j = i if i is None else next((j for j in o if da[j] > 1 and np.linalg.norm(np.cross(P[i], P[j])) > .1 * da[i] * da[j]), None)
     if j is None:                                                   # nothing off the axis: a turned piece
-        return "same"
+        return "same", None
 
     def frame(u, v, s):
         n = np.cross(u, v)
@@ -83,8 +89,9 @@ def twin(A, B):
         for p in like[i]:
             for q in like[j]:
                 if abs(P[i] @ P[j] - Q[p] @ Q[q]) < .05 * da[i] and np.linalg.norm(np.cross(Q[p], Q[q])) > 1e-6:
-                    if tree.query(more(P @ (frame(P[i], P[j], 1).T @ frame(Q[p], Q[q], s)), a))[0].max() < .05:
-                        return "same" if s > 0 else "mirrored"
+                    M = frame(P[i], P[j], 1).T @ frame(Q[p], Q[q], s)
+                    if tree.query(more(P @ M, a))[0].max() < .05:
+                        return "same" if s > 0 else "mirrored", M
     return None
 
 
@@ -97,7 +104,7 @@ def pieces(parts):
             for w, v, c0, same, other in G:
                 t = twin(c0, c) if w == what and abs(v - vol) < 1e-3 * vol + 1 else None
                 if t:
-                    (same if t == "same" else other).append(p)
+                    (same if t[0] == "same" else other).append(p)
                     break
             else:
                 G.append((what, vol, c, [p], []))
@@ -110,6 +117,25 @@ def pieces(parts):
         for g in q if len(q) > 1 else ():
             g[0], g[3] = g[1][0].name, len(g[1]) > 1
     return sorted(out, key=lambda g: g[0])
+
+
+def place(A, B):
+    """Where the solid A must go to be B, exact to 2 um at every corner, or None"""
+    t = twin(cloud(A), cloud(B)) or ("",)
+    if t[0] != "same" or t[1] is None:
+        return None
+    V, W, M = np.array([arr(v) for v in A.Vertices()]), np.array([arr(v) for v in B.Vertices()]), t[1]
+    if len(V) != len(W) or len(V) < 4:
+        return None
+    q = W[cKDTree(W).query((V - arr(A.Center())) @ M + arr(B.Center()))[1]]
+    u, _, v = np.linalg.svd((V - V.mean(0)).T @ (q - q.mean(0)))
+    M = u @ np.diag([1, 1, np.sign(np.linalg.det(u @ v))]) @ v
+    T = q.mean(0) - V.mean(0) @ M
+    if np.abs(V @ M + T - q).max() > .002 or len(np.unique(q, axis=0)) != len(np.unique(W, axis=0)):
+        return None
+    g = gp_Trsf()
+    g.SetValues(*np.c_[M.T, T].ravel())
+    return cq.Location(g)
 
 
 # ---- what is on the solid
@@ -485,6 +511,67 @@ def dxf(path, faces, nuts):
     d.saveas(path)
 
 
+def undate(f):
+    """The date in a STEP file would give a new checksum to a part that is the same as before."""
+    with open(f, "r+b") as h:
+        m = re.search(rb"'\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d", h.read(2000))
+        if m:
+            h.seek(m.start() + 1)
+            h.write(b"2000-01-01T00:00:00")
+
+
+def whole(parts, f):
+    """The robot in one STEP file. A shape that occurs more than once is written once and placed: with a copy for each part it had 437 MB."""
+    from mesh import LOOK
+    asm, G, n = cq.Assembly(name="GYRA_Mk3"), {}, 0
+    for p in parts:
+        c = LOOK.get(p.render, ((.6, .6, .6, 1),))[0]
+        v, at = p.shape.Volume(), None
+        for s, w in G.setdefault((p.render, len(p.shape.Faces())), []):
+            at = place(s, p.shape) if abs(v - w) < 1e-4 * v + .01 else None
+            if at:
+                break
+        else:
+            s, n = p.shape, n + 1
+            G[p.render, len(s.Faces())].append((s, v))
+        asm.add(s, loc=at or cq.Location(), name=p.name, color=cq.Color(*c[:3], max(c[3], .3)))
+    asm.export(f, "STEP", write_pcurves=False)
+    undate(f)
+    print(f"{os.path.basename(f)}: {len(parts)} parts, {n} shapes, {os.path.getsize(f) / 1e6:.0f} MB", flush=True)
+
+
+def pack(P):
+    """Zips, their checksums and the README -> bytes that go into git"""
+    of = {t: a[0].spec.get("sub", "robot") for name, a, *_ in P for t in (name, name + "_mirrored")}
+    Z = {}
+    for d in ("parts", "stl", "dxf"):
+        for f in sorted(os.listdir(os.path.join(REL, d))):
+            Z.setdefault(f"parts_{of[os.path.splitext(f)[0]]}.zip", []).append(f"{d}/{f}")
+    if os.path.exists(os.path.join(REL, "gyra_mk3.step")) and os.path.getsize(os.path.join(REL, "gyra_mk3.step")) < 1e8:
+        Z["gyra_mk3.zip"] = ["gyra_mk3.step"]
+    for f in os.listdir(REL):
+        if f.endswith(".zip"):
+            os.remove(os.path.join(REL, f))
+    sha = lambda f: hashlib.sha256(open(os.path.join(REL, f), "rb").read()).hexdigest()
+    for z, F in Z.items():
+        with zipfile.ZipFile(os.path.join(REL, z), "w", zipfile.ZIP_DEFLATED, compresslevel=9) as h:
+            for f in F:
+                h.writestr(zipfile.ZipInfo(f, (2000, 1, 1, 0, 0, 0)), open(os.path.join(REL, f), "rb").read(), zipfile.ZIP_DEFLATED)      # the same bytes for the same parts
+    open(os.path.join(REL, "contents.txt"), "w").write("".join(f"{sha(f)}  {f}\n" for f in [*Z, *(f for F in Z.values() for f in F)]))
+    size = {z: os.path.getsize(os.path.join(REL, z)) for z in ["drawings.pdf", *Z]}
+    what = {"drawings.pdf": "one A3 sheet per part that a workshop makes; at the end the printed parts and the parts cut from sheet or stock, with material, process and quantity",
+            "gyra_mk3.zip": "the whole robot as one STEP file, every part named"}
+    open(os.path.join(REL, "README.md"), "w").write("\n".join([
+        "# Files to order and build the robot", "", f"Made by `mk3/cad/release.py` from the CAD of commit {commit()}. Nothing here needs the CAD program.", "", "| file | MB | what |", "|---|---|---|",
+        *(f"| `{z}` | {b / 1e6:.1f} | {what.get(z) or f'{len(Z[z])} files of the ' + z[6:-4] + ': `parts/` STEP of every made part, `stl/` printed parts, `dxf/` flat plates; `_mirrored` is the other hand'} |" for z, b in size.items()),
+        "| `contents.txt` | | checksums: unzip everything here, then `sha256sum -c contents.txt` |", "",
+        "1. What to buy: `mk3/out/bom.md` (table: `bom.csv`), with supplier, order number and price.",
+        "2. What to have made: `drawings.pdf` together with the STEP or DXF file of the same name. The STEP file is the shape, the sheet has threads, fits, material and finish.",
+        "3. What to print: `mk3/cad/PRINTING.md`. **First the test pieces it names,** then the wheels.",
+        "4. How it goes together: `mk3/out/build_guide.pdf`; its last pages list the cables.", ""]))
+    return sum(size.values()) + sum(os.path.getsize(os.path.join(REL, f)) for f in ("contents.txt", "README.md"))
+
+
 def main():
     only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else None
     parts, joints, _ = build(verbose=False)
@@ -501,7 +588,9 @@ def main():
             p, pr = a[0], a[0].spec.get("process", "")
             hand = [(name, p)] + ([(name + "_mirrored", m[0])] if m else [])
             for t, q in hand:
-                cq.exporters.export(cq.Workplane(obj=q.shape), os.path.join(REL, "parts", t + ".step"))
+                f = os.path.join(REL, "parts", t + ".step")
+                q.shape.exportStep(f, write_pcurves=False)          # half the size; every program works them out again
+                undate(f)
                 n["STEP"] += 1
             full, _, cones, F = surfaces(p.shape)
             R, _ = frame(p, full, F)
@@ -533,16 +622,12 @@ def main():
         if cut:
             table(pdf, "Parts cut from sheet, rod or foam, and the circuit board", cols, cut, width)
     if "--no-step" not in sys.argv and not only:
-        from mesh import LOOK
-        asm = cq.Assembly(name="GYRA_Mk3")
-        for p in parts:
-            c = LOOK.get(p.render, ((.6, .6, .6, 1),))[0]
-            asm.add(p.shape, name=p.name, color=cq.Color(*c[:3], max(c[3], .3)))
-        asm.save(os.path.join(REL, "gyra_mk3.step"), exportType="STEP")
+        whole(parts, os.path.join(REL, "gyra_mk3.step"))
+    size = 0 if only else pack(P)
     print(f"{sum(len(a) + len(m) for _, a, m, _ in P)} made pieces, {len(P)} different: {n['sheet']} with a drawing for the workshop, {len(printed)} printed, {len(cut)} cut; "
-          f"{n['STEP']} STEP, {n['DXF']} DXF, {n['STL']} STL")
-    return P
+          f"{n['STEP']} STEP, {n['DXF']} DXF, {n['STL']} STL" + (f"; {size / 1e6:.1f} MB for git, {LIMIT} allowed" if size else ""))
+    return size > LIMIT * 1e6
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(1 if main() else 0)

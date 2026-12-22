@@ -29,14 +29,14 @@ def job(x):
         k=int(e[1].max()>e[0].max()); i=int(e[k].argmax()); z=Y[i,6*k:6*k+6]; j=max(i-25,0); arm=L['qR' if k else 'qF'][i]
         out.append((k,e[k][i],math.hypot(z[0],z[2]),abs(z[3]),abs(z[1]-z[3]),D(arm),D(W.STOW-arm),L['t'][i],z[5],D(L['w'][i]),D(L['w'][j]),L['v'][i],D(L['pitch'][i]),D(L['lean'][i]),F[i,6*k+4],np.hypot(*Y[i,[0+6*(1-k),2+6*(1-k)]])))
         for b in e: b[max(i-150,0):i+150]=0
-    return seed,out,max(np.hypot(Y[:,0],Y[:,2])),max(np.hypot(Y[:,6],Y[:,8])),st,D(np.abs(L['pitch']).max()),D(np.abs(L['roll']).max()),n['num']['v'],n['wheel']['edge'][0],bool(n['num']['over']) or bool(n['num']['lost'])
+    return seed,out,max(np.hypot(Y[:,0],Y[:,2])),max(np.hypot(Y[:,6],Y[:,8])),st,D(np.abs(L['pitch']).max()),D(np.abs(L['roll']).max()),n['num']['v'],n['wheel']['edge'][0],bool(n['num']['over']) or bool(n['num']['lost']),n['wheel']['edge_n'][0],n['wheel']['km'],n['pen_mm'][2],n['loads'],n['wheel']['edge'][1]
 if __name__=='__main__':
     T=a[5:] or ['']
     with mp.Pool(int(a[1]),maxtasksperchild=1) as P: R=P.map(job,[(a[2],s,float(a[4]),st) for st in T for s in eval(a[3])],chunksize=1)
     print(B.M.tread_name(),'mast',B.MAST)
     for r in R:
-        print('%s #%d in plane at most: front %.0f N, rear %.0f N'%(r[4],r[0],r[2],r[3]))
+        print('%s #%d in plane at most: front %.0f N, rear %.0f N | pitch %.1f, lean %.1f, edge %.0f N, body %.1f mm'%(r[4],r[0],r[2],r[3],*r[5:7],r[8],r[12]))
         for q in r[1]: print('   %-5s side %3.0f N with %3.0f N in plane (normal %3.0f, friction %3.0f) | arm q %.0f, %.0f deg under its zero | %.2f s, slip %.2f m/s, yaw rate %.0f (50 ms before %.0f) deg/s, v %.2f, pitch %.1f, lean %.1f | contacts %d, other tip %.0f N'%(('front','rear')[q[0]],*q[1:]))
     for st in T:
         Q=[r for r in R if r[4]==st]; s=sorted((r[1][0][1] for r in Q),reverse=True)
-        print('== %-24s side N %s, over 90 in %d of %d | pitch most %.1f, lean %.1f | %.2f m/s | edge most %.0f N | front in plane %.0f N | fell %d'%(st or 'as it is',' '.join('%.0f'%x for x in s),sum(x>90 for x in s),len(Q),max(r[5] for r in Q),max(r[6] for r in Q),np.mean([r[7] for r in Q]),max(r[8] for r in Q),max(r[2] for r in Q),sum(r[9] for r in Q)))
+        print('== %-24s side N %s, over 90 in %d of %d | pitch most %.1f, lean %.1f | %.2f m/s | edge most %.0f N (15 Hz: %.0f), over %.0f N %d times in %.2f km | front in plane %.0f N, rear %.0f | body %.1f mm | fell %d'%(st or 'as it is',' '.join('%.0f'%x for x in s),sum(x>90 for x in s),len(Q),max(r[5] for r in Q),max(r[6] for r in Q),np.mean([r[7] for r in Q]),max(r[8] for r in Q),max(r[14] for r in Q),B.EDGE[0],sum(r[10] for r in Q),sum(r[11] for r in Q),max(r[2] for r in Q),max(r[3] for r in Q),max(r[12] for r in Q),sum(r[9] for r in Q)))

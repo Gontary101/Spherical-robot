@@ -104,6 +104,9 @@ class Following(Mission):
         if not nav.on:
             return super()._follow(p, cmd)
         all_, name = nav._people, nav.seen.name
+        have = {r[0] for r in all_}
+        all_ = all_ + [r for r in nav.seen.persons(None if q is None else q["x"]) if r[0] not in have]
+        planner = nav._people
         nav._people = [r for r in all_ if name(r[0]) == "person" or q is not None and name(r[0]) is None]
         now = next((r for r in nav._people if q is not None and r[0] == q["id"]), None)
         if now is not None:
@@ -125,7 +128,7 @@ class Following(Mission):
                 nav.goal = None                              # (the heading of the search)
             return super()._follow(p, cmd)
         finally:
-            nav._people = all_
+            nav._people = planner
 
 
 def things(world):
