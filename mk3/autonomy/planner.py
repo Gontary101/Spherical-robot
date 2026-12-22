@@ -7,6 +7,7 @@ GlobalPlanner  time-to-goal, in seconds. Far away on (x, y) over everything know
                only crossed square, slopes only straight up or down. The result is a field, not a path: the local planner reads the
                time-to-goal of any pose it might reach, and a detour appears by itself when the field changes.
 """
+import copy
 import math
 import os
 
@@ -681,7 +682,7 @@ class GlobalPlanner:
         return float(w.min()) if w.size else math.inf
 
     # ---------------------------------------------------------------- near: (x, y, heading)
-    def near(self, xy, pose2map, t, extra=(), sweeps=160):
+    def near(self, xy, pose2map, t, extra=()):
         """Value iteration on (heading, y, x) around the robot; the window's rim carries the far field."""
         T, H = self.T, self.HALF
         o = T.m.org
@@ -765,42 +766,71 @@ class GlobalPlanner:
         stuck = (down | np.roll(down, -1, 0)) & (mean > math.tan(math.radians(8.5))) | (away | np.roll(away, -1, 0)) & (deg > 11.0)
         Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.8 + 0.12 + fast.SPIN * dth * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
-        arc = 0.35 * dth
-        if HAVE:
-            W_ = V[:, 2:-2, 2:-2].copy()
-            hd = np.array(HEADS)
-            self.sweeps = sweep(W_, F, Bk, Rt[:, 2:-2, 2:-2].copy(), arc.ravel(), hd[:, 0], hd[:, 1], 40, 0.01)
-            V[:, 2:-2, 2:-2] = W_
-        else:
-            up, dn = np.empty_like(V), np.empty_like(V)
-            for it in range(sweeps):
-                chk = it % 10 == 9
-                if chk:
-                    old = V[:, 2:-2:4, 2:-2:4].copy()
-                for _ in range(2):                                       # turns: two steps per sweep
-                    up[:-1], up[-1] = V[1:], V[0]
-                    dn[1:], dn[0] = V[:-1] + Rt[:-1], V[-1] + Rt[-1]
-                    np.minimum(V, up + Rt, out=V)
-                    np.minimum(V, dn, out=V)
-                up[:-1], up[-1] = V[1:], V[0]
-                up += arc
-                dn[1:], dn[0] = V[:-1] + arc[:-1], V[-1] + arc[-1]
-                np.minimum(up, dn, out=up)
-                np.minimum(up, V, out=up)                                # best over heading k and its neighbours
-                for k, (dx, dy) in enumerate(HEADS):
-                    v = V[k][I, I]
-                    np.minimum(v, F[k] + up[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx], out=v)
-                    np.minimum(v, Bk[k] + up[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx], out=v)
-                if chk:
-                    with np.errstate(invalid="ignore"):
-                        d = old - V[:, 2:-2:4, 2:-2:4]
-                    if not np.nanmax(np.where(np.isnan(d), 0, d)) > 0.02:
-                        break
-            self.sweeps = it + 1
-        self.V = V[:, 2:-2, 2:-2]
+        self.moves = F, Bk, Rt, 0.35 * dth
+        self.V, self.free = self._solve(V), np.isfinite(S)
         self.L, self.vt = L, t
+        self._top()
+
+    def _top(self):
         fin = self.V[np.isfinite(self.V)]
         self.vmax = float(fin.max()) + 15.0 if len(fin) else 1e3
+
+    def stand(self, p, h, back, side=0.07):
+        """The same ground and the same prices, but the goal is to stand facing h, back[0]..back[1] m short of p on the line through it."""
+        f, (c, s) = copy.copy(self), (math.cos(h), math.sin(h))
+        X, Y = self.L["X"][None, :] - p[0], self.L["Y"][:, None] - p[1]
+        al, lat = X * c + Y * s, np.abs(Y * c - X * s)
+        there = (al > -back[1]) & (al < -back[0]) & (lat < max(side, 0.6 * PC))
+        V = np.full((NH, *(q + 4 for q in there.shape)), np.inf, np.float32)
+        for k in range(NH):
+            V[k, 2:-2, 2:-2][there & self.free[k]] = 1.5 * abs(math.remainder(ANG[k] - h, 2 * math.pi))
+        f.V = self._solve(V)
+        f._top()
+        return f
+
+    def along(self, p, h, d, v=0.5):
+        """No way, just a direction: d m from p along the heading h (d < 0: backwards), for making room where the ground offers no way at all."""
+        f, (c, s) = copy.copy(self), (math.cos(h), math.sin(h))
+        X, Y = self.L["X"][None, :] - p[0], self.L["Y"][:, None] - p[1]
+        r, lat = d - (X * c + Y * s), np.abs(Y * c - X * s)
+        a, e = np.maximum(r, 0.0), np.abs(np.angle(np.exp(1j * (ANG - h))))[:, None, None]
+        f.V = (np.where(r > 0, r, -2.0 * r) / v + 4.0 * lat / (1.0 + a) + 2.5 * e / (1.0 + 2.0 * a)).astype(np.float32)
+        f._top()
+        return f
+
+    def _solve(self, V, sweeps=160):
+        """Value iteration from the values in V (two cells of margin all round) down to the time to go at every pose."""
+        (F, Bk, Rt, arc), n, I = self.moves, V.shape[1] - 4, slice(2, -2)
+        if HAVE:
+            W, hd = V[:, I, I].copy(), np.array(HEADS)
+            self.sweeps = sweep(W, F, Bk, Rt[:, I, I].copy(), arc.ravel(), hd[:, 0], hd[:, 1], 40, 0.01)
+            return W
+        up, dn = np.empty_like(V), np.empty_like(V)
+        for it in range(sweeps):
+            chk = it % 10 == 9
+            if chk:
+                old = V[:, 2:-2:4, 2:-2:4].copy()
+            for _ in range(2):                                       # turns: two steps per sweep
+                up[:-1], up[-1] = V[1:], V[0]
+                dn[1:], dn[0] = V[:-1] + Rt[:-1], V[-1] + Rt[-1]
+                np.minimum(V, up + Rt, out=V)
+                np.minimum(V, dn, out=V)
+            up[:-1], up[-1] = V[1:], V[0]
+            up += arc
+            dn[1:], dn[0] = V[:-1] + arc[:-1], V[-1] + arc[-1]
+            np.minimum(up, dn, out=up)
+            np.minimum(up, V, out=up)                                # best over heading k and its neighbours
+            for k, (dx, dy) in enumerate(HEADS):
+                v = V[k][I, I]
+                np.minimum(v, F[k] + up[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx], out=v)
+                np.minimum(v, Bk[k] + up[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx], out=v)
+            if chk:
+                with np.errstate(invalid="ignore"):
+                    d = old - V[:, 2:-2:4, 2:-2:4]
+                if not np.nanmax(np.where(np.isnan(d), 0, d)) > 0.02:
+                    break
+        self.sweeps = it + 1
+        return V[:, I, I]
 
     # ---------------------------------------------------------------- queries
     def value(self, x, y, th):

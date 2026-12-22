@@ -351,18 +351,6 @@ def value(V, ang, x, y, th, ox, oy, pc, vmax):
     return num / den if den > 0.02 else vmax
 
 
-@njit(cache=True)
-def to_line(L, x, y, th):
-    """Time to stand on a line, facing along it: L = active, point, direction (cos, sin), where along it to stand, speed. There forwards or
-    backwards, with a turn before and one after: a true time has no place where it pays to stay."""
-    dx, dy = L[1] + L[5] * L[3] - x, L[2] + L[5] * L[4] - y
-    d, a = np.hypot(dx, dy), np.arctan2(L[4], L[3])
-    turn = lambda q: 0.7 * abs((q + np.pi) % (2 * np.pi) - np.pi)  # noqa: E731
-    b, w = np.arctan2(dy, dx), min(1.0, d / 0.15)
-    t = min(d / L[6] + w * (turn(th - b) + turn(b - a)), d / 0.4 + w * (turn(th - b + np.pi) + turn(b + np.pi - a)))
-    return t + (1.0 - w) * turn(th - a)
-
-
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
 # How far from uphill the front may point on a slope (deg, deg). Facing downhill the weight rests on the front tip, whose wheels scrape
 # sideways in a turn: on 10 deg it creeps, on 12 it stops, and driving down front first it cannot be steered either (measured in full
@@ -466,12 +454,12 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_ST
 
 @njit(cache=True)
 def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
-            watch, v_climb, dt_people, X, line, up=4.0, down=4.5):
+            watch, v_climb, dt_people, X, up=4.0, down=4.5):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
     up, down: how fast the speed may grow and fall, m/s^2.
     sx, sy: slope of the ground, mean over a metre (gx, gy: over 0.4 m).
-    P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
+    P (people): x, y, vx, vy, position sigma, speed sigma, radius. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
     J = np.zeros(K)
@@ -608,7 +596,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
                 if worst < lim:
                     cost += 200.0 + 200.0 * (lim - worst)
             if i == 9 or i == 19 or i == T - 1:
-                g = to_line(line, x, y, th) if line[0] > 0 else value(V, ang, x, y, th, ox, oy, pc, vmax)
+                g = value(V, ang, x, y, th, ox, oy, pc, vmax)
                 cost += g * (1.0 if i == T - 1 else 0.15 if i == 9 else 0.10)
         J[k] = cost + 0.05 * v * v
     return J

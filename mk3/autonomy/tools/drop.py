@@ -1,5 +1,6 @@
 """Raised platform (8 x 12 m, uneven slabs) with a drop on every side; the whole stack drives, the goal lies beyond an edge or along it.
-Pass: no tyre ever touches down beyond the edge.  drop.py <seed> <n> <150|1000> kin|full [first]"""
+Pass: no tyre ever touches down beyond the edge. By turns house walls on both sides, on one side, none: so slides the believed position while it creeps
+(simworld.Odometry.SLIDE), in a third of the runs straight away from the edge, which is the dangerous way.  drop.py <seed> <n> <150|1000> kin|full [first]"""
 import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
 import numpy as np, math, time, bench, navworlds, simworld
 S0,n,H,full=int(sys.argv[1]),int(sys.argv[2]),float(sys.argv[3])/1000,sys.argv[4]=='full'; first=int(sys.argv[5]) if len(sys.argv)>5 else 0
@@ -25,9 +26,10 @@ def world(k):
         yaw=math.atan2(*(g-s)[::-1])
     if 'OLD' not in os.environ:                                # the start is not the test: it stands on one plate
         st=[q for q in st if q[2]>1 or abs(q[5]-H)>.05 or np.hypot(*(np.array(q[:2])-s))>.62]+[(*s,.45,.45,a,H)]
-    w=navworlds.World('drop',navworlds._wall_specs([]),s,yaw,g,steps=st,mu=float(r.uniform(.5,.9)),seed=S0*100+k,tmax=T)
-    # how fast it may go; a low sun straight ahead in a third of the runs, otherwise as the sensor model draws it
-    return w,u,t,ang,dict(v=float(r.uniform(.8,2.)),sun=yaw if k%3==0 else None,amp=amp)
+    B=navworlds.ARENA-.3; house=[(-B,0,.1,B,3.2,0),(B,0,.1,B,3.2,0)][:2-k%3]
+    w=navworlds.World('drop',navworlds._wall_specs(house),s,yaw,g,steps=st,mu=float(r.uniform(.5,.9)),seed=S0*100+k,tmax=T)
+    # how fast it may go; a low sun straight ahead in half of the runs, otherwise as the sensor model draws it
+    return w,u,t,ang,dict(v=float(r.uniform(.8,2.)),sun=yaw if k%2==0 else None,amp=amp,loose=k%3,way=a+math.pi if k//3%3==0 else float(r.uniform(-math.pi,math.pi)))
 R=[]; GL=[None]
 for k in range(first,first+n):
     w,u,t,ang,var=world(k); navworlds.NEW['drop']=lambda ep,s0=0: w
@@ -50,7 +52,7 @@ for k in range(first,first+n):
         vm[0]=max(vm[0],abs(s['v']))
     def hook(w_,sim,au):
         au.local.v_max=var['v']
-        GL[0]=sim.glass
+        GL[0]=sim.glass; sim.odo.loose,sim.odo.way=var['loose'],var['way']; LO.append(au.loose); v=sim.s['v']; RV[0]+=abs(v)>.08 and v*RV[1]<0; RV[1]=v if abs(v)>.08 else RV[1]
         if var['sun'] is not None: sim.glass.sun=var['sun']
         global TY,TI
         if sim.k==0 or not hasattr(sim,'_wrapped'):
@@ -62,7 +64,7 @@ for k in range(first,first+n):
                 if sim.k%5==0 or not full: look(sim)
             sim._after=after
             if k==first: print('tyres',[nm[i] for i in TY],'tips',[nm[i][0] for i in TI],flush=True)
-    REC=[]; SIM=[None]; TR=[]
+    REC=[]; SIM=[None]; TR=[]; LO=[]; RV=[0,0.]
     if os.environ.get('REC'):
         ep_make=bench.make_run
         def make_run(*q,**kk):
@@ -90,5 +92,6 @@ for k in range(first,first+n):
             np.savez_compressed('%s/drop_%d_%d_%d.npz'%(os.environ['REC'],1000*H,S0,k),cmd=np.array([q[:4] for q in REC],float),req=np.array([str(q[4]) for q in REC]),idx=idx,err=np.array([q[6] for q in REC]),jit=np.array([q[7] for q in REC]),patch=np.array([q[0] for q in P_]),org=np.array([q[1:] for q in P_]),
                 steps=np.array([tuple(q)+((-0.05,) if len(q)<7 else ()) for q in w.steps]),start=w.start,yaw=w.yaw,mu=w.mu,seed=w.seed,ep=k,trace=np.array(TR),names='t x y z yaw pitch lean v w wl wr qF qR mode edge')
     R.append((M[0],M[1],vm[0],r['lean'])); why=[(q['t'],q['state'],q['why'][:50]) for q in r['log'][-3:]]
+    print('scene %d taken for %s way %+4.0f turns back %d |'%(k%3,''.join(str(LO.count(q)*9//max(len(LO),1)) for q in(0,1,2)),math.degrees(math.remainder(var['way']-math.atan2(*u[::-1]),2*math.pi)),RV[0]),end=' ')
     print('%3d H %4d ang %4.0f  tyre to edge %6.2f m  tip %6.2f  vmax %.1f of %.1f mu %.2f slabs %2.0f mm sun %d missing %.0f %% lean %2.0f falls %d  %s %.0fs wall %.0f %s %s'%(k,1000*H,ang,M[0],M[1],vm[0],var['v'],w.mu,1000*var['amp'],GL[0].sun is not None,100*GL[0].gone,r['lean'],r['falls'],r['failure'] or 'reached',r['time'],time.time()-t0,'OVER at %s'%M[2] if M[0]<0 else '',why if M[0]<.1 else ''),flush=True)
 R=np.array(R); print('came within 1.5 m of the edge: %d'%(R[:,0]<1.5).sum()); print('H %d mm %s: over the edge %d of %d, closest tyre contact %.2f m (median %.2f), tips over %d, closest %.2f; lean max %.0f'%(1000*H,sys.argv[4],(R[:,0]<0).sum(),len(R),R[:,0].min(),np.median(R[:,0]),(R[:,1]<0).sum(),R[:,1].min(),R[:,3].max()))

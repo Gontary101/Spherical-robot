@@ -26,9 +26,9 @@ _ARMS = np.array(ARMS)
 BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.tip, Caps.v_side])
 
 
-# How far the believed position may have slipped (m) since the rim of a drop was last seen: base, and per second. Largest values the SLAM agent
-# measured for a point 0.8 m from the robot, creeping: street 16 mm in 2 s, 29 in 10, 39 in 20; without anything upright in sight 46, 90, 126
-SLIP = (0.015, 0.0014), (0.060, 0.0045)
+# How far the believed position may have slipped (m) since the rim of a drop was last seen (s): the largest values the SLAM agent measured in two
+# drives for a point 0.8 m from the robot, creeping. Rows: things standing upright on both sides, on one side, nowhere (perception.holding)
+SEEN, SLIP = (0.0, 2.0, 5.0, 10.0, 60.0), np.array([[0.010, 0.018, 0.023, 0.035, 0.155], [0.015, 0.029, 0.057, 0.072, 0.36], [0.030, 0.055, 0.123, 0.160, 0.53]])
 
 
 def _dist(m):
@@ -40,7 +40,7 @@ def _dist(m):
 class View:
     """Clearances around the robot at the map's resolution, recomputed with every scan."""
 
-    def __init__(self, terrain, emap, xy, t, half=80, open_=False):
+    def __init__(self, terrain, emap, xy, t, half=80, loose=2):
         si, sj, self.c = emap.window(xy, half)
         self.n = si.stop - si.start
         tall, edge, known = terrain.tall[si, sj], terrain.edge[si, sj], terrain.known[si, sj]
@@ -53,7 +53,7 @@ class View:
             ts = ndi.maximum_filter(np.where(known, emap.t_seen[si, sj], -1e9), 5)
             i, j = ndi.distance_transform_edt(~low, return_distances=False, return_indices=True)
             age = np.clip(t - ts[i, j], 0.0, 60.0)
-            self.Dl -= np.where(age < 0.35, 0.0, SLIP[open_][0] + SLIP[open_][1] * age).astype(np.float32)
+            self.Dl -= np.where(age < 0.35, 0.0, np.interp(age, SEEN, SLIP[loose])).astype(np.float32)
         self.edges = bool(e.any())
         if self.edges:
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
@@ -175,17 +175,16 @@ class LocalPlanner:
         return out
 
     # ---------------------------------------------------------------- one step
-    def plan(self, x0, view, field, people=(), lim=None, now=None, dt_people=0.0, watch=1.0, line=None):
-        """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect. line: follow this line (fast.to_line)
-        instead of the field. lim: (v_min, v_max, w_max) of the whole plan; now: those of the low level at this moment, which hold for the
+    def plan(self, x0, view, field, people=(), lim=None, now=None, dt_people=0.0, watch=1.0):
+        """x0: x, y, heading, v, w (odometry frame) at the time the command takes effect.
+        lim: (v_min, v_max, w_max) of the whole plan; now: those of the low level at this moment, which hold for the
         first half second (it slows down for a bump ahead, and is fast again behind it). Returns v, w."""
         lim = (-Caps.v_back, self.v_max, Caps.w_max) if lim is None else lim
         self.room = view.clearance(x0[0], x0[1], x0[2], edges=True)
         if self.room < 0.01:                                         # touching something, says the map: whatever is right, slowly
             lim = (max(lim[0], -0.35), min(lim[1], 0.35), min(lim[2], 1.2))
         self.path = field.path(x0[0], x0[1], x0[2])
-        ln = np.zeros(7) if line is None else np.array([1.0, *line], float)
-        U = self._candidates(x0, self.path if line is None else (), lim, now)
+        U = self._candidates(x0, self.path, lim, now)
         P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
@@ -195,7 +194,7 @@ class LocalPlanner:
 
         def price(U, X):
             return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
-                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
+                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
         J = price(U, X)
         b = int(np.argmin(J))
         # path-integral average over the good ones like the best, if it holds up when rolled out itself

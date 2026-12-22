@@ -44,11 +44,11 @@ def main():
     for (at, to), name, sha in FILES:
         url, f = f"https://huggingface.co/datasets/codepawl/{at}/{name}/{name}{'_skeleton' if to == 'cmu' else ''}.glb", os.path.join(A, to, name + ".glb")
         if "--check" in sys.argv:
-            for _ in range(3):                                  # large files: the server names the sum; small ones are fetched
+            if to == "cmu": got = hashlib.sha256(urllib.request.urlopen(url, timeout=60).read()).hexdigest()      # small files
+            else:                                                # large ones: the server names the sum
                 try: h = urllib.request.build_opener(Stay).open(urllib.request.Request(url, method="HEAD"), timeout=60).headers
                 except urllib.error.HTTPError as e: h = e.headers
-                got = (h.get("x-linked-etag") or "").strip('"') or (hashlib.sha256(urllib.request.urlopen(url, timeout=60).read()).hexdigest() if to == "cmu" else "")
-                if got: break
+                got = (h.get("x-linked-etag") or "").strip('"')
             ok = got == sha; bad += not ok; print("ok " if ok else "BAD", name); continue
         if os.path.exists(f) and hashlib.sha256(open(f, "rb").read()).hexdigest() == sha: continue
         os.makedirs(os.path.dirname(f), exist_ok=True); print("fetching", name, flush=True); b = urllib.request.urlopen(url, timeout=600).read()

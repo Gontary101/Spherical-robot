@@ -16,7 +16,7 @@ import spec
 from health import Health
 from local_planner import LocalPlanner, View
 from match import Matcher
-from perception import AXLE, CELL, ElevationMap, Tracker
+from perception import AXLE, CELL, ElevationMap, Tracker, holding
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 UP = spec.MAST_TRAVEL * 1e-3                                       # the LiDAR's mast: up, except as a ball, unfolding and getting up
@@ -54,7 +54,7 @@ class Autonomy:
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
-        self.open = True
+        self.loose = 2                                              # how badly the position is held here (perception.holding)
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
         self.v = self.w = self.v_was = 0.0
@@ -191,8 +191,8 @@ class Autonomy:
         self.terrain.line = self.line
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         if self.k % 10 == 0 and len(p["lidar"]) and not self.low:
-            self.open = self._in_the_open(p["lidar"], R)
-        self.view = View(self.terrain, self.map, pos[:2], t, open_=self.open)
+            self.loose = holding(p["lidar"] @ R.T)
+        self.view = View(self.terrain, self.map, pos[:2], t, loose=self.loose)
         t2 = time.process_time()
         if p["map_pose"] is not None:
             m = p["map_pose"]
@@ -339,14 +339,6 @@ class Autonomy:
         if t - self.t_near >= 0.49 or f.V is None:
             f.near(self.pos[:2], self.p2m, t, still)
             self.t_near = t
-
-    @staticmethod
-    def _in_the_open(L, R):
-        """Too little stands around to hold the position by: something upright within 15 m in fewer than a sixth of the directions."""
-        L = L @ R.T
-        r = np.hypot(L[:, 0], L[:, 1])
-        k = (r < 15.0) & (L[:, 2] + AXLE > 0.4 + 0.15 * r)
-        return bool((np.bincount((np.arctan2(L[k, 1], L[k, 0]) / math.pi * 17.99 + 18).astype(int), minlength=36) >= 3).sum() < 6)
 
     def _x0(self):
         """State when this tick's command takes effect."""
@@ -644,9 +636,10 @@ class Autonomy:
 
     def _cross_drive(self, e, info, up):
         self._say("align", e["what"], **info)
-        x0 = self._x0()
-        line = (*e["p"], *e["n"], -self.RUN_UP, 0.7)
-        v, w = self.local.plan(x0, self.view, self.field, self.movers, lim=(-0.5, 1.0, 1.5), line=line)
+        if e.get("t_field") != self.t_near or np.linalg.norm(e["p0"] - e["p"]) > 0.05:
+            e["t_field"], e["p0"] = self.t_near, e["p"].copy()
+            e["field"] = self.field.stand(e["p"], math.atan2(e["n"][1], e["n"][0]), (self.RUN_UP - 0.12, self.RUN_UP + 0.3))
+        v, w = self.local.plan(self._x0(), self.view, e["field"], self.movers, lim=(-0.5, 1.0, 1.5))
         self._out(v, w)
         return True
 
@@ -776,11 +769,10 @@ class Autonomy:
         self._say("recover", e["why"])
         back = math.cos(e["h"] - self.yaw) < 0
         h = wrap(e["h"] + (math.pi if back else 0.0))
-        line = (e["p0"][0], e["p0"][1], math.cos(h), math.sin(h), -e["d"] if back else e["d"], 0.5)
         if mode_climb(p) and back:                                   # off an edge again: straight, as slowly as it was climbed
             go = self._ahead(-1) >= self.TOUCH
             self._out(-0.3 if go else 0.0, 0.0, hold=not go)
             return True
-        v, w = self.local.plan(self._x0(), self.view, self.field, self.movers, lim=(-0.5, 0.5, 1.5), line=line)
+        v, w = self.local.plan(self._x0(), self.view, self.field.along(e["p0"], h, -e["d"] if back else e["d"]), self.movers, lim=(-0.5, 0.5, 1.5))
         self._out(v, w)
         return True

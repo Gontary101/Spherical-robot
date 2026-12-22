@@ -441,6 +441,15 @@ class FineMap:
         return np.where(hi - lo < 0.015, z, p[i + (v > 0.5), j + (u > 0.5)])
 
 
+def holding(L):
+    """How badly the position is held by what stands upright within 15 m (points relative to the axle, level): 0 things on both sides, 1 on one side,
+    2 in under a sixth of the directions."""
+    r = np.hypot(L[:, 0], L[:, 1])
+    k = (r < 15.0) & (L[:, 2] + AXLE > 0.4 + 0.15 * r)
+    k = np.bincount((np.arctan2(L[k, 1], L[k, 0]) / math.pi * 17.99 + 18).astype(int), minlength=36) >= 3
+    return 2 if k.sum() < 6 else 1 if (k & np.roll(ndi.maximum_filter1d(k, 3, mode="wrap"), 18)).sum() < 4 else 0
+
+
 def outline(x, y, c, s, margin=0.0):
     """Points (relative to the axle centre) under the robot: the ball and the two arms along the heading (c, s)."""
     a, b = x * c + y * s, -x * s + y * c

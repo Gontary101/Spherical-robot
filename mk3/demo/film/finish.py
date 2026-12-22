@@ -121,6 +121,7 @@ def hud(F, s, k):
         q = wrap(d, s.get("text", ""), font("Regular", 27), 1050) if s.get("text") else []; y = H - 74 - 40 * (len(q) - 1) if q else H - 74
         for i, l in enumerate(q): text(d, (86, y + 40 * i), l, "Regular", 27, A(soft))
         text(d, (84, (y - 50) if q else H - 78), s["title"], "SemiBold", 50, A(white))
+    for i, l in enumerate(s.get("credits", [])): text(d, (W - 84, H - 78 - 27 * (len(s["credits"]) - 1 - i)), l, "Regular", 19, A(soft, .9), "rs")      # sources whose licence asks to be named
     x = W - 84
     for q in reversed(s.get("telemetry", [])):
         v = f"{FS.telemetry(r, rt, q['v']):.{q.get('digits', 1)}f}".replace("-0.0", "0.0"); fu, fv, fl = font("Regular", 26), font("Light", 62), font("Regular", 21); wu, wv = d.textlength(" " + q["unit"], font=fu), max(d.textlength(v, font=fv), d.textlength("0" * (q.get("digits", 1) + 1) + ".", font=fv))

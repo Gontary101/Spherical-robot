@@ -5,6 +5,7 @@ parts to fea.py. Units N, mm, MPa; moments N mm unless stated. The front arm sta
 bearings instead of clutches).
 """
 import functools
+import json
 import sys
 
 import numpy as np
@@ -152,6 +153,12 @@ def tip():
     row("LC5", "omni-wheel on its boss", "3 x M5: slip under the lateral force's moment", 3 * p5 * MU, FL * RT / 12.7, "N", inverse=True)
 
 
+def output_bearing():
+    """61810 in the vendor's STEP file: C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF). Loads: tilt.json, the worst state that calc_plate.py finds, bearing rigid or with play."""
+    for lc, (P, H, eq, r, a, M) in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json"))).items():
+        row(lc, "61810 in the RS04", f"{P:.0f} N and {H:.0f} N sideways on a tip: static load, {r:.0f} N across, {a:.0f} N along, {M:.0f} N m of tilting; C0 of a sealed one, not known which it is", eq, 4150.0, "N", 1.0)
+
+
 def weight():
     """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and the
     side force of iface.py. LC5 alone is what the motor can push; along the arm the weight is not limited by it.
@@ -163,9 +170,8 @@ def weight():
     yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
     p8 = preload(8, "10.9")
     face = lambda r0, r1=11.0: 2 / 3 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2) / 1e3               # friction radius of a ring, m
-    TILT = {"LC7": 49, "LC7b": 57}
     for lc, P, wheels, need in (("LC7", W1, (A.TW, A.TW2), 1.5), ("LC7b", W1B, (A.TW,), 1.2)):
-        tube, trun, out = (0.0,), (0.0,), 0.0
+        tube, trun = (0.0,), (0.0,)
         for a in np.linspace(math.acos(min(1.0, T / L / P)), math.pi / 2, 40):
             f = np.array([-math.sin(a), 0, math.cos(a)])            # x along the arm, y the axle, z across the arm
             for yw in wheels:
@@ -176,10 +182,7 @@ def weight():
                     tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
                     M = np.cross(p - (0, yb, 0), F)
                     trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
-                    r = math.hypot(F[0] + M[2] / (yt - yb), F[2] - M[0] / (yt - yb))          # what is left for the actuator's output bearing: 61810 in the vendor's STEP,
-                    out = max(out, r, 0.6 * r + 0.5 * W1L)                                  # C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF); a moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts
         row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
-        row(lc, "61810 in the RS04", f"static load as if it also took {TILT[lc]} N m of tilting (upper bound of calc_plate.py); C0 of a sealed one, not known which it is", out + 0.874 * TILT[lc] * 1e3 / (57.5 * math.sin(math.radians(23))), 4150.0, "N", 1.0)
         row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
         row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
         r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0
@@ -296,6 +299,7 @@ def core():
     ring()
     tip()
     weight()
+    output_bearing()
     k = stops()
     return dict(defl=d, Fr=Fr, stops=k, det=detent(), rest=rest(), fold=folding())
 

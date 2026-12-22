@@ -12,6 +12,7 @@ force, arm from stop to stop, motor from full torque one way to full torque the 
              although the robot stands still then. Stowed: the same 5 g, and the tongue of the rest holds the arm sideways. The plate and what is screwed to it move with the plate's
              own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
 """
+import json
 import multiprocessing
 import subprocess
 import sys
@@ -34,7 +35,8 @@ YB, YT = -27.0, -62.0                                               # output bea
 YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
 K_REST = 200.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
-CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
+SIDE = max(C.LC7["F_lateral"], 90.0)                                # N sideways on a tip that the control may cause
+CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], SIDE, 1.5), "LC7b": (515.0, SIDE, 1.2)}      # force in the arm's plane, sideways, factor
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 ROOM = {STOWED: 0.9, MOVING: 0.5}                                   # mm that must be left with the bearing at its pass mark, front and rear arm; in the climbing cases nothing may touch
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
@@ -177,7 +179,15 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
         if np.linalg.norm(new - off) <= 1e-3 * play:
             break
         off = (off + new) / 2
-    return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000
+    return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000, R
+
+
+def on_bearing(pl, F, at, k, play):
+    """Static load (N) on the actuator's output bearing in one state -> (equivalent, across, along, moment): what the trunnion leaves of the force, and the moment, both of the same state.
+    A moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts."""
+    _, _, _, _, M, R = two_supports(pl, F, at, k, play)
+    r, a = np.hypot(*(np.atleast_2d(F).sum(0) + R)[[0, 2]]), abs(np.atleast_2d(F).sum(0)[1])
+    return max(r, .6 * r + .5 * a) + .874 * M * 1e3 / (57.5 * math.sin(math.radians(23))), r, a, M
 
 
 def stress(pl):
@@ -190,7 +200,7 @@ def stress(pl):
         name, k = key
         best, top = (0,), 0.0
         for F, at, tag, _ in states(name, np.arange(-90, 155.1, 5.0)):
-            v, _, _, R, M = two_supports(pl, F, at, k) if k else (on_ring(F, at), 0, 0, 0.0, 0.0)
+            v, _, _, R, M = two_supports(pl, F, at, k)[:5] if k else (on_ring(F, at), 0, 0, 0.0, 0.0)
             q = pl.mises(v, sub)
             i, top = int(q.argmax()), max(top, M)
             if q[i] > best[0]:
@@ -202,7 +212,15 @@ def stress(pl):
         bad, most = bad + (sf < need), max(most, top)
         print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
-    most = max([most] + [two_supports(pl, F, at, 1e10, 0.0)[4] for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0))])
+    q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in CASES}
+    tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))
+    fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")
+    old = json.load(open(fn)) if os.path.exists(fn) else {}
+    stale = [n for n, t in tilt.items() if tuple(old.get(n, ())[:2]) != CASES[n][:2] or old[n][2] < t[0] - 20]
+    if stale:                                                       # calc_arm.py loads the RS04's bearing with these
+        json.dump({n: [*CASES[n][:2], *(round(float(v), 1) for v in t)] for n, t in tilt.items()}, open(fn, "w"))
+        print(f"tilt.json was out of date for {', '.join(stale)} and is written anew: run calc_arm.py again")
+        bad += 1
     print(f"most that the actuator's bearing has to take, were it rigid: {most:.1f} N m{'' if most < M_TEST else ', MORE than the bench test'}")
     return bad + (most >= M_TEST)
 
@@ -318,7 +336,7 @@ class Scene:
 
         def state(Fr):
             L = [(F, at, l0)] + ([(np.array((0, Fr, 0)), C0 * (1, 0, 1) + A.STOP_S[1] * e + (0, -46.0, 0), A.STOP_S[1])] if Fr else [])
-            v, uB, th, _, _ = two_supports(self.pl, np.array([x[0] for x in L]), np.array([x[1] for x in L]), k, play)
+            v, uB, th, _, _, _ = two_supports(self.pl, np.array([x[0] for x in L]), np.array([x[1] for x in L]), k, play)
 
             def move(X):
                 s = np.clip((X - C0) @ e - 25.0, 0, None)           # the tube starts 25 mm from the pivot

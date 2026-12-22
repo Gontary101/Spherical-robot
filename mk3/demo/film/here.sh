@@ -3,13 +3,18 @@
 #   bash mk3/demo/film/here.sh <shot> [first:last:step] [final|check|preview|draft]        here.sh kerb 50:51     here.sh kerb ::12 check     here.sh kerb
 # Makes what is missing, every step once: Blender, recording, robot, people, town. Then renders what is not there yet (start it again after a stop) and writes
 # out/<shot>_<frame>.jpg for one frame, out/<shot>_<quality>.mp4 for more. Shots: film.json. In the film (quality final) goes a shot only after verify.py: see handoff/film.md.
-# From outside: SIM (python with mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
+# From outside: SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"; H=$PWD; M=$(cd ../.. && pwd); s=${1:?shot, for example kerb}; k=${2:-}; q=${3:-final}
 say() { echo "[$(date -u +%T)] $*"; }; stop() { echo "MISSING: $*" >&2; exit 1; }
 export MK3_VENV=${MK3_VENV:-$HOME/.cache/gyra/blender} FILM_DEVICE=${CARD:-GPU}; B=${BPY:-$MK3_VENV/bin/python}; export BPY=$B FPY=${FPY:-$B}
 mkdir -p out ../rec
-if [ -z "${SIM:-}" ]; then SIM=python3; [ ! -x "$M/../.venv/bin/python" ] || SIM="$M/../.venv/bin/python"; fi
+need() {                                                       # the python of simulation and CAD, with these modules
+  if [ -z "${SIM:-}" ]; then SIM=python3; [ ! -x "$M/../.venv/bin/python" ] || SIM="$M/../.venv/bin/python"; fi
+  "$SIM" -c "import $1" 2>/dev/null && return
+  say "python with mk3/requirements.txt, in .venv"; command -v uv >/dev/null || python3 -m pip -q install uv
+  [ -x "$M/../.venv/bin/python" ] || uv venv -q -p 3.13 "$M/../.venv"; SIM="$M/../.venv/bin/python"; uv pip install -q --python "$SIM" -r "$M/requirements.txt"; "$SIM" -c "import $1"
+}
 
 "$B" -c "import importlib.util as u; assert u.find_spec('bpy')" 2>/dev/null || bash ../cloud/setup.sh python
 "$FPY" -c "import cv2, OpenEXR, PyOpenColorIO, PIL" 2>/dev/null || { say "packages for grading"; uv pip install -q --python "$FPY" opencv-python-headless openexr opencolorio pillow; }
@@ -22,13 +27,11 @@ P
 ); rec=${r% *} scene=${r#* }
 if [ ! -e "../rec/$rec.json" ]; then
   grep -q "^    $rec=dict(" takes.py || stop "recording $rec comes from the autonomy or the stairs: mk3/handoff/autonomy.md, stairs.md"
-  "$SIM" -c "import mujoco, numba" 2>/dev/null || stop "a python with mk3/requirements.txt (SIM=...): it makes the recording"
-  say "recording $rec"; "$SIM" takes.py "$rec"
+  need mujoco,numba; say "recording $rec"; "$SIM" takes.py "$rec"
 fi
 R=${ROBOT:-$M/out}
 if [ ! -s "$R/robot.glb" ]; then
-  "$SIM" -c "import cadquery" 2>/dev/null || stop "a python with mk3/requirements.txt (SIM=...): it makes the robot from the CAD"
-  say "robot from the CAD, 10 minutes on 8 cores"; (cd "$M/.." && "$SIM" mk3/cad/mesh.py | tail -2)
+  need cadquery; say "robot from the CAD, 10 minutes on 8 cores"; (cd "$M/.." && "$SIM" mk3/cad/mesh.py | tail -2)
 fi
 [ -s assets/people.blend ] && [ -s assets/gaits.npz ] || { say "people, 340 MB"; "$B" fetch_people.py; }
 W=${CAMPUS:-$M/demo/world/out/campus.blend}

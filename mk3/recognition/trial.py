@@ -196,6 +196,18 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
         Y.json.load = load
     P.m = dict(P.m, steps=steps)
     P.steps = steps
+    if os.environ.get("TRACE"):                             # what closes the way, the first time it is closed
+        go, state = P.mis.step, dict(shut=None)
+
+        def look(p):
+            c, n = go(p), P.nav
+            why = n.no_way()
+            if why != state["shut"]:
+                state["shut"], r2 = why, lambda L: [[round(float(v), 1) for v in q[:4]] for q in L]                     # noqa: E731
+                print("SHUT", round(P.sim.t, 1), why, "me", r2([n.pos]), "map", P.sim.plane_xy().round(1), "goal", n.goal and [round(float(v), 1) for v in n.goal["xy"]], "far", round(float(n.field.far_at(n.pos[:2])), 1), "blocked", r2(n.field.blocked), "closed", r2(n.seen.closed),
+                      "people", r2([q[1:5] for q in n.people]), "named", [(k["cls"], *r2([k["xy"]])[0], k["sure"], k["track"]) for k in n.seen.K.values()], flush=True)
+            return c
+        P.mis.step = look
     if mode != "without":
         E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect", posts=mode == "posts")
         sense, P.eyes = P.sim.sense, E

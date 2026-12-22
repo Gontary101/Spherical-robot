@@ -17,6 +17,7 @@ import model as M
 import spec as S
 import wbc as W
 from lowlevel import LowLevel
+from perception import holding
 
 DT = 0.002
 LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3                             # with the mast up
@@ -82,7 +83,8 @@ class Glass:
 class Odometry:
     """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry with the error measured on mk3/slam's own filter
     (README there, test drives 101 to 104, the worse end): a share of the way fixed to the body (it cancels on a round), a heading that
-    wanders for good and bends the way after it, and a fast error that does not grow. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
+    wanders for good and bends the way after it, and a fast error that does not grow. Creeping or standing it also slides (SLIDE): straight on,
+    with a slow swing on top, which together give the largest slips measured within 2, 5 and 10 s. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
     scans against it and hands the correction back (correct())."""
 
     def __init__(self, mode, rng, x, y, z, yaw):
@@ -96,8 +98,11 @@ class Odometry:
         self.p = np.array([x, y, z, yaw], float)                   # dead reckoning (wheel)
         self.c = np.zeros(3)                                       # correction: rotation about the origin, then shift
         self.tilt = rng.normal(0, math.radians(0.5), 2)            # per axis; standing after switching on 0.6 to 0.75 deg in total, 0.42 to 0.55 once it has driven (SLAM agent)
+        self.loose, self.slid, self.way = 2, rng.uniform(0, 60), None                      # what holds it (perception.holding); s of sliding; fixed direction (odometry frame)
         self.last = np.array([x, y])
         self.truth = np.array([x, y, z, yaw], float)
+
+    SLIDE = np.array([[0.0035, 0.005], [0.0072, 0.0124], [0.016, 0.0196]])                  # m/s and m of swing in 10 s: between walls, beside one, in the open
 
     FAST = 1.41 * np.array([0.012, 0.012, 0.008, math.radians(0.045)])                       # (1.41: the second smoothing takes that much)
 
@@ -116,6 +121,13 @@ class Odometry:
             self.e[:2] += np.array([c * q[0] - s_ * q[1], s_ * q[0] + c * q[1]]) - d
             self.e[2] += ahead * self.bias[2]
             self.e[3] += math.sqrt(ds) * r.normal(0, math.radians(0.032))
+            g = 0.35 if ds < 0.03 * dt else min(max((0.8 - ds / dt) / 0.4, 0.0), 1.0)        # standing a third of it, driving: in the errors above
+            if g > 0.0:
+                k = int(self.slid / 15.0)                           # another direction every 15 s
+                self.slid += g * dt
+                u = 2.4 * k * k + self.zb * 1e4 if self.way is None else self.way
+                v, a = self.SLIDE[self.loose]
+                self.e[:2] += g * dt * (v + a * 0.628 * math.cos(0.628 * self.slid)) * np.array([math.cos(u), math.sin(u)])
         else:
             v = 0.5 * (s["wl"] + s["wr"] + 2 * s["pitch_rate"]) * W.R * self.scale
             self.p[3] += (s["w"] + self.gyro + r.normal(0, 0.02)) * dt
@@ -457,8 +469,11 @@ class Sim:
         loc = None
         if self.w.prior is not None and (self.odo.mode == "lio" or self.k == 0):    # LiDAR odometry lost: only the start is known
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
+        L = self.lidar()
+        if self.k % 100 == 0 and len(L) and self.odo.way is None:
+            self.odo.loose = holding(L @ s["R"].T)
         return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
-                    lidar=self.lidar(), depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
+                    lidar=L, depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
                     mast=self.mast, mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode)
 
 
