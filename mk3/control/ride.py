@@ -47,7 +47,7 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.lean = self.lean_out
+        self.lean, self.az, self.vz1 = self.lean_out, 0.0, 0.0
         self.side_slope, self.lim, self.out, self.wall = 0.0, 9.0, False, False
 
     def look(self, s, height, v):
@@ -106,6 +106,8 @@ class Ride:
         self.acc += a * ((w - self.w1) / dt - self.acc)
         self.w1 = w
         self.rate += a * (w - self.rate)
+        self.az += a * ((s["vz"] - self.vz1) / dt - self.az)
+        self.vz1 = s["vz"]
         # energy of the rocking (turning and raised) as a share of what it takes from this slope over the crown; its last peak counts
         top = self.m * self.h / math.cos(self.lean)
         up = lambda x: top * math.cos(self.lean - min(x, self.lean))
@@ -120,8 +122,8 @@ class Ride:
             self.side = g
         elif self.acc * self.side < 1.0:                       # touchdown
             self.t_up = 0.0
-        # (not while the whole robot goes up: after a hop the push would lift it further each time)
-        self.down = self.t_up > 0.02 and s["vz"] < self.VZ and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
+        # (not while the whole robot goes up or falls freely: after a hop the push would lift it further each time)
+        self.down = self.t_up > 0.02 and s["vz"] < self.VZ and self.az > -4.0 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
         x = s["roll"] - self.side_slope
         self.out = self.E > 0.12 and abs(x) > self.SOFT and x * self.rate > 0                      # leaning onto one crown and still going
         lim = min(self.v_near, self.v_far, self.v_feel)

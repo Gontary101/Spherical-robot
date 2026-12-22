@@ -58,6 +58,7 @@ class Footing:
     YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
+    EARLY = 0.14                           # s before an edge the tip starts to rise
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
     STEEP, DROP = 0.045, 0.10              # m, an edge down that is climbed; it counts as this much nearer than it is
@@ -105,7 +106,7 @@ class Footing:
             x, zb = W.tip_xz(s[qk], fr)
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
             xt = cp * x + sp * zb
-            a, row = 0.06 + 0.22 * abs(s["v"]), rows.mean(0)
+            a, row = 0.06 + self.EARLY * abs(s["v"]), rows.mean(0)
             # (a lifted tip has moved out: what lies between it and the place where it stands counts as well, or it would come down again)
             x0, x1 = sorted((xt, self.STAND if fr else -self.STAND)) if self.up[k] else (xt, xt)
             near = (self.XS > x0 - 0.03 + min(d * a, 0.0)) & (self.XS < x1 + 0.03 + max(d * a, 0.0))

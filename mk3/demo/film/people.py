@@ -68,7 +68,7 @@ def materials(name, mats):
             return n.outputs[0]
         def flesh(col):
             """Skin as it is: less orange than the scan, redder and paler patches of 1 to 4 cm."""
-            hs = N.new("ShaderNodeHueSaturation"); hs.inputs["Hue"].default_value = 0.488; hs.inputs["Saturation"].default_value = 0.60; hs.inputs["Value"].default_value = 0.92; L.new(col, hs.inputs["Color"])
+            hs = N.new("ShaderNodeHueSaturation"); hs.inputs["Hue"].default_value = 0.488; hs.inputs["Saturation"].default_value = 0.72; hs.inputs["Value"].default_value = 0.92; L.new(col, hs.inputs["Color"])
             n = N.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 26; n.inputs["Detail"].default_value = 4; n.inputs["Roughness"].default_value = 0.6; L.new(uv.outputs[0], n.inputs[0])
             r = N.new("ShaderNodeMapRange"); r.inputs["From Min"].default_value, r.inputs["From Max"].default_value = 0.36, 0.66; L.new(n.outputs[0], r.inputs["Value"])
             tint = N.new("ShaderNodeMix"); tint.data_type = "RGBA"; tint.inputs[6].default_value, tint.inputs[7].default_value = (0.93, 0.97, 0.96, 1), (1.06, 0.88, 0.86, 1); L.new(r.outputs[0], tint.inputs[0])
@@ -145,14 +145,15 @@ def hair(col, arm, ob, seed=0, n=26000):
         vi, li = vi.reshape(-1, 3), li.reshape(-1, 3); m = (mi == k) & (wt[vi].min(1) > .8); vi, li = vi[m], li[m]; P = co[vi]; area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1); top = P[..., 2].max(); c0 = (P.reshape(-1, 3).min(0) + P.reshape(-1, 3).max(0)) / 2
         i = R.choice(len(vi), 6 * n, p=area / area.sum()); a, b = R.random((2, len(i))); f = a + b > 1; a[f], b[f] = 1 - a[f], 1 - b[f]; B = np.stack([1 - a - b, a, b], 1)[..., None]
         p, nr, t = (P[i] * B).sum(1), (nv[vi[i]] * B).sum(1), (uv[li[i]] * B).sum(1) % 1; rgb = px[np.minimum((t[:, 1] * h).astype(int), h - 1), np.minimum((t[:, 0] * w).astype(int), w - 1)]; nr /= np.linalg.norm(nr, axis=1, keepdims=True)
-        crown = np.median(rgb[p[:, 2] > top - .02], 0); lum = rgb.mean(1); d = np.abs(rgb - crown).max(1); face = (p[:, 1] < c0[1] - .02) & (p[:, 2] < top - .085); keep = (d < .11 + .10 * (lum < crown.mean())) & ~face & (p[:, 2] > top - .20) & (nr[:, 2] > -.6); j = np.flatnonzero(keep)[:n]; p, nr, rgb = p[j], nr[j], rgb[j]
+        crown = np.median(rgb[p[:, 2] > top - .02], 0); lum = rgb.mean(1); d = np.abs(rgb - crown).max(1); face = (p[:, 1] < c0[1] - .02) & (p[:, 2] < top - .085); grey = (rgb[:, 0] - rgb[:, 2] < .07) & (crown[0] - crown[2] < .12) & (lum < .62)      # a highlight painted into dark hair is not skin
+        keep = ((d < .11 + .10 * (lum < crown.mean())) | grey) & ~face & (p[:, 2] > top - .20) & (nr[:, 2] > -.6); j = np.flatnonzero(keep)[:n]; p, nr, rgb = p[j], nr[j], rgb[j]; rgb = rgb * np.minimum(1, 1.25 * crown.mean() / np.maximum(rgb.mean(1), 1e-3))[:, None]
         if len(j) < 500: return None
         back = np.array([0, .55, -.45]) + np.c_[np.sign(p[:, 0]) * .25, np.zeros(len(p)), np.zeros(len(p))]; tan = back - nr * (back * nr).sum(1, keepdims=True); tan /= np.linalg.norm(tan, axis=1, keepdims=True) + 1e-6
-        clump = np.sin(p @ np.array([310., 190., 260.]) + seed)[:, None] * .22; tan = tan + clump * np.cross(nr, tan) + R.normal(0, .16, p.shape); L = (.034 if woman else .027) * R.uniform(.6, 1.2, len(p)) * np.clip((p[:, 2] - (top - .15)) / .11, .22, 1); up = (.20 if woman else .46) * R.uniform(.7, 1.35, len(p)); K = 6
+        clump = np.sin(p @ np.array([310., 190., 260.]) + seed)[:, None] * .22; tan = tan + clump * np.cross(nr, tan) + R.normal(0, .09, p.shape); L = (.034 if woman else .027) * R.uniform(.6, 1.2, len(p)) * np.clip((p[:, 2] - (top - .15)) / .11, .22, 1); up = (.12 if woman else .28) * R.uniform(.7, 1.35, len(p)); K = 6
         from mathutils.kdtree import KDTree                      # locks: hairs that lie together have one direction, lift and length, and their tips draw together. Without them it is a smooth cap
         nc = len(p) // 26; kd = KDTree(nc)
         for q in range(nc): kd.insert(p[q], q)
-        kd.balance(); ci = np.array([kd.find(v)[1] for v in p]); tan += (R.normal(0, .34, (nc, 3)))[ci]; L *= R.uniform(.72, 1.35, nc)[ci]; up *= R.uniform(.55, 1.7, nc)[ci]
+        kd.balance(); ci = np.array([kd.find(v)[1] for v in p]); tan += (R.normal(0, .22, (nc, 3)))[ci]; L *= R.uniform(.72, 1.35, nc)[ci]; up *= R.uniform(.5, 1.6, nc)[ci]
         X = np.empty((len(p), K, 3)); X[:, 0] = p - nr * .001; u = nr
         for q in range(1, K): s = tan + nr * (up * (1.25 - q / K * 1.1))[:, None]; X[:, q] = X[:, q - 1] + s / np.linalg.norm(s, axis=1, keepdims=True) * (L / (K - 1))[:, None]
         pull = (np.arange(K) / (K - 1)) ** 1.4 * .62; X += pull[None, :, None] * (X[ci] + .22 * (p - p[ci])[:, None] - X)

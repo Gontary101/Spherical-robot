@@ -383,7 +383,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
 
     class CampusRobot(model.Robot):
         """Steps of 2 ms. Where one would end with a loose body deeper than SINK in something, it is taken back and made again in as many short
-        steps as the depth asks for. (Only steps with a thing awake or within reach of the robot are looked at; things at rest sleep.)"""
+        steps as the depth asks for. (Only steps with a thing awake or within reach of the robot are looked at; things at rest sleep.) A main
+        wheel on a thing is not counted: its tread gives way by millimetres there as on a nosing, that is model.tread_law()."""
 
         def __init__(self, xml_, seed=0):
             super().__init__(xml_, seed)
@@ -414,7 +415,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             if not e.ncon:
                 return 0.0
             g = e.contact.geom
-            return max(0.0, -float(np.where(np.maximum(g[:, 0], g[:, 1]) >= self._first, e.contact.dist, 0.0).min()))
+            hard = (np.maximum(g[:, 0], g[:, 1]) >= self._first) & ~np.isin(g, self.tread.g).any(1)
+            return max(0.0, -float(np.where(hard, e.contact.dist, 0.0).min()))
 
         def step(self, n=1):
             m, d, h = self.m, self.d, self.m.opt.timestep

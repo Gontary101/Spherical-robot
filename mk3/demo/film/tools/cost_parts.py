@@ -1,5 +1,5 @@
 """Where the time of a frame goes: one thing changed at a time, at a fixed number of samples, second picture counts.
-    FILM=.. CAMPUS=.. FILM_DEVICE=GPU python tools/profile.py <shot> <frame> [seconds] [only,these]"""
+    FILM=.. CAMPUS=.. FILM_DEVICE=GPU python tools/cost_parts.py <shot> <frame> [seconds] [only,these]"""
 import collections
 import os
 import sys

@@ -395,10 +395,11 @@ class WBC:
             # (the acceleration that balances the body without tips; a small lean is no reason to stop, it is hardly unstable: it hangs)
             lean = math.copysign(max(abs(eth) - 0.12, 0.0), eth)
             alone = (b.Ib * (thdd - clamp(p.kp_th * lean - p.kd_th * thd, -40, 40)) - m_want) / (R * M) - G * sa
+            # (and the less, the further it already leans over the missing tip)
             if lift[0] is not None or not self.touch[0]:
-                at = max(at, alone - 0.5)
+                at = max(at, alone - 0.5 * clamp(1 + eth / 0.04, 0.0, 1.0))
             if lift[1] is not None or not self.touch[1]:
-                at = min(at, alone + 0.5)
+                at = min(at, alone + 0.5 * clamp(1 - eth / 0.04, 0.0, 1.0))
         self.lifted = lift
         tips, J, stand = np.zeros((2, 5)), [], []
         for k, q in enumerate((s["qF"], s["qR"])):
@@ -496,6 +497,8 @@ class WBC:
                 self.q_air[k] = None
                 i = 2 + 2 * k
                 n = max(f[i], p.n_min if r.climbing else min(p.n_min, n0 + 2.0))         # always enough to find the ground
+                if lift[1 - k] is not None and not r.climbing and f[i] < p.n_min:        # (but it must not push the body over the other, lifted one)
+                    n = max(f[i], n * clamp(1 - (-eth if k else eth) / 0.03, 0.0, 1.0))
                 fx, fz = n * F[0, i] + f[i + 1] * F[0, i + 1], n * F[1, i] + f[i + 1] * F[1, i + 1]
                 tt = -(jx * fx + jz * fz) + grav
                 if r.ride[k] is not None:

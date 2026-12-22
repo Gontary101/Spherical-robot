@@ -394,7 +394,24 @@ class Stall:
         return q.obj(name, coll)
 
 
+REAR = 0.0635                                                 # the awnings end this far in front of the wall side: downpipes and sills
 IN_U, IN_F = 0.047, 0.028                                     # cloth back from the box of the physics: sides (the posts stand there), front
+
+
+def skin(b, V, F, uv, mat, th):
+    """Closed cloth of thickness th from an open surface: the visible side, the same turned inwards, and the hem."""
+    n = np.zeros_like(V)
+    f = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+    for i in range(3):
+        np.add.at(n, F[:, i], f)
+    n /= np.maximum(np.linalg.norm(n, axis=1), 1e-12)[:, None]
+    ed = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1)
+    raw = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    _, i, k = np.unique(ed, axis=0, return_index=True, return_counts=True)
+    r = raw[i[k == 1]]
+    m = len(V)
+    H = np.vstack([np.stack([r[:, 1], r[:, 0], r[:, 0] + m], 1), np.stack([r[:, 1], r[:, 0] + m, r[:, 1] + m], 1)])
+    b.raw(np.vstack([V, V - n * th]), np.vstack([F, F[:, ::-1] + m, H]), mat, np.vstack([uv, uv]), np.vstack([n, -n]), uvoff=False)
 
 
 def table(S, G, coll, cloth, seed):
@@ -422,7 +439,7 @@ def table(S, G, coll, cloth, seed):
     o1 = S.add(b, f"{S.name}_table", coll)
     # cloth: flat on the boards, over the edge, down in folds
     b = MB(seed + 1)
-    rad = 0.035
+    rad = 0.012
     U0, U1, V0 = IN_U, S.W - IN_U, IN_F
     side = S.D - 0.034 - V0 - rad
     path = [(U0, V0 + side + rad - q, (-1, 0)) for q in np.linspace(0, side, 60)]
@@ -442,7 +459,7 @@ def table(S, G, coll, cloth, seed):
     out = 0.0115                                              # how far a fold may stand out
     zg = min(S.foot(G, u, 0.05, 0.02, 0.02) for u in (0.1, S.W - 0.1))
     hem = max(S.foot(G, u, 0.05, 0.02, 0.02) for u in (0.1, S.W - 0.1)) + 0.085
-    prof = [(-0.024, 0.0, 0.0)] + [(-0.008 + 0.008 * math.sin(t), -0.008 + 0.008 * math.cos(t), 0.0) for t in np.linspace(0, math.pi / 2, 6)] + [(0.0, -0.008 - q, 1.0) for q in np.linspace(0, zt - hem - 0.008, 26)[1:]]
+    prof = [(-0.0112, 0.0, 0.0)] + [(-0.008 + 0.008 * math.sin(t), -0.008 + 0.008 * math.cos(t), 0.0) for t in np.linspace(0, math.pi / 2, 6)] + [(0.0, -0.008 - q, 1.0) for q in np.linspace(0, zt - hem - 0.008, 26)[1:]]
     e = np.minimum(s, s[-1] - s)                              # way from the rear end of the cloth
     short = 0.215 + 0.020 * np.sin(4.1 * s + f[0])
     q = np.clip((e - (side - 0.36)) / 0.36, 0, 1)
@@ -456,13 +473,14 @@ def table(S, G, coll, cloth, seed):
         o_ = d + k * (out * x * min(1.0, 2.2 * t) ** 0.8 * (0.75 + 0.25 * np.sin(5 * t + s * 7)) - 0.010 * (1 - x) * t * 0.6)
         C[:, j, :2] = p + nn * o_[:, None]
         C[:, j, 2] = zt + (z if k == 0 else -0.008 + (z + 0.008) * (drop * (zt - hem) - 0.008) / (zt - hem - 0.008)) + (0.004 * np.sin(9 * s + 1.0) * t ** 3)
-    uv = np.stack(np.broadcast_arrays(s[:, None], np.array([-z - d for d, z, _ in prof])[None]), -1)
-    b.sheet(C, cloth, uv, flip=False, uvoff=False)
-    ring = C[:, 0]
-    m = np.array([[S.W / 2, S.D / 2, zt]])
-    v = np.vstack([m, ring])
-    k = len(ring)
-    b.raw(v, np.array([[0, 1 + i, 1 + (i + 1) % k] for i in range(k)]), cloth, v[:, :2], np.tile((0, 0, 1.0), (k + 1, 1)), uvoff=False)
+    uv = np.stack(np.broadcast_arrays((s - side - rad * math.pi / 2 + U0 + rad)[:, None], np.array([V0 + z + d for d, z, _ in prof])[None]), -1)
+    n0, n1 = C.shape[:2]
+    I = np.arange(n0 * n1).reshape(n0, n1)
+    a, c, d, e = I[:-1, :-1].ravel(), I[1:, :-1].ravel(), I[1:, 1:].ravel(), I[:-1, 1:].ravel()
+    V, UV = np.vstack([C.reshape(-1, 3), [[S.W / 2, S.D / 2, zt]]]), np.vstack([uv.reshape(-1, 2), [[0, 0]]])
+    F = np.vstack([np.stack([a, e, d], 1), np.stack([a, d, c], 1), [[n0 * n1, I[i, 0], I[(i + 1) % n0, 0]] for i in range(n0)]])
+    UV = np.where(np.abs(V[:, 2:] - zt) < 1e-6, V[:, :2], UV)  # the check runs on over the edge in front
+    skin(b, V, F, UV, cloth, 0.0007)
     o2 = S.add(b, f"{S.name}_cloth", coll)
     return o1, o2, hem
 
@@ -471,14 +489,16 @@ def awning(S, G, coll, mat, seed, over=0.46):
     """Frame of square tube with foot plates, roof falling to the front, scalloped valance."""
     b = MB(seed)
     r = b.r
-    g = [S.foot(G, u, v, 0.0125, 0.0125) for u in (0.016, S.W - 0.016) for v in (0.016, S.D - 0.016)]
+    back = S.D - REAR                                         # rear edge of the cloth
+    vp = (0.016, back - 0.0125)
+    g = [S.foot(G, u, v, 0.0125, 0.0125) for u in (0.016, S.W - 0.016) for v in vp]
     zg = max(g)
     zf, zb = zg + 2.20, zg + 2.40                             # rafters over the front and the rear posts
-    k = (zf - zb) / (S.D - 0.032)
-    rise = lambda v: zb + k * (S.D - 0.016 - v)               # noqa: E731
+    k = (zf - zb) / (vp[1] - vp[0])
+    rise = lambda v: zb + k * (vp[1] - v)                     # noqa: E731
     i = 0
     for u in (0.016, S.W - 0.016):
-        for v in (0.016, S.D - 0.016):
+        for v in vp:
             z = g[i]
             b.abox(u - 0.0145, u + 0.0145, v - 0.0145, v + 0.0145, z, z + 0.030, "black_plastic", r=0.002)
             b.abox(u - 0.0125, u + 0.0125, v - 0.0125, v + 0.0125, z + 0.0302, rise(v) - 0.0125, "galv", r=0.002)
@@ -487,24 +507,23 @@ def awning(S, G, coll, mat, seed, over=0.46):
     a = math.atan(-k)
     ln = math.hypot(1, k)
     us = (0.016, S.W / 2, S.W - 0.016)
-    v0, v1 = -over, S.D - 0.0035
+    v0, v1 = -over, back
     for u in us:
         m = (v0 + v1) / 2
-        b.box((u, m, rise(m)), (0.0125, (v1 - v0) / 2 * ln, 0.0125), "galv", r=0.002, R=rx(-a), grain=1)
-    for v, w in ((v0 + 0.014, 0), (0.016, -0.0256), (S.D - 0.016, -0.0256)):
+        b.box((u, m, rise(m)), (0.0125, (v1 - v0) / 2 * ln, 0.0125), "galv", r=0.002, R=rx(a), grain=1)
+    for v, w in ((v0 + 0.014, 0), (vp[0], -0.0256), (vp[1], -0.0256)):
         z = rise(v) + w
         for u0, u1 in ((us[0] + 0.0128, us[1] - 0.0128), (us[1] + 0.0128, us[2] - 0.0128)) if w == 0 else ((us[0] + 0.0128, us[2] - 0.0128),):
             b.abox(u0, u1, v - 0.0125, v + 0.0125, z - 0.0125, z + 0.0125, "galv", r=0.002)
     o1 = S.add(b, f"{S.name}_frame", coll)
     b = MB(seed + 1)
-    U, V = np.linspace(-0.012, S.W + 0.012, 61), np.linspace(S.D - 0.002, v0 - 0.010, 41)
+    U, V = np.linspace(-0.012, S.W + 0.012, 61), np.linspace(back + 0.0015, v0 - 0.010, 41)
     uu, vv = np.meshgrid(U, V, indexing="ij")
     q = np.abs(np.sin(math.pi * np.clip((uu - us[0]) / (us[2] - us[0]), 0, 1) * 2)) ** 1.3
-    t = np.clip((S.D - vv) / (v1 - v0), 0, 1)
+    t = np.clip((back - vv) / (v1 - v0), 0, 1)
     f = r.uniform(0, 6.28, 4)
     ends = np.minimum(1.0, np.minimum(uu + 0.012, S.W + 0.012 - uu) / 0.04)
-    z = zb + k * (S.D - 0.016 - vv) + 0.0150 + 0.0012 * ends - q * (0.011 * np.sin(math.pi * t) + 0.0025 * np.sin(7 * uu + 9 * vv + f[0]) * np.sin(math.pi * t))
-    z -= 0.0
+    z = rise(vv) + 0.0150 + 0.0012 * ends - q * (0.011 * np.sin(math.pi * t) + 0.0025 * np.sin(7 * uu + 9 * vv + f[0]) * np.sin(math.pi * t))
     s = (v1 - vv) * ln
     P = np.stack([uu, vv, z], -1)
     b.sheet(P, mat, np.stack([uu, s.max() + 0.15 - s], -1), flip=True, uvoff=False)
@@ -543,7 +562,7 @@ def crates(S, coll, POSE, seed, u0):
         price(q, R @ np.array([0.02 * (-1) ** i, CRATE[1] / 2 + 0.0002, CRATE[2] - 0.004]) + c, R, k)
         made.append(S.add(q, f"{S.name}_crate{i}", coll))
     vr = S.D - 0.040 - CRATE[1] / 2 - 0.045                   # rear row
-    zs = zt + 0.0002 + CRATE[2]
+    zs = zt + 0.0002 + CRATE[2] + 0.0084                      # upturned crates stand on their posts
     n = len(rows[1])
     gap = (S.W - 2 * IN_U - 0.03) / n
     for i, u in enumerate((0.36, S.W - 0.36)):
@@ -630,6 +649,8 @@ def spare(S, G, coll, u, v, n, seed):
     k = (Q.Z_LANE - L.KERB) / (Q.LANE["x1"] - Q.LANE["x0"])
     R = ry(-math.atan(k * S.R[0, 0]))
     c = np.array([u, v, L.KERB + k * (S.P(u, v)[0] - Q.LANE["x0"]) + 0.0004])
+    q = [c + R @ np.array([s * (CRATE[0] / 2 - 0.040) + e, w, 0]) for s in (-1, 1) for e in np.linspace(-0.020, 0.020, 9) for w in np.linspace(-0.152, 0.152, 41)]
+    c[2] -= min(p[2] - G.z(*S.P(p[0], p[1])[:2]) for p in q) - 1.5e-4
     for i in range(n):
         b = MB(seed + i)
         crate_box(b, R @ rz(float(b.r.normal(0, 0.02))), c + R @ np.array([b.r.normal(0, 0.004), b.r.normal(0, 0.004), i * (CRATE[2] + 0.0092)]), seed + 5 + i)
@@ -642,7 +663,7 @@ def hung_bags(S, coll, u, v, z, seed):
     r = b.r
     for i in range(9):
         b.box((u + 0.0021 * (i - 4), v + r.normal(0, 0.002), z - 0.115 + r.normal(0, 0.0015)), (0.00085, 0.070, 0.105), "kraft", r=0.0003, R=rx(float(r.normal(0, 0.02))), tint=float(r.normal(0, 1)))
-    w = S.D - 0.016
+    w = S.D - REAR - 0.0125
     b.tube([(u - 0.011, v, z - 0.020), (u - 0.010, v + 0.004, z + 0.03), (u + 0.004, w - 0.030, z + 0.150), (u + 0.010, w - 0.0165, z + 0.158)], 0.0011, "cork_stalk", 5)
     b.tube([(u + 0.011, v, z - 0.020), (u + 0.010, v + 0.004, z + 0.03), (u + 0.006, w - 0.030, z + 0.154), (u + 0.012, w - 0.0165, z + 0.162)], 0.0011, "cork_stalk", 5)
     b.tube([(u - 0.011, v, z - 0.020), (u + 0.011, v, z - 0.020)], 0.0011, "cork_stalk", 5)
@@ -894,7 +915,7 @@ def build(coll):
     pumpkins(S2, coll, POSE, S2.W - 0.345, 0.27, 750)
     paper_bags(S1, coll, 1.60, 0.40, 763)
     hung_bags(S2, coll, S2.W - 0.043, S2.D - 0.105, S2.top + 0.56, 765)
-    stand_bag(S1, coll, 1.72, 0.44, 0.3, 766)
+    stand_bag(S1, coll, 1.60, 0.61, 0.12, 766)
     spare(S2, G, coll, S2.W - 0.82, 0.50, 3, 770)
     spare(S2, G, coll, 0.84, 0.50, 2, 777)
     table(S3, G, coll, "cloth_grey", 810)
