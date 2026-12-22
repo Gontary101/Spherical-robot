@@ -754,6 +754,39 @@ def wetsign():
     return _once(_u["wetsign"](), _handled)
 
 
+# ------------------------------------------------------------------ shop window of the bookshop (called by town.shopfront)
+def book_window(F, a0, a1, z, r, back=-0.86, front=-0.16):
+    """Display behind the pane of a shop front: a covered table, new books with their covers out on steps, piles beside them, a card with prices.
+    z: height of the window sill. Everything stands on the table; the table on the floor is hidden by the sill."""
+    b = F.b
+    F.box(a0 + 0.04, a1 - 0.04, z - 0.42, z - 0.02, back, front, "window_cloth", r=0.01)
+    for i in range(1, 3):
+        F.box(a0 + 0.10, a1 - 0.10, z - 0.0199, z - 0.02 + 0.14 * i, back, front - 0.24 * i, "window_cloth", r=0.006)
+    k = int(r.integers(0, 12))
+    for i in range(3):
+        y, d = z - 0.0198 + 0.14 * i, front - 0.24 * i - 0.10
+        a = a0 + 0.14 + 0.06 * i
+        while a < a1 - 0.26:
+            w = float(r.uniform(0.125, 0.165))
+            nm = f"cover_{k % 12}"
+            k += 5
+            h = w / art(nm)[4]
+            t = float(r.uniform(0.012, 0.035))
+            if r.random() < 0.24:                             # a pile of the same title
+                for j in range(int(r.integers(2, 6))):
+                    F.box(a, a + w, y + j * (t + 0.0004), y + (j + 1) * t + j * 0.0004, d - 0.10, d + 0.09, "paper", r=0.001, tint=float(r.normal(0, 1)))
+            else:
+                th = 0.26
+                u, v = F.u, UP * math.cos(th) - F.n * math.sin(th)
+                n = np.cross(u, v)
+                o = F.P(a, y + 0.0002, d)
+                b.box(o + u * w / 2 + v * (h / 2) - n * t / 2 + UP * t * math.sin(th), (w / 2, h / 2, t / 2), "paper", r=0.001, R=np.stack([u, v, n], 1))
+                sheet(b, o + UP * t * math.sin(th) + n * 0.0006, u, v, w, nm, "print_gloss", n=(2, 2))
+            a += w + float(r.uniform(0.03, 0.10))
+
+
+plain("window_cloth", (0.085, 0.020, 0.024), 0.95, noise=0.06, scale=30)
+
 UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_, ball=ball, table=table, chair=chair, board=board, crate=crate, wetsign=wetsign)
 units.BUILD.update(UNITS)
 

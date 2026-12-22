@@ -5,6 +5,7 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../world"
 V=${MK3_VENV:-/content/bpyenv}
+export MPLBACKEND=Agg                                        # Colab presets one that exists only inside its notebooks
 say() { echo "[$(date -u +%T)] $*"; }
 
 if [ "$(id -u)" = 0 ] && command -v apt-get >/dev/null && ! ldconfig -p | grep -q libXi.so.6; then
