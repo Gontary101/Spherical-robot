@@ -5,13 +5,13 @@ mirrored prints; everything else is the same on both sides. Print times are esti
 
 | part | how it stands | filament per part | time per part |
 |---|---|---|---|
-| shell segment | on the seam face without tongues, brim 8 mm | 142 g PA12 | 8 h |
+| shell segment | on the seam face without tongues, brim 8 mm | 150 g PA12 | 8.5 h |
 | web | flat on its side | 9 g PA12 | 0.6 h |
 | white ring | on its end face | 13 g PA12 | 0.8 h |
 | crown pad | on its outer edge, cells upright | 64 g TPU | 5 h |
 | side pad | flat on its back | 50 g TPU | 4 h |
 
-One wheel: about 90 h of PA12 and 90 h of TPU.
+One wheel: about 95 h of PA12 and 90 h of TPU.
 
 ## Printer for the shell
 

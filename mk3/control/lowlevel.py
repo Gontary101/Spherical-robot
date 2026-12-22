@@ -110,9 +110,13 @@ class LowLevel:
         foot.look(s, height, d)
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
             # arrive slowly at an edge that has to be climbed, then hand over
-            near = foot.dist - 0.30
+            near, skew = foot.dist - 0.30, foot.edge_yaw
             v_cmd = d * min(abs(v_cmd), math.sqrt(self.climb.V ** 2 + 2 * 1.5 * max(near - 0.2, 0.0)))
-            if near < 0.25:
+            if near < 0.6:                                     # square to it
+                w_cmd = W.clamp(2.5 * skew, -0.6, 0.6)
+            if near < 0.25 and abs(skew) > 0.03:
+                v_cmd = 0.0
+            elif near < 0.25:
                 self._enter("climb", s)
                 self.climb.start(s, d, foot.edge_yaw)
                 return self._climb(s, v_cmd, dt, height)

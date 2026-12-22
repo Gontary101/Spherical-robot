@@ -368,6 +368,12 @@ class FineMap:
         if line is not None:
             way = np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) < 0.25
             m &= ~way
+            # the confirmed edge itself: sensors smear it over 10 - 15 cm, the planner has measured where it is along 1.4 m
+            u = line[2] * (x[None, :] - line[0]) + line[3] * (y[:, None] - line[1])
+            a, b = np.nonzero(way & (np.abs(u) < 0.09))
+            d = (np.where(u[a, b] > 0, 0.09, -0.09) - u[a, b]) / self.CELL
+            p = p.copy()
+            p[a, b] = self.out[0][np.rint(a + d * line[3]).astype(int).clip(0, self.N - 1), np.rint(b + d * line[2]).astype(int).clip(0, self.N - 1)]
         m |= tall[k]
         if m.any():
             p = fast.hold(p, m, (xy[1] - y0) / self.CELL - 0.5, (xy[0] - x0) / self.CELL - 0.5)

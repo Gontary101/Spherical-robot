@@ -79,6 +79,7 @@ class LocalPlanner:
         self.U = np.zeros((T, 2))
         self.last = np.zeros(2)
         self.v_max = Caps.v_max
+        self.friend = None                                          # the person being followed: expects the robot close by
         vs, ws = np.array([-0.8, -0.35, 0.0, 0.35, 0.7, 1.2, 1.7, 2.2]), np.array([-2.0, -1.2, -0.6, -0.25, 0.0, 0.25, 0.6, 1.2, 2.0])
         V, W = [a.ravel() for a in np.meshgrid(vs, ws)]
         A = np.empty((len(V), T, 2))                                # constant arcs
@@ -147,7 +148,7 @@ class LocalPlanner:
         self.path = field.path(x0[0], x0[1], x0[2])
         ln = np.zeros(7) if line is None else np.array([1.0, *line], float)
         U = self._candidates(x0, self.path if line is None else (), lim, now)
-        P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
+        P = np.array([(*p[1:8], 0.25 if p[0] == self.friend else 1.0) for p in people], float).reshape(-1, 8)
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
         brake = max(A_BRAKE - 9.81 * down, 1.0)                      # downhill, gravity takes its share of the grip

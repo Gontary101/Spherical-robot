@@ -27,12 +27,13 @@ sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "world"
 import filmspec as FS  # noqa: E402
 import people as PP  # noqa: E402
 import robot_materials as RM  # noqa: E402
+import touch  # noqa: E402
 
 CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
 FPY = os.environ.get("FPY", "/tmp/claude-0/s/525340786753/scratchpad/film/pyenv/bin/python")
 DIET = True                                                      # small textures for what is far, nothing out of sight
-COMPACT = os.environ.get("COMPACT", "1") == "1"                    # smaller ray tracing trees
+COMPACT = os.environ.get("COMPACT", "0") == "1"                    # smaller ray tracing trees: 0.1 GB less, 14 % slower
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
@@ -186,8 +187,13 @@ class Actors:
         self.rigid = [*self.r["B"], *self.r["D"]]                # finish.py finds the pose of a pixel's body by this number
         self.k = np.arange(-SUB, (s["n"] + 1) * SUB + 1) / SUB   # film frame of each key; Blender frame = film frame
         self.t = FS.rec_time(F, s, self.k)
-        self.robot(); self.clutter()
+        self.rubber = None; self.robot(); self.clutter()
         self.people = [] if studio else self.crowd()
+
+    def goto(self, S, k):
+        """Everything as it is in film frame k."""
+        S.frame_set(int(k), subframe=k - int(k))
+        if self.rubber: self.rubber.press()
 
     def body_track(self, P):
         X = [FS.pose(P, self.r["hz"], t) for t in self.t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
@@ -210,12 +216,13 @@ class Actors:
             self.dynamic.append(o)
 
     def clutter(self):
-        obj = self.r.get("dyn_obj", {}); self.moved = []
+        obj = self.r.get("dyn_obj", {}); self.moved, self.loose = [], []
         for b, P in self.r["D"].items():
             o = bpy.data.objects.get(obj.get(b, b))
             if o is None: print("no object for body", b); continue
             loc, q = self.body_track(P); moves = np.abs(loc - loc[0]).max() > 5e-4 or np.abs(np.abs((q * q[0]).sum(1)) - 1).max() > 1e-6
             key_pose(o, self.k, loc, q) if moves else self._rest(o, loc[0], q[0])
+            self.loose.append(o)
             if moves:
                 self.moved += [o]; L = [c for c in [o, *o.children_recursive] if c.type == "MESH"]; self.dynamic += L
                 for c in L: c.pass_index = 1 + self.rigid.index(b)
@@ -429,8 +436,8 @@ class Bounds:
         for n, o in self.ov():
             r = box(np.array([v.co[:] for v in o.data.vertices])) if o.type == "MESH" and len(o.data.vertices) else [0, 0, w, h]; r and rects.append(r)
 
-        def join(R, limit):
-            area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); fixed = .012 * w * h                                  # a separate render has a fixed cost
+        def join(R, limit, spp):
+            area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); fixed = .65 / spp * w * h                             # a separate render costs as much as 0.65 samples per pixel of the whole picture (measured)
             while len(R) > 1:                                     # join while it saves work
                 best = None
                 for i in range(len(R)):
@@ -440,8 +447,8 @@ class Bounds:
                 if best[0] > 0 and len(R) <= limit: break
                 _, i, j, u = best; R = [r for k_, r in enumerate(R) if k_ not in (i, j)] + [u]
             return R
-        rects = join(rects, rmax); shade = [r for r in join(shade, 2) if not any(q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in rects)]
-        return [(r, max(3, round(.3 * q["spp"]))) for r in shade] + [(r, q["spp"]) for r in rects]      # shadows need few samples: only their ratio to the plate counts
+        few = max(3, round(.3 * q["spp"])); rects = join(rects, rmax, q["spp"]); shade = [r for r in join(shade, 2, few) if not any(q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in rects)]
+        return [(r, few) for r in shade] + [(r, q["spp"]) for r in rects]      # shadows need few samples: only their ratio to the plate counts
 
     def ov(self):
         return list(self.act.overlays.ob.items()) if getattr(self.act, "overlays", None) else []
@@ -540,7 +547,8 @@ def load_shot(F, s, q, threads):
     environment(FS.rec(s["rec"])["geoms"])
     choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers); tag_dynamic(o)      # rigid parts: only their pose moves
-    key_camera(F, s, S); S.frame_set(0)
+    key_camera(F, s, S); act.goto(S, 0)
+    act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
     return S, act
 
@@ -572,13 +580,13 @@ def worker(F, ids, qn, threads, frames=None):
         if st:
             while not os.path.exists(p[:-4] + ".json"):
                 if claim(p + ".lock"):
-                    t = time.time(); c = time.process_time(); S.frame_set(0); plate(F, s, S, act, q, p); os.remove(p + ".lock"); print(f"{s['id']} plate {time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s", flush=True)
+                    t = time.time(); c = time.process_time(); act.goto(S, 0); plate(F, s, S, act, q, p); os.remove(p + ".lock"); print(f"{s['id']} plate {time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s", flush=True)
                 else: time.sleep(3)
         for k in todo:
             f = f"{d}/f{k:04d}"
             if os.path.exists(f + ".json") or not claim(f + ".lock"): continue
             if os.path.exists(f + ".json"): os.remove(f + ".lock"); continue
-            t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; S.frame_set(k); cam = lens(F, s, S, k); S.cycles.seed = 0
+            t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; act.goto(S, k); cam = lens(F, s, S, k); S.cycles.seed = 0
             work = B.boxes(k, q, cam) if st else [(None, q["spp"])]; boxes = [b for b, _ in work]
             for i, (b, n) in enumerate(work): S.cycles.samples = n; render(f"{f}_r{i}.exr", b)
             json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
@@ -596,7 +604,7 @@ def main():
         fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, range(*[int(x) if x else None for x in fr.split(":")]) if fr else None)
     elif a[0] in ("still", "save"):
         s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["best"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc))
-        S, act = load_shot(F, s, q, th); act.overlays.update(k); S.frame_set(k); lens(F, s, S, k); S.cycles.samples = opt("samples", 64)
+        S, act = load_shot(F, s, q, th); act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.samples = opt("samples", 64)
         if a[0] == "save": p = os.path.join(FS.OUT, s["id"] + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=p); print("wrote", p); return
         t, c = time.time(), time.process_time(); p = os.path.join(FS.OUT, f"still_{s['id']}_{k:04d}.exr"); render(p); print("wrote", p, f"{time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB")
 

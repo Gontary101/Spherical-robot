@@ -19,7 +19,7 @@ import numpy as np
 import body as B
 from assemble import MODULES, build
 from base import *
-from sequence import AX, World, bvh, posed, shrunk
+from sequence import ARMS, AX, World, bvh, posed, shrunk
 
 KEY = 180.0
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -27,21 +27,20 @@ neg = lambda d: tuple(-x for x in d)
 
 _hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d)_L|(edge|rim)_L\d+"
 _hub = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring)_L|hub_L\d+"
-_pack = r"(pack_floor|pack_frame|pack_window|holder_in|holder_out|cells|strips_in|strips_out|bms|pack_fuse)_L|pack_m3_L\d+"
 _open = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_)]
 _wheel_off = _open + [("hemisphere", r"(disc|hub)_L\d", _hemi, Y_)]                                   # hub, shaft and snout stay on the plate
 # job: [(piece, screws to undo, parts that leave together, direction or None = any axis)]; regular expressions on part names
 JOBS = {
     "wheel off": _wheel_off,
     "wheel off with its hub, for the drive actuator": _open + [("wheel, hub, shaft and snout", r"(shaft|snout)_L\d", _hemi + "|" + _hub + r"|disc_L\d", Y_)],
-    "battery pack out": _wheel_off + [("pack", r"pack_m5_L\d+", _pack, Y_)],
+    "battery pack out": _wheel_off + [("pack", r"pack_m5_L\d+", "UNIT:battery pack L", Y_)],
     "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
                                           ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],
     "computer drawer out": [("drawer", None, "UNIT:computer drawer", X_)],
     "user drawer out": [("drawer", None, "UNIT:user drawer", neg(X_))],
 }
-POSED = {k: (20.0, 20.0) for k in JOBS if " tip" in k}
+POSED = {k: ARMS for k in JOBS if " tip" in k}
 LATCH = {"computer drawer out": ("latch_F", 1), "user drawer out": ("latch_R", -1)}                  # a quarter turn by hand opens it
 
 

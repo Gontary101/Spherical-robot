@@ -141,6 +141,7 @@ class Climber:
         self.line, self.d = None, 1
         self.on = [True, True]                                 # tips standing
         self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
+        self.low = [False, False]                              # tips being put down
         self.q_ref = [None, None]
         self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
@@ -274,17 +275,21 @@ class Climber:
         z_here = P.at(pl.zw, pl.x0, P.DX, x)
         # ---- pitch: a little ahead on the policy's path
         if phi_t is None:
-            n = next((q for q in path if abs(q[0] - path[0][0]) >= 2), path[-1])
+            for n, b in zip(path, path[1:] + path[-1:]):       # not beyond a change of contact still to come
+                if abs(n[0] - path[0][0]) >= 2 or n[1] != b[1] and b[1] != self.on[0] or b[3] > n[3] and not self.on[1]:
+                    break
             phi_t = self.phi_of(pl, n)
+        self.phi_goal = phi_t
         # ---- events: the first changes of contact and the first stretch without support on this path
         ev = [None, None]                                     # per arm: distance to the next change, slice, new state, on the spot, pitch reached
         gap, stop = None, None
-        for a, b in zip(path, path[1:]):
+        for a, b, c in zip(path, path[1:], path[2:] + path[-1:]):
             dist = max((a[0] - fi) * d * P.H, 0.0)
             for k, now, new in ((0, a[1], b[1]), (1, a[3], b[3])):
-                if now != new and ev[k] is None:
-                    ev[k] = (dist, b, bool(new), a[0] == b[0], abs(self.phi_of(pl, a) + s["pitch"]) < 0.12 or k == 1 and not new)
-            if a[0] == b[0] and stop is None and a[5] in (P.LIFT_F, P.LAND_F, P.LIFT_R, P.LAND_R):
+                if now != new and ev[k] is None:              # (one after the other, in the plan's order)
+                    ok = abs(self.phi_of(pl, a) + s["pitch"]) < 0.12 or k == 1 and not new
+                    ev[k] = (dist, b, bool(new), a[0] == b[0], ok and (ev[1 - k] is None or self.on[1 - k] == ev[1 - k][2]))
+            if a[0] == b[0] and stop is None and (a[5] in (P.LIFT_F, P.LAND_F, P.LIFT_R, P.LAND_R) or b[0] == c[0] and b[5] in (P.TURN, P.ROLL)):
                 stop = dist
             top = b[4] >= P.GAP and abs(pl.ai[b[0]][0 if d < 0 or math.isnan(pl.ai[b[0]][1]) else 1]) < 0.55   # (steeper: momentum is no help)
             if top and gap is None:
@@ -297,19 +302,23 @@ class Climber:
         # ---- swings
         busy, short = False, False
         for k in (0, 1):                                       # a tip on the nose of a tread instead of behind it: once more
-            if self.on[0] and self.on[1] and self.t_on[k] > 0.1 and not self.gap and abs(self._place(s, pl, x, k == 0)) > 0.6:
-                self.on[k], self.t_sw[k] = False, 0.0
+            if self.on[k] and self.t_on[k] > 0.1 and not self.gap:
+                flat, xt = abs(self.al) < 0.05 and k == 0 and d > 0, x + self.tip_x(s, k == 0)
+                if self.on[1 - k] and abs(self._place(s, pl, x, k == 0)) > 0.6 or flat and not P.level(pl.zf, pl.x0, P.DX, xt, 0.012):
+                    self.on[k], self.t_sw[k] = False, 0.0
         for k, front in enumerate((True, False)):
             e, low = ev[k], False
-            if e is not None and e[0] < 0.012 and e[4] and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
-                if self.on[k]:                                 # lift off, never both at once
-                    if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap:
+            if self.low[k] or e is not None and e[0] < 0.012 and e[4] and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
+                if self.on[k]:                                 # lift off, both at once only where the plan has seen to it
+                    if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap or not self.on[1 - k] and e[1][4] < P.GAP:
                         self.on[k], self.t_sw[k] = False, 0.0
                 elif self.t_sw[k] > self.T_MIN and not self._level(s, pl, x, z_here, front):
                     busy = short = True                        # not far enough yet
+                    self.low[k] = False
                 elif self.t_sw[k] > self.T_MIN:                # touch down
                     done = self._land(s, pl, x, z_here, k, dt)
-                    busy, low = not done, True
+                    busy, low, self.low[k] = not done, True, not done
+                    short = short or front == (d > 0)
                     if done:
                         self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
                         continue
@@ -347,7 +356,8 @@ class Climber:
             if self.gap or not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
         if (busy or self.blocked) and not self.gap:
-            v = 0.06 if short and not self.blocked else 0.0    # (up against the riser)
+            notch = not math.isnan(P.wheel_contacts(pl.hw, pl.x0, P.DX, x, z_here, 0.003)[1])
+            v = 0.06 if short and not (notch or self.blocked) else 0.0       # (up to the riser, but not against it: that lifts the nose)
         k = 0 if d > 0 else 1                                 # the leading tip must not be driven against the next riser while it is
         if not self.on[k]:                                    # in the air (the other one backs away as its arm rises)
             v = min(v, 8.0 * self._free(pl, s, x, k == 0))
@@ -410,7 +420,13 @@ class Climber:
         self.al = r.alpha
         r.n0 = 12.0
         r.boost = run
-        r.free = self.gap and not self.on[1] and d * r.alpha > 0.05        # on the tread the wheels' torque goes to the pitch again
+        r.free = self.gap and not self.on[1] and d * r.alpha > 0.05 and -s["pitch"] < 1.0     # (on the tread the wheels' torque goes to the pitch again)
+        if not self.on[0] and not self.on[1] and abs(r.alpha) < 0.3:
+            # the body swings down by its own weight: driving it down would take the wheels off the tread, catching it pushes them on
+            r.free = -s["pitch"] - 0.12 * s["pitch_rate"] > self.phi_goal + 0.03
+            if r.free:
+                self.phi = clamp(self.phi, -s["pitch"] - 0.05, -s["pitch"] + 0.05)
+                r.th = -self.phi
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
 
@@ -427,7 +443,7 @@ class Climber:
     def _level(self, s, pl, x, z, front):
         """Would the tip come down on a tread, not on its nose?"""
         t = self._touch(pl, x, z + self.dz, -s["pitch"], front)
-        return math.isnan(t[0]) or P.level(pl.zf if front else pl.zr, pl.x0, P.DX, x + t[1], 0.008)
+        return math.isnan(t[0]) or P.level(pl.zf if front else pl.zr, pl.x0, P.DX, x + t[1], 0.006)
 
     def _place(self, s, pl, x, front):
         """Slope of the ground under a tip where it stands now."""

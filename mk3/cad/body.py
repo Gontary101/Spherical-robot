@@ -321,7 +321,7 @@ R0_, R_BOT, BT = 70.0, 117.0, 4.5      # inner and outer radius of the ring; flo
 R_W, WT = 98.0, 23.05                  # terminal block: inner end, middle across
 R_MOUTH = R_W + 21.1
 R_ARC = (134.0, 130.0)                 # radius of the 48 V wires beside the terminals and at the bottom
-A_RES, R_RES = -15.0, 80.5             # wirewound resistor between the harness and the terminals
+A_RES, R_RES = -14.4, 80.5             # wirewound resistor between the harness and the terminals
 STOP_HEAD = (86.8, 14.9)               # M8 heads of the front arm's stops on the plate, y to 69.4
 STOP_LOW = (154.0, -56.0)
 SHO_R, SHO_SCREWS = (174.0, 219.5), ((141.5, -86.7), (218.8, -56.6))
@@ -488,6 +488,7 @@ def top_tray():
     s = s.fuse(*[pocket(a, r, t, wr, wt, y0, y0 + 4.0) for n, kind, a, r, t, wr, wt, y0, *_ in TOP_ITEMS],
                *[blk(A_DC[2], 76, t, 36, 9, TF - .5, TF + 5, 1.4).cut(blk(A_DC[2], 76, t, 36, 9, TF, TF + 6, .2), blk(A_DC[2], 82, t, 24, 20, TF, TF + 6)) for t in FUSES],
                *[cyl(4.2, (x, YO, z), (x, TF + 1, z)) for x, z in [pxz(*q) for q in TOP_SCREWS]])
+    s = s.cut(*[cyl(3.2, (x, TF + 1, z), (x, TF + 9, z)) for x, z in [pxz(*q) for q in TOP_SCREWS]])
     return solid(s.cut(*[blk(a, r, t, wr, wt, YO - 1, TF + 1, .5) for n, kind, a, r, t, wr, wt, *_ in TOP_ITEMS]).clean())
 
 
@@ -1317,7 +1318,7 @@ def cam_view(o=0.0):
     """Outline (x, z) of the free space from the camera's glass to the belt, o outward."""
     a, r, _ = CAM
     q = lambda u, h: (u * math.cos(math.radians(a)) - h * math.sin(math.radians(a)), u * math.sin(math.radians(a)) + h * math.cos(math.radians(a)))
-    return shapely.Polygon([q(r + 24.5, H_CAM - 45.25), q(r + 24.5, H_CAM + 45.25), pxz(300, CAM_WIN[1]), pxz(300, CAM_WIN[0])]).buffer(o, join_style="mitre")
+    return shapely.Polygon([q(r + 24.5, H_CAM - 45.25), q(r + 24.5, H_CAM + 45.25), *[pxz(q_, CAM_WIN[i]) for i, q_ in ((1, S.BELT_R), (1, 300), (0, 300), (0, S.BELT_R))]]).buffer(o, join_style="mitre")
 
 
 def belt_panel():
@@ -1330,7 +1331,7 @@ def belt_panel():
     pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r + 3, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
     s = s.cut(sector(285.4, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
     s = s.fuse(pocket.intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))))
-    s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25))
+    s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25), cyl(62.6, (S.PIVOT_X, -40, 0), (S.PIVOT_X, 34, 0)))
     x, z = HOLE_ANT
     s = s.cut(cyl(3.3, (x, y0 - 1, z), (x, y0 + 3, z)))
     for d in PAN_SCREWS:
@@ -1360,7 +1361,7 @@ def belts(k):
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
     for i, h in enumerate((H_CAM + 22.5, H_CAM - 22.5)):
         rr = r - 2.2
-        k.screw2(f"camera_screw_{{s}}{i}", 3, (rr * ca - h * sa, y, rr * sa + h * ca), (ca, 0, sa), ["belt_panel_{s}", "camera_{s}"], head="BHCS", max_engage=3.0, L=5, step="N belt panel on the bench", tool_len=60)
+        k.screw2(f"camera_screw_{{s}}{i}", 3, (rr * ca - h * sa, y, rr * sa + h * ca), (ca, 0, sa), ["belt_panel_{s}", "camera_{s}"], head="FHCS", max_engage=3.0, L=5, step="N belt panel on the bench", tool_len=60)
     k.both("cam_window", sector(285.45, S.BELT_R, CAM_WIN[0] - .33, CAM_WIN[1] + .33, -Y_WIN - 1.6, Y_WIN + 1.6, 12), render="polycarb", rho="pc")
     k.link2("cam_window_{s}", "belt_panel_{s}", "bonded with neutral silicone, cut out to change the camera")
     k.both("cam_plug", rot_y(box(r + 5, r + 20, -4, 4, H_CAM - 55, H_CAM - 45.05), -a), key="cam_plug", render="nylon", mass=0.004, kind="cots")
@@ -1514,7 +1515,7 @@ def cables(k):
     k.both("cam_lead", cable([(xf, -12, zf), (196, -12, zf + 1), (c.x, 0, c.z), (e.x, 0, e.z)], [14.0, 10.0], 4.5), key="data_lead", render="nylon", mass=0.012, kind="consumable")
     k.link2("cam_lead_{s}", "harness_{s}", "branch")
     k.link2("cam_lead_{s}", "cam_plug_{s}", "moulded")
-    k.add("imu_lead", cable([(18.1, 0, ZD[1] + 4.5), (38, 0, ZD[1] + 4.5), (52, 40, ZD[1] + 4.5), (56, 43, -62), (104, 43, -62), (118, 41, zf + 2)], [10.0, 10.0, 8.0, 8.0], 3.0), key="data_lead", render="nylon", mass=0.006, kind="consumable")
+    k.add("imu_lead", cable([(18.1, 0, ZD[1] + 4.5), (38, 0, ZD[1] + 4.5), (52, 36.5, ZD[1] + 4.5), (56, 36.5, -62), (104, 36.5, -62), (118, 40, zf + 2)], [10.0, 10.0, 8.0, 8.0], 3.0), key="data_lead", render="nylon", mass=0.006, kind="consumable")
     k.link("imu_lead", "imu", "plugged")
     k.link("imu_lead", "harness_F", "branch")
     k.add("harness_bay", cable([(xf, 2, zf + 5), (102, 2, zf + 5), (102, 2, 112)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")

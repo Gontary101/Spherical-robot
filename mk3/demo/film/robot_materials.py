@@ -199,14 +199,14 @@ def merge(parts, meta, keep):
     """Film version: parts that nobody can see are dropped, the others joined per body and material."""
     G = {}
     for n, o in parts.items():
-        if n in keep: G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name), []).append((n, o))
+        if n in keep: G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name, n if n.startswith("crown_pad") else ""), []).append((n, o))       # tread blocks stay apart: touch.Rubber flattens those on the ground
         else: bpy.data.objects.remove(o)
     P, M = {}, {}
-    for (b, m), L in G.items():
+    for (b, m, own), L in G.items():
         obs = [o for _, o in L]
         if len(obs) > 1:
             with bpy.context.temp_override(active_object=obs[0], object=obs[0], selected_objects=obs, selected_editable_objects=obs): bpy.ops.object.join()
-        n = f"{b}_{m}"; obs[0].name = n + ("1" if b.endswith("i") else ""); P[obs[0].name] = obs[0]; M[obs[0].name] = dict(meta[L[0][0]], count=len(L))
+        n = own or f"{b}_{m}"; obs[0].name = n + ("1" if b.endswith("i") else ""); P[obs[0].name] = obs[0]; M[obs[0].name] = dict(meta[L[0][0]], count=len(L))
     print(f"robot: {len(parts)} nodes, {len(keep)} visible, {len(P)} objects, {sum(len(o.data.polygons) for o in P.values())} triangles")
     return M, P
 

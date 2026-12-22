@@ -29,7 +29,8 @@ from tri import tri
 TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
 SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
 STEP = 1.0             # mm
-ARMS = (20.0, 20.0)    # deg: the robot is put together with the arms swung out, clear of the mast and the console; sweep.py proves the way to stowed
+ARMS = (S.STOW_DEG - 120.0,) * 2       # deg: the robot is put together with the arms swung out, clear of the mast and the console (120 deg: the hub's
+                                       # dowels and screws come round on themselves); sweep.py proves the way from there to stowed
 
 
 def mesh(shape):

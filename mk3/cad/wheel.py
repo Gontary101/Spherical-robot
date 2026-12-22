@@ -148,7 +148,7 @@ RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
 T_SH, T_SK, T_LIP = 1.2, 1.6, 2.8      # printed walls: 3 lines of 0.4, the shoulder (kerb edges) 4, towards the cap 7
 T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
-R_ROOT, R_BOX = 8.0, 6.0              # fillets: flange to skin, corners of the main cell
+R_ROOT, R_BOX = 8.0, 8.0              # fillets: flange to skin, corners of the main cell
 E_SH, SY_SH = 1440.0, 43.0             # MPa, modulus and yield of PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12; Stratasys FDM Nylon 12: yield 49 in, 42 across the layers)
 T_WALL, FILL = 1.6, 0.25               # 4 lines; what is thicker has a gyroid core
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
@@ -219,7 +219,7 @@ def profile():
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
     cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS]))
     cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS])))      # inner wall: 3 lines
-    cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=3) for g in cav.geoms for q in [R_BOX if g.area > 600 else 2.0]])      # round corners: the skin bends over them
+    cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=6 if q > 5 else 3) for g in cav.geoms for q in [R_BOX if g.area > 600 else 2.0]])      # round corners: the skin bends over them
     top, foot = B_RING + 0.6, beta(RS, Y_FL + 2)
     skin = poly(arc(RS, foot, B_RING - 0.95, 14), arc(RS, B_RING - 0.95, 28.6, 2)[1:], arc(RS, 28.5, 28.5, 1)[:1], [under(b) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 12), foot)])
     out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin.difference(shapely.box(0, 0, 400, Y_FL + 1.0))])
@@ -299,7 +299,9 @@ def disc():
 
 def strap(line, deg, w=W_STAR):
     c = list(shapely.LineString(line).buffer(T_AL / 2, cap_style="flat", join_style="mitre").exterior.coords)[:-1]
-    return cq.Workplane("XY").polyline(c).close().extrude(w).val().translate(Vector(0, 0, -w / 2)).rotate(Vector(0, 0, 0), Vector(0, 1, 0), deg)
+    plan = [(40.0, 7.0), (54.0, 7.0), (64.0, w / 2), (206.0, w / 2), (222.0, 8.0), (260.0, 8.0)]                          # wider at both bends, where no web supports it
+    s = cq.Workplane("XY").polyline(c).close().extrude(16.0).val().translate(Vector(0, 0, -8.0))
+    return s.intersect(extrude_xz(plan + [(x, -z) for x, z in plan[::-1]], 100.0, 250.0)).rotate(Vector(0, 0, 0), Vector(0, 1, 0), deg)
 
 
 def star():

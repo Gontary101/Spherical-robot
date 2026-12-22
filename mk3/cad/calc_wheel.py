@@ -270,7 +270,7 @@ def hemisphere():
         e = max(D.press(y, 350.0, **q)["v"][D.m.reg == 0].max() for y in (118.0, 130.0, 142.0))
         row("kerb edge, 350 N", "printed shell", f"shoulder on an edge of R 10 mm {k}, elastic peak", e, notch * SY["pa12"])
     row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_SH, "%")
-    print("printed shell, drop 0.3 m: strain at the worst fillet (Neuber; breaks at about 30 %), tension across the layers, height at which that reaches %.0f MPa:\n  " % LAYER + "\n  ".join(dent))
+    print("printed shell, drop 0.3 m: strain at the worst fillet (Neuber; breaks at about 30 %%), tension across the layers, height at which that reaches %.0f MPa:\n  " % LAYER + "\n  ".join(dent))
     return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}
 
 

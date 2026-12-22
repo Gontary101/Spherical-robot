@@ -74,7 +74,7 @@ def at(z, x0, dx, x):
 
 
 @njit(cache=True)
-def level(z, x0, dx, x, tol=0.006):
+def level(z, x0, dx, x, tol=0.004):
     """A place to put a tip down: not the nose of a tread, whatever the slope of the ground."""
     return abs(at(z, x0, dx, x + 0.025) + at(z, x0, dx, x - 0.025) - 2 * at(z, x0, dx, x)) < tol
 
@@ -227,21 +227,19 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, d, use, out):
             for i in range(7):
                 use[i] = i < 2 or (i < 4 and n2) or (i == 4 and Fon) or (i == 5 and p == 1) or (i == 6 and r == 1)
             # on the flat the body hangs from the axle like a pendulum and finds its balance itself
-            flat = abs(a1) < 0.045 and not n2
+            flat = abs(a1) < 0.045 and (not n2 or a2 > 0.5) or n2 and abs(a2) < 0.045 and a1 < -0.5
             shift = 0.0 if flat else DCOM
             al = a1 if not n2 or d < 0 else a2
             bx, bz = d * PUSH * math.cos(al), 1.0 + max(d * PUSH * math.sin(al), 0.0)
+            if flat and (abs(phi) < HANG or 0 < phi < 0.9):    # (nose up: it sinks by itself)
+                out[r, p] = 3.0 * abs(phi) + (0.0 if r == 0 and not Fon else 0.1)
             v1, w1 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp + shift)
-            if v1 >= BAD and flat and (abs(phi) < HANG or 0 < phi < 0.9):      # (nose up: it sinks by itself)
-                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0, 1.0, max(drop * sp, 0.0) if abs(phi) >= HANG else 0.0)
-                out[r, p] = v1 - 1.0 + 3.0 * abs(phi) if v1 < BAD else BAD
-                continue
             if v1 >= BAD:
                 continue
             v2, w2 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp - shift)
             if v2 < BAD:
                 # hanging from the front tip alone, the wheels braking against the body's turn: possible on paper only
-                out[r, p] = max(v1, v2) - 1.0 + 3.0 * max(0.0, 0.18 - min(w1, w2)) + (10.0 if r == 0 and abs(al) > 0.30 else 0.0)
+                out[r, p] = min(out[r, p], max(v1, v2) - 1.0 + 3.0 * max(0.0, 0.18 - min(w1, w2)) + (60.0 if r == 0 and abs(al) > 0.30 else 0.0))
 
 
 @njit(cache=True)
@@ -314,7 +312,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
                 CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else gap + w) if (r == 0 or Bon) else BAD
-            CB[i, j, 0] += 4.0 if out[0, 0] < BAD else 25.0     # both in the air: only if nothing else goes
+            CB[i, j, 0] += 4.0 if out[0, 0] < BAD else 60.0     # both in the air: only if nothing else goes
 
 
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
@@ -329,6 +327,8 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
     for i in range(i1, i0 - d, -d):
         last = i == i1
         n = i + d
+        # the wheels on a nose: standing there for a swing is like balancing on it
+        swing = SWING / 2 + min(6.0 * max(2e3 * zi[i] - 1e3 * zi[max(i - 3, 0)] - 1e3 * zi[min(i + 3, len(zi) - 1)] - 0.4, 0.0), 25.0)
         for k in range(KN):
             for r in range(2):
                 VA[i, k, r], PA[i, k, r, 0] = BAD, END
@@ -357,7 +357,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                             continue
                         c = VA[n, kk, rr] + CA[n, kk, rr, p] + wp * abs(FA[n, kk] - FA[i, k]) + (0.25 * abs(mv) if d < 0 else 0.0)
                         if rr != r:
-                            c += SWING / 2 + 0.3
+                            c += swing + 0.3
                         if CA[n, kk, rr, p] >= GAP or hang:
                             t = FA[n, kk] - FA[i, k]
                             if t < -SINK:
@@ -367,7 +367,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                             best, arg = c, kk + (100 if rr else 0)
                 for j in range(PN):                             # the front tip lifts on the way
                     if r == 1 and LB[i, j] == k and VB[n, j, r] < BAD and abs(XB[n, j] + d * H - XA[i, k]) < 0.045:
-                        c = VB[n, j, r] + CB[n, j, r] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[i, k])
+                        c = VB[n, j, r] + CB[n, j, r] + swing + 0.3 + abs(PHI0 + j * DPHI - FA[i, k])
                         if c < best:
                             best, arg = c, j + 1000 + (100 if r else 0)
                 if best < BAD:
@@ -387,22 +387,22 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                             continue
                         if jj < j and (CB[n, jj, rr] >= GAP or CB[i, j, r] >= GAP):
                             continue
-                        c = VB[n, jj, rr] + CB[n, jj, rr] + wp * DPHI * abs(jj - j) + (SWING / 2 + 0.3 if rr != r else 0.0)
+                        c = VB[n, jj, rr] + CB[n, jj, rr] + wp * DPHI * abs(jj - j) + (swing + 0.3 if rr != r else 0.0)
                         if c < best:
                             best, arg = c, jj + (100 if rr else 0)
                 kk = LB[n, j]                                   # the front tip touches down on the way
                 if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
-                    c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
+                    c = VA[n, kk, r] + CA[n, kk, r, 0] + swing + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
                         + (2 * CA[n, kk, r, 1] if CA[n, kk, r, 1] >= GAP else 0.0)
                     if c < best:
                         best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:
                     VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = best, MOVE_B if arg < 1000 else MOVE_A, arg % 1000
-        # changes on the spot: only between postures that stand by themselves, also a centimetre to either side
-        lo, hi = max(i - 1, 0), min(i + 1, len(zi) - 1)
+        # changes on the spot: only between postures that stand by themselves, also a centimetre before
+        lo = min(max(i - d, 0), len(zi) - 1)
         for j in range(PN):
             for r in range(2):
-                SB[j, r] = max(CB[lo, j, r], CB[i, j, r], CB[hi, j, r]) < GAP
+                SB[j, r] = max(CB[lo, j, r], CB[i, j, r]) < GAP
         for it in range(3):
             for k in range(KN - 1, -1, -1):
                 for r in range(2):
@@ -416,7 +416,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                                 VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = c, ROLL, k + 1
                     q = 1 - r                                   # the rear tip up or down
                     if CA[i, k, q, 1] < GAP and (r == 1 or RA[i, k]):
-                        c = VA[i, k, q] + SWING / 2
+                        c = VA[i, k, q] + swing
                         if c < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = c, LIFT_R if r else LAND_R, k
             for j in range(PN):                                 # lift or land the front tip
@@ -425,7 +425,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                     continue
                 for r in range(2):
                     if CA[i, k, r, 1] < GAP and SB[j, r]:
-                        e = SWING / 2 + abs(PHI0 + j * DPHI - FA[i, k])
+                        e = swing + abs(PHI0 + j * DPHI - FA[i, k])
                         if VB[i, j, r] + e < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
                         elif VA[i, k, r] + e < VB[i, j, r] - 1e-9:
@@ -441,10 +441,10 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                             if c < VB[i, j, r] - 1e-9:
                                 VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, TURN, o
                         q = 1 - r
-                        if SB[j, q] and r == 0 and RB[i, j]:
-                            c = VB[i, j, q] + SWING / 2
+                        if SB[j, q] and (r == 1 or RB[i, j]):
+                            c = VB[i, j, q] + swing
                             if c < VB[i, j, r] - 1e-9:
-                                VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, LAND_R, j
+                                VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = c, LIFT_R if r else LAND_R, j
 
 
 class Plan:

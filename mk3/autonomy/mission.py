@@ -77,6 +77,7 @@ class Mission:
             self._to("done" if result == "done" else "failed" if result == "failed" else "idle", why, **data)
         self.task = None
         self.nav.stop()
+        self.nav.local.friend = None
 
     def explain(self):
         """For the screen and the log. text is one plain sentence."""
@@ -246,5 +247,6 @@ class Mission:
             g = q["x"] + (0.0 if still else 0.5) * q["v"] + KEEP * u / max(np.linalg.norm(u), 1e-6)
             if still and abs(r - KEEP) < 0.35:
                 g = me
+        nav.local.friend = q["id"]
         nav.track(g)
         return cmd

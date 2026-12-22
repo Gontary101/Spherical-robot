@@ -349,8 +349,10 @@ class KinSim(Sim):
                 return True
             # up an edge only if the low level has seen it on the map it gets and climbs; otherwise the wheels stand against it
             if np.sign(self.v) * (a[:2] - a[2:]).max() > 0.04 and self.height is not None:
-                f = climb.Footing()
-                f.look(self.est_state(), self.height, 1 if self.v > 0 else -1)
+                f, e = climb.Footing(), dict(self.est_state())
+                d_ = 1 if self.v > 0 else -1                       # from where the tyre first touches: 0.13 - 0.22 m before the edge
+                e["pos"] = np.array(e["pos"], float) - 0.25 * d_ * np.array([math.cos(e["yaw"]), math.sin(e["yaw"]), 0])
+                f.look(e, self.height, d_)
                 if f.dist is None or f.dist > 0.40:
                     p = wd.to_plane(s["pos"])
                     h = wd.ground(p[0] + c_ * ux - s_ * uy, p[1] + s_ * ux + c_ * uy)
