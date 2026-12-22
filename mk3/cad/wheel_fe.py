@@ -226,7 +226,7 @@ class Hemisphere:
         N_ = [69e3 * A / L * x[0] for x, (_, _, _, L, A, *_) in zip(d, S_)]
         # buckling: the web (struts 1.6 x 10 at 60 deg) is a foundation of about 120 N/mm2 between the two straps; together they can only bow
         # against the web's shear stiffness E A sin2 cos and their own bending stiffness
-        P_pair = self.E * 1.6 * W.W_STAR * .75 * .5 + S_[0][6] + S_[1][6]
+        P_pair = self.E * 1.6 * W.W_WEB * .75 * .5 + S_[0][6] + S_[1][6]
         pair = np.minimum(N_[0] + N_[1], 0.0)
         out = dict(pair=P_pair / max(1e-9, -pair.min()))
         for (name, Q, T, L, A, t, Pe, EI), (ax, w, psi), Nf in zip(S_, d, N_):

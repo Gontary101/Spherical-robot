@@ -268,7 +268,7 @@ def hemisphere():
         row(f"{km} km", "disc and star", "fatigue of the straps, reversed, 350 N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
     for k, q in (("round the axle", dict(kerb="round", span=40.0, step=4.0)), ("along the meridian", dict(kerb="along", span=40.0, step=6.0, dth=1.0))):
         e = max(D.press(y, 350.0, **q)["v"][D.m.reg == 0].max() for y in (118.0, 130.0, 142.0))
-        row("kerb edge, 350 N", "printed shell", f"shoulder on an edge of R 10 mm {k}, elastic peak", e, notch * SY["pa12"])
+        row("kerb edge, 350 N", "printed shell", f"shoulder on an edge of R 10 mm {k}, first yield", e, SY["pa12"], need=1.0)
     row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_SH, "%")
     print("printed shell, drop 0.3 m: strain at the worst fillet (Neuber; breaks at about 30 %%), tension across the layers, height at which that reaches %.0f MPa:\n  " % LAYER + "\n  ".join(dent))
     return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}

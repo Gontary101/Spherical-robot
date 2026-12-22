@@ -15,7 +15,9 @@ built on the bench; each unit is itself proven by the same procedure.
     python mk3/cad/sequence.py [module ...]
 """
 import dataclasses
+import importlib
 import json
+import re
 import sys
 import time
 
@@ -151,55 +153,14 @@ def posed(parts, joints, q):
 
 
 def unscrew(W, j, left):
-    """-> (can screw j leave now, why not, what leaves with it)"""
+    """-> (can screw j leave now, what is in the way, why)"""
     ok, o = W.tool(j, left)
     if not ok:
         return False, o, "no tool access"
     n = -np.array(unit(W.J[j].n).toTuple())
     last = W.J[j].info["members"][-1]                             # it unscrews from its own thread, and only from that
-    ok, o = W.free([n_ for n_ in (j, j + "_washer") if n_ in left], left, n, frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")))
+    ok, o = W.free([q for q in (j, j + "_washer") if q in left], left, n, frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")))
     return ok, o, "cannot slide out"
-
-
-def screw_move(W, j):
-    i = W.J[j]
-    return dict(what=j, how="screw", dir=(-np.array(unit(i.n).toTuple())).round(3).tolist(), info={k: i.info.get(k) for k in ("d", "L", "members")}, step=i.step)
-
-
-def tidy(W, names, order):
-    """The same moves in an order for people: a screw goes only when its piece is next, not as soon as a key reaches it. Every move is proven again;
-    if one fails, the first order stays."""
-    left, out, at = set(names), [], {e["what"]: k for k, e in enumerate(order)}
-
-    def screw(j, asked=()):
-        if j not in left:
-            return True
-        while True:
-            ok, o, _ = unscrew(W, j, left)
-            if ok:
-                left.difference_update({j, j + "_washer", j + "_nut", j + "_nwasher"})
-                out.append(screw_move(W, j))
-                return True
-            q = W.own.get(o)
-            if q is None or q == j or q in asked or not screw(q, (*asked, j)):
-                return False
-
-    for e in order:
-        if e["how"] == "screw":
-            continue
-        P = set(e["parts"])
-        for j in sorted({h for n in P for h in W.hold.get(n, ()) if h in left and h not in P}, key=at.get):
-            if not screw(j):
-                return order
-        while True:
-            ok, o = W.free(e["parts"], left, e["dir"])
-            if ok:
-                break
-            if W.own.get(o) in (None, *P) or not screw(W.own[o]):
-                return order
-        left -= P
-        out.append(e)
-    return out if all(screw(j) for j in sorted((j for j in left if j in W.J), key=at.get)) else order
 
 
 def steps(W, order):
@@ -223,77 +184,115 @@ def steps(W, order):
 AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 
 
-def take_apart(W, names, units, log=print):
-    """Greedy disassembly of the set `names`; returns (order, what is stuck and why)."""
+# Two halves are built flat on the bench, each a side plate with the drive and the arm that is bolted to it; the frame goes on the right one, then
+# the left one closes it. A unit may hold other units.
+_half = lambda s, t, n: re.compile(rf"plate_{s}|drive_{s}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
+HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F")),
+          *[(f"hub core {s}", re.compile(rf"(snout|hub|bearing\d|shim\d|circlip|vring)_{s}").fullmatch) for s in "LR"]]
+STAGES = [r"right half", r"belly_pan|bulkhead_\w|deck", r"bay_[FR]|mast|eth_switch", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
+          r"belt panel \w|led_line_\w|seam\w+|console|bay_lid|.*drawer.*", r"plug_\w", r"cap_\w|white_ring\w+"]                          # order of building; None: all the rest
+
+
+def stage(n):
+    return next((k for k, r in enumerate(STAGES) if r and re.fullmatch(r, n)), STAGES.index(None))
+
+
+def half_stage(n):
+    """On the bench: the plate or the largest part first, small parts last."""
+    return next((k for k, r in enumerate((r"plate_\w", r"arm_(ring|act)_\w|drive_\w")) if re.fullmatch(r, n)), 2)
+
+
+def closed(W, f):
+    """Parts chosen by f, and every fastener that joins only those."""
+    S_ = {n for n in W.P if f(n)}
+    return S_ | {n for n, j in W.own.items() if set(W.J[j].info["members"]) <= S_}
+
+
+def take_apart(W, names, units=(), rank=lambda n: 0):
+    """Disassembly of the set `names`; units: [(name, set of parts)] that move as one piece; pieces of the highest rank go first. A screw is
+    undone only when its piece is next. Returns (moves, {what is stuck: why})."""
     left, order, why = set(names), [], {}
-    unit_of = {n: u for u, f in units for n in left if f(n)}
-    groups = {}
+    home = {n: u for u, S_ in units for n in S_ if n in left}
+    G = {}
     for n in left:
-        groups.setdefault(unit_of.get(n, n), set()).add(n)
-    progress = True
-    while left and progress:
-        progress = False
-        for j in [j for j in W.J if j in left]:                   # 1. every screw that a tool reaches
-            if j in unit_of and len(groups[unit_of[j]] & left) > 1:
-                continue                                          # belongs to a bench unit
-            ok, o, w = unscrew(W, j, left)
-            if not ok:
-                why[j] = f"{w}: {o}"
-                continue
-            left -= {j, j + "_washer", j + "_nut", j + "_nwasher"}
-            order.append(screw_move(W, j))
-            progress = True
-        for g, S_ in sorted(groups.items(), key=lambda kv: -max(float(np.abs(W.bb[n][1]).max()) for n in kv[1])):   # 2. everything no screw holds
-            S_ = S_ & left
-            if not S_ or g in W.J or W.own.get(g):
-                continue
-            held = {h for n in S_ for h in W.hold.get(n, ()) if h in left and h not in S_}
-            if held:
-                why[g] = f"held by {sorted(held)[:3]}"
-                continue
-            S_ = S_ | {n for n in left if W.own.get(n) and W.own[n] not in left and any(frozenset((n, m)) for m in S_ if W.J[W.own[n]].info["members"][-1] == m)}
-            extra = [tuple(np.round(W.J[h].n, 6)) for n in S_ for h in list(W.hold.get(n, ()))[:1]]
-            blocked = None
-            c = np.mean([(W.bb[n][0] + W.bb[n][1]) / 2 for n in S_], 0) * (1, 0, 1)                                # straight out from the axle
-            if np.linalg.norm(c) > 1:
-                extra.append(tuple(c / np.linalg.norm(c)))
-            for d in AX + extra + [tuple(-np.array(e)) for e in extra]:
-                ok, o = W.free(sorted(S_), left, d)
+        if n in home or n not in W.own:
+            G.setdefault(home.get(n, n), set()).add(n)
+
+    def screw(j, L, mv, asked=()):
+        """Undoes screw j, and first the screws that are in its way."""
+        while j in L:
+            if j in home:
+                return f"{j} is inside {home[j]}"
+            ok, o, w = unscrew(W, j, L)
+            if ok:
+                L.difference_update({j, j + "_washer", j + "_nut", j + "_nwasher"})
+                i = W.J[j]
+                mv.append(dict(what=j, how="screw", dir=(-np.array(unit(i.n).toTuple())).round(3).tolist(), info={k: i.info.get(k) for k in ("d", "L", "members")}, step=i.step))
+                break
+            q = W.own.get(o)
+            if q is None or q == j or q in asked or screw(q, L, mv, (*asked, j)):
+                return f"{j}: {w}: {o}"
+        return None
+
+    def piece(g):
+        L, mv, S_ = set(left), [], set(G[g])
+        for j in sorted(h for n in S_ for h in W.hold.get(n, ()) if h in L and h not in S_):
+            w = screw(j, L, mv)
+            if w:
+                return w
+        S_ |= {n for n in L if W.own.get(n) and W.own[n] not in L and W.J[W.own[n]].info["members"][-1] in S_}                 # inserts and press nuts
+        c = np.mean([(W.bb[n][0] + W.bb[n][1]) / 2 for n in S_], 0) * (1, 0, 1)                                                # straight out from the axle
+        extra = [tuple(np.round(W.J[h].n, 6)) for n in S_ for h in list(W.hold.get(n, ()))[:1]] + ([tuple(c / np.linalg.norm(c))] if np.linalg.norm(c) > 1 else [])
+        o = None
+        for d in dict.fromkeys(AX + extra + [tuple(-np.array(e)) for e in extra]):
+            L1, m1 = set(L), list(mv)
+            while True:
+                ok, o = W.free(sorted(S_), L1, d)
                 if ok:
-                    left -= S_
-                    order.append(dict(what=g, how="slide", dir=[round(float(x), 3) for x in d], parts=sorted(S_)))
-                    progress = True
-                    break
-                blocked = o
-            else:
-                why[g] = f"blocked by {blocked}"
-    return order, {k: v for k, v in why.items() if k in left or (k in groups and groups[k] & left)}
+                    left.intersection_update(L1 - S_)
+                    order.extend([*m1, dict(what=g, how="slide", dir=[round(float(x), 3) + 0.0 for x in d], parts=sorted(S_))])
+                    return None
+                if W.own.get(o) is None or W.own[o] in S_ or screw(W.own[o], L1, m1):
+                    break                                         # a screw in the way may go first, anything else has to wait
+        return f"blocked by {o}"
+
+    while G:
+        gone = False
+        for r in sorted({rank(g) for g in G}, reverse=True):
+            Q = sorted((g for g in G if rank(g) == r), key=lambda g: (-np.sign(round(np.mean([W.bb[n][0][1] + W.bb[n][1][1] for n in G[g]]))), -max(float(np.abs(W.bb[n][1]).max()) for n in G[g]), g))
+            for g in Q:
+                why[g] = piece(g)
+                if why[g] is None:
+                    del G[g]
+                    gone = True
+            if gone:
+                break                                             # back to the highest rank that is left
+        if not gone:
+            break
+    for j in sorted(j for j in left if j in W.J and j not in home):
+        screw(j, left, order)
+    return order, {g: why[g] for g in G} | ({} if G else {n: "left over" for n in left})
 
 
 def main(mods):
-    import importlib
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
     if "arm" in mods:
         parts, joints = posed(parts, joints, ARMS)
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
-    units = [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])]
+    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES]
+    units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
     bad = 0
     out, guide = {}, {}
-    for u, f in units:                                            # bench units on their own
-        S_ = [n for n in W.P if f(n)]
-        o, stuck = take_apart(W, S_, [])
-        o = o if stuck else tidy(W, S_, o)
-        out[u], guide[u] = o[::-1], steps(W, o)
+    for k, (u, S_) in enumerate([*units, ("robot", set(W.P))]):                           # bench units on their own, then what they make up
+        inner = [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)]
+        o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage)
         bad += len(stuck)
-        print(f"unit {u}: {len(S_)} parts, {'proven' if not stuck else 'STUCK ' + str(dict(list(stuck.items())[:6]))}", flush=True)
-    o, stuck = take_apart(W, list(W.P), units)
-    o = o if stuck else tidy(W, list(W.P), o)
-    out["robot"], guide["robot"] = o[::-1], steps(W, o)
-    bad += len(stuck)
+        out[u], guide[u] = o[::-1], steps(W, o)
+        print(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])), flush=True)
     json.dump(out, open(os.path.join(OUT, "sequence.json"), "w"), indent=1)
     json.dump(guide, open(os.path.join(OUT, "steps.json"), "w"), indent=1)
-    print(f"robot: {len(o)} moves; " + ("everything comes apart: assembly order proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])))
+    print("everything comes apart: assembly order proven" if not bad else f"{bad} pieces stuck")
     print(f"{time.time() - t:.0f} s")
     return bad
 

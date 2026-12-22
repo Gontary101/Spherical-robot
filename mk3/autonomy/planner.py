@@ -37,7 +37,7 @@ class Caps:
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(14))      # steepest slope across the heading (the low level refuses 15 deg)
+    cross = math.tan(math.radians(13))      # steepest slope across the heading (15 deg stands, 20 tips over; 14 is the limit agreed with the controller)
     stall = math.tan(math.radians(10))      # on steeper ground turning on the spot gets stuck within stall_h of the downhill heading
     stall_h = math.radians(8)
     flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not

@@ -21,6 +21,7 @@ import time
 import traceback
 
 import numpy as np
+from scipy.stats import beta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402, F401
@@ -113,9 +114,10 @@ def job(a):
 def summary(E):
     n = max(len(E), 1)
     ok = [e for e in E if e["success"]]
+    low = float(beta.ppf(0.05, len(ok), n - len(ok) + 1)) if ok else 0.0        # one-sided, exact: what the number of episodes proves
     f = [e["failure"] for e in E]
     spl = [e["spl"] for e in E if "spl" in e]
-    return dict(n=len(E), success=round(len(ok) / n, 4), collisions=f.count("collision"), at_fault=sum(bool(e.get("at_fault")) for e in E), timeouts=f.count("timeout"),
+    return dict(n=len(E), success=round(len(ok) / n, 4), success_95=round(low, 4), collisions=f.count("collision"), at_fault=sum(bool(e.get("at_fault")) for e in E), timeouts=f.count("timeout"),
                 errors=f.count("error"), falls=sum(e.get("falls", 0) for e in E), leans=sum(e.get("leans", 0) for e in E), t_lean=round(sum(e.get("t_lean", 0) for e in E), 1), time=round(float(np.mean([e["time"] for e in ok])), 1) if ok else None,
                 v_mean=round(float(np.mean([e["v_mean"] for e in ok])), 2) if ok else None, spl=round(float(np.mean(spl)), 3) if spl else None)
 

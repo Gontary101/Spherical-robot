@@ -161,7 +161,7 @@ CAP_WH = 2 * 13 * 3 * 3.6 * 5.0
 # "sleeping" needs perception inside 10 W and one camera at 15 Hz, the rear one only for driving backwards and for stairs: not shown yet
 LOADS = {
     "Orin NX 16 GB (nvpmodel 15 W | 15 W | 10 W | 10 W, half loaded | suspend, wake by CAN or network)": (15.0, 15.0, 10.0, 6.5, 0.8),
-    "J401 carrier, NVMe, fan (est)": (6.0, 6.0, 3.5, 3.0, 0.5),
+    "J401 carrier, NVMe, 25 mm fan in the housing (est)": (5.0, 5.0, 3.0, 2.6, 0.5),
     "Mid-360 (sampling, parked: standby, est)": (6.5, 6.5, 6.5, 6.5, 2.0),
     "2 x D435i (both 30 Hz | both 30 Hz | front one 15 Hz | front one 6 Hz | off)": (3.8, 3.8, 1.9, 1.5, 0.0),
     "router RUT241, switch (WiFi and LTE | same | idle)": (3.5, 3.5, 2.5, 2.5, 2.0),
@@ -227,7 +227,7 @@ def power():
     return hold + idle
 
 
-HI = 8.0                                                           # W/m2K inside the housing of the computer
+HI = 13.0                                                          # W/m2K inside the housing of the computer: a small fan stirs, and radiation
 
 
 def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
@@ -282,15 +282,14 @@ def heat(avg):
     top, bot = B.tile2(B.R0_, B.RC1, *B.TOP), B.tile2(B.R0_, B.R_BOT, *B.BOT)
     cover = shapely.unary_union([pk, sho, top, bot, shapely.Point(0, 0).buffer(60)])
     z = B.Z_J
+    U = 1 / (1 / HI + .0013 / .2 + 1 / 8.0)                         # housing, inside to outside through its plastic
+    Aw, Af, qa = .038 + .027, .021, 5.0 + 2.5 + 1.0                # walls and cover toward the bowl, floor beyond the plate toward the body; W of carrier board, router, adapters
     for name, qm, need in (("15 W, as the software runs", 15.0, 1.15), ("25 W for hours", 25.0, 1.0)):
-        # board, carrier and router give theirs to the air in the housing: through its walls and cover into the bowl; the contactor holds with 2 W
-        (tn, _), tb, tr = plate_heat([((-22.5, 22.5, z + 4, z + 44), qm, 6.0 + 3.5 + 1.0), ((-40, 26, -112, -75), 0.5, 1.5)], cover, 40.0)
-        tm = tn + qm * (.04e-3 / .8 / 1.8e-3 + .008 / 160 / 1.8e-3 + .001 / 3.0 / 1.6e-3)      # paste, block, gap pad
-        row("40 C, still air", "Jetson NX, module plate", f"{name}: plate {tn:.0f} C, bowl {tb:.0f} C, body {tr:.0f} C", tm, 85.0, "C", need=need)
-        U = 1 / (1 / HI + .0015 / .2 + 1 / 8.0)                    # inside to outside through 1.5 mm of plastic
-        Aw, Af = .038 + .027, .021                                 # walls and cover toward the bowl, floor beyond the plate toward the body
-        ti = (10.5 + U * (Aw * tb + Af * tr)) / (U * (Aw + Af))
-        row("40 C, still air", "air in the computer's housing", f"{name}: router 75 C, boards 85 C", ti, 75.0, "C", need=1.0)
+        (tn, _), tb, tr = plate_heat([((-22.5, 22.5, z + 4, z + 44), qm, qa), ((-40, 26, -112, -75), 0.5, 1.5)], cover, 40.0)      # the contactor holds with 2 W
+        tj = tn + qm * (.04e-3 / .8 / 1.8e-3 + .008 / 160 / 1.8e-3 + .001 / 3.0 / 1.6e-3 + .131)      # paste, block, gap pad, module (NVIDIA: 0.131 K/W junction to case)
+        row("40 C, still air", "Jetson NX, junction", f"{name}: plate {tn:.0f} C, bowl {tb:.0f} C, body {tr:.0f} C; it slows down at 99", tj, 99.0, "C", need=need)
+        ti = (qa + U * (Aw * tb + Af * tr)) / (U * (Aw + Af))
+        row("40 C, still air", "air in the computer's housing", f"{name}: NVMe 70 C, router 75 C; the 60 C of the J401's data sheet at {40 + 60 - ti:.0f} C outside", ti, 70.0, "C", need=1.0)
     (tn, tc), tb, tr = plate_heat([((-22, 60, 77, 109), 9.0, 1.0), ((-33, 33, -115, -66), 1.5, 0.5)], cover, 40.0)
     row("40 C, still air", "converters on the right plate", f"plate under them, 10 W of losses, bowl {tb:.0f} C", tn, 70.0, "C", need=1.1)
     i = avg / 46.0
@@ -304,7 +303,7 @@ def loads_on_top():
     P, _, _ = build(["wheel", "arm", "body"], verbose=False)
     _, b, t = masses(P)
     M, zc = t["mass"], t["com_mm"][2]
-    zl = 60.0                                                      # middle of the load: the bay from -80 to the lid at about 200, filled evenly
+    zl = 67.0                                                      # middle of the load: the bay (1.1 l) filled evenly
     m = M * (-15.0 - zc) / (zl + 15.0)
     print(f"robot {M:.1f} kg, centre of mass {-zc:.1f} mm below the axle; rear bay: up to {m:.1f} kg keep it 15 mm below (load centred {zl:.0f} mm above the axle); 2 kg in each drawer lower it to {-(M * zc + 4 * -145) / (M + 4):.1f} mm")
 

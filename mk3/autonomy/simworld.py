@@ -7,7 +7,6 @@ What the autonomy may know leaves through sense(): LiDAR and depth points, a dri
 state. Ground truth stays in here.
 """
 import math
-import os
 
 import mujoco
 import numpy as np
@@ -21,10 +20,11 @@ from lowlevel import LowLevel
 
 DT = 0.002
 LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3
-# provisional: where the CAD has the glass now (cad/body.py, CAM), tilted as it will be; the final values come with the new body
-CAM_X, CAM_Y, CAM_Z = 0.262, -0.044, 0.098
-CAM_TILT = math.radians(float(os.environ.get("GYRA_CAM_TILT", 25)))      # deg down
-CAM_FINAL = False                                                         # bench.py writes no score before
+# origin of the depth image (left imager) and tilt as built in cad/body.py; the rear camera is the same, turned half a turn about z
+CAM_X, CAM_Y, CAM_Z = 0.2629, 0.0, -0.0414
+CAM_TILT = math.radians(20)                                               # deg down
+CAM_NEAR = 0.28                                                           # m, its shortest range
+CAM_FINAL = True                                                          # (bench.py writes no score with a provisional camera)
 BATTERY_WH = 48.0 * 17.5
 MAST = ('<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" mass="0" rgba=".2 .2 .2 1"/>')
 
@@ -56,7 +56,7 @@ class Glass:
     def __call__(self, front, z, D, s):
         """z: true depths (h x w, flat; 9 = nothing), D: rays in the world per metre of depth. Returns measured depths, mask of the valid ones."""
         r, n, Z = self.r, len(z), z.reshape(self.h, self.w)
-        ok = (z > 0.2) & (z < 3.0) & (r.random(n) > self.gone)
+        ok = (z > CAM_NEAR) & (z < 3.0) & (r.random(n) > self.gone)
         # nearest and farthest neighbour, for the edges
         P = np.pad(Z, 1, mode="edge")
         N = np.stack([P[1:-1, :-2], P[1:-1, 2:], P[:-2, 1:-1], P[2:, 1:-1]])
@@ -313,7 +313,7 @@ class Sim:
         return D[ok] * dist[ok, None] + [0, 0, LIDAR_Z]
 
     def depth(self, front):
-        """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.2 - 3 m, in the body frame. Errors: see Glass."""
+        """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.28 - 3 m, in the body frame. Errors: see Glass."""
         f, r = self.w.faults, self.rng
         if f["depth_blackout"] or (f["depth_drop"] > 0 and r.random() < f["depth_drop"]):
             return np.zeros((0, 3))

@@ -33,7 +33,7 @@ MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the fo
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
-TREAD = 0.030                              # m of level ground a front tip needs behind it before it may pull: it must not roll over the nosing
+TREAD = 0.022                              # m of level ground a front tip needs behind it before it may pull: it must not roll over the nosing
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 HANG = 0.35                                # rad, pitch the wheels alone can hold for a moment on level ground (it costs a few cm of travel)
 STAND = 0.40                               # rad, steepest ground (the nose of a tread) a tip is put on
@@ -231,7 +231,7 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, d, use, out):
             shift = 0.0 if flat else DCOM
             al = a1 if not n2 or d < 0 else a2
             bx, bz = d * PUSH * math.cos(al), 1.0 + max(d * PUSH * math.sin(al), 0.0)
-            if flat and (abs(phi) < HANG or 0 < phi < 0.9):    # (nose up: it sinks by itself)
+            if flat and (abs(phi) < HANG or 0 < phi < 1.1):    # (nose up: it sinks by itself)
                 out[r, p] = 3.0 * abs(phi) + (0.0 if r == 0 and not Fon else 0.1)
             v1, w1 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp + shift)
             if v1 >= BAD:
@@ -267,8 +267,8 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
             be = math.atan((at(zf, x0, dx, X + fx + 0.006) - at(zf, x0, dx, X + fx - 0.006)) / 0.012)
             if abs(be) > STAND:
                 continue
-            d = math.hypot(fx, fz)
-            cg = (d * d + PX * PX - L * L) / (2 * d * PX)
+            u = math.hypot(fx, fz)
+            cg = (u * u + PX * PX - L * L) / (2 * u * PX)
             if abs(cg) > 0.9995:
                 continue
             phi = math.atan2(fz, fx) + math.acos(cg)
@@ -309,8 +309,8 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
                 k = int(round((t[1] - KA) / H))
                 if 0 <= k < KN and CA[i, k, 0, 0] < BAD:
                     LB[i, j] = k
-                    u = touch(zf, rf, x0, dx, X + 0.015 * d, Z, phi - 0.08, True, top, A_MIN, 40)
-                    LU[i, j] = math.isnan(u[0]) or u[2] < t[2] + 0.03
+                    v = touch(zf, rf, x0, dx, X + 0.015 * d, Z, phi - 0.08, True, top, A_MIN, 40)
+                    LU[i, j] = math.isnan(v[0]) or v[2] < t[2] + 0.03
             statics(a1, a2, F, False, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):

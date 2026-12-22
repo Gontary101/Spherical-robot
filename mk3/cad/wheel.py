@@ -158,7 +158,7 @@ Y_S0 = Y_E + T_AL                      # 72 free edge of the printed shell
 SEAT = 275.0                           # crown pad seat
 Y_STEP = 107.0                         # crown pads inside, side pads outside
 Y_FL = Y_D + T_DISC + T_AL             # 157 flange face: flat disc and star feet are clamped on it
-W_ST, W_STAR = 20.0, 10.0              # straps of the disc and of the star
+W_ST, W_STAR, W_WEB = 20.0, 12.0, 10.0              # straps of the disc and of the star
 R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge centres the shell
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
@@ -329,12 +329,12 @@ def web():
         z.append((r, top(r) if up else y0))
         up = not up
     c = o.buffer(-1.6, join_style="mitre").difference(shapely.LineString(z).buffer(0.8, cap_style="flat"))
-    w = cq.Workplane("XY").polyline(list(o.exterior.coords)[:-1]).close().extrude(W_STAR).val()
+    w = cq.Workplane("XY").polyline(list(o.exterior.coords)[:-1]).close().extrude(W_WEB).val()
     for g in getattr(c, "geoms", [c]):
         g = g.buffer(-0.6, join_style="mitre").buffer(0.6, quad_segs=2)
         if g.area > 6:
-            w = w.cut(cq.Workplane("XY").workplane(offset=-1).polyline(list(g.exterior.coords)[:-1]).close().extrude(W_STAR + 2).val())
-    return solid(w.translate(Vector(0, 0, -W_STAR / 2)))
+            w = w.cut(cq.Workplane("XY").workplane(offset=-1).polyline(list(g.exterior.coords)[:-1]).close().extrude(W_WEB + 2).val())
+    return solid(w.translate(Vector(0, 0, -W_WEB / 2)))
 
 
 def plug():
