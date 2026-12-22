@@ -370,7 +370,9 @@ def papers(coll, D, F, X, used):
         g = np.array([[near(p, q) for p, q in zip(A, B)] for A, B in zip(px, py)])
         if g.min() < -1 or np.ptp(g) > 0.02 or blocked(F, x, y, 0.08) or X.find_nearest(mathutils.Vector((x, y, float(g.max()))), 0.6 * max(w, h))[0] is not None:
             continue
-        top = np.maximum(g, np.median(g) - 0.0015)               # bridges the joints
+        A = np.stack([U.ravel(), V.ravel(), np.ones(U.size)], 1)  # plane of the ground there (the ramp and the square slope)
+        fall = (A[:, :2] @ np.linalg.lstsq(A, g.ravel(), rcond=None)[0][:2]).reshape(g.shape)
+        top = np.maximum(g, fall + np.median(g - fall) - 0.0015)  # bridges the joints
         f = r.uniform(0, 6.28, 4)
         crease = 0.0007 + 0.0006 * np.sin(U / w * 9 + f[0] + 3 * np.sin(V / h * 4 + f[1])) + 0.0005 * np.abs(np.sin(V / h * 11 + f[2] + U / w * 3))
         b.sheet(np.stack([px, py, top + crease + 0.0002], -1), m, np.stack([U, V], -1), uvoff=False)

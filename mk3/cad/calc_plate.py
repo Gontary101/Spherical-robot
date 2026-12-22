@@ -6,11 +6,12 @@ Six unit loads on the actuator's ring are solved once (CalculiX); every state is
 force, arm from stop to stop, motor from full torque one way to full torque the other way.
  stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Then, for information, with the trunnion:
              the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
-             Both numbers are assumptions, no data sheet gives them; the lower stiffness shows how much depends on them. Without any
+             Both numbers are assumptions, no data sheet gives them; the lower stiffness, which the bench test would not pass, shows how much depends on them. Without any
              moment in that bearing the plate would carry MORE than "alone": pass_mark() says how far it may tilt, to be measured on the first actuator
  clearance   arm on the ground (up to 45 deg above the horizontal): the full cases. Folded: 5 g on the arm's own mass. The plate and what is screwed to it move with the
              plate's own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
 """
+import multiprocessing
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,7 @@ YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
 FOLDED = "folded, 5 g on the arm itself"
+M_TEST = 50.0                                                       # N m, bench test of the actuator's bearing: above what the arm asks of it
 TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
 
 
@@ -103,6 +105,18 @@ class Plate:
         return np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
 
 
+def spread(f, keys, procs=max(1, (os.cpu_count() or 2) // 2)):
+    """f(key) for every key in forked processes, results in order."""
+    global _f
+    _f = f
+    with multiprocessing.get_context("fork").Pool(min(procs, len(keys))) as p:
+        yield from p.imap(_call, keys)
+
+
+def _call(key):
+    return _f(key)
+
+
 def rigid(r):
     """Matrix that takes (ux, uy, uz, turn about x, y, z) to the displacements of points r."""
     A = np.zeros((3 * len(r), 6))
@@ -167,21 +181,25 @@ def stress(pl):
     lim = np.array([600, 130, 600, 60, 120, 90.0])[:, None]
     sub = np.flatnonzero(pl.ok)
     sub = sub[(np.abs(pl.S[:, sub]).max(2) * lim).sum(0) > 40]      # the others can not come near the worst
-    qs, bad = np.arange(-90, 155.1, 5.0), 0
-    for name, (_, _, need) in CASES.items():
-        for how, k in (("plate alone", 0), (f"with trunnion, {K_TILT:.0e} N mm/rad", K_TILT), (f"with trunnion, {K_LOW:.0e} N mm/rad", K_LOW)):
-            best = (0,)
-            for F, at, tag, _ in states(name, qs):
-                v, _, _, R, M = two_supports(pl, F, at, k) if k else (on_ring(F, at), 0, 0, 0.0, 0.0)
-                s = pl.mises(v, sub)
-                i = int(s.argmax())
-                if s[i] > best[0]:
-                    best = (s[i], pl.P[sub[i]].round(0).tolist(), tag, R, M)
-            sf = C.SY["al"] / best[0]
-            bad += sf < need
-            print(f"{name:5s} {how:34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, "
-                  f"side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N, bearing 61810 {best[4]:.0f} N m" if k else ""), flush=True)
-    return bad
+
+    def one(key):
+        name, k = key
+        best, top = (0,), 0.0
+        for F, at, tag, _ in states(name, np.arange(-90, 155.1, 5.0)):
+            v, _, _, R, M = two_supports(pl, F, at, k) if k else (on_ring(F, at), 0, 0, 0.0, 0.0)
+            q = pl.mises(v, sub)
+            i, top = int(q.argmax()), max(top, M)
+            if q[i] > best[0]:
+                best = (q[i], pl.P[sub[i]].round(0).tolist(), tag, R)
+        return name, k, best, top
+    bad = most = 0
+    for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
+        sf, need = C.SY["al"] / best[0], CASES[name][2]
+        bad, most = bad + (sf < need), max(most, top)
+        print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
+              f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
+    print(f"most that the actuator's bearing has to take: {most:.1f} N m{'' if most < M_TEST else ', MORE than the bench test'}")
+    return bad + (most >= M_TEST)
 
 
 def tilt_61810(M, Z, clearance, groove, D=3.75, dm=57.5):
@@ -203,7 +221,7 @@ def tilt_61810(M, Z, clearance, groove, D=3.75, dm=57.5):
     return a, math.sqrt(A ** 2 - (A - clearance / 2) ** 2) / (dm / 2)
 
 
-def pass_mark(pl, M=40.0):
+def pass_mark(pl, M=M_TEST):
     """How soft may the actuator's bearing be? -> the tilt of its output against its housing at M (N m) with which the plate just keeps its factors, for the test."""
     lim = np.array([1500, 130, 1500, 60, 120, 130.0])[:, None]
     sub = np.flatnonzero(pl.ok)
@@ -222,10 +240,10 @@ def pass_mark(pl, M=40.0):
     loose = edge(lambda t: use(K_TILT, max(t - M * 1000 / K_TILT, 0.0)), 5e-3, 0.2)      # all of it is play, but for K_TILT
     h = [tilt_61810(M, Z, c, g)[0] * 1e3 for Z in (24, 30) for c in (.006, .023) for g in (.515, .535)]      # balls: assumed; clearance class CN; usual grooves
     print(f"\nthe plate alone is the proof, and that is only safe because the RS04's bearing takes moment; its maker states no stiffness. Test on the first actuator before it is"
-          f"\nbuilt in: {M:.0f} N m of tilt on its output (100 N sideways, 400 mm out), read how far the output tilts against the housing."
+          f"\nbuilt in: {M:.0f} N m of tilt on its output, a bar across it, {M / .4:.0f} N along its axis 400 mm out, one way and the other."
           f"\n   the plate keeps its factors up to {soft * 1e3:.1f} mrad if all of that is spring, {loose * 1e3:.1f} mrad if it is play"
           f"\n   counted with here: {(PLAY + M * 1000 / K_TILT) * 1e3:.1f} mrad; calculated for a 61810 (Hertz): {min(h):.1f} ... {max(h):.1f} mrad", flush=True)
-    return min(soft, loose)
+    print(f"   pass mark: a dial gauge on the bar 200 mm out moves at most {2 * 200 * (PLAY + M * 1000 / K_TILT):.1f} mm between the two (the bar's own bending taken off)", flush=True)
 
 
 # ------------------------------------------------------------------------------------------------ clearances of the bent robot
@@ -270,42 +288,44 @@ def clearances(pl):
             e, n = axes(a)
             for d in [np.array((0, s, 0)) for s in (1.0, -1.0)] + [n, -n] + [(s * n + np.array((0, t, 0))) / 2 ** .5 for s in (1, -1) for t in (1, -1)]:
                 yield 5 * 9.81 * ma * d, C0 * (1, 0, 1) + sa * e + (0, cm[1], 0), (a, 0.0, cm[1], int(np.sign(d[1]))), sa
-    unbent, bad, least = {}, 0, (9e9,)
-    for name in (*CASES, FOLDED):
-        for k in (K_TILT, K_LOW):
-            best, big = {}, [0.0, 0.0, 0.0]
-            for F, at, tag, l0 in folded() if name == FOLDED else states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0)):
-                v, uB, th, _, _ = two_supports(pl, F, at, k)
-                e, n = axes(tag[0])
-                T0 = W.spin(-1, tag[0])
-                R0, t0, l_ = np.array(T0.getRotation()), np.array(T0.getTranslation()), l0 - 25.0
 
-                def move(X):
-                    s = np.clip((X - C0) @ e - 25.0, 0, None)       # the tube starts 25 mm from the pivot
-                    t = np.minimum(s, l_)
-                    f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
-                    return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
-                if tag[0] not in unbent:
-                    unbent[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in pairs) if r[0] < 14]
-                big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * e)[None]))))]
-                far = {}
-                for d0, a, b in unbent[tag[0]]:
-                    if a.name not in far:
-                        far[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
-                    if d0 - far[a.name] - moves(b.name, v) > min(3.0, best.get((a.name, b.name), (9,))[0]):
-                        continue
-                    X = a.V @ R0.T + t0
-                    d = W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
-                    best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (d, d0, tag))
-                for d0, w, b in wp:
-                    if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
-                        best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
-            r = sorted((*x, *n) for n, x in best.items())
-            least = min(least, (*r[0], name))
-            bad += sum(x[0] <= 0 for x in r)
-            print(f"\n{name}, bearing {k:.0e} N mm/rad: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f}, end of the arm {big[2]:.2f}")
-            for d, d0, tag, a, b in r[:6]:
-                print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
+    def one(key):
+        name, k = key
+        unbent, best, big = {}, {}, [0.0, 0.0, 0.0]
+        for F, at, tag, l0 in folded() if name == FOLDED else states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0)):
+            v, uB, th, _, _ = two_supports(pl, F, at, k)
+            e, n = axes(tag[0])
+            T0 = W.spin(-1, tag[0])
+            R0, t0, l_ = np.array(T0.getRotation()), np.array(T0.getTranslation()), l0 - 25.0
+
+            def move(X):
+                s = np.clip((X - C0) @ e - 25.0, 0, None)       # the tube starts 25 mm from the pivot
+                t = np.minimum(s, l_)
+                f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
+                return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
+            if tag[0] not in unbent:
+                unbent[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in pairs) if r[0] < 14]
+            big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * e)[None]))))]
+            far = {}
+            for d0, a, b in unbent[tag[0]]:
+                if a.name not in far:
+                    far[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
+                if d0 - far[a.name] - moves(b.name, v) > min(3.0, best.get((a.name, b.name), (9,))[0]):
+                    continue
+                X = a.V @ R0.T + t0
+                d = W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
+                best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (d, d0, tag))
+            for d0, w, b in wp:
+                if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
+                    best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
+        return name, k, big, sorted((*x, *n) for n, x in best.items())
+    bad, least = 0, (9e9,)
+    for name, k, big, r in spread(one, [(n, k) for k in (K_TILT, K_LOW) for n in (*CASES, FOLDED)]):
+        print(f"\n{name}, bearing {k:.0e} N mm/rad{'' if k == K_TILT else ' (would fail the bench test: for information)'}: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f}, end of the arm {big[2]:.2f}")
+        for d, d0, tag, a, b in r[:6]:
+            print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
+        if k == K_TILT:
+            bad, least = bad + sum(x[0] <= 0 for x in r), min(least, (*r[0], name))
     print(f"\nsmallest gap under load: {least[0]:.2f} mm, {least[3]} / {least[4]}, {least[5]}, arm {least[2][0]:.0f} deg")
     return bad
 

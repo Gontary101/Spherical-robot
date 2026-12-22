@@ -302,7 +302,8 @@ def marks():
             g = -g / (np.hypot(*g) + 1e-9)                      # downhill
             u, v = X - x, Y - y
             east = np.abs(u) > np.abs(v)
-            at = np.where(east, v, u) / T.PLANTER["half"]        # place along the edge
+            at = np.where(east, v, u) / T.PLANTER["half"]        # place along the edge; the runs wander a little
+            at = at + (0.05 * mid + 0.012 * small) * np.clip(q / 0.08, 0, 1.6)
             low = np.where(east, np.sign(u) * g[0], np.sign(v) * g[1])
             k = np.arange(-2.0, 2.0, 0.01)
             tongue = np.zeros(X.shape)
@@ -311,7 +312,7 @@ def marks():
                 w = np.clip(w / w.std() * 0.55 + 0.35, 0.05, 1.6)
                 side = (east == e) & (np.sign(u if e else v) == sg)
                 tongue = np.where(side, np.interp(at, k, w), tongue)
-            ln = 0.075 * tongue * (1.25 + 0.95 * low)
+            ln = 0.075 * tongue * (1.25 + 0.95 * low) * np.clip((1.12 - np.abs(at)) / 0.2, 0, 1)
             rust += np.where(q > -0.02, 0.62 * np.exp(-(np.maximum(q, 0) / np.maximum(ln, 0.004)) ** 1.5), 0) * np.clip(0.8 + 0.3 * small + 0.2 * mid, 0, 1.2)
             dirt += 0.22 * np.exp(-np.maximum(q, 0) / 0.5) * np.clip(0.6 + 0.5 * big, 0, 1.5)
         for x, y in T.LAMPS + T.BOLLARDS:

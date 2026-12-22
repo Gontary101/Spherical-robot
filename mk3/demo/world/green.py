@@ -282,7 +282,7 @@ def shoots(kind, n=14, leaves=(5, 9), span=(0.12, 0.20), fine=True, side=0, seed
                 sg = 1 if i % 2 else -1
                 an = r.normal(0.95, 0.16) * sg if i < k - 1 else r.normal(0, 0.3)      # angle of the stalk to the shoot; the last leaf goes on ahead
                 fwd = unit(np.array([math.cos(an) * ad[0] - math.sin(an) * ad[1], math.sin(an) * ad[0] + math.cos(an) * ad[1], r.normal(0.12, 0.18)]))
-                LV.append((p, fwd, sp["size"] * float(np.clip(r.normal(1.0, 0.17), 0.5, 1.35)) * (0.72 if s < 0.15 else 0.80 if i == k - 1 else 1.0)))
+                LV.append((p, fwd, sp["size"] * float(np.clip(r.normal(0.95, 0.14), 0.5, 1.15)) * (0.72 if s < 0.15 else 0.80 if i == k - 1 else 1.0)))
         nl = len(LV)
         pick = r.integers(0, len(B), nl)
         tint = np.clip(r.normal(0, 0.55, nl), -1.3, 1.5)
@@ -513,7 +513,10 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
     size = 0.30 if big else 0.16
     E = light(P + D * 0.08, np.full(len(P), 1.0), size, 0.16 if big else 0.13)
     E = np.clip((E - E.min()) / (np.percentile(E, 92) - E.min()), 0, None)
-    live = r.random(len(P)) < share * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15)            # leaf area 4 to 5 times the ground below the crown
+    # leaf area 4 to 5 times the ground below the crown, in clumps along the branches with gaps between them
+    w = unit(r.normal(0, 1, (7, 3))) * (2 * math.pi / r.uniform(*((0.8, 1.9) if big else (0.32, 0.75)), 7))[:, None]
+    c = sum(np.sin(P @ q + p) for q, p in zip(w, r.uniform(0, 6.28, 7))) / 1.87
+    live = r.random(len(P)) < share * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15) * np.clip(1.0 + 0.85 * c, 0.05, 1.75)
     live &= r.random(len(P)) > bare
     n, poses = lib["shapes"], lib["poses"]
     P, D, node, want, E = P[live], D[live], node[live], want[live], E[live]
@@ -529,7 +532,7 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
     w = r.normal(0, 1, (4, 3)) * (0.8 if big else 1.9)
     f = sum(np.sin(P @ q + c) for q, c in zip(w, r.uniform(0, 6.28, 4))) / 2
     shade = 0.34 * f + 0.24 * (np.clip(E, 0, 1.2) - 0.5) + r.normal(0, 0.22, k) + turn + 0.10 + 0.55 * (r.random(k) < 0.05)
-    return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip(r.normal(1.0, 0.09, k), 0.75, 1.25))
+    return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip(r.normal(0.97, 0.07, k), 0.75, 1.10))
 
 
 def _attr(me, name, kind, v):
@@ -677,15 +680,15 @@ plain("heather", (0.30, 0.085, 0.18), 0.75, noise=0.25, scale=160, tintk=0.35)
 plain("heath_green", (0.060, 0.085, 0.022), 0.75, noise=0.15, scale=120, tintk=0.3)
 
 
-def heather(n=4, seed=0):
+def heather(n=3, seed=0):
     """Pots of heather in flower: dense upright sprigs, scale leaves below, bells along the upper half."""
     coll = bpy.data.collections.new("heather")
     coll.use_fake_user = True
     r = np.random.default_rng(790 + seed)
     bit = np.array([[0, 0, 0], [0.55, 0.42, 0.45], [1.0, 0, 0.75], [0.55, -0.42, 0.45], [0.60, 0, 1.0]])
-    bf = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 2, 1], [0, 3, 2]])
+    bf = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]])
     for v in range(n):
-        k = 64
+        k = 54
         rr = 0.105 * np.sqrt((np.arange(k) + 0.5) / k)
         az = np.arange(k) * 2.39996 + r.normal(0, 0.2, k)
         sprig = []
@@ -847,11 +850,11 @@ def planter_box():
 
 
 # what grows in each planter besides ivy: (kind, x, y, size); kinds: sedge, fescue, fern, vinca, sage (small grey shrub)
-BEDS = ([("sedge", -0.27, -0.27, 1.1), ("sedge", -0.10, -0.33, 0.9), ("heather", 0.24, -0.27, 1.15), ("heather", 0.31, -0.10, 0.95), ("sedge", 0.27, 0.24, 1.0), ("vinca", 0.06, 0.30, 1.0), ("fern", -0.27, 0.22, 0.9), ("vinca", -0.30, -0.02, 1.0), ("fescue", 0.10, -0.33, 1.0), ("vinca", 0.33, 0.07, 0.9)],
+BEDS = ([("sedge", -0.27, -0.27, 1.1), ("sedge", -0.10, -0.33, 0.9), ("heather", 0.24, -0.27, 1.15), ("heather", 0.31, -0.10, 0.95), ("sedge", 0.27, 0.24, 1.0), ("vinca", 0.06, 0.30, 1.0), ("vinca", -0.27, 0.22, 0.9), ("vinca", -0.30, -0.02, 1.0), ("fescue", 0.10, -0.33, 1.0), ("vinca", 0.33, 0.07, 0.9)],
         [("sedge", 0.27, -0.25, 1.05), ("vinca", -0.25, -0.26, 1.0), ("heather", 0.05, 0.30, 1.1), ("heather", -0.13, 0.31, 1.0), ("shrub", -0.28, 0.12, 1.0), ("fescue", 0.28, 0.25, 1.1), ("sedge", 0.31, 0.02, 0.9), ("vinca", 0.0, -0.31, 1.0)],
         [("sedge", 0.25, 0.27, 1.15), ("sedge", -0.02, 0.32, 0.95), ("shrub", -0.27, 0.25, 1.1), ("heather", 0.27, -0.24, 1.15), ("heather", 0.30, -0.04, 1.0), ("vinca", -0.30, -0.03, 1.0), ("fescue", -0.26, -0.28, 1.1), ("vinca", 0.02, -0.30, 1.0), ("sedge", -0.16, -0.32, 0.8)],
         [("shrub", 0.26, 0.26, 1.1), ("sedge", -0.27, 0.24, 1.1), ("sedge", -0.29, -0.22, 0.95), ("heather", 0.05, -0.31, 1.1), ("vinca", 0.28, -0.05, 1.0), ("vinca", 0.0, 0.30, 1.0), ("fescue", 0.27, -0.29, 1.0), ("heather", -0.12, -0.32, 0.95), ("sedge", -0.32, 0.03, 0.8)],
-        [("sedge", 0.28, -0.24, 1.1), ("shrub", 0.27, 0.22, 1.0), ("heather", -0.25, 0.28, 1.15), ("heather", -0.31, 0.11, 0.95), ("vinca", -0.02, -0.30, 1.0), ("vinca", 0.30, 0.0, 0.9), ("fern", -0.26, -0.25, 0.85), ("sedge", 0.0, 0.31, 1.0), ("fescue", 0.12, -0.32, 0.9)])
+        [("sedge", 0.28, -0.24, 1.1), ("shrub", 0.27, 0.22, 1.0), ("heather", -0.25, 0.28, 1.15), ("heather", -0.31, 0.11, 0.95), ("vinca", -0.02, -0.30, 1.0), ("vinca", 0.30, 0.0, 0.9), ("vinca", -0.26, -0.25, 0.85), ("sedge", 0.0, 0.31, 1.0), ("fescue", 0.12, -0.32, 0.9)])
 
 
 def planters(coll):

@@ -99,6 +99,10 @@ def look(k, a, z, d=0.0):
     return (g(0, 0) * (1 - fx) + g(0, 1) * fx) * (1 - fy) + (g(1, 0) * (1 - fx) + g(1, 1) * fx) * fy
 
 
+# Names scratched into the wall: (a0, a1, z0, z1) and from how far beside or above the same wall is taken instead
+HEAL = dict(zaw=((-3.70, -1.95, 8.90, 9.60, -3.30, 0.0), (10.75, 12.33, 8.78, 9.62, -3.25, 0.0), (9.90, 10.43, 9.95, 10.52, 0.0, 0.62), (12.33, 12.82, 9.80, 10.42, 0.0, 0.66), (11.05, 11.90, 4.05, 4.43, -3.25, 0.0)))
+
+
 def plane(k, a0, a1, z0, z1, w, h, d=0.0, ss=2, fix=None):
     """Picture w x h (first row on top) of a piece of the wall; a0 > a1 turns it round. fix(a, z) -> (a, z) may send points elsewhere."""
     a = a0 + (np.arange(w * ss) + 0.5) / (w * ss) * (a1 - a0)
@@ -109,7 +113,13 @@ def plane(k, a0, a1, z0, z1, w, h, d=0.0, ss=2, fix=None):
         p, q = np.meshgrid(a, z[r * ss:(r + m) * ss])
         if fix:
             p, q = fix(p, q)
-        out[r:r + m] = look(k, p, q, d).reshape(m, ss, w, ss, 3).mean((1, 3))
+        c = look(k, p, q, d)
+        for x0, x1, y0, y1, da, dz in HEAL.get(k, ()) if d == 0 else ():
+            e = np.clip(np.minimum(np.minimum(p - x0, x1 - p), np.minimum(q - y0, y1 - q)) / 0.05, 0, 1)
+            if e.max() > 0:
+                e = e[..., None].astype(np.float32)
+                c = (c.reshape(*p.shape, 3) * (1 - e) + look(k, p + da, q + dz, 0.0).reshape(*p.shape, 3) * e).reshape(c.shape)
+        out[r:r + m] = c.reshape(m, ss, w, ss, 3).mean((1, 3))
     return out
 
 

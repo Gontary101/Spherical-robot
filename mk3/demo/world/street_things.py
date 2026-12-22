@@ -38,7 +38,7 @@ def clearance(w, T, far=0.5):
 
 def put(coll, name, me, x, y, z, yaw, T, gap=1e-4, normal=None):
     """Object at x, y lowered until it touches T."""
-    v, _ = bl.arrays(me)
+    v, t = bl.arrays(me)
     c, s = math.cos(yaw), math.sin(yaw)
     R = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])
     q = mathutils.Quaternion((0, 0, 1), yaw)
@@ -50,6 +50,10 @@ def put(coll, name, me, x, y, z, yaw, T, gap=1e-4, normal=None):
     dz = clearance(w[w[:, 2] < w[:, 2].min() + 0.02], T)
     if dz > 1e8:
         return None
+    for _ in range(20):                                       # an edge of T may still stand between the points that were measured
+        if len(v) > 80000 or not T.overlap(BVHTree.FromPolygons((w - (0, 0, dz - gap)).tolist(), t.tolist(), all_triangles=True)):
+            break
+        gap += 2e-4
     o = bpy.data.objects.new(name, me)
     o.rotation_mode = "QUATERNION"
     o.rotation_quaternion = q
@@ -150,10 +154,10 @@ def pourer():
 plain("sugar", (0.80, 0.79, 0.76), 0.85, noise=0.05, scale=700, bump=0.0006, bscale=1500)
 
 
-def scatter(o, seed, spots, mat, n, size, name):
-    """Crumbs or sugar on the table o itself, in its own frame. spots: (x, y, length, width, turn, share). What falls beside a board stays at its edge."""
+def scatter(o, seed, spots, mat, n, size, name, others):
+    """Crumbs or sugar on the table o itself, in its own frame. spots: (x, y, length, width, turn, share). What falls beside a board stays at its edge; `others` (things on the table) keep their place."""
     r = np.random.default_rng(seed)
-    T = tree_of([o])
+    T, O = tree_of([o]), tree_of(others)
     M = o.matrix_basis.copy() if o.rotation_mode != "QUATERNION" else mathutils.Matrix.LocRotScale(o.location, o.rotation_quaternion, None)
     I = M.inverted()
     down = (M.to_3x3() @ mathutils.Vector((0, 0, -1))).normalized()
@@ -164,24 +168,29 @@ def scatter(o, seed, spots, mat, n, size, name):
     top = max(height(x, 0.0) for x in np.linspace(-0.2, 0.2, 21))
     b = MB(seed)
     p = np.array([q[5] for q in spots], float)
-    for i in r.choice(len(spots), n, p=p / p.sum()):
+    for i in r.choice(len(spots), 3 * n, p=p / p.sum()):
         x0, y0, ln, wd, a, _ = spots[i]
         u, v = r.standard_t(3) * ln * 0.5, r.standard_t(3) * wd * 0.5
         x, y = x0 + u * math.cos(a) - v * math.sin(a), y0 + u * math.sin(a) + v * math.cos(a)
-        k = 0
-        step = 0.0012 * r.choice([-1, 1])
-        while height(x, y) < top - 0.0022 and k < 9:
-            y, k = y + step, k + 1
-        z = height(x, y)
-        if z < top - 0.0022 or max(abs(x), abs(y)) > 0.335:
-            continue
         s = float(np.clip(size * r.lognormal(0, 0.62), 0.25 * size, 4.5 * size))
         flat = mat == "crumb" and s > 1.6 * size
         e = np.array([s * r.uniform(0.7, 1.7), s * r.uniform(0.6, 1.1), 0.22 * s if flat else 0.5 * s])
-        R = bl.rz(r.uniform(0, 6.28)) @ bl.ry(r.normal(0, 0.10 if flat else 0.25))
-        lift = float(np.abs(R[2]) @ e)
-        c = M @ mathutils.Vector((x, y, z + lift + 0.00005))
+        R = bl.rz(r.uniform(0, 6.28)) @ bl.ry(r.normal(0, 0.06 if flat else 0.25))
+        under = [R @ (e * (g, h, 0)) for g in (-1, 0, 1) for h in (-1, 0, 1)]
+        k, step = 0, 0.0012 * r.choice([-1, 1])
+        ground = [height(x + q[0], y + q[1]) for q in under]
+        while min(ground) < top - 0.0022 and k < 9:
+            y, k = y + step, k + 1
+            ground = [height(x + q[0], y + q[1]) for q in under]
+        if min(ground) < top - 0.0022 or max(abs(x), abs(y)) > 0.335:
+            continue
+        c = M @ mathutils.Vector((x, y, max(ground) + float(np.abs(R[2]) @ e) + 0.00012))
+        if O.find_nearest(c, 1.8 * float(e.max()) + 0.0008)[0] is not None:
+            continue
         b.box(tuple(c - o.location), tuple(e), mat, r=0.25 * float(e.min()), R=np.array(M.to_3x3()) @ R)
+        n -= 1
+        if n <= 0:
+            break
     q = b.obj(name, o.users_collection[0], o.location)
     return q
 
@@ -289,7 +298,7 @@ def crockery(coll):
         for i, (mat, k, size, spots) in enumerate(dict(table0=[("crumb", 34, 0.0011, ((0.12, 0.02, 0.09, 0.03, 0.4, 3), (0.24, -0.20, 0.05, 0.05, 0.0, 1)))],
                                                        table1=[("crumb", 30, 0.0010, ((0.10, -0.02, 0.10, 0.025, 1.1, 3), (0.22, 0.03, 0.04, 0.04, 0.0, 1), (-0.05, -0.24, 0.08, 0.02, 0.0, 1))), ("sachet", 34, 0.00030, ((0.10, 0.17, 0.035, 0.006, 0.7, 3), (0.27, -0.05, 0.02, 0.01, 0.0, 1)))],
                                                        table3=[("crumb", 44, 0.0012, ((-0.05, 0.01, 0.10, 0.03, 0.8, 3), (-0.25, -0.05, 0.03, 0.07, 0.0, 1), (0.06, -0.22, 0.05, 0.03, 0.3, 1))), ("sachet", 26, 0.00030, ((0.07, 0.04, 0.03, 0.006, 2.4, 1),))]).get(t, ())):
-            scatter(o, 230 + 7 * int(t[-1]) + i, spots, mat, k, size, f"{t}_crumbs{i}")
+            scatter(o, 230 + 7 * int(t[-1]) + i, spots, mat, k, size, f"{t}_crumbs{i}", base[1:])
 
 
 def comfort(coll):

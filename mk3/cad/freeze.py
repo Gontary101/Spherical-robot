@@ -2,7 +2,7 @@
 Everything about one commit, in one go:   python3 mk3/cad/freeze.py [--jobs 2] [--copy]
 
 Takes the commit out of git into a directory of its own, builds the robot once, runs every check, calculation and output on that build and writes one table
-(passed, failed, not run) to freeze.md and freeze.json, with the commit in it. Changes in the working tree are not part of it and cannot disturb it.
+(passed, failed, not run) to freeze.md and freeze.json, with the commit in it, and the ten smallest margins of all calculations. Changes in the working tree are not part of it and cannot disturb it.
 
     --rev REV        another commit than HEAD
     --tree           the working tree as it is now instead of a commit (rehearsal; the table says "+ changes")
@@ -119,6 +119,30 @@ def run(tool, work):
         sequence.prove = once                                      # sequence.py itself runs as __main__ and gets it below
         if tool[0] == "sequence.py":
             sys.exit(1 if sequence.main(assemble.MODULES) else 0)
+    keep = os.path.join(work, "margins", "_".join(tool) + ".json")
+    os.makedirs(os.path.dirname(keep), exist_ok=True)
+    note = lambda rows: json.dump(rows, open(keep, "w"), default=float)
+    if tool[0] == "fea.py":                                        # the factors are in its log, the minimum of each case is not
+        C, need = importlib.import_module("calc_" + tool[1]), {}
+        cases = C.fea_cases
+
+        def noted():
+            out = cases()
+            need.update({c["name"]: c.get("sf", 1.5) for c in out})
+            note(need)
+            return out
+        C.fea_cases = noted
+    leave = sys.exit
+
+    def last(code=0):                                              # a calculation ends with sys.exit(): the moment when its rows are complete
+        G = sys._getframe(1).f_globals
+        if G.get("ROWS"):
+            note([(c, p, q, sf, need) for c, p, q, _, _, _, sf, need in G["ROWS"]])
+        if tool[0] == "wiring.py":
+            note([(f"{i:g} A, peak {ip:g} A", f"{a} - {b}", q, f, n) for a, b, g, k, L, _, U, i, ip, _ in G["W"] for q, f, n in (
+                (f"{k} x AWG {g}: current", G["AMP"][g] * k / i, 1 / .8), (f"{k} x AWG {g}: peak current", G["AMP"][g] * k / ip, 1 / 2.2), (f"{k} x AWG {g}: voltage drop, 3 % allowed", .03 * U / (2 * i * G["MOHM"][g] / k * L / 1000), 1.0 if U >= 5 else 0))])
+        leave(code)
+    sys.exit = last
     sys.argv = tool
     runpy.run_path(os.path.join(work, "tree", "mk3", "cad", tool[0]), run_name="__main__")
 
@@ -133,11 +157,37 @@ def files(tree):
     return out
 
 
-def table(state, com, t0, new):
+def margins(work, n=10):
+    """The n smallest ratios factor / required minimum over all calculations -> lines of the table, all rows of them as (ratio, factor, minimum, step, case, part, what)."""
+    rows, miss = [], []
+    for k, tool, *_ in STEPS:
+        f, g = os.path.join(work, "margins", "_".join(tool) + ".json"), os.path.join(work, "log", k.replace(" ", "_") + ".log")
+        if k.split()[0] not in ("calc", "fea", "wiring", "plate"):
+            continue
+        if k == "plate under load":
+            got = [(m[1], "side plate", m[2].strip(), float(m[3]), float(m[4])) for m in re.finditer(r"^(LC\w+) (.+?) +[\d.]+ MPa at .*? SF +([\d.]+) \(needs ([\d.]+)\)", open(g).read(), re.M)] if os.path.exists(g) else []
+        else:
+            got = json.load(open(f)) if os.path.exists(f) else []
+        if k[:3] == "fea" and got:
+            sf = {m[1].strip(): (float(m[2]), m[3]) for m in re.finditer(r"^\w+ +(.+?) +max +[\d.]+ MPa at .*? SF ([\d.]+) (ok|LOW)", open(g).read(), re.M)}
+            miss += [f"{k}: {c}" for c in got if c not in sf]
+            got = [("finite elements", c, "largest stress", sf[c][0], need) for c, need in got.items() if c in sf]
+        miss += [k] if not got else []
+        rows += [(f_ / m, f_, m, k, *t) for *t, f_, m in got if m]
+    rows.sort(key=lambda r: r[0])
+    T = [f"## The {n} smallest margins", "", f"Factor found divided by the factor required, over all {len(rows)} checks of all calculations; 1.00 is just enough. Accepted exceptions are below 1. The required factor differs from check to check:"
+         " 1.0 stands where the load is an accident or already the worst case. Finite elements count with the materials that fea.py knows; if a part is of another one, factor and minimum are scaled alike.", "",
+         "| ratio | factor | required | calculation | load case | part | what |", "|---|---|---|---|---|---|---|"]
+    T += [f"| {a:.2f} | {b:.2f} | {c:.2f} | {k} | {case} | {part} | {what} |" for a, b, c, k, case, part, what in rows[:n]]
+    return T + ([""] + ["**Not in this list, no result:** " + "; ".join(miss)] if miss else []), rows
+
+
+def table(state, com, t0, new, work):
     n = {k: sum(s["result"] == k for s in state.values()) for k in ("passed", "failed", "not run")}
     T = [f"# All checks and outputs, commit {com}", "", f"{n['passed']} passed, {n['failed']} failed, {n['not run']} not run. {time.strftime('%Y-%m-%d %H:%M', time.gmtime(t0))} UTC. Made by freeze.py.", "",
          "| step | result | time | last word |", "|---|---|---|---|"]
     T += [f"| {k} | {s['result'] if s['result'] == 'passed' else '**' + s['result'] + '**'} | {s['s'] / 60:.0f} min | {s['say'].replace('|', '/')} |" for k, s in state.items()]
+    T += ["", *margins(work)[0]]
     T += ["", "## What each step proves, and what it does not", ""] + [f"- **{k}**: {a}. *Not*: {b}." for k, (a, b) in ((k, v.split(" | ")) for k, v in PROVES.items())]
     return "\n".join(T + ["", f"{len(new)} result files were written, listed with their check sums in freeze.json.", ""]), n
 
@@ -218,10 +268,10 @@ def main():
     state = {q[0]: done.get(q[0], S["steps"].get(q[0], dict(result="not run", s=0, say="left out"))) for q in todo}
     was, now = S["before"], files(tree)
     new = {f: h for f, (h, t) in now.items() if f not in was or h != was[f][0] or abs(t - was[f][1]) > 2}
-    text, n = table(state, com, S["start"], new)
+    text, n = table(state, com, S["start"], new, work)
     os.makedirs(os.path.join(tree, "mk3", "out"), exist_ok=True)
     open(os.path.join(tree, "mk3/out/freeze.md"), "w").write(text)
-    json.dump(dict(commit=com, steps=state, files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
+    json.dump(dict(commit=com, steps=state, margins=margins(work)[1], files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
     print("\n" + text)
     if "--copy" in a:
         for f in [*new, "mk3/out/freeze.md", "mk3/out/freeze.json"]:
