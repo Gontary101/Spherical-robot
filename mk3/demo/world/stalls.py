@@ -281,7 +281,7 @@ def crate_box(b, R, c, seed, print_=True):
         y = -ly + 0.032 + (2 * ly - 0.064) * i / 4
         q.box((0, y, 0.0060), (lx - 0.0062, 0.0265, 0.0022), "crate_wood", r=0.0006, grain=0, tint=float(r.normal(0, 1)))
     for s in (-1, 1):
-        q.box((s * (lx - 0.040), 0, 0.0019), (0.018, ly - 0.0062, 0.0018), "crate_wood", r=0.0006, grain=1, tint=float(r.normal(0, 1)))
+        q.box((s * (lx - 0.0245), 0, 0.0019), (0.018, ly - 0.0062, 0.0018), "crate_wood", r=0.0006, grain=1, tint=float(r.normal(0, 1)))
         for t in (-1, 1):                                     # posts, three-cornered in the real thing
             q.box((s * (lx - 0.0125), t * (ly - 0.0105), h / 2 + 0.0085), (0.0060, 0.0062, h / 2 - 0.0002), "crate_wood", r=0.001, grain=2, tint=float(r.normal(0, 1)))
         for k, z in enumerate((0.036, 0.095)):
@@ -523,7 +523,7 @@ def awning(S, G, coll, mat, seed, over=0.46):
     t = np.clip((back - vv) / (v1 - v0), 0, 1)
     f = r.uniform(0, 6.28, 4)
     ends = np.minimum(1.0, np.minimum(uu + 0.012, S.W + 0.012 - uu) / 0.04)
-    z = rise(vv) + 0.0150 + 0.0012 * ends - q * (0.011 * np.sin(math.pi * t) + 0.0025 * np.sin(7 * uu + 9 * vv + f[0]) * np.sin(math.pi * t))
+    z = rise(vv) + 0.0141 + 0.0012 * ends - q * (0.011 * np.sin(math.pi * t) + 0.0025 * np.sin(7 * uu + 9 * vv + f[0]) * np.sin(math.pi * t))
     s = (v1 - vv) * ln
     P = np.stack([uu, vv, z], -1)
     b.sheet(P, mat, np.stack([uu, s.max() + 0.15 - s], -1), flip=True, uvoff=False)
@@ -649,11 +649,11 @@ def spare(S, G, coll, u, v, n, seed):
     k = (Q.Z_LANE - L.KERB) / (Q.LANE["x1"] - Q.LANE["x0"])
     R = ry(-math.atan(k * S.R[0, 0]))
     c = np.array([u, v, L.KERB + k * (S.P(u, v)[0] - Q.LANE["x0"]) + 0.0004])
-    q = [c + R @ np.array([s * (CRATE[0] / 2 - 0.040) + e, w, 0]) for s in (-1, 1) for e in np.linspace(-0.020, 0.020, 9) for w in np.linspace(-0.152, 0.152, 41)]
+    q = [c + R @ np.array([s * (CRATE[0] / 2 - 0.0245) + e, w, 0]) for s in (-1, 1) for e in np.linspace(-0.018, 0.018, 9) for w in np.linspace(-0.152, 0.152, 41)]
     c[2] -= min(p[2] - G.z(*S.P(p[0], p[1])[:2]) for p in q) - 1.5e-4
     for i in range(n):
         b = MB(seed + i)
-        crate_box(b, R @ rz(float(b.r.normal(0, 0.02))), c + R @ np.array([b.r.normal(0, 0.004), b.r.normal(0, 0.004), i * (CRATE[2] + 0.0092)]), seed + 5 + i)
+        crate_box(b, R @ rz(float(b.r.normal(0, 0.02))), c + R @ np.array([b.r.normal(0, 0.004), b.r.normal(0, 0.004), i * (CRATE[2] + 0.0086)]), seed + 5 + i)
         S.add(b, f"{S.name}_spare{seed // 7 % 10}{i}", coll)
 
 

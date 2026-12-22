@@ -44,6 +44,7 @@ class Caps:
     second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
+    v_guess = 0.35                          # onto ground whose height is only filled in: a step of 30 mm there tips the robot over at 1 m/s
     v_back = 0.5                            # the front foot carries then, and its rollers only turn forwards
     # speed limit of control/ride.py on uneven ground, fitted to it on this map's scale: rad/s the ground may throw the robot with, twist in rad/m
     # that is noise, gain of the coarse map, side slope at which it tips over (rad), m/s on uneven ground without side slope

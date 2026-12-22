@@ -372,8 +372,18 @@ def robot(G=None, mu=0.8, seed=0, **kw):
     STATE = mujoco.mjtState.mjSTATE_INTEGRATION
 
     class Waking(model.Tread):
-        """What is touched wakes up: MuJoCo does that inside mj_fwdPosition, and model.Tread makes its steps out of smaller pieces that leave it out."""
-        watch = True
+        """What is touched wakes up: MuJoCo does that inside mj_fwdPosition, and model.Tread makes its steps out of smaller pieces that leave it out.
+        The law of the tread is one for ground that does not give way: against a thing of 1 to 7 kg it would let the wheel in by a centimetre.
+        Contacts of a wheel with a loose thing keep the hard contact that the thing brings along."""
+        watch, first = True, 1 << 30
+
+        def law(self):
+            g = self.d.contact.geom
+            i = np.flatnonzero(np.maximum(g[:, 0], g[:, 1]) >= self.first)
+            keep = g[i].copy()
+            g[i] = self.first                               # not a wheel: tread_law() passes over it
+            super().law()
+            self.d.contact.geom[i] = keep
 
         def step(self, n=1):
             for _ in range(n):
@@ -383,8 +393,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
 
     class CampusRobot(model.Robot):
         """Steps of 2 ms. Where one would end with a loose body deeper than SINK in something, it is taken back and made again in as many short
-        steps as the depth asks for. (Only steps with a thing awake or within reach of the robot are looked at; things at rest sleep.) A main
-        wheel on a thing is not counted: its tread gives way by millimetres there as on a nosing, that is model.tread_law()."""
+        steps as the depth asks for. (Only steps with a thing awake or within reach of the robot are looked at; things at rest sleep.)"""
 
         def __init__(self, xml_, seed=0):
             super().__init__(xml_, seed)
@@ -395,6 +404,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
                 raise ValueError("the loose bodies must come after the robot: build the model with campus.robot_xml()")
             self._things, self._tree = things, m.body_treeid[things]
             self._first = int(m.body_geomadr[things].min())                                                       # geoms: world, robot, things
+            self.tread.first = self._first
             self._reach = 0.75 + np.array([max(np.linalg.norm(m.geom_pos[g]) + m.geom_rbound[g] for g in np.flatnonzero(m.geom_bodyid == b)) for b in things])
             self._next, self._asleep = mujoco.MjData(m), None                                                      # the state after the step, to look at
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
@@ -415,8 +425,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             if not e.ncon:
                 return 0.0
             g = e.contact.geom
-            hard = (np.maximum(g[:, 0], g[:, 1]) >= self._first) & ~np.isin(g, self.tread.g).any(1)
-            return max(0.0, -float(np.where(hard, e.contact.dist, 0.0).min()))
+            return max(0.0, -float(np.where(np.maximum(g[:, 0], g[:, 1]) >= self._first, e.contact.dist, 0.0).min()))
 
         def step(self, n=1):
             m, d, h = self.m, self.d, self.m.opt.timestep

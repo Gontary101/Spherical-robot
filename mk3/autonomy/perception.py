@@ -354,6 +354,7 @@ class FineMap:
                 h[a[~ok], b[~ok]] = z0
         out = np.empty_like(h)
         fast.kuwahara(h, out, 4)
+        self.sure = ~far                                            # measured, not filled in
         self.out = self.shown = (out, self.lo[0] * c, self.lo[1] * c)
 
     def hide(self, coarse, tall, edge, xy, line=None):
@@ -382,6 +383,23 @@ class FineMap:
             p = fast.hold(p, m, (xy[1] - y0) / self.CELL - 0.5, (xy[0] - x0) / self.CELL - 0.5)
         p = fast.gentle(p, way, self.GENTLE * self.CELL)
         self.shown = (p, x0, y0)
+
+    def guessed(self, x, y, c, s, v, w, half=0.16, reach=1.4):
+        """Metres the tyres can roll on this way (v, w: speed and turn rate) before one of them comes to ground whose height is only filled in
+        over a stretch of 6 cm or more: a step there would not be in what the controller gets. (Where the tyres stand now does not count.)"""
+        d = np.arange(0.06, reach, self.CELL)
+        a = (w / v if abs(v) > 0.05 else 0.0) * d * (1 if v > 0 else -1) + math.atan2(s, c)
+        sg = 1 if v >= 0 else -1
+        X, Y = x + sg * np.cumsum(np.cos(a)) * self.CELL, y + sg * np.cumsum(np.sin(a)) * self.CELL
+        bad = np.zeros(len(d), bool)
+        for q in (-half, half):
+            j, i = ((X - q * np.sin(a) - self.out[1]) / self.CELL).astype(int), ((Y + q * np.cos(a) - self.out[2]) / self.CELL).astype(int)
+            ok = (i >= 0) & (j >= 0) & (i < self.N) & (j < self.N)
+            m = np.zeros(len(d), bool)
+            m[ok] = ~self.sure[i[ok], j[ok]]
+            bad |= m
+        run = bad[:-2] & bad[1:-1] & bad[2:]
+        return float(d[int(np.argmax(run))]) if run.any() else reach
 
     def height(self, xs, ys):
         """Bilinear on continuous ground, nearest cell at edges."""

@@ -49,6 +49,7 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
+        self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
         self.v = self.w = self.v_was = 0.0
@@ -198,6 +199,11 @@ class Autonomy:
         lim = math.sqrt(0.3 ** 2 + 2 * 2.5 * max(d, 0.0)) - 0.3    # 2.5 m/s^2 and 0.12 s until it brakes: 0.67 m from 2 m/s (it needs 0.57)
         if lim < 0.05:
             lim, self.kept = 0.0, self.kept + 1
+        x, y, th = self._x0()[:3]
+        d = self.map.fine.guessed(x, y, math.cos(th), math.sin(th), v, w)
+        slow = math.sqrt(Caps.v_guess ** 2 + 2 * 1.5 * max(d - 0.15, 0.0))
+        self.guessing += slow < min(abs(v), lim)
+        lim = min(lim, slow)
         return float(np.clip(v, -lim, lim))
 
     def _feet(self, v, w):
@@ -511,7 +517,7 @@ class Autonomy:
             self.edge_best, self.edge_t = al, self.t
         ahead = self._next_edge(e, al)
         if al > 0.62 and not on and not ahead:
-            self.edge = None
+            self.edge, self.trail = None, []                         # the slow way over it is no sign of being stuck
             self.local.reset()
             self._say("drive", "over the edge", **info)
             return False

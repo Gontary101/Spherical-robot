@@ -161,14 +161,16 @@ def lanes(coll):
     b = MB(613)                                               # cable bridge: rubber halves with ribs, a yellow lid
     s = S["cable_bridge"]
     x, y0, y1, z = s["pos"][0], Q.PASS["y0"] + 0.004, Q.PASS["y1"] - 0.004, s["pos"][2] + s["size"][2]
+    floor = lambda q: float(tops(S["passage"], (q - S["passage"]["pos"][0]) / S["passage"]["size"][0], 0.0)[2]) + 0.0004        # noqa: E731  lies on the crowns of the stones
     n = 4
     for i in range(n):
         a, c = y0 + (y1 - y0) * i / n + 0.002, y0 + (y1 - y0) * (i + 1) / n - 0.002
-        b.abox(x - 0.15, x + 0.15, a, c, z - 0.045, z - 0.0005, "rubber_cover", r=0.003, tint=0.0)
+        b.abox(x - 0.15, x + 0.15, a, c, floor(x - 0.15), z - 0.0005, "rubber_cover", r=0.003, tint=0.0)
         b.abox(x - 0.115, x + 0.115, a + 0.01, c - 0.01, z - 0.004, z, "cover_yellow", r=0.0012)
         for q in ("cable_bridge_w", "cable_bridge_e"):
             P = tops(S[q], np.array([[-1, 1], [-1, 1]]), np.array([[a, a], [c, c]]) * 0)
             P[0, :, 1], P[1, :, 1] = a, c
+            P[..., 2] = np.maximum(P[..., 2], floor(P[..., 0].min()))
             b.sheet(P, "rubber_cover")
             sg = -1 if q.endswith("w") else 1
             for j in range(5):                                # ribs against slipping, 1.5 mm

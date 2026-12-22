@@ -9,7 +9,7 @@ an area without a note was interrupted before it could write one. The code on th
 ## State
 | area | state |
 |---|---|
-| wheel | Tyre law 2 (crown + side pads with a closed solid rib + shell), calculated, not yet pressed: 172 N at 2.3 mm on flat ground, 3.3 mm on an edge, 540 N at 5.45 mm on an edge. calc_wheel: 110 checks pass, one of them compares sim/model.py with the solids. Edge limits 600 N repeated, 820 N once; drop 0.29 m empty, 0.25 m with 4 kg. OPEN: at least 1 mm between shell and equipment in that drop (now 0.2), flat limits 838 / 1148 N on the new law, new pressed-in shape for the film |
+| wheel | Tyre law 2 (crown + side pads with a closed solid rib + shell), calculated, not yet pressed: 172 N at 2.3 mm on flat ground, 3.3 mm on an edge, 540 N at 5.45 mm on an edge. calc_wheel: 110 checks pass, one of them compares sim/model.py with the solids. Edge limits 600 N repeated, 820 N once; drop 0.29 m empty, 0.25 m with 4 kg. Flat limits 1,440 N repeated, 2,180 N once. OPEN: in a TILTED drop (more than about 20 deg, from a few centimetres) the tread edge hits the side plate, never checked before; it becomes a designed rubber stop, plate and snout flange (about 300 MPa without it, yield 276) are being calculated. Until then the drop height of 0.29 m is NOT proven for tilted landings. Then: new pressed-in shape for the film |
 | arms | all calculations passed; two accepted exceptions (one clutch alone 1.23, bearing 61902 in LC7 1.47) |
 | body | stress and assembly passed; calc_plate.py: the folded arm touches the plate with a bearing at the pass mark, a rest at the tip is being added |
 | whole robot | 1,007 parts, 34.83 kg, 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |
@@ -25,7 +25,7 @@ an area without a note was interrupted before it could write one. The code on th
 
 ## Rules that hold
 - Physically possible only: no part may pass through another, in the robot, the world and the film. Every number in the texts is measured, also the bad ones.
-- Edge loads on a main wheel: 600 N in every climb, 820 N once (tyre law 2); flat 1148 N, repeated 838 N. Tip: 383 N per wheel, 515 N together, 80 N sideways. Body and arms never touch.
+- Edge loads on a main wheel: 600 N in every climb, 820 N once (tyre law 2); flat 2,180 N once, 1,440 N repeated. Tip: 383 N per wheel, 515 N together, 80 N sideways. Body and arms never touch.
 - Never "100 times better" as a blanket claim: docs/13 gives the real ratio of every front, also where Mk3 is worse (top speed).
 
 ## Rented machines (Google Colab, the owner's units)

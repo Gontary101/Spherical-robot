@@ -63,9 +63,6 @@ def _pass_wall(m):
 
 MATS["pass_wall"] = _pass_wall
 plain("gas_yellow", (0.52, 0.36, 0.045), 0.5, noise=0.2, scale=22, wear=(0.20, 0.10, 0.05))
-plain("bill", (0.62, 0.59, 0.50), 0.88, noise=0.16, scale=7, tintk=0.10, wear=(0.42, 0.38, 0.30))
-plain("bill_red", (0.40, 0.075, 0.045), 0.85, noise=0.2, scale=9, wear=(0.55, 0.48, 0.40))
-plain("bill_blue", (0.075, 0.13, 0.20), 0.85, noise=0.2, scale=9, wear=(0.50, 0.48, 0.42))
 bl.glow("bulkhead", (1.0, 0.72, 0.42), 55.0)
 
 # ------------------------------------------------------------------ fronts (a from the left, z over the ground of the house)
@@ -111,9 +108,9 @@ def garden_wall(coll, name, x0, x1, y0, y1, h, seed):
     e = 0.004
     along = y1 - y0 > x1 - x0
 
-    def low(a, d):                                            # just over the ground at the face d
+    def low(a, d):                                            # founded under the ground at the face d
         x, y = (max(d, x1), a) if along else (a, d)
-        return float(max(Q.park_z(x, y), Q.park_z(x, y + 0.1), Q.park_z(x, y - 0.1))) + 0.006 if along or d > (y0 + y1) / 2 else Q.Z_YARD + 0.003
+        return float(max(Q.park_z(x, y), Q.park_z(x, y + 0.1), Q.park_z(x, y - 0.1))) - 0.06 if along or d > (y0 + y1) / 2 else Q.Z_YARD - 0.06
     a0, a1 = (y0, y1) if along else (x0, x1)
     k = max(1, int(round((a1 - a0) / 3.1)))
     P = np.linspace(a0 + e, a1 - e, k + 1)
@@ -202,11 +199,11 @@ def cheese(coll, o, z):
     F = Face(b, (o[0], o[1], 0.0), (0, -1.0, 0))
     a0, a1 = 2.02, 4.62
     F.box(a0, a1, z + 0.62, z + 0.65, -0.64, -0.13, "door_wood", r=0.004)
-    F.box(a0, a1, z + 0.90, z + 0.925, -0.98, -0.68, "door_wood", r=0.004)
+    F.box(a0, a1, z + 0.90, z + 0.925, -0.94, -0.64, "door_wood", r=0.004)
     for a in (a0 + 0.12, (a0 + a1) / 2, a1 - 0.12):
         F.box(a - 0.025, a + 0.025, z + 0.012, z + 0.615, -0.60, -0.55, "door_wood", r=0.003)
-        F.box(a - 0.025, a + 0.025, z + 0.012, z + 0.895, -0.94, -0.89, "door_wood", r=0.003)
-    for zz, d in ((0.652, -0.385), (0.927, -0.83)):
+        F.box(a - 0.025, a + 0.025, z + 0.012, z + 0.895, -0.90, -0.85, "door_wood", r=0.003)
+    for zz, d in ((0.652, -0.385), (0.927, -0.79)):
         a = a0 + 0.06
         while a < a1 - 0.36:
             R = float(r.uniform(0.09, 0.165 if d > -0.5 else 0.135))
@@ -305,33 +302,96 @@ plain("soot_letters", (0.10, 0.075, 0.055), 0.85, noise=0.3, scale=14, wear=(0.3
 
 
 # ------------------------------------------------------------------ the passage
+def _tear(r, p, q, k=9):
+    """Torn edge from p to q: broken line, finer and finer."""
+    P = np.array([p, q], float)
+    amp = 0.13 * np.linalg.norm(P[1] - P[0])
+    for _ in range(4):
+        m = (P[:-1] + P[1:]) / 2 + r.normal(0, amp / 2, (len(P) - 1, 2))
+        P = np.insert(P, np.arange(1, len(P)), m, 0)
+        amp *= 0.55
+    return P
+
+
 def bills(F, r, a0, a1):
     """Posters pasted over each other, corners torn off; flat on the wall. All of it is invented."""
     T_ = (("FLOHMARKT", "Sonntag 10 bis 16 Uhr", "am alten Speicher"), ("HERBSTFEST", "Musik und Tanz", "Freitag ab 19 Uhr"), ("WOCHENMARKT", "jeden Mittwoch", "in der Marktgasse"), ("LESUNG", "Geschichten vom Fluss", "Eintritt frei"))
     a, i = a0, int(r.integers(0, 4))
     while a < a1 - 0.4:
-        w = float(r.choice([0.42, 0.594]))
+        w = 0.42 if r.random() < 0.7 else 0.594
         h = w * 1.414
-        z = float(r.uniform(1.05, 1.32))
-        k = 14
-        t = np.linspace(0, 1, k)
-        P = [(x, 0.0) for x in t] + [(1.0, x) for x in t[1:]] + [(1 - x, 1.0) for x in t[1:]] + [(0.0, 1 - x) for x in t[1:-1]]
-        P = np.array(P)
-        c = np.array([(0, 0), (1, 0), (1, 1), (0, 1)])[int(r.integers(0, 4))]              # the torn corner
-        d = np.abs(P - c).sum(1)
-        cut = float(r.uniform(0.10, 0.38))
-        P += np.where(d < cut, cut - d, 0.0)[:, None] * np.sign(0.5 - c) * 0.5 + np.where(d < cut, r.normal(0, 0.012, len(P)), 0.0)[:, None]
+        z = float(r.uniform(1.10, 1.26)) + (0.12 if w < 0.5 else 0.0)
         s = float(r.normal(0, 0.012))
-        V = np.array([F.P(a + w * 0.5 + (x - 0.5) * w - (y - 0.5) * h * s, z + y * h + (x - 0.5) * w * s, 0.0010) for x, y in np.vstack([[(0.5, 0.5)], P])])
-        m = len(P)
-        j = np.arange(m)
-        mat = str(r.choice(["bill", "bill_red", "bill_blue", "bill"]))
-        F.b.raw(V, np.stack([np.zeros(m, int), 1 + j, 1 + (j + 1) % m], 1), mat, np.vstack([[(0.5, 0.5)], P]), np.tile(F.n, (len(V), 1)), float(r.normal(0, 1)))
-        ink = "soot_letters" if mat == "bill" else "paper"
-        for q, y, sz in zip(T_[i % 4], (0.60, 0.44, 0.35), (0.155, 0.062, 0.062)):
-            T.letters(F, q, a + w / 2, z + h * y, w * sz * (9.0 / max(9, len(q)) if sz > 0.1 else 1.0), 0.0012, ink, 0.0003, "Poppins-SemiBold.ttf" if sz > 0.1 else "Poppins-Medium.ttf")
-        a += w + float(r.uniform(-0.02, 0.35))
+
+        def place(P, d):
+            return np.array([F.P(a + w * 0.5 + (x - 0.5) * w - (y - 0.5) * h * s, z + y * h + (x - 0.5) * w * s, d) for x, y in P])
+
+        C = [np.array(c, float) for c in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        torn = {int(k): (float(r.uniform(0.08, 0.42)), float(r.uniform(0.05, 0.24))) for k in r.permutation(4)[:int(r.integers(0, 3))]}
+        out = {}
+        for grow in (1.0, 0.86):                              # print, and the white of the paper along the tear
+            P = []
+            for k in range(4):
+                c, e0, e1 = C[k], C[k - 1] - C[k], C[(k + 1) % 4] - C[k]
+                if k in torn:
+                    u, v = torn[k] if k % 2 else torn[k][::-1]
+                    P += list(np.clip(_tear(np.random.default_rng(i * 7 + k), c + e0 * u * grow, c + e1 * v * grow), 0, 1))
+                else:
+                    P.append(c)
+                P += [c + e1 * t for t in (0.45, 0.5, 0.55)]
+            out[grow] = np.vstack([[(0.5, 0.5)], np.array(P)])
+        kind = i % 4
+        for grow, m, d in ((0.86, "paper_torn", 0.0007), (1.0, f"bill{kind}", 0.0011)):
+            U = out[grow]
+            k = len(U) - 1
+            j = np.arange(k)
+            F.b.raw(place(U, d), np.stack([np.zeros(k, int), 1 + j, 1 + (j + 1) % k], 1), m, U, np.tile(F.n, (len(U), 1)), float(r.normal(0, 1)), uvoff=False)
+        for q, y, sz in zip(T_[kind], (0.335, 0.235, 0.165), (0.115, 0.050, 0.050)):
+            T.letters(F, q, a + w / 2, z + h * y, w * sz * (9.0 / max(9, len(q)) if sz > 0.1 else 1.0), 0.0014, "print_ink", 0.0002, "Poppins-SemiBold.ttf" if sz > 0.1 else "Poppins-Medium.ttf")
+        a += w + float(r.uniform(-0.05, 0.30))
         i += 1
+
+
+def _bill(kind):
+    """Print of a poster: paper gone yellow, one simple picture in the upper half, colours bleached, wrinkles from the paste."""
+    paper = ((0.60, 0.56, 0.45), (0.58, 0.52, 0.40), (0.62, 0.60, 0.52), (0.55, 0.52, 0.45))[kind]
+    inks = (((0.40, 0.13, 0.06), (0.52, 0.36, 0.10)), ((0.46, 0.20, 0.05), (0.16, 0.10, 0.07)), ((0.15, 0.24, 0.12), (0.50, 0.38, 0.12)), ((0.09, 0.16, 0.22), (0.42, 0.42, 0.36)))[kind]
+
+    def build(m):
+        n = Nodes(m)
+        q = n.new("ShaderNodeSeparateXYZ", {0: n.uv(1.0)})
+        x, y = q.outputs[0], n.math("MULTIPLY", q.outputs[1], 1.414)
+
+        def disc(cx, cy, rad):
+            d = n.math("SQRT", n.math("ADD", n.math("POWER", n.math("SUBTRACT", x, cx), 2.0), n.math("POWER", n.math("SUBTRACT", y, cy), 2.0)))
+            return n.ramp(d, rad, rad - 0.006)
+
+        def above(v, h):
+            return n.ramp(v, h, h + 0.005)
+        field = n.math("MULTIPLY", n.math("MULTIPLY", above(y, 0.64), above(n.math("SUBTRACT", 1.36, y), 0.0)), n.math("MULTIPLY", above(x, 0.06), above(n.math("SUBTRACT", 0.94, x), 0.0)))
+        if kind == 0:                                         # rows of roofs
+            a, c = field, n.math("MULTIPLY", field, above(n.math("SUBTRACT", n.math("ADD", 0.78, n.math("PINGPONG", n.math("MULTIPLY", x, 1.0), 0.147)), y), 0.0))
+        elif kind == 1:                                       # low sun over a hill
+            a, c = disc(0.52, 1.00, 0.26), n.math("MULTIPLY", field, above(n.math("SUBTRACT", n.math("ADD", 0.80, n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", x, 4.6)), 0.09)), y), 0.0))
+        elif kind == 2:                                       # stripes of a stall roof
+            a, c = n.math("MULTIPLY", field, n.math("GREATER_THAN", n.math("FRACT", n.math("MULTIPLY", x, 5.68)), 0.5)), n.math("MULTIPLY", field, n.math("LESS_THAN", y, 0.72))
+        else:                                                 # moon and water
+            a, c = field, n.math("MULTIPLY", field, n.math("MAXIMUM", disc(0.66, 1.12, 0.11), n.math("MULTIPLY", n.math("LESS_THAN", y, 0.86), n.math("GREATER_THAN", n.math("FRACT", n.math("MULTIPLY", y, 26.0)), 0.62))))
+        old = n.noise(5.0, detail=6, rough=0.65)
+        col = n.mix(n.mix(paper, inks[0], a), inks[1], c)
+        col = n.mix(col, paper, n.ramp(old, 0.35, 0.75, 0.10, 0.45))
+        fold = n.noise(26.0, detail=4, rough=0.6)
+        ridge = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(7.5, detail=3), 0.5)), 0.0, 0.014, 1.0, 0.0)        # creases where the paper came off the paste
+        col = n.mix(col, (0.50, 0.47, 0.40, 1.0), n.math("MULTIPLY", ridge, 0.45))
+        col = n.mix(col, (0.22, 0.19, 0.14, 1.0), n.math("MULTIPLY", n.ramp(n.noise(2.2, detail=7, rough=0.7), 0.50, 0.75), 0.45))        # water marks
+        n.bsdf(col, 0.82, normal=n.bump(n.math("ADD", n.math("MULTIPLY", ridge, 0.8), n.math("MULTIPLY", fold, 0.5)), 0.0015, 0.8))
+    return build
+
+
+for _k in range(4):
+    MATS[f"bill{_k}"] = _bill(_k)
+plain("paper_torn", (0.60, 0.57, 0.50), 0.9, noise=0.1, scale=20)
+plain("print_ink", (0.075, 0.065, 0.060), 0.8, noise=0.15, scale=20, wear=(0.42, 0.39, 0.32))
 
 
 def passage(coll):
@@ -379,6 +439,8 @@ def passage(coll):
         b.quad([G.P(0, z, 0), G.P(w, z_pass(x + w) + 0.004, 0), G.P(w, z, 0), G.P(0, z, 0)], "pass_wall", [(0, z), (w, z_pass(x + w)), (w, z), (0, z)], uvoff=False)
     z = z_pass(xm) + 0.004
     b.quad([(xm, yi, z), (xm, yn - a0 + e, z), (xm, yn - a0 + e, top), (xm, yi, top)][::-1], "pass_wall")
+    for q in ([(xm, yn + 0.012), (xb, yn + 0.012)], [(xb, ys - 0.012), (xa, ys - 0.012)]):                      # no light from outside under the walls' feet
+        b.quad([(q[0][0], q[0][1], -0.20), (q[1][0], q[1][1], -0.20), (q[1][0], q[1][1], 0.10), (q[0][0], q[0][1], 0.10)], "soot_ceiling")
     zd = z_pass(24.0) + 0.02
     S.wall(0, ws, -0.05, top, [(d1, d1 + d2, zd, zd + d3)], "pass_wall", drips=drips(ws))
     S.reveal(d1, d1 + d2, zd, zd + d3, 0.09, "steel_paint")

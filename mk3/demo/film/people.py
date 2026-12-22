@@ -113,7 +113,7 @@ def materials(name, mats):
             L.new(math_("SUBTRACT", 0.5, math_("MULTIPLY", dull, 0.45)), b.inputs["Specular IOR Level"])
             sss = math_("MULTIPLY", math_("SUBTRACT", 1.0, eye.outputs["Fac"]), 0.30)
         else:
-            L.new(c.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.42; b.inputs["Anisotropic"].default_value = 0.6
+            L.new(c.outputs[0], b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.85; b.inputs["Specular IOR Level"].default_value = 0.10      # flat cards of hair under the strands: they must not shine as one sheet
             a = N.new("ShaderNodeMapRange"); a.inputs["From Min"].default_value = .12; a.inputs["From Max"].default_value = .75
             L.new(c.outputs[1], a.inputs[0]); L.new(a.outputs[0], b.inputs["Alpha"]); sss = None
         if sss is not None:

@@ -24,14 +24,18 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..")]
 import fcl  # noqa: E402
 import layout as L  # noqa: E402
 
-EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree"), ("church", "earth"), ("far", "earth")]
+EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree"), ("church", "earth"), ("far", "earth"),
+            # the quarter: posts, walls and bridge heads founded in the soil, water against its banks, a wall foot in the pavement
+            ("fence", "park_ground"), ("fence", "yard_ground"), ("fence", "yard_bed"), ("garden_wall", "park_ground"), ("garden_wall", "earth"), ("gate_wall", "park_ground"), ("gate_wall", "yard_ground"),
+            ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
 GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls.
-ROOMS = ("lobby_shell", "main_building", "house")          # hollow: things may stand in them
+ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
 # (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)
-GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
+GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall",
+              "garden_wall", "gate_wall", "passage_inside", "zebra", "fence", "brook", "bridge", "culvert")
 
 
 def match(n, p):

@@ -35,13 +35,14 @@ PEN = (3.0, 6.0)                               # mm a tyre may be deeper than it
 PEN_TIP, PEN_BODY = 0.15, 0.0                  # mm: a tip wheel deeper than a real one is compressed by its force and its landing (above 0
                                                # only if half the time step does not make it more); the body with its arms
 FALL = 0.29                                    # m the lowest point falls: what the wheels are made for (cad/calc_wheel.py)
-EDGE = 540.0                                   # N of a main wheel on an edge, 20,000 times (700 N: about 90 times, 820 N: once)
-LOADS = (1148.0, 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
+EDGE, FLAT = (600.0, 820.0), (1440.0, 2180.0)  # N of a main wheel on an edge and upright on flat ground: 20,000 times, once
+TILT = 15.0                                    # deg: leaning more than this a wheel stands on the edge of its tread
+LOADS = (FLAT[0], 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
@@ -88,6 +89,52 @@ class Log:
             y += a * (x - y)
             top = max(top, y)
         return round(top)
+
+    def wheel(self):
+        return wheel(self.a[:, C["eL"]:C["gR"] + 1], self["v"], self["lean"])
+
+
+def wheel(x, v, lean):
+    """Main wheels, each value as (contact force, the same below 15 Hz): largest load on an edge and on flat ground (N), how often above the
+    limit for 20,000 times on km of way; and the largest load of one wheel while the robot leans more than TILT, with the lean (deg).
+    x: rows of wheels()[1:], v: m/s, lean: rad."""
+    x, a, y, lp = np.maximum(x, 0.0), 1 - math.exp(-2 * math.pi * 15 * DT), np.zeros(4), []
+    for f in x:
+        y = y + a * (f - y)
+        lp.append(y)
+    lp = np.array(lp)
+
+    def often(f, lim):
+        n, on = 0, False
+        for q in f:
+            n, on = n + (q > lim and not on), q > (0.8 if on else 1.0) * lim
+        return n
+    o = {}
+    for name, i, lim in (("edge", 0, EDGE[0]), ("flat", 2, FLAT[0])):
+        o[name] = [round(float(z[:, i:i + 2].max())) for z in (x, lp)]
+        o[name + "_n"] = [sum(often(z[:, i + k], lim) for k in (0, 1)) for z in (x, lp)]
+    lean = np.degrees(np.abs(lean))
+    t = [np.where(lean > TILT, (z[:, :2] + z[:, 2:]).max(1), 0.0) for z in (x, lp)]
+    k = int(np.argmax(t[0]))
+    return dict(o, km=round(float(np.abs(v).sum()) * DT / 1e3, 5), tilt=[round(float(t[0][k])), round(float(t[1].max())), round(float(lean[k]), 1) if t[0][k] else 0.0])
+
+
+def worst(W):
+    """Several Log.wheel() in one: largest loads, all exceedances, all of the way."""
+    W = W or [dict(edge=[0, 0], flat=[0, 0], edge_n=[0, 0], flat_n=[0, 0], km=0.0, tilt=[0, 0, 0.0])]
+    o = {k: [f(w[k][i] for w in W) for i in (0, 1)] for k, f in (("edge", max), ("flat", max), ("edge_n", sum), ("flat_n", sum))}
+    return dict(o, km=round(sum(w["km"] for w in W), 5), tilt=max((w["tilt"] for w in W)))
+
+
+def wheels(r):
+    """N now: the larger edge load of the two main wheels, then left and right on an edge, left and right on flat ground (or behind an edge)."""
+    e, f, g = r.edge_loads(), np.zeros(6), np.zeros(2)
+    for i in range(r.d.ncon):
+        for k, w in enumerate(("wheelL", "wheelR")):
+            if r.gid[w] in r.d.contact.geom[i] and r.tread.kind[i] >= 0:
+                M.mujoco.mj_contactForce(r.m, r.d, i, f)
+                g[k] += f[0]
+    return max(e), *e, *np.maximum(g - e, 0.0)
 
 
 replay = []                                    # [t]: run() repeats a run to 60 ms before t, goes on from there with half the time step
@@ -150,7 +197,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
                 r.step()
                 touch.append(r.tip_sink())
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], max(r.edge_loads())])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], *wheels(r), q["lean"]])
             if replay and q["t"] > replay[0] + 0.03:
                 raise Replayed(max(x[C["tn"]] for x in rows[start:]))
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
@@ -160,10 +207,10 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
 
 def row(part, name, ok, value, L, limit="", drop=False, **num):
     """One line of the table. drop: a fall, in which the body may touch the ground."""
-    (d, rest), tip, F = L.depth(), L.tip(), L.loads()
+    (d, rest), tip, F, wh = L.depth(), L.tip(), L.loads(), L.wheel()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
     return dict(part=part, name=name, tyre=M.tread_name(), ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
-                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and L.edge() <= EDGE, tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), wheel=wh, half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and wh["edge"][0] <= EDGE[0] and wh["flat"][0] <= FLAT[0], tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
@@ -478,7 +525,7 @@ def one(j):
                 replay.clear()
             r["pen_ok"] = r["pen_ok"] and r["half"] is not None and r["half"] <= r["tip"][3]
     except Exception as e:                                     # one crash must not hide the other rows
-        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, tip_t=0, loads=[0, 0, 0, 0], edge=0, half=None, load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, tip_t=0, loads=[0, 0, 0, 0], edge=0, wheel=worst([]), half=None, load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
     show(r)
     return r
 
@@ -499,7 +546,7 @@ def case(folder, j):
 
 
 def show(r):
-    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N; as a landing +{r['tip'][3]}{'' if r['half'] is None else ', half the time step +%s' % r['half']}), landed at {r['tip'][4]} m/s  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}, {r['edge']} N on an edge  "
+    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N; as a landing +{r['tip'][3]}{'' if r['half'] is None else ', half the time step +%s' % r['half']}), landed at {r['tip'][4]} m/s  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}, edge {r['wheel']['edge'][0]} flat {r['wheel']['flat'][0]} N{'' if not r['wheel']['tilt'][0] else ', %d N leaning %.0f°' % (r['wheel']['tilt'][0], r['wheel']['tilt'][2])}  "
           f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
 
 
@@ -527,7 +574,7 @@ def together(rows):
         say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
         out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
-                      pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], edge=max(r["edge"] for r in R), half=max((r["half"] for r in R if r["half"] is not None), default=None), load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
+                      pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], edge=max(r["edge"] for r in R), wheel=worst([r["wheel"] for r in R]), half=max((r["half"] for r in R if r["half"] is not None), default=None), load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
                       tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
     return out
 
