@@ -38,7 +38,7 @@ class Caps:
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(13))      # steepest slope across the heading: 12 deg, and 1 for the error of the map (16 stands, 20 tips over)
-    long = math.tan(math.radians(15))       # steepest slope longer than a metre: 14 deg, on which a fall is caught within 3 m, and 1 for the map
+    long = math.tan(math.radians(13))       # steepest slope longer than a metre: 12 deg, on which a fall is still caught, and 1 for the error of the map
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance

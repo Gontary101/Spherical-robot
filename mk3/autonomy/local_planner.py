@@ -42,7 +42,7 @@ class View:
         e = edge > 0
         self.D = _dist(tall)
         self.Dw = _dist(tall | e) if e.any() else self.D             # edges are walls until the planner crosses one on purpose (stack._cross)
-        self.Dl = _dist(terrain.low[si, sj])
+        self.Dl = _dist(terrain.low[si, sj]) - self.BEYOND
         self.edges = bool(e.any())
         if self.edges:
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
@@ -76,6 +76,9 @@ class View:
                 p, q, D = v - i, u - j, self.Dl
                 d = np.minimum(d, (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1]))
         return d
+
+    BEYOND = 0.034                          # m by which the map shows a rim too far out: a cell with one return from the ground counts as ground to its far end
+                                            # (tools/rimbias.py: median; 95 % below 0.056, most 0.061)
 
     def rim(self, x, y):
         """Distance of points to the nearest drop or lower ground behind an edge, and the unit vector in which it grows."""

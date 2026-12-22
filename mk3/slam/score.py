@@ -201,5 +201,31 @@ def reloc(folder, files):
               f"(its best guess was right in {int((~sure & right).sum())}); off {100 * np.median(off[m]) if m.any() else 0:.0f} cm median, {100 * off[m].max() if m.any() else 0:.0f} cm at most")
 
 
+def decoys(folder, files):
+    """The hard case for false loops: every piece of a drive (keyframes from odom.py kf=...) is looked for everywhere, but ONLY on pieces that truly lie more than 20 m away. The right place is not among
+    them, so every loop taken is a false one. `agree`: two of them that tell the same story, which is what slam.py demands."""
+    import loops as L
+    import slam
+    f = truth(folder)
+    for n in files:
+        z = np.load(n)
+        m, x, T, t = np.r_[0, np.cumsum(z["kf_n"])], z["kf_x"], z["T"][z["kf"]], z["t"][z["kf"]]
+        way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
+        P, G = L.pieces(T, [x[a:b] for a, b in zip(m, m[1:])], way, step=10.0), f(t)
+        g, taken, best = slam.Graph(), [], []
+        g.odo, tries = T, 0
+        for q in P:
+            old = [p for p in P if np.linalg.norm(G[p.key][:3, 3] - G[q.key][:3, 3]) > 20 and abs(p.at - q.at) > slam.OLD]
+            a = slam.look(q, old, lambda p: L.flat(T[p.key]), lambda p: None) if old else None
+            q.rot = {}
+            tries += bool(old)
+            if a is not None:
+                best.append((a["s"], a["share"], a["against"], a["lead"]))
+                taken += [a] if a["ok"] else []
+        c = sum(slam.same_story(a, b, g) for i, a in enumerate(taken) for b in taken[:i])
+        k = np.array(sorted(best, key=lambda b: -b[0] * b[1])[:3]).round(2).tolist()
+        print(f"{os.path.basename(n):30s} {tries} pieces looked for where they are not: passed the single test {len(taken)}, pairs that agree {c}; nearest to passing (score, share, against, lead) {k}")
+
+
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys)[sys.argv[1]](sys.argv[2], sys.argv[3:])

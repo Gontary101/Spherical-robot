@@ -14,7 +14,6 @@ import math
 import os
 import sys
 
-import cv2
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,8 +68,11 @@ def rate(k, n):
     return f"{100 * p:.0f} % ({100 * max(0, m - d):.0f}-{100 * min(1, m + d):.0f}, n {n})"
 
 
-def square(im):
-    return im[:im.shape[1]]                                 # of an upright picture only the upper square goes through the network
+def square(path):
+    """A stored depth or number picture; of an upright one only the upper square goes through the network."""
+    import cv2                                              # only here: counting and tests run without it
+    im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+    return im[:im.shape[1]]
 
 
 MOVES = ("chair", "armchair", "bike", "car", "ball", "crate", "carton", "cone", "parcel", "wetsign", "board", "prop_coat", "prop_scarf", "parasol", "table", "coffeetable", "door", "leaf")
@@ -99,7 +101,7 @@ class Look:
         self.p, self.use_map = p, True
         r = np.random.default_rng([int(p["id"][2:]), 77])
         e = np.radians(r.normal(0, [.3, .2, .3])) * cal
-        zt = square(cv2.imread(f"{d}/{p['id']}_z.png", cv2.IMREAD_UNCHANGED)).astype(np.float32) / 1000
+        zt = square(f"{d}/{p['id']}_z.png").astype(np.float32) / 1000
         self.zt = np.where(zt > 0, zt, 60.0)
         self.depth = fuse.sim_depth(self.zt, int(p["id"][2:]))
         c, s = math.cos(p["yaw"]), math.sin(p["yaw"])
@@ -120,7 +122,7 @@ class Look:
         self.pitch = p["pitch"] + e[2] * .7
         self.odo = r.normal(0, [.01, .01, math.radians(.2)]) * cal
         self.off = r.normal(0, [.03, .03, math.radians(.3)]) * cal
-        self.N = square(cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED))[::2, ::2]
+        self.N = square(f"{d}/{p['id']}_i.png")[::2, ::2]
 
     def known(self, P, tol):
         """Is there a fixed surface of the map where these points were measured? The robot believes itself 3 cm and 0.3 deg off (one sigma)."""

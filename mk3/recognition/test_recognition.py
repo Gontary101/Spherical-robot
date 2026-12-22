@@ -93,6 +93,45 @@ def test_nothing():
     assert q["how"] == "picture" and q["sd"] > 0.05
 
 
+def test_size():
+    """The same box: a person at 5 m, not at 1.2 m (25 cm high) and not hanging 1.5 m over the ground; a leaf is no ball."""
+    t, R, o = scene(posts=[(5.0, 0.0, 0.16, 1.75)])
+    b = box([(5.0, 0.16, 0), (5.0, -0.16, 0), (5.0, 0, 1.75)], R, o)
+    flat = lambda x, y: np.zeros(np.shape(x))                                       # noqa: E731
+    assert fuse.fits("person", b, 4.6, R, o, flat)[0] and not fuse.fits("person", b, 1.0, R, o, flat)[0]
+    assert fuse.fits("person", (300, 60, 340, 120), 6.0, R, o, flat) == (False, False) or fuse.fits("person", (300, 60, 340, 120), 6.0, R, o, flat)[1]
+    q = fuse.position("ball", (400, 500, 432, 522), None, None, PITCH)
+    assert q["fit"] is False
+    q = fuse.position("ball", ball_box(3.0, 0.2, 0.11, R, o), None, None, PITCH)
+    assert q["fit"] is None and abs(q["xyz"][0] - 3) < 0.4
+
+
+def test_map():
+    """Everything measured in the box is a known post: no person. Somebody 40 cm in front of it: a person."""
+    t, R, o = scene(posts=[(3.0, 0.0, 0.16, 1.75)])
+    b = box([(3.0, 0.16, 0), (3.0, -0.16, 0), (3.0, 0, 1.75)], R, o)
+    post = lambda x: lambda P, tol: np.abs(np.hypot(P[:, 0] - x, P[:, 1]) - 0.16) < tol                # noqa: E731
+    d = fuse.sim_depth(t, 9)
+    assert fuse.position("person", b, d, None, PITCH, known=post(3.0))["fit"] is False
+    assert fuse.position("person", b, d, None, PITCH, known=post(3.6))["fit"] is True
+
+
+def test_memory():
+    from memory import Memory
+    f = lambda c, x, y, fit=True: dict(cls=c, conf=.6, at=(x, y), sd=.05, fit=fit)          # noqa: E731
+    m = Memory()
+    m.look(0, (0, 0), [f("ball", 3, 0), f("suitcase", 5, 1), f("person", 4, -1, False)])
+    assert not m.entered() and len(m.candidates()) == 2                                # once is not enough; what cannot be is left out at once
+    m.look(.1, (0.05, 0), [f("ball", 3.02, 0)])
+    assert not m.entered()                                                            # twice from the same place neither
+    m.look(.4, (0.3, 0), [f("ball", 2.98, .02)])
+    assert [q["cls"] for q in m.entered()] == ["ball"] and abs(m.entered("ball")[0]["xy"][0] - 3) < .03
+    m = Memory()
+    for k in range(5):                                                                # somebody walking stays one person
+        m.look(.3 * k, (.3 * k, 0), [f("person", 4 + .36 * k, 1)])
+    assert len(m.candidates("person")) == 1 and m.entered("person")[0]["n"] == 5
+
+
 def test_classes():
     ids = [k for L in detect.CLASSES.values() for k in L]
     assert len(ids) == len(set(ids)) and detect.OF[0] == "person" and detect.OF[32] == "ball"

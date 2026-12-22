@@ -27,7 +27,7 @@ FRAME = 1.10                             # on the lean under the loads of use: s
 PLAY = 0.05, 0.10                        # mm: disc on its pilot, axial play of the bearings
 TILT = 0.02 / (C.yb[1] - C.yb[0])        # their radial play
 REACH = 3.0                              # mm: distances are looked for up to here
-FREE, METAL = 1.0, 0.5                   # mm; METAL: between side plate and the wheel's metal and shell while the strip carries
+FREE, METAL = 1.0, 0.5                   # mm; METAL: between side plate and the wheel's metal and shell while the strip carries, and to the strip in LC3
 O = np.array([0.0, 60.0, 0.0])           # middle of the snout's seat, inner face of the side plate
 yb, LB = C.yb, C.yb[1] - C.yb[0]
 R_EDGE = 280.0                           # where the wheel's edge meets the rim, on average
@@ -350,16 +350,16 @@ def close(name, q, X, D, best, tag, steps=(1.0,)):
 def spread(f, jobs):
     """f(job) -> {name: (mm, ...)} on all cores; the smallest of each name."""
     global _job
-    _job, best = f, {}
+    _job, best = lambda i: f(jobs[i]), {}                           # forked: the jobs need not be sent
     with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", 0)) or os.cpu_count()) as p:
-        for b in p.imap_unordered(_call, jobs):
+        for b in p.imap_unordered(_call, range(len(jobs))):
             for n, v in b.items():
                 best[n] = min(best.get(n, v), v, key=lambda v: v[0])
     return best
 
 
-def _call(j):
-    return _job(j)
+def _call(i):
+    return _job(i)
 
 
 def room(cases, sol, pitch=180.0, steps=(1.0,), skip=(), above=0.0):
@@ -652,7 +652,9 @@ def main(pl=None, sol=None):
     S_ = sol[1]
     off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
     way = (.34, .67, 1.0)
-    bad += report("use, body at any pitch: the side plate's rim", seam(pl, use))
+    blow = [c for c in use if c.name.startswith("LC3")]
+    bad += report("use, body at any pitch: the side plate's rim", seam(pl, [c for c in use if c not in blow]))
+    bad += report("a blow of 400 N from the side with 268 N of weight (LC3, more than the tyre's friction can give): the side plate's rim", seam(pl, blow), METAL)
     bad += report("use, body at any pitch: all other parts, arms anywhere", room(use, off_rim))
     bad += report("drop, body level, arms stowed", room(level, off_rim, 0.0, way, (ARMS,)))
     bad += report("drop, inside the bowl at any pitch, no help from the rim", room(fall, off_rim, 180.0, way, (ARMS,), above=66.0))

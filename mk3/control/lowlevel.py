@@ -36,6 +36,8 @@ class LowLevel:
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
     ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
     TIP, W_IN, LOST = (0.33, 0.10), 6.0, 1.0
+    NO_TURN = 0.0207                       # rad^2, slope down to the front times slope: from 8 deg straight down, 12 deg at 120 deg from uphill
+    COAST = False
     CATCH = (0.8, 0.45)                    # rad the body and the axle may lean when the arms go down there
 
     def __init__(self, mass=None, up=0.0):
@@ -69,6 +71,9 @@ class LowLevel:
         if self.mode == "drive":
             a, w, lat = self.drive.limits()
             v = min(W.V_TOP, self.ride.limit())
+            down = -self.drive.slope
+            if down * math.hypot(down, self.drive.roll) > self.NO_TURN and abs(self.drive.v) < 0.3 and down > 0:
+                w = 0.0                                        # the front foot carries the brake moment then, and its wheels do not roll sideways
             return -min(v, self.V_BACK), v, min(w, lat / max(abs(self.drive.v), 0.05))
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
@@ -101,7 +106,7 @@ class LowLevel:
         elif request:
             self.want = request
         height = height or FLAT
-        fallen = abs(s["lean"]) > (self.LOST if self.turn_in else 0.6) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        fallen = abs(s["lean"]) > (self.LOST if self.turn_in or not self.caught else 0.6) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
         if self.mode is None:
             self.wbc.reset()
             self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
@@ -237,6 +242,9 @@ class LowLevel:
             self.caught = abs(s["v"]) < RC.V_STEER
             r.yaw, r.w, r.aw, r.hover = None, RC.steer(s, self.dlean, g), 0.0, None
             dr.yaw, dr.w = s["yaw"], 0.0
+            slope = dr.slope = math.atan(g[0] * math.cos(s["yaw"]) + g[1] * math.sin(s["yaw"]))
+            r.coast, r.alpha, r.th, r.tip_alpha, r.lift = r.coast and self.COAST, slope, -0.9 * slope, [slope, slope], [None, None]
+        self.wbc.brake = not self.caught
         return self.wbc.step(s, r, dt)
 
     def _climb(self, s, v_cmd, dt, height):

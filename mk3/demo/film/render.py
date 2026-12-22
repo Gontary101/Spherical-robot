@@ -5,6 +5,7 @@ Resumable render queue on rented graphics cards. Every shot stands alone: any or
     [GPU_SESSION=card2] python3 render.py                              takes one ready shot after the other that no other queue has; start it once for each machine
                         --quality q | --frames a:b:step | --slice 1050 | --scene <path of the world over there> | --world (build it there again)
                         --pack <folder with the packed world, *.tar.*>: sets up a bare machine first (Blender, world); on later calls it finds everything there
+                        --renew: frames made of something that has changed since are rendered again | --keep: they stay (without either the queue leaves such a shot alone)
                         --workers n: several Blenders share the card, one prepares its frame while another renders (needs 10 GB of main memory each)
                         --wait: does not end, but looks every minute whether another shot has become ready | --film: grade, titles, encode when all is here | --stats: what Blender does before the rays
     python3 render.py status [--quality final]                         progress, seconds per frame, who renders, what is not ready and why
@@ -81,6 +82,12 @@ def wanted(s): return set(range(s["n"])[slice(*[int(x) if x else None for x in o
 
 
 def made_of(s): return {k: v for k, v in FS.inputs(s).items() if k != "world"}
+
+
+def changed(qn, s):
+    """What is different now from what the frames of this shot that are here were made of."""
+    f = os.path.join(FS.OUT, "raw", qn, s["id"], "inputs_here.json"); now = made_of(s); old = json.load(open(f)) if os.path.exists(f) else {}
+    return [k for k in now if old and old.get(k) != now[k]] if frames(qn, s["id"]) else []
 
 
 def send(s):
@@ -173,10 +180,8 @@ class Fetch(threading.Thread):
 
 def shot(F, s, qn):
     """One shot, from whatever is here already to its last frame. True: complete."""
-    d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = os.path.join(d, "inputs_here.json"); now = made_of(s); old = json.load(open(f)) if os.path.exists(f) else None; ch = [k for k in now if old and old.get(k) != now[k]]
-    if ch and frames(qn, s["id"]): say(f"{s['id']}: {', '.join(ch)} changed, starts again")
-    fresh = bool(ch) or old is None
-    if ch: shutil.rmtree(d, ignore_errors=True)
+    d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = os.path.join(d, "inputs_here.json"); now = made_of(s); ch = changed(qn, s) if "--keep" not in sys.argv else []; fresh = bool(ch) or not frames(qn, s["id"])
+    if ch: say(f"{s['id']}: {', '.join(ch)} changed, starts again"); shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; scene = furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); want = wanted(s)
     while want - frames(qn, s["id"]):
         if os.path.exists(STOP): return False
@@ -211,16 +216,20 @@ def main():
     if cmd == "status":
         F = FS.film(); worlds = {}
         for s in pick(F):
-            J = [json.load(open(f)) for f in glob.glob(os.path.join(FS.OUT, "raw", qn, s["id"], "f[0-9]*.json"))]; c = claim(qn, s["id"]); by = "" if c else "  now on " + open(os.path.join(FS.OUT, "locks", f"{qn}-{s['id']}")).read(); w = why(F, s, qn)
-            [worlds.setdefault(j.get("world"), set()).add(s["id"]) for j in J if s["scene"] == "campus"]; print(f"  {s['id']:10s} {len(J):4d}/{s['n']:4d}" + (f"  {sum(j['wall'] for j in J) / len(J):6.1f} s per frame" if J else "") + by + (f"  not ready: {w}" if w and len(J) < s["n"] else ""))
+            J = [json.load(open(f)) for f in glob.glob(os.path.join(FS.OUT, "raw", qn, s["id"], "f[0-9]*.json"))]; ch = changed(qn, s); c = claim(qn, s["id"]); by = "" if c else "  now on " + open(os.path.join(FS.OUT, "locks", f"{qn}-{s['id']}")).read(); w = why(F, s, qn)
+            [worlds.setdefault(j.get("world"), set()).add(s["id"]) for j in J if s["scene"] == "campus"]; print(f"  {s['id']:10s} {len(J):4d}/{s['n']:4d}" + (f"  {sum(j['wall'] for j in J) / len(J):6.1f} s per frame" if J else "") + by + (f"  not ready: {w}" if w and len(J) < s["n"] else "") + (f"  since then changed: {', '.join(ch)}" if ch else ""))
         for i, w in F["missing"].items(): print(f"  {i:10s}          not ready: {w}")
         if len(worlds) > 1: print("  CAREFUL, shots from different worlds:", worlds)
         return
     if alive(PID): sys.exit(f"a queue for {CARD} is running already (pid {alive(PID)})")
     open(PID, "w").write(str(os.getpid())); atexit.register(lambda: os.path.exists(PID) and os.remove(PID)); os.path.exists(STOP) and os.remove(STOP); told, given = {}, set()
     while not os.path.exists(STOP):
-        F = FS.film(); rest = [s for s in pick(F) if wanted(s) - frames(qn, s["id"]) and s["id"] not in given]; got = False
+        F = FS.film(); rest = [s for s in pick(F) if s["id"] not in given and (wanted(s) - frames(qn, s["id"]) or changed(qn, s))]; got = False
         for s in rest:
+            ch = changed(qn, s)
+            if ch and "--renew" not in sys.argv and "--keep" not in sys.argv:      # never throws work away by itself
+                say(f"{s['id']}: {len(frames(qn, s['id']))} frames are here, but {', '.join(ch)} changed since. --renew renders it again, --keep takes them as they are"); given.add(s["id"]); got = True; break
+            if ch and "--keep" in sys.argv and not wanted(s) - frames(qn, s["id"]): given.add(s["id"]); got = True; break
             w = why(F, s, qn)
             if w:
                 if told.get(s["id"]) != w: say(f"{s['id']} not ready: {w}"); told[s["id"]] = w

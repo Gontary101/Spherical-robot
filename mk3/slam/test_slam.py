@@ -1,6 +1,8 @@
 """python test_slam.py <folder with scans>      quick checks (about a minute on one core)
 1. the estimator opens no truth: every file opened while it runs is watched    2. same poses in a folder that holds no truth at all
-3. the IMU part of the filter alone follows a known motion"""
+3. the IMU part of the filter alone follows a known motion    4. a late scan leaves the filter in step with time
+5. loops: in a street of equal houses (alike.py) the same place is found again, driven in the opposite direction, and with a copy of that street in the map as well
+   it says that it is not sure. (With ONLY the copy in the map it takes the copy: nothing in the scan speaks against it. Only the odometry can.)"""
 import json
 import os
 import sys
@@ -49,12 +51,52 @@ def test_propagate():
     f = np.array([(R[i] @ L.exp3(w * dt / 2)).T @ a[i] for i in range(n)])
     I = np.column_stack([t[1:], np.tile(w, (n, 1)), f])
     z = np.zeros(3)
-    _, p, v, Q, P, *_ = L.propagate(I, 0.0, np.array([1.0, 0, 0]), np.array([0.0, 1, 0]), np.eye(3), z, z, np.array([0, 0, -L.G]), np.eye(18) * 1e-6, np.array([0.05, 0.004, 3e-4, 5e-5]), z)
+    _, p, v, Q, P, *_ = L.propagate(I, 0.0, np.array([1.0, 0, 0]), np.array([0.0, 1, 0]), np.eye(3), z, z, np.array([0, 0, -L.G]), np.eye(21) * 1e-6, np.array([0.05, 0.004, 3e-4, 5e-5, 0.005]), z)
     e, r = np.linalg.norm(p - [np.cos(2), np.sin(2), 0]), np.linalg.norm(L.log3(Q.T @ R[-1]))
     assert e < 1e-3 and r < 1e-6 and np.linalg.eigvalsh((P + P.T) / 2).min() > 0, (e, r)
     print(f"ok  IMU alone, 2 s on a circle: {1e3 * e:.3f} mm, {np.degrees(r):.1e} deg")
 
 
+def test_late(folder):
+    log = Log(folder)
+    log.files = log.files[:N]
+    t, T, _, _ = odom.lio(log)
+    u, U, _, x = odom.lio(log, skip=0.3)
+    e = np.linalg.norm((np.linalg.inv(T[-1]) @ U[-1])[:3, 3])
+    assert t == u and e < 0.1 and not any(x["lost"]), e
+    print(f"ok  30 % of the scans left out: same stamps, {100 * e:.1f} cm apart after {N} scans")
+
+
+def test_loops(folder):
+    import alike
+    import loops
+    import slam
+    log = Log(folder)
+    eye, r = log.T_bl[:3, 3], np.random.default_rng(1)
+    rays = [(lambda v: v / np.linalg.norm(v, axis=1)[:, None])(log.body(k)[0] - eye) for k in range(0, 50, 5)]
+    B, C = alike.town(1.0, 3)
+
+    def piece(x, y, a, back=0.0):
+        T, X = [], []
+        for s in np.arange(-4, 4, 0.5):
+            G = slam.turn(a)
+            G[:3, 3] = x + s * np.cos(a), y + s * np.sin(a), 0.3145
+            d = rays[len(T) % len(rays)]
+            t = alike.cast(G[:3, :3] @ eye + G[:3, 3], d @ G[:3, :3].T, B, C) + r.normal(0, 0.02, len(d))
+            T.append(G), X.append((d * t[:, None] + eye)[t < 39].astype(np.float32))
+        return loops.Piece(T, X, len(T) // 2, 0.0), T[len(T) // 2]
+    (a, A), (b, B1), (c, C1) = piece(0, -1, np.pi / 2), piece(0.5, 2, -np.pi / 2), piece(alike.APART, 2, np.pi / 2)
+    for p, k in ((a, 0), (b, 1), (c, 2)):
+        p.key = k
+    look = lambda q, *t: slam.look(q, list(t), lambda p: {0: slam.turn(0), 1: slam.turn(0), 2: slam.turn(0) + np.pad([[50.0]], ((0, 3), (3, 0)))}[p.key], lambda p: None)  # noqa: E731
+    one, both = look(b, a), look(b, a, c)
+    e = np.linalg.norm((np.linalg.inv(A) @ B1 @ np.linalg.inv(one["D"]))[:3, 3])
+    assert one["ok"] and e < 0.1 and not both["ok"], (one, both, e)
+    print(f"ok  the same place from the other direction: {100 * e:.1f} cm off; with a copy of the street in the map too: refused (lead {both['lead']:.2f})")
+
+
 if __name__ == "__main__":
     test_propagate()
+    test_late(sys.argv[1])
+    test_loops(sys.argv[1])
     test_blind(sys.argv[1])

@@ -631,6 +631,53 @@
    }
   }
  },
+ "drives, day: single, same threshold, size checked": {
+  "pictures": 65,
+  "classes": {
+   "person": {
+    "hits": 33,
+    "n": 34,
+    "false": 1,
+    "lost_to_size": 0
+   },
+   "ball": {
+    "hits": 29,
+    "n": 33,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "bicycle": {
+    "hits": 15,
+    "n": 17,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "car": {
+    "hits": 10,
+    "n": 19,
+    "false": 2,
+    "lost_to_size": 0
+   },
+   "suitcase": {
+    "hits": 5,
+    "n": 10,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "chair": {
+    "hits": 1,
+    "n": 12,
+    "false": 1,
+    "lost_to_size": 0
+   },
+   "dog": {
+    "hits": 0,
+    "n": 0,
+    "false": 1,
+    "lost_to_size": 0
+   }
+  }
+ },
  "drives, day: single, own threshold, size checked": {
   "pictures": 65,
   "classes": {
@@ -707,15 +754,106 @@
    ]
   },
   "false_entries": {},
-  "double": 0,
+  "double": 1,
+  "pieces": 1,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 15,
-   "4": 1,
-   "2": 3
+  "entered_at_view": {
+   "person": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    3
+   ],
+   "ball": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "suitcase": [
+    2
+   ],
+   "car": [
+    5,
+    3,
+    3
+   ],
+   "bicycle": [
+    2,
+    2,
+    2
+   ]
   }
  },
- "drives, day: size + memory": {
+ "drives, day: same threshold, size + memory": {
+  "drives": 13,
+  "things": {
+   "person": [
+    6,
+    6
+   ],
+   "ball": [
+    6,
+    7
+   ],
+   "bicycle": [
+    3,
+    3
+   ],
+   "car": [
+    3,
+    4
+   ],
+   "suitcase": [
+    1,
+    2
+   ],
+   "chair": [
+    0,
+    2
+   ]
+  },
+  "false_entries": {},
+  "double": 1,
+  "pieces": 1,
+  "people_never_seen": 0,
+  "entered_at_view": {
+   "person": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    3
+   ],
+   "ball": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "suitcase": [
+    2
+   ],
+   "car": [
+    5,
+    3,
+    3
+   ],
+   "bicycle": [
+    2,
+    2,
+    2
+   ]
+  }
+ },
+ "drives, day: own threshold, size + memory": {
   "drives": 13,
   "things": {
    "person": [
@@ -746,13 +884,43 @@
   "false_entries": {
    "ball": 1
   },
-  "double": -2,
+  "double": 1,
+  "pieces": 3,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 15,
-   "4": 2,
-   "3": 1,
-   "2": 3
+  "entered_at_view": {
+   "person": [
+    2,
+    2,
+    2,
+    2,
+    2,
+    3
+   ],
+   "ball": [
+    2,
+    4,
+    2,
+    2,
+    2,
+    2,
+    2
+   ],
+   "suitcase": [
+    2
+   ],
+   "car": [
+    5,
+    3,
+    3
+   ],
+   "chair": [
+    5
+   ],
+   "bicycle": [
+    2,
+    2,
+    2
+   ]
   }
  },
  "drives, dusk: single, picture alone": {
@@ -786,6 +954,53 @@
     "hits": 0,
     "n": 5,
     "false": 1,
+    "lost_to_size": 0
+   },
+   "chair": {
+    "hits": 0,
+    "n": 4,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "dog": {
+    "hits": 0,
+    "n": 0,
+    "false": 1,
+    "lost_to_size": 0
+   }
+  }
+ },
+ "drives, dusk: single, same threshold, size checked": {
+  "pictures": 30,
+  "classes": {
+   "person": {
+    "hits": 9,
+    "n": 12,
+    "false": 1,
+    "lost_to_size": 0
+   },
+   "ball": {
+    "hits": 5,
+    "n": 20,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "bicycle": {
+    "hits": 10,
+    "n": 11,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "car": {
+    "hits": 8,
+    "n": 13,
+    "false": 1,
+    "lost_to_size": 0
+   },
+   "suitcase": {
+    "hits": 0,
+    "n": 5,
+    "false": 0,
     "lost_to_size": 0
    },
    "chair": {
@@ -878,15 +1093,80 @@
    ]
   },
   "false_entries": {},
-  "double": -1,
+  "double": 0,
+  "pieces": 2,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 3,
-   "4": 2,
-   "2": 3
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    5,
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    2,
+    3
+   ]
   }
  },
- "drives, dusk: size + memory": {
+ "drives, dusk: same threshold, size + memory": {
+  "drives": 6,
+  "things": {
+   "person": [
+    2,
+    2
+   ],
+   "ball": [
+    2,
+    4
+   ],
+   "bicycle": [
+    2,
+    2
+   ],
+   "car": [
+    2,
+    3
+   ],
+   "suitcase": [
+    0,
+    1
+   ],
+   "chair": [
+    0,
+    1
+   ]
+  },
+  "false_entries": {},
+  "double": 0,
+  "pieces": 2,
+  "people_never_seen": 0,
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    5,
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    2,
+    3
+   ]
+  }
+ },
+ "drives, dusk: own threshold, size + memory": {
   "drives": 6,
   "things": {
    "person": [
@@ -915,13 +1195,27 @@
    ]
   },
   "false_entries": {},
-  "double": -1,
+  "double": 0,
+  "pieces": 2,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 3,
-   "2": 4,
-   "3": 1,
-   "4": 1
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    3,
+    4,
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    2,
+    3
+   ]
   }
  },
  "drives, night: single, picture alone": {
@@ -955,6 +1249,53 @@
     "hits": 0,
     "n": 5,
     "false": 2,
+    "lost_to_size": 0
+   },
+   "chair": {
+    "hits": 0,
+    "n": 4,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "dog": {
+    "hits": 0,
+    "n": 0,
+    "false": 0,
+    "lost_to_size": 0
+   }
+  }
+ },
+ "drives, night: single, same threshold, size checked": {
+  "pictures": 30,
+  "classes": {
+   "person": {
+    "hits": 11,
+    "n": 12,
+    "false": 8,
+    "lost_to_size": 0
+   },
+   "ball": {
+    "hits": 2,
+    "n": 20,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "bicycle": {
+    "hits": 8,
+    "n": 11,
+    "false": 0,
+    "lost_to_size": 0
+   },
+   "car": {
+    "hits": 1,
+    "n": 13,
+    "false": 7,
+    "lost_to_size": 0
+   },
+   "suitcase": {
+    "hits": 0,
+    "n": 5,
+    "false": 0,
     "lost_to_size": 0
    },
    "chair": {
@@ -1050,14 +1391,77 @@
    "person": 2
   },
   "double": 2,
+  "pieces": 0,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 2,
-   "2": 2,
-   "4": 2
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    5
+   ]
   }
  },
- "drives, night: size + memory": {
+ "drives, night: same threshold, size + memory": {
+  "drives": 6,
+  "things": {
+   "person": [
+    2,
+    2
+   ],
+   "ball": [
+    1,
+    4
+   ],
+   "bicycle": [
+    2,
+    2
+   ],
+   "car": [
+    1,
+    3
+   ],
+   "suitcase": [
+    0,
+    1
+   ],
+   "chair": [
+    0,
+    1
+   ]
+  },
+  "false_entries": {
+   "person": 2
+  },
+  "double": 2,
+  "pieces": 0,
+  "people_never_seen": 0,
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    5
+   ]
+  }
+ },
+ "drives, night: own threshold, size + memory": {
   "drives": 6,
   "things": {
    "person": [
@@ -1088,12 +1492,24 @@
   "false_entries": {
    "person": 4
   },
-  "double": 1,
+  "double": 2,
+  "pieces": 1,
   "people_never_seen": 0,
-  "first_entered": {
-   "1": 2,
-   "2": 2,
-   "4": 2
+  "entered_at_view": {
+   "person": [
+    2,
+    3
+   ],
+   "ball": [
+    5
+   ],
+   "bicycle": [
+    3,
+    2
+   ],
+   "car": [
+    5
+   ]
   }
  }
 }

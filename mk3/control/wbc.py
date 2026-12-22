@@ -312,6 +312,7 @@ class WBC:
         self.ft = 0.0
         self.t_slip, self.wi, self.dw, self.push = [0.0, 0.0], [None, None], [0.0, 0.0], [0.0, 0.0]
         self.held, self.t_air, self.air = [0.0, 0.0], [1.0, 1.0], [False, False]
+        self.brake = False                                     # rolling away: both wheels brake with all they have, whatever the load share is thought to be
         self.roll_acc = 0.0                                    # rad/s^2, set by whoever knows it
         self.hovering = False
         self.vn = [0.0, 0.0]
@@ -324,7 +325,8 @@ class WBC:
         a slipping one: for a while the wheel runs ahead of the ground in the direction in which it pushes, and most of its torque
         reaches the ground (a wheel that hops over a dent does neither). Then friction is what the tyre carried per newton
         of its load. Without a slip the estimate rises quickly while a tyre works near it, slowly otherwise."""
-        nw = max(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0)
+        # (never more than it weighs: asked for more braking than there is friction the plan leans on the ground harder than the robot can)
+        nw = clamp(self.f[0] + self.f[1] + self.f[6] + self.f[7], 20.0, 1e9 if frozen else 1.1 * self.b.M * G)
         # roll balance about the ground: what the lean, the turn and the roll acceleration (gyro) leave to each tyre
         h = R - self.b.zc
         left = 0.5 - h / (2 * HO) * (math.tan(clamp(s["roll"], -1, 1)) + s["v"] * s["w"] / G)
@@ -334,7 +336,8 @@ class WBC:
         self.shift += min(dt / 0.06, 1.0) * (0.45 * d - self.shift)
         left += self.shift
         self.air = [left < 0.02 and not frozen, left > 0.98 and not frozen]
-        left = clamp(left, 0.04, 0.96)
+        lo = 0.3 if self.brake else 0.04
+        left = clamp(left, lo, 1 - lo)
         self.load = (left * nw, (1 - left) * nw)
         slipping, busy, mu0, use = False, 0.0, self.mu, [0.0, 0.0]
         for i, (wi, y) in enumerate(((s["wl"], HW), (s["wr"], -HW))):
@@ -360,7 +363,7 @@ class WBC:
             self.mu = min(0.95, self.mu + (1.5 if abs(vt) < 0.6 else 0.4) * dt)
         elif not slipping:
             self.mu += clamp(self.MU0 - self.mu, -0.5 * dt, 0.10 * dt)
-        if frozen:
+        if frozen or self.brake:
             self.mu = max(mu0, 0.6)
 
     def step(self, s, r, dt):
@@ -393,7 +396,7 @@ class WBC:
                 lift[0] = _q_above(s["qF"], th, r.alpha, r.hover, True)
         else:
             self.hovering = False
-        if not r.climbing:                                     # no push or brake that needs a tip which is not down yet: the body would go over
+        if not r.climbing and not self.brake:                  # no push or brake that needs a tip which is not down yet: the body would go over
             # (the acceleration that balances the body without tips; a small lean is no reason to stop, it is hardly unstable: it hangs)
             lean = math.copysign(max(abs(eth) - 0.12, 0.0), eth)
             ka, a0 = b.mb * (cbz * ca - cbx * sa), at          # moment per m/s^2: the hanging body swings ahead when the robot brakes
@@ -497,7 +500,7 @@ class WBC:
                 if r.climbing:                                 # (faster while the map says it is still high)
                     fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)
                 else:                                          # (or its own posture on the slope it knows)
-                    fall = self.told[k] = min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
+                    fall = self.told[k] = 1.0 if self.brake else min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
                 want = (-fall - v0) / jn if abs(jn) > 0.08 else 0.0
                 self.down[k] = clamp(want, -6.0, 6.0)
                 tt = clamp(p.d_land * (self.down[k] - qd), -40, 40) + grav

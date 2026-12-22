@@ -1,17 +1,118 @@
 # Object recognition
 
 What stands in front of the robot, from the colour picture of the front camera: person, bicycle, car, dog, suitcase, ball, chair (also bench, umbrella, plant).
-Ready-made network, nothing trained. Every number here is measured unless it says "published", "estimate" or "assumed". Raw counts: `results.json`.
+Ready-made network, nothing trained. Every number here is measured unless it says "published", "estimate" or "assumed". Raw counts: `results.json`, `confirm.json`.
 
-@@RESULT@@
+## Result (22 December 2026, network D-FINE-S)
+
+**A person is found by day from the legs alone: 108 of 113, and all 49 but one of whom only the legs up to the hip were visible. A ball lying free is found up to 6 m, half hidden
+hardly ever. Dusk halves the balls, night nearly ends it.** A single picture gives a false alarm in every eighth picture; with true size, the map and a second look none was left in 13 short drives by day.
+
+### Picture alone, by class and distance (test pictures; hits of things present, by day)
+
+| | all | 1-2 m | 2-3.5 m | 3.5-6 m | 6-10 m | dusk (10 lux) | night (2 lux) | real photographs |
+|---|---|---|---|---|---|---|---|---|
+| person | **108 of 113** | 35 / 36 | 31 / 33 | 19 / 21 | 23 / 23 | 45 / 53 | 30 / 53 | 68 / 70 |
+| ball | **42 of 56** | 20 / 22 | 9 / 13 | 10 / 13 | 3 / 8 | 16 / 33 | 9 / 33 | 12 / 12 |
+| bicycle | 32 of 35 | 13 / 14 | 9 / 10 | 4 / 4 | 6 / 7 | 14 / 15 | 8 / 15 | 14 / 14 |
+| car (all under a dust cover) | 17 of 27 | - | 6 / 8 | 7 / 10 | 4 / 9 | 7 / 12 | 4 / 12 | 18 / 18 |
+| suitcase | 13 of 28 | 9 / 11 | 2 / 3 | 2 / 8 | 0 / 6 | 2 / 11 | 1 / 11 | 16 / 17 |
+| chair | 44 of 89 | 3 / 11 | 14 / 19 | 15 / 27 | 12 / 32 | 11 / 40 | 0 / 40 | 8 / 8 |
+| dog | none in the scene | | | | | | | 19 / 19 |
+| pictures | 156 | | | | | 75 | 75 | 72 |
+| false alarms per picture | 0.13 | | | | | 0.23 | 0.37 | 0.10 |
+
+Sun and shade differ little (people 56 of 60 and 52 of 53). Lying free against at least 30 % hidden: ball 41 of 45 and 1 of 11, person 87 of 88 and 21 of 25, chair 27 of 39 and 17 of 50.
+People by how high the picture reaches on the body: to the knee 15 of 15, to the hip 33 of 34, to the chest 26 of 26, with the head 26 of 26 (these four without those who are half hidden).
+
+### With true size, map and a second look
+
+Size: a box at a measured distance has a true width and height and stands on the ground or not (`fuse.FIT`). Map: if everything measured in the box is a surface of the map,
+the box shows a post or a wall. Second look: found twice from places 25 cm apart and in 40 % of the pictures that show the place (`memory.py`).
+Same pictures, **people missed and people falsely seen counted apart**:
+
+| | pictures | people missed | false people | balls missed | other things missed | other false alarms | false alarms per picture |
+|---|---|---|---|---|---|---|---|
+| single, day: picture alone | 156 | 5 of 113 | 5 | 14 of 56 | 73 of 179 | 16 | 0.13 |
+| single, day: with size and map | 156 | 6 of 113 | **1** | 14 of 56 | 74 of 179 | 10 | **0.07** |
+| single, dusk: picture alone | 75 | 8 of 53 | 4 | 17 of 33 | 44 of 78 | 13 | 0.23 |
+| single, dusk: with size and map | 75 | 8 of 53 | 2 | 17 of 33 | 45 of 78 | 6 | 0.11 |
+| single, night: picture alone | 75 | 23 of 53 | 17 | 24 of 33 | 65 of 78 | 11 | 0.37 |
+| single, night: with size and map | 75 | 23 of 53 | 14 | 24 of 33 | 66 of 78 | 5 | 0.25 |
+
+Fresh drives, not looked at before the rules for size, map and memory were fixed: 13 drives with 5 views each, 30 cm apart. Counted are things that at least 3 of the 5 views show.
+
+| | people missed | false people | balls missed | other things missed | other false |
+|---|---|---|---|---|---|
+| day, 65 single pictures: picture alone | 1 of 34 | 6 | 4 of 33 | 27 of 58 | 6 |
+| day, 65 single pictures: with size and map | 1 of 34 | 1 | 4 of 33 | 27 of 58 | 4 |
+| **day, 13 drives: size, map, second look** | **0 of 6** | **0** | 1 of 7 | 4 of 11 | **0** |
+| dusk, 6 drives: size, map, second look | 0 of 2 | 0 | 2 of 4 | 3 of 7 | 0 |
+| night, 6 drives: size, map, second look | 0 of 2 | **2** | 3 of 4 | 4 of 7 | 0 |
+
+- By day the second look alone already removes the false entries (picture alone + second look: 0). Size and map halve the false alarms of the single picture, where caution has to act at once.
+- A person is entered at the second view (5 of 6) or the third. Until then the first sight counts as caution, so waiting costs nothing.
+- Blemishes: one thing by day and two at night were entered twice; one entry by day and two at dusk were only a piece of a thing or a thing too small to count.
+- **Lower thresholds** (people 0.33 instead of 0.41, ball 0.15 instead of 0.30, set on the tuning pictures) with size, map and second look: by day balls missed 0 of 7 instead of 1, but 1 false ball; at dusk 1 of 4
+  instead of 2; at night 4 false people instead of 2. Single test pictures, people: by day 6 missed as before, 6 false instead of 1;
+  at night only 12 of 53 missed instead of 23, with 23 false instead of 14. As a missed person is worse, the lower one is right for people in the dark, and for the search for the ball.
+- The one person that the check cost stood half hidden 8.7 m away, without a single measured point: only a direction is known.
+
+### Place on the ground (after fusion with depth and LiDAR, by day)
+
+| | n | middle of the thing: median (90 %) | distance to its front: median (90 %) | more than 0.5 m too near / too far |
+|---|---|---|---|---|
+| person 1-3.5 m | 66 | 0.07 m (0.14) | 0.01 m (0.06) | 2 / 0 |
+| person 3.5-6 m | 19 | 0.10 m (0.43) | 0.08 m (0.42) | 2 / 0 |
+| person 6-10 m | 23, one without a place | 0.05 m (2.11) | 0.02 m (2.15) | 3 / 0 |
+| ball 1-3.5 m | 29 | 0.04 m (0.04) | 0.01 m (0.04) | 0 / 0 |
+| ball 3.5-6 m | 10 | 0.06 m (0.53) | 0.15 m (0.47) | 1 / 0 |
+| ball 6-10 m | 3 | 0.84 m (1.19) | 0.79 m (1.13) | 3 / 0 |
+| bicycle, all | 32 | free 0.19 m, hidden 0.39 m | free 0.03 m, hidden 0.34 m (3.45) | 3 / 2 |
+| suitcase, all | 13 | 0.11 m (0.25) | 0.01 m (0.04) | 0 / 0 |
+| chair, all | 44, two without a place | free 0.22 m, hidden 0.29 m | free 0.02 m, hidden 0.10 m (1.65) | 4 / 1 |
+| car, all | 17 | about 1.4 m | 0.01 to 0.07 m | 2 / 1 |
+
+- 24 places are off by more than 0.5 m, 15 of them of things at least 30 % hidden: what stands in front lies in the box too. 20 of the 24 are too NEAR, the careful side; 4 are too far (2 bicycles, 1 chair, 1 car).
+- Ball beyond 6 m: neither depth picture nor LiDAR point, only its size in the picture. All three about 0.8 m too near.
+- Car: only the near side is seen; its middle is a guess, its front is right.
+
+### Where it fails, plainly
+
+- **Ball half hidden: 1 of 11.** Ball lying free beyond 6 m: 3 of 4. A football in plain sight at 1.6 m was missed too (example te041).
+- **Dusk and night:** person beyond 3.5 m at night 7 of 24; ball beyond 3.5 m at night 0 of 16. At dusk a ball is called a dog (3 times).
+- **People half hidden** behind somebody else or behind a bicycle: 4 of 25 missed; two people close together can become one.
+- Lamp posts, a coat on its hook and a traffic sign are taken for people, leaves for balls, the covered car for a suitcase, a railing for a chair.
+- Chair at 1 to 2 m: 3 of 11, only its underside is in the picture.
+- "Door" does not exist in any of these networks; no dog was tested in the scene, only in photographs.
+
+### Do rendered pictures say anything about real ones?
+
+Things at least 100 pixels long and less than 30 % hidden, rendered / photographs: person 87 of 88 / 68 of 70, ball 20 of 21 / 8 of 8, bicycle 19 of 21 / 13 of 13, suitcase 13 of 16 / 16 of 17.
+These agree. Chair 27 of 39 / 7 of 7 and car 15 of 22 / 18 of 18 do not: our chairs are thin folding chairs and our cars lie under a cover, so the scene is harder. In 12 photographs taken in the dark
+all 22 people were found; those cameras exposed longer than ours may, so the dusk and night figures are the careful ones. The photographs are easier than what the robot meets: somebody chose the subject.
+
+### Is the camera in the right place?
+
+Finding people: yes, legs are enough. **Faces, heads, hands: no.** Up to 3.5 m the head was in the picture for 0 of 97 people, at 3.5 to 6 m for 4 of 29, beyond 6 m for 24 of 26. The upper edge of the picture is at
+0.50 m one metre ahead, 1.03 m at three, 1.81 m at six. The same 18 scenes (21 people up to 3.7 m) from three places, network the same:
+
+| | people found | head in the picture | reaches on the body to (median) | nearest ground in the colour picture |
+|---|---|---|---|---|
+| as built, 20 deg down | 21 of 21 | 0 | 0.92 m | 0.17 m ahead of the lens |
+| same camera, level | 21 of 21 | 13 | 1.69 m | 0.35 m |
+| extra wide camera (100 x 67 deg) on the mast, 12 deg up | 21 of 21 | 21 | 1.72 m | - |
+
+Proposal: change nothing for "lost ball" and "follow me". If the robot shall later understand hand signs or look up at somebody, the smallest change is a small wide colour camera on the LiDAR mast; tilting the
+present camera level would cost the ground close ahead that kerbs and stairs need (not examined). Mounting, cable and the second run of the network per picture are not worked out.
 
 ## The network
 
 | candidate | licence of code and weights | trained on | published accuracy (COCO AP) and speed | verdict |
 |---|---|---|---|---|
-| **D-FINE-S** | Apache-2.0 [1] | COCO only; its backbone started from ImageNet [2] | 48.5; 3.49 ms, "Latency is evaluated on a single T4 GPU with batch size 1, fp16, TensorRT==10.4.0" [1] | **used** |
-| RT-DETRv2-S (R18) | Apache-2.0 [3] | COCO; backbone ImageNet | 48.1; 217 pictures/s, "on a single T4 GPU with batch 1, fp16, TensorRT>=8.5.1" [3] | measured beside it |
-| YOLOX-s | Apache-2.0 [4] | COCO only, "we thus train all the following models from scratch" [5] | 40.5; 9.8 ms on a V100 [4] | measured beside it; the cleanest origin |
+| **D-FINE-S** | Apache-2.0 [1] | COCO only; its backbone started from ImageNet [2] | 48.5; 3.49 ms, "Latency is evaluated on a single T4 GPU with batch size 1, fp16, TensorRT==10.4.0" [1] | **used**: found most balls with few false alarms |
+| RT-DETRv2-S (R18) | Apache-2.0 [3] | COCO; backbone ImageNet | 48.1; 217 pictures/s, "on a single T4 GPU with batch 1, fp16, TensorRT>=8.5.1" [3] | measured beside it: as good, a little better for suitcases and at night, twice the false alarms (0.26 per picture by day) |
+| YOLOX-s | Apache-2.0 [4] | COCO only, "we thus train all the following models from scratch" [5] | 40.5; 9.8 ms on a V100 [4] | measured beside it: fewest false alarms (0.04), but 25 of 56 balls instead of 42; the cleanest origin |
 | RF-DETR (N to L) | "Apache 2.0", but "All models are pretrained with 60 epochs of Objects-365" [6] | Objects365, COCO | S 3.5 ms on a T4 [7] | **out**: "The Objects365 dataset is available for the academic purpose only." [8] |
 
 - D-FINE itself warns: "Checkpoints trained or pretrained on Objects365 (*_obj365, *_obj2coco) may be subject to the Objects365 dataset terms and should not be assumed to be commercially cleared under the D-FINE license." [1] So only the file trained on COCO alone is used.
@@ -24,16 +125,29 @@ Ready-made network, nothing trained. Every number here is measured unless it say
 
 ## Files
 
-`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground · `test_recognition.py` tests (2 s) ·
-`plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` the numbers · `photos.json` the photographs with address, licence and labels
+`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `test_recognition.py` tests (2 s) ·
+`plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light
     <bpy python> scenes.py ../demo/world/out/j3.blend plan.json poses.npz things out 16 1100; python3 convert.py out
     python3 truth.py plan.json poses.npz out truth.json
     python3 run.py out plan.json real photos.json models dets.json dfine_s,rtdetr2_r18,yolox_s
     python3 measure.py plan.json truth.json out photos.json results.json dets.json
+    python3 plan.py drives poses.npz plan_dr.json 13                                # then scenes, convert, truth, run as above
+    python3 confirm.py plan.json truth.json out dets.json plan_dr.json truth_dr.json out_dr dets_dr.json confirm.json
 
-@@METHOD@@
+## How it was measured
+
+- **Pictures:** 48 for tuning, 156 for the test, 36 for the comparison of camera places, 65 on drives; rendered in the photoreal scene (state J3) at the camera's true place, height, tilt and lens, 720 x 720 of the 720 x 1280
+  pixels (below are only the 0.5 m before the robot), 16 samples (7 pictures 24), 29 minutes of the rented T4 in all. Tuning and test use other people, balls, bicycles, cars and places. Truth from the number of the object in every pixel.
+- **Few different things:** 4 people, 2 balls, 1 bicycle, 1 car, 1 suitcase, about ten chairs in the test. The ranges in `results.json` count pictures, not things; for other bicycles or cars the photographs say more.
+- **Hit:** right class, above the threshold, overlap of at least 0.4 with the visible part or the whole outline. Not counted: under 150 pixels, more than 85 % hidden, beyond 10.5 m. Thresholds from tuning pictures only.
+- **Assumed, not measured:** the sensor (noise, 33 ms at most, blur from turning with 0.25 rad/s, one sigma), dusk 10 lux and night 2 lux made from the pictures in shade; noise of the depth picture as in autonomy/simworld.py (up to 4 m), LiDAR 2 cm
+  and 2 % missing; camera to LiDAR 0.3 deg, tilt 0.2 deg, ground 1.5 cm, own place on the map 3 cm and 0.3 deg (one sigma each). The map is the physics' own solids of fixed things: a real one will have gaps.
+- **LiDAR points** are read from the rendered depth picture. Checked against real ray casts in 7 pictures: 92 % of 9,309 points found, error 1.4 mm (median), over 10 cm in 1.3 %.
+- **Photographs:** 101 (29 tuning, 72 test), taken low or showing low things. Labelled by hand on top of what the three networks proposed, which favours all three a little; unclear and tiny things count neither way.
+- **Mistakes found on the way:** the suitcase model is one half of a case, open on one side; views of the open side were first counted as missed suitcases (20 of 55) and are now left out (13 of 28). The limits for the size and the use of the
+  map were written after I had seen the false alarms of the test pictures; only the drives are an untouched check of them, and they are few.
 
 ## Sources
 

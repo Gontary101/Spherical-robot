@@ -169,8 +169,8 @@ def spoke(p, q, w, w1=None):
     return cq.Solid.makeLoft([f(p, w / 2), f(q, (w1 or w) / 2)], True)
 
 
-R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 24.0, (28.0, 68.0, 112.0, 152.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
-T_ARCH, H_ARCH, W_SPOKE = 1.5, 15.0, ((26.0, 12.0), (16.0, 9.0))
+R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 10.0, (13.0, 28.0, 68.0, 112.0, 152.0, 167.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((14.0, 12.0), (10.0, 9.0))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
@@ -230,7 +230,8 @@ def deck():
 def bulkhead():
     x0, x1 = XB
     s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -1), box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
-    s = s.cut(box(x0 - 1, x1 + 1, -40, 40, -72, -52), box(x0 - 1, x1 + 1, -17, 17, 62, 84), box(x0 - 1, x1 + 1, -45, 20, -28, -4))
+    s = s.fuse(box(x0, x1, 31, 35, -1, 3).cut(cyl(4.0, (x0 - 1, 35, 3), (x1 + 1, 35, 3))))                            # a hard landing goes from the flange on one side to the upper half on the other, past this corner
+    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((0, -62, 80, 20), (0, 73, 34, 22), (-21, -18, 48, 20))])
     s = s.cut(*[box(x0 - 1, x1 + 1, *sorted((m * 56.3, m * 59)), ZD[1] - 1, ZD[1] + 1.6) for m in (1, -1)])            # inside radius of the deck's bend
     x, z = rt(A_RES, R_RES + 24.55 - 19.85, -10.7)                   # tip of a screw of the resistor in the bowl
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
@@ -1382,7 +1383,7 @@ CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.
 H_CAM = CAM_G[0] * math.sin(math.radians(CAM_TILT)) + CAM_G[1] * math.cos(math.radians(CAM_TILT))      # its middle beside that ray
 CAM_WIN, Y_WIN = (-16.6, 4.0), 15.0    # clear opening in the belt: polar, half width; the view leaves it between -16.3 and 1.7 deg
 DATA = 1.9e-6                          # kg/mm3 of a data cable: USB 3 with 4.5 mm has 30 g/m
-HOLE_ANT = (225.0, 84.0)               # leads of the antennas through the side wall (x, z)
+HOLE_ANT = (208.0, 84.0)               # leads of the antennas through the side wall (x, z)
 BAR_Y, BAR_A = (-21.0, 21.0), (8.5, 28.5)
 SOCK_A = 20.5
 SPK = (27.0, 94.0)                     # speaker in the inner wall: x from the pivot, z
