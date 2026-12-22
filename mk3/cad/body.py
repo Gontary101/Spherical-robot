@@ -24,7 +24,7 @@ TP, TD = 1.5, 2.0                      # pan, deck: the ends of the deck take th
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
 ZD = (-87.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
-X_END = 162.0                          # pan and deck: beyond it the arms pass on their way under the robot
+X_END = 161.5                          # pan and deck: beyond it the arms pass on their way under the robot
 R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
@@ -253,7 +253,7 @@ SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order 
 
 LUG_Z, LUG_A, MAST_AT = (28.7, 41.0), (28.2, 42.0), (13.0, 34.2)      # lugs at the posts at 36 deg, clear of the way of the screws in the windows; y, z of the screws of the mast box in them
 PIN_R, PIN_L = 4.0, 20.0
-WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (3, 0), 8: (0, -3), 3: (0, -3), 6: (3, 0)}      # deg that the windows beside the lugs give up to the posts
+WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (2.5, 0), 8: (0, -2.5), 3: (0, -2.5), 6: (2.5, 0)}      # deg that the windows beside the lugs give up to the posts
 
 
 def drive_ring():
@@ -267,11 +267,11 @@ def drive_ring():
 
 
 def _window(k):
-    """Milled from outside, corners R 3."""
+    """Milled from outside, corners R 2: the heads (r 3.8) sit 2.2 mm from the posts, beside the fillet."""
     a0, a1 = 6 + 36 * k + WIDE.get(k, (0, 0))[0], 30 + 36 * k + WIDE.get(k, (0, 0))[1]
     m = math.radians((a0 + a1) / 2)
     d, t = Vector(math.cos(m), 0, math.sin(m)), Vector(-math.sin(m), 0, math.cos(m))
-    p = [d * 40 + t * u + Vector(0, v, 0) for u, v in rrect(0, 0, 2 * 53 * math.sin(math.radians(a1 - a0) / 2), 2 * (RING_Y - RING_F), 3.0)]
+    p = [d * 40 + t * u + Vector(0, v, 0) for u, v in rrect(0, 0, 2 * 53 * math.sin(math.radians(a1 - a0) / 2), 2 * (RING_Y - RING_F), 2.0)]
     return cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(p, close=True)), d * 24)
 
 

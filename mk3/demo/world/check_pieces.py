@@ -69,11 +69,20 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         """0 when they cut each other"""
         return max(0.0, fcl.distance(body(i), body(j), fcl.DistanceRequest(), fcl.DistanceResult()))
     held, todo = base.copy(), collections.deque(np.flatnonzero(base))
-    tests = 0
+    tests = turn = 0
     while todo:                                              # from the ground on: what touches something that is held is held
+        if turn % 1000 == 0:
+            rest = np.flatnonzero(~held)
+            rest = rest[np.argsort(lo[rest, 0])]
+            wide = hi[rest, 0] - lo[rest, 0]
+            narrow = rest[wide <= 0.3]
+            nlo, nhi = lo[narrow], hi[narrow]
+            broad = rest[wide > 0.3]
+        turn += 1
         i = todo.popleft()
-        near = np.flatnonzero(~held & (lo <= hi[i] + GAP).all(1) & (hi >= lo[i] - GAP).all(1))
-        for j in near:
+        a, b = np.searchsorted(nlo[:, 0], (lo[i, 0] - GAP - 0.3, hi[i, 0] + GAP))               # sorted by x: most of them need not be looked at
+        near = np.r_[narrow[a:b][(nlo[a:b] <= hi[i] + GAP).all(1) & (nhi[a:b] >= lo[i] - GAP).all(1)], broad[(lo[broad] <= hi[i] + GAP).all(1) & (hi[broad] >= lo[i] - GAP).all(1)]]
+        for j in near[~held[near]]:
             tests += 1
             if apart(i, j) <= GAP:
                 held[j] = True

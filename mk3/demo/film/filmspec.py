@@ -82,6 +82,9 @@ def fit(s):
         if not r.get(k): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
+    for q, (lo, hi) in s.get("claim", {}).items():               # what the caption says about a recorded quantity must be true in every frame of the shot
+        x = np.interp((s["from"] + np.arange(s["n"]) * s["dur"] / s["n"] * s["speed"]) * r["hz"], np.arange(len(r[q])), r[q])
+        if x.min() < lo or x.max() > hi: return f"the caption says {q} between {lo} and {hi}, the recording has {x.min():.2f} to {x.max():.2f}"
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
