@@ -26,6 +26,11 @@ _ARMS = np.array(ARMS)
 BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.tip, Caps.v_side])
 
 
+# How far the believed position may have slipped (m) since the rim of a drop was last seen: base, and per second. Largest values the SLAM agent
+# measured for a point 0.8 m from the robot, creeping: street 16 mm in 2 s, 29 in 10, 39 in 20; without anything upright in sight 46, 90, 126
+SLIP = (0.015, 0.0014), (0.060, 0.0045)
+
+
 def _dist(m):
     if not m.any():
         return np.full(m.shape, 3.0, np.float32)
@@ -35,14 +40,20 @@ def _dist(m):
 class View:
     """Clearances around the robot at the map's resolution, recomputed with every scan."""
 
-    def __init__(self, terrain, emap, xy, t, half=80):
+    def __init__(self, terrain, emap, xy, t, half=80, open_=False):
         si, sj, self.c = emap.window(xy, half)
         self.n = si.stop - si.start
         tall, edge, known = terrain.tall[si, sj], terrain.edge[si, sj], terrain.known[si, sj]
         e = edge > 0
         self.D = _dist(tall)
         self.Dw = _dist(tall | e) if e.any() else self.D             # edges are walls until the planner crosses one on purpose (stack._cross)
-        self.Dl = _dist(terrain.low[si, sj]) - self.BEYOND
+        low = terrain.low[si, sj]
+        self.Dl = _dist(low) - self.BEYOND
+        if low.any():                                               # nearer than a metre the robot's own body hides the rim: from then on only odometry carries it
+            ts = ndi.maximum_filter(np.where(known, emap.t_seen[si, sj], -1e9), 5)
+            i, j = ndi.distance_transform_edt(~low, return_distances=False, return_indices=True)
+            age = np.clip(t - ts[i, j], 0.0, 60.0)
+            self.Dl -= np.where(age < 0.35, 0.0, SLIP[open_][0] + SLIP[open_][1] * age).astype(np.float32)
         self.edges = bool(e.any())
         if self.edges:
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)

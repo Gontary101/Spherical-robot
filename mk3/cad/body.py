@@ -269,7 +269,7 @@ def drive_axle(k):
     k.add("ring_shim", ring_shim(), render="steel", rho="ss")
     for sg, s in ((1, "L"), (-1, "R")):
         for i, h in enumerate(rs04_rear_holes((0, sg * I.DRIVE_O, 0), (0, sg, 0), I.DRIVE_X[sg])):
-            k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", *(["ring_shim"] if sg > 0 else []), f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=22, T=RING_T, step="A drives on the bench")
+            k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", *(["ring_shim"] if sg > 0 else []), f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=18, T=RING_T, step="A drives on the bench")
 
 
 P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M4 with washer 1.1 N m)
@@ -1100,7 +1100,7 @@ def drawer_face():
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
-    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 24, Z_KNOB + 8))
+    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 28, Z_KNOB + 8))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)

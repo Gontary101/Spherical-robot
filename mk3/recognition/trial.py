@@ -6,7 +6,7 @@ surrogate, no pictures: what the camera would have reported comes from sensor.py
     python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
     python3 trial.py <mission> <out.jsonl> <with | without> <light> <seeds a-b>             first_aid, no_stairs ...: what the caution costs
 
-follow: the person walks from the library over the square to the bookshop on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
+follow: the person walks 32 m along the pavement from the crossing to the bookshop (LEG=cafe: from the library past the cafe tables, as in missions.json) on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
 window, a talk, a telephone), while other people walk past. Counted: how long the robot kept to the right person, whom it ended up with.
 ball: the ball lies at one of the places BALLS; the robot goes round as in missions.json. With recognition it goes to a ball it has found twice, and says where it lies.
 """
@@ -76,14 +76,16 @@ class Seeing(stack.Autonomy):
 
 
 class Following(Mission):
-    """Follows who has the name of a person, or no name yet; never a track that is called something else."""
+    """Follows who has the name of a person, or no name yet; never a track that is called something else. Who is out of sight for more than a second is looked for
+    among those with the name of a person only (the tracker holds many things for moving that are chairs seen through chairs)."""
 
     def _follow(self, p, cmd):
         nav = self.nav
         if not nav.on:
             return super()._follow(p, cmd)
         all_ = nav._people
-        nav._people = [r for r in all_ if nav.seen.name(r[0]) in (None, "person")]
+        lost = self.person is not None and self.t - self.person["t"] > 1.0
+        nav._people = [r for r in all_ if nav.seen.name(r[0]) in (("person",) if lost else (None, "person"))]
         try:
             return super()._follow(p, cmd)
         finally:
@@ -128,7 +130,7 @@ class Eyes(sensor.Eyes):
         return self.m.objects(p["t"], p["pos"][2] - .3145)
 
 
-def play(mid, steps, mode, light, seed, cast, search=False, moved=None):
+def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=None):
     """A Y.Play with the parts above in it; cast(stage actors' specs) may change who and what is there."""
     old, who = Y.Autonomy, Y.person
     Y.Autonomy = lambda **k: Seeing(on=mode != "without", **k)
@@ -145,10 +147,20 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None):
     def person(name, path, *a, **k):                        # play.py puts the guide into the robot; simworld refuses that
         return who(name, [np.array(q, float) + (GUIDE if name == "guide" else 0) for q in path], *a, **k)
     Y.person = person
+    load = json.load
+
+    def missions(f):
+        d = load(f)
+        for m in d.get("missions", ()):
+            if start and m["id"] == mid:
+                m["start"] = start
+        return d
+    Y.json.load = missions
     try:
         P = Y.Play(mid, seed=seed, verbose=False, moved=moved)
     finally:
         Y.Autonomy, Y.person, Y.Mission, Y.Stage.__init__ = old, who, was, stage
+        Y.json.load = load
     P.m = dict(P.m, steps=steps)
     P.steps = steps
     if mode != "without":
@@ -163,7 +175,8 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None):
     return P
 
 
-GUIDE = np.array([1.8, 0.0])
+LEG = dict(street=("crossing_east", ["bookshop"], (0.0, 1.8)), cafe=("library_door", ["cafe", "bookshop"], (1.8, 0.0)))[os.environ.get("LEG", "street")]
+GUIDE = np.array(LEG[2])                                    # where the person stands first, seen from the robot
 
 
 def follow(mode, light, seed, stops):
@@ -175,9 +188,9 @@ def follow(mode, light, seed, stops):
                 a["wait"], a["v"] = float(r.uniform(0, 12)), a["v"] * float(r.uniform(.85, 1.1))
                 if r.random() < .5:
                     a["path"] = a["path"][::-1]
-    P = play("follow_me", [dict(do="follow", place="cafe"), dict(do="follow", place="bookshop")], mode, light, seed, cast)
+    P = play("follow_me", [dict(do="follow", place=q) for q in LEG[1]], mode, light, seed, cast, start=LEG[0])
     A = P.stage.actors
-    pause = sorted(r.uniform(3, 30, 3)) if stops else []     # m walked when they stop
+    pause = sorted(r.uniform(3, 28, 3)) if stops else []     # m walked when they stop
     state = dict(walked=0.0, last=None, until=-1.0)
     log = dict(t=0, right=0, wrong=0, none=0, wrong_name=[], switches=0, far=0.0)
     was = None

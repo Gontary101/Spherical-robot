@@ -94,15 +94,16 @@ NS, ROLL = 22, 0.295                                               # states; rol
 
 class LIO:
     def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
-                 q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, C=None, **_):
-        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated. C: that turn as found before (calibration).
+                 q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, cal=None, **_):
+        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated.
+        cal: what `calibration` gave at the end of an earlier drive: mounting angles, offsets of the IMU, rolling radius.
         bend: the map bends as it grows, so its vertical may walk (m/s2 per root second)."""
         self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, horizon=int(horizon))
         self.floor = np.diag([math.radians(floor_r) ** 2] * 3 + [floor_t ** 2] * 3)
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
         self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
-        self.C, self.mount = np.eye(3) if C is None else np.array(C, float), math.radians(mount)
-        self.q, self.k, self.slips = np.r_[q, bend], 0.0, 0
+        self.cal, self.C, self.mount = cal, np.eye(3) if cal is None else exp3(np.array(cal["mount"], float)), math.radians(mount if cal is None else min(mount, 0.1))
+        self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map = self._new_map()
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=100), None, None, 0
 
@@ -112,13 +113,16 @@ class LIO:
         return m
 
     def _start(self, I):
-        f = I[:, 4:7].mean(0)
+        f = I[:, 4:7].mean(0) - (0 if self.cal is None else self.cal["ba"])
         z = f / np.linalg.norm(f)
         x = np.array([1.0, 0, 0]) - z[0] * z
         x /= np.linalg.norm(x)
         self.R = np.stack([x, np.cross(z, x), z])
         self.p, self.v, self.ba, self.bg, self.g = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G])
-        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2] * 3 + [max(self.mount, 1e-7) ** 2] * 3 + [0.02 ** 2])
+        a, w, r = 0.2, math.radians(1.0), 0.02                     # 1 sigma of the offsets (m/s2, rad/s) and of the rolling radius
+        if self.cal is not None:                                   # (they wander with temperature and age: assumed)
+            self.ba, self.bg, self.k, a, w, r = np.array(self.cal["ba"], float), np.array(self.cal["bg"], float), float(self.cal["roll"]), 0.03, math.radians(0.1), 0.005
+        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [a ** 2] * 3 + [w ** 2] * 3 + [2.0 ** 2] * 3 + [max(self.mount, 1e-7) ** 2] * 3 + [r ** 2])
         A = np.eye(NS)                                             # the first scan makes the map frame, with the mounting error in it: dth = -de, dp = -R [l] de
         A[6:9, 18:21], A[:3, 18:21] = -np.eye(3), -self.R @ skew(self.l)
         self.P = A @ P @ A.T
@@ -130,6 +134,9 @@ class LIO:
         T = np.eye(4)
         T[:3, :3], T[:3, 3] = self.R, self.p - self.R @ self.at
         return T
+
+    def calibration(self):
+        return dict(mount=log3(self.C), ba=self.ba, bg=self.bg, roll=self.k)
 
     def up(self):
         """The vertical in the body, now."""
@@ -197,8 +204,12 @@ class LIO:
         J[:, 3:6], J[:, 6:9], J[0, 21] = self.R.T[:2], skew(self.R.T @ self.v)[:2], -v
         S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2])
         if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 12:
-            self.slips += 1
-            return
+            self.slips, self.refused = self.slips + 1, self.refused + 1
+            if self.refused < 5:
+                return
+            S = S * 100                                            # half a second: rather the filter is wrong than the wheels
+        else:
+            self.refused = 0
         self._correct(z, J, S)
 
     def _T(self):

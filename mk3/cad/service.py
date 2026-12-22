@@ -104,7 +104,12 @@ def job(W, steps, U, start=None):
                 bad.append(f"{piece}: no straight key to {j}: {o}")
             last, ax = W.J[j].info["members"][-1], -np.array(unit(W.J[j].n).toTuple())
             own = [q for q in (j, j + "_washer") if q in left]
-            ok, o = W.free(own, left, ax, {frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")})
+            own_ = {frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")}
+            ok, o = W.free(own, left, ax, own_)
+            if not ok and SHORT(j):                                      # out of its threads, then sideways through the window of the ring
+                far, r = W.J[j].L + .5, np.array([W.J[j].seat[0], 0.0, W.J[j].seat[2]])
+                ok, o = W.free(own, left, ax, own_, far=far)
+                ok, o = W.free(own, left, r / np.linalg.norm(r), own_, off=ax * far) if ok else (ok, o)
             if not ok:
                 bad.append(f"{piece}: {j} cannot leave: {o}")
             left -= {*own, j + "_nut", j + "_nwasher"}

@@ -297,6 +297,48 @@ def physics(M, soft, zone, part):
     return back
 
 
+CARRIED = dict(bridge="planks from bank to bank over the brook", culvert="slab from bank to bank over the brook")          # nothing below on purpose
+
+
+def hollow():
+    """Ground one can walk on with air under its edge: [(name, gap in m, place)]. Along the edge of every solid of the ground: is there free space
+    under it, outside and inside, down to something lower? A LiDAR looks in there, a ball rolls in. All solids of square and quarter."""
+    sys.path.append(os.path.join(HERE, "..", "..", "autonomy"))
+    import quarterworld as QW
+    import quarter as Q
+    with open(os.path.join(HERE, "quarter.json")) as f:
+        G, ground = QW.geometry(json.load(f), False)
+    B = [g for g in G if g["type"] == "box"]
+    P, S, R = np.array([g["pos"] for g in B]), np.array([g["size"] for g in B]), np.array([QW._axes(g) for g in B])
+    lo, hi = P - np.einsum("nij,nj->ni", np.abs(R), S), P + np.einsum("nij,nj->ni", np.abs(R), S)
+
+    def solid(X):                                             # inside any box, or in the soil of the park
+        out = np.zeros(len(X), bool)
+        for i in np.flatnonzero(((lo < X.max(0)) & (hi > X.min(0))).all(1)):
+            out |= (np.abs((X - P[i]) @ R[i]) < S[i] - 1e-4).all(1)
+        x, y, z = X.T
+        return out | (z < np.where((x > Q.PARK["x0"]) & (x < Q.PARK["x1"]) & (y > Q.PARK["y0"]) & (y < Q.PARK["y1"]), Q.park_z(x, y), -0.02))
+    out = []
+    for i, g in enumerate(B):
+        if g["name"] not in ground or min(S[i][:2]) < 0.1 or any(g["name"].startswith(k) for k in CARRIED):
+            continue
+        sx, sy, sz = S[i]
+        for ax, sg in ((0, -1), (0, 1), (1, -1), (1, 1)):
+            n = max(2, int(2 * S[i][1 - ax] / 0.2))
+            q = np.zeros((n, 3))
+            q[:, 1 - ax] = np.linspace(-1, 1, n) * (S[i][1 - ax] - 0.04)
+            q[:, ax] = sg * S[i][ax]
+            q[:, 2] = -sz * np.sign(R[i][2, 2])
+            E, d = q @ R[i].T + P[i], R[i][:, ax] * sg * np.array([1, 1, 0]) * 0.05
+            ok = np.ones(n, bool)
+            for h in (0.01, 0.03, 0.05):                      # 50 mm of air under the edge, outside and inside
+                ok &= ~solid(E + d - (0, 0, h)) & ~solid(E - d - (0, 0, h))
+            if ok.any():
+                k = int(np.flatnonzero(ok)[0])
+                out.append((g["name"], int(ok.sum()), n, E[k].round(2).tolist()))
+    return out
+
+
 def tri_dist(p, t):
     """Distance of point p[i] to triangle t[i]."""
     a, ab, ac = t[:, 0], t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]
@@ -371,9 +413,13 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
             if flag or full:
                 print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
         sys.stdout.flush()
-    print("RESULT", "PASS" if not bad and not loose and not out and not ghost else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles")
+    air = hollow()
+    print(f"5 hollow    ground of square and quarter with air under its edge: {len(air)}; not meant: {', '.join(f'{k} ({v})' for k, v in CARRIED.items())}")
+    for n, k, m, at in air:
+        print(f"    {n}: free below at {k} of {m} places along one edge, first at {at} <-- hollow")
+    print("RESULT", "PASS" if not bad and not loose and not out and not ghost and not air else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles, {len(air)} hollow slabs")
     print(f"{time.time() - t:.0f} s")
-    return bool(bad or loose or out or ghost)
+    return bool(bad or loose or out or ghost or air)
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ class Log:
         self.rock = None
         self.files = sorted(f for f in os.listdir(os.path.join(folder, "lidar")) if f.endswith(".ply"))
         self.imu = np.loadtxt(os.path.join(folder, "imu.csv"), delimiter=",", skiprows=1)      # t, gyro, specific force; IMU axes = body axes
+        self.t0 = self.imu[0, 0]
         w = os.path.join(folder, "wheels.csv")
         self.wheels = np.loadtxt(w, delimiter=",", skiprows=1) if os.path.exists(w) else None                       # t, angle left, angle right (cast.py wheels)
 

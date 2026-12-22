@@ -55,9 +55,11 @@ def run(name, k):
             info["outside"] = f"{kick['body']} kicked at t = {t:.2f} s with {kick['v']} m/s from ({bx:.2f}, {by:.2f})"; mujoco.mj_forward(m, d)
             deep = min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0)
             if deep < -.002: raise SystemExit(f"{name}: the ball starts {-1e3 * deep:.0f} mm inside something")
-        if kick and t > kick["t"] and hit is None:               # the bounce itself lies between two steps: it shows in the ball's speed
+        if kick and t > kick["t"] and "left" not in k:               # the bounce itself lies between two steps: it shows in the ball's speed
             X = d.xmat[b].reshape(3, 3); v = d.qvel[w:w + 3] + np.cross(X @ d.qvel[w + 3:w + 6], X @ off); q = d.xpos[b] + X @ off; far = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
-            if v[:2] @ u < .5 * speed and far < .6: hit = t; info["outside"] += f", hits the robot at t = {t:.2f} s with {speed:.1f} m/s, leaves it with {np.linalg.norm(v):.1f} m/s"
+            if hit is None and v[:2] @ u < .5 * speed and far < .6: hit, came = t, speed
+            if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
+            k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
             speed = float(v[:2] @ u)
         r.apply(c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None)); r.step()
         if kick and r.deepest > .0005 and "deep" not in k:

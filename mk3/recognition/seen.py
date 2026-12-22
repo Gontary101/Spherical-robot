@@ -45,13 +45,14 @@ RADIUS = dict(person=.25, dog=.35, bicycle=.5, ball=.11, car=.0, suitcase=.3, ch
 ROBOT = .315
 REACH = 6.0                                                 # m: farther off the error of the place can be metres (README)
 TALK = (.5, 2.0)                                            # m between two who stand together
+HOLD = 10.0                                                 # s that LiDAR points alone keep the name of somebody who stands where no camera looks
 KEEP, TWICE = 2.0, 3.0                                      # s a closed gap lasts after it was last seen; s an unconfirmed name lasts
 GONE = 1.0                                                  # s without any LiDAR point where somebody stood
 
 
 class Seen:
     def __init__(self):
-        self.K, self.same, self.closed, self.t = {}, {}, [], None     # same: number of an object -> number of the thing it turned out to be
+        self.K, self.same, self.done, self.closed, self.t = {}, {}, {}, [], None     # same: number of an object -> number of the thing it turned out to be; done: forgotten, until a newer picture
         self.ball = -9.0, (0.0, 0.0)
 
     # ------------------------------------------------------------------ one tick
@@ -60,6 +61,8 @@ class Seen:
         self.t, self.xy = t, np.asarray(xy, float)
         now = set()
         for o in objects or ():
+            if self.done.get(o["id"], -9.0) >= o["t"]:
+                continue
             new = np.array(o["xyz"][:2], float)
             i = self.same.get(o["id"], o["id"])
             if i not in self.K:                              # new, or an old one under a new number
@@ -73,9 +76,10 @@ class Seen:
             if o["t"] > k["t"]:                              # a new picture has shown it
                 if k["track"] is None:                       # (the tracker knows better where somebody is who walks)
                     k["xy"] = new
-                k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"])
+                k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"], left=False)
         self._follow(t, dt, tracks, cloud)
         for i in [i for i, k in self.K.items() if self._over(i, k, now, t)]:
+            self.done.update({o: self.K[i]["t"] for o, j in self.same.items() if j == i})
             del self.K[i]
         self.same = {a: b for a, b in self.same.items() if b in self.K}
         self._between(t)
@@ -89,7 +93,8 @@ class Seen:
         T = {r[0]: r for r in tracks}
         for k in self.K.values():
             if k["track"] is not None and k["track"] not in T:
-                k["track"] = None                           # settled into the map or lost: stands there, say the points below
+                k["track"] = None                           # settled into the map: stands there, say the points below. Lost while walking: gone, whatever stands beside the place
+                k["left"] = np.hypot(*k["v"]) > .3
         free = [r for r in tracks if all(k["track"] != r[0] for k in self.K.values())]
         P = sorted((float(np.hypot(r[1] - k["xy"][0], r[2] - k["xy"][1])), i, j) for i, k in self.K.items() if k["track"] is None and k["cls"] in WALKS for j, r in enumerate(free))
         used = set()
@@ -97,7 +102,7 @@ class Seen:
             if d > .7:
                 break
             if self.K[i]["track"] is None and j not in used:
-                self.K[i]["track"] = free[j][0]
+                self.K[i].update(track=free[j][0], left=False)
                 used.add(j)
         C = None if cloud is None or not len(cloud) else np.asarray(cloud)[:, :2]
         for k in self.K.values():
@@ -107,7 +112,7 @@ class Seen:
                 r = T[k["track"]]
                 k["xy"], k["v"], k["seen"] = np.array(r[1:3]), np.array(r[3:5]), t - r[8]
                 k["at"] = k["xy"]
-            elif C is not None:
+            elif C is not None and not k["left"]:
                 m = C[np.hypot(*(C - k["xy"]).T) < .45]
                 if len(m) >= 3:
                     u = m.mean(0) - self.xy
@@ -123,9 +128,11 @@ class Seen:
             return False
         if not k["sure"]:
             return k["track"] is None and t - k["t"] > TWICE
-        if k["cls"] in WALKS:
-            return t - k["seen"] > GONE and t - k["t"] > GONE
-        return i not in now                                  # memory.Memory has looked there again and found nothing
+        if k["track"] is not None:
+            return False
+        if i not in now:                                     # memory.Memory has looked there for 3 s and found nothing
+            return True
+        return k["cls"] in WALKS and (t - k["seen"] > GONE and t - k["t"] > GONE or t - k["t"] > HOLD)
 
     def _standing(self, tracks):
         return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and np.linalg.norm(k["xy"] - self.xy) < REACH

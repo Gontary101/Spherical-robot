@@ -37,8 +37,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCR = "/tmp/claude-0/s/525340786753/scratchpad/"
 GPU, UP, FPY = os.environ.get("GPU_SH", SCR + "env/gpu.sh"), os.path.join(HERE, "up.sh"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
 COLAB = os.environ.get("COLAB", SCR + "colabcli/c.sh")
-NAME, THERE, CARD = "film", "/content/w/film/mk3/demo", os.environ.get("GPU_SESSION", "speed")      # own directory on the rented machine; the machine
-STOP, PID, SENT = (os.path.join(FS.OUT, f"{x}.{CARD}") for x in ("STOP", "queue", "sent"))
+NAME, CARD = os.environ.get("FILM_NAME", "film"), os.environ.get("GPU_SESSION", "speed")      # own directory on the rented machine; the machine
+THERE, VENV, PACK = f"/content/w/{NAME}/mk3/demo", os.environ.get("FILM_VENV", "/content/bpyenv"), os.environ.get("FILM_PACK", "/content/pack")      # the last two only change to play through a bare machine (tools/bare_test.sh)
+CACHE = "" if NAME == "film" else f" XDG_CACHE_HOME={PACK}/cache UV_CACHE_DIR={PACK}/cache/uv OPTIX_CACHE_PATH={PACK}/cache/optix"
+STOP, PID, SENT = (os.path.join(FS.OUT, f"{x}.{CARD}") for x in ("STOP", "queue", "sent")) if NAME == "film" else (os.path.join(FS.OUT, f"{x}.{CARD}.{NAME}") for x in ("STOP", "queue", "sent"))
 
 
 def opt(n, d): return type(d)(sys.argv[sys.argv.index("--" + n) + 1]) if "--" + n in sys.argv else d
@@ -125,7 +127,7 @@ def exec_there(code):
 
 def furnish(pack):
     """A bare machine gets Blender and the packed world. -> path of the world over there"""
-    parts = sorted(glob.glob(os.path.join(pack, "*.tar*"))); size = sum(map(os.path.getsize, parts)); base = f"/content/pack/{size}"; ask = f"import os; p = '{base}/path'; print('ANSWER', os.path.exists('/content/bpyenv/bin/python'), open(p).read().strip() if os.path.exists(p) else '-', *[f'{{x}}:{{os.path.getsize(\"{base}/\" + x)}}' for x in (os.listdir('{base}') if os.path.isdir('{base}') else []) if os.path.isfile('{base}/' + x)], *[os.makedirs('{base}', exist_ok=True) or '.'])"
+    parts = sorted(glob.glob(os.path.join(pack, "*.tar*"))); size = sum(map(os.path.getsize, parts)); base = f"{PACK}/{size}"; ask = f"import os; p = '{base}/path'; print('ANSWER', os.path.exists('{VENV}/bin/python'), open(p).read().strip() if os.path.exists(p) else '-', *[f'{{x}}:{{os.path.getsize(\"{base}/\" + x)}}' for x in (os.listdir('{base}') if os.path.isdir('{base}') else []) if os.path.isfile('{base}/' + x)], *[os.makedirs('{base}', exist_ok=True) or '.'])"
     a = exec_there(ask); there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in a[2:-1]}
     if a[1] == "-":
         if not parts: sys.exit(f"no packed world in {pack}")
@@ -137,7 +139,7 @@ def furnish(pack):
         else: sys.exit("the world did not arrive: " + ", ".join(map(os.path.basename, miss)))
         say(f"world sent, {size / 1e6:.0f} MB")
     if a[0] != "True" or a[1] == "-":
-        gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* > all; tar xf all; rm all; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)
+        gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; export MK3_VENV={VENV}{CACHE}; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* > all; tar xf all; rm all; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)
         if rc: sys.exit(1)
     return a[1]
 
@@ -189,7 +191,7 @@ def shot(F, s, qn):
         if os.path.exists(STOP): return False
         have = " ".join(f"f{k:04d}.json" for k in sorted(frames(qn, s["id"]))); o = f"out/raw/{qn}/{s['id']}"
         world = f'export CAMPUS={scene}; [ -s "$CAMPUS" ] || {{ echo "no world at $CAMPUS"; exit 1; }}' if scene else ("rm -f out/campus.blend; " if fresh and "--world" in sys.argv else "") + '[ -s out/campus.blend ] || { python build_scene.py > out/build.log 2>&1 || { tail -5 out/build.log; exit 1; }; }'
-        job = f"""{world}
+        job = f"""export PATH={VENV}/bin:$PATH{CACHE}; {world}
 cd ../film; {f'rm -rf {o};' if fresh else ''} mkdir -p {o}; for f in {have}; do [ -s {o}/$f ] || touch {o}/$f; done
 export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; rc=0; P=""
 for i in $(seq 0 {N - 1}); do python blender_film.py -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 1050)} --frames {opt("frames", ":")} --part $i/{N} > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done

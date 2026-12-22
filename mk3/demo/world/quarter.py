@@ -103,6 +103,12 @@ def solids():
           box("gate_wall_w", 30.0, GATE["x0"], -12.24, -12.0, 0, 2.2, mat="brick"), box("gate_wall_e", GATE["x1"], 62.0, -12.24, -12.0, 0, 2.2, mat="brick")]
     run = (DOCK["z"] - Z_YARD) / math.tan(math.radians(DOCK_RAMP["deg"]))
     B.append(slope("dock_ramp", (DOCK_RAMP["x0"] + DOCK_RAMP["x1"]) / 2, DOCK_RAMP["y0"], DOCK_RAMP["y0"] + run, DOCK["z"], Z_YARD, (DOCK_RAMP["x1"] - DOCK_RAMP["x0"]) / 2))
+    k = math.ceil(run / 0.5)                                 # solid concrete: under the plate down to the yard; the blocks end inside the plate, so it stays the only surface
+    for i in range(k):
+        y0, y1 = DOCK_RAMP["y0"] + run * i / k, DOCK_RAMP["y0"] + run * (i + 1) / k
+        z1 = DOCK["z"] - (y1 - DOCK_RAMP["y0"]) * math.tan(math.radians(DOCK_RAMP["deg"])) - 0.02
+        if DOCK["z"] - (y0 - DOCK_RAMP["y0"]) * math.tan(math.radians(DOCK_RAMP["deg"])) - 0.202 > Z_YARD - 0.01:
+            B.append(box(f"dock_ramp_core{i}", DOCK_RAMP["x0"], DOCK_RAMP["x1"], y0, y1, Z_YARD - 0.2, z1, "ground", "concrete"))
     q, (a, b), t = HOME, HOME["door"], 0.25
     B += [box("home_n", q["x0"], q["x1"], q["y1"] - t, q["y1"], 0, q["h"], mat="brick"), box("home_w", q["x0"], q["x0"] + t, q["y0"], q["y1"], 0, q["h"], mat="brick"),
           box("home_s", q["x0"], q["x1"], q["y0"], q["y0"] + t, 0, q["h"], mat="brick"), box("home_e1", q["x1"] - t, q["x1"], q["y0"], a, 0, q["h"], mat="brick"),

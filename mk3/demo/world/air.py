@@ -96,7 +96,7 @@ _F = np.array([(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5),
 def _seeds(n):
     """What a mote keeps for ever: place in the cell, size, form, how it wanders and turns, from which density on it is there."""
     r = np.random.default_rng(1905)
-    return dict(x=r.random((n, 3)) * CELL, r=np.clip(r.lognormal(math.log(0.00040), 0.42, n), 0.00020, 0.0014), form=r.uniform(0.35, 1.0, (n, 3)), v=r.normal(0, 0.012, (n, 3)),
+    return dict(x=r.random((n, 3)) * CELL, r=np.clip(r.lognormal(math.log(0.00034), 0.42, n), 0.00018, 0.0009), form=r.uniform(0.35, 1.0, (n, 3)), v=r.normal(0, 0.012, (n, 3)),
                 w=r.uniform(0.15, 0.75, (n, 3)), p=r.uniform(0, 2 * math.pi, (n, 3)), a=r.uniform(0.01, 0.07, (n, 3)), turn=r.uniform(-1.6, 1.6, n), dens=r.random(n))
 
 
@@ -232,20 +232,23 @@ def read(path):
     return np.stack([pick("Volume Direct", x) for x in "RGB"], -1), pick("Mist", "ZVXY") * DEPTH
 
 
-def smooth(v, d, r=3, s=0.16):
-    """Sampling noise out of the mist: mean of the neighbours that lie at the same distance and are about as bright."""
+def smooth(v, d, r=5, s=0.30):
+    """Sampling noise out of the mist: single sparks first, then the mean of the neighbours that lie at the same distance and are about as bright."""
     import cv2
-    lum = np.log(cv2.GaussianBlur(v.mean(-1), (0, 0), 1.5) + 0.004)
-    far = np.log(d + 1.0)
-    a, n = np.zeros_like(v), np.zeros(d.shape, np.float32)
-    M = np.float32([[1, 0, 0], [0, 1, 0]])
     h, w = d.shape
+    med = np.stack([cv2.medianBlur(cv2.medianBlur(np.ascontiguousarray(v[..., i]), 5), 5) for i in range(3)], -1)
+    v = np.clip(v, med * 0.55, med * 1.8)
+    lum = np.log(cv2.GaussianBlur(med.mean(-1), (0, 0), 2.0) + 0.004)
+    far = np.log(cv2.medianBlur(d, 3) + 1.0)
+    a, n = np.zeros_like(v), np.zeros(d.shape, np.float32)
+    at = lambda x, i, j: x[r + i:r + i + h, r + j:r + j + w]                          # noqa: E731
+    vb, lb, fb = (cv2.copyMakeBorder(x, r, r, r, r, cv2.BORDER_REPLICATE) for x in (v, lum, far))
     for i in range(-r, r + 1):
         for j in range(-r, r + 1):
-            M[0, 2], M[1, 2] = j, i
-            q = lambda x: cv2.warpAffine(x, M, (w, h), flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE)     # noqa: E731
-            k = np.exp(-(i * i + j * j) / (2 * (r / 1.7) ** 2) - ((q(far) - far) / 0.12) ** 2 - ((q(lum) - lum) / s) ** 2).astype(np.float32)
-            a += q(v) * k[..., None]
+            if i * i + j * j > r * r + 1:
+                continue
+            k = np.exp(-(i * i + j * j) * 1.5 / (r * r) - ((at(fb, i, j) - far) / 0.12) ** 2 - ((at(lb, i, j) - lum) / s) ** 2)
+            a += at(vb, i, j) * k[..., None]
             n += k
     return a / n[..., None]
 

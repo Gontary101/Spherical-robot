@@ -95,7 +95,7 @@ class Odometry:
         self.jit = np.zeros(4)
         self.p = np.array([x, y, z, yaw], float)                   # dead reckoning (wheel)
         self.c = np.zeros(3)                                       # correction: rotation about the origin, then shift
-        self.tilt = rng.normal(0, math.radians(0.3), 2)            # assumed: the mounting; the filter's own is not measured yet
+        self.tilt = rng.normal(0, math.radians(0.5), 2)            # per axis; standing after switching on 0.6 to 0.75 deg in total, 0.42 to 0.55 once it has driven (SLAM agent)
         self.last = np.array([x, y])
         self.truth = np.array([x, y, z, yaw], float)
 

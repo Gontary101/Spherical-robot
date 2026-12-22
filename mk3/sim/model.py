@@ -40,7 +40,7 @@ EST = {
 # convex edge (nosing or kerb, radius 4 mm). Soft until the side pads touch at about 1.8 mm, then steadily stiffer. The band low / best /
 # high is the uncertainty of the calculation: TREAD=low or set_tread("low"). tread_law() below gives every contact of the main wheels this
 # law, whatever the number of contact points.
-TREAD_LAW = "2.2"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated; 2.2: like 2.1, stiffer above 2 kN on the shoulder (SHOULDER)
+TREAD_LAW = "2.3"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated; 2.2: like 2.1, stiffer above 2 kN on the shoulder (SHOULDER); 2.3: like 2.2, beyond HARD_Y hard (geoms capL, capR)
 TREADS = dict(
     low=(((0, 0), (1, 27), (1.5, 43), (2, 94), (2.5, 202), (3, 335), (3.5, 492), (4, 666), (4.5, 855), (5, 1053), (5.5, 1263), (6, 1476), (6.5, 1701), (7, 1936)),
          ((0, 0), (1, 21), (1.5, 30), (2, 45), (2.5, 73), (3, 113), (3.5, 165), (4, 226), (4.5, 298), (5, 378), (5.5, 470), (6, 573), (6.5, 694), (7, 832))),
@@ -86,6 +86,19 @@ set_tread(os.environ.get("TREAD", "best"))
 # on with the pads (2,920 N/mm^2 x d^2, linear from 2.5 mm), the shell with its straps (1,480 N/mm) and snout and frame (8,000 to 12,000 N/mm)
 # in series, says the wheel calculation of 22 Dec. Below 2 kN nothing differs from the upright wheel.
 SHOULDER = dict(F0=2000.0, PAD=2920.0, D=2.5, SHELL=1480.0, FRAME=10000.0, LEAN=(12.0, 18.0))
+
+
+# Beyond this |y| (mm) the outside of a wheel is no tyre but side cap, ring and shell: a geom of its own (capL, capR) with the stiffness that
+# the wheel calculation gives the shell, all contact points with one thing together. It touches from 24 deg of lean on. The impedance is
+# constant and small, so it is a true spring; it loses the same share of an impact's energy as the tyre (assumed, like its friction).
+HARD_Y = 128.0
+CAP = dict(K=SHOULDER["SHELL"] * 1e3, D=0.05, M=25.0)                         # N/m, impedance, kg behind an impact for which the damping is right
+CAP["B"] = 2 * -math.log(1 - FE_LOSS) / math.hypot(2 * math.pi, math.log(1 - FE_LOSS)) * math.sqrt(CAP["K"] * CAP["M"])
+
+
+def cap_sink(load):
+    """How far a hard part of a wheel gives way under a load (m)."""
+    return max(load, 0.0) / CAP["K"]
 
 
 def shoulder_load(x):
@@ -298,6 +311,23 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
     return changed
 
 
+@njit(cache=True)
+def cap_law(nc, geom, dist, solref, solreff, cap, A, K, B, D, BF):
+    """The contacts of a wheel's hard part with one thing are one spring K with the damping B, pressed in as far as the deepest one."""
+    for w in range(2):
+        for a in range(nc):
+            o = geom[a, 1] if geom[a, 0] == cap[w] else geom[a, 0] if geom[a, 1] == cap[w] else -1
+            if o < 0 or dist[a] >= 0:
+                continue
+            tot, xm = 0.0, 0.0
+            for b in range(nc):
+                if dist[b] < 0 and (geom[b, 0] == cap[w] and geom[b, 1] == o or geom[b, 1] == cap[w] and geom[b, 0] == o):
+                    tot, xm = tot - dist[b], max(xm, -dist[b])
+            k = A[w] * (1 - D) * xm / tot
+            solref[a, 0], solref[a, 1] = -k * K, -k * B
+            solreff[a, 0], solreff[a, 1] = 0.0, -A[w] * BF * 4 * -dist[a] / tot
+
+
 class Tread:
     """Steps a model with the tread's law: Tread(model, data).step() instead of mujoco.mj_step(). `kind` of every contact after a
     step: 1 a main wheel on an edge, 1 to 2 changing over behind it, 0 flat ground and anything else, -1 dropped."""
@@ -305,6 +335,7 @@ class Tread:
     def __init__(self, m, d, wheels=("wheelL", "wheelR")):
         self.m, self.d = m, d
         self.g = np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in wheels] * 2)[:2]
+        self.cap = np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, "cap" + n[5:]) if n[5:] else -1 for n in wheels] * 2)[:2]
         self.b = m.geom_bodyid[self.g]
         self.kind, self.name = np.zeros(4000), None
         self.euler = m.opt.integrator == mujoco.mjtIntegrator.mjINT_EULER
@@ -316,8 +347,11 @@ class Tread:
             self.name, x = TREAD, np.unique(np.concatenate([FLAT_X, [tyre_sink(SHOULDER["F0"])], np.linspace(FLAT_X[-1], 0.05, 80)]))
             up = np.array([tyre_load(u) for u in x])
             self.flat = x, np.stack([up, np.where(up <= SHOULDER["F0"] + 1e-6, up, shoulder_load(x))])
+        A = -g[:, 0] / TYRE["K"]
+        if self.cap[0] >= 0:
+            cap_law(n, c.geom, c.dist, c.solref, c.solreffriction, self.cap, A, CAP["K"], CAP["B"], CAP["D"], LAW["B"])
         return tread_law(n, c.geom, c.dist, c.pos, c.solref, c.solreffriction, c.solimp, c.exclude, self.kind, self.g, d.xpos[self.b], d.xmat[self.b][:, 1::3].copy(),
-                         -g[:, 0] / TYRE["K"], m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, OVER, EDGE_BAR,
+                         A, m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, OVER, EDGE_BAR,
                          LAW["K"], LAW["B"], LAW["D0"], LAW["D1"], *self.flat, LOAD_Y, MESH_Y, c.frame, np.sin(np.radians(SHOULDER["LEAN"])))
 
     def step(self, n=1):
@@ -364,10 +398,11 @@ def _inertial(m, com, I):
             f'{I[2, 2]:.6f} {I[0, 1]:.6f} {I[0, 2]:.6f} {I[1, 2]:.6f}"/>')
 
 
-def wheel_mesh_vertices(side, n=128):
-    """Vertices of the wheel's convex outside (tyre + dome), about the wheel body frame (origin on the axle, y = 0)."""
-    v = []
-    for r, y in S.wheel_profile():       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
+def wheel_mesh_vertices(side, n=128, hard=False):
+    """Vertices of the wheel's convex outside about the wheel body frame (origin on the axle, y = 0): the tyre up to HARD_Y, or
+    (hard) cap, ring and shell beyond it."""
+    v, cut = [], (math.sqrt(S.R_SPHERE ** 2 - HARD_Y ** 2), HARD_Y)
+    for r, y in [cut] + [q for q in S.wheel_profile() if (q[1] > HARD_Y) == hard]:       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
         if r < 1:
             v.append((0.0, side * y, 0.0))
             continue
@@ -418,6 +453,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     a = math.sqrt(2 * S.R * MM * tyre_sink(155.0))                                # half length of the contact; what the rubber keeps of
     roll = 2 * FE_LOSS / (3 * math.pi) * a / (S.R * MM) * S.R * MM                # its deformation energy is the rolling resistance
     tyre = f'friction="{mu} 0.012 {roll:.5f}" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{SOLIMP}" priority="1"'
+    capf = f'friction="{mu} 0.012 {roll * math.sqrt(cap_sink(155.0) / tyre_sink(155.0)):.5f}" condim="6" solref="{-CAP["K"] * 0.046 / 2:.6g} {-CAP["B"] * 0.046 / 2:.6g}" solimp="{CAP["D"]} {CAP["D"]} 0.001" priority="1"'
     tipf = f'friction="{min(mu, 0.85)} 0.005 0.0001" condim="4" solref="0.006 1" priority="1"'
     pay = "".join(f'<geom type="box" pos="{x} {y} {z}" size="0.05 0.05 0.03" mass="{k}" contype="0" conaffinity="0" rgba="0.3 0.3 0.35 1"/>'
                   for k, (x, y, z) in (payload if isinstance(payload, (list, tuple)) else [(payload, (0, 0, 0.24))] if payload > 0 else []))
@@ -465,6 +501,8 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
   <asset>
     <mesh name="wheelL" vertex="{wheel_mesh_vertices(1)}"/>
     <mesh name="wheelR" vertex="{wheel_mesh_vertices(-1)}"/>
+    <mesh name="capL" vertex="{wheel_mesh_vertices(1, hard=True)}"/>
+    <mesh name="capR" vertex="{wheel_mesh_vertices(-1, hard=True)}"/>
     <mesh name="body" vertex="{body_mesh_vertices()}"/>
     <texture name="grid" type="2d" builtin="checker" width="512" height="512" rgb1="0.36 0.38 0.40" rgb2="0.30 0.32 0.34"/>
     <material name="ground" texture="grid" texrepeat="60 60"/>
@@ -486,11 +524,13 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
         {wl_in}
         <joint name="wheelL" type="hinge" axis="0 1 0" armature="0.030" damping="0.02" frictionloss="1.0"/>
         <geom name="wheelL" type="mesh" mesh="wheelL" rgba="0.13 0.13 0.14 1" {tyre}/>
+        <geom name="capL" type="mesh" mesh="capL" rgba="0.13 0.13 0.14 1" {capf}/>
       </body>
       <body name="wheelR">
         {wr_in}
         <joint name="wheelR" type="hinge" axis="0 1 0" armature="0.030" damping="0.02" frictionloss="1.0"/>
         <geom name="wheelR" type="mesh" mesh="wheelR" rgba="0.13 0.13 0.14 1" {tyre}/>
+        <geom name="capR" type="mesh" mesh="capR" rgba="0.13 0.13 0.14 1" {capf}/>
       </body>
       {arm("F", 1, aF)}
       {arm("R", -1, aR)}
@@ -531,7 +571,7 @@ class Robot:
         self.jv = {n: m.jnt_dofadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in self.jq}
         self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi", "tipFi")}
         self.aid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in ("wheelL", "wheelR", "armF", "armR")}
-        self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR")}
+        self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR", "capL", "capR")}
         for n in ("wheelL", "wheelR"):            # the tread's own stiffness, whatever the wheel weighs
             A = m.body_invweight0[self.bid[n], 0]
             m.geom_solref[self.gid[n]] = -TYRE["K"] * A, -TYRE["B"] * A
@@ -544,11 +584,12 @@ class Robot:
         self.tread = Tread(m, self.d)             # the tyres' law on edges, see tread_law()
         self.load, self.sink = np.zeros((2, 2)), 0.0
         self.land = {}                            # for tip_sink()
-        self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
+        self.cap, self.cap_load = np.zeros(2), np.zeros(2)
+        self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, 3 the wheels' hard parts, -1 the world
         self.carrier = np.full(m.ngeom, -1)       # for loads(): wheels, tips
         for n, g in self.gid.items():
-            self.carrier[g] = {"wheelL": 0, "wheelR": 1, "tipF": 2, "tipFi": 2, "tipR": 3, "tipRi": 3}.get(n, -1)
-            self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 2
+            self.carrier[g] = {"wheelL": 0, "wheelR": 1, "capL": 0, "capR": 1, "tipF": 2, "tipFi": 2, "tipR": 3, "tipRi": 3}.get(n, -1)
+            self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 3 if n[:3] == "cap" else 2
 
     def q(self, n):
         return float(self.d.qpos[self.jq[n]])
@@ -598,8 +639,8 @@ class Robot:
                     dF=self.qd("armF"), dR=self.qd("armR"), t=d.time)
 
     def contact_force(self, name):
-        """Normal force on a geom from everything it touches (N, world z component of the contact force)."""
-        g, f, F = (self.gid[name], self.gid.get(name + "i", -1)), np.zeros(6), 0.0
+        """Normal force on a geom (a wheel: with its hard part) from everything it touches (N, world z component of the contact force)."""
+        g, f, F = (self.gid[name], self.gid.get(name + "i", self.gid.get(name.replace("wheel", "cap")))), np.zeros(6), 0.0
         for i in range(self.d.ncon):
             c = self.d.contact[i]
             if c.geom1 in g or c.geom2 in g:
@@ -652,8 +693,10 @@ class Robot:
         """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load
         (tyre_sink, on an edge edge_sink), so for the tyres only what goes beyond that counts; `sink` is the whole compression. The load is
         the largest of the last 30 ms, because rubber gives back more slowly than it takes. A wheel in a notch stands on a tread and on an
-        edge at once: each is judged by its own load."""
+        edge at once: each is judged by its own load. `cap`: the same for the wheels' hard parts, (how far pressed in, how far beyond
+        cap_sink of the load)."""
         out, d, sink, on = np.zeros(3), self.d, np.zeros((2, 2)), np.zeros(2)
+        self.cap = np.zeros(2)
         load, f = np.zeros((2, 2)), np.zeros(6)
         gl = self.gid["wheelL"]
         if d.ncon:
@@ -661,6 +704,13 @@ class Robot:
             k = self.part[geom].max(1)
             for i in (1, 2):
                 out[i] = max(0.0, -dist[k == i].min(initial=0.0))
+            x, F = np.zeros(2), np.zeros(2)
+            for i in np.flatnonzero(k == 3):
+                mujoco.mj_contactForce(self.m, d, i, f)
+                w = self.carrier[geom[i]].max()
+                x[w], F[w] = max(x[w], -dist[i]), F[w] + f[0]
+            self.cap_load = np.maximum(F, self.cap_load * (1 - self.m.opt.timestep / 0.030))
+            self.cap = np.array([x.max(), max(0.0, (x - self.cap_load / CAP["K"]).max())])
             for i in np.flatnonzero(k == 0):
                 w, e = 0 if gl in geom[i] else 1, int(kind[i] >= 1)
                 if kind[i] < 0:

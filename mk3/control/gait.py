@@ -297,9 +297,29 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
 
 
 @njit(cache=True)
+def calm(raw, m, small):
+    """The map's own noise (4 mm from cell to cell) looks like a floor full of small steps that the front tip would hop over: median
+    over 2 m + 1 samples wherever that changes less than `small`; edges stay where they are."""
+    n, w, new = raw.shape[1], np.zeros(2 * m + 1), np.zeros(raw.shape[1])
+    for h in raw:
+        for i in range(n):
+            c = 0
+            for j in range(max(i - m, 0), min(i + m + 1, n)):
+                v, k = h[j], c
+                while k > 0 and w[k - 1] > v:
+                    w[k] = w[k - 1]
+                    k -= 1
+                w[k] = v
+                c += 1
+            v = 0.5 * (w[(c - 1) // 2] + w[c // 2])
+            new[i] = v if abs(v - h[i]) < small else h[i]
+        h[:] = new
+
+
+@njit(cache=True)
 def near_edge(zf, x0, dx, x):
     """Cost of putting a tip down less than 30 mm from an edge down: the map may show the edge 20 mm from where it is."""
-    return 8.0 if at(zf, x0, dx, x) - min(at(zf, x0, dx, x - 0.06), at(zf, x0, dx, x + 0.06)) > 0.012 else 0.0
+    return 25.0 if at(zf, x0, dx, x) - min(at(zf, x0, dx, x - 0.06), at(zf, x0, dx, x + 0.06)) > 0.012 else 0.0
 
 
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
@@ -455,6 +475,9 @@ class Plan:
         for a in range(0, n, cols):
             X, Y = xs[None, a:a + cols], LINES[:, None]
             raw[:, a:a + cols] = height(x0 + c * X - s * Y, y0 + s * X + c * Y)
+            yield
+        for a in range(len(raw)):
+            calm(raw[a:a + 1], int(0.03 / DX), 0.012)
             yield
         self.set_terrain(raw)
         yield

@@ -293,7 +293,7 @@ class Climber:
         self.t_stall = self.t_stall + dt if stuck else 0.0
         if self.t_stall > 0.06:
             pl, x0 = self.plan, x + self.d * max(self.dx, 0.0)
-            wheels = pl is None or P.at(pl.zw, pl.x0, P.DX, x0 + self.d * self.MAP) - P.at(pl.zw, pl.x0, P.DX, x0) > 0.008
+            wheels = pl is None or P.at(pl.zw, pl.x0, P.DX, x0 + self.d * 0.07) - P.at(pl.zw, pl.x0, P.DX, x0) > 0.012
             self.dx = clamp(self.dx + (1 if wheels else -1) * self.EARLY * dt, -self.MAP, self.MAP)
         self.dx *= math.exp(-abs(now) * dt / 0.20)
 

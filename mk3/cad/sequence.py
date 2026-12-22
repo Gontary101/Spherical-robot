@@ -136,12 +136,12 @@ class World:
             self.seat[n, o] = next((s for s in FITS if not fcl.collide(fcl.CollisionObject(self.small(n, s)), self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
         return self.seat[n, o]
 
-    def free(self, names, left, d, skip=frozenset(), off=(0.0, 0.0, 0.0)):
+    def free(self, names, left, d, skip=frozenset(), off=(0.0, 0.0, 0.0), far=1e9):
         """True if the set `names` can translate along d until it is outside everything in `left`. The set moves on by its distance from the nearest
         surface, or by STEP where it slides along one, so nothing is jumped over but what is thinner than STEP together with the moving part.
-        Pairs in skip or with a declared link may overlap as much as they do in their seat, see fit()."""
+        Pairs in skip or with a declared link may overlap as much as they do in their seat, see fit(). far: only so many mm, then it may turn off (off of the next call)."""
         d, off = np.array(d, float), np.array(off, float)
-        key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip), tuple(off.round(3)))
+        key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip), tuple(off.round(3)), far)
         if self.block.get(key) in left:                           # what blocked it is still there
             return False, self.block[key]
         S_ = set(names)
@@ -154,7 +154,7 @@ class World:
                 w = self.span(self.bb[n][0] + off, self.bb[n][1] + off, o, d)
                 if w is None:
                     continue
-                t, end = w
+                t, end = w[0], min(w[1], far)
                 t = max(t, self.snap.get(pair, 0.0) - float(np.linalg.norm(off)))
                 s = SHRINK if pair in self.snap else self.fit(n, o) if pair in self.links or pair in skip else SHRINK
                 if s is None:

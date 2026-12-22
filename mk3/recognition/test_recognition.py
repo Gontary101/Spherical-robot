@@ -189,7 +189,7 @@ def test_wrong_name():
 
 
 def test_stands_and_goes_on():
-    """Somebody walks, stands for 20 s (the tracker gives them to the map after 5 s), turns out of the camera's sight and walks on: one and the same number."""
+    """Somebody walks, stands for 20 s (the tracker gives them to the map after 5 s), out of the camera's sight at the end, and walks on: one and the same number."""
     from seen import Seen
     s, ids, y = Seen(), [], 0.0
     for k in range(320):
@@ -197,15 +197,30 @@ def test_stands_and_goes_on():
         walk, new = t < 3 or t > 26, t > 26.4
         y += .09 * walk
         tracks = [(1 if t < 9 else 2, 2.0, y, 0.0, .9 * walk, .1, .2, .25, 0.0)] if .5 < t < 8 or new else []
-        O = [obj(4, "person", 2, y, t)] if t < 10 else []
+        O = [obj(4, "person", 2, y, min(t, 19))]                                      # (the memory keeps what it has no reason to forget)
         s.step(t, (0, 0), 0.0, O, tracks, post(2, y))
         R = s.rows(tracks)
         assert t < .5 or len(R) == 1 and math.dist(R[0][1:3], (2, y)) < .6, (t, R)
         ids += [q[0] for q in R]
     assert len(set(ids)) == 1
     for k in range(320, 340):
-        s.step(.1 * k, (0, 0), 0.0, [], [], np.zeros((0, 2)))                          # the place is empty: forgotten
+        s.step(.1 * k, (0, 0), 0.0, O, [], np.zeros((0, 2)))                           # the place is empty: forgotten
     assert s.movers == []
+
+
+def test_name_does_not_stick():
+    """Somebody walks past a chair and out of sight: the name goes with them, it does not stay on the chair."""
+    from seen import Seen
+    s = Seen()
+    for k in range(60):
+        t = .1 * k
+        tracks = [(1, 2.0, .1 * k, 0.0, 1.0, .1, .2, .25, 0.0)] if k < 30 else []
+        s.step(t, (0, 0), 0.0, [obj(4, "person", 2, .1 * min(k, 20), min(t, 2.0))], tracks, post(2, 3.0))
+    assert s.movers == [] and s.name(-5) is None
+    s = Seen()                                                                        # and a name that no camera has confirmed for 10 s is gone too
+    for k in range(120):
+        s.step(.1 * k, (0, 0), 0.0, [obj(4, "person", 2, 0, 0.0)], [], post(2, 0))
+        assert bool(s.movers) == (k <= 100)
 
 
 def test_talking():

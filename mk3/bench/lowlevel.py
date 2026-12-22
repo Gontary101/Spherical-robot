@@ -128,11 +128,11 @@ def worst(W):
 
 
 def wheels(r):
-    """N now: the larger edge load of the two main wheels, then left and right on an edge, left and right on flat ground (or behind an edge)."""
+    """N now: the larger edge load of the two main wheels, then left and right on an edge, left and right on flat ground (or behind an edge), with their hard parts."""
     e, f, g = r.edge_loads(), np.zeros(6), np.zeros(2)
     for i in range(r.d.ncon):
         for k, w in enumerate(("wheelL", "wheelR")):
-            if r.gid[w] in r.d.contact.geom[i] and r.tread.kind[i] >= 0:
+            if (r.gid[w] in r.d.contact.geom[i] or r.gid["cap" + w[5:]] in r.d.contact.geom[i]) and r.tread.kind[i] >= 0:
                 M.mujoco.mj_contactForce(r.m, r.d, i, f)
                 g[k] += f[0]
     return max(e), *e, *np.maximum(g - e, 0.0)

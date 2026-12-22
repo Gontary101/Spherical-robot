@@ -20,6 +20,7 @@ import numpy as np
 import paths
 import quarterworld as Q
 from mission import Mission
+from perception import Track
 from planner import ARMS, BALL
 from simworld import CAM_FINAL, DT, KinSim, Sim
 from stack import LATENCY, Autonomy
@@ -348,7 +349,7 @@ class Play:
         self.mis = Mission(self.nav, home=self.places["home"][:2])
         self.steps, self.i, self.phase, self.t0 = self.m["steps"], -1, None, 0.0
         self.cargo, self.done, self.failed, self.help = {}, [], [], 0
-        self.track, self.text = [], None
+        self.track, self.text, self.loop = [], None, None
 
     # ---------------------------------------------------------------- the steps of the file
     def _begin(self):
@@ -455,9 +456,24 @@ class Play:
             print(f"  {self.sim.t:6.1f}  {self.sim.plane_xy().round(1)}  {text}", flush=True)
 
     # ---------------------------------------------------------------- run
-    def run(self, until=1e9, rec=None):
+    def keep(self, path):
+        """The whole state in a file: physics, controller, map, plan, people, random numbers. Play.load(path).run() goes on from there."""
+        import cloudpickle
+        tick, self.sim.tick = self.sim.tick, None                    # (the recorder stays behind)
+        with open(path, "wb") as f:
+            cloudpickle.dump((self, Track.n_id), f)
+        self.sim.tick = tick
+
+    @staticmethod
+    def load(path):
+        import cloudpickle
+        with open(path, "rb") as f:
+            P, Track.n_id = cloudpickle.load(f)
+        return P
+
+    def run(self, until=1e9, rec=None, keep=None, every=10.0):
+        """keep: folder for a state every so many seconds."""
         sim, nav, mis = self.sim, self.nav, self.mis
-        cmd = dict(v=0.0, w=0.0, hold=True, request=None)
         wall = time.time()
         if rec and self.full:
             sys_path_record()
@@ -465,9 +481,15 @@ class Play:
             R = record.Recorder(sim.r, self.w.G, info=dict(mission=self.m["id"]))
             sim.tick = lambda: R.tick(say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
                                                              for o in self.stage.actors.dyn], s=sim.s)
-        stand, where = 0.0, sim.plane_xy()
-        self._begin()
+        if self.loop is None:
+            self.loop = dict(v=0.0, w=0.0, hold=True, request=None), 0.0, sim.plane_xy()
+            self._begin()
+        cmd, stand, where = self.loop
+        due = sim.t + every
         while self.i < len(self.steps) and sim.t < until:
+            if keep and sim.t >= due:
+                due, self.loop = due + every, (cmd, stand, where)
+                self.keep(os.path.join(keep, f"{self.m['id']}_{sim.t:04.0f}.state"))
             p = sim.sense()
             self.stage.step(sim, nav, sim.t)
             new = mis.step(p)
@@ -525,12 +547,15 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--rec")
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
+    ap.add_argument("--keep", help="folder for the whole state every 10 s")
+    ap.add_argument("--go-on", help="state file from which to go on (mission, seed and world are in it)")
     ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
     a = ap.parse_args()
     for mid in a.mission:
         print(mid, flush=True)
-        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")).run(a.until, a.rec)
+        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")) if not a.go_on else Play.load(a.go_on)
+        r = r.run(a.until, a.rec, a.keep)
         print(json.dumps({k: v for k, v in r.items() if k not in ("log", "steps", "touches", "edge_at_speed")}))
         for e in r["touches"] + r["edge_at_speed"]:
             print("   TOUCH", e)
@@ -538,4 +563,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import play                                                     # so that saved states name the class play.Play, not __main__.Play
+    play.main()
