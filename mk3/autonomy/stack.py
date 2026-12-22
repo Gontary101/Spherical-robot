@@ -198,17 +198,16 @@ class Autonomy:
         return float(np.clip(v, -lim, lim))
 
     def _feet(self, v, w):
-        """The same for the feet (lower ground counts too, unless its edge is about to be crossed), which swing out half a metre ahead and behind when it turns: none comes closer to a drop than FOOT."""
+        """The same for the feet (lower ground behind any edge counts too, until a confirmed edge is being crossed: squared up for it they are 0.29 m off), which swing out half a metre ahead and behind when it turns: none comes closer to a drop than FOOT."""
         if self.view is None or self.on_edge:
             return v, w
-        D = self.view.Dl if self.edge is None else self.view.Dd
-        if D.min() > 2.9:
+        if self.view.Dl.min() > 2.9:
             return v, w
         x, y, th = self._x0()[:3]
-        now = self.view.feet(x, y, th, D)
+        now = self.view.feet(x, y, th)
         for k in (1.0, 0.6, 0.3, 0.1):
             a, b = 0.35 * k * v, 0.35 * k * w
-            if min(self.view.feet(x + f * a * math.cos(th + f * b / 2), y + f * a * math.sin(th + f * b / 2), th + f * b, D) for f in (0.5, 1.0)) >= min(self.FOOT, now):
+            if min(self.view.feet(x + f * a * math.cos(th + f * b / 2), y + f * a * math.sin(th + f * b / 2), th + f * b) for f in (0.5, 1.0)) >= min(self.FOOT, now):
                 return k * v, k * w
         self.kept += 1
         return 0.0, 0.0

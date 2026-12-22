@@ -34,7 +34,6 @@ class Ride:
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
-    KD, KP, W_BAL, AW_BAL, V_BAL = 2.0, 6.0, 1.0, 10.0, 0.8        # steer(): m/s^2 sideways per rad/s of rocking, per rad of lean beyond SOFT; rad/s, rad/s^2; m/s
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
     def __init__(self, body):
@@ -123,17 +122,6 @@ class Ride:
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
-
-    def steer(self, s):
-        """Turn rate and its change that take the rocking out as a cyclist does: into the fall. At speed a small turn moves the ground
-        under the centre of mass sideways with v w, and the wheels do that faster than the robot rocks on its treads."""
-        v = s["v"]
-        x = s["roll"] - self.side_slope
-        x -= clamp(x, -self.SOFT, self.SOFT)
-        u = v / (v * v + self.V_BAL ** 2)                      # (slowly it takes sharp turns for little: then the grip is needed elsewhere)
-        w = -u * (self.KD * self.rate + self.KP * x)
-        c = clamp(w, -self.W_BAL, self.W_BAL)
-        return c, clamp(-u * self.KD * self.acc, -self.AW_BAL, self.AW_BAL) if c == w else 0.0
 
     def limit(self):
         return self.lim

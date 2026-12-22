@@ -306,7 +306,7 @@ def fea_cases():
                 dict(name=f"link {lc}, tip housing", **(tl := dict(shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
                      skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5)),
                 dict(tl, name=f"link {lc}, tube at the slot for the rest", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 10) | (x > A.S_TUBE[1] - 1))]
-    ye = A.TW - 5.0
+    ye = A.TWO - 5.0
     end = lambda x, y, z: abs(y - ye) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
     out.append(dict(name="tip shaft LC5, wheel on the end", shape=Q["tip_shaft_F"], mat="steel", sf=1.5 * 640 / SY["c45"], fixed=held, h=2.5,

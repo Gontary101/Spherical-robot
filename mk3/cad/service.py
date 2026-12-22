@@ -54,6 +54,7 @@ JOBS = {
     "computer out": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_)],
     "front drawer out": [("drawer", None, "UNIT:front drawer", X_)],
     "rear drawer out": [("drawer", None, "UNIT:rear drawer", neg(X_))],
+    "change the rubber of the front arm's rest": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_), ("post with its cup, up between plate and mast box, arm swung out", r"arm_stop_screw_F0", r"arm_stop_(post|cup)_F0", Z_)],
     "change the front arm": _arm("F", "L", X_, "front"),
     "change the rear arm": _arm("R", "R", neg(X_), "rear"),
     "front arm on the bench: new link": [

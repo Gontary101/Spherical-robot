@@ -25,10 +25,12 @@ W = {}
 
 
 def setup(drive, seed_noise, noise, pattern):
-    import mujoco, play, simworld
+    import mujoco, play, quarterworld as Q, simworld
     z = dict(np.load(drive))
     P = play.Play("daily_round", True, int(z["seed"]), verbose=False)
-    r = P.sim.r
+    r, now = P.sim.r, Q.fingerprint(P.w.G, P.w.q)
+    if now != str(z["world"]) and mp.current_process()._identity[-1:] in ((), (1,)):
+        print(f"WARNING: the drive was made in world {z['world']}, this is {now}: what has been moved since then is seen where it stands now", flush=True)
     r.m.geom_margin[:] = 0
     W.update(z=z, m=r.m, d=r.d, kind=P.sim.kind, mj=mujoco, up=simworld.LIDAR_Z, noise=noise, seed=seed_noise, pattern=pattern and np.load(pattern),
              rot=Slerp(z["t"], Ro.from_quat(z["q"][:, [4, 5, 6, 3]])), nq=z["q"].shape[1])

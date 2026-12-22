@@ -11,6 +11,7 @@ import numpy as np
 from scipy.integrate import solve_ivp
 
 import iface as I
+import tyre
 import wheel as W
 import wheel_fe
 from base import *
@@ -27,6 +28,7 @@ yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 DAY_V = 5.8                                                         # m/s, top speed
 DROP = 0.29                                                         # m on any point without yield in the load path, no cargo: the inner bearings' static rating sets it
+ONCE, OFTEN = 820.0, 540.0                                           # N, one wheel on a straight edge
 ROWS, say = [], []
 
 
@@ -135,6 +137,7 @@ def normal(y):
     return -math.sqrt(1 - (y / W.RS) ** 2), -y / W.RS
 
 
+RIB = 109.0                                                          # |y| of the ground's force on the side pads of an upright wheel
 POINTS = (90.0, 107.5, 130.0, 155.0, 170.0, 217.0, 250.0, 262.0)     # |y| of contact, crown to white ring
 
 
@@ -143,21 +146,32 @@ def hemi():
     return wheel_fe.Hemisphere(W)
 
 
-def pads(y):
-    """Force of the tread on the ground at a deflection: crown cells (then solid), side blocks on a sphere (Winkler, E/h x 60 % contact)."""
-    if y < W.Y_STEP:
-        d, F = zip(*W.CROWN_F, (8.0, 500), (10.0, 900), (11.0, 1500), (12.0, 3500), (13.0, 12000))
-        return lambda x: float(np.interp(x, d, F))
+@functools.lru_cache
+def ground():
+    """The upright wheel on flat ground: crown, side pads, skin and the shell under them (tyre.py)."""
+    return tyre.Tyre(W.shapes())
+
+
+@functools.lru_cache
+def flat_law():
+    d = (0, .5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14)
+    return d, tuple(ground().press(x, "flat")["F"] if x else 0.0 for x in d)
+
+
+def pads(y, flat=False):
+    """Force of the tread on the ground at a deflection: upright wheel, or the side blocks on a sphere (Winkler, E/h x 60 % contact)."""
+    if flat:
+        d, F = flat_law()
+        return lambda x: float(np.interp(x, d, F)) + max(x - d[-1], 0.0) * (F[-1] - F[-2]) / (d[-1] - d[-2])
     c = math.pi * W.RO * W.E_TPU * .6 * 1.6 / 6.5
     return lambda x: c * max(x, 0.0) ** 2 if x < 2.5 else c * (6.25 + 5 * (x - 2.5))
 
 
-def impact(y, give, h, M=I.M_ROBOT):
+def impact(y, give, h, M=I.M_ROBOT, flat=False):
     """Drop from h (m): ground, tread, rim (3.9 kg), wheel (give, mm/N), robot, far wheel; returns the largest force in disc and star (N) and in the
-    tread. Flat on both crowns each wheel stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all."""
-    flat = y < W.Y_STEP
+    tread. Flat on both wheels each stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all."""
     m1, m2, m3 = np.array([3.9, M / 2 - 3.9, 1e-3] if flat else [3.9, M - 9.4, 5.5]) * 1e-3          # t, N, mm, s
-    v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / 4000.0), pads(y), 0.05                            # 4000 N/mm: snout, bearings, plates
+    v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / 4000.0), pads(y, flat), 0.05                            # 4000 N/mm: snout, bearings, plates
     c, cf = 2 * z * math.sqrt(k * m2), 2 * z * math.sqrt(k * m3)
     path = lambda q: k * (q[1] - q[0]) + c * (q[4] - q[3])
 
@@ -171,12 +185,30 @@ def impact(y, give, h, M=I.M_ROBOT):
 RIM_K = ((W.R_DISC - W.R_IN) / (W.R_DISC - W.R_IN + 4.0)) ** 2 * 1.1                                         # the rim is 4 mm deeper between the straps than in the model
 
 
+def pa11(e):
+    """Turns to failure of MJF PA11, best estimate: Blakis, Kajtaz 2024, 9 smooth bars in reversed bending: 31 MPa for 1e6 turns (3 of 3), slope 0.10 through
+    the worst bars at 33 and 36 MPa; mean stress by Goodman with 54 MPa."""
+    return 1e6 * (31.0 * max(1 / (e / 2) - 1 / SY["pa11"], 1e-9)) ** 10
+
+
+def pa11_e(N):
+    a = 31.0 * (1e6 / N) ** .1
+    return 2 / (1 / a + 1 / SY["pa11"])
+
+
+# few bars: sqrt(1.84) = 1.36 on stress, from the mean to the lower 90 % limit of MJF PA12 (Avanzini, Battini, Pandini, Int. J. Fatigue 162 (2022) 106912); 1.05 moisture;
+# 1.1 surface (assumed: the bars were as printed too). No notch factor, e is the peak. PA12's own line for a sharp notch, 43 N^-0.060, is printed to compare
+BAD = 1.36 * 1.05 * 1.1
+
+
 def hemisphere():
     H, HEIGHTS = hemi(), np.array([.05, .1, .15, .2, .25, .3, .35, .4, .5, .6])
     strap = lambda o, f, **q: [max((H.pair.stress(o["rim"][k] * f, **q)[i] for k in (0, 1, 4, 5, 9)), key=lambda v: v[0]) for i in (0, 1)]      # disc, star: (MPa, r); nearest to the contact and opposite
     p5, rad = preload(5, "10.9"), lambda e: abs((e[:, 0] * np.cos(np.radians(36.0 * np.arange(10)))).sum())
     cases = [("LC1", 90.0, (-F1[2], 0.0), 0.0), ("LC2", 90.0, (F2[0], 0.0), 18.0), ("LC3 in", 90.0, (-F3[2], -F3[1]), 0.0), ("LC3 out", 90.0, (-F3[2], F3[1]), 0.0)]
     cases += [(f"1500 N |y| {y:.0f}", y, tuple(F_FALL * c for c in normal(y)), off) for y in POINTS for off in (0.0, 18.0)]
+    # an upright wheel stands on its crown and on both side pads' ribs: the load is somewhere between the crown's seat and the shell's shoulder, so both ends are checked
+    cases += [(f"{n}, shoulder", RIB, F, off) for n, F, off in (("LC1", (-F1[2], 0.0), 0.0), ("LC2", (F2[0], 0.0), 18.0), ("LC3 in", (-F3[2], -F3[1]), 0.0), ("LC3 out", (-F3[2], F3[1]), 0.0), ("1500 N flat", (-F_FALL, 0.0), 0.0), ("1500 N flat", (-F_FALL, 0.0), 18.0))]
     worst, soft, drop, h1 = {}, 1e9, {}, {}
 
     def note(what, val, allow, case, unit="MPa", need=1.5, part="hemisphere", inverse=False):
@@ -205,16 +237,18 @@ def hemisphere():
         if case.startswith("1500"):
             soft = min(soft, F_FALL / o["give"])
             note("stiffness at the contact", F_FALL / o["give"], 100.0, case, "N/mm", 1.0, inverse=True)
-            P, Pt = impact(y, o["give"] / F_FALL, DROP)
+            flat = F[1] == 0.0
+            P, Pt = impact(y, o["give"] / F_FALL, DROP, flat=flat)
             f = P / F_FALL
-            d = f"{DROP} m |y| {y:.0f}"
-            drop[y, off] = (P, f, v, o)
+            d = f"{DROP} m {'upright ' if flat else ''}|y| {y:.0f}"
+            if y != RIB:
+                drop[y, off] = (P, f, v, o)
             top = strap(o, f)
             for n, (val, at) in zip(("disc", "star"), top):
                 note(f"{n} straps, true shape, 2nd order", val, SY["al7075"], d, need=1.0, part="drop")
             note("pairs of straps, buckling", o["pair"] / f, 1.0, d, "-", 1.0, "drop", True)
             Fr, Fa = -P * normal(y)[0], -P * normal(y)[1]
-            lever = 0.0 if y > W.Y_STEP else yw                                                          # where the force line meets the axle
+            lever = y if flat else 0.0                                                                   # where the force line meets the axle
             r2 = Fr * (lever - yb[0]) / (yb[1] - yb[0])
             r1 = Fr - r2
             it = {"rim of the disc": (v[m.reg == 2].max() * RIM_K * f, SY["al7075"], "MPa")}
@@ -230,7 +264,7 @@ def hemisphere():
             for n, (val, allow, unit) in it.items():
                 note(n, val, allow, d, unit, 1.0, "drop")
             # height at which each of them begins to yield, without and with cargo; force and stress go together except in the straps
-            curve = {M_: np.array([impact(y, o["give"] / F_FALL, h, M_)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
+            curve = {M_: np.array([impact(y, o["give"] / F_FALL, h, M_, flat)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
             lim = {n: P * allow / val for n, (val, allow, _) in it.items()}
             for i, n in enumerate(("straps of the disc", "straps of the star")):
                 lo, hi = 0.0, 3 * f
@@ -250,11 +284,28 @@ def hemisphere():
             note("star on the shaft's pilot, bearing", max(Q - 12 * p5 * MU, 0) / (2 * 36.0 * W.SPIG), 1.5 * SY["al7075"], d, need=1.0, part="drop")
     # torque: strap ends in the plane of the disc, seat of the crown pad
     row("LC4", "disc straps", "in-plane bending at the hub", .632 * T_PEAK * 1e3 / 10 * .7 / (W.T_DISC * (2 * W.PL_D[0][1]) ** 2 / 6), SY["al7075"])
-    N, d, F = M_FULL * G / 2, *map(np.array, zip(*W.CROWN_F))
-    row("half the robot", "crown pads", "deflection (3 ... 5 mm wanted)", float(np.interp(N, F, d)), 5.0, "mm", 1.0)
-    row("265 N", "crown pads", "deflection", float(np.interp(265.0, F, d)), 8.0, "mm", 1.3)
-    e = .084 * float(np.interp(N, F, d)) / 6.0
+    T, N = ground(), M_FULL * G / 2
+    x = T.sink(N, "flat")
+    row("half the robot", "tread, flat", "compression", x, 5.0, "mm", 1.0)
+    e = .084 * x / 6.0
     row("1e6 loads", "crown pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.1f} % strain (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 50.0, "J/m2", 1.5)    # threshold of rubber, assumed for TPU
+    row("LC1", "tread, flat", "compression; the skin is this far below the crown", T.sink(F1[2], "flat"), T.skin.min(), "mm", 1.0)
+    row("LC1", "printed shell", "flat ground, corner beside the crown", T.stress(), SY["pa11"])
+    row("half the robot", "tread, edge", "compression on a nosing; the skin is this far below", T.sink(N, "edge"), T.skin.min(), "mm")
+    for load, what, allow, need in ((ONCE, "once, elastic peak against strength", SY["pa11"], 1.3), (OFTEN, "20,000 steps, elastic peak", pa11_e(2e4) / BAD, 1.15)):
+        row(f"edge {load:.0f} N", "tread, edge", "compression; the skin is this far below the crown", T.sink(load, "edge"), T.skin.min(), "mm", 1.0)
+        row(f"edge {load:.0f} N", "printed shell", what, T.stress(), allow, need=need)
+    sim, at = tyre.sim_law()                                            # the simulation and the parts must not differ
+    q = np.linspace(1.0, 7.0, 13)
+    for k, (kind, top) in enumerate((("flat", 1200.0), ("edge", 900.0))):
+        for band, sc in tyre.BAND.items():
+            o = [T.press(x, kind, *sc) for x in q]
+            F = np.array([a["F"] for a in o])
+            on = (F > 40) & (F < top)
+            off = 100 * abs(np.interp(q, *sim[band][kind]) / F - 1)[on].max() if band in sim else 100.0
+            row("sim/model.py", f"tread, {kind}", f"law '{band}' of the simulation against the solids, largest difference, 40 ... {top:.0f} N (%)", off, 10.0, "%", 1.0)
+        off = max(abs(np.interp(x, at[0], at[1 + k]) - T.press(x, kind)["at"]) for x in (2.0, 3.0, 4.0, 5.0, 6.0)) if at is not None else 99.0
+        row("sim/model.py", f"tread, {kind}", "|y| where the simulation puts the load against the solids", off, 4.0, "mm", 1.0)
     D = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS))
     notch = math.sqrt(W.E_SH * .05 / SY["pa11"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
     dent = []
@@ -285,40 +336,35 @@ def hemisphere():
         row(case, part, what, val, allow, unit, need, inv)
     # Daily load on the printed shell, e = peak at the fillet, once per turn from 0 to e. Rolling is on the crown; 5 % of the way on the shoulder (camber): assumed.
     # 1.15 on stress is a factor of 4 in life.
-    def pa11(e):
-        """Turns to failure of MJF PA11, best estimate: Blakis, Kajtaz 2024, 9 smooth bars in reversed bending: 31 MPa for 1e6 turns (3 of 3), slope 0.10 through
-        the worst bars at 33 and 36 MPa; mean stress by Goodman with 54 MPa."""
-        return 1e6 * (31.0 * max(1 / (e / 2) - 1 / SY["pa11"], 1e-9)) ** 10
-
-    def pa11_e(N):
-        a = 31.0 * (1e6 / N) ** .1
-        return 2 / (1 / a + 1 / SY["pa11"])
-    # few bars: sqrt(1.84) = 1.36 on stress, from the mean to the lower 90 % limit of MJF PA12 (Avanzini, Battini, Pandini, Int. J. Fatigue 162 (2022) 106912); 1.05 moisture;
-    # 1.1 surface (assumed: the bars were as printed too). No notch factor, e is the peak. PA12's own line for a sharp notch, 43 N^-0.060, is printed to compare
-    bad = 1.36 * 1.05 * 1.1
     tot = 2 * math.pi * R / 1e6
     o = [H.load(y, tuple(DAILY * c for c in normal(y)), 0.0, crown=y < W.Y_STEP) for y in (90.0, 107.5, 155.0)]
     st = max(v for q in o for v, _ in strap(q, 1.0))
     H.load(90.0, (-DAILY, 0.0), 0.0, crown=True)
     peak = lambda ys, **q: max(D.press(y, DAILY, **q)["v"][D.m.reg == 0].max() for y in ys)
-    e = [max(H.m.stress(t)[H.m.reg == 0].max() for t in (0, .1, .2)), peak((107.5, 118.0, 130.0, 137.0, 142.0))]
+    T.sink(DAILY, "flat")                                              # the corner beside the crown carries the robot all its life
+    corner = T.stress()
+    e = [max(corner, *(H.m.stress(t)[H.m.reg == 0].max() for t in (0, .1, .2))), peak((107.5, 118.0, 130.0, 137.0, 142.0))]
     for km in (5000, 20000):
         for part, v in (("crown, 100 %", e[0]), ("shoulder, 5 %", e[1])):
             N = km / tot * (1.0 if part[0] == "c" else .05)
-            row(f"{km} km", "printed shell", f"fatigue, {DAILY:.0f} N on the {part} of the way, {N:.1e} turns", v, pa11_e(N) / bad, need=1.15)
+            row(f"{km} km", "printed shell", f"fatigue, {DAILY:.0f} N on the {part} of the way, {N:.1e} turns", v, pa11_e(N) / BAD, need=1.15)
         row(f"{km} km", "disc and star", f"fatigue of the straps, reversed, {DAILY:.0f} N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
+    say.append(f"upright on flat ground, {DAILY:.0f} N: {corner:.1f} MPa in the shell's corner beside the crown, {e[0]:.1f} MPa anywhere if the crown's seat carried everything")
     life = lambda e: (43.0 / e) ** (1 / .06)
 
     along, across = (peak((118.0, 130.0, 142.0), **q) for q in (dict(kerb="round", span=40.0, step=4.0), dict(kerb="along", span=40.0, step=6.0, dth=1.0)))
-    km = pa11(e[1] * bad * 1.15) * tot
-    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {pa11(e[1] * bad) * tot:.0f} km (PA11 with {bad:.2f} on stress), {km:.0f} km with 1.15 more; PA12 line, sharp notch: {life(e[1]) * tot:.0f} km. The filament shell had 16.9 MPa and was judged by the PA12 line (1.18)")
-    n = pa11(along), pa11(along * bad), life(along)
-    say.append(f"LIMIT OF USE: do not drive along a kerb edge on the shoulder. {DAILY:.0f} N on an edge of R 10 mm: {along:.1f} MPa at the fillet in every turn (strength {SY['pa11']:.0f}); " + ", ".join(f"{t}: {k:.2g} turns = {k * tot:.2g} km" for t, k in zip(("best estimate (PA11, smooth bars)", f"with {bad:.2f} on stress for few bars, surface and moisture", "PA12 line, sharp notch"), n)))
-    say.append(f"crossing such an edge on the shoulder: {across:.1f} MPa, {life(across):.0f} times on the same spot (PA12 line, sharp notch), {pa11(across * bad):.1g} (PA11 line with {bad:.2f} on stress)")
+    km = pa11(e[1] * BAD * 1.15) * tot
+    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {pa11(e[1] * BAD) * tot:.0f} km (PA11 with {BAD:.2f} on stress), {km:.0f} km with 1.15 more; PA12 line, sharp notch: {life(e[1]) * tot:.0f} km. The filament shell had 16.9 MPa and was judged by the PA12 line (1.18)")
+    n = pa11(along), pa11(along * BAD), life(along)
+    say.append(f"LIMIT OF USE: do not drive along a kerb edge on the shoulder. {DAILY:.0f} N on an edge of R 10 mm: {along:.1f} MPa at the fillet in every turn (strength {SY['pa11']:.0f}); " + ", ".join(f"{t}: {k:.2g} turns = {k * tot:.2g} km" for t, k in zip(("best estimate (PA11, smooth bars)", f"with {BAD:.2f} on stress for few bars, surface and moisture", "PA12 line, sharp notch"), n)))
+    say.append(f"crossing such an edge on the shoulder: {across:.1f} MPa, {life(across):.0f} times on the same spot (PA12 line, sharp notch), {pa11(across * BAD):.1g} (PA11 line with {BAD:.2f} on stress)")
     row(f"kerb, {DAILY:.0f} N", "printed shell", "shoulder rolls across an edge of R 10 mm, strength", across, SY["pa11"])
     # a stud's head (r 3.5) through the pad's mouth (r 2.8, lip about 1.7 mm long, cone of 40 deg): ring pressure E strain ln(ro / ri), ro 5.5
     s_ = 3.5 / 2.8 - 1
     pull = W.E_TPU * s_ * math.log(5.5 / 2.8) * 2 * math.pi * 3.5 * 1.7 * (math.tan(math.radians(40.0)) + .4)
+    grip = (.8 - .4) * OFTEN                                             # ground on TPU against TPU on blasted PA11: assumed; the rest goes along the ring of pads into the outer row of studs of two pads
+    row(f"edge {OFTEN:.0f} N", "side pads", "traction that friction on the shell cannot hold: studs, shear", grip / 4 / (math.pi * 2.8 ** 2) * math.sqrt(3), SY["pa11"])
+    row(f"edge {OFTEN:.0f} N", "side pads", "the same: pressure in the mouths of the pad (allowed: 40 % strain)", grip / 4 / (5.6 * 1.7), .4 * W.E_TPU, need=1.0)
     row("putting on", "side pads", "stretch of the mouth over the stud's head (%), lasting set above about 60", 100 * s_, 60.0, "%")
     row("20 km/h", "side pads", f"11 studs, {pull:.0f} N each to pull off, against its weight and centrifugal force", 11 * pull, .05 * (G + (DAY_V / .297) ** 2 * .3), "N", inverse=True)
     row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_PA12, "%")

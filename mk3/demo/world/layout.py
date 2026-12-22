@@ -14,7 +14,7 @@ import os
 
 import numpy as np
 
-NSTEP, RUN = 6, 0.30                                        # stairs: number of risers, depth of a tread; everything near the foot follows
+NSTEP, RUN = 7, 0.32                                        # stairs: number of risers, depth of a tread; everything near the foot follows
 KERB, CLIMB = 0.12, 0.90
 RISE = CLIMB / NSTEP
 X_KERB, X_SQ, X_RAMP = 3.0, 9.5, 8.0                        # kerb, last riser of the stairs, foot of the ramp
@@ -95,15 +95,22 @@ def slabs():
     ny = int(round((Y_N - Y_S + 24) / SLAB))
     cut = rng(21)
     fy0, fy1 = STAIR_Y[0] - 0.2, STAIR_Y[1] + 0.2                            # stairs and cheeks
+    rest = (X_STAIR - X_BAND) % SLAB                                         # what is left over before the stairs: less than a third of a slab is not laid,
+    thin = 1e-6 < rest < SLAB / 3                                            # the last slab and it become two pieces of the same width
     for i in range(int(round((X_RAMP - X_BAND) / SLAB))):                    # concrete slabs, square grid; cut where the stairs begin
         for j in range(ny):
             y0, x0 = Y_S - 12 + j * SLAB, X_BAND + i * SLAB
             ph = CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2
             q = _stone("pave", x0, x0 + SLAB, y0, y0 + SLAB, Z1, r, 0.0009, 0.0010, 0.006, 25, phys=ph)
-            if x0 + SLAB <= X_STAIR + 1e-6 or y0 + SLAB <= fy0 + 1e-6 or y0 >= fy1 - 1e-6:
+            beside = y0 + SLAB <= fy0 + 1e-6 or y0 >= fy1 - 1e-6
+            if thin and not beside and abs(X_STAIR - rest - SLAB - x0) < 1e-6:
+                w = (SLAB + rest) / 2
+                out += [_stone("pave", x0 + e * w, x0 + (e + 1) * w, y0, y0 + SLAB, Z1, cut, 0.0009, 0.0010, 0.006, 25, phys=ph) for e in (0, 1)]
+                continue
+            if x0 + SLAB <= X_STAIR + 1e-6 or beside:
                 out.append(q)
                 continue
-            for a, b, c, d in ((x0, X_STAIR, y0, y0 + SLAB), (max(x0, X_STAIR), x0 + SLAB, y0, fy0), (max(x0, X_STAIR), x0 + SLAB, fy1, y0 + SLAB)):
+            for a, b, c, d in ((x0, x0 if thin else X_STAIR, y0, y0 + SLAB), (max(x0, X_STAIR), x0 + SLAB, y0, fy0), (max(x0, X_STAIR), x0 + SLAB, fy1, y0 + SLAB)):
                 if b - a > 0.04 and d - c > 0.04:
                     out.append(_stone("pave", a, b, c, d, Z1, cut, 0.0009, 0.0010, 0.006, 25, phys=ph))
     for i in range(3):                                                       # pavement beside the stairs and the ramp, up to the terrace wall
@@ -162,7 +169,7 @@ def sett_chunks():
 
 
 SETT_TILE, SETT_DEPTH = 1.15, 0.0075                        # metres the scan of the setts covers; depth of its relief (joints reach 1.2 x this)
-_SETT = {}
+_SETT, _SAND = {}, []
 
 
 def sett_scan():
@@ -221,6 +228,21 @@ def sett_relief(uv):
     return SETT_DEPTH * ((1 - fi) * ((1 - fj) * g(i0, j0) + fj * g(i0, j0 + 1)) + fi * ((1 - fj) * g(i0 + 1, j0) + fj * g(i0 + 1, j0 + 1)))
 
 
+def sett_sand(x, y):
+    """Top of the sand in the joints of the setts: 4.5 mm below the crowns in the middle, uneven, washed out here and there."""
+    if not _SAND:
+        r = np.random.default_rng(77)
+        _SAND.extend((d, r.uniform(-1, 1, (64, 64))) for d in (0.43, 0.11, 0.024))
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+    v = []
+    for d, g in _SAND:
+        i, j = np.floor(x / d).astype(int), np.floor(y / d).astype(int)
+        a, b = x / d - i, y / d - j
+        a, b = (3 - 2 * a) * a * a, (3 - 2 * b) * b * b
+        v.append((1 - a) * ((1 - b) * g[i % 64, j % 64] + b * g[i % 64, (j + 1) % 64]) + a * ((1 - b) * g[(i + 1) % 64, j % 64] + b * g[(i + 1) % 64, (j + 1) % 64]))
+    return sett_plane(x, y) - np.clip(0.0045 + 0.0024 * v[0] + 0.0020 * v[1] + 0.0007 * v[2] + 0.004 * np.clip(-0.45 - v[1], 0, 1), 0.0022, 0.0085)
+
+
 def sett_z(x, y):
     """Height of the setts with every stone and joint: what the wheels roll over, in the picture and in the physics. (ground() gives the
     plane of the crowns there: what a flat sole stands on.)"""
@@ -232,7 +254,7 @@ def sett_z(x, y):
     J = np.array(sett_scan()[1])
     e = J[(k + 1) % 12] + (k == 11)
     vf = 1 - (y - y0[i]) / h
-    return sett_plane(x, y) + sett_relief(np.stack([(x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)], -1))
+    return np.maximum(sett_sand(x, y), sett_plane(x, y) + sett_relief(np.stack([(x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)], -1)))
 
 
 def setts():
@@ -446,6 +468,7 @@ SHELF = dict(x0=20.55, x1=24.55, d=0.26, h=2.25)                           # boo
 MAT = dict(x0=20.42, x1=21.92, y0=-2.05, y1=-0.35)                         # door mat, flush with the floor
 HATCH = dict(x=0.86, y=2.28, sx=1.10, sy=1.30)                             # the street patch between the cones
 MANHOLE = dict(x=1.35, y=-0.25, s=0.70)                                    # square cover, flush with the asphalt
+CRACKED = dict(x0=0.46, x1=GUT_X - 0.0008, y0=-3.62, y1=1.63)                # here the cracks of the road are real grooves, prep.cracks()
 GULLY = dict(x=2.845, y=2.55, sx=0.29, sy=0.50)                              # drain grate, lies in the slope of the gutter
 DOOR_LEAF = dict(x=X_WALL + 0.166, y=DOOR["y"] + DOOR["w"] / 2 + 0.012, t=0.045, w=0.985, h=2.13, open=97.0, mass=31.0, lo=-12.0, hi=14.0)   # hinge axis; open angle from closed
 

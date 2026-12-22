@@ -27,6 +27,7 @@ WALL = 3.0
 S_TUBE = (30.0, S.ARM_L - 78.0)
 PLUG = 72.0                            # length of the hub's plug: it backs the tube wall at both stops
 TW, TW2 = 46.0, -20.0                  # wheel planes, |y|
+TWO = TW - 1.0                         # the outer skate wheel, 24 wide, stands 1 mm further in: 3 mm to the plate and the light line, past which it swings
 YM = (TW + TW2) / 2                    # 13: middle of the tip
 HB = 16.0                              # half width of the bearing housing: y -3 ... 29
 SH_L = 53.0                            # rear tip shaft
@@ -56,7 +57,7 @@ SPEC = {
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
     "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 14.7, drill 9", finish="oiled", price=5.0),
     "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
-    "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 12, both ends tapped M8", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
+    "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 11, both ends tapped M8", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
                            note="the head is the outer wheel's boss: in one piece, because that wheel can carry 515 N alone (LC7b)"),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7",
                        note="inner wheel only; must stand 0.1 ... 0.4 proud of the shaft's end"),
@@ -158,7 +159,7 @@ def link_tube():
     return solid(s.cut(rest_slot(), *[cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]))
 
 
-def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TW):
+def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TWO):
     """Space of a skate wheel (rounded tread: a half circle of its own width) grown by c, about the tip axle; open to the outside, where the wheel leaves."""
     q = [(0, y - w - c), (r - w, y - w - c)] + [(r - w + (w + c) * math.sin(t), y - (w + c) * math.cos(t)) for t in [math.pi * k / 16 for k in range(1, 9)]] + [(r + c, y + w + c), (0, y + w + c)]
     return turn(q)
@@ -202,17 +203,17 @@ def ring():
     return solid(s.cut(box(1.9, 23.6, 20, 70, -34.0, z1 + 1)))                    # the connector and its cable leave here
 
 
-def skate_parts():
+def skate_parts(tw=TWO):
     """Outer skate wheel: aluminium core (608 seats 22 x 7), polyurethane tread; boss (stays on the shaft) in the inner seat, cap in the outer one. About the tip axle."""
     L = S.ARM_L
-    rv = lambda q: turn([(r, TW + y) for r, y in q])
+    rv = lambda q: turn([(r, tw + y) for r, y in q])
     core = rv([(5.5, -5), (11, -5), (11, -12), (14, -12), (15.5, -8), (22, -7), (24, -9), (26.5, -9), (26.5, 9), (24, 9), (22, 7), (15.5, 8), (14, 12), (11, 12), (11, 5), (5.5, 5)])
     core = core.cut(*[cyl(3.6, (L + 18.6 * math.cos(t), 30, 18.6 * math.sin(t)), (L + 18.6 * math.cos(t), 60, 18.6 * math.sin(t))) for t in [2 * math.pi * k / 10 for k in range(10)]])
     c = S.TIP_R - 12.0
     tread = rv([(24, -9), (24.6, -11), (27, -12), (c, -12)] + [(c + 12 * math.sin(t), -12 * math.cos(t)) for t in [math.pi * k / 24 for k in range(1, 24)]] + [(c, 12), (27, 12), (24.6, 11), (24, 9), (26.5, 9), (26.5, -9)])
-    y0, y1 = YM + HB, TW - 5.0
-    boss = rv([(7.5, y0 - TW), (10.0, y0 - TW), (10.0, y0 + 1 - TW), (11.0, y0 + 1 - TW), (11.0, y1 - TW), (7.5, y1 - TW)])
-    cap = cyl(10.9, (L, TW + 5, 0), (L, TW + 9, 0))
+    y0, y1 = YM + HB, tw - 5.0
+    boss = rv([(7.5, y0 - tw), (10.0, y0 - tw), (10.0, y0 + 1 - tw), (11.0, y0 + 1 - tw), (11.0, y1 - tw), (7.5, y1 - tw)])
+    cap = cyl(10.9, (L, tw + 5, 0), (L, tw + 9, 0))
     return core, tread, boss, cap
 
 
@@ -330,21 +331,22 @@ def build():
         # ---- tip
         sh = f"tip_shaft_{s}"
         if sd > 0:
-            add(sh, W(solid(skate_parts()[2].fuse(cyl(7.5, (S.ARM_L, YM - HB - BOND_L, 0), (S.ARM_L, TW - 5.0, 0))))), T0, key="tip_shaft_head", render="steel", rho="steel")
+            add(sh, W(solid(skate_parts()[2].fuse(cyl(7.5, (S.ARM_L, YM - HB - BOND_L, 0), (S.ARM_L, TWO - 5.0, 0))))), T0, key="tip_shaft_head", render="steel", rho="steel")
         else:
             add(sh, W(cyl(7.5, (S.ARM_L, YM - SH_L / 2, 0), (S.ARM_L, YM + SH_L / 2, 0))), T0, render="steel", rho="steel")
         for k, F in ((0, lambda q: q), (1, flip)):
             fw = lambda p, F=F: tuple(pt(loc, F(cq.Vertex.makeVertex(*p)).toTuple()).toTuple())
             nd = dn if k == 0 else up
             if sd > 0:
-                core, tread, boss, cap = skate_parts()
+                tw = TW if k else TWO
+                core, tread, boss, cap = skate_parts(tw)
                 c0, bs, cp = f"skate_core_{s}{k}", f"skate_boss_{s}{k}", f"skate_cap_{s}{k}"
                 add(c0, W(F(core)), T0, key="skate", render="alu", mass=0.045, kind="cots")
                 add(f"skate_tread_{s}{k}", W(F(tread)), T0, key="skate", render="tyre", mass=0.057, kind="cots", qty=0)
                 if k:
                     add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
                 add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + 9, 0)), nd, [cp, c0, sh], head="FHCS", grade="10.9", L=25, precut=(c0,), step="A2 tip wheels"))       # flush: the plates and the light line are 2 mm away
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, tw + 9, 0)), nd, [cp, c0, sh], head="FHCS", grade="10.9", L=25, precut=(c0,), step="A2 tip wheels"))       # flush: the plates and the light line are near
                 K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs if k else sh, c0, "slide fit 22 H7/h7, clamped by the M8")] + ([(bs, sh, "bonded on the shaft")] if k else [])
                 bn = f"tip_clutch_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 16, YM))), T0, key="csk", render="steel", mass=0.075, kind="cots")

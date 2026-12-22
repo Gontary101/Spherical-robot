@@ -3,11 +3,9 @@ import sys; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 D=np.degrees; H=[]; o=B.Log.__init__
 def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
 B.Log.__init__=init
-import ride
-if os.environ.get('NOBAL'): ride.Ride.KD=ride.Ride.KP=0.0
 J=[]; so=B.LL.LowLevel.step
 def sp(self,*a,**k):
-    t=so(self,*a,**k); c=self.wbc; J.append((list(c.touch),c.hovering,[None if x is None else round(x,2) for x in getattr(c,'lifted',[None,None])],c.f.round(),round(self.drive.v,2),round(self.drive.a,1),round(float(np.degrees(self.drive.slope)),1),round(self.ride.lim,2),round(self.ride.E,2),[round(float(x),2) for x in self.ride.steer(a[0])] if hasattr(self.ride,'steer') else 0)); return t
+    t=so(self,*a,**k); c=self.wbc; J.append((list(c.touch),c.hovering,[None if x is None else round(x,2) for x in getattr(c,'lifted',[None,None])],c.f.round(),round(self.drive.v,2),round(self.drive.a,1),round(float(np.degrees(self.drive.slope)),1),round(self.ride.lim,2),round(self.ride.E,2))); return t
 B.LL.LowLevel.step=sp
 def pk(L,k,n=5):
     y=np.abs(L[k]).copy(); out=[]

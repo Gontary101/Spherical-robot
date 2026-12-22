@@ -74,9 +74,6 @@ class LowLevel:
 
     _alpha, turning = 0.0, 0.0
 
-    import os
-    REV_HOVER = float(os.environ.get("RH", 0))
-
     def _enter(self, mode, s):
         self.mode = mode
         self.busy = mode in ("getup", "unfold", "fold", "weigh")
@@ -148,17 +145,16 @@ class LowLevel:
         lim = self.ride.limit()
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
         v_cmd = W.clamp(v_cmd, -lim, lim)
-        # (with one tip in the air the slope is not measured: the pitch would follow its own error)
-        both = lift[0] is None and lift[1] is None
+        # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
         touch = self.wbc.touch
-        slope = dr.slope_from_tips(s, dt, (both and touch[0] and not self.wbc.hovering and s["dF"] < 0.9, both and touch[1] and s["dR"] < 0.9))
+        slope = dr.slope_from_tips(s, dt, (lift[0] is None and touch[0] and not self.wbc.hovering and s["dF"] < 0.9, lift[1] is None and touch[1] and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
-        r.damp, r.coast, r.bal = push, self.ride.out, self.ride.steer(s)
+        r.damp, r.coast = push, self.ride.out
         self._alpha = slope
         # (0.4 s longer than needed, and not for what bumps do to the heading: the tip must not hop)
         self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
-        if self.turning or r.v < -0.05 and self.REV_HOVER:
+        if self.turning:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
             r.hover, r.n0 = HOVER, 2.0

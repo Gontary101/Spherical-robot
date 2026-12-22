@@ -167,12 +167,8 @@ def street(d=0.005, seed=7):
         walk((r.uniform(x0, x1), r.uniform(y0, y1)), r.uniform(0, 6.3), int(r.uniform(40, 170)), 0.0026, crack, 0.55, 0.012)
     for y in (7.05, 7.83):                                   # a trench across the road, filled and sealed along both edges
         walk((x0, y), 0.0, int(6.9 / 0.02), 0.030, seal, 0.05)
-    walk((0.55, -1.9), 1.2, 210, 0.003, crack, 0.6, 0.012)
-    walk((2.05, 0.3), 1.9, 150, 0.003, crack, 0.6, 0.012)
-    walk((2.68, -1.62), 2.75, 160, 0.0032, crack, 0.55, 0.012)    # from the gutter into the lane, as the frost opens it
-    walk((1.62, -2.6), 1.45, 300, 0.0030, crack, 0.50, 0.012)     # along the wheel track, where the road gives way
     from scipy.spatial import cKDTree
-    for cx, cy, ax, ay, cell in ((1.80, -0.70, 0.34, 0.85, 0.105), (-1.62, 9.6, 0.30, 0.9, 0.12)):          # there it breaks up into a net of plates the size of a hand
+    for cx, cy, ax, ay, cell in ((-1.62, 9.6, 0.30, 0.9, 0.12),):          # there it breaks up into a net of plates the size of a hand
         q = r.uniform((cx - 1.4, cy - 2.4), (cx + 1.4, cy + 2.4), (int(2.8 * 4.8 / cell ** 2), 2))
         i0, i1, j0, j1 = int((cy - 2 - y0) / d), int((cy + 2 - y0) / d), int((cx - 0.9 - x0) / d), int((cx + 0.9 - x0) / d)
         xx, yy = np.meshgrid(X[j0:j1], Y[i0:i1])
@@ -183,8 +179,10 @@ def street(d=0.005, seed=7):
         g_ = [nd.gaussian_filter(rough.normal(0, 1, xx.shape), k_) for k_ in (0.8, 3.0, 11.0)]
         g_ = [g / g.std() for g in g_]
         e = e + 0.0009 * g_[0] + 0.0016 * g_[1]                # broken edges
-        w_ = 0.0032 * np.clip(1.25 - far_, 0, 1) ** 0.6 * np.clip(0.75 + 0.55 * g_[2], 0.0, 1.8)                    # wide here, closed there
+        w_ = 0.0032 * np.clip(1.25 - far_, 0, 1) ** 0.6 * np.clip(0.80 + 0.35 * g_[2], 0.45, 1.5)
         crack[i0:i1, j0:j1] = np.maximum(crack[i0:i1, j0:j1], np.clip((w_ - e) / d + 0.5, 0, 1) * (far_ < 1.2))
+    C = T.CRACKED
+    crack[(Y > C["y0"]) & (Y < C["y1"]), :] *= ~((X > C["x0"]) & (X < C["x1"]))        # there cracks() makes real ones
     stain = np.zeros((H, W), np.float32)
     for i in range(150):                                     # drips of oil, chewing gum
         c = (r.uniform(x0, x1), r.uniform(y0, y1))
@@ -204,6 +202,107 @@ def street(d=0.005, seed=7):
     im = np.stack([paint, np.where(crack > 0.05, 0.5 + 0.5 * crack, 0.45 * g), np.clip(0.4 + 0.6 * stain, 0, 1)], 2)
     Image.fromarray((im[::-1] * 255).astype(np.uint8)).save(f"{OUT}/street.png")
     print("street mask", im.shape)
+    cracks()
+
+
+def cracks(seed=31):
+    """The broken road beside the kerb, where the camera comes close: cracks as lines that all begin and end at something (the manhole, the
+    gutter, the patch, another crack), hairline to 6 mm wide. cracks.png (1 mm): R how much of the pixel is open, G sand in it, B chipped rim;
+    cracks.npz: the cells of the road with a crack in them as height fields of 2.5 mm, for ground.street()."""
+    import layout as T
+    from scipy.spatial import Voronoi, cKDTree
+    C, M, r = T.CRACKED, T.MANHOLE, np.random.default_rng(seed)
+    x0, x1, y0, y1, ms = C["x0"], C["x1"], C["y0"], C["y1"], M["s"] / 2
+    d = 0.001
+    W, H = int(round((x1 - x0) / d)), int(round((y1 - y0) / d))
+
+    def field(s, k):                                         # smooth random values, 0 mean, 1 deviation, of size s (m)
+        g = nd.gaussian_filter(np.random.default_rng(seed + k).normal(0, 1, (H // 4 + 1, W // 4 + 1)), s / 0.004)
+        return g / g.std()
+    at = lambda g, p: nd.map_coordinates(g, [(p[..., 1] - y0) / 0.004, (p[..., 0] - x0) / 0.004], order=1, mode="nearest")                     # noqa: E731
+    bend, wide, sandy = (field(0.035, 1), field(0.035, 2)), field(0.09, 3), field(0.05, 4)
+    lines = []                                               # (points 1 mm apart, width in m)
+
+    def line(a, b, w0, w1, rough=0.10, taper=False):
+        """Broken line from a to b (midpoints pushed aside again and again); w0 .. w1 its width."""
+        P = np.array([a, b], float)
+        while np.linalg.norm(P[1] - P[0]) > 0.012:
+            t = P[1:] - P[:-1]
+            m = (P[1:] + P[:-1]) / 2 + np.stack([-t[:, 1], t[:, 0]], 1) * r.normal(0, rough, len(t))[:, None]
+            Q = np.empty((2 * len(P) - 1, 2)); Q[::2] = P; Q[1::2] = m; P = Q
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]
+        u = np.linspace(0, s[-1], int(s[-1] / d) + 2)
+        P = np.stack([np.interp(u, s, P[:, k]) for k in (0, 1)], 1)
+        w = w0 + (w1 - w0) * np.clip(0.5 + 0.42 * at(wide, P), 0, 1)
+        if taper:
+            w = w * np.clip(1.05 - u / u[-1], 0, 1) ** 0.7
+        lines.append((P, w))
+        return P
+    mx0, mx1, my0, my1 = M["x"] - ms, M["x"] + ms, M["y"] - ms, M["y"] + ms
+    net = (2.10, -1.12, 0.33, 0.95)                            # middle and half axes of the part that has broken into plates
+    q = np.array([(net[0] + (i + 0.5 * (j % 2)) * 0.125, net[1] + j * 0.108) for i in range(-6, 7) for j in range(-14, 15)]) + r.normal(0, 0.026, (13 * 29, 2))
+    V = Voronoi(q)
+    inside = ((V.vertices[:, 0] - net[0]) / net[2]) ** 2 + ((V.vertices[:, 1] - net[1]) / net[3]) ** 2 + 0.20 * at(sandy, np.clip(V.vertices, (x0, y0), (x1, y1))) < 1
+    inside &= (V.vertices[:, 0] < x1 - 0.02) & ~((V.vertices[:, 0] < mx1 + 0.02) & (V.vertices[:, 1] > my0 - 0.02))
+    E = [tuple(e) for e in V.ridge_vertices if min(e) >= 0 and inside[e[0]] and inside[e[1]] and np.linalg.norm(V.vertices[e[0]] - V.vertices[e[1]]) > 0.004 and r.random() > 0.10]
+    while True:                                              # no loose ends
+        n = np.bincount(np.array(E).ravel(), minlength=len(V.vertices))
+        K = [e for e in E if n[e[0]] > 1 and n[e[1]] > 1]
+        if len(K) == len(E):
+            break
+        E = K
+    for a, b in E:
+        line(V.vertices[a], V.vertices[b], 0.0005, 0.0036, 0.09)
+    N = V.vertices[np.unique(np.array(E))]
+    node = lambda x, y: N[np.argmin(np.hypot(N[:, 0] - x, N[:, 1] - y))]                                     # noqa: E731
+    big = [line((1.60, y0), node(1.95, -2.2), 0.0012, 0.0055), line(node(1.95, -0.5), (mx1, my0 + 0.02), 0.0010, 0.0045), line((x1, -1.62), node(2.5, -1.5), 0.0016, 0.0060),
+           line((x1, -0.35), node(2.4, -0.5), 0.0010, 0.0040), line((mx1, my1), (x1, 0.72), 0.0010, 0.0055, 0.08), line((M["x"] + 0.05, my1), (T.HATCH["x"] + T.HATCH["sx"] / 2, y1), 0.0008, 0.0035, 0.08),
+           line((mx0, my0), (0.98, -1.75), 0.0010, 0.0040, 0.07), line((0.98, -1.75), (x0, -2.35), 0.0008, 0.0035)]
+    for k, f, end, w in ((0, 0.35, (1.02, -3.05), 0.0018), (4, 0.45, (2.45, 1.25), 0.0016), (5, 0.5, (1.02, 1.05), 0.0014), (0, 0.6, (2.45, -2.95), 0.0020), (6, 0.5, (1.45, -1.45), 0.0015), (7, 0.4, (0.80, -3.0), 0.0014)):
+        line(big[k][int(f * len(big[k]))], end, 0.0006, w, 0.10, True)                                       # fine ones branch off and run out over half a metre
+    P, w = np.concatenate([a for a, _ in lines]), np.concatenate([b for _, b in lines])
+    P = P + np.stack([at(g, P) for g in bend], 1) * 0.0045 * np.clip(np.minimum.reduce([P[:, 0] - x0, x1 - P[:, 0], P[:, 1] - y0, y1 - P[:, 1]]) / 0.03, 0, 1)[:, None]
+    tree = cKDTree(P)
+    ragged = nd.gaussian_filter(np.random.default_rng(seed + 9).normal(0, 1, (H, W)), 1.6)
+    ragged /= ragged.std()
+
+    def opened(Q):
+        """Distance inside the rim of a crack (m, negative outside) at points Q."""
+        e, k = tree.query(Q, 12, distance_upper_bound=0.03, workers=2)
+        ok = np.isfinite(e)
+        e = np.where(ok, w[np.where(ok, k, 0)] / 2 - np.where(ok, e, 1.0), -1.0).max(1)
+        i, j = np.clip(((Q[:, 1] - y0) / d).astype(int), 0, H - 1), np.clip(((Q[:, 0] - x0) / d).astype(int), 0, W - 1)
+        return e, ragged[i, j]
+    im = np.zeros((H, W, 3), np.uint8)
+    near = nd.binary_dilation(np.histogram2d(P[:, 1], P[:, 0], (H // 8 + 1, W // 8 + 1), ((y0, y0 + (H // 8 + 1) * 8 * d), (x0, x0 + (W // 8 + 1) * 8 * d)))[0] > 0, iterations=2)
+    i, j = np.nonzero(np.kron(near, np.ones((8, 8), bool))[:H, :W])
+    Q = np.stack([x0 + (j + 0.5) * d, y0 + (i + 0.5) * d], 1)
+    e, g = opened(Q)
+    big_ = np.clip((e + 0.0015) / 0.002, 0, 1)                 # hairlines have clean edges, open cracks lose grains
+    im[i, j, 0] = 255 * np.clip((e + 0.0006 * g * big_) / d + 0.5, 0, 1)
+    im[i, j, 1] = 255 * np.clip(0.45 + 0.35 * at(sandy, Q) + 0.12 * g, 0, 1)
+    im[i, j, 2] = 255 * np.clip(1.0 + e / 0.005, 0, 1) * (g > 0.55)
+    Image.fromarray(im[::-1]).save(f"{OUT}/cracks.png")
+    # cells of the road, 64 mm: those with a crack wider than 2 mm as height fields
+    cut = lambda a, b: np.linspace(a, b, max(1, int(round((b - a) / 0.064))) + 1)[:-1]                       # noqa: E731
+    gx, gy = np.r_[cut(x0, mx0), cut(mx0, mx1), cut(mx1, x1), x1], np.r_[cut(y0, my0), cut(my0, my1), cut(my1, y1), y1]
+    n, cells, Z = 26, [], []
+    F = P[w > 0.0018]
+    for a in range(len(gx) - 1):
+        for b in range(len(gy) - 1):
+            c = ((gx[a] + gx[a + 1]) / 2, (gy[b] + gy[b + 1]) / 2)
+            if mx0 < c[0] < mx1 and my0 < c[1] < my1:
+                continue
+            if not ((F[:, 0] > gx[a] - 0.004) & (F[:, 0] < gx[a + 1] + 0.004) & (F[:, 1] > gy[b] - 0.004) & (F[:, 1] < gy[b + 1] + 0.004)).any():
+                continue
+            u, v = np.meshgrid(np.linspace(gx[a], gx[a + 1], n), np.linspace(gy[b], gy[b + 1], n), indexing="ij")
+            q = np.stack([u, v], -1).reshape(-1, 2)
+            e, g = opened(q)
+            floor = 0.0052 - 0.0022 * at(sandy, q) + 0.0004 * g                                     # sand and dirt lie in it, high here, low there
+            z = np.clip((e + 0.0009 + 0.0007 * g) * 3.2, 0, np.clip(floor, 0.0015, 0.0095)) + 0.0009 * np.clip(1 + e / 0.005, 0, 1) * np.clip(g - 0.4, 0, 1)
+            cells.append((a, b)); Z.append(-z.reshape(n, n))
+    np.savez_compressed(f"{OUT}/cracks.npz", gx=gx, gy=gy, cells=np.array(cells, np.int16), Z=np.array(Z, np.float32))
+    print("cracks", im.shape, len(cells), "cells of", (len(gx) - 1) * (len(gy) - 1), "deepest %.1f mm" % (-1e3 * np.min(Z)))
 
 
 # ------------------------------------------------------------------ distance: photographs behind the last modelled row

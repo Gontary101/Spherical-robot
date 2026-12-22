@@ -513,7 +513,8 @@ def shapes():
     assert all(len(q.Solids()) == 1 for q in G.values()), [n for n, q in G.items() if len(q.Solids()) != 1]
     G["m_shell"] = RHO["pa11"] * G["shell"].Volume() * POWDER
     base = math.radians(36) * T_PAD * RO * (RO * math.cos(math.radians(B_RING)) - Y_STEP) * 0.98
-    G["m_side"] = TPU * (base + (G["side_pad"].Volume() - base) * (0.26 + 0.74 * 0.10))                      # blocks: 0.9 mm walls, 1 mm top, 10 % inside
+    rib = math.radians(36) * (RO + RS + T_PAD) / 2 * (Y_RIB - Y_STEP - 0.25) * (RO - RS - T_PAD - 0.05)
+    G["m_side"] = TPU * (base + rib + (G["side_pad"].Volume() - base - rib) * (0.26 + 0.74 * 0.10))          # rib solid; blocks: 0.9 mm walls, 1 mm top, 10 % inside
     tops = 8 * 36.0 * math.radians(3.06) * 294.5 * 5.6
     G["m_crown"] = TPU * (G["crown_pad"].Volume() - tops * 0.56 * (1 - 0.25))                                 # blocks: 1.8 mm walls, 25 % inside
     return G

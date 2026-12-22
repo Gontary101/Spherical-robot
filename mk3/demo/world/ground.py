@@ -94,6 +94,14 @@ def _asphalt(m):
     deep = n.ramp(n.math("ADD", crack, n.math("ADD", n.ramp(fine, 0.3, 0.7, -0.10, 0.10), n.math("MULTIPLY", stone, -0.10))), 0.62, 0.74)     # runs round the hard stones
     base = n.mix(base, (0.017, 0.016, 0.016), n.math("MULTIPLY", seal, 0.88))
     base = n.mix(base, (0.014, 0.0125, 0.011), n.math("MULTIPLY", deep, 0.86))
+    C = L.CRACKED                                            # the real ones (prep.cracks): sand and dirt in them, broken stone along the rim
+    uvc = n.new("ShaderNodeCombineXYZ", {0: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], C["x0"]), C["x1"] - C["x0"]), 1: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[1], C["y0"]), C["y1"] - C["y0"])})
+    k = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(DER, "cracks.png"), uvc.outputs[0], True, "CLIP")})
+    gap = n.ramp(k.outputs[0], 0.25, 0.75)
+    base = n.mix(base, n.mul(c1, 1.55), n.math("MULTIPLY", n.math("MULTIPLY", k.outputs[2], n.math("SUBTRACT", 1.0, gap)), 0.55))
+    dirt = n.mix((0.030, 0.026, 0.021), n.mul((0.21, 0.175, 0.125, 1.0), n.ramp(fine, 0.3, 0.7, 0.6, 1.2)), n.ramp(k.outputs[1], 0.30, 0.75))
+    base = n.mix(base, dirt, n.math("MULTIPLY", gap, 0.93))
+    deep = n.math("MAXIMUM", deep, gap)
     grit = n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(1.7, detail=8, rough=0.72), 0.3, 0.7, -0.30, 0.30)), 2.15, 2.70)              # sand and dust that the wheels throw to the side
     base = n.mix(base, n.mul((0.235, 0.205, 0.155, 1.0), n.ramp(fine, 0.3, 0.7, 0.55, 1.15)), n.math("MULTIPLY", grit, 0.55))
     r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
@@ -257,6 +265,21 @@ def _setts(m):
 MATS["setts"] = _setts
 
 
+def _sett_sand(m):
+    """Joint sand between the setts: washed grey in the middle, dark where it stays damp, cushions of moss."""
+    n = Nodes(m)
+    grain, soft = n.noise(420, detail=3, rough=0.75), n.noise(38, detail=5, rough=0.7)
+    c = n.mul(n.mix((0.115, 0.096, 0.070), (0.34, 0.295, 0.225), n.ramp(grain, 0.32, 0.68)), n.ramp(n.noise(5.0, detail=5), 0.3, 0.7, 0.55, 1.1))
+    moss = n.math("MULTIPLY", n.ramp(n.noise(1.6, detail=6, rough=0.7), 0.47, 0.60), n.ramp(soft, 0.36, 0.55))
+    c = n.mix(c, n.mix((0.030, 0.050, 0.012), (0.105, 0.150, 0.035), n.ramp(grain, 0.35, 0.65)), moss)
+    h = n.math("ADD", n.math("MULTIPLY", grain, 0.35), n.math("MULTIPLY", moss, n.math("MULTIPLY", soft, 1.6)))
+    c, r, nn, sp = n.rain(c, 0.95, n.bump(h, 0.0016, 0.9), porous=1.0, cavity=0.35)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+
+
+MATS["sett_sand"] = _sett_sand
+
+
 def _joint(n, k, vec):
     """Filling of the joints: grey sand, here and there moss, black where it is shaded."""
     q = n.noise(0.75, detail=6, rough=0.62)
@@ -307,10 +330,22 @@ def street(coll):
     b = MB(1)
     hx, hy = H["sx"] / 2, H["sy"] / 2
     ms = M["s"] / 2
-    X = sorted([-20.0, L.X_OPP + 0.0008, -2, 0, L.GUT_X - 0.0008] + [H["x"] - hx, H["x"] + hx, M["x"] - ms, M["x"] + ms])
-    Y = sorted([*np.linspace(-48, 48, 13), H["y"] - hy, H["y"] + hy, M["y"] - ms, M["y"] + ms])
-    inside = lambda x, y: x < L.X_OPP + 0.0005 or (abs(x - H["x"]) < hx and abs(y - H["y"]) < hy) or (abs(x - M["x"]) < ms and abs(y - M["y"]) < ms)      # noqa: E731
+    C = L.CRACKED
+    X = sorted({round(float(x), 6) for x in (-20.0, L.X_OPP + 0.0008, -2, 0, L.GUT_X - 0.0008, C["x0"], C["x1"], H["x"] - hx, H["x"] + hx, M["x"] - ms, M["x"] + ms)})
+    Y = sorted({round(float(y), 6) for y in (*np.linspace(-48, 48, 13), C["y0"], C["y1"], H["y"] - hy, H["y"] + hy, M["y"] - ms, M["y"] + ms)})
+    inside = lambda x, y: x < L.X_OPP + 0.0005 or (C["x0"] < x < C["x1"] and C["y0"] < y < C["y1"]) or (abs(x - H["x"]) < hx and abs(y - H["y"]) < hy) or (abs(x - M["x"]) < ms and abs(y - M["y"]) < ms)      # noqa: E731
     holes(b, X, Y, inside, "asphalt")
+    with np.load(os.path.join(DER, "cracks.npz")) as f:       # beside the kerb the cracks are open grooves
+        gx, gy, deep = f["gx"], f["gy"], {tuple(c): z for c, z in zip(f["cells"].tolist(), f["Z"])}
+    for i in range(len(gx) - 1):
+        for j in range(len(gy) - 1):
+            if (i, j) in deep:
+                z = deep[i, j]
+                P = np.stack([*np.meshgrid(np.linspace(gx[i], gx[i + 1], len(z)), np.linspace(gy[j], gy[j + 1], len(z)), indexing="ij"), z], -1)
+                b.sheet(P, "asphalt", P[..., :2], uvoff=False)
+            elif not (abs((gx[i] + gx[i + 1]) / 2 - M["x"]) < ms and abs((gy[j] + gy[j + 1]) / 2 - M["y"]) < ms):
+                p = np.array([(gx[i], gy[j], 0), (gx[i + 1], gy[j], 0), (gx[i + 1], gy[j + 1], 0), (gx[i], gy[j + 1], 0)])
+                b.quad(p, "asphalt", p[:, :2], uvoff=False)
     b.obj("street", coll)
     # the repaired patch, 5 mm proud, with a rolled edge of bitumen
     b = MB(2)
@@ -455,6 +490,9 @@ def setts(coll):
         uv = L.sett_uv(X, 1 - F, k, off)                       # row k, top of the picture = far side
         Z = L.sett_plane(X, Y) + (L.sett_relief(uv) if near else 0.0)
         b.sheet(np.stack([X, Y, Z], -1), "setts", uv, tint=t, uvoff=False)
+    y0, y1 = L.CORRIDOR[0] - 0.8, L.CORRIDOR[1] + 0.8         # sand and a little moss in the joints, a few millimetres below the stones
+    X, Y = np.meshgrid(np.linspace(x0, x1, 106), np.linspace(y0, y1, int((y1 - y0) / 0.009)), indexing="ij")
+    b.sheet(np.stack([X, Y, L.sett_sand(X, Y)], -1), "sett_sand", np.stack([X, Y], -1), uvoff=False)
     b.obj("setts", coll)
 
 

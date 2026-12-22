@@ -193,7 +193,7 @@ def bodies(mods):
                     W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
                 else:
                     arm[sd].append(Body(p.name, *m))
-        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m)[:2], c, solid_core=True), merged(m)[2]) for k, m in W.items() if m]
+        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m)[:2], c, 0.125, solid_core=True), merged(m)[2]) for k, m in W.items() if m]
     for p in parts:
         V_, F, err = M[p.name]
         if p.body in ("base", "mast"):

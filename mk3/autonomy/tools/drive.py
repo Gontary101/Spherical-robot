@@ -3,7 +3,7 @@ times, once in the opposite direction. No sensors and no autonomy: the way comes
 moves; scans.py casts the rays afterwards.
     drive.py <file.npz> [until s] [seed] [walking speed m/s]
 In the file: t, q (robot joints, 500 Hz), qd (velocity of the axle's middle, world; turn rates, body), tt, people (50 Hz), things (loose bodies, 50 Hz)."""
-import hashlib, math, os, re, sys, time
+import math, os, re, sys, time
 sys.path.insert(0, os.environ.get("AUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import mujoco, numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -107,7 +107,7 @@ def main():
             told += 20
             print(f"{sim.t:6.1f} s  {0.05 * i:6.1f} of {length:.0f} m  {me.round(1)}  {sim.ll.mode} v {s['v']:.2f}  falls {sim.falls} touches {len(sim.touches)} wall {time.time() - wall:.0f}", flush=True)
     os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
-    world = hashlib.sha1(open(os.path.join(Q.DEMO, "world", "quarter.json"), "rb").read()).hexdigest()[:12]
+    world = Q.fingerprint(w.G, w.q)
     np.savez_compressed(OUT, t=T, q=QP, qd=np.array(QD, np.float32), tt=TT, people=PE, things=TH, seed=SEED, world=world, way=p.astype(np.float32), v=V)
     print(f"{'whole way' if i >= len(p) - 8 else 'ENDED EARLY'}: {sim.t:.0f} s, {sim.path_len:.0f} m, falls {sim.falls}, leans {sim.leans}, waited {waited:.0f} s, touches {sim.touches}, {os.path.getsize(OUT) / 1e6:.0f} MB, wall {time.time() - wall:.0f} s")
 

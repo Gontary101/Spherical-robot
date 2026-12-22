@@ -759,7 +759,7 @@ def _air(q, me):
     house = BVHTree.FromPolygons([tuple(map(float, c[a])) for a in use], [tuple(lut[a] for a in f) for f in F_])
     f = [tuple(p.vertices) for p in q.data.polygons]
     n = np.array([q["cloth"][1], q["cloth"][2], 0.0])
-    way = sorted((dz + 1.5 * dn, dz, dn) for dz in (0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
+    way = sorted((dz + 1.5 * dn, dz, dn) for dz in (0.0005, 0.001, 0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
     for _, dz, dn in way:
         P = V + n * dn - np.array([0, 0, dz])
         if not house.overlap(BVHTree.FromPolygons([tuple(map(float, p)) for p in P], f)):

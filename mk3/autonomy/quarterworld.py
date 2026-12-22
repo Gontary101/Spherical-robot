@@ -7,6 +7,7 @@ The quarter (demo/world/quarter.json) with the square (demo/campus.py) in MuJoCo
 fine: every stone of the square is its own box and chairs, cones and the door can be pushed (full physics). Without it the square is level and all
 furniture is fixed (planning tests).
 """
+import hashlib
 import json
 import math
 import os
@@ -108,6 +109,11 @@ def top(g, x, y, least=0.0):
     q = np.stack([x - p[0], y - p[1], z - p[2]], -1) @ R
     a, b = [i for i in range(3) if i != k]
     return (np.abs(q[..., a]) <= max(g["size"][a], least) + 1e-9) & (np.abs(q[..., b]) <= max(g["size"][b], least) + 1e-9), z, float(p[2] - np.abs(R[2]) @ g["size"])
+
+
+def fingerprint(G, q):
+    """Two recordings belong to the same world when this is the same."""
+    return hashlib.sha1((repr([(g["name"], g["type"], np.round(g["pos"], 4).tolist(), np.round(g["size"], 4).tolist()) for g in G]) + json.dumps(q["heightfield"])).encode()).hexdigest()[:12]
 
 
 class Quarter:
