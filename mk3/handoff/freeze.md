@@ -1,7 +1,7 @@
 # Final freeze run: every check, calculation and output on one commit (`mk3/cad/freeze.py`)
 
 ## Now
-Changed 22 December, 21:14 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
   the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
 - **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0 (row and loads are new since 20:39). `tilted drop`: the bulkheads.
