@@ -140,6 +140,7 @@ def model(folder, files):
 def table(folder, files):
     """One line per run, for the README."""
     f = truth(folder)
+    print("| run | way, time | off at the end | farthest off | over 10 m (95 %) | over 100 m (95 %) | heading rms, deg/100 m | heading, largest, deg | tilt after 5 / 20 / 60 s / largest from 20 s on, deg | ms per scan, median / 99 % |")
     for n in files:
         z = np.load(n)
         k = z["t"] > z["t"][0] + 1

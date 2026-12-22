@@ -1,12 +1,45 @@
-# Localisation and mapping (mk3/slam/) - handoff, 22 Dec 16:45 UTC
-State: step 1 (odometry) measured; steps 2 to 4 (loop closure, relocalisation, map in pieces) not begun. Results and limits: slam/README.md.
-- Use `lio.py` (own Kalman filter + small_gicp), not RKO-LIO (1.1 to 3.0 % over 100 m in the tests) and not KISS-ICP (fails, cause not found).
-- Four test drives with all faults: 0.34 to 0.40 % over 100 m, heading at most 0.90 deg off, farthest off 0.89 m.
-- OPEN, FIRST: the map of lio.py leans 13 to 15 deg against gravity when the drive starts in motion (it takes the vertical from the first 0.1 s). Fix: start from a standstill or level with the filter's own
-  gravity vector `g`; score the lean against gravity WITHOUT aligning the start (score.py aligns, that hid it); then new drives with 3 s of standstill at the beginning and new seeds.
-  The seeds 101 to 104 are used up.
-- Not finished: RKO-LIO on 104, the four test drives without faults, a second noise seed on 101 and 102.
-- Loop closure is to be tested also with the odometry made worse on purpose (1 % and 3 %) and after a blind or carried robot. Map in pieces: base is autonomy's proposal (cut at Atlas.learn,
-  12 x 12 m, own pose, rolling map never corrected, only a new p2m); design to autonomy before code.
-How to run: a drive (autonomy/tools/drive.py or slam/drives.py), cast.py (with --glass --mixed), odom.py, score.py odom|model|table. Scripts for the rented machine "cad" and all results lie outside git in
-/tmp/claude-0/s/525340786753/scratchpad/slam/ (drives/*.sh, rs.sh, up.sh, res/); the scans only on "cad" in /content/w/slam/data. Python packages there: /content/w/slam/py (casting), py2 (odometry).
+# Localisation and mapping (`mk3/slam/`)
+## Now
+(22 Dec, 20:40 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
+- Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
+- Works, tuning: loop closure without a false loop in 8 runs of 14 to 26 loops (odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
+  In one run a false one was in for 5 m of way and was thrown out again; the rule that let it in is changed, that run repeated without it, the others not yet.
+- Does NOT meet the limit (0.5 deg after 20 s): first switch-on while standing still: 0.2 and 1.1 deg, later up to 1.9; with the calibration file of an earlier drive 0.23, later up to 0.9 (one drive).
+- Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
+- Running: scans of test drives 112, 113, 115, 116, 117; look-alike streets (false loops); 20 s blind with version 5 of the filter.
+- Next: test drives 111 to 117, once, frozen; look-alike streets, decoys; finding itself in a known map (`reloc.py`, never scored yet); run time on a quiet machine; the map for autonomy (`mapper.py`) together with autonomy.
+- Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
+- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121 are tuning, 101 to 103 used up, 111 to 117 and 122 test).
+
+## What the next owner must know
+**From a clone.** `mk3/requirements.txt` is enough (checked in a new environment with its numpy, scipy, numba, mujoco, small_gicp and gtsam). `run.sh` says at its head what it can do; its steps are:
+```bash
+python mk3/slam/test_slam.py                                  # two checks without data; with the folder of a drive four
+python mk3/slam/drives.py round run/drives/round_1.npz 1200 1 # the drive in full physics, seed 1 (routes: round back both blocks bench yard facades)
+python mk3/slam/cast.py run/drives/round_1.npz run/data/round_1 --cores 4 --seed 1 --glass --mixed      # scans, IMU; about 2 GB
+python mk3/slam/cast.py wheels run/drives/round_1.npz run/data/round_1                                    # wheel angles
+python mk3/slam/odom.py run/data/round_1 run/out/k.npz --method lio kf=0.4 lag=0.005 turn=0.3 shift=0.005 gain=0.005 mast=0.2 height=0.0005 shake=1 tread=0.01 --fault-seed 1
+python mk3/slam/slam.py run/out/k.npz run/out/own.npz         # loop closure; worse=0.01 seed=1, cut=100 carry=15 known=1: made harder on purpose
+python mk3/slam/score.py table run/data/round_1 run/out/k.npz # tilt, drift; also: slips holds loops walls decoys reloc
+```
+`mkdir -p run/drives run/data run/out` first, or let `run.sh` do it (it writes to `mk3/slam/run`, not in git; `DIR=` for another place). A short try of the whole chain, 2 core minutes: `UNTIL=40 CUT=10 bash mk3/slam/run.sh round 900`.
+
+**Decided, do not begin again.** Own filter (`lio.py`) on small_gicp. RKO-LIO (1.1 to 3.0 % over 100 m, map leaning up to 11 deg) and KISS-ICP (fails) are comparison lines only; cause not found.
+The odometry frame is never corrected; corrections go into goals and the global map only (`MAP.md`, agreed with autonomy). No GPL or AGPL code. A false loop is worse than a missed one: the limit is zero.
+
+**Rules of the proof.** Only `score.py` opens the truth. Thresholds are chosen on tuning drives; test drives are run once. Every number with its conditions; `README.md` holds the tables.
+
+**What cost time.**
+- The tilt must be scored without aligning the start: an aligned score hid a map that leaned by 14 deg.
+- The length of gravity must be fixed; as a free state it swallows the offset of the accelerometer.
+- A map kept for the whole drive pulls the pose over by 0.1 to 0.2 m when an old place comes back into sight: the filter keeps only the last 15 to 30 m.
+- After a gap without sight the old map may no longer overlap: after 1 s without a fit a new map begins, and `slam.py` treats it as a gap.
+- Wheel readings refused for ever make a blind filter run away: after 5 refusals they are let in weakly.
+- Two loops may only vouch for each other when they are neighbours (within 60 m of way); over a long way the odometry forgives too much and one false loop came in that way (thrown out again later).
+- `side=0 blind=999` in `odom.py` is totally blind, not "nothing missing".
+
+**Known limits.** With only a copy of a street in the map (never seen the real one) it takes the copy; only the odometry can speak against it. Carried away without noticing it: no false loop, but it does not find back by itself; the robot must notice.
+Vibration of the body, glass, mixed points and mounting errors are assumed, not measured. One small town quarter; no other town. Run time on the robot's computer is not measured.
+
+**Of the container this was written in** (not needed): recordings on the rented machines in `/content/w/slam` (cad) and `/content/w/slama` (both), helper scripts and results in `/tmp/claude-0/s/525340786753/scratchpad/slam/`. Drives 111 to 117 and 120
+exist only there; the same seeds make them again if the town is the same (`meta.json` of a drive names it, now 4b6fca2ecd38).

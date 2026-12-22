@@ -41,7 +41,7 @@ export PATH=$PWD/.venv/bin:$PATH
 - One shot of the film on your own card, no rented machine: `bash mk3/demo/film/here.sh <shot>` (makes whatever is missing). **New, not run yet as a whole.**
 - Scans for the town (CC0, not in git): `cd mk3/demo/world && python3 assets.py`, then the order at the head of that file.
 - Weights of the object detector (not in git): address and checksum in `mk3/recognition/README.md`.
-- Not in git either, all of it can be made again: recordings (`demo/rec`), pictures (`demo/*/out`), raw LiDAR scans (`slam/drives.py`, then `slam/cast.py`).
+- Not in git either, all of it can be made again: recordings (`demo/rec`), pictures (`demo/*/out`), raw LiDAR scans (`bash mk3/slam/run.sh round 1`).
 
 Quick checks that the clone works. The first call of each is slower, because numba compiles.
 | command | what it shows |
@@ -51,7 +51,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | `python mk3/cad/calc_drop.py` | the frame in a hard landing; needs about 21 GB of memory |
 | `python mk3/autonomy/play.py no_stairs --until 15` | the whole navigation in the fast (kinematic) simulation |
 | `python mk3/recognition/test_recognition.py` | recognition |
-| `python mk3/slam/test_slam.py` | localisation; its first part needs no data, then it asks for the folder of a drive (IndexError without one; being repaired) |
+| `python mk3/slam/test_slam.py` | localisation, two checks without data; with the folder of a drive four |
 | `python mk3/stairs/test_stairs.py 2` | two climbs of the whole staircase in full physics (about 2 minutes) |
 
 ## 4. Where things are (`mk3/`)
@@ -79,7 +79,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
-| localisation | 0.34 to 0.40 % drift over 100 m, on 4 fresh drives | the map leaned 13 to 15 deg (vertical at the start); loop closure without a false loop; finding itself again |
+| localisation | own filter, tuning drives only: 0.40 and 0.41 % drift over 100 m, map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; the start from standstill (0.2 and 1.1 deg, 0.5 allowed); loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
 | town | J5: 647 objects, commit e562170, all physical checks written (`demo/world/check_*.py`) | the build of J5 with every check passed, then nobody changes it |
 | film | 15 shots, 73.5 s, 1,764 frames, about 70 s a frame on a T4. Drafts of kerb, ramp, home exist | everything final, see section 6 step 6 |
@@ -193,8 +193,17 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - Blocked by: controller c6 (mk3/control, not released yet) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py time_trial` (kinematic, prints every decision; 5 to 15 min)
 
-### slam (`mk3/handoff/slam.md`, changed 22 Dec, 16:34 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### slam (`mk3/handoff/slam.md`, changed 22 Dec, 20:33 UTC)
+(22 Dec, 20:40 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
+- Works, tuning: odometry 0.40 and 0.41 % over 100 m (2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.15 and 0.24 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
+- Works, tuning: loop closure without a false loop in 8 runs of 14 to 26 loops (odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
+  In one run a false one was in for 5 m of way and was thrown out again; the rule that let it in is changed, that run repeated without it, the others not yet.
+- Does NOT meet the limit (0.5 deg after 20 s): first switch-on while standing still: 0.2 and 1.1 deg, later up to 1.9; with the calibration file of an earlier drive 0.23, later up to 0.9 (one drive).
+- Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
+- Running: scans of test drives 112, 113, 115, 116, 117; look-alike streets (false loops); 20 s blind with version 5 of the filter.
+- Next: test drives 111 to 117, once, frozen; look-alike streets, decoys; finding itself in a known map (`reloc.py`, never scored yet); run time on a quiet machine; the map for autonomy (`mapper.py`) together with autonomy.
+- Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
+- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121 are tuning, 101 to 103 used up, 111 to 117 and 122 test).
 
 ### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:24 UTC)
 - 22 December, 20:25 UTC.
