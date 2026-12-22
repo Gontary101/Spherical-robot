@@ -5,8 +5,11 @@ that carries the battery, computer, cameras and a LiDAR on a periscope. Two arms
 the ground fore and aft, so drive and brake torque react on the ground instead of on a hanging mass. `spec.py` holds every
 governing dimension.
 
-    python mk3/bench/righting.py    # 100 random drops, motors off / on
-    python mk3/bench/proto.py       # stops, grades, turning on slopes
-    python mk3/bench/climb.py       # kerbs, stairs
-    python mk3/cad/assemble.py      # build CAD        (contract: cad/README.md)
-    python mk3/cad/checks.py        # its verification
+    uv pip install -r mk3/requirements.txt                 # Python 3.13; see HANDOFF.md for the whole set-up
+    python mk3/cad/assemble.py                             # builds the CAD        (contract: cad/README.md)
+    python mk3/cad/checks.py                               # its verification
+    python mk3/bench/righting.py                           # random falls, motors off / on
+    python mk3/bench/lowlevel.py stops kerbs               # driving, kerbs, slopes
+    python mk3/autonomy/play.py no_stairs --until 60       # a mission in the fast simulation; --full: full physics
+
+State, open work and rules: [HANDOFF.md](../HANDOFF.md).

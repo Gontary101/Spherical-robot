@@ -4,6 +4,7 @@ cd /home/user/Spherical-robot || exit 1
 for k in $(seq 180); do
   sleep 480
   [ "$(git branch --show-current)" = claude/pensive-bohr-u0sl8n ] || { echo "other branch"; exit 1; }
+  python3 mk3/handoff/tools/handoff.py >/dev/null || echo "$(date -u +%T) HANDOFF.md not updated"
   [ -n "$(git status --porcelain)" ] || continue
   big=$(git ls-files -mo --exclude-standard -z | xargs -0 -r ls -ld 2>/dev/null | awk '$5 > 1e7 {print $NF}'); [ -z "$big" ] || { echo "$(date -u +%T) too large: $big"; continue; }
   git add -A && git commit -q -m "Mk3: work in progress saved

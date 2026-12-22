@@ -2,6 +2,8 @@
 
 ![GYRA Mk1](media/gyra_hero.png)
 
+**Work in progress: Mk3, in [mk3/](mk3/README.md). To go on with it, start with [HANDOFF.md](HANDOFF.md).**
+
 This repo has three parts (the third is the Mk2 section below):
 
 1. **A teardown of how the RT-G (Rotunbot/RotunBot) police robot actually works**, from
