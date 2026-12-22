@@ -1,0 +1,178 @@
+"""
+Low-level control of GYRA Mk3, one class used by everything above it (autonomy, benches, demo):
+
+    ll = LowLevel(); ll.reset()
+    tau = ll.step(s, v_cmd, w_cmd, dt, height, hold=False, request=None)     # wheelL, wheelR, armF, armR (N m)
+
+s: Robot.state() or the estimator's version of it. height(xs, ys): ground heights in world coordinates (vectorised).
+request: None, "fold" or "unfold". Attributes: mode ("ball", "getup", "unfold", "drive", "climb", "fold"), busy (do not
+interrupt), limits() -> (v_min, v_max, w_max) allowed now, blocked (reason, when an edge ahead cannot be climbed).
+"""
+import math
+
+import numpy as np
+
+import climb as C
+import recover as RC
+import ride as RD
+import wbc as W
+
+LEAD = 0.28                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
+Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
+
+
+def FLAT(x, y):
+    return np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)
+
+
+class LowLevel:
+    ARM_RATE = 2.4                        # rad/s of the folding arms
+
+    def __init__(self, mass=None):
+        self.wbc = W.WBC(mass)
+        self.drive = W.Drive(self.wbc)
+        self.foot = C.Footing()
+        self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
+        self.ride = RD.Ride(self.wbc.b)
+        self.reset()
+
+    def reset(self):
+        self.ride.reset()
+        self.wbc.reset()
+        self.drive.reset()
+        self.foot.reset()
+        self.climb.reset()
+        self.get = RC.GetUp()
+        self.mode, self.busy, self.blocked = None, False, None
+        self.qr = [0.0, 0.0]
+        self.want = "unfold"
+
+    def limits(self):
+        if self.mode == "drive":
+            a, w, lat = self.drive.limits()
+            v = min(W.V_TOP, self.ride.limit())
+            return -v, v, min(w, lat / max(abs(self.drive.v), 0.05))
+        if self.mode == "climb":
+            return -self.climb.V, self.climb.V, 0.0
+        if self.mode == "ball":
+            return -0.3, 0.3, 0.8
+        return 0.0, 0.0, 0.0
+
+    @property
+    def alpha(self):
+        """Slope of the wheels' path now (rad), for the estimator."""
+        return self._alpha
+
+    _alpha = 0.0
+
+    def _enter(self, mode, s):
+        self.mode = mode
+        self.busy = mode in ("getup", "unfold", "fold")
+        if mode in ("unfold", "fold"):
+            self.qr = [s["qF"], s["qR"]]
+        if mode == "getup":
+            self.get = RC.GetUp()
+        if mode == "drive":
+            self.drive.reset(s)
+            self.foot.reset()
+            self.ride.reset()
+
+    def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
+        if request:
+            self.want = request
+        height = height or FLAT
+        fallen = abs(s["lean"]) > 0.6 or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        if self.mode is None:
+            self.wbc.reset()
+            self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
+        if fallen and self.mode != "getup":
+            self._enter("getup", s)
+        if self.mode == "getup":
+            tau, ok = self.get.step(s, dt)
+            if ok:
+                self._enter("ball", s)
+            return tau
+        if self.mode == "ball" and self.want == "unfold":
+            self._enter("unfold", s)
+        if self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1:
+            self._enter("fold", s)
+        if self.mode in ("ball", "unfold", "fold"):
+            return self._arms_free(s, v_cmd, w_cmd, dt)
+        if self.mode == "climb":
+            return self._climb(s, 0.0 if hold else v_cmd, dt, height)
+        return self._drive(s, v_cmd, w_cmd, dt, height, hold)
+
+    # ---------------------------------------------------------------- arms on the ground
+    def _drive(self, s, v_cmd, w_cmd, dt, height, hold):
+        dr, foot = self.drive, self.foot
+        d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
+        foot.look(s, height, d)
+        if foot.dist is not None and not hold and v_cmd * d > 0.01:
+            # arrive slowly at an edge that has to be climbed, then hand over
+            near = foot.dist - 0.30
+            v_cmd = d * min(abs(v_cmd), math.sqrt(self.climb.V ** 2 + 2 * 1.5 * max(near - 0.2, 0.0)))
+            if near < 0.25:
+                self._enter("climb", s)
+                self.climb.start(s, d, foot.edge_yaw)
+                return self._climb(s, v_cmd, dt, height)
+        lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
+        self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
+        push = self.ride.feel(s, dt)
+        self.wbc.roll_acc = self.ride.acc
+        lim = self.ride.limit()
+        self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else None
+        v_cmd = W.clamp(v_cmd, -lim, lim)
+        # (with one tip in the air the slope is not measured: the pitch would follow its own error)
+        both = lift[0] is None and lift[1] is None
+        slope = dr.slope_from_tips(s, dt, (both and not self.wbc.hovering and s["dF"] < 0.9, both and s["dR"] < 0.9))
+        r = dr.update(s, v_cmd, w_cmd, dt, hold)
+        r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
+        r.damp, r.coast = push, self.ride.out
+        self._alpha = slope
+        if abs(r.w) > 0.08 or r.v < -0.05:
+            r.hover = dr.q_hover
+        if abs(r.w) > 0.08:                                    # the front tip's wheels do not roll sideways: no more load than needed
+            r.n0 = 2.0
+        return self.wbc.step(s, r, dt)
+
+    def _climb(self, s, v_cmd, dt, height):
+        c = self.climb
+        f = self.wbc.f
+        self.wbc.roll_acc = 0.0
+        c.f_wheel = float(f[0] + f[1] + f[6] + f[7]) / (self.wbc.b.M * W.G)
+        r = c.update(s, v_cmd, dt, height)
+        self._alpha = r.alpha
+        self.busy = c.gap or not (c.on[0] and c.on[1])
+        self.blocked = c.why if c.blocked else None
+        tau = self.wbc.step(s, r, dt)
+        if c.clear(s):
+            self._enter("drive", s)
+        return tau
+
+    # ---------------------------------------------------------------- arms off the ground
+    def _arms_free(self, s, v_cmd, w_cmd, dt):
+        """The body hangs between the wheels; they keep it upright and still."""
+        r, c = self.ARM_RATE * dt, W.clamp
+        down = W.STOW + math.asin(c((W.R - W.TR) / W.L, 0, 0.97))
+        touch = [down, down]
+        f, b = self.qr
+        if self.mode == "unfold":
+            f = c(touch[0], f - r, f + r)
+            b = c(min(touch[1], f - LEAD if f < Q_FREE else touch[1]), b - r, b + r)
+            if abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08:
+                self._enter("drive", s)
+        else:
+            b = c(0.0, b - r, b + r)
+            f = c(max(0.0, b + LEAD if 0.1 < b < Q_FREE else 0.0), f - r, f + r) if b < Q_FREE else f
+            if self.mode == "fold" and max(s["qF"], s["qR"]) < 0.06:
+                self._enter("ball", s)
+        self.qr = [f, b]
+        v = 0.5 * (s["wl"] + s["wr"]) * W.R
+        vref = c(v_cmd, -0.3, 0.3) if self.mode == "ball" else 0.0
+        T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] + 6.0 * (vref - v), -9, 9)
+        Td = c(5.0 * ((w_cmd if self.mode == "ball" else 0.0) - s["w"]), -6, 6)
+        tau = [T - Td, T + Td]
+        g = W.G * self.wbc.b.arm_g
+        for q, qd, ref in ((s["qF"], s["dF"], f), (s["qR"], s["dR"], b)):
+            tau.append(c(90.0 * (ref - q) - 6.0 * qd - g * math.cos(W.STOW - q), -40, 40))
+        return np.array(tau)

@@ -1,0 +1,18 @@
+"""one bench street run: where tilt and wheel load peak. st.py kind seed [v]; env TR=t0,t1,every prints a stretch"""
+import sys; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
+D=np.degrees; H=[]; o=B.Log.__init__
+def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
+B.Log.__init__=init
+def pk(L,k,n=3):
+    y=np.abs(L[k]).copy(); out=[]
+    for _ in range(n):
+        i=int(y.argmax()); out.append((round(float(L['t'][i]),2),round(float(y[i]),3))); y[max(i-200,0):i+200]=0
+    return out
+def go(kind,seed,v=1.5):
+    H.clear(); r=B.street('street','x',seed,kind,v); L=H[0]
+    print(kind,seed,r['value'],'pitch',[(t,round(float(D(a)),1)) for t,a in pk(L,'pitch')],'roll',[(t,round(float(D(a)),1)) for t,a in pk(L,'roll')],'fw',pk(L,'fw'),'load',r['loads'],flush=True)
+    if os.environ.get('TR'):
+        a,b,e=map(float,os.environ['TR'].split(',')); 
+        for i in range(int(a/B.DT),int(b/B.DT),int(e)): print('  %.3f %s x %.2f v %.2f vz %.2f w %.2f z %.3f p %.1f r %.1f fw %4.0f ft %4.0f tau %s q %.2f %.2f'%(L['t'][i],B.MODES[int(L['mode'][i])],L['x'][i],L['v'][i],L['vz'][i],L['w'][i],L['z'][i],-D(L['pitch'][i]),D(L['roll'][i]),L['fw'][i],L['ft'][i] if 'ft' in B.C else 0,[round(float(L[q][i])) for q in ('tl','tr','tf','tb')],L['qF'][i] if 'qF' in B.C else 0,L['qR'][i] if 'qR' in B.C else 0))
+if __name__=='__main__':
+    for s in eval(sys.argv[2]) if '(' in sys.argv[2] else [int(sys.argv[2])]: go(sys.argv[1],s,float(sys.argv[3]) if len(sys.argv)>3 else 1.5)

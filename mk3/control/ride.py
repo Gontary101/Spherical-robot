@@ -34,9 +34,8 @@ class Ride:
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
-    import os
-    VZ = float(os.environ.get("VZ", "-0.05"))
-    KD, KP, W_BAL = [float(x) for x in os.environ.get("BAL", "2,6,1.5").split(",")]
+    KD, KP, W_BAL = 2.0, 6.0, 1.5          # steer(): m/s^2 sideways per rad/s of rocking, per rad of lean beyond SOFT; rad/s
+    VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
     def __init__(self, body):
         h = W.R - body.zc

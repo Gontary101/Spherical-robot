@@ -32,9 +32,16 @@ Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that)
 Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
 a label in each drawer and under the lid of the bay says so.
 
-To measure before the first arm actuator is built in: the safety of the side plates rests on the RS04's output bearing taking 35 to 47 N m of tilting moment. The vendor states
-no stiffness or play for it (his STEP shows one 61810 deep-groove bearing), so calc_plate.py calculates with an assumption. Test: clamp the housing, press the output sideways with 100 N at
-400 mm (40 N m), read its tilt against the housing. Pass mark: PASSMARK. The proof itself (plate alone, no trunnion) does not cover a softer bearing.
+To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 49 N m in LC7 and 57 N m in
+LC7b if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption
+(3 mrad of play to each side, then 10 kN m/rad; Hertz contacts of a 61810 give about half of that tilt). The proof itself (plate alone, no trunnion) does not cover a softer bearing.
+- Clamp the housing, screw a stiff bar (steel tube 40 x 40 x 3) across the output. Press on it parallel to the output's axis, 400 mm from it, first one way, then the other. Dial gauge on the bar 200 mm
+  from the axis, reading parallel to it; what counts is the difference between the two readings. The bar's own bending is below 0.1 mm of it.
+- 10 N (4 N m): at most 1.4 mm. That is the play.
+- 150 N (60 N m): assumed and allowed 3.6 mm; from 6.1 mm on the arm's tube would touch the press nut of a pack screw, with the arm straight down at peak torque (LC5). With both marks kept, 0.62 mm is left there.
+- Unload, then 10 N again: the same reading as before, and the output turns by hand without roughness. Otherwise the balls have left dents: do not use this actuator.
+- This shows that the bearing stands the moment. It does not prove its load rating for all of LC7: calc_arm.py gives a factor of only about 1.1 there with the lowest rating listed for a 61810 (4.15 kN).
+  Ask the vendor for the type of the bearing.
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside

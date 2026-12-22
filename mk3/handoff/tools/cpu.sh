@@ -1,0 +1,43 @@
+#!/bin/bash
+# Rented processors for everybody (Colab, 8 cores, 50 GB, same Python 3.13 and MuJoCo 4.2 as here).
+#   cpu.sh sync <name> [folder ...]           copies mk3/ as it is now (without scans, renders, recordings) to /content/w/<name>/mk3; each further
+#                                             folder (absolute path, e.g. your scratch folder; at most 200 MB) goes to /content/w/<name>/<its last part>
+#   cpu.sh run <name> <cores> '<command>'     cores 2, 4, 6 or 8; runs in /content/w/<name>, waits for free cores, waits for the end (at most
+#                                             2 hours), prints the end of the output, returns its exit code. Start it as a background command.
+#   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
+#   cpu.sh jobs                               what runs there
+# Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
+# numba, numpy, scipy: exactly our versions (in /content/same on 'sim', used by itself). The machine's own: 'export PYTHONPATH=; ...'.
+# Packages: 'pip install -q ...' or 'apt-get install -y ...' in a run. The machine can vanish: fetch results at once, never keep the only copy there.
+D=/tmp/claude-0/s/525340786753/scratchpad; C="$D/colabcli/c.sh"; S=${CPU_SESSION:-sim}; W=/content/w; R=/home/user/Spherical-robot
+name=$2; [[ "$1" = jobs || "$name" =~ ^[a-z0-9_-]+$ ]] || { sed -n 2,13p "$0"; exit 2; }
+ex() { for k in 1 2 3; do timeout 90 $C exec -s $S -f "$1" 2>&1 && return; sleep 5; done; }
+t=$(mktemp -d -p $D cpu.XXXX); trap 'rm -rf $t' EXIT
+case "$1" in
+sync)
+  (cd $R && git ls-files -co --exclude-standard -- mk3 | grep -vE '\.(step|png|jpg)$' > $t/list; while read -r f; do [ -f "$f" ] && echo "$f"; done < $t/list | tar cf $t/s.tar -T -)
+  shift 2; for d in "$@"; do tar rf $t/s.tar -C "$(dirname "$d")" --exclude=__pycache__ "$(basename "$d")"; done
+  gzip -1 $t/s.tar; du -h $t/s.tar.gz | cut -f1; $C upload -s $S $t/s.tar.gz /content/s_$name.tgz 2>&1 | tail -1
+  printf 'import subprocess as s\nr=s.run("mkdir -p %s/%s && cd %s/%s && tar xzf /content/s_%s.tgz && rm /content/s_%s.tgz && ls && echo SYNCED",shell=True,capture_output=True,text=True)\nprint(r.stdout,r.stderr)\n' $W $name $W $name $name $name > $t/a.py
+  ex $t/a.py | tail -8;;
+run)
+  n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
+  exec 6>"$D/env/$S.queue"; flock 6; got=0                    # waiting line; lanes of 2 cores each, descriptors 11 to 14
+  while [ $got -lt $n ]; do for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -lt $n ] && sleep 3; done
+  exec 6>&-
+  id=$name-$(date +%s)-$$; printf '%s\n' "$4" > $t/cmd
+  python3 - "$t" "$id" "$W/$name" "$3" <<'P'
+import sys
+t, i, w, n = sys.argv[1:]; cmd = open(t + "/cmd").read()
+head = f"export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1; [ -d /content/same ] && export PYTHONPATH=/content/same; cd {w}\n"
+open(t + "/a.py", "w").write(f"import subprocess\nopen('/content/{i}.sh','w').write({(head + cmd)!r})\nsubprocess.Popen('nohup sh -c \"timeout 7200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('started')\n")
+open(t + "/b.py", "w").write(f"import os\np='/content/{i}'\nprint('RC', open(p+'.rc').read().strip() if os.path.exists(p+'.rc') else 'none')\nprint(chr(10).join(x[:400] for x in (open(p+'.log',errors='replace').read().splitlines() if os.path.exists(p+'.log') else [])[-40:]))\n")
+P
+  ex $t/a.py | grep -q started || { echo "no connection to the machine"; exit 3; }
+  f=0; for k in $(seq 720); do sleep $((k < 10 ? 4 : 12)); o=$(ex $t/b.py); r=$(echo "$o" | sed -n 's/^RC //p' | head -1); [ -z "$r" ] && { f=$((f+1)); [ $f -ge 6 ] && { echo "machine lost"; exit 3; }; continue; }; f=0; [ "$r" != none ] && { echo "$o" | sed 1d; exit "$r"; }; done
+  echo "$o"; exit 124;;
+get)
+  p="$W/$name/$3"; printf 'import subprocess as s,os\np=%s\nif os.path.isdir(p): s.run(["tar","czf","/content/g.tgz","-C",os.path.dirname(p.rstrip("/")),os.path.basename(p.rstrip("/"))]); p="/content/g.tgz"\nprint("PATH",p)\n' "'$p'" > $t/a.py
+  q=$(ex $t/a.py | sed -n 's/^PATH //p'); $C download -s $S "$q" "$4" 2>&1 | tail -1; ls -la "$4";;
+jobs) printf 'import subprocess as s\nprint(s.run("uptime; free -g | sed -n 2p; ps aux --sort=-%%cpu | head -12 | cut -c1-140",shell=True,capture_output=True,text=True).stdout)\n' > $t/a.py; ex $t/a.py;;
+esac
