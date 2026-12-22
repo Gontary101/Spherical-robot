@@ -36,7 +36,9 @@ YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
 K_REST = 200.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
 SIDE = max(C.LC7["F_lateral"], 90.0)                                # N sideways on a tip that the control may cause
-CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], SIDE, 1.5), "LC7b": (515.0, SIDE, 1.2)}      # force in the arm's plane, sideways, factor
+CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], SIDE, 1.5), "LC7b": (515.0, SIDE, 1.2),      # force in the arm's plane, sideways, factor
+         "slab A": (145.0, 110.0, 1.5), "slab B": (356.0, 64.0, 1.5), "slab C": (140.0, 127.0, 1.5)}      # pairs of one instant in simulated climbs over 20 mm slabs (15 Hz), front tip against
+#                                                                     an edge while the robot turns, arm 39 ... 40 deg below the horizontal; C without the mast. Here at every angle and in every direction
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 ROOM = {STOWED: 0.9, MOVING: 0.5}                                   # mm that must be left with the bearing at its pass mark, front and rear arm; in the climbing cases nothing may touch
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
@@ -146,10 +148,10 @@ def axes(q):
 def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
     """-> force, point, (arm angle, share of the motor's torque, y of the wheel, sense of the side force), its distance along the arm."""
     W_, H, _ = CASES[name]
-    T = I.LOADS["LC5 arm at peak torque"]["T"] * 1000 / S.ARM_L
+    T = min(W_, I.LOADS["LC5 arm at peak torque"]["T"] * 1000 / S.ARM_L)
     for q in qs:
         e, n = axes(q)
-        for t in shares if W_ > T + 1 else (-1.0, 1.0):
+        for t in shares if name != "LC5" else (-1.0, 1.0):          # LC5 is by its definition across the arm
             f = (T * t * n - math.sqrt(max(0, W_ ** 2 - (T * t) ** 2)) * e) / W_      # what the motor can not hold across the arm goes along it, toward the pivot
             for y in YW:
                 for s in (1, -1):
@@ -210,7 +212,7 @@ def stress(pl):
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
         sf, need = C.SY["al"] / best[0], CASES[name][2]
         bad, most = bad + (sf < need), max(most, top)
-        print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
+        print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
     q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in CASES}
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))

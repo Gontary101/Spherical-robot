@@ -1,8 +1,36 @@
-# Final freeze run: every check, calculation and output on one commit
-1. When the body agent has written "body frozen" (the wheel and arm are): commit, then `mk3/handoff/tools/freeze_remote.sh <commit>` as a background command. It needs the rented machine `cad` and the scratchpad of this session, with `cad_setup.sh` as `arm/remote/setup.sh`; only its syntax is tested. Without them: `python3 mk3/cad/freeze.py --jobs 2 --copy` here, a few hours, 5 GB of free memory for `fea body`; started again it goes on where it stopped.
-2. The remote run ends after 2 hours. If steps are missing then, repeat only the script's `$C run` and `$C get` lines: the whole script would sync the empty state again and start over. When all 22 steps have passed: `python3 mk3/cad/freeze.py --work <scratchpad>/arm/final/<commit>.back/frz --copy` puts the results into mk3/out and mk3/release (with a failed step it would repeat that step here).
-3. Look at: the table in mk3/out/freeze.md (22 passed, the commit, "The 10 smallest margins", no line "Not in this list"); by eye the guide's first page (its text is new) and the body and wheel pages, and the drawings of body and wheel (those of the arm are looked at); in mk3/cad/README.md that no "PASSMARK" is left. Then commit mk3/out and mk3/release.
-4. Not yet passed on the newest body: calc_plate.py to its end (its stresses hold, 1.19 times the minimum at least; the clearances under load were still running), drawings, BOM, guide, packing, to_sim, mesh. All the rest passed today on 310de3b or later, not all on one commit.
+# Final freeze run: every check, calculation and output on one commit (`mk3/cad/freeze.py`)
+
+## Now
+Changed 22 December, 21:05 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+- **Works:** REHEARSED
+- **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
+- **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
+  smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.
+- **Next:** the order of the day below. **Blocked by:** body and wheel.
+- **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
+
+## Order of the day
+1. `body.md` and `wheel.md` say "frozen", everything is committed. `C=$(git rev-parse --short HEAD)`. Nothing under `mk3/cad` changes until the end.
+2. Run it, one of the two:
+   - any machine with 8 cores and 40 GB: `python3 mk3/cad/freeze.py --rev $C --work ../frz --jobs 8`. Stopped or failed: the same command goes on with what has not passed. Setup: `mk3/requirements.txt` and
+     CalculiX (`HANDOFF.md`, section 3).
+   - the owner's rented machine `cad`, from the container that is signed in there: `mk3/handoff/tools/freeze_remote.sh $C` as a background command. All 8 cores: nobody else gets a lane meanwhile. It ends
+     with `exit 0` when all steps passed, and names the folder with the results. After two hours the machine stops the job: call it again, it goes on.
+3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
+   step on the same commit: `--only "fea body"`.
+4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list".
+5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`.
+6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
+7. **Before step 5 tell everybody who simulates.** `mk3/out/mass_properties.json` is not in git now. From the moment the copy puts it there, `sim/model.py` takes the masses of the CAD instead of its own
+   table (34.65 kg, centre of mass 22.6 mm below the axle). Every simulation then gives other digits: no proof run may be going on, and the film's recordings come after it (`film.md`).
+8. Commit `mk3/out` and `mk3/release`.
+
+## What the next owner must know
+- `freeze.py` takes the commit out of git into a folder of its own; changes in the working tree cannot disturb it, and it names those that are not part of it.
+- Cores and memory of the heavy steps stand in `HEAVY` in `freeze.py`. `plate under load` starts one process for every second core of the machine, whatever `--jobs` says.
+- The list of the smallest margins reads the calculations' own rows (`ROWS`), and for `fea`, `plate under load` and `tilted drop` the lines of their logs. If a log's form changes, the step appears under
+  "Not in this list, no result".
+- `calc_plate.py` still takes the bulkheads' screws as supports of the left plate; with both bulkheads on the right plate it must run without them (`body.md`).
 
 Ten smallest ratios of factor found to factor required so far (tree of 10:44 UTC, finite elements of wheel and body from earlier today; checks with equal numbers share a line). Below 1: accepted by the coordinator, not met.
 

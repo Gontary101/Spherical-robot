@@ -157,8 +157,14 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
 - **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 20:26 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:01 UTC)
+Changed 22 December, 21:05 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+- **Works:** REHEARSED
+- **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
+- **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
+  smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.
+- **Next:** the order of the day below. **Blocked by:** body and wheel.
+- **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
 ### control (`mk3/handoff/control.md`, changed 22 Dec, 20:24 UTC)
 - State 22 Dec, 20:30 UTC. Tyre law 2.4 (tyre + hard cap beyond |y| = 128 mm, the wheel carries the larger of the two). The LiDAR mast moves in the physics.

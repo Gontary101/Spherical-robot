@@ -338,8 +338,9 @@ def edge(part, name, world, v, x0, goal, T, vmax=1.0, **kw):
     done, pitch, sp = (L["x"][-1] - goal) * d > -0.01, deg(np.abs(L["pitch"]).max()), float(L["speed"].max())
     ok = done and pitch < 62 and sp < vmax and np.abs(L["roll"]).max() < 0.35
     say = f"{L['t'][-1]:.0f} s" if done else f"stopped at x {L['x'][-1]:.2f}"
-    return row(part, name, ok, f"{say}, pitch {pitch:.0f}°, fastest {sp:.2f} m/s" + (f" ({L.ll.blocked})" if not done and L.ll.blocked else ""), L, f"< {vmax} m/s",
-               x=L["x"][-1], z=L["z"][-1], pitch=pitch, vmax=sp)
+    lies = fell(L)[1]                                          # (else, not over it: it stands before the edge, a failed task and no danger)
+    return row(part, name, ok, f"{say}, {'fell, ' if lies else ''}pitch {pitch:.0f}°, fastest {sp:.2f} m/s" + (f" ({L.ll.blocked})" if not done and L.ll.blocked else ""), L, f"< {vmax} m/s",
+               x=L["x"][-1], z=L["z"][-1], pitch=pitch, vmax=sp, fell=lies, done=done)
 
 
 def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None, **kw):
