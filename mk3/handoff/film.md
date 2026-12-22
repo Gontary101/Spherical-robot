@@ -3,7 +3,7 @@
 ## Now
 22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
 - **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
-- **Contact check,** every 6th frame, but on an OLDER town: home, kerb, push, getup 0 violations; ramp 0 up to frame 132 of 168. It has to be repeated on J5 and the final robot.
+- **Contact check,** every 6th frame, but on an OLDER town: home, getup, kerb 0 violations; ramp 0 up to frame 132 of 168, running; push not checked yet with its new recording. It has to be repeated on J5 and the final robot.
 - **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
 - **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
 - **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.

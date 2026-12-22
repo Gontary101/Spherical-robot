@@ -24,7 +24,8 @@ Order: (1) a new, realistic and buildable design, far better than Mk2; (2) prove
 - Localisation by LiDAR SLAM with loop closure (loop closure is a priority) and object recognition are wanted.
 - The robot may weigh 35.3 kg (accepted 22 December).
 - Write to the owner in French, plainly and briefly. The repository is in English.
-- No pull request unless asked. Assets only CC0, no real brands, no recognisable people.
+- No pull request unless asked. No real brands, no recognisable people. Assets only under free licences that allow any use: the town is all CC0; the
+  film's pedestrians are Rocketbox avatars (MIT), their walks come from the CMU motion database (free, with credit), the font is Poppins (SIL OFL). Lists: the two `ASSETS.md`.
 
 **Honesty rule.** "100 times better" was the wish; never claim it as a whole. The final scorecard gives the measured ratio of every front, also where Mk3
 is worse (top speed about 5.8 against 8.5 m/s). Tuning runs are not proofs: a proof uses frozen code and seeds nobody has looked at. Failures are reported.
@@ -37,6 +38,7 @@ export PATH=$PWD/.venv/bin:$PATH
 ```
 - Finite elements (`cad/fea.py`) also need CalculiX (`ccx`); the packages are named in `mk3/requirements.txt`.
 - Pictures and film need Blender 5.0.1 as a Python module (Python 3.11) and an NVIDIA card: `bash mk3/demo/cloud/setup.sh`.
+- One shot of the film on your own card, no rented machine: `bash mk3/demo/film/here.sh <shot>` (makes whatever is missing). **New, not run yet as a whole.**
 - Scans for the town (CC0, not in git): `cd mk3/demo/world && python3 assets.py`, then the order at the head of that file.
 - Weights of the object detector (not in git): address and checksum in `mk3/recognition/README.md`.
 - Not in git either, all of it can be made again: recordings (`demo/rec`), pictures (`demo/*/out`), raw LiDAR scans (`slam/drives.py`, then `slam/cast.py`).
@@ -73,7 +75,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | arms | 72 checks pass, two accepted exceptions (`handoff/freeze.md`) | one more run of `calc_arm.py`: a bond was made longer for 35.3 kg |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
 | driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on a tip 115 N on slabs (90 allowed). Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 |
-| stairs up | tuning seeds with real map errors, 35.3 kg, mast up: 46 of 46 to the end, 43 inside every limit. Given up on purpose near the top (4 kg, friction 0.6): 45 of 45 come back to their tread. Camera failing from step 3 on: 5 of 5 stop safely | on slippery stairs it can fall back (friction 0.45: 1 of 5; 0.35: 2 of 5): friction test before the first step, then freeze, then the proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
+| stairs up | tuning seeds with real map errors, 35.3 kg, mast up: 46 of 46 to the end, 43 inside every limit. Given up on purpose near the top (4 kg, friction 0.6): 45 of 45 come back to their tread. Camera failing from step 3 on: 5 of 5 stop safely | on slippery stairs it can fall back (friction 0.45: 1 of 10; 0.35: 2 of 5): friction test before the first step, then freeze, then the proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
@@ -116,9 +118,9 @@ Quick checks that the clone works. The first call of each is slower, because num
 - `demo/world/prep.py` must never rewrite `setts.npz`: another decoder gives other digits, and every recording would be void.
 - After any change to `sim/model.py` (law), CAD or world, film recordings and checks start again. Freeze first, then record.
 - A robot that drives by a given map must be tested with a WRONG map (edge 20 mm off, 4 to 5 mm noise): most hidden faults came out that way.
-- Some helper scripts (`handoff/tools/*.sh`, `demo/film/render.py`, a few in `demo/film/tools`) contain paths of the container they were written in
-  (`/tmp/claude-0/...`). They serve rented Google Colab machines and are not needed: every command also runs on one's own machine. To use them, change the
-  paths at their head and sign in to Colab with the owner's account; credentials are never in the repository.
+- The helper scripts in `handoff/tools/*.sh` contain paths of the container they were written in (`/tmp/claude-0/...`). They serve rented Google Colab machines and
+  are not needed: every command also runs on one's own machine. To use them, change the paths at their head and sign in to Colab with the owner's account;
+  credentials are never in the repository.
 - Rented machines cost the owner's units: about 180 were left on 22 December, 80 are reserved for the film. Stop machines nobody uses.
 - Never end processes by name pattern; other people's jobs may match.
 
@@ -231,7 +233,7 @@ State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unle
 ### film (`mk3/handoff/film.md`, changed 22 Dec, 20:31 UTC)
 22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
 - **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
-- **Contact check,** every 6th frame, but on an OLDER town: home, kerb, push, getup 0 violations; ramp 0 up to frame 132 of 168. It has to be repeated on J5 and the final robot.
+- **Contact check,** every 6th frame, but on an OLDER town: home, getup, kerb 0 violations; ramp 0 up to frame 132 of 168, running; push not checked yet with its new recording. It has to be repeated on J5 and the final robot.
 - **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
 - **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
 - **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.
