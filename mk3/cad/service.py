@@ -20,6 +20,7 @@ import body as B
 from assemble import MODULES, build
 from base import *
 from sequence import ARMS, AX, World, bvh, posed, shrunk
+from stamp import commit
 
 KEY = 180.0
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -132,7 +133,7 @@ def main():
         out[k] = dict(screws=n, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
         print(f"{k}: {n} screws, " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)
     os.makedirs(OUT, exist_ok=True)
-    json.dump(out, open(os.path.join(OUT, "service.json"), "w"), indent=1)
+    json.dump(dict(commit=commit(), jobs=out), open(os.path.join(OUT, "service.json"), "w"), indent=1)
     print(f"{len(JOBS)} jobs, {nbad} problems, {time.time() - t:.0f} s")
     return nbad
 

@@ -2,12 +2,13 @@
 Body module. Two identical 5 mm side plates are the frame; bent sheets tie them (belly pan and deck 1.5 mm, two bulkheads and mast box 2 mm).
 Whatever can be is C2 symmetric about z, so the front part is also the rear one and the left one also the right one.
 
-    bowls       on the outer face of each plate, one flat layer in concentric arcs: a crescent battery pack 13S3P under the axle, around the hub a dial
-                of trays with contactor, converters and terminal blocks (the plate is the heat sink), two shoulders beside the pack with the relays and
-                the battery connector, the wires in lanes between them. Take the wheel off (5 screws) and all of it is open, one hex key each for M3 and M5
-    belly       two equal drawers on one pan: front the computer, rear for the user; one quarter turn of a knob, no tool
-    centre      mast box: LiDAR on two rods with a rack, E-stop in front of it, a payload bay before and behind it
-    belt        printed panels front and rear with camera, lights and a socket; rim of the plates with a light line
+    bowls       on the outer face of each plate, one ring of sectors around the hub with equal gaps: a crescent battery pack 13S3P under the axle, contactor (left)
+                or regen clamp (right) above it, two trays of terminals, in front of the pack the relays (left) or the 12 V side (right), behind it the battery connector.
+                On top the computer in a sealed housing (left) and the converters (right): the plate takes their heat, and that of the resistors. Wires on arcs
+                around the axle. Take the wheel off (5 screws) and all of it is open, one hex key each for M3 and M5
+    belly       two equal cargo drawers on one pan, front and rear, 1.8 l and 2 kg each; one quarter turn of a knob, no tool
+    centre      mast box: LiDAR on two rods with a rack, E-stop and sockets in front of it, a cargo bay behind it; IMU in the middle of the deck
+    belt        printed panels front and rear: camera behind a window, looking 20 deg down, lights, a socket; the rear one carries the antennas. Light line on the rims
 
 Coordinates: everything is written for the front / the left side; c2() gives the other one.
 """
@@ -725,13 +726,14 @@ def computer(k):
         k.link(f"can_lead{i}", f"can_if{i}_p1", "in its terminal")
         k.link(f"can_lead{i}", f"loom_{'FR'[i]}_L", "leaves it")
     for n, (pts, R, od) in lead_in().items():
-        k.add(n, cable(pts, R, od), key="data_lead", render="nylon", mass=0.012 if od > 3.5 else 0.006, kind="consumable", price=8.0 if n.startswith(("cam", "eth", "usbc")) else 2.0)
+        c = cable(pts, R, od)
+        k.add(n, c, key="data_lead", render="nylon", mass=c.Volume() * DATA, kind="consumable", price=8.0 if n.startswith(("cam", "eth", "usbc")) else 2.0)
         if not n.startswith("can_"):
             k.link(n, "plugs", "moulded")
     g, o = pxz(R_ANT, TOP[1]), pxz(1, TOP[1] + 90)
     x, z = HOLE_ANT
     k.add("ant_lead", cable([(-34.0, Y_ANT, 79.5), (-48.0, Y_ANT, 79.5), (-66.0, Y_ANT, z0_(g, o, -66.0)), (g[0] + 22 * o[0], Y_ANT - 2, g[1] + 22 * o[1]), (-x, 76.0, z), (-x, 50.0, z)], [8.0, 8.0, 12.0, 10.0], 5.0),
-          key="data_lead", render="nylon", mass=0.02, kind="consumable")
+          key="data_lead", render="nylon", mass=0.012, kind="consumable")
     for n in ("gland_A", "comp_tray", "router", "belt_panel_R"):
         k.link("ant_lead", n, "3 coaxial leads in a sleeve")
     k.add("ant_plugs", box(-34, -22, Y_ANT - 4, Y_ANT + 4, 75.5, 83.9).fuse(box(10, 22, Y_ANT - 4, Y_ANT + 4, 75.5, 83.9)), key="plugs", render="brass", mass=0.008, kind="cots", part_of="router", pn="angled SMA plugs", price=4.0, verified=False)
@@ -769,7 +771,6 @@ def lead_in():
     return d
 
 
-mir = lambda P: [(-x, y, z) for x, y, z in P]
 A_IN = 55.0                            # the looms end here, inside the housing
 
 
@@ -1263,6 +1264,7 @@ CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 
 CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y
 H_CAM = CAM_G[0] * math.sin(math.radians(CAM_TILT)) + CAM_G[1] * math.cos(math.radians(CAM_TILT))      # its middle beside that ray
 CAM_WIN, Y_WIN = (-16.6, 4.0), 15.0    # clear opening in the belt: polar, half width; the view leaves it between -16.3 and 1.7 deg
+DATA = 1.9e-6                          # kg/mm3 of a data cable: USB 3 with 4.5 mm has 30 g/m
 HOLE_ANT = (225.0, 84.0)               # leads of the antennas through the side wall (x, z)
 BAR_Y, BAR_A = (-21.0, 21.0), (8.5, 28.5)
 SOCK_A = 20.5
@@ -1524,10 +1526,10 @@ def cables(k):
     a, r, _ = CAM
     q = lambda u, h: Vector(u * math.cos(math.radians(a)) - (H_CAM + h) * math.sin(math.radians(a)), 0, u * math.sin(math.radians(a)) + (H_CAM + h) * math.cos(math.radians(a)))
     e, c = q(r + 5, -50), q(r - 9, -50)                             # USB 3 to the cameras: a branch in the middle of both harnesses
-    k.both("cam_lead", cable([(xf, -12, zf), (196, -12, zf + 1), (c.x, 0, c.z), (e.x, 0, e.z)], [14.0, 10.0], 4.5), key="data_lead", render="nylon", mass=0.012, kind="consumable", price=1.0)
+    k.both("cam_lead", cable([(xf, -12, zf), (196, -12, zf + 1), (c.x, 0, c.z), (e.x, 0, e.z)], [14.0, 10.0], 4.5), key="data_lead", render="nylon", mass=0.003, kind="consumable", price=1.0)
     k.link2("cam_lead_{s}", "harness_{s}", "branch")
     k.link2("cam_lead_{s}", "cam_plug_{s}", "moulded")
-    k.add("imu_lead", cable([(18.1, 0, ZD[1] + 4.5), (38, 0, ZD[1] + 4.5), (52, 36.5, ZD[1] + 4.5), (56, 36.5, -62), (104, 36.5, -62), (118, 40, zf + 2)], [10.0, 10.0, 8.0, 8.0], 3.0), key="data_lead", render="nylon", mass=0.006, kind="consumable", price=2.0)
+    k.add("imu_lead", cable([(18.1, 0, ZD[1] + 4.5), (38, 0, ZD[1] + 4.5), (52, 36.5, ZD[1] + 4.5), (56, 36.5, -62), (104, 36.5, -62), (118, 40, zf + 2)], [10.0, 10.0, 8.0, 8.0], 3.0), key="data_lead", render="nylon", mass=0.002, kind="consumable", price=2.0)
     k.link("imu_lead", "imu", "plugged")
     k.link("imu_lead", "harness_F", "branch")
     k.add("harness_bay", cable([(xf, 2, zf + 5), (102, 2, zf + 5), (102, 2, 112)], 20.0, 8.0), key="bundle", render="nylon", mass=0.022, kind="consumable")

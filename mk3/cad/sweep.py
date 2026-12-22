@@ -31,6 +31,7 @@ from assemble import MODULES, build
 from base import *
 from checks import allowed
 from sequence import bvh
+from stamp import commit
 from tri import surface
 
 NEED, TOL = 1.0, 0.03                                   # TOL: what the triangulation aims at; the error it really has is measured and subtracted
@@ -405,8 +406,8 @@ def main(mods):
     T = [(round(k / 20, 3), *(round(q, 2) for q in unfold(k / 20))) for k in range(21)]
     print("unfold(u): " + "  ".join(f"{u:g}: {a:.0f}/{b:.0f}" for u, a, b in T[::2]))
     os.makedirs(OUT, exist_ok=True)
-    json.dump(dict(lead_deg=LEAD, band_deg=BAND, stand_deg=[STAND[1], STAND[-1]], columns=["u", "front_deg", "rear_deg"], table=T), open(os.path.join(OUT, "unfold.json"), "w"), indent=1)
-    json.dump(dict(modules=list(mods), need_mm=NEED, rows=table), open(os.path.join(OUT, "clearance.json"), "w"), indent=1)
+    json.dump(dict(commit=commit(), lead_deg=LEAD, band_deg=BAND, stand_deg=[STAND[1], STAND[-1]], columns=["u", "front_deg", "rear_deg"], table=T), open(os.path.join(OUT, "unfold.json"), "w"), indent=1)
+    json.dump(dict(commit=commit(), modules=list(mods), need_mm=NEED, rows=table), open(os.path.join(OUT, "clearance.json"), "w"), indent=1)
     print(f"{'PROVEN CLEAR' if not bad else f'{bad} VIOLATIONS'}, {time.time() - t:.0f} s")
     return bad
 

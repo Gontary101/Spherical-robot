@@ -26,6 +26,7 @@ import numpy as np
 
 from assemble import MODULES, build
 from base import *
+from stamp import commit
 from tri import tri
 
 TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
@@ -70,6 +71,7 @@ class World:
         self.mov = {n: bvh(shrunk(*m), m[1]) for n, m in self.M.items()}
         self.bb = {n: (m[0].min(0), m[0].max(0)) for n, m in self.M.items()}
         self.links = {frozenset(l[:2]) for l in links}
+        self.text = {frozenset(l[:2]): l[2] for l in links if len(l) > 2}
         self.J = {j.name: j for j in joints}
         self.block = {}
         self.hold, self.own = {}, {}                              # part -> fasteners that hold it; fastener -> joint
@@ -230,7 +232,7 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
                 mv.append(dict(what=j, how="screw", dir=(-np.array(unit(i.n).toTuple())).round(3).tolist(), info={k: i.info.get(k) for k in ("d", "L", "members")}, step=i.step))
                 break
             q = W.own.get(o)
-            if q is None or q == j or q in asked or screw(q, L, mv, (*asked, j)):
+            if q not in L or q == j or q in asked or screw(q, L, mv, (*asked, j)):
                 return f"{j}: {w}: {o}"
         return None
 
@@ -252,7 +254,7 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
                     left.intersection_update(L1 - S_)
                     order.extend([*m1, dict(what=g, how="slide", dir=[round(float(x), 3) + 0.0 for x in d], parts=sorted(S_))])
                     return None
-                if W.own.get(o) is None or W.own[o] in S_ or screw(W.own[o], L1, m1):
+                if W.own.get(o) not in L1 or W.own[o] in S_ or screw(W.own[o], L1, m1):
                     break                                         # a screw in the way may go first, anything else has to wait
         return f"blocked by {o}"
 
@@ -274,24 +276,48 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
     return order, {g: why[g] for g in G} | ({} if G else {n: "left over" for n in left})
 
 
-def main(mods):
-    t = time.time()
+def bought_together(W):
+    """Boards with their posts, terminals with their levers, treads on their cores: name_p0, name_levers ... go with the part `name`."""
+    S_ = {}
+    for n in W.P:
+        m = re.fullmatch(r"(.+)_(p\d|levers|blade)", n) or re.fullmatch(r"(skate)_tread(_\w+)", n) or re.fullmatch(r"(omni)_rollers(_\w+)", n)
+        o = m and (m[1] if m[1] in W.P else {"skate": "skate_core", "omni": "omni_plates"}.get(m[1], "") + m[2])
+        if o in W.P:
+            S_.setdefault(o, {o}).add(n)
+    return [(o, S_[o].__contains__) for o in sorted(S_)]
+
+
+def prove(mods, log=print):
+    """-> World, {unit: (parts, inner units, moves of taking it apart, {stuck: why})}; the last one is "robot"."""
     parts, joints, links = build(mods, verbose=False)
     if "arm" in mods:
         parts, joints = posed(parts, joints, ARMS)
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
-    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES]
+    W.loose = [p for p in parts if p.kind == "consumable"]
+    small = bought_together(W)
+    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + small]
     units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
-    bad = 0
-    out, guide = {}, {}
+    out = {}
     for k, (u, S_) in enumerate([*units, ("robot", set(W.P))]):                           # bench units on their own, then what they make up
         inner = [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)]
         o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage)
-        bad += len(stuck)
-        out[u], guide[u] = o[::-1], steps(W, o)
-        print(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])), flush=True)
-    json.dump(out, open(os.path.join(OUT, "sequence.json"), "w"), indent=1)
-    json.dump(guide, open(os.path.join(OUT, "steps.json"), "w"), indent=1)
+        out[u] = S_, inner, o, stuck
+        if stuck or u not in dict(small):
+            log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])), flush=True)
+    return W, out
+
+
+def write(W, U):
+    bad = sum(len(u[3]) for u in U.values())
+    os.makedirs(OUT, exist_ok=True)
+    for f, g in (("sequence.json", lambda o: o[::-1]), ("steps.json", lambda o: steps(W, o))):
+        json.dump(dict(commit=commit(), stuck=bad, units={u: g(o) for u, (_, _, o, _) in U.items()}), open(os.path.join(OUT, f), "w"), indent=1)
+    return bad
+
+
+def main(mods):
+    t = time.time()
+    bad = write(*prove(mods))
     print("everything comes apart: assembly order proven" if not bad else f"{bad} pieces stuck")
     print(f"{time.time() - t:.0f} s")
     return bad

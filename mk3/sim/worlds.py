@@ -80,10 +80,10 @@ def ramp(deg, x0=1.5, length=4.0, landing=3.0, width=3.0):
     return Terrain().ramp(x0, 0, 0.0, a, length, width).box(x0 + length + landing / 2, 0, landing / 2, width / 2, length * math.tan(a)).out()
 
 
-def kerb(h, x0=1.0, depth=4.0, yaw=0.0, width=3.0):
-    """One edge up at x0 and one down at x0 + depth, turned by yaw about (x0, 0)."""
-    c, s = math.cos(yaw), math.sin(yaw)
-    return Terrain().box(x0 + c * depth / 2, s * depth / 2, depth / 2, width / 2, h, yaw).out()
+def kerb(h, x0=1.0, depth=4.0, yaw=0.0, width=3.0, far=False, nose=0.0):
+    """One edge up at x0 and one down at x0 + depth, turned by yaw about (x0, 0), or about (x0 + depth, 0) with far."""
+    c, s, k = math.cos(yaw), math.sin(yaw), -1 if far else 1
+    return Terrain().box(x0 + depth * far + k * c * depth / 2, k * s * depth / 2, depth / 2, width / 2, h, yaw, nose=nose).out()
 
 
 def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, yaw=0.0, width=2.4, nose=0.009):

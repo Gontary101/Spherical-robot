@@ -2,7 +2,7 @@
 Verification from the finished geometry.   python mk3/cad/checks.py [module ...]
  1. interference: every pair of parts, bounding-box pruned (allowed: a thread in its member, declared links)
  2. joints: thread engagement, vendor thread depth, screw touches only its own stack
- 3. floating parts: each part touches, or is linked to, another part of the same body
+ 3. floating parts: every body hangs together over contacts and declared links
  4. envelope: stationary parts between the plates (R_BODY, belly line) or inside the bowls (iface.pod_envelope), wheels clear of the bowls
     by BOWL_GAP; nothing in another module's keep-out
 Exits non-zero on any problem. Moving-part clearance is in sweep.py.
@@ -15,19 +15,20 @@ than the two errors together, so the real surfaces of a skipped pair do not meet
 and one point of it tells.
 --full uses neither shortcut: every pair of parts with touching boxes is solved exactly.
 """
+import json
 import sys
 import time
 
 import fcl
 import numpy as np
 from OCP.BRepClass3d import BRepClass3d_SolidClassifier
-from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.gp import gp_Pnt
 from OCP.TopAbs import TopAbs_OUT
 
 import iface as I
 from assemble import MODULES, build
 from base import *
+from stamp import commit
 from tri import surface
 
 FAR = 0.1
@@ -101,9 +102,11 @@ class Apart:
             self.o[id(p)] = fcl.CollisionObject(m), err
         return self.o[id(p)]
 
+    def distance(self, a, b):
+        return fcl.distance(self._mesh(a)[0], self._mesh(b)[0], fcl.DistanceRequest(), fcl.DistanceResult())
+
     def __call__(self, a, b, A, B):
-        (u, ea), (v, eb) = self._mesh(a), self._mesh(b)
-        if fcl.distance(u, v, fcl.DistanceRequest(), fcl.DistanceResult()) <= max(FAR, ea + eb + .01):
+        if self.distance(a, b) <= max(FAR, self._mesh(a)[1] + self._mesh(b)[1] + .01):
             return False
         return not self._in(a, b, A, B) and not self._in(b, a, B, A)
 
@@ -115,8 +118,8 @@ class Apart:
         return any(BRepClass3d_SolidClassifier(w.wrapped, gp_Pnt(*q.Vertices()[0].toTuple()), 1e-3).State() != TopAbs_OUT for q in a.shape.Solids() for w in b.shape.Solids())
 
 
-def interference(parts, ok, tol=0.05, full=False):
-    B, out, same, apart = [bb(p.shape) for p in parts], [], Congruent(parts, not full), Apart()
+def interference(parts, ok, tol=0.05, full=False, apart=None):
+    B, out, same, apart = [bb(p.shape) for p in parts], [], Congruent(parts, not full), apart or Apart()
     for i, a in enumerate(parts):
         for k in range(i + 1, len(parts)):
             b = parts[k]
@@ -140,17 +143,28 @@ def joint_problems(joints):
     return bad
 
 
-def floating(parts, ok, gap=0.35):
-    lonely, by = [], {}
+def floating(parts, ok, gap=0.35, mesh=None):
+    """Each body must hang together: from any part to any other over contacts (closer than gap) and declared links. Returns the clusters that do not."""
+    mesh, out, by = mesh or Apart(), [], {}
     for p in parts:
-        by.setdefault(p.body, []).append(p)
-    for P in by.values():
-        B = {p.name: bb(p.shape, gap) for p in P}
-        for p in P:
-            if len(P) > 1 and not any(q is not p and (frozenset((p.name, q.name)) in ok or (hit(B[p.name], B[q.name]) and
-                       BRepExtrema_DistShapeShape(p.shape.wrapped, q.shape.wrapped).Value() < gap)) for q in P):
-                lonely.append(p.name)
-    return lonely
+        by.setdefault({"mast": "base"}.get(p.body, p.body), []).append(p)
+    links = {}
+    for q in ok:
+        for n in q:
+            links.setdefault(n, set()).update(q)
+    for body, P in by.items():
+        B, left, C = {p.name: bb(p.shape, gap) for p in P}, {p.name: p for p in P}, []
+        while left:
+            todo, c = [left.pop(next(iter(left)))], []
+            while todo:
+                p = todo.pop()
+                c.append(p.name)
+                near = [q for q in left.values() if q.name in links.get(p.name, ()) or hit(B[p.name], B[q.name]) and mesh.distance(p, q) < gap]
+                for q in near:
+                    todo.append(left.pop(q.name))
+            C.append(c)
+        out += [(body, f"{len(c)} parts not connected to the rest", *c[:6]) for c in sorted(C, key=len)[:-1]]
+    return out
 
 
 def envelope(parts):
@@ -193,11 +207,16 @@ def main(mods, full=False):
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
     ok = allowed(joints, links)
-    n = 0
-    for name, r in (("interference", interference(parts, ok, full=full)), ("joints", joint_problems(joints)), ("floating", floating(parts, ok)),
-                    ("envelope", envelope(parts))):
+    n, m, out = 0, Apart(), {}
+    for name, f in (("interference", lambda: interference(parts, ok, full=full, apart=m)), ("joints", lambda: joint_problems(joints)),
+                    ("floating", lambda: floating(parts, ok, mesh=m)), ("envelope", lambda: envelope(parts))):
+        r = f()
+        out[name] = r
         n += len(r)
         print(f"{name}: {len(r)}" + ("" if not r else "\n   " + "\n   ".join(map(str, r[:40]))), flush=True)
+    if tuple(mods) == tuple(MODULES):
+        os.makedirs(OUT, exist_ok=True)
+        json.dump(dict(commit=commit(), full=full, parts=len(parts), joints=len(joints), problems=out), open(os.path.join(OUT, "checks.json"), "w"), indent=1)
     print(f"{len(parts)} parts, {len(joints)} joints, {n} problems, {time.time() - t:.0f} s")
     return n
 

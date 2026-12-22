@@ -46,6 +46,7 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
+        self.no_go = 0
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
         self.health, self.deaf = Health(), []                      # sensors that do not deliver
@@ -238,9 +239,10 @@ class Autonomy:
                 self.t_far = self.t_near = -9.0
         if self._touched(p) or self._stuck(d, p):
             return
+        now = self._refused(p)
         x0 = self._x0()
         watch = 1.0 if self.t - self.people_seen < 60 else 0.4
-        v, w = self.local.plan(x0, self.view, self.field, self.movers, now=p.get("limits"), watch=watch)
+        v, w = self.local.plan(x0, self.view, self.field, self.movers, now=now, watch=watch)
         if self._edge_ahead():
             if self._cross(p):
                 return
@@ -510,6 +512,23 @@ class Autonomy:
         self.local.reset()
         self.escape = dict(t=self.t, d=0.5, h=wrap(self.yaw + (math.pi if s > 0 else 0.0)), why="touched something the map does not show: backing off and looking again")
         return self._escape(p)
+
+    def _refused(self, p):
+        """Speed the low level allows now. It does not drive onto a side slope on which it could hardly stand: the way back is free,
+        and after a second the place is closed for a while."""
+        lim = p.get("limits")
+        if p.get("blocked") != "side slope" or lim is None:
+            self.no_go = 0
+            return lim
+        s = 1 if self.cmd["v"] > 0 else -1
+        self.no_go += 1
+        if self.no_go == 10:
+            q = self.pos[:2] + s * 0.45 * np.array([math.cos(self.yaw), math.sin(self.yaw)])
+            self.field.blocked.append((float(q[0]), float(q[1]), 0.10, self.t + 30.0))
+            self.t_far = self.t_near = -9.0
+            self.local.reset()
+            self.log.append(dict(t=round(self.t, 1), state="drive", why="too much side slope ahead: another way"))
+        return (-0.35, max(lim[1], 0.0), lim[2]) if s > 0 else (min(lim[0], 0.0), 0.35, lim[2])
 
     def _stuck(self, d, p):
         """No progress in time-to-go for a while, and nobody to wait for: change something."""

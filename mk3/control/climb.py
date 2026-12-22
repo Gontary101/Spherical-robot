@@ -50,12 +50,14 @@ class Footing:
     CAP = np.sqrt(W.R ** 2 - U ** 2)
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
+    LOW = 0.027                            # m, lowest edge that is taken square
+
     def __init__(self):
         self.reset()
 
     def reset(self):
         self.k, self.up = 0, [False, False]
-        self.zt, self.dist, self.edge_yaw = [None, None], None, 0.0
+        self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
 
     def look(self, s, height, d):
         """Sample the ground (every 5th step); d: direction of travel."""
@@ -71,14 +73,15 @@ class Footing:
         win = np.lib.stride_tricks.sliding_window_view(pad, 29) + self.CAP
         z = win.max(1)                                        # axle height along the line, and its steepest places ahead
         gap = np.abs(np.diff(z)) / 0.02                       # (over 40 mm as well: a noisy map is steep everywhere)
-        steep = (gap > math.tan(ROLL)) & (np.abs(_over(z, 2))[:-1] / 0.04 > 0.8 * math.tan(ROLL))
+        steep = (gap > math.tan(ROLL)) & (np.abs(_over(z, 2))[:-1] / 0.04 > 0.65 * math.tan(ROLL))
         ahead = (self.XS[:-1] * d > -0.02) & (self.XS[:-1] * d < self.AHEAD - 0.3)
         i = np.flatnonzero(steep & ahead)
         # a steady slope is not an edge
         if len(i):
             i = i[[abs(z[min(j + 8, n - 1)] - z[max(j - 8, 0)] - (z[j + 1] - z[j]) * (min(j + 8, n - 1) - max(j - 8, 0))) > 0.02 for j in i]]
         self.dist = float(np.abs(self.XS[i]).min()) if len(i) else None
-        if self.dist is not None:
+        self.low = self._low(h, d) if self.dist is None else None
+        if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
         for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
             x, zb = W.tip_xz(s[qk], fr)
@@ -93,11 +96,25 @@ class Footing:
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 
+    def _low(self, h, d):
+        """Distance of a lower edge that both tyres meet one after the other: taken square it costs no lean and no hard landing."""
+        x = []
+        for row in (h[0], h[3]):
+            s = np.diff(row)
+            j = np.flatnonzero((np.abs(s) > self.LOW) & (self.XS[:-1] * d > 0.10) & (self.XS[:-1] * d < 0.8))
+            if len(j) == 0:
+                return None
+            j = j[0 if d > 0 else -1]
+            x.append((abs(self.XS[j]), s[j]))
+        if abs(x[0][1] - x[1][1]) > 0.012 or abs(x[0][0] - x[1][0]) > 0.17:
+            return None
+        return float(min(x[0][0], x[1][0])) - math.sqrt(2 * W.R * abs(x[0][1]))
+
     def _square(self, h, d):
         """Angle between the heading and the normal of the next edge, from where the outer lines meet it."""
         x = []
         for row in (h[0], h[3]):
-            j = np.flatnonzero((np.abs(np.diff(row)) > 0.03) & (self.XS[:-1] * d > 0.10))
+            j = np.flatnonzero((np.abs(np.diff(row)) > self.LOW) & (self.XS[:-1] * d > 0.10))
             if len(j) == 0:
                 return 0.0
             x.append(self.XS[j[0 if d > 0 else -1]])
@@ -130,7 +147,6 @@ class Climber:
     V = 0.32                               # m/s along the wheels' path
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
     T_MIN = 0.12
-    KICK, SPIN = 0.12, 2.5                 # s before such a stretch, rad/s nose down
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -142,7 +158,6 @@ class Climber:
         self.line, self.d = None, 1
         self.on = [True, True]                                 # tips standing
         self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
-        self.low = [False, False]                              # tips being put down
         self.q_ref = [None, None]
         self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
@@ -152,7 +167,7 @@ class Climber:
         self.blocked = False
         self.why = ""
         self.gap = False
-        self.t_lost = self.t_stuck = 0.0
+        self.t_lost = 0.0
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -276,74 +291,49 @@ class Climber:
         z_here = P.at(pl.zw, pl.x0, P.DX, x)
         # ---- pitch: a little ahead on the policy's path
         if phi_t is None:
-            for n, b in zip(path, path[1:] + path[-1:]):       # not beyond a change of contact still to come
-                if abs(n[0] - path[0][0]) >= 2 or n[1] != b[1] and b[1] != self.on[0] or b[3] > n[3] and not self.on[1]:
-                    break
+            n = next((q for q in path if abs(q[0] - path[0][0]) >= 2), path[-1])
             phi_t = self.phi_of(pl, n)
-        lead = 0 if d > 0 else 1                               # the leading tip on its way up must not meet the next riser: wait for it
-        free = 0.08 if self.on[lead] else self._free(pl, s, x, lead == 0)
-        rising = free < 0.055 and self.t_sw[lead] < 0.6
-        if rising and self.on[1 - lead]:
-            phi_t = self.phi
-        self.phi_goal = phi_t
         # ---- events: the first changes of contact and the first stretch without support on this path
-        ev = [None, None]                                     # per arm: distance to the next change, slice, new state, on the spot, pitch reached
+        ev = [None, None]                                     # per arm: distance to the next change, slice, new state, on the spot
         gap, stop = None, None
-        for a, b, c in zip(path, path[1:], path[2:] + path[-1:]):
+        for a, b in zip(path, path[1:]):
             dist = max((a[0] - fi) * d * P.H, 0.0)
             for k, now, new in ((0, a[1], b[1]), (1, a[3], b[3])):
-                if now != new and ev[k] is None:              # (one after the other, in the plan's order)
-                    ok = abs(self.phi_of(pl, a) + s["pitch"]) < 0.12 or k == 1 and not new
-                    ev[k] = (dist, b, bool(new), a[0] == b[0], ok and (ev[1 - k] is None or self.on[1 - k] == ev[1 - k][2]))
-            if a[0] == b[0] and stop is None and (a[5] in (P.LIFT_F, P.LAND_F, P.LIFT_R, P.LAND_R) or b[0] == c[0] and b[5] in (P.TURN, P.ROLL)):
+                if now != new and ev[k] is None:
+                    ev[k] = (dist, b, bool(new), a[0] == b[0])
+            if a[0] == b[0] and stop is None and a[5] in (P.LIFT_F, P.LAND_F, P.LIFT_R, P.LAND_R):
                 stop = dist
-            top = b[4] >= P.GAP and abs(pl.ai[b[0]][0 if d < 0 or math.isnan(pl.ai[b[0]][1]) else 1]) < 0.55   # (steeper: momentum is no help)
-            if top and gap is None:
+            if b[4] >= P.GAP and gap is None:
                 gap = [b[0], b[0]]
-            if top and gap is not None and abs(b[0] - gap[1]) <= 3:
+            if b[4] >= P.GAP and gap is not None and abs(b[0] - gap[1]) <= 3:
                 gap[1] = b[0]
         if self.t_lost > 0.2:
-            ev = [None if on else (0.0, path[0], True, True, True) for on in self.on]
-        self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.03
+            ev = [None if on else (0.0, path[0], True, True) for on in self.on]
+        self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
         # ---- swings
-        c1, c2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, x, z_here, 0.003)
-        level, notch = min(abs(c1), 9.0 if math.isnan(c2) else abs(c2)) < 0.05, not math.isnan(c2)
-        busy, short = False, False
-        self.t_stuck = self.t_stuck + dt if go and self.v > 0.08 and abs(s["v"]) < 0.04 and self.on[0] else 0.0
-        if self.t_stuck > 0.8 and level:                       # the front tip does not pull from where it is
-            self.on[0], self.t_sw[0], self.t_stuck = False, 0.0, 0.0
-        for k in (0, 1):                                       # a tip on the nose of a tread instead of behind it: once more
-            if self.on[k] and self.t_on[k] > 0.1 and not self.gap:
-                flat, xt = level and k == 0 and d > 0, x + self.tip_x(s, k == 0)
-                if self.on[1 - k] and abs(self._place(s, pl, x, k == 0)) > 0.6 or flat and not P.level(pl.zf, pl.x0, P.DX, xt, 0.012):
-                    self.on[k], self.t_sw[k] = False, 0.0
+        busy = False
         for k, front in enumerate((True, False)):
-            e, low = ev[k], False
-            if self.low[k] or e is not None and e[0] < 0.012 and e[4] and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
-                if self.on[k]:                                 # lift off, both at once only where the plan has seen to it
-                    if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap or not self.on[1 - k] and e[1][4] < P.GAP:
+            e = ev[k]
+            if e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
+                if self.on[k]:                                 # lift off, never both at once
+                    if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap:
                         self.on[k], self.t_sw[k] = False, 0.0
-                elif self.t_sw[k] > self.T_MIN and not self._level(s, pl, x, z_here, front):
-                    busy = short = True                        # not far enough yet
-                    self.low[k] = False
                 elif self.t_sw[k] > self.T_MIN:                # touch down
                     done = self._land(s, pl, x, z_here, k, dt)
-                    busy, low, self.low[k] = not done, True, not done
-                    short = short or front == (d > 0)
+                    busy = not done
                     if done:
                         self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
                         continue
             self.t_on[k] += dt
             if not self.on[k]:
                 self.t_sw[k] += dt
-                if not low:
+                if not busy or self.on[1 - k] is False and k == 1:
                     r.lift[k], r.dq[k] = self._hover(s, pl, x, z_here, phi_t, k, e, dt)
                 else:
                     r.lift[k], r.dq[k] = self.q_ref[k], 0.0
                 if self.t_sw[k] < 0.16:
                     busy = busy or (e is not None and e[3])
         # ---- speed along the wheels' path
-        now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         v = min(self.V, abs(v_cmd)) if go else 0.0
         if stop is not None:
             v = min(v, math.sqrt(2 * 0.5 * max(stop - 0.004, 0.0)))
@@ -352,9 +342,9 @@ class Climber:
                 v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
         near = [q for q in path if abs(q[0] - path[0][0]) <= 3]
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
-        run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN and abs(self.al) < 0.75
+        run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
         v = min(v, max((4.0 if run else 1.5) / max(turn, 0.1), 0.08))        # no faster than the body can pitch
-        boost, kick = 0.0, False
+        boost = 0.0
         if gap is not None and go or self.gap:
             z0, z1 = pl.zi[int(clamp(gap[0] - d, 0, pl.N - 1))], pl.zi[int(clamp(gap[1] + d, 0, pl.N - 1))]
             rise = max(pl.zi[min(gap):max(gap) + 1].max() - z0, 0.0) if z1 > z0 else 0.0
@@ -362,19 +352,15 @@ class Climber:
                 self.blocked, self.why = True, "no support for %.0f mm" % (1e3 * rise)
             z_now = s["pos"][2] - self.dz
             need = 1.25 * 2 * W.G * 0.85 * max(rise - max(z_now - z0, 0.0), 0.0) + 0.16 ** 2
-            # a wheel that grips its edge lifts the robot itself, only the pitch must not have time to run away
-            boost = max(math.sqrt(need), 0.45 if rise > 0.0 else 0.0)
+            boost = math.sqrt(need)
             da = (gap[0] - fi) * d * P.H
-            # the rear tip's last push turns the nose down: that spin is what the wheels push against where nothing else holds the body
-            kick = go and rise > 0.0 and d > 0 and self.on[1] and da < self.KICK * max(now, 0.15) and self.al < 0.6
-            if self.gap or not busy and (stop is None or stop > da):
+            if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
-        if (busy or self.blocked) and not self.gap:
-            v = 0.06 if short and not (notch or self.blocked) else 0.0       # (up to the riser, but not against it: that lifts the nose)
-        if not self.on[lead]:                                 # (the other one backs away as its arm rises)
-            v = min(v, 0.0 if rising else 8.0 * free)
+        if busy or self.blocked and not self.gap:
+            v = 0.0
         acc = 4.0 if boost > self.V else 1.2
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
+        now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         dv = min(dv, max(now + (0.30 if run else 0.15) - self.v, -0.02))          # the reference waits for the robot
         dv = max(dv, -self.v)
         self.v += dv
@@ -396,10 +382,6 @@ class Climber:
                 r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
         # ---- posture
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
-        if kick:
-            self.phi, r.thd = -s["pitch"], self.SPIN
-        if self.gap and not self.on[1]:                        # nothing holds it there: go on from where it is
-            self.phi = clamp(self.phi, -s["pitch"] - 0.1, -s["pitch"] + 0.1)
         r.th = -self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
@@ -433,37 +415,8 @@ class Climber:
         self.al = r.alpha
         r.n0 = 12.0
         r.boost = run
-        r.free = self.gap and not self.on[1] and d * r.alpha > 0.05 and -s["pitch"] - 0.10 * s["pitch_rate"] < 1.05   # (on the tread the wheels' torque goes to the pitch again)
-        if kick or r.free:
-            r.planted, r.pull = False, 0.0
-        if not self.on[0] and not self.on[1] and abs(r.alpha) < 0.3:
-            # the body swings down by its own weight: driving it down would take the wheels off the tread, catching it pushes them on
-            r.free = -s["pitch"] - 0.12 * s["pitch_rate"] > self.phi_goal + 0.03
-            if r.free:
-                self.phi = clamp(self.phi, -s["pitch"] - 0.05, -s["pitch"] + 0.05)
-                r.th = -self.phi
-        self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy, kick=kick)
+        self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
-
-    def _free(self, pl, s, x, front):
-        """How far a tip in the air can go on in the direction of travel before it meets the terrain (m, up to 0.08)."""
-        xb, zb = W.tip_xz(s["qF" if front else "qR"], front)
-        c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
-        xt, zt, z = x + c * xb + sn * zb, s["pos"][2] - self.dz - sn * xb + c * zb, pl.zf if front else pl.zr
-        for u in (0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07):
-            if P.at(z, pl.x0, P.DX, xt + self.d * u) > zt - 0.004 and P.at(z, pl.x0, P.DX, xt + self.d * u) > P.at(z, pl.x0, P.DX, xt) + 0.01:
-                return max(u - 0.02, 0.0)
-        return 0.08
-
-    def _level(self, s, pl, x, z, front):
-        """Would the tip come down on a tread, not on its nose?"""
-        t = self._touch(pl, x, z + self.dz, -s["pitch"], front)
-        return math.isnan(t[0]) or P.level(pl.zf if front else pl.zr, pl.x0, P.DX, x + t[1], 0.006)
-
-    def _place(self, s, pl, x, front):
-        """Slope of the ground under a tip where it stands now."""
-        xt, z = x + self.tip_x(s, front), pl.zf if front else pl.zr
-        return math.atan((P.at(z, pl.x0, P.DX, xt + 0.004) - P.at(z, pl.x0, P.DX, xt - 0.004)) / 0.008)
 
     def _hover(self, s, pl, x, z, phi, k, e, dt):
         """Arm angle of a tip in the air: over what lies under its arc from here to where it lands."""
@@ -476,22 +429,12 @@ class Climber:
             if not math.isnan(t[0]):
                 top = max(top, t[0])
         a = max(top + self.LIFT, math.radians(-62)) if top > -10 else math.radians(-45)
-        if e is not None and e[2]:
-            # over everything between here and the place where it lands
-            zz, xt = pl.zf if front else pl.zr, x + self.tip_x(s, front)
-            to = pl.X0 + (e[1][0] + (e[1][2] if front else 0)) * P.H + P.KA if front else x + t[1]
-            i0, i1 = [int((q - pl.x0) / P.DX) for q in (min(xt, to), max(xt, to))] if to == to else (0, 0)
-            if i1 > i0 >= 0 and i1 < len(zz):
-                need, ph = zz[i0:i1 + 1].max() + 0.025 - z - self.dz, -s["pitch"] + 0.08 * -s["pitch_rate"]
-                b = math.asin(clamp((need - math.sin(ph) * (W.PX if front else -W.PX)) / W.L, -1.0, 1.0))
-                a = max(a, min(b - ph if front else b + ph, math.radians(75)))
-            if e[0] < 0.03 and self.t_sw[k] > 0.2 and abs(self.phi_of(pl, e[1]) + s["pitch"]) < 0.12:
-                a = min(a, top + 0.06) if top > -10 else a      # about to land: just above the ground
+        if e is not None and e[2] and e[0] < 0.03 and self.t_sw[k] > 0.2:
+            a = min(a, top + 0.06) if top > -10 else a          # about to land: just above the ground
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
         rate = 7.0
-        dq = clamp(q - q0, -rate * dt, rate * dt)
-        self.q_ref[k] = q0 + dq
-        return self.q_ref[k], dq / dt if abs(q - q0) > 0.05 else 0.0
+        self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)
+        return self.q_ref[k], 0.0
 
     def _land(self, s, pl, x, z, k, dt):
         """Lower a tip to the ground; True once it stands."""

@@ -26,7 +26,7 @@ stationary parts), cables run in modelled channels, heat goes into the plates. W
 filler, no foam to hide a gap. `packing.py` measures what the space
 is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, cargo >= 4.6 l).
 
-Budget: whole robot <= 34 kg, <= US$ 5000 in parts, centre of mass at least 22 mm below the axle with the arms stowed
+Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that), <= US$ 5000 in parts, centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
@@ -42,7 +42,7 @@ Budget: whole robot <= 34 kg, <= US$ 5000 in parts, centre of mass at least 22 m
   under the crown; smooth cap with a white ring inside r = CAP_R, with an EPP crush core.
 - The bowl belongs to the body: keep out of `iface.pod_envelope(side, BOWL_GAP)`, also deflected under the load cases. The disc has
   openings so that a tool reaches the five snout screws, and the wheel leaves axially over the equipment.
-- Rotating mass <= 5.3 kg and parts <= US$ 350 per wheel. Must survive LC6 on any point of the outline.
+- Mass (rotating + snout) <= 5.35 kg per wheel. Must survive LC6 on any point of the outline.
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ## arm.py (bodies armF, armR, tipF, tipR; on the base: actuators, standoffs, trunnions)

@@ -135,7 +135,7 @@ class Mission:
         if self.state == "getting up" and self.task is not None:
             self._to(self._moving(), "on its feet again, going on")
         self.t_down = None
-        if self.home is not None and not self.low and nav.p2m is not None and self.soc - RESERVE < 1.3 * self.need_m(self._home_dist()):
+        if self.home is not None and not self.low and (nav.p2m is not None or nav.prior is None) and self.soc - RESERVE < 1.3 * self.need_m(self._home_dist()):
             self.low = True
             if self.task is None or self.task["kind"] != "return home":
                 if self.task is not None:

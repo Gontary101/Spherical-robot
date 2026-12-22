@@ -120,6 +120,11 @@ class LowLevel:
                 self._enter("climb", s)
                 self.climb.start(s, d, foot.edge_yaw)
                 return self._climb(s, v_cmd, dt, height)
+        elif foot.low is not None and not hold and abs(v_cmd) > 0.01 and foot.low < 0.45:
+            skew = foot.edge_yaw                               # a low edge is rolled over, but square to it as well
+            if abs(skew) > 0.06:
+                w_cmd = W.clamp(2.5 * skew, -0.8, 0.8)
+                v_cmd = d * min(abs(v_cmd), max(foot.low - 0.05, 0.0))
         lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt)

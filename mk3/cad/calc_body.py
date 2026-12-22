@@ -349,13 +349,14 @@ def fea_cases():
     F, z = 5 * .75 * G, 330.0                                      # moving mass + guide, servo
     for n, f, t in (("x", (F, 0, 0), ((0, 1, 0), F * (z - 198))), ("y", (0, F, 0), ((1, 0, 0), -F * (z - 198)))):
         out.append(dict(name=f"mast box, 5 g along {n}, mast up", shape=mb, mat="al", sf=1.5 * 276 / SY["al5052"], fixed=hold, loads=[(pick, f), (pick, ("torque", (-63, 0, 198), *t))], h=5.0, skip=ns))
-    # pack housing hanging on its lugs, 5 g down
-    pf = P["pack_frame_L"].shape
+    # pack: closed box of floor, housing and window (floor taken as soft as PA12), the cells stand on the floor in silicone; held under the four screw heads
+    pf = solid(P["pack_floor_L"].shape.fuse(P["pack_frame_L"].shape, P["pack_window_L"].shape).clean())
     lg = [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in (B.LUG[0], B.LUG[2])]
     lh = lambda x, y, z: (y > I.PL_OUT + 9.9) & (y < I.PL_OUT + 10.1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 5.5)
+    bed = lambda x, y, z: (abs(y - I.PL_OUT - B.T_G10) < .01) & (np.hypot(x, z) > 164) & (np.hypot(x, z) < 228) & (abs(np.degrees(np.arctan2(z, x)) + 90) < 47)
     m = 3.4
-    out.append(dict(name="housing of the pack, 5 g down on its lugs", shape=pf, mat="pa12", sf=2.0 * 45 / 42, fixed=lh, loads=[(lambda x, y, z: (z < -120) & (abs(np.hypot(x, z) - 230.0) < .05) & (abs(x) < 120), (0, 0, -5 * m * G))], h=9.0,
-                    skip=lambda x, y, z: np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 7.5))
+    for n, f in (("down", (0, 0, -5 * m * G)), ("away from the plate", (0, 5 * m * G, 0)), ("forward", (5 * m * G, 0, 0))):
+        out.append(dict(name=f"pack, 5 g {n}, on its lugs", shape=pf, mat="pa12", sf=2.0 * 45 / 42, fixed=lh, loads=[(bed, f)], h=9.0, skip=lambda x, y, z: np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 7.5))
     return out
 
 

@@ -17,6 +17,8 @@ from wbc import G, HO, clamp
 LEVER = 0.07                               # m, a tip's lower wheel to the crown the robot leans on
 YL, YR = np.array([W.S.WHEEL_IN * 1e-3 + 0.004, HO]), np.array([-W.S.WHEEL_IN * 1e-3 - 0.004, -HO])
 
+BESIDE = HO + 0.06
+
 
 class Ride:
     KICK = 0.8                             # rad/s the ground may throw the robot with on level ground: 15 % of the energy that tips it over
@@ -24,6 +26,8 @@ class Ride:
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
     ACROSS = 0.66                          # side slope of the axle it does not enter, share of the one that tips it over
+    EDGE = 0.025                           # m it falls away there, from its inner edge to 6 cm outside
+    OFF = 0.12                             # m it stops before such a slope (a wheel that slips off an edge beside it falls sideways)
     V_SIDE = 1.5                           # m/s, see look()
     E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XS = np.arange(-0.10, 1.70, 0.04)
@@ -51,7 +55,7 @@ class Ride:
             return
         d = 1 if v >= 0 else -1
         c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
-        X, Y = d * (self.XS[None, :] + 1.7 * far), np.concatenate([YL, YR])[:, None]
+        X, Y = d * (self.XS[None, :] + 1.7 * far), np.concatenate([YL, YR, [BESIDE, -BESIDE]])[:, None]
         h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
         p = np.concatenate([np.repeat(h[:, :1], 7, 1), h, np.repeat(h[:, -1:], 7, 1)], 1)
         z = (np.lib.stride_tricks.sliding_window_view(p, 15, 1) + self.CAP).max(2)             # each tyre's inner and outer edge
@@ -73,7 +77,10 @@ class Ride:
         v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
         # not onto a side slope on which it could hardly stand (out of one it may always go)
         wall = (np.abs(phi[1:-2]) > self.ACROSS * tips[1:-2]) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
-        v = float(np.sqrt(np.where(wall, 0.0, np.maximum(v0, 0.08)) ** 2 + 2 * self.BRAKE * dist).min())
+        # nor where a tyre already hangs over an edge beside it: it slips off sideways
+        slip = ((z[0] - z[1] > 0.008) & (z[0] - z[4] > self.EDGE) | (z[2] - z[3] > 0.008) & (z[2] - z[5] > self.EDGE))
+        wall |= slip[1:-2] & ~slip[2]
+        v = float(np.sqrt(np.where(wall, 0.0, np.maximum(v0, 0.08)) ** 2 + 2 * self.BRAKE * np.maximum(dist - self.OFF * wall, 0.0)).min())
         if not far:
             self.wall = bool((wall & (self.XS[1:-2] < 0.5)).any())
         if far:

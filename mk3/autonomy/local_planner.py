@@ -23,7 +23,7 @@ A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
 T_REACT = 0.15                     # command latency plus the jerk limit
 R_PED = 0.25
 _ARMS = np.array(ARMS)
-BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.stall, math.sin(Caps.stall_h)])
+BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.stall, math.sin(Caps.stall_h), Caps.tip, Caps.v_side])
 
 
 def _close(a, r):

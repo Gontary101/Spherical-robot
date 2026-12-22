@@ -43,7 +43,9 @@ class Caps:
     flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
-    kick, kick_free, kick_gain = 0.25, 0.30, 1.5     # bumps that turn the axle: speed limit of control/ride.py, on this map's scale
+    # speed limit of control/ride.py on uneven ground, fitted to it on this map's scale: rad/s the ground may throw the robot with, twist in rad/m
+    # that is noise, gain of the coarse map, side slope at which it tips over (rad), m/s on uneven ground without side slope
+    kick, kick_free, kick_gain, tip, v_side = 0.8, 0.05, 4.0, 0.34, 1.5
     zone = 0.30                             # m from an edge within which the robot is busy with it: climbing speed
     square_up = 1.5                         # s to enter or leave such a zone: a flight is squared up to once, not once per step
 
@@ -61,9 +63,11 @@ def slowness(c, v_max=Caps.v_max):
     return np.where(c < 0.03, s + 60.0 * (0.03 - c) + 1.0, s)
 
 
-def v_bump(k):
-    """Speed the low level allows where the ground turns the axle by k rad per metre."""
-    return np.minimum(Caps.kick / np.maximum(Caps.kick_gain * k - Caps.kick_free, 0.05), Caps.v_max)
+def v_bump(k, side):
+    """Speed the low level allows where the ground turns the axle by k rad per metre and falls off sideways with the slope side."""
+    left, q = np.clip(1 - np.arctan(side) / Caps.tip, 0.05, 1.0), Caps.kick_gain * k - Caps.kick_free
+    v = np.minimum(Caps.kick * left / np.maximum(q, 1e-3), np.where(q > 0.1, Caps.v_side * left ** 2, 9.0))
+    return np.clip(v, 0.08, Caps.v_max)
 
 
 # finite differences over +- 60 mm along the way and +- 90 mm across it (the crowns), on 50 mm cells
@@ -254,7 +258,8 @@ class GlobalPlanner:
         known yet is taken to be like what has been seen."""
         A = np.hypot(L["tw0"], L["tw45"])
         k = 0.64 * A if a is None else np.abs(L["tw0"] * math.cos(2 * a) + L["tw45"] * math.sin(2 * a))
-        q = np.where(L["felt"], 1.0 / v_bump(k), self.typical)
+        side = 0.64 * np.hypot(L["gx"], L["gy"]) if a is None else np.abs(L["gy"] * math.cos(a) - L["gx"] * math.sin(a))
+        q = np.where(L["felt"], 1.0 / v_bump(k, side), self.typical)
         if a is None and L["felt"].sum() > 200:
             self.typical = float(q[L["felt"] & ~L["tall"]].mean())
         return np.maximum(S, q)

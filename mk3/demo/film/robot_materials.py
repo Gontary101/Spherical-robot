@@ -34,7 +34,7 @@ LOOK = {
     "orange":      dict(c=(.80, .14, .010), m=0, r=.42, grain=(.0003, .00001), dust=.10),
     "red":         dict(c=(.52, .012, .010), m=0, r=.35, dust=.06),
     "pcb":         dict(c=(.006, .075, .035), m=0, r=.40, coat=.7, pcb=True),
-    "cap":         dict(c=(.010, .0105, .0115), m=0, r=.20, spec=.5, smudge=.07, dust=.07, grain=(.0006, .000003)),     # thermoformed smoked polycarbonate
+    "cap":         dict(c=(.010, .0105, .0115), m=0, r=.14, spec=.5, smudge=.06, dust=.035, grain=(.0006, .000003)),     # thermoformed smoked polycarbonate
     "foam":        dict(c=(.045, .046, .05), m=0, r=.85, grain=(.0022, .00012), dust=.05),                             # expanded polypropylene
     "glass":       dict(c=(.004, .005, .008), m=0, r=.035, film=430, bevel=0),
     "led":         dict(c=(1, .78, .50), m=0, r=.35, glow=9.0, bevel=0),
@@ -110,9 +110,9 @@ def material(look, name=""):
         ed = op("MULTIPLY", ramp(op("SUBTRACT", 1.0, dt.outputs["Value"]), .03, .12), ramp(noise(.0035, 4, .7), .54, .66)); cs = mix(ed, cs, k["wear"]); ms = op("MAXIMUM", ed, ms); rs = op("MULTIPLY_ADD", ed, -.1, rs)
     if k.get("tread"):                                          # radius from the ball's centre: crowns at the outline, grooves below it
         ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; at = N.new("ShaderNodeAttribute"); at.attribute_name = "crown"; crown = at.outputs["Fac"]
-        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .16, .015), op("MULTIPLY_ADD", patch, .75, .25))
-        speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .18, .035)))
-        cs = mix(du, cs, (.24, .225, .20)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
+        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .11, .008), op("MULTIPLY_ADD", patch, .75, .25))
+        speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .13, .02)))
+        cs = mix(du, cs, (.20, .192, .178)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
     if k.get("dust"):
         ge = N.new("ShaderNodeNewGeometry"); sn = N.new("ShaderNodeSeparateXYZ"); L.new(ge.outputs["Normal"], sn.inputs[0]); up = op("MULTIPLY_ADD", op("MAXIMUM", sn.outputs[2], 0.0), .6, .4)
         du = op("MULTIPLY", op("MULTIPLY", ramp(noise(.03, 6, .68), .32, .78), up), k["dust"]); cs = mix(du, cs, (.30, .27, .23)); rs = op("MULTIPLY_ADD", du, .5, rs, True); ms = op("MULTIPLY", ms, op("SUBTRACT", 1.0, du)) if metal else ms
@@ -166,40 +166,69 @@ def shell_standin(col):
     return meta, parts
 
 
+SEEN_CELL = .008                                                   # m: triangles this close to a place that was seen, and facing the same way, stay
+
+
 def visible(folder, parts, meta, pivots):
-    """Names of the parts that can be seen from outside in any pose: rays from all around against the whole robot with its arms
-    stowed, half open and down, and the mast up. Kept in out/visible.json per robot file."""
+    """{part: mask of its triangles that can be seen from outside in any pose}: rays from all around against the whole robot with its arms
+    stowed, half open and down, and the mast up. Parts that nobody can see are missing. Kept in out/visible.npz per robot file."""
     import hashlib
     from mathutils.bvhtree import BVHTree
-    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, "out", "visible.json"); key = hashlib.sha1(open(os.path.join(folder, "robot.glb"), "rb").read()).hexdigest()[:16]
+    here = os.path.dirname(os.path.abspath(__file__)); f = os.path.join(here, "out", "visible.npz"); key = hashlib.sha1(open(os.path.join(folder, "robot.glb"), "rb").read()).hexdigest()[:16] + f"_{SEEN_CELL}"
     try:
-        J = json.load(open(f))
-        if J["robot"] == key: return set(J["seen"])
+        with np.load(f) as Z:
+            if str(Z["robot"]) == key: return {str(n): np.unpackbits(Z[f"m{i}"])[:c].astype(bool) for i, (n, c) in enumerate(zip(Z["names"], Z["counts"]))}
     except (FileNotFoundError, KeyError, ValueError): pass
     geo = {}
     for n, o in parts.items():
-        me = o.data; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); me.calc_loop_triangles(); t = np.empty(3 * len(me.loop_triangles), np.int32); me.loop_triangles.foreach_get("vertices", t); geo[n] = v.reshape(-1, 3), t.reshape(-1, 3)
-    R = np.random.default_rng(1); seen, names = {}, list(geo)
+        me = o.data; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); t = np.empty(len(me.loops), np.int32); me.loops.foreach_get("vertex_index", t); geo[n] = v.reshape(-1, 3), t.reshape(-1, 3)
+    R = np.random.default_rng(1); names = list(geo); first = np.cumsum([0] + [len(geo[n][1]) for n in names]); own = np.repeat(np.arange(len(names)), np.diff(first)); hit, at = [], []
+    V0 = np.concatenate([geo[n][0] for n in names]); off = np.cumsum([0] + [len(geo[n][0]) for n in names]); F = np.concatenate([geo[n][1] + off[i] for i, n in enumerate(names)])
     for arm, mast in ((0, 0), (90, .15), (185, .3), (215, 0)):
-        V, F, own, k = [], [], [], 0
+        V = V0.copy()
         for i, n in enumerate(names):
-            v, t = geo[n]; b = meta[n]["body"]
+            b = meta[n]["body"]; k = slice(off[i], off[i + 1])
             if b.startswith(("arm", "tip")):                      # front arm over the top to the front, rear arm mirrored
-                s = 1 if b.rstrip("i").endswith("F") else -1; a = math.radians(arm) * s; c = np.array(pivots["armF" if s > 0 else "armR"]); M = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); v = (v - c) @ M.T + c
-            elif b == "mast": v = v + [0, 0, mast]
-            V.append(v); F.append(t + k); own.append(np.full(len(t), i)); k += len(v)
-        own = np.concatenate(own); T = BVHTree.FromPolygons(np.concatenate(V).tolist(), np.concatenate(F).tolist(), all_triangles=True)
-        for _ in range(60000):
-            d = R.normal(size=3); d /= np.linalg.norm(d); d[2] = max(d[2], -.35); q = R.normal(size=3); q *= .40 * R.uniform() ** (1 / 3) / np.linalg.norm(q); h = T.ray_cast(Vector(q + 2.5 * d), Vector(-d))
-            if h[2] is not None: seen[names[own[h[2]]]] = seen.get(names[own[h[2]]], 0) + 1
-    out = sorted(n for n, c in seen.items() if c > 1); os.makedirs(os.path.dirname(f), exist_ok=True); json.dump(dict(robot=key, seen=out, parts=len(names)), open(f, "w")); return set(out)
+                s = 1 if b.rstrip("i").endswith("F") else -1; a = math.radians(arm) * s; c = np.array(pivots["armF" if s > 0 else "armR"]); M = np.array([[math.cos(a), 0, math.sin(a)], [0, 1, 0], [-math.sin(a), 0, math.cos(a)]]); V[k] = (V[k] - c) @ M.T + c
+            elif b == "mast": V[k] += [0, 0, mast]
+        T = BVHTree.FromPolygons(V.tolist(), F.tolist(), all_triangles=True); m = 160000; d = R.normal(size=(m, 3)); d /= np.linalg.norm(d, axis=1, keepdims=True); d[:, 2] = np.maximum(d[:, 2], -.45)
+        q = R.normal(size=(m, 3)); q *= (.40 * R.uniform(size=m) ** (1 / 3) / np.linalg.norm(q, axis=1))[:, None]; g, w = [], []
+        for x, y in zip((q + 2.5 * d).tolist(), (-d).tolist()):
+            h = T.ray_cast(Vector(x), Vector(y))
+            if h[2] is not None: g.append(h[2]); w.append(h[0][:])
+        g, w = np.array(g), np.array(w); A, B, C = (V[F[g, i]] for i in range(3)); e1, e2, p = B - A, C - A, w - A                 # the same place on the part at home
+        d11, d12, d22, dp1, dp2 = ((a_ * b_).sum(1) for a_, b_ in ((e1, e1), (e1, e2), (e2, e2), (p, e1), (p, e2))); D = np.maximum(d11 * d22 - d12 * d12, 1e-30); u, v = (d22 * dp1 - d12 * dp2) / D, (d11 * dp2 - d12 * dp1) / D
+        hit.append(g); at.append(V0[F[g, 0]] * (1 - u - v)[:, None] + V0[F[g, 1]] * u[:, None] + V0[F[g, 2]] * v[:, None])
+    hit, at = np.concatenate(hit), np.concatenate(at); nor = np.cross(V0[F[:, 1]] - V0[F[:, 0]], V0[F[:, 2]] - V0[F[:, 0]]); nor /= np.maximum(np.linalg.norm(nor, axis=1, keepdims=True), 1e-20); mid = V0[F].mean(1); K = {}
+    code = lambda i, c, side: ((i.astype(np.int64) * 256 + c[:, 0] + 128) * 256 + c[:, 1] + 128) * 256 * 6 + (c[:, 2] + 128) * 6 + side
+    for i, n in enumerate(names):
+        h = own[hit] == i; k = np.arange(first[i], first[i + 1])
+        if h.sum() < 2: continue
+        keep = np.zeros(len(k), bool); keep[np.unique(hit[h]) - first[i]] = True; c = np.floor(at[h] / SEEN_CELL).astype(int); N = nor[hit[h]]; S = []
+        for ax in range(6):
+            ok = N[:, ax % 3] * (1 if ax < 3 else -1) > -.2
+            for dx in np.ndindex(3, 3, 3): S.append(code(np.zeros(ok.sum(), int), c[ok] + np.array(dx) - 1, ax))
+        side = np.argmax(np.c_[nor[k], -nor[k]], 1); keep |= np.isin(code(np.zeros(len(k), int), np.floor(mid[k] / SEEN_CELL).astype(int), side), np.unique(np.concatenate(S)))
+        K[n] = np.ones(len(k), bool) if meta[n]["look"] in ("glass", "polycarb") else keep
+    os.makedirs(os.path.dirname(f), exist_ok=True); np.savez(f, robot=key, names=np.array(list(K)), counts=[len(m) for m in K.values()], **{f"m{i}": np.packbits(m) for i, m in enumerate(K.values())}); return K
+
+
+def cut(o, keep):
+    """Leave out the triangles that are not in the mask."""
+    import bmesh
+    if keep.all(): return
+    no = np.empty(3 * len(o.data.loops), np.float32); o.data.corner_normals.foreach_get("vector", no); b = bmesh.new(); b.from_mesh(o.data); b.faces.ensure_lookup_table()
+    bmesh.ops.delete(b, geom=[b.faces[i] for i in np.flatnonzero(~keep)], context="FACES"); b.to_mesh(o.data); b.free()
+    o.data.normals_split_custom_set(no.reshape(-1, 3, 3)[keep].reshape(-1, 3).tolist()); o.data.update()
 
 
 def merge(parts, meta, keep):
-    """Film version: parts that nobody can see are dropped, the others joined per body and material."""
-    G = {}
+    """Film version: what nobody can see is dropped, the rest joined per body and material (keep: from visible(); None: whole part)."""
+    G = {}; n0 = sum(len(o.data.polygons) for o in parts.values())
     for n, o in parts.items():
-        if n in keep: G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name, n if n.startswith("crown_pad") else ""), []).append((n, o))       # tread blocks stay apart: touch.Rubber flattens those on the ground
+        if n in keep:
+            if keep[n] is not None: cut(o, keep[n])
+            G.setdefault((meta[n]["body"] + ("i" if meta[n]["body"].startswith("tip") and n.endswith("1") else ""), o.material_slots[0].material.name, n if n.startswith("crown_pad") else ""), []).append((n, o))       # tread blocks stay apart: touch.Rubber flattens those on the ground
         else: bpy.data.objects.remove(o)
     P, M = {}, {}
     for (b, m, own), L in G.items():
@@ -207,7 +236,7 @@ def merge(parts, meta, keep):
         if len(obs) > 1:
             with bpy.context.temp_override(active_object=obs[0], object=obs[0], selected_objects=obs, selected_editable_objects=obs): bpy.ops.object.join()
         n = own or f"{b}_{m}"; obs[0].name = n + ("1" if b.endswith("i") else ""); P[obs[0].name] = obs[0]; M[obs[0].name] = dict(meta[L[0][0]], count=len(L))
-    print(f"robot: {len(parts)} nodes, {len(keep)} visible, {len(P)} objects, {sum(len(o.data.polygons) for o in P.values())} triangles")
+    bpy.data.batch_remove([m for m in bpy.data.meshes if not m.users]); print(f"robot: {len(parts)} nodes, {len(keep)} visible, {len(P)} objects, {n0} -> {sum(len(o.data.polygons) for o in P.values())} triangles", flush=True)
     return M, P
 
 
@@ -238,7 +267,7 @@ def load(folder, col, _=None, film=False):
     if not any(meta[n]["body"].startswith("wheel") and np.linalg.norm([max(abs(c[i]) for c in o.bound_box) for i in (0, 2)]) > .27 for n, o in parts.items()): a, b = shell_standin(col); meta.update(a); parts.update(b)
     for n, o in parts.items():
         if meta[n]["look"] == "rubber": crown(o)
-    if film: return merge(parts, meta, visible(folder, parts, meta, J["pivots"]) | {n for n in parts if n not in J["nodes"]})[::1]
+    if film: return merge(parts, meta, {**visible(folder, parts, meta, J["pivots"]), **{n: None for n in parts if n not in J["nodes"]}})
     return {n: meta[n] for n in parts}, parts
 
 

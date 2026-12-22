@@ -388,7 +388,9 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             # bumps that turn the axle: the low level will not go faster over them (control/ride.py)
             c, s = np.cos(th), np.sin(th)
             q = abs(_near(tw0, x, y, cx, cy, cell, n, 0.0) * (c * c - s * s) + _near(tw45, x, y, cx, cy, cell, n, 0.0) * 2 * c * s)
-            vb = bump[0] / max(bump[2] * q - bump[1], 0.05)
+            q = bump[2] * q - bump[1]
+            left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[5], 0.05), 1.0)
+            vb = max(min(bump[0] * left / max(q, 1e-3), bump[6] * left * left if q > 0.1 else 9.0), 0.08)
             uv = min(max(uv, -vb), vb)
             v += min(max((uv - v) / 0.13, -4.5), 4.0) * DT
             w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT

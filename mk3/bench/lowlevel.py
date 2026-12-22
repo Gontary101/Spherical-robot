@@ -4,7 +4,7 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
 
     python mk3/bench/lowlevel.py                    # everything (about a quarter of an hour on two processes)
     python mk3/bench/lowlevel.py stops kerbs        # some parts, see PARTS
-    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --up 17: and its centre of mass 17 mm higher
+    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --cg 17: and its centre of mass 17 mm higher
     python mk3/bench/lowlevel.py --dry kerbs        # print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
@@ -24,18 +24,18 @@ import lowlevel as LL  # noqa: E402
 import model as M  # noqa: E402
 import worlds as WD  # noqa: E402
 
-PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10", "ramble", "street")
+PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "kerbs10", "stairs10", "ramble", "street")
 DT, OUT = 0.002, os.path.join(H, "..", "out")
 MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
 PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
-STEP10, FLIGHTS = (100, 150, 200), ((130, 320), (150, 300), (170, 290))
+STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
 C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
-WORST = dict(mass=36.0, up=0.018)              # the first complete CAD: 36 kg, centre of mass 27 instead of 45 mm below the axle
+WORST = dict(mass=36.0, cg=0.018)              # the first complete CAD: 36 kg, centre of mass 27 instead of 45 mm below the axle
 deg, rad = math.degrees, math.radians
 
 
@@ -56,15 +56,15 @@ class Log:
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, up=0.0, on=False):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude;
-    up: centre of mass of the whole robot higher than the controller believes (m); on: go on after a fall."""
+    cg: centre of mass of the whole robot higher than the controller believes (m); on: go on after a fall."""
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
-    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, up * TOTAL / BASE)))
+    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
     if drop is None:
         WD.place(r, h, x, y, yaw, standing)
     else:
@@ -221,7 +221,7 @@ def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None,
     if up:
         w, goal = WD.kerb(h, x0=1.0 if d > 0 else -5.0, depth=4.0, yaw=a), d * 1.8
     else:
-        w, goal = WD.kerb(h, x0=-4.0 if d > 0 else -1.0, depth=5.0, yaw=a), d * 1.9
+        w, goal = WD.kerb(h, x0=-4.0 if d > 0 else -1.0, depth=5.0, yaw=a, far=d > 0), d * 1.9
     if mapped:
         kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
     return edge(part, name, w, d * v, 0.0, goal, T, **kw)
@@ -287,8 +287,8 @@ def walk(part, name, v, **kw):
 
 
 # ---------------------------------------------------------------- what is run
-def jobs(part, mass, up=0.0):
-    m, J = dict({} if not mass else dict(mass=mass), **(dict(up=up) if up else {})), []
+def jobs(part, mass, cg=0.0):
+    m, J = dict({} if not mass else dict(mass=mass), **(dict(cg=cg) if cg else {})), []
     n = dict(noise=True, **m)
     say = lambda k: ", noisy sensors" if k is n else ", 36 kg, 18 mm higher" if k is WORST else ""
     add = lambda f, name, *a, **k: J.append((f, (part, name, *a), k))
@@ -372,13 +372,14 @@ def jobs(part, mass, up=0.0):
     elif part == "energy":
         for v in (1.2, 2.5):
             add(walk, f"{v} m/s", v, **m)
-    elif part in ("step10", "stairs10"):                       # ten tries each: heading, speed, friction, sensor noise at random
+    elif part in ("kerbs10", "stairs10"):                       # ten tries each: heading, speed, friction, sensor noise at random
         rng = np.random.default_rng(5)
-        for h in STEP10 if part == "step10" else FLIGHTS:
-            for k in range(10):
-                a = dict(turn=float(rng.uniform(-5, 5)), v=float(rng.uniform(.3, .5)), mu=float(rng.uniform(.75, .95)), seed=k, **n)
-                if part == "step10":
-                    add(kerb, f"kerb up {h} mm #{k}", h / 1e3, **a)
+        for h in STEP10 if part == "kerbs10" else FLIGHTS:
+            for k in range(int(os.environ.get("STARTS", 10))):
+                a = dict(turn=float(rng.uniform(-5, 5)), v=float(rng.uniform(.3, .5)), mu=float(rng.uniform(.7, .95)), seed=k, **n)
+                if part == "kerbs10":
+                    for u, t in ((True, 0), (True, 30), (False, 0), (False, 30)):
+                        add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {t}° +-5° #{k}", h / 1e3, u, **dict(a, turn=t + a["turn"]))
                 else:
                     add(flight, f"stairs up {h[0]} x {h[1]} #{k}", *h, **a)
     else:
@@ -440,8 +441,8 @@ def score(rows):
     K["turn_drift8_m"] = num("turn on 8°, mu 0.9", "drift")
     g = [r["num"]["deg"] for r in by("slopes") if r["ok"] and "deg" in r["num"] and "mu 0.9" in r["name"] and " -" not in r["name"]]
     K["grade_deg"] = max(g) if g else None
-    if by("step10"):
-        K["step_mm"] = max([h for h in STEP10 if any(r["passed"] == 10 for r in by("step10") if f"up {h} mm" in r["name"])], default=0)
+    if by("kerbs10"):
+        K["step_mm"] = max([h for h in STEP10 if any(r["passed"] == 10 for r in by("kerbs10") if f"up {h} mm at 0" in r["name"])], default=0)
     if by("stairs10"):
         n = {f: sum(r["passed"] for r in by("stairs10") if r["name"].endswith(f"up {f[0]} x {f[1]}")) for f in FLIGHTS}
         best = max([f for f in FLIGHTS if n[f] >= 9], default=(0, 0))
@@ -458,22 +459,22 @@ def score(rows):
 
 
 def main():
-    a, opt = sys.argv[1:], {"--mass": None, "--up": None}
+    a, opt = sys.argv[1:], {"--mass": None, "--cg": None}
     for k in opt:
         if k in a:
             i = a.index(k)
             opt[k] = float(a[i + 1])
             del a[i:i + 2]
-    mass, up, dry = opt["--mass"], (opt["--up"] or 0.0) * 1e-3, "--dry" in a
+    mass, cg, dry = opt["--mass"], (opt["--cg"] or 0.0) * 1e-3, "--dry" in a
     a = [x for x in a if x != "--dry"]
     with mp.Pool(2) as pool:
-        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, up)], chunksize=1)
+        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, cg)], chunksize=1)
     rows = together(rows)
     print()
     for r in rows:
         show(r)
     f = os.path.join(OUT, "bench_lowlevel.json")
-    key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {up * 1e3:g} mm higher"] * bool(up)) or "nominal"
+    key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {cg * 1e3:g} mm higher"] * bool(cg)) or "nominal"
     old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
     if not dry:

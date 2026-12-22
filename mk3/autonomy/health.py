@@ -14,7 +14,7 @@ from perception import AXLE
 NAMES = ("lidar", "depth front", "depth rear")
 # returns per frame from flat ground 0.5 - 2.5 m from the axle, by the sensors' data sheets and mounting; a tenth has to be there
 # (somebody standing close, a wall, a blind sector, every third image lost: all of it leaves more)
-EXPECT = dict(zip(NAMES, (2200, 1700, 1700)))
+EXPECT = dict(zip(NAMES, (2100, 850, 650)))
 SHARE, WINDOW = 0.10, 2.0
 
 
@@ -43,9 +43,14 @@ class Health:
                         plane = np.linalg.lstsq(A[w], P[w, 2], rcond=None)[0]
                         d = np.abs(P[:, 2] - A @ plane)
                         w = d <= max(np.median(d) * 2, 0.02)
-                    off = float(plane[2]) + AXLE * math.sqrt(1 + plane[0] ** 2 + plane[1] ** 2)
-                elif plane is not None and len(P) > 10:             # the cameras have to see the same plane
-                    off = float(np.median(P[:, 2] - A @ plane))
+                    if np.mean(np.abs(P[:, 2] - A @ plane) < 0.03) < 0.7:                          # no flat ground here: nothing to compare with
+                        plane = None
+                    else:
+                        off = float(plane[2]) + AXLE * math.sqrt(1 + plane[0] ** 2 + plane[1] ** 2)
+                elif plane is not None and len(P) > 40:             # the cameras have to see the same plane
+                    d = P[:, 2] - A @ plane
+                    off = float(np.median(d))
+                    off = off if np.mean(np.abs(d - off) < 0.03) > 0.7 else np.nan
             q.append((t, k, off))
             while t - q[0][0] > WINDOW:
                 q.popleft()
@@ -53,7 +58,7 @@ class Health:
             if t - self.t0 < WINDOW - 0.05:
                 continue
             h = [a[2] for a in q if np.isfinite(a[2])]
-            off = float(np.median(h)) if len(h) >= 5 else 0.0
+            off = float(np.median(h)) if len(h) >= 10 else 0.0
             if self.n[n] < SHARE * self.expect[n]:
                 self.state[n] = f"dead: {self.n[n]:.0f} returns per frame from the ground, {self.expect[n]} are normal"
             elif abs(off) > 0.15:

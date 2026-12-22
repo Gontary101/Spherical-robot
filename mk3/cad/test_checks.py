@@ -68,6 +68,12 @@ for n, (a, b, v) in CASES.items():
 far = (box(0, 10, 0, 10, 0, 10), box(10.5, 20, 0, 10, 0, 10).fuse(box(0, 20, 0, 10, 15, 20)))                     # boxes overlap, parts 0.5 mm apart
 ok4 &= C.Apart()(P("a", far[0]), P("b", far[1]), C.bb(far[0]), C.bb(far[1]))
 
+# ---- floating: two parts that touch only each other do not count as held
+Q = [P("frame", box(0, 50, 0, 50, 0, 5)), P("post", box(0, 5, 0, 5, 5, 20)), P("lost0", box(30, 35, 0, 5, 10, 20)), P("lost1", box(35.2, 40, 0, 5, 10, 20)), P("linked", box(60, 65, 0, 5, 0, 5))]
+r = C.floating(Q, {frozenset(("linked", "frame"))})
+ok6 = len(r) == 1 and set(r[0][2:]) == {"lost0", "lost1"}
+print("PASS" if ok6 else "FAIL", "floating:", r)
+
 # ---- tri.py: true error on surfaces whose distance is known
 ok5 = True
 W3 = np.random.default_rng(1).dirichlet((1, 1, 1), 60)                                                         # 60 points of every triangle
@@ -88,4 +94,4 @@ for n, s, d in (("ball R 300", ball, lambda c: 300 - np.linalg.norm(c, axis=-1))
     good = e <= err and worst(*V2F, d) <= .05
     ok5 &= bool(good)
     print("PASS" if good else "FAIL", f"{n}: surface() {e:.4f} mm off, claimed {err:.4f}; tri(0.05) {worst(*V2F, d):.4f}; CadQuery's tessellate(0.05) {old:.2f}")
-sys.exit(bad != {"bad_deep", "bad_low", "bad_wide", "bad_gap", "bad_disc"} or not (ok2 and ok3 and ok4 and ok5))
+sys.exit(bad != {"bad_deep", "bad_low", "bad_wide", "bad_gap", "bad_disc"} or not (ok2 and ok3 and ok4 and ok5 and ok6))

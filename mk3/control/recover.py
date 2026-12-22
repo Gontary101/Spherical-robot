@@ -1,5 +1,5 @@
 """
-Getting up after a fall, whatever the attitude. lean: elevation of the axle (+: right side down), swing: rotation of the
+Getting up after a fall, whatever the attitude. lean: elevation of the axle (+: left side down), swing: rotation of the
 body about the axle from hanging upright. Both come from the IMU's gravity vector.
 
 The outline (spec.py) makes the robot roll upright by itself on a hard floor. What is left to do actively:
@@ -38,7 +38,7 @@ class GetUp:
         else:
             self.quiet = 0.0
             if self.side is None:
-                self.side, self.t = (1 if lean > 0 else 0), 0.0
+                self.side, self.t = (0 if lean > 0 else 1), 0.0
             low, high = self.side, 1 - self.side
             ref = min(self.v, self.acc * self.t) / W.R
             T[low] = W.clamp(self.k * (ref - w[low]), -self.tmax, self.tmax)

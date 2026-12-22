@@ -37,10 +37,10 @@ COMPACT = os.environ.get("COMPACT", "0") == "1"                    # smaller ray
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
-Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=48, full=dict(w=1280, h=720, spp=7)),
-         medium=dict(w=1280, h=720, spp=10, noise=.04, plate_spp=32, full=dict(w=1120, h=630, spp=6)),
-         draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=8)),
-         best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40)))
+Q = dict(final=dict(w=1600, h=900, spp=14, noise=.03, plate_spp=48, full=dict(w=1280, h=720, spp=6, hero=20)),
+         medium=dict(w=1280, h=720, spp=10, noise=.04, plate_spp=32, full=dict(w=1120, h=630, spp=5, hero=16)),
+         draft=dict(w=960, h=540, spp=12, noise=.06, plate_spp=32, full=dict(w=960, h=540, spp=6, hero=14)),
+         best=dict(w=1920, h=1080, spp=64, noise=.01, plate_spp=256, full=dict(w=1920, h=1080, spp=40, hero=64)))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -460,6 +460,17 @@ def render(path, border=None, q=None):
     S.render.filepath = path[:-4] + ".tmp.exr"; bpy.ops.render.render(write_still=True); os.replace(S.render.filepath, path)
 
 
+def hero(F, act, cam, q, pad=10):
+    """Moving camera: the robot again with more samples, in its own rectangle."""
+    if not q.get("hero") or act.s.get("explode") is not None: return []
+    dg = bpy.context.evaluated_depsgraph_get(); P = []
+    for o in act.parts.values(): e = o.evaluated_get(dg); P += [(e.matrix_world @ Vector(c))[:] for c in e.bound_box]
+    px, z = FS.project(cam, F, np.array(P)); px = px * q["w"] / F["width"]
+    if (z < .1).any(): return []
+    a, b = np.clip(np.floor(px.min(0)).astype(int) - pad, 0, (q["w"], q["h"])), np.clip(np.ceil(px.max(0)).astype(int) + pad, 0, (q["w"], q["h"]))
+    return [([*a, *b], q["hero"])] if (b - a).min() > 8 else []
+
+
 def plate(F, s, S, act, q, path):
     """Background of a locked camera without the moving things, as an equirectangular window that holds every view of the shot."""
     C = [FS.camera(F, s, k) for k in np.arange(-1, s["n"] + 1, .5)]; w, h = F["width"], F["height"]; D = []
@@ -544,7 +555,7 @@ def diet(F, s, S, act, tile=2.5, over=3.0):
 
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
-    environment(FS.rec(s["rec"])["geoms"])
+    environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
     choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers); tag_dynamic(o)      # rigid parts: only their pose moves
     key_camera(F, s, S); act.goto(S, 0)
@@ -587,7 +598,7 @@ def worker(F, ids, qn, threads, frames=None):
             if os.path.exists(f + ".json") or not claim(f + ".lock"): continue
             if os.path.exists(f + ".json"): os.remove(f + ".lock"); continue
             t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; act.goto(S, k); cam = lens(F, s, S, k); S.cycles.seed = 0
-            work = B.boxes(k, q, cam) if st else [(None, q["spp"])]; boxes = [b for b, _ in work]
+            work = B.boxes(k, q, cam) if st else [(None, q["spp"])] + hero(F, act, cam, q); boxes = [b for b, _ in work]
             for i, (b, n) in enumerate(work): S.cycles.samples = n; render(f"{f}_r{i}.exr", b)
             json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
             print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {sum((b[2] - b[0]) * (b[3] - b[1]) / q['w'] / q['h'] * n if b else n for b, n in work):.1f} samples per pixel of the whole picture, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB", flush=True)
