@@ -1,7 +1,7 @@
 """
 Missions end to end: patrol, follow a person, unreachable goal, low battery, fall. Prints every change of mind.
 
-    python mk3/autonomy/test_mission.py [patrol follow closed battery fall] [--full]      # default: kinematic surrogate
+    python mk3/autonomy/test_mission.py [patrol follow turn cross closed battery fall] [--full]      # default: kinematic surrogate
 """
 import math
 import sys
@@ -12,34 +12,41 @@ import numpy as np
 import paths  # noqa: F401
 import navworlds
 from mission import Mission
+from planner import ARMS, BALL
 from simworld import KinSim, Sim
 from stack import LATENCY, Autonomy
 
 
 class Walker:
-    """One person who walks along the given points, waits at each, and does not care about the robot."""
+    """People who walk along the given points, wait at each, and do not care about the robot."""
 
-    def __init__(self, path, v=0.8, pause=2.0):
-        self.path, self.v, self.pause, self.i, self.t = [np.array(p, float) for p in path], v, pause, 1, 0.0
+    def __init__(self, *paths, v=0.8, pause=2.0, wait=()):
+        self.path, self.v, self.pause = [[np.array(p, float) for p in q] for q in paths], v, pause
+        self.i, self.t = [1] * len(paths), [*wait] + [0.0] * (len(paths) - len(wait))
         a = [(0.24 * math.cos(q), 0.24 * math.sin(q), z) for z in (-0.85, 0.85) for q in np.linspace(0, 2 * math.pi, 12, endpoint=False)]
-        self.dyn = [dict(p=self.path[0].copy(), v=np.zeros(2), z=0.87, attentive=False)]
-        self.specs = [dict(name="ped0", verts=np.array(a), pos=(*self.path[0], 0.87))]
+        self.dyn = [dict(p=q[0].copy(), v=np.zeros(2), z=0.87, attentive=False) for q in self.path]
+        self.specs = [dict(name=f"ped{k}", verts=np.array(a), pos=(*q[0], 0.87)) for k, q in enumerate(self.path)]
 
     def step(self, dt, robot_xy):
-        o = self.dyn[0]
-        d = self.path[self.i] - o["p"]
-        r = np.linalg.norm(d)
-        if self.t > 0:
-            self.t -= dt
+        for k, o in enumerate(self.dyn):
+            d = self.path[k][self.i[k]] - o["p"]
+            r = np.linalg.norm(d)
             o["v"][:] = 0
-        elif r < 0.05:
-            if self.i < len(self.path) - 1:
-                self.i, self.t = self.i + 1, self.pause
-            o["v"][:] = 0
-        else:
-            o["v"] = d / r * self.v
-        o["p"] += o["v"] * dt
-        return np.array([[*o["p"], 0.87]])
+            if self.t[k] > 0:
+                self.t[k] -= dt
+            elif r < 0.05:
+                if self.i[k] < len(self.path[k]) - 1:
+                    self.i[k], self.t[k] = self.i[k] + 1, self.pause
+            else:
+                o["v"] = d / r * self.v
+            o["p"] += o["v"] * dt
+        return np.array([[*o["p"], 0.87] for o in self.dyn])
+
+
+def air(sim):
+    """Free air between the robot's outline (ball and arms) and the nearest person."""
+    q, c, s = sim.plane_xy(), math.cos(sim.s["yaw"]), math.sin(sim.s["yaw"])
+    return min(math.hypot(q[0] + a * c - o["p"][0], q[1] + a * s - o["p"][1]) - r - 0.24 for a, r in ((0.0, BALL), *ARMS) for o in sim.w.peds.dyn)
 
 
 def world(statics=(), peds=None, start=(-5, 0), goal=(5, 0), prior=None):
@@ -78,13 +85,32 @@ def patrol(full):
     return [r["result"] for r in m.results] == ["done", "done"] and not sim.hits and np.linalg.norm(sim.plane_xy() - [-5, 0]) < 0.5
 
 
+def _follow(full, paths, statics=(), T=32, **k):
+    """Good: always 0.8 m of air to everybody, on average within 3 m of the right person, and still with them at the end."""
+    w = world(statics, Walker(*paths, **k), start=(-5, 0))
+    D, G = [], []
+
+    def look(sim, p, m):
+        D.append(float(np.linalg.norm(sim.plane_xy() - w.peds.dyn[0]["p"])))
+        G.append(air(sim))
+    sim, m = run(w, lambda m: m.follow(seconds=T), T + 8, full, look)
+    print(f"  distance mean {np.mean(D):.2f} max {max(D):.2f}, at the end {D[-1]:.2f}; air least {min(G):.2f} m, below 0.8 m for {0.1 * sum(g < 0.8 for g in G):.1f} s")
+    return not sim.hits and min(G) >= 0.8 and np.mean(D) < 3.0 and D[-1] < 3.0
+
+
 def follow(full):
-    """Down a corridor, round a corner out of sight, stops, goes on. Good: never closer than 0.75 m, on average within 2.5 m."""
-    w = world([(0, 1.6, 3, 0.1), (3.1, -1.0, 0.1, 2.7)], Walker([(-3.2, 0), (1.5, 0), (1.5, -5), (5, -5), (5, 3)]), start=(-5, 0))
-    D = []
-    sim, m = run(w, lambda m: m.follow(seconds=32), 40, full, lambda sim, p, m: D.append(float(np.linalg.norm(sim.plane_xy() - w.peds.dyn[0]["p"]))))
-    print(f"  distance mean {np.mean(D):.2f} min {min(D):.2f} max {max(D):.2f}, at the end {D[-1]:.2f}")
-    return not sim.hits and min(D) > 0.75 and np.mean(D) < 2.5 and D[-1] < 2.5
+    """Down a corridor, round a corner out of sight, stops, goes on."""
+    return _follow(full, [[(-2.8, 0), (1.5, 0), (1.5, -5), (5, -5), (5, 3)]], [(0, 1.6, 3, 0.1), (3.1, -1.0, 0.1, 2.7)])
+
+
+def turn(full):
+    """The person stops, turns round and walks straight at the robot and past it, then back again."""
+    return _follow(full, [[(-2.8, 0), (1.0, 0), (-5.5, 0), (2.0, 0.5)]])
+
+
+def cross(full):
+    """A second person cuts through between robot and person, comes back and walks a while beside them."""
+    return _follow(full, [[(-2.8, 0), (2.0, 0), (2.0, 4.5), (-3, 4.5)], [(-1.5, 3.5), (-1.5, -3.0), (1.0, -0.6), (3.0, 4.0), (3, -5)]], T=34, wait=(0, 0.5))
 
 
 def closed(full):
@@ -97,7 +123,7 @@ def closed(full):
 def battery(full):
     """The pack runs down on patrol: home in time, by its own decision."""
     def drain(sim, p, m):
-        p["soc"] = 0.104 + 0.00012 * max(0.0, 25.0 - sim.t)
+        p["soc"] = 0.110 - 0.0003 * sim.t
     sim, m = run(world(), lambda m: m.patrol([(3, 3), (3, -3)], rounds=20), 80, full, drain)
     return m.results[-1]["task"] == "return home" and m.results[-1]["result"] == "done"
 
@@ -112,7 +138,7 @@ def fall(full):
 
 
 if __name__ == "__main__":
-    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "closed", "battery"]
+    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery"]
     for a in A:
         print(a)
         print("  ->", "ok" if globals()[a]("--full" in sys.argv) else "FAILED", flush=True)

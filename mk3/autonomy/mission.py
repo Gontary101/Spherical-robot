@@ -19,7 +19,7 @@ PACK_WH = 48.0 * 17.5
 WH_PER_M = 0.016 * 1.3                        # until measured on this trip: 16 Wh/km at walking speed plus stops
 STANDBY_W = 25.0
 RESERVE = 0.10                                # of the pack, never planned with
-KEEP = 1.15                                   # m between the axle and the person followed
+KEEP = 1.75                                   # m between the axle and the person followed: 0.8 m of air, their radius and the arms, and a margin
 
 
 class Mission:
@@ -77,7 +77,6 @@ class Mission:
             self._to("done" if result == "done" else "failed" if result == "failed" else "idle", why, **data)
         self.task = None
         self.nav.stop()
-        self.nav.local.friend = None
 
     def explain(self):
         """For the screen and the log. text is one plain sentence."""
@@ -247,6 +246,5 @@ class Mission:
             g = q["x"] + (0.0 if still else 0.5) * q["v"] + KEEP * u / max(np.linalg.norm(u), 1e-6)
             if still and abs(r - KEEP) < 0.35:
                 g = me
-        nav.local.friend = q["id"]
         nav.track(g)
         return cmd

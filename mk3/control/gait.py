@@ -243,9 +243,10 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, d, use, out):
 
 
 @njit(cache=True)
-def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA, CB, XB, LB, RA, RB, zi, ai, slope):
+def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA, CB, XB, LB, LU, RA, RB, zi, ai, slope):
     """Statics of all postures for axle positions X0 + i H. CA[i, k, r, p], CB[i, j, r]: cost; FA: nose-up pitch; XA, XB: rear tip's
-    x; LB: front tip's place when it is lowered at that pitch (-1: none); RA, RB: the rear tip may be put down there."""
+    x; LB: front tip's place when it is lowered at that pitch (-1: none), LU: it also leaves that place
+    without meeting the next riser, with the robot a little further and the nose coming down; RA, RB: the rear tip may be put down there."""
     out, use = np.zeros((2, 2)), np.zeros(7, np.bool_)
     F, B = np.zeros(3), np.zeros(3)
     top, none = math.radians(75), math.nan
@@ -308,6 +309,8 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
                 k = int(round((t[1] - KA) / H))
                 if 0 <= k < KN and CA[i, k, 0, 0] < BAD:
                     LB[i, j] = k
+                    u = touch(zf, rf, x0, dx, X + 0.015 * d, Z, phi - 0.08, True, top, A_MIN, 40)
+                    LU[i, j] = math.isnan(u[0]) or u[2] < t[2] + 0.03
             statics(a1, a2, F, False, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
@@ -320,7 +323,7 @@ END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4,
 
 
 @njit(cache=True)
-def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slope, VA, VB, PA, PB):
+def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, LU, RA, RB, zi, slope, VA, VB, PA, PB):
     """Backward dynamic programming over slices i0 (robot side) ... i1 for travel direction d. V: cost to go; P: (action, argument)."""
     wp = 5.0                                                   # cost per rad of pitch change
     SB = np.zeros((PN, 2), np.bool_)
@@ -366,7 +369,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                         if c < best:
                             best, arg = c, kk + (100 if rr else 0)
                 for j in range(PN):                             # the front tip lifts on the way
-                    if r == 1 and LB[i, j] == k and VB[n, j, r] < BAD and abs(XB[n, j] + d * H - XA[i, k]) < 0.045:
+                    if r == 1 and LB[i, j] == k and LU[i, j] and VB[n, j, r] < BAD and abs(XB[n, j] + d * H - XA[i, k]) < 0.045:
                         c = VB[n, j, r] + CB[n, j, r] + swing + 0.3 + abs(PHI0 + j * DPHI - FA[i, k])
                         if c < best:
                             best, arg = c, j + 1000 + (100 if r else 0)
@@ -426,7 +429,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, RA, RB, zi, slop
                 for r in range(2):
                     if CA[i, k, r, 1] < GAP and SB[j, r]:
                         e = swing + abs(PHI0 + j * DPHI - FA[i, k])
-                        if VB[i, j, r] + e < VA[i, k, r] - 1e-9:
+                        if LU[i, j] and VB[i, j, r] + e < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
                         elif VA[i, k, r] + e < VB[i, j, r] - 1e-9:
                             VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k
@@ -476,16 +479,16 @@ class Plan:
         Z = lambda *sh: np.zeros(sh)  # noqa: E731
         self.CA, self.FA, self.XA = Z(N, KN, 2, 2), Z(N, KN), Z(N, KN)
         self.LB = np.full((N, PN), -1, np.int64)
-        self.RA, self.RB = np.zeros((N, KN), np.bool_), np.zeros((N, PN), np.bool_)
+        self.LU, self.RA, self.RB = np.zeros((N, PN), np.bool_), np.zeros((N, KN), np.bool_), np.zeros((N, PN), np.bool_)
         self.CB, self.XB, self.zi, self.ai, self.slope = Z(N, PN, 2), Z(N, PN), Z(N), Z(N, 2), Z(N)
         for i in range(0, N, slices):
             plan_slices(i, min(i + slices, N), self.x0, DX, self.hw, self.zw, self.zf, self.zr, self.rf, self.rr, self.X0, self.mass[0], self.mass[1], self.d,
-                        self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.RA, self.RB, self.zi, self.ai, self.slope)
+                        self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.LU, self.RA, self.RB, self.zi, self.ai, self.slope)
             yield
         self.VA, self.VB = Z(N, KN, 2), Z(N, PN, 2)
         self.PA, self.PB = np.zeros((N, KN, 2, 2), np.int16), np.zeros((N, PN, 2, 2), np.int16)
         i, end = (N - 1, 0) if self.d > 0 else (0, N - 1)
-        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.RA, self.RB, self.zi, self.slope,
+        solve(N, self.d, end, i, self.zf, self.x0, DX, self.X0, self.CA, self.FA, self.XA, self.CB, self.XB, self.LB, self.LU, self.RA, self.RB, self.zi, self.slope,
               self.VA, self.VB, self.PA, self.PB)
         self.ready = True
 

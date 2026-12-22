@@ -279,6 +279,11 @@ class Climber:
                 if abs(n[0] - path[0][0]) >= 2 or n[1] != b[1] and b[1] != self.on[0] or b[3] > n[3] and not self.on[1]:
                     break
             phi_t = self.phi_of(pl, n)
+        lead = 0 if d > 0 else 1                               # the leading tip on its way up must not meet the next riser: wait for it
+        free = 0.08 if self.on[lead] else self._free(pl, s, x, lead == 0)
+        rising = free < 0.055 and self.t_sw[lead] < 0.6
+        if rising and self.on[1 - lead]:
+            phi_t = self.phi
         self.phi_goal = phi_t
         # ---- events: the first changes of contact and the first stretch without support on this path
         ev = [None, None]                                     # per arm: distance to the next change, slice, new state, on the spot, pitch reached
@@ -358,9 +363,8 @@ class Climber:
         if (busy or self.blocked) and not self.gap:
             notch = not math.isnan(P.wheel_contacts(pl.hw, pl.x0, P.DX, x, z_here, 0.003)[1])
             v = 0.06 if short and not (notch or self.blocked) else 0.0       # (up to the riser, but not against it: that lifts the nose)
-        k = 0 if d > 0 else 1                                 # the leading tip must not be driven against the next riser while it is
-        if not self.on[k]:                                    # in the air (the other one backs away as its arm rises)
-            v = min(v, 8.0 * self._free(pl, s, x, k == 0))
+        if not self.on[lead]:                                 # (the other one backs away as its arm rises)
+            v = min(v, 0.0 if rising else 8.0 * free)
         acc = 4.0 if boost > self.V else 1.2
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
@@ -465,8 +469,9 @@ class Climber:
             a = min(a, top + 0.06) if top > -10 else a          # about to land: just above the ground
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
         rate = 7.0
-        self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)
-        return self.q_ref[k], 0.0
+        dq = clamp(q - q0, -rate * dt, rate * dt)
+        self.q_ref[k] = q0 + dq
+        return self.q_ref[k], dq / dt if abs(q - q0) > 0.05 else 0.0
 
     def _land(self, s, pl, x, z, k, dt):
         """Lower a tip to the ground; True once it stands."""

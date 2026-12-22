@@ -227,9 +227,13 @@ def power():
     return hold + idle
 
 
-def plate_heat(src, covered, Ta, step=6.0):
-    """Left plate as a sheet that conducts in its plane: temperatures at the sources. Both sides give heat to the air next to them (h 8 W/m2K: convection and radiation of
-    black anodise), outside only where nothing stands on it; the air in the bowl loses it through the wheel (0.53 m2), the air inside the body through pan, belt and faces."""
+HI = 8.0                                                           # W/m2K inside the housing of the computer
+
+
+def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
+    """Left plate as a sheet that conducts in its plane, with the spreader (sheet, ts mm) screwed onto it: temperatures at the sources. Both sides give heat to the air next to them (h 8 W/m2K: convection and radiation of
+    black anodise), outside only where nothing stands on it; the air in the bowl loses it through the wheel (0.53 m2), the air inside the body through pan, belt and faces
+    (0.15 m2 per plate) and by draught, as the body is open at the top and along the arms: 2 W/K per plate, a third of what a chimney 0.3 m high with 0.02 m2 gives at 10 K."""
     import scipy.sparse as sp
     from scipy.sparse.linalg import spsolve
     pl = built()[0]["plate_L"].shape
@@ -240,27 +244,28 @@ def plate_heat(src, covered, Ta, step=6.0):
     g = shapely.unary_union([shapely.Polygon(t) for t in T]).buffer(.01)
     xs, zs = np.arange(-279, 280, step), np.arange(-180, 280, step)
     X, Z = np.meshgrid(xs, zs, indexing="ij")
-    on = shapely.contains_xy(g, X, Z)
+    pl_, sp_ = shapely.contains_xy(g, X, Z), shapely.contains_xy(sheet, X, Z) if ts else np.zeros(X.shape, bool)
+    on, tk = pl_ | sp_, 5.0 * pl_ + ts * sp_
     idx = np.full(X.shape, -1)
     idx[on] = np.arange(on.sum())
     n = on.sum()
     free = ~shapely.contains_xy(covered, X, Z)
-    kt, h, a = 160.0 * .005, 8.0, (step / 1000) ** 2
+    h, a = 8.0, (step / 1000) ** 2
     bowl, room = n, n + 1
     r, c, v, b = [], [], [], np.zeros(n + 2)
 
     def tie(i, j, G_):
         r.extend((i, j, i, j)); c.extend((i, j, j, i)); v.extend((G_, G_, -G_, -G_))
     for d in ((1, 0), (0, 1)):
-        p, q = idx[:X.shape[0] - d[0], :X.shape[1] - d[1]], idx[d[0]:, d[1]:]
-        for i, j in zip(p.ravel(), q.ravel()):
+        u, w = (slice(0, X.shape[0] - d[0]), slice(0, X.shape[1] - d[1])), (slice(d[0], None), slice(d[1], None))
+        for i, j, t in zip(idx[u].ravel(), idx[w].ravel(), np.minimum(tk[u], tk[w]).ravel()):
             if i >= 0 and j >= 0:
-                tie(i, j, kt)
+                tie(i, j, 160.0 * t / 1000)
     for i, f in zip(idx[on], free[on]):
         tie(i, room, h * a)
         if f:
             tie(i, bowl, h * a)
-    for i, UA in ((bowl, .53 / (1 / 6 + 1 / 8)), (room, .5 * .30 / (1 / 6 + 1 / 8))):      # the other plate takes half of the space inside
+    for i, UA in ((bowl, .53 / (1 / 6 + 1 / 8)), (room, .15 / (1 / 6 + 1 / 8) + 2.0)):
         r.append(i); c.append(i); v.append(UA); b[i] += UA * Ta
     for (x0, x1, z0, z1), Q, air in src:
         m = on & (X > x0) & (X < x1) & (Z > z0) & (Z < z1)
@@ -282,8 +287,10 @@ def heat(avg):
         (tn, _), tb, tr = plate_heat([((-22.5, 22.5, z + 4, z + 44), qm, 6.0 + 3.5 + 1.0), ((-40, 26, -112, -75), 0.5, 1.5)], cover, 40.0)
         tm = tn + qm * (.04e-3 / .8 / 1.8e-3 + .008 / 160 / 1.8e-3 + .001 / 3.0 / 1.6e-3)      # paste, block, gap pad
         row("40 C, still air", "Jetson NX, module plate", f"{name}: plate {tn:.0f} C, bowl {tb:.0f} C, body {tr:.0f} C", tm, 85.0, "C", need=need)
-        A = 2 * math.radians(93) * .134 * .06 + .025               # walls and cover of the housing
-        row("40 C, still air", "air in the computer's housing", f"{name}: router 75 C, boards 85 C", tb + 10.5 / (5.0 * (A + .5 * .025)), 75.0, "C", need=1.0)
+        U = 1 / (1 / HI + .0015 / .2 + 1 / 8.0)                    # inside to outside through 1.5 mm of plastic
+        Aw, Af = .038 + .027, .021                                 # walls and cover toward the bowl, floor beyond the plate toward the body
+        ti = (10.5 + U * (Aw * tb + Af * tr)) / (U * (Aw + Af))
+        row("40 C, still air", "air in the computer's housing", f"{name}: router 75 C, boards 85 C", ti, 75.0, "C", need=1.0)
     (tn, tc), tb, tr = plate_heat([((-22, 60, 77, 109), 9.0, 1.0), ((-33, 33, -115, -66), 1.5, 0.5)], cover, 40.0)
     row("40 C, still air", "converters on the right plate", f"plate under them, 10 W of losses, bowl {tb:.0f} C", tn, 70.0, "C", need=1.1)
     i = avg / 46.0

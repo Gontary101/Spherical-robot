@@ -4,7 +4,7 @@ Proof that the robot can be put together: it takes the finished CAD apart, one p
 A piece may leave only if it can slide out along a straight line (its own screw axis, +-x, +-y, +-z, or straight out from the axle) without touching
 anything that is still there, and only when no remaining screw, nut or pin holds it. A screw may leave only if a hex key (a
 rod of the key's size, `tool_len` long, above its head) reaches it. If nothing is left, the reverse of the order is a proven
-assembly order; mk3/out/sequence.json has it, with the tools, for the build guide.
+assembly order; mk3/out/sequence.json has every move, mk3/out/steps.json the steps for the build guide (piece, direction, screws, key, torque).
 
 What the proof means: along its way out no piece overlaps another one by more than SHRINK + 2 TOL = 0.22 mm. Less than that counts as sliding
 contact, not as clearance; clearances are proven by sweep.py.
@@ -150,6 +150,76 @@ def posed(parts, joints, q):
     return A.pose(parts, *q), J
 
 
+def unscrew(W, j, left):
+    """-> (can screw j leave now, why not, what leaves with it)"""
+    ok, o = W.tool(j, left)
+    if not ok:
+        return False, o, "no tool access"
+    n = -np.array(unit(W.J[j].n).toTuple())
+    last = W.J[j].info["members"][-1]                             # it unscrews from its own thread, and only from that
+    ok, o = W.free([n_ for n_ in (j, j + "_washer") if n_ in left], left, n, frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")))
+    return ok, o, "cannot slide out"
+
+
+def screw_move(W, j):
+    i = W.J[j]
+    return dict(what=j, how="screw", dir=(-np.array(unit(i.n).toTuple())).round(3).tolist(), info={k: i.info.get(k) for k in ("d", "L", "members")}, step=i.step)
+
+
+def tidy(W, names, order):
+    """The same moves in an order for people: a screw goes only when its piece is next, not as soon as a key reaches it. Every move is proven again;
+    if one fails, the first order stays."""
+    left, out, at = set(names), [], {e["what"]: k for k, e in enumerate(order)}
+
+    def screw(j, asked=()):
+        if j not in left:
+            return True
+        while True:
+            ok, o, _ = unscrew(W, j, left)
+            if ok:
+                left.difference_update({j, j + "_washer", j + "_nut", j + "_nwasher"})
+                out.append(screw_move(W, j))
+                return True
+            q = W.own.get(o)
+            if q is None or q == j or q in asked or not screw(q, (*asked, j)):
+                return False
+
+    for e in order:
+        if e["how"] == "screw":
+            continue
+        P = set(e["parts"])
+        for j in sorted({h for n in P for h in W.hold.get(n, ()) if h in left and h not in P}, key=at.get):
+            if not screw(j):
+                return order
+        while True:
+            ok, o = W.free(e["parts"], left, e["dir"])
+            if ok:
+                break
+            if W.own.get(o) in (None, *P) or not screw(W.own[o]):
+                return order
+        left -= P
+        out.append(e)
+    return out if all(screw(j) for j in sorted((j for j in left if j in W.J), key=at.get)) else order
+
+
+def steps(W, order):
+    """Moves of taking apart -> steps of putting together: a piece, the way it goes in, the screws that follow it."""
+    out = []
+    for e in order[::-1]:
+        if e["how"] == "slide":
+            out.append(dict(put=e["what"], parts=len(e["parts"]), along=[-x for x in e["dir"]], screws={}, label=""))
+            continue
+        j = W.J[e["what"]]
+        k = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][j.d][2]
+        t = "by hand, into a printed part" if j.end == "insert" else f"{kernel.TORQUE[j.grade][j.d]:g} N m"
+        if not out:
+            out.append(dict(put="", parts=0, along=[], screws={}, label=""))
+        w = f"M{j.d:g} x {j.info.get('L')} {j.head} {j.grade}, {k:g} mm key, {t}"
+        out[-1]["screws"][w] = out[-1]["screws"].get(w, 0) + 1
+        out[-1]["label"] = j.step or out[-1]["label"]
+    return out
+
+
 AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 
 
@@ -166,22 +236,12 @@ def take_apart(W, names, units, log=print):
         for j in [j for j in W.J if j in left]:                   # 1. every screw that a tool reaches
             if j in unit_of and len(groups[unit_of[j]] & left) > 1:
                 continue                                          # belongs to a bench unit
-            ok, o = W.tool(j, left)
+            ok, o, w = unscrew(W, j, left)
             if not ok:
-                why[j] = f"no tool access: {o}"
+                why[j] = f"{w}: {o}"
                 continue
-            own = [n for n in (j, j + "_washer") if n in left]
-            n = np.array(unit(W.J[j].n).toTuple())
-            last = W.J[j].info["members"][-1]                     # it unscrews from its own thread, and only from that
-            thread = {frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")}
-            ok, o = W.free(own, left, -n, thread)
-            if not ok:
-                why[j] = f"cannot slide out: {o}"
-                continue
-            left -= set(own)
-            for x in ("_nut", "_nwasher"):
-                left.discard(j + x)
-            order.append(dict(what=j, how="screw", dir=(-n).round(3).tolist(), info={k: W.J[j].info.get(k) for k in ("d", "L", "members")}, step=W.J[j].step))
+            left -= {j, j + "_washer", j + "_nut", j + "_nwasher"}
+            order.append(screw_move(W, j))
             progress = True
         for g, S_ in sorted(groups.items(), key=lambda kv: -max(float(np.abs(W.bb[n][1]).max()) for n in kv[1])):   # 2. everything no screw holds
             S_ = S_ & left
@@ -219,17 +279,20 @@ def main(mods):
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
     units = [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])]
     bad = 0
-    out = {}
+    out, guide = {}, {}
     for u, f in units:                                            # bench units on their own
         S_ = [n for n in W.P if f(n)]
         o, stuck = take_apart(W, S_, [])
-        out[u] = o[::-1]
+        o = o if stuck else tidy(W, S_, o)
+        out[u], guide[u] = o[::-1], steps(W, o)
         bad += len(stuck)
         print(f"unit {u}: {len(S_)} parts, {'proven' if not stuck else 'STUCK ' + str(dict(list(stuck.items())[:6]))}", flush=True)
     o, stuck = take_apart(W, list(W.P), units)
-    out["robot"] = o[::-1]
+    o = o if stuck else tidy(W, list(W.P), o)
+    out["robot"], guide["robot"] = o[::-1], steps(W, o)
     bad += len(stuck)
     json.dump(out, open(os.path.join(OUT, "sequence.json"), "w"), indent=1)
+    json.dump(guide, open(os.path.join(OUT, "steps.json"), "w"), indent=1)
     print(f"robot: {len(o)} moves; " + ("everything comes apart: assembly order proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])))
     print(f"{time.time() - t:.0f} s")
     return bad

@@ -363,7 +363,7 @@ def to_line(L, x, y, th):
 
 
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
-W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_STALL = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25, 30.0
+W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_STALL, W_ROOM = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25, 30.0, 2.0
 
 
 @njit(cache=True)
@@ -371,7 +371,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             watch, v_climb, dt_people, X, line):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
-    P (people): x, y, vx, vy, position sigma, speed sigma, radius, weight of the distance kept (1; less for whoever is followed). line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
+    P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
     J = np.zeros(K)
@@ -463,7 +463,8 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
                         a = min(max((dx * vx + dy * vy) / sp, 0.0), 0.55 * sp)
                         d = min(d, ((dx - a * vx / sp) ** 2 + (dy - a * vy / sp) ** 2) ** 0.5 - rr - P[p, 6])
                     gap = min(gap, d)
-                cost += DT * W_PERSON * P[p, 7] * np.exp(-max(gap, -0.2) / (0.10 + 0.55 * sig)) * disc * (0.6 + av)
+                cost += DT * W_ROOM * disc * max(0.0, 0.85 - near)     # moving or not, 0.8 m from everybody where there is room for it
+                cost += DT * W_PERSON * np.exp(-max(gap, -0.2) / (0.10 + 0.55 * sig)) * disc * (0.6 + av)
                 q = 0.02 + 0.35 * min(sig, 0.4) - near                 # overlap; what cannot be avoided is to happen standing
                 if q > 0:
                     cost += DT * W_BUMP * disc * (0.5 + av) * (1.0 + 2.0 * min(q, 0.4))

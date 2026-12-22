@@ -29,6 +29,56 @@ BATTERY_WH = 48.0 * 17.5
 MAST = ('<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" mass="0" rgba=".2 .2 .2 1"/>')
 
 
+class Glass:
+    """What is wrong with a stereo depth image:
+    - noise growing with the square of the depth: 7 mm at 1 m, 28 mm at 2 m, 63 mm at 3 m (1 sigma). Half of its variance is shared by
+      patches of 4 x 4 rays (the matching window), so averaging neighbours does not remove it. A scale error of 0.5 % per camera.
+    - 10 - 30 % of the pixels missing at random (one value per mission), and up to three round patches per image (5 - 20 % of its width)
+    - places on the ground too dark or too shiny to match, fixed in the world: 8 % of the area, 0.2 - 0.6 m in size
+    - at edges (depth jumps by more than 6 %) 60 % missing, 15 % somewhere between front and back
+    - in a quarter of the missions a low sun: a camera looking within 35 deg of it loses another 60 %.
+    The LiDAR's own: 2 cm noise, 2 % missing."""
+    K = 0.007
+
+    def __init__(self, seed, w, h):
+        r = self.r = np.random.default_rng([seed, 435])
+        self.w, self.h = w, h
+        self.scale, self.gone = 1 + r.normal(0, 0.005, 2), r.uniform(0.10, 0.30)
+        self.sun = r.uniform(-math.pi, math.pi) if r.random() < 0.25 else None
+        a = r.uniform(0, 2 * math.pi, 24)                          # smooth random field: waves of 0.8 - 2 m in all directions
+        self.k = np.c_[np.cos(a), np.sin(a)] * (2 * math.pi / r.uniform(0.8, 2.0, 24))[:, None]
+        self.f = r.uniform(0, 2 * math.pi, 24)
+        self.dark = np.quantile(self._field(r.uniform(-30, 30, (4000, 2))), 0.92)
+
+    def _field(self, q):
+        return np.cos(q @ self.k.T + self.f).sum(1)
+
+    def __call__(self, front, z, D, s):
+        """z: true depths (h x w, flat; 9 = nothing), D: rays in the world per metre of depth. Returns measured depths, mask of the valid ones."""
+        r, n, Z = self.r, len(z), z.reshape(self.h, self.w)
+        ok = (z > 0.2) & (z < 3.0) & (r.random(n) > self.gone)
+        # nearest and farthest neighbour, for the edges
+        P = np.pad(Z, 1, mode="edge")
+        N = np.stack([P[1:-1, :-2], P[1:-1, 2:], P[:-2, 1:-1], P[2:, 1:-1]])
+        far = N.max(0).ravel()
+        a, b = [np.abs(2 / Z - 1 / N[q] - 1 / N[q + 1]) * Z > 0.06 for q in (0, 2)]          # inverse depth: a plane has none, however obliquely it is seen
+        e, q = (a | b).ravel(), r.random(n)
+        ok &= ~(e & (q < 0.60))
+        mix = e & (q > 0.85) & (far < 3.0)
+        z = np.where(mix, z + (far - z) * r.random(n), z)
+        i, j = np.divmod(np.arange(n), self.w)
+        for _ in range(r.integers(0, 4)):
+            ok &= np.hypot(i - r.uniform(0, self.h), j - r.uniform(0, self.w)) > self.w * r.uniform(0.05, 0.20)
+        o = s["pos"][:2] + D[:, :2] * z[:, None]
+        ok &= self._field(o) < self.dark
+        if self.sun is not None:
+            y = s["yaw"] + (0 if front else math.pi)
+            if abs(math.remainder(y - self.sun, 2 * math.pi)) < math.radians(35):
+                ok &= r.random(n) > 0.60
+        m = r.normal(0, 1, (self.h // 4 + 1, self.w // 4 + 1))[i // 4, j // 4]
+        return z * self.scale[0 if front else 1] + self.K * z * z * math.sqrt(0.5) * (m + r.normal(0, 1, n)), ok
+
+
 class Odometry:
     """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry, truth plus a drift of ~1 % of distance and a slow
     ~0.2 deg heading wander. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
@@ -93,6 +143,7 @@ class Sim:
 
     def __init__(self, world, seed=0, trace=False):
         self.w = w = world
+        self.seed = seed
         self.rng = np.random.default_rng(world.seed * 7 + seed + 17)
         x, y = w.start
         xml, assets = w.xml()
@@ -127,6 +178,7 @@ class Sim:
         self.ll.reset()
         self.t, self.k = 0.0, 0
         self.s = r.state()
+        self.glass = Glass(w.seed * 7 + self.seed, self.CAM_W, self.CAM_H)
         self.odo = Odometry(w.faults["odom"], np.random.default_rng(w.seed + 31), *self.s["pos"], self.s["yaw"])
         self.loc_err = np.zeros(3)                                 # localisation in the prior map: OU, 3 cm / 0.3 deg (as Mk2)
         self.hits = []
@@ -261,7 +313,7 @@ class Sim:
         return D[ok] * dist[ok, None] + [0, 0, LIDAR_Z]
 
     def depth(self, front):
-        """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.2 - 3 m, noise 2 % of range. Body frame."""
+        """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.2 - 3 m, in the body frame. Errors: see Glass."""
         f, r = self.w.faults, self.rng
         if f["depth_blackout"] or (f["depth_drop"] > 0 and r.random() < f["depth_drop"]):
             return np.zeros((0, 3))
@@ -277,10 +329,8 @@ class Sim:
         o = np.array([sg * CAM_X, CAM_Y, CAM_Z])
         s = self.s
         dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0, self.r.bid["base"])      # (its glass is flush with the hull, whose shape for contacts is coarser)
-        z = dist / L                                               # depth along the optical axis
-        ok &= (z > 0.2) & (z < 3.0)
-        dist = dist * (1 + r.normal(0, 0.02, n))
-        return D[ok] * dist[ok, None] + o
+        z, ok = self.glass(front, np.where(ok, dist / L, 9.0), D @ s["R"].T * L[:, None], s)
+        return D[ok] * (z * L)[ok, None] + o
 
     def sense(self):
         """Everything the autonomy gets, 10 times a second."""
@@ -347,8 +397,8 @@ class KinSim(Sim):
             if abs(self.v) > 0.45 and np.abs(a[:2] - a[2:]).max() > 0.05:
                 self.hits.append(dict(kind="static", obstacle="edge at speed", part="wheel", t=round(self.t, 2), speed=abs(self.v), toward=abs(self.v), z=0.0, bearing=0.0, at_fault=True))
                 return True
-            # up an edge only if the low level has seen it on the map it gets and climbs; otherwise the wheels stand against it
-            if np.sign(self.v) * (a[:2] - a[2:]).max() > 0.04 and self.height is not None:
+            # up to 50 mm the wheels roll over it; higher only if the low level has seen it on the map it gets and climbs, otherwise they stand against it
+            if np.sign(self.v) * (a[:2] - a[2:]).max() > 0.052 and self.height is not None:
                 f, e = climb.Footing(), dict(self.est_state())
                 d_ = 1 if self.v > 0 else -1                       # from where the tyre first touches: 0.13 - 0.22 m before the edge
                 e["pos"] = np.array(e["pos"], float) - 0.25 * d_ * np.array([math.cos(e["yaw"]), math.sin(e["yaw"]), 0])
