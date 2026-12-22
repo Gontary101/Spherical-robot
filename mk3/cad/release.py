@@ -540,7 +540,7 @@ def whole(parts, f):
 
 
 def pack(P):
-    """Zips, their checksums and the README -> bytes that go into git"""
+    """Zips, their checksums and the README -> bytes that go into git, bytes of the largest file"""
     of = {t: a[0].spec.get("sub", "robot") for name, a, *_ in P for t in (name, name + "_mirrored")}
     Z = {}
     for d in ("parts", "stl", "dxf"):
@@ -568,7 +568,7 @@ def pack(P):
         "2. What to have made: `drawings.pdf` together with the STEP or DXF file of the same name. The STEP file is the shape, the sheet has threads, fits, material and finish.",
         "3. What to print: `mk3/cad/PRINTING.md`. **First the test pieces it names,** then the wheels.",
         "4. How it goes together: `mk3/out/build_guide.pdf`; its last pages list the cables.", ""]))
-    return sum(size.values()) + sum(os.path.getsize(os.path.join(REL, f)) for f in ("contents.txt", "README.md"))
+    return sum(size.values()) + sum(os.path.getsize(os.path.join(REL, f)) for f in ("contents.txt", "README.md")), max(size.values())
 
 
 def main():
@@ -622,9 +622,9 @@ def main():
             table(pdf, "Parts cut from sheet, rod or foam, and the circuit board", cols, cut, width)
     if "--no-step" not in sys.argv and not only:
         whole(parts, os.path.join(REL, "gyra_mk3.step"))
-    size = 0 if only else pack(P)
+    size, big = (0, 0) if only else pack(P)
     print(f"{sum(len(a) + len(m) for _, a, m, _ in P)} made pieces, {len(P)} different: {n['sheet']} with a drawing for the workshop, {len(printed)} printed, {len(cut)} cut; "
-          f"{n['STEP']} STEP, {n['DXF']} DXF, {n['STL']} STL" + (f"; {size / 1e6:.1f} MB for git, {LIMIT} allowed" if size else ""))
+          f"{n['STEP']} STEP, {n['DXF']} DXF, {n['STL']} STL" + (f"; {size / 1e6:.1f} MB for git, {LIMIT} allowed, largest file {big / 1e6:.1f}" if size else ""))
     return size > LIMIT * 1e6
 
 

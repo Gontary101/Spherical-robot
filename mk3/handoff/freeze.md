@@ -1,14 +1,14 @@
 # Final freeze run: every check, calculation and output on one commit (`mk3/cad/freeze.py`)
 
 ## Now
-Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
-- **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
-  the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
-- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0; the load case (300 N with 120 N sideways) is too hard, the body's owner sets it right with the final plates.
-  `tilted drop`: the bulkheads.
-- **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
-- **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
-  smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.
+Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+- **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
+  results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
+- **It fails now:** `sequence`: 6 pieces of the mast stuck, body of 20:55, the new mast box replaces that place. `calc arm`: bearing 61810 in the RS04, LC5, 0.94 of 1.0; the body's owner sets the load
+  case right with the final plates. `tilted drop`: the frame.
+- **Not rehearsed:** all 24 steps in one go; `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
+- **Repaired today:** a step starts only when its cores and memory are free and what it needs has passed; `guide.py` had no title for the stage "axle"; a countersunk hole that ends in a wider bore was two
+  holes on the drawing; `mk3/release` is 22 MB for git instead of 513 (shapes that repeat are written once), as zips with checksums and a README.
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
@@ -22,9 +22,9 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
    step on the same commit: `--only "fea body"`.
 4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list".
-5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`.
+5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`. The loose STEP, STL and DXF files stay in `<work>`: git gets the zips.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
-7. Commit `mk3/out` and `mk3/release`.
+7. Commit `mk3/out` and `mk3/release`: about 22 MB in release, the guide 7 MB. No file may be larger than 10 MB, or `handoff/tools/save.sh` stops saving anything (its log says "too large").
 
 ## What the next owner must know
 - `freeze.py` takes the commit out of git into a folder of its own; changes in the working tree cannot disturb it, and it names those that are not part of it.
