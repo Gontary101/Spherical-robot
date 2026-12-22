@@ -10,8 +10,9 @@ Exits non-zero on any problem. Moving-part clearance is in sweep.py.
 The wheels repeat about the axle and left equals right turned over, so many pairs are the same pair in another place. Such copies are
 recognised by volume, area, position and inertia of both parts relative to each other and solved once.
 Before a pair is solved exactly, the distance of its triangulated surfaces is taken: pairs more than FAR apart are skipped unless one part is
-inside the other. That cannot hide an overlap: tri.py keeps the triangles within MESH of the real surfaces and measures it, and 2 MESH < FAR,
-so the real surfaces of a skipped pair do not meet; then each solid lies wholly inside or wholly outside the other, and one point of it tells.
+inside the other. That cannot hide an overlap: tri.py measures how far the triangles are from the real surfaces, and the distance must also be more
+than the two errors together, so the real surfaces of a skipped pair do not meet; then each solid lies wholly inside or wholly outside the other,
+and one point of it tells.
 --full uses neither shortcut: every pair of parts with touching boxes is solved exactly.
 """
 import sys
@@ -27,6 +28,9 @@ from OCP.TopAbs import TopAbs_OUT
 import iface as I
 from assemble import MODULES, build
 from base import *
+from tri import surface
+
+FAR = 0.1
 
 
 def bb(s, g=0.0):
@@ -89,28 +93,25 @@ class Apart:
 
     def _mesh(self, p):
         if id(p) not in self.o:
-            try:
-                v, f = tri(p.shape, MESH)
-                m = fcl.BVHModel()
-                m.beginModel(len(v), len(f))
-                m.addSubModel(v, f)
-                m.endModel()
-                self.o[id(p)] = fcl.CollisionObject(m)
-            except RuntimeError:                                    # no surface within MESH: solve its pairs exactly
-                self.o[id(p)] = None
+            v, f, err = surface(p.shape, 0.4 * FAR)
+            m = fcl.BVHModel()
+            m.beginModel(len(v), len(f))
+            m.addSubModel(v, f)
+            m.endModel()
+            self.o[id(p)] = fcl.CollisionObject(m), err
         return self.o[id(p)]
 
     def __call__(self, a, b, A, B):
-        u, v = self._mesh(a), self._mesh(b)
-        if u is None or v is None or fcl.distance(u, v, fcl.DistanceRequest(), fcl.DistanceResult()) <= FAR:
+        (u, ea), (v, eb) = self._mesh(a), self._mesh(b)
+        if fcl.distance(u, v, fcl.DistanceRequest(), fcl.DistanceResult()) <= max(FAR, ea + eb + .01):
             return False
         return not self._in(a, b, A, B) and not self._in(b, a, B, A)
 
     @staticmethod
     def _in(a, b, A, B):
         """The surfaces do not meet: is a solid of a inside a solid of b?"""
-        if any(A[k] < B[k] - .1 for k in (0, 2, 4)) and len(a.shape.Solids()) == 1 or not hit(A, B):
-            return False
+        if len(a.shape.Solids()) == 1 and any(A[k] < B[k] - .1 or A[k + 1] > B[k + 1] + .1 for k in (0, 2, 4)):
+            return False                                            # its box sticks out
         return any(BRepClass3d_SolidClassifier(w.wrapped, gp_Pnt(*q.Vertices()[0].toTuple()), 1e-3).State() != TopAbs_OUT for q in a.shape.Solids() for w in b.shape.Solids())
 
 

@@ -66,7 +66,7 @@ def main():
     log = open(os.path.join(FS.OUT, f"render_{qn}.log"), "a"); say = lambda *a: (print(*a, flush=True), print(*a, file=log, flush=True)); sel = ",".join(ids) or "all"
 
     def start(i):
-        f = open(os.path.join(FS.OUT, f"worker{i}.log"), "a"); return subprocess.Popen(["nice", "-n", str(opt("nice", 5)), BPY, os.path.join(HERE, "blender_film.py"), "--", "worker", sel, "--threads", str(th), "--quality", qn], stdout=f, stderr=f, cwd=HERE)
+        f = open(os.path.join(FS.OUT, f"worker{i}.log"), "a"); return subprocess.Popen(["nice", "-n", str(opt("nice", 10)), BPY, os.path.join(HERE, "blender_film.py"), "--", "worker", sel, "--threads", str(th), "--quality", qn], stdout=f, stderr=f, cwd=HERE)
     for l in glob.glob(os.path.join(FS.OUT, "raw", qn, "*", "*.lock")):                          # locks of dead workers
         try: os.kill(int(open(l).read() or 0), 0)
         except (ProcessLookupError, ValueError, OSError): os.path.exists(l) and os.remove(l)

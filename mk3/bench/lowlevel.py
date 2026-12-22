@@ -4,7 +4,8 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
 
     python mk3/bench/lowlevel.py                    # everything (about a quarter of an hour on two processes)
     python mk3/bench/lowlevel.py stops kerbs        # some parts, see PARTS
-    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass
+    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --up 17: and its centre of mass 17 mm higher
+    python mk3/bench/lowlevel.py --dry kerbs        # print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
 import json
@@ -23,7 +24,7 @@ import lowlevel as LL  # noqa: E402
 import model as M  # noqa: E402
 import worlds as WD  # noqa: E402
 
-PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10", "ramble")
+PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes", "robust", "maps", "energy", "step10", "stairs10", "ramble", "street")
 DT, OUT = 0.002, os.path.join(H, "..", "out")
 MODES = ("getup", "ball", "unfold", "drive", "climb", "fold")
 PEN = (3.0, 6.0)                               # mm of penetration allowed: at rest, in impacts
@@ -31,7 +32,7 @@ TIP_GAP = 52.0                                 # mm between the tips' axles: whe
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (100, 150, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap ms".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 WORST = dict(mass=36.0, up=0.018)              # the first complete CAD: 36 kg, centre of mass 27 instead of 45 mm below the axle
@@ -85,7 +86,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
             r.step()
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ms])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms])
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
                 return Log(rows, r, ll)
     return Log(rows, r, ll)
@@ -180,8 +181,25 @@ def ramble(part, name, seed, family, T=60.0, **kw):
         v, w = ((0, 0), (1, 0), (1, 1.5), (0.5, -1.5), (0, 1.5))[rng.integers(5)]
         prog.append((float(rng.uniform(1.5, 4)), v * back, w * float(rng.uniform(0.4, 1)) * (1 if rng.random() < 0.5 else -1)))
     L = run(prog, WD.uneven(seed, family, centre=at, half=9.0), seed=seed, mu=0.7, on=True, **kw)
-    over, lost = fell(L)
-    return row(part, name, not over and not lost, f"tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, "tilt < 25°", v=np.abs(L["v"]).mean(), over=over, lost=lost)
+    (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
+    return row(part, name, not over and not lost, f"tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, "tilt < 25°", v=np.abs(L["v"]).mean(), over=over, lost=lost,
+               wh=(L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6))
+
+
+def street(part, name, seed, kind, v=1.5, T=20.0, **kw):
+    """Paving, cobbles, asphalt with edges at walking pace and above: straight on, gentle curves, some stops."""
+    rng, prog, x = np.random.default_rng(2000 + seed), [(1.0, 0, 0)], 1
+    while sum(p[0] for p in prog) < T:
+        prog += [(4.5, v * x, 0.12 * float(rng.uniform(-1, 1))), (1.5, 0, 0)]
+        x = -x
+    L = run(prog, WD.street(kind, seed), seed=seed, mu=0.7, on=True, **kw)
+    go = np.concatenate([np.full(int(p[0] / DT), p[1]) for p in prog])[:len(L.a)] != 0
+    late = np.convolve(go, np.ones(500), "full")[:len(go)] > 499                                # moving for a second already
+    (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
+    vm, lim = float(np.abs(L["v"][go & late]).mean()), L["lim"][go]
+    wh = (L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6)
+    return row(part, name, not over and not lost and vm > 0.8 * v, f"{vm:.2f} m/s, tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, f"{v} m/s", v=vm,
+               lim=np.median(lim), lim10=np.percentile(lim, 10), over=over, lost=lost, wh=wh)
 
 
 def edge(part, name, world, v, x0, goal, T, vmax=1.0, **kw):
@@ -267,8 +285,8 @@ def walk(part, name, v, **kw):
 
 
 # ---------------------------------------------------------------- what is run
-def jobs(part, mass):
-    m, J = dict(mass=mass) if mass else {}, []
+def jobs(part, mass, up=0.0):
+    m, J = dict({} if not mass else dict(mass=mass), **(dict(up=up) if up else {})), []
     n = dict(noise=True, **m)
     say = lambda k: ", noisy sensors" if k is n else ", 36 kg, 18 mm higher" if k is WORST else ""
     add = lambda f, name, *a, **k: J.append((f, (part, name, *a), k))
@@ -293,9 +311,13 @@ def jobs(part, mass):
         for f, mu, k in (("mixed", .9, m), ("mixed", .6, m), ("rough", .9, m), ("rough", .6, m), ("hills", .6, m), ("curbs", .9, m), ("mixed", .6, n), ("rough", .9, n)):
             for s in range(SEEDS):
                 add(wander, f"uneven ground, {f}, mu {mu}{say(k)} #{s}", s, f, mu=mu, **k)
+    elif part == "street":
+        for f in ("slabs", "cobbles", "asphalt"):
+            for s in range(300, 300 + SEEDS):
+                add(street, f"{f} at 1.5 m/s #{s}", s, f, **m)
     elif part == "ramble":
         for f in ("mixed", "rough", "hills", "curbs"):
-            for k in (m,) if mass else (m, WORST):
+            for k in (m,) if m else (m, WORST):
                 for s in range(100, 100 + SEEDS):              # seeds nothing has been tuned on
                     add(ramble, f"a minute at random, {f}{say(k)} #{s}", s, f, **k)
     elif part == "kerbs":
@@ -306,6 +328,9 @@ def jobs(part, mass):
             add(kerb, f"kerb {'up' if u else 'down'} {h} mm, backwards", h / 1e3, u, True, **m)
         for u, h, a in ((True, 100, 15), (True, 150, 15), (True, 150, -15), (False, 150, 15)):
             add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {a}°", h / 1e3, u, False, a, **m)
+        for u in (True, False):
+            for h in (50, 100, 150, 200):
+                add(kerb, f"kerb {'up' if u else 'down'} {h} mm at 30°", h / 1e3, u, False, 30, **m)
         for u, mu in ((True, .7), (False, .7), (False, .5)):
             add(kerb, f"kerb {'up' if u else 'down'} 150 mm, mu {mu}", .15, u, mu=mu, **m)
     elif part == "stairs":
@@ -391,7 +416,7 @@ def together(rows):
             continue
         R, bad = [r for _, r in g], [s for s, r in g if not r["ok"]]
         num = {k: [r["num"][k] for r in R if r["num"].get(k) is not None] for k in R[0]["num"]}
-        worst = {k: round(min(v) if k in ("v", "w", "x", "z", "steps") else max(v), 4) for k, v in num.items() if v}
+        worst = {k: round(min(v) if k in ("v", "w", "x", "z", "steps", "lim", "lim10") else max(v), 4) for k, v in num.items() if v}
         for k in ("over", "lost"):                             # shares of the runs, not the worst one
             if k in worst:
                 worst[k] = round(float(np.mean(num[k])), 3)
@@ -431,24 +456,29 @@ def score(rows):
 
 
 def main():
-    a, mass = sys.argv[1:], None
-    if "--mass" in a:
-        i = a.index("--mass")
-        mass = float(a[i + 1])
-        del a[i:i + 2]
+    a, opt = sys.argv[1:], {"--mass": None, "--up": None}
+    for k in opt:
+        if k in a:
+            i = a.index(k)
+            opt[k] = float(a[i + 1])
+            del a[i:i + 2]
+    mass, up, dry = opt["--mass"], (opt["--up"] or 0.0) * 1e-3, "--dry" in a
+    a = [x for x in a if x != "--dry"]
     with mp.Pool(2) as pool:
-        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass)], chunksize=1)
+        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, up)], chunksize=1)
     rows = together(rows)
     print()
     for r in rows:
         show(r)
-    f, key = os.path.join(OUT, "bench_lowlevel.json"), f"{mass:g} kg" if mass else "nominal"
+    f = os.path.join(OUT, "bench_lowlevel.json")
+    key = ", ".join([f"{mass:g} kg"] * bool(mass) + [f"centre of mass {up * 1e3:g} mm higher"] * bool(up)) or "nominal"
     old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
-    os.makedirs(OUT, exist_ok=True)
-    json.dump(old, open(f, "w"), indent=1, ensure_ascii=False)
+    if not dry:
+        os.makedirs(OUT, exist_ok=True)
+        json.dump(old, open(f, "w"), indent=1, ensure_ascii=False)
     print(f"{sum(r['ok'] and r['pen_ok'] for r in rows)}/{len(rows)} pass; deepest contact of tyres, tips, body {np.max([r['pen_mm'] for r in rows], axis=0)} mm, at rest {max(r['pen_rest_mm'] for r in rows)} mm")
-    if not mass:
+    if key == "nominal" and not dry:
         s = score(old[key])
         json.dump(s, open(os.path.join(OUT, "score_lowlevel.json"), "w"), indent=1)
         print(s)

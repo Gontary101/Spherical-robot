@@ -105,19 +105,57 @@ def uneven(seed=0, family="mixed", k=1.0, half=7.0, centre=(0.0, 0.0)):
     c, r, n = round((centre[0] + T.HALF) / sp), round((centre[1] + T.HALF) / sp), round(half / sp)
     z = h[r - n:r + n + 1, c - n:c + n + 1]
     z = z - z.min() + 0.01
-    lo, span, a, m = float(z.min()), float(z.max() - z.min()), n * sp, 2 * n + 1
+    return _field(z, sp)
+
+
+def _field(z, sp):
+    """World made of a grid of heights (rows along y, columns along x, sp metres apart, centred at the origin)."""
+    lo, span, ny, nx = float(z.min()), max(float(z.max() - z.min()), 1e-4), z.shape[0] - 1, z.shape[1] - 1
+    a, b = nx * sp / 2, ny * sp / 2
     text = " ".join(f"{v:.5f}" for v in z[::-1].ravel())                              # (the file format counts rows from the far side)
-    xml = (f'</worldbody><asset><hfield name="uneven" nrow="{m}" ncol="{m}" size="{a:.6f} {a:.6f} {span:.6f} 0.5" elevation="{text}"/></asset>'
+    xml = (f'</worldbody><asset><hfield name="uneven" nrow="{ny + 1}" ncol="{nx + 1}" size="{a:.6f} {b:.6f} {span:.6f} 0.5" elevation="{text}"/></asset>'
            f'<worldbody><geom name="uneven" type="hfield" hfield="uneven" pos="0 0 {lo:.6f}" rgba="{COL[0]}" friction="0.9 0.01 0.001"/>')
 
     def height(xs, ys):                                        # each cell is split along its diagonal, as in MuJoCo
         x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
-        u, v = np.clip((x + a) / sp, 0, 2 * n - 1e-6), np.clip((y + a) / sp, 0, 2 * n - 1e-6)
+        u, v = np.clip((x + a) / sp, 0, nx - 1e-6), np.clip((y + b) / sp, 0, ny - 1e-6)
         i, j = v.astype(int), u.astype(int)
         u, v = u - j, v - i
         A, B, C, D = z[i, j], z[i, j + 1], z[i + 1, j], z[i + 1, j + 1]
         return np.where(u >= v, A + u * (B - A) + v * (D - B), A + v * (C - A) + u * (D - C))
     return xml, height
+
+
+def street(kind, seed=0, half=(8.0, 4.0), sp=0.02):
+    """Everyday surfaces. slabs: 40 x 40 cm, up to 5 mm higher or lower than their neighbour and slightly tilted; cobbles: 11 cm setts in
+    shifted rows, crowns of 10 to 15 mm; asphalt: waves of 8 mm from trough to crest (0.8 to 3 m long) and every few metres an edge of 20 mm, up or down."""
+    rng = np.random.default_rng(seed)
+    x, y = np.meshgrid(np.arange(-half[0], half[0] + sp / 2, sp), np.arange(-half[1], half[1] + sp / 2, sp))
+    if kind == "slabs":
+        i, j = np.floor(x / 0.4).astype(int) - int(-half[0] / 0.4) + 1, np.floor(y / 0.4).astype(int) - int(-half[1] / 0.4) + 1
+        n = (j.max() + 1, i.max() + 1)
+        dz, tx, ty = rng.uniform(-0.0025, 0.0025, n), rng.normal(0, 0.003, n), rng.normal(0, 0.003, n)
+        z = dz[j, i] + tx[j, i] * (x % 0.4 - 0.2) + ty[j, i] * (y % 0.4 - 0.2)
+    elif kind == "cobbles":
+        q = 0.11
+        j = np.floor(y / q).astype(int) - int(-half[1] / q) + 1
+        xs = x + 0.5 * q * (j % 2)
+        i = np.floor(xs / q).astype(int) - int(-half[0] / q) + 1
+        n = (j.max() + 1, i.max() + 1)
+        crown, dz = rng.uniform(0.010, 0.015, n), rng.uniform(-0.003, 0.003, n)
+        r2 = ((xs % q - q / 2) ** 2 + (y % q - q / 2) ** 2) / (q / 2) ** 2
+        z = dz[j, i] - crown[j, i] * np.minimum(r2, 1.0)
+    else:
+        z = np.zeros_like(x)
+        for _ in range(8):
+            k, a = 2 * math.pi / rng.uniform(0.8, 3.0), rng.uniform(0, 2 * math.pi)
+            z += np.sin(k * (x * math.cos(a) + y * math.sin(a)) + rng.uniform(0, 6.3))
+        z *= 0.004 / np.percentile(np.abs(z), 95)
+        for x0 in np.arange(-half[0] + 1.5, half[0], 3.0) + rng.uniform(-0.8, 0.8, len(np.arange(-half[0] + 1.5, half[0], 3.0))):
+            if abs(x0) > 0.6:
+                a = math.tan(rng.uniform(-0.5, 0.5))
+                z += 0.020 * (1 if rng.random() < 0.5 else -1) * (x - x0 - a * y > 0)
+    return _field(z - z.min() + 0.01, sp)
 
 
 def start_z(height, x=0.0, y=0.0, clear=0.004):

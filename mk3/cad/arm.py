@@ -47,7 +47,7 @@ SPEC = {
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
     "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 14.7, drill 9", finish="oiled", price=5.0),
     "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8 x 16", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
-    "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7"),
+    "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7"),
     "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
@@ -137,8 +137,8 @@ def link_tube():
 
 
 def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TW):
-    """Space of a skate wheel (rounded tread: a half circle of its own width) grown by c, about the tip axle."""
-    q = [(0, y - w - c), (r - w, y - w - c)] + [(r - w + (w + c) * math.sin(t), y - (w + c) * math.cos(t)) for t in [math.pi * k / 16 for k in range(1, 16)]] + [(r - w, y + w + c), (0, y + w + c)]
+    """Space of a skate wheel (rounded tread: a half circle of its own width) grown by c, about the tip axle; open to the outside, where the wheel leaves."""
+    q = [(0, y - w - c), (r - w, y - w - c)] + [(r - w + (w + c) * math.sin(t), y - (w + c) * math.cos(t)) for t in [math.pi * k / 16 for k in range(1, 9)]] + [(r + c, y + w + c), (0, y + w + c)]
     return turn(q)
 
 
@@ -169,7 +169,7 @@ def ring():
 
 
 def skate_parts():
-    """Outer skate wheel: aluminium core (608 seats 22 x 7), polyurethane tread; boss in the inner seat, cap in the outer one. About the tip axle."""
+    """Outer skate wheel: aluminium core (608 seats 22 x 7), polyurethane tread; boss (stays on the shaft) in the inner seat, cap in the outer one. About the tip axle."""
     L = S.ARM_L
     rv = lambda q: turn([(r, TW + y) for r, y in q])
     core = rv([(5.5, -5), (11, -5), (11, -12), (14, -12), (15.5, -8), (22, -7), (24, -9), (26.5, -9), (26.5, 9), (24, 9), (22, 7), (15.5, 8), (14, 12), (11, 12), (11, 5), (5.5, 5)])
@@ -301,7 +301,7 @@ def build():
                 add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
                 add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
                 J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + 8, 0)), nd, [cp, c0, sh], head="BHCS", grade="8.8", L=25, precut=(c0,), step="A2 tip wheels"))
-                K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs, c0, "bonded in the bearing seat"), (bs, sh, "bonded on the shaft")]
+                K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs, c0, "slide fit 22 H7/h7, clamped by the M8"), (bs, sh, "bonded on the shaft")]
                 bn = f"tip_clutch_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 16, YM))), T0, key="csk", render="steel", mass=0.075, kind="cots")
                 if k:

@@ -320,7 +320,9 @@ class Autonomy:
             lo, hi = c1[b] / w[b[0], 0], (c2[b[1]] - c1[b]) / (N - w[b[0], 0])
             left = float((zk ** 2).sum() - gain[b]) / N                # unexplained variance
         dh = float(hi - lo)
-        if abs(dh) < Caps.roll_over * 0.7 or left > (0.25 * dh) ** 2 + 0.012 ** 2:
+        u = x[k] * math.cos(a0) + y[k] * math.sin(a0) - c0
+        step = np.linalg.lstsq(np.c_[np.ones(N), u, u > 0], zk, rcond=None)[0][2]       # ... beyond the slope of the ground
+        if abs(step) < Caps.roll_over * 0.7 or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None
         nrm = np.array([math.cos(a0), math.sin(a0)])
         tang = np.array([-nrm[1], nrm[0]])

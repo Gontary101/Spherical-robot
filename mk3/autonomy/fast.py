@@ -151,6 +151,23 @@ def fill_shadows(h, d, ci, cj, reach):
 
 
 @njit(cache=True)
+def steps(h, skip, gx, gy):
+    """Height range within each cell's 3 x 3 neighbourhood that the slope there does not explain (gx, gy: rise per cell)."""
+    n, m = h.shape
+    out = np.zeros((n, m), np.float32)
+    for i in range(n):
+        for j in range(m):
+            lo, hi = np.inf, -np.inf
+            for a in range(max(i - 1, 0), min(i + 2, n)):
+                for b in range(max(j - 1, 0), min(j + 2, m)):
+                    if not skip[a, b]:
+                        z = h[a, b] - (a - i) * gy[i, j] - (b - j) * gx[i, j]
+                        lo, hi = min(lo, z), max(hi, z)
+            out[i, j] = max(hi - lo, 0.0)
+    return out
+
+
+@njit(cache=True)
 def kuwahara(A, out, r):
     """Edge-preserving smoothing: each cell takes the mean of the most even one of the nine windows that contain it. Ramps that
     range noise makes of a step become steps again."""
@@ -276,7 +293,7 @@ def to_line(L, x, y, th):
 
 
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
-W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25
+W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_STALL = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25, 30.0
 
 
 @njit(cache=True)
@@ -385,6 +402,11 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             cost += 0.02 * min(abs(uv - pv), 1.0) + 0.012 * min(abs(uw - pw), 2.0)
             pv, pw = uv, uw
             cost += DT * (W_BACK * max(0.0, -v) + 0.03 * abs(w))
+            if av < 0.3 and abs(w) > 0.1:                            # on steep ground no turning on the spot near the downhill heading (planner.Caps.stall)
+                a, b = _near(gx, x, y, cx, cy, cell, n, 0.0), _near(gy, x, y, cx, cy, cell, n, 0.0)
+                g = (a * a + b * b) ** 0.5
+                if g > bump[3] and a * c + b * s < 0 and abs(b * c - a * s) < bump[4] * g:
+                    cost += DT * W_STALL * abs(w)
             if i == 2:                                               # braking from here ends on free ground, whatever comes after
                 L = (1.0 if v > 0 else -1.0) * (v * v / (2 * brake) + 0.05 * av)
                 worst = cl

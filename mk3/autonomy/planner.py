@@ -14,6 +14,7 @@ from scipy import ndimage as ndi
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 
+import fast
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
@@ -35,7 +36,9 @@ class Caps:
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(15))      # steepest slope across the heading; also the steepest for turning
+    cross = math.tan(math.radians(14))      # steepest slope across the heading (the low level refuses 15 deg)
+    stall = math.tan(math.radians(10))      # on steeper ground turning on the spot gets stuck within stall_h of the downhill heading
+    stall_h = math.radians(8)
     flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
@@ -105,13 +108,11 @@ class Terrain:
         # belongs to the nearest ground
         old = nan | (ts < ndi.maximum_filter(np.where(nan, -1e9, ts), 5) - 2.0)
         apart = 0.003 * np.clip(ndi.maximum_filter(np.where(old, -1e9, ts), 3) - ndi.minimum_filter(np.where(old, 1e9, ts), 3), 0, 15)
-        seen = np.where(old, 0.0, ndi.maximum_filter(np.where(old, -np.inf, h), 3) - ndi.minimum_filter(np.where(old, np.inf, h), 3))
         hs, sig2, gap = h, self.m.var[si, sj], nan
         if old.any() and not old.all():
             d, (a, b) = ndi.distance_transform_edt(old, return_indices=True)
             gap = nan & (d > 3.2)
             hs, sig2 = [np.where(d > 3.2, q, q[a, b]) for q in (h, sig2)]
-        step = ndi.maximum_filter(np.where(gap, -np.inf, hs), 3) - ndi.minimum_filter(np.where(gap, np.inf, hs), 3)
         lo_ = np.where(nan, np.inf, h)
         ring = ndi.minimum_filter(lo_, footprint=RING)               # a single deep cell is not a pit
         lo_ = np.where(lo_ < ring - 0.08, ring, lo_)
@@ -136,17 +137,17 @@ class Terrain:
         self.felt[si, sj] = ndi.minimum_filter(w1 > 0.5, 5)
         self.tw0[si, sj] = np.where(self.felt[si, sj], c1(c1(H, K_ALONG, 1), K_ACROSS, 0), 0.0)
         self.tw45[si, sj] = np.where(self.felt[si, sj], 0.5 * (c1(H, K_BEND, 0) - c1(H, K_BEND, 1)), 0.0)
-        # edges: a height change within 15 cm that the slope does not explain
-        st = np.where(gap | tall, 0.0, step)
-        # a steep ramp is steep everywhere, a staircase every few cells
-        ramp = ndi.uniform_filter((st > 0.03).astype(np.float32), 11, mode="nearest") > 0.8
-        st = st - np.where(ramp, 0.12 * np.minimum(np.hypot(gx, gy), Caps.pitch), 0.0)
+        # edges: a height change within 15 cm that the slope does not explain. The median gradient (over 0.5 m) follows a ramp but
+        # not a step
+        py, px = [np.kron(ndi.median_filter(np.clip(q[::2, ::2], -Caps.pitch, Caps.pitch), 5, mode="nearest"), np.ones((2, 2), np.float32)) * CELL for q in np.gradient(H, CELL)]
+        seen = np.where(old, 0.0, fast.steps(h, old, px, py))
+        st = np.where(gap | tall, 0.0, fast.steps(hs, gap, px, py))
         st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
         ey, ex = np.gradient(blur(hz[a, b], 1.0), CELL)
-        ex[d > 4] = ey[d > 4] = 0.0
+        ex, ey = np.where(d > 4, 0.0, ex - px / CELL), np.where(d > 4, 0.0, ey - py / CELL)
         e = st > Caps.roll_over
         ex, ey = np.where(ndi.binary_dilation(e), ex, 0), np.where(ndi.binary_dilation(e), ey, 0)
         U = lambda a: ndi.uniform_filter(a, 9, mode="constant")  # noqa: E731
@@ -365,7 +366,7 @@ class GlobalPlanner:
         self.C, self.a = C, a
         self._follow()
         self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
-        noturn = ~on & (np.hypot(L["gx"], L["gy"]) > Caps.cross)
+        steep, down = ~on & (np.hypot(L["gx"], L["gy"]) > Caps.stall), np.arctan2(-L["gy"], -L["gx"])
         V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
         I = slice(2, n + 2)
         # rim: the far field; goal: zero
@@ -399,6 +400,7 @@ class GlobalPlanner:
         dth = np.abs(np.diff(np.r_[ANG, ANG[0] + 2 * math.pi])).astype(np.float32)[:, None, None]
         # turning on the spot between k and k+1; a turn while driving costs a little time
         C1 = np.minimum(C, np.roll(C, -1, 0))
+        noturn = steep & (np.mod(down - ANG[:, None, None] + Caps.stall_h, 2 * math.pi) < dth + 2 * Caps.stall_h)
         Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~noturn, dth / 1.8 + 0.12, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         arc = 0.35 * dth

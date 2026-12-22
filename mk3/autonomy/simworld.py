@@ -301,6 +301,7 @@ class KinSim(Sim):
     def __init__(self, world, seed=0, trace=False):
         super().__init__(world, seed, trace)
         self.v = self.om = self.a = 0.0
+        self.refused = 0
         self.ll.mode = "drive"
 
     def advance(self, v, w, T, hold=False, request=None):
@@ -315,11 +316,21 @@ class KinSim(Sim):
                 ride.k = 0
                 ride.look(self.est_state(), self.height, v if abs(v) > 0.01 else self.v)
                 v = float(np.clip(v, -ride.limit(), ride.limit()))
+            # its limits on slopes: no turn on the spot near the downhill heading, none further across a steep slope
+            p, c_, s_ = wd.to_plane(s["pos"]), math.cos(s["yaw"]), math.sin(s["yaw"])
+            q = np.array([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]])
+            x_, y_ = p[0] + q[:, 0] * c_ - q[:, 1] * s_, p[1] + q[:, 0] * s_ + q[:, 1] * c_
+            z_ = wd.to_world(np.c_[x_, y_, wd.ground(x_, y_)])[:, 2]
+            al, cr = (z_[0] - z_[1]) / 0.6, (z_[2] - z_[3]) / 0.6
+            g, w_ = math.hypot(al, cr), w
+            if g > math.tan(math.radians(10)) and abs(self.v) < 0.2 and al < 0 and abs(cr) < 0.13 * g or abs(cr) > math.tan(math.radians(15)) and -cr * al * w > 0:
+                w_ = 0.0
+                self.refused += abs(w) > 0.1
             am = 0.6 * 9.81 * wd.mu
             ad = float(np.clip((v - self.v) / 0.12, -min(5.0, am), min(5.0, am)))
             self.a += float(np.clip(ad - self.a, -60 * dt, 60 * dt))
             self.v += self.a * dt
-            self.om += float(np.clip((w - self.om) / 0.10, -14, 14)) * dt
+            self.om += float(np.clip((w_ - self.om) / 0.10, -14, 14)) * dt
             yaw = s["yaw"] + self.om * dt
             p = wd.to_plane(s["pos"]) + np.array([self.v * math.cos(yaw) * dt, self.v * math.sin(yaw) * dt, 0])
             c_, s_ = math.cos(yaw), math.sin(yaw)

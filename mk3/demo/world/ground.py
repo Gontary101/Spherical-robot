@@ -1,5 +1,4 @@
 """Everything underfoot: street, gutter, kerb, setts, slabs, steps, ramp, walls. Heights come from layout.py, the same numbers as the physics."""
-import json
 import math
 import os
 
@@ -10,7 +9,6 @@ import layout as L
 from bl import MATS, MB, Nodes, pbr, plain, ry, rx
 
 DER = os.path.join(bl.ASSETS, "derived")
-SETT = 1.15                                                 # metres the scan of the setts covers
 E3 = np.eye(3)
 
 
@@ -147,11 +145,6 @@ pbr("coping", "acg/Concrete047A_2K", 1.6, val=1.30, sat=0.45, macro=0.10, tintk=
 plain("inox", (0.60, 0.60, 0.59), 0.27, 1.0, noise=0.035, scale=9)
 
 
-def _sett_uv(x, vf, k, off, rows):
-    e = rows[(k + 1) % 12] + (1 if k == 11 else 0)
-    return np.stack(np.broadcast_arrays((x + off) / SETT, 1.0 - (rows[k] + (e - rows[k]) * vf)), -1)
-
-
 # ------------------------------------------------------------------ street
 def holes(b, X, Y, skip, mat, z=0.0, uvs=1.0):
     """Flat sheet cut along the lines X and Y, without the cells for which skip(xc, yc) is true."""
@@ -190,7 +183,6 @@ def street(coll):
     b.obj("manhole", coll)
     # gutter: two rows of setts laid lengthwise, falling to the kerb; grate of the gully in it
     b = MB(4)
-    rows = json.load(open(os.path.join(DER, "leaves.json")))["sett_rows"]
     r = np.random.default_rng(8)
     gz = lambda x: -L.GUT_D * np.clip((x - L.GUT_X) / 0.22, 0, 1)                                           # noqa: E731
     xs = np.linspace(L.GUT_X, L.X_KERB - 0.0032, 4)
@@ -208,7 +200,7 @@ def street(coll):
             for s0, s1 in zip(q[:-1], q[1:]):
                 P = np.array([(s0, y0, gz(s0)), (s1, y0, gz(s1)), (s1, y1, gz(s1)), (s0, y1, gz(s0))])
                 f0, f1 = (s0 - a) / (c - a), (s1 - a) / (c - a)
-                uv = [_sett_uv(yy, ff, k, off, rows) for yy, ff in ((y0, f0), (y0, f1), (y1, f1), (y1, f0))]
+                uv = [L.sett_uv(yy, ff, k, off) for yy, ff in ((y0, f0), (y0, f1), (y1, f1), (y1, f0))]
                 b.quad(P, "setts", uv, tn - 0.6, uvoff=False)
     b.obj("gutter", coll)
     gx0, gx1, gy0, gy1 = gx0 + 0.001, min(gx1, L.X_KERB - 0.0045), gy0 + 0.001, gy1 - 0.001
@@ -307,43 +299,15 @@ def kerbs(coll):
 
 def setts(coll):
     """Band of small setts: every row shows a random row of the scan; near the route the relief is real."""
-    J = json.load(open(os.path.join(DER, "leaves.json")))["sett_rows"]
-    S = np.load(os.path.join(DER, "setts.npy"))
-    r = np.random.default_rng(9)
-    C = L.sett_chunks()
     x0, x1 = L.X_KERB + L.KERB_W + 0.004, L.X_BAND - 0.004
-    cw = (L.X_BAND - L.X_KERB - L.KERB_W) / 2
-    tab = {(int(round((c["x"] - L.X_KERB - L.KERB_W) / cw - 0.5)), int(round((c["y"] - (L.Y_S - 12)) / 0.5 - 0.5))): c for c in C}
     b = MB(9)
-
-    def plane(X, Y):
-        z = np.zeros_like(X)
-        i, j = np.clip(((X - L.X_KERB - L.KERB_W) / cw).astype(int), 0, 1), ((Y - (L.Y_S - 12)) / 0.5).astype(int)
-        for q in {(int(a), int(c)) for a, c in zip(i.ravel(), j.ravel())}:
-            c = tab.get(q) or tab[(q[0], max(k[1] for k in tab))]
-            m = (i == q[0]) & (j == q[1])
-            z[m] = c["z"] - c["ry"] * (X[m] - c["x"]) + c["rx"] * (Y[m] - c["y"])
-        return z
-    y, k, nr = L.Y_S - 12.0, 0, len(J)
-    yend = L.Y_N + 11.5
-    while y < yend:
-        k = int(r.choice([q for q in range(12) if q != k]))
-        h = ((J[(k + 1) % 12] + (1 if k == 11 else 0)) - J[k]) * SETT
-        off, t = float(r.uniform(0, 9)), float(r.uniform(-1, 1))
+    for y, h, k, off, t in L.sett_rows():
         near = L.CORRIDOR[0] - 0.7 < y < L.CORRIDOR[1] + 0.7
         X, F = np.meshgrid(np.linspace(x0, x1, 122 if near else 7), np.linspace(0, 1, 15 if near else 2), indexing="ij")
         Y = y + F * h
-        uv = _sett_uv(X, 1 - F, k, off, J)                     # row k, top of the picture = far side
-        Z = plane(X, Y)
-        if near:
-            q = uv[..., 0] % 1.0 * 256 - 0.5, (1 - uv[..., 1]) % 1.0 * 256 - 0.5
-            i0, j0 = np.floor(q[1]).astype(int), np.floor(q[0]).astype(int)
-            fi, fj = q[1] - i0, q[0] - j0
-            g = lambda a, c: S[a % 256, c % 256]              # noqa: E731
-            rel = (1 - fi) * ((1 - fj) * g(i0, j0) + fj * g(i0, j0 + 1)) + fi * ((1 - fj) * g(i0 + 1, j0) + fj * g(i0 + 1, j0 + 1))
-            Z = Z + 0.0075 * rel
+        uv = L.sett_uv(X, 1 - F, k, off)                       # row k, top of the picture = far side
+        Z = L.sett_plane(X, Y) + (L.sett_relief(uv) if near else 0.0)
         b.sheet(np.stack([X, Y, Z], -1), "setts", uv, tint=t, uvoff=False)
-        y += h
     b.obj("setts", coll)
 
 

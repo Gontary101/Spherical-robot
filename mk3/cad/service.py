@@ -35,8 +35,9 @@ _wheel_off = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y
 JOBS = {
     "wheel off": _wheel_off,
     "battery pack out": _wheel_off + [("pack", r"pack_m5_L\d+", _pack, Y_)],
-    "front tip: change a skate wheel": [("wheel and its cap", r"tip_end_screw_F0", r"skate_(cap|core|tread|boss)_F0", None)],
-    "rear tip: change an omni-wheel": [("wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", None)],
+    "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
+    "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
+                                          ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],
     "computer drawer out": [("drawer", None, "UNIT:computer drawer", X_)],
     "user drawer out": [("drawer", None, "UNIT:user drawer", neg(X_))],
 }

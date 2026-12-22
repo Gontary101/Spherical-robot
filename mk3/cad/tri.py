@@ -2,6 +2,7 @@
 Triangulated surfaces with a known error, for every check that works on triangles (checks, sweep, sequence).
 
     V, F = tri(shape, tol)          every point of the real surface lies within tol of the triangles
+    V, F, err = surface(shape, tol) the same with the error that was measured (it aims at tol, but may be a little more): cheaper, for callers that subtract err
 
 CadQuery's own tessellate() does not promise that: its tolerance is relative to the length of each edge, so a ball of 300 mm radius asked for
 "0.05" is up to 3 mm off. Here the tolerance is absolute, and the error is then measured: OpenCASCADE evaluates the exact surface at the centre
@@ -22,13 +23,18 @@ from OCP.TopLoc import TopLoc_Location
 SAFE, WELD = 1.25, 1e-3
 
 
+def surface(shape, tol, ang=0.6):
+    V, F, dev = _mesh(shape, tol / SAFE * 0.9, ang)
+    return V, F, dev * SAFE + WELD
+
+
 def tri(shape, tol, ang=0.6):
     lin = tol / SAFE * 0.9
-    for _ in range(4):
+    for _ in range(6):
         V, F, dev = _mesh(shape, lin, ang)
         if dev * SAFE + WELD <= tol:
             return V, F
-        lin, ang = lin * 0.4, ang * 0.6
+        lin, ang = lin * max(0.25, min(0.8, 0.85 * tol / (dev * SAFE))), ang * 0.8
     raise RuntimeError(f"triangulation is {dev:.3f} mm off, wanted {tol}")
 
 

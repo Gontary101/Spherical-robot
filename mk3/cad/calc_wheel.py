@@ -181,7 +181,8 @@ def hemisphere():
         o = H.load(y, F, off, crown=y < W.Y_STEP)
         m = H.m
         v = np.array([m.stress(a) for a in (0.0, .1, .2, math.radians(18.0), math.radians(36.0))]).max(0)
-        note("printed shell, von Mises", v[m.reg == 0].max(), SY["pa12"], case)
+        if y < W.Y_STEP:                                                                                  # elsewhere wheel_fe.Dent: the ground's own contact patch
+            note("printed shell, von Mises", v[m.reg == 0].max(), SY["pa12"], case)
         note("edge ring", v[m.reg == 1].max(), SY["al"], case)
         note("rim of the disc", v[m.reg == 2].max() * RIM_K, SY["al7075"], case)
         note("white ring", v[m.reg == 4].max(), SY["pa12"], case)
@@ -224,8 +225,6 @@ def hemisphere():
             Q = rad(o["ends"][1]) * f
             note("hub tube between disc and star, shear", 2 * Q / (math.pi * (36.7 ** 2 - 34.2 ** 2)) * math.sqrt(3), SY["al7075"], d, need=1.0, part="drop 0.3 m")
             note("star on the shaft's pilot, bearing", max(Q - 12 * p5 * MU, 0) / (2 * 36.0 * W.SPIG), 1.5 * SY["al7075"], d, need=1.0, part="drop 0.3 m")
-    for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
-        row(case, part, what, val, allow, unit, need, inv)
     # torque: strap ends in the plane of the disc, seat of the crown pad
     row("LC4", "disc straps", "in-plane bending at the hub", .632 * T_PEAK * 1e3 / 10 * .7 / (W.T_DISC * W.W_ST ** 2 / 6), SY["al7075"])
     N, d, F = I.M_ROBOT * G / 2, *map(np.array, zip(*W.CROWN_F))
@@ -236,9 +235,21 @@ def hemisphere():
     # what goes first when it falls from higher: the printed shell's skin (local), then metal
     h1 = {}
     for (y, off), (P, f, v, o) in drop.items():
-        m = {"shell skin dents (local yield)": np.percentile(v[H.m.reg == 0], 99.5) / SY["pa12"], "disc straps": o["disc"]["sigma"].max() / SY["al7075"], "star straps": o["star"]["sigma"].max() / SY["al7075"], "rim": v[H.m.reg == 2].max() * RIM_K / SY["al7075"]}
+        m = {"disc straps": o["disc"]["sigma"].max() / SY["al7075"], "star straps": o["star"]["sigma"].max() / SY["al7075"], "rim": v[H.m.reg == 2].max() * RIM_K / SY["al7075"]}
         for n, u in m.items():
             h1[n] = min(h1.get(n, (9, 0)), (.3 / (u * f) ** 2, y))                                   # force goes with the root of the height
+    D = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS))
+    notch = math.sqrt(1500.0 * .05 / SY["pa12"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
+    for y in (107.5, 130.0, 142.0, 170.0, 185.0, 195.0, 205.0, 217.0, 240.0, 263.0):
+        q = D.press(y, F_FALL)
+        e, case = q["v"][D.m.reg == 0].max(), f"1500 N |y| {y:.0f}"
+        note("printed shell, elastic peak at a fillet, first yield", e, SY["pa12"], case, need=1.0)
+        note(f"printed shell, the same against {notch:.2f} x yield", e, notch * SY["pa12"], case)
+        P = np.interp(y, [k for k, off in drop if off == 0], [v[0] for (k, off), v in drop.items() if off == 0])
+        e = D.press(y, P)["v"][D.m.reg == 0].max()
+        note("printed shell, strain at a fillet (Neuber), % (20 assumed)", 100 * e * e / 1500.0 / SY["pa12"], 20.0, f"0.3 m |y| {y:.0f}", "%", 1.0, "drop 0.3 m")
+    for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
+        row(case, part, what, val, allow, unit, need, inv)
     return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}
 
 

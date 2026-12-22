@@ -52,8 +52,9 @@ def setts():
         idx = np.arange(c - 45, c + 45) % 2048
         e.append(int(idx[np.argmin(row[idx])]))
     print("sett rows", [round(x / 2048, 3) for x in e])
-    np.save(f"{OUT}/setts.npy", z.astype(np.float32))
-    return [x / 2048 for x in e]
+    e = [x / 2048 for x in e]                                       # layout.py (picture and physics) reads this file; it is kept in the repository
+    np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz"), relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e))
+    return e
 
 
 os.makedirs(OUT, exist_ok=True)

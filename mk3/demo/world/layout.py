@@ -136,7 +136,7 @@ def slabs():
 
 
 def sett_chunks():
-    """Sett band behind the kerb: half-metre patches with a common height and tilt; the relief of the stones stays below them."""
+    """Sett band behind the kerb: half-metre patches with a common height and tilt, the plane of the crowns; sett_z() adds the stones."""
     r = rng(3)
     out = []
     n = 2
@@ -147,6 +147,84 @@ def sett_chunks():
             out.append(_stone("sett", X_KERB + KERB_W + i * w, X_KERB + KERB_W + (i + 1) * w, y0, y0 + 0.5, Z1 - 0.001, r, 0.0008, 0.0010, 0.0, 1,
                               phys=CORRIDOR[0] - 0.4 <= y0 <= CORRIDOR[1] + 0.2))
     return out
+
+
+SETT_TILE, SETT_DEPTH = 1.15, 0.0075                        # metres the scan of the setts covers; depth of its relief (joints reach 1.2 x this)
+_SETT = {}
+
+
+def sett_scan():
+    """Relief of the scanned setts (0 on the stones, down to -1.2 in the joints) and the borders of its twelve rows; written by prep.py."""
+    if not _SETT:
+        with np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz")) as f:
+            _SETT.update(relief=f["relief"] / 255 * -1.2, rows=f["rows"].tolist())
+    return _SETT["relief"], _SETT["rows"]
+
+
+def sett_rows():
+    """Rows of the sett band from south to north: y of the row, its depth h, row k of the scan, offset along the row, tint."""
+    if "band" not in _SETT:
+        J, r = sett_scan()[1], np.random.default_rng(9)
+        out, y, k = [], Y_S - 12.0, 0
+        while y < Y_N + 11.5:
+            k = int(r.choice([q for q in range(12) if q != k]))
+            h = ((J[(k + 1) % 12] + (1 if k == 11 else 0)) - J[k]) * SETT_TILE
+            out.append((y, h, k, float(r.uniform(0, 9)), float(r.uniform(-1, 1))))
+            y += h
+        _SETT["band"] = out
+    return _SETT["band"]
+
+
+def sett_uv(x, vf, k, off):
+    """Place in the scan of a point x along the row, vf across it (0 = far side)."""
+    J = sett_scan()[1]
+    e = J[(k + 1) % 12] + (1 if k == 11 else 0)
+    return np.stack(np.broadcast_arrays((x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)), -1)
+
+
+def sett_plane(x, y):
+    """Plane through the crowns of the setts: half-metre patches (sett_chunks)."""
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+    if "tab" not in _SETT:
+        C = sett_chunks()
+        n = len(C) // 2
+        _SETT["tab"] = np.array([[(c["x"], c["y"], c["z"], c["rx"], c["ry"]) for c in C[i * n:(i + 1) * n]] for i in range(2)])
+    T = _SETT["tab"]
+    c = T[np.clip(((x - X_KERB - KERB_W) / ((X_BAND - X_KERB - KERB_W) / 2)).astype(int), 0, 1), np.clip(((y - (Y_S - 12)) / 0.5).astype(int), 0, T.shape[1] - 1)]
+    return c[..., 2] - c[..., 4] * (x - c[..., 0]) + c[..., 3] * (y - c[..., 1])
+
+
+def sett_relief(uv):
+    S = sett_scan()[0]
+    n = len(S)
+    q = uv[..., 0] % 1.0 * n - 0.5, (1 - uv[..., 1]) % 1.0 * n - 0.5
+    i0, j0 = np.floor(q[1]).astype(int), np.floor(q[0]).astype(int)
+    fi, fj = q[1] - i0, q[0] - j0
+    g = lambda a, c: S[a % n, c % n]                          # noqa: E731
+    return SETT_DEPTH * ((1 - fi) * ((1 - fj) * g(i0, j0) + fj * g(i0, j0 + 1)) + fi * ((1 - fj) * g(i0 + 1, j0) + fj * g(i0 + 1, j0 + 1)))
+
+
+def sett_z(x, y):
+    """Height of the setts with every stone and joint: what the wheels roll over, in the picture and in the physics. (ground() gives the
+    plane of the crowns there: what a flat sole stands on.)"""
+    x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
+    R = sett_rows()
+    y0 = np.array([q[0] for q in R])
+    i = np.clip(np.searchsorted(y0, y, "right") - 1, 0, len(R) - 1)
+    h, k, off = np.array([q[1] for q in R])[i], np.array([q[2] for q in R])[i], np.array([q[3] for q in R])[i]
+    J = np.array(sett_scan()[1])
+    e = J[(k + 1) % 12] + (k == 11)
+    vf = 1 - (y - y0[i]) / h
+    return sett_plane(x, y) + sett_relief(np.stack([(x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)], -1))
+
+
+def sett_field(d=0.007):
+    """The setts near the route as a height field: x0, x1, y0, y1, z[iy, ix]."""
+    x0, x1 = X_KERB + KERB_W + 0.004, X_BAND - 0.004
+    ys = [c["y"] for c in sett_chunks() if c["phys"]]
+    y0, y1 = min(ys) - 0.25, max(ys) + 0.25
+    X, Y = np.linspace(x0, x1, int(round((x1 - x0) / d)) + 1), np.linspace(y0, y1, int(round((y1 - y0) / d)) + 1)
+    return x0, x1, y0, y1, sett_z(X[None, :], Y[:, None])
 
 
 def kerbs():

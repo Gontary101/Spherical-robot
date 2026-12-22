@@ -1,10 +1,14 @@
 """Known-answer tests of checks.py: envelope with good and bad parts around the limits of body and bowls; interference on a ring of
-repeated parts with two misplaced copies, which must not pass for their neighbours.   python mk3/cad/test_checks.py"""
+repeated parts with two misplaced copies, which must not pass for their neighbours; the filter by triangulated surfaces on nested, slightly
+overlapping, closely fitting, thin and large round parts; the error that tri.py claims.   python mk3/cad/test_checks.py"""
 import sys
+
+import numpy as np
 
 import checks as C
 import iface as I
 from base import *
+from tri import surface, tri
 
 
 def P(n,s,body="base",kind="custom",sub="body"): return Part(n,s,body,"alu",rho="al",kind=kind,spec=dict(sub=sub))
@@ -35,4 +39,53 @@ for i, a in enumerate(W):
         if a.name[3] == b.name[3] and a.body == b.body:
             same(a, b, lambda: 0)
 print(f"20 rim-block pairs solved as {len(same.memo)} (3 expected: in place, pushed in, turned)")
-sys.exit(bad != {"bad_deep", "bad_low", "bad_wide", "bad_gap", "bad_disc"} or not ok2 or len(same.memo) != 3)
+ok3 = len(same.memo) == 3
+
+# ---- filter by surfaces: (a, b, overlap in mm3 or None); quick and full must agree with the known answer
+hollow, inner = box(0, 60, 0, 60, 0, 60).cut(box(10, 50, 10, 50, 10, 50)), box(20, 40, 20, 40, 20, 40)
+two = compound([box(-90, -80, 0, 10, 0, 10), inner])                                                         # only its second solid is nested
+ball = sphere(300, (0, 0, 0))
+cap_ = lambda h: h * h * math.pi * (3 * 300 - h) / 3                                                         # volume of a ball's cap of height h
+CASES = {
+    "part nested in solid material": (box(0, 60, 0, 60, 0, 60), inner, 8000.0),
+    "part in a closed hollow box": (hollow, inner, None),
+    "pair of blocks, one nested": (box(0, 60, 0, 60, 0, 60), two, 8000.0),
+    "0.05 mm overlap of two blocks": (box(0, 20, 0, 20, 0, 20), box(19.95, 40, 0, 20, 0, 20), 20.0),
+    "pin 9.9 in a hole 10": (box(0, 40, 0, 20, 0, 40).cut(cyl(5.0, (20, -1, 20), (20, 21, 20))), cyl(4.95, (20, 0, 20), (20, 20, 20)), None),
+    "pin 10.1 in a hole 10": (box(0, 40, 0, 20, 0, 40).cut(cyl(5.0, (20, -1, 20), (20, 21, 20))), cyl(5.05, (20, 0, 20), (20, 20, 20)), math.pi * (5.05 ** 2 - 25) * 20),
+    "two 0.2 mm sheets crossing": (box(-50, 50, -50, 50, -.1, .1), box(-.1, .1, -50, 50, -50, 50), 4.0),
+    "ball R 300, plate 0.2 mm inside it": (ball, box(299.8, 305, -40, 40, -40, 40), cap_(0.2)),
+    "ball R 300, plate 0.2 mm off": (ball, box(300.2, 305, -40, 40, -40, 40), None),
+}
+ok4 = True
+for n, (a, b, v) in CASES.items():
+    Q = [P("a", a), P("b", b)]
+    q, f = C.interference(Q, set()), C.interference(Q, set(), full=True)
+    skipped = C.Apart()(*Q, C.bb(a), C.bb(b)) if C.hit(C.bb(a), C.bb(b)) else True
+    good = q == f and (not q if v is None else len(q) == 1 and abs(q[0][2] - v) < .02 * v + .02 and not skipped)
+    ok4 &= good
+    print("PASS" if good else "FAIL", n + ":", q[0][2] if q else "no overlap", f"(expected {'none' if v is None else round(v, 2)}; {'settled by the filter' if skipped else 'solved exactly'})")
+far = (box(0, 10, 0, 10, 0, 10), box(10.5, 20, 0, 10, 0, 10).fuse(box(0, 20, 0, 10, 15, 20)))                     # boxes overlap, parts 0.5 mm apart
+ok4 &= C.Apart()(P("a", far[0]), P("b", far[1]), C.bb(far[0]), C.bb(far[1]))
+
+# ---- tri.py: true error on surfaces whose distance is known
+ok5 = True
+W3 = np.random.default_rng(1).dirichlet((1, 1, 1), 60)                                                         # 60 points of every triangle
+
+
+def worst(V, F, d):
+    """Largest distance of the triangles of the round face (corners on it, not on an end) from the real surface."""
+    T3 = V[F]
+    T3 = T3[(np.abs(d(T3)) < 1e-3).all(1) & (np.ptp(T3[..., 2], 1) > 1e-6)]
+    return d(np.einsum("kj,ijl->ikl", W3, T3)).max()
+
+
+for n, s, d in (("ball R 300", ball, lambda c: 300 - np.linalg.norm(c, axis=-1)), ("cylinder R 300", cyl(300, (0, 0, 0), (0, 0, 40)), lambda c: 300 - np.hypot(c[..., 0], c[..., 1]))):
+    v, f = s.copy().tessellate(.05, .2)
+    old = worst(np.array([q.toTuple() for q in v]), np.array(f), d)
+    V, F, err = surface(s, .05)
+    e, V2F = worst(V, F, d), tri(s, .05)
+    good = e <= err and worst(*V2F, d) <= .05
+    ok5 &= bool(good)
+    print("PASS" if good else "FAIL", f"{n}: surface() {e:.4f} mm off, claimed {err:.4f}; tri(0.05) {worst(*V2F, d):.4f}; CadQuery's tessellate(0.05) {old:.2f}")
+sys.exit(bad != {"bad_deep", "bad_low", "bad_wide", "bad_gap", "bad_disc"} or not (ok2 and ok3 and ok4 and ok5))
