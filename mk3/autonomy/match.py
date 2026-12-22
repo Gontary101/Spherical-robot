@@ -62,20 +62,20 @@ class Matcher:
         return d
 
     @staticmethod
-    def _ends(h, k, rx, ry, at=0.20):
-        """Which of the cells k are really the end of something: the map knows what is beside them, on both sides as seen from the robot. Where
-        only the view ends (behind a corner, over the rim of a platform) nothing is known there, and that end travels with the robot: matched
-        against, it would drag the position along the wall a little further with every scan."""
-        n, m = h.shape
+    def _posts(k, h, free, low, rx, ry, at=0.20):
+        """Which of the cells k, that form no line, are proven to be posts and so tell the position in every direction. A wall through the cell,
+        however it runs, has one end in the half that faces the robot: so in that half rays must have gone past all round, lower than what was
+        hit. A wall far away is hit here and there only; such lone hits belong to the pattern of the rays, travel with the robot and would drag
+        the position along the wall, a little with every scan."""
+        n, m = k.shape
         i, j = np.nonzero(k)
-        r = np.maximum(np.hypot(rx[i, j], ry[i, j]), 1e-6)
-        u, v = -ry[i, j] / r * at / CELL, rx[i, j] / r * at / CELL
-        seen = ndi.maximum_filter(np.isfinite(h), 3)
-        both = np.ones(len(i), bool)
-        for s in (-1, 1):
-            both &= seen[np.clip(np.rint(i + s * v).astype(int), 0, n - 1), np.clip(np.rint(j + s * u).astype(int), 0, m - 1)]
+        a, ok = np.arctan2(-ry[i, j], -rx[i, j]), np.ones(len(i), bool)
+        for q in np.radians((-90, -45, 0, 45, 90)):
+            y = np.clip(np.rint(i + at / CELL * np.sin(a + q)).astype(int), 0, n - 1)
+            x = np.clip(np.rint(j + at / CELL * np.cos(a + q)).astype(int), 0, m - 1)
+            ok &= (free[y, x] > 0) & (low[y, x] < h[i, j])
         out = np.zeros_like(k)
-        out[i[both], j[both]] = True
+        out[i[ok], j[ok]] = True
         return out
 
     def _match(self, emap, pts, pose, tracks, age, turn, it=6):
@@ -95,7 +95,7 @@ class Matcher:
         nx, ny, line = normals(obj, np.where(obj, rx, 0.0), np.where(obj, ry, 0.0))
         then, now = np.cos(a) * nx + np.sin(a) * ny, rx * nx + ry * ny
         obj &= np.where(line, then * now > 0, np.cos(a) * rx + np.sin(a) * ry > 0)        # a thin wall has two faces
-        obj &= line | self._ends(h, obj & ~line, rx, ry)
+        obj &= line | self._posts(obj & ~line, h, emap.t_free[si, sj], emap.low[si, sj], rx, ry)
         if obj.sum() < 15:
             return None
         ni, nj = ndi.distance_transform_edt(~obj, return_distances=False, return_indices=True)

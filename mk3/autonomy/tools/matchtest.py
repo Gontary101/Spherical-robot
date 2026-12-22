@@ -53,8 +53,8 @@ def moved(E):
     return float(d.max()), float(np.median(d))
 
 
-if "NOENDS" in os.environ:                                      # as it was: every end counts
-    match.Matcher._ends = staticmethod(lambda h, k, rx, ry: k)
+if "OLD" in os.environ or "NOENDS" in os.environ:                                         # as it was: every lone hit counts as a post
+    match.Matcher._posts = staticmethod(lambda k, *a: k)
 real, bad = match.Matcher._match, 0
 print("scenario/seed    path  | largest move of the error in 10 s, m: odometry alone, with matching | median")
 for sc in SC:

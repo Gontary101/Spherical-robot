@@ -35,7 +35,7 @@ class Ride:
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
     V_EDGE = 0.85                          # m/s over an edge of 20 mm
-    NO_BRAKE = 1.0
+    NO_BRAKE = 0.9                         # share of the braking it loses with the front tip up
     V_LEAN = 0.08                          # m/s while it leans or rocks hard
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
@@ -49,7 +49,7 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.lean, self.az, self.vz1 = self.lean_out, 0.0, 0.0
+        self.lean, self.az, self.vz1, self.lost = self.lean_out, 0.0, 0.0, 0.0
         self.side_slope, self.lim, self.out, self.wall = 0.0, 9.0, False, False
 
     def look(self, s, height, v):
@@ -84,9 +84,14 @@ class Ride:
         jump = np.abs(np.diff(h[:4], axis=1))
         jump = (jump - (np.roll(jump, 2, 1) + np.roll(jump, -2, 1)) / 2).max(0)[1:-1]           # (more than the slope around it)
         v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump - 0.0015, 1e-4)))
-        # before an edge up the front tip is in the air, and without it the robot can hardly brake: that stretch does not count
-        rise = np.diff(h[:4], axis=1).max(0)[1:-1] > 0.008
-        dist = np.where(rise, dist - np.clip(dist - 0.2, 0.0, self.NO_BRAKE * (0.3 + 0.25 * abs(s["v"]))), dist)
+        # before an edge up the front tip is in the air, and without it the robot can hardly brake: such stretches do not count
+        rise = self.XS[1:-2][np.diff(h[:4], axis=1).max(0)[1:-1] > 0.008]
+        x = self.XS[1:-2, None]
+        free = 1.0 - self.NO_BRAKE * ((x > rise - 0.64 - 0.14 * abs(s["v"])) & (x < rise - 0.2)).any(1)
+        lost = np.cumsum((1.0 - free) * (self.XS[1:-2] > 0)) * 0.04
+        dist = np.maximum(dist - lost - self.lost * far, 0.0)
+        if not far:
+            self.lost = float(lost[-1])
         # not onto a side slope on which it could hardly stand (out of one it may always go)
         wall = (np.abs(phi[1:-2]) > self.ACROSS * tips[1:-2]) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
         # nor where a tyre already hangs over an edge beside it: it slips off sideways

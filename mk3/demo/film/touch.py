@@ -1,7 +1,7 @@
 """
 Contact between the meshes that are rendered: penetration depth, and the flattening of rubber that carries load.
 
-The simulation compresses a tyre by its load (sim/model.py: 3 to 4 mm at rest, up to 11 mm on an edge); the wheel then stands that much lower
+The simulation compresses a tyre by its load (sim/model.py, tyre law 2: 2.3 mm at rest on flat ground, 3.3 mm on an edge, up to 6 mm); the wheel then stands that much lower
 and the undeformed CAD tread would reach into the ground. Rubber() bends the pads in every frame as the finite elements say (Pad) and lays
 what is left onto the visible surface, so that the picture shows the contact of the recording. verify.py measures the very same meshes.
 """
@@ -133,25 +133,34 @@ def _spec(name, default=None):
 
 
 class Pad:
-    """How the crown pad gives way (out/pad_on_edge.json, finite elements): the movement of the tread around an edge that has moved in by d.
-    Every place where the visible world lies inside the free outline of the wheel is such an edge; the pad takes the envelope of all of
-    them. On flat ground that is the flat contact patch, on a kerb or a nosing the fold over it."""
+    """How a pad gives way (out/pad_on_edge.json, finite elements): the movement of its surface round an edge that has moved in by d, or round the
+    middle of its contact with flat ground. Every place where the visible world lies inside the free outline of the wheel is a contact; whether
+    it is an edge or flat shows in how the depth changes to both sides of it. The pad takes the envelope of all of them."""
     SEAT, FREE = _spec("SEAT", .275), _spec("R_FREE")              # m: the pad is fixed at the seat, its tread is at the free radius
-    STEP, REACH = math.radians(.5), math.radians(80)
+    STEP, REACH, OPEN = math.radians(.5), math.radians(80), .03   # the world is followed this far outside the outline
+    a = np.arange(-round(REACH / STEP), round(REACH / STEP) + 1) * STEP
 
-    def __init__(self, path):
-        S = json.load(open(path))["shapes"]; D = sorted(S, key=float); half = max(np.abs(np.array(S[d]["tread"])[:, 0]).max() for d in D); n = int(math.radians(half) / self.STEP + .5); a = np.arange(-n, n + 1) * self.STEP; T = [np.zeros((len(a), 2))]
+    def __init__(self, J): self.edge, self.flat = self.table(J["shapes"]), self.table(J["flat"]); self.last = float(self.edge[0][-1])
+
+    def table(self, S):
+        """-> depths (m), movement along and inwards at every STEP (m), give of what lies under the rubber (m)"""
+        D = sorted(S, key=float); half = max(np.abs(np.array(S[d]["tread"])[:, 0]).max() for d in D); n = int(math.radians(half + 5) / self.STEP + .5); x = np.degrees(np.arange(-n, n + 1) * self.STEP); T = [np.zeros((len(x), 2))]
         for d in D:
-            q = np.array(S[d]["tread"]); x = np.degrees(a); f = np.stack([np.interp(x, q[:, 0], q[:, i], left=0, right=0) for i in (1, 2)], 1)
-            f = np.stack([f[:, 0] - f[::-1, 0], f[:, 1] + f[::-1, 1]], 1) / 2; T.append(f * np.clip((half - np.abs(x)) / 3, 0, 1)[:, None] / 1000)      # the mean of both sides, fading out where the calculation ends
-        self.d = np.r_[0, [float(d) / 1000 for d in D]]; self.T = np.array(T); self.a = np.arange(-round(self.REACH / self.STEP), round(self.REACH / self.STEP) + 1) * self.STEP
+            q = np.array(S[d]["tread"]); f = np.stack([np.interp(x, q[:, 0], q[:, i]) for i in (1, 2)], 1); f = np.stack([f[:, 0] - f[::-1, 0], f[:, 1] + f[::-1, 1]], 1) / 2; T.append(f * np.clip((half + 5 - np.abs(x)) / 5, 0, 1)[:, None] / 1000)      # the mean of both sides, fading out within 5 deg beyond the end of the calculation
+        return np.r_[0, [float(d) / 1000 for d in D]], np.array(T), np.r_[0, [S[d]["under"] / 1000 for d in D]]
+
+    def under(self, depth): return np.interp(depth, self.edge[0], self.edge[2])
 
     def shape(self, need):
-        """need: how deep the world reaches into the free outline at the angles self.a (m) -> movement of the tread there: along, inwards."""
-        n, m = len(self.a), self.T.shape[1] // 2; out = np.zeros((n, 2)); w = np.zeros(n) + 1e-12
+        """need: how deep the world reaches into the free outline at the angles self.a (m, negative: not at all) -> movement of the surface there: along, inwards."""
+        n = len(self.a); out = np.zeros((n, 2)); w = np.zeros(n) + 1e-12; j = 8
         for i in np.flatnonzero(need > 1e-5):
-            j = int(np.clip(np.searchsorted(self.d, need[i]) - 1, 0, len(self.d) - 2)); u = (need[i] - self.d[j]) / (self.d[j + 1] - self.d[j]); f = self.T[j] + u * (self.T[j + 1] - self.T[j])
-            f = f * need[i] / max(f[m, 1], 1e-9); k = np.arange(-m, m + 1) + i; ok = (k >= 0) & (k < n); k, f = k[ok], f[ok]; g = np.maximum(f[:, 1], 0) ** 8 * 1e18
+            bend = 2 * need[i] - need[max(i - j, 0)] - need[min(i + j, n - 1)]; flat = 2 * self.FREE * (1 / math.cos(j * self.STEP) - 1) * (1 + 2 * math.tan(self.a[i]) ** 2); phi = float(np.clip(1 - (bend - flat - .0005) / .004, 0, 1)); f = 0      # a plane under a circle bends away by `flat`; an edge falls off far more
+            for (D, T, _), part in ((self.edge, 1 - phi), (self.flat, phi)):
+                if part <= 0: continue
+                m = T.shape[1] // 2; q = int(np.clip(np.searchsorted(D, need[i]) - 1, 0, len(D) - 2)); g = T[q] + (need[i] - D[q]) / (D[q + 1] - D[q]) * (T[q + 1] - T[q]); g = g * need[i] / max(g[m, 1], 1e-9)
+                h = np.zeros((97, 2)); c = len(h) // 2; h[c - m:c + m + 1] = g; f = f + part * h
+            k = np.arange(-c, c + 1) + i; ok = (k >= 0) & (k < n); k, f = k[ok], f[ok]; g = np.maximum(f[:, 1], 0) ** 8 * 1e18
             out[k, 0] += g * f[:, 0]; w[k] += g; out[k, 1] = np.maximum(out[k, 1], f[:, 1])
         out[:, 0] /= w; return out
 
@@ -159,16 +168,16 @@ class Pad:
 class Rubber:
     """What gives way on the robot, in every frame: first the pads of the wheels as they bend in reality, then whatever still lies below a
     visible surface is laid onto it (blocks of the tread between two stones, the balls of the arms).
-    Beside the crown (|y| > 104 mm) the side pads are only 4.4 mm thick on the printed skin of the shoulder. An edge that has moved in by more
-    than SOFT there bends that skin; nobody has calculated this, so `skin` reports how much it is."""
+    Beside the crown (|y| > 104 mm) stands the closed rib of the side pads on the printed shell; it has its own shapes, and the shell under it gives a
+    little too (`skin`). `beyond`: how much further something reaches in than has been calculated."""
     SKIN = 5e-5                                                   # m, the flattened rubber stays this far above the surface
     SPAN, STEP = .006, .0015                                      # m, it bridges joints this wide if the stones differ by no more than this in height
     ROWS = np.array([.0725, .082, .0925, .1035, .107, .112, .118, .126])      # m, |y| where the world is measured: across the crown, then the shoulder
-    FINE, SHOULDER, THICK, SOFT = .005, .104, .0044, .0026        # m, longest side of a triangle that bends; where the crown ends; side pad and what it gives
+    FINE, SHOULDER, SKIN_R = .005, .104, _spec("R_SPHERE") - .0045  # m, longest side of a triangle that bends; where the crown ends; radius of the printed shell under the side pads (cad/wheel.py, RS)
 
     def __init__(self, act, env, ground=None):
         import layout
-        self.act, self.ground, self.env, self.P, self.flat, self.pad, self.wheel = act, ground or layout.ground, env, {}, set(), Pad(PAD), {}
+        self.act, self.ground, self.env, self.P, self.flat, self.pad, self.wheel = act, ground or layout.ground, env, {}, set(), None, {}; J = json.load(open(PAD)); self.pad, self.rib = Pad(J), Pad(J["rib"])
         free = np.zeros(len(self.ROWS))
         for n, o in act.parts.items():
             d = act.meta[n]; b = d["body"]; wheel = b.startswith("wheel") and d["look"] in RUBBER + ("nylon",)
@@ -184,23 +193,23 @@ class Rubber:
     def bend(self, b, near):
         """Function: points of a wheel (world) -> bent over what it stands on; and the largest movement of the crown's tread and of the shoulder's skin."""
         M = np.array(self.act.bodies[b].evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world); c, y = M[:3, 3], M[:3, 1] / np.linalg.norm(M[:3, 1])
-        dn = np.array([0, 0, -1.0]); dn -= y * (dn @ y); dn /= np.linalg.norm(dn); fw = np.cross(dn, y); side = -1.0 if "R" in b[5:] else 1.0; F = []
+        dn = np.array([0, 0, -1.0]); dn -= y * (dn @ y); dn /= np.linalg.norm(dn); fw = np.cross(dn, y); side = -1.0 if "R" in b[5:] else 1.0; F, beyond = [], 0.0
         for row, free in zip(self.ROWS, self.free):
-            need = np.zeros(len(self.pad.a)); p = Vector(c + y * row * side)
-            for i, w in enumerate(self.pad.a):
-                need[i] = free - min((h[3] for h in (e.tree.ray_cast(p, Vector(dn * math.cos(w) + fw * math.sin(w)), free) for e in near) if h[0] is not None), default=free)
-            F.append(self.pad.shape(np.minimum(need, 1.25 * self.pad.d[-1])))
-        F = np.array(F); crown = float(F[self.ROWS < self.SHOULDER, :, 1].max()); skin = max(0.0, float(F[self.ROWS > self.SHOULDER, :, 1].max()) - self.SOFT)
+            need = np.zeros(len(Pad.a)); p = Vector(c + y * row * side); pad = self.pad if row < self.SHOULDER else self.rib; far = free + Pad.OPEN
+            for i, w in enumerate(Pad.a):
+                need[i] = free - min((h[3] for h in (e.tree.ray_cast(p, Vector(dn * math.cos(w) + fw * math.sin(w)), far) for e in near) if h[0] is not None), default=far)
+            beyond = max(beyond, need.max() - pad.last); F.append(pad.shape(np.minimum(need, 1.25 * pad.last)))
+        F = np.array(F); crown = float(F[self.ROWS < self.SHOULDER, :, 1].max()); skin = float(self.rib.under(F[self.ROWS > self.SHOULDER, :, 1].max()))
 
         def f(v):
-            q = v - c; s = np.abs(q @ y); X, Z = q @ fw, q @ dn; r, a = np.hypot(X, Z), np.arctan2(X, Z); out = v.copy(); m = (np.abs(a) < self.pad.REACH) & (s > .06) & (s < .145) & (r > Pad.SEAT) & ((q @ y) * side > 0)
-            if not m.any() or max(crown, skin) < 1e-5: return out
-            s, r, a, X, Z = s[m], r[m], a[m], X[m], Z[m]; i = np.clip((a + self.pad.REACH) / Pad.STEP, 0, len(self.pad.a) - 1.001); i0 = i.astype(int); u = (i - i0)[:, None]; j = np.interp(s, self.ROWS, np.arange(len(self.ROWS))); j0 = np.minimum(j.astype(int), len(self.ROWS) - 2); w = (j - j0)[:, None]
+            q = v - c; s = np.abs(q @ y); X, Z = q @ fw, q @ dn; r, a = np.hypot(X, Z), np.arctan2(X, Z); out = v.copy(); m = (np.abs(a) < Pad.REACH) & (s > .06) & (s < .145) & (r > Pad.SEAT) & ((q @ y) * side > 0)
+            if not m.any() or F[..., 1].max() < 1e-5: return out
+            s, r, a, X, Z = s[m], r[m], a[m], X[m], Z[m]; i = np.clip((a + Pad.REACH) / Pad.STEP, 0, len(Pad.a) - 1.001); i0 = i.astype(int); u = (i - i0)[:, None]; j = np.interp(s, self.ROWS, np.arange(len(self.ROWS))); j0 = np.minimum(j.astype(int), len(self.ROWS) - 2); w = (j - j0)[:, None]
             g = (F[j0, i0] * (1 - u) + F[j0, i0 + 1] * u) * (1 - w) + (F[j0 + 1, i0] * (1 - u) + F[j0 + 1, i0 + 1] * u) * w; g *= np.clip((.145 - s) / .02, 0, 1)[:, None]
-            up = np.clip((r - Pad.SEAT) / (Pad.FREE - Pad.SEAT), 0, 1); k = np.interp(s, self.ROWS, self.free) - self.THICK                     # crown: from the seat up; shoulder: the skin (radius k) moves by what the pad does not take
-            t = np.clip((r - k) / self.THICK, 0, 1); top_ = np.maximum(g[:, 1], 1e-9); low = np.maximum(g[:, 1] - self.SOFT, 0) / top_; sh = np.where(r > k, low + (1 - low) * t, low * np.clip((r - k + .008) / .006, 0, 1)); g *= np.where(s < self.SHOULDER, up, sh)[:, None]
+            up = np.clip((r - Pad.SEAT) / (Pad.FREE - Pad.SEAT), 0, 1); k = np.sqrt(np.maximum(self.SKIN_R ** 2 - s ** 2, 0)); thick = np.maximum(np.interp(s, self.ROWS, self.free) - k, .002)      # crown: from the seat up; shoulder: the shell (radius k) moves by its own share, the rib takes the rest
+            t = np.clip((r - k) / thick, 0, 1); low = self.rib.under(g[:, 1]) / np.maximum(g[:, 1], 1e-9); sh = np.where(r > k, low + (1 - low) * t, low * np.clip((r - k + .008) / .006, 0, 1)); g *= np.where(s < self.SHOULDER, up, sh)[:, None]
             er = (X[:, None] * fw + Z[:, None] * dn) / r[:, None]; out[m] += g[:, :1] * np.cross(er, y) - g[:, 1:] * er; return out
-        return f, crown, skin
+        return f, crown, skin, float(beyond)
 
     def lay(self, p, near):
         """A point that is still below a visible surface -> on it, by the shortest way that leads into the open."""
@@ -216,13 +225,13 @@ class Rubber:
 
     def press(self):
         """For the present frame. Returns the largest compression (m)."""
-        dg = bpy.context.evaluated_depsgraph_get(); self.crown = self.laid = self.skin = 0.0; bend = {}
+        dg = bpy.context.evaluated_depsgraph_get(); self.crown = self.laid = self.skin = self.beyond = 0.0; bend = {}
         for o, rest in self.P.items():
             M = np.array(o.evaluated_get(dg).matrix_world); R, t = M[:3, :3], M[:3, 3]; v = rest @ R.T + t; lo, hi = v.min(0), v.max(0); new = None; near = [e for e in self.env if (e.lo < hi).all() and (lo < e.hi).all()]
             if near and o in self.wheel:
                 b = self.wheel[o]
                 if b not in bend:
-                    c = np.array(self.act.bodies[b].evaluated_get(dg).matrix_world)[:3, 3]; bend[b] = self.bend(b, [e for e in self.env if (e.lo < c + .32).all() and (c - .32 < e.hi).all()]); self.crown, self.skin = max(self.crown, bend[b][1]), max(self.skin, bend[b][2])
+                    c = np.array(self.act.bodies[b].evaluated_get(dg).matrix_world)[:3, 3]; bend[b] = self.bend(b, [e for e in self.env if (e.lo < c + .32).all() and (c - .32 < e.hi).all()]); self.crown, self.skin, self.beyond = max(self.crown, bend[b][1]), max(self.skin, bend[b][2]), max(self.beyond, bend[b][3])
                 w = bend[b][0](v)
                 if np.abs(w - v).max() > 1e-6: v, new = w, w.copy()
             if near and (o not in self.wheel or self.act.meta[o.name]["look"] in RUBBER):

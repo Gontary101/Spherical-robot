@@ -331,7 +331,8 @@ def hemisphere():
         note("printed shell, tension across the wall's widest span", q["z"], SY["pa11"], f"{DROP} m |y| {y:.0f}", need=1.0)
         note("printed shell, strain at the worst fillet (Neuber)", 100 * e * e / W.E_SH / SY["pa11"], BREAK, f"{DROP} m |y| {y:.0f}", "%", 1.0)
         dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa11']:.0f} %, {q['z']:.0f} MPa")
-    say.append(f"gap between shell and the bowl's equipment at the lowest point of a {DROP} m drop (no demand, linear): " + ", ".join(f"{k.split(' m ')[1]}: {v:.1f} mm" for k, v in inner.items()))
+    say.append(f"gap to the bowl's line POD_R1 at the lowest point of a {DROP} m drop: " + ", ".join(f"{k.split(' m ')[1]}: {v:.1f} mm" for k, v in inner.items())
+               + ". The demand is in calc_room.py: at least 1.0 mm between every solid that stands still and the wheel, at any pitch, side plate and rubber strip apart")
     low = wheel_fe.Hemisphere(W, E=W.E_LOW)
     for off in (0.0, 18.0):
         low.load(90.0, (-F_FALL, 0.0), off, crown=True)

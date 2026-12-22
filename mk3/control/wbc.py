@@ -417,7 +417,7 @@ class WBC:
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load) if not r.coast else 3.0
         f0 = np.array([0.0, 0.0, min(n0 + (0.8 * abs(self.ft * math.sin(s["roll"])) if n0 > 4.0 else 0.0), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
-        if r.damp > 0 and lift[0] is None and lift[1] is None:
+        if r.damp > 0 and lift[0] is None and lift[1] is None and self.touch[0] and self.touch[1]:      # (one alone would pitch the body)
             f0[2] = f0[4] = r.damp
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
         if r.climbing:                                        # the tyres stay pressed on their edge

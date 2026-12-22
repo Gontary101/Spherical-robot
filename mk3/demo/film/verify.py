@@ -91,7 +91,7 @@ def check(F, s, every, log):
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
         full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
-            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad folded", tyre[-1], float(act.rubber.pad.d[-1]), None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
+            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
                 for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
                 for o in C[: i - len(R)] if i >= len(R) else C:
@@ -123,8 +123,8 @@ def check(F, s, every, log):
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
         print(f"  {s['id']} {k}: {len(bad)} violations so far", flush=True)
-    if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 3 to 4 mm at rest)")
-    if skin and max(skin) > 1e-4: print(f"  NOT PROVEN: beside the crown an edge bends the printed skin of the shoulder by up to {1e3 * max(skin):.1f} mm (frame {int(np.argmax(skin))}); neither the simulation nor the calculation of the pad knows this contact")
+    if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
+    if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
     log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
 
 
