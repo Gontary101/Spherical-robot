@@ -49,7 +49,7 @@ class Seeing(stack.Autonomy):
         if self.on:
             P = p["lidar"] @ p["R"].T + p["pos"]
             h = P[:, 2] - (p["pos"][2] - .3145)              # (height over the ground under the robot)
-            self.obj, self.cloud = p.get("objects", ()), P[(h > .3) & (h < 1.6)]
+            self.obj, self.cloud = p.get("objects", ()), np.c_[P[:, :2], h][(h > .3) & (h < 1.6)]
         return super().step(p)
 
     people = property(lambda s: s._people, lambda s, v: setattr(s, "_people", v))
@@ -151,7 +151,7 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
 
     def missions(f):
         d = load(f)
-        for m in d.get("missions", ()):
+        for m in d.get("missions", ()) if isinstance(d, dict) else ():
             if start and m["id"] == mid:
                 m["start"] = start
         return d

@@ -24,7 +24,7 @@ import layout as L  # noqa: E402
 import quarter as Q  # noqa: E402
 
 THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # materials light goes through
-SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece")
+SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece|lantern|cast_iron")
 
 
 GREEN = re.compile(r"fly_|weed|plant|tubplant|tree|park_tree|fallen|lit_|leaf|leaves|ivy|grass|shoot")
@@ -69,7 +69,9 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
         if o.hide_render or GREEN.match(o.name) or max(o.dimensions) < 0.25:
             o.hide_viewport = True                           # plants and small things: what is behind them is looked at too
     layers = {c.name: c for c in bpy.context.view_layer.layer_collection.children}
-    V = [json.loads(q) for q in subprocess.run(["python3", os.path.abspath(__file__), "places", *more], capture_output=True, text=True, check=True).stdout.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
+    f = os.environ.get("PLACES")                             # a list made elsewhere: python3 check_holes.py places > file
+    T = open(f).read() if f else subprocess.run(["python3", os.path.abspath(__file__), "places", *more], capture_output=True, text=True, check=True).stdout
+    V = [json.loads(q) for q in T.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
     V, fine = [(n, np.array(p)) for n, p in V], sum(not n.startswith("way") for n, _ in V)
     print(f"{len(V)} places, scene ready after {time.time() - t0:.0f} s", flush=True)
 

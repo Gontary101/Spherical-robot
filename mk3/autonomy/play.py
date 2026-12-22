@@ -10,6 +10,7 @@ people, traffic, events. Steps with "stairs": false close every edge above 60 mm
 Touches: every contact with a person or a thing counts once per second and thing, whoever is to blame ("by" says who moved).
 """
 import argparse
+import gzip
 import json
 import math
 import os
@@ -460,14 +461,14 @@ class Play:
         """The whole state in a file: physics, controller, map, plan, people, random numbers. Play.load(path).run() goes on from there."""
         import cloudpickle
         tick, self.sim.tick = self.sim.tick, None                    # (the recorder stays behind)
-        with open(path, "wb") as f:
+        with gzip.open(path, "wb", 1) as f:
             cloudpickle.dump((self, Track.n_id), f)
         self.sim.tick = tick
 
     @staticmethod
     def load(path):
         import cloudpickle
-        with open(path, "rb") as f:
+        with gzip.open(path, "rb") as f:
             P, Track.n_id = cloudpickle.load(f)
         return P
 

@@ -22,18 +22,15 @@ KP, KD, TB = 20.0, 4.0, 20.0               # each wheel, N m per rad and rad/s o
 FOLD = 6.0                                 # rad/s, arms in
 
 
-ARMS = 0.4                                 # share of the steering for balance left then
 V_STEER, KW, LEAD_T, W_ST = 0.8, 10.0, 0.12, 3.0       # m/s from which steering keeps it upright; N m per rad/s; s; rad/s
 
 
-def steer(s, dlean, grad, arms=False):
-    """Turn rate (rad/s) of a robot that rolls down a slope: into the fall line, and at speed into the side it leans to, as on a bicycle.
-    arms: they are out and take the wobbling out by themselves."""
+def steer(s, dlean, grad):
+    """Turn rate (rad/s) of a robot that rolls down a slope: into the fall line, and at speed into the side it leans to, as on a bicycle."""
     e = math.atan(math.tan(math.atan2(grad[1], grad[0]) - s["yaw"]))
     if abs(s["v"]) < V_STEER:
         return W.clamp(4.0 * e, -3.0, 3.0)
-    x, most = (ARMS, 2.0) if arms else (1.0, 0.5)
-    return W.clamp(x * W.G * (s["lean"] + LEAD_T * dlean) / s["v"], -W_ST, W_ST) + W.clamp(3.0 * x * e, -most, most) * (2.0 if arms else 1.0)
+    return W.clamp(W.G * (s["lean"] + LEAD_T * dlean) / s["v"], -W_ST, W_ST) + W.clamp(3.0 * e, -0.5, 0.5)
 
 
 class GetUp:

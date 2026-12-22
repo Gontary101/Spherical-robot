@@ -19,11 +19,10 @@ import numpy as np
 
 from assemble import MODULES, build
 from base import *
-from sequence import ARMS, AX, HALVES, World, posed, unlatch
+from sequence import ARMS, AX, HALVES, WINDOW, World, posed, unlatch, way_out
 from stamp import commit
 
 KEY = 180.0
-SHORT = re.compile(r"ring_screw_\w+").fullmatch      # on the bench, through the windows of the ring, with a hex key whose short leg is cut to 18 mm
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 neg = lambda d: tuple(-x for x in d)
 
@@ -98,18 +97,12 @@ def job(W, steps, U, start=None):
     left |= {q for q in W.P if start is not None and W.own.get(q) and set(W.J[W.own[q]].info["members"]) <= left}
     for piece, screws, parts, d, *undo in steps:
         for j in sorted(match(screws, [j for j in W.J if j in left], U)):
-            W.J[j].tool_len = max(W.J[j].tool_len, KEY) if not SHORT(j) else W.J[j].tool_len
+            W.J[j].tool_len = max(W.J[j].tool_len, KEY) if not WINDOW(j) else W.J[j].tool_len           # WINDOW: on the bench, with a hex key whose short leg is cut to 18 mm
             ok, o = W.tool(j, left)
             if not ok:
                 bad.append(f"{piece}: no straight key to {j}: {o}")
-            last, ax = W.J[j].info["members"][-1], -np.array(unit(W.J[j].n).toTuple())
             own = [q for q in (j, j + "_washer") if q in left]
-            own_ = {frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")}
-            ok, o = W.free(own, left, ax, own_)
-            if not ok and SHORT(j):                                      # out of its threads, then sideways through the window of the ring
-                far, r = W.J[j].L + .5, np.array([W.J[j].seat[0], 0.0, W.J[j].seat[2]])
-                ok, o = W.free(own, left, ax, own_, far=far)
-                ok, o = W.free(own, left, r / np.linalg.norm(r), own_, off=ax * far) if ok else (ok, o)
+            ok, o = way_out(W, j, left)
             if not ok:
                 bad.append(f"{piece}: {j} cannot leave: {o}")
             left -= {*own, j + "_nut", j + "_nwasher"}

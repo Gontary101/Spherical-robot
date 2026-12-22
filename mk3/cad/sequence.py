@@ -259,14 +259,28 @@ def posed(parts, joints, q):
     return A.pose(parts, *q), J
 
 
+WINDOW = re.compile(r"ring_screw_\w+").fullmatch      # in the windows of the ring between the drives
+
+
+def way_out(W, j, left):
+    """Screw j with its washer along its own axis, in a WINDOW only out of its threads and then sideways -> (ok, what is in the way)"""
+    n, last = -np.array(unit(W.J[j].n).toTuple()), W.J[j].info["members"][-1]          # it unscrews from its own thread, and only from that
+    own, skip = [q for q in (j, j + "_washer") if q in left], frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut"))
+    ok, o = W.free(own, left, n, skip)
+    if not ok and WINDOW(j):
+        far, r = W.J[j].L + .5, np.array([W.J[j].seat[0], 0.0, W.J[j].seat[2]])
+        ok, o = W.free(own, left, n, skip, far=far)
+        if ok:
+            ok, o = W.free(own, left, r / np.linalg.norm(r), skip, off=n * far)
+    return ok, o
+
+
 def unscrew(W, j, left):
     """-> (can screw j leave now, what is in the way, why)"""
     ok, o = W.tool(j, left)
     if not ok:
         return False, o, "no tool access"
-    n = -np.array(unit(W.J[j].n).toTuple())
-    last = W.J[j].info["members"][-1]                             # it unscrews from its own thread, and only from that
-    ok, o = W.free([q for q in (j, j + "_washer") if q in left], left, n, frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut")))
+    ok, o = way_out(W, j, left)
     return ok, o, "cannot slide out"
 
 

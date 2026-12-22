@@ -22,6 +22,7 @@ SIZE = dict(person=(0.5, 0.5, 1.7), ball=(BALL,) * 3, dog=(0.8, 0.3, 0.6), suitc
 # sitting, a cow among the animals, a van among the cars. Upper limits always hold; the lower ones not where the box is cut by the edge of the picture.
 FIT = dict(person=(.12, 1.3, .5, 2.2, .6), ball=(.10, .34, .10, .45, .15), bicycle=(.25, 2.3, .65, 1.6, .35), car=(.8, 7.0, .8, 3.8, .6), dog=(.12, 2.4, .12, 1.9, .3),
            suitcase=(.12, 1.1, .15, 1.15, .35), chair=(.25, 2.4, .45, 1.45, .35), bench=(.4, 3.5, .35, 1.3, .5), umbrella=(.5, 6, .5, 4, 9), plant=(.1, 5, .1, 9, 9))
+BEHIND = 4.0                                                # m: somebody that near behind a post of the map would show as points that are not in the map
 FAR_DEPTH = 4.0                                             # m, beyond this the depth picture is not used
 SD_DEPTH, SD_LIDAR = 0.007, 0.02                            # noise: 7 mm x distance squared (simworld.Glass), 2 cm
 
@@ -162,6 +163,7 @@ def position(cls, box, depth, lidar, pitch=0.0, ground=None, m="built", k=2, kno
         r = np.hypot(P[:, 0] - o[0], P[:, 1] - o[1])
         i = np.argsort(r)
         P, S, src, r = P[i], S[i], src[i], r[i]
+        P0, r0, src0 = P, r, src
         if known is not None and len(r) >= 5:
             q = src == 1 if (src == 1).sum() >= 5 else np.ones(len(r), bool)
             j = np.flatnonzero(q)[:: max(1, int(q.sum() / 60))]
@@ -200,6 +202,11 @@ def position(cls, box, depth, lidar, pitch=0.0, ground=None, m="built", k=2, kno
         near, sd, how = float(np.percentile(r[q], 10)), math.sqrt(1 / (w_l + w_d)) + .03, "lidar+depth" if n_l and n_d else "lidar" if n_l else "depth"
         t = Q[:, :2] - o[:2]
         lat = math.atan2(aim[1], aim[0]) if cls in ("ball", "person", "dog", "suitcase") else float(np.median(np.arctan2(t[:, 1], t[:, 0])))
+        if known is not None and not mapped and cls == "person":        # the thing itself is a post of the map, and what else the box holds is far behind it (or mapped too)
+            tol = lambda r, src: .10 + .01 * r + np.where(src == 0, 1.5 * SD_DEPTH * r ** 2, 0)            # noqa: E731
+            i, j = np.flatnonzero(q)[:: max(1, int(q.sum() / 30))], np.flatnonzero(r0 < rm + BEHIND)
+            j = j[:: max(1, int(len(j) / 60))]
+            mapped = known(P[i], tol(r[i], src[i])).mean() > .9 and known(P0[j], tol(r0[j], src0[j])).mean() > .9
         fit = bool(best[3]) and not mapped
     elif pr:
         rm, near, sd, how, fit = pr[0], pr[0], pr[1], "picture", None

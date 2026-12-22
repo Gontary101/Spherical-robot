@@ -5,7 +5,7 @@ What a name changes for the robot. It adds caution or meaning and nothing else.
     seen.step(t, xy, yaw, objects, tracks, cloud)     once per tick
         objects  p["objects"] (memory.Memory.objects), empty when nothing is recognised
         tracks   Tracker.people(all=True): (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen)
-        cloud    LiDAR points 0.3 to 1.6 m over the ground in the odometry frame, (n, 2 or more)
+        cloud    LiDAR points 0.3 to 1.6 m over the ground, (n, 3): x, y in the odometry frame, height over the ground
 
     seen.movers    rows like `tracks` for people, dogs and bicycles that stand and that the tracker does not hold: known before they walk
     seen.v_max     speed limit now (m/s); inf when no name asks for one
@@ -45,6 +45,7 @@ RADIUS = dict(person=.25, dog=.35, bicycle=.5, ball=.11, car=.0, suitcase=.3, ch
 ROBOT = .315
 REACH = 6.0                                                 # m: farther off the error of the place can be metres (README)
 TALK = (.5, 2.0)                                            # m between two who stand together
+POST = 1.0                                                  # m: a gap is closed only between two who are higher than that, measured by the LiDAR (at night the network takes bollards for people)
 HOLD = 10.0                                                 # s that LiDAR points alone keep the name of somebody who stands where no camera looks
 KEEP, TWICE = 2.0, 3.0                                      # s a closed gap lasts after it was last seen; s an unconfirmed name lasts
 GONE = 1.0                                                  # s without any LiDAR point where somebody stood
@@ -72,7 +73,7 @@ class Seen:
             now.add(i)
             k = self.K.get(i)
             if k is None:
-                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, track=None, sure=False)
+                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, track=None, sure=False, high=0.0)
             if o["t"] > k["t"]:                              # a new picture has shown it
                 if k["track"] is None:                       # (the tracker knows better where somebody is who walks)
                     k["xy"] = new
@@ -105,9 +106,12 @@ class Seen:
                 self.K[i].update(track=free[j][0], left=False)
                 used.add(j)
         C = None if cloud is None or not len(cloud) else np.asarray(cloud)[:, :2]
+        H = np.asarray(cloud)[:, 2] if C is not None else None
         for k in self.K.values():
             if k["cls"] not in WALKS:
                 continue
+            if C is not None:
+                k["high"] = max(k["high"], float(H[np.hypot(*(C - k["xy"]).T) < .3].max(initial=0.0)))
             if k["track"] is not None:
                 r = T[k["track"]]
                 k["xy"], k["v"], k["seen"] = np.array(r[1:3]), np.array(r[3:5]), t - r[8]
@@ -140,7 +144,7 @@ class Seen:
 
     # ------------------------------------------------------------------ what follows from it
     def _between(self, t):
-        S = [k for k in self.K.values() if k["cls"] == "person" and k["sure"] and k["measured"] and np.hypot(*k["v"]) < .25 and np.linalg.norm(k["xy"] - self.xy) < REACH]
+        S = [k for k in self.K.values() if k["cls"] == "person" and k["sure"] and k["measured"] and k["high"] > POST and np.hypot(*k["v"]) < .25 and np.linalg.norm(k["xy"] - self.xy) < REACH]
         self.closed = [q for q in self.closed if q[3] > t]
         for i, a in enumerate(S):
             for b in S[i + 1:]:

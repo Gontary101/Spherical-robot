@@ -2,8 +2,8 @@
 The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any place of the rim, lifting by the rim, lying on its side, 5 g sideways; what the ring between the two drives carries.
     python3 mk3/cad/calc_drop.py            # 10 GB, needs pypardiso; exits non-zero if something is below its factor or touches
 
-Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, bulkheads, the housings of the drives with the ring between them, the arches on the rims.
-Plates and sheets hold each other where the screws are (discs of 9 mm), and they press on each other, but do not pull, at the places of pads(). Left out: mast box, bays, drawers, belt panels, arms as struts between the plates (they would only help).
+Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, bulkheads with the mast box between them, the housings of the drives with the ring between them, the arches on the rims.
+Plates and sheets hold each other where the screws are (discs of 9 mm), and they press on each other, but do not pull, at the places of pads(). Left out: bays, drawers, belt panels, arms as struts between the plates (they would only help).
 Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
 by itself and together with the hub's.
 """
@@ -41,7 +41,7 @@ def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
     q = [("belly_pan", 1, x, z) for x in X for z in (-175.5, -163.5)] + [("deck", 1, x, z) for x in X if x > -134 for z in (-85.0, -74.5)]
-    q += [("bulkhead_F", sg, x, z) for x in (67.0, 78.5) for sg, zz in ((1, (-69, -51, -33)), (-1, (-69, -51, -24, 5, 30, 49))) for z in zz]
+    q += [("bulkhead_F", -1, x, z) for x in (67.0, 78.5) for z in (-69, -51, -24, 5, 30, 49)]
     return q + [({"bulkhead_F": "bulkhead_R"}.get(n, n), -sg, -x, z) for n, sg, x, z in q]
 
 
@@ -59,8 +59,11 @@ def pieces(ring=True):
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
     bh = B.bulkhead().cut(box(-400, 400, -100, 100, -200, B.ZD[1] + SLIT))
     for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", bh), ("bulkhead_R", B.c2(bh))):
-        slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*[cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for k, j in scr if n in j.members and j.seat[1] * sg > 0]) for sg in (1, -1)]
+        on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
+        slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
+    discs = [cyl(R_DISC, (sg * 60, sg * y, z), (sg * 65, sg * y, z)) for sg in (1, -1) for y, z in B.FLANGE]                # mast box on the bulkheads
+    out["mast_box"] = solid(B.mast_box().cut(*[box(*sorted((sg * (B.XB[0] - SLIT), sg * 65)), -50, 50, 50, 230).cut(*discs) for sg in (1, -1)]).clean())
     if ring:
         h = drive_housing()                                         # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
         out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
@@ -311,6 +314,7 @@ class Report:
         self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
+        d = np.minimum(d, np.min([np.hypot(c[:, 1] - sg * y, c[:, 2] - z) + 99 * (abs(c[:, 0] - sg * B.XB[0]) > 4) for sg in (1, -1) for y, z in B.FLANGE], axis=0))
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
         self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0)

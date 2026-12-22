@@ -467,12 +467,13 @@ def _isolated(P, o):
 class Track:
     n_id = 0
 
-    def __init__(self, z, t):
+    def __init__(self, z, t, mid=0.0):
+        self.mid = mid                                                 # height of its middle
         self.x = np.array([z[0], z[1], 0.0, 0.0])
         self.P = np.diag([0.05 ** 2, 0.05 ** 2, 1.0, 1.0])
         self.t0 = self.t = self.seen = t
         self.z0 = z.copy()
-        self.hits, self.moving, self.person = 1, False, False
+        self.hits, self.moving, self.person, self.new = 1, False, False, 1.0       # new: share of its points where a moment ago nothing was
         self.r = 0.25
         self.still, self.spot = 0.0, (z[0], z[1], t)
         Track.n_id += 1
@@ -491,7 +492,7 @@ class Track:
         Q[np.ix_([1, 3], [1, 3])] = G
         self.P = F @ self.P @ F.T + Q
 
-    def correct(self, z, t, dt):
+    def correct(self, z, t, dt, new=1.0):
         H = np.eye(2, 4)
         S = H @ self.P @ H.T + np.eye(2) * 0.05 ** 2
         e = z - self.x[:2]
@@ -505,7 +506,9 @@ class Track:
         self.seen, self.hits = t, self.hits + 1
         sp = math.hypot(*self.x[2:])
         gone = np.linalg.norm(z - self.z0)
-        if self.hits >= 4 and sp > 0.25 and gone > max(0.22, 0.4 * sp * (t - self.t0)):
+        self.new += 0.3 * (new - self.new)
+        # who walks comes into places that were seen empty; of a thing that stands, ever other parts come into view as the robot goes by
+        if self.hits >= 4 and sp > 0.25 and gone > max(0.22, 0.4 * sp * (t - self.t0)) and self.new > 0.5:
             self.moving = self.person = True
         if sp < 0.15:
             self.moving = False
@@ -549,8 +552,9 @@ class Tracker:
                 near |= d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)
         cand = body & (fresh | near)
         up = self._stands_out(L, h, corner, n)
-        Z = [q[0] for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
-        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born, up)
+        Z = [q for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
+        Z, new = [q[0] for q in Z], [float(fresh[q[1]].mean()) for q in Z]
+        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born, up, low)
         T = self.tracks
         used = set()
         if Z and T:
@@ -559,7 +563,7 @@ class Tracker:
             a, b = linear_sum_assignment(np.where(C < gate[:, None], C, 1e3))
             for i, j in zip(a, b):
                 if C[i, j] < gate[i]:
-                    T[i].correct(Z[j], t, dt)
+                    T[i].correct(Z[j], t, dt, new[j])
                     used.add(j)
         for j, z in enumerate(Z):
             if j not in used and all(np.linalg.norm(z - k.x[:2]) > 0.45 for k in T):
@@ -609,7 +613,7 @@ class Tracker:
             return len(w) > 10 and top > np.percentile(w, 85) + TALL
         return test
 
-    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born, up):
+    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born, up, low):
         """Whoever walks straight away from the robot stays in their own shadow, which nobody has seen free. So: a compact thing
         of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty."""
         b, f = born.ravel(), free.ravel()
@@ -623,12 +627,12 @@ class Tracker:
         go = []
         for s in self.suspects:
             j, i = [int((s.z0[a] - corner[a]) / CELL) for a in (0, 1)]
-            left = 0 <= i < n and 0 <= j < n and f[i * n + j] > s.t0 + 0.2
+            left = 0 <= i < n and 0 <= j < n and f[i * n + j] > s.t0 + 0.2 and low[i, j] < s.mid        # (rays that pass above it do not count)
             s.person = s.moving = s.hits >= 5 and left and np.linalg.norm(s.x[:2] - s.z0) > max(0.5, 0.6 * math.hypot(*s.x[2:]) * (t - s.t0)) and math.hypot(*s.x[2:]) > 0.3
             if s.person and all(np.linalg.norm(s.x[:2] - k.x[:2]) > 0.45 for k in self.tracks):
                 go.append(s)
         self.tracks += go
-        self.suspects = [s for s in self.suspects if s not in go and t - s.seen < 0.35 and t - s.t0 < 4.0] + [Track(z, t) for z, _ in C]
+        self.suspects = [s for s in self.suspects if s not in go and t - s.seen < 0.35 and t - s.t0 < 4.0] + [Track(z, t, float(L[k, 2].mean())) for z, k in C]
 
     def near(self, P):
         return near_mask(P, self.tracks)

@@ -116,6 +116,17 @@ def test_map():
     assert fuse.position("person", b, d, None, PITCH, known=post(3.6))["fit"] is True
 
 
+def test_post_of_the_map():
+    """A post that the map knows, called a person: refuted, also with far things beside it in the box. Somebody close behind the post keeps the name."""
+    P = [(3.0, 0, .08, .9)]
+    for more, fit in (((6.5, .35, .2, 1.5),), False), (((3.6, .25, .2, 1.75),), True):
+        z, R, o = scene(posts=P + list(more))
+        B = box([(3, -.1, .02), (3, .32, .02), (3, -.1, .95), (3, .32, .95)], R, o)
+        known = lambda Q, tol: np.hypot(Q[:, 0] - 3, Q[:, 1]) < .12 + tol                 # noqa: E731
+        f = fuse.position("person", B, fuse.sim_depth(z, 1), None, PITCH, known=known)
+        assert f["fit"] is fit, (more, f)
+
+
 def test_memory():
     from memory import Memory
     f = lambda c, x, y, fit=True: dict(cls=c, conf=.6, at=(x, y), sd=.05, fit=fit)          # noqa: E731
@@ -137,9 +148,9 @@ def obj(i, cls, x, y, t, sure=True, sd=.05, v=(0.0, 0.0), conf=.8):
     return dict(id=i, cls=cls, conf=conf, xyz=(x, y, .5), size=SIZE[cls], t=t, sure=sure, sd=sd, measured=True, v=v)
 
 
-def post(x, y, n=8):
+def post(x, y, n=8, high=1.3):
     a = np.linspace(0, 2 * math.pi, n, endpoint=False)
-    return np.c_[x + .15 * np.cos(a), y + .15 * np.sin(a)]
+    return np.c_[x + .15 * np.cos(a), y + .15 * np.sin(a), np.linspace(.4, high, n)]
 
 
 def test_objects():
@@ -204,7 +215,7 @@ def test_stands_and_goes_on():
         ids += [q[0] for q in R]
     assert len(set(ids)) == 1
     for k in range(320, 340):
-        s.step(.1 * k, (0, 0), 0.0, O, [], np.zeros((0, 2)))                           # the place is empty: forgotten
+        s.step(.1 * k, (0, 0), 0.0, O, [], np.zeros((0, 3)))                           # the place is empty: forgotten
     assert s.movers == []
 
 
@@ -229,10 +240,12 @@ def test_talking():
     A, B = obj(1, "person", 3, -.6, 0.0), obj(2, "person", 3, .6, 0.0)
     s.step(0.0, (0, 0), 0.0, [A, B], [], np.concatenate([post(3, -.6), post(3, .6)]))
     assert s.closed and all(abs(q[0] - 3) < .05 and abs(q[1]) < .5 and q[3] == 2.0 for q in s.closed)
-    s.step(2.5, (0, 0), 0.0, [], [], np.zeros((0, 2)))                                # both have left: open again
-    s.step(4.5, (0, 0), 0.0, [], [], np.zeros((0, 2)))
+    s.step(2.5, (0, 0), 0.0, [], [], np.zeros((0, 3)))                                # both have left: open again
+    s.step(4.5, (0, 0), 0.0, [], [], np.zeros((0, 3)))
     assert s.closed == []
-    s = Seen().step(0.0, (0, 0), 0.0, [A, dict(B, xyz=(3, 2.0, .5))], [], None)
+    s = Seen().step(0.0, (0, 0), 0.0, [A, B], [], np.concatenate([post(3, -.6, high=.95), post(3, .6, high=.95)]))
+    assert s.closed == [] and len(s.movers) == 2                                      # two bollards: care, but the way between them stays open
+    s = Seen().step(0.0, (0, 0), 0.0, [A, dict(B, xyz=(3, 2.0, .5))], [], np.concatenate([post(3, -.6), post(3, 2.0)]))
     assert s.closed == []                                                             # 2.6 m apart: not together
 
 

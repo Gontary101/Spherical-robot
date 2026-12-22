@@ -584,7 +584,7 @@ class Robot:
         self.tread = Tread(m, self.d)             # the tyres' law on edges, see tread_law()
         self.load, self.sink = np.zeros((2, 2)), 0.0
         self.land = {}                            # for tip_sink()
-        self.cap, self.cap_load = np.zeros(2), np.zeros(2)
+        self.cap, self.cap_load, self.cap_max = np.zeros(2), np.zeros(2), np.zeros(2)
         self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, 3 the wheels' hard parts, -1 the world
         self.carrier = np.full(m.ngeom, -1)       # for loads(): wheels, tips
         for n, g in self.gid.items():
@@ -694,7 +694,7 @@ class Robot:
         (tyre_sink, on an edge edge_sink), so for the tyres only what goes beyond that counts; `sink` is the whole compression. The load is
         the largest of the last 30 ms, because rubber gives back more slowly than it takes. A wheel in a notch stands on a tread and on an
         edge at once: each is judged by its own load. `cap`: the same for the wheels' hard parts, (how far pressed in, how far beyond
-        cap_sink of the load)."""
+        cap_sink of the load), and `cap_max` the largest so far."""
         out, d, sink, on = np.zeros(3), self.d, np.zeros((2, 2)), np.zeros(2)
         self.cap = np.zeros(2)
         load, f = np.zeros((2, 2)), np.zeros(6)
@@ -711,6 +711,7 @@ class Robot:
                 x[w], F[w] = max(x[w], -dist[i]), F[w] + f[0]
             self.cap_load = np.maximum(F, self.cap_load * (1 - self.m.opt.timestep / 0.030))
             self.cap = np.array([x.max(), max(0.0, (x - self.cap_load / CAP["K"]).max())])
+            self.cap_max = np.maximum(self.cap_max, self.cap)
             for i in np.flatnonzero(k == 0):
                 w, e = 0 if gl in geom[i] else 1, int(kind[i] >= 1)
                 if kind[i] < 0:

@@ -28,8 +28,9 @@ import camera as C  # noqa: E402
 
 LIGHT = ("day", "dusk", "night")
 ALONE = dict(person=.405, ball=.30, bicycle=.379, car=.325, suitcase=.543, chair=.45, dog=.484)      # thresholds, all with the check of size and map
-NIGHT = dict(ALONE, person=.334)                             # a person missed is worse than a false one
-SEARCH = dict(ball=.15)                                     # while a ball is being looked for
+LOWER = dict(person=.334, ball=.15, bicycle=.379, car=.313, suitcase=.442, chair=.383, dog=.528)     # set on the tuning pictures (confirm.py), kept since 22 December 17:00 UTC
+NIGHT = dict(ALONE, person=LOWER["person"])                           # a person missed is worse than a false one
+SEARCH = dict(ball=LOWER["ball"])                                     # while a ball is being looked for
 FLOOR, K = .15, 12
 PERIOD, DELAY = 0.2, 0.15                                   # s: each camera's picture goes through the network 5 times a second (11 to 19 ms each, an estimate); picture to report (assumed)
 FAR, HIDDEN, PIXELS = 10.5, .85, 150

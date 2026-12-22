@@ -51,6 +51,8 @@ MAT = dict(table="wood", chair="wood", cone="orange", carton="card", parcel="car
 # A hit at v m/s sinks in by about v x step before the solver first sees it (cone falling on its rim: 3 mm at 2 ms, 0.15 mm at 0.5 ms), hence
 # the short steps of robot() when something hits. MARGIN: distance at which the force begins.
 SOFT, MARGIN = 0.0004, 0.0004
+# the football: leaves a hard wall with 0.72 to 0.79 of its speed (1 to 8 m/s, steps of 0.5 to 2 ms), pressed in for 7 ms, by 1.7 mm at 1 m/s and 10 mm at 5 m/s
+BOUNCE, DENT = "0.03 0.08", 0.012                           # DENT: m, so far the skin of the ball may be pressed in
 SINK = 0.0002                                               # m, deeper than this no loose body may be at the end of a step
 
 
@@ -344,7 +346,7 @@ def xml(G, mu=0.8, part=None):
             f = L.FRICTION.get(g0["kind"], 0.5)
             fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005" shellinertia="true"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="{SOFT} 1" margin="{MARGIN}"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="{BOUNCE if ball else f"{SOFT} 1"}" margin="{MARGIN}"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -406,6 +408,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             self._things, self._tree = things, m.body_treeid[things]
             self._first = int(m.body_geomadr[things].min())                                                       # geoms: world, robot, things
             self.tread.first = self._first
+            self._ball = np.array([m.body(b).name.startswith("ball") for b in m.geom_bodyid])
             self._reach = 0.75 + np.array([max(np.linalg.norm(m.geom_pos[g]) + m.geom_rbound[g] for g in np.flatnonzero(m.geom_bodyid == b)) for b in things])
             self._next, self._asleep = mujoco.MjData(m), None                                                      # the state after the step, to look at
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
@@ -426,7 +429,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             if not e.ncon:
                 return 0.0
             g = e.contact.geom
-            return max(0.0, -float(np.where(np.maximum(g[:, 0], g[:, 1]) >= self._first, e.contact.dist, 0.0).min()))
+            free = np.where(self._ball[g].any(1), DENT, 0.0)                                                       # a football is pressed in, nothing else is
+            return max(0.0, -float(np.where(np.maximum(g[:, 0], g[:, 1]) >= self._first, e.contact.dist + free, 0.0).min()))
 
         def step(self, n=1):
             m, d, h = self.m, self.d, self.m.opt.timestep

@@ -201,7 +201,7 @@ def side_plate():
     w = ramps() + pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (214, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-241, -63), (-236, -80), (-226, -106)], 6)]
+    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-160, -104), (-178, -74), (-241, -63), (-236, -80), (-226, -106)], 6)]
     w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
@@ -212,7 +212,7 @@ def side_plate():
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
-BH_Z = {1: (-62.0, -40.0), -1: (-62.0, -40.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y; press nut M4: 6.9 to every edge, also to the notch for the resistor's screw
+BH_Z = (-62.0, -40.0, -8.0, 18.0, 42.0)                              # press nut M4: 6.9 to every edge
 
 
 def belly_pan():
@@ -227,14 +227,12 @@ def deck():
 
 
 def bulkhead():
-    """On the arm's side it ends at z -31: higher up it would be a short strut between the plates right beside the axle, and a hard landing, which leans the hub by 4 mrad, would crush it."""
+    """Screwed to one plate only, on the side where the arm does not pass; mast box and bays hang between the two bulkheads. Screwed to both plates it would be a short strut right beside the
+    axle, and a hard landing, which leans the hub by 4 mrad, would crush it (calc_drop.py)."""
     x0, x1 = XB
-    s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -31), box(x0, x1, -YP, 31, -32, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -31), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
-    s = s.fuse(box(x0, x1, 31, 35, -31, -27).cut(cyl(4.0, (x0 - 1, 35, -27), (x1 + 1, 35, -27))))
-    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((0, -62, 80, 20), (0, 73, 34, 22), (-14, -11, 62, 30))])
-    s = s.cut(*[box(x0 - 1, x1 + 1, *sorted((m * 56.3, m * 59)), ZD[1] - 1, ZD[1] + 1.6) for m in (1, -1)])            # inside radius of the deck's bend
-    x, z = rt(A_RES, R_RES + 24.55 - 19.85, -10.7)                   # tip of a screw of the resistor in the bowl
-    return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
+    s = box(x0, x1, -YP + T + .3, 31, ZD[1], -71).fuse(box(x0, x1, -YP, 31, -71.9, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
+    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22))])
+    return solid(s.cut(box(x0 - 1, x1 + 1, -59, -56.3, ZD[1] - 1, ZD[1] + 1.6)).clean())            # inside radius of the deck's bend
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -290,9 +288,8 @@ def frame(k):
     for i, x in enumerate(PAN_X):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
         f(f"deck_screw_{{s}}{i}", DECK_X[i], -79.0, "deck")
-    for y in (1, -1):
-        for i, z in enumerate(BH_Z[y]):
-            k.screw2(f"bulkhead_screw_{{s}}{'ab'[y < 0]}{i}", 4, (74.0, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", "bulkhead_{s}"], L=10, **kw)
+    for i, z in enumerate(BH_Z):
+        k.screw2(f"bulkhead_screw_{{s}}{i}", 4, (74.0, -YO, z), (0, 1, 0), ["plate_{R}", "bulkhead_{s}"], L=10, **kw)
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)
@@ -1100,7 +1097,7 @@ def drawer_face():
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
-    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 28, Z_KNOB + 8))
+    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 30, Z_KNOB + 8))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)

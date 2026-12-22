@@ -99,7 +99,7 @@ def main():
     folder, things, rate, seed = sys.argv[1], float(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
     log = Log(os.environ.get("RAYS", "data/r0a"))
     eye = log.T_bl[:3, 3]
-    rays = [(lambda v: v / np.linalg.norm(v, axis=1)[:, None])(log.body(k)[0] - eye) for k in range(100, 500, 10)]
+    rays = [(lambda v: v / np.linalg.norm(v, axis=1)[:, None])(log.body(k)[0] - eye) for k in range(0, len(log), max(1, len(log) // 40))]
     r, (B, C), T, X = np.random.default_rng((seed, 7)), town(things, seed), way(seed), []
     for k, G in enumerate(T):
         d = rays[int(r.integers(len(rays)))]

@@ -145,6 +145,10 @@ def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine
         s = sorted((w[1] for things, ig, S in tune for w in M.judge([q for q, f, no in S if not no], things, ig)[1] if w[0] == c), reverse=True)
         k = int(ALLOW[c] * len(tune))
         th[c] = round(max(FLOOR, s[k] + .005 if len(s) > k else 0), 3)
+    if net == M.PLACE:
+        from sensor import LOWER
+        print("thresholds with size the tuning pictures would give now", th, "- kept are those set before the last change of the check")
+        th = LOWER
     print("thresholds: picture alone", alone, "\n            with size    ", th)
     R = dict(net=net, thresholds=dict(alone=alone, size=th))
     for name, keys in (("tuning, day and dusk", [("tune", l) for l in ("sun", "shade", "dusk")]), ("test, day", [("test", "sun"), ("test", "shade")]), ("test, dusk", [("test", "dusk")]), ("test, night", [("test", "night")])):

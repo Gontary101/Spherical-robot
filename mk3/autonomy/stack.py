@@ -634,6 +634,9 @@ class Autonomy:
     def _touched(self, p):
         """The wheels are told to go and do not: something is in the way that the map does not hold (a low edge, glass). Not to
         be pushed or climbed: stop, remember the place, back off and look again from there."""
+        if self.on_edge:                                            # climbing, or the low level is busy with something: it waits there on purpose
+            self.held = self.held_w = 0
+            return False
         lim = p.get("limits") or (-9.0, 9.0, 0.0)
         v = min(max(self.cmd["v"], lim[0]), lim[1])
         gain, self.v_was = (self.v - self.v_was) * (1 if v > 0 else -1), self.v
