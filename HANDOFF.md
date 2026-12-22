@@ -72,7 +72,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 |---|---|---|
 | wheel | 111 calculated checks, none below its minimum. Drop on any point without yield: 0.22 m at 35.3 kg, 0.20 m with 4 kg (factor 1.0 against first yield). 1,000 landings are calculated for straps, rim and snout, NOT for bearings and printed shell | `calc_room.py` on the final body: the last full run had two items just below their minimum (0.47 of 0.5 mm); the check was at fault, is corrected and repeated. Then "wheel frozen" |
 | body | ring between the two drives, tube arch on each plate, 6061-T6 plates (factor 2.1), battery keeps 1.8 mm in the hardest landing, 1,054 parts, 35.14 kg | **the bulkheads break in a landing** (factor 0.4; with a springy flange 0.2, worse): in the landing the plates shift by about 0.6 mm against each other in every direction, so nothing beside the axle may tie them. Being drawn: both bulkheads on the right plate only. Also deck 0.95 and pan 0.99 at the rim. Wanted: every factor at least 1.15 (`cad/calc_drop.py`, last line `FRAME HOLDS`). Then "body frozen" |
-| arms | 72 checks pass, two accepted exceptions (`handoff/freeze.md`) | one more run of `calc_arm.py`: a bond was made longer for 35.3 kg |
+| arms | all checks pass but one new row, two accepted exceptions (`handoff/freeze.md`) | the bearing 61810 inside the drive (new row, 22 Dec 20:39): 0.94 of 1.0 with 300 N and 120 N sideways, a first guess that is beyond what is allowed; to be run on the final plates with what is allowed and real (300/90, 145/110, 356/64 N), about 1.05 and 1.3 expected by hand |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
 | driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on the front tip up to 110 N on slabs (90 allowed): it catches sideways on an edge while the robot turns; cure in test: look 1 cm beside the wheels and lift before the touch. Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 |
 | stairs up | tuning seeds with real map errors, 35.3 kg, mast up: 46 of 46 to the end, 43 inside every limit. Given up on purpose near the top (4 kg, friction 0.6): 45 of 45 come back to their tread. Camera failing from step 3 on: 5 of 5 stop safely | on slippery stairs it can fall back (friction 0.45: 1 of 10; 0.35: 2 of 5): friction test before the first step, then freeze, then the proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
@@ -120,6 +120,8 @@ Quick checks that the clone works. The first call of each is slower, because num
 - Seeds that are kept for a proof ("follow me" 10 to 17, benchmark block 7000) must not be run or looked at before the code is frozen.
 - Glass is solid for the simulated sensors; in reality they mostly see through it.
 - `demo/world/prep.py` must never rewrite `setts.npz`: another decoder gives other digits, and every recording would be void.
+- **Masses.** `sim/model.py` still runs with 34.65 kg; the CAD has 35.23 kg. The CAD's masses become a fixed, named table in `sim/model.py` before the counted runs of c6; the CAD's final run only
+  compares itself with it. Until that is done: `mk3/out/mass_properties.json`, as soon as it exists, silently changes every simulation.
 - After any change to `sim/model.py` (law), CAD or world, film recordings and checks start again. Freeze first, then record.
 - A robot that drives by a given map must be tested with a WRONG map (edge 20 mm off, 4 to 5 mm noise): most hidden faults came out that way.
 - The helper scripts in `handoff/tools/*.sh` contain paths of the container they were written in (`/tmp/claude-0/...`). They serve rented Google Colab machines and
@@ -135,13 +137,13 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 20:54 UTC)
-Changed 22 December, 20:55 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 21:13 UTC)
+Changed 22 December, 21:12 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
   (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
 - **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
   landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
-  the 4 worst landings repeated: 0.66 mm.
+  the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
 - **Running:** nothing. `calc_room.py` waits, because the body's plates change first.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
 - **Blocked by:** the bulkheads of the body (`body.md`). They change holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
@@ -158,8 +160,8 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
 - **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:12 UTC)
-Changed 22 December, 21:14 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:13 UTC)
+Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
   the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
 - **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0 (row and loads are new since 20:39). `tilted drop`: the bulkheads.
