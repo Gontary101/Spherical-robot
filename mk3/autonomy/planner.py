@@ -304,7 +304,7 @@ class Terrain:
         """Every place has one height of the edge there, the mean of all looks at it weighted by their error, not the last look; and what it is
         changes only when that height is sure (95 %) to be on the other side: no edge below Caps.step_no, an edge above Caps.step_yes. Not decided
         yet: drive slowly (doubt) and look from nearer; within 0.9 m it is decided by the better guess. A single look closes what is over 60 mm
-        from within a metre, and what falls that far from anywhere: hysteresis is for steps, never for rims. Returns edge or not, and the heights."""
+        from within a metre, or 1.6 m if it falls (deeper falls are Terrain.low's business): hysteresis is for steps, never for rims. Returns edge or not, and the heights."""
         t = self.m.t
         m, w, k, last = self.tall_at[si, sj], self.sure[si, sj], self.what[si, sj], self.looked[si, sj]
         sd = np.hypot(np.interp(r, self.LOOK[0], self.LOOK[1]), apart)
@@ -317,7 +317,7 @@ class Terrain:
         w = w + q
         off = 1.65 / np.sqrt(np.maximum(w, 1e-3))
         a = (z > 0.060) & (r < 1.0)
-        far = (z > 0.060) & (z - 1.65 * sd > Caps.step_yes)                                 # a fall: the ground on one side lies below that under the robot
+        far = (z > 0.060) & (r < 1.6)                                 # a fall: the ground on one side lies below that under the robot
         if far.any():
             me = (r < 0.35) & np.isfinite(h)
             if me.any():
@@ -329,7 +329,7 @@ class Terrain:
         m = np.where(new & a, np.maximum(m, z), m)
         n[shut] = 0
         w = np.where(shut, 0.0, w)
-        self.turns[si, sj] += (n != k) & (k > 0) & (n > 0)
+        self.turns[si, sj] += (n != k) & (k > 0) & (n > 0) & ~self.low[si, sj]
         self.tall_at[si, sj], self.sure[si, sj], self.what[si, sj], self.looked[si, sj] = m, w, n, np.where(new, t, last)
         self.doubt[si, sj] = (n == 0) & ~shut & (r < 2.2) & (m > 0.022) & (w > 0)
         return n == 2, np.where(n == 2, np.maximum(m, Caps.roll_over + 1e-3), m)

@@ -231,6 +231,7 @@ class Climber:
     T_MIN, SWING = 0.12, 4.5               # s in the air at least, rad/s
     EARLY, MAP = 0.10, 0.035               # m/s, m: the wheels stand against an edge the map shows further on: its place moves towards them
     STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
+    HANG = 3.0                             # s without getting on, whatever it stands on: both tips down, then the same
     FACE = 0.015                           # m between the raised tip and the face of a step it is not above yet (a map may be wrong by that much)
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
@@ -256,6 +257,7 @@ class Climber:
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
+        self.best, self.t_hang, self.hang = None, 0.0, False
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -307,10 +309,26 @@ class Climber:
         return self._follow(s, r, pl, x, fi, path, v_cmd, dt)
 
     def _stuck(self, s, x, v_cmd, dt):
-        """Does it not get on, or did the front tip slide down the face of a step it should stand on? Notes where the edge really is."""
+        """Does it not get on, or did the front tip slide down the face of a step it should stand on? Notes where the edge really is.
+        (x is not what the wheels turned: slipping, they are outvoted by the IMU and the LiDAR, see estimator.py.)"""
         go, pl = 1 if v_cmd > 0 else -1, self.plan
-        if abs(v_cmd) < 0.01 or self.gap or pl is None or go != self.d or not self.on[0 if go < 0 else 1]:
-            self.far, self.t_low, self.given_up = None, 0.0, False
+        if abs(v_cmd) < 0.01 or pl is None or go != self.d:
+            self.far, self.best, self.t_low, self.given_up, self.hang = None, None, 0.0, False, False
+            return False
+        if self.best is None or (x - self.best) * go > 0.005:
+            self.best, self.t_hang = x, 0.0
+        self.t_hang += dt
+        if self.hang:
+            if not (self.on[0] and self.on[1]):
+                return False
+            self.hang, self.best, self.far = False, None, None
+            self.given_up = self.tries >= self.TRIES
+            if not self.given_up:
+                self.tries, self.at, self.dx = self.tries + 1, (s["pos"][0], s["pos"][1]), 0.0
+            return not self.given_up
+        self.hang = self.t_hang > self.HANG and not self.given_up
+        if self.gap or not self.on[0 if go < 0 else 1]:
+            self.far, self.t_low = None, 0.0
             return False
         if self.far is None or (x - self.far) * go > 0.005:
             self.far, self.t_still, self.given_up = x, 0.0, False
@@ -443,7 +461,7 @@ class Climber:
                 gap = [b[0], b[0]]
             if b[4] >= P.GAP and gap is not None and abs(b[0] - gap[1]) <= 3:
                 gap[1] = b[0]
-        if self.t_lost > 0.2:
+        if self.t_lost > 0.2 or self.hang:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
         elif d > 0 and self.on[0] and self.on[1] and not P.arm_clear(pl.rr, pl.x0, P.DX, x, s["pos"][2], -s["pitch"], -1.0, W.STOW - s["qR"], 0.012):
             ev[1] = (0.0, path[0], False, True)                # the body leans otherwise than planned: the rear arm comes close to the edge
@@ -499,7 +517,7 @@ class Climber:
             da = (gap[0] - fi) * d * P.H
             if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
-        if busy or self.blocked and not self.gap:
+        if busy or self.hang or self.blocked and (self.given_up or not self.gap):
             v = 0.0
         acc = 4.0 if boost > self.V else 1.2
         brake = -2.5 if self.on[0] else -0.8                   # it is the front tip that holds the body up
