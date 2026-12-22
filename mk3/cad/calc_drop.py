@@ -96,22 +96,21 @@ def volumes(P, T):
     return np.abs(np.einsum("ij,ij->i", np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]), q[:, 3] - q[:, 0])) / 6
 
 
-def linear_load(P, T, F, M, about):
-    """Body force that grows linearly with the place, so that its sum is F (N) and its moment about `about` is M (N mm)."""
-    w = np.zeros(len(P))
-    v = volumes(P, T)
-    np.add.at(w, T[:, :4], -v[:, None] / 20)
-    np.add.at(w, T[:, 4:], v[:, None] / 5)
+def spread(P, w, F, M, about):
+    """Forces on the points P, weight w times a linear function of the place, with the sum F (N) and the moment M (N mm) about `about`."""
     r = P - about
-    K = np.zeros((6, 6))
-    S_ = lambda q: np.array([[np.zeros(len(q)), -q[:, 2], q[:, 1]], [q[:, 2], np.zeros(len(q)), -q[:, 0]], [-q[:, 1], q[:, 0], np.zeros(len(q))]])
-    X = S_(r)                                                       # cross(r, f) = X f; f = a + cross(b, r) = a - X b
-    K[:3, :3] = np.eye(3) * w.sum()
-    K[:3, 3:] = -(X * w).sum(2)
-    K[3:, :3] = (X * w).sum(2)
-    K[3:, 3:] = -np.einsum("ikn,kjn,n->ij", X, X, w)
+    X = np.array([[0 * w, -r[:, 2], r[:, 1]], [r[:, 2], 0 * w, -r[:, 0]], [-r[:, 1], r[:, 0], 0 * w]])      # cross(r, f) = X f; f = a + cross(b, r) = a - X b
+    K = np.block([[np.eye(3) * w.sum(), -(X * w).sum(2)], [(X * w).sum(2), -np.einsum("ikn,kjn,n->ij", X, X, w)]])
     s = np.linalg.solve(K, np.r_[F, M])
     return w[:, None] * (s[:3] + np.cross(s[3:], r))
+
+
+def body_weights(P, T):
+    """Share of every node in a constant body force on the elements T (10 nodes: a twentieth less than nothing on the corners, a fifth on the edges)."""
+    w, v = np.zeros(len(P)), volumes(P, T)
+    np.add.at(w, T[:, :4], -v[:, None] / 20)
+    np.add.at(w, T[:, 4:], v[:, None] / 5)
+    return w
 
 
 def solve(P, T, L, hold, tmp):
@@ -184,22 +183,18 @@ def main():
         top = np.unique(el["plate_L"])
         top = top[(P[top, 1] < 45.01) & (np.hypot(P[top, 0], P[top, 2]) < 59)]
         mt, ct, It = tot["mass"], np.array(tot["com_mm"]), np.array(tot["I_com_kgm2"]) * 1e6        # kg mm2
+        wt = {n: body_weights(P, el[n]) for n in G_}
         L = []
         for w in np.eye(6):
             F, M = w[:3], w[3:] * 1e3                               # 1 N, 1 N m at the hub in the plate's plane
             acc, al = F / mt, np.linalg.solve(It, M + np.cross(hub - ct, F))            # N/kg, N/(kg mm)
             f = np.zeros((len(P), 3))
-            r = P[top] - np.array([0, 45.0, 0])
-            f[top] += F / len(top)
-            Mt = M + np.cross((0, 15.0, 0), F)
-            for a, v in zip(np.eye(3), Mt):
-                q = r - np.outer(r @ a, a)
-                f[top] += np.cross(a, q) * v / (q * q).sum()
+            f[top] = spread(P[top], np.ones(len(top)), F, M, hub)
             for n, q in G_.items():
                 c = np.array(q["com_mm"])
-                f += linear_load(P, el[n], -q["mass"] * (acc + np.cross(al, c - ct)), -np.array(q["I_com_kgm2"]) @ al * 1e6, c)
+                f += spread(P, wt[n], -q["mass"] * (acc + np.cross(al, c - ct)), -np.array(q["I_com_kgm2"]) @ al * 1e6, c)
             left = np.r_[f.sum(0), np.cross(P - hub, f).sum(0) / 1e3]
-            assert np.abs(left).max() < 2e-3, left
+            assert np.abs(left).max() < 1e-6, left
             L.append(f)
         f_rim = {}
         q = np.unique(el["plate_L"])
@@ -215,7 +210,7 @@ def main():
             acc, al = F / mt, np.linalg.solve(It, M + np.cross(hub - ct, F))
             for n, g in G_.items():
                 c = np.array(g["com_mm"])
-                f += linear_load(P, el[n], -g["mass"] * (acc + np.cross(al, c - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6, c)
+                f += spread(P, wt[n], -g["mass"] * (acc + np.cross(al, c - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6, c)
             f_rim[a] = (len(L), np.r_[F, M / 1e3])
             L.append(f)
         far = np.unique(el["plate_R"])

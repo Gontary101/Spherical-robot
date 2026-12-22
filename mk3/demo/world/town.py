@@ -910,7 +910,7 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
 
 
 def letters(F, s, a, z, size, d, m, depth=0.02, font="Poppins-SemiBold.ttf"):
-    me = bl.text(s, size, font, depth, 0.0008)
+    me = bl.text(s, size, font, depth, min(0.0008, depth * 0.2))
     v, t = bl.arrays(me)
     q = F.P(a, z, d + depth / 2) + v[:, :1] * F.u + v[:, 1:2] * UP + v[:, 2:3] * F.n
     w = q[t.ravel()]

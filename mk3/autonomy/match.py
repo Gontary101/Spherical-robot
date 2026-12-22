@@ -61,6 +61,23 @@ class Matcher:
         self.last = self.last + d[:2]
         return d
 
+    @staticmethod
+    def _ends(h, k, rx, ry, at=0.20):
+        """Which of the cells k are really the end of something: the map knows what is beside them, on both sides as seen from the robot. Where
+        only the view ends (behind a corner, over the rim of a platform) nothing is known there, and that end travels with the robot: matched
+        against, it would drag the position along the wall a little further with every scan."""
+        n, m = h.shape
+        i, j = np.nonzero(k)
+        r = np.maximum(np.hypot(rx[i, j], ry[i, j]), 1e-6)
+        u, v = -ry[i, j] / r * at / CELL, rx[i, j] / r * at / CELL
+        seen = ndi.maximum_filter(np.isfinite(h), 3)
+        both = np.ones(len(i), bool)
+        for s in (-1, 1):
+            both &= seen[np.clip(np.rint(i + s * v).astype(int), 0, n - 1), np.clip(np.rint(j + s * u).astype(int), 0, m - 1)]
+        out = np.zeros_like(k)
+        out[i[both], j[both]] = True
+        return out
+
     def _match(self, emap, pts, pose, tracks, age, turn, it=6):
         """Least squares over the reference points: (shift, information matrix), directions without information left at 0."""
         if not hasattr(emap, "g"):
@@ -78,6 +95,7 @@ class Matcher:
         nx, ny, line = normals(obj, np.where(obj, rx, 0.0), np.where(obj, ry, 0.0))
         then, now = np.cos(a) * nx + np.sin(a) * ny, rx * nx + ry * ny
         obj &= np.where(line, then * now > 0, np.cos(a) * rx + np.sin(a) * ry > 0)        # a thin wall has two faces
+        obj &= line | self._ends(h, obj & ~line, rx, ry)
         if obj.sum() < 15:
             return None
         ni, nj = ndi.distance_transform_edt(~obj, return_distances=False, return_indices=True)

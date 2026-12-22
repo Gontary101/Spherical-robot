@@ -687,13 +687,13 @@ def stick(o, items, mat="print_out"):
 
 
 def cabinet1():
-    return stick(_once(units.cabinet1(), _cabinet), [("volt_sign", 0.142, "x", -0.055, 0.909, 0.0), ("fault", 0.104, "x", 0.164, 0.235, 0.0), ("plate", 0.12, "x", 0.155, 0.93, 0.0), ("st_move", 0.148, "x", -0.09, 0.62, 0.05), ("st_band", 0.085, "x", 0.10, 0.80, -0.12), ("st_hof", 0.07, "-y", 0.05, 0.72, 0.07),
+    return stick(_once(units.cabinet1(), _cabinet), [("volt_sign", 0.142, "x", -0.055, 0.909, 0.0), ("fault", 0.104, "x", 0.164, 0.235, 0.0), ("plate", 0.12, "x", 0.155, 0.93, 0.0), ("st_move", 0.148, "x", -0.055, 0.62, 0.05), ("st_band", 0.085, "x", 0.10, 0.80, -0.12), ("st_hof", 0.07, "-y", 0.05, 0.72, 0.07),
                                                      ("st_rad", 0.08, "-y", -0.08, 0.60, -0.1), ("st_blue", 0.105, "y", 0.02, 0.78, 0.1)])
 
 
 def cabinet2():
     return stick(_once(units.cabinet2(), _cabinet), [("volt_sign", 0.148, "x", 0.238, 0.911, 0.0), ("fault", 0.108, "x", 0.384, 0.222, 0.0), ("plate2", 0.12, "x", -0.16, 0.945, 0.0), ("st_blue", 0.105, "x", -0.30, 0.78, 0.06), ("st_move", 0.148, "x", 0.19, 0.66, -0.04), ("st_hof", 0.07, "x", -0.08, 0.80, -0.1),
-                                                     ("st_rad", 0.08, "x", -0.22, 0.58, 0.2), ("st_band", 0.09, "-y", 0.02, 0.66, 0.06), ("st_move", 0.148, "y", 0.02, 0.6, 0.03)])
+                                                     ("st_rad", 0.08, "x", -0.225, 0.595, 0.17), ("st_band", 0.09, "-y", 0.02, 0.66, 0.06), ("st_move", 0.148, "y", 0.02, 0.6, 0.03)])
 
 
 def cabinet1_made():
@@ -739,15 +739,27 @@ def bin_():
             e = 0.2134 + 0.0008 * np.abs(ruf)
         P.append(np.stack([e * np.cos(a), e * np.sin(a), zz + (0.0015 * t * ruf if z else 0)], 1))
     b.sheet(np.array(P).transpose(1, 0, 2), "bin_bag")
+    heap = []
     for i, (x, y, z, k) in enumerate(((0.05, 0.03, 0.44, 0.075), (-0.07, 0.04, 0.43, 0.06), (0.0, -0.08, 0.44, 0.07), (-0.03, -0.01, 0.50, 0.05), (0.08, -0.05, 0.48, 0.045))):          # crumpled paper
         u, v = np.meshgrid(np.linspace(0, 2 * math.pi, 25), np.linspace(0.02, math.pi - 0.02, 13), indexing="ij")
         d = np.stack([np.cos(u) * np.sin(v), np.sin(u) * np.sin(v), np.cos(v)], -1)
         w = sum(np.abs((d @ r.normal(0, 1, 3)) * 2.0 % 1.0 - 0.5) for _ in range(5)) / 5
         w[-1] = w[0]
-        b.sheet((x, y, z) + d * k * (0.65 + 0.9 * w)[..., None], ("paper", "newsprint2", "cup_paper")[i % 3])
+        S = d * k * (0.65 + 0.9 * w)[..., None]
+        f = np.array([(p * 13 + q, (p + 1) * 13 + q, (p + 1) * 13 + q + 1, p * 13 + q + 1) for p in range(24) for q in range(12)])
+        while any(BVHTree.FromPolygons(((x, y, z) + S).reshape(-1, 3).tolist(), f.tolist()).overlap(T) for T in heap):          # as large as the others leave room for
+            S = S * 0.96
+        heap.append(BVHTree.FromPolygons(((x, y, z) + S).reshape(-1, 3).tolist(), f.tolist()))
+        b.sheet((x, y, z) + S, ("paper", "newsprint2", "cup_paper")[i % 3])
     R = rx(0.9) @ ry(0.5)
-    b.rev([(0.0001, 0.0), (0.028, 0.0), (0.040, 0.105), (0.0415, 0.106)], "cup_paper", 28, c=(0.02, 0.045, 0.52), R=R)
-    b.rev([(0.0425, 0.103), (0.0425, 0.110), (0.038, 0.112), (0.037, 0.118), (0.0001, 0.118)], "cup_lid", 28, c=(0.02, 0.045, 0.52), R=R)
+    th = np.linspace(0, 2 * math.pi, 29)
+    C = np.array([[(q * math.cos(k), q * math.sin(k), h) for q, h in ((0.0, 0.0), (0.0285, 0.0), (0.0428, 0.103), (0.0428, 0.112), (0.0, 0.1185))] for k in th]) @ R.T
+    f = [(p * 5 + q, (p + 1) * 5 + q, (p + 1) * 5 + q + 1, p * 5 + q + 1) for p in range(28) for q in range(4)]
+    z = 0.47                                                  # let down on what lies there
+    while any(BVHTree.FromPolygons((C.reshape(-1, 3) + (0.02, 0.045, z)).tolist(), f).overlap(T) for T in heap):
+        z += 0.002
+    b.rev([(0.0001, 0.0), (0.028, 0.0), (0.040, 0.105), (0.0415, 0.106)], "cup_paper", 28, c=(0.02, 0.045, z), R=R)
+    b.rev([(0.0425, 0.103), (0.0425, 0.110), (0.038, 0.112), (0.037, 0.118), (0.0001, 0.118)], "cup_lid", 28, c=(0.02, 0.045, z), R=R)
     q = b.obj("binbag", bpy.context.scene.collection)
     for x in (o, q):
         for c in list(x.users_collection):

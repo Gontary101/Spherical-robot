@@ -343,8 +343,12 @@ def poster(F, a, z, w, name):
     """Poster in a snap frame of aluminium behind a clear sheet."""
     h = w / props.art(name)[4]
     e = 0.021
-    for q in ((a - w / 2 - e, a + w / 2 + e, z - e, z + 0.006), (a - w / 2 - e, a + w / 2 + e, z + h - 0.006, z + h + e), (a - w / 2 - e, a - w / 2 + 0.006, z + 0.0062, z + h - 0.0062), (a + w / 2 - 0.006, a + w / 2 + e, z + 0.0062, z + h - 0.0062)):
-        F.box(*q, 0.0006, 0.013, "alu", r=0.003)
+    l, g = 0.006, 0.0003                                      # the frame lies round the sheet, its lip in front of it
+    x0, x1, y0, y1 = a - w / 2 - g, a + w / 2 + g, z - g, z + h + g
+    for q in ((x0 - e, x1 + e, y0 - e, y0), (x0 - e, x1 + e, y1, y1 + e), (x0 - e, x0, y0 + g, y1 - g), (x1, x1 + e, y0 + g, y1 - g)):
+        F.box(*q, 0.0006, 0.013, "alu", r=0.0015)
+    for q in ((x0, x1, y0, y0 + l), (x0, x1, y1 - l, y1), (x0, x0 + l, y0 + l + g, y1 - l - g), (x1 - l, x1, y0 + l + g, y1 - l - g)):
+        F.box(*q, 0.0056, 0.0128, "alu", r=0.0010)
     props.sheet(F.b, F.P(a - w / 2, z, 0.0040), F.u, UP, w, name, "print_gloss", wave=0.0011, phase=a)
 
 
@@ -656,9 +660,10 @@ def desk_more(coll, zt, T):
     put(coll, "desk_stand", b.mesh("unit_leaflet_stand"), 24.72, -2.45 + 0.02, zt + 0.02, 0.0, T)
     b = MB(467)                                               # tape dispenser
     b.box((0, 0, 0.012), (0.075, 0.026, 0.0118), "black_plastic", r=0.004)
-    b.rev([(0.030, -0.011), (0.030, 0.011), (0.020, 0.0112), (0.020, -0.0112), (0.030, -0.011)], "tape", 32, c=(0.022, 0, 0.050), R=bl.rx(math.pi / 2))
+    b.rev([(0.030, -0.011), (0.030, 0.011), (0.020, 0.0112), (0.020, -0.0112), (0.030, -0.011)], "tape", 32, c=(0.022, 0, 0.0545), R=bl.rx(math.pi / 2))
     for y in (-0.0195, 0.0195):
-        b.box((0.022, y, 0.036), (0.020, 0.0025, 0.026), "black_plastic", r=0.002)
+        b.box((0.022, y, 0.0405), (0.020, 0.0025, 0.026), "black_plastic", r=0.002)
+    b.rev([(0.0001, -0.0172), (0.0197, -0.0172), (0.0197, 0.0172), (0.0001, 0.0172)], "black_plastic", 24, c=(0.022, 0, 0.0545), R=bl.rx(math.pi / 2))        # the hub the roll turns on
     b.box((-0.066, 0, 0.034), (0.004, 0.017, 0.012), "steel", r=0.0012)
     put(coll, "desk_tape", b.mesh("unit_tape"), 25.13, -2.62, zt + 0.02, 1.35, T)
     b = MB(470)                                               # dried branches in the vase, leaning on its neck
