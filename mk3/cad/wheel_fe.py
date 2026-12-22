@@ -235,15 +235,16 @@ class Pair:
     """One strap of the disc, the strap of the star above it and the web's struts as a plane frame: real centre lines, widths and bends, second order.
     The rim end moves as Hemisphere says, the hub ends are clamped where hub and flange end."""
 
-    def __init__(self, W, web=True):
-        self.W, r1 = W, 232.0                                               # from here on the two lie on each other
+    def __init__(self, W, web=True, foot=True):
+        self.W, r1 = W, W.BEND[1]                                           # from here on the two lie on each other, bonded (foot) or loose up to the rim
         r_ = lambda r0, n: np.r_[np.linspace(r0, r1, n), np.linspace(r1, W.R_IN, 4)[1:]]
-        rd, rs = r_(W.PL_D[0][0] - 2, 60), np.r_[W.R_HUB_END, 48.0, r_(50.0, 60)]
-        yd, ys = np.full(len(rd), W.Y_D + W.T_DISC / 2), np.interp(rs, (50.0, r1), (W.Y_STAR + W.T_AL / 2, W.Y_FL - W.T_AL / 2))
+        rd, rs = r_(W.PL_D[0][0] - 2, 60), np.r_[W.R_HUB_END, r_(W.BEND[0], 60)]
+        yd, ys = np.full(len(rd), W.Y_D + W.T_DISC / 2), np.interp(rs, (W.BEND[0], r1), (W.Y_STAR + W.T_AL / 2, W.Y_FL - W.T_AL / 2))
         self.X, n = np.vstack([np.c_[rd, yd], np.c_[rs, ys]]), len(rd)
         wd, ws = 2 * np.interp(rd, *zip(*W.PL_D)), 2 * np.interp(rs, *zip(*W.PL_S))
         el = [(k, k + 1, 69e3, (wd[k] + wd[k + 1]) / 2, W.T_DISC, 0) for k in range(n - 1)] + [(n + k, n + k + 1, 69e3, (ws[k] + ws[k + 1]) / 2, W.T_AL, 1) for k in range(len(rs) - 1)]
-        el += [(n - 4 + k, len(self.X) - 4 + k, 1e6, 16.0, 6.0, 2) for k in range(4)]
+        el += [(n - 4 + k, len(self.X) - 4 + k, 1e6, 16.0, 6.0, 2) for k in range(0 if foot else 3, 4)]
+        self.links = sum(e[5] == 2 for e in el)
         near = lambda r, top: n + int(abs(rs - r).argmin()) if top else int(abs(rd - r).argmin())
         z = W.web_nodes() if web else []
         el += [(near(*a), near(*b), W.E_SH, W.W_WEB, 1.6, 2) for a, b in zip(z, z[1:])]
@@ -310,7 +311,7 @@ class Pair:
     def forces(self, m):
         """First order, for a model of the straps alone: (outward, along the axle, moment) of the rim on the pair, [(r, on the star, outward, along the axle)] of the struts on the straps."""
         f = np.einsum("eji,ej->ei", self.R, self.solve(m, False))
-        F, k, n = np.zeros(3 * len(self.X)), np.flatnonzero(self.kind == 2)[4:], self.rim[0]
+        F, k, n = np.zeros(3 * len(self.X)), np.flatnonzero(self.kind == 2)[self.links:], self.rim[0]
         np.add.at(F, self.dof.ravel(), f.ravel())
         return F[n:n + 3], [(self.X[p, 0], p > n // 3, *-f[j, q:q + 2]) for j in k for p, q in ((self.a[j], 0), (self.b[j], 3))]
 

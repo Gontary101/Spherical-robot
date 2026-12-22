@@ -945,7 +945,7 @@ def seams(k):
         k.both(f"seam{n}", rot_y(seg, -SEAM_A * n), "LR", key="seam", render="nylon", rho="pa12")
         k.link2(f"seam{n}_{{s}}", "plate_{s}", "dovetail, silicone", "LR")
         k.link2("led_line_{s}", f"seam{n}_{{s}}", "potted in the channel", "LR")
-    k.both("led_line", sector(283.4, 286.4, A_RIM + .3, A_RIM + 252 - .3, 60.9, 64.1, 72), "LR", render="led", mass=0.022, kind="cots")
+    k.both("led_line", sector(283.4, 286.4, A_RIM + .3, A_RIM + 252 - .3, 60.9, 64.1, 72), "LR", render="led", mass=0.022, kind="consumable")           # bends into the channel, silicone poured over it
 
 
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
@@ -1009,11 +1009,14 @@ def drawer_face():
 
 
 def latch():
+    """-> knob with its barrel, nut behind the wall, cam with its screw on the end of the shaft"""
     y, z, xo = Y_KNOB, Z_KNOB, X_LATCH
-    s = cyl(14.0, (xo, y, z), (xo + 21.5, y, z)).fuse(box(xo + 5, xo + 21.5, y - 28, y + 28, z - 7, z + 7))
-    s = s.fuse(cyl(11.0, (xo - 33, y, z), (xo + 1, y, z)), tube(11.0, 14.5, (xo - 11, y, z), (xo - 3, y, z)), cyl(5.0, (xo - 40, y, z), (xo - 30, y, z)))
-    cam = box(X_CAM - 2.0, X_CAM + 2.0, y - 45.0, y + 8, z - 6, z + 6).intersect(cyl(R_CAM, (X_CAM - 3, y, z), (X_CAM + 3, y, z)))      # 3.5 mm into the plate
-    return s.fuse(cam)
+    a, b = X_CAM - 2.0, X_CAM + 2.0
+    knob = cyl(14.0, (xo, y, z), (xo + 21.5, y, z)).fuse(box(xo + 5, xo + 21.5, y - 28, y + 28, z - 7, z + 7))
+    knob = knob.fuse(cyl(11.0, (b, y, z), (xo + 1, y, z)), cyl(5.0, (a, y, z), (b + 1, y, z)))
+    nut = tube(11.0, 14.5, (xo - 10.4, y, z), (xo - 2.4, y, z))
+    cam = box(a, b, y - 45.0, y + 8, z - 6, z + 6).intersect(cyl(R_CAM, (a - 1, y, z), (b + 1, y, z))).cut(cyl(5.0, (a - 1, y, z), (b + 1, y, z)))      # 3.5 mm into the plate
+    return solid(knob.clean()), nut, solid(cam.fuse(cyl(5.9, (a - 4, y, z), (a, y, z))).clean())
 
 
 def drawers(k):
@@ -1022,10 +1025,13 @@ def drawers(k):
     for t, f in (("F", lambda q: q), ("R", c2)):
         k.add(f"drawer_{t}", f(drawer()), key="drawer", rho="al")
         k.add(f"drawer_face_{t}", f(drawer_face()), key="drawer_face", render="nylon", rho="pa12")
-        k.add(f"latch_{t}", f(latch()), key="latch", render="steel", mass=0.075, kind="cots")
+        for (n, m), q in zip((("latch", .055), ("latch_nut", .010), ("latch_cam", .010)), latch()):
+            k.add(f"{n}_{t}", f(q), key="latch", render="steel", mass=m, kind="cots", **({} if n == "latch" else dict(part_of="latch", pn="of the latch", price=0.001)))
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
-    k.link2("latch_{s}", "drawer_face_{s}", "nut behind the wall")
-    k.link2("latch_{s}", "plate_{R}", "cam in the slot")
+    k.link2("latch_nut_{s}", "latch_{s}", "thread")
+    k.link2("latch_nut_{s}", "drawer_face_{s}", "clamps the latch on the wall")
+    k.link2("latch_cam_{s}", "latch_{s}", "on the end of its shaft, with a screw")
+    k.link2("latch_cam_{s}", "plate_{R}", "in the slot, a quarter turn frees it")
     for i, (y, up) in enumerate(FACE_SCREWS):
         z = DZ[1] - TS if up > 0 else DZ[0]
         k.screw2(f"face_screw_{{s}}{i}", 3, (X_FL, y, z), (0, 0, -up), ["drawer_{s}", "drawer_face_{s}"], end="insert", head="BHCS", L=6, tool_len=80, step="D drawers on the bench")
@@ -1247,9 +1253,11 @@ def bays(k):
     k.add("console_lid", solid(s.clean()), render="nylon", rho="pa12")
     for i, d in enumerate(LID_SCREWS):
         k.screw(f"console_screw{i}", 3, (at(d, 3.0)).toTuple(), (_n * -1).toTuple(), ["console_lid", "bay_F"], end="insert", head="BHCS", L=8, step="B8 mast and bays", tool_len=60)
-    e = cyl(14.5, c + _n * 14, c + _n * 28).fuse(cyl(10.5, c + _n * 3, c + _n * 14.1), cyl(8.0, c - _n * 27.8, c + _n * 3.1), cyl(10.0, c - _n * 6, c - _n * .01))
-    k.add("estop", solid(e.clean()), render="red", mass=0.022, kind="cots")
-    k.link("estop", "console_lid", "ring nut")
+    e = cyl(14.5, c + _n * 14, c + _n * 28).fuse(cyl(10.5, c + _n * 3, c + _n * 14.1), cyl(8.0, c - _n * 27.8, c + _n * 3.1))
+    k.add("estop", solid(e.clean()), render="red", mass=0.020, kind="cots")
+    k.add("estop_nut", solid(cyl(10.0, c - _n * 6, c).cut(cyl(8.0, c - _n * 7, c + _n))), render="nylon", mass=0.002, kind="cots", part_of="estop", pn="ring nut of the button", price=0.001, verified=True)
+    k.link("estop_nut", "estop", "thread")
+    k.link("estop_nut", "console_lid", "clamps the button on the lid")
     for n, y in (("out_power", 13.4), ("out_eth", -13.4)):
         q = at(S_SOCK) + Vector(0, y, 0)
         s = place(box(-15.5, 15.5, -13, 13, 0, 2.0), q + _n * 3, _n, _u).fuse(cyl(11.7, q - _n * 27.5, q + _n * 5.5)).cut(cyl(9.0, q - _n * 2, q + _n * 9))
@@ -1577,7 +1585,7 @@ def _comp(n):
 
 
 def _drawer(t):
-    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch")]
+    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch", "latch_nut", "latch_cam")]
     return lambda n: n in own or n.startswith(f"face_screw_{t}")
 
 
@@ -1590,4 +1598,4 @@ def _panel(t):
     return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"cam_window_{t}", f"cam_plug_{t}", f"speaker_{t}", *(("charge_socket", "lte_ant", "wifi_ant0", "wifi_ant1") if t == "R" else ("power_button",))) or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

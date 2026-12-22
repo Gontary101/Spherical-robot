@@ -1,14 +1,16 @@
 """
 Proof that the robot can be put together: it takes the finished CAD apart, one piece at a time.
 
-A piece may leave only if it can slide out along a straight line (its own screw axis, +-x, +-y, +-z, or straight out from the axle) without touching
-anything that is still there, and only when no remaining screw, nut or pin holds it. A screw may leave only if a hex key (a
+A piece may leave only if it can slide out along a straight line (its own axes, +-x, +-y, +-z, or straight out from the axle), or, if no piece can, along
+two (off its wall, then out), without touching anything that is still there, and only when no remaining screw, nut or pin holds it. A screw may leave only if a hex key (a
 rod of the key's size, `tool_len` long, above its head) reaches it. If nothing is left, the reverse of the order is a proven
 assembly order; mk3/out/sequence.json has every move, mk3/out/steps.json the steps for the build guide (piece, direction, screws, key, torque).
 
 What the proof means: along its way out no piece overlaps another one by more than SHRINK + 2 TOL = 0.22 mm. Less than that counts as sliding
 contact, not as clearance; clearances are proven by sweep.py. Two parts that hold each other (press fit, thread, clip) already overlap in their seat;
-such a pair may overlap as deep as that, 1 mm at most, all the way out: World.fit().
+such a pair may overlap as deep as that, 1 mm at most, all the way out: World.fit(). What has to bend (circlip, snap stud) is stuck here unless the
+module that draws it says how far it is engaged: "snaps over 3 mm" in the text of the link (at most 8). For so long that pair is not looked at, every
+other one is; it is listed in the output as not proven here: that it can bend so far is the matter of its owner's calculation.
 
 Pieces: single parts, or pre-assembled units: `UNITS` in a module (list of (name, function(part name) -> bool)) may group parts that are
 built on the bench; each unit is itself proven by the same procedure.
@@ -24,6 +26,7 @@ import time
 
 import fcl
 import numpy as np
+from OCP.BRepAdaptor import BRepAdaptor_Surface
 
 from assemble import MODULES, build
 from base import *
@@ -34,12 +37,19 @@ TOL = 0.05             # mm: largest distance of the triangles from the real sur
 SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
 FITS = (SHRINK, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)                     # mm: overlaps of parts that hold each other, in their seat
 STEP = 1.0             # mm
+BOND = re.compile(r"\bbond|epoxy|acrylic|weld|solder|moulded|silicone|glued|one piece|potted", re.I)     # declared links that are made once and never undone
+UNDO = re.compile(r"removable|cut out", re.I)                                                         # ... but for these, which say how
 ARMS = (S.STOW_DEG - 120.0,) * 2       # deg: the robot is put together with the arms swung out, clear of the mast and the console (120 deg: the hub's
                                        # dowels and screws come round on themselves); sweep.py proves the way from there to stowed
 
 
 def mesh(shape):
     return tri(shape, TOL)
+
+
+SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")
+RINGS = [(f"shell ring {s}", re.compile(rf"shell\d_{s}").fullmatch) for s in "LR"]                      # segments that close like an iris, all at once
+LATCH = (("latch_F", 1), ("latch_R", -1))                                                            # turned by hand before the drawer moves
 
 
 def shrunk(V_, F, by=None):
@@ -71,10 +81,13 @@ class World:
         self.P = {p.name: p for p in parts}
         self.M = {n: mesh(p.shape) for n, p in self.P.items()}
         self.fix = {n: fcl.CollisionObject(bvh(*m)) for n, m in self.M.items()}
+        self.axes = {}
         self.mov, self.seat = {}, {}                              # (part, shrink) -> mesh; (part, other) -> shrink that frees it in its seat
         self.bb = {n: (m[0].min(0), m[0].max(0)) for n, m in self.M.items()}
         self.links = {frozenset(l[:2]) for l in links}
         self.text = {frozenset(l[:2]): l[2] for l in links if len(l) > 2}
+        self.bond = {q for q, t in self.text.items() if BOND.search(t) and not UNDO.search(t)}
+        self.snap = {q: min(float(SNAP.search(t)[1]), 8.0) for q, t in self.text.items() if SNAP.search(t)}
         self.J = {j.name: j for j in joints}
         self.block = {}
         self.hold, self.own = {}, {}                              # part -> fasteners that hold it; fastener -> joint
@@ -84,6 +97,24 @@ class World:
                     self.own[j.name + x] = j.name
             for m in set(j.info["members"]):
                 self.hold.setdefault(m, set()).add(j.name)
+
+    def bent(self, names, left, dirs):
+        """Way out in two straight moves: (first direction, how far, second direction) or None."""
+        for d in dirs:
+            if self.free(names, left, d)[0]:
+                continue                                          # held by a screw, not by its shape
+            self.block, reach = {}, 1e9
+            L = set(left)
+            while not self.free(names, L, d)[0]:                  # the nearest of the parts in this direction
+                reach = min(reach, self.last[2])
+                L.discard(self.last[1])
+            for t in (0.95 * reach, 0.5 * reach, 0.25 * reach) if reach > 2 * STEP else ():
+                for e in dirs:
+                    if abs(np.dot(d, e)) < 0.9 and self.free(names, left, e, off=np.array(d) * t)[0]:
+                        self.block = {}
+                        return d, t, e
+        self.block = {}
+        return None
 
     def small(self, n, by=SHRINK):
         """Mesh of part n with every face set back by `by`."""
@@ -106,38 +137,86 @@ class World:
             self.seat[n, o] = next((s for s in FITS if not fcl.collide(fcl.CollisionObject(self.small(n, s)), self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
         return self.seat[n, o]
 
-    def free(self, names, left, d, skip=frozenset()):
+    def free(self, names, left, d, skip=frozenset(), off=(0.0, 0.0, 0.0)):
         """True if the set `names` can translate along d until it is outside everything in `left`. The set moves on by its distance from the nearest
         surface, or by STEP where it slides along one, so nothing is jumped over but what is thinner than STEP together with the moving part.
         Pairs in skip or with a declared link may overlap as much as they do in their seat, see fit()."""
-        d = np.array(d, float)
-        key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip))
+        d, off = np.array(d, float), np.array(off, float)
+        key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip), tuple(off.round(3)))
         if self.block.get(key) in left:                           # what blocked it is still there
             return False, self.block[key]
         S_ = set(names)
-        lo, hi = np.min([self.bb[n][0] for n in names], 0), np.max([self.bb[n][1] for n in names], 0)
+        lo, hi = np.min([self.bb[n][0] for n in names], 0) + off, np.max([self.bb[n][1] for n in names], 0) + off
         for o in left:
             if o in S_ or self.span(lo, hi, o, d) is None:
                 continue
             for n in names:
                 pair = frozenset((n, o))
-                w = self.span(*self.bb[n], o, d)
+                w = self.span(self.bb[n][0] + off, self.bb[n][1] + off, o, d)
                 if w is None:
                     continue
                 t, end = w
-                s = self.fit(n, o) if pair in self.links or pair in skip else SHRINK
+                t = max(t, self.snap.get(pair, 0.0) - float(np.linalg.norm(off)))
+                s = SHRINK if pair in self.snap else self.fit(n, o) if pair in self.links or pair in skip else SHRINK
                 if s is None:
-                    self.block[key] = o
+                    self.block[key], self.last = o, (n, o, 0.0, "overlap deeper than 1 mm in the seat")
                     return False, o
                 ob = fcl.CollisionObject(self.small(n, s))
                 while t < end:
-                    ob.setTranslation(d * t)
+                    ob.setTranslation(off + d * t)
                     r = fcl.distance(ob, self.fix[o], fcl.DistanceRequest(), fcl.DistanceResult())
                     if r < 1e-4 and fcl.collide(ob, self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult()):
-                        self.block[key] = o
+                        self.block[key], self.last = o, (n, o, t, f"may overlap {s:g} mm" if pair in self.links or pair in skip else "")
                         return False, o
                     t += max(r, STEP)
         return True, None
+
+    def ways(self, n):
+        """Directions that the shape of part n suggests: axes of its cylinders and normals of its flat faces, largest first."""
+        if n not in self.axes:
+            A = []
+            for f in sorted(self.P[n].shape.Faces(), key=lambda f: -f.Area())[:40]:
+                k = f.geomType()
+                if k == "PLANE":
+                    v = f.normalAt()
+                elif k == "CYLINDER":
+                    v = BRepAdaptor_Surface(f.wrapped).Cylinder().Axis().Direction()
+                    v = Vector(v.X(), v.Y(), v.Z())
+                else:
+                    continue
+                v = np.array(v.toTuple())
+                if all(abs(v @ a) < 0.9999 for a in A):
+                    A.append(v)
+            self.axes[n] = [tuple(np.round(a, 6)) for a in A[:5]]
+        return self.axes[n]
+
+    def explain(self, names, left, dirs):
+        """Why a piece is stuck: the direction with the fewest parts in the way, and where it meets each of them."""
+        best = None
+        for d in dirs:
+            L, hits = set(left), []
+            while len(hits) < (len(best[1]) if best else 9):
+                self.block = {}
+                if self.free(names, L, d)[0]:
+                    break
+                hits.append(self.last)
+                L.discard(self.last[1])
+            else:
+                continue
+            best = d, hits
+        self.block = {}
+        if best is None:
+            return f"9 or more parts in the way in each of {len(dirs)} directions"
+        d, hits = best
+        return f"along {(np.round(d, 2) + 0.0).tolist()}: " + (", ".join(self.meets(d, *h) for h in hits) or "free, but a screw can not be undone")
+
+    def meets(self, d, n, o, t, w):
+        c, by = fcl.CollisionResult(), float(re.search(r"overlap ([\d.]+) mm", w)[1]) if w.startswith("may") else SHRINK
+        ob = fcl.CollisionObject(self.small(n, by))
+        ob.setTranslation(np.array(d, float) * t)
+        fcl.collide(ob, self.fix[o], fcl.CollisionRequest(num_max_contacts=2000, enable_contact=True), c)
+        at = np.array([q.pos for q in c.contacts]).reshape(-1, 3).mean(0) if c.contacts else np.zeros(3)
+        return f"after {t:.1f} mm {n} meets {o} near ({at[0]:.0f}, {at[1]:.0f}, {at[2]:.0f})" + (f" [{w}]" if w else "")
 
     def span(self, lo, hi, o, d):
         """Travel along d during which the box lo ... hi meets the box of part o, or None."""
@@ -196,8 +275,8 @@ def steps(W, order):
     """Moves of taking apart -> steps of putting together: a piece, the way it goes in, the screws that follow it."""
     out = []
     for e in order[::-1]:
-        if e["how"] == "slide":
-            out.append(dict(put=e["what"], parts=len(e["parts"]), along=[-x for x in e["dir"]], screws={}, label=""))
+        if e["how"] in ("slide", "ring"):
+            out.append(dict(put=e["what"], parts=len(e["parts"]), along=[-x for x in e["dir"]], screws={}, label="", **({"then": [[-x for x in e["first"][0]], e["first"][1]]} if "first" in e else {})))
             continue
         j = W.J[e["what"]]
         k = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][j.d][2]
@@ -237,15 +316,20 @@ def closed(W, f):
     return S_ | {n for n, j in W.own.items() if set(W.J[j].info["members"]) <= S_}
 
 
-def take_apart(W, names, units=(), rank=lambda n: 0):
+def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
     """Disassembly of the set `names`; units: [(name, set of parts)] that move as one piece; pieces of the highest rank go first. A screw is
-    undone only when its piece is next. Returns (moves, {what is stuck: why})."""
-    left, order, why = set(names), [], {}
+    undone only when its piece is next. Bonded parts stay together; glue=True: the bonds are not made yet, this is the first assembly read backwards.
+    Returns (moves, {what is stuck: why})."""
+    left, order, why, tried = set(names), [], {}, {}
     home = {n: u for u, S_ in units for n in S_ if n in left}
     G = {}
     for n in left:
         if n in home or n not in W.own:
             G.setdefault(home.get(n, n), set()).add(n)
+    for q in () if glue else sorted(map(sorted, W.bond)):
+        a, b = (next((g for g, S_ in G.items() if n in S_), None) for n in q)
+        if a and b and a != b:
+            G[a] |= G.pop(b)
 
     def screw(j, L, mv, asked=()):
         """Undoes screw j, and first the screws that are in its way."""
@@ -263,7 +347,7 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
                 return f"{j}: {w}: {o}"
         return None
 
-    def piece(g):
+    def piece(g, bend=False):
         L, mv, S_ = set(left), [], set(G[g])
         for j in sorted(h for n in S_ for h in W.hold.get(n, ()) if h in L and h not in S_):
             w = screw(j, L, mv)
@@ -273,7 +357,11 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
         c = np.mean([(W.bb[n][0] + W.bb[n][1]) / 2 for n in S_], 0) * (1, 0, 1)                                                # straight out from the axle
         extra = [tuple(np.round(W.J[h].n, 6)) for n in S_ for h in list(W.hold.get(n, ()))[:1]] + ([tuple(c / np.linalg.norm(c))] if np.linalg.norm(c) > 1 else [])
         o = None
-        for d in dict.fromkeys(AX + extra + [tuple(-np.array(e)) for e in extra]):
+        big = max(S_, key=lambda n: float(np.prod(W.bb[n][1] - W.bb[n][0])))
+        extra += W.ways(big)
+        dirs = list(dict.fromkeys(AX + extra + [tuple(-np.array(e)) for e in extra]))
+        tried[g] = sorted(S_), dirs
+        for d in dirs:
             L1, m1 = set(L), list(mv)
             while True:
                 ok, o = W.free(sorted(S_), L1, d)
@@ -283,6 +371,11 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
                     return None
                 if W.own.get(o) not in L1 or W.own[o] in S_ or screw(W.own[o], L1, m1):
                     break                                         # a screw in the way may go first, anything else has to wait
+        w = W.bent(sorted(S_), L, dirs) if bend else None
+        if w:
+            left.intersection_update(L - S_)
+            order.extend([*mv, dict(what=g, how="slide", dir=[round(float(x), 3) + 0.0 for x in w[2]], first=[[round(float(x), 3) + 0.0 for x in w[0]], round(w[1], 1)], parts=sorted(S_))])
+            return None
         return f"blocked by {o}"
 
     while G:
@@ -297,10 +390,59 @@ def take_apart(W, names, units=(), rank=lambda n: 0):
             if gone:
                 break                                             # back to the highest rank that is left
         if not gone:
-            break
+            g = next((g for g in sorted(G, key=lambda g: (-rank(g), len(G[g]), g)) if why[g].startswith("blocked") and piece(g, True) is None), None)
+            if g is None:
+                break
+            del G[g]
     for j in sorted(j for j in left if j in W.J and j not in home):
         screw(j, left, order)
+    for g in G:
+        if why[g].startswith("blocked"):
+            why[g] = W.explain(tried[g][0], left, tried[g][1])
     return order, {g: why[g] for g in G} | ({} if G else {n: "left over" for n in left})
+
+
+def unlatch(W, name, sg):
+    """Turns a latch by 90 deg about its knob, whichever way is free (its own wall apart, in which it turns) -> [problems]"""
+    import body as B
+    t_ = name[-1]
+    c, turn = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), [n for n in (name, "latch_cam_" + t_) if n in W.P]
+    wall = {*turn, "drawer_face_" + t_, "latch_nut_" + t_}
+    why = []
+    for way in (1, -1):
+        for a in range(0, 91, 5):
+            t = math.radians(way * a)
+            R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
+            hit = next(((n, o) for n in turn for o in W.P if o not in wall and
+                        fcl.collide(fcl.CollisionObject(W.small(n), fcl.Transform(R, c - R @ c)), W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
+            if hit:
+                why.append(f"{hit[0]} turned {way * a} deg touches {hit[1]}")
+                break
+        else:
+            for n in turn:
+                W.place(n, (W.M[n][0] - c) @ R.T + c)
+            return []
+    return why
+
+
+def iris(W, S_):
+    """Ring of equal segments that all move at the same speed, each in its own frame's direction (radial, or a few degrees off if the joints ask for it):
+    seen from its neighbour a segment then moves in a straight line. -> (moves, {stuck: why})"""
+    c = {n: np.array(W.P[n].shape.Center().toTuple()) for n in S_}
+    best = None
+    for e in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6):
+        t = {n: math.atan2(v[2], v[0]) + math.radians(e) for n, v in c.items()}
+        u, why = {n: np.array([math.cos(q), 0, math.sin(q)]) for n, q in t.items()}, {}
+        for a in sorted(S_):
+            for b in sorted(S_ - {a}):
+                d = (u[a] - u[b]) / np.linalg.norm(u[a] - u[b])
+                if not W.free([a], {b}, tuple(d))[0]:
+                    why[a] = f"opening like an iris: {W.meets(d, *W.last)}"
+        if best is None or len(why) < len(best):
+            best = why
+        if not why:
+            break
+    return [dict(what="ring of " + str(len(S_)), how="ring", dir=[0.0, 0.0, 0.0], parts=sorted(S_))], best
 
 
 def bought_together(W):
@@ -322,15 +464,27 @@ def prove(mods, log=print):
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
     W.loose = [p for p in parts if p.kind == "consumable"]
     small = bought_together(W)
-    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + small]
+    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + RINGS + small]
     units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
     out = {}
+    asis = {u for u, _ in small if all(W.P[n].kind == "cots" for n in closed(W, dict(small)[u])) or "assembled" in str(W.P[u].spec.get("process"))}
+    log(f"taken as delivered, not proven: {len(asis)} bought items of several parts", flush=True)
+    if W.snap:
+        log(f"not proven here, {len(W.snap)} pairs that snap in: " + "; ".join(sorted({re.sub(r"\d+", "#", " / ".join(sorted(q))) + f" over {g:g} mm" for q, g in W.snap.items()})), flush=True)
     for k, (u, S_) in enumerate([*units, ("robot", set(W.P))]):                           # bench units on their own, then what they make up
+        if u in asis:
+            out[u] = S_, [], [], {}
+            continue
         inner = [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)]
-        o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage)
+        turn = [w for n, sg in LATCH if u == "robot" and n in W.P for w in unlatch(W, n, sg)]
+        if u in dict(RINGS):
+            o, stuck = iris(W, S_)
+        else:
+            o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage, glue=True)  # a bond is made once, in the smallest unit with both parts
+        stuck |= {f"latch {i}": w for i, w in enumerate(turn)}
         out[u] = S_, inner, o, stuck
         if stuck or u not in dict(small):
-            log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items())[:25])), flush=True)
+            log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items()))), flush=True)
     return W, out
 
 

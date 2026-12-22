@@ -6,6 +6,7 @@ import numpy as np
 import sequence as Q
 import sweep as W
 from base import *
+from body import rot_y, sector
 from tri import surface
 
 bad = 0
@@ -89,6 +90,36 @@ check("thread 10 in a hole 9", w.free(["pin"], {"block", "pin"}, UP)[0] and not 
 check("the same under a roof 35 mm above it, on the part it is screwed into", not w.free(["pin"], {"far", "pin"}, UP)[0], "is seen")
 w = world(P("block", block), P("pin", cyl(5, (0, 0, 27), (0, 0, 40))), links=[("block", "pin", "glued")])
 check("part 3 mm deep in solid material", w.fit("pin", "block") is None and not free(w, "pin", UP), "no fit allows that")
+
+lug = lambda t: world(P("block", block.cut(cyl(5, (0, 0, 10), (0, 0, 31)))), P("pin", cyl(5, (0, 0, 10), (0, 0, 40))), links=[("block", "pin", t)])
+for t, n in (("bonded (epoxy)", 1), ("press fit", 2), ("bonded with neutral silicone, cut out to change it", 2)):
+    w = lug(t)
+    o, stuck = Q.take_apart(w, set(w.P))
+    check(f"pin in a bore, {t}", not stuck and len(o) == n, "comes out" if n == 2 else "stays one piece")
+w = lug("bonded (epoxy)")
+check("the same bond before it is made", len(Q.take_apart(w, set(w.P), glue=True)[0]) == 2, "the pin goes in along its axis")
+rail = lambda lip: box(-20, 20, -20, 20, 0, 5).fuse(box(10, 14, -20, 20, 5, 15), box(-14, -10, -20, 20, 5, 15), box(10 - lip, 14, -20, 20, 10, 15), box(-14, -10 + lip, -20, 20, 10, 15))
+for z, up in ((10.0, False), (10.6, True)):                         # board 4.4 or 5 high under lips of 0.5 mm: free in its seat, or in the CAD already 0.6 into the lips
+    w = world(P("clip", rail(0.5)), P("board", box(-10, 10, -10, 10, 5.6, z)), links=[("clip", "board", "snap pocket")])
+    check(f"clip, {'drawn with its overlap' if up else 'free in its seat'}", free(w, "board", UP) == up and free(w, "board", (0, 1, 0)) and not free(w, "board", SIDE),
+          "snaps out" if up else "does not pass the lips; slides out along them")
+
+room = box(0, 60, 0, 40, 0, 60).cut(box(2, 58, -1, 41, 2, 61)).fuse(box(0, 20, 0, 40, 40, 44), box(0, 60, -3, 0, 0, 60), box(0, 60, 40, 43, 0, 60))
+for gap in (True, False):                                           # a shelf above the piece: it has to come out from under it first; or a second one that closes the way
+    w = world(P("room", room if gap else room.fuse(box(38, 60, 0, 40, 40, 44))), P("piece", box(2.5, 22, 5, 35, 4, 20)))
+    o, stuck = Q.take_apart(w, {"piece", "room"})
+    one = any(free(w, "piece", d) for d in Q.AX)
+    check("piece under a shelf" + ("" if gap else ", gap 18 mm for a piece of 19.5"), not one and bool(stuck) != gap, f"out in two moves: {o[0]['first']}, then {o[0]['dir']}" if gap else "stuck")
+for g, up in ((10, False), (3, False), (99, False)):                 # lips 5 high, board 4.4: engaged over 9.4 mm, more than a snap may have
+    w = world(P("clip", rail(0.5)), P("board", box(-10, 10, -10, 10, 5.6, 10)), links=[("clip", "board", f"snap pocket, snaps over {g} mm")])
+    check(f"the same clip, declared to snap over {g} mm", free(w, "board", UP) == up and not free(w, "board", SIDE), "stuck, 8 mm at most")
+low = box(-20, 20, -20, 20, 0, 5).fuse(box(10, 14, -20, 20, 5, 12), box(-14, -10, -20, 20, 5, 12), box(9.5, 14, -20, 20, 10, 12), box(-14, -9.5, -20, 20, 10, 12))
+for lid in (False, True):
+    w = world(P("clip", low), P("board", box(-10, 10, -10, 10, 5.6, 10)), *([P("lid", box(-20, 20, -20, 20, 14, 15))] if lid else []), links=[("clip", "board", "snaps over 7 mm")])
+    check("clip with lips of 2 mm, declared to snap over 7 mm" + (", under a lid" if lid else ""), free(w, "board", UP) != lid and not free(w, "board", SIDE), "stuck: other parts do not bend" if lid else "snaps out")
+w = world(*[P(f"s{k}", rot_y(sector(100, 110, -30, 30, -10, 10, 8).fuse(sector(103, 107, 29.9, 36, -5, 5, 8)).cut(sector(102.8, 107.2, -30.1, -23.8, -5.2, 5.2, 8)), 60 * k)) for k in range(6)])
+one, all_ = Q.take_apart(w, set(w.P))[1], Q.iris(w, set(w.P))[1]
+check("ring of 6 with tongues", len(one) == 6 and not all_, "no segment comes out alone, all together open like an iris")
 
 hollow = box(0, 60, 0, 60, 0, 60).cut(box(10, 50, 10, 50, 10, 50))
 o, stuck = Q.take_apart(world(P("box", hollow), P("ball", sphere(10, (30, 30, 30)))), {"box", "ball"}, [])

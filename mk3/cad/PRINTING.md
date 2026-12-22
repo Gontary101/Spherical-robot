@@ -6,7 +6,7 @@ mirrored prints; everything else is the same on both sides. Print times are esti
 | part | how it stands | filament per part | time per part |
 |---|---|---|---|
 | shell segment | on the seam face without tongues, brim 8 mm | 150 g PA12 | 8.5 h |
-| web | flat on its side | 9 g PA12 | 0.6 h |
+| web | flat on its side | 11 g PA12 | 0.7 h |
 | white ring | on its end face | 13 g PA12 | 0.8 h |
 | crown pad | on its outer edge, cells upright | 64 g TPU | 5 h |
 | side pad | flat on its back | 50 g TPU | 4 h |
@@ -35,6 +35,27 @@ times 0.65 for a small printer. The test below proves it for your printer and yo
 4. All five hold: the batch is good. One breaks: do not use the segment for the wheel. Dry the filament again, print 5 ... 10 C hotter, repeat.
 
 Do it again for each new roll and after each change of settings.
+
+## Putting it together
+
+- **Shell:** the ten segments lock into each other, so the ring closes only all at once. Put all ten into their tongues loosely, like an iris, glue on
+  every lap, and push them inwards together with two ratchet straps. One at a time, the last one does not go in.
+- **Crown pads:** before the edge ring. Hold the pad 3 mm nearer to the free edge than its seat, press it down into both grooves, then slide it away from
+  the edge until it hooks under both lips. The edge ring locks it.
+- **Side pads:** lay the pad on and press on each of the 11 studs until it snaps.
+
+## Limits of use
+
+`python3 mk3/cad/calc_wheel.py` prints these values. Its stress-life lines are for PA12 from another printing process (MJF), so they are assumptions here.
+
+- **Do not drive along a kerb edge on the wheel's shoulder.** The daily peak of 415 N (robot with cargo) on an edge of 10 mm radius gives 40 MPa at the
+  inner fillet; yield is 43. In every turn, that lasts about 3 turns or 6 m (sharp-notch line, conservative) to 190 turns or 360 m (blunt-notch line,
+  likely). An earlier rule asked for a factor of 1.5 and got 1.44 (350 N); then for no first yield, and got 1.11. Both were wrong, because this load repeats.
+- Crossing such an edge is fine: 22 MPa.
+- Driving on the crown: factor 2.8 on stress after 20,000 km. The shoulder is counted for 5 % of the way and asked for 1.15 on stress (ten times the
+  life); it has 1.18. The 5 % is an assumption. On the shoulder alone, that is about 1,400 km.
+- Drop on any point without yield in the load path: 0.29 m without cargo, 0.25 m with 4 kg. The inner bearings' static rating sets it, then the straps
+  (0.33 m).
 
 ## Service
 

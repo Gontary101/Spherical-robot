@@ -1,9 +1,22 @@
-"""Bill of materials: mk3/out/bom.csv and bom.md from the finished build (parts.json is not trusted: it rebuilds)."""
+"""
+Bill of materials from a fresh build -> mk3/out/bom.csv (every line) and mk3/out/bom.md (totals against the budget, ten most expensive items, open prices).
+
+    python mk3/cad/bom.py
+
+What a price rests on is written beside it: "vendor" (read on the page or in the list that `url` / `source` names), "unchecked" (bought part whose price or type nobody
+has looked up yet), "estimate" (made part: no quotation yet; fasteners and wire: usual price in small packs). Prices are for one robot, without shipping, tax, tools or
+what is left over of a pack. Parts of a bought item that are drawn on their own cost 0 and belong to that item.
+"""
 import csv
 import re
 
 from assemble import build, masses
 from base import *
+from stamp import commit
+
+BUDGET = 5000.0
+PACK = {"insert": .15, "pem": .45, "washer": .05, "nut": .10, "dowel": .40}                          # US$ each, small packs
+KIND = {"cots": "bought", "custom": "made", "consumable": "wire, tape, glue", "fastener": "fasteners"}
 
 
 def stem(p):
@@ -18,32 +31,66 @@ def stem(p):
     return re.sub(r"(_(L|R|F|FL|FR|RL|RR|\d+))+$", "", p.name)
 
 
+def price(p):
+    if p.kind != "fastener":
+        return p.spec.get("price")
+    s = p.spec
+    if s.get("type") == "screw":
+        return round(.05 + .004 * s["L"] * (s["d"] / 4) ** 2 + (.10 if s["grade"] == "10.9" else 0), 2)
+    return next((v for k, v in PACK.items() if k in (s.get("type", "") + stem(p)).lower()), .30)
+
+
+def basis(p):
+    if p.kind == "cots":
+        return "vendor" if p.spec.get("verified") and (p.spec.get("url") or p.spec.get("source")) else "unchecked"
+    return "estimate"
+
+
+def lines(parts, mp):
+    rows = {}
+    for p in parts:
+        c = price(p)
+        r = rows.setdefault((p.kind, stem(p), c), dict(kind=p.kind, item=stem(p), qty=0, mass=0.0, price=c, total=0.0, basis=basis(p), names=[], spec=p.spec, rho=p.rho))
+        n = p.spec.get("qty", 1)
+        r["qty"] += n
+        r["mass"] += mp[p.name]["mass"]
+        r["total"] += (c or 0.0) * n
+        r["names"].append(p.name)
+    return sorted((r for r in rows.values() if r["qty"]), key=lambda r: (list(KIND).index(r["kind"]), -r["total"], r["item"]))
+
+
 def main():
     parts, joints, _ = build(verbose=False)
     mp, _, robot = masses(parts)
-    rows = {}
-    for p in parts:
-        r = rows.setdefault((p.kind, stem(p)), dict(kind=p.kind, item=stem(p), qty=0, mass=0.0, price=p.spec.get("price"), names=[], spec=p.spec, rho=p.rho))
-        r["qty"] += p.spec.get("qty", 1)
-        r["mass"] += mp[p.name]["mass"]
-        r["names"].append(p.name)
-    order = {"cots": 0, "custom": 1, "consumable": 2, "fastener": 3}
-    R = sorted(rows.values(), key=lambda r: (order[r["kind"]], -r["mass"]))
+    R = lines(parts, mp)
     os.makedirs(OUT, exist_ok=True)
     with open(os.path.join(OUT, "bom.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["kind", "item", "qty", "mass kg", "unit price USD", "total USD", "material", "process", "supplier", "verified", "url", "parts"])
+        w.writerow(["kind", "item", "qty", "mass kg", "unit price USD", "total USD", "price is", "material", "process", "supplier", "url", "source", "parts"])
         for r in R:
             s = r["spec"]
-            w.writerow([r["kind"], r["item"], r["qty"], round(r["mass"], 4), r["price"] or "", round((r["price"] or 0) * r["qty"], 2) or "", s.get("material", r["rho"] or ""),
-                        s.get("process", ""), s.get("supplier", ""), s.get("verified", ""), s.get("url", ""), " ".join(r["names"][:8]) + (" ..." if len(r["names"]) > 8 else "")])
-    cost = {k: sum((r["price"] or 0) * r["qty"] for r in R if r["kind"] == k) for k in order}
-    n = {k: sum(r["qty"] for r in R if r["kind"] == k) for k in order}
-    u = {k: sum(r["kind"] == k for r in R) for k in order}
-    nopr = [r["item"] for r in R if r["kind"] in ("cots", "custom") and not r["price"]]
-    print(f"mass {robot['mass']:.2f} kg; " + "; ".join(f"{k}: {n[k]} pcs, {u[k]} different, ${cost[k]:.0f}" for k in order) + f"; total ${sum(cost.values()):.0f}")
-    print(f"without a price ({len(nopr)}): {nopr[:30]}")
-    print("not verified on a datasheet:", [r["item"] for r in R if r["kind"] == "cots" and not r["spec"].get("verified")][:40])
+            w.writerow([KIND[r["kind"]], r["item"], r["qty"], round(r["mass"], 4), "" if r["price"] is None else r["price"], round(r["total"], 2), r["basis"] if r["price"] is not None else "MISSING",
+                        s.get("material", r["rho"] or ""), s.get("process", ""), s.get("supplier", ""), s.get("url", ""), s.get("source", ""), " ".join(r["names"][:8]) + (" ..." if len(r["names"]) > 8 else "")])
+    total = sum(r["total"] for r in R)
+    by = lambda k, v: [r for r in R if r[k] == v]
+    money = lambda q: sum(r["total"] for r in q)
+    top = sorted(R, key=lambda r: -r["total"])[:10]
+    who = lambda r: r["spec"].get("supplier") or r["spec"].get("process", "")
+    T = [f"# Parts and cost, {commit()}", "",
+         f"**US$ {total:.0f}** for one robot of {robot['mass']:.1f} kg; budget US$ {BUDGET:.0f}: " + (f"**{total - BUDGET:.0f} over**" if total > BUDGET else f"{BUDGET - total:.0f} left") + ". Without shipping, tax, tools and work.", "",
+         "| | pieces | different | US$ | of it read at a vendor | unchecked | estimate |", "|---|---|---|---|---|---|---|"]
+    for k, n in KIND.items():
+        q = by("kind", k)
+        T.append(f"| {n} | {sum(r['qty'] for r in q)} | {len(q)} | {money(q):.0f} | " + " | ".join(f"{money([r for r in q if r['basis'] == b]):.0f}" for b in ("vendor", "unchecked", "estimate")) + " |")
+    T += [f"| **all** | {sum(r['qty'] for r in R)} | {len(R)} | **{total:.0f}** | " + " | ".join(f"{money(by('basis', b)):.0f}" for b in ("vendor", "unchecked", "estimate")) + " |", "",
+          "## Ten most expensive items", "", "| item | qty | each | US$ | price is | supplier or process |", "|---|---|---|---|---|---|"]
+    T += [f"| {r['item']} | {r['qty']} | {r['price']:.2f} | {r['total']:.0f} | {r['basis']} | {who(r)} |" for r in top]
+    T += ["", f"Together US$ {money(top):.0f}, {100 * money(top) / total:.0f} % of the total.", "", "## Bought parts with an unchecked price or type", ""]
+    T += [f"- {r['item']}: {r['qty']} x US$ {r['price']:.2f} ({who(r) or 'no supplier'})" for r in by("basis", "unchecked") if r["price"]] or ["none"]
+    miss = [r["item"] for r in R if r["price"] is None]
+    T += ["", f"Items without any price: {', '.join(miss) or 'none'}. Every line with its parts: bom.csv.", ""]
+    open(os.path.join(OUT, "bom.md"), "w").write("\n".join(T))
+    print("\n".join(T))
 
 
 if __name__ == "__main__":

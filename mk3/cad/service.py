@@ -13,13 +13,11 @@ import re
 import sys
 import time
 
-import fcl
 import numpy as np
 
-import body as B
 from assemble import MODULES, build
 from base import *
-from sequence import ARMS, AX, World, posed
+from sequence import ARMS, AX, World, posed, unlatch
 from stamp import commit
 
 KEY = 180.0
@@ -38,36 +36,16 @@ JOBS = {
     "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
                                           ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],
-    "computer drawer out": [("drawer", None, "UNIT:computer drawer", X_)],
-    "user drawer out": [("drawer", None, "UNIT:user drawer", neg(X_))],
+    "computer out": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_)],
+    "front drawer out": [("drawer", None, "UNIT:front drawer", X_)],
+    "rear drawer out": [("drawer", None, "UNIT:rear drawer", neg(X_))],
 }
 POSED = {k: ARMS for k in JOBS if " tip" in k}
-LATCH = {"computer drawer out": ("latch_F", 1), "user drawer out": ("latch_R", -1)}                  # a quarter turn by hand opens it
+LATCH = {"front drawer out": ("latch_F", 1), "rear drawer out": ("latch_R", -1)}                      # a quarter turn by hand opens it
 
 
 def units():
     return {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
-
-
-def unlatch(W, name, sg):
-    """Turns a latch by 90 deg about its knob, whichever way is free (its own wall apart, in which it turns) -> [problems]"""
-    c, wall = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), {name, "drawer_face_" + name[-1]}
-    why = []
-    for way in (1, -1):
-        for a in range(0, 91, 5):
-            t = math.radians(way * a)
-            R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
-            ob = fcl.CollisionObject(W.small(name), fcl.Transform(R, c - R @ c))
-            hit = next((o for o in W.P if o not in wall and fcl.collide(ob, W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
-            if hit:
-                why.append(f"{name} turned {way * a} deg touches {hit}")
-                break
-        else:
-            v, f = W.M[name]
-            v = (v - c) @ R.T + c
-            W.place(name, v)
-            return []
-    return why
 
 
 def match(rx, names, U):
@@ -102,6 +80,9 @@ def job(W, steps, U):
         held = sorted({h for q in S_ for h in W.hold.get(q, ()) if h in left and h not in S_})
         if held:
             bad.append(f"{piece}: still held by {held[:6]}")
+        glue = sorted(tuple(sorted(q)) for q in W.bond if len(q & S_) == 1 and q <= left)
+        if glue:
+            bad.append(f"{piece}: bonded to what stays: {glue[:6]}")
         why = {}
         for e in ([d] if d else AX):
             ok, o = W.free(sorted(S_), left, e)

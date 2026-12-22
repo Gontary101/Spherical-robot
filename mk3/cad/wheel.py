@@ -17,7 +17,7 @@ tension or compression, each with a printed lattice web that keeps its two strap
 make the hemisphere: a closed box section from the free edge (|y| 72) to the disc, a single skin from there to the cap. A laser-cut ring
 stiffens the free edge and locks the crown pads.
 Everything repeats every 36 deg. Tread: 10 crown pads (cellular, the only suspension) and 10 side pads, held without glue: the crown pads
-by two dovetail ribs, the side pads by snap studs and the white ring; behind the cap a removable EPP plug.
+by two dovetail ribs that hook under lips and are locked by the edge ring, the side pads by snap studs and the white ring; behind the cap a removable EPP plug.
 """
 import functools
 
@@ -55,7 +55,7 @@ R_FLA, T_HF = 57.9, 6.5                           # hub flange for the flat disc
 SPEC = {
     "snout": dict(material="7075-T6 bar", process="CNC turn, 5 holes", finish="hard anodise 25 um (sealing face r 40-48 left as turned)", price=85.0,
                   fit="bearing seats 50 g6 (stationary inner rings slide on)", note="circlip groove 47 x 2.15"),
-    "shaft": dict(material="7075-T6 bar 95 mm", process="CNC turn, mill 3 kidney slots, drill", finish="clear anodise", price=110.0, fit="pilot 72 g6 in the hub bore, dowel holes 6 H7"),
+    "shaft": dict(material="7075-T6 bar 95 mm", process="CNC turn, mill 3 kidney slots, drill; outer 2 mm of the star's seat rounded with R 30 (0.06 mm), as the star bends there", finish="clear anodise", price=110.0, fit="pilot 72 g6 in the hub bore, dowel holes 6 H7"),
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
@@ -63,7 +63,7 @@ SPEC = {
                   note="see PRINTING.md (dry filament, enclosure, coupon test of the layer bond); bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
-    "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
+    "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 17 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
     "web": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM on its side, 4 lines of 0.4", finish="as printed", price=0.4),
     "white_ring": dict(material="PA12 filament, natural white", process="FDM, 5 per wheel", finish="as printed", price=0.7),
     "cap": dict(material="polycarbonate sheet 1.5 mm, 420 x 420, smoke or black", process="dry 3 h at 120 C, drape over the printed mould at 185 C, trim, drill 5", finish="matt", price=16.0,
@@ -148,7 +148,7 @@ RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
 T_SH, T_SK, T_LIP = 1.2, 1.6, 2.8      # printed walls: 3 lines of 0.4, the shoulder (kerb edges) 4, towards the cap 7
 T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
-R_ROOT, R_BOX = 8.0, 8.0              # fillets: flange to skin, corners of the main cell
+R_ROOT, R_BOX, R_FL = 8.0, 8.0, 8.8   # fillets: flange to skin, corners of the main cell
 E_SH, SY_SH = 1440.0, 43.0             # MPa, modulus and yield of PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12; Stratasys FDM Nylon 12: yield 49 in, 42 across the layers)
 T_WALL, FILL = 1.6, 0.25               # 4 lines; what is thicker has a gyroid core
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
@@ -158,9 +158,12 @@ Y_S0 = Y_E + T_AL                      # 72 free edge of the printed shell
 SEAT = 275.0                           # crown pad seat
 Y_STEP = 107.0                         # crown pads inside, side pads outside
 Y_FL = Y_D + T_DISC + T_AL             # 157 flange face: flat disc and star feet are clamped on it
-PL_D = ((62.0, 10.0), (90.0, 10.4), (110.0, 10.6), (130.0, 7.6), (150.0, 7.8), (190.0, 7.8), (208.0, 10.4), (225.0, 14.2), (240.5, 14.2))         # half width of the
-PL_S = ((40.0, 9.5), (55.0, 9.5), (66.0, 5.3), (80.0, 5.1), (100.0, 6.4), (120.0, 5.5), (160.0, 5.0), (200.0, 6.1), (215.0, 8.3), (230.0, 11.0), (240.0, 8.0), (260.0, 8.0))      # disc's and the star's straps at r: wide where a drop bends them most (wheel_fe.Pair)
-W_WEB, WEB, A_WEB = 10.0, (66.0, 222.0), 70.0      # lattice between them: width, from r to r, angle of the struts
+# Half width of the disc's and of the star's straps at r. A drop bends them, second order included, so they are wide where wheel_fe.Pair finds the
+# stress: at the hub, half way in and at the rim.
+PL_D = ((62.0, 12.0), (78.0, 12.3), (92.0, 9.8), (120.0, 11.3), (138.0, 11.3), (170.0, 9.0), (190.0, 8.2), (208.0, 8.8), (225.0, 11.7), (240.5, 11.7))
+PL_S = ((40.0, 10.0), (55.0, 10.0), (73.0, 5.4), (90.0, 5.0), (110.0, 5.4), (125.0, 6.3), (160.0, 6.3), (180.0, 5.8), (200.0, 5.0), (215.0, 5.5), (227.0, 8.0), (236.0, 14.5), (260.0, 14.5))
+BEND = 48.0, 237.0                      # the star's bends: as near to the hub's flange and to the rim's clamped ring as their radius of 30 allows (r 43.6 ... 52.4, 232.6 ... 241.4)
+W_WEB, WEB, A_WEB = 10.0, (66.0, 226.0), 70.0      # lattice between them: width, from r to r, angle of the struts
 R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge centres the shell
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
@@ -221,12 +224,18 @@ def profile():
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
     cav = box_.buffer(-T_SH, join_style="mitre").intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS]))
     cav = cav.union(shapely.box(RI + 1.2, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + 1.2) for y in WEBS])))      # inner wall: 3 lines
-    cav = shapely.unary_union([g.buffer(-q, join_style="mitre").buffer(q, quad_segs=6 if q > 5 else 3) for g in cav.geoms for q in [R_BOX if g.area > 600 else 2.0]])      # round corners: the skin bends over them
+    rnd = lambda g, q: g.buffer(-q, join_style="mitre").buffer(q, quad_segs=6 if q > 5 else 3)
+    big = [g for g in cav.geoms if g.area > 600]                    # round corners: the skin bends over them, most over the one beside the disc's flange
+    cav = shapely.unary_union([rnd(g, R_BOX if g in big else 2.0) for g in cav.geoms])
+    for g in big:
+        more = rnd(g, R_BOX).difference(rnd(g, R_FL))
+        cav = cav.difference(shapely.unary_union([q for q in getattr(more, "geoms", [more]) if q.distance(shapely.Point(RI + 10.0, Y_FL)) < 8.0]).buffer(.01))
     top, foot = B_RING + 0.6, beta(RS, Y_FL + 2)
     skin = poly(arc(RS, foot, B_RING - 0.95, 14), arc(RS, B_RING - 0.95, 28.6, 2)[1:], arc(RS, 28.5, 28.5, 1)[:1], [under(b) for b in (28.5, 30.0, 31.5, *np_lin(top, top + 9.0, 7), *np_lin(top + 11.0, foot - 1.0, 12), foot)])
     out = shapely.unary_union([box_.difference(cav), shapely.box(240.0, Y_FL, RI + 1, Y_FL + 3.2), skin.difference(shapely.box(0, 0, 400, Y_FL + 1.0))])
     out = out.union(out.buffer(R_ROOT, quad_segs=12).buffer(-R_ROOT, quad_segs=12).intersection(shapely.box(240.0, Y_FL + 3.0, 262.0, Y_FL + 40.0)).simplify(0.05))
-    assert out.geom_type == "Polygon"
+    out = shapely.remove_repeated_points(out.simplify(0.01), 0.1)          # no splinters for the mesher
+    assert out.geom_type == "Polygon" and out.is_valid
     return out
 
 
@@ -303,7 +312,7 @@ def disc():
 
 def strap(line, deg):
     c = list(shapely.LineString(line).buffer(T_AL / 2, cap_style="flat", join_style="mitre").exterior.coords)[:-1]
-    s = cq.Workplane("XY").polyline(c).close().extrude(24.0).val().translate(Vector(0, 0, -12.0))
+    s = cq.Workplane("XY").polyline(c).close().extrude(30.0).val().translate(Vector(0, 0, -15.0))
     return s.intersect(extrude_xz(list(PL_S) + [(x, -z) for x, z in PL_S[::-1]], 100.0, 250.0)).rotate(Vector(0, 0, 0), Vector(0, 1, 0), deg)
 
 
@@ -313,12 +322,12 @@ def star():
     foot = box(239.5, 260.0, Y_FL - T_AL, Y_FL, -23.0, 23.0).intersect(cyl(R_DISC, (0, Y_FL - 9, 0), (0, Y_FL + 1, 0)))
     s = [tube(36.05, 46.8, (0, Y_STAR, 0), (0, Y_STAR + T_AL, 0))]
     for k in range(SEG):
-        s += [strap([(44.0, y0), (50.0, y0), (232.0, y1), (245.0, y1)], 36.0 * k), foot.rotate(Vector(0, 0, 0), Vector(0, 1, 0), 36.0 * k)]
+        s += [strap([(44.0, y0), (BEND[0], y0), (BEND[1], y1), (245.0, y1)], 36.0 * k), foot.rotate(Vector(0, 0, 0), Vector(0, 1, 0), 36.0 * k)]
     return solid(fuse(*s))
 
 
 def star_top(r, side=1):
-    return Y_STAR + T_AL / 2 - (r - 50.0) * (Y_STAR + T_AL - Y_FL) / 182.0 + side * 1.53
+    return Y_STAR + T_AL / 2 - (r - BEND[0]) * (Y_STAR + T_AL - Y_FL) / (BEND[1] - BEND[0]) + side * 1.53
 
 
 def web_nodes():
@@ -424,6 +433,7 @@ def crown_pad():
     y1 = Y_STEP - 0.15
     gap = profile().buffer(0.08, join_style="mitre")
     foot = shapely.box(270.0, Y_S0 + 0.2, c["r0"], 109.0).difference(gap).difference(shapely.box(SEAT + 0.1, y1, 300, 120)).difference(shapely.box(0, 0, SEAT - 0.2, 70))
+    foot = foot.difference(shapely.box(0, 95.0, SEAT + 0.08, 103.9))                                             # room to hook in: the pad goes on 2.6 mm nearer to the edge, then slides under both lips
     foot = shapely.unary_union([g for g in (foot.geoms if hasattr(foot, "geoms") else [foot]) if g.area > 5])
     core = sec(shapely.unary_union([foot, shapely.box(c["r0"] - 0.05, Y_S0 + 0.2, c["r1"] + 0.05, y1)]), -HALF + e, HALF - e)
     rm, dth = (c["r0"] + c["r1"]) / 2, 360.0 / c["N"]
@@ -509,7 +519,7 @@ def build():
             L += [(f"shim{k}_{s}", f"snout_{s}", "on the snout"), (f"shim{k}_{s}", f"bearing{m}_{s}", "against the inner ring")]
         L.append((f"bearing0_{s}", f"bearing1_{s}", "side by side"))
         add("circlip", circlip(), "circlip", bd="base", render="steel", mass=0.0102, kind="cots")
-        L += [(f"circlip_{s}", f"snout_{s}", "in its groove"), (f"circlip_{s}", f"shim1_{s}", "contact")]
+        L += [(f"circlip_{s}", f"snout_{s}", "in its groove, snaps over 4 mm"), (f"circlip_{s}", f"shim1_{s}", "contact")]
         add("vring", vring(), "vring", render="rubber", mass=0.0125, kind="cots")
         L += [(f"vring_{s}", f"hub_{s}", "stretched on 78 mm"), (f"vring_{s}", f"snout_{s}", "lip on the flange")]
 
@@ -530,7 +540,7 @@ def build():
             L += [(f"web{k}_{s}", f"{o_}_{s}", "bonded (3M DP8910NS)") for o_ in ("disc", "star")]
             add(f"side_pad{k}", turn(G[side], k), "side_pad", render="rubber", mass=G["m_side"], hand=s)
             add(f"crown_pad{k}", turn(G[crown], k), "crown_pad", render="rubber", mass=G["m_crown"], hand=s)
-            L += [(f"shell{k}_{s}", f"shell{q}_{s}", "bonded lap (3M DP8910NS)"), (f"side_pad{k}_{s}", f"shell{k}_{s}", "11 snap studs"), (f"crown_pad{k}_{s}", f"shell{k}_{s}", "two dovetail ribs"),
+            L += [(f"shell{k}_{s}", f"shell{q}_{s}", "bonded lap (3M DP8910NS)"), (f"side_pad{k}_{s}", f"shell{k}_{s}", "11 snap studs, snaps over 3 mm"), (f"crown_pad{k}_{s}", f"shell{k}_{s}", "two dovetail ribs: slides 2.6 mm to the edge, then off"),
                   (f"crown_pad{k}_{s}", f"edge_ring_{s}", "rib held by the ring"), (f"side_pad{k}_{s}", f"shell{q}_{s}", "over the seam")]
         for k in range(SEG // 2):
             add(f"white_ring{k}", turn(G["white_ring"], k, 4 * HALF), "white_ring", render="white", rho="pa12")
@@ -550,7 +560,7 @@ def build():
             if k % 2:
                 J.append(Joint(f"act_{s}{k}", 4, t(P3(53.0, d, Y0)), n_in, [f"plate_{s}", f"drive_{s}"], head="FHCS", grade="8.8", max_engage=6.0, tool_len=60, step="W1 actuator to plate"))
             else:
-                J.append(Joint(f"snout_{s}{k}", 4, t(P3(53.0, d, Y0 + FL_T)), n_in, [f"snout_{s}", f"plate_{s}", f"drive_{s}"], grade="8.8", max_engage=6.0, L=16, tool_len=130, step="W5 snout (last, after the shaft)"))
+                J.append(Joint(f"snout_{s}{k}", 4, t(P3(53.0, d, Y0 + FL_T)), n_in, [f"snout_{s}", f"plate_{s}", f"drive_{s}"], grade="10.9", max_engage=6.0, L=16, tool_len=130, step="W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"))
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"shaft_{s}{k}", 5, t(P3(18.0, d, Y_OUT + SH_FL)), n_in, [f"shaft_{s}", f"drive_{s}"], grade="10.9", max_engage=6.5, L=12, tool_len=140, step="W3 shaft to actuator"))
         for k in range(6):

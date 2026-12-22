@@ -369,8 +369,9 @@ def fea_cases():
     top = lambda x, y, z: (y < 45.01) & (np.hypot(x - c[0], z) < 60)
     ld = [(top, (0, q["F_lateral"], q["F_normal"])), (top, ("torque", (c[0], 45, 0), (0, 1, 0), q["T"] * 1e3)), (top, ("torque", (c[0], 45, 0), (0, 0, 1), q["F_lateral"] * S.ARM_L)),
           (top, ("torque", (c[0], 45, 0), (1, 0, 0), q["F_normal"] * 91.0))]
-    out.append(dict(name="side plate LC5 at the far plate, no trunnion", shape=solid(pl.fuse(ring)), mat="al", fixed=lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01)), loads=ld, h=7.0,
-                    skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)))
+    s2, ft = solid(pl.fuse(ring)), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
+    sk = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)
+    out.append(dict(name="side plate LC5 at the far plate, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
     # LC7: near plate, force on the seat of the trunnion's bearing; far plate, everything on the actuator's ring as if there were no trunnion
     # (in fact the near plate is a hundred times stiffer in its plane than the far one is in bending, and takes the moment)
     Fr, W, H = climbing(), LC7["F"], LC7["F_lateral"]
@@ -378,13 +379,11 @@ def fea_cases():
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
         out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
-    s2, ft = solid(s0.fuse(ring)), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
-    sk = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)
     tq = lambda a, m: (top, ("torque", (c[0], 45, 0), a, m))
     a, b = q["T"] * 1e3 / S.ARM_L, math.sqrt(W ** 2 - (q["T"] * 1e3 / S.ARM_L) ** 2)         # across the arm as much as the motor holds, the rest along it
     for n, l in (("arm down", [(top, (0, H, W)), tq((1, 0, 0), W * 91.0 + H * (S.ARM_L + S.TIP_R))]),
                  ("arm level, motor at its limit", [(top, (b, H, a)), tq((0, 1, 0), q["T"] * 1e3), tq((0, 0, 1), b * 91.0 + H * (S.ARM_L + S.TIP_R)), tq((1, 0, 0), a * 91.0)])):
-        out.append(dict(name=f"side plate LC7 at the far plate, {n}", shape=s2, mat="al", fixed=ft, loads=l, h=8.0, skip=sk))
+        out.append(dict(name=f"side plate LC7 at the far plate, {n}", shape=s2, mat="al", fixed=ft, loads=l, h=7.0, skip=sk))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
     g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]
