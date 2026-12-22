@@ -108,24 +108,23 @@ def ground(path, d=0.03):
     V = np.load(path)
     Z = [V[f"{n}|v"][V[f"{n}|f"]] for n in V["names"]]
     xs, ys, H, occ, _ = Q.raster(d, 0.05)
-    look, h, joints, at = ~occ & (H > -0.9), ND.maximum_filter(H, 3) + 0.15, 0, np.full((*H.shape, 2), np.nan)
+    look, h, shut, at = ~occ & (H > -0.9), ND.maximum_filter(H, 3) + 0.15, np.zeros(H.shape, bool), np.full((*H.shape, 2), np.nan)
     for k in (-1, 0, 1):                                     # three times, 10 mm on: no straight slit of 10 mm along the walls can lie between the columns
         x, y = xs + 0.0037 + 0.01 * k, ys + 0.0041 + 0.01 * k
         g = look & ~walled(x, y)
         g &= surface(Z, x, y, g, h) < -1
-        joints += int(g.sum())
+        shut |= g
         o = {(a, b): ~walled(x + a, y + b) & (surface(Z, x + a, y + b, g, h) < -1) for a in (-0.01, 0, 0.01) for b in (-0.01, 0, 0.01) if a or b}
         for a in (-0.01, 0.01):
             for b in (-0.01, 0.01):
                 q = g & o[a, 0] & o[0, b] & o[a, b]
-                joints -= int((q & np.isnan(at[..., 0])).sum())
                 at[q] = (0.01 * k + a / 2, 0.01 * k + b / 2)
     x, y, G = xs + 0.0037, ys + 0.0041, ~np.isnan(at[..., 0])
     ring = ND.binary_dilation(G, np.ones((5, 5))) & ~G
     z = surface(Z, x, y, ring, h)
     z = np.where(G, ND.maximum_filter(z, 7), z)              # the opening lies as high as what is round it
     lab, n = ND.label(G, np.ones((3, 3)))
-    print(f"  {3 * look.sum()} columns, {joints} in joints narrower than 10 mm, {n} open spots")
+    print(f"  {3 * look.sum()} columns, {(shut & ~G).sum()} in joints narrower than 10 mm, {n} open spots")
     for k, s in enumerate(ND.find_objects(lab)):
         I = np.argwhere(lab[s] == k + 1) + (s[0].start, s[1].start)
         P = I[:: max(1, len(I) // 60)]
