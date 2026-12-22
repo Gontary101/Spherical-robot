@@ -1148,6 +1148,7 @@ def book_window(F, a0, a1, z, r, back=-0.86, front=-0.16):
     z: height of the window sill. Everything stands on the table; the table on the floor is hidden by the sill."""
     b = F.b
     F.box(a0 + 0.04, a1 - 0.04, z - 0.42, z - 0.02, back, front, "window_cloth", r=0.01)
+    F.box(a0 + 0.07, a1 - 0.07, z - 0.5165, z - 0.4203, back + 0.03, front - 0.03, "window_cloth", r=0.004)                  # what it stands on
     for i in range(1, 3):
         F.box(a0 + 0.10, a1 - 0.10, z - 0.0199, z - 0.02 + 0.14 * i, back, front - 0.24 * i, "window_cloth", r=0.006)
     k = int(r.integers(0, 12))

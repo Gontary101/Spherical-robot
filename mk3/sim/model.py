@@ -26,9 +26,9 @@ MM = 1e-3
 
 # The masses every run uses (cad/to_sim.py: kg, m, kg m^2 about each body's own centre of mass, in that body's frame, arms stowed, mast down). A fixed
 # table: a new state of the CAD changes nothing here by itself, its freeze run compares itself with this one. MASSES belongs to every result.
-MASSES = "cad 22 Dec 35.23"
+MASSES = "cad 22 Dec 35.52"             # the wheels, arms and tips of the 35.23 kg robot; its base scaled by 1.0132, ahead of the CAD file of the 35.52 kg one
 MASS = {
-    "base": dict(mass=22.0785, com=[0.000314, 0.003016, -0.044897], I=[[0.40163, 0.00199411, -9.672e-05], [0.00199411, 0.618266, -0.00769811], [-9.672e-05, -0.00769811, 0.450758]]),
+    "base": dict(mass=22.3700, com=[0.000314, 0.003016, -0.044897], I=[[0.406933, 0.00202044, -9.7997e-05], [0.00202044, 0.626429, -0.00779975], [-9.7997e-05, -0.00779975, 0.456709]]),
     "wheelL": dict(mass=5.4888, com=[-0, 0.152328, 0], I=[[0.140532, 0, 0], [0, 0.242158, -1e-08], [0, -1e-08, 0.140532]]),
     "wheelR": dict(mass=5.4888, com=[-0, -0.152328, -0], I=[[0.140532, -0, -0], [-0, 0.242158, -1e-08], [-0, -1e-08, 0.140532]]),
     "armF": dict(mass=0.6170, com=[-0.164801, -0.005372, 0.079045], I=[[0.00265567, -0.00065902, 0.00514768], [-0.00065902, 0.0133274, 0.00031547], [0.00514768, 0.00031547, 0.0109191]]),

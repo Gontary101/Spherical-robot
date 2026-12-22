@@ -20,7 +20,7 @@ import body as B
 import calc_body as C
 from base import *
 
-STATES = {"drop on |y| 142": (10900.0, -6250.0, -668.0), "drop on |y| 190": (9250.0, -7150.0, -595.0)}      # 35.3 kg from 0.22 m, 39.3 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
+STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.6 kg from 0.22 m, 39.6 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
 RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play

@@ -88,10 +88,11 @@ Quick checks that the clone works. The first call of each is slower, because num
 ## 6. What to do, in this order
 1. **Freeze the robot.** When body and wheel notes say "frozen": commit, then `python3 mk3/cad/freeze.py --jobs 2` (a few hours; 8 cores are better). All
    steps must pass on one commit. Then `--copy`, look at guide and drawings, commit `mk3/out` and `mk3/release`. Details: `handoff/freeze.md`.
-2. **Release controller c6 without high kerbs.** No mission needs a kerb above 50 mm (planned with every limit from 0 to 200 mm; at 0 mm only the daily round gets longer), so `Caps.kerb_mm = 50`.
-   Conditions, on fresh seeds, with the CAD's masses in `sim/model.py`, every run inside every limit (section 8): 24 slab runs, 24 edges of 30 and 50 mm with a wrong map, slopes, falls 20 + 20 on
+2. **Release controller c6 without high kerbs.** No mission needs a kerb above 50 mm (planned with every limit from 0 to 200 mm; at 0 mm only the daily round gets longer), so high kerbs can wait. What the missions meet: planks and a lowered kerb of 30 mm, and a cable bridge (45 mm, flanks 17 deg). `Caps.kerb_mm = 35` and the cable bridge as a slope.
+   Conditions, on fresh seeds, with the CAD's masses in `sim/model.py`, every run inside every limit (section 8): 24 slab runs, edges of 30 mm and the cable bridge with a wrong map (50 mm still overloads the front tip: 962 N, it waits for c7), slopes, falls 20 + 20 on
    level ground, stops from 2 and 5 m/s, turning (83 N sideways on a tip was seen while turning on flat ground, 90 allowed). Copy it as a snapshot `autonomy/tools/c6`.
    Kerbs of 100 to 150 mm come with c7 (arm up early, the touch of the tyres gives the edge's place); only the film's kerb shot and a part of the benchmark need them.
+   The counted runs of c6 started on 22 December at 22:52 UTC, seeds from 700, masses 35.52 kg.
 3. **Proof runs with frozen code and fresh seeds,** seeds and commit written down before the start: stairs; drop-offs, 30 for each height; 100 slab runs; kerbs, 300
    starts; falls from 0.22 / 0.20 m; the benchmark (`autonomy/bench.py`, seed block 7000, never used so far) for Mk3 and Mk2 on the same seeds.
 4. **Missions in full physics:** daily round first, recorded for the film (`play.py --full --rec`), then the other six.
@@ -105,7 +106,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 - Loads on a main wheel: edge 600 N in every climb, 820 N once; flat 1,440 N repeated, 2,180 N once. Front tip: 383 N on one wheel in every climb, 515 N for a moment; rear tip 383 N. Sideways 80 N
   aimed at, 90 N allowed (115 N, seen on slabs, is NOT proven: the bearing inside the arm's drive would come out near 0.9 by hand). Body and arms never touch the ground. Overlap in the contact of a tip at most 0.15 mm.
 - Slopes: across at most 5 deg, straight up or down at most 12 deg, turning only up to 5 deg, no waiting on more than 5 deg near people.
-- Edges and kerbs up to 50 mm only (`Caps.kerb_mm`), until c7 proves more inside every load limit; no mission needs more. Stairs up only; none with open risers; the front depth camera must see, otherwise the robot
+- Edges up to 35 mm only (`Caps.kerb_mm`), until c7 proves more inside every load limit; no mission needs more. Turning: 2.0 rad/s up to 0.4 m/s, 1.5 rad/s from 0.8 m/s on. Stairs up only; none with open risers; the front depth camera must see, otherwise the robot
   waits and stays standing on the stairs and calls for help (`c.gave_up`); it cannot go back down by itself yet.
 - Drops: one law for feet and tyres, 0.20 m reserve, growing with the time since the rim was last seen. Own scan matching stays off.
 - Start: unfold, mast up, stand 2.5 s, half a turn on the spot, only then begin the map (it separates the accelerometer's offset from a tilt: at most 0.50 deg after 20 s in four

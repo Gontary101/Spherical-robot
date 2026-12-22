@@ -866,6 +866,8 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
     F.quad(da - 0.36, da + 0.36, z + 0.40, z + 2.05, -0.067, "pane")
     F.quad(da - 0.439, da + 0.439, z + 2.12, z + h - 0.42, -0.067, "pane")
     F.b.tube([F.P(da + 0.33, z + 0.95, -0.02), F.P(da + 0.33, z + 1.30, -0.02)], 0.012, "brass", 10)
+    for zz in (1.02, 1.23):                                  # its two feet, cranked over to the frame of the door
+        F.b.tube([F.P(da + 0.335, z + zz, -0.02), F.P(da + 0.372, z + zz, -0.02), F.P(da + 0.380, z + zz, -0.028), F.P(da + 0.380, z + zz, -0.0447)], 0.007, "brass", 8)
     F.box(a0 + 0.001, a1 - 0.001, z - 0.05, z + 0.004, -0.12, -0.002, "plinth", r=0.003)
     # the room: back wall, floor, ceiling, shelves
     D = 2.4
@@ -887,6 +889,8 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
                 a += bw + float(r.uniform(0.02, 0.12))
     F.box(a0 + 0.6, a1 - 0.6, z + 0.004, z + 1.02, -D + 0.9, -D + 1.45, "door_wood", r=0.01)
     F.quad((a0 + a1) / 2 - w * 0.35, (a0 + a1) / 2 + w * 0.35, z1 - 0.32, z1 - 0.28, -1.2, "shop_glow")
+    for s in (-0.3, 0.3):                                    # the lamp hangs on two wires
+        F.b.tube([F.P((a0 + a1) / 2 + w * s, z1 - 0.2797, -1.2), F.P((a0 + a1) / 2 + w * s, z1 - 0.0005, -1.2)], 0.0015, "steel_paint", 6)
     if sign == "BUCHHANDLUNG":
         import props
         if hasattr(props, "book_window"):
@@ -909,6 +913,12 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
         F.b.tube([F.P(a0, za - dr - 0.014, out - 0.045), F.P(a1, za - dr - 0.014, out - 0.045)], 0.016, "steel_paint", 8)
         for a in (a0 + 0.05, a1 - 0.05):
             F.b.tube([F.P(a, z + h - 0.75, 0.05), F.P(a, za - dr - 0.014, out - 0.045)], 0.012, "steel_paint", 8)
+        # what carries it: the cloth's upper edge lies in a rail on the cornice and its front on a batten along the bar, the arms sit on a plate on the posts
+        F.box(a0 + 0.002, a1 - 0.002, z + h - 0.02, z + h + 0.0100, 0.1303, 0.150, "steel_paint", r=0.001)
+        g = math.hypot(dr, out - 0.14)
+        F.b.tube([F.P(a, za - dr - 0.014 + 0.0233 * (out - 0.14) / g, out - 0.045 + 0.0233 * dr / g) for a in (a0 + 0.004, a1 - 0.004)], 0.0070, "steel_paint", 8)
+        for a, s in ((a0, 1), (a1, -1)):
+            F.box(*sorted((a + s * 0.003, a + s * 0.072)), z + h - 0.785, z + h - 0.715, -0.0297, 0.0495, "steel_paint", r=0.003)
 
 
 def letters(F, s, a, z, size, d, m, depth=0.02, font="Poppins-SemiBold.ttf"):
