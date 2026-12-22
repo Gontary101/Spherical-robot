@@ -36,7 +36,7 @@ PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 2 mm", price=26.0),
-    "sheet_strip": dict(material="5052-H32 strip 14 x 2", process="saw to 120 mm, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
+    "sheet_strip": dict(material="5052-H32 strip 14 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
 }
 
 
@@ -202,17 +202,17 @@ def side_plate():
     w = ramps() + pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-160, -104), (-178, -74), (-241, -63), (-236, -80), (-226, -106)], 6)]
+    w += [win([(164, -84), (178, -76), (241, -63), (236, -80), (218, -118), (186, -118), (160, -100)], 9), win([(-164, -96), (-178, -74), (-241, -63), (-236, -80), (-229, -97)], 6)]
     w += [win([(108, -71), (108, -55), (128, -55), (138, -71)], 5)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [window(-X_CAM, Z_KNOB - 4.75, 7.0, 27.5, 3.4)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
+    w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.4)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
     return solid(s.cut(*w).clean())
 
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
-DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
+DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 
 def belly_pan():
@@ -226,14 +226,15 @@ def deck():
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))]).clean())
 
 
-STRIP = (120.0, X_END, 2.0)            # x, thickness
+STRIP = (124.0, X_END, 2.0, 32.0)      # x, thickness, |y| from
 
 
 def end_strips(z):
     """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with up to 2 kN (calc_drop.py)."""
-    a, b, t = STRIP
-    s = box(a, b, -YP, YP, z - t, z)
-    return s, c2(s)
+    a, b, t, y = STRIP
+    s = box(a, b, y, YP, z - t, z)
+    r = box(a, b, -YP, -y, z - t, z)
+    return s, c2(s), r, c2(r)
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -245,7 +246,7 @@ SPEC["mast_pin"] = dict(pn="DIN 7979-D 8 m6 x 20, hardened, inner thread M5", su
 SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order four of 0.1, two of 0.2)", process="laser cut", finish="deburred", price=9.0, note="as many as the measured length asks for: assembly step A")
 
 
-LUG_Z, MAST_AT = (27.4, 41.0), (13.0, 34.2)      # lugs at the posts at 36 deg, between the windows for the keys; y, z of the screws of the mast box in them
+LUG_Z, LUG_A, MAST_AT = (27.4, 41.0), (28.2, 45.0), (13.0, 34.2)      # lugs at the posts at 36 deg, between the windows for the keys; y, z of the screws of the mast box in them
 PIN_R, PIN_L = 4.0, 20.0
 WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (3, 0), 8: (0, -3), 3: (0, -3), 6: (3, 0)}      # deg that the windows beside the lugs give up to the posts
 
@@ -255,9 +256,18 @@ def drive_ring():
     and its flange is open. Shims at the left drive bring drives and ring to the length that the frame has between its plates: else a wrong length would bend the plates (calc_drop.py)."""
     (a, b), y, f = RING_R, RING_Y, RING_F
     s = tube(a, b, (0, -y, 0), (0, y - RING_SH, 0))
-    s = s.cut(*[sector(a - 5, b + 5, 6 + 36 * k + WIDE.get(k, (0, 0))[0], 30 + 36 * k + WIDE.get(k, (0, 0))[1], f - y, y - f, 6) for k in range(10)])
-    lug = [box(*sorted((m * 40, m * XB[0])), -y, y - RING_SH, *sorted((n * LUG_Z[0], n * LUG_Z[1]))).cut(cyl(b - .5, (0, -30, 0), (0, 30, 0))) for m in (1, -1) for n in (1, -1)]
-    return solid(s.fuse(*lug).cut(*_notches(), *[mast_pin(m, n) for m in (1, -1) for n in (1, -1)]).clean())
+    p = [pxz(b - 2, LUG_A[1] - .5), pxz(b, LUG_A[1]), (XB[0], LUG_Z[1]), (XB[0], LUG_Z[0]), pxz(b, LUG_A[0]), pxz(b - 2, LUG_A[0] + .5)]
+    s = s.fuse(*[extrude_xz([(m * u, n * v) for u, v in p], -y, y - RING_SH) for m in (1, -1) for n in (1, -1)])
+    return solid(s.cut(*[_window(k) for k in range(10)], *_notches(), *[mast_pin(m, n) for m in (1, -1) for n in (1, -1)]).clean())
+
+
+def _window(k):
+    """Milled from outside, corners R 3."""
+    a0, a1 = 6 + 36 * k + WIDE.get(k, (0, 0))[0], 30 + 36 * k + WIDE.get(k, (0, 0))[1]
+    m = math.radians((a0 + a1) / 2)
+    d, t = Vector(math.cos(m), 0, math.sin(m)), Vector(-math.sin(m), 0, math.cos(m))
+    p = [d * 40 + t * u + Vector(0, v, 0) for u, v in rrect(0, 0, 2 * 53 * math.sin(math.radians(a1 - a0) / 2), 2 * (RING_Y - RING_F), 3.0)]
+    return cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(p, close=True)), d * 24)
 
 
 def mast_pin(m, n):
@@ -292,7 +302,7 @@ def frame(k):
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
     for n, sheet, z in (("pan", "belly_pan", ZB[0]), ("deck", "deck", ZD[0])):
-        for t, q in zip("FR", end_strips(z)):
+        for t, q in zip(("FL", "RR", "FR", "RL"), end_strips(z)):
             k.add(f"{n}_strip_{t}", q, key="sheet_strip", rho="al")
             k.link(f"{n}_strip_{t}", sheet, "structural acrylic")
     k.both("rim_arch", arch(), "LR", rho="al")
@@ -303,7 +313,8 @@ def frame(k):
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
-        f(f"deck_screw_{{s}}{i}", DECK_X[i], -79.0, "deck")
+    for i, x in enumerate(DECK_X):
+        f(f"deck_screw_{{s}}{i}", x, -79.0, "deck")
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)
@@ -1196,7 +1207,7 @@ def mast_box():
     s = fuse(box(-b, -a, -w, w, Z_BAY, 214), box(a, b, -w, w, Z_BAY, 97), *[box(-b, 38, *sorted((m * (w - T), m * w)), zs, 214) for m in (1, -1)], *[box(37, b, *sorted((m * (w - T), m * w)), zs, 97) for m in (1, -1)])
     s = s.cut(cyl(62.5, (0, -50, 0), (0, 50, 0)), box(-62.5, 62.5, -50, 50, -90, 0))      # comes from above over the ring; 2.5 mm around the drives
     s = s.fuse(*[box(37.5, 38 + R_STEP, *sorted((m * (w - T), m * w)), 96.5, 97 + R_STEP).cut(cyl(R_STEP, (38 + R_STEP, -50, 97 + R_STEP), (38 + R_STEP, 50, 97 + R_STEP))) for m in (1, -1)])
-    s = s.cut(extrude_yz(rrect(0, 73, 34, 22, 7), -b - 1, b + 1))
+    s = s.cut(*[extrude_yz(rrect(0, *q, 9), -b - 1, b + 1) for q in ((0.0, 40.0, 38.0), (-61.0, 32.0, 26.0))])
     s = s.cut(*[mast_pin(m, n) for m in (1, -1) for n in (1, -1)], *[extrude_xz(rrect(*q, 12), -40, 40) for q in ((4.0, 184.0, 52.0, 44.0), (-8.0, 113.0, 68.0, 46.0))], extrude_yz(rrect(0, 132, 36, 56, 9), -b - 1, -a + 1))
     return solid(s.clean())
 
@@ -1365,7 +1376,7 @@ T_BAY = 2.0                            # wall: 2 kg of cargo at 35 g, the hardes
 
 
 def bay(front):
-    t = T_BAY
+    t = 1.3 if front else T_BAY                                     # the front one holds the console, no cargo
     p = bay_profile() + [RIM[1], RIM[0]]
     q = bay_profile(t) + [(BAY[1] - t, 300), (BAY[0] + t, 300)]
     s = extrude_xz(p, -YW, YW).cut(extrude_xz(q, -YW + t, YW - t))

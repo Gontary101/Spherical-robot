@@ -1253,10 +1253,10 @@ def row(name, coll, o, n, widths, zg, r, first=0, skip=0, **k):
 
 
 # ------------------------------------------------------------------ photographs in the distance
-def _far(name, gain, sat=1.0):
+def _far(name, gain, sat=1.0, picture=None):
     def build(m):
         n = Nodes(m)
-        im = n.new("ShaderNodeTexImage", {"Vector": n.uv(1.0)}, image=bl.image(os.path.join(bl.ASSETS, "derived", name + ".png"), True), extension="EXTEND")
+        im = n.new("ShaderNodeTexImage", {"Vector": n.uv(1.0)}, image=bl.image(os.path.join(bl.ASSETS, "derived", (picture or name) + ".png"), True), extension="EXTEND")
         c = n.new("ShaderNodeVectorMath", {0: im.outputs[0], 1: im.outputs[0]}, operation="MULTIPLY").outputs[0]            # stored as the square root
         e = n.new("ShaderNodeEmission", {"Color": n.hsv(c, s=sat), "Strength": gain})
         n.surface(n.new("ShaderNodeMixShader", {0: im.outputs[1], 1: n.new("ShaderNodeBsdfTransparent"), 2: e}))
@@ -1266,6 +1266,7 @@ def _far(name, gain, sat=1.0):
 _far("far_ulm", 2.6)
 _far("far_trees_a", 2.6)
 _far("far_trees_b", 4.4)
+_far("far_east", 1.1, picture="far_trees_a")                    # the lane is shown 1.6 stops brighter than the street: these are dark trees
 
 
 def distance(coll):
@@ -1280,6 +1281,18 @@ def distance(coll):
         u = np.linspace(1.0, 0.0, 24) if not flip else np.linspace(0.0, 1.0, 24)                            # seen from inside, azimuth grows to the left
         b.sheet(P, "far_" + n, np.stack([np.stack([u, np.full(24, q)], -1) for q in (0.0, 0.0, 1.0)], 1), uvoff=False)
         o = b.obj(f"far_{i}", coll)
+        o.visible_shadow = o.visible_diffuse = False
+        a += wide * k + 0.01
+    # and east of the park, where the lane ends in the sky picture alone: trees in the sun behind them, with edges
+    a = 2.0
+    for i, (n, wide, high, flip) in enumerate((("trees_a", 72.0, 30.0, True), ("trees_a", 72.0, 30.0, False))):
+        b = MB(570 + i)
+        t = np.radians(np.linspace(a, a + wide * k, 24))
+        P = np.array([[(c[0] + R * math.cos(q), c[1] + R * math.sin(q), L.Z1 + 1.0 + R * math.tan(math.radians(e * k))) for e in (-1.0, high)] for q in t])
+        P = np.concatenate([P[:, :1] * (1, 1, 0) + (0, 0, -0.62), P], 1)
+        u = np.linspace(1.0, 0.0, 24) if not flip else np.linspace(0.0, 1.0, 24)
+        b.sheet(P, "far_east", np.stack([np.stack([u, np.full(24, q)], -1) for q in (0.0, 0.0, 1.0)], 1), uvoff=False)
+        o = b.obj(f"far_{4 + i}", coll)
         o.visible_shadow = o.visible_diffuse = False
         a += wide * k + 0.01
     church(coll, (-19.0, -183.0))

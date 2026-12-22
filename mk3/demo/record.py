@@ -76,7 +76,7 @@ class Recorder:
                     self.dyn[g["body"]] = i
         if self.dyn and not hasattr(robot, "deepest"):
             raise ValueError("loose objects can sink into the ground with this robot's step(): build it with campus.robot()")
-        self.out["dyn"] = {b: [] for b in self.dyn}
+        self.out["dyn"] = {b: [] for b in self.dyn}; self.out["vel"] = {b: [] for b in [*self.out["bodies"], *self.dyn]}      # m/s of the recorded point, rad/s, world axes: film/steps.py holds every step of the picture against them
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
 
     def _axle(self, b, i):
@@ -112,6 +112,10 @@ class Recorder:
             L += [round(float(x), 5) for x in d.xpos[i]] + [round(float(x), 6) for x in (self._axle(b, i) if b in self.omni else d.xquat[i])]
         for b, i in self.dyn.items():
             o["dyn"][b] += [round(float(x), 4) for x in d.xpos[i]] + [round(float(x), 5) for x in d.xquat[i]]
+        import mujoco
+        six = np.empty(6)
+        for b, L in o["vel"].items():
+            mujoco.mj_objectVelocity(self.r.m, d, mujoco.mjtObj.mjOBJ_XBODY, self.dyn.get(b, -1) if b in self.dyn else self.r.m.body(b).id, six, 0); L += [round(float(x), 3) + 0.0 for x in (*six[3:], *six[:3])]
         s = s or self.r.state()
         o["mast"].append(round(float(mast), 4))
         o["tau"].append([round(float(x), 1) for x in self.r.tau])
@@ -140,5 +144,6 @@ class Recorder:
             a = np.reshape(L, (-1, 7)) if L else np.zeros((0, 7))
             still = len(a) and np.abs(a - a[0]).max() < 4e-4
             out["dyn"][b] = L[:7] if still else L
+            if still: out["vel"] = {k: v for k, v in out["vel"].items() if k != b}
         json.dump(out, open(path, "w"), separators=(",", ":"))
         return len(self.out["t"])

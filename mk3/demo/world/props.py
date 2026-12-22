@@ -358,6 +358,8 @@ def carton(w=0.34, d=0.47, h=0.34, name="carton", seed=1, ship=0, marks=True):
     lw = min(0.150, 1.2 * h * 0.62)
     stick(f"ship_{ship}", 0, 1, 0.03, h * 0.55, lw)
     stick(f"ship_{(ship + 1) % 3}", 1, -1, -0.02, h * 0.52, lw * 0.9)
+    if not marks:                                             # the small one: label of another firm on the long side
+        stick(f"ship_{(ship + 2) % 3}", 1, 1, 0.03, h * 0.52, lw * 0.9)
     if marks:
         stick("carton_marks", 1, 1, 0.02, h * 0.60, 0.15, "print_cut")
         stick("carton_marks", 0, -1, -0.06, h * 0.60, 0.15, "print_cut")

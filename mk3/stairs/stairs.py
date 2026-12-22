@@ -2,14 +2,15 @@
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 
     c = StairClimber(x1, x2, h1, h2, n, frame)      # standing square .2 to .4 m before the first riser. From the map, in the frame: x of risers 1 and 2, height of treads 1 and 2 above the ground, number of risers
-    while not (c.done or c.gave_up):
+    while not (c.done or c.gave_up or c.refused):
         if c.wants_view:  c.look(x_next, x_after, rise_next, rise_after)      # a fresh reading of the front camera / map: x of the next two risers, height of the next tread above the
                                                                               # one it stands on, rise from there to the one after (nan: there is none). No reading: do not call it
         tau = c.step(state)                         # every 2 ms. state: dict of sim/model.py Robot.state(). tau: wheelL wheelR armF armR (N m at the output)
-    c.done: it stands on the landing, wheels rolling on slowly.   c.gave_up: it stands safely in the notch of step c.i on both arms and stays there as long as step() is called; somebody has to decide
+    c.refused: the first 1 to 2 s are a friction test on the ground before the stairs (grip.py; the wheels jerk forward and back, the robot moves by up to 6 cm and stays folded). It measured c.friction, less than
+    grip.MUMIN: it does not climb and stays where it is.   c.done: it stands on the landing, wheels rolling on slowly.   c.gave_up: it stands safely in the notch of step c.i on both arms and stays there as long as step() is called; somebody has to decide
 
 It learns the flight while it climbs: every riser it stands against is measured by touch, and so is what the map shows wrong on the average. The mass is always the empty robot's: what cargo there is it learns from the arms.
-Laws: ctl.py (climb), ctlb.py (way back after a failed crossing). Numbers: params.json, made by mkpar.py from tables/. Test: test_stairs.py; large sets of climbs with every limit: cl.py.
+Laws: grip.py (friction test), ctl.py (climb), ctlb.py (way back after a failed crossing). Numbers: params.json, made by mkpar.py from tables/. Test: test_stairs.py; large sets of climbs with every limit: cl.py.
 Only for flights up; the way down is not ready (ctlb.py control_tail, tail first, is in work).
 """
 import json, math, os, sys
@@ -18,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MK = os.path.join(HERE, "mk3") if os.path.isdir(os.path.join(HERE, "mk3")) else os.path.dirname(HERE)
 for _p in (os.path.join(MK, "control"), os.path.join(MK, "sim"), MK, HERE):
     if _p not in sys.path: sys.path.insert(0, _p)
-import ctl, ctlb
+import ctl, ctlb, grip
 MASS = 35.3                                       # kg, the empty robot
 WAIT = 0.3                                        # s in the notch before the map is read: the camera needs that long
 
@@ -30,22 +31,25 @@ def parameters():
 
 
 class StairClimber:
-    def __init__(self, x1, x2, h1, h2, n, frame=(0.0, 0.0, 0.0, 0.0), mass=MASS, params=None):
-        """frame: x, y, z, yaw of the stairs' frame in the world of the state: x along the flight, y = 0 the line to walk on, z = 0 the ground before the flight."""
+    def __init__(self, x1, x2, h1, h2, n, frame=(0.0, 0.0, 0.0, 0.0), mass=MASS, params=None, test=True):
+        """frame: x, y, z, yaw of the stairs' frame in the world of the state: x along the flight, y = 0 the line to walk on, z = 0 the ground before the flight. test: with the friction test."""
         self.n, self.fr, self.M, self.P = n, frame, mass, parameters() if params is None else params
         self.X, self.H = np.zeros(n + 1), np.zeros(n + 1)
         self.mem, self.tau, self.s, self.t = np.zeros(110), np.zeros(4), np.zeros(19), 0.0
         self.est = self.mem[96:110]
         ctl.first(self.X, self.H, n, x1, x2, h1, h2, self.est)
         self.mem[1], self.in_notch = 1, 0.0
+        self.g, self.test = np.zeros(grip.NG), test
 
     i = property(lambda self: int(self.mem[1]))                                  # the riser it stands before or crosses; n + 1: over the last one
     repeats = property(lambda self: int(self.mem[18]))
+    friction = property(lambda self: float(self.g[4]))                            # measured; 0: not yet
+    refused = property(lambda self: self.test and self.g[0] == 3 and self.g[4] < grip.MUMIN)
     gave_up = property(lambda self: self.mem[17] > 0 and self.mem[0] == 0)
     done = property(lambda self: self.mem[1] > self.n)
     wants_view = property(lambda self: self.in_notch > WAIT and self.est[7] != self.i <= self.n)
     slope = property(lambda self: float(self.mem[14]) * (self.mem[0] > 0))       # of the wheels' path now (rad), for the estimator
-    mode = property(lambda self: "landing" if self.done else "stopped" if self.gave_up else ("notch", "cross")[int(self.mem[0])])
+    mode = property(lambda self: "refused" if self.refused else "friction test" if self.test and self.g[0] < 3 else "landing" if self.done else "stopped" if self.gave_up else ("notch", "cross")[int(self.mem[0])])
 
     def look(self, x_next, x_after, rise_next, rise_after):
         ctl.look(self.X, self.H, self.n, self.i, self.est, float(x_next), float(x_after), float(rise_next), float(rise_after))
@@ -58,6 +62,9 @@ class StairClimber:
         s[3], s[4], s[5] = q["v"] * math.cos(yaw) - q["vy"] * math.sin(yaw), q["v"] * math.sin(yaw) + q["vy"] * math.cos(yaw), q["vz"]
         s[6], s[7], s[8], s[9], s[10], s[11] = -q["swing"], -q["pitch_rate"], q["roll"], q["roll_rate"], yaw, q["w"]
         s[12], s[13], s[14], s[15], s[16], s[17], s[18] = q["qF"], q["qR"], q["dF"], q["dR"], q["wl"], q["wr"], self.t
+        if self.test and (self.g[0] < 3 or self.refused):
+            grip.grip(s, self.g, self.M, dt, self.tau); self.t += dt
+            return self.tau.copy()
         i = self.i
         at = i <= self.n and self.mem[0] == 0 and (self.mem[81] > 0 if i == 1 else abs(ctl.notch(self.X, self.H, i)[0] - s[0] - self.mem[15]) < .035) and abs(s[3]) < .15
         self.in_notch = self.in_notch + dt if at else 0.0

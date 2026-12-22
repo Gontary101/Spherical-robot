@@ -30,7 +30,7 @@ GAP, GAP_B, SWING, BAD = 25.0, 80.0, 5.0, 1e6    # costs: 10 mm without static s
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
-ARM_F, ARM_R = 0.020, 0.034                # m, axis of an arm (14 mm thick) above an edge; the rear one leans over the edge just climbed, which may be
+ARM_F, ARM_R = 0.020, 0.045                # m, axis of an arm (14 mm thick) above an edge; the rear one leans over the edge just climbed, which may be
                                            # 20 mm further back than the map says
 RISE = 0.035                               # m, higher than this is a step
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
@@ -147,10 +147,10 @@ def link_clear(raw, x0, dx, X, Z, phi, s, a):
 
 
 @njit(cache=True)
-def arm_clear(raw, x0, dx, X, Z, phi, s, a):
+def arm_clear(raw, x0, dx, X, Z, phi, s, a, less=0.0):
     """The same for climbing: every 20 mm of the arm, square to it, because it leans steeply over edges."""
     c, sn, ca, sa = math.cos(phi), math.sin(phi), math.cos(a), math.sin(a)
-    room = (ARM_F if s > 0 else ARM_R) / max(abs(c * s * ca - sn * sa), 0.4)
+    room = ((ARM_F if s > 0 else ARM_R) - less) / max(abs(c * s * ca - sn * sa), 0.4)
     for k in range(11):
         f = (0.3 + 0.05 * k) * L
         bx, bz = s * (PX + f * ca), f * sa

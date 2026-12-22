@@ -12,7 +12,7 @@ KNOT=np.array([1.,.86,.72,.58,.45,.33,.22,.11,0.])      # contact angle / contac
 GN=['delta','a_rel','a_rr','kv','kp','kd','wF','phi_tol','v_app','cg','aR_up','kT','brake','press','t_set','kpL','kdL','v0','dphi','pmax','cz','aFr','kwp','kwd','wmax','kA','lift','sld','kz','ki','lx','lf','lv','lw','d0','ktr','ks','tb','tp','kg','amax','rl','tbp','fd','cn','ae']
 G0=np.array([.024, .40, .10, 160., 60., 12., .25, .25, .20, .5, .6, .0, 45., 20., .12, 90., 16., .20, 0., 110., 80., .15, 25., 5., 10., .3, 15., 2.5, 0., 0., 300., 90., 300., 0., .012, 1., .8, 10., 20., 60., .85, .022, 8., .02, 0., .05])
 SEEDU=np.concatenate([[.25,.35,.4,.45,.5,.5,.45,.4,.3],[110,100,90,70,40,10,0,0,0],[190,185,175,165,150,130,100,0,0],[0,.17,.3,.42,.5,.55,.6,.6,.6],G0]).astype(float)
-NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.85; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=5.; FRIC=1.6          # FRIC: what the drive loses in its bearings (N m, both wheels)
+NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.85; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; PR=.95; TN=15.; CATCH=1; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=5.; FRIC=1.6          # FRIC: what the drive loses in its bearings (N m, both wheels)
 # state: x y z v vy vz phi om roll rollrate yaw w qF qR dF dR wl wr t (phi, om: nose up; yaw: from the direction of the flight)
 # memory: 0 mode(0 prepare,1 cross) 1 edge i 2 front arm(0 up,1 coming down,2 stands) 3 rear arm(the same) 4 time at rest 5 time in the mode 6 smallest angle
 #         7,8 time each arm has stood 9 repeats at this edge 10,11 stall counters 12 retreating 13 how far the raised rear arm leans forward 18 repeats in all 19, 20 x corrections of the last two edges 21 vertical force the arms add (learnt: load) 22 riser nearer than drawn 23 pitch at rest minus wanted pitch (learnt) 25 how long it has been setting itself down 14 contact angle 15,16 corrections of x and z found at rest 17 gave up
@@ -132,6 +132,8 @@ def control(s,P,mem,X,H,n,M,dt,tau):
     delta,a_rel,a_rr,kv,kp,kd,wF,phi_tol,v_app,cg,aR_up,kT,brake,press,t_set,kpL,kdL,v0,dphi,pmax,cz,aFr,kwp,kwd,wmax,kA,lift,sld,kz,ki,lx,lf,lv,lw,d0,ktr,ks,tb,tp,kg,amax,rl,tbp,fd,cn,ae=[P[4*NK+k] for k in range(46)]
     aF,tfx,tfz,vF,gF,aR,trx,trz,vR,gR=arms(s); lF,lR=L*math.cos(aF),L*math.cos(aR)
     a0_=1.; i=int(mem[1]); mem[5]+=dt; mem[7]+=dt; mem[8]+=dt; T=0.; a=0.
+    if CATCH>0 and 1<i<=n and z<H[i-1]+R-SINK-.05 and x<X[i-1]-.02 and mem[96+1]>0.:      # it rolled back over the edge behind and is on its way to the tread below: catch it there, both arms down, and stay
+        i-=1; mem[1]=i; mem[0]=mem[4]=mem[5]=mem[12]=mem[30]=mem[13]=mem[15]=mem[19]=mem[20]=mem[22]=mem[24]=mem[27]=mem[29]=0.; mem[2]=mem[3]=2; mem[7]=mem[8]=1.; mem[25]=1e-6; mem[17]=1; mem[92]+=1
     hF,hR=z+tfz-TR-level(X,H,n,x+tfx),z+trz-TR-level(X,H,n,x+trx)
     if i>n:                                                   # on the landing: roll on, both arms down
         T=clamp(60.*(.3-v),-8.,8. if v>.1 else 14.)+clamp(-12.*phi-8.*om,-25.,25.);     # the wheels first of all damp the body's swinging (it hangs about 30 mm below the axle, more with cargo): a strong hold on the speed drives it
@@ -264,7 +266,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                     if mem[2]<2: mem[8]=0.
                     tR=gR+land(4+f*(press-4),vR,g,v0,cz)*lR+max(f,.3)*max(-up,0.)-2*(dR+om)+soft(vR,g,v0,cz,lR)
                 if ((g<-.05 and i>1) or (i>2 and mem[3]==2 and x+trx<X[i-2]-mem[20]-.012)) and not down: mem[3]=0                   # slipped off its tread: again
-            ok=mem[2]==2 and mem[3]==2 and abs(phi-pT)<.14 and abs(om)<.4 and abs(v)<.045 and abs(d)<.03 and abs(dF-om)*lF<TV and abs(dR+om)*lR<TV and not down      # and both tips really stand: none is still on its way down
+            ok=mem[2]==2 and mem[3]==2 and abs(phi-pT)<.14 and abs(om)<.4 and abs(v)<.045 and (abs(d)<.03 or (known and i>1 and -.08<d<0. and mem[87]>3.+FRIC and abs(mem[82])<.015)) and abs(dF-om)*lF<TV and abs(dR+om)*lR<TV and not down      # and both tips really stand: none is still on its way down. A riser further away than drawn counts as soon as it stops the wheels
             mem[4]=mem[4]+dt if ok else max(mem[4]-dt,0.)
             if mem[4]>t_set:                                  # at rest in the notch: now it is known where the nosing is
                 mem[15]+=d; mem[22]=0.; mem[16]=H[i-1]+R-SINK-s[2]
@@ -298,7 +300,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx)/max(fd,.002)+.15,0.,1.)
             up=kp*(pr-phi)-kd*om
             T=FRIC*clamp(vr/.03,-1.,1.)+kv*(vr-v)+f*cg*R*M*G*math.sin(a)+kT*up
-            if mem[12]>0: mem[28]=clamp(mem[28]+400.*(vr-v)*dt,-90.,40.); T+=mem[28]; T=min(T,max(RT*(1.1-phi)-RD*om,0.))      # the wheels give way slowly until it rolls back; no more braking than the pitch allows, it throws the nose up
+            if mem[12]>0: mem[28]=clamp(mem[28]+400.*(vr-v)*dt,-90.,40.); T+=mem[28]; T=min(T,max(RT*(PR-phi)-RD*om,-TN))      # the wheels give way slowly until it rolls back; no more braking than the pitch allows, it throws the nose up. Nose very high: they even drive back a little, that brings it down, and only then the front tip can brake
             if mem[12]==0: T=min(T,max(80.*(PN-phi-.25*om),0.))      # no more drive than the rising nose allows
             if a<.35 and mem[12]==0: T-=clamp(VBK*(v-VB-VBA*a),0.,60.)            # faster near the top than the last bit of height needs (1.72 a, with reserve): brake here, where the front arm can hold the nose; behind the edge only the next riser stops it
             if LP>0. and mem[12]==0 and mem[3]==0 and i>1 and a<LA and v<1.72*a+.05: T=max(T,LP*clamp((LQ-phi-.1*om)/.1,0.,1.)*clamp((1.72*a+.05-v)/.1,0.,1.))      # the last degrees, no arm can help and there is not enough speed: the wheels push it over, the nose may rise for that

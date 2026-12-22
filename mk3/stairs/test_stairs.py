@@ -2,7 +2,7 @@
 Uses sim/model.py's own Robot (actuator limits, one-way clutches, tread law) step by step, not the compiled loop of roll.py and cl.py: the two must agree. About 20 s per climb.
 Random: friction .6 to .9, empty robot 35.3 kg +-2 %, cargo 0, 2 or 4 kg (unknown to the controller), centre of mass, start +-.1 m and +-5 deg, every edge and tread +-5 mm.
 What the controller gets wrong: pitch and lean +-1 deg, speed +-3 % and .03 m/s of noise, its place (from the wheels), height +-5 mm, torques 4 or 6 ms late, risers and treads with the errors of
-the real map (roll.py, rollout). Every hard limit, large numbers of climbs: cl.py; the proof: ../handoff/stairs.md. Exit code 0: all to the end or safely stopped, none fell, no contact of the body."""
+the real map (roll.py, rollout). Every hard limit, large numbers of climbs: cl.py; the proof: ../handoff/stairs.md. Exit code 0: all to the end, refused at the bottom or safely stopped, none fell, no contact of the body."""
 import os, sys, math, time
 os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 from collections import deque
@@ -31,16 +31,17 @@ def climb(seed, rise=.1286, tread=.32, n=7, T=80.):
         W = [np.linalg.norm(v) for v in F]; W += [np.linalg.norm(F[2] + F[3]), np.linalg.norm(F[4] + F[5])]
         if k * dt > .3: lp += al * (np.array(W) - lp); top = np.maximum(top, lp); body = max(body, *[-float(v[0]) for v in D])
         lean, pit = max(lean, abs(q["lean"])), max(pit, abs(q["swing"])); still = still + dt if c.gave_up and abs(q["v"]) < .12 else 0.
+        if c.refused: why = "refused"; break
         if d.qpos[0] > Xr[n] + .9: why = "to the end"; break
         if still > 4.: why = "stopped, safe"; break
         if abs(q["lean"]) > .6 or pit > 1.6 or (c.i <= n and q["pos"][2] < Hr[c.i - 1] + .2): why = "FELL"; break
-    print("%d %-13s %d steps %4.1f s, repeats %d | main wheel %4.0f N, tip wheel %3.0f, tip %3.0f (15 Hz) | body %.1f mm | lean %.1f pitch %2.0f deg | torque rms %.0f N m | %.1f kg, cargo %.0f, friction %.2f" % (
-        seed, why, c.i - 1, k * dt, c.repeats, top[:2].max(), top[2:6].max(), top[6:].max(), body * 1e3, math.degrees(lean), math.degrees(pit), np.sqrt(sq / k).max(), p["mass"], p["load"], p["mu"]), flush=True)
+    print("%d %-13s %d steps %4.1f s, repeats %d | main wheel %4.0f N, tip wheel %3.0f, tip %3.0f (15 Hz) | body %.1f mm | lean %.1f pitch %2.0f deg | torque rms %.0f N m | %.1f kg, cargo %.0f, friction %.2f, measured %.2f" % (
+        seed, why, c.i - 1, k * dt, c.repeats, top[:2].max(), top[2:6].max(), top[6:].max(), body * 1e3, math.degrees(lean), math.degrees(pit), np.sqrt(sq / k).max(), p["mass"], p["load"], p["mu"], c.friction), flush=True)
     return why, body
 
 
 if __name__ == "__main__":
     A = [int(a) for a in sys.argv[1:]]; n, s0 = (A + [6, 20000][len(A):])[:2]; t = time.time()
     R = [climb(s0 + i) for i in range(n)]
-    print("%d of %d to the end, %d stopped safely, %d fell; %s; %.0f s" % (sum(w == "to the end" for w, _ in R), n, sum(w == "stopped, safe" for w, _ in R), sum(w in ("FELL", "out of time") for w, _ in R), M.tread_name(), time.time() - t))
+    print("%d of %d to the end, %d stopped safely, %d refused at the bottom, %d fell; %s; %.0f s" % (sum(w == "to the end" for w, _ in R), n, sum(w == "stopped, safe" for w, _ in R), sum(w == "refused" for w, _ in R), sum(w in ("FELL", "out of time") for w, _ in R), M.tread_name(), time.time() - t))
     sys.exit(any(w in ("FELL", "out of time") or b > 0 for w, b in R))

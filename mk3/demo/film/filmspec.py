@@ -169,13 +169,35 @@ def shot(F, sid):
     return next(s for s in F["shots"] if s["id"] == sid)
 
 
+def even(r):
+    """The recorder samples on the first physics step after each 1/hz, up to a few ms late and not always equally late; the film reads sample i as time i / hz.
+    So everything is brought to exactly those times, with the time each sample really has. (A ball at 9 m/s would stand 70 mm wrong otherwise.)"""
+    t = np.array(r["t"], float); n = len(t); g = np.arange(n) / r["hz"]
+    if n < 2 or np.abs(t - g).max() < 1e-4: return r
+    x = np.interp(g, t, np.arange(n)); i = np.minimum(x.astype(int), n - 2); u = x - i; mix = lambda A: A[i] * (1 - u.reshape(-1, *[1] * (A.ndim - 1))) + A[i + 1] * u.reshape(-1, *[1] * (A.ndim - 1))
+    def poses(P):
+        if len(P) != n: return P
+        Q = P[:, 3:].copy(); s = np.cumprod(np.r_[1, np.where((Q[1:] * Q[:-1]).sum(1) < 0, -1, 1)]); Y = mix(np.c_[P[:, :3], Q * s[:, None]]); Y[:, 3:] /= np.linalg.norm(Y[:, 3:], axis=1, keepdims=True); return Y
+    for k in "BD": r[k] = {b: poses(P) for b, P in r[k].items()}
+    for k in ("mast", "tau", "v", "w", "pitch"):
+        if len(r.get(k, ())) == n: r[k] = mix(np.array(r[k], float)).tolist()
+    r["vel"] = {b: mix(np.reshape(np.array(v, float), (n, -1))).ravel().tolist() if v else v for b, v in r.get("vel", {}).items()}; P = r["people"]
+    def crowd(j):
+        a, b = P[i[j]], P[i[j] + 1]
+        if len(a) != len(b): return a if u[j] < .5 else b
+        o = []
+        for p, q in zip(a, b): d = [y - z for y, z in zip(q, p)]; d[3] = (d[3] + math.pi) % (2 * math.pi) - math.pi; o.append([z + e * float(u[j]) for z, e in zip(p, d)])
+        return o
+    r["people"] = [crowd(j) for j in range(n)] if any(P) else P; return r
+
+
 def rec(name):
     if name not in _recs:
         r = json.load(open(os.path.join(REC, name + ".json")))
         r["name"] = name
         r["B"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r["bodies"].items()}
         r["D"] = {b: np.array(v, float).reshape(-1, 7) for b, v in r.get("dyn", {}).items()}
-        _recs[name] = r
+        _recs[name] = even(r)
     return _recs[name]
 
 

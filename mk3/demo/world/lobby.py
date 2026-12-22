@@ -468,6 +468,7 @@ def build(coll):
         b.abox(D["x0"] + 0.015, D["x0"] + 0.035, a + 0.0015, c - 0.0015, z + 0.081, zt - 0.0405, "oak_front", r=0.0025, tint=float(b.r.uniform(-1.6, 1.6)))
     for y, s in ((D["y0"] + 0.015, 1), (D["y1"] - 0.035, 1)):
         b.abox(D["x0"] + 0.0355, D["x1"] - 0.015, y, y + 0.02, z + 0.081, zt - 0.0405, "oak_front", r=0.0025)
+    props.sheet(b, ((D["x0"] + D["x1"]) / 2 + 0.1485, D["y1"] - 0.0145, z + 0.52), (-1, 0, 0), (0, 0, 1), 0.297, "return", "print", wave=0.0003, n=(4, 3))         # on the end that faces the door
     b.obj("desk", coll)
     base = [bpy.data.objects["desk"]]
     b = MB(406)                                              # screen on the desk
@@ -542,7 +543,7 @@ def build(coll):
     poster(N, 1.25, z + 1.15, 0.60, "poster_a")
     poster(N, 2.05, z + 1.15, 0.60, "poster_b")
     S.b = b
-    poster(S, 25.24 - x0, z + 1.02, 0.66, "concert")
+    poster(S, x1 - 25.28, z + 1.02, 0.66, "concert")          # a runs from the corner in the east
     S.b = None
     b.obj("posters", coll)
     for i, (x, az, el) in enumerate(((23.45, -60, 2), (24.35, 100, 3))):

@@ -72,7 +72,7 @@ def run(name, k):
             q = f(t); gap = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
             if gap < .75: raise SystemExit(f"{name}: a person is {gap:.2f} m from the robot at t = {t:.1f} s: nobody here gives way")
         lean, pitch = max(lean, abs(s["lean"])) if t > 1 else 0, max(pitch, abs(s["pitch"])) if t > 1 else 0
-        if i % 4 == 0: R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
+        R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
     p = d.xpos[m.body("base").id]; info.update(modes=modes, loads=W.result()); R.save(os.path.join(HERE, "..", "rec", name + ".json"))
     print(f"{name:7s} ends at ({p[0]:.2f}, {p[1]:.2f}, {p[2]:.2f}), {modes}, largest pitch {math.degrees(pitch):.1f}, lean {math.degrees(lean):.1f} deg, loose things sink {1e3 * r.deepest:.2f} mm at most, {info.get('outside', '')} ({time.time() - t0:.0f} s)", flush=True); W_ = info["loads"]; print(f"        N below 15 Hz: front tip {W_['front']}, rear tip {W_['rear']}, sideways {W_['side']}, wheel on an edge {W_['edge']}, over the repeated limit {W_['over']}, BEYOND: {W_['beyond'] or 'nothing'}; at {W_['at']}", flush=True)

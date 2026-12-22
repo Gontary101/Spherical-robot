@@ -4,11 +4,12 @@ from fast import *
 import ctl as C
 from ctl import control, clamp, SEEDU, GN
 from ctld import control_down, SEEDD, GD
+from grip import grip,NG,MUMIN
 from ctlb import control_back, control_climb, control_tail, SEEDB, GB, NB
 _b=[f for f in (os.path.join(HERE,'back.npy'),os.path.join(HERE,'tables','back.npy')) if os.path.exists(f)]
 BACK=np.load(_b[0]) if _b else SEEDB[None]; BACK=np.hstack([BACK,np.repeat(SEEDB[None,BACK.shape[1]:],len(BACK),0)])      # the way down, tail first: also the way back from a step that failed
 OUT=['steps','time','phi_max','phi_min','lean','rmsL','rmsR','rmsF','rmsB','tyre','reason','repeats','prog','hop','yaw','t_last','tip_depth','body_depth','tipF_N','tipR_N','alongF','alongR','acrossF','acrossR','sideF','sideR','rawF','rawR','wheel_N','wheel_raw','tipwheel_N','link','rawside','peak','over_rule','over_loading','over_time','v_land','landings']
-WHY=['','fell sideways','turned over','stuck','fell back','time','','','','nan','gave up, safe','back on its tread']
+WHY=['','fell sideways','turned over','stuck','fell back','time','','','','nan','gave up, safe','back on its tread','refused']
 
 VIEW=float(os.environ.get('VIEW','1'))                      # factor on the errors of the edges as the map gives them (0: the old way, every edge +-10 mm once and for all)
 TYREC=os.environ.get('TYREC','')                       # folder for the recordings of the tyres at the nosings
@@ -72,7 +73,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
             for j in range(1,i0): Xk[j]=x00+(Xr[j]-x00)*kx_+np.random.normal()*.002; Hk[j]=Hr[j]
             est[0]=(Xr[i0-1]-Xr[1])/(i0-2)*kx_ if i0>2 else .32*kx_+np.random.normal()*.008; est[1]=1/.005**2; est[2]=Hr[i0-1]/(i0-1); est[3]=1/.004**2; est[4]=Xk[i0-1]; est[5]=0.; est[6]=0.; est[9]=-.02*bi_*ger; est[10]=1/.009**2
             for j in range(i0,n+1): Xk[j]=Xk[j-1]+est[0]; Hk[j]=Hk[j-1]+est[2]
-    down=way==1; back=way==2      # 0 up, 1 down nose first, 2 down tail first
+    gr=np.zeros(NG); low_=stay=xs_=zs_=0.; down=way==1; back=way==2      # 0 up, 1 down nose first, 2 down tail first
     mem[96:110]=est; est=mem[96:110]; mem[81]=1. if i0>1 else 0.; mem[1]=i0; mem[19]=Xk[i0-1]-Xr[i0-1] if i0>1 and way==0 and not view else 0.; mem[20]=Xk[i0-2]-Xr[i0-2] if i0>2 and way==0 and not view else 0.; mo_=0.; tau=np.zeros(4); s=np.zeros(19); N=int(T/dt); sq=np.zeros(4); tq=np.zeros((16,4)); nr=0; ff=np.zeros((2,3)); fw=np.zeros(4); fm=np.zeros(2)
     nt=0; pk=np.zeros(n+2); el=np.zeros(2); xe=np.zeros(2); dpo=np.zeros(4); air=np.ones(4); tdt=np.full(4,-9.); dv=np.zeros(4); vl_=np.zeros(4); tp=np.zeros((2,3,2))       # touch-downs of the tip wheels: time in the air, when, compression by the speed; last places of the tips
     out[:]=0; out[3]=9; out[31]=9; prog=0.; fd_=0.; still=0.; tlast=0.; iold=i0; al=dt/ns*2*math.pi*15; al=al/(1+al); u=np.zeros(4)
@@ -88,7 +89,11 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
         s[6],s[7],s[8],s[9],s[10],s[11]=phi+nb[0],-qvel[4],-lean+nb[1],qvel[3],yaw,r20*qvel[3]+r21*qvel[4]+r22*qvel[5]
         s[12],s[13],s[14],s[15],s[16],s[17],s[18]=qpos[ix[2]],qpos[ix[3]],qvel[ix[6]],qvel[ix[7]],qvel[ix[4]],qvel[ix[5]],k*dt
         cl=0 if mem[1]<2 else 2 if mem[1]>=n else 1
-        if down: control_down(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
+        if down and not (nb[15]>0. and gr[0]<3): control_down(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
+        elif nb[15]>0. and gr[0]<3:                           # is the ground slippery? 1: asks and refuses, 2: asks and climbs all the same
+            grip(s,gr,M,dt,tau); tlast=k*dt
+            out[66]=max(out[66],abs(qpos[0]-x00)); out[67]=max(out[67],abs(phi)); out[68]=k*dt; out[64]=gr[4]*(1+nb[16]); out[65]=gr[5]      # nb[16]: the torque is only known to 3 % (1 sigma)
+            if gr[0]>=3 and nb[15]<2. and out[64]<MUMIN: out[10]=12; break
         elif back:
             if P.shape[1]>NB: control_tail(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
             else: control_back(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
@@ -116,6 +121,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                     if abs(e_)>abs(out[63]): out[63]=e_
                 mo_=mem[0]
         tq[k%16]=tau
+        if stay>0. and nb[17]<0.: tq[:]=0.
         if k>=lag: u[:]=tq[(k-lag)%16]
         else: u[:]=0
         for j in range(4):
@@ -177,6 +183,9 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                 a=(aF,aR)[j]; sg=1. if j==0 else -1.; q=6+6*j
                 Fx,Fy,Fz=-(sens[q]+sens[q+3]),-(sens[q+1]+sens[q+4]),-(sens[q+2]+sens[q+5])
                 fwd=Fx*cy+Fy*sy; ff[j,0]+=al*(sg*fwd*math.cos(a)+Fz*math.sin(a)-ff[j,0]); ff[j,1]+=al*(-sg*fwd*math.sin(a)+Fz*math.cos(a)-ff[j,1]); ff[j,2]+=al*(-Fx*sy+Fy*cy-ff[j,2])
+                q_=math.sqrt(ff[j,0]**2+ff[j,1]**2+ff[j,2]**2); i_=int(mem[1])      # where: time, 10 x step + mode (0 on the tread, 1 crossing; step n+1: landing), axle against that nosing, arm (0 front)
+                if q_>max(out[18],out[19]): out[72]=k*dt; out[73]=10*i_+mem[0]; out[74]=qpos[0]-Xr[min(i_,n)]; out[75]=j
+                if abs(ff[j,2])>max(out[24],out[25]): out[76]=k*dt; out[77]=10*i_+mem[0]; out[78]=qpos[0]-Xr[min(i_,n)]; out[79]=j
                 out[18+j]=max(out[18+j],math.sqrt(ff[j,0]**2+ff[j,1]**2+ff[j,2]**2)); out[20+j]=max(out[20+j],abs(ff[j,0])); out[22+j]=max(out[22+j],abs(ff[j,1])); out[24+j]=max(out[24+j],abs(ff[j,2]))
                 out[26+j]=max(out[26+j],math.sqrt(Fx*Fx+Fy*Fy+Fz*Fz)); out[32]=max(out[32],abs(-Fx*sy+Fy*cy))
                 Fw=math.sqrt(sens[3*j]**2+sens[3*j+1]**2+sens[3*j+2]**2); fm[j]+=al*(Fw-fm[j]); out[28]=max(out[28],fm[j]); out[29]=max(out[29],Fw)
@@ -189,6 +198,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
             rec[nr,:19]=s; rec[nr,19:23]=u; rec[nr,23:38]=mem[:15]; rec[nr,38]=d; rec[nr,39]=e; rec[nr,40]=b; rec[nr,41]=math.hypot(ff[0,0],ff[0,1]); rec[nr,42]=math.hypot(ff[1,0],ff[1,1]); rec[nr,43]=max(fm[0],fm[1]); nr+=1
         i=int(mem[1])
         if i!=iold: tlast=k*dt; iold=i; prog=0.
+        out[69]=mem[92]      # treads it rolled down before it was caught
         if mem[0]==1: prog=max(prog,mem[14] if down or back else 1-mem[14]/max(C.notch(Xk,Hk,min(i,n))[1],.1))
         out[0]=n-i if back else i-1; out[1]=k*dt; out[12]=prog
         if back:
@@ -201,9 +211,15 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
         if abs(lean)>.6 or abs(yaw)>.8: out[10]=1; break
         if phi>1.6 or phi<-1.3 or r22<0: out[10]=2; break
         still=still+dt if mem[17]>0 and mem[0]==0 and abs(s[7])<.3 and abs(s[3])<.12 else 0.
-        if still>4.: out[10]=10; break                          # stopped on purpose and stands
+        if still>4. and nb[17]==0.: out[10]=10; break                          # stopped on purpose and stands
+        if nb[17]!=0.:                                        # and does it stay there? nb[17]: s it is watched for; < 0: with the power off
+            if still>2. and stay==0.: stay=dt; xs_=qpos[0]; zs_=qpos[2]
+            if stay>0.:
+                stay+=dt; tlast=k*dt; out[70]=max(out[70],abs(qpos[0]-xs_)); out[71]=max(out[71],zs_-qpos[2])
+                if stay>abs(nb[17]): out[10]=10; break
         if k*dt-tlast>tmax: out[10]=3; break
-        if i<=n and i>0 and not down and qpos[2]<Hr[i-1]+.2 : out[10]=4; break
+        low_=low_+dt if i<=n and i>0 and not down and qpos[2]<Hr[i-1]+.2 else 0.
+        if low_>(.4 if view else 0.): out[10]=4; break          # rolled back and not caught on the tread below
         out[10]=5
     out[5:9]=np.sqrt(sq/(k+1)); out[11]=mem[18]; out[15]=tlast
     return nr
@@ -258,7 +274,7 @@ class Flight(Sim):
         if ex:
             s.Xk[1:]+=rng.uniform(-ex,ex,s.n); s.Xm=s.Xk.copy()
             if not os.environ.get('RAW'): s.Xk=C.regular(s.Xk)      # RAW=1: every edge as measured
-        s.nb=np.array([pitch,lean,vs,vn,lag,z,seed,CLUTCH,0.,0.,VIEW,0.,0.,float(os.environ.get('BLIND','0')),float(os.environ.get('BIAS','1'))],float); return s      # last two: step and contact angle at which it is made to give up (tests of the way back)
+        s.nb=np.array([pitch,lean,vs,vn,lag,z,seed,CLUTCH,0.,0.,VIEW,0.,0.,float(os.environ.get('BLIND','0')),float(os.environ.get('BIAS','1')),float(os.environ.get('GRIP','1')),float(rng.normal()*.03 if rng is not None else 0.),float(os.environ.get('STAY','0'))],float); return s      # last two: step and contact angle at which it is made to give up (tests of the way back)
     def sample(s,rng,w=1.,cargo=None):
         "the randomisation of the task; w: its width"
         u=lambda a,b:.5*(a+b)+w*.5*(b-a)*rng.uniform(-1,1); lo=float(rng.integers(0,3))*2.*(w>.3); r1=math.radians(1)
@@ -266,12 +282,13 @@ class Flight(Sim):
         if os.environ.get('SKEW') and w>.3: lo=float(rng.choice([0.,2.,4.,4.])); sk=rng.uniform()**2                   # training: more of the heavy and slippery ones
         else: sk=None
         s.set(mass=me+lo,load=lo,zc=u(.016,.032),xc=u(-.008,.008),mu=(lambda m:float(os.environ.get('MU',m)) if sk is None else .58+.32*sk)(u(.6,.9)),x=u(.18,.38)+(.22 if s.isdown==1 else s.X[s.n]+.05 if s.isdown==2 else 0.),y=u(-.1,.1),yaw=math.radians(u(-5,5))); s.par['cargo']=lo
+        if os.environ.get('MUR'): a,b=[float(v) for v in os.environ['MUR'].split(',')]; q=rng.bit_generator.state; mu=float(np.random.default_rng(int(1e6*s.par['mu'])).uniform(a,b)); s.set(**{**{k:x for k,x in s.par.items() if k!='cargo'},'mu':mu}); s.par['cargo']=lo      # friction from another range, all else the same
         s.Mk=35.3 if not os.environ.get('WEIGH') else (me+lo)*(1+float(os.environ['WEIGH'])*w*np.random.default_rng(int(1e6*me)).uniform(-1,1))      # what the controller takes for its mass: always the empty robot; WEIGH=.05: weighed to 5 %
         return s.know(.010*w,0.,u(-.005,.005),u(-r1,r1),u(-r1,r1),u(-.03,.03),.03*w,int(rng.integers(2,4)) if w>.3 else 1,int(rng.integers(1<<30)),rng)
     def run(s,P,T=40.,rec=0,goal=None,imax=99,i0=1,maxtry=99,tmax=30.):
         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
         if s.isdown==0: P=np.hstack([C.grow(P)[:,:C.NP],np.repeat(BACK[:1],3,0)])
-        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(64)
+        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(84)
         k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,getattr(s,'Mk',34.65),T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.goal(),imax,i0,maxtry,tmax,int(s.isdown),s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
         return out,R_[:k]
 class Down(Flight):

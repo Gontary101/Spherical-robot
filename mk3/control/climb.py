@@ -442,6 +442,8 @@ class Climber:
                 gap[1] = b[0]
         if self.t_lost > 0.2:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
+        elif d > 0 and self.on[0] and self.on[1] and not P.arm_clear(pl.rr, pl.x0, P.DX, x, s["pos"][2], -s["pitch"], -1.0, W.STOW - s["qR"], 0.012):
+            ev[1] = (0.0, path[0], False, True)                # the body leans otherwise than planned: the rear arm comes close to the edge
         if self.t_clear > 0 and stop is not None:             # all but done, see clear(): both tips stay where they are
             ev, stop = [None, None], None
         self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10

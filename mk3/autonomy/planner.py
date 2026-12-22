@@ -111,7 +111,7 @@ class Terrain:
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
         self.line = None                                            # the edge being crossed: point and normal. What it is has been settled
-        self.touched = []                                           # edges found by touch: x, y, direction (odometry frame)
+        self.touched = []                                           # edges found by touch or measured closely: x, y, direction (odometry frame), height at least
 
     def _follow(self):
         d = np.round((self.m.org - self.org) / CELL).astype(int)
@@ -237,10 +237,10 @@ class Terrain:
                 self.tall[si, sj] &= ~k
                 self.edge[si, sj] = np.where(k, min(abs(level[1] - level[0]), Caps.kerb), self.edge[si, sj])
                 self.phi[si, sj] = np.where(k, math.atan(v / u) if abs(u) > 1e-6 else math.pi / 2, self.phi[si, sj])
-        for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
+        for x, y, a, q in self.touched:                             # an edge the wheels have found stays, whatever the sensors say
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
-            self.edge[i, j], self.phi[i, j] = np.maximum(self.edge[i, j], Caps.roll_over), a
+            self.edge[i, j], self.phi[i, j] = np.maximum(self.edge[i, j], q), a
         self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
         self.gx[si, sj], self.gy[si, sj] = gx, gy
         self.known[si, sj] = ~nan

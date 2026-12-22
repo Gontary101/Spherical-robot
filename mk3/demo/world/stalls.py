@@ -660,10 +660,15 @@ def spare(S, G, coll, u, v, n, seed):
 
 def hung_bags(S, coll, u, v, z, seed):
     """Paper bags on a string from the rear post."""
+    import props
     b = MB(seed)
     r = b.r
     for i in range(9):
-        b.box((u + 0.0021 * (i - 4), v + r.normal(0, 0.002), z - 0.115 + r.normal(0, 0.0015)), (0.00085, 0.070, 0.105), "kraft", r=0.0003, R=rx(float(r.normal(0, 0.02))), tint=float(r.normal(0, 1)))
+        c, R = np.array([u + 0.0021 * (i - 4), v + r.normal(0, 0.002), z - 0.115 + r.normal(0, 0.0015)]), rx(float(r.normal(0, 0.02)))
+        b.box(c, (0.00085, 0.070, 0.105), "kraft", r=0.0003, R=R, tint=float(r.normal(0, 1)))
+        if i in (0, 8):                                       # what one sees of the bundle carries the print of the market
+            s = 1 if i else -1
+            props.sheet(b, c + R @ np.array([s * 0.00115, -s * 0.050, -0.078]), R @ (0, s, 0), R @ (0, 0, 1), 0.100, "market_bag", "print_cut", n=(2, 2))
     w = S.D - REAR - 0.0125
     b.tube([(u - 0.011, v, z - 0.020), (u - 0.010, v + 0.004, z + 0.03), (u + 0.004, w - 0.030, z + 0.150), (u + 0.010, w - 0.0165, z + 0.158)], 0.0011, "cork_stalk", 5)
     b.tube([(u + 0.011, v, z - 0.020), (u + 0.010, v + 0.004, z + 0.03), (u + 0.006, w - 0.030, z + 0.154), (u + 0.012, w - 0.0165, z + 0.162)], 0.0011, "cork_stalk", 5)

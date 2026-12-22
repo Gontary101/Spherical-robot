@@ -494,6 +494,23 @@ def pieces():
     s.text(75, 100, "Stadtbibliothek", 17, "SemiBold", k, "mt", fit=140)
     s.text(75, 124, "am Markt", 17, "SemiBold", k, "mt")
     P["bag"] = s.done(grain=0.0)
+    s = Sheet(297, 210, 1.6, (246, 244, 238), 93)               # on the end of the desk
+    s.rect(0, 0, 297, 46, (28, 74, 82))
+    s.text(18, 11, "Rückgabe", 26, "SemiBold", (245, 243, 236))
+    s.text(18, 66, "Bitte legen Sie Ihre Bücher\nhier auf die Theke.", 19, "Medium", fit=262)
+    s.text(18, 124, "Beleg gibt es auf Wunsch.", 13, "Regular")
+    s.line([(18, 158), (279, 158)], (170, 165, 158), 0.5)
+    s.text(18, 170, "Stadtbibliothek am Markt", 13, "SemiBold", (28, 74, 82))
+    P["return"] = s.done(fade=0.05)
+    s = Sheet(110, 120, 2.0, (0, 0, 0, 0), 94)                  # one-colour print on the paper bags of the market
+    k = (38, 84, 52, 235)
+    s.text(55, 8, "Frisch vom", 13, "Medium", k, "mt")
+    s.text(55, 28, "Wochenmarkt", 15.5, "Bold", k, "mt", fit=104)
+    for i in range(5):                                        # an ear of corn
+        for q in (-1, 1):
+            s.line([(55, 62 + 9 * i), (55 + q * 14, 54 + 9 * i)], k, 3.0)
+    s.line([(55, 54), (55, 112)], k, 1.6)
+    P["market_bag"] = s.done(grain=0.0)
     return P
 
 
