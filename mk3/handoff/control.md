@@ -2,17 +2,19 @@
 Everything here is simulation. The last RELEASED controller is c5 (`mk3/autonomy/tools/c5`). The candidate c6 is what lies in `mk3/control`; it is NOT released.
 
 ## Now
-- State 22 Dec, 23:25 UTC. Tyre law 2.4, masses "cad 22 Dec 35.52" (35.518 kg, table MASS in `sim/model.py`; the CAD's 35.540 kg is inside its tolerances).
-- c6 is for: flat ground, slabs 20 mm, edges up to 30 mm, the cable bridge (45 mm, flanks 17 deg), slopes, falls, unfolding, getting up. Kerbs from 50 mm are c7.
-- COUNT RUNNING since 22:54, seeds from 700, control/ and sim/ of commit d6b1038 + the climb.py of 22:54:
-  `cd mk3/bench/tools && python3 release.py 4 edges+bridge+slabs+falls+stops+turns+slopes 700 out.json`. "inside" = no limit of any part exceeded; only that is quoted.
-- Tuning seeds: edges 30 mm 12 of 12 inside, bridge 12 of 12, turning 40 of 40 (largest side load 75 N).
-- New: turning at most 2.0 rad/s up to 0.4 m/s, 1.5 rad/s from 0.8 m/s, braking in a turn 3 m/s2 (`Drive.limits`); the front tip comes down to brake when the
-  robot is 0.25 m/s too fast (`Footing.fast`); 3 s without 5 mm of progress: both tips down, back 0.25 m, 4 tries, "stuck" (`Climber.HANG`).
+- State 22 Dec, 23:55 UTC. Tyre law 2.4, masses "cad 22 Dec 35.52". c6 = driving: flat ground, slabs 20 mm, edges up to 30 mm, cable bridge, slopes. NOT released.
+  Falls, unfolding, getting up follow later (c6.1 or c7), kerbs from 50 mm are c7. Candidate, not counted: `autonomy/tools/c6rc2` (= `mk3/control`); c6rc is older.
+- FIRST COUNT, seeds from 700 (inside every limit): edge up 30 mm 12/12, edge down 10/12, bridge 12/12 (6 with 4 kg), stops 24/24, turning 84/84, slopes 48/48.
+  Slabs 0/24: all cross safely and inside every load, but at 0.29 to 0.43 m/s instead of 0.8 of 1.0.
+- FALLS OF THAT COUNT ARE VOID (20/20 empty, 19/20 with 4 kg): the body touched the floor in 4 of 40. Rim of the side plates 10 mm behind the crown, the tyres give
+  13 to 16 mm in a level fall. The tread becomes progressive (law 2.5, wheel calculation), then new seeds. #703: 522 N sideways below 100 Hz, 520 never allowed.
+- Edge down: driving and climber handed over to each other three times a second and each start reset the watch. Cured (`LowLevel._edge`, `Climber.t_hang`), 12 of 12 on
+  the same seeds, now tuning.
+- COUNTS RUNNING: `cd mk3/bench/tools && python3 release.py 2 edges+bridge+slabs+stops+turns+slopes 700 out.json` (same seeds, tip loads below 15 and 100 Hz,
+  `BLOW` in bench/lowlevel.py) and `release.py 2 edges+bridge 800 out.json` (fresh). If both hold: copy control/, sim/, spec.py to `autonomy/tools/c6`.
+- Then c7 in this order: (1) set down on an edge it creeps although it should stand (slab course 711: 14 cm in the first second); (2) a signal "the wheels carry nothing"
+  (true within 0.3 s, from torque, speed, IMU only; the wheels calm down when lifted); (3) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
-- c7 is what lies in `control/climb.py` now, being changed: kerbs 100 to 150 mm. True map: 100, 120, 150 up and 150 down inside every limit (one run each). Wrong map (20 mm off): being tested.
-- Next: table of the count, copy to `autonomy/tools/c6`, then c7. Blocked by: nothing.
-- Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(50,-50,100,-100,120,150,-150)' '(-20,0,20)' '(5,)' 2 0` (last number: first seed; 0 to 11 are for tuning).
 
 ## What the kerb work of 22 Dec taught
 - State of commit e8026d8 (19:40): with a TRUE map kerbs of 100 to 150 mm, up and down, 9 of 9 inside every limit (tips up to 217 N, side 62 N, edge 369 N, no body
@@ -22,6 +24,54 @@ Everything here is simulation. The last RELEASED controller is c5 (`mk3/autonomy
   hangs, and its lean sets the speed (`self.lean` in `_follow`).
 - With the front tip in the air the robot cannot brake either, so it has to come to the edge slowly (`TOUCH`): the raised arm moves the centre of mass forwards.
 - A noisy map (5 mm) gives contact angles up to 0.27 rad on a level floor; the plan takes them for steps.
+
+- State of c7, not in the tree: the change below to `control/climb.py`. With it: true map 100, 120, 150 up and 150 down inside every limit (one run each). Map 20 mm off
+  (6 runs each, seeds 0 and 1), over / inside: +50 6/4, -50 6/6, +100 6/1, -100 6/6, +120 4/0, +150 3/0, -150 5/4 (edge loads up to 870 N, one fall at +150).
+```diff
+235a236
+>     TOUCH = 0.20                           # m/s at which the tyres meet the edge
+241d241
+<         self.best, self.t_hang = None, 0.0                     # where it got on last (x, y in the world), s since then: outlive a new start at the same place
+261c261
+<         self.hang = False
+---
+>         self.best, self.t_hang, self.hang, self.lean = None, 0.0, False, None
+317,321c317
+<             self.far, self.t_low, self.given_up, self.hang = None, 0.0, False, False
+<             if abs(v_cmd) < 0.01 or go != self.d:
+<                 self.best = None
+<             elif self.best is not None:
+<                 self.t_hang += dt
+---
+>             self.far, self.best, self.t_low, self.given_up, self.hang = None, None, 0.0, False, False
+323,324c319,320
+<         if self.best is None or not -0.05 < (x - self.along(dict(pos=self.best))[0]) * go < 0.005:
+<             self.best, self.t_hang = (s["pos"][0], s["pos"][1]), 0.0
+---
+>         if self.best is None or (x - self.best) * go > 0.005:
+>             self.best, self.t_hang = x, 0.0
+524a521,522
+>         if d > 0 and not self.on[0] and abs(self.al) < 0.12:
+>             boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air it can hardly brake
+588,590c586,594
+<         if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
+<             # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards
+<             r.planted, r.pull, r.n0 = False, 0.0, 2.0
+---
+>         if self.on[0] != self.on[1] and abs(r.alpha) < 0.12:
+>             # one tip holds against the other: alone, a front one that presses or pulls drives the wheels backwards, a rear one forwards. The body
+>             # hangs, and its lean sets the speed: nose up for more, nose down for less
+>             r.planted, r.pull, r.n0, r.hover = False, 0.0, 2.0, 0.012
+>             self.lean = -s["pitch"] if self.lean is None else self.lean
+>             self.lean += clamp(clamp(1.2 * (r.v - d * now), -0.17, 0.17) - self.lean, -0.8 * dt, 0.8 * dt)
+>             self.phi, r.th = self.lean, -self.lean
+>         else:
+>             self.lean = None
+```
+
+## Property of the robot: about 0.5 m/s at most on slabs with edges of 20 mm
+Its own limit for an edge that one wheel meets before the other (it must not be thrown over sideways: `Ride.KICK_E`) sets 0.3 to 0.4 m/s. Without that limit course 705 went
+at 0.49 instead of 0.37 m/s, and one edge load reached 698 N (600 allowed again and again). Decided: the limit stays, this is no open task.
 
 ## Still to do after c6
 - 100 slab runs on fresh seeds (`sts.py 4 slabs20 'range(700,800)' 1.0 ''`), 30 each with `TREAD=low` and `TREAD=high`; from the edge loads over 600 N per km and

@@ -170,6 +170,11 @@ def pads(y, flat=False):
     return lambda x: c * max(x, 0.0) ** 2 if x < 2.5 else c * (6.25 + 5 * (x - 2.5))
 
 
+def stretch(o, flat):
+    """mm/N between the ground's force and the hub, from a load of F_FALL: upright without the shell, whose bending the law of the tread (tyre.py) already holds."""
+    return (np.abs(o["rim"][:, 0]).max() if flat else o["give"]) / F_FALL
+
+
 def impact(y, give, h, M=I.M_ROBOT, flat=False, curve=None):
     """Drop from h (m): ground, tread, rim (3.9 kg), wheel (give, mm/N), robot, far wheel; returns the largest force in disc and star (N) and in the
     tread. Flat on both wheels each stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all.
@@ -242,7 +247,7 @@ def hemisphere():
             soft = min(soft, F_FALL / o["give"])
             note("stiffness at the contact", F_FALL / o["give"], 100.0, case, "N/mm", 1.0, inverse=True)
             flat = F[1] == 0.0
-            P, Pt = impact(y, o["give"] / F_FALL, DROP, flat=flat)
+            P, Pt = impact(y, stretch(o, flat), DROP, flat=flat)
             f = P / F_FALL
             d = f"{DROP} m {'upright ' if flat else ''}|y| {y:.0f}"
             if y != RIB:
@@ -273,7 +278,7 @@ def hemisphere():
                 note(n, val, allow, d, unit, 1.0, "drop")
             note("1,000 landings: straps, rim, snout", max(*(v_ for v_, _ in top), *(it[n][0] for n in it if n.startswith(("rim", "snout, seat")))), LAND, d, need=1.0, part="drop")
             # height at which each of them begins to yield, without and with cargo; force and stress go together except in the straps
-            curve = {M_: np.array([impact(y, o["give"] / F_FALL, h, M_, flat)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
+            curve = {M_: np.array([impact(y, stretch(o, flat), h, M_, flat)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
             lim = {n: P * allow / val for n, (val, allow, _) in it.items()}
             for i, n in enumerate(("straps of the disc", "straps of the star")):
                 lo, hi = 0.0, 3 * f

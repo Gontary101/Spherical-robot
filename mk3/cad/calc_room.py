@@ -671,7 +671,7 @@ def main(pl=None, sol=None):
                     F = (-1.0, 0.0) if y == C.RIB else C.normal(y)
                     o = H.load(y, tuple(1500 * f for f in F), off)
                     o = dict(o, U=H.m.U.copy())
-                    P = C.impact(y, o["give"] / 1500, h, M, flat=y == C.RIB)[0]
+                    P = C.impact(y, C.stretch(o, y == C.RIB), h, M, flat=y == C.RIB)[0]
                     for l, t in ((fall, range(0, 360, 15)), (level, (0,))):
                         c = Case(H, y, F, off, P, pl, flat=y == C.RIB, name=f"drop {h} m {M:.1f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}", o=o, turns=t, both=y == C.RIB)
                         c.bend(o["rim"] * (P / 1500)) if l is fall else setattr(c, "shape", fall[-1].shape)

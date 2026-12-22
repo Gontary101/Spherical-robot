@@ -181,6 +181,18 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - Hard stops at STOW and MIN angles (rubber), a stow latch if gravity / friction does not hold it, cable-free.
 - Travel MIN_DEG -90 ... STOW 154.4 deg from +x (front; rear mirrored). The arms cross while unfolding, front one leading.
 - `sweep.py`: clearance over the whole travel against everything stationary, wheels and each other.
+- **Short blows across the arm** (fall 703 of the stairs' simulation, calculated again like LC8 in 11 variants; one fall is the basis; calculated, not measured). Force on one tip, sum of its wheels, at 100 Hz in the
+  simulation, for blows of 5 to 10 ms:
+  | | again and again (at most once per run) | once (never on purpose) |
+  |---|---|---|
+  | sideways, along the robot's y | 260 N | 520 N |
+  | across the arm in its plane, motor holds with 120 N m | 350 N | 420 N |
+  | the same, motor holds with 60 N m or less | 480 N | 570 N |
+  - Both at once on the inner wheel: side / 260 + (along and in-plane together) / 570 below 1. Lasting loads (15 Hz): 80 N front, 90 N rear sideways, 300 N in the plane.
+  - Sideways the 61902 in the trunnion decides: 260 N are its static rating, 520 N twice that. Then the races get small dents: look at it afterwards (PRINTING.md, Service). The metal holds 188 N m at the root.
+  - In the plane: the tube at its screw holes (130 N m), then the friction between hub and output flange (154 N m); after that three dowels carry, 3.6 times as much. What the RS04's gear stands for a few ms
+    its maker does not say (question 5 below).
+  - Fall 703 itself had 522 N sideways: above the limit.
 - **LC8, a tip lands on a stair** (`calc_land.py`, `calc_arm.py`; calculated, not measured). The stairs' simulation gives the right speed and impulse of a landing but not its peak: its contact is a damper of
   6 ms, its arm rigid, its step 2 ms. `calc_land.py` takes its hardest landings again with the polyurethane as finite elements press it, tube and bearings that give, steps of 0.05 ms. The pulse is 5 to 7 ms
   long. The tread decides its height (calculated with 35 MPa, the stiff end; with 25 MPa a tenth less); the arm's give lowers it only when the stair is hit at an angle to the arm (a third at 20 deg).
