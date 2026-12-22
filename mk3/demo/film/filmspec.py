@@ -40,17 +40,20 @@ OLD_LAWS = {"1c2d14776680": "crown pads only: the side pads carry too, on flat g
 
 
 MK3 = os.path.normpath(os.path.join(HERE, "..", ".."))
-RELEASED = os.environ.get("RELEASED") or os.path.join(MK3, "autonomy", "tools", "c6")      # the released controller with its model (control/, sim/, spec.py): the film shows no other
+RELEASED = os.path.join(MK3, "autonomy", "tools")                # the released controllers with their models (c6/control, c6/sim, c6/spec.py): the film shows no other. Which one a shot takes: "controller" in film.json
 FROZEN = os.path.join(MK3, "out", "freeze.json")                 # what cad/freeze.py proved: commit, result of every step, checksums of what it made
 
 
+ACCEPTED = {("LC7", "one-way clutches", "one alone"), ("LC7", "61902 trunnion", "static load")}      # (load case, part, check) below their minimum by decision of the coordinator (handoff/freeze.md); no others
+
+
 @functools.lru_cache(None)
-def _released(stamp):
-    """Tyre law, controller files and masses of the released copy; stamp: ages of its files, so that a long queue notices a change."""
+def _released(home, stamp):
+    """Tyre law, controller files and masses of a released copy; stamp: ages of its files, so that a long queue notices a change."""
     r = subprocess.run([sys.executable, "-c", f"""
-import sys; sys.path[:0] = {[os.path.join(RELEASED, "sim"), RELEASED, os.path.join(HERE, "..")]!r}
+import sys; sys.path[:0] = {[os.path.join(home, "sim"), home, os.path.join(HERE, "..")]!r}
 import json, mujoco, model, record
-print(json.dumps(dict(law=record.law(), control=record.controller({os.path.join(RELEASED, "control")!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
+print(json.dumps(dict(law=record.law(), control=record.controller({os.path.join(home, "control")!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
     if r.returncode: raise RuntimeError("cannot read the released controller: " + r.stderr[-600:])
     return json.loads(r.stdout.splitlines()[-1])
 
@@ -60,6 +63,9 @@ def frozen():
     if not os.path.exists(FROZEN): return "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)"
     z = json.load(open(FROZEN)); bad = [k for k, v in z["steps"].items() if v["result"] != "passed"]; g = os.path.join(ROBOT, "robot.glb")
     if bad: return f"the freeze run of {z['commit']} has not passed: " + ", ".join(bad)
+    if not z.get("margins"): return f"the freeze run of {z['commit']} has no margins"
+    low = sorted({f"{c}, {p}, {q} ({a:.2f})" for a, _, _, _, c, p, q in z["margins"] if a < 1 and (c, p, q.split(",")[0]) not in ACCEPTED})
+    if low: return f"below the minimum in the freeze run of {z['commit']} and not accepted: " + "; ".join(low)
     want, have = z["files"].get("mk3/out/robot.glb"), hashlib.sha256(open(g, "rb").read()).hexdigest()[:16] if os.path.exists(g) else None
     return None if want and want == have else f"robot.glb here is not the one of the frozen commit {z['commit']}"
 
@@ -69,18 +75,18 @@ def fit(s):
     why = frozen(); r = rec(s["rec"])
     if why: return why
     if s.get("explode") is not None: return None                 # stands still and is drawn apart: the parts are what it shows, no controller and no motion
-    f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(RELEASED, d, "*.py")))
-    if not f: return f"the controller is not released yet ({os.path.relpath(RELEASED, MK3)})"
-    now = _released(tuple((p, os.path.getmtime(p)) for p in f))
+    c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
+    if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
+    now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
         if not r.get(k): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
-    if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, the released one is {now['law']}"
+    if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
-    if bad: return "made with other masses, inertia or centre of mass than the released ones: " + ", ".join(bad)
+    if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
-    return "made with another controller than the released one: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
+    return f"made with another controller than {c}: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
 
 
 LEAVES = os.path.join(HERE, "leaves.json")
@@ -132,18 +138,20 @@ def numbers(c):
 
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
-    for s in F["shots"]: s["camera"] = numbers(s["camera"])
+    for s in F["shots"]: s["camera"] = numbers(s["camera"]); s.setdefault("controller", F.get("controller", "c6"))
     for s in F["shots"]:                                         # a recording made for this shot alone (rec/round_people.json), from the mission before one from takes.py, goes before the general one
         for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}"):
             if os.path.exists(os.path.join(REC, r + ".json")): s["rec"] = r; break
     t = w = 0; place = {}
     for s in F["shots"]:                                         # time of the wind: the place in the whole list, recorded yet or not. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
-        n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without"))
+        n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without") or s.get("instead_of"))
         place[s["id"]] = w if a is None else a; w += n if a is None else 0; s["wind"] = s.get("wind_at", place[s["id"]] / F["fps"])
     t = 0; F["missing"] = {}; there = {s["id"] for s in F["shots"] if os.path.exists(os.path.join(REC, s["rec"] + ".json"))}
     for s in list(F["shots"]):
         why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"
         if why is None and s.get("only_without") in there: why = f"not needed: there is a recording for {s['only_without']}"
+        c = s.get("instead_of", s["id"]); use = F.get("choice", {}).get(c, c)
+        if use != s["id"]: why = f"not chosen: film.json takes {use} (\"choice\")"
         if why is None and isinstance(s.get("from"), dict):
             s["from"] = when(rec(s["rec"]), s["from"]); why = None if s["from"] is not None else f"{s['rec']} never gets there"
         if why:

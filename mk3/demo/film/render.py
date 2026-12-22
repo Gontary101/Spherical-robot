@@ -236,6 +236,7 @@ def main():
     open(PID, "w").write(str(os.getpid())); atexit.register(lambda: os.path.exists(PID) and os.remove(PID)); os.path.exists(STOP) and os.remove(STOP); told, given = {}, set()
     while not os.path.exists(STOP):
         F = FS.film(); rest = [s for s in pick(F) if s["id"] not in given and (wanted(s) - frames(qn, s["id"]) or changed(qn, s))]; got = False
+        rest.sort(key=lambda s: s["controller"] != F.get("controller", "c6"))      # what waits for a later controller comes last
         for s in rest:
             ch = changed(qn, s)
             if ch and "--renew" not in sys.argv and "--keep" not in sys.argv:      # never throws work away by itself

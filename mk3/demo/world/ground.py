@@ -703,9 +703,10 @@ def steps(coll):
         for y in ys:
             w = L.WALL_IN - 0.0005                           # the cheek stands that far behind the edge of its coping
             a, c = y - (0.0021 if y > L.STAIR_Y[0] else w), y + (0.0021 if y < L.STAIR_Y[1] else w)
-            z0, z1 = z + 0.003 if i else z - 0.05, z + L.RISE - 0.010
+            z0, z1 = z - 0.010 if i else z - 0.05, z + L.RISE - 0.010
+            e = x + L.RUN + (0.010 if i < L.NSTEP - 1 else -0.010)                                      # on to the front of the next one
             b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
-            b.quad([(x + 0.010, a, z1), (x + L.RUN - 0.01, a, z1), (x + L.RUN - 0.01, c, z1), (x + 0.010, c, z1)], "bed_dry")
+            b.quad([(x + 0.010, a, z1), (e, a, z1), (e, c, z1), (x + 0.010, c, z1)], "bed_dry")
     b.obj("stairs_mortar", coll)
 
 

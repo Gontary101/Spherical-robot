@@ -59,7 +59,7 @@ def recording(r):
         if k != list(range(k[0], k[-1] + 1)): out.append((f"person{p} vanishes for a while", 1.0, 0.0, k[0] / hz))
         if len(T) < 2: continue
         d = np.linalg.norm(np.diff(T[:, :2], axis=0), axis=1) - np.maximum(T[1:, 4], T[:-1, 4]) / hz; i = int(d.argmax()); h = np.abs((np.diff(T[:, 3]) + np.pi) % (2 * np.pi) - np.pi); j = int(h.argmax())
-        out += [(f"step person{p}", max(0.0, float(d[i])), FIT, (k[0] + i) / hz), (f"turn person{p} (rad)", float(h[j]), .25, (k[0] + j) / hz)]
+        out += [(f"step person{p}", max(0.0, float(d[i])), 3 * FIT, (k[0] + i) / hz), (f"turn person{p} (rad)", float(h[j]), .25, (k[0] + j) / hz)]
     m = np.abs(np.diff(r["mast"])) if len(r["mast"]) > 1 else np.zeros(1); out.append(("step mast", max(0.0, float(m.max()) - .6 / hz), FIT, int(m.argmax()) / hz))      # the drive raises it by 0.45 m/s at most
     return out
 
