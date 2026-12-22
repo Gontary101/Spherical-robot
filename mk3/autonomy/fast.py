@@ -168,9 +168,10 @@ def steps(h, skip, gx, gy):
 
 
 @njit(cache=True)
-def edge_steps(h, skip, look, r=4, half=3.2):
+def edge_steps(h, skip, look, r=4, half=4.2, mid=1.3):
     """Height of the straight step through each cell where look is set: least squares of plane + step over a patch of (2 r + 1)
-    cells along and 2 half across it, the best of eight directions. An edge is long: some 60 cells tell of it, not two."""
+    cells along and 2 half across it, the best of eight directions. An edge is long: some 60 cells tell of it, not two. Within
+    mid of the edge the sensors return its face: any height between the two."""
     n, m = h.shape
     out = np.zeros((n, m), np.float32)
     A, b = np.empty((4, 4)), np.empty(4)
@@ -185,13 +186,13 @@ def edge_steps(h, skip, look, r=4, half=3.2):
                 A[:] = 0.0
                 b[:] = 0.0
                 lo, hi = 0, 0
-                for k in range(-5, 6):
-                    for l in range(-5, 6):
+                for k in range(-6, 7):
+                    for l in range(-6, 7):
                         u, v = l * c + k * s, -l * s + k * c
                         y, x = i + k, j + l
                         if abs(u) > half or abs(v) > r or y < 0 or x < 0 or y >= n or x >= m or skip[y, x]:
                             continue
-                        if abs(u) < 0.45:                          # the cell on the edge itself holds a bit of both
+                        if abs(u) < mid:
                             continue
                         f[0], f[1], f[2], f[3] = 1.0, u, v, 0.5 if u > 0 else -0.5
                         lo += u < 0
