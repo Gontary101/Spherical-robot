@@ -358,10 +358,13 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, ai, slope, V
         n = i + d
         for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 50 mm,
             UP[j] = LB[i, j]                                   # a rise by 110 mm: the map may be 20 mm wrong, and the robot rolls on
-            x = X0 + i * H + KA + UP[j] * H
-            far = 12 if d > 0 and max(at(zf, x0, dx, x + 0.12), at(zf, x0, dx, x + 0.22)) > at(zf, x0, dx, x) + RISE else 6
-            for m in range(1, far):
+            for m in range(1, 6):
                 if UP[j] >= 0 and 0 <= i + m * d < N and abs(LB[i + m * d, j] - UP[j]) > 1:
+                    UP[j] = -1
+            z = at(zf, x0, dx, X0 + i * H + KA + UP[j] * H) + RISE
+            for m in range(6, 12):
+                k = LB[i + m, j] if UP[j] >= 0 and d > 0 and i + m < N else -1
+                if k >= 0 and at(zf, x0, dx, X0 + (i + m) * H + KA + k * H) > z:
                     UP[j] = -1
         for k in range(KN):
             for r in range(2):

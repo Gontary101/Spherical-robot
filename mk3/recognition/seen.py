@@ -62,7 +62,7 @@ class Seen:
     def __init__(self, known=None):
         self.known = known or (lambda P: np.zeros(len(P), bool))
         self.K, self.same, self.done, self.closed, self.t = {}, {}, {}, [], None     # same: number of an object -> number of the thing it turned out to be; done: forgotten, until a newer picture
-        self.ball = -9.0, (0.0, 0.0)
+        self.ball, self.extra = (-9.0, (0.0, 0.0)), 0
 
     # ------------------------------------------------------------------ one tick
     def step(self, t, xy, yaw, objects=(), tracks=(), cloud=None):
@@ -78,8 +78,12 @@ class Seen:
                 old = [(np.linalg.norm(k["xy"] - new), j) for j, k in self.K.items() if k["cls"] == o["cls"]]
                 i = min(old)[1] if old and min(old)[0] < .35 + 2 * min(o["sd"], .3) else o["id"]
                 self.same[o["id"]] = i
-            now.add(i)
             k = self.K.get(i)
+            if k is not None and o["t"] > k["t"] and k["cls"] in WALKS and t - k["more"] < .5 and np.linalg.norm(new - k["xy"]) > max(1.0, .5 + 3 * o["sd"]):
+                self.extra += 1                              # a metre off, and the LiDAR still has somebody at the old place (something the map does not know): this is somebody else, or nobody
+                i = self.same[o["id"]] = 10 ** 6 + self.extra
+                k["alone"], k = True, None
+            now.add(i)
             if k is None:
                 k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, born=t, track=None, sure=False, high=0.0, body=-9.0, more=-9.0, moved=False, first=(new, o["sd"]))
             if o["t"] > k["t"]:                              # a new picture has shown it
@@ -87,7 +91,7 @@ class Seen:
                     k["xy"] = new
                 k["moved"] |= np.linalg.norm(new - k["first"][0]) > max(MOVED, 3 * (o["sd"] + k["first"][1]))
                 k["cam"] = new, np.hypot(*o.get("v", (0.0, 0.0))) if o.get("measured", True) else 9.0
-                k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"], left=False)
+                k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"], left=False, alone=False)
         self._follow(t, dt, tracks, cloud)
         for i in [i for i, k in self.K.items() if self._over(i, k, now, t)]:
             self.done.update({o: self.K[i]["t"] for o, j in self.same.items() if j == i})
@@ -158,7 +162,7 @@ class Seen:
         if k["track"] is not None:
             return False
         if i not in now:                                     # memory.Memory has looked there for 3 s and found nothing
-            return True
+            return not k.get("alone") or t - k["t"] > HOLD   # (alone: its number went on to somebody else, the LiDAR keeps it)
         return k["cls"] in WALKS and t - k["t"] > HOLD
 
     def _standing(self, tracks):

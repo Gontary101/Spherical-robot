@@ -18,9 +18,10 @@ from scipy.sparse.csgraph import connected_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAP = 0.003                                                   # m
-GROUND = ("earth", "street", "setts", "pavement", "square", "lane", "yard", "park_wall")                 # what carries everything else
+GROUND = ("earth", "street", "setts", "pavement", "square", "lane", "yard", "park_wall", "drain", "ramp", "stairs", "kerb", "gutter", "gully", "manhole", "passage", "zebra", "brook")       # what carries everything else
+WALLS = ("house", "main_building", "church", "rampwall", "terrace_wall", "south_wall", "stair_cheek", "garden_wall", "gate_wall", "lobby", "passage_inside")            # their foot stands in the soil
 # hanging and lying leaves, grass, sand: thousands of thin bits that litter.py, green.py and wind.py laid down one by one with their own test; the distance
-LEAFY = re.compile(r"leaves|leaf|plant|weed|ivy|moss|lawn|grass|lit_grit|cigarette|fly_|far_|flower|hedge|shrub|reed|_needles")
+LEAFY = re.compile(r"leaves$|^plant\d|^plant_|weed|ivy|moss|lawn|grass|lit_grit|cigarette|fly_|far_|flower|hedge|shrub|reed|_needles")
 MEANT = {}                                                   # (object, reason) of pieces that hang free on purpose
 
 
@@ -41,14 +42,14 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         v, f = V[n + "|v"].astype(float), V[n + "|f"]
         if not len(f) or LEAFY.search(n):
             continue
-        ground = n.startswith(GROUND)
+        ground, foot = n.startswith(GROUND) and not n.startswith(WALLS) and n != "street_name", v[f][..., 2].min()
         for q in [f] if ground else pieces(v, f):
             name.append(n)
             tri.append((v, q))
             a = v[q].reshape(-1, 3)
             lo.append(a.min(0))
             hi.append(a.max(0))
-            base.append(ground)
+            base.append(ground or n.startswith(WALLS) and lo[-1][2] < foot + 0.05)
     lo, hi, base = np.array(lo), np.array(hi), np.array(base)
     N, model = len(name), {}
     print(f"{N} pieces of {len(set(name))} objects, {time.time() - t0:.0f} s", flush=True)

@@ -552,8 +552,8 @@ def traces(sh, coll, bx0, zt):
     b.sheet(P, "rag")
     b.sheet(P - np.array([0.0006, 0, -0.0006]), "rag", flip=True)
     b.obj("rag", coll)
-    for i, (nm, x) in enumerate((("tongue_groove_pliers", 0.262), ("flathead_screwdriver", 0.312), ("screwdriver", 0.342))):      # tools in the open box
-        put(M(nm), bx0 + x, -0.52 + 0.015 * i, 0.42, rx(R90 if i % 2 else -R90), f"box_tool{i}", 0.9)
+    for i, (nm, x) in enumerate((("tongue_groove_pliers", 0.262), ("flathead_screwdriver", 0.312))):      # tools in the open box
+        put(M(nm), bx0 + x, -0.52 + 0.015 * i, 0.42, rx(R90) if i else bl.EYE, f"box_tool{i}", 0.9)
     b = MB(709)                                               # two rolls of tape on the stool
     b.rev([(0.038, 0.0), (0.052, 0.0), (0.052, 0.025), (0.038, 0.025), (0.038, 0.0)], "tape_roll", 40)
     me = b.mesh("tape_roll")

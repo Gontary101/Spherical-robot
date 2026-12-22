@@ -119,10 +119,13 @@ class Following(Mission):
                     return cmd
                 h, i = follow_.look(q, gone, nav.pos[:2])
                 if k.get("look") != (q["t"], i):
-                    k["stop"] = k["stop"] if k.get("look", (None,))[0] == q["t"] else nav.pos[:2].copy()
+                    if k.get("look", (None,))[0] != q["t"]:
+                        k["stop"] = nav.pos[:2].copy()
+                    if i == follow_.STAND:
+                        k["stop"] = follow_.place(q, nav.pos[:2], i)
                     k["look"] = q["t"], i
                     nav.go_to(k["stop"], heading=h, frame="odom", r=.3)
-                self._to("searching", "lost sight of the person: standing still and looking around")
+                self._to("searching", "lost sight of the person: standing still and looking around" if i < follow_.STAND else "lost sight of the person: looking where they were last")
                 return cmd
             if k.pop("look", None):
                 nav.goal = None                              # (the heading of the search)

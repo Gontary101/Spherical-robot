@@ -313,6 +313,19 @@ def test_not_lost_far_off():
         assert not s.movers and len(s.persons(near)) == n, (sure, near, s.persons(near))
 
 
+def test_name_does_not_jump():
+    """A false name 3 m beside somebody under their number: they keep theirs as long as the LiDAR has somebody there. If the place is empty, they have walked on."""
+    from seen import Seen
+    for stays in (True, False):
+        s = Seen()
+        for i in range(12):
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, .1 * i)], [], post(3, 0))
+        for i in range(12, 40):
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 2, 2.6, .1 * i)], [], np.concatenate([post(2, 2.6)] + [post(3, 0)] * stays))
+        P = {p[0]: p[1:3] for p in s.persons()}
+        assert math.dist(P[-2], (3, 0) if stays else (2, 2.6)) < .4 and len(P) == 1 + stays, (stays, P)
+
+
 def test_name_without_a_body():
     """A name where the LiDAR sees nothing, or inside the robot, closes no way. It still slows down."""
     from seen import Seen
