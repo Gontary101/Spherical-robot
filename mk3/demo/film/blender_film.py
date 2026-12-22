@@ -454,6 +454,16 @@ class Breeze:
         for o in self.plants:
             v = np.empty(3 * len(o.data.vertices), np.float32); o.data.vertices.foreach_get("co", v); M = np.array(o.matrix_world); v = v.reshape(-1, 3)[::7] @ M[:3, :3].T + M[:3, 3]
             if len(v) and min(np.linalg.norm(np.maximum(np.maximum(v.min(0) - e, e - v.max(0)), 0)) for e in eye) < self.NEAR and min(np.linalg.norm(v - e, axis=1).min() for e in eye) < self.NEAR: self.near.append(o)
+        self.still = []; copies = {}                             # far plants: the state of the frame's middle. Their trees must not hang on the scene's time, or all are built again for every moment of the exposure
+        for o in self.plants:
+            for m in o.modifiers if o not in self.near else ():
+                if m.type != "NODES" or not m.node_group: continue
+                g = m.node_group
+                if g not in copies:
+                    c = copies[g] = g.copy()
+                    for x in [x for x in c.nodes if x.bl_idname == "GeometryNodeInputSceneTime"]:
+                        v = c.nodes.new("ShaderNodeValue"); self.still.append(v.outputs[0]); [c.links.new(v.outputs[0], l.to_socket) for l in list(x.outputs["Frame"].links)]; c.nodes.remove(x)
+                m.node_group = copies[g]
         self.blur(blur); print(f"wind: {len(self.plants)} plants of {len(self.shoots)} kinds of shoots, {len(self.near)} near enough for motion blur, {len(self.flying)} loose leaves; film time from {self.t0:.2f} s ({time.time() - t:.0f} s)", flush=True)
 
     def blur(self, on):
@@ -461,14 +471,18 @@ class Breeze:
         for n in self.shoots: bpy.data.objects[n].cycles.use_motion_blur = on; bpy.data.objects[n].cycles.use_deform_motion = False
         for o in self.flying: o.cycles.use_motion_blur = True; o.cycles.use_deform_motion = False
 
-    def __call__(self, k): return self.w.pose(self.S, self.t0 + k / self.fps)
+    def __call__(self, k):
+        for v in self.still: v.default_value = k
+        return self.w.pose(self.S, self.t0 + k / self.fps)
 
 
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
-    choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
-    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 2; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # rigid parts: only their pose moves
+    choose_scene(s["scene"]); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
+    RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
+    act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
+    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
     key_camera(F, s, S); act.goto(S, 0)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)

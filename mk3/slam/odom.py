@@ -3,6 +3,7 @@
     rko    RKO-LIO (IMU for de-skewing, prediction and gravity)
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
     kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
+Options lag, turn, shift, gain: faults, see data.Log.disturb.
 Written: t (time of each pose), T (4 x 4, body in the frame of the first pose), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
@@ -30,7 +31,7 @@ def kiss(log, deskew=True, voxel=0.4, max_range=40.0, min_range=0.5, sigma=2.0, 
     return t, T, ms
 
 
-def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.5, beta=200.0, jerk=3.0, lag=0.0, **_):
+def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.5, beta=200.0, jerk=3.0, **_):
     from rko_lio.config import LIOConfig                           # init: its start-up phase takes the first scans for a standstill; our drives begin in motion
     from rko_lio.lio import LIO
     c = LIOConfig(voxel_size=voxel, max_range=max_range, min_range=min_range, initialization_phase=bool(init), double_downsample=bool(double), max_correspondence_distance=corr,
@@ -39,8 +40,8 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     for k in range(len(log)):
         x, s = log.scan(k)
         a = time.perf_counter()
-        while i < len(I) and I[i, 0] + lag <= s.max() + 1e-9:
-            o.add_imu_measurement(I[i, 4:7], I[i, 1:4], int(round((I[i, 0] + lag) * 1e9)) + 10 ** 9, log.T_bi)
+        while i < len(I) and I[i, 0] <= s.max() + 1e-9:
+            o.add_imu_measurement(I[i, 4:7], I[i, 1:4], int(round(I[i, 0] * 1e9)) + 10 ** 9, log.T_bi)
             i += 1
         try:
             o.register_scan(x, np.round(s * 1e9).astype(np.int64) + 10 ** 9, log.T_bl)
@@ -92,7 +93,9 @@ def main():
     a = ap.parse_args()
     log = Log(a.folder)
     log.files = log.files[:a.scans]
-    t, T, ms = METHODS[a.method](log, **{k: float(v) for k, v in (s.split("=") for s in a.set)})
+    o = {k: float(v) for k, v in (s.split("=") for s in a.set)}
+    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain") if k in o})
+    t, T, ms = METHODS[a.method](log, **o)
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, method=a.method + " " + " ".join(a.set))
 
 

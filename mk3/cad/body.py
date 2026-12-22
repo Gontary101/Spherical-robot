@@ -25,7 +25,7 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
-R_RIM = (270.0, 280.0)                 # rim of the side plates; the light line sits on it
+R_RIM = (270.0, 283.0, 287.0)          # rim of the side plates: inside, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_RIM = -36.0                          # it starts 36 deg below the horizontal, front and rear
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
@@ -127,18 +127,27 @@ def kidney(cx, r0, r1, a, da, m=1):
     return s.translate(Vector(cx, 0, 0))
 
 
+def rim():
+    """Rim of the side plate. Its outer face is where the edge of the tread lands in a hard tilted drop, on 3 mm more than it has in driving: smooth and without a hole from r 274 on, edge
+    rounded. The full 5 mm end at the floor of the light line's groove, which is open towards the belt."""
+    a, b, c = R_RIM
+    h = 1.5
+    ring = revolve_y([(a, YP), (b, YP), (b, YO - T_LIP), (c, YO - T_LIP)] + [(c - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)] + [(a, YO)])
+    return ring.intersect(sector(200.0, 300.0, A_RIM, 180.0 - A_RIM, YP - 1, YO + 1, 24))
+
+
 def side_plate():
     """Left plate. Webs run between the screws of pan, deck, bulkheads, packs and arms; full metal where a converter or a resistor gives off its heat."""
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
     s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
     for m in (1, -1):
-        end = [(150.0, S.BELLY_Z), (176.0, S.BELLY_Z)] + arc(R_RIM[1], A_RIM, 14, 20) + [(200, 60), (150, 40)]
+        end = [(150.0, S.BELLY_Z), (176.0, S.BELLY_Z)] + arc(280.0, A_RIM, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(bar((m * 80, 70), (m * 176, 204.2), 10, YP, YO))
-    s = s.fuse(sector(*R_RIM, 8, 172, YP, YO, 72), bar((0, 70), (0, 272), 12, YP, YO))
+    s = s.fuse(rim(), bar((0, 70), (0, 272), 12, YP, YO))
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
-    s = s.fuse(*[cyl(7.5, (*pxz(272.0, 180 - a)[:1], YP, pxz(272.0, 180 - a)[1]), (pxz(272.0, 180 - a)[0], YO, pxz(272.0, 180 - a)[1])).intersect(cyl(R_RIM[1], (0, 50, 0), (0, 70, 0))) for a in PAN_SCREWS])
+    s = s.fuse(*[cyl(7.5, (x, YP, z), (x, YO, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])
     w = []
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
@@ -147,9 +156,8 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1,)] + [kidney(0, 250, 263, a, 8.5) for a in (0, 180)]
+    w += [win([(m * x, z) for x, z in ((186, -140), (227, -140), (217, -157), (190, -165))], 4) for m in (1,)] + [kidney(0, 250, 261, a, 7.0) for a in (0, 180)]
     w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 28.0, 2.0)]              # strike of the rear drawer's latch: its cam swings down out of it
-    w += [foot(a, .12) for a in SEAM_FEET]
     return solid(s.cut(*w).clean())
 
 
@@ -933,31 +941,19 @@ SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2
 
 
 # ------------------------------------------------------------------------------------------------ light seams on the rims
-SEAM_N, SEAM_A = 6, 42.0                                             # segments per side, degrees each
-SEAM_FEET = [A_RIM + SEAM_A * (k + .5) + d for k in range(SEAM_N) for d in (-13.0, 13.0)]
+T_LIP = 2.0
 SPEC.update({
-    "seam": dict(PRINT, price=2.2, qty_note="12 equal pieces; the feet slide sideways into the dovetails of the rim, a drop of silicone keeps them there"),
     "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.24 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
-                     url="https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html", source="vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm"),
+                     url="https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html",
+                     source="vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm; thickness not given, 2 mm with the silicone assumed"),
 })
 
 
-def foot(a, g=0.0):
-    """Dovetail of the light seam in the rim, 6 deep; g > 0: its slot."""
-    r = R_RIM[1]
-    p = [(r + (1 if g else .01), -2.6 - g), (r, -2.6 - g), (r - 6 - g, -4.4 - g), (r - 6 - g, 4.4 + g), (r, 2.6 + g), (r + (1 if g else .01), 2.6 + g)]
-    return rot_y(extrude_xz(p, YP + .1 - g * 10, YO - .1 + g * 10), -a)
-
-
 def seams(k):
-    y0, y1 = YP + .1, YO - .1
-    seg = sector(R_RIM[1], 286.6, A_RIM + .1, A_RIM + SEAM_A - .1, y0, y1, 14).cut(sector(283.4, 290, A_RIM, A_RIM + SEAM_A, 60.9, 64.1, 14))
-    seg = solid(seg.fuse(*[foot(a) for a in SEAM_FEET[:2]]).clean())
-    for n in range(SEAM_N):
-        k.both(f"seam{n}", rot_y(seg, -SEAM_A * n), "LR", key="seam", render="nylon", rho="pa12")
-        k.link2(f"seam{n}_{{s}}", "plate_{s}", "dovetail, silicone", "LR")
-        k.link2("led_line_{s}", f"seam{n}_{{s}}", "potted in the channel", "LR")
-    k.both("led_line", sector(283.4, 286.4, A_RIM + .3, A_RIM + 252 - .3, 60.9, 64.1, 72), "LR", render="led", mass=0.022, kind="consumable")           # bends into the channel, silicone poured over it
+    """Glued to the floor of the rim's groove: the aluminium takes the heat, the lip keeps the tread off. It ends 2 mm below the lip's top."""
+    b = R_RIM[1]
+    k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_RIM + .3, 180.0 - A_RIM - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
+    k.link2("led_line_{s}", "plate_{s}", "adhesive tape and silicone in the groove", "LR")
 
 
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
@@ -1290,7 +1286,7 @@ def bays(k):
 # ------------------------------------------------------------------------------------------------ belt panels: front and rear face of the ball, with camera, lights, speaker
 A_PAN = (-17.6, 34.0)                  # polar; below it follows the face of the drawer
 Y_PAN = (-59.5, 33.0)
-PAN_SCREWS = (-12.0, 8.0, 32.4)        # polar, on r 272: through the rim of the right plate
+PAN_SCREWS, R_PS = (-12.0, 8.0, 32.4), 269.0        # polar; radius: heads out of the tread's reach (inner edge r 276), through the rim of the right plate
 CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 0), degrees below the horizontal. It stands upright, colour lens at the bottom: 58 deg wide, 87 deg high.
                                        # From there it sees the ground 60 mm in front of the belt, 283 mm away (it measures from 280 on), and 2 mm stay to the arm actuator
 CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y
@@ -1381,8 +1377,8 @@ def belt_panel():
     x, z = HOLE_ANT
     s = s.cut(cyl(3.3, (x, y0 - 1, z), (x, y0 + 3, z)))
     for d in PAN_SCREWS:
-        x, z = pxz(272.0, d)
-        s = s.fuse(cyl(6.2, (x, y0, z), (x, y0 + 10.5, z)).fuse(rot_y(box(272, 285, y0, y0 + 10.5, -6.2, 6.2), -d)).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
+        x, z = pxz(R_PS, d)
+        s = s.fuse(cyl(6.2, (x, y0, z), (x, y0 + 10.5, z)).fuse(rot_y(box(R_PS, 285, y0, y0 + 10.5, -6.2, 6.2), -d)).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     m = sum(BAR_A) / 2
     L = math.radians(BAR_A[1] - BAR_A[0]) * 283
     for yb in BAR_Y:
@@ -1400,7 +1396,7 @@ def belts(k):
     k.both("belt_panel", belt_panel(), render="nylon", rho="pa12")
     a, r, y = CAM
     for i, d in enumerate(PAN_SCREWS):
-        x, z = pxz(272.0, d)
+        x, z = pxz(R_PS, d)
         k.screw2(f"panel_screw_{{s}}{i}", 4, (x, -YO, z), (0, 1, 0), ["plate_{R}", "belt_panel_{s}"], end="insert", head="FHCS", grade="8.8", step="B10 belt panels", tool_len=60)
     k.both("camera", cam_box(0, r, r + 24.0), render="alu", mass=0.074, kind="cots")
     k.both("camera_front", cam_box(0, r + 24.0, r + 25.05), render="glass", mass=0.001, kind="consumable")

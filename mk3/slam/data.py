@@ -24,6 +24,13 @@ class Log:
         self.files = sorted(f for f in os.listdir(os.path.join(folder, "lidar")) if f.endswith(".ply"))
         self.imu = np.loadtxt(os.path.join(folder, "imu.csv"), delimiter=",", skiprows=1)      # t, gyro, specific force; IMU axes = body axes
 
+    def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0):
+        """What a real robot has and the recording does not: IMU stamps late by lag (s), LiDAR mounted otherwise than believed by turn (deg, about each axis) and shift (m, along
+        each axis), gyro scale wrong by gain."""
+        self.imu[:, 0] += lag
+        self.imu[:, 1:4] *= 1 + gain
+        self.T_bl = self.T_bl @ se3([shift] * 3, [turn] * 3)
+
     def __len__(self):
         return len(self.files)
 

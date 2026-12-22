@@ -34,7 +34,7 @@ class Ride:
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
-    V_EDGE = 1.1                           # m/s over an edge of 20 mm
+    V_EDGE = 0.85                          # m/s over an edge of 20 mm
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
     def __init__(self, body):
@@ -78,7 +78,7 @@ class Ride:
         v0 = np.where(self.W_ROLL * step > ok, np.minimum(v0, edge), v0)
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
         v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
-        # an edge under one tyre or both: 838 N on a wheel at 1.2 m/s over 20 mm (up; down 1.4), at 1.0 m/s over 30 mm
+        # an edge under one tyre or both: the tread stands 600 N on an edge (up 20 mm: 590 N at 0.91 m/s, 30 mm: 680 N at 0.77)
         jump = np.abs(np.diff(h[:4], axis=1))
         jump = (jump - (np.roll(jump, 2, 1) + np.roll(jump, -2, 1)) / 2).max(0)[1:-1]           # (more than the slope around it)
         v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump, 0.002)))

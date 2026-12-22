@@ -93,6 +93,7 @@ class LocalPlanner:
         self.U = np.zeros((T, 2))
         self.last = np.zeros(2)
         self.v_max = Caps.v_max
+        self.rate = 4.5                                             # m/s^2 by which the speed may change (less with fragile cargo)
         vs, ws = np.array([-0.8, -0.35, 0.0, 0.35, 0.7, 1.2, 1.7, 2.2]), np.array([-2.0, -1.2, -0.6, -0.25, 0.0, 0.25, 0.6, 1.2, 2.0])
         V, W = [a.ravel() for a in np.meshgrid(vs, ws)]
         A = np.empty((len(V), T, 2))                                # constant arcs
@@ -164,13 +165,13 @@ class LocalPlanner:
         P = np.array([p[1:8] for p in people], float).reshape(-1, 7)
         gx, gy = view.slope(x0[0], x0[1])
         down = max(0.0, -math.copysign(1.0, x0[3]) * (gx * math.cos(x0[2]) + gy * math.sin(x0[2])))
-        brake = max(A_BRAKE - 9.81 * down, 1.0)                      # downhill, gravity takes its share of the grip
+        brake = max(min(A_BRAKE, self.rate) - 9.81 * down, 1.0)                      # downhill, gravity takes its share of the grip
         o = field.Vo
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
             return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
-                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln)
+                                BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
         J = price(U, X)
         b = int(np.argmin(J))
         # path-integral average over the good ones like the best, if it holds up when rolled out itself

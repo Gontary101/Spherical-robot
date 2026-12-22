@@ -32,7 +32,7 @@ SIZES = (0.92, 0.97, 1.02, 1.07)
 
 # kind: (scan, scale, colour of the mesh: hue, saturation, value, spread of brightness, spread of hue)
 KINDS = dict(apple=("food_apple_01", 0.82, 0.5, 1.0, 1.0, 0.12, 0.012), boskoop=("food_apple_01", 0.92, 0.535, 0.80, 0.86, 0.16, 0.02), pear=("food_pears_asian_01", 1.30, 0.5, 0.95, 0.95, 0.14, 0.015),
-             lemon=("lemon", 0.84, 0.5, 1.0, 1.0, 0.08, 0.006), lime=("food_lime_01", 0.84, 0.5, 1.0, 1.0, 0.14, 0.012), kiwi=("food_kiwi_01", 0.80, 0.5, 1.0, 1.0, 0.10, 0.008),
+             lemon=("lemon", 0.84, 0.507, 1.18, 1.32, 0.08, 0.006), lime=("food_lime_01", 0.84, 0.5, 1.0, 1.0, 0.14, 0.012), kiwi=("food_kiwi_01", 0.80, 0.5, 1.0, 1.0, 0.10, 0.008),
              pomegranate=("food_pomegranate_01", 0.84, 0.5, 1.0, 1.0, 0.14, 0.014), avocado=("food_avocado_01", 0.72, 0.5, 1.0, 1.0, 0.18, 0.015), onion=("yellow_onion", 0.95, 0.5, 1.0, 1.0, 0.12, 0.010),
              potato=("sweet_potato", 0.92, 0.545, 0.62, 1.35, 0.14, 0.012), sweet=("sweet_potato", 1.55, 0.5, 1.0, 1.0, 0.14, 0.012), pepper=(None, 1.0, 0.5, 1.0, 1.0, 0.0, 0.0),
              pumpkin=(None, 1.0, 0.5, 1.0, 1.0, 0.0, 0.0))

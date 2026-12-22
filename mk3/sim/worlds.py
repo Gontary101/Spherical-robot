@@ -139,18 +139,36 @@ def _field(z, sp):
     return xml, height
 
 
+def slabs(step, rng, half, a=0.4):
+    """Slabs of 40 x 40 cm, each a box of its own (a step in a height field has no edge), up to `step` higher or lower than their neighbour."""
+    n = (round(2 * half[1] / a), round(2 * half[0] / a))
+    dz, tx, ty = rng.uniform(-step / 2, step / 2, n), rng.normal(0, 0.003, n), rng.normal(0, 0.003, n)
+    dz += 0.01 - (dz - a / 2 * (np.abs(tx) + np.abs(ty))).min()
+    xml, t = [], 0.03
+    for j in range(n[0]):
+        for i in range(n[1]):
+            p, q = tx[j, i], ty[j, i]
+            m = t * np.array([-p, -q, 1.0]) / math.sqrt(1 + p * p + q * q)
+            xml.append(f'<geom type="box" pos="{(i + .5) * a - half[0] - m[0]:.5f} {(j + .5) * a - half[1] - m[1]:.5f} {dz[j, i] - m[2]:.5f}" size="{a / 2} {a / 2} {t}" '
+                       f'xyaxes="1 0 {p:.6f} 0 1 {q:.6f}" rgba="{COL[(i + 2 * j) % 3]}" friction="0.9 0.01 0.001"/>')
+
+    def height(xs, ys):
+        x, y = np.broadcast_arrays(np.asarray(xs, float) + half[0], np.asarray(ys, float) + half[1])
+        i, j = np.floor(x / a).astype(int), np.floor(y / a).astype(int)
+        on = (i >= 0) & (i < n[1]) & (j >= 0) & (j < n[0])
+        i, j = np.clip(i, 0, n[1] - 1), np.clip(j, 0, n[0] - 1)
+        return np.where(on, dz[j, i] + tx[j, i] * (x - (i + .5) * a) + ty[j, i] * (y - (j + .5) * a), 0.0)
+    return "\n    ".join(xml), height
+
+
 def street(kind, seed=0, half=(8.0, 4.0), sp=0.02):
-    """Everyday surfaces. slabs: 40 x 40 cm, up to 5 mm higher or lower than their neighbour and slightly tilted; slabs20: the same, badly
-    laid, up to 20 mm (slabs40: 40 mm); cobbles: 11 cm setts in
-    shifted rows, crowns of 10 to 15 mm; asphalt: waves of 8 mm from trough to crest (0.8 to 3 m long) and every few metres an edge of 20 mm, up or down."""
+    """Everyday surfaces. slabs: up to 5 mm higher or lower than their neighbour and slightly tilted; slabs20: the same, badly
+    laid, up to 20 mm (slabs40: 40 mm); cobbles: 11 cm setts in shifted rows, crowns of 10 to 15 mm; asphalt: waves of 8 mm from trough to crest (0.8 to 3 m long) and every few metres an edge of 20 mm, up or down."""
     rng = np.random.default_rng(seed)
+    if kind.startswith("slabs"):
+        return slabs({"slabs": 0.005, "slabs20": 0.020, "slabs40": 0.040}[kind], rng, half)
     x, y = np.meshgrid(np.arange(-half[0], half[0] + sp / 2, sp), np.arange(-half[1], half[1] + sp / 2, sp))
-    if kind in ("slabs", "slabs20", "slabs40"):
-        i, j = np.floor(x / 0.4).astype(int) - int(-half[0] / 0.4) + 1, np.floor(y / 0.4).astype(int) - int(-half[1] / 0.4) + 1
-        n = (j.max() + 1, i.max() + 1)
-        dz, tx, ty = rng.uniform(-0.0025, 0.0025, n) * {"slabs": 1, "slabs20": 4, "slabs40": 8}[kind], rng.normal(0, 0.003, n), rng.normal(0, 0.003, n)
-        z = dz[j, i] + tx[j, i] * (x % 0.4 - 0.2) + ty[j, i] * (y % 0.4 - 0.2)
-    elif kind == "cobbles":
+    if kind == "cobbles":
         q = 0.11
         j = np.floor(y / q).astype(int) - int(-half[1] / q) + 1
         xs = x + 0.5 * q * (j % 2)

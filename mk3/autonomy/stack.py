@@ -71,6 +71,11 @@ class Autonomy:
         self.n_stuck = 0
         self._say("drive", "new goal", goal=[round(float(c), 2) for c in xy])
 
+    def carry(self, fragile):
+        """Fragile cargo: the feet come down softly if the speed changes by no more than 1 m/s^2 (control's measurement: 0.11 g instead of
+        0.43 g for a stop in one tick). The planner knows, so it slows down in time."""
+        self.local.rate, self.local.v_max = (1.0, 1.2) if fragile else (4.5, Caps.v_max)
+
     def track(self, xy):
         """A goal that moves (odometry frame): same task, new place."""
         if self.goal is None or self.goal["frame"] != "odom":
@@ -241,6 +246,11 @@ class Autonomy:
         return d.min() >= self.FOOT or (now < self.FOOT and d.min() >= now - 0.002 and d[-1] > now + 0.004)
 
     def _out(self, v, w, hold=False, request=None):
+        if self.local.rate < 2.0:
+            u = self.cmd["v"]
+            if all(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) > 0.7 + 0.4 * abs(self.v) for q in self.people):        # else: whatever it takes
+                v = min(max(v, u - 0.1 * self.local.rate), u + 0.1 * self.local.rate)
+                hold = hold and abs(v) < 0.05
         v, w = self._feet(self._guard(v, w), w)
         self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
 

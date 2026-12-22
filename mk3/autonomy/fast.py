@@ -437,9 +437,10 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_ST
 
 @njit(cache=True)
 def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
-            watch, v_climb, dt_people, X, line):
+            watch, v_climb, dt_people, X, line, up=4.0, down=4.5):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
+    up, down: how fast the speed may grow and fall, m/s^2.
     P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
@@ -461,7 +462,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[3], 0.05), 1.0)
             vb = max(min(bump[0] * left / max(q, 1e-3), bump[4] * left * left if q > 0.1 else 9.0), 0.08)
             uv = min(max(uv, -vb), vb)
-            v += min(max((uv - v) / 0.13, -4.5), 4.0) * DT
+            v += min(max((uv - v) / 0.13, -down if v > 0 else -up), up if v > 0 else down) * DT
             w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
             tm = th + 0.5 * w * DT
             x += v * np.cos(tm) * DT

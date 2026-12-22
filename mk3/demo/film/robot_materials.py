@@ -47,6 +47,9 @@ def _dim(shape_scale):
     return shape_scale
 
 
+BEVEL = True                                                    # rounded edges of 0.5 mm, traced by rays: only when the camera is near enough to show them (blender_film.load_shot)
+
+
 def material(look, name=""):
     k = LOOK.get(look, dict(c=(.35, .35, .36), m=0, r=.5)); turned = bool(k.get("tool") and TURNED.search(name)); axis_x = name.startswith("arm_pivot_x")
     key = f"R_{look}{'_turned' if turned else ''}"
@@ -100,7 +103,7 @@ def material(look, name=""):
         b.inputs["Anisotropic"].default_value = .55 if turned else .35
         if turned: tg = N.new("ShaderNodeTangent"); tg.direction_type, tg.axis = "RADIAL", "Y"; L.new(tg.outputs[0], b.inputs["Tangent"])
     nrm = None
-    if k.get("bevel", 1):
+    if k.get("bevel", 1) and BEVEL:
         bv = N.new("ShaderNodeBevel"); bv.samples = 3; bv.inputs["Radius"].default_value = .0005; nrm = bv.outputs[0]
     if h is not None:
         bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.0; bp.inputs["Distance"].default_value = 1.0; L.new(h, bp.inputs["Height"])

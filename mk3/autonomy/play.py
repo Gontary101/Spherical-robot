@@ -432,6 +432,7 @@ class Play:
             self.cargo.pop(o["item"], None)
         if o["do"] in ("take", "give"):
             sim.load(sum(c["kg"] for c in self.cargo.values()))
+            self.nav.carry(bool(self.cargo) and "limit_g" in self.m)
         self._end(True)
 
     def _end(self, ok, why=""):

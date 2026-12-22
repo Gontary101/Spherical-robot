@@ -375,9 +375,9 @@ def fea_cases():
     seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
     near = lambda x, z, r: np.min([np.hypot(x - a, z - b) for a, b in seats], axis=0) < r
     fixed = lambda x, y, z: near(x, z, 5.5) & (y < 60.01)
-    # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes and the dovetails of the rim are closed, for the size of the mesh. The far plate has all of them
+    # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes are closed, for the size of the mesh. The far plate has all of them
     m3 = [cyl(1.51, (j.seat[0], 60, j.seat[2]), (j.seat[0], 65, j.seat[2])) for j in J.values() if j.d == 3 and "plate_L" in j.members]
-    s1 = solid(pl.fuse(hub, *m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
+    s1 = solid(pl.fuse(hub, *m3))
     face = lambda x, y, z: y < 45.01
     skip = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 60.0) | (y < 59.9)
 
@@ -402,7 +402,7 @@ def fea_cases():
         out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
     # near plate: force on the seat of the trunnion's bearing
     Fr = climbing()
-    s0 = solid(pl.fuse(*m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
+    s0 = solid(pl.fuse(*m3))
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
         out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))

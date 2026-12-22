@@ -206,7 +206,7 @@ def cheese(coll, o, z):
     for zz, d in ((0.652, -0.385), (0.927, -0.79)):
         a = a0 + 0.06
         while a < a1 - 0.36:
-            R = float(r.uniform(0.09, 0.165 if d > -0.5 else 0.135))
+            R = float(r.uniform(0.09, 0.165 if d > -0.5 else 0.115))
             m = str(r.choice(["cheese_rind", "cheese_rind", "cheese_red", "cheese_grey"]))
             top = z + zz
             for k in range(int(r.integers(1, 4 if R > 0.12 else 3))):
