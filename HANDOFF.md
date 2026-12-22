@@ -79,7 +79,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; put the slip of the pose into the simulation, then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
-| localisation | own filter, two tuning drives only: 0.15 and 0.24 % drift over 100 m (0.40 and 0.41 % over 10 m), map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; the start from standstill (0.2 and 1.1 deg, 0.5 allowed); loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
+| localisation | own filter, two tuning drives only: 0.15 and 0.24 % drift over 100 m (0.40 and 0.41 % over 10 m), map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
 | town | J5: 647 objects, commit e562170, all physical checks written (`demo/world/check_*.py`) | the build of J5 with every check passed, then nobody changes it |
 | film | 15 shots, 73.5 s, 1,764 frames, about 70 s a frame on a T4. Drafts of kerb, ramp, home exist | everything final, see section 6 step 6 |
@@ -104,6 +104,8 @@ Quick checks that the clone works. The first call of each is slower, because num
 - Kerbs up to 150 mm until 200 mm is proven. Stairs up only; none with open risers; the front depth camera must see, otherwise the robot
   waits and stays standing on the stairs and calls for help (`c.gave_up`); it cannot go back down by itself yet.
 - Drops: one law for feet and tyres, 0.20 m reserve, growing with the time since the rim was last seen. Own scan matching stays off.
+- Start: unfold, mast up, stand 2.5 s, half a turn on the spot, only then begin the map (it separates the accelerometer's offset from a tilt: at most 0.50 deg after 20 s in four
+  starts, 1.19 without). Works in `slam/`'s test drive; still to be put into the start of `autonomy/`.
 - LiDAR mast: up (0.72 m) whenever the robot drives, climbs or works; down as a ball, while unfolding and getting up. In a sideways fall its head meets the
   ground in 9 of 48 falls; rods in 7075-T6 stand about 0.8 m/s (by hand), they are a spare part.
 - Recognition only adds caution: a name never takes away an obstacle. "Follow me": if the person is lost, stop and look, never take the nearest one.
@@ -206,24 +208,25 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121 are tuning, 101 to 103 used up, 111 to 117 and 122 test).
 
-### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:24 UTC)
-- 22 December, 20:25 UTC.
+### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:51 UTC)
+- 22 December, 20:51 UTC.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures, 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- Works, tested (21 tests): what a name changes (`seen.py`), camera model of the fast simulation (`sensor.py`), whom to follow by name (`follow.py`). None of it is in autonomy/ yet.
-- Running: the development runs of the present code: "follow me" seeds 0 and 1, "lost ball" seed 6, no_stairs seed 1 (does not finish in 200 s, with or without recognition), bollards at night in the worst case.
-- Next: 1. freeze a copy; "follow me" on seeds 10 to 17, with recognition against autonomy's own new follow code (seeds 10 to 17 must not be looked at before). 2. "lost ball", 6 seeds. 3. README "Missions".
-  4. give autonomy the lines for stack.py, or keep the simpler way if recognition brings nothing.
-- Blocked by: free cores on the rented machines, nothing else.
-- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 10-17 stops` (then the same with `without`; about 8 minutes a seed and core).
+- Works, tested (25 tests): what a name changes (`seen.py`), camera model of the fast simulation (`sensor.py`), whom to follow by name (`follow.py`). None of it is in autonomy/ yet.
+- Missions: NO valid result with names yet. Every run with names before 20:50 is void (trial.py counted 549 pieces of chairs and bicycles as things of their own; and four faults of the rules, all repaired).
+- Running, one job at a time (2 cores): bollards at night, then "follow me" on the tuning seeds 0 and 1, then no_stairs seed 1.
+- Next: 1. bollards: at most 1.3 times the time without names (70 s for seed 0). 2. freeze a copy; "follow me" on seeds 10 to 17, with names against autonomy's own new follow code (do not look at these seeds before).
+  3. "lost ball", 6 seeds. 4. README "Missions". 5. give autonomy the lines for stack.py, or keep the simpler way if recognition brings nothing.
+- Blocked by: free cores on the rented machines (controller c6 and the body go first), nothing else.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 0-1 stops` (then the same with `without`; 4 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 22 Dec, 20:25 UTC)
-22 December, 20:35 UTC. "J5" is one built state of the whole town; all files of commit e562170.
-- Works: J5 is built (647 objects, 11.2 million triangles). No mesh cuts itself (382 meshes). Loose things pushed by the robot sink in 0.20 mm at most (119 runs). Football: PASS.
-- Running: overlap check, check for holes, pictures of J5. Not passed yet: do not freeze before they are (state below, point 1).
-- Next: when both pass, J5 is pinned and nobody changes it. The workshop is rebuilt by its own file (town note).
+### world (`mk3/handoff/world.md`, changed 22 Dec, 20:52 UTC)
+22 December, 20:55 UTC. "J5" is one built state of the whole town, made from the files of commit e562170 (sha1 of the packed scene: bffe251d...).
+- Works: J5 passed every check: overlap (647 objects, 1,870 pairs, 0), picture against physics in square, lane, passage, crossing, no mesh cuts itself (382), no open place in the view of any film camera (231 places, 1.7 million rays), loose things sink in 0.20 mm at most (119 runs), football. Pictures of the crossing, WIDE and the lane were looked at.
+- Running: nothing. The workshop is rebuilt in a file and a scene of its own (town note).
+- Next: nobody changes a file that `build_scene.py` reads until the film is rendered. Then the points under "Open".
 - Blocked by: nothing.
-- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4):
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
 $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr

@@ -1,12 +1,12 @@
 # Demo world: state on 22 December, 20:00 UTC (lead of the environment)
 
 ## Now
-22 December, 20:35 UTC. "J5" is one built state of the whole town; all files of commit e562170.
-- Works: J5 is built (647 objects, 11.2 million triangles). No mesh cuts itself (382 meshes). Loose things pushed by the robot sink in 0.20 mm at most (119 runs). Football: PASS.
-- Running: overlap check, check for holes, pictures of J5. Not passed yet: do not freeze before they are (state below, point 1).
-- Next: when both pass, J5 is pinned and nobody changes it. The workshop is rebuilt by its own file (town note).
+22 December, 20:55 UTC. "J5" is one built state of the whole town, made from the files of commit e562170 (sha1 of the packed scene: bffe251d...).
+- Works: J5 passed every check: overlap (647 objects, 1,870 pairs, 0), picture against physics in square, lane, passage, crossing, no mesh cuts itself (382), no open place in the view of any film camera (231 places, 1.7 million rays), loose things sink in 0.20 mm at most (119 runs), football. Pictures of the crossing, WIDE and the lane were looked at.
+- Running: nothing. The workshop is rebuilt in a file and a scene of its own (town note).
+- Next: nobody changes a file that `build_scene.py` reads until the film is rendered. Then the points under "Open".
 - Blocked by: nothing.
-- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4):
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
 $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr
@@ -27,7 +27,7 @@ BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 7. `campus.robot()`: use it for every filmed run. Sleeping things that are touched wake up; steps in which a loose thing would sink in deeper than 0.2 mm are made again in short steps. **A wheel on a loose thing (cone, parcel, chair) keeps a hard contact**, not the soft tread of `model.tread_law`: the motion is right, the forces there are too high and are not loads to calculate parts with. **The football** has a real spring of 52 N/mm while it moves (0.78 of the speed back at a wall, pressed in 2.2 mm for every m/s, 9 ms): no film frame into the moment of a hit. The spring is an assumption for a real football, not a measured one.
 8. LOOK is "AgX - Medium High Contrast", EXPOSURE -0.25. The film reads both from layout.py. Lane and passage lie in shade: lane +1.6 EV, passage +1.2 EV, constant within the shot (sky and lit wall still have drawing).
 9. WIDE: camera (-5.4, 1.8, 3.8) to (10.0, -0.8, 1.68), 24 mm, f/8, from the house across the street. Not the hill: from there one looks at walls in shade.
-10. Named exceptions, printed by the checks: pins through the notices on the board (4 mm), film of chalk on the slate (0.08 mm).
+10. Named exceptions, printed by the checks: pins through the notices on the board (4 mm), film of chalk on the slate (0.08 mm), the soil in the kerb joints in which the stones of the crossing stand (48 mm).
 
 ## Quarter (zebra crossing, market lane, passage, yard)
 - `terrain.py` (ground, cuts its openings out of ground.py's meshes), `town_quarter.py`, `stalls.py`, all in build_scene.py by default; the square alone: `--only ground,town,lobby,things,street_things,props,green,litter,wind,studio`.
@@ -36,4 +36,5 @@ BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 ## Open
 - Yard, dock, workshop and park have collision shapes but no picture beyond ground, trees and rear walls. No film camera sees them.
 - `town.walls(coll)`: smaller stones, gaps under the coping of the stair cheeks; `ground.walls` stays.
+- Two spots of open soil in the park, 26 m behind its wall, and one 19 m beyond the east end of the lane: seen by no film camera, named by check_holes. The pumpkins of stall 2 have their corners in the wrong order (right in the picture).
 - Wind clip with the cost per frame. `wind.py check` on J5's leaves: 124 loose leaves, none left out for the 4 recordings that exist; again when the others exist.
