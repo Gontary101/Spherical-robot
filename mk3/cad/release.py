@@ -189,7 +189,9 @@ def holes(p, T, full, cones):
         g.sort(key=lambda x: x[3])
         run = [[g[0]]]
         for x in g[1:]:
-            run[-1].append(x) if x[3] < max(y[4] for y in run[-1]) + .6 else run.append([x])
+            end = max(y[4] for y in run[-1])                        # a countersink between them joins two diameters
+            cone = any(abs(abs(q[1] @ x[1]) - 1) < 1e-3 and off_axis(q[0], x[0], x[1]) < .05 and end - .3 < q[3] < x[3] + .3 for q in cones)
+            run[-1].append(x) if x[3] < end + (3.0 if cone else .6) else run.append([x])
         walls += [(sorted(q, key=lambda x: x[2]), len(run) > 1) for q in run]
     for g, more in walls:
         o, d, r, lo, hi = g[0]

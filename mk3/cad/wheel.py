@@ -334,7 +334,7 @@ STUD_E = (-16.0, 0.0, 16.0)           # snap studs of a strip on the edge ring, 
 def edge_ring():
     """Its inner side is countersunk for the heads of the strips' studs."""
     s = tube(R_E, SEAT - 0.2, (0, Y_E, 0), (0, Y_E + T_AL, 0))
-    return solid(s.cut(*[turned_at(264.0, PHASE + 36.0 * k + d, [(0, -1), (2.5, -1), (2.5, 1.3), (3.7, 2.2), (3.7, 4), (0, 4)]) for k in range(SEG) for d in STUD_E]))
+    return solid(s.cut(*[turned_at(264.0, PHASE + 36.0 * k + d, [(0, -1), (2.5, -1), (2.5, 1.0), (3.7, 2.2), (3.7, 4), (0, 4)]) for k in range(SEG) for d in STUD_E]))
 
 
 def turned_at(r, deg, prof):

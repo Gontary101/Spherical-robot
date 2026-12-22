@@ -268,8 +268,8 @@ def main():
             elif all(n in done for n in need):
                 if live and any(sum(takes(n)[i] for n in [*live, k]) > most for i, most in enumerate((jobs, ram))):
                     break                                          # nothing smaller goes first, or it would wait for ever
-                if any(done[n]["result"] != "passed" for n in need if n == "build") or ("sequence" in need and not os.path.exists(os.path.join(work, "proof.pkl"))):
-                    done[k] = dict(result="not run", s=0, say="what it needs did not come out")
+                if any(done[n]["result"] != "passed" for n in need) or ("sequence" in need and not os.path.exists(os.path.join(work, "proof.pkl"))):
+                    done[k] = dict(result="not run", s=0, say="needs what did not pass: " + ", ".join(n for n in need if done[n]["result"] != "passed"))
                 else:
                     f = open(os.path.join(log, k.replace(" ", "_").replace(":", "") + ".log"), "w")
                     live[k] = subprocess.Popen([sys.executable, os.path.join(tree, "mk3/cad/freeze.py") if os.path.exists(os.path.join(tree, "mk3/cad/freeze.py")) else __file__, "--run", work, *tool],
