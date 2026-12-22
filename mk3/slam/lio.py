@@ -106,6 +106,7 @@ class LIO:
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
+        self.pulls, self.air = [], False
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -162,8 +163,16 @@ class LIO:
         return math.sqrt(max(np.linalg.eigvalsh(self.P[:2, :2])[-1], 0.0))
 
     def lost(self):
-        """No scan has fitted the map lately. After a second of that a new map is begun (time in `anew`): what was before is then no longer joined to it by sight."""
+        """No scan has fitted the map lately. After a second of that the track is cut (`anew`)."""
         return self.bad >= 3
+
+    def cut(self, why):
+        """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
+        than 0.5 m or 10 deg away from IMU and wheels within a second, and when it moves while the wheels stand. To be called by the low level when the wheels have carried nothing for 0.3 s."""
+        self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
+        self.kept.clear(), self.older.clear()
+        self.P[3:6, 3:6] += np.eye(3)                              # its speed has to be found anew
+        self.anew.append((self.t, why))
 
     def vertical(self):
         """How far the map leans by the filter's own knowledge, and how well that is known (deg)."""
@@ -197,10 +206,12 @@ class LIO:
             self.info = dict(n=c.size(), inliers=m.num_inliers, it=m.iterations, err=m.error, ok=ok)
             self.bad = 0 if ok else self.bad + 1
             T1 = self._T() @ self._turn
-            if self.bad >= 10:                                     # it does not come back to the old map (driven on without sight, or carried): a new one from here, where IMU and wheels say it is
-                self.map, self.next, self.gone, ok = self._new_map(), self._new_map(), 0.0, True
-                self.kept.clear(), self.older.clear()
-                self.anew.append(self.t)
+            self.pulls = [q for q in self.pulls if q[0] > self.t - 1.0]
+            if self.bad >= 10:                                     # it does not come back to the old map: driven on without sight, or carried with its eyes shut
+                self.cut("no scan fits")
+            elif self.pulls and (np.linalg.norm(sum(q[1] for q in self.pulls)) > 0.5 or np.linalg.norm(sum(q[2] for q in self.pulls)) > math.radians(10)):
+                self.cut("scans pull it away")
+            ok |= self.key is None                                 # a new map from here, where IMU and wheels say it is
         if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
             self._insert(c, T1)
             self.key = (self.p.copy(), self.R.copy(), self.t)
@@ -223,11 +234,17 @@ class LIO:
         S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.1 * v) ** 2])
         if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 14:
             self.slips, self.refused = self.slips + 1, self.refused + 1
+            if self.refused == 3 and abs(v) < 0.05 and not self.air and self.key is not None:
+                self.cut("moves while the wheels stand")
+                self.air = True
             if self.refused < 5:
                 return
             S = S * 100                                            # half a second: rather the filter is wrong than the wheels
         else:
             self.refused = 0
+            if self.air:                                           # down again
+                self.cut("wheels carry again")
+                self.air = False
         self._correct(z, J, S)
 
     def _T(self):
@@ -286,6 +303,7 @@ class LIO:
         J[:3, 18:21], J[3:, 18:21] = np.eye(3), skew(self.l)
         if share < 0.3 or z @ np.linalg.solve(J @ self.P @ J.T + S + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
             return False
+        self.pulls.append((self.t, self.R @ z[3:], z[:3]))
         E = self._correct(z, J, S)
         self._turn[:3, :3], self._turn[:3, 3] = E, self.l - E @ self.l      # this scan was de-skewed with the mounting as believed before
         return True

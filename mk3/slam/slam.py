@@ -3,6 +3,7 @@ The pieces come one after the other as on the robot. For each new one: where in 
   1. it must fit well by itself (SCORE, SHARE, AGAINST),
   2. no other place within reach may fit nearly as well (LEAD),
   3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
+Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that all tell the same story.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
 carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none."""
@@ -16,6 +17,7 @@ import loops as L
 
 SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    # tuned on the tuning drives only
 OLD = 25.0                                                         # m of way that must lie between
+JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
 
@@ -77,10 +79,12 @@ class Graph:
         r = gtsam.LevenbergMarquardtOptimizer(g, v).optimize()
         return [r.atPose3(i).matrix() for i in range(len(self.T))]
 
+    def part(self, k):
+        return sum(k >= g for g in self.gaps)
+
     def joined(self, a, b):
         """Is anything known about how keyframes a and b lie to each other? Not over a gap, unless a loop leads across."""
-        part = lambda k: sum(k >= g for g in self.gaps)  # noqa: E731
-        have, more = {part(a)}, True
+        part, have, more = self.part, {self.part(a)}, True
         while more:
             more = {y for lp in self.loops for x, y in ((part(lp["t"]), part(lp["q"])), (part(lp["q"]), part(lp["t"]))) if x in have} - have
             have |= more
@@ -110,7 +114,7 @@ class Graph:
 def same_story(a, b, G):
     """Do two loops agree? The way round over both of them and the odometry between must close. Only neighbours can say so: over a long way the odometry would forgive too much."""
     w = abs(a["wq"] - b["wq"]) + abs(a["wt"] - b["wt"])
-    if w > 60:
+    if w > 60 or G.part(a["q"]) != G.part(b["q"]) or G.part(a["t"]) != G.part(b["t"]):
         return False
     E = a["D"] @ L.inv(G.odo[a["q"]]) @ G.odo[b["q"]] @ L.inv(b["D"]) @ L.inv(G.odo[b["t"]]) @ G.odo[a["t"]]
     return np.linalg.norm(E[:3, 3]) < 0.15 + 0.03 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
@@ -153,11 +157,21 @@ class Slam:
     def __init__(self, loops=True):
         self.taken = []
         self.G, self.X, self.way, self.P, self.wait, self.log, self.events, self.loops, self.next, self.first = Graph(), [], [], [], [], [], [], loops, L.PIECE / 2, 0
+        self.early = []
 
     def gap(self):
-        """The robot noticed that it was carried or has lost its track: the next keyframe has nothing to do with the last one. It looks for itself everywhere until a loop is taken."""
+        """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3 and 6 m of way, and first of all it
+        may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too."""
+        k = [i for i in range(self.first, len(self.X)) if self.way[i] >= self.way[-1] - L.PIECE]
+        if len(k) > 5:
+            self.P.append(self._piece(k, len(k) // 2))
         self.G.gaps.append(len(self.X))
-        self.first, self.next = len(self.X), self.way[-1] + L.PIECE / 2
+        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [3.0, 6.0]
+
+    def _piece(self, k, m):
+        q = L.Piece([self.G.odo[i] for i in k], [self.X[i] for i in k], m, float(self.way[k[m]]))
+        q.key = int(k[m])
+        return q
 
     def add(self, T, x):
         """Keyframe: pose of the odometry, points in the body frame. True: loops were taken, the poses have changed."""
@@ -165,14 +179,15 @@ class Slam:
         self.G.add(T)
         self.X.append(x)
         moved, w = False, np.array(self.way[self.first:])
+        if self.loops and self.early and w[-1] - w[0] >= self.early[0]:
+            self.early.pop(0)
+            if len(w) > 5:
+                moved |= self.seek(self._piece(np.arange(self.first, len(self.X)), len(w) // 2))
         while self.loops and w[-1] >= self.next + L.PIECE / 2:
             k = np.flatnonzero(np.abs(w - self.next) <= L.PIECE / 2)
             if len(k) > 5:
-                m = int(np.argmin(np.abs(w[k] - self.next)))
-                q = L.Piece([self.G.odo[i] for i in k + self.first], [self.X[i] for i in k + self.first], m, float(w[k[m]]))
-                q.key = int(k[m]) + self.first
-                self.P.append(q)
-                moved |= self.seek(q)
+                self.P.append(self._piece(k + self.first, int(np.argmin(np.abs(w[k] - self.next)))))
+                moved |= self.seek(self.P[-1])
             self.next += L.STEP
         return moved
 
@@ -187,7 +202,7 @@ class Slam:
             if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
-        lp = look(q, [t for t in self.P[:-1] if q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach)
+        lp = look(q, [t for t in self.P if t is not q and q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach)
         q.rot, q.hrot = {}, None                                   # large, and not needed again
         if lp is None:
             return False
@@ -195,7 +210,7 @@ class Slam:
         if not lp["ok"]:
             return False
         mates = [w for w in self.wait if same_story(lp, w, G)]
-        if not mates and not any(same_story(lp, g, G) for g in G.loops[-6:]):
+        if len(mates) < JOIN - 1 if not G.joined(lp["t"], lp["q"]) else not mates and not any(same_story(lp, g, G) for g in G.loops[-6:]):
             self.wait.append(lp)
             return False
         before = G.T[-1].copy()
