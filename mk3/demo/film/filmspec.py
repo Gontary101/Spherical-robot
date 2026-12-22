@@ -33,6 +33,18 @@ _recs = {}
 sys.path.append(os.path.join(HERE, "..", "world"))
 
 
+OLD_LAWS = {"1c2d14776680": "crown pads only: the side pads carry too, on flat ground and on edges (found 22 December 2026)"}      # tyre laws that were wrong: record.law()
+
+
+def fit(s):
+    """Why the recording of a shot may not go into the final film, or None."""
+    sys.path[:0] = [os.path.join(HERE, "..", "..", "sim"), os.path.join(HERE, "..", "..")]
+    import importlib.util as iu
+    sp = iu.spec_from_file_location("record", os.path.join(HERE, "..", "record.py")); R = iu.module_from_spec(sp); sp.loader.exec_module(R); a, now = rec(s["rec"]).get("law"), R.law()
+    if a is None: return "made before recordings kept their tyre law"
+    return OLD_LAWS.get(a) or (None if a == now else f"made with tyre law {a}, now it is {now}")
+
+
 def number(x):
     """A number, or an expression with names of world/layout.py: "X_STAIR + 0.6", "X_WALL - 1", "DESK.x0". So the film follows the world."""
     if not isinstance(x, str): return x

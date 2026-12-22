@@ -25,7 +25,7 @@ from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, t
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
 NEAR = 1.0                                                        # m from the robot: loose things in this range are checked in every frame
-LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, tyre=.0119, laid=.002)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; pad on an edge as far as it is calculated; rubber moved beyond what the pad's calculation says
+LIMIT = dict(default=.001, sole=.005, cloth=.012, slide=.04, float=.008, laid=.002)      # m: any two visible surfaces; shoe sole; forearm or hand in the own clothes; m/s; m; rubber moved beyond what the pad's calculation says
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
 JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
           ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing")]
@@ -91,7 +91,7 @@ def check(F, s, every, log):
     for k in range(min(s["n"], BF.opt("frames", s["n"]))):
         full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
-            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad folded", tyre[-1], LIMIT["tyre"], None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
+            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad folded", tyre[-1], float(act.rubber.pad.d[-1]), None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
                 for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, k) if d else None
                 for o in C[: i - len(R)] if i >= len(R) else C:

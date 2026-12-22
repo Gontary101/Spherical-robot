@@ -124,18 +124,26 @@ def top(env, x, y, z, up=.03, down=.25):
     return best
 
 
+def _spec(name, default=None):
+    """A radius of spec.py in metres."""
+    import sys
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    import spec
+    return (getattr(spec, name) / 1000) if hasattr(spec, name) or default is None else default
+
+
 class Pad:
     """How the crown pad gives way (out/pad_on_edge.json, finite elements): the movement of the tread around an edge that has moved in by d.
     Every place where the visible world lies inside the free outline of the wheel is such an edge; the pad takes the envelope of all of
     them. On flat ground that is the flat contact patch, on a kerb or a nosing the fold over it."""
-    SEAT, FREE = .275, .297                                       # m: the pad is fixed at the seat, its tread is at the free radius
+    SEAT, FREE = _spec("SEAT", .275), _spec("R_FREE")              # m: the pad is fixed at the seat, its tread is at the free radius
     STEP, REACH = math.radians(.5), math.radians(80)
 
     def __init__(self, path):
-        S = json.load(open(path))["shapes"]; D = sorted(S, key=float); a = np.arange(-28, 29) * self.STEP; T = [np.zeros((len(a), 2))]
+        S = json.load(open(path))["shapes"]; D = sorted(S, key=float); half = max(np.abs(np.array(S[d]["tread"])[:, 0]).max() for d in D); n = int(math.radians(half) / self.STEP + .5); a = np.arange(-n, n + 1) * self.STEP; T = [np.zeros((len(a), 2))]
         for d in D:
             q = np.array(S[d]["tread"]); x = np.degrees(a); f = np.stack([np.interp(x, q[:, 0], q[:, i], left=0, right=0) for i in (1, 2)], 1)
-            f = np.stack([f[:, 0] - f[::-1, 0], f[:, 1] + f[::-1, 1]], 1) / 2; T.append(f * np.clip((14 - np.abs(x)) / 3, 0, 1)[:, None] / 1000)      # the mean of both sides, fading out where the calculation ends
+            f = np.stack([f[:, 0] - f[::-1, 0], f[:, 1] + f[::-1, 1]], 1) / 2; T.append(f * np.clip((half - np.abs(x)) / 3, 0, 1)[:, None] / 1000)      # the mean of both sides, fading out where the calculation ends
         self.d = np.r_[0, [float(d) / 1000 for d in D]]; self.T = np.array(T); self.a = np.arange(-round(self.REACH / self.STEP), round(self.REACH / self.STEP) + 1) * self.STEP
 
     def shape(self, need):
@@ -181,7 +189,7 @@ class Rubber:
             need = np.zeros(len(self.pad.a)); p = Vector(c + y * row * side)
             for i, w in enumerate(self.pad.a):
                 need[i] = free - min((h[3] for h in (e.tree.ray_cast(p, Vector(dn * math.cos(w) + fw * math.sin(w)), free) for e in near) if h[0] is not None), default=free)
-            F.append(self.pad.shape(np.minimum(need, .0135)))
+            F.append(self.pad.shape(np.minimum(need, 1.25 * self.pad.d[-1])))
         F = np.array(F); crown = float(F[self.ROWS < self.SHOULDER, :, 1].max()); skin = max(0.0, float(F[self.ROWS > self.SHOULDER, :, 1].max()) - self.SOFT)
 
         def f(v):

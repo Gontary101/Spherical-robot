@@ -141,14 +141,14 @@ def _field(z, sp):
 
 def street(kind, seed=0, half=(8.0, 4.0), sp=0.02):
     """Everyday surfaces. slabs: 40 x 40 cm, up to 5 mm higher or lower than their neighbour and slightly tilted; slabs20: the same, badly
-    laid, up to 20 mm; cobbles: 11 cm setts in
+    laid, up to 20 mm (slabs40: 40 mm); cobbles: 11 cm setts in
     shifted rows, crowns of 10 to 15 mm; asphalt: waves of 8 mm from trough to crest (0.8 to 3 m long) and every few metres an edge of 20 mm, up or down."""
     rng = np.random.default_rng(seed)
     x, y = np.meshgrid(np.arange(-half[0], half[0] + sp / 2, sp), np.arange(-half[1], half[1] + sp / 2, sp))
-    if kind in ("slabs", "slabs20"):
+    if kind in ("slabs", "slabs20", "slabs40"):
         i, j = np.floor(x / 0.4).astype(int) - int(-half[0] / 0.4) + 1, np.floor(y / 0.4).astype(int) - int(-half[1] / 0.4) + 1
         n = (j.max() + 1, i.max() + 1)
-        dz, tx, ty = rng.uniform(-0.0025, 0.0025, n) * (4 if kind == "slabs20" else 1), rng.normal(0, 0.003, n), rng.normal(0, 0.003, n)
+        dz, tx, ty = rng.uniform(-0.0025, 0.0025, n) * {"slabs": 1, "slabs20": 4, "slabs40": 8}[kind], rng.normal(0, 0.003, n), rng.normal(0, 0.003, n)
         z = dz[j, i] + tx[j, i] * (x % 0.4 - 0.2) + ty[j, i] * (y % 0.4 - 0.2)
     elif kind == "cobbles":
         q = 0.11

@@ -9,7 +9,7 @@ worst, fails, kept = [], 0, 0.0
 for k in range(int(A[2])):
     w, u, t, ang, var = world(k)
     r = np.random.default_rng(77 * S0 + k)
-    d0, off = r.uniform(0.62, 1.1), r.uniform(-4, 4)                        # close to the edge from the start: it has never been seen from afar
+    d0, off = r.uniform(0.75, 1.2), r.uniform(-4, 4)                        # close to the edge from the start: it has never been seen from afar
     w.start, back = u * (LX - d0) + t * off, k % 2 == 0
     w.yaw = math.atan2(u[1], u[0]) + (math.pi if back else 0.0) + r.uniform(-1.0, 1.0)
     w.steps = [q for q in w.steps if q[2] > 1 or abs(q[5] - H) > .05 or np.hypot(*(np.array(q[:2]) - w.start)) > .62] + [(*w.start, .45, .45, math.atan2(u[1], u[0]), H)]

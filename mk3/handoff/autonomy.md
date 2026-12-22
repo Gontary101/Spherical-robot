@@ -12,3 +12,8 @@ Known faults:
 - c5 falls on uneven slabs, even standing still: 2 of 12 placements fell, one more leaned 33 deg, with a step of about 40 mm between the tyres. Recorded runs: rerun `OLD=1 ALL=1 REC=falls drop.py 21 1 1000 full 4|10|26` and `22 1 150 full 3|40`.
 - The planner alone has to keep the robot from backing over edges (c5 does not check).
 - Never tried: follow, dock, events and recorder in play.py in full physics; no ball detection in lost_ball.
+- Localisation is ASSUMED odometry (truth plus about 1 % drift, simworld.Odometry) with my own scan matching on top (match.py); no LiDAR odometry has been run on raw scans.
+Object recognition enters here (interface only, not written): `Autonomy.step(p)` with `p["objects"]`, a list, empty or absent when nothing is recognised, of `dict(cls="person", conf=0.0..1.0, xyz=(x, y, z), size=(l, w, h), t=stamp)`; xyz = centre in the odometry frame, t = time of the picture.
+- Tracker (perception.py): object nearest to a track gives it a class (votes over time); a "person", "dog" or "bicycle" that stands still becomes a track before it moves. The class sets speed limits and margins. It only ever adds caution: an unrecognised thing stays an obstacle.
+- Map: static classes ("car", "chair", "ball") as labels beside the elevation map, `nav.objects(cls)` -> list of (x, y, size, conf, t).
+- Missions: lost_ball asks `nav.objects("ball")`, follow_me takes tracks of class "person" only. With an empty list both work as today.

@@ -371,6 +371,16 @@ def robot(G=None, mu=0.8, seed=0, **kw):
     names = {g["body"] for g in G if g.get("dyn")}
     STATE = mujoco.mjtState.mjSTATE_INTEGRATION
 
+    class Waking(model.Tread):
+        """What is touched wakes up: MuJoCo does that inside mj_fwdPosition, and model.Tread makes its steps out of smaller pieces that leave it out."""
+        watch = True
+
+        def step(self, n=1):
+            for _ in range(n):
+                if self.watch and (self.d.tree_asleep >= 0).any():
+                    mujoco.mj_fwdPosition(self.m, self.d)
+                super().step(1)
+
     class CampusRobot(model.Robot):
         """Steps of 2 ms. Where one would end with a loose body deeper than SINK in something, it is taken back and made again in as many short
         steps as the depth asks for. (Only steps with a thing awake or within reach of the robot are looked at; things at rest sleep.)"""
@@ -378,6 +388,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
         def __init__(self, xml_, seed=0):
             super().__init__(xml_, seed)
             m = self.m
+            self.tread = Waking(m, self.d)
             things = np.array([i for i in range(m.nbody) if m.body(i).name in names])
             if self.jq["root"] != 0 or things.min() < max(self.bid.values()):
                 raise ValueError("the loose bodies must come after the robot: build the model with campus.robot_xml()")
@@ -412,7 +423,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
                     e = d.xpos[self._things] - d.qpos[:3]
                     self._near = bool(((e * e).sum(1) < self._reach ** 2).any())
                 self.steps += 1
-                if not self._near and (d.tree_asleep[self._tree] >= 0).all():
+                self.tread.watch = self._near or not (d.tree_asleep[self._tree] >= 0).all()
+                if not self.tread.watch:
                     super().step(1)
                     continue
                 mujoco.mj_getState(m, d, self._x, STATE)

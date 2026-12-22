@@ -21,6 +21,7 @@ import gmsh
 import numpy as np
 from scipy.spatial import cKDTree
 
+import arm as A
 import body as B
 import calc_body as C
 import iface as I
@@ -31,8 +32,9 @@ C0 = np.array((-S.PIVOT_X, 45.0, 0.0))                              # ring's fac
 YB, YT = -27.0, -62.0                                               # output bearing, trunnion's bearing
 YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
+K_REST = 300.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
-FOLDED = "folded, 5 g on the arm itself"
+STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
 TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
 
@@ -128,8 +130,8 @@ def rigid(r):
 
 # ------------------------------------------------------------------------------------------------ statics of the arm
 def on_ring(F, at):
-    """Force at a point -> force (N) and moment (N m) on the ring's face."""
-    return np.r_[F, np.cross(at - C0, F) / 1000]
+    """Force at a point (or a row of them) -> force (N) and moment (N m) on the ring's face."""
+    return np.r_[np.atleast_2d(F).sum(0), np.atleast_2d(np.cross(at - C0, F)).sum(0) / 1000]
 
 
 def axes(q):
@@ -160,7 +162,7 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
         m = pl.C @ v
         d = th - (m[3], 0, m[5])
         u = m[:3] + np.cross(m[3:], B_ - C0) + np.cross(th, Q - B_)
-        M = np.cross(at - B_, F) + np.cross(Q - B_, R) - k * (d - off)
+        M = np.atleast_2d(np.cross(at - B_, F)).sum(0) + np.cross(Q - B_, R) - k * (d - off)
         return np.array((u[0] + C_TRUNNION * R[0], u[2] + C_TRUNNION * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
     o = np.zeros(3)
     if k not in pl.inv:
@@ -268,89 +270,132 @@ def field(pl, V_):
     return out
 
 
-def clearances(pl):
-    arm, base, _, wheel, mast, ok = W.bodies(["wheel", "body", "arm"])
-    ok, base, arm = W.by_design(ok), base + mast, arm[-1]
-    has = lambda n: {next(iter(p - {n})) for p in ok if n in p and len(p) == 2}
-    N = {b.name: b for b in base}
-    rides = ({"plate_L"} | has("plate_L") | {x for n in has("plate_L") if n.startswith(("arm_act_R", "arm_ring_R")) for x in has(n)}) & set(N) - (has("plate_R") - {"plate_L"})
-    U = {n: field(pl, N[n].V) for n in rides}
-    few = {n: u[:, ::max(1, u.shape[1] // 400)] for n, u in U.items()}
-    moves = lambda n, v: 1.1 * np.linalg.norm(np.tensordot(v, few[n], 1), axis=1).max() if n in few else 0.0
-    bent = lambda b, v: W.Body(b.name, b.V + np.tensordot(v, U[b.name], 1), b.F, b.err)
-    c = (C0[0], 0, 0)
-    reg = {b.name: b.region(c) for b in base}
-    pairs = [(a, b) for a in arm for ra in [a.region(c)] for b in base if frozenset((a.name, b.name)) not in ok and W.gap(ra, reg[b.name]) < 9.0]
-    env = [W.Body(n, *W.rings(V_, F, (0, 0, 0), 0.25), e) for sd in (1, -1) for n, V_, F, e in wheel[sd] if np.abs(V_[:, 1]).min() < 110]
-    wp = [(d, w, N[n]) for w in env for n in rides if frozenset((w.name, n)) not in ok for d in [W.dist(w, fcl.Transform(), N[n])] if d < 9.0]
-    P, _, m = C.built(("arm",))
-    q = [(m[n], P[n].shape.Center().toTuple()) for n in m if P[n].body in ("armR", "tipR")]
-    ma = sum(a for a, _ in q)
-    cm = sum(a * np.array(p) for a, p in q) / ma
-    sa = math.hypot(cm[0] - C0[0], cm[2])
-    print(f"\n{len(rides)} parts ride on the plate; {len(pairs)} pairs with the arm, {len(wp)} with the wheels; arm {ma:.2f} kg, {sa:.0f} mm out")
+class Scene:
+    """One arm (sd 1: front, -1: rear) with everything near it. The front one is turned half a turn about z: it then stands where the rear one is, on a plate like plate_L."""
+    def __init__(self, pl, sd, all_, P, m):
+        arm, base, _, wheel, mast, ok = all_
+        self.pl, self.sd, h = pl, sd, np.array((-sd, -sd, 1.0))
+        turned = lambda b: b if sd < 0 else W.Body(b.name, b.V * h, b.F, b.err)
+        base, self.arm, t, far, near = [turned(b) for b in base + mast], [turned(b) for b in arm[sd]], A.TAG[sd], A.FAR[sd], A.NEAR[sd]
+        has = lambda n: {next(iter(p - {n})) for p in ok if n in p and len(p) == 2}
+        self.N = {b.name: b for b in base}
+        self.rides = ({far} | has(far) | {x for n in has(far) if n.startswith((f"arm_act_{t}", f"arm_ring_{t}")) for x in has(n)}) & set(self.N) - (has(near) - {far})
+        self.U = {n: field(pl, self.N[n].V) for n in self.rides}
+        self.few = {n: u[:, ::max(1, u.shape[1] // 400)] for n, u in self.U.items()}
+        self.far, c = far, (C0[0], 0, 0)
+        reg = {b.name: b.region(c) for b in base}
+        self.pairs = [(a, b) for a in self.arm for ra in [a.region(c)] for b in base if frozenset((a.name, b.name)) not in ok and W.gap(ra, reg[b.name]) < 9.0]
+        env = [turned(W.Body(n, *W.rings(V_, F, (0, 0, 0), 0.25), e)) for s in (1, -1) for n, V_, F, e in wheel[s] if np.abs(V_[:, 1]).min() < 110]
+        self.wheels = [(d, w, self.N[n]) for w in env for n in self.rides if frozenset((w.name, n)) not in ok for d in [W.dist(w, fcl.Transform(), self.N[n])] if d < 9.0]
+        q = [(m[n], h * P[n].shape.Center().toTuple()) for n in m if P[n].body in (f"arm{t}", f"tip{t}")]
+        self.m = sum(a for a, _ in q)
+        self.c = sum(a * p for a, p in q) / self.m
+        self.l = math.hypot(self.c[0] - C0[0], self.c[2])
+        self.title = "front arm" if sd > 0 else "rear arm"
+        print(f"\n{self.title}: {len(self.rides)} parts ride on its plate; {len(self.pairs)} pairs with the arm, {len(self.wheels)} with the wheels; {self.m:.2f} kg, centre of mass {self.l:.0f} mm out", flush=True)
 
-    def folded():
-        for a in np.arange(45, 155.1, 5.0):
+    def moves(self, n, v):
+        return 1.1 * np.linalg.norm(np.tensordot(v, self.few[n], 1), axis=1).max() if n in self.few else 0.0
+
+    def bent(self, b, v):
+        return W.Body(b.name, b.V + np.tensordot(v, self.U[b.name], 1), b.F, b.err) if self.moves(b.name, v) > .01 else b
+
+    def loads(self, name):
+        """-> force, point, tag of the state, distance along the arm."""
+        if name in CASES:
+            yield from states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0))
+            return
+        for a in np.r_[np.arange(45, 153.1, 4.0), S.STOW_DEG - 1] if name == MOVING else [S.STOW_DEG]:
             e, n = axes(a)
             for d in [np.array((0, s, 0)) for s in (1.0, -1.0)] + [n, -n] + [(s * n + np.array((0, t, 0))) / 2 ** .5 for s in (1, -1) for t in (1, -1)]:
-                yield 5 * 9.81 * ma * d, C0 * (1, 0, 1) + sa * e + (0, cm[1], 0), (a, 0.0, cm[1], int(np.sign(d[1]))), sa
+                yield 5 * 9.81 * self.m * d, C0 * (1, 0, 1) + self.l * e + (0, self.c[1], 0), (a, 0.0, self.c[1], int(np.sign(d[1]))), self.l
 
-    def bend(F, at, q, l0, k, play=PLAY):
-        """-> loads on the ring, motion of the hub, placement of the unloaded arm, displacement of points of the arm."""
-        v, uB, th, _, _ = two_supports(pl, F, at, k, play)
-        (e, n), T0, l_ = axes(q), W.spin(-1, q), l0 - 25.0
+    def bend(self, F, at, q, l0, k, play=PLAY):
+        """-> loads on the ring, motion of the hub, placement of the unloaded arm, displacement of points of the arm, force on the rest."""
+        (e, n), T0 = axes(q), W.spin(-1, q)
 
-        def move(X):
-            s = np.clip((X - C0) @ e - 25.0, 0, None)               # the tube starts 25 mm from the pivot
-            t = np.minimum(s, l_)
-            f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
-            return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
-        return v, uB, T0, np.array(T0.getRotation()), np.array(T0.getTranslation()), move
+        def state(Fr):
+            L = [(F, at, l0)] + ([(np.array((0, Fr, 0)), C0 * (1, 0, 1) + A.STOP_S[1] * e + (0, -46.0, 0), A.STOP_S[1])] if Fr else [])
+            v, uB, th, _, _ = two_supports(self.pl, np.array([x[0] for x in L]), np.array([x[1] for x in L]), k, play)
 
-    def gap(a, b, v, R0, t0, move):
+            def move(X):
+                s = np.clip((X - C0) @ e - 25.0, 0, None)           # the tube starts 25 mm from the pivot
+                u = uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0))
+                for f, _, l in L:
+                    t = np.minimum(s, l - 25.0)
+                    u = u + np.outer(t * t * (3 * (l - 25.0) - t) / 6 + np.maximum(s - l + 25.0, 0) * (l - 25.0) ** 2 / 2, np.array((0, f[1], 0)) / TUBE[0] / TUBE[1] + (f @ n) * n / TUBE[0] / TUBE[2])
+                return u
+            return v, uB, move
+        v, uB, move, Fr = *state(0.0), 0.0
+        if q == S.STOW_DEG:                                         # the tongue of the rest is in the tube's slot: it goes along only this far
+            p = (C0 * (1, 0, 1) + A.STOP_S[1] * e + (0, -46.0, 0))[None]
+            over = lambda mv, f: abs(mv(p)[0, 1]) - A.REST_GAP - abs(f) / K_REST
+            if over(move, 0) > 0:
+                lo, hi = 0.0, -2 * F[1]
+                for _ in range(10):
+                    Fr = (lo + hi) / 2
+                    lo, hi = (Fr, hi) if over(state(Fr)[2], Fr) > 0 else (lo, Fr)
+                v, uB, move = state(Fr)
+        return v, uB, np.array(T0.getRotation()), np.array(T0.getTranslation()), move, Fr
+
+    def gap(self, a, b, v, R0, t0, move):
         X = a.V @ R0.T + t0
-        return W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
+        return W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), self.bent(b, v))
 
-    def one(key):
-        name, k = key
-        unbent, best, big = {}, {}, [0.0, 0.0, 0.0]
-        for F, at, tag, l0 in folded() if name == FOLDED else states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0)):
-            v, uB, T0, R0, t0, move = bend(F, at, tag[0], l0, k)
-            if tag[0] not in unbent:
-                unbent[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in pairs) if r[0] < 14]
-            big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * axes(tag[0])[0])[None]))))]
-            far = {}
-            for d0, a, b in unbent[tag[0]]:
-                if a.name not in far:
-                    far[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
-                if d0 - far[a.name] - moves(b.name, v) > min(3.0, best.get((a.name, b.name), (9,))[0]):
-                    continue
-                best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (gap(a, b, v, R0, t0, move), d0, tag))
-            for d0, w, b in wp:
-                if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
-                    best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
-        return name, k, big, sorted((*x, *n) for n, x in best.items())
-    bad, least = 0, (9e9,)
-    for name, k, big, r in spread(one, [(n, k) for k in (K_TILT, K_LOW) for n in (*CASES, FOLDED)]):
-        print(f"\n{name}, bearing {k:.0e} N mm/rad{'' if k == K_TILT else ' (would fail the bench test: for information)'}: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f}, end of the arm {big[2]:.2f}")
+    def worst(self, name, k):
+        """-> largest motions of plate, hub, arm's end (mm), largest force on the rest (N), smallest distance of every pair."""
+        free, best, big = {}, {}, np.zeros(4)
+        for F, at, tag, l0 in self.loads(name):
+            v, uB, R0, t0, move, Fr = self.bend(F, at, tag[0], l0, k)
+            if tag[0] not in free:
+                T0 = fcl.Transform(R0, t0)
+                free[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in self.pairs) if r[0] < 14]
+            big = np.maximum(big, (self.moves(self.far, v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * axes(tag[0])[0])[None])), abs(Fr)))
+            reach = {}
+            for d0, a, b in free[tag[0]]:
+                if a.name not in reach:
+                    reach[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
+                if d0 - reach[a.name] - self.moves(b.name, v) <= min(3.0, best.get((a.name, b.name), (9,))[0]):
+                    best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (self.gap(a, b, v, R0, t0, move), d0, tag))
+            for d0, w, b in self.wheels:
+                if self.moves(b.name, v) > .05 and d0 - self.moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
+                    best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), self.bent(b, v)), d0, tag))
+        return big, sorted((*x, *n) for n, x in best.items())
+
+    def touch(self, name, tag, a, b):
+        """The bench test's readings (rad) at which this pair would touch in this state: a softer bearing, one with more play."""
+        a, b = (next(p for p in q if p.name == n) for q, n in ((self.arm, a), (self.N.values(), b)))
+        L, out = [x for x in self.loads(name) if x[2][0] == tag[0]], {}
+        for what, kp in (("softer", lambda t: (M_TEST * 1000 / (t - PLAY), PLAY)), ("more play", lambda t: (K_TILT, t - M_TEST * 1000 / K_TILT))):
+            lo, hi = PLAY + M_TEST * 1000 / K_TILT, .06
+            for _ in range(8):
+                c = (lo + hi) / 2
+                g = min(self.gap(a, b, v, R0, t0, move) for F, at, q, l0 in L for v, _, R0, t0, move, _ in [self.bend(F, at, q[0], l0, *kp(c))])
+                lo, hi = (c, hi) if g > 0 else (lo, c)
+            out[what] = lo
+        return out
+
+
+def clearances(pl, names=(*CASES, MOVING, STOWED)):
+    """-> pairs that touch with the bearing that is allowed; with the soft one it is printed."""
+    all_ = list(W.bodies(["wheel", "body", "arm"]))
+    all_[5] = W.by_design(all_[5])
+    P, _, m = C.built(("arm",))
+    sc = {sd: Scene(pl, sd, all_, P, m) for sd in (-1, 1)}
+    keys = [(n, k, sd) for n in names for k in (K_TILT, K_LOW) for sd in sc]
+    R, bad = dict(spread(lambda key: (key, sc[key[2]].worst(*key[:2])), keys)), 0
+    for (name, k, sd), (big, r) in R.items():
+        print(f"\n{name}, {sc[sd].title}, bearing {k:.0e} N mm/rad{'' if k == K_TILT else ' (would fail the bench test: for information)'}: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f},"
+              f" end of the arm {big[2]:.2f}{f'; {big[3]:.0f} N on the rest' if big[3] else ''}")
         for d, d0, tag, a, b in r[:6]:
             print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
-        if k == K_TILT:
-            bad, least = bad + sum(x[0] <= 0 for x in r), min(least, (*r[0], name))
-    print(f"\nsmallest gap under load: {least[0]:.2f} mm, {least[3]} / {least[4]}, {least[5]}, arm {least[2][0]:.0f} deg")
-    # the same place with a worse bearing: at which reading of the bench test would it touch?
-    a, b = (next(p for p in q if p.name == n) for q, n in ((arm, least[3]), (base, least[4])))
-    L = [x for x in (folded() if least[5] == FOLDED else states(least[5], [least[2][0]], (-1.0, 0.0, 1.0)))]
-    touch = {}
-    for what, kp in (("softer", lambda t: (M_TEST * 1000 / (t - PLAY), PLAY)), ("more play", lambda t: (K_TILT, t - M_TEST * 1000 / K_TILT))):
-        lo, hi = PLAY + M_TEST * 1000 / K_TILT, .06
-        for _ in range(9):
-            c_ = (lo + hi) / 2
-            g = min(gap(a, b, v, R0, t0, move) for F, at, tag, l0 in L if tag[0] == least[2][0] for v, _, _, R0, t0, move in [bend(F, at, tag[0], l0, *kp(c_))])
-            lo, hi = (c_, hi) if g > 0 else (lo, c_)
-        touch[what] = lo
-    print(f"bench test: assumed and allowed {gauge(M_TEST):.1f} mm on the gauge; they would touch at " + ", ".join(f"{gauge(0, t):.1f} mm ({w} than assumed)" for w, t in touch.items()))
+        bad += sum(x[0] <= 0 for x in r) if k == K_TILT else 0
+    # the closest places of each case with a worse bearing: at which reading of the bench test would they touch?
+    near = sorted((r[0], name, sd) for (name, k, sd), (_, r) in R.items() if k == K_TILT)
+    d, name, sd = near[0]
+    print(f"\nsmallest gap under load: {d[0]:.2f} mm, {d[3]} / {d[4]}, {name}, {sc[sd].title} at {d[2][0]:.0f} deg\nbench test: assumed and allowed {gauge(M_TEST):.1f} mm on the gauge; they would touch at")
+    for (d, name, sd), t in spread(lambda x: (x, sc[x[2]].touch(x[1], *x[0][2:])), near):
+        print(f"   {gauge(0, t['softer']):5.1f} mm (softer), {gauge(0, t['more play']):5.1f} mm (more play)   {d[3]} / {d[4]}, {name}")
     return bad
 
 

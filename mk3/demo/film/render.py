@@ -61,7 +61,10 @@ def state(F, qn, ids):
 
 def send(F, shots):
     """The code goes with git's list of files; recordings and people are too large for git and go when they changed."""
-    rc, o = gpu("sync", NAME)
+    for _ in range(4):
+        rc, o = gpu("sync", NAME)
+        if "SYNCED" in o: break
+        time.sleep(20)                                           # the line to the machine drops now and then
     if "SYNCED" not in o: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
     files = {f"rec/{r}.json": j("..", "rec", r + ".json") for r in {s["rec"] for s in shots}} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/film_now.json": os.environ.get("FILM", j("film.json"))}
@@ -69,7 +72,9 @@ def send(F, shots):
     for there, here in files.items():
         k = f"{os.path.getsize(here)} {os.path.getmtime(here)}"
         if sent.get(there) == k and size.get(there) == os.path.getsize(here): continue
-        r = subprocess.run([UP, here, there], capture_output=True, text=True)
+        for _ in range(3):
+            r = subprocess.run([UP, here, there], capture_output=True, text=True)
+            if not r.returncode: break
         if r.returncode: sys.exit(f"{there} did not arrive: {r.stdout[-300:]}")
         sent[there] = k; json.dump(sent, open(SENT, "w")); say("sent", there, f"{os.path.getsize(here) / 1e6:.1f} MB")
 
@@ -96,6 +101,9 @@ def main():
     if cmd == "status":
         for s, n, w in state(F, qn, ids): print(f"  {s['id']:12s} {n:4d}/{s['n']:4d}" + (f"  {w / n:6.1f} s per frame" if n else ""))
         return
+    if qn == "final" and not F.get("test"):                      # wrong physics does not get into the film
+        no = {s["id"]: w for s in F["shots"] if not ids or s["id"] in ids for w in [FS.fit(s)] if w}
+        if no: sys.exit("\n".join(["not rendered, record these again:", *[f"  {i}: {w}" for i, w in no.items()]]))
     if running(): sys.exit(f"a queue is running already (pid {running()})")
     open(PID, "w").write(str(os.getpid())); atexit.register(lambda: os.path.exists(PID) and os.remove(PID)); os.path.exists(STOP) and os.remove(STOP)
     shots = [s for s in F["shots"] if not ids or s["id"] in ids]; fr = opt("frames", ""); fr = [int(x) if x else None for x in fr.split(":")] if fr else [None]; want = {s["id"]: list(range(s["n"]))[slice(*fr) if len(fr) > 1 else slice(None)] for s in shots}

@@ -137,6 +137,7 @@ def street(d=0.005, seed=7):
             rect(-4.2, -2.05, y - 0.05, y + 0.05)
     rect(-2.10, -2.00, 5.10 - 0.05, 16.1)
     seal, crack = np.zeros((H, W), np.float32), np.zeros((H, W), np.float32)
+    rough = np.random.default_rng(seed + 1)
 
     def walk(p, a, n, w, tgt, kink=0.35, step=0.02):
         p = np.array(p, float)
@@ -144,10 +145,12 @@ def street(d=0.005, seed=7):
         for i in range(n):
             b += r.normal(0, kink * 0.35) - 0.10 * (b - a)
             q = w * (0.7 + 0.6 * abs(np.sin(i * 0.11 + p[0] * 9))) / d
-            m, sub = int(q) + 2, int(np.ceil(step / (0.5 * d)))
+            m, sub = int(1.4 * q) + 2, int(np.ceil(step / (0.5 * d)))
             for _k in range(sub):
                 p = p + step / sub * np.array([np.cos(b), np.sin(b)])
                 u, v = (p[1] - y0) / d, (p[0] - x0) / d
+                if tgt is crack:                              # broken edges: grains of 5 to 10 mm left and right of it have gone
+                    u, v, q = u + rough.normal(0, 0.45), v + rough.normal(0, 0.45), w / d * rough.uniform(0.35, 1.4)
                 i0, j0 = int(u), int(v)
                 if m < i0 < H - m and m < j0 < W - m:
                     yy, xx = np.mgrid[-m:m + 1, -m:m + 1]
@@ -177,7 +180,10 @@ def street(d=0.005, seed=7):
         e, k = cKDTree(q).query(np.stack([xx + bend[0], yy + bend[1]], -1).reshape(-1, 2), 2, workers=2)
         e = ((e[:, 1] ** 2 - e[:, 0] ** 2) / 2 / np.linalg.norm(q[k[:, 0]] - q[k[:, 1]], axis=1)).reshape(xx.shape)
         far_ = np.hypot((xx - cx) / ax, (yy - cy) / ay) + nd.gaussian_filter(r.normal(0, 1, xx.shape), 12) * 9
-        w_ = 0.0034 * np.clip(1.25 - far_, 0, 1) ** 0.6
+        g_ = [nd.gaussian_filter(rough.normal(0, 1, xx.shape), k_) for k_ in (0.8, 3.0, 11.0)]
+        g_ = [g / g.std() for g in g_]
+        e = e + 0.0009 * g_[0] + 0.0016 * g_[1]                # broken edges
+        w_ = 0.0032 * np.clip(1.25 - far_, 0, 1) ** 0.6 * np.clip(0.75 + 0.55 * g_[2], 0.0, 1.8)                    # wide here, closed there
         crack[i0:i1, j0:j1] = np.maximum(crack[i0:i1, j0:j1], np.clip((w_ - e) / d + 0.5, 0, 1) * (far_ < 1.2))
     stain = np.zeros((H, W), np.float32)
     for i in range(150):                                     # drips of oil, chewing gum

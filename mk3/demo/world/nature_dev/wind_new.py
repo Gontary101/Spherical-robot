@@ -556,6 +556,7 @@ def build(coll):
     import bpy
 
     import green
+    bpy.context.view_layer.update()                           # places of everything that was only just put in
     rigs = []
     for o in coll.all_objects:
         if "rig" in o and o.name.startswith("tree"):
@@ -687,7 +688,7 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             nn = np.array(nn) * (1 if abs(nn[0]) + abs(nn[1]) > 0 else 1)
             key = round(float(np.array(c) @ nn) * 4), round(nn[0], 1), round(nn[1], 1)
             groups.setdefault(key, []).append(i)
-        gone = []
+        gone, made = [], []
         for key, F_ in groups.items():
             V = np.concatenate([co[list(me.polygons[i].vertices)] for i in F_])
             top = V[:, 2].max()
@@ -726,6 +727,7 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             q["cloth"] = [float(top), *map(float, nn), float(np.ptp(V[:, 2])), sigma]
             q["cloth0"] = C.tobytes()
             out.append(q)
+            made.append(q)
             gone += F_
         if gone:
             import bmesh
@@ -735,8 +737,43 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context="FACES")
             bm.to_mesh(me)
             bm.free()
+        for q in made:
+            _air(q, me)
     print("  wind: %d valances" % len(out))
     return out
+
+
+def _air(q, me):
+    """The strip hangs from the rail with a little air: let down (and forward) by the least way that keeps it clear of the house."""
+    from mathutils.bvhtree import BVHTree
+    V = np.frombuffer(bytes(q["cloth0"]), np.float32).reshape(-1, 3)
+    c = np.empty(3 * len(me.vertices), np.float32)
+    me.vertices.foreach_get("co", c)
+    c = c.reshape(-1, 3)
+    lo, hi = V.min(0) - 0.1, V.max(0) + 0.1
+    F_ = [f for f in (tuple(p.vertices) for p in me.polygons) if (c[list(f)].max(0) > lo).all() and (c[list(f)].min(0) < hi).all()]
+    if not F_:
+        return
+    use = np.unique(np.concatenate([np.array(f) for f in F_]))
+    lut = {int(a): i for i, a in enumerate(use)}
+    house = BVHTree.FromPolygons([tuple(map(float, c[a])) for a in use], [tuple(lut[a] for a in f) for f in F_])
+    f = [tuple(p.vertices) for p in q.data.polygons]
+    n = np.array([q["cloth"][1], q["cloth"][2], 0.0])
+    way = sorted((dz + 1.5 * dn, dz, dn) for dz in (0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
+    for _, dz, dn in way:
+        P = V + n * dn - np.array([0, 0, dz])
+        if not house.overlap(BVHTree.FromPolygons([tuple(map(float, p)) for p in P], f)):
+            print("  wind: %s let down %.1f mm, %.1f mm forward" % (q.name, 1e3 * dz, 1e3 * dn))
+            break
+    else:
+        print("  wind:", q.name, "finds no free place, left where it was")
+        return
+    P = P.astype(np.float32)
+    del q["cloth0"]                                           # setting bytes over bytes would cut them at the first zero
+    q["cloth0"] = P.tobytes()
+    q["cloth"] = [q["cloth"][0] - dz, *list(q["cloth"])[1:]]
+    q.data.vertices.foreach_set("co", P.ravel())
+    q.data.update()
 
 
 def pose_cloth(o, t):

@@ -9,7 +9,9 @@ Arm module: the rear arm is the front one turned 180 deg about z, with the same 
                 arm in place, so plate tolerances do not load the actuator's output bearing
     tip         live axle: both wheels are clamped on one shaft by an M8 at each end, the shaft runs in the housing between them. Front: two
                 CSK15-2RS one-way bearings bonded in the housing, each holds the whole friction force alone. Rear: two 6202 on the same seats
-    stops       four equal posts with a printed TPU cup on the near plate, against the side of the tube
+    stops       posts with a printed TPU cup on the near plate, against the side of the tube. The one for the folded arm stands far out, below the arm's centre of
+                mass, and its cup has a tongue that enters a slot in the tube: while the robot rolls the arm lies on it and can not swing sideways either, so that
+                bumps do not work on the actuator's output bearing
     stow detent two spring plungers in the arm snap behind two dowel pins in the near plate: gravity and friction (0.8 N m) do not hold an arm
                 against bumps
 
@@ -30,9 +32,12 @@ HB = 16.0                              # half width of the bearing housing: y -3
 SH_L = 53.0                            # rear tip shaft
 BOND_L = 11.75                         # inner skate boss on the front shaft: all the boss has but 0.25, so that the M8 clamps the boss and not the shaft
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
-STOP_S = {1: 95.0, -1: 57.0}           # stops, distance along the arm: stow, and minimum (closer in: it stays above the deck)
-CUP_Y = 43.0                           # inner end of the stops' rubber cups
+STOP_S = {1: 300.0, -1: 57.0}          # stops, distance along the arm: stow (where the plug of the tip backs the tube), and minimum (closer in: it stays above the deck)
+CUP_Y = {1: 37.0, -1: 43.0}            # inner end of the stops' rubber cups
 STOP_R, PIN_R = 14.0, 10.0             # rubber cup, post in it
+TONGUE = (4.0, 2.5, 4.0)               # ridge around the cup of the rest: half its width at the foot and at the crest, height
+REST_GAP, SLOT = 0.4, (17.0, 5.0)      # play of the tongue in the slot, each side; half length and depth of the slot
+YT = (Y0 + Y1) / 2
 STOP_Q = {1: S.STOW_DEG, -1: S.MIN_DEG - 2.0}      # deg at first contact: MIN_DEG itself stays free
 DET_S, DET_Y = (64.0, 76.0), 57.2      # detents: distances from the pivot, inner end of the pins
 PLG_Y = DET_Y - 0.4 - 19.0             # rear end of the plungers (set with a 0.4 mm feeler: their bodies must not reach the pins)
@@ -41,10 +46,11 @@ NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
 
 TAP10 = {8.5: "M10, tapped through tube and hub in one go, after they are joined"}
+SLOT_ = f"slot {2 * (TONGUE[0] + REST_GAP):.1f} x {2 * SLOT[0]:.0f}, {SLOT[1]:.0f} deep through the tube into the tip's plug, milled after they are joined, edges 0.5 x 45 deg"
 PLUG_FIT = "plug 0.2 mm smaller than the inside of the real tube (24 x 14 nominal): 0.1 mm of epoxy all round"
 SPEC = {
     "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, tap=TAP10, fit="3 x 6 H7 dowel holes, journal seat 15 H7; " + PLUG_FIT),
-    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink", finish="anodise black, ends masked", price=8.0, tap=TAP10,
+    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink; " + SLOT_, finish="anodise black, ends masked", price=8.0, tap=TAP10,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
     "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7; " + PLUG_FIT),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
@@ -54,12 +60,15 @@ SPEC = {
                            note="the head is the outer wheel's boss: in one piece, because that wheel can carry 515 N alone (LC7b)"),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7",
                        note="inner wheel only; must stand 0.1 ... 0.4 proud of the shaft's end"),
-    "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
+    "skate_cap": dict(material="steel S235 4 mm", process="laser cut 21.8 / 9, countersink 90 deg", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
     "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 from the spigot", finish="none", price=6.0),
     "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn to length, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),
     "arm_stop_cup": dict(material="TPU 95A", process="FDM print, 100 % infill", finish="none", price=1.0),
+    "arm_rest_post": dict(material="7075-T6 bar 20", process="turn with a groove 17 x 3, tap M6", finish="none", price=6.0),
+    "arm_rest_cup": dict(material="TPU 95A", process="FDM print, 100 % infill, axis upright", finish="none", price=1.5, fit="its bead snaps into the groove of the post",
+                         note="0.4 mm of play on both sides of the tongue: if a 0.2 mm feeler does not pass on one side, a shim 6 x 12 x 0.2 under the post or 0.2 mm less post"),
 }
 COTS = {
     "csk": dict(pn="CSK15-2RS one-way bearing 15 x 35 x 16", supplier="VXB / Stieber CSK 15-2RS", price=39.99, verified=True, url="https://vxb.com/products/csk15-2rs-one-way-bearing-sealed-sprag-freewheel-c",
@@ -136,10 +145,16 @@ def hub():
     return solid(s.cut(*cut))
 
 
+def rest_slot():
+    w, (l, d) = TONGUE[0] + REST_GAP, SLOT
+    x, z = STOP_S[1], HW - d
+    return fuse(box(x - l + w, x + l - w, YT - w, YT + w, z, HW + 1), *[cyl(w, (x + k * (l - w), YT, z), (x + k * (l - w), YT, HW + 1)) for k in (1, -1)])
+
+
 def link_tube():
     a, b = S_TUBE
     s = box(a, b, Y0, Y1, -HW, HW).cut(box(a - 1, b + 1, Y0 + WALL, Y1 - WALL, -HW + WALL, HW - WALL))
-    return solid(s.cut(*[cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]))
+    return solid(s.cut(rest_slot(), *[cyl(4.25, (d, PLG_Y - 0.2, 0), (d, Y1 + 1, 0)) for d in DET_S]))
 
 
 def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TW):
@@ -160,7 +175,19 @@ def tip_housing():
     s = s.cut(cyl(R_KEEP, (0, -30, 0), (0, 35.0, 0))).cut(wheel_clear())
     s = s.cut(cyl(17.5, (L, bot - 1, 0), (L, top + 1, 0)))
     x0, x1 = a + 5, L - 50                                                                                      # weight relief
-    return solid(s.cut(cq.Workplane("XZ", origin=((x0 + x1) / 2, Y1 + 1, 0)).rect(x1 - x0, 23).extrude(Y1 - Y0 - 3).edges("|Y").fillet(4).val()))
+    return solid(s.cut(rest_slot(), cq.Workplane("XZ", origin=((x0 + x1) / 2, Y1 + 1, 0)).rect(x1 - x0, 23).extrude(Y1 - Y0 - 3).edges("|Y").fillet(4).val()))
+
+
+def rest():
+    """Stop of the folded arm: post and cup, about the post's axis (arm frame)."""
+    x, z, y0, y1 = STOP_S[1], HW + STOP_R, CUP_Y[1], I.PL_IN
+    rv = lambda q: cq.Workplane("XY").polyline([(r, y) for r, y in q]).close().revolve(360, (0, 0, 0), (0, 1, 0)).val().moved(cq.Location(Vector(x, 0, z)))
+    a, b, h = TONGUE
+    g = [(8.5, y0 + 6.0), (8.5, y0 + 3.0)]                                                                      # groove, bead of the cup
+    post = rv([(0, y0 + 1.5), (PIN_R, y0 + 1.5), (PIN_R, y0 + 3.0), g[1], g[0], (PIN_R, y0 + 6.0), (PIN_R, y1), (0, y1)])
+    cup = rv([(0, y0), (STOP_R, y0), (STOP_R, YT - a), (STOP_R + 1, YT - a), (STOP_R + h, YT - b), (STOP_R + h, YT + b), (STOP_R + 1, YT + a), (STOP_R, YT + a), (STOP_R, y1 - .3), (PIN_R, y1 - .3), (PIN_R, y0 + 6.0), *g,
+              (PIN_R, y0 + 3.0), (PIN_R, y0 + 1.5), (0, y0 + 1.5)])
+    return solid(post), solid(cup)
 
 
 def ring():
@@ -184,7 +211,7 @@ def skate_parts():
     tread = rv([(24, -9), (24.6, -11), (27, -12), (c, -12)] + [(c + 12 * math.sin(t), -12 * math.cos(t)) for t in [math.pi * k / 24 for k in range(1, 24)]] + [(c, 12), (27, 12), (24.6, 11), (24, 9), (26.5, 9), (26.5, -9)])
     y0, y1 = YM + HB, TW - 5.0
     boss = rv([(7.5, y0 - TW), (10.0, y0 - TW), (10.0, y0 + 1 - TW), (11.0, y0 + 1 - TW), (11.0, y1 - TW), (7.5, y1 - TW)])
-    cap = cyl(10.9, (L, TW + 5, 0), (L, TW + 8, 0))
+    cap = cyl(10.9, (L, TW + 5, 0), (L, TW + 9, 0))
     return core, tread, boss, cap
 
 
@@ -282,10 +309,16 @@ def build():
             l2 = at(sd, q)
             z, ds = sg * (HW + STOP_R), STOP_S[sg]
             po, cu = f"arm_stop_post_{s}{k}", f"arm_stop_cup_{s}{k}"
-            add(po, W(cyl(PIN_R, (ds, CUP_Y + 1.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
-            add(cu, W(cyl(STOP_R, (ds, CUP_Y, z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, CUP_Y + 1.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
-            J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, precut=(near,), step="A6 stops on the near plate"))
-            cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
+            if sg > 0:
+                post, cup = rest()
+                add(po, W(post), "base", key="arm_rest_post", render="alu", rho="al7075")
+                add(cu, W(cup), "base", key="arm_rest_cup", render="tpu", rho="tpu")
+                J.append(Joint(f"arm_stop_screw_{s}{k}", 6, w((ds, I.PL_OUT, z)), dn, [near, po], head="FHCS", grade="8.8", L=16, step="A6 stops on the near plate"))      # flush: fuses and wires lie on it
+            else:
+                add(po, W(cyl(PIN_R, (ds, CUP_Y[sg] + 1.5, z), (ds, I.PL_IN, z)).fuse(cyl(5.0, (ds, 50, z), (ds, I.PL_OUT - 1, z))), l2), "base", key="arm_stop_post", render="alu", rho="al7075")
+                add(cu, W(cyl(STOP_R, (ds, CUP_Y[sg], z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, CUP_Y[sg] + 1.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
+                J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, precut=(near,), step="A6 stops on the near plate"))
+                cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
             K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
         for k, d in enumerate(DET_S):
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
@@ -310,7 +343,7 @@ def build():
                 if k:
                     add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
                 add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + 8, 0)), nd, [cp, c0, sh], head="BHCS", grade="10.9", L=25, precut=(c0,), step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + 9, 0)), nd, [cp, c0, sh], head="FHCS", grade="10.9", L=25, precut=(c0,), step="A2 tip wheels"))       # flush: the plates and the light line are 2 mm away
                 K += [(f"skate_tread_{s}{k}", c0, "moulded on"), (bs if k else sh, c0, "slide fit 22 H7/h7, clamped by the M8")] + ([(bs, sh, "bonded on the shaft")] if k else [])
                 bn = f"tip_clutch_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 16, YM))), T0, key="csk", render="steel", mass=0.075, kind="cots")
@@ -323,8 +356,8 @@ def build():
                 add(f"omni_rollers_{s}{k}", W(F(rollers)), T0, key="omni", render="tyre", mass=0.034, kind="cots", qty=0)
                 add(bs, W(F(boss)), T0, key="omni_boss", render="alu", rho="al7075")
                 for m, p in enumerate(omni_screw_pts(30.0 * k)):
-                    J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], L=20, precut=(c0,), step="A2 tip wheels"))
-                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="BHCS", washer=True, grade="8.8", L=23.4, precut=(c0,), step="A2 tip wheels"))       # M8 x 25: the kernel counts from under the washer of 1.6
+                    J.append(Joint(f"omni_screw_{s}{k}{m}", 5, fw(p.toTuple()), nd, [c0, bs], head="BHCS", L=20, precut=(c0,), step="A2 tip wheels"))
+                J.append(Joint(f"tip_end_screw_{s}{k}", 8, fw((S.ARM_L, TW + OMNI["t"] / 2, 0)), nd, [c0, sh], head="FHCS", grade="8.8", L=25, step="A2 tip wheels"))
                 K += [(f"omni_rollers_{s}{k}", c0, "on their pins"), (bs, sh, "slide fit 15 H7/h6")]
                 bn = f"tip_bearing_{s}{k}"
                 add(bn, W(F(bearing(15, 35, 11, YM + HB - 11))), T0, key="6202", render="steel", mass=0.045, kind="cots")

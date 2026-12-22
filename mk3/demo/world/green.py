@@ -46,7 +46,7 @@ def _leafmat(key, hue, sat, val, trans=0.50, rough=0.62, spec=0.25, vary=0.05, t
     return build
 
 
-def _living(key, hue=0.5, sat=1.0, val=1.0, trans=0.45, rough=0.55, spec=0.30, under=(0.70, 1.25), turn=(0.55, 0.36, 0.045), start=1.0, normal=0.6):
+def _living(key, hue=0.5, sat=1.0, val=1.0, trans=0.45, rough=0.55, spec=0.30, under=(0.85, 1.08), turn=(0.55, 0.36, 0.045), start=1.0, normal=0.6, spread=1.0, pale=0.0):
     """Leaf on the plant. Shade = the leaf's own `tint` + the shoot's `shade` (attribute of the instance). High shades have begun to turn: first
     between the veins and from the rim (`rim`: 1 at the edge of the blade), the oldest get a dry brown rim. The upper side has the wax and
     the relief of the scan, the lower one is paler and matt; what goes through is yellower than what comes back."""
@@ -55,8 +55,10 @@ def _living(key, hue=0.5, sat=1.0, val=1.0, trans=0.45, rough=0.55, spec=0.30, u
         f = bl.tex_files(key)
         t = n.math("ADD", n.math("MULTIPLY", n.attr("tint"), 0.62), n.new("ShaderNodeAttribute", attribute_name="shade", attribute_type="INSTANCER").outputs["Fac"])
         tex = n.img(f["color"], n.uv(1.0))
-        c = n.hsv(tex, h=n.math("MULTIPLY_ADD", t, -0.012, hue), s=n.math("MULTIPLY_ADD", t, 0.02, sat), v=n.math("MULTIPLY_ADD", t, 0.16 * val, val))
+        c = n.hsv(tex, h=n.math("MULTIPLY_ADD", t, -0.012 * spread, hue), s=n.math("MULTIPLY_ADD", t, 0.02, sat), v=n.math("MULTIPLY_ADD", t, 0.16 * val * spread, val))
         rim = n.attr("rim")
+        if pale:                                              # thin rim, lighter and greyer
+            c = n.mix(c, n.hsv(c, s=0.62, v=1.9), n.math("MULTIPLY", n.math("POWER", rim, 2.0), pale))
         spots = n.ramp(n.noise(26, n.uv(1.0), 4, 0.65), 0.3, 0.7, -0.45, 0.45)
         k = n.math("ADD", n.math("ADD", t, spots), n.math("MULTIPLY", rim, 0.35))
         grey = n.new("ShaderNodeRGBToBW", {0: tex})
@@ -74,7 +76,7 @@ def _living(key, hue=0.5, sat=1.0, val=1.0, trans=0.45, rough=0.55, spec=0.30, u
 
 
 MATS["leaf_tree"] = _leafmat("acg/LeafSet024_2K", 0.490, 0.86, 0.58, turn=(0.62, 0.42, 0.07))
-MATS["leaf_tree_a"] = _living("acg/LeafSet024_2K", 0.492, 0.92, 0.62)
+MATS["leaf_tree_a"] = _living("acg/LeafSet024_2K", 0.494, 0.84, 0.50, spread=1.6)
 MATS["leaf_tree_b"] = _living("acg/LeafSet014_2K", 0.496, 0.95, 0.30, normal=0.0)
 MATS["leaf_tree_c"] = _living("acg/LeafSet023_2K", 0.505, 0.90, 0.30, normal=0.0, spec=0.22)
 MATS["leaf_tree_d"] = _living("acg/LeafSet021_2K", 0.515, 0.95, 0.62, normal=0.0, start=0.9)
@@ -123,12 +125,12 @@ def _corten(m):
     g = n.new("ShaderNodeRGBToBW", {0: n.img(f["color"], v)})
     fine = n.ramp(g, 0.05, 0.34, 0.55, 1.50)
     big = n.noise(2.3, p, 5, 0.62)
-    c = n.mix((0.070, 0.038, 0.031), (0.112, 0.057, 0.038), n.ramp(big, 0.36, 0.64))
-    c = n.mix(c, (0.050, 0.032, 0.033), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
+    c = n.mix((0.124, 0.069, 0.056), (0.190, 0.100, 0.068), n.ramp(big, 0.36, 0.64))
+    c = n.mix(c, (0.088, 0.056, 0.054), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
     st = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1.0, 1.0, 0.055)}).outputs[0]
     run = n.math("MULTIPLY", n.ramp(n.noise(30, st, 3, 0.6), 0.55, 0.72), n.ramp(n.noise(5, st, 2), 0.42, 0.62))
     run = n.math("MULTIPLY", run, n.ramp(n.math("ADD", z, n.ramp(n.noise(9, st, 2), 0.3, 0.7, -0.22, 0.22)), 0.04, 0.42))
-    c = n.mix(c, (0.205, 0.100, 0.050), n.math("MULTIPLY", run, 0.55))
+    c = n.mix(c, (0.250, 0.125, 0.066), n.math("MULTIPLY", run, 0.55))
     lime = n.math("MULTIPLY", n.ramp(n.noise(22, st, 2, 0.5), 0.66, 0.74), n.ramp(n.noise(3.1, st, 1), 0.56, 0.66))
     c = n.mix(c, (0.26, 0.21, 0.17), n.math("MULTIPLY", lime, 0.30))
     c = n.mul(c, fine)
@@ -167,7 +169,7 @@ pbr("lawn", "acg/Ground037_2K", 1.9, val=0.80, sat=1.05, macro=0.15, nstr=1.2)
 
 # scan, blade length (m), petiole (share of the blade), where the stalk is in the picture, number of leaves on a shoot, material, droop, fold
 SPECIES = dict(
-    a=dict(src="LeafSet024", size=0.066, stalk=0.13, base="down", mat="leaf_tree_a", droop=0.30, fold=0.22, cut=0.0),
+    a=dict(src="LeafSet024", size=0.060, stalk=0.13, base="down", mat="leaf_tree_a", droop=0.30, fold=0.22, cut=0.0),
     b=dict(src="LeafSet014", size=0.082, stalk=0.12, base="down", mat="leaf_tree_b", droop=0.35, fold=0.20, cut=0.12),
     c=dict(src="LeafSet023", size=0.088, stalk=0.40, base="left", mat="leaf_tree_c", droop=0.75, fold=0.18, cut=0.20),
     d=dict(src="LeafSet021", size=0.095, stalk=0.60, base="down", mat="leaf_tree_d", droop=0.55, fold=0.14, cut=0.45))
@@ -282,7 +284,7 @@ def shoots(kind, n=14, leaves=(5, 9), span=(0.12, 0.20), fine=True, side=0, seed
                 sg = 1 if i % 2 else -1
                 an = r.normal(0.95, 0.16) * sg if i < k - 1 else r.normal(0, 0.3)      # angle of the stalk to the shoot; the last leaf goes on ahead
                 fwd = unit(np.array([math.cos(an) * ad[0] - math.sin(an) * ad[1], math.sin(an) * ad[0] + math.cos(an) * ad[1], r.normal(0.12, 0.18)]))
-                LV.append((p, fwd, sp["size"] * float(np.clip(r.normal(0.95, 0.14), 0.5, 1.15)) * (0.72 if s < 0.15 else 0.80 if i == k - 1 else 1.0)))
+                LV.append((p, fwd, sp["size"] * float(np.clip(r.normal(0.90, 0.20), 0.42, 1.12)) * (0.70 if s < 0.15 else 0.72 if i == k - 1 else 1.0 if s < 0.7 else 0.85)))
         nl = len(LV)
         pick = r.integers(0, len(B), nl)
         tint = np.clip(r.normal(0, 0.55, nl), -1.3, 1.5)
@@ -504,8 +506,8 @@ def grow(seed, stem, top, crown, r0, limbs, step2, step3, big=False, vary=0):
     return W, SH, r
 
 
-def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
-    """Which shoots live, and how they stand: by the light at their place."""
+def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, yellow=0.0):
+    """Which shoots live, and how they stand: by the light at their place. yellow: share of the leaves that have turned, branch by branch."""
     P = np.array([s[0] for s in SH])
     D = unit(np.array([s[1] for s in SH]))
     node = np.array([s[2] for s in SH])
@@ -516,7 +518,7 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
     # leaf area 4 to 5 times the ground below the crown, in clumps along the branches with gaps between them
     w = unit(r.normal(0, 1, (7, 3))) * (2 * math.pi / r.uniform(*((0.8, 1.9) if big else (0.32, 0.75)), 7))[:, None]
     c = sum(np.sin(P @ q + p) for q, p in zip(w, r.uniform(0, 6.28, 7))) / 1.87
-    live = r.random(len(P)) < share * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15) * np.clip(1.0 + 0.85 * c, 0.05, 1.75)
+    live = r.random(len(P)) < (0.58 if big else 0.90) * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15) * np.clip(1.0 + (0.9 if big else 1.3) * c, 0.0, 2.2)
     live &= r.random(len(P)) > bare
     n, poses = lib["shapes"], lib["poses"]
     P, D, node, want, E = P[live], D[live], node[live], want[live], E[live]
@@ -532,7 +534,10 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
     w = r.normal(0, 1, (4, 3)) * (0.8 if big else 1.9)
     f = sum(np.sin(P @ q + c) for q, c in zip(w, r.uniform(0, 6.28, 4))) / 2
     shade = 0.34 * f + 0.24 * (np.clip(E, 0, 1.2) - 0.5) + r.normal(0, 0.22, k) + turn + 0.10 + 0.55 * (r.random(k) < 0.05)
-    return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip(r.normal(0.97, 0.07, k), 0.75, 1.10))
+    if yellow:                                                # the shoots that turn first are drawn up in shade, the others stay
+        rank = np.argsort(np.argsort(f * 0.8 + shade)) / k
+        shade = np.minimum(shade, 0.62) + 1.05 * np.clip((rank - (1 - 2 * yellow)) / (2 * yellow), 0, 1) ** 0.8
+    return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip((1.04 - 0.16 * np.clip(E, 0, 1)) * r.normal(1.0, 0.12, k), 0.62, 1.10))
 
 
 def _attr(me, name, kind, v):
@@ -546,6 +551,9 @@ def scatter(name, lib, F, coll):
     me.vertices.add(len(F["P"]))
     me.vertices.foreach_set("co", F["P"].astype(np.float32).ravel())
     _attr(me, "rot", "QUATERNION", quat(F["R"]))
+    _attr(me, "rot1", "QUATERNION", quat(F["R"]))
+    _attr(me, "co1", "FLOAT_VECTOR", F["P"])
+    _attr(me, "f0", "FLOAT", np.full(len(F["P"]), -0.5))
     _attr(me, "size", "FLOAT", F["size"])
     _attr(me, "shade", "FLOAT", F["shade"])
     _attr(me, "idx", "INT", F["idx"])
@@ -578,17 +586,31 @@ def _group(lib):
         a.data_type = kind
         a.inputs["Name"].default_value = name
         return next(s for s in a.outputs if s.name == "Attribute" and s.enabled)
-    g.links.new(i.outputs[0], ip.inputs["Points"])
+    # between two states of the wind (wind.pose_tree): co, rot at frame f0; co1, rot1 one frame later
+    tm, sub = new("GeometryNodeInputSceneTime"), new("ShaderNodeMath")
+    sub.operation, sub.use_clamp = "SUBTRACT", True
+    g.links.new(tm.outputs["Frame"], sub.inputs[0])
+    g.links.new(na("f0", "FLOAT"), sub.inputs[1])
+    pos, sp, mp, mr = new("GeometryNodeInputPosition"), new("GeometryNodeSetPosition"), new("ShaderNodeMix"), new("ShaderNodeMix")
+    mp.data_type, mr.data_type = "VECTOR", "ROTATION"
+    use = lambda m, k: next(q for q in m.inputs if q.enabled and q.name == k)            # noqa: E731
+    for m, u, v in ((mp, pos.outputs[0], na("co1", "FLOAT_VECTOR")), (mr, na("rot", "QUATERNION"), na("rot1", "QUATERNION"))):
+        g.links.new(sub.outputs[0], use(m, "Factor"))
+        g.links.new(u, use(m, "A"))
+        g.links.new(v, use(m, "B"))
+    g.links.new(i.outputs[0], sp.inputs["Geometry"])
+    g.links.new(next(q for q in mp.outputs if q.enabled), sp.inputs["Position"])
+    g.links.new(sp.outputs[0], ip.inputs["Points"])
     g.links.new(ci.outputs[0], ip.inputs["Instance"])
     g.links.new(na("idx", "INT"), ip.inputs["Instance Index"])
-    g.links.new(na("rot", "QUATERNION"), ip.inputs["Rotation"])
+    g.links.new(next(q for q in mr.outputs if q.enabled), ip.inputs["Rotation"])
     g.links.new(na("size", "FLOAT"), ip.inputs["Scale"])
     g.links.new(ip.outputs[0], o.inputs[0])
     return g
 
 
 # ------------------------------------------------------------------ libraries of small things: ivy leaves, tufts of grass
-MATS["leaf_ivy"] = _living("acg/LeafSet029_2K", 0.505, 0.88, 0.17, trans=0.30, rough=0.42, spec=0.42, under=(0.75, 1.7), start=1.25, normal=0.7)
+MATS["leaf_ivy"] = _living("acg/LeafSet029_2K", 0.500, 0.76, 0.36, trans=0.36, rough=0.40, spec=0.50, under=(0.75, 1.5), start=1.25, normal=0.7, spread=1.4, pale=0.6)
 MATS["blade"] = _living("acg/Foliage001_2K", 0.475, 0.80, 1.05, trans=0.40, rough=0.50, spec=0.30, under=(0.9, 1.05), turn=(0.42, 0.31, 0.12), start=0.75, normal=0.0)
 
 
@@ -886,7 +908,7 @@ def planters(coll):
         coll.objects.link(o)
         # the stem of the three seeds is a collision shape; the crown above it is different on every tree
         W, SH, rr = grow(seed, 2.15, top, crown, 0.060, 16 + i % 3, 0.082, 0.045, vary=i)
-        F = foliage(W, SH, rr, lib, turn=(0.0, 0.05, 0.12, -0.05, 0.08)[i])
+        F = foliage(W, SH, rr, lib, turn=(0.0, 0.05, 0.08, -0.05, 0.03)[i], yellow=(0.11, 0.15, 0.17, 0.10, 0.13)[i])
         t = bpy.data.objects.new(f"tree{i}", W.mesh(f"tree{i}"))
         loc, yaw = np.array([x, y, z + H - 0.03]), 1.3 * i
         c = scatter(f"tree{i}_leaves", lib, F, coll)
@@ -1009,13 +1031,13 @@ def _noise1(r, n=9, lo=0.6, hi=6.0):
     return lambda x: (np.sin(np.multiply.outer(np.asarray(x, float), f) + p) * a / np.sqrt(f)).sum(-1) * 0.75
 
 
-def ivy_face(r, u0, u1, top, reach, lib, size=0.052, down=True, dens=1050.0, thick=0.07, clear=None):
+def ivy_face(r, u0, u1, top, reach, lib, size=0.052, down=True, dens=1050.0, thick=0.07, clear=None, calm=0.0, floor=0.0, wall=None, stem=None):
     """Ivy on an upright face, coordinates u along, v up, w off the wall. It hangs from the edge v = top (down) or climbs from v = 0 as far as
     reach(u). Leaves overlap like tiles, look outwards and up to the light, tips down; it is thick where it is old, single runners lead away
     from the border. Returns places (n, 3) in u v w, rotation matrices in these axes, sizes, shades and the runners."""
     g, g2, g3 = _noise1(r), _noise1(r, 12, 3, 18), _noise1(r, 12, 4, 25)
     edge = lambda u: np.clip(1 - np.abs((u - (u0 + u1) / 2) / ((u1 - u0) / 2)) ** 3, 0, 1)            # noqa: E731
-    hang = lambda u: np.maximum(0, reach * edge(u) * (0.55 + 0.45 * g(u) + 0.30 * g2(u)))            # noqa: E731
+    hang = lambda u: np.maximum(0, reach * edge(u) * (0.55 + 0.25 * calm + (1 - 0.6 * calm) * (0.45 * g(u) + 0.30 * g2(u))))            # noqa: E731
     n = int((u1 - u0) * (reach * 1.6 + 0.3) * dens)
     u = r.uniform(u0, u1, n)
     v = r.uniform(-0.16 if down else 0.0, reach * 1.6, n)                                   # distance from the root edge, along the wall
@@ -1032,18 +1054,17 @@ def ivy_face(r, u0, u1, top, reach, lib, size=0.052, down=True, dens=1050.0, thi
         P[on, 2] = -(-v[on]) * 1.6 + 0.02
     # runners beyond the border
     runs = []
-    for _ in range(int((u1 - u0) * 5)):
+    for _ in range(int((u1 - u0) * 8)):
         a = float(r.uniform(u0, u1))
         s0 = float(hang(np.array(a))) * 0.7
         if s0 < 0.04:
             continue
-        ln = float(r.gamma(2.2, 0.07))
+        ln = float(r.gamma(2.2, 0.10))
         m = max(3, int(ln / 0.03))
         x = a + np.cumsum(r.normal(0, 0.006, m) + r.normal(0, 0.006))
         y = s0 + np.arange(m) * 0.03
         Q = np.stack([x, (top - y) if down else y, np.full(m, 0.008) + 0.004 * r.random(m)], 1)
-        if (Q[:, 1] < 0.03).any() and down:
-            Q = Q[Q[:, 1] > 0.03]
+        Q = Q[Q[:, 1] > floor + 0.012] if down else Q
         if len(Q) < 3:
             continue
         runs.append(Q)
@@ -1052,8 +1073,16 @@ def ivy_face(r, u0, u1, top, reach, lib, size=0.052, down=True, dens=1050.0, thi
         sz = np.concatenate([sz, size * np.linspace(0.75, 0.35, len(k))])
         old = np.concatenate([old, np.linspace(0.1, -0.35, len(k))])
         u = np.concatenate([u, Q[k, 0]])
-    if clear is not None:
-        ok = clear(P)
+    if wall is not None:                                      # the stones are rough: leaves and runners stand on the face that is there
+        P[:, 2] += wall(P[:, 0], P[:, 1])
+    if stem is not None:                                      # a runner holds on to the stone: over what stands out between its points, too
+        for q in runs:
+            t = np.arange(0, len(q) - 1 + 1e-6, 0.25)
+            w = stem(*(np.interp(t, np.arange(len(q)), q[:, c]) for c in (0, 1)))
+            q[:, 2] = [w[max(0, 4 * i - 4):4 * i + 5].max() + 0.0029 for i in range(len(q))]
+    if clear is not None or down:
+        ok = (P[:, 1] > floor + 0.03) if down else np.ones(len(P), bool)
+        ok &= clear(P) if clear is not None else True
         P, sz, old, u = P[ok], sz[ok], old[ok], u[ok]
     n = len(P)
     tipdir = r.normal(0, 0.75, n)
@@ -1087,16 +1116,47 @@ def ivy_wall(name, coll, r, lib, O, eu, en, pieces, seed):
     print("  ivy", name, len(F["P"]))
 
 
+def face_of(coll, O, eu, en, reach=0.30):
+    """The built surface behind the plane O, eu, z as a function: distance off the plane at u, v (rays against the walls that stand there)."""
+    bpy.context.view_layer.update()
+    O, eu, en = (np.asarray(a, float) for a in (O, eu, en))
+    near = []
+    for o in coll.all_objects:
+        if o.type == "MESH" and len(o.data.polygons) and "rig" not in o and not o.name.startswith(("ivy", "tree", "plant", "park_tree", "fly_", "weed", "moss", "fallen")):
+            B = np.array([o.matrix_world @ mathutils.Vector(q) for q in o.bound_box]) - O
+            if (B @ en).min() < reach and (B @ en).max() > -reach:
+                near.append((o, o.matrix_world.inverted(), (B @ eu).min(), (B @ eu).max(), B[:, 2].min(), B[:, 2].max()))
+
+    def f(u, v):
+        out = np.zeros(len(u))
+        for i, (a, b) in enumerate(zip(u, v)):
+            p = mathutils.Vector(O + a * eu + (0, 0, b) + reach * en)
+            best = None
+            for o, Mi, u0, u1, z0, z1 in near:
+                if u0 <= a <= u1 and z0 <= b <= z1:
+                    q = Mi @ p
+                    ok, hit, _, _ = o.ray_cast(q, (Mi.to_3x3() @ mathutils.Vector(-en)).normalized(), distance=2 * reach)
+                    if ok and (best is None or (hit - q).length < best):
+                        best = (hit - q).length
+            out[i] = reach - best if best is not None else 0.0
+        return out
+    return f
+
+
 def climbers(coll):
     """Ivy that hangs from the park over its wall, and one plant that came up between pavement and terrace wall."""
     lib = single()
     r = np.random.default_rng(770)
     x = L.X_WEST
-    ivy_wall("ivy_park", coll, r, lib, (x, 0, 0), (0, 1, 0), (1, 0, 0), [
-        dict(u0=-8.4, u1=-4.6, top=0.95, reach=0.52, dens=760, size=0.060), dict(u0=-13.6, u1=-10.4, top=0.95, reach=0.38, dens=760, size=0.060), dict(u0=-20.5, u1=-16.0, top=0.95, reach=0.60, dens=620, size=0.066),
-        dict(u0=-29.0, u1=-24.5, top=0.95, reach=0.55, dens=420, size=0.080)], 471)
+    park = face_of(coll, (x, 0, 0), (0, 1, 0), (1, 0, 0))
+    foot = 0.112                                              # top of the pavement under the park wall
+    kw = [dict(u0=-8.6, u1=-4.5, reach=0.50, dens=760, size=0.060), dict(u0=-10.6, u1=-9.5, reach=0.26, dens=620, size=0.052), dict(u0=-14.0, u1=-10.9, reach=0.42, dens=760, size=0.060),
+          dict(u0=-20.8, u1=-15.6, reach=0.62, dens=620, size=0.066), dict(u0=-29.4, u1=-24.2, reach=0.55, dens=420, size=0.080)]
+    ivy_wall("ivy_park", coll, r, lib, (x, 0, 0), (0, 1, 0), (1, 0, 0), [dict(k, top=0.95, floor=foot, stem=park) for k in kw], 471)
     zf = L.Z1
-    ivy_wall("ivy_terrace", coll, r, lib, (L.X_SQ, 0, zf), (0, 1, 0), (-1, 0, 0), [dict(u0=-7.7, u1=-5.3, top=0, reach=0.72, down=False, dens=900, clear=lambda P: P[:, 1] < L.Z2 + 0.45 - L.COPING - zf - 0.02)], 472)
+    O, eu, en = (L.X_SQ, 0, zf), (0, 1, 0), (-1, 0, 0)
+    stones = face_of(coll, O, eu, en)
+    ivy_wall("ivy_terrace", coll, r, lib, O, eu, en, [dict(u0=-7.9, u1=-5.2, top=0, reach=1.05, down=False, dens=1000, calm=1.0, wall=stones, stem=stones, clear=lambda P: P[:, 1] < L.Z2 + 0.45 - L.COPING - zf - 0.02)], 472)
 
 
 def build(coll):

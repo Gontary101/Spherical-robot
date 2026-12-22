@@ -1013,15 +1013,15 @@ def _worn_frame(m):
     g = n.new("ShaderNodeCombineXYZ", {0: M("MULTIPLY", d, 60.0), 1: M("MULTIPLY", q.outputs[1], n.ramp(rail, 0, 1, 60.0, 2.5)), 2: M("MULTIPLY", u, n.ramp(rail, 0, 1, 2.5, 60.0))}).outputs[0]
     grain = n.noise(1.6, g, 6, 0.65)                          # stretched along each timber
     foot = n.ramp(u, 0.34, 0.03)
-    w = n.hsv(c, h=0.506, s=0.80, v=n.ramp(n.noise(3.1, o, 5, 0.6), 0.3, 0.7, 0.42, 0.66))
+    w = n.hsv(c, h=0.512, s=0.90, v=n.ramp(n.noise(3.1, o, 5, 0.6), 0.3, 0.7, 0.36, 0.58))
     w = n.hsv(w, v=n.ramp(grain, 0.3, 0.7, 0.72, 1.18))
-    bare = n.mix((0.200, 0.158, 0.118), (0.345, 0.300, 0.245), grain)
+    bare = n.mix((0.140, 0.108, 0.078), (0.265, 0.218, 0.165), grain)
     lost = M("ADD", M("ADD", M("MULTIPLY", grain, 0.45), M("MULTIPLY", n.noise(5.5, o, 7, 0.68), 0.75)), M("MULTIPLY", foot, 0.10))
-    w = n.mix(w, bare, n.ramp(lost, 0.655, 0.715, 0.0, 0.88))                                           # varnish gone in flakes along the grain
+    w = n.mix(w, bare, n.ramp(lost, 0.705, 0.765, 0.0, 0.80))                                           # varnish gone in flakes along the grain
     rub = M("ADD", M("SUBTRACT", M("MULTIPLY", n.noise(14, o, 6, 0.7), 0.030), 0.0125), M("MULTIPLY", foot, 0.0045))
     edge = n.ramp(M("SUBTRACT", e, rub), 0.0012, -0.0006)
     knock = M("MULTIPLY", M("GREATER_THAN", M("ADD", n.noise(27, o, 5, 0.66), M("ADD", M("MULTIPLY", foot, 0.085), n.ramp(e, 0.0, 0.016, 0.045, -0.03))), 0.665), 1.0)
-    w = n.mix(w, n.mix(bare, (0.46, 0.355, 0.235), n.noise(9, o, 3)), M("MULTIPLY", M("MAXIMUM", edge, knock), 0.90))
+    w = n.mix(w, n.mix(bare, (0.37, 0.275, 0.175), n.noise(9, o, 3)), M("MULTIPLY", M("MAXIMUM", edge, knock), 0.90))
     s = scratches(n, o, 4.4, 0.012)
     w = n.mix(w, (0.36, 0.28, 0.19), M("MULTIPLY", s, 0.6))
     wet = n.ramp(M("ADD", u, n.ramp(n.noise(21, g, 5, 0.6), 0.25, 0.75, -0.045, 0.045)), 0.125, 0.045)      # water drawn up from the paving
@@ -1029,13 +1029,13 @@ def _worn_frame(m):
     dirt = M("MULTIPLY", n.ramp(M("ADD", far(y, 0.3846), M("MULTIPLY", M("SUBTRACT", 1.0, meet), 1.0)), 0.0022, 0.0007), 0.8)            # seam between post and rail
     w = n.mix(w, (0.035, 0.026, 0.019), dirt)
     k = n.new("ShaderNodeMapping", {"Vector": o, "Rotation": (0.7, 0, 0), "Scale": (1.0, 5.0, 26.0)}).outputs[0]
-    hand = M("MULTIPLY", n.ramp(n.noise(1.5, k, 5, 0.6), 0.50, 0.68), n.ramp(n.noise(2.3, o, 2), 0.50, 0.62))
+    hand = M("MULTIPLY", n.ramp(n.noise(1.5, k, 5, 0.6), 0.54, 0.72), n.ramp(n.noise(2.3, o, 2), 0.56, 0.66))
     up = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
-    low = M("MULTIPLY", M("MULTIPLY", rail, M("COMPARE", u, 0.300, 0.045)), M("MAXIMUM", n.ramp(up, 0.75, 0.95), n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": o, "Scale": (1, 34.0, 3.0)}).outputs[0], 4, 0.6), 0.48, 0.70, 0.0, 0.55)))
-    chalk = M("MULTIPLY", M("MAXIMUM", M("MULTIPLY", hand, 0.42), M("MULTIPLY", low, 0.60)), n.ramp(n.noise(120, o, 3), 0.25, 0.6, 0.55, 1.0))
+    low = M("MULTIPLY", M("MULTIPLY", rail, M("COMPARE", u, 0.300, 0.045)), M("MAXIMUM", n.ramp(up, 0.75, 0.95), n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": o, "Scale": (1, 34.0, 3.0)}).outputs[0], 4, 0.6), 0.54, 0.74, 0.0, 0.40)))
+    chalk = M("MULTIPLY", M("MAXIMUM", M("MULTIPLY", hand, 0.24), M("MULTIPLY", low, 0.42)), n.ramp(n.noise(120, o, 3), 0.25, 0.6, 0.55, 1.0))
     w = n.mix(w, (0.56, 0.555, 0.53), chalk)
     c = n.mix(c, w, wood)
-    rw = M("MAXIMUM", n.ramp(lost, 0.60, 0.70, 0.40, 0.74), M("MULTIPLY", M("MAXIMUM", M("MAXIMUM", edge, knock), chalk), 0.78))
+    rw = M("MAXIMUM", n.ramp(lost, 0.66, 0.75, 0.40, 0.74), M("MULTIPLY", M("MAXIMUM", M("MAXIMUM", edge, knock), chalk), 0.78))
     r = M("ADD", M("MULTIPLY", wood, rw), M("MULTIPLY", M("SUBTRACT", 1.0, wood), n.grey(r)))
     h = M("SUBTRACT", M("MULTIPLY", grain, 0.35), M("ADD", M("MULTIPLY", knock, 1.0), M("MULTIPLY", edge, 0.6)))
     nn = n.bump(h, 0.0007, 1.0, nn)

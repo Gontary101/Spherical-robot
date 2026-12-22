@@ -42,7 +42,7 @@ class View:
         e = edge > 0
         self.D = _dist(tall)
         self.Dw = _dist(tall | e) if e.any() else self.D             # edges are walls until the planner crosses one on purpose (stack._cross)
-        self.Dd = _dist(terrain.drop[si, sj])
+        self.Dd, self.Dl = _dist(terrain.drop[si, sj]), _dist(terrain.low[si, sj])
         self.edges = bool(e.any())
         if self.edges:
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
@@ -64,11 +64,11 @@ class View:
         """How far the wheels can roll on this arc before they come to unseen ground, a drop, an obstacle (or an edge)."""
         return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
 
-    def feet(self, x, y, th):
-        """Distance of the foot closest to a drop."""
+    def feet(self, x, y, th, D):
+        """Distance of the foot closest to a drop (D = Dd), or to any lower ground behind an edge (Dl)."""
         c, s = math.cos(th), math.sin(th)
         q = [(x + a * c - b * s, y + a * s + b * c) for a in (-0.50, 0.50) for b in (-0.05, 0.05)]
-        return min(float(self.Dd[min(max(int((v - self.c[1]) / CELL), 0), self.n - 1), min(max(int((u - self.c[0]) / CELL), 0), self.n - 1)]) for u, v in q)
+        return min(float(D[min(max(int((v - self.c[1]) / CELL), 0), self.n - 1), min(max(int((u - self.c[0]) / CELL), 0), self.n - 1)]) for u, v in q)
 
     def clearance(self, x, y, th, edges=False):
         return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)

@@ -108,8 +108,9 @@ def control(s,P,mem,X,H,n,M,dt,tau):
     else:
         xn,a0=notch(X,H,i)
         k=min(i+1,n)
-        if i<n and X[i+1]-X[i]>DEEP: k=i                       # deep treads: the tread after the next is out of reach, the front tip stands on the one ahead
-        fx=(X[i+1]+delta if k>i else min(X[i]+.32,xn+.545) if i==n else min(X[i]+.32,min(xn+.545,X[i+1]-TR-.004-3.*delta)))-xn; fz=H[k]+TR-(H[i-1]+R-SINK)      # the front tip's place, seen from the notch
+        Tm=(X[n]-X[1])/(n-1) if n>1 else .32                    # tread of the whole flight: a single one is only known to +-20 mm
+        if i<n and Tm>DEEP: k=i                                # deep flights: the tread after the next is out of reach, the front tip stands on the one ahead
+        fx=(min(X[i+1],X[i]+Tm+.012)+delta if k>i else min(X[i]+.32,xn+.545) if i==n else min(X[i]+.32,min(xn+.545,X[i+1]-TR-.004-3.*delta)))-xn; fz=H[k]+TR-(H[i-1]+R-SINK)      # the front tip's place, seen from the notch
         pL,bL=ik(fx,fz); wL=bL+pL; pT=pL+dphi
         zc_=H[i-1]+R-SINK
         if i>2:                                               # not more nose-up than what lets the rear tip land on its tread
@@ -142,13 +143,16 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 T=clamp(T,-tb-tbp*clamp(2.*(phi+.15*om-pT),0.,1.5),tp); T+=FRIC*clamp(T/1.5,-1.,1.)
                 if abs(ex_)<.08 and abs(v)<.15: mem[23]=clamp(mem[23]-ktr*ex_*dt,-.35,.35)    # the pitch at which it stands still by itself (its load is never quite in the middle)
                 if T>2.5 and abs(v)<.02 and ex_>-.02 and d<.05: mem[22]=max(mem[22]-.04*dt,-.03)               # the riser is nearer than drawn: do not lean on it
+                elif T<0.: mem[22]=min(mem[22]+.04*dt,0.)      # nothing stops the wheels: back to the drawn place
             if i>1 and x<X[i-1]-mem[19]+.024: T=max(T,clamp(kv*(.12-v),0.,25.))      # never back over the edge behind
             mem[13]=clamp(mem[13]+ks*dt*(phi+.3*om-pT-.08),0.,2.2) if mem[3]==0 else 0.   # nose too high: the raised rear arm leans forward, its weight lets the nose sink
             aRm=min(aRm+mem[13],max(2.3-phi,aRm))
             fs=30.*min(1.,.3+mem[5]/.4) if i==1 else 30.; ft=20.; ra=clamp(kA*(kwp*(pT-phi)-kwd*om),-15.,15.)      # raised arms swing against the body's rotation
             if mem[2]==0:                                     # raised, clear of the nosing it has to pass over
                 w=max(wL+aFr,min(aFm,wL+aFr+.2))
-                tF=gF-clamp(120*(w-aF),-fs,fs)-7*(dF-om)+ra+soft(vF,hF,v0,cz,lF)
+                low=z+tfz-TR-H[k]<.02 and x+tfx+TR>X[k]-.16 and i>1    # still below its tread with the riser close: up first, everything else later
+                if low: tF=gF-clamp(120*(w-aF),-30.,70.)-3*(dF-om)+min(ra,0.)
+                else: tF=gF-clamp(120*(w-aF),-fs,fs)-7*(dF-om)+ra+soft(vF,hF,v0,cz,lF)
                 if d<.03 and abs(aF-w)<.12 and phi<pT+phi_tol and abs(v)<.15: mem[2]=1; mem[10]=0
             else:
                 g=z+tfz-H[k]-TR
@@ -165,7 +169,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                     if g>.06 or g<-.045 or (mem[3]==0 and mem[7]>.8 and abs(phi-pT)>.12): mem[2]=0      # (it stands alone and holds the nose up: its clutch does not let it back)
             if mem[3]==0:
                 tR=gR-clamp(100*(max(aR_up-phi,aRm)-aR),-ft,ft)-6*(dR+om)-ra+soft(vR,hR,v0,cz,lR)
-                if pp_<pT+phi_tol and pp_>pT-.2 and abs(d)<.05 and abs(om)<1.5 and abs(v)<.12 and not miss: mem[3]=1; mem[11]=0
+                if pp_<pT+phi_tol+.04*clamp(mem[5]-2.,0.,3.) and pp_>pT-.2 and abs(d)<.05 and abs(om)<1.5 and abs(v)<.12 and not miss: mem[3]=1; mem[11]=0
             else:
                 g=z+trz-H[max(i-2,0)]-TR
                 if mem[3]==1:

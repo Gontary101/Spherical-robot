@@ -21,6 +21,15 @@ def _mul(a, b):
     return np.array([w * p - x * q - y * r - z * s, w * q + x * p + y * s - z * r, w * r - x * s + y * p + z * q, w * s + x * r - y * q + z * p])
 
 
+def law():
+    """Fingerprint of the tyre laws in sim/model.py. A recording keeps the one it was made with; the final film takes no recording of an older law."""
+    import hashlib
+    import json as js
+    import model
+    c = {k: np.asarray(v).tolist() if not isinstance(v, dict) else {a: np.asarray(b).tolist() for a, b in v.items()} for k, v in vars(model).items() if k.startswith(("FE_", "TYRE", "EDGE_", "SIDE_")) and not callable(v)}
+    return hashlib.sha1(js.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
+
+
 class Recorder:
     def __init__(self, robot, geoms=(), hz=60, info=None):
         self.r, self.hz, self.geoms = robot, hz, list(geoms)
@@ -31,7 +40,7 @@ class Recorder:
         self.t0 = robot.d.time
         m = robot.m
         home = robot.home if hasattr(robot, "home") else self._home()
-        self.out = dict(hz=hz, home=home, info=info or {}, bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
+        self.out = dict(hz=hz, home=home, info=info if info is not None else {}, law=law(), bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
                         say=[], people=[], path=[], points=[], grid=[], goal=[])
         self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
         import mujoco

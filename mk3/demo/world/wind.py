@@ -85,6 +85,42 @@ def load(x, t, f0, zeta, phase=None):
     return g2[:, None] * ((1 + v[0])[:, None] * D + v[1][:, None] * S_ + v[2][:, None] * np.array([0, 0, 1.0]))
 
 
+class Probe:
+    """The wind at fixed places x: phases are worked out once, after that every moment is a small matrix product."""
+
+    def __init__(self, x, f0=None, zeta=None, phase=None):
+        x = np.asarray(x, float)
+        p = x @ K[SLOW].T + PH[SLOW, 0]
+        self.gc, self.gs = (np.cos(p) * A[SLOW]).astype(np.float32), (np.sin(p) * A[SLOW]).astype(np.float32)
+        self.pr = profile(x[:, 2]).astype(np.float32)
+        if f0 is not None:
+            w = _FF[None] / np.asarray(f0, float)[:, None]
+            H = 1 / ((1 - w * w) + 2j * np.asarray(zeta, float)[:, None] * w)
+            q = x @ K[~SLOW].T - np.angle(H)
+            if phase is not None:
+                q = q + phase[:, None] * np.arange(1, q.shape[1] + 1) ** 0.7
+            m = np.abs(H)
+            self.c, self.s = (np.cos(q) * m).astype(np.float32), (np.sin(q) * m).astype(np.float32)
+
+    def gust(self, t):
+        w = 2 * math.pi * F[SLOW] * t
+        return np.clip(1 + SIG[0] * (self.gc @ np.cos(w).astype(np.float32) + self.gs @ np.sin(w).astype(np.float32)), 0.12, 2.4)
+
+    def swing(self, t):
+        k = 2 * math.pi * F[SLOW]
+        return SIG[0] * (self.gc @ (np.sin(k * t) / k).astype(np.float32) - self.gs @ (np.cos(k * t) / k).astype(np.float32))
+
+    def load(self, t, g=None):
+        """What load() gives, faster: the drag an oscillator feels, relative to rho/2 U^2."""
+        w = 2 * math.pi * _FF * t
+        cw, sw = np.cos(w).astype(np.float32)[:, None], np.sin(w).astype(np.float32)[:, None]
+        C, S = np.stack(_CP[0], 1), np.stack(_CP[1], 1)
+        v = self.c @ (cw * C + sw * S) + self.s @ (sw * C - cw * S)                          # cos(q - w) C - sin(q - w) S
+        v[:, 0] += 1
+        g2 = ((self.gust(t) if g is None else g) * self.pr) ** 2
+        return g2[:, None] * (v @ np.stack([D, S_, np.array([0, 0, 1.0])]).astype(np.float32))
+
+
 # ------------------------------------------------------------------ rigs
 def rig(W, Fo, lib_poses, loc, yaw, scale, leaf_area, seed, move_wood=True):
     """Mechanics of a tree from its wood W (green.Wood) and its shoots Fo: numbers per chain, in world axes."""
@@ -110,6 +146,7 @@ def rig(W, Fo, lib_poses, loc, yaw, scale, leaf_area, seed, move_wood=True):
     slope = 2.4 * RHO / 2 * U ** 2 * 0.45 * 0.45 * tot * ln ** 2 / (6 * E * I)           # Cd 0.45 for leaves that turn with the wind, 0.45 for shelter behind one another
     f0 = 1.9 * 0.56 * (r0 / 2) * math.sqrt(E / rw) / ln ** 2 / np.sqrt(1 + 3.0 * (0.14 * tot + rw * (vt - vol)) / (rw * vol))
     slope = np.minimum(slope, np.where(np.array(W.lvl) < 2, 0.045, 0.060))               # thin wood turns out of the wind
+    slope = np.minimum(slope, 0.06 / np.maximum(ln, 0.3))                                # and long limbs rest on air and neighbours: 5 cm at the tip under the mean wind
     f0[0] *= 0.7                                             # the ground gives
     slope[0] *= 1.5
     f0 = np.clip(f0, 0.35, 8.0)
@@ -162,77 +199,121 @@ def _rig(o):
 def wood(R, t):
     """Displacement and small rotation of every node of the wood (world axes)."""
     P, first, cnt, par, lvl, ch = R["P"], R["first"], R["cnt"], R["par"], R["lvl"], R["ch"]
-    base, tip = P[first], P[first + cnt - 1]
-    ax = tip - base
-    ax = ax / np.linalg.norm(ax, axis=1, keepdims=True)
-    f = load((base + tip) / 2, t, R["f0"], R["zeta"])
-    om = np.cross(ax, f) * R["slope"][:, None]
-    u, th = np.zeros((len(P), 3)), np.zeros((len(P), 3))
-    for l in range(int(lvl.max()) + 1):
-        m = np.flatnonzero(lvl[ch] == l)
-        c = ch[m]
-        b = base[c]
-        d = P[m] - b
-        if l == 0:
-            U0 = T0 = 0.0
-        else:
-            U0, T0 = u[par[c]], th[par[c]]
-            d0 = b - P[par[c]]
-            U0 = U0 + np.cross(T0, d0)
-        th[m] = T0 + om[c] * R["h"][m, None]
-        u[m] = U0 + (np.cross(T0, d) if l else 0.0) + np.cross(om[c], d) * R["w"][m, None]
+    if "_w" not in R:
+        base, tip = P[first], P[first + cnt - 1]
+        ax = tip - base
+        R["_ax"] = ax / np.linalg.norm(ax, axis=1, keepdims=True)
+        R["_w"] = Probe((base + tip) / 2, R["f0"], R["zeta"])
+        R["_l"] = []
+        for l in range(int(lvl.max()) + 1):
+            m = np.flatnonzero(lvl[ch] == l)
+            c = ch[m]
+            b = P[first][c]
+            R["_l"].append((m, c, P[m] - b, b - P[par[c]], par[c], R["h"][m, None], R["w"][m, None]))
+    om = np.cross(R["_ax"], R["_w"].load(t)) * R["slope"][:, None]
+    u, th = np.zeros((len(P), 3), np.float32), np.zeros((len(P), 3), np.float32)
+    for l, (m, c, d, d0, pc, h, w) in enumerate(R["_l"]):
+        U0 = T0 = 0.0
+        if l:
+            T0 = th[pc]
+            U0 = u[pc] + np.cross(T0, d0 + d)
+        th[m] = T0 + om[c] * h
+        u[m] = U0 + np.cross(om[c], d) * w
     return u, th
 
 
-def pose_tree(o, t, KP, KA):
-    """Shoots (and wood) of one tree at time t."""
-    R = _rig(o)
+def _turn(yaw):
+    c, s = math.cos(yaw), math.sin(yaw)
+    return np.array([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
+
+
+def shoots_at(R, t, KP, KA):
+    """Places and quaternions (axes of the object) and library poses of the shoots of one plant at time t, and the shifts of its wood."""
     P = R["SP"]
     free = len(R["P"]) == 0
-    if free:
-        up = th_ = np.zeros((len(P), 3))
-    else:
-        u, th = wood(R, t)
-        nd = R["Sn"]
-        up, th_ = u[nd] + np.cross(th[nd], P - R["P"][nd]), th[nd]
-    f = load(P, t, R["Sf"], np.full(len(P), 0.28, np.float32), R["Sp"])
-    own = np.cross(R["ax"], f) * (0.035 if not free else 0.03 * (1 - float(R["stiff"])))                         # a leafy shoot bends 2 deg under U, 7 in a gust
-    v = U * profile(P[:, 2]) * gust(P, t)
-    tw = 0.05 * (v / U) * np.sin(2 * math.pi * 0.37 * R["Fl"] * t + 3 * R["Sp"])
-    w = th_ + own + R["ax"] * tw[:, None]
-    p = P + up
-    a = np.linalg.norm(w, axis=1, keepdims=True) + 1e-9
-    q = _quat_mul(np.concatenate([np.cos(a / 2), np.sin(a / 2) * w / a], 1), R["Sq"])
-    lev = np.floor(np.clip((v - 0.7) / 3.6, 0, 1) * KA + 0.999 * R["Du"]).astype(int).clip(0, KA)
-    ph = np.floor((R["Fl"] * (t + 0.5 * swing(P, t)) + R["Du"]) % 1.0 * KP).astype(int) % KP
-    idx = R["Si"] + np.where(lev > 0, 1 + (lev - 1) * KP + ph, 0)
     x, y, z, yaw, sc = R["place"]
-    # back to the object's axes: the object keeps its place, turn and size
-    c, s = math.cos(yaw), math.sin(yaw)
-    Ri = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1.0]])
+    T = _turn(yaw)
+    if "_s" not in R:
+        R["_s"] = Probe(P, R["Sf"], np.full(len(P), 0.28), R["Sp"])
+        R["_q"] = _quat_mul(np.array([[math.cos(yaw / 2), 0, 0, -math.sin(yaw / 2)]]), R["Sq"]).astype(np.float32)
+        if not free:
+            R["_d"] = P - R["P"][R["Sn"]]
+    Q = R["_s"]
+    u = th = None
+    up = th_ = 0.0
+    if not free:
+        u, th = wood(R, t)
+        th_ = th[R["Sn"]]
+        up = u[R["Sn"]] + np.cross(th_, R["_d"])
+    g = Q.gust(t)
+    v = U * Q.pr * g
+    own = np.cross(R["ax"], Q.load(t, g)) * (0.035 if not free else 0.03 * (1 - float(R["stiff"])))          # a leafy shoot bends 2 deg under U, 7 in a gust
+    tw = 0.05 * (v / U) * np.sin(2 * math.pi * 0.37 * R["Fl"] * t + 3 * R["Sp"])
+    w = ((th_ + own + R["ax"] * tw[:, None]) @ T.T).astype(np.float32)
+    p = ((P + up - (x, y, z)) @ T.T) / sc
+    a = np.linalg.norm(w, axis=1) + 1e-9
+    e = np.empty((len(w), 4), np.float32)
+    e[:, 0], e[:, 1:] = np.cos(a / 2), (np.sin(a / 2) / a)[:, None] * w
+    lev = np.floor(np.clip((v - 0.7) / 3.6, 0, 1) * KA + 0.999 * R["Du"]).astype(np.int32).clip(0, KA)
+    ph = np.floor((R["Fl"] * (t + 0.5 * Q.swing(t)) + R["Du"]) % 1.0 * KP).astype(np.int32) % KP
+    return p.astype(np.float32), _quat_mul(e, R["_q"]).astype(np.float32), np.where(lev > 0, 1 + (lev - 1) * KP + ph, 0), u, th
+
+
+def pose_tree(o, t, KP, KA, frame=0.0, dt=1 / 24):
+    """Shoots (and wood) of one plant round time t: their state half a frame earlier and half a frame later is stored in the points, and the
+    node tree goes from one to the other with the scene's time, so an open shutter sees them move."""
+    R = _rig(o)
+    last = R.get("_last")
+    a = last[1] if last is not None and abs(last[0] - (t - dt / 2)) < 1e-5 else shoots_at(R, t - dt / 2, KP, KA)
+    b = shoots_at(R, t + dt / 2, KP, KA)
+    R["_last"] = t + dt / 2, b
     me = o.data
-    me.vertices.foreach_set("co", (((p - (x, y, z)) @ Ri.T) / sc).astype(np.float32).ravel())
-    q = _quat_mul(np.array([[math.cos(yaw / 2), 0, 0, -math.sin(yaw / 2)]]), q)
-    me.attributes["rot"].data.foreach_set("value", q.astype(np.float32).ravel())
-    me.attributes["idx"].data.foreach_set("value", idx.astype(np.int32))
+    me.vertices.foreach_set("co", a[0].ravel())
+    at = me.attributes
+    at["co1"].data.foreach_set("vector", b[0].ravel())
+    at["rot"].data.foreach_set("value", a[1].ravel())
+    at["rot1"].data.foreach_set("value", b[1].ravel())
+    at["idx"].data.foreach_set("value", (R["Si"] + a[2]).astype(np.int32))
+    at["f0"].data.foreach_set("value", np.full(len(me.vertices), frame - 0.5, np.float32))
     me.update_tag()
+    if a[3] is None or not bool(R["wood"]):
+        return
     import bpy
     k = bpy.data.objects.get(o.get("wood", ""))
-    if k is not None and bool(R["wood"]):
+    if k is not None:
         w = k.data
         n = len(w.vertices)
-        key = "co0"
-        if key not in R:
-            a = np.empty(3 * n, np.float32)
-            w.vertices.foreach_get("co", a)
+        x, y, z, yaw, sc = R["place"]
+        T = _turn(yaw)
+        if "co0" not in R:
+            c = np.empty(3 * n, np.float32)
+            w.vertices.foreach_get("co", c)
             i = np.empty(n, np.int32)
             w.attributes["node"].data.foreach_get("value", i)
-            R[key], R["ni"] = a.reshape(-1, 3), i
+            R["co0"], R["ni"] = c.reshape(-1, 3), i
+            R["_v"] = (R["co0"] @ T * sc + (x, y, z) - R["P"][i]).astype(np.float32)
         i = R["ni"]
-        V = R[key] @ Ri * sc + (x, y, z)                         # Ri is the inverse turn: v @ Ri = turn applied
-        V = V + u[i] + np.cross(th[i], V - R["P"][i])
-        w.vertices.foreach_set("co", (((V - (x, y, z)) @ Ri.T) / sc).astype(np.float32).ravel())
+        u, th = (a[3] + b[3]) / 2, (a[4] + b[4]) / 2
+        w.vertices.foreach_set("co", (R["co0"] + (((u[i] + np.cross(th[i], R["_v"])) @ T.T) / sc)).astype(np.float32).ravel())
         w.update_tag()
+
+
+OUT = "fall_out.json"
+_out = {}
+
+
+def left_out(key):
+    """Names of the loose leaves that touch the robot or somebody in the recorded film (written by  python wind.py check)."""
+    if key not in _out:
+        import json
+        import os
+        p = os.path.join(os.path.dirname(os.path.abspath(__file__)), OUT)
+        d = json.load(open(p)) if os.path.exists(p) else {}
+        if d and d["key"] != key:
+            print("wind:", OUT, "belongs to other leaves; run  python wind.py check  again")
+            d = {}
+        _out[key] = set(d.get("names", []))
+    return _out[key]
 
 
 def pose(scene, t):
@@ -240,11 +321,13 @@ def pose(scene, t):
     air = []
     for o in scene.objects:
         if "rig" in o and not o.hide_render:
-            pose_tree(o, float(t), KP, KA)
+            pose_tree(o, float(t), KP, KA, scene.frame_current_final)
         elif "cloth" in o:
             pose_cloth(o, float(t))
-        elif "fly" in o and pose_fly(o, float(t), scene.frame_current_final):
-            air.append(o)
+        elif "fly" in o:
+            o.hide_render = o.name in left_out(o["key"])
+            if not o.hide_render and pose_fly(o, float(t), scene.frame_current_final):
+                air.append(o)
     return air
 
 
@@ -473,6 +556,7 @@ def build(coll):
     import bpy
 
     import green
+    bpy.context.view_layer.update()                           # places of everything that was only just put in
     rigs = []
     for o in coll.all_objects:
         if "rig" in o and o.name.startswith("tree"):
@@ -491,6 +575,7 @@ def build(coll):
         k = _cut(d["P"][:, i], d["Q"][:, i])
         o["fly_p"] = d["P"][:k, i].astype(np.float32).tobytes()
         o["fly_q"] = d["Q"][:k, i].tobytes()
+        o["key"] = str(d["key"])
         coll.objects.link(o)
         pose_fly(o, 0.0, None)
     clear_sprays(coll)
@@ -603,7 +688,7 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             nn = np.array(nn) * (1 if abs(nn[0]) + abs(nn[1]) > 0 else 1)
             key = round(float(np.array(c) @ nn) * 4), round(nn[0], 1), round(nn[1], 1)
             groups.setdefault(key, []).append(i)
-        gone = []
+        gone, made = [], []
         for key, F_ in groups.items():
             V = np.concatenate([co[list(me.polygons[i].vertices)] for i in F_])
             top = V[:, 2].max()
@@ -642,6 +727,7 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             q["cloth"] = [float(top), *map(float, nn), float(np.ptp(V[:, 2])), sigma]
             q["cloth0"] = C.tobytes()
             out.append(q)
+            made.append(q)
             gone += F_
         if gone:
             import bmesh
@@ -651,8 +737,43 @@ def valances(coll, mat="awning", drop=(0.10, 0.40), sigma=0.32):
             bmesh.ops.delete(bm, geom=[bm.faces[i] for i in gone], context="FACES")
             bm.to_mesh(me)
             bm.free()
+        for q in made:
+            _air(q, me)
     print("  wind: %d valances" % len(out))
     return out
+
+
+def _air(q, me):
+    """The strip hangs from the rail with a little air: let down (and forward) by the least way that keeps it clear of the house."""
+    from mathutils.bvhtree import BVHTree
+    V = np.frombuffer(bytes(q["cloth0"]), np.float32).reshape(-1, 3)
+    c = np.empty(3 * len(me.vertices), np.float32)
+    me.vertices.foreach_get("co", c)
+    c = c.reshape(-1, 3)
+    lo, hi = V.min(0) - 0.1, V.max(0) + 0.1
+    F_ = [f for f in (tuple(p.vertices) for p in me.polygons) if (c[list(f)].max(0) > lo).all() and (c[list(f)].min(0) < hi).all()]
+    if not F_:
+        return
+    use = np.unique(np.concatenate([np.array(f) for f in F_]))
+    lut = {int(a): i for i, a in enumerate(use)}
+    house = BVHTree.FromPolygons([tuple(map(float, c[a])) for a in use], [tuple(lut[a] for a in f) for f in F_])
+    f = [tuple(p.vertices) for p in q.data.polygons]
+    n = np.array([q["cloth"][1], q["cloth"][2], 0.0])
+    way = sorted((dz + 1.5 * dn, dz, dn) for dz in (0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
+    for _, dz, dn in way:
+        P = V + n * dn - np.array([0, 0, dz])
+        if not house.overlap(BVHTree.FromPolygons([tuple(map(float, p)) for p in P], f)):
+            print("  wind: %s let down %.1f mm, %.1f mm forward" % (q.name, 1e3 * dz, 1e3 * dn))
+            break
+    else:
+        print("  wind:", q.name, "finds no free place, left where it was")
+        return
+    P = P.astype(np.float32)
+    del q["cloth0"]                                           # setting bytes over bytes would cut them at the first zero
+    q["cloth0"] = P.tobytes()
+    q["cloth"] = [q["cloth"][0] - dz, *list(q["cloth"])[1:]]
+    q.data.vertices.foreach_set("co", P.ravel())
+    q.data.update()
 
 
 def pose_cloth(o, t):
@@ -672,3 +793,64 @@ def pose_cloth(o, t):
     P[:, 2] += r * (1 - np.cos(th))
     o.data.vertices.foreach_set("co", P.astype(np.float32).ravel())
     o.data.update()
+
+
+# ------------------------------------------------------------------ the loose leaves against the recorded film
+def check(film=None, fall=None):
+    """Every loose leaf against the recorded ways of robot, people and moved things, at every frame and half frame of every shot, flying or
+    lying. A leaf that comes closer than its own size and the reach of the other is written to fall_out.json; pose() leaves it out.
+        python3 wind.py check [film.json]          (numpy only)"""
+    import json
+    import os
+    import sys
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, os.path.join(here, "..", "film"))
+    import filmspec as FS
+    with np.load(fall or os.path.join(here, FILE), allow_pickle=False) as z:
+        d = {k: z[k] for k in z.files}
+    n, hz = len(d["t0"]), float(d["hz"])
+    film_ = FS.film(film)
+    out, shots = {}, 0
+    for s in film_["shots"]:
+        if s["scene"] != "campus":
+            continue
+        shots += 1
+        r = FS.shot_rec(s)
+        moved = {b: P for b, P in r["D"].items() if np.abs(P[:, :3] - P[0, :3]).max() > 5e-3}
+        for k in np.arange(0, s["n"], 0.5):
+            t = (s["start"] + k) / film_["fps"]
+            f = np.clip((t - d["t0"]) * hz, 0, len(d["P"]) - 1.001)
+            i = f.astype(int)
+            a = np.arange(n)
+            X = d["P"][i, a] + (d["P"][i + 1, a] - d["P"][i, a]) * (f - i)[:, None]
+            T = float(FS.rec_time(film_, s, k))
+            j = min(int(round(T * r["hz"])), len(r["people"]) - 1)
+            solid = []                                        # x, y, radius, from, to, who
+            p = FS.pose(r["B"]["base"], r["hz"], T)[0]
+            mast = float(r["mast"][min(j, len(r["mast"]) - 1)]) if len(r["mast"]) else 0.0
+            solid.append((p[0], p[1], 0.48, p[2] - 0.6, p[2] + 0.75 + mast, "robot"))
+            for b, P in r["B"].items():
+                q = FS.pose(P, r["hz"], T)[0]
+                solid.append((q[0], q[1], 0.22, q[2] - 0.3, q[2] + 0.3, "robot " + b))
+            for b, P in moved.items():
+                q = FS.pose(P, r["hz"], T)[0]
+                solid.append((q[0], q[1], 0.45, q[2] - 0.6, q[2] + 0.9, b))
+            for m, w in enumerate(r["people"][j] if r["people"] else []):
+                solid.append((w[0], w[1], 0.45, w[2] - 0.05, w[2] + 2.0, f"person {m}"))
+            for x, y, R, z0, z1, who in solid:
+                near = (np.hypot(X[:, 0] - x, X[:, 1] - y) < R + d["c"] / 2) & (X[:, 2] > z0) & (X[:, 2] < z1)
+                for q in np.flatnonzero(near):
+                    out.setdefault(f"fly_{q:03d}", f"{who} in {s['id']} at {t:.2f} s")
+    json.dump(dict(key=str(d["key"]), names=sorted(out), why=out, shots=shots, missing=film_["missing"]), open(os.path.join(here, OUT), "w"), indent=0)
+    print(f"{n} loose leaves, {shots} shots checked, {len(film_['missing'])} shots without a recording {list(film_['missing'])}; left out: {len(out)}")
+    for k, w in out.items():
+        print("  ", k, w)
+    return out
+
+
+if __name__ == "__main__":
+    import sys
+    if sys.argv[1:2] == ["check"]:
+        check(*sys.argv[2:3])
+    else:
+        print(__doc__)

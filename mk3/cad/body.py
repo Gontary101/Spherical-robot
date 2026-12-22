@@ -28,6 +28,7 @@ X_END = 150.0                          # pan and deck: beyond it the arms pass o
 R_RIM = (270.0, 280.0)                 # rim of the side plates; the light line sits on it
 A_RIM = -36.0                          # it starts 36 deg below the horizontal, front and rear
 R_HEAT = 123.0                         # top of the closed middle of the side plates
+REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
 Y_BOX = 33.0                           # centre box between the arms, outside of its 2 mm walls
 
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
@@ -136,6 +137,7 @@ def side_plate():
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
         s = s.fuse(bar((m * 80, 70), (m * 176, 204.2), 10, YP, YO))
     s = s.fuse(sector(*R_RIM, 8, 172, YP, YO, 72), bar((0, 70), (0, 272), 12, YP, YO))
+    s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-95, 82)]), YP, YO))      # under the folded arm's rest
     s = s.fuse(*[cyl(7.5, (*pxz(272.0, 180 - a)[:1], YP, pxz(272.0, 180 - a)[1]), (pxz(272.0, 180 - a)[0], YO, pxz(272.0, 180 - a)[1])).intersect(cyl(R_RIM[1], (0, 50, 0), (0, 70, 0))) for a in PAN_SCREWS])
     w = []
     for m in (1, -1):
@@ -336,8 +338,7 @@ R_W, WT = 98.0, 23.05                  # terminal block: inner end, middle acros
 R_MOUTH = R_W + 21.1
 R_ARC = (134.0, 130.0)                 # radius of the 48 V wires beside the terminals and at the bottom
 A_RES, R_RES = -14.4, 80.5             # wirewound resistor between the harness and the terminals
-STOP_HEAD = (86.8, 14.9)               # M8 heads of the front arm's stops on the plate, y to 69.4
-STOP_LOW = (154.0, -56.0)
+STOP_LOW = (154.0, -56.0)              # M8 head of the front arm's lower stop on the plate, y to 69.4
 SHO_R, SHO_SCREWS = (174.0, 219.5), ((141.5, -86.7), (218.8, -56.6))
 GUARD_Y = (103.0, 105.0)
 POSTS = ((48.0, -57.5), (60.5, -93.1))
@@ -464,7 +465,7 @@ def terminal_tray(cap):
     if cap:
         add.append(blk(a, 74, 0, 20, 34, TF - .5, 82, 0).cut(rot_y(cyl(11.1, (84, Y_CAP, -30), (84, Y_CAP, 30)), -a), blk(a, 70, 0, 30, 18, TF, 90)))
     add += [cyl(4.2, (x, TF - .5, z), (x, TF + 1, z)) for x, z in [rt(a, r) for r in T_SCREWS]]
-    s = s.fuse(*add).cut(cyl(8.6, (STOP_HEAD[0], YO - 1, STOP_HEAD[1]), (STOP_HEAD[0], TF + 9, STOP_HEAD[1])))
+    s = s.fuse(*add)
     return solid(max(s.clean().Solids(), key=lambda q: q.Volume()))
 
 

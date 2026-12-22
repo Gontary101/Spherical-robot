@@ -89,7 +89,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  drop=(bool, False), rim=(bool, False), stood=(bool, False))
+                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
@@ -225,13 +225,19 @@ class Terrain:
             void |= ndi.binary_propagation(void, mask=nan & (r < 1.4) & ~self.stood[si, sj])
         self.tall[si, sj] |= void
         # drops: no ground, or closed ground below the plane on which the robot stands
-        me, low, high = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool)
+        me, low, high, under = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool), np.zeros(h.shape, bool)
         if me.any():
             i, j = np.unravel_index(np.argmin(r), r.shape)
             up = np.where(nan, 0.0, h - float(np.median(h[me])) - gx[i, j] * ex - gy[i, j] * ey)
             shut = self.tall[si, sj] & ~nan
-            low, high = (up < -0.06 - 0.04 * r) & ndi.binary_dilation(shut, iterations=3), (up > 0.10) & shut
+            below, high = up < -0.06 - 0.04 * r, (up > 0.10) & shut
+            low = below & ndi.binary_dilation(shut, iterations=3)
+            # lower ground behind any edge, and what lies unseen before lower ground: no place for a foot unless that edge is being crossed
+            under = below & ndi.binary_dilation(shut | (self.edge[si, sj] > 0), iterations=3)
+            if (below & (r < 1.6)).any():
+                under |= ndi.binary_propagation(below & (r < 1.6), mask=~close_gaps(~nan, 3) & (r < 1.4) & ~self.stood[si, sj]) & nan
         D = self.drop[si, sj] = np.where(r < 1.6, low, self.drop[si, sj] & ~nan) | void
+        self.low[si, sj] = D | np.where(r < 1.6, under, self.low[si, sj])
         self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False
         self.tall[si, sj] |= self.rim[si, sj]
 

@@ -36,6 +36,11 @@ def contacts(m,d):
 def tread_args(r):
     m,d,t=r.m,r.d,r.tread; mujoco.mj_forward(m,d); E=float(os.environ.get('STIFF','1'))                   # STIFF=1.5: rubber stiffer for a few ms (assumed by the wheel agent)
     return tuple(contacts(m,d)+[np.zeros(200),t.g.astype(np.int64),d.xpos,d.xmat,t.b.astype(np.int64),np.zeros((2,3)),np.zeros((2,3)),np.zeros(2),m.geom_type,m.geom_size,d.geom_xpos,d.geom_xmat,m.geom_bodyid,M.EDGE_X,M.EDGE_F*E,np.array([M.EDGE_ZONE,M.EDGE_BAR,M.TYRE['K'],M.TYRE['B'],M.TYRE['D0'],M.TYRE['D1']]),np.zeros(6)])
+if os.environ.get('EDGE'):      # other pads: EDGE=x2 (the measured law, force x2), EDGE=540/5.5 (straight line: 540 N at 5.5 mm). The flat law stays
+    q=os.environ['EDGE']
+    if q[0]=='x': M.EDGE_F=M.EDGE_F*float(q[1:])
+    else: M.EDGE_X=np.arange(0.,.0205,.0005); M.EDGE_F=float(q.split('/')[0])/float(q.split('/')[1])*1e3*M.EDGE_X
+if os.environ.get('FLAT'): M.TYRE['K']*=float(os.environ['FLAT'])     # flat ground only
 if os.environ.get('STIFF'): M.TYRE['K']*=float(os.environ['STIFF'])
 TL=np.array([S.torque_limit(r) for r in np.arange(0,260,.5)])        # torque limit against rpm
 FG=('wheelL','wheelR','tipF','tipFi','tipR','tipRi'); BG=('armF','armR','belly','core')
