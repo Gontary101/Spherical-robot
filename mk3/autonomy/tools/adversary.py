@@ -6,6 +6,7 @@ sys.argv, A = ["drop.py", sys.argv[1], "0", sys.argv[3], sys.argv[4]], sys.argv
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "drop.py")).read().split("R=[]; GL=")[0])
 from stack import Autonomy
 worst, rest, fails, kept = [], [], 0, 0.0
+FIRST = int(A[5]) if len(A) > 5 else 0                                       # which of the seed's runs, so that several processes share them
 
 
 def recorder(sim, au, w, u, t):
@@ -44,7 +45,7 @@ def recorder(sim, au, w, u, t):
     return save
 
 
-for k in [int(os.environ["K"])] if "K" in os.environ else range(int(A[2])):
+for k in [int(os.environ["K"])] if "K" in os.environ else range(FIRST, FIRST + int(A[2])):
     w, u, t, ang, var = world(k)
     r = np.random.default_rng(77 * S0 + k)
     d0, off = r.uniform(0.75, 1.2), r.uniform(-4, 4)                        # close to the edge from the start: it has never been seen from afar

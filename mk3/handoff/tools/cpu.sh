@@ -8,12 +8,20 @@
 #   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
 #   cpu.sh jobs                               what runs there
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
-# numba, numpy, scipy: exactly our versions (in /content/same on 'sim', used by itself). The machine's own: 'export PYTHONPATH=; ...'.
+# CPU_SESSION=any: sync copies to both; run takes the machine that has free cores first (a job already waiting there goes first) and says which;
+#   get fetches from the machine of this name's last run. For runs that do not need files a former run left on the machine.
+# numba, numpy, scipy: exactly our versions (/content/same on 'sim', /content/same_any on 'cad' for jobs started with 'any'; used by itself). The machine's own: 'export PYTHONPATH=; ...'.
 # Packages: 'pip install -q ...' or 'apt-get install -y ...' in a run. The machine can vanish: fetch results at once, never keep the only copy there.
 D=/tmp/claude-0/s/525340786753/scratchpad; C="$D/colabcli/c.sh"; S=${CPU_SESSION:-sim}; W=/content/w; R=/home/user/Spherical-robot
 name=$2; [[ "$1" = jobs || "$name" =~ ^[a-z0-9_-]+$ ]] || { sed -n 2,13p "$0"; exit 2; }
 ex() { for k in 1 2 3; do timeout 90 $C exec -s $S -f "$1" 2>&1 && return; sleep 5; done; }
 t=$(mktemp -d -p $D cpu.XXXX); trap 'rm -rf $t' EXIT
+last="$D/env/last.$name"
+if [ $S = any ]; then case "$1" in
+  sync) for m in sim cad; do CPU_SESSION=$m "$0" "$@" & done; wait; exit;;
+  get) S=$(cat $last 2>/dev/null) || { echo "no run of $name yet"; exit 2; };;
+  jobs) for m in sim cad; do echo "== $m"; CPU_SESSION=$m "$0" jobs; done; exit;;
+  run) : ;; *) S=sim;; esac; fi
 case "$1" in
 sync)
   (cd $R && git ls-files -co --exclude-standard -- mk3 | grep -vE '\.(step|png|jpg)$' > $t/list; while read -r f; do [ -f "$f" ] && echo "$f"; done < $t/list | tar cf $t/s.tar -T -)
@@ -23,14 +31,18 @@ sync)
   ex $t/a.py | tail -8;;
 run)
   n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
-  exec 6>"$D/env/$S.queue"; flock 6; got=0                    # waiting line; lanes of 2 cores each, descriptors 11 to 14
-  need=$(( n == 4 ? 3 : n )); while [ $got -lt $need ]; do for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -lt $need ] && sleep 3; done
-  exec 6>&-
+  need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 14
+  take() { for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
+  if [ $S = any ]; then                                       # never waits in a line and never keeps part of the lanes
+    while :; do for S in sim cad; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; echo "[on $S]"
+  else exec 6>"$D/env/$S.queue"; flock 6; while ! take; do sleep 3; done; fi      # waiting line
+  exec 6>&-; echo $S > $last
   id=$name-$(date +%s)-$$; printf '%s\n' "$4" > $t/cmd
-  python3 - "$t" "$id" "$W/$name" "$3" <<'P'
+  python3 - "$t" "$id" "$W/$name" "$3" "${CPU_SESSION:-sim}" <<'P'
 import sys
-t, i, w, n = sys.argv[1:]; cmd = open(t + "/cmd").read()
-head = f"export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1; [ -d /content/same ] && export PYTHONPATH=/content/same; cd {w}\n"
+t, i, w, n, asked = sys.argv[1:]; cmd = open(t + "/cmd").read()
+own = "[ -d /content/same ] && export PYTHONPATH=/content/same" + ("; [ -d /content/same_any ] && export PYTHONPATH=/content/same_any" if asked == "any" else "")
+head = f"export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1; {own}; cd {w}\n"
 open(t + "/a.py", "w").write(f"import os, subprocess\nnew = not os.path.exists('/content/{i}.sh')\nif new: open('/content/{i}.sh','w').write({(head + cmd)!r})\nif new: subprocess.Popen('setsid nohup sh -c \"timeout 7200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('job','started',sep='-')\n")
 P
   # Start: a try can never start a job twice; when the machine's command channel (its kernel) hangs it is restarted, jobs go on (setsid).

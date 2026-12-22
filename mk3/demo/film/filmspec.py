@@ -98,7 +98,7 @@ def film(path=None):
     t = w = 0; place = {}
     for s in F["shots"]:                                         # time of the wind: the place in the whole list, recorded yet or not. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
         n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without"))
-        place[s["id"]] = w if a is None else a; w += n if a is None else 0; s["wind"] = place[s["id"]] / F["fps"]
+        place[s["id"]] = w if a is None else a; w += n if a is None else 0; s["wind"] = s.get("wind_at", place[s["id"]] / F["fps"])
     t = 0; F["missing"] = {}; there = {s["id"] for s in F["shots"] if os.path.exists(os.path.join(REC, s["rec"] + ".json"))}
     for s in list(F["shots"]):
         why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"
@@ -210,6 +210,15 @@ def _noise(t, seed):
 
 
 _sums = {}
+
+
+def proven(s):
+    """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
+    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py")}
+    if s.get("explode") is not None: return None                 # drawn apart on purpose, nothing touches
+    if not v: return "not verified (verify.py)"
+    if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
+    return None if v["violations"] == 0 else f"{v['violations']} violations (verify.py)"
 
 
 def inputs(s):

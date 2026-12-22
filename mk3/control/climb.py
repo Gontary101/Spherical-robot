@@ -76,6 +76,7 @@ class Footing:
         self.under, self.floor = [0.0, 0.0], [-9.0, -9.0]      # ground under each tip above that under the axle, above the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
         self.felt, self.against, self.past, self.v1 = [0.0, 0.0], 0.0, 0.0, 0.0
+        self.ramp = 0.0                                        # steepest way up of the axle just here, says the map
         self.tries, self.t_try, self.stop = 0, 9.0, 0          # attempts at the same place, s since the last, direction in which it gave up
 
     def look(self, s, height, d):
@@ -91,6 +92,8 @@ class Footing:
         pad = np.concatenate([np.full(14, w[0]), w, np.full(14, w[-1])])
         win = np.lib.stride_tricks.sliding_window_view(pad, 29) + self.CAP
         z = win.max(1)                                        # axle height along the line, and its steepest places ahead
+        i = self.AXLE
+        self.ramp = float(max((z[i - 2:i + 4] - z[i - 3:i + 3]).max(), 0.0) if d > 0 else min((z[i - 2:i + 4] - z[i - 3:i + 3]).min(), 0.0)) / 0.02
         gap = np.abs(np.diff(z)) / 0.02                       # (over 40 mm as well: a noisy map is steep everywhere)
         steep = (gap > math.tan(ROLL)) & (np.abs(_over(z, 2))[:-1] / 0.04 > 0.65 * math.tan(ROLL))
         ahead = (self.XS[:-1] * d > -0.02) & (self.XS[:-1] * d < self.AHEAD - 0.3)
@@ -158,7 +161,7 @@ class Footing:
         return a if abs(a) < 0.6 else 0.0
 
     def feel(self, s, v, push, m, touch, dt):
-        """v: speed it should have, push: force of the wheels without what the slope takes (N), m: mass. An edge that is not in the map stops
+        """v: speed it should have, push: force of the wheels (N), m: mass. An edge that is not in the map stops
         the tip ahead; pushing on only tilts the body over it. (The speed does not show it: the wheels slip, and they measure it.)
         Returns True in the moment it feels one."""
         k = 0 if v > 0 else 1
@@ -166,7 +169,8 @@ class Footing:
         self.past += abs(s["v"]) * dt
         if self.past > self.PAST:
             self.felt = [0.0, 0.0]
-        self.against += dt / 0.10 * ((push - m * (s["v"] - self.v1) / dt) * (1 - 2 * k) - self.against)
+        push -= m * (W.G * math.sin(math.atan(self.ramp)) + (s["v"] - self.v1) / dt)
+        self.against += dt / 0.10 * (push * (1 - 2 * k) - self.against)
         self.v1 = s["v"]
         self.t_try += dt
         if self.t_try > 2.5:

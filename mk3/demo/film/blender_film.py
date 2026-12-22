@@ -36,7 +36,9 @@ DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the proces
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. check: every 12th frame before a shot is rendered (--frames ::12); draft: for a look on the processor
-Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.015), check=dict(w=1920, h=1080, spp=64, noise=.03), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
+# noise .03 instead of .015: 54 s instead of 77 s a frame, and no further from the reference than a second reference with another seed (1.18 against 1.09 of 255).
+# Tried and refused (tools/cost_find.py, J3, kerb): no light tree (a quarter faster, 2.4 times the noise), hiding things out of the picture (3 % brighter: they throw shade)
+Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.03), check=dict(w=1920, h=1080, spp=64, noise=.03), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -180,9 +182,11 @@ class Actors:
 
     def goto(self, S, k):
         """Everything as it is in film frame k."""
-        S.frame_set(int(k), subframe=k - int(k))
+        t = [time.time()]; S.frame_set(int(k), subframe=k - int(k)); t.append(time.time())
         if self.rubber: self.rubber.press()
+        t.append(time.time())
         if self.breeze: self.breeze(k)
+        t.append(time.time()); self.took = dict(zip(("poses", "pads", "wind"), np.diff(t).round(1).tolist()))
 
     def body_track(self, P):
         X = [FS.pose(P, self.r["hz"], t) for t in self.t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
@@ -382,7 +386,17 @@ def lens(F, s, S, k):
 
 
 def render(path):
-    S = bpy.context.scene; S.render.filepath = path[:-4] + ".tmp.exr"; bpy.ops.render.render(write_still=True); os.replace(S.render.filepath, path)
+    """-> seconds: scene to the card (`sync`), rays (`trace`), denoiser and file (`end`)."""
+    S = bpy.context.scene; S.render.filepath = path[:-4] + ".tmp.exr"; t, at, did, now = time.time(), {}, {}, ["start", time.time()]
+
+    def note(text, *_):                                          # Blender reports what it does; the first and the last word about samples part the times
+        x = str(text); z = time.time(); p = [q for q in x.split(" | ") if not q.startswith(("Mem", "Remaining", "Time", "Fra"))]; did[now[0]] = did.get(now[0], 0) + z - now[1]; now[:] = [" ".join(w for w in (p or ["?"])[0].split()[:3] if not any(c.isdigit() for c in w)), z]
+        if "Sample " in x: at.setdefault("a", z); at["b"] = z
+    bpy.app.handlers.render_stats.append(note)
+    try: bpy.ops.render.render(write_still=True)
+    finally: bpy.app.handlers.render_stats.remove(note)
+    if os.environ.get("FILM_STATS"): note(""); print("   what Blender did:", ", ".join(f"{k} {v:.1f}" for k, v in sorted(did.items(), key=lambda x: -x[1]) if v > .15), flush=True)
+    e = time.time(); a, b = at.get("a", e), at.get("b", e); os.replace(S.render.filepath, path); return dict(sync=round(a - t, 1), trace=round(b - a, 1), end=round(e - b, 1))
 
 
 # ------------------------------------------------------------------------------------------------- only what the shot needs
@@ -499,29 +513,21 @@ class Breeze:
         self.at = k; return self.air
 
 
-def out_of_sight(F, s, S, act, near=6.0):
-    """Hide what the picture cannot show: outside it at every time of the shot, its shadow falls outside too, not within `near` metres of the camera or
-    the robot (reflections, light thrown back) and smaller than a house. Returns what was hidden."""
-    dyn = set(act.dynamic) | (set(act.breeze.flying) if act.breeze else set()); C = [FS.camera(F, s, k) for k in {*range(0, s["n"], 6), s["n"] - 1}]; r = FS.rec(s["rec"]); B = [FS.pose(r["B"]["base"], r["hz"], FS.rec_time(F, s, k))[0] for k in range(0, s["n"], 12)]; gone = []
-    sun = next((np.array(o.matrix_world.to_3x3() @ Vector((0, 0, -1))) for o in S.objects if o.type == "LIGHT" and o.data.type == "SUN" and not o.hide_render), None)
-    for o in S.objects:
-        if o.type not in ("MESH", "CURVE", "CURVES", "FONT", "SURFACE") or o.hide_render or o in dyn or sun is None: continue
-        P = np.array([o.matrix_world @ Vector(c) for c in o.bound_box]); lo, hi = P.min(0), P.max(0)
-        if np.linalg.norm(hi - lo) > 25 or min(np.linalg.norm(np.maximum(np.maximum(lo - p, p - hi), 0)) for p in [c["pos"] for c in C] + B) < near: continue
-        drop = min(c["pos"][2] for c in C) - 2.0; Q = np.vstack([P, P + sun * (np.maximum(P[:, 2:] - drop, 0) / max(-sun[2], .05))]); show = False      # the body and its shadow down to 2 m below the lens
-        for c in C:
-            q = (Q - c["pos"]) @ c["R"]; d = -q[:, 2]; k = 18 / c["lens"] * 1.15; h = k * F["height"] / F["width"]
-            if not ((d < 0).all() or (q[:, 0] > k * d + .3).all() or (q[:, 0] < -k * d - .3).all() or (q[:, 1] > h * d + .3).all() or (q[:, 1] < -h * d - .3).all()): show = True; break
-        if not show: o.hide_render = True; gone.append(o)
-    return gone
+def world_sign(S):
+    """Signature of what stands in the scene: names, places and shapes (a file built twice differs in its bytes, not in this)."""
+    h = hashlib.sha1()
+    for o in sorted(S.objects, key=lambda o: o.name):
+        h.update(f"{o.name} {o.type} {[round(x, 5) + 0.0 for r in o.matrix_world for x in r]}".encode())
+        if o.type == "MESH": v = np.empty(3 * len(o.data.vertices), np.float32); o.data.vertices.foreach_get("co", v); h.update(f"{len(v)} {len(o.data.polygons)} {[round(float(x), 2) + 0.0 for x in (v.sum(dtype=np.float64), np.abs(v).sum(dtype=np.float64))]}".encode())
+    return h.hexdigest()[:12]
 
 
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
-    choose_scene(s["scene"]); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
+    choose_scene(s["scene"]); sign = world_sign(bpy.context.scene); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
     RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
-    act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
+    act = Actors(F, s, s["scene"] == "studio"); act.world = sign; act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
     key_camera(F, s, S); act.goto(S, 0)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
@@ -548,8 +554,8 @@ def worker(F, ids, qn, threads, frames=None, seconds=0):
             if act.breeze and qn == "final" and not F.get("test"):
                 why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
                 if why: sys.exit(f"{s['id']}: {why}")
-            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; render(f + ".exr"); last = time.time() - t
-            json.dump(dict(wall=round(last, 1), prepare=round(ready, 1)), open(f + ".json", "w")); print(f"{s['id']} {k} {last:.1f} s ({ready:.1f} s of it to set the scene), {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
+            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); last = time.time() - t
+            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 
 
 def card():

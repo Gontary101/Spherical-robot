@@ -20,8 +20,8 @@ from perception import CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
-RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.07 the map may show it too far out, 0.03 of settling
-REACT, A_STOP, W_STOP = 0.15, 2.0, 8.0        # s, m/s^2, rad/s^2: the worst of all stops in tools/stoptest.py
+RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.06 the map may show it too far out, 0.04 of settling
+REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -620,7 +620,7 @@ class Autonomy:
         self.held = 0 if not slow else self.held + (gain < 0.02)    # (who still gathers speed at 0.2 m/s2 or more is only starting)
         if abs(self.v) > 0.08:
             self.went = 1 if self.v > 0 else -1
-        w = self.cmd["w"]
+        w = min(max(self.cmd["w"], -lim[2]), lim[2]) if len(lim) > 2 and p.get("limits") else self.cmd["w"]     # (on a steep slope it is not let turn)
         turn = abs(v) < 0.15 and abs(w) > 0.4 and self.w * w < 0.25 * w * w and self.back is None and not self.cmd["hold"]
         self.held_w = 0 if not turn else self.held_w + 1
         if self.held_w >= 6:                                        # told to turn and does not: held at a foot. Out of there the way it came

@@ -113,7 +113,7 @@ class Frame:
             n = pl[(r[pl] >= s[0]) & (r[pl] <= s[1]) & (abs((a[pl] - s[2] + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (X[pl, 1] > 61.9)]
             n = n[X[n, 1] > X[n, 1].max() - 1.6] if len(n) else n
             if len(n) > 8:
-                self.st.append(s)
+                self.st.append((r[n].min(), r[n].max(), s[2], s[3]))    # the face that is really there
                 self.sel.append(n)
                 self.face.append(X[n, 1].mean())
                 f = np.zeros((len(X), 3))
@@ -450,7 +450,7 @@ def strip(pl, r):
     out = (0.0, 1.0, 0.0)
     for j in np.flatnonzero((r["N"] > 1) & ~pl.tread):
         s = pl.st[j]
-        a, b = max(s[0], W.R_E + .5 + r["rad"][j]), min(262.0 if s[1] < 263 else 276.0, W.SEAT - .5 + r["rad"][j])       # strip against this place
+        a, b = max(s[0], W.R_E + .5 + r["rad"][j]), min(s[1], W.SEAT - .5 + r["rad"][j])       # strip against this place
         m = (abs((pl.fa - s[2] + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (pl.fr_ > a) & (pl.fr_ < b) & (pl.fy > pl.face[j] - .4)
         A = pl.fA[m].sum()
         w, l = A / (12 * math.pi / 180 * (a + b) / 2), 12 * math.pi / 180 * (a + b) / 2                                    # mean width, length
@@ -468,7 +468,7 @@ def push(pl, F=50.0, need=FREE):
         w = shift((0 * e_(0), 0 * e_(0), pl.H[:, 5 + j]), s[2], R_EDGE, W.Y_E - 1)[1] + pl.Q[j, 5 + j]
         q.append((F * w, math.degrees(s[2]), s[0]))
     left = W.Y_E - 1 - np.array(pl.face) - [v[0] for v in q]
-    print(f"\n{F:.0f} N on the rim, at least {need} mm to the wheel's edge: " + ", ".join(f"{a:.0f} deg r {r:.0f}: moves {v:.2f}, left {l:.2f}" for (v, a, r), l in zip(q, left) if r > 279))
+    print(f"\n{F:.0f} N on the rim, at least {need} mm to the wheel's edge: " + ", ".join(f"{a:.0f} deg r {r:.0f}: moves {v:.2f}, left {l:.2f}" for (v, a, r), l in zip(q, left) if r > 275))
     return int((left < need).sum())
 
 

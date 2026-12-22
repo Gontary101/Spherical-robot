@@ -27,7 +27,8 @@ class GetUp:
         self.side = None
 
     def step(self, s, dt):
-        """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s."""
+        """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s; 1 s where it lies
+        with one wheel higher (a slope, a step): it will not get any more level there."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
         b = max(b - FOLD * dt, 0.0)
@@ -41,7 +42,7 @@ class GetUp:
             self.side = None
             for i in (0, 1):
                 T[i] = W.clamp(9.0 * swing + 1.6 * rate - 0.8 * w[i], -18, 18)        # torque on the body is -T
-            ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.1 and abs(w[0]) + abs(w[1]) < 1.0
+            ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.3 and abs(w[0]) + abs(w[1]) < 1.0
             self.quiet = self.quiet + dt if ok else 0.0
         else:
             self.quiet = 0.0
@@ -51,4 +52,4 @@ class GetUp:
             ref = min(self.v, self.acc * self.t) / W.R
             T[low] = W.clamp(self.k * (ref - w[low]), -self.tmax, self.tmax)
             T[high] = W.clamp(-T[low] + self.kb * rate, -20, 20)
-        return np.array(T), self.quiet > 0.3
+        return np.array(T), self.quiet > (0.3 if abs(lean) < 0.1 else 1.0)

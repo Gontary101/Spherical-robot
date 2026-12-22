@@ -19,7 +19,7 @@ print(s.run("""set -e; mkdir -p $W/$name; cd $W/$name; tar xzf /content/s_$name.
 P
   ex $t/a.py | tail -2;;
 run)
-  exec 9>"$D/env/gpu.queue"; flock 9 || exit 3
+  q="$D/env/gpu.queue"; [ "$S" = speed ] || q="$q.$S"; exec 9>"$q"; flock 9 || exit 3
   id=$name-$(date +%s); printf '%s\n' "$3" > $t/cmd
   python3 - "$t" "$id" "$W/$name/mk3/demo/world" <<'P'
 import sys

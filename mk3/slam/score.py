@@ -110,5 +110,24 @@ def model(folder, files):
             print(f"      {L:4d} m: level {np.sqrt((e ** 2).sum(1).mean()):.4f} m  upright {np.sqrt(((d - g)[:, 2] ** 2).mean()):.4f} m  heading {np.sqrt((yaw ** 2).mean()):.3f} deg")
 
 
+def table(folder, files):
+    """One line per run, for the README."""
+    f = truth(folder)
+    for n in files:
+        z = np.load(n)
+        k = z["t"] > z["t"][0] + 1
+        E, t = z["T"][k], z["t"][k]
+        G = f(t)
+        d, s = drift(E, G, (10, 100))
+        P = G[0] @ inv(E[0]) @ E
+        e = np.linalg.norm(P[-1, :3, 3] - G[-1, :3, 3])
+        a = lambda T: np.unwrap(np.arctan2(T[:, 1, 0], T[:, 0, 0]))  # noqa: E731
+        h = np.degrees(a(P) - a(G))
+        tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
+        w = np.linalg.norm((P - G)[:, :2, 3], axis=1)
+        print(f"| {os.path.basename(n)[:-4]} | {s[-1]:.0f} m, {t[-1] - t[0]:.0f} s | {e:.2f} m = {100 * e / s[-1]:.2f} % | {w.max():.2f} m | {d[10]['pct']:.2f} ({d[10]['pct95']:.2f}) % | {d[100]['pct']:.2f} ({d[100]['pct95']:.2f}) % | "
+              f"{d[100]['yaw_rms']:.2f} | {np.abs(h).max():.2f} | {np.sqrt((tilt ** 2).mean()):.2f} | {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f} |")
+
+
 if __name__ == "__main__":
-    dict(odom=odom, model=model)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table)[sys.argv[1]](sys.argv[2], sys.argv[3:])

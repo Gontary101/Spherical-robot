@@ -1,6 +1,6 @@
 """Where the time of a frame goes, and what a saving changes in the picture.   FILM=.. CAMPUS=.. FILM_DEVICE=GPU python tools/cost_find.py ...
     parts <shot> <frame> [seconds]              parts of the picture painted plain grey, one after the other: what their materials cost
-    same <shot> <frame> <seconds> <settings> .. whole frames as in the film against the reference (first: as it is, twice with other seeds). Settings: noise=.02,spp=192,tree=0,sun=1,bevel=0,out=1,rest=1
+    same <shot> <frame> <seconds> <settings> .. whole frames as in the film against the reference (first: as it is, twice with other seeds). Settings: noise=.02,spp=192,tree=0,sun=1,min=64
 """
 import collections
 import os
@@ -53,16 +53,15 @@ if sys.argv[1] == "parts":
     for g in ("ground", "walls", "leaves", "robot", "people"):
         if group[g]: grey(group[g], True); cost(g + " grey"); grey(group[g], False)
     allm = [m for L in group.values() for m in L]; grey(allm, True); cost("everything grey"); grey(allm, False)
-    gone = BF.out_of_sight(F, s, S, act); say(len(gone), "things out of sight hidden, of", len([o for o in S.objects if o.type == "MESH"])); cost("out of sight hidden"); c.use_light_tree = False; cost("+ no light tree"); [setattr(o, "hide_render", o.data.type != "SUN") for o in lamps]; cost("+ sun alone"); cost("the same again")
+    c.use_light_tree = False; cost("no light tree"); [setattr(o, "hide_render", o.data.type != "SUN") for o in lamps]; cost("+ sun alone"); cost("the same again")
 else:
-    gone = []; ref = None; adapt = c.adaptive_threshold
+    ref = None; adapt = c.adaptive_threshold
 
     def setting(x):
-        global gone
         d = dict(p.split("=") for p in x.split(",") if "=" in p); c.adaptive_threshold = float(d.get("noise", adapt)); c.use_light_tree = d.get("tree", "1") == "1"; [setattr(o, "hide_render", d.get("sun") == "1" and o.data.type != "SUN") for o in lamps]
-        [setattr(o, "hide_render", False) for o in gone]; gone = BF.out_of_sight(F, s, S, act) if d.get("out") == "1" else []; c.adaptive_min_samples = int(d.get("min", 32)); return int(d.get("spp", q["spp"]))
+        c.adaptive_min_samples = int(d.get("min", 32)); return int(d.get("spp", q["spp"]))
     c.use_adaptive_sampling = c.use_denoising = True; pic("warm", 0, 1)
     for i, x in enumerate(["ref", "seed", *sys.argv[5:]]):
         if time.time() - T0 > limit - 100: say("no time for", x); break
         spp = setting(x); pic("warm", 0, 1); a, t = pic(f"same{i}", 7 if x == "seed" else 1000 + i if i else 3, spp); ref = a if ref is None else ref; d = np.abs(a - ref).max(-1); b = d.reshape(1080 // 8, 8, 1920 // 8, 8).mean((1, 3))
-        say(f"{x:34s} {t:6.1f} s; against the reference: mean {d.mean():.4f}, 99 % below {np.percentile(d, 99):.3f}, worst 8 x 8 field {b.max():.3f} stops, brightness {float((a - ref).mean()):+.4f}; {len(gone)} hidden")
+        say(f"{x:34s} {t:6.1f} s; against the reference: mean {d.mean():.4f}, 99 % below {np.percentile(d, 99):.3f}, worst 8 x 8 field {b.max():.3f} stops, brightness {float((a - ref).mean()):+.4f}")
