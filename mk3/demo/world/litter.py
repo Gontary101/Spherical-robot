@@ -5,6 +5,7 @@ import os
 
 import bpy
 import mathutils
+import mathutils.bvhtree
 import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
@@ -207,6 +208,12 @@ def fallen(coll, D, F, X, used):
             continue                                         # would hang over an edge
         lift = max(w - v + (0.0007 if i >= len(P) and i < len(V) else 0.0) for i, (w, v) in enumerate(zip(g, Q[:, 2])))
         V[:, 2] += lift + 0.0003
+        for _ in range(8):                                       # an edge of a stone between the points looked at
+            if not mathutils.bvhtree.BVHTree.FromPolygons(V[:len(P)].tolist(), t.tolist()).overlap(D.T):
+                break
+            V[:, 2] += 0.0004
+        else:
+            continue
         if flat and (V[:, 2] - np.array(g[:len(V)])).max() > 0.004:
             continue
         stage = float(np.clip(r.normal(0.62, 0.27), 0.05, 1.08))

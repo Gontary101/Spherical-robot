@@ -82,9 +82,9 @@ def coat(b, c, mat, length=1.02, seed=9):
     G = np.zeros((n, m, 3))
     for i, t in enumerate(np.linspace(0, 1, n)):
         z = 0.030 - length * t
-        w = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.050, 0.056, 0.105, 0.178, 0.186, 0.212))
-        d = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.034, 0.036, 0.046, 0.058, 0.060, 0.070))
-        k = np.interp(t, (0, 0.08, 0.3, 1.0), (0.0, 0.05, 0.16, 0.30))
+        w = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.048, 0.054, 0.082, 0.128, 0.158, 0.190))
+        d = np.interp(t, (0, 0.045, 0.10, 0.22, 0.6, 1.0), (0.032, 0.034, 0.044, 0.060, 0.066, 0.074))
+        k = np.interp(t, (0, 0.08, 0.3, 1.0), (0.0, 0.08, 0.24, 0.36))
         fold = 1 + k * (0.55 * np.cos(5 * a + ph[0]) + 0.40 * np.cos(9 * a + ph[1] + 0.8 * t) + 0.22 * np.cos(14 * a + ph[2] - 1.1 * t))
         x = d * np.sin(a) * fold + 0.020 * np.cos(3 * a + 5 * t) * k
         y = w * np.sign(np.cos(a)) * np.abs(np.cos(a)) ** 0.85 * (1 + 0.10 * k * np.cos(7 * a + ph[3]))
@@ -114,7 +114,7 @@ def coat(b, c, mat, length=1.02, seed=9):
             if t > 0.955:
                 fold = np.full(33, 1.06)
             g = min(1.0, 0.35 + 6 * t)
-            S[i] = np.stack([0.098 + 0.022 * math.sin(math.pi * min(1, 1.3 * t)) + d * np.sin(j) * fold * g, s * (0.128 + 0.050 * min(1, 3 * t) + 0.012 * math.sin(4 * t + f[9])) + s * w * np.cos(j) * fold * (0.6 + 0.4 * g), np.full(33, -0.085 - 0.60 * t) - 0.03 * np.cos(j) * (1 - t)], 1)
+            S[i] = np.stack([0.098 + 0.022 * math.sin(math.pi * min(1, 1.3 * t)) + d * np.sin(j) * fold * g, s * (0.088 + 0.052 * min(1, 2.2 * t) + 0.012 * math.sin(4 * t + f[9])) + s * w * np.cos(j) * fold * (0.6 + 0.4 * g), np.full(33, -0.105 - 0.60 * t) - 0.05 * np.cos(j) * (1 - t) ** 2], 1)
         S[:, -1] = S[:, 0]
         b.sheet(put(S), mat, np.stack(np.broadcast_arrays((j * 0.05)[None], (0.6 * q)[:, None]), -1), flip=s > 0)
         b.sheet(put(np.stack([S[-1], S[-1] * 0.7 + S[-1].mean(0) * 0.3 + (0, 0, 0.05)], 0)), mat, flip=s > 0)

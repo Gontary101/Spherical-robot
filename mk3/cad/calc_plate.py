@@ -33,7 +33,7 @@ YW = [-y for y in S.TIP_Y]
 K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, rad, mm/N (near plate in its plane)
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
 FOLDED = "folded, 5 g on the arm itself"
-M_TEST = 50.0                                                       # N m, bench test of the actuator's bearing: above what the arm asks of it
+M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
 TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
 
 
@@ -198,7 +198,8 @@ def stress(pl):
         bad, most = bad + (sf < need), max(most, top)
         print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
-    print(f"most that the actuator's bearing has to take: {most:.1f} N m{'' if most < M_TEST else ', MORE than the bench test'}")
+    most = max([most] + [two_supports(pl, F, at, 1e10, 0.0)[4] for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0))])
+    print(f"most that the actuator's bearing has to take, were it rigid: {most:.1f} N m{'' if most < M_TEST else ', MORE than the bench test'}")
     return bad + (most >= M_TEST)
 
 
@@ -243,7 +244,13 @@ def pass_mark(pl, M=M_TEST):
           f"\nbuilt in: {M:.0f} N m of tilt on its output, a bar across it, {M / .4:.0f} N along its axis 400 mm out, one way and the other."
           f"\n   the plate keeps its factors up to {soft * 1e3:.1f} mrad if all of that is spring, {loose * 1e3:.1f} mrad if it is play"
           f"\n   counted with here: {(PLAY + M * 1000 / K_TILT) * 1e3:.1f} mrad; calculated for a 61810 (Hertz): {min(h):.1f} ... {max(h):.1f} mrad", flush=True)
-    print(f"   pass mark: a dial gauge on the bar 200 mm out moves at most {2 * 200 * (PLAY + M * 1000 / K_TILT):.1f} mm between the two (the bar's own bending taken off)", flush=True)
+    light = max(tilt_61810(M_PLAY, Z, c, g)[0] for Z in (24, 30) for c in (.006, .023) for g in (.515, .535))
+    print(f"   pass marks, dial gauge on the bar 200 mm out, difference between the two readings (the bar's own bending taken off): at most {gauge(M):.1f} mm at {M:.0f} N m, and at most {gauge(M_PLAY):.1f} mm"
+          f"\n   at {M_PLAY:.0f} N m ({M_PLAY / .4:.0f} N), which limits the play (a 61810 at the loose end of its class: {400 * light:.1f})", flush=True)
+
+
+def gauge(M, tilt=None):
+    return 400 * (tilt or PLAY + M * 1000 / K_TILT)                 # 200 mm out, both ways
 
 
 # ------------------------------------------------------------------------------------------------ clearances of the bent robot
@@ -289,32 +296,37 @@ def clearances(pl):
             for d in [np.array((0, s, 0)) for s in (1.0, -1.0)] + [n, -n] + [(s * n + np.array((0, t, 0))) / 2 ** .5 for s in (1, -1) for t in (1, -1)]:
                 yield 5 * 9.81 * ma * d, C0 * (1, 0, 1) + sa * e + (0, cm[1], 0), (a, 0.0, cm[1], int(np.sign(d[1]))), sa
 
+    def bend(F, at, q, l0, k, play=PLAY):
+        """-> loads on the ring, motion of the hub, placement of the unloaded arm, displacement of points of the arm."""
+        v, uB, th, _, _ = two_supports(pl, F, at, k, play)
+        (e, n), T0, l_ = axes(q), W.spin(-1, q), l0 - 25.0
+
+        def move(X):
+            s = np.clip((X - C0) @ e - 25.0, 0, None)               # the tube starts 25 mm from the pivot
+            t = np.minimum(s, l_)
+            f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
+            return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
+        return v, uB, T0, np.array(T0.getRotation()), np.array(T0.getTranslation()), move
+
+    def gap(a, b, v, R0, t0, move):
+        X = a.V @ R0.T + t0
+        return W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
+
     def one(key):
         name, k = key
         unbent, best, big = {}, {}, [0.0, 0.0, 0.0]
         for F, at, tag, l0 in folded() if name == FOLDED else states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0)):
-            v, uB, th, _, _ = two_supports(pl, F, at, k)
-            e, n = axes(tag[0])
-            T0 = W.spin(-1, tag[0])
-            R0, t0, l_ = np.array(T0.getRotation()), np.array(T0.getTranslation()), l0 - 25.0
-
-            def move(X):
-                s = np.clip((X - C0) @ e - 25.0, 0, None)       # the tube starts 25 mm from the pivot
-                t = np.minimum(s, l_)
-                f = t * t * (3 * l_ - t) / 6 + np.maximum(s - l_, 0) * l_ ** 2 / 2
-                return uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0)) + np.outer(f, np.array((0, F[1], 0)) / TUBE[0] / TUBE[1] + (F @ n) * n / TUBE[0] / TUBE[2])
+            v, uB, T0, R0, t0, move = bend(F, at, tag[0], l0, k)
             if tag[0] not in unbent:
                 unbent[tag[0]] = [r for r in ((W.dist(a, T0, b), a, b) for a, b in pairs) if r[0] < 14]
-            big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * e)[None]))))]
+            big = [max(p, q) for p, q in zip(big, (moves("plate_L", v), np.linalg.norm(uB), np.linalg.norm(move((C0 * (1, 0, 1) + S.ARM_L * axes(tag[0])[0])[None]))))]
             far = {}
             for d0, a, b in unbent[tag[0]]:
                 if a.name not in far:
                     far[a.name] = 1.03 * np.linalg.norm(move(a.V[::max(1, len(a.V) // 300)] @ R0.T + t0), axis=1).max()
                 if d0 - far[a.name] - moves(b.name, v) > min(3.0, best.get((a.name, b.name), (9,))[0]):
                     continue
-                X = a.V @ R0.T + t0
-                d = W.dist(W.Body(a.name, X + move(X), a.F, a.err), fcl.Transform(), bent(b, v) if moves(b.name, v) > .01 else b)
-                best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (d, d0, tag))
+                best[a.name, b.name] = min(best.get((a.name, b.name), (9,)), (gap(a, b, v, R0, t0, move), d0, tag))
             for d0, w, b in wp:
                 if moves(b.name, v) > .05 and d0 - moves(b.name, v) < min(3.0, best.get((w.name, b.name), (9,))[0]):
                     best[w.name, b.name] = min(best.get((w.name, b.name), (9,)), (W.dist(w, fcl.Transform(), bent(b, v)), d0, tag))
@@ -327,6 +339,18 @@ def clearances(pl):
         if k == K_TILT:
             bad, least = bad + sum(x[0] <= 0 for x in r), min(least, (*r[0], name))
     print(f"\nsmallest gap under load: {least[0]:.2f} mm, {least[3]} / {least[4]}, {least[5]}, arm {least[2][0]:.0f} deg")
+    # the same place with a worse bearing: at which reading of the bench test would it touch?
+    a, b = (next(p for p in q if p.name == n) for q, n in ((arm, least[3]), (base, least[4])))
+    L = [x for x in (folded() if least[5] == FOLDED else states(least[5], [least[2][0]], (-1.0, 0.0, 1.0)))]
+    touch = {}
+    for what, kp in (("softer", lambda t: (M_TEST * 1000 / (t - PLAY), PLAY)), ("more play", lambda t: (K_TILT, t - M_TEST * 1000 / K_TILT))):
+        lo, hi = PLAY + M_TEST * 1000 / K_TILT, .06
+        for _ in range(9):
+            c_ = (lo + hi) / 2
+            g = min(gap(a, b, v, R0, t0, move) for F, at, tag, l0 in L if tag[0] == least[2][0] for v, _, _, R0, t0, move in [bend(F, at, tag[0], l0, *kp(c_))])
+            lo, hi = (c_, hi) if g > 0 else (lo, c_)
+        touch[what] = lo
+    print(f"bench test: assumed and allowed {gauge(M_TEST):.1f} mm on the gauge; they would touch at " + ", ".join(f"{gauge(0, t):.1f} mm ({w} than assumed)" for w, t in touch.items()))
     return bad
 
 

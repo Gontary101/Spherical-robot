@@ -88,10 +88,13 @@ def close_gaps(a, r):
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
-                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False))
+                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
+                  drop=(bool, False), rim=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
+
+    RIM = 0.12                              # m of ground along a drop that neither wheel nor foot uses: it may crumble, and the map is not exact
 
     def __init__(self, emap):
         self.m = emap
@@ -214,8 +217,19 @@ class Terrain:
         L += fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, self.m.R, CELL, self.VOID[0] / CELL) & (L < 200)
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
-        if core.any():
-            self.tall[si, sj] |= nan & ndi.binary_dilation(core, iterations=4)
+        void = nan & ndi.binary_dilation(core, iterations=4) if core.any() else np.zeros(h.shape, bool)
+        self.tall[si, sj] |= void
+        # drops: no ground, or closed ground below the plane on which the robot stands
+        r = np.hypot(ex, ey)
+        me, low, high = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool)
+        if me.any():
+            i, j = np.unravel_index(np.argmin(r), r.shape)
+            up = np.where(nan, 0.0, h - float(np.median(h[me])) - gx[i, j] * ex - gy[i, j] * ey)
+            shut = self.tall[si, sj] & ~nan
+            low, high = (up < -0.06 - 0.04 * r) & ndi.binary_dilation(shut, iterations=3), (up > 0.10) & shut
+        D = self.drop[si, sj] = np.where(r < 1.6, low, self.drop[si, sj] & ~nan) | void
+        self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False
+        self.tall[si, sj] |= self.rim[si, sj]
 
 
 def edges_of(shape, *ok):
@@ -343,7 +357,7 @@ class GlobalPlanner:
         blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
         tall = blk(T.tall[si, sj]).any((1, 3))
         known = blk(T.known[si, sj]).any((1, 3))
-        solid = blk(T.tall[si, sj] & T.known[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
+        solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
         seen = known.copy()
         e = blk(T.edge[si, sj]).transpose(0, 2, 1, 3).reshape(known.shape + (4,))
         k = e.argmax(-1)[..., None]

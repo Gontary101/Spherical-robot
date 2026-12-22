@@ -35,6 +35,7 @@ class Ride:
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
     import os
+    VZ = float(os.environ.get("VZ", "-0.05"))
     KD, KP, W_BAL = [float(x) for x in os.environ.get("BAL", "2,6,1.5").split(",")]
 
     def __init__(self, body):
@@ -116,7 +117,8 @@ class Ride:
             self.side = g
         elif self.acc * self.side < 1.0:                       # touchdown
             self.t_up = 0.0
-        self.down = self.t_up > 0.02 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
+        # (not while the whole robot goes up: after a hop the push would lift it further each time)
+        self.down = self.t_up > 0.02 and s["vz"] < self.VZ and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
         x = s["roll"] - self.side_slope
         self.out = self.E > 0.12 and abs(x) > self.SOFT and x * self.rate > 0                      # leaning onto one crown and still going
         lim = min(self.v_near, self.v_far, self.v_feel)

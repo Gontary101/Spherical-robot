@@ -29,6 +29,8 @@ def mode_climb(p):
 
 
 class Autonomy:
+    FOOT = 0.14                              # m between a foot and a drop (0.10 wanted, and what the map may be wrong by)
+
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
         self.local = LocalPlanner(seed)
@@ -195,8 +197,21 @@ class Autonomy:
             lim, self.kept = 0.0, self.kept + 1
         return float(np.clip(v, -lim, lim))
 
+    def _feet(self, v, w):
+        """The same for the feet, which swing out half a metre ahead and behind when it turns: none comes closer to a drop than FOOT."""
+        if self.view is None or self.on_edge or self.view.Dd.min() > 2.9:
+            return v, w
+        x, y, th = self._x0()[:3]
+        now = self.view.feet(x, y, th)
+        for k in (1.0, 0.6, 0.3, 0.1):
+            a, b = 0.35 * k * v, 0.35 * k * w
+            if min(self.view.feet(x + f * a * math.cos(th + f * b / 2), y + f * a * math.sin(th + f * b / 2), th + f * b) for f in (0.5, 1.0)) >= min(self.FOOT, now):
+                return k * v, k * w
+        self.kept += 1
+        return 0.0, 0.0
+
     def _out(self, v, w, hold=False, request=None):
-        v = self._guard(v, w)
+        v, w = self._feet(self._guard(v, w), w)
         self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
 
     def _plan_field(self, t):
