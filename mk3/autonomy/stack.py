@@ -53,6 +53,7 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
+        self.start, self.careful = dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
         self.loose = 2                                              # how badly the position is held here (perception.holding)
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
@@ -225,9 +226,14 @@ class Autonomy:
             self._say("lost", "does not know where it is in the map: standing until it does")
             self._out(0.0, 0.0, hold=True)
             return self.cmd
-        self._plan_field(t)
+        turning = self.start is not None and self._first_turn(p)
+        if not turning:
+            self._plan_field(t)
         t3 = time.process_time()
-        self._behave(p)
+        if not turning:
+            self._behave(p)
+        if self.map is None:
+            return self.cmd
         # the edge being crossed, or, until the robot is off it again, the one it has given up
         if self.edge is not None and self.edge_phase == "climb":
             self.line = (*self.edge["p"], *self.edge["n"])
@@ -238,6 +244,33 @@ class Autonomy:
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)
         return self.cmd
+
+    def _first_turn(self, p):
+        """Half a turn on the spot after the first 2.5 s of standing, and only then a map and driving: it lets the LiDAR odometry tell the offset of
+        its accelerometers from a tilt (1.19 -> 0.50 deg, SLAM agent). Without room for it: off without the turn, slower for 20 s."""
+        s, (x, y) = self.start, self.pos[:2]
+        if self.k <= self.STAND or p.get("mode") != "drive":
+            return False
+        i, j = self.map.idx(x, y)
+        s["left"] = s.get("left", math.pi) - abs(wrap(self.yaw - s.get("yaw", self.yaw)))
+        s["yaw"], s["t"] = self.yaw, s.get("t", self.t)
+        room = (math.hypot(self.terrain.sx[i, j], self.terrain.sy[i, j]) < fast.ACROSS[0] and self.t - s["t"] < 6.0
+                and min(self.view.clearance(x, y, a, edges=True) for a in np.arange(0.0, math.pi, 0.2)) > 0.10
+                and all(math.hypot(q[1] - x, q[2] - y) > self.SWEEP + 0.75 for q in self.movers))
+        if room and s["left"] > 0.05:
+            self._say("start", "half a turn before the map begins", left=round(math.degrees(s["left"])))
+            self._out(0.0, min(self.SPIN, math.sqrt(2 * 3.0 * s["left"])), hold=False)
+            return True
+        self.start = None
+        if room:
+            self.map, self.k = None, self.STAND - 10                # a new map: the old one is as askew as the position was
+        else:
+            self.careful = self.t + 20.0
+        self._say("start", "turned: the map begins" if room else "no room for the half turn: off without it, slower for 20 s")
+        self._out(0.0, 0.0, hold=True)
+        return True
+
+    SWEEP, SPIN = 0.53, 2.0                                        # m from the axle to the tips of its arms; rad/s
 
     def _guard(self, v, w):
         """Last word on every command, whoever gave it: the robot can stop before its wheels come to ground that has not been seen, to a
@@ -315,6 +348,8 @@ class Autonomy:
                 v, w, hold, request = self.back["v"], self.back["w"], False, None
         if self.k <= self.STAND:
             v, w, hold = 0.0, 0.0, True
+        if self.t < self.careful:
+            v = min(max(v, -0.8), 0.8)
         a, b = self._feet(self._guard(v, w), w)
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b

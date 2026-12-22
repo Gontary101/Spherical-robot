@@ -267,13 +267,48 @@ def test_track_slides_off():
 
 
 def test_bollard():
-    """Called a person, but lower than 1 m and a post of the map: slows down, no distance as from a person. Without the map, or higher, it is treated as one."""
+    """A post of the map that is called a person slows down and gets no person's distance. Everything that could be somebody does."""
     from seen import Seen
-    for high, known, n in ((.95, lambda p: math.dist(p, (2, 0)) < .2, 0), (.95, None, 1), (1.5, lambda p: True, 1), (.95, lambda p: False, 1)):
-        s = Seen(known)
+    known = lambda P: np.hypot(P[:, 0] - 2, P[:, 1]) < .06 + .15                              # noqa: E731  the map: a bollard at (2, 0), radius 6 cm
+    a = np.linspace(0, 2 * math.pi, 10, endpoint=False)
+    round_ = lambda x, y, R, h: np.c_[x + R * np.cos(a), y + R * np.sin(a), np.linspace(.3, h, 10)]      # noqa: E731
+    bollard = round_(2, 0, .06, .95)
+
+    def run(cloud, at=lambda t: (2.0, 0.0), known=known, n=20, tracks=lambda t: []):
+        s, out = Seen(known), []
+        for i in range(n):
+            t = .1 * i
+            s.step(t, (.6, 0), 0.0, [obj(1, "person", *at(t), t)], tracks(t), cloud(t))
+            assert s.v_max < 1.01                                                             # slows down in every case
+            out.append(len(s.movers) + len(tracks(t)))
+        return out
+    assert run(lambda t: bollard)[-1] == 0                                                    # the bollard itself
+    assert run(lambda t: bollard, known=None)[-1] == 1                                        # the same without a map
+    child = np.concatenate([bollard, round_(2, .3, .10, .9)])
+    assert run(lambda t: child, at=lambda t: (2.0, .3)) == [1] * 20                           # a child of 0.9 m, 0.3 m beside it
+    assert run(lambda t: child, at=lambda t: (2.0, .05)) == [1] * 20                          # the same, and the camera puts the child on the bollard
+    assert run(lambda t: child, at=lambda t: (2.0, .15)) == [1] * 20                          # or in between
+    sits = np.concatenate([bollard, round_(2, 0, .18, 1.5)])
+    assert run(lambda t: sits) == [1] * 20                                                    # somebody sitting on it
+    chair = round_(2, 0, .30, .98)
+    assert run(lambda t: chair) == [1] * 20                                                   # somebody low, wide (wheelchair, crouching) at a bollard's place
+    goes = lambda t: (2.0, max(0.0, t - 1.0) * .5)                                            # noqa: E731  stands like the post, then moves off
+    G = run(lambda t: np.concatenate([bollard, round_(*goes(t), .06, .9)]), at=goes, n=40)
+    first = next(i for i, n in enumerate(G) if n)
+    assert goes(.1 * first)[1] <= .35 and all(G[first:]), (first, G)                          # a person after 0.35 m at the latest, and for good
+    back = lambda t: (2.0, .5 * max(0.0, 1 - abs(t - 1.5)))                                   # noqa: E731  moves off and comes back to the very place
+    assert run(lambda t: np.concatenate([bollard, round_(*back(t), .06, .9)]), at=back, n=110)[-1] == 1          # 8 s later still: what has moved once is no post
+    assert run(lambda t: bollard, at=lambda t: (2.0, .35))[-1] == 1                           # the camera puts somebody beside the post, the LiDAR sees only the post
+
+
+def test_name_without_a_body():
+    """A name where the LiDAR sees nothing, or inside the robot, closes no way. It still slows down."""
+    from seen import Seen
+    for x, cloud, n in ((2.0, post(5, 5), 0), (2.0, post(2, 0), 1), (.35, post(.35, 0), 0)):
+        s = Seen()
         for i in range(8):
-            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 2.0, 0, .1 * i)], [], post(2, 0, high=high))
-        assert len(s.movers) == n and s.v_max < 1.2, (high, n, s.movers, s.v_max)
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "bicycle", x, 0, .1 * i)], [], cloud)
+        assert len(s.movers) == n and s.v_max < 1.3, (x, n, s.movers, s.v_max)
 
 
 def test_things_of_the_scene():

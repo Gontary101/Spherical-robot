@@ -8,7 +8,7 @@ LX,LY=4.0,6.0; T=20.
 def world(k):
     r=np.random.default_rng(1000*S0+k); a=r.uniform(-math.pi,math.pi); u=np.array([math.cos(a),math.sin(a)]); t=np.array([-u[1],u[0]])
     P=lambda x,y: u*x+t*y                                      # plane of the platform -> world; the edge is x = LX
-    amp=r.uniform(*((.005,.020) if 'OLD' in os.environ else (.002,.006) if k%2 else (.006,.020))); st=[(0,0,LX,LY,a,H-.022)]
+    amp=r.uniform(*((.005,.020) if 'OLD' in os.environ else (.002,.006) if k%2 else (.006,.020))); st=[(0,0,LX,LY,a,H-(.022 if k%2==0 or 'OLD' in os.environ else .010))]          # half of the floors smoother: rough ones stop it long before the edge
     n_x,n_y=int(2*LX/.4),int(2*LY/.4)
     for i in range(n_x):
         for j in range(n_y):

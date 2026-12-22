@@ -49,15 +49,18 @@ class Seeing(stack.Autonomy):
         super().carry(fragile)
         self.v_own = self.local.v_max
 
-    def fixed(self, xy, r=.15):
-        """Does the map of the quarter have something solid within r of this place (odometry frame)?"""
-        if self.p2m is None or self.prior is None:
-            return False
+    def fixed(self, P, r=.15):
+        """Does the map of the quarter have something solid within r of these places (odometry frame)?"""
+        P, q = np.atleast_2d(P), self.prior
+        if self.p2m is None or q is None:
+            return np.zeros(len(P), bool)
+        if not hasattr(self, "to_solid"):
+            from scipy import ndimage as ndi
+            self.to_solid = ndi.distance_transform_edt(~q["occ"]) * q["cell"]
         c, s, x, y = self.p2m
-        q = self.prior
-        j, i = [int((v - o) / q["cell"]) for v, o in zip((c * xy[0] - s * xy[1] + x, s * xy[0] + c * xy[1] + y), q["origin"])]
-        n = int(math.ceil(r / q["cell"]))
-        return bool(q["occ"][max(i - n, 0):i + n + 1, max(j - n, 0):j + n + 1].any())
+        j, i = [np.floor((v - o) / q["cell"]).astype(int) for v, o in zip((c * P[:, 0] - s * P[:, 1] + x, s * P[:, 0] + c * P[:, 1] + y), q["origin"])]
+        h, w = q["occ"].shape
+        return (i >= 0) & (j >= 0) & (i < h) & (j < w) & (self.to_solid[i.clip(0, h - 1), j.clip(0, w - 1)] <= r)
 
     def step(self, p):
         if self.on:

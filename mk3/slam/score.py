@@ -318,5 +318,17 @@ def decoys(folder, files):
         print(f"{os.path.basename(n):30s} {tries} pieces looked for where they are not: passed the single test {len(taken)}, pairs that agree {c}; nearest to passing (score, share, against, lead) {k}")
 
 
+def start(folder, files):
+    """Tilt against gravity over the first minute after switching on, and what was found of the offset of the accelerometer."""
+    import json
+    f, b = truth(folder), json.load(open(os.path.join(folder, "meta.json")))["true_imu_offsets"]["acc"]
+    for n in files:
+        z = np.load(n)
+        t, G = z["t"] - z["t"][0], f(z["t"])
+        a = np.degrees(np.arccos((z["up"] * G[:, 2, :3]).sum(1).clip(-1, 1)))
+        print(f"{os.path.basename(n):26s} tilt (deg), mean of 1 s, at " + ", ".join(f"{x} s {a[(t > x - 0.5) & (t < x + 0.5)].mean():.2f}" for x in (2, 5, 8, 12, 20, 30, 45, 58) if x < t[-1])
+              + f"; largest from 20 s on {a[t > 20].max():.2f}; offset found {z['ba'].round(3)}, true {np.round(b, 3)}")
+
+
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(start=start, odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])

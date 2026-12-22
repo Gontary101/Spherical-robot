@@ -275,12 +275,14 @@ class Mission:
     # ---------------------------------------------------------------- follow a person
     def _again(self, q):
         """The person followed under a new number. Somebody who walks past must not take their place: the robot does not know a face, so it accepts
-        only who starts from the very place where they stood, or who is alone where they must have got to within the last 3 s."""
+        only who starts from the very place where they stood, or who is alone where they must have got to within the last 3 s. And nobody
+        who was seen somewhere else at the same time."""
         dt, start = self.t - q["t"], {k.id: k.z0 for k in self.nav.tracker.tracks}
+        there = [a for a in self.nav.people if a[0] not in q["others"]]
         if np.linalg.norm(q["v"]) < 0.25:
-            c = [a for a in self.nav.people if a[0] in start and np.linalg.norm(start[a[0]] - q["x"]) < 0.6]
+            c = [a for a in there if a[0] in start and np.linalg.norm(start[a[0]] - q["x"]) < 0.6]
         else:
-            c = [a for a in self.nav.people if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt] if dt < 3.0 else []
+            c = [a for a in there if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt] if dt < 3.0 else []
         return c if len(c) == 1 else []
 
     def _empty(self, q):
@@ -302,10 +304,12 @@ class Mission:
             c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people]
             if c:
                 a = min(c, key=lambda x: x[0])[1]
-                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
+                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set())
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
-            if not same:
+            if same:
+                q["others"] |= {a[0] for a in nav.people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8}
+            else:
                 same = self._again(q)
             if same:
                 a = same[0]

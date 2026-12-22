@@ -82,6 +82,10 @@ class Actors:
         u = d / r
         q = robot - o["p"]
         n = np.linalg.norm(q)
+        if a["name"] == "guide":                            # looks round, and waits for the robot when it has fallen behind
+            o["behind"] = n > (3.0 if o.get("behind") else 5.0)
+            if o["behind"]:
+                return
         if n < 1.35 and u @ q > 0.35 * n:                   # the robot is in the way
             o["still"] += dt
             if o["still"] < 2.0 or n < 0.75:

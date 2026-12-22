@@ -3,6 +3,7 @@
 #   run.sh <route> <seed>    route: round back both blocks bench yard facades (drives.py). The drive in full physics, its scans with all faults, odometry, tilt, slip,
 #                            loop closure (as it is; odometry 1 % and 3 % worse; carried 15 m, unnoticed and noticed), double walls
 #   run.sh creep <seed>      stands 45 s, then creeps at 0.2 m/s: how far the pose slips while a rim is out of sight; also with one wall only and with nothing upright
+#   run.sh start <seed>      switched on standing, then creeping: tilt against gravity without and with half a turn on the spot after 2.5 s
 #   run.sh alike <seed>      streets that look alike, 3 kinds x 3 qualities of odometry: false loops (needs the scans of any drive: RAYS=folder)
 #   run.sh reloc <map run> <other run>   put down anywhere in the map of one run (e.g. round_1) with the scans of another
 # In the environment: DIR = where recordings and results go (slam/run, not in git; about 2 GB a drive), CORES (2), UNTIL = s of the drive, SPEED (1.0 m/s), STILL = s it stands first (0),
@@ -14,7 +15,8 @@ r=$1; s=$2; o=${r}_$s; n=${NOISE:-$s}; [ "$n" = "$s" ] || o=${o}n$n
 FAULTS="lag=${LAG:-+}0.005 turn=${TURN:-+}0.3 shift=0.005 gain=0.005 mast=0.2 height=0.0005 shake=1 tread=${TREAD:-0.01} $MORE"
 
 record() {                                                         # <route> <until s> <speed>: drive, scans, wheel angles
-  [ -e drives/$1_$s.npz ] || python3 $S/drives.py $1 drives/$1_$s.npz $2 $s $3 > log/drive_$1_$s.log 2>&1 || { tail -5 log/drive_$1_$s.log; exit 1; }
+  case $1 in creep|start|turned) q=round;; *) q=$1;; esac
+  [ -e drives/$1_$s.npz ] || python3 $S/drives.py $q drives/$1_$s.npz $2 $s $3 > log/drive_$1_$s.log 2>&1 || { tail -5 log/drive_$1_$s.log; exit 1; }
   tail -1 log/drive_$1_$s.log 2>/dev/null || true
   [ -e data/$o/wheels.csv ] || { python3 $S/cast.py drives/$1_$s.npz data/$o --cores $C --seed $n --glass --mixed > log/cast_$o.log 2>&1 && python3 $S/cast.py wheels drives/$1_$s.npz data/$o || { tail -5 log/cast_$o.log; exit 1; }; }
 }
@@ -23,9 +25,12 @@ track() {                                                          # <result> [o
 }
 case $r in
 creep)
-  STILL=45; export STILL; mkdir -p drives; [ -e drives/creep_$s.npz ] || python3 $S/drives.py round drives/creep_$s.npz 245 $s 0.2 > log/drive_creep_$s.log 2>&1; record creep 245 0.2
+  export STILL=45; record creep 245 0.2
   track ${o}_street; track ${o}_wall side=1 blind=999; track ${o}_open side=2 blind=999
   python3 $S/score.py table data/$o out/${o}_{street,wall,open}.npz; python3 $S/score.py holds data/$o out/${o}_{street,wall,open}.npz;;
+start)
+  export STILL=20; record start 60 0.2; track ${o}_k; python3 $S/score.py start data/$o out/${o}_k.npz
+  export SPIN=180; o=turned_$s; record turned 60 0.2; track ${o}_k; python3 $S/score.py start data/$o out/${o}_k.npz;;
 alike)
   export RAYS=${RAYS:?a folder with scans, e.g. $D/data/round_1}
   for u in 0 1 3; do for e in 0.0035 0.01 0.03; do echo $u $e; done; done | xargs -P $C -L 1 bash -c 'd=data/alike_$1_$2_'$s'; o=out/alike_$1_$2_'$s'; [ -e $o.npz ] || { python3 '$S'/alike.py $d $1 $2 '$s' && python3 '$S'/slam.py $d/out.npz $o.npz; } > log/alike_$1_$2_'$s'.log 2>&1' _

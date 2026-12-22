@@ -130,7 +130,7 @@ rubber, the bending of the printed shell. `calc_wheel.py` compares it with the t
 - **The side pads' outer rib (abs(y) 107 ... 119) is closed and printed solid.** With grooves up to the crown an edge found 107 N on a block and 10 N in a groove (3.1 mm); hollow blocks as in the
   rest of the pad give way at about 50 N. With the rib every angle of the wheel gives the same force within 1 %.
 - Origin: crown pad `wheel_crown.py` (plane strain); side pad 3D finite elements of the real pad on a rigid shell, large deflection, no friction, up to 3.5 mm on an edge and 2 mm on flat
-  ground; shell `wheel_fe.py`, linear. The band is an assumption for the scatter of printed TPU 85A.
+  ground; shell `wheel_fe.py`, linear. Shape of the pressed tread for the film: `pad_shapes.py`. The band is an assumption for the scatter of printed TPU 85A.
 - Checked on 22 December with a harder contact in the finite elements (1000 instead of 60 N/mm3; the old one let the ground sink into the rubber): the wheel is 3 ... 8 % stiffer on flat ground
   and 4 ... 17 % on an edge between 2 and 7 mm. That lies inside the band but for 1 % at 7 mm on an edge, and the stress changes by less than 5 %, so table 2 and the limits stay.
 
@@ -175,7 +175,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.
-  Pan and deck are screwed to both plates. The two bulkheads hang on the right plate alone, and mast box and bays between them: in a hard landing the plates shift by about 0.6 mm against each other
+  Pan and deck are screwed to both plates. The two bulkheads and a small shelf (`mast_shelf`, it holds along x) hang on the right plate alone, and mast box and bays on them: in a hard landing the plates shift by about 0.6 mm against each other
   in every direction, and a sheet that ties them beside the axle breaks, stiff or springy. Nothing else may be fixed to both plates there.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
   lean the hub by 15 ... 25 mrad and overload deck and bulkheads. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),

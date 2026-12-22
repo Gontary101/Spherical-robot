@@ -86,7 +86,7 @@ def environment(geoms):
         world = os.path.realpath(os.path.join(HERE, "..", "world"))
         for im in bpy.data.images:                               # the file may have been saved somewhere else: find its textures again
             if im.source == "FILE" and not im.packed_file and not os.path.exists(bpy.path.abspath(im.filepath)):
-                f = im.filepath.replace(os.sep, "/"); p = next((q for q in (os.path.join(world, f.split("/demo/world/")[-1]), os.path.join(world, "out", f.lstrip("/"))) if os.path.exists(q)), None)
+                f = im.filepath.replace(os.sep, "/"); p = next((q for q in (os.path.join(world, f.split("/demo/world/")[-1]), os.path.normpath(os.path.join(world, "out", f.lstrip("/")))) if os.path.exists(q)), None)
                 if p: im.filepath = os.path.normpath(p)
                 else: raise FileNotFoundError(f"texture {im.filepath} of {CAMPUS}")
         return True

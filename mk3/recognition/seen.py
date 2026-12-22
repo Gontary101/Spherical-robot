@@ -15,7 +15,7 @@ What a name changes for the robot. It adds caution or meaning and nothing else.
     seen.name(track id)      class or None;   seen.objects(cls)   [(x, y, size, conf, t)] of what was found twice
     seen.reason(xy, yaw)     one sentence when something with a name stands in the way
 
-    Seen(known)              known(xy) -> does the map have something fixed at this place? (a bollard, a post; left out: never)
+    Seen(known)              known(P) -> for each place (n, 2) in the odometry frame: does the map have something fixed there, within the error of map and place (0.15 m)? Left out: never
 
 THE RULE. Whatever LiDAR or depth cameras measure stays an obstacle, whatever the network says. This file never gets the obstacle map, never returns a point or a track to be taken
 out, and its limits are joined to the others by min() and by adding rows. So a wrong name costs time and a missed one costs the extra caution, never the obstacle
@@ -31,7 +31,9 @@ out, and its limits are joined to the others by min() and by adding rows. So a w
 | chair     | may be moved by somebody: stays out of the lasting map |
 | suitcase, bag | not pushed, not driven round for ever: reported, "may I ask you to move it?"; stays out of the lasting map |
 
-A "person" lower than 1 m exactly where the map has a post is a bollard at night: it slows down like a person (it could be a child beside it) and stays the obstacle it is, but no more.
+At night the network calls bollards people. Such a name only slows down (and the thing stays the obstacle it is) if ALL of this holds: the camera puts it where the map has a post, it is lower
+than 1 m, every LiDAR point around it belongs to the map, and it has never moved. A child beside the post, somebody sitting on it, or whatever begins to move is a person with the full distance (test_bollard).
+Somebody "stands there" (movers) only where the LiDAR has points too and outside the robot's own hull: a false name beside the axle once closed the way all round.
 The first sight already slows down (`sure` is not asked for); movers and the closed gap need less doubt, see below.
 """
 import math
@@ -52,12 +54,13 @@ POST = 1.0                                                  # m: a gap is closed
 HOLD = 10.0                                                 # s that LiDAR points alone keep the name of somebody who stands where no camera looks
 KEEP, TWICE = 2.0, 3.0                                      # s a closed gap lasts after it was last seen; s an unconfirmed name lasts
 SLID = 2.0, 1.5                                             # s since the picture, m between track and picture: a track that broke off is put back to where the camera saw them stand
+MOVED, MORE = .25, 5.0                                      # m from its first place: it moves; s for which LiDAR points that are not in the map count against a post
 GONE = 1.0                                                  # s without any LiDAR point where somebody stood
 
 
 class Seen:
     def __init__(self, known=None):
-        self.known = known or (lambda xy: False)
+        self.known = known or (lambda P: np.zeros(len(P), bool))
         self.K, self.same, self.done, self.closed, self.t = {}, {}, {}, [], None     # same: number of an object -> number of the thing it turned out to be; done: forgotten, until a newer picture
         self.ball = -9.0, (0.0, 0.0)
 
@@ -78,10 +81,11 @@ class Seen:
             now.add(i)
             k = self.K.get(i)
             if k is None:
-                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, track=None, sure=False, high=0.0)
+                k = self.K[i] = dict(id=-1 - i, cls=o["cls"], xy=new, v=np.zeros(2), t=-9.0, seen=t, track=None, sure=False, high=0.0, body=-9.0, more=-9.0, moved=False, first=(new, o["sd"]))
             if o["t"] > k["t"]:                              # a new picture has shown it
                 if k["track"] is None:                       # (the tracker knows better where somebody is who walks)
                     k["xy"] = new
+                k["moved"] |= np.linalg.norm(new - k["first"][0]) > max(MOVED, 3 * (o["sd"] + k["first"][1]))
                 k["cam"] = new, np.hypot(*o.get("v", (0.0, 0.0))) if o.get("measured", True) else 9.0
                 k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"], left=False)
         self._follow(t, dt, tracks, cloud)
@@ -119,9 +123,17 @@ class Seen:
         for k in self.K.values():
             if k["cls"] not in WALKS:
                 continue
-            if C is not None:
+            if C is None:
+                k["body"] = t                                # (no LiDAR given: the picture is believed)
+            else:
+                near = np.hypot(*(C - k["xy"]).T) < .45
+                if near.sum() >= 3:
+                    k["body"] = t
+                    if (~np.asarray(self.known(C[near]), bool)).sum() >= 2:
+                        k["more"] = t                        # something stands there that the map does not have
                 k["high"] = max(k["high"], float(H[np.hypot(*(C - k["xy"]).T) < .3].max(initial=0.0)))
             if k["track"] is not None:
+                k["moved"] |= np.hypot(*T[k["track"]][3:5]) > .3
                 r = T[k["track"]]
                 k["xy"], k["v"], k["seen"] = np.array(r[1:3]), np.array(r[3:5]), t - r[8]
                 k["at"] = k["xy"]
@@ -150,8 +162,12 @@ class Seen:
         return k["cls"] in WALKS and t - k["t"] > HOLD
 
     def _standing(self, tracks):
-        return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and np.linalg.norm(k["xy"] - self.xy) < REACH
-                and not (k["high"] < POST and self.known(k["xy"])) and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
+        return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and ROBOT + .15 < np.linalg.norm(k["xy"] - self.xy) < REACH
+                and self.t - k["body"] < GONE and not self._post(k) and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
+
+    def _post(self, k):
+        """Is this "person" a bollard of the map? Only if nothing at all speaks against it."""
+        return k["high"] < POST and not k["moved"] and self.t - k["more"] > MORE and "cam" in k and bool(np.all(self.known(k["cam"][0][None])))
 
     # ------------------------------------------------------------------ what follows from it
     def _between(self, t):

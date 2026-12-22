@@ -128,7 +128,7 @@ present camera level would cost the ground close ahead that kerbs and stairs nee
 ## What a name changes
 
 **A name only ever adds caution or meaning.** What the LiDAR or a depth picture measures stays an obstacle, whatever the network says; somebody the network misses is still an obstacle. `seen.py` cannot break this by its make: it never
-gets the map, returns no point and no track to be taken out, and its limits are joined to the planner's own by min() and by adding rows. Tests: `test_rule` (random names never give a higher speed or a missing track), `test_wrong_name`.
+gets the obstacle map, returns no point and no track to be taken out, and its limits are joined to the planner's own by min() and by adding rows. Tests: `test_rule` (random names never give a higher speed or a missing track), `test_wrong_name`.
 
 | class | what changes |
 |---|---|
@@ -141,11 +141,18 @@ gets the map, returns no point and no track to be taken out, and its limits are 
 | suitcase, bag | not pushed and not driven round for ever: "may I ask you to move it?"; stays out of the lasting map |
 
 - **First sight slows down, the second look enters.** Only the speed listens to a single picture; closing a gap, a goal and an entry need two finds.
+- "Somebody stands there" needs LiDAR points at the place, outside the robot's own hull. Otherwise the name only slows down: a false name beside the axle once closed the way all round.
+- **A bollard that is called a person** (at night) slows down like a person and stays the obstacle it is, but the robot keeps no person's distance from it. Only if ALL of this holds: the camera puts it within 0.15 m of
+  something fixed on the map, it is lower than 1.0 m, every LiDAR point around it belongs to the map, and it has never moved. Tested as people with the full distance: a child of 0.9 m standing 0.3 m beside the bollard (also when the
+  camera puts it on the bollard), somebody sitting on it, somebody low and wide at its place, a thing at its place that begins to move (at the latest after 0.35 m, and for good). Each condition alone is needed: without it a test fails.
 - A gap is closed only between two who are higher than 1.0 m, measured by the LiDAR: our bollards are lower, and at night the network calls them people.
 - The speeds and distances of the table are my choice (assumed), not measured on people.
-- The LiDAR looks all round, the camera 43 degrees: the LiDAR carries on who was named. A name ends when the place is empty for 1 s, when who walked is lost, or after 10 s without a picture.
+- The LiDAR looks all round, the cameras 43 degrees to the front and 43 to the rear: the LiDAR carries on who was named. If their track slides off to something beside them and breaks, the name goes back to where the camera saw them stand. A name ends when the place is empty for 1 s, when who walked is lost, or after 10 s without a picture.
 - Nothing is closed ahead of or behind a car: its middle is off by about 1.4 m (above), a guess about where it will go would block free road.
 - Moved things: the memory takes a thing to its new place when it is found more than 15 cm away from the old one.
+
+**Whom to follow** (`follow.py`): only somebody with the name of a person. If they are lost, the robot stands still and looks around (front and rear camera, all round in 12 s). It goes on only with a person who is where the
+lost one can have stayed or walked on to, if nobody else is there, and never with somebody it saw beside them before. After 25 s it says that it lost them. It never knows WHO somebody is. The name decides on the person, never on where it is safe to drive.
 
 ## The sensor model of the fast simulation
 
@@ -161,6 +168,7 @@ Does it repeat the 13 short drives, whose pictures were not used for its looks? 
 | entered | 1.00 / 6 of 6 | 0.96 / 6 of 7 | 0.98 / 3 of 3 | 0.64 / 3 of 4 | | | 0.6 / 0 |
 
 Chairs are far off, because the drives showed only two, both badly placed; do not trust the model for chairs. Night: 2.3 false people / 4 measured, so the model is too kind there.
+Not in the model: that bollards in particular look like people at night; `trial.py posts` tests the worst case instead (every one, in every picture).
 Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 
 ## The network
@@ -183,7 +191,8 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 
 ## Files
 
-`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `test_recognition.py` tests (2 s) ·
+`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `follow.py` whom to follow ·
+`trial.py` missions with and without names · `test_recognition.py` tests (8 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light
@@ -193,11 +202,14 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
     python3 measure.py plan.json truth.json out photos.json results.json dets.json
     python3 plan.py drives poses.npz plan_dr.json 13                                # then scenes, convert, truth, run as above
     python3 confirm.py plan.json truth.json out dets.json plan_dr.json truth_dr.json out_dr dets_dr.json confirm.json
+    python3 confirm.py way plan_way.json truth_way.json way dets_way.json way.json      # the long drives; their plan: plan.ways
+    python3 sensor.py plan.json truth.json out dets.json plan_dr.json truth_dr.json out_dr dets_dr.json          # -> sensor.json
+    GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 python3 trial.py follow out.jsonl with day 0-7 stops                 # missions, see the head of the file
 
 ## How it was measured
 
 - **Pictures:** 48 for tuning, 156 for the test, 36 for the comparison of camera places, 65 on drives; rendered in the photoreal scene (state J3) at the camera's true place, height, tilt and lens, 720 x 720 of the 720 x 1280
-  pixels (below are only the 0.5 m before the robot), 16 samples (7 pictures 24), 29 minutes of the rented T4 in all. Tuning and test use other people, balls, bicycles, cars and places. Truth from the number of the object in every pixel.
+  pixels (below are only the 0.5 m before the robot), 16 samples (7 pictures 24), 29 minutes of the rented T4, and 10 minutes more for the 136 pictures of the long drives. Tuning and test use other people, balls, bicycles, cars and places. Truth from the number of the object in every pixel.
 - **Few different things:** 4 people, 2 balls, 1 bicycle, 1 car, 1 suitcase, about ten chairs in the test. The ranges in `results.json` count pictures, not things; for other bicycles or cars the photographs say more.
 - **Hit:** right class, above the threshold, overlap of at least 0.4 with the visible part or the whole outline. Not counted: under 150 pixels, more than 85 % hidden, beyond 10.5 m. Thresholds from tuning pictures only.
 - **Assumed, not measured:** the sensor (noise, 33 ms at most, blur from turning with 0.25 rad/s, one sigma), dusk 10 lux and night 2 lux made from the pictures in shade; noise of the depth picture as in autonomy/simworld.py (up to 4 m), LiDAR 2 cm

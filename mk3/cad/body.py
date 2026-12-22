@@ -36,6 +36,7 @@ PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 2 mm", price=26.0),
+    "sheet_strip": dict(material="5052-H32 strip 14 x 2", process="saw to 120 mm, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear differ: the rear one is lower beside the plate, the folded arm passes over it"),
 }
 
@@ -229,6 +230,16 @@ def deck():
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))]).clean())
 
 
+STRIP = (136.0, X_END, 2.0)            # x, thickness
+
+
+def end_strips(z):
+    """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with up to 2 kN (calc_drop.py)."""
+    a, b, t = STRIP
+    s = box(a, b, -YP, YP, z - t, z)
+    return s, c2(s)
+
+
 def bulkhead(t):
     """Both hang on the right plate, and mast box and bays on them: nothing beside the axle may tie the two plates. A hard landing turns the axle by up to 7 mrad against the frame, the plates shift
     by 0.6 mm against each other in every direction, and a sheet between them breaks, stiff or springy (calc_drop.py). Folded, the rear arm passes over the rear one and over the front one."""
@@ -287,6 +298,10 @@ def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
+    for n, sheet, z in (("pan", "belly_pan", ZB[0]), ("deck", "deck", ZD[0])):
+        for t, q in zip("FR", end_strips(z)):
+            k.add(f"{n}_strip_{t}", q, key="sheet_strip", rho="al")
+            k.link(f"{n}_strip_{t}", sheet, "structural acrylic")
     for t in "FR":
         k.add(f"bulkhead_{t}", bulkhead(t), key="bulkhead", rho="al")
     k.both("rim_arch", arch(), "LR", rho="al")

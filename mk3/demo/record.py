@@ -9,6 +9,7 @@ of its object in the Blender scene.
 """
 import json
 import math
+import os
 
 import numpy as np
 
@@ -28,6 +29,14 @@ def law():
     import model
     c = {k: np.asarray(v).tolist() if not isinstance(v, dict) else {a: np.asarray(b).tolist() for a, b in v.items()} for k, v in vars(model).items() if k.startswith(("FE_", "TYRE", "EDGE_", "SIDE_", "FLAT_", "TREAD", "LAW", "OVER", "LOAD_Y", "SHOULDER", "HARD_Y", "CAP", "MAST")) and k not in ("EDGE_LIMIT", "TREADS") and not callable(v)}
     return hashlib.sha1(js.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def controller():
+    """Fingerprint of the controller that drives: the files of every module that was loaded from a folder named control (mk3/control or a released copy in autonomy/tools)."""
+    import hashlib
+    import sys
+    f = {os.path.basename(m.__file__): m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None) and os.path.basename(os.path.dirname(os.path.abspath(m.__file__))) == "control"}
+    return hashlib.sha1(b"".join(k.encode() + open(f[k], "rb").read() for k in sorted(f))).hexdigest()[:12] if f else None
 
 
 class Recorder:
@@ -115,7 +124,7 @@ class Recorder:
             if self.r.deepest > DEEPEST:
                 raise ValueError(f"a loose object was {1e3 * self.r.deepest:.2f} mm deep in something: this run must not be filmed")
             self.out["info"]["deepest_mm"] = round(1e3 * self.r.deepest, 3)
-        out = dict(self.out, geoms=self.geoms, dyn={})
+        out = dict(self.out, control=controller(), geoms=self.geoms, dyn={})
         for b, L in self.out["dyn"].items():
             a = np.reshape(L, (-1, 7)) if L else np.zeros((0, 7))
             still = len(a) and np.abs(a - a[0]).max() < 4e-4

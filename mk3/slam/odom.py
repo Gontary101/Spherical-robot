@@ -124,7 +124,7 @@ def main():
     log = Log(a.folder)
     log.files = log.files[:a.scans]
     o = {k: v if k == "cal" else float(v) for k, v in (s.split("=") for s in a.set)}
-    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake", "tread") if k in o}, seed=a.fault_seed)
+    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake", "still", "tread") if k in o}, seed=a.fault_seed)
     t, T, ms, *extra = METHODS[a.method](log, **o)
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, **(extra[0] if extra else {}), method=a.method + " " + " ".join(a.set))
 

@@ -43,7 +43,7 @@ def drive_housing():
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
-    q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, -177.2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, -86.5) for x in X if abs(x) > 134]
+    q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, B.ZB[0] - .2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > 134]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
     return q + [("bulkhead_F", -1, x, z) for x in (69.5, 79.5) for z in (-46, -24, 9, 43, 72, 90)] + [("bulkhead_R", -1, -x, z) for x in (69.5, 79.5) for z in (-46, -26, 2, 24.5)] + \
         [("mast_shelf", -1, x, z) for x in (27, 43, 59) for z in (65.5, 78.0)]
@@ -61,7 +61,7 @@ def pieces(ring=True):
             f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R")), ("mast_shelf", B.shelf())):
+    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips(B.ZB[0]))), ("deck", fuse(B.deck(), *B.end_strips(B.ZD[0]))), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R")), ("mast_shelf", B.shelf())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())

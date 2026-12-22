@@ -29,7 +29,7 @@ class Log:
         w = os.path.join(folder, "wheels.csv")
         self.wheels = np.loadtxt(w, delimiter=",", skiprows=1) if os.path.exists(w) else None                       # t, angle left, angle right (cast.py wheels)
 
-    def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0, mast=0.0, height=0.0, shake=0.0, tread=0.0, seed=0):
+    def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0, mast=0.0, height=0.0, shake=0.0, tread=0.0, still=None, seed=0):
         """What a real robot has and the recording does not:
         lag     IMU stamps late by so many s
         turn, shift   LiDAR mounted otherwise than believed: deg about each axis, m along each axis
@@ -38,6 +38,8 @@ class Log:
                 the other when the body is pushed the other way (more than 0.3 m/s2, assumed), ahead and sideways, then rings at 30 Hz (guess: 25 to 40)
         height  the mast stands higher than believed by so many m
         shake   motors and gears shake the IMU: white noise, m/s2 rms on each axis; on the gyro 0.01 rad/s for each m/s2. (The knocks of the slabs are in the recording.)
+        still   the same shaking while the wheels hold still; left out: as `shake`. 0 is what the simulation gives: the robot stands on its feet with the motors holding, and the recording then
+                shows 0.017 m/s2 rms, which is the sensor's own noise (data sheet: 175 ug/sqrt(Hz)) and nothing else
         tread   the wheels are bigger or smaller than believed by this share (worn, pumped, warm)
         What the rays see moves with the sensor: a point x of the undisturbed sensor is seen at inv(D) x by one that stands at D."""
         n, r = len(self.imu), np.random.default_rng((seed, 77))
@@ -47,8 +49,13 @@ class Log:
             self.wheels[:, 0] += lag                               # the same clock as the IMU
             self.wheels[:, 1:] *= 1 + tread
         self.imu[:, 1:4] *= 1 + gain
-        self.imu[:, 1:4] += 0.01 * shake * r.normal(size=(n, 3))
-        self.imu[:, 4:7] += shake * r.normal(size=(n, 3))
+        a = np.full((n, 1), shake)
+        if still is not None:
+            t, w = self.wheels[:, 0], self.wheels[:, 1:]
+            q = np.abs(np.stack([np.interp(self.imu[:, 0] + 0.05, t, w[:, i]) - np.interp(self.imu[:, 0] - 0.05, t, w[:, i]) for i in (0, 1)], 1)).max(1) > 0.005      # 0.05 rad/s
+            a = np.where(q[:, None], shake, still)
+        self.imu[:, 1:4] += 0.01 * a * r.normal(size=(n, 3))
+        self.imu[:, 4:7] += a * r.normal(size=(n, 3))
         self.T_bl = self.T_bl @ se3([shift] * 3, [turn] * 3)
         if mast or height:
             t, w = self.imu[:, 0] - lag, np.zeros((2, n))
