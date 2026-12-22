@@ -2,6 +2,7 @@
     kiss   KISS-ICP (no IMU, constant velocity between scans)          kiss0  the same without de-skewing
     rko    RKO-LIO (IMU for de-skewing, prediction and gravity)
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
+    kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
 Written: t (time of each pose), T (4 x 4, body in the frame of the first pose), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
@@ -12,11 +13,13 @@ import numpy as np
 from data import Log
 
 
-def kiss(log, deskew=True, voxel=0.4, max_range=40.0, min_range=0.5, **_):
+def kiss(log, deskew=True, voxel=0.4, max_range=40.0, min_range=0.5, sigma=2.0, motion=0.1, **_):
+    """sigma, motion: start of its adaptive threshold (m) and the deviation from which on it adapts; 2.0 and 0.1 are its defaults, made for cars."""
     from kiss_icp.config import KISSConfig
     from kiss_icp.kiss_icp import KissICP
     c = KISSConfig()
     c.data.max_range, c.data.min_range, c.data.deskew, c.mapping.voxel_size, c.registration.max_num_threads = max_range, min_range, deskew, voxel, 1
+    c.adaptive_threshold.initial_threshold, c.adaptive_threshold.min_motion_th = sigma, motion
     o, T, t, ms = KissICP(c), [], [], []
     for k in range(len(log)):
         x, s = log.body(k)
@@ -27,8 +30,8 @@ def kiss(log, deskew=True, voxel=0.4, max_range=40.0, min_range=0.5, **_):
     return t, T, ms
 
 
-def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=1, double=1, corr=0.5, beta=200.0, jerk=3.0, lag=0.0, **_):
-    from rko_lio.config import LIOConfig
+def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.5, beta=200.0, jerk=3.0, lag=0.0, **_):
+    from rko_lio.config import LIOConfig                           # init: its start-up phase takes the first scans for a standstill; our drives begin in motion
     from rko_lio.lio import LIO
     c = LIOConfig(voxel_size=voxel, max_range=max_range, min_range=min_range, initialization_phase=bool(init), double_downsample=bool(double), max_correspondence_distance=corr,
                   min_beta=beta, max_expected_jerk=jerk, max_num_threads=1)
@@ -61,7 +64,26 @@ def lio(log, **o):
     return t, T, ms
 
 
-METHODS = dict(lio=lio, kiss=kiss, kiss0=lambda log, **k: kiss(log, deskew=False, **k), rko=rko)
+def kissd(log, voxel=0.2, max_range=40.0, min_range=0.5, **o):
+    """KISS-ICP on scans that lio.py has de-skewed with the IMU: tells apart its registration and its assumption of constant velocity."""
+    from kiss_icp.config import KISSConfig
+    from kiss_icp.kiss_icp import KissICP
+    from lio import LIO
+    c = KISSConfig()
+    c.data.max_range, c.data.min_range, c.data.deskew, c.mapping.voxel_size, c.registration.max_num_threads = max_range, min_range, False, voxel, 1
+    f, g, T, t, ms, i, I = LIO(log.T_bi), KissICP(c), [], [], [], 0, log.imu
+    for k in range(len(log)):
+        x, s = log.body(k)
+        j = int(np.searchsorted(I[:, 0], s.max() + 1e-4))
+        f(x, s, I[i:j])
+        a, i = time.perf_counter(), j
+        g.register_frame(f.cloud + f.at, np.zeros(0))
+        ms.append(1e3 * (time.perf_counter() - a))
+        T.append(g.last_pose.copy()), t.append(f.t)
+    return t, T, ms
+
+
+METHODS = dict(lio=lio, kissd=kissd, kiss=kiss, kiss0=lambda log, **k: kiss(log, deskew=False, **k), rko=rko)
 
 
 def main():

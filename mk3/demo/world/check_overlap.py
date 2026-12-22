@@ -130,10 +130,26 @@ def support(W, names, soft):
     return sorted(out, reverse=True)
 
 
-def physics(M, soft):
+def zones(M):
+    """Places where picture and physics are compared: the square, and of the quarter (quarter.py) the market lane and the passage once they are built."""
+    import campus as C
+    x0, x1, (y0, y1) = -4, 26, L.CORRIDOR
+    Z = [dict(name="square", G=[g for g in C.geoms() if g["solid"]], box=(x0, x1, y0, y1), floor=L.ground, skip=("house", "ceiling", "park", "pavement_far", "planter_bed", "prop_twigs"), hide=("house", "park", "ceiling", "earth"),
+              ground=("street", "kerb", "gutter", "pavement", "square", "stair", "ramp", "paving", "patch", "setts", "sett", "pave"))]
+    import quarter as Q
+    S = {g["name"]: g for g in Q.solids()}
+    for n, q in (("lane", Q.LANE), ("passage", Q.PASS)):
+        if n in M:
+            g = S[n]
+            Z.append(dict(name=n, G=[dict(k, solid=True) for k in S.values()], box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
+                          ground=("lane", "passage", "cable_bridge", "yard"), floor=lambda x, y, g=g: g["pos"][2] + g["size"][2] / np.cos(g["pitch"]) - np.tan(g["pitch"]) * (np.asarray(x) - g["pos"][0])))
+    return Z
+
+
+def physics(M, soft, zone):
     """Signed distance of visible points to the union of the collision shapes (positive: the visible point sticks out)."""
     import campus as C
-    G = [g for g in C.geoms() if g["solid"]]
+    G, (x0, x1, y0, y1), floor = zone["G"], zone["box"], zone["floor"]
     P, T = np.array([g["pos"] for g in G]), [g["type"] for g in G]
     R = np.array([L._mat(C.quat(g)) for g in G])
     rad = np.array([np.linalg.norm(g["size"]) if t == "box" else sum(g["size"]) for g, t in zip(G, T)])
@@ -162,15 +178,15 @@ def physics(M, soft):
     rows = []
     for n, (v, f) in M.items():
         # not compared: what gives way (leaves, loose soil and bark in the planters, dry twigs in the vase) and what the robot cannot get near
-        if n in soft or n.endswith(("_bed", "_joints", "_mortar")) or n.startswith(("house", "ceiling", "park", "pavement_far", "planter_bed", "prop_twigs")):
+        if n in soft or n.endswith(("_bed", "_joints", "_mortar")) or n.startswith(zone["skip"]) and not n.startswith("passage"):
             continue
         t = v[f]
         c = t.mean(1)
         nn = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
         a = np.linalg.norm(nn, axis=1) / 2
-        z0 = L.ground(c[:, 0], c[:, 1])
-        k = (c[:, 1] > L.CORRIDOR[0]) & (c[:, 1] < L.CORRIDOR[1]) & (c[:, 0] > -4) & (c[:, 0] < 26) & (c[:, 2] < z0 + 1.6) & (c[:, 2] > z0 - 0.03) & (a > 0)
-        if n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole"):
+        z0 = floor(c[:, 0], c[:, 1])
+        k = (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 0] > x0) & (c[:, 0] < x1) & (c[:, 2] < z0 + 1.6) & (c[:, 2] > z0 - 0.03) & (a > 0)
+        if n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "lane", "passage"):
             k &= nn[:, 2] / np.maximum(2 * a, 1e-12) > (0.5 if n not in ("stairs", "kerb") else -1)       # what a wheel can touch; the inside of the joints does not count
         if k.sum() == 0:
             continue
@@ -182,11 +198,10 @@ def physics(M, soft):
     # the other way round: no invisible obstacle. Points on the free surface of the collision shapes, distance to the visible surface.
     from scipy.spatial import cKDTree
     back = []
-    ground = ("street", "kerb", "gutter", "pavement", "square", "stair", "ramp", "paving", "patch", "setts", "sett", "pave")
     A, B, N = [], [], []
     for i, g in enumerate(G):
         s, c = np.array(g["size"]), P[i]
-        if not (-4 < c[0] < 26 and L.CORRIDOR[0] - 0.5 < c[1] < L.CORRIDOR[1] + 0.5) or rad[i] > 4 or (g["name"].startswith(ground) and not g["name"].startswith("stairside")):
+        if not (x0 < c[0] < x1 and y0 - 0.5 < c[1] < y1 + 0.5) or rad[i] > 4 or (g["name"].startswith(zone["ground"]) and not g["name"].startswith("stairside")):
             continue
         m = 260
         if T[i] == "box":
@@ -214,17 +229,19 @@ def physics(M, soft):
         A.append(q @ R[i].T + c)
         N.append(nn @ R[i].T)
         B.append(np.full(m, i))
+    if not A:
+        return rows, back
     A, B, N = np.concatenate(A), np.concatenate(B), np.concatenate(N)
-    under = (N[:, 2] < -0.9) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 0.08)                               # undersides that nothing can reach
-    free = ~under & (sdf(A + 0.002 * N) > 0.0015) & (A[:, 2] > L.ground(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < L.ground(A[:, 0], A[:, 1]) + 1.6)
+    under = (N[:, 2] < -0.9) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 0.08)                               # undersides that nothing can reach
+    free = ~under & (sdf(A + 0.002 * N) > 0.0015) & (A[:, 2] > floor(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 1.6)
     A, B = A[free], B[free]
     F = []
     for n, (v, f) in M.items():
-        if n in soft or n.startswith(("house", "park", "ceiling", "earth")) or n in FLOOR:
+        if n in soft or n.startswith(zone["hide"]) or n in FLOOR:
             continue
         t = v[f].astype(np.float32)
         c = t.mean(1)
-        k = (c[:, 1] > L.CORRIDOR[0] - 1) & (c[:, 1] < L.CORRIDOR[1] + 1) & (c[:, 0] > -5) & (c[:, 0] < 27) & (c[:, 2] < 3.2)
+        k = (c[:, 1] > y0 - 1) & (c[:, 1] < y1 + 1) & (c[:, 0] > x0 - 1) & (c[:, 0] < x1 + 1) & (c[:, 2] < 3.2)
         k |= (t.max(1) - t.min(1)).max(1) > 0.8
         F.append(t[k])
     F = np.concatenate(F)
@@ -282,22 +299,23 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
     for g, n in loose:
         print(f"    {n}: {1e3 * g:.1f} mm")
     sys.stdout.flush()
-    print("3 physics   visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
-    out = 0
-    rows, back = physics(M, soft)
-    for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
-        ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts")
-        flag = p99 > (2.0 if ground else 5.0)
-        out += flag
-        if flag or full or ground:
-            print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")
-    print("4 invisible obstacles   free collision surface against the visible one, mm")
-    ghost = 0
-    for n, p99, mx, k, at in sorted(back, key=lambda q: -q[1]):
-        flag = p99 > next((v for k, v in GHOST.items() if n.startswith(k) or (k == "table_" and n.startswith("table") and "_" in n)), 25.0)
-        ghost += flag
-        if flag or full:
-            print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
+    out = ghost = 0
+    for zone in zones(M):
+        rows, back = physics(M, soft, zone)
+        print(f"3 physics   {zone['name']}: visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
+        for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
+            ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage")
+            flag = p99 > (2.0 if ground else 5.0)
+            out += flag
+            if flag or full or ground:
+                print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")
+        print(f"4 invisible obstacles   {zone['name']}: free collision surface against the visible one, mm, {len(back)} kinds of shapes")
+        for n, p99, mx, k, at in sorted(back, key=lambda q: -q[1]):
+            flag = p99 > next((v for k, v in GHOST.items() if n.startswith(k) or (k == "table_" and n.startswith("table") and "_" in n)), 25.0)
+            ghost += flag
+            if flag or full:
+                print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
+        sys.stdout.flush()
     print("RESULT", "PASS" if not bad and not loose and not out and not ghost else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles")
     return bool(bad or loose or out or ghost)
 

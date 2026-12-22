@@ -1,6 +1,5 @@
 """LiDAR-inertial odometry: an error-state Kalman filter carried on by the IMU at 200 Hz, corrected ten times a second by the registration of the de-skewed scan
-against a local voxel map (small_gicp, planes against planes). KISS-ICP and RKO-LIO match point to point; this sensor looks down, three quarters of its points lie on
-the ground 1 to 3 m away, and there that slides (README, table).
+against a local voxel map (small_gicp, planes against planes). Comparison with ready-made odometries: README.
 
 State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gravity vector; 18 error states [dp, dv, dth (body), dba, dbg, dg].
 The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has none, and the IMU carries on alone."""

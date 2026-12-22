@@ -113,7 +113,9 @@ class Footing:
             # (the two wheels of a tip meet a slanted edge one after the other: in their mean it stretches over 80 mm)
             g = _slope(row)
             step = float(np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))[near].max())
-            self.up[k] = step > (self.TIP if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
+            # (the tip ahead hits an edge with 460 N s/m at 10 mm, and with the root of the height: it bears 515 N)
+            tip = clamp(self.TIP * (0.87 / max(abs(s["v"]), 0.1)) ** 2, 0.006, self.TIP)
+            self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
             self.under[k] = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max() - w[self.AXLE])
             self.zt[k] = float(self.raw[k][near].max()) + W.TR + 0.03

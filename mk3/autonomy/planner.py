@@ -205,6 +205,15 @@ class Terrain:
                     p, q, u, v = self.line
                     flight &= np.abs((ex[i, j] + xy[0] - p) * u + (ey[i, j] + xy[1] - q) * v) > 0.25
                 self.tall[si, sj][i[flight], j[flight]] = True
+        if self.line is not None:                                   # single cells of the edge being crossed that come out too high from noise are the edge; what stands on it sticks out
+            p, q, u, v = self.line
+            a, b = (ex + xy[0] - p) * u + (ey + xy[1] - q) * v, np.abs((ey + xy[1] - q) * u - (ex + xy[0] - p) * v)
+            level = [float(np.median(h[k])) if k.sum() > 10 else -9.0 for k in (~nan & (b < 0.5) & (np.abs(a - s * 0.375) < 0.125) for s in (-1, 1))]
+            k = self.tall[si, sj] & (np.abs(a) < 0.25) & (b < 0.7) & (h < max(level) + 0.06)
+            if min(level) > -9.0 and k.any():
+                self.tall[si, sj] &= ~k
+                self.edge[si, sj] = np.where(k, min(abs(level[1] - level[0]), Caps.kerb), self.edge[si, sj])
+                self.phi[si, sj] = np.where(k, math.atan(v / u) if abs(u) > 1e-6 else math.pi / 2, self.phi[si, sj])
         for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
@@ -619,10 +628,11 @@ class GlobalPlanner:
         Sp = np.pad(S, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         On = np.pad(on, 2, mode="edge")
         rims = np.pad(ndi.binary_dilation(L["edge"] > 0), 2, mode="edge")
+        slow_b = 1.0 / Caps.v_back                                  # so more than about 1 m backwards is worth turning round for
         for k, (dx, dy) in enumerate(HEADS):
             ln = PC * math.hypot(dx, dy)
             F[k] = 0.5 * ln * (S[k] + Sp[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
-            Bk[k] = 0.5 * ln * 1.35 * (S[k] + Sp[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx]) + 0.02
+            Bk[k] = 0.5 * ln * 1.35 * (np.maximum(S[k], slow_b) + np.maximum(Sp[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx], slow_b)) + 0.02
             if has_edge:
                 F[k] += Caps.square_up * (on != On[2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
                 Bk[k] += Caps.square_up * (on != On[2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx])

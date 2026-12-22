@@ -8,8 +8,9 @@ force, arm from stop to stop, motor from full torque one way to full torque the 
              the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
              Both numbers are assumptions, no data sheet gives them; the lower stiffness, which the bench test would not pass, shows how much depends on them. Without any
              moment in that bearing the plate would carry MORE than "alone": pass_mark() says how far it may tilt, to be measured on the first actuator
- clearance   arm on the ground (up to 45 deg above the horizontal): the full cases. Folded: 5 g on the arm's own mass. The plate and what is screwed to it move with the
-             plate's own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
+ clearance   both arms, each with the plate it is bolted to. On the ground (up to 45 deg above the horizontal): the full cases. Folding or unfolding: 5 g on the arm's own mass,
+             although the robot stands still then. Stowed: the same 5 g, and the tongue of the rest holds the arm sideways. The plate and what is screwed to it move with the plate's
+             own displacements, the arm with its hub and with the bending of its tube; then the distances are measured again
 """
 import multiprocessing
 import subprocess
@@ -35,6 +36,7 @@ K_TILT, K_LOW, PLAY, C_TRUNNION = 1e7, 3e6, 3e-3, 2.7e-5            # N mm/rad, 
 K_REST = 200.0                                                      # N/mm, tongue of the rest, sideways: calc_arm.py
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], C.LC7["F_lateral"], 1.5), "LC7b": (515.0, 80.0, 1.2)}      # force in the arm's plane, sideways, factor
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
+ROOM = {STOWED: 0.9, MOVING: 0.5}                                   # mm that must be left with the bearing at its pass mark, front and rear arm; in the climbing cases nothing may touch
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
 TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
 
@@ -377,7 +379,7 @@ class Scene:
 
 
 def clearances(pl, names=(*CASES, MOVING, STOWED)):
-    """-> pairs that touch with the bearing that is allowed; with the soft one it is printed."""
+    """-> pairs that touch or have less than ROOM with the bearing that is allowed; for the soft one it is only printed."""
     all_ = list(W.bodies(["wheel", "body", "arm"]))
     all_[5] = W.by_design(all_[5])
     P, _, m = C.built(("arm",))
@@ -388,8 +390,8 @@ def clearances(pl, names=(*CASES, MOVING, STOWED)):
         print(f"\n{name}, {sc[sd].title}, bearing {k:.0e} N mm/rad{'' if k == K_TILT else ' (would fail the bench test: for information)'}: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f},"
               f" end of the arm {big[2]:.2f}{f'; {big[3]:.0f} N on the rest' if big[3] else ''}")
         for d, d0, tag, a, b in r[:6]:
-            print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else ''}", flush=True)
-        bad += sum(x[0] <= 0 for x in r) if k == K_TILT else 0
+            print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else f'   < {ROOM[name]}' if d < ROOM.get(name, 0.0) else ''}", flush=True)
+        bad += sum(x[0] <= 0 or x[0] < ROOM.get(name, 0.0) for x in r) if k == K_TILT else 0
     # the closest place of each case with a worse bearing: at which reading of the bench test would it touch?
     near = [(next(x for x in r if x[3] in {a.name for a in sc[sd].arm}), n, sd) for (n, k, sd), (_, r) in R.items() if k == K_TILT]
     d, name, sd = min(near)

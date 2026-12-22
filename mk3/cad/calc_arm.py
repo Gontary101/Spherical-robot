@@ -262,7 +262,7 @@ def detent():
 def folding(mu=0.12, mu_t=0.5):
     """Last degrees of folding, the robot stands still: torque that the plungers and the tongue of the rest ask for, against what the controller gives there (control/lowlevel.py:
     90 N m per rad that is missing, 40 at most; it carries the arm's weight besides). Plungers: ball on the pin's edge as in detent(): they resist, slide over the pin, then
-    push the arm home. Tongue: from where its crest is level with the tube, the arm leaning sideways with 1 g."""
+    push the arm home. Tongue: from where its crest is level with the tube, the arm leaning sideways with 1 g, as if the robot lay on its side."""
     c = A.COTS["plunger"]
     R, off, (a, b, H), x = c["ball"] / 2, A.detent_offset(), A.TONGUE, A.STOP_S[1]
     h = A.DET_Y - (A.PLG_Y + 19.0 + c["stroke"] - R)
@@ -270,7 +270,11 @@ def folding(mu=0.12, mu_t=0.5):
     side = 0.25 + 3e-3 * x + Fl / 150.0                              # mm: tolerance of the arm's place, play of the actuator's bearing as in calc_plate.py, spring of bearing and tube
     row("folding", "rest of the folded arm", "tongue finds the slot: room beside its crest against the arm's offset", a + A.REST_GAP - b, side, "mm", inverse=True)
     slope, out = (a - b) / (H - 1), []
-    for e in np.arange(12.0, 0.0, -0.02):
+    for e in np.radians(np.linspace(0, 2, 41)):                     # seen from the tube, the rest comes along this path: the tongue stays inside the slot's straight sides and above its floor
+        u, v = x * math.cos(e) - (A.HW + A.STOP_R) * math.sin(e) - x, x * math.sin(e) + (A.HW + A.STOP_R) * math.cos(e) - A.HW - 0.5      # 0.5: rubber pressed in at 120 N m
+        chord = math.sqrt(max(0.0, (A.STOP_R + H) ** 2 - v * v))
+        assert abs(u) + chord < A.SLOT[0] - a - A.REST_GAP and v - A.STOP_R - H > -A.SLOT[1]
+    for e in np.arange(12.0, 0.1, -0.02):                           # 0.1 deg short of the end the balls are past the pins and 3.5 of the tongue's 4 mm are in: home
         t = 0.0
         for d in A.DET_S:
             z = off - math.radians(e) * d                           # ball's centre from the pin's axis, + is home
@@ -363,6 +367,8 @@ def main():
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))
+    f = min(x["fold"], key=lambda q: q[1] + q[2])
+    print(f"folding: the tongue asks for at most {max(q[2] for q in x['fold']):.1f} N m in the last {max([q[0] for q in x['fold'] if q[2]]):.1f} deg; there the plungers push the arm home, all together up to {-f[1] - f[2]:.1f} N m")
     print(f"rest of the folded arm, sideways: {x['rest']:.0f} N/mm")
     h, r, m, M1, M2 = x["det"]
     print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")

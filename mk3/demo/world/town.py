@@ -1084,7 +1084,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     if free and "roller" in f:
         a0, a1, gh = f["roller"]
         holes.append((a0, a1, zg + 0.02, zg + gh))
-        roller(F, a0, a1, zg + 0.02, zg + gh, r)
+        roller(F, a0, a1, zg + 0.02, zg + gh, r, f.get("roller_m", "roller"))
         for x in (a0 + 0.3, (a0 + a1) / 2, a1 - 0.3):         # irons of the sign that hung here
             F.box(x - 0.02, x + 0.02, zg + gh + 0.22, zg + gh + 0.30, 0.001, 0.05, "cast_iron", r=0.004)
     if arch:
