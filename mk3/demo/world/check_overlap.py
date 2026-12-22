@@ -160,7 +160,7 @@ def zones(M):
         import quarterworld as QW
         a, b = Q.ZEBRA["y"] - Q.ZEBRA["w"] / 2, Q.ZEBRA["y"] + Q.ZEBRA["w"] / 2
         with open(os.path.join(HERE, "quarter.json")) as f:
-            G = [g for g in QW.geometry(json.load(f), True)[0] if abs(g["pos"][1] - Q.ZEBRA["y"]) - g["size"][1 if g["type"] == "box" else 0] < 4.0]
+            G = [g for g in QW.geometry(json.load(f), True)[0] if abs(g["pos"][1] - Q.ZEBRA["y"]) - max(g["size"]) < 4.0]
 
         def floor(x, y):
             t = np.maximum(np.asarray(x) - L.X_KERB, L.X_OPP - np.asarray(x))

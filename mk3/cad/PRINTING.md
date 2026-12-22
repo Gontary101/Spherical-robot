@@ -136,12 +136,12 @@ After a landing within the limit (0.22 m, 0.20 m with cargo): look at the shell 
 After a fall from higher up, or if nobody knows the height, before the robot drives again:
 
 1. Drives without power: turn each wheel by hand once round, slowly. It must run evenly. If it catches or grinds, change the inner bearings; they are the first to give.
-2. Look through the shell's windows along each pair of straps of disc and star. A strap that is bent, or a white line at its root: change disc or star.
+2. Take the cap and the foam plug off and look along the ten pairs of straps. A strap that is bent, or a crack at its root: change disc or star.
 3. Measure the seam between wheel and side plate in eight places, then turn the wheel by half and measure again: 3 mm between rubber strip and plate. More than 0.5 mm of difference: hub, snout
    or side plate is bent.
 4. All ten rubber strips sit tight, each with its three studs, and are not cut.
 5. Shell: no crack along the seams and at the inner fillets. Pads: every stud in its place.
-6. Take the cap off: the hub's and the snout's screws still hold their torque.
+6. While the cap is off: the screws of hub and snout still hold their torque.
 7. If the arms were out: move both once through their whole range by hand.
 
 To replace a segment, saw it out along its seams, clean the laps, bond a new one in.

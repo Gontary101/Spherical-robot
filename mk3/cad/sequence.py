@@ -307,7 +307,7 @@ AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 # Three units are built on the bench: the axle (both drives with the ring between them) and two halves, each a side plate with the arm that is bolted to it.
 # The axle and the frame go on the right half, then the left one closes it. A unit may hold other units.
 _half = lambda s, t, n: re.compile(rf"plate_{s}|rim_arch_{s}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
-HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F")), ("axle", re.compile(r"drive_ring|drive_[LR]").fullmatch),
+HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F")), ("axle", re.compile(r"drive_ring|ring_shim|drive_[LR]").fullmatch),
           ("front bay", re.compile(r"bay_F|eth_switch(_p\d)?|servo_if(_p\d)?").fullmatch),
           *[(f"hub core {s}", re.compile(rf"(snout|hub|bearing\d|shim\d|circlip|vring)_{s}").fullmatch) for s in "LR"]]
 STAGES = [r"right half", r"axle", r"belly_pan|bulkhead_\w|deck", r"bay_[FR]|front bay|mast", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",

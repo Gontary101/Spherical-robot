@@ -274,17 +274,15 @@ ARMS = "arms, anywhere between their stops"
 OWN = ("snout_", "shim", "circlip_", "drive_L", "drive_R")            # carry the wheel and move with it: they touch it on purpose (checks.py, calc_wheel.py)
 
 
-def swing(p, v, f):
-    """(r, |y|) of a part of the arms in every position between its stops."""
-    q = fine(v * (1, 1, 1) if p.body.endswith("F") else v * (-1, -1, 1), f, 1.0)[2]
+def swing(arms):
+    """(r, |y|) of the parts of the arms, [(name of the body, vertices, triangles)], in every position between the stops."""
+    q = np.vstack([fine(v if n.endswith("F") else v * (-1, -1, 1), f, 1.0)[2] for n, v, f in arms if abs(v[:, 1]).max() > 48])
     q = q[q[:, 1] > 48] - (S.PIVOT_X, 0, S.PIVOT_Z)
-    q = np.unique(np.round(np.c_[np.hypot(q[:, 0], q[:, 2]), q[:, 1], np.degrees(np.arctan2(q[:, 2], q[:, 0])) / 5] / .2), axis=0) * .2
-    out = []
-    for t in np.arange(S.MIN_DEG - S.STOW_DEG - 1, 1.1, 1.0):
-        b = np.radians(5 * q[:, 2] + t)
-        r = np.hypot(S.PIVOT_X + q[:, 0] * np.cos(b), S.PIVOT_Z + q[:, 0] * np.sin(b))
-        out.append(np.unique(np.round(np.c_[r, q[:, 1]][r < 300] / .2), axis=0))
-    return np.unique(np.concatenate(out), axis=0) * .2
+    l, a, y, out = np.hypot(q[:, 0], q[:, 2]), np.arctan2(q[:, 2], q[:, 0]), np.round(q[:, 1] / .2).astype(int), np.zeros((1501, 500), bool)
+    for t in np.radians(np.arange(S.MIN_DEG - S.STOW_DEG - 1, 1.1, .5)):
+        r = np.round(np.hypot(S.PIVOT_X + l * np.cos(a + t), S.PIVOT_Z + l * np.sin(a + t)) / .2).astype(int)
+        out[r[r < 1500], y[r < 1500]] = True
+    return np.argwhere(out) * .2
 
 
 def solids():
@@ -294,7 +292,7 @@ def solids():
     for p in P:
         b = p.shape.BoundingBox()
         if p.body[:3] in ("arm", "tip"):
-            arms.append(swing(p, *tri(p.shape, .1)))
+            arms.append((p.body, *tri(p.shape, .1)))
         if p.body == "wheelR" or p.name.startswith(OWN) or max(abs(b.ymin), abs(b.ymax)) < 48:
             continue
         (wh if p.body == "wheelL" else st).append((p.name, *tri(p.shape, .1)))
@@ -306,7 +304,7 @@ def solids():
         if len(q):
             S.append(np.unique(np.c_[np.full(len(q), len(name)), np.round(a / 3) * 3, np.round(q / .2) * .2], axis=0))
             name.append(n)
-    q = np.unique(np.vstack(arms), axis=0)
+    q = swing(arms)
     S.append(np.c_[np.full(len(q), len(name)), np.zeros(len(q)), q])
     name.append(ARMS)
     S = np.vstack(S)

@@ -22,7 +22,7 @@ G = 0.04                                                      # clear of walls a
 # room: x0, x1, y0, y1, z0, z1, scattering per metre, how much of it goes forward, motes per cubic metre
 ROOMS = dict(
     square=(-46.0, L.X_WALL - G, -46.0, 22.9, 0.17, 15.0, 0.0016, 0.72, 7.0),
-    lobby=(L.LOBBY["x0"] + G, L.LOBBY["x1"] - G, L.LOBBY["y0"] + G, L.LOBBY["y1"] - G, L.Z2 + 0.02, L.Z2 + L.LOBBY["h"] - G, 0.0150, 0.55, 30.0),
+    lobby=(L.LOBBY["x0"] + G, L.LOBBY["x1"] - G, L.LOBBY["y0"] + G, L.LOBBY["y1"] - G, L.Z2 + 0.02, L.Z2 + L.LOBBY["h"] - G, 0.0050, 0.55, 45.0),
     passage=(L.X_NSIDE + 0.36, Q.PASS["x1"] - 0.05, Q.PASS["y0"] + G, Q.PASS["y1"] - 0.30 - G, 0.62, Q.PASS["h"] - G, 0.0120, 0.55, 22.0),
     lane=(L.X_NSIDE + 0.05, Q.LANE["x1"], Q.LANE["y0"] + G, Q.LANE["y1"] - G, 0.64, 9.0, 0.0040, 0.65, 10.0),
 )
@@ -73,7 +73,7 @@ def _mote_material():
     t = m.node_tree
     t.nodes.clear()
     a, b, s, o = (t.nodes.new("ShaderNode" + k) for k in ("BsdfTranslucent", "BsdfDiffuse", "MixShader", "OutputMaterial"))
-    a.inputs["Color"].default_value = (2.6, 2.45, 2.2, 1.0)   # a speck this small throws far more light forward than a leaf of the same colour
+    a.inputs["Color"].default_value = (14.0, 13.2, 11.8, 1.0)   # a speck this small throws far more light forward than a leaf of the same colour
     b.inputs["Color"].default_value = (0.8, 0.77, 0.7, 1.0)
     s.inputs[0].default_value = 0.3
     t.links.new(a.outputs[0], s.inputs[1])
@@ -89,7 +89,7 @@ _F = np.array([(0, 2, 4), (2, 1, 4), (1, 3, 4), (3, 0, 4), (2, 0, 5), (1, 2, 5),
 def _seeds(n):
     """What a mote keeps for ever: place in the cell, size, form, how it wanders and turns, from which density on it is there."""
     r = np.random.default_rng(1905)
-    return dict(x=r.random((n, 3)) * CELL, r=np.clip(r.lognormal(math.log(0.00030), 0.42, n), 0.00015, 0.0011), form=r.uniform(0.35, 1.0, (n, 3)), v=r.normal(0, 0.012, (n, 3)),
+    return dict(x=r.random((n, 3)) * CELL, r=np.clip(r.lognormal(math.log(0.00040), 0.42, n), 0.00020, 0.0014), form=r.uniform(0.35, 1.0, (n, 3)), v=r.normal(0, 0.012, (n, 3)),
                 w=r.uniform(0.15, 0.75, (n, 3)), p=r.uniform(0, 2 * math.pi, (n, 3)), a=r.uniform(0.01, 0.07, (n, 3)), turn=r.uniform(-1.6, 1.6, n), dens=r.random(n))
 
 

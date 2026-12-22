@@ -26,7 +26,7 @@ E_AL, NU = 70.0e3, .33
 R_DISC, SLIT = 4.5, 0.1
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
 COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
-LENGTHS = {"ring": .03, "two drives": .20, "sheets between the plates": .20}         # mm, worst case; the ring from its drawing, the drives assumed (maker states none: measure), bent sheets +-0.1 at each end
+LENGTH = 0.10                                                       # mm left between axle and frame, at worst: shims in steps of 0.1 (+-0.05), as much again for the two measurements
 WARM, HALF = 50.0, B.YP                                           # K, drives at their limit on a long stair while the frame is cold; mm, half the length between the plates
 SY_CAST = 140.0                                                    # MPa, housing taken as the weakest usual die-cast aluminium (EN AC-46000: 140)
 
@@ -53,11 +53,8 @@ def pieces(ring=True):
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*[cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for k, j in scr if n in j.members and j.seat[1] * sg > 0]) for sg in (1, -1)]
         out[n] = solid(q.cut(*slit).clean())
     if ring:
-        r, h, y = B.drive_ring(), drive_housing(), B.RING_Y
-        for sg in (1, -1):
-            pts = rs04_rear_holes((0, sg * B.I.DRIVE_O, 0), (0, sg, 0), B.I.DRIVE_X[sg])
-            r = r.cut(tube(40, 70, (0, sg * (y - SLIT), 0), (0, sg * (y + 1), 0)).cut(*[cyl(R_DISC, (p.x, sg * 10, p.z), (p.x, sg * 30, p.z)) for p in pts]))
-        out["drive_ring"] = solid(fuse(r, h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
+        h = drive_housing()                                         # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
+        out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     return out, scr, P
 
 
@@ -279,8 +276,8 @@ class Report:
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
-        # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there), the slits of the ring's screws
-        self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0) & ~((abs(y - B.RING_Y) < 1) & (r > 43))
+        # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
+        self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0)
         self.SY = {n: C.SY["al" if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
         if "drive_ring" in fr.names:
             k = fr.names.index("drive_ring")
@@ -327,7 +324,7 @@ class Report:
 
     def axle(self, W, cases, need):
         """Moment, shear and thrust along the axle through both drives, and its screws."""
-        fr, t, out, p4 = self.fr, self.fr.el["drive_ring"], {}, C.preload(4, "8.8")
+        fr, t, out, p4 = self.fr, self.fr.el["drive_ring"], {}, B.RING_T * 1e3 / (.2 * 4)
         q = np.unique(t)
         for s, y in (("L", 45.0), ("R", -45.0)):
             out[s] = fr.handed(t, q[(abs(fr.X[q, 1] - y) < 1e-3) & (fr.r[q] < 58.1)], W)
@@ -338,9 +335,9 @@ class Report:
         for what, s, y, n, pcd, allow, name in (("front cover of the drive, 12 x M2.5", "L", COVER["y"], COVER["n"], COVER["pcd"], 640 * COVER["As"], "yield of 8.8, 2170 N"), ("ring on the left drive, 10 x M4", "L", B.RING_Y, 10, 106.0, p4, f"the preload of {p4:.0f} N"),
                                                 ("ring on the right drive, 10 x M4", "R", -B.RING_Y, 10, 106.0, p4, f"the preload of {p4:.0f} N")):
             M, V, N = at(s, y)
-            f = 4e3 * M / n / pcd                                   # the thrust closes the joint: left out
+            f = 4e3 * M / n / pcd - N / n                           # the thrust inward closes the joint
             k = int(f.argmax())
-            self.line(f"{what}: {M[k]:.0f} N m, {V[k] / 1e3:.1f} kN across, {N[k] / 1e3:.1f} kN pressing: {f[k]:.0f} N in the worst screw, {cases[k][0]}, against {name}", allow / f[k], need,
+            self.line(f"{what}: {M[k]:.0f} N m, {V[k] / 1e3:.1f} kN across, {N[k] / 1e3:.1f} kN pressing: {f[k]:.0f} N in the worst screw, {cases[k][0]}, against {name}", allow / max(f[k], 1e-9), need,
                       f"; friction {C.MU * p4 * n / V.max():.2f} times the shear" if n == 10 else "")
         f = max(4e3 * at(s, y)[0].max() / 1060 for s, y in (("L", B.RING_Y), ("R", -B.RING_Y)))
         tau = (p4 + .25 * f) / (math.pi * 4 * .75 * 5.5)
@@ -368,7 +365,7 @@ def fit(R):
     v = R.fr.stress(R.T, w)[:, 0] * (k / (k - ring))                # per kN that the plates take
     top = {n: v[(R.own == fr.names.index(n)) & R.judged].max() for n in ("plate_L", "plate_R", "deck", "belly_pan")}
     warm = 23.6e-6 * WARM * 2 * HALF
-    for what, d in (("length: " + " + ".join(f"{n} {t}" for n, t in LENGTHS.items()), sum(LENGTHS.values())), (f"drives and ring {WARM:.0f} K warmer than the frame", warm), ("both", sum(LENGTHS.values()) + warm)):
+    for what, d in (("axle too long after shimming", LENGTH), (f"drives and ring {WARM:.0f} K warmer than the frame", warm), ("both", LENGTH + warm)):
         F = d * kf * kr / (kf + kr)
         n, m = max(top.items(), key=lambda t: t[1] / R.SY[t[0]])
         R.line(f"{what}: {d:.2f} mm, {F:.0f} N between the plates, {F / 10:.0f} N more or less in each screw of the ring; {m * F / 1e3:.0f} MPa in {n}", R.SY[n] / max(m * F / 1e3, 1e-9), LIFT)

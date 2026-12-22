@@ -20,7 +20,8 @@ from perception import CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
-RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.06 the map may show it too far out, 0.04 of settling
+RESERVE = 0.24                                # m before a rim on the map: the 0.10 wanted in the world, 0.10 by which the map shows it too far out (median 0.08,
+                                              # nine of ten below 0.11: half a cell, the rim's own cell, the jitter of the position), 0.04 of settling
 REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731

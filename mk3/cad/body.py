@@ -170,7 +170,7 @@ def spoke(p, q, w):
 
 
 R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 24.0, (28.0, 68.0, 112.0, 152.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
-T_ARCH = 1.5
+T_ARCH, H_ARCH, W_SPOKE = 1.5, 15.0, (14.0, 10.0)
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
@@ -179,7 +179,7 @@ SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", pro
 def arch():
     """Without it 50 N at the top of the rim closed the seam to the wheel (5 mm); the arms sweep the whole strip between the plates there, so nothing else can hold it."""
     a, b, w = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2, T_ARCH
-    return solid(sector(a, b, A_ARCH, 180 - A_ARCH, YO, YO + W_ARCH, 40).cut(sector(a + w, b - w, A_ARCH - 1, 181 - A_ARCH, YO + w, YO + W_ARCH - w, 40)).clean())
+    return solid(sector(a, b, A_ARCH, 180 - A_ARCH, YO, YO + H_ARCH, 40).cut(sector(a + w, b - w, A_ARCH - 1, 181 - A_ARCH, YO + w, YO + H_ARCH - w, 40)).clean())
 
 
 def arch_points():
@@ -196,8 +196,8 @@ def side_plate():
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(spoke(*SPOKE(m), 14))
-    s = s.fuse(rim(), spoke((0, 70), (0, 279), 10), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
+        s = s.fuse(spoke(*SPOKE(m), W_SPOKE[0]))
+    s = s.fuse(rim(), spoke((0, 70), (0, 279), W_SPOKE[1]), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = ramps() + pockets()
     for m in (1, -1):
@@ -237,28 +237,38 @@ def bulkhead():
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
-RING_R, RING_F = (48.2, 58.0), 6.0     # outside the rear covers (r 47); under the rack of the mast; thickness of its two flanges
+RING_R, RING_F, RING_SH, RING_T = (48.2, 58.0), 6.0, 0.3, 2.3          # outside the rear covers (r 47), under the rack of the mast; thickness of its two flanges; shims at the left drive; N m on its screws
 RING_Y = I.DRIVE_O + S.RS04["rear_mount"]          # 21: rear mounting face of the drives
-SPEC["drive_ring"] = dict(material="6061-T6", process="turn, mill 8 posts, two notches for the connectors, drill 20", finish="clear anodise, both faces lapped or skimmed in one setup", price=62.0, fit="length 42.0 +-0.03, faces parallel within 0.02",
+SPEC["drive_ring"] = dict(material="6061-T6", process="turn, mill 8 posts, two notches for the connectors, drill 20", finish="clear anodise, both faces skimmed in one setup", price=62.0, fit="length 41.7 +-0.03, faces parallel within 0.02",
                           tool="hex key 3 mm with its short leg cut to 18 mm", note="all 20 screws are tightened from outside through the windows, on the bench, both drives lying in an angle section")
+SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order four of 0.1, two of 0.2)", process="laser cut", finish="deburred", price=9.0, note="as many as the measured length asks for: assembly step A")
 
 
 def drive_ring():
     """Two flanges and eight posts. The screws of the left and of the right drive sit in pairs, 6 deg apart, in the windows between the posts. Where the connector of a drive comes out there is no post
-    and its flange is open."""
+    and its flange is open. Shims at the left drive bring drives and ring to the length that the frame has between its plates: else a wrong length would bend the plates (calc_drop.py)."""
     (a, b), y, f = RING_R, RING_Y, RING_F
-    s = tube(a, b, (0, -y, 0), (0, y, 0))
-    s = s.cut(*[sector(a - 5, b + 5, 8 + 36 * k, 28 + 36 * k, f - y, y - f, 6) for k in range(10)])
-    n = box(1.5, 20.5, -y + f - .1, y + 1, -70, -40)                # connector of the left drive at the bottom, that of the right one at the top
-    return solid(s.cut(n, n.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
+    s = tube(a, b, (0, -y, 0), (0, y - RING_SH, 0))
+    s = s.cut(*[sector(a - 5, b + 5, 6 + 36 * k, 30 + 36 * k, f - y, y - f, 6) for k in range(10)])
+    return solid(s.cut(*_notches()).clean())
+
+
+def _notches():
+    n = box(1.5, 20.5, -RING_Y + RING_F - .1, RING_Y + 1, -70, -40)                                   # connector of the left drive at the bottom, that of the right one at the top
+    return n, n.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)
+
+
+def ring_shim():
+    return solid(tube(*RING_R, (0, RING_Y - RING_SH, 0), (0, RING_Y, 0)).cut(*_notches()).clean())
 
 
 def drive_axle(k):
     """Called by wheel.py: the ring stands in the drives' space and is bolted to nothing else."""
     k.add("drive_ring", drive_ring(), render="alu", rho="al")
+    k.add("ring_shim", ring_shim(), render="steel", rho="ss")
     for sg, s in ((1, "L"), (-1, "R")):
         for i, h in enumerate(rs04_rear_holes((0, sg * I.DRIVE_O, 0), (0, sg, 0), I.DRIVE_X[sg])):
-            k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=22, step="A drives on the bench")
+            k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", *(["ring_shim"] if sg > 0 else []), f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=22, T=RING_T, step="A drives on the bench")
 
 
 P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M4 with washer 1.1 N m)
@@ -273,7 +283,7 @@ def frame(k):
     k.both("rim_arch", arch(), "LR", rho="al")
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, (x, z) in enumerate(arch_points()):
-        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + W_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=20, tool_len=60, step="B1 frame")
+        k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + H_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=20, tool_len=60, step="B1 frame")
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
