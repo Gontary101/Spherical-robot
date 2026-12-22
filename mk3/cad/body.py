@@ -152,12 +152,14 @@ D_POCKET = 3.0
 POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(-44, 72), (-44, 103), (-57, 97), (-82, 80), (-86, 66), (-84, 54), (-70, 50)],       # beside the full metal over the hub that takes the heat of computer and converters
            [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
            [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
+LEAF = 1.0                             # the plate stands back behind the bend of the rear bulkhead, see there
 
 
 def pockets():
     """Cutters behind the wide parts of the rim: 2 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
     s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + D_POCKET, 24)
-    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS] + [tube(21.0, 30.0, (S.PIVOT_X, YP - 1, 0), (S.PIVOT_X, YP + D_POCKET, 0))]
+    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS] + [
+        tube(21.0, 30.0, (S.PIVOT_X, YP - 1, 0), (S.PIVOT_X, YP + D_POCKET, 0)), win([(-83, -51), (-83, 54), (-61, 54), (-61, -51)], 4, y=(YP - 1, YP + LEAF))]
 
 
 def spoke(p, q, w, w1=None):
@@ -212,7 +214,7 @@ def side_plate():
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
-BH_Z = (-62.0, -40.0, -8.0, 18.0, 42.0)                              # press nut M4: 6.9 to every edge
+BH_X, BH_Z = 90.0, (-40.0, -16.0, 10.0, 42.0)                        # screws of a bulkhead, far from its bend: see bulkhead()
 
 
 def belly_pan():
@@ -227,12 +229,11 @@ def deck():
 
 
 def bulkhead():
-    """Screwed to one plate only, on the side where the arm does not pass; mast box and bays hang between the two bulkheads. Screwed to both plates it would be a short strut right beside the
-    axle, and a hard landing, which leans the hub by 4 mrad, would crush it (calc_drop.py)."""
+    """Screwed to one plate only, on the side where the arm does not pass; mast box and bays hang between the two bulkheads. A hard landing leans the hub by 5 mrad and more, the plates bend round it,
+    and what ties them beside the axle would break (calc_drop.py): so the flange is a leaf spring, 20 mm from its bend to its screws, and behind the bend the plate stands back by 1 mm (LEAF)."""
     x0, x1 = XB
-    s = box(x0, x1, -YP + T + .3, 31, ZD[1], -71).fuse(box(x0, x1, -YP, 31, -71.9, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
-    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22))])
-    return solid(s.cut(box(x0 - 1, x1 + 1, -59, -56.3, ZD[1] - 1, ZD[1] + 1.6)).clean())            # inside radius of the deck's bend
+    s = box(x0, x1, -YP + T + .3, 31, ZD[1] + .5, 52).fuse(box(x0, x1, -YP, 31, -49, 52), box(x0, x1, -31, 31, 50, 97), box(x0, BH_X + 7.0, -YP, -YP + T, -49, 52))
+    return solid(s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22))]).clean())
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -289,7 +290,7 @@ def frame(k):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
         f(f"deck_screw_{{s}}{i}", DECK_X[i], -79.0, "deck")
     for i, z in enumerate(BH_Z):
-        k.screw2(f"bulkhead_screw_{{s}}{i}", 4, (74.0, -YO, z), (0, 1, 0), ["plate_{R}", "bulkhead_{s}"], L=10, **kw)
+        k.screw2(f"bulkhead_screw_{{s}}{i}", 4, (BH_X, -YO, z), (0, 1, 0), ["plate_{R}", "bulkhead_{s}"], L=10, **kw)
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)

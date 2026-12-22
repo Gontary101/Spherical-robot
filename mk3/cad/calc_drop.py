@@ -41,7 +41,7 @@ def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
     q = [("belly_pan", 1, x, z) for x in X for z in (-175.5, -163.5)] + [("deck", 1, x, z) for x in X if x > -134 for z in (-85.0, -74.5)]
-    q += [("bulkhead_F", -1, x, z) for x in (67.0, 78.5) for z in (-69, -51, -24, 5, 30, 49)]
+    q += [("bulkhead_F", -1, x, z) for x in (84.5, 95.5) for z in (-46, -28, -3, 26, 49)]
     return q + [({"bulkhead_F": "bulkhead_R"}.get(n, n), -sg, -x, z) for n, sg, x, z in q]
 
 

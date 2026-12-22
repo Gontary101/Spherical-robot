@@ -93,24 +93,39 @@ NS, ROLL = 22, 0.295                                               # states; rol
 
 
 class LIO:
-    def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
+    def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, span=15.0, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
                  q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, cal=None, **_):
         """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated.
         cal: what `calibration` gave at the end of an earlier drive: mounting angles, offsets of the IMU, rolling radius.
         bend: the map bends as it grows, so its vertical may walk (m/s2 per root second)."""
-        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, horizon=int(horizon))
+        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, span=span)
         self.floor = np.diag([math.radians(floor_r) ** 2] * 3 + [floor_t ** 2] * 3)
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
         self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
         self.cal, self.C, self.mount = cal, np.eye(3) if cal is None else exp3(np.array(cal["mount"], float)), math.radians(mount if cal is None else min(mount, 0.1))
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
-        self.map = self._new_map()
-        self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=100), None, None, 0
+        self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
+        self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=20), None, None, 0
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
-        m.set_lru(self.o["horizon"], 10)
+        m.set_lru(10 ** 9, 10 ** 9)                                # nothing is forgotten by time; see _insert
         return m
+
+    def _insert(self, c, T):
+        """The map holds the last `span` to 2 * `span` metres of way and no more: every scan goes into two maps, and when the younger one has `span` metres in it, it takes over. Kept longer, the
+        first map of a place comes back into sight after a round with the drift of the round in it, and pulls the pose over by 0.1 to 0.2 m within a second or two (measured)."""
+        self.map.insert(c, T)
+        self.next.insert(c, T)
+        if self.key is not None:
+            self.gone += np.linalg.norm(self.p - self.key[0])
+        if self.gone > self.o["span"]:
+            self.map, self.next, self.gone = self.next, self._new_map(), 0.0
+        if len(self.kept) == self.kept.maxlen:                     # for building it anew: the last scans all, older ones every fifth
+            self.n_kept += 1
+            if self.n_kept % 5 == 0:
+                self.older.append(self.kept[0])
+        self.kept.append((c, T))
 
     def _start(self, I):
         f = I[:, 4:7].mean(0) - (0 if self.cal is None else self.cal["ba"])
@@ -183,15 +198,14 @@ class LIO:
             self.bad = 0 if ok else self.bad + 1
             T1 = self._T() @ self._turn
         if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
-            self.map.insert(c, T1)
+            self._insert(c, T1)
             self.key = (self.p.copy(), self.R.copy(), self.t)
-            self.kept.append((c, T1))
             if self.o["level"]:
                 self._level()
         return self.pose()
 
     def _wheels(self, W, I, last=0.05):
-        """Speed of the axle ahead, from the last 50 ms, and none sideways."""
+        """Speed of the axle ahead from the last 50 ms; none sideways and none away from the ground (loosely: kerbs, and the body does not stand quite upright on it)."""
         a = W[np.searchsorted(W[:, 0], W[-1, 0] - last - 1e-4)]
         dt = W[-1, 0] - a[0]
         if dt < 0.5 * last:
@@ -199,11 +213,11 @@ class LIO:
         w = I[I[:, 0] > self.t - last, 1:4].mean(0) - self.bg
         v = ROLL * ((W[-1, 1:] - a[1:]).mean() / dt + w[1])        # the wheels turn against the body, and the body turns too
         u = self.R.T @ self.v - np.cross(w, self.at)
-        z = np.array([(1 + self.k) * v - u[0], -u[1]])
-        J = np.zeros((2, NS))
-        J[:, 3:6], J[:, 6:9], J[0, 21] = self.R.T[:2], skew(self.R.T @ self.v)[:2], -v
-        S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2])
-        if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 12:
+        z = np.array([(1 + self.k) * v, 0, 0]) - u
+        J = np.zeros((3, NS))
+        J[:, 3:6], J[:, 6:9], J[0, 21] = self.R.T, skew(self.R.T @ self.v), -v
+        S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.1 * v) ** 2])
+        if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 14:
             self.slips, self.refused = self.slips + 1, self.refused + 1
             if self.refused < 5:
                 return
@@ -228,9 +242,9 @@ class LIO:
         B = np.eye(NS)
         B[:3, :3], B[3:6, 3:6], B[15:18, 15:18] = L, L, L
         self.P, self.R, self.v, self.g = B @ self.P @ B.T, L @ self.R, L @ self.v, L @ self.g
-        self.map = self._new_map()
-        self.kept = collections.deque([(c, A @ T) for c, T in self.kept], maxlen=100 if self.level_at is None else 40)
-        for c, T in self.kept:
+        self.map, self.next, self.gone = self._new_map(), self._new_map(), 0.0
+        self.kept, self.older = [collections.deque([(c, A @ T) for c, T in k], maxlen=k.maxlen) for k in (self.kept, self.older)]
+        for c, T in [*self.older, *self.kept]:
             self.map.insert(c, T)
         self.key = (self.p.copy(), self.R.copy(), self.t)
         self.levelled, self.level_at = A, self.t

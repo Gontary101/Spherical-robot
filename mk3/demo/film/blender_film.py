@@ -556,11 +556,11 @@ def load_shot(F, s, q, threads):
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
     if s["scene"] == "campus" and os.environ.get("FILM_WIND") != "0" and any("rig" in o for o in S.objects): act.breeze = Breeze(F, s, S)
-    if s["scene"] == "campus" and os.environ.get("FILM_AIR") != "0" and s.get("air", {}) is not False:      # mist and motes of world/air.py; a shot may say "air": false or {"gain": .5, "mist": ["lobby"], ...}
+    if s["scene"] == "campus" and os.environ.get("FILM_AIR") != "0" and s.get("air", {}) is not False:      # mist and motes of world/air.py; a shot may say "air": false; {"gain": .5} is for finish.py
         import air
         big = {}
         for n, o in act.parts.items(): b = act.meta[n]["body"]; big[b] = max(big.get(b, o), o, key=lambda x: x.dimensions.length)
-        lens(F, s, S, 0); got = air.add(S, S.camera, t=s.get("wind", 0.0), off=[*big.values(), *[o for p in act.people for o in p["meshes"] if o.name.startswith("M_")]], **s.get("air", {})); act.air = air; act.goto(S, 0); print("air:", ", ".join(got) or "motes only", flush=True)
+        lens(F, s, S, 0); got = air.add(S, S.camera, t=s.get("wind", 0.0), off=[*big.values(), *[o for p in act.people for o in p["meshes"] if o.name.startswith("M_")]], **{a: b for a, b in s.get("air", {}).items() if a != "gain"}); act.air = air; act.goto(S, 0); print("air:", ", ".join(got) or "motes only", flush=True)
     return S, act
 
 
@@ -582,7 +582,9 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
             if act.breeze and qn == "final" and not F.get("test"):
                 why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
                 if why: sys.exit(f"{s['id']}: {why}")
-            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); last = time.time() - t
+            f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); m = time.time(); T["mist_bytes"] = 0
+            if act.air and act.air.mist(S, S.camera, f + "_mist.exr", seed=k): T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
+            T["mist"] = round(time.time() - m, 1); last = time.time() - t
             T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 
 

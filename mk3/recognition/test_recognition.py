@@ -236,6 +236,7 @@ def test_name_does_not_stick():
 
 def test_first_sight_of_somebody_who_left():
     """The robot stands, so there is no second look. Somebody seen once walks out of the picture: the empty place loses the name within about a second."""
+    from seen import Seen
     o = dict(id=1, cls="person", conf=.8, xyz=(1.8, 0, .85), size=(.5, .5, 1.7), t=0.0, sure=False, sd=.05, measured=True, v=(0.0, 0.0))
     s = Seen()
     for i in range(30):

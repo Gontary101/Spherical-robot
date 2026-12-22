@@ -496,7 +496,7 @@
    "person": {
     "hits": 30,
     "n": 53,
-    "false": 14,
+    "false": 13,
     "lost_to_size": 0
    },
    "ball": {
@@ -543,7 +543,7 @@
    "person": {
     "hits": 41,
     "n": 53,
-    "false": 23,
+    "false": 20,
     "lost_to_size": 0
    },
    "ball": {
@@ -976,7 +976,7 @@
    "person": {
     "hits": 9,
     "n": 12,
-    "false": 1,
+    "false": 0,
     "lost_to_size": 0
    },
    "ball": {
@@ -1023,7 +1023,7 @@
    "person": {
     "hits": 10,
     "n": 12,
-    "false": 3,
+    "false": 2,
     "lost_to_size": 0
    },
    "ball": {
@@ -1318,7 +1318,7 @@
    "person": {
     "hits": 11,
     "n": 12,
-    "false": 19,
+    "false": 18,
     "lost_to_size": 0
    },
    "ball": {

@@ -59,9 +59,9 @@ def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
 
 
 @njit(cache=True)
-def march(o, E, cx, cy, cell, n, g, tile, h, free, low, top, up, hit, t, step, rmax, gap):
-    """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t, low and top = the lowest and highest
-    such height for as long as they stay free), clears pending rises (up) and returns the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
+def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, t, step, rmax, gap):
+    """Walk the rays o -> E over the grid. Marks cells crossed at body height (free = t; thru: at which heights, one bit
+    per 0.1 m, over again every 1.6 m), clears pending rises (up) and returns the cells whose stored height stands in the way of a ray although nothing was hit there for 0.45 s."""
     out = np.empty(4096, np.int64)
     k = 0
     for r in range(len(E)):
@@ -81,11 +81,9 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, low, top, up, hit, t, step, r
             z = o[2] + dz * q
             zr = z - g[i // tile, j // tile]
             if 0.12 < zr < 1.1:
-                if free[i, j] < t - 3.0 or z < low[i, j]:
-                    low[i, j] = z
-                if free[i, j] < t - 3.0 or z > top[i, j]:
-                    top[i, j] = z
                 free[i, j] = t
+            if 0.12 < zr < 1.6:
+                thru[i, j] |= 1 << (int(np.floor(z * 10.0)) & 15)
             if h[i, j] - z > 0.05:                                    # false for unknown cells (nan)
                 up[i, j] = 0.0
                 if hit[i, j] < t - 0.45 and k < 4096:

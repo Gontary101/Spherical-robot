@@ -216,6 +216,7 @@ class Climber:
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
     T_MIN, SWING = 0.12, 4.5               # s in the air at least, rad/s
     EARLY, MAP = 0.10, 0.035               # m/s, m: the wheels stand against an edge the map shows further on: its place moves towards them
+    STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -238,6 +239,8 @@ class Climber:
         self.why = ""
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
+        self.far, self.t_still, self.t_low, self.tries = None, 0.0, 0.0, 0
+        self.back, self.off = None, 0.0                        # x to back up to before the next try; where the edges are against the map (m), says the front tip
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -268,11 +271,12 @@ class Climber:
     def update(self, s, v_cmd, dt, height):
         """References (wbc.Ref) for this step."""
         x, y = self.along(s)
+        v_cmd = self._again(s, x, v_cmd, dt)
         if v_cmd * self.d < -0.01 and not self.gap and self.on[0] and self.on[1]:
             self.d = -self.d
             self.plan = self.work = None
         self._early(s, x, v_cmd, dt)
-        x += self.d * self.dx
+        x += self.d * self.dx + self.off
         self._background(x, height)
         pl = self.plan
         r = W.Ref()
@@ -284,6 +288,38 @@ class Climber:
         i = int(clamp(round(fi), 0, pl.N - 1))
         path = self._rollout(pl, i, s)
         return self._follow(s, r, pl, x, fi, path, v_cmd, dt)
+
+    def _again(self, s, x, v_cmd, dt):
+        """It does not get on, or the front tip slid down the face of a step it should stand on: back up, note where the edge really is, try again."""
+        go, pl = 1.0 if v_cmd > 0 else -1.0, self.plan
+        if self.back is not None:
+            if (x - self.back[0]) * self.back[1] < 0 or v_cmd * self.back[1] <= 0:
+                self.back = self.far = None
+                return v_cmd
+            self.back[2] += dt
+            if self.back[2] > 0.5 and not self.gap:
+                self.on = [True, True]
+            return -0.2 * self.back[1]
+        if abs(v_cmd) < 0.01 or self.gap or pl is None or go != self.d or not self.on[1 if go > 0 else 0]:
+            self.far, self.t_low = None, 0.0
+            return v_cmd
+        if self.far is None or (x - self.far) * go > 0.005:
+            self.far, self.t_still = x, 0.0
+        self.t_still += dt
+        low = False
+        if self.on[0] and go > 0:
+            q, zt = s["qF"], W.tip_xz(s["qF"], True)
+            xt = x + self.tip_x(s, True)
+            zt = s["pos"][2] - math.sin(s["pitch"]) * zt[0] + math.cos(s["pitch"]) * zt[1] - W.TR
+            i = int((xt + self.dx + self.off - pl.x0) / P.DX)
+            ahead = np.flatnonzero(pl.rf[i:i + 16] > zt + 0.03)      # 80 mm: is a step there that the tip stands in front of?
+            low = len(ahead) > 0
+        self.t_low = self.t_low + dt if low and self.t_on[0] > 0.1 else 0.0
+        if (self.t_still > self.STILL or self.t_low > 0.3) and self.tries < self.TRIES:
+            if low:                                            # the tip's front touches the face
+                self.off = clamp(self.off + pl.x0 + (i + ahead[0]) * P.DX - (xt + self.dx + self.off + W.TR), -0.04, 0.04)
+            self.tries, self.back, self.dx = self.tries + 1, [x - go * self.BACK, go, 0.0], 0.0
+        return v_cmd
 
     def _early(self, s, x, v_cmd, dt):
         """The wheels stand against an edge that the map shows further on: from now on they are where it goes up.

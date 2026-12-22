@@ -239,7 +239,7 @@ def inputs(s):
                                     wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=WORLD).items()}
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
-    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", "air")}, sort_keys=True).encode()).hexdigest()[:16]
+    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 
 

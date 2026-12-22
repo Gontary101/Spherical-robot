@@ -171,6 +171,9 @@ class Fetch(threading.Thread):
                 if have and self.world != J["world"]: self.bad = f"frame {k} was made in another world ({J['world']}) than the frames that are here ({self.world})"; continue
                 if self.proof and self.proof != J["world"]: self.bad = f"frame {k} shows world {J['world']}, verify.py looked at {self.proof}"; continue
                 if not self.load(f"f{k:04d}.exr", b) or os.path.getsize(b) != J["bytes"]: continue      # the next round gets it
+                if J.get("mist_bytes"):
+                    if not self.load(f"f{k:04d}_mist.exr", b + "m") or os.path.getsize(b + "m") != J["mist_bytes"]: continue
+                    os.replace(b + "m", f"{self.d}/f{k:04d}_mist.exr")
                 os.replace(b, f"{self.d}/f{k:04d}.exr"); os.replace(a, f"{self.d}/f{k:04d}.json"); have.add(k); self.new += 1
 
     @property

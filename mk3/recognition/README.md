@@ -6,7 +6,8 @@ Ready-made network, nothing trained. Every number here is measured unless it say
 ## Result (22 December 2026, network D-FINE-S)
 
 **A person is found by day from the legs alone: 108 of 113, and all 49 but one of whom only the legs up to the hip were visible. A ball lying free is found up to 6 m, half hidden
-hardly ever. Dusk halves the balls, night nearly ends it.** A single picture gives a false alarm in every eighth picture; with true size, the map and a second look none was left in 13 short drives by day.
+hardly ever. Dusk halves the balls, night nearly ends it.** A single picture gives a false alarm in every eighth picture; with true size, the map and a second look none was left by day, neither in 13 short drives nor
+in 40 m of longer ones. At night the network takes bollards for people. What a name changes for the robot: "What a name changes"; what it brings in the missions: "Missions".
 
 ### Picture alone, by class and distance (test pictures; hits of things present, by day)
 
@@ -38,7 +39,7 @@ Same pictures, **people missed and people falsely seen counted apart**:
 | single, dusk: picture alone | 75 | 8 of 53 | 4 | 17 of 33 | 44 of 78 | 13 | 0.23 |
 | single, dusk: with size and map | 75 | 8 of 53 | 2 | 17 of 33 | 45 of 78 | 6 | 0.11 |
 | single, night: picture alone | 75 | 23 of 53 | 17 | 24 of 33 | 65 of 78 | 11 | 0.37 |
-| single, night: with size and map | 75 | 23 of 53 | 14 | 24 of 33 | 66 of 78 | 5 | 0.25 |
+| single, night: with size and map | 75 | 23 of 53 | 13 | 24 of 33 | 66 of 78 | 5 | 0.24 |
 
 Fresh drives, not looked at before the rules for size, map and memory were fixed: 13 drives with 5 views each, 30 cm apart. Counted are things that at least 3 of the 5 views show.
 
@@ -55,8 +56,26 @@ Fresh drives, not looked at before the rules for size, map and memory were fixed
 - Blemishes: one thing by day and two at night were entered twice; one entry by day and two at dusk were only a piece of a thing or a thing too small to count.
 - **Lower thresholds** (people 0.33 instead of 0.41, ball 0.15 instead of 0.30, set on the tuning pictures) with size, map and second look: by day balls missed 0 of 7 instead of 1, but 1 false ball; at dusk 1 of 4
   instead of 2; at night 4 false people instead of 2. Single test pictures, people: by day 6 missed as before, 6 false instead of 1;
-  at night only 12 of 53 missed instead of 23, with 23 false instead of 14. As a missed person is worse, the lower one is right for people in the dark, and for the search for the ball.
+  at night only 12 of 53 missed instead of 23, with 20 false instead of 13. As a missed person is worse, the lower one is right for people in the dark, and for the search for the ball.
 - The one person that the check cost stood half hidden 8.7 m away, without a single measured point: only a direction is known.
+
+### Longer drives: the untouched check of the second look
+
+Four ways of 10 m along the missions' real way, a picture every 30 cm (136 pictures by day, 68 at dusk, 68 at night). Rules, thresholds and code were fixed before the first of these pictures was looked at.
+Counted are things that at least 3 pictures show; people in the dark with the lower threshold.
+
+| | people entered | balls | bicycles | chairs | entered falsely | entered twice | false alarms per single picture |
+|---|---|---|---|---|---|---|---|
+| **day, 40 m** | 9 of 10 | 7 of 7 | 2 of 2 | 1 of 3 | **0** | 3 | 0.05 |
+| dusk, 20 m | 4 of 5 | 3 of 4 | 2 of 2 | - | 1 (a ball called a dog) | 3 | 0.22 |
+| **night, 20 m** | 4 of 5 | 1 of 4 | 2 of 2 | - | **8 people** | 2 | 1.07 |
+
+- By day somebody is entered 5 to 9.6 m ahead, a ball 4 to 10 m ahead, some half a metre of driving after the first sight.
+- The person missed in every light is one and the same: they stood 82 to 89 % hidden right behind somebody else, in all 10 pictures one box for two. The obstacle is there, the count of heads is wrong.
+- At dusk one person was seen first at 6.6 m and entered only at 0.45 m: the finds in between were too few for the second look. The first sight had to slow the robot down, and it is made to.
+- **At night the second look does not help against bollards**: they look like people from every side. 62 false people in 68 pictures, about 55 of them bollards.
+- **Changed after seeing this:** a box whose own measured points are a post of the map is refuted, also when something far behind it shows in the box. On the same drives 3 false people are left instead of 8 and 48 single ones instead of 62;
+  nobody is lost on any picture we have (`way_after.json`). This is no longer an untouched number: **8 in 20 m is the honest one until new night pictures are taken.** The short drives at night still give 4 false people as before.
 
 ### Place on the ground (after fusion with depth and LiDAR, by day)
 
@@ -105,6 +124,44 @@ Finding people: yes, legs are enough. **Faces, heads, hands: no.** Up to 3.5 m t
 
 Decided: the camera stays as it is; "lost ball" and "follow me" need no other. Proposal kept for later: if the robot shall later understand hand signs or look up at somebody, the smallest change is a small wide colour camera on the LiDAR mast; tilting the
 present camera level would cost the ground close ahead that kerbs and stairs need (not examined). Mounting, cable and the second run of the network per picture are not worked out.
+
+## What a name changes
+
+**A name only ever adds caution or meaning.** What the LiDAR or a depth picture measures stays an obstacle, whatever the network says; somebody the network misses is still an obstacle. `seen.py` cannot break this by its make: it never
+gets the map, returns no point and no track to be taken out, and its limits are joined to the planner's own by min() and by adding rows. Tests: `test_rule` (random names never give a higher speed or a missing track), `test_wrong_name`.
+
+| class | what changes |
+|---|---|
+| person | known while standing, before they walk (the planner keeps 0.8 m where there is room); at most 1.0 m/s within 1.5 m; the gap between two who stand 0.5 to 2 m apart is closed; in the way: wait and ask, never push |
+| dog | like a person, slower and wider: 0.8 m/s within 2 m |
+| bicycle | like a person, 1.0 m/s: somebody may ride off |
+| ball | rolling: at most 0.8 m/s within 5 m and for 5 s after, a child may follow. Lying: 1.2 m/s within 1 m. The goal of "lost ball" |
+| car | may move off: at most 1.0 m/s within 1.5 m of its near side; not learned as lasting |
+| chair | somebody may move it: stays out of the lasting map |
+| suitcase, bag | not pushed and not driven round for ever: "may I ask you to move it?"; stays out of the lasting map |
+
+- **First sight slows down, the second look enters.** Only the speed listens to a single picture; closing a gap, a goal and an entry need two finds.
+- A gap is closed only between two who are higher than 1.0 m, measured by the LiDAR: our bollards are lower, and at night the network calls them people.
+- The speeds and distances of the table are my choice (assumed), not measured on people.
+- The LiDAR looks all round, the camera 43 degrees: the LiDAR carries on who was named. A name ends when the place is empty for 1 s, when who walked is lost, or after 10 s without a picture.
+- Nothing is closed ahead of or behind a car: its middle is off by about 1.4 m (above), a guess about where it will go would block free road.
+- Moved things: the memory takes a thing to its new place when it is found more than 15 cm away from the old one.
+
+## The sensor model of the fast simulation
+
+The fast simulation renders no pictures. `sensor.Eyes` answers what the camera would have reported, **from the looks measured above and never from the truth**: for a thing at this distance, in this light and that much hidden (rays in the simulation)
+it draws one of the 12 most similar measured looks, found or not, with its confidence and its true error of place, the gross ones too. A hit or a miss lasts while the view stays alike (length 1.2 m, fitted on the drives). False alarms come at
+their measured rate and places and return after 30 cm with 0.24 (6 of 25). Data: `sensor.json`, 676 looks and 1,033 false alarms (most below the threshold) from 221 pictures by day, 105 at dusk, 105 at night. No dog: none was in the scene.
+
+Does it repeat the 13 short drives, whose pictures were not used for its looks? 150 draws, model / measured:
+
+| day | person | ball | bicycle | car | suitcase | chair | entered falsely in all 13 drives |
+|---|---|---|---|---|---|---|---|
+| found in a single picture | 0.97 / 0.97 | 0.91 / 0.88 | 0.91 / 0.88 | 0.61 / 0.53 | 0.45 / 0.50 | **0.62 / 0.08** | |
+| entered | 1.00 / 6 of 6 | 0.96 / 6 of 7 | 0.98 / 3 of 3 | 0.64 / 3 of 4 | | | 0.6 / 0 |
+
+Chairs are far off, because the drives showed only two, both badly placed; do not trust the model for chairs. Night: 2.3 false people / 4 measured, so the model is too kind there.
+Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 
 ## The network
 
