@@ -129,6 +129,9 @@ Quick checks that the clone works. The first call of each is slower, because num
 - `demo/world/prep.py` must never rewrite `setts.npz`: another decoder gives other digits, and every recording would be void.
 - **Masses.** `sim/model.py` still runs with 34.65 kg; the CAD has 35.23 kg. The CAD's masses become a fixed, named table in `sim/model.py` before the counted runs of c6; the CAD's final run only
   compares itself with it. Until that is done: `mk3/out/mass_properties.json`, as soon as it exists, silently changes every simulation.
+- **Short blows on a tip are judged at 100 Hz, lasting loads at 15 Hz** (22 Dec 23:50 UTC, from `cad/calc_arm.py` and `calc_land.py`; one tip, both wheels together). "Again and again" may be passed
+  at most once in a run (climb, course, mission), "never" not at all. Sideways: 260 N (95 N m at the root) again and again, 520 N (190 N m) never, provisional until the side plate and the drive's bearing
+  are confirmed. Across the arm in its plane: 350 / 420 N (480 / 570 N while the motor holds with 60 N m or less). Along the arm: 600 N in front, 570 N behind, never. The 15 Hz limits below stay beside them.
 - **"Arrived without a fall" is not a success.** A run counts only inside every limit: tip along the arm 383 N repeated and 515 N once, 90 N sideways, wheel on an edge 600 / 820 N, on flat ground 1,440 / 2,180 N,
   no contact of body or arms but with their tips. Two columns in every table: arrived, arrived inside every limit.
 - After any change to `sim/model.py` (law), CAD or world, film recordings and checks start again. Freeze first, then record.

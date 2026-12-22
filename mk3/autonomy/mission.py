@@ -273,6 +273,23 @@ class Mission:
         self._start()
 
     # ---------------------------------------------------------------- follow a person
+    def _fenced(self, a, b):
+        """Does something stand between the two places? One can see over a fence, but beyond it is not a step behind."""
+        T, d = self.nav.terrain, float(np.linalg.norm(b - a))
+        w = np.linspace(0.0, max(1.0 - 0.45 / max(d, 0.46), 0.0), int(d / 0.04) + 2)
+        i, j = np.array([T.m.idx(*(a + (b - a) * k)) for k in w]).T
+        return bool((T.tall[i, j] & T.known[i, j]).sum() > 2)
+
+    @staticmethod
+    def _trail(trail, back):
+        """The place so far behind them on the way they have walked."""
+        for a, b in zip(trail[::-1], trail[-2::-1]):
+            d = float(np.linalg.norm(a - b))
+            if d >= back:
+                return a + (b - a) * back / d
+            back -= d
+        return trail[0]
+
     def _again(self, q):
         """The person followed under a new number. Somebody who walks past must not take their place: the robot does not know a face, so it accepts
         only who starts from the very place where they stood, or who is alone where they must have got to within the last 3 s. And nobody
@@ -312,7 +329,7 @@ class Mission:
             c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people]
             if c and min(c)[0] < (3.0 if k["near"] is None else 1.5):  # who wants to be followed stands close by; somebody farther off is on their own way
                 a = min(c, key=lambda x: x[0])[1]
-                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set(), was=[])
+                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set(), was=[], trail=[np.array(a[1:3])])
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
             if same:
@@ -324,6 +341,8 @@ class Mission:
             if same:
                 a = same[0]
                 q.update(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
+                if np.linalg.norm(q["x"] - q.setdefault("trail", [q["x"]])[-1]) > 0.25:
+                    q["trail"] = q["trail"][-60:] + [q["x"]]
                 q["was"] = [w for w in q["was"] if self.t - w[0] < 1.6] + [(self.t, q["x"])]
                 if self.t - q["was"][0][0] > 0.9:                    # over the last second and a half: half hidden somebody who stands seems to walk
                     q["v"] = (q["x"] - q["was"][0][1]) / (self.t - q["was"][0][0])
@@ -348,5 +367,7 @@ class Mission:
             g = q["x"] + (0.0 if still else 0.5) * q["v"] + KEEP * u / max(np.linalg.norm(u), 1e-6)
             if still and abs(r - KEEP) < 0.35:
                 g = me
+            if self._fenced(g, q["x"]):
+                g = self._trail(q["trail"], KEEP)
         nav.track(g)
         return cmd
