@@ -74,7 +74,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | body | ring between the two drives, tube arch on each plate, 6061-T6 plates (factor 2.1), battery keeps 1.8 mm in the hardest landing, 1,054 parts, 35.14 kg | **the bulkheads break in a landing** (factor 0.4; with a springy flange 0.2, worse): in the landing the plates shift by about 0.6 mm against each other in every direction, so nothing beside the axle may tie them. Both bulkheads on the right plate only: 0.23, worse too, because mast and bays then swing on one plate. Being drawn now: no bulkheads at all; the mast box stands on the ring between the drives, carries both bays and touches neither plate. Also deck 0.95 and pan 0.99 at the rim. Wanted: every factor at least 1.15 (`cad/calc_drop.py`, last line `FRAME HOLDS`). Then "body frozen" |
 | arms | all checks pass but one new row, two accepted exceptions (`handoff/freeze.md`) | the bearing 61810 inside the drive (new row, 22 Dec 20:39): 0.94 of 1.0 with 300 N and 120 N sideways, a first guess that is beyond what is allowed; to be run on the final plates with what is allowed and real (300/90, 145/110, 356/64 N), about 1.05 and 1.3 expected by hand |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
-| driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on the front tip up to 110 N on slabs (90 allowed): it catches sideways on an edge while the robot turns; cure in test: look 1 cm beside the wheels and lift before the touch. Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 |
+| driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on the front tip up to 110 N on slabs (90 allowed): it catches sideways on an edge while the robot turns; cured on the seven worst tuning seeds (at most 70 N: the tip also looks 1 cm beside its wheels and lifts before the touch), 24 fresh seeds must confirm it. Known limits left for c7: at 150 mm the wheels slip on the edge while the controller believes it moves, and the front tip hits the face of the kerb. Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 13 to 14 of 16, 200 mm 11 of 16 |
 | stairs up | tuning seeds with real map errors, 35.3 kg, mast up: 46 of 46 to the end, 43 inside every limit. Given up on purpose near the top (4 kg, friction 0.6): 45 of 45 come back to their tread. Camera failing from step 3 on: 5 of 5 stop safely | on slippery stairs it can fall back (friction 0.45: 1 of 10; 0.35: 2 of 5): friction test before the first step, then freeze, then the proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; put the slip of the pose into the simulation, then counted runs with c6 |
@@ -160,11 +160,12 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
 - **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:13 UTC)
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:16 UTC)
 Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
   the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
-- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0 (row and loads are new since 20:39). `tilted drop`: the bulkheads.
+- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0; the load case (300 N with 120 N sideways) is too hard, the body's owner sets it right with the final plates.
+  `tilted drop`: the bulkheads. `to_sim`, as long as `sim/model.py` has no table `MASS`.
 - **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
 - **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
   smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.
@@ -255,16 +256,17 @@ State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** only the queue for the graphics card.
 - **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 20:58 UTC)
-22 December 2026, 21:00 UTC. No final frame exists yet. Nothing is released: every shot waits for controller c6 and the frozen robot, "inside" only for the frozen body.
-- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Five takes recorded with tyre law 2.4 and the mast up, but with a controller of before 19:57: only for drafts and checks.
-- **Contact check,** every 6th frame: home, getup, kerb, ramp, push 0 violations on an OLDER town. Now running on J5 (`out/verified.json` holds only the last run of each shot).
-- **Drafts:** kerb and ramp accepted (ramp with its new camera and the mast up); home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end).
-- **Rendered from a bare copy:** `here.sh kerb 50:51 draft` on 4 cores, no card, 9 min; it made the recording and the people itself. Blender, robot and town were given to it.
-- **Running:** drafts of ramp, push, getup, inside on J5 and the test whether the mist swims when the camera travels (`tools/film_move.json`).
-- **Next:** `here.sh` and `tools/bare_test.sh` from an empty folder on the T4; `tools/robot.sh` once. When c6 and the masses are out: `python3 takes.py`, `python3 leaves.py <fall.npz>`, `verify.py`, then kerb, home, inside, push, the rest.
-- **Blocked by:** c6 (`control.md`), frozen body and `mk3/out/mass_properties.json` (`body.md`, `freeze.md`), "air.py is final" and the workshop (`town.md`), seven recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`).
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. World J5: `campus.blend` with sha1 bffe251d493c8e4de714ef90568c9a88fe73c669 (pictures packed inside), built from commit e562170.
+### film (`mk3/handoff/film.md`, changed 22 Dec, 21:16 UTC)
+22 December 2026, 21:20 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
+- **Works:** 15 shots, 73.5 s, 1,764 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
+- **Takes** (kerb, ramp, push, unfold, getup) have tyre law 2.4 and the mast up, but a controller of before 19:57: only for drafts and checks. `render.py` refuses them at quality final.
+- **Contact check,** every 6th frame: all five takes 0 violations on an OLDER town; on J5 running, home 0.
+- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end).
+- **Mist** (`world/air.py`, final) is built in: only where the camera looks within 75 degrees of the sun, decided once per shot; none in kerb, ramp, push, getup. Not looked at in motion yet.
+- **`here.sh`** made a picture from a bare copy on 4 cores without a card (9 min; Blender, robot and town were given to it). Running: the same from an empty folder on the T4 (`tools/bare_clone.py`).
+- **Next:** drafts of push, getup, inside on J5, the mist with a travelling camera, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then kerb, home, inside, push, the rest.
+- **Blocked by:** J6 (`world.md`), c6 (`control.md`), frozen body (`body.md`, `freeze.md`), the workshop (`town.md`), seven recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD, J6 and the workshop.
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first.
 
 ### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.

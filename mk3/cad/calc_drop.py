@@ -23,7 +23,7 @@ from base import *
 STATES = {"drop on |y| 142": (10900.0, -6250.0, -668.0), "drop on |y| 190": (9250.0, -7150.0, -595.0)}      # 35.3 kg from 0.22 m, 39.3 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
 RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
-NEED, PUSH, SEAM, OWN, LIFT = 1.15, 50.0, 3.0, 0.6, 1.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
+NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS = 1000, 10                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down
 LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
@@ -210,7 +210,10 @@ class Frame:
         wt = {"cross": body_weights(X, cross), "axle": body_weights(X, self.el["drive_ring"]), "mast_box": body_weights(X, self.el["mast_box"])} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         q = np.unique(self.el["mast_box"])
         near = lambda sg, at, r: q[(abs(X[q, 0] - sg * B.XB[1]) < 1e-3) & (np.min([np.hypot(X[q, 1] - y, X[q, 2] - z) for y, z in at], axis=0) < r)]
-        for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", near(-1, B.GUIDE_AT, 7.0))):      # they pull at their screws
+        (x, y, z), (z0, z1) = X[q].T, B.GUIDE
+        block = q[(x < -36.6) & (z > z0) & (z < z1) & ((abs(x + B.XB[0]) < 1e-3) | (abs(abs(y) - B.YW + B.T) < 1e-3))]      # rear and side walls hold the guide block
+        for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", block)):      # the bays pull at their screws
+            assert len(i) > 11, n
             wt[n] = np.isin(np.arange(len(X)), i) * 1.0
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
             o, m = wt[n] * 2.75e-6, self.r > 235
@@ -307,6 +310,9 @@ def turn(F, M, a):
     return np.r_[R @ F, R @ M]
 
 
+HEAD, HEAD_F = np.array([0, 0, 290.0 + S.MAST_TRAVEL]), 490.0      # top of the raised head; N at which the mast's rods begin to stay bent (calc_body.py): they are to be the first to go
+
+
 O = {"L": np.array([0, 60.0, 0]), "R": np.array([0, -60.0, 0])}
 
 
@@ -325,22 +331,28 @@ def loads(fr):
         fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
     for k, p in enumerate(pads()):
         fr.pad(k, *p)
+    for n, w in zip("xy", np.eye(3)):                               # 1 N on the top of the raised head
+        fr.add(f"head {n}", slice(None), spread(X, fr.wt["mast"], w, np.cross(HEAD, w), np.zeros(3)))
     for n, g in fr.G.items():                                       # 1 N, 1 N mm on what each piece carries: for the modes
         for i, w in enumerate(np.eye(6)):
             fr.add(f"lump {n}{i}", slice(None), spread(X, fr.wt[n], w[:3], w[3:], np.array(g["com_mm"])))
     fr.solve()
 
 
-def modes(fr):
-    """Frequencies (Hz) and shapes of the free frame with its masses as lumps: plate_L with pack L, plate_R with pack R and its wheel, mast and bays, drawers. A lump moves with the frame as spread() loads it."""
+def modes(fr, up=0.0):
+    """Frequencies (Hz) and shapes of the free frame with its masses as lumps: plate_L with pack L, plate_R with pack R and its wheel, axle, mast box, bays, mast (raised by up, its rods rigid), drawers. A lump moves with the frame as spread() loads it."""
     k = [(n, i) for n in fr.G for i in range(6)]
+    at = {n: np.array(g["com_mm"]) + (np.array([0, 0, up]) if n == "mast" else 0) for n, g in fr.G.items()}
+    lift = np.eye(len(k))                                           # force at the raised centre = the same force at the old one and a moment
+    j = 6 * list(fr.G).index("mast")
+    lift[j + 4, j], lift[j + 3, j + 1] = up, -up
     c, u = [fr.key[f"lump {n}{i}"] for n, i in k], []
     A = [spread(fr.X, fr.wt[n], w[:3], w[3:], np.array(fr.G[n]["com_mm"])) for n in fr.G for w in np.eye(6)]
-    F = np.stack([np.einsum("nd,ndk->k", a, fr.U[:, :, c]) for a in A])                                           # motion of lump j under 1 on lump k, each balanced
+    F = lift.T @ np.stack([np.einsum("nd,ndk->k", a, fr.U[:, :, c]) for a in A]) @ lift                                           # motion of lump j under 1 on lump k, each balanced
     G = np.zeros((len(k), len(k)))
     for j, (n, g) in enumerate(fr.G.items()):
         G[6 * j:6 * j + 6, 6 * j:6 * j + 6] = np.diag([g["mass"]] * 3 + [0] * 3) / 1e3 + np.pad(np.array(g["I_com_kgm2"]) * 1e3, (3, 0))      # N per mm/s2, N mm per rad/s2
-        u.append(np.vstack([np.hstack([np.eye(3), np.array([[0, z, -y], [-z, 0, x], [y, -x, 0]])]) for x, y, z in [g["com_mm"]]] + [np.hstack([np.zeros((3, 3)), np.eye(3)])]))
+        u.append(np.vstack([np.hstack([np.eye(3), np.array([[0, z, -y], [-z, 0, x], [y, -x, 0]])]) for x, y, z in [at[n]]] + [np.hstack([np.zeros((3, 3)), np.eye(3)])]))
     R = np.vstack(u)
     P = np.eye(len(k)) - R @ np.linalg.solve(R.T @ G @ R, R.T @ G)
     e, v = np.linalg.eig(P @ F @ P.T @ G)
@@ -449,6 +461,13 @@ class Report:
             k = int(f.argmax())
             self.line(f"{what}: {M[k]:.0f} N m, {V[k] / 1e3:.1f} kN across, {N[k] / 1e3:.1f} kN pressing: {f[k]:.0f} N in the worst screw, {cases[k][0]}, against {name}", allow / max(f[k], 1e-9), need,
                       f"; friction {C.MU * p4 * n / V.max():.2f} times the shear" if n == 10 else "")
+        for s, y in (("L", B.RING_Y), ("R", -B.RING_Y)):            # what is left of the seat's motion when its rigid part is taken off
+            n = q[(abs(fr.X[q, 1] - y) < 1e-3) & (fr.r[q] < 58.1)]
+            rr, o = fr.X[n] / fr.r[n][:, None] * (1, 0, 1), np.array([0, y, 0])
+            m, u = fr.motion(n, o) @ W, np.einsum("njk,kw->njw", fr.U[n], W)
+            d = u - m[:3] - np.stack([np.cross(m[3:, w], fr.X[n] - o) for w in range(W.shape[1])], 2)
+            e, z = np.einsum("nj,njw->nw", rr, d), d[:, 1]
+            print(f"      seat of drive {s} on the ring: out of round by {np.ptp(e, axis=0).max() * 1e3:.0f} um, out of flat by {np.ptp(z, axis=0).max() * 1e3:.0f} um")
         f = max(4e3 * at(s, y)[0].max() / 1060 for s, y in (("L", B.RING_Y), ("R", -B.RING_Y)))
         tau = (p4 + .25 * f) / (math.pi * 4 * .75 * 5.5)
         self.line(f"thread M4, 5.5 mm in the drive's rear flange: {tau:.0f} MPa of {.6 * SY_CAST:.0f} in shear (cast alloy of {SY_CAST:.0f} MPa assumed)", .6 * SY_CAST / tau, need)
@@ -521,7 +540,10 @@ def main():
         g = max(R.gap(R.comb(w), a) for a in STATION)
         print(f"   {n}: rim {g:.2f} mm towards the wheel{'' if g < SEAM - OWN else '   TOUCHES'}")
         R.bad += g >= SEAM - OWN
-    print("\nfirst modes, robot free: " + ", ".join(f"{f:.0f} Hz ({n} {'xyz'[i % 3] if i < 3 else 'round ' + 'xyz'[i - 3]})" for f, (n, i) in modes(fr)))
+    W = R.judge(f"{HEAD_F:.0f} N on the raised head, {HEAD[2]:.0f} mm above the axle", [(f"towards {'+-'[s < 0]}{a}", {f"head {a}": s * HEAD_F}) for a in "xy" for s in (1, -1)], OVER)
+    R.feet(W, [(f"towards {t}",) for t in ("+x", "-x", "+y", "-y")], OVER)
+    for t, up in (("down", 0.0), ("up", S.MAST_TRAVEL)):
+        print(f"first modes, robot free, mast {t}: " + ", ".join(f"{f:.0f} Hz ({n} {'xyz'[i % 3] if i < 3 else 'round ' + 'xyz'[i - 3]})" for f, (n, i) in modes(fr, up)))
     fit(R)
     print("\nFRAME HOLDS" if not R.bad else f"\n{R.bad} BELOW ITS FACTOR")
     return R.bad

@@ -4,7 +4,8 @@
 Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
   the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
-- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0 (row and loads are new since 20:39). `tilted drop`: the bulkheads.
+- **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0; the load case (300 N with 120 N sideways) is too hard, the body's owner sets it right with the final plates.
+  `tilted drop`: the bulkheads. `to_sim`, as long as `sim/model.py` has no table `MASS`.
 - **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
 - **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
   smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.
@@ -23,13 +24,14 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list".
 5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
-7. **Before step 5 tell everybody who simulates.** `mk3/out/mass_properties.json` is not in git now. From the moment the copy puts it there, `sim/model.py` takes the masses of the CAD instead of its own
-   table (34.65 kg, centre of mass 22.6 mm below the axle). Every simulation then gives other digits: no proof run may be going on, and the film's recordings come after it (`film.md`).
-8. Commit `mk3/out` and `mk3/release`.
+7. Commit `mk3/out` and `mk3/release`.
 
 ## What the next owner must know
 - `freeze.py` takes the commit out of git into a folder of its own; changes in the working tree cannot disturb it, and it names those that are not part of it.
 - Cores and memory of the heavy steps stand in `HEAVY` in `freeze.py`. `plate under load` starts one process for every second core of the machine, whatever `--jobs` says.
+- **Masses.** The simulation has its own table, `MASS` in `sim/model.py`, and reads no file. The step `to_sim` compares it with the CAD: whole mass within 0.3 kg, centre of mass 1.5 mm along x and z,
+  inertia of the body 3 %, each wheel 0.1 kg. Inside: every simulation stays valid. Outside the step fails and says where: then `to_sim.py --table` prints the new table, and everything simulated with the
+  old one has to be simulated again.
 - The list of the smallest margins reads the calculations' own rows (`ROWS`), and for `fea`, `plate under load` and `tilted drop` the lines of their logs. If a log's form changes, the step appears under
   "Not in this list, no result".
 - `calc_plate.py` still takes the bulkheads' screws as supports of the left plate; with both bulkheads on the right plate it must run without them (`body.md`).

@@ -161,9 +161,16 @@ class Eyes:
         new = self.rate * (1 - (0 if s is None else k))      # so that the share of pictures with a false alarm is the measured one
         for _ in range(self.rng.poisson(new)):
             c, conf, r, b, sd, fit = self.false[self.rng.integers(len(self.false))]
-            self.ghost.append(dict(side=side, cls=c, conf=conf, at=(o[0] + r * math.cos(a + b), o[1] + r * math.sin(a + b)), sd=sd, fit=fit))
+            at = self.place(c, o, a, r, b) if fit and sd < .1 else (o[0] + r * math.cos(a + b), o[1] + r * math.sin(a + b))
+            if at is None:                                   # nothing there to be measured: a direction only
+                at, sd, fit = (o[0] + r * math.cos(a + b), o[1] + r * math.sin(a + b)), 1.0, 0
+            self.ghost.append(dict(side=side, cls=c, conf=conf, at=at, sd=sd, fit=fit))
         return [dict(cls=g["cls"], conf=g["conf"], at=g["at"], sd=g["sd"], fit=True if g["fit"] else None, size=SIZE.get(g["cls"], (.5, .5, .5)), true=None)
                 for g in self.ghost if g["side"] == side and g["conf"] >= th[g["cls"]]]
+
+    def place(self, cls, o, a, r, b):
+        """Where a false name with a measured place sits. Here just as far as in the pictures; a simulation with a scene puts it on something that stands there (trial.py)."""
+        return o[0] + r * math.cos(a + b), o[1] + r * math.sin(a + b)
 
     @staticmethod
     def _shows(p, o, a):

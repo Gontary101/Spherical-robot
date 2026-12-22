@@ -53,7 +53,7 @@ PROVES = {
     "bom": "every part is in the list with the basis of its price | prices of made parts: estimates, no quotations",
     "drawings": "each made part has its files; STL files closed and within 0.03 mm | that a workshop has read them",
     "guide": "the steps are the proven order backwards | anything the assembly proof does not cover",
-    "to_sim": "the simulator's masses are those of this CAD | masses of bought parts beyond their data sheets",
+    "to_sim": "the table of masses in sim/model.py is that of this CAD within 0.3 kg, 1.5 mm and 3 % | masses of bought parts beyond their data sheets",
     "mesh": "pictures show this CAD | nothing about function",
 }
 # name, tool and arguments, needs, limit in minutes, line of the log for the table (default: the last one)

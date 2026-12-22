@@ -205,8 +205,8 @@ def _foot(g, X, Y):
     return (np.abs(u) <= a * math.cos(p) + 1e-9) & (np.abs(v) <= b * math.cos(r) + 1e-9), top, top - 2 * t
 
 
-def raster(d=0.1):
-    """Ground height and free space (half width HALF) on a grid, from the square's collision shapes and the solids above."""
+def raster(d=0.1, under=0.66):
+    """Ground height and free space (half width HALF) on a grid, from the square's collision shapes and the solids above that begin less than "under" over the ground."""
     sys.path.insert(0, os.path.dirname(HERE))
     import campus
     from scipy.ndimage import distance_transform_edt as edt
@@ -246,7 +246,7 @@ def raster(d=0.1):
         for c in cuts():
             if re.match(c["names"], g["name"]):
                 i = i & ~((x > c["x"][0]) & (x < c["x"][1]) & (y > c["y"][0]) & (y < c["y"][1]))
-        occ[w] |= i & (top > H[w] + BLOCK_STEP) & (low < H[w] + 0.66)
+        occ[w] |= i & (top > H[w] + BLOCK_STEP) & (low < H[w] + under)
     return xs, ys, H, occ, edt(~occ) * d
 
 

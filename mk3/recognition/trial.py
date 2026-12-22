@@ -148,13 +148,35 @@ class Eyes(sensor.Eyes):
     def __init__(self, sim, world, actors, posts=False, **k):
         super().__init__(**k)
         self.sim, self.actors, self.m = sim, actors, memory.Memory()
-        self.fixed = things(world)
+        self.fixed, self.bollards = things(world), [tuple(float(v) for v in g["pos"][:2]) for g in world.G if re.fullmatch(r"bollard\d+", g["name"])]
         for g in world.G:
             if posts and g["name"].startswith("bollard") and "_" not in g["name"]:
                 self.fixed.append(dict(id=g["name"], cls="person", always=True, xy=tuple(g["pos"][:2]), z=float(world.ground(*g["pos"][:2])), size=(.2, .2, 1.0)))
         self.world = world
         m = sim.r.m
         self.owner = [m.geom(i).name for i in range(m.ngeom)]
+
+    def place(self, cls, o, a, r, b):
+        """A measured place comes from LiDAR or depth points: a false name sits on something. At night a false person is a bollard if one is in sight (about 55 of 62 on the long drives);
+        else whatever the ray hits, but no tall surface of the map (the check against the map refutes those before they get here)."""
+        if self.light == "night" and cls == "person":
+            V = [q for q in self.bollards if self._shows(q, o, a) and self.clear(np.asarray(o, float), np.array([[*q, float(self.world.ground(*q)) + .6]]), "bollard")[0]]
+            if V:
+                return V[self.rng.integers(len(V))]
+        z = float(self.world.ground(o[0], o[1]))
+        for b in (b, *self.rng.uniform(-.36, .36, 7)):
+            e, d = np.array([math.cos(a + b), math.sin(a + b), 0.0]), []
+            for h in (.5, 1.3):
+                g = np.zeros(1, np.int32)
+                d.append(mujoco.mj_ray(self.sim.r.m, self.sim.r.d, np.array([o[0], o[1], z + h]), e, FLAGS, 1, self.sim.r.bid["base"], g))
+            if .5 < d[0] < 10.5:
+                x, y = o[0] + (d[0] + .08) * e[0], o[1] + (d[0] + .08) * e[1]
+                q = self.world.prior
+                j, i = int((x - q["origin"][0]) / q["cell"]), int((y - q["origin"][1]) / q["cell"])
+                known = q["occ"][max(i - 2, 0):i + 3, max(j - 2, 0):j + 3].any()
+                if not (known and abs(d[1] - d[0]) < .3):
+                    return x, y
+        return None
 
     def clear(self, eye, P, i):
         D = P - eye
@@ -431,7 +453,7 @@ def posts(mode, light, seed):
         log["now"] = log["now"] + dt if abs(P.sim.s["v"]) < .05 else 0.0
         log["stood"] += dt * (abs(P.sim.s["v"]) < .05)
         log["longest"] = max(log["longest"], log["now"])
-        if os.environ.get("TRACE") and int(P.sim.t) != log.get("s"):
+        if os.environ.get("TRACE") and P.nav.tracker is not None and int(P.sim.t) != log.get("s"):
             log["s"], n, S = int(P.sim.t), P.nav, P.nav.seen
             x = n.pos[:2]
             print(int(P.sim.t), "at", x.round(1).tolist(), "v", round(P.sim.s["v"], 2), "limit", round(n.local.v_max, 2), n.why.get("state"), "|", n.why.get("why"), "| tracks", len(n.tracker.people(all=True)), "movers", sorted((round(math.dist(q[1:3], x), 1), S.name(q[0])) for q in S.movers)[:4],

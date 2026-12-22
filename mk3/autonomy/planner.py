@@ -324,6 +324,16 @@ def edges_of(shape, *ok):
         yield sa, sb, idx[sa], idx[sb], math.hypot(dx, dy), dx, dy
 
 
+BACKWARDS = math.tan(math.radians(np.interp(-160.0, -fast.FACE[1, :3], fast.FACE[0, :3])))      # rise over run from which the way straight down is out of reach front first
+
+
+def downhill(S, L, u, sa, sb):
+    """Extra slowness of going from cell a to b, and from b to a (u: that direction): down steep ground it goes backwards (fast.FACE), at walking pace."""
+    g = 0.5 * (L["sx"][sa] + L["sx"][sb]) * u[0] + 0.5 * (L["sy"][sa] + L["sy"][sb]) * u[1]
+    more = np.maximum(1.35 * np.maximum(S[sa], 1.0 / Caps.v_back) - S[sa], 0.0)
+    return np.where(g < -BACKWARDS, more, 0.0), np.where(g > BACKWARDS, more, 0.0)
+
+
 def askew(L, u, at=slice(None), along=fast.ALONG):
     """Extra slowness (s/m) of heading u on a slope: none along the fall line, 2 to 5 s/m across it (fast.ACROSS, ASKEW)."""
     sx, sy = (L[k][at] for k in ("sx", "sy"))
@@ -392,7 +402,11 @@ class Atlas:
             L = dict(sx=self.grade[0], sy=self.grade[1])
             ok = (D > -0.05) & (np.hypot(L["sx"], L["sy"]) < Caps.long)
             S = slowness(D) + (0.0 if "seen" not in self.p else np.where(self.p["seen"], 0.0, 0.6)) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
-            R = [(a[k], b[k], ((0.5 * (S[sa] + S[sb]) + askew(L, (u / n, v / n), sa, 0.45)) * n * c)[k]) for sa, sb, a, b, n, u, v in edges_of(self.shape) for k in [ok[sa] & ok[sb]]]
+            R = []
+            for sa, sb, a, b, n, u, v in edges_of(self.shape):
+                k, u = ok[sa] & ok[sb], (u / n, v / n)
+                w = 0.5 * (S[sa] + S[sb]) + askew(L, u, sa, 0.45)
+                R += [(b_[k], a_[k], ((w + more) * n * c)[k]) for more, a_, b_ in zip(downhill(S, L, u, sa, sb), (a, b), (b, a))]
             A = csr_matrix((np.concatenate([r[2] for r in R]), (np.concatenate([r[0] for r in R]), np.concatenate([r[1] for r in R]))), shape=(ok.size,) * 2)
             i, j, k = self.cells(np.array([goal[0]]), np.array([goal[1]]))
             i, j = int(np.clip(i[0], 0, ok.shape[0] - 1)), int(np.clip(j[0], 0, ok.shape[1] - 1))
@@ -400,7 +414,7 @@ class Atlas:
                 yy, xx = np.nonzero(ok)
                 k = np.argmin((yy - i) ** 2 + (xx - j) ** 2)
                 i, j = int(yy[k]), int(xx[k])
-            self.G = dijkstra(A, directed=False, indices=i * ok.shape[1] + j).reshape(ok.shape).astype(np.float32)
+            self.G = dijkstra(A, indices=i * ok.shape[1] + j).reshape(ok.shape).astype(np.float32)
             self.goal, self.dirty, self.t, self.open = goal, False, t, ok
         return self.G
 
@@ -634,9 +648,10 @@ class GlobalPlanner:
             al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
             keep &= flat | (al > math.cos(math.radians(24)))
             w = w + np.where(flat, (0.4 * np.abs(gr) + askew(L, u, sa, 0.45)) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
-            rows.append(ia[keep])
-            cols.append(ib[keep])
-            wts.append(w[keep])
+            for more, a_, b_ in zip(downhill(S, L, u, sa, sb), (ia, ib), (ib, ia)):         # searched from the goal: the arc b -> a costs what it takes from a to b
+                rows.append(b_[keep])
+                cols.append(a_[keep])
+                wts.append((w + more * ln * flat)[keep])
         fj, fi = (g - o) / PC - a
         inside = 0 <= fj < nx and 0 <= fi < ny
         src = 0 if self.atlas is None or pose2map is None else self._rim(L, ok, pose2map, t, g, (rows, cols, wts))        # one more node: beyond the rim
@@ -648,11 +663,11 @@ class GlobalPlanner:
             ig, jg = int(yy[k]), int(xx[k])
         self.goal_cell_gap = math.hypot(L["X"][jg] - g[0], L["Y"][ig] - g[1]) if inside or not src else 0.0
         if src:
-            G = dijkstra(A, directed=False, indices=src)[:-1]
+            G = dijkstra(A, indices=src)[:-1]
             if inside:
-                G = np.minimum(G, dijkstra(A[:-1, :-1], directed=False, indices=ig * nx + jg))
+                G = np.minimum(G, dijkstra(A[:-1, :-1], indices=ig * nx + jg))
         else:
-            G = dijkstra(A, directed=False, indices=ig * nx + jg)
+            G = dijkstra(A, indices=ig * nx + jg)
         self.G = G.reshape(ny, nx).astype(np.float32)
         self.Go = o + a * PC                                        # corner of G (odometry frame: the map may be moved under it)
 
@@ -671,7 +686,7 @@ class GlobalPlanner:
         i, j = np.nonzero(rim & ok)
         w = self.atlas.at(mx[i, j], my[i, j])
         k = np.isfinite(w)
-        for q, v in zip(graph, (i[k] * ok.shape[1] + j[k], np.full(k.sum(), n), w[k] + 1e-3)):
+        for q, v in zip(graph, (np.full(k.sum(), n), i[k] * ok.shape[1] + j[k], w[k] + 1e-3)):
             q.append(v)
         return n
 

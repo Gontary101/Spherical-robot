@@ -45,8 +45,11 @@ def away():
 
 
 def send(path, name):
-    r = subprocess.run([os.path.join(FILM, "up.sh"), path, name], capture_output=True, text=True)
-    if "UPLOADED" not in r.stdout: sys.exit(f"{name} did not arrive: {(r.stdout + r.stderr)[-300:]}")
+    for _ in range(4):                                           # the machine's command channel is shared and at times does not answer
+        r = subprocess.run([os.path.join(FILM, "up.sh"), path, name], capture_output=True, text=True)
+        if "UPLOADED" in r.stdout: return
+        time.sleep(20)
+    sys.exit(f"{name} did not arrive: {(r.stdout + r.stderr)[-300:]}")
 
 
 def run(k, robot):

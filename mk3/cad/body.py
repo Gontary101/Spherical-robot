@@ -1157,6 +1157,7 @@ X_ROD, Y_ROD, Z_ROD = -44.5, 20.0, (59.0, 256.0)
 Z_LID = 260.0                          # base plane of the LiDAR, which hangs upside down
 GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
+GUIDE_SIDE = (-57.5, 171.0, 209.5)          # x, z of its screws in the side walls
 GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))
 BAY_AT = [(m * y, z) for y, z in ((24.0, 72.0), (24.0, 90.0), (25.0, -62.0)) for m in (1, -1)]         # y, z of the screws of the bays in the mast box: press nuts beside a bend
 SPEC.update({
@@ -1177,13 +1178,17 @@ SPEC.update({
 })
 
 
+R_STEP = 14.0                          # the side walls' step from the front bay's wall up to the mast
+
+
 def mast_box():
     """Stands on the ring between the drives, which it straddles, and carries the bays. The drives are the axle: in a hard landing they turn by up to 11 mrad against the frame, and the plates shift by 0.6 mm
     against each other. Whatever ties them beside the axle breaks, and what hangs beside one plate swings on it as on a leaf spring (calc_drop.py)."""
     (a, b), w, zs = XB, YW, -40.0
     s = fuse(box(-b, -a, -w, w, Z_BAY, 214), box(a, b, -w, w, Z_BAY, 97), *[box(-b, 38, *sorted((m * (w - T), m * w)), zs, 214) for m in (1, -1)], *[box(37, b, *sorted((m * (w - T), m * w)), zs, 97) for m in (1, -1)])
     s = s.cut(cyl(62.5, (0, -50, 0), (0, 50, 0)), box(-62.5, 62.5, -50, 50, -90, 0))      # comes from above over the ring; 2.5 mm around the drives
-    s = s.cut(*[extrude_yz(rrect(0, z, w_, h, 7), -b - 1, b + 1) for z, w_, h in ((73, 34, 22),)])
+    s = s.fuse(*[box(37.5, 38 + R_STEP, *sorted((m * (w - T), m * w)), 96.5, 97 + R_STEP).cut(cyl(R_STEP, (38 + R_STEP, -50, 97 + R_STEP), (38 + R_STEP, 50, 97 + R_STEP))) for m in (1, -1)])
+    s = s.cut(extrude_yz(rrect(0, 73, 34, 22, 7), -b - 1, b + 1))
     s = s.cut(box(-35.5, 30, 25, 40, 156, 206), box(-b - 1, -a + 1, -18, 18, 104, 176), box(-35.5, 30, -40, -25, 156, 206), *[box(-52, 28, *q, 82, 144) for q in ((-40, -25), (25, 40))])
     return solid(s.clean())
 
@@ -1191,13 +1196,13 @@ def mast_box():
 def guide_block():
     z0, z1 = GUIDE
     x, z = PIN
-    s = box(-XB[0], -36.6, -28, 28, z0, z1)
+    s = box(-XB[0], -36.6, -YW + T, YW - T, z0, z1)                 # the side walls hold it: a blow on the raised head has to bend the rods, not to tear out four inserts (calc_body.py)
     zb = z - 12.6
     s = s.fuse(box(-37, 30.5, -30.8, 3.5, zb - 3.4, zb), box(-37, -23.6, -30.8, 3.5, zb - 3.4, z + 12.4), box(22.4, 30.5, -30.8, 3.5, zb - 3.4, z + 12.4))
     for m in (1, -1):
         s = s.cut(cyl(6.4, (X_ROD, m * Y_ROD, z0 + 10), (X_ROD, m * Y_ROD, z1 - 10)), cyl(6.0, (X_ROD, m * Y_ROD, z0 - 1), (X_ROD, m * Y_ROD, z0 + 10)), cyl(6.0, (X_ROD, m * Y_ROD, z1 - 10), (X_ROD, m * Y_ROD, z1 + 1)))
     x0, x1, a, b = PAD
-    return solid(s.cut(box(-20, 18, -24, -4, 150, zb + 1), box(-57, -41, -10, 10, z0 + 8, z1 - 8), box(x0 - .15, x1 + .15, -29, 29, a - .15, b + .15)).clean())
+    return solid(s.cut(box(-20, 18, -24, -4, 150, zb + 1), box(-57, -41, -10, 10, z0 + 8, z1 - 8), box(x0 - .15, x1 + .15, -40, 40, a - .15, b + .15)).clean())
 
 
 PAD = (-54.5, -46.5, 192.0, 204.0)         # x, z of the shoes: they slide along y in the middle of the guide block
@@ -1288,6 +1293,7 @@ def mast(k):
         k.link(f"rod_pad_{s}", "pad_spring", "in its bore")
     k.add("pad_spring", spring, render="steel", mass=0.0008, kind="cots")
     for i, (y, zz) in enumerate(GUIDE_AT):
+        k.screw(f"guide_screw_s{i}", 3, (GUIDE_SIDE[0], (1, -1)[i % 2] * YW, GUIDE_SIDE[1 + i // 2]), (0, (-1, 1)[i % 2], 0), ["mast_box", "guide_block"], end="insert", head="FHCS", L=8, step="M mast on the bench", tool_len=60)
         k.screw(f"guide_screw{i}", 4, (-XB[1], y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
     # ---- servo, rack, pinion
     k.add("servo", box(-23.2, 22.0, -30.5, 1.2, z - 12.35, z + 12.35).fuse(cyl(10.0, (x, 1.0, z), (x, 4.8, z))), render="motor_black", mass=0.055, kind="cots")
@@ -1342,8 +1348,11 @@ def bay_profile(o=0.0):
     return [(x0, Z_BAY + o)] + [(lim(z), z) for z in zs if z >= Z_BAY + o]
 
 
+T_BAY = 2.0                            # wall: 2 kg of cargo at 35 g, the hardest landing
+
+
 def bay(front):
-    t = 1.3
+    t = T_BAY
     p = bay_profile() + [RIM[1], RIM[0]]
     q = bay_profile(t) + [(BAY[1] - t, 300), (BAY[0] + t, 300)]
     s = extrude_xz(p, -YW, YW).cut(extrude_xz(q, -YW + t, YW - t))
@@ -1378,7 +1387,7 @@ def bay_lid():
     rim = [(v.x, v.z) for v in (a + _n * 2, b + _n * 2, b - _n * 6, a - _n * 6)]
     a, b = at(4.6), at(98.8)
     inn = [(v.x, v.z) for v in (a + _n * 9, b + _n * 9, b - _n * 9, a - _n * 9)]
-    s = s.fuse(extrude_xz(rim, -YW + 1.9, YW - 1.9).intersect(box(BAY[0] + 1.9, BAY[1] - 1.9, -YW, YW, 0, 300)).cut(extrude_xz(inn, -YW + 3.5, YW - 3.5)))
+    s = s.fuse(extrude_xz(rim, -YW + T_BAY + .6, YW - T_BAY - .6).intersect(box(BAY[0] + T_BAY + .6, BAY[1] - T_BAY - .6, -YW, YW, 0, 300)).cut(extrude_xz(inn, -YW + T_BAY + 2.2, YW - T_BAY - 2.2)))
     for d in LID_SCREWS:
         c = at(d)
         s = s.cut(cyl(5.6, c - _n * 12, c - _n * .01).fuse(box(c.x - 7, c.x + 7, -5.6, 5.6, c.z - 14, c.z + 14).intersect(lid_plate(-12))))
