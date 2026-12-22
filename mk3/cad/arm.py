@@ -67,8 +67,11 @@ SPEC = {
     "omni_roller": dict(material="sleeve CuSn8 (CW453K), tread polyether polyurethane (PTMEG), cast, 86 Shore A +-3", process="turn the sleeve, blast it, primer, cast the polyurethane, turn the barrel", finish="none", price=21.0,
                         fit="bore 3.2 +0.03 / 0, runs on a pin of 3.175; sleeve 6.0 outside, 19.0 0 / -0.1 long; barrel 18.72 0 / -0.1, round to 0.1 about the bore; tread 17.6 +-0.1 long, crown radius 37.8, corners 0.8 x 45 deg", qty=7, set=6,
                         note="make 14: 12 in the two rear wheels, 2 spare. Bond: sleeve blasted to Ra 3 ... 6, primer for cast polyurethane, at least 5 MPa in shear; test one spare: press the sleeve out with 1,650 N, "
-                             "it must hold. Bore clean, one drop of oil. Price is a guess and holds the pin: hardened ground dowel pin 1/8 x 1 inch, ASME B18.8.2, core HRC 47 ... 58, 3,200 lb in double shear, "
-                             "Kent / Lawson 93009 (pack of 25). Order these, do not use the pins of the kit: their hardness is not stated"),
+                             "it must hold. Bore clean, one drop of oil. Price is a guess. Run on hardened dowel pins that "
+                             "are ordered separately (Kent / Lawson 93009), not on those of the kit: their hardness is not stated",
+                        also=dict(pn="hardened ground dowel pin 1/8 x 1 inch, ASME B18.8.2, no. 93009, pack of 25 (12 needed)", supplier="Kent Automotive / Lawson Products", price=15.0, verified=False,
+                                  url="https://www.kent-automotive.com/products/ansi-b18-8-2-dowel-pin-alloy-steel-1-8-x-1-93009", source="vendor page: alloy steel, core HRC 47-58, case HRC 60, pack of 25; price not read, a guess",
+                                  note="axles of the rear omni-wheels' rollers")),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
     "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 from the spigot", finish="none", price=6.0),
     "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn to length, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),

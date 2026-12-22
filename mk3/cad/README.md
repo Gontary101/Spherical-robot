@@ -26,7 +26,7 @@ stationary parts), cables run in modelled channels, heat goes into the plates. W
 filler, no foam to hide a gap. `packing.py` measures what the space
 is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, cargo >= 4.6 l).
 
-Budget: whole robot <= 35.6 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
+Budget: whole robot <= 35.7 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
 Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
@@ -71,18 +71,18 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.6 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
+- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.7 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
   inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it.
   Height of first yield:
 
-  | stiffness of snout, bearings and frame at the point of contact | 35.6 kg | 39.6 kg |
+  | stiffness of snout, bearings and frame at the point of contact | 35.7 kg | 39.7 kg |
   |---|---|---|
-  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.226 m | 0.207 m |
-  | 15,000 N/mm, about the frame as it is (from 35.3 kg by energy) | 0.238 m | 0.215 m |
-  | 4,000 N/mm, assumed until 22 December (the same) | 0.292 m | 0.251 m |
+  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.226 m | 0.206 m |
+  | 15,000 N/mm, about the frame as it is (from 35.3 kg by energy) | 0.237 m | 0.214 m |
+  | 4,000 N/mm, assumed until 22 December (the same) | 0.291 m | 0.250 m |
 
   How often:
-  - Straps, rim and snout: at most 448 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
+  - Straps, rim and snout: at most 449 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
   - Bearings: every landing stays within the static rating (4200 MPa in the hardest contact, a dent of a ten-thousandth of the ball's diameter). That is below the pressure from which a
     dent grows each time (about 4900 MPa, estimate), but every landing meets another place, so the raceway slowly gets rougher. How fast is **not calculated**. With the reserve that is
     usual for shocks (1.5) the height would be 0.09 m, 0.08 m with cargo: up to there no trace is expected. After higher landings turn the wheels by hand now and then.

@@ -61,6 +61,9 @@ def lines(parts, mp):
         r["mass"] += mp[p.name]["mass"]
         r["total"] += (c or 0.0) * n
         r["names"].append(p.name)
+        if "also" in p.spec:                                        # a pack bought for this part, not drawn on its own: once for the robot
+            s = p.spec["also"]
+            rows["also", s["pn"]] = dict(kind="cots", item=s["pn"], qty=1, mass=0.0, price=s["price"], total=s["price"], basis="vendor" if s["verified"] else "unchecked", names=[f"for {stem(p)}"], spec=s, rho=None)
     return sorted((r for r in rows.values() if r["qty"]), key=lambda r: (list(KIND).index(r["kind"]), -r["total"], r["item"]))
 
 
