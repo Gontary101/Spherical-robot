@@ -24,7 +24,7 @@ TP, TD = 1.5, 2.0                      # pan, deck: the ends of the deck take th
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
 ZD = (-87.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
-X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
+X_END = 162.0                          # pan and deck: beyond it the arms pass on their way under the robot
 R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
@@ -207,7 +207,7 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 30.0, 4.4)]              # strike of the rear drawer's latch: its cam swings down out of it
+    w += [window(-X_CAM, Z_KNOB - 4.75, 7.0, 27.5, 3.4)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
     return solid(s.cut(*w).clean())
 
 
@@ -226,7 +226,7 @@ def deck():
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))]).clean())
 
 
-STRIP = (136.0, X_END, 2.0)            # x, thickness
+STRIP = (120.0, X_END, 2.0)            # x, thickness
 
 
 def end_strips(z):
@@ -1052,7 +1052,7 @@ def seams(k):
 
 
 # ------------------------------------------------------------------------------------------------ belly drawers (front coordinates)
-DX = (4.0, X_END)
+DX = (4.0, 150.0)
 DY = 56.0
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
@@ -1157,7 +1157,8 @@ X_ROD, Y_ROD, Z_ROD = -44.5, 20.0, (59.0, 256.0)
 Z_LID = 260.0                          # base plane of the LiDAR, which hangs upside down
 GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
-FLANGE = ((24.0, 72.0), (-24.0, 72.0), (24.0, 90.0), (-24.0, 90.0))         # y, z of the screws of the mast box and the bays: press nuts beside a bend
+GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))
+BAY_AT = [(m * y, z) for y, z in ((24.0, 72.0), (24.0, 90.0), (25.0, -62.0)) for m in (1, -1)]         # y, z of the screws of the bays in the mast box: press nuts beside a bend
 SPEC.update({
     "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
     "guide_block": dict(PRINT, price=26.0, fit="4 x 12 H7 for the bushings, reamed"), "servo_clip": dict(PRINT, price=3.0),
@@ -1182,7 +1183,7 @@ def mast_box():
     (a, b), w, zs = XB, YW, -40.0
     s = fuse(box(-b, -a, -w, w, Z_BAY, 214), box(a, b, -w, w, Z_BAY, 97), *[box(-b, 38, *sorted((m * (w - T), m * w)), zs, 214) for m in (1, -1)], *[box(37, b, *sorted((m * (w - T), m * w)), zs, 97) for m in (1, -1)])
     s = s.cut(cyl(62.5, (0, -50, 0), (0, 50, 0)), box(-62.5, 62.5, -50, 50, -90, 0))      # comes from above over the ring; 2.5 mm around the drives
-    s = s.cut(*[extrude_yz(rrect(0, z, w_, h, 7), -b - 1, b + 1) for z, w_, h in ((-60, 46, 28), (73, 34, 22))])
+    s = s.cut(*[extrude_yz(rrect(0, z, w_, h, 7), -b - 1, b + 1) for z, w_, h in ((73, 34, 22),)])
     s = s.cut(box(-35.5, 30, 25, 40, 156, 206), box(-b - 1, -a + 1, -18, 18, 104, 176), box(-35.5, 30, -40, -25, 156, 206), *[box(-52, 28, *q, 82, 144) for q in ((-40, -25), (25, 40))])
     return solid(s.clean())
 
@@ -1286,7 +1287,7 @@ def mast(k):
         k.link(f"rod_pad_{s}", "guide_block", "slides in it")
         k.link(f"rod_pad_{s}", "pad_spring", "in its bore")
     k.add("pad_spring", spring, render="steel", mass=0.0008, kind="cots")
-    for i, (y, zz) in enumerate(((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))):
+    for i, (y, zz) in enumerate(GUIDE_AT):
         k.screw(f"guide_screw{i}", 4, (-XB[1], y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
     # ---- servo, rack, pinion
     k.add("servo", box(-23.2, 22.0, -30.5, 1.2, z - 12.35, z + 12.35).fuse(cyl(10.0, (x, 1.0, z), (x, 4.8, z))), render="motor_black", mass=0.055, kind="cots")
@@ -1310,7 +1311,7 @@ def mast(k):
     k.add("mast_cap", mast_cap(), body="mast", render="nylon", rho="pa12")
     k.link("mast_cap", "lidar_bracket", "two strips of foam tape")
     for t, sg in (("F", 1), ("R", -1)):
-        for i, (y, zz) in enumerate(FLANGE):
+        for i, (y, zz) in enumerate(BAY_AT):
             k.screw(f"bay_screw_{t}{i}", 4, (sg * 69.5, sg * y, zz), (-sg, 0, 0), [f"bay_{t}", "mast_box"], end="pem", head="BHCS", L=8, tool_len=100, step="B8 mast and bays")
 
 
@@ -1346,8 +1347,8 @@ def bay(front):
     p = bay_profile() + [RIM[1], RIM[0]]
     q = bay_profile(t) + [(BAY[1] - t, 300), (BAY[0] + t, 300)]
     s = extrude_xz(p, -YW, YW).cut(extrude_xz(q, -YW + t, YW - t))
-    for y, z in FLANGE:
-        s = s.fuse(cyl(6.0, (BAY[0], y, z), (69.5, y, z)).intersect(box(0, 200, -YW, YW, 0, 200)))
+    for y, z in BAY_AT:
+        s = s.fuse(cyl(6.0, (BAY[0], y, z), (69.5, y, z)))
         s = s.cut(cyl(4.6, (110, y, z), (140, y, z)))                # for the key; behind the belt panel
     for d in LID_SCREWS:
         c = at(d)

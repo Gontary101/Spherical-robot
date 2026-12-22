@@ -2,13 +2,14 @@
 # freeze_remote.sh <commit> [cores] [options of freeze.py]     the freeze run of that commit on the rented machine "cad", 8 cores unless told otherwise. Start it as a background command.
 #   freeze_remote.sh a74b5a0                            everything; results in <S>/freeze/a74b5a0.back/frz, then here: freeze.py --work <that> --table --copy
 #   freeze_remote.sh a74b5a0 2 --only wiring bom        some steps on two cores
+#   NAME=rehearse freeze_remote.sh ...                  the same behind everybody else in the line (jobs named freeze* go first)
 # The machine stops every job after two hours. Call it again with the same commit: it goes on with what has not passed yet, also on a new machine (from the results that came back last).
 # Needs the owner's rented machine and this container's scratch directory (S). Without them: python3 mk3/cad/freeze.py, on any machine.
 set -e
 export CPU_SESSION=${CPU_SESSION:-cad}
 R=$(cd "$(dirname "$0")/../../.." && pwd); S=${SCRATCH:-/tmp/claude-0/s/525340786753/scratchpad}; C="bash $R/mk3/handoff/tools/cpu.sh"
 com=$(git -C "$R" rev-parse --short "$1"); cores=${2:-8}; shift; shift || true
-F=$S/freeze/$com; n=freeze_$com; Z=/content/w/$n/$com/frz; opts=$([ $# = 0 ] || printf ' %q' "$@")
+F=$S/freeze/$com; n=${NAME:-freeze}_$com; Z=/content/w/$n/$com/frz; opts=$([ $# = 0 ] || printf ' %q' "$@")
 send() {
   mkdir -p "$F"; cp "$R/mk3/handoff/tools/cad_setup.sh" "$F/"
   if [ -e "$F.back/frz/state.json" ]; then rm -rf "$F/frz"; cp -a "$F.back/frz" "$F/"; fi

@@ -39,34 +39,45 @@ sys.path.append(os.path.join(HERE, "..", "world"))
 OLD_LAWS = {"1c2d14776680": "crown pads only: the side pads carry too, on flat ground and on edges (found 22 December 2026)"}      # tyre laws that were wrong: record.law()
 
 
-RELEASED = os.environ.get("CONTROLLER") or os.path.join(HERE, "..", "..", "autonomy", "tools", "c6", "control")      # the released controller: the film shows no other
-MASSES = os.path.join(HERE, "..", "..", "out", "mass_properties.json")      # of the frozen robot, from the CAD (cad/to_sim.py)
+MK3 = os.path.normpath(os.path.join(HERE, "..", ".."))
+RELEASED = os.environ.get("RELEASED") or os.path.join(MK3, "autonomy", "tools", "c6")      # the released controller with its model (control/, sim/, spec.py): the film shows no other
+FROZEN = os.path.join(MK3, "out", "freeze.json")                 # what cad/freeze.py proved: commit, result of every step, checksums of what it made
 
 
 @functools.lru_cache(None)
-def _now(stamp):
-    """Law, released controller and masses as they are on this machine; stamp: ages of their files, so that a long queue notices a change."""
+def _released(stamp):
+    """Tyre law, controller files and masses of the released copy; stamp: ages of its files, so that a long queue notices a change."""
     r = subprocess.run([sys.executable, "-c", f"""
-import sys; sys.path[:0] = {[os.path.join(HERE, "..", "..", "sim"), os.path.join(HERE, "..", ".."), os.path.join(HERE, "..")]!r}
+import sys; sys.path[:0] = {[os.path.join(RELEASED, "sim"), RELEASED, os.path.join(HERE, "..")]!r}
 import json, mujoco, model, record
-print(json.dumps(dict(law=record.law(), control=record.controller({RELEASED!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
-    if r.returncode: raise RuntimeError("cannot compare the recording with the model: " + r.stderr[-600:])
+print(json.dumps(dict(law=record.law(), control=record.controller({os.path.join(RELEASED, "control")!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError("cannot read the released controller: " + r.stderr[-600:])
     return json.loads(r.stdout.splitlines()[-1])
 
 
+def frozen():
+    """Why the robot that is here is not the proven one, or None."""
+    if not os.path.exists(FROZEN): return "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)"
+    z = json.load(open(FROZEN)); bad = [k for k, v in z["steps"].items() if v["result"] != "passed"]; g = os.path.join(ROBOT, "robot.glb")
+    if bad: return f"the freeze run of {z['commit']} has not passed: " + ", ".join(bad)
+    want, have = z["files"].get("mk3/out/robot.glb"), hashlib.sha256(open(g, "rb").read()).hexdigest()[:16] if os.path.exists(g) else None
+    return None if want and want == have else f"robot.glb here is not the one of the frozen commit {z['commit']}"
+
+
 def fit(s):
-    """Why the recording of a shot may not go into the final film, or None: tyre law, controller and masses must be those of the finished robot."""
-    m = os.path.join(HERE, "..", "..", "sim", "model.py"); now = _now(tuple(os.path.getmtime(p) for p in [m, MASSES, *sorted(glob.glob(os.path.join(RELEASED, "*.py")))] if os.path.exists(p))); r = rec(s["rec"])
-    if r.get("law") is None: return "made before recordings kept their tyre law"
-    if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, now it is {now['law']}"
-    if not os.path.exists(MASSES): return "the masses of the frozen robot are not there yet (mk3/out/mass_properties.json)"
-    if not r.get("masses"): return "made before recordings kept the robot's masses"
+    """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
+    why = frozen(); r = rec(s["rec"])
+    if why: return why
+    if s.get("explode") is not None: return None                 # stands still and is drawn apart: the parts are what it shows, no controller and no motion
+    f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(RELEASED, d, "*.py")))
+    if not f: return f"the controller is not released yet ({os.path.relpath(RELEASED, MK3)})"
+    now = _released(tuple((p, os.path.getmtime(p)) for p in f))
+    for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
+        if not r.get(k): return f"made before recordings kept their {what}"
+    if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, the released one is {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
-    if bad: return "made with other masses: " + ", ".join(f"{b} {r['masses'].get(b, [0])[0]:.3f} kg, now {now['masses'][b][0]:.3f}, or its inertia or centre of mass" for b in bad)
-    if s.get("explode") is not None: return None                 # the robot stands still and is drawn apart: no controller to be seen
-    if not now["control"]: return "the controller is not released yet (" + os.path.relpath(RELEASED, os.path.join(HERE, "..", "..")) + ")"
-    if not r.get("control"): return "made before recordings kept their controller"
-    bad = [f for f, h in r["control"].items() if now["control"].get(f) != h]
+    if bad: return "made with other masses, inertia or centre of mass than the released ones: " + ", ".join(bad)
+    bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
     return "made with another controller than the released one: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
 
 
@@ -343,12 +354,12 @@ def latest(L, k):
     return v
 
 
-def telemetry(r, t, v):
-    """Recorded quantity at time t."""
+def telemetry(r, t, v, t0=0.0):
+    """Recorded quantity at time t. height: what the robot has climbed since t0, the start of the shot."""
     i = int(np.clip(round(t * r["hz"]), 0, len(r["t"]) - 1)); m = r["v"]
     j0, j1 = max(0, i - 6), min(len(m), i + 7)
     return {"speed": lambda: abs(float(np.mean(m[j0:j1]))), "pitch": lambda: float(np.mean(r["pitch"][j0:j1])), "mast": lambda: 1000 * r["mast"][i],
-            "yaw": lambda: float(np.mean(r["w"][j0:j1])), "time": lambda: t, "height": lambda: float(r["B"]["base"][i, 2]),
+            "yaw": lambda: float(np.mean(r["w"][j0:j1])), "time": lambda: t, "height": lambda: float(r["B"]["base"][i, 2] - r["B"]["base"][int(np.clip(round(t0 * r["hz"]), 0, len(r["t"]) - 1)), 2]),
             "torque": lambda: float(np.max(np.abs(r["tau"][i]))), "travelled": lambda: float(np.hypot(*np.diff(r["B"]["base"][:i + 1, :2], axis=0).T).sum())}[v]()
 
 

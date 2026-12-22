@@ -3,7 +3,7 @@ Resumable render queue on rented graphics cards. Every shot stands alone: any or
 
     [GPU_SESSION=card2] python3 render.py --shots kerb                 one shot (a list a,b also works); the same command continues after a stop, a crash or on a new machine
     [GPU_SESSION=card2] python3 render.py                              takes one ready shot after the other that no other queue has; start it once for each machine
-                        --quality q | --frames a:b:step | --slice 1050 | --scene <path of the world over there> | --world (build it there again)
+                        --quality q | --frames a:b:step | --slice s (a card of its own: 3600 for the film, about 50 frames, so that loading stays under 4 %; the shared one: 1050) | --scene <path of the world over there> | --world (build it there again)
                         --pack <folder with the packed world, *.tar.*>: sets up a bare machine first (Blender, world); on later calls it finds everything there
                         --renew: frames made of something that has changed since are rendered again | --keep: they stay (without either the queue leaves such a shot alone)
                         --workers n: several Blenders share the card, one prepares its frame while another renders (needs 10 GB of main memory each)
@@ -197,9 +197,13 @@ def shot(F, s, qn):
         job = f"""export PATH={VENV}/bin:$PATH{CACHE}; {world}
 cd ../film; {f'rm -rf {o};' if fresh else ''} mkdir -p {o}; for f in {have}; do [ -s {o}/$f ] || touch {o}/$f; done
 export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; rc=0; P=""
-for i in $(seq 0 {N - 1}); do python blender_film.py -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 1050)} --frames {opt("frames", ":")} --part $i/{N} > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done
+for i in $(seq 0 {N - 1}); do python blender_film.py -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 3600 if qn == "final" and CARD != "speed" else 1050)} --frames {opt("frames", ":")} --part $i/{N} > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; for i in $(seq 0 {N - 1}); do grep -vE "^Fra:|Saved:|^Time:|^$|INFO|WARN" out/worker$i.log | tail -{12 // N}; done; exit $rc"""
-        t, F_ = time.time(), Fetch(qn, s, now); n0 = len(frames(qn, s["id"])); F_.start(); rc, out = gpu("run", NAME, job); F_.end.set(); F_.join(); F_.bad = None
+        t, F_ = time.time(), Fetch(qn, s, now); n0 = len(frames(qn, s["id"])); F_.start(); rc, out = gpu("run", NAME, job)
+        while rc == 124 and "/content/" in out:                  # a long slice: gpu.sh has stopped waiting, the work over there goes on and Fetch brings every frame
+            time.sleep(30); j = "/content/" + out.rsplit("/content/", 1)[1].split(".log")[0]; a = exec_there(f"import os; print('ANSWER', open('{j}.rc').read().strip() if os.path.exists('{j}.rc') else 'running')")
+            if a and a[0] != "running": rc = int(a[0])
+        F_.end.set(); F_.join(); F_.bad = None
         for _ in range(4):                                       # what was finished last
             F_.once()
             if not want - frames(qn, s["id"]): break

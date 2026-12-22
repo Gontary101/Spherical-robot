@@ -127,7 +127,7 @@ def hud(F, s, k):
     for i, l in enumerate(s.get("credits", [])): text(d, (W - 84, H - 78 - 27 * (len(s["credits"]) - 1 - i)), l, "Regular", 19, A(soft, .9), "rs")      # sources whose licence asks to be named
     x = W - 84
     for q in reversed(s.get("telemetry", [])):
-        v = f"{FS.telemetry(r, rt, q['v']):.{q.get('digits', 1)}f}".replace("-0.0", "0.0"); fu, fv, fl = font("Regular", 26), font("Light", 62), font("Regular", 21); wu, wv = d.textlength(" " + q["unit"], font=fu), max(d.textlength(v, font=fv), d.textlength("0" * (q.get("digits", 1) + 1) + ".", font=fv))
+        v = f"{FS.telemetry(r, rt, q['v'], FS.rec_time(F, s, 0)):.{q.get('digits', 1)}f}".replace("-0.0", "0.0"); fu, fv, fl = font("Regular", 26), font("Light", 62), font("Regular", 21); wu, wv = d.textlength(" " + q["unit"], font=fu), max(d.textlength(v, font=fv), d.textlength("0" * (q.get("digits", 1) + 1) + ".", font=fv))
         d.text((x, H - 104), " " + q["unit"], font=fu, fill=A(soft), anchor="rs"); d.text((x - wu, H - 104), v, font=fv, fill=A(white), anchor="rs"); d.text((x, H - 70), q["label"], font=fl, fill=A(soft, .85), anchor="rs"); x -= max(wu + wv, d.textlength(q["label"], font=fl)) + 54
     say = FS.latest(r["say"], rt * r["hz"]) if s.get("say") else None
     if say:

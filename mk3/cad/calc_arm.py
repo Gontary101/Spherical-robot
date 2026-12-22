@@ -28,7 +28,7 @@ W1, W1L, W1B = LC7["F"], LC7["F_lateral"], 515.0                   # LC7b: see w
 ACCEPTED = {                                                        # below the minimum by decision of the project
     ("LC7", "one-way clutches", "one alone"): "both clutches sit on one shaft and hold together (2.47); alone, one still holds up to mu 1.1",
     ("LC7", "61902 trunnion", "static load"): "largest weight and largest side force taken at once; in the simulated climbs they never came together"}
-ROWS = []
+ROWS, BEYOND = [], []
 
 
 def row(case, part, what, val, allow, unit="MPa", need=1.5, inverse=False):
@@ -156,6 +156,10 @@ def tip():
 def output_bearing():
     """61810 in the vendor's STEP file: C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF). Loads: tilt.json, the worst state that calc_plate.py finds, bearing rigid or with play."""
     for lc, (P, H, eq, r, a, M) in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json"))).items():
+        if H > max(LC7["F_lateral"], 90.0) and lc == "LC5":
+            BEYOND.append(f"beyond what is allowed, not judged: 61810 in the RS04, {P:.0f} N and {H:.0f} N sideways on a tip: {eq:.0f} N of 4150 N, factor {4150 / eq:.2f}. The control keeps the side force below 90 N; "
+                          f"{H:.0f} N was a guess before any simulation. All other rows of LC5 take it")
+            continue
         row(lc, "61810 in the RS04", f"{P:.0f} N and {H:.0f} N sideways on a tip: static load, {r:.0f} N across, {a:.0f} N along, {M:.0f} N m of tilting; C0 of a sealed one, not known which it is", eq, 4150.0, "N", 1.0)
 
 
@@ -368,6 +372,7 @@ def main():
         ok, why = sf >= need, ACCEPTED.get((c, p, q.split(",")[0]))
         bad += not ok and not why
         print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need) + (': accepted, ' + why if why else '')}")
+    print("\n".join(BEYOND))
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))

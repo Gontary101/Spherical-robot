@@ -147,11 +147,11 @@ def axes(q):
 
 def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
     """-> force, point, (arm angle, share of the motor's torque, y of the wheel, sense of the side force), its distance along the arm."""
-    W_, H, _ = CASES[name]
+    W_, H = BEARING[name]
     T = min(W_, I.LOADS["LC5 arm at peak torque"]["T"] * 1000 / S.ARM_L)
     for q in qs:
         e, n = axes(q)
-        for t in shares if name != "LC5" else (-1.0, 1.0):          # LC5 is by its definition across the arm
+        for t in shares if name[:3] != "LC5" else (-1.0, 1.0):          # LC5 is by its definition across the arm
             f = (T * t * n - math.sqrt(max(0, W_ ** 2 - (T * t) ** 2)) * e) / W_      # what the motor can not hold across the arm goes along it, toward the pivot
             for y in YW:
                 for s in (1, -1):
@@ -184,6 +184,9 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
     return v, m[:3] + np.cross(m[3:], B_ - C0), np.array((w[2], m[4], w[3])), np.linalg.norm(R), k * np.linalg.norm(d - off) / 1000, R
 
 
+BEARING = {"LC5 at 90 N": (300.0, SIDE)} | {n: q[:2] for n, q in CASES.items()}      # LC5's 120 N sideways were a guess before any simulation: calc_arm.py shows that line, but does not judge it
+
+
 def on_bearing(pl, F, at, k, play):
     """Static load (N) on the actuator's output bearing in one state -> (equivalent, across, along, moment): what the trunnion leaves of the force, and the moment, both of the same state.
     A moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts."""
@@ -214,13 +217,13 @@ def stress(pl):
         bad, most = bad + (sf < need), max(most, top)
         print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
-    q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in CASES}
+    q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in BEARING}
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))
     fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")
     old = json.load(open(fn)) if os.path.exists(fn) else {}
-    stale = [n for n, t in tilt.items() if tuple(old.get(n, ())[:2]) != CASES[n][:2] or old[n][2] < t[0] - 20]
+    stale = [n for n, t in tilt.items() if tuple(old.get(n, ())[:2]) != BEARING[n] or old[n][2] < t[0] - 20]
     if stale:                                                       # calc_arm.py loads the RS04's bearing with these
-        json.dump({n: [*CASES[n][:2], *(round(float(v), 1) for v in t)] for n, t in tilt.items()}, open(fn, "w"))
+        json.dump({n: [*BEARING[n], *(round(float(v), 1) for v in t)] for n, t in tilt.items()}, open(fn, "w"))
         print(f"tilt.json was out of date for {', '.join(stale)} and is written anew: run calc_arm.py again")
         bad += 1
     print(f"most that the actuator's bearing has to take, were it rigid: {most:.1f} N m{'' if most < M_TEST else ', MORE than the bench test'}")

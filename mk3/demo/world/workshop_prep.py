@@ -41,8 +41,8 @@ def prep_floor(d=0.0035):
     dust = 0.9 * np.exp(-np.maximum(wall, 0) / 0.16) + 0.55 * np.exp(-np.maximum(X1 - 0.55 - X, 0) / 0.20) * np.clip((4.6 - abs(Y - 0.4)) / 1.2, 0, 1)
     dust = np.clip(dust * (0.8 + 0.25 * mid + 0.15 * fine), 0, 1)
     oil = np.zeros(X.shape, np.float32)
-    for x, y, R0 in ((61.62, 1.55, 0.055), (61.70, 1.71, 0.018), (61.52, 1.66, 0.010), (62.95, 0.72, 0.085), (59.1, 1.45, 0.022), (59.16, 1.52, 0.008)):
-        oil = np.maximum(oil, np.clip(1.25 - 0.75 * (np.hypot(X - x, Y - y) * (1 + 0.10 * mid) / R0) ** 3, 0, 1))
+    for x, y, R0 in ((61.62, 1.55, 0.032), (61.70, 1.71, 0.012), (62.95, 0.72, 0.045), (59.1, 1.45, 0.016)):
+        oil = np.maximum(oil, np.clip(1.2 - 0.9 * (np.hypot(X - x, (Y - y) * 1.2) * (1 + 0.22 * mid + 0.10 * fine) / R0) ** 2, 0, 1))
     out = np.clip(np.stack([dark, dust, oil], -1) + r.uniform(-0.5, 0.5, (h, w, 3)) / 255, 0, 1)
     Image.fromarray((out[::-1] * 255 + 0.5).astype(np.uint8)).save(os.path.join(DERIVED, "workshop_floor.png"))
 

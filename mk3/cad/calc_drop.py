@@ -42,8 +42,8 @@ def drive_housing():
 
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
-    X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
-    q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, B.ZB[0] - .2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > 134]
+    X = [m * x for x in (56, 85, 104, 120, 133, 141, 148, 159) for m in (1, -1)]
+    q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 159) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > 134]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
     return q
 
@@ -71,13 +71,13 @@ def pieces():
     return out, scr, P
 
 
-HUNG = re.compile(r"bay_.*|console.*|estop.*|lidar.*|cable_clip|pad_spring|rod_.*").fullmatch
+AXLE = re.compile(r"drive_ring|ring_shim|drive_[LR]").fullmatch
 
 
 def inertia(P, full=False):
     """What each piece of the frame carries: {piece: (kg, centre, tensor about it)}; the wheel that lands is not among it, its hub's wrench stands for it. full: with 4 kg of cargo, and
-    apart from the rest what the mast box carries (mast, bays)."""
-    G_ = {"hung": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (90.0, 0, -140.0))]} if full else {}
+    apart from the rest the drives with their ring, the mast box and what it carries: both bays and the mast."""
+    G_ = {"bay_R": [point(B.CARGO["bay"], (-100.0, 0, 90.0))], "cross": [point(B.CARGO["drawer"], (90.0, 0, -140.0))]} if full else {}
     for p in P.values():
         if p.body == "wheelL":
             continue
@@ -87,9 +87,17 @@ def inertia(P, full=False):
         elif p.body == "wheelR" or c.y < -40:
             n = "plate_R"
         else:
-            n = "plate_L" if c.y > 40 else "hung" if full and (p.body == "mast" or HUNG(p.name) or c.z > 62) else "cross"
+            n = "plate_L" if c.y > 40 else hung(p, c) if full else "cross"
         G_.setdefault(n, []).append(q)
     return {n: combine(v) for n, v in G_.items()}
+
+
+def hung(p, c):
+    if AXLE(p.name):
+        return "axle"
+    if p.name == "mast_box" or B._mast(p.name):
+        return "mast_box" if p.name == "mast_box" else "mast"
+    return ("bay_F" if c.x > 0 else "bay_R") if 62 < abs(c.x) < 134 and -81 < c.z < 201 and abs(c.y) < 33.5 else "cross"
 
 
 def point(m, c):
@@ -199,7 +207,11 @@ class Frame:
             K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
         self.K, self.R, self.key, self.pads = K, [], {}, []
         cross = np.vstack([self.el["belly_pan"], self.el["deck"]])
-        wt = {"cross": body_weights(X, cross), "hung": body_weights(X, np.vstack([t for n, t in self.el.items() if n == "mast_box"]))} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
+        wt = {"cross": body_weights(X, cross), "axle": body_weights(X, self.el["drive_ring"]), "mast_box": body_weights(X, self.el["mast_box"])} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
+        q = np.unique(self.el["mast_box"])
+        near = lambda sg, at, r: q[(abs(X[q, 0] - sg * B.XB[1]) < 1e-3) & (np.min([np.hypot(X[q, 1] - y, X[q, 2] - z) for y, z in at], axis=0) < r)]
+        for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", near(-1, B.GUIDE_AT, 7.0))):      # they pull at their screws
+            wt[n] = np.isin(np.arange(len(X)), i) * 1.0
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
             o, m = wt[n] * 2.75e-6, self.r > 235
             wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())

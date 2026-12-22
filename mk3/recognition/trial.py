@@ -78,7 +78,7 @@ class Seeing(stack.Autonomy):
     @movers.setter
     def movers(self, tracks):                                # stack.step has just asked the tracker
         self._movers = tracks
-        if not self.on or not hasattr(self, "tracker"):
+        if not self.on or not hasattr(self, "tracker") or not hasattr(self, "t"):          # (set for the first time in __init__)
             return
         s = self.seen.step(self.t, self.pos[:2], self.yaw, self.obj, tracks, self.cloud)
         self._people, self._movers = s.rows(self._people), tracks + s.movers

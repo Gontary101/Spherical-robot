@@ -518,11 +518,7 @@ class Climber:
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
         r.th = -self.phi
         if self.f_wheel > 0.3:
-            e, k = s["pos"][2] - z_here - self.dz, (P.at(pl.zw, pl.x0, P.DX, x + 0.01) - P.at(pl.zw, pl.x0, P.DX, x - 0.01)) / 0.02
-            if abs(k) > 0.4:                                   # rolling over an edge: higher or lower than expected, so the edge is nearer or further
-                self.dx = clamp(self.dx + d * clamp(8.0 * e * k / (k * k + 0.2), -0.15, 0.15) * dt, -self.MAP, self.MAP)
-            else:
-                self.dz += clamp(e, -0.06 * dt, 0.06 * dt)
+            self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
         look = x + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
