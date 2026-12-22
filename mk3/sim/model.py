@@ -40,7 +40,7 @@ EST = {
 # convex edge (nosing or kerb, radius 4 mm). Soft until the side pads touch at about 1.8 mm, then steadily stiffer. The band low / best /
 # high is the uncertainty of the calculation: TREAD=low or set_tread("low"). tread_law() below gives every contact of the main wheels this
 # law, whatever the number of contact points.
-TREAD_LAW = "2.3"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated; 2.2: like 2.1, stiffer above 2 kN on the shoulder (SHOULDER); 2.3: like 2.2, beyond HARD_Y hard (geoms capL, capR)
+TREAD_LAW = "2.4"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated; 2.2: like 2.1, stiffer above 2 kN on the shoulder (SHOULDER); 2.3: like 2.2, beyond HARD_Y hard (geoms capL, capR); 2.4: where both touch the wheel carries what the stronger one does, not the sum
 TREADS = dict(
     low=(((0, 0), (1, 27), (1.5, 43), (2, 94), (2.5, 202), (3, 335), (3.5, 492), (4, 666), (4.5, 855), (5, 1053), (5.5, 1263), (6, 1476), (6.5, 1701), (7, 1936)),
          ((0, 0), (1, 21), (1.5, 30), (2, 45), (2.5, 73), (3, 113), (3.5, 165), (4, 226), (4.5, 298), (5, 378), (5.5, 470), (6, 573), (6.5, 694), (7, 832))),
@@ -312,17 +312,29 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
 
 
 @njit(cache=True)
-def cap_law(nc, geom, dist, solref, solreff, cap, A, K, B, D, BF):
-    """The contacts of a wheel's hard part with one thing are one spring K with the damping B, pressed in as far as the deepest one."""
+def cap_law(nc, geom, dist, solref, solreff, exclude, kind, cap, wheel, A, K, B, D, BF, D0, D1):
+    """The contacts of a wheel's hard part with one thing are one spring K with the damping B, pressed in as far as the deepest one. Where
+    the tyre beside it touches the same thing (24 deg of lean), it carries only what it could beyond that: both rest on the same shell.
+    After tread_law."""
     for w in range(2):
         for a in range(nc):
             o = geom[a, 1] if geom[a, 0] == cap[w] else geom[a, 0] if geom[a, 1] == cap[w] else -1
             if o < 0 or dist[a] >= 0:
                 continue
-            tot, xm = 0.0, 0.0
+            tot, xm, F, first = 0.0, 0.0, 0.0, True
             for b in range(nc):
                 if dist[b] < 0 and (geom[b, 0] == cap[w] and geom[b, 1] == o or geom[b, 1] == cap[w] and geom[b, 0] == o):
-                    tot, xm = tot - dist[b], max(xm, -dist[b])
+                    tot, xm, first = tot - dist[b], max(xm, -dist[b]), first and b >= a
+                elif dist[b] < 0 and kind[b] >= 0 and (geom[b, 0] == wheel[w] and geom[b, 1] == o or geom[b, 1] == wheel[w] and geom[b, 0] == o):
+                    d = D0 + (D1 - D0) * min(-dist[b] / 0.012, 1.0)
+                    F -= solref[b, 0] / A[w] * d * d / (1 - d) * -dist[b] / (D1 * D1)
+            if first and F > 0:
+                for b in range(nc):
+                    if dist[b] < 0 and kind[b] >= 0 and (geom[b, 0] == wheel[w] and geom[b, 1] == o or geom[b, 1] == wheel[w] and geom[b, 0] == o):
+                        left = max(1 - K * xm / F, 0.0)
+                        solref[b, 0], solref[b, 1], solreff[b, 1] = left * solref[b, 0], left * solref[b, 1], left * solreff[b, 1]
+                        if left < 1e-3:
+                            exclude[b], kind[b] = 1, -1.0
             k = A[w] * (1 - D) * xm / tot
             solref[a, 0], solref[a, 1] = -k * K, -k * B
             solreff[a, 0], solreff[a, 1] = 0.0, -A[w] * BF * 4 * -dist[a] / tot
@@ -348,11 +360,12 @@ class Tread:
             up = np.array([tyre_load(u) for u in x])
             self.flat = x, np.stack([up, np.where(up <= SHOULDER["F0"] + 1e-6, up, shoulder_load(x))])
         A = -g[:, 0] / TYRE["K"]
-        if self.cap[0] >= 0:
-            cap_law(n, c.geom, c.dist, c.solref, c.solreffriction, self.cap, A, CAP["K"], CAP["B"], CAP["D"], LAW["B"])
-        return tread_law(n, c.geom, c.dist, c.pos, c.solref, c.solreffriction, c.solimp, c.exclude, self.kind, self.g, d.xpos[self.b], d.xmat[self.b][:, 1::3].copy(),
+        k = tread_law(n, c.geom, c.dist, c.pos, c.solref, c.solreffriction, c.solimp, c.exclude, self.kind, self.g, d.xpos[self.b], d.xmat[self.b][:, 1::3].copy(),
                          A, m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, OVER, EDGE_BAR,
                          LAW["K"], LAW["B"], LAW["D0"], LAW["D1"], *self.flat, LOAD_Y, MESH_Y, c.frame, np.sin(np.radians(SHOULDER["LEAN"])))
+        if self.cap[0] >= 0:
+            cap_law(n, c.geom, c.dist, c.solref, c.solreffriction, c.exclude, self.kind, self.cap, self.g, A, CAP["K"], CAP["B"], CAP["D"], LAW["B"], LAW["D0"], LAW["D1"])
+        return k
 
     def step(self, n=1):
         m, d = self.m, self.d
@@ -420,6 +433,9 @@ def body_mesh_vertices():
 
 
 FRONT = "skate"
+# LiDAR and rods on the mast: up (S.MAST_TRAVEL) while the robot stands, drives and climbs, down as a ball, unfolding and getting up. kg that
+# move, m/s of its servo (cad/calc_body.py), the outside while it is up.
+MAST = dict(M=0.5, V=0.049, UP=S.MAST_TRAVEL * MM, GEOM='<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" rgba=".2 .2 .2 1"/>')
 
 
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
@@ -519,7 +535,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
       <geom name="core" type="cylinder" zaxis="0 1 0" size="0.18 0.034" rgba="0.6 0.62 0.66 1" friction="0.3"/>
       <site name="imu" pos="0 0 0"/>
       {pay}
-      {visual}
+      {visual if 'name="mast"' in visual else visual + MAST["GEOM"]}
       <body name="wheelL">
         {wl_in}
         <joint name="wheelL" type="hinge" axis="0 1 0" armature="0.030" damping="0.02" frictionloss="1.0"/>
@@ -571,7 +587,7 @@ class Robot:
         self.jv = {n: m.jnt_dofadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in self.jq}
         self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi", "tipFi")}
         self.aid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in ("wheelL", "wheelR", "armF", "armR")}
-        self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR", "capL", "capR")}
+        self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR", "capL", "capR", "mast")}
         for n in ("wheelL", "wheelR"):            # the tread's own stiffness, whatever the wheel weighs
             A = m.body_invweight0[self.bid[n], 0]
             m.geom_solref[self.gid[n]] = -TYRE["K"] * A, -TYRE["B"] * A
@@ -591,14 +607,26 @@ class Robot:
             self.carrier[g] = {"wheelL": 0, "wheelR": 1, "capL": 0, "capR": 1, "tipF": 2, "tipFi": 2, "tipR": 3, "tipRi": 3}.get(n, -1)
             self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 3 if n[:3] == "cap" else 2
 
+        b, g = self.bid["base"], self.gid["mast"]
+        self.mast0 = float(m.body_ipos[b, 2]), float(m.geom_pos[g, 2]) - MAST["UP"], MAST["M"] / m.body_mass[b]
+        self.mast_goal = 1.0                      # apply(tau, mast) sets it: 1 up, 0 down
+        self.set_mast(MAST["UP"])
+
+    def set_mast(self, x):
+        """Puts the mast to x (m) above its lowest place, with its mass."""
+        self.mast = x
+        self.m.body_ipos[self.bid["base"], 2] = self.mast0[0] + self.mast0[2] * x
+        self.m.geom_pos[self.gid["mast"], 2] = self.mast0[1] + x
+
     def q(self, n):
         return float(self.d.qpos[self.jq[n]])
 
     def qd(self, n):
         return float(self.d.qvel[self.jv[n]])
 
-    def apply(self, tau):
-        """tau: wheelL, wheelR, armF, armR (N m at the output), limited to what the RS04 can give at its speed."""
+    def apply(self, tau, mast=None):
+        """tau: wheelL, wheelR, armF, armR (N m at the output), limited to what the RS04 can give at its speed. mast: 1 up, 0 down."""
+        self.mast_goal = self.mast_goal if mast is None else mast
         for k, n in enumerate(("wheelL", "wheelR", "armF", "armR")):
             w = self.qd(n)
             lim = S.torque_limit(w * 60 / (2 * math.pi), self.vbus) if tau[k] * w > 0 else S.RS04["T_peak"]
@@ -617,6 +645,9 @@ class Robot:
                 mujoco.mju_rotVecQuat(w, d.qvel[t:t + 3], d.qpos[a:a + 4])
                 d.qvel[t:t + 3], d.qpos[a:a + 4] = w, (1, 0, 0, 0)
                 m.dof_damping[t:t + 3] = 0.0008, 3.0 if w[1] < 0 else 0.0008, 0.0008
+            x = self.mast_goal * MAST["UP"]
+            if x != self.mast:
+                self.set_mast(self.mast + max(-MAST["V"] * m.opt.timestep, min(MAST["V"] * m.opt.timestep, x - self.mast)))
             self.tread.step()
             i = np.abs(self.tau) / S.RS04["kt"]                                    # phase current, A rms
             cu = 3.0 * i ** 2 * S.RS04["R_line"] / 2
@@ -636,7 +667,7 @@ class Robot:
                     pos=d.qpos[0:3].copy(), yaw=yaw, pitch=pitch, roll=roll, v=float(v[0] * f[0] + v[1] * f[1]),
                     vy=float(-v[0] * f[1] + v[1] * f[0]), vz=float(v[2]), w=float((R @ w)[2]), pitch_rate=float(w[1]), roll_rate=float(w[0]),
                     R=R.copy(), wl=self.qd("wheelL"), wr=self.qd("wheelR"), qF=self.q("armF"), qR=self.q("armR"),
-                    dF=self.qd("armF"), dR=self.qd("armR"), t=d.time)
+                    dF=self.qd("armF"), dR=self.qd("armR"), mast=self.mast, t=d.time)
 
     def contact_force(self, name):
         """Normal force on a geom (a wheel: with its hard part) from everything it touches (N, world z component of the contact force)."""
@@ -768,7 +799,7 @@ class Sensors:
         S_ = dict(t=t, gyro=d.sensor("gyro").data + n(0, sg, 3), acc=d.sensor("acc").data + n(0, sa, 3), R=R @ self.B, fix=None)
         for k, j in (("wl", "wheelL"), ("wr", "wheelR"), ("dF", "armF"), ("dR", "armR")):
             S_[k] = r.qd(j) + n(0, sv)
-        S_["qF"], S_["qR"] = r.q("armF"), r.q("armR")
+        S_["qF"], S_["qR"], S_["mast"] = r.q("armF"), r.q("armR"), r.mast
         self.q.append(S_)
         if t - self.t_fix >= self.fix_dt - 1e-9:
             self.t_fix = t

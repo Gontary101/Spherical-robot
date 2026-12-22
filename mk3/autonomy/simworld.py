@@ -19,7 +19,7 @@ import wbc as W
 from lowlevel import LowLevel
 
 DT = 0.002
-LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3
+LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3                             # with the mast up
 # origin of the depth image (left imager) and tilt as built in cad/body.py; the rear camera is the same, turned half a turn about z
 CAM_X, CAM_Y, CAM_Z = 0.2629, 0.0, -0.0414
 CAM_TILT = math.radians(20)                                               # deg down
@@ -297,6 +297,11 @@ class Sim:
         p = self.odo.pose()
         return dict(self.s, pos=p[:3], yaw=p[3])
 
+    @property
+    def mast(self):
+        """Travel of the mast now (m); its shape and its mass go with it (sim/model.py). Models older than that: up while on its feet."""
+        return getattr(self.r, "mast", S.MAST_TRAVEL * 1e-3 * (self.ll.mode in ("drive", "climb")))
+
     def advance(self, v, w, T, hold=False, request=None):
         """Run T seconds under a constant command. Returns True when the episode ended (contact or fall)."""
         r, wd = self.r, self.w
@@ -310,7 +315,7 @@ class Sim:
             s = self.s
             tau = self.ll.step(self.est_state(), v, w, DT, self.height, hold=hold, request=request if i == 0 else None)
             lim = S.RS04["T_peak"] * wd.strength
-            r.apply(np.clip(tau, -lim, lim) * self.tnoise)
+            r.apply(np.clip(tau, -lim, lim) * self.tnoise, *([self.ll.mast] if hasattr(r, "mast") else []))
             r.step()
             self._after(s)
             if self.k % 5 == 0 and self._contacts():
@@ -405,7 +410,8 @@ class Sim:
         el = np.radians(-52.0 + 59.0 * ((self.seq[1] + i * 0.5698402909980532) % 1.0))
         ce = np.cos(el)
         D = np.stack([ce * np.cos(az), ce * np.sin(az), np.sin(el)], 1)
-        o = s["pos"] + R @ [0, 0, LIDAR_Z]
+        up = S.LIDAR_Z0 * 1e-3 + self.mast
+        o = s["pos"] + R @ [0, 0, up]
         dist, ok = self._cast(o, D @ R.T, n, 25.0)
         r = self.rng
         ok &= dist > 0.1
@@ -417,7 +423,7 @@ class Sim:
         if f["lidar_sector"] is not None:
             a0, wd = f["lidar_sector"]
             ok &= np.abs((az - a0 + np.pi) % (2 * np.pi) - np.pi) >= wd / 2
-        return D[ok] * dist[ok, None] + [0, 0, LIDAR_Z]
+        return D[ok] * dist[ok, None] + [0, 0, up]
 
     def depth(self, front):
         """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.28 - 3 m, in the body frame. Errors: see Glass."""
@@ -453,7 +459,7 @@ class Sim:
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
         return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
                     lidar=self.lidar(), depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
-                    mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode)
+                    mast=self.mast, mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode)
 
 
 class KinSim(Sim):

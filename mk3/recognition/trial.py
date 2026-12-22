@@ -75,9 +75,13 @@ class Seeing(stack.Autonomy):
             f.near = lambda xy, m, t, extra=(): near(xy, m, t, list(extra) + self.seen.closed)
 
 
+WALKING = .4                                                # m/s
+
+
 class Following(Mission):
     """Follows who has the name of a person, or no name yet; never a track that is called something else. Who is out of sight for more than a second is looked for
-    among those with the name of a person only (the tracker holds many things for moving that are chairs seen through chairs)."""
+    among those with the name of a person and those without a name who walk (the camera sees 43 degrees only): what the tracker takes for moving and is
+    a chair seen through chairs hardly gets that fast."""
 
     def _follow(self, p, cmd):
         nav = self.nav
@@ -85,7 +89,8 @@ class Following(Mission):
             return super()._follow(p, cmd)
         all_ = nav._people
         lost = self.person is not None and self.t - self.person["t"] > 1.0
-        nav._people = [r for r in all_ if nav.seen.name(r[0]) in (("person",) if lost else (None, "person"))]
+        name = {r[0]: nav.seen.name(r[0]) for r in all_}
+        nav._people = [r for r in all_ if name[r[0]] == "person" or name[r[0]] is None and (not lost or math.hypot(r[3], r[4]) > WALKING)]
         try:
             return super()._follow(p, cmd)
         finally:

@@ -474,6 +474,7 @@ class Track:
         self.P = np.diag([0.05 ** 2, 0.05 ** 2, 1.0, 1.0])
         self.t0 = self.t = self.seen = t
         self.z0 = z.copy()
+        self.left = False                                              # the place it came from seen empty since
         self.hits, self.moving, self.person, self.new = 1, False, False, 1.0       # new: share of its points where a moment ago nothing was
         self.r = 0.25
         self.still, self.spot = 0.0, (z[0], z[1], t)
@@ -543,10 +544,13 @@ class Tracker:
             fixed = h - g > LOW
         fr = ndi.minimum_filter(fr, 3, mode="constant") & ~ndi.maximum_filter(fixed, 3)
         fresh[body] = fr.ravel()[c[body]] & (L[body, 2] > ndi.maximum_filter(low, 3).ravel()[c[body]] + 0.06)
-        # rays that pass under a van or a bench say nothing about the height at which it is hit; those that reach nearly up to the eye are the
-        # highest there can be
-        z = top.ravel()[c[body]]
-        fresh[body] &= (L[body, 2] < z + 0.10) | (z > o[2] - 0.30)
+        # rays that pass under a van or a bench say nothing about the height at which it is hit: around the point they must have gone through
+        # up there as well (two of the nine cells may have been missed), or nearly at the height of the eye, the highest there can be
+        k = np.flatnonzero(fresh)
+        if len(k):
+            z = top.ravel()[c[k][:, None] + np.array([-n - 1, -n, -n + 1, -1, 0, 1, n - 1, n, n + 1])]
+            z = np.partition(z, 2, axis=1)[:, 2]
+            fresh[k] = (L[k, 2] < z + 0.10) | (z > o[2] - 0.30)
         self.settled = [q for q in self.settled if q[2] > t]
         for x, y, _ in self.settled:
             fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5
@@ -559,7 +563,7 @@ class Tracker:
         up = self._stands_out(L, h, corner, n)
         Z = [q for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
         Z, new = [q[0] for q in Z], [float(fresh[q[1]].mean()) for q in Z]
-        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born, up, low)
+        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, born, up)
         T = self.tracks
         used = set()
         if Z and T:
@@ -618,10 +622,10 @@ class Tracker:
             return len(w) > 10 and top > np.percentile(w, 85) + TALL
         return test
 
-    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born, up, low):
+    def _suspect(self, t, dt, L, body, o, corner, n, c, born, up):
         """Whoever walks straight away from the robot stays in their own shadow, which nobody has seen free. So: a compact thing
         of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty."""
-        b, f = born.ravel(), free.ravel()
+        b = born.ravel()
         C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > 0) & (b[c[k]] < t - 2.0))).mean() > 0.6 and up(z, k)]
         for s in self.suspects:
             s.predict(t)
@@ -631,9 +635,15 @@ class Tracker:
                 C = [a for a in C if a is not q]
         go = []
         for s in self.suspects:
-            j, i = [int((s.z0[a] - corner[a]) / CELL) for a in (0, 1)]
-            left = 0 <= i < n and 0 <= j < n and f[i * n + j] > s.t0 + 0.2 and low[i, j] < s.mid        # (rays that pass above it do not count)
-            s.person = s.moving = s.hits >= 5 and left and np.linalg.norm(s.x[:2] - s.z0) > max(0.5, 0.6 * math.hypot(*s.x[2:]) * (t - s.t0)) and math.hypot(*s.x[2:]) > 0.3
+            if s.hits >= 3 and not s.left:                           # a ray right through the middle of where it was (not above or below)
+                u = s.z0 - o[:2]
+                r = max(float(np.hypot(*u)), 0.1)
+                d = L - o
+                a = (d[:, 0] * u[0] + d[:, 1] * u[1]) / r
+                k = a > r + 0.25
+                e = r / a[k]
+                s.left = bool((np.hypot(o[0] + d[k, 0] * e - s.z0[0], o[1] + d[k, 1] * e - s.z0[1]) + 0.5 * np.abs(o[2] + d[k, 2] * e - s.mid) < 0.10).any())
+            s.person = s.moving = s.hits >= 5 and s.left and np.linalg.norm(s.x[:2] - s.z0) > max(0.5, 0.6 * math.hypot(*s.x[2:]) * (t - s.t0)) and math.hypot(*s.x[2:]) > 0.3
             if s.person and all(np.linalg.norm(s.x[:2] - k.x[:2]) > 0.45 for k in self.tracks):
                 go.append(s)
         self.tracks += go

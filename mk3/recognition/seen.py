@@ -128,6 +128,8 @@ class Seen:
 
     def _over(self, i, k, now, t):
         """Is this name to be forgotten? (The obstacle stays in the map in any case.)"""
+        if k["cls"] in WALKS and k["track"] is None and k["measured"] and t - max(k["seen"], k["t"]) > GONE:
+            return True                                      # the LiDAR looks all round: nobody stands there any more, first sight or second
         if i in now and t - k["t"] < TWICE:
             return False
         if not k["sure"]:
@@ -136,7 +138,7 @@ class Seen:
             return False
         if i not in now:                                     # memory.Memory has looked there for 3 s and found nothing
             return True
-        return k["cls"] in WALKS and (t - k["seen"] > GONE and t - k["t"] > GONE or t - k["t"] > HOLD)
+        return k["cls"] in WALKS and t - k["t"] > HOLD
 
     def _standing(self, tracks):
         return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and np.linalg.norm(k["xy"] - self.xy) < REACH

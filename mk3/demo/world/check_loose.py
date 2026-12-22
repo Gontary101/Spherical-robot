@@ -18,7 +18,7 @@ import mujoco  # noqa: E402
 import campus as C  # noqa: E402
 
 LIMIT = 0.5e-3                                              # m
-SOFT = dict(ball=6e-3)                                      # a football is really pressed in: 2.4 mm for every m/s, 4 mm when it drops off the kerb
+SOFT = dict(ball=4e-3)                                      # a football is really pressed in while it moves: 2.2 mm for every m/s
 THING = dict(cone="cone0", chair="chair00", carton="carton0", parcel="parcel0", crate="crate0", ball="ball0", wetsign="wetsign0")
 # place: where the thing stands, where the robot starts, its heading; the obstacle behind the thing
 PLACES = dict(bollard=((4.10, 1.6), (6.2, 1.6), math.pi), kerb=((2.35, 0.0), (0.3, 0.0), 0.0), open=((-0.9, -2.2), (-3.0, -2.2), 0.0),

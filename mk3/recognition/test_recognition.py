@@ -234,6 +234,22 @@ def test_name_does_not_stick():
         assert bool(s.movers) == (k <= 100)
 
 
+def test_first_sight_of_somebody_who_left():
+    """The robot stands, so there is no second look. Somebody seen once walks out of the picture: the empty place loses the name within about a second."""
+    o = dict(id=1, cls="person", conf=.8, xyz=(1.8, 0, .85), size=(.5, .5, 1.7), t=0.0, sure=False, sd=.05, measured=True, v=(0.0, 0.0))
+    s = Seen()
+    for i in range(30):
+        t = .1 * i
+        s.step(t, (0, 0), 0.0, [dict(o, t=min(t, 1.0))], [], post(1.8, 0) if t <= 1.0 else post(5, 3))
+        if t == 1.0:
+            assert len(s.movers) == 1
+    assert s.movers == [] and s.name(-2) is None
+    s = Seen()
+    for i in range(30):                                      # still there, the camera looks elsewhere: the name stays as long as before
+        s.step(.1 * i, (0, 0), 0.0, [dict(o, t=min(.1 * i, 1.0))], [], post(1.8, 0))
+    assert len(s.movers) == 1
+
+
 def test_talking():
     from seen import Seen
     s = Seen()

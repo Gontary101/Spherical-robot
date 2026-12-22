@@ -2,22 +2,22 @@
 "key": "4e76cdd618b7",
 "shots": {
 "kerb": [
-"f24c03bb57b9168c",
-"19a196e54ed6fd09",
+"4955cea9982d3b3a",
+"7b59dcf3527fcde0",
 "1f72b2926368788a from 17.000 s"
 ],
 "ramp": [
-"d53de0d8fba104d9",
+"8d1f802f7a7a034b",
 "7e12c42a40f5e02f",
 "1f72b2926368788a from 31.500 s"
 ],
 "push": [
-"94f5f0d861675f92",
+"e6eebbb7e21417c4",
 "8be5932012f5d624",
 "1f72b2926368788a from 41.500 s"
 ],
 "getup": [
-"117cb5114375c792",
+"6e65fe340f6ee635",
 "3e5a61b0a51def7e",
 "1f72b2926368788a from 45.500 s"
 ]

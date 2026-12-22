@@ -26,7 +26,7 @@ def law():
     import hashlib
     import json as js
     import model
-    c = {k: np.asarray(v).tolist() if not isinstance(v, dict) else {a: np.asarray(b).tolist() for a, b in v.items()} for k, v in vars(model).items() if k.startswith(("FE_", "TYRE", "EDGE_", "SIDE_", "FLAT_", "TREAD", "LAW", "OVER", "LOAD_Y", "SHOULDER")) and k not in ("EDGE_LIMIT", "TREADS") and not callable(v)}
+    c = {k: np.asarray(v).tolist() if not isinstance(v, dict) else {a: np.asarray(b).tolist() for a, b in v.items()} for k, v in vars(model).items() if k.startswith(("FE_", "TYRE", "EDGE_", "SIDE_", "FLAT_", "TREAD", "LAW", "OVER", "LOAD_Y", "SHOULDER", "HARD_Y", "CAP", "MAST")) and k not in ("EDGE_LIMIT", "TREADS") and not callable(v)}
     return hashlib.sha1(js.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
 
 

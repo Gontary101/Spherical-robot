@@ -59,7 +59,7 @@ def check(F, s, every, log):
 
     def meshes(k, crowd=True):
         act.goto(S, k); dg = bpy.context.evaluated_depsgraph_get(); R, C, P = [], [], []
-        for n, o in act.parts.items(): m = evaluated(o, dg, act.meta[n]["body"], "tread") if act.rubber and o in act.rubber.P else rigid(o, dg, act.meta[n]["body"], "robot"); m and R.append(m)
+        for n, o in act.parts.items(): m = evaluated(o, dg, act.meta[n]["body"], "tread") if act.rubber and o in act.rubber.P else evaluated(o, dg, act.meta[n]["body"], "robot") if o.data.shape_keys else rigid(o, dg, act.meta[n]["body"], "robot"); m and R.append(m)
         lo, hi = np.min([m.lo for m in R], 0) - NEAR, np.max([m.hi for m in R], 0) + NEAR
         for o in act.loose:
             for c in [o, *o.children_recursive]:

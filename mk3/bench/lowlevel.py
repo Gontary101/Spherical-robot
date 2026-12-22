@@ -40,6 +40,7 @@ TILT = 15.0                                    # deg: leaning more than this a w
 LOADS = (FLAT[0], 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line, it stands across 16° and tips over from 17°"]
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
+MAST = float(os.environ.get("MAST", 1))        # 0: the mast stays down, for comparison only
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
@@ -178,6 +179,9 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         rng = np.random.default_rng(drop)
         q = rng.normal(size=4)
         r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = LL.W.R + (FALL4 if cargo else FALL), q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
+        r.set_mast(0.0)
+    if not MAST:
+        r.set_mast(0.0)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
     rows, base, tau, sub = [], r.bid["base"], r.tau, 1
@@ -189,7 +193,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             a = time.thread_time()
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
             ms = 1e3 * (time.thread_time() - a)
-            r.apply(tau)
+            r.apply(tau, ll.mast * MAST)
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
             if replay and sub == 1 and q["t"] > replay[0] - 0.06:
                 sub, r.m.opt.timestep, start = 2, DT / 2, len(rows)

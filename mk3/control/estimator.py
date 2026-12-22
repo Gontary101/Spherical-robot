@@ -78,4 +78,4 @@ class Estimator:
         return dict(lean=math.asin(max(-1.0, min(1.0, -R[2, 1]))), swing=math.atan2(-R[2, 0], R[2, 2]), pos=self.p.copy(), yaw=yaw,
                     pitch=math.atan2(-R[2, 0], math.hypot(R[0, 0], R[1, 0])), roll=math.atan2(R[2, 1], R[2, 2]),
                     v=float(v[0] * c + v[1] * s), vy=float(-v[0] * s + v[1] * c), vz=float(v[2]), w=wz, pitch_rate=float(w[1]),
-                    roll_rate=float(w[0]), R=R, wl=z["wl"], wr=z["wr"], qF=z["qF"], qR=z["qR"], dF=z["dF"], dR=z["dR"], t=z["t"])
+                    roll_rate=float(w[0]), R=R, wl=z["wl"], wr=z["wr"], qF=z["qF"], qR=z["qR"], dF=z["dF"], dR=z["dR"], mast=z.get("mast", 0.0), t=z["t"])

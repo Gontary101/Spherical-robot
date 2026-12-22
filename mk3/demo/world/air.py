@@ -28,8 +28,8 @@ except ImportError:                                           # grading: apply()
 G = 0.04                                                      # clear of walls and floors
 # room: x0, x1, y0, y1, z0, z1, scattering per metre, how much of it goes forward, motes per cubic metre
 ROOMS = dict(
-    square=(-46.0, L.X_WALL - G, -46.0, 22.9, 0.17, 15.0, 0.0016, 0.72, 7.0),
-    lobby=(L.LOBBY["x0"] + G, L.LOBBY["x1"] - G, L.LOBBY["y0"] + G, L.LOBBY["y1"] - G, L.Z2 + 0.02, L.Z2 + L.LOBBY["h"] - G, 0.0050, 0.55, 45.0),
+    square=(-46.0, L.X_WALL - G, -46.0, 22.9, 0.17, 15.0, 0.0011, 0.72, 7.0),
+    lobby=(L.LOBBY["x0"] + G, L.LOBBY["x1"] - G, L.LOBBY["y0"] + G, L.LOBBY["y1"] - G, L.Z2 + 0.02, L.Z2 + L.LOBBY["h"] - G, 0.0085, 0.55, 45.0),
     passage=(L.X_NSIDE + 0.36, Q.PASS["x1"] - 0.05, Q.PASS["y0"] + G, Q.PASS["y1"] - 0.30 - G, 0.62, Q.PASS["h"] - G, 0.0120, 0.55, 22.0),
     lane=(L.X_NSIDE + 0.05, Q.LANE["x1"], Q.LANE["y0"] + G, Q.LANE["y1"] - G, 0.64, 9.0, 0.0040, 0.65, 10.0),
 )
@@ -184,8 +184,8 @@ def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
 DEPTH = 100.0                                                 # m, white in the distance pass
 
 
-def mist(scene, camera, path, samples=16, seed=0, percent=100):
-    """Picture of the light that the mist alone sends to the camera (no bounces, no denoiser), and of the distance. All settings come back afterwards."""
+def mist(scene, camera, path, samples=16, seed=0, percent=50):
+    """Picture of the light that the mist alone sends to the camera (half size, no bounces, no denoiser), and of the distance. All settings come back afterwards."""
     R = rooms(camera)
     if not R:
         return ()
@@ -232,35 +232,42 @@ def read(path):
     return np.stack([pick("Volume Direct", x) for x in "RGB"], -1), pick("Mist", "ZVXY") * DEPTH
 
 
-def smooth(v, d, r=5, s=0.30):
-    """Sampling noise out of the mist: single sparks first, then the mean of the neighbours that lie at the same distance and are about as bright."""
+def smooth(v, rgb, r=6, eps=0.02):
+    """Sampling noise out of the mist (h, w, n), and its edges sharp at the size of the finished picture: in every small window the mist is a linear
+    function of the picture's brightness and colour and of the mist's own coarse shape (guided filter)."""
     import cv2
-    h, w = d.shape
-    med = np.stack([cv2.medianBlur(cv2.medianBlur(np.ascontiguousarray(v[..., i]), 5), 5) for i in range(3)], -1)
-    v = np.clip(v, med * 0.55, med * 1.8)
-    lum = np.log(cv2.GaussianBlur(med.mean(-1), (0, 0), 2.0) + 0.004)
-    far = np.log(cv2.medianBlur(d, 3) + 1.0)
-    a, n = np.zeros_like(v), np.zeros(d.shape, np.float32)
-    at = lambda x, i, j: x[r + i:r + i + h, r + j:r + j + w]                          # noqa: E731
-    vb, lb, fb = (cv2.copyMakeBorder(x, r, r, r, r, cv2.BORDER_REPLICATE) for x in (v, lum, far))
-    for i in range(-r, r + 1):
-        for j in range(-r, r + 1):
-            if i * i + j * j > r * r + 1:
-                continue
-            k = np.exp(-(i * i + j * j) * 1.5 / (r * r) - ((at(fb, i, j) - far) / 0.12) ** 2 - ((at(lb, i, j) - lum) / s) ** 2)
-            a += at(vb, i, j) * k[..., None]
-            n += k
-    return a / n[..., None]
+    h, w = v.shape[:2]
+    med = np.stack([cv2.medianBlur(np.ascontiguousarray(v[..., i]), 5) for i in range(v.shape[-1])], -1)
+    v = np.minimum(v, med * 2.5 + 0.01 * (med.max((0, 1)) + 1e-6))                     # single sparks
+    big = np.maximum(rgb, 0).astype(np.float32) + 0.03
+    own = np.log(cv2.GaussianBlur(med[..., :3].mean(-1), (0, 0), 1.5) + 0.004)
+    size = rgb.shape[1::-1]
+    lum = big.mean(-1)
+    full = np.stack([np.log(lum), np.log(big[..., 0] / big[..., 2]), cv2.resize(own, size, interpolation=cv2.INTER_LINEAR)], -1)
+    g = np.dstack([cv2.resize(full[..., :2], (w, h), interpolation=cv2.INTER_AREA), own])
+    mean = lambda x: cv2.boxFilter(x, -1, (2 * r + 1, 2 * r + 1), borderType=cv2.BORDER_REFLECT)       # noqa: E731
+    m = mean(g)
+    c = {(i, j): mean(g[..., i] * g[..., j]) - m[..., i] * m[..., j] + eps * (i == j) for i in range(3) for j in range(i, 3)}
+    A, B, C, D, E, F = c[0, 0], c[0, 1], c[0, 2], c[1, 1], c[1, 2], c[2, 2]
+    q = np.stack([D * F - E * E, C * E - B * F, B * E - C * D, A * F - C * C, B * C - A * E, A * D - B * B], -1)
+    q /= (A * q[..., 0] + B * q[..., 1] + C * q[..., 2])[..., None]
+    out = []
+    for k in range(v.shape[-1]):
+        p = v[..., k]
+        mp = mean(p)
+        x, y, z = (mean(g[..., i] * p) - m[..., i] * mp for i in range(3))
+        a = np.stack([q[..., 0] * x + q[..., 1] * y + q[..., 2] * z, q[..., 1] * x + q[..., 3] * y + q[..., 4] * z,
+                      q[..., 2] * x + q[..., 4] * y + q[..., 5] * z], -1)
+        ab = cv2.resize(mean(np.dstack([a, mp - (a * m).sum(-1)])), size, interpolation=cv2.INTER_LINEAR)
+        lo, hi = (cv2.resize(cv2.GaussianBlur(e(med[..., k], np.ones((5, 5), np.uint8)), (0, 0), 2.0), size, interpolation=cv2.INTER_LINEAR) for e in (cv2.erode, cv2.dilate))
+        out.append(np.clip((ab[..., :3] * full).sum(-1) + ab[..., 3], lo, hi))
+    return np.stack(out, -1)
 
 
 def apply(rgb, path, gain=1.0):
     """Scene-linear picture with its mist; as it is when there is no file."""
     if gain <= 0 or not os.path.exists(path):
         return rgb
-    import cv2
     v, d = read(path)
-    v = smooth(v, d)
-    if v.shape != rgb.shape:
-        v, d = (cv2.resize(x, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR) for x in (v, d))
-    t = np.exp(-gain * ROOMS["square"][6] * np.minimum(d, 60.0))
-    return rgb * t[..., None] + gain * v
+    v = smooth(np.dstack([v, d]), rgb)
+    return rgb * np.exp(-gain * ROOMS["square"][6] * np.minimum(v[..., 3:], 60.0)) + gain * v[..., :3]

@@ -42,10 +42,10 @@ Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.03), check=dict(w=1920, h=10
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
-def channels(ob, name="film"):
+def channels(ob, name="film", kind="OBJECT"):
     """Fresh layered action on an object -> function(data_path, index, frames, values) that adds a linear curve."""
     ad = ob.animation_data_create(); act = bpy.data.actions.new(f"{ob.name}_{name}"); ad.action = act
-    slot = act.slots.new(id_type="OBJECT", name=ob.name); ad.action_slot = slot
+    slot = act.slots.new(id_type=kind, name=ob.name); ad.action_slot = slot
     bag = act.layers.new("l").strips.new(type="KEYFRAME").channelbag(slot, ensure=True)
 
     def add(path, index, fr, v):
@@ -209,6 +209,27 @@ class Actors:
                 off = np.array([FS.explode_offset(d, x) for x in X]) + np.array(o.location); add = channels(o)
                 for i in range(3): add("location", i, np.arange(-1, self.s["n"] + 2), off[:, i])
             self.dynamic.append(o)
+        self.detents()
+
+    def detents(self):
+        """The arm's sprung balls (Halder 22050: ball 6 mm, 2 mm proud) give way to the pins they snap behind, as far as they have to in every frame:
+        the body of the plunger stands 0.4 mm before the pins, so that is 1.6 mm at most."""
+        if "armF" not in self.r["B"]: return
+        N = json.load(open(os.path.join(ROBOT, "robot.json")))["nodes"]; home, ball = self.r["home"], .003
+        turn = lambda q, v: np.array([Quaternion(a).to_matrix() for a in q]) @ v
+        pb, qb = self.body_track(self.r["B"]["base"]); hb = np.array(home.get("base", (0, 0, 0)), float)
+        for name, o in self.parts.items():
+            if not name.startswith("arm_detent_plunger") or name not in N: continue
+            t = name[-2]; me = o.data; co = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); c = np.array(N[name]["centre"], float)
+            sg = np.sign(c[1]); y = sg * co[:, 1]; face = float(y[np.hypot(co[:, 0] - c[0], co[:, 2] - c[2]) > .004].max()); tip = float(y.max()); end = face + .0004
+            pa, qa = self.body_track(self.r["B"]["arm" + t]); w = pa + turn(qa, np.array([c[0], sg * (tip - ball), c[2]]) - np.array(home["arm" + t], float))
+            x = np.einsum("nji,nj->ni", np.array([Quaternion(a).to_matrix() for a in qb]), w - pb) + hb; d = np.zeros(len(x))
+            for k in "01":
+                p = np.array(N[f"arm_detent_pin_{t}{k}"]["centre"], float); e = np.maximum(np.hypot(x[:, 0] - p[0], x[:, 2] - p[2]) - .004, 0)
+                d = np.maximum(d, np.where(e < ball, tip - ball + np.sqrt(np.maximum(ball ** 2 - e ** 2, 0)) - end, 0))
+            if d.max() < 1e-6: continue
+            o.shape_key_add(name="Basis"); kb = o.shape_key_add(name="in"); v = co.copy(); v[y > face + 1e-5, 1] -= sg * .001; kb.data.foreach_set("co", v.ravel()); kb.slider_max = 2.0
+            channels(me.shape_keys, "detent", "KEY")('key_blocks["in"].value', 0, self.k, 1e3 * d); print(f"{name}: pressed in by {1e3 * d.max():.2f} mm at most", flush=True)
 
     def clutter(self):
         obj = self.r.get("dyn_obj", {}); self.moved, self.loose = [], []

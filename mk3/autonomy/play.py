@@ -480,7 +480,7 @@ class Play:
             sys_path_record()
             import record
             R = record.Recorder(sim.r, self.w.G, info=dict(mission=self.m["id"]))
-            sim.tick = lambda: R.tick(say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
+            sim.tick = lambda: R.tick(mast=sim.mast, say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
                                                              for o in self.stage.actors.dyn], s=sim.s)
         if self.loop is None:
             self.loop = dict(v=0.0, w=0.0, hold=True, request=None), 0.0, sim.plane_xy()

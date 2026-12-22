@@ -95,8 +95,9 @@ def numbers(c):
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
     for s in F["shots"]: s["camera"] = numbers(s["camera"])
-    for s in F["shots"]:                                         # a recording made for this shot alone (rec/round_people.json) goes before the long one (rec/round.json)
-        if os.path.exists(os.path.join(REC, f"{s['rec']}_{s['id']}.json")): s["rec"] = f"{s['rec']}_{s['id']}"
+    for s in F["shots"]:                                         # a recording made for this shot alone (rec/round_people.json), from the mission before one from takes.py, goes before the general one
+        for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}"):
+            if os.path.exists(os.path.join(REC, r + ".json")): s["rec"] = r; break
     t = w = 0; place = {}
     for s in F["shots"]:                                         # time of the wind: the place in the whole list, recorded yet or not. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
         n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without"))

@@ -19,7 +19,8 @@ from match import Matcher
 from perception import AXLE, CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
-LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
+UP = spec.MAST_TRAVEL * 1e-3                                       # the LiDAR's mast: up, except as a ball, unfolding and getting up
+LIDAR_Z = spec.LIDAR_Z0 * 1e-3 + UP
 RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.03 by which the map can still be wrong, 0.07 for what
                                               # the feet went on beyond the law in the worst of 75 runs (body rocking, position jitter)
 REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
@@ -154,8 +155,9 @@ class Autonomy:
                 yaw += c[2]
         self.acc = tuple(min(max(10 * (a - b), -m), m) for a, b, m in ((p["v"], self.v, 4.0), (p["w"], self.w, 10.0)))
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
-        self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"], np.concatenate(p["depth"]), self.tracker)
-        if p.get("mode") in ("getup", "ball", "unfold"):             # judged on its feet only
+        self.low = p.get("mast", UP) < UP - 0.003                    # still on its way up: its scans are not used, and the robot stands
+        self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"][:0] if self.low else p["lidar"], np.concatenate(p["depth"]), self.tracker)
+        if self.low or p.get("mode") in ("getup", "ball", "unfold"): # judged on its feet only
             self.health = Health()
         else:
             self.health.update(t, pos, R, p["lidar"], p["depth"])
@@ -165,7 +167,7 @@ class Autonomy:
         t1 = time.process_time()
         self.terrain.line = self.line
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
-        if self.k % 10 == 0 and len(p["lidar"]):
+        if self.k % 10 == 0 and len(p["lidar"]) and not self.low:
             self.open = self._in_the_open(p["lidar"], R)
         self.view = View(self.terrain, self.map, pos[:2], t, open_=self.open)
         t2 = time.process_time()
@@ -180,7 +182,7 @@ class Autonomy:
         if self.people:
             self.people_seen = t
         if self.goal is None:
-            up = p.get("mode") in ("getup", "ball", "unfold")
+            up = self.low or p.get("mode") in ("getup", "ball", "unfold")
             if up:
                 self.fell = p["mode"] == "getup" or (self.fell and self.state == "getting up")
                 self._say("getting up", "standing up")
@@ -333,6 +335,10 @@ class Autonomy:
             self.edge = None
             self.local.reset()
             self._out(0, 0, hold=True, request="unfold" if mode == "ball" else None)
+            return
+        if self.low:
+            self._say("getting up", "raising the mast", mode=mode)
+            self._out(0, 0, hold=True)
             return
         if self.wait and mode != "climb":
             self._say("wait", self.wait)

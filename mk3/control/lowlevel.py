@@ -89,6 +89,11 @@ class LowLevel:
         """Slope of the wheels' path now (rad), for the estimator."""
         return self._alpha
 
+    @property
+    def mast(self):
+        """Where the LiDAR's mast belongs now: 1 up, 0 down. It folds only once s["mast"] (m, 0: down) says it is down."""
+        return 1.0 if self.mode in ("drive", "climb") and self.want != "fold" else 0.0
+
     _alpha, turning = 0.0, 0.0
 
     def _enter(self, mode, s):
@@ -145,7 +150,7 @@ class LowLevel:
                 self.want = "unfold"
             elif self.mode == "ball" and self.want == "unfold" and not self.scale:
                 self._enter("unfold", s)
-            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1:
+            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1 and s.get("mast", 0.0) < 0.003:
                 self.k_fold = (self.k_fold + 1) % 50
                 if self.k_fold == 1 and self._level(s, height):
                     self._enter("fold", s)

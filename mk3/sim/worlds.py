@@ -225,7 +225,7 @@ def spot(height, lean=12.0):
 
 
 def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.002):
-    """Put a Robot on this terrain: on both tyres, pitched along the slope, arms on the ground (standing) or stowed."""
+    """Put a Robot on this terrain: on both tyres, pitched along the slope, arms on the ground and the mast up (standing) or both stowed."""
     import mujoco
     import spec as S
     W, r, c, s = S.WHEEL_Y * 1e-3, S.R_FREE * 1e-3, math.cos(yaw), math.sin(yaw)
@@ -261,5 +261,7 @@ def place(robot, height, x=0.0, y=0.0, yaw=0.0, standing=True, clear=0.002):
                 if g < 0.003:
                     break
             d.qpos[robot.jq[n]] = k
+    robot.mast_goal = 1.0 if standing else 0.0
+    robot.set_mast(robot.mast_goal * S.MAST_TRAVEL * 1e-3)
     mujoco.mj_forward(robot.m, d)
     return robot
