@@ -590,10 +590,8 @@ def load_shot(F, s, q, threads):
         big = {}
         for n, o in act.parts.items(): b = act.meta[n]["body"]; big[b] = max(big.get(b, o), o, key=lambda x: x.dimensions.length)
         lens(F, s, S, 0); got = air.add(S, S.camera, t=s.get("wind", 0.0), off=[*big.values(), *[o for p in act.people for o in p["meshes"] if o.name.startswith("M_")]], **{a: b for a, b in s.get("air", {}).items() if a != "gain"}); act.air = air; act.goto(S, 0)
-        air.each = getattr(air, "each", air.rooms)               # its own rule: rooms whose mist is worth its time from this camera
-        act.misty = sorted({r for k in {*range(0, s["n"], 6), s["n"] - 1} for r in air.each(types.SimpleNamespace(matrix_world=pose4(FS.camera(F, s, k))))}) if FS.mist(s) else []
-        air.rooms = lambda camera, R=tuple(act.misty): R         # one answer for the whole shot: a camera that turns towards the sun must not switch the mist on halfway
-        print("air:", ", ".join(got) or "motes only", "| mist:", ", ".join(act.misty) or "none (the sun is behind the camera)", flush=True)
+        act.misty = [air.rooms(types.SimpleNamespace(matrix_world=pose4(FS.camera(F, s, k)))) if FS.mist(s) else () for k in range(s["n"])]      # frame by frame; where a camera turns towards the sun, air.weight lets it fade in
+        print("air:", ", ".join(got) or "motes only", "| mist:", ", ".join(f"{r} in {sum(r in m for m in act.misty)} of {s['n']} frames" for r in sorted({r for m in act.misty for r in m})) or "none (the sun is behind the camera)", flush=True)
     return S, act
 
 
@@ -616,8 +614,8 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
                 why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
                 if why: sys.exit(f"{s['id']}: {why}")
             f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); m = time.time(); T["mist_bytes"] = 0
-            T["rooms"] = act.misty
-            if act.misty and act.air.due(k, s["n"]): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
+            T["rooms"] = list(act.air.rooms(S.camera)) if act.air and FS.mist(s) else []
+            if T["rooms"] and act.air.due(k, s["n"], S.camera): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
             T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 

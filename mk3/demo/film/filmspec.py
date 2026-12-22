@@ -230,7 +230,7 @@ def shot_rec(s):
         c, si = math.cos(yaw), math.sin(yaw); M = np.array([[c, si, 0], [-si, c, 0], [0, 0, 1]]); a, b = math.cos(yaw / 2), -math.sin(yaw / 2); B = {}
         for n, P in r["B"].items():
             w, x, y, z = P[:, 3:].T; B[n] = np.c_[(P[:, :3] - [p[0], p[1], g]) @ M.T + STUDIO, a * w - b * z, a * x - b * y, a * y + b * x, a * z + b * w]
-        s["_r"] = dict(r, B=B, people=[[] for _ in r["people"]], D={}); s["shift"] = [float(p[0]), float(p[1]), g, yaw]
+        s["_r"] = dict(r, B=B, way={n: np.c_[w[:, :3] @ M.T, w[:, 3:]] for n, w in r.get("way", {}).items() if n in B}, people=[[] for _ in r["people"]], D={}); s["shift"] = [float(p[0]), float(p[1]), g, yaw]
     return s["_r"]
 
 
@@ -298,8 +298,8 @@ def mist(s):
 def proven(s):
     """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
     f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py")}
-    if s.get("explode") is not None: return None                 # drawn apart on purpose, nothing touches
     if not v: return "not verified (verify.py)"
+    if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     return None if v["violations"] == 0 else f"{v['violations']} violations (verify.py)"
 

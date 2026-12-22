@@ -7,7 +7,7 @@ somewhere else, appears, vanishes or runs faster than it moves is found here wit
     python3 steps.py test                              known answers: a ball set 10 mm further, a person who skips 0.1 s, .. must be found
 
 Recorded bodies: the step must be what the speeds of all physics steps in between add up to (record.py), to within FIT. A body whose speed changes
-without a contact (the kick of a ball) shows as a change of speed, never as a step. What has no recorded speed (leaves, twigs, cloth, limbs of people,
+without a contact (the kick of a ball) shows as a change of speed, never as a step. What has no recorded speed (parts that are drawn apart, leaves, twigs, cloth, limbs of people,
 camera) must not make a single step that is out of line with the steps before and after it (ALONE times the larger of them, and SMALL).
 verify.py runs the second kind over the whole shot; its limits count like every other one there.
 """
@@ -67,8 +67,8 @@ def recording(r):
 def film(F, s, S, act):
     """[(what, amount, limit, place, frame)] for the picture itself: what Blender has at the three moments of every exposure."""
     import bpy
-    r, hz, n, o = act.r, act.r["hz"], s["n"], []; Z = r.get("way", {}) if s["scene"] != "studio" else {}; name = {b: next((x for x in act.loose if x.name == r.get("dyn_obj", {}).get(b, b)), None) for b in r["D"]}
-    rigid = {**{b: act.bodies[b] for b in r["B"]}, **{b: x for b, x in name.items() if x is not None}, "mast": act.bodies["mast"]}; B = act.breeze; fly = list(B.flying) if B else []; plants = B.moving if B else []; cloth = B.cloth if B else []
+    r, hz, n, o = act.r, act.r["hz"], s["n"], []; Z = r.get("way", {}); apart = act.parts if s.get("explode") is not None else {}; name = {b: next((x for x in act.loose if x.name == r.get("dyn_obj", {}).get(b, b)), None) for b in r["D"]}
+    rigid = {**{b: act.bodies[b] for b in r["B"]}, **{b: x for b, x in name.items() if x is not None}, "mast": act.bodies["mast"], **{f"part {n}": x for n, x in apart.items()}}; B = act.breeze; fly = list(B.flying) if B else []; plants = B.moving if B else []; cloth = B.cloth if B else []
     off = [x for x in plants if not x.hide_viewport]; T, seen, X, bones, leaf, twig, veil, eye = [], None, {b: [] for b in rigid}, [[] for _ in act.people], {x.name: [] for x in fly}, {x.name: [] for x in plants}, {x.name: [] for x in cloth}, []
     for x in off: x.hide_viewport = True                         # their places come from the wind's own numbers below, not from a scene built again three times a frame
     for k in range(n):

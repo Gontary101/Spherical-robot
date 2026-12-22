@@ -45,6 +45,9 @@ def displaced():
 def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world if s["scene"] == "campus" else None; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
+    if s.get("explode") is not None:                             # drawn apart on purpose, nothing touches; but nothing may jump either
+        L = steps.film(F, s, S, act); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
+        log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 
     def note(pair, d, lim, where, k):
@@ -148,7 +151,7 @@ def main():
         if ids != "all" and s["id"] not in ids.split(","): continue
         log["world"] = None; b = check(F, s, BF.opt("every", 6), log); bad += b
         if "--frames" in sys.argv: continue                      # a part of a shot proves nothing
-        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), every=BF.opt("every", 6), world=log["world"], made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
+        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
     log["violations"] = bad; p = BF.opt("json", os.path.join(FS.OUT, "verify.json")); json.dump(log, open(p, "w"), indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)
