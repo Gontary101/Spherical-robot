@@ -14,8 +14,9 @@ import paths  # noqa: F401
 import fast
 import spec
 from local_planner import LocalPlanner, View
-from perception import CELL, ElevationMap, Tracker, register
-from planner import Caps, GlobalPlanner, Terrain
+from match import Matcher
+from perception import CELL, ElevationMap, Tracker
+from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
@@ -43,6 +44,7 @@ class Autonomy:
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
+        self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
         self.pos, self.yaw, self.people, self.movers = np.zeros(3), 0.0, [], []
 
@@ -111,16 +113,13 @@ class Autonomy:
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
         if self.map is None:
-            self.map, self.tracker = ElevationMap(pos[:2]), Tracker()
+            self.map, self.tracker, self.match = ElevationMap(pos[:2]), Tracker(), Matcher()
             self.terrain = Terrain(self.map)
             self.field = GlobalPlanner(self.terrain, self.prior)
-        # lay the scan on the map: on all of it when only wheels and gyro count, else on what is old, to take out the drift
-        wheel = p["odom"] == "wheel"
-        if self.k > 0 and self.odo is not None and (wheel or (self.edge is None and self.k % 2 == 0)):
-            c = register(self.map, p["lidar"] @ R.T + pos, pos[:2].copy(), self.tracker.tracks, None if wheel else 6.0)
+        # lay the scan on the map, to take out what odometry has drifted since that part was drawn
+        if self.k > 0 and self.odo is not None:
+            c = self.match(self.map, p["lidar"] @ R.T + pos, pos, self.tracker.tracks, t, p["odom"])
             if c is not None:
-                if not wheel:
-                    c = 0.5 * c * min(1.0, 0.03 / max(np.hypot(c[0], c[1]), 1e-6))
                 self.odo.correct(*c, pos[:2])
                 cz, sz = math.cos(c[2]), math.sin(c[2])
                 R = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ R
@@ -213,7 +212,7 @@ class Autonomy:
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)
             return
-        if self._stuck(d, p):
+        if self._touched(p) or self._stuck(d, p):
             return
         x0 = self._x0()
         watch = 1.0 if self.t - self.people_seen < 60 else 0.4
@@ -449,6 +448,24 @@ class Autonomy:
         return False
 
     # ---------------------------------------------------------------- stuck
+    def _touched(self, p):
+        """The wheels are told to go and do not: something is in the way that the map does not hold (a low edge, glass). Not to
+        be pushed or climbed: stop, remember the place, back off and look again from there."""
+        lim = p.get("limits") or (-9.0, 9.0, 0.0)
+        v = min(max(self.cmd["v"], lim[0]), lim[1])
+        self.held = self.held + 1 if abs(v) > 0.2 and self.v * v < 0.25 * v * v and not self.cmd["hold"] else 0
+        if self.held < 5:
+            return False
+        self.held, s = 0, 1 if v > 0 else -1
+        r = BALL + 0.10
+        q = self.pos[:2] + s * r * np.array([math.cos(self.yaw), math.sin(self.yaw)])
+        self.touches.append((round(self.t, 1), *np.round(q, 2)))
+        self.field.blocked.append((float(q[0]), float(q[1]), 0.25, self.t + 60.0))
+        self.t_far = self.t_near = -9.0
+        self.local.reset()
+        self.escape = dict(t=self.t, d=0.5, h=wrap(self.yaw + (math.pi if s > 0 else 0.0)), why="touched something the map does not show: backing off and looking again")
+        return self._escape(p)
+
     def _stuck(self, d, p):
         """No progress in time-to-go for a while, and nobody to wait for: change something."""
         t, eta = self.t, float(self.field.value(self.pos[0], self.pos[1], self.yaw))

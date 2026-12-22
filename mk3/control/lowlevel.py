@@ -126,7 +126,7 @@ class LowLevel:
         slope = dr.slope_from_tips(s, dt, (both and not self.wbc.hovering and s["dF"] < 0.9, both and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
-        r.damp = push
+        r.damp, r.coast = push, self.ride.out
         self._alpha = slope
         if abs(r.w) > 0.08 or r.v < -0.05:
             r.hover = dr.q_hover

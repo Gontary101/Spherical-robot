@@ -13,10 +13,12 @@ Moving clearance: proof, not sampling, that nothing comes closer than NEED = 1 m
 Method: at the middle of an interval the distance d between the two surfaces is computed; no point of the moving part goes further than
 rho * half width inside the interval (rho: its largest distance from the pivot; 1 for a slide), so d - rho * h is a lower bound for all of it.
 Intervals (boxes for two motions) are split until that bound is at least NEED everywhere. Pairs whose (radius about the axis, y)
-regions are already apart need no angles. Surfaces are triangulated to TOL; twice that is subtracted. What turns freely (tip wheels,
+regions are already apart need no angles. Every distance given here is a lower bound: the measured errors of both triangulated surfaces (tri.py)
+are already subtracted from it, and printed beside it. What turns freely (tip wheels,
 robot wheels) is replaced by its envelope of revolution, so its own angle does not matter. The mast must be down while an arm passes above it.
 """
 import json
+import re
 import sys
 import time
 
@@ -28,9 +30,10 @@ import iface as I
 from assemble import MODULES, build
 from base import *
 from checks import allowed
-from sequence import bvh, mesh
+from sequence import bvh
+from tri import surface
 
-NEED, TOL = 1.0, 0.03
+NEED, TOL = 1.0, 0.03                                   # TOL: what the triangulation aims at; the error it really has is measured and subtracted
 CLEAR = 3.0                                              # pairs further apart than this are not listed
 OVER = {1: 0.7, -1: 1.3}                                # deg into the rubber at 120 N m: calc_arm.py gives 0.5 and 1.0; the rest is the structure
 LEAD, BAND, SAFE_DEG = 32.0, 2.0, 90.0
@@ -90,8 +93,8 @@ def rings(V_, F, c, dy=0.5, solid_core=False):
 
 
 def merged(ms):
-    n = np.cumsum([0] + [len(v) for v, _ in ms])
-    return np.concatenate([v for v, _ in ms]), np.concatenate([f + i for (_, f), i in zip(ms, n)])
+    n = np.cumsum([0] + [len(m[0]) for m in ms])
+    return np.concatenate([m[0] for m in ms]), np.concatenate([m[1] + i for m, i in zip(ms, n)]), max(m[2] for m in ms)
 
 
 def tri_rmin(V_, F, c):
@@ -112,15 +115,19 @@ def tri_rmin(V_, F, c):
     return d
 
 
+ERR = {}                                                                      # name -> error of its triangles, for the report
+
+
 class Body:
     """Surface of one part (or group), with its (r, y) region about a pivot."""
-    def __init__(self, name, V_, F):
-        self.name, self.V, self.F = name, V_, F
+    def __init__(self, name, V_, F, err):
+        self.name, self.V, self.F, self.err = name, V_, F, err
+        ERR[name] = max(err, ERR.get(name, 0.0))
         self.m = bvh(V_, F)
         self.y = (V_[:, 1].min(), V_[:, 1].max())
 
     def region(self, c):
-        """(y from, y to) of the surface for every mm of radius about the axis through c, and its largest radius."""
+        """(y from, y to) of the surface for every mm of radius about the axis through c, its largest radius, its error."""
         r = np.hypot(self.V[:, 0] - c[0], self.V[:, 2] - c[2])
         a, b = np.floor(tri_rmin(self.V, self.F, c)).astype(int), np.floor(r[self.F].max(1)).astype(int)
         y0, y1 = self.V[:, 1][self.F].min(1), self.V[:, 1][self.F].max(1)
@@ -130,14 +137,14 @@ class Body:
             np.minimum.at(lo, a[m] + k, y0[m])
             np.maximum.at(hi, a[m] + k, y1[m])
         i = np.nonzero(np.isfinite(lo))[0]
-        return i, lo[i], hi[i], r.max()
+        return i, lo[i], hi[i], r.max() + self.err, self.err
 
 
 def gap(p, q):
     """Lower bound of the distance between two bodies that turn about the same axis, whatever their angles."""
     dr = np.maximum(0, np.abs(p[0][:, None] - q[0][None]) - 1)
     dy = np.maximum(0, np.maximum(p[1][:, None] - q[2][None], q[1][None] - p[2][:, None]))
-    return np.hypot(dr, dy).min() - 2 * TOL
+    return np.hypot(dr, dy).min() - p[4] - q[4]
 
 
 def spin(side, q):
@@ -152,7 +159,7 @@ def spin(side, q):
 def dist(a, Ta, b, Tb=None):
     r = fcl.DistanceResult()
     d = fcl.distance(fcl.CollisionObject(a.m, Ta), fcl.CollisionObject(b.m, Tb or fcl.Transform()), fcl.DistanceRequest(), r)
-    return max(d, 0.0) - 2 * TOL
+    return max(d, 0.0) - a.err - b.err
 
 
 # Pairs that one bearing or guide holds in line: they may run closer than NEED, but not closer than this (mm; None: sliding surfaces)
@@ -173,7 +180,7 @@ def bodies(mods):
     for p in parts:
         if p.name.startswith("bearing") and p.body in ("wheelL", "wheelR"):                    # its inner ring stands still
             rotor[p.name] = cyl(28.25, (0, -300, 0), (0, 300, 0))
-    M = {p.name: mesh(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape, TOL, 0.3) for p in parts}
+    M = {p.name: surface(p.shape.cut(rotor[p.name]) if p.name in rotor else p.shape, TOL) for p in parts}
     arm, base, near_w, wheel, mast = {1: [], -1: []}, [], [], {1: [], -1: []}, []
     for sd, t in A.TAG.items():
         c = A.pt(A.at(sd), (S.ARM_L, 0, 0)).toTuple()
@@ -185,16 +192,16 @@ def bodies(mods):
                     W["outer" if sd * m[0][:, 1].mean() > A.YM else "inner"].append(m)
                 else:
                     arm[sd].append(Body(p.name, *m))
-        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m), c, solid_core=True)) for k, m in W.items() if m]
+        arm[sd] += [Body(f"{k} tip wheel {t}", *rings(*merged(m)[:2], c, solid_core=True), merged(m)[2]) for k, m in W.items() if m]
     for p in parts:
-        V_, F = M[p.name]
+        V_, F, err = M[p.name]
         if p.body in ("base", "mast"):
-            (mast if p.body == "mast" else base).append(Body(p.name, V_, F))
+            (mast if p.body == "mast" else base).append(Body(p.name, V_, F, err))
         elif p.body in ("wheelL", "wheelR"):
-            wheel[1 if p.body == "wheelL" else -1].append((p.name, V_, F))
+            wheel[1 if p.body == "wheelL" else -1].append((p.name, V_, F, err))
             F = F[np.abs(V_[:, 1][F]).min(1) < 75]
             if len(F):
-                near_w.append(Body(p.name, *rings(V_, F, (0, 0, 0))))
+                near_w.append(Body(p.name, *rings(V_, F, (0, 0, 0)), err))
     return arm, base, near_w, wheel, mast, allowed(joints, links) | {frozenset((j.name, m)) for j in joints for m in j.info["members"]}
 
 
@@ -264,8 +271,8 @@ def path(s, end):
 def near(a, ys):
     """The part of a surface that lies within NEED of a range of y: the rest can not come that close to a body in this range."""
     y = a.V[:, 1][a.F]
-    F = a.F[(y.max(1) > ys[0] - NEED - 2 * TOL) & (y.min(1) < ys[1] + NEED + 2 * TOL)]
-    return Body(a.name, a.V[np.unique(F)], np.searchsorted(np.unique(F), F)) if len(F) else None
+    F = a.F[(y.max(1) > ys[0] - NEED - 0.5) & (y.min(1) < ys[1] + NEED + 0.5)]                  # 0.5: more than any error
+    return Body(a.name, a.V[np.unique(F)], np.searchsorted(np.unique(F), F), a.err) if len(F) else None
 
 
 def arm_arm(arm, where, box_, slope):
@@ -274,12 +281,12 @@ def arm_arm(arm, where, box_, slope):
     out, G_ = [], {}
     for sd in (1, -1):
         rest = [a for a in arm[sd] if "tip wheel" not in a.name]
-        G_[sd] = [Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F) for a in rest]))] + [a for a in arm[sd] if "tip wheel" in a.name]
+        G_[sd] = [Body(f"arm {A.TAG[sd]}", *merged([(a.V, a.F, a.err) for a in rest]))] + [a for a in arm[sd] if "tip wheel" in a.name]
     for a0 in G_[1]:
         for b0 in G_[-1]:
             a, b = near(a0, b0.y), near(b0, a0.y)
             if not a or not b:
-                out.append((max(a0.y[0] - b0.y[1], b0.y[0] - a0.y[1]) - 2 * TOL, a0.name, b0.name, [], True))
+                out.append((max(a0.y[0] - b0.y[1], b0.y[0] - a0.y[1]) - a0.err - b0.err, a0.name, b0.name, [], True))
                 continue
             ra, rb = a.region((S.PIVOT_X, 0, 0))[3], b.region((-S.PIVOT_X, 0, 0))[3]
             d, at_, _, good = minimum(lambda *x: dist(a, spin(1, where(*x)[0]), b, spin(-1, where(*x)[1])), box_, [(ra * u + rb * v) * DEG for u, v in zip(*slope)])
@@ -289,27 +296,27 @@ def arm_arm(arm, where, box_, slope):
 
 def wheels(wheel, base, ok):
     """Whole wheels, as envelopes of revolution about the axle, against the stationary parts: one distance per pair settles every angle."""
-    out, O, seen = [], (0, 0, 0), {}
-    R = [(b, b.region(O)) for b in base]
+    out, O = [], (0, 0, 0)
+    R, names = [(b, b.region(O)) for b in base], {b.name for b in base}
     for sd in (1, -1):
-        for name, V_, F in wheel[sd]:
-            w = Body(name, V_, F)
+        G_ = {}                                                    # equal parts around the axle sweep the same space: one envelope for all of them
+        for q in wheel[sd]:
+            mates = frozenset(next(iter(p - {q[0]})) for p in ok if q[0] in p and len(p) == 2) & names
+            G_.setdefault((re.sub(r"\d+(?=_[LR]$)|(?<=_[LR])\d+", "*", q[0]), mates), []).append(q)
+        for (name, mates), qs in G_.items():
+            V_, F, err = merged([q[1:] for q in qs])
+            w = Body(name, V_, F, err)
             rw = w.region(O)
-            key = (sd, *(np.round(q, 1).tobytes() for q in rw[:3]))
-            mates = frozenset(next(iter(p - {name})) for p in ok if name in p and len(p) == 2)
-            if mates & {b.name for b in base} == seen.get(key):          # one of several equal parts around the axle
-                continue
-            seen[key] = mates & {b.name for b in base}
             env = None
             for b, rb in R:
                 if b.name in mates or rw[0][0] - rb[0][-1] > CLEAR or rb[0][0] - rw[0][-1] > CLEAR or w.y[0] - b.y[1] > CLEAR or b.y[0] - w.y[1] > CLEAR:
                     continue
                 d = gap(rw, rb)
                 if d < CLEAR:
-                    env = env or Body(name, *rings(V_, F, O))
+                    env = env or Body(name, *rings(V_, F, O), err)
                     d = dist(env, fcl.Transform(), b)
                     if d < NEED:
-                        d = dist(Body(name, *rings(V_, F, O, 0.05)), fcl.Transform(), b)
+                        d = dist(Body(name, *rings(V_, F, O, 0.05), err), fcl.Transform(), b)
                 out.append((d, name, b.name, [], d >= NEED))
     return sorted(out, key=lambda r: r[0])
 
@@ -342,9 +349,9 @@ def mast_body(mast, base, ok):
 
 
 def mast_arms(mast, arm):
-    m, out = Body("mast", *merged([(a.V, a.F) for a in mast])), []
+    m, out = Body("mast", *merged([(a.V, a.F, a.err) for a in mast])), []
     for sd in (1, -1):
-        a = Body(f"arm {A.TAG[sd]} with its tip", *merged([(q.V, q.F) for q in arm[sd]]))
+        a = Body(f"arm {A.TAG[sd]} with its tip", *merged([(q.V, q.F, q.err) for q in arm[sd]]))
         d, x, _, good = minimum(lambda h, q: dist(m, lift(h), a, spin(sd, q)), [(0.0, S.MAST_TRAVEL), (LO, SAFE_DEG)], [1.0, a.region((sd * S.PIVOT_X, 0, 0))[3] * DEG])
         out.append((d, m.name, a.name, x, good))
     return sorted(out, key=lambda r: r[0])
@@ -352,7 +359,7 @@ def mast_arms(mast, arm):
 
 def show(rows, n=8, u="deg"):
     for r in rows[:n]:
-        print(f"   {r[0]:6.2f} mm {r[1]:24s} {r[2]:24s}" + (" at " + ", ".join(f"{q:.1f}" for q in r[3]) + f" {u}" if r[3] else " at any angle"))
+        print(f"   {r[0]:6.2f} mm (error {ERR.get(r[1], 0) + ERR.get(r[2], 0):.2f}) {r[1]:24s} {r[2]:24s}" + (" at " + ", ".join(f"{q:.1f}" for q in r[3]) + f" {u}" if r[3] else " at any angle"))
 
 
 def main(mods):
@@ -368,7 +375,8 @@ def main(mods):
         bad += len(v)
         print(f"{what}: {len(r)} pairs searched, {len(v)} not proven ({time.time() - t:.0f} s)", flush=True)
         show(r, max(n, len(v)), u)
-        table.append(dict(motion=what, pairs=len(r), violations=len(v), min_mm=round(r[0][0], 2) if r else None, between=list(r[0][1:3]) if r else None))
+        table.append(dict(motion=what, pairs=len(r), violations=len(v), min_mm=round(r[0][0], 2) if r else None, between=list(r[0][1:3]) if r else None,
+                          mesh_error_mm=round(ERR.get(r[0][1], 0) + ERR.get(r[0][2], 0), 3) if r else None))
 
     if arm[1]:
         for what, st in ((f"arms {LO:.1f} ... {HI:.1f} deg against the body, mast down", base + mast), (f"arms {LO:.1f} ... {HI:.1f} deg against the wheels", near_w)):

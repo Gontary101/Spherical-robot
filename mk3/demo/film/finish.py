@@ -4,7 +4,7 @@ response (bloom, vignette, AgX, grain), upscales to 1080p, draws titles and tele
 the cut never needs a new render.
 
     $FPY finish.py frame <shot> <frame> [quality]     -> out/<shot>_<frame>.jpg          (FPY: python with numpy, OpenEXR, opencv, pillow, opencolorio)
-    $FPY finish.py film [quality] [out.mp4]           -> out/film.mp4 (frames that are missing are skipped with a warning)
+    $FPY finish.py film [quality] [out.mp4] [shot,shot]    -> out/film.mp4 (a missing frame repeats the last one; the count is printed). JOBS: processes
     $FPY finish.py view a.exr [b.jpg]                 grade one raw picture
 """
 import glob
@@ -262,8 +262,8 @@ def _piece(a):
     return out
 
 
-def film(qn, out, crf=16, jobs=int(os.environ.get("JOBS", 4))):
-    F = FS.film(); p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{F['width']}x{F['height']}", "-r", str(F["fps"]), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
+def film(qn, out, ids="", crf=16, jobs=int(os.environ.get("JOBS", 4))):
+    F = FS.film(); F["shots"] = [s for s in F["shots"] if not ids or s["id"] in ids.split(",")]; p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{F['width']}x{F['height']}", "-r", str(F["fps"]), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
                                          "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
     miss = 0; last = None
     with multiprocessing.Pool(jobs, cv2.setNumThreads, (1,)) as pool:        # pieces of a shot: neighbours share what they have read
@@ -281,4 +281,4 @@ if __name__ == "__main__":
         im = exr(a[1])[0]; o = a[2] if len(a) > 2 else a[1][:-4] + ".jpg"; Image.fromarray((grade(im, 0, (im.shape[1], im.shape[0]), float(os.environ.get("EV", 0))) * 255).astype(np.uint8)).save(o, quality=93); print(o, im.shape)
     elif a[0] == "frame":
         F = FS.film(); s = FS.shot(F, a[1]); o = os.path.join(FS.OUT, f"{a[1]}_{int(a[2]):04d}.jpg"); Image.fromarray(compose(F, s, int(a[2]), a[3] if len(a) > 3 else "final")).save(o, quality=94); print(o)
-    else: film(a[1] if len(a) > 1 else "final", a[2] if len(a) > 2 else os.path.join(FS.OUT, "film.mp4"))
+    else: film(a[1] if len(a) > 1 else "final", a[2] if len(a) > 2 else os.path.join(FS.OUT, "film.mp4"), a[3] if len(a) > 3 else "")

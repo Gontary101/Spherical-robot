@@ -134,7 +134,7 @@ def physics(M, soft):
     G = [g for g in C.geoms() if g["solid"]]
     P, T = np.array([g["pos"] for g in G]), [g["type"] for g in G]
     R = np.array([L._mat(C.quat(g)) for g in G])
-    rad = np.array([np.linalg.norm(g["size"]) if t in ("box", "hfield") else sum(g["size"]) for g, t in zip(G, T)])
+    rad = np.array([np.linalg.norm(g["size"]) if t == "box" else sum(g["size"]) for g, t in zip(G, T)])
 
     def sdf(X):
         best = np.full(len(X), 9.0)
@@ -149,17 +149,6 @@ def physics(M, soft):
             elif T[i] == "cylinder":
                 e = np.stack([np.hypot(q[:, 0], q[:, 1]) - s[0], np.abs(q[:, 2]) - s[1]], 1)
                 d = np.linalg.norm(np.maximum(e, 0), axis=1) + np.minimum(e.max(1), 0)
-            elif T[i] == "hfield":                              # height above the triangle below, times the cosine of its slope
-                Z = g["data"]
-                (ny, nx), (dx, dy) = Z.shape, (2 * s[0] / (Z.shape[1] - 1), 2 * s[1] / (Z.shape[0] - 1))
-                u, v = np.clip((q[:, 0] + s[0]) / dx, 0, nx - 1 - 1e-9), np.clip((q[:, 1] + s[1]) / dy, 0, ny - 1 - 1e-9)
-                a, b = v.astype(int), u.astype(int)
-                u, v = u - b, v - a
-                A, B, C_, D = Z[a, b], Z[a, b + 1], Z[a + 1, b], Z[a + 1, b + 1]
-                gx, gy = np.where(u >= v, B - A, D - C_), np.where(u >= v, D - B, C_ - A)              # each cell is split along its diagonal
-                d = (q[:, 2] + P[i][2] - A - u * gx - v * gy) / np.sqrt(1 + (gx / dx) ** 2 + (gy / dy) ** 2)
-                e = np.abs(q[:, :2]) - s[:2]
-                d = np.hypot(np.maximum(d, 0), np.linalg.norm(np.maximum(e, 0), axis=1)) * (d > 0) + np.maximum(d, e.max(1)) * (d <= 0)
             elif T[i] == "capsule":
                 z = np.clip(q[:, 2], -s[1], s[1])
                 d = np.linalg.norm(q - np.stack([0 * z, 0 * z, z], 1), axis=1) - s[0]

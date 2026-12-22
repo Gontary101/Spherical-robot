@@ -23,8 +23,16 @@ import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
 
 BF.MERGE = False                                                  # every single part
-LIMIT = dict(default=.002, tread=.005, sole=.005, cloth=.012, slide=.04, float=.008)
-#            any pair      tread / tip tyre in the ground: the CAD tread is drawn undeformed: 3 mm compression + 2 mm; shoe sole; forearm or hand in the own clothes; m/s; m
+LIMIT = dict(default=.002, tread=.004, sole=.005, cloth=.012, slide=.04, float=.008)
+#            any pair      tread / tip tyre in the ground: the CAD tread is drawn undeformed: 2 mm compression (spec.R) + 2 mm; shoe sole; forearm or hand in the own clothes; m/s; m
+
+
+# drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
+JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange")]
+
+
+def joined(a, b):
+    return any((a.startswith(p) and b.startswith(q)) or (b.startswith(p) and a.startswith(q)) for p, q, _ in JOINED)
 
 
 class Mesh:
@@ -152,7 +160,8 @@ def check(F, s, every, log):
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue
                 d, at = depth(a, b); key = (a.name, b.name)
                 if key not in home: home[key] = d
-                if d > home[key] + 1e-4: note(f"{a.name} / {b.name}", d - home[key], LIMIT["default"], at, k)
+                if d > home[key] + 1e-4 and joined(a.name, b.name): log.setdefault("joined", {})[f"{a.name} / {b.name}"] = round(float(d - home[key]), 5)
+                elif d > home[key] + 1e-4: note(f"{a.name} / {b.name}", d - home[key], LIMIT["default"], at, k)
         solid = R + C
         for i, m in enumerate(P):
             for b in solid + P[:i]:
@@ -179,6 +188,7 @@ def main():
     for n, w in log["shots"].items():
         print(n)
         for k, v in list(w["worst"].items())[:12]: print(f"   {'FAIL' if v['depth'] > v['limit'] else 'ok  '} {k:48s} {v['depth']:.4f}  (limit {v['limit']})  frame {v['frame']}  at {v['at']}")
+    for k, v in log.get("joined", {}).items(): print(f"   not counted: {k} {v:.4f} (see JOINED)")
     print(f"{len(bad)} violations; written {p}"); sys.exit(1 if bad else 0)
 
 

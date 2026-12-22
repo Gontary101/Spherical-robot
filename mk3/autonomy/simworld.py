@@ -301,7 +301,7 @@ class KinSim(Sim):
     def __init__(self, world, seed=0, trace=False):
         super().__init__(world, seed, trace)
         self.v = self.om = self.a = 0.0
-        self.refused = 0
+        self.refused = self.pushed = 0
         self.ll.mode = "drive"
 
     def advance(self, v, w, T, hold=False, request=None):
@@ -342,6 +342,15 @@ class KinSim(Sim):
             if abs(self.v) > 0.45 and np.abs(a[:2] - a[2:]).max() > 0.05:
                 self.hits.append(dict(kind="static", obstacle="edge at speed", part="wheel", t=round(self.t, 2), speed=abs(self.v), toward=abs(self.v), z=0.0, bearing=0.0, at_fault=True))
                 return True
+            # up an edge only if the low level has seen it on the map it gets and climbs; otherwise the wheels stand against it
+            if np.sign(self.v) * (a[:2] - a[2:]).max() > 0.04 and self.height is not None:
+                f = climb.Footing()
+                f.look(self.est_state(), self.height, 1 if self.v > 0 else -1)
+                if f.dist is None or f.dist > 0.40:
+                    p = wd.to_plane(s["pos"])
+                    h = wd.ground(p[0] + c_ * ux - s_ * uy, p[1] + s_ * ux + c_ * uy)
+                    self.v = self.a = 0.0
+                    self.pushed += 1
             p[2] = h.max() + S.R * 1e-3 + 0.006
             d.qpos[:3] = wd.to_world(p)
             d.qpos[3:7] = [math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]

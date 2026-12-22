@@ -6,7 +6,6 @@ wheels meet the stones the camera sees: each slab near the route is its own box 
 edges are rounded, furniture has legs, and loose things are free bodies.
 
     geoms()                     [dict(name, type, size, pos, yaw/pitch/roll or quat, mat, solid[, dyn, body, mass, obj])]
-                                type "hfield" (the setts): size and pos as in MuJoCo, heights in g["data"][iy, ix]
     robot_xml(gs, pos=...)      MuJoCo string of robot and world, robot first in qpos: use this one
     xml(gs), height(gs)         MuJoCo string of the world alone (sim.model.build_xml(world=..., floor=False) puts loose bodies before the
                                 robot in qpos, which Robot.state() does not expect), true ground height (for scoring only)
@@ -106,10 +105,7 @@ def geoms(loose=False):
         edge(f"kerb{i}", X_KERB + k["dx"], k["y0"] + 0.003, k["y1"] - 0.003, k["z"], L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
     edge("kerb_s", X_KERB, -48.0, lo, Z1, L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
     edge("kerb_n", X_KERB, hi, 48.0, Z1, L.KERB_R, X_KERB + L.KERB_W, -0.5, "granite")
-    sx0, sx1, sy0, sy1, Z = L.sett_field()                 # setts: every stone and joint, as in the picture
-    lo_, span = float(Z.min()), float(np.ptp(Z))
-    add("setts", "hfield", [(sx1 - sx0) / 2, (sy1 - sy0) / 2, span, 0.05], [(sx0 + sx1) / 2, (sy0 + sy1) / 2, lo_], "paving", data=Z)
-    stones = [s for s in L.slabs() if s["phys"]]
+    stones = L.setts() + [s for s in L.slabs() if s["phys"]]
     count = {}
     for s in stones:                                      # stones near the route, one box each
         n = count[s["region"]] = count.get(s["region"], -1) + 1
@@ -121,7 +117,7 @@ def geoms(loose=False):
     x1 = X_KERB + L.KERB_W
     ya, yb = min(s["y"] - s["ly"] / 2 for s in stones if s["region"] != "square"), max(s["y"] + s["ly"] / 2 for s in stones if s["region"] != "square")
     box("pavement", L.X_BAND, X_WALL + 10, -48.0, 48.0, -0.5, Z1 - 0.012, "paving")     # bed under the stones; flat paving elsewhere
-    box("sett_bed", x1, L.X_BAND, -48.0, 48.0, -0.5, Z1 - 0.030, "paving")
+    box("sett_bed", x1, L.X_BAND, -48.0, 48.0, -0.5, Z1 - 0.014, "paving")               # the joints of the setts reach down to here
     box("pavement_s", x1, X_STAIR + 1.5, -48.0, ya, -0.4, Z1, "paving")
     box("pavement_n", x1, X_STAIR + 1.5, yb, 48.0, -0.4, Z1, "paving")
     for i, (y0, y1) in enumerate(((ya, L.STAIR_Y[0]), (L.STAIR_Y[1], RAMP["y0"]), (RAMP["y1"], yb))):
@@ -295,14 +291,7 @@ def xml(G, mu=0.8, part="all"):
             if part != "fixed":
                 bodies.setdefault(g["body"], []).append(g)
         elif part != "loose":
-            hf = ""
-            if g["type"] == "hfield":                     # (the file format counts rows from the far side)
-                Z = g["data"]
-                hf = f'hfield="{g["name"]}" '
-                out.append(f'</worldbody><asset><hfield name="{g["name"]}" nrow="{Z.shape[0]}" ncol="{Z.shape[1]}" size="{_fmt(g["size"], 6)}" elevation="'
-                           + " ".join(f"{v:.5f}" for v in Z[::-1].ravel()) + '"/></asset><worldbody>')
-            size = hf or f'size="{_fmt(g["size"])}" '
-            out.append(f'<geom name="{g["name"]}" type="{g["type"]}" {size}pos="{_fmt(g["pos"])}" quat="{_fmt(quat(g), 7)}" '
+            out.append(f'<geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(g["pos"])}" quat="{_fmt(quat(g), 7)}" '
                        f'friction="{mu} 0.012 0.0006" condim="6"/>')
     for b, S in bodies.items():
         g0 = S[0]

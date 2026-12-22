@@ -19,8 +19,8 @@ YL, YR = np.array([W.S.WHEEL_IN * 1e-3 + 0.004, HO]), np.array([-W.S.WHEEL_IN * 
 
 
 class Ride:
-    KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
-    NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
+    KICK = 0.8                             # rad/s the ground may throw the robot with on level ground: 15 % of the energy that tips it over
+    W_ROLL = 16.0                          # rad/s, rolling on the springs of its treads
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
     V_SIDE = 1.5                           # m/s, see look()
@@ -39,7 +39,7 @@ class Ride:
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
-        self.side_slope, self.lim = 0.0, 9.0
+        self.side_slope, self.lim, self.out = 0.0, 9.0, False
 
     def look(self, s, height, v):
         """Speed limit from the map: the next 1.7 m every 10th step, the 1.7 m after that in between when it goes fast."""
@@ -56,13 +56,17 @@ class Ride:
             p = np.concatenate([np.full(7, a[0]), a, np.full(7, a[-1])])
             z.append((np.lib.stride_tricks.sliding_window_view(p, 15) + self.CAP).max(1))
         phi = (z[0] - z[1]) / (2 * W.HW)
-        kick = np.maximum(np.abs(phi[3:] - phi[:-3]) / 0.12 - self.NOISE, 0.0)          # rad/m beyond the noise
+        step = np.abs(phi[3:] - phi[:-3])                      # change of the axle's side slope over 12 cm
         dist = np.maximum(self.XS[1:-2] - 0.05 - self.LAG * abs(s["v"]) + 1.7 * far, 0.0)
-        lean = np.clip(1.0 - np.abs(phi[1:-2]) / 0.36, 0.15, 1.0)              # across a slope less is enough to tip it
-        v0 = self.KICK * lean / np.maximum(kick, 0.05)
+        left = np.clip(1 - np.abs(np.arctan(phi[1:-2])) / self.lean, 0.05, 1.0)       # (squared: share of the tipping energy the side slope leaves)
+        ok = self.KICK * left                                  # rad/s it may be thrown with
+        # an undulation turns it with v dphi/ds; an edge of height h with the slope sqrt(2 h / R) at which a wheel starts to climb it,
+        # but never faster than the treads' springs do
+        v0 = ok * 0.12 / np.maximum(step, 1e-3)
+        edge = ok * 2 * W.HW / np.sqrt(2 * np.maximum(step, 1e-4) * 2 * W.HW / W.R)
+        v0 = np.where(self.W_ROLL * step > ok, np.minimum(v0, edge), v0)
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
-        left = np.maximum(1 - np.abs(np.arctan(phi[1:-2])) / self.lean, 0.0) ** 2
-        v0 = np.where(np.abs(phi[3:] - phi[:-3]) > 0.015, np.minimum(v0, self.V_SIDE * left), v0)
+        v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
         v = float(np.sqrt(np.maximum(v0, 0.08) ** 2 + 2 * self.BRAKE * dist).min())
         if far:
             self.v_far = v
@@ -93,6 +97,8 @@ class Ride:
         elif self.acc * self.side < 1.0:                       # touchdown
             self.t_up = 0.0
         self.down = self.t_up > 0.02 and g == self.side and self.rate * g > 0.06 and (self.side_slope - s["roll"]) * g > -0.05
+        x = s["roll"] - self.side_slope
+        self.out = self.E > 0.12 and abs(x) > self.SOFT and x * self.rate > 0                      # leaning onto one crown and still going
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0

@@ -255,7 +255,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -268,6 +268,7 @@ class Ref:
         self.climbing = False             # the arms carry: a spinning wheel says nothing about friction
         self.planted = False              # climbing: the front tip stays where it is and pulls
         self.boost = False                # climbing: use all the friction there may be
+        self.coast = False                # going over sideways: the tips stand beside the crown that carries and would lever the robot over
         self.damp = 0.0                   # force with which both tips slow a crown that comes down (N each)
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
@@ -356,6 +357,8 @@ class WBC:
         lim = 0.06 if r.climbing else 0.15
         self.ex = clamp(self.ex + e * dt, -lim, lim)
         at = clamp(r.a + (r.kv or p.kv) * e + p.ki * self.ex, -10.0, 10.0)
+        if r.coast:                                           # so nothing that needs them: no braking, no pushing off
+            at = clamp(at, -0.5, 0.5)
         th, thd = s["pitch"], s["pitch_rate"]
         eth = r.th - th
         self.ith = clamp(self.ith + eth * dt, -0.05, 0.05) if abs(eth) < 0.2 else self.ith
@@ -383,7 +386,7 @@ class WBC:
             stand.append(on)
         n0 = p.n0 if r.n0 is None else r.n0
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
-        room = 0.35 * min(self.load)
+        room = 0.35 * min(self.load) if not r.coast else 3.0
         f0 = np.array([0.0, 0.0, min(n0 + (0.8 * abs(self.ft * math.sin(s["roll"])) if n0 > 4.0 else 0.0), max(room, 3.0)), 0.0, min(n0, max(room, 3.0)), 0.0, 0.0, 0.0])
         if r.damp > 0 and lift[0] is None and lift[1] is None:
             f0[2] = f0[4] = r.damp

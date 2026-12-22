@@ -1,9 +1,11 @@
 """Derived data from the downloaded scans: leaf outlines (so that leaves are cut meshes, no transparency), relief of the setts.
 
-    python3 prep.py        -> assets/derived/leaves.json, setts.npy
+    python3 prep.py        -> assets/derived/leaves.json, setts.npz (relief and stones of the setts, for picture and physics)
+    python3 prep.py setts  -> setts.npz alone
 """
 import json
 import os
+import sys
 
 import numpy as np
 from matplotlib import contour as _c  # noqa: F401
@@ -53,13 +55,62 @@ def setts():
         e.append(int(idx[np.argmin(row[idx])]))
     print("sett rows", [round(x / 2048, 3) for x in e])
     e = [x / 2048 for x in e]                                       # layout.py (picture and physics) reads this file; it is kept in the repository
-    np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz"), relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e))
+    np.savez_compressed(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz"), relief=np.round(z / -1.2 * 255).astype(np.uint8), rows=np.array(e), stones=stones(z, e))
     return e
 
 
+def stones(S, rows, tile=1.15, depth=7.5):
+    """Every stone of the scan as a flat top for the physics: row, left, right, top, bottom (shares of the picture), height at its middle
+    (mm, 0 = highest crowns), slopes along u and v. Cuts between the stones of a row: cheapest path through the joints."""
+    n, out, res = len(S), [], []
+    mm = tile * 1e3 / n
+    for row in range(12):
+        a, b = rows[row] * n, (rows[(row + 1) % 12] + (row == 11)) * n
+        c = np.percentile(S[np.arange(int(np.ceil(a - .5)) + 3, int(b - .5) - 2) % n], 60, axis=0)                # low over most of the depth: a joint
+        c = np.minimum(c, nd.uniform_filter1d(c, 3, mode="wrap"))
+        c = c - nd.percentile_filter(c, 70, size=21, mode="wrap")
+        best = (1e9, None)
+        for s0 in np.argsort(c)[:4]:
+            q, F, P = np.roll(c, -s0), np.full(n + 1, 1e9), np.zeros(n + 1, int)
+            F[0] = 0
+            for e in range(1, n + 1):
+                for w in range(13, min(35, e + 1)):
+                    v = F[e - w] + q[e % n] + 0.30 + 0.0006 * (w - 21.5) ** 2
+                    if v < F[e]:
+                        F[e], P[e] = v, e - w
+            if F[n] < best[0]:
+                cut, e = [], n
+                while e > 0:
+                    cut.append(int(e + s0) % n)
+                    e = P[e]
+                best = (F[n], sorted(cut))
+        cut = best[1]
+        for x0, x1 in zip(cut, cut[1:] + [cut[0] + n]):
+            yy, xx = np.arange(int(np.ceil(a - .5)), int(b - .5) + 1), np.arange(x0, x1 + 1)
+            Z = S[np.ix_(yy % n, xx % n)] * depth
+            X, Y = np.meshgrid(xx + 0.5, yy + 0.5)
+            top = Z > np.percentile(Z, 75) - 2.6
+            ix, iy = np.flatnonzero(top.mean(0) > 0.5), np.flatnonzero(top.mean(1) > 0.5)                          # extent of the top
+            u0, u1, v0, v1 = xx[ix[0]], xx[ix[-1]] + 1, yy[iy[0]], yy[iy[-1]] + 1
+            k = top & (X > u0) & (X < u1) & (Y > v0) & (Y < v1)
+            uc, vc = (u0 + u1) / 2, (v0 + v1) / 2
+            A, w = np.stack([X - uc, Y - vc, np.ones_like(X)], -1), k
+            for _ in range(4):
+                p = np.linalg.lstsq(A[w], Z[w], rcond=None)[0]
+                w = k & (np.abs(Z - A @ p) < 1.8)
+            res.append((Z - A @ p)[k])
+            out.append((row, u0 / n, u1 / n, v0 / n, v1 / n, p[2], p[0] / mm, p[1] / mm))
+    res = np.concatenate(res)
+    print("setts:", len(out), "stones, scan against flat tops, mm: 1 / 50 / 99 %", np.percentile(res, [1, 50, 99]).round(2), "widths", np.percentile([(q[2] - q[1]) * tile for q in out], [0, 50, 100]).round(3))
+    return np.array(out)
+
+
 os.makedirs(OUT, exist_ok=True)
+if sys.argv[1:] == ["setts"]:
+    setts()
+    sys.exit()
 L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014")}
-L["sett_rows"] = setts()
+setts()
 json.dump(L, open(f"{OUT}/leaves.json", "w"), separators=(",", ":"))
 
 

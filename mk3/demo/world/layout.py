@@ -182,15 +182,20 @@ def sett_uv(x, vf, k, off):
     return np.stack(np.broadcast_arrays((x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)), -1)
 
 
-def sett_plane(x, y):
-    """Plane through the crowns of the setts: half-metre patches (sett_chunks)."""
+def _sett_patch(x, y):
+    """x, y, z, rx, ry of the half-metre patch (sett_chunks) at a point."""
     x, y = np.broadcast_arrays(np.asarray(x, float), np.asarray(y, float))
     if "tab" not in _SETT:
         C = sett_chunks()
         n = len(C) // 2
         _SETT["tab"] = np.array([[(c["x"], c["y"], c["z"], c["rx"], c["ry"]) for c in C[i * n:(i + 1) * n]] for i in range(2)])
     T = _SETT["tab"]
-    c = T[np.clip(((x - X_KERB - KERB_W) / ((X_BAND - X_KERB - KERB_W) / 2)).astype(int), 0, 1), np.clip(((y - (Y_S - 12)) / 0.5).astype(int), 0, T.shape[1] - 1)]
+    return T[np.clip(((x - X_KERB - KERB_W) / ((X_BAND - X_KERB - KERB_W) / 2)).astype(int), 0, 1), np.clip(((y - (Y_S - 12)) / 0.5).astype(int), 0, T.shape[1] - 1)]
+
+
+def sett_plane(x, y):
+    """Plane through the crowns of the setts."""
+    c = _sett_patch(x, y)
     return c[..., 2] - c[..., 4] * (x - c[..., 0]) + c[..., 3] * (y - c[..., 1])
 
 
@@ -218,13 +223,30 @@ def sett_z(x, y):
     return sett_plane(x, y) + sett_relief(np.stack([(x + off) / SETT_TILE, 1.0 - (J[k] + (e - J[k]) * vf)], -1))
 
 
-def sett_field(d=0.007):
-    """The setts near the route as a height field: x0, x1, y0, y1, z[iy, ix]."""
-    x0, x1 = X_KERB + KERB_W + 0.004, X_BAND - 0.004
-    ys = [c["y"] for c in sett_chunks() if c["phys"]]
-    y0, y1 = min(ys) - 0.25, max(ys) + 0.25
-    X, Y = np.linspace(x0, x1, int(round((x1 - x0) / d)) + 1), np.linspace(y0, y1, int(round((y1 - y0) / d)) + 1)
-    return x0, x1, y0, y1, sett_z(X[None, :], Y[:, None])
+def setts():
+    """The setts near the route, stone by stone (box, height and tilt of its top fitted to the scan by prep.py): the physics of sett_z()."""
+    if "stones" not in _SETT:
+        J, T = sett_scan()[1], SETT_TILE
+        with np.load(os.path.join(os.path.dirname(os.path.abspath(__file__)), "setts.npz")) as f:
+            F = f["stones"]                                  # row, left, right, top, bottom (shares of the scan), height at the middle (mm), slopes
+        e0, e1 = X_KERB + KERB_W + 0.004, X_BAND - 0.004
+        out = []
+        for y, h, k, off, tint in sett_rows():
+            if not CORRIDOR[0] - 0.7 < y < CORRIDOR[1] + 0.7:
+                continue
+            for _, u0, u1, v0, v1, z, su, sv in F[F[:, 0] == k]:
+                yb, ya = y + h - (v0 - J[k]) * T, y + h - (v1 - J[k]) * T                # the picture's rows run from the far side to the near one
+                for m in range(int((e0 + off) / T) - 1, int((e1 + off) / T) + 2):
+                    xa, xb = (u0 + m) * T - off, (u1 + m) * T - off
+                    a, b = max(xa, e0), min(xb, e1)
+                    if b - a < 0.012:
+                        continue
+                    xc, yc = (a + b) / 2, (ya + yb) / 2
+                    q = _sett_patch(xc, yc)
+                    out.append(dict(region="sett", x=xc, y=yc, lx=b - a, ly=yb - ya, z=float(sett_plane(xc, yc)) + z / 1e3 + su * (xc - (xa + xb) / 2),
+                                    ry=float(q[4]) - su, rx=float(q[3]) - sv, phys=True))
+        _SETT["stones"] = out
+    return _SETT["stones"]
 
 
 def kerbs():

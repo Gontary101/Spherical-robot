@@ -11,7 +11,12 @@ import numpy as np
 import iface as I
 from assemble import build
 from base import *
+from scipy.ndimage import distance_transform_edt as edt
+
 from tri import tri
+
+BELLY = -177.0                                                                             # below the pan: ground clearance
+CARGO = ((-131.7, -67.3, -31.7, 31.7, 10, 200), (-230, -5, -55, 55, -175, -92.5))      # rear bay, rear drawer (x, y, z from-to)
 
 
 def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
@@ -83,13 +88,25 @@ def main():
         v, f = m.sum() * L, (m & (occ > 0)).sum() * L
         out[k] = f / v
         print(f"{k:10s} {v:9.1f} {f:9.1f}  {100 * f / v:4.0f} %")
-    use = region["centre"] | region["bowls"]
-    out = 100 * (use & (occ > 0)).sum() / use.sum()
-    print(f"usable stationary space filled: {out:.0f} %")
+    # stationary space: what it is used for. Gap: a ball of 24 mm diameter does not fit, so nothing more goes in there
+    use = (region["centre"] & (Z > BELLY)) | region["bowls"]
+    cargo = np.zeros_like(use)
+    for x0, x1, y0, y1, z0, z1 in CARGO:
+        cargo |= (X > x0) & (X < x1) & (Y > y0) & (Y < y1) & (Z > z0) & (Z < z1)
+    cargo &= use & (occ == 0) & (r < 262)
+    solid = use & (occ > 0)
+    free = use & ~solid & ~cargo
+    far = edt(np.pad(free, 1))[1:-1, 1:-1, 1:-1] * 4.0 > 12
+    wide = free & (edt(np.pad(~far, 1, constant_values=True))[1:-1, 1:-1, 1:-1] * 4.0 <= 12)
+    shares = {"parts": solid, "gaps under 24 mm": free & ~wide, "cargo": cargo, "unused": wide}
+    print(f"stationary space without arm sweep and ground clearance: {use.sum() * L:.1f} l")
+    for k, m in shares.items():
+        print(f"  {k:18s} {m.sum() * L:5.1f} l  {100 * m.sum() / use.sum():3.0f} %")
+    out = 100 * (1 - wide.sum() / use.sum())
     top = sorted(((occ == n).sum() * L, p.name) for n, p in enumerate(body, 1))[::-1][:15]
     print("largest:", ", ".join(f"{n} {v:.2f}" for v, n in top))
     os.makedirs(OUT, exist_ok=True)
-    json.dump({"packing_pct": round(out, 1)}, open(os.path.join(OUT, "score_packing.json"), "w"))
+    json.dump({"packing_pct": round(out, 1), "cargo_l": round(float(cargo.sum() * L), 2)}, open(os.path.join(OUT, "score_packing.json"), "w"))
 
 
 if __name__ == "__main__":

@@ -20,13 +20,14 @@ checked the dimensions on a datasheet or vendor page), `source`. `Joint`: see `c
 without a Joint. `cutouts`: {part of another module: [solids]}. `Joint.step`: short name of the assembly step.
 Left/right and front/rear copies: same geometry wherever possible, so one drawing serves both (names end in _L/_R or _F/_R).
 
-Packing: the space inside the ball is used on purpose. Batteries low in the wheel bowls, electronics in the belly, payload
-on top, arms in their own slots; what sits next to each other follows the same curves, gaps are even (3 ... 6 mm between
+Packing: the space inside the ball is used on purpose. Batteries low in the wheel bowls, power electronics and
+computer above them around the hub, cargo in the belly drawers and the rear bay, arms in their own slots; what sits next to each other follows the same curves, gaps are even (3 ... 6 mm between
 stationary parts), cables run in modelled channels, heat goes into the plates. What fills a space must do a job and be worth its mass: no empty box, no
-filler, no foam to hide a gap. `packing.py` measures the filled share, for information.
+filler, no foam to hide a gap. `packing.py` measures what the space
+is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 45 %, cargo >= 4.6 l).
 
-Budget: whole robot <= 32 kg, <= US$ 5000 in parts, centre of mass 40 mm below the axle with the arms stowed
-(>= 12 mm is the requirement: that is what makes the ball right itself).
+Budget: whole robot <= 34 kg, <= US$ 5000 in parts, centre of mass at least 22 mm below the axle with the arms stowed
+(>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside

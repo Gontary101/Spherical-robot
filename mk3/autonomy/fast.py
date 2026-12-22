@@ -241,6 +241,25 @@ def hold(h, m, ci, cj):
 
 
 @njit(cache=True)
+def gentle(h, free, q):
+    """h with no slope above q per cell except where free: the mean of the highest such surface below it and the lowest above."""
+    n, m = h.shape
+    lo, hi = h.copy(), h.copy()
+    d = q * 2 ** 0.5
+    for s in (1, -1):
+        for i in (range(n) if s > 0 else range(n - 1, -1, -1)):
+            for j in (range(m) if s > 0 else range(m - 1, -1, -1)):
+                if free[i, j]:
+                    continue
+                for a, b, w in ((0, -s, q), (-s, -s, d), (-s, 0, q), (-s, s, d)):
+                    k, l = i + a, j + b
+                    if 0 <= k < n and 0 <= l < m and not free[k, l]:
+                        lo[i, j] = min(lo[i, j], lo[k, l] + w)
+                        hi[i, j] = max(hi[i, j], hi[k, l] - w)
+    return 0.5 * (lo + hi)
+
+
+@njit(cache=True)
 def clearance(D, x, y, c, s, cx, cy, cell, n, ball, arms):
     """Air around the deployed robot at a pose."""
     d = _lin(D, x, y, cx, cy, cell, n) - ball

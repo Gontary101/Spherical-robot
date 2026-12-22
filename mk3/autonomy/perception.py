@@ -7,7 +7,6 @@ ElevationMap  2.5D grid, 5 cm cells, updated in a 12 x 12 m window around the ro
               neighbourhood is overhead and ignored. Rays that cross a cell below its stored height take the obstacle away again.
 Tracker       moving objects: points at body height where rays recently passed (violations of the known free space), clustered
               and followed by constant-velocity Kalman filters.
-register()    scan-to-map registration, for when the pose source is only wheels and gyro.
 """
 import math
 
@@ -42,6 +41,7 @@ class ElevationMap:
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
+        self.mx, self.my, self.mn = f(0.0), f(0.0), f(0.0)         # mean position of its returns in its first second, and their number
         self.low = f(1e9)                                          # lowest height at which rays went through while it was free
         self.t = 0.0
         self.fine = FineMap()
@@ -65,7 +65,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.low, 1e9)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.low, 1e9)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -93,8 +93,8 @@ class ElevationMap:
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
         inside = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
-        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.low)
-        h, var, seen, hit, free, up, born, side, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
+        layers = (self.h, self.var, self.t_seen, self.t_hit, self.t_free, self.up, self.born, self.side, self.mx, self.my, self.mn, self.low)
+        h, var, seen, hit, free, up, born, side, mx, my, mn, low = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
         hn = np.where(np.isnan(h), np.inf, h)
@@ -130,7 +130,7 @@ class ElevationMap:
             dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
-        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side)
+        self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn))
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
@@ -163,7 +163,7 @@ class ElevationMap:
         # range noise seen in the height, and what 2 cm of ground shift does to it (attitude, neighbours in the cell)
         self.fine.update(t, F, (sr * d[:, 2] / r) ** 2 + 0.004 ** 2, pose[:2], pose[2] - AXLE, self)
 
-    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born, side):
+    def _fuse(self, t, P, c, zr, nl, o, h, var, seen, hit, up, born, side, mean):
         if len(c) == 0:
             return
         hh, vv, ss, tt, uu = [a.ravel() for a in (h, var, seen, hit, up)]
@@ -213,6 +213,16 @@ class ElevationMap:
         k = np.zeros(n, np.int64)
         k[c] = np.arange(len(c))
         side.ravel()[nb] = np.arctan2(d[k[nb], 1], d[k[nb], 0])
+        mx, my, mn = [a.ravel() for a in mean]
+        mn[nb] = 0.0
+        q = ob[b[ob] > t - 1.0]
+        if len(q):
+            o_ = zr > TALL
+            add = np.bincount(c[o_], minlength=n)[q]
+            tot = np.maximum(mn[q] + add, 1.0)
+            for a, u in ((mx, P[o_, 0]), (my, P[o_, 1])):
+                a[q] = (a[q] * mn[q] + np.bincount(c[o_], u, n)[q]) / tot
+            mn[q] += add
 
     def _march(self, o, E, corner, n, g, h, step=0.07, rmax=6.0, nmax=2000):
         """Cells crossed by a sample of the rays between the sensor and their returns: (crossed at body height, crossed below
@@ -291,6 +301,7 @@ class FineMap:
     """The ground around the robot (3.2 x 3.2 m) in 2 cm cells for placing wheels and tips: depth images and near LiDAR returns,
     sharpened at edges, holes filled. Ring buffer in the odometry frame."""
     CELL, N = 0.02, 160
+    GENTLE = math.tan(math.radians(25))      # the steepest slope driven; the climber starts at 27 deg (control/climb.py, ROLL)
 
     def __init__(self):
         n = self.N
@@ -345,17 +356,22 @@ class FineMap:
     def hide(self, coarse, tall, edge, xy, line=None):
         """What the controller may take for ground. It climbs whatever stands in its way, so of the edges it is shown only those
         that the planner has decided to cross (line: point, direction; 0.25 m to either side of it), obstacles (tall) never.
-        Seen from the robot (xy) the ground in front of them simply goes on behind. Both masks are on the coarse map."""
+        Seen from the robot (xy) the ground in front of them simply goes on behind. What is left there is shown no steeper than
+        GENTLE: the path of the axle, a running maximum of it, cannot be steeper either, and only steep places start the climber.
+        Both masks are on the coarse map."""
         p, x0, y0 = self.out
         x, y = x0 + (np.arange(self.N) + 0.5) * self.CELL, y0 + (np.arange(self.N) + 0.5) * self.CELL
         i, j = coarse.idx(x, y)
         k = np.ix_(i.clip(0, coarse.N - 1), j.clip(0, coarse.N - 1))
         m = ndi.binary_dilation(edge[k], iterations=2)
+        way = np.zeros(m.shape, bool)
         if line is not None:
-            m &= np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) > 0.25
+            way = np.abs(-line[3] * (x[None, :] - line[0]) + line[2] * (y[:, None] - line[1])) < 0.25
+            m &= ~way
         m |= tall[k]
         if m.any():
             p = fast.hold(p, m, (xy[1] - y0) / self.CELL - 0.5, (xy[0] - x0) / self.CELL - 0.5)
+        p = fast.gentle(p, way, self.GENTLE * self.CELL)
         self.shown = (p, x0, y0)
 
     def height(self, xs, ys):
@@ -537,83 +553,3 @@ def near_mask(P, tracks):
         if k.hits >= 2:
             m |= np.hypot(P[:, 0] - k.x[0], P[:, 1] - k.x[1]) < k.r + 0.17
     return m
-
-
-def _normals(obj, r=4):
-    """For each object cell the normal of the line that the object cells around it (0.45 m) form, and whether they form one."""
-    n = obj.shape[0]
-    f = obj.astype(np.float64)
-    y, x = np.mgrid[:n, :n].astype(np.float64) - n / 2
-    U = lambda a: ndi.uniform_filter(a * f, 2 * r + 1, mode="constant")  # noqa: E731
-    m = np.maximum(U(1.0), 1e-9)
-    mx, my = U(x) / m, U(y) / m
-    A, B, C = U(x * x) / m - mx * mx, U(x * y) / m - mx * my, U(y * y) / m - my * my
-    s = np.hypot(A - C, 2 * B)
-    phi = 0.5 * np.arctan2(2 * B, A - C) + math.pi / 2             # across the longest extent
-    return np.cos(phi), np.sin(phi), (s > 0.7 * (A + C)) & (A + C > 1.0)
-
-
-def register(emap, P, pose, tracks=(), age=None, it=8):
-    """Correction (dx, dy, dyaw about the robot) that lays the scan's objects on the map's (Gauss-Newton on the map's distance
-    field). P: points in the odometry frame at the predicted pose. age: only on objects that have been in the map for so long:
-    against what was drawn a moment ago, matching would only add a drift of its own; and then only the shift, as the heading of
-    LiDAR-inertial odometry (0.2 deg) is better than what matching gives. Directions that the objects do not
-    determine (along a wall) are left alone. None when there is too little to match."""
-    if not hasattr(emap, "g"):
-        return None
-    sl_i, sl_j = emap.g_slices
-    corner = emap.org + [sl_j.start * CELL, sl_i.start * CELL]
-    n = sl_i.stop - sl_i.start
-    h = emap.h[sl_i, sl_j]
-    g = np.kron(emap.g, np.ones((TILE, TILE)))
-    with np.errstate(invalid="ignore"):
-        obj = h - g > TALL
-    if age is not None:
-        b = emap.born[sl_i, sl_j]
-        obj &= (b > 0) & (b < emap.t - age)
-    # only faces that are in view from here: matched with the back of a thin wall, its front would shift the pose by its thickness
-    nx, ny, line = _normals(obj)
-    a = emap.side[sl_i, sl_j]
-    X, Y = np.meshgrid(corner[0] + (np.arange(n) + 0.5) * CELL - pose[0], corner[1] + (np.arange(n) + 0.5) * CELL - pose[1])
-    then, now = np.cos(a) * nx + np.sin(a) * ny, X * nx + Y * ny
-    obj &= np.where(line, then * now > 0, np.cos(a) * X + np.sin(a) * Y > 0)
-    if obj.sum() < 40:
-        return None
-    dist, near = ndi.distance_transform_edt(~obj, return_indices=True)
-    dist = np.minimum(dist * CELL, 0.5)
-    gy, gx = np.gradient(dist, CELL)
-    nx, ny, line = [a[near[0], near[1]] for a in (nx, ny, line)]
-    ix, iy = ((P[:, 0] - corner[0]) / CELL).astype(np.int64), ((P[:, 1] - corner[1]) / CELL).astype(np.int64)
-    ok = (ix > 0) & (iy > 0) & (ix < n - 1) & (iy < n - 1)
-    P, ix, iy = P[ok], ix[ok], iy[ok]
-    zr = P[:, 2] - g[iy, ix]
-    P = P[(zr > TALL) & (zr < HEAD) & ~near_mask(P, tracks)]
-    if len(P) < 60:
-        return None
-    P = P[:: max(1, len(P) // 700), :2]
-    x = np.zeros(3)
-    pr, S = 4.0 * np.eye(3), np.outer([1, 1, 1 / 3.0], [1, 1, 1 / 3.0])
-    for _ in range(it):
-        c, s = math.cos(x[2]), math.sin(x[2])
-        q = P - pose[:2]
-        r = np.c_[c * q[:, 0] - s * q[:, 1], s * q[:, 0] + c * q[:, 1]]
-        w = r + pose[:2] + x[:2]
-        fx, fy = (w[:, 0] - corner[0]) / CELL - 0.5, (w[:, 1] - corner[1]) / CELL - 0.5
-        j, i = np.clip(fx.astype(np.int64), 0, n - 2), np.clip(fy.astype(np.int64), 0, n - 2)
-        u, v = np.clip(fx - j, 0, 1), np.clip(fy - i, 0, 1)
-        d = (1 - v) * ((1 - u) * dist[i, j] + u * dist[i, j + 1]) + v * ((1 - u) * dist[i + 1, j] + u * dist[i + 1, j + 1])
-        a, b = gx[i, j], gy[i, j]
-        # a wall says how far away it is, not where one is along it: its far end in the map is only where the view ended, and
-        # would pull the pose back at every new piece of wall
-        k, q = line[i, j], a * nx[i, j] + b * ny[i, j]
-        a, b, d = np.where(k, q * nx[i, j], a), np.where(k, q * ny[i, j], b), np.where(k, d * np.abs(q), d)
-        J = np.c_[a, b, (-a * r[:, 1] + b * r[:, 0]) * (age is None)]
-        wt = 1.0 / (1.0 + (d / 0.08) ** 2) ** 2    # objects the map does not hold yet have no say
-        A = (J * wt[:, None]).T @ J
-        dx = np.linalg.solve(A + pr, (J * wt[:, None]).T @ d + pr @ x)
-        l, Q = np.linalg.eigh(A * S)                                 # yaw scaled to metres at 3 m
-        Q = Q[:, l > 25.0]
-        x = x - (Q @ (Q.T @ (dx * [1, 1, 3.0]))) / [1, 1, 3.0]
-    if np.hypot(x[0], x[1]) > 0.35 or abs(x[2]) > 0.2:
-        return None
-    return x

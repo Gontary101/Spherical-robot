@@ -55,7 +55,7 @@ SPEC = {
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
-    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 lines, 5 where a wall is thicker than 4 mm, with 25 % gyroid inside, enclosure 60 C", finish="as printed", price=8.0,
+    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C", finish="as printed", price=8.0,
                   note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 4 mm", process="waterjet", finish="deburred", price=48.0),
@@ -142,10 +142,10 @@ SEG, HALF = 10, 18.0
 PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout screws lie midway between two straps
 RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
-T_SH, T_SK, T_LIP = 1.2, 2.0, 3.0      # printed walls: box 3 lines of 0.4, outer skin 5, 3 above the disc (T_S2), towards the cap 7
-T_S2, T_ROOT, TAPER = 1.2, 6.0, 14.0  # beyond the disc: skin, and how it thickens over 14 deg to its root at the flange
+T_SH, T_SK, T_LIP = 1.2, 1.2, 2.8      # printed walls: 3 lines of 0.4; towards the cap 7
+T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
 R_ROOT, R_BOX = 8.0, 6.0              # fillets: flange to skin, corners of the main cell
-T_WALL, FILL = 2.0, 0.25               # 5 lines; what is thicker has a gyroid core
+T_WALL, FILL = 1.6, 0.25               # 4 lines; what is thicker has a gyroid core
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring

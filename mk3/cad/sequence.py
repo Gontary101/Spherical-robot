@@ -6,6 +6,9 @@ anything that is still there, and only when no remaining screw, nut or pin holds
 rod of the key's size, `tool_len` long, above its head) reaches it. If nothing is left, the reverse of the order is a proven
 assembly order; mk3/out/sequence.json has it, with the tools, for the build guide.
 
+What the proof means: along its way out no piece overlaps another one by more than SHRINK + 2 TOL = 0.22 mm. Less than that counts as sliding
+contact, not as clearance; clearances are proven by sweep.py.
+
 Pieces: single parts, or pre-assembled units: `UNITS` in a module (list of (name, function(part name) -> bool)) may group parts that are
 built on the bench; each unit is itself proven by the same procedure.
 
@@ -20,18 +23,15 @@ import numpy as np
 
 from assemble import MODULES, build
 from base import *
+from tri import tri
 
-SHRINK = 0.16          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions
-STEP = 3.0
+TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
+SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
+STEP = 1.0             # mm
 
 
-def mesh(shape, tol=0.05, ang=0.2):
-    v, f = shape.tessellate(tol, ang)
-    V_, F = np.array([p.toTuple() for p in v]), np.array(f)
-    key = np.round(V_ / 1e-3).astype(np.int64)
-    _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    V_, F = V_[i], inv.reshape(-1)[F]
-    return V_, F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
+def mesh(shape):
+    return tri(shape, TOL)
 
 
 def shrunk(V_, F):
@@ -66,6 +66,7 @@ class World:
         self.bb = {n: (m[0].min(0), m[0].max(0)) for n, m in self.M.items()}
         self.links = {frozenset(l[:2]) for l in links}
         self.J = {j.name: j for j in joints}
+        self.block = {}
         self.hold, self.own = {}, {}                              # part -> fasteners that hold it; fastener -> joint
         for j in joints:
             for x in ("", "_washer", "_nut", "_nwasher", "_insert", "_pem"):
@@ -75,45 +76,52 @@ class World:
                 self.hold.setdefault(m, set()).add(j.name)
 
     def free(self, names, left, d, skip=frozenset()):
-        """True if the set `names` can translate along d until it is outside everything in `left`."""
+        """True if the set `names` can translate along d until it is outside everything in `left`. The set moves on by its distance from the nearest
+        surface, or by STEP where it slides along one, so nothing is jumped over but what is thinner than STEP together with the moving part."""
         d = np.array(d, float)
+        key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip))
+        if self.block.get(key) in left:                           # what blocked it is still there
+            return False, self.block[key]
+        S_ = set(names)
         lo, hi = np.min([self.bb[n][0] for n in names], 0), np.max([self.bb[n][1] for n in names], 0)
-        others = [n for n in left if n not in names]
-        L = 0.0
-        cand = []
-        for o in others:                                          # swept boxes first
-            a, b = self.bb[o]
-            t0, t1 = 0.0, 1e9
-            for k in range(3):
-                if abs(d[k]) < 1e-9:
-                    if hi[k] <= a[k] + SHRINK or lo[k] >= b[k] - SHRINK:
-                        t1 = -1
-                else:
-                    u, v = sorted(((a[k] - hi[k]) / d[k], (b[k] - lo[k]) / d[k]))
-                    t0, t1 = max(t0, u), min(t1, v)
-            if t1 > t0:
-                cand.append(o)
-                L = max(L, t1)
-        if not cand:
-            return True, None
-        req = fcl.CollisionRequest()
-        objs = [(n, fcl.CollisionObject(self.mov[n])) for n in names]
-        steps = np.unique(np.r_[0.0, 0.5, 1.0, 2.0, np.arange(STEP, min(L, 700.0) + STEP, STEP)])
-        for t in steps:
-            for n, ob in objs:
-                ob.setTranslation(d * t)
-                a0, b0 = self.bb[n][0] + d * t, self.bb[n][1] + d * t
-                for o in cand:
-                    if (b0 < self.bb[o][0]).any() or (a0 > self.bb[o][1]).any() or frozenset((n, o)) in skip:
-                        continue
-                    if frozenset((n, o)) in self.links and t < 60:
-                        continue                                  # press fits, threads, clips: overlap by design near the seat
-                    if fcl.collide(ob, self.fix[o], req, fcl.CollisionResult()):
+        for o in left:
+            if o in S_ or self.span(lo, hi, o, d) is None:
+                continue
+            for n in names:
+                pair = frozenset((n, o))
+                w = self.span(*self.bb[n], o, d)
+                if w is None or pair in skip:
+                    continue
+                t, end = w
+                if pair in self.links:
+                    t = max(t, 60.0)                              # press fits, threads, clips: overlap by design near the seat
+                ob = fcl.CollisionObject(self.mov[n])
+                while t < end:
+                    ob.setTranslation(d * t)
+                    r = fcl.distance(ob, self.fix[o], fcl.DistanceRequest(), fcl.DistanceResult())
+                    if r < 1e-4 and fcl.collide(ob, self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult()):
+                        self.block[key] = o
                         return False, o
+                    t += max(r, STEP)
         return True, None
+
+    def span(self, lo, hi, o, d):
+        """Travel along d during which the box lo ... hi meets the box of part o, or None."""
+        a, b = self.bb[o]
+        t0, t1 = 0.0, 1e9
+        for k in range(3):
+            if abs(d[k]) < 1e-9:
+                if hi[k] <= a[k] + SHRINK or lo[k] >= b[k] - SHRINK:
+                    return None
+            else:
+                u, v = sorted(((a[k] - hi[k]) / d[k], (b[k] - lo[k]) / d[k]))
+                t0, t1 = max(t0, u), min(t1, v)
+        return (t0, t1) if t1 > t0 else None
 
     def tool(self, j, left):
         """Hex key access: a rod of the key's width above the head."""
+        if self.block.get((j, self.J[j].tool_len)) in left:
+            return False, self.block[j, self.J[j].tool_len]
         J, n = self.J[j], unit(self.J[j].n)
         k = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[J.head][J.d]
         top = Vector(*J.seat) - n * ((k[1] if J.head != "FHCS" else 0.0) + (kernel.WASHER[J.d][2] if J.washer else 0) + 0.5)
@@ -124,6 +132,7 @@ class World:
         r.setTransform(fcl.Transform(np.c_[x, np.cross(z, x), z], np.array(c.toTuple())))
         for o in left:
             if self.own.get(o) != j and fcl.collide(r, self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult()):
+                self.block[j, self.J[j].tool_len] = o
                 return False, o
         return True, None
 
