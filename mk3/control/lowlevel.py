@@ -37,6 +37,7 @@ class LowLevel:
 
     def body(self, mass=None, up=0.0):
         """Everything that depends on the robot's mass and centre of mass."""
+        self.up = up
         self.wbc = W.WBC(mass, up)
         self.drive = W.Drive(self.wbc)
         self.foot = C.Footing()

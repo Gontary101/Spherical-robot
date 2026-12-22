@@ -8,6 +8,7 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
     python mk3/bench/lowlevel.py --dry kerbs        # print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
+import functools
 import json
 import math
 import multiprocessing as mp
@@ -55,12 +56,28 @@ class Log:
         return d.max(0), float(np.percentile(d[still].max(1), 95)) if still.sum() > 50 else 0.0
 
 
+@functools.lru_cache(None)
+def weighed(mass, scale, payload, com, cg):
+    """What the robot finds out about its centre of mass by shaking itself (m higher than it believes), noisy sensors."""
+    xml, h = WD.flat()
+    r = M.Robot(M.build_xml(xml, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
+    WD.place(r, h, standing=False)
+    ll, est, sen = LL.LowLevel(mass), E.Estimator(), M.Sensors(r, 7)
+    for k in range(3000):
+        r.apply(ll.step(est.update(sen.read(), 0.0), 0, 0, DT, h, request="weigh" if k == 0 else None))
+        r.step()
+        if k and ll.mode == "ball":
+            break
+    return ll.wbc.b.M, ll.up
+
+
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude;
-    cg: centre of mass of the whole robot higher than the controller believes (m); on: go on after a fall."""
+    cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
+    on: go on after a fall."""
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
@@ -71,7 +88,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         rng = np.random.default_rng(drop)
         q = rng.normal(size=4)
         r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = 0.6, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
-    ll = LL.LowLevel(mass)
+    ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if cg and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
     rows, base, tau = [], r.bid["base"], r.tau
     for p in prog:
@@ -227,6 +244,14 @@ def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None,
     return edge(part, name, w, d * v, 0.0, goal, T, **kw)
 
 
+def back(part, name, h, up=True, v=0.35, **kw):
+    """Backwards towards a kerb: it climbs front first only, so it has to stop before the edge and say why."""
+    w = WD.kerb(h, x0=-5.0 if up else -1.0, depth=4.0 if up else 5.0)
+    L = run([(0.5, 0, 0), (6.0, -v, 0)], w, yaw=0.0, **kw)
+    ok = -0.95 < L["x"].min() < -0.2 and L["speed"][-500:].max() < 0.03 and bool(L.ll.blocked) and np.abs(L["roll"]).max() < 0.1
+    return row(part, name, ok, f"stops {1 + L['x'][-1]:.2f} m before it ({L.ll.blocked})", L, "stops", x=L["x"][-1])
+
+
 def flight(part, name, rise, tread, n=6, up=True, rev=False, turn=0.0, v=0.35, jitter=0.0, js=0, mapped=None, **kw):
     """Stairs of n risers (mm). Down starts on the landing."""
     rise, tread = rise * 1e-3, tread * 1e-3
@@ -327,7 +352,7 @@ def jobs(part, mass, cg=0.0):
             for h in (50, 100, 150, 200):
                 add(kerb, f"kerb {'up' if u else 'down'} {h} mm", h / 1e3, u, **m)
         for u, h in ((True, 50), (True, 100), (False, 100), (False, 150)):
-            add(kerb, f"kerb {'up' if u else 'down'} {h} mm, backwards", h / 1e3, u, True, **m)
+            add(back, f"kerb {'up' if u else 'down'} {h} mm, backwards", h / 1e3, u, **m)
         for u, h, a in ((True, 100, 15), (True, 150, 15), (True, 150, -15), (False, 150, 15)):
             add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {a}°", h / 1e3, u, False, a, **m)
         for u in (True, False):

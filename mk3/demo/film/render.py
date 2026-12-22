@@ -27,7 +27,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SCR = "/tmp/claude-0/s/525340786753/scratchpad/"
 BPY, FPY = os.environ.get("BPY", SCR + "bpyenv/bin/python"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
 STOP, PID = os.path.join(FS.OUT, "STOP"), os.path.join(FS.OUT, "queue.pid")
-NEED = 5.0                                   # GB that a worker takes at most; none is started with less than that free
+NEED = 4.5                                   # GB that a worker takes at most; none is started with less than that free
 
 
 def running():
@@ -87,7 +87,8 @@ def main():
 
     def start(i):
         while free() < NEED and not os.path.exists(STOP): say(f"worker {i} waits for memory: {free():.1f} GB free, {NEED:.0f} needed"); time.sleep(20)
-        f = open(os.path.join(FS.OUT, f"worker{i}.log"), "a"); return subprocess.Popen(["choom", "-n", "800", "--", "nice", "-n", str(opt("nice", 10)), BPY, os.path.join(HERE, "blender_film.py"), "--", "worker", sel, "--threads", str(th), "--quality", qn], stdout=f, stderr=f, cwd=HERE)
+        f = open(os.path.join(FS.OUT, f"worker{i}.log"), "a"); return subprocess.Popen(["choom", "-n", "800", "--", "nice", "-n", str(opt("nice", 10)), BPY, os.path.join(HERE, "blender_film.py"), "--", "worker", sel, "--threads", str(th), "--quality", qn], stdout=f, stderr=f, cwd=HERE,
+                                env={**os.environ, "MALLOC_ARENA_MAX": "2", "MALLOC_MMAP_THRESHOLD_": "131072", "MALLOC_TRIM_THRESHOLD_": "131072"})                # gives freed picture buffers back: 0.2 GB
     for l in glob.glob(os.path.join(FS.OUT, "raw", qn, "*", "*.lock")):                          # locks of dead workers
         try: os.kill(int(open(l).read() or 0), 0)
         except (ProcessLookupError, ValueError, OSError): os.path.exists(l) and os.remove(l)

@@ -457,7 +457,7 @@ class Climber:
             return False
         x, _ = self.along(s)
         i0 = int((x - pl.X0) / P.H)
-        a, b = sorted((i0 - int(0.12 / P.H) * self.d, i0 + int(0.55 / P.H) * self.d))
+        a, b = sorted((i0 - int(0.12 / P.H) * self.d, i0 + int(0.80 / P.H) * self.d))
         ang = pl.ai[max(a, 0):b + 1]
         dz = np.abs(np.diff(pl.zi[max(a, 0):b + 1])).max() if b > max(a, 0) else 0.0
         return b < pl.N and a >= 0 and dz < P.H * math.tan(ROLL) and np.nanmax(np.abs(ang)) < 0.6 and abs(-s["pitch"] - pl.slope[min(i0, pl.N - 1)]) < 0.25
