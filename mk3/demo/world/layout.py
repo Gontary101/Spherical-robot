@@ -408,6 +408,9 @@ def dressing():
 
 MASS = dict(chair=4.6, cone=1.9, carton=3.2, parcel=1.6, ball=0.43, crate=1.4, wetsign=1.1, board=7.0)
 FRICTION = dict(chair=0.45, cone=0.8, carton=0.45, parcel=0.45, ball=0.6, crate=0.4, wetsign=0.4, board=0.5)
+# laid over a thing: mass, boxes in its own frame (centre, half sizes, turn about y in radians); measured by props.jacket()
+WORN = dict(chair21=(0.9, (((-0.3210, 0.0025, 0.5577), (0.0457, 0.2375, 0.2783), 0.0), ((-0.1664, 0.0017, 0.6650), (0.0165, 0.1998, 0.1815), -0.3812),
+                           ((-0.2659, 0.0031, 0.8582), (0.0452, 0.1979, 0.0217), 0.0))))
 
 _deg = math.radians
 # name, shape, x, y, z, yaw (deg), movable
@@ -435,7 +438,7 @@ THINGS = [
     ("car0", "car", -2.95, 8.2, 0.0, 1.0, 0), ("car1", "car", -2.90, 15.4, 0.0, 181.0, 0),
     # lobby
     ("armchair0", "armchair", 21.05, -3.92, Z2, 18, 0), ("armchair1", "armchair", 23.35, -3.95, Z2, 155, 0), ("coffeetable0", "coffeetable", 22.2, -3.85, Z2, 3, 0),
-    ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 25.45, 2.0, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
+    ("tubplant2", "tubplant", 20.85, 2.05, Z2, 0, 0), ("tubplant3", "tubplant_b", 21.92, 2.12, Z2, 120, 0), ("tubplant4", "tubplant", 25.4, -4.45, Z2, 200, 0),
     ("wetsign0", "wetsign", 22.35, 0.35, Z2, 200, 1), ("parcel1", "parcel", 24.25, 0.15, Z2, 12, 1), ("carton2", "carton", 24.75, 0.28, Z2, 95, 1)]
 DESK = dict(x0=24.6, x1=25.3, y0=-3.2, y1=-0.6, h=1.05)
 SHELF = dict(x0=20.55, x1=24.55, d=0.26, h=2.25)                           # book shelf along the south wall of the lobby

@@ -337,6 +337,8 @@ class Climber:
                 gap[1] = b[0]
         if self.t_lost > 0.2:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
+        if self.t_clear > 0 and stop is not None:             # all but done, see clear(): both tips stay where they are
+            ev, stop = [None, None], None
         self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
         # ---- swings
         busy = False

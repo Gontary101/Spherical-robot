@@ -123,12 +123,12 @@ def _corten(m):
     g = n.new("ShaderNodeRGBToBW", {0: n.img(f["color"], v)})
     fine = n.ramp(g, 0.05, 0.34, 0.55, 1.50)
     big = n.noise(2.3, p, 5, 0.62)
-    c = n.mix((0.088, 0.040, 0.029), (0.140, 0.062, 0.036), n.ramp(big, 0.36, 0.64))
-    c = n.mix(c, (0.060, 0.034, 0.033), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
+    c = n.mix((0.070, 0.038, 0.031), (0.112, 0.057, 0.038), n.ramp(big, 0.36, 0.64))
+    c = n.mix(c, (0.050, 0.032, 0.033), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
     st = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1.0, 1.0, 0.055)}).outputs[0]
     run = n.math("MULTIPLY", n.ramp(n.noise(30, st, 3, 0.6), 0.55, 0.72), n.ramp(n.noise(5, st, 2), 0.42, 0.62))
     run = n.math("MULTIPLY", run, n.ramp(n.math("ADD", z, n.ramp(n.noise(9, st, 2), 0.3, 0.7, -0.22, 0.22)), 0.04, 0.42))
-    c = n.mix(c, (0.235, 0.098, 0.040), n.math("MULTIPLY", run, 0.62))
+    c = n.mix(c, (0.205, 0.100, 0.050), n.math("MULTIPLY", run, 0.55))
     lime = n.math("MULTIPLY", n.ramp(n.noise(22, st, 2, 0.5), 0.66, 0.74), n.ramp(n.noise(3.1, st, 1), 0.56, 0.66))
     c = n.mix(c, (0.26, 0.21, 0.17), n.math("MULTIPLY", lime, 0.30))
     c = n.mul(c, fine)
@@ -158,7 +158,7 @@ def _soil_(m):
     c = n.mix(n.mul(c, 0.50), n.mul(c, 1.05), dry)
     h = n.img(f["disp"], v, True) if "disp" in f else n.noise(60, p)
     nn = n.bump(n.math("ADD", h, n.math("MULTIPLY", n.noise(150, p, 4, 0.7), 0.35)), 0.010, 1.0)
-    c, r, nn, sp = n.rain(c, n.ramp(dry, 0, 1, 0.55, 0.95), nn, porous=1.0, spec=0.35)
+    c, r, nn, sp = n.rain(c, n.ramp(dry, 0, 1, 0.80, 0.98), nn, porous=1.0, spec=0.18)
     n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
@@ -673,7 +673,7 @@ def tufts(name, n=5, blades_=(60, 90), h=(0.22, 0.42), width=0.0042, foot=0.035,
     return coll
 
 
-plain("heather", (0.36, 0.075, 0.20), 0.75, noise=0.25, scale=160, tintk=0.35)
+plain("heather", (0.30, 0.085, 0.18), 0.75, noise=0.25, scale=160, tintk=0.35)
 plain("heath_green", (0.060, 0.085, 0.022), 0.75, noise=0.15, scale=120, tintk=0.3)
 
 
@@ -763,15 +763,15 @@ def _still(P, R, idx, shade, size):
     return dict(P=np.asarray(P, float).reshape(-1, 3), R=np.asarray(R, float).reshape(-1, 3, 3), node=np.zeros(n, int), idx=np.asarray(idx, int), shade=np.asarray(shade, float), size=np.asarray(size, float))
 
 
-def ivy_on_planter(r, h, H, lib, n=16):
+def ivy_on_planter(r, h, H, lib, n=16, sides=(1, 2, 0)):
     """Runners that start in the soil near the edge, lie over the rim and hang down outside; leaves in two rows look away from what is behind."""
     P, R, idx, sh, sz, stems = [], [], [], [], [], []
     k = 0
-    side0 = r.permutation(4)[:3]                              # three sides, one stays bare
+    root = {q: r.uniform(-0.75, 0.75, 2) * h for q in range(4)}                       # two plants on each of three sides, one stays bare
     while k < n:
-        q = int(side0[min(2, int(r.exponential(0.9)))])
+        q = int(sides[int(r.choice(3, p=(0.48, 0.32, 0.20)))])
         a = q * math.pi / 2
-        t0 = float(np.clip(r.normal(0.12 * (q - 1), 0.20), -h + 0.06, h - 0.06))
+        t0 = float(np.clip(root[q][int(r.integers(0, 2))] + r.normal(0, 0.10), -h + 0.05, h - 0.05))
         out = np.array([math.cos(a), math.sin(a), 0.0])
         along = np.array([-math.sin(a), math.cos(a), 0.0])
         down = float(np.clip(r.gamma(2.6, 0.075), 0.05, 0.42))
@@ -929,7 +929,7 @@ def planters(coll):
                 A_ = r.uniform(0, 6.28, len(B_))
                 Fg = _still([(x + e[1], y + e[2], z + sz(e[1], e[2]) - 0.008) for e in B_], np.stack([bl.rz(a) for a in A_]), r.integers(0, lb["shapes"], len(B_)) * lb["poses"], r.normal(0, 0.2, len(B_)), [e[3] for e in B_])
                 wind.store(scatter(f"plant{i}_{k}", lb, Fg, coll), wind.small(Fg, 0.0, 170 + i))
-        Fi, stems = ivy_on_planter(r, h, H, ivy, 26 + 5 * (i % 3))
+        Fi, stems = ivy_on_planter(r, h, H, ivy, 34 + 5 * (i % 3), ((1, 2, 0), (3, 2, 1), (1, 2, 3), (2, 1, 0), (2, 1, 3))[i])
         Fi["P"] += np.array([x, y, z])
         wind.store(scatter(f"plant{i}_ivy", ivy, Fi, coll), wind.small(Fi, 0.6, 180 + i))
         b = MB(320 + i)

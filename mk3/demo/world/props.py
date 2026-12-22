@@ -149,7 +149,7 @@ def scarf(b, c, mat, seed=5):
         fold = (0.010 + 0.007 * o) * np.sin(math.pi * k * j + f[0 if g > 0 else 1] + 0.9 * o) + 0.004 * np.sin(math.pi * 5.3 * j + f[2] + 4 * d)
         fold = fold * min(1.0, d / 0.05) + (0.0025 * np.sin(math.pi * 6 * j + f[3])) * (1 - min(1.0, d / 0.05))
         y0 = g * (R * abs(math.sin(a)) + 0.020 * o + 0.030 * o ** 2) + 0.010 * math.sin(7 * d + f[4]) * o
-        z = R * math.cos(a) - 0.0002 - d
+        z = R * math.cos(a) - 0.0010 - d
         x = 0.033 - 0.002 * o + w * j * math.sin(th) - fold * math.cos(th) * 0.9
         y = y0 + g * fold * math.sin(th) + w * j * math.cos(th) * g
         if abs(t) < R * 2.2:
@@ -476,8 +476,8 @@ def _post(film):
             hit = h if hit is None else n.math("MAXIMUM", hit, h)
             dent = e if dent is None else n.math("MAXIMUM", dent, e)
         fine = n.noise(1.0, at(n.math("MULTIPLY", u, 60.0), n.math("MULTIPLY", z, 420.0), 9.0), 3, 0.6)
-        core = n.math("MULTIPLY", hit, n.ramp(fine, 0.50, 0.58))
-        c = n.mix(c, n.hsv((0.25, 0.245, 0.235, 1.0), v=n.ramp(fine, 0.3, 0.7, 0.75, 1.1)), n.math("MULTIPLY", hit, 0.85))
+        core = n.math("MULTIPLY", hit, n.ramp(n.math("ADD", fine, n.math("MULTIPLY", dent, 0.10)), 0.48, 0.58))
+        c = n.mix(c, n.hsv((0.165, 0.160, 0.150, 1.0), v=n.ramp(fine, 0.3, 0.7, 0.70, 1.25)), n.math("MULTIPLY", hit, 0.85))
         c = n.mix(c, n.mix((0.085, 0.036, 0.017), (0.150, 0.064, 0.027), n.noise(190, p, 4)), n.math("MULTIPLY", core, 0.92))
         # single chips with a rusty rim, more of them low down
         q = n.noise(36, p, 9, 0.72)
@@ -491,11 +491,15 @@ def _post(film):
             run = n.ramp(n.math("ADD", t, n.math("MULTIPLY", low, 0.13)), 0.655, 0.740)
             c = n.mix(c, tone, n.math("MULTIPLY", n.math("MULTIPLY", run, low), n.math("MULTIPLY", n.math("ADD", wear, 0.25), k), clamp=True))
         # dust everywhere it is not touched, splash and dogs at the foot, hands at the cap
-        dust = n.ramp(n.noise(6, p, 7, 0.7), 0.35, 0.75, 0.05, 0.24)
-        c = n.mix(c, (0.215, 0.185, 0.145), dust)
-        foot = n.ramp(n.math("ADD", z, n.ramp(n.noise(7.0, p, 8, 0.7), 0.3, 0.7, -0.10, 0.10)), 0.24, 0.0, 0.0, 0.72)
+        dust = n.ramp(n.noise(6, p, 7, 0.7), 0.35, 0.75, 0.02, 0.15)
+        c = n.mix(c, (0.200, 0.178, 0.148), dust)
+        foot = n.ramp(n.math("ADD", z, n.ramp(n.noise(7.0, p, 8, 0.7), 0.3, 0.7, -0.09, 0.09)), 0.15, -0.02, 0.0, 0.62)
         spots = n.math("MULTIPLY", n.ramp(n.noise(150, p, 2), 0.600, 0.650), n.ramp(z, 0.42, 0.0, 0.0, 0.9))
         c = n.mix(c, (0.205, 0.170, 0.125), n.math("MAXIMUM", n.math("MULTIPLY", foot, 0.75), n.math("MULTIPLY", spots, 0.6)))
+        if film:                                              # grey film, streaks, a scratched edge
+            g = n.math("ADD", n.math("MULTIPLY", n.ramp(t, 0.42, 0.66), 0.40), n.ramp(n.noise(22, p, 8, 0.72), 0.42, 0.72, 0.06, 0.42), clamp=True)
+            c = n.mix(c, (0.185, 0.160, 0.125), g)
+            c = n.mix(c, (0.040, 0.040, 0.040), n.math("MULTIPLY", n.ramp(n.noise(48, p, 8, 0.74), 0.60, 0.63), n.math("MULTIPLY", wear, 0.9)))
         hand = n.math("MULTIPLY", n.ramp(z, 0.875, 0.91), n.ramp(n.noise(12, p, 4), 0.35, 0.6))
         c = n.mix(c, n.hsv(c, s=0.8, v=0.6), hand)
         r = n.math("ADD", n.math("ADD", r, n.math("MULTIPLY", dust, 0.6)), n.math("SUBTRACT", n.math("MULTIPLY", hit, 0.15), n.math("MULTIPLY", hand, 0.15)), clamp=True)
@@ -1187,6 +1191,8 @@ def drop(b, me, gap=0.0003):
     A, B = (BVHTree.FromPolygons(x.tolist(), y.tolist(), all_triangles=True) for x, y in ((v, t), (w, f)))
     d = [A.ray_cast(mathutils.Vector(p), mathutils.Vector((0, 0, -1)), 0.05)[3] for p in w.tolist()] + [B.ray_cast(mathutils.Vector(p), mathutils.Vector((0, 0, 1)), 0.05)[3] for p in v.tolist()]
     dz = min(x for x in d if x is not None) - gap
+    while A.overlap(BVHTree.FromPolygons((w - (0, 0, dz)).tolist(), f.tolist(), all_triangles=True)):    # an edge on an edge
+        dz -= 0.0002
     b.V = [np.asarray(x) - (0, 0, dz) for x in b.V]
     bpy.data.meshes.remove(q)
     return dz

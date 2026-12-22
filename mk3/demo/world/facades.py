@@ -4,7 +4,7 @@ fronts of old houses; a front is a plane, so it can be turned back into its true
 the direction in which that point of the wall was seen. The panes and frames lie deeper than the wall and are looked up in their own plane, what the
 reveal hid from the camera is taken from the other half of the window.
 
-    python3 facades.py          writes derived/fac_*.jpg (walls), derived/win_*.jpg + win_*_m.png (windows; mask: frame or glass) and derived/facades.json
+    python3 facades.py          writes fronts/fac_*.jpg (walls), fronts/win_*.jpg + win_*_m.png (windows; mask: frame or glass) and fronts/facades.json
 
 town.py makes geometry of it: walls with openings, windows at their depth, sills. Colours are reflectances (the light of the photograph is divided out).
 """
@@ -17,7 +17,8 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 A = os.path.join(HERE, "assets")
-OUT = os.path.join(A, "derived")
+OUT = os.path.join(HERE, "fronts")                          # small and in the repository; the panoramas are not
+RAW = os.path.join(A, "derived", "raw")
 W, H, R0, R1 = 16384, 8192, 1200, 5200                      # size of the panoramas, rows that are kept (63.6 to -24.3 deg)
 LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 
@@ -57,17 +58,23 @@ for(int k=0;k<4;k++){int x=0;while(x<w){int n=getc(f);if(n==EOF)return 4;if(n>12
 if(y>=r0){for(int x=0;x<w;x++)for(int k=0;k<4;k++)q[x*4+k]=p[k*w+x];fwrite(q,4,w,o);}}fclose(o);return 0;}
 """
 _cache = {}
+SHA256 = dict(zawiszy_czarnego_16k="5c785ca01a3c8a4198e48a850243412912483fc0fc99accba71867b59511f80d", cobblestone_parish_road_16k="8a2b5ad85abe72dd23bd483f04342357ca86a47fdd877b54f148be28b4e76bd1",
+              braustuble_alley_16k="76c6818b5f5743ef97d75b9cd9d6195fa6672fd09fc7f6bc8a2834885291dceb")
 
 
 def pano(k):
     """Rows R0 .. R1 of a panorama as RGBE bytes (unpacked once into derived/raw)."""
     name = SCAN[k]["f"][1][:-4]
     if name not in _cache:
-        p = os.path.join(OUT, "raw", name + ".rgbe")
+        p = os.path.join(RAW, name + ".rgbe")
         if not os.path.exists(p):
+            import hashlib
             import subprocess
+            with open(os.path.join(A, *SCAN[k]["f"]), "rb") as f:
+                if hashlib.file_digest(f, "sha256").hexdigest() != SHA256[name]:
+                    raise ValueError(name + ": not the picture the measures were taken from")
             os.makedirs(os.path.dirname(p), exist_ok=True)
-            c = os.path.join(OUT, "raw", "rle")
+            c = os.path.join(RAW, "rle")
             open(c + ".c", "w").write(_RLE)
             subprocess.run(["cc", "-O2", "-o", c, c + ".c"], check=True)
             subprocess.run([c, os.path.join(A, *SCAN[k]["f"]), p + ".part", str(R0), str(R1)], check=True)
@@ -208,7 +215,7 @@ def place(k, parts):
 
 
 ZL, ZR = (-14.05, -1.45), (0.38, 12.93)                      # the two bays of the grey school, four windows each
-TONES = dict(cream=(0.60, 0.49, 0.32), ochre=(0.55, 0.36, 0.16), rose=(0.52, 0.33, 0.25), sage=(0.38, 0.40, 0.28), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
+TONES = dict(cream=(0.60, 0.49, 0.32), ochre=(0.50, 0.37, 0.20), rose=(0.52, 0.33, 0.25), sage=(0.38, 0.40, 0.28), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
 
 
 def school(w, tone, bay, turned=False, cols=(0, 4), rows=2, stone=(1.0, 1.0, 1.0), base=0.95):

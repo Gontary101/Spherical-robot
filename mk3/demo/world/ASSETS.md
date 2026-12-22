@@ -8,10 +8,13 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 
 | asset | page | licence |
 |---|---|---|
+| braustuble_alley_16k | <https://polyhaven.com/a/braustuble_alley> | CC0 1.0 |
+| cobblestone_parish_road_16k | <https://polyhaven.com/a/cobblestone_parish_road> | CC0 1.0 |
 | driving_school_8k | <https://polyhaven.com/a/driving_school> | CC0 1.0 |
 | rotes_rathaus_8k | <https://polyhaven.com/a/rotes_rathaus> | CC0 1.0 |
 | san_giuseppe_bridge_2k | <https://polyhaven.com/a/san_giuseppe_bridge> | CC0 1.0 |
 | ulmer_muenster_8k | <https://polyhaven.com/a/ulmer_muenster> | CC0 1.0 |
+| zawiszy_czarnego_16k | <https://polyhaven.com/a/zawiszy_czarnego> | CC0 1.0 |
 
 ## Surfaces (Poly Haven)
 
@@ -91,6 +94,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | plastic_crate_02_1k | <https://polyhaven.com/a/plastic_crate_02> | CC0 1.0 |
 | potted_plant_01_1k | <https://polyhaven.com/a/potted_plant_01> | CC0 1.0 |
 | potted_plant_02_1k | <https://polyhaven.com/a/potted_plant_02> | CC0 1.0 |
+| shrub_04_1k | <https://polyhaven.com/a/shrub_04> | CC0 1.0 |
 | standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
 | steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
 | street_lamp_01_1k | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |

@@ -69,7 +69,7 @@ def geometry(q, fine):
     """All fixed and loose solids: (geoms, names of those that are ground)."""
     own = [dict(g, solid=True) for g in q["solids"]]
     names = {g["name"] for g in own} | set(q["replaces"])
-    G = [g for g in campus.geoms() if g["name"] not in names and g["solid"]]
+    G = [g for g in campus.geoms() if g["name"] not in names and g["solid"] and not g["name"].startswith("tubplant3_")]        # (it stands in the back door)
     if not fine:                                            # the beds under the stones come up to their nominal height
         G = [dict(g) for g in G if not STONES.match(g["name"])]
         for g in G:

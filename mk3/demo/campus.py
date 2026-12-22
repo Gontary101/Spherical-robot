@@ -113,6 +113,10 @@ def geoms(loose=False):
             w = _turn(bq, c)
             k_ = dict(dyn=True, body=n, obj=n, mass=L.MASS.get(kind, 25.0) * w_ / W, kind=kind, body_pos=list(at), body_quat=list(bq)) if mv else {}
             add(f"{n}_{i}", {"box": "box", "cyl": "cylinder", "ball": "sphere"}[ty], size, [a + b for a, b in zip(at, w)], MAT.get(kind, "steel_dark"), quat=_mul(bq, q or [1.0, 0.0, 0.0, 0.0]), **k_)
+        m, B = L.WORN.get(n, (0.0, ()))
+        for i, (c, size, a) in enumerate(B, len(S)):           # what hangs over it
+            k_ = dict(dyn=True, body=n, obj=n, mass=m / len(B), kind=kind, body_pos=list(at), body_quat=list(bq)) if mv else {}
+            add(f"{n}_{i}", "box", list(size), [p + q for p, q in zip(at, _turn(bq, c))], "white", quat=_mul(bq, [math.cos(a / 2), 0.0, math.sin(a / 2), 0.0]), **k_)
 
     # ---- street
     box("street", -20.0, L.GUT_X, -48.0, 48.0, -0.5, 0.0, "asphalt")

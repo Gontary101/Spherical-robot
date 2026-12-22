@@ -665,7 +665,7 @@ def desk_more(coll, zt, T):
     v = tree_of([o])
     mid = np.array([24.92, -0.8647, 2.462])
     neck = lambda a: min(v.ray_cast(mathutils.Vector(mid - (0, 0, q)), mathutils.Vector((math.cos(a), math.sin(a), 0)), 0.2)[3] or 0.03 for q in np.linspace(0, 0.075, 9))         # noqa: E731
-    deep = (v.ray_cast(mathutils.Vector(mid), mathutils.Vector((0, 0, -1.0)), 1.0)[3] or 0.08) - 0.0021
+    deep = (v.ray_cast(mathutils.Vector(mid), mathutils.Vector((0, 0, -1.0)), 1.0)[3] or 0.08) - 0.0008
     for i in range(9):
         a, t = 0.7 * i + float(r.uniform(-0.3, 0.3)), float(r.uniform(0.16, 0.42))
         d = np.array([math.cos(a) * t, math.sin(a) * t, 1.0])

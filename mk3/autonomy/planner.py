@@ -239,8 +239,9 @@ class Atlas:
         step = prior.get("step")
         self.step = np.zeros(self.shape, np.float32) if step is None else step
         self.max_step = max_step
+        self.known = ndi.binary_dilation(prior["occ"], iterations=2)          # seen again a cell or two beside where the map has it: nothing new
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
-        self.goal, self.G, self.dirty, self.t = None, None, True, -1e9
+        self.goal, self.G, self.dirty, self.t, self.t_forgot = None, None, True, -1e9, -1e9
 
     @staticmethod
     def large(prior):
@@ -256,7 +257,7 @@ class Atlas:
         i, j, k = self.cells(x, y)
         k &= seen
         i, j, new = i[k], j[k], closed[k]
-        was, new = self.shut[i, j], new & ~self.p["occ"][i, j]
+        was, new = self.shut[i, j], new & ~self.known[i, j]
         self.shut[i, j] = new
         self.dirty |= bool((was & ~new).any() or (new & ~was & self.open[i, j]).any())       # beside a wall it changes nothing
 
@@ -280,6 +281,11 @@ class Atlas:
             self.G = dijkstra(A, directed=False, indices=i * ok.shape[1] + j).reshape(ok.shape).astype(np.float32)
             self.goal, self.dirty, self.t, self.open = goal, False, t, ok
         return self.G
+
+    def forget(self, t):
+        """Shut in: what was found closed may have moved on. All of it is open again until it is seen."""
+        if self.shut.any() and t - self.t_forgot > 15.0:
+            self.shut[:], self.dirty, self.t_forgot = False, True, t
 
     def at(self, x, y):
         """Seconds to the goal at points: the best cell within one of them."""
@@ -422,7 +428,7 @@ class GlobalPlanner:
     # ---------------------------------------------------------------- far: (x, y)
     def far(self, xy, pose2map, t, extra=()):
         """Time to the goal over everything known, by Dijkstra on 10 cm cells."""
-        T, g = self.T, self.goal
+        T, g, self.here = self.T, self.goal, np.asarray(xy, float)
         kn = np.argwhere(T.known[::8, ::8])
         o = T.m.org
         lo, hi = np.minimum(xy, g) - 2.0, np.maximum(xy, g) + 2.0
@@ -490,6 +496,8 @@ class GlobalPlanner:
         self.atlas.max_step = self.max_step
         self.atlas.learn(mx, my, L["known"], L["tall0"])
         self.atlas.field(to(*g), t)
+        if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
+            self.atlas.forget(t)
         n, rim = ok.size, np.ones(ok.shape, bool)
         rim[1:-1, 1:-1] = False
         i, j = np.nonzero(rim & ok)

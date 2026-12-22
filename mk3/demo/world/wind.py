@@ -493,8 +493,45 @@ def build(coll):
         o["fly_q"] = d["Q"][:k, i].tobytes()
         coll.objects.link(o)
         pose_fly(o, 0.0, None)
+    clear_sprays(coll)
     valances(coll)
     # plants stay at rest in the saved scene: the stems are collision shapes, and pose() takes the wood it finds first for the calm state
+
+
+def clear_sprays(coll, d=0.05):
+    """Shoots of the trees that stand inside or closer than d to something built are taken away (size nought). Returns their number."""
+    import mathutils
+    things = []
+    for o in coll.all_objects:
+        if o.type == "MESH" and len(o.data.polygons) and "rig" not in o and not o.name.startswith(("tree", "park_tree", "plant", "ivy", "fly_", "far", "lawn")):
+            B = np.array([o.matrix_world @ mathutils.Vector(q) for q in o.bound_box])
+            things.append((o, B.min(0) - d, B.max(0) + d))
+    n = 0
+    for t in coll.all_objects:
+        if "rig" not in t or not t.name.startswith(("tree", "park_tree")):
+            continue
+        P = _rig(t)["SP"].astype(float)
+        bad = np.zeros(len(P), bool)
+        for o, lo, hi in things:
+            k = np.flatnonzero((P > lo).all(1) & (P < hi).all(1) & ~bad)
+            if len(k) == 0:
+                continue
+            Mi, M = o.matrix_world.inverted(), o.matrix_world
+            for i in k:
+                ok, c, nn, _ = o.closest_point_on_mesh(Mi @ mathutils.Vector(P[i]))
+                if ok:
+                    e = mathutils.Vector(P[i]) - M @ c
+                    bad[i] = e.length < d or (e.length < 0.6 and e.dot(M.to_3x3() @ nn) < 0)
+        if bad.any():
+            a = t.data.attributes["size"].data
+            s = np.empty(len(P), np.float32)
+            a.foreach_get("value", s)
+            s[bad] = 1e-4
+            a.foreach_set("value", s)
+            print("  wind: %s has %d of %d shoots in walls or lamps, taken away" % (t.name, bad.sum(), len(P)))
+            n += int(bad.sum())
+    print("  wind: %d shoots stood in something" % n)
+    return n
 
 
 def _cut(P, Q):

@@ -5,6 +5,8 @@ from the building scripts themselves, so list and scene cannot disagree.
     python3 assets.py          download what is missing, then: python3 prep.py; <bpy python> units.py; python3 shapes.py; python3 ../campus.py;
                                <bpy python> build_scene.py; <bpy python> export_visible.py; python3 check_overlap.py
     python3 assets.py --list   only rewrite ASSETS.md
+    python3 assets.py --fronts also fetch the three panoramas of 16k (1.2 GB) from which facades.py measures the house fronts; its result is in
+                               the repository (fronts/), so this is needed only to make it again
 """
 import glob
 import json
@@ -24,7 +26,7 @@ def needed():
     acg = set(re.findall(r'"acg/(\w+?_[124]K)"', src)) | {f"{n}_2K" for n in re.findall(r'"((?:LeafSet|Foliage)\d+)"', src)} | {f"{n}_2K" for n in re.findall(r"/(PavingStones\d+)_2K/", src)}
     ph = set(re.findall(r'"ph/(\w+?_[124]k)"', src))
     model = {f"{n}_{r or '1k'}" for n, r in re.findall(r'gltf\("(\w+)"(?:, "(\dk)")?\)', src)} | {f"{n}_1k" for n in re.findall(r'add\("(\w+)", (?:None|\()', src)}
-    hdri = set(re.findall(r'"hdri", "(\w+?_[1248]k)\.hdr"', src)) | set(re.findall(r'=\("(\w+?_8k)", ', src))
+    hdri = set(re.findall(r'"hdri", "(\w+?_(?:16|[1248])k)\.hdr"', src)) | set(re.findall(r'=\("(\w+?_8k)", ', src))
     return sorted(acg), sorted(ph), sorted(model), sorted(hdri)
 
 
@@ -93,6 +95,8 @@ def write():
 if __name__ == "__main__":
     if "--list" not in sys.argv:
         acg, ph, model, hdri = needed()
+        if "--fronts" not in sys.argv:
+            hdri = [n for n in hdri if not n.endswith("_16k")]
         with ThreadPoolExecutor(6) as ex:
             for f, names in ((get_acg, acg), (get_ph, ph), (get_model, model), (get_hdri, hdri)):
                 list(ex.map(f, names))

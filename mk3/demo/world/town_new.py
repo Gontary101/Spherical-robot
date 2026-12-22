@@ -10,6 +10,7 @@ import layout as L
 import units  # noqa: F401  (its materials)
 from bl import MATS, MB, Nodes, pbr, plain, unit
 
+
 UP = np.array([0, 0, 1.0])
 TONES = dict(ochre=(0.95, 0.70, 0.40), cream=(1.0, 0.90, 0.72), salmon=(0.96, 0.66, 0.50), white=(1.0, 0.97, 0.90), sage=(0.74, 0.80, 0.66), grey=(0.80, 0.80, 0.78), rose=(0.93, 0.75, 0.66), sand=(0.97, 0.82, 0.60))
 
@@ -353,12 +354,12 @@ _J = {}
 def facts():
     if not _J:
         import json
-        _J.update(json.load(open(os.path.join(bl.ASSETS, "derived", "facades.json"))))
+        _J.update(json.load(open(os.path.join(bl.HERE, "fronts", "facades.json"))))
     return _J
 
 
 def derived(name):
-    return os.path.join(bl.ASSETS, "derived", name)
+    return os.path.join(bl.HERE, "fronts", name)
 
 
 def _streaks(n):
@@ -394,12 +395,19 @@ def photo_wall(name, z0, foot, bump=0.012, leak=0.55):
 
 
 def _render(tone, z0):
-    """Side walls: the same old render without openings, in the colour of the house."""
+    """Side walls and gables: old render in the colour of the house, weathered; near the ground and in some patches it has come loose and been mended."""
     def build(m):
         n = Nodes(m)
-        c = n.img(derived("fac_plaster.jpg"), n.uv((7.8, 4.0), 0.0, (0.13, 0.31)), ext="MIRROR")
-        old = n.ramp(n.noise(0.45, detail=5), 0.3, 0.7, 0.86, 1.10)
-        _scanned(n, n.mul(n.mix(c, tuple(2 * v for v in tone), 1.0, "MULTIPLY"), old), z0, 0.012, 0.6)
+        p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+        a, q = bl.tex_files("ph/red_plaster_weathered_2k"), bl.tex_files("ph/rough_plaster_broken_2k")
+        v, w = n.uv(5.3, 0.0, (0.17, 0.31)), n.uv(4.4, 0.0, (0.43, 0.08))
+        ca = n.mul(n.hsv(n.img(a["color"], v), s=0.22, v=1.0), 1 / 0.268)
+        cq = n.mul(n.hsv(n.img(q["color"], w), s=0.45, v=1.0), 1 / 0.282)
+        g = n.math("ADD", n.noise(0.33, detail=6, rough=0.66), n.ramp(p.outputs[2], z0 + 2.6, z0 + 0.2, 0.0, 0.16))
+        k = n.ramp(g, 0.53, 0.60)
+        c = n.mix(n.mix(ca, cq, k), tuple(tone), 1.0, "MULTIPLY")
+        c = n.mul(c, n.ramp(n.noise(0.45, detail=5), 0.3, 0.7, 0.88, 1.10))
+        _scanned(n, c, z0, 0.010, 0.6)
     return build
 
 
@@ -968,6 +976,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
             S.box(0.002, depth - 0.002, zg - 0.05, zg + 0.30, 0.001, 0.045, "plinth", r=0.012)
             for q in sw:
                 photo_window(S, q, ps)
+            mended(S, depth, zg, H, [q[1:5] for q in sw], r)
     F.b.quad([F.P(w, zg - 0.2, -depth), F.P(0, zg - 0.2, -depth), F.P(0, H, -depth), F.P(w, H, -depth)], ps)
     pipe(F, w - 0.16 if scan != "green" else 0.10, zg, H)
     chimney(F, w * float(r.uniform(0.2, 0.8)), -depth / 2 + float(r.uniform(-1.5, -0.6)), H + 1.5, zr + float(r.uniform(0.7, 1.2)))
@@ -978,11 +987,55 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     if scan == "green":                                       # board shutters, from their photograph
         for p, q in ((1.225, 1.80), (3.04, 3.625)):
             relief(F, (p - 1.02) * k, (q - 1.02) * k, zg + (-0.22 + 1.08) * k, zg + (1.27 + 1.08) * k, 0.045, m)
-        F.box((1.03 - 1.02) * k, (6.52 - 1.02) * k, zg + 6.10 * 0.0 + (3.235 + 1.08) * k, zg + (3.28 + 1.08) * k, 0.001, 0.05, "frame_brown", r=0.004) if False else None
     y = zg + 0.95 + (3.35 + 0.87) * k if not shop else zg + f["gf"] + 0.18
     cable(F, [(0.02, y), (w - 0.30, y + 0.03), (w - 0.30, H - 0.45)] if r.random() < 0.5 else [(0.02, y), (w - 0.02, y + float(r.uniform(-0.04, 0.04)))], r)
     lean(b, F, r)
     return F, H
+
+
+def mended(S, w, z0, z1, holes, r):
+    """What a side wall collects in a hundred years: patches of newer render, a ventilation grille, a clamp of the tie rods, screws of a sign that has gone."""
+    def free(a, c, z, y):
+        return a > 0.15 and c < w - 0.15 and z > z0 + 0.4 and y < z1 - 0.3 and all(c < h[0] - 0.12 or a > h[1] + 0.12 or y < h[2] - 0.35 or z > h[3] + 0.12 for h in holes)
+
+    def spot(dx, dz, lo=0.5, hi=None):
+        for _ in range(30):
+            a, z = float(r.uniform(0.2, w - dx - 0.2)), float(r.uniform(z0 + lo, (hi or z1) - dz - 0.3))
+            if free(a, a + dx, z, z + dz):
+                holes.append((a, a + dx, z, z + dz))
+                return a, z
+    for _ in range(int(r.integers(2, 5))):
+        dx, dz = float(r.uniform(0.35, 1.5)), float(r.uniform(0.25, 0.9))
+        q = spot(dx, dz)
+        if q:
+            m = 26
+            t = np.linspace(0, 2 * math.pi, m, endpoint=False)
+            e = float(r.uniform(3.0, 9.0))                    # between an oval and a rectangle, hand-made edge
+            rad = (np.abs(np.cos(t)) ** e + np.abs(np.sin(t)) ** e) ** (-1 / e) * (1 + 0.05 * np.convolve(np.tile(r.normal(0, 1, m), 3), (0.3, 0.4, 0.3), "same")[m:2 * m])
+            A, Z = q[0] + dx / 2 * (1 + rad * np.cos(t)), q[1] + dz / 2 * (1 + rad * np.sin(t))
+            V = np.array([S.P(q[0] + dx / 2, q[1] + dz / 2, 0.0022)] + [S.P(a, z, 0.0022) for a, z in zip(q[0] + dx / 2 + (A - q[0] - dx / 2) * 0.97, q[1] + dz / 2 + (Z - q[1] - dz / 2) * 0.97)] + [S.P(a, z, -0.001) for a, z in zip(A, Z)])
+            i = np.arange(m)
+            j = (i + 1) % m
+            uv = np.concatenate([[(dx / 2, dz / 2)], np.stack([A - q[0], Z - q[1]], 1), np.stack([A - q[0], Z - q[1]], 1)])
+            nn = np.tile(S.n, (len(V), 1))
+            S.b.raw(V, [np.stack([np.zeros(m, int), 1 + i, 1 + j], 1), np.stack([1 + i, 1 + m + i, 1 + m + j, 1 + j], 1)], "pl_fix", uv, nn, float(r.uniform(-1, 1)))
+    q = spot(0.24, 0.16, 2.0, z0 + 3.6)
+    if q:                                                     # grille
+        S.box(q[0], q[0] + 0.24, q[1], q[1] + 0.16, 0.001, 0.012, "zinc", r=0.003)
+        for i in range(6):
+            S.box(q[0] + 0.018, q[0] + 0.222, q[1] + 0.018 + i * 0.022, q[1] + 0.029 + i * 0.022, 0.0121, 0.016, "cast_iron", r=0.0006)
+    q = spot(0.7, 0.5, 2.4, z0 + 4.2)
+    if q:                                                     # four plugs and the paler field of a sign that has gone
+        for da, dz in ((0.02, 0.02), (0.68, 0.02), (0.02, 0.48), (0.68, 0.48)):
+            S.b.rev([(0.007, 0.001), (0.007, 0.006), (0.0001, 0.009)], "cast_iron", 8, c=S.P(q[0] + da, q[1] + dz, 0.0), R=np.stack([S.u, UP, S.n], 1))
+    for z in (z0 + 3.9, z0 + 6.9):                             # anchors of the tie rods
+        for a in (0.55, w - 0.55):
+            if z < z1 - 0.6 and free(a - 0.1, a + 0.1, z - 0.3, z + 0.3):
+                S.b.tube([S.P(a - 0.09, z - 0.26, 0.012), S.P(a + 0.09, z + 0.26, 0.012)], 0.012, "cast_iron", 6)
+                S.b.tube([S.P(a + 0.09, z - 0.26, 0.022), S.P(a - 0.09, z + 0.26, 0.022)], 0.012, "cast_iron", 6)
+
+
+pbr("pl_fix", "ph/plastered_wall_03_2k", 1.6, val=0.95, sat=0.6, macro=0.12, tintk=0.16, nstr=1.0, tone=(0.92, 0.90, 0.86), rain=dict(porous=1.0))
 
 
 def photo_row(name, coll, o, n, items, zg, first=0, gap=0.02):
@@ -1107,7 +1160,6 @@ def main_front(coll):
     relief(F, 0.0, W, zb + 0.25, zb + 0.565, 0.16, m)
     F.b.quad([F.P(0, zb + 0.572, 0.175), F.P(W, zb + 0.572, 0.175), F.P(W, zb + 0.63, 0.0), F.P(0, zb + 0.63, 0.0)], "zinc")           # flashing
     F.b.quad([F.P(0, zb + 0.55, 0.175), F.P(W, zb + 0.55, 0.175), F.P(W, zb + 0.572, 0.175), F.P(0, zb + 0.572, 0.175)], "zinc")
-    F.box(0, W, z - 0.05, z + 0.22, 0.001, 0.05, "slate", r=0.01) if False else None
     roof(F, 0, W, H, 10.0, "roof_dark", 42, 0.62, r=np.random.default_rng(511), dormers=0)
     for i in range(int(W / 0.62)):                           # ends of the rafters
         a = 0.31 + i * 0.62
@@ -1181,6 +1233,196 @@ def cafe_front(coll):
     b = MB(524)
     b.abox(13.56, 13.80, L.Y_S - 11.36, L.Y_S - 11.03, L.Z1 + 0.0006, 3.2, "wall_old", r=0.01)
     b.obj("house_yard_wall", coll)
+
+
+# ------------------------------------------------------------------ the old walls of the terrace, stone by stone
+# Faces of single stones in the scans (left, right, top, bottom as shares of the picture, joints left out), and the size of a scan in metres
+STONES = {"wall_old_a": (1.75, ((0.905, 1.255, 0.072, 0.302), (0.265, 0.572, 0.072, 0.302), (0.59, 0.878, 0.076, 0.302), (0.206, 0.495, 0.318, 0.565), (0.51, 0.835, 0.318, 0.565), (0.852, 1.195, 0.318, 0.565),
+                                 (0.297, 0.428, 0.585, 0.815), (0.44, 0.92, 0.585, 0.815), (0.935, 1.285, 0.585, 0.815), (0.138, 0.508, 0.838, 1.06), (0.528, 0.715, 0.838, 1.06), (0.735, 1.12, 0.838, 1.06))),
+          "wall_old_b": (1.9, ((0.147, 0.463, 0.010, 0.190), (0.482, 0.772, 0.010, 0.190), (0.79, 1.13, 0.010, 0.190), (0.047, 0.273, 0.210, 0.392), (0.292, 0.655, 0.210, 0.392), (0.678, 0.838, 0.210, 0.392),
+                               (0.022, 0.368, 0.410, 0.595), (0.388, 0.562, 0.410, 0.595), (0.582, 1.0, 0.410, 0.595), (-0.035, 0.302, 0.615, 0.798), (0.316, 0.742, 0.615, 0.798), (0.762, 0.942, 0.615, 0.798),
+                               (0.192, 0.508, 0.818, 0.992), (0.528, 0.632, 0.818, 0.992), (0.652, 1.0, 0.818, 0.992)))}
+
+
+def _old_stone(key, val, sat, tone):
+    def f(m):
+        """Weathered sandstone: black crust and runs below the joints of the coping, moss and splashes at the foot, every stone its own tone."""
+        n = Nodes(m)
+        q = bl.tex_files(key)
+        v = n.uv(1.0)
+        c = n.hsv(n.img(q["color"], v), s=sat, v=n.math("MULTIPLY_ADD", n.attr("tint"), 0.16 * val, val))
+        c = n.mix(c, tone, 1.0, "MULTIPLY")
+        p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+        run = n.math("ADD", p.outputs[0], p.outputs[1])
+        s = n.noise(1.0, n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", run, 4.3), 1: n.math("MULTIPLY", p.outputs[2], 0.5)}).outputs[0], 6, 0.65)
+        k = n.math("MULTIPLY", n.ramp(s, 0.50, 0.76, 0.0, 0.62), n.ramp(n.noise(0.7, detail=2), 0.40, 0.62))
+        c = n.mix(c, n.mix(c, (0.25, 0.235, 0.21), 1.0, "MULTIPLY"), k)
+        g = n.noise(2.4, detail=7, rough=0.68)
+        foot = n.ramp(n.math("ADD", p.outputs[2], n.ramp(g, 0.3, 0.7, -0.20, 0.20)), L.Z1 + 0.02, L.Z1 + 0.40, 0.85, 0.0)
+        c = n.mix(c, n.mix(n.mix(c, (0.30, 0.255, 0.20), 1.0, "MULTIPLY"), (0.045, 0.062, 0.018), n.ramp(g, 0.52, 0.64, 0.0, 0.7)), foot)
+        c, r, nn, sp = n.rain(c, 0.9, n.normal(q["normal"], v, 1.15), porous=0.85, foot=L.Z1, run=n.ramp(s, 0.60, 0.80, 0.0, 0.8), spec=0.25, bias=n.math("MULTIPLY", n.attr("tint"), 0.2))
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return f
+
+
+MATS["wall_old_a"] = _old_stone("ph/large_sandstone_blocks_01_2k", 0.95, 0.60, (1.0, 0.985, 0.95))
+MATS["wall_old_b"] = _old_stone("ph/medieval_blocks_03_2k", 1.45, 0.55, (1.0, 0.975, 0.92))
+pbr("wall_old_m", "acg/Concrete034_2K", 0.9, val=0.62, sat=0.8, macro=0.35, nstr=1.6, tone=(1.0, 0.95, 0.84), rain=dict(porous=1.0, cavity=0.8, foot=L.Z1))
+
+
+def _face(b, P, t, n, w, z0, z1, mat, r, deep, tint, top=None):
+    """One dressed face, w wide from P along t, up from z0 to z1 (top(s): a sloping upper edge), outward n: worn hand-made edges down to the mortar at depth deep."""
+    size, src = STONES[mat]
+    h = z1 - z0
+    fit = [q for q in src if (q[1] - q[0]) * size > 0.86 * w and (q[3] - q[2]) * size > 0.80 * h] or [max(src, key=lambda q: min((q[1] - q[0]) * size / w, (q[3] - q[2]) * size / h))]
+    q = fit[int(r.integers(0, len(fit)))]
+    s = min(1.0, (q[1] - q[0]) * size / w, (q[3] - q[2]) * size / h)
+    uw, vh = w * s / size, h * s / size
+    u0 = q[0] + r.uniform(0, max(q[1] - q[0] - uw, 0))
+    v0 = 1 - q[3] + r.uniform(0, max(q[3] - q[2] - vh, 0))
+    mir = r.random() < 0.5
+    rim = []
+    nw, nh = max(2, int(w / 0.045)), max(2, int(h / 0.045))
+    zt = top or (lambda a: z1)
+    for i in range(nw):
+        rim.append((w * i / nw, z0, 0, -1))
+    for i in range(nh):
+        rim.append((w, z0 + (zt(w) - z0) * i / nh, 1, 0))
+    for i in range(nw):
+        a = w * (1 - i / nw)
+        rim.append((a, zt(a), 0, 1))
+    for i in range(nh):
+        rim.append((0.0, zt(0) - (zt(0) - z0) * i / nh, -1, 0))
+    rim = np.array(rim, float)
+    m = len(rim)
+    e = 0.0055 + 0.0045 * np.abs(np.convolve(np.tile(r.normal(0, 1, m), 3), (0.25, 0.5, 0.25), "same")[m:2 * m]) + (r.random(m) < 0.05) * r.uniform(0.004, 0.016, m)      # chipped here and there
+    mid = np.array([w / 2, (z0 + zt(w / 2)) / 2])
+    corner = np.zeros(m, bool)
+    corner[[0, nw, nw + nh, 2 * nw + nh]] = True
+    d = rim[:, 2:4].copy()
+    d[corner] = np.sign(rim[corner, :2] - mid)
+    face = float(r.uniform(0.0, 0.0045))                       # this stone stands back a little and is not quite in plane
+    tx, tz = r.normal(0, 0.004, 2)
+    lay = lambda a, z: face + np.clip((a - w / 2) * tx + (z - mid[1]) * tz, -0.002, 0.004) + 0.0002      # noqa: E731
+    rings = []
+    for k, (inn, dd, nz) in enumerate(((2.4, 0.0, 1.0), (1.0, 0.0010, 0.92), (0.30, 0.0045, 0.55), (0.0, deep, 0.15))):
+        a = rim[:, 0] - d[:, 0] * e * inn
+        z = rim[:, 1] - d[:, 1] * e * inn
+        dep = lay(a, z) + dd if k < 3 else np.full(m, deep)
+        V = np.asarray(P)[None] + a[:, None] * t + z[:, None] * UP - dep[:, None] * n
+        dn = d / np.linalg.norm(d, axis=1, keepdims=True)
+        N = unit(nz * n[None] + math.sqrt(max(0.0, 1 - nz * nz)) * (dn[:, :1] * t + dn[:, 1:] * UP))
+        UV = np.stack([u0 + (uw - a * s / size if mir else a * s / size), v0 + (z - z0) * s / size], 1)
+        rings.append((V, N, UV))
+    c = np.asarray(P) + mid[0] * t + mid[1] * UP - lay(*mid) * n
+    V = np.vstack([c[None]] + [q[0] for q in rings])
+    N = np.vstack([n[None]] + [q[1] for q in rings])
+    UV = np.vstack([[(u0 + uw / 2, v0 + (mid[1] - z0) * s / size)]] + [q[2] for q in rings])
+    i = np.arange(m)
+    j = (i + 1) % m
+    F = [np.stack([np.zeros(m, int), 1 + i, 1 + j], 1)] + []
+    Q = np.vstack([np.stack([1 + k * m + i, 1 + (k + 1) * m + i, 1 + (k + 1) * m + j, 1 + k * m + j], 1) for k in range(3)])
+    b.raw(V, F + [Q], mat, UV, N, tint, uvoff=False)
+
+
+def ashlar(b, x0, x1, y0, y1, z0, z1, r, top=None, courses=None, sides=("w", "s", "e", "n")):
+    """Free-standing wall of dressed stones in courses of different height; the stones at the ends are one piece with the face round the corner.
+    top(x): sloping upper edge of a stair cheek (then only for walls along x)."""
+    C = [np.array(p, float) for p in ((x0, y1, 0), (x0, y0, 0), (x1, y0, 0), (x1, y1, 0))]                       # round the wall, outside on the left hand
+    side = dict(w=(C[0], C[1]), s=(C[1], C[2]), e=(C[2], C[3]), n=(C[3], C[0]))
+    if courses is None:
+        courses, z = [z0], z0
+        while z1 - z > 0.36:
+            z += float(r.choice((0.20, 0.235, 0.27, 0.31), p=(0.2, 0.3, 0.3, 0.2)))
+            if z1 - z < 0.17:
+                z = (courses[-1] + z1) / 2
+            courses.append(z)
+        courses.append(z1)
+    J = 0.0045                                                 # half a joint
+    thick = min(x1 - x0, y1 - y0)
+    for nm in sides:
+        A, B = side[nm]
+        t = unit(B - A)
+        n = np.array([t[1], -t[0], 0.0])
+        ln = float(np.linalg.norm(B - A))
+        for ci, (a, c) in enumerate(zip(courses[:-1], courses[1:])):
+            if ln <= thick + 0.01:
+                cut = [0.0, ln]
+            else:
+                first = lambda e: (0.44, 0.27)[(ci + e) % 2] + r.uniform(-0.04, 0.06)      # noqa: E731
+                lo, hi = first(0), ln - first(1)
+                if hi - lo < 0.18:
+                    cut = [0.0, ln] if ln < 0.6 else [0.0, ln * r.uniform(0.38, 0.62), ln]
+                else:
+                    k = max(1, int(round((hi - lo) / r.uniform(0.40, 0.56))))
+                    g = r.uniform(0.62, 1.38, k)
+                    cut = [0.0, *(lo + (hi - lo) * np.concatenate([[0], np.cumsum(g) / g.sum()])), ln]
+            for p, q in zip(cut[:-1], cut[1:]):
+                u, v = p + (J * r.uniform(0.7, 1.7) if p > 0 else 0.0), q - (J * r.uniform(0.7, 1.7) if q < ln else 0.0)
+                f = None
+                za, zb = a + J * r.uniform(0.7, 1.5), c - J * r.uniform(0.7, 1.5)
+                if top is not None:
+                    X = lambda s, u=u: float((A + t * (u + s))[0])                          # noqa: E731
+                    lim = [top(X(0)), top(X(v - u))]
+                    if min(lim) - za < 0.05:
+                        if max(lim) - za < 0.08:
+                            continue
+                    if min(lim) < zb:
+                        f = lambda s, zb=zb, za=za, X=X: max(za + 0.012, min(zb, top(X(s)) - 0.002))      # noqa: E731
+                m = "wall_old_a" if r.random() < 0.72 else "wall_old_b"
+                _face(b, A + t * u, t, n, v - u, za, zb, m, r, 0.017, float(r.normal(0, 0.55)), f)
+        # mortar: in some joints flush, in others washed out
+        nu, nv = max(2, int(ln / 0.035)), max(2, int((z1 - z0) / 0.035))
+        s = np.linspace(0.004, ln - 0.004, nu)
+        z = np.linspace(z0, z1, nv)
+        S, Z = np.meshgrid(s, z, indexing="ij")
+        dep = 0.0085 + 0.0032 * np.sin(S * 2.3 + 5 * Z + r.uniform(0, 6)) + 0.0028 * np.sin(S * 7.1 - Z * 9 + r.uniform(0, 6)) + r.uniform(-0.0012, 0.0012, S.shape)
+        if top is not None:
+            Z = np.minimum(Z, np.array([top(float((A + t * q)[0])) - 0.002 for q in s])[:, None])
+        b.sheet(A + S[..., None] * t + Z[..., None] * UP - dep[..., None] * n, "wall_old_m")
+
+
+def coping(b, x0, x1, y0, y1, z1, r):
+    """Coping stones of 60 mm, 0.7 to 1.3 m long, each a little askew under its level top."""
+    along = 1 if y1 - y0 > x1 - x0 else 0
+    a, c = (y0, y1) if along else (x0, x1)
+    k = max(1, int(round((c - a) / 1.05)))
+    g = r.uniform(0.75, 1.25, k)
+    cut = a + (c - a) * np.concatenate([[0], np.cumsum(g) / g.sum()])
+    for p, q in zip(cut[:-1], cut[1:]):
+        p, q = p + r.uniform(0.0015, 0.004), q - r.uniform(0.0015, 0.004)
+        i, j = r.uniform(0, 0.003, 2)
+        box = (x0 + i, x1 - j, p, q) if along else (p, q, y0 + i, y1 - j)
+        b.abox(*box, z1 - L.COPING + 0.0005, z1, "coping", r=float(r.uniform(0.005, 0.009)), tint=float(r.uniform(-1, 1)))
+
+
+def walls(coll):
+    """Terrace and ramp walls (layout.WALLS) and the cheeks of the stairs, stone by stone. Outer planes and heights are those of the layout."""
+    g = L.WALL_IN - 0.004
+    for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
+        r = np.random.default_rng(sum(map(ord, n)))
+        b = MB(sum(map(ord, n)))
+        ashlar(b, x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, L.Z1 - 0.12, z1 - L.COPING, r)
+        coping(b, x0, x1, y0, y1, z1, r)
+        b.obj(n, coll)
+    C = L.CHEEKS
+    for j, (y0, y1) in enumerate(C["y"]):
+        r = np.random.default_rng(630 + j)
+        b = MB(30 + j)
+        x0, xs, x1, z0, z1 = C["x0"], L.X_SQ, C["x1"], C["z0"], C["z1"]
+        k, h = (z1 - z0) / (xs - x0), L.COPING
+        a = math.atan(k)
+        zc = lambda x: z0 + (x - x0) * k                      # noqa: E731
+        ashlar(b, x0 + g, x1 - g, y0 + g, y1 - g, L.Z1 - 0.05, z1 - h, r, top=lambda x: min(z1 - h, zc(x) - h / math.cos(a)), courses=[L.Z1 - 0.05, 0.36, 0.60, 0.86, 1.13, z1 - h])
+        # coping: two sloping stones and a level one
+        ln = (xs - x0) / math.cos(a)
+        for i in range(2):
+            m = (i + 0.5) / 2
+            c = np.array([x0 + (xs - x0) * m, (y0 + y1) / 2, zc(x0 + (xs - x0) * m)]) + h / 2 * np.array([math.sin(a), 0, -math.cos(a)])
+            R = np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]])
+            b.box(c, (ln / 4 - 0.002, (y1 - y0) / 2, h / 2), "coping", r=0.006, R=R, tint=float(b.r.uniform(-1, 1)))
+        b.abox(xs + h * math.sin(a) + 0.002, x1, y0, y1, z1 - h, z1, "coping", r=0.006, tint=0.3)
+        b.obj(f"stair_cheek{j}", coll)
 
 
 def build(coll):
