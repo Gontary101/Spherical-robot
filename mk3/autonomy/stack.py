@@ -515,7 +515,7 @@ class Autonomy:
         e = self._measure_edge(np.array(q), way)
         if e is None:
             return False
-        if abs(e["h"]) > self.field.max_step:                       # measured closely it is higher than what may be crossed: so it is for the planner from now on
+        if abs(e["h"]) > float(self.field.top(np.float64(e["p"][0]), np.float64(e["p"][1]), self.p2m)):                       # measured closely it is higher than what may be crossed: so it is for the planner from now on
             self.terrain.touched.append((float(e["p"][0]), float(e["p"][1]), math.atan2(e["n"][1], e["n"][0]), abs(e["h"])))
             self._trace_edge(e, abs(e["h"]))
             self.no_edge_until = self.t + 0.5

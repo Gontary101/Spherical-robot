@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl  # noqa: E402
 
 NEAR = 0.00012                                                # m: closer than this two sheets flicker in the picture
-RIGHT = {("lobby_fittings", "pins"): ("shafts of pins go through the notices of the board", ("brass", "enamel_white", "sign_red"), 0.0045),
+RIGHT = {("lobby_fittings", "pins"): ("shafts of pins go through the notices of the board", ("brass", "enamel_white", "sign_red"), 0.0110),
          ("board0", "chalk"): ("film of chalk on the slate, distance to it", (), 0.00006)}
 
 

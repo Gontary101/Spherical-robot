@@ -480,7 +480,10 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
             left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[3], 0.05), 1.0)
             vb = max(min(bump[0] * left / max(q, 1e-3), bump[4] * left * left if q > 0.1 else 9.0), 0.08)
             uv = min(max(uv, -vb), vb)
-            v += min(max((uv - v) / 0.13, -down if v > 0 else -up), up if v > 0 else down) * DT
+            dn = down if abs(w) < 0.4 else min(down, 3.0)              # the front tip carries the brake moment, and its wheels do not roll sideways
+            q = 2.0 - 0.5 * min(max((abs(v) - 0.4) / 0.4, 0.0), 1.0)
+            uw = min(max(uw, -q), q)
+            v += min(max((uv - v) / 0.13, -dn if v > 0 else -up), up if v > 0 else dn) * DT
             w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
             tm = th + 0.5 * w * DT
             x += v * np.cos(tm) * DT
@@ -542,10 +545,10 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
             g = (a * a + b * b) ** 0.5
             ramp = min(max((g - ACROSS[0]) / (ACROSS[1] - ACROSS[0]), 0.0), 1.0)
             if ramp > 0:
-                up, off = (a * c + b * s) / g, (b * c - a * s) / g           # front uphill, and how fast a turn to the left brings it there
+                rise, off = (a * c + b * s) / g, (b * c - a * s) / g         # front uphill, and how fast a turn to the left brings it there
                 if abs(off) > ALONG:
                     cost += DT * ramp * (ASKEW[0] + ASKEW[1] * (abs(off) - ALONG)) * av
-                    if off * w * (1.0 if up > -0.2 else -1.0) < 0:
+                    if off * w * (1.0 if rise > -0.2 else -1.0) < 0:
                         cost += DT * ramp * 0.7 * SPIN * abs(w)      # less than the field asks for the same turn, or standing still would pay
                 else:
                     cost += DT * ramp * 0.7 * SPIN * max(abs(w) - 0.35, 0.0)
@@ -632,7 +635,7 @@ def follow(x0, Q, N, s, d0, face_end, vs, las, offs, T, DT, out):
                 ce = max(np.cos(e), 0.0)
                 vc = min(vs[k] * ce * ce, (4.0 * (s[m - 1] - s[prog] + 0.05)) ** 0.5) * d0
                 wc = 2.6 * e
-            wc = min(max(wc, -2.2), 2.2)
+            wc = min(max(wc, -2.0), 2.0)
             out[k, i, 0], out[k, i, 1] = vc, wc
             v += min(max((vc - v) / 0.12, -4.0), 4.0) * DT
             w += min(max((wc - w) / 0.12, -12.0), 12.0) * DT

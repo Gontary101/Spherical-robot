@@ -149,8 +149,7 @@ def ramps():
 
 
 D_POCKET = 3.0
-POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(-44, 72), (-44, 103), (-57, 97), (-82, 80), (-86, 66), (-84, 54), (-70, 50)],       # beside the full metal over the hub that takes the heat of computer and converters
-           [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
+POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
            [(86, -39), (97, -41), (122, -31), (122, -40), (112, -44), (88, -43)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
 
 

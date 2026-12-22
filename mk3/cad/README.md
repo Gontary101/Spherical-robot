@@ -66,18 +66,18 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.3 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
+- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.6 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
   inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it.
   Height of first yield:
 
-  | stiffness of snout, bearings and frame at the point of contact | 35.3 kg | 39.3 kg |
+  | stiffness of snout, bearings and frame at the point of contact | 35.6 kg | 39.6 kg |
   |---|---|---|
-  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.228 m | 0.209 m |
-  | 15,000 N/mm, about the frame as it is | 0.240 m | 0.217 m |
-  | 4,000 N/mm, assumed until 22 December | 0.294 m | 0.253 m |
+  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.226 m | 0.207 m |
+  | 15,000 N/mm, about the frame as it is (from 35.3 kg by energy) | 0.238 m | 0.215 m |
+  | 4,000 N/mm, assumed until 22 December (the same) | 0.292 m | 0.251 m |
 
   How often:
-  - Straps, rim and snout: at most 447 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
+  - Straps, rim and snout: at most 448 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
   - Bearings: every landing stays within the static rating (4200 MPa in the hardest contact, a dent of a ten-thousandth of the ball's diameter). That is below the pressure from which a
     dent grows each time (about 4900 MPa, estimate), but every landing meets another place, so the raceway slowly gets rougher. How fast is **not calculated**. With the reserve that is
     usual for shocks (1.5) the height would be 0.09 m, 0.08 m with cargo: up to there no trace is expected. After higher landings turn the wheels by hand now and then.
@@ -177,7 +177,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   long. The tread decides its height (calculated with 35 MPa, the stiff end; with 25 MPa a tenth less); the arm's give lowers it only when the stair is hit at an angle to the arm (a third at 20 deg).
   - Allowed: **600 N front, 720 N rear, along the arm at 100 Hz in the simulation**, or 0.39 m/s of the tip towards the surface it hits. The controller aims at 515 N.
   - First to go, front: the clutch bearing, when one wheel takes all (1.35 kN are its static rating), then the clutches' torque. Rear: the trunnion's 61902 (factor 1.23 in the hardest landing seen).
-  - Fatigue: 1,000 flights of 7 steps, 40,000 blows on the rear arm and 5,000 on the front one, every one as hard as the hardest: tube at its screw holes 1.8.
+  - Fatigue: 1,000 flights of 7 steps, 40,000 blows on the rear arm and 5,000 on the front one, every one as hard as the hardest: tube at its screw holes 1.8. Finite elements: tip housing 1.40 on yield, hub and tube over 3.
   - **Not proven: the rear omni-wheels.** A hard landing puts up to 660 N on one, the vendor allows 222 N and does not state the steel of the roller pins. Before the first stair, press one wheel in a vice with a
     scale or a press: 1,000 N on one roller, ten times. The roller must still turn freely and its pin must be straight. If not: hardened dowel pins of the same 3.2 mm, no added weight.
 

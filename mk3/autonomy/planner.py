@@ -50,7 +50,7 @@ class Caps:
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
     second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
-    v_max, w_max = 2.0, 2.2
+    v_max, w_max = 2.0, 2.0                 # (rad/s; 1.5 from 0.8 m/s on: fast.rollout)
     v_climb = 0.35
     v_guess = 0.35                          # onto ground whose height is only filled in: a step of 30 mm there tips the robot over at 1 m/s
     v_back = 0.5                            # the front foot carries then, and its rollers only turn forwards
@@ -538,6 +538,17 @@ class GlobalPlanner:
         self.goal, self.goal_h, self.goal_r = np.asarray(xy, float), heading, r
         self.G = self.V = None
 
+    def top(self, x, y, pose2map):
+        """Highest edge (m) that may be crossed at these places (odometry frame): more where the map knows a small ramp."""
+        P = self.prior
+        if P is None or pose2map is None or "ramp" not in P or not P["ramp"].any():
+            return np.full(np.shape(x), self.max_step)
+        c, s, tx, ty = pose2map
+        i, j = np.floor((s * x + c * y + ty - P["origin"][1]) / P["cell"]).astype(int), np.floor((c * x - s * y + tx - P["origin"][0]) / P["cell"]).astype(int)
+        n, m = P["ramp"].shape
+        k = (i >= 0) & (j >= 0) & (i < n) & (j < m) & P["ramp"][i.clip(0, n - 1), j.clip(0, m - 1)]
+        return np.where(k, max(self.max_step, Caps.ramp_mm * 1e-3 + 0.004), self.max_step)
+
     # ---------------------------------------------------------------- layers on the planning grid
     def _grid(self, lo, hi):
         """Planning-cell index range covering world points lo..hi."""
@@ -553,7 +564,10 @@ class GlobalPlanner:
         blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
         tall = blk(T.tall[si, sj] | T.steep[si, sj]).any((1, 3))
         known = blk(T.known[si, sj]).any((1, 3))
-        solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
+        X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
+        Y = T.m.org[1] + (np.arange(a[1], b[1]) + 0.5) * PC
+        top = self.top(*np.meshgrid(X, Y), pose2map)
+        solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj]).any((1, 3)) | (blk(T.edge[si, sj]).max((1, 3)) > top)         # measured, not concluded from missing data
         seen = known.copy()
         e = blk(T.edge[si, sj]).transpose(0, 2, 1, 3).reshape(known.shape + (4,))
         k = e.argmax(-1)[..., None]
@@ -564,8 +578,7 @@ class GlobalPlanner:
             z, k = np.nan_to_num(z).sum((1, 3)), np.isfinite(z).sum((1, 3)).astype(float)
             z, k = [ndi.convolve(q, np.ones((3, 3)), mode="constant") for q in (z, k)]
             self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)), solid, np.where(k > 0.5, z / np.maximum(k, 1.0), np.nan))
-        if self.max_step < Caps.kerb:
-            tall |= edge > self.max_step
+        tall |= edge > np.maximum(top, Caps.kerb if self.max_step >= Caps.kerb else 0.0)
         rough = blk(T.rough[si, sj]).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
         sx, sy = blk(T.sx[si, sj]).mean((1, 3)), blk(T.sy[si, sj]).mean((1, 3))
@@ -575,8 +588,6 @@ class GlobalPlanner:
         felt = blk(T.felt[si, sj]).any((1, 3))
         # sparse ground returns far away: a cell between seen cells counts as seen
         near = ndi.binary_closing(np.pad(known, 3), np.ones((3, 3)), iterations=2)[3:-3, 3:-3] | known
-        X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
-        Y = T.m.org[1] + (np.arange(a[1], b[1]) + 0.5) * PC
         trust = near.copy()
         if self.prior is not None and pose2map is not None:
             P = self.prior

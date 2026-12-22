@@ -8,7 +8,7 @@ about 0.13 m, the height of a kerb.**
 
 | | PA11 by a print service (multi jet fusion) | PA12 filament at home |
 |---|---|---|
-| drop on the shell, 35 kg | 0.22 m, no crack | **about 0.13 m: beyond that the bond between the layers can crack** |
+| drop on the shell, 35.6 kg | 0.22 m, no crack | **about 0.13 m: beyond that the bond between the layers can crack** |
 | strength across the layers | 54 MPa, breaks at 25 % (HP data sheet) | 27 MPa, **assumed**: test every batch |
 | smallest gap to the bowl's equipment (at least 4.0 mm) | 4.7 mm, 4.2 mm with the softest material | 4.2 mm, **3.95 mm with 10 % less stiffness: below the minimum** |
 | 1500 N on any point: stress at the worst fillet | 44 MPa of 54 | 41 MPa of 43 |
@@ -87,7 +87,7 @@ the other side. The heads of the ring's screws sit in the strip's holes, below i
 - Driving upright (crown and the ribs of the side pads): factor 3.1 on stress after 20,000 km.
 - Driving on the shoulder, counted for 5 % of the way (an assumption): factor 1.28 after 20,000 km, 1.15 is asked (four times the life).
 - Wheel upright on flat ground: at most 2180 N per wheel once, 1440 N for 20,000 times.
-- Drop on any point without yield in the load path: 0.22 m at 35 kg, 0.20 m with 4 kg of cargo, arms stowed. The inner bearings' static rating sets it, then the
+- Drop on any point without yield in the load path: 0.22 m at 35.6 kg, 0.20 m with 4 kg of cargo, arms stowed. The inner bearings' static rating sets it, then the
   straps of the disc. The shell itself yields a little at some fillets (up to 14 % strain, it breaks at 25 %).
 
 **Criteria that were changed on the way, so that nobody has to find out alone:**

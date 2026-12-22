@@ -4,7 +4,7 @@ Read this first if you take over, whoever or whatever you are (a person, or an a
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put
 together from the notes in `mk3/handoff/` each time the work is saved (about every 8 minutes while somebody works); where 5 and 9 disagree, 9 is newer.
 
-**Hand-written part last checked: 22 December 2026, 20:25 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
+**Hand-written part last checked: 22 December 2026, 23:10 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
@@ -71,15 +71,15 @@ Quick checks that the clone works. The first call of each is slower, because num
 ## 5. State and what is missing
 | area | works, with numbers | missing before it is done |
 |---|---|---|
-| wheel | 111 calculated checks, none below its minimum. Drop on any point without yield: 0.22 m at 35.3 kg, 0.20 m with 4 kg (factor 1.0 against first yield; being repeated for 35.6 kg). 1,000 landings are calculated for straps, rim and snout, NOT for bearings and printed shell | `calc_room.py` on the final body: the last full run had two items just below their minimum (0.47 of 0.5 mm); the check was at fault, is corrected and repeated. Then "wheel frozen" |
-| body | mast box on the ring between the drives, carries both bays, touches neither plate; both bulkheads are gone. Coarse mesh, landing: box 1.58, ring 2.3, plates over 1.4 (1.15 wanted); 490 N on the raised mast: 1.72, the rods bend first; assembly order proven but for three screw heads just moved | the deck's end under the arm 1.46 of 1.5 (three variants running); then the fine run (`cad/calc_drop.py`, last line `FRAME HOLDS`), `calc_plate.py`, service and cables, guide step, "body frozen". Mass about 35.5 kg |
-| arms | all checks pass but one new row, two accepted exceptions (`handoff/freeze.md`) | the bearing 61810 inside the drive (new row, 22 Dec 20:39): 0.94 of 1.0 with 300 N and 120 N sideways, a first guess that is beyond what is allowed; to be run on the final plates with what is allowed and real (300/90, 145/110, 356/64 N), about 1.05 and 1.3 expected by hand |
+| wheel | 111 calculated checks, none below its minimum. Drop on any point without yield: 0.22 m at 35.6 kg, 0.20 m with 4 kg (first yield at 0.226 / 0.207 m: that is all the reserve there is). 1,000 landings are calculated for straps, rim and snout, NOT for bearings and printed shell | `calc_room.py` on the final body: the last full run had two items just below their minimum (0.47 of 0.5 mm); the check was at fault, is corrected and repeated. Then "wheel frozen" |
+| body | mast box on the ring between the drives, carries both bays, touches neither plate; both bulkheads are gone. Drives, ring, box, mast and bays are one unit from the bench. Coarse mesh, landing: box 1.58, ring 2.3, plates over 1.4 (1.15 wanted); arm on its plate 1.99 / 1.88 / 1.57 (1.5 / 1.5 / 1.2) with a longer deck of 2.5 mm; 490 N on the raised mast: 1.72, the rods bend first | fine run (`cad/calc_drop.py`, last line `FRAME HOLDS`) and the full build with checks, assembly order, service and sweep are running; both must end well, then "files are quiet", the wheel's last check, "body frozen". Mass about 35.54 kg |
+| arms | 91 checks, 0 below their minimum, with the new case "a tip lands on a stair" (`cad/calc_land.py`): the arm stands 600 N in front and 720 N behind along it (100 Hz, stairs' simulation); two accepted exceptions (`handoff/freeze.md`) | the rear omni-wheels carry up to 330 N in an ordinary climb and 660 N in a hard landing, the vendor allows 222 N: another wheel is being looked for, otherwise a press test before the first stair. Bearing 61810 inside the drive on the final plates with allowed and real loads (about 1.05 and 1.3 expected) |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
 | driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm with the right map 12 of 12 up and down (tip loads of these runs still to be looked at). Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on the front tip up to 110 N on slabs (90 allowed): it catches sideways on an edge while the robot turns; cured on the seven worst tuning seeds (at most 70 N: the tip also looks 1 cm beside its wheels and lifts before the touch), 24 fresh seeds must confirm it. Known limits left for c7: at 150 mm the wheels slip on the edge while the controller believes it moves, and the front tip hits the face of the kerb. **Kerbs with a wrong map (edge 10 to 20 mm off) overload the arm:** the robot arrives (100 mm 16 of 16, 150 mm 13 to 14, 200 mm 11 of 16), but the front tip runs into the face with up to 1,279 N, 515 allowed, in 5 of 9 traced runs at 100 mm. These are NOT successes. Cure in test: arm up early, the touch of the tyres tells where the edge is |
 | stairs up | **First proof (22 Dec 22:00, commit d571fa5, seeds 13000 to 13199) missed its marks:** 97 of 100 to the end (98 wanted), 88 inside every limit (90 wanted). Its safety part passed: friction 0.3 to 1.0, 30 runs, 16 up, 14 refused, none rolled back; in all 200 runs no roll back and no touch of the body. Soft end of the tyre law 29 of 30, stiff end 30 of 30. Stopped on the stairs: 9 of 9 stay 60 s, 5 of them with motors off | force along the arm when the rear tip lands: up to 1,107 N (100 Hz), 515 proven. Cause: the controller counts the rear tip as standing while it is 15 to 35 mm in the air. Repair in test (484 N at most in 12 climbs), then a second proof on seeds 14000 to 14199, marks in `handoff/stairs.md` |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
-| drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; put the slip of the pose into the simulation, then counted runs with c6 |
-| missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
+| drop-offs | controller c5, tuning, no physics, with a pose that slips as the localisation's does: 0 of 72 over the edge (1 m and 150 mm), nearest foot 0.22 m before the 1 m rim. The robot turned back and forth up to 13 times in a run: it decided anew from every noisy look; now one height per edge from all looks, with two thresholds (check running) | counted runs, 30 for each height, in full physics with c6 |
+| missions | fast simulation, 22 Dec: night watch, first aid, no stairs, time trial pass. Everything measured on slopes and ramps before 23:00 UTC is void (a planner fault, cured) | all seven in one table with the cured planner; "follow me" loses the person (13 to 15 % of the time right without recognition); then "daily round" in full physics with c6 (half of the film comes from it) |
 | localisation | three of seven counted test drives (frozen, once; 247 to 404 m): drift 0.20 to 0.29 % over 100 m, tilt after 20 s 0.18 to 0.31 deg, at most 0.79 later; loop closure: 0 false of 255 loops in 12 runs, end error 0.57 -> 0.06 m, with an odometry made 3 % worse 9.6 -> 0.11 m. Start with half a turn on the spot | four more test drives; **one false loop when the robot is carried 15 m and does not notice:** it must notice (wheels without load, scans that do not fit) and cut the track there; streets that look alike; 20 s blind; finding itself again in a known town; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
 | town | J5, commit e562170: overlap of picture and physics (647 objects, 0 overlaps), cuts in meshes, football up to 4.5 m/s, loose things (119 runs, deepest 0.20 mm). Recordings, drafts and contact checks may use it | **J5 is not the final scene.** The hole check missed small openings (floors were cut 15 mm beside the walls: one corner of 24 x 24 cm, slits of 15 to 18 mm, four places in all that film cameras can see). One rebuild, J6, cures them and four spots that look computed (list in `handoff/world.md`); collision shapes and places of all things stay the same to the last digit. The workshop (`studio.py`, `workshop.py`) is still in work |
@@ -144,28 +144,28 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 22:07 UTC)
-Changed 22 December, 22:07 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
-- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
-  (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
+### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 23:02 UTC)
+Changed 22 December, 23:10 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.6 kg and 39.6 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
+  (first yield 0.226 / 0.207 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
 - **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
   landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
   the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
-- **Running:** nothing. `calc_room.py` waits, because the body's plates change first. Already adapted, not run: mast box and bays now hang on the ring between the drives, no longer on pan and deck.
+- **Running:** nothing. `calc_room.py` waits, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 22 Dec, 21:26 UTC)
-Changed 22 December, 21:26 UTC. Not frozen. `body.py` is one step ahead of every proof.
-- **Works** (last build with the bulkheads, 18:44 UTC): 1,054 parts, 35.14 kg, `checks.py --full` 0 problems, arm and mast sweeps clear, 50 N on the rim leaves 0.43 mm free.
-- **Failed in a landing, coarse mesh (1.15 needed):** bulkheads on both plates 0.4; with leaf springs 0.20; on the right plate alone 0.23, with a shelf 0.40: mast and bays then swing by 11 mm.
-- **New layout, in `body.py`:** no bulkheads. The mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries both bays.
-  Ring and box alone, quick calculation: landing 1.5 (box) and 1.9 (ring); 490 N on the raised head 1.2 and 1.8, so the mast's rods go first. NOT yet proven in the whole frame.
-- **Also changed with it:** pan and deck end at x 162 with a bonded strip under each end; slot of the drawer latch narrower; bays 2 mm thick; guide block held in three walls.
-- **Open:** left plate beside the deck's last screw, LC7 1.30 of 1.5 and LC7b 1.12 of 1.2, the sheets taken as rigid there; pan, deck and rim with 700 N at the rim (0.97 ... 1.05 before the longer strips).
-- **Running:** the whole frame on a coarse mesh, and a full build with checks, sequence, service, sweep.
-- **Then:** fine mesh, every run of the list below on that build, tell the owner of the wheel, numbers into `cad/README.md`, "body frozen".
+### body (`mk3/handoff/body.md`, changed 22 Dec, 23:02 UTC)
+Changed 22 December, 23:02 UTC. Not frozen. The layout is settled, the last proofs run on it.
+- **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
+- **Works on a coarse mesh (`calc_drop.py`, 1.15 needed in a landing):** box 1.58, ring 2.3, pan 1.35, deck 1.74, plates 1.25, M2.5 in the drive's cover 1.26. 490 N on the raised head: box 1.73, pins 1.72 (1.2 needed), so the
+  mast's rods go first. An arm on its plate: LC7 1.56, LC7b 1.33, deck under it 1.88 and 1.57. 50 N on the rim leaves 0.54 mm; it touches at 64 N. First mode 50 Hz (plates), mast up 72 Hz.
+- **Works on the build before the last small changes:** all 66 rows of `calc_body.py`, wiring, packing, parts list; 35.52 kg, centre of mass 20.7 mm below the axle (15.9 with 2 kg in the rear bay).
+- **Changed since then:** deck 2.5 mm with flanges to x 138, pan and deck end at x 161.5 (the arm's tube passed at 0.6 mm), no pocket in the plate beside the arm's actuator, corners in the ring's windows, build order:
+  drives, ring, mast box, mast and bays are one unit from the bench.
+- **Running:** full build with `checks.py --full`, `sequence.py`, `service.py`, `sweep.py`, `fea.py body`; `calc_drop.py` on the fine mesh.
+- **Then:** `calc_plate.py` (writes `tilt.json`), bearing row of `calc_arm.py`, `calc_room.py` (owner of the wheel), numbers into `cad/README.md`, "body frozen".
 - **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB, 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
 ### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 22:06 UTC)
@@ -258,16 +258,16 @@ $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      #
 BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 ```
 
-### town (`mk3/handoff/town.md`, changed 22 Dec, 22:35 UTC)
-State 22 December 2026, 22:45 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
+### town (`mk3/handoff/town.md`, changed 22 Dec, 23:03 UTC)
+State 22 December 2026, 23:03 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
 - **Works, town:** `town.py, sky.py, facades.py, town_quarter.py` are frozen since world J5 (commit e562170).
 - **Works, air:** `air.py` is final. Motes in the picture (0.3 s), mist as a picture of its own (T4: 8 to 10 s, and the next frame 5 to 6 s longer). Outside only every other frame has one, the frames between take it from their neighbours: about 7 s a frame. In the lobby every frame: about 14 s. `air.due(k, n, camera)` decides.
 - **Mist by shot:** every other frame: zebra, people, stairs, top, cafe, lane; every frame: desk; none: wide, kerb, ramp, push, getup, sense, home, inside, end. Shots without a recording: estimated from the camera and the robot's likely place.
-- **Works, workshop:** `workshop.py` (scene of home, inside, end), `workshop_prep.py` (its pictures), `check_workshop.py` (overlap, support, distance to the robot): PASS, 102 objects, nearest thing 3.1 m from the robot. `check_selfcut.py`: PASS. `check_holes.py`: no hole from the cameras of the workshop; its RESULT says FAIL because the collection `campus` is empty in this file.
-- **Running:** second round of light and small things as frames of the film on the T4.
-- **Next:** one sheet (home 0, 60, 108, inside, end) to the coordinator and the film's owner; then the .blend for the film.
-- **Blocked by:** only the queue for the graphics card.
-- **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop.blend; <bpy python> check_workshop.py out/workshop.blend; <bpy python> tools/pack.py out/workshop.blend out/workshop_packed.blend`
+- **Works, workshop:** `workshop.py` (scene of home, inside, end), `workshop_prep.py` (its pictures), `check_workshop.py` (overlap, support, distance to the robot). All PASS, 102 objects, nearest thing 3.1 m from the robot; `check_selfcut.py` PASS; `check_holes.py` PASS when it gets only the cameras of the workshop (see below). Frames of all three shots rendered on the T4 and looked at.
+- **Running:** nothing.
+- **Next:** the coordinator's judgement on the sheet of the workshop; after that the film's owner renders home, inside and end from `out/workshop.blend`.
+- **Blocked by:** nothing.
+- **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
 ### film (`mk3/handoff/film.md`, changed 22 Dec, 22:48 UTC)
 22 December 2026, 22:50 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
@@ -312,13 +312,13 @@ Open
 - Stalls: not yet in a joint scene, physics part of check_overlap.py not finished; foot plates, sand and setts behind the site fence have no collision shape (stalls.solids_wanted() gives the plates).
 - (more in the note)
 
-### arm (`mk3/handoff/arm.md`, changed 22 Dec, 22:48 UTC)
-22 December 2026, 22:55 UTC. The arm's design is finished; nothing is built or measured.
+### arm (`mk3/handoff/arm.md`, changed 22 Dec, 23:00 UTC)
+22 December 2026, 23:05 UTC. The arm's design is finished; nothing is built or measured.
 - **Works** (calculated): `calc_arm.py` with the new load case LC8, a tip lands on a stair. Limits for the controller: 600 N front, 720 N rear, along the arm at 100 Hz in the stairs' simulation, 0.39 m/s
   towards the stair. Its target of 515 N keeps a reserve of 1.17 and 1.4.
 - **Does not stand:** the landing 13057_F of the first proof, 1,107 N at 100 Hz, 1.85 kN really on one front wheel: clutch bearing CSK15 at 0.73 of its static rating. The controller must not land like that.
 - **Not proven:** the rear omni-wheels (up to 660 N on one, vendor's rating 222 N). Press test in `cad/README.md`, arm.py. Also the bearing 61810 inside the RS04 (rows from `tilt.json`, owner: body).
-- **Running:** finite elements of hub, tube and tip housing under LC8.
+- **Running:** nothing. Finite elements under LC8, 1.2 asked on yield: tip housing 1.40 (359 MPa at the front one, 7075-T6 sheet lasts 10,000 times at 452), hub 3.4, tube 3.6 on the 160 MPa of 6060.
 - **Next:** when the stairs' second proof is done, take its hardest landings into `cad/landings/`, run `calc_land.py`, then `calc_arm.py`.
 - **To go on:** `python3 mk3/cad/calc_land.py && python3 mk3/cad/calc_arm.py` (3 minutes); the last line must be `0 below their minimum`.
 <!-- live:end -->

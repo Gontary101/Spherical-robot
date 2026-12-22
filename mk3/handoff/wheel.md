@@ -1,13 +1,13 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-Changed 22 December, 22:07 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
-- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
-  (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
+Changed 22 December, 23:10 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.6 kg and 39.6 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
+  (first yield 0.226 / 0.207 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
 - **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
   landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
   the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
-- **Running:** nothing. `calc_room.py` waits, because the body's plates change first. Already adapted, not run: mast box and bays now hang on the ring between the drives, no longer on pan and deck.
+- **Running:** nothing. `calc_room.py` waits, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
@@ -23,12 +23,12 @@ Changed 22 December, 22:07 UTC. **Not frozen:** the design of the wheel is finis
 - Tread or shell: `wheel_crown.py`, `tyre.py`, `calc_wheel.py` (fails when `sim/model.py` differs by more than 10 %), `pad_shapes.py`. Then every simulation and film recording is void.
 - To use one build of the CAD for several checks: `freeze.py --tree --work DIR --prepare`, see `body.md`.
 
-**Loads the body must bear from the wheel** (hub, both sides of the frame): 10.9 kN / 6.25 kN / 668 N m and 9.25 kN / 7.15 kN / 595 N m, and 700 N on the rim of a side plate. `calc_drop.py` holds them.
+**Loads the body must bear from the wheel** (hub, both sides of the frame): 11.0 kN / 6.31 kN / 674 N m (35.6 kg from 0.22 m) and 9.34 kN / 7.22 kN / 600 N m (39.6 kg from 0.20 m), and 700 N on the rim of a side plate. `calc_drop.py` holds them.
 The wheel's own largest force on the rim is 683 N (all pitches, nominal shell; in the last full run the softer shell gave less).
 
 **Why things are as they are**
 - 0.22 m, no longer 0.29: the old number stood on a guessed give of the frame. The new one takes the frame as rigid, the hardest case, so no change of the body can make it wrong. The static rating
-  of the inner bearings sets it (1.02), then the straps of the disc (1.01 for 1,000 landings). Do not make parts heavier to raise it: the limit of 35.3 kg is used up.
+  of the inner bearings sets it (1.01), then the straps of the disc (1.01 for 1,000 landings). Do not make parts heavier to raise it: the limit of 35.6 kg is used up.
 - Rubber strip on the edge ring (`stop_strip`, 1 mm TPU): in a tilted landing the wheel's edge comes 8.7 mm inward and the seam is 3 mm wide, so it meets the rim of the plate as soon as the body is
   pitched by some 5 deg. The strip keeps metal off metal. It is a guard: `calc_wheel.py` does without its help.
 - Arms must be stowed in a hard landing; beside a bent wheel their tips have no room (`calc_room.py` prints it for information).

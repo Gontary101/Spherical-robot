@@ -604,7 +604,7 @@ def desk_more(coll, zt, T):
     b = MB(461)                                               # counter bell
     b.rev([(0.0001, 0.0002), (0.042, 0.0002), (0.0425, 0.004), (0.040, 0.007), (0.012, 0.009), (0.010, 0.014)], "black_plastic", 36)
     b.rev([(0.0365, 0.0125), (0.0375, 0.0125), (0.0365, 0.020), (0.031, 0.031), (0.021, 0.039), (0.008, 0.043), (0.0045, 0.0435), (0.0045, 0.049), (0.007, 0.051), (0.0068, 0.0535), (0.0001, 0.0545)], "chrome", 40)
-    b.rev([(0.0048, 0.0142), (0.0048, 0.0425), (0.0001, 0.0425)], "chrome", 16)                      # the pin that carries it
+    b.rev([(0.0098, 0.0143), (0.0052, 0.0146), (0.0048, 0.0155), (0.0048, 0.0425), (0.0001, 0.0425)], "chrome", 16)                      # the pin that carries it
     put(coll, "desk_bell", b.mesh("unit_bell"), 24.735, -1.47, zt + 0.02, 0.0, T)
     b = MB(462)                                               # telephone with its coiled cord
     b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
@@ -958,7 +958,7 @@ def fittings(coll, W, N, S, E, z, h):
         for e in ((-0.42, 0.42) if w > 0.2 and i % 2 else (0.0,)):
             b.rev([(0.0055, 0), (0.0055, 0.004), (0.004, 0.007), (0.0001, 0.0075)], str(r.choice(["sign_red", "sign_blue", "enamel_white", "brass"])), 12, c=o + u * w * (0.5 + e) + v * (q - 0.012) + W.n * 0.0004, R=np.stack([W.u, UP, W.n], 1))
             h = o + u * w * (0.5 + e) + v * (q - 0.012)       # its needle, down to the cork
-            b.tube([h - W.n * (0.0010 + 0.0007 * i), h + W.n * 0.0010], 0.0005, "steel", 6)
+            b.tube([h - W.n * (0.0010 + 0.0007 * i), h + W.n * 0.0010], 0.0005, "brass", 6)
     town.letters(W, "AUSHANG", a0 + 0.475, zz + 0.79, 0.055, 0.0016, "letters", 0.002, "Poppins-Medium.ttf")
     # exit sign over the entrance, seen from inside: figure, door and arrow
     a, zz = (L.PORTAL["y0"] + L.PORTAL["y1"]) / 2 - y0, z + L.PORTAL["h"] + 0.16

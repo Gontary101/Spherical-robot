@@ -193,6 +193,11 @@ class Quarter:
         low = blk(H).mean((1, 3))
         gy, gx = np.gradient(ndi.uniform_filter(low, 3), c)
         occ |= (np.hypot(gx, gy) > math.tan(math.radians(20))) & (step < 0.05)
+        # small ramps, up to 60 mm on flanks of 8 to 20 deg: the robot's own sensors smear so low a rise over 0.3 m and see an edge; only this survey (2 cm) tells
+        f = np.hypot(*[np.maximum(np.abs(ndi.correlate1d(H, [-1, 0, 0, 1], ax)) / (3 * D) - math.tan(math.radians(4)), 0) for ax in (0, 1)])
+        rise = blk(ndi.maximum_filter(H, 15)).max((1, 3)) - blk(ndi.minimum_filter(H, 15)).min((1, 3))
+        ramp = (blk((f > math.tan(math.radians(4))) & (f < math.tan(math.radians(17)))).mean((1, 3)) > 0.5) & (rise > 0.030) & (rise < 0.075)
+        ramp = ndi.binary_dilation(ndi.binary_opening(ndi.binary_closing(ramp, np.ones((5, 5))), np.ones((3, 3))), iterations=2) & ~ndi.binary_dilation(step > 0.034, iterations=3)
         flight = np.zeros_like(occ)                         # one step after another: stairs
         for ax in (0, 1):
             e = step > 0.06
@@ -221,7 +226,8 @@ class Quarter:
         x, y = self.o[0] + (np.arange(nx) + 0.5) * c, self.o[1] + (np.arange(ny) + 0.5) * c
         road = (x[None, :] > L.X_OPP - 0.3) & (x[None, :] < L.X_KERB + 0.3) & (np.abs(y[:, None] - Z["y"]) > Z["w"] / 2 - 0.3)
         my, mx = [ndi.uniform_filter(ndi.median_filter(np.clip(q, -0.4, 0.4), 5), 7) for q in np.gradient(low, c)]          # mean over 0.7 m, kerbs left out
-        return dict(grade=np.stack([mx, my]).astype(np.float32), occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, stairs=flight, h=low.astype(np.float32),
+        ramp &= ~ndi.binary_dilation(np.hypot(mx, my) > math.tan(math.radians(5)), iterations=8)                               # long slopes are no small ramps
+        return dict(grade=np.stack([mx, my]).astype(np.float32), occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, stairs=flight, ramp=ramp & ~occ, h=low.astype(np.float32),
                     roads=[dict(name="Main street", x=(L.X_OPP, L.X_KERB), y=(Z["y"] - Z["w"] / 2, Z["y"] + Z["w"] / 2), lane=(-2.0, 0.7))])
 
     # ---------------------------------------------------------------- MuJoCo

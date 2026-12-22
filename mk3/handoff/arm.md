@@ -1,11 +1,11 @@
 # Arm: state for whoever goes on
 ## Now
-22 December 2026, 22:55 UTC. The arm's design is finished; nothing is built or measured.
+22 December 2026, 23:05 UTC. The arm's design is finished; nothing is built or measured.
 - **Works** (calculated): `calc_arm.py` with the new load case LC8, a tip lands on a stair. Limits for the controller: 600 N front, 720 N rear, along the arm at 100 Hz in the stairs' simulation, 0.39 m/s
   towards the stair. Its target of 515 N keeps a reserve of 1.17 and 1.4.
 - **Does not stand:** the landing 13057_F of the first proof, 1,107 N at 100 Hz, 1.85 kN really on one front wheel: clutch bearing CSK15 at 0.73 of its static rating. The controller must not land like that.
 - **Not proven:** the rear omni-wheels (up to 660 N on one, vendor's rating 222 N). Press test in `cad/README.md`, arm.py. Also the bearing 61810 inside the RS04 (rows from `tilt.json`, owner: body).
-- **Running:** finite elements of hub, tube and tip housing under LC8.
+- **Running:** nothing. Finite elements under LC8, 1.2 asked on yield: tip housing 1.40 (359 MPa at the front one, 7075-T6 sheet lasts 10,000 times at 452), hub 3.4, tube 3.6 on the 160 MPa of 6060.
 - **Next:** when the stairs' second proof is done, take its hardest landings into `cad/landings/`, run `calc_land.py`, then `calc_arm.py`.
 - **To go on:** `python3 mk3/cad/calc_land.py && python3 mk3/cad/calc_arm.py` (3 minutes); the last line must be `0 below their minimum`.
 
