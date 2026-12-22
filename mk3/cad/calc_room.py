@@ -45,7 +45,7 @@ class Frame:
             X, T, own = D.mesh(shapes, tmp)
         T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         el = {n: T[own == k] for k, n in enumerate(names)}
-        el["cross"] = T[~np.isin(own, [names.index("plate_L"), names.index("plate_R")])]
+        el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n.startswith(("belly", "deck", "bulk"))])]
         self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
         nu = D.NU
         C_ = np.zeros((6, 6))
@@ -354,6 +354,9 @@ def shift(L, a, r, y):
     return np.array([(L[0] + (y - yb[0]) * L[1] + g[[0, 2]]) @ e, -r * (L[1] @ e) + g[1]])
 
 
+K_STRIP = 5e4                            # N/mm on 12 deg of 10 mm width: 1 mm of rubber that cannot get away sideways
+
+
 def rim(H, pl):
     """What 1 N between the wheel's edge and each place of the plate's rim does to the gaps at all places."""
     n, nl, a = len(pl.st), pl.H.shape[1], np.array([s[2] for s in pl.st])
@@ -366,7 +369,7 @@ def rim(H, pl):
         q[:5], q[5 + j] = pl.G5[j], 1
         L = lean(pl, np.zeros(2), -R_EDGE * e_(a[j]), q)
         G[:, j] = [at[abs((round(math.degrees(a[i] - a[j])) + 180) % 360 - 180)](np.array([[pl.rr[i], W.Y_E]]))[0, 1] + shift(L, a[i], R_EDGE, W.Y_E - 1)[1] for i in range(n)] + pl.Q @ q
-        G[j, j] += pl.tread[j] / K_TREAD
+        G[j, j] += 1 / (K_TREAD if pl.tread[j] else K_STRIP)
     return G
 
 
@@ -446,18 +449,20 @@ class Landed:
 
 
 def strip(pl, r):
-    """Largest pressure (MPa) on the strip and what is left of its millimetre: each place's force on the part of the plate's face that the strip covers there."""
+    """Largest pressure (MPa) on the strip, what is left of its millimetre, width of the contact: the force within 12 deg on the part of the plate's face that the strip covers there."""
     out = (0.0, 1.0, 0.0)
-    for j in np.flatnonzero((r["N"] > 1) & ~pl.tread):
-        s = pl.st[j]
-        a, b = max(s[0], W.R_E + .5 + r["rad"][j]), min(s[1], W.SEAT - .5 + r["rad"][j])       # strip against this place
-        m = (abs((pl.fa - s[2] + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (pl.fr_ > a) & (pl.fr_ < b) & (pl.fy > pl.face[j] - .4)
-        A = pl.fA[m].sum()
-        w, l = A / (12 * math.pi / 180 * (a + b) / 2), 12 * math.pi / 180 * (a + b) / 2                                    # mean width, length
-        p = 1.5 * r["N"][j] / max(A, 1.0)                           # 1.5: not even within 12 deg
-        S = w * l / (2 * (w + l) * 1.0)
-        left = 1 - p / (20.0 * (1 + 2 * S * S))
-        out = (max(out[0], p), min(out[1], left), out[2] if left > out[1] else w)
+    for t in {s[2] for s in pl.st}:
+        N = A = 0.0
+        for j in np.flatnonzero((r["N"] > 1) & ~pl.tread & np.array([s[2] == t for s in pl.st])):
+            s = pl.st[j]
+            m = (abs((pl.fa - t + math.pi) % (2 * math.pi) - math.pi) < s[3]) & (pl.fr_ > max(s[0], W.R_E + .5 + r["rad"][j])) & (pl.fr_ < min(s[1], W.SEAT - .5 + r["rad"][j])) & (pl.fy > pl.face[j] - .4)
+            N, A = N + r["N"][j], A + pl.fA[m].sum()
+        if N:
+            l = math.radians(12) * 262
+            w, p = A / l, 1.5 * N / max(A, 1.0)                      # 1.5: not even within 12 deg
+            S = w * l / (2 * (w + l) * 1.0)
+            left = 1 - p / (20.0 * (1 + 2 * S * S))
+            out = (max(out[0], p), min(out[1], left), out[2] if left > out[1] else w)
     return out
 
 
@@ -504,7 +509,7 @@ def landings(pl, HH):
                 q["c"].bend(q["ways"], False)
                 s = 999.0
         pair, br = min(q["pair"] for q in R), [max(math.hypot(*q[k]) for q in R) / 1e3 for k in ("r1", "r2")]
-        ok = left >= .5 and s <= C.SY["al7075"] and pair >= 1
+        ok = left >= .5 and s <= C.SY["al7075"] and pair >= 1 and C.SHARE[0] * br[0] * 1e3 <= W.BRG["C0"] and C.SHARE[1] * br[1] * 1e3 <= W.BRG["C0"]
         bad += not ok
         keep += [r] if t is r else [r, t]
         tr = max((q["N"][pl.tread].sum(), q["y"]) for q in R)
@@ -512,7 +517,7 @@ def landings(pl, HH):
         big = np.maximum(big, (r["N"].sum(), max(q["P"] for q in R), s, *br))
         print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and frame {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
               + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; load of the frame at O (N, N m) {(r['q'][:3]).round(0).tolist()} {(r['q'][3:5] / 1e3).round(0).tolist()}{'' if ok else '   < BROKEN'}", flush=True)
-    print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big))
+    print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big) + f"; allowed for the bearings {W.BRG['C0'] / C.SHARE[0] / 1e3:.1f} / {W.BRG['C0'] / C.SHARE[1] / 1e3:.1f}")
     return bad, keep
 
 

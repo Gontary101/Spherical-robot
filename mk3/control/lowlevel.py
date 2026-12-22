@@ -100,7 +100,7 @@ class LowLevel:
         if fallen and self.mode != "getup":
             self._enter("getup", s)
         if self.mode == "getup":
-            tau, ok = self.get.step(s, dt)
+            tau, ok = self.get.step(s, dt, self._grad(s, height))
             if ok:
                 self._enter("ball", s)
             return tau
@@ -115,6 +115,13 @@ class LowLevel:
         if self.mode == "climb":
             return self._climb(s, 0.0 if hold else v_cmd, dt, height)
         return self._drive(s, v_cmd, w_cmd, dt, height, hold)
+
+    @staticmethod
+    def _grad(s, height):
+        """Slope of the ground over 0.6 m around the robot."""
+        x, y, a = *s["pos"][:2], 0.3
+        h = height(np.array([x + a, x - a, x, x]), np.array([y, y, y + a, y - a]))
+        return float(h[0] - h[1]) / (2 * a), float(h[2] - h[3]) / (2 * a)
 
     # ---------------------------------------------------------------- arms on the ground
     def _drive(self, s, v_cmd, w_cmd, dt, height, hold):

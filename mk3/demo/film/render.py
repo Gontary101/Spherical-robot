@@ -123,7 +123,7 @@ class Fetch(threading.Thread):
             for k in sorted({int(x) for x in re.findall(r"\bf(\d{4,})\.json", r)} - have):
                 a, b = f"{t}/{k}.json", f"{t}/{k}.exr"
                 if not self.load(f"f{k:04d}.json", a) or not os.path.getsize(a): continue      # empty: a mark for a frame that is here already
-                J = json.load(open(a)); no = [x for x, v in self.now.items() if J["made_of"].get(x) != v]
+                J = json.load(open(a)); no = [x for x, v in self.now.items() if J.get("made_of", {}).get(x) != v]
                 if no: self.bad = f"frame {k} was made with another {', '.join(no)}"; continue
                 if have and self.world != J["world"]: self.bad = f"frame {k} was made in another world ({J['world']}) than the frames that are here ({self.world})"; continue
                 if self.proof and self.proof != J["world"]: self.bad = f"frame {k} shows world {J['world']}, verify.py looked at {self.proof}"; continue
@@ -134,7 +134,9 @@ class Fetch(threading.Thread):
     def world(self): return json.load(open(glob.glob(f"{self.d}/f[0-9]*.json")[0]))["world"]
 
     def run(self):
-        while not self.end.wait(40): self.once()
+        while not self.end.wait(40):
+            try: self.once()
+            except (OSError, ValueError, KeyError) as e: say("a frame did not come through, next try in 40 s:", repr(e))
 
 
 def shot(F, s, qn):

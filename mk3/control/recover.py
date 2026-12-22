@@ -6,7 +6,9 @@ The outline (spec.py) makes the robot roll upright by itself on a hard floor. Wh
  1. leaning > 25 deg (soft ground, slope, wedged): drive the low wheel gently. The robot rolls around in a circle about the
     point where its axle meets the ground, and the centrifugal moment raises it. The high wheel, in the air, is the
     reaction wheel that keeps the body from spinning (gravity could hold only m g l cos(lean) ~ 4 N m);
- 2. on both tyres: turn the body upright about the axle with the wheels, stop, and hand over to the arms.
+ 2. on both tyres: turn the body upright about the axle with the wheels, stop, and hand over to the arms. The hanging body holds
+    the robot on 4 to 5 deg at most; on more it would roll away, so there it first turns across the slope (which the wheels do
+    against each other, without the body).
 """
 import math
 
@@ -26,9 +28,9 @@ class GetUp:
         self.t = self.quiet = 0.0
         self.side = None
 
-    def step(self, s, dt):
+    def step(self, s, dt, grad=(0.0, 0.0)):
         """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s; 1 s where it lies
-        with one wheel higher (a slope, a step): it will not get any more level there."""
+        with one wheel higher (a slope, a step): it will not get any more level there. grad: slope of the ground (x, y), from the map."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
         b = max(b - FOLD * dt, 0.0)
@@ -40,8 +42,16 @@ class GetUp:
         lean, swing, rate = s["lean"], s["swing"], s["pitch_rate"]
         if abs(lean) < LEAN:
             self.side = None
+            # rolling: the body leans back against it (0.5 m/s^2 at most), that is all the wheels can push against
+            ref = W.clamp(0.25 * 0.5 * (w[0] + w[1]), -0.9, 0.9)
             for i in (0, 1):
-                T[i] = W.clamp(9.0 * swing + 1.6 * rate - 0.8 * w[i], -18, 18)        # torque on the body is -T
+                T[i] = W.clamp(9.0 * (swing - ref) + 1.6 * rate - 3.5 * math.sin(ref) - 0.2 * w[i], -18, 18)        # torque on the body is -T
+            steep = math.hypot(*grad)
+            if steep > 0.05:
+                e = math.atan(math.tan(math.atan2(grad[1], grad[0]) + math.pi / 2 - s["yaw"]))         # to the nearer of the two ways across
+                most = min(3.0, 1.5 / max(abs(s["v"]), 0.1))   # (turning fast while it rolls throws it over)
+                d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.07, 1.0)
+                T[0], T[1] = T[0] - d, T[1] + d
             ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.3 and abs(w[0]) + abs(w[1]) < 1.0
             self.quiet = self.quiet + dt if ok else 0.0
         else:

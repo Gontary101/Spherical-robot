@@ -96,7 +96,7 @@ for k in [int(os.environ["K"])] if "K" in os.environ else range(FIRST, FIRST + i
                 m[i] = min(m[i], LX - abs(q @ u), LY - abs(q @ t))
         vm = max(vm, abs(sim.s["v"]))
         near = min(min(LX - abs(q @ u), LY - abs(q @ t)) for q in [np.array([x + a * math.cos(th) - b * math.sin(th), y + a * math.sin(th) + b * math.cos(th)]) for a in (-0.50, 0.50) for b in (-0.05, 0.05)])
-        if near < 0.6 and au.view is not None and not au.on_edge:
+        if near < 0.6 and sim.t > 0.8 and au.view is not None and not au.on_edge:
             late = max(late, float(au.view.feet(au.pos[0], au.pos[1], au.yaw)) - near)
     worst.append(m)
     fails += m[0] < 0 or m[1] < 0.10
