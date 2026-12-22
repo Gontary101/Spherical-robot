@@ -140,15 +140,17 @@ def street(d=0.005, seed=7):
         b = a
         for i in range(n):
             b += r.normal(0, kink * 0.35) - 0.10 * (b - a)
-            p = p + step * np.array([np.cos(b), np.sin(b)])
-            i0, j0 = int((p[1] - y0) / d), int((p[0] - x0) / d)
             q = w * (0.7 + 0.6 * abs(np.sin(i * 0.11 + p[0] * 9))) / d
-            m = int(q) + 2
-            if m < i0 < H - m and m < j0 < W - m:
-                yy, xx = np.mgrid[-m:m + 1, -m:m + 1]
-                k = np.clip(q - np.hypot(yy, xx) + 0.5, 0, 1)
-                s = tgt[i0 - m:i0 + m + 1, j0 - m:j0 + m + 1]
-                np.maximum(s, k, out=s)
+            m, sub = int(q) + 2, int(np.ceil(step / (0.5 * d)))
+            for _k in range(sub):
+                p = p + step / sub * np.array([np.cos(b), np.sin(b)])
+                u, v = (p[1] - y0) / d, (p[0] - x0) / d
+                i0, j0 = int(u), int(v)
+                if m < i0 < H - m and m < j0 < W - m:
+                    yy, xx = np.mgrid[-m:m + 1, -m:m + 1]
+                    k = np.clip(q - np.hypot(yy + 0.5 + i0 - u, xx + 0.5 + j0 - v) + 0.5, 0, 1)
+                    s = tgt[i0 - m:i0 + m + 1, j0 - m:j0 + m + 1]
+                    np.maximum(s, k, out=s)
             if tgt is crack and r.random() < 0.006 and n > 60:
                 walk(p, b + r.choice([-1, 1]) * r.uniform(0.5, 1.1), n // 3, w * 0.7, tgt, kink, step)
     for x in (0.98, -2.35):                                  # the seam between the paving lanes, sealed with bitumen
@@ -163,9 +165,17 @@ def street(d=0.005, seed=7):
     walk((2.05, 0.3), 1.9, 150, 0.003, crack, 0.6, 0.012)
     walk((2.68, -1.62), 2.75, 160, 0.0032, crack, 0.55, 0.012)    # from the gutter into the lane, as the frost opens it
     walk((1.62, -2.6), 1.45, 300, 0.0030, crack, 0.50, 0.012)     # along the wheel track, where the road gives way
-    for _ in range(26):                                      # there it breaks up into a net of plates the size of a hand
-        q = r.normal(0, 1, 2) * (0.16, 0.42) + (1.78, -0.62)
-        walk(q, r.uniform(0, 6.3), int(r.uniform(9, 26)), 0.0020, crack, 0.75, 0.010)
+    from scipy.spatial import cKDTree
+    for cx, cy, ax, ay, cell in ((1.80, -0.70, 0.34, 0.85, 0.105), (-1.62, 9.6, 0.30, 0.9, 0.12)):          # there it breaks up into a net of plates the size of a hand
+        q = r.uniform((cx - 1.4, cy - 2.4), (cx + 1.4, cy + 2.4), (int(2.8 * 4.8 / cell ** 2), 2))
+        i0, i1, j0, j1 = int((cy - 2 - y0) / d), int((cy + 2 - y0) / d), int((cx - 0.9 - x0) / d), int((cx + 0.9 - x0) / d)
+        xx, yy = np.meshgrid(X[j0:j1], Y[i0:i1])
+        bend = [nd.gaussian_filter(r.normal(0, 1, xx.shape), 4) * 0.055 for _ in range(2)]
+        e, k = cKDTree(q).query(np.stack([xx + bend[0], yy + bend[1]], -1).reshape(-1, 2), 2, workers=2)
+        e = ((e[:, 1] ** 2 - e[:, 0] ** 2) / 2 / np.linalg.norm(q[k[:, 0]] - q[k[:, 1]], axis=1)).reshape(xx.shape)
+        far_ = np.hypot((xx - cx) / ax, (yy - cy) / ay) + nd.gaussian_filter(r.normal(0, 1, xx.shape), 12) * 9
+        w_ = 0.0034 * np.clip(1.25 - far_, 0, 1) ** 0.6
+        crack[i0:i1, j0:j1] = np.maximum(crack[i0:i1, j0:j1], np.clip((w_ - e) / d + 0.5, 0, 1) * (far_ < 1.2))
     stain = np.zeros((H, W), np.float32)
     for i in range(150):                                     # drips of oil, chewing gum
         c = (r.uniform(x0, x1), r.uniform(y0, y1))

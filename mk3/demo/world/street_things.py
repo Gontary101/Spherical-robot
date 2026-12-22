@@ -242,6 +242,7 @@ def comfort(coll):
     if o:
         b = MB(233)
         props.folded(b, props.back_path(bl.arrays(o.data)[0], 0.36, 0.565), 0.34, "fleece")
+        props.drop(b, o.data)
         t = b.obj("prop_fleece", coll, o.location)
         t.rotation_quaternion = o.rotation_quaternion
 

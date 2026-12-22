@@ -26,7 +26,7 @@ import filmspec as FS
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCR = "/tmp/claude-0/s/525340786753/scratchpad/"
-GPU, UP, FPY = os.environ.get("GPU_SH", SCR + "env/gpu.sh"), os.environ.get("GPU_UP", SCR + "film/scripts/up.sh"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
+GPU, UP, FPY = os.environ.get("GPU_SH", SCR + "env/gpu.sh"), os.path.join(HERE, "up.sh"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
 NAME = "film"                                                    # own directory on the rented machine
 STOP, PID, SENT = os.path.join(FS.OUT, "STOP"), os.path.join(FS.OUT, "queue.pid"), os.path.join(FS.OUT, "sent.json")
 
@@ -64,7 +64,7 @@ def send(F, shots):
     rc, o = gpu("sync", NAME)
     if "SYNCED" not in o: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
-    files = {f"rec/{r}.json": j("..", "rec", r + ".json") for r in {s["rec"] for s in shots}} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"film/film_now.json": os.environ.get("FILM", j("film.json"))}
+    files = {f"rec/{r}.json": j("..", "rec", r + ".json") for r in {s["rec"] for s in shots}} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/film_now.json": os.environ.get("FILM", j("film.json"))}
     for there, here in files.items():
         k = f"{os.path.getsize(here)} {os.path.getmtime(here)}"
         if sent.get(there) == k: continue
@@ -112,7 +112,7 @@ cd ../film; mkdir -p out/raw/{qn}; cat > out/have <<'X'
 X
 while read -r f; do [ -z "$f" ] || [ -f out/raw/{qn}/$f.json ] || {{ mkdir -p out/raw/{qn}/$(dirname $f); touch out/raw/{qn}/$f.json; }}; done < out/have
 export FILM=$PWD/film_now.json FILM_DEVICE=GPU FPY=python; python blender_film.py -- worker {",".join(want)} --quality {qn} --threads $(nproc) --seconds {opt("slice", 1050)} {"--frames " + opt("frames", "") if fr != [None] else ""} {"--keep" if keep else ""} > out/worker.log 2>&1; rc=$?
-grep -vE "^Fra:|Saved:|^Time:|^$|INFO" out/worker.log | tail -12; cd out/raw/{qn}; ls */f*.json 2>/dev/null | sed "s/.json$//" | grep -vxFf ../../have > ../../new; cd ../..; sed "s|.*|raw/{qn}/&.exr\nraw/{qn}/&.json|" new > list; tar cf slice.tar -T list; exit $rc"""
+grep -vE "^Fra:|Saved:|^Time:|^$|INFO" out/worker.log | tail -12; cd out/raw/{qn}; ls */f*.json 2>/dev/null | sed "s/.json$//" | grep -vxFf ../../have > ../../new; cd ../..; sed "s|.*|raw/{qn}/&.exr\\nraw/{qn}/&.json|" new > list; tar cf slice.tar -T list; exit $rc"""
         t = time.time(); rc, o = gpu("run", NAME, job); n = fetch(qn); say(f"{n} frames in {time.time() - t:.0f} s with waiting, {left - n} left; exit {rc}\n" + o[-900:])
         fails = 0 if n else fails + 1
         if fails > 2: sys.exit("three slices without a frame")

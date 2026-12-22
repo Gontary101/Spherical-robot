@@ -195,7 +195,8 @@ class Quarter:
                 a[:] = False
                 a[tuple(t)] = e[tuple(s)] & e[tuple(t)] & m
                 flight |= a
-        occ |= ndi.binary_closing(flight, np.ones((5, 5)))
+        flight = ndi.binary_closing(flight, np.ones((5, 5)))
+        occ |= flight
         for g in solid:
             if MOVED.match(g["name"]):
                 continue
@@ -207,7 +208,7 @@ class Quarter:
         Z = self.q["zebra"]
         x, y = self.o[0] + (np.arange(nx) + 0.5) * c, self.o[1] + (np.arange(ny) + 0.5) * c
         road = (x[None, :] > L.X_OPP - 0.3) & (x[None, :] < L.X_KERB + 0.3) & (np.abs(y[:, None] - Z["y"]) > Z["w"] / 2 - 0.3)
-        return dict(occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, h=low.astype(np.float32),
+        return dict(occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, stairs=flight, h=low.astype(np.float32),
                     roads=[dict(name="Main street", x=(L.X_OPP, L.X_KERB), y=(Z["y"] - Z["w"] / 2, Z["y"] + Z["w"] / 2), lane=(-2.0, 0.7))])
 
     # ---------------------------------------------------------------- MuJoCo

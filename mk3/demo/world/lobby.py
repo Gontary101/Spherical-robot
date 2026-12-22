@@ -665,6 +665,7 @@ def desk_more(coll, zt, T):
     v = tree_of([o])
     mid = np.array([24.92, -0.8647, 2.462])
     neck = lambda a: min(v.ray_cast(mathutils.Vector(mid - (0, 0, q)), mathutils.Vector((math.cos(a), math.sin(a), 0)), 0.2)[3] or 0.03 for q in np.linspace(0, 0.075, 9))         # noqa: E731
+    deep = (v.ray_cast(mathutils.Vector(mid), mathutils.Vector((0, 0, -1.0)), 1.0)[3] or 0.08) - 0.0021
     for i in range(9):
         a, t = 0.7 * i + float(r.uniform(-0.3, 0.3)), float(r.uniform(0.16, 0.42))
         d = np.array([math.cos(a) * t, math.sin(a) * t, 1.0])
@@ -672,7 +673,7 @@ def desk_more(coll, zt, T):
         s = np.linspace(0, 1, 12)
         g = np.array([math.cos(a), math.sin(a), 0]) * (neck(a) - 0.0019)
         P = mid + g + (s[:, None] * d + (s ** 2)[:, None] * d * (0.45, 0.45, -0.20)) * ln
-        b.tube(np.vstack([[P[0] - g * 1.25 - (0, 0, 0.07)], P]), 0.0016, "twig", 5)
+        b.tube(np.vstack([[mid - (0, 0, deep) + g * 0.1], P]), 0.0016, "twig", 5)
         for q in range(3, 26):
             c = P[0] + (P[-1] - P[0]) * 0 + np.array([np.interp(0.30 + 0.70 * q / 25, s, P[:, k]) for k in range(3)])
             w = float(r.uniform(0, 6.28))

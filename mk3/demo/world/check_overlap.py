@@ -25,7 +25,7 @@ import layout as L  # noqa: E402
 
 EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
-GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0)
+GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls.
 ROOMS = ("lobby_shell", "main_building", "house")          # hollow: things may stand in them

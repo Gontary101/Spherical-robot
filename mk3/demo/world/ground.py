@@ -274,7 +274,8 @@ def _wall_old(m):
     n = Nodes(m)
     f = bl.tex_files("ph/large_sandstone_blocks_01_2k")
     v = n.uv(1.75)
-    c = n.hsv(n.img(f["color"], v), s=0.62, v=n.ramp(n.noise(0.7, detail=5), 0.3, 0.7, 0.80, 1.08))
+    c = n.hsv(n.img(f["color"], v), s=n.math("MULTIPLY_ADD", n.math("SINE", n.math("MULTIPLY", n.attr("tint"), 9.0)), 0.14, 0.60),
+              v=n.math("MULTIPLY", n.ramp(n.noise(0.7, detail=5), 0.3, 0.7, 0.82, 1.08), n.math("MULTIPLY_ADD", n.attr("tint"), 0.13, 1.0)))
     p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
     run = n.math("ADD", p.outputs[0], p.outputs[1])
     s = n.noise(1.0, n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", run, 5.0), 1: n.math("MULTIPLY", p.outputs[2], 0.45)}).outputs[0], 6, 0.65)
@@ -667,31 +668,107 @@ def ramp(coll):
 
 
 # ------------------------------------------------------------------ walls, rails
-def wrap(p, k, x0, x1, y0, y1):
-    """Texture coordinates of masonry: courses at the same height everywhere, blocks that run on round the corners of a wall and across the
-    joints between two walls in one plane. k = (axis, side) of the face."""
-    p = np.asarray(p, float)
-    x, y = p[..., 0], p[..., 1]
-    u = {(0, -1): -y, (0, 1): -y0 + (x1 - x0) + (y - y0), (1, -1): -y0 + (x - x0), (1, 1): -y1 - (x - x0)}[k]
-    return np.stack([u, p[..., 2]], -1)
+COURSE = 0.43                                                 # height of the stones in the old walls
+# the stones in the scan of the sandstone wall: rows from the top (first and last line, joints between the stones), in its pixels
+ROWS = ((141, 635, (530, 1189, 1830)), (635, 1169, (414, 1034, 1722)), (1169, 1686, (598, 891, 1896)), (1686, 2189, (266, 1056, 1485)))
+STONES = [(y0, y1, js[i], js[i + 1] if i < 2 else js[0] + 2048) for y0, y1, js in ROWS for i in range(3)]
+
+
+def plane_run(ax, sd, at, u0, u1):
+    """Ends of the wall face that contains u0 .. u1: walls that meet in one plane are one wall."""
+    S = []
+    for _, x0, x1, y0, y1, *_z in L.WALLS:
+        g = L.WALL_IN
+        q = ((x0 + g, -y1, -y0), (x1 - g, y0, y1), (y0, x0, x1), (y1, -x1, -x0))[2 * ax + (sd > 0)]
+        if abs(q[0] - at) < 0.004:
+            S.append(q[1:])
+    for _ in S:
+        for a, b in S:
+            if a <= u1 + 0.01 and b >= u0 - 0.01:
+                u0, u1 = min(u0, a), max(u1, b)
+    return u0, u1
+
+
+def bonded(u0, u1, key):
+    """One course from u0 to u1: [(from, to, stone of the scan, turned over, first and last part of it that shows, tone)]. No stone follows
+    itself, none is shorter than a hand, those at the corners are cut."""
+    r = np.random.default_rng([k % 2 ** 32 for k in key])
+    wide = [(b - a) / 2048 * 1.75 for _y0, _y1, a, b in STONES]
+    out, u, last = [], u0, []
+    while u < u1 - 1e-6:
+        rest = u1 - u
+        C = [i for i in range(12) if i not in last]
+        ends = [i for i in C if wide[i] * 0.94 * 1.10 >= rest] or ([i for i in range(12) if wide[i] * 0.94 * 1.10 >= rest] if rest < 0.5 else [])
+        if ends:                                             # the last one is cut to measure
+            k = int(r.choice(ends))
+            w, f0 = max(wide[k], rest / 0.94), 0.0 if out else 0.03
+            e, f1 = u1, f0 + rest / w
+        else:
+            k = int(r.choice(C))
+            w = wide[k] * r.uniform(0.92, 1.10)
+            f0, f1 = 0.0 if out else (r.uniform(0.06, 0.45) if w > 0.5 else 0.06), 1.0           # at a corner: worked edge, no mortar
+            e = u + w * (f1 - f0)
+            if u1 - e < 0.24:
+                e, f1 = u + rest / 2, f0 + rest / 2 / w
+        out.append((u, e, k, bool(r.random() < 0.5), f0, min(f1, 1.0), float(r.uniform(-1, 1))))
+        last, u = (last + [k])[-5:], e
+    return out
+
+
+def clipped(P, u0, u1, z0, z1):
+    """Part of a convex outline between two joints and two beds."""
+    for ax, v, sg in ((0, u0, 1), (0, u1, -1), (1, z0, 1), (1, z1, -1)):
+        Q = []
+        for p, q in zip(P, P[1:] + P[:1]):
+            a, b = sg * (p[ax] - v), sg * (q[ax] - v)
+            if a >= 0:
+                Q.append(p)
+            if a * b < 0:
+                Q.append(tuple(np.add(p, np.subtract(q, p) * a / (a - b))))
+        P = Q
+        if len(P) < 3:
+            return []
+    return P
+
+
+def coursed(b, k, at, P, top, mat, bend=None):
+    """Face of an old wall in the plane `at` of axis k[0], looking to the side k[1], with the convex outline P [(u, z)] (u runs to the right
+    for someone who looks at it), laid of single stones of the scan. bend = (radius, normals): the rounded edge at its right end."""
+    ax, sd = k
+    s = {(0, -1): -1, (0, 1): 1, (1, -1): 1, (1, 1): -1}[k]                                                       # u = s * coordinate along the wall
+    n = np.eye(3)[ax] * sd
+    us, zs = [p[0] for p in P], [p[1] for p in P]
+    r0, r1 = plane_run(ax, sd, at, min(us), max(us))
+    c = 0
+    while top - c * COURSE > min(zs) + 1e-6:
+        z1, z0 = top - c * COURSE, top - (c + 1) * COURSE
+        for u, e, j, turn, f0, f1, tone in bonded(r0, r1, (ax, sd, int(round(at * 100)), int(round(r0 * 100)), c)):
+            y0, y1, a, w = STONES[j]
+
+            def uv(p, u=u, e=e, z0=z0, z1=z1, turn=turn, f0=f0, f1=f1, y0=y0, y1=y1, a=a, w=w):
+                f = f0 + (f1 - f0) * (p[0] - u) / (e - u)
+                return (a + (1 - f if turn else f) * (w - a)) / 2048 * 1.75, (1 - (y0 + (y1 - y0) * (z1 - p[1]) / (z1 - z0)) / 2048) * 1.75
+            Q = clipped(list(P), u, e, z0, z1)
+            if Q:
+                V = np.array([(at, s * p[0], p[1]) if ax == 0 else (s * p[0], at, p[1]) for p in Q])
+                b.raw(V, [np.array([[0, i, i + 1] for i in range(1, len(Q) - 1)])], mat, [uv(p) for p in Q], np.tile(n, (len(Q), 1)), tone, uvoff=False)
+            if bend and u < max(us) <= e + 1e-6:              # its last stone goes round the edge
+                rr, m = bend
+                za, zb = max(z0, min(zs)), min(z1, max(zs))
+                if zb > za + 1e-6:
+                    p0 = np.array([at, s * max(us)] if ax == 0 else [s * max(us), at])
+                    d = np.array([0, s] if ax == 0 else [s, 0]) * rr - n[:2] * rr
+                    V = np.array([(*p0, za), (*(p0 + d), za), (*(p0 + d), zb), (*p0, zb)])
+                    U = [uv((max(us) + q, z)) for q, z in ((0, za), (rr * 1.4, za), (rr * 1.4, zb), (0, zb))]
+                    b.raw(V, np.array([[0, 1, 2, 3]]), mat, U, np.array([n, m, m, n]), tone, uvoff=False)
+        c += 1
 
 
 def masonry(b, x0, x1, y0, y1, z0, z1, mat, r=0.006):
-    """Upright wall whose edges are worn round (r)."""
-    box = (x0, x1, y0, y1)
-    F = {(0, -1): [(x0, y1 - r), (x0, y0 + r)], (1, -1): [(x0 + r, y0), (x1 - r, y0)], (0, 1): [(x1, y0 + r), (x1, y1 - r)], (1, 1): [(x1 - r, y1), (x0 + r, y1)]}
-    N = {(0, -1): (-1, 0, 0), (0, 1): (1, 0, 0), (1, -1): (0, -1, 0), (1, 1): (0, 1, 0)}
-    K = list(F)
-    for i, k in enumerate(K):
-        (a, c), (d, e) = F[k]
-        P = np.array([(a, c, z0), (d, e, z0), (d, e, z1), (a, c, z1)])
-        b.quad(P, mat, wrap(P, k, *box), uvoff=False)
-        q = K[(i + 1) % 4]
-        g, h = F[q][0]
-        P = np.array([(d, e, z0), (g, h, z0), (g, h, z1), (d, e, z1)])
-        U = wrap(P, k, *box)
-        n0, n1 = np.array(N[k], float), np.array(N[q], float)
-        b.raw(P, np.array([[0, 1, 2, 3]]), mat, U, np.array([n0, n1, n1, n0]), 0.0, uvoff=False)
+    """Upright wall of old stones whose edges are worn round (r)."""
+    for k, at, u0, u1, m in (((0, -1), x0, -y1, -y0, (0, -1, 0)), ((1, -1), y0, x0, x1, (1, 0, 0)), ((0, 1), x1, y0, y1, (0, 1, 0)), ((1, 1), y1, -x1, -x0, (-1, 0, 0))):
+        P = [(u0 + r, z0), (u1 - r, z0), (u1 - r, z1), (u0 + r, z1)]
+        coursed(b, k, at, P, z1, mat, (r, np.array(m, float)))
     P = np.array([(x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)])
     b.quad(P, mat, P[:, :2], uvoff=False)
 
@@ -721,12 +798,10 @@ def walls(coll):
         box = (x0 + g, x1 - g, y0 + g, y1 - g)
         poly = [(x0 + g, L.Z1 - 0.05), (x1 - g, L.Z1 - 0.05), (x1 - g, z1 - h), (xs, z1 - h), (x0 + g, zc(x0 + g) - h)]
         for y, sg in ((y0 + g, -1), (y1 - g, 1)):
-            V = np.array([(p[0], y, p[1]) for p in poly])
-            F = [np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4]] if sg < 0 else [[2, 1, 0], [3, 2, 0], [4, 3, 0]])]
-            b.raw(V, F, "wall_old", wrap(V, (1, sg), *box), np.tile([0, sg, 0], (5, 1)), uvoff=False)
+            coursed(b, (1, sg), y, [(-sg * p[0], p[1]) for p in poly][::-sg], z1 - h, "wall_old")
         for xx, sg, zt in ((x0 + g, -1, zc(x0 + g) - h), (x1 - g, 1, z1 - h)):
-            V = np.array([(xx, y1 - g, L.Z1 - 0.05), (xx, y0 + g, L.Z1 - 0.05), (xx, y0 + g, zt), (xx, y1 - g, zt)])[::1 if sg < 0 else -1]
-            b.quad(V, "wall_old", wrap(V, (0, sg), *box), uvoff=False)
+            u = sorted((sg * (y0 + g), sg * (y1 - g)))
+            coursed(b, (0, sg), xx, [(u[0], L.Z1 - 0.05), (u[1], L.Z1 - 0.05), (u[1], zt), (u[0], zt)], z1 - h, "wall_old")
         # coping: two sloping stones and a level one
         ln = (xs - x0) / math.cos(a)
         for i in range(2):

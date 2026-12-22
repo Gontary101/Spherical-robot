@@ -294,6 +294,8 @@ class GlobalPlanner:
     HALF = 50                                # planning cells: 10 x 10 m on (x, y, heading)
 
     def __init__(self, terrain, prior=None):
+        if prior is not None and "stairs" in prior and not Caps.stairs:        # known flights stay closed, however open they look from afar
+            prior = prior | dict(closed=prior["stairs"] | prior.get("closed", False))
         self.T, self.prior = terrain, prior
         self.atlas = Atlas(prior) if Atlas.large(prior) else None
         self.max_step = Caps.kerb            # m, higher edges are closed to this mission

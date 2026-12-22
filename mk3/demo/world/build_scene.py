@@ -298,6 +298,31 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
         n = min(n, 60)
         g = np.array([(i / n, j / n) for i in range(n + 1) for j in range(n + 1 - i)])
         return (T[:, None, 0] + g[None, :, :1] * (T[:, None, 1] - T[:, None, 0]) + g[None, :, 1:] * (T[:, None, 2] - T[:, None, 0])).reshape(-1, 3)
+
+    def pieces(v, t):                                        # triangles of every connected piece
+        _, w = np.unique(np.round(v, 5), axis=0, return_inverse=True)
+        w = w.ravel()[t]
+        lab = np.arange(w.max() + 1)
+        while True:                                          # the smallest number wanders through each piece
+            m = lab[w].min(1)
+            new = lab.copy()
+            np.minimum.at(new, w.ravel(), np.repeat(m, 3))
+            new = new[new]
+            if (new == lab).all():
+                break
+            lab = new
+        lab = lab[w[:, 0]]
+        u = np.argsort(lab, kind="stable")
+        return np.split(u, np.flatnonzero(np.diff(lab[u])) + 1)
+
+    def slab(T, a, b):                                       # corners of what lies between two heights: points inside, and the edges cut at a and b
+        P = [T.reshape(-1, 3)[(T[..., 2].ravel() >= a - 1e-6) & (T[..., 2].ravel() <= b + 1e-6)]]
+        p, q = T.reshape(-1, 3), T[:, (1, 2, 0)].reshape(-1, 3)
+        for z in (a, b):
+            m = (p[:, 2] - z) * (q[:, 2] - z) < 0
+            f = (z - p[m, 2]) / (q[m, 2] - p[m, 2])
+            P.append(p[m] + f[:, None] * (q[m] - p[m]))
+        return np.concatenate(P)
     layers = dict(cup=3, sugar=2, vase=12, lamp=16, screen=10, croissant=2)
     for o in bpy.data.collections["campus"].all_objects:
         n = o.name
@@ -318,6 +343,37 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             w = p[(p[:, 2] >= a - 1e-6) & (p[:, 2] <= b + 1e-6)]
             l, h = w.min(0), w.max(0)
             put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
+    for n in ("prop_stand", "prop_umbrellas", "prop_extinguisher", "prop_scarf", "prop_coat", "lobby_fittings", "lobby_signs", "lobby_pegs", "posters"):       # what stands or hangs at the walls of the lobby, piece by piece
+        o = bpy.data.objects.get(n)
+        if o is None:
+            continue
+        v, t = bl.arrays(o.data)
+        v = v * world(o)[3]
+        z0 = L.Z2 + 1.75 - o.location.z                      # higher up nothing of the robot gets there
+        B = []
+        for k in pieces(v, t):
+            q = v[np.unique(t[k])]
+            if q[:, 2].min() < z0:
+                B.append((q.min(0) - 0.006, q.max(0) + 0.006, k))
+        while True:                                          # pieces that touch are one thing
+            for i, j in ((i, j) for i in range(len(B)) for j in range(i)):
+                if (B[i][0] <= B[j][1]).all() and (B[j][0] <= B[i][1]).all():
+                    B[j] = (np.minimum(B[i][0], B[j][0]), np.maximum(B[i][1], B[j][1]), np.concatenate([B[i][2], B[j][2]]))
+                    del B[i]
+                    break
+            else:
+                break
+        i = 0
+        for lo, hi, k in B:
+            lo, hi = lo + 0.006, hi - 0.006
+            c = max(1, int(round((hi[2] - lo[2]) / 0.06))) if n.startswith("prop_") else 1
+            T = v[t[k]]
+            for a, b in zip(np.linspace(lo[2], hi[2], c + 1)[:-1], np.linspace(lo[2], hi[2], c + 1)[1:]):
+                w = slab(T, a, b)
+                if len(w):
+                    l, h = w.min(0), w.max(0)
+                    put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
+                    i += 1
     for i, (x, y) in enumerate(L.PLANTERS):
         o = bpy.data.objects.get(f"tree{i}")
         if o is None:

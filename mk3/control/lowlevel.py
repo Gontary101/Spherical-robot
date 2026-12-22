@@ -175,7 +175,7 @@ class LowLevel:
         self.busy = c.gap or not (c.on[0] and c.on[1])
         self.blocked = c.why if c.blocked else None
         tau = self.wbc.step(s, r, dt)
-        if c.clear(s):
+        if c.clear(s, dt):
             self._enter("drive", s)
             self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)
         return tau

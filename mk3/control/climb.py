@@ -194,7 +194,7 @@ class Climber:
         self.blocked = False
         self.why = ""
         self.gap = False
-        self.t_lost = 0.0
+        self.t_lost = self.t_clear = 0.0
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -479,8 +479,9 @@ class Climber:
         return self.q_ref[k], 0.0
 
     # ---------------------------------------------------------------- done?
-    def clear(self, s):
-        """Nothing left to climb within reach, both tips stand and the posture is that of driving."""
+    def clear(self, s, dt):
+        """Nothing left to climb within reach, both tips stand and the posture is that of driving. The wheels have also left the last edge
+        behind: a tread folds over it and gives way by 1 cm when the tips let go (on ground that never gets flat, wait 0.6 s for that)."""
         pl = self.plan
         if pl is None or not (self.on[0] and self.on[1]):
             return False
@@ -489,4 +490,10 @@ class Climber:
         a, b = sorted((i0 - int(0.12 / P.H) * self.d, i0 + int(0.80 / P.H) * self.d))
         ang = pl.ai[max(a, 0):b + 1]
         dz = np.abs(np.diff(pl.zi[max(a, 0):b + 1])).max() if b > max(a, 0) else 0.0
-        return b < pl.N and a >= 0 and dz < P.H * math.tan(ROLL) and np.nanmax(np.abs(ang)) < 0.6 and abs(-s["pitch"] - pl.slope[min(i0, pl.N - 1)]) < 0.25
+        i0 = min(i0, pl.N - 1)
+        if not (b < pl.N and a >= 0 and dz < P.H * math.tan(ROLL) and np.nanmax(np.abs(ang)) < 0.6 and abs(-s["pitch"] - pl.slope[i0]) < 0.25):
+            self.t_clear = 0.0
+            return False
+        self.t_clear += dt
+        a, b = sorted((i0 - int(0.08 / P.H) * self.d, i0))
+        return np.nanmax(np.abs(pl.ai[max(a, 0):b + 1] - pl.slope[i0])) < 0.15 or self.t_clear > 0.6

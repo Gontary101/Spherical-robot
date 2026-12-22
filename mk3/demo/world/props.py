@@ -149,7 +149,7 @@ def scarf(b, c, mat, seed=5):
         fold = (0.010 + 0.007 * o) * np.sin(math.pi * k * j + f[0 if g > 0 else 1] + 0.9 * o) + 0.004 * np.sin(math.pi * 5.3 * j + f[2] + 4 * d)
         fold = fold * min(1.0, d / 0.05) + (0.0025 * np.sin(math.pi * 6 * j + f[3])) * (1 - min(1.0, d / 0.05))
         y0 = g * (R * abs(math.sin(a)) + 0.020 * o + 0.030 * o ** 2) + 0.010 * math.sin(7 * d + f[4]) * o
-        z = R * math.cos(a) + 0.001 - d - 0.010 * (1 - o) * 0
+        z = R * math.cos(a) - 0.0002 - d
         x = 0.033 - 0.002 * o + w * j * math.sin(th) - fold * math.cos(th) * 0.9
         y = y0 + g * fold * math.sin(th) + w * j * math.cos(th) * g
         if abs(t) < R * 2.2:
@@ -1179,6 +1179,19 @@ def _drill(m):
 MATS["drill"] = _drill
 
 
+def drop(b, me, gap=0.0003):
+    """Lets everything in the builder b sink straight down onto the mesh `me` until it rests."""
+    v, t = bl.arrays(me)
+    q = b.mesh("falling")
+    w, f = bl.arrays(q)
+    A, B = (BVHTree.FromPolygons(x.tolist(), y.tolist(), all_triangles=True) for x, y in ((v, t), (w, f)))
+    d = [A.ray_cast(mathutils.Vector(p), mathutils.Vector((0, 0, -1)), 0.05)[3] for p in w.tolist()] + [B.ray_cast(mathutils.Vector(p), mathutils.Vector((0, 0, 1)), 0.05)[3] for p in v.tolist()]
+    dz = min(x for x in d if x is not None) - gap
+    b.V = [np.asarray(x) - (0, 0, dz) for x in b.V]
+    bpy.data.meshes.remove(q)
+    return dz
+
+
 def jacket(b, v):
     """A jacket laid over the back of the cafe chair, its sleeves hanging behind. Returns the boxes (centre, half sizes, turn about y) for the physics."""
     r = np.random.default_rng(31)
@@ -1229,6 +1242,7 @@ def build(coll):
     if o:
         b = MB(48)
         q = jacket(b, bl.arrays(o.data)[0].astype(float))
+        q = [[[c[0], c[1], round(c[2] - dz, 4)], h, a] for dz in (drop(b, o.data),) for c, h, a in q]
         print("jacket on chair21, boxes [centre, half sizes, turn about y]:", q)
         me = o.data.copy()
         a, c = bpy.data.objects.new("a", me), bpy.data.objects.new("c", b.mesh("jacket"))
