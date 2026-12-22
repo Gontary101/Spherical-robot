@@ -615,14 +615,14 @@ def ends(coll):
     g, S, ya, yb = 0.003, L.Y_S, L.Y_S + 0.003, L.Y_N - 0.003
     foot = min(L.X_STAIR, L.X_RAMP)
     b = MB(19)                                               # feet of the cheeks; before the front of the house in the south
-    beds = [(foot - 0.0015, L.X_SQ + 0.012, S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.003, L.RAMP["y0"] - 0.005)]
+    beds = [(foot - 0.0015, L.X_SQ + 0.012, S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.002, L.RAMP["y0"] - 0.005)]
     for y0, y1 in ((L.CHEEKS["y"][0][0] - 0.004, L.CHEEKS["y"][0][1] - L.WALL_IN), (L.CHEEKS["y"][1][0] + L.WALL_IN, L.CHEEKS["y"][1][1] + 0.004)):
         for r in left_over(foot - 0.0015, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
             bedsheet(b, *r, L.Z1, "bed")
     for y0, y1 in ((L.STAIR_Y[0] - L.WALL_IN, L.STAIR_Y[0]), (L.STAIR_Y[1], L.STAIR_Y[1] + L.WALL_IN)):                     # and in front of the mortar beside the lowest step
         bedsheet(b, foot - 0.0015, L.X_STAIR + 0.0095, y0, y1, L.Z1, "bed")
-    laid = [(L.X_SQ + g + 0.002, 13.51 - 0.002, -14.0 - 0.002, S - 0.245 - 0.002)]
-    for x0, x1, y0, y1 in [*left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing() + laid), (13.51, 13.528, S - 11.5 + g, -14.002)]:
+    laid = [(L.X_SQ + g + 0.002, 13.51 - 0.0015, -14.0 - 0.002, S - 0.245 - 0.0015)]
+    for x0, x1, y0, y1 in [*left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing() + laid), (13.5105, 13.528, S - 11.5 + g, -14.002)]:
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_ends", coll)
@@ -726,7 +726,7 @@ def steps(coll):
         for y in ys:
             w = L.WALL_IN - 0.0005                           # the cheek stands that far behind the edge of its coping
             a, c = y - (0.0021 if y > L.STAIR_Y[0] else w), y + (0.0021 if y < L.STAIR_Y[1] else w)
-            z0, z1 = z - 0.010 if i else z - 0.05, z + L.RISE - (0.010 if i < L.NSTEP - 1 else 0.0115)                    # (the top one passes under the bed of the square)
+            z0, z1 = z + (-0.010 if y in L.STAIR_Y else 0.003) if i else z - 0.05, z + L.RISE - (0.010 if i < L.NSTEP - 1 else 0.0115)                    # (the top one passes under the bed of the square)
             e = x + L.RUN + (0.010 if i < L.NSTEP - 1 else -0.010)                                      # on to the front of the next one
             b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
             b.quad([(x + 0.010, a, z1), (e, a, z1), (e, c, z1), (x + 0.010, c, z1)], "bed_dry")

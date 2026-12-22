@@ -28,7 +28,7 @@ import layout as L  # noqa: E402
 EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree"), ("church", "earth"), ("far", "earth"),
             # the quarter: posts, walls and bridge heads founded in the soil, water against its banks, a wall foot in the pavement
             ("fence", "park_ground"), ("fence", "yard_ground"), ("fence", "yard_bed"), ("garden_wall", "park_ground"), ("garden_wall", "earth"), ("gate_wall", "park_ground"), ("gate_wall", "yard_ground"),
-            ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far"),
+            ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far"), ("house_se0", "passage"),
             # the soil at the bottom of the kerb joints, 50 mm down: the stones of the crossing stand 48 mm deep in it
             ("kerb_joints", "zebra_kerbs")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")

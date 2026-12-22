@@ -292,6 +292,7 @@ class Autonomy:
         d = self.map.fine.guessed(x, y, math.cos(th), math.sin(th), v, w)
         slow = math.sqrt(Caps.v_guess ** 2 + 2 * 1.5 * max(d - 0.15, 0.0))
         self.guessing += slow < min(abs(v), lim)
+        slow = min(slow, math.sqrt(0.3 ** 2 + 2 * 1.5 * max(self.view.doubtful(x, y, th, v, w) - 0.2, 0.0)))
         lim = min(lim, slow)
         return float(np.clip(v, -lim, lim))
 

@@ -37,9 +37,10 @@ class Caps:
     ramp_rules = "GYRA_NORULES" not in os.environ      # off: "ability, not allowed in use" (bench.py --norules), for the comparison with Mk2, which had none
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
-    edge_off = 0.018                        # ... until it is no longer one
+    step_no, step_yes = 0.030, 0.035        # m: surely lower, no edge; surely higher, an edge; between them it stays what it was (Terrain._judge)
+    ramp_mm = 60                            # what the map calls a small ramp (cable bridge) is crossed square on up to this height, whatever kerb_mm says
     kerb = 0.205                            # highest edge climbed, square on (m)
-    kerb_mm = float(os.environ.get("GYRA_KERB_MM", 50))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
+    kerb_mm = float(os.environ.get("GYRA_KERB_MM", 35))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
     highest = 0.0                           # 0: only what the wheels roll over); highest: the same in m on the map (allow())
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
@@ -61,8 +62,9 @@ class Caps:
 
     @classmethod
     def allow(cls, mm):
-        """For what has to climb higher than the missions may (benchmark's kerbs, the film's kerb). 10 mm for the error of the map."""
-        cls.kerb_mm, cls.highest = float(mm), max(min(mm * 1e-3 + 0.010, cls.kerb), cls.roll_over + 0.006)
+        """For what has to climb higher than the missions may (benchmark's kerbs, the film's kerb). 4 mm: 95 % of the error of an edge's height
+        that has been looked at for some seconds. Up to 35 mm the wheels roll over it, and whatever is an edge at all is closed."""
+        cls.kerb_mm, cls.highest = float(mm), min(mm * 1e-3 + 0.004, cls.kerb) if mm > 35 else cls.roll_over + 5e-4
 
 
 Caps.allow(Caps.kerb_mm)
@@ -104,6 +106,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
+                  tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0),
                   drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
@@ -191,29 +194,33 @@ class Terrain:
         look = (fast.steps(H, gap, px, py) > 0.010) & ~tall
         es = fast.edge_steps(hs, gap | tall, look)
         self.raw = si, sj, st.copy(), es, gap | tall
-        was = ndi.maximum_filter(self.edge[si, sj], 3) > 0          # what has been taken for an edge stays one a little below the threshold: else the way changes with the noise
-        st = np.where(es > np.where(was, Caps.edge_off, Caps.edge), np.maximum(st, np.maximum(es, Caps.roll_over + 1e-3)), st)
+        ex, ey = np.meshgrid(corner[0] + (np.arange(h.shape[1]) + 0.5) * CELL - xy[0], corner[1] + (np.arange(h.shape[0]) + 0.5) * CELL - xy[1])
+        e, st = self._judge(si, sj, np.maximum(st, es / self.PATCH), np.hypot(ex, ey), ts, tall | gap, h, ex, ey, gx, gy, apart)
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
-        ey, ex = np.gradient(blur(hz[a, b], 1.0), CELL)
-        ex, ey = np.where(d > 4, 0.0, ex - px / CELL), np.where(d > 4, 0.0, ey - py / CELL)
-        e = st > Caps.roll_over
-        ex, ey = np.where(ndi.binary_dilation(e), ex, 0), np.where(ndi.binary_dilation(e), ey, 0)
+        uy, ux = np.gradient(blur(hz[a, b], 1.0), CELL)
+        ux, uy = np.where(d > 4, 0.0, ux - px / CELL), np.where(d > 4, 0.0, uy - py / CELL)
+        ux, uy = np.where(ndi.binary_dilation(e), ux, 0), np.where(ndi.binary_dilation(e), uy, 0)
         U = lambda a: ndi.uniform_filter(a, 9, mode="constant")  # noqa: E731
-        A, B, C = U(ex * ex), U(ex * ey), U(ey * ey)
+        A, B, C = U(ux * ux), U(ux * uy), U(uy * uy)
         coh = np.hypot(A - C, 2 * B) / (A + C + 1e-9)
         phi = 0.5 * np.arctan2(2 * B, A - C)                       # direction of the gradient, modulo 180 deg
         # far away a few scattered returns do not show the shape: expensive ground until seen from close by
-        ex, ey = np.meshgrid(corner[0] + (np.arange(h.shape[1]) + 0.5) * CELL - xy[0], corner[1] + (np.arange(h.shape[0]) + 0.5) * CELL - xy[1])
         close = self.close[si, sj] = self.close[si, sj] | (~gap & (ex ** 2 + ey ** 2 < self.CLOSE ** 2))
         dens = U((~nan).astype(np.float32))
-        straight = e & (coh > 0.80) & (close | (dens > 0.6))
+        # (whether it is one is noisy too: the mean of the last looks, and it stays what it was while that is undecided)
+        q = self.line_up[si, sj]
+        q += np.where(self.what[si, sj] == 2, 0.2, 1.0) * ((coh > 0.80) - q)
+        self.line_up[si, sj] = q
+        straight = e & (q > np.where(self.edge[si, sj] > 0, 0.25, 0.60)) & (close | (dens > 0.6))
         self.tall[si, sj] = tall | (e & ~straight & close & (dens > 0.5) & (np.minimum(st, seen) > 0.085))      # an obstacle has to have been measured
         # edge after edge: what counts is the mean slope over a step and its neighbours (one kerb of 200 mm stays below 0.4)
         if Caps.stairs:                                             # (this slope is too steep across the shadow behind a single high edge; without stairs the profile below decides)
             self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
-        self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
+        new = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
+        shut = (self.edge[si, sj] > Caps.highest) & (new > Caps.highest - 0.005)       # what has been too high for the robot stays so for the last 5 mm
+        self.edge[si, sj] = np.where(shut, np.maximum(new, Caps.highest + 1e-3), new)
         self.phi[si, sj] = phi
         if not Caps.stairs:                                         # another edge along the way within a landing's length: a flight, or a beam
             i, j = np.nonzero(straight & close)
@@ -250,7 +257,7 @@ class Terrain:
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
             self.edge[i, j], self.phi[i, j] = np.maximum(self.edge[i, j], q), a
-        self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
+        self.rough[si, sj] = np.where(e & ~straight | self.doubt[si, sj], st, 0.0)
         self.gx[si, sj], self.gy[si, sj] = gx, gy
         self.known[si, sj] = ~nan
         # no data is no ground
@@ -286,6 +293,46 @@ class Terrain:
         self.low[si, sj] = D | np.where(r < 1.6, under, self.low[si, sj])
         self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False
         self.tall[si, sj] |= self.rim[si, sj]
+
+    PATCH = 1.0                             # edge_steps() returns this share of the height of a long edge; of one 0.4 m long 0.8
+    LOOK = np.array([[0.0, 2.0, 2.6, 3.3, 5.0], [0.006, 0.006, 0.0125, 0.028, 0.040], [0.0, 0.0, 0.006, 0.015, 0.020]])
+                                            # distance (m): error of one look at an edge's height, and what it comes out too high (tools/edgelook.py, 760,000 looks)
+    BLINK = 1.0                             # s between two looks that do not share their error
+    BEST = 0.0025                           # m the height is never known better than, however long one looks
+
+    def _judge(self, si, sj, z, r, ts, shut, h, ex, ey, gx, gy, apart):
+        """Every place has one height of the edge there, the mean of all looks at it weighted by their error, not the last look; and what it is
+        changes only when that height is sure (95 %) to be on the other side: no edge below Caps.step_no, an edge above Caps.step_yes. Not decided
+        yet: drive slowly (doubt) and look from nearer; within 0.9 m it is decided by the better guess. A single look closes what is over 60 mm
+        from within a metre, and what falls that far from anywhere: hysteresis is for steps, never for rims. Returns edge or not, and the heights."""
+        t = self.m.t
+        m, w, k, last = self.tall_at[si, sj], self.sure[si, sj], self.what[si, sj], self.looked[si, sj]
+        sd = np.hypot(np.interp(r, self.LOOK[0], self.LOOK[1]), apart)
+        z = np.clip(z - np.interp(r, self.LOOK[0], self.LOOK[2]), 0.0, 1.0).astype(np.float32)
+        new = ~shut & (ndi.maximum_filter(ts, 3) > t - 0.6)                                 # seen again; what is hidden now stays what it was
+        dt = np.where(last < -1e8, 1.0, np.clip((t - last) / self.BLINK, 0.0, 1.0))
+        q = np.where(new, dt / sd ** 2, 0.0)
+        w = np.minimum(w, 1.0 / self.BEST ** 2 - q)
+        m = np.where(new, (m * w + z * q) / np.maximum(w + q, 1e-9), m).astype(np.float32)
+        w = w + q
+        off = 1.65 / np.sqrt(np.maximum(w, 1e-3))
+        a = (z > 0.060) & (r < 1.0)
+        far = (z > 0.060) & (z - 1.65 * sd > Caps.step_yes)                                 # a fall: the ground on one side lies below that under the robot
+        if far.any():
+            me = (r < 0.35) & np.isfinite(h)
+            if me.any():
+                a |= far & (ndi.minimum_filter(np.where(np.isnan(h), 9.0, h), 5) < float(np.median(h[me])) + gx * ex + gy * ey - 0.045)
+        yes, no = m - off > Caps.step_yes, m + off < Caps.step_no
+        near = (k == 0) & (r < 0.9) & (w > 1.0 / 0.006 ** 2)
+        mid = 0.5 * (Caps.step_no + Caps.step_yes)
+        n = np.where(new & (yes | a | near & (m > mid)), 2, np.where(new & (no | near & (m <= mid)), 1, k)).astype(np.uint8)
+        m = np.where(new & a, np.maximum(m, z), m)
+        n[shut] = 0
+        w = np.where(shut, 0.0, w)
+        self.turns[si, sj] += (n != k) & (k > 0) & (n > 0)
+        self.tall_at[si, sj], self.sure[si, sj], self.what[si, sj], self.looked[si, sj] = m, w, n, np.where(new, t, last)
+        self.doubt[si, sj] = (n == 0) & ~shut & (r < 2.2) & (m > 0.022) & (w > 0)
+        return n == 2, np.where(n == 2, np.maximum(m, Caps.roll_over + 1e-3), m)
 
     def _fresh_rim(self, xy, si, sj, corner):
         """The rim of a drop must come from fresh sight. Ground beside a drop, 0.8 to 1.3 m away and in view of the LiDAR, is hit again within 0.3 s

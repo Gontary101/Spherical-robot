@@ -31,7 +31,7 @@ def meant(name, size):
     s = sorted(size)
     if name.startswith("house") and s[0] < 0.001 and s[1] > 1.0:
         return "a card with the picture of a room, behind the pane of an upper window"
-    if name.startswith("house") and s[2] < 0.06:
+    if name.startswith("house") and s[2] < 0.10:
         return "leaf or flower of a window box, on a stalk too thin to be modelled"
 
 
@@ -50,15 +50,12 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
     name, tri, lo, hi, base = [], [], [], [], []
     for n in map(str, V["names"]):
         v, f = V[n + "|v"].astype(float), V[n + "|f"]
-        if not len(f) or LEAFY.search(n):
+        if not len(f) or LEAFY.search(n) or np.hypot(*np.maximum(0, np.maximum(v[:, :2].min(0) - (8, 0), (8, 0) - v[:, :2].max(0)))) > FAR:
             continue
         ground, foot = n.startswith(GROUND) and not n.startswith(WALLS) and n != "street_name", v[f][..., 2].min()
         for q in [f] if ground else pieces(v, f):
             name.append(n)
             a = v[q].reshape(-1, 3)
-            if not ground and np.hypot(*((a.min(0) + a.max(0)) / 2 - (8, 0, 0))[:2]) > FAR:
-                name.pop()
-                continue
             tri.append((v, q))
             lo.append(a.min(0))
             hi.append(a.max(0))

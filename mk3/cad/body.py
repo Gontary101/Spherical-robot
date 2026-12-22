@@ -151,7 +151,7 @@ def ramps():
 D_POCKET = 3.0
 POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(-44, 72), (-44, 103), (-57, 97), (-82, 80), (-86, 66), (-84, 54), (-70, 50)],       # beside the full metal over the hub that takes the heat of computer and converters
            [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
-           [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
+           [(86, -39), (97, -41), (122, -31), (122, -40), (112, -44), (88, -43)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
 
 
 def pockets():
@@ -207,7 +207,7 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.4)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
+    w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.0)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
     return solid(s.cut(*w).clean())
 
 
@@ -231,7 +231,7 @@ def deck():
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
 
 
-DECK_F = 134.0                         # end of its flanges
+DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, 8 mm were not enough for the plate that carries an arm (calc_drop.py)
 STRIP = (124.0, X_END, 2.0, 32.0)      # x, thickness, |y| from
 
 

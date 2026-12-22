@@ -62,6 +62,8 @@ class View:
         else:
             self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
         self.rough, self.gx, self.gy, self.sx, self.sy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.sx, terrain.sy, terrain.tw0, terrain.tw45)]
+        d = terrain.doubt[si, sj]
+        self.doubt = _dist(d) if d.any() else None                   # may be an edge too high to roll over: to be looked at from nearer
         # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
         known = close_gaps(known, 3)
         self.unseen = _dist(~known & (self.D > 0.10))
@@ -75,6 +77,19 @@ class View:
     def free_way(self, x, y, th, v, w, edges=True):
         """How far the wheels can roll on this arc before they come to unseen ground, a drop, an obstacle (or an edge)."""
         return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
+
+    def doubtful(self, x, y, th, v, w, reach=1.0):
+        """How far the wheels can roll on this arc before they come to an edge that has not been judged yet."""
+        if self.doubt is None:
+            return reach
+        s = np.arange(0.0, reach, CELL)
+        k = float(np.clip(w / v, -4, 4))
+        a = th + k * s * math.copysign(1.0, v)
+        px = x + math.copysign(1.0, v) * np.r_[0.0, np.cumsum(np.cos(a) * CELL)[:-1]]
+        py = y + math.copysign(1.0, v) * np.r_[0.0, np.cumsum(np.sin(a) * CELL)[:-1]]
+        i, j = ((py - self.c[1]) / CELL).astype(int).clip(0, self.n - 1), ((px - self.c[0]) / CELL).astype(int).clip(0, self.n - 1)
+        bad = self.doubt[i, j] < 0.20
+        return float(s[bad.argmax()]) if bad.any() else reach
 
     def unseen_foot(self, x, y, th, v, w, reach=1.8):
         """How far the robot can go on this arc before the foot in front stands over ground that has not been seen (what it stands over now does

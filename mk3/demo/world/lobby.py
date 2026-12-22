@@ -468,6 +468,7 @@ def build(coll):
         b.abox(D["x0"] + 0.015, D["x0"] + 0.035, a + 0.0015, c - 0.0015, z + 0.081, zt - 0.0405, "oak_front", r=0.0025, tint=float(b.r.uniform(-1.6, 1.6)))
     for y, s in ((D["y0"] + 0.015, 1), (D["y1"] - 0.035, 1)):
         b.abox(D["x0"] + 0.0355, D["x1"] - 0.015, y, y + 0.02, z + 0.081, zt - 0.0405, "oak_front", r=0.0025)
+    b.abox(D["x0"] + 0.0352, D["x0"] + 0.0532, D["y0"] + 0.0353, D["y1"] - 0.0353, z + 0.0802, zt - 0.0403, "oak", r=0.001)      # the carcass that stands on the plinth and carries the fronts
     props.sheet(b, ((D["x0"] + D["x1"]) / 2 + 0.1485, D["y1"] - 0.0145, z + 0.52), (-1, 0, 0), (0, 0, 1), 0.297, "return", "print", wave=0.0003, n=(4, 3))         # on the end that faces the door
     b.obj("desk", coll)
     base = [bpy.data.objects["desk"]]
@@ -543,7 +544,7 @@ def build(coll):
     poster(N, 1.25, z + 1.15, 0.60, "poster_a")
     poster(N, 2.05, z + 1.15, 0.60, "poster_b")
     S.b = b
-    poster(S, x1 - 25.28, z + 1.02, 0.66, "concert")          # a runs from the corner in the east
+    poster(S, Q["x1"] - 24.94, z + 1.02, 0.66, "concert")     # beside the shelves; a runs from their end to the west
     S.b = None
     b.obj("posters", coll)
     for i, (x, az, el) in enumerate(((23.45, -60, 2), (24.35, 100, 3))):
@@ -603,6 +604,7 @@ def desk_more(coll, zt, T):
     b = MB(461)                                               # counter bell
     b.rev([(0.0001, 0.0002), (0.042, 0.0002), (0.0425, 0.004), (0.040, 0.007), (0.012, 0.009), (0.010, 0.014)], "black_plastic", 36)
     b.rev([(0.0365, 0.0125), (0.0375, 0.0125), (0.0365, 0.020), (0.031, 0.031), (0.021, 0.039), (0.008, 0.043), (0.0045, 0.0435), (0.0045, 0.049), (0.007, 0.051), (0.0068, 0.0535), (0.0001, 0.0545)], "chrome", 40)
+    b.rev([(0.0048, 0.0142), (0.0048, 0.0425), (0.0001, 0.0425)], "chrome", 16)                      # the pin that carries it
     put(coll, "desk_bell", b.mesh("unit_bell"), 24.735, -1.47, zt + 0.02, 0.0, T)
     b = MB(462)                                               # telephone with its coiled cord
     b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
@@ -636,6 +638,9 @@ def desk_more(coll, zt, T):
         for i in range(9 if k == 0 else 5):
             b.box((float(r.normal(0, 0.004)) - 0.006, float(r.normal(0, 0.003)), z + 0.0045 + 0.0016 * i), (0.1485, 0.105, 0.0004), "paper", r=0, R=bl.rz(float(r.normal(0, 0.02))), tint=float(r.normal(0, 1)))
     props.sheet(b, np.array([0.147, -0.105, 0.062 + 0.0045 + 0.0016 * 5]), (0, 1.0, 0), (-1.0, 0, 0), 0.21, "form", "print", wave=0.0005)
+    for x in (-0.150, 0.150):                                # studs under the upper tray
+        for y in (-0.1235, 0.1235):
+            b.box((x, y, 0.0592), (0.004, 0.0013, 0.0029), "phone", r=0.0004)
     put(coll, "desk_trays", b.mesh("unit_trays"), 25.10, -3.00, zt + 0.02, 0.03, T)
     b = MB(465)                                               # badge and lanyard, thrown down
     props.sheet(b, (-0.043, -0.027, 0.0012), (1.0, 0, 0), (0, 1.0, 0), 0.086, "badge", "print_gloss", n=(2, 2))
@@ -649,7 +654,7 @@ def desk_more(coll, zt, T):
     b = MB(466)                                               # leaflets in a stand of clear plastic
     for k in range(3):
         y = -0.112 + 0.112 * k
-        b.box((0.016, y, 0.0015), (0.022, 0.054, 0.0015), "acrylic", r=0.0006)
+        b.box((0.0132, y, 0.0015), (0.0248, 0.054, 0.0015), "acrylic", r=0.0006)
         b.box((0.034, y, 0.080), (0.0010, 0.054, 0.080), "acrylic", r=0.0006, R=bl.ry(0.12))
         n = (7, 3, 9)[k]
         for i in range(n):
@@ -682,7 +687,7 @@ def desk_more(coll, zt, T):
         P = mid + g + (s[:, None] * d + (s ** 2)[:, None] * d * (0.45, 0.45, -0.20)) * ln
         b.tube(np.vstack([[mid - (0, 0, deep) + g * 0.1], P]), 0.0016, "twig", 5)
         for q in range(3, 26):
-            c = P[0] + (P[-1] - P[0]) * 0 + np.array([np.interp(0.30 + 0.70 * q / 25, s, P[:, k]) for k in range(3)])
+            c = np.array([np.interp(0.30 + 0.70 * q / 25, s, P[:, k]) for k in range(3)])
             w = float(r.uniform(0, 6.28))
             e = bl.unit(np.array([math.cos(w), math.sin(w), float(r.uniform(-0.1, 0.8))]))
             u = bl.unit(np.cross(e, r.normal(0, 1, 3)))
@@ -749,8 +754,8 @@ def wall_more(coll, W, N, S, E, z, h):
     b.box((c[0], y - 0.018, c[2] + 0.522), (0.009, 0.058, 0.004), "black_plastic", r=0.003, R=bl.rx(-0.05))
     b.rev([(0.0165, 0.0), (0.0165, 0.012), (0.0145, 0.014), (0.0001, 0.014)], "sign_white", 20, c=(c[0] + 0.016, y - 0.004, c[2] + 0.505), R=bl.ry(math.pi / 2))
     q = np.linspace(0, 1, 24)
-    b.tube(np.stack([c[0] - 0.018 - 0.082 * np.sin(math.pi * np.clip(q * 1.15, 0, 1)) ** 0.8, y - 0.02 + 0 * q, c[2] + 0.505 - 0.33 * q], 1), 0.0075, "rubber", 10)
-    b.tube([(c[0] - 0.054, y - 0.02, c[2] + 0.19), (c[0] - 0.050, y - 0.02, c[2] + 0.11)], [0.009, 0.014], "black_plastic", 12)
+    b.tube(np.stack([c[0] - 0.018 - 0.082 * np.sin(math.pi * np.clip(q * 1.15, 0, 0.5)) ** 0.8 + 0.008 * np.clip((q - 0.435) / 0.565, 0, 1) ** 2, y - 0.02 + 0 * q, c[2] + 0.505 - 0.33 * q], 1), 0.0075, "rubber", 10)
+    b.tube([(c[0] - 0.092, y - 0.02, c[2] + 0.19), (c[0] - 0.0895, y - 0.02, c[2] + 0.11)], [0.009, 0.0138], "black_plastic", 12)
     u0, u1, v0, v1, q = props.art("foam")
     a = np.linspace(-0.72, 0.72, 13)
     G = np.array([[(c[0] + 0.0756 * math.sin(t), y - 0.0756 * math.cos(t), c[2] + 0.16 + 0.147 * k) for k in (0, 1)] for t in a])
@@ -793,7 +798,8 @@ def umbrella(b, foot, at, length, m, crook):
         k = 0.24 * (0.4 + 0.6 * t)
         w = a + 2.1 * t                                       # the panels are wound round the stick
         G.append([foot + e * (q * length / 0.9) + (R * (1 + k * np.abs(np.sin(4 * p + 1.4 * t)) - k * 0.5)) * (math.cos(p) * u + math.sin(p) * v) for p in w])
-    b.sheet(np.array(G), m, flip=True)
+    ring = lambda q, R: [foot + e * (q * length / 0.9) + R * (math.cos(p) * u + math.sin(p) * v) for p in a]                 # noqa: E731
+    b.sheet(np.array([ring(0.042, 0.0047)] + G + [ring(0.706, 0.0048)]), m, flip=True)                  # gathered on the stick at both ends
     c = foot + e * (0.70 * length / 0.9)
     b.tube([c - e * 0.01, foot + e * (length * 0.93)], 0.0045, "steel", 8)
     if crook:
@@ -863,7 +869,7 @@ def clutter(coll, zt, T):
     b.rev([(0.0001, 0.0002), (0.031, 0.0002), (0.0385, 0.004), (0.041, 0.012), (0.041, 0.092), (0.0402, 0.0935), (0.0385, 0.0930), (0.0380, 0.090), (0.0375, 0.012), (0.0001, 0.008)], "mug", 32)
     b.rev([(0.0378, 0.058), (0.0001, 0.0585)], "coffee", 32)
     a = np.linspace(-1.35, 1.35, 14)
-    b.tube(np.stack([0.040 + 0.029 * np.cos(a), 0 * a, 0.050 + 0.030 * np.sin(a)], 1), 0.0047, "mug", 10)
+    b.tube(np.vstack([(0.0411, 0, 0.0203), np.stack([0.040 + 0.029 * np.cos(a), 0 * a, 0.050 + 0.030 * np.sin(a)], 1), (0.0411, 0, 0.0797)]), 0.0047, "mug", 10)
     put(coll, "desk_mug", b.mesh("unit_mug"), 24.86, -1.74, zt + 0.02, 1.9, T)
     b = MB(433)                                               # a pile of forms and returned books
     for i in range(22):
@@ -951,6 +957,8 @@ def fittings(coll, W, N, S, E, z, h):
         props.sheet(b, o, u, v, w, name, m, curl=float(r.uniform(0.002, 0.012)) * q / 0.2, foot=float(r.uniform(0, 0.006)), wave=0.0006, phase=i)
         for e in ((-0.42, 0.42) if w > 0.2 and i % 2 else (0.0,)):
             b.rev([(0.0055, 0), (0.0055, 0.004), (0.004, 0.007), (0.0001, 0.0075)], str(r.choice(["sign_red", "sign_blue", "enamel_white", "brass"])), 12, c=o + u * w * (0.5 + e) + v * (q - 0.012) + W.n * 0.0004, R=np.stack([W.u, UP, W.n], 1))
+            h = o + u * w * (0.5 + e) + v * (q - 0.012)       # its needle, down to the cork
+            b.tube([h - W.n * (0.0010 + 0.0007 * i), h + W.n * 0.0010], 0.0005, "steel", 6)
     town.letters(W, "AUSHANG", a0 + 0.475, zz + 0.79, 0.055, 0.0016, "letters", 0.002, "Poppins-Medium.ttf")
     # exit sign over the entrance, seen from inside: figure, door and arrow
     a, zz = (L.PORTAL["y0"] + L.PORTAL["y1"]) / 2 - y0, z + L.PORTAL["h"] + 0.16

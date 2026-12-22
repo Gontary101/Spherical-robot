@@ -80,7 +80,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; put the slip of the pose into the simulation, then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
-| localisation | own filter, two tuning drives only: 0.15 and 0.24 % drift over 100 m (0.40 and 0.41 % over 10 m), map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
+| localisation | three of seven counted test drives (frozen, once; 247 to 404 m): drift 0.20 to 0.29 % over 100 m, tilt after 20 s 0.18 to 0.31 deg, at most 0.79 later; loop closure: 0 false of 255 loops in 12 runs, end error 0.57 -> 0.06 m, with an odometry made 3 % worse 9.6 -> 0.11 m. Start with half a turn on the spot | four more test drives; **one false loop when the robot is carried 15 m and does not notice:** it must notice (wheels without load, scans that do not fit) and cut the track there; streets that look alike; 20 s blind; finding itself again in a known town; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
 | town | J5, commit e562170: overlap of picture and physics (647 objects, 0 overlaps), cuts in meshes, football up to 4.5 m/s, loose things (119 runs, deepest 0.20 mm). Recordings, drafts and contact checks may use it | **J5 is not the final scene.** The hole check missed small openings (floors were cut 15 mm beside the walls: one corner of 24 x 24 cm, slits of 15 to 18 mm, four places in all that film cameras can see). One rebuild, J6, cures them and four spots that look computed (list in `handoff/world.md`); collision shapes and places of all things stay the same to the last digit. The workshop (`studio.py`, `workshop.py`) is still in work |
 | film | 15 shots, 74.3 s, 1,783 frames, 31 to 36 hours on a T4. Drafts of kerb, ramp, push, getup, home exist | everything final, see section 6 step 6 |
@@ -217,15 +217,15 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: controller c6 (not released yet) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
-### slam (`mk3/handoff/slam.md`, changed 22 Dec, 22:11 UTC)
-(22 Dec, 22:05 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
+### slam (`mk3/handoff/slam.md`, changed 22 Dec, 22:52 UTC)
+(22 Dec, 22:55 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
 - Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
 - Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
   12 to 25 loops a run, none of them false at any moment (after a rule was changed: before that one false one was in for 5 m of way and was thrown out again).
 - Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
-- COUNTED so far, 2 of 7 (112 round, 358 m; 215 blocks, 404 m): over 100 m 0.20 and 0.25 %, heading 0.27 and 0.22 deg/100 m, off at the end 0.57 and 0.39 m, after closing loops 0.06 and 0.12 m. False loops 0 in 12 runs (as it is, 1 %,
-  twice 3 %, carried 15 m unnoticed and noticed), 229 loops taken. Carried unnoticed it never finds back (known limit).
+- COUNTED so far, 3 of 7 (112 round 358 m, 215 blocks 404 m, 116 bench 247 m): over 100 m 0.20 / 0.25 / 0.29 %, heading 0.27 / 0.22 / 0.12 deg/100 m, tilt after 20 s 0.18 / 0.31 / 0.19 deg, at most 0.79; off at the end 0.57 / 0.39 / 0.20 m,
+  with loops closed 0.06 / 0.12 / 0.08 m. False loops: 0 of 255 in 12 runs (as it is, 1 %, twice 3 % worse). Carried 15 m and noticed: found itself in 2 of 3; the third was a fault of the test set-up (below). Carried and NOT noticed: 1 false loop in 3 runs.
 - Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
   wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (113, 115 and 117 were recorded but never scanned or looked at; dropped. The odometry of 111 had been run before, with version 2 of the filter.)
 - Next: look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
@@ -269,15 +269,15 @@ State 22 December 2026, 22:45 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** only the queue for the graphics card.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop.blend; <bpy python> check_workshop.py out/workshop.blend; <bpy python> tools/pack.py out/workshop.blend out/workshop_packed.blend`
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 22:27 UTC)
-22 December 2026, 22:30 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
-- **Works:** 15 shots, 73.5 s, 1,764 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
+### film (`mk3/handoff/film.md`, changed 22 Dec, 22:48 UTC)
+22 December 2026, 22:50 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
+- **Works:** 15 shots, 74.3 s, 1,783 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
 - **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), which is rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm). Its camera is not looked at yet.
 - **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `kerb` fails with the controller of 21:47 (stands 0.44 m past the kerb): c7's business.
 - **Repaired tonight:** the recorder was up to 7 ms late and unevenly (now exact, old files are corrected when read); the ball in `push` jumped 6.7 m before the kick (now kicked from where it lies); a football is flat where it hits.
 - **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot.
 - **Contact check** (`verify.py`) on J5: new push 0 violations in all 96 frames, contact and steps (ball and robot overlap 0.6 mm at most, 1 allowed); home and kerb 0 with the old check, ramp 0 up to frame 72. All again on J6 with the takes of c6.
-- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). New push good (frames 5 to 33 looked at one by one). Getup, inside and the mist with a travelling camera wait for the rented card.
+- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). Push accepted (frames 7 and 10 to 33 looked at one by one), getup accepted at 4.8 s; its camera now comes 20 % closer from frame 48 on and rests for the last half second, not looked at yet. Inside and the mist with a travelling camera are in the line for the rented card.
 - **Next:** those drafts, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
 - **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), workshop (`town.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD, J6 and the workshop.
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 22 December from an empty folder on the T4 (`tools/bare_clone.py`: Blender, scans, people, take, town, frame; only robot.glb was given), and on 4 cores without a card.
@@ -311,4 +311,14 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 Open
 - Stalls: not yet in a joint scene, physics part of check_overlap.py not finished; foot plates, sand and setts behind the site fence have no collision shape (stalls.solids_wanted() gives the plates).
 - (more in the note)
+
+### arm (`mk3/handoff/arm.md`, changed 22 Dec, 22:48 UTC)
+22 December 2026, 22:55 UTC. The arm's design is finished; nothing is built or measured.
+- **Works** (calculated): `calc_arm.py` with the new load case LC8, a tip lands on a stair. Limits for the controller: 600 N front, 720 N rear, along the arm at 100 Hz in the stairs' simulation, 0.39 m/s
+  towards the stair. Its target of 515 N keeps a reserve of 1.17 and 1.4.
+- **Does not stand:** the landing 13057_F of the first proof, 1,107 N at 100 Hz, 1.85 kN really on one front wheel: clutch bearing CSK15 at 0.73 of its static rating. The controller must not land like that.
+- **Not proven:** the rear omni-wheels (up to 660 N on one, vendor's rating 222 N). Press test in `cad/README.md`, arm.py. Also the bearing 61810 inside the RS04 (rows from `tilt.json`, owner: body).
+- **Running:** finite elements of hub, tube and tip housing under LC8.
+- **Next:** when the stairs' second proof is done, take its hardest landings into `cad/landings/`, run `calc_land.py`, then `calc_arm.py`.
+- **To go on:** `python3 mk3/cad/calc_land.py && python3 mk3/cad/calc_arm.py` (3 minutes); the last line must be `0 below their minimum`.
 <!-- live:end -->

@@ -172,13 +172,21 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - Hard stops at STOW and MIN angles (rubber), a stow latch if gravity / friction does not hold it, cable-free.
 - Travel MIN_DEG -90 ... STOW 154.4 deg from +x (front; rear mirrored). The arms cross while unfolding, front one leading.
 - `sweep.py`: clearance over the whole travel against everything stationary, wheels and each other.
+- **LC8, a tip lands on a stair** (`calc_land.py`, `calc_arm.py`; calculated, not measured). The stairs' simulation gives the right speed and impulse of a landing but not its peak: its contact is a damper of
+  6 ms, its arm rigid, its step 2 ms. `calc_land.py` takes its hardest landings again with the polyurethane as finite elements press it, tube and bearings that give, steps of 0.05 ms. The pulse is 5 to 7 ms
+  long. The tread decides its height (calculated with 35 MPa, the stiff end; with 25 MPa a tenth less); the arm's give lowers it only when the stair is hit at an angle to the arm (a third at 20 deg).
+  - Allowed: **600 N front, 720 N rear, along the arm at 100 Hz in the simulation**, or 0.39 m/s of the tip towards the surface it hits. The controller aims at 515 N.
+  - First to go, front: the clutch bearing, when one wheel takes all (1.35 kN are its static rating), then the clutches' torque. Rear: the trunnion's 61902 (factor 1.23 in the hardest landing seen).
+  - Fatigue: 1,000 flights of 7 steps, 40,000 blows on the rear arm and 5,000 on the front one, every one as hard as the hardest: tube at its screw holes 1.8.
+  - **Not proven: the rear omni-wheels.** A hard landing puts up to 660 N on one, the vendor allows 222 N and does not state the steel of the roller pins. Before the first stair, press one wheel in a vice with a
+    scale or a press: 1,000 N on one roller, ten times. The roller must still turn freely and its pin must be straight. If not: hardened dowel pins of the same 3.2 mm, no added weight.
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.
   Only pan, deck and the axle tie the plates. In a hard landing the plates shift by about 0.6 mm against each other in every direction, and a sheet that ties them beside the axle breaks, stiff or
   springy; a sheet on one plate alone lets the bays swing on it by 11 mm (all three were calculated with calc_drop.py). Nothing else may be fixed to both plates, and nothing heavy between them to one.
 - **Mast box** (`mast_box`): stands on four lugs of the ring between the drives (8 x M4, `mast_screw`), moves with the axle and touches neither plate. It carries both bays and the mast.
-  It comes from above over the ring once the frame is on the axle, then the bays from the side. The rods of the mast are to be the first to go in a fall on the head: guide block, box, lugs and ring
+  On the bench it comes from above over the ring; its screws are tightened, the four pin holes reamed 8 H7 through wall and lug, the pins pressed in, then the bays go on. The rods of the mast are to be the first to go in a fall on the head: guide block, box, lugs and ring
   are calculated with the 490 N that bend them.
   Bays and box move by up to 1 mm against pan, deck and plates in a hard landing: every cable from them to a plate keeps a loop of 10 mm, nothing is glued or tied across.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
@@ -187,7 +195,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   - Built on the bench: both drives in an angle section, ring between them, 20 screws with 2.3 N m through the windows, connectors free in their notches. Measure the length over the two front faces;
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
-  - Changing a drive: both wheels with their hubs off, left half off, bays and mast off the ring, then the axle comes out sideways; the deck stays (service.py).
+  - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a

@@ -215,6 +215,35 @@ def bench():
         bl.move(o.data, S, (-2.32, 0, 0))
         o.data.flip_normals()
         parts.append(o)
+    # The scan is a kit of loose modules laid out side by side: ends, boards and struts of the back 10 to 15 cm apart, the arm rests 10 cm above the ends.
+    # Put together within the length that it has (the collision boxes stay as they are): the boards run on to the ends and lie on their ledges
+    mid = -1.16
+    for k, half in (("seat", 1.1175), ("seat_back", 1.0375), ("crossbar", 1.1195)):
+        me = p[k].data
+        v, f = bl.arrays(me)
+        n = np.array([w.index for w in me.vertices])
+        E = np.array([e.vertices[:] for e in me.edges])
+        q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+        g, last = np.arange(q.max() + 1), None
+        while last is None or (g != last).any():              # each board gets the smallest number among its corners
+            last = g.copy()
+            for a, c in ((0, 1), (1, 0)):
+                np.minimum.at(g, q[E[:, a]], last[q[E[:, c]]])
+        g = g[q]
+        for i in np.unique(g):                                # the board of the seat between the struts of the back is shorter
+            c = n[g == i]
+            h = np.abs(v[c, 0] - mid).max()
+            v[c, 0] = mid + (v[c, 0] - mid) * ((1.0375 if k == "seat" and h < 0.88 else half) / h)
+        me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+        me.update()
+    for k in ("back_support_l", "back_support_r"):
+        v, _ = bl.arrays(p[k].data)
+        bl.move(p[k].data, np.eye(3), (0.0993 * np.sign(v[:, 0].mean() - mid), 0, 0))
+    for o in [q for q in parts if q.name.startswith("arm_rest")]:
+        v, _ = bl.arrays(o.data)
+        v[v[:, 2] < v[:, 2].min() + 0.004, 2] -= 0.0995
+        o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
+        o.data.update()
     return _norm(bl.join(parts, "bench"), (0, -1))
 
 
@@ -289,6 +318,9 @@ def bin_():
     for k in range(4):
         a = math.pi / 4 + math.pi / 2 * k
         b.box((0.185 * math.cos(a), 0.185 * math.sin(a), 0.745), (0.004, 0.014, 0.085), "green_paint", r=0.002, R=rz(a))
+    b.rev([(0.0001, 0.0513), (0.060, 0.0513), (0.060, 0.0997), (0.0001, 0.0997)], "steel_paint", 24)                          # the foot between plinth and drum
+    for z in (0.085, 0.655):                                 # rings on the drum that carry the slats
+        b.rev([(0.1963, z - 0.010), (0.1992, z - 0.010), (0.1992, z + 0.010), (0.1963, z + 0.010)], "ink", 48)
     b.rev([(0.188, 0.826), (0.214, 0.826), (0.2145, 0.832), (0.205, 0.862), (0.16, 0.888), (0.08, 0.902), (0.0001, 0.906)], "green_paint", 48)
     return b.obj("bin", bpy.context.scene.collection)
 
@@ -396,6 +428,9 @@ def bike(paint="bike_paint", name="bike", seed=11):
         w = 0.085 * (1 - u) ** 0.8 + 0.019 if u < 0.6 else 0.085 * 0.4 ** 0.8 * (1 - (u - 0.6) / 0.4) ** 0.7 + 0.019 * math.sqrt(max(0.05, 1 - (u - 0.6) / 0.42))
         G.append([(st[0] - 0.12 + 0.27 * u, w * math.sin(t), st[2] + 0.030 + 0.028 * math.cos(t) - 0.02 * u + (0.0 if abs(t) < 1.6 else -0.03)) for t in np.linspace(-2.2, 2.2, 13)])
     b.sheet(np.array(G), "saddle", flip=True)
+    b.tube([st - (seat1 - bb) * 0.02, (st[0], 0, st[2] + 0.0098)], 0.0125, "steel", 12)             # clamp on the post, and the springs between its plate and the leather
+    for x, y, h in ((-0.055, -0.011, 0.0505), (-0.055, 0.011, 0.0505), (0.060, 0.0, 0.0425)):
+        b.tube([(st[0] + x, y, st[2] + 0.0262), (st[0] + x, y, st[2] + h)], 0.006, "steel", 10)
     b.box((st[0] - 0.01, 0, st[2] + 0.018), (0.10, 0.02, 0.008), "steel", r=0.003)
     stem = head1 + unit(head1 - head0) * 0.14
     b.tube([head1, stem, stem + (0.05, 0, 0.015)], 0.0125, "chrome", 12)
@@ -418,7 +453,7 @@ def bike(paint="bike_paint", name="bike", seed=11):
         p = bb + np.array([0, 0.068 * s, 0])
         b.tube([p, p + d], [0.011, 0.0085], "alu", 10)
         b.box(p + d + (0, 0.055 * s, 0), (0.042, 0.045, 0.010), "black_plastic", r=0.004)
-    b.tube([bb + (-0.05, 0.03, -0.01), (-0.16, 0.175, 0.0173)], 0.0075, "alu", 10)         # kickstand
+    b.tube([bb + (-0.021, 0.03, -0.012), bb + (-0.05, 0.03, -0.01), (-0.16, 0.175, 0.0173)], 0.0075, "alu", 10)         # kickstand
     b.rev([(0.012, -0.04), (0.030, -0.036), (0.034, 0.010), (0.028, 0.030), (0.0001, 0.034)], "chrome", 20, c=(0.468, 0, 0.70), R=ry(math.pi / 2 + 0.05))
     o = b.obj(name, bpy.context.scene.collection)
     bl.move(o.data, rx(math.radians(-3.2)), (0, 0, 0))

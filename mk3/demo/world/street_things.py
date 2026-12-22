@@ -326,6 +326,10 @@ def signs(coll):
     F = town.Face(b, (L.X_NSIDE, L.Y_N, 0), (0, -1.0, 0))
     F.box(0.30, 1.35, 3.05, 3.33, 0.001, 0.006, "enamel", r=0.001)
     town.letters(F, "Marktplatz", 0.825, 3.19, 0.135, 0.0062, "enamel_white", 0.0008, "Poppins-Medium.ttf")
+    for a in (0.33, 1.32):                                   # its screws, with a sleeve between sheet and plaster
+        for z in (3.08, 3.30):
+            b.tube([F.P(a, z, -0.0037), F.P(a, z, 0.0007)], 0.007, "steel", 12)
+            b.rev([(0.0055, 0.0), (0.0050, 0.0016), (0.0001, 0.0024)], "steel", 12, c=F.P(a, z, 0.0063), R=np.stack([F.u, np.array([0, 0, 1.0]), F.n], 1))
     b.obj("street_name", coll)
 
 

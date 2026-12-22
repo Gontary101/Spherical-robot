@@ -220,7 +220,7 @@ def main():
     t, gaps = z["t"][k], set()
     if o.get("cut"):
         a, b = np.searchsorted(way, [o["cut"], o["cut"] + o["carry"]])
-        T[b:] = T[a - 1] @ L.inv(T[b]) @ T[b:]
+        T[b:] = L.flat(T[a - 1]) @ L.inv(L.flat(T[b])) @ T[b:]     # it does not know that it was moved, but it still knows the vertical
         k = np.r_[0:a, b:len(T)]
         T, X, t = T[k], [X[i] for i in k], t[k]
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
