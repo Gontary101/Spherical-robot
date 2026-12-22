@@ -1,6 +1,7 @@
 """Does the picture boil? The same frames of a shot at several noise thresholds. Blender's python, on the graphics card (part 1), then the film's python here (part 2):
     FILM=.. CAMPUS=.. FILM_DEVICE=GPU python tools/flicker.py render <shot> <first> <last> .03,.015,.. <out dir> [seconds]     missing frames only; the thresholds take turns
     FPY tools/flicker.py compare <shot> <dir of the frames> <first> <last> .03,.015,..                                        spread over time, after the camera's motion is taken out
+    FILM=tools/film_move.json FPY tools/flicker.py mist t_move <first> <last> <out dir> [quality]     the same frames without and with their mist as n0_, nmist_, for compare with "mist,0"
 """
 import os
 import sys
@@ -17,6 +18,15 @@ if sys.argv[1] == "render":
             if os.path.exists(f): continue
             if time.time() - t0 + 1.2 * last > limit: print("time is up", flush=True); sys.exit()
             t = time.time(); S.cycles.adaptive_threshold = float(n); act.overlays.update(k); act.goto(S, k); BF.lens(F, s, S, k); S.cycles.seed = k; T = BF.render(f); last = time.time() - t; print(f"{n} frame {k}: {last:.1f} s {T}", flush=True)
+elif sys.argv[1] == "mist":
+    import filmspec as FS
+    import finish as X
+    import OpenEXR
+    shot, a, b, d, q = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], (sys.argv[6:] or ["check"])[0]; F = FS.film(); s = FS.shot(F, shot); os.makedirs(d, exist_ok=True)
+    for k in range(a, b):
+        f = os.path.join(FS.OUT, "raw", q, shot, f"f{k:04d}"); assert os.path.exists(f + "_mist.exr"), f + " has no mist"
+        for n, im in (("0", X.exr(f + ".exr")), ("mist", X.linear(F, s, k, q))):
+            with OpenEXR.File({"type": OpenEXR.scanlineimage, "compression": OpenEXR.ZIP_COMPRESSION}, {"RGB": OpenEXR.Channel(im.astype("float32"))}) as o: o.write(f"{d}/n{n}_{k:04d}.exr")
 else:
     import cv2
     import numpy as np

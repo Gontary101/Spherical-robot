@@ -75,10 +75,10 @@ def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True):
 
 def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
-    p = os.path.join(FS.OUT, "raw", qn, s["id"], f"f{k:04d}"); rgb = exr(p + ".exr"); g = s.get("air", {})
-    if g is False or not os.path.exists(p + "_mist.exr"): return rgb
-    import air                                                   # the light in the mist (world/air.py); "air": {"gain": .5} per shot needs no new render
-    return np.asarray(air.apply(rgb, p + "_mist.exr", g.get("gain", 1.0)), np.float32)
+    p = os.path.join(FS.OUT, "raw", qn, s["id"], f"f{k:04d}"); rgb = exr(p + ".exr"); g = FS.mist(s)
+    if not g or not os.path.exists(p + "_mist.exr"): return rgb
+    import air                                                   # the light in the mist (world/air.py); another strength needs no new render
+    return np.asarray(air.apply(rgb, p + "_mist.exr", g), np.float32)
 
 
 # ------------------------------------------------------------------------------------------------- titles and telemetry

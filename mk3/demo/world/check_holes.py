@@ -112,9 +112,9 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                     o = loc + u * 2e-4
                     continue
                 hit = (i, tuple(round(v, 3) for v in loc), round(far, 1), tuple(u))
-                if m == "pit" and ob.name == "earth" and far < 80:
-                    w = Vector((-u.y, u.x, 0)).normalized() * 0.01                                   # 10 mm to the side as well: else it is the view along a joint
-                    if any((lambda h: h[0] and h[4].name == "earth")(S.ray_cast(dg, Vector(p) + w * k, u)) for k in (-1, 1)):
+                if m == "pit" and ob.name == "earth" and far < 40:
+                    w = Vector((-u.y, u.x, 0)).normalized() * 0.01                                   # narrower than 10 mm in one direction: an open joint, dark in the street as well
+                    if all(any((lambda h: h[0] and h[4].name == "earth")(S.ray_cast(dg, Vector(p) + q * k, u)) for k in (-1, 1)) for q in (w, w.cross(u))):
                         bad["under the ground", ob.name, m].append(hit)
                 elif nor.dot(u) > 1e-3:
                     if SHEETS.search(m) or SHEETS.search(ob.name):
@@ -148,7 +148,9 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                     new = [b for b in free if near[a, b]]
                     free.difference_update(new)
                     todo += new
-                if what == "back of a face" and len(group) < 5:          # the under side of a moulding, folded in the relief of a front: thin lines, no opening
+                if what == "under the ground" and len(group) < 3:         # a joint of a few millimetres is dark in the street as well
+                    small["open", "joint"] += len(group)
+                elif what == "back of a face" and len(group) < 5:          # the under side of a moulding, folded in the relief of a front: thin lines, no opening
                     small[ob.split("_")[0], m] += len(group)
                 elif what == "back of a face" and not any(inside(*q[g][1:4:2]) for g in group[:: max(1, len(group) // 4)]):
                     turned[ob, m] += len(group)

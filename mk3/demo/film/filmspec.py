@@ -215,6 +215,16 @@ def _noise(t, seed):
 _sums = {}
 
 
+MIST = dict(desk=0.6, wide=0.0)                                  # strength of the light in the mist (world/air.py) when grading; every other shot outdoors: 0.8, workshop: none
+
+
+def mist(s):
+    """Strength for a shot; "air": {"gain": x} in film.json goes before it, "air": false leaves out the motes as well."""
+    a = s.get("air")
+    if a is False or s.get("scene") != "campus": return 0.0
+    return float((a or {}).get("gain", MIST.get(s["id"], 0.8)))
+
+
 def proven(s):
     """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
     f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py")}

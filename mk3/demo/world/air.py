@@ -55,6 +55,15 @@ def rooms(camera):
     return tuple(out)
 
 
+EYES = ("camera", "diffuse", "transmission", "shadow")       # rays that see the mist when it is on
+
+
+def _show(o, on):
+    """The mist on or off without taking it out of the scene (then nothing has to be sent to the card again). Off: only for rays that do not exist here."""
+    for k in EYES:
+        setattr(o, "visible_" + k, on)
+
+
 def _mist(k, coll, gain):
     x0, x1, y0, y1, z0, z1, d, g, _ = ROOMS[k]
     m = bpy.data.materials.new("air_" + k)
@@ -72,6 +81,7 @@ def _mist(k, coll, gain):
     q.display_type = "BOUNDS"
     q.visible_glossy = False                                  # puddles and panes show the square without it
     coll.objects.link(q)
+    return q
 
 
 def _mote_material():
@@ -166,8 +176,9 @@ def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
     coll = bpy.data.collections.new("air")
     scene.collection.children.link(coll)
     mist = rooms(camera) if mist is True else tuple(mist or ())
-    for k in mist:
-        _mist(k, coll, gain)
+    for k in mist or (rooms(camera) if WAIT else ()):
+        q = _mist(k, coll, gain if mist else 1.0)
+        _show(q, bool(mist))
     if motes:
         n = int(max(v[8] for v in ROOMS.values()) * CELL.prod())
         me = bpy.data.meshes.new("air_motes")
@@ -181,6 +192,7 @@ def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
     return mist
 
 
+WAIT = True                                                   # the mist stays in the scene between its pictures, switched off
 DEPTH = 100.0                                                 # m, white in the distance pass
 
 
@@ -195,12 +207,15 @@ def mist(scene, camera, path, samples=16, seed=0, percent=50):
     keep += [(r, k, getattr(r, k)) for k in ("filepath", "resolution_percentage")] + [(w, k, getattr(w, k)) for k in ("start", "depth", "falloff")]
     keep += [(im, k, getattr(im, k)) for k in ("media_type", "file_format", "color_mode", "color_depth", "exr_codec")]
     keep += [(v, k, getattr(v, k)) for k in ("use_pass_mist", "use_pass_combined")] + [(v.cycles, "use_pass_volume_direct", v.cycles.use_pass_volume_direct)]
-    coll = bpy.data.collections.new("air_mist")
-    scene.collection.children.link(coll)
-    old = scene.camera
+    old, there = scene.camera, [bpy.data.objects.get("air_" + k) for k in R]
+    coll = None
+    if not all(there):
+        coll = bpy.data.collections.new("air_mist")
+        scene.collection.children.link(coll)
     try:
-        for k in R:
-            _mist(k, coll, 1.0)
+        there = [o or _mist(k, coll, 1.0) for k, o in zip(R, there)]
+        for o in there:
+            _show(o, True)
         scene.camera = camera
         c.samples, c.use_adaptive_sampling, c.use_denoising, c.max_bounces, c.seed, c.use_animated_seed = samples, False, False, 0, seed, False
         w.start, w.depth, w.falloff = 0.0, DEPTH, "LINEAR"
@@ -211,12 +226,15 @@ def mist(scene, camera, path, samples=16, seed=0, percent=50):
         v.use_pass_combined = False
         bpy.ops.render.render(write_still=True)
     finally:
-        for o in list(coll.objects):
+        for o in there:
+            _show(o, False)
+        for o in list(coll.objects) if coll else ():
             me, m = o.data, o.data.materials[0]
             bpy.data.objects.remove(o)
             bpy.data.meshes.remove(me)
             bpy.data.materials.remove(m)
-        bpy.data.collections.remove(coll)
+        if coll:
+            bpy.data.collections.remove(coll)
         scene.camera = old
         for q, k, x in keep:
             setattr(q, k, x)
@@ -240,7 +258,7 @@ def smooth(v, rgb, r=6, eps=0.02):
     med = np.stack([cv2.medianBlur(np.ascontiguousarray(v[..., i]), 5) for i in range(v.shape[-1])], -1)
     v = np.minimum(v, med * 2.5 + 0.01 * (med.max((0, 1)) + 1e-6))                     # single sparks
     big = np.maximum(rgb, 0).astype(np.float32) + 0.03
-    own = np.log(cv2.GaussianBlur(med[..., :3].mean(-1), (0, 0), 1.5) + 0.004)
+    own = np.log(cv2.GaussianBlur(np.minimum(v, med * 2.5 + 0.004)[..., :3].mean(-1), (0, 0), 2.0) + 0.004)
     size = rgb.shape[1::-1]
     lum = big.mean(-1)
     full = np.stack([np.log(lum), np.log(big[..., 0] / big[..., 2]), cv2.resize(own, size, interpolation=cv2.INTER_LINEAR)], -1)

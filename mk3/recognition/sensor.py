@@ -108,7 +108,7 @@ class Eyes:
             box = (min(u.max(), 720) - max(u.min(), 0)) * (min(w.max(), 720) - max(w.min(), 0))
             if hidden > HIDDEN or box * (1 - hidden) < PIXELS:
                 continue
-            if self.perfect:
+            if self.perfect or q.get("always"):               # always: a thing that has this name in every picture, for worst cases
                 finds.append(dict(cls=q["cls"], conf=.9, at=tuple(q["xy"]), sd=.05, fit=True, size=q["size"], true=q["id"]))
                 continue
             e = self._draw(q, r, hidden, self._mood((q["id"], side), v), th)

@@ -30,6 +30,7 @@ an area without a note was interrupted before it could write one. The code on th
 - LiDAR mast: up whenever the robot drives, climbs or works, down only as a ball, unfolding and getting up. Sideways falls with the mast up: the LiDAR's head meets the ground in 9 of 48, each counts as a damaged mast (rods bend from about 290 N). A cure in the CAD is being looked at and does not hold up the freeze.
 - Tip side load: aim at 80 N, 90 N allowed (calc_arm.py with 90 N: 72 checks, 0 below, lowest 1.05).
 - Stairs: the front depth camera must see (the LiDAR sees nearly nothing from a step); no picture = wait, then back down. No stairs with open risers.
+- Film, mist and sun rays: 0.8 outside, 0.6 in the library lobby, none in "wide" and the workshop (decided 22 December); mixed in when grading, no new render needed to change it.
 - Never "100 times better" as a blanket claim: docs/13 gives the real ratio of every front, also where Mk3 is worse (top speed).
 
 ## Rented machines (Google Colab, the owner's units)

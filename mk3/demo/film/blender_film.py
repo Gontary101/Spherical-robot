@@ -583,7 +583,7 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
                 why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
                 if why: sys.exit(f"{s['id']}: {why}")
             f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; T = render(f + ".exr"); m = time.time(); T["mist_bytes"] = 0
-            if act.air and act.air.mist(S, S.camera, f + "_mist.exr", seed=k): T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
+            if act.air and FS.mist(s) and act.air.mist(S, S.camera, f + "_mist.exr", seed=k): T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
             T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 

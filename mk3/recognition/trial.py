@@ -4,6 +4,7 @@ surrogate, no pictures: what the camera would have reported comes from sensor.py
 
     python3 trial.py follow <out.jsonl> <with | without | perfect> <light> <seeds a-b> [stops]
     python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
+    python3 trial.py posts  <out.jsonl> <without | with | posts> night <seeds a-b>
     python3 trial.py <mission> <out.jsonl> <with | without> <light> <seeds a-b>             first_aid, no_stairs ...: what the caution costs
 
 follow: the person walks 32 m along the pavement from the crossing to the bookshop (LEG=cafe: from the library past the cafe tables, as in missions.json) on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
@@ -112,7 +113,7 @@ class Following(Mission):
 class Eyes(sensor.Eyes):
     """sensor.Eyes with the truth of a running simulation."""
 
-    def __init__(self, sim, world, actors, **k):
+    def __init__(self, sim, world, actors, posts=False, **k):
         super().__init__(**k)
         self.sim, self.actors, self.m = sim, actors, memory.Memory()
         self.fixed = []
@@ -120,6 +121,8 @@ class Eyes(sensor.Eyes):
             c = next((c for n, c in CLASS if g["name"].startswith(n)), None)
             if c and "_" not in g["name"][:-3]:
                 self.fixed.append(dict(id=g["name"], cls=c, xy=tuple(g["pos"][:2]), z=g["pos"][2] - .11 if c == "ball" else float(world.ground(*g["pos"][:2])), size=sensor.SIZE[c]))
+            if posts and g["name"].startswith("bollard") and "_" not in g["name"]:
+                self.fixed.append(dict(id=g["name"], cls="person", always=True, xy=tuple(g["pos"][:2]), z=float(world.ground(*g["pos"][:2])), size=(.2, .2, 1.0)))
         self.world = world
         m = sim.r.m
         self.owner = [m.geom(i).name for i in range(m.ngeom)]
@@ -149,7 +152,7 @@ class Eyes(sensor.Eyes):
 
 def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=None):
     """A Y.Play with the parts above in it; cast(stage actors' specs) may change who and what is there."""
-    old, who = Y.Autonomy, Y.person
+    old = Y.Autonomy
     Y.Autonomy = lambda **k: Seeing(on=mode != "without", **k)
     was = Y.Mission
     Y.Mission = Following
@@ -161,9 +164,6 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
         self.actors.__init__(self.actors.specs)
     Y.Stage.__init__ = begin
 
-    def person(name, path, *a, **k):                        # play.py puts the guide into the robot; simworld refuses that
-        return who(name, [np.array(q, float) + (GUIDE if name == "guide" else 0) for q in path], *a, **k)
-    Y.person = person
     load = json.load
 
     def missions(f):
@@ -176,12 +176,12 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
     try:
         P = Y.Play(mid, seed=seed, verbose=False, moved=moved)
     finally:
-        Y.Autonomy, Y.person, Y.Mission, Y.Stage.__init__ = old, who, was, stage
+        Y.Autonomy, Y.Mission, Y.Stage.__init__ = old, was, stage
         Y.json.load = load
     P.m = dict(P.m, steps=steps)
     P.steps = steps
     if mode != "without":
-        E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect")
+        E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect", posts=mode == "posts")
         sense, P.eyes = P.sim.sense, E
 
         def with_objects():
@@ -192,8 +192,7 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
     return P
 
 
-LEG = dict(street=("crossing_east", ["bookshop"], (0.0, 1.8)), cafe=("library_door", ["cafe", "bookshop"], (1.8, 0.0)))[os.environ.get("LEG", "street")]
-GUIDE = np.array(LEG[2])                                    # where the person stands first, seen from the robot
+LEG = dict(street=("crossing_east", ["bookshop"]), cafe=("library_door", ["cafe", "bookshop"]))[os.environ.get("LEG", "street")]
 
 
 def follow(mode, light, seed, stops):
@@ -260,7 +259,7 @@ def follow(mode, light, seed, stops):
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 170)))
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
-                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
+                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
 
 def spot(w, r, places):
@@ -366,11 +365,37 @@ def plain(mid, mode, light, seed):
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
 
 
+def posts(mode, light, seed):
+    """Along the row of twelve bollards and back (2 x 32 m, the row about 1 m to the side). mode posts: every bollard in sight is called a person in every picture, the worst that can happen at night."""
+    r = np.random.default_rng([seed, 99])
+
+    def cast(specs):
+        for a in specs:
+            if a["name"].startswith("person"):
+                a["wait"] = float(r.uniform(0, 12))
+    P = play("lost_ball", [dict(do="goto", place=q) for q in ("bookshop", "crossing_east")], mode, light, seed, cast, start="crossing_east")
+    log = dict(stood=0.0, longest=0.0, now=0.0, named=0, t=0.0)
+    order = P.mis.step
+
+    def tick(p):
+        dt, log["t"] = P.sim.t - log["t"], P.sim.t
+        log["now"] = log["now"] + dt if abs(P.sim.s["v"]) < .05 else 0.0
+        log["stood"] += dt * (abs(P.sim.s["v"]) < .05)
+        log["longest"] = max(log["longest"], log["now"])
+        if mode != "without":
+            log["named"] = max(log["named"], sum(k["cls"] == "person" for k in P.nav.seen.K.values()))
+        return order(p)
+    P.mis.step = tick
+    R = P.run(until=float(os.environ.get("UNTIL", 200)))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
+                stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], slowed=round(P.nav.slowed, 1))
+
+
 def main(what, out, mode, light, seeds, *more):
     a, b = [int(q) for q in seeds.split("-")] if "-" in seeds else [int(seeds)] * 2
     for s in range(a, b + 1):
         t0 = time.time()
-        r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s) if what == "ball" else plain(what, mode, light, s)))
+        r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s) if what == "ball" else posts(mode, light, s) if what == "posts" else plain(what, mode, light, s)))
         r["wall"] = round(time.time() - t0, 1)
         with open(out, "a") as f:
             f.write(json.dumps(r) + "\n")
