@@ -421,6 +421,12 @@ def pieces():
         q = np.clip(np.exp(-e / 2.0), 0, 0.7)[..., None]
         a[..., :3] = a[..., :3] * (1 - q) + q * 200
         P[f"cover_{i}"] = Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
+    s = Sheet(70, 46, 4.0, (0, 0, 0, 0), 90)                  # what is printed on the football, half gone
+    s.text(35, 3, "VENTO", 17, "Bold", (24, 40, 74, 255), "mt")
+    s.rect(6, 22.5, 64, 24.2, (24, 40, 74, 255))
+    s.text(35, 27, "GRÖSSE 5   410–450 g", 4.6, "SemiBold", (24, 40, 74, 255), "mt")
+    s.text(35, 34, "0,6–0,8 bar   handgenäht", 4.6, "Medium", (24, 40, 74, 255), "mt")
+    P["ball"] = s.done(grain=0.0)
     return P
 
 
@@ -452,6 +458,130 @@ def atlas(W=4096):
     print("print", len(M), im.size)
 
 
+# ------------------------------------------------------------------ the floor of the lobby
+FLOOR = (19.95, 26.05, -5.05, 2.65)                           # x0, x1, y0, y1 of lobby_floor.png, 4 mm per pixel
+
+
+def floor_map(seed=4):
+    """R water that still stands (foot marks from outside, drops, under the umbrellas), G dried dirt: old foot marks, tracks of the sack truck,
+    grime along the walls and round the feet of furniture, B black rubber, scratches of chair legs. Water keeps 0.45 m from the robot's way (y = -1.2)."""
+    import layout as L
+    r = np.random.default_rng(seed)
+    d = 0.004
+    x0, x1, y0, y1 = FLOOR
+    W, H = int((x1 - x0) / d), int((y1 - y0) / d)
+    X, Y = np.meshgrid(x0 + d * (np.arange(W) + 0.5), y0 + d * (np.arange(H) + 0.5))
+    wet, dirt, dark = (np.zeros((H, W), np.float32) for _ in range(3))
+    grain = nd.gaussian_filter(r.normal(0, 1, (H, W)), 1.0).astype(np.float32)
+    grain /= grain.std()
+    slow = nd.gaussian_filter(r.normal(0, 1, (H, W)), 9).astype(np.float32)
+    slow /= slow.std()
+
+    def win(x, y, q):
+        i0, i1, j0, j1 = int((y - q - y0) / d), int((y + q - y0) / d), int((x - q - x0) / d), int((x + q - x0) / d)
+        return slice(max(0, i0), max(0, min(H, i1))), slice(max(0, j0), max(0, min(W, j1)))
+
+    def shoe(M, x, y, a, side, k, size=0.285, tread=0, smear=0.0):
+        s = win(x, y, 0.24)
+        if X[s].size == 0:
+            return
+        u, v = (X[s] - x) * math.cos(a) + (Y[s] - y) * math.sin(a), (-(X[s] - x) * math.sin(a) + (Y[s] - y) * math.cos(a)) * side
+        u, v = u / size, v / size                              # sole from -0.5 to 0.5, the ball is wide, the waist narrow
+        c = 0.02 * np.clip(u + 0.1, 0, 1)
+        half = np.interp(u, (-0.5, -0.47, -0.40, -0.27, -0.10, 0.05, 0.22, 0.36, 0.45, 0.5), (0.0, 0.07, 0.115, 0.115, 0.085, 0.125, 0.165, 0.145, 0.09, 0.0))
+        m = np.clip((half - np.abs(v - c)) / 0.012, 0, 1) * (1 - 0.85 * np.exp(-((u + 0.13) / 0.055) ** 2))
+        if tread == 0:
+            t = np.clip(0.5 + 1.8 * np.sin(u * 95 + 6 * np.abs(v) * 9), 0, 1)
+        elif tread == 1:
+            t = np.clip(0.4 + 1.8 * np.sin(u * 70) * np.sin(v * 70), 0, 1)
+        else:
+            t = np.ones_like(u)
+        press = np.clip(0.75 + 0.55 * slow[s] + 0.25 * grain[s], 0, 1.3)
+        m = m * (0.35 + 0.65 * t) * press * k
+        if smear:
+            m = np.maximum(m, 0.7 * nd.uniform_filter(m, (1, int(smear / d))))
+        M[s] = np.maximum(M[s], m)
+
+    def walk(M, P, k0, fade, tread=0, size=0.285, stride=0.66, start=0, away=0.0):
+        P = np.array(P, float)
+        q = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P, axis=0).T))])
+        s, i = 0.1 + 0.2 * r.random(), start
+        while s < q[-1]:
+            x, y = np.interp(s, q, P[:, 0]), np.interp(s, q, P[:, 1])
+            e = min(q[-1], s + 0.05)
+            a = math.atan2(np.interp(e, q, P[:, 1]) - np.interp(e - 0.1, q, P[:, 1]), np.interp(e, q, P[:, 0]) - np.interp(e - 0.1, q, P[:, 0]))
+            sg = 1 if i % 2 else -1
+            px, py = x - sg * 0.085 * math.sin(a) + r.normal(0, 0.012), y + sg * 0.085 * math.cos(a) + r.normal(0, 0.012)
+            if abs(py + 1.2) >= away:
+                shoe(M, px, py, a + sg * 0.10 + r.normal(0, 0.05), sg, k0 * math.exp(-s / fade) * r.uniform(0.7, 1.0), size, tread)
+            s += stride * r.uniform(0.93, 1.07)
+            i += 1
+    # today's visitors: wet ones still visible, all others dried to a grey print
+    walk(wet, [(21.98, -1.86), (22.9, -2.15), (24.15, -2.55)], 1.0, 1.7, 0, away=0.55)
+    walk(wet, [(21.98, -0.42), (22.9, -0.10), (24.2, 0.62), (25.3, 1.15)], 0.85, 1.2, 1, 0.26, away=0.55)
+    walk(wet, [(21.5, -2.12), (21.9, -2.9), (22.4, -4.2)], 0.9, 1.1, 0, 0.30, away=0.55)
+    for _ in range(26):
+        a = [(21.95, r.uniform(-1.95, -0.45)), (22.8 + r.uniform(-0.3, 0.3), -1.3 + r.normal(0, 0.45))]
+        a.append([(24.25, r.uniform(-2.8, -0.9)), (25.3, 1.0 + r.normal(0, 0.2)), (22.6 + r.uniform(-0.8, 0.8), -4.45), (24.3, -4.4)][int(r.choice(4, p=(0.45, 0.3, 0.15, 0.10)))])
+        if r.random() < 0.5:
+            a = a[::-1]
+        walk(dirt, a, r.uniform(0.25, 0.70), r.uniform(1.5, 5.0), int(r.integers(3)), r.uniform(0.24, 0.30), start=int(r.integers(2)))
+    for sg in (-1, 1):                                        # sack truck to the parcels
+        P = np.array([(20.2, -1.0), (21.9, -0.85), (23.0, -0.45), (24.0, 0.05), (24.4, 0.10)])
+        t = np.linspace(0, 4, 900)
+        x, y = np.interp(t, range(5), nd.gaussian_filter1d(P, 0.01, axis=0)[:, 0]), np.interp(t, range(5), P[:, 1])
+        x, y = nd.gaussian_filter1d(x, 60, mode="nearest"), nd.gaussian_filter1d(y, 60, mode="nearest")
+        a = np.arctan2(np.gradient(y), np.gradient(x))
+        x, y = x - sg * 0.20 * np.sin(a), y + sg * 0.20 * np.cos(a)
+        for i in range(0, len(x), 2):
+            s = win(x[i], y[i], 0.03)
+            v = np.abs(-(X[s] - x[i]) * math.sin(a[i]) + (Y[s] - y[i]) * math.cos(a[i]))
+            dirt[s] = np.maximum(dirt[s], 0.5 * np.clip((0.015 - v) / 0.004, 0, 1) * np.clip(0.7 + 0.5 * slow[s] + 0.3 * grain[s], 0, 1) * (np.abs((X[s] - x[i]) * math.cos(a[i]) + (Y[s] - y[i]) * math.sin(a[i])) < 0.012))
+    # drops: a trail from an umbrella, the ring under the stand
+    D = [(np.interp(t, (0, 1), (21.95, 24.0)) + r.normal(0, 0.05), np.interp(t, (0, 1), (-2.02, -2.75)) + r.normal(0, 0.05), r.uniform(0.002, 0.007)) for t in np.sort(r.random(70) ** 1.6)]
+    D += [(20.5 + r.normal(0, 0.16), 1.12 + r.normal(0, 0.16), r.uniform(0.002, 0.010)) for _ in range(90)]
+    D += [(21.0 + r.normal(0, 0.5), -2.35 + r.normal(0, 0.12), r.uniform(0.002, 0.006)) for _ in range(60)]
+    for x, y, q in D:
+        s = win(x, y, 0.02)
+        if X[s].size:
+            wet[s] = np.maximum(wet[s], np.clip((q - np.hypot(X[s] - x, Y[s] - y)) / 0.003 + 0.5, 0, 1))
+    q = np.hypot((X - 20.52) / 0.21, (Y - 1.05) / 0.15) + 0.16 * slow
+    wet = np.maximum(wet, np.clip((1.0 - q) / 0.05, 0, 1))
+    # where the cloth of the cleaner does not get to
+    B = L.LOBBY
+    edge = np.minimum(np.minimum(Y - B["y0"], B["y1"] - Y), np.minimum(X - B["x0"], B["x1"] - X))
+    rag = 0.012 * slow + 0.006 * grain
+    dirt = np.maximum(dirt, 0.85 * np.clip(1 - (edge + rag) / 0.055, 0, 1) * np.where(X < B["x0"], 0.35 + 0.15 * np.clip(slow, -1, 1), 1.0))
+    K = L.DESK
+    e = np.maximum(np.maximum(K["x0"] + 0.045 - X, X - K["x1"]), np.maximum(K["y0"] + 0.045 - Y, Y - K["y1"] + 0.045))
+    dirt = np.maximum(dirt, 0.75 * np.clip(1 - (np.abs(e) + rag) / 0.035, 0, 1))
+    M = L.MAT
+    e = np.maximum(np.maximum(M["x0"] - X, X - M["x1"]), np.maximum(M["y0"] - Y, Y - M["y1"]))
+    dirt = np.maximum(dirt, 0.6 * np.clip(1 - (np.abs(e) + 0.5 * rag) / 0.045, 0, 1))
+    for t in L.THINGS:                                         # rings of plant tubs, corners of what stands here for weeks
+        if t[1].startswith("tubplant") and t[2] > 20:
+            q = np.hypot(X - t[2], Y - t[3])
+            dirt = np.maximum(dirt, np.clip(1 - np.abs(q - 0.175 + rag) / 0.018, 0, 1) * 0.8 + 0.35 * np.clip(1 - (q + 3 * rag - 0.17) / 0.12, 0, 1))
+    for i in range(300):                                      # scratches where chairs are pushed, black strokes of heels
+        if i < 130:
+            c = [(21.05, -3.92), (23.35, -3.95), (24.9, -3.4)][int(r.integers(3))]
+            x, y, a, ln, w, k = c[0] + r.normal(0, 0.33), c[1] + r.normal(0, 0.28), r.normal(0.3, 0.5), r.uniform(0.03, 0.30), r.uniform(0.0014, 0.003), r.uniform(0.15, 0.6)
+        else:
+            t = r.random()
+            x, y = np.interp(t, (0, 0.6, 1), (21.9, 23.6, 25.4)) + r.normal(0, 0.3), np.interp(t, (0, 0.6, 1), (-1.2, -1.3, 0.9 if i % 2 else -2.2)) + r.normal(0, 0.4)
+            a, ln, w, k = r.uniform(0, 3.14), r.uniform(0.015, 0.09), r.uniform(0.002, 0.0055), r.uniform(0.2, 0.85)
+        s = win(x, y, ln)
+        if X[s].size == 0:
+            continue
+        u, v = (X[s] - x) * math.cos(a) + (Y[s] - y) * math.sin(a), -(X[s] - x) * math.sin(a) + (Y[s] - y) * math.cos(a)
+        v = v - 1.2 * u * u
+        dark[s] = np.maximum(dark[s], k * np.clip(1 - np.abs(u) / ln * 2, 0, 1) ** 0.5 * np.clip((w - np.abs(v)) / 0.002 + 0.5, 0, 1) * np.clip(0.8 + 0.4 * grain[s], 0, 1))
+    a = np.clip(np.dstack([wet, dirt, dark]), 0, 1)
+    Image.fromarray((a[::-1] * 255).astype(np.uint8)).save(f"{OUT}/lobby_floor.png")
+    print("lobby floor", (W, H))
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     atlas()
+    floor_map()

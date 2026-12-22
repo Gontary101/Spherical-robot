@@ -318,6 +318,24 @@ def weather(coll, hours=2.0, step=0.08):
     for im in bpy.data.images:
         if im.filepath and os.path.basename(im.filepath) == "wet.png":
             im.reload()
+    # the robot's way: its physics knows only dry ground, so damp stretches are named
+    for k, W in enumerate(L.WAYS):
+        s, spots = 0.0, []
+        for (a, b), (c, d) in zip(W[:-1], W[1:]):
+            ln = math.hypot(c - a, d - b)
+            for t in np.arange(0, ln, 0.1):
+                x, y = a + (c - a) * t / ln, b + (d - b) * t / ln
+                i, j = int((x - x0) / step), int((y - y0) / step)
+                w = 4                                         # 0.33 m to each side
+                m = M[max(0, j - w):j + w + 1, max(0, i - w):i + w + 1]
+                q = (m[..., 0] * (m[..., 1] > 0.1)).max()
+                if x < L.X_WALL and q > 0.45:
+                    if spots and s + t - spots[-1][1] < 0.35:
+                        spots[-1][1], spots[-1][3], spots[-1][4] = s + t, (x, y), max(q, spots[-1][4])
+                    else:
+                        spots.append([s + t, s + t, (x, y), (x, y), q])
+            s += ln
+        print(f"  way {k}: " + ("dry" if not spots else "damp " + "; ".join("%.1f m from (%.1f, %.1f) to (%.1f, %.1f)" % (e - a + 0.1, *p, *q) for a, e, p, q, _ in spots)))
     r = M[..., 1] > 0.1
     print("weather: %.0f s, rain reached %.0f %% of the map, %.0f %% of that still damp" % (time.time() - t0, 100 * r.mean(), 100 * (M[..., 0][r] > 0.45).mean()), flush=True)
 

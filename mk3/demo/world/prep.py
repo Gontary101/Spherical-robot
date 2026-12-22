@@ -301,6 +301,18 @@ def marks():
             i, j, m = int((a - x0) / d), int((b - y0) / d), int(w * 2.6 / d) + 2
             q = (slice(max(0, i - m), i + m), slice(max(0, j - m), j + m))
             dirt[q] += r.uniform(-0.12, 0.55) * np.exp(-(np.hypot(X[q] - a, Y[q] - b) * rag[q] / w) ** (4 if w < 0.1 else 2))
+        for k, s in enumerate(q for q in T.slabs() if q["region"] == ("pave" if name == "pave" else "square")):               # broken corners, filled with mortar long ago
+            if r.random() > 0.11:
+                continue
+            u, v = (1 if r.random() < 0.5 else -1), (1 if r.random() < 0.5 else -1)
+            a, b, w, sk = s["x"] + u * s["lx"] / 2, s["y"] + v * s["ly"] / 2, r.uniform(0.03, 0.10), r.uniform(0.6, 1.6)
+            i, j, m = int((a - x0) / d), int((b - y0) / d), 14
+            if not (m < i < X.shape[0] - m and m < j < X.shape[1] - m):
+                continue
+            q = (slice(i - m, i + m), slice(j - m, j + m))
+            e, f = -(X[q] - a) * u, -(Y[q] - b) * v
+            c = (e > -0.002) & (f > -0.002) & (e * sk + f / sk + 0.010 * small[q] < w)
+            dirt[q] = np.where(c, r.uniform(0.35, 0.80) + 0.06 * small[q], dirt[q])
         for _ in range(4):                                    # trails of drops
             a, b, h = r.uniform(x0 + 1, x1 - 1), r.uniform(y0 + 2, y1 - 2), r.uniform(0, 6.28)
             for _k in range(int(r.integers(12, 40))):

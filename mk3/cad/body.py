@@ -287,7 +287,7 @@ def strips(first, y):
     return compound([q for s in f for q in s.Solids()])
 
 
-H_LUG = 9.2                            # lugs of the pack with its floor: an M5 x 18 with washer ends 0.8 past the press nut, 1.2 before the arm's tube
+H_LUG = 8.0                            # lugs of the pack with its floor: an M5 x 16 with washer ends flush with its press nut. Under load the arm's tube comes 1.3 nearer to it
 
 
 def packs(k):
@@ -318,7 +318,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=17, tool_len=130, step="B6 packs")      # M5 x 18: the kernel counts from under the washer
+            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15, tool_len=130, step="B6 packs")      # M5 x 16: the kernel counts from under the washer
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer

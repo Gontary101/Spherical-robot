@@ -1,0 +1,480 @@
+"""Things with a history: printed matter, cloth, parcels with labels, cabinets, bins, the football, and the materials that show their use.
+
+Meshes for units.py (outside dimensions as in shapes.json, +-1 mm): UNITS. Single things: build(coll). Printed matter comes from
+props_art.py, cloth from cloth.py; both are made once and read here."""
+import json
+import math
+import os
+
+import bpy
+import numpy as np
+
+import bl
+import layout as L
+import units  # noqa: F401  (materials with the same name below replace those of units.py)
+from bl import MATS, MB, Nodes, plain, rx, ry, rz, unit
+
+UP = np.array([0, 0, 1.0])
+DER = os.path.join(bl.ASSETS, "derived")
+_ART, _CLOTH = {}, {}
+
+
+# ------------------------------------------------------------------ printed matter
+def art(name):
+    """u0, u1, v0, v1, width / height of a piece of print.png"""
+    if not _ART:
+        _ART.update(json.load(open(os.path.join(DER, "print.json"))))
+    return _ART[name]
+
+
+def _print(rough, coat=0.0, cut=False, wear=0.0, porous=None):
+    def build(m):
+        n = Nodes(m)
+        t = n.new("ShaderNodeTexImage", {"Vector": n.uv(1.0)}, image=bl.image(os.path.join(DER, "print.png")), extension="EXTEND")
+        t.image.alpha_mode = "CHANNEL_PACKED"
+        c, r, nn, sp = t.outputs[0], n.ramp(n.noise(14, detail=4), 0.3, 0.7, rough - 0.06, rough + 0.08), None, 0.4
+        if wear:
+            q = n.ramp(n.noise(60, detail=6, rough=0.7), 0.52, 0.70, 0.0, wear)
+            c = n.mix(c, (0.42, 0.38, 0.31), q)
+        if porous is not None:
+            c, r, nn, sp = n.rain(c, r, nn, porous=porous, k=0.7)
+        b = n.bsdf(c, r, 0.0, nn, link=not cut, Coat_Weight=coat, Coat_Roughness=0.12, Specular_IOR_Level=sp)
+        if cut:
+            n.surface(n.new("ShaderNodeMixShader", {0: n.math("GREATER_THAN", t.outputs[1], 0.45), 1: n.new("ShaderNodeBsdfTransparent"), 2: b}))
+    return build
+
+
+MATS["print"] = _print(0.62)
+MATS["print_gloss"] = _print(0.30, 0.35)
+MATS["print_cut"] = _print(0.55, cut=True)
+MATS["print_out"] = _print(0.50, cut=True, wear=0.75, porous=0.6)
+
+
+def sheet(b, o, ax, up, w, name, mat="print", curl=0.0, foot=0.0, wave=0.0, n=(5, 6), phase=0.0):
+    """Paper of width w with print `name`; o = lower left corner, ax to the right, up. curl: how far (m) the lower edge stands off, foot: the
+    lower corners, wave: unevenness. Returns the height."""
+    u0, u1, v0, v1, q = art(name)
+    h = w / q
+    ax, up = unit(ax), unit(up)
+    nn = np.cross(ax, up)
+    i, j = np.meshgrid(np.linspace(0, 1, n[0]), np.linspace(0, 1, n[1]), indexing="ij")
+    z = curl * (1 - j) ** 2.2 + foot * (1 - j) ** 2 * (2 * i - 1) ** 2 + wave * np.sin(5 * i + phase) * np.cos(4 * j + 2 * phase)
+    P = np.asarray(o, float) + (i * w)[..., None] * ax + (j * h)[..., None] * up + z[..., None] * nn
+    b.sheet(P, mat, np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), uvoff=False)
+    return h
+
+
+# ------------------------------------------------------------------ cloth
+def cloth(b, name, mat, R=bl.EYE, c=(0, 0, 0)):
+    if not _CLOTH:
+        with np.load(os.path.join(bl.HERE, "cloth.npz")) as f:
+            _CLOTH.update({k: f[k] for k in f})
+    v, f = _CLOTH[name + "|v"].astype(float), _CLOTH[name + "|f"]
+    tri = f[:, 2] == f[:, 3]
+    b.raw(v @ np.asarray(R).T + np.asarray(c, float), [f[~tri], f[tri][:, :3]], mat, v[:, [1, 2]], uvoff=False)
+
+
+def _wool(col, fuzz=0.35, scale=900, stripe=None):
+    def build(m):
+        n = Nodes(m)
+        p = n.objpos()
+        q = n.noise(scale, p, 3, 0.7)
+        c = n.hsv((*col, 1.0), v=n.math("ADD", n.ramp(q, 0.25, 0.75, 0.72, 1.22), n.ramp(n.noise(9, p, 5), 0.3, 0.7, -0.07, 0.07)))
+        if stripe:
+            s = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+            k = n.math("GREATER_THAN", n.math("SINE", n.math("MULTIPLY", s.outputs[1], 2 * math.pi / 0.11)), 0.55)
+            c = n.mix(c, stripe, n.math("MULTIPLY", k, 0.85))
+        n.bsdf(c, 0.95, 0.0, n.bump(q, 0.0009, 0.7), Specular_IOR_Level=0.15, Sheen_Weight=fuzz, Sheen_Roughness=0.45)
+    return build
+
+
+MATS["wool_coat"] = _wool((0.046, 0.050, 0.040))
+MATS["wool_scarf"] = _wool((0.42, 0.20, 0.045), 0.5, 700, (0.10, 0.045, 0.030))
+MATS["wool_throw"] = _wool((0.080, 0.062, 0.050), 0.3)
+MATS["fleece"] = _wool((0.24, 0.045, 0.035), 0.6, 1100)
+MATS["cushion"] = _wool((0.36, 0.33, 0.27), 0.2, 1300)
+
+
+# ------------------------------------------------------------------ parcels
+def _board(n, k, vec):
+    """Cardboard that has travelled: soft grey edges, rubbed strokes, a corner that stood in the wet."""
+    p = n.objpos()
+    rub = n.math("MULTIPLY", n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Rotation": (0.4, 0.2, 0.6), "Scale": (9, 90, 30)}).outputs[0], 3), 0.60, 0.72), n.ramp(n.noise(5, p, 3), 0.42, 0.62))
+    c = n.mix(k["color"], (0.50, 0.41, 0.29), n.math("MULTIPLY", rub, 0.5))
+    edge = n.ramp(n.attr("tint"), 0.4, 1.0)
+    c = n.mix(c, (0.52, 0.43, 0.32), n.math("MULTIPLY", edge, 0.55))
+    soil = n.ramp(n.noise(11, p, 7, 0.7), 0.52, 0.78)
+    k["color"] = n.mix(c, n.mix(c, (0.55, 0.47, 0.38), 1.0, "MULTIPLY"), n.math("MULTIPLY", soil, 0.65))
+    k["normal"] = n.bump(n.math("ADD", n.noise(26, p, 4), n.math("MULTIPLY", rub, 0.15)), 0.0012, 0.5, k["normal"])
+
+
+bl.pbr("cardboard", "acg/Cardboard002_1K", 0.6, val=0.78, sat=0.72, macro=0.05, spec=0.3, extra=_board, tintk=0.0)
+
+
+def _tape(m):
+    n = Nodes(m)
+    p = n.objpos()
+    a = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (260, 22, 60)}).outputs[0], 3)
+    c = n.mix((0.40, 0.255, 0.115, 1.0), (0.52, 0.36, 0.19), n.ramp(a, 0.45, 0.65, 0.0, 0.7))              # air under it
+    n.bsdf(c, n.ramp(a, 0.4, 0.7, 0.16, 0.34), 0.0, n.bump(a, 0.0006, 0.4), Coat_Weight=0.4)
+
+
+MATS["tape"] = _tape
+
+
+def carton(w=0.34, d=0.47, h=0.34, name="carton", seed=1, ship=0, marks=True):
+    """Parcel: soft edges, dented corners, faces that bulge by a few millimetres inwards, flaps with a slit, tape with torn ends, label."""
+    r = np.random.default_rng(seed)
+    b = MB(seed)
+    H = np.array([w / 2, d / 2, h / 2 - 0.0005])
+    dents = [(np.array([r.choice([-1, 1]) * H[0], r.choice([-1, 1]) * H[1], r.choice([-1, 1]) * H[2]]), r.uniform(0.02, 0.06), r.uniform(0.004, 0.013)) for _ in range(4)]
+    dents += [(np.array([r.choice([-1, 1]) * H[0], r.uniform(-0.8, 0.8) * H[1], r.uniform(-0.7, 0.8) * H[2]]), r.uniform(0.02, 0.05), r.uniform(0.002, 0.005)) for _ in range(3)]
+    ph = r.uniform(0, 6.28, 6)
+
+    def shape(q):
+        """points on the ideal box -> on the used one"""
+        q = np.array(q, float)
+        s = q.shape
+        q = q.reshape(-1, 3)
+        rr = 0.0045                                            # corners of bent board
+        c = np.clip(q, -(H - rr), H - rr)
+        e = q - c
+        ln = np.linalg.norm(e, axis=1, keepdims=True)
+        q = c + e / np.maximum(ln, 1e-9) * np.minimum(ln, rr)
+        for ax in range(2):                                   # walls give way between the edges
+            a = 1 - ax
+            f = np.cos(q[:, a] / H[a] * math.pi / 2).clip(0) * np.cos((q[:, 2] / H[2]) * math.pi / 2).clip(0)
+            q[:, ax] -= np.sign(q[:, ax]) * (np.abs(q[:, ax]) > H[ax] - 0.006) * f * (0.0035 + 0.0015 * np.sin(9 * q[:, a] + ph[ax]))
+        for p, R, k in dents:
+            g = np.exp(-(np.linalg.norm(q - p, axis=1) / R) ** 2)
+            q -= g[:, None] * k * np.sign(p) * (np.abs(p) > H - 1e-6)
+        return np.concatenate([q[:, :2], np.maximum(q[:, 2:] + H[2], 0.0)], 1).reshape(s)
+
+    def face(ax, sg, a0=-1.0, a1=1.0, n=(26, 26), lift=0.0, m="cardboard"):
+        a, c = [(1, 2), (0, 2), (0, 1)][ax]
+        g = lambda k: np.concatenate([[-1, -1 + 0.004 / H[k]], np.linspace(-1 + 0.012 / H[k], 1 - 0.012 / H[k], n[0]), [1 - 0.004 / H[k], 1]])                 # noqa: E731
+        u, v = g(a), g(c)
+        u = np.unique(np.clip(u, a0, a1))
+        U, V = np.meshgrid(u, v, indexing="ij")
+        P = np.zeros(U.shape + (3,))
+        P[..., ax], P[..., a], P[..., c] = sg * (H[ax] + lift), U * H[a], V * H[c]
+        P = shape(P)
+        flip = (np.cross(*(np.eye(3)[[a, c]])) * sg)[ax] < 0
+        e = np.maximum(np.abs(U), np.abs(V))
+        near = np.minimum((1 - np.abs(U)) * H[a], (1 - np.abs(V)) * H[c])
+        del e
+        b.sheet(P, m, np.stack([V * H[c], U * H[a]], -1) if ax < 2 else np.stack([U * H[0], V * H[1]], -1), flip=flip, tint=np.exp(-near / 0.004).ravel(), uvoff=(float(r.uniform(0, 3)), float(r.uniform(0, 3))))
+    for ax in (0, 1):
+        for sg in (-1, 1):
+            face(ax, sg)
+    face(2, -1)
+    for a0, a1 in ((-1.0, -0.006), (0.006, 1.0)):             # flaps
+        face(2, 1, a0, a1)
+    b.quad(shape(np.array([(-0.002, -H[1], H[2] - 0.004), (0.002, -H[1], H[2] - 0.004), (0.002, H[1], H[2] - 0.004), (-0.002, H[1], H[2] - 0.004)])), "ink")
+
+    def strip(P0, side, half, m, k=1.0):                       # tape along a line on the surface
+        P0, side = np.asarray(P0, float), np.asarray(side, float)
+        G = np.stack([shape(P0 + s * half * side) for s in np.linspace(-1, 1, 5)], 1)
+        N = np.gradient(G, axis=0)
+        W = np.gradient(G, axis=1)
+        nn = unit(np.cross(W, N))
+        o = nn * np.sign(np.einsum("ijk,ijk->ij", nn, G - np.array([0, 0, H[2]])))[..., None]
+        b.sheet(G + 0.0004 * o, m, flip=bool(np.einsum("ijk,ijk->", unit(np.cross(N, W)), o) < 0))
+    y = np.linspace(-H[1], H[1], 40)
+    low = r.uniform(0.045, 0.085, 2)
+    line = [(0.004, -H[1], z) for z in np.linspace(H[2] - low[0], H[2] - 0.001, 8)] + [(0.004, q, H[2]) for q in y] + [(0.004, H[1], z) for z in np.linspace(H[2] - 0.001, H[2] - low[1], 8)]
+    strip(line, (1, 0, 0), 0.025, "tape")
+    if h > 0.25:                                               # second strip, set on again at an angle
+        q = np.linspace(-0.55, 0.62, 24)
+        strip([(q0 * H[0] * 1.6 * 0.6, H[1] * (0.55 + 0.12 * q0), H[2]) for q0 in q], unit(np.array([-0.2, 1, 0])), 0.025, "tape")
+
+    def stick(name, ax, sg, a, z, wid, m="print"):             # a printed piece on a side wall
+        u0, u1, v0, v1, q = art(name)
+        hh = wid / q
+        i, j = np.meshgrid(np.linspace(0, 1, 9), np.linspace(0, 1, 7), indexing="ij")
+        t = (1 if ax == 0 else -1) * sg
+        P = np.zeros(i.shape + (3,))
+        P[..., ax], P[..., 1 - ax], P[..., 2] = sg * H[ax], t * (a + (i - 0.5) * wid), z + (j - 0.5) * hh - H[2]
+        P = shape(P)
+        P[..., ax] += sg * 0.0006
+        b.sheet(P, m, np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), uvoff=False)
+    lw = min(0.150, 1.2 * h * 0.62)
+    stick(f"ship_{ship}", 0, 1, 0.03, h * 0.55, lw)
+    stick(f"ship_{(ship + 1) % 3}", 1, -1, -0.02, h * 0.52, lw * 0.9)
+    if marks:
+        stick("carton_marks", 1, 1, 0.02, h * 0.60, 0.15, "print_cut")
+        stick("carton_marks", 0, -1, -0.06, h * 0.60, 0.15, "print_cut")
+        stick(f"ship_{ship}", 0, -1, 0.10, h * 0.45, lw)
+    o = b.obj(name, bpy.context.scene.collection)
+    return o
+
+
+def parcel():
+    return carton(0.30, 0.40, 0.18, "parcel", 5, 1, False)
+
+
+# ------------------------------------------------------------------ paint that has been outside for years
+class Refit(Nodes):
+    """Works on the node tree of an imported model: colour, roughness and normal of its shader are taken up and handed back."""
+
+    def __init__(self, m):
+        self.t, self.c = m.node_tree, {}
+        self.p = next(q for q in self.t.nodes if q.type == "BSDF_PRINCIPLED")
+
+    def take(self, name):
+        s = self.p.inputs[name]
+        if s.is_linked:
+            return s.links[0].from_socket
+        return tuple(s.default_value) if s.type == "RGBA" else (None if s.type == "VECTOR" else s.default_value)
+
+    def give(self, **k):
+        for a, v in k.items():
+            s = self.p.inputs[a.replace("_", " ")]
+            for q in list(s.links):
+                self.t.links.remove(q)
+            self.put(s, v)
+
+
+def scratches(n, p, seed=0.0, share=0.0, long=(60.0, 4.0), turns=((0.2, 0.1, 0.5), (1.1, 0.5, 2.0), (2.1, 1.0, 1.2))):
+    """0..1: thin strokes in three directions, in groups; share moves the threshold (0.02 = more of them)."""
+    out = None
+    for i, t in enumerate(turns):
+        q = n.new("ShaderNodeMapping", {"Vector": p, "Rotation": t, "Location": (seed + 3.1 * i, seed, 0), "Scale": (long[1], long[0] * 3, long[0] * 3)}).outputs[0]
+        s = n.ramp(n.noise(1.0, q, 2, 0.6), 0.690 - share, 0.715 - share)
+        out = s if out is None else n.math("MAXIMUM", out, s)
+    return n.math("MULTIPLY", out, n.ramp(n.noise(6.5, p, 3), 0.44, 0.58))
+
+
+def _paint(col, rough, chip, rust=0.5, scr=0.0, foot=None, chips=0.0, dust=0.3, extra=None, ash=False):
+    """Powder coat on steel: bleached, scratched to the zinc, chipped with rust running from the chips, dusty where nothing rubs it, soiled at the foot."""
+    def build(m):
+        n = Nodes(m)
+        p = n.objpos()
+        c = n.hsv((*col, 1.0), v=n.math("ADD", n.ramp(n.noise(3.0, p, 6, 0.65), 0.3, 0.7, 0.85, 1.22), 0.0))
+        r = n.ramp(n.noise(18, p, 5), 0.3, 0.7, rough - 0.08, rough + 0.14)
+        s = scratches(n, p, 1.7, scr)
+        c = n.mix(c, chip, n.math("MULTIPLY", s, 0.72))
+        k = n.ramp(n.noise(34, p, 9, 0.72), 0.655 - chips, 0.675 - chips)
+        halo = n.ramp(n.noise(34, p, 9, 0.72), 0.60 - chips, 0.67 - chips)
+        c = n.mix(c, (0.17, 0.068, 0.026), n.math("MULTIPLY", halo, 0.55 * rust))
+        c = n.mix(c, n.mix((0.110, 0.045, 0.020), (0.20, 0.085, 0.032), n.noise(160, p, 4)), n.math("MULTIPLY", k, 0.4 + 0.6 * rust))
+        if dust:
+            up = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[2]
+            f = n.math("MULTIPLY", n.ramp(n.noise(7, p, 7, 0.7), 0.35, 0.75, 0.25, 1.0), n.ramp(up, -0.2, 0.9, 0.35 * dust, dust))
+            c = n.mix(c, (0.24, 0.21, 0.17), f)
+            r = n.math("ADD", r, n.math("MULTIPLY", f, 0.5), clamp=True)
+        if ash:                                               # cigarettes put out on the hood
+            z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
+            v = n.new("ShaderNodeTexVoronoi", {"Vector": p, "Scale": 46.0})
+            g = n.math("MULTIPLY", n.math("GREATER_THAN", n.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]}).outputs[0], 0.72), n.ramp(v.outputs["Distance"], 0.42, 0.10))
+            g = n.math("MULTIPLY", g, n.math("GREATER_THAN", z, 0.835))
+            c = n.mix(c, (0.015, 0.014, 0.013), n.math("MULTIPLY", g, 0.8))
+        if extra:
+            c, r = extra(n, c, r, p)
+        if foot is not None:
+            c = n.dirt(c, foot, 1.0)
+        nn = n.bump(n.math("ADD", n.math("MULTIPLY", n.noise(420, p, 2), 0.10), n.math("MULTIPLY", n.math("ADD", k, s), -0.5)), 0.0006, 0.7)
+        c, r, nn, sp = n.rain(c, r, nn, porous=0.0, foot=foot)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return build
+
+
+MATS["green_paint"] = _paint((0.026, 0.047, 0.040), 0.42, (0.30, 0.31, 0.30), 0.6, 0.012, None, 0.0, 0.30, ash=True)
+
+
+def _bumpers(n, c, r, p):
+    """Bollard: strokes of car paint and bare metal at the height of bumpers and doors, polished by hands and bags at the top."""
+    z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
+    q = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (11.0, 11.0, 230.0)}).outputs[0]
+    band = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", z, 0.50)), 0.17, 0.05), n.ramp(n.noise(5.0, p, 2), 0.42, 0.54))
+    s = n.math("MULTIPLY", n.ramp(n.noise(1.0, q, 3, 0.6), 0.56, 0.62), band)
+    c = n.mix(c, n.mix((0.38, 0.38, 0.37), (0.42, 0.30, 0.10), n.math("GREATER_THAN", n.noise(9.0, p, 1), 0.56)), n.math("MULTIPLY", s, 0.70))
+    hand = n.math("MULTIPLY", n.ramp(z, 0.84, 0.90), n.ramp(n.noise(12, p, 4), 0.35, 0.6))
+    c = n.mix(c, n.hsv(c, s=0.8, v=0.7), hand)
+    leg = n.math("MULTIPLY", n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (30.0, 30.0, 3.2)}).outputs[0], 4), 0.56, 0.72), n.ramp(z, 0.42, 0.05))       # what dogs leave
+    c = n.mix(c, (0.150, 0.125, 0.080), n.math("MULTIPLY", leg, 0.55))
+    return c, n.math("ADD", r, n.math("MULTIPLY", hand, -0.16))
+
+
+MATS["bollard"] = _paint((0.022, 0.027, 0.028), 0.42, (0.33, 0.33, 0.32), 0.7, 0.014, L.Z1, 0.006, 0.35, _bumpers)
+
+
+def _cone(col, sheet_=False):
+    def build(m):
+        n = Nodes(m)
+        p = n.objpos()
+        z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
+        c = n.hsv((*col, 1.0), s=n.ramp(n.noise(5, p, 4), 0.3, 0.7, 0.80, 1.0), v=n.ramp(n.noise(4, p, 5), 0.3, 0.7, 0.82, 1.06))
+        if sheet_:                                            # honeycomb of the reflecting film
+            v = n.new("ShaderNodeTexVoronoi", {"Vector": n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1, 1, 1)}).outputs[0], "Scale": 260.0}, feature="DISTANCE_TO_EDGE").outputs["Distance"]
+            c = n.mix(c, (0.42, 0.43, 0.43), n.ramp(v, 0.09, 0.03, 0.0, 0.5))
+        s = scratches(n, p, 0.4, 0.020, (45.0, 7.0))
+        c = n.mix(c, (0.055, 0.048, 0.042), n.math("MULTIPLY", s, 0.62))
+        tyre = n.math("MULTIPLY", n.ramp(n.noise(6.0, p, 6, 0.65), 0.52, 0.66), n.ramp(z, 0.22, 0.02, 0.25, 1.0))
+        c = n.mix(c, (0.045, 0.038, 0.033), n.math("MULTIPLY", tyre, 0.60))
+        grey = n.ramp(n.noise(15, p, 8, 0.72), 0.38, 0.80)
+        c = n.mix(c, (0.25, 0.20, 0.155), n.math("MULTIPLY", grey, n.ramp(z, 0.45, 0.0, 0.28, 0.72)))
+        r = n.ramp(n.math("ADD", grey, tyre), 0.0, 1.0, 0.36 if sheet_ else 0.46, 0.78)
+        nn = n.bump(n.math("ADD", n.math("MULTIPLY", n.noise(260, p, 3), 0.25), n.math("MULTIPLY", s, -0.6)), 0.0007, 0.6)
+        c, r, nn, sp = n.rain(c, r, nn, porous=0.1, k=0.8)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return build
+
+
+MATS["cone_orange"], MATS["cone_white"] = _cone((0.72, 0.105, 0.018)), _cone((0.70, 0.69, 0.66), True)
+
+
+# ------------------------------------------------------------------ cabinets of the telephone and power company
+def _grp(tone):
+    """Glass fibre resin, twenty years old: chalky, fibres at the edges, black tears from the roof, algae at the foot, grey hands round the lock."""
+    def build(m):
+        n = Nodes(m)
+        p = n.objpos()
+        s = n.new("ShaderNodeSeparateXYZ", {0: p})
+        z = s.outputs[2]
+        c = n.hsv((*tone, 1.0), v=n.math("ADD", n.ramp(n.noise(2.2, p, 7, 0.65), 0.3, 0.7, 0.84, 1.10), 0.0))
+        c = n.mix(c, (0.36, 0.33, 0.255), n.ramp(n.noise(4.5, p, 7, 0.7), 0.50, 0.78, 0.0, 0.50))
+        t = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (55.0, 55.0, 2.0)}).outputs[0], 5, 0.62)
+        tear = n.math("MULTIPLY", n.ramp(t, 0.52, 0.70), n.ramp(z, 0.30, 1.0, 0.15, 0.85))
+        c = n.mix(c, (0.085, 0.080, 0.070), n.math("MULTIPLY", tear, 0.62))
+        x = n.math("MULTIPLY", scratches(n, p, 2.2, 0.014), 0.7)
+        c = n.mix(c, (0.62, 0.61, 0.57), x)
+        alg = n.math("MULTIPLY", n.ramp(z, 0.42, 0.12), n.ramp(n.noise(8, p, 8, 0.7), 0.36, 0.66))
+        c = n.mix(c, (0.085, 0.100, 0.045), n.math("MULTIPLY", alg, 0.62))
+        c = n.dirt(c, L.Z1, 1.0, 0.30)
+        r = n.ramp(n.noise(40, p, 5), 0.3, 0.7, 0.52, 0.72)
+        nn = n.bump(n.math("ADD", n.math("MULTIPLY", n.noise(330, p, 3), 0.2), n.math("MULTIPLY", x, -0.5)), 0.0007, 0.6)
+        c, r, nn, sp = n.rain(c, r, nn, porous=0.15, foot=L.Z1, run=n.math("MULTIPLY", tear, 0.4))
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return build
+
+
+MATS["grp_a"], MATS["grp_b"] = _grp((0.42, 0.44, 0.40)), _grp((0.50, 0.50, 0.46))
+
+
+def cabinet(w, name, seed, m):
+    """Street cabinet w metres wide; every outer dimension as the collision boxes in shapes.json."""
+    r = np.random.default_rng(seed)
+    b = MB(seed)
+    hw = w / 2
+    b.box((-0.006, 0, 0.060), (0.1655, hw - 0.0370, 0.0600), "concrete_cast", r=0.006)
+    b.box((-0.0038, 0, 0.1402), (0.1918, hw - 0.0085, 0.0198), m, r=0.004)
+    xb, xf = -0.1982, 0.196                                   # body
+    b.abox(xb, xf, -hw + 0.0045, hw - 0.0045, 0.1602, 1.0196, m, r=0.007)
+    b.box((-0.0172, 0, 1.0348), (0.1808, hw - 0.0062, 0.0150), "ink", r=0.002)
+    for i in range(int(w / 0.022) - 2):                       # air slot under the roof, seen as a comb
+        y = -hw + 0.026 + i * 0.022
+        b.box((0.1655, y, 1.0348), (0.0010, 0.0055, 0.0148), m, r=0.0008)
+    pr = [(0.0, 1.0502), (0.209, 1.0502), (0.210, 1.0512), (0.210, 1.0775), (0.206, 1.0835), (0.150, 1.1015), (0.075, 1.1160), (0.0, 1.1204)]           # roof, arched and hipped
+    G = []
+    for q, z in pr:
+        k = q / 0.210
+        ly = (hw * k if k > 0.98 else (hw - 0.004 - 0.09 * (1 - k)))
+        ring = []
+        for t in np.linspace(0, 1, 41):
+            a = 2 * math.pi * t + math.pi / 4
+            c, s = math.cos(a), math.sin(a)
+            e = max(abs(c), abs(s)) * 0.965 + 0.035
+            ring.append((-0.006 + q * c / e if q > 0 else -0.006, min(1.0, abs(s) / e) * np.sign(s) * (ly if q > 0 else 0.10 * abs(s)), z))
+        G.append(ring)
+    G = np.array(G)
+    G[:, :, 1] = np.clip(G[:, :, 1], -hw, hw)
+    G[:, :, 0] = np.clip(G[:, :, 0], -0.216, 0.204)
+    b.sheet(G, m, flip=True)
+    b.sheet(G[:2] - (0, 0, 0.0001), m)
+    n = 2 if w > 0.7 else 1
+    dw = (w - 0.030) / n
+    for i in range(n):                                        # doors: smooth rim, ribs that keep posters off, a turn lock
+        y0, y1 = -hw + 0.015 + i * dw + 0.0015, -hw + 0.015 + (i + 1) * dw - 0.0015
+        lean = float(r.normal(0, 0.0008))
+        b.abox(xf + 0.0004, 0.2065 + lean, y0, y1, 0.175, 1.005, m, r=0.004)
+        for y in np.arange(y0 + 0.032, y1 - 0.030, 0.0145):
+            z0, z1 = 0.215, 0.742
+            b.box((0.2075 + lean, y, (z0 + z1) / 2), (0.0050, 0.0036, (z1 - z0) / 2), m, r=0.0030)
+        y = y1 - 0.045 if i == 0 else y0 + 0.045
+        b.rev([(0.017, 0.0), (0.017, 0.0048), (0.015, 0.0060), (0.0001, 0.0060)], "steel", 24, c=(0.2066 + lean, y, 0.815), R=ry(math.pi / 2))
+        b.box((0.2130 + lean, y, 0.815), (0.0008, 0.0032, 0.0032), "ink", r=0.0)
+        for z in (0.26, 0.60, 0.93):
+            b.tube([(0.2015, y0 + 0.0002 if i == 0 else y1 - 0.0002, z - 0.03), (0.2015, y0 + 0.0002 if i == 0 else y1 - 0.0002, z + 0.03)], 0.0058, "steel_paint", 10)
+    f = lambda y, z, wd, nm, a=0.0, d=0.2068 + 0.0012: sheet(b, (d, y, z), (0, math.cos(a), math.sin(a)), (0, -math.sin(a), math.cos(a)), wd, nm, "print_out", n=(2, 2))          # noqa: E731
+    g = lambda x, z, wd, nm, a=0.0, s=-1: sheet(b, (x, s * (hw - 0.0045 + 0.0007), z), (-s * math.cos(a), 0, math.sin(a)), (s * math.sin(a), 0, math.cos(a)), wd, nm, "print_out", n=(2, 2))         # noqa: E731
+    if n == 1:
+        f(-0.205, 0.905, 0.120, "plate")
+        f(0.060, 0.862, 0.090, "st_band", 0.12)
+        f(-0.120, 0.775, 0.080, "st_rad", -0.08)
+        g(-0.120, 0.700, 0.070, "st_hof", 0.07)
+        g(0.020, 0.520, 0.148, "st_move", -0.04)
+        g(0.060, 0.800, 0.105, "st_blue", 0.10, 1)
+    else:
+        f(-0.400, 0.880, 0.080, "volt")
+        f(0.075, 0.915, 0.120, "plate")
+        f(-0.270, 0.790, 0.105, "st_blue", 0.05)
+        f(0.250, 0.800, 0.148, "st_move", -0.03)
+        f(-0.120, 0.880, 0.070, "st_hof", -0.10)
+        g(-0.080, 0.640, 0.090, "st_band", 0.06)
+        g(0.040, 0.820, 0.080, "st_rad", 0.2)
+        g(0.120, 0.560, 0.148, "st_move", 0.03, 1)
+    return b.obj(name, bpy.context.scene.collection)
+
+
+def cabinet1():
+    return cabinet(0.52, "cabinet1", 41, "grp_a")
+
+
+def cabinet2():
+    return cabinet(0.92, "cabinet2", 42, "grp_b")
+
+
+# ------------------------------------------------------------------ litter bin with its bag
+def _bag(m):
+    n = Nodes(m)
+    c = n.hsv((0.42, 0.44, 0.45, 1.0), v=n.ramp(n.noise(30, n.objpos(), 4), 0.3, 0.7, 0.8, 1.1))
+    a = n.bsdf(c, 0.32, 0.0, n.bump(n.noise(120, n.objpos(), 4), 0.0012, 0.6), link=False, Specular_IOR_Level=0.5)
+    n.surface(n.new("ShaderNodeMixShader", {0: 0.35, 1: a, 2: n.new("ShaderNodeBsdfTranslucent", {0: c})}))
+
+
+MATS["bin_bag"] = _bag
+plain("cup_paper", (0.60, 0.58, 0.53), 0.6, noise=0.08, scale=60)
+plain("cup_lid", (0.030, 0.028, 0.027), 0.35)
+_bin = units.BUILD["bin"]
+
+
+def bin_():
+    o = _bin()
+    b = MB(44)
+    r = np.random.default_rng(8)
+    a = np.linspace(0, 2 * math.pi, 181)
+    f = r.uniform(0, 6.28, 6)
+    ruf = 0.5 * np.sin(23 * a + f[0]) + 0.3 * np.sin(37 * a + f[1]) + 0.35 * np.sin(11 * a + f[2])
+    ruf[-1] = ruf[0]
+    low = 0.602 + 0.013 * np.sin(5 * a + f[3]) + 0.008 * np.sin(9 * a + f[4])
+    low[-1] = low[0]
+    P = []
+    for t, (q, z) in ((0.2, (0.150, 0.36)), (0.6, (0.176, 0.50)), (1.0, (0.1845, 0.62)), (0.7, (0.1865, 0.668)), (0.25, (0.196, 0.6785)), (0.2, (0.208, 0.6780)), (0.25, (0.2134, 0.670)), (0.25, (0.2136, 0.645)), (0.4, (0.2136, None))):
+        zz = low if z is None else z + 0 * a
+        e = np.minimum(q + 0.004 * t * ruf, 0.2144)
+        if q > 0.2125:
+            e = 0.2134 + 0.0008 * np.abs(ruf)
+        P.append(np.stack([e * np.cos(a), e * np.sin(a), zz + (0.0015 * t * ruf if z else 0)], 1))
+    b.sheet(np.array(P).transpose(1, 0, 2), "bin_bag")
+    for i, (x, y, z, k) in enumerate(((0.05, 0.03, 0.44, 0.075), (-0.07, 0.04, 0.43, 0.06), (0.0, -0.08, 0.44, 0.07), (-0.03, -0.01, 0.50, 0.05), (0.08, -0.05, 0.48, 0.045))):          # crumpled paper
+        u, v = np.meshgrid(np.linspace(0, 2 * math.pi, 25), np.linspace(0.02, math.pi - 0.02, 13), indexing="ij")
+        d = np.stack([np.cos(u) * np.sin(v), np.sin(u) * np.sin(v), np.cos(v)], -1)
+        w = sum(np.abs((d @ r.normal(0, 1, 3)) * 2.0 % 1.0 - 0.5) for _ in range(5)) / 5
+        w[-1] = w[0]
+        b.sheet((x, y, z) + d * k * (0.65 + 0.9 * w)[..., None], ("paper", "newsprint2", "cup_paper")[i % 3])
+    R = rx(0.9) @ ry(0.5)
+    b.rev([(0.0001, 0.0), (0.028, 0.0), (0.040, 0.105), (0.0415, 0.106)], "cup_paper", 28, c=(0.02, 0.045, 0.52), R=R)
+    b.rev([(0.0425, 0.103), (0.0425, 0.110), (0.038, 0.112), (0.037, 0.118), (0.0001, 0.118)], "cup_lid", 28, c=(0.02, 0.045, 0.52), R=R)
+    q = b.obj("binbag", bpy.context.scene.collection)
+    for x in (o, q):
+        for c in list(x.users_collection):
+            c.objects.unlink(x)
+    return bl.join([o, q], "bin")
+
+
+plain("newsprint2", (0.50, 0.48, 0.42), 0.9, noise=0.10, scale=40)
+
+
+UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_)
+units.BUILD.update(UNITS)

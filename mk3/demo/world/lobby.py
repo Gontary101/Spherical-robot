@@ -8,9 +8,12 @@ import numpy as np
 import bl
 import ground
 import layout as L
+import props
 import town
 from bl import MATS, MB, Nodes, pbr, plain
 from street_things import put, tree_of
+
+UP = np.array([0, 0, 1.0])
 
 
 def _terrazzo(m):
@@ -37,17 +40,45 @@ def _terrazzo(m):
     dull = n.math("ADD", n.ramp(cloud, 0.40, 0.75, 0.0, 0.55), n.math("MULTIPLY", walk, n.ramp(cloud, 0.3, 0.6, 0.15, 0.60)), clamp=True)
     mop = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Rotation": (0, 0, 0.5), "Scale": (1.1, 11.0, 1.0)}).outputs[0], 4, 0.6)
     dull = n.math("ADD", dull, n.ramp(mop, 0.45, 0.75, 0.0, 0.25), clamp=True)
-    heel = None
-    for rot, k in ((0.35, 0.695), (2.2, 0.705)):              # short dark strokes
-        q = n.new("ShaderNodeMapping", {"Vector": n.pos(), "Rotation": (0, 0, rot), "Scale": (5.5, 85.0, 1.0)}).outputs[0]
-        z = n.ramp(n.noise(1.0, q, 1), k, k + 0.03)
-        heel = z if heel is None else n.math("MAXIMUM", heel, z)
-    heel = n.math("MULTIPLY", heel, n.math("MULTIPLY_ADD", walk, 0.75, 0.22))
-    c = n.mix(c, (0.045, 0.042, 0.040), n.math("MULTIPLY", heel, 0.70))
-    edge = n.math("MAXIMUM", n.ramp(y, L.LOBBY["y0"] + 0.35, L.LOBBY["y0"]), n.math("MAXIMUM", n.ramp(y, L.LOBBY["y1"] - 0.30, L.LOBBY["y1"]), n.ramp(x, L.LOBBY["x1"] - 0.25, L.LOBBY["x1"])))
-    c = n.mix(c, n.mix(c, (0.50, 0.45, 0.38), 1.0, "MULTIPLY"), n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", edge, 0.75), n.math("MULTIPLY", dull, 0.22)), n.ramp(cloud, 0.25, 0.7, 0.5, 1.0)))
-    r = n.math("ADD", n.ramp(dull, 0.0, 1.0, 0.055, 0.30), n.math("MULTIPLY", heel, 0.25))
-    n.bsdf(c, r, 0.0, n.bump(n.noise(0.9, detail=2), 0.004, 0.12), Specular_IOR_Level=0.55)
+    F = FLOOR
+    q = n.new("ShaderNodeCombineXYZ", {0: n.ramp(x, F[0], F[1]), 1: n.ramp(y, F[2], F[3])}).outputs[0]
+    m3 = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(bl.ASSETS, "derived", "lobby_floor.png"), q, True, "EXTEND")})
+    wet, dirt, dark = m3.outputs[0], m3.outputs[1], m3.outputs[2]                                          # props_art.floor_map
+    # laid in fields of 1.2 m with zinc strips; every field has its own mix
+    cell = n.new("ShaderNodeTexWhiteNoise", {0: n.new("ShaderNodeCombineXYZ", {0: n.math("FLOOR", n.math("DIVIDE", x, FIELD)), 1: n.math("FLOOR", n.math("DIVIDE", y, FIELD))}).outputs[0]}).outputs[0]
+    c = n.hsv(c, v=n.math("MULTIPLY_ADD", cell, 0.07, 0.965))
+    gap = lambda t: n.math("ABSOLUTE", n.math("SUBTRACT", n.math("PINGPONG", t, FIELD / 2), 0.0))          # noqa: E731
+    near = n.math("MINIMUM", gap(x), gap(y))
+    strip, grime = n.ramp(near, 0.0022, 0.0014), n.ramp(near, 0.012, 0.0015)
+    c = n.mix(c, (0.105, 0.090, 0.070), n.math("MULTIPLY", grime, n.ramp(cloud, 0.3, 0.7, 0.15, 0.65)))
+    c = n.mix(c, (0.20, 0.195, 0.18), strip)
+    c = n.mix(c, n.mix(c, (0.42, 0.37, 0.31), 1.0, "MULTIPLY"), n.math("MULTIPLY", dirt, 0.62))
+    c = n.mix(c, (0.040, 0.037, 0.035), n.math("MULTIPLY", dark, 0.75))
+    c = n.hsv(c, v=n.math("MULTIPLY_ADD", wet, -0.30, 1.0))
+    r = n.math("ADD", n.ramp(dull, 0.0, 1.0, 0.070, 0.30), n.math("ADD", n.math("MULTIPLY", dirt, 0.24), n.math("MULTIPLY", dark, 0.20)))
+    r = n.math("MULTIPLY_ADD", wet, n.math("SUBTRACT", 0.025, r), r)
+    nn = n.bump(n.noise(0.9, detail=2), 0.004, 0.12)
+    nn = n.bump(n.math("ADD", wet, n.math("MULTIPLY", grime, -0.35)), 0.0006, 0.6, nn)
+    n.bsdf(c, r, n.math("MULTIPLY", strip, 0.6), nn, Specular_IOR_Level=0.58)
+
+
+FLOOR, FIELD = (19.95, 26.05, -5.05, 2.65), 1.2               # as in props_art.floor_map
+
+
+def _matting(m):
+    """Ribbed mat of the entrance: sand and grey dust between the ribs, trodden smooth in the middle."""
+    n = Nodes(m)
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    mid = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", p.outputs[1], -1.2)), 0.75, 0.15)
+    fuzz = n.noise(420, detail=2)
+    c = n.hsv((0.036, 0.034, 0.032, 1.0), v=n.ramp(fuzz, 0.3, 0.7, 0.55, 1.5))
+    dust = n.math("MULTIPLY", n.ramp(n.noise(4.5, detail=8, rough=0.72), 0.36, 0.70), n.math("MULTIPLY_ADD", mid, 0.42, 0.22))
+    c = n.mix(c, (0.175, 0.150, 0.118), dust)
+    v = n.new("ShaderNodeTexVoronoi", {"Vector": n.pos(), "Scale": 210.0})
+    k = n.new("ShaderNodeSeparateColor", {0: v.outputs["Color"]})
+    grit = n.math("MULTIPLY", n.math("LESS_THAN", v.outputs["Distance"], 0.20), n.math("GREATER_THAN", n.math("MULTIPLY", k.outputs[0], n.ramp(n.noise(3.0, detail=4), 0.35, 0.7, 0.6, 1.15)), 0.86))
+    c = n.mix(c, n.mix((0.34, 0.29, 0.22), (0.10, 0.085, 0.07), k.outputs[1]), grit)
+    n.bsdf(c, 0.95, 0.0, n.bump(n.math("ADD", fuzz, n.math("MULTIPLY", grit, 1.2)), 0.0016, 0.9), Specular_IOR_Level=0.2, Sheen_Weight=0.15)
 
 
 def _scuffed(n, k, vec):
@@ -64,20 +95,81 @@ def _scuffed(n, k, vec):
 
 
 MATS["terrazzo"] = _terrazzo
-plain("mat_rib", (0.030, 0.029, 0.028), 0.95, noise=0.10, scale=12, bump=0.002, bscale=300)
+MATS["mat_rib"] = _matting
 pbr("lobby_wall", "acg/PaintedPlaster017_2K", 2.6, val=1.18, sat=0.3, macro=0.03, nstr=0.5, tone=(1.0, 0.965, 0.90), extra=_scuffed)
 plain("ceiling", (0.78, 0.77, 0.74), 0.9, noise=0.02, scale=3)
+def _kicked(n, k, vec):
+    """Front of the desk: shoe polish and dents below knee height, darker where hands pull the doors."""
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    h = n.math("SUBTRACT", p.outputs[2], L.Z2)
+    q = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", n.math("ADD", p.outputs[0], p.outputs[1]), 9.0), 1: n.math("MULTIPLY", h, 70.0)}).outputs[0]
+    stroke = n.math("MULTIPLY", n.ramp(n.noise(1.0, q, 2), 0.63, 0.69), n.math("MULTIPLY", n.ramp(h, 0.42, 0.14), n.ramp(n.noise(2.4, detail=3), 0.40, 0.58)))
+    c = n.mix(k["color"], (0.045, 0.036, 0.030), n.math("MULTIPLY", stroke, 0.65))
+    grease = n.math("MULTIPLY", n.ramp(n.noise(5.5, detail=5, rough=0.6), 0.48, 0.72), n.math("MULTIPLY", n.ramp(h, 0.55, 0.85), n.ramp(h, 1.10, 1.00)))
+    c = n.mix(c, n.mix(c, (0.62, 0.52, 0.42), 1.0, "MULTIPLY"), grease)
+    k["color"] = n.mix(c, n.mix(c, (0.60, 0.55, 0.50), 1.0, "MULTIPLY"), n.math("MULTIPLY", n.ramp(h, 0.16, 0.07), 0.8))
+    k["rough"] = n.math("MULTIPLY_ADD", grease, -0.16, k["rough"])
+
+
+def _counter(n, k, vec):
+    """Desk top: rings of cups, a rubbed edge on the visitors' side, streaks of the cloth."""
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    x, y = p.outputs[0], p.outputs[1]
+    c, wob = k["color"], n.ramp(n.noise(30, detail=3), 0.3, 0.7, -0.0016, 0.0016)
+    for u, v, q, a in ((24.752, -1.655, 0.034, 0.60), (24.900, -1.560, 0.036, 0.35), (25.17, -2.05, 0.034, 0.5), (24.79, -2.62, 0.030, 0.4)):
+        d = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeCombineXYZ", {0: x, 1: y}).outputs[0], 1: (u, v, 0.0)}, operation="DISTANCE").outputs["Value"]
+        ring = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ADD", d, wob), q)), 0.0022, 0.0008), n.ramp(n.noise(24, detail=2), 0.36, 0.52))
+        c = n.mix(c, n.mix(c, (0.34, 0.24, 0.17), 1.0, "MULTIPLY"), n.math("MULTIPLY", ring, a))
+    rub = n.math("MULTIPLY", n.ramp(x, 24.665, 24.605), n.ramp(n.noise(4.0, detail=6, rough=0.65), 0.35, 0.65))
+    c = n.mix(c, n.mix(c, (0.70, 0.62, 0.54), 1.0, "MULTIPLY"), n.math("MULTIPLY", rub, 0.8))
+    wipe = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Rotation": (0, 0, 0.3), "Scale": (26.0, 2.2, 1.0)}).outputs[0], 4, 0.6)
+    k["color"] = c
+    k["rough"] = n.math("ADD", k["rough"], n.ramp(wipe, 0.4, 0.7, -0.05, 0.10))
+
+
 pbr("oak", "ph/oak_veneer_01_2k", 1.5, val=0.62, sat=0.88, macro=0.05, tintk=0.10, spec=0.45, tone=(1.0, 0.90, 0.78))
-pbr("oak_top", "ph/oak_veneer_01_2k", 1.5, val=0.56, sat=0.88, macro=0.05, rough=(0.15, 0.65), spec=0.5, tone=(1.0, 0.90, 0.78))
+pbr("oak_top", "ph/oak_veneer_01_2k", 1.5, val=0.56, sat=0.88, macro=0.05, rough=(0.15, 0.65), spec=0.5, tone=(1.0, 0.90, 0.78), extra=_counter)
+pbr("oak_front", "ph/oak_veneer_01_2k", 1.5, val=0.62, sat=0.88, macro=0.07, tintk=0.14, spec=0.45, tone=(1.0, 0.90, 0.78), extra=_kicked)
 plain("skirting", (0.16, 0.12, 0.085), 0.45, noise=0.08, scale=8)
 plain("felt", (0.045, 0.043, 0.040), 0.95, noise=0.05, scale=30)
 plain("black_wood", (0.022, 0.020, 0.018), 0.45, noise=0.05, scale=30)
 plain("mount", (0.74, 0.72, 0.68), 0.85)
-plain("poster_a", (0.045, 0.21, 0.24), 0.5)
-plain("poster_b", (0.60, 0.20, 0.050), 0.5)
 plain("screen", (0.010, 0.010, 0.011), 0.12)
-plain("lift_steel", (0.55, 0.55, 0.54), 0.34, 1.0, noise=0.08, scale=5)
-bl.glow("panel_light", (1.0, 0.86, 0.68), 9.0)
+
+
+def _lift(m):
+    """Brushed steel: grain upright, wiped, with hands at the height of the button."""
+    n = Nodes(m)
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    h = n.math("SUBTRACT", p.outputs[2], L.Z2)
+    g = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Scale": (900.0, 900.0, 5.0)}).outputs[0], 3)
+    hands = n.math("MULTIPLY", n.ramp(n.noise(8.0, detail=6, rough=0.65), 0.46, 0.66), n.math("MULTIPLY", n.ramp(h, 0.7, 1.0), n.ramp(h, 1.7, 1.35)))
+    c = n.hsv((0.50, 0.495, 0.48, 1.0), v=n.math("ADD", n.ramp(g, 0.3, 0.7, 0.86, 1.08), n.math("MULTIPLY", hands, -0.14)))
+    kick = n.math("MULTIPLY", n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Scale": (5.0, 5.0, 60.0)}).outputs[0], 2), 0.62, 0.68), n.ramp(h, 0.4, 0.1))
+    c = n.mix(c, (0.05, 0.048, 0.045), n.math("MULTIPLY", kick, 0.5))
+    n.bsdf(c, n.math("ADD", n.ramp(g, 0.3, 0.7, 0.26, 0.38), n.math("MULTIPLY", hands, 0.16)), 1.0, n.bump(g, 0.00012, 0.4), Anisotropic=0.6)
+
+
+MATS["lift_steel"] = _lift
+
+
+def _tube_light(color, power):
+    """Opal cover of a ceiling lamp. The area light beside it does the lighting; here the camera and mirrors see its true brightness."""
+    def build(m):
+        n = Nodes(m)
+        lp = n.new("ShaderNodeLightPath")
+        s = n.new("ShaderNodeSeparateXYZ", {0: n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]})
+        w = n.math("ABSOLUTE", n.math("SUBTRACT", s.outputs[0], 0.065))
+        k = n.math("MULTIPLY", n.ramp(w, 0.062, 0.018, 0.45, 1.25), n.math("SUBTRACT", 1.0, lp.outputs["Is Diffuse Ray"]))
+        n.surface(n.new("ShaderNodeEmission", {"Color": (*color, 1.0), "Strength": n.math("MULTIPLY", k, power)}))
+        m.cycles.emission_sampling = "NONE"
+    return build
+
+
+WARM = ((1.0, 0.80, 0.58), (1.0, 0.80, 0.58), (1.0, 0.88, 0.73))                                          # the last row was fitted with new tubes
+LIGHT = 60.0                                                  # W per row
+for _i, _c in enumerate(WARM):
+    MATS[f"panel_light{_i}"] = _tube_light(_c, LIGHT / (math.pi * 0.13 * 4.5))
 bl.glow("led", (1.0, 0.45, 0.12), 6.0)
 
 
@@ -103,11 +195,34 @@ plain("tote", (0.50, 0.44, 0.34), 0.95, noise=0.10, scale=10, bump=0.0012, bscal
 plain("mug", (0.055, 0.085, 0.12), 0.25, noise=0.05, scale=20, Coat_Weight=0.5)
 plain("coffee", (0.030, 0.013, 0.006), 0.08)
 plain("note_yellow", (0.78, 0.62, 0.13), 0.8)
+plain("phone", (0.075, 0.074, 0.072), 0.42, noise=0.08, scale=50)
+plain("tin", (0.30, 0.31, 0.31), 0.38, 0.9, noise=0.12, scale=40)
+plain("pen_blue", (0.015, 0.040, 0.22), 0.25)
+plain("pen_red", (0.35, 0.020, 0.018), 0.25)
+plain("pencil", (0.50, 0.26, 0.035), 0.40)
+plain("lanyard", (0.020, 0.085, 0.10), 0.85, noise=0.10, scale=300)
+plain("newsprint", (0.55, 0.53, 0.47), 0.9, noise=0.05, scale=30)
+plain("crook", (0.13, 0.060, 0.025), 0.30, noise=0.12, scale=30, Coat_Weight=0.5)
+plain("extinguisher", (0.42, 0.010, 0.012), 0.24, noise=0.07, scale=14, Coat_Weight=0.4)
+plain("umbrella_black", (0.012, 0.012, 0.014), 0.45, noise=0.12, scale=40, bump=0.0004, bscale=700)
+plain("umbrella_red", (0.20, 0.012, 0.022), 0.48, noise=0.12, scale=40, bump=0.0004, bscale=700)
+bl.pane("acrylic", (0.97, 0.98, 0.98))
+
+
+def _leaf_dry(m):
+    n = Nodes(m)
+    v = n.noise(2.6, n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0], 5)
+    c = n.mix((0.21, 0.125, 0.040), (0.10, 0.045, 0.018), n.ramp(n.math("ADD", v, n.math("MULTIPLY", n.attr("tint"), 0.12)), 0.35, 0.65))
+    n.bsdf(c, 0.55, 0.0, Specular_IOR_Level=0.35)
+
+
+MATS["leaf_dry"] = _leaf_dry
 bl.glow("exit_green", (0.02, 0.55, 0.16), 2.2)
 bl.glow("exit_white", (0.9, 1.0, 0.92), 3.0)
 
 
 _BOOKS = None
+SUBJECTS = (0, 1, 2, 3, 0, 1, 2, 3, 4, 5, 6, 7, 11, 10, 9, 8, 4, 5, 6, 7)
 
 
 def book(b, o, ax, up, out, k, dep, tint):
@@ -152,6 +267,7 @@ def shelve(b, S, a, c, z, room, depth, r):
     ax, up, out = S.u, np.array([0, 0, 1.0]), S.n
     size = r.choice([0.19, 0.21, 0.23, 0.25])                  # neighbours are of a kind
     fit = sorted(fit, key=lambda i: abs(_BOOKS[i][5] - size) + 0.03 * r.random())[:70]
+    stop = r.random() < 0.30                                  # a book end of bent sheet instead of a leaning book
     k, end = a + 0.003, a + (c - a) * float(np.clip(r.normal(0.80, 0.18), 0.30, 1.0))
     front = depth - 0.030
     last, hl = 0, 0.0
@@ -167,7 +283,11 @@ def shelve(b, S, a, c, z, room, depth, r):
         k += t + float(abs(r.normal(0, 0.0004))) + 0.0002
         hl = h
         last += 1
-    if last and c - k > 0.13:
+    if last and stop and c - k > 0.12:
+        S.box(k + 0.0005, k + 0.0018, z + 0.0012, z + 0.165, front - 0.135, front - 0.012, "steel_paint", r=0.0005)
+        S.box(k + 0.0005, k + 0.105, z + 0.0002, z + 0.0012, front - 0.135, front - 0.012, "steel_paint", r=0.0004)
+        k += 0.106
+    elif last and c - k > 0.13:
         i = int(r.choice(fit))
         t, h = _BOOKS[i][4], _BOOKS[i][5]
         th = math.radians(float(r.uniform(7, 17)))
@@ -186,12 +306,13 @@ def shelve(b, S, a, c, z, room, depth, r):
             y += t + 0.0003
 
 
-def poster(F, a, z, w, h, title, sub, m, col="sign_white"):
-    F.box(a - w / 2, a + w / 2, z, z + h, 0.0006, 0.0016, m, r=0)
-    F.box(a - w * 0.36, a + w * 0.36, z + h * 0.30, z + h * 0.70, 0.0017, 0.0019, col, r=0)
-    F.b.rev([(w * 0.17, 0.0), (w * 0.17, 0.0002), (0.0001, 0.0002)], m, 40, c=F.P(a + w * 0.1, z + h * 0.5, 0.002), R=np.stack([F.u, np.array([0, 0, 1.0]), F.n], 1))
-    town.letters(F, title, a, z + h * 0.85, w * 0.13, 0.0017, col, 0.0004, "Poppins-Bold.ttf")
-    town.letters(F, sub, a, z + h * 0.14, w * 0.062, 0.0017, col, 0.0004, "Poppins-Medium.ttf")
+def poster(F, a, z, w, name):
+    """Poster in a snap frame of aluminium behind a clear sheet."""
+    h = w / props.art(name)[4]
+    e = 0.021
+    for q in ((a - w / 2 - e, a + w / 2 + e, z - e, z + 0.006), (a - w / 2 - e, a + w / 2 + e, z + h - 0.006, z + h + e), (a - w / 2 - e, a - w / 2 + 0.006, z + 0.0062, z + h - 0.0062), (a + w / 2 - 0.006, a + w / 2 + e, z + 0.0062, z + h - 0.0062)):
+        F.box(*q, 0.0006, 0.013, "alu", r=0.003)
+    props.sheet(F.b, F.P(a - w / 2, z, 0.0040), F.u, UP, w, name, "print_gloss", wave=0.0011, phase=a)
 
 
 def photo(name, az, el, fov, w=512, h=724):
@@ -307,9 +428,9 @@ def build(coll):
     n = 4
     for i in range(n):
         a, c = D["y0"] + 0.015 + (D["y1"] - D["y0"] - 0.03) * i / n, D["y0"] + 0.015 + (D["y1"] - D["y0"] - 0.03) * (i + 1) / n
-        b.abox(D["x0"] + 0.015, D["x0"] + 0.035, a + 0.0015, c - 0.0015, z + 0.081, zt - 0.0405, "oak", r=0.002, tint=float(b.r.uniform(-1.6, 1.6)))
+        b.abox(D["x0"] + 0.015, D["x0"] + 0.035, a + 0.0015, c - 0.0015, z + 0.081, zt - 0.0405, "oak_front", r=0.0025, tint=float(b.r.uniform(-1.6, 1.6)))
     for y, s in ((D["y0"] + 0.015, 1), (D["y1"] - 0.035, 1)):
-        b.abox(D["x0"] + 0.0355, D["x1"] - 0.015, y, y + 0.02, z + 0.081, zt - 0.0405, "oak", r=0.002)
+        b.abox(D["x0"] + 0.0355, D["x1"] - 0.015, y, y + 0.02, z + 0.081, zt - 0.0405, "oak_front", r=0.0025)
     b.obj("desk", coll)
     base = [bpy.data.objects["desk"]]
     b = MB(406)                                              # screen on the desk
@@ -334,6 +455,7 @@ def build(coll):
         b.box((0.002 * math.sin(i * 1.7), 0.002 * math.cos(i * 2.3), 0.0006 + i * 0.0012), (0.105, 0.0745, 0.0005), "paper" if i != 13 else "sign_white", r=0, R=bl.rz(0.02 * math.sin(i * 2.1)))
     put(coll, "desk_leaflets", b.mesh("unit_leaflets"), 24.80, -2.1, zt + 0.01, 0.2, T)
     clutter(coll, zt, T)
+    desk_more(coll, zt, T)
     # shelves along the south wall
     Q = L.SHELF
     b = MB(408)
@@ -353,13 +475,18 @@ def build(coll):
             S.box(a, c, zz, zz + 0.022, 0.013, d - 0.002, "oak", r=0.0015, tint=float(r.uniform(-1, 1)))
             if j == rows:
                 continue
+            k = SUBJECTS[(j * n + i) % len(SUBJECTS)]
+            if r.random() < 0.85:                              # subject on the edge of the board, in a clear holder
+                e = a + (c - a) * float(r.uniform(0.12, 0.55))
+                S.box(e - 0.057, e + 0.057, zz + 0.0005, zz + 0.0215, d - 0.0019, d - 0.0005, "alu", r=0.0005)
+                props.sheet(b, S.P(e - 0.055, zz + 0.001, d - 0.0002), S.u, UP, 0.110, f"shelf_{k}", "print_gloss", n=(2, 2))
             shelve(b, S, a, c, zz + 0.0222, (Q["h"] - 0.08 - 0.025) / rows - 0.022, d, np.random.default_rng(700 + 10 * j + i))
     b.obj("bookshelf", coll)
     # pictures, posters, clock on the north wall
     b = MB(409)
     N.b = b
-    poster(N, 1.25, z + 1.15, 0.60, 0.85, "LESEABEND", "Freitag 19 Uhr  Eintritt frei", "poster_a")
-    poster(N, 2.05, z + 1.15, 0.60, 0.85, "KINDERBUCH", "Neue Bücher im Herbst", "poster_b")
+    poster(N, 1.25, z + 1.15, 0.60, "poster_a")
+    poster(N, 2.05, z + 1.15, 0.60, "poster_b")
     b.obj("posters", coll)
     for i, (x, az, el) in enumerate(((23.45, -60, 2), (24.35, 100, 3))):
         photo(f"photo_{i}", az, el, 58)
@@ -373,14 +500,16 @@ def build(coll):
     o.location = (22.95, y1 - float(v[:, 1].max()) - 0.001, z + 2.35)
     coll.objects.link(o)
     fittings(coll, W, N, S_, E, z, h)
+    wall_more(coll, W, N, S_, E, z, h)
     # light: three lines of panels in the ceiling
     for i, x in enumerate((21.6, 23.2, 24.9)):
         b = MB(410 + i)
-        b.box((x, -1.2, z + h - 0.0190), (0.075, 2.3, 0.0195), "alu", r=0.002)
-        b.quad([(x - 0.065, -3.45, z + h - 0.0392), (x - 0.065, 1.05, z + h - 0.0392), (x + 0.065, 1.05, z + h - 0.0392), (x + 0.065, -3.45, z + h - 0.0392)], "panel_light")
+        b.box((x, -1.2, z + h - 0.0190), (0.075, 2.3, 0.0195), "enamel_white", r=0.003)
+        q = [(x - 0.065, -3.45, z + h - 0.0392), (x - 0.065, 1.05, z + h - 0.0392), (x + 0.065, 1.05, z + h - 0.0392), (x + 0.065, -3.45, z + h - 0.0392)]
+        b.quad(q, f"panel_light{i}", [(p[0] - x + 0.065, p[1]) for p in q], uvoff=False)
         b.obj(f"ceiling_light{i}", coll)
         a = bpy.data.lights.new(f"lobby_light{i}", "AREA")
-        a.shape, a.size, a.size_y, a.energy, a.color = "RECTANGLE", 0.35, 4.6, LIGHT, (1.0, 0.84, 0.66)
+        a.shape, a.size, a.size_y, a.energy, a.color = "RECTANGLE", 0.35, 4.6, LIGHT, WARM[i]
         o = bpy.data.objects.new(f"lobby_light{i}", a)
         o.location = (x, -1.2, z + h - 0.06)
         o.visible_camera = False
@@ -401,12 +530,233 @@ def pile(coll, name, x, y, z, yaw, n, k0, base):
     put(coll, name, b.mesh("unit_" + name), x, y, z + 0.02, yaw, base)
 
 
+def desk_more(coll, zt, T):
+    """Reception at work: sign, bell, telephone, pens, trays, notes, badge on its lanyard, tape, cables."""
+    r = np.random.default_rng(79)
+    b = MB(460)                                               # sign in a bent acrylic holder, leaning back
+    R = bl.ry(-0.22)
+    G = [(-0.030, 0, 0.0012), (0.030, 0, 0.0012)]
+    b.box((0.0, 0, 0.0012), (0.035, 0.107, 0.0012), "acrylic", r=0.0008)
+    b.box(np.array([0.0, 0, 0.078]) + (0.012, 0, 0.0), (0.0011, 0.107, 0.077), "acrylic", r=0.0008, R=bl.ry(0.22))
+    o = bl.ry(0.22) @ np.array([-0.0016, 0.105, -0.0735]) + (0.012, 0, 0.078)
+    props.sheet(b, o, (0, -1.0, 0), bl.ry(0.22) @ UP, 0.21, "ring", "print_gloss", n=(2, 2))
+    del R, G
+    put(coll, "desk_sign", b.mesh("unit_sign_ring"), 24.72, -1.17, zt + 0.02, 0.10, T)
+    b = MB(461)                                               # counter bell
+    b.rev([(0.0001, 0.0002), (0.042, 0.0002), (0.0425, 0.004), (0.040, 0.007), (0.012, 0.009), (0.010, 0.014)], "black_plastic", 36)
+    b.rev([(0.0365, 0.0125), (0.0375, 0.0125), (0.0365, 0.020), (0.031, 0.031), (0.021, 0.039), (0.008, 0.043), (0.0045, 0.0435), (0.0045, 0.049), (0.007, 0.051), (0.0068, 0.0535), (0.0001, 0.0545)], "chrome", 40)
+    put(coll, "desk_bell", b.mesh("unit_bell"), 24.735, -1.47, zt + 0.02, 0.0, T)
+    b = MB(462)                                               # telephone with its coiled cord
+    b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
+    for i in range(4):
+        for j in range(3):
+            b.box(np.array([-0.005 - i * 0.021, 0.004 - j * 0.022, 0.0435 - 0.0021 * i]) + (0, 0, 0.001), (0.0075, 0.0085, 0.0025), "sign_white", r=0.0015, R=bl.ry(-0.10))
+    b.box((0.062, -0.018, 0.0495), (0.020, 0.052, 0.0012), "screen", r=0.0008, R=bl.ry(-0.10))
+    q = np.linspace(-1, 1, 26)                                # handset
+    b.tube(np.stack([0.100 * q, 0.058 + 0 * q, 0.062 - 0.012 * np.abs(q) ** 3], 1), 0.0125 + 0.0075 * np.abs(q) ** 6, "phone", 14)
+    t = np.linspace(0, 1, 260)
+    cx, cy = -0.100 - 0.055 * np.sin(math.pi * t), 0.058 - 0.115 * t
+    w = 2 * math.pi * 34 * t
+    b.tube(np.stack([cx + 0.0052 * np.cos(w) * np.sin(math.pi * np.clip(t * 12, 0, 0.5)), cy, 0.0078 + 0.0052 * np.sin(w)], 1), 0.0014, "phone", 5)
+    put(coll, "desk_phone", b.mesh("unit_phone"), 25.10, -1.82, zt + 0.03, 0.12, T)
+    b = MB(463)                                               # pens in a tin
+    b.rev([(0.0001, 0.0002), (0.034, 0.0002), (0.035, 0.002), (0.035, 0.098), (0.0342, 0.0985), (0.0335, 0.098), (0.0335, 0.003), (0.0001, 0.003)], "tin", 32)
+    for i in range(7):
+        a, l = float(r.uniform(0, 6.28)), float(r.uniform(0.125, 0.150))
+        p = np.array([0.026 * math.cos(a + 2.7), 0.026 * math.sin(a + 2.7), 0.0065])
+        e = bl.unit(np.array([0.028 * math.cos(a), 0.028 * math.sin(a), 0.098]) - p)
+        m = str(r.choice(["pen_blue", "pen_red", "pencil", "black_plastic", "pencil"]))
+        b.tube([p, p + e * l * 0.9, p + e * l], [0.0037, 0.0037, 0.0030], m, 8)
+    put(coll, "desk_pens", b.mesh("unit_pens"), 24.90, -2.03, zt + 0.02, 0.4, T)
+    b = MB(464)                                               # two letter trays with post
+    for k in range(2):
+        z = 0.062 * k
+        b.box((0, 0, z + 0.0022), (0.165, 0.125, 0.0018), "phone", r=0.001)
+        for y in (-0.1235, 0.1235):
+            b.box((0, y, z + 0.030), (0.165, 0.0015, 0.026), "phone", r=0.0008)
+        b.box((0.1635, 0, z + 0.030), (0.0015, 0.122, 0.026), "phone", r=0.0008)
+        for i in range(9 if k == 0 else 5):
+            b.box((float(r.normal(0, 0.004)) - 0.006, float(r.normal(0, 0.003)), z + 0.0045 + 0.0016 * i), (0.1485, 0.105, 0.0004), "paper", r=0, R=bl.rz(float(r.normal(0, 0.02))), tint=float(r.normal(0, 1)))
+    props.sheet(b, np.array([0.147, -0.105, 0.062 + 0.0045 + 0.0016 * 5]), (0, 1.0, 0), (-1.0, 0, 0), 0.21, "form", "print", wave=0.0005)
+    put(coll, "desk_trays", b.mesh("unit_trays"), 25.10, -3.00, zt + 0.02, 0.03, T)
+    b = MB(465)                                               # badge and lanyard, thrown down
+    props.sheet(b, (-0.043, -0.027, 0.0012), (1.0, 0, 0), (0, 1.0, 0), 0.086, "badge", "print_gloss", n=(2, 2))
+    b.box((0, 0, 0.0006), (0.0445, 0.0285, 0.0004), "acrylic", r=0.0)
+    a = np.linspace(0, 2 * math.pi, 90)
+    lx, ly = 0.055 + 0.085 * (1 - np.cos(a)) * 0.8 + 0.010 * np.sin(3 * a + 0.6), 0.075 * np.sin(a) + 0.020 * np.sin(2 * a)
+    e = bl.unit(np.stack([np.gradient(ly), -np.gradient(lx), 0 * lx], 1))
+    C = np.stack([lx, ly, 0.0010 + 0.0012 * (np.sin(5 * a) > 0.2)], 1)
+    b.sheet(np.stack([C - e * 0.0075, C + e * 0.0075], 1), "lanyard")
+    put(coll, "desk_badge", b.mesh("unit_badge"), 24.80, -2.86, zt + 0.02, 2.2, T)
+    b = MB(466)                                               # leaflets in a stand of clear plastic
+    for k in range(3):
+        y = -0.112 + 0.112 * k
+        b.box((0.016, y, 0.0015), (0.022, 0.054, 0.0015), "acrylic", r=0.0006)
+        b.box((0.034, y, 0.080), (0.0010, 0.054, 0.080), "acrylic", r=0.0006, R=bl.ry(0.12))
+        n = (7, 3, 9)[k]
+        for i in range(n):
+            c = np.array([0.026 - 0.0013 * i, y, 0.108]) + (float(r.normal(0, 0.0003)), float(r.normal(0, 0.0012)), float(r.normal(0, 0.0015)))
+            b.box(c, (0.0004, 0.0495, 0.105), "paper", r=0, R=bl.ry(0.12))
+        c = np.array([0.026 - 0.0013 * n, y, 0.108])
+        props.sheet(b, c + bl.ry(0.12) @ np.array([0, 0.0495, -0.105]), (0, -1.0, 0), bl.ry(0.12) @ UP, 0.099, f"leaflet_{k}", "print_gloss", n=(2, 5), wave=0.0004)
+        b.box((-0.004 - 0.0006 * n, y, 0.030), (0.0010, 0.054, 0.027), "acrylic", r=0.0006, R=bl.ry(0.12))
+    put(coll, "desk_stand", b.mesh("unit_leaflet_stand"), 24.72, -2.45 + 0.02, zt + 0.02, 0.0, T)
+    b = MB(467)                                               # tape dispenser
+    b.box((0, 0, 0.012), (0.075, 0.026, 0.0118), "black_plastic", r=0.004)
+    b.rev([(0.030, -0.011), (0.030, 0.011), (0.020, 0.0112), (0.020, -0.0112), (0.030, -0.011)], "tape", 32, c=(0.022, 0, 0.050), R=bl.rx(math.pi / 2))
+    for y in (-0.0195, 0.0195):
+        b.box((0.022, y, 0.036), (0.020, 0.0025, 0.026), "black_plastic", r=0.002)
+    b.box((-0.066, 0, 0.034), (0.004, 0.017, 0.012), "steel", r=0.0012)
+    put(coll, "desk_tape", b.mesh("unit_tape"), 25.13, -2.62, zt + 0.02, 1.35, T)
+    b = MB(468)                                               # what is stuck on the desk: note, returned leaflets, a pen
+    props.sheet(b, (0.0, 0.0, 0.0007), (0, -1.0, 0), (1.0, 0, 0), 0.076, "note_b", "print", curl=0.004, n=(4, 5))
+    put(coll, "desk_note", b.mesh("unit_note"), 24.66, -0.72, zt + 0.02, -0.25, T)
+    b = MB(469)
+    e = bl.unit(np.array([0.3, 1.0, 0]))
+    b.tube([-0.07 * e + (0, 0, 0.0042), 0.055 * e + (0, 0, 0.0042), 0.068 * e + (0, 0, 0.0040), 0.074 * e + (0, 0, 0.0036)], [0.0041, 0.0041, 0.0030, 0.0008], "pen_blue", 10)
+    put(coll, "desk_pen", b.mesh("unit_pen"), 24.70, -1.95, zt + 0.02, 0.5, T)
+
+
+def wall_more(coll, W, N, S, E, z, h):
+    """Coat and scarf on pegs, floor plan by the lift, fire extinguisher, umbrellas, detector and speaker in the ceiling. Solid ones: prop_*."""
+    x0, x1, y0, y1 = (L.LOBBY[k] for k in ("x0", "x1", "y0", "y1"))
+    xs = x1 - 0.042                                           # face of the slats
+    b = MB(480)
+    for y in (-0.42, -0.98, -1.54):                           # turned pegs
+        b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
+    b.obj("lobby_pegs", coll)
+    b = MB(481)
+    props.cloth(b, "coat", "wool_coat", bl.rz(math.pi), (xs - 0.003, -0.42, z + 1.7515))
+    b.obj("prop_coat", coll)
+    b = MB(482)
+    props.cloth(b, "scarf", "wool_scarf", bl.rz(math.pi), (xs - 0.003, -0.98, z + 1.7255))
+    b.obj("prop_scarf", coll)
+    b = MB(483)
+    for F in (W, N, S, E):
+        F.b = b
+    a = y1 - 0.12
+    E.box(a - 0.135, a + 0.135, z + 1.32, z + 1.32 + 0.354, 0.0004, 0.004, "acrylic", r=0.001)
+    props.sheet(b, E.P(a - 0.13, z + 1.327, 0.0046), E.u, UP, 0.26, "floors", "print_gloss", n=(2, 2))
+    a = 24.80 - x0
+    N.box(a - 0.10, a + 0.10, z + 1.55, z + 1.75, 0.0004, 0.002, "enamel_white", r=0.0005)
+    props.sheet(b, N.P(a - 0.10, z + 1.55, 0.0024), N.u, UP, 0.20, "fire", "print_gloss", n=(2, 2))
+    N.box(a - 0.028, a + 0.028, z + 0.72, z + 0.80, 0.0004, 0.012, "steel_paint", r=0.002)
+    c = np.array([23.9, -1.95, z + h])                        # smoke detector, speaker, a hatch
+    b.rev([(0.052, 0.0), (0.052, 0.012), (0.040, 0.020), (0.036, 0.034), (0.020, 0.040), (0.0001, 0.041)], "enamel_white", 32, c=c, R=bl.rx(math.pi))
+    c = np.array([22.4, 0.6, z + h])
+    b.rev([(0.105, 0.0), (0.105, 0.004), (0.098, 0.008), (0.092, 0.006), (0.0001, 0.006)], "enamel_white", 40, c=c, R=bl.rx(math.pi))
+    for i in range(1, 6):
+        for k in range(6 * i):
+            t = 2 * math.pi * k / (6 * i)
+            b.rev([(0.0035, 0.0064), (0.0001, 0.0064)], "ink", 6, c=c + (0.0155 * i * math.cos(t), 0.0155 * i * math.sin(t), 0), R=bl.rx(math.pi))
+    b.obj("lobby_signs", coll)
+    b = MB(484)                                               # fire extinguisher on its hook
+    y = y1 - 0.012 - 0.0755
+    c = (24.80, y, z + 0.33)
+    b.rev([(0.0001, 0.004), (0.050, 0.0), (0.068, 0.010), (0.075, 0.030), (0.075, 0.395), (0.071, 0.425), (0.055, 0.455), (0.028, 0.472), (0.020, 0.476), (0.020, 0.500), (0.0001, 0.500)], "extinguisher", 44, c=c)
+    b.box((c[0], y, c[2] + 0.512), (0.016, 0.030, 0.012), "black_plastic", r=0.003)
+    b.box((c[0], y - 0.020, c[2] + 0.545), (0.010, 0.062, 0.005), "black_plastic", r=0.003, R=bl.rx(0.24))
+    b.box((c[0], y - 0.018, c[2] + 0.522), (0.009, 0.058, 0.004), "black_plastic", r=0.003, R=bl.rx(-0.05))
+    b.rev([(0.0165, 0.0), (0.0165, 0.012), (0.0145, 0.014), (0.0001, 0.014)], "sign_white", 20, c=(c[0] + 0.016, y - 0.004, c[2] + 0.505), R=bl.ry(math.pi / 2))
+    q = np.linspace(0, 1, 24)
+    b.tube(np.stack([c[0] - 0.018 - 0.082 * np.sin(math.pi * np.clip(q * 1.15, 0, 1)) ** 0.8, y - 0.02 + 0 * q, c[2] + 0.505 - 0.33 * q], 1), 0.0075, "rubber", 10)
+    b.tube([(c[0] - 0.054, y - 0.02, c[2] + 0.19), (c[0] - 0.050, y - 0.02, c[2] + 0.11)], [0.009, 0.014], "black_plastic", 12)
+    u0, u1, v0, v1, q = props.art("foam")
+    a = np.linspace(-0.72, 0.72, 13)
+    G = np.array([[(c[0] + 0.0756 * math.sin(t), y - 0.0756 * math.cos(t), c[2] + 0.16 + 0.147 * k) for k in (0, 1)] for t in a])
+    b.sheet(G, "print_gloss", np.array([[(u0 + (u1 - u0) * i / 12, v0 + (v1 - v0) * k) for k in (0, 1)] for i in range(13)]), uvoff=False)
+    b.obj("prop_extinguisher", coll)
+    b = MB(485)                                               # umbrella stand: rolled sheet with holes for the eye, a dish for the water
+    X, Y = 20.52, 1.08
+    b.rev([(0.0001, 0.0006), (0.118, 0.0006), (0.121, 0.004), (0.121, 0.020), (0.118, 0.0215), (0.114, 0.0205), (0.113, 0.006), (0.0001, 0.006)], "steel_paint", 40, c=(X, Y, z))
+    b.rev([(0.105, 0.0065), (0.105, 0.478), (0.1075, 0.482), (0.1075, 0.487), (0.1035, 0.487), (0.1035, 0.0065)], "steel_paint", 40, c=(X, Y, z))
+    b.obj("prop_stand", coll)
+    b = MB(486)
+    umbrella(b, np.array([X - 0.045, Y - 0.055, z + 0.024]), np.array([X + 0.055, Y + 0.066, z + 0.487]), 0.90, "umbrella_black", True)
+    umbrella(b, np.array([X + 0.055, Y - 0.030, z + 0.024]), np.array([X - 0.066, Y - 0.035, z + 0.487]), 0.84, "umbrella_red", False)
+    b.obj("prop_umbrellas", coll)
+    b = MB(487)                                               # leaves the plants have dropped
+    r = np.random.default_rng(91)
+    T = [t for t in L.THINGS if t[0] in ("tubplant2", "tubplant3", "tubplant4")]
+    for t in T:
+        for _ in range(9):
+            a, q = float(r.uniform(0, 6.28)), float(r.uniform(0.22, 0.52))
+            x, y = t[2] + q * math.cos(a), t[3] + q * math.sin(a)
+            if x0 + 0.08 < x < x1 - 0.08 and y0 + 0.08 < y < y1 - 0.08 and not (x < L.SHELF["x1"] + 0.06 and y < y0 + L.SHELF["d"] + 0.06) and not (x > 24.55 and y > -3.3 and y < 0.6):
+                dry_leaf(b, (x, y, z), float(r.uniform(0, 6.28)), float(r.uniform(0.035, 0.065)), r)
+    b.obj("prop_leaves", coll)
+
+
+def umbrella(b, foot, at, length, m, crook):
+    """Furled umbrella from its tip through the point `at` (rim of the stand)."""
+    e = bl.unit(at - foot)
+    u = bl.unit(np.cross(e, (0.3, 1.0, 0)))
+    v = np.cross(e, u)
+    r = np.random.default_rng(int(length * 100))
+    b.tube([foot, foot + e * 0.055], [0.0035, 0.0045], "steel", 8)
+    s = np.linspace(0.05, 0.70, 30)
+    a = np.linspace(0, 2 * math.pi, 57)
+    G = []
+    for q in s:
+        t = (q - 0.05) / 0.65
+        R = 0.007 + 0.021 * math.sin(math.pi * min(1.0, 0.14 + 0.62 * t)) ** 1.2 - 0.0055 * math.exp(-((t - 0.60) / 0.05) ** 2)
+        k = 0.24 * (0.4 + 0.6 * t)
+        w = a + 2.1 * t                                       # the panels are wound round the stick
+        G.append([foot + e * (q * length / 0.9) + (R * (1 + k * np.abs(np.sin(4 * p + 1.4 * t)) - k * 0.5)) * (math.cos(p) * u + math.sin(p) * v) for p in w])
+    b.sheet(np.array(G), m, flip=True)
+    c = foot + e * (0.70 * length / 0.9)
+    b.tube([c - e * 0.01, foot + e * (length * 0.93)], 0.0045, "steel", 8)
+    if crook:
+        t = np.linspace(0, math.pi * 1.08, 16)
+        d = bl.unit(u * 0.8 + v * 0.6)
+        top = foot + e * (length * 0.93)
+        b.tube([top - e * 0.035] + [top + e * (0.040 * math.sin(q)) + d * (0.040 - 0.040 * math.cos(q)) for q in t], 0.0082, "crook", 12)
+    else:
+        b.tube([foot + e * (length * 0.86), foot + e * (length * 0.99), foot + e * length], [0.0125, 0.0145, 0.010], "black_plastic", 12)
+    del r
+
+
+def dry_leaf(b, p, yaw, ln, r):
+    """Leaf of an indoor plant that fell a week ago: folded along the rib, tip and edge curled up."""
+    i, j = np.meshgrid(np.linspace(0, 1, 9), np.linspace(-1, 1, 7), indexing="ij")
+    w = 0.30 * ln * np.sin(math.pi * np.clip(i, 0.02, 0.98) ** 0.8) ** 0.85
+    k = float(r.uniform(0.15, 0.55))
+    P = np.stack([i * ln - ln / 2, j * w, k * np.abs(j) ** 1.5 * w * 0.8 + 0.18 * k * ln * np.clip(i - 0.55, 0, 1) ** 1.5 + 0.10 * k * ln * np.clip(0.3 - i, 0, 1)], -1)
+    P[..., 2] += 0.0004 - P[..., 2].min()
+    b.sheet(P @ bl.rz(yaw).T + np.asarray(p, float), "leaf_dry", np.stack([i, j * 0.5 + 0.5], -1), tint=float(r.uniform(-1, 1)), uvoff=False)
+    b.tube([np.array(q) @ bl.rz(yaw).T + np.asarray(p, float) for q in ((-ln / 2 - 0.018, 0.003, 0.0012), (-ln / 2 - 0.006, 0.0, 0.0014), (-ln / 2 + 0.004, 0.0, 0.0016))], 0.0007, "leaf_dry", 5)
+
+
 def low_table(coll):
     """Reading matter on the table between the armchairs (after the furniture is set down)."""
     T = tree_of([bpy.data.objects["coffeetable0"]])
     z = L.Z2 + 0.6
-    pile(coll, "coffeetable0_books0", 22.12, -3.78, z, 0.5, 2, 87, T)
-    pile(coll, "coffeetable0_books1", 22.42, -4.02, z, 2.9, 1, 140, T)
+    for i, (n, x, y, a, w) in enumerate((("cover_7", 22.06, -3.66, 1.9, 0.136), ("cover_2", 22.42, -4.10, 1.35, 0.128))):
+        b = MB(436 + i)                                       # books with their covers up
+        h = w / props.art(n)[4]
+        b.box((0, 0, 0.0115), (w / 2 - 0.0025, h / 2 - 0.0025, 0.0095), "paper", r=0.0)
+        for zz in (0.0011, 0.0221):
+            b.box((0, 0, zz), (w / 2, h / 2, 0.0011), "black_wood", r=0.0006)
+        b.box((-w / 2 + 0.0012, 0, 0.0116), (0.0012, h / 2, 0.0112), "black_wood", r=0.0008)
+        props.sheet(b, (-w / 2, -h / 2, 0.0235), (1.0, 0, 0), (0, 1.0, 0), w, n, "print_gloss", n=(2, 2))
+        put(coll, f"coffeetable0_book{i}", b.mesh(f"unit_flatbook{i}"), x, y, z, a, T)
+    b = MB(438)                                               # today's paper, folded once, read
+    w, h = 0.30, 0.23
+    for i in range(4):
+        x, y = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 11), indexing="ij")
+        q = 0.0011 + 0.0016 * i + 0.0045 * (i + 1) / 4 * np.sin(math.pi * x) * (0.5 + 0.5 * np.sin(4 * y + i)) + 0.007 * (i + 1) / 4 * np.clip(x - 0.8, 0, 1) * 5 * y
+        G = np.stack([(x - 0.5) * w * (1 - 0.006 * i), (y - 0.5) * h, q], -1)
+        if i < 3:
+            b.sheet(G, "newsprint")
+        else:
+            u0, u1, v0, v1, _ = props.art("paper")
+            b.sheet(G, "print", np.stack([u0 + x * (u1 - u0), v0 + y * (v1 - v0)], -1), uvoff=False)
+    put(coll, "coffeetable0_paper", b.mesh("unit_newspaper"), 22.20, -3.93, z, 1.72, T)
+    b = MB(439)
+    props.cloth(b, "throw", "wool_throw")
+    o = bpy.data.objects["armchair1"]
+    t = b.obj("prop_throw", coll, o.location)
+    t.rotation_quaternion = o.rotation_quaternion
 
 
 def clutter(coll, zt, T):
@@ -482,13 +832,15 @@ def fittings(coll, W, N, S, E, z, h):
     W.box(a0, a0 + 0.95, zz, zz + 0.70, 0.0004, 0.010, "cork", r=0.001)
     for q in ((a0 - 0.018, a0 - 0.0002, zz - 0.018, zz + 0.718), (a0 + 0.9502, a0 + 0.968, zz - 0.018, zz + 0.718), (a0, a0 + 0.95, zz - 0.018, zz - 0.0002), (a0, a0 + 0.95, zz + 0.7002, zz + 0.718)):
         W.box(*q, 0.0004, 0.016, "oak", r=0.002)
-    for i, (x, y, w, q, m) in enumerate(((0.14, 0.50, 0.21, 0.297, "receipt"), (0.40, 0.52, 0.148, 0.21, "paper"), (0.62, 0.42, 0.21, 0.297, "sign_white"), (0.83, 0.55, 0.105, 0.148, "note_yellow"), (0.33, 0.20, 0.21, 0.148, "paper"), (0.14, 0.15, 0.148, 0.21, "poster_a"), (0.80, 0.24, 0.148, 0.21, "receipt"), (0.60, 0.13, 0.10, 0.10, "note_yellow"))):
-        t = float(r.normal(0, 0.035))
-        R = W.R @ bl.ry(t)
-        g = np.array([[(u, 0.0, v) for v in (-0.5, 0, 0.5)] for u in (-0.5, -0.25, 0, 0.25, 0.5)]) * (w, 1, q)
-        g[..., 1] = -0.0112 - 0.0006 * i - 0.012 * np.clip(-g[..., 2] / q, 0, 1) ** 2 * r.uniform(0.2, 1.0)       # curls at the foot
-        b.sheet(g @ R.T + W.P(a0 + x, zz + y, 0.0), m, g[..., [0, 2]], uvoff=False)
-        b.rev([(0.0055, 0), (0.0055, 0.004), (0.004, 0.007), (0.0001, 0.0075)], str(r.choice(["sign_red", "sign_blue", "enamel_white"])), 12, c=W.P(a0 + x, zz + y + q * 0.44, 0.0125 + 0.0006 * i), R=np.stack([W.u, np.array([0, 0, 1.0]), W.n], 1))
+    for i, (x, y, w, name, m) in enumerate(((0.130, 0.525, 0.21, "hours", "print_gloss"), (0.372, 0.505, 0.21, "cat", "print_cut"), (0.612, 0.520, 0.21, "concert", "print"), (0.838, 0.540, 0.148, "market", "print"), (0.108, 0.205, 0.148, "circle", "print"),
+                                            (0.315, 0.262, 0.148, "wanted", "print"), (0.285, 0.110, 0.076, "note_a", "print"), (0.470, 0.215, 0.099, "leaflet_1", "print_gloss"), (0.640, 0.215, 0.076, "note_c", "print"), (0.835, 0.255, 0.148, "form", "print"), (0.560, 0.105, 0.076, "note_b", "print"))):
+        t = float(r.normal(0, 0.030))
+        u, v = W.u * math.cos(t) + UP * math.sin(t), UP * math.cos(t) - W.u * math.sin(t)
+        q = w / props.art(name)[4]
+        o = W.P(a0 + x, zz + y, 0.0112 + 0.0007 * i) - u * w / 2 - v * q / 2
+        props.sheet(b, o, u, v, w, name, m, curl=float(r.uniform(0.002, 0.012)) * q / 0.2, foot=float(r.uniform(0, 0.006)), wave=0.0006, phase=i)
+        for e in ((-0.42, 0.42) if w > 0.2 and i % 2 else (0.0,)):
+            b.rev([(0.0055, 0), (0.0055, 0.004), (0.004, 0.007), (0.0001, 0.0075)], str(r.choice(["sign_red", "sign_blue", "enamel_white", "brass"])), 12, c=o + u * w * (0.5 + e) + v * (q - 0.012) + W.n * 0.0004, R=np.stack([W.u, UP, W.n], 1))
     town.letters(W, "AUSHANG", a0 + 0.475, zz + 0.79, 0.055, 0.0004, "letters", 0.002, "Poppins-Medium.ttf")
     # exit sign over the entrance, seen from inside: figure, door and arrow
     a, zz = (L.PORTAL["y0"] + L.PORTAL["y1"]) / 2 - y0, z + L.PORTAL["h"] + 0.16
@@ -505,5 +857,3 @@ def fittings(coll, W, N, S, E, z, h):
     town.cable(S, [(0.30, z + 0.30), (0.30, z + 0.125), (0.62, z + 0.125)], r, 0.0035)
     b.obj("lobby_fittings", coll)
 
-
-LIGHT = 92.0
