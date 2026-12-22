@@ -224,7 +224,8 @@ class Actors:
         if not n: return []
         names = ["P_" + PP.CAST[i % len(PP.CAST)][0] for i in range(n)]; miss = [x for x in dict.fromkeys(names) if x not in bpy.data.collections]
         if miss:
-            with bpy.data.libraries.load(PP.LIB) as (a, b): b.collections = miss
+            with bpy.data.libraries.load(PP.LIB) as (a, b): b.collections = list(miss)
+            for x in miss: PP.rebuild(bpy.data.collections[x])
         data = np.load(PP.GAITS); out = []
         try:
             import layout as L; ground = L.ground
@@ -236,7 +237,7 @@ class Actors:
                 if o.parent in mp: c.parent = mp[o.parent]
                 for md in c.modifiers:
                     if md.type == "ARMATURE" and md.object in mp: md.object = mp[md.object]
-            arm = next(c for c in mp.values() if c.type == "ARMATURE"); bpy.context.view_layer.update(); rest = arm.matrix_world.copy(); w = PP.Walker(arm, cast, data, ground, seed=i); B_ = r["B"]["base"][:, :3]; A = w.solve(tr, r["hz"], B_[np.minimum(np.arange(len(tr)), len(B_) - 1)] + [0, 0, .1])
+            arm = next(c for c in mp.values() if c.type == "ARMATURE"); bpy.context.view_layer.update(); rest = arm.matrix_world.copy(); strands = PP.hair(src, arm, next(c for o, c in mp.items() if o.name.startswith("M_")), i); w = PP.Walker(arm, cast, data, ground, seed=i); B_ = r["B"]["base"][:, :3]; A = w.solve(tr, r["hz"], B_[np.minimum(np.arange(len(tr)), len(B_) - 1)] + [0, 0, .1])
             i0, i1 = [int(np.clip(round(x), 0, len(tr) - 1)) for x in (self.t[0] * r["hz"] - 3, self.t[-1] * r["hz"] + 3)]; ii = np.arange(i0, i1 + 1)
             fr = (ii / r["hz"] - self.s["from"]) / self.s["speed"] * self.F["fps"] if self.s["speed"] else ii * 0.0
             base = rest.to_quaternion(); arm.parent = None; arm.scale = rest.to_scale(); arm.rotation_mode = "QUATERNION"
@@ -250,7 +251,7 @@ class Actors:
                 pb = arm.pose.bones[b]; pb.rotation_mode = "QUATERNION"
                 if v.ndim == 1: pb.rotation_quaternion = v; continue
                 for k in range(4): add(f'pose.bones["{b}"].rotation_quaternion', k, fr, v[ii, k])
-            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms; out.append(dict(arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
+            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms + ([strands] if strands else []); out.append(dict(arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
         return out
 
 

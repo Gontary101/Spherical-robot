@@ -336,9 +336,10 @@ def carton(w=0.34, d=0.47, h=0.34, name="carton", seed=1, ship=0, marks=True):
         nn = unit(np.cross(W, N))
         o = nn * np.sign(np.einsum("ijk,ijk->ij", nn, G - np.array([0, 0, H[2]])))[..., None]
         b.sheet(G + 0.0004 * k * o, m, flip=bool(np.einsum("ijk,ijk->", unit(np.cross(N, W)), o) < 0))
-    y = np.linspace(-H[1], H[1], 40)
+    e = np.array([0.0, 0.0008, 0.0016, 0.0024, 0.0032, 0.0045])                                         # round the edge in small steps
+    y = np.concatenate([-H[1] + e, np.linspace(-H[1] + 0.012, H[1] - 0.012, 38), H[1] - e[::-1]])
     low = r.uniform(0.045, 0.085, 2)
-    line = [(0.004, -H[1], z) for z in np.linspace(H[2] - low[0], H[2] - 0.001, 8)] + [(0.004, q, H[2]) for q in y] + [(0.004, H[1], z) for z in np.linspace(H[2] - 0.001, H[2] - low[1], 8)]
+    line = [(0.004, -H[1], z) for z in np.concatenate([np.linspace(H[2] - low[0], H[2] - 0.008, 7), H[2] - e[:0:-1]])] + [(0.004, q, H[2]) for q in y] + [(0.004, H[1], z) for z in np.concatenate([H[2] - e[1:], np.linspace(H[2] - 0.008, H[2] - low[1], 7)])]
     strip(line, (1, 0, 0), 0.025, "tape")
     if h > 0.25:                                               # second strip, set on again at an angle
         q = np.linspace(-0.55, 0.62, 24)
@@ -1266,7 +1267,7 @@ def jacket(b, v):
     return out
 
 
-AGES = (0.62, 0.95, 0.40, 0.78, 0.55, 0.06, 1.0, 0.48, 0.86, 0.30, 0.70, 0.58)
+AGES = (0.62, 0.95, 0.50, 0.78, 0.58, 0.10, 1.0, 0.52, 0.86, 0.45, 0.72, 0.60)
 
 
 def build(coll):

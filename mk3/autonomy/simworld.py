@@ -168,6 +168,11 @@ class Sim:
         mujoco.mju_mulQuat(d.qpos[3:7], q0, q1)
         mujoco.mj_forward(m, d)
         gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)  # noqa: E731
+        for n, tips in (("armF", ("tipF", "tipFi")), ("armR", ("tipR", "tipRi"))):      # both feet on the ground, as after unfolding, however uneven it is
+            for _ in range(4):
+                p = np.array([w.Rs.T @ d.geom_xpos[gid(k)] for k in tips])
+                d.qpos[r.jq[n]] = W.q_for_height(float(w.ground(p[:, 0], p[:, 1]).max()) + 0.001 - z + W.TR)
+                mujoco.mj_forward(m, d)
         self.kind = np.zeros(m.ngeom + 1, np.int8)                 # 1 static obstacle, 2 person, 3 robot, 0 ground
         for o in w.statics:
             self.kind[gid(o["name"])] = 1

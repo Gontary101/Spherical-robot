@@ -150,7 +150,7 @@ class LowLevel:
         slope = dr.slope_from_tips(s, dt, (both and not self.wbc.hovering and s["dF"] < 0.9, both and s["dR"] < 0.9))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
-        r.damp, r.coast = push, self.ride.out
+        r.damp, r.coast, r.bal = push, self.ride.out, self.ride.steer(s)
         self._alpha = slope
         # (0.4 s longer than needed: small corrections of the heading must not make the tip hop)
         self.turning = 0.4 if abs(r.w) > 0.12 or abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)

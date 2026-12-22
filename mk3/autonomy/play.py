@@ -328,7 +328,7 @@ class PlayKin(Touching, KinSim):
 class Play:
     TAKE = 3.0                                              # s for a person to put a parcel into the drawer, or to take it out
 
-    def __init__(self, mid, full=False, seed=0, verbose=True):
+    def __init__(self, mid, full=False, seed=0, verbose=True, moved=None):
         data = json.load(open(os.path.join(Q.DEMO, "world", "missions.json")))
         self.m = next(m for m in data["missions"] if m["id"] == mid)
         q = json.load(open(os.path.join(Q.DEMO, "world", "quarter.json")))
@@ -338,7 +338,7 @@ class Play:
         if self.m["kind"] == "follow":
             self.stage.actors.specs.append(person("guide", [(x, y), (x, y)], 0.9, 1e9, False))
             self.stage.actors.__init__(self.stage.actors.specs)
-        self.w = Q.Quarter((x, y), math.radians(yaw), full, self.stage.actors, seed)
+        self.w = Q.Quarter((x, y), math.radians(yaw), full, self.stage.actors, seed, moved=moved)
         self.stage.actors.ground = self.w.ground
         self.sim = (PlaySim if full else PlayKin)(self.w, seed)
         self.nav = Autonomy(prior=self.w.prior, odometry=self.sim.odo, seed=seed)
@@ -519,11 +519,12 @@ def main():
     ap.add_argument("--until", type=float, default=1e9)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--rec")
+    ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
     ap.add_argument("--out")
     a = ap.parse_args()
     for mid in a.mission:
         print(mid, flush=True)
-        r = Play(mid, a.full, a.seed).run(a.until, a.rec)
+        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}).run(a.until, a.rec)
         print(json.dumps({k: v for k, v in r.items() if k not in ("log", "steps", "touches", "edge_at_speed")}))
         for e in r["touches"] + r["edge_at_speed"]:
             print("   TOUCH", e)

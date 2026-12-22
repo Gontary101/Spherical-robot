@@ -158,6 +158,7 @@ def inputs(s):
         return _sums[k]
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"),
+                                    **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
                                     world=WORLD).items()}
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")}, sort_keys=True).encode()).hexdigest()[:16]
     return o

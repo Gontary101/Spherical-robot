@@ -627,7 +627,7 @@ def steps(coll):
             a, c = y - (0.0021 if y > L.STAIR_Y[0] else 0.0), y + (0.0021 if y < L.STAIR_Y[1] else 0.0)
             z0, z1 = z + 0.003 if i else z - 0.05, z + L.RISE - 0.010
             b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
-            b.quad([(x + 0.010, a, z1), (x + 0.29, a, z1), (x + 0.29, c, z1), (x + 0.010, c, z1)], "bed_dry")
+            b.quad([(x + 0.010, a, z1), (x + L.RUN - 0.01, a, z1), (x + L.RUN - 0.01, c, z1), (x + 0.010, c, z1)], "bed_dry")
     b.obj("stairs_mortar", coll)
 
 

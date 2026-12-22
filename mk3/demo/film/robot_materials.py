@@ -22,7 +22,7 @@ LOOK = {
     "motor_black": dict(c=(.016, .0165, .018), m=.35, r=.40, grain=(.00012, .000010), wear=(.5, .5, .51), smudge=.08, dust=.08),
     "steel":       dict(c=(.56, .57, .58), m=1, r=.30, smudge=.12, dust=.05),
     "brass":       dict(c=(.72, .52, .22), m=1, r=.30, smudge=.10),
-    "rubber":      dict(c=(.0145, .0147, .0160), m=0, r=.80, grain=(.0011, .00004), spec=.26, tread=True),
+    "rubber":      dict(c=(.030, .0302, .0315), m=0, r=.78, grain=(.0011, .00004), spec=.40, tread=True),
     "tyre":        dict(c=(.019, .019, .020), m=0, r=.80, grain=(.0010, .00006), dust=.45, spec=.35),
     "tpu":         dict(c=(.026, .026, .028), m=0, r=.62, grain=(.0004, .00002), dust=.25),
     "nylon":       dict(c=(.030, .031, .033), m=0, r=.68, grain=(.00022, .00003), dust=.12, sheen=.15),
@@ -110,7 +110,7 @@ def material(look, name=""):
         ed = op("MULTIPLY", ramp(op("SUBTRACT", 1.0, dt.outputs["Value"]), .03, .12), ramp(noise(.0035, 4, .7), .54, .66)); cs = mix(ed, cs, k["wear"]); ms = op("MAXIMUM", ed, ms); rs = op("MULTIPLY_ADD", ed, -.1, rs)
     if k.get("tread"):                                          # radius from the ball's centre: crowns at the outline, grooves below it
         ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; at = N.new("ShaderNodeAttribute"); at.attribute_name = "crown"; crown = at.outputs["Fac"]
-        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .11, .008), op("MULTIPLY_ADD", patch, .75, .25))
+        patch = ramp(noise(.05, 5, .6), .30, .70); groove = op("SUBTRACT", 1.0, crown); du = op("MULTIPLY", op("MULTIPLY_ADD", groove, .17, .012), op("MULTIPLY_ADD", patch, .75, .25))
         speck = ramp(noise(.0032, 3, .7), .60, .72); du = op("MAXIMUM", du, op("MULTIPLY", speck, op("MULTIPLY_ADD", groove, .13, .02)))
         cs = mix(du, cs, (.20, .192, .178)); pol = op("MULTIPLY", crown, ramp(noise(.018, 4, .6), .35, .8)); rs = op("ADD", op("MULTIPLY_ADD", pol, -.24, rs), op("MULTIPLY", du, .15))
     if k.get("dust"):

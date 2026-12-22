@@ -34,6 +34,9 @@ class Ride:
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
+    import os
+    KD, KP, W_BAL = [float(x) for x in os.environ.get("BAL", "2,6,1.5").split(",")]
+
     def __init__(self, body):
         h = W.R - body.zc
         self.I = 0.034 * body.M + body.M * (HO ** 2 + h ** 2)         # rolling about a crown
@@ -119,6 +122,17 @@ class Ride:
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
         return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
+
+    def steer(self, s):
+        """Turn rate and its change that take the rocking out as a cyclist does: into the fall. At speed a small turn moves the ground
+        under the centre of mass sideways with v w, and the wheels do that faster than the robot rocks on its treads."""
+        v = s["v"]
+        x = s["roll"] - self.side_slope
+        x -= clamp(x, -self.SOFT, self.SOFT)
+        u = min(abs(v) / 0.4, 1.0) / math.copysign(max(abs(v), 0.4), v)
+        w = -u * (self.KD * self.rate + self.KP * x)
+        c = clamp(w, -self.W_BAL, self.W_BAL)
+        return c, clamp(-u * self.KD * self.acc, -25.0, 25.0) if c == w else 0.0
 
     def limit(self):
         return self.lim

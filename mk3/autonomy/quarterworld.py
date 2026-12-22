@@ -112,7 +112,7 @@ def top(g, x, y):
 class Quarter:
     """What simworld.Sim wants to know about a world, for the whole quarter."""
 
-    def __init__(self, start, yaw, fine=False, actors=None, seed=0, mu=0.8, cargo=0.001):
+    def __init__(self, start, yaw, fine=False, actors=None, seed=0, mu=0.8, cargo=0.001, moved=None):
         self.q = q = json.load(open(os.path.join(DEMO, "world", "quarter.json")))
         self.name, self.start, self.yaw, self.goal = "quarter", np.asarray(start, float), yaw, np.asarray(start, float)
         self.mu, self.payload, self.seed, self.fine = mu, cargo, seed, fine
@@ -127,6 +127,10 @@ class Quarter:
         self.park = np.array(h["z"], np.float32).reshape(h["nx"], h["ny"])                       # [x, y]
         self._raster([g for g in fixed if g["name"] in self.ground_names])
         self.prior = self._survey([g for g in fixed if g["name"] not in self.ground_names])
+        for g in self.G:                                    # things that stand elsewhere than on the map: {start of the name: (dx, dy)}
+            for k, v in (moved or {}).items():
+                if g["name"].startswith(k):
+                    g["pos"] = [g["pos"][0] + v[0], g["pos"][1] + v[1], *g["pos"][2:]]
         self.peds = actors
         self.ped_names = [a["name"] for a in actors.specs] if actors else []
 

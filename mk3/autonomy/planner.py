@@ -233,6 +233,7 @@ class Atlas:
     out about it on the way (closed places). prior: occ, cell, origin; step: height of kerbs per cell, 0 where there is none."""
     SPAN = 24.0                              # m: smaller maps fit into the far field itself
     AGAIN = 3.0                              # s between two searches because of news
+    LASTS = 3.0                              # s for which something has to be in the way
 
     def __init__(self, prior, max_step=Caps.kerb):
         self.p, self.shape = prior, prior["occ"].shape
@@ -241,6 +242,8 @@ class Atlas:
         self.max_step = max_step
         self.known = ndi.binary_dilation(prior["occ"], iterations=2)          # seen again a cell or two beside where the map has it: nothing new
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
+        self.jams, self.n_jams = [], 0                               # places where it did not get through: x, y, radius, until
+        self.since = np.full(prior["occ"].shape, np.inf, np.float32)
         self.goal, self.G, self.dirty, self.t, self.t_forgot = None, None, True, -1e9, -1e9
 
     @staticmethod
@@ -252,21 +255,28 @@ class Atlas:
         i, j = np.floor((y - o[1]) / c).astype(int), np.floor((x - o[0]) / c).astype(int)
         return i, j, (i >= 0) & (j >= 0) & (i < self.shape[0]) & (j < self.shape[1])
 
-    def learn(self, x, y, seen, closed):
-        """Cells seen (map frame) and found closed or free."""
+    def learn(self, x, y, seen, closed, t):
+        """Cells measured (map frame) and found closed or free. Closed counts once it has lasted: what passes by does not change the way
+        across the whole map."""
         i, j, k = self.cells(x, y)
         k &= seen
         i, j, new = i[k], j[k], closed[k]
-        was, new = self.shut[i, j], new & ~self.known[i, j]
+        self.since[i, j] = np.where(new, np.minimum(self.since[i, j], t), np.inf)
+        was, new = self.shut[i, j], new & ~self.known[i, j] & (t - self.since[i, j] >= self.LASTS)
         self.shut[i, j] = new
         self.dirty |= bool((was & ~new).any() or (new & ~was & self.open[i, j]).any())       # beside a wall it changes nothing
 
     def field(self, goal, t):
         """Seconds to the goal (map frame) on the map's cells."""
         goal = tuple(np.round(goal, 2))
+        self.jams = [q for q in self.jams if q[3] > t]
+        self.dirty |= len(self.jams) != self.n_jams
         if goal != self.goal or (self.dirty and t - self.t > self.AGAIN):
             c = self.p["cell"]
             wall = self.p["occ"] | self.shut | (self.step > self.max_step) | self.p.get("closed", False)
+            for x, y, r, _ in self.jams:
+                wall |= (self.p["origin"][0] + (np.arange(wall.shape[1])[None, :] + 0.5) * c - x) ** 2 + (self.p["origin"][1] + (np.arange(wall.shape[0])[:, None] + 0.5) * c - y) ** 2 < r * r
+            self.n_jams = len(self.jams)
             D = np.minimum(ndi.distance_transform_edt(~wall) * c, 3.0) - 0.4 * c - BALL
             ok = D > -0.05
             S = slowness(D) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
@@ -284,8 +294,8 @@ class Atlas:
 
     def forget(self, t):
         """Shut in: what was found closed may have moved on. All of it is open again until it is seen."""
-        if self.shut.any() and t - self.t_forgot > 15.0:
-            self.shut[:], self.dirty, self.t_forgot = False, True, t
+        if self.shut.any() and t - self.t_forgot > 40.0:
+            self.shut[:], self.since[:], self.dirty, self.t_forgot = False, np.inf, True, t
 
     def at(self, x, y):
         """Seconds to the goal at points: the best cell within one of them."""
@@ -333,6 +343,8 @@ class GlobalPlanner:
         blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
         tall = blk(T.tall[si, sj]).any((1, 3))
         known = blk(T.known[si, sj]).any((1, 3))
+        solid = blk(T.tall[si, sj] & T.known[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
+        seen = known.copy()
         e = blk(T.edge[si, sj]).transpose(0, 2, 1, 3).reshape(known.shape + (4,))
         k = e.argmax(-1)[..., None]
         edge = np.take_along_axis(e, k, -1)[..., 0]
@@ -369,7 +381,7 @@ class GlobalPlanner:
         for x, y, r, until in list(extra) + self.blocked:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
-        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt)
+        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
     def _go_on(edge, phi, close, far=40):
@@ -494,7 +506,7 @@ class GlobalPlanner:
         to = lambda x, y: (c * x - s * y + tx, s * x + c * y + ty)  # noqa: E731
         mx, my = to(L["X"][None, :], L["Y"][:, None])
         self.atlas.max_step = self.max_step
-        self.atlas.learn(mx, my, L["known"], L["tall0"])
+        self.atlas.learn(mx, my, L["seen"], L["solid"], t)
         self.atlas.field(to(*g), t)
         if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
             self.atlas.forget(t)

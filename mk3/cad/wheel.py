@@ -582,7 +582,7 @@ def build():
             if k % 2:
                 J.append(Joint(f"act_{s}{k}", 4, t(P3(53.0, d, Y0)), n_in, [f"plate_{s}", f"drive_{s}"], head="FHCS", grade="8.8", max_engage=6.0, tool_len=60, step="W1 actuator to plate"))
             else:
-                J.append(Joint(f"snout_{s}{k}", 4, t(P3(53.0, d, Y0 + FL_T)), n_in, [f"snout_{s}", f"plate_{s}", f"drive_{s}"], grade="10.9", max_engage=6.0, L=16, tool_len=130, step="W5 snout (last, after the shaft), 2.9 N m only: soft thread in the actuator"))
+                J.append(Joint(f"snout_{s}{k}", 4, t(P3(53.0, d, Y0 + FL_T)), n_in, [f"snout_{s}", f"plate_{s}", f"drive_{s}"], grade="10.9", max_engage=6.0, L=16, tool_len=130, T=2.9, step="W5 snout (last, after the shaft): soft thread in the actuator"))
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"shaft_{s}{k}", 5, t(P3(18.0, d, Y_OUT + SH_FL)), n_in, [f"shaft_{s}", f"drive_{s}"], grade="10.9", max_engage=6.5, L=12, tool_len=140, step="W3 shaft to actuator"))
         for k in range(6):

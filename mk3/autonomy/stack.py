@@ -48,6 +48,7 @@ class Autonomy:
         self.touch = None
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
+        self.v_was = 0.0
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
         self.wait = self.max_step = None                           # a reason to stand still (a crossing); highest edge (m) that may be crossed on this trip
@@ -88,7 +89,8 @@ class Autonomy:
         if self.goal is None or self.field.G is None:
             return None
         if not math.isfinite(self.field.far_at(self.pos[:2])):
-            return "no way there: everything around it is closed"
+            j = [q for q in self.field.atlas.jams if q[3] > self.t] if self.field.atlas is not None else []
+            return f"the way is too narrow at ({j[-1][0]:.1f}, {j[-1][1]:.1f}), and there is no other" if j else "no way there: everything around it is closed"
         if self.n_stuck >= 8:
             return f"tried {self.n_stuck} times, did not get through"
         return None
@@ -529,7 +531,9 @@ class Autonomy:
         be pushed or climbed: stop, remember the place, back off and look again from there."""
         lim = p.get("limits") or (-9.0, 9.0, 0.0)
         v = min(max(self.cmd["v"], lim[0]), lim[1])
-        self.held = self.held + 1 if abs(v) > 0.2 and self.v * v < 0.25 * v * v and not self.cmd["hold"] else 0
+        gain, self.v_was = (self.v - self.v_was) * (1 if v > 0 else -1), self.v
+        slow = abs(v) > 0.2 and self.v * v < 0.25 * v * v and not self.cmd["hold"]
+        self.held = 0 if not slow else self.held + (gain < 0.02)    # (who still gathers speed at 0.2 m/s2 or more is only starting)
         if self.held < 5:
             return False
         self.held, s = 0, 1 if v > 0 else -1
@@ -565,13 +569,14 @@ class Autonomy:
         """No progress in time-to-go for a while, and nobody to wait for: change something."""
         t, eta = self.t, float(self.field.value(self.pos[0], self.pos[1], self.yaw))
         self.trail.append((t, self.pos[0], self.pos[1], self.yaw, eta))
-        while self.trail and t - self.trail[0][0] > 5.0:
+        while self.trail and t - self.trail[0][0] > 12.0:
             self.trail.pop(0)
         if t - self.trail[0][0] < 4.8 or t - self.t_escape < 5.0:
             return False
-        A = np.array(self.trail)
-        moved = max(np.ptp(A[:, 1]), np.ptp(A[:, 2]))
-        if moved > 0.35 or A[0, 4] - A[-1, 4] > 0.6:
+        L = np.array(self.trail)                                      # standing for 5 s, or back and forth for 12 s
+        A = L[L[:, 0] > t - 5.05]
+        moved = lambda q: max(np.ptp(q[:, 1]), np.ptp(q[:, 2]))  # noqa: E731
+        if (moved(A) > 0.35 or A[0, 4] - A[-1, 4] > 0.6) and (t - L[0, 0] < 11.8 or moved(L) > 1.2 or L[0, 4] - L[-1, 4] > 1.0):
             return False
         if any(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 1.5 for q in self.people) and t - self.t_escape < 12.0:
             return False
@@ -581,8 +586,15 @@ class Autonomy:
         self.local.reset()
         self.map.forget(self.pos[:2], 2.0, t - 1.0)                    # what is there will be seen again
         if self.n_stuck % 3 == 0 and self.local.path:                  # the way does not work: close it for a while
-            q = self.local.path[min(4, len(self.local.path) - 1)]
-            self.field.blocked.append((q[0], q[1], 0.3, t + 20.0))
+            way = np.array([q[:2] for q in self.local.path])
+            way = way[np.hypot(*(way - self.pos[:2]).T) < 2.0] if len(way) > 1 else way
+            way = way if len(way) > 1 else np.array([self.pos[:2], self.local.path[-1][:2]])
+            h = np.arctan2(*np.gradient(way, axis=0).T[::-1])
+            q = way[np.argmin([self.view.clearance(x, y, a) for (x, y), a in zip(way, h)])]        # at its narrowest
+            self.field.blocked.append((q[0], q[1], 0.3, t + (20.0 if self.field.atlas is None else 60.0)))
+            if self.field.atlas is not None and self.p2m is not None:
+                c, s, tx, ty = self.p2m
+                self.field.atlas.jams.append((c * q[0] - s * q[1] + tx, s * q[0] + c * q[1] + ty, 0.3, t + 60.0))
         self.escape = dict(t=t, d=0.5 + 0.2 * (self.n_stuck % 3), why="no progress: making room and looking again")
         self.t_far = self.t_near = -9.0
         return self._escape(p)

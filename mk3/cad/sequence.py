@@ -274,7 +274,7 @@ def torque(W, j):
     """N m, or None by hand (heat-set insert). A head on a plastic part must not press it with more than P_PRINT: that, not the screw, sets the torque there."""
     if j.end == "insert":
         return None
-    T, d, first = kernel.TORQUE[j.grade][j.d], j.d, W.P.get(j.info["members"][0])
+    T, d, first = j.T or kernel.TORQUE[j.grade][j.d], j.d, W.P.get(j.info["members"][0])
     if first is not None and first.kind != "cots" and kernel.RHO[first.rho] < 1.6e-6:
         import body
         D = kernel.WASHER[d][1] if j.washer else {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][d][0]

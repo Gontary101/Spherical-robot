@@ -338,6 +338,7 @@ class Joint:
     precut: tuple = ()              # clamped members whose clearance (e.g. an adjustment slot) is already machined
     tool_len: float = 80.0          # straight tool access needed above the head (mm)
     step: str = ""                  # assembly step that installs it
+    T: float | None = None          # tightening torque (N m) where the thread allows less than the screw (soft thread of a bought part)
     # filled in by apply()
     info: dict = field(default_factory=dict)
 

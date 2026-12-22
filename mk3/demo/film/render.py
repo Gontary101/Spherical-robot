@@ -98,16 +98,23 @@ def main():
     if running(): sys.exit(f"a queue is running already (pid {running()})")
     open(PID, "w").write(str(os.getpid())); atexit.register(lambda: os.path.exists(PID) and os.remove(PID)); os.path.exists(STOP) and os.remove(STOP)
     shots = [s for s in F["shots"] if not ids or s["id"] in ids]; fr = opt("frames", ""); fr = [int(x) if x else None for x in fr.split(":")] if fr else [None]; want = {s["id"]: list(range(s["n"]))[slice(*fr) if len(fr) > 1 else slice(None)] for s in shots}
-    send(F, shots); keep = "--keep" in sys.argv; first, fails = True, 0
+    keep = "--keep" in sys.argv; first, fails, drop = True, 0, []
+    for s in shots:                                              # robot, people, recording, camera or the code of the look changed (the world is there: --world)
+        d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = os.path.join(d, "inputs_here.json"); now = {k: v for k, v in FS.inputs(s).items() if k != "world"}; old = json.load(open(f)) if os.path.exists(f) else None
+        ch = [k for k in now if old and old.get(k) != now[k]]
+        if (ch or "--world" in sys.argv) and not keep: say(f"{s['id']}: {', '.join(ch) or 'world'} changed, starts again"); shutil.rmtree(d, ignore_errors=True)
+        if not os.path.exists(f): drop.append(s["id"])
+        os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w"))
+    send(F, shots)
     while True:
         have = [f"{s['id']}/{os.path.basename(f)[:-5]}" for s in shots for f in glob.glob(os.path.join(FS.OUT, "raw", qn, s["id"], "f[0-9]*.json"))]; left = sum(f"{i}/f{k:04d}" not in have for i, K in want.items() for k in K)
         if not left: break
         if os.path.exists(STOP): os.remove(STOP); say(f"stopped with {left} frames left; the same command continues"); return
         build = '[ -s out/campus.blend ] || { python build_scene.py > out/build.log 2>&1 || { tail -5 out/build.log; exit 1; }; }'
         if first and "--world" in sys.argv: build = "rm -f out/campus.blend; " + build
-        first = False
+        clear = f"cd out/raw/{qn} && rm -rf {' '.join(drop)}; cd ../../..;" if first and drop else ""; first = False
         job = f"""{build}
-cd ../film; mkdir -p out/raw/{qn}; cat > out/have <<'X'
+cd ../film; mkdir -p out/raw/{qn}; {clear} cat > out/have <<'X'
 {chr(10).join(have)}
 X
 while read -r f; do [ -z "$f" ] || [ -f out/raw/{qn}/$f.json ] || {{ mkdir -p out/raw/{qn}/$(dirname $f); touch out/raw/{qn}/$f.json; }}; done < out/have

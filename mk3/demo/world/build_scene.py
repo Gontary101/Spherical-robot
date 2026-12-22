@@ -329,6 +329,8 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
         if o.type != "MESH" or not (("table" in n and "_" in n) or n.startswith(("desk_", "picture"))):
             continue
         kind = n.split("_")[1].rstrip("0123456789") if "_" in n else "picture"
+        if kind == "crumbs":                                 # sugar and crumbs, under 3 mm
+            continue
         p = dense(o, 0.004)
         lo, hi = p.min(0), p.max(0)
         if kind in ("saucer", "plate"):

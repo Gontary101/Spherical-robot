@@ -73,6 +73,7 @@ class Body:
         self.nominal = mb + 2 * mw + 2 * (ma + t)
         self.M = mass or self.nominal
         self.Iw = 2 * (Iw + ar)
+        self.Iz = 0.039 * self.M                                   # turning about the vertical
         self.arm_g = ma * lc + t * L                               # first moment of an arm about its pivot (kg m)
         self.p1_folded = -(mb * zb + 2 * self.arm_g * math.sin(STOW))  # first moment below the axle with the arms folded (kg m)
         a0 = math.asin((R - TR) / L)                               # standing on level ground
@@ -257,7 +258,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast", "gap")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast", "gap", "bal")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -272,6 +273,7 @@ class Ref:
         self.planted = False              # climbing: the front tip stays where it is and pulls
         self.boost = False                # climbing: use all the friction there may be
         self.coast = False                # going over sideways: the tips stand beside the crown that carries and would lever the robot over
+        self.bal = (0.0, 0.0)             # turn rate and its change that keep it from rocking (Ride.steer), on top of w and yaw
         self.damp = 0.0                   # force with which both tips slow a crown that comes down (N each)
         self.hover = None                 # height (m) at which the front tip is held above the ground whenever it has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
@@ -432,7 +434,7 @@ class WBC:
         self.ft = (mu if r.climbing else self.mu) * (f[0] - f[1] + f[6] - f[7])
         Tw = R * self.ft + b.Iw / R * at
         ey = 0.0 if r.yaw is None else math.atan2(math.sin(r.yaw - s["yaw"]), math.cos(r.yaw - s["yaw"]))
-        Td = p.kw * (r.w - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw
+        Td = p.kw * (r.w + r.bal[0] - s["w"]) + p.kyaw * clamp(ey, -0.35, 0.35) + 0.45 * r.aw + b.Iz * R / HW * r.bal[1]
         # each tyre gives what its load allows; where one of them cannot, the other one serves the drive and the turn as a compromise
         # (standing or braking the drive counts more: it holds the robot on a slope)
         cap = [max(0.95 * self.mu * n * R, 1.0) for n in self.load]

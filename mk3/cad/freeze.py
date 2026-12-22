@@ -194,6 +194,7 @@ def table(state, com, t0, new, work):
 
 def main():
     a = sys.argv[1:]
+    assert "--run" not in a, "--run DIR TOOL ... comes first"      # behind another option it would start everything
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     git = lambda *q, **k: subprocess.run(["git", "-C", ROOT, *q], capture_output=True, check=True, **k).stdout
     work = opt("--work", None)
