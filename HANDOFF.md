@@ -50,7 +50,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | `python mk3/autonomy/play.py no_stairs --until 15` | the whole navigation in the fast (kinematic) simulation |
 | `python mk3/recognition/test_recognition.py` | recognition |
 | `python mk3/slam/test_slam.py` | localisation; its first part needs no data, then it asks for the folder of a drive (IndexError without one; being repaired) |
-| `python mk3/stairs/test_stairs.py` | stairs. **Fails on the clone of 20:13 (TypeError, old params.json); its owner knows** |
+| `python mk3/stairs/test_stairs.py 2` | two climbs of the whole staircase in full physics (about 2 minutes) |
 
 ## 4. Where things are (`mk3/`)
 | folder | content | start here |
@@ -73,7 +73,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | arms | 72 checks pass, two accepted exceptions (`handoff/freeze.md`) | one more run of `calc_arm.py`: a bond was made longer for 35.3 kg |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
 | driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on a tip 115 N on slabs (90 allowed). Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 |
-| stairs up | tuning seeds with real map errors: 16 of 16, 26 of 26 at low friction, 24 of 26 at high (both failures repaired) | friction test before the first step, freeze, proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
+| stairs up | tuning seeds with real map errors, 35.3 kg, mast up: 46 of 46 to the end, 43 inside every limit. Given up on purpose near the top (4 kg, friction 0.6): 45 of 45 come back to their tread. Camera failing from step 3 on: 5 of 5 stop safely | on slippery stairs it can fall back (friction 0.45: 1 of 5; 0.35: 2 of 5): friction test before the first step, then freeze, then the proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
@@ -97,9 +97,10 @@ Quick checks that the clone works. The first call of each is slower, because num
 
 ## 7. Numbers and decisions that hold
 - Loads on a main wheel: edge 600 N in every climb, 820 N once; flat 1,440 N repeated, 2,180 N once. Front tip: 383 N on one wheel in every climb, 515 N for a moment; rear tip 383 N. Sideways 80 N
-  aimed at, 90 N allowed. Body and arms never touch the ground. Overlap in the contact of a tip at most 0.15 mm.
+  aimed at, 90 N allowed (115 N, seen on slabs, is NOT proven: the bearing inside the arm's drive would come out near 0.9 by hand). Body and arms never touch the ground. Overlap in the contact of a tip at most 0.15 mm.
 - Slopes: across at most 5 deg, straight up or down at most 12 deg, turning only up to 5 deg, no waiting on more than 5 deg near people.
-- Kerbs up to 150 mm until 200 mm is proven. Stairs up only; none with open risers; the front depth camera must see, otherwise wait and go back down.
+- Kerbs up to 150 mm until 200 mm is proven. Stairs up only; none with open risers; the front depth camera must see, otherwise the robot
+  waits and stays standing on the stairs and calls for help (`c.gave_up`); it cannot go back down by itself yet.
 - Drops: one law for feet and tyres, 0.20 m reserve, growing with the time since the rim was last seen. Own scan matching stays off.
 - LiDAR mast: up (0.72 m) whenever the robot drives, climbs or works; down as a ball, while unfolding and getting up. In a sideways fall its head meets the
   ground in 9 of 48 falls; rods in 7075-T6 stand about 0.8 m/s (by hand), they are a spare part.
@@ -167,8 +168,17 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - Blocked by: nothing but computing time.
 - Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
-### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 10:48 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 20:29 UTC)
+22 Dec 2026, 20:35 UTC. All numbers are simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9.
+- Up, TUNING seeds, errors of the real map, tyre law 2.4: 46 of 46 climbs to the end, 43 of them inside every limit; about 30 s per climb (last small change since then: 8 of 8, 7 inside).
+- A crossing given up on purpose, 4 kg, friction .6: 45 of 45 roll back to their tread. Camera reading fails from step 3 on: 5 of 5 stop safely.
+- Not proven yet: the proof on fresh seeds (100 + 30 + 30) has not run.
+- Friction .45: 4 of 10 get up, 5 stop safely, 1 falls back. Friction .35: falls back in 2 of 5. So a friction test must come before step 1 (not written yet).
+- Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
+- Running: tuning tables for the soft and the stiff end of the tyre law.
+- Next: freeze, proof up, friction test before the first step, then the way down.
+- Blocked by: nothing.
+- Go on with: `cd mk3/stairs && TREAD=best python3 cl.py up 128.6 320 tables/cma1.npy 30 12100` (tuning seeds; 13000 and above are kept for the proof: do not look at them)
 
 ### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 20:24 UTC)
 22 Dec 20:30 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5.

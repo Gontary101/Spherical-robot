@@ -43,6 +43,7 @@ def control_down(s,P,mem,E,H,n,M,dt,tau):
         else:                                                 # ---- over the edge and down
             u=a/a0; f=min(mem[5]/T_RAMP,1.); KP,KD=kp,kd; down=a>a_F
             vr=interp(P[0:NK],u); pr=interp(P[3*NK:4*NK],u); sh=interp(P[NK:2*NK],u); vl=interp(P[2*NK:3*NK],u)
+            vr=max(vr,min(2.*(Xc-x-.02),v_app))                # still in front of the edge: go there, the table's speed counts from the edge on
             zg=H[k]+R-SINK; h=z-zg                            # height still to go down
             vs=min(vl,vtd+max(h,0.)*vl/zs)                    # wanted sinking speed: slow at the end
             if x<xl-.02: vs=min(vs,max(v,.05)*math.tan(min(a,1.2))+.03)

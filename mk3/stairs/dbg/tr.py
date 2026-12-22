@@ -1,11 +1,12 @@
 """MuJoCo trace of one randomised flight: params seed t0 t1 dt rise tread up|down"""
-import sys; D=__import__('os').path.dirname(__import__('os').path.dirname(__import__('os').path.abspath(__file__)))+'/'; sys.path.insert(0,D)
+import sys,os; D=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))+'/'; sys.path.insert(0,D)
 from roll import *
 import os
 if os.environ.get('PLANAR'): from plan import PFlight as Flight, PDown as Down
 tab,sd,t0,t1,dt,r,t,up=sys.argv[1],int(sys.argv[2]),float(sys.argv[3]),float(sys.argv[4]),float(sys.argv[5]),float(sys.argv[6])*1e-3,float(sys.argv[7])*1e-3,sys.argv[8]=='up'
 P=C.grow(np.load(tab)) if up else np.atleast_2d(np.load(tab)); P=np.repeat(P,3,0) if len(P)==1 else P
-f=(Flight if up else Down)(r,t,n=int(os.environ.get("N","6")),jitter=.005,seed=sd); f.sample(np.random.default_rng(sd),1.)
+f=(Flight if up else Back if sys.argv[8]=='back' else Down)(r,t,n=int(os.environ.get("N","6")),jitter=.005,seed=sd); f.sample(np.random.default_rng(sd),1.)
+if os.environ.get("FAULT"): k_,v_=os.environ["FAULT"].split(","); v_=float(v_); f.set(**{**{k:x for k,x in f.par.items() if k!="cargo"},"mu":v_}) if k_=="mu" else (f.Xk if k_=="X" else f.Hk).__setitem__(slice(4,None),(f.Xk if k_=="X" else f.Hk)[4:]+v_)
 if os.environ.get('PLANAR'): f.bp[4:]=1.; f.bp[11]=0.
 o,R=f.run(P,T=t1,rec=9000); print(f.par,'steps',o[0],WHY[int(o[10])]); last=-9
 for q in R:

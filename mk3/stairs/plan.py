@@ -29,7 +29,7 @@ def touch(x,z,r,X,H,n,down,cn):
 def prollout(q,u,bp,P,Xk,Hk,Xr,Hr,tl,n,M,T,dt,ns,nb,rec,out,goal,imax,i0,maxtry,tmax,down):
     """q: x z phi aF aR theta, u: their rates; bp: mass factor, base com x z, mu"""
     np.random.seed(int(nb[6])); lag=int(nb[4]); kf,bx,bz,mu,qi,qt,qd,qf,gF_,gR_,qw,qc,qm=bp; mt=min(mu,.85)*qm; Kc=KB*qc; Cc=CB if qc>0 else 1875.
-    mem=np.zeros(28); mem[1]=i0
+    mem=np.zeros(32); mem[1]=i0
     if not down:
         if i0>1: mem[19]=Xk[i0-1]-Xr[i0-1]
         if i0>2: mem[20]=Xk[i0-2]-Xr[i0-2]
