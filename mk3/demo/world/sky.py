@@ -135,7 +135,16 @@ def build(coll):
     fine = n.new("ShaderNodeTexImage", {0: uv}, image=band, interpolation="Cubic", extension="REPEAT")
     rest = n.new("ShaderNodeTexEnvironment", {0: v}, image=low)
     inside = n.math("MULTIPLY", n.ramp(e, BAND[0] + 0.3, BAND[0] + 0.8), n.ramp(e, BAND[1] - 0.3, BAND[1] - 4.0))
-    bg = n.new("ShaderNodeBackground", {0: n.mix(rest.outputs[0], fine.outputs[0], inside)})
+    c = n.mix(rest.outputs[0], fine.outputs[0], inside)
+    # The film camera wears a graduated filter: above the roofs the sky comes 0.8 stops darker and with more drawing in the clouds, for camera
+    # rays only; the light in the square stays that of the photograph.
+    y = n.new("ShaderNodeRGBToBW", {0: c}).outputs[0]
+    g = n.math("MULTIPLY", n.math("POWER", n.math("MAXIMUM", y, 0.01), 0.42), 0.57)
+    f = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeHueSaturation", {"Saturation": 1.1, "Color": c}).outputs[0]}, operation="SCALE")
+    n.put(f.inputs["Scale"], g)
+    t = n.new("ShaderNodeMapRange", {0: e, 1: 2.0, 2: 20.0}, interpolation_type="SMOOTHSTEP").outputs[0]
+    c = n.mix(c, f.outputs[0], n.math("MULTIPLY", t, n.new("ShaderNodeLightPath").outputs["Is Camera Ray"]))
+    bg = n.new("ShaderNodeBackground", {0: c})
     n.t.links.new(bg.outputs[0], n.new("ShaderNodeOutputWorld").inputs[0])
     W.cycles.sampling_method = "MANUAL"
     W.cycles.sample_map_resolution = 1024

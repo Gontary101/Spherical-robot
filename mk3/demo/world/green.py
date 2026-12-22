@@ -123,8 +123,8 @@ def _corten(m):
     g = n.new("ShaderNodeRGBToBW", {0: n.img(f["color"], v)})
     fine = n.ramp(g, 0.05, 0.34, 0.55, 1.50)
     big = n.noise(2.3, p, 5, 0.62)
-    c = n.mix((0.066, 0.031, 0.024), (0.112, 0.050, 0.030), n.ramp(big, 0.36, 0.64))
-    c = n.mix(c, (0.046, 0.027, 0.027), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
+    c = n.mix((0.088, 0.040, 0.029), (0.140, 0.062, 0.036), n.ramp(big, 0.36, 0.64))
+    c = n.mix(c, (0.060, 0.034, 0.033), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
     st = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1.0, 1.0, 0.055)}).outputs[0]
     run = n.math("MULTIPLY", n.ramp(n.noise(30, st, 3, 0.6), 0.55, 0.72), n.ramp(n.noise(5, st, 2), 0.42, 0.62))
     run = n.math("MULTIPLY", run, n.ramp(n.math("ADD", z, n.ramp(n.noise(9, st, 2), 0.3, 0.7, -0.22, 0.22)), 0.04, 0.42))
@@ -504,7 +504,7 @@ def grow(seed, stem, top, crown, r0, limbs, step2, step3, big=False, vary=0):
     return W, SH, r
 
 
-def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03):
+def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, share=0.58):
     """Which shoots live, and how they stand: by the light at their place."""
     P = np.array([s[0] for s in SH])
     D = unit(np.array([s[1] for s in SH]))
@@ -512,8 +512,8 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03):
     want = np.array([s[3] for s in SH])
     size = 0.30 if big else 0.16
     E = light(P + D * 0.08, np.full(len(P), 1.0), size, 0.16 if big else 0.13)
-    E = (E - E.min()) / (np.percentile(E, 92) - E.min())
-    live = r.random(len(P)) < np.clip(0.10 + 1.5 * E, 0, 1)
+    E = np.clip((E - E.min()) / (np.percentile(E, 92) - E.min()), 0, None)
+    live = r.random(len(P)) < share * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15)            # leaf area 4 to 5 times the ground below the crown
     live &= r.random(len(P)) > bare
     n, poses = lib["shapes"], lib["poses"]
     P, D, node, want, E = P[live], D[live], node[live], want[live], E[live]
@@ -528,7 +528,7 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03):
     # colour: neighbours alike (a slow field through the crown), light shoots paler, some branches turn first
     w = r.normal(0, 1, (4, 3)) * (0.8 if big else 1.9)
     f = sum(np.sin(P @ q + c) for q, c in zip(w, r.uniform(0, 6.28, 4))) / 2
-    shade = 0.28 * f + 0.22 * (np.clip(E, 0, 1.2) - 0.5) + r.normal(0, 0.18, k) + turn
+    shade = 0.34 * f + 0.24 * (np.clip(E, 0, 1.2) - 0.5) + r.normal(0, 0.22, k) + turn + 0.10 + 0.55 * (r.random(k) < 0.05)
     return dict(P=P, R=R, node=node, idx=v * poses, shade=shade, size=np.clip(r.normal(1.0, 0.09, k), 0.75, 1.25))
 
 
@@ -673,6 +673,56 @@ def tufts(name, n=5, blades_=(60, 90), h=(0.22, 0.42), width=0.0042, foot=0.035,
     return coll
 
 
+plain("heather", (0.36, 0.075, 0.20), 0.75, noise=0.25, scale=160, tintk=0.35)
+plain("heath_green", (0.060, 0.085, 0.022), 0.75, noise=0.15, scale=120, tintk=0.3)
+
+
+def heather(n=4, seed=0):
+    """Pots of heather in flower: dense upright sprigs, scale leaves below, bells along the upper half."""
+    coll = bpy.data.collections.new("heather")
+    coll.use_fake_user = True
+    r = np.random.default_rng(790 + seed)
+    bit = np.array([[0, 0, 0], [0.55, 0.42, 0.45], [1.0, 0, 0.75], [0.55, -0.42, 0.45], [0.60, 0, 1.0]])
+    bf = np.array([[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4], [0, 2, 1], [0, 3, 2]])
+    for v in range(n):
+        k = 64
+        rr = 0.105 * np.sqrt((np.arange(k) + 0.5) / k)
+        az = np.arange(k) * 2.39996 + r.normal(0, 0.2, k)
+        sprig = []
+        for i in range(k):
+            H = float(r.uniform(0.15, 0.24)) * (1.06 - 2.6 * rr[i])
+            lean = 4.2 * rr[i] + r.normal(0, 0.08)
+            sprig.append((H, lean, float(r.uniform(0, 6.28)), int(H / 0.0042), int(r.integers(1 << 30))))
+        for pose in range(1 + KA * KP):
+            A = 0.0 if pose == 0 else ((pose - 1) // KP + 1) / KA
+            th = 2 * math.pi * ((pose - 1) % KP) / KP
+            b = MB(seed)
+            for i, (H, lean, ph, m, sd) in enumerate(sprig):
+                q = np.random.default_rng(sd)
+                s_ = np.linspace(0, 1, 5)
+                an = lean * (1 - 0.45 * s_) + 0.09 * A * s_ * math.sin(th + ph)
+                d = np.stack([np.sin(an) * math.cos(az[i]), np.sin(an) * math.sin(az[i]), np.cos(an)], 1)
+                C = np.vstack([[0, 0, 0], np.cumsum((d[1:] + d[:-1]) / 2 * H / 4, 0)]) + [0.45 * rr[i] * math.cos(az[i]), 0.45 * rr[i] * math.sin(az[i]), 0]
+                b.tube(C, np.linspace(0.0011, 0.0005, 5), "bark_shoot", 3, caps=False)
+                t = np.sort(q.uniform(0.18, 1.0, m))
+                p = np.stack([np.interp(t, s_, C[:, c]) for c in range(3)], 1)
+                a = np.arange(m) * 2.4 + ph
+                e = np.stack([np.cos(a), np.sin(a), 0.25 + 0 * a], 1)
+                R = frames(e, d[2])
+                fl = t > q.uniform(0.34, 0.50)
+                for g, mat_, sz, tn in ((fl, "heather", 0.0062, 1.0), (~fl, "heath_green", 0.0050, 1.0)):
+                    j = np.flatnonzero(g)
+                    if len(j) == 0:
+                        continue
+                    w = sz * q.uniform(0.7, 1.2, len(j))
+                    V = p[j, None] + np.einsum("nij,kj->nki", R[j], bit) * w[:, None, None]
+                    b.raw(V.reshape(-1, 3), (bf[None] + 5 * np.arange(len(j))[:, None, None]).reshape(-1, 3), mat_, None, None, np.repeat(q.normal(0, tn, len(j)), 5))
+            me = b.mesh(f"heather_{v:02d}_{pose:02d}")
+            coll.objects.link(bpy.data.objects.new(me.name, me))
+    coll["shapes"], coll["poses"] = n, 1 + KA * KP
+    return coll
+
+
 def frames(x, up):
     """Rotation matrices with the first axis along x and the third close to up."""
     x = unit(x)
@@ -797,11 +847,11 @@ def planter_box():
 
 
 # what grows in each planter besides ivy: (kind, x, y, size); kinds: sedge, fescue, fern, vinca, sage (small grey shrub)
-BEDS = ([("sedge", -0.27, -0.26, 1.0), ("sedge", 0.29, 0.20, 0.8), ("shrub", 0.26, -0.27, 1.0), ("vinca", -0.05, -0.30, 1.0), ("vinca", 0.31, -0.03, 0.9), ("fern", -0.27, 0.22, 0.8), ("vinca", 0.05, 0.30, 0.9), ("fescue", -0.31, -0.02, 0.9)],
-        [("sedge", 0.27, -0.25, 0.95), ("vinca", -0.25, -0.26, 1.0), ("vinca", 0.0, 0.29, 1.0), ("shrub", -0.26, 0.24, 1.0), ("fescue", 0.28, 0.25, 1.0)],
-        [("sedge", 0.25, 0.27, 1.05), ("sedge", -0.05, 0.31, 0.7), ("shrub", -0.27, 0.25, 1.1), ("fern", 0.27, -0.24, 0.8), ("vinca", -0.30, -0.03, 1.0), ("fescue", -0.26, -0.28, 1.0), ("vinca", 0.02, -0.30, 0.9)],
-        [("shrub", 0.26, 0.26, 1.1), ("sedge", -0.27, 0.24, 1.0), ("sedge", -0.29, -0.22, 0.75), ("vinca", 0.28, -0.05, 1.0), ("vinca", 0.0, 0.30, 0.9), ("fescue", 0.22, -0.29, 0.9)],
-        [("sedge", 0.28, -0.24, 1.0), ("shrub", 0.27, 0.22, 1.0), ("vinca", -0.02, -0.30, 1.0), ("vinca", 0.30, 0.0, 0.9), ("fern", -0.26, -0.25, 0.75), ("sedge", -0.25, 0.27, 0.85), ("fescue", 0.02, 0.31, 0.9)])
+BEDS = ([("sedge", -0.27, -0.27, 1.1), ("sedge", -0.10, -0.33, 0.9), ("heather", 0.24, -0.27, 1.15), ("heather", 0.31, -0.10, 0.95), ("sedge", 0.27, 0.24, 1.0), ("vinca", 0.06, 0.30, 1.0), ("fern", -0.27, 0.22, 0.9), ("vinca", -0.30, -0.02, 1.0), ("fescue", 0.10, -0.33, 1.0), ("vinca", 0.33, 0.07, 0.9)],
+        [("sedge", 0.27, -0.25, 1.05), ("vinca", -0.25, -0.26, 1.0), ("heather", 0.05, 0.30, 1.1), ("heather", -0.13, 0.31, 1.0), ("shrub", -0.28, 0.12, 1.0), ("fescue", 0.28, 0.25, 1.1), ("sedge", 0.31, 0.02, 0.9), ("vinca", 0.0, -0.31, 1.0)],
+        [("sedge", 0.25, 0.27, 1.15), ("sedge", -0.02, 0.32, 0.95), ("shrub", -0.27, 0.25, 1.1), ("heather", 0.27, -0.24, 1.15), ("heather", 0.30, -0.04, 1.0), ("vinca", -0.30, -0.03, 1.0), ("fescue", -0.26, -0.28, 1.1), ("vinca", 0.02, -0.30, 1.0), ("sedge", -0.16, -0.32, 0.8)],
+        [("shrub", 0.26, 0.26, 1.1), ("sedge", -0.27, 0.24, 1.1), ("sedge", -0.29, -0.22, 0.95), ("heather", 0.05, -0.31, 1.1), ("vinca", 0.28, -0.05, 1.0), ("vinca", 0.0, 0.30, 1.0), ("fescue", 0.27, -0.29, 1.0), ("heather", -0.12, -0.32, 0.95), ("sedge", -0.32, 0.03, 0.8)],
+        [("sedge", 0.28, -0.24, 1.1), ("shrub", 0.27, 0.22, 1.0), ("heather", -0.25, 0.28, 1.15), ("heather", -0.31, 0.11, 0.95), ("vinca", -0.02, -0.30, 1.0), ("vinca", 0.30, 0.0, 0.9), ("fern", -0.26, -0.25, 0.85), ("sedge", 0.0, 0.31, 1.0), ("fescue", 0.12, -0.32, 0.9)])
 
 
 def planters(coll):
@@ -812,7 +862,7 @@ def planters(coll):
     h, H = P["half"], P["h"]
     box = planter_box()
     lib = shoots("a", n=14, fine=True)
-    ivy, sedge, fescue = single(), tufts("sedge", 5), tufts("fescue", 4, (110, 150), (0.12, 0.24), 0.0022, 0.03, 0.22, 5, 0.40)
+    ivy, sedge, fescue, heath = single(), tufts("sedge", 5, (110, 150), (0.30, 0.52), 0.0046, 0.040), tufts("fescue", 4, (150, 200), (0.16, 0.28), 0.0022, 0.03, 0.22, 5, 0.40), heather()
     f, v, q = bl.gltf("fern_02"), bl.gltf("periwinkle_plant"), bl.gltf("shrub_04")
     scans = dict(fern=[f["fern_02_b"], f["fern_02_d"]], vinca=[v[f"periwinkle_plant_0{i}_LOD0"] for i in (1, 2, 3, 4)], shrub=[q[k] for k in sorted(q)][:4])
     U_ = {}
@@ -832,7 +882,7 @@ def planters(coll):
         o.location = (x, y, z)
         coll.objects.link(o)
         # the stem of the three seeds is a collision shape; the crown above it is different on every tree
-        W, SH, rr = grow(seed, 2.15, top, crown, 0.064, 16 + i % 3, 0.082, 0.045, vary=i)
+        W, SH, rr = grow(seed, 2.15, top, crown, 0.060, 16 + i % 3, 0.082, 0.045, vary=i)
         F = foliage(W, SH, rr, lib, turn=(0.0, 0.05, 0.12, -0.05, 0.08)[i])
         t = bpy.data.objects.new(f"tree{i}", W.mesh(f"tree{i}"))
         loc, yaw = np.array([x, y, z + H - 0.03]), 1.3 * i
@@ -865,7 +915,7 @@ def planters(coll):
         # plants
         for j, (k, dx, dy, s_) in enumerate(beds):
             zz = sz(dx, dy) - 0.006
-            if k in ("sedge", "fescue"):
+            if k in ("sedge", "fescue", "heather"):
                 continue
             m, R_ = U_[k][int(r.integers(0, len(U_[k])))]
             lim = h - max(abs(dx), abs(dy)) + (0.10 if k == "fern" else 0.05)
@@ -873,13 +923,13 @@ def planters(coll):
             o = bpy.data.objects.new(f"plant{i}_{j}", m)
             o.location, o.scale, o.rotation_euler = (x + dx, y + dy, z + zz), (s_,) * 3, (0, 0, float(r.uniform(0, 6.28)))
             coll.objects.link(o)
-        for k, lb in (("sedge", sedge), ("fescue", fescue)):
+        for k, lb in (("sedge", sedge), ("fescue", fescue), ("heather", heath)):
             B_ = [e for e in beds if e[0] == k]
             if B_:
                 A_ = r.uniform(0, 6.28, len(B_))
                 Fg = _still([(x + e[1], y + e[2], z + sz(e[1], e[2]) - 0.008) for e in B_], np.stack([bl.rz(a) for a in A_]), r.integers(0, lb["shapes"], len(B_)) * lb["poses"], r.normal(0, 0.2, len(B_)), [e[3] for e in B_])
                 wind.store(scatter(f"plant{i}_{k}", lb, Fg, coll), wind.small(Fg, 0.0, 170 + i))
-        Fi, stems = ivy_on_planter(r, h, H, ivy, 15 + 3 * (i % 3))
+        Fi, stems = ivy_on_planter(r, h, H, ivy, 26 + 5 * (i % 3))
         Fi["P"] += np.array([x, y, z])
         wind.store(scatter(f"plant{i}_ivy", ivy, Fi, coll), wind.small(Fi, 0.6, 180 + i))
         b = MB(320 + i)

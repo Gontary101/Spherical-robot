@@ -113,7 +113,7 @@ def stones(S, rows, tile=1.15, depth=7.5):
 
 
 # ------------------------------------------------------------------ street: paint, sealed cracks, stains (mirrored beyond +-16 m)
-def street(d=0.008, seed=7):
+def street(d=0.005, seed=7):
     import layout as T
     x0, x1, y0, y1 = T.X_OPP, T.GUT_X, -16.0, 16.0
     W, H = int(round((x1 - x0) / d)), int(round((y1 - y0) / d))
@@ -161,6 +161,11 @@ def street(d=0.008, seed=7):
         walk((x0, y), 0.0, int(6.9 / 0.02), 0.030, seal, 0.05)
     walk((0.55, -1.9), 1.2, 210, 0.003, crack, 0.6, 0.012)
     walk((2.05, 0.3), 1.9, 150, 0.003, crack, 0.6, 0.012)
+    walk((2.68, -1.62), 2.75, 160, 0.0032, crack, 0.55, 0.012)    # from the gutter into the lane, as the frost opens it
+    walk((1.62, -2.6), 1.45, 300, 0.0030, crack, 0.50, 0.012)     # along the wheel track, where the road gives way
+    for _ in range(26):                                      # there it breaks up into a net of plates the size of a hand
+        q = r.normal(0, 1, 2) * (0.16, 0.42) + (1.78, -0.62)
+        walk(q, r.uniform(0, 6.3), int(r.uniform(9, 26)), 0.0020, crack, 0.75, 0.010)
     stain = np.zeros((H, W), np.float32)
     for i in range(150):                                     # drips of oil, chewing gum
         c = (r.uniform(x0, x1), r.uniform(y0, y1))
@@ -170,7 +175,7 @@ def street(d=0.008, seed=7):
     for x in (-3.0, -1.55, 0.05, 1.75):                        # polished wheel tracks are lighter, the middle of the lane collects oil
         stain -= 0.20 * np.exp(-((X[None] - x) / 0.24) ** 2)
     stain += 0.16 * np.exp(-((X[None] - 0.9) / 0.22) ** 2)
-    m = nd.gaussian_filter(r.normal(0, 1, stain.shape), 6) * 15
+    m = nd.gaussian_filter(r.normal(0, 1, stain.shape), 0.048 / d) * 15
     stain += 0.30 * ((Y > 7.05) & (Y < 7.83))[:, None]        # the filling is younger and darker
     for cx, cy, R, a0, a1, s in ((14.0, -5.5, 15.35, 2.75, 3.55, 0.42), (14.0, -5.5, 13.85, 2.80, 3.50, 0.36), (-14.0, 3.0, 15.2, -0.42, 0.05, 0.30), (-14.0, 3.0, 13.7, -0.38, 0.02, 0.26)):          # tyre marks: someone braked, someone pulled out of the bay
         q, h = np.hypot(X[None] - cx, Y[:, None] - cy) - R, np.arctan2(Y[:, None] - cy, X[None] - cx)

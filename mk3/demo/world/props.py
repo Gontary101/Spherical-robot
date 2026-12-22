@@ -438,21 +438,74 @@ def _paint(col, rough, chip, rust=0.5, scr=0.0, foot=None, chips=0.0, dust=0.3, 
 MATS["green_paint"] = _paint((0.026, 0.047, 0.040), 0.42, (0.30, 0.31, 0.30), 0.6, 0.012, None, 0.0, 0.30, ash=True)
 
 
-def _bumpers(n, c, r, p):
-    """Bollard: strokes of car paint and bare metal at the height of bumpers and doors, polished by hands and bags at the top."""
-    z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
-    q = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (11.0, 11.0, 230.0)}).outputs[0]
-    band = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", z, 0.50)), 0.17, 0.05), n.ramp(n.noise(5.0, p, 2), 0.42, 0.54))
-    s = n.math("MULTIPLY", n.ramp(n.noise(1.0, q, 3, 0.6), 0.56, 0.62), band)
-    c = n.mix(c, n.mix((0.38, 0.38, 0.37), (0.42, 0.30, 0.10), n.math("GREATER_THAN", n.noise(9.0, p, 1), 0.56)), n.math("MULTIPLY", s, 0.70))
-    hand = n.math("MULTIPLY", n.ramp(z, 0.84, 0.90), n.ramp(n.noise(12, p, 4), 0.35, 0.6))
-    c = n.mix(c, n.hsv(c, s=0.8, v=0.7), hand)
-    leg = n.math("MULTIPLY", n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (30.0, 30.0, 3.2)}).outputs[0], 4), 0.56, 0.72), n.ramp(z, 0.42, 0.05))       # what dogs leave
-    c = n.mix(c, (0.150, 0.125, 0.080), n.math("MULTIPLY", leg, 0.55))
-    return c, n.math("ADD", r, n.math("MULTIPLY", hand, -0.16))
+def oattr(n, name):
+    """Custom property of the object (o[name] = value) as a number."""
+    a = n.new("ShaderNodeAttribute")
+    a.attribute_type, a.attribute_name = "OBJECT", name
+    return a.outputs["Fac"]
 
 
-MATS["bollard"] = _paint((0.022, 0.027, 0.028), 0.42, (0.33, 0.33, 0.32), 0.7, 0.014, L.Z1, 0.006, 0.35, _bumpers)
+def _post(film):
+    """Bollard, powder coated. o["wear"] 0..1 and o["seed"] make each one different. Cars touch it from the street (-x) at 0.35 to 0.60 m above the
+    carriageway: short scrapes, a little slanting, down to grey primer and rust, with a flat dent; rust and dirt run from the band and the cap."""
+    def build(m):
+        n = Nodes(m)
+        wear, seed = oattr(n, "wear"), oattr(n, "seed")
+        q = n.new("ShaderNodeVectorMath", {0: n.pos(), 1: n.new("ShaderNodeObjectInfo").outputs["Location"]}, operation="SUBTRACT").outputs[0]
+        s = n.new("ShaderNodeSeparateXYZ", {0: q})
+        z = s.outputs[2]
+        ang = n.math("ARCTAN2", s.outputs[1], n.math("MULTIPLY", s.outputs[0], -1.0))                    # 0 = towards the street
+        u = n.math("MULTIPLY", ang, L.BOLLARD["r"])
+        at = lambda x, y, k: n.new("ShaderNodeCombineXYZ", {0: x, 1: y, 2: n.math("ADD", n.math("MULTIPLY", seed, 3.7), k)}).outputs[0]      # noqa: E731
+        p = at(u, z, 0.0)
+        body = (0.026, 0.030, 0.031, 1.0) if not film else (0.60, 0.60, 0.57, 1.0)
+        c = n.hsv(body, v=n.math("ADD", n.ramp(n.noise(3.0, p, 6, 0.65), 0.3, 0.7, 0.85, 1.20), 0.0))
+        r = n.ramp(n.noise(18, p, 5), 0.3, 0.7, 0.36, 0.56)
+        # scrapes: two places per post, strokes 2 to 8 cm long
+        hit, dent = None, None
+        for i, (zz, ln) in enumerate(((0.33, 0.052), (0.24, 0.034))):
+            f = n.math("FRACT", n.math("MULTIPLY", n.math("ADD", seed, i * 0.37), 7.13))
+            g = n.math("FRACT", n.math("MULTIPLY", n.math("ADD", seed, i * 0.61), 3.71))
+            du = n.math("SUBTRACT", u, n.ramp(f, 0, 1, -0.040, 0.040))
+            dz = n.math("SUBTRACT", n.math("SUBTRACT", z, n.ramp(g, 0, 1, zz - 0.06, zz + 0.09)), n.math("MULTIPLY", du, n.ramp(f, 0, 1, -0.30, 0.22)))
+            d = n.math("SQRT", n.math("ADD", n.math("POWER", n.math("DIVIDE", du, ln), 2.0), n.math("POWER", n.math("DIVIDE", dz, 0.030), 2.0)))
+            st = n.noise(1.0, at(n.math("MULTIPLY", du, 16.0), n.math("MULTIPLY", dz, 150.0), 5.0 * i), 4, 0.62)
+            h = n.ramp(n.math("SUBTRACT", st, n.math("MULTIPLY", d, 0.15)), 0.475, 0.500)
+            on = n.math("GREATER_THAN", wear, 0.25 + 0.35 * i)
+            h, e = n.math("MULTIPLY", h, on), n.math("MULTIPLY", n.ramp(d, 1.3, 0.0), on)
+            hit = h if hit is None else n.math("MAXIMUM", hit, h)
+            dent = e if dent is None else n.math("MAXIMUM", dent, e)
+        fine = n.noise(1.0, at(n.math("MULTIPLY", u, 60.0), n.math("MULTIPLY", z, 420.0), 9.0), 3, 0.6)
+        core = n.math("MULTIPLY", hit, n.ramp(fine, 0.50, 0.58))
+        c = n.mix(c, n.hsv((0.25, 0.245, 0.235, 1.0), v=n.ramp(fine, 0.3, 0.7, 0.75, 1.1)), n.math("MULTIPLY", hit, 0.85))
+        c = n.mix(c, n.mix((0.085, 0.036, 0.017), (0.150, 0.064, 0.027), n.noise(190, p, 4)), n.math("MULTIPLY", core, 0.92))
+        # single chips with a rusty rim, more of them low down
+        q = n.noise(36, p, 9, 0.72)
+        lim = n.math("ADD", n.math("SUBTRACT", 0.745, n.math("MULTIPLY", wear, 0.060)), n.ramp(z, 0.05, 0.5, 0.0, 0.03))
+        chip, halo = n.math("GREATER_THAN", q, lim), n.ramp(n.math("SUBTRACT", q, lim), -0.035, 0.0)
+        c = n.mix(c, (0.120, 0.050, 0.022), n.math("MULTIPLY", n.math("MAXIMUM", chip, n.math("MULTIPLY", halo, 0.40)), 0.85))
+        # what the rain takes down: from the lower edge of the band, from the cap, from the scrapes
+        t = n.noise(1.0, at(n.math("MULTIPLY", u, 70.0), n.math("MULTIPLY", z, 2.4), 20.0), 4, 0.6)
+        for z0, ln, k, tone in ((0.703, 0.34, 0.75, (0.105, 0.052, 0.028)), (0.872, 0.10, 0.8, (0.090, 0.050, 0.030)), (0.30, 0.22, 0.45, (0.095, 0.046, 0.024))):
+            low = n.math("MULTIPLY", n.ramp(z, z0 - ln, z0 - 0.004), n.math("LESS_THAN", z, z0))
+            run = n.ramp(n.math("ADD", t, n.math("MULTIPLY", low, 0.13)), 0.655, 0.740)
+            c = n.mix(c, tone, n.math("MULTIPLY", n.math("MULTIPLY", run, low), n.math("MULTIPLY", n.math("ADD", wear, 0.25), k), clamp=True))
+        # dust everywhere it is not touched, splash and dogs at the foot, hands at the cap
+        dust = n.ramp(n.noise(6, p, 7, 0.7), 0.35, 0.75, 0.05, 0.24)
+        c = n.mix(c, (0.215, 0.185, 0.145), dust)
+        foot = n.ramp(n.math("ADD", z, n.ramp(n.noise(7.0, p, 8, 0.7), 0.3, 0.7, -0.10, 0.10)), 0.24, 0.0, 0.0, 0.72)
+        spots = n.math("MULTIPLY", n.ramp(n.noise(150, p, 2), 0.600, 0.650), n.ramp(z, 0.42, 0.0, 0.0, 0.9))
+        c = n.mix(c, (0.205, 0.170, 0.125), n.math("MAXIMUM", n.math("MULTIPLY", foot, 0.75), n.math("MULTIPLY", spots, 0.6)))
+        hand = n.math("MULTIPLY", n.ramp(z, 0.875, 0.91), n.ramp(n.noise(12, p, 4), 0.35, 0.6))
+        c = n.mix(c, n.hsv(c, s=0.8, v=0.6), hand)
+        r = n.math("ADD", n.math("ADD", r, n.math("MULTIPLY", dust, 0.6)), n.math("SUBTRACT", n.math("MULTIPLY", hit, 0.15), n.math("MULTIPLY", hand, 0.15)), clamp=True)
+        nn = n.bump(n.math("ADD", n.math("MULTIPLY", dent, -4.0), n.math("SUBTRACT", n.math("MULTIPLY", n.noise(420, p, 2), 0.10), n.math("MULTIPLY", n.math("MAXIMUM", hit, chip), 0.5))), 0.0006, 1.0)
+        c, r, nn, sp = n.rain(c, r, nn, porous=0.0, foot=L.Z1)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return build
+
+
+MATS["bollard"], MATS["post_film"] = _post(False), _post(True)
 
 
 def _cone(col, sheet_=False):
@@ -863,7 +916,7 @@ def ball_made():
 # ------------------------------------------------------------------ the cafe: scans that have to stand in the weather
 def _patio(m, ax=0, end=0.35):
     """Oiled hardwood and galvanised steel of the cafe set: the scan is new and orange; three summers have bleached and greyed it, glasses left
-    rings, hands darkened the arms, the last shower stands in drops on it. Every piece has its own age (Random of the object): some oiled in spring,
+    rings, hands darkened the arms, the last shower stands in drops on it. Every piece has its own age (o["age"], see AGES): some oiled in spring,
     some silver. ax, end: direction of the slats and where they end (m from the middle)."""
     n = Refit(m)
     c, r, me, nn = n.take("Base Color"), n.take("Roughness"), n.take("Metallic"), n.take("Normal")
@@ -874,10 +927,10 @@ def _patio(m, ax=0, end=0.35):
     w = n.hsv(c, s=0.58, v=0.60)
     line = n.ramp(k.outputs[2], 0.45, 0.80, 0.55, 1.12)                                                 # its own grain, stronger
     w = n.hsv(w, v=line)
-    age = n.new("ShaderNodeObjectInfo").outputs["Random"]
-    w = n.hsv(w, h=n.ramp(age, 0, 1, 0.503, 0.492), v=n.ramp(n.math("FRACT", n.math("MULTIPLY", age, 7.3)), 0, 1, 0.80, 1.15))
-    grey = n.math("MULTIPLY", n.ramp(n.math("ADD", n.noise(4.2, o, 7, 0.68), n.ramp(age, 0, 1, -0.17, 0.17)), 0.36, 0.62), n.ramp(up, 0.0, 0.8, 0.45, 0.93))
-    w = n.mix(w, n.hsv((0.315, 0.275, 0.225, 1.0), v=line), grey)
+    age = oattr(n, "age")                                                                                # 0 oiled this spring, 1 silver
+    w = n.hsv(w, h=n.ramp(age, 0, 1, 0.503, 0.492), s=n.ramp(age, 0, 1, 1.35, 0.80), v=n.math("MULTIPLY", n.ramp(age, 0, 1, 1.15, 0.95), n.ramp(n.math("FRACT", n.math("MULTIPLY", age, 7.3)), 0, 1, 0.88, 1.12)))
+    grey = n.math("MULTIPLY", n.ramp(n.math("ADD", n.noise(4.2, o, 7, 0.68), n.ramp(age, 0, 1, -0.34, 0.30)), 0.36, 0.62), n.ramp(up, 0.0, 0.8, 0.72, 0.96))
+    w = n.mix(w, n.hsv(n.mix((0.255, 0.205, 0.155), (0.375, 0.350, 0.315), age), v=line), grey)
     dark = n.ramp(n.noise(11, o, 7, 0.7), 0.56, 0.72)
     w = n.mix(w, n.mix(w, (0.45, 0.38, 0.32), 1.0, "MULTIPLY"), n.math("MULTIPLY", dark, 0.75))
     tip = n.math("ABSOLUTE", n.new("ShaderNodeSeparateXYZ", {0: o}).outputs[ax])                        # end grain drinks: dark, split
@@ -1052,6 +1105,47 @@ def _pot(m):
 _u |= dict(coffeetable=units.coffeetable, armchair=units.armchair, tubplant=units.tubplant, tubplant_b=units.tubplant_b)
 SOFT = dict(coffeetable=lambda: _once(_u["coffeetable"](), _teak), armchair=lambda: _once(_u["armchair"](), _teak, "legs"),
             tubplant=lambda: _once(_u["tubplant"](), _pot, "_pot"), tubplant_b=lambda: _once(_u["tubplant_b"](), _pot, "_pot"))
+def _awning(m):
+    """Market umbrella after six summers: tide marks of the rain inside the edge, dust and soot in the folds along the ribs, a hem darkened by hands,
+    green towards the top where it stays damp, one patch sewn on."""
+    n = Nodes(m)
+    f = bl.tex_files("acg/Fabric030_1K")
+    p = n.objpos()
+    s = n.new("ShaderNodeSeparateXYZ", {0: p})
+    x, y, z = s.outputs
+    ax, ay = n.math("ABSOLUTE", x), n.math("ABSOLUTE", y)
+    rim = n.math("DIVIDE", n.math("MAXIMUM", ax, ay), 1.35)
+    lo, hi = n.math("MINIMUM", ax, ay), n.math("MAXIMUM", ax, ay)
+    rib = n.math("MINIMUM", lo, n.math("MULTIPLY", n.math("SUBTRACT", hi, lo), 0.7071))                  # distance to the next rib
+    q = n.noise(3.2, p, 8, 0.68)
+    c = n.hsv((0.60, 0.525, 0.405, 1.0), v=n.ramp(n.noise(1.7, p, 6, 0.6), 0.3, 0.7, 0.84, 1.05))
+    t = None
+    for lev, wd, k in ((0.93, 0.055, 0.60), (0.80, 0.040, 0.40), (0.62, 0.035, 0.28)):                    # tide marks: sharp outside, soft inside
+        d = n.math("SUBTRACT", n.math("ADD", rim, n.ramp(q, 0.25, 0.75, -0.13, 0.13)), lev)
+        a = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(d, -wd, 0.0), n.math("LESS_THAN", d, 0.0)), n.math("MULTIPLY", k, n.ramp(n.noise(2.1, p, 2), 0.38, 0.58)))
+        t = a if t is None else n.math("MAXIMUM", t, a)
+    c = n.mix(c, (0.255, 0.185, 0.105), t)
+    fold = n.math("MULTIPLY", n.ramp(n.math("ADD", rib, n.ramp(n.noise(9, p, 7, 0.7), 0.3, 0.7, -0.05, 0.05)), 0.11, 0.0), n.ramp(n.noise(2.6, p, 5), 0.3, 0.7, 0.35, 1.0))
+    c = n.mix(c, (0.215, 0.180, 0.135), n.math("MULTIPLY", fold, 0.55))
+    run = n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.new("ShaderNodeCombineXYZ", {0: n.math("ARCTAN2", y, x), 1: rim, 2: 0.0}).outputs[0], "Scale": (22.0, 1.6, 1.0)}).outputs[0], 5, 0.62)
+    c = n.mix(c, (0.270, 0.225, 0.160), n.math("MULTIPLY", n.ramp(run, 0.54, 0.74), n.ramp(rim, 0.15, 1.0, 0.15, 0.55)))
+    c = n.mix(c, (0.150, 0.165, 0.085), n.math("MULTIPLY", n.ramp(n.noise(5.0, p, 9, 0.72), 0.50, 0.72), n.ramp(rim, 0.55, 0.05, 0.0, 0.42)))
+    hem = n.math("MULTIPLY", n.ramp(z, 2.125, 2.03), n.ramp(n.noise(4.0, p, 6, 0.65), 0.32, 0.62, 0.25, 1.0))                                                   # valance
+    c = n.mix(c, (0.205, 0.160, 0.110), n.math("MULTIPLY", hem, 0.62))
+    ex, ey = n.math("ABSOLUTE", n.math("SUBTRACT", x, -0.92)), n.math("ABSOLUTE", n.math("SUBTRACT", y, 0.42))      # patch and its stitches
+    e = n.math("MAXIMUM", n.math("DIVIDE", ex, 0.085), n.math("DIVIDE", ey, 0.120))
+    patch = n.math("LESS_THAN", e, 1.0)
+    c = n.mix(c, n.hsv(c, h=0.51, s=0.70, v=1.22), patch)
+    seam = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", e, 0.93)), 0.022, 0.008), n.math("GREATER_THAN", n.math("SINE", n.math("MULTIPLY", n.math("ADD", x, y), 2 * math.pi / 0.006)), -0.2))
+    c = n.mix(c, (0.20, 0.15, 0.10), n.math("MULTIPLY", seam, 0.8))
+    c = n.mix(c, (0.24, 0.20, 0.15), n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", e, 1.0)), 0.05, 0.0), 0.5))
+    nn = n.bump(n.math("ADD", patch, n.math("MULTIPLY", n.noise(2.4, n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1, 1, 0.3)}).outputs[0], 4), 12.0)), 0.0016, 0.6, n.normal(f["normal"], n.uv(0.35), 0.5))
+    a = n.new("ShaderNodeBsdfDiffuse", {"Color": c, "Roughness": 0.4, "Normal": nn})
+    b = n.new("ShaderNodeBsdfTranslucent", {"Color": n.hsv(c, s=1.15), "Normal": nn})
+    n.surface(n.new("ShaderNodeMixShader", {0: 0.30, 1: a, 2: b}))
+
+
+MATS["canvas"] = _awning
 UNITS = dict(carton=carton, parcel=parcel, cabinet1=cabinet1, cabinet2=cabinet2, bin=bin_, ball=ball, table=table, chair=chair, board=board, crate=crate, wetsign=wetsign)
 units.BUILD.update(UNITS | SOFT)
 
@@ -1124,8 +1218,13 @@ def jacket(b, v):
     return out
 
 
+AGES = (0.62, 0.95, 0.40, 0.78, 0.55, 0.06, 1.0, 0.48, 0.86, 0.30, 0.70, 0.58)
+
+
 def build(coll):
-    """Single things that belong to no other file. chair21 wears a jacket: same object, its own mesh (campus.py knows the boxes)."""
+    """Single things that belong to no other file. Every table and chair gets its age. chair21 wears a jacket: same object, its own mesh (campus.py knows the boxes)."""
+    for i, t in enumerate([t for t in L.THINGS if t[1] in ("chair", "table") and t[0] in bpy.data.objects]):
+        bpy.data.objects[t[0]]["age"] = AGES[(5 * i + 1) % len(AGES)]
     o = bpy.data.objects.get("chair21")
     if o:
         b = MB(48)

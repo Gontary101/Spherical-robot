@@ -12,7 +12,6 @@ import props
 from bl import MATS, MB, Nodes, plain
 
 UP = np.array([0, 0, 1.0])                                   # the paint of the bollards is in props.py
-plain("reflector", (0.72, 0.72, 0.70), 0.30, noise=0.04, scale=60)
 
 
 def tree_of(objs):
@@ -62,7 +61,7 @@ def put(coll, name, me, x, y, z, yaw, T, gap=1e-4, normal=None):
 def bollards(coll):
     b = MB(200)
     h, R = L.BOLLARD["h"], L.BOLLARD["r"]
-    b.rev([(0.0001, 0.0), (R - 0.002, 0.0), (R, 0.002), (R, 0.010), (R - 0.002, 0.014), (R - 0.0035, 0.10), (R - 0.0035, 0.70), (R - 0.0015, 0.703), (R - 0.0015, 0.715), (R - 0.0038, 0.718, "reflector"), (R - 0.0038, 0.768), (R - 0.0015, 0.771),
+    b.rev([(0.0001, 0.0), (R - 0.002, 0.0), (R, 0.002), (R, 0.010), (R - 0.002, 0.014), (R - 0.0035, 0.10), (R - 0.0035, 0.70), (R - 0.0015, 0.703), (R - 0.0015, 0.715), (R - 0.0038, 0.718, "post_film"), (R - 0.0038, 0.768), (R - 0.0015, 0.771),
            (R - 0.0015, 0.783), (R - 0.0035, 0.786), (R - 0.0035, 0.868), (R - 0.0001, 0.872), (R - 0.0001, 0.888), (R - 0.004, 0.900), (R - 0.016, 0.925), (R - 0.036, 0.943), (0.0001, h)], "bollard", 32)
     me = b.mesh("bollard")
     T = tree_of([bpy.data.objects["setts"]])
@@ -73,6 +72,7 @@ def bollards(coll):
         top = max((T.ray_cast(mathutils.Vector((x + q * math.cos(t), y + q * math.sin(t), 1.0)), mathutils.Vector((0, 0, -1)), 2.0)[0] or mathutils.Vector((0, 0, 0))).z for q in (0.0, 0.03, 0.05, R) for t in a)
         o.location = (x, y, top + 4e-4)
         o.rotation_quaternion = (math.cos(i * 0.55), 0, 0, math.sin(i * 0.55))
+        o["wear"], o["seed"] = (0.45, 0.08, 0.72, 0.30, 0.62, 1.0, 0.85, 0.05, 0.70, 0.38, 0.12, 0.80)[i % 12], 1.7 * i + 0.4
         coll.objects.link(o)
 
 

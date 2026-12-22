@@ -201,7 +201,7 @@ def fallen(coll, D, F, X, used):
         A = np.vstack([P, rod])
         A[:, :2] = A[:, :2] @ R
         V = np.column_stack([x + A[:, 0], y + A[:, 1], A[:, 2] - (nn[0] * A[:, 0] + nn[1] * A[:, 1]) / nn[2]])
-        Q = np.concatenate([V, V[t].mean(1)])
+        Q = np.concatenate([V, V[t].mean(1), (V[t] + V[np.roll(t, 1, 1)]).reshape(-1, 3) / 2])
         g = [D.hit(float(v[0]), float(v[1]))[0] for v in Q]
         if any(w is None or abs(w - z) > 0.03 for w in g):
             continue                                         # would hang over an edge

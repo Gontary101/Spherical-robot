@@ -169,8 +169,8 @@ def _step(m):
     up = n.math("SUBTRACT", 1.0, flat)
     top = n.math("GREATER_THAN", L.Z2 - 0.004, Z)             # the landing has no corner
     q = n.noise(7, detail=7, rough=0.72)
-    corner = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(n.math("ADD", fx, n.ramp(q, 0.3, 0.7, -0.14, 0.14)), 0.74, 1.0), flat), top)
-    foot = n.math("MULTIPLY", n.ramp(n.math("ADD", fz, n.ramp(q, 0.3, 0.7, -0.28, 0.14)), 0.42, 0.0), up)
+    corner = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(n.math("ADD", fx, n.ramp(q, 0.3, 0.7, -0.16, 0.16)), 0.62, 0.95), flat), top)
+    foot = n.math("MULTIPLY", n.ramp(n.math("ADD", fz, n.ramp(q, 0.3, 0.7, -0.30, 0.16)), 0.52, 0.02), up)
     # water that comes over the edge draws lines down the riser, thin and dense in some places
     k = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", Y, 30.0), 1: n.math("MULTIPLY", Z, 1.7), 2: n.math("FLOOR", n.math("DIVIDE", X, L.RUN))}).outputs[0]
     runs = n.math("MULTIPLY", n.ramp(n.noise(1.0, k, 5, 0.62), 0.50, 0.68), n.ramp(n.noise(1.4, detail=3), 0.42, 0.62, 0.12, 1.0))
@@ -179,8 +179,9 @@ def _step(m):
     bell = lambda y0, w: n.math("EXPONENT", n.math("MULTIPLY", n.math("POWER", n.math("DIVIDE", n.math("SUBTRACT", Y, y0), w), 2.0), -1.0))                  # noqa: E731
     walk = n.math("ADD", bell(my + 0.42 * hy, 0.42), n.math("MULTIPLY", bell(my - 0.45 * hy, 0.40), 0.85), clamp=True)
     sides = n.math("SUBTRACT", 1.0, walk)
-    grime = n.math("ADD", n.math("MULTIPLY", n.math("MAXIMUM", corner, foot), 0.80), n.math("MULTIPLY", n.ramp(q, 0.42, 0.74), n.math("MULTIPLY_ADD", sides, 0.46, 0.22)), clamp=True)
-    grime = n.math("MULTIPLY", n.math("MAXIMUM", grime, n.math("MULTIPLY", runs, 0.62)), old)
+    grime = n.math("ADD", n.math("MULTIPLY", n.math("MAXIMUM", corner, foot), 0.92), n.math("MULTIPLY", n.ramp(q, 0.42, 0.74), n.math("MULTIPLY_ADD", sides, 0.46, 0.22)), clamp=True)
+    grime = n.math("MULTIPLY", n.math("MULTIPLY", n.math("MAXIMUM", grime, n.math("MULTIPLY", runs, 0.70)), old), n.math("MULTIPLY_ADD", walk, -0.45, 1.0))
+    c = n.hsv(c, s=1.0, v=n.math("MULTIPLY_ADD", walk, n.math("MULTIPLY_ADD", flat, 0.20, 0.12), 0.93))       # trodden pale
     c = n.mix(c, (0.048, 0.040, 0.031), grime)
     moss = n.math("MULTIPLY", n.math("MULTIPLY", corner, n.ramp(sides, 0.70, 0.95)), n.ramp(n.noise(11, detail=6, rough=0.7), 0.46, 0.60))
     c = n.mix(c, (0.052, 0.066, 0.020), n.math("MULTIPLY", moss, 0.8))
