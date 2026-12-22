@@ -57,7 +57,8 @@ def clamp(x, lo, hi):
 class Body:
     """Masses the controller counts on, from the same source as the simulator (CAD table when it exists)."""
 
-    def __init__(self, mass=None):
+    def __init__(self, mass=None, up=0.0):
+        """mass (kg) and up (m, centre of mass of the whole robot higher than in the table) where they are known better."""
         import model
         M, ar = model.load_masses(), 0.030                         # ar: rotor inertia at the output
         if M is None:
@@ -77,7 +78,7 @@ class Body:
         x, z = PX + lc * math.cos(a0), -lc * math.sin(a0)
         xt, zt = PX + L * math.cos(a0), -(R - TR)
         self.mb = mb + 2 * (ma + t) + (self.M - self.nominal)      # stationary part; a payload counts as body
-        self.cz = (mb * zb + 2 * ma * z + 2 * t * zt) / self.mb
+        self.cz = (mb * zb + 2 * ma * z + 2 * t * zt + up * self.M) / self.mb
         self.zc = -self.cz * self.mb / self.M                     # centre of mass of the whole robot below the axle
         self.Ib = Ib + mb * zb ** 2 + 2 * (Ia + ma * (x * x + z * z) + t * (xt * xt + zt * zt))
 

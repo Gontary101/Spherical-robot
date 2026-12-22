@@ -13,6 +13,7 @@ import numpy as np
 import paths  # noqa: F401
 import fast
 import spec
+from health import Health
 from local_planner import LocalPlanner, View
 from match import Matcher
 from perception import CELL, ElevationMap, Tracker
@@ -44,8 +45,10 @@ class Autonomy:
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
+        self.touch = None
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
+        self.health, self.deaf = Health(), []                      # sensors that do not deliver
         self.pos, self.yaw, self.people, self.movers = np.zeros(3), 0.0, [], []
 
     # ---------------------------------------------------------------- goals
@@ -127,6 +130,13 @@ class Autonomy:
                 yaw += c[2]
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"], np.concatenate(p["depth"]), self.tracker)
+        if p.get("mode") in ("getup", "ball", "unfold"):             # judged on its feet only
+            self.health = Health()
+        else:
+            self.health.update(t, pos, R, p["lidar"], p["depth"])
+        if self.health.bad != self.deaf:
+            self.deaf = self.health.bad
+            self.log.append(dict(t=round(t, 1), state="sensors", why="; ".join(f"{n} {self.health.state[n]}" for n in self.deaf) or "all deliver again"))
         t1 = time.perf_counter()
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         self.view = View(self.terrain, self.map, pos[:2], t)
@@ -147,6 +157,10 @@ class Autonomy:
                 self._say("getting up", "standing up")
             elif self.state != "idle":
                 self._say("idle", "no goal")
+            self._out(0.0, 0.0, hold=True)
+            return self.cmd
+        if "lidar" in self.deaf:                                   # blind: the depth cameras alone do not show where people come from
+            self._say("blind", "LiDAR " + self.health.state["lidar"])
             self._out(0.0, 0.0, hold=True)
             return self.cmd
         self._plan_field(t)
@@ -212,6 +226,14 @@ class Autonomy:
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)
             return
+        if self.touch is not None and self.t - self.touch["t"] > 1.5:       # backed off and looked again: a step with a flat top?
+            q, self.touch = self.touch, None
+            n = np.array([math.cos(q["a"]), math.sin(q["a"])])
+            m = self._measure_edge(q["q"], n, n)
+            self.log.append(dict(t=round(self.t, 1), state="touch", why=f"a {100 * m['h']:.0f} cm edge: can be crossed" if m else "no edge to be seen there: closed"))
+            if m is None:
+                self.field.blocked.append((float(q["q"][0]), float(q["q"][1]), 0.25, self.t + 60.0))
+                self.t_far = self.t_near = -9.0
         if self._touched(p) or self._stuck(d, p):
             return
         x0 = self._x0()
@@ -319,9 +341,11 @@ class Autonomy:
             lo, hi = c1[b] / w[b[0], 0], (c2[b[1]] - c1[b]) / (N - w[b[0], 0])
             left = float((zk ** 2).sum() - gain[b]) / N                # unexplained variance
         dh = float(hi - lo)
-        u = x[k] * math.cos(a0) + y[k] * math.sin(a0) - c0
-        step = np.linalg.lstsq(np.c_[np.ones(N), u, u > 0], zk, rcond=None)[0][2]       # ... beyond the slope of the ground
-        if abs(step) < Caps.roll_over * 0.7 or left > (0.25 * dh) ** 2 + 0.012 ** 2:
+        u, v = x * math.cos(a0) + y * math.sin(a0) - c0, -x * math.sin(a0) + y * math.cos(a0)
+        k = (np.abs(u) < 0.21) & (np.abs(u) > 0.065) & (np.abs(v) < 0.5)                 # beyond the slope of the ground, its face left out
+        step = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0][2] if k.sum() > 20 else 0.0
+        felt = any(math.hypot(o[0] + c0 * math.cos(a0) - t[0], o[1] + c0 * math.sin(a0) - t[1]) < 0.4 for t in T.touched)
+        if abs(step) < Caps.edge * (0.5 if felt else 1.0) or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None
         nrm = np.array([math.cos(a0), math.sin(a0)])
         tang = np.array([-nrm[1], nrm[0]])
@@ -457,10 +481,12 @@ class Autonomy:
         if self.held < 5:
             return False
         self.held, s = 0, 1 if v > 0 else -1
-        r = BALL + 0.10
+        r = 0.20                                                    # wheels stand against 45 mm 0.16 m ahead of the axle, against a wall 0.3 m
         q = self.pos[:2] + s * r * np.array([math.cos(self.yaw), math.sin(self.yaw)])
+        a = self.yaw if s > 0 else wrap(self.yaw + math.pi)
         self.touches.append((round(self.t, 1), *np.round(q, 2)))
-        self.field.blocked.append((float(q[0]), float(q[1]), 0.25, self.t + 60.0))
+        self.touch = dict(t=self.t, q=q, a=a)
+        self.terrain.touched.append((float(q[0]), float(q[1]), a))
         self.t_far = self.t_near = -9.0
         self.local.reset()
         self.escape = dict(t=self.t, d=0.5, h=wrap(self.yaw + (math.pi if s > 0 else 0.0)), why="touched something the map does not show: backing off and looking again")

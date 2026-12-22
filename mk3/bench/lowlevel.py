@@ -473,7 +473,7 @@ def main():
     for r in rows:
         show(r)
     f = os.path.join(OUT, "bench_lowlevel.json")
-    key = ", ".join([f"{mass:g} kg"] * bool(mass) + [f"centre of mass {up * 1e3:g} mm higher"] * bool(up)) or "nominal"
+    key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {up * 1e3:g} mm higher"] * bool(up)) or "nominal"
     old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
     if not dry:

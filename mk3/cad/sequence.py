@@ -1,7 +1,7 @@
 """
 Proof that the robot can be put together: it takes the finished CAD apart, one piece at a time.
 
-A piece may leave only if it can slide out along a straight line (its own screw axis, or +-x, +-y, +-z) without touching
+A piece may leave only if it can slide out along a straight line (its own screw axis, +-x, +-y, +-z, or straight out from the axle) without touching
 anything that is still there, and only when no remaining screw, nut or pin holds it. A screw may leave only if a hex key (a
 rod of the key's size, `tool_len` long, above its head) reaches it. If nothing is left, the reverse of the order is a proven
 assembly order; mk3/out/sequence.json has it, with the tools, for the build guide.
@@ -14,6 +14,7 @@ built on the bench; each unit is itself proven by the same procedure.
 
     python mk3/cad/sequence.py [module ...]
 """
+import dataclasses
 import json
 import sys
 import time
@@ -28,6 +29,7 @@ from tri import tri
 TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
 SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
 STEP = 1.0             # mm
+ARMS = (20.0, 20.0)    # deg: the robot is put together with the arms swung out, clear of the mast and the console; sweep.py proves the way to stowed
 
 
 def mesh(shape):
@@ -137,6 +139,16 @@ class World:
         return True, None
 
 
+def posed(parts, joints, q):
+    """Parts and screw axes with the arms at q (deg)."""
+    import arm as A
+    M = {"F": A.at(1, q[0]) * A.at(1).inverse, "R": A.at(-1, q[1]) * A.at(-1).inverse}
+    body = {p.name: p.body for p in parts}
+    at = lambda j: M[body[j.name][-1]] if body[j.name][:3] in ("arm", "tip") else None
+    J = [j if at(j) is None else dataclasses.replace(j, seat=A.pt(at(j), j.seat).toTuple(), n=A.vec(at(j), j.n).toTuple()) for j in joints]
+    return A.pose(parts, *q), J
+
+
 AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 
 
@@ -181,6 +193,9 @@ def take_apart(W, names, units, log=print):
             S_ = S_ | {n for n in left if W.own.get(n) and W.own[n] not in left and any(frozenset((n, m)) for m in S_ if W.J[W.own[n]].info["members"][-1] == m)}
             extra = [tuple(np.round(W.J[h].n, 6)) for n in S_ for h in list(W.hold.get(n, ()))[:1]]
             blocked = None
+            c = np.mean([(W.bb[n][0] + W.bb[n][1]) / 2 for n in S_], 0) * (1, 0, 1)                                # straight out from the axle
+            if np.linalg.norm(c) > 1:
+                extra.append(tuple(c / np.linalg.norm(c)))
             for d in AX + extra + [tuple(-np.array(e)) for e in extra]:
                 ok, o = W.free(sorted(S_), left, d)
                 if ok:
@@ -198,6 +213,8 @@ def main(mods):
     import importlib
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
+    if "arm" in mods:
+        parts, joints = posed(parts, joints, ARMS)
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
     units = [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])]
     bad = 0

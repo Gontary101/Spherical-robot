@@ -25,7 +25,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402, F401
 import navworlds  # noqa: E402
-from simworld import KinSim, Sim  # noqa: E402
+from simworld import CAM_FINAL, KinSim, Sim  # noqa: E402
 from stack import LATENCY, Autonomy  # noqa: E402
 
 TICK = 0.1
@@ -69,6 +69,9 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
         sim.height = au.map.height
         if hook:
             hook(w, sim, au)
+        dead = {"depth front", "depth rear"} if w.faults["depth_blackout"] else set()
+        if sim.t > 2.05 and set(au.health.bad) != dead:            # a sensor that the scenario did not switch off: the result would mean nothing
+            raise SelfTest(f"{scenario} {ep} at {sim.t:.1f} s: {au.health.state}")
         end = sim.advance(cmd["v"], cmd["w"], LATENCY, hold=cmd["hold"], request=cmd["request"])
         cmd = new
         end = end or sim.advance(cmd["v"], cmd["w"], TICK - LATENCY, hold=cmd["hold"], request=cmd["request"])
@@ -79,7 +82,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "success"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, code=CODE, physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, code=CODE, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
                lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
@@ -92,9 +95,15 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     return rec
 
 
+class SelfTest(RuntimeError):
+    pass
+
+
 def job(a):
     try:
         return episode(*a)
+    except SelfTest:
+        raise
     except Exception:
         return dict(scenario=a[0], ep=a[1], seed0=a[2], success=False, failure="error", error=traceback.format_exc()[-1500:], time=0.0)
 
@@ -136,7 +145,8 @@ def report(files, mk2=None):
     final = [e for e in A if e["seed0"] == FINAL and e["scenario"] in MK2]
     pair = [(M2[e["scenario"], e["seed0"], e["ep"]], e) for e in same]
     both = [(a["time"], b["time"]) for a, b in pair if a["success"] and b["success"]]
-    R = dict(physics="full", code=sorted(code), missions=len(E), tuned_on={str(k): v for k, v in TUNED.items()},
+    provisional = any(e.get("camera") != "final" for e in E)
+    R = dict(physics="full", camera="provisional position" if provisional else "final position", code=sorted(code), missions=len(E), tuned_on={str(k): v for k, v in TUNED.items()},
              final=summary(final), blocks={str(s0): summary([e for e in A if e["seed0"] == s0 and e["scenario"] in MK2]) for s0 in sorted({e["seed0"] for e in A})},
              paired=dict(n=len(pair), mk2_success=sum(a["success"] for a, _ in pair), mk3_success=sum(b["success"] for _, b in pair),
                          only_mk2=sum(a["success"] and not b["success"] for a, b in pair), only_mk3=sum(b["success"] and not a["success"] for a, b in pair),
@@ -149,7 +159,7 @@ def report(files, mk2=None):
                        | dict(last=[f"{q['t']} {q['state']}: {q['why']}" for q in e.get("log", [])[-4:]]) for e in E if not e["success"]],
              episodes=[{k: v for k, v in e.items() if k not in ("log", "ms")} for e in E])
     json.dump(R, open(os.path.join(paths.OUT, "bench_nav.json"), "w"), indent=1)
-    if final:
+    if final and not provisional:
         f, q = 416 / len(final), R["final"]
         json.dump(dict(nav_ok=round(100 * q["success"], 1), nav_collisions=round(f * q["collisions"], 1), nav_timeouts=round(f * q["timeouts"], 1)),
                   open(os.path.join(paths.OUT, "score_nav.json"), "w"))

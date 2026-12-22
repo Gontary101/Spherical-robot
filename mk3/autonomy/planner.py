@@ -33,6 +33,7 @@ LENGTH = _tip + spec.TIP_R * 1e-3           # from the axle to the end of a tip 
 class Caps:
     """What the low level can do (measured on mk3/control)."""
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
+    edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
@@ -84,6 +85,7 @@ class Terrain:
         for k, (dt, v) in self.LAYERS.items():
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
+        self.touched = []                                           # edges found by touch: x, y, direction (odometry frame)
 
     def _follow(self):
         d = np.round((self.m.org - self.org) / CELL).astype(int)
@@ -143,6 +145,11 @@ class Terrain:
         seen = np.where(old, 0.0, fast.steps(h, old, px, py))
         st = np.where(gap | tall, 0.0, fast.steps(hs, gap, px, py))
         st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart
+        # ... and low edges, too low to stand out of the noise cell by cell, over a longer stretch
+        H[gap] = np.nan
+        look = (fast.steps(H, gap, px, py) > 0.010) & ~tall
+        es = fast.edge_steps(hs, gap | tall, look)
+        st = np.where(es > Caps.edge, np.maximum(st, np.maximum(es, Caps.roll_over + 1e-3)), st)
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
@@ -164,6 +171,10 @@ class Terrain:
         self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         self.edge[si, sj] = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         self.phi[si, sj] = phi
+        for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
+            i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
+            i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
+            self.edge[i, j], self.phi[i, j] = np.maximum(self.edge[i, j], Caps.roll_over), a
         self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
         self.gx[si, sj], self.gy[si, sj] = gx, gy
         self.known[si, sj] = ~nan

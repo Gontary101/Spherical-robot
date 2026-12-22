@@ -21,9 +21,10 @@ from lowlevel import LowLevel
 
 DT = 0.002
 LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3
-# as built (cad/body.py, CAM): front glass 280 mm from the centre, 20.5 deg above the equator, looking straight out, that is UP
+# provisional: where the CAD has the glass now (cad/body.py, CAM), tilted as it will be; the final values come with the new body
 CAM_X, CAM_Y, CAM_Z = 0.262, -0.044, 0.098
-CAM_TILT = math.radians(float(os.environ.get("GYRA_CAM_TILT", -20.5)))      # deg down
+CAM_TILT = math.radians(float(os.environ.get("GYRA_CAM_TILT", 25)))      # deg down
+CAM_FINAL = False                                                         # bench.py writes no score before
 BATTERY_WH = 48.0 * 17.5
 MAST = ('<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" mass="0" rgba=".2 .2 .2 1"/>')
 

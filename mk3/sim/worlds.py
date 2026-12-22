@@ -18,10 +18,19 @@ class Terrain:
     def __init__(self):
         self.boxes, self.ramps, self.xml = [], [], []
 
-    def box(self, x, y, hx, hy, top, yaw=0.0, col=0):
-        self.boxes.append((x, y, hx, hy, top, math.cos(yaw), math.sin(yaw)))
-        self.xml.append(f'<geom type="box" pos="{x:.5f} {y:.5f} {top / 2:.5f}" size="{hx:.5f} {hy:.5f} {top / 2:.5f}" '
-                        f'euler="0 0 {yaw:.6f}" rgba="{COL[col % 3]}" friction="0.9 0.01 0.001"/>')
+    def box(self, x, y, hx, hy, top, yaw=0.0, col=0, nose=0.0):
+        """nose: radius of the two edges across its x (a block with its upper part set back and a bar in either edge)."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        self.boxes.append((x, y, hx, hy, top, c, s, nose))
+        look = f'euler="0 0 {yaw:.6f}" rgba="{COL[col % 3]}" friction="0.9 0.01 0.001"/>'
+        t = (top - nose) / 2
+        self.xml.append(f'<geom type="box" pos="{x:.5f} {y:.5f} {t:.5f}" size="{hx:.5f} {hy:.5f} {t:.5f}" {look}')
+        if nose:
+            self.xml.append(f'<geom type="box" pos="{x:.5f} {y:.5f} {top / 2:.5f}" size="{hx - nose:.5f} {hy:.5f} {top / 2:.5f}" {look}')
+            for k in (1, -1):
+                u = k * (hx - nose)
+                self.xml.append(f'<geom type="cylinder" pos="{x + c * u:.5f} {y + s * u:.5f} {top - nose:.5f}" size="{nose:.5f} {hy:.5f}" '
+                                f'zaxis="{-s:.6f} {c:.6f} 0" rgba="{COL[col % 3]}" friction="0.9 0.01 0.001"/>')
         return self
 
     def ramp(self, x0, y0, yaw, slope, length=None, width=40.0, col=1):
@@ -40,9 +49,13 @@ class Terrain:
     def height(self, xs, ys):
         x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
         z = np.zeros(x.shape)
-        for bx, by, hx, hy, top, c, s in self.boxes:
+        for bx, by, hx, hy, top, c, s, r in self.boxes:
             dx, dy = x - bx, y - by
-            z = np.where((np.abs(c * dx + s * dy) <= hx) & (np.abs(c * dy - s * dx) <= hy), np.maximum(z, top), z)
+            u = np.abs(c * dx + s * dy)
+            if r:
+                e = np.clip(u - (hx - r), 0.0, r)
+                top = top - r + np.sqrt(r * r - e * e)
+            z = np.where((u <= hx) & (np.abs(c * dy - s * dx) <= hy), np.maximum(z, top), z)
         for x0, y0, c, s, t, L, w in self.ramps:
             u, v = (x - x0) * c + (y - y0) * s, (y - y0) * c - (x - x0) * s
             z = np.where((u >= 0) & (u <= L) & (np.abs(v) <= w), np.maximum(z, u * t), z)
@@ -73,8 +86,8 @@ def kerb(h, x0=1.0, depth=4.0, yaw=0.0, width=3.0):
     return Terrain().box(x0 + c * depth / 2, s * depth / 2, depth / 2, width / 2, h, yaw).out()
 
 
-def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, yaw=0.0, width=2.4):
-    """n risers up from x0, a landing, and the same flight down again. jitter: random error of every edge and tread height
+def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, yaw=0.0, width=2.4, nose=0.009):
+    """n risers up from x0, a landing, and the same flight down again; nose: radius of the edges. jitter: random error of every edge and tread height
     (m, uniform +-). yaw turns the flight about (x0, 0)."""
     rng = np.random.default_rng(seed)
     T, c, s = Terrain(), math.cos(yaw), math.sin(yaw)
@@ -82,7 +95,7 @@ def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, y
     end = (n - 1) * run + landing + ((n - 1) * run if down else 0.0)
     for i in range(n):
         a, b = i * run + (j() if i else 0.0), end - (i * run + j() if down else 0.0)
-        T.box(x0 + c * (a + b) / 2, s * (a + b) / 2, (b - a) / 2, width / 2, (i + 1) * rise + j(), yaw, i)
+        T.box(x0 + c * (a + b) / 2, s * (a + b) / 2, (b - a) / 2, width / 2, (i + 1) * rise + j(), yaw, i, nose)
     return T.out()
 
 

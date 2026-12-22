@@ -31,6 +31,7 @@ MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the fo
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
+TREAD = 0.0                              # m of level ground a front tip needs behind it before it may pull: it must not roll over the nosing
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
 # lines the terrain is sampled on: (y, radius of what touches it there); the ball's shoulder counts too
@@ -272,11 +273,18 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
             XA[i, k] = b[1] if Bon else none
             statics(a1, a2, F, True, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6)
+            edge = at(zf, x0, dx, X + fx) - at(zf, x0, dx, X + fx - TREAD) > 0.006
+            if edge:
+                w += 1.0
+                for r in range(2):
+                    out[r, 1] = BAD
             if a > -0.30:                                        # arm almost in line with its pivot and the axle: cannot pull forward
                 out[0, 1], out[1, 1] = out[0, 0], out[1, 0]
             for r in range(2):
                 for p in range(2):
                     CA[i, k, r, p] = (out[r, p] + w if out[r, p] < BAD else GAP + w) if (r == 0 or Bon) else BAD
+                    if edge and p == 1 and CA[i, k, r, 0] < GAP:
+                        CA[i, k, r, p] = GAP
         for j in range(PN):
             phi = PHI0 + j * DPHI
             b = touch(zr, rr, x0, dx, X, Z, phi, False, top, A_MIN, 40)

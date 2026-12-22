@@ -7,7 +7,6 @@ Same rules as sequence.py: a key must reach every screw (here with KEY mm of str
 that is still in place may be touched, and no remaining screw may hold the piece. Jobs start from the complete robot; the steps of a job
 build on each other. What opens by hand (quarter-turn latches, plugs) is a step without screws. The tip jobs are done with the arms unfolded (POSED).
 """
-import dataclasses
 import importlib
 import json
 import re
@@ -17,11 +16,10 @@ import time
 import fcl
 import numpy as np
 
-import arm as A
 import body as B
 from assemble import MODULES, build
 from base import *
-from sequence import AX, World, bvh, shrunk
+from sequence import AX, World, bvh, posed, shrunk
 
 KEY = 180.0
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
@@ -47,15 +45,6 @@ LATCH = {"computer drawer out": ("latch_F", 1), "user drawer out": ("latch_R", -
 
 def units():
     return {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
-
-
-def posed(parts, joints, q):
-    """Parts and screw axes with the arms at q (deg)."""
-    M = {"F": A.at(1, q[0]) * A.at(1).inverse, "R": A.at(-1, q[1]) * A.at(-1).inverse}
-    body = {p.name: p.body for p in parts}
-    at = lambda j: M[body[j.name][-1]] if body[j.name][:3] in ("arm", "tip") else None
-    J = [j if at(j) is None else dataclasses.replace(j, seat=A.pt(at(j), j.seat).toTuple(), n=A.vec(at(j), j.n).toTuple()) for j in joints]
-    return A.pose(parts, *q), J
 
 
 def unlatch(W, name, sg):
