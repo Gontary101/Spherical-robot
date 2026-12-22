@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, al7075=462.0, pa12=45.0, pa12fr=42.0)         # al7075: least value for plate in T651 (AMS 4045); fea.py has the typical 503
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -388,8 +388,8 @@ def fea_cases():
                 ld.append((face, ("torque", (0, 45, 0), tuple(a), float(m))))
         return ld
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
-        out.append(dict(name=f"side plate {n}", shape=s1, mat="al7075", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
-    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al7075", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
+        out.append(dict(name=f"side plate {n}", shape=s1, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
+    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
     # far plate alone, everything on the actuator's ring as if there were no trunnion, at the worst of all arm angles: calc_plate.py finds it (LC7b: the state of LC7, less severe)
     import calc_plate as CP
     c = (-S.PIVOT_X, 0)
@@ -399,13 +399,13 @@ def fea_cases():
     for n, a, t in (("LC5", -35.0, 1.0), ("LC7", 5.0, 0.0)):
         v = next(CP.on_ring(F, at) for F, at, tag, _ in CP.states(n, [a]) if tag[1:] == (t, -46.0, -1))
         ld = [(top, tuple(v[:3]))] + [(top, ("torque", (c[0], 45, 0), tuple(d), 1000 * m)) for d, m in zip(np.eye(3), v[3:]) if abs(m) > .01]
-        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al7075", fixed=ft, loads=ld, h=7.0, skip=sk))
+        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=ft, loads=ld, h=7.0, skip=sk))
     # near plate: force on the seat of the trunnion's bearing
     Fr = climbing()
     s0 = solid(pl.fuse(*m3))
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
-        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al7075", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
+        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
     g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]

@@ -167,13 +167,14 @@ def pads(y, flat=False):
     return lambda x: c * max(x, 0.0) ** 2 if x < 2.5 else c * (6.25 + 5 * (x - 2.5))
 
 
-def impact(y, give, h, M=I.M_ROBOT, flat=False):
+def impact(y, give, h, M=I.M_ROBOT, flat=False, curve=None):
     """Drop from h (m): ground, tread, rim (3.9 kg), wheel (give, mm/N), robot, far wheel; returns the largest force in disc and star (N) and in the
-    tread. Flat on both wheels each stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all."""
+    tread. Flat on both wheels each stops half the robot; anywhere else the contact normal goes through the centre and one wheel stops all.
+    curve: (way of the contact, force) of wheel, snout and plate where it is no straight line."""
     m1, m2, m3 = np.array([3.9, M / 2 - 3.9, 1e-3] if flat else [3.9, M - 9.4, 5.5]) * 1e-3          # t, N, mm, s
     v, k, pad, z = math.sqrt(2 * G * h) * 1e3, 1 / (give + 1 / 4000.0), pads(y, flat), 0.05                            # 4000 N/mm: snout, bearings, plates
     c, cf = 2 * z * math.sqrt(k * m2), 2 * z * math.sqrt(k * m3)
-    path = lambda q: k * (q[1] - q[0]) + c * (q[4] - q[3])
+    path = lambda q: (k * (q[1] - q[0]) if curve is None else np.interp(q[1] - q[0], *curve)) + c * (q[4] - q[3])
 
     def f(t, q):
         a, b = path(q), k * (q[2] - q[1]) + cf * (q[5] - q[4])

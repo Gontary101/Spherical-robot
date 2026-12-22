@@ -31,12 +31,17 @@ run)
 import sys
 t, i, w, n = sys.argv[1:]; cmd = open(t + "/cmd").read()
 head = f"export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1; [ -d /content/same ] && export PYTHONPATH=/content/same; cd {w}\n"
-open(t + "/a.py", "w").write(f"import os, subprocess\nnew = not os.path.exists('/content/{i}.sh')\nif new: open('/content/{i}.sh','w').write({(head + cmd)!r})\nif new: subprocess.Popen('nohup sh -c \"timeout 7200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('job','started',sep='-')\n")
-open(t + "/b.py", "w").write(f"import os\np='/content/{i}'\nprint('RC', open(p+'.rc').read().strip() if os.path.exists(p+'.rc') else 'none' if os.path.exists(p+'.sh') else '97')\nprint(chr(10).join(x[:400] for x in (open(p+'.log',errors='replace').read().splitlines() if os.path.exists(p+'.log') else [])[-40:]))\n")
+open(t + "/a.py", "w").write(f"import os, subprocess\nnew = not os.path.exists('/content/{i}.sh')\nif new: open('/content/{i}.sh','w').write({(head + cmd)!r})\nif new: subprocess.Popen('setsid nohup sh -c \"timeout 7200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('job','started',sep='-')\n")
 P
-  for k in 1 2 3; do ex $t/a.py | grep -q job-started && break; sleep 5; [ $k -lt 3 ]; done || { echo "no connection to the machine"; exit 3; }
-  f=0; for k in $(seq 720); do sleep $((k < 10 ? 4 : 12)); o=$(ex $t/b.py); r=$(echo "$o" | sed -n 's/^RC //p' | head -1); [ -z "$r" ] && { f=$((f+1)); [ $f -ge 6 ] && { echo "machine lost"; exit 3; }; continue; }; f=0; [ "$r" != none ] && { echo "$o" | sed 1d; [ "$r" = 97 ] && echo "the job is not on the machine: never started, or the machine is a new one"; exit "$r"; }; done
-  echo "$o"; exit 124;;
+  # Start: a try can never start a job twice; when the machine's command channel (its kernel) hangs it is restarted, jobs go on (setsid).
+  # Waiting: over the file channel, which works without the kernel.
+  for k in 1 2 3 4; do timeout 45 $C exec -s $S -f $t/a.py 2>&1 | grep -q job-started && break; [ $k = 2 ] && timeout 60 $C restart-kernel -s $S >/dev/null 2>&1; sleep 4; [ $k -lt 4 ]; done || { echo "no connection to the machine"; exit 3; }
+  f=0; for k in $(seq 720); do sleep $((k < 10 ? 4 : 12)); l=$(timeout 40 $C ls -s $S /content 2>/dev/null)
+    grep -qF "$id.sh" <<<"$l" || { f=$((f+1)); [ $f -lt 5 ] && continue; grep -q '\.sh' <<<"$l" && { echo "the job is not on the machine: it is a new one"; exit 97; }; echo "machine lost"; exit 3; }; f=0
+    grep -qF "$id.rc" <<<"$l" || continue
+    timeout 40 $C download -s $S /content/$id.rc $t/rc >/dev/null 2>&1; timeout 120 $C download -s $S /content/$id.log $t/log >/dev/null 2>&1
+    [ -s $t/rc ] && [ -e $t/log ] && { tail -40 $t/log | cut -c1-400; exit "$(tr -d '[:space:]' < $t/rc)"; }
+  done; echo "still running after the longest wait: /content/$id.log"; exit 124;;
 get)
   p="$W/$name/$3"; printf 'import subprocess as s,os\np=%s\nif os.path.isdir(p): s.run(["tar","czf","/content/g.tgz","-C",os.path.dirname(p.rstrip("/")),os.path.basename(p.rstrip("/"))]); p="/content/g.tgz"\nprint("PATH",p)\n' "'$p'" > $t/a.py
   q=$(ex $t/a.py | sed -n 's/^PATH //p'); $C download -s $S "$q" "$4" 2>&1 | tail -1; ls -la "$4";;

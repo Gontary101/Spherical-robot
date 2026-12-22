@@ -75,7 +75,7 @@ def one(p, d, index, lib, vis):
         if c == "plant" or c == "umbrella":
             in_px = max(in_px, vis_px)
         lo, hi = V.min(0), V.max(0)
-        e = dict(obj=name, cls=c, box=[int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], px=vis_px, hidden=round(max(0.0, 1 - vis_px / max(in_px, 1)), 3), cut=round(1 - in_px / max(all_px, 1), 3),
+        e = dict(obj=name, k=int(k), cls=c, box=[int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], px=vis_px, hidden=round(max(0.0, 1 - vis_px / max(in_px, 1)), 3), cut=round(1 - in_px / max(all_px, 1), 3),
                  centre=[round(float(a), 3) for a in np.r_[(lo + hi) / 2]], size=[round(float(a), 3) for a in hi - lo])
         ys, xs = np.nonzero(full)
         if len(ys):

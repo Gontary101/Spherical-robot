@@ -77,6 +77,16 @@ class View:
                 d = np.minimum(d, (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1]))
         return d
 
+    def rim(self, x, y):
+        """Distance of points to the nearest drop or lower ground behind an edge, and the unit vector in which it grows."""
+        def at(x, y):
+            u, v = np.clip((x - self.c[0]) / CELL - 0.5, 0, self.n - 1.001), np.clip((y - self.c[1]) / CELL - 0.5, 0, self.n - 1.001)
+            i, j, D = v.astype(int), u.astype(int), self.Dl
+            p, q = v - i, u - j
+            return (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1])
+        g = np.c_[at(x + CELL, y) - at(x - CELL, y), at(x, y + CELL) - at(x, y - CELL)]
+        return at(x, y), g / np.maximum(np.hypot(g[:, 0], g[:, 1]), 1e-6)[:, None]
+
     def clearance(self, x, y, th, edges=False):
         return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
 

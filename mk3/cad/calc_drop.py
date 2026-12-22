@@ -35,7 +35,11 @@ def pieces():
     for s, sg in (("L", 1), ("R", -1)):
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
         fill = [cyl(4.6, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and f"plate_{s}" in j.members]
-        out[f"plate_{s}"] = solid(P[f"plate_{s}"].shape.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), *fill).clean())
+        q = P[f"plate_{s}"].shape
+        if sg < 0:                                                  # the far plate only passes the load on: its outline and large windows, 5 mm all over
+            f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
+            q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
+        out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), *fill).clean())
     bh = B.bulkhead().cut(box(-400, 400, -100, 100, -200, B.ZD[1] + SLIT))
     for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", bh), ("bulkhead_R", B.c2(bh))):
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*[cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for k, j in scr if n in j.members and j.seat[1] * sg > 0]) for sg in (1, -1)]

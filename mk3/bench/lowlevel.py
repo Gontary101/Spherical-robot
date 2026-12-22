@@ -35,7 +35,7 @@ PEN = (3.0, 6.0)                               # mm a tyre may be deeper than it
 PEN_TIP, PEN_BODY = 0.15, 0.0                  # mm: a tip wheel deeper than a real one is compressed by its force and its landing (above 0
                                                # only if half the time step does not make it more); the body with its arms
 FALL = 0.29                                    # m the lowest point falls: what the wheels are made for (cad/calc_wheel.py)
-EDGE, FLAT = (600.0, 820.0), (1440.0, 2180.0)  # N of a main wheel on an edge and upright on flat ground: 20,000 times, once
+EDGE, FLAT = M.EDGE_LIMIT, (1440.0, 2180.0)  # N of a main wheel on an edge and upright on flat ground: 20,000 times, once
 TILT = 15.0                                    # deg: leaning more than this a wheel stands on the edge of its tread
 LOADS = (FLAT[0], 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air

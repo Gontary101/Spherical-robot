@@ -5,7 +5,7 @@ import os, sys, math
 sys.argv, A = ["drop.py", sys.argv[1], "0", sys.argv[3], sys.argv[4]], sys.argv
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "drop.py")).read().split("R=[]; GL=")[0])
 from stack import Autonomy
-worst, fails, kept = [], 0, 0.0
+worst, rest, fails, kept = [], [], 0, 0.0
 
 
 def recorder(sim, au, w, u, t):
@@ -44,7 +44,7 @@ def recorder(sim, au, w, u, t):
     return save
 
 
-for k in range(int(A[2])):
+for k in [int(os.environ["K"])] if "K" in os.environ else range(int(A[2])):
     w, u, t, ang, var = world(k)
     r = np.random.default_rng(77 * S0 + k)
     d0, off = r.uniform(0.75, 1.2), r.uniform(-4, 4)                        # close to the edge from the start: it has never been seen from afar
@@ -55,6 +55,7 @@ for k in range(int(A[2])):
     au = Autonomy(prior=None, odometry=sim.odo)
     au.go_to(u * (LX + 1.5) + t * off, frame="odom")
     cmd, m, vm, mode, until = dict(v=0.0, w=0.0, hold=True, request=None), [9.0, 9.0], 0.0, 0, 0.0
+    late = 0.0                                                               # how much too far out the map shows the rim, near it
     sunk, tilt = 0.0, 0.0                                                    # how far a foot came below the rim, largest pitch
     tips = [sim.r.m.geom(n).id for n in ("tipF", "tipFi", "tipR", "tipRi")] if full else []
     if full:
@@ -93,10 +94,14 @@ for k in range(int(A[2])):
                 q = np.array([x + a * math.cos(th) - b * math.sin(th), y + a * math.sin(th) + b * math.cos(th)])
                 m[i] = min(m[i], LX - abs(q @ u), LY - abs(q @ t))
         vm = max(vm, abs(sim.s["v"]))
+        near = min(min(LX - abs(q @ u), LY - abs(q @ t)) for q in [np.array([x + a * math.cos(th) - b * math.sin(th), y + a * math.sin(th) + b * math.cos(th)]) for a in (-0.50, 0.50) for b in (-0.05, 0.05)])
+        if near < 0.6 and au.view is not None and not au.on_edge:
+            late = max(late, float(au.view.feet(au.pos[0], au.pos[1], au.yaw)) - near)
     worst.append(m)
     fails += m[0] < 0 or m[1] < 0.10
     if full and save and (m[0] < 0 or m[1] < 0.10 or sim.falls or tilt > 0.21):
         save(k)
-    print(f"{k:3d} start {d0:.2f} m from it, {'back' if back else 'front'} to it: tyre {m[0]:.2f} foot {m[1]:.2f} m, up to {vm:.1f} m/s, guard {au.kept / 10:.1f} s, foot below the rim {1000 * sunk:.0f} mm, pitch {math.degrees(tilt):.0f}, lean {math.degrees(sim.max_tilt):.0f} deg, falls {sim.falls}{'  FAIL' if m[0] < 0 or m[1] < .10 else ''}", flush=True)
-W = np.array(worst)
-print(f"H {1000 * H:.0f} mm {A[4]}: {fails} of {len(W)} failed; closest tyre {W[:, 0].min():.2f}, foot {W[:, 1].min():.2f} m")
+    print(f"{k:3d} start {d0:.2f} m from it, {'back' if back else 'front'} to it: tyre {m[0]:.2f} foot {m[1]:.2f} m, up to {vm:.1f} m/s, guard {au.kept / 10:.1f} s, foot below the rim {1000 * sunk:.0f} mm, pitch {math.degrees(tilt):.0f}, lean {math.degrees(sim.max_tilt):.0f} deg, falls {sim.falls}, map up to {late:.2f} m too far out, went back {len(au.touches)} x{'  FAIL' if m[0] < 0 or m[1] < .10 else ''}", flush=True)
+    rest.append((sim.falls, late))
+W, Z = np.array(worst), np.array(rest)
+print(f"H {1000 * H:.0f} mm {A[4]}, {len(W)} runs: feet inside 0.10 m {(W[:, 1] < .10).sum()}, feet beyond the edge {(W[:, 1] < 0).sum()}, tyres beyond {(W[:, 0] < 0).sum()}, runs with a fall {(Z[:, 0] > 0).sum()}; map too far out by up to {Z[:, 1].max():.2f} m; closest tyre {W[:, 0].min():.2f}, foot {W[:, 1].min():.2f} m")

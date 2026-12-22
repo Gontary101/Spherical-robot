@@ -1052,6 +1052,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     F = Face(b, (o[0], o[1], 0.0), n)
     w, H = f["w"], zg + f["h"]
     tone = facades.TONES.get(f["tone"], (0.33, 0.37, 0.24))
+    fix_tones(facades.TONES)
     ps = f"pl_r_{f['tone']}{int(zg * 100)}"
     MATS.setdefault(ps, _render(tone, zg))
     m = ps if free else photo_wall(name, zg, zg)
@@ -1139,7 +1140,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
                 a0, a1, c0, c1 = q[1] + 0.001, q[2] - 0.001, q[3] + 0.024, q[4] - 0.001
                 for x0, x1, y0, y1 in ((a0, a0 + g, c0, c1), (a1 - g, a1, c0, c1), (a0 + g + 0.0005, a1 - g - 0.0005, c0, c0 + g), (a0 + g + 0.0005, a1 - g - 0.0005, c1 - g, c1)):
                     S.box(x0, x1, y0, y1, -0.205, -0.165, fr, r=0.004)
-            mended(S, depth, zg, H, [q[1:5] for q in sw], r)
+            mended(S, depth, zg, H, [q[1:5] for q in sw], r, "pl_fix_" + f["tone"] if f["tone"] in facades.TONES else "pl_fix")
     for p, q, z in ((0, w, zg - 0.2),) if not arch else ((0, arch[3], arch[2] + 0.3), (arch[3], w, zg - 0.2)):
         F.b.quad([F.P(q, z, -depth), F.P(p, z, -depth), F.P(p, H, -depth), F.P(q, H, -depth)], ps)
     if flush:                                                 # the pipe goes into the wall above one's head
@@ -1162,7 +1163,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     return F, H
 
 
-def mended(S, w, z0, z1, holes, r):
+def mended(S, w, z0, z1, holes, r, fix="pl_fix"):
     """What a side wall collects in a hundred years: patches of newer render, a ventilation grille, a clamp of the tie rods, screws of a sign that has gone."""
     def free(a, c, z, y):
         return a > 0.15 and c < w - 0.15 and z > z0 + 0.4 and y < z1 - 0.3 and all(c < h[0] - 0.12 or a > h[1] + 0.12 or y < h[2] - 0.35 or z > h[3] + 0.12 for h in holes)
@@ -1177,17 +1178,20 @@ def mended(S, w, z0, z1, holes, r):
         dx, dz = float(r.uniform(0.35, 1.5)), float(r.uniform(0.25, 0.9))
         q = spot(dx, dz)
         if q:
-            m = 26
+            m = 140
             t = np.linspace(0, 2 * math.pi, m, endpoint=False)
-            e = float(r.uniform(3.0, 9.0))                    # between an oval and a rectangle, hand-made edge
-            rad = (np.abs(np.cos(t)) ** e + np.abs(np.sin(t)) ** e) ** (-1 / e) * (1 + 0.05 * np.convolve(np.tile(r.normal(0, 1, m), 3), (0.3, 0.4, 0.3), "same")[m:2 * m])
+            e = float(r.uniform(3.0, 9.0)) * 0.35 + 1.1       # between an oval and a rectangle, edge as the trowel left it: bays, tongues, crumbs
+            g = np.random.default_rng(int(1e6 * dx))
+            rag = sum(k / q ** 0.8 * np.sin(q * t + p) for q, k, p in zip(range(2, 40), g.normal(0, 0.075, 38), g.uniform(0, 6.28, 38)))
+            rad = (np.abs(np.cos(t)) ** e + np.abs(np.sin(t)) ** e) ** (-1 / e) * np.clip(1 + rag, 0.62, 1.2)
+            r.normal(0, 1, 26)                                # keeps everything after it where it was
             A, Z = q[0] + dx / 2 * (1 + rad * np.cos(t)), q[1] + dz / 2 * (1 + rad * np.sin(t))
             V = np.array([S.P(q[0] + dx / 2, q[1] + dz / 2, 0.0022)] + [S.P(a, z, 0.0022) for a, z in zip(q[0] + dx / 2 + (A - q[0] - dx / 2) * 0.97, q[1] + dz / 2 + (Z - q[1] - dz / 2) * 0.97)] + [S.P(a, z, -0.001) for a, z in zip(A, Z)])
             i = np.arange(m)
             j = (i + 1) % m
             uv = np.concatenate([[(dx / 2, dz / 2)], np.stack([A - q[0], Z - q[1]], 1), np.stack([A - q[0], Z - q[1]], 1)])
             nn = np.tile(S.n, (len(V), 1))
-            S.b.raw(V, [np.stack([np.zeros(m, int), 1 + i, 1 + j], 1), np.stack([1 + i, 1 + m + i, 1 + m + j, 1 + j], 1)], "pl_fix", uv, nn, float(r.uniform(-1, 1)))
+            S.b.raw(V, [np.stack([np.zeros(m, int), 1 + i, 1 + j], 1), np.stack([1 + i, 1 + m + i, 1 + m + j, 1 + j], 1)], fix, uv, nn, float(r.uniform(-1, 1)))
     q = spot(0.24, 0.16, 2.0, z0 + 3.6)
     if q:                                                     # grille
         S.box(q[0], q[0] + 0.24, q[1], q[1] + 0.16, 0.001, 0.012, "zinc", r=0.003)
@@ -1205,6 +1209,12 @@ def mended(S, w, z0, z1, holes, r):
 
 
 pbr("pl_fix", "ph/plastered_wall_03_2k", 1.6, val=0.95, sat=0.6, macro=0.12, tintk=0.16, nstr=1.0, tone=(0.92, 0.90, 0.86), rain=dict(porous=1.0))
+def fix_tones(tones):
+    """Newer render on a side wall: painted over once, a little greyer and darker than the wall."""
+    for k, t in tones.items():
+        if "pl_fix_" + k not in MATS:
+            pbr("pl_fix_" + k, "ph/plastered_wall_03_2k", 1.6, val=0.97, sat=0.9, macro=0.12, tintk=0.05, nstr=1.0, tone=tuple((0.62 * a + 0.30 * b) / c for a, b, c in zip(t, (0.40, 0.375, 0.33), (0.248, 0.205, 0.168))), rain=dict(porous=1.0))
+
 
 
 def photo_row(name, coll, o, n, items, zg, first=0, gap=0.02):

@@ -25,7 +25,7 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
-R_RIM = (252.0, 274.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
+R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
@@ -148,8 +148,8 @@ def ramps():
 
 
 def pockets():
-    """Cutters behind the wide parts of the rim: 2.8 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
-    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + 2.2, 24)
+    """Cutters behind the wide parts of the rim: 2.5 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
+    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + 2.5, 24)
     return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])]
 
 
@@ -169,8 +169,8 @@ def side_plate():
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(spoke((m * 80, 70), (m * 178.5, 207.7), 10))
-    s = s.fuse(rim(), spoke((0, 70), (0, 275), 12))
+        s = s.fuse(spoke((m * 80, 70), (m * 181.0, 211.2), 9))
+    s = s.fuse(rim(), spoke((0, 70), (0, 279), 10))
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = ramps() + pockets()
     for m in (1, -1):

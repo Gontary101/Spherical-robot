@@ -139,7 +139,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   z = -181. Not 6061-T6: when a wheel lands tilted from 0.29 m, that would keep a factor of only 1.05 against yield (calc_drop.py). 7075 corrodes
   sooner in road salt: anodise every face, edge and hole (15-20 um), mask only the seats of the bearings and detent pins and the threads, grease
   the threads, and touch up scratches. No press nuts in it (too hard for them): the packs' screws are tapped M4.
-- Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 274 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
+- Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
   rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm.
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
   lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,

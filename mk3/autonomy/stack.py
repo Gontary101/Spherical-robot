@@ -20,7 +20,8 @@ from perception import CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
-BRAKE, SPIN = 2.5, 4.0                        # m/s^2, rad/s^2 it can surely slow down with; before that it goes on as it was for 0.1 s (measured: it first has to tilt back)
+RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.07 the map may show it too far out, 0.03 of settling
+REACT, A_STOP, W_STOP = 0.15, 2.0, 8.0        # s, m/s^2, rad/s^2: the worst of all stops in tools/stoptest.py
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -30,7 +31,6 @@ def mode_climb(p):
 
 
 class Autonomy:
-    FOOT = 0.25                              # m between a foot and a drop on the map. 0.10 wanted in the world; the map shows an edge up to 0.08 too far out
 
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
@@ -53,6 +53,7 @@ class Autonomy:
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
         self.v = self.w = self.v_was = 0.0
+        self.back = None                                           # going back because the robot did not follow (_touched)
         self.acc = (0.0, 0.0)                                      # how speed and turn rate changed since the last tick, per second
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
@@ -212,38 +213,51 @@ class Autonomy:
         return float(np.clip(v, -lim, lim))
 
     def _feet(self, v, w):
-        """The same for the feet, which swing out half a metre ahead and behind: a command only passes if the robot, from the motion it has now,
-        can follow it for one tick and then stop without a foot coming closer than FOOT to a drop or to lower ground behind an edge (until a
-        confirmed edge is being crossed). A foot that is closer already may only move away."""
+        """One law for every foot and tyre, whoever gives the command: what it needs to stop, from its speed towards the nearest drop (or
+        lower ground behind an edge, unless a confirmed one is being crossed), has to fit between it and the line RESERVE before the rim.
+        Speed and turning are counted apart, each with the worst deceleration measured (tools/stoptest.py), because they never come in step.
+        Nearer than the line nothing passes but moving away, and that also at a standstill. The largest share of the command that fits is taken;
+        if that is little, driving or turning alone."""
         if self.view is None or self.on_edge or self.view.Dl.min() > 2.9:
             return v, w
         x, y, th, v0, w0 = self._x0()
-        now = float(self.view.feet(x, y, th))
-        if now < self.FOOT:                                        # this close only slowly
-            q = min(1.0, 0.3 / max(abs(v), 0.01), 1.0 / max(abs(w), 0.01))
-            v, w = q * v, q * w
-        for k in (1.0, 0.6, 0.3, 0.1):
-            if all(self._stops(x, y, th, v0, w0, k * v, k * w, now, *g) for g in ((1.0, 1.0), (1.0, 0.3), (0.3, 1.0))):
-                return k * v, k * w
-        self.kept += 1
-        return 0.0, 0.0
+        room, need = self._rims(x, y, th)
+        room = room - RESERVE
+        on = need(v0 + 0.1 * self.acc[0], w0 + 0.1 * self.acc[1], REACT)      # to stop from what it does now: the speed it takes up goes on for a moment
+        best = (0.0, 0.0, 0.0)
+        for a, b in ((v, w), (v, 0.0), (0.0, w)):
+            for k in (1.0, 0.7, 0.45, 0.25, 0.1):
+                q = need(k * a, k * b, REACT + 0.1)                    # a command holds for a tick before the next can correct it
+                if np.all((q < 1e-6) | (np.maximum(q, on) <= room)):
+                    share = k * (abs(a) / 2.0 + abs(b) / 4.0)
+                    if share > best[0]:
+                        best = (share, k * a, k * b)
+                    break
+            if best[0] > 0.3 * (abs(v) / 2.0 + abs(w) / 4.0):
+                break
+        self.kept += best[0] == 0.0 and abs(v) + abs(w) > 0.01
+        return best[1:]
 
-    def _stops(self, x, y, th, a, b, v, w, now, gv, gw):
-        """The feet stay clear if the robot goes on as it is for 0.1 s, follows (v, w) for 0.1 s and brakes. gv, gw: how briskly it takes up
-        speed and turn; the two never come in step, so what is right for one ratio may lead over the edge for another."""
-        vs, ws = np.zeros(20), np.zeros(20)
-        for i in range(20):
-            if i < 2:
-                a, b = a + self.acc[0] * 0.05, b + self.acc[1] * 0.05
-            else:
-                on = i < 4
-                da, db = (v if on else 0.0) - a, (w if on else 0.0) - b
-                up, sp = (4.0 * gv, 10.0 * gw) if on else (BRAKE, SPIN)
-                a, b = a + min(max(da, -up * 0.05), up * 0.05), b + min(max(db, -sp * 0.05), sp * 0.05)
-            vs[i], ws[i] = a, b
-        h = th + np.cumsum(ws) * 0.05
-        d = self.view.feet(x + np.cumsum(vs * np.cos(h)) * 0.05, y + np.cumsum(vs * np.sin(h)) * 0.05, h)
-        return d.min() >= self.FOOT or (now < self.FOOT and d.min() >= now - 0.002 and d[-1] > now + 0.004)
+    def _rims(self, x, y, th):
+        """Room of each foot and tyre to the next drop, and what they need of it to stop from a speed and turn rate."""
+        P = np.array([(a, b) for a in (-0.50, 0.50) for b in (-0.05, 0.05)] + [(0.0, -0.11), (0.0, 0.11)])
+
+        def towards(h):
+            c, s = math.cos(h), math.sin(h)
+            r = np.c_[c * P[:, 0] - s * P[:, 1], s * P[:, 0] + c * P[:, 1]]
+            d, g = self.view.rim(x + r[:, 0], y + r[:, 1])             # room, direction in which it grows
+            return d, -(g[:, 0] * c + g[:, 1] * s), g[:, 0] * r[:, 1] - g[:, 1] * r[:, 0]
+        d, A, B = towards(th)
+
+        def need(v, w, react):
+            a, b = A, B
+            if abs(w) > 0.3:                                       # and with the heading it has when the turn has come to rest
+                h = towards(th + math.copysign(min(abs(w) * react + w * w / 2 / W_STOP, 0.8), w))
+                a, b = np.stack([A, h[1]]), np.stack([B, h[2]])
+            p, q = np.maximum(a * v, 0.0), np.maximum(b * w, 0.0)
+            s = p * (react + abs(v) / 2 / A_STOP) + q * (react + abs(w) / 2 / W_STOP)
+            return s if s.ndim == 1 else s.max(0)
+        return d, need
 
     def _out(self, v, w, hold=False, request=None):
         if self.local.rate < 2.0:
@@ -251,6 +265,11 @@ class Autonomy:
             if all(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) > 0.7 + 0.4 * abs(self.v) for q in self.people):        # else: whatever it takes
                 v = min(max(v, u - 0.1 * self.local.rate), u + 0.1 * self.local.rate)
                 hold = hold and abs(v) < 0.05
+        if self.back is not None:                                  # it did not follow: no more pushing, the way it came
+            if self.t - self.back["t"] > 1.5 or np.linalg.norm(self.pos[:2] - self.back["p"]) > 0.30:
+                self.back = None
+            else:
+                v, w, hold, request = self.back["v"], self.back["w"], False, None
         a, b = self._feet(self._guard(v, w), w)
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b
@@ -594,7 +613,7 @@ class Autonomy:
         lim = p.get("limits") or (-9.0, 9.0, 0.0)
         v = min(max(self.cmd["v"], lim[0]), lim[1])
         gain, self.v_was = (self.v - self.v_was) * (1 if v > 0 else -1), self.v
-        slow = abs(v) > 0.2 and self.v * v < 0.25 * v * v and not self.cmd["hold"]
+        slow = abs(v) > 0.15 and self.v * v < 0.4 * v * v and not self.cmd["hold"]    # (a robot with a wedged foot still creeps, on slipping wheels)
         self.held = 0 if not slow else self.held + (gain < 0.02)    # (who still gathers speed at 0.2 m/s2 or more is only starting)
         if self.held < 5:
             return False
@@ -607,6 +626,7 @@ class Autonomy:
         self.terrain.touched.append((float(q[0]), float(q[1]), a))
         self.t_far = self.t_near = -9.0
         self.local.reset()
+        self.back = dict(t=self.t, p=self.pos[:2].copy(), v=-0.3 * s, w=0.0)
         self.escape = dict(t=self.t, d=0.5, h=wrap(self.yaw + (math.pi if s > 0 else 0.0)), why="touched something the map does not show: backing off and looking again")
         return self._escape(p)
 

@@ -1,4 +1,4 @@
-import json,sys,os,collections
+import json,sys,os,collections; sys.path[:0]=['../..','../../sim']; from sim.model import EDGE_LIMIT; EL=EDGE_LIMIT[0]        # 540 N until 22 Dec 14 h UTC
 d=sys.argv[1]; R=[json.load(open(os.path.join(d,f))) for f in sorted(os.listdir(d)) if f[-1]!='~']
 C=collections.Counter(); ex=collections.defaultdict(list)
 for r in R:
@@ -9,9 +9,9 @@ for r in R:
     elif t>0 and (h is None or h>t): w.append('half rises')
     if p[2]>0: w.append('body')
     if p[0]>6 or r['pen_rest_mm']>3: w.append('tyre')
-    for a,b,n in zip(F,(1148,515,383,80),('wheel','front','rear','side')):
+    for a,b,n in zip(F,(1440,515,383,80),('wheel','front','rear','side')):
         if a>b: w.append(n)
-    if r['edge']>540: w.append('edge')
+    if r['edge']>EL: w.append('edge')
     for x in w: C[x]+=1; ex[x].append((r['name'][5:],t,h,p[2],F,r['edge']))
     if not w: C['clean']+=1
 print(len(R),dict(C))

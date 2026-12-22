@@ -53,6 +53,9 @@ def drift(E, G, lengths=(10, 50, 100, 200)):
 def odom(folder, files):
     f = truth(folder)
     for n in files:
+        if not os.path.exists(n):
+            print(f"{n}: MISSING")
+            continue
         z = np.load(n)
         E, t = z["T"], z["t"]
         k = t > t[0] + 1.0                                         # it drops onto its wheels at first
@@ -74,6 +77,9 @@ def model(folder, files):
     """How the error grows with the way, for simworld.Odometry: rms over all pieces of a length, position level and upright, heading, tilt; and the jitter from scan to scan."""
     f = truth(folder)
     for n in files:
+        if not os.path.exists(n):
+            print(f"{n}: MISSING")
+            continue
         z = np.load(n)
         E, t = z["T"][z["t"] > z["t"][0] + 1], z["t"][z["t"] > z["t"][0] + 1]
         G = f(t)

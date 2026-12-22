@@ -318,7 +318,7 @@ def lane(coll):
     b.obj("house_ln0", coll)
     b, F, H, r = front(coll, "ln1", "ln1", (X0 + 0.002, YN - 0.002), (0, -1.0, 0), z_lane(18.58), 0.0, 712)
     F.quad(9.966, 10.51, 0.0, H - 0.66, -0.001, "pl_r_white%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
-    F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, 0.0005, 0.028, "plinth", r=0.006)
+    F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, 0.0005, 0.028, "plinth_lane", r=0.006)
     T.cable(F, [(0.35, 3.62), (5.1, 3.60), (9.6, 3.66)], r)
     lantern(b, F, 5.10, 3.30)
     b.obj("house_ln1", coll)

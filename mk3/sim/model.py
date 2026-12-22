@@ -55,6 +55,7 @@ MESH_Y = 0.1025                           # where the collision mesh puts it by 
 # (m), all five points from the finite elements.
 OVER = np.array([[-0.025, -0.012, 0.0, 0.015, 0.030], [0.0, 0.07, 0.5, 0.85, 1.0]])
 EDGE_ZONE = OVER[0, -1]
+EDGE_LIMIT = (600.0, 820.0)                 # N of one main wheel on an edge, tyre law 2 with the closed rib: in every climb (20,000 steps), and once. Until 22 Dec, 14 h UTC, it was 540
 EDGE_BAR = 0.030                          # a fixed cylinder up to this radius is an edge (the rounded nosings of worlds.stairs)
 FE_LOSS = 0.5                             # share of the energy an impact loses
 # The law's own contacts: MuJoCo's soft constraint with a small impedance d is a true spring, f = d / (1 - d) K d / dmax^2 x / A (A: inverse
@@ -653,7 +654,7 @@ class Robot:
         return out
 
     def edge_loads(self):
-        """What the left and the right main wheel press on an edge now (N, normal force), 0 when a wheel stands on none. Limits: 540 N in
+        """What the left and the right main wheel press on an edge now (N, normal force), 0 when a wheel stands on none. Limits: EDGE_LIMIT, in
         every climb, 820 N once. An edge: Tread.kind from 1 to 1.5, that is with the axle not yet behind the corner. Call it after step()."""
         out, f, d = np.zeros(2), np.zeros(6), self.d
         for i in np.flatnonzero((self.tread.kind[:d.ncon] >= 1) & (self.tread.kind[:d.ncon] < 1.5)):

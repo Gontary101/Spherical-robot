@@ -35,6 +35,8 @@ class Ride:
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
     V_EDGE = 0.85                          # m/s over an edge of 20 mm
+    NO_BRAKE = 1.0
+    V_LEAN = 0.08                          # m/s while it leans or rocks hard
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
     def __init__(self, body):
@@ -82,6 +84,9 @@ class Ride:
         jump = np.abs(np.diff(h[:4], axis=1))
         jump = (jump - (np.roll(jump, 2, 1) + np.roll(jump, -2, 1)) / 2).max(0)[1:-1]           # (more than the slope around it)
         v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump - 0.0015, 1e-4)))
+        # before an edge up the front tip is in the air, and without it the robot can hardly brake: that stretch does not count
+        rise = np.diff(h[:4], axis=1).max(0)[1:-1] > 0.008
+        dist = np.where(rise, dist - np.clip(dist - 0.2, 0.0, self.NO_BRAKE * (0.3 + 0.25 * abs(s["v"]))), dist)
         # not onto a side slope on which it could hardly stand (out of one it may always go)
         wall = (np.abs(phi[1:-2]) > self.ACROSS * tips[1:-2]) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
         # nor where a tyre already hangs over an edge beside it: it slips off sideways
@@ -114,7 +119,7 @@ class Ride:
         rest = up(abs(self.side_slope))
         E = 0.5 * self.I * self.rate ** 2 + max(up(abs(s["roll"]) - self.SOFT) - rest, 0.0)
         self.E = max(E / max(top - rest, 0.3), self.E * (1 - dt / self.T_CALM))
-        lim = max(self.V_CALM * (1 - self.E / self.E_MAX), 0.08) if self.E > self.E_FREE else 9.0
+        lim = max(self.V_CALM * (1 - self.E / self.E_MAX), self.V_LEAN) if self.E > self.E_FREE else 9.0
         self.v_feel = lim if lim < self.v_feel else min(self.v_feel + 0.8 * dt, 9.0) if self.v_feel < 2 else 9.0
         g = 1.0 if self.acc > 0 else -1.0
         if abs(self.acc) > 3.0 and self.rate * g < -0.05:
