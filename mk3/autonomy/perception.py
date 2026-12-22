@@ -127,7 +127,7 @@ class ElevationMap:
         free0, low0 = (free.copy(), low.copy()) if HAVE else (free, low)     # what was known before this scan
         dyn = np.zeros(len(P), bool)
         if tracker is not None:
-            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, h, g, n, corner)
+            dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, born, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
         self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn))
@@ -469,10 +469,11 @@ class Tracker:
     FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map
 
     def __init__(self):
+        self.suspects = []                                             # compact new things that may turn out to walk
         self.tracks, self.settled = [], []                             # settled: (x, y, until) of what has just gone to the map
         self.t = None
 
-    def update(self, t, L, o, zr, inside, c, free, low, hit, h, g, n, corner):
+    def update(self, t, L, o, zr, inside, c, free, low, hit, born, h, g, n, corner):
         """Returns the mask of LiDAR points that belong to moving objects."""
         dt = 0.1 if self.t is None else max(t - self.t, 1e-3)
         self.t = t
@@ -497,29 +498,8 @@ class Tracker:
                 d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
                 near |= d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)
         cand = body & (fresh | near)
-        ids = np.flatnonzero(cand)
-        Z = []
-        if len(ids):
-            gx, gy = [np.floor((L[ids, a] - corner[a]) / 0.10).astype(np.int64) for a in (0, 1)]
-            m = n // 2 + 2
-            occ = np.zeros((m, m), bool)
-            gx, gy = gx.clip(0, m - 1), gy.clip(0, m - 1)
-            occ[gy, gx] = True
-            lab, nl = ndi.label(occ, np.ones((3, 3)))
-            lb = lab[gy, gx]
-            for q in range(1, nl + 1):
-                p = L[ids[lb == q]]
-                rr = float(np.hypot(*(p[:, :2].mean(0) - o[:2])))
-                if len(p) < max(3, min(8, 24.0 / max(rr, 1.0) ** 2)):
-                    continue
-                e = p[:, :2].max(0) - p[:, :2].min(0)
-                if max(e) > 1.3:
-                    continue
-                mc = p[:, :2].mean(0)
-                u = (mc - o[:2]) / max(rr, 1e-6)
-                half = 0.5 * np.ptp(p[:, :2] @ [-u[1], u[0]])
-                back = 0.72 * float(np.clip(half, 0.12, 0.28))         # the visible half of a round body: its mean lies this far in front
-                Z.append(mc + u * back)
+        Z = [q[0] for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3)]
+        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born)
         T = self.tracks
         used = set()
         if Z and T:
@@ -537,6 +517,54 @@ class Tracker:
         self.settled += [(k.x[0], k.x[1], t + 1.5) for k in done]
         self.tracks = [k for k in T if k not in done and t - k.seen < (self.COAST if k.person else 0.35)]
         return near_mask(L, self.tracks) | (cand & fresh)
+
+    @staticmethod
+    def _clusters(L, ids, o, corner, n, size):
+        """Connected groups of the points ids, no larger than size: [(centre of the body, its points)]."""
+        out = []
+        if len(ids) == 0:
+            return out
+        gx, gy = [np.floor((L[ids, a] - corner[a]) / 0.10).astype(np.int64) for a in (0, 1)]
+        m = n // 2 + 2
+        occ = np.zeros((m, m), bool)
+        gx, gy = gx.clip(0, m - 1), gy.clip(0, m - 1)
+        occ[gy, gx] = True
+        lab, nl = ndi.label(occ, np.ones((3, 3)))
+        for q, (sy, sx) in enumerate(ndi.find_objects(lab), 1):
+            if max(sy.stop - sy.start, sx.stop - sx.start) > size / 0.10 + 1:
+                continue
+            k = ids[lab[gy, gx] == q]
+            p = L[k]
+            mc = p[:, :2].mean(0)
+            rr = float(np.hypot(*(mc - o[:2])))
+            if len(p) < max(3, min(8, 24.0 / max(rr, 1.0) ** 2)) or max(p[:, :2].max(0) - p[:, :2].min(0)) > size:
+                continue
+            u = (mc - o[:2]) / max(rr, 1e-6)
+            half = 0.5 * np.ptp(p[:, :2] @ [-u[1], u[0]])
+            back = 0.72 * float(np.clip(half, 0.12, 0.28))             # the visible half of a round body: its mean lies this far in front
+            out.append((mc + u * back, k))
+        return out
+
+    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born):
+        """Whoever walks straight away from the robot stays in their own shadow, which nobody has seen free. So: a compact thing
+        of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty."""
+        b, f = born.ravel(), free.ravel()
+        C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > 0) & (b[c[k]] < t - 2.0))).mean() > 0.6]
+        for s in self.suspects:
+            s.predict(t)
+            q = min(C, key=lambda a: np.linalg.norm(a[0] - s.x[:2]), default=None)
+            if q is not None and np.linalg.norm(q[0] - s.x[:2]) < 0.35:
+                s.correct(q[0], t, dt)
+                C = [a for a in C if a is not q]
+        go = []
+        for s in self.suspects:
+            j, i = [int((s.z0[a] - corner[a]) / CELL) for a in (0, 1)]
+            left = 0 <= i < n and 0 <= j < n and f[i * n + j] > s.t0 + 0.2
+            s.person = s.moving = s.hits >= 5 and left and np.linalg.norm(s.x[:2] - s.z0) > max(0.5, 0.6 * math.hypot(*s.x[2:]) * (t - s.t0)) and math.hypot(*s.x[2:]) > 0.3
+            if s.person and all(np.linalg.norm(s.x[:2] - k.x[:2]) > 0.45 for k in self.tracks):
+                go.append(s)
+        self.tracks += go
+        self.suspects = [s for s in self.suspects if s not in go and t - s.seen < 0.35 and t - s.t0 < 4.0] + [Track(z, t) for z, _ in C]
 
     def near(self, P):
         return near_mask(P, self.tracks)

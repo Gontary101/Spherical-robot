@@ -230,6 +230,8 @@ class Autonomy:
             q, self.touch = self.touch, None
             n = np.array([math.cos(q["a"]), math.sin(q["a"])])
             m = self._measure_edge(q["q"], n, n)
+            if m:
+                self._trace_edge(m)
             self.log.append(dict(t=round(self.t, 1), state="touch", why=f"a {100 * m['h']:.0f} cm edge: can be crossed" if m else "no edge to be seen there: closed"))
             if m is None:
                 self.field.blocked.append((float(q["q"][0]), float(q["q"][1]), 0.25, self.t + 60.0))
@@ -278,6 +280,11 @@ class Autonomy:
                 return False
             if fast._near(V.E, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 9.0) < 0.06:
                 break
+            # passing over the end of one, square on: the wheels are not on the axle's centre
+            if i and fast._near(V.E, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 9.0) < 0.20:
+                a = math.atan2(q[1] - P[i - 1][1], q[0] - P[i - 1][0])
+                if abs(math.cos(a - fast._near(V.Ephi, q[0], q[1], V.c[0], V.c[1], CELL, V.n, 0.0))) > 0.94:
+                    break
         else:
             return False
         j = min(i + 2, len(P) - 1)
@@ -354,6 +361,18 @@ class Autonomy:
         room = lambda b: min(0.4, *(self.view.clearance(*(p0 + b * tang + d * nrm), a0) for d in (-0.8, -0.4, 0.4, 0.8)))  # noqa: E731
         best = max((room(b) - 0.15 * abs(b), -abs(b), b) for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
         return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0])
+
+    def _trace_edge(self, m, step=0.35, far=4.0):
+        """A touched edge does not end where it was touched: follow it both ways for as long as the step goes on."""
+        for sg in (1, -1):
+            q, n = m["p"], m["n"]
+            for _ in range(int(far / step)):
+                e = self._measure_edge(q + sg * step * np.array([-n[1], n[0]]), n, n)
+                if e is None or e["n"] @ n < 0.95 or e["h"] * m["h"] < 0:
+                    break
+                q, n = q + sg * step * np.array([-n[1], n[0]]), e["n"]
+                q = q + n * float((e["p"] - q) @ n)
+                self.terrain.touched.append((float(q[0]), float(q[1]), math.atan2(n[1], n[0])))
 
     def _h(self, x, y):
         i, j = self.map.idx(x, y)

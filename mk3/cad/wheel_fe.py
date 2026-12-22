@@ -279,7 +279,8 @@ class Dent:
         self.n, self.b = n[o], b[o]
         self.n, self.b = self.n[self.b > math.radians(W.B_RING - 1.0)], self.b[self.b > math.radians(W.B_RING - 1.0)]
 
-    def press(self, y, P, span=52.0, step=7.0, dth=2.5):
+    def press(self, y, P, span=52.0, step=7.0, dth=2.5, kerb=None):
+        """P N on flat ground, or on a rounded edge (R 10 mm) that runs round the axle (kerb = 'round') or along the meridian ('along')."""
         W, m = self.W, self.m
         b0 = math.acos(y / W.RS)
         grid = np.arange(max(self.b[0], b0 - span / W.RS), min(self.b[-1], b0 + span / W.RS), step / W.RS)
@@ -308,8 +309,11 @@ class Dent:
         h = (W.RS * (1 - np.cos(Bm) * math.cos(b0) - np.sin(Bm) * math.sin(b0) * np.cos(Tm))).ravel()
         T = np.kron(np.eye(len(nod)), np.vstack([np.eye(nt + 1)[:0:-1], np.eye(nt + 1)]))        # symmetric about theta = 0: half the unknowns
         A, w = T.T @ A @ T, T.sum(0)
+        if kerb:                                                    # distance from the edge's line, on the edge's round nose
+            q = (Bm - b0).ravel() * W.RS if kerb == "round" else (W.RS * np.sin(Bm) * Tm).ravel()
+            h = h + np.where(abs(q) < 9.0, 10.0 - np.sqrt(np.maximum(100.0 - q * q, 0)), 1e3)
         h = h @ T / T.sum(0)
-        on = h < 1.5
+        on = h < max(1.5, h.min() + .1)
         for _ in range(80):                                         # active set, with the approach d as one more unknown and the force given
             k = np.flatnonzero(on)
             K = np.block([[A[np.ix_(k, k)], -T.T[k].sum(1)[:, None]], [w[k][None], np.zeros((1, 1))]])
@@ -326,7 +330,8 @@ class Dent:
         m.U = m.back([(p @ np.cos(n * th) * S_[n]) @ L for n in range(N)])
         v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0) * self.ok
         z = np.array([m.across(t) for t in np.radians([0, 6, 12, 18])]).max(0) * self.ok * (m.reg == 0)
-        return dict(d=d, v=v, z=float(z.max()), area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
+        cells = [(b, t, p[i, j]) for i, b in enumerate(be) for j, t in enumerate(th) if p[i, j] > 0]
+        return dict(d=d, v=v, z=float(z.max()), cells=cells, area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
 
 
 if __name__ == "__main__":

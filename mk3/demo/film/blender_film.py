@@ -9,10 +9,12 @@ robot, the clutter or the people's paths: every pose comes from a recording (dem
 Scene: world/out/campus.blend (collections `campus` and `studio`), else a simple stand-in from campus.geoms(). Robot: mk3/out/robot.glb.
 Output per shot in out/raw/<shot>/: f####[_r#].exr (scene-linear RGB, `dyn` coverage) + f####.json, plate.exr for locked cameras.
 """
+import hashlib
 import json
 import math
 import os
 import resource
+import subprocess
 import sys
 import time
 
@@ -28,6 +30,9 @@ import robot_materials as RM  # noqa: E402
 
 CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
+FPY = os.environ.get("FPY", "/tmp/claude-0/s/525340786753/scratchpad/film/pyenv/bin/python")
+DIET = True                                                      # small textures for what is far, nothing out of sight
+COMPACT = os.environ.get("COMPACT", "1") == "1"                    # smaller ray tracing trees
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
 # w, h, spp: moving rectangle of locked shots; plate_spp: their background; full: whole frames of moving cameras (finish.py averages neighbours)
@@ -353,7 +358,7 @@ def setup(q, threads):
     c.sample_clamp_direct, c.sample_clamp_indirect, c.blur_glossy, c.caustics_reflective, c.caustics_refractive = 0, 6, .8, False, False
     c.use_fast_gi = True; c.fast_gi_method = "REPLACE"; c.ao_bounces_render = 2
     c.use_denoising = True; c.denoiser = "OPENIMAGEDENOISE"; c.denoising_input_passes = "RGB_ALBEDO_NORMAL"; c.denoising_prefilter = "FAST"; c.denoising_quality = "BALANCED"
-    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = False; c.tile_size = 4096; c.use_auto_tile = False
+    c.pixel_filter_type = "BLACKMAN_HARRIS"; c.filter_width = 1.4; c.use_animated_seed = True; c.debug_use_spatial_splits = False; c.debug_use_compact_bvh = COMPACT; c.tile_size = 4096; c.use_auto_tile = False
     S.render.use_motion_blur = True; S.render.motion_blur_position = "CENTER"; S.render.motion_blur_shutter = .5
     for ob in S.objects:                                            # deformation blur with one step; static things need none
         if ob.type == "MESH": ob.cycles.use_motion_blur = False
@@ -476,12 +481,68 @@ def plate(F, s, S, act, q, path):
 _state = dict(scene=None)
 
 
+# ------------------------------------------------------------------------------------------------- only what the shot needs
+SHRINK = """
+import json, sys
+import numpy as np
+from PIL import Image
+Image.MAX_IMAGE_PIXELS = None
+for src, dst, n in json.load(open(sys.argv[1])):
+    im = Image.open(src); im.load(); k = n / max(im.size)
+    if im.mode == "P": im = im.convert("RGBA" if "transparency" in im.info else "RGB")
+    im.resize([max(1, round(c * k)) for c in im.size], Image.BOX if im.mode.startswith("I") else Image.LANCZOS).save(dst[:-4] + ".part.png", compress_level=1)
+    import os; os.replace(dst[:-4] + ".part.png", dst)
+"""
+
+
+def _images(nt, seen):
+    for n in nt.nodes:
+        if n.type == "TEX_IMAGE" and n.image: yield n.image
+        elif n.type == "GROUP" and n.node_tree and n.node_tree not in seen: seen.add(n.node_tree); yield from _images(n.node_tree, seen)
+
+
+def diet(F, s, S, act, tile=2.5, over=3.0):
+    """Memory and loading time: small things that this shot never sees are left out, and every texture gets the size that the picture can
+    show at its nearest distance to the camera (over: texels per pixel, for a texture that covers `tile` metres)."""
+    dyn = set(act.dynamic); C = [FS.camera(F, s, k) for k in range(0, s["n"], 6)] + [FS.camera(F, s, s["n"] - 1)]; pos = np.array([c["pos"] for c in C], float); aim = np.array([-c["R"][:, 2] for c in C])
+    half = np.array([math.atan(math.hypot(18, 18 * F["height"] / F["width"]) / c["lens"]) for c in C]) + .06; pix = np.array([36 / c["lens"] / S.render.resolution_x for c in C])
+    near = np.full(len(C), 1.0); need, gone = {}, 0                      # moving things: as if 1 m away
+    for o in list(S.objects):
+        if o.type not in ("MESH", "CURVE", "SURFACE", "FONT") or o.hide_render: continue
+        if o in dyn: d, vis = near, np.ones(len(C), bool)
+        else:
+            bb = np.array([o.matrix_world @ Vector(c) for c in o.bound_box]); lo, hi = bb.min(0), bb.max(0); d = np.linalg.norm(np.maximum(np.maximum(lo - pos, pos - hi), 0), axis=1); c, r = (lo + hi) / 2, np.linalg.norm(hi - lo) / 2
+            e = c - pos; l = np.linalg.norm(e, axis=1) + 1e-9; vis = (d < .5) | (np.arccos(np.clip((e * aim).sum(1) / l, -1, 1)) - np.arcsin(np.clip(r / l, 0, 1)) < half)
+            if r < 1.0 and not vis.any() and d.min() > 5: o.hide_render = True; gone += 1; continue
+        n = over * tile / (pix * np.maximum(d, .4)); n = float(n[vis].max()) if vis.any() else 128.0
+        for m in {q.material for q in o.material_slots if q.material and q.material.node_tree}:
+            for im in _images(m.node_tree, set()): need[im] = max(need.get(im, 0), n)
+    d = os.path.join(FS.OUT, "tex"); os.makedirs(d, exist_ok=True); jobs, new, was, now = [], [], 0, 0
+    for im in bpy.data.images:
+        if im.source != "FILE" or im.filepath.lower().endswith((".hdr", ".exr")): continue
+        if im not in need: continue
+        pk = im.packed_file; src = bpy.path.abspath(im.filepath); w = max(im.size) if not pk else 0
+        key = hashlib.sha1(pk.data if pk else f"{src} {os.path.getmtime(src)}".encode()).hexdigest()[:16]
+        if pk: src = f"{d}/{key}.src"; os.path.exists(src) or open(src, "wb").write(pk.data)
+        w = max(im.size); n = int(2 ** math.ceil(math.log2(min(max(need[im], 128), 8192)))); was += im.size[0] * im.size[1]; k = min(1, n / w) if w else 1; now += im.size[0] * im.size[1] * k * k
+        if w and n < w: f = f"{d}/{key}_{n}.png"; os.path.exists(f) or jobs.append((src, f, n)); new.append((im, f))
+        im.buffers_free()
+    if jobs:
+        j = f"{d}/jobs{os.getpid()}.json"; json.dump(jobs, open(j, "w")); subprocess.run([FPY, "-c", SHRINK, j], check=True); os.remove(j)
+    for im, f in new:
+        if im.packed_file: im.unpack(method="REMOVE")
+        cs, al = im.colorspace_settings.name, im.alpha_mode; im.filepath = f; im.colorspace_settings.name = cs; im.alpha_mode = al
+    print(f"left out {gone} things out of sight; textures {was * 4 / 2**20:.0f} -> {now * 4 / 2**20:.0f} MB", flush=True)
+
+
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"])
     choose_scene(s["scene"]); S = setup(q, threads); act = Actors(F, s, s["scene"] == "studio"); act.overlays = Overlays(F, s, act)
-    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; tag_dynamic(o)
-    key_camera(F, s, S); S.frame_set(0); return S, act
+    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers); tag_dynamic(o)      # rigid parts: only their pose moves
+    key_camera(F, s, S); S.frame_set(0)
+    if DIET: diet(F, s, S, act)
+    return S, act
 
 
 def claim(path):

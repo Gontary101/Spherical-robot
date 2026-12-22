@@ -6,14 +6,31 @@ wheels meet the stones the camera sees: each slab near the route is its own box 
 edges are rounded, furniture has legs, and loose things are free bodies.
 
     geoms()                     [dict(name, type, size, pos, yaw/pitch/roll or quat, mat, solid[, dyn, body, mass, obj])]
-    robot_xml(gs, pos=...)      MuJoCo string of robot and world, robot first in qpos: use this one
-    xml(gs), height(gs)         MuJoCo string of the world alone (sim.model.build_xml(world=..., floor=False) puts loose bodies before the
-                                robot in qpos, which Robot.state() does not expect), true ground height (for scoring only)
-    dynamic()                   [dict(name, body, obj)] of the movable bodies: record xpos / xquat of `body` and give them to
-                                the Blender object `obj` (its origin and axes are the body frame): location = xpos,
-                                rotation_quaternion = xquat (both w x y z). The door leaf is a hinged body like the others.
+    robot(gs, pos=...)          the robot in this world, ready to run: sim.model.Robot with a step() that lets no loose body sink into anything
+    robot_xml(gs, pos=...)      MuJoCo string behind it, robot first in qpos, then the loose bodies
+    dynamic(gs)                 [dict(name, body, obj)] of the loose bodies (the door leaf is a hinged one)
+    height(gs)                  true ground height h(xs, ys) (for scoring only)
+    xml(gs, part=...)           parts of the world for the functions above
 
-floor=False is right for this world: the gutter lies up to 20 mm below z = 0, where build_xml's own floor plane would fill it.
+How a run is recorded:
+
+    import campus, record, worlds, lowlevel
+    G = campus.geoms(); h = campus.height(G)
+    r = campus.robot(G, pos=(x, y, 0.4))                    # keywords of sim.model.build_xml; seed=
+    worlds.place(r, h, x, y, yaw)
+    rec = record.Recorder(r, G)                             # samples every body of dynamic() too
+    every 2 ms:  r.apply(torques); r.step(); rec.tick(...)
+    rec.save("demo/rec/name.json")                          # r.deepest: how deep (m) any loose body ever was in anything; at most 0.2 mm
+
+Pose of a loose body in the film: Blender object `obj` gets location = d.body(body).xpos and rotation_quaternion = d.body(body).xquat, both
+as they are (metres, z up; quaternion w x y z, rotation_mode "QUATERNION"); origin and axes of the object are the body frame. The recording
+keeps them as dyn[body] = [x y z qw qx qy qz, ...].
+
+Not to be used: sim.model.build_xml(world=campus.xml(gs)). It puts the loose bodies before the robot, whose code reads and writes qpos[0:7]
+and would move a chair instead; xml() raises an error for it. sim.model.Robot(robot_xml()) runs, but a cone that falls over then sinks up to
+6 mm into the street for a few steps: use robot(). Proof: python3 mk3/demo/world/check_loose.py.
+
+The world has no floor plane (robot_xml sets floor=False): the gutter lies up to 20 mm below z = 0, where a plane would fill it.
 """
 import math
 import os
@@ -291,9 +308,14 @@ def _fmt(v, p=5):
     return " ".join(f"{float(c):.{p}f}" for c in v)
 
 
-def xml(G, mu=0.8, part="all"):
-    """part: "all", "fixed" or "loose" (the movable bodies)."""
+def xml(G, mu=0.8, part=None):
+    """part: "fixed", "loose" (the movable bodies) or "all" (a world without a robot)."""
+    if part not in ("fixed", "loose", "all"):
+        raise ValueError("campus.xml(G) as `world` of build_xml puts the loose bodies before the robot in qpos, and the robot's code would drive a chair: "
+                         "use campus.robot(G, pos=...) or campus.robot_xml(G, pos=...). For a world without a robot: campus.xml(G, part='all')")
     out, bodies = [], {}
+    if part == "all" and any(g.get("dyn") for g in G):
+        out.append('<site name="imu"/>')                    # the robot has a site of this name: together they do not compile
     for g in G:
         if not g["solid"]:
             continue
@@ -326,7 +348,7 @@ def xml(G, mu=0.8, part="all"):
 
 def robot_xml(G=None, mu=0.8, **kw):
     """The whole model: sim.model.build_xml in this world. The robot stays the first body in qpos / qvel, as its state code expects (it reads
-    qpos[0:7]); with xml(G) as `world` the loose things would come before it."""
+    qpos[0:7])."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "sim"))
     import model
     G = G if G is not None else geoms()
@@ -363,6 +385,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
             self._near = True
             self.steps = self.refined = 0
+            self.deepest = 0.0                              # m, of the whole run so far
 
         def _depth(self):
             """How deep the deepest loose body is in anything at the end of the step just made."""
@@ -402,6 +425,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
                     m.opt.timestep = h
                     self.refined += k
                     deep = self._depth()
+                self.deepest = max(self.deepest, deep)
 
     return CampusRobot(s, seed)
 
@@ -423,7 +447,7 @@ def settle(t=2.5):
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
     G = geoms(True)
-    x = re.sub(r' solimp="[^"]*"', "", xml(G)).replace(f'solref="{SOFT} 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
+    x = re.sub(r' solimp="[^"]*"', "", xml(G, part="all")).replace(f'solref="{SOFT} 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
     m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)
     names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]

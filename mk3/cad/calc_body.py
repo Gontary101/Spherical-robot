@@ -7,6 +7,7 @@ import functools
 import sys
 
 import numpy as np
+import shapely
 
 import body as B
 import iface as I
@@ -91,6 +92,23 @@ def packs():
     F = 5 * .22 * G
     row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 6061: 2.5 kN)", F * 21 / 35, 2500.0, "N")
     row("5 g", "contactor tray, PA12 4.5 mm", "bending under the two M4 of the contactor", F * 21 / (40 * 4.5 ** 2 / 6), SY["pa12"], need=3.0)
+    # computer: screwed to the plate at its floor, centre of mass 30 mm above it
+    mc = unit_mass("computer")
+    F = 5 * mc * G
+    row("5 g", "housing of the computer", f"{mc:.2f} kg, 30 mm off the plate: pull on one M3 (screws 78 mm apart)", F * 30 / 78 / 2 + F / 4, 2500.0, "N")
+    row("5 g", "carrier of the computer, PA12 1.6 mm", "router between its posts: bending, 115 wide", 5 * .13 * G * 57 / 8 / (50 * 1.6 ** 2 / 6), SY["pa12"], need=3.0)
+
+
+def interconnect(avg):
+    """Ladder strips between the groups of cells: three rungs of 8 mm copper 0.3 (the nickel carries a tenth, not counted). Copper at 60 C."""
+    A, rho, c = B.W_RUNG * B.T_CU, 2.0e-8, 385.0 * 8960.0
+    for case, I, what in (("one pack alone, 60 A", 60.0, "BMS limit"), ("climbing peak", 31.0, "half of the robot's peak"), ("stairs, average", avg / 44.0 / 2, "for minutes")):
+        j = I / 3 / A
+        q = (j * 1e6) ** 2 * rho * A * 1e-6                        # W per metre of rung
+        if "average" in case:                                       # both sides of the rung: 1 mm of silicone or plastic to the floor and the cells, then as warm as the cells
+            row(case, "cell interconnect, copper 8 x 0.3", f"rise over the cells at {I:.1f} A, {j:.1f} A/mm2 ({what})", q / (.2 * B.W_RUNG / 1.0), 10.0, "K", need=2.0)
+        else:
+            row(case, "cell interconnect, copper 8 x 0.3", f"rise in 10 s without any cooling at {j:.1f} A/mm2 ({what})", (j * 1e6) ** 2 * rho / c * 10, 20.0, "K", need=2.0)
 
 
 def mast():
@@ -120,12 +138,14 @@ def mast():
     return S.MAST_TRAVEL / v, f
 
 
+PAYLOAD = 2.0                                                      # kg in each drawer
+
+
 def drawers():
     lat = 300.0
-    mf = unit_mass("computer drawer")
-    row("5 g", "latch E3", f"computer drawer {mf:.2f} kg", 5 * mf * G, lat, "N", need=2.0)
-    mr = unit_mass("user drawer") + 1.5
-    row("5 g", "latch E3", "user drawer with 1.5 kg", 5 * mr * G, lat, "N", need=2.0)
+    mr = unit_mass("rear drawer") + PAYLOAD
+    row("5 g", "latch E3", f"drawer with {PAYLOAD:.0f} kg of cargo", 5 * mr * G, lat, "N", need=2.0)
+    row("5 g down", "floor of the drawer on its tape", "pressure of the cargo on the pan (UHMW 0.5 mm)", 5 * mr * G / (100 * 60), 5.0, need=3.0)
     row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange)", 5 * mr * G / 2, 500.0, "N", need=2.0)
     sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * B.TS ** 2)
     row("5 g", "flange of the drawer", "bending, 30 wide per screw", sig, SY["al5052"])
@@ -207,21 +227,79 @@ def power():
     return hold + idle
 
 
+def plate_heat(src, covered, Ta, step=6.0):
+    """Left plate as a sheet that conducts in its plane: temperatures at the sources. Both sides give heat to the air next to them (h 8 W/m2K: convection and radiation of
+    black anodise), outside only where nothing stands on it; the air in the bowl loses it through the wheel (0.53 m2), the air inside the body through pan, belt and faces."""
+    import scipy.sparse as sp
+    from scipy.sparse.linalg import spsolve
+    pl = built()[0]["plate_L"].shape
+    V, F = pl.tessellate(.3)
+    V = np.array([v.toTuple() for v in V])
+    T = V[np.array(F)]
+    T = T[(abs(T[:, :, 1] - I.PL_OUT) < .01).all(1)][:, :, (0, 2)]
+    g = shapely.unary_union([shapely.Polygon(t) for t in T]).buffer(.01)
+    xs, zs = np.arange(-279, 280, step), np.arange(-180, 280, step)
+    X, Z = np.meshgrid(xs, zs, indexing="ij")
+    on = shapely.contains_xy(g, X, Z)
+    idx = np.full(X.shape, -1)
+    idx[on] = np.arange(on.sum())
+    n = on.sum()
+    free = ~shapely.contains_xy(covered, X, Z)
+    kt, h, a = 160.0 * .005, 8.0, (step / 1000) ** 2
+    bowl, room = n, n + 1
+    r, c, v, b = [], [], [], np.zeros(n + 2)
+
+    def tie(i, j, G_):
+        r.extend((i, j, i, j)); c.extend((i, j, j, i)); v.extend((G_, G_, -G_, -G_))
+    for d in ((1, 0), (0, 1)):
+        p, q = idx[:X.shape[0] - d[0], :X.shape[1] - d[1]], idx[d[0]:, d[1]:]
+        for i, j in zip(p.ravel(), q.ravel()):
+            if i >= 0 and j >= 0:
+                tie(i, j, kt)
+    for i, f in zip(idx[on], free[on]):
+        tie(i, room, h * a)
+        if f:
+            tie(i, bowl, h * a)
+    for i, UA in ((bowl, .53 / (1 / 6 + 1 / 8)), (room, .5 * .30 / (1 / 6 + 1 / 8))):      # the other plate takes half of the space inside
+        r.append(i); c.append(i); v.append(UA); b[i] += UA * Ta
+    for (x0, x1, z0, z1), Q, air in src:
+        m = on & (X > x0) & (X < x1) & (Z > z0) & (Z < z1)
+        b[idx[m]] += Q / m.sum()
+        b[bowl] += air
+    t = spsolve(sp.csr_matrix((v, (r, c)), shape=(n + 2, n + 2)), b)
+    return [t[idx[on & (X > x0) & (X < x1) & (Z > z0) & (Z < z1)]].max() for (x0, x1, z0, z1), _, _ in src], t[bowl], t[room]
+
+
 def heat(avg):
-    """Sealed boxes in still air at 40 C: h 8 W/m2K (convection + radiation of a dark surface)."""
-    h = 8.0
-    A_pan = .30 * .12 + 2 * .28 * .085                             # pan and outer sides of the plates around the drawer
-    q = 21.0 + 3.0 + 1.0
-    A_tape = .144 * .10
-    dT = q * (.0005 / .40 / A_tape) + q / (h * (A_pan + .5 * .20))  # tape, then pan + half of the plates as fins
-    dJ = dT + 15 * 1.5 / 1.0 * .35 + 15 * .001 / (6 * .0016)       # spread in the floor, gap pad under the module
-    row("40 C, still air", "Jetson NX, lid closed", f"temperature of the module plate, floor {40 + dT:.0f} C", 40 + dJ, 80.0, "C", need=1.1)
-    qr = 7.2 + 1.5 + 2.0 + 2.0                                     # converters, regulator, contactor (holding), clamp
-    A_pl = .16
-    row("40 C, still air", "dial", "plate behind the converters and the contactor, one side to the bowl", 40 + qr / (h * .5 * 2 * A_pl), 70.0, "C", need=1.1)
+    """Still air at 40 C, robot standing."""
+    sho = B.tile2(*B.SHO_R, *B.SHO)
+    pk = shapely.Polygon(B.arc(232, -139, -41) + B.arc(160, -41, -139))
+    top, bot = B.tile2(B.R0_, B.RC1, *B.TOP), B.tile2(B.R0_, B.R_BOT, *B.BOT)
+    cover = shapely.unary_union([pk, sho, top, bot, shapely.Point(0, 0).buffer(60)])
+    z = B.Z_J
+    for name, qm, need in (("15 W, as the software runs", 15.0, 1.15), ("25 W for hours", 25.0, 1.0)):
+        # board, carrier and router give theirs to the air in the housing: through its walls and cover into the bowl; the contactor holds with 2 W
+        (tn, _), tb, tr = plate_heat([((-22.5, 22.5, z + 4, z + 44), qm, 6.0 + 3.5 + 1.0), ((-40, 26, -112, -75), 0.5, 1.5)], cover, 40.0)
+        tm = tn + qm * (.04e-3 / .8 / 1.8e-3 + .008 / 160 / 1.8e-3 + .001 / 3.0 / 1.6e-3)      # paste, block, gap pad
+        row("40 C, still air", "Jetson NX, module plate", f"{name}: plate {tn:.0f} C, bowl {tb:.0f} C, body {tr:.0f} C", tm, 85.0, "C", need=need)
+        A = 2 * math.radians(93) * .134 * .06 + .025               # walls and cover of the housing
+        row("40 C, still air", "air in the computer's housing", f"{name}: router 75 C, boards 85 C", tb + 10.5 / (5.0 * (A + .5 * .025)), 75.0, "C", need=1.0)
+    (tn, tc), tb, tr = plate_heat([((-22, 60, 77, 109), 9.0, 1.0), ((-33, 33, -115, -66), 1.5, 0.5)], cover, 40.0)
+    row("40 C, still air", "converters on the right plate", f"plate under them, 10 W of losses, bowl {tb:.0f} C", tn, 70.0, "C", need=1.1)
     i = avg / 46.0
     qc = 39 * .022 * (i / 3) ** 2 + 3.0
     row("40 C, stairs, one pack", "cells", f"end temperature after climbing until empty at {i:.0f} A, 40 % of the heat leaves", 40 + .6 * qc * 14.0 / i * 3600 / (2.73 * 1000), 80.0, "C", need=1.2)
+
+
+def loads_on_top():
+    """How much the rear bay may carry before the centre of mass rises to 15 mm below the axle (it must be lower than that to stand up by itself)."""
+    from assemble import build, masses
+    P, _, _ = build(["wheel", "arm", "body"], verbose=False)
+    _, b, t = masses(P)
+    M, zc = t["mass"], t["com_mm"][2]
+    zl = 60.0                                                      # middle of the load: the bay from -80 to the lid at about 200, filled evenly
+    m = M * (-15.0 - zc) / (zl + 15.0)
+    print(f"robot {M:.1f} kg, centre of mass {-zc:.1f} mm below the axle; rear bay: up to {m:.1f} kg keep it 15 mm below (load centred {zl:.0f} mm above the axle); 2 kg in each drawer lower it to {-(M * zc + 4 * -145) / (M + 4):.1f} mm")
 
 
 # ------------------------------------------------------------------------------------------------ finite elements
@@ -281,7 +359,9 @@ def main():
     up, f = mast()
     drawers()
     avg = power()
+    interconnect(avg)
     heat(avg)
+    loads_on_top()
     print(f"\n{'case':24s}{'part':42s}{'quantity':104s}{'value':>9s}{'allowed':>9s} unit    SF")
     bad = 0
     for c, p, q, v, a, u, sf, need in ROWS:

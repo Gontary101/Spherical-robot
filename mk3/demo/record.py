@@ -12,6 +12,7 @@ import math
 
 import numpy as np
 
+DEEPEST = 0.5e-3                   # m, the film's limit for loose objects in anything
 BODIES = ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipFi", "tipRi")
 
 
@@ -44,6 +45,8 @@ class Recorder:
                 i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, g["body"])
                 if i >= 0:
                     self.dyn[g["body"]] = i
+        if self.dyn and not hasattr(robot, "deepest"):
+            raise ValueError("loose objects can sink into the ground with this robot's step(): build it with campus.robot()")
         self.out["dyn"] = {b: [] for b in self.dyn}
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
 
@@ -99,6 +102,10 @@ class Recorder:
             o[key].append([k, val])
 
     def save(self, path):
+        if self.dyn:
+            if self.r.deepest > DEEPEST:
+                raise ValueError(f"a loose object was {1e3 * self.r.deepest:.2f} mm deep in something: this run must not be filmed")
+            self.out["info"]["deepest_mm"] = round(1e3 * self.r.deepest, 3)
         out = dict(self.out, geoms=self.geoms, dyn={})
         for b, L in self.out["dyn"].items():
             a = np.reshape(L, (-1, 7)) if L else np.zeros((0, 7))

@@ -241,7 +241,7 @@ def hemisphere():
     D = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS))
     notch = math.sqrt(W.E_SH * .05 / SY["pa12"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
     dent = []
-    for y in (107.5, 130.0, 142.0, 170.0, 185.0, 195.0, 205.0, 217.0, 240.0, 263.0):
+    for y in (107.5, 118.0, 130.0, 142.0, 170.0, 185.0, 195.0, 205.0, 217.0, 240.0, 263.0):
         q = D.press(y, F_FALL)
         e, case = q["v"][D.m.reg == 0].max(), f"1500 N |y| {y:.0f}"
         note("printed shell, elastic peak at a fillet, first yield", e, SY["pa12"], case, need=1.0)
@@ -250,22 +250,27 @@ def hemisphere():
         P = np.interp(y, [k for k, off in drop if off == 0], [v[0] for (k, off), v in drop.items() if off == 0])
         q = D.press(y, P)
         e = q["v"][D.m.reg == 0].max()
-        note("printed shell, tension across the layers", q["z"], LAYER, f"0.3 m |y| {y:.0f}", need=1.0, part="drop 0.3 m")
-        dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa12']:.0f} %")
+        dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa12']:.0f} % in the layers, {q['z']:.0f} MPa across, {30 * min(1, LAYER / q['z']) ** 2:.0f} cm")
     for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
         row(case, part, what, val, allow, unit, need, inv)
     # daily load: 170 N standing, 350 N peaks, every turn; the shell always taken at its worst latitude. Stress-life lines of Avanzini, Battini, Pandini,
     # Int. J. Fatigue 162 (2022) 106912, for sharp notches in MJF PA12, R 0.05: 43 N^-0.060 (mean). Assumed to hold for printed filament too.
+    # Rolling is on the crown; 5 % of the way on the shoulder (camber, side of a kerb). 1.15 on stress is a factor of 10 in life.
     tot = 2 * math.pi * R / 1e6
-    e = max(D.press(y, 350.0)["v"][D.m.reg == 0].max() for y in (107.5, 130.0, 205.0, 217.0, 263.0))
     o = [H.load(y, tuple(350.0 * c for c in normal(y)), 0.0, crown=y < W.Y_STEP) for y in (90.0, 107.5, 155.0)]
     st = max(q[n]["sigma"].max() for q in o for n in ("disc", "star"))
+    H.load(90.0, (-350.0, 0.0), 0.0, crown=True)
+    e = [max(H.m.stress(t)[H.m.reg == 0].max() for t in (0, .1, .2)), max(D.press(y, 350.0)["v"][D.m.reg == 0].max() for y in (107.5, 118.0, 130.0, 142.0))]
     for km in (5000, 20000):
-        N = km / tot
-        row(f"{km} km", "printed shell", f"fatigue at the worst fillet, 350 N, {N:.1e} turns", e, 43.0 * N ** -.06)
+        for part, v in (("crown, 100 %", e[0]), ("shoulder, 5 %", e[1])):
+            N = km / tot * (1.0 if part[0] == "c" else .05)
+            row(f"{km} km", "printed shell", f"fatigue, 350 N on the {part} of the way, {N:.1e} turns", v, 43.0 * N ** -.06, need=1.15)
         row(f"{km} km", "disc and star", "fatigue of the straps, reversed, 350 N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
+    for k, q in (("round the axle", dict(kerb="round", span=40.0, step=4.0)), ("along the meridian", dict(kerb="along", span=40.0, step=6.0, dth=1.0))):
+        e = max(D.press(y, 350.0, **q)["v"][D.m.reg == 0].max() for y in (118.0, 130.0, 142.0))
+        row("kerb edge, 350 N", "printed shell", f"shoulder on an edge of R 10 mm {k}, elastic peak", e, notch * SY["pa12"])
     row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_SH, "%")
-    print("printed shell in a drop of 0.3 m, elastic + plastic strain at the worst fillet (Neuber): " + ", ".join(dent))
+    print("printed shell, drop 0.3 m: strain at the worst fillet (Neuber; breaks at about 30 %), tension across the layers, height at which that reaches %.0f MPa:\n  " % LAYER + "\n  ".join(dent))
     return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}
 
 
@@ -358,15 +363,16 @@ def fea_cases():
         bore = lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & ((yy < W.Y_B1 + 24) | ((yy > W.Y_B2) & (yy < W.Y_B2 + 12)))
         out.append(dict(name=f"hub {name}", shape=A["hub_L"], mat="al7075", fixed=bore, loads=[(pilot(Q[0]), tuple(Q[0])), (spig(Q[1]), tuple(Q[1]))], h=4.5, sf=need,
                         skip=lambda x, yy, z: bore(x, yy, z) | (yy > W.Y_HUB - 3.0)))
-    # one printed segment alone, held at its seams, at the edge ring and at the disc's flange
-    c = normal(133.0)
+    # one printed segment in 3D under the ground pressure that wheel_fe.Dent finds, held at its seams, at the edge ring and at the disc's flange
+    c = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS)).press(133.0, F_FALL)["cells"]
     a0 = math.radians(W.PHASE)
     u = lambda x, z: x * math.cos(a0) - z * math.sin(a0)
     w = lambda x, z: x * math.sin(a0) + z * math.cos(a0)
-    out.append(dict(name="shell segment 1500 N on the skin", shape=A["shell0_L"], mat="pa12", h=7.0,
-                    fixed=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 1.0) | (y < W.Y_S0 + .1) | ((abs(y - W.Y_FL) < .1) & (r(x, z) < W.RI)),
-                    loads=[(lambda x, y, z: (abs(np.sqrt(x * x + y * y + z * z) - W.RS) < .3) & (abs(y - 133.0) < 25) & (abs(w(x, z)) < 50), (F_FALL * c[0] * math.cos(a0), F_FALL * c[1], -F_FALL * c[0] * math.sin(a0)))],
-                    skip=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 6.0) | (y < W.Y_S0 + 2) | ((y > W.Y_FL - 1) & (r(x, z) < W.RI + 1))))
+    cell = lambda b, t: lambda x, y, z: (abs(np.sqrt(x * x + y * y + z * z) - W.RS) < .3) & (abs(np.arccos(np.clip(y / W.RS, -1, 1)) - b) * W.RS < 5.0) & (abs(np.arctan2(-z, x) - a0 - t) * W.RS < 8.0)
+    ld = [(cell(b, t), (W.dirv(math.degrees(b), W.PHASE + math.degrees(t)) * -f).toTuple()) for b, t, f in c]
+    out.append(dict(name="shell segment 1500 N |y| 133", shape=A["shell0_L"], mat="pa12", h=7.0,
+                    fixed=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 1.0) | (y < W.Y_S0 + .1) | ((abs(y - W.Y_FL) < .1) & (r(x, z) < W.RI)), loads=ld,
+                    skip=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 6.0) | (y < W.Y_S0 + 2) | ((y > W.Y_FL - 1) & (r(x, z) < W.RI + 1)), sf=1.5 / math.sqrt(W.E_SH * .05 / SY["pa12"])))
     return out
 
 

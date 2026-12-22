@@ -421,8 +421,9 @@ A_DC = (59.5, 91.1, 121.6)              # converters and fuses: equal gaps in th
 TOP_ITEMS = [("dcdc24", "dcdc24", A_DC[0], 77.0, 0.0, 25.4, 25.4, YO + 1, .009, 0), ("dcdc12", "dcdc12", A_DC[1], 77.0, 0.0, 31.8, 43.2, YO + 1, .015, 0)]
 TOP_SCREWS = ((100.0, 72.2), (100.0, 110.1), (77.0, 47.2), (77.0, 132.8))
 A_WING = (57.0, 123.0)
-CAR_ITEMS = [("reg5", "reg5", A_WING[0], 81.0, 0.0, 17.8, 17.8, Y_CAR + 3.6, .003, 0), ("can_if0", "can_if", A_WING[0], 104.0, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("servo_if", "servo_if", A_WING[0], 158.5, 0.0, 33.0, 42.0, Y_CAR + 3.6, .012, 0),
-             ("amp", "amp", A_WING[1], 79.0, 0.0, 19.4, 17.8, Y_CAR + 3.6, .003, 1), ("can_if1", "can_if", A_WING[1], 104.0, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("coil_drv", "led_drv", A_WING[1], 160.0, 0.0, 25.4, 17.8, Y_CAR + 3.6, .003, 0)]
+R_CAN = 104.0                           # the adapters: terminals toward the hub, USB toward the gap in front of the outer boards
+CAR_ITEMS = [("can_if0", "can_if", A_WING[0], R_CAN, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("can_if1", "can_if", A_WING[1], R_CAN, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0),
+             ("reg5", "reg5", 53.2, 170.5, 0.0, 17.8, 17.8, Y_CAR + 3.6, .003, 0), ("amp", "amp", 61.4, 170.5, 0.0, 17.8, 19.4, Y_CAR + 3.6, .003, 0), ("coil_drv", "led_drv", 122.7, 170.5, 0.0, 17.8, 25.4, Y_CAR + 3.6, .003, 1)]
 WP = dict(minus=-WT, plus=WT)           # the two terminal blocks of a tray: middle across; in the rear tray plus is the lower one, too
 
 
@@ -605,7 +606,7 @@ def dial(k):
 
 # ---- computer: one sealed housing on top of the left bowl. Module down on the plate through a block of aluminium, above the board a carrier with the router and the adapters
 J_HOLES = ((46.3, 3.8), (-46.3, 3.8), (46.3, 62.4), (-46.3, 62.4))
-CAR_POSTS = ((57.5, 91.0), (-57.5, 91.0), (57.5, 148.0), (-57.5, 148.0))
+CAR_POSTS = ((57.5, 91.0), (-57.5, 91.0), (57.5, 140.0), (-57.5, 140.0))
 LID_POSTS = ((75.8, 48.6), (75.8, 131.4), (124.0, 46.6), (124.0, 133.4), (192.0, 47.4), (192.0, 90.0), (192.0, 132.6))      # r, deg
 C_SCREWS = ((62.5, 78.5), (-62.5, 78.5), (120.7, 126.9), (-120.7, 126.9))                                          # the outer two into the spokes
 Y_J = YO + 18.0                        # underside of the board
@@ -642,6 +643,7 @@ def carrier():
     q = lambda x0, x1, z0, z1: P([(x0, z0), (x1, z0), (x1, z1), (x0, z1)])
     cut = [q(-51, 51, 160.5, 300), *[q(m * 24 - 13, m * 24 + 13, z, z + 22) for m in (1, -1) for z in (90.0, 118.0)]]
     cut += [shapely.Point(pxz(r, a)).buffer(5.2) for r, a in LID_POSTS]
+    cut += [P([rt(a, r, t) for r, t in ((88, -10), (R_CAN - 2.5, -10), (R_CAN - 2.5, 10), (88, 10))]) for a in A_WING]          # the CAN pairs come up here
     for n, kind, a, r, t, wr, wt, *_ in CAR_ITEMS:
         if kind in ("can_if", "servo_if"):
             cut.append(P([rt(a, r + u, v) for u, v in ((5, -wt / 2 + 5), (wr - 5, -wt / 2 + 5), (wr - 5, wt / 2 - 5), (5, wt / 2 - 5))]))
@@ -696,13 +698,23 @@ def computer(k):
     # plugs and leads inside: they lie one above the other in front of the ports
     P = {"usb_a": box(3, 16.7, 76.2, 82.6, ZP, ZP + 20), "usb_b": box(-13.6, -.7, 76.2, 82.6, ZP, ZP + 20), "rj45": box(22, 34.4, 70, 82.4, ZP, ZP + 21), "usbc": box(38.5, 47.5, 78.5, 83, ZP, ZP + 12), "dc": box(-49.5, -40, 73, 82.5, ZP, ZP + 13)}
     yr = Y_CAR + 13.0
-    P["lan1"], P["lan2"] = box(22, 34.4, yr - 6, yr + 6, 158, 179), box(3, 15.4, yr - 6, yr + 6, 158, 179)
-    k.add("plugs", compound([*P.values()]), render="nylon", mass=0.03, kind="cots")
+    P["lan2"], P["lan1"] = box(22, 34.4, yr - 6, yr + 6, 158, 179), box(3, 15.4, yr - 6, yr + 6, 158, 179)
+    for i, x in enumerate((9.85, -7.15)):                           # USB for the two adapters, in the lower ports
+        P[f"can{i}"] = box(x - 6.5, x + 6.5, 68.2, 74.6, ZP, ZP + 16)
+        a = A_WING[i]
+        P[f"canp{i}"] = blk(a, R_CAN + 50.9, 0, 7.5, 9.0, Y_CAR + 6.0, Y_CAR + 14.0)
+    k.add("plugs", compound([*P.values()]), render="nylon", mass=0.035, kind="cots")
     k.link("plugs", "j401", "plugged")
     k.link("plugs", "router", "plugged")
+    for i in (0, 1):
+        k.link("plugs", f"can_if{i}", "plugged")
+        k.link("plugs", f"can_if{i}_p0", "plugged")
+        k.link(f"can_lead{i}", f"can_if{i}_p1", "in its terminal")
+        k.link(f"can_lead{i}", f"loom_{'FR'[i]}_L", "leaves it")
     for n, (pts, R, od) in lead_in().items():
-        k.add(n, cable(pts, R, od), key="data_lead", render="nylon", mass=0.012, kind="consumable")
-        k.link(n, "plugs", "moulded")
+        k.add(n, cable(pts, R, od), key="data_lead", render="nylon", mass=0.012 if od > 3.5 else 0.006, kind="consumable")
+        if not n.startswith("can_"):
+            k.link(n, "plugs", "moulded")
     g, o = pxz(R_ANT, TOP[1]), pxz(1, TOP[1] + 90)
     x, z = HOLE_ANT
     k.add("ant_lead", cable([(-34.0, Y_ANT, 79.5), (-48.0, Y_ANT, 79.5), (-66.0, Y_ANT, z0_(g, o, -66.0)), (g[0] + 22 * o[0], Y_ANT - 2, g[1] + 22 * o[1]), (-x, 76.0, z), (-x, 50.0, z)], [8.0, 8.0, 12.0, 10.0], 5.0),
@@ -729,10 +741,18 @@ def lead_in():
     yr = Y_CAR + 13.0
     d = {"cam_F": ([(x0, Y_K, z0), (69.5, Y_K, on(69.5)), (69.5, Y_K, ZP + 15.5), (16.8, Y_K, ZP + 15.5)], [14.0, 12.0], 4.5),
          "usbc_lead": ([(x0, Y_K + 1.3, z0), (64.0, Y_K + 1.3, on(64.0)), (64.0, Y_K + 1.3, ZP + 7), (47.6, Y_K + 1.3, ZP + 7)], [12.0, 9.0], 3.2),
-         "eth_lead": ([(x0, Y_K - 3, z0), (75.0, 73.5, on(75.0)), (75.0, 73.5, 172.0), (62.0, 95.0, 187.0), (9.2, yr, 188.0), (9.2, yr, 179.1)], [12.0, 10.0, 12.0, 6.5], 3.2),
-         "patch": ([(28.2, 76.2, ZP + 21.1), (28.2, 76.2, 187.0), (28.2, yr, 187.0), (28.2, yr, 179.1)], [7.5, 7.5], 3.2),
+         "eth_lead": ([(x0, Y_K - 3, z0), (75.0, 73.5, on(75.0)), (75.0, 73.5, 170.0), (47.0, 73.5, 187.5), (40.0, yr, 188.0), (28.2, yr, 188.0), (28.2, yr, 179.1)], [12.0, 10.0, 10.0, 5.0, 6.5], 3.2),
+         "patch": ([(28.2, 76.2, ZP + 21.1), (28.2, 76.2, 187.0), (9.2, yr, 187.0), (9.2, yr, 179.1)], [7.5, 7.5], 3.2),
          "cam_R": ([(-x0, 82.0, z0), (-74.5, 80.0, on(74.5)), (-74.5, Y_K, ZP + 15.5), (-13.7, Y_K, ZP + 15.5)], [14.0, 12.0], 4.5),
          "dc_lead": ([(-x0, 82.0, z0), (-68.0, 82.0, on(68.0)), (-68.0, 77.7, ZP + 7), (-49.6, 77.7, ZP + 7)], [14.0, 10.0], 5.0)}
+    yc = Y_CAR + 10.0
+    q = lambda r, a, y: (pxz(r, a)[0], y, pxz(r, a)[1])
+    for i, (x, sg) in enumerate(((9.85, 1), (-7.15, -1))):
+        a = lambda b: 90 - sg * (90 - b)
+        g = lambda r, t, y, sg=sg, A=a(A_WING[0]): (rt(A, r, sg * t)[0], y, rt(A, r, sg * t)[1])
+        d[f"usb_can{i}"] = ([(x, 71.4, ZP + 16.1), (x, 71.4, 183.0), (sg * 42.0, 71.4, 183.0), (sg * 45.0, yc, 177.0), g(R_CAN + 54.6, 20.0, yc), g(R_CAN + 54.6, 4.6, yc)], [7.0, 8.0, 9.0, 12.0], 3.2)
+        y = Y_K if i == 0 else 82.0
+        d[f"can_lead{i}"] = ([q(R_LOOM - 4, a(51.5), y), g(95.0, -5.0, 86.0), g(95.0, -5.0, Y_CAR + 10.5), g(R_CAN + .5, -5.0, Y_CAR + 10.5)], [6.0, 6.0], 3.0)
     return d
 
 
@@ -1494,6 +1514,9 @@ def cables(k):
     k.both("cam_lead", cable([(xf, -12, zf), (196, -12, zf + 1), (c.x, 0, c.z), (e.x, 0, e.z)], [14.0, 10.0], 4.5), key="data_lead", render="nylon", mass=0.012, kind="consumable")
     k.link2("cam_lead_{s}", "harness_{s}", "branch")
     k.link2("cam_lead_{s}", "cam_plug_{s}", "moulded")
+    k.add("imu_lead", cable([(18.1, 0, ZD[1] + 4.5), (38, 0, ZD[1] + 4.5), (52, 40, ZD[1] + 4.5), (56, 43, -62), (104, 43, -62), (118, 41, zf + 2)], [10.0, 10.0, 8.0, 8.0], 3.0), key="data_lead", render="nylon", mass=0.006, kind="consumable")
+    k.link("imu_lead", "imu", "plugged")
+    k.link("imu_lead", "harness_F", "branch")
     k.add("harness_bay", cable([(xf, 2, zf + 5), (102, 2, zf + 5), (102, 2, 112)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")
     k.link("harness_bay", "harness_F", "branch")
     # LiDAR: loop between the moving plug and a clip on the wall of the mast box; it opens by 60 mm when the mast goes up
@@ -1505,6 +1528,10 @@ def cables(k):
     k.link("cable_clip", "mast_box", "structural acrylic")
     k.add("eth_switch", box(68.2, 78.2, -22.5, 22.5, -20, 25), render="pcb", mass=0.015, kind="cots")
     k.link("eth_switch", "bay_F", "in clips on the wall")
+    k.add("servo_if", box(67.8, 69.4, -21, 21, 29, 62), render="pcb", mass=0.005, kind="cots")                      # on the wall above it, a hand's breadth from the servo
+    k.add("servo_if_parts", compound([box(69.4, 80.4, -18, -9, 31, 44), box(69.4, 76.4, 6, 20, 52, 59), cyl(4.5, (69.4, 12, 38), (73.4, 12, 38))]), render="nylon", mass=0.007, kind="cots", part_of="servo_if", pn="on the adapter", price=0.001, verified=True)
+    k.link("servo_if", "bay_F", "in clips on the wall")
+    k.link("servo_if_parts", "servo_if", "soldered")
 
 
 GROUPS = [frame, packs, dial, seams, drawers, mast, bays, belts, cables]
