@@ -22,8 +22,9 @@ FN, FL, T = LC5["F_normal"], LC5["F_lateral"], LC5["T"] * 1e3
 L, RT, YA = S.ARM_L, S.TIP_R, (A.Y0 + A.Y1) / 2                     # arm, tip wheel radius, tube axis |y|
 FN = min(FN, T / L)                                                 # the actuator can not push harder than this
 MU_TYRE = 0.9                                                       # polyurethane 86A on dry floor, upper end
-CARGO = 4.0
-W1 = (I.M_ROBOT + CARGO) * G                                        # LC7: climbing, the loaded robot stands on one tip
+LC7 = I.LOADS["LC7 whole weight on one wheel of one tip"]
+W1, W1L, W1B = LC7["F"], LC7["F_lateral"], 515.0                   # LC7b: see weight()
+ACCEPTED = {("LC7", "one-way clutches", "one alone"): "both wheels' clutches sit on one shaft and hold together (2.47); alone, one still holds up to mu 1.1"}      # exceptions the project has decided on
 ROWS = []
 
 
@@ -138,9 +139,9 @@ def tip():
     row("LC5", "one-way clutches", f"both, against the friction torque of a mu {MU_TYRE} floor", 2 * c["torque"], Tw, "N m", 2.0, inverse=True)
     row("LC5", "one-way clutches", "one alone", c["torque"], Tw, "N m", 1.3, inverse=True)
     row("LC5", "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, FL) / (math.pi * 35 * 32), BOND)
-    row("LC5", "skate boss on the shaft", "bond 15 x 12", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * 11), BOND)
-    p8 = preload(8, "8.8")
-    row("LC5", "skate wheel on its boss", "slip torque of the M8 clamp on one ring face r 7.5 ... 11, no bond", MU * p8 * 9.35e-3, Tw, "N m", inverse=True)
+    row("LC5", "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * A.BOND_L), BOND)
+    p8 = preload(8, "10.9")
+    row("tightening", "M8 in the tip shaft", f"thread shear, {A.BOND_L:g} mm in C45", p8 / (math.pi * 8 * 0.75 * A.BOND_L), 0.577 * SY["c45"])
     row("tightening", "skate wheel core", "M8 clamp on the web between the bearing seats", p8 / (math.pi * (11 ** 2 - 5.5 ** 2)), 170.0)
     row("LC5", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole force", 2 * 22.68 * G, FN, "N", 1.0, inverse=True)
     p5 = preload(5, "8.8")
@@ -148,38 +149,46 @@ def tip():
 
 
 def weight():
-    """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and
-    LC5's lateral force at the ground. LC5 alone is what the motor can push; along the arm the weight is not limited by it. Static, not an upper
-    bound: simulated kerbs of 100 and 150 mm with 4 kg of cargo peak at 514 N on one tip, along the arm, for a moment (20 deg to the kerb, 15 Hz
-    low-pass; 357 N straight on), but never with more than 73 N sideways instead of the 120 N taken here."""
+    """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and the
+    side force of iface.py. LC5 alone is what the motor can push; along the arm the weight is not limited by it.
+    LC7b: the largest force in simulated climbs, for a moment, at least 1.2: 514 N along the arm (15 Hz low-pass; 100 mm kerb at 20 deg, 4 kg of
+    cargo), all of it on the outer wheel; the inner one had 388 N at most, which LC7 covers. 19 kerbs of 80 ... 150 mm, up and down, 0 ... 30 deg
+    to either side, gave these numbers and at most 79 N sideways, never together with the largest weight (38 N there). Front tip only: the rear one
+    had 231 N at most; the controller of these runs does not climb backwards, so there is no number for that."""
     s, c, o, b = tube_section(), A.COTS["csk"], A.COTS["6202"], A.COTS["61902"]
-    a0 = math.acos(min(1.0, T / L / W1))
     yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
-    tube = trun = (0.0,)
-    for a in np.linspace(a0, math.pi / 2, 40):
-        f = np.array([-math.sin(a), 0, math.cos(a)])                # x along the arm, y the axle, z across the arm
-        for yw in (A.TW, A.TW2):
-            for sl in (1, -1):
-                F, p = W1 * f + (0, sl * FL, 0), np.array([L, yw, 0]) - RT * f
-                Mx, My, Mz = np.cross(p - (x, YA, 0), F)
-                sig = abs(My) * s["h"] / 2 / s["In"] + abs(Mz) * s["b"] / 2 / s["Il"] + abs(F[0]) / s["A"]
-                tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
-                M = np.cross(p - (0, yb, 0), F)
-                trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
-    row("LC7", "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"])
-    row("LC7", "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N")
-    row("LC7", "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(W1, FL), MU * 10 * preload(4, "8.8"), "N")
-    r1 = (W1 * (A.TW - A.YM + 8.0) + FL * RT) / 16.0
-    row("LC7", "CSK15-2RS clutch", "static load, one wheel carries all", max(r1, 0.6 * r1 + 0.5 * FL), c["C0"], "N")
-    row("LC7", "6202 rear tip", "static load, one wheel carries all", (W1 * (A.TW - A.YM + 10.5) + FL * RT) / 21.0, o["C0"], "N")
-    row("LC7", "tip shaft", "bending at the bearing, tapped section", 32 * (W1 * (A.TW - A.YM - A.HB) + FL * RT) * 15.0 / math.pi / (15.0 ** 4 - 6.8 ** 4), SY["c45"])
-    Tw = MU_TYRE * W1 * RT / 1e3
-    row("LC7", "one-way clutches", f"both, against the friction torque of a mu {MU_TYRE} floor", 2 * c["torque"], Tw, "N m", 2.0, inverse=True)
-    row("LC7", "one-way clutches", "one alone", c["torque"], Tw, "N m", 1.3, inverse=True)
-    row("LC7", "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, FL) / (math.pi * 35 * 32), BOND)
-    row("LC7", "skate boss on the shaft", "bond 15 x 12", math.hypot(Tw * 1e3 / 7.5, FL) / (math.pi * 15 * 11), BOND)
-    row("LC7", "skate wheel on its boss", "slip torque of the M8 clamp on one ring face, no bond", MU * preload(8, "8.8") * 9.35e-3, Tw, "N m", inverse=True)
-    row("LC7", "omni-wheels", "vendor's working load (2 x 50 lb) against the whole weight", 2 * 22.68 * G, W1, "N", 1.0, inverse=True)
+    p8 = preload(8, "10.9")
+    face = lambda r0, r1=11.0: 2 / 3 * (r1 ** 3 - r0 ** 3) / (r1 ** 2 - r0 ** 2) / 1e3               # friction radius of a ring, m
+    for lc, P, wheels, need in (("LC7", W1, (A.TW, A.TW2), 1.5), ("LC7b", W1B, (A.TW,), 1.2)):
+        tube = trun = (0.0,)
+        for a in np.linspace(math.acos(min(1.0, T / L / P)), math.pi / 2, 40):
+            f = np.array([-math.sin(a), 0, math.cos(a)])            # x along the arm, y the axle, z across the arm
+            for yw in wheels:
+                for sl in (1, -1):
+                    F, p = P * f + (0, sl * W1L, 0), np.array([L, yw, 0]) - RT * f
+                    Mx, My, Mz = np.cross(p - (x, YA, 0), F)
+                    sig = abs(My) * s["h"] / 2 / s["In"] + abs(Mz) * s["b"] / 2 / s["Il"] + abs(F[0]) / s["A"]
+                    tube = max(tube, (math.sqrt(sig ** 2 + 3 * (Mx / (2 * s["Am"] * s["t"])) ** 2), math.degrees(a)))
+                    M = np.cross(p - (0, yb, 0), F)
+                    trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
+        row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
+        row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
+        row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
+        r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0
+        row(lc, "CSK15-2RS clutch", "static load, one wheel carries all", max(r1, 0.6 * r1 + 0.5 * W1L), c["C0"], "N", need)
+        if lc == "LC7":
+            row(lc, "6202 rear tip", "static load, one wheel carries all", (P * (A.TW - A.YM + 10.5) + W1L * RT) / 21.0, o["C0"], "N", need)
+        row(lc, "tip shaft", "bending at the bearing, tapped section", 32 * (P * (A.TW - A.YM - A.HB) + W1L * RT) * 15.0 / math.pi / (15.0 ** 4 - 6.8 ** 4), SY["c45"], need=need)
+        Tw = MU_TYRE * P * RT / 1e3
+        row(lc, "one-way clutches", f"both, against the friction torque of a mu {MU_TYRE} floor", 2 * c["torque"], Tw, "N m", 2.0 if lc == "LC7" else need, inverse=True)
+        if lc == "LC7":
+            row(lc, "one-way clutches", "one alone", c["torque"], Tw, "N m", 1.3, inverse=True)
+        row(lc, "clutch in the housing", "bond 35 x 32, torque + axial", math.hypot(Tw * 1e3 / 17.5, W1L) / (math.pi * 35 * 32), BOND, need=need)
+        if A.TW2 in wheels:
+            row(lc, "skate boss on the shaft", f"bond 15 x {A.BOND_L:g}, inner wheel (the outer one's boss is the shaft's head)", math.hypot(Tw * 1e3 / 7.5, W1L) / (math.pi * 15 * A.BOND_L), BOND, need=need)
+        row(lc, "skate wheel on its boss", "slip torque of the M8 clamp on one ring face, no bond", MU * p8 * face(5.5), Tw, "N m", need, inverse=True)
+        if lc == "LC7":
+            row(lc, "omni-wheels", "vendor's working load (2 x 50 lb) against the force", 2 * 22.68 * G, P, "N", 1.0, inverse=True)
 
 
 def cup(F, r=A.STOP_R, l=A.Y1 - A.CUP_Y, t=A.STOP_R - A.PIN_R):
@@ -258,7 +267,7 @@ def fea_cases():
     # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
     a7 = math.acos(min(1.0, T / L / W1))                                        # LC7: as far across the arm as the actuator can hold
     f7 = np.array([-math.sin(a7), 0, math.cos(a7)])
-    LC = dict(LC5=((0, FL, FN), np.array([L, A.TW2, RT])), LC7=(tuple(W1 * f7 - (0, FL, 0)), np.array([L, A.TW2, 0]) - RT * f7))
+    LC = dict(LC5=((0, FL, FN), np.array([L, A.TW2, RT])), LC7=(tuple(W1 * f7 - (0, W1L, 0)), np.array([L, A.TW2, 0]) - RT * f7))
     def at(sel, c, lc="LC5"):
         F, p = LC[lc]
         M = np.cross(p - c, F)
@@ -272,10 +281,11 @@ def fea_cases():
                 dict(rl, name=f"link {lc}, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
                 dict(name=f"link {lc}, tip housing", shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5),
                      loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))]
-    end = lambda x, y, z: abs(y - (A.YM + A.SH_L / 2)) < 0.01
+    ye = A.TW - 5.0
+    end = lambda x, y, z: abs(y - ye) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
     out.append(dict(name="tip shaft LC5, wheel on the end", shape=Q["tip_shaft_F"], mat="steel", sf=1.5 * 640 / SY["c45"], fixed=held, h=2.5,
-                    loads=[(end, (0, 0, FN)), (end, ("torque", (L, A.YM + A.SH_L / 2, 0), (1, 0, 0), FN * (A.TW - A.YM - A.SH_L / 2) + FL * RT))], skip=lambda x, y, z: (y < A.YM + A.HB + 0.6) | (y > A.YM + A.SH_L / 2 - 1)))
+                    loads=[(end, (0, 0, FN)), (end, ("torque", (L, ye, 0), (1, 0, 0), FN * (A.TW - ye) + FL * RT))], skip=lambda x, y, z: (y < A.YM + A.HB + 0.05) | (y > ye - 1)))
     yp, ya = -I.PL_IN, I.ARM_O - 14.0
     top = lambda x, y, z: y > ya - 0.01
     out.append(dict(name="stand-off ring LC5, no trunnion", shape=Q["arm_ring_F"], mat="al", fixed=lambda x, y, z: y < yp + 0.01, h=5.0,
@@ -293,9 +303,9 @@ def main():
     print(f"{'case':12s}{'part':24s}{'quantity':72s}{'value':>11s}{'allowable':>11s} unit    SF")
     bad = 0
     for c, p, q, v, a, u, sf, need in ROWS:
-        ok = sf >= need
-        bad += not ok
-        print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need)}")
+        ok, why = sf >= need, ACCEPTED.get((c, p, q))
+        bad += not ok and not why
+        print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need) + (': accepted, ' + why if why else '')}")
     dn, dl, tw = x["defl"]
     print(f"tip deflection at LC5: {dn:.1f} mm normal, {dl:.1f} mm sideways, {tw:.2f} deg twist (tube only)")
     print("stops at 120 N m: " + ", ".join(f"{n} {k[0]:.0f} N, cup {k[1]:.1f} mm = {k[2]:.1f} deg over-travel" for n, k in (("STOW", x["stops"][1]), ("MIN", x["stops"][-1]))))

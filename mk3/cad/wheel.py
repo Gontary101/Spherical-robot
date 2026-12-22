@@ -158,7 +158,9 @@ Y_S0 = Y_E + T_AL                      # 72 free edge of the printed shell
 SEAT = 275.0                           # crown pad seat
 Y_STEP = 107.0                         # crown pads inside, side pads outside
 Y_FL = Y_D + T_DISC + T_AL             # 157 flange face: flat disc and star feet are clamped on it
-W_ST, W_STAR, W_WEB = 20.0, 12.0, 10.0              # straps of the disc and of the star
+PL_D = ((62.0, 10.0), (90.0, 10.4), (110.0, 10.6), (130.0, 7.6), (150.0, 7.8), (190.0, 7.8), (208.0, 10.4), (225.0, 14.2), (240.5, 14.2))         # half width of the
+PL_S = ((40.0, 9.5), (55.0, 9.5), (66.0, 5.3), (80.0, 5.1), (100.0, 6.4), (120.0, 5.5), (160.0, 5.0), (200.0, 6.1), (215.0, 8.3), (230.0, 11.0), (240.0, 8.0), (260.0, 8.0))      # disc's and the star's straps at r: wide where a drop bends them most (wheel_fe.Pair)
+W_WEB, WEB, A_WEB = 10.0, (66.0, 222.0), 70.0      # lattice between them: width, from r to r, angle of the struts
 R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge centres the shell
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
@@ -286,22 +288,23 @@ def edge_ring():
 
 
 def disc():
-    """Flat disc cut out of one round blank: ten windows with R 6 corners; between two straps the rim is 16 mm deep, at the straps 12."""
-    e = lambda r: HALF - math.degrees(math.asin(W_ST / 2 / r))
-    q = [P3(r, a, Y_D - 1) for r, a in ((62.0, -e(62.0)), (62.0, 0), (62.0, e(62.0)), (R_IN, e(R_IN)), (R_IN - 4.0, 0), (R_IN, -e(R_IN)))]
-    w = cq.Wire.assembleEdges([cq.Edge.makeThreePointArc(*q[:3]), cq.Edge.makeLine(q[2], q[3]), cq.Edge.makeThreePointArc(*q[3:]), cq.Edge.makeLine(q[5], q[0])])
+    """Flat disc cut out of one round blank: ten windows with R 6 corners at the hub, R 10 at the rim; between two straps the rim is 16 mm deep, at the straps 12."""
+    n, e = len(PL_D), [HALF - math.degrees(math.asin(w / r)) for r, w in PL_D]
+    q = [P3(r, sg * a, Y_D - 1) for sg in (1, -1) for (r, _), a in list(zip(PL_D, e))[::sg]]                              # hub to rim on one side, back on the other
+    w = cq.Wire.assembleEdges([cq.Edge.makeLine(a, b) for a, b in list(zip(q, q[1:]))[:n - 1]] + [cq.Edge.makeThreePointArc(q[n - 1], P3(R_IN - 4.0, 0, Y_D - 1), q[n])]
+                              + [cq.Edge.makeLine(a, b) for a, b in list(zip(q, q[1:]))[n:]] + [cq.Edge.makeThreePointArc(q[-1], P3(PL_D[0][0], 0, Y_D - 1), q[0])])
     w = cq.Solid.extrudeLinear(w, [], Vector(0, T_DISC + 2, 0))
-    w = w.fillet(6.0, [x for x in w.Edges() if abs(x.startPoint().y - x.endPoint().y) > 1])
+    for rad, r in ((6.0, PL_D[0][0]), (10.0, R_IN)):
+        w = w.fillet(rad, [x for x in w.Edges() if abs(x.startPoint().y - x.endPoint().y) > 1 and abs(math.hypot(x.startPoint().x, x.startPoint().z) - r) < .5])
     s = tube(R_HUB_END + 0.1, R_DISC, (0, Y_D, 0), (0, Y_D + T_DISC, 0))
     return solid(s.cut(*[w.rotate(Vector(0, 0, 0), Vector(0, 1, 0), 36.0 * k + HALF) for k in range(SEG)],
                        *[cyl(4.5, P3(53.0, 72.0 * k + 3 * HALF, Y_D - 1), P3(53.0, 72.0 * k + 3 * HALF, Y_D + 5)) for k in range(5)]))
 
 
-def strap(line, deg, w=W_STAR):
+def strap(line, deg):
     c = list(shapely.LineString(line).buffer(T_AL / 2, cap_style="flat", join_style="mitre").exterior.coords)[:-1]
-    plan = [(40.0, 7.0), (54.0, 7.0), (64.0, w / 2), (206.0, w / 2), (222.0, 8.0), (260.0, 8.0)]                          # wider at both bends, where no web supports it
-    s = cq.Workplane("XY").polyline(c).close().extrude(16.0).val().translate(Vector(0, 0, -8.0))
-    return s.intersect(extrude_xz(plan + [(x, -z) for x, z in plan[::-1]], 100.0, 250.0)).rotate(Vector(0, 0, 0), Vector(0, 1, 0), deg)
+    s = cq.Workplane("XY").polyline(c).close().extrude(24.0).val().translate(Vector(0, 0, -12.0))
+    return s.intersect(extrude_xz(list(PL_S) + [(x, -z) for x, z in PL_S[::-1]], 100.0, 250.0)).rotate(Vector(0, 0, 0), Vector(0, 1, 0), deg)
 
 
 def star():
@@ -318,17 +321,20 @@ def star_top(r, side=1):
     return Y_STAR + T_AL / 2 - (r - 50.0) * (Y_STAR + T_AL - Y_FL) / 182.0 + side * 1.53
 
 
+def web_nodes():
+    """[(r, True on the star or False on the disc)] of the struts, which stand at A_WEB, so the cells shrink towards the rim."""
+    z = [(WEB[0] + 0.8, True)]
+    while z[-1][0] < WEB[1] - 4:
+        z.append((z[-1][0] + (star_top(z[-1][0], -1) - Y_D - T_DISC - 0.2) / math.tan(math.radians(A_WEB)), not z[-1][1]))
+    return z
+
+
 def web():
     """Lattice between a strap of the disc and the strap of the star above it, bonded to both."""
-    y0, r0, r1 = Y_D + T_DISC + 0.1, 66.0, 204.0
-    top = lambda r: star_top(r, -1) - 0.1
+    y0, r0, r1, top = Y_D + T_DISC + 0.1, *WEB, lambda r: star_top(r, -1) - 0.1
     o = shapely.Polygon([(r0, y0), (r1, y0), (r1, top(r1)), (r0, top(r0))])
-    r, up, z = r0 + 0.8, False, [(r0 + 0.8, top(r0))]
-    while r < r1 - 4:                                              # struts at 60 deg, so the cells shrink towards the rim
-        r += (top(r) - y0) / math.tan(math.radians(60))
-        z.append((r, top(r) if up else y0))
-        up = not up
-    c = o.buffer(-1.6, join_style="mitre").difference(shapely.LineString(z).buffer(0.8, cap_style="flat"))
+    z = [(r, top(r) if up else y0) for r, up in web_nodes()]
+    c = o.buffer(-1.2, join_style="mitre").difference(shapely.LineString(z).buffer(0.8, cap_style="flat"))
     w = cq.Workplane("XY").polyline(list(o.exterior.coords)[:-1]).close().extrude(W_WEB).val()
     for g in getattr(c, "geoms", [c]):
         g = g.buffer(-0.6, join_style="mitre").buffer(0.6, quad_segs=2)

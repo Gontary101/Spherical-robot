@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 
 import fast
 from perception import CELL
-from planner import ANG, ARMS, BALL, PC, Caps
+from planner import ANG, ARMS, BALL, PC, Caps, close_gaps
 
 DT = 0.1
 T = 30
@@ -23,13 +23,7 @@ A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
 T_REACT = 0.15                     # command latency plus the jerk limit
 R_PED = 0.25
 _ARMS = np.array(ARMS)
-BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.stall, math.sin(Caps.stall_h), Caps.tip, Caps.v_side])
-
-
-def _close(a, r):
-    """Fill gaps up to 2 r cells wide."""
-    p = np.pad(a, r, mode="edge").astype(np.uint8)
-    return ndi.minimum_filter(ndi.maximum_filter(p, 2 * r + 1), 2 * r + 1)[r:-r, r:-r].astype(bool)
+BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.tip, Caps.v_side])
 
 
 def _dist(m):
@@ -56,12 +50,18 @@ class View:
             self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
         self.rough, self.gx, self.gy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.tw0, terrain.tw45)]
         # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
-        self.unseen = _dist(~_close(known, 3) & (self.D > 0.10))
+        known = close_gaps(known, 3)
+        self.unseen = _dist(~known & (self.D > 0.10))
+        self.bad, self.bad_e = ~known | tall, ~known | tall | e            # where no wheel may go: without / with edges
         # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
-        hid = ~_close(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)
+        hid = ~close_gaps(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)
         hid = ndi.maximum_filter(ndi.minimum_filter(hid.astype(np.uint8), 5), 5).astype(bool)
         hid[:4] = hid[-4:] = hid[:, :4] = hid[:, -4:] = False
         self.hidden = _dist(hid)
+
+    def free_way(self, x, y, th, v, w, edges=True):
+        """How far the wheels can roll on this arc before they come to unseen ground, a drop, an obstacle (or an edge)."""
+        return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
 
     def clearance(self, x, y, th, edges=False):
         return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)

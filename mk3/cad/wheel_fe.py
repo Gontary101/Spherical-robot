@@ -186,19 +186,24 @@ class Hemisphere:
             self.c.append(P @ u)
 
     def straps(self):
-        """(name, stiffness on the rim's four motions, matrix to (axial, transverse, slope), L, A, thickness, Euler load)."""
+        """(name, stiffness on the rim's four motions, matrix to (axial, transverse, slope), A in the middle, stiffness of strap end, thickness, Euler load, EI)."""
         W, out = self.W, []
-        for name, t, w, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.W_ST, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.W_STAR, (48.0, W.Y_STAR + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
+        for name, t, pl, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.PL_D, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.PL_S, (48.0, W.Y_STAR + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
             r1, y1 = W.R_IN + dr, W.Y_D + W.T_DISC / 2 + dy
             L = math.hypot(r1 - r0, y1 - y0)
             c, s = (r1 - r0) / L, -(y1 - y0) / L
-            A, EI, EJ = w * t, 69e3 * w * t ** 3 / 12, 69e3 * t * w ** 3 / 12
+            x = (np.arange(200) + .5) / 200                                                 # width changes along the strap: add up its flexibility
+            w, dx, z = 2 * np.interp(r0 + (r1 - r0) * x, *zip(*pl)), L / 200, L * (1 - x)
+            ea, ei, ej = 69e3 * w * t, 69e3 * w * t ** 3 / 12, 69e3 * t * w ** 3 / 12
             u = np.array([[1, 0, 0, dy], [0, 1, 0, -dr]])                                  # motion of the strap's end
             T = np.vstack([np.array([c, -s]) @ u, np.array([s, c]) @ u, [0, 0, 0, -1]])
-            K = np.array([[69e3 * A / L, 0, 0], [0, 12 * EI / L ** 3, -6 * EI / L ** 2], [0, -6 * EI / L ** 2, 4 * EI / L]])
+            flex = lambda k: np.array([[(z * z / k).sum(), (z / k).sum()], [(z / k).sum(), (1 / k).sum()]]) * dx
+            K = np.zeros((3, 3))
+            K[0, 0], K[1:, 1:] = 1 / (dx / ea).sum(), np.linalg.inv(flex(ei))
             Q = T.T @ K @ T
-            Q[2, 2] += 12 * EJ / L ** 3
-            out.append((name, Q, T, L, A, t, 4 * math.pi ** 2 * EI / L ** 2, EI))
+            Q[2, 2] += np.linalg.inv(flex(ej))[0, 0]
+            i = len(w) // 2
+            out.append((name, Q, T, K, t, 4 * math.pi ** 2 * ei[i] / L ** 2, ei[i]))
         return out
 
     def load(self, y, F, off=0.0, a=65.0, crown=False, ring=False):
@@ -222,16 +227,13 @@ class Hemisphere:
         f = (Ks @ u).reshape(10, 4)
         m.rhs -= np.einsum("njk,jk,kx,n->nx", g, f, self.P, self.s)
         m.U = m.back(m.rhs)
-        d = [T @ u.reshape(10, 4).T for _, _, T, *_ in S_]
-        N_ = [69e3 * A / L * x[0] for x, (_, _, _, L, A, *_) in zip(d, S_)]
+        N_ = [K[0, 0] * (T @ u.reshape(10, 4).T)[0] for _, _, T, K, *_ in S_]
         # buckling: the web (struts 1.6 x 10 at 60 deg) is a foundation of about 120 N/mm2 between the two straps; together they can only bow
         # against the web's shear stiffness E A sin2 cos and their own bending stiffness
-        P_pair = self.E * 1.6 * W.W_WEB * .75 * .5 + S_[0][6] + S_[1][6]
-        pair = np.minimum(N_[0] + N_[1], 0.0)
-        out = dict(pair=P_pair / max(1e-9, -pair.min()))
-        for (name, Q, T, L, A, t, Pe, EI), (ax, w, psi), Nf in zip(S_, d, N_):
-            M = np.maximum(abs(6 * EI / L ** 2 * w - 4 * EI / L * psi), abs(6 * EI / L ** 2 * w - 2 * EI / L * psi)) / np.clip(1 + pair / P_pair, .05, 1)            # both ends, second order
-            out[name] = dict(N=Nf, sigma=abs(Nf) / A + M * t / 2 / (EI / 69e3), buckling=2 * math.sqrt(120 * self.E / 1500.0 * EI) / max(1e-9, -Nf.min()))
+        P_pair = self.E * 1.6 * W.W_WEB * .75 * .5 + S_[0][5] + S_[1][5]
+        out = dict(pair=P_pair / max(1e-9, -np.minimum(N_[0] + N_[1], 0.0).min()))
+        for (name, *_, EI), Nf in zip(S_, N_):
+            out[name] = dict(N=Nf, buckling=2 * math.sqrt(120 * self.E / 1500.0 * EI) / max(1e-9, -Nf.min()))
         d = np.array(F) / math.hypot(*F)
         out["give"] = float((m.disp(0.0)[m.pk][:, :2] @ d).mean())
         out["ends"] = [(u.reshape(10, 4) @ Q.T) for _, Q, *_ in S_]                                    # N, N, N, N mm on the rim end of each strap (r, y, t, rotation)
@@ -254,6 +256,83 @@ class Hemisphere:
         m, e = self.m, np.flatnonzero(self.m.reg == 0)
         a = shapely.area(shapely.polygons(m.X[m.T[e, :3]]))
         return max(float((abs(m.hoop(t)[e]) * a).sum()) for t in np.linspace(0, math.pi, 37))
+
+
+class Pair:
+    """One strap of the disc, the strap of the star above it and the web's struts as a plane frame: real centre lines, widths and bends, second order.
+    The rim end moves as Hemisphere says, the hub ends are clamped where hub and flange end."""
+
+    def __init__(self, W, web=True):
+        self.W, r1 = W, 232.0                                               # from here on the two lie on each other
+        r_ = lambda r0, n: np.r_[np.linspace(r0, r1, n), np.linspace(r1, W.R_IN, 4)[1:]]
+        rd, rs = r_(W.PL_D[0][0] - 2, 60), np.r_[W.R_HUB_END, 48.0, r_(50.0, 60)]
+        yd, ys = np.full(len(rd), W.Y_D + W.T_DISC / 2), np.interp(rs, (50.0, r1), (W.Y_STAR + W.T_AL / 2, W.Y_FL - W.T_AL / 2))
+        self.X, n = np.vstack([np.c_[rd, yd], np.c_[rs, ys]]), len(rd)
+        wd, ws = 2 * np.interp(rd, *zip(*W.PL_D)), 2 * np.interp(rs, *zip(*W.PL_S))
+        el = [(k, k + 1, 69e3, (wd[k] + wd[k + 1]) / 2, W.T_DISC, 0) for k in range(n - 1)] + [(n + k, n + k + 1, 69e3, (ws[k] + ws[k + 1]) / 2, W.T_AL, 1) for k in range(len(rs) - 1)]
+        el += [(n - 4 + k, len(self.X) - 4 + k, 1e6, 16.0, 6.0, 2) for k in range(4)]
+        near = lambda r, top: n + int(abs(rs - r).argmin()) if top else int(abs(rd - r).argmin())
+        z = W.web_nodes() if web else []
+        el += [(near(*a), near(*b), W.E_SH, W.W_WEB, 1.6, 2) for a, b in zip(z, z[1:])]
+        self.a, self.b, E, w, t, self.kind = (np.array(v) for v in zip(*el))
+        d = self.X[self.b] - self.X[self.a]
+        self.l, self.A, self.wt, self.w = np.hypot(*d.T), w * t, w * t * t / 6, w
+        c, s = (d / self.l[:, None]).T
+        l, EA, EI = self.l, E * w * t, E * w * t ** 3 / 12
+        self.R = np.zeros((len(el), 6, 6))
+        for k in (0, 3):
+            self.R[:, k, k] = self.R[:, k + 1, k + 1] = c
+            self.R[:, k, k + 1], self.R[:, k + 1, k], self.R[:, k + 2, k + 2] = s, -s, 1
+        beam = lambda p, q, h, m, k: (np.moveaxis(np.array([[p, q * l, -p, q * l], [q * l, h * l * l, -q * l, m * l * l], [-p, -q * l, p, -q * l], [q * l, m * l * l, -q * l, h * l * l]]), -1, 0) * k[:, None, None])
+        one, self.K0, self.G = np.ones(len(el)), np.zeros((len(el), 6, 6)), np.zeros((len(el), 6, 6))
+        j = np.ix_(range(len(el)), [1, 2, 4, 5], [1, 2, 4, 5])
+        self.K0[j], self.G[j] = beam(12 * one, 6 * one, 4 * one, 2 * one, EI / l ** 3), beam(36 * one, 3 * one, 4 * one, -one, 1 / (30 * l)) * (self.kind < 2)[:, None, None]
+        self.K0[:, 0, 0] = self.K0[:, 3, 3] = EA / l
+        self.K0[:, 0, 3] = self.K0[:, 3, 0] = -EA / l
+        self.dof = np.stack([3 * self.a, 3 * self.a + 1, 3 * self.a + 2, 3 * self.b, 3 * self.b + 1, 3 * self.b + 2], 1)
+        self.rim, fix = 3 * (n - 1) + np.arange(3), np.r_[0:3, 3 * n:3 * n + 3]
+        self.free = np.setdiff1d(np.arange(3 * len(self.X)), np.r_[fix, self.rim])
+
+    def solve(self, m, second=True):
+        """m = (outward, along the axle, tangential, rotation) of the rim -> end forces of every element."""
+        N, n, fr = np.zeros(len(self.l)), 3 * len(self.X), self.free
+        i, j = np.repeat(self.dof, 6, 1).ravel(), np.tile(self.dof, (1, 6)).ravel()
+        for it in range(60 if second else 1):
+            k = self.K0 + self.G * N[:, None, None]
+            K = sp.csc_matrix((np.einsum("eji,ejk,ekl->eil", self.R, k, self.R).ravel(), (i, j)), shape=(n, n))
+            u = np.zeros(n)
+            u[self.rim] = m[0], m[1], -m[3]
+            u[fr] = sla.spsolve(K[fr][:, fr], -K[fr][:, self.rim] @ u[self.rim])
+            f = np.einsum("eij,ejk,ek->ei", k, self.R, u[self.dof])
+            new = f[:, 3]
+            if abs(new - N).max() < 5:
+                break
+            N = new if it == 0 else (N + new) / 2
+        else:
+            if second:
+                raise RuntimeError("the pair of straps buckles")
+        return f
+
+    def forces(self, m):
+        """First order, for a model of the straps alone: (outward, along the axle, moment) of the rim on the pair, [(r, on the star, outward, along the axle)] of the struts on the straps."""
+        f = np.einsum("eji,ej->ei", self.R, self.solve(m, False))
+        F, k, n = np.zeros(3 * len(self.X)), np.flatnonzero(self.kind == 2)[4:], self.rim[0]
+        np.add.at(F, self.dof.ravel(), f.ravel())
+        return F[n:n + 3], [(self.X[p, 0], p > n // 3, *-f[j, q:q + 2]) for j in k for p, q in ((self.a[j], 0), (self.b[j], 3))]
+
+    def stress(self, m, second=True, rmin=0.0, line=False):
+        """[(MPa, r) of the disc's strap, (MPa, r) of the star's] for the rim's motion m; line: along the strap; rmin: leave out what lies nearer to the hub."""
+        out, f = [], self.solve(m, second)
+        for kind, t in ((0, self.W.T_DISC), (1, self.W.T_AL)):
+            e = np.flatnonzero(self.kind == kind)
+            x = np.cumsum(self.l[e]) - self.l[e] / 2
+            q = x.max() + self.l[e][-1] / 2 - x                                                       # tangential motion: both ends stay parallel
+            ej = 69e3 * t * self.w[e] ** 3 / 12
+            F = np.linalg.inv(np.array([[(q * q / ej * self.l[e]).sum(), (q / ej * self.l[e]).sum()], [(q / ej * self.l[e]).sum(), (self.l[e] / ej).sum()]])) @ [m[2], 0]
+            v = abs(f[e, 3]) / self.A[e] + np.maximum(abs(f[e, 2]), abs(f[e, 5])) / self.wt[e] + abs(F[0] * q + F[1]) / (t * self.w[e] ** 2 / 6)
+            v = np.where(self.X[self.b[e], 0] < rmin, 0, v)
+            out.append((self.X[self.a[e], 0], v) if line else (v.max(), self.X[self.a[e[v.argmax()]], 0]))
+        return out
 
 
 class Dent:

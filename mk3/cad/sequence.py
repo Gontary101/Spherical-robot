@@ -7,7 +7,8 @@ rod of the key's size, `tool_len` long, above its head) reaches it. If nothing i
 assembly order; mk3/out/sequence.json has every move, mk3/out/steps.json the steps for the build guide (piece, direction, screws, key, torque).
 
 What the proof means: along its way out no piece overlaps another one by more than SHRINK + 2 TOL = 0.22 mm. Less than that counts as sliding
-contact, not as clearance; clearances are proven by sweep.py.
+contact, not as clearance; clearances are proven by sweep.py. Two parts that hold each other (press fit, thread, clip) already overlap in their seat;
+such a pair may overlap as deep as that, 1 mm at most, all the way out: World.fit().
 
 Pieces: single parts, or pre-assembled units: `UNITS` in a module (list of (name, function(part name) -> bool)) may group parts that are
 built on the bench; each unit is itself proven by the same procedure.
@@ -31,6 +32,7 @@ from tri import tri
 
 TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
 SHRINK = 0.12          # mm: moving parts are shrunk by this, so that faces in contact do not count as collisions; more than 2 TOL
+FITS = (SHRINK, 0.2, 0.3, 0.45, 0.6, 0.8, 1.0)                     # mm: overlaps of parts that hold each other, in their seat
 STEP = 1.0             # mm
 ARMS = (S.STOW_DEG - 120.0,) * 2       # deg: the robot is put together with the arms swung out, clear of the mast and the console (120 deg: the hub's
                                        # dowels and screws come round on themselves); sweep.py proves the way from there to stowed
@@ -40,19 +42,20 @@ def mesh(shape):
     return tri(shape, TOL)
 
 
-def shrunk(V_, F):
+def shrunk(V_, F, by=None):
+    by = by or SHRINK
     n = np.cross(V_[F[:, 1]] - V_[F[:, 0]], V_[F[:, 2]] - V_[F[:, 0]])
     ln = np.linalg.norm(n, axis=1, keepdims=True)
     n /= np.maximum(ln, 1e-12)
-    # move every vertex so that each of its distinct face planes recedes by SHRINK (least squares), exact at box corners
+    # move every vertex so that each of its distinct face planes recedes by `by` (least squares), exact at box corners
     A, b = np.zeros((len(V_), 3, 3)), np.zeros((len(V_), 3))
     w = np.minimum(ln, 1.0)
     for k in range(3):
         np.add.at(A, F[:, k], w[:, :, None] * n[:, :, None] * n[:, None, :])
-        np.add.at(b, F[:, k], -SHRINK * w * n)
+        np.add.at(b, F[:, k], -by * w * n)
     A += 1e-3 * np.trace(A, axis1=1, axis2=2)[:, None, None] * np.eye(3) + 1e-9 * np.eye(3)
     d = np.linalg.solve(A, b[:, :, None])[:, :, 0]
-    return V_ + d * np.minimum(1.0, 3 * SHRINK / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9))
+    return V_ + d * np.minimum(1.0, 3 * by / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-9))
 
 
 def bvh(V_, F):
@@ -68,7 +71,7 @@ class World:
         self.P = {p.name: p for p in parts}
         self.M = {n: mesh(p.shape) for n, p in self.P.items()}
         self.fix = {n: fcl.CollisionObject(bvh(*m)) for n, m in self.M.items()}
-        self.mov = {n: bvh(shrunk(*m), m[1]) for n, m in self.M.items()}
+        self.mov, self.seat = {}, {}                              # (part, shrink) -> mesh; (part, other) -> shrink that frees it in its seat
         self.bb = {n: (m[0].min(0), m[0].max(0)) for n, m in self.M.items()}
         self.links = {frozenset(l[:2]) for l in links}
         self.text = {frozenset(l[:2]): l[2] for l in links if len(l) > 2}
@@ -82,9 +85,31 @@ class World:
             for m in set(j.info["members"]):
                 self.hold.setdefault(m, set()).add(j.name)
 
+    def small(self, n, by=SHRINK):
+        """Mesh of part n with every face set back by `by`."""
+        if (n, by) not in self.mov:
+            self.mov[n, by] = bvh(shrunk(*self.M[n], by), self.M[n][1])
+        return self.mov[n, by]
+
+    def place(self, n, V_):
+        """Part n has moved: its mesh has the points V_ now."""
+        F = self.M[n][1]
+        self.M[n], self.fix[n], self.bb[n] = (V_, F), fcl.CollisionObject(bvh(V_, F)), (V_.min(0), V_.max(0))
+        self.mov = {k: v for k, v in self.mov.items() if k[0] != n}
+        self.seat = {k: v for k, v in self.seat.items() if n not in k}
+        self.block = {}
+
+    def fit(self, n, o):
+        """Two parts that hold each other may overlap where they sit (press fit, thread, clip): the least shrink of n that clears o there, or None.
+        On its way out n has to pass o with that same shrink, so a bearing slides out of its bore but not through the wall."""
+        if (n, o) not in self.seat:
+            self.seat[n, o] = next((s for s in FITS if not fcl.collide(fcl.CollisionObject(self.small(n, s)), self.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
+        return self.seat[n, o]
+
     def free(self, names, left, d, skip=frozenset()):
         """True if the set `names` can translate along d until it is outside everything in `left`. The set moves on by its distance from the nearest
-        surface, or by STEP where it slides along one, so nothing is jumped over but what is thinner than STEP together with the moving part."""
+        surface, or by STEP where it slides along one, so nothing is jumped over but what is thinner than STEP together with the moving part.
+        Pairs in skip or with a declared link may overlap as much as they do in their seat, see fit()."""
         d = np.array(d, float)
         key = (frozenset(names), tuple(d.round(6)), skip if isinstance(skip, frozenset) else frozenset(skip))
         if self.block.get(key) in left:                           # what blocked it is still there
@@ -97,12 +122,14 @@ class World:
             for n in names:
                 pair = frozenset((n, o))
                 w = self.span(*self.bb[n], o, d)
-                if w is None or pair in skip:
+                if w is None:
                     continue
                 t, end = w
-                if pair in self.links:
-                    t = max(t, 60.0)                              # press fits, threads, clips: overlap by design near the seat
-                ob = fcl.CollisionObject(self.mov[n])
+                s = self.fit(n, o) if pair in self.links or pair in skip else SHRINK
+                if s is None:
+                    self.block[key] = o
+                    return False, o
+                ob = fcl.CollisionObject(self.small(n, s))
                 while t < end:
                     ob.setTranslation(d * t)
                     r = fcl.distance(ob, self.fix[o], fcl.DistanceRequest(), fcl.DistanceResult())

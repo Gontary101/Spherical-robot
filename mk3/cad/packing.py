@@ -7,7 +7,9 @@ arm sweep (must stay empty because the arms pass through it); wheels (hub, disc,
 import json
 
 import numpy as np
+from matplotlib.path import Path
 
+import body as B
 import iface as I
 from assemble import build
 from base import *
@@ -16,7 +18,18 @@ from scipy.ndimage import distance_transform_edt as edt
 from tri import tri
 
 BELLY = -177.0                                                                             # below the pan: ground clearance
-CARGO = ((-131.7, -67.3, -31.7, 31.7, 10, 200), (-149, -5, -55, 55, -175, -92.5))      # rear bay, rear drawer (x, y, z from-to)
+
+
+def cargo_space(X, Y, Z):
+    """Inside of the two belly drawers (the nose only up to the latch's cam) and of the rear bay, from the dimensions body.py builds them with."""
+    x, t = np.abs(X), B.TS
+    z = (Z > B.DZ[0] + t) & (Z < B.DZ[1] - 2 * t)
+    box = (x > B.DX[0] + t) & (x < B.DX[1] - t) & (np.abs(Y) < B.DY - t) & z
+    yf = np.where(X > 0, Y, -Y)                                    # the rear drawer is the front one turned by 180 deg
+    nose = (x >= B.DX[1] - t) & (x < B.X_CAM - 4) & (np.abs(yf - -12.0) < 38) & (np.abs(Z - (sum(B.DZ) / 2 - 1)) < 33)
+    p = Path(B.bay_profile(1.3) + [B.RIM[1], B.RIM[0]])            # section of the bay (x, z)
+    bay = p.contains_points(np.stack([-X.ravel(), Z.ravel()], 1)).reshape(X.shape) & (np.abs(Y) < B.YW - 1.3)
+    return box | nose, bay
 
 
 def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
@@ -90,10 +103,8 @@ def main():
         print(f"{k:10s} {v:9.1f} {f:9.1f}  {100 * f / v:4.0f} %")
     # stationary space: what it is used for. Gap: a ball of 24 mm diameter does not fit, so nothing more goes in there
     use = (region["centre"] & (Z > BELLY)) | region["bowls"]
-    cargo = np.zeros_like(use)
-    for x0, x1, y0, y1, z0, z1 in CARGO:
-        cargo |= (X > x0) & (X < x1) & (Y > y0) & (Y < y1) & (Z > z0) & (Z < z1)
-    cargo &= use & (occ == 0) & (r < 262)
+    belly, bay = (c & use & (occ == 0) for c in cargo_space(X, Y, Z))
+    cargo = belly | bay
     solid = use & (occ > 0)
     free = use & ~solid & ~cargo
     far = edt(np.pad(free, 1))[1:-1, 1:-1, 1:-1] * 4.0 > 12
@@ -103,6 +114,7 @@ def main():
     for k, m in shares.items():
         print(f"  {k:18s} {m.sum() * L:5.1f} l  {100 * m.sum() / use.sum():3.0f} %")
     out = 100 * (1 - wide.sum() / use.sum())
+    print(f"cargo: two drawers {belly.sum() * L:.2f} l, rear bay {bay.sum() * L:.2f} l")
     top = sorted(((occ == n).sum() * L, p.name) for n, p in enumerate(body, 1))[::-1][:15]
     print("largest:", ", ".join(f"{n} {v:.2f}" for v, n in top))
     os.makedirs(OUT, exist_ok=True)

@@ -19,7 +19,7 @@ import numpy as np
 import body as B
 from assemble import MODULES, build
 from base import *
-from sequence import ARMS, AX, World, bvh, posed, shrunk
+from sequence import ARMS, AX, World, posed
 from stamp import commit
 
 KEY = 180.0
@@ -57,7 +57,7 @@ def unlatch(W, name, sg):
         for a in range(0, 91, 5):
             t = math.radians(way * a)
             R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
-            ob = fcl.CollisionObject(W.mov[name], fcl.Transform(R, c - R @ c))
+            ob = fcl.CollisionObject(W.small(name), fcl.Transform(R, c - R @ c))
             hit = next((o for o in W.P if o not in wall and fcl.collide(ob, W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
             if hit:
                 why.append(f"{name} turned {way * a} deg touches {hit}")
@@ -65,7 +65,7 @@ def unlatch(W, name, sg):
         else:
             v, f = W.M[name]
             v = (v - c) @ R.T + c
-            W.M[name], W.fix[name], W.mov[name], W.bb[name] = (v, f), fcl.CollisionObject(bvh(v, f)), bvh(shrunk(v, f), f), (v.min(0), v.max(0))
+            W.place(name, v)
             return []
     return why
 

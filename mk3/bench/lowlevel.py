@@ -281,12 +281,12 @@ def modes(part, name, prog, **kw):
 
 def ball(part, name, v, **kw):
     """Arms folded: speed up, turn, stop."""
-    L = run([(1.0, 0, 0, False, "fold"), (4.0, v, 0), (3.0, v, 0.8), (4.0, 0, 0)], standing=False, **kw)
-    i, c = int(8.0 / DT), L["v"]
-    u, sw = float(c[int(3.5 / DT):int(5.0 / DT)].mean()), deg(np.abs(L["pitch"]).max())
+    L = run([(1.0, 0, 0, False, "fold"), (5.0, v, 0), (3.0, v, 0.5), (6.0, 0, 0)], standing=False, **kw)
+    i, c = int(9.0 / DT), L["v"]
+    u, sw = float(c[int(5.0 / DT):int(6.0 / DT)].mean()), deg(np.abs(L["pitch"]).max())
     d, rise = float(np.hypot(L["x"][-1] - L["x"][i], L["y"][-1] - L["y"][i])), float(np.argmax(c > 0.8 * v)) * DT - 1.0
-    w = float(L["w"][int(6.5 / DT):i].mean())
-    return row(part, name, u > 0.9 * v and w > 0.6 and sw < 60 and abs(c[-1]) < 0.05, f"{u:.2f} m/s, 80 % after {rise:.1f} s, turns {w:.2f} of 0.8 rad/s, body swings {sw:.0f}°, stops in {d:.2f} m", L, "", v=u, swing=sw)
+    w = float(L["w"][int(7.5 / DT):i].mean())
+    return row(part, name, u > 0.9 * v and w > 0.35 and sw < 60 and abs(c[-1]) < 0.05, f"{u:.2f} m/s, 80 % after {rise:.1f} s, turns {w:.2f} of 0.5 rad/s, body swings {sw:.0f}°, stops in {d:.2f} m", L, "", v=u, swing=sw)
 
 
 def shove(part, name, F, side=False, v=0.0, **kw):
@@ -372,8 +372,8 @@ def jobs(part, mass, cg=0.0):
         seq = [(3, 0, 0, False, "unfold"), (2, 1, 0), (2, 1, .8), (1.5, 0, 0), (4, 0, 0, False, "fold"), (4, 0, 0, False, "unfold")]
         add(modes, "ball, stand, drive, fold, ball, stand", seq, **m)
         add(modes, "the same, noisy sensors", seq, **n)
-        add(ball, "driving as a ball, 1 m/s", 1.0, **m)
-        add(ball, "driving as a ball, 1.5 m/s, noisy sensors", 1.5, **n)
+        add(ball, "driving as a ball, 0.5 m/s", 0.5, **m)
+        add(ball, "driving as a ball, 0.3 m/s, noisy sensors", 0.3, **n)
         for k in range(10):
             add(modes, f"dropped from 0.6 m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
     elif part == "robust":

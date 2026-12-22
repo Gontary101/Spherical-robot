@@ -17,7 +17,8 @@ from base import *
 G = 9.81
 SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
-M_R = I.M_ROBOT
+M_R = I.M_ROBOT + I.CARGO                                          # normal state
+LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
 ROWS = []
 
 
@@ -72,6 +73,34 @@ def frame():
     row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
     row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
     row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY["al5052"], need=1.0)
+
+
+def climbing():
+    """LC7: the loaded robot on one wheel of one tip, force along the arm, 75 N sideways at the ground. The arm's pivot is held by the actuator (output bearing at |y| 27) and by
+    the trunnion in the near plate -> largest force on the trunnion's seat, moment that the two plates pass to each other."""
+    W, H, L = LC7["F"], LC7["F_lateral"], S.ARM_L + S.TIP_R
+    far = max(abs(y) for y in S.TIP_Y) + 27.0                      # wheel plane to the output bearing
+    M = W * far + H * L                                            # both about the same axis, across the arm
+    Fr = M / (I.PL_OUT - 3.0 - 27.0)
+    row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["al"])
+    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
+    T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
+    row("LC7", "pan and deck", "shear in the closed box (deck windows: a third of the width left)", T / (2 * 125.0 * (B.ZD[0] - B.ZB[1]) * B.TP) * 3, SY["al5052"] / math.sqrt(3))
+    row("LC7", "bulkhead", "shear across the web beside its windows, one bulkhead alone", T / 120.0 / (B.T * 60), SY["al5052"] / math.sqrt(3))
+    row("LC7", "bulkhead", "bending of the web beside its windows, 60 wide, 100 long, clamped at both ends", T / 120.0 * 50 / (B.T * 60 ** 2 / 6), SY["al5052"])
+    return Fr
+
+
+def camera_gap():
+    """The camera hangs in the belt panel, the panel on the rim of the same plate that carries the arm actuator behind it. Worst case, all in one direction."""
+    a, r, _ = B.CAM
+    ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
+    P = np.array([(u * ca - h * sa, u * sa + h * ca) for u in (r, r + 25.0) for h in np.linspace(B.H_CAM - 45, B.H_CAM + 45, 181)])
+    gap = np.hypot(P[:, 0] - S.PIVOT_X, P[:, 1]).min() - S.RS04["od"] / 2
+    chain = {"plate, hole to hole, waterjet": .15, "panel on 3 countersunk M4": .10, "panel PA12, 0.3 % of 100 mm": .30, "camera on its 2 screws": .20, "camera housing": .15,
+             "actuator on its ring and 10 M4": .25, "actuator, diameter": .10, "panel bends under 5 g on 74 g": .20}
+    row("tolerances", "camera to arm actuator, mm", "worst case sum of " + ", ".join(f"{k} {v:g}" for k, v in chain.items()), sum(chain.values()), gap, "mm", need=1.2)
 
 
 def B_JOINTS():
@@ -298,14 +327,16 @@ def heat(avg):
 
 
 def loads_on_top():
-    """How much the rear bay may carry before the centre of mass rises to 15 mm below the axle (it must be lower than that to stand up by itself)."""
+    """Centre of mass: empty, with the drawers loaded, with the rear bay full; the robot stands up by itself if it is at least 15 mm below the axle."""
     from assemble import build, masses
     P, _, _ = build(["wheel", "arm", "body"], verbose=False)
     _, b, t = masses(P)
     M, zc = t["mass"], t["com_mm"][2]
-    zl = 67.0                                                      # middle of the load: the bay (1.1 l) filled evenly
+    zl, zd = 67.0, -140.0                                          # middle of the loads: rear bay (1.1 l) filled evenly, drawers
+    low = lambda *w: -(M * zc + sum(m * z for m, z in w)) / (M + sum(m for m, _ in w))
     m = M * (-15.0 - zc) / (zl + 15.0)
-    print(f"robot {M:.1f} kg, centre of mass {-zc:.1f} mm below the axle; rear bay: up to {m:.1f} kg keep it 15 mm below (load centred {zl:.0f} mm above the axle); 2 kg in each drawer lower it to {-(M * zc + 4 * -145) / (M + 4):.1f} mm")
+    print(f"robot {M:.2f} kg, centre of mass below the axle: empty {low():.1f} mm, {PAYLOAD:.0f} kg in each drawer {low((2 * PAYLOAD, zd)):.1f} mm; rear bay: up to {m:.1f} kg keep it 15 mm below, "
+          f"1.1 kg (full of things as heavy as water) {low((1.1, zl)):.1f} mm, 2 kg {low((2.0, zl)):.1f} mm, 2 kg there and 2 kg in each drawer {low((2.0, zl), (2 * PAYLOAD, zd)):.1f} mm")
 
 
 # ------------------------------------------------------------------------------------------------ finite elements
@@ -340,6 +371,20 @@ def fea_cases():
           (top, ("torque", (c[0], 45, 0), (1, 0, 0), q["F_normal"] * 91.0))]
     out.append(dict(name="side plate LC5 at the far plate, no trunnion", shape=solid(pl.fuse(ring)), mat="al", fixed=lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01)), loads=ld, h=7.0,
                     skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)))
+    # LC7: near plate, force on the seat of the trunnion's bearing; far plate, everything on the actuator's ring as if there were no trunnion
+    # (in fact the near plate is a hundred times stiffer in its plane than the far one is in bending, and takes the moment)
+    Fr, W, H = climbing(), LC7["F"], LC7["F_lateral"]
+    s0 = solid(pl.fuse(*m3, B.sector(272.0, 280.0, B.A_RIM + 1, 179 - B.A_RIM, 60, 65, 72)))
+    seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
+    for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
+        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
+    s2, ft = solid(s0.fuse(ring)), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
+    sk = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)
+    tq = lambda a, m: (top, ("torque", (c[0], 45, 0), a, m))
+    a, b = q["T"] * 1e3 / S.ARM_L, math.sqrt(W ** 2 - (q["T"] * 1e3 / S.ARM_L) ** 2)         # across the arm as much as the motor holds, the rest along it
+    for n, l in (("arm down", [(top, (0, H, W)), tq((1, 0, 0), W * 91.0 + H * (S.ARM_L + S.TIP_R))]),
+                 ("arm level, motor at its limit", [(top, (b, H, a)), tq((0, 1, 0), q["T"] * 1e3), tq((0, 0, 1), b * 91.0 + H * (S.ARM_L + S.TIP_R)), tq((1, 0, 0), a * 91.0)])):
+        out.append(dict(name=f"side plate LC7 at the far plate, {n}", shape=s2, mat="al", fixed=ft, loads=l, h=8.0, skip=sk))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
     g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]
@@ -362,6 +407,8 @@ def fea_cases():
 
 def main():
     frame()
+    climbing()
+    camera_gap()
     packs()
     up, f = mast()
     drawers()

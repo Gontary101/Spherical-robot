@@ -371,16 +371,19 @@ class KinSim(Sim):
                 ride.k = 0
                 ride.look(self.est_state(), self.height, v if abs(v) > 0.01 else self.v)
                 v = float(np.clip(v, -ride.limit(), ride.limit()))
-            # its limits on slopes: no turn on the spot near the downhill heading, none further across a steep slope
+            # its limits on slopes: hardly any turning with the front downhill, none further across a steep slope
             p, c_, s_ = wd.to_plane(s["pos"]), math.cos(s["yaw"]), math.sin(s["yaw"])
             q = np.array([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]])
             x_, y_ = p[0] + q[:, 0] * c_ - q[:, 1] * s_, p[1] + q[:, 0] * s_ + q[:, 1] * c_
             z_ = wd.to_world(np.c_[x_, y_, wd.ground(x_, y_)])[:, 2]
             al, cr = (z_[0] - z_[1]) / 0.6, (z_[2] - z_[3]) / 0.6
-            g, w_ = math.hypot(al, cr), w
-            if g > math.tan(math.radians(10)) and abs(self.v) < 0.2 and al < 0 and abs(cr) < 0.13 * g or abs(cr) > math.tan(math.radians(15)) and -cr * al * w > 0:
+            g, w_ = math.degrees(math.atan(math.hypot(al, cr))), w
+            down = math.degrees(math.atan2(abs(cr), -al))           # angle between heading and downhill
+            if g > 8 and down < np.interp(g, [8, 10, 12, 15], [0, 40, 60, 140]) and self.v > -0.1:
+                w_ *= max(1 - (g - 8) / (2.7 if abs(self.v) < 0.2 else 4.0), 0.0)
+            if abs(cr) > math.tan(math.radians(15)) and -cr * al * w > 0:
                 w_ = 0.0
-                self.refused += abs(w) > 0.1
+            self.refused += abs(w) > 0.1 and abs(w_) < 0.3 * abs(w)
             am = 0.6 * 9.81 * wd.mu
             ad = float(np.clip((v - self.v) / 0.12, -min(5.0, am), min(5.0, am)))
             self.a += float(np.clip(ad - self.a, -60 * dt, 60 * dt))

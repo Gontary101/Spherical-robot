@@ -433,6 +433,12 @@ class Climber:
         a = max(top + self.LIFT, math.radians(-62)) if top > -10 else math.radians(-45)
         if e is not None and e[2] and e[0] < 0.03 and self.t_sw[k] > 0.2:
             a = min(a, top + 0.06) if top > -10 else a          # about to land: just above the ground
+        else:                                                  # the link clears the edge as well
+            raw, ph = pl.rf if front else pl.rr, -s["pitch"]
+            for _ in range(16):
+                if P.link_clear(raw, pl.x0, P.DX, x, s["pos"][2], ph, 1.0 if front else -1.0, a):
+                    break
+                a += 0.04
         q0, q = s["qF" if front else "qR"] if self.q_ref[k] is None or self.t_sw[k] <= dt else self.q_ref[k], W.STOW - a
         rate = 7.0
         self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)

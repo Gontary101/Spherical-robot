@@ -117,13 +117,16 @@ def _quat(g):
 
 def studio_sweep(stud):
     """A paper sweep and three soft boxes, used while the environment file has no studio of its own."""
-    grey = _box_mat("studio_grey", color=(.42, .43, .44), rough=.55); v, f = [], []
+    grey = _box_mat("studio_grey", color=(.60, .605, .61), rough=.6); v, f = [], []
     prof = [(-6, 0), (2.2, 0)] + [(2.2 + 1.2 * math.sin(a), 1.2 - 1.2 * math.cos(a)) for a in np.linspace(.1, math.pi / 2, 12)] + [(3.4, 6)]
     for y, z in prof: v += [(-9, y, z), (9, y, z)]
     f = [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(prof) - 1)]; o = mesh_object("sweep", v, f, grey, stud)
     for p in o.data.polygons: p.use_smooth = True
-    for n, loc, size, e in (("key", (-2.6, -2.6, 3.4), 2.0, 260), ("rim", (2.8, 1.6, 2.6), 1.4, 170), ("fill", (2.6, -3.4, 1.4), 2.4, 50)):
-        l = bpy.data.lights.new(n, "AREA"); l.size, l.energy = size, e; o = bpy.data.objects.new(n, l); o.location = loc; o.rotation_euler = (Vector((0, 0, .4)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler(); stud.objects.link(o)
+    # black parts live from what they reflect: large soft sources all around, two strips from behind for the edges
+    for n, loc, size, e in (("top", (.2, 0, 4.2), (3.6, 3.6), 420), ("key", (-3.2, -3.4, 3.0), (2.6, 2.6), 520), ("fill", (3.0, -4.2, 1.6), (3.0, 2.2), 260),
+                            ("strip1", (3.0, 2.6, 2.0), (.5, 3.0), 300), ("strip2", (-2.8, 3.0, 2.0), (.5, 3.0), 300)):
+        l = bpy.data.lights.new(n, "AREA"); l.shape = "RECTANGLE"; l.size, l.size_y, l.energy = *size, e; o = bpy.data.objects.new(n, l); o.location = loc
+        o.rotation_euler = (Vector((0, 0, .4)) - Vector(loc)).to_track_quat("-Z", "Y").to_euler(); o.visible_camera = False; stud.objects.link(o)
 
 
 def standin(geoms):

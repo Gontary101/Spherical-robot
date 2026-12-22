@@ -78,6 +78,7 @@ LOADS = {
     "LC4 drive torque": dict(where="wheel, about y", T=120.0),
     "LC5 arm at peak torque": dict(where="tip, normal to the arm", F_normal=300.0, F_lateral=120.0, T=120.0),
     "LC6 fall on the side": dict(where="pole of the cap, inward", F=1500.0),
-    # climbing: the weight goes along the arm, not across it (LC5). Sideways: largest low-passed force in simulated climbs (73 N)
-    "LC7 whole weight on one wheel of one tip": dict(where="tip, any direction in the arm's plane the motor can hold", F=(M_ROBOT + CARGO) * 9.81, F_lateral=75.0),
+    # climbing: the weight goes along the arm, not across it (LC5). Sideways: the largest low-passed force in 19 simulated kerbs is 79 N
+    # (150 mm, -30 deg); in the runs it does not coincide with the largest weight (38 N at the 514 N peak), here both act at once
+    "LC7 whole weight on one wheel of one tip": dict(where="tip, any direction in the arm's plane the motor can hold", F=(M_ROBOT + CARGO) * 9.81, F_lateral=80.0),
 }

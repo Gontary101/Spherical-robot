@@ -26,7 +26,7 @@ class GetUp:
     def step(self, s, dt):
         """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s."""
         self.t += dt
-        T = [0.0, 0.0, -12.0 * s["qF"] - 2.0 * s["dF"], -12.0 * s["qR"] - 2.0 * s["dR"]]     # arms held in
+        T = [0.0, 0.0, *(W.clamp(-90.0 * s[q] - 6.0 * s[dq], -40, 40) for q, dq in (("qF", "dF"), ("qR", "dR")))]     # arms held in
         w = (s["wl"], s["wr"])
         lean, swing, rate = s["lean"], s["swing"], s["pitch_rate"]
         if abs(lean) < LEAN:

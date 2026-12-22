@@ -38,6 +38,7 @@ class ElevationMap:
         self.org = np.floor(np.asarray(xy, float) / (CELL * TILE)) * CELL * TILE - n * CELL / 2
         f = lambda v: np.full((n, n), v, np.float32)  # noqa: E731
         self.h, self.var = f(np.nan), f(1.0)
+        self.eye, self.R = np.zeros(3), np.eye(3)                  # where the LiDAR is, attitude
         self.t_seen, self.t_hit, self.t_free = f(NEVER), f(NEVER), f(NEVER)
         self.up, self.born = f(0.0), f(NEVER)                      # born: when it became an object
         self.side = f(0.0)                                         # bearing from which it was seen then: a wall has two faces
@@ -82,6 +83,7 @@ class ElevationMap:
         self.t = t
         self._recentre(pose[:2])
         o = pose + R @ lidar_o
+        self.eye, self.R = o, np.ascontiguousarray(R)
         L = lidar @ R.T + pose
         L = L[_isolated(L, o)]
         D = depth @ R.T + pose

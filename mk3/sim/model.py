@@ -81,9 +81,12 @@ def body_mesh_vertices():
     return " ".join(f"{x:.5f} {y:.4f} {z:.5f}" for x, z in p for y in (-0.062, 0.062))
 
 
+FRONT = "skate"
+
+
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
-              pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0):
-    """payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
+              pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0, front=None):
+    """front: "skate" (two skate wheels) or "omni" (two omni-wheels on the same one-way clutches), default FRONT. payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
     M = masses if masses is not None else (load_masses() or None)
 
     def _inertial(m, com, I, f=globals()["_inertial"]):
@@ -121,11 +124,11 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
         y = s * ya
         # front: skate wheels (grip; one-way clutches). rear: omni-wheels, free along and across: two balls on their own
         # ball joints carry the same load without resisting any direction
-        if s > 0:
+        if s > 0 and (front or FRONT) == "skate":
             tip_joint = f'<joint name="tip{name}" type="hinge" axis="0 1 0" damping="0.0005" frictionloss="0.01"/>'
             shape, size = "ellipsoid", f"{tr:.4f} 0.0120 {tr:.4f}"
         else:
-            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR"]["mass"]) * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
+            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR" if s < 0 or "tipF" not in M else "tipF"]["mass"]) * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
             return f"""
       <body name="arm{name}" pos="{s * px:.5f} {y:.5f} {pz:.5f}">
         {inert}
@@ -148,6 +151,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
           <geom name="tip{name}i" type="{shape}" pos="0 {s * (S.TIP_Y[1] - S.TIP_Y[0]) * MM:.4f} 0" size="{size}" rgba="0.12 0.12 0.12 1" {tipf}/>
         </body>
       </body>"""
+    more = "".join(f'<exclude body1="tipFi" body2="{b}"/>' for b in ("base", "wheelL", "wheelR", "armR", "tipF", "tipR", "tipRi")) if (front or FRONT) == "omni" else ""
     return f"""
 <mujoco model="gyra_mk3">
   <compiler angle="radian" autolimits="true"/>
@@ -197,6 +201,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     <exclude body1="wheelL" body2="wheelR"/>
     <exclude body1="tipRi" body2="base"/><exclude body1="tipRi" body2="wheelL"/><exclude body1="tipRi" body2="wheelR"/><exclude body1="tipRi" body2="armF"/>
     <exclude body1="tipRi" body2="tipF"/><exclude body1="tipRi" body2="tipR"/>
+    {more}
   </contact>
   <actuator>
     <motor name="wheelL" joint="wheelL" ctrlrange="-120 120"/>
@@ -219,13 +224,14 @@ class Robot:
         self.jq = {n: m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in
                    ("root", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR")}
         self.jv = {n: m.jnt_dofadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in self.jq}
-        self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi")}
+        self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi", "tipFi")}
         self.aid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in ("wheelL", "wheelR", "armF", "armR")}
         self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR")}
         for n in ("wheelL", "wheelR"):            # the tread's own stiffness, whatever the wheel weighs
             A = m.body_invweight0[self.bid[n], 0]
             m.geom_solref[self.gid[n]] = -TYRE["K"] * A, -TYRE["B"] * A
-        self.mass = float(sum(m.body_mass[b] for b in self.bid.values())) + (
+        self.omni = [j for j in (mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n) for n in ("tipF", "tipFi")) if j >= 0 and m.jnt_type[j] == mujoco.mjtJoint.mjJNT_BALL]
+        self.mass = float(sum(m.body_mass[b] for b in self.bid.values() if b >= 0)) + (
             float(m.body_mass[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload")]) if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload") >= 0 else 0.0)
         self.tau = np.zeros(4)
         self.energy = 0.0                         # electrical, J (copper loss + mechanical power, no regeneration credit)
@@ -255,6 +261,12 @@ class Robot:
         for _ in range(n):
             t = self.jv["tipF"]                   # CSK8 one-way bearings: free forward (+y rotation), locked backward
             m.dof_damping[t] = 3.0 if d.qvel[t] < 0 else 0.0005
+            for j in self.omni:                   # the same with omni-wheels: turn each ball's own axes back to the arm's (a sphere
+                a, t = m.jnt_qposadr[j], m.jnt_dofadr[j]                           # does not notice), y is then the wheel's axle
+                w = np.zeros(3)
+                mujoco.mju_rotVecQuat(w, d.qvel[t:t + 3], d.qpos[a:a + 4])
+                d.qvel[t:t + 3], d.qpos[a:a + 4] = w, (1, 0, 0, 0)
+                m.dof_damping[t:t + 3] = 0.0008, 3.0 if w[1] < 0 else 0.0008, 0.0008
             mujoco.mj_step(m, d)
             i = np.abs(self.tau) / S.RS04["kt"]                                    # phase current, A rms
             cu = 3.0 * i ** 2 * S.RS04["R_line"] / 2

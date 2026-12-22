@@ -46,7 +46,8 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
-        self.no_go = 0
+        self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
+        self.view, self.on_edge = None, False
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
         self.health, self.deaf = Health(), []                      # sensors that do not deliver
@@ -112,7 +113,7 @@ class Autonomy:
 
     # ---------------------------------------------------------------- one tick
     def step(self, p):
-        t0 = time.perf_counter()
+        t0 = time.process_time()
         self.t = t = p["t"]
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
@@ -138,16 +139,17 @@ class Autonomy:
         if self.health.bad != self.deaf:
             self.deaf = self.health.bad
             self.log.append(dict(t=round(t, 1), state="sensors", why="; ".join(f"{n} {self.health.state[n]}" for n in self.deaf) or "all deliver again"))
-        t1 = time.perf_counter()
+        t1 = time.process_time()
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         self.view = View(self.terrain, self.map, pos[:2], t)
-        t2 = time.perf_counter()
+        t2 = time.process_time()
         if p["map_pose"] is not None:
             m = p["map_pose"]
             d = m[2] - yaw
             c, s = math.cos(d), math.sin(d)
             self.p2m = (c, s, m[0] - (c * pos[0] - s * pos[1]), m[1] - (s * pos[0] + c * pos[1]))
         self.k += 1
+        self.on_edge = p.get("busy") or mode_climb(p) or (self.edge is not None and self.edge_phase == "climb")
         self.people, self.movers = self.tracker.people(), self.tracker.people(all=True)
         if self.people:
             self.people_seen = t
@@ -165,7 +167,7 @@ class Autonomy:
             self._out(0.0, 0.0, hold=True)
             return self.cmd
         self._plan_field(t)
-        t3 = time.perf_counter()
+        t3 = time.process_time()
         self._behave(p)
         # the edge being crossed, or, until the robot is off it again, the one it has given up
         if self.edge is not None and self.edge_phase == "climb":
@@ -173,12 +175,24 @@ class Autonomy:
         elif not mode_climb(p) and self.escape is None:
             self.line = None
         self.map.fine.hide(self.map, self.terrain.tall, self.terrain.edge > 0, self.pos, self.line)
-        t4 = time.perf_counter()
+        t4 = time.process_time()
         for n, dt in (("map", t1 - t0), ("terrain", t2 - t1), ("field", t3 - t2), ("local", t4 - t3)):
             self.ms.setdefault(n, []).append(1e3 * dt)
         return self.cmd
 
+    def _guard(self, v, w):
+        """Last word on every command, whoever gave it: the robot can stop before its wheels come to ground that has not been seen, to a
+        drop, or to an edge that is not being crossed on purpose."""
+        if abs(v) < 0.02 or self.view is None:
+            return v
+        d = self.view.free_way(*self._x0()[:3], v, w, edges=not self.on_edge) - 0.20
+        lim = math.sqrt(0.3 ** 2 + 2 * 2.5 * max(d, 0.0)) - 0.3    # 2.5 m/s^2 and 0.12 s until it brakes: 0.67 m from 2 m/s (it needs 0.57)
+        if lim < 0.05:
+            lim, self.kept = 0.0, self.kept + 1
+        return float(np.clip(v, -lim, lim))
+
     def _out(self, v, w, hold=False, request=None):
+        v = self._guard(v, w)
         self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
 
     def _plan_field(self, t):
@@ -514,10 +528,10 @@ class Autonomy:
         return self._escape(p)
 
     def _refused(self, p):
-        """Speed the low level allows now. It does not drive onto a side slope on which it could hardly stand: the way back is free,
-        and after a second the place is closed for a while."""
+        """Speed the low level allows now. It does not drive onto a side slope on which it could hardly stand, nor backwards over an edge:
+        the other way is free, and after a second the place is closed for a while."""
         lim = p.get("limits")
-        if p.get("blocked") != "side slope" or lim is None:
+        if p.get("blocked") not in ("side slope", "edge behind") or lim is None:
             self.no_go = 0
             return lim
         s = 1 if self.cmd["v"] > 0 else -1
@@ -527,7 +541,7 @@ class Autonomy:
             self.field.blocked.append((float(q[0]), float(q[1]), 0.10, self.t + 30.0))
             self.t_far = self.t_near = -9.0
             self.local.reset()
-            self.log.append(dict(t=round(self.t, 1), state="drive", why="too much side slope ahead: another way"))
+            self.log.append(dict(t=round(self.t, 1), state="drive", why=f"the controller refuses to go on ({p['blocked']}): another way"))
         return (-0.35, max(lim[1], 0.0), lim[2]) if s > 0 else (min(lim[0], 0.0), 0.35, lim[2])
 
     def _stuck(self, d, p):

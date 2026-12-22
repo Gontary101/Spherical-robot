@@ -281,6 +281,7 @@ class Params:
     kv, ki = 9.0, 14.0                    # acceleration per m/s of speed error, per m of position error
     kw, kyaw = 26.0, 90.0                 # yaw torque per rad/s, per rad (wheel pair)
     n0 = 14.0                             # preload of a standing tip (N)
+    scrape = 0.9
     mu_t = 0.60                           # friction of the tips the controller counts on
     w = np.array([1.0, 0.35, 2.2])        # weights: along the ground, normal, pitch
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
@@ -417,6 +418,9 @@ class WBC:
         # each tyre gives what its load allows; where one of them cannot, the other one serves the drive and the turn as a compromise
         # (standing or braking the drive counts more: it holds the robot on a slope)
         cap = [max(0.95 * self.mu * n * R, 1.0) for n in self.load]
+        if not r.climbing and lift[0] is None:                 # the front tip's wheels scrape sideways in a turn: help with what the
+            x = p.scrape * self.mu * f[2] * tips[0, 0] * R / HW                     # drive leaves (or the robot slides down the slope)
+            Td += clamp(r.w / 0.05, -1.0, 1.0) * clamp(1.8 * min(cap) - abs(Tw) - abs(Td), 0.0, x)
         wy = 1.0 if abs(vt) > 0.4 and Tw * vt > 0 else 0.35
         tau = [Tw / 2 - Td / 2, Tw / 2 + Td / 2, 0.0, 0.0]
         i = 0 if abs(tau[0]) - cap[0] > abs(tau[1]) - cap[1] else 1

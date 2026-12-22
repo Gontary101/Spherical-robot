@@ -207,9 +207,14 @@ def main(mods, full=False):
     t = time.time()
     parts, joints, links = build(mods, verbose=False)
     ok = allowed(joints, links)
+    held = ok
+    if tuple(mods) != tuple(MODULES):                                 # some modules only: what is linked to a part that is not here is held by it
+        here = {p.name for p in parts}
+        edge = sorted({n for q in ok if not q <= here for n in q & here})
+        held = ok | {frozenset(q) for q in zip(edge, edge[1:])}
     n, m, out = 0, Apart(), {}
     for name, f in (("interference", lambda: interference(parts, ok, full=full, apart=m)), ("joints", lambda: joint_problems(joints)),
-                    ("floating", lambda: floating(parts, ok, mesh=m)), ("envelope", lambda: envelope(parts))):
+                    ("floating", lambda: floating(parts, held, mesh=m)), ("envelope", lambda: envelope(parts))):
         r = f()
         out[name] = r
         n += len(r)

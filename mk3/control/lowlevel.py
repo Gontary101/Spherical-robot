@@ -19,7 +19,7 @@ import ride as RD
 import wbc as W
 import weigh as WG
 
-LEAD = 0.28                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
+LEAD = 0.30                               # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
 Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
 
 
@@ -28,6 +28,7 @@ def FLAT(x, y):
 
 
 class LowLevel:
+    V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     ARM_RATE = 2.4                        # rad/s of the folding arms
 
     def __init__(self, mass=None, up=0.0):
@@ -53,7 +54,7 @@ class LowLevel:
         self.get = RC.GetUp()
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
-        self.want, self.scale = "unfold", None
+        self.want, self.scale, self.vb = "unfold", None, 0.0
 
     def limits(self):
         if self.mode == "drive":
@@ -63,7 +64,7 @@ class LowLevel:
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
         if self.mode == "ball":
-            return -0.3, 0.3, 0.8
+            return -self.V_BALL, self.V_BALL, 0.5
         return 0.0, 0.0, 0.0
 
     @property
@@ -190,9 +191,16 @@ class LowLevel:
                 self._enter("ball", s)
         self.qr = [f, b]
         v = 0.5 * (s["wl"] + s["wr"]) * W.R
-        vref = c(v_cmd, -0.3, 0.3) if self.mode == "ball" else 0.0
-        T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] + 6.0 * (vref - v), -9, 9)
-        Td = c(5.0 * ((w_cmd if self.mode == "ball" else 0.0) - s["w"]), -6, 6)
+        vref = c(v_cmd, -self.V_BALL, self.V_BALL) if self.mode == "ball" else 0.0
+        T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] - 6.0 * v, -9, 9)
+        up, dn = 0.15 * dt, 0.35 * dt
+        self.vb += c(vref - self.vb, -dn if self.vb > 0 else -up, dn if self.vb < 0 else up)
+        if abs(self.vb) > 0.01:                                # rolling: the hanging body is all the wheels can push against
+            hang = 0.75 * W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
+            acc = math.copysign(0.15, vref - self.vb) if abs(vref - self.vb) > 0.01 else 0.0
+            T = c(1.9 * math.tanh(self.vb / 0.05) + 0.5 * self.wbc.b.M * W.R * acc + 6.0 * (self.vb - v), -0.5 * hang, 0.5 * hang) + 0.8 * s["pitch_rate"]
+        wref = c(w_cmd, -0.5, 0.5) if self.mode == "ball" else 0.0
+        Td = c(2.5 * math.tanh(wref / 0.1) + 8.0 * (wref - s["w"]), -7, 7)
         if self.mode == "weigh":
             T, done = self.scale.step(s, dt)
             T *= 0.5

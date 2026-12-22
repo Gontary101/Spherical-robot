@@ -73,13 +73,17 @@ def rec(name):
     return _recs[name]
 
 
+STUDIO = np.array([60.0, 0.0, 0.0])                               # world/studio.py, S
+
+
 def shot_rec(s):
-    """The recording of a shot. In the studio the robot stands where it was, moved as a whole to the origin and heading along x."""
+    """The recording of a shot. In the studio the robot as it stands in the recording, moved as a whole to the middle of the workshop
+    (STUDIO); it faces `turn` degrees (default 180: towards the camera side, with the work bench behind it)."""
     r = rec(s["rec"])
     if s["scene"] != "studio":
         return r
     if "_r" not in s:
-        p, q = pose(r["B"]["base"], r["hz"], s["from"]); yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)); g = 0.0
+        p, q = pose(r["B"]["base"], r["hz"], s["from"]); yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)) - math.radians(s.get("turn", 180)); g = 0.0
         try:
             import layout as L
             g = float(L.ground(p[0], p[1]))
@@ -87,7 +91,7 @@ def shot_rec(s):
             pass
         c, si = math.cos(yaw), math.sin(yaw); M = np.array([[c, si, 0], [-si, c, 0], [0, 0, 1]]); a, b = math.cos(yaw / 2), -math.sin(yaw / 2); B = {}
         for n, P in r["B"].items():
-            w, x, y, z = P[:, 3:].T; B[n] = np.c_[(P[:, :3] - [p[0], p[1], g]) @ M.T, a * w - b * z, a * x - b * y, a * y + b * x, a * z + b * w]
+            w, x, y, z = P[:, 3:].T; B[n] = np.c_[(P[:, :3] - [p[0], p[1], g]) @ M.T + STUDIO, a * w - b * z, a * x - b * y, a * y + b * x, a * z + b * w]
         s["_r"] = dict(r, B=B, people=[[] for _ in r["people"]], D={}); s["shift"] = [float(p[0]), float(p[1]), g, yaw]
     return s["_r"]
 
@@ -237,7 +241,7 @@ def bake(F):
     os.makedirs(OUT, exist_ok=True); o = dict(F, shots=[])
     for s in F["shots"]:
         C = [camera(F, s, k) for k in range(s["n"])]
-        o["shots"].append(dict({k: v for k, v in s.items() if k != "_r"}, cams=[[round(float(x), 5) for x in [*c["pos"], *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
+        o["shots"].append(dict({k: v for k, v in s.items() if k != "_r"}, cams=[[round(float(x), 5) for x in [*(c["pos"] - (STUDIO if s["scene"] == "studio" else 0)), *c["R"].T.ravel(), c["lens"], c["focus"]]] for c in C]))
     o.pop("missing", None); json.dump(o, open(os.path.join(OUT, "baked.json"), "w"), separators=(",", ":"))
     return o
 

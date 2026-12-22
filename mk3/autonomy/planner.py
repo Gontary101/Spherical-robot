@@ -18,7 +18,7 @@ import fast
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import CELL
+from perception import AXLE, CELL
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -38,8 +38,6 @@ class Caps:
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(13))      # steepest slope across the heading (15 deg stands, 20 tips over; 14 is the limit agreed with the controller)
-    stall = math.tan(math.radians(10))      # on steeper ground turning on the spot gets stuck within stall_h of the downhill heading
-    stall_h = math.radians(8)
     flight = 0.56                           # steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     v_max, w_max = 2.0, 2.2
     v_climb = 0.35
@@ -53,6 +51,7 @@ class Caps:
 HEADS = [(2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (2, -1)]
 NH = len(HEADS)
 ANG = np.unwrap([math.atan2(b, a) for a, b in HEADS])
+EYE = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3 + AXLE      # the LiDAR above the ground
 PC = 2 * CELL                                # planning cell
 
 
@@ -77,11 +76,19 @@ K_BEND = np.array([0.12, 0.88, 0, -2, 0, 0.88, 0.12]) / (0.1125 * 0.0987)
 RING = np.array([[1, 1, 1], [1, 0, 1], [1, 1, 1]], bool)
 
 
+def close_gaps(a, r):
+    """Fill gaps up to 2 r cells wide."""
+    p = np.pad(a, r, mode="edge").astype(np.uint8)
+    return ndi.minimum_filter(ndi.maximum_filter(p, 2 * r + 1), 2 * r + 1)[r:-r, r:-r].astype(bool)
+
+
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
-                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False))
+                  rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
+    VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
+                                            # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
 
     def __init__(self, emap):
         self.m = emap
@@ -182,6 +189,14 @@ class Terrain:
         self.rough[si, sj] = np.where(e & ~straight, st, 0.0)
         self.gx[si, sj], self.gy[si, sj] = gx, gy
         self.known[si, sj] = ~nan
+        # no data is no ground
+        eye, L = self.m.eye, self.look[si, sj]
+        ci, cj = (eye[1] - corner[1]) / CELL - 0.5, (eye[0] - corner[0]) / CELL - 0.5
+        L += fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, self.m.R, CELL, self.VOID[0] / CELL) & (L < 200)
+        L[~nan] = 0
+        core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
+        if core.any():
+            self.tall[si, sj] |= nan & ndi.binary_dilation(core, iterations=4)
 
 
 class GlobalPlanner:
@@ -360,6 +375,9 @@ class GlobalPlanner:
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
+        grad, away = np.hypot(L["gx"], L["gy"]), np.empty((NH, n, n), bool)
+        deg = np.degrees(np.arctan(grad))
+        face = np.where(deg > fast.FACE[0, 0], np.cos(np.radians(np.interp(deg, *fast.FACE))), -1.1)
         for k in range(NH):
             u = (math.cos(ANG[k]), math.sin(ANG[k]))
             Dk = D0
@@ -378,11 +396,11 @@ class GlobalPlanner:
             s = self._bumps(slowness(c), L, ANG[k]) + unk + 0.6 * np.abs(gr) + slow
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
-            S[k] = s
+            away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
+            S[k] = s + 4.0 * away[k]
         self.C, self.a = C, a
         self._follow()
         self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
-        steep, down = ~on & (np.hypot(L["gx"], L["gy"]) > Caps.stall), np.arctan2(-L["gy"], -L["gx"])
         V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
         I = slice(2, n + 2)
         # rim: the far field; goal: zero
@@ -406,6 +424,7 @@ class GlobalPlanner:
         F, Bk = np.empty((NH, n, n), np.float32), np.empty((NH, n, n), np.float32)
         Sp = np.pad(S, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         On = np.pad(on, 2, mode="edge")
+        rims = np.pad(ndi.binary_dilation(L["edge"] > 0), 2, mode="edge")
         for k, (dx, dy) in enumerate(HEADS):
             ln = PC * math.hypot(dx, dy)
             F[k] = 0.5 * ln * (S[k] + Sp[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
@@ -413,11 +432,12 @@ class GlobalPlanner:
             if has_edge:
                 F[k] += Caps.square_up * (on != On[2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])
                 Bk[k] += Caps.square_up * (on != On[2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx])
+                Bk[k][rims[2:-2, 2:-2] | rims[2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx]] = np.inf             # over edges front first only
         dth = np.abs(np.diff(np.r_[ANG, ANG[0] + 2 * math.pi])).astype(np.float32)[:, None, None]
         # turning on the spot between k and k+1; a turn while driving costs a little time
         C1 = np.minimum(C, np.roll(C, -1, 0))
-        noturn = steep & (np.mod(down - ANG[:, None, None] + Caps.stall_h, 2 * math.pi) < dth + 2 * Caps.stall_h)
-        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~noturn, dth / 1.8 + 0.12, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
+        stuck = away | np.roll(away, -1, 0)                          # there it turns slowly up to 11 deg, and not at all above
+        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~(stuck & (deg > 11.0)), dth / np.where(stuck, 0.1, 1.8) + 0.12, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         arc = 0.35 * dth
         if HAVE:

@@ -363,16 +363,41 @@ def to_line(L, x, y, th):
 
 
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
+# How far from uphill the front may point on a slope (deg, deg). Facing downhill the weight rests on the front tip, whose wheels scrape
+# sideways in a turn: on 10 deg it creeps, on 12 it stops, and driving down front first it cannot be steered either (measured in full
+# physics). So: front uphill, down backwards, turn round before the slope.
+FACE = np.array([[8.0, 10.0, 12.0, 15.0, 25.0], [180.0, 140.0, 90.0, 40.0, 30.0]])
+
+
 @njit(cache=True)
-def in_view(h, ci, cj, eye, z0, r0, r1):
-    """Cells without a height (nan) between r0 and r1 cells from the robot whose ground, at the height z0, nothing known hides from the
-    sensor at the height eye above (ci, cj)."""
+def facing(g):
+    """Cosine of the largest angle between heading and uphill on a slope g (rise over run)."""
+    a = np.degrees(np.arctan(g))
+    if a <= FACE[0, 0]:
+        return -1.1
+    for k in range(1, FACE.shape[1]):
+        if a <= FACE[0, k]:
+            f = (a - FACE[0, k - 1]) / (FACE[0, k] - FACE[0, k - 1])
+            return np.cos(np.radians(FACE[1, k - 1] + f * (FACE[1, k] - FACE[1, k - 1])))
+    return np.cos(np.radians(FACE[1, -1]))
+
+
+@njit(cache=True)
+def in_view(h, ci, cj, eye, z0, R, cell, r1):
+    """Cells without a height (nan) within r1 cells whose ground, at the height z0, the LiDAR at the height eye above (ci, cj) must see:
+    nothing known stands before it, nor does the robot's own hull (attitude R), which covers what is nearer than 0.82 m ahead and behind
+    and 1.04 m to the sides (measured on flat ground; 6 cm of margin here)."""
     n, m = h.shape
     out = np.zeros((n, m), np.bool_)
     for i in range(max(int(ci - r1), 0), min(int(ci + r1) + 1, n)):
         for j in range(max(int(cj - r1), 0), min(int(cj + r1) + 1, m)):
             r = ((i - ci) ** 2 + (j - cj) ** 2) ** 0.5
-            if h[i, j] == h[i, j] or r < r0 or r > r1:
+            if h[i, j] == h[i, j] or r < 0.8 / cell or r > r1:
+                continue
+            dx, dy, dz = (j - cj) * cell, (i - ci) * cell, z0 - eye
+            bx, by, bz = R[0, 0] * dx + R[1, 0] * dy + R[2, 0] * dz, R[0, 1] * dx + R[1, 1] * dy + R[2, 1] * dz, R[0, 2] * dx + R[1, 2] * dy + R[2, 2] * dz
+            b = (bx * bx + by * by) ** 0.5
+            if -bz > b * (0.76 if abs(bx) > 0.96 * b else 0.61):
                 continue
             L, free = int(r) + 1, True
             for q in range(2, L):
@@ -432,8 +457,8 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             c, s = np.cos(th), np.sin(th)
             q = abs(_near(tw0, x, y, cx, cy, cell, n, 0.0) * (c * c - s * s) + _near(tw45, x, y, cx, cy, cell, n, 0.0) * 2 * c * s)
             q = bump[2] * q - bump[1]
-            left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[5], 0.05), 1.0)
-            vb = max(min(bump[0] * left / max(q, 1e-3), bump[6] * left * left if q > 0.1 else 9.0), 0.08)
+            left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[3], 0.05), 1.0)
+            vb = max(min(bump[0] * left / max(q, 1e-3), bump[4] * left * left if q > 0.1 else 9.0), 0.08)
             uv = min(max(uv, -vb), vb)
             v += min(max((uv - v) / 0.13, -4.5), 4.0) * DT
             w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
@@ -481,7 +506,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             else:                                                    # not onto it, not even slowly: it may be a drop. Away from it always
                 sg = 0.25 if v >= 0 else -0.25
                 u = _near(unseen, x + sg * c, y + sg * s, cx, cy, cell, n, 0.0)
-                if u < 0.20 and u <= seen:
+                if u < 0.20 and u < seen - 0.002:
                     cost += DT * 5 * W_BLIND * av
                 seen = u
             # ... and before whoever may step out of a hidden corner gets here
@@ -523,11 +548,10 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
             cost += 0.02 * min(abs(uv - pv), 1.0) + 0.012 * min(abs(uw - pw), 2.0)
             pv, pw = uv, uw
             cost += DT * (W_BACK * max(0.0, -v) + 0.03 * abs(w))
-            if av < 0.3 and abs(w) > 0.1:                            # on steep ground no turning on the spot near the downhill heading (planner.Caps.stall)
-                a, b = _near(gx, x, y, cx, cy, cell, n, 0.0), _near(gy, x, y, cx, cy, cell, n, 0.0)
-                g = (a * a + b * b) ** 0.5
-                if g > bump[3] and a * c + b * s < 0 and abs(b * c - a * s) < bump[4] * g:
-                    cost += DT * W_STALL * abs(w)
+            a, b = _near(gx, x, y, cx, cy, cell, n, 0.0), _near(gy, x, y, cx, cy, cell, n, 0.0)
+            g = (a * a + b * b) ** 0.5
+            if g > 0.14 and a * c + b * s < facing(g) * g:          # front too far downhill: no turning, and out of it straight
+                cost += DT * (0.5 * W_STALL * abs(w) + 2.0 * av)
             if i == 2:                                               # braking from here ends on free ground, whatever comes after
                 L = (1.0 if v > 0 else -1.0) * (v * v / (2 * brake) + 0.05 * av)
                 worst = cl

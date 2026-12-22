@@ -74,6 +74,22 @@ dove = lambda c: extrude_xz([(-6 - c, 30), (-9 - c, 22 - c), (9 + c, 22 - c), (6
 w = world(P("block", block.cut(dove(0.0))), P("key", dove(0.0)))
 check("dovetail", free(w, "key", (0, 1, 0)) and not free(w, "key", UP) and not free(w, "key", SIDE), "leaves along its groove only")
 
+# parts that hold each other: a declared link excuses the overlap in the seat, not a way through the wall
+house = cyl(20, (0, 0, 0), (0, 0, 40)).cut(cyl(17.48, (0, 0, -1), (0, 0, 41)))
+ring = cyl(17.5, (0, 0, 10), (0, 0, 26)).cut(cyl(7.5, (0, 0, 9), (0, 0, 27)))
+w = world(P("house", house), P("ring", ring), links=[("house", "ring", "press fit")])
+check("bearing pressed into a housing", free(w, "ring", UP) and not free(w, "ring", SIDE), "leaves along the bore, not through the wall")
+shaft = cyl(7.5, (0, 0, -30), (0, 0, 70)).fuse(cyl(11, (0, 0, 40.5), (0, 0, 52)), cyl(11, (0, 0, -12), (0, 0, -0.5)))
+w = world(P("house", house), P("ring", ring), P("shaft", shaft), links=[("house", "ring", "bonded"), ("ring", "shaft", "slide fit")])
+check("the same between two shoulders of its shaft", not any(free(w, "ring", d) for d in Q.AX), "can not leave")
+far = block.cut(cyl(4.5, (0, 0, 10), (0, 0, 31))).fuse(box(-50, 50, -50, 50, 75, 78), box(-50, -45, -50, 50, 29, 78))
+pin = cyl(5, (0, 0, 10), (0, 0, 40))
+w = world(P("block", block.cut(cyl(4.5, (0, 0, 10), (0, 0, 31)))), P("far", far), P("pin", pin), links=[("block", "pin", "thread"), ("far", "pin", "thread")])
+check("thread 10 in a hole 9", w.free(["pin"], {"block", "pin"}, UP)[0] and not w.free(["pin"], {"block", "pin"}, SIDE)[0], "leaves along its axis only")
+check("the same under a roof 35 mm above it, on the part it is screwed into", not w.free(["pin"], {"far", "pin"}, UP)[0], "is seen")
+w = world(P("block", block), P("pin", cyl(5, (0, 0, 27), (0, 0, 40))), links=[("block", "pin", "glued")])
+check("part 3 mm deep in solid material", w.fit("pin", "block") is None and not free(w, "pin", UP), "no fit allows that")
+
 hollow = box(0, 60, 0, 60, 0, 60).cut(box(10, 50, 10, 50, 10, 50))
 o, stuck = Q.take_apart(world(P("box", hollow), P("ball", sphere(10, (30, 30, 30)))), {"box", "ball"}, [])
 check("ball in a closed box", set(stuck) == {"box", "ball"}, "stuck")
