@@ -5,7 +5,7 @@
 - J5 is NOT without holes, as this note said before: a finer check (one ray every 3 cm from straight above) found 17 openings in the ground that film cameras can see, the largest a slit of 15 mm along the terrace wall. The cures are in the sources: joints of steps, cheeks and walls, strips of paving, foot of the passage.
 - Changed for J6 as well: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, darker trees behind the lane.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py, check_ball.py now looks at both. Older recordings and trials with a rolling ball do not count.
-- Running: build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
+- 23:45 UTC: new check `check_pieces.py` (every single piece must touch what carries it) found hanging pieces in the test builds (jar lids, heather, coping stones, bench and bin parts); cured. Running: last build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
 - Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash

@@ -632,6 +632,7 @@ def ends(coll):
     for r in left_over(L.X_SQ + 0.24 - L.WALL_IN + 0.0005, L.X_NOSE, ya, yb, standing() + beds, 0.0005):
         bedsheet(b, *r, L.Z2, "bed_dry")
     bedsheet(b, L.X_DRAIN[1] + 0.003, 19.9985, S - 0.028, ya - 0.0005, L.Z2, "bed_dry")
+    bedsheet(b, L.X_DRAIN[0] + 0.0015, L.X_DRAIN[1] + 0.0025, S - 0.028, S + 0.0105, L.Z2, "bed_dry")         # between the end of the channel and the pier
     for y0, y1 in L.CHEEKS["y"]:
         slab(b, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(y0 + y1) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=y1 - y0 - 0.006, rx=0, ry=0, rot=0, tint=0.2), "flag", L.FLAG_SRC[4], r=0.002)
     b.obj("square_ends", coll)
@@ -884,6 +885,9 @@ def abut(b, y, w, flush):
         t = 0.0040 + 0.0006 * math.sin(z * 23 + y) + 0.0004 * math.sin(z * 71 + 2 * y)                   # depth; the rounded edges close in with it
         V.append([(x + t, y - sg * (r - t - 0.0002), z), (x + t, y + w + (sg * (r - t - 0.0002) if flush else -sg * 0.0003), z)][::-int(sg)])
     b.sheet(np.array(V)[:, ::-1], "bed_dry", np.array(V)[:, ::-1][..., 1:], uvoff=False)
+    if not flush:                                             # the same towards the square, down to its slabs
+        V = [[(2 * L.X_SQ + 0.24 - q[0], *q[1:]) for q in p] for p in V if p[0][2] > L.Z2 - 0.03]
+        b.sheet(np.array(V), "bed_dry", np.array(V)[..., 1:], uvoff=False)
     if flush:                                                # and through the coping
         x, a, c, top = L.X_SQ + 0.0036, y + sg * 0.001 - 0.0018, y + sg * 0.001 + 0.0018, top - 0.0019         # between the stones, below their rounded edges
         b.quad([(x, c, top - L.COPING + 0.0029), (x, a, top - L.COPING + 0.0029), (x, a, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)

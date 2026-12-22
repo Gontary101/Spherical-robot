@@ -7,7 +7,8 @@ Changed 22 December, 23:40 UTC. Not frozen.
 - **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
 - **Running:** `calc_drop.py` (both arms on their plates and the landing of an arm's tip, LC8, are new in it), `fea.py body`, `sweep.py`, `service.py`; then `calc_plate.py` (writes `tilt.json`), `calc_arm.py`, `calc_drop.py --finer`.
 - **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
-  So the drop with cargo is proven for wheels and frame only. Next: stiffer lugs of the pack, a stop and a stronger rack for the mast; the drawers wait for a decision of the coordinator.
+  **So 0.20 m with 4 kg is proven for wheel and frame only.** Decided: packs first (1.5 against yield, also for the hold of cells and bus bars), a rubber stop and a stronger rack for the mast,
+  a positive steel lock on both sides of each drawer (1.15, 2 kg and drawer), then a table by program over every part above 50 g (LC-M in `iface.py`).
 - **Open:** a level fall presses both wheels in by 14 mm and the rim of the plates (r 287) touches the floor from about 5 cm on. The owner of the wheel stiffens the crown of the tread; then both hubs at once go into `calc_drop.py`.
 - **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 

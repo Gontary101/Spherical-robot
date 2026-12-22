@@ -158,14 +158,15 @@ Changed 22 December, 23:45 UTC. **Not frozen:** the design of the wheel is finis
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 22 Dec, 23:40 UTC)
+### body (`mk3/handoff/body.md`, changed 22 Dec, 23:41 UTC)
 Changed 22 December, 23:40 UTC. Not frozen.
 - **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
 - **Corrected after a fine run of `calc_drop.py`** (it found 1.11 to 1.47 where 1.15 to 1.5 is asked): walls of the mast box doubled on the lugs, deck 3 mm, pan flange to x 150, window of the plate further from the arm's ring.
 - **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
 - **Running:** `calc_drop.py` (both arms on their plates and the landing of an arm's tip, LC8, are new in it), `fea.py body`, `sweep.py`, `service.py`; then `calc_plate.py` (writes `tilt.json`), `calc_arm.py`, `calc_drop.py --finer`.
 - **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
-  So the drop with cargo is proven for wheels and frame only. Next: stiffer lugs of the pack, a stop and a stronger rack for the mast; the drawers wait for a decision of the coordinator.
+  **So 0.20 m with 4 kg is proven for wheel and frame only.** Decided: packs first (1.5 against yield, also for the hold of cells and bus bars), a rubber stop and a stronger rack for the mast,
+  a positive steel lock on both sides of each drawer (1.15, 2 kg and drawer), then a table by program over every part above 50 g (LC-M in `iface.py`).
 - **Open:** a level fall presses both wheels in by 14 mm and the rim of the plates (r 287) touches the floor from about 5 cm on. The owner of the wheel stiffens the crown of the tread; then both hubs at once go into `calc_drop.py`.
 - **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
@@ -246,12 +247,12 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: free cores on the rented machines (controller c6 and the body go first), nothing else.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 0-1 stops` (then the same with `without`; 4 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 22 Dec, 21:58 UTC)
+### world (`mk3/handoff/world.md`, changed 22 Dec, 23:42 UTC)
 22 December, 22:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, sha1 of the packed scene bffe251d...) is good for drafts only; J6 replaces it.
 - J5 is NOT without holes, as this note said before: a finer check (one ray every 3 cm from straight above) found 17 openings in the ground that film cameras can see, the largest a slit of 15 mm along the terrace wall. The cures are in the sources: joints of steps, cheeks and walls, strips of paving, foot of the passage.
 - Changed for J6 as well: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, darker trees behind the lane.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py, check_ball.py now looks at both. Older recordings and trials with a rolling ball do not count.
-- Running: build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
+- 23:45 UTC: new check `check_pieces.py` (every single piece must touch what carries it) found hanging pieces in the test builds (jar lids, heather, coping stones, bench and bin parts); cured. Running: last build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
 - Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
@@ -272,18 +273,17 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 22:48 UTC)
-22 December 2026, 22:50 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
-- **Works:** 15 shots, 74.3 s, 1,783 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
-- **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), which is rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm). Its camera is not looked at yet.
-- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `kerb` fails with the controller of 21:47 (stands 0.44 m past the kerb): c7's business.
-- **Repaired tonight:** the recorder was up to 7 ms late and unevenly (now exact, old files are corrected when read); the ball in `push` jumped 6.7 m before the kick (now kicked from where it lies); a football is flat where it hits.
-- **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot.
-- **Contact check** (`verify.py`) on J5: new push 0 violations in all 96 frames, contact and steps (ball and robot overlap 0.6 mm at most, 1 allowed); home and kerb 0 with the old check, ramp 0 up to frame 72. All again on J6 with the takes of c6.
-- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). Push accepted (frames 7 and 10 to 33 looked at one by one), getup accepted at 4.8 s; its camera now comes 20 % closer from frame 48 on and rests for the last half second, not looked at yet. Inside and the mist with a travelling camera are in the line for the rented card.
+### film (`mk3/handoff/film.md`, changed 22 Dec, 23:42 UTC)
+22 December 2026, 23:45 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
+- **Works:** 15 shots, 74.3 s, 1,783 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop about 20 at 64 samples, not measured at 192).
+- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Workshop: final, entered. Town: J5 is entered as a draft; when J6 is out, put its sha1 there and take out `"draft"`.
+- **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
+- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `getup` also waits for tyre law 2.5 (the crown is being made stiffer).
+- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; inside passed steps on 22:36, since then lift and camera are new and pass `apart.py`; getup 8, all "pad deeper than calculated" (up to 1.8 mm beyond the last shape in `mk3/out/pad_on_edge.json`): needs shapes for higher load, or law 2.5; home and kerb 0 with the old check. All again on J6 with the takes of c6.
+- **Drafts accepted:** kerb, ramp, push, getup (its camera has changed since: 17 % closer from frame 48 on, not looked at). Inside and home in the final workshop are in the line for the rented card.
 - **Next:** those drafts, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
-- **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), workshop (`town.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD, J6 and the workshop.
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 22 December from an empty folder on the T4 (`tools/bare_clone.py`: Blender, scans, people, take, town, frame; only robot.glb was given), and on 4 cores without a card.
+- **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body and law 2.5 (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
 
 ### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.

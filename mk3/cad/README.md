@@ -31,6 +31,8 @@ Budget: whole robot <= 35.7 kg without cargo (the load cases in iface.py use tha
 
 Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
 a label in each drawer and under the lid of the bay says so.
+The drop from 0.20 m with 4 kg is proven for the wheels and the frame only: the latches of a loaded drawer, the lugs of the battery packs and the rack of the mast do not hold it yet (calculated with 5 g until
+22 December, the landing gives 31 g). Until that is corrected, take a robot with cargo as built for 5 g.
 
 To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 49 N m in LC7 and 57 N m in
 LC7b if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption
