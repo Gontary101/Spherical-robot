@@ -52,7 +52,7 @@ def contact(F, y=90.0, r=S.R, at="down"):
 
 
 def frame():
-    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0]
     z = np.array([j.seat[2] for j in J])
     F, M = contact((0, 400.0, 0.7 * M_R * G))
     zc = z.mean()
@@ -65,12 +65,12 @@ def frame():
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
     row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY["al5052"] / math.sqrt(3))
-    # mast, bays and 2 kg hang on the right plate alone, 60 mm beside it (landing: calc_drop.py). Weight down: the pair of the outer screws of both flanges; the flange as a beam from its bend to them
+    # mast box with bays, mast and 2 kg on the lugs of the ring (landing, blow on the head: calc_drop.py)
     P, _, m = built()
-    kg = sum(v for n, v in m.items() if P[n].body == "mast" or n.startswith(("bay_", "bulkhead", "mast_box", "guide", "servo", "pinion", "console", "estop"))) + B.CARGO["bay"]
-    f = 5 * G * kg * B.YP / sum(z[-1] - z[0] for z in B.BH_Z.values())
-    row("5 g", "bulkheads on the right plate", f"{kg:.1f} kg with cargo, 60 mm beside it: pull on the outer screws", f, p4, "N")
-    row("5 g", "bulkheads on the right plate", "bending of the flange between bend and screw, 26 wide", f * (B.BH_X - B.XB[1]) / 2 / (26 * B.T ** 2 / 6), SY["al5052"])
+    q = [(v, P[n].shape.Center()) for n, v in m.items() if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))]
+    kg = sum(v for v, _ in q) + B.CARGO["bay"]
+    zh = (sum(v * (c.z + (S.MAST_TRAVEL if P[n].body == "mast" else 0)) for (v, c), n in zip(q, [n for n in m if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))])) + B.CARGO["bay"] * 90.0) / kg
+    row("5 g, mast up", "mast box on the ring, 8 x M4", f"{kg:.1f} kg with cargo, {zh:.0f} mm above the axle: slip", 5 * G * kg * (zh / (2 * B.XB[0]) + .5), 4 * MU * p4, "N")
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
@@ -87,7 +87,7 @@ def climbing():
     M = W * far + H * L                                            # both about the same axis, across the arm
     Fr = M / (I.PL_OUT - 3.0 - 27.0)
     row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["al"])
-    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0]
     row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
     T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
     row("LC7", "pan and deck", "shear in the closed box (deck windows: a third of the width left)", T / (2 * 125.0 * (B.ZD[0] - B.ZB[1]) * B.TP) * 3, SY["al5052"] / math.sqrt(3))
@@ -118,15 +118,12 @@ def crept(d, head):
 def printed_heads():
     """Joints whose screw clamps a printed part: only half of a preload that the plastic bears."""
     P, J, m = built()
-    q = [n for n in m if P[n].body == "mast"]
-    q = [(m[n], P[n].shape.Center().z + S.MAST_TRAVEL) for n in q] + [(m[n], P[n].shape.Center().z) for n in ("mast_box", "guide_block", "servo", "servo_clip", "pinion")]
-    F, zf = 5 * G * sum(a for a, _ in q), sum(z for _, z in B.FLANGE) / 4
-    v = math.hypot(5 * G * sum(a * (z - zf) for a, z in q) / 139.0, F / 2)       # on one of the two flanges, 139 mm apart
     c4 = crept(4, "BHCS")
-    row("5 g, mast up", "mast box on the bulkheads, 4 x M4 per flange", "slip, bay of PA12 under the heads", v, 4 * MU * c4, "N")
-    mb = m["bay_F"] + B.CARGO["bay"]
-    row("5 g", "bay on its bulkhead, 4 x M4", f"{mb:.1f} kg with its cargo: slip", 5 * G * mb, 4 * MU * c4, "N")
-    row("5 g", "bay on its bulkhead, 4 x M4", "pull on the upper pair, weight 34 mm off the sheet", 5 * G * mb * (34 / 18.0 + .5) / 2, c4, "N")
+    mb = max(m["bay_F"], m["bay_R"] + B.CARGO["bay"])
+    row("5 g", "bay on the mast box, 6 x M4", f"{mb:.1f} kg with its cargo: slip", 5 * G * mb, 6 * MU * c4, "N")
+    row("35 g, landing", "bay on the mast box, 6 x M4", "pull on one of the lower pair, load at z 20", 35 * G * mb * (81 - 20) / 143 / 2, c4, "N", need=1.15)
+    p = 35 * G * B.CARGO["bay"] / (2 * (B.YW - B.T_BAY) * 198)      # hardest landing (calc_drop.py), cargo lies on the whole wall
+    row("35 g, landing", f"wall of the bay, PA12 {B.T_BAY:g} mm", "bending between the side walls, 2 kg of cargo against it", .5 * p * (2 * (B.YW - B.T_BAY)) ** 2 / B.T_BAY ** 2, SY["pa12"], need=1.15)
     Fs = 30.0 * 98.07 / 15.0
     row("lift", "rack on the rods, 2 x M4", "down with the servo's full stall force: pull on one screw", Fs / 2, c4, "N")
     row("5 g", "contactor, 2 x M4 countersunk in PA12", "pull on one screw", 5 * .22 * G * (21 / 12.7 + .5), crept(4, "FHCS"), "N")
@@ -186,6 +183,11 @@ def mast():
     h = 290.0 + S.MAST_TRAVEL - zb[1]                               # top of the cap above the upper bushing
     Fh = 2 * W * SY["al7075"] / h
     print(f"mast up, blow on the top of its cap: comes back up to {Fh:.0f} N and {Fh * h * h * (h + zb[1] - zb[0]) / 3 / E / Iz:.0f} mm ({Fh * Fh * h * h * (h + zb[1] - zb[0]) / 6 / E / Iz / 1e3:.1f} J); beyond that the rods stay bent (change them: two screws each and the rack's)")
+    # a blow that bends the rods must not tear out the guide block: moment about the edge of its foot; inserts M4 pull 900 N, inserts M3 (4.2 x 5.7 mm) press on the PA12, all yield before they let go
+    (xs, zl, zu), z0 = B.GUIDE_SIDE, B.Z_FOOT
+    pull = sorted({z for _, z in B.GUIDE_AT})
+    hold = 2 * 900 * sum((z - z0) ** 2 for z in pull) / (pull[-1] - z0) + 2 * 4.2 * 5.7 * SY["pa12"] * (zu - zl)
+    row("blow on the head", "guide block in the mast box", f"{Fh:.0f} N bend the rods: moment on its screws, 6 x M4 and 4 x M3", Fh * (290.0 + S.MAST_TRAVEL - z0) / 1e3, hold / 1e3, "N m", need=1.2)
     # servo
     Fl = mm * G + 2.0 * F / 5 * .2 + 6.0 + 3.0                      # weight, friction of the bushings, cable, friction of the sprung shoes
     Fs = 30.0 * 98.07 / 15.0                                       # 30 kg cm at 12 V, pitch radius 15
@@ -378,7 +380,7 @@ def fea_cases():
     out = []
     pl = P["plate_L"].shape
     hub = tube(26.0, 58.0, (0, 45, 0), (0, 60, 0))                 # actuator and snout flange clamp the plate between them
-    seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
+    seats = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0]
     near = lambda x, z, r: np.min([np.hypot(x - a, z - b) for a, b in seats], axis=0) < r
     fixed = lambda x, y, z: near(x, z, 5.5) & (y < 60.01)
     # LC1-LC3 and LC6 leave the plate below 50 MPa: there the tapped M3 holes are closed, for the size of the mesh. The far plate has all of them
@@ -414,10 +416,10 @@ def fea_cases():
         out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
-    g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]
-    pick = lambda x, y, z: (x < -61.9) & (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 5.0)
-    hold = lambda x, y, z: (abs(x) > 61.9) & (np.min([np.hypot(abs(y) - a, z - b) for a, b in B.FLANGE], axis=0) < 4.5)
-    ns = lambda x, y, z: (np.min([np.hypot(abs(y) - a, z - b) for a, b in B.FLANGE], axis=0) < 6.0) | (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 6.0)
+    g = B.GUIDE_AT
+    pick = lambda x, y, z: (x < -B.XB[0] + .1) & (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 5.0)
+    hold = lambda x, y, z: (abs(abs(x) - B.XB[0]) < .1) & (np.hypot(abs(y) - B.MAST_AT[0], abs(z) - B.MAST_AT[1]) < 4.5)
+    ns = lambda x, y, z: (np.hypot(abs(y) - B.MAST_AT[0], abs(z) - B.MAST_AT[1]) < 6.0) | (np.min([np.hypot(y - a, z - b) for a, b in g], axis=0) < 6.0)
     F, z = 5 * .75 * G, 330.0                                      # moving mass + guide, servo
     for n, f, t in (("x", (F, 0, 0), ((0, 1, 0), F * (z - 198))), ("y", (0, F, 0), ((1, 0, 0), -F * (z - 198)))):
         out.append(dict(name=f"mast box, 5 g along {n}, mast up", shape=mb, mat="al", sf=1.5 * 276 / SY["al5052"], fixed=hold, loads=[(pick, f), (pick, ("torque", (-63, 0, 198), *t))], h=5.0, skip=ns))

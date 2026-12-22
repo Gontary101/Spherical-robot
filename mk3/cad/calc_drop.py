@@ -210,8 +210,8 @@ class Frame:
         wt = {"cross": body_weights(X, cross), "axle": body_weights(X, self.el["drive_ring"]), "mast_box": body_weights(X, self.el["mast_box"])} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         q = np.unique(self.el["mast_box"])
         near = lambda sg, at, r: q[(abs(X[q, 0] - sg * B.XB[1]) < 1e-3) & (np.min([np.hypot(X[q, 1] - y, X[q, 2] - z) for y, z in at], axis=0) < r)]
-        (x, y, z), (z0, z1) = X[q].T, B.GUIDE
-        block = q[(x < -36.6) & (z > z0) & (z < z1) & ((abs(x + B.XB[0]) < 1e-3) | (abs(abs(y) - B.YW + B.T) < 1e-3))]      # rear and side walls hold the guide block
+        (x, y, z), z1 = X[q].T, B.GUIDE[1]
+        block = q[(x < -36.6) & (z > B.Z_FOOT) & (z < z1) & ((abs(x + B.XB[0]) < 1e-3) | (abs(abs(y) - B.YW + B.T) < 1e-3))]      # rear and side walls hold the guide block
         for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", block)):      # the bays pull at their screws
             assert len(i) > 11, n
             wt[n] = np.isin(np.arange(len(X)), i) * 1.0

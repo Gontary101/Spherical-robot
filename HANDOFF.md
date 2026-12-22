@@ -172,17 +172,18 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 22 Dec, 20:24 UTC)
-- State 22 Dec, 20:30 UTC. Tyre law 2.4 (tyre + hard cap beyond |y| = 128 mm, the wheel carries the larger of the two). The LiDAR mast moves in the physics.
+### control (`mk3/handoff/control.md`, changed 22 Dec, 21:18 UTC)
+- State 22 Dec, 21:30 UTC. Tyre law 2.4 (tyre + hard cap beyond |y| = 128 mm, the wheel carries the larger of the two). The LiDAR mast moves in the physics.
 - Works, mast up: stopping from 2 m/s in 0.52 m, 5 m/s in 2.82 m; stands on 20 deg slopes up to 45 deg off the fall line; climbs 28 deg (30 deg not).
-- Works, mast up: kerb 150 mm up 12 of 12 and down 12 of 12 (map noise 4 mm, edge in the right place).
-- Works, mast down: unfold, fold, 20 falls from 0.22 m (0.20 m with 4 kg) in ten attitudes, all get up, body never deeper than 0 mm (24 of 24).
-- Kerbs with a wrong map (edge 10 or 20 mm off, 4 mm noise), seeds used for tuning: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 (without the shift estimate).
-- FAILS: tip side load 115 N on 20 mm slabs with the mast up (12 runs, 90 allowed); 81 N in 16 other runs with the mast down. Cause not known yet.
-- FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); falls on 12 deg (5 of 12 pushes topple it, 1 of the 5 caught).
-- Running: the map cases with the shift estimate, the mast sample with the mast down, how far the mast's head would dip below the ground in a fall.
-- Next: 1. side load on slabs, 2. the 108 map cases on fresh seeds, 3. copy c6 as a snapshot and tell autonomy, 4. the tables below, both json files.
-- Blocked by: nothing but computing time.
+- Mast up or down makes no difference (12 runs each: kerb 150 mm up 12/12, down 12/11, slabs, pushes on 12 deg), so tables made with the mast down stand.
+- Works: unfold, fold, 20 falls from 0.22 m (0.20 m with 4 kg) in ten attitudes, all get up (24 of 24).
+- Kerbs with a wrong map (edge 10 or 20 mm off, 4 or 5 mm noise), tuning seeds: 50 mm 12 of 12, 100 mm 28 of 28, 150 mm about 5 in 6, 200 mm about 2 in 3.
+- Side load of the front tip on 20 mm slabs: was up to 127 N (90 allowed), because it met slab edges sideways. It now also looks at the ground beside its
+  wheels and lifts in time (`Footing.BESIDE`): at most 70 N on the seven worst seeds. Not yet proven on fresh ones.
+- FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
+- Running: kerbs of 50 and 100 mm with the new look beside the tip. Next: the CAD's masses (35.23 kg) as a fixed table in `sim/model.py`, a short sample,
+  then the counted runs on fresh seeds: 24 slab runs, 108 kerbs with wrong maps. Then c6 is copied to `autonomy/tools/c6`.
+- Blocked by: the masses file from the CAD.
 - Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
 ### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 20:29 UTC)

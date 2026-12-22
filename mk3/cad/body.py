@@ -1157,8 +1157,8 @@ X_ROD, Y_ROD, Z_ROD = -44.5, 20.0, (59.0, 256.0)
 Z_LID = 260.0                          # base plane of the LiDAR, which hangs upside down
 GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
-GUIDE_SIDE = (-57.5, 171.0, 209.5)          # x, z of its screws in the side walls
-GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))
+Z_FOOT, GUIDE_SIDE = 165.0, (-58.2, 170.5, 209.5)          # x, z of the guide block's screws in the side walls
+GUIDE_AT = ((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0), (25.0, 170.5), (-25.0, 170.5))
 BAY_AT = [(m * y, z) for y, z in ((24.0, 72.0), (24.0, 90.0), (25.0, -62.0)) for m in (1, -1)]         # y, z of the screws of the bays in the mast box: press nuts beside a bend
 SPEC.update({
     "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
@@ -1196,7 +1196,7 @@ def mast_box():
 def guide_block():
     z0, z1 = GUIDE
     x, z = PIN
-    s = box(-XB[0], -36.6, -YW + T, YW - T, z0, z1)                 # the side walls hold it: a blow on the raised head has to bend the rods, not to tear out four inserts (calc_body.py)
+    s = box(-XB[0], -36.6, -YW + T, YW - T, z0, z1).fuse(box(-XB[0], -52.5, -YW + T, YW - T, Z_FOOT, z0 + 1))      # foot behind the rods, screws in three walls: a blow on the raised head has to bend the rods, not to tear out the inserts (calc_body.py)
     zb = z - 12.6
     s = s.fuse(box(-37, 30.5, -30.8, 3.5, zb - 3.4, zb), box(-37, -23.6, -30.8, 3.5, zb - 3.4, z + 12.4), box(22.4, 30.5, -30.8, 3.5, zb - 3.4, z + 12.4))
     for m in (1, -1):
@@ -1362,7 +1362,7 @@ def bay(front):
     for d in LID_SCREWS:
         c = at(d)
         s = s.fuse(cyl(4.4, c - _n * 10, c).fuse(cyl(4.4, c - _n * 10 + _u * (-6 if d < 50 else 6), c + _u * (-6 if d < 50 else 6))).intersect(extrude_xz(p, -YW, YW)))
-    s = s.cut(*[cyl(4.4, (BAY[0] - 1, y, GUIDE[0] + 6.5), (BAY[0] + t + 1, y, GUIDE[0] + 6.5)) for y in (7, -7)])        # heads of the mast's screws
+    s = s.cut(*[cyl(4.4, (BAY[0] - 1, y, z), (BAY[0] + t + 1, y, z)) for y, z in GUIDE_AT if z < 200])        # heads of the mast's screws
     s = s.cut(*[cyl(4.4, (BAY[0] - 1, a * MAST_AT[0], b * MAST_AT[1]), (BAY[0] + t + 1, a * MAST_AT[0], b * MAST_AT[1])) for a in (1, -1) for b in (1, -1)])
     if front:
         s = s.cut(box(120, 140, -5, 9, -78.4, -66), box(60, 70, 18, 30, 146, 172))
