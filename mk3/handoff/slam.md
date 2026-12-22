@@ -2,8 +2,8 @@
 ## Now
 (22 Dec, 20:40 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
 - Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
-- Works, tuning: loop closure without a false loop in 8 runs of 14 to 26 loops (odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
-  In one run a false one was in for 5 m of way and was thrown out again; the rule that let it in is changed, that run repeated without it, the others not yet.
+- Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
+  12 to 25 loops a run, none of them false at any moment (after a rule was changed: before that one false one was in for 5 m of way and was thrown out again).
 - Does NOT meet the limit (0.5 deg after 20 s): first switch-on while standing still: 0.2 and 1.1 deg, later up to 1.9; with the calibration file of an earlier drive 0.23, later up to 0.9 (one drive).
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
 - Running: scans of test drives 112, 113, 115, 116, 117; look-alike streets (false loops); 20 s blind with version 5 of the filter.

@@ -3,8 +3,8 @@
 On the card (Blender), after the .blend is loaded:
     air.add(scene, camera, off=objects)   once per shot: motes; they keep away from the objects (robot, people)
     air.pose(scene, t)                    before every frame, t = film time in seconds: where a mote is depends on t and the camera only
-    air.mist(scene, camera, path, seed=k) after the picture of the frame: only the light in the mist, as a picture of its own (OpenEXR, some seconds).
-                                          Gives back the rooms with mist, () when this view needs none: then there is no file
+    air.mist(scene, camera, path, seed=k) after the picture of the frame, if air.due(k, n): only the light in the mist, as a picture of its own (OpenEXR,
+                                          9 s). Gives back the rooms with mist, () when this view needs none: then there is no file
     air.remove(scene)                     everything away again
 When the film is graded (no Blender needed):
     rgb = air.apply(rgb, path, gain)      scene-linear picture + mist; gain 1 = as built, 0.5 softer, 2 stronger: a matter of taste that costs no render
@@ -12,6 +12,7 @@ Mist inside the picture itself, add(..., mist=True), looks the same and costs 40
 """
 import math
 import os
+import re
 
 import numpy as np
 
@@ -55,15 +56,6 @@ def rooms(camera):
     return tuple(out)
 
 
-EYES = ("camera", "diffuse", "transmission", "shadow")       # rays that see the mist when it is on
-
-
-def _show(o, on):
-    """The mist on or off without taking it out of the scene (then nothing has to be sent to the card again). Off: only for rays that do not exist here."""
-    for k in EYES:
-        setattr(o, "visible_" + k, on)
-
-
 def _mist(k, coll, gain):
     x0, x1, y0, y1, z0, z1, d, g, _ = ROOMS[k]
     m = bpy.data.materials.new("air_" + k)
@@ -81,7 +73,6 @@ def _mist(k, coll, gain):
     q.display_type = "BOUNDS"
     q.visible_glossy = False                                  # puddles and panes show the square without it
     coll.objects.link(q)
-    return q
 
 
 def _mote_material():
@@ -176,9 +167,8 @@ def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
     coll = bpy.data.collections.new("air")
     scene.collection.children.link(coll)
     mist = rooms(camera) if mist is True else tuple(mist or ())
-    for k in mist or (rooms(camera) if WAIT else ()):
-        q = _mist(k, coll, gain if mist else 1.0)
-        _show(q, bool(mist))
+    for k in mist:
+        _mist(k, coll, gain)
     if motes:
         n = int(max(v[8] for v in ROOMS.values()) * CELL.prod())
         me = bpy.data.meshes.new("air_motes")
@@ -192,7 +182,6 @@ def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
     return mist
 
 
-WAIT = True                                                   # the mist stays in the scene between its pictures, switched off
 DEPTH = 100.0                                                 # m, white in the distance pass
 
 
@@ -207,15 +196,12 @@ def mist(scene, camera, path, samples=16, seed=0, percent=50):
     keep += [(r, k, getattr(r, k)) for k in ("filepath", "resolution_percentage")] + [(w, k, getattr(w, k)) for k in ("start", "depth", "falloff")]
     keep += [(im, k, getattr(im, k)) for k in ("media_type", "file_format", "color_mode", "color_depth", "exr_codec")]
     keep += [(v, k, getattr(v, k)) for k in ("use_pass_mist", "use_pass_combined")] + [(v.cycles, "use_pass_volume_direct", v.cycles.use_pass_volume_direct)]
-    old, there = scene.camera, [bpy.data.objects.get("air_" + k) for k in R]
-    coll = None
-    if not all(there):
-        coll = bpy.data.collections.new("air_mist")
-        scene.collection.children.link(coll)
+    coll = bpy.data.collections.new("air_mist")
+    scene.collection.children.link(coll)
+    old = scene.camera
     try:
-        there = [o or _mist(k, coll, 1.0) for k, o in zip(R, there)]
-        for o in there:
-            _show(o, True)
+        for k in R:
+            _mist(k, coll, 1.0)
         scene.camera = camera
         c.samples, c.use_adaptive_sampling, c.use_denoising, c.max_bounces, c.seed, c.use_animated_seed = samples, False, False, 0, seed, False
         w.start, w.depth, w.falloff = 0.0, DEPTH, "LINEAR"
@@ -226,15 +212,12 @@ def mist(scene, camera, path, samples=16, seed=0, percent=50):
         v.use_pass_combined = False
         bpy.ops.render.render(write_still=True)
     finally:
-        for o in there:
-            _show(o, False)
-        for o in list(coll.objects) if coll else ():
+        for o in list(coll.objects):
             me, m = o.data, o.data.materials[0]
             bpy.data.objects.remove(o)
             bpy.data.meshes.remove(me)
             bpy.data.materials.remove(m)
-        if coll:
-            bpy.data.collections.remove(coll)
+        bpy.data.collections.remove(coll)
         scene.camera = old
         for q, k, x in keep:
             setattr(q, k, x)
@@ -282,10 +265,52 @@ def smooth(v, rgb, r=6, eps=0.02):
     return np.stack(out, -1)
 
 
+def due(k, n):
+    """Does frame k of a shot with n frames need a mist picture of its own? Every other one: mist changes slowly, and a picture costs 9 s, plus 5 s in the
+    frame after it."""
+    return k % 2 == 0 or k == n - 1
+
+
+def _numbered(path, step):
+    """f0012_mist.exr -> f0013_mist.exr"""
+    d, n = os.path.split(path)
+    m = re.match(r"(\D*)(\d+)(.*)$", n)
+    k = int(m[2]) + step if m else -1
+    return os.path.join(d, f"{m[1]}{k:0{len(m[2])}d}{m[3]}") if k >= 0 else ""
+
+
+def _picture(path):
+    import OpenEXR
+    with OpenEXR.File(path, separate_channels=True) as f:
+        c = f.parts[0].channels
+        return np.stack([np.asarray(c[next(n for n in c if n.rsplit(".", 1)[-1] == x)].pixels, np.float32) for x in "RGB"], -1)
+
+
+def between(rgb, path):
+    """Mist of a frame that has no picture of it: the frames before and after it, each moved along with what one sees in the finished pictures."""
+    import cv2
+    out = []
+    for step in (-1, 1):
+        p = _numbered(path, step)
+        q = p.replace("_mist", "")
+        if not p or not os.path.exists(p) or not os.path.exists(q):
+            continue
+        v = np.dstack(read(p))
+        size = v.shape[1::-1]
+        a, b = (np.uint8(255 * np.clip(cv2.resize(np.maximum(x, 0), size, interpolation=cv2.INTER_AREA).mean(-1), 0, 1.5) ** (1 / 2.2) / 1.21) for x in (rgb, _picture(q)))
+        flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(a, b, None)
+        y, x = np.mgrid[0:size[1], 0:size[0]].astype(np.float32)
+        out.append(cv2.remap(v, x + flow[..., 0], y + flow[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))
+    return sum(out) / len(out) if out else None
+
+
 def apply(rgb, path, gain=1.0):
-    """Scene-linear picture with its mist; as it is when there is no file."""
-    if gain <= 0 or not os.path.exists(path):
+    """Scene-linear picture with its mist (path: f####_mist.exr beside the pictures f####.exr); as it is when neither this frame nor its neighbours
+    have a mist picture."""
+    if gain <= 0:
         return rgb
-    v, d = read(path)
-    v = smooth(np.dstack([v, d]), rgb)
+    v = np.dstack(read(path)) if os.path.exists(path) else between(rgb, path)
+    if v is None:
+        return rgb
+    v = smooth(v, rgb)
     return rgb * np.exp(-gain * ROOMS["square"][6] * np.minimum(v[..., 3:], 60.0)) + gain * v[..., :3]

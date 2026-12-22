@@ -3,12 +3,12 @@
 #   bash mk3/demo/film/here.sh <shot> [first:last:step] [final|check|preview|draft]        here.sh kerb 50:51     here.sh kerb ::12 check     here.sh kerb
 # Makes what is missing, every step once: Blender, recording, robot, people, town. Then renders what is not there yet (start it again after a stop) and writes
 # out/<shot>_<frame>.jpg for one frame, out/<shot>_<quality>.mp4 for more. Shots: film.json. In the film (quality final) goes a shot only after verify.py: see handoff/film.md.
-# From outside: SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
+# From outside: THREADS, SIM (a python that has mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"; H=$PWD; M=$(cd ../.. && pwd); s=${1:?shot, for example kerb}; k=${2:-}; q=${3:-final}
 say() { echo "[$(date -u +%T)] $*"; }; stop() { echo "MISSING: $*" >&2; exit 1; }
 export MK3_VENV=${MK3_VENV:-$HOME/.cache/gyra/blender} FILM_DEVICE=${CARD:-GPU}; B=${BPY:-$MK3_VENV/bin/python}; export BPY=$B FPY=${FPY:-$B}
-mkdir -p out ../rec
+mkdir -p out ../rec ../world/out
 need() {                                                       # the python of simulation and CAD, with these modules
   if [ -z "${SIM:-}" ]; then SIM=python3; [ ! -x "$M/../.venv/bin/python" ] || SIM="$M/../.venv/bin/python"; fi
   "$SIM" -c "import $1" 2>/dev/null && return
@@ -39,7 +39,7 @@ W=${CAMPUS:-$M/demo/world/out/campus.blend}
 export CAMPUS=$W ROBOT=$R
 
 say "$s, $q, ${FILM_DEVICE}: missing frames"
-"$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "$(nproc)" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
+"$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "${THREADS:-$(nproc)}" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
 f=$(ls "out/raw/$q/$s/" | grep -E '^f[0-9]{4}\.exr$' || true); n=$(wc -w <<<"$f"); [ "$n" -gt 0 ] || stop "no frame came out, see the lines above"
 if [ "$n" = 1 ]; then f=${f#f}; "$FPY" finish.py frame "$s" "${f%.exr}" "$q"
 elif command -v ffmpeg >/dev/null; then SKIP=1 "$FPY" finish.py film "$q" "out/${s}_$q.mp4" "$s"

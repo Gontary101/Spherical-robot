@@ -149,7 +149,7 @@ def ramps():
 
 
 D_POCKET = 3.0
-POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(-44, 72), (-44, 103), (-57, 97), (-82, 80), (-86, 66), (-84, 54), (-70, 50)],       # beside the full metal over the hub that takes the heat of computer and converters
+POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)],       # on one side only: on the other the front bulkhead and the shelf are screwed on (right plate); beside the full metal over the hub that takes the heat of computer and converters
            [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
            [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
 
@@ -213,7 +213,9 @@ def side_plate():
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
-BH_X, BH_Z, BH_TOP = 74.0, {"F": (-40.0, -16.0, 10.0, 42.0), "R": (-40.0, -12.0, 16.0)}, {"F": 52.0, "R": 27.0}      # screws of the bulkheads in the right plate; upper end of their flanges
+BH_X, BH_Z, BH_TOP = 74.0, {"F": (-40.0, -8.0, 26.0, 60.0, 84.0), "R": (-40.0, -12.0, 16.0)}, {"F": 93.0, "R": 27.0}      # screws of the bulkheads in the right plate; upper end of their flanges
+BH_WIN = {"F": ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22)), "R": ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22))}      # y, z, width, height
+SHELF, SHELF_AT = (24.0, 62.0, 64.0, 80.0), ((33.0, 73.0), (53.0, 73.0))      # x, z of the sheet between mast box and right plate; its screws on both sides
 
 
 def belly_pan():
@@ -229,11 +231,17 @@ def deck():
 
 def bulkhead(t):
     """Both hang on the right plate, and mast box and bays on them: nothing beside the axle may tie the two plates. A hard landing turns the axle by up to 7 mrad against the frame, the plates shift
-    by 0.6 mm against each other in every direction, and a sheet between them breaks, stiff or springy (calc_drop.py). The rear one ends below the folded rear arm."""
+    by 0.6 mm against each other in every direction, and a sheet between them breaks, stiff or springy (calc_drop.py). Folded, the rear arm passes over the rear one and over the front one."""
     (x0, x1), h = XB, BH_TOP[t]
     s = box(x0, x1, -YP + T + .3, 31, ZD[1] + 2.5, h).fuse(box(x0, x1, -YP, 31, -49, h), box(x0, x1, -31, 31, h - 2, 97), box(x0, BH_X + 7.0, -YP, -YP + T, -49, h))
-    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((-14, -54, 62, 34), (-14, -11, 62, 30), (0, 73, 34, 22))])
-    return solid((s if t == "F" else s.mirror("YZ")).clean())
+    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in BH_WIN[t]])
+    return solid((s if t == "F" else s.mirror("YZ").cut(cyl(3.6, (-79.9, -61, -31.6), (-79.9, -57, -31.6)))).clean())      # notch: tip of a resistor's screw
+
+
+def shelf():
+    """Holds mast box and bays along x, in its own plane: the bulkheads alone are two leaf springs in that direction."""
+    x0, x1, z0, z1 = SHELF
+    return fuse(box(x0, x1, -YP, -YW, z0, z0 + T), box(x0, x1, -YP, -YP + T, z0, z1), box(x0, x1, -YW - T, -YW, z0, z1))
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -1156,7 +1164,7 @@ GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
 FLANGE = ((24.0, 72.0), (-24.0, 72.0), (24.0, 90.0), (-24.0, 90.0))         # y, z of the screws of the mast box and the bays: press nuts beside a bend
 SPEC.update({
-    "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
+    "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0), "mast_shelf": dict(SHEET, price=9.0),
     "guide_block": dict(PRINT, price=26.0, fit="4 x 12 H7 for the bushings, reamed"), "servo_clip": dict(PRINT, price=3.0),
     "rod_pad": dict(material="POM-C", process="mill or print", finish="none", price=4.0),
     "pad_spring": dict(pn="compression spring 4.8 x 0.5 x 25, about 0.6 N/mm, pressed to 16 mm (5 N)", supplier="Gutekunst / Misumi", price=1.0, verified=False, source="any spring of this size"),
@@ -1255,6 +1263,10 @@ def mast_cap():
 def mast(k):
     x, z = PIN
     k.add("mast_box", mast_box(), rho="al")
+    k.add("mast_shelf", shelf(), rho="al")
+    for i, (xx, zz) in enumerate(SHELF_AT):
+        k.screw(f"shelf_screw{i}", 4, (xx, -YW - T, zz), (0, 1, 0), ["mast_shelf", "mast_box"], end="pem", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
+        k.screw(f"bulkhead_screw_S{i}", 4, (xx, -YO, zz), (0, 1, 0), ["plate_R", "mast_shelf"], end="pem", head="FHCS", grade="8.8", L=10, step="B8 mast and bays", tool_len=60)
     k.add("guide_block", guide_block(), render="nylon", rho="pa12")
     for m in (1, -1):
         s = "LR"[m < 0]
@@ -1724,7 +1736,7 @@ def _drawer(t):
 
 
 def _mast(n):
-    return n in ("mast_box", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
+    return n in ("mast_box", "mast_shelf", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
         n.startswith(("bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
 
 

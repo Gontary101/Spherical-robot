@@ -52,7 +52,7 @@ for k in range(first,first+n):
         vm[0]=max(vm[0],abs(s['v']))
     def hook(w_,sim,au):
         au.local.v_max=var['v']
-        GL[0]=sim.glass; sim.odo.loose,sim.odo.way=var['loose'],var['way']; LO.append(au.loose); v=sim.s['v']; RV[0]+=abs(v)>.08 and v*RV[1]<0; RV[1]=v if abs(v)>.08 else RV[1]
+        GL[0]=sim.glass; sim.odo.loose,sim.odo.way=var['loose'],var['way']; LO.append(getattr(au,"loose",2)); v=sim.s['v']; RV[0]+=abs(v)>.08 and v*RV[1]<0; RV[1]=v if abs(v)>.08 else RV[1]
         if var['sun'] is not None: sim.glass.sun=var['sun']
         global TY,TI
         if sim.k==0 or not hasattr(sim,'_wrapped'):

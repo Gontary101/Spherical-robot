@@ -15,7 +15,9 @@ What a name changes for the robot. It adds caution or meaning and nothing else.
     seen.name(track id)      class or None;   seen.objects(cls)   [(x, y, size, conf, t)] of what was found twice
     seen.reason(xy, yaw)     one sentence when something with a name stands in the way
 
-THE RULE. Whatever LiDAR or depth cameras measure stays an obstacle, whatever the network says. This file never gets the map, never returns a point or a track to be taken
+    Seen(known)              known(xy) -> does the map have something fixed at this place? (a bollard, a post; left out: never)
+
+THE RULE. Whatever LiDAR or depth cameras measure stays an obstacle, whatever the network says. This file never gets the obstacle map, never returns a point or a track to be taken
 out, and its limits are joined to the others by min() and by adding rows. So a wrong name costs time and a missed one costs the extra caution, never the obstacle
 (tests: test_rule, test_wrong_name).
 
@@ -29,6 +31,7 @@ out, and its limits are joined to the others by min() and by adding rows. So a w
 | chair     | may be moved by somebody: stays out of the lasting map |
 | suitcase, bag | not pushed, not driven round for ever: reported, "may I ask you to move it?"; stays out of the lasting map |
 
+A "person" lower than 1 m exactly where the map has a post is a bollard at night: it slows down like a person (it could be a child beside it) and stays the obstacle it is, but no more.
 The first sight already slows down (`sure` is not asked for); movers and the closed gap need less doubt, see below.
 """
 import math
@@ -53,7 +56,8 @@ GONE = 1.0                                                  # s without any LiDA
 
 
 class Seen:
-    def __init__(self):
+    def __init__(self, known=None):
+        self.known = known or (lambda xy: False)
         self.K, self.same, self.done, self.closed, self.t = {}, {}, {}, [], None     # same: number of an object -> number of the thing it turned out to be; done: forgotten, until a newer picture
         self.ball = -9.0, (0.0, 0.0)
 
@@ -147,7 +151,7 @@ class Seen:
 
     def _standing(self, tracks):
         return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and np.linalg.norm(k["xy"] - self.xy) < REACH
-                and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
+                and not (k["high"] < POST and self.known(k["xy"])) and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
 
     # ------------------------------------------------------------------ what follows from it
     def _between(self, t):

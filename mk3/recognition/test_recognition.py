@@ -266,6 +266,16 @@ def test_track_slides_off():
     assert len(s.movers) == 1 and abs(s.movers[0][1] - 3.0) < .3
 
 
+def test_bollard():
+    """Called a person, but lower than 1 m and a post of the map: slows down, no distance as from a person. Without the map, or higher, it is treated as one."""
+    from seen import Seen
+    for high, known, n in ((.95, lambda p: math.dist(p, (2, 0)) < .2, 0), (.95, None, 1), (1.5, lambda p: True, 1), (.95, lambda p: False, 1)):
+        s = Seen(known)
+        for i in range(8):
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 2.0, 0, .1 * i)], [], post(2, 0, high=high))
+        assert len(s.movers) == n and s.v_max < 1.2, (high, n, s.movers, s.v_max)
+
+
 def test_things_of_the_scene():
     """The camera of the fast simulation sees 2 bicycles, not their 70 pieces."""
     import re

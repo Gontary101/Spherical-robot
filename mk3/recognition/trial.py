@@ -41,13 +41,23 @@ class Seeing(stack.Autonomy):
     """Autonomy with seen.Seen between the tracker and the planner: where the few lines would go into stack.py."""
 
     def __init__(self, *a, on=True, **k):
-        self.seen, self.on, self.obj, self.slowed = seen.Seen(), on, (), 0
+        self.seen, self.on, self.obj, self.slowed = seen.Seen(self.fixed), on, (), 0
         super().__init__(*a, **k)
         self.v_own = self.local.v_max
 
     def carry(self, fragile):
         super().carry(fragile)
         self.v_own = self.local.v_max
+
+    def fixed(self, xy, r=.15):
+        """Does the map of the quarter have something solid within r of this place (odometry frame)?"""
+        if self.p2m is None or self.prior is None:
+            return False
+        c, s, x, y = self.p2m
+        q = self.prior
+        j, i = [int((v - o) / q["cell"]) for v, o in zip((c * xy[0] - s * xy[1] + x, s * xy[0] + c * xy[1] + y), q["origin"])]
+        n = int(math.ceil(r / q["cell"]))
+        return bool(q["occ"][max(i - n, 0):i + n + 1, max(j - n, 0):j + n + 1].any())
 
     def step(self, p):
         if self.on:
@@ -305,6 +315,9 @@ def spot(w, r, places):
     return np.array([x[k], y[k]])
 
 
+BALL_TIME = 45.0                                            # s to get to a ball that was seen
+
+
 def ball(mode, light, seed):
     r = np.random.default_rng([seed, 41])
     places = json.load(open(os.path.join(Y.Q.DEMO, "world", "quarter.json")))["places"]
@@ -343,6 +356,9 @@ def ball(mode, light, seed):
                 P.steps = P.steps[:P.i] + [dict(do="look", place="_ball", seconds=1.0)] + P.steps[P.i:]
                 P.i -= 1
                 P._begin()
+        elif P.steps[P.i]["place"] == "_ball" and P.sim.t - g["t"] > BALL_TIME:
+            P.mis.cancel(), P.mis.results.clear()           # not to be reached: goes on looking elsewhere
+            P._end(False, f"ball not reached in {BALL_TIME:.0f} s")
         elif P.steps[P.i]["place"] != "_ball":               # it has been there (or could not get there)
             near = [b for b in B if math.dist(b, g["at"]) < 1.5]
             if near:

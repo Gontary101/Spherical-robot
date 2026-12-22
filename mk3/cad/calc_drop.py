@@ -45,7 +45,8 @@ def pads():
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
     q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, -177.2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, -86.5) for x in X if abs(x) > 134]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
-    return q + [("bulkhead_F", -1, x, z) for x in (69.5, 79.5) for z in (-46, -28, -3, 26, 49)] + [("bulkhead_R", -1, -x, z) for x in (69.5, 79.5) for z in (-46, -26, 2, 24.5)]
+    return q + [("bulkhead_F", -1, x, z) for x in (69.5, 79.5) for z in (-46, -24, 9, 43, 72, 90)] + [("bulkhead_R", -1, -x, z) for x in (69.5, 79.5) for z in (-46, -26, 2, 24.5)] + \
+        [("mast_shelf", -1, x, z) for x in (27, 43, 59) for z in (65.5, 78.0)]
 
 
 def pieces(ring=True):
@@ -60,12 +61,13 @@ def pieces(ring=True):
             f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R"))):
+    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R")), ("mast_shelf", B.shelf())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
     discs = [cyl(R_DISC, (sg * 60, sg * y, z), (sg * 65, sg * y, z)) for sg in (1, -1) for y, z in B.FLANGE]                # mast box on the bulkheads
     out["mast_box"] = solid(B.mast_box().cut(*[box(*sorted((sg * (B.XB[0] - SLIT), sg * 65)), -50, 50, 50, 230).cut(*discs) for sg in (1, -1)]).clean())
+    out["mast_shelf"] = solid(out["mast_shelf"].cut(box(-100, 100, -B.YW - SLIT, -B.YW, 0, 100).cut(*[cyl(R_DISC, (x, -40, z), (x, -30, z)) for x, z in B.SHELF_AT])).clean())
     if ring:
         h = drive_housing()                                         # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
         out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
@@ -347,6 +349,7 @@ class Report:
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
         d = np.minimum(d, np.min([np.hypot(c[:, 1] - sg * y, c[:, 2] - z) + 99 * (abs(c[:, 0] - sg * B.XB[0]) > 4) for sg in (1, -1) for y, z in B.FLANGE], axis=0))
+        d = np.minimum(d, np.min([np.hypot(c[:, 0] - x, c[:, 2] - z) + 99 * (abs(c[:, 1] + B.YW) > 4) for x, z in B.SHELF_AT], axis=0))
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
         self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0)
