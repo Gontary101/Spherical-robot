@@ -35,7 +35,7 @@ Y_B2 = 189.0                           # outer bearing
 Y_CIR = Y_B2 + BRG["B"] + SHIM         # circlip, 2 thick
 Y_SN = Y_CIR + 4.0                     # snout end
 SPIG = 1.5                             # depth of the shaft flange's pilot in the hub
-T_AL, T_DISC = 3.0, 4.0                # laser-cut parts: star and edge ring, flat disc
+T_AL, T_DISC = 3.0, 3.0                # laser-cut parts: star and edge ring, flat disc
 Y_HUB = Y_SN + 0.8 + SPIG              # 207.8 hub outer face: drive flange, then the star
 R_BORE = 22.5                          # snout bore: the heads on PCD 36 (r 22.25) pass
 SH_D, SH_BORE = 23.0, 14.0
@@ -58,7 +58,7 @@ SPEC = {
     "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C", finish="as printed", price=8.0,
                   note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
-    "disc": dict(material="7075-T6 sheet 4 mm", process="waterjet", finish="deburred", price=48.0),
+    "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
     "web": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM on its side, 4 lines of 0.4", finish="as printed", price=0.4),
     "white_ring": dict(material="PA12 filament, natural white", process="FDM, 5 per wheel", finish="as printed", price=0.7),
@@ -153,7 +153,7 @@ Y_S0 = Y_E + T_AL                      # 72 free edge of the printed shell
 SEAT = 275.0                           # crown pad seat
 Y_STEP = 107.0                         # crown pads inside, side pads outside
 Y_FL = Y_D + T_DISC + T_AL             # 157 flange face: flat disc and star feet are clamped on it
-W_ST, W_STAR = 12.0, 10.0              # straps of the disc and of the star
+W_ST, W_STAR = 18.0, 10.0              # straps of the disc and of the star
 R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge centres the shell
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
@@ -522,7 +522,7 @@ def build():
             n = dirv(B_SCR, PHASE + 72.0 * k)
             J.append(Joint(f"cap_{s}{k}", 4, t(n * (RO - 0.05)), t(n * -1), [f"cap_{s}", f"white_ring{k}_{s}", f"shell{2 * k}_{s}"], end="insert", head="FHCS", grade="8.8", L=12, precut=(f"white_ring{k}_{s}",), tool_len=120, step="W6 cap"))
         for k in range(5):
-            J.append(Joint(f"disc_{s}{k}", 5, t(P3(51.5, PHASE + HALF + 72.0 * k, Y_D + T_DISC)), n_in, [f"disc_{s}", f"hub_{s}"], grade="10.9", L=14, tool_len=120, step="W2 disc to hub"))
+            J.append(Joint(f"disc_{s}{k}", 5, t(P3(51.5, PHASE + HALF + 72.0 * k, Y_D + T_DISC)), n_in, [f"disc_{s}", f"hub_{s}"], grade="10.9", L=12, tool_len=120, step="W2 disc to hub"))
 
         for k, d in enumerate(RS04_FRONT):
             if k % 2:

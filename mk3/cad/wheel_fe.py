@@ -154,9 +154,9 @@ class Hemisphere:
         q = shapely.set_precision(W.profile(), .02)
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
-        self.names = ("shell", "edge ring", "rim", "feet", "white ring", "cap")
-        self.m = m = Section([(q, E_shell, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33),
-                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell, .39), (cap, 2350.0, .37)], h)
+        fill = shapely.set_precision(W.infill(), .02)                       # the white ring is only clamped, and cut in five: a tenth of its stiffness
+        self.m = m = Section([(q.difference(fill), E_shell, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33),
+                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell / 10, .39), (cap, 2350.0, .37), (fill, E_shell * W.FILL ** 2, .3)], h)
         X = m.X
         self.edge = e = np.flatnonzero((abs(X[:, 0] - W.R_IN) < 1e-6) & (X[:, 1] > W.Y_D - 1e-6) & (X[:, 1] < W.Y_D + t + 1e-6))
         m.factor(lambda r, y: r < -1, nmax, ((lambda r, y: (abs(r - W.R_IN) < 1e-6) & (y < W.Y_D + t + 1e-6)), 20.0))

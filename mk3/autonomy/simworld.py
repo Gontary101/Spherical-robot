@@ -7,6 +7,7 @@ What the autonomy may know leaves through sense(): LiDAR and depth points, a dri
 state. Ground truth stays in here.
 """
 import math
+import os
 
 import mujoco
 import numpy as np
@@ -20,7 +21,9 @@ from lowlevel import LowLevel
 
 DT = 0.002
 LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3
-CAM_X, CAM_Z, CAM_TILT = 0.245, 0.055, math.radians(25)
+# as built (cad/body.py, CAM): front glass 280 mm from the centre, 20.5 deg above the equator, looking straight out, that is UP
+CAM_X, CAM_Y, CAM_Z = 0.262, -0.044, 0.098
+CAM_TILT = math.radians(float(os.environ.get("GYRA_CAM_TILT", -20.5)))      # deg down
 BATTERY_WH = 48.0 * 17.5
 MAST = ('<geom name="mast" type="capsule" fromto="0 0 0.24 0 0 0.375" size="0.033" group="3" friction="0.3" mass="0" rgba=".2 .2 .2 1"/>')
 
@@ -225,9 +228,9 @@ class Sim:
         return True
 
     # ---------------------------------------------------------------- sensors
-    def _cast(self, o, D, n, cut):
+    def _cast(self, o, D, n, cut, skip=-1):
         dist, gid = np.zeros(n), np.zeros(n, np.int32)
-        mujoco.mj_multiRay(self.r.m, self.r.d, o, np.ascontiguousarray(D).ravel(), np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, -1, gid, dist, None, n, cut)
+        mujoco.mj_multiRay(self.r.m, self.r.d, o, np.ascontiguousarray(D).ravel(), np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, skip, gid, dist, None, n, cut)
         ok = (gid >= 0) & (dist > 0)
         return dist, ok & (self.kind[gid] != 3)
 
@@ -257,7 +260,7 @@ class Sim:
         return D[ok] * dist[ok, None] + [0, 0, LIDAR_Z]
 
     def depth(self, front):
-        """One D435i frame (vertical mount, 58 x 87 deg, tilted 25 deg down), 0.2 - 3 m, noise 2 % of range. Body frame."""
+        """One D435i frame (vertical mount, 58 x 87 deg, tilted by CAM_TILT), 0.2 - 3 m, noise 2 % of range. Body frame."""
         f, r = self.w.faults, self.rng
         if f["depth_blackout"] or (f["depth_drop"] > 0 and r.random() < f["depth_drop"]):
             return np.zeros((0, 3))
@@ -270,9 +273,9 @@ class Sim:
         c = np.stack([np.ones(n), U.ravel(), V.ravel()], 1)
         L = np.linalg.norm(c, axis=1)
         D = np.stack([sg * (ct * c[:, 0] + st * c[:, 2]), sg * c[:, 1], -st * c[:, 0] + ct * c[:, 2]], 1) / L[:, None]
-        o = np.array([sg * CAM_X, 0.0, CAM_Z])
+        o = np.array([sg * CAM_X, CAM_Y, CAM_Z])
         s = self.s
-        dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0)
+        dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0, self.r.bid["base"])      # (its glass is flush with the hull, whose shape for contacts is coarser)
         z = dist / L                                               # depth along the optical axis
         ok &= (z > 0.2) & (z < 3.0)
         dist = dist * (1 + r.normal(0, 0.02, n))

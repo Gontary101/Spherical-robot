@@ -23,7 +23,7 @@ class Ride:
     W_ROLL = 16.0                          # rad/s, rolling on the springs of its treads
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
-    ACROSS = math.radians(15.5)            # side slope of the axle it does not enter
+    ACROSS = 0.66                          # side slope of the axle it does not enter, share of the one that tips it over
     V_SIDE = 1.5                           # m/s, see look()
     E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XS = np.arange(-0.10, 1.70, 0.04)
@@ -33,13 +33,14 @@ class Ride:
     def __init__(self, body):
         h = W.R - body.zc
         self.I = 0.034 * body.M + body.M * (HO ** 2 + h ** 2)         # rolling about a crown
-        self.m, self.d, self.lean = body.M * G, math.hypot(h, HO), math.atan(HO / h)       # it tips over a crown at `lean`
+        self.m, self.h, self.lean_out, self.lean_in = body.M * G, h, math.atan(HO / h), math.atan(YL[0] / h)       # tips over at lean
         self.PUSH = body.M * G * HO / (2 * LEVER) / 1.0                  # N per rad/s, the crown comes down at 1 rad/s at most
         self.reset()
 
     def reset(self):
         self.k, self.rate, self.acc, self.w1, self.down, self.side, self.t_up = 0, 0.0, 0.0, 0.0, False, 1.0, 0.0
         self.v_near, self.v_far, self.v_feel, self.E = 9.0, 9.0, 9.0, 0.0
+        self.lean = self.lean_out
         self.side_slope, self.lim, self.out, self.wall = 0.0, 9.0, False, False
 
     def look(self, s, height, v):
@@ -52,14 +53,16 @@ class Ride:
         c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
         X, Y = d * (self.XS[None, :] + 1.7 * far), np.concatenate([YL, YR])[:, None]
         h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
-        z = []
-        for a in (h[:2].mean(0), h[2:].mean(0)):
-            p = np.concatenate([np.full(7, a[0]), a, np.full(7, a[-1])])
-            z.append((np.lib.stride_tricks.sliding_window_view(p, 15) + self.CAP).max(1))
-        phi = (z[0] - z[1]) / (2 * W.HW)
+        p = np.concatenate([np.repeat(h[:, :1], 7, 1), h, np.repeat(h[:, -1:], 7, 1)], 1)
+        z = (np.lib.stride_tricks.sliding_window_view(p, 15, 1) + self.CAP).max(2)             # each tyre's inner and outer edge
+        phi = (np.maximum(z[0], z[1]) - np.maximum(z[2], z[3])) / (2 * W.HW)
+        # where the ground falls away under the lower tyre it stands on its inner edge and tips over that much earlier
+        drop = np.where(phi > 0, z[2] - z[3], z[0] - z[1])
+        drop = (np.concatenate([drop[:1], drop[:-1]]) + drop + np.concatenate([drop[1:], drop[-1:]])) / 3
+        tips = np.where(drop > 0.007, self.lean_in, self.lean_out)
         step = np.abs(phi[3:] - phi[:-3])                      # change of the axle's side slope over 12 cm
         dist = np.maximum(self.XS[1:-2] - 0.05 - self.LAG * abs(s["v"]) + 1.7 * far, 0.0)
-        left = np.clip(1 - np.abs(np.arctan(phi[1:-2])) / self.lean, 0.05, 1.0)       # (squared: share of the tipping energy the side slope leaves)
+        left = np.clip(1 - np.abs(np.arctan(phi[1:-2])) / tips[1:-2], 0.05, 1.0)      # (squared: share of the tipping energy the side slope leaves)
         ok = self.KICK * left                                  # rad/s it may be thrown with
         # an undulation turns it with v dphi/ds; an edge of height h with the slope sqrt(2 h / R) at which a wheel starts to climb it,
         # but never faster than the treads' springs do
@@ -69,13 +72,14 @@ class Ride:
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
         v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
         # not onto a side slope on which it could hardly stand (out of one it may always go)
-        wall = (np.abs(phi[1:-2]) > self.ACROSS) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
+        wall = (np.abs(phi[1:-2]) > self.ACROSS * tips[1:-2]) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
         v = float(np.sqrt(np.where(wall, 0.0, np.maximum(v0, 0.08)) ** 2 + 2 * self.BRAKE * dist).min())
         if not far:
             self.wall = bool((wall & (self.XS[1:-2] < 0.5)).any())
         if far:
             self.v_far = v
         else:
+            self.lean = float(tips[2])
             self.v_near, self.side_slope = v, float(phi[2] + (phi[3] - phi[2]) * 0.5)
             self.v_far = self.v_far if abs(s["v"]) > 1.4 else 9.0
 
@@ -89,10 +93,11 @@ class Ride:
         self.w1 = w
         self.rate += a * (w - self.rate)
         # energy of the rocking (turning and raised) as a share of what it takes from this slope over the crown; its last peak counts
-        up = lambda x: self.m * self.d * math.cos(self.lean - min(x, self.lean))
+        top = self.m * self.h / math.cos(self.lean)
+        up = lambda x: top * math.cos(self.lean - min(x, self.lean))
         rest = up(abs(self.side_slope))
         E = 0.5 * self.I * self.rate ** 2 + max(up(abs(s["roll"]) - self.SOFT) - rest, 0.0)
-        self.E = max(E / max(self.m * self.d - rest, 0.3), self.E * (1 - dt / self.T_CALM))
+        self.E = max(E / max(top - rest, 0.3), self.E * (1 - dt / self.T_CALM))
         lim = max(self.V_CALM * (1 - self.E / self.E_MAX), 0.08) if self.E > self.E_FREE else 9.0
         self.v_feel = lim if lim < self.v_feel else min(self.v_feel + 0.8 * dt, 9.0) if self.v_feel < 2 else 9.0
         g = 1.0 if self.acc > 0 else -1.0
