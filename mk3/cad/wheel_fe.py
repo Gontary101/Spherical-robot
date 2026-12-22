@@ -124,18 +124,30 @@ class Section:
         c, s = np.cos(n * th), np.sin(n * th)
         return np.stack([(self.U[:, 0::3] * c).sum(0), (self.U[:, 1::3] * c).sum(0), (self.U[:, 2::3] * s).sum(0)], 1)
 
+    def comp(self, q, th):
+        """Stresses (rr, yy, tt, ry, rt, yt) of every element at theta, integration point q."""
+        e = 0
+        for n in range(len(self.U)):
+            b = np.einsum("eij,ej->ei", self.B(q, n), self.U[n][self.dof])
+            b[:, [0, 1, 2, 3]] *= math.cos(n * th)
+            b[:, 4:] *= math.sin(n * th)
+            e = e + b
+        return np.einsum("eij,ej->ei", self.D, e)
+
     def stress(self, th):
         """von Mises stress per element at theta."""
         out = 0
         for q in range(3):
-            e = 0
-            for n in range(len(self.U)):
-                b = np.einsum("eij,ej->ei", self.B(q, n), self.U[n][self.dof])
-                b[:, [0, 1, 2, 3]] *= math.cos(n * th)
-                b[:, 4:] *= math.sin(n * th)
-                e = e + b
-            s = np.einsum("eij,ej->ei", self.D, e)
+            s = self.comp(q, th)
             out = np.maximum(out, np.sqrt(((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) / 2 + 3 * (s[:, 3:] ** 2).sum(1)))
+        return out
+
+    def across(self, th, lean=(0.0, 12.0, 24.0, 36.0)):
+        """Tension per element on printed layers whose normal leans by `lean` deg from the tangential direction: 0 at the seam face the segment stands on, 36 at the other."""
+        out = 0
+        for s in (self.comp(q, th) for q in range(3)):
+            for a in np.radians(lean):
+                out = np.maximum(out, s[:, 2] * math.cos(a) ** 2 + s[:, 0] * math.sin(a) ** 2 + 2 * abs(s[:, 4]) * math.sin(a) * math.cos(a))
         return out
 
     def hoop(self, th):
@@ -313,7 +325,8 @@ class Dent:
         p = (T @ p).reshape(len(nod), len(th))
         m.U = m.back([(p @ np.cos(n * th) * S_[n]) @ L for n in range(N)])
         v = np.array([m.stress(t) for t in np.radians([0, 3, 6, 9, 12, 15, 18])]).max(0) * self.ok
-        return dict(d=d, v=v, area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
+        z = np.array([m.across(t) for t in np.radians([0, 6, 12, 18])]).max(0) * self.ok * (m.reg == 0)
+        return dict(d=d, v=v, z=float(z.max()), area=float(area[p.ravel() > 0].sum()), F=float(p.sum()), at=m.X[m.T[:, :3]].mean(1)[np.where(m.reg == 0, v, 0).argmax()])
 
 
 if __name__ == "__main__":

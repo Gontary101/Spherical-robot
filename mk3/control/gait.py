@@ -26,7 +26,9 @@ KA = 0.18                                  # front tip's place: from KA to KA + 
 KN = int((PX + L - KA) / H) + 3
 PHI0, DPHI, PN = math.radians(-60), math.radians(3), 41    # pitch grid of the postures with the front tip lifted (nose up +)
 A_MIN = math.radians(S.MIN_DEG) + 0.02
-GAP, GAP_B, SWING, BAD = 25.0, 80.0, 5.0, 1e6    # costs: 10 mm without static support, the same during a swing, one swing, impossible
+# costs. Without static support nothing balances the drive torque, which turns the nose up, and the front tip can only turn it up further:
+# 10 mm of that cost GAP + STEEP sin^2(contact angle), and a nose that comes down there, or goes up faster than TURN, costs extra
+GAP, STEEP, TURN, SWING, BAD = 12.0, 600.0, 0.05, 5.0, 1e6      # (TURN: rad per 10 mm; SWING: one swing; BAD: impossible)
 MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the force control may use more)
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
@@ -222,8 +224,8 @@ def statics(a1, a2, F, Fon, B, Bon, phi, M, drop, d, use, out):
             al = a1 if not n2 or d < 0 else a2
             bx, bz = d * PUSH * math.cos(al), 1.0 + max(d * PUSH * math.sin(al), 0.0)
             v1, w1 = carry(gx, gz, gm, cost, use, 7, bx, bz, drop * sp + shift)
-            if v1 >= BAD and flat and abs(phi) < 0.08:
-                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0, 1.0, 0.0)
+            if v1 >= BAD and flat and (abs(phi) < 0.08 or Fon and phi > 0):      # (nose up: it sinks onto the front tip)
+                v1, w1 = carry(gx, gz, gm, cost, use, 7, 0.0, 1.0, max(drop * sp, 0.0) if abs(phi) >= 0.08 else 0.0)
                 v2, w2 = v1, w1
                 out[r, p] = v1 - 1.0 if v1 < BAD else BAD
                 continue
@@ -247,6 +249,7 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
         zi[i] = Z
         a1, a2 = wheel_contacts(hw, x0, dx, X, Z, 0.002)
         ai[i, 0], ai[i, 1] = a1, a2
+        gap = GAP + STEEP * math.sin(a1 if math.isnan(a2) or d < 0 else a2) ** 2
         sl = math.atan((at(zw, x0, dx, X + 0.35) - at(zw, x0, dx, X - 0.35)) / 0.7)
         slope[i] = sl
         for k in range(KN):
@@ -282,9 +285,9 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
                 out[0, 1], out[1, 1] = out[0, 0], out[1, 0]
             for r in range(2):
                 for p in range(2):
-                    CA[i, k, r, p] = (out[r, p] + w if out[r, p] < BAD else GAP + w) if (r == 0 or Bon) else BAD
+                    CA[i, k, r, p] = (out[r, p] + w if out[r, p] < BAD else gap + w) if (r == 0 or Bon) else BAD
                     if edge and p == 1 and CA[i, k, r, 0] < GAP:
-                        CA[i, k, r, p] = GAP
+                        CA[i, k, r, p] = gap
         for j in range(PN):
             phi = PHI0 + j * DPHI
             b = touch(zr, rr, x0, dx, X, Z, phi, False, top, A_MIN, 40)
@@ -300,8 +303,8 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
             statics(a1, a2, F, False, B, Bon, phi, M, zc, d, use, out)
             w = 1.2 * abs(phi - sl) + 1.5 * max(0.0, abs(phi) - 0.6) + 0.05
             for r in range(2):
-                CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else GAP_B + w) if (r == 0 or Bon) else BAD
-            CB[i, j, 0] += GAP                                  # both in the air: only if nothing else goes
+                CB[i, j, r] = (out[r, 0] + w if out[r, 0] < BAD else gap + w) if (r == 0 or Bon) else BAD
+            CB[i, j, 0] += 6.0                                  # both in the air: only if nothing else goes
 
 
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
@@ -345,6 +348,9 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                         c = VA[n, kk, rr] + CA[n, kk, rr, p] + wp * abs(FA[n, kk] - FA[i, k]) + (0.25 * abs(mv) if d < 0 else 0.0)
                         if rr != r:
                             c += SWING / 2 + 0.3
+                        if CA[n, kk, rr, p] >= GAP:
+                            t = FA[n, kk] - FA[i, k]
+                            c += 300.0 * max(0.0, t - TURN) + 800.0 * max(0.0, -t - 0.01)
                         if c < best:
                             best, arg = c, kk + (100 if rr else 0)
                 for j in range(PN):                             # the front tip lifts on the way
@@ -368,12 +374,14 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                         if VB[n, jj, rr] >= BAD or (r == 1 and rr == 1 and not abs(XB[n, jj] + d * H - XB[i, j]) < 0.045):
                             continue
                         c = VB[n, jj, rr] + CB[n, jj, rr] + wp * DPHI * abs(jj - j) + (SWING / 2 + 0.3 if rr != r else 0.0)
+                        if CB[n, jj, rr] >= GAP and jj < j:
+                            c += 34.0
                         if c < best:
                             best, arg = c, jj + (100 if rr else 0)
                 kk = LB[n, j]                                   # the front tip touches down on the way
                 if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
                     c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
-                        + (GAP_B if CA[n, kk, r, 1] >= GAP else 0.0)
+                        + (2 * CA[n, kk, r, 1] if CA[n, kk, r, 1] >= GAP else 0.0)
                     if c < best:
                         best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:

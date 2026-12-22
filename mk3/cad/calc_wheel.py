@@ -19,6 +19,7 @@ G, MU = 9.81, 0.15
 SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=W.SY_SH)
 AS = {4: 8.78, 5: 14.2, 6: 20.1}                                    # stress areas
 PROOF = {"8.8": 580.0, "10.9": 830.0, "A2-70": 450.0}
+LAYER = 0.65 * 42.0                                                 # PA12 across the layers: 42 MPa (Stratasys FDM Nylon 12, heated chamber), 0.65 for a small printer: assumed, W.coupon() tests it
 yw, R = S.WHEEL_Y, S.R
 yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
@@ -245,8 +246,11 @@ def hemisphere():
         e, case = q["v"][D.m.reg == 0].max(), f"1500 N |y| {y:.0f}"
         note("printed shell, elastic peak at a fillet, first yield", e, SY["pa12"], case, need=1.0)
         note(f"printed shell, the same against {notch:.2f} x yield", e, notch * SY["pa12"], case)
+        note("printed shell, tension across the layers", q["z"], LAYER, case)
         P = np.interp(y, [k for k, off in drop if off == 0], [v[0] for (k, off), v in drop.items() if off == 0])
-        e = D.press(y, P)["v"][D.m.reg == 0].max()
+        q = D.press(y, P)
+        e = q["v"][D.m.reg == 0].max()
+        note("printed shell, tension across the layers", q["z"], LAYER, f"0.3 m |y| {y:.0f}", need=1.0, part="drop 0.3 m")
         dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa12']:.0f} %")
     for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
         row(case, part, what, val, allow, unit, need, inv)

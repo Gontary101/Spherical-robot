@@ -329,7 +329,7 @@ GUARD_Y = (103.0, 105.0)
 POSTS = ((48.0, -57.5), (60.5, -93.1))
 R_TIL = 1.5                            # walls and floor of the computer's housing
 RC1, Y_LID = 198.0, 118.2              # outer radius of the housing, top of its walls
-ZB = 74.5                              # inner edge of the computer's board
+Z_J = 74.5                              # inner edge of the computer's board
 Y_CAR = 92.0                           # carrier over the computer
 
 SPEC.update({
@@ -420,9 +420,9 @@ SHO_ITEMS = {
 A_DC = (59.5, 91.1, 121.6)              # converters and fuses: equal gaps in the sector
 TOP_ITEMS = [("dcdc24", "dcdc24", A_DC[0], 77.0, 0.0, 25.4, 25.4, YO + 1, .009, 0), ("dcdc12", "dcdc12", A_DC[1], 77.0, 0.0, 31.8, 43.2, YO + 1, .015, 0)]
 TOP_SCREWS = ((100.0, 72.2), (100.0, 110.1), (77.0, 47.2), (77.0, 132.8))
-A_WING = (59.0, 121.0)
+A_WING = (57.0, 123.0)
 CAR_ITEMS = [("reg5", "reg5", A_WING[0], 81.0, 0.0, 17.8, 17.8, Y_CAR + 3.6, .003, 0), ("can_if0", "can_if", A_WING[0], 104.0, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("servo_if", "servo_if", A_WING[0], 158.5, 0.0, 33.0, 42.0, Y_CAR + 3.6, .012, 0),
-             ("amp", "amp", A_WING[1], 81.0, 0.0, 17.8, 19.4, Y_CAR + 3.6, .003, 0), ("can_if1", "can_if", A_WING[1], 104.0, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("coil_drv", "led_drv", A_WING[1], 160.0, 0.0, 25.4, 17.8, Y_CAR + 3.6, .003, 0)]
+             ("amp", "amp", A_WING[1], 79.0, 0.0, 19.4, 17.8, Y_CAR + 3.6, .003, 1), ("can_if1", "can_if", A_WING[1], 104.0, 0.0, 50.8, 31.6, Y_CAR + 3.6, .014, 0), ("coil_drv", "led_drv", A_WING[1], 160.0, 0.0, 25.4, 17.8, Y_CAR + 3.6, .003, 0)]
 WP = dict(minus=-WT, plus=WT)           # the two terminal blocks of a tray: middle across; in the rear tray plus is the lower one, too
 
 
@@ -606,10 +606,10 @@ def dial(k):
 # ---- computer: one sealed housing on top of the left bowl. Module down on the plate through a block of aluminium, above the board a carrier with the router and the adapters
 J_HOLES = ((46.3, 3.8), (-46.3, 3.8), (46.3, 62.4), (-46.3, 62.4))
 CAR_POSTS = ((57.5, 91.0), (-57.5, 91.0), (57.5, 148.0), (-57.5, 148.0))
-LID_POSTS = ((75.8, 48.6), (75.8, 131.4), (124.0, 46.6), (124.0, 133.4), (192.0, 51.0), (192.0, 90.0), (192.0, 129.0))      # r, deg
-C_SCREWS = ((62.5, 78.5), (-62.5, 78.5), (129.5, 139.1), (-129.5, 139.1))                                          # the outer two into the spokes
+LID_POSTS = ((75.8, 48.6), (75.8, 131.4), (124.0, 46.6), (124.0, 133.4), (192.0, 47.4), (192.0, 90.0), (192.0, 132.6))      # r, deg
+C_SCREWS = ((62.5, 78.5), (-62.5, 78.5), (120.7, 126.9), (-120.7, 126.9))                                          # the outer two into the spokes
 Y_J = YO + 18.0                        # underside of the board
-R_CAMR = 180.0                         # where the rear camera's cable leaves the housing
+R_ANT, Y_ANT = 112.0, 112.0             # where the antennas' leads leave the housing: over the terminals
 OD10, ODK = 5.5, 8.5                   # 10 AWG silicone; loom
 R_LOOM = 148.0
 
@@ -621,17 +621,17 @@ def gland(a, r, y, d, sg):
     return c(d / 2 + 1.1, 0, 6), solid(g)
 
 
-GLANDS = {"gland_F": (TOP[0], R_LOOM, Y_K, ODK, 1), "gland_R": (TOP[1], R_LOOM, 82.0, ODK, -1), "gland_C": (TOP[1], R_CAMR, Y_K, 4.5, -1)}
+GLANDS = {"gland_F": (TOP[0], R_LOOM, Y_K, ODK, 1), "gland_R": (TOP[1], R_LOOM, 82.0, ODK, -1), "gland_A": (TOP[1], R_ANT, Y_ANT, 5.0, -1)}
 
 
 def comp_tray():
     g = tile2(R0_, RC1, *TOP, c=6.0)
     s = flat(g, YO, YO + R_TIL).fuse(flat(g.difference(g.buffer(-R_TIL)), YO, Y_LID))
     f = YO + R_TIL
-    s = s.fuse(*[cyl(3.6, (x, YO, ZB + z), (x, Y_J, ZB + z)) for x, z in J_HOLES], *[cyl(4.0, (x, YO, z), (x, Y_CAR, z)) for x, z in CAR_POSTS],
+    s = s.fuse(*[cyl(3.6, (x, YO, Z_J + z), (x, Y_J, Z_J + z)) for x, z in J_HOLES], *[cyl(4.0, (x, YO, z), (x, Y_CAR, z)) for x, z in CAR_POSTS],
                *[cyl(4.2, (x, YO, z), (x, TF + 1, z)) for x, z in C_SCREWS])
     s = s.fuse(*[cyl(3.8, (x, YO, z), (x, Y_LID, z)) for x, z in [pxz(*q) for q in LID_POSTS]])
-    s = s.cut(box(-22.9, 22.9, YO - 1, YO + 9, ZB + 3.6, ZB + 44.4), *[gland(*v)[0] for v in GLANDS.values()])
+    s = s.cut(box(-22.9, 22.9, YO - 1, YO + 9, Z_J + 3.6, Z_J + 44.4), *[gland(*v)[0] for v in GLANDS.values()])
     return solid(s.clean())
 
 
@@ -654,14 +654,14 @@ def carrier():
 
 # Ethernet and USB-C toward the front loom, 12 V toward the rear one
 PORTS = {"dc": (-49.5, -40, 11, 14), "hdmi": (-34, -19, 6, 12), "usb_b": (-14.6, 0.3, 15.6, 17), "usb_a": (2, 17.7, 15.6, 17), "rj45": (20, 36.4, 13.5, 21), "usbc": (39, 47, 4, 8)}       # x from ... to, height, depth
-ZP = ZB + 80 + 1.4                     # face of the ports
+ZP = Z_J + 80 + 1.4                     # face of the ports
 
 
 def j401():
-    s = box(-50, 50, Y_J, Y_J + 1.6, ZB, ZB + 80)
+    s = box(-50, 50, Y_J, Y_J + 1.6, Z_J, Z_J + 80)
     for x0, x1, h, d in PORTS.values():
         s = s.fuse(box(x0, x1, Y_J - h, Y_J + .1, ZP - 1.4 - d, ZP))
-    s = s.fuse(box(-35, 45, Y_J + 1.5, Y_J + 4.8, ZB + 18, ZB + 40), box(-36, 36, Y_J - 5, Y_J + .1, ZB + 10, ZB + 15))                                       # M.2 cards, module socket
+    s = s.fuse(box(-35, 45, Y_J + 1.5, Y_J + 4.8, Z_J + 18, Z_J + 40), box(-36, 36, Y_J - 5, Y_J + .1, Z_J + 10, Z_J + 15))                                       # M.2 cards, module socket
     return solid(s)
 
 
@@ -669,15 +669,15 @@ def computer(k):
     k.add("comp_tray", comp_tray(), render="nylon", rho="pa12")
     for i, (x, z) in enumerate(C_SCREWS):
         fixing(k, f"comp_screw{i}", ["comp_tray"], x, z, TF + 1, "L", 8, "B7 dial")
-    k.add("heat_block", box(-22.5, 22.5, YO, YO + 8, ZB + 4, ZB + 44), render="alu", rho="al")
+    k.add("heat_block", box(-22.5, 22.5, YO, YO + 8, Z_J + 4, Z_J + 44), render="alu", rho="al")
     k.link("heat_block", "comp_tray", "sealed in with silicone")
     k.add("j401", j401(), render="pcb", mass=0.115, kind="cots")
-    k.add("orin_nx", box(-34.8, 34.8, Y_J - 9.0, Y_J - 5.2, ZB + 1.5, ZB + 46.5), render="motor_black", mass=0.028, kind="cots")
+    k.add("orin_nx", box(-34.8, 34.8, Y_J - 9.0, Y_J - 5.2, Z_J + 1.5, Z_J + 46.5), render="motor_black", mass=0.028, kind="cots")
     k.link("orin_nx", "j401", "SO-DIMM socket, two clips")
-    k.add("nx_pad", box(-20, 20, YO + 8, Y_J - 9.0, ZB + 4, ZB + 44), key="pad", render="tpu", mass=0.004, kind="consumable")
+    k.add("nx_pad", box(-20, 20, YO + 8, Y_J - 9.0, Z_J + 4, Z_J + 44), key="pad", render="tpu", mass=0.004, kind="consumable")
     k.link("orin_nx", "heat_block", "gap pad")
     for i, (x, z) in enumerate(J_HOLES):
-        k.screw(f"j401_screw{i}", 3, (x, Y_J + 1.6, ZB + z), (0, -1, 0), ["j401", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=60, step="C computer on the bench")
+        k.screw(f"j401_screw{i}", 3, (x, Y_J + 1.6, Z_J + z), (0, -1, 0), ["j401", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=60, step="C computer on the bench")
     k.add("carrier", carrier(), render="nylon", rho="pa12")
     for i, (x, z) in enumerate(CAR_POSTS):
         k.screw(f"carrier_screw{i}", 3, (x, Y_CAR + 1.6, z), (0, -1, 0), ["carrier", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=60, step="C computer on the bench")
@@ -703,8 +703,22 @@ def computer(k):
     for n, (pts, R, od) in lead_in().items():
         k.add(n, cable(pts, R, od), key="data_lead", render="nylon", mass=0.012, kind="consumable")
         k.link(n, "plugs", "moulded")
-    for a, b in (("cam_F", "usbc_lead"), ("cam_F", "eth_lead"), ("eth_lead", "usbc_lead")):
+    g, o = pxz(R_ANT, TOP[1]), pxz(1, TOP[1] + 90)
+    x, z = HOLE_ANT
+    k.add("ant_lead", cable([(-34.0, Y_ANT, 79.5), (-48.0, Y_ANT, 79.5), (-66.0, Y_ANT, z0_(g, o, -66.0)), (g[0] + 22 * o[0], Y_ANT - 2, g[1] + 22 * o[1]), (-x, 76.0, z), (-x, 50.0, z)], [8.0, 8.0, 12.0, 10.0], 5.0),
+          key="data_lead", render="nylon", mass=0.02, kind="consumable")
+    for n in ("gland_A", "comp_tray", "router", "belt_panel_R"):
+        k.link("ant_lead", n, "3 coaxial leads in a sleeve")
+    k.add("ant_plugs", box(-34, -22, Y_ANT - 4, Y_ANT + 4, 75.5, 83.9).fuse(box(10, 22, Y_ANT - 4, Y_ANT + 4, 75.5, 83.9)), key="plugs", render="brass", mass=0.008, kind="cots", part_of="router", pn="angled SMA plugs", price=4.0, verified=False)
+    k.link("ant_plugs", "router", "screwed on")
+    k.link("ant_plugs", "ant_lead", "crimped")
+    for a, b in (("cam_F", "usbc_lead"), ("cam_F", "eth_lead"), ("eth_lead", "usbc_lead"), ("cam_R", "dc_lead")):
         k.link(a, b, "side by side in one sleeve")
+
+
+def z0_(g, o, x):
+    """z at x on the line through g along o."""
+    return g[1] + (x - g[0]) * o[1] / o[0]
 
 
 def lead_in():
@@ -717,10 +731,12 @@ def lead_in():
          "usbc_lead": ([(x0, Y_K + 1.3, z0), (64.0, Y_K + 1.3, on(64.0)), (64.0, Y_K + 1.3, ZP + 7), (47.6, Y_K + 1.3, ZP + 7)], [12.0, 9.0], 3.2),
          "eth_lead": ([(x0, Y_K - 3, z0), (75.0, 73.5, on(75.0)), (75.0, 73.5, 172.0), (62.0, 95.0, 187.0), (9.2, yr, 188.0), (9.2, yr, 179.1)], [12.0, 10.0, 12.0, 6.5], 3.2),
          "patch": ([(28.2, 76.2, ZP + 21.1), (28.2, 76.2, 187.0), (28.2, yr, 187.0), (28.2, yr, 179.1)], [7.5, 7.5], 3.2),
+         "cam_R": ([(-x0, 82.0, z0), (-74.5, 80.0, on(74.5)), (-74.5, Y_K, ZP + 15.5), (-13.7, Y_K, ZP + 15.5)], [14.0, 12.0], 4.5),
          "dc_lead": ([(-x0, 82.0, z0), (-68.0, 82.0, on(68.0)), (-68.0, 77.7, ZP + 7), (-49.6, 77.7, ZP + 7)], [14.0, 10.0], 5.0)}
     return d
 
 
+mir = lambda P: [(-x, y, z) for x, y, z in P]
 A_IN = 55.0                            # the looms end here, inside the housing
 
 
@@ -854,7 +870,7 @@ def wires(k):
         k.link(f"tail_shoulder_{side}", "relay_coil" if side == "L" else "ptc_12v", "plugged")
         k.link(f"motor_plus_{side}", "contactor_studs" if side == "L" else "clamp", "lug" if side == "L" else "soldered")
     k.link("battery_plus_L", "contactor_studs", "lug")
-    for a, bs in (("loom_F_L", ("gland_F", "comp_tray", "cam_F", "usbc_lead", "eth_lead")), ("loom_R_L", ("gland_R", "comp_tray", "dc_lead"))):
+    for a, bs in (("loom_F_L", ("gland_F", "comp_tray", "cam_F", "usbc_lead", "eth_lead")), ("loom_R_L", ("gland_R", "comp_tray", "dc_lead", "cam_R"))):
         for b in bs:
             k.link(a, b, "through the wall, then to the plugs")
     k.link("loom_F_R", "tray_top_R", "soldered to the converters")
@@ -900,42 +916,35 @@ TS = 1.0
 Y_FACE = (-59.0, 33.0)                 # the belt panels leave the strip of the arm open
 X_CAM, Z_KNOB, Y_KNOB, R_CAM = 201.0, -122.5, -20.0, 43.5             # the knob turns the cam 90 deg down: the slots in face and plate are as high as that needs
 X_LATCH = 232.0                        # outer face of the wall that carries the latch
-Z_PCB = (-157.0, -155.4)
 SPEC.update({
-    "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", price=29.0, qty_note="same flat pattern, the front one with openings for the ports"),
-    "drawer_lid": dict(SHEET, material="5052-H32 sheet 1 mm", price=12.0),
+    "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", price=29.0, qty_note="front and rear equal, for cargo"),
     "drawer_face": dict(PRINT, price=38.0),
     "latch": dict(pn="Southco E3 VISE ACTION, wing knob, key locking CH751, fixed grip 35 mm (zinc)", supplier="Southco", price=16.0, verified=True,
                   source="Southco handbook E3: hole 22.5 with 19.1 flats, knob 28/56 x 21.5, body 40 deep, cam reach 45, 300 N static"),
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
-    "j401": dict(pn="Seeed 102110769 reComputer J401 carrier with 256 GB NVMe and M.2 WiFi card", supplier="Seeed Studio", price=179.0, verified=True, source="vendor drawing: 100 x 80, ports on one 100 mm edge; hole positions scaled from a photo, measure before pressing the standoffs"),
-    "orin_nx": dict(pn="NVIDIA Jetson Orin NX 16 GB (900-13767-0000-000)", supplier="Seeed / Arrow", price=699.0, verified=True, source="NVIDIA: 69.6 x 45 mm SO-DIMM; price of autumn 2025 dealers"),
-    "heat_block": dict(material="6061-T6 45 x 40 x 8", process="saw, face", finish="none, thermal epoxy to the drawer floor", price=6.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
-    "can_if": dict(pn="InnoMaker USB2CAN (gs_usb, 1 Mbit/s)", supplier="InnoMaker", price=29.0, verified=True, source="vendor drawing: 50 x 31 board; height 14 from another listing"),
-    "can_tray": dict(PRINT, price=3.0),
-    "router": dict(pn="Teltonika RUT241 (LTE, WiFi, 2 x Ethernet, 9-30 V)", supplier="Teltonika dealers", price=170.0, verified=True, source="Teltonika flyer 2025: 83 x 25 x 74 mm, 130 g, 9-30 V DC; dealer price"),
-    "lte_ant": dict(pn="flexible LTE antenna 80 x 15, SMA lead", supplier="Mouser", price=8.0, verified=False, source="usual size of the class"),
-    "main_plug": dict(pn="Molex Micro-Fit 3.0 panel mount, 12 circuits (43020-1200 + 43025-1200)", supplier="Mouser", price=4.0, verified=False, source="12 V, CAN 2 x 2, E-stop sense, servo bus, speaker; size from memory"),
-    "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
-    "standoff": dict(pn="PEM SOS-M3-18 self-clinching standoff", supplier="PennEngineering", price=0.6, verified=True, source="PEM catalogue: M3, length 18, hex 4.8 / d 5.4"),
 })
 FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-50.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer
 X_FL = DX[1] + 6.5
-LID_XY = ((11.0, 22.0), (11.0, -22.0), (X_FL, 40.0), (X_FL, -28.0))
 
 
-def drawer(front):
-    """Floor and top edge of the front wall end in 12 mm flanges that carry the face."""
+def drawer():
+    """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose, so the cargo reaches up to the latch."""
     x0, x1 = DX
     s = box(x0, x1, -DY, DY, DZ[0], DZ[1] - TS).cut(box(x0 + TS, x1 - TS, -DY + TS, DY - TS, DZ[0] + TS, 0))
-    s = s.fuse(box(x1 - 1, x1 + 12, -DY, 31, DZ[0], DZ[0] + TS), box(x1 - 1, x1 + 12, -DY, 46 if front else 31, DZ[1] - 2 * TS, DZ[1] - TS))
-    if front:                                                       # tab for the lid, ports, plug
-        s = s.fuse(box(x0 + 1, x0 + 13, -30, 30, DZ[1] - 2 * TS, DZ[1] - TS))
-        s = s.cut(box(x1 - 3, x1 + 1, -48.5, 50.5, -173.4, -155.9), box(x1 - 3, x1 + 1, -40, -12, -124, -112), box(x0 + 16, x1 - 16, -DY - 1, DY + 1, -130, -102))
-    else:
-        s = s.cut(box(x0 + 30, x1 - 30, -DY - 1, DY + 1, -126, 0))                 # low sides: easy to reach into
-    return solid(s.clean())
+    s = s.fuse(box(x1 - 1, x1 + 12, -DY, 31, DZ[0], DZ[0] + TS), box(x1 - 1, x1 + 12, -DY, 31, DZ[1] - 2 * TS, DZ[1] - TS))
+    s = s.cut(box(x0 + 30, x1 - 30, -DY - 1, DY + 1, -126, 0))                     # low sides: easy to reach into
+    return solid(s.cut(extrude_yz(rrect(-12.0, (DZ[0] + DZ[1]) / 2 - 1, 76, 66, 8), x1 - 3, x1 + .5)).clean())
+
+
+def extrude_yz(p, x0, x1):
+    """Outline (y, z) to a prism x0 ... x1."""
+    return rot_z90(extrude_xz([(y, z) for y, z in p], -x1, -x0))
+
+
+def rot_z90(s):
+    """x -> y, y -> -x."""
+    return s.rotate(Vector(0, 0, 0), Vector(0, 0, 1), 90)
 
 
 def drawer_face():
@@ -967,24 +976,11 @@ def latch():
     return s.fuse(cam)
 
 
-X_PCB = DX[1] - TS - 1.8               # the ports stay inside the wall: the board goes straight down
-
-
-def j401():
-    x1 = X_PCB
-    zb, zt = Z_PCB
-    s = box(x1 - 80, x1, -50, 50, zb, zt)
-    for y0, y1, h, d in ((40, 49.5, 11, 14), (19, 34, 6, 12), (-0.3, 14.6, 15.6, 17), (-17.7, -2, 15.6, 17), (-36.4, -20, 13.5, 21), (-47, -39, 4, 8)):       # DC jack, HDMI, USB x 2, RJ45, USB-C
-        s = s.fuse(box(x1 - d, x1 + 1.4, y0, y1, zb - h, zb + .1))
-    s = s.fuse(box(x1 - 62, x1 - 40, -35, 45, zt - .1, zt + 3.2), box(x1 - 70, x1 - 65, -36, 36, zb - 5, zb + .1))                                          # M.2 cards, module socket
-    return solid(s)
-
-
 def drawers(k):
     x0, x1 = DX
     fl = DZ[0] + TS
     for t, f in (("F", lambda q: q), ("R", c2)):
-        k.add(f"drawer_{t}", f(drawer(t == "F")), key="drawer", rho="al")
+        k.add(f"drawer_{t}", f(drawer()), key="drawer", rho="al")
         k.add(f"drawer_face_{t}", f(drawer_face()), key="drawer_face", render="nylon", rho="pa12")
         k.add(f"latch_{t}", f(latch()), key="latch", render="steel", mass=0.075, kind="cots")
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
@@ -993,41 +989,8 @@ def drawers(k):
     for i, (y, up) in enumerate(FACE_SCREWS):
         z = DZ[1] - TS if up > 0 else DZ[0]
         k.screw2(f"face_screw_{{s}}{i}", 3, (X_FL, y, z), (0, 0, -up), ["drawer_{s}", "drawer_face_{s}"], end="insert", head="BHCS", L=6, tool_len=80, step="D drawers on the bench")
-    # ---- computer drawer
-    lid = box(x0, x1 + 12, -DY, DY, DZ[1] - TS, DZ[1]).cut(box(x1 + .5, x1 + 13, 46, 60, -100, 0), *[cyl(3.6, (X_FL, y, -100), (X_FL, y, -80)) for y, up in FACE_SCREWS if up > 0])
-    k.add("drawer_lid", solid(lid), rho="al")
-    for i, (x, y) in enumerate(LID_XY):
-        k.screw(f"lid_screw{i}", 3, (x, y, DZ[1]), (0, 0, -1), ["drawer_lid", "drawer_F"], end="pem", head="BHCS", L=5, step="D drawers on the bench")
-    k.add("j401", j401(), render="pcb", mass=0.115, kind="cots")
-    xb = X_PCB - 80
-    k.add("orin_nx", box(xb + 1.5, xb + 46.5, -34.8, 34.8, Z_PCB[0] - 9.0, Z_PCB[0] - 5.2), render="motor_black", mass=0.028, kind="cots")
-    k.link("orin_nx", "j401", "SO-DIMM socket, two clips")
-    k.add("heat_block", box(xb + 4, xb + 44, -22.5, 22.5, fl, fl + 8), render="alu", rho="al")
-    k.add("nx_pad", box(xb + 4, xb + 44, -20, 20, fl + 8, Z_PCB[0] - 9.0), key="pad", render="tpu", mass=0.004, kind="consumable")
-    k.link("heat_block", "drawer_F", "thermal epoxy")
-    k.link("orin_nx", "heat_block", "gap pad")
-    for i, (a, y) in enumerate(((3.8, 46.3), (3.8, -46.3), (62.4, 46.3), (62.4, -46.3))):
-        n = f"standoff{i}"
-        k.add(n, cyl(2.7, (xb + a, y, fl), (xb + a, y, Z_PCB[0])), key="standoff", render="steel", rho="ss", kind="cots")
-        k.link(n, "drawer_F", "self-clinching")
-        k.screw(f"j401_screw{i}", 3, (xb + a, y, Z_PCB[1]), (0, 0, -1), ["j401", n], L=6, tool_len=40, step="D drawers on the bench")
-    for i, sg in enumerate((1, -1)):                                 # two CAN adapters on edge, left and right
-        m = (lambda q: q) if sg > 0 else mirror_y
-        k.add(f"can_tray{i}", m(box(6, 61, 36.6, 54.3, fl, fl + 9).cut(box(7.8, 59.0, 38.3, 52.6, fl + 2, fl + 20), box(18, 49, 30, 60, fl + 2, fl + 20))), key="can_tray", render="nylon_light", rho="pa12")
-        k.link(f"can_tray{i}", "drawer_F", "structural acrylic")
-        k.add(f"can_if{i}", m(box(8.0, 58.8, 50.8, 52.4, fl + 2, fl + 33.6).fuse(box(11, 27, 39, 50.9, fl + 10, fl + 26), box(46, 56, 42, 50.9, fl + 10, fl + 26))), key="can_if", render="pcb", mass=0.014, kind="cots")
-        k.link(f"can_if{i}", f"can_tray{i}", "snap pocket")
-    k.add("imu", box(20, 46, -18, 18, fl, fl + 9), render="motor_black", mass=0.0115, kind="cots")
-    k.link("imu", "drawer_F", "bonded with structural acrylic")
-    k.add("router", box(19, 102, -37, 37, DZ[1] - TS - 26, DZ[1] - TS - 1), render="motor_black", mass=0.130, kind="cots")
-    k.link("router", "drawer_lid", "reclosable tape, 1 mm")
-    k.add("lte_ant", box(X_LATCH - 3.0, X_LATCH - 2.4, -52, 28, -107.5, -92.5), render="brass", mass=0.003, kind="cots")
-    k.link("lte_ant", "drawer_face_F", "self-adhesive")
-    k.add("main_plug", box(x1 - 14, x1 + 9, -39.5, -12.5, -123.5, -112.5).fuse(box(x1, x1 + 1.2, -42, -10, -126, -110)), render="nylon", mass=0.012, kind="cots")
-    k.link("main_plug", "drawer_F", "snap-in")
-    for i, y in enumerate((-49.5, 12.0)):
-        k.add(f"wifi_ant{i}", box(X_LATCH - 3.0, X_LATCH - 2.4, y, y + 12, -166, -131), key="wifi_ant", render="brass", mass=0.001, kind="cots")
-        k.link(f"wifi_ant{i}", "drawer_face_F", "self-adhesive")
+    k.add("imu", box(-18, 18, -13, 13, ZD[1], ZD[1] + 9), render="motor_black", mass=0.0115, kind="cots")       # middle of the deck, 80 mm under the axle
+    k.link("imu", "deck", "bonded with structural acrylic")
 
 
 # ------------------------------------------------------------------------------------------------ mast: LiDAR on two rods, rack and servo
@@ -1170,12 +1133,13 @@ _u = Vector(RIM[1][0] - RIM[0][0], 0, RIM[1][1] - RIM[0][1]).normalized()
 _n = Vector(-_u.z, 0, _u.x)            # out of the console
 at = lambda s, h=0.0: Vector(RIM[0][0], 0, RIM[0][1]) + _u * s + _n * h
 LID_SCREWS = (4.6, 98.0)               # distance along the rim
-S_ESTOP, S_SOCK = 44.5, 78.0
+S_ESTOP, S_SOCK, Y_USB = 44.5, 78.0, 23.5
 SPEC.update({
     "bay": dict(PRINT, price=58.0, qty_note="front and rear equal, the front one with two openings for the harness"),
     "console_lid": dict(material="PA12", process="MJF print, 3 mm", finish="dyed black", price=16.0), "bay_lid": dict(PRINT, price=24.0),
     "estop": dict(pn="IDEC XA1E-BV3U02R (16 mm hole, 29 mm mushroom, 2 NC, IP65)", supplier="Mouser / RS", price=24.0, verified=True, source="IDEC catalogue XA series: button 29, 28 above the panel, 27.8 behind it"),
     "out_power": dict(pn="Neutrik NL4MP (48 V fused 10 A, 24 V)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
+    "usb_port": dict(pn="USB-C panel extension, two screws, 28 x 10 flange, with rubber cap (recovery of the computer)", supplier="cable dealers", price=9.0, verified=False, source="usual size"),
     "out_eth": dict(pn="Neutrik NE8FDP RJ45 feed-through", supplier="Thomann / Mouser", price=9.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30.5 deep"),
 })
 
@@ -1238,6 +1202,8 @@ def bays(k):
     for y in (13.4, -13.4):
         q = at(S_SOCK) + Vector(0, y, 0)
         s = s.cut(cyl(12.0, q - _n * 5, q + _n * 9))
+    u = at(S_ESTOP) + Vector(0, Y_USB, 0)
+    s = s.cut(place(box(-6.5, 6.5, -4.5, 4.5, -5, 9), u, _n, _u))
     k.add("console_lid", solid(s.clean()), render="nylon", rho="pa12")
     for i, d in enumerate(LID_SCREWS):
         k.screw(f"console_screw{i}", 3, (at(d, 3.0)).toTuple(), (_n * -1).toTuple(), ["console_lid", "bay_F"], end="insert", head="BHCS", L=8, step="B8 mast and bays", tool_len=60)
@@ -1249,6 +1215,8 @@ def bays(k):
         s = place(box(-15.5, 15.5, -13, 13, 0, 2.0), q + _n * 3, _n, _u).fuse(cyl(11.7, q - _n * 27.5, q + _n * 5.5)).cut(cyl(9.0, q - _n * 2, q + _n * 9))
         k.add(n, solid(s.clean()), render="nylon", mass=0.032, kind="cots")
         k.link(n, "console_lid", "two M3 thread-forming screws of the socket")
+    k.add("usb_port", solid(place(box(-14.5, 14.5, -5, 5, 0, 1.6), u + _n * 3, _n, _u).fuse(place(box(-6, 6, -4, 4, -20, 1), u + _n * 3, _n, _u)).cut(place(box(-4.5, 4.5, -1.7, 1.7, -4, 3), u + _n * 3, _n, _u))), render="nylon", mass=0.008, kind="cots")
+    k.link("usb_port", "console_lid", "two M2.5 screws of the port")
     k.add("bay_lid", c2(bay_lid()), render="nylon", rho="pa12")
     k.link("bay_lid", "bay_R", "hook and spring latch, opens by hand")
 
@@ -1257,7 +1225,12 @@ def bays(k):
 A_PAN = (-17.6, 34.0)                  # polar; below it follows the face of the drawer
 Y_PAN = (-59.5, 33.0)
 PAN_SCREWS = (-12.0, 8.0, 32.4)        # polar, on r 272: through the rim of the right plate
-CAM = (20.5, 255.0, -44.0)             # polar, inner radius, y of the camera, which stands upright: 58 deg wide, 87 deg high
+CAM_G, CAM_TILT = (268.9, -25.0), 20.0  # middle of the camera's glass (x, z; y 0), degrees below the horizontal. It stands upright, colour lens at the bottom: 58 deg wide, 87 deg high.
+                                       # From there it sees the ground 60 mm in front of the belt, 283 mm away (it measures from 280 on), and 2 mm stay to the arm actuator
+CAM = (-CAM_TILT, CAM_G[0] * math.cos(math.radians(CAM_TILT)) - CAM_G[1] * math.sin(math.radians(CAM_TILT)) - 25.05, 0.0)      # polar angle of its axis, back (along the axis), y
+H_CAM = CAM_G[0] * math.sin(math.radians(CAM_TILT)) + CAM_G[1] * math.cos(math.radians(CAM_TILT))      # its middle beside that ray
+CAM_WIN, Y_WIN = (-16.6, 4.0), 15.0    # clear opening in the belt: polar, half width; the view leaves it between -16.3 and 1.7 deg
+HOLE_ANT = (225.0, 84.0)               # leads of the antennas through the side wall (x, z)
 BAR_Y, BAR_A = (-21.0, 21.0), (8.5, 28.5)
 SOCK_A = 20.5
 SPK = (27.0, 94.0)                     # speaker in the inner wall: x from the pivot, z
@@ -1265,6 +1238,10 @@ SPEC.update({
     "belt_panel": dict(PRINT, price=92.0, qty_note="front and rear equal; skin, trough for the stowed tip wheels and camera pocket in one print"),
     "camera": dict(pn="Intel RealSense D435i", supplier="RealSense / Mouser", price=334.0, verified=True, source="data sheet: 90 x 25 x 25.05 mm, 75 g, 2 x M3 on 45 mm in the back, 3 mm deep, USB-C"),
     "camera_front": dict(pn="(front glass of the camera, same product)", price=0.0, supplier="-"),
+    "cam_window": dict(material="clear polycarbonate 1.5 mm, hard coated, formed to the belt's radius", process="routed, bent warm", finish="foam ring around the projector against reflections", price=6.0),
+    "cam_plug": dict(pn="USB-C 3.1 angled plug of the camera's cable", supplier="cable dealers", price=9.0, verified=False, source="usual size"),
+    "lte_ant": dict(pn="flexible LTE antenna 80 x 15, SMA lead", supplier="Mouser", price=8.0, verified=False, source="usual size of the class"),
+    "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
     "light_lens": dict(material="opal polycarbonate rod 8 mm, one side milled flat", process="cut 88 mm, bond", finish="none", price=3.0, qty_note="4 pieces"),
     "light_pcb": dict(pn="aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)", supplier="LED dealers", price=4.0, verified=False, source="usual size of the class"),
     "speaker": dict(pn="Visaton K 50 WP 8 Ohm (2915)", supplier="Mouser / RS 431-8484", price=9.0, verified=True, source="Visaton data sheet: 50 mm, cut-out 46, 48 g, IP65 from the front; depth 18.5 (RS)"),
@@ -1313,7 +1290,14 @@ def slab(s, y0, y1):
 def cam_box(g=0.0, r0=None, r1=None, dy=0.0, h=90.0):
     a, r, y = CAM
     r0, r1 = r0 or r, r1 or r + 25.05
-    return rot_y(box(r0 - g, r1 + g, y - 12.5 - g - dy, y + 12.5 + g + dy, -h / 2 - g, h / 2 + g), -a)
+    return rot_y(box(r0 - g, r1 + g, y - 12.5 - g - dy, y + 12.5 + g + dy, H_CAM - h / 2 - g, H_CAM + h / 2 + g), -a)
+
+
+def cam_view(o=0.0):
+    """Outline (x, z) of the free space from the camera's glass to the belt, o outward."""
+    a, r, _ = CAM
+    q = lambda u, h: (u * math.cos(math.radians(a)) - h * math.sin(math.radians(a)), u * math.sin(math.radians(a)) + h * math.cos(math.radians(a)))
+    return shapely.Polygon([q(r + 24.5, H_CAM - 45.25), q(r + 24.5, H_CAM + 45.25), pxz(300, CAM_WIN[1]), pxz(300, CAM_WIN[0])]).buffer(o, join_style="mitre")
 
 
 def belt_panel():
@@ -1321,15 +1305,17 @@ def belt_panel():
     t = 1.6
     s = slab(panel_room(), y0, y1).cut(slab(panel_room(t), y0 + t, y1 - t))
     s = s.cut(box(0, BAY[1] + 6, y0 - 1, y1 + 1, -200, 100), box(0, S.PIVOT_X + 48, y0 + t, y1 - t, -200, 66 + t + 2), cyl(66.0, (S.PIVOT_X, y0 + t, 0), (S.PIVOT_X, y1 - t, 0)))       # open toward the actuator
-    a, r, y = CAM
-    pocket = cam_box(2.2, dy=0.0).cut(cam_box(.25, r - 1, 300))
-    pocket = pocket.cut(*[rot_y(box(200, r + .3, -100, 100, *q), -a) for q in ((34, 60), (-60, -34))])
-    s = s.fuse(pocket.intersect(cyl(286, (0, -70, 0), (0, 70, 0))))
+    a, r, y = CAM                                                   # the camera goes in from outside, through the opening of its window; two bridges behind it, open between them
+    lo = lambda r0, r1, h0, h1: rot_y(box(r0, r1, -40, 40, H_CAM + h0, H_CAM + h1), -a)
+    pocket = cam_box(2.2).cut(cam_box(.25, r, 300), lo(200, r + 1, -18, 18), lo(200, r + .3, 30, 60), lo(200, r + .3, -60, -30), rot_y(box(r + 3, r + 22, -8, 8, H_CAM - 60, H_CAM - 44), -a))
+    s = s.cut(sector(285.4, 300, CAM_WIN[0] - .37, CAM_WIN[1] + .37, -Y_WIN - 1.7, Y_WIN + 1.7, 12))
+    s = s.fuse(pocket.intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))), flat(cam_view(1.6), -Y_WIN - 1.6, Y_WIN + 1.6).intersect(cyl(285.4, (0, -70, 0), (0, 70, 0))))
+    s = s.cut(flat(cam_view(), -Y_WIN, Y_WIN), cam_box(.25, r, r + 25))
+    x, z = HOLE_ANT
+    s = s.cut(cyl(3.3, (x, y0 - 1, z), (x, y0 + 3, z)))
     for d in PAN_SCREWS:
         x, z = pxz(272.0, d)
         s = s.fuse(cyl(6.2, (x, y0, z), (x, y0 + 10.5, z)).fuse(rot_y(box(272, 285, y0, y0 + 10.5, -6.2, 6.2), -d)).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
-    s = s.cut(cam_box(.25, r - .25, 300))
-    s = s.cut(rot_y(box(r + 25.3, 300, y - 14.5, y + 14.5, -47, 47), -a).cut(rot_y(box(200, 283.5, -80, 80, -80, 80), -a)))              # chamfer-like step around the camera
     m = sum(BAR_A) / 2
     L = math.radians(BAR_A[1] - BAR_A[0]) * 283
     for yb in BAR_Y:
@@ -1352,9 +1338,13 @@ def belts(k):
     k.both("camera", cam_box(0, r, r + 24.0), render="alu", mass=0.074, kind="cots")
     k.both("camera_front", cam_box(0, r + 24.0, r + 25.05), render="glass", mass=0.001, kind="consumable")
     ca, sa = math.cos(math.radians(a)), math.sin(math.radians(a))
-    for i, h in enumerate((22.5, -22.5)):
-        rr = r - 2.45
+    for i, h in enumerate((H_CAM + 22.5, H_CAM - 22.5)):
+        rr = r - 2.2
         k.screw2(f"camera_screw_{{s}}{i}", 3, (rr * ca - h * sa, y, rr * sa + h * ca), (ca, 0, sa), ["belt_panel_{s}", "camera_{s}"], head="BHCS", max_engage=3.0, L=5, step="N belt panel on the bench", tool_len=60)
+    k.both("cam_window", sector(285.45, S.BELT_R, CAM_WIN[0] - .33, CAM_WIN[1] + .33, -Y_WIN - 1.6, Y_WIN + 1.6, 12), render="polycarb", rho="pc")
+    k.link2("cam_window_{s}", "belt_panel_{s}", "bonded with neutral silicone, cut out to change the camera")
+    k.both("cam_plug", rot_y(box(r + 5, r + 20, -4, 4, H_CAM - 55, H_CAM - 45.05), -a), key="cam_plug", render="nylon", mass=0.004, kind="cots")
+    k.link2("cam_plug_{s}", "camera_{s}", "USB-C, plugged")
     m = sum(BAR_A) / 2
     L = math.radians(BAR_A[1] - BAR_A[0]) * 283
     for t, f in (("F", lambda q: q), ("R", c2)):
@@ -1371,6 +1361,10 @@ def belts(k):
     ray = lambda q: Vector(pxz(q, SOCK_A)[0], 0, pxz(q, SOCK_A)[1])
     k.add("charge_socket", c2(solid(d_plate().fuse(cyl(11.7, ray(257), ray(286))).cut(cyl(9.0, ray(275), ray(290))))), render="nylon", mass=0.032, kind="cots")
     k.add("power_button", solid(d_plate().fuse(cyl(9.0, ray(258), ray(283)), cyl(9.0, ray(284), ray(286.5)))), render="alu", mass=0.03, kind="cots")
+    # antennas on the inside of the rear skin, next to the computer's bowl: they never move
+    for n, key, a0, a1, y0, y1, m in (("lte_ant", "lte_ant", -14.0, 2.0, -52.0, -37.0, .003), ("wifi_ant0", "wifi_ant", -14.0, -7.0, -33.0, -21.0, .001), ("wifi_ant1", "wifi_ant", -4.0, 3.0, -33.0, -21.0, .001)):
+        k.add(n, c2(sector(284.8, 285.4, a0, a1, y0, y1, 8)), key=key, render="brass", mass=m, kind="cots")
+        k.link(n, "belt_panel_R", "self-adhesive")
     k.link("charge_socket", "belt_panel_R", "two thread-forming screws of the socket")
     k.link("power_button", "belt_panel_F", "two thread-forming screws of the plate")
 
@@ -1488,15 +1482,18 @@ def cables(k):
     # ---- two equal harnesses from bowl to bowl, in front of the front bay and behind the rear one: front motor bus, minus, signals; rear battery bus, signals
     x, z = P_X
     xf, zf = BAY[1] + 13.0, -79.0                                  # below the lower stop of the front arm
-    k.both("harness", cable([(x, 66.5, z), (x, 40, z), (118, 40, zf), (xf, 40, zf), (xf, -40, zf), (118, -40, zf), (x, -40, z), (x, -66.5, z)], 14.0, 10.0), key="bundle", render="nylon", mass=0.07, kind="consumable")
-    g = tube(5.1, 8.9, (x, YP - 1.5, z), (x, YO + 1.4, z)).fuse(tube(5.1, 11.5, (x, YO, z), (x, YO + 1.4, z)))
+    k.both("harness", cable([(x, 66.5, z), (x, 40, z), (118, 40, zf), (xf, 40, zf), (xf, -40, zf), (118, -40, zf), (x, -40, z), (x, -66.5, z)], 14.0, 12.0), key="bundle", render="nylon", mass=0.08, kind="consumable")
+    g = tube(6.1, 9.9, (x, YP - 1.5, z), (x, YO + 1.4, z)).fuse(tube(6.1, 12.5, (x, YO, z), (x, YO + 1.4, z)))
     for n, h, s in (("LF", "F", solid(g)), ("RF", "F", solid(mirror_y(g)))):
         k.both(f"grommet_{n}", s, key="grommet", render="rubber", rho="tpu")
         for q, o in (("F", "F"), ("R", "R")):
             k.link(f"grommet_{n}_{q}", f"harness_{o}", "slit, around it")
-    k.add("harness_drawer", cable([(xf, -26, zf), (174, -26, zf), (174, -26, -118), (161, -26, -118)], [14.0, 11.0], 8.0), key="bundle", render="nylon", mass=0.03, kind="consumable")
-    k.link("harness_drawer", "harness_F", "branch")
-    k.link("harness_drawer", "main_plug", "plug")
+    a, r, _ = CAM
+    q = lambda u, h: Vector(u * math.cos(math.radians(a)) - (H_CAM + h) * math.sin(math.radians(a)), 0, u * math.sin(math.radians(a)) + (H_CAM + h) * math.cos(math.radians(a)))
+    e, c = q(r + 5, -50), q(r - 9, -50)                             # USB 3 to the cameras: a branch in the middle of both harnesses
+    k.both("cam_lead", cable([(xf, -12, zf), (196, -12, zf + 1), (c.x, 0, c.z), (e.x, 0, e.z)], [14.0, 10.0], 4.5), key="data_lead", render="nylon", mass=0.012, kind="consumable")
+    k.link2("cam_lead_{s}", "harness_{s}", "branch")
+    k.link2("cam_lead_{s}", "cam_plug_{s}", "moulded")
     k.add("harness_bay", cable([(xf, 2, zf + 5), (102, 2, zf + 5), (102, 2, 112)], 20.0, 8.0), key="bundle", render="nylon", mass=0.04, kind="consumable")
     k.link("harness_bay", "harness_F", "branch")
     # LiDAR: loop between the moving plug and a clip on the wall of the mast box; it opens by 60 mm when the mast goes up
@@ -1525,9 +1522,13 @@ def _pack(s):
     return lambda n: n in own or n.startswith(f"pack_m3_{s}")
 
 
+def _comp(n):
+    return n in ("comp_tray", "comp_cover", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "ant_plugs", *GLANDS) or n.startswith(("j401_screw", "carrier_screw", "cover_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
+
+
 def _drawer(t):
-    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch")] + (["drawer_lid", "j401", "orin_nx", "heat_block", "can_tray0", "can_tray1", "can_if0", "can_if1", "router", "lte_ant", "imu", "main_plug", "wifi_ant0", "wifi_ant1"] if t == "F" else [])
-    return lambda n: n in own or n.startswith((f"face_screw_{t}",) + (("lid_screw", "j401_screw", "standoff") if t == "F" else ()))
+    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch")]
+    return lambda n: n in own or n.startswith(f"face_screw_{t}")
 
 
 def _mast(n):
@@ -1536,7 +1537,7 @@ def _mast(n):
 
 
 def _panel(t):
-    return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"speaker_{t}", "charge_socket" if t == "R" else "power_button") or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
+    return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"cam_window_{t}", f"cam_plug_{t}", f"speaker_{t}", *(("charge_socket", "lte_ant", "wifi_ant0", "wifi_ant1") if t == "R" else ("power_button",))) or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "out_power", "out_eth")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer drawer", _drawer("F")), ("user drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

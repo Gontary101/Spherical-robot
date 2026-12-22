@@ -59,8 +59,8 @@ SPEC = {
     "bearing": dict(pn="6910-2RS (NTN 6910LLU, 50 x 72 x 12)", supplier="bearing trade", price=18.0, verified=True, url="https://uk.rs-online.com/web/p/ball-bearings/0148823",
                     source="NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg"),
     "hub": dict(material="7075-T6 bar 120 mm", process="CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5", finish="clear anodise, bearing seats masked", price=120.0, fit="bearing seats 72 P7"),
-    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face, 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C", finish="as printed", price=8.0,
-                  note="fits a 220 x 220 x 250 mm printer; bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
+    "shell": dict(material="PA12 filament, natural (Fiberlogy Nylon PA12)", process="FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C", finish="as printed", price=8.0,
+                  note="see PRINTING.md (dry filament, enclosure, coupon test of the layer bond); bonded to its neighbours in a ring with toughened acrylic over 10 ... 13 mm tongues; repair: saw one segment out, bond a new one in; price with US$ 1.5 of adhesive"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20", finish="deburred", price=24.0, note="cut from one 550 x 550 sheet"),
     "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 16 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),
@@ -270,6 +270,15 @@ def shell():
     for b, A in STUDS:
         add += [turned([(0, RS - 1), (2.6, RS - 1), (2.6, RS + 1.1), (3.5, RS + 1.8), (2.6, RS + 2.7), (0, RS + 2.7)], b, a) for a in A]
     return solid(s.fuse(*add))
+
+
+def coupon():
+    """Test strip for the bond between the layers (PRINTING.md): stands beside the first shell segment on the printer, as thin as its walls; waist 5 x 1.2 mm."""
+    half = [(10.0, 0.0), (10.0, 18.0), (2.5, 25.5), (2.5, 34.5), (10.0, 42.0), (10.0, 60.0)]
+    o = shapely.Polygon(half + [(-x, z) for x, z in half[::-1]])
+    o = o.buffer(-2.4).buffer(2.4, quad_segs=8).buffer(8.0, quad_segs=16).buffer(-8.0, quad_segs=16)                                 # round: the notch must not decide
+    s = cq.Workplane("XZ").polyline(list(o.exterior.coords)[:-1]).close().extrude(T_SH).val()
+    return solid(s.cut(*[cyl(4.0, (0, -5, z), (0, 5, z)) for z in (10.0, 50.0)]))
 
 
 def edge_ring():
@@ -549,3 +558,7 @@ def _wheel(s):
 
 
 UNITS = [("hemisphere L", _wheel("L")), ("hemisphere R", _wheel("R"))]          # bonded and screwed together on the bench
+
+
+if __name__ == "__main__":
+    cq.exporters.export(cq.Workplane(obj=coupon()), os.path.join(OUT, "wheel_coupon.stl"), tolerance=0.02)

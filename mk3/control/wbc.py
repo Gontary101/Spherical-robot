@@ -256,7 +256,7 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast", "free")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
@@ -270,6 +270,7 @@ class Ref:
         self.planted = False              # climbing: the front tip stays where it is and pulls
         self.boost = False                # climbing: use all the friction there may be
         self.coast = False                # going over sideways: the tips stand beside the crown that carries and would lever the robot over
+        self.free = False                 # climbing: nothing holds the pitch for a moment, the wheels only keep the speed
         self.damp = 0.0                   # force with which both tips slow a crown that comes down (N each)
         self.hover = None                 # front arm angle to hold off the ground whenever the tip has nothing to carry
         self.n0, self.yaw, self.kv, self.w_th = None, None, None, 1.0
@@ -393,7 +394,7 @@ class WBC:
             f0[2] = f0[4] = r.damp
         w, reg = p.w * np.array([1.0, 1.0, r.w_th]), p.reg
         if r.climbing:                                        # the tyres stay pressed on their edge
-            f0[0] = f0[1] = p.press / 2
+            f0[0] = f0[1] = 0.5 * max(p.press, 0.95 * b.M * G * (1 - abs(r.alpha) / 0.12)) if math.isnan(r.alpha2) else p.press / 2
             reg = p.reg_climb
         if r.climbing:
             ka = b.Iw / R - b.mb * (cbx * sa - cbz * ca)      # moment per m/s^2 along the path at constant pitch
@@ -404,7 +405,7 @@ class WBC:
             if r.boost:
                 mu, tips[0, 3] = self.mu + 0.13, 1.25 * tips[0, 3]
             f, F, da = climb_forces(r.alpha, r.alpha2, mu, tips, M, at, b.Ib * (K * at if r.planted else thdd) + grav + ka * at,
-                                    ka + b.Ib * K, b.Ib, r.planted, reg, f0, 0.15, 1.2)
+                                    ka + b.Ib * K, b.Ib, r.planted, reg, f0, 0.8 if r.free else 0.15, 0.1 if r.free else 1.2)
             at += da
         else:
             f, F = distribute(r.alpha, r.alpha2, self.mu, M * (at + G * sa), M * G * ca, m_want, tips, w, reg, f0, b.Iw / R, at)

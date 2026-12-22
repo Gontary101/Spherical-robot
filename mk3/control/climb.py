@@ -292,7 +292,7 @@ class Climber:
                 gap[1] = b[0]
         if self.t_lost > 0.2:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
-        self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
+        self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.03
         # ---- swings
         busy = False
         for k, front in enumerate((True, False)):
@@ -323,8 +323,6 @@ class Climber:
         for k in (0, 1):                                      # a swing takes time: arrive when it is over
             if not self.on[k] and ev[k] is not None and ev[k][2] and not ev[k][3]:
                 v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
-            if not self.on[k]:                                 # nor may it be driven against the next riser
-                v = min(v, 8.0 * self._free(pl, s, x, k == 0))
         near = [q for q in path if abs(q[0] - path[0][0]) <= 3]
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
         run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
@@ -337,12 +335,16 @@ class Climber:
                 self.blocked, self.why = True, "no support for %.0f mm" % (1e3 * rise)
             z_now = s["pos"][2] - self.dz
             need = 1.25 * 2 * W.G * 0.85 * max(rise - max(z_now - z0, 0.0), 0.0) + 0.16 ** 2
-            boost = math.sqrt(need)
+            # a wheel that grips its edge lifts the robot itself, only the pitch must not have time to run away
+            boost = math.sqrt(need) if abs(pl.ai[int(clamp(gap[0], 0, pl.N - 1))][0]) > 0.55 else 0.40
             da = (gap[0] - fi) * d * P.H
-            if not busy and (stop is None or stop > da):
+            if self.gap or not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
-        if busy or self.blocked and not self.gap:
+        if (busy or self.blocked) and not self.gap:
             v = 0.0
+        k = 0 if d > 0 else 1                                 # the leading tip must not be driven against the next riser while it is
+        if not self.on[k]:                                    # in the air (the other one backs away as its arm rises)
+            v = min(v, 8.0 * self._free(pl, s, x, k == 0))
         acc = 4.0 if boost > self.V else 1.2
         dv = clamp(v - self.v, -2.5 * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
@@ -367,6 +369,8 @@ class Climber:
                 r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
         # ---- posture
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
+        if self.gap and not self.on[1]:                        # nothing holds it there: go on from where it is
+            self.phi = clamp(self.phi, -s["pitch"] - 0.1, -s["pitch"] + 0.1)
         r.th = -self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
@@ -400,6 +404,7 @@ class Climber:
         self.al = r.alpha
         r.n0 = 12.0
         r.boost = run
+        r.free = self.gap and not self.on[1] and d * r.alpha > 0.05        # on the tread the wheels' torque goes to the pitch again
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
 
