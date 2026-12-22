@@ -1,101 +1,506 @@
 """
-Manufacturing release -> mk3/release/
+Files for the workshop -> mk3/release/
+    drawings.pdf               one A3 sheet per part that a workshop makes (turned, milled, waterjet, laser and bent), then the lists of printed parts and of parts cut from sheet or stock
+    parts/<name>.step          every made part;  dxf/<name>.dxf  flat plates;  stl/<name>.stl  printed parts;  *_mirrored: the other hand, where it is not the same piece turned round
     gyra_mk3.step              whole robot, every part named and coloured
-    parts/<name>.step          each made part;  dxf/<name>.dxf  every laser / waterjet plate;  stl/<name>.stl  every printed part
-    drawings.pdf               one A3 sheet per made part: views, material, process, mass, quantity, hole table
 
-    python mk3/cad/release.py [--no-step]
+    python mk3/cad/release.py [--no-step] [--only part ...]
+
+The shape is in the STEP file. The sheet has what a STEP file cannot carry: material, fits, threads, countersinks, finish, quantity, and the sizes to check. Holes and steps are
+read from the solid itself, threads and nuts from the joints, fits from the text of the part ("bearing seats 72 P7").
 """
+import math
 import re
+import shutil
 import sys
+import textwrap
 
 import matplotlib
 
 matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.backends.backend_pdf import PdfPages  # noqa: E402
+from OCP.BRepAdaptor import BRepAdaptor_Curve, BRepAdaptor_Surface  # noqa: E402
+from OCP.BRepTools import BRepTools  # noqa: E402
+from OCP.GCPnts import GCPnts_QuasiUniformDeflection  # noqa: E402
+from OCP.GeomAbs import GeomAbs_Cone, GeomAbs_Cylinder, GeomAbs_Plane  # noqa: E402
+from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
+from OCP.HLRAlgo import HLRAlgo_Projector  # noqa: E402
+from OCP.HLRBRep import HLRBRep_Algo, HLRBRep_HLRToShape  # noqa: E402
+from OCP.TopAbs import TopAbs_EDGE  # noqa: E402
+from OCP.TopExp import TopExp_Explorer  # noqa: E402
+from OCP.TopoDS import TopoDS  # noqa: E402
+from scipy.spatial import cKDTree  # noqa: E402
 
-from assemble import build  # noqa: E402
+from assemble import build, mass_props  # noqa: E402
 from base import *  # noqa: E402
+from stamp import commit  # noqa: E402
 
 REL = os.path.join(HERE, "..", "release")
+PRINT = re.compile(r"MJF|SLS|FDM|^print\b")
+CUT = re.compile(r"^(routed|hot-wire|dry 3 h|own board|cut 88)|copper|FR4|S235")     # flat or simple: the DXF or one line in the list says it all
+SCALES = (5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10)
+A3 = (420.0, 297.0)
+LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+arr = lambda v: np.array(v.toTuple() if hasattr(v, "toTuple") else (v.X(), v.Y(), v.Z()), float)
+num = lambda x: f"{x:.2f}".rstrip("0").rstrip(".")
+off_axis = lambda p, o, d: np.linalg.norm(np.cross(p - o, d))
+key = lambda d: tuple(np.round(d, 3) + 0.0)
 
 
-def mk2_exporter():
-    """The drawing code of Mk2 (hidden-line views, hole tables) works on any Part; its module-level imports are Mk2's own."""
-    import types
-    fake = {"assemble": types.SimpleNamespace(OUT=REL, build_all=None), "bom": types.SimpleNamespace(base_name=None), "lib": kernel}
-    keep = {k: sys.modules.get(k) for k in fake}
-    sys.modules.update(fake)
-    try:
-        return _load_exporter()
-    finally:
-        for k, v in keep.items():
-            if v is None and k != "lib":
-                sys.modules.pop(k, None)
-            elif v is not None:
-                sys.modules[k] = v
+# ---- which parts are the same piece
+
+def cloud(s):
+    q = [(*arr(f.Center()), f.Area()) for f in s.Faces()]
+    q = np.array([x for x in q if x[3] > .5])
+    return q[:, :3] - arr(s.Center()), q[:, 3]
 
 
-def _load_exporter():
-    import importlib.util
-    sp = importlib.util.spec_from_file_location("mk2_export", os.path.join(ROOT, "cad", "build", "export.py"))
-    m = importlib.util.module_from_spec(sp)
-    sp.loader.exec_module(m)
-    return m
+def twin(A, B):
+    """Is the solid B the solid A turned round ("same") or its mirror image ("mirrored")? Compares middles and areas of all faces; None: neither."""
+    (P, a), (Q, b) = A, B
+    if len(P) != len(Q):
+        return None
+    da, db = np.linalg.norm(P, axis=1), np.linalg.norm(Q, axis=1)
+    like = [np.flatnonzero((np.abs(db - d) < .03) & (np.abs(b - x) < .002 * x + .05)) for d, x in zip(da, a)]
+    if min(map(len, like)) == 0:
+        return None
+    o = sorted(range(len(P)), key=lambda i: (len(like[i]), -da[i]))
+    i = next((i for i in o if da[i] > 1), None)
+    j = i if i is None else next((j for j in o if da[j] > 1 and np.linalg.norm(np.cross(P[i], P[j])) > .1 * da[i] * da[j]), None)
+    if j is None:                                                   # nothing off the axis: a turned piece
+        return "same"
+
+    def frame(u, v, s):
+        n = np.cross(u, v)
+        x, n = u / np.linalg.norm(u), n / np.linalg.norm(n)
+        return np.array([x, np.cross(n, x), s * n])
+    more = lambda V, area: np.c_[V, .01 * area]                    # rim and bore of a disc have the same middle: the area tells them apart
+    tree = cKDTree(more(Q, b))
+    for s in (1, -1):
+        for p in like[i]:
+            for q in like[j]:
+                if abs(P[i] @ P[j] - Q[p] @ Q[q]) < .05 * da[i] and np.linalg.norm(np.cross(Q[p], Q[q])) > 1e-6:
+                    if tree.query(more(P @ (frame(P[i], P[j], 1).T @ frame(Q[p], Q[q], s)), a))[0].max() < .05:
+                        return "same" if s > 0 else "mirrored"
+    return None
 
 
-def stem(n):
-    return re.sub(r"(_(L|R|F|FL|FR|RL|RR|\d+))+$", "", n)
+def pieces(parts):
+    """-> [(name, [as drawn], [mirrored], do the parts have other names than this?)]"""
+    G, N, out = [], {}, []
+    for p in parts:
+        if p.kind == "custom":
+            what, vol, c = (p.spec.get("material"), p.spec.get("process")), p.shape.Volume(), cloud(p.shape)
+            for w, v, c0, same, other in G:
+                t = twin(c0, c) if w == what and abs(v - vol) < 1e-3 * vol + 1 else None
+                if t:
+                    (same if t == "same" else other).append(p)
+                    break
+            else:
+                G.append((what, vol, c, [p], []))
+    for *_, s, m in G:
+        stems = {re.sub(r"\d*(_(L|R|F|FL|FR|RL|RR))?\d*$", "", p.name) for p in s + m}
+        n = min(stems, key=len)
+        out.append([n, s, m, len(stems) > 1])
+        N.setdefault(n, []).append(out[-1])
+    for q in N.values():
+        for g in q if len(q) > 1 else ():
+            g[0], g[3] = g[1][0].name, len(g[1]) > 1
+    return sorted(out, key=lambda g: g[0])
+
+
+# ---- what is on the solid
+
+def surfaces(s):
+    """Cylinders that go all round and others: [(point, axis, radius, from, to, inside?, angle)]; cones: [(point, axis, r_max, middle)]; flat sides: {direction: [area, exact direction]}"""
+    C, K, F = {}, [], {}
+    for f in s.Faces():
+        a = BRepAdaptor_Surface(f.wrapped)
+        t = a.GetType()
+        if t == GeomAbs_Plane:
+            n = arr(a.Plane().Axis().Direction())
+            n = n if key(n) > (0, 0, 0) else -n
+            F.setdefault(key(n), [0.0, n])[0] += f.Area()
+        if t not in (GeomAbs_Cylinder, GeomAbs_Cone):
+            continue
+        g = a.Cylinder() if t == GeomAbs_Cylinder else a.Cone()
+        d, o = arr(g.Axis().Direction()), arr(g.Axis().Location())
+        d = -d if key(d) < (0, 0, 0) else d
+        o = o - d * (o @ d)
+        rim = np.array([arr(p) for e in f.Edges() for p in e.positions([0, .5, 1])])
+        b = rim @ d
+        if t == GeomAbs_Cone:
+            K.append((o, d, max(off_axis(p, o, d) for p in rim), (b.min() + b.max()) / 2))
+            continue
+        u0, u1, v0, v1 = BRepTools.UVBounds_s(f.wrapped)
+        q = arr(a.Value((u0 + u1) / 2, (v0 + v1) / 2))
+        inside = bool(arr(f.normalAt(cq.Vector(*q))) @ (q - o - d * (q @ d)) < 0)
+        C.setdefault((key(d), tuple(o.round(2) + 0.0), round(g.Radius(), 3), inside), []).append((o, d, b.min(), b.max(), u1 - u0))
+    full, arc = [], []
+    for (_, _, r, i), q in C.items():
+        q.sort(key=lambda x: x[2])
+        run = [[q[0]]]
+        for x in q[1:]:
+            run[-1].append(x) if x[2] < max(y[3] for y in run[-1]) + .02 else run.append([x])
+        for g in run:
+            lo, hi = min(x[2] for x in g), max(x[3] for x in g)
+            a = sum(x[4] * (x[3] - x[2]) for x in g) / max(hi - lo, 1e-9)
+            (full if a > .85 * 2 * math.pi else arc).append((g[0][0], g[0][1], r, lo, hi, i, min(a, 2 * math.pi)))
+    return full, arc, K, F
+
+
+def tolerances(sp):
+    """{(diameter, inside?): class} from the texts: capital letter = bore, small letter = shaft"""
+    t = " ".join(str(sp.get(k, "")) for k in ("fit", "material", "process", "note"))
+    return {(float(d), c[0].isupper()): c for d, c in re.findall(r"\b(\d+(?:\.\d+)?) ?([HJKNPRSfghjkmnprs][0-9]{1,2})\b", t)}
+
+
+def dia(D, inside, tol):
+    """Diameter with its fit; the CAD draws a fitted bore up to 0.05 wider than its nominal size"""
+    q = next((k for k in tol if k[1] == inside and abs(k[0] - D) < .051), None)
+    return f"{q[0]:g} {tol[q]}" if q else num(D)
+
+
+def threads(joints):
+    T = {}
+    for j in joints:
+        i, d = j.info, j.info["d"]
+        for k, m in enumerate(i["members"]):
+            e = i["end"] if k == len(i["members"]) - 1 else None
+            t = {"tap": f"M{d:g}, thread {i.get('tapped_depth', i.get('engagement', 0)):.0f} deep", "insert": f"for heat-set insert M{d:g}, {kernel.INSERT.get(d, (0, 0))[1]} long",
+                 "pem": f"for press nut PEM CLS-M{d:g}"}.get(e, "")
+            T.setdefault(m, []).append((np.array(i["seat"], float), np.array(i["n"], float), t, e == "pem"))
+    return T
+
+
+def holes(p, T, full, cones):
+    """[(text, point, axis, what is on one side only, direction to that side)] of one part; steps on one axis are one hole"""
+    tol, G, out = tolerances(p.spec), {}, []
+    for o, d, r, lo, hi, inside, _ in full:
+        if inside:
+            G.setdefault((key(d), tuple(o.round(1) + 0.0)), []).append((o, d, r, lo, hi))
+    for g in G.values():
+        g.sort(key=lambda x: x[2])
+        o, d, r, lo, hi = g[0]
+        a, b = min(x[3] for x in g), max(x[4] for x in g)
+        end = [p.shape.isInside(cq.Vector(*(o + d * t)), 1e-4) for t in (a - .3, b + .3)]
+        blind = any(end)
+        on = lambda q, e, tol_: abs(abs(e @ d) - 1) < 1e-3 and off_axis(q, o, d) < tol_
+        _, n, th, nut = next((q for q in T.get(p.name, ()) if q[2] and on(q[0], q[1], .15)), (0, d, "", False))
+        step = [x for x in g[1:] if x[2] > r + .02]
+        tx = f"{'drill ' if th.startswith('M') else ''}dia {dia(2 * r, True, tol)}" + (f", {hi - lo:.1f} deep" if blind else " through" + (" both walls" if len(g) > 1 + len(step) else ""))
+        tx += "".join(f"; dia {dia(2 * r2, True, tol)} x {h2 - l2:.1f}" for _, _, r2, l2, h2 in step)
+        c = max((q for q in cones if on(q[0], q[1], .05) and r + .3 < q[2] < 3 * r and r < 6 and a - 3 < q[3] < b + 3), key=lambda q: q[2], default=None)
+        tx += f"; countersink dia {2 * c[2]:.1f} x 90 deg" if c else ""
+        side = ("nut pressed in", n) if nut else ("countersink", d * np.sign(c[3] - (a + b) / 2)) if c else ("open", d * (end[0] - end[1])) if end[0] != end[1] else \
+            ("wide", d * np.sign(sum(x[3] + x[4] for x in step) / len(step) - a - b)) if step else ("", 0 * d)
+        out.append((tx + (f"; {th}" if th else ""), o + d * (a + b) / 2, d, *side))
+    return out
+
+
+# ---- sheet
+
+def outline(shape, eye, up):
+    """Visible and hidden lines of the solid seen from `eye`: 2-D polylines, x to the right, `up` upwards"""
+    h = HLRBRep_Algo()
+    h.Add(shape.wrapped)
+    h.Projector(HLRAlgo_Projector(gp_Ax2(gp_Pnt(0, 0, 0), gp_Dir(*map(float, eye)), gp_Dir(*map(float, np.cross(up, eye))))))
+    h.Update()
+    h.Hide()
+    t, out = HLRBRep_HLRToShape(h), {"seen": [], "hidden": []}
+    for k, c in (("seen", t.VCompound()), ("seen", t.OutLineVCompound()), ("hidden", t.HCompound())):
+        if c is None or c.IsNull():
+            continue
+        e = TopExp_Explorer(c, TopAbs_EDGE)
+        while e.More():
+            q = GCPnts_QuasiUniformDeflection(BRepAdaptor_Curve(TopoDS.Edge_s(e.Current())), .05)
+            if q.IsDone() and q.NbPoints() > 1:
+                out[k].append(np.array([(q.Value(i).X(), q.Value(i).Y()) for i in range(1, q.NbPoints() + 1)]))
+            e.Next()
+    return out
+
+
+def frame(p, full, F):
+    """Rows x', y', z' of the sheet: z' towards the reader of the main view. Turned parts lie with their axis to the right, others show their largest flat side."""
+    A = {}
+    for o, d, r, lo, hi, *_ in full:
+        A.setdefault(key(d), [0.0, d])[0] += 2 * math.pi * r * (hi - lo)
+    pick = lambda D, ex=(): max((v for v in D.values() if all(abs(v[1] @ e) < 1e-3 for e in ex)), key=lambda v: v[0], default=(0, None))[1]
+    first = lambda *q: next(v for v in q if v is not None)
+    any_ = lambda v: np.cross(v, np.eye(3)[np.argmin(np.abs(v))])
+    turned = bool(re.search(r"turn|rod|to length|to 14.7", p.spec.get("process", "") + p.name) and A)
+    if turned:
+        x = pick(A)
+        z = first(pick(A, [x]), pick(F, [x]), any_(x))
+    else:
+        z = first(pick(F), np.array([0.0, 1.0, 0.0]))
+        x = first(pick(F, [z]), any_(z))
+    x, z = (np.array(v, float) / np.linalg.norm(v) for v in (x, z))
+    y = np.cross(z, x)
+    V = np.array([arr(v) for v in p.shape.Vertices()])
+    if not turned and np.ptp(V @ y) > np.ptp(V @ x):
+        x, y = y, -x
+    return np.array([x, y, z]), turned
+
+
+def moved(s, R):
+    return s.moved(cq.Location(cq.Plane(origin=(0, 0, 0), xDir=tuple(R[0]), normal=tuple(R[2]))).inverse)
+
+
+def paper():
+    fig = plt.figure(figsize=(A3[0] / 25.4, A3[1] / 25.4))
+    ax = fig.add_axes([0, 0, 1, 1])
+    ax.set(xlim=(0, A3[0]), ylim=(0, A3[1]))
+    ax.axis("off")
+    return fig, ax
+
+
+def measure(ax, a, b, v):
+    ax.annotate("", a, b, arrowprops=dict(arrowstyle="<->", lw=.4, shrinkA=0, shrinkB=0, mutation_scale=5))
+    r = a[0] == b[0]
+    ax.text((a[0] + b[0]) / 2 - (1.2 if r else 0), (a[1] + b[1]) / 2 - (0 if r else 1.2), f"{v:.1f}", fontsize=6.5, rotation=90 if r else 0, ha="right" if r else "center", va="center" if r else "top")
+
+
+def title(ax, name, p, n, m, k, size):
+    ax.add_patch(plt.Rectangle((10, 8), 400, 281, fill=False, lw=.9))
+    ax.add_patch(plt.Rectangle((270, 8), 140, 40, fill=False, lw=.9))
+    ax.text(274, 41, name, fontsize=13, weight="bold")
+    for y, s, t in ((35, 7.5, f"Per robot: {f'{n} pieces' if n > 1 else '1 piece'} as drawn" + (f" + {m} mirrored ({name}_mirrored.step)" if m else "")),
+                    (30, 7.5, f"{size[0]:.1f} x {size[1]:.1f} x {size[2]:.1f} mm, {1000 * mass_props(p)['mass']:.0f} g"),
+                    (25, 7.5, f"Scale {f'{k:g} : 1' if k >= 1 else f'1 : {1 / k:g}'} on A3, first-angle projection, mm"),
+                    (20, 6.5, f"Shape: parts/{name}.step. Sizes without a tolerance: ISO 2768-mK. Edges broken 0.3. Ra 3.2, fits 1.6."), (11, 6.5, f"GYRA Mk3, drawn from the CAD, state {commit()}")):
+        ax.text(274, y, t, fontsize=s)
+
+
+def hole_rows(H, zero):
+    """Texts of the hole table and {view: [(label, point)]}"""
+    G, rows, tag = {}, [], {}
+    IJ = ((0, 1), (2, 1), (0, 2), None)
+    for tx, q, a, what, to in H:
+        s = next((w for w, e in (("front", (0, 0, 1)), ("back", (0, 0, -1)), ("left", (-1, 0, 0)), ("right", (1, 0, 0)), ("top", (0, 1, 0)), ("bottom", (0, -1, 0))) if to @ e > .999), None)
+        tx += f"; {what} on the {s}" if s else ""
+        v = 0 if abs(a[2]) > .999 else 1 if abs(a[0]) > .999 else 2 if abs(a[1]) > .999 else 3
+        G.setdefault((v, tx), []).append(q)
+    for i, ((v, tx), q) in enumerate(sorted(G.items(), key=lambda x: x[0])):
+        L, ij = LETTERS[i % 24] * (1 + i // 24), IJ[v]
+        q = sorted(q, key=lambda c: (round(c[1], 1), c[0]))
+        r = [c - zero for c in q]
+        rr = [math.hypot(c[ij[0]], c[ij[1]]) for c in r] if ij else [0]
+        rows.append(("b", f"{L}  {len(q)} x {tx}"))
+        if ij and len(q) > 2 and max(rr) - min(rr) < .05 and min(rr) > 1:
+            an = sorted(round(math.degrees(math.atan2(c[ij[1]], c[ij[0]])) % 360, 1) for c in r)
+            rows.append(("", f"on a circle of {2 * rr[0]:.2f} about the zero point, at " + ", ".join(f"{a:g}" for a in an) + " deg"))
+        elif ij and len(q) == 1 and rr[0] < .02:
+            rows.append(("", "on the zero axis"))
+        elif ij:
+            rows.append(("", ";  ".join(f"{L}{c + 1 if len(r) > 1 else ''} {x[ij[0]]:.2f}, {x[ij[1]]:.2f}" for c, x in enumerate(r))))
+        else:
+            rows.append(("", ";  ".join(f"{L}{c + 1 if len(r) > 1 else ''} {x[0]:.2f}, {x[1]:.2f}, {x[2]:.2f}" for c, x in enumerate(r)) + " (right, up, to the front); slanted, direction in the STEP file"))
+        tag.setdefault(v, []).extend((L + (str(c + 1) if len(q) > 1 else ""), x) for c, x in enumerate(q))
+    return rows, tag
+
+
+def sheet(pdf, name, p, n, m, T):
+    full, arc, cones, F = surfaces(p.shape)
+    R, turned = frame(p, full, F)
+    s = moved(p.shape, R)
+    b = s.BoundingBox()
+    lo, hi = np.array([b.xmin, b.ymin, b.zmin]), np.array([b.xmax, b.ymax, b.zmax])
+    w, h, d = size = hi - lo
+    # zero point: axis and left end of a turned part; else the largest bore towards the reader; else the lower left corner at the back
+    lie = lambda x, i: abs((R @ x[1])[i]) > .999
+    big = max((x for x in full if x[5] and lie(x, 2) and 2 * x[2] > max(9.0, .1 * min(w, h))), key=lambda x: x[2], default=None)
+    if turned:
+        c = R @ max((x for x in full if lie(x, 0)), key=lambda x: x[2])[0]
+        zero, where = np.array([lo[0], c[1], c[2]]), "axis of the part, left end"
+    elif big:
+        c = R @ big[0]
+        zero, where = np.array([c[0], c[1], lo[2]]), f"middle of the bore of {2 * big[2]:g}, back"
+    else:
+        zero, where = lo.copy(), "lower left corner, back"
+    rows, tag = hole_rows([(t, R @ q, R @ e, w_, R @ e2) for t, q, e, w_, e2 in holes(p, T, full, cones)], zero)
+
+    if turned:
+        tol, st = tolerances(p.spec), []
+        for x in full:
+            if lie(x, 0) and np.linalg.norm((R @ x[0] - zero)[1:]) < .05:
+                a = sorted((R[0] @ x[1]) * t - lo[0] for t in x[3:5])
+                st.append((x[5], a[0], a[1], 2 * x[2]))
+        steps = [("b", "Steps on the axis, distance from the left end")]
+        for i, t in ((False, "outside"), (True, "inside")):
+            q = [f"dia {dia(D, i, tol)} from {num(a0)} to {num(a1)}" for j, a0, a1, D in sorted(st) if j == i]
+            steps += [("", t + ": " + ";  ".join(q))] if q else []
+        skip = {q for q, (_, t) in enumerate(rows) if t == "on the zero axis" and "M" not in rows[q - 1][1]}      # already in the steps
+        rows = steps + [x for q, x in enumerate(rows) if q not in skip and q + 1 not in skip]
+    if "bend" in p.spec.get("process", ""):
+        B = {}
+        for o, e, r, a0, a1, i, a in arc:
+            if i and a1 - a0 > 8 and any(not x[5] and .9 < x[2] - r < 6 and abs(x[6] - a) < .05 and abs(abs(x[1] @ e) - 1) < 1e-3 and off_axis(x[0], o, e) < .05 for x in arc):
+                B[(round(math.degrees(a)), round(r, 1))] = B.get((round(math.degrees(a)), round(r, 1)), 0) + 1
+        rows = [("b", "Bends"), ("", ";  ".join(f"{c} x {a} deg, inside radius {r:g}" for (a, r), c in sorted(B.items())) + (". " if B else "Drawn sharp: bend with an inside radius of the sheet's thickness, or the workshop's smallest one above that; the outside sizes count. ") +
+                                 "Flat pattern: from the STEP file with the k-factor of the workshop.")] + rows
+
+    k = next((q for q in SCALES if (w + d) * q < 214 and (h + d) * q < 222), SCALES[-1])
+    fig, ax = paper()
+    x0, y0 = 26.0, 281 - h * k - 12
+    # first-angle projection: seen from the left -> drawn on the right, seen from above -> drawn below
+    V = (("MAIN VIEW", (0, 0, 1), (0, 1, 0), (x0, y0), (lo[0], lo[1]), (w, h), lambda q: q[:2]), ("FROM THE LEFT", (-1, 0, 0), (0, 1, 0), (x0 + w * k + 24, y0), (lo[2], lo[1]), (d, h), lambda q: q[[2, 1]]),
+         ("FROM ABOVE", (0, 1, 0), (0, 0, -1), (x0, y0 - 22 - d * k), (lo[0], -hi[2]), (w, d), lambda q: q[[0, 2]] * (1, -1)))
+    for i, (t, eye, up, at, c0, sz, flat_) in enumerate(V):
+        put = lambda q: (np.asarray(q) - c0) * k + at
+        E = outline(s, eye, up)
+        for q in E["hidden"]:
+            ax.plot(*put(q).T, color="#8a93a5", lw=.3, ls=(0, (4, 3)))
+        for q in E["seen"]:
+            ax.plot(*put(q).T, color="black", lw=.6, solid_capstyle="round")
+        for L, q in tag.get(i, ()):
+            x = put(flat_(q))
+            ax.plot(*x, "+", color="#b3261e", ms=3.5, mew=.4)
+            ax.text(x[0] + .9, x[1] + .9, L, fontsize=4.6, color="#b3261e")
+        ax.text(at[0], at[1] + sz[1] * k + 3, t, fontsize=6, color="#444")
+        measure(ax, (at[0], at[1] - 4), (at[0] + sz[0] * k, at[1] - 4), sz[0])
+        if i == 0:
+            measure(ax, (at[0] - 4, at[1]), (at[0] - 4, at[1] + h * k), h)
+            z = put(zero[:2])
+            ax.plot([z[0] - 3, z[0] + 6], [z[1]] * 2, color="#1a56b0", lw=.6)
+            ax.plot([z[0]] * 2, [z[1] - 3, z[1] + 6], color="#1a56b0", lw=.6)
+            ax.text(z[0] + 6.5, z[1] - 1, "0", fontsize=6, color="#1a56b0")
+    iso = outline(s, (1, 1, 1.2), (-1, 1.2, -1))["seen"]
+    q = np.concatenate(iso)
+    c0, c1 = q.min(0), q.max(0)
+    x1, y1 = x0 + w * k + 24, y0 - 12                               # room below the side view, right of the view from above
+    f = min((266 - x1) / (c1 - c0)[0], (y1 - 12) / (c1 - c0)[1], k)
+    if f > .2 * k:
+        for q in iso:
+            ax.plot(*((q - c0) * f + (x1, 12)).T, color="black", lw=.4)
+
+    sp = p.spec
+    rows = [("b", "Material, process, finish")] + [("", t) for t in (sp.get("material", ""), sp.get("process", ""), "finish: " + sp.get("finish", "none"))] + \
+           [("", f"{t}: {sp[q]}") for q, t in (("fit", "fits"), ("note", "note"), ("qty_note", "note")) if sp.get(q)] + \
+           [("b", f"Zero point: {where}. Holes: right, up; from the left: to the front, up; from above: right, to the front")] + rows
+    y = 283.0
+    for bold, t in rows:
+        for i, ln in enumerate(textwrap.wrap(t, 100, subsequent_indent="   ")):
+            y -= 3.1 + (1.5 if bold and i == 0 else 0)
+            if y < 54:
+                ax.text(274, 50, "continued on the next sheet", fontsize=6, style="italic")
+                title(ax, name, p, n, m, k, size)
+                pdf.savefig(fig)
+                plt.close(fig)
+                fig, ax = paper()
+                y = 280.0
+            ax.text(274, y, ln, fontsize=5.8, weight="bold" if bold else "normal")
+    title(ax, name, p, n, m, k, size)
+    pdf.savefig(fig)
+    plt.close(fig)
+
+
+def table(pdf, head, cols, rows, width):
+    X, fig, y = np.cumsum([14] + [w * 1.17 for w in width]), None, 0.0
+    for r in rows:
+        c = [textwrap.wrap(str(v), w) or [""] for v, w in zip(r, width)]
+        h = 2.9 * max(map(len, c)) + 1.6
+        if fig is None or y - h < 12:
+            if fig:
+                pdf.savefig(fig)
+                plt.close(fig)
+            fig, ax = paper()
+            ax.text(14, 282, head, fontsize=11, weight="bold")
+            ax.text(406, 288, f"GYRA Mk3, state {commit()}", fontsize=6, ha="right")
+            for x, t in zip(X, cols):
+                ax.text(x, 274, t, fontsize=6.5, weight="bold")
+            y = 272.0
+        ax.plot([14, 406], [y, y], color="#bbb", lw=.4)
+        for x, q in zip(X, c):
+            for i, ln in enumerate(q):
+                ax.text(x, y - 3.1 - 2.9 * i, ln, fontsize=5.8)
+        y -= h
+    if fig:
+        pdf.savefig(fig)
+        plt.close(fig)
+
+
+def flat(p, R):
+    """Contour of a flat plate at half its thickness; None if the part is not flat"""
+    s = moved(p.shape, R)
+    b = s.BoundingBox()
+    if b.zlen > 6.5:
+        return None
+    cut = s.intersect(cq.Workplane("XY", origin=((b.xmin + b.xmax) / 2, (b.ymin + b.ymax) / 2, (b.zmin + b.zmax) / 2)).rect(2000, 2000).extrude(.02).val())
+    f = [q for q in cut.Faces() if q.geomType() == "PLANE" and q.normalAt().z < -.999]
+    return f if abs(sum(q.Area() for q in f) * b.zlen - p.shape.Volume()) < .06 * p.shape.Volume() else None
+
+
+def dxf(path, faces):
+    import ezdxf
+    d = ezdxf.new("R2010")
+    d.header["$INSUNITS"] = 4
+    for e in (e for f in faces for e in f.Edges()):
+        if e.geomType() == "CIRCLE" and e.IsClosed():
+            d.modelspace().add_circle(e.arcCenter().toTuple()[:2], e.radius())
+        else:
+            d.modelspace().add_lwpolyline([v.toTuple()[:2] for v in e.positions([0, 1] if e.geomType() == "LINE" else [i / 24 for i in range(25)])])
+    d.saveas(path)
 
 
 def main():
-    X = mk2_exporter()
-    X.REL = REL
-    os.environ["GYRA_SINGLE_PDF"] = "0"
-    for d in ("parts", "stl", "dxf"):
-        os.makedirs(os.path.join(REL, d), exist_ok=True)
+    only = sys.argv[sys.argv.index("--only") + 1:] if "--only" in sys.argv else None
     parts, joints, _ = build(verbose=False)
-    if "--no-step" not in sys.argv:
+    T, P = threads(joints), pieces(parts)
+    for d in ("parts", "stl", "dxf"):
+        if not only:
+            shutil.rmtree(os.path.join(REL, d), ignore_errors=True)
+        os.makedirs(os.path.join(REL, d), exist_ok=True)
+    n, printed, cut = dict(sheet=0, STEP=0, DXF=0, STL=0), [], []
+    with PdfPages(os.path.join(REL, "drawings.pdf" if not only else "some.pdf")) as pdf:
+        for name, a, m, other in P:
+            if only and name not in only:
+                continue
+            p, pr = a[0], a[0].spec.get("process", "")
+            hand = [(name, p)] + ([(name + "_mirrored", m[0])] if m else [])
+            for t, q in hand:
+                cq.exporters.export(cq.Workplane(obj=q.shape), os.path.join(REL, "parts", t + ".step"))
+                n["STEP"] += 1
+            full, _, cones, F = surfaces(p.shape)
+            R, _ = frame(p, full, F)
+            b = moved(p.shape, R).BoundingBox()
+            note = "; ".join(str(p.spec[q]) for q in ("fit", "note", "qty_note") if p.spec.get(q))
+            row = [name + (": " + ", ".join(q.name for q in a) if other else ""), f"{len(a)}" + (f" + {len(m)} mirrored" if m else ""), p.spec.get("material", ""), pr, p.spec.get("finish", ""), f"{b.xlen:.0f} x {b.ylen:.0f} x {b.zlen:.0f}", f"{1000 * mass_props(p)['mass']:.1f}"]
+            if PRINT.search(pr):
+                for t, q in hand:
+                    q.shape.exportStl(os.path.join(REL, "stl", t + ".stl"), tolerance=.05, angularTolerance=.15)
+                    n["STL"] += 1
+                c = {}
+                for t, *_ in holes(p, T, full, cones):
+                    if "insert" in t:
+                        c[t] = c.get(t, 0) + 1
+                printed.append(row + ["; ".join([f"{v} x {t} (dia +0.1 / 0)" for t, v in sorted(c.items())] + ([note] if note else []))])
+                continue
+            f = flat(p, R) if re.search(r"laser|waterjet|routed", pr) and "bend" not in pr and len(F) < 400 else None
+            if f:
+                dxf(os.path.join(REL, "dxf", name + ".dxf"), f)
+                n["DXF"] += 1
+            if CUT.search(pr + " " + p.spec.get("material", "")):
+                cut.append(row + [("DXF. " if f else "") + note])
+                continue
+            sheet(pdf, name, p, len(a), len(m), T)
+            n["sheet"] += 1
+        cols, width = ["part", "pieces", "material", "process", "finish", "size mm", "g", "what to hold and check"], [22, 13, 44, 84, 24, 16, 7, 122]
+        if printed:
+            table(pdf, "Printed parts: STL and STEP files. If nothing else is said: 0.3 mm on 100 mm, holes as drawn", cols, printed, width)
+        if cut:
+            table(pdf, "Parts cut from sheet, rod or foam, and the circuit board", cols, cut, width)
+    if "--no-step" not in sys.argv and not only:
         from mesh import LOOK
         asm = cq.Assembly(name="GYRA_Mk3")
         for p in parts:
             c = LOOK.get(p.render, ((.6, .6, .6, 1),))[0]
             asm.add(p.shape, name=p.name, color=cq.Color(*c[:3], max(c[3], .3)))
         asm.save(os.path.join(REL, "gyra_mk3.step"), exportType="STEP")
-    holes = X.hole_features([dict(name=j.name, **j.info) for j in joints])
-    G = {}
-    for p in parts:
-        if p.kind == "custom":
-            G.setdefault(stem(p.name), []).append(p)
-    n = dict(step=0, dxf=0, stl=0)
-    with PdfPages(os.path.join(REL, "drawings.pdf")) as pdf:
-        for name, ps in sorted(G.items()):
-            # copies that are not the same solid (handed, or drilled differently) get their own drawing
-            sets = []
-            for p in ps:
-                k = (round(p.shape.Volume(), 0), round(p.shape.Area(), 0))
-                for s in sets:
-                    if abs(s[0][0] - k[0]) < 2 and abs(s[0][1] - k[1]) < 2:
-                        s[1].append(p)
-                        break
-                else:
-                    sets.append((k, [p]))
-            for i, (_, q) in enumerate(sets):
-                nm, p = name + (f"_{'ABCDEF'[i]}" if len(sets) > 1 else ""), q[0]
-                pr = str(p.spec.get("process", "")).lower()
-                cq.exporters.export(cq.Workplane(obj=p.shape), os.path.join(REL, "parts", nm + ".step"))
-                n["step"] += 1
-                if any(w in pr for w in ("print", "sls", "mjf", "fdm")):
-                    p.shape.exportStl(os.path.join(REL, "stl", nm + ".stl"), tolerance=.05, angularTolerance=.1)
-                    n["stl"] += 1
-                if any(w in pr for w in ("laser", "waterjet")):
-                    try:
-                        X.plate_dxf(p, os.path.join(REL, "dxf", nm + ".dxf"))
-                        n["dxf"] += 1
-                    except Exception as e:
-                        print("  no dxf for", nm, e)
-                X.drawing_sheet(pdf, nm, p, len(q), holes)
-    print(f"{n['step']} drawings and STEP files, {n['dxf']} DXF, {n['stl']} STL -> {REL}")
+    print(f"{sum(len(a) + len(m) for _, a, m, _ in P)} made pieces, {len(P)} different: {n['sheet']} with a drawing for the workshop, {len(printed)} printed, {len(cut)} cut; "
+          f"{n['STEP']} STEP, {n['DXF']} DXF, {n['STL']} STL")
+    return P
 
 
 if __name__ == "__main__":

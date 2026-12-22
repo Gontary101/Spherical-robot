@@ -48,7 +48,6 @@ def mesh(shape):
 
 
 SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")
-RINGS = [(f"shell ring {s}", re.compile(rf"shell\d_{s}").fullmatch) for s in "LR"]                      # segments that close like an iris, all at once
 LATCH = (("latch_F", 1), ("latch_R", -1))                                                            # turned by hand before the drawer moves
 
 
@@ -174,8 +173,8 @@ class World:
     def ways(self, n):
         """Directions that the shape of part n suggests: axes of its cylinders and normals of its flat faces, largest first."""
         if n not in self.axes:
-            A = []
-            for f in sorted(self.P[n].shape.Faces(), key=lambda f: -f.Area())[:40]:
+            A = [np.array(self.P[n].spec["way"], float)] if "way" in self.P[n].spec else []        # its owner's hint; tried like any other direction
+            for f in sorted(self.P[n].shape.Faces(), key=lambda f: -f.Area())[:60]:
                 k = f.geomType()
                 if k == "PLANE":
                     v = f.normalAt()
@@ -187,7 +186,7 @@ class World:
                 v = np.array(v.toTuple())
                 if all(abs(v @ a) < 0.9999 for a in A):
                     A.append(v)
-            self.axes[n] = [tuple(np.round(a, 6)) for a in A[:5]]
+            self.axes[n] = [tuple(np.round(a, 6)) for a in A[:10]]
         return self.axes[n]
 
     def explain(self, names, left, dirs):
@@ -275,7 +274,7 @@ def steps(W, order):
     """Moves of taking apart -> steps of putting together: a piece, the way it goes in, the screws that follow it."""
     out = []
     for e in order[::-1]:
-        if e["how"] in ("slide", "ring"):
+        if e["how"] == "slide":
             out.append(dict(put=e["what"], parts=len(e["parts"]), along=[-x for x in e["dir"]], screws={}, label="", **({"then": [[-x for x in e["first"][0]], e["first"][1]]} if "first" in e else {})))
             continue
         j = W.J[e["what"]]
@@ -407,13 +406,13 @@ def unlatch(W, name, sg):
     import body as B
     t_ = name[-1]
     c, turn = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), [n for n in (name, "latch_cam_" + t_) if n in W.P]
-    wall = {*turn, "drawer_face_" + t_, "latch_nut_" + t_}
+    seat = {*turn, "drawer_face_" + t_, "latch_nut_" + t_}         # knob and barrel turn in the wall; the cam has to clear it like everything else
     why = []
     for way in (1, -1):
         for a in range(0, 91, 5):
             t = math.radians(way * a)
             R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
-            hit = next(((n, o) for n in turn for o in W.P if o not in wall and
+            hit = next(((n, o) for n in turn for o in W.P if o not in (seat if n == name else turn) and
                         fcl.collide(fcl.CollisionObject(W.small(n), fcl.Transform(R, c - R @ c)), W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
             if hit:
                 why.append(f"{hit[0]} turned {way * a} deg touches {hit[1]}")
@@ -423,26 +422,6 @@ def unlatch(W, name, sg):
                 W.place(n, (W.M[n][0] - c) @ R.T + c)
             return []
     return why
-
-
-def iris(W, S_):
-    """Ring of equal segments that all move at the same speed, each in its own frame's direction (radial, or a few degrees off if the joints ask for it):
-    seen from its neighbour a segment then moves in a straight line. -> (moves, {stuck: why})"""
-    c = {n: np.array(W.P[n].shape.Center().toTuple()) for n in S_}
-    best = None
-    for e in (0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6):
-        t = {n: math.atan2(v[2], v[0]) + math.radians(e) for n, v in c.items()}
-        u, why = {n: np.array([math.cos(q), 0, math.sin(q)]) for n, q in t.items()}, {}
-        for a in sorted(S_):
-            for b in sorted(S_ - {a}):
-                d = (u[a] - u[b]) / np.linalg.norm(u[a] - u[b])
-                if not W.free([a], {b}, tuple(d))[0]:
-                    why[a] = f"opening like an iris: {W.meets(d, *W.last)}"
-        if best is None or len(why) < len(best):
-            best = why
-        if not why:
-            break
-    return [dict(what="ring of " + str(len(S_)), how="ring", dir=[0.0, 0.0, 0.0], parts=sorted(S_))], best
 
 
 def bought_together(W):
@@ -464,9 +443,10 @@ def prove(mods, log=print):
     W = World([p for p in parts if p.kind != "consumable"], joints, links)
     W.loose = [p for p in parts if p.kind == "consumable"]
     small = bought_together(W)
-    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + RINGS + small]
+    units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + small]
     units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
     out = {}
+    turn = [w for n, sg in LATCH if n in W.P for w in unlatch(W, n, sg)]                    # also on the bench: the cam reaches through a slot of its wall
     asis = {u for u, _ in small if all(W.P[n].kind == "cots" for n in closed(W, dict(small)[u])) or "assembled" in str(W.P[u].spec.get("process"))}
     log(f"taken as delivered, not proven: {len(asis)} bought items of several parts", flush=True)
     if W.snap:
@@ -476,12 +456,8 @@ def prove(mods, log=print):
             out[u] = S_, [], [], {}
             continue
         inner = [q for q in units[:k] if q[1] < S_ and not any(q[1] < r[1] < S_ for r in units)]
-        turn = [w for n, sg in LATCH if u == "robot" and n in W.P for w in unlatch(W, n, sg)]
-        if u in dict(RINGS):
-            o, stuck = iris(W, S_)
-        else:
-            o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage, glue=True)  # a bond is made once, in the smallest unit with both parts
-        stuck |= {f"latch {i}": w for i, w in enumerate(turn)}
+        o, stuck = take_apart(W, S_, inner, stage if u == "robot" else half_stage, glue=True)  # a bond is made once, in the smallest unit with both parts
+        stuck |= {f"latch {i}": w for i, w in enumerate(turn)} if u == "robot" else {}
         out[u] = S_, inner, o, stuck
         if stuck or u not in dict(small):
             log(f"{u}: {len(S_)} parts, {len(o)} moves, " + ("proven" if not stuck else f"{len(stuck)} STUCK: " + "; ".join(f"{k}: {v}" for k, v in list(stuck.items()))), flush=True)

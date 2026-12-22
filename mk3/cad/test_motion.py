@@ -117,9 +117,14 @@ low = box(-20, 20, -20, 20, 0, 5).fuse(box(10, 14, -20, 20, 5, 12), box(-14, -10
 for lid in (False, True):
     w = world(P("clip", low), P("board", box(-10, 10, -10, 10, 5.6, 10)), *([P("lid", box(-20, 20, -20, 20, 14, 15))] if lid else []), links=[("clip", "board", "snaps over 7 mm")])
     check("clip with lips of 2 mm, declared to snap over 7 mm" + (", under a lid" if lid else ""), free(w, "board", UP) != lid and not free(w, "board", SIDE), "stuck: other parts do not bend" if lid else "snaps out")
-w = world(*[P(f"s{k}", rot_y(sector(100, 110, -30, 30, -10, 10, 8).fuse(sector(103, 107, 29.9, 36, -5, 5, 8)).cut(sector(102.8, 107.2, -30.1, -23.8, -5.2, 5.2, 8)), 60 * k)) for k in range(6)])
-one, all_ = Q.take_apart(w, set(w.P))[1], Q.iris(w, set(w.P))[1]
-check("ring of 6 with tongues", len(one) == 6 and not all_, "no segment comes out alone, all together open like an iris")
+w = world(*[P(f"s{k}", rot_y(sector(100, 110, -30, 30, -10, 10, 8).fuse(rot_y(box(103, 107, -5, 5, -6, 1), 30)).cut(rot_y(box(102.8, 107.2, -5.2, 5.2, -6.2, 1), -30)), 60 * k)) for k in range(6)])
+half = [("a", {"s0", "s1", "s2"}), ("b", {"s3", "s4", "s5"})]
+one, two, each = Q.take_apart(w, set(w.P))[1], Q.take_apart(w, set(w.P), half)[1], Q.take_apart(w, half[0][1])[1]
+check("ring of 6 with tongues", len(one) == 6 and not two and not each, "no segment comes out alone; the ring opens in two halves, a half in single segments")
+tilt = lambda v: tuple(np.round((math.sin(math.radians(25)) * v, 0, math.cos(math.radians(25)) * v), 6))
+ball = Part("ball", sphere(4.9, tilt(10)), "base", "alu", rho="al", spec=dict(way=tilt(1)))
+w = world(P("wedge", box(-20, 20, -20, 20, -5, 20).cut(cyl(5.2, tilt(4), tilt(60)))), ball)
+check("ball in a slanted hole", not any(free(w, "ball", d) for d in Q.AX) and any(free(w, "ball", d) for d in w.ways("ball")), "out only along the direction that its owner names")
 
 hollow = box(0, 60, 0, 60, 0, 60).cut(box(10, 50, 10, 50, 10, 50))
 o, stuck = Q.take_apart(world(P("box", hollow), P("ball", sphere(10, (30, 30, 30)))), {"box", "ball"}, [])

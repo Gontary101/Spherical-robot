@@ -110,6 +110,7 @@ def main():
         first = unlatch(W, *LATCH[k]) if k in LATCH else []
         n, bad, done = job(W, steps, U)
         bad = first + bad
+        W = None if first == [] and k in LATCH else W                    # the next job starts with the latch shut
         nbad += len(bad)
         out[k] = dict(screws=n, steps=[dict(piece=p, direction=[float(x) for x in d], parts=q) for p, d, q in done], problems=bad)
         print(f"{k}: {n} screws, " + (", then ".join(f"{p} ({q} parts) along {d}" for p, d, q in done) if not bad else "NOT POSSIBLE\n   " + "\n   ".join(bad)), flush=True)

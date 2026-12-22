@@ -581,7 +581,8 @@ def _half(s, a):
 
 # bonded and screwed together on the bench. The segments lock into each other along the seams, so the ring is made of two halves: five segments one after
 # the other, then half to half along the normal of the plane between them, where both seams open in the same direction
-UNITS = [("hemisphere L", _wheel("L")), ("hemisphere R", _wheel("R"))] + [(f"half shell {'ab'[a]} {s}", _half(s, a)) for s in "LR" for a in (0, 1)]
+UNITS = [("hemisphere L", _wheel("L")), ("hemisphere R", _wheel("R"))]
+UNITS += [(f"shell ring {s}", lambda n, s=s: n.startswith("shell") and n.endswith(f"_{s}")) for s in "LR"] + [(f"half shell {'ab'[a]} {s}", _half(s, a)) for s in "LR" for a in (0, 1)]
 
 
 if __name__ == "__main__":

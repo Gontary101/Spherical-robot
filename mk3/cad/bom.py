@@ -1,5 +1,5 @@
 """
-Bill of materials from a fresh build -> mk3/out/bom.csv (every line) and mk3/out/bom.md (totals against the budget, ten most expensive items, open prices).
+Bill of materials from a fresh build -> mk3/out/bom.csv (every line) and mk3/out/bom.md (totals, what they rest on, ten most expensive items, open prices).
 
     python mk3/cad/bom.py
 
@@ -14,8 +14,13 @@ from assemble import build, masses
 from base import *
 from stamp import commit
 
-BUDGET = 5000.0
+GOAL = 5000.0
 PACK = {"insert": .15, "pem": .45, "washer": .05, "nut": .10, "dowel": .40}                          # US$ each, small packs
+# hub, shaft, snout (two each): estimate in the CAD 630. Bar 7075-T651, 5 in: US$ 40.82 per inch (speedymetals.com, read 2026-12-22), by weight for the 95 mm bar of the shaft;
+# setup 50 ... 150 per piece, 35 ... 85 per hour (jiga.io, custom-cnc-machining-costs-2026); hours are our guess: hub and shaft 1.5 ... 3, snout 1 ... 2
+TURNED = (1780, 3460)
+BAR = ("The six large turned 7075 pieces (hub, shaft, snout) are certainly too low: the bar for one hub alone costs about US$ 230 at a retailer (speedymetals.com), the estimate for the finished hub is 120. "
+       f"With usual shop rates they come to US$ {TURNED[0]} ... {TURNED[1]} together instead of 630, and the robot to US$ {{:.0f}} ... {{:.0f}}.")
 KIND = {"cots": "bought", "custom": "made", "consumable": "wire, tape, glue", "fastener": "fasteners"}
 
 
@@ -77,7 +82,7 @@ def main():
     top = sorted(R, key=lambda r: -r["total"])[:10]
     who = lambda r: r["spec"].get("supplier") or r["spec"].get("process", "")
     T = [f"# Parts and cost, {commit()}", "",
-         f"**US$ {total:.0f}** for one robot of {robot['mass']:.1f} kg; budget US$ {BUDGET:.0f}: " + (f"**{total - BUDGET:.0f} over**" if total > BUDGET else f"{BUDGET - total:.0f} left") + ". Without shipping, tax, tools and work.", "",
+         f"**US$ {total:.0f}** for one robot of {robot['mass']:.1f} kg, bought parts US$ {money(by('kind', 'cots')):.0f} of it. The first goal, US$ {GOAL:.0f} for everything, is " + ("missed" if total > GOAL else "met") + ". Without shipping, tax, tools and work.", "",
          "| | pieces | different | US$ | of it read at a vendor | unchecked | estimate |", "|---|---|---|---|---|---|---|"]
     for k, n in KIND.items():
         q = by("kind", k)
@@ -88,6 +93,11 @@ def main():
     T += ["", f"Together US$ {money(top):.0f}, {100 * money(top) / total:.0f} % of the total.", "", "## Bought parts with an unchecked price or type", ""]
     T += [f"- {r['item']}: {r['qty']} x US$ {r['price']:.2f} ({who(r) or 'no supplier'})" for r in by("basis", "unchecked") if r["price"]] or ["none"]
     miss = [r["item"] for r in R if r["price"] is None]
+    T += ["", "## What the prices rest on", "",
+          f"- **Made parts, US$ {money(by('kind', 'custom')):.0f}: estimates for single pieces. No workshop has quoted them; real quotations may well be higher.** " + BAR.format(*(round(total - 630 + t, -2) for t in TURNED)),
+          "- Vendor: the page or list was read when the part was chosen (url and source in bom.csv); prices change.",
+          "- Unchecked: usual price of such a part, type or price not looked up.",
+          "- Fasteners, wire, tape: usual prices in small packs."]
     T += ["", f"Items without any price: {', '.join(miss) or 'none'}. Every line with its parts: bom.csv.", ""]
     open(os.path.join(OUT, "bom.md"), "w").write("\n".join(T))
     print("\n".join(T))
