@@ -3,8 +3,8 @@ import sys,os,time,math; W='/home/user/Spherical-robot/mk3/demo/world'; sys.path
 import bpy,numpy as np,mathutils
 bpy.ops.wm.read_factory_settings(use_empty=True)
 import importlib.util
-spec=importlib.util.spec_from_file_location('wind','/home/user/Spherical-robot/mk3/demo/world/nature_dev/wind_new.py'); WI=importlib.util.module_from_spec(spec); sys.modules['wind']=WI; spec.loader.exec_module(WI)
-spec=importlib.util.spec_from_file_location('green','/home/user/Spherical-robot/mk3/demo/world/nature_dev/green_new.py'); G=importlib.util.module_from_spec(spec); sys.modules['green']=G; spec.loader.exec_module(G)
+spec=importlib.util.spec_from_file_location('wind','/home/user/Spherical-robot/mk3/demo/world/wind.py'); WI=importlib.util.module_from_spec(spec); sys.modules['wind']=WI; spec.loader.exec_module(WI)
+spec=importlib.util.spec_from_file_location('green','/home/user/Spherical-robot/mk3/demo/world/green.py'); G=importlib.util.module_from_spec(spec); sys.modules['green']=G; spec.loader.exec_module(G)
 import build_scene as BS, bl, layout as L
 a=[x for x in sys.argv[1:] if '=' not in x]; kw=dict(x.split('=',1) for x in sys.argv[1:] if '=' in x)
 out,what,cam,w,h,spp=a[:6]

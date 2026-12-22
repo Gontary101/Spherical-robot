@@ -168,11 +168,29 @@ class Sim:
         mujoco.mju_mulQuat(d.qpos[3:7], q0, q1)
         mujoco.mj_forward(m, d)
         gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)  # noqa: E731
-        for n, tips in (("armF", ("tipF", "tipFi")), ("armR", ("tipR", "tipRi"))):      # both feet on the ground, as after unfolding, however uneven it is
-            for _ in range(4):
-                p = np.array([w.Rs.T @ d.geom_xpos[gid(k)] for k in tips])
-                d.qpos[r.jq[n]] = W.q_for_height(float(w.ground(p[:, 0], p[:, 1]).max()) + 0.001 - z + W.TR)
+        # at rest: both tyres on the ground (the body leans with them), then both feet. A tyre left hanging would throw the robot over at t = 0
+        def gap(names, rad=None):
+            p = np.array([w.Rs.T @ d.geom_xpos[gid(k)] for k in names])
+            return p[:, 2] - (rad or np.array([m.geom_size[gid(k)][0] for k in names])) - w.ground(p[:, 0], p[:, 1])
+        roll = np.zeros(4)
+        for _ in range(6):
+            a = gap(("wheelL", "wheelR"), S.R * 1e-3)
+            width = np.linalg.norm(d.geom_xpos[gid("wheelL")] - d.geom_xpos[gid("wheelR")])
+            r_ = math.atan2(a[1] - a[0], width) / 2
+            mujoco.mju_mulQuat(roll, d.qpos[3:7].copy(), np.array([math.cos(r_), math.sin(r_), 0, 0]))
+            d.qpos[3:7] = roll
+            mujoco.mj_forward(m, d)
+            d.qpos[:3] -= w.Rs[:, 2] * (gap(("wheelL", "wheelR"), S.R * 1e-3).min() - 0.001)
+            mujoco.mj_forward(m, d)
+        for n, tips in (("armF", ("tipF", "tipFi")), ("armR", ("tipR", "tipRi"))):      # lowered from above until the first foot touches
+            def at(h):
+                d.qpos[r.jq[n]] = W.q_for_height(h - z + W.TR)
                 mujoco.mj_forward(m, d)
+                return gap(tips).min()
+            z = float(d.geom_xpos[gid("wheelL")] @ w.Rs[:, 2] + d.geom_xpos[gid("wheelR")] @ w.Rs[:, 2]) / 2
+            hs = z - S.R * 1e-3 + np.arange(0.08, -0.08, -0.002)
+            h = next((b for b in hs if at(b) < 0.003), hs[-1])
+            at(h + max(0.0, 0.001 - at(h)))
         self.kind = np.zeros(m.ngeom + 1, np.int8)                 # 1 static obstacle, 2 person, 3 robot, 0 ground
         for o in w.statics:
             self.kind[gid(o["name"])] = 1

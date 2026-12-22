@@ -65,10 +65,17 @@ class View:
         return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
 
     def feet(self, x, y, th):
-        """Distance of the foot closest to a drop or to any lower ground behind an edge."""
-        c, s = math.cos(th), math.sin(th)
-        q = [(x + a * c - b * s, y + a * s + b * c) for a in (-0.50, 0.50) for b in (-0.05, 0.05)]
-        return min(float(self.Dl[min(max(int((v - self.c[1]) / CELL), 0), self.n - 1), min(max(int((u - self.c[0]) / CELL), 0), self.n - 1)]) for u, v in q)
+        """Distance of the foot closest to a drop or to any lower ground behind an edge, for poses of any shape (between the cells: linear)."""
+        c, s = np.cos(th), np.sin(th)
+        d = np.full(np.shape(x), 9.0)
+        for a in (-0.50, 0.50):
+            for b in (-0.05, 0.05):
+                u, v = (x + a * c - b * s - self.c[0]) / CELL - 0.5, (y + a * s + b * c - self.c[1]) / CELL - 0.5
+                u, v = np.clip(u, 0, self.n - 1.001), np.clip(v, 0, self.n - 1.001)
+                i, j = v.astype(int) if np.ndim(v) else int(v), u.astype(int) if np.ndim(u) else int(u)
+                p, q, D = v - i, u - j, self.Dl
+                d = np.minimum(d, (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1]))
+        return d
 
     def clearance(self, x, y, th, edges=False):
         return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)

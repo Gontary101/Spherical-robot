@@ -453,7 +453,7 @@ def side_pad():
             if q.Volume() > 1:
                 out.append(q)
     b1, b2, c = beta(RO, Y_STEP + 0.25), beta(RO, Y_RIB), math.degrees(1 / RO)                                  # closed rib: an edge parallel to the axle would drop into the grooves
-    rib = sec(poly(arc(R1 - 0.3, b2, b1, 2), arc(RO - 1, b1, b1, 1)[:1], arc(RO, b1 - c, b2 + c, 3), arc(RO - 1, b2, b2, 1)[:1]), -HALF + 0.03, HALF - 0.03)
+    rib = sec(poly(arc(R1 - 0.3, b2, b1, 2), arc(RO - 1, b1, b1, 1)[:1], arc(RO, b1 - c, b2 + c, 3), arc(RO - 1, b2, b2, 1)[:1]), -HALF + 0.03, HALF - 0.03).intersect(wedge)
     p = base.fuse(rib, *out).clean()
     return solid(p.cut(*[turned([(0, RS - 1), (2.8, RS - 1), (2.8, RS + 1.0), (3.7, RS + 1.7), (2.8, RS + 2.9), (0, RS + 2.9)], b, a) for b, A in STUDS for a in A]))
 

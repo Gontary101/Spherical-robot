@@ -162,7 +162,7 @@ def row(part, name, ok, value, L, limit="", drop=False, **num):
     """One line of the table. drop: a fall, in which the body may touch the ground."""
     (d, rest), tip, F = L.depth(), L.tip(), L.loads()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
-    return dict(part=part, name=name, ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
+    return dict(part=part, name=name, tyre=M.tread_name(), ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
                 pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and L.edge() <= EDGE, tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
@@ -579,7 +579,7 @@ def main():
     if not dry:
         os.makedirs(OUT, exist_ok=True)
         json.dump(old, open(f, "w"), indent=1, ensure_ascii=False, default=lambda x: x.item())
-    print(f"{sum(r['ok'] and r['pen_ok'] for r in rows)}/{len(rows)} pass; deepest contact of tyres, tips, body {np.max([r['pen_mm'] for r in rows], axis=0)} mm, at rest {max(r['pen_rest_mm'] for r in rows)} mm")
+    print(f"{M.tread_name()}: {sum(r['ok'] and r['pen_ok'] for r in rows)}/{len(rows)} pass; deepest contact of tyres, tips, body {np.max([r['pen_mm'] for r in rows], axis=0)} mm, at rest {max(r['pen_rest_mm'] for r in rows)} mm")
     if key == "nominal" and not dry:
         s = score(old[key])
         json.dump(s, open(os.path.join(OUT, "score_lowlevel.json"), "w"), indent=1)

@@ -220,6 +220,7 @@ def stops():
             p6 = 0.8 * preload(6, "8.8")                            # countersunk head
             row("stall", "rest of the folded arm", "gapping of the post's M6", p6 * (4 * A.PIN_R ** 2 + 6.0 ** 2) / (16 * A.PIN_R) / 1e3, M / 1e3, "N m", inverse=True)
             row("stall", "rest of the folded arm", "post on the plate, slip", MU * p6, F, "N", inverse=True)
+            row("stall", "rest of the folded arm", "side plate under the post, bending of a strip as wide as its pad, 26", M * 6 / (26 * S.PLATE_T ** 2), SY["al"])
             row("stall", "rest of the folded arm", "post at its groove 17, tapped M6", 32 * F * (A.YT - y0) * 17 / math.pi / (17 ** 4 - 6 ** 4), SY["al7075"])
         else:
             p8 = preload(8, "8.8")

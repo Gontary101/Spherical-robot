@@ -11,6 +11,7 @@ def job(a):
 if __name__=='__main__':
     n=int(sys.argv[2]); C=[(0,0,0,v) for v in(.3,.5,1.,1.5)]+[(h,u,a,v) for h in(5,20,40) for u in(1,0) for a in(0,30) for v in(.5,1.)]
     with mp.Pool(int(sys.argv[1]),maxtasksperchild=8) as P: R=P.map(job,[(*c,k) for c in C for k in range(n)],chunksize=1)
+    print(B.M.tread_name(),flush=True)
     for c in C:
         Q=[r for r in R if r[:4]==c]; F=np.max([r[5] for r in Q],0)
         print('%2d mm %s %2d deg %.1f m/s back: reached x %.2f..%.2f, wheel %d front %d rear %d side %d N, pitch %.0f roll %.0f, tip exc %.2f landed %.2f, front tip carries mean %.0f N, 95%% %.0f N, touches %.0f%%, body %.1f mm, fell %d, blocked %s'%(c[0],'up' if c[1] else 'down' if c[0] else 'flat',c[2],c[3],min(r[4] for r in Q),max(r[4] for r in Q),*F,max(r[6] for r in Q),max(r[7] for r in Q),max(r[8] for r in Q),max(r[9] for r in Q),np.mean([r[10] for r in Q]),np.mean([r[11] for r in Q]),100*np.mean([r[12] for r in Q]),max(r[15][2] for r in Q),sum(r[13] for r in Q),{r[14] for r in Q}),flush=True)

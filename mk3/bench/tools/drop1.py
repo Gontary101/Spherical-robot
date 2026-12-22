@@ -17,6 +17,7 @@ def job(a):
 if __name__=='__main__':
     WD=B.WD; n=int(sys.argv[2]); J=[(h/1e3,v,s,k) for v,s in((0,0),(.5,0),(1.,0),(1.5,0),(.5,1),(1.,1),(1.5,1)) for h in(10,20,30,40) for k in range(n)]
     with mp.Pool(int(sys.argv[1]),maxtasksperchild=8) as P: R=P.map(job,J,chunksize=1)
+    print(B.M.tread_name(),flush=True)
     for v,s in((0,0),(.5,0),(1.,0),(1.5,0),(.5,1),(1.,1),(1.5,1)):
         for h in(10,20,30,40):
             Q=[r for r in R if r[:3]==(h/1e3,v,s)]; F=np.max([r[7] for r in Q],0)

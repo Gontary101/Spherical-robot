@@ -22,6 +22,7 @@ def job(a):
 if __name__=='__main__':
     procs,kind,seeds,V=int(sys.argv[1]),sys.argv[2],list(eval(sys.argv[3])),[float(x) for x in sys.argv[4].split(',')]
     with mp.Pool(procs,maxtasksperchild=8) as P: R=P.map(job,[(st,kind,s,v) for st in sys.argv[5:] for v in V for s in seeds],chunksize=1)
+    print(B.M.tread_name(),flush=True)
     for st in sys.argv[5:]:
         for v in V:
             Q=[r for r in R if r[0]==st and r[2]==v]; n=len(Q); q=lambda x: '%.1f/%.1f/%.1f'%(np.median(x),np.percentile(x,90),max(x))

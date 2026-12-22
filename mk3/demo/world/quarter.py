@@ -82,7 +82,7 @@ def solids():
     # houses that make room for lane and passage
     B += [box("block_north2", 8.6, 18.6, LANE["y1"], 47.0, 0, 9.6), box("block_north3", 18.6, 30.0, LANE["y1"], 47.0, 0, 10.2),
           box("block_south2", 8.6, 20.6, -47.0, PASS["y0"], 0, 9.0), box("block_south3", 20.6, 29.9, -47.0, PASS["y0"], 0, 8.4),
-          box("passage_roof", 13.52, 30.0, PASS["y0"], PASS["y1"], PASS["h"], 9.0)]
+          box("passage_roof", 13.52, 30.0, PASS["y0"], PASS["y1"], PASS["h"], 9.0), box("passage_wall_n", 8.6, 13.52, PASS["y1"] - 0.3, PASS["y1"], 0, 9.0)]
     # ground of lane and passage, each in one slight slope (plates along x: drawn as steps of 2 mm per 0.5 m would be a lie, so real slopes)
     for n, q, z in (("lane", LANE, Z_LANE), ("passage", PASS, Z_YARD)):
         a, l = math.atan2(z - h, q["x1"] - q["x0"]), math.hypot(z - h, q["x1"] - q["x0"])

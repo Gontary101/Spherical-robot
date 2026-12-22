@@ -361,6 +361,32 @@ def pieces():
     g = nd.gaussian_filter(s.r.normal(0, 1, a.shape[:2]), 0.8)
     a[..., 3] *= np.clip(0.72 + 1.2 * g, 0.12, 1.0)             # the grain of the board shows through
     P["chalk"] = Image.fromarray(a.astype(np.uint8))
+    # --- market stalls (stalls.py): slates with prices, stencil on the crates, display of the scales
+    for i, (t, v, u) in enumerate((("Äpfel", "2,60", "kg"), ("Birnen", "3,20", "kg"), ("Zitronen", "0,50", "St."), ("Kiwi", "0,45", "St."), ("Limetten", "0,60", "St."), ("Granatapfel", "1,80", "St."), ("Boskoop", "2,40", "kg"),
+                                   ("Bananen", "1,90", "kg"), ("Zwiebeln", "1,60", "kg"), ("Kartoffeln", "1,40", "kg"), ("Süßkartoffeln", "2,90", "kg"), ("Avocado", "1,20", "St."), ("Paprika", "3,40", "kg"), ("Kürbis", "2,20", "kg"),
+                                   ("Astern", "4,50", "Bund"), ("Heide", "3,00", "Topf"), ("Sonnenblumen", "2,00", "St."))):
+        s = Sheet(150, 100, 1.9, (38, 39, 38), 300 + i)
+        r = s.r
+        c = (232, 230, 220)
+        s.text(75 + r.uniform(-4, 4), 5, t, 47, "Hand", c, a="mt", rot=float(r.uniform(-2.5, 2.5)), fit=136)
+        s.text(60 + r.uniform(-3, 3), 44, v, 56, "Hand", [(246, 214, 120), (232, 230, 220), (246, 190, 150)][i % 3], a="mt", rot=float(r.uniform(-2, 2)))
+        s.text(118, 66, u, 28, "Hand", c, a="mt")
+        im = np.asarray(s.done(grain=0.0)).astype(np.float32)
+        g = nd.gaussian_filter(r.normal(0, 1, im.shape[:2]), 0.8)[..., None]
+        q = nd.gaussian_filter(r.normal(0, 1, im.shape[:2]), (3, 26))[..., None]
+        im[..., :3] = 40 + (im[..., :3] - 40) * np.clip(0.80 + 1.0 * g, 0.2, 1.0) + np.clip(8 + 220 * q, 0, 26)          # grain of the slate, wiped chalk
+        P[f"price_{i}"] = Image.fromarray(np.clip(im, 0, 255).astype(np.uint8))
+    s = Sheet(200, 40, 2.0, (0, 0, 0, 0), 330)
+    s.text(100, 3, "OBSTHOF AM HANG", 19, "Bold", (30, 62, 40, 235), a="mt", fit=190)
+    s.text(100, 25, "Kl. I   ·   Ernte Herbst", 10, "Medium", (30, 62, 40, 235), a="mt")
+    im = np.asarray(s.done(grain=0.0)).astype(np.float32)
+    im[..., 3] *= np.clip(0.75 + 1.6 * nd.gaussian_filter(s.r.normal(0, 1, im.shape[:2]), 1.4), 0.0, 1.0)
+    P["crate_stencil"] = Image.fromarray(im.astype(np.uint8))
+    s = Sheet(200, 60, 1.6, (118, 132, 112), 331)
+    for i, (t, v) in enumerate((("kg", "0,000"), ("€/kg", "0,00"), ("€", "0,00"))):
+        s.text(8 + 66 * i, 5, t, 10, "Medium", (32, 38, 34))
+        s.text(62 + 66 * i, 20, v, 26, "Medium", (24, 28, 25), a="rt", fit=56)
+    P["scale_lcd"] = s.done(grain=0.0)
     # --- signs and shelf labels
     for i, t in enumerate(("Romane A – G", "Romane H – R", "Romane S – Z", "Krimi", "Reise", "Kunst", "Natur", "Geschichte", "Neu", "Technik", "Kochen", "Garten")):
         s = Sheet(110, 20, 2.2, (238, 236, 228), 80 + i)

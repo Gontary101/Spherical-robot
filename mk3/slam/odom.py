@@ -52,9 +52,10 @@ METHODS = dict(kiss=kiss, kiss0=lambda log, **k: kiss(log, deskew=False, **k), r
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("folder"), ap.add_argument("out"), ap.add_argument("set", nargs="*"), ap.add_argument("--method", default="rko")
+    ap.add_argument("folder"), ap.add_argument("out"), ap.add_argument("set", nargs="*"), ap.add_argument("--method", default="rko"), ap.add_argument("--scans", type=int)
     a = ap.parse_args()
     log = Log(a.folder)
+    log.files = log.files[:a.scans]
     t, T, ms = METHODS[a.method](log, **{k: float(v) for k, v in (s.split("=") for s in a.set)})
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, method=a.method + " " + " ".join(a.set))
 

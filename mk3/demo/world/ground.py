@@ -98,8 +98,8 @@ def _asphalt(m):
     uvc = n.new("ShaderNodeCombineXYZ", {0: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], C["x0"]), C["x1"] - C["x0"]), 1: n.math("DIVIDE", n.math("SUBTRACT", p.outputs[1], C["y0"]), C["y1"] - C["y0"])})
     k = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(DER, "cracks.png"), uvc.outputs[0], True, "CLIP")})
     gap = n.ramp(k.outputs[0], 0.25, 0.75)
-    base = n.mix(base, n.mul(c1, 1.55), n.math("MULTIPLY", n.math("MULTIPLY", k.outputs[2], n.math("SUBTRACT", 1.0, gap)), 0.55))
-    dirt = n.mix((0.030, 0.026, 0.021), n.mul((0.21, 0.175, 0.125, 1.0), n.ramp(fine, 0.3, 0.7, 0.6, 1.2)), n.ramp(k.outputs[1], 0.42, 0.95))
+    base = n.mix(base, n.mul(c1, 1.25), n.math("MULTIPLY", n.math("MULTIPLY", k.outputs[2], n.math("SUBTRACT", 1.0, gap)), 0.35))
+    dirt = n.mix((0.018, 0.016, 0.013), n.mul((0.115, 0.096, 0.070, 1.0), n.ramp(fine, 0.3, 0.7, 0.6, 1.2)), n.ramp(k.outputs[1], 0.72, 1.05))          # dark fill, pale sand here and there
     base = n.mix(base, dirt, n.math("MULTIPLY", gap, 0.93))
     deep = n.math("MAXIMUM", deep, gap)
     grit = n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(1.7, detail=8, rough=0.72), 0.3, 0.7, -0.30, 0.30)), 2.15, 2.70)              # sand and dust that the wheels throw to the side

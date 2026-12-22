@@ -239,7 +239,8 @@ def lawn(coll, F):
     def shade(P):                                             # dry on the hill and beside the ways, dark and full in damp shade
         path, bare, damp = F(P)
         hill = np.exp(-((P[:, 0] - Q.HILL["x"]) ** 2 + (P[:, 1] - Q.HILL["y"]) ** 2) / (2 * 3.2 ** 2))
-        return 0.05 + 0.26 * F.slow(P, 2.4, 1) + 0.16 * F.slow(P, 0.5, 2) + 0.28 * hill + 0.45 * bare - 0.45 * damp + r.normal(0, 0.12, len(P))
+        straw = np.clip(F.slow(P, 1.7, 11) - 0.9, 0, 1.2)     # patches the summer burnt
+        return 0.08 + 0.36 * F.slow(P, 2.4, 1) + 0.20 * F.slow(P, 0.5, 2) + 0.34 * hill + 0.60 * bare + 0.55 * straw - 0.55 * damp + r.normal(0, 0.14, len(P))
 
     def grows(P, full=1.0):
         path, bare, damp = F(P)
@@ -299,9 +300,13 @@ def trees(coll):
     lib = {k: green.shoots(k, n=10, leaves=(5, 9), span=(0.20, 0.42), fine=False, side=2, seed=5) for k in "bcd"}
     for i, ((x, y), (k, seed, top, crown, stem, r0)) in enumerate(zip(TRUNKS, TREES)):
         _plant(coll, "garden_tree", i, x, y, k, seed, top, crown, stem, r0, lib[k], 19, (0.24, 0.17), SEASON[k] + (0.10 if i % 3 == 1 else 0.0), (14, 9, 5, 4, 3))
-    for i, (x, y, h, w) in enumerate(BUSHES):
-        k = "bcb"[i % 3]
-        _plant(coll, "garden_bush", i, x, y, k, 60 + i % 5, h, w, 0.12, 0.035, lib[k], 22, (0.15, 0.13), SEASON[k] + 0.12 * (i % 4 == 1), (7, 5, 4, 3, 3))
+    r = np.random.default_rng(870)
+    for i, (x, y, h, w) in enumerate(BUSHES):                 # several stems from one root, bare foot hidden by long grass
+        k, a = "bcb"[i % 3], r.uniform(0, 6.28)
+        for j in range(3):
+            e = a + 2.1 * j + r.normal(0, 0.2)
+            _plant(coll, "garden_bush", 3 * i + j, x + 0.42 * w * math.cos(e) * (0.55 if x < 32 else 1.0), y + 0.42 * w * math.sin(e), k, 60 + (3 * i + j) % 7, h * (1.0, 0.82, 0.66)[j], w * (0.72, 0.66, 0.60)[j], 0.05, 0.022,
+                   lib[k], 17, (0.17, 0.14), SEASON[k] + 0.12 * (i % 4 == 1), (6, 4, 3, 3, 3))
 
 
 # ------------------------------------------------------------------ fallen leaves
@@ -309,7 +314,7 @@ def leaves(coll, F):
     """Fallen leaves: under the crowns, more on the lee side; blown into rows across the wind and against walls, stems and the edges of the paths."""
     r = np.random.default_rng(850)
     lib = _library("lying_leaves", green.loose_leaves())
-    P = grid(r, 0.085)
+    P = grid(r, 0.075)
     wd = np.array(wind.D[:2])
     under = np.zeros(len(P))
     for (x, y), t in zip(TRUNKS, TREES):
@@ -319,8 +324,8 @@ def leaves(coll, F):
     row = np.exp(-(((s / 1.15) % 1.0 - 0.5) / 0.13) ** 2) * (F.slow(P, 3.0, 23) > -0.2)
     path, bare, _ = F(P)
     edge = np.exp(-((path - 0.45) / 0.25) ** 2)
-    want = (0.02 + 0.30 * under) * (0.35 + 1.5 * row + 0.9 * edge) + 0.30 * np.exp(-rim_of(P) / 0.22) * (0.4 + under)
-    want *= np.where(path > 0.6, 0.35, 1.0)
+    want = (0.05 + 0.42 * under) * (0.45 + 2.2 * row + 1.6 * edge) + 0.45 * np.exp(-rim_of(P) / 0.25) * (0.4 + under)
+    want *= np.where(path > 0.6, 0.45, 1.0)
     ok = free(P, 0.05) & (np.abs(P[:, 0] - Q.brook_x(P[:, 1])) > 1.0) & (way(P) > 0.45) & (r.random(len(P)) < want)
     P, path, bare = P[ok], path[ok], bare[ok]
     X, R = stand(r, P, 0.22, 0.0)
@@ -331,6 +336,10 @@ def leaves(coll, F):
 
 
 def build(coll):
+    """Does nothing unless the switch is on (environment GARDEN=1): the park is unfinished and not in the film, see handoff/nature.md."""
+    if os.environ.get("GARDEN") != "1":
+        print("  garden: switched off (GARDEN=1 puts it in)")
+        return
     F = Field()
     trees(coll)
     lawn(coll, F)

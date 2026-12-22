@@ -298,8 +298,8 @@ def cracks(seed=31):
             u, v = np.meshgrid(np.linspace(gx[a], gx[a + 1], n), np.linspace(gy[b], gy[b + 1], n), indexing="ij")
             q = np.stack([u, v], -1).reshape(-1, 2)
             e, g = opened(q)
-            floor = 0.0052 - 0.0022 * at(sandy, q) + 0.0004 * g                                     # sand and dirt lie in it, high here, low there
-            z = np.clip((e + 0.0009 + 0.0007 * g) * 3.2, 0, np.clip(floor, 0.0015, 0.0095)) + 0.0009 * np.clip(1 + e / 0.005, 0, 1) * np.clip(g - 0.4, 0, 1)
+            floor = 0.0065 - 0.0022 * at(sandy, q) + 0.0004 * g                                     # sand and dirt lie in it, high here, low there
+            z = np.clip((e + 0.0009 + 0.0007 * g) * 3.2, 0, np.clip(floor, 0.0028, 0.0105)) + 0.0009 * np.clip(1 + e / 0.005, 0, 1) * np.clip(g - 0.4, 0, 1)
             cells.append((a, b)); Z.append(-z.reshape(n, n))
     np.savez_compressed(f"{OUT}/cracks.npz", gx=gx, gy=gy, cells=np.array(cells, np.int16), Z=np.array(Z, np.float32))
     print("cracks", im.shape, len(cells), "cells of", (len(gx) - 1) * (len(gy) - 1), "deepest %.1f mm" % (-1e3 * np.min(Z)))

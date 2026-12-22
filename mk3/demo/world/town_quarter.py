@@ -1,6 +1,6 @@
 """
-Houses of the larger world around the square: the market lane, the passage under the houses, the backs towards the park, garden walls.
-Positions come from quarter.py; how a house is built comes from town.py. Called by town.quarter() after town.build().
+Houses of the larger world around the square: the market lane, the passage under the houses, the walls of park and yard.
+Positions come from quarter.py; how a house is built comes from town.py. Called by build_scene.py after town.build().
 Whatever a robot can reach (lower than a metre) lies in or behind the planes of quarter.solids(); only things above one's head stand out.
 """
 import math
@@ -13,7 +13,7 @@ import layout as L
 import quarter as Q
 import town as T
 from bl import MATS, MB, Nodes, pbr, plain, unit
-from town import FREE, UP, Face, _face, _row, gable, photo_house, photo_row, photo_window, pipe, relief  # noqa: F401
+from town import FREE, UP, Face, _face, _row, photo_house, photo_window, pipe
 
 IN = 0.032                                                    # the fronts stand back by this much, their base course fills it up to the plane of the solid
 z_lane = lambda x: L.KERB + (Q.Z_LANE - L.KERB) * (x - Q.LANE["x0"]) / (Q.LANE["x1"] - Q.LANE["x0"])         # noqa: E731
@@ -38,7 +38,6 @@ def _bricks(m):
 
 
 MATS["brick_red"] = _bricks
-pbr("garden_grass", "ph/leafy_grass_2k", 2.2, val=0.62, sat=0.85, macro=0.16, nstr=1.0, rain=dict(porous=0.7))
 pbr("beam_old", "ph/old_planks_02_2k", 1.7, val=0.42, sat=0.55, macro=0.14, tintk=0.18, nstr=1.0, spec=0.25)
 plain("soot_ceiling", (0.30, 0.285, 0.25), 0.9, noise=0.16, scale=1.2, bump=0.0015, bscale=18)
 MATS["pass_wall"] = T._render((0.47, 0.445, 0.385), 0.10)
@@ -67,11 +66,6 @@ FREE.update(
              + _row(["zaw/a3", "cob/u0", "zaw/b0", "cob/u0", "zaw/a1"], (1.25, 3.20, 5.20, 7.25, 9.25), 6.85, 0.98, 1.42, 0.58, turned=(1, 3))),
     ls3e=dict(w=9.4, h=9.05, tone="white", foot=0.0, band=None, paint=0,
               win=_row(["zaw/b3", "cob/u0", "zaw/a3", "zaw/b0"], (1.30, 3.55, 5.85, 8.10), 3.20, 1.05, 1.75, 0.58, turned=(1,)) + _row(["cob/u0", "zaw/a1", "zaw/b0"], (1.30, 3.55, 8.10), 6.25, 1.0, 1.50, 0.55) + _row(["zaw/g7"], (5.85,), 6.60, 0.80, 1.10, 0.45)),
-    # library, rear: tall windows, the back door, a window of the stairs over it
-    libe=dict(w=25.44, h=10.75 - Q.Z_YARD, tone="sand", foot=0.0, band="trim", paint=0,
-              open=((13.93 - Q.BACK["w"] / 2, 13.93 + Q.BACK["w"] / 2, L.Z2 - Q.Z_YARD + 0.001, L.Z2 + 2.2 - Q.Z_YARD),),
-              win=_row(["cob/g0", "cob/g1", "cob/g0"], (2.6, 6.0, 9.4), 2.63, 1.35, 2.42, 0.80, 0.20, turned=(1,)) + _row(["cob/g1", "cob/g0", "cob/g1"], (17.7, 20.6, 23.5), 2.63, 1.35, 2.42, 0.80, 0.20, turned=(2,))
-              + _row(["cob/u0", "cob/u0", "cob/u0"], (2.6, 6.0, 9.4), 6.55, 1.30, 2.25, 0.75, turned=(1,)) + _row(["cob/u0", "cob/u0", "cob/u0"], (17.7, 20.6, 23.5), 6.55, 1.30, 2.25, 0.75, turned=(0, 2)) + _row(["cob/g0"], (13.93,), 4.75, 1.45, 3.60, 0.80, 0.22)),
 )
 
 
@@ -178,8 +172,8 @@ def lane(coll):
     photo_house(b, (X0, YN + 4.148), (-1.0, 0, 0), "ln0", L.Z1, r, depth=10.0, side=(0, 2), rooftop="roof_pan", pitch=46, dormers=0, shop="PAPIERWAREN", style="shutter_blue", door=None, flush=True, zfoot=0.0)
     b.obj("house_ln0", coll)
     b, F, H, r = front(coll, "ln1", "ln1", (X0 + 0.002, YN - 0.002), (0, -1.0, 0), z_lane(18.58), 0.0, 712)
-    F.quad(9.966, 10.51, 0.0, H - 0.66, -0.004, "pl_r_sage%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
-    F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, -0.003, 0.028, "plinth", r=0.006)
+    F.quad(9.966, 10.51, 0.0, H - 0.66, -0.001, "pl_r_sage%d" % int(z_lane(18.58) * 100))                      # up to the next house, under the rear eaves
+    F.box(9.966, 10.51, 0.0, z_lane(19.1) + 0.50, 0.0005, 0.028, "plinth", r=0.006)
     T.cable(F, [(0.35, 3.62), (5.1, 3.60), (9.6, 3.66)], r)
     b.obj("house_ln1", coll)
     for key, x, w, seed, kw in (("ln2", 19.12, 5.16, 713, dict(shop="KÄSELADEN", style="frame_brown", rooftop="roof_clay", dormers=2, depth=9.2)), ("ln3", 24.30, 5.665, 714, dict(rooftop="roof_pan", dormers=1, depth=9.45, side=(0, 2), pitch=42))):
@@ -314,51 +308,14 @@ def passage(coll):
     b.obj("passage_inside", coll)
 
 
-# ------------------------------------------------------------------ backs towards the park
-def backs(coll):
-    x = L.X_WALL + 10.0 - 0.016
-    y0 = L.Y_S + 0.03
-    b, F, H, r = front(coll, "libe", "libe", (x, y0, 0.0), (1.0, 0, 0), Q.Z_YARD, -0.2, 731)
-    F.box(0.01, 25.43, 5.62, 5.80, 0.001, 0.05, "trim", r=0.008)                                             # band between the storeys
-    for a in (0.35, 11.4, 25.0):
-        pipe(F, a, 2.55 if a != 11.4 else L.Z2 + 2.1, H)
-        if a == 11.4:
-            b.tube([F.P(a, L.Z2 + 2.23, 0.085), F.P(a, L.Z2 + 2.15, 0.07), F.P(a, L.Z2 + 2.08, -0.02)], 0.052, "cast_iron", 12)
-    G, m = Face(b, (L.X_WALL + 0.06, L.Y_N, 0.0), (-1.0, 0, 0)), "pl_r_sand5"
-    for a, s in ((0.05, -1), (25.45, 1)):                     # gables over the neighbours' roofs, just inside the verge
-        v = [G.P(a, 0.0, 0), G.P(a, 10.72, 0), G.P(a, 10.70 + 4.94 * math.tan(math.radians(42)), -4.94), G.P(a, 10.72, -9.88), G.P(a, 0.0, -9.88)]
-        f = np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4]])
-        b.raw(v, f if s < 0 else f[:, ::-1], m, np.array([(0, 0), (0, 10.7), (4.94, 15.1), (9.88, 10.7), (9.88, 0)]), np.tile(G.u * s, (5, 1)), 0.0, uvoff=False)
-    c, w, zt = Q.BACK["y"], Q.BACK["w"] / 2, L.Z2 + 2.2       # corridor to the back door, a lamp in it
-    p, q = Q.BACK["x0"] + 0.27, x
-    e = 0.003
-    b.quad([(p, c - w - e, L.Z2 - 0.02), (q, c - w - e, L.Z2 - 0.02), (q, c - w - e, zt), (p, c - w - e, zt)][::-1], "white_plaster")
-    b.quad([(p, c + w + e, L.Z2 - 0.02), (q, c + w + e, L.Z2 - 0.02), (q, c + w + e, zt), (p, c + w + e, zt)], "white_plaster")
-    b.quad([(p, c - w - e, zt), (q, c - w - e, zt), (q, c + w + e, zt), (p, c + w + e, zt)], "white_plaster")
-    b.quad([(p, c - w - e, L.Z2 - 0.02), (p, c - w - e, zt), (p, c + w + e, zt), (p, c + w + e, L.Z2 - 0.02)][::-1], "white_plaster")
-    b.quad([(p, c - w - e, L.Z2 - 0.001), (q, c - w - e, L.Z2 - 0.001), (q, c + w + e, L.Z2 - 0.001), (p, c + w + e, L.Z2 - 0.001)], "terrazzo")
-    b.abox(27.6, 28.8, c - 0.06, c + 0.06, zt - 0.05, zt - 0.002, "bulkhead", r=0.01)
-    k = F.o[1]
-    for a, a_ in ((c - w - 0.09 - k, c - w - 0.001 - k), (c + w + 0.001 - k, c + w + 0.09 - k)):                # steel frame of the door, flush
-        F.box(a, a_, L.Z2 + 0.001, zt + 0.09, -0.06, 0.012, "steel_paint", r=0.004)
-    F.box(c - w - k, c + w - k, zt + 0.001, zt + 0.09, -0.06, 0.012, "steel_paint", r=0.004)
-    F.box(c - 1.0 - k, c + 1.0 - k, zt + 0.32, zt + 0.40, 0.002, 0.95, "zinc", r=0.006)                         # small roof over it
-    b.obj("house_libe", coll)
+# ------------------------------------------------------------------ walls of park and yard
+def garden_walls(coll):
     for n, x0, x1, ya, yb, h in (("garden_wall1", 30.0, 30.24, 2.75, Q.LANE["y0"], 2.6), ("garden_wall2", 30.0, 30.24, -12.0, L.LOBBY["y0"] - 0.15, 2.6), ("garden_wall3", 30.0, 30.24, Q.LANE["y1"], 30.0, 2.6),
                                  ("gate_wall_w", 30.0, Q.GATE["x0"], -12.24, -12.0, 2.2), ("gate_wall_e", Q.GATE["x1"], 61.62, -12.24, -12.0, 2.2)):
         garden_wall(coll, n, x0, x1, ya, yb, h, 740 + sum(map(ord, n)) % 97)
-    # beyond the fence: a house towards the gardens, a row at their north end
-    photo_row("house_qa", coll, (28.4, 37.2), (1.0, 0, 0), [("se1", dict(side=(1, 0), depth=8.6, rooftop="rooftile", dormers=1))], Q.Z_YARD, 9)
-    photo_row("house_qb", coll, (20.0, 46.4), (0, -1.0, 0), [("e2", dict(depth=9.0, door=1, rooftop="rooftile", dormers=2)), ("e1", dict(depth=9.0, rooftop="roofslate", dormers=1)), ("w0", dict(depth=9.0, door=2, rooftop="rooftile", dormers=2)), ("se2", dict(depth=9.0, door=1, side=(0, 1), rooftop="rooftile", dormers=1))], Q.Z_YARD, 10)
-    b = MB(760)
-    for q in ((18.7, 30.0, 36.75, 46.5), (30.0, 62.0, 30.02, 46.5)):
-        nx, ny = 24, 24
-        X, Y = np.meshgrid(np.linspace(q[0], q[1], nx), np.linspace(q[2], q[3], ny), indexing="ij")
-        b.sheet(np.stack([X, Y, Q.Z_YARD - 0.004 + 0.0 * X], -1), "garden_grass", np.stack([X, Y], -1), uvoff=False)
-    b.obj("garden_ground", coll)
 
 
 def build(coll):
     lane(coll)
     passage(coll)
-    backs(coll)
+    garden_walls(coll)

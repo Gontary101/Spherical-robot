@@ -8,6 +8,7 @@ Collections `campus` and `studio`, metres, z up. Movable things are single objec
 location = xpos, rotation_quaternion = xquat (w x y z); names as in campus.dynamic().
 """
 import argparse
+import json
 import math
 import os
 import sys
@@ -20,7 +21,7 @@ import bl  # noqa: E402
 import layout as L  # noqa: E402
 
 OUT = os.path.join(bl.HERE, "out")
-ALL = tuple(p for p in ("ground", "town", "lobby", "things", "street_things", "props", "terrain", "town_quarter", "garden", "stalls", "green", "litter", "wind", "studio") if os.path.exists(os.path.join(bl.HERE, p + ".py")) or p == "things")      # props: after the furniture; wind: last
+ALL = tuple(p for p in ("ground", "town", "lobby", "things", "street_things", "props", "terrain", "town_quarter", "stalls", "green", "litter", "wind", "studio") if os.path.exists(os.path.join(bl.HERE, p + ".py")) or p == "things")      # props: after the furniture; wind: last
 
 
 def collection(name):

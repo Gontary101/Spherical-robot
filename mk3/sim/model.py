@@ -40,6 +40,7 @@ EST = {
 # convex edge (nosing or kerb, radius 4 mm). Soft until the side pads touch at about 1.8 mm, then steadily stiffer. The band low / best /
 # high is the uncertainty of the calculation: TREAD=low or set_tread("low"). tread_law() below gives every contact of the main wheels this
 # law, whatever the number of contact points.
+TREAD_LAW = "2.1"                         # write tread_name() into every result file. 1: interim table; 2.0: table below, straight line before the edge; 2.1: OVER calculated
 TREADS = dict(
     low=(((0, 0), (1, 27), (1.5, 43), (2, 94), (2.5, 202), (3, 335), (3.5, 492), (4, 666), (4.5, 855), (5, 1053), (5.5, 1263), (6, 1476), (6.5, 1701), (7, 1936)),
          ((0, 0), (1, 21), (1.5, 30), (2, 45), (2.5, 73), (3, 113), (3.5, 165), (4, 226), (4.5, 298), (5, 378), (5.5, 470), (6, 573), (6.5, 694), (7, 832))),
@@ -51,8 +52,8 @@ TREADS = dict(
 LOAD_Y = np.array([[0.0, 1e-3, 2e-3, 3e-3, 5e-3], [0.089, 0.089, 0.098, 0.106, 0.108], [0.089, 0.089, 0.093, 0.099, 0.106]])     # compression, flat, edge
 MESH_Y = 0.1025                           # where the collision mesh puts it by itself
 # From the law of an edge (0: the wheel hangs on the nosing) to the one of flat ground (1), against how far the axle stands behind the edge
-# (m). From 0 on: finite elements; the 25 mm before it are an assumption.
-OVER = np.array([[-0.025, 0.0, 0.015, 0.030], [0.0, 0.5, 0.85, 1.0]])
+# (m), all five points from the finite elements.
+OVER = np.array([[-0.025, -0.012, 0.0, 0.015, 0.030], [0.0, 0.07, 0.5, 0.85, 1.0]])
 EDGE_ZONE = OVER[0, -1]
 EDGE_BAR = 0.030                          # a fixed cylinder up to this radius is an edge (the rounded nosings of worlds.stairs)
 FE_LOSS = 0.5                             # share of the energy an impact loses
@@ -64,6 +65,11 @@ LAW = dict(D0=0.0347, D1=0.0535, K=17600.0, B=50.0)
 TYRE = dict(D0=0.04006, D1=0.12, W=0.012, MID=0.1625, POW=5.285, K=60266.0, B=80.0)
 SOLIMP = f'{TYRE["D0"]} {TYRE["D1"]} {TYRE["W"]} {TYRE["MID"]} {TYRE["POW"]}'
 IMPRATIO = 100
+
+
+def tread_name():
+    """The tyre a result belongs to, for example "tyre law 2.1 best"."""
+    return f"tyre law {TREAD_LAW} {TREAD}"
 
 
 def set_tread(name):
@@ -796,5 +802,5 @@ def check_tyre():
 if __name__ == "__main__":
     for _t in sys.argv[1:] or ("low", "best", "high"):
         set_tread(_t)
-        print("tread", _t)
+        print(tread_name())
         print(f"largest error of the load: flat {100 * check_tyre():.1f} %, edge {100 * check_edge():.1f} %")

@@ -20,6 +20,7 @@ from perception import CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
+BRAKE, SPIN = 2.5, 4.0                        # m/s^2, rad/s^2 it can surely slow down with
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -29,7 +30,7 @@ def mode_climb(p):
 
 
 class Autonomy:
-    FOOT = 0.20                              # m between a foot and a drop on the map (0.10 wanted in the world: cells, pose and stopping take 0.04 to 0.06)
+    FOOT = 0.25                              # m between a foot and a drop on the map. 0.10 wanted in the world; the map shows an edge up to 0.08 too far out
 
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
@@ -198,16 +199,22 @@ class Autonomy:
         return float(np.clip(v, -lim, lim))
 
     def _feet(self, v, w):
-        """The same for the feet (lower ground behind any edge counts too, until a confirmed edge is being crossed: squared up for it they are 0.29 m off), which swing out half a metre ahead and behind when it turns: none comes closer to a drop than FOOT."""
-        if self.view is None or self.on_edge:
+        """The same for the feet, which swing out half a metre ahead and behind: a command only passes if the robot, from the motion it has now,
+        can follow it for one tick and then stop without a foot coming closer than FOOT to a drop or to lower ground behind an edge (until a
+        confirmed edge is being crossed). A foot that is closer already may only move away."""
+        if self.view is None or self.on_edge or self.view.Dl.min() > 2.9:
             return v, w
-        if self.view.Dl.min() > 2.9:
-            return v, w
-        x, y, th = self._x0()[:3]
-        now = self.view.feet(x, y, th)
+        x, y, th, v0, w0 = self._x0()
+        now = float(self.view.feet(x, y, th))
         for k in (1.0, 0.6, 0.3, 0.1):
-            a, b = 0.35 * k * v, 0.35 * k * w
-            if min(self.view.feet(x + f * a * math.cos(th + f * b / 2), y + f * a * math.sin(th + f * b / 2), th + f * b) for f in (0.5, 1.0)) >= min(self.FOOT, now):
+            vs, ws, a, b = np.zeros(20), np.zeros(20), v0, w0
+            for i in range(20):                                    # 1 s in steps of 0.05 s: one tick of the command, then the brakes
+                a += min(max((k * v if i < 2 else 0.0) - a, -BRAKE * 0.05), BRAKE * 0.05)
+                b += min(max((k * w if i < 2 else 0.0) - b, -SPIN * 0.05), SPIN * 0.05)
+                vs[i], ws[i] = a, b
+            h = th + np.cumsum(ws) * 0.05
+            d = self.view.feet(x + np.cumsum(vs * np.cos(h)) * 0.05, y + np.cumsum(vs * np.sin(h)) * 0.05, h)
+            if d.min() >= self.FOOT or (now < self.FOOT and d.min() >= now - 0.002 and d[-1] > now + 0.004):
                 return k * v, k * w
         self.kept += 1
         return 0.0, 0.0

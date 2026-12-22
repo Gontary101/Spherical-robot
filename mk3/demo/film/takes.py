@@ -29,12 +29,13 @@ def walker(x, y, heading, v, t0=0.0):
     return lambda t: (x + math.cos(heading) * v * (t - t0), y + math.sin(heading) * v * (t - t0), float(L.ground(x, y)), heading, v)
 
 
-# seconds, start (x, y, heading), speed over time, people, extras
+# seconds, start (x, y, heading), speed over time, people, extras. Everything must stay inside layout.CORRIDOR on the square: outside it the stones
+# of the picture are not the ground of the physics
 TAKES = dict(
     unfold=dict(T=7.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, request=lambda t: "unfold" if t > 2.2 else "fold", v=lambda t: 0.0),
     kerb=dict(T=9.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 4.8)]),
     ramp=dict(T=13.0, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
-    push=dict(T=7.0, at=(L.X_SQ + 1.2, 6.6, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=2.4, off=(1.15, 2.6), v=5.0, body="ball0")),
+    push=dict(T=7.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=2.4, off=(1.15, 2.6), v=5.0, body="ball0")),
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))
 
 
@@ -60,6 +61,8 @@ def run(name, k):
                 g = m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2]
                 if b in g and hit is None and 0 < m.body_rootid[g[0] if g[1] == b else g[1]] == m.body_rootid[m.body("base").id]: hit = t; info["outside"] += f", hits the robot at t = {t:.2f} s with {was:.1f} m/s"
         r.apply(c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None)); r.step()
+        if kick and r.deepest > .0005 and "deep" not in k:
+            x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")
         if not modes or modes[-1][1] != c.mode: modes.append((round(t, 2), c.mode))
         for f in k.get("people", []):
             q = f(t); gap = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
