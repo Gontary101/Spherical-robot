@@ -1,7 +1,7 @@
 """
 Renders the planned test pictures in the built scene (demo/world, one joint state) with the robot's colour camera.
 
-    <bpy python> scenes.py <campus.blend> <plan.json> <poses.npz> <folder of the CC0 things> <out dir> [samples] [stop after s] [mount]
+    <bpy python> scenes.py <campus.blend> <plan.json> <poses.npz> <folder of the CC0 things> <out dir> [samples] [stop after s]
 
 Writes per picture <id>.exr (linear colour, depth, number of the object in every pixel) and <id>.npz (LiDAR points, matrices); index.json: number -> object.
 The scene file is only read. Pictures that exist are left out, so a second run goes on where the first one stopped.
@@ -84,10 +84,10 @@ def lidar(p, dg, n=20000):
     return np.array(P, np.float32).reshape(-1, 3), np.array(N, np.int16)
 
 
-def main(scene, plan, lib, things, out, samples="24", stop="1000", mount="built"):
-    t0, only = time.time(), None
+def main(scene, plan, lib, things, out, samples="24", stop="1000"):
+    t0 = time.time()
     os.makedirs(out, exist_ok=True)
-    plan = [p for p in json.load(open(plan)) if p.get("mount", "built") == mount]
+    plan = json.load(open(plan))
     todo = [p for p in plan if not os.path.exists(os.path.join(out, p["id"] + ".done"))]
     load(scene)
     S = bpy.context.scene
@@ -120,14 +120,12 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000", mount="built"
     json.dump(index, open(os.path.join(out, "index.json"), "w"))
     for n in {i["obj"] for p in plan for i in p["items"] if i["cls"] != "person"} | {"x_" + n for n in poses.THINGS}:
         home[n] = bpy.data.objects[n].matrix_world.copy()
-    lens, tilt, w, h, f = C.mount(mount)
     c = bpy.data.cameras.new("robot")
-    c.sensor_fit, c.sensor_height, c.lens = "VERTICAL", 24.0, 24.0 * f / h
     c.clip_start, c.clip_end = 0.02, 600
     cam = bpy.data.objects.new("robot", c)
     S.collection.objects.link(cam)
     S.camera = cam
-    S.render.resolution_x, S.render.resolution_y, S.render.resolution_percentage = w, h, int(os.environ.get("PERCENT", 100))
+    S.render.resolution_percentage = int(os.environ.get("PERCENT", 100))
     S.render.use_motion_blur = False
     S.cycles.samples, S.render.use_persistent_data = int(samples), True
     S.cycles.adaptive_min_samples = 0
@@ -167,7 +165,10 @@ def main(scene, plan, lib, things, out, samples="24", stop="1000", mount="built"
             mats[n] = np.array(M)
         for o in suns:
             o.hide_render = not p["sun"]
-        R, q = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], mount)
+        _, _, w, h, f = C.mount(p["mount"])
+        S.render.resolution_x, S.render.resolution_y = w, h
+        c.sensor_fit, c.sensor_height, c.lens = "VERTICAL", 24.0, 24.0 * f / h
+        R, q = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
         cam.matrix_world = Matrix.Translation(q) @ (Matrix(R.tolist()) @ up).to_4x4()
         for n in ("x_" + n for n in poses.THINGS):            # what the camera does not see the LiDAR must not see either
             bpy.data.objects[n].hide_viewport = bpy.data.objects[n].hide_render

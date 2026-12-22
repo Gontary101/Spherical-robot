@@ -257,13 +257,14 @@ def q_for_height(z_body):
 
 class Ref:
     """What the force problem is asked for in one step."""
-    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast", "gap")
+    __slots__ = ("v", "a", "w", "aw", "alpha", "th", "thd", "lift", "tip_alpha", "pull", "ride", "n0", "yaw", "kv", "w_th", "dq", "hover", "alpha2", "climbing", "planted", "boost", "damp", "coast", "gap", "floor")
 
     def __init__(self, v=0.0, a=0.0, w=0.0, aw=0.0, alpha=0.0, th=0.0):
         self.v, self.a, self.w, self.aw, self.alpha, self.th, self.thd = v, a, w, aw, alpha, th, 0.0
         self.lift = [None, None]          # arm angle of a swinging arm; None: it stands on the ground
         self.dq = [0.0, 0.0]              # and its rate
         self.gap = [0.0, 0.0]             # climbing: how far a standing arm still has to turn until its tip touches, says the map (rad)
+        self.floor = [-9.0, -9.0]         # driving: ground under each tip above the axle, says the map (m)
         self.tip_alpha = [0.0, 0.0]       # angle of the ground under each tip
         self.pull = 0.0                   # friction the front tip may use to pull (its clutch locks; only while it is planted)
         self.ride = [None, None]          # arm angle at which a standing arm would carry the planned posture
@@ -315,6 +316,7 @@ class WBC:
         self.hovering = False
         self.vn = [0.0, 0.0]
         self.touch, self.t_touch, self.q_air = [True, True], [0.0, 0.0], [None, None]
+        self.hit, self.fast, self.told = [False, False], [False, False], [0.0, 0.0]     # it bounced on its way down; it was moving; speed it was told (m/s)
         self.t_stuck, self.down = [0.0, 0.0], [0.0, 0.0]       # s an arm on its way down does not get there, the rate it is told (rad/s)
 
     def friction(self, s, vt, dt, frozen=False):
@@ -394,12 +396,14 @@ class WBC:
         if not r.climbing:                                     # no push or brake that needs a tip which is not down yet: the body would go over
             # (the acceleration that balances the body without tips; a small lean is no reason to stop, it is hardly unstable: it hangs)
             lean = math.copysign(max(abs(eth) - 0.12, 0.0), eth)
-            alone = (b.Ib * (thdd - clamp(p.kp_th * lean - p.kd_th * thd, -40, 40)) - m_want) / (R * M) - G * sa
+            ka, a0 = b.mb * (cbz * ca - cbx * sa), at          # moment per m/s^2: the hanging body swings ahead when the robot brakes
+            alone = (cbx * b.mb * G - b.Ib * clamp(p.kp_th * lean - p.kd_th * thd, -40, 40) - R * M * G * sa) / (R * M + ka)
             # (and the less, the further it already leans over the missing tip)
             if lift[0] is not None or not self.touch[0]:
                 at = max(at, alone - 0.5 * clamp(1 + eth / 0.04, 0.0, 1.0))
             if lift[1] is not None or not self.touch[1]:
                 at = min(at, alone + 0.5 * clamp(1 - eth / 0.04, 0.0, 1.0))
+            m_want += ka * (at - a0)
         self.lifted = lift
         tips, J, stand = np.zeros((2, 5)), [], []
         for k, q in enumerate((s["qF"], s["qR"])):
@@ -471,7 +475,8 @@ class WBC:
             v0 = ca_ * (s["vz"] - thd * tips[k, 0]) - sa_ * (s["v"] + thd * tips[k, 1])
             vn = v0 + jn * qd
             self.vn[k] = vn
-            high = 0.0 if r.climbing else tips[k, 1] + (R - TR) / ca - tips[k, 0] * sa / ca     # above the slope it knows
+            # above the slope it knows, or above what the map shows there; after a bounce it goes on slowly
+            high = 0.0 if r.climbing or self.hit[k] else min(tips[k, 1] + (R - TR) / ca - tips[k, 0] * sa / ca, tips[k, 1] - TR - r.floor[k] + 0.004)
             # (climbing, a tip also moves fast with the ground: there the map has to say so too)
             falls = vn < -p.v_fall - 0.15 * abs(vt) if not r.climbing else vn < -0.6 * p.v_land and r.gap[k] > 0.05
             self.t_touch[k] = self.t_touch[k] + dt if (falls if self.touch[k] else vn > -0.4 * p.v_land) else 0.0
@@ -484,12 +489,15 @@ class WBC:
                 self.touch[k], self.t_touch[k] = False, 0.0
             elif self.t_touch[k] > (0.003 if self.touch[k] else 0.012 + clamp(high - 0.010, 0.0, 0.04)):
                 self.touch[k], self.t_touch[k] = not self.touch[k], 0.0
+            self.hit[k] = stand[k] and not self.touch[k] and (self.hit[k] or self.told[k] > 0.3 and vn > -0.3 * self.told[k] and self.fast[k])
+            self.fast[k] = stand[k] and not self.touch[k] and (self.fast[k] or vn < -0.2)       # (it was already on its way down)
+            self.told[k] = 0.0
             if stand[k] and not self.touch[k]:                 # down to the ground at a walking pace, whatever it has to carry there
                 self.q_air[k] = None
                 if r.climbing:                                 # (faster while the map says it is still high)
                     fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)
                 else:                                          # (or its own posture on the slope it knows)
-                    fall = min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
+                    fall = self.told[k] = min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
                 want = (-fall - v0) / jn if abs(jn) > 0.08 else 0.0
                 self.down[k] = clamp(want, -6.0, 6.0)
                 tt = clamp(p.d_land * (self.down[k] - qd), -40, 40) + grav

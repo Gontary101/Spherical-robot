@@ -171,6 +171,8 @@ def picture(w, i, split, seed):
 def main(poses, out, n_tune=48, n_test=156):
     w = World(poses)
     P = [picture(w, i, "tune", 11) for i in range(int(n_tune))] + [picture(w, i, "test", 23) for i in range(int(n_test))]
+    near = [p for p in P if p["split"] == "test" and p["zone"] != "lobby" and p["main"] == "person" and p["items"][0]["dist"] < 3.6][:18]
+    P += [dict(p, id=m[:2] + p["id"][2:], split="mount", mount=m) for m in ("level", "mast") for p in near]       # the same scenes seen from two other places
     json.dump(P, open(out, "w"))
     import collections
     for s in ("tune", "test"):

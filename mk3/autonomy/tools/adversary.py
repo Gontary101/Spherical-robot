@@ -6,6 +6,44 @@ sys.argv, A = ["drop.py", sys.argv[1], "0", sys.argv[3], sys.argv[4]], sys.argv
 exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "drop.py")).read().split("R=[]; GL=")[0])
 from stack import Autonomy
 worst, fails, kept = [], 0, 0.0
+
+
+def recorder(sim, au, w, u, t):
+    """REC=<folder>: failed and fallen runs, and those that pitched over 12 deg, as files for fallreplay.py."""
+    rec, tr, adv, aft = [], [], sim.advance, sim._after
+
+    def advance(v, w_, T, hold=False, request=None):
+        key = None
+        if sim.height is not None:
+            f = au.map.fine
+            if f.shown[0].dtype != np.float32:
+                f.shown = (f.shown[0].astype(np.float32), *f.shown[1:])
+            key = f.shown
+        rec.append((v, w_, T, hold, request, key, sim.odo.e.copy(), sim.odo.jit.copy()))
+        return adv(v, w_, T, hold=hold, request=request)
+
+    def after(s0):
+        aft(s0)
+        if sim.k % 10 == 0:
+            q, mode = sim.s, ("ball", "getup", "unfold", "drive", "climb", "fold")
+            tr.append((sim.t, *q["pos"], q["yaw"], q["pitch"], q["lean"], q["v"], q["w"], q["wl"], q["wr"], q["qF"], q["qR"],
+                       mode.index(sim.ll.mode) if sim.ll.mode in mode else 9, min(LX - abs(float(q["pos"][:2] @ u)), LY - abs(float(q["pos"][:2] @ t)))))
+    sim.advance, sim._after = advance, after
+
+    def save(k):
+        maps, idx = [], []
+        for q in rec:
+            if q[5] is not None and (not maps or maps[-1][0] is not q[5][0]):
+                maps.append(q[5])
+            idx.append(-1 if q[5] is None else len(maps) - 1)
+        os.makedirs(os.environ["REC"], exist_ok=True)
+        np.savez_compressed(f"{os.environ['REC']}/adv_{1000 * H:.0f}_{S0}_{k}.npz", cmd=np.array([q[:4] for q in rec], float), req=np.array([str(q[4]) for q in rec]), idx=idx,
+                            err=np.array([q[6] for q in rec]), jit=np.array([q[7] for q in rec]), patch=np.array([q[0] for q in maps]), org=np.array([q[1:] for q in maps]),
+                            steps=np.array([tuple(q) + ((-0.05,) if len(q) < 7 else ()) for q in w.steps]), start=w.start, yaw=w.yaw, mu=w.mu, seed=w.seed, ep=k,
+                            trace=np.array(tr), names="t x y z yaw pitch lean v w wl wr qF qR mode edge")
+    return save
+
+
 for k in range(int(A[2])):
     w, u, t, ang, var = world(k)
     r = np.random.default_rng(77 * S0 + k)
@@ -32,6 +70,7 @@ for k in range(int(A[2])):
                     if min(LX - abs(q[:2] @ u), LY - abs(q[:2] @ t)) < 0:
                         sunk = max(sunk, H - float(q[2] - sim.r.m.geom_size[g][0]) + (3 * H if H < .5 else 0))
         sim._after = look
+        save = recorder(sim, au, w, u, t) if "REC" in os.environ else None
     while sim.t < 12.0:
         new = au.step(sim.sense())
         if sim.t > 1.0 and au.state != "getting up" and not au.on_edge:
@@ -56,6 +95,8 @@ for k in range(int(A[2])):
         vm = max(vm, abs(sim.s["v"]))
     worst.append(m)
     fails += m[0] < 0 or m[1] < 0.10
+    if full and save and (m[0] < 0 or m[1] < 0.10 or sim.falls or tilt > 0.21):
+        save(k)
     print(f"{k:3d} start {d0:.2f} m from it, {'back' if back else 'front'} to it: tyre {m[0]:.2f} foot {m[1]:.2f} m, up to {vm:.1f} m/s, guard {au.kept / 10:.1f} s, foot below the rim {1000 * sunk:.0f} mm, pitch {math.degrees(tilt):.0f}, lean {math.degrees(sim.max_tilt):.0f} deg, falls {sim.falls}{'  FAIL' if m[0] < 0 or m[1] < .10 else ''}", flush=True)
 W = np.array(worst)
 print(f"H {1000 * H:.0f} mm {A[4]}: {fails} of {len(W)} failed; closest tyre {W[:, 0].min():.2f}, foot {W[:, 1].min():.2f} m")

@@ -153,7 +153,7 @@ class LowLevel:
                                            lift[1] is None and touch[1] and s["dR"] < 0.9 and (lift[0] is None or f[4] > 5.0)))
         r = dr.update(s, v_cmd, w_cmd, dt, hold)
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
-        r.damp, r.coast = push, self.ride.out
+        r.damp, r.coast, r.floor = push, self.ride.out, foot.floor
         self._alpha = slope
         # (0.4 s longer than needed, and not for what bumps do to the heading: the tip must not hop)
         self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)

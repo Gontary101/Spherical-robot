@@ -71,7 +71,7 @@ class Footing:
 
     def reset(self):
         self.k, self.up, self.raw = 0, [False, False], [None, None]
-        self.under = [0.0, 0.0]                                # ground under each tip above that under the axle
+        self.under, self.floor = [0.0, 0.0], [-9.0, -9.0]      # ground under each tip above that under the axle, above the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
 
     def look(self, s, height, d):
@@ -122,7 +122,8 @@ class Footing:
             tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
-            self.under[k] = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max() - w[self.AXLE])
+            here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
+            self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
             self.zt[k] = float(self.raw[k][near].max()) + W.TR + 0.03
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False

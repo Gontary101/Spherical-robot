@@ -17,7 +17,10 @@ R_WHEEL = 0.295                                             # axle over the grou
 TILT = math.radians(20)
 LENS = np.array([0.2629 - 0.015 * math.sin(TILT), 0.0, -0.0414 - 0.015 * math.cos(TILT)])       # colour lens in the base frame
 LIDAR = np.array([0.0, 0.0, 0.376])                         # optical centre with the mast up (simworld.LIDAR_Z)
-MOUNTS = dict(built=(LENS, TILT, W, H, F))                  # further mounts only for the comparison in README.md
+MOUNTS = dict(built=(LENS, TILT, W, H, F))
+# two others, only to compare (README.md): the same camera looking level; a small extra colour camera with a wide lens (100 x 67 deg) on the mast, looking 12 deg up
+MOUNTS["level"] = (np.array([0.2629, 0.0, -0.0414 - 0.015]), 0.0, W, H, F)
+MOUNTS["mast"] = (np.array([0.05, 0.0, 0.376]), math.radians(-12), 1280, 712, 640 / math.tan(math.radians(50)))
 
 
 def mount(name):
