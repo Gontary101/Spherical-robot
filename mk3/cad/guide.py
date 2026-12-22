@@ -54,9 +54,10 @@ def names(ns):
 def screw_text(W, j):
     J = W.J[j]
     key = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[J.head][J.d][2]
-    t = "hand-tight, short end of the key (insert in a print)" if J.end == "insert" else f"<b>{kernel.TORQUE[J.grade][J.d]:g} N m</b>"
+    T = Q.torque(W, J)
+    t = "hand-tight, short end of the key (insert in a print)" if T is None else f"<b>{T:g} N m</b>" + (", thread locker" if T < .9 * kernel.TORQUE[J.grade][J.d] else "")
     reach = f", reach {J.tool_len:.0f} mm" if J.tool_len > 80 else ""
-    return f"M{J.d:g} x {J.info.get('L')} {J.head} {J.grade}, key {key:g} mm{reach}, {t}", key
+    return f"M{J.d:g} x {J.info.get('L')} {J.head} {J.grade}{' with washer' if J.washer else ''}, key {key:g} mm{reach}, {t}", key
 
 
 class Unit:
@@ -342,9 +343,10 @@ def main(mods):
         "<b>Reading a page.</b> The numbers are the order of assembly. Each piece is drawn pulled out along the way it goes in; grey parts are already in place. Under a piece: how it is held (glue, fit), then its screws with key and torque.",
         f"<b>Arms at {Q.ARMS[0]:.1f} deg.</b> Put the arms together with the plates at {Q.ARMS[0]:.1f} deg above the horizontal and leave them there until the last stage. Stowed ({S.STOW_DEG:.1f} deg), their tips lie over the mast and the "
         "console and cover the screws. The angle is exactly 120 deg from stowed because the three dowels and nine screws of the actuator repeat every 120 deg; so the same holes line up again.",
-        f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque wrench 1 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings"
+        f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque screwdriver 0.2 to 2 N m, torque wrench 2 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings"
         + "".join(f"; {t}" for t in sorted({str(p.spec["tool"]) for p in P if p.spec.get("tool")})) + ".",
-        "<b>Torques</b> are those of the screw's grade (nut factor 0.2) in metal. Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
+        "<b>Torques</b> are those of the screw's grade (nut factor 0.2) in metal. Where the head bears on a plastic part they are lower, so that it is pressed with 30 MPa at most; "
+        "plastic creeps, so these screws need thread locker (medium strength, on the metal thread only: it attacks polycarbonate). Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
     for n, u in enumerate(pages, 2):

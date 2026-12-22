@@ -319,7 +319,7 @@ class Climber:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
         self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
         # ---- swings
-        busy = False
+        busy = slow = False
         for k, front in enumerate((True, False)):
             e = ev[k]
             if e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
@@ -333,7 +333,7 @@ class Climber:
                         self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
                         continue
             self.t_on[k] = self.t_on[k] + dt if self.touch[k] else 0.0
-            busy = busy or self.on[k] and not self.touch[k] and self.t_sw[k] == 0 and self.t_air[k] < 0.3
+            slow = slow or self.on[k] and not self.touch[k] and self.t_sw[k] == 0 and self.t_air[k] < 0.3
             self.t_air[k] = 0.0 if self.touch[k] or not self.on[k] else self.t_air[k] + dt
             if not self.on[k]:
                 self.t_sw[k] += dt
@@ -368,8 +368,11 @@ class Climber:
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
         if busy or self.blocked and not self.gap:
             v = 0.0
+        elif slow and boost <= self.V:
+            v = min(v, 0.08)
         acc = 4.0 if boost > self.V else 1.2
-        dv = clamp(v - self.v, -2.5 * dt, acc * dt)
+        brake = -2.5 if self.on[0] and self.touch[0] else -0.8                         # it is the front tip that holds the body up
+        dv = clamp(v - self.v, brake * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         dv = min(dv, max(now + (0.30 if run else 0.15) - self.v, -0.02))          # the reference waits for the robot
         dv = max(dv, -self.v)

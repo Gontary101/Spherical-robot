@@ -45,7 +45,7 @@ A3 = (420.0, 297.0)
 PEM = {3: 4.22, 4: 5.41, 5: 6.35}                                                  # hole for the press nut CLS, +0.08 / 0 (PEM bulletin CL); the CAD draws d + 1.5
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 arr = lambda v: np.array(v.toTuple() if hasattr(v, "toTuple") else (v.X(), v.Y(), v.Z()), float)
-num = lambda x: f"{x:.2f}".rstrip("0").rstrip(".")
+num = lambda x: f"{round(x, 2) + 0.0:.2f}".rstrip("0").rstrip(".")
 off_axis = lambda p, o, d: np.linalg.norm(np.cross(p - o, d))
 key = lambda d: tuple(np.round(d, 3) + 0.0)
 
@@ -170,7 +170,8 @@ def threads(joints):
         i, d = j.info, j.info["d"]
         for k, m in enumerate(i["members"]):
             e = i["end"] if k == len(i["members"]) - 1 else None
-            t = {"tap": f"M{d:g}, thread {i.get('tapped_depth', i.get('engagement', 0)):.0f} deep", "insert": f"for heat-set insert M{d:g}, {kernel.INSERT.get(d, (0, 0))[1]} long",
+            deep = math.ceil(2 * i.get("engagement", 0) + kernel.PITCH.get(d, 1)) / 2           # the drill goes 2 pitches + 1 mm past the screw's end, the full thread half a pitch
+            t = {"tap": f"M{d:g} " + ("through" if i.get("through_tapped") else f"with at least {deep:g} mm of full thread"), "insert": f"for heat-set insert M{d:g}, {kernel.INSERT.get(d, (0, 0))[1]} long",
                  "pem": f"for press nut PEM CLS-M{d:g}: make the hole {PEM.get(d, 0)} +0.08 / 0, not as wide as in the STEP file"}.get(e, "")
             n = np.array(i["n"], float)
             T.setdefault(m, []).append((np.array(i["seat"], float) + n * i.get("grip", 0), n, t, e == "pem"))
@@ -197,6 +198,7 @@ def holes(p, T, full, cones):
         blind = any(end)
         on = lambda q, e, tol_: abs(abs(e @ d) - 1) < 1e-3 and off_axis(q, o, d) < tol_
         _, n, th, nut = min((q for q in T.get(p.name, ()) if q[2] and on(q[0], q[1], .15) and a - 3 < q[0] @ d < b + 3), key=lambda q: abs(q[0] @ d - (a + b) / 2), default=(0, d, "", False))
+        th = th or ("" if blind else p.spec.get("tap", {}).get(round(2 * r, 1), ""))
         step = [x for x in g[1:] if x[2] > r + .02]
         tx = f"{'drill ' if th.startswith('M') else ''}dia {num(2 * r) if nut else dia(2 * r, True, tol)}" + (f", {hi - lo:.1f} deep" if blind else " through")
         tx += "".join(f"; dia {dia(2 * r2, True, tol)} x {h2 - l2:.1f}" for _, _, r2, l2, h2 in step)
@@ -328,7 +330,7 @@ def sheet(pdf, name, p, n, m, T):
         zero, where = np.array([c[0], c[1], lo[2]]), f"middle of the bore of {2 * big[2]:g}, back"
     else:
         zero, where = lo.copy(), "lower left corner, back"
-    rows, tag = hole_rows([(t, R @ q, R @ e, w_, R @ e2, more) for t, q, e, w_, e2, more in holes(p, T, full, cones)], zero)
+    rows, tag = hole_rows([(t, R @ q, R @ e, w_, R @ e2, more and not (turned and abs((R @ e)[0]) > .999)) for t, q, e, w_, e2, more in holes(p, T, full, cones)], zero)
 
     if turned:
         tol, st = tolerances(p.spec), []

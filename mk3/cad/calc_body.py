@@ -110,8 +110,8 @@ def B_JOINTS():
 def packs():
     m = unit_mass("battery pack L")
     F = 5 * m * G
-    p5 = preload(5, "8.8")
-    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5: slip", F, 4 * MU * p5, "N")
+    p5 = min(preload(5, "8.8"), B.P_PRINT * math.pi / 4 * (kernel.WASHER[5][1] ** 2 - 5.5 ** 2))        # washer on the printed lug: 1.6 N m
+    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5, half of the preload lost by creep: slip", F, 4 * MU * p5 / 2, "N")
     zl = 2 * 220 * math.sin(math.radians(48.9 + 2))
     row("5 g", "battery pack", "tension in one screw: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p5, "N")
     e, t, b = 8.0 + 2.0, 8.5, 15.0

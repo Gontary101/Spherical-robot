@@ -40,24 +40,25 @@ FAR = {1: "plate_R", -1: "plate_L"}
 NEAR = {1: "plate_L", -1: "plate_R"}
 TAG = {1: "F", -1: "R"}
 
+TAP10 = {8.5: "M10, tapped after bonding, through tube and hub in one go"}
 PLUG_FIT = "plug 0.2 mm smaller than the inside of the real tube (24 x 14 nominal): 0.1 mm of epoxy all round"
 SPEC = {
-    "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, fit="3 x 6 H7 dowel holes, journal seat 15 H7; " + PLUG_FIT),
-    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink, tap M10", finish="anodise black, ends masked", price=8.0,
+    "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, tap=TAP10, fit="3 x 6 H7 dowel holes, journal seat 15 H7; " + PLUG_FIT),
+    "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink", finish="anodise black, ends masked", price=8.0, tap=TAP10,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
     "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7; " + PLUG_FIT),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
     "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 14.7, drill 9", finish="oiled", price=5.0),
-    "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8 x 16", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
-    "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 12, both ends tapped M8 x 16", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
+    "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
+    "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 12, both ends tapped M8", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
                            note="the head is the outer wheel's boss: in one piece, because that wheel can carry 515 N alone (LC7b)"),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7",
                        note="inner wheel only; must stand 0.1 ... 0.4 proud of the shaft's end"),
     "skate_cap": dict(material="steel S235 3 mm", process="laser cut 21.8 / 9", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "tip_spacer": dict(material="steel or aluminium tube 20 x 15", process="turn, 10 long", finish="none", price=3.0),
-    "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 through", finish="none", price=6.0),
-    "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn 7.6 long, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),
+    "arm_stop_post": dict(material="7075-T6 bar 20", process="turn with a 10 h9 x 4 spigot, tap M8 from the spigot", finish="none", price=6.0),
+    "arm_detent_pin": dict(material="silver steel 8 h6 (115CrV3)", process="turn to length, 0.3 x 45 deg, harden the end", finish="oiled", price=2.0, fit="pressed into 8 N7 in the plate, retaining compound"),
     "arm_stop_cup": dict(material="TPU 95A", process="FDM print, 100 % infill", finish="none", price=1.0),
 }
 COTS = {
@@ -290,7 +291,7 @@ def build():
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
             add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")
             add(dp, W(cyl(4.0, (d, DET_Y, -detent_offset()), (d, I.PL_OUT - 0.1, -detent_offset()))), "base", key="arm_detent_pin", render="steel", rho="steel")
-            K += [(pg, hb, "thread M10"), (pg, tb, "thread M10"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
+            K += [(pg, hb, "thread M10, tapped after bonding"), (pg, tb, "thread M10, tapped after bonding"), (dp, near, "press fit"), (dp, act.name, "both on the body plates (module body)")]
             cut[near].append(P[-1].shape.copy())
         # ---- tip
         sh = f"tip_shaft_{s}"

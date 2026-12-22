@@ -175,6 +175,9 @@ def bulkhead():
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
 
 
+P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M5 with washer 1.6 N m)
+
+
 # A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
 def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
@@ -311,7 +314,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", L=18, tool_len=130, step="B6 packs")
+            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=18, tool_len=130, step="B6 packs")
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer

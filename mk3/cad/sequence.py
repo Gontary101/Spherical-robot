@@ -270,6 +270,18 @@ def unscrew(W, j, left):
     return ok, o, "cannot slide out"
 
 
+def torque(W, j):
+    """N m, or None by hand (heat-set insert). A head on a plastic part must not press it with more than P_PRINT: that, not the screw, sets the torque there."""
+    if j.end == "insert":
+        return None
+    T, d, first = kernel.TORQUE[j.grade][j.d], j.d, W.P.get(j.info["members"][0])
+    if first is not None and first.kind != "cots" and kernel.RHO[first.rho] < 1.6e-6:
+        import body
+        D = kernel.WASHER[d][1] if j.washer else {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][d][0]
+        T = min(T, .2 * d * body.P_PRINT * math.pi / 4 * (D ** 2 - kernel.CLEAR[d] ** 2) / 1e3)
+    return float(f"{T:.2g}")
+
+
 def steps(W, order):
     """Moves of taking apart -> steps of putting together: a piece, the way it goes in, the screws that follow it."""
     out = []
@@ -279,10 +291,11 @@ def steps(W, order):
             continue
         j = W.J[e["what"]]
         k = {"SHCS": kernel.SHCS, "BHCS": kernel.BHCS, "FHCS": kernel.FHCS}[j.head][j.d][2]
-        t = "by hand, into a printed part" if j.end == "insert" else f"{kernel.TORQUE[j.grade][j.d]:g} N m"
+        T = torque(W, j)
+        t = "by hand, into a printed part" if T is None else f"{T:g} N m"
         if not out:
             out.append(dict(put="", parts=0, along=[], screws={}, label=""))
-        w = f"M{j.d:g} x {j.info.get('L')} {j.head} {j.grade}, {k:g} mm key, {t}"
+        w = f"M{j.d:g} x {j.info.get('L')} {j.head} {j.grade}{' with washer' if j.washer else ''}, {k:g} mm key, {t}"
         out[-1]["screws"][w] = out[-1]["screws"].get(w, 0) + 1
         out[-1]["label"] = j.step or out[-1]["label"]
     return out

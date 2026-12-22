@@ -10,6 +10,7 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
     --only a b ...   these steps only, the others count as not run
     --copy           at the end copies the new results to mk3/out and mk3/release of the working tree
 """
+import atexit
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import pickle
 import re
 import runpy
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -140,6 +142,8 @@ def main():
         assert set(only) <= {q[0] for q in todo}, f"steps: {[q[0] for q in todo]}"
     done = {k: s for k, s in S["steps"].items() if s["result"] == "passed" and not (only and k in only)}
     left, live, jobs = [q for q in todo if q[0] not in done and (not only or q[0] in only or q[0] == "build")], {}, int(opt("--jobs", 1))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
+    atexit.register(lambda: [p.kill() for p, *_ in live.values()])                  # stopped half-way: nothing keeps running
     env = {**os.environ, "GYRA_COMMIT": com, "PYTHONHASHSEED": "0", **{k: "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}}
     while left or live:
         for q in list(left):
