@@ -307,6 +307,15 @@ def shell(solid_root=False):
     return solid(s.cut(*[pocket.rotate(Vector(0, 0, 0), Vector(0, 1, 0), k * A_RIB).cut(boss) for k in range(-n, n)], sec(window(), -HALF - 1, HALF + 1)))
 
 
+def saddle(half=12.0):
+    """Rigid stand for the test of one crown pad and one side pad: the shell's own outside from the crown's seat to |y| 150, solid down to a flat foot."""
+    q = shapely.unary_union([profile(), infill()])
+    fill = poly((230.0, Y_S0), (262.0, Y_S0), (262.0, 110.5), arc(RS - 0.5, beta(RS - 0.5, 110.5), beta(RS - 0.5, 150.0)), (230.0, 150.0))
+    q = shapely.unary_union([q, fill]).intersection(shapely.box(230.0, 0, 400, 150.0))
+    foot = cq.Solid.makeBox(200, 200, 200, Vector(245.0, 0, -100))
+    return solid(sec(q, -half, half).intersect(foot).cut(*[cyl(3.3, dirv(b, a) * (RS - 12), dirv(b, a) * (RS + 5)) for b, A in STUDS[:1] for a in A if abs(a) < half]))        # room for the pad's mouths: it only lies here
+
+
 def coupon():
     """Test strip for the bond between the layers (PRINTING.md): stands beside the first shell segment on the printer, as thin as its walls; waist 5 x 1.2 mm."""
     half = [(10.0, 0.0), (10.0, 18.0), (2.5, 25.5), (2.5, 34.5), (10.0, 42.0), (10.0, 60.0)]
@@ -626,3 +635,4 @@ if __name__ == "__main__":
             g.write(bytes(80) + np.uint32(len(D)).tobytes() + D.tobytes())
         print(f"{n}: {q.Volume() * RHO['pa11'] * 1e3:.1f} g (mesh {V * RHO['pa11'] * 1e3:.1f}) of {t}; one closed surface: no cell without a way out; {bb.xlen:.0f} x {bb.ylen:.0f} x {bb.zlen:.0f} mm")
     cq.exporters.export(cq.Workplane(obj=coupon()), os.path.join(OUT, "wheel_coupon.stl"), tolerance=0.02)
+    cq.exporters.export(cq.Workplane(obj=saddle()), os.path.join(OUT, "wheel_pad_saddle.stl"), tolerance=0.02)

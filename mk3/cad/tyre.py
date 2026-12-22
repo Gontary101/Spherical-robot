@@ -19,6 +19,7 @@ CROWN = dict(flat=(*W.CROWN_F, (8.0, 500), (10.0, 900), (11.0, 1500), (12.0, 350
 # large deflection) on flat ground and on a 90 deg edge of R 4. Without the rib an edge carried 107 N on a block and 10 N in a groove at 3.1 mm.
 SIDE = dict(flat=((0, 0), (.3, 45), (.6, 90), (.8, 130), (1.0, 195), (1.2, 260), (1.4, 341), (1.6, 451), (1.8, 562), (2.0, 885)),
             edge=((0, 0), (.4, 7.5), (.6, 11.2), (.9, 18), (1.2, 27.6), (1.5, 37.4), (1.8, 48.6), (2.1, 59.7), (2.4, 72.8), (2.7, 85.9), (3.0, 105), (3.3, 126), (3.5, 159)))
+TENSION = ((0, 0), (.8, 5), (1.3, 9), (1.7, 13), (2.2, 17), (2.6, 21.5), (3.1, 28), (3.5, 39), (3.6, 43))      # rib over an edge: compression, largest tension in it (%), plane strain
 BAND = dict(low=(.9, .75), best=(1.0, 1.0), high=(1.3, 1.35))         # crown, side pads: scatter of TPU 85A and of its printing, friction; assumed
 BEHIND = {0: (.71, .40), 15: (.88, .80), 30: (.985, .99), 50: (1.0, 1.0)}      # axle this far (mm) behind the edge of a flat tread: share of the law on flat ground, crown and side pads (plane strain)
 STEP = 1.0
@@ -81,7 +82,7 @@ class Tyre:
             self.C, self.kind = C, kind
 
     def press(self, d, kind, crown=1.0, side=1.0):
-        """d mm below the free crown -> N in all, N on the crown pad, |y| of the resultant, |y| to which it touches, rubber left above the skin, inward bending of the shell."""
+        """d mm below the free crown -> N in all, N on the crown pad, |y| of the resultant, |y| to which it touches, rubber left above the skin, how far the side pads are pressed in, inward bending of the shell."""
         self.prepare(kind)
         fc, fs, k = curve(CROWN[kind], crown), curve(SIDE[kind], side), len(self.y)
 
@@ -104,7 +105,7 @@ class Tyre:
         on = p[:-1] > .05
         self.p = p
         return dict(F=float(p.sum()), crown=float(p[-1]), at=float((p[:-1] @ self.y + p[-1] * 89.0) / p.sum()), y=float(self.y[on].max() + STEP / 2) if on.any() else W.Y_STEP,
-                    left=float((self.skin - d + u[:-1]).min()), sink=float(u.max()))
+                    left=float((self.skin - d + u[:-1]).min()), pressed=float((d - self.gap - u[:-1]).max()), sink=float(u.max()))
 
     def stress(self):
         """Peak von Mises of the printed shell under the last press, MPa."""

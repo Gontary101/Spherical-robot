@@ -420,7 +420,7 @@ def main():
     ap.add_argument("--out", default=os.path.join(OUT, "campus.blend"))
     ap.add_argument("--dry", action="store_true", help="keep the last map of the drying ground")
     a = ap.parse_args()
-    parts = a.only.split(",")
+    parts, state = a.only.split(","), L.stamp()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     campus, studio = collection("campus"), collection("studio")
     settings()
@@ -444,6 +444,8 @@ def main():
     for n, (loc, at, f) in CAMS.items():
         cam("cam_" + n, loc, at, f)
     bpy.context.scene.camera = bpy.data.objects["cam_street"]
+    state["dressing.json"] = L.stamp()["dressing.json"]         # written by this run, the others were read
+    bpy.context.scene["state"] = json.dumps(state)
     os.makedirs(os.path.dirname(a.out), exist_ok=True)
     for im in bpy.data.images:
         if im.users == 0:

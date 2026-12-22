@@ -35,21 +35,25 @@ EST = {
 }
 
 
-# Tread of the present wheel, crown and side pads together, from the wheel's finite elements (calculated, not measured): load of one main
-# wheel (N) against its compression (mm) on flat ground and on a straight convex edge (nosing or kerb, radius 4 mm). Soft until the side
-# pads touch at about 1.8 mm, then steadily stiffer. The band low / best / high is the uncertainty of the calculation: TREAD=low or
-# set_tread("low"). tread_law() below gives every contact of the main wheels this law, whatever the number of contact points.
+# Tread of the wheel, crown and side pads together (outer 12 mm of the side pads closed by a rib), version 2 of the wheel's finite elements
+# (calculated, not measured): load of one main wheel (N) against its compression (mm below the free crown) on flat ground and on a straight
+# convex edge (nosing or kerb, radius 4 mm). Soft until the side pads touch at about 1.8 mm, then steadily stiffer. The band low / best /
+# high is the uncertainty of the calculation: TREAD=low or set_tread("low"). tread_law() below gives every contact of the main wheels this
+# law, whatever the number of contact points.
 TREADS = dict(
-    low=(((0, 0), (1, 17), (2, 63), (3, 274), (4, 552), (5, 866), (6, 1206)),
-         ((0, 0), (1, 14), (2, 35), (3, 88), (4, 172), (5, 287), (6, 441), (7, 651))),
-    best=(((0, 0), (1, 19), (1.5, 34), (2, 73), (2.5, 184), (3, 313), (3.5, 462), (4, 617), (5, 952), (6, 1307)),
-          ((0, 0), (1, 15), (1.5, 25), (2, 40), (2.5, 68), (3, 109), (3.5, 159), (4, 219), (4.5, 286), (5, 362), (5.5, 446), (6, 541), (6.5, 645), (7, 764))),
-    high=(((0, 0), (1, 26), (2, 95), (3, 377), (4, 709), (5, 1066), (6, 1443)),
-          ((0, 0), (1, 21), (2, 55), (3, 155), (4, 305), (5, 491), (6, 706), (7, 949))))
+    low=(((0, 0), (1, 27), (1.5, 43), (2, 94), (2.5, 202), (3, 335), (3.5, 492), (4, 666), (4.5, 855), (5, 1053), (5.5, 1263), (6, 1476), (6.5, 1701), (7, 1936)),
+         ((0, 0), (1, 21), (1.5, 30), (2, 45), (2.5, 73), (3, 113), (3.5, 165), (4, 226), (4.5, 298), (5, 378), (5.5, 470), (6, 573), (6.5, 694), (7, 832))),
+    best=(((0, 0), (1, 30), (1.5, 47), (2, 106), (2.5, 231), (3, 375), (3.5, 541), (4, 725), (4.5, 923), (5, 1129), (5.5, 1342), (6, 1566), (6.5, 1791), (7, 2024)),
+          ((0, 0), (1, 23), (1.5, 33), (2, 51), (2.5, 86), (3, 134), (3.5, 196), (4, 269), (4.5, 353), (5, 447), (5.5, 550), (6, 664), (6.5, 791), (7, 931))),
+    high=(((0, 0), (1, 38), (1.5, 60), (2, 130), (2.5, 270), (3, 428), (3.5, 606), (4, 801), (4.5, 1004), (5, 1220), (5.5, 1442), (6, 1668), (6.5, 1903), (7, 2140)),
+          ((0, 0), (1, 29), (1.5, 43), (2, 65), (2.5, 109), (3, 169), (3.5, 243), (4, 330), (4.5, 428), (5, 536), (5.5, 652), (6, 777), (6.5, 913), (7, 1059))))
 # where the load of a wheel acts, |y| (m) against the compression (m): the crown (71 to 107 mm) first, the side pads take more and more
-LOAD_Y = np.array([[0.0, 1.8e-3, 3e-3, 4e-3, 6e-3], [0.089, 0.089, 0.103, 0.1045, 0.107], [0.089, 0.089, 0.099, 0.1035, 0.108]])     # compression, flat, edge
+LOAD_Y = np.array([[0.0, 1e-3, 2e-3, 3e-3, 5e-3], [0.089, 0.089, 0.098, 0.106, 0.108], [0.089, 0.089, 0.093, 0.099, 0.106]])     # compression, flat, edge
 MESH_Y = 0.1025                           # where the collision mesh puts it by itself
-EDGE_ZONE = 0.025                         # so far behind an edge the law changes over to the one of flat ground (assumed; finite elements follow)
+# From the law of an edge (0: the wheel hangs on the nosing) to the one of flat ground (1), against how far the axle stands behind the edge
+# (m). From 0 on: finite elements; the 25 mm before it are an assumption.
+OVER = np.array([[-0.025, 0.0, 0.015, 0.030], [0.0, 0.5, 0.85, 1.0]])
+EDGE_ZONE = OVER[0, -1]
 EDGE_BAR = 0.030                          # a fixed cylinder up to this radius is an edge (the rounded nosings of worlds.stairs)
 FE_LOSS = 0.5                             # share of the energy an impact loses
 # The law's own contacts: MuJoCo's soft constraint with a small impedance d is a true spring, f = d / (1 - d) K d / dmax^2 x / A (A: inverse
@@ -57,7 +61,7 @@ FE_LOSS = 0.5                             # share of the energy an impact loses
 # square root of the stiffness, so the share lost stays the same. IMPRATIO keeps friction stiff beside this soft normal direction.
 LAW = dict(D0=0.0347, D1=0.0535, K=17600.0, B=50.0)
 # What the wheel's geoms carry themselves, for programs that call mj_step: a fit of "best" on flat ground for four contact points, within 5 %.
-TYRE = dict(D0=0.0088, D1=0.030, W=0.01146, MID=0.176, POW=5.49, K=54600.0, B=75.0)
+TYRE = dict(D0=0.04006, D1=0.12, W=0.012, MID=0.1625, POW=5.285, K=60266.0, B=80.0)
 SOLIMP = f'{TYRE["D0"]} {TYRE["D1"]} {TYRE["W"]} {TYRE["MID"]} {TYRE["POW"]}'
 IMPRATIO = 100
 
@@ -117,15 +121,15 @@ def _press(i, w, x, xm, part, t, u, pos, solref, solreff, solimp, axle, A, X, F,
 
 
 @njit(cache=True)
-def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel, centre, axle, A, gtype, gsize, gpos, gmat, gbody, X, F, zone, bar, K, B, D0, D1, FX, FF, LY, my):
+def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel, centre, axle, A, gtype, gsize, gpos, gmat, gbody, X, F, OV, bar, K, B, D0, D1, FX, FF, LY, my):
     """Gives the contacts of the two main wheels the law of the tread, between MuJoCo's collision and its constraints. All contacts of a wheel
     on one edge, or in one direction on flat ground, share the load at the deepest one's compression. An edge is a corner of a fixed box or a thin fixed cylinder (a rounded nosing: the cylinder and the boxes it lies in are
     one edge). What counts is where the wheel's centre stands, in the plane of the tread that touches: before the face of the box, the wheel
-    stands on the edge (kind 1); over the face but less than `zone` behind the edge the law changes over to the one of flat ground
-    (kind 1 + how far, 0..1); everything else is flat ground (kind 0). Contacts that only repeat another one are dropped.
+    stands on the edge; from a little before it to 30 mm behind it the law changes over to the one of flat ground (table OV; kind 1 + how
+    far, 0..1, 1.5 where the edge begins); everything else is flat ground (kind 0). Contacts that only repeat another one are dropped.
     Returns how many contacts were changed."""
     ii, oo, kk, gg, ax, ss, uu, dd = np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64, np.int64), np.zeros(64), np.zeros(64), np.zeros((64, 3))
-    changed = 0
+    changed, zone = 0, OV[0, -1]
     for w in range(2):
         n = 0
         for i in range(nc):
@@ -148,19 +152,26 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                 pass                                     # moving things, planes, meshes: no edges
             elif gtype[o] == 5:
                 kk[n] = 1 if gsize[o, 0] <= bar else 0
+                s = 1e9                                  # how far the axle still is before the faces that begin at the bar
+                for k in range(2):
+                    q = 0.0
+                    for j in range(3):
+                        q += gmat[o, 3 * j + k] * (centre[w, j] + u * axle[w, j] - gpos[o, j])
+                    s = min(s, abs(q))
+                ss[n] = -s
             else:
-                out, s = 0, 1e9
+                out, s, e = 0, 1e9, 1e9
                 for k in range(3):                       # centre of the circle that touches, in the box's frame
                     q = 0.0
                     for j in range(3):
                         q += gmat[o, 3 * j + k] * (centre[w, j] + u * axle[w, j] - gpos[o, j])
                     m = gsize[o, k] - abs(q)
                     if m < 0:
-                        out, ax[n] = out + 1, k
+                        out, ax[n], e = out + 1, k, min(e, -m)
                     else:
                         s = min(s, m)
                 kk[n] = 1 if out > 1 else 2 if out == 1 and s < zone else 0
-                ss[n] = s
+                ss[n] = -e if out > 1 else s
             n += 1
         for a in range(n):                               # which boxes belong to which bar
             if gtype[oo[a]] == 6:
@@ -178,7 +189,7 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                                 skin = gsize[o, k] - abs(q)
                         if inside:
                             if kk[a] != 1 and abs(skin - gsize[c, 0]) > 1e-3:      # a face inside the nosing, not its surface
-                                gg[a], kk[a], near = c, 1, True
+                                gg[a], kk[a], ss[a], near = c, 1, ss[b], True
                             elif kk[a]:
                                 gg[a], near = c, True
                             else:                        # the wheel stands on the face well behind this nosing
@@ -226,8 +237,7 @@ def tread_law(nc, geom, dist, pos, solref, solreff, solimp, exclude, kind, wheel
                     exclude[i] = 1
                     kind[i] = -1.0
                     continue
-                t = min(ss[b] / zone, 1.0) if face else 0.0
-                t = t * t * (3 - 2 * t)                  # 0 on the edge, 1 on flat ground
+                t = np.interp(ss[b], OV[0], OV[1])
                 _press(i, w, x, xm, part, t, uu[b], pos, solref, solreff, solimp, axle, A, X, F, FX, FF, LY, my, K, B, D0, D1)
                 kind[i] = 1.0 + t
             gg[a] = -1
@@ -277,7 +287,7 @@ class Tread:
         m, d, n = self.m, self.d, self.d.ncon
         c, g = d.contact, m.geom_solref[self.g]
         return tread_law(n, c.geom, c.dist, c.pos, c.solref, c.solreffriction, c.solimp, c.exclude, self.kind, self.g, d.xpos[self.b], d.xmat[self.b][:, 1::3].copy(),
-                         -g[:, 0] / TYRE["K"], m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, EDGE_ZONE, EDGE_BAR,
+                         -g[:, 0] / TYRE["K"], m.geom_type, m.geom_size, d.geom_xpos, d.geom_xmat, m.geom_bodyid, EDGE_X, EDGE_F, OVER, EDGE_BAR,
                          LAW["K"], LAW["B"], LAW["D0"], LAW["D1"], FLAT_X, FLAT_F, LOAD_Y, MESH_Y)
 
     def step(self, n=1):
@@ -638,7 +648,7 @@ class Robot:
 
     def edge_loads(self):
         """What the left and the right main wheel press on an edge now (N, normal force), 0 when a wheel stands on none. Limits: 540 N in
-        every climb, 820 N once. An edge: Tread.kind from 1 to 1.5, that is up to 25 mm behind its corner. Call it after step()."""
+        every climb, 820 N once. An edge: Tread.kind from 1 to 1.5, that is with the axle not yet behind the corner. Call it after step()."""
         out, f, d = np.zeros(2), np.zeros(6), self.d
         for i in np.flatnonzero((self.tread.kind[:d.ncon] >= 1) & (self.tread.kind[:d.ncon] < 1.5)):
             mujoco.mj_contactForce(self.m, d, i, f)
@@ -718,26 +728,35 @@ def wheel_on_edge(load, deg, nose=0.009, behind=None, yaw=0.0, step=0.0005):
 
 
 def check_edge():
-    """Press test of one wheel on a rounded and on a sharp edge against the table, then across the edge. Returns the largest error."""
+    """Press test of one wheel on a rounded and on a sharp edge against the table, then with the axle behind the edge against the finite
+    elements, then the whole crossing without jumps. Returns the largest error."""
     worst = 0.0
     for f in (30, 60, 172, 362, 764):
         out = []
-        for nose, deg in ((0.009, 5), (0.009, 20), (0.009, 40), (0.0, 5), (0.0, 20), (0.0, 40)):
+        for nose, deg in ((0.009, 6), (0.009, 20), (0.009, 40), (0.0, 6), (0.0, 20), (0.0, 40)):
             m, d = wheel_on_edge(f, deg, nose)
             Tread(m, d, ("wheelL",)).step(1500)
             out.append(edge_load(-d.contact.dist[:d.ncon].min(initial=0.0)))
         worst = max(worst, max(abs(q / f - 1) for q in out))
-        print(f"edge {f:4.0f} N ({edge_sink(f) * 1e3:.2f} mm): the compression reached belongs to, rounded 9 mm, 5 20 40 deg: {out[0]:.0f} {out[1]:.0f} {out[2]:.0f} N; sharp: {out[3]:.0f} {out[4]:.0f} {out[5]:.0f} N")
-    for nose in (0.009, 0.0):                 # the whole crossing, from 40 mm before the edge to 40 mm behind it: no jumps
+        print(f"edge {f:4.0f} N ({edge_sink(f) * 1e3:.2f} mm): the compression reached belongs to, rounded 9 mm, 6 20 40 deg: {out[0]:.0f} {out[1]:.0f} {out[2]:.0f} N; sharp: {out[3]:.0f} {out[4]:.0f} {out[5]:.0f} N")
+    for f, fe in ((172, (2.63, 2.35, 2.28, 2.27)), (400, (3.55, 3.19, 3.09, 3.08))):
+        out = []
+        for nose in (0.009, 0.0):
+            for s in (0.0005, 0.015, 0.030, 0.050):
+                m, d = wheel_on_edge(f, 0, nose, s)
+                Tread(m, d, ("wheelL",)).step(1500)
+                out.append(-d.contact.dist[:d.ncon].min(initial=0.0) * 1e3)
+        print(f"{f} N, axle 0 15 30 50 mm behind the edge: rounded " + " ".join(f"{z:.2f}" for z in out[:4]) + " mm, sharp " + " ".join(f"{z:.2f}" for z in out[4:]) + " mm; finite elements " + " ".join(f"{z:.2f}" for z in fe))
+    for nose in (0.009, 0.0):                 # from 40 mm before the edge to 40 mm behind it
         for f in (60.0, 172.0, 540.0):
             z = []
             for s in np.arange(-0.040, 0.0405, 0.001):
                 m, d = wheel_on_edge(f, math.degrees(math.asin(-s / (S.R_FREE * MM + nose))) if s < 0 else 0, nose, s if s >= 0 else None)
-                d.qpos[0] = -edge_sink(f, min(max(s / EDGE_ZONE, 0.0), 1.0))
+                d.qpos[0] = -edge_sink(f, float(np.interp(s, *OVER)))
                 Tread(m, d, ("wheelL",)).step(500)
-                z.append(-d.qpos[0] * 1e3)
+                z.append(-d.contact.dist[:d.ncon].min(initial=0.0) * 1e3)
             z = np.array(z)
-            print(f"nose {nose * 1e3:.0f} mm, {f:.0f} N: before the edge {z[:40].min():.2f} to {z[:40].max():.2f} mm (table {edge_sink(f) * 1e3:.2f}), 40 mm behind {z[-1]:.2f} "
+            print(f"nose {nose * 1e3:.0f} mm, {f:.0f} N: 40 mm before the edge {z[0]:.2f} mm (edge {edge_sink(f) * 1e3:.2f}), 40 mm behind {z[-1]:.2f} "
                   f"(flat {tyre_sink(f) * 1e3:.2f}), largest step from one mm to the next {abs(np.diff(z)).max():.2f} mm")
     return worst
 
@@ -750,7 +769,7 @@ def check_tyre():
         for turn, lean in ((0, 0), (0.7, 0), (1.4, 0), (2.0, 0), (0, 2), (0, -2)):
             m, d = one_wheel(f / 9.81, -tyre_sink(f), turn, lean)
             z0 = -tyre_sink(f)
-            Tread(m, d, ("wheel",)).step(1000)
+            Tread(m, d, ("wheel",)).step(2500)
             out.append(tyre_load(-d.contact.dist[:d.ncon].min(initial=0.0)))
             m, d = one_wheel(f / 9.81, z0, turn, lean)
             mujoco.mj_step(m, d, 1000)
@@ -770,7 +789,7 @@ def check_tyre():
     r.depth()
     n = 0.5 * (r.contact_force("wheelL") + r.contact_force("wheelR"))
     y = [abs(r.d.contact.pos[i, 1]) for i in range(r.d.ncon) if r.gid["wheelL"] in r.d.contact.geom[i] and r.tread.kind[i] >= 0]
-    print(f"robot standing, {n:.0f} N per wheel: {r.sink * 1e3:.2f} mm, table {tyre_sink(n) * 1e3:.2f} mm; its load acts at |y| {np.mean(y) * 1e3:.0f} mm")
+    print(f"robot standing, {n:.0f} N per wheel: {r.sink * 1e3:.2f} mm, table {tyre_sink(n) * 1e3:.2f} mm; its contact points at |y| {min(y) * 1e3:.0f} to {max(y) * 1e3:.0f} mm")
     return worst
 
 

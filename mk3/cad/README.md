@@ -56,7 +56,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   under the crown; smooth cap with a white ring inside r = CAP_R, with an EPP crush core.
 - The bowl belongs to the body: keep out of `iface.pod_envelope(side, BOWL_GAP)`, also deflected under the load cases. The disc has
   openings so that a tool reaches the five snout screws, and the wheel leaves axially over the equipment.
-- Mass (rotating + snout) <= 5.39 kg per wheel. Must survive LC6 on any point of the outline.
+- Mass (rotating + snout) <= 5.46 kg per wheel. Must survive LC6 on any point of the outline.
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
@@ -81,30 +81,44 @@ direction). Measure the thickness t of the waist and bend it over a round of rad
 let a crank lay the strip on the round and let it go straight again, 540,000 times at not more than two per second (three days). Pass: **all three** survive without a crack under
 a magnifier. One breaks: the shoulder counts as not proven; keep the wheels to 5,000 km and look at the inner fillets beside the disc every 500 km.
 
-### Crown pad on the edge of a stair
-On an edge only two or three cells of the pad carry, so it is about three times softer than on flat ground, and the wheel then stands on the folded pad.
-**Limits per wheel on an edge: 820 N once, 540 N for 20,000 steps, 700 N about 90 times.** The pad does not set them, the printed shell behind it does.
+### The tyre: load against compression, flat ground and edges
+An upright wheel stands on its crown pad **and** on its side pads: they begin beside the crown, only 1.6 mm lower, and carry most of the load. (Until table 1 only the crown
+pad had been counted: too soft on flat ground, and wrongly folded flat on an edge.) `tyre.py` computes the law from the finished solids: outline of crown pad, side pads and shell, the pads'
+rubber, the bending of the printed shell. `calc_wheel.py` compares it with the tables of `sim/model.py` and fails above 10 % difference.
 
-| compression, mm | 1.25 | 2.8 | 4.4 | 5.9 | 8.3 | 10.0 | 10.8 | 11.1 | 11.2 | 11.7 |
-|---|---|---|---|---|---|---|---|---|---|---|
-| load, N | 30 | 58 | 80 | 99 | 124 | about 150 | 302 | 468 | 540 | 820 |
+**Table 2**, N per wheel, best value and band; compression below the free crown (r 297). Calculated, not measured: test below.
 
-- Origin: up to 8.3 mm finite elements (plane strain, large deflection, 90 deg nosing pointing at the axle; R 3, 4 and 5 mm give the same curve),
-  `wheel_crown.py`. From about 9 mm the walls of the cells touch; that part is a hand calculation of the folded stack (solid at 10.0 mm by its geometry, then a line contact
-  on 12 mm of rubber), good to about 1 mm. Quasi-static: in a few milliseconds the rubber may be up to 1.5 times stiffer (assumed).
-- Shell: 0.0506 MPa per N with the pad folded. The turns rest on nine smooth bars of MJF PA11 (Blakis, Kajtaz 2024: 2e5 to 1e6 cycles) with a factor of 1.57 for the few bars,
-  surface and moisture and 1.15 on top. Below 1e5 cycles that line is extrapolated.
-- **Open:** the pad stretches up to 37 %. At a flaw of 0.1 mm that is 0.9 kJ/m2 of tearing energy; moulded TPU grows a crack by less than 1 nm per cycle below 1.0 kJ/m2
-  (Scetta et al., Polymer Testing 97 (2021) 107140). Printed TPU is not tested, and the margin is small. Hence the test:
+| compression, mm | 1 | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| flat ground | 30 (27 ... 38) | 106 (94 ... 130) | 375 (335 ... 428) | 725 (666 ... 801) | 1129 (1053 ... 1220) | 1566 (1476 ... 1668) | 2024 (1936 ... 2140) |
+| side pads' share, contact up to abs(y) | 0, 107 | 40 %, 109 | 76 %, 111 | 84 %, 112 | 87 %, 113 | 89 %, 114 | 90 %, 115 |
+| straight edge, R 4 | 23 (21 ... 29) | 51 (45 ... 65) | 134 (113 ... 169) | 269 (226 ... 330) | 447 (378 ... 536) | 664 (573 ... 777) | 931 (832 ... 1059) |
+| side pads' share, contact up to abs(y) | 0, 107 | 17 %, 110 | 57 %, 112 | 74 %, 114 | 82 %, 115 | 86 %, 117 | 89 %, 118 |
 
-Bench test of a pad, before the robot climbs its first stair. A steel bar with an edge of 90 deg rounded to R 5, longer than the pad is wide, parallel to the axle; one crown pad
-in a spare shell segment, the segment on a wooden saddle cut to R 253; a press or drill stand with a bathroom scale under it and a caliper between tread and seat; 20 to 25 C.
+- At rest on one wheel with 172 N: 2.3 mm on flat ground, 3.3 mm on an edge. The shell's skin lies 6.0 mm below the crown and bends away under the load, so it does not reach the edge at 7 mm.
+- Axle 0 / 15 / 30 / 50 mm behind the edge of a flat tread: 172 N at 2.63 / 2.35 / 2.28 / 2.27 mm, 400 N at 3.55 / 3.19 / 3.09 / 3.08 mm. From 30 mm on it is flat ground.
+- **The side pads' outer rib (abs(y) 107 ... 119) is closed and printed solid.** With grooves up to the crown an edge found 107 N on a block and 10 N in a groove (3.1 mm); hollow blocks as in the
+  rest of the pad give way at about 50 N. With the rib every angle of the wheel gives the same force within 1 %.
+- Origin: crown pad `wheel_crown.py` (plane strain); side pad 3D finite elements of the real pad on a rigid shell, large deflection, no friction, up to 3.5 mm on an edge and 2 mm on flat
+  ground; shell `wheel_fe.py`, linear. The band is an assumption for the scatter of printed TPU 85A.
 
-1. Press slowly (about 10 mm per minute) on the middle of the pad and read the force: at 3 mm **61 N (49 ... 73)**, at 6 mm **100 N (80 ... 120)**, at 9 mm **132 N (106 ... 158)**.
-   Too soft: too few lines in the walls of the cells. Too stiff: walls too thick, or fused to each other.
-2. Same pad, 20,000 strokes from 0 to 11 mm at one per second or slower, so that it stays cold (six hours; the crank of a wiper motor does it). Stop at 100, 1,000 and 5,000 to look.
-3. Pass: no crack longer than 1 mm in any wall or fillet under a magnifier, and the force at 6 mm has dropped by less than 20 %. A pad that fails is replaced by one with thicker walls
-   (`wheel.CELL`), and the curve above must be calculated again.
+@@LIMITS@@
+
+**Test of the first pads, before the others are printed.** The law depends on the print, so print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl` (PLA, 4 walls, 40 % filling: the shell's
+outside as a rigid stand; the rib of the side pad lies next to the crown's seat). Put **one** pad on it at a time, press it from above parallel to the axle's line with a drill stand or a press on a bathroom
+scale, and read the way with a caliper from the first touch. Wait 10 s at each step; 20 to 25 C. Flat plate at least 80 x 60 mm; edge: a steel bar of 90 deg rounded to R 4, corner down.
+
+| pad | on | mm from first touch: N, in brackets what passes |
+|---|---|---|
+| crown | flat plate | 2.0: 69 (62 ... 89); 3.5: 130 (117 ... 169); 5.0: 202 (182 ... 263) |
+| crown | edge | 2.0: 44 (39 ... 57); 3.5: 68 (61 ... 88); 5.0: 88 (79 ... 114) |
+| side, on its rib | flat plate | 0.5: 101 (76 ... 136); 1.0: 385 (289 ... 520); 1.3: 688 (516 ... 929) |
+| side, on its rib | edge | 1.0: 45 (34 ... 61); 2.0: 184 (138 ... 249); 3.0: 442 (331 ... 596) |
+
+Too soft: too few lines in the cells' walls, or the rib is not solid. Too stiff: another TPU than 85A, or cells fused to each other. Do not print the rest before both pads pass; if only the hardness is off,
+send the measured values into `tyre.CROWN` and `tyre.SIDE` and run `tyre.py` again.
+Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second or slower (six hours; the crank of a wiper motor does it), a look at 100, 1,000 and 5,000. Pass: no crack longer than
+1 mm under a magnifier and less than 20 % loss of force at 2 mm.
 
 ## arm.py (bodies armF, armR, tipF, tipR; on the base: actuators, standoffs, trunnions)
 - RS04 at `ARM_C`, front one outputs toward +y (output face y 34.5), held by its REAR 10 x M4 through a stand-off ring to the

@@ -99,7 +99,7 @@ def _asphalt(m):
     k = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(DER, "cracks.png"), uvc.outputs[0], True, "CLIP")})
     gap = n.ramp(k.outputs[0], 0.25, 0.75)
     base = n.mix(base, n.mul(c1, 1.55), n.math("MULTIPLY", n.math("MULTIPLY", k.outputs[2], n.math("SUBTRACT", 1.0, gap)), 0.55))
-    dirt = n.mix((0.030, 0.026, 0.021), n.mul((0.21, 0.175, 0.125, 1.0), n.ramp(fine, 0.3, 0.7, 0.6, 1.2)), n.ramp(k.outputs[1], 0.30, 0.75))
+    dirt = n.mix((0.030, 0.026, 0.021), n.mul((0.21, 0.175, 0.125, 1.0), n.ramp(fine, 0.3, 0.7, 0.6, 1.2)), n.ramp(k.outputs[1], 0.42, 0.95))
     base = n.mix(base, dirt, n.math("MULTIPLY", gap, 0.93))
     deep = n.math("MAXIMUM", deep, gap)
     grit = n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(1.7, detail=8, rough=0.72), 0.3, 0.7, -0.30, 0.30)), 2.15, 2.70)              # sand and dust that the wheels throw to the side

@@ -483,6 +483,14 @@ PEOPLE = [dict(path=[(4.55, -8.5), (4.5, 9.0)], v=1.25, start=0.45), dict(path=[
           dict(path=[(18.0, 9.2), (18.1, 3.6), (18.63, 2.3), (18.66, 1.2), (18.5, -1.0), (17.7, -2.7), (18.12, -3.9), (18.55, -4.6), (18.57, -5.8), (18.4, -6.6), (17.7, -10.6)], v=1.3, start=0.5)]
 
 
+def stamp(names=("layout.py", "shapes.json", "setts.npz", "settled.json", "dressing.json")):
+    """Which state the numbers of picture and physics come from: {file: hash}. build_scene writes it into the scene, export_visible hands it on,
+    check_overlap refuses to compare meshes of one state with collision shapes of another."""
+    import hashlib
+    d = os.path.dirname(os.path.abspath(__file__))
+    return {n: hashlib.sha256(open(os.path.join(d, n), "rb").read()).hexdigest()[:12] for n in names}
+
+
 SETTLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), "settled.json")
 
 

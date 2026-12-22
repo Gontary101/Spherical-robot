@@ -174,7 +174,7 @@ def tip_housing():
     side = [(L - 45, 32.5), (L - 45, YM + 6), (L - 20, bot), (L + 1, bot), (L + 1, top), (L - 19, top), (L - 25, 32.5)]
     s = s.fuse(extrude_xz(web, bot - 1, 40).intersect(cq.Workplane("XY").polyline(side).close().extrude(30, both=True).val()))
     s = s.fuse(cyl(22.0, (L, bot, 0), (L, top, 0)))
-    s = s.cut(cyl(R_KEEP, (0, -30, 0), (0, 35.0, 0))).cut(wheel_clear())
+    s = s.cut(cyl(R_KEEP, (0, -30, 0), (0, Y0, 0))).cut(wheel_clear())                                          # as far from the centre box as the tube: 3 mm, the arm swings 1.7 mm at 5 g
     s = s.cut(cyl(17.5, (L, bot - 1, 0), (L, top + 1, 0)))
     x0, x1 = a + 5, L - 50                                                                                      # weight relief
     return solid(s.cut(rest_slot(), cq.Workplane("XZ", origin=((x0 + x1) / 2, Y1 + 1, 0)).rect(x1 - x0, 23).extrude(Y1 - Y0 - 3).edges("|Y").fillet(4).val()))

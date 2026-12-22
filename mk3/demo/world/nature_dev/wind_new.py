@@ -759,15 +759,22 @@ def _air(q, me):
     house = BVHTree.FromPolygons([tuple(map(float, c[a])) for a in use], [tuple(lut[a] for a in f) for f in F_])
     f = [tuple(p.vertices) for p in q.data.polygons]
     n = np.array([q["cloth"][1], q["cloth"][2], 0.0])
-    way = sorted((dz + 1.5 * dn, dz, dn) for dz in (0.0005, 0.001, 0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
-    for _, dz, dn in way:
+    way = sorted((dz + 1.5 * abs(dn), dz, dn) for dz in (0.0005, 0.001, 0.0015, 0.003, 0.006, 0.010, 0.014, 0.018, 0.022, 0.028) for dn in (-0.0024, -0.0018, -0.0012, -0.0006, 0.0, 0.0015, 0.003, 0.006, 0.010, 0.015))
+    best = None
+    for _, dz, dn in way:                                     # clear of it, and less than 0.9 mm away from it
         P = V + n * dn - np.array([0, 0, dz])
-        if not house.overlap(BVHTree.FromPolygons([tuple(map(float, p)) for p in P], f)):
-            print("  wind: %s let down %.1f mm, %.1f mm forward" % (q.name, 1e3 * dz, 1e3 * dn))
+        if house.overlap(BVHTree.FromPolygons([tuple(map(float, p)) for p in P], f)):
+            continue
+        gap = min(house.find_nearest(tuple(map(float, p)))[3] for p in P[V[:, 2] > V[:, 2].max() - 0.02])
+        if best is None or gap < best[0]:
+            best = gap, dz, dn, P
+        if gap < 0.9e-3:
             break
-    else:
+    if best is None:
         print("  wind:", q.name, "finds no free place, left where it was")
         return
+    gap, dz, dn, P = best
+    print("  wind: %s let down %.1f mm, %.1f mm forward, %.1f mm of air" % (q.name, 1e3 * dz, 1e3 * dn, 1e3 * gap))
     P = P.astype(np.float32)
     del q["cloth0"]                                           # setting bytes over bytes would cut them at the first zero
     q["cloth0"] = P.tobytes()

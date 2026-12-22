@@ -128,11 +128,13 @@ class Quarter:
         self.G, self.ground_names = geometry(q, fine)
         self.steps = [1]                                    # (there are edges: the tyres' shoulders are watched)
         fixed = [g for g in self.G if not g.get("dyn")]
-        self.statics = [dict(name=g["name"]) for g in self.G if g["name"] not in self.ground_names]
         self.loose = {g["name"] for g in self.G if g.get("dyn")}
         h = q["heightfield"]
         self.park = np.array(h["z"], np.float32).reshape(h["nx"], h["ny"])                       # [x, y]
         self._raster([g for g in fixed if g["name"] in self.ground_names])
+        self.ground_names |= {g["name"] for g in fixed if g["type"] == "box" and g["size"][2] <= 0.002 and _axes(g)[2, 2] > 0.999
+                              and abs(g["pos"][2] + g["size"][2] - float(self.ground(*g["pos"][:2]))) < 0.006}         # plates let into the floor
+        self.statics = [dict(name=g["name"]) for g in self.G if g["name"] not in self.ground_names]
         self.prior = self._survey([g for g in fixed if g["name"] not in self.ground_names])
         for g in self.G:                                    # things that stand elsewhere than on the map: {start of the name: (dx, dy)}
             for k, v in (moved or {}).items():

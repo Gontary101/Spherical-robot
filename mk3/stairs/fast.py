@@ -15,12 +15,12 @@ CF=_lib.mj_contactForce; CF.argtypes=[ctypes.c_size_t,ctypes.c_size_t,ctypes.c_i
 @njit
 def tread_step(ma,da,t,el,ex):
     """model.Tread.step() compiled: the same calls, the same law (M.tread_law). el, ex: load (N) and compression (m) of the left and right main wheel on an edge"""
-    nc,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,xpos,xmat,bod,ce,ax,A,gt,gs,gp,gm,gb,X,F,c,f6,FX,FF,LY=t
+    nc,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,xpos,xmat,bod,ce,ax,A,gt,gs,gp,gm,gb,X,F,c,f6,FX,FF,LY,OV=t
     F1(ma,da); F2(ma,da); F3(ma,da); F4(ma,da); n=nc[0]
     if n:
         for w in range(2):
             for j in range(3): ce[w,j]=xpos[bod[w],j]; ax[w,j]=xmat[bod[w],3*j+1]
-        M_law(n,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,ce,ax,A,gt,gs,gp,gm,gb,X,F,c[0],c[1],c[2],c[3],c[4],c[5],FX,FF,LY,c[6])
+        M_law(n,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,ce,ax,A,gt,gs,gp,gm,gb,X,F,OV,c[1],c[2],c[3],c[4],c[5],FX,FF,LY,c[6])
     F5(ma,da); F6(ma,da); F7(ma,da); F8(ma,da); F9(ma,da); FB(ma,da,1,0); FA(ma,da)
     el[:]=0; ex[:]=0
     for i in range(n):
@@ -30,12 +30,14 @@ M_law=M.tread_law
 def contacts(m,d):
     "views into MjData that stay valid: number of contacts and the fields of the first 200"
     want=np.array([d.ncon,d.ne,d.nf,d.nl,d.nefc],np.int32); a=np.ndarray((50000,),np.int32,(ctypes.c_char*200000).from_address(d._address)); k=[i for i in range(len(a)-5) if (a[i:i+5]==want).all()]
+    if len(k)>1:                                                      # the same five numbers stand somewhere else too: which place follows another state?
+        q=d.qpos.copy(); d.qpos[2]+=1.; mujoco.mj_forward(m,d); w2=np.array([d.ncon,d.ne,d.nf,d.nl,d.nefc],np.int32); k=[i for i in k if (a[i:i+5]==w2).all()]; d.qpos[:]=q; mujoco.mj_forward(m,d)
     assert d.ncon>2 and len(k)==1,('ncon not found',k,want); nc=a[k[0]:k[0]+1]; c=d.contact
     f=lambda x: np.ndarray((200,)+x.shape[1:],x.dtype,(ctypes.c_char*(x.strides[0]*200)).from_address(x.__array_interface__['data'][0]),0,x.strides)
     return [nc]+[f(x) for x in (c.geom,c.dist,c.pos,c.solref,c.solreffriction,c.solimp,c.exclude)]
 def tread_args(r):
     m,d,t=r.m,r.d,r.tread; mujoco.mj_forward(m,d); E=float(os.environ.get('STIFF','1'))                   # STIFF=1.5: rubber stiffer for a few ms (assumed by the wheel agent)
-    return tuple(contacts(m,d)+[np.zeros(200),t.g.astype(np.int64),d.xpos,d.xmat,t.b.astype(np.int64),np.zeros((2,3)),np.zeros((2,3)),np.zeros(2),m.geom_type,m.geom_size,d.geom_xpos,d.geom_xmat,m.geom_bodyid,M.EDGE_X,M.EDGE_F*E,np.array([M.EDGE_ZONE,M.EDGE_BAR,M.LAW['K'],M.LAW['B'],M.LAW['D0'],M.LAW['D1'],M.MESH_Y]),np.zeros(6),M.FLAT_X,M.FLAT_F*E,M.LOAD_Y])
+    return tuple(contacts(m,d)+[np.zeros(200),t.g.astype(np.int64),d.xpos,d.xmat,t.b.astype(np.int64),np.zeros((2,3)),np.zeros((2,3)),np.zeros(2),m.geom_type,m.geom_size,d.geom_xpos,d.geom_xmat,m.geom_bodyid,M.EDGE_X,M.EDGE_F*E,np.array([M.EDGE_ZONE,M.EDGE_BAR,M.LAW['K'],M.LAW['B'],M.LAW['D0'],M.LAW['D1'],M.MESH_Y]),np.zeros(6),M.FLAT_X,M.FLAT_F*E,M.LOAD_Y,M.OVER])
 if os.environ.get('EDGE'):      # TREAD=low|best|high: the law of sim/model.py; other pads: EDGE=x2 (that edge law, force x2), EDGE=540/5.5 (straight line: 540 N at 5.5 mm). The flat law stays
     q=os.environ['EDGE']
     if q[0]=='x': M.EDGE_F=M.EDGE_F*float(q[1:])

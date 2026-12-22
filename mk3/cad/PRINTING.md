@@ -37,9 +37,15 @@ about 0.13 m, the height of a kerb.**
 | web | flat on its side | 11 g PA12 | 0.7 h |
 | white ring | on its end face | 13 g PA12 | 0.8 h |
 | crown pad | on its outer edge, cells upright | 62 g TPU 85A | 5 h |
-| side pad | flat on its back | 50 g TPU 85A | 4 h |
+| side pad | flat on its back | 58 g TPU 85A | 4.5 h |
 
 Times are estimates from volume and flow, not from a slicer.
+
+**Side pad: print the closed rib beside the crown solid** (the 12 mm wide band without grooves along the long straight edge; a modifier block with 100 % filling in the slicer), the rest with 0.9 mm walls,
+1 mm top and 10 % filling. An upright wheel stands on this rib; hollow it gives way under the robot's own weight on a stair. Do not print the whole pad solid either: the wheel then falls harder, and the
+height it survives drops from 0.29 to about 0.28 m.
+
+**First print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl`, and test them** (README.md, "The tyre", table with pass marks). Print the other pads only when both pass.
 
 ## Putting it together
 

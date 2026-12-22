@@ -235,6 +235,8 @@ class Terrain:
             low = below & ndi.binary_dilation(shut, iterations=3)
             # lower ground behind any edge, and what lies unseen before lower ground: no place for a foot unless that edge is being crossed
             under = below & ndi.binary_dilation(shut | (self.edge[si, sj] > 0), iterations=3)
+            hi, lo = ndi.maximum_filter(np.where(nan, -9.0, up), 7), ndi.minimum_filter(np.where(nan, 9.0, up), 7)
+            under |= nan & (hi < 9.0) & (lo > -9.0) & (hi - lo > 0.11) & (hi < 0.10)           # a gap with a jump across it: the shadow behind a rim
             if (below & (r < 1.6)).any():
                 under |= ndi.binary_propagation(below & (r < 1.6), mask=~close_gaps(~nan, 3) & (r < 1.4) & ~self.stood[si, sj]) & nan
         D = self.drop[si, sj] = np.where(r < 1.6, low, self.drop[si, sj] & ~nan) | void

@@ -252,7 +252,7 @@ def cracks(seed=31):
             break
         E = K
     for a, b in E:
-        line(V.vertices[a], V.vertices[b], 0.0005, 0.0036, 0.09)
+        line(V.vertices[a], V.vertices[b], 0.0006, 0.0048, 0.09)
     N = V.vertices[np.unique(np.array(E))]
     node = lambda x, y: N[np.argmin(np.hypot(N[:, 0] - x, N[:, 1] - y))]                                     # noqa: E731
     big = [line((1.60, y0), node(1.95, -2.2), 0.0012, 0.0055), line(node(1.95, -0.5), (mx1, my0 + 0.02), 0.0010, 0.0045), line((x1, -1.62), node(2.5, -1.5), 0.0016, 0.0060),

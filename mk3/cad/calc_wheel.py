@@ -28,7 +28,7 @@ yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 DAY_V = 5.8                                                         # m/s, top speed
 DROP = 0.29                                                         # m on any point without yield in the load path, no cargo: the inner bearings' static rating sets it
-ONCE, OFTEN = 820.0, 540.0                                           # N, one wheel on a straight edge
+ONCE, OFTEN = 820.0, 600.0                                           # N, one wheel on a straight edge
 ROWS, say = [], []
 
 
@@ -295,6 +295,8 @@ def hemisphere():
     for load, what, allow, need in ((ONCE, "once, elastic peak against strength", SY["pa11"], 1.3), (OFTEN, "20,000 steps, elastic peak", pa11_e(2e4) / BAD, 1.15)):
         row(f"edge {load:.0f} N", "tread, edge", "compression; the skin is this far below the crown", T.sink(load, "edge"), T.skin.min(), "mm", 1.0)
         row(f"edge {load:.0f} N", "printed shell", what, T.stress(), allow, need=need)
+    e = float(np.interp(T.press(T.sink(OFTEN, "edge"), "edge")["pressed"], *zip(*tyre.TENSION))) / 100
+    row(f"edge {OFTEN:.0f} N", "side pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.0f} % tension (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 1000.0, "J/m2", 1.0)    # moulded TPU: below 1 nm per load (Scetta 2021); printed: bench test
     sim, at = tyre.sim_law()                                            # the simulation and the parts must not differ
     q = np.linspace(1.0, 7.0, 13)
     for k, (kind, top) in enumerate((("flat", 1200.0), ("edge", 900.0))):

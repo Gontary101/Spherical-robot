@@ -211,10 +211,10 @@ def daisies(n=3, seed=0):
             d, s = math.cos(a) * e1 + math.sin(a) * e2, -math.sin(a) * e1 + math.cos(a) * e2
             ln, z = r.uniform(0.0085, 0.0100), r.uniform(0.0, 0.0012) + 0.0006 * (i % 2)
             V = np.array([top + d * 0.0025 - s * 0.0005, top + d * 0.0025 + s * 0.0005, top + d * ln * 0.8 + s * 0.0010 + up * (z + 0.0010), top + d * ln + up * z, top + d * ln * 0.8 - s * 0.0010 + up * (z + 0.0010)])
-            b.raw(V, [(0, 1, 2), (0, 2, 4), (2, 3, 4)], "daisy", None, None, 0.0)
+            b.raw(V, np.array([(0, 1, 2), (0, 2, 4), (2, 3, 4)]), "daisy", None, None, 0.0)
         q = np.array([[math.cos(t) * c, math.sin(t) * c, z] for c, z in ((0.0034, 0.0), (0.0024, 0.0016)) for t in np.linspace(0, 2 * math.pi, 9)[:-1]] + [[0, 0, 0.0021]])
         F = [(i, (i + 1) % 8, 8 + (i + 1) % 8) for i in range(8)] + [(i, 8 + (i + 1) % 8, 8 + i) for i in range(8)] + [(8 + i, 8 + (i + 1) % 8, 16) for i in range(8)]
-        b.raw(top + q @ np.stack([e1, e2, up]), F, "daisy_eye", None, None, 0.0)
+        b.raw(top + q @ np.stack([e1, e2, up]), np.array(F), "daisy_eye", None, None, 0.0)
         out.append(b.mesh(f"daisy_{v:02d}"))
     return _library("daisies", out)
 

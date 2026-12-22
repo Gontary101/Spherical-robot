@@ -128,7 +128,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
         aRl=-math.asin(clamp((z-PX*math.sin(phi)-H[max(i-2,0)]-TR)/L,-1.,1.))
         pp_=phi+clamp(.3*om,-.2,.2)-(.10*max(aR-aRl,0.) if mem[3]<2 else 0.)
         h_=z-PX*math.sin(pp_)-H[max(i-2,0)]-TR
-        miss=i>2 and mem[0]==0 and x-PX*math.cos(pp_)-math.sqrt(max(L*L-h_*h_,0.))<X[i-2]-mem[20]+(.004 if mem[3]>0 else .012)
+        miss=i>2 and mem[0]==0 and x-PX*math.cos(pp_)-math.sqrt(max(L*L-h_*h_,0.))<X[i-2]-mem[20]+(.004 if mem[3]>0 else .012)-(0. if mem[5]<4. else .03 if mem[3]==0 else .2)      # after 4 s: try it, a tip that misses its tread is raised again
         if mem[0]==0:                                         # ---- into the notch, body down, arms on their places
             a=a0 if x>xn-.02 else 0.
             d=xn-x; free=not (mem[2]==2 and mem[3]==2)

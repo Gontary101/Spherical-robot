@@ -17,6 +17,21 @@ for k in range(int(A[2])):
     au = Autonomy(prior=None, odometry=sim.odo)
     au.go_to(u * (LX + 1.5) + t * off, frame="odom")
     cmd, m, vm, mode, until = dict(v=0.0, w=0.0, hold=True, request=None), [9.0, 9.0], 0.0, 0, 0.0
+    sunk, tilt = 0.0, 0.0                                                    # how far a foot came below the rim, largest pitch
+    tips = [sim.r.m.geom(n).id for n in ("tipF", "tipFi", "tipR", "tipRi")] if full else []
+    if full:
+        after = sim._after
+
+        def look(s0):
+            global sunk, tilt
+            after(s0)
+            if sim.k % 5 == 0:
+                tilt = max(tilt, abs(sim.s["pitch"]))
+                for g in tips:
+                    q = sim.r.d.geom_xpos[g]
+                    if min(LX - abs(q[:2] @ u), LY - abs(q[:2] @ t)) < 0:
+                        sunk = max(sunk, H - float(q[2] - sim.r.m.geom_size[g][0]) + (3 * H if H < .5 else 0))
+        sim._after = look
     while sim.t < 12.0:
         new = au.step(sim.sense())
         if sim.t > 1.0 and au.state != "getting up" and not au.on_edge:
@@ -41,6 +56,6 @@ for k in range(int(A[2])):
         vm = max(vm, abs(sim.s["v"]))
     worst.append(m)
     fails += m[0] < 0 or m[1] < 0.10
-    print(f"{k:3d} start {d0:.2f} m from it, {'back' if back else 'front'} to it: tyre {m[0]:.2f} foot {m[1]:.2f} m, up to {vm:.1f} m/s, guard {au.kept / 10:.1f} s, falls {sim.falls}{'  FAIL' if m[0] < 0 or m[1] < .10 else ''}", flush=True)
+    print(f"{k:3d} start {d0:.2f} m from it, {'back' if back else 'front'} to it: tyre {m[0]:.2f} foot {m[1]:.2f} m, up to {vm:.1f} m/s, guard {au.kept / 10:.1f} s, foot below the rim {1000 * sunk:.0f} mm, pitch {math.degrees(tilt):.0f}, lean {math.degrees(sim.max_tilt):.0f} deg, falls {sim.falls}{'  FAIL' if m[0] < 0 or m[1] < .10 else ''}", flush=True)
 W = np.array(worst)
 print(f"H {1000 * H:.0f} mm {A[4]}: {fails} of {len(W)} failed; closest tyre {W[:, 0].min():.2f}, foot {W[:, 1].min():.2f} m")

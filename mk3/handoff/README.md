@@ -1,4 +1,4 @@
-# Where the Mk3 work stands (22 December 2026, 10:50 UTC)
+# Where the Mk3 work stands (22 December 2026, 13:40 UTC)
 
 For whoever goes on after a pause. One note per area lies beside this file (control, stairs, body, autonomy, world, town, nature, things, film, freeze);
 an area without a note was interrupted before it could write one. The code on this branch is the state all of them worked on.
@@ -9,16 +9,18 @@ an area without a note was interrupted before it could write one. The code on th
 ## State
 | area | state |
 |---|---|
-| wheel | shell, hub, bearings done (5.389 kg per side, drop 0.29 m empty, 0.25 m with 4 kg). The crown PAD changes once more: on an edge it folds solid at 170 N, the static load is 172 N; a stiffer one with a belt is being designed |
+| wheel | shell, hub, bearings and pads keep their shape (5.389 kg per side). The old tyre law was WRONG: it left out the side pads, which carry too. New calculated law (crown + side pads + shell): 172 N at 2.5 mm on flat ground, at 3.6 mm on an edge, 540 N at about 6 mm on an edge, band about -20 / +40 %. The outer 13 mm of the side pads are printed solid (about +45 g per wheel). OPEN on the new law: drop limit (0.29 m so far), edge limits 540 / 820 N, fatigue of the shell corner at 107 mm. The belt is not needed for now |
 | arms | all calculations passed; two accepted exceptions (one clutch alone 1.23, bearing 61902 in LC7 1.47) |
 | body | stress and assembly passed; calc_plate.py: the folded arm touches the plate with a bearing at the pass mark, a rest at the tip is being added |
 | whole robot | 1,007 parts, 34.69 kg, 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |
-| kerbs 45-200 mm | 300 of 300 climbed or descended, 244 inside every rule (frozen controller, new edge law). Hand-over at the end of the climb changed since: single starts only |
+| kerbs 45-200 mm | OLD TYRE LAW, as are slabs and drop-off below: to be run again. 300 of 300 climbed or descended, 244 inside every rule (frozen controller, new edge law). Hand-over at the end of the climb changed since: single starts only |
 | slabs | OPEN, first priority: pitch of 12-22 deg came from hopping when stopping and starting; cause found and changed, one run only (19.5 -> 6.9 deg); 20 mm steps not at their target; counts of 100 runs missing |
-| stairs | OPEN, the largest gap: with the softer edge law only 2 of 8 climbs reach the top of 7 x 128.6 x 320 mm, none inside the 540 N limit (583-835 N); main fall: the front arm is still low after a crossing and hits the next riser. Closed for the planner |
+| stairs | OPEN. Main fall found and fixed (one tread measurement decided where the front tip lands; now the mean of the flight): 2 of 8 became 7 of 8. With edge laws near the new one 23-24 of 24 climbs on TUNING seeds, largest peak 377 N. Missing: the new law in sim/model.py, 100 fresh climbs, the way down. Closed for the planner |
 | drop-off | trial: 0 of 100 over the edge; the counted run waits for a controller that is steady on slabs |
 | missions | "First aid" and "Fragile" done in the kinematic world only. In full physics "Fragile" FAILED (gave up 6.8 m before the desk after 99 s, cargo shock 1.85 g with 1.5 g allowed); the fix is written, not tested. Daily round: 12 of 20 steps |
-| world | new town, trees, lobby, rain in one joint picture (demo/world/pictures). Overlap check of that state FAILS: 24 overlaps, 7 hovering objects, being repaired. No state to pin yet |
+| world | new town, trees, lobby, rain. J2: 503 objects, 0 overlaps, awning strips hover 2 mm. Stairs change now to 7 x 128.6 x 320 mm, then J3 is built fresh, checked and pinned. |
+| localisation | the odometry of the simulation is ASSUMED (truth plus about 1 % drift). Real LiDAR odometry, loop closure and relocalisation are being built in slam/ (note: slam.md) |
+| object recognition | planned, interface described in autonomy.md, no code |
 | film | nothing final rendered. 1920x1080 at 192 samples: 44-62 s per frame on a T4 without robot and people |
 
 ## Rules that hold

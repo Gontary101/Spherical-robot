@@ -475,7 +475,7 @@ class WBC:
             falls = vn < -p.v_fall - 0.15 * abs(vt) if not r.climbing else vn < -0.6 * p.v_land and r.gap[k] > 0.05
             self.t_touch[k] = self.t_touch[k] + dt if (falls if self.touch[k] else vn > -0.4 * p.v_land) else 0.0
             # it also touches when the arm does not get down as fast as it is told to (that does not depend on the slope)
-            self.t_stuck[k] = self.t_stuck[k] + dt if stand[k] and not self.touch[k] and self.down[k] - qd > 0.15 + 0.15 * abs(self.down[k]) else 0.0
+            self.t_stuck[k] = self.t_stuck[k] + dt if stand[k] and not (self.touch[k] or r.climbing) and self.down[k] - qd > 0.15 + 0.15 * abs(self.down[k]) else 0.0
             self.down[k] = 0.0
             if self.t_stuck[k] > 0.030:
                 self.touch[k], self.t_touch[k] = True, 0.0
@@ -583,16 +583,18 @@ class Drive:
         return self.grip(), min(self.W_MAX, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
 
     def slope_from_tips(self, s, dt, ground=(True, True)):
-        """Slope under the robot from its own legs: the line through the points where the tips touch."""
+        """Slope under the wheels from the robot's own legs: the tangents to the points where the tips touch. Where the two differ, a step
+        lies between a tip and the wheels: then the flatter one is the ground they stand on."""
         c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
         P = []
         for q, fr in ((s["qF"], True), (s["qR"], False)):
             x, z = tip_xz(q, fr)
             P.append((c * x + sn * z, -sn * x + c * z))
         (xf, zf), (xr, zr) = P
-        zw = -R + TR
         if ground[0] and ground[1]:
-            a = math.atan2(zf - zr, xf - xr)
+            f, b = self._tangent(xf, zf), -self._tangent(-xr, zr)
+            low = 0.0 if f * b < 0 else min(f, b, key=abs)
+            a = 0.5 * (f + b) + clamp((abs(f - b) - 0.05) / 0.05, 0.0, 1.0) * (low - 0.5 * (f + b))
         elif ground[0]:                                       # tangent from the wheel to the tip that stands
             a = self._tangent(xf, zf)
         elif ground[1]:

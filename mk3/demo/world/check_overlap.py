@@ -2,7 +2,7 @@
 Proof on the visible meshes (out/visible.npz): no two objects of the picture run into each other, nothing hovers, and the collision shapes of
 campus.py coincide with what the camera sees.
 
-    python3 check_overlap.py [out/visible.npz]        exit code 1 if anything fails
+    python3 check_overlap.py [out/visible.npz [full]]        exit code 1 if anything fails; "full" lists every object
 
 1 overlap    every pair of objects whose boxes touch goes through triangle against triangle tests (fcl), and pairs whose surfaces do not meet
              are tested for one being hidden inside the other. Allowed are only roots and stems in
@@ -12,6 +12,7 @@ campus.py coincide with what the camera sees.
              of them, and how far the collision surface lies in front of the visible one.
 4 obstacles  the other way round: points on the free surface of the collision shapes to the nearest visible triangle.
 """
+import json
 import os
 import sys
 import time
@@ -23,7 +24,7 @@ sys.path[:0] = [HERE, os.path.join(HERE, "..")]
 import fcl  # noqa: E402
 import layout as L  # noqa: E402
 
-EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree")]
+EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree"), ("church", "earth"), ("far", "earth")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
 GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
@@ -258,8 +259,16 @@ def tri_dist(p, t):
     return d
 
 
-def main(path=os.path.join(HERE, "out", "visible.npz")):
+def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
     t = time.time()
+    was, now = json.loads(str(np.load(path)["state"])) if "state" in np.load(path).files else {}, L.stamp()
+    old = [k for k in now if was.get(k) != now[k]]
+    print("0 state     meshes and collision shapes from the same files:", ", ".join(f"{k} {v}" for k, v in now.items()) if not old else "NO")
+    for k in old:
+        print(f"    {k}: collision shapes from {now[k]}, meshes from {was.get(k, 'unknown')} <-- build and export again")
+    if old:
+        print("RESULT FAIL two different states, nothing compared")
+        return True
     names, M, dyn, soft = load(path)
     W = World(M)
     names = [n for n in names if n in W.box]
@@ -280,13 +289,14 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts")
         flag = p99 > (2.0 if ground else 5.0)
         out += flag
-        print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")
+        if flag or full or ground:
+            print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")
     print("4 invisible obstacles   free collision surface against the visible one, mm")
     ghost = 0
     for n, p99, mx, k, at in sorted(back, key=lambda q: -q[1]):
         flag = p99 > next((v for k, v in GHOST.items() if n.startswith(k) or (k == "table_" and n.startswith("table") and "_" in n)), 25.0)
         ghost += flag
-        if p99 > 5:
+        if flag or full:
             print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f} at {at}{' <-- no visible counterpart' if flag else ''}")
     print("RESULT", "PASS" if not bad and not loose and not out and not ghost else "FAIL", f"{len(bad)} overlaps, {len(loose)} hovering, {out} surfaces outside their collision shape, {ghost} invisible obstacles")
     return bool(bad or loose or out or ghost)

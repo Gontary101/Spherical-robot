@@ -205,11 +205,12 @@ class Flight(Sim):
         "the randomisation of the task; w: its width"
         u=lambda a,b:.5*(a+b)+w*.5*(b-a)*rng.uniform(-1,1); cg=rng.uniform()<.33*(w>.3) if cargo is None else cargo; r1=math.radians(1)
         s.set(mass=34.65*u(.95,1.05)+4.*cg,zc=u(.016,.032)+.013*cg,xc=u(-.008,.008),mu=u(.6,.9),x=u(.18,.38)+.22*s.isdown,y=u(-.1,.1),yaw=math.radians(u(-5,5))); s.par['cargo']=int(cg)
+        s.Mk=float(s.par['mass'])*(1+.05*w*np.random.default_rng(int(1e6*s.par['mass'])).uniform(-1,1))      # assumed: it weighs itself before the stairs by lifting itself on both arms, good to 5 %
         return s.know(.010*w,0.,u(-.005,.005),u(-r1,r1),u(-r1,r1),u(-.03,.03),.03*w,int(rng.integers(2,4)) if w>.3 else 1,int(rng.integers(1<<30)),rng)
     def run(s,P,T=40.,rec=0,goal=None,imax=99,i0=1,maxtry=99,tmax=14.):
         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
         n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(52)
-        k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,34.65,T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.X[n]+.9,imax,i0,maxtry,tmax,s.isdown,s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
+        k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,getattr(s,'Mk',34.65),T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.X[n]+.9,imax,i0,maxtry,tmax,s.isdown,s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
         return out,R_[:k]
 class Down(Flight):
     isdown=True

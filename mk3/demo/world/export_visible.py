@@ -62,7 +62,7 @@ def main(blend=os.path.join(bl.HERE, "out", "campus.blend"), out=os.path.join(bl
             q = o.rotation_quaternion
             pose.append([*o.location, q.w, q.x, q.y, q.z])
     dyn = [n for n in names if n in dyn]
-    np.savez_compressed(out + ".tmp.npz", names=np.array(names), dyn=np.array(dyn), pose=np.array(pose), soft=np.array(soft), **D)
+    np.savez_compressed(out + ".tmp.npz", names=np.array(names), dyn=np.array(dyn), pose=np.array(pose), soft=np.array(soft), state=np.array(bpy.context.scene.get("state", "{}")), **D)
     os.replace(out + ".tmp.npz", out)
     print("wrote", out, len(names), "objects", sum(len(D[n + "|f"]) for n in names), "triangles")
 
