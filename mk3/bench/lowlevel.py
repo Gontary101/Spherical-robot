@@ -4,7 +4,8 @@ value, the deepest penetration of tyres / tips / body into the ground, and pass 
 
     python mk3/bench/lowlevel.py                    # everything (about a quarter of an hour on two processes)
     python mk3/bench/lowlevel.py stops kerbs        # some parts, see PARTS
-    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --cg 17: and its centre of mass 17 mm higher
+    python mk3/bench/lowlevel.py --mass 35 kerbs    # the same with a robot of that mass; --cg 17: and its centre of mass 17 mm higher;
+                                                    # --cargo drawers | bay: full to the limit of use; --procs 1
     python mk3/bench/lowlevel.py --dry kerbs        # print only
 Writes mk3/out/bench_lowlevel.json (rows, replaced part by part) and mk3/out/score_lowlevel.json (keys of bench/scorecard.py).
 """
@@ -29,16 +30,16 @@ PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes
 DT, OUT = 0.002, os.path.join(H, "..", "out")
 MODES = ("getup", "ball", "unfold", "drive", "climb", "fold", "weigh")
 PEN = (3.0, 6.0)                               # mm a tyre may be deeper than its load compresses it: at rest, in impacts
-PEN_TIP, PEN_BODY = 1.0, 0.0                   # mm: tips, the body with its arms
+PEN_TIP, PEN_BODY = 0.0, 0.0                   # mm: a tip wheel deeper than its force compresses a real one; the body with its arms
 LOADS = (1148.0, 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
-WORST = dict(mass=36.0, cg=0.018)              # the first complete CAD: 36 kg, centre of mass 27 instead of 45 mm below the axle
+CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
 deg, rad = math.degrees, math.radians
 
 
@@ -56,6 +57,11 @@ class Log:
         d = self.a[:, C["pw"]:C["pb"] + 1] * 1e3
         still = self["speed"] < 0.03
         return d.max(0), float(np.percentile(d[still].max(1), 95)) if still.sum() > 50 else 0.0
+
+    def tip(self):
+        """Of the moment when a tip wheel is deepest beyond what its force explains: excess, overlap (mm), force (N)."""
+        x, o, f = self.a[150:][int(np.argmax(self["tx"][150:]))][C["tx"]:C["tf1"] + 1]               # (0.3 s: it settles after being set down)
+        return [round(max(float(x), 0.0) * 1e3, 1), round(float(o) * 1e3, 1), round(float(f))]
 
     def loads(self):
         """N: largest values of LOADS after a 15 Hz low-pass."""
@@ -83,12 +89,13 @@ def weighed(mass, scale, payload, com, cg):
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
-    on: go on after a fall."""
+    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too."""
+    payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
@@ -99,7 +106,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
         rng = np.random.default_rng(drop)
         q = rng.normal(size=4)
         r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = 0.6, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
-    ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if cg and not blind else LL.LowLevel(mass)
+    ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
     rows, base, tau = [], r.bid["base"], r.tau
     for p in prog:
@@ -114,7 +121,7 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
             r.step()
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads()])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *r.tip_sink()])
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
                 return Log(rows, r, ll)
     return Log(rows, r, ll)
@@ -122,10 +129,10 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
 
 def row(part, name, ok, value, L, limit="", drop=False, **num):
     """One line of the table. drop: a fall, in which the body may touch the ground."""
-    d, rest = L.depth()
+    (d, rest), tip, F = L.depth(), L.tip(), L.loads()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
     return dict(part=part, name=name, ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
-                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and d[1] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), loads=(F := L.loads()), load_ok=all(x <= y for x, y in zip(F, LOADS)), tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[0] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, loads=F, load_ok=all(x <= y for x, y in zip(F, LOADS)), tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
@@ -323,10 +330,10 @@ def walk(part, name, v, **kw):
 
 
 # ---------------------------------------------------------------- what is run
-def jobs(part, mass, cg=0.0):
-    m, J = dict({} if not mass else dict(mass=mass), **(dict(cg=cg) if cg else {})), []
+def jobs(part, mass=None, cg=0.0, cargo=None):
+    m, J = {k: v for k, v in dict(mass=mass, cg=cg, cargo=cargo).items() if v}, []
     n = dict(noise=True, **m)
-    say = lambda k: ", noisy sensors" if k is n else ", 36 kg, 18 mm higher" if k is WORST else ""
+    say = lambda k: ", noisy sensors" if k is n else ""
     add = lambda f, name, *a, **k: J.append((f, (part, name, *a), k))
     if part == "stops":
         for v, mu, k in ((1, .9, m), (2, .9, m), (4, .9, m), (5, .9, m), (2, .6, m), (2, .3, m), (2, .9, n), (4, .6, n), (2, .3, n)):
@@ -355,9 +362,8 @@ def jobs(part, mass, cg=0.0):
                 add(street, f"{f} at 1.5 m/s #{s}", s, f, **m)
     elif part == "ramble":
         for f in ("mixed", "rough", "hills", "curbs"):
-            for k in (m,) if m else (m, WORST):
-                for s in range(100, 100 + SEEDS):              # seeds nothing has been tuned on
-                    add(ramble, f"a minute at random, {f}{say(k)} #{s}", s, f, **k)
+            for s in range(100, 100 + SEEDS):                  # seeds nothing has been tuned on
+                add(ramble, f"a minute at random, {f} #{s}", s, f, **m)
     elif part == "kerbs":
         for u in (True, False):
             for h in (50, 100, 150, 200):
@@ -428,13 +434,13 @@ def one(j):
     try:
         r = f(*a, **kw)
     except Exception as e:                                     # one crash must not hide the other rows
-        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, loads=[0, 0, 0, 0], load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0, 0, 0], loads=[0, 0, 0, 0], load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
     show(r)
     return r
 
 
 def show(r):
-    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}  "
+    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N)  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}  "
           f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
 
 
@@ -462,7 +468,7 @@ def together(rows):
         say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
         out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
-                      pen_ok=all(r["pen_ok"] for r in R), loads=[max(r["loads"][k] for r in R) for k in range(4)], load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
+                      pen_ok=all(r["pen_ok"] for r in R), tip=max(r["tip"] for r in R), loads=[max(r["loads"][k] for r in R) for k in range(4)], load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
                       tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
     return out
 
@@ -495,22 +501,22 @@ def score(rows):
 
 
 def main():
-    a, opt = sys.argv[1:], {"--mass": None, "--cg": None}
+    a, opt = sys.argv[1:], {"--mass": None, "--cg": None, "--cargo": None, "--procs": 2}
     for k in opt:
         if k in a:
             i = a.index(k)
-            opt[k] = float(a[i + 1])
+            opt[k] = a[i + 1] if k == "--cargo" else float(a[i + 1])
             del a[i:i + 2]
     mass, cg, dry = opt["--mass"], (opt["--cg"] or 0.0) * 1e-3, "--dry" in a
     a = [x for x in a if x != "--dry"]
-    with mp.Pool(2) as pool:
-        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, cg)], chunksize=1)
+    with mp.Pool(int(opt["--procs"])) as pool:
+        rows = pool.map(one, [j for p in a or PARTS for j in jobs(p, mass, cg, opt["--cargo"])], chunksize=1)
     rows = together(rows)
     print()
     for r in rows:
         show(r)
     f = os.path.join(OUT, "bench_lowlevel.json")
-    key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {cg * 1e3:g} mm higher"] * bool(cg)) or "nominal"
+    key = ", ".join([f"{mass or 0:g} kg"] * bool(mass) + [f"centre of mass {cg * 1e3:g} mm higher"] * bool(cg) + [f"cargo: {opt['--cargo']}"] * bool(opt["--cargo"])) or "nominal"
     old = json.load(open(f)) if os.path.exists(f) and os.path.getsize(f) else {}
     old[key] = [r for r in old.get(key, []) if r["part"] not in {r["part"] for r in rows}] + rows
     if not dry:

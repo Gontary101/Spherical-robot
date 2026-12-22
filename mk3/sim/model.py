@@ -45,6 +45,11 @@ def tyre_sink(load):
     return FE_SINK[0] * (max(load, 0.0) / FE_LOAD[0]) ** p
 
 
+def tip_sink(load):
+    """Compression of a tip's wheel on flat ground (m; Hertz, polyurethane 86 A, tread radius 12 mm); 1.3 times as much on an edge."""
+    return 1.7e-3 * (max(load, 0.0) / 383.0) ** (2 / 3)
+
+
 def load_masses(path=None):
     path = path or MASS_FILE
     if os.path.exists(path):
@@ -86,7 +91,8 @@ FRONT = "skate"
 
 def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
               pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0, front=None):
-    """front: "skate" (two skate wheels) or "omni" (two omni-wheels on the same one-way clutches), default FRONT. payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
+    """front: "skate" (two skate wheels) or "omni" (two omni-wheels on the same one-way clutches), default FRONT. payload: kg on top, or a list of
+    (kg, (x, y, z)) in the body; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
     M = masses if masses is not None else (load_masses() or None)
 
     def _inertial(m, com, I, f=globals()["_inertial"]):
@@ -115,8 +121,9 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
     roll = 2 * FE_LOSS / (3 * math.pi) * a / (S.R * MM) * S.R * MM                # its deformation energy is the rolling resistance
     tyre = f'friction="{mu} 0.012 {roll:.5f}" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"'
     tipf = f'friction="{min(mu, 0.85)} 0.005 0.0001" condim="4" solref="0.006 1" priority="1"'
-    pay = (f'<body name="payload" pos="0 0 0.24"><geom type="box" size="0.08 0.05 0.03" mass="{payload}" contype="0" conaffinity="0" '
-           f'rgba="0.3 0.3 0.35 1"/></body>') if payload > 0 else ""
+    pay = "".join(f'<geom type="box" pos="{x} {y} {z}" size="0.05 0.05 0.03" mass="{k}" contype="0" conaffinity="0" rgba="0.3 0.3 0.35 1"/>'
+                  for k, (x, y, z) in (payload if isinstance(payload, (list, tuple)) else [(payload, (0, 0, 0.24))] if payload > 0 else []))
+    pay = pay and f'<body name="payload">{pay}</body>'
     fl = f'<geom name="floor" type="plane" size="60 60 0.1" friction="{mu} 0.012 0.0006" condim="6" material="ground"/>' if floor else ""
 
     def arm(name, s, inert):
@@ -313,6 +320,20 @@ class Robot:
         F = F @ R
         p = np.hypot(F[:, 0], F[:, 2])
         return float(max(p[0], p[1])), float(p[2]), float(p[3]), float(max(abs(F[2, 1]), abs(F[3, 1])))
+
+    def tip_sink(self):
+        """The tip wheel that is deepest beyond what its load compresses a real one (tip_sink below): (excess, overlap (m), force (N))
+        of the same moment."""
+        W, f, d = {}, np.zeros(6), self.d
+        for i in np.flatnonzero(self.part[d.contact.geom].max(1) == 1) if d.ncon else ():
+            c = d.contact[i]
+            g, o = (c.geom1, c.geom2) if self.part[c.geom1] == 1 else (c.geom2, c.geom1)
+            mujoco.mj_contactForce(self.m, d, i, f)
+            n = np.abs(d.geom_xmat[o].reshape(3, 3).T @ c.frame[:3]).max()
+            e = self.m.geom_type[o] == mujoco.mjtGeom.mjGEOM_BOX and n < 0.999                      # on an edge
+            w = W.setdefault(g, [0.0, 0.0, 1.0])
+            w[0], w[1], w[2] = max(w[0], -c.dist), w[1] + f[0], max(w[2], 1.3 if e else 1.0)
+        return max(((x - tip_sink(F) * e, x, F) for x, F, e in W.values()), default=(0.0, 0.0, 0.0))
 
     def depth(self):
         """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load

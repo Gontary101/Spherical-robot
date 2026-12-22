@@ -22,6 +22,7 @@ by two dovetail ribs that hook under lips and are locked by the edge ring, the s
 import functools
 
 import shapely
+import shapely.affinity
 
 import iface as I
 from base import *
@@ -156,8 +157,8 @@ E_SH, SY_SH = 1750.0, 54.0             # MPa, printed shell, MJF PA11 (HP 3D HR 
 E_LOW = 1425.0                         # softest shell: 1500 (lower end of HP's scatter) less 5 % for moisture (Arkema Rilsan BMNO TLD: 1320 dry, 1250 at 50 % humidity)
 E_PA12, SY_PA12 = 1440.0, 43.0         # webs and white ring, PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12)
 POWDER = 1.02                          # what stays in the pockets of the root
-T_WALL, T_RIB, A_RIB = 1.6, 2.0, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
-WIN = (258.6, 165.0, 5.0)              # window in each rib (r, y, diameter), where the ribs are stressed least
+T_WALL, T_RIB, A_RIB = 1.6, 2.5, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
+WIN = (256.2, 163.5, 5.0, 6.5)         # window in each rib: r, y, width, height along the skin's normal; where the ribs are stressed least, long in the direction of the load
 CORE = 0.127                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
 RI = 252.8                             # inner cylinder: 7.8 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
@@ -176,7 +177,7 @@ R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge cen
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
 T_CAP, B_SCR = 1.5, 29.9              # polycarbonate; its screws, deg from the axle
-T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.6, 1.6      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
+T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.5, 1.6      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
 WEBS = (88.0, 109.0)                   # circular webs of the box: under the middle of the crown, at the step
 
 
@@ -257,12 +258,13 @@ def infill():
 
 def window():
     """Hole in each rib: blast nozzle and brush pass from seam to seam."""
-    return shapely.Point(*WIN[:2]).buffer(WIN[2] / 2, quad_segs=6)
+    q = shapely.affinity.scale(shapely.Point(*WIN[:2]).buffer(.5, quad_segs=8), WIN[3], WIN[2])
+    return shapely.affinity.rotate(q, 90 - beta(RS, WIN[1]))
 
 
 T_PAD = 0.7                            # base of the side pads
 STUDS = [(90 - 25.9, (-13.5, -4.5, 4.5, 13.5)), (90 - 38.85, (-9.0, 0.0, 9.0)), (90 - 51.55, (-13.5, -4.5, 4.5, 13.5))]      # row (deg from the axle), angles: symmetric, so mirrored pads fit
-TONGUE, T_LAP, PLAY = 2.4, 1.4, 0.3    # deg: 10 ... 13 mm of bonded overlap; thickness of the tongues; mm of glue: the printer is good for 0.2 mm + 0.2 %
+TONGUE, T_LAP, PLAY = 2.4, 1.2, 0.3    # deg: 10 ... 13 mm of bonded overlap; thickness of the tongues; mm of glue: the printer is good for 0.2 mm + 0.2 %
 
 
 def dirv(b, deg):

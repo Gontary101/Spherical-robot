@@ -124,7 +124,7 @@ class LowLevel:
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
             # arrive slowly at an edge that has to be climbed, then hand over
             near, skew = foot.dist - 0.30, foot.edge_yaw
-            v_cmd = d * min(abs(v_cmd), math.sqrt(self.climb.V ** 2 + 2 * 1.5 * max(near - 0.2, 0.0)))
+            v_cmd = d * min(abs(v_cmd), math.sqrt(0.2 ** 2 + 2 * 1.0 * max(near - 0.25, 0.0)))
             if near < 0.6:                                     # square to it
                 w_cmd = W.clamp(2.5 * skew, -0.6, 0.6)
             if near < 0.25 and (abs(skew) > 0.03 or d < 0):
@@ -152,7 +152,7 @@ class LowLevel:
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp, r.coast = push, self.ride.out
         self._alpha = slope
-        if abs(r.w) > 0.08 or r.v < -0.05:
+        if abs(r.w) > 0.08 and abs(r.v) < 0.15 or r.v < -0.05:  # (faster: the tip stays down, a brake may need it any time)
             r.hover = dr.q_hover
         if abs(r.w) > 0.08:                                    # the front tip's wheels do not roll sideways: no more load than needed
             r.n0 = 2.0
@@ -163,6 +163,7 @@ class LowLevel:
         f = self.wbc.f
         self.wbc.roll_acc = 0.0
         c.f_wheel = float(f[0] + f[1] + f[6] + f[7]) / (self.wbc.b.M * W.G)
+        c.touch = self.wbc.touch
         r = c.update(s, v_cmd, dt, height)
         self._alpha = r.alpha
         self.busy = c.gap or not (c.on[0] and c.on[1])

@@ -50,7 +50,7 @@ class Footing:
     CAP = np.sqrt(W.R ** 2 - U ** 2)
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
-    DROP = W.R * math.sin(ROLL) + 0.06     # m
+    STEEP, DROP = 0.045, 0.10              # m, an edge down that is climbed; it counts as this much nearer than it is
     LOW = 0.027                            # m, lowest edge that is taken square
 
     def __init__(self):
@@ -80,8 +80,12 @@ class Footing:
         # a steady slope is not an edge
         if len(i):
             i = i[[abs(z[min(j + 8, n - 1)] - z[max(j - 8, 0)] - (z[j + 1] - z[j]) * (min(j + 8, n - 1) - max(j - 8, 0))) > 0.02 for j in i]]
-        # (down an edge the wheel's path is steep only behind it, but the tip ahead must not run over it)
-        self.dist = float((np.abs(self.XS[i]) - self.DROP * ((z[i + 1] - z[i]) * d < 0)).min()) if len(i) else None
+        self.dist = float(np.abs(self.XS[i]).min()) if len(i) else None
+        row = h[4:6] if d > 0 else h[6:8]                      # an edge down: the tip ahead must not run over it
+        i = np.flatnonzero(((row[:, 2:] - row[:, :-2]) * d < -self.STEEP).any(0) & (self.XS[:-2] * d > 0.4) & (self.XS[:-2] * d < self.AHEAD - 0.2))
+        if len(i):
+            x = float(np.abs(self.XS[i]).min()) - self.DROP
+            self.dist = x if self.dist is None else min(self.dist, x)
         self.low = self._low(h, d) if self.dist is None else None
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
@@ -160,6 +164,7 @@ class Climber:
         self.line, self.d = None, 1
         self.on = [True, True]                                 # tips standing
         self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
+        self.touch, self.t_air = [True, True], [0.0, 0.0]      # does the tip that should stand touch the ground (WBC)
         self.q_ref = [None, None]
         self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
@@ -217,11 +222,12 @@ class Climber:
 
     def _stand(self, s, r, x, dt, height):
         """No plan yet: stay."""
-        self.x_hold = x if self.x_hold is None else self.x_hold
-        r.v = clamp(2.0 * (self.x_hold - x), -0.1, 0.1)
+        if self.x_hold is None:
+            self.x_hold, self.v = x + 0.5 * s["v"] * abs(s["v"]), max(abs(s["v"]), 0.1)
+        r.v = clamp(3.0 * (self.x_hold - x), -self.v, self.v)
         r.th = -self.phi
         r.lift = [None if self.on[k] else self.q_ref[k] for k in (0, 1)]
-        self.v = 0.0
+        self.v = max(self.v - 1.0 * dt, 0.1)
         return r
 
     def _state(self, pl, i, s):
@@ -326,7 +332,9 @@ class Climber:
                     if done:
                         self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
                         continue
-            self.t_on[k] += dt
+            self.t_on[k] = self.t_on[k] + dt if self.touch[k] else 0.0
+            busy = busy or self.on[k] and not self.touch[k] and self.t_sw[k] == 0 and self.t_air[k] < 0.3
+            self.t_air[k] = 0.0 if self.touch[k] or not self.on[k] else self.t_air[k] + dt
             if not self.on[k]:
                 self.t_sw[k] += dt
                 if not busy or self.on[1 - k] is False and k == 1:
@@ -402,6 +410,9 @@ class Climber:
             else:
                 self.dride[k] = 0.0
             self.ride[k] = r.ride[k]
+            q = s["qF" if front else "qR"]
+            t = self._touch(pl, x, s["pos"][2], -s["pitch"], front, math.degrees(W.STOW - q) + 14.0)
+            r.gap[k] = 0.0 if math.isnan(t[0]) else W.STOW - t[0] - q
         # the front tip stays put and pulls, or rolls along and only carries
         mv = 0
         for a, b in zip(path, path[1:]):
@@ -451,9 +462,9 @@ class Climber:
         t = self._touch(pl, x, z + self.dz, -s["pitch"], front)
         goal = W.STOW - t[0] if not math.isnan(t[0]) else W.QMAX
         q0 = self.q_ref[k] if self.q_ref[k] is not None else q
-        self.q_ref[k] = min(q0 + 2.6 * dt, goal + 0.03)
+        self.q_ref[k] = min(q0 + (2.6 if goal - q0 > 0.12 else 0.8) * dt, goal + 0.03)
         near = goal - q
-        return near < 0.025 or (near < 0.14 and abs(dq) < 0.12 and self.q_ref[k] - q > 0.05)
+        return near < 0.05 or (near < 0.14 and abs(dq) < 0.12 and self.q_ref[k] - q > 0.05)
 
     # ---------------------------------------------------------------- done?
     def clear(self, s):
