@@ -29,7 +29,7 @@ def mode_climb(p):
 
 
 class Autonomy:
-    FOOT = 0.14                              # m between a foot and a drop (0.10 wanted, and what the map may be wrong by)
+    FOOT = 0.20                              # m between a foot and a drop on the map (0.10 wanted in the world: cells, pose and stopping take 0.04 to 0.06)
 
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry

@@ -9,6 +9,7 @@
       marks    marks_pave.png, marks_square.png: dirt, damp, trodden lanes and sand where wind and water leave them
       books    books.png, spines with invented titles
       park     park.png, paths, trodden earth and damp shade in the park of the quarter
+      shop     shop.png, marks on the workshop floor
       art      print.png, everything printed (props_art.py)
 """
 import json
@@ -520,7 +521,66 @@ def park(d=0.02, seed=61):
     print("park", im.shape)
 
 
-STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, park=park, art=art)
+def shop(d=0.0035, seed=71):
+    """History of the workshop floor round the stage (studio.py), seen from above: R dark (rubber, oil, dirt), G scratches down to the bright concrete,
+    B drops and splashes of paint."""
+    r = np.random.default_rng(seed)
+    x0, y0, W, H = 55.0, -5.0, int(9.6 / d), int(10 / d)
+    X, Y = np.meshgrid(x0 + (np.arange(W) + 0.5) * d, y0 + (np.arange(H) + 0.5) * d)
+    q = lambda s: (lambda g: g / g.std())(nd.gaussian_filter(r.normal(0, 1, X.shape).astype(np.float32), s / d))                         # noqa: E731
+    big, mid, fine = q(0.45), q(0.06), q(0.006)
+    dark, light, paint = 0.16 * np.clip(big, -1, 2) + 0.05 * mid, np.zeros(X.shape), np.zeros(X.shape)
+
+    def stroke(P, w, a, into, edge=0.0):                      # a track along points P, w half width, a strength along it
+        n = int(max(2, np.linalg.norm(np.diff(P, axis=0), axis=1).sum() / (0.6 * d)))
+        t = np.linspace(0, len(P) - 1, n)
+        c = np.stack([np.interp(t, np.arange(len(P)), P[:, i]) for i in (0, 1)], 1)
+        a = np.interp(t, np.linspace(0, len(P) - 1, len(a)), a)
+        i, j = ((c[:, 0] - x0) / d).astype(int), ((c[:, 1] - y0) / d).astype(int)
+        ok = (i >= 0) & (i < W) & (j >= 0) & (j < H)
+        if not ok.any():
+            return
+        g = int(w / d) + 8                                    # only the part of the floor round the stroke
+        J, I = slice(max(0, j[ok].min() - g), j[ok].max() + g + 1), slice(max(0, i[ok].min() - g), i[ok].max() + g + 1)
+        m = np.zeros(X[J, I].shape, np.float32)
+        np.maximum.at(m, (j[ok] - J.start, i[ok] - I.start), a[ok].astype(np.float32))
+        k = max(1, int(round(w / d)))
+        m = nd.maximum_filter(m, footprint=np.hypot(*np.mgrid[-k:k + 1, -k:k + 1]) <= k + 0.2)
+        m = nd.gaussian_filter(m, 0.7)
+        if edge:                                              # tyres print darker at their shoulders
+            m = m * (1 - edge * nd.gaussian_filter((nd.minimum_filter(m, size=max(1, k)) > 0.02).astype(np.float32), 1.0))
+        into[J, I] += m * np.clip(0.75 + 0.35 * mid[J, I] + 0.25 * fine[J, I], 0, 1.3)
+    for _ in range(11):                                       # turns of robots and trolleys: pairs of arcs
+        c, R0, a0, da = np.array([60.0, 0.0]) + r.normal(0, 1.5, 2), r.uniform(0.3, 1.9), r.uniform(0, 6.28), r.uniform(0.5, 2.6)
+        t = a0 + np.linspace(0, da, 60)
+        for q_ in (0.0, r.choice([0.30, 0.36])):
+            w = r.uniform(0.30, 0.75)
+            stroke(c + (R0 + q_) * np.stack([np.cos(t), np.sin(t)], 1), r.uniform(0.010, 0.017), w * np.clip(np.interp(np.linspace(0, 1, 9), [0, 0.2, 0.7, 1], [0, 1, 0.7, 0]) + r.normal(0, 0.22, 9), 0, 1), dark, 0.45)
+    for _ in range(150):                                      # scuffs of shoes and boxes
+        c, a, ln = r.uniform((56, -4), (64, 4.6)), r.uniform(0, 6.28), r.gamma(2, 0.05)
+        t = np.linspace(-1, 1, 7)[:, None]
+        P = c + t * ln * np.array([np.cos(a), np.sin(a)]) + t ** 2 * r.normal(0, 0.25) * ln * np.array([-np.sin(a), np.cos(a)])
+        if r.random() < 0.45:
+            stroke(P, r.uniform(0.002, 0.006), r.uniform(0.2, 0.7) * np.array([0, 1, 0.8, 0]), dark)
+        else:
+            stroke(P * 1.0, 0.0012, r.uniform(0.25, 0.9) * np.array([0, 1, 1, 0]), light)
+    for _ in range(9):                                        # drops of oil, dark with a soft rim
+        c, R0 = r.uniform((56.5, -3.5), (63.5, 4.3)), r.uniform(0.02, 0.10)
+        dark += 0.6 * np.exp(-(np.hypot(X - c[0], Y - c[1]) * (1 + 0.14 * mid) / R0) ** 4)
+    for _ in range(4):                                        # splashes of paint
+        c = r.uniform((56.5, -2.5), (62.5, 4.4))
+        for _ in range(int(r.integers(8, 40))):
+            p_, R0 = c + r.normal(0, 0.22, 2), r.gamma(1.5, 0.0035)
+            I, J = (slice(max(0, int((a - o) / d) - 12), int((a - o) / d) + 13) for a, o in zip(p_, (x0, y0)))
+            paint[J, I] = np.maximum(paint[J, I], np.hypot(X[J, I] - p_[0], Y[J, I] - p_[1]) < R0)
+    dark += 0.35 * np.exp(-np.maximum(5.0 - Y, 0) / 0.10) + 0.35 * np.exp(-np.maximum(X - 55.0, 0) / 0.10)      # dirt along the walls
+    im = np.stack([0.25 + 0.6 * dark, np.clip(light, 0, 1), nd.gaussian_filter(paint, 0.6)], -1)
+    im = np.clip(im + r.uniform(-0.5, 0.5, im.shape) / 255, 0, 1)
+    Image.fromarray((im[::-1] * 255 + 0.5).astype(np.uint8)).save(os.path.join(OUT, "shop.png"))
+    print("shop", im.shape)
+
+
+STEPS = dict(shop=shop, leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, park=park, art=art)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:

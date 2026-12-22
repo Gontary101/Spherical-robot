@@ -18,7 +18,7 @@ import fast
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import AXLE, CELL
+from perception import AXLE, CELL, outline
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -89,12 +89,12 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  drop=(bool, False), rim=(bool, False))
+                  drop=(bool, False), rim=(bool, False), stood=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
 
-    RIM = 0.12                              # m of ground along a drop that neither wheel nor foot uses: it may crumble, and the map is not exact
+    RIM = 0.15                              # m of ground along a drop that neither wheel nor foot uses: it may crumble, and the map is not exact
 
     def __init__(self, emap):
         self.m = emap
@@ -217,10 +217,14 @@ class Terrain:
         L += fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, self.m.R, CELL, self.VOID[0] / CELL) & (L < 200)
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
+        r = np.hypot(ex, ey)
+        yaw = math.atan2(self.m.R[1, 0], self.m.R[0, 0])
+        self.stood[si, sj] |= outline(ex, ey, math.cos(yaw), math.sin(yaw))
         void = nan & ndi.binary_dilation(core, iterations=4) if core.any() else np.zeros(h.shape, bool)
+        if void.any():                                              # what lies unseen between a drop and the robot (its own shadow) belongs to the drop
+            void |= ndi.binary_propagation(void, mask=nan & (r < 1.4) & ~self.stood[si, sj])
         self.tall[si, sj] |= void
         # drops: no ground, or closed ground below the plane on which the robot stands
-        r = np.hypot(ex, ey)
         me, low, high = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool)
         if me.any():
             i, j = np.unravel_index(np.argmin(r), r.shape)

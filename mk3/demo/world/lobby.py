@@ -171,7 +171,7 @@ def _tube_light(color, power):
 
 
 WARM = ((1.0, 0.80, 0.58), (1.0, 0.80, 0.58), (1.0, 0.88, 0.73))                                          # the last row was fitted with new tubes
-LIGHT = (13.0, 21.0, 30.0)                                    # W per row: a sensor dims those near the glass; the day outside gives 9 W/m2
+LIGHT = (26.0, 42.0, 60.0)                                    # W per row: a sensor dims those near the glass; the day outside gives 9 W/m2
 for _i, _c in enumerate(WARM):
     MATS[f"panel_light{_i}"] = _tube_light(_c, LIGHT[_i] / (math.pi * 0.13 * 4.5))
 bl.glow("led", (1.0, 0.45, 0.12), 6.0)

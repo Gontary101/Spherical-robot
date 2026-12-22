@@ -243,7 +243,7 @@ def school(w, tone, bay, turned=False, cols=(0, 4), rows=2, stone=(1.0, 1.0, 1.0
         a, b = b, a
     z = lambda q: base + (q - lo) * s                         # noqa: E731
     parts = [("zaw", 0, w, z(line) - 0.004, z(top), a, b, line - 0.004 / s, top, pl, (0, 0)), ("zaw", 0, w, base - 0.02, z(line), a, b, lo - 0.02 / s, line, st, (0, 0)),
-             ("zaw", 0, w, base - 0.96 * s, base, a, b, line - 0.96, line, st, (0, 0))]
+             ("zaw", 0, w, base - 0.96 * s, base, a, b, line - 0.96, line, st, (0, 0)), ("zaw", 0, w, base - 1.90 * s, base - 0.94 * s, b, a, line - 0.96, line, st, (0, 0))]
     return dict(w=w, h=z(top), parts=parts, scale=s, scan="zaw", tone=tone)
 
 
@@ -263,7 +263,7 @@ def green_house():
     k, g = 0.89, 0.34 / float(median("green", 3.0, 4.3, 1.7, 2.9) @ LUM)
     z = lambda q: (q + 1.08) * k                              # noqa: E731
     a0, a1 = 1.02, 1.02 + 4.93 / k
-    m = (g, g, g)
+    m = g * np.array([0.84, 0.76, 0.86])                       # a duller green than the photograph's
     parts = [("green", 0, 4.93, 0, z(5.30), a0, a1, -1.08, 5.30, m, (0, 0)), ("green", 0, 4.93, z(5.18), z(6.10), a0, a1, 1.66, 2.58, m, (0, 0.09)), ("green", -0.1, 0.42, z(4.60), z(5.6), 3.1, 3.1 + 0.52 / k, 1.62, 2.62, m, (0.08, 0.08))]
     return dict(w=4.93, h=z(6.0), parts=parts, scale=k, scan="green")
 

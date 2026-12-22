@@ -155,7 +155,43 @@ MATS["window"] = _window()
 MATS["window_open"] = _window(False)
 bl.pane("pane")
 pbr("trim", "ph/plastered_wall_03_2k", 2.4, val=1.45, sat=0.35, macro=0.08, nstr=0.5, dirt=0.35, tone=(1.0, 0.95, 0.86))
-pbr("plinth", "acg/Granite005B_2K", 0.6, val=0.55, sat=0.35, macro=0.10, nstr=0.4, dirt=0.4)
+def _plinth(m):
+    """Granite at the foot of the houses: soil that the rain throws up, dust in its pores, runs, a green edge where it never dries."""
+    n = Nodes(m)
+    q = bl.tex_files("acg/Granite005B_2K")
+    c = n.hsv(n.img(q["color"], n.uv(0.6)), s=0.35, v=n.ramp(n.noise(0.7, detail=4), 0.3, 0.7, 0.46, 0.62))
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    z = p.outputs[2]
+    foot = n.math("MULTIPLY_ADD", n.math("GREATER_THAN", z, L.Z2 - 0.06), L.Z2 - L.Z1, L.Z1)
+    h = n.math("SUBTRACT", z, foot)
+    g = n.noise(4.5, detail=8, rough=0.7)
+    soil = n.ramp(n.math("ADD", h, n.ramp(g, 0.3, 0.7, -0.10, 0.10)), 0.20, 0.0, 0.0, 0.78)
+    c = n.mix(c, n.mix(c, (0.36, 0.30, 0.225, 1.0), 1.0, "MULTIPLY"), soil)
+    c = n.mix(c, (0.050, 0.060, 0.026, 1.0), n.math("MULTIPLY", n.ramp(n.math("ADD", h, n.ramp(g, 0.3, 0.7, -0.03, 0.03)), 0.035, 0.0), n.ramp(n.noise(1.3, detail=3), 0.45, 0.6, 0.0, 0.8)))
+    a = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", n.math("ADD", p.outputs[0], p.outputs[1]), 7.0), 1: n.math("MULTIPLY", z, 0.8)}).outputs[0]
+    t = n.noise(1.0, a, 5, 0.65)
+    c = n.mix(c, n.mix(c, (0.42, 0.40, 0.36, 1.0), 1.0, "MULTIPLY"), n.ramp(t, 0.50, 0.72, 0.0, 0.55))
+    c, r, nn, sp = n.rain(c, 0.62, n.normal(q["normal"], n.uv(0.6), 0.5), porous=0.6, foot=L.Z1, run=n.ramp(t, 0.62, 0.8, 0.0, 0.5), spec=0.4)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+
+
+MATS["plinth"] = _plinth
+
+
+def _awning(col):
+    """Awning cloth after some summers: bleached, water marks that run down with the slope, soot and a green shade towards the wall and the hem."""
+    def build(m):
+        n = Nodes(m)
+        p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+        a = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", n.math("ADD", p.outputs[0], p.outputs[1]), 9.0), 1: n.math("MULTIPLY", p.outputs[2], 2.2)}).outputs[0]
+        t, g = n.noise(1.0, a, 6, 0.65), n.noise(2.6, detail=7, rough=0.65)
+        c = n.mix((*col, 1.0), (0.40, 0.36, 0.30, 1.0), n.ramp(g, 0.3, 0.75, 0.05, 0.30))
+        c = n.mix(c, n.mix(c, (0.40, 0.39, 0.31, 1.0), 1.0, "MULTIPLY"), n.ramp(t, 0.46, 0.74, 0.06, 0.62))
+        c = n.mix(c, n.mix(c, (0.34, 0.36, 0.25, 1.0), 1.0, "MULTIPLY"), n.ramp(g, 0.56, 0.74, 0.0, 0.55))
+        c, r, nn, sp = n.rain(c, 0.88, None, porous=0.7, run=n.ramp(t, 0.6, 0.8, 0.0, 0.4), spec=0.3)
+        n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+    return build
+
 pbr("rooftile", "ph/clay_roof_tiles_02_2k", 3.6, val=0.62, sat=0.72, macro=0.14, nstr=1.0, dirt=0.4)
 pbr("roofslate", "ph/roof_slates_02_2k", 3.0, val=0.42, sat=0.4, macro=0.12, nstr=1.0, tone=(0.86, 0.92, 1.0))
 plain("frame_white", (0.66, 0.65, 0.61), 0.42, noise=0.10, scale=9, bump=0.0004, bscale=90)
@@ -172,8 +208,7 @@ pbr("door_wood", "acg/Wood049_1K", 0.9, val=0.42, sat=0.9, macro=0.05, tone=(0.7
 plain("letters", (0.045, 0.038, 0.030), 0.35, 0.8, noise=0.08, scale=30)
 plain("enamel", (0.010, 0.050, 0.20), 0.16, noise=0.03, scale=20, Coat_Weight=0.5)
 plain("enamel_white", (0.80, 0.80, 0.77), 0.18, noise=0.03, scale=20)
-plain("awning_red", (0.33, 0.040, 0.030), 0.85, noise=0.10, scale=5)
-plain("awning_cream", (0.70, 0.64, 0.50), 0.85, noise=0.10, scale=5)
+MATS["awning_red"], MATS["awning_cream"] = _awning((0.27, 0.045, 0.035)), _awning((0.60, 0.55, 0.44))
 plain("terracotta", (0.36, 0.135, 0.065), 0.8, noise=0.10, scale=14)
 MATS["box_leaf"] = lambda m: _petal(m, (0.045, 0.095, 0.020), 0.35)
 MATS["box_flower"] = lambda m: _petal(m, (0.55, 0.030, 0.035), 0.25)
@@ -402,9 +437,12 @@ def _render(tone, z0):
         a, q = bl.tex_files("ph/red_plaster_weathered_2k"), bl.tex_files("ph/rough_plaster_broken_2k")
         v, w = n.uv(5.3, 0.0, (0.17, 0.31)), n.uv(4.4, 0.0, (0.43, 0.08))
         ca = n.mul(n.hsv(n.img(a["color"], v), s=0.22, v=1.0), 1 / 0.268)
-        cq = n.mul(n.hsv(n.img(q["color"], w), s=0.45, v=1.0), 1 / 0.282)
-        g = n.math("ADD", n.noise(0.33, detail=6, rough=0.66), n.ramp(p.outputs[2], z0 + 2.6, z0 + 0.2, 0.0, 0.16))
-        k = n.ramp(g, 0.575, 0.645)
+        far = n.noise(0.17, detail=2)
+        cq = n.mix(n.img(q["color"], w), n.img(q["color"], n.uv(2.3, 1.2, (0.61, 0.37))), n.ramp(n.noise(0.4, detail=2), 0.47, 0.53))
+        cq = n.mul(n.hsv(cq, s=0.45, v=1.0), 1 / 0.282)
+        g = n.math("ADD", n.math("ADD", n.noise(0.33, detail=7, rough=0.70), n.ramp(far, 0.35, 0.65, -0.12, 0.06)), n.ramp(p.outputs[2], z0 + 1.9, z0 + 0.1, 0.0, 0.17))
+        k = n.ramp(g, 0.600, 0.635)
+        ca = n.mix(n.mul(n.hsv(n.img(a["color"], n.uv(8.1, 1.55, (0.4, 0.7))), s=0.22, v=1.0), 1 / 0.268), ca, n.ramp(n.noise(0.23, detail=3), 0.46, 0.56, 0.15, 0.9))
         c = n.mix(n.mix(ca, cq, k), tuple(tone), 1.0, "MULTIPLY")
         c = n.mul(c, n.ramp(n.noise(0.45, detail=5), 0.3, 0.7, 0.88, 1.10))
         _scanned(n, c, z0, 0.010, 0.6)
@@ -433,17 +471,18 @@ MATS["window_cob"] = photo_glass("cob", 0.80)
 MATS["window_green"] = photo_glass("green", 0.80)
 
 
-def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0):
+def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0, splay=0.0, deep=0.0):
     """Opening of a photographed front: reveals in the stuff of the wall (its picture folded round the corner), the window at its depth, sill of zinc."""
     n, a0, a1, z0, z1, turned, k, rise = q
     if "/" in n:
         scan, n = n.split("/")
     J = facts()["win"][scan]
-    d = J["d"][n] * k
+    d = max(J["d"][n] * k, deep)
     P = F.P
     zs = z1 - rise                                            # springing of the arch
+    B = lambda a: a + splay * (a1 - a) / (a1 - a0)            # noqa: E731  (splay: the left jamb runs in by that much towards the pane)
     for a, s in ((a0, -1), (a1, 1)):                          # s: away from the opening
-        v = [P(a, z0, 0), P(a, z0, -d), P(a, zs, -d), P(a, zs, 0)]
+        v = [P(a, z0, 0), P(B(a), z0, -d), P(B(a), zs, -d), P(a, zs, 0)]
         t = [(a, z0), (a + s * d, z0), (a + s * d, zs), (a, zs)]
         F.b.quad(v if s < 0 else v[::-1], m, t if s < 0 else t[::-1], uvoff=False)
     u0, v0, uw, uh = J["at"][n]
@@ -460,9 +499,9 @@ def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0):
         y = np.full(N + 1, z1)
     tilt = F.b.r.normal(0, 0.006, 3)
     for i in range(N):
-        F.b.raw([P(x[i], z0, -d), P(x[i + 1], z0, -d), P(x[i + 1], y[i + 1], -d), P(x[i], y[i], -d)], np.array([[0, 1, 2, 3]]), "window_" + scan,
-                [(U(x[i]), V(z0)), (U(x[i + 1]), V(z0)), (U(x[i + 1]), V(y[i + 1])), (U(x[i]), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False)
-        F.b.quad([P(x[i], y[i], 0), P(x[i], y[i], -d), P(x[i + 1], y[i + 1], -d), P(x[i + 1], y[i + 1], 0)][::-1], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)][::-1], uvoff=False)
+        F.b.raw([P(B(x[i]), z0, -d), P(B(x[i + 1]), z0, -d), P(B(x[i + 1]), y[i + 1], -d), P(B(x[i]), y[i], -d)], np.array([[0, 1, 2, 3]]), "window_" + scan,
+                [(U(B(x[i])), V(z0)), (U(B(x[i + 1])), V(z0)), (U(B(x[i + 1])), V(y[i + 1])), (U(B(x[i])), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False)
+        F.b.quad([P(x[i], y[i], 0), P(B(x[i]), y[i], -d), P(B(x[i + 1]), y[i + 1], -d), P(x[i + 1], y[i + 1], 0)][::-1], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)][::-1], uvoff=False)
         if rise > 0:                                          # spandrels between the arch and the square opening in the wall
             F.b.quad([P(x[i], y[i], 0), P(x[i + 1], y[i + 1], 0), P(x[i + 1], z1 + 0.002, 0), P(x[i], z1 + 0.002, 0)], m, [(x[i], y[i]), (x[i + 1], y[i + 1]), (x[i + 1], z1 + 0.002), (x[i], z1 + 0.002)], uvoff=False)
     if sill:
@@ -862,11 +901,11 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
             v = [F.P(c, za - dr, out), F.P(d, za - dr, out), F.P(d, za, 0.14), F.P(c, za, 0.14)]
             F.b.quad(v, mm)
             F.b.quad([x - np.array([0, 0, 0.004]) for x in v][::-1], mm)
-            y = [F.P(c, za - dr - 0.20, out + 0.004), F.P((c + d) / 2, za - dr - 0.225, out + 0.004), F.P(d, za - dr - 0.20, out + 0.004), F.P(d, za - dr, out), F.P(c, za - dr, out)]
+            y = [F.P(c, za - dr - 0.20, out + 0.002), F.P((c + d) / 2, za - dr - 0.225, out + 0.002), F.P(d, za - dr - 0.20, out + 0.002), F.P(d, za - dr + 0.001, out + 0.002), F.P(c, za - dr + 0.001, out + 0.002)]
             F.b.raw(y, np.array([[0, 1, 3], [0, 3, 4], [1, 2, 3]]), mm, None, np.tile(F.n, (5, 1)))
-        F.b.tube([F.P(a0, za - dr + 0.004, out - 0.02), F.P(a1, za - dr + 0.004, out - 0.02)], 0.016, "steel_paint", 8)
+        F.b.tube([F.P(a0, za - dr - 0.014, out - 0.045), F.P(a1, za - dr - 0.014, out - 0.045)], 0.016, "steel_paint", 8)
         for a in (a0 + 0.05, a1 - 0.05):
-            F.b.tube([F.P(a, z + h - 0.75, 0.05), F.P(a, za - dr + 0.004, out - 0.03)], 0.012, "steel_paint", 8)
+            F.b.tube([F.P(a, z + h - 0.75, 0.05), F.P(a, za - dr - 0.014, out - 0.045)], 0.012, "steel_paint", 8)
 
 
 def letters(F, s, a, z, size, d, m, depth=0.02, font="Poppins-SemiBold.ttf"):
@@ -993,13 +1032,13 @@ def roller(F, a0, a1, z0, z1, r, m="roller"):
     F.quad(a0, a1, z0, z0 + 0.06, -0.15, "dark_room")
     while z < z1 - 0.03:
         h = min(0.078, z1 - z)
-        t = float(r.normal(0, 0.5))
-        F.b.quad([F.P(a0, z, -0.085), F.P(a1, z, -0.085), F.P(a1, z + h * 0.5, -0.070), F.P(a0, z + h * 0.5, -0.070)], m, None, t)
-        F.b.quad([F.P(a0, z + h * 0.5, -0.070), F.P(a1, z + h * 0.5, -0.070), F.P(a1, z + h, -0.088), F.P(a0, z + h, -0.088)], m, None, t)
+        t = float(r.normal(0, 0.3))
+        F.b.quad([F.P(a0, z, -0.085), F.P(a1, z, -0.085), F.P(a1, z + h * 0.88, -0.0835), F.P(a0, z + h * 0.88, -0.0835)], m, None, t)
+        F.b.quad([F.P(a0, z + h * 0.88, -0.0835), F.P(a1, z + h * 0.88, -0.0835), F.P(a1, z + h, -0.085), F.P(a0, z + h, -0.085)], m, None, t - 1.5)
         z += h
     for a in (a0, a1 - 0.05):
         F.box(a, a + 0.05, z0, z1, -0.10, -0.03, "steel_paint", r=0.004)
-    F.box((a0 + a1) / 2 - 0.09, (a0 + a1) / 2 + 0.09, z0 + 0.12, z0 + 0.16, -0.07, -0.045, "cast_iron", r=0.004)
+    F.box((a0 + a1) / 2 - 0.09, (a0 + a1) / 2 + 0.09, z0 + 0.12, z0 + 0.16, -0.0825, -0.055, "cast_iron", r=0.004)
 
 
 def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="roof_clay", pitch=44, dormers=2, eaves=0.5, shop=None, style="frame_green", awning=None, zfoot=None, sill="zinc", shop_a0=None):
@@ -1053,7 +1092,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
         F.quad(0, w, zfoot, zg, 0.0, "plinth")
     base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, s0 - 0.01 if not shop_a0 else shop_a0 - 0.37), (w - 0.44, w - 0.002)) if shop else [(p, q) for p, q in ((0.002, f["gate"][0] - f["gate"][1] / 2 - 0.17), (f["gate"][0] + f["gate"][1] / 2 + 0.17, w - 0.002)) if f["foot"] and q - p > 0.05] if free else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
     for p, q in base:
-        F.box(p, q, zg - 0.05, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
+        F.box(p, q, zg + 0.002, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
     if gate:
         a, h = (gate[1] + gate[2]) / 2, gate[4] - zg - 0.15
         F.door(a, zg + 0.16, gate[2] - gate[1] - 0.004, h - 0.012, str(r.choice(["door_wood", "shutter_green", "shutter_brown"])), "trim")
@@ -1065,6 +1104,10 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
         gable(F, a, 1 if i else -1, H if side[i] else zg - 0.2, H, depth, ps, pitch=pitch)
         if side[i]:
             S = Face(b, F.P(a, 0.0, 0.0 if i else -depth), F.u * (1 if i else -1))
+            zs = zg if zfoot is None else L.Z1                # beside the square the street and the yard lie lower
+            if zfoot is not None:
+                ps = f"pl_r_{f['tone']}{int(zs * 100)}"
+                MATS.setdefault(ps, _render(tone, zs))
             sw = []
             for z, h, k2, pick in ((float(r.uniform(4.2, 5.2)), 1.30, 0.9, ["green/n0", "green/n1"]), (float(r.uniform(1.5, 2.1)), 0.92, 0.42, ["zaw/b3", "zaw/a3", "zaw/g7"])):
                 c = float(r.uniform(1.6, depth - 1.8))
@@ -1072,9 +1115,13 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
                 if z + h < f["h"] - 0.4 and not any(abs(c - (q[1] + q[2]) / 2) < 0.8 for q in sw):
                     sw.append((str(r.choice(pick)), c - ww / 2, c + ww / 2, zg + z, zg + z + h, bool(r.random() < 0.5), k2, 0))
             S.wall(0, depth, zfoot if zfoot is not None else zg - 0.2, H, [q[1:5] for q in sw], ps, drips=[(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.1, float(r.uniform(0.2, 0.9))) for q in sw])
-            S.box(0.002 if name != "cafe" else 0.27, depth - 0.002, zg - 0.05, zg + 0.30, 0.001, 0.045, "plinth", r=0.012)
-            for q in sw:
-                photo_window(S, q, ps)
+            S.box(0.002 if name != "cafe" else 0.27, depth - 0.002, zs + 0.002, zs + 0.42, 0.001, 0.045, "plinth", r=0.012)
+            for i_, q in enumerate(sw):
+                photo_window(S, q, ps, paint=i_ % 2, deep=0.21)
+                fr, g = ("frame_white", "frame_brown")[i_ % 2], 0.045
+                a0, a1, c0, c1 = q[1] + 0.001, q[2] - 0.001, q[3] + 0.024, q[4] - 0.001
+                for x0, x1, y0, y1 in ((a0, a0 + g, c0, c1), (a1 - g, a1, c0, c1), (a0 + g + 0.0005, a1 - g - 0.0005, c0, c0 + g), (a0 + g + 0.0005, a1 - g - 0.0005, c1 - g, c1)):
+                    S.box(x0, x1, y0, y1, -0.205, -0.165, fr, r=0.004)
             mended(S, depth, zg, H, [q[1:5] for q in sw], r)
     F.b.quad([F.P(w, zg - 0.2, -depth), F.P(0, zg - 0.2, -depth), F.P(0, H, -depth), F.P(w, H, -depth)], ps)
     pipe(F, w - 0.16 if scan != "green" else 0.10, zg, H)
@@ -1088,7 +1135,8 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
             relief(F, (p - 1.02) * k, (q - 1.02) * k, zg + (-0.22 + 1.08) * k, zg + (1.27 + 1.08) * k, 0.045, m)
     y = zg + 0.95 + (3.35 + 0.87) * k if not shop and not free else zg + f["gf"] + 0.18 if shop else zg + min(q[3] for q in f["win"] if q[3] > 3) - 0.45
     cable(F, [(0.02, y), (w - 0.30, y + 0.03), (w - 0.30, H - 0.45)] if r.random() < 0.5 else [(0.02, y), (w - 0.02, y + float(r.uniform(-0.04, 0.04)))], r)
-    lean(b, F, r)
+    if not awning:                                            # the cloth of an awning is taken over by wind.py, which wants it square
+        lean(b, F, r)
     return F, H
 
 
@@ -1194,6 +1242,7 @@ def distance(coll):
         b = MB(560 + i)
         t = np.radians(np.linspace(a, a + wide * k, 24))
         P = np.array([[(c[0] + R * math.cos(q), c[1] + R * math.sin(q), L.Z1 + 1.0 + R * math.tan(math.radians(e * k))) for e in (-1.0, high)] for q in t])
+        P[:, 0, 2] -= 0.02                                    # stands in the ground
         u = np.linspace(1.0, 0.0, 24) if not flip else np.linspace(0.0, 1.0, 24)                            # seen from inside, azimuth grows to the left
         b.sheet(P, "far_" + n, np.stack([np.stack([u, np.zeros(24)], -1), np.stack([u, np.ones(24)], -1)], 1), uvoff=False)
         o = b.obj(f"far_{i}", coll)
@@ -1306,7 +1355,7 @@ def main_front(coll):
     F.wall(0, W, z - 0.1, zb + 0.3, lo, m, drips=[q for q in run if q[2] < z + 4] + [(0.0, W, zb, 0.75, 0.6), (A(P["y1"]) - 0.32, A(P["y0"]) + 0.32, z + P["h"] + 0.40, 0.5, 0.6)], pipes=(1.55, W - 1.6))
     F.wall(0, W, zb + 0.3, H, [h for h in holes if h[2] > z + 4], m, drips=[q for q in run if q[2] > z + 4] + [(0.0, W, H - 0.25, 0.7, 0.5)], pipes=(W - 1.6,))
     for q in wins:
-        photo_window(F, q, m, "cob", None)
+        photo_window(F, q, m, "cob", None, splay=0.17 if q[3] < z + 4 and abs(q[1] - A(L.LOBBY["y0"])) < 0.4 else 0.0)       # there the lobby's wall stands behind
         s0, s1 = q[1] - 0.05, q[2] + 0.19                     # as far as the picture of the sill goes (seen from the left; turned pieces the other way)
         if q[5]:
             s0, s1 = q[1] - 0.19, q[2] + 0.05
@@ -1383,7 +1432,7 @@ def cafe_front(coll):
     b = MB(520)
     r = np.random.default_rng(52)
     n = (0, 1.0, 0)                                           # south side of the square, looking north
-    photo_house(b, (19.45, L.Y_S), n, "cafe", L.Z2, r, depth=11.0, door=None, side=(0, 1), rooftop="roof_clay", dormers=2, shop="CAFÉ AM PLATZ", style="frame_green", awning="awning_red", zfoot=0.0)
+    photo_house(b, (19.45, L.Y_S), n, "cafe", L.Z2, r, depth=10.9, door=None, side=(0, 1), rooftop="roof_clay", dormers=2, shop="CAFÉ AM PLATZ", style="frame_green", awning="awning_red", zfoot=0.0)
     b.obj("house_cafe", coll)
     b = MB(522)                                               # piers in the corners of the square, where the cornices of the main building end; wall of the yard
     b.abox(19.475, 20.60, L.Y_N + 0.03, L.Y_N + 1.0, L.Z2 + 0.0006, L.Z2 + 12.0, "pls_sage", r=0.01)
@@ -1456,7 +1505,9 @@ def _face(b, P, t, n, w, z0, z1, mat, r, deep, tint, top=None):
         rim.append((0.0, zt(0) - (zt(0) - z0) * i / nh, -1, 0))
     rim = np.array(rim, float)
     m = len(rim)
+    room = np.array([min(zt(a) - z0, w) for a in rim[:, 0]])   # thin ends of a cut stone get a narrow edge
     e = 0.0055 + 0.0045 * np.abs(np.convolve(np.tile(r.normal(0, 1, m), 3), (0.25, 0.5, 0.25), "same")[m:2 * m]) + (r.random(m) < 0.05) * r.uniform(0.004, 0.016, m)      # chipped here and there
+    e = np.minimum(e, 0.17 * room)
     mid = np.array([w / 2, (z0 + zt(w / 2)) / 2])
     corner = np.zeros(m, bool)
     corner[[0, nw, nw + nh, 2 * nw + nh]] = True
@@ -1524,20 +1575,21 @@ def ashlar(b, x0, x1, y0, y1, z0, z1, r, top=None, courses=None, sides=("w", "s"
                 za, zb = a + J * r.uniform(0.7, 1.5), c - J * r.uniform(0.7, 1.5)
                 if top is not None:
                     X = lambda s, u=u: float((A + t * (u + s))[0])                          # noqa: E731
-                    lim = [top(X(0)), top(X(v - u))]
-                    if min(lim) - za < 0.05:
-                        if max(lim) - za < 0.08:
-                            continue
-                    if min(lim) < zb:
-                        f = lambda s, zb=zb, za=za, X=X: max(za + 0.012, min(zb, top(X(s)) - 0.002))      # noqa: E731
+                    q_ = np.linspace(u, v, 200)
+                    ok = q_[[top(float((A + t * e_)[0])) - za > 0.045 for e_ in q_]]
+                    if len(ok) < 2 or ok[-1] - ok[0] < 0.06:
+                        continue
+                    u, v = float(ok[0]), float(ok[-1])
+                    if min(top(X(0, u)), top(X(v - u, u))) < zb:
+                        f = lambda s, zb=zb, X=X, u=u: min(zb, top(X(s, u)) - 0.003)      # noqa: E731
                 m = "wall_old_a" if r.random() < 0.72 else "wall_old_b"
-                _face(b, A + t * u, t, n, v - u, za, zb, m, r, 0.017, float(r.normal(0, 0.55)), f)
+                _face(b, A + t * u, t, n, v - u, za, zb, m, r, 0.021, float(r.normal(0, 0.55)), f)
         # mortar: in some joints flush, in others washed out
         nu, nv = max(2, int(ln / 0.035)), max(2, int((z1 - z0) / 0.035))
         s = np.linspace(0.004, ln - 0.004, nu)
         z = np.linspace(z0, z1, nv)
         S, Z = np.meshgrid(s, z, indexing="ij")
-        dep = 0.0085 + 0.0032 * np.sin(S * 2.3 + 5 * Z + r.uniform(0, 6)) + 0.0028 * np.sin(S * 7.1 - Z * 9 + r.uniform(0, 6)) + r.uniform(-0.0012, 0.0012, S.shape)
+        dep = 0.0140 + 0.0020 * np.sin(S * 2.3 + 5 * Z + r.uniform(0, 6)) + 0.0015 * np.sin(S * 7.1 - Z * 9 + r.uniform(0, 6)) + r.uniform(-0.0012, 0.0012, S.shape)
         if top is not None:
             Z = np.minimum(Z, np.array([top(float((A + t * q)[0])) - 0.002 for q in s])[:, None])
         b.sheet(A + S[..., None] * t + Z[..., None] * UP - dep[..., None] * n, "wall_old_m")
@@ -1559,7 +1611,7 @@ def coping(b, x0, x1, y0, y1, z1, r):
 
 def walls(coll):
     """Terrace and ramp walls (layout.WALLS) and the cheeks of the stairs, stone by stone. Outer planes and heights are those of the layout."""
-    g = L.WALL_IN - 0.004
+    g = L.WALL_IN
     for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
         r = np.random.default_rng(sum(map(ord, n)))
         b = MB(sum(map(ord, n)))

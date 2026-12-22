@@ -35,8 +35,8 @@ FPY = os.environ.get("FPY", "/tmp/claude-0/s/525340786753/scratchpad/film/pyenv/
 DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the processor: small textures for what is far, nothing out of sight
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
-# every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. draft: for a look on the processor
-Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.015), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
+# every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. check: every 12th frame before a shot is rendered (--frames ::12); draft: for a look on the processor
+Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.015), check=dict(w=1920, h=1080, spp=64, noise=.03), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -454,7 +454,7 @@ def worker(F, ids, qn, threads, frames=None, seconds=0):
     t0, last = time.time(), 0.0
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
-        d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in (frames or range(s["n"])) if k < s["n"] and not os.path.exists(f"{d}/f{k:04d}.json")]
+        d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in range(s["n"])[frames or slice(None)] if not os.path.exists(f"{d}/f{k:04d}.json")]
         if not todo: continue
         now, f = FS.inputs(s), f"{d}/inputs.json"
         if not os.path.exists(f): json.dump(now, open(f, "w"))
@@ -482,7 +482,7 @@ def opt(name, default):
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; F = FS.film(); th = opt("threads", 2)
     if a[0] == "worker":
-        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, range(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0))
+        fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, slice(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0))
     elif a[0] in ("still", "save"):
         s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["final"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc), spp=opt("samples", 192))
         S, act = load_shot(F, s, q, th); act.overlays.update(k); act.goto(S, k); lens(F, s, S, k)

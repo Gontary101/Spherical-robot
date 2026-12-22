@@ -33,11 +33,35 @@ _recs = {}
 sys.path.append(os.path.join(HERE, "..", "world"))
 
 
+def number(x):
+    """A number, or an expression with names of world/layout.py: "X_STAIR + 0.6", "X_WALL - 1", "DESK.x0". So the film follows the world."""
+    if not isinstance(x, str): return x
+    import ast
+    import layout as L
+    def f(n):
+        if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
+        if isinstance(n, ast.Name): return getattr(L, n.id)
+        if isinstance(n, ast.Attribute): return f(n.value)[n.attr]
+        if isinstance(n, ast.Subscript): return f(n.value)[f(n.slice)]
+        if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub): return -f(n.operand)
+        if isinstance(n, ast.BinOp): return {ast.Add: float.__add__, ast.Sub: float.__sub__, ast.Mult: float.__mul__, ast.Div: float.__truediv__}[type(n.op)](float(f(n.left)), float(f(n.right)))
+        raise ValueError(f"not allowed in a film expression: {x}")
+    return float(f(ast.parse(x, mode="eval").body))
+
+
+def numbers(c):
+    """Every expression in a camera -> its number."""
+    if isinstance(c, dict): return {k: v if k == "aim" and v == "robot" else numbers(v) for k, v in c.items()}
+    return [numbers(v) for v in c] if isinstance(c, list) else number(c)
+
+
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
-    t = 0; F["missing"] = {}
+    for s in F["shots"]: s["camera"] = numbers(s["camera"])
+    t = 0; F["missing"] = {}; there = {s["id"] for s in F["shots"] if os.path.exists(os.path.join(REC, s["rec"] + ".json"))}
     for s in list(F["shots"]):
         why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"
+        if why is None and s.get("only_without") in there: why = f"not needed: there is a recording for {s['only_without']}"
         if why is None and isinstance(s.get("from"), dict):
             s["from"] = when(rec(s["rec"]), s["from"]); why = None if s["from"] is not None else f"{s['rec']} never gets there"
         if why:
@@ -49,13 +73,13 @@ def film(path=None):
 
 
 def when(r, w):
-    """Moment of a recording: {"when": "x > 2.3", "lead": 1.0} is 1 s before the robot first passes x = 2.3. Quantities: x, y, z (m),
+    """Moment of a recording: {"when": "x > X_KERB - 0.7", "lead": 1.0} is 1 s before the robot first passes that place. Quantities: x, y, z (m),
     v (m/s), pitch (deg), mast (m), t (s); several conditions joined by "and". "after": s skips the start. So a cut follows
     the event when the run is recorded again."""
     P = r["B"]["base"]; q = dict(x=P[:, 0], y=P[:, 1], z=P[:, 2], v=np.array(r["v"]), pitch=np.array(r["pitch"]), mast=np.array(r["mast"]), t=np.arange(len(P)) / r["hz"])
     ok = q["t"] >= w.get("after", 0)
     for c in w["when"].split(" and "):
-        a, op, b = c.split(); ok = ok & (q[a] > float(b) if op == ">" else q[a] < float(b))
+        a, op, b = c.strip().split(" ", 2); ok = ok & (q[a] > number(b) if op == ">" else q[a] < number(b))
     return max(0.0, float(np.argmax(ok)) / r["hz"] - w.get("lead", 0.0)) if ok.any() else None
 
 

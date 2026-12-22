@@ -229,6 +229,16 @@ def weather(coll, hours=2.0, step=0.08):
     air_ = shoot(1.0, []).clip(0, 1)
     damp = np.clip(1.0 - hours * (0.50 * sun + 0.12 * air_) / 0.36, 0, 1)
     M = np.stack([np.where(came > 0.03, damp, 0.5), came, sun, np.ones_like(sun)], -1).astype(np.float32)
+    # the robot's way is dry, as its physics takes it: people walk there, their shoes carry the last damp away. 0.45 m to each side, then a soft edge
+    gx, gy = np.meshgrid(x0 + (np.arange(nx) + 0.5) * step, y0 + (np.arange(ny) + 0.5) * step)
+    way = np.full(gx.shape, 9.0)
+    for W_ in L.WAYS:
+        for (a, b), (c_, e) in zip(W_[:-1], W_[1:]):
+            t = np.clip(((gx - a) * (c_ - a) + (gy - b) * (e - b)) / ((c_ - a) ** 2 + (e - b) ** 2), 0, 1)
+            way = np.minimum(way, np.hypot(gx - a - t * (c_ - a), gy - b - t * (e - b)))
+    rng = np.random.default_rng(5)
+    ragged = sum(k_ * np.sin(gx * fx + p_) * np.sin(gy * fy + q_) for k_, fx, fy, p_, q_ in zip((0.08, 0.06, 0.04), (2.1, 4.7, 9.3), (2.7, 5.3, 8.1), rng.uniform(0, 6, 3), rng.uniform(0, 6, 3)))
+    M[..., 0] *= np.clip((way + ragged * np.clip((way - 0.45) / 0.3, 0, 1) - 0.45) / 0.45, 0, 1)
     vl.material_override = None
     for o in new:
         bpy.data.objects.remove(o)

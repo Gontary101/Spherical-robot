@@ -25,7 +25,7 @@ def needed():
     src = "\n".join(open(p).read() for p in sorted(glob.glob(os.path.join(HERE, "*.py"))) if os.path.basename(p) != "assets.py")
     acg = set(re.findall(r'"acg/(\w+?_[124]K)"', src)) | {f"{n}_2K" for n in re.findall(r'"((?:LeafSet|Foliage)\d+)"', src)} | {f"{n}_2K" for n in re.findall(r"/(PavingStones\d+)_2K/", src)}
     ph = set(re.findall(r'"ph/(\w+?_[124]k)"', src))
-    model = {f"{n}_{r or '1k'}" for n, r in re.findall(r'gltf\("(\w+)"(?:, "(\dk)")?\)', src)} | {f"{n}_1k" for n in re.findall(r'add\("(\w+)", (?:None|\()', src)}
+    model = {f"{n}_{r or '1k'}" for n, r in re.findall(r'gltf\("(\w+)"(?:, "(\dk)")?\)', src)} | {f"{n}_1k" for n in re.findall(r'(?:add|lean)\("(\w+)", (?:None|\(|")', src)}
     hdri = set(re.findall(r'"hdri", "(\w+?_(?:16|[1248])k)\.hdr"', src)) | set(re.findall(r'=\("(\w+?_8k)", ', src))
     return sorted(acg), sorted(ph), sorted(model), sorted(hdri)
 

@@ -74,6 +74,9 @@ class LowLevel:
 
     _alpha, turning = 0.0, 0.0
 
+    import os
+    REV_HOVER = float(os.environ.get("RH", 0))
+
     def _enter(self, mode, s):
         self.mode = mode
         self.busy = mode in ("getup", "unfold", "fold", "weigh")
@@ -154,7 +157,7 @@ class LowLevel:
         self._alpha = slope
         # (0.4 s longer than needed: small corrections of the heading must not make the tip hop)
         self.turning = 0.4 if abs(r.w) > 0.12 or abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
-        if self.turning or r.v < -0.05:
+        if self.turning or r.v < -0.05 and self.REV_HOVER:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
             r.hover, r.n0 = HOVER, 2.0

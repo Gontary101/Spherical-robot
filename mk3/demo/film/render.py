@@ -65,9 +65,10 @@ def send(F, shots):
     if "SYNCED" not in o: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
     files = {f"rec/{r}.json": j("..", "rec", r + ".json") for r in {s["rec"] for s in shots}} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/film_now.json": os.environ.get("FILM", j("film.json"))}
+    o = subprocess.run([UP, "?", *files], capture_output=True, text=True).stdout.split()[1:]; size = dict(zip(files, map(int, o)))      # a new machine is empty
     for there, here in files.items():
         k = f"{os.path.getsize(here)} {os.path.getmtime(here)}"
-        if sent.get(there) == k: continue
+        if sent.get(there) == k and size.get(there) == os.path.getsize(here): continue
         r = subprocess.run([UP, here, there], capture_output=True, text=True)
         if r.returncode: sys.exit(f"{there} did not arrive: {r.stdout[-300:]}")
         sent[there] = k; json.dump(sent, open(SENT, "w")); say("sent", there, f"{os.path.getsize(here) / 1e6:.1f} MB")
