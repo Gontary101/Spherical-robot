@@ -428,7 +428,7 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
             add(slope, f"turn on {d}°, mu {mu}{say(k)}", d, .8, 20, mu=mu, **k)
         for y, k in ((0, m), (45, m), (90, m), (30, n)):
             add(slope, f"stand on 20°, heading {y}°{say(k)}", 20, 0.0, 20, yaw=rad(y), **k)
-        for d, v, mu in ((20, .8, .9), (25, .8, .9), (28, .5, .9), (30, .5, .9), (25, -.8, .9), (12, .8, .4)):
+        for d, v, mu in ((20, .8, .9), (25, .8, .9), (28, .5, .9), (30, .5, .9), (25, -.5, .9), (12, .8, .4)):
             add(grade, f"climb {d}° at {v} m/s, mu {mu}", d, v, mu=mu, **m)
     elif part == "speed":
         add(top, "top speed", **m)

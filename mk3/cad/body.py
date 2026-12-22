@@ -25,8 +25,8 @@ ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges o
 ZD = (-87.5, -86.0)                    # deck
 XB = (64.0, 66.0)                      # bulkheads
 X_END = 150.0                          # pan and deck: beyond it the arms pass on their way under the robot
-R_RIM = (270.0, 283.0, 287.0)          # rim of the side plates: inside, floor of the light line's groove, top of the 2 mm lip in front of that groove
-A_RIM = -36.0                          # it starts 36 deg below the horizontal, front and rear
+R_RIM = (272.0, 283.0, 287.0)          # rim of the side plates: inside, floor of the light line's groove, top of the 2 mm lip in front of that groove
+A_RIM, A_LINE = -36.0, -26.0           # polar: it starts below the horizontal, front and rear; there its face falls back, and the light line starts above that
 R_HEAT = 123.0                         # top of the closed middle of the side plates
 REST = (-98.1, 103.5)                  # post on which the folded front arm lies (module arm)
 Y_BOX = 33.0                           # centre box between the arms, outside of its 2 mm walls
@@ -34,7 +34,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=72.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
+    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends), countersink M4, tap M3 and M4", finish="black anodise", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
@@ -128,12 +128,22 @@ def kidney(cx, r0, r1, a, da, m=1):
 
 
 def rim():
-    """Rim of the side plate. Its outer face is where the edge of the tread lands in a hard tilted drop, on 3 mm more than it has in driving: smooth and without a hole from r 274 on, edge
-    rounded. The full 5 mm end at the floor of the light line's groove, which is open towards the belt."""
+    """Rim of the side plate. Its outer face is where the edge of the tread lands in a hard tilted drop, 3 mm further in than it runs: smooth, without a hole from r 274 on, outer edge
+    rounded. The light line lies in a groove behind the lip, open towards the belt."""
     a, b, c = R_RIM
     h = 1.5
-    ring = revolve_y([(a, YP), (b, YP), (b, YO - T_LIP), (c, YO - T_LIP)] + [(c - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)] + [(a, YO)])
-    return ring.intersect(sector(200.0, 300.0, A_RIM, 180.0 - A_RIM, YP - 1, YO + 1, 24))
+    face = [(c - h + h * math.cos(math.radians(t)), YO - h + h * math.sin(math.radians(t))) for t in range(0, 91, 15)] + [(a, YO)]
+    seg = lambda q, a0: revolve_y(q).intersect(sector(200.0, 300.0, a0, 180.0 - a0, YP - 1, YO + 1, 24))
+    return seg([(a, YP), (b, YP), (b, YO - T_LIP), (c, YO - T_LIP)] + face, A_LINE).fuse(seg([(a, YP), (c, YP)] + face, A_RIM).cut(sector(200.0, 300.0, A_LINE, 180.0 - A_LINE, YP - 1, YO + 1, 24)))
+
+
+def ramps():
+    """Cutters: over the last 10 deg the plate's face falls back by 2.6 mm. In a level landing the wheel leans in at the bottom, and 54 deg from the ground the edge of the tread is 4.2 mm nearer
+    than in driving, 45 deg from it 5.6, the ring at the edge of the shell (r 259 ... 275) 1 less."""
+    d, l = 2.6, 280.0 * math.radians(A_LINE - A_RIM)
+    s = extrude_xz([(0, YO), (0, YO + 1), (-l - 60, YO + 1), (-l - 60, YO - d), (-l, YO - d)], 236.0, 300.0)       # along the rim, y, radius
+    s = rot_y(s.rotate(Vector(0, 0, 0), Vector(1, 1, 1), -120), -A_LINE)
+    return [s, s.mirror("YZ")]
 
 
 def side_plate():
@@ -144,11 +154,11 @@ def side_plate():
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (176.0, S.BELLY_Z)] + arc(280.0, A_RIM, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(bar((m * 80, 70), (m * 176, 204.2), 10, YP, YO))
-    s = s.fuse(rim(), bar((0, 70), (0, 272), 12, YP, YO))
+        s = s.fuse(bar((m * 80, 70), (m * 178.5, 207.7), 10, YP, YO))
+    s = s.fuse(rim(), bar((0, 70), (0, 275), 12, YP, YO))
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     s = s.fuse(*[cyl(7.5, (x, YP, z), (x, YO, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])
-    w = []
+    w = ramps()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
     w += [win([(164, -84), (178, -76), (242, -63), (252, -80), (232, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-242, -63), (-253, -80), (-245, -106)], 6)]
@@ -186,7 +196,7 @@ def bulkhead():
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
 
 
-P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M5 with washer 1.6 N m)
+P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M4 with washer 1.1 N m)
 
 
 # A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
@@ -212,7 +222,7 @@ PITCH = math.degrees(2 * math.asin(22.4 / 2 / RC[0]))
 TH = [-90.0 + (k - 6) * PITCH for k in range(13)]
 T_G10 = 1.0
 Y_CELL = 68.0                          # inner end of the cells; stack: G10 floor 65-66, silicone, nickel-copper strip, holder, cells, holder, strip, cover
-LUG = ((172.0, 8.0, 7.5), (196.0, 8.0, 5.5), (220.0, 8.0, 7.5))       # end lugs: radius, distance from the end, corner radius (M5, M3, M5)
+LUG = ((172.0, 8.0, 7.5), (196.0, 8.0, 5.5), (220.0, 8.0, 7.5))       # end lugs: radius, distance from the end, corner radius (M4, M3, M4)
 Z_BMS = (-150.0, -136.0)
 
 SPEC.update({
@@ -297,7 +307,7 @@ def strips(first, y):
     return compound([q for s in f for q in s.Solids()])
 
 
-H_LUG = 8.0                            # lugs of the pack with its floor: an M5 x 16 with washer ends flush with its press nut. Under load the arm's tube comes 1.3 nearer to it
+H_LUG = 8.2                            # lugs of the pack with its floor: an M4 x 14 with its washer ends 0.2 behind the plate. The arm's tube passes there
 
 
 def packs(k):
@@ -328,7 +338,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15, tool_len=130, step="B6 packs")      # M5 x 16: the kernel counts from under the washer
+            k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", grade="8.8", washer=True, L=13.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer
@@ -943,7 +953,7 @@ SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2
 # ------------------------------------------------------------------------------------------------ light seams on the rims
 T_LIP = 2.0
 SPEC.update({
-    "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.24 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
+    "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.15 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
                      url="https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html",
                      source="vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm; thickness not given, 2 mm with the silicone assumed"),
 })
@@ -952,7 +962,7 @@ SPEC.update({
 def seams(k):
     """Glued to the floor of the rim's groove: the aluminium takes the heat, the lip keeps the tread off. It ends 2 mm below the lip's top."""
     b = R_RIM[1]
-    k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_RIM + .3, 180.0 - A_RIM - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
+    k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_LINE + .3, 180.0 - A_LINE - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
     k.link2("led_line_{s}", "plate_{s}", "adhesive tape and silicone in the groove", "LR")
 
 
@@ -1009,8 +1019,6 @@ def drawer_face():
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
     s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 24, Z_KNOB + 8))
-    xn, zn = lug(1, *LUG[2][:2])                                    # press nut of the pack in the plate beside it: groove in which it passes, ribbed inside
-    s = s.fuse(box(DX[1] + 1, xn + 7.5, y0 + 1.5, y0 + 4.7, zn - 7.5, zn + 7.5)).cut(box(DX[1] - 1, xn + 5.5, y0 - 1, y0 + 3.1, zn - 5.5, zn + 5.5))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)

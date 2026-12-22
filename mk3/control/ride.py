@@ -81,7 +81,7 @@ class Ride:
         # an edge under one tyre or both: the tread stands 600 N on an edge (up 20 mm: 590 N at 0.91 m/s, 30 mm: 680 N at 0.77)
         jump = np.abs(np.diff(h[:4], axis=1))
         jump = (jump - (np.roll(jump, 2, 1) + np.roll(jump, -2, 1)) / 2).max(0)[1:-1]           # (more than the slope around it)
-        v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump, 0.002)))
+        v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump - 0.0015, 1e-4)))
         # not onto a side slope on which it could hardly stand (out of one it may always go)
         wall = (np.abs(phi[1:-2]) > self.ACROSS * tips[1:-2]) & (np.abs(phi[1:-2]) > abs(phi[2]) + 0.03)
         # nor where a tyre already hangs over an edge beside it: it slips off sideways

@@ -33,7 +33,7 @@ def walker(x, y, heading, v, t0=0.0):
 # of the picture are not the ground of the physics
 TAKES = dict(
     unfold=dict(T=7.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, request=lambda t: "unfold" if t > 2.2 else "fold", v=lambda t: 0.0),
-    kerb=dict(T=9.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 4.8)]),
+    kerb=dict(T=9.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
     ramp=dict(T=13.0, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
     push=dict(T=7.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=2.4, off=(1.15, 2.6), v=5.0, body="ball0")),
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))

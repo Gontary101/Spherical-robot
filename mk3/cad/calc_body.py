@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -134,16 +134,16 @@ def printed_heads():
 def packs():
     m = unit_mass("battery pack L")
     F = 5 * m * G
-    p5 = crept(5, "washer")
-    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M5, half of the preload lost by creep: slip", F, 4 * MU * p5, "N")
+    p4 = crept(4, "washer")
+    row("5 g", "battery pack", f"{m:.2f} kg on 4 x M4, half of the preload lost by creep: slip", F, 4 * MU * p4, "N")
     zl = 2 * 220 * math.sin(math.radians(48.9 + 2))
-    row("5 g", "battery pack", "tension in one screw against what is left of its preload: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p5, "N")
+    row("5 g", "battery pack", "tension in one screw against what is left of its preload: weight 39 mm off the plate", F * 39 / (172 * .5) / 2 + F / 4, p4, "N")
     e, t, b = 8.0 + 2.0, B.H_LUG - B.T_G10, 15.0
     row("5 g", "lug of the pack, PA12 FR", "bending at the wall, all on two lugs", (F * 39 / 100 + F) / 2 * e / (b * t ** 2 / 6), SY["pa12fr"], need=3.0)
     row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
     # contactor on its printed tray, the heaviest part of the dial: centre of mass 21 mm off the plate, screws 35 mm apart
     F = 5 * .22 * G
-    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 6061: 2.5 kN)", F * 21 / 35, 2500.0, "N")
+    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 7075: more than the 2.5 kN of 6061)", F * 21 / 35, 2500.0, "N")
     row("5 g", "contactor tray, PA12 4.5 mm", "bending under the two M4 of the contactor", F * 21 / (40 * 4.5 ** 2 / 6), SY["pa12"], need=3.0)
     # computer: screwed to the plate at its floor, centre of mass 30 mm above it
     mc = unit_mass("computer")
@@ -313,7 +313,7 @@ def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
         u, w = (slice(0, X.shape[0] - d[0]), slice(0, X.shape[1] - d[1])), (slice(d[0], None), slice(d[1], None))
         for i, j, t in zip(idx[u].ravel(), idx[w].ravel(), np.minimum(tk[u], tk[w]).ravel()):
             if i >= 0 and j >= 0:
-                tie(i, j, 160.0 * t / 1000)
+                tie(i, j, 130.0 * t / 1000)                                 # W/mK, 7075-T6
     for i, f in zip(idx[on], free[on]):
         tie(i, room, h * a)
         if f:
@@ -418,7 +418,7 @@ def fea_cases():
     # pack: closed box of floor, housing and window (floor taken as soft as PA12), the cells stand on the floor in silicone; held under the four screw heads
     pf = solid(P["pack_floor_L"].shape.fuse(P["pack_frame_L"].shape, P["pack_window_L"].shape).clean())
     lg = [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in (B.LUG[0], B.LUG[2])]
-    lh = lambda x, y, z: (abs(y - I.PL_OUT - B.H_LUG) < .1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 5.5)
+    lh = lambda x, y, z: (abs(y - I.PL_OUT - B.H_LUG) < .1) & (np.min([np.hypot(x - a, z - b) for a, b in lg], axis=0) < 4.5)
     bed = lambda x, y, z: (abs(y - I.PL_OUT - B.T_G10) < .01) & (np.hypot(x, z) > 164) & (np.hypot(x, z) < 228) & (abs(np.degrees(np.arctan2(z, x)) + 90) < 47)
     m = 3.4
     for n, f in (("down", (0, 0, -5 * m * G)), ("away from the plate", (0, 5 * m * G, 0)), ("forward", (5 * m * G, 0, 0))):

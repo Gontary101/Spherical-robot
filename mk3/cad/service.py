@@ -47,7 +47,7 @@ PRESS = "medium-strength retaining compound (e.g. Loctite 641: 12 MPa on steel):
 JOBS = {
     "wheel off": _wheel_off,
     "wheel off with its hub, for the drive actuator": _open + [("wheel, hub, shaft and snout", r"(shaft|snout)_L\d", _hemi + "|" + _hub + r"|disc_L\d", Y_)],
-    "battery pack out": _wheel_off + [("pack", r"pack_m5_L\d+", "UNIT:battery pack L", Y_)],
+    "battery pack out": _wheel_off + [("pack", r"pack_m4_L\d+", "UNIT:battery pack L", Y_)],
     "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
                                           ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],

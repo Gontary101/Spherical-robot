@@ -325,6 +325,7 @@ class Pair:
         else:
             if second:
                 raise RuntimeError("the pair of straps buckles")
+        self.u = u
         return f
 
     def hub(self, m):

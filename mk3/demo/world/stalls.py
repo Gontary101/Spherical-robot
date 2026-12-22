@@ -332,9 +332,10 @@ def price(b, at, R, k, w=0.135):
     import props
     q = MB(k)
     h = w / 1.5
-    lean = rx(-0.10)
-    q.box((0, 0.0034, 0.0), (0.007, 0.0014, 0.055), "crate_wood", r=0.0004, grain=2)
-    m = lean @ np.array([0, 0, h / 2]) + (0, 0.0062, 0.030)
+    lean = rx(-0.05)
+    c = np.array([0, 0.0042, 0.0])                            # stick behind the board, slate in front of the stick
+    q.box(c + lean @ np.array([0, 0, 0.0125]), (0.007, 0.0014, 0.0575), "crate_wood", r=0.0004, R=lean, grain=2)
+    m = c + lean @ np.array([0, -0.0038, 0.030 + h / 2])
     q.box(m, (w / 2 + 0.004, 0.0022, h / 2 + 0.004), "frame_brown", r=0.001, R=lean)
     o = m + lean @ np.array([-w / 2, -0.0026, -h / 2])
     props.sheet(q, o, lean @ (1, 0, 0), lean @ (0, 0, 1), w, f"price_{k}", "print", n=(2, 2))
@@ -817,8 +818,7 @@ def flowers(S, coll):
 
 
 # ------------------------------------------------------------------ the building site in the passage
-FEET = (17.42, 18.58, 19.42, 20.58, 21.42, 22.58)             # x of the posts: two per board of 2 m
-FOOT = dict(half=0.14, y0=-26.02, y1=-25.205, h=0.105)        # rubber plates lie behind the boards, inside the site
+FEET, FOOT = Q.FEET, Q.FOOT
 HEAP = dict(x=20.6, y=-26.52, r=0.62, h=0.34)
 STONES = dict(x=18.7, y=-26.55)
 
@@ -892,12 +892,6 @@ def Q_z(x):
     return L.KERB + (Q.Z_YARD - L.KERB) * (x - Q.PASS["x0"]) / (Q.PASS["x1"] - Q.PASS["x0"])
 
 
-def solids_wanted():
-    """What the physics needs besides the boxes of quarter.py, for its keeper: [name, x0, x1, y0, y1, z0, z1]."""
-    B = [[f"site_foot{i}", x - FOOT["half"], x + FOOT["half"], FOOT["y0"], FOOT["y1"], Q_z(x), Q_z(x) + FOOT["h"] + 0.004] for i, x in enumerate(FEET)]
-    return B
-
-
 def build(coll):
     POSE = json.load(open(POSES))
     G, GP = Ground(["lane"]), Ground(["passage"])
@@ -929,5 +923,3 @@ if __name__ == "__main__":
     if "--fruit" in sys.argv:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         write_fruit()
-    for s in solids_wanted():
-        print([q if isinstance(q, str) else round(q, 3) for q in s])

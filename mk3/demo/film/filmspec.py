@@ -56,6 +56,20 @@ def leaves(s, key=None):
     return None if key in (None, d["key"]) else f"leaves.json belongs to leaves {d['key']}, the scene has {key}: python3 leaves.py <fall.npz of the build>"
 
 
+NEAR = 6.0                                                      # m: nearer to the camera nobody may come; faces and cloth do not hold up, and the shots are about the robot
+
+
+def nearest(F, s):
+    """Smallest distance of a person in the picture to the camera over a shot (m), and its frame."""
+    r = rec(s["rec"]); best = (99.0, 0)
+    for k in range(0, s["n"], 4) if r.get("people") else ():
+        c = camera(F, s, k); j = min(int(round(float(rec_time(F, s, k)) * r["hz"])), len(r["people"]) - 1)
+        for w in r["people"][j]:
+            v = np.array([w[0], w[1], w[2] + 1.6]) - c["pos"]; d = c["R"].T @ v
+            if d[2] < 0 and abs(d[0] / d[2]) < 18 / c["lens"] * 1.1: best = min(best, (float(np.linalg.norm(v)), k))
+    return best
+
+
 def number(x):
     """A number, or an expression with names of world/layout.py: "X_STAIR + 0.6", "X_WALL - 1", "DESK.x0". So the film follows the world."""
     if not isinstance(x, str): return x
@@ -304,6 +318,8 @@ if __name__ == "__main__":
     F = film(); bake(F)
     for s in F["shots"]:
         print(f"{s['id']:12s} {s['start']:5d} +{s['n']:4d}  {s['rec']:14s} {s['scene']:7s} {'locked' if is_static(s) else 'moving'}  {s.get('title', '')}")
+        d, k = nearest(F, s)
+        if d < NEAR and s["scene"] != "studio": print(f"             PERSON TOO NEAR: {d:.1f} m from the camera in frame {k}")
     for i, w in F["missing"].items():
         print(f"{i:12s} left out: {w}")
     print(F["total"], "frames,", round(F["total"] / F["fps"], 1), "s")

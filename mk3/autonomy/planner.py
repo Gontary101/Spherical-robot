@@ -195,13 +195,20 @@ class Terrain:
             i, j = np.nonzero(straight & close)
             if len(i):
                 c, s = np.cos(phi[i, j])[:, None], np.sin(phi[i, j])[:, None]
-                d = np.arange(0.20, Caps.landing + 0.05, CELL)      # from where the edge's own height change ends (its cells lie up to 0.15 m beside it)
-                d = np.r_[-d[::-1], d]
+                d = CELL * np.arange(-19, 20)
                 a, b = (i[:, None] + d * s / CELL + 0.5).astype(int).clip(0, h.shape[0] - 1), (j[:, None] + d * c / CELL + 0.5).astype(int).clip(0, h.shape[1] - 1)
-                z = np.where(gap, np.nan, ndi.uniform_filter(hs, 3))[a, b] - d * (px[i, j][:, None] * c + py[i, j][:, None] * s) / CELL
-                k = len(d) // 2
-                jump = np.abs(np.concatenate([z[:, 4:k] - z[:, :k - 4], z[:, k + 4:] - z[:, k:-4]], 1))         # over 0.20 m
-                flight = np.nan_to_num(jump).max(1) > Caps.second
+                z = np.where(gap, np.nan, ndi.uniform_filter(hs, 3))[a, b]
+                # the slope of the ground under it: the median along the profile (at the edge itself the edge is part of every slope)
+                q = np.sort(np.diff(z), 1)                          # (nan last)
+                q = np.nan_to_num(np.take_along_axis(q, ((~np.isnan(q)).sum(1) // 2).clip(0, q.shape[1] - 1)[:, None], 1))
+                z = z - q * np.arange(z.shape[1])
+                # first the edge itself, which the sensors smear over up to 0.30 m: where the height changes most over that length, near this cell
+                own = np.nan_to_num(np.abs(z[:, 6:] - z[:, :-6]))
+                at = 12 + own[:, 12:21].argmax(1)[:, None]          # it reaches from sample at to at + 6
+                jump = np.nan_to_num(np.abs(z[:, 4:] - z[:, :-4]))  # then what is left on either side of it, over 0.20 m
+                k = np.arange(jump.shape[1])[None, :]
+                jump[((k + 4 > at) & (k < at + 6)) | (np.abs(k + 2 - at - 3) * CELL > Caps.landing)] = 0.0
+                flight = (jump.max(1) > Caps.second) & (own[:, 12:21].max(1) > 0.8 * Caps.roll_over)
                 if self.line is not None:                           # (seen from above it, half under the robot, its shape is no longer clear)
                     p, q, u, v = self.line
                     flight &= np.abs((ex[i, j] + xy[0] - p) * u + (ey[i, j] + xy[1] - q) * v) > 0.25
