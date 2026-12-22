@@ -188,11 +188,18 @@ class Sim:
             p = np.array([w.Rs.T @ d.geom_xpos[gid(k)] for k in names])
             g = p[:, 2] - (rad or np.array([m.geom_size[gid(k)][0] for k in names])) - w.ground(p[:, 0], p[:, 1])
             # the ground under the middle is not all: a slab beside it can reach into the tyre or the foot, and starting inside it throws the robot over
-            for c in d.contact[:d.ncon]:
-                for i, k in enumerate(names):
-                    if gid(k) in c.geom:
-                        g[i] = min(g[i], c.dist)
+            for i, k in enumerate(names):
+                if getattr(w, "hmap", None) is not None and rad:                     # uneven soil: under the whole tyre (6 cm wide, round along the way)
+                    q = d.geom_xmat[gid(k)].reshape(3, 3)[:, 2] @ w.Rs
+                    a = math.atan2(q[1], q[0])                      # its axis
+                    u, v = np.meshgrid(np.linspace(-0.12, 0.12, 13), np.linspace(-0.03, 0.03, 5))
+                    g[i] = min(g[i], float((p[i, 2] - np.sqrt(rad ** 2 - u ** 2) - w.ground(p[i, 0] - u * math.sin(a) + v * math.cos(a), p[i, 1] + u * math.cos(a) + v * math.sin(a))).min()))
+                for b in boxes:
+                    g[i] = min(g[i], mujoco.mj_geomDistance(m, d, gid(k), b, 0.1, None))
             return g
+        top = lambda b: float((w.Rs.T @ d.geom_xpos[b])[2] + np.abs(w.Rs.T @ d.geom_xmat[b].reshape(3, 3))[2] @ m.geom_size[b])  # noqa: E731
+        boxes = [b for b in range(m.ngeom) if m.geom_type[b] == mujoco.mjtGeom.mjGEOM_BOX and m.geom_bodyid[b] == 0 and m.geom_contype[b] | m.geom_conaffinity[b]
+                 and np.linalg.norm(d.geom_xpos[b] - d.qpos[:3]) < m.geom_rbound[b] + 0.8 and top(b) < z - S.R * 1e-3 + 0.05]       # (what one can stand on, not a wall)
         roll = np.zeros(4)
         for _ in range(20):
             a = gap(("wheelL", "wheelR"), S.R * 1e-3)
@@ -212,7 +219,11 @@ class Sim:
             hs = z - S.R * 1e-3 + np.arange(0.08, -0.08, -0.002)
             h = next((b for b in hs if at(b) < 0.003), hs[-1])
             at(h + max(0.0, 0.001 - at(h)))
-        deep = min((c.dist for c in d.contact[:d.ncon]), default=0.0)
+        for _ in range(4):                                         # what is left of it on uneven soil, a few mm: let it down from above
+            deep = min((c.dist for c in d.contact[:d.ncon]), default=0.0)
+            if -0.010 < deep < -0.001:
+                d.qpos[:3] -= w.Rs[:, 2] * (deep - 0.0005)
+                mujoco.mj_forward(m, d)
         if deep < -0.004:
             raise ValueError(f"the robot would start {-1e3 * deep:.0f} mm inside something: not a possible start")
         self.kind = np.zeros(m.ngeom + 1, np.int8)                 # 1 static obstacle, 2 person, 3 robot, 0 ground

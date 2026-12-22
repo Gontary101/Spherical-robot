@@ -14,7 +14,7 @@ import numpy as np
 
 import loops as L
 
-SCORE, SHARE, AGAINST, LEAD = 0.70, 0.80, 0.12, 0.06               # tuned on the tuning drives only
+SCORE, SHARE, AGAINST, LEAD, RIVALS = 0.70, 0.70, 0.12, 0.10, 6    # tuned on the tuning drives only
 OLD = 25.0                                                         # m of way that must lie between
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
@@ -107,21 +107,26 @@ def look(q, old, place, reach):
         near = reach(t)
         if near is False:
             continue
-        for f in L.fit(q, t, near, best=2):
+        for f in L.fit(q, t, near, best=3):
             A = place(t) @ turn(f[3])
             A[:3, 3] = (place(t) @ [f[1], f[2], 0, 1])[:3]
             found.append((f[0], t, f, A))                          # A: where q would then stand in the map
     found.sort(key=lambda z: -z[0])
-    tried = []
-    for s, t, f, A in found[:4]:
+    other = lambda A, B, d, h: np.linalg.norm((A - B)[:2, 3]) > d or abs(wrap(heading(A) - heading(B))) > math.radians(h)  # noqa: E731
+    some, tried = [], []
+    for x in found:                                                # the best places that are not the same place
+        if len(some) < RIVALS and all(other(x[3], y[3], 1.0, 15) for y in some):
+            some.append(x)
+    for _, t, f, _ in some:                                        # all of them registered, so that the fine detail decides
         m = L.register(q, t, f[1], f[2], f[3])
         if m is not None:
-            tried.append((m[2], m[3], m[5] / max(m[4], 1), t, m, place(t) @ m[0]))
+            tried.append((m[2] * m[3], t, m, place(t) @ m[0]))
     if not tried:
         return None
-    tried.sort(key=lambda z: -z[0] * z[1])
-    s, share, against, t, m, B = tried[0]
-    lead = s - max([x[0] for x in found if np.linalg.norm((x[3] - B)[:2, 3]) > 1.5 or abs(wrap(heading(x[3]) - heading(B))) > math.radians(20)], default=0.0)
+    tried.sort(key=lambda z: -z[0])
+    w, t, m, B = tried[0]
+    lead = w - max([x[0] for x in tried if other(x[3], B, 0.7, 10)], default=0.0)
+    s, share, against = m[2], m[3], m[5] / max(m[4], 1)
     return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
 
 
@@ -146,6 +151,7 @@ def run(T, X, way, loops=1, gap=None, verbose=True):
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
         lp = look(q, old, lambda t: L.flat(G.T[t.key]), reach)
+        q.rot = {}                                                 # 36 MB when all headings were looked at
         if lp is not None:
             log.append(lp)
         if lp is None or not lp["ok"]:
@@ -169,8 +175,8 @@ def main():
     z = np.load(sys.argv[1])
     o = {k: float(v) for k, v in (a.split("=") for a in sys.argv[3:])}
     k = z["kf"]
-    T, n = z["T"][k], np.r_[0, np.cumsum(z["kf_n"])]
-    X = [z["kf_x"][a:b] for a, b in zip(n, n[1:])]
+    T, n, x = z["T"][k], np.r_[0, np.cumsum(z["kf_n"])], z["kf_x"]
+    X = [x[a:b] for a, b in zip(n, n[1:])]
     if o.get("worse"):
         T = worsen(T, o["worse"], int(o.get("seed", 0)))
     way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]

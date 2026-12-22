@@ -73,40 +73,102 @@ def square(im):
     return im[:im.shape[1]]                                 # of an upright picture only the upper square goes through the network
 
 
-def place(p, t, b, d, cal=True):
-    """Place of the thing in a box, with the noise and the errors of alignment that are assumed: camera to LiDAR 0.3 deg, tilt of the robot 0.2 deg,
-    map of the ground 1.5 cm (each one sigma, one draw per picture). Returns (error of the middle, error of the distance to the seen surface, how, said sd)."""
-    import layout as L
-    r = np.random.default_rng([int(p["id"][2:]), 77])
-    e = np.radians(r.normal(0, [.3, .2, .3])) * cal
-    zt = square(cv2.imread(f"{d}/{p['id']}_z.png", cv2.IMREAD_UNCHANGED)).astype(np.float32) / 1000
-    z = fuse.sim_depth(np.where(zt > 0, zt, 60.0), int(p["id"][2:]))
-    c, s = math.cos(p["yaw"]), math.sin(p["yaw"])
-    B = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])                    # level frame of the robot -> world
-    o = np.array([p["x"], p["y"], p["ground"]])
-    eye = o + [0, 0, C.R_WHEEL] + C.rot(p["yaw"], p["pitch"]) @ C.LIDAR
-    R, lens = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
-    q = fuse.scan_from_depth(np.where(zt > 0, zt, 60.0), R, lens, eye, C.rot(p["yaw"], p["pitch"]), int(p["id"][2:]), p["mount"])
-    q = q[np.isfinite(q[:, 0])]
-    q = q[r.random(len(q)) > .02]
-    v = q - eye
-    n = np.linalg.norm(v, axis=1, keepdims=True)
-    q = eye + v * (1 + r.normal(0, .02, n.shape) / n)
-    dz = r.normal(0, .015) * cal
-    ground = lambda x, y: L.ground(o[0] + c * np.asarray(x) - s * np.asarray(y), o[1] + s * np.asarray(x) + c * np.asarray(y)) - o[2] + dz           # noqa: E731
-    P = (q - o) @ B @ C.rot(e[0], e[1]).T
-    f = fuse.position(t["cls"], b, z, P, p["pitch"] + e[2] * .7, ground, p["mount"])
-    if not f:
-        return None
-    g = B @ np.array(f["xyz"]) + o
-    # true distance to the seen surface: the pixels of the thing itself
-    N = square(cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED))[::2, ::2]
-    vv, uu = np.nonzero((N == t["k"]) & (zt > 0))
-    if len(vv) == 0:
-        return None
-    X = (C.ray(uu * 2 + 1, vv * 2 + 1, p["mount"]) * zt[vv, uu][:, None]) @ R.T
-    near = float(np.percentile(np.hypot(X[:, 0], X[:, 1]), 10))
-    return float(np.hypot(*(g[:2] - t["centre"][:2]))), f["near"] - near, f["how"], f["sd"]
+MOVES = ("chair", "armchair", "bike", "car", "ball", "crate", "carton", "cone", "parcel", "wetsign", "board", "prop_coat", "prop_scarf", "parasol", "table", "coffeetable", "door", "leaf")
+FIXED = []
+
+
+def fixed():
+    """The map: solids of everything that always stands there (demo/world/campus.py), without what people move."""
+    if not FIXED:
+        import mujoco
+        sys.path.insert(0, os.path.join(HERE, "..", "demo"))
+        import campus
+        G = [g for g in campus.geoms() if not g["name"].startswith(MOVES)]
+        x = mujoco.MjModel.from_xml_string(f'<mujoco><worldbody>{campus.xml(G, part="all")}</worldbody></mujoco>')
+        y = mujoco.MjData(x)
+        mujoco.mj_forward(x, y)
+        FIXED.extend([mujoco, x, y])
+    return FIXED
+
+
+class Look:
+    """One picture with what depth picture and LiDAR measure at the same moment. Assumed errors of alignment, one draw per picture (one sigma): camera to LiDAR
+    0.3 deg, tilt of the robot 0.2 deg, map of the ground 1.5 cm; odometry within one drive 1 cm and 0.2 deg."""
+    def __init__(self, p, d, cal=True):
+        import layout as L
+        self.p, self.use_map = p, True
+        r = np.random.default_rng([int(p["id"][2:]), 77])
+        e = np.radians(r.normal(0, [.3, .2, .3])) * cal
+        zt = square(cv2.imread(f"{d}/{p['id']}_z.png", cv2.IMREAD_UNCHANGED)).astype(np.float32) / 1000
+        self.zt = np.where(zt > 0, zt, 60.0)
+        self.depth = fuse.sim_depth(self.zt, int(p["id"][2:]))
+        c, s = math.cos(p["yaw"]), math.sin(p["yaw"])
+        self.B = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]])           # level frame of the robot -> world
+        self.o = np.array([p["x"], p["y"], p["ground"]])
+        eye = self.o + [0, 0, C.R_WHEEL] + C.rot(p["yaw"], p["pitch"]) @ C.LIDAR
+        self.R, self.lens = C.pose(p["x"], p["y"], p["ground"], p["yaw"], p["pitch"], p["mount"])
+        q = fuse.scan_from_depth(self.zt, self.R, self.lens, eye, C.rot(p["yaw"], p["pitch"]), int(p["id"][2:]), p["mount"])
+        q = q[np.isfinite(q[:, 0])]
+        q = q[r.random(len(q)) > .02]
+        v = q - eye
+        n = np.linalg.norm(v, axis=1, keepdims=True)
+        q = eye + v * (1 + r.normal(0, .02, n.shape) / n)
+        dz = r.normal(0, .015) * cal
+        o = self.o
+        self.ground = lambda x, y: L.ground(o[0] + c * np.asarray(x) - s * np.asarray(y), o[1] + s * np.asarray(x) + c * np.asarray(y)) - o[2] + dz
+        self.scan = (q - self.o) @ self.B @ C.rot(e[0], e[1]).T
+        self.pitch = p["pitch"] + e[2] * .7
+        self.odo = r.normal(0, [.01, .01, math.radians(.2)]) * cal
+        self.off = r.normal(0, [.03, .03, math.radians(.3)]) * cal
+        self.N = square(cv2.imread(f"{d}/{p['id']}_i.png", cv2.IMREAD_UNCHANGED))[::2, ::2]
+
+    def known(self, P, tol):
+        """Is there a fixed surface of the map where these points were measured? The robot believes itself 3 cm and 0.3 deg off (one sigma)."""
+        mj, x, y = fixed()
+        c, s = math.cos(self.off[2]), math.sin(self.off[2])
+        Q = (P @ np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])) @ self.B.T + self.o + [self.off[0], self.off[1], 0]
+        out, gid = np.zeros(len(Q), bool), np.zeros(1, np.int32)
+        for i, q in enumerate(Q):
+            v = q - self.lens
+            n = np.linalg.norm(v)
+            t = mj.mj_ray(x, y, self.lens, v / n, None, 1, -1, gid)
+            out[i] = t > 0 and abs(t - n) < tol[i]
+        return out
+
+    def find(self, cls, box):
+        """Place of the thing in a box in the robot's own frame, and in the odometry frame ("at")."""
+        f = fuse.position(cls, box, self.depth, self.scan, self.pitch, self.ground, self.p["mount"], known=self.known if self.use_map else None)
+        if f:
+            c, s = math.cos(self.odo[2]), math.sin(self.odo[2])
+            g = self.B @ np.array(f["xyz"])
+            f["at"] = (self.o[0] + self.odo[0] + c * g[0] - s * g[1], self.o[1] + self.odo[1] + s * g[0] + c * g[1])
+        return f
+
+    def error(self, t, f):
+        """(error of the middle, error of the distance to the seen surface, how, said sd) of a place found for the thing t."""
+        if not f:
+            return None
+        g = self.B @ np.array(f["xyz"]) + self.o
+        vv, uu = np.nonzero((self.N == t["k"]) & (self.zt < 60))
+        if len(vv) == 0:
+            return None
+        X = (C.ray(uu * 2 + 1, vv * 2 + 1, self.p["mount"]) * self.zt[vv, uu][:, None]) @ self.R.T
+        near = float(np.percentile(np.hypot(X[:, 0], X[:, 1]), 10))
+        return float(np.hypot(*(g[:2] - t["centre"][:2]))), f["near"] - near, f["how"], f["sd"]
+
+
+LOOKS = {}
+
+
+def look(p, d):
+    if (d, p["id"]) not in LOOKS:
+        LOOKS[d, p["id"]] = Look(p, d)
+    return LOOKS[d, p["id"]]
+
+
+def place(p, t, b, d):
+    v = look(p, d)
+    return v.error(t, v.find(t["cls"], b))
 
 
 def detail(net, P, J, R, d):

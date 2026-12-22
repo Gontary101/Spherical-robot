@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, al7075=462.0, pa12=45.0, pa12fr=42.0)         # al7075: least value for plate in T651 (AMS 4045); fea.py has the typical 503
+SY = dict(al5052=193.0, al=276.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))
@@ -70,8 +70,8 @@ def frame():
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
-    row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al7075"])
-    row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al7075"])
+    row("belly, 5 g on an edge", "side plate, strip under a window", "bending, 70 wide, ends held", F5 * w / 8 / (5 * h ** 2 / 6), SY["al"])
+    row("belly, 5 g on an edge", "side plate", "bearing on 10 mm of edge", F5 / (5 * 10), SY["al"])
     row("belly, 5 g on a stone", "belly pan", "membrane + bending of a 120 mm strip, 60 wide, 5 g on one third of the weight, floor of the drawer ignored", F5 / 3 * 115 / 8 / (60 * B.TP ** 2 / 6) * .35, SY["al5052"], need=1.0)
 
 
@@ -82,7 +82,7 @@ def climbing():
     far = max(abs(y) for y in S.TIP_Y) + 27.0                      # wheel plane to the output bearing
     M = W * far + H * L                                            # both about the same axis, across the arm
     Fr = M / (I.PL_OUT - 3.0 - 27.0)
-    row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["al7075"])
+    row("LC7", "side plate at the trunnion", f"bearing pressure on the seat 28 x 5, {Fr:.0f} N", Fr / (28 * 5), SY["al"])
     J = [j for j in B_JOINTS() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0]
     row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
     T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
@@ -143,7 +143,7 @@ def packs():
     row("5 g", "cells", "silicone bed and pockets: shear on the floor", F / (39 * math.pi / 4 * 21.25 ** 2 * .5), 0.8, need=3.0)
     # contactor on its printed tray, the heaviest part of the dial: centre of mass 21 mm off the plate, screws 35 mm apart
     F = 5 * .22 * G
-    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 7075: more than the 2.5 kN of 6061)", F * 21 / 35, 2500.0, "N")
+    row("5 g", "contactor tray", "pull on one M3 in the plate: weight 21 mm off it (M3 in 5 mm 6061: 2.5 kN)", F * 21 / 35, 2500.0, "N")
     row("5 g", "contactor tray, PA12 4.5 mm", "bending under the two M4 of the contactor", F * 21 / (40 * 4.5 ** 2 / 6), SY["pa12"], need=3.0)
     # computer: screwed to the plate at its floor, centre of mass 30 mm above it
     mc = unit_mass("computer")
@@ -202,7 +202,7 @@ def drawers():
     row("5 g", "drawer face, 4 x M3 in inserts", "pull, all on the lower two (M3 insert in PA12 500 N; flange)", 5 * mr * G / 2, 500.0, "N", need=2.0)
     sig = 5 * mr * G / 2 * 6.5 * 6 / (30 * B.TS ** 2)
     row("5 g", "flange of the drawer", "bending, 30 wide per screw", sig, SY["al5052"])
-    row("5 g", "slot of the latch in the plate", "bearing of the cam, 3.5 mm deep", 5 * mr * G / (4 * 3.5), SY["al7075"])
+    row("5 g", "slot of the latch in the plate", "bearing of the cam, 3.5 mm deep", 5 * mr * G / (4 * 3.5), SY["al"])
     row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
 
 
@@ -313,7 +313,7 @@ def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
         u, w = (slice(0, X.shape[0] - d[0]), slice(0, X.shape[1] - d[1])), (slice(d[0], None), slice(d[1], None))
         for i, j, t in zip(idx[u].ravel(), idx[w].ravel(), np.minimum(tk[u], tk[w]).ravel()):
             if i >= 0 and j >= 0:
-                tie(i, j, 130.0 * t / 1000)                                 # W/mK, 7075-T6
+                tie(i, j, 160.0 * t / 1000)
     for i, f in zip(idx[on], free[on]):
         tie(i, room, h * a)
         if f:
@@ -388,8 +388,8 @@ def fea_cases():
                 ld.append((face, ("torque", (0, 45, 0), tuple(a), float(m))))
         return ld
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
-        out.append(dict(name=f"side plate {n}", shape=s1, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
-    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
+        out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
+    out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
     # far plate alone, everything on the actuator's ring as if there were no trunnion, at the worst of all arm angles: calc_plate.py finds it (LC7b: the state of LC7, less severe)
     import calc_plate as CP
     c = (-S.PIVOT_X, 0)
@@ -399,13 +399,13 @@ def fea_cases():
     for n, a, t in (("LC5", -35.0, 1.0), ("LC7", 5.0, 0.0)):
         v = next(CP.on_ring(F, at) for F, at, tag, _ in CP.states(n, [a]) if tag[1:] == (t, -46.0, -1))
         ld = [(top, tuple(v[:3]))] + [(top, ("torque", (c[0], 45, 0), tuple(d), 1000 * m)) for d, m in zip(np.eye(3), v[3:]) if abs(m) > .01]
-        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=ft, loads=ld, h=7.0, skip=sk))
+        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
     # near plate: force on the seat of the trunnion's bearing
     Fr = climbing()
     s0 = solid(pl.fuse(*m3))
     seat = lambda x, y, z: abs(np.hypot(x - S.PIVOT_X, z) - 14.05) < .3
     for n, f in (("x", (Fr, 0, 0)), ("z", (0, 0, Fr))):
-        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al7075", sf=1.5 * 503 / SY["al7075"], fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
+        out.append(dict(name=f"side plate LC7 at the trunnion, along {n}", shape=s0, mat="al", fixed=fixed, loads=[(seat, f)], h=9.0, skip=lambda x, y, z: near(x, z, 9.0) | (np.hypot(x - S.PIVOT_X, z) < 15.0)))
     # mast box: the mast up, 5 g sideways (y) and forward (x), as force and moment on the four screws of the guide block
     mb = P["mast_box"].shape
     g = [(7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0)]

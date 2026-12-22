@@ -19,6 +19,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+os.environ["FILM_AIR"] = "0"                                    # mist is no body
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, top  # noqa: E402

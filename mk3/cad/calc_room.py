@@ -7,6 +7,8 @@ Demands, whatever the pitch of the body: FREE to every part under every load of 
 There the wheel's edge lands with its rubber strip, unless the body is level (the rim ends 45 deg above the lowest point): nothing yields, and the metal behind the strip stays off the plate.
 """
 import math
+import multiprocessing
+import os
 import sys
 import tempfile
 
@@ -24,6 +26,7 @@ from tri import tri
 FRAME = 1.10                             # on the lean under the loads of use: seats of the screws, bent flanges (estimate)
 PLAY = 0.05, 0.10                        # mm: disc on its pilot, axial play of the bearings
 TILT = 0.02 / (C.yb[1] - C.yb[0])        # their radial play
+REACH = 3.0                              # mm: distances are looked for up to here
 FREE, METAL = 1.0, 0.5                   # mm; METAL: between side plate and the wheel's metal and shell while the strip carries
 O = np.array([0.0, 60.0, 0.0])           # middle of the snout's seat, inner face of the side plate
 yb, LB = C.yb, C.yb[1] - C.yb[0]
@@ -188,18 +191,32 @@ def edge(H, u):
 class Case:
     """The wheel under one load P (N) at |y|: motion of any of its points (r, |y|) at the angle th from the contact. F: direction (outward, along the axle) on the wheel."""
 
-    def __init__(self, H, y, F, off, P, lean, crown=False, flat=False, name="", o=None):
+    def __init__(self, H, y, F, off, P, pl=None, crown=False, flat=False, name="", o=None, turns=range(0, 360, 15)):
         o = o or H.load(y, tuple(1500 * f for f in F), off, crown=crown)
+        self.y = y
         self.H, self.U, self.name, self.off = H, o.get("U", H.m.U) * (P / 1500), f"{name}, {H.lab}, straps {off:.0f}", math.radians(off)
         rc = C.R if flat else math.sqrt(W.RO ** 2 - y * y)
         Fr, Fa = -P * F[0], -P * F[1]                              # on the hub: up, inward
         r2 = (Fr * (y - yb[0]) - Fa * rc) / LB
         self.a, self.sl = shaft(Fr - r2, r2)
-        self.M = Fr * (y - O[1]) - Fa * rc                          # on the plate; negative: the wheel's bottom inward
-        self.w = lean * self.M * FRAME + math.copysign(TILT, self.M)
-        self.Fr, self.Fa, self.rc = Fr, Fa, rc
+        self.Fr, self.Fa, self.rc, self.turns = Fr, Fa, rc, turns
+        self.seat = [(0.0, 0.0, 0.0)] if pl is None else self.lean(pl, y)
         if "U" not in o:
             self.bend(o["rim"] * (P / 1500))
+
+    def lean(self, pl, y):
+        """Motion of the snout's seat (slope: bottom outward, along the axle: outward, radial: towards the contact), the furthest inward and outward of all pitches of the body."""
+        L = []
+        for t in self.turns:
+            pc = math.radians(t) - math.pi / 2
+            e, q = e_(pc), np.zeros(pl.H.shape[1])
+            f = np.array([-self.Fr * e[0], -self.Fa, -self.Fr * e[1]])
+            q[:5] = five(f, np.cross(np.array([self.rc * e[0], y, self.rc * e[1]]) - O, f))
+            h = pl.H @ q * FRAME
+            w = h[5] * e[0] - h[3] * e[1]
+            L.append((w + math.copysign(TILT, w), h[1], h[[0, 2]] @ e))
+        k = lambda v: v[0] * R_EDGE + v[1]
+        return sorted({min(L, key=k), max(L, key=k)})
 
     def bend(self, rim, second=True):
         """Shape of the ten pairs of straps for these motions of the rim."""
@@ -216,17 +233,16 @@ class Case:
             m = kind == q
             d[m] = sum(g * np.stack([np.interp(X[m, 0], self.shape[b % 10][q - 1][0], self.shape[b % 10][q - 1][1][:, j]) for j in (0, 1)], 1) for b, g in ((a, 1 - t), (a + 1, t)))
 
-    def at(self, th, node, kind, X, f=1.0):
-        """Moved points. node: next node of the section; kind: 0 shell and rim, 1 the disc's straps, 2 the star's, 3 stiff, 4 edge of the tread."""
+    def moved(self, th, node, kind, X):
+        """Motion of the points for every motion of the seat. node: next node of the section; kind: 0 shell and rim, 1 the disc's straps, 2 the star's, 3 stiff, 4 edge of the tread."""
         u = section(self.U, th)
         d = u[node]
         self.straps(th, kind, X, d)
         d[kind == 3] = 0
         d[kind == 4] = edge(self.H, u)(X[kind == 4])
-        c, s = math.cos(th), self.sl + self.w
-        d[:, 0] -= c * (self.a + self.sl * (X[:, 1] - yb[0]) + self.w * (X[:, 1] - O[1])) + PLAY[0]
-        d[:, 1] += c * s * X[:, 0] - PLAY[1]
-        return X + f * d
+        c = math.cos(th)
+        for w, ax, ra in self.seat:
+            yield d + np.stack([c * (ra - self.a - self.sl * (X[:, 1] - yb[0]) - w * (X[:, 1] - O[1])) - PLAY[0], c * ((self.sl + w) * X[:, 0] + ax) - PLAY[1]], 1)
 
 
 # ------------------------------------------------------------------------------------------------ solids
@@ -251,31 +267,48 @@ def fine(v, f, side, near=None, reach=14.0):
         a, b, c = T[i, k], T[i, (k + 1) % 3], T[i, (k + 2) % 3]
         T = np.concatenate([np.stack([a, (a + b) / 2, c], 1), np.stack([(a + b) / 2, b, c], 1)])
     p = np.concatenate(out)
-    return ry(p), np.degrees(np.arctan2(p[:, 2], p[:, 0]))
+    return ry(p), np.degrees(np.arctan2(p[:, 2], p[:, 0])), p
+
+
+ARMS = "arms, anywhere between their stops"
+OWN = ("snout_", "shim", "circlip_", "drive_L", "drive_R")            # carry the wheel and move with it: they touch it on purpose (checks.py, calc_wheel.py)
+
+
+def swing(p, v, f):
+    """(r, |y|) of a part of the arms in every position between its stops."""
+    q = fine(v * (1, 1, 1) if p.body.endswith("F") else v * (-1, -1, 1), f, 1.0)[2]
+    q = q[q[:, 1] > 48] - (S.PIVOT_X, 0, S.PIVOT_Z)
+    q = np.unique(np.round(np.c_[np.hypot(q[:, 0], q[:, 2]), q[:, 1], np.degrees(np.arctan2(q[:, 2], q[:, 0])) / 5] / .2), axis=0) * .2
+    out = []
+    for t in np.arange(S.MIN_DEG - S.STOW_DEG - 1, 1.1, 1.0):
+        b = np.radians(5 * q[:, 2] + t)
+        r = np.hypot(S.PIVOT_X + q[:, 0] * np.cos(b), S.PIVOT_Z + q[:, 0] * np.sin(b))
+        out.append(np.unique(np.round(np.c_[r, q[:, 1]][r < 300] / .2), axis=0))
+    return np.unique(np.concatenate(out), axis=0) * .2
 
 
 def solids():
     from assemble import build
-    wh, st, arms = [], [], 0.0
+    wh, st, arms = [], [], []
     P = build(verbose=False)[0]
     for p in P:
         b = p.shape.BoundingBox()
         if p.body[:3] in ("arm", "tip"):
-            arms = max(arms, abs(b.ymin), abs(b.ymax))
-        if p.body == "wheelR" or max(abs(b.ymin), abs(b.ymax)) < 48:
+            arms.append(swing(p, *tri(p.shape, .1)))
+        if p.body == "wheelR" or p.name.startswith(OWN) or max(abs(b.ymin), abs(b.ymax)) < 48:
             continue
         (wh if p.body == "wheelL" else st).append((p.name, *tri(p.shape, .1)))
     W0 = cKDTree(grid(np.vstack([fine(v, f, 3.0)[0] for _, v, f in wh]), 1.0))
     S, name = [], []
     for n, v, f in st:
-        q, a = fine(v, f, .6, W0)
+        q, a, _ = fine(v, f, .6, W0)
         q, a = q[q[:, 1] > 48], a[q[:, 1] > 48]
         if len(q):
             S.append(np.unique(np.c_[np.full(len(q), len(name)), np.round(a / 3) * 3, np.round(q / .2) * .2], axis=0))
             name.append(n)
-    r = np.arange(200, 300, .4)                                     # arms and tips pass beside the wheels in every position
-    S.append(np.vstack([np.c_[np.full(len(r), len(name)), np.full(len(r), a), r, np.full(len(r), arms)] for a in range(-180, 180, 3)]))
-    name.append(f"arms, out, |y| {arms:.1f}")
+    q = np.unique(np.vstack(arms), axis=0)
+    S.append(np.c_[np.full(len(q), len(name)), np.zeros(len(q)), q])
+    name.append(ARMS)
     S = np.vstack(S)
     near, X, K, soft = cKDTree(grid(S[:, 2:], .5)), [], [], []
     for n, v, f in wh:
@@ -288,7 +321,8 @@ def solids():
         K.append(k)
         soft.append(np.full(len(q), n.startswith(RUBBER)))
     print(f"{len(P)} parts: {len(wh)} of the left wheel, {len(st)} that do not turn with it (both sides, |y| above 48); {len(S)} points near the wheel, {sum(map(len, X))} on it", flush=True)
-    return name, S, np.vstack(X), np.concatenate(K), np.concatenate(soft)
+    X = np.vstack(X)
+    return name, np.c_[S, cKDTree(X).query(S[:, 2:])[0]], np.c_[X, cKDTree(S[:, 2:]).query(X)[0]], np.concatenate(K), np.concatenate(soft)
 
 
 def nearest(name, q, moved, best, tag):
@@ -305,27 +339,52 @@ def nearest(name, q, moved, best, tag):
             best[name[k]] = (float(m[k]), *tag, q[j, 1], q[j, 2])
 
 
-def room(cases, sol, pitch=180.0, steps=(1.0,), skip=()):
-    """Smallest distance to each part that stands still: {name: (mm, case, angle from the contact, r, |y|)}; the body pitched by up to so many degrees either way.
-    steps: parts of the motion that are looked at too, so that nothing passes through something."""
-    name, S, X, K, _ = sol
-    S = S[~np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith(tuple(skip) or "-")])]
-    d, TH = abs((S[:, 1] + 270) % 360 - 180), np.arange(0, 181, 6)                       # angle from straight down
-    Q = [np.unique(S[abs(d - p) <= pitch + 3][:, [0, 2, 3]], axis=0) for p in TH] if pitch < 180 else [np.unique(S[:, [0, 2, 3]], axis=0)] * len(TH)
-    best = {}
-    for c in cases:
-        node = c.H.tree.query(X)[1]
-        for p, q in zip(TH, Q):
-            if not len(q):
-                continue
-            for f in steps:
-                nearest(name, q, c.at(math.radians(p), node, K, X, f), best, (c.name, p))
+def close(name, q, X, D, best, tag, steps=(1.0,)):
+    """nearest() for points whose distance to the wheel at rest (last column of q; dX of the wheel's own) lets them come within REACH at all. D: motion of the points X = (r, |y|, dX)."""
+    l = np.hypot(*D.T)
+    m = X[:, 2] < l + REACH
+    if m.any():
+        q = q[q[:, 3] < l[m].max() + REACH]
+        for f in steps if len(q) else ():
+            nearest(name, q[:, :3], X[m, :2] + f * D[m], best, tag)
+
+
+def spread(f, jobs):
+    """f(job) -> {name: (mm, ...)} on all cores; the smallest of each name."""
+    global _job
+    _job, best = f, {}
+    with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", 0)) or os.cpu_count()) as p:
+        for b in p.imap_unordered(_call, jobs):
+            for n, v in b.items():
+                best[n] = min(best.get(n, v), v, key=lambda v: v[0])
     return best
+
+
+def _call(j):
+    return _job(j)
+
+
+def room(cases, sol, pitch=180.0, steps=(1.0,), skip=(), above=0.0):
+    """Smallest distance to each part that stands still: {name: (mm, case, angle from the contact, r, |y|)}, exact below REACH; the body pitched by up to so many degrees either way.
+    steps: parts of the motion that are looked at too, so that nothing passes through something. above: only what stands further out than this |y|."""
+    name, S, X, K, _ = sol
+    S = S[~np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith(tuple(skip) or "-")]) & (S[:, 3] > above)]
+    d, TH = abs((S[:, 1] + 270) % 360 - 180), np.arange(0, 181, 6)                       # angle from straight down
+    every = np.unique(S[:, [0, 2, 3, 4]], axis=0)
+    Q = [np.unique(S[abs(d - p) <= pitch + 3][:, [0, 2, 3, 4]], axis=0) if pitch < 180 else every for p in TH]
+
+    def one(c):
+        best, node = {}, c.H.tree.query(X[:, :2])[1]
+        for p, q in zip(TH, Q):
+            for D in c.moved(math.radians(p), node, K, X[:, :2]) if len(q) else ():
+                close(name, q, X, D, best, (c.name, p), steps)
+        return best
+    return spread(one, cases)
 
 
 def report(what, best, need=FREE, count=True):
     s = sorted(best.items(), key=lambda b: b[1][0])
-    print(f"\n{what}: at least {need} mm")
+    print(f"\n{what}: at least {need} mm" + ("" if s else f"; everything further than {REACH} mm"))
     for n, b in s[:12]:
         print(f"  {n:28s}{b[0]:6.2f} mm at r {b[3]:.1f}, |y| {b[4]:.1f}, {b[2]} deg from the contact; {b[1]}{'' if b[0] >= need else '   < ' + str(need)}", flush=True)
     return sum(b[0] < need for _, b in s) * count
@@ -379,7 +438,7 @@ def stop(H, pl, y, M, h, turn, o):
     F, pc, n, nl = C.normal(y), turn - math.pi / 2, len(pl.st), pl.H.shape[1]
     up, a = -e_(pc), np.array([s[2] for s in pl.st])
     ang = a - pc
-    one = Case(H, y, F, 0.0, 1.0, 0.0, o=o)                          # per N; no play here
+    one = Case(H, y, F, 0.0, 1.0, o=o)                          # per N; no play here
     q1 = np.zeros(nl)
     ground = np.array([one.Fr * up[0], -one.Fa, one.Fr * up[1]])
     # moment about O: of the force at the contact point, but for its part along the axle's direction (the bearings turn)
@@ -418,7 +477,7 @@ def stop(H, pl, y, M, h, turn, o):
     assert (np.diff(d) > 0).all(), d
     P = C.impact(y, o["give"] / 1500, h, M, curve=(d, PP))[0]
     N, q, w = touch(P)
-    c = Case(H, y, F, 0.0, P, 0.0, o=o)
+    c = Case(H, y, F, 0.0, P, o=o)
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
@@ -434,7 +493,7 @@ class Landed:
         self.r = r
         self.name = f"drop {r['h']} m {r['M']:.0f} kg on |y| {r['y']:.0f}, body pitched {r['turn']:.0f} deg, {r['H'].lab}"
 
-    def at(self, a, node, kind, X):
+    def moved(self, a, node, kind, X):
         r, e, c, th = self.r, e_(a), self.r["c"], a - self.r["pc"]
         u = section(c.U, th) + sum(n * section(r["H"].stop, a - p) for n, p in zip(r["N"], r["ph"]) if n > 0)
         d = u[node]
@@ -445,7 +504,7 @@ class Landed:
         g = h[:3] + np.cross(h[3:], np.stack([X[:, 0] * e[0], X[:, 1], X[:, 0] * e[1]], 1) - O)
         d[:, 0] += ax @ e + (X[:, 1] - yb[0]) * (sl @ e) + g[:, [0, 2]] @ e - PLAY[0]
         d[:, 1] += -X[:, 0] * (sl @ e) + g[:, 1] - PLAY[1] - TILT * X[:, 0]
-        return X + d
+        return d
 
 
 def strip(pl, r):
@@ -524,57 +583,86 @@ def landings(pl, HH):
 def landed_room(res, pl, sol):
     """All parts but the side plate against the whole wheel; the side plate, bent, against metal and shell of the wheel."""
     name, S, X, K, soft = sol
-    S = S[S[:, 0] != len(name) - 1]
+    S = S[S[:, 0] != name.index(ARMS)]
     own = np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith("plate_")])
-    A = (np.round(S[:, 1] / 6) * 6 + 180) % 360 - 180
-    parts, plate, hard = {}, {}, ~soft
-    Q = {(a, k): np.unique(S[(A == a) & (own if k else ~own)][:, [0, 2, 3]], axis=0) for a in range(-180, 180, 6) for k in (0, 1)}
-    for r in res:
-        l, node = Landed(r), r["H"].tree.query(X)[1]
-        ph = np.degrees(r["ph"])
-        for a in range(-180, 180, 6):
-            moved = l.at(math.radians(a), node, K, X)
-            if len(Q[a, 0]):
-                nearest(name, Q[a, 0], moved, parts, (l.name, a))
-            if len(Q[a, 1]):                                       # the rim bends inward under the force
-                q = Q[a, 1].copy()
-                j = (abs((ph - a + 180) % 360 - 180) + 1e-3 * pl.tread).argmin()
-                if abs((ph[j] - a + 180) % 360 - 180) < 8:
-                    q[:, 2] -= max(r["bend"][j], 0) * np.clip((q[:, 1] - 150) / 110, 0, 1)
-                nearest(name, q, moved[hard], plate, (l.name, a))
-    return parts, plate
+    A, turns = (np.round(S[:, 1] / 6) * 6 + 180) % 360 - 180, range(-180, 180, 6)
+    Q = {(a, k): np.unique(S[(A == a) & (own if k else ~own)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1)}
+
+    def one(r):
+        l, node, best, ph = Landed(r), r["H"].tree.query(X[:, :2])[1], {}, np.degrees(r["ph"])
+        for a in turns:
+            D = l.moved(math.radians(a), node, K, X[:, :2])
+            close(name, Q[a, 0], X, D, best, (l.name, a))
+            q, j = Q[a, 1].copy(), (abs((ph - a + 180) % 360 - 180) + 1e-3 * pl.tread).argmin()
+            if len(q) and abs((ph[j] - a + 180) % 360 - 180) < 8:   # the rim bends inward under the force
+                b = max(r["bend"][j], 0) * np.clip((q[:, 1] - 150) / 110, 0, 1)
+                q[:, 2] -= b
+                q[:, 3] -= b
+            close([n + " " for n in name], q, X[~soft], D[~soft], best, (l.name, a))
+        return best
+    best = spread(one, res)
+    return {n: v for n, v in best.items() if n[-1] != " "}, {n: v for n, v in best.items() if n[-1] == " "}
+
+
+def seam(pl, cases):
+    """Loads of use: what is left between the strip or the tread's edge and the rim of the side plate, which moves too, at any pitch of the body."""
+    best = {}
+    for c in cases:
+        for t in c.turns:
+            pc = math.radians(t) - math.pi / 2
+            up, a = -e_(pc), np.array([s[2] for s in pl.st])
+            f, q = np.array([c.Fr * up[0], -c.Fa, c.Fr * up[1]]), np.zeros(pl.H.shape[1])
+            q[:5] = five(f, np.cross(np.array([c.rc * math.cos(pc), c.y, c.rc * math.sin(pc)]) - O, f)) * FRAME
+            w = (c.Fr * (c.y - yb[0]) - c.rc * c.Fa) * up
+            L = lean(pl, c.Fr * up, w, q)
+            u = np.array([edge(c.H, section(c.U, v - pc))(np.array([[r, W.Y_E]]))[0, 1] for v, r in zip(a, pl.rr)])
+            g = W.Y_E - 1 - np.array(pl.face) + u + [shift(L, v, R_EDGE, W.Y_E - 1)[1] for v in a] + pl.Q @ q - PLAY[1] - TILT * R_EDGE
+            for n, m in (("rubber strip and rim", ~pl.tread), ("edge of the tread and rim", pl.tread)):
+                j = np.where(m, g, 99).argmin()
+                if g[j] < best.get(n, (99,))[0]:
+                    best[n] = (float(g[j]), c.name, round(math.degrees(a[j] - pc)) % 360, pl.st[j][0], pl.face[j])
+    return best
 
 
 def main(pl=None, sol=None):
     pl = pl or Frame().flex(STN)
-    k = max(pl.H[3, 3], pl.H[5, 4])
-    print(f"frame: {len(pl.X)} nodes; lean at the snout {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
+    print(f"frame: {len(pl.X)} nodes; the snout's seat leans {1e9 * pl.H[3, 3]:.2f} / {1e9 * pl.H[5, 4]:.2f} mrad per 1000 N m about x / z; {len(pl.st)} places of the rim", flush=True)
     HH = wheels()
     bad, res = landings(pl, HH)
     bad += push(pl)
-    sol, use, fall = sol or solids(), [], []
+    sol, use, fall, level = sol or solids(), [], [], []
     for H in HH:
         for off in (0.0, 18.0):
-            use += [Case(H, y, C.normal(y), off, C.F_FALL, k, name=f"1500 N on |y| {y:.0f}") for y in (107.5, 130.0, 155.0, 190.0, 217.0, 250.0)]
+            use += [Case(H, y, C.normal(y), off, C.F_FALL, pl, name=f"1500 N on |y| {y:.0f}") for y in (107.5, 130.0, 155.0, 190.0, 217.0, 250.0)]
             for n, a, u in (("LC1", 0, C.F1[2]), ("LC3 inward", -abs(C.F3[1]), C.F3[2]), ("LC3 outward", abs(C.F3[1]), C.F3[2]), ("stairs' edge 820 N, 80 N inward", -80.0, 820.0), ("stairs' edge 820 N, 80 N outward", 80.0, 820.0)):
                 p = math.hypot(a, u)
-                use += [Case(H, y, (-u / p, a / p), off, p, k, crown=y < W.Y_STEP, flat=True, name=f"{n} at |y| {y:.0f}") for y in (90.0, C.RIB)]
+                use += [Case(H, y, (-u / p, a / p), off, p, pl, crown=y < W.Y_STEP, flat=True, name=f"{n} at |y| {y:.0f}") for y in (90.0, C.RIB)]
             for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL)):
                 for y in (107.5, 130.0, 142.0, 155.0, 190.0, 217.0, C.RIB):
                     F = (-1.0, 0.0) if y == C.RIB else C.normal(y)
-                    P = C.impact(y, H.load(y, tuple(1500 * f for f in F), off)["give"] / 1500, h, M, flat=y == C.RIB)[0]
-                    fall.append(Case(H, y, F, off, P, k, flat=y == C.RIB, name=f"drop {h} m {M:.0f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}"))
+                    o = H.load(y, tuple(1500 * f for f in F), off)
+                    o = dict(o, U=H.m.U.copy())
+                    P = C.impact(y, o["give"] / 1500, h, M, flat=y == C.RIB)[0]
+                    for l, t in ((fall, range(0, 360, 15)), (level, (0,))):
+                        c = Case(H, y, F, off, P, pl, flat=y == C.RIB, name=f"drop {h} m {M:.0f} kg {'upright' if y == C.RIB else f'on |y| {y:.0f}'}", o=o, turns=t)
+                        c.bend(o["rim"] * (P / 1500)) if l is fall else setattr(c, "shape", fall[-1].shape)
+                        l.append(c)
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
-    bad += report("use, body at any pitch", room(use, sol))
-    bad += report("drop, body level, no help from the rim", room(fall, sol, 0.0, (.34, .67, 1.0), ("arms", "plate_")))
-    bad += report("drop, inside the bowl at any pitch, no help from the rim", {k: v for k, v in room(fall, sol, 180.0, (.34, .67, 1.0), ("arms", "plate_")).items() if v[4] > 66})
+    rim_ = [i for i, n in enumerate(sol[0]) if n.startswith("plate_")]
+    S_ = sol[1]
+    off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
+    way = (.34, .67, 1.0)
+    bad += report("use, body at any pitch: the side plate's rim", seam(pl, use))
+    bad += report("use, body at any pitch: all other parts, arms anywhere", room(use, off_rim))
+    bad += report("drop, body level, arms stowed", room(level, off_rim, 0.0, way, (ARMS,)))
+    bad += report("drop, inside the bowl at any pitch, no help from the rim", room(fall, off_rim, 180.0, way, (ARMS,), above=66.0))
     parts, plate = landed_room(res, pl, sol)
     bad += report("drop, body at any pitch, wheel resting on the rim: all other parts", parts)
     bad += report("the same: side plate against metal and shell of the wheel", plate, METAL)
-    i = len(sol[0]) - 1
-    q = sol[1][sol[1][:, 0] == i].copy()
+    i = sol[0].index(ARMS)
+    q = S_[S_[:, 0] == i].copy()
     q[:, 0] = 0
-    report("for information: drop with the arms out beside the wheel", room(fall, ([sol[0][i]], q, *sol[2:])), count=False)
+    report("for information: drop with the arms out beside the wheel", room(fall, ([ARMS], q, *sol[2:])), count=False)
     print(f"{bad} below their minimum")
     return bad
 

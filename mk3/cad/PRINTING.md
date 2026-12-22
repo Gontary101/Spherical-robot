@@ -21,7 +21,7 @@ about 0.13 m, the height of a kerb.**
 ## Shell from a print service
 
 - Order: 20 x `wheel_shell_mjf.stl`, **HP 3D High Reusability PA 11, multi jet fusion**, bead-blasted, dyed black. Not PA12: it breaks at 9 % strain across
-  the layers, and a drop from 0.22 m needs up to FILLET % at one fillet.
+  the layers, and a drop from 0.22 m needs up to 14 % at one fillet.
 - Size 152 x 201 x 190 mm; the machine (HP Jet Fusion 5200) takes 380 x 284 x 380 mm. Thinnest wall 1.0 mm. The glue joints have 0.3 mm of play for the
   service's tolerance (0.2 mm + 0.2 % on Protolabs' data sheet). Ask for one orientation for all pieces, so that they shrink alike.
 - Write this on the order: "Powder: the thick root has a channel with ribs every 3 degrees, each with a window of 5 x 6 mm, all in line. It is open at both
@@ -88,7 +88,7 @@ the other side. The heads of the ring's screws sit in the strip's holes, below i
 - Driving on the shoulder, counted for 5 % of the way (an assumption): factor 1.28 after 20,000 km, 1.15 is asked (four times the life).
 - Wheel upright on flat ground: at most 2180 N per wheel once, 1440 N for 20,000 times.
 - Drop on any point without yield in the load path: 0.22 m at 35 kg, 0.20 m with 4 kg of cargo, arms stowed. The inner bearings' static rating sets it, then the
-  straps of the disc. The shell itself yields a little at some fillets (up to FILLET % strain, it breaks at 25 %).
+  straps of the disc. The shell itself yields a little at some fillets (up to 14 % strain, it breaks at 25 %).
 
 **Criteria that were changed on the way, so that nobody has to find out alone:**
 
@@ -131,6 +131,17 @@ Do it again for each new roll and after each change of settings.
 
 ## Service
 
-After a fall from 0.2 m: no yield in the load path, local plastic strain in a shell segment possible, segment replaceable. After a higher one: turn each wheel by hand;
-if it no longer runs smoothly, the inner bearings are dented and have to be changed. Look for white
-lines or cracks at the inner fillets beside the disc's flange. To replace a segment, saw it out along its seams, clean the laps, bond a new one in.
+After a landing within the limit (0.22 m, 0.20 m with cargo): look at the shell where it landed, at the inner fillets beside the disc's flange. White lines or a crack: change the segment.
+
+After a fall from higher up, or if nobody knows the height, before the robot drives again:
+
+1. Drives without power: turn each wheel by hand once round, slowly. It must run evenly. If it catches or grinds, change the inner bearings; they are the first to give.
+2. Look through the shell's windows along each pair of straps of disc and star. A strap that is bent, or a white line at its root: change disc or star.
+3. Measure the seam between wheel and side plate in eight places, then turn the wheel by half and measure again: 3 mm between rubber strip and plate. More than 0.5 mm of difference: hub, snout
+   or side plate is bent.
+4. All ten rubber strips sit tight, each with its three studs, and are not cut.
+5. Shell: no crack along the seams and at the inner fillets. Pads: every stud in its place.
+6. Take the cap off: the hub's and the snout's screws still hold their torque.
+7. If the arms were out: move both once through their whole range by hand.
+
+To replace a segment, saw it out along its seams, clean the laps, bond a new one in.

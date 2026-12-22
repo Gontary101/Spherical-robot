@@ -73,7 +73,33 @@ pbr("plank", "ph/old_planks_02_2k", 2.0, val=0.95, sat=0.7, macro=0.12, tintk=0.
 pbr("slab_old", "ph/brushed_concrete_2k", 2.0, val=0.80, sat=0.6, macro=0.12, dirt=0.5, nstr=1.0, tone=(1.0, 0.97, 0.90), rain=dict(porous=0.9))
 pbr("yard_slab", "acg/Concrete036_2K", 2.4, val=0.78, sat=0.6, macro=0.16, tintk=0.10, dirt=0.65, nstr=1.0, tone=(1.0, 0.98, 0.93), rain=dict(porous=0.9))
 pbr("yard_asphalt", "acg/Asphalt031_2K", 1.9, val=0.80, sat=0.5, macro=0.14, dirt=0.4, nstr=1.0, rain=dict(porous=0.55))
-plain("road_paint", (0.60, 0.59, 0.55), 0.62, 0.0, noise=0.22, scale=9, bump=0.0004, bscale=300, wear=(0.10, 0.10, 0.098), rain=dict(porous=0.15))
+
+
+def _paint(m):
+    """White of the crossing, some years old: gone to the grain of the asphalt where the tyres run and along ragged edges, there the road itself shows through."""
+    n = Nodes(m)
+    p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
+    x, y = p.outputs[0], p.outputs[1]
+    fine, mid, slow = n.noise(210, detail=4), n.noise(9, detail=6, rough=0.7), n.noise(1.3, detail=4)
+    c = (L.X_OPP + L.GUT_X) / 2
+    side = n.math("ABSOLUTE", n.math("SUBTRACT", n.math("ABSOLUTE", n.math("SUBTRACT", x, c)), 1.70))                # 0 in the middle of a lane
+    track = n.ramp(n.math("ADD", n.math("ABSOLUTE", n.math("SUBTRACT", side, 0.75)), n.ramp(slow, 0.3, 0.7, -0.08, 0.08)), 0.34, 0.06)
+    u = n.math("SUBTRACT", x, L.X_OPP + 0.30 + 0.25)
+    u = n.math("ABSOLUTE", n.math("SUBTRACT", u, n.math("ROUND", u)))                                               # from the middle of its stripe
+    e = n.math("MINIMUM", n.math("SUBTRACT", 0.25, u), n.math("SUBTRACT", Q.ZEBRA["w"] / 2, n.math("ABSOLUTE", n.math("SUBTRACT", y, Q.ZEBRA["y"]))))
+    w = n.math("ADD", n.math("MULTIPLY", n.ramp(fine, 0.3, 0.7), 0.55), n.math("MULTIPLY", n.ramp(mid, 0.3, 0.7), 0.85))
+    w = n.math("ADD", n.math("ADD", w, n.math("MULTIPLY_ADD", track, 0.34, -0.30)), n.math("ADD", n.ramp(e, 0.0, 0.009, 0.55, 0.0), n.ramp(slow, 0.35, 0.65, -0.08, 0.10)))
+    left = n.ramp(w, 0.62, 0.92, 1.0, 0.0)
+    along = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", x, 24.0), 1: n.math("MULTIPLY", y, 0.7)}).outputs[0]
+    dark = n.math("MULTIPLY", n.ramp(n.noise(1.0, along, 4, 0.6), 0.42, 0.66), n.math("MULTIPLY_ADD", track, 0.34, 0.07))       # rubber of the tyres, lengthwise
+    k = n.math("MULTIPLY", n.ramp(mid, 0.2, 0.8, 1.04, 0.80), n.math("SUBTRACT", 1.0, dark))
+    col = n.mix(n.mul((0.57, 0.56, 0.515, 1.0), k), (0.30, 0.275, 0.23, 1.0), n.ramp(slow, 0.45, 0.75, 0.0, 0.30))
+    col, r, nn, sp = n.rain(col, n.ramp(fine, 0.3, 0.7, 0.50, 0.74), n.bump(n.math("ADD", fine, n.math("MULTIPLY", left, 0.8)), 0.0007, 0.7), porous=0.25, spec=0.4)
+    s = n.bsdf(col, r, 0.0, nn, link=False, Specular_IOR_Level=sp)
+    n.surface(n.new("ShaderNodeMixShader", {0: left, 1: n.new("ShaderNodeBsdfTransparent").outputs[0], 2: s}))
+
+
+MATS["road_paint"] = _paint
 plain("rubber_cover", (0.030, 0.030, 0.029), 0.62, 0.0, noise=0.25, scale=30, bump=0.0006, bscale=260, wear=(0.10, 0.095, 0.085), rain=dict(porous=0.2))
 plain("cover_yellow", (0.62, 0.40, 0.035), 0.5, 0.0, noise=0.18, scale=26, wear=(0.20, 0.15, 0.06), rain=dict(porous=0.0))
 
@@ -181,6 +207,9 @@ def lanes(coll):
     b.obj("cable_bridge", coll)
 
 
+RETURN = 0.10                                                # m, width of the stones that close the pavement beside the lowered kerbs
+
+
 def crossing(coll):
     """Stripes on the carriageway, both kerbs lowered to 30 mm, slabs with a grid of studs for people who cannot see."""
     b = MB(621)
@@ -206,6 +235,10 @@ def crossing(coll):
                 b.box(c - Rm @ np.array([0, 0, 0.03]), h, "slab_old", r=0.003, R=Rm, tint=float(b.r.uniform(-1, 1)))
     s = S["zebra_gutter"]
     b.abox(L.GUT_X, L.X_KERB, ya, yb, -0.1, 0.0, "slab_old", r=0.003)
+    g = 0.002                                                # where the pavement stays up a stone lies along the slope, as deep as the pavement is there
+    for x0, x1 in ((L.X_KERB, L.X_KERB + 0.8), (L.X_OPP - 0.8, L.X_OPP)):
+        for y0, y1 in ((ya - g - RETURN, ya - g), (yb + g, yb + g + RETURN)):
+            b.abox(x0, x1, y0, y1, -0.05, L.Z1, "kerbstone", r=0.005, tint=float(b.r.uniform(-1, 1)))
     b.obj("zebra_kerbs", coll)
 
 
@@ -258,8 +291,9 @@ def fence(coll):
 def openings():
     """Where ground of the quarter takes the place of ground of the square: (x0, x1, y0, y1, names)."""
     ya, yb, g = Q.ZEBRA["y"] - Q.ZEBRA["w"] / 2, Q.ZEBRA["y"] + Q.ZEBRA["w"] / 2, 0.002
+    k = g + RETURN + 0.003                                   # room for the stones along the slope
     paved = ("pavement_slabs", "pavement_bed", "pavement_far")
-    return [(L.X_KERB - 0.01, L.X_KERB + 0.8 + g, ya - g, yb + g, ("kerb", "kerb_joints", "setts", *paved)), (L.X_OPP - 0.8 - g, L.X_OPP + 0.01, ya - g, yb + g, ("kerb_opposite", *paved)),
+    return [(L.X_KERB - 0.01, L.X_KERB + 0.8 + g, ya - k, yb + k, ("kerb", "kerb_joints", "setts", *paved)), (L.X_OPP - 0.8 - g, L.X_OPP + 0.01, ya - k, yb + k, ("kerb_opposite", *paved)),
             (L.GUT_X - 0.0005, L.X_KERB, ya - g, yb + g, ("gutter",)),
             *((q["x0"] - g, q["x1"], q["y0"] - g, q["y1"] + g, paved) for q in (Q.LANE, Q.PASS))]
 

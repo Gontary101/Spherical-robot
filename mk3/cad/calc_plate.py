@@ -198,7 +198,7 @@ def stress(pl):
         return name, k, best, top
     bad = most = 0
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
-        sf, need = C.SY["al7075"] / best[0], CASES[name][2]
+        sf, need = C.SY["al"] / best[0], CASES[name][2]
         bad, most = bad + (sf < need), max(most, top)
         print(f"{name:5s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
@@ -232,7 +232,7 @@ def pass_mark(pl, M=M_TEST):
     sub = np.flatnonzero(pl.ok)
     sub = sub[np.argsort((np.abs(pl.S[:, sub]).max(2) * lim).max(0))[-600:]]      # the worst places are among these
     L = [(CASES[n][2], F, at) for n in CASES for F, at, _, _ in states(n, np.arange(-90, 155.1, 15.0))]
-    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al7075"]
+    use = lambda k, play: max(pl.mises(two_supports(pl, F, at, k, play)[0], sub).max() * need for need, F, at in L) / C.SY["al"]
 
     def edge(f, a, b):                                              # f(a) < 1 holds; b: far beyond any bearing
         if f(b) < 1:

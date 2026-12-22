@@ -60,7 +60,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path, as often as you like: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo.** The static rating of the
+- **Drop on any point of the wheel, no yield in the load path, 1,000 times: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo.** The static rating of the
   inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it:
 
   | snout, bearings and frame at the point of contact | 35 kg | 39 kg |
@@ -69,6 +69,14 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   | 15,000 N/mm | 0.242 m | 0.219 m |
   | 6,000 N/mm | 0.275 m | 0.238 m |
   | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
+
+  What 1,000 landings rest on:
+  - Straps, rim and snout: at most 445 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
+  - Bearings: every landing stays within the static rating (4200 MPa in the hardest contact, a dent of a ten-thousandth of the ball's diameter). That is below the pressure from which a
+    dent grows each time (about 4900 MPa, estimate), but every landing meets another place, so the raceway slowly gets rougher. How fast is **not calculated**. With the reserve that is
+    usual for shocks (1.5) the height would be 0.09 m, 0.08 m with cargo: up to there no trace is expected. After higher landings turn the wheels by hand now and then.
+  - Printed shell: up to 14 % local strain at one fillet, of 25 % at break. How often **the same spot** bears that is **not calculated**; look at the spot after each hard landing.
+  - What to look at after a fall from higher up: PRINTING.md, Service.
 
   Until then 0.29 m stood here. That was wrong: the frame's give had been guessed, not calculated. The arms must be stowed: beside a wheel that is bent so far their tips have no room.
 - **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by more than about 5 deg: at the ground

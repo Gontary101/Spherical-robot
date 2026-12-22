@@ -27,6 +27,7 @@ DAILY = 415.0                                                       # N, peak on
 yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
 DAY_V = 5.8                                                         # m/s, top speed
+LAND = 452.0                                                        # MPa, 0 to max: 7075-T6 sheet lasts 10,000 times on average (NACA TN 3631, table IV); taken for 1,000 landings
 DROP, DROP_FULL = 0.22, 0.20                                        # m on any point without yield in the load path, no cargo and 4 kg: the inner bearings' static rating sets it
 K_HUB = 35e3                                                        # N/mm at the point of contact: snout and bearings alone (16,600 ... 35,000 for |y| 107 ... 250, the stiffest), the frame
                                                                     # rigid: the hardest landing. First yield, 35 / 39 kg: 0.242 / 0.219 m with 15,000, 0.297 / 0.255 m with 4,000
@@ -270,6 +271,7 @@ def hemisphere():
             it["snout screws' thread, 6 mm in the RS04 (6061 assumed)"] = max(t, preload(4, "8.8")), .75 * math.pi * 4 * 6 * 186.0, "N"
             for n, (val, allow, unit) in it.items():
                 note(n, val, allow, d, unit, 1.0, "drop")
+            note("1,000 landings: straps, rim, snout", max(*(v_ for v_, _ in top), *(it[n][0] for n in it if n.startswith(("rim", "snout, seat")))), LAND, d, need=1.0, part="drop")
             # height at which each of them begins to yield, without and with cargo; force and stress go together except in the straps
             curve = {M_: np.array([impact(y, o["give"] / F_FALL, h, M_, flat)[0] for h in HEIGHTS]) for M_ in (I.M_ROBOT, M_FULL)}
             lim = {n: P * allow / val for n, (val, allow, _) in it.items()}

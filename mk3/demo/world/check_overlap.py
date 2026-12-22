@@ -155,6 +155,18 @@ def zones(M):
             g = S[n]
             Z.append(dict(name=n, top=1.1, G=[dict(k, solid=True) for k in S.values()], over=H, box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
                           ground=("lane", "passage", "cable_bridge", "yard"), floor=lambda x, y, g=g: g["pos"][2] + g["size"][2] / np.cos(g["pitch"]) - np.tan(g["pitch"]) * (np.asarray(x) - g["pos"][0])))
+    if "zebra_kerbs" in M:                                    # the crossing: against the solids of the simulation in which the robot walks the quarter
+        sys.path.append(os.path.join(HERE, "..", "..", "autonomy"))
+        import quarterworld as QW
+        a, b = Q.ZEBRA["y"] - Q.ZEBRA["w"] / 2, Q.ZEBRA["y"] + Q.ZEBRA["w"] / 2
+        with open(os.path.join(HERE, "quarter.json")) as f:
+            G = [g for g in QW.geometry(json.load(f), True)[0] if abs(g["pos"][1] - Q.ZEBRA["y"]) - g["size"][1 if g["type"] == "box" else 0] < 4.0]
+
+        def floor(x, y):
+            t = np.maximum(np.asarray(x) - L.X_KERB, L.X_OPP - np.asarray(x))
+            return np.where(t < 0, 0.0, np.where((y > a) & (y < b), np.minimum(L.Z1, Q.ZEBRA["drop"] + (L.Z1 - Q.ZEBRA["drop"]) * t / 0.8), L.Z1))
+        Z.append(dict(name="crossing", top=1.1, G=G, box=(L.X_OPP - 1.6, L.X_KERB + 1.6, a - 0.6, b + 0.6), skip=("park", "earth", "house"), hide=("park", "earth"), floor=floor,
+                      ground=("zebra", "street", "kerb", "gutter", "pavement", "pave", "sett", "opposite", "far")))
     return Z
 
 
@@ -201,7 +213,7 @@ def physics(M, soft, zone, part):
         a = np.linalg.norm(nn, axis=1) / 2
         z0 = floor(c[:, 0], c[:, 1])
         k = (c[:, 1] > y0) & (c[:, 1] < y1) & (c[:, 0] > x0) & (c[:, 0] < x1) & (t[..., 2].min(1) < z0 + zone["top"]) & (c[:, 2] > z0 - 0.03) & (a > 0)
-        if n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "lane", "passage"):
+        if n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "lane", "passage", "zebra_kerbs", "zebra_stripes", "kerb_opposite"):
             k &= nn[:, 2] / np.maximum(2 * a, 1e-12) > (0.5 if n not in ("stairs", "kerb") else -1)       # what a wheel can touch; the inside of the joints does not count
         if k.sum() == 0:
             continue
@@ -347,7 +359,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
         rows = sum(rows, [])
         print(f"3 physics   {zone['name']}: visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
         for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
-            ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage")
+            ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage", "zebra_kerbs", "zebra_stripes", "kerb_opposite", "pavement_far")
             flag = p99 > (2.0 if ground else 5.0)
             out += flag
             if flag or full or ground:

@@ -177,7 +177,7 @@ class Actors:
         self.rigid = [*self.r["B"], *self.r["D"]]                # finish.py finds the pose of a pixel's body by this number
         self.k = np.arange(-SUB, (s["n"] + 1) * SUB + 1) / SUB   # film frame of each key; Blender frame = film frame
         self.t = FS.rec_time(F, s, self.k)
-        self.rubber = self.breeze = None; self.robot(); self.clutter()
+        self.rubber = self.breeze = self.air = None; self.robot(); self.clutter()
         self.people = [] if studio else self.crowd()
 
     def goto(self, S, k):
@@ -186,7 +186,9 @@ class Actors:
         if self.rubber: self.rubber.press()
         t.append(time.time())
         if self.breeze: self.breeze(k)
-        t.append(time.time()); self.took = dict(zip(("poses", "pads", "wind"), np.diff(t).round(1).tolist()))
+        t.append(time.time())
+        if self.air: self.air.pose(S, self.breeze.t0 + k / self.F["fps"] if self.breeze else self.s.get("wind", 0.0) + k / self.F["fps"])
+        t.append(time.time()); self.took = dict(zip(("poses", "pads", "wind", "air"), np.diff(t).round(1).tolist()))
 
     def body_track(self, P):
         X = [FS.pose(P, self.r["hz"], t) for t in self.t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
@@ -533,6 +535,11 @@ def load_shot(F, s, q, threads):
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
     if s["scene"] == "campus" and os.environ.get("FILM_WIND") != "0" and any("rig" in o for o in S.objects): act.breeze = Breeze(F, s, S)
+    if s["scene"] == "campus" and os.environ.get("FILM_AIR") != "0" and s.get("air", {}) is not False:      # mist and motes of world/air.py; a shot may say "air": false or {"gain": .5, "mist": ["lobby"], ...}
+        import air
+        big = {}
+        for n, o in act.parts.items(): b = act.meta[n]["body"]; big[b] = max(big.get(b, o), o, key=lambda x: x.dimensions.length)
+        lens(F, s, S, 0); got = air.add(S, S.camera, t=s.get("wind", 0.0), off=[*big.values(), *[o for p in act.people for o in p["meshes"] if o.name.startswith("M_")]], **s.get("air", {})); act.air = air; act.goto(S, 0); print("air:", ", ".join(got) or "motes only", flush=True)
     return S, act
 
 

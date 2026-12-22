@@ -233,10 +233,10 @@ def inputs(s):
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
-                                    wind=j("..", "world", "wind.py"), leaves=j("..", "world", "fall_out.json"), world=WORLD).items()}
-    if s.get("scene") == "studio": o["wind"] = o["leaves"] = None
+                                    wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=WORLD).items()}
+    if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
-    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")}, sort_keys=True).encode()).hexdigest()[:16]
+    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", "air")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 
 

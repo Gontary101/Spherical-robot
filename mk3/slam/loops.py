@@ -111,7 +111,7 @@ def fit(q, t, near=None, best=3):
         if S[k, i, j] <= 0:
             break
         out.append((float(S[k, i, j]), s[j], s[i], h[k], float(A[k, i, j]), float(C[k, i, j])))
-        far = (np.abs(np.angle(np.exp(1j * (h - h[k])))) > math.radians(20))[:, None, None] | ((s[None, :] - s[j]) ** 2 + (s[:, None] - s[i]) ** 2 > 1.5 ** 2)[None]
+        far = (np.abs(np.angle(np.exp(1j * (h - h[k])))) > math.radians(20))[:, None, None] | ((s[None, :] - s[j]) ** 2 + (s[:, None] - s[i]) ** 2 > 1.0)[None]
         S = S * far
     return out
 

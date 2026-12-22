@@ -281,8 +281,7 @@ class Report:
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there), the slits of the ring's screws
         self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0) & ~((abs(y - B.RING_Y) < 1) & (r > 43))
-        al = "al7075" if "7075" in B.SPEC["plate"]["material"] else "al"
-        self.SY = {n: C.SY[al if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
+        self.SY = {n: C.SY["al" if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
         if "drive_ring" in fr.names:
             k = fr.names.index("drive_ring")
             self.own[(self.own == k) & (y > B.RING_Y)] = len(fr.names)

@@ -122,7 +122,8 @@ class LowLevel:
             gx, gy = self._grad(s, height)
             self.along = gx * math.cos(s["yaw"]) + gy * math.sin(s["yaw"])
             along = abs(self.along)
-            if self.mode == "ball" and (along > 0.08 or along > 0.03 and self.want == "unfold" and not self.scale):
+            side = abs(gy * math.cos(s["yaw"]) - gx * math.sin(s["yaw"]))      # (lying across more than it can stand on: getting up starts with a turn)
+            if self.mode == "ball" and (along > 0.08 or (along > 0.03 or side > ACROSS) and self.want == "unfold" and not self.scale):
                 self._enter("getup", s)
                 self.want = "unfold"
             elif self.mode == "ball" and self.want == "unfold" and not self.scale:
@@ -182,6 +183,7 @@ class LowLevel:
         for k, q in enumerate(("qF", "qR")):                   # back from an unseen edge until the tip is free of it: pressed against it, it cannot rise
             if foot.felt[k] and lift[k] is not None and s[q] - lift[k] > 0.05:
                 v_cmd = -0.15 * (1 - 2 * k)
+        self.busy = any(f > 0 and x is not None for f, x in zip(foot.felt, lift))      # (above, nobody takes the pause for a wedged robot)
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt)
         self.wbc.roll_acc = self.ride.acc

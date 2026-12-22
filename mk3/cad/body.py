@@ -34,7 +34,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="7075-T651 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends, pockets behind), countersink M4, tap M3 and M4", finish="black anodise 15-20 um on every face and edge, seats and threads masked", price=155.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="not 6061-T6: it would keep only 1.05 against yield when a wheel lands tilted from 0.29 m. Never without its anodising, 7075 corrodes sooner in road salt. Left and right have the same outline but not the same holes"),
+    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
@@ -100,7 +100,7 @@ class Kit:
 
 
 # ------------------------------------------------------------------------------------------------ frame
-def win(pts, r=5.0, m=1):
+def win(pts, r=5.0, m=1, y=(YP - 1, YO + 1)):
     """Window through the plate: convex polygon with corners rounded to r (pts: x, z of the sharp corners)."""
     n, q = len(pts), []
     c = (sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n)
@@ -110,7 +110,7 @@ def win(pts, r=5.0, m=1):
         w = (u + v).normalized()
         o = b + w * (r / math.sqrt(max(1e-9, (1 - u.dot(v)) / 2)))
         q += arc(r, 0, 345, 23, (o.x, o.z))
-    return extrude_xz(hull2d([(m * x, z) for x, z in q]), YP - 1, YO + 1)
+    return extrude_xz(hull2d([(m * x, z) for x, z in q]), *y)
 
 
 def kidney(cx, r0, r1, a, da, m=1):
@@ -148,10 +148,17 @@ def ramps():
     return [s, s.mirror("YZ")]
 
 
+D_POCKET = 2.5
+POCKETS = [[(46, 77), (46, 101), (83, 77), (86, 62), (68, 51)], [(-46, 77), (-46, 101), (-83, 77), (-86, 62), (-68, 51)],       # beside the full metal over the hub that takes the heat of computer and converters
+           [(94, 70), (152, 59), (128, 50), (96, 49)], [(-94, 70), (-133, 63), (-125, 50), (-96, 49)],
+           [(-87, 29), (-87, -45), (-113, -45), (-121, -8), (-116, 29)],                                                          # between rear bulkhead and arm actuator
+           [(84, 28), (84, -22), (98, -22), (98, 28)], [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)]]
+
+
 def pockets():
     """Cutters behind the wide parts of the rim: 2.5 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
     s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + 2.5, 24)
-    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])]
+    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS]
 
 
 def spoke(p, q, w):
@@ -163,6 +170,7 @@ def spoke(p, q, w):
 
 
 R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 24.0, (28.0, 68.0, 112.0, 152.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+T_ARCH = 1.5
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
@@ -170,7 +178,7 @@ SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", pro
 
 def arch():
     """Without it 50 N at the top of the rim closed the seam to the wheel (5 mm); the arms sweep the whole strip between the plates there, so nothing else can hold it."""
-    a, b, w = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2, 1.5
+    a, b, w = R_ARCH - W_ARCH / 2, R_ARCH + W_ARCH / 2, T_ARCH
     return solid(sector(a, b, A_ARCH, 180 - A_ARCH, YO, YO + W_ARCH, 40).cut(sector(a + w, b - w, A_ARCH - 1, 181 - A_ARCH, YO + w, YO + W_ARCH - w, 40)).clean())
 
 
@@ -246,6 +254,7 @@ def drive_ring():
 
 
 def drive_axle(k):
+    """Called by wheel.py: the ring stands in the drives' space and is bolted to nothing else."""
     k.add("drive_ring", drive_ring(), render="alu", rho="al")
     for sg, s in ((1, "L"), (-1, "R")):
         for i, h in enumerate(rs04_rear_holes((0, sg * I.DRIVE_O, 0), (0, sg, 0), I.DRIVE_X[sg])):
@@ -257,7 +266,7 @@ P_PRINT = 30.0                         # MPa under a screw head or washer on a p
 
 # A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
 def frame(k):
-    k.both("plate", side_plate(), "LR", rho="al7075")
+    k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
     k.both("bulkhead", bulkhead(), rho="al")
@@ -265,7 +274,6 @@ def frame(k):
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, (x, z) in enumerate(arch_points()):
         k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + W_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=20, tool_len=60, step="B1 frame")
-    drive_axle(k)
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
     f = lambda n, x, z, m, y=1: k.screw2(n, 4, (x, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", m], tags="LR", **kw)
     for i, x in enumerate(PAN_X):
@@ -401,7 +409,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", grade="8.8", washer=True, L=13.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer
+            k.screw2(f"pack_m4_{{s}}{i}", 4, (x, y0 + H_LUG, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", washer=True, L=15.2, tool_len=130, step="B6 packs")      # the kernel counts from under the washer
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer

@@ -43,7 +43,8 @@ class GetUp:
         if abs(lean) < LEAN:
             self.side = None
             # rolling: the body leans back against it (0.5 m/s^2 at most), that is all the wheels can push against
-            ref = W.clamp(0.25 * 0.5 * (w[0] + w[1]), -0.9, 0.9)
+            # (the slower wheel tells how fast: across a slope the upper one carries little and spins)
+            ref = W.clamp(0.25 * min(w, key=abs) if w[0] * w[1] > 0 else 0.0, -0.9, 0.9)
             for i in (0, 1):
                 T[i] = W.clamp(9.0 * (swing - ref) + 1.6 * rate - 3.5 * math.sin(ref) - 0.2 * w[i], -18, 18)        # torque on the body is -T
             steep = math.hypot(*grad)

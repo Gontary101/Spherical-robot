@@ -626,7 +626,10 @@ def build():
         for k in range(6):
             J.append(Joint(f"hub_{s}{k}", 5, t(P3(R_PCD_HUB, SCREW_A + 60.0 * k, Y_STAR + T_AL)), n_in, [f"star_{s}", f"shaft_{s}", f"hub_{s}"], grade="10.9", L=14, step="W4 shaft to hub"))
     cut = {f"plate_{s}": [cyl(25.5, (0, sg * (I.PL_IN - 1), 0), (0, sg * (I.PL_OUT + 1), 0))] for sg, s in ((1, "L"), (-1, "R"))}
-    return dict(parts=P, joints=J, links=L, cutouts=cut)
+    import body                                                     # the ring between the two drives: designed with the frame, but it stands in the drives' space and is bolted to nothing else
+    k = body.Kit()
+    body.drive_axle(k)
+    return dict(parts=P + k.P, joints=J + k.J, links=L, cutouts=cut)
 
 
 

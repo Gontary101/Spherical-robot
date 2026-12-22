@@ -37,7 +37,8 @@ class Caps:
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(13))      # steepest slope across the heading (15 deg stands, 20 tips over; 14 is the limit agreed with the controller)
+    cross = math.tan(math.radians(13))      # steepest slope across the heading: 12 deg, and 1 for the error of the map (16 stands, 20 tips over)
+    long = math.tan(math.radians(15))       # steepest slope longer than a metre: 14 deg, on which a fall is caught within 3 m, and 1 for the map
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
@@ -91,7 +92,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False))
+                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
@@ -162,6 +163,8 @@ class Terrain:
         # edges: a height change within 15 cm that the slope does not explain. The median gradient (over 0.5 m) follows a ramp but
         # not a step
         py, px = [np.kron(ndi.median_filter(np.clip(q[::2, ::2], -Caps.pitch, Caps.pitch), 5, mode="nearest"), np.ones((2, 2), np.float32)) * CELL for q in np.gradient(H, CELL)]
+        A = lambda q: ndi.uniform_filter(q, 13, mode="nearest") / CELL                # with the median before it: over a good metre, kerbs do not count  # noqa: E731
+        self.steep[si, sj] = ~nan & (np.hypot(A(px), A(py)) > Caps.long)
         seen = np.where(old, 0.0, fast.steps(h, old, px, py))
         st = np.where(gap | tall, 0.0, fast.steps(hs, gap, px, py))
         st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart
@@ -407,7 +410,7 @@ class GlobalPlanner:
         T = self.T
         si, sj = slice(2 * a[1], 2 * b[1]), slice(2 * a[0], 2 * b[0])
         blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
-        tall = blk(T.tall[si, sj]).any((1, 3))
+        tall = blk(T.tall[si, sj] | T.steep[si, sj]).any((1, 3))
         known = blk(T.known[si, sj]).any((1, 3))
         solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
         seen = known.copy()

@@ -2,6 +2,7 @@
 Which test pictures are taken: where the robot stands, what stands before it, how far, how lit. No Blender; one core, about a minute.
 
     python3 plan.py <poses.npz> <plan.json> [pictures for tuning] [pictures for the test]
+    python3 plan.py drives <poses.npz> <plan.json> [number]            short drives with five views each
 
 Tuning and test use different people, balls, bicycles and places drawn from different seeds. Everything stands on the ground of layout.py, inside nothing
 else (5 cm cells of the physics' solids), and at least a quarter of the main thing is in free sight of the lens (rays in the physics world).
@@ -168,6 +169,50 @@ def picture(w, i, split, seed):
     raise RuntimeError("no place found")
 
 
+def drives(poses, out, n=13, views=5, step=0.3, seed=37):
+    """n short drives: the robot goes straight on, a picture every `step` m; people in a walking pose go on by a quarter of a stride each time."""
+    w, D, i = World(poses), [], 0
+    size = dict(person=.45, ball=.2, bicycle=1.0, car=2.4, suitcase=.45, chair=.5)
+    while len(D) < n and i < 400:
+        p, r = picture(w, i, "test", seed), np.random.default_rng([seed, i, 5])
+        i += 1
+        if p["zone"] == "lobby" or p["items"][0]["dist"] < 2.4 or sum(q["main"] == p["main"] for q, *_ in D) >= max(2, round(n * dict(MIX)[p["main"]])):
+            continue
+        V, yaw, x, y = [], p["yaw"], p["x"], p["y"]
+        walk = {it["obj"]: it["cls"] == "person" and it["pose"] < 4 for it in p["items"]}
+        for k in range(views):
+            if k:
+                x, y, yaw = x + step * math.cos(yaw), y + step * math.sin(yaw), yaw + float(r.normal(0, .03))
+            c = w.cells(np.stack([x + .4 * np.cos(np.linspace(0, 6.28, 12)), y + .4 * np.sin(np.linspace(0, 6.28, 12))], 1), 0)
+            I = []
+            for it in p["items"]:
+                it = dict(it, at=list(it["at"]))
+                if k and walk[it["obj"]]:
+                    was = next(q for q in V[-1]["items"] if q["obj"] == it["obj"])
+                    a, b = was["at"][0] + step * math.cos(it["turn"]), was["at"][1] + step * math.sin(it["turn"])
+                    e = w.cells(np.array([[a, b]]), 6)
+                    if e is None or w.occ[e[:, 0], e[:, 1]].any() or any(math.hypot(a - o["at"][0], b - o["at"][1]) < .3 + size.get(o["cls"], .4) for o in p["items"] + I if o["obj"] != it["obj"]):
+                        walk[it["obj"]] = False
+                        it.update(at=was["at"], pose=was["pose"])
+                    else:
+                        it.update(at=[round(a, 4), round(b, 4), round(float(L.ground(a, b)), 4)], pose=(was["pose"] + 1) % 4)
+                elif k:
+                    was = next(q for q in V[-1]["items"] if q["obj"] == it["obj"])
+                    it.update(at=was["at"], pose=was["pose"])
+                I.append(it)
+            if c is None or w.occ[c[:, 0], c[:, 1]].any() or any(math.hypot(x - o["at"][0], y - o["at"][1]) < .45 + size.get(o["cls"], .4) for o in I):
+                break
+            g = float(L.ground(x, y))
+            for it in I:
+                it["dist"] = round(math.hypot(it["at"][0] - x, it["at"][1] - y), 3)
+            V.append(dict(p, id=f"dr{10 * len(D) + k:03d}", drive=len(D), view=k, x=round(x, 4), y=round(y, 4), ground=round(g, 4), yaw=round(yaw, 5), pitch=round(float(np.clip(p["pitch"] + r.normal(0, .006), -.05, .05)), 5),
+                          yaw_rate=round(float(r.normal(0, .25)), 4), pitch_rate=round(float(r.normal(0, .1)), 4), items=I))
+        if len(V) == views:
+            D.append((p, V))
+    json.dump([v for _, V in D for v in V], open(out, "w"))
+    print(len(D), "drives from", i, "tries;", [(p["main"], p["zone"], "sun" if p["sun"] else "shade", round(p["items"][0]["dist"], 1), len(p["items"]), "walking " + str(sum(it["cls"] == "person" and V[0]["items"][j]["at"] != V[-1]["items"][j]["at"] for j, it in enumerate(p["items"])))) for p, V in D])
+
+
 def main(poses, out, n_tune=48, n_test=156):
     w = World(poses)
     P = [picture(w, i, "tune", 11) for i in range(int(n_tune))] + [picture(w, i, "test", 23) for i in range(int(n_test))]
@@ -184,4 +229,4 @@ def main(poses, out, n_tune=48, n_test=156):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    drives(sys.argv[2], sys.argv[3], *map(int, sys.argv[4:])) if sys.argv[1] == "drives" else main(*sys.argv[1:])

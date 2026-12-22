@@ -53,10 +53,14 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     return t, T, ms
 
 
-def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, **o):
+def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, cal=None, **o):
     """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds.
-    kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py."""
+    kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py.
+    cal: output of an earlier drive; its last mounting angle is taken over and trusted to 0.1 deg."""
     from lio import LIO
+    if cal:
+        from lio import exp3
+        o |= dict(C=exp3(np.load(cal)["mount"][-1]), mount=0.1)
     f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[])
     r, last, keys, clouds = np.random.default_rng(5), None, [], []
     for k in range(len(log)):
@@ -108,7 +112,7 @@ def main():
     a = ap.parse_args()
     log = Log(a.folder)
     log.files = log.files[:a.scans]
-    o = {k: float(v) for k, v in (s.split("=") for s in a.set)}
+    o = {k: v if k == "cal" else float(v) for k, v in (s.split("=") for s in a.set)}
     log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake") if k in o}, seed=a.fault_seed)
     t, T, ms, *extra = METHODS[a.method](log, **o)
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, **(extra[0] if extra else {}), method=a.method + " " + " ".join(a.set))

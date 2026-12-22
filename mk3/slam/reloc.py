@@ -12,8 +12,8 @@ import slam
 def load(name):
     z = np.load(name)
     n = np.r_[0, np.cumsum(z["kf_n"])]
-    T = z["T"][z["kf"]]
-    return T, [z["kf_x"][a:b] for a, b in zip(n, n[1:])], z["t"][z["kf"]], np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
+    T, x = z["T"][z["kf"]], z["kf_x"]
+    return T, [x[a:b] for a, b in zip(n, n[1:])], z["t"][z["kf"]], np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
 
 
 def main():
@@ -33,6 +33,7 @@ def main():
             Q[-1].key = k
     for q in Q:
         a = slam.look(q, M, lambda p: L.flat(m["T"][p.key]), lambda p: None)
+        q.rot = {}
         if a is None:
             out.append([t1[q.key], q.key, -1, 0, 0, 1, 0, 0, 0] + [0] * 16)
         else:
