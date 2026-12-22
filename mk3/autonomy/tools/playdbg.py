@@ -3,7 +3,7 @@ import sys,os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robo
 import numpy as np, json, play, planner, math
 import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt
 mid,until=sys.argv[1],float(sys.argv[2]); TT=[float(x) for x in sys.argv[3].split(',')]; full='full' in sys.argv
-os.makedirs('dbg',exist_ok=True); P=play.Play(mid,full,int(os.environ.get('SEED',0)),leg=os.environ['LEG'].split(',') if 'LEG' in os.environ else None); step=P.stage.step
+os.makedirs('dbg',exist_ok=True); P=play.Play(mid,full,int(os.environ.get('SEED',0)),leg=os.environ['LEG'].split(',') if 'LEG' in os.environ else None, moved={k:[float(z) for z in v.split(',')] for k,v in (q.split(':') for q in os.environ['MOVED'].split())} if 'MOVED' in os.environ else None); step=P.stage.step
 FALSE={}
 def pic(sim,nav,t):
     T=nav.terrain; m=nav.map; A=nav.field.atlas; p=sim.plane_xy(); W=9.

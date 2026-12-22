@@ -135,7 +135,7 @@ def garden_wall(coll, name, x0, x1, y0, y1, h, seed):
             Z = zb + (top - zb) * Z
             D = d - sg * (dp + 0.0025 * (1 + np.sin(A * 1.7 + 3 * Z + seed)) * (0.0 if dp == 0 else 1.0))
             V = np.stack([D, A, Z], -1) if along else np.stack([A, D, Z], -1)
-            b.sheet(V, "brick_red", np.stack([A + s * 1.13, Z + 0.004 * np.sin(A * 0.6)], -1), flip=(sg < 0) != along, uvoff=False)
+            b.sheet(V, "brick_red", np.stack([A + s * 1.13, Z + 0.004 * np.sin(A * 0.6)], -1), flip=(sg < 0) == along, uvoff=False)
             if prev is not None:                              # the little return between pier and field
                 w = [(d - sg * prev, p), (d - sg * dp, p)]
                 v = [np.array([c, a, z]) if along else np.array([a, c, z]) for (c, a), z in ((w[0], low(p, d)), (w[1], low(p, d)), (w[1], top), (w[0], top))]

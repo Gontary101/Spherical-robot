@@ -25,8 +25,10 @@ class Log:
         self.rock = None
         self.files = sorted(f for f in os.listdir(os.path.join(folder, "lidar")) if f.endswith(".ply"))
         self.imu = np.loadtxt(os.path.join(folder, "imu.csv"), delimiter=",", skiprows=1)      # t, gyro, specific force; IMU axes = body axes
+        w = os.path.join(folder, "wheels.csv")
+        self.wheels = np.loadtxt(w, delimiter=",", skiprows=1) if os.path.exists(w) else None                       # t, angle left, angle right (cast.py wheels)
 
-    def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0, mast=0.0, height=0.0, shake=0.0, seed=0):
+    def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0, mast=0.0, height=0.0, shake=0.0, tread=0.0, seed=0):
         """What a real robot has and the recording does not:
         lag     IMU stamps late by so many s
         turn, shift   LiDAR mounted otherwise than believed: deg about each axis, m along each axis
@@ -35,10 +37,14 @@ class Log:
                 the other when the body is pushed the other way (more than 0.3 m/s2, assumed), ahead and sideways, then rings at 30 Hz (guess: 25 to 40)
         height  the mast stands higher than believed by so many m
         shake   motors and gears shake the IMU: white noise, m/s2 rms on each axis; on the gyro 0.01 rad/s for each m/s2. (The knocks of the slabs are in the recording.)
+        tread   the wheels are bigger or smaller than believed by this share (worn, pumped, warm)
         What the rays see moves with the sensor: a point x of the undisturbed sensor is seen at inv(D) x by one that stands at D."""
         n, r = len(self.imu), np.random.default_rng((seed, 77))
         push = self.imu[:, 4:7] - np.median(self.imu[:, 4:7], 0)
         self.imu[:, 0] += lag
+        if self.wheels is not None:
+            self.wheels[:, 0] += lag                               # the same clock as the IMU
+            self.wheels[:, 1:] *= 1 + tread
         self.imu[:, 1:4] *= 1 + gain
         self.imu[:, 1:4] += 0.01 * shake * r.normal(size=(n, 3))
         self.imu[:, 4:7] += shake * r.normal(size=(n, 3))

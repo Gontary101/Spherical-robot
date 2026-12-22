@@ -3,6 +3,7 @@ Which test pictures are taken: where the robot stands, what stands before it, ho
 
     python3 plan.py <poses.npz> <plan.json> [pictures for tuning] [pictures for the test]
     python3 plan.py drives <poses.npz> <plan.json> [number]            short drives with five views each
+    python3 plan.py ways <poses.npz> <plan.json>                       four drives of 10 m along the way of the missions, the scene as it is, people walking in it
 
 Tuning and test use different people, balls, bicycles and places drawn from different seeds. Everything stands on the ground of layout.py, inside nothing
 else (5 cm cells of the physics' solids), and at least a quarter of the main thing is in free sight of the lens (rays in the physics world).
@@ -10,6 +11,7 @@ else (5 cm cells of the physics' solids), and at least a quarter of the main thi
 import json
 import math
 import os
+import re
 import sys
 
 import mujoco
@@ -31,6 +33,9 @@ ZONES = dict(street=(.16, (-3.4, 2.3), (-11.5, 17.5)), pave=(.32, (3.4, 7.2), (-
 X0, X1, Y0, Y1, CELL = -9.0, 27.0, -13.5, 22.0, 0.05
 
 
+GROUND = re.compile(r"^(street|kerb|gutter|patch|sett|pave|stair\d+(_t|_e)?$|square|ramp$)")           # as in autonomy/quarterworld.py
+
+
 class World:
     def __init__(self, poses):
         self.G = campus.geoms()
@@ -42,7 +47,7 @@ class World:
         self.xs, self.ys = xs, ys
         gx, gy = np.meshgrid(xs, ys, indexing="ij")
         self.h = L.ground(gx, gy)
-        self.occ = np.zeros(self.h.shape, bool)
+        self.occ, self.solid = np.zeros((2, *self.h.shape), bool)            # solid: what stands on the ground (not the ground itself: slabs, kerbs, ramp)
         for i in range(self.m.ngeom):                       # footprint of every solid that stands above the ground
             p, R, s, t = self.d.geom_xpos[i], self.d.geom_xmat[i].reshape(3, 3), self.m.geom_size[i], self.m.geom_type[i]
             s = {2: [s[0]] * 3, 3: [s[0], s[0], s[1] + s[0]], 5: [s[0], s[0], s[1]]}.get(int(t), list(s))
@@ -59,6 +64,8 @@ class World:
                 inside = True
             up = (p[2] + e[2] > self.h[a, b] + 0.04) & (p[2] - e[2] < self.h[a, b] + 2.0)
             self.occ[a, b] |= up & inside
+            if not GROUND.match(self.m.geom(i).name):
+                self.solid[a, b] |= up & inside
         gmax = np.max([np.roll(self.h, k, ax) for ax in (0, 1) for k in (-3, 3)], 0)
         gmin = np.min([np.roll(self.h, k, ax) for ax in (0, 1) for k in (-3, 3)], 0)
         self.occ |= gmax - gmin > 0.03                      # edges, stairs, ramp
@@ -213,6 +220,115 @@ def drives(poses, out, n=13, views=5, step=0.3, seed=37):
     print(len(D), "drives from", i, "tries;", [(p["main"], p["zone"], "sun" if p["sun"] else "shade", round(p["items"][0]["dist"], 1), len(p["items"]), "walking " + str(sum(it["cls"] == "person" and V[0]["items"][j]["at"] != V[-1]["items"][j]["at"] for j, it in enumerate(p["items"])))) for p, V in D])
 
 
+# corner points from the robot's own map planner (autonomy, planner.Atlas) for the missions daily_round, no_stairs, lost_ball; round the chairs, which its map does not hold
+WAYS = [("bookshop to the ramp", True, [(6.9, 13.2), (8.25, 11.85), (8.45, 11.05), (8.45, 8.65), (8.55, 7.85), (8.55, 6.25), (8.25, 5.45), (8.05, 4.65), (8.85, 3.85), (9.65, 3.65), (12.05, 3.65)]),
+        ("ramp to the library door", True, [(9.65, 3.65), (12.85, 3.65), (13.65, 3.45), (14.45, 3.35), (15.25, 2.65), (16.0, 2.4), (16.77, 1.75), (16.77, .9), (17.6, .45), (18.2, -.55), (18.85, -1.25), (19.65, -1.25), (21.25, -1.45)]),
+        ("pavement from the crossing", False, [(4.35, -5.35), (4.35, -4.55), (4.45, -3.75), (4.45, 6.65)]),
+        ("cafe to the pavement, dusk", False, [(15.1, 2.1), (14.95, 2.9), (14.55, 3.35), (13.75, 3.65), (9.75, 3.65), (8.95, 3.45), (8.15, 2.85), (7.35, 2.05), (6.65, 1.25), (6.65, -.35)])]
+
+
+def ways(poses, out, length=10.0, step=0.3, seed=71):
+    """The robot goes 10 m along the way at 1 m/s, a picture every 0.3 s. Two people walk on the lines of layout.PEOPLE, two stand together, one with a suitcase; a ball lies somewhere, each to be seen in at least 5 pictures;
+    everything else is where the scene has it."""
+    w, D = World(poses), []
+    for n, (name, sun, Q) in enumerate(WAYS):
+        r = np.random.default_rng([seed, n])
+        Q = np.array(Q, float)
+        s = np.r_[0, np.cumsum(np.hypot(*np.diff(Q, axis=0).T))]
+        at = lambda d: np.array([np.interp(d, s, Q[:, 0]), np.interp(d, s, Q[:, 1])])                 # noqa: E731
+        S = np.arange(0, length + 1e-6, step)
+        P = np.array([(at(max(d - .4, 0)) + at(d) + at(d + .4)) / 3 for d in S])                       # (corners rounded)
+        way = np.array([math.atan2(*(at(min(d + .6, s[-1])) - at(max(d - .1, 0)))[::-1]) for d in S])
+        yaw = np.unwrap(way)
+        for _ in range(3):
+            yaw[1:-1] = (yaw[:-2] + yaw[1:-1] + yaw[2:]) / 3
+        for k, p in enumerate(P):
+            c = w.cells(np.stack([p[0] + .33 * np.cos(np.linspace(0, 6.28, 16)), p[1] + .33 * np.sin(np.linspace(0, 6.28, 16))], 1), 0)
+            if c is None or w.solid[c[:, 0], c[:, 1]].any():
+                raise ValueError(f"{name}: the robot would touch something at {p}")
+        occ, extra = w.occ.copy(), []
+        gap = lambda q: float(np.min(np.hypot(*(P - q).T)))                                          # noqa: E731
+
+        def shown(q, far=8.0, free=.6):
+            """In how many pictures it lies well inside the field of view, less than `far` away and behind nothing."""
+            d, a = np.hypot(*(q - P).T), np.arctan2(*(q - P).T[::-1])
+            v = [k for k in np.flatnonzero((d > 1.0) & (d < far)) if abs(math.remainder(a[k] - yaw[k], 2 * math.pi)) < math.radians(17)]
+            z, m = float(L.ground(*q)), 0
+            for k in v:
+                o = C.pose(*P[k], float(L.ground(*P[k])), yaw[k])[1]
+                m += w.seen(o, np.array([[*q, z + h] for h in (.1, .2, .4, .6)]), r, 8) > free
+            return m
+
+        def stand(cls, obj, q, turn, pose=None):
+            for _ in range(20 if cls == "person" else 1):
+                e = w.place(obj, *q, turn, r, occ)
+                if e and (pose is None or e[0]["pose"] in pose):
+                    occ[e[2][:, 0], e[2][:, 1]] = True
+                    return dict(e[0], cls=cls)
+        cast = [f"P_{c}" for c in r.permutation(CAST[:4])]
+        for _ in range(20000):                               # two who talk, 0.9 to 1.3 m apart, 0.9 to 4 m beside the way
+            k = int(r.integers(8, len(S) - 6))
+            c = P[k] + r.uniform(-4, 4, 2)
+            a, d = r.uniform(0, math.pi), r.uniform(.9, 1.3) / 2
+            u = d * np.array([math.cos(a), math.sin(a)])
+            if not all(.9 < gap(q) < 4 for q in (c - u, c + u)) or min(shown(c - u), shown(c + u)) < 5:
+                continue
+            keep = occ.copy()
+            A, B = stand("person", cast[0], c - u, a, (4, 5)), stand("person", cast[1], c + u, a + math.pi, (4, 5))
+            if A and B:
+                extra += [A, B]
+                break
+            occ = keep
+        for _ in range(2000):
+            q = np.array(extra[1]["at"][:2]) + .5 * np.array([math.cos(a := r.uniform(-math.pi, math.pi)), math.sin(a)])
+            e = gap(q) > .8 and stand("suitcase", "x_suitcase", q, r.uniform(-math.pi, math.pi))
+            if e:
+                extra.append(e)
+                break
+        for _ in range(2000):
+            q = P[int(r.integers(8, len(S)))] + r.uniform(-4, 4, 2)
+            e = gap(q) > .6 and shown(q, 6.0) >= 5 and stand("ball", "x_ball_c", q, 0.0)
+            if e:
+                extra.append(e)
+                break
+        lines = []                                           # the two lines that come nearest to the way; who walks there passes the robot half way or so
+        for q in L.PEOPLE:
+            X = np.array(q["path"], float)
+            t = np.r_[0, np.cumsum(np.hypot(*np.diff(X, axis=0).T))]
+            z = np.arange(0, t[-1], .05)
+            Y = np.c_[np.interp(z, t, X[:, 0]), np.interp(z, t, X[:, 1])]
+            m = np.hypot(*(Y[:, None] - P[None, 6:]).transpose(2, 0, 1))
+            lines.append((float(m.min()), q["v"], z, Y, np.unravel_index(np.argmin(m), m.shape)))
+        walk = []
+        for obj, (_, v, z, Y, (i, k)) in zip(cast[2:], sorted(lines, key=lambda q: q[0])[:2]):
+            sg = 1 if r.random() < .5 else -1
+            walk.append((obj, v, z, Y, sg, z[i] - sg * v * step * (k + 6 + r.integers(-3, 4))))      # position on the line at the first picture
+        stopped = {}
+        for k, p in enumerate(P):
+            I = [dict(e) for e in extra]
+            for obj, v, z, Y, sg, z0 in walk:
+                q = z0 + sg * v * step * k
+                if not 0 <= q < z[-1]:
+                    continue
+                i = int(q / .05)
+                a = Y[i]
+                h = Y[min(i + 4, len(Y) - 1)] - Y[max(i - 4, 0)]
+                if np.hypot(*(a - p)) < .75 or any(math.dist(a, e["at"][:2]) < .6 for e in I):       # they stop for the robot
+                    a, h = stopped.get(obj, (a, h))
+                    if np.hypot(*(a - p)) < .6 or any(math.dist(a, e["at"][:2]) < .5 for e in I):
+                        continue
+                stopped[obj] = a, h
+                turn = math.atan2(h[1], h[0]) + (0 if sg > 0 else math.pi)
+                I.append(dict(obj=obj, cls="person", pose=k % 4, centre=[0.0, 0.0, 0.0], at=[round(float(a[0]), 4), round(float(a[1]), 4), round(float(L.ground(*a)), 4)], turn=round(math.remainder(turn, 2 * math.pi), 4)))
+            for e in I:
+                e["dist"] = round(math.dist(e["at"][:2], p), 3)
+            D.append(dict(id=f"dr{200 + len(D)}", split="test", zone=name, main="way", sun=sun, x=round(float(p[0]), 4), y=round(float(p[1]), 4), ground=round(float(L.ground(*p)), 4), yaw=round(math.remainder(float(yaw[k]), 2 * math.pi), 5),
+                          pitch=round(float(np.clip(r.normal(0, .012), -.05, .05)), 5), yaw_rate=round(float(r.normal(0, .25)), 4), pitch_rate=round(float(r.normal(0, .1)), 4), mount="built", items=I, drive=20 + n, view=k))
+        V = [q for q in D if q["drive"] == 20 + n]
+        print(name, len(V), "views,", "sun" if sun else "shade", "| walkers in", [sum(any(e["obj"] == o[0] for e in q["items"]) for q in V) for o in walk], "| standing", [(e["cls"], *e["at"][:2], "shown in", shown(np.array(e["at"][:2]))) for e in extra], flush=True)
+    json.dump(D, open(out, "w"))
+
+
 def main(poses, out, n_tune=48, n_test=156):
     w = World(poses)
     P = [picture(w, i, "tune", 11) for i in range(int(n_tune))] + [picture(w, i, "test", 23) for i in range(int(n_test))]
@@ -229,4 +345,5 @@ def main(poses, out, n_tune=48, n_test=156):
 
 
 if __name__ == "__main__":
-    drives(sys.argv[2], sys.argv[3], *map(int, sys.argv[4:])) if sys.argv[1] == "drives" else main(*sys.argv[1:])
+    f = dict(drives=drives, ways=ways).get(sys.argv[1])
+    f(sys.argv[2], sys.argv[3], *map(int, sys.argv[4:])) if f else main(*sys.argv[1:])

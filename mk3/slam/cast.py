@@ -2,11 +2,17 @@
 --glass  glass lets the beam through (the doors of the lobby, and windows put into every facade: 0.5 to 2.5 m above the ground, 2 m wide, every 3 m). A return comes from the
          pane only within 8 deg of straight on; of the other beams 30 % come back from a room behind it, 1 to 4 m deeper, and 70 % not at all.   ASSUMED, no data sheet
 --mixed  the beam has a width: two more rays 0.15 deg beside it. Where their distances differ by 5 to 60 cm the point lies anywhere between; where by more, on one of them. ASSUMED
+cast.py wheels <drive.npz> <folder>     only the angles of the two main wheels against the body, 100 Hz, in steps of 1/4096 of a turn (assumed): wheels.csv. They slip as the physics made them slip.
 --clock  the IMU stamps are late by so many ms"""
 import math
 import os
 import sys
 
+if sys.argv[1] == "wheels":
+    import numpy as np
+    z, c = np.load(sys.argv[2]), 2 * math.pi / 4096
+    np.savetxt(os.path.join(sys.argv[3], "wheels.csv"), np.column_stack([z["t"], np.floor(z["q"][:, 7:9] / c) * c])[::5], "%.6f", ",", header="t,left,right", comments="")
+    sys.exit()
 CLOCK, GLASS, MIXED = 0.0, "--glass" in sys.argv, "--mixed" in sys.argv
 for k in ("--glass", "--mixed"):
     if k in sys.argv:

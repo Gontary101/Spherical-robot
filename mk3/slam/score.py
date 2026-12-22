@@ -169,6 +169,34 @@ def slips(folder, files):
               f"height {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(b[k], [50, 95, 99]), b[k].max()))} mm")
 
 
+def holds(folder, files):
+    """holds <folder> <est.npz>[:from:to] ...: how far a fixed point 0.8 m from the robot moves in the odometry frame within 2 to 40 s (level, in mm; the worst of 16 directions), by what the robot does:
+    standing (slower than 0.02 m/s and 1 deg/s over the whole time) or creeping (up to 0.35 m/s). For the edge of a drop that the body hides."""
+    f = truth(folder)
+    p = np.array([(0.8 * np.cos(a), 0.8 * np.sin(a), 0, 1) for a in np.arange(16) * np.pi / 8]).T
+    for n in files:
+        n, *w = n.split(":")
+        z = np.load(n)
+        t, E = z["t"], z["T"]
+        G, a, b = f(t), t[0] + float(w[0]) if w else t[0] + 20, t[0] + float(w[1]) if w else np.inf
+        v = np.r_[0, np.linalg.norm(np.diff(G[:, :2, 3], axis=0), axis=1)] / 0.1 / 0.02 + np.r_[0, ang(np.swapaxes(G[:-1, :3, :3], 1, 2) @ G[1:, :3, :3])] / 0.1 / 1.0
+        for name, lo, hi in (("standing", 0, 1), ("creeping", 1, 400)):
+            row = []
+            for s in (2, 5, 10, 20, 40):
+                j = np.searchsorted(t, t + s)
+                i = np.flatnonzero((j < len(t)) & (t >= a) & (t + s <= b))
+                if len(i):                                         # what it does most of the time decides
+                    m = np.array([np.median(v[x:y]) for x, y in zip(i, j[i])])
+                    i = i[(m >= lo) & (m < hi)]
+                if not len(i):
+                    row.append(f"{s} s -")
+                    continue
+                e = ((inv(G[i]) @ G[j[i]] - inv(E[i]) @ E[j[i]]) @ p)[:, :2]     # the same point, held in the body at the end, seen from the start
+                e = np.linalg.norm(e, axis=1).max(1) * 1e3
+                row.append(f"{s} s {np.median(e):.0f} / {np.percentile(e, 95):.0f} / {e.max():.0f}")
+            print(f"{os.path.basename(n):26s} {name}: " + ", ".join(row))
+
+
 def loops(folder, files):
     """Loop closure. A loop is FALSE when the movement it claims is more than 0.5 m or 5 deg off the truth. Possible: pieces that truly lie within 5 m of an older one, any heading.
     Two passes: every pair of keyframes of different passes within 3 m of each other; their error against each other is what makes walls double."""
@@ -279,7 +307,7 @@ def decoys(folder, files):
         for q in P:
             old = [p for p in P if np.linalg.norm(G[p.key][:3, 3] - G[q.key][:3, 3]) > 20 and abs(p.at - q.at) > slam.OLD]
             a = slam.look(q, old, lambda p: L.flat(T[p.key]), lambda p: None) if old else None
-            q.rot = {}
+            q.rot, q.hrot = {}, None
             tries += bool(old)
             if a is not None:
                 best.append((a["s"], a["share"], a["against"], a["lead"]))
@@ -290,4 +318,4 @@ def decoys(folder, files):
 
 
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])

@@ -35,7 +35,7 @@ class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
     ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
-    TIP, W_IN, LOST = (0.33, 0.10), 6.0, 1.0
+    LOST = 1.0                             # rad it may lean while it brakes there before it counts as fallen again
     NO_TURN = 0.0207                       # rad^2, slope down to the front times slope: from 8 deg straight down, 12 deg at 120 deg from uphill
     COAST = False
     CATCH = (0.8, 0.45)                    # rad the body and the axle may lean when the arms go down there
@@ -64,7 +64,7 @@ class LowLevel:
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
         self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
-        self.k_fold, self.t_held, self.steep, self.turn_in = 0, 0.0, False, 0.0
+        self.k_fold, self.t_held, self.steep = 0, 0.0, False
         self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
     def limits(self):
@@ -106,7 +106,7 @@ class LowLevel:
         elif request:
             self.want = request
         height = height or FLAT
-        fallen = abs(s["lean"]) > (self.LOST if self.turn_in or not self.caught else 0.6) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        fallen = abs(s["lean"]) > (0.6 if self.caught else self.LOST) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
         if self.mode is None:
             self.wbc.reset()
             self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
@@ -227,18 +227,8 @@ class LowLevel:
             r.hover += max(foot.under[0] - W.tip_xz(s["qF"], True)[0] * math.tan(slope) - 0.006, 0.0)
         if self.turning:                                       # the front tip's wheels do not roll sideways: no more load than needed
             r.n0 = 2.0
-        # tipping over sideways on a slope it would roll away as a ball: it turns into the fall line while the lower wheel still grips, then it rolls on
-        # its wheels, and the arms brake
-        g = self._grad(s, height)
-        if math.hypot(*g) > 0.05 and abs(s["roll"] + self.TIP[1] * s["roll_rate"]) > self.TIP[0] and math.hypot(*self._grad(s, height, 0.6)) > 0.05:      # (no edge)
-            self.turn_in = 0.8
-        self.turn_in = max(self.turn_in - dt, 0.0)
-        if self.turn_in:
-            e = math.atan(math.tan(math.atan2(g[1], g[0]) - s["yaw"]))
-            r.yaw, r.w, r.aw, r.n0 = s["yaw"] + e, W.clamp(8.0 * e, -self.W_IN, self.W_IN), 0.0, 2.0
-            dr.yaw = s["yaw"]
-            self.caught = False
-        elif not self.caught:                                  # still rolling down on its arms: it brakes and balances
+        if not self.caught:                                    # still rolling down a slope after a fall, on its arms again: it brakes and balances
+            g = self._grad(s, height)
             self.caught = abs(s["v"]) < RC.V_STEER
             r.yaw, r.w, r.aw, r.hover = None, RC.steer(s, self.dlean, g), 0.0, None
             dr.yaw, dr.w = s["yaw"], 0.0

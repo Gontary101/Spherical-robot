@@ -1,6 +1,7 @@
 """
 Second table: what size, ground contact and seeing a thing again change, compared with the picture alone.
 
+    python3 confirm.py way <plan> <truth> <dir> <dets> <way.json>        the long drives of plan.py ways: every thing, from where it was seen and entered, and every false entry
     python3 confirm.py <plan.json> <truth.json> <dir> <dets,dets> <plan of the drives> <truth of the drives> <dir of the drives> <dets of the drives> <confirm.json> [net]
 
 Thresholds "with size" come from the tuning pictures only (like in measure.py, after the check of the size); people may cost twice as many false alarms,
@@ -16,7 +17,7 @@ import numpy as np
 import measure as M
 from memory import Memory
 
-FLOOR, ALLOW, DT = .15, collections.defaultdict(lambda: M.ALARM, person=2 * M.ALARM), .27
+FLOOR, ALLOW, DT = .15, collections.defaultdict(lambda: M.ALARM, person=2 * M.ALARM), .3
 
 
 def load(files):
@@ -104,6 +105,32 @@ def drive(V, T, D, d, light, net, th, use):
     return Q, false, (sum(n - 1 for n in ent.values()), parts)
 
 
+def way(plan, truth, d, dets, out, net="dfine_s"):
+    """The untouched check: thresholds of sensor.py, size and map, memory; nothing here may be changed after the first look at these pictures."""
+    from sensor import thresholds
+    V, T, D, R = collections.defaultdict(list), json.load(open(truth)), load(dets), []
+    for p in json.load(open(plan)):
+        if p["id"] in T:
+            V[p["drive"]].append(p)
+    for v in V.values():
+        for l in ("sun",) if v[0]["sun"] else ("shade", "dusk", "night"):
+            name = dict(sun="day", shade="day").get(l, l)
+            th = thresholds(name)
+            L = [(*split(T[p["id"]]), sort(p, D[f"{p['id']}|{l}|{net}"], d, FLOOR)) for p in v]
+            one = count(L, th, True)
+            Q, false, (double, parts) = drive(v, T, D, d, l, net, th, True)
+            far = lambda o, k: next((t["dist"] for t in T[v[k]["id"]] if t["obj"] == o), None)                     # noqa: E731
+            things = [dict(obj=o, cls=q["cls"], views=q["views"], seen_at=None if q["seen"] is None else far(o, q["seen"]), entered_at=None if q["entered"] is None else far(o, q["entered"]),
+                           nearest=min(t["dist"] for p in v for t in T[p["id"]] if t["obj"] == o)) for o, q in Q.items()]
+            r = dict(drive=v[0]["zone"], light=l, pictures=len(v), single={c: x for c, x in one.items() if x[1] or x[2]}, things=things, false_entries=false, double=double, pieces=parts)
+            R.append(r)
+            print(f"\n{r['drive']} | {l} | {len(v)} pictures | single: " + ", ".join(f"{c} {a} of {b}, false {f}" for c, (a, b, f, _) in r["single"].items()) + f" | FALSE ENTRIES {false} | entered twice {double}, pieces {parts}")
+            for q in sorted(things, key=lambda q: (q["cls"], q["nearest"])):
+                if q["views"] >= 3:
+                    print(f"   {q['cls']:9s} {q['obj']:18s} in {q['views']:2d} pictures, nearest {q['nearest']:.1f} m, first seen at {q['seen_at']} m, entered at {q['entered_at']} m")
+    json.dump(R, open(out, "w"), indent=1)
+
+
 def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine_s"):
     P, T, D = json.load(open(plan)), json.load(open(truth)), load(dets)
     alone = json.load(open(M.os.path.join(M.HERE, "results.json")))[net]["thresholds"]
@@ -154,4 +181,4 @@ def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    way(*sys.argv[2:]) if sys.argv[1] == "way" else main(*sys.argv[1:])

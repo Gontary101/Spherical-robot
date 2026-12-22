@@ -24,6 +24,8 @@ import numpy as np
 from scipy.stats import beta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+if "--norules" in sys.argv:                                       # read by planner.Caps when it is imported
+    os.environ["GYRA_NORULES"] = "1"
 import paths  # noqa: E402, F401
 import navworlds  # noqa: E402
 from simworld import CAM_FINAL, KinSim, Sim  # noqa: E402
@@ -86,7 +88,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "success"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, code=CODE, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, code=CODE, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), shoulder=round(sim.shoulder, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
                track=track, ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
@@ -192,6 +194,7 @@ def main():
     ap.add_argument("--first", type=int, default=0)
     ap.add_argument("--procs", type=int, default=2)
     ap.add_argument("--kin", action="store_true", help="kinematic surrogate (tuning only)")
+    ap.add_argument("--norules", action="store_true", help="slope rules off: what the robot can do, not what it is allowed to")
     ap.add_argument("--no-prior", action="store_true", help="never give the planner a prior map")
     ap.add_argument("--out", default=None)
     ap.add_argument("--report", nargs="+", help="merge full-physics result files")

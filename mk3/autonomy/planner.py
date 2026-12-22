@@ -8,6 +8,7 @@ GlobalPlanner  time-to-goal, in seconds. Far away on (x, y) over everything know
                time-to-goal of any pose it might reach, and a detour appears by itself when the field changes.
 """
 import math
+import os
 
 import numpy as np
 from scipy import ndimage as ndi
@@ -32,13 +33,14 @@ LENGTH = _tip + spec.TIP_R * 1e-3           # from the axle to the end of a tip 
 
 class Caps:
     """What the low level can do (measured on mk3/control)."""
+    ramp_rules = "GYRA_NORULES" not in os.environ      # off: "ability, not allowed in use" (bench.py --norules), for the comparison with Mk2, which had none
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(13))      # steepest slope across the heading: here it is closed, from 5 deg on it is dear (_askew)
-    long = math.tan(math.radians(13))       # steepest slope longer than a metre: 12 deg, on which a fall is still caught, and 1 for the error of the map
+    cross = math.tan(math.radians(10 if ramp_rules else 13))      # steepest slope across the heading: 9 deg, and 1 for the error of the map; from 5 deg on it is dear (_askew)
+    long = math.tan(math.radians(13 if ramp_rules else 21))       # steepest slope longer than a metre: 12 deg, on which a fall is still caught, and 1 for the error of the map
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
@@ -166,7 +168,8 @@ class Terrain:
         py, px = [np.kron(ndi.median_filter(np.clip(q[::2, ::2], -Caps.pitch, Caps.pitch), 5, mode="nearest"), np.ones((2, 2), np.float32)) * CELL for q in np.gradient(H, CELL)]
         A = lambda q: ndi.uniform_filter(q, 13, mode="nearest") / CELL                # with the median before it: over a good metre, kerbs do not count  # noqa: E731
         sx, sy = [np.where(nan, 0, A(q)) for q in (px, py)]
-        self.sx[si, sj], self.sy[si, sj], self.steep[si, sj] = sx, sy, np.hypot(sx, sy) > Caps.long
+        self.steep[si, sj] = np.hypot(sx, sy) > Caps.long
+        self.sx[si, sj], self.sy[si, sj] = (sx, sy) if Caps.ramp_rules else (0.0, 0.0)
         seen = np.where(old, 0.0, fast.steps(h, old, px, py))
         st = np.where(gap | tall, 0.0, fast.steps(hs, gap, px, py))
         st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart

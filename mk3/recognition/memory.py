@@ -53,6 +53,8 @@ class Memory:
             ui.add(i), uj.add(j)
             q, f = old[i], free[j]
             w = .7 if f["cls"] in SPEED else q["sd"] ** 2 / (q["sd"] ** 2 + f["sd"] ** 2)
+            if math.dist(q["xy"], f["at"]) > .15 + 2.5 * math.hypot(q["sd"], f["sd"]):
+                w = .9                                      # it has moved: no mean of where it was and where it is
             q.update(xy=tuple(a + w * (b - a) for a, b in zip(q["xy"], f["at"])), sd=max(.03, min(q["sd"], f["sd"])), t=t, n=q["n"] + 1, looks=q["looks"] + 1, conf=max(q["conf"], f["conf"]))
             q["from"].append(tuple(robot)), q["members"].append(f)
             q["way"] = [w for w in q["way"] if t - w[0] < 1.0] + [(t, *f["at"], f["sd"])]

@@ -22,6 +22,7 @@ BESIDE = HO + 0.06
 
 class Ride:
     KICK = 0.8                             # rad/s the ground may throw the robot with on level ground: 15 % of the energy that tips it over
+    KICK_E = 0.5                           # the same where an edge does it: the raised tyre comes down on the next edge, which stands little
     W_ROLL = 16.0                          # rad/s, rolling on the springs of its treads
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
     SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
@@ -34,7 +35,7 @@ class Ride:
     U = np.arange(-7, 8) * 0.04
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
-    V_EDGE = 0.85                          # m/s over an edge of 20 mm
+    V_EDGE = 0.5                           # m/s over an edge of 20 mm
     ERR = 0.005                            # m an edge may be higher than the map shows it (from 1 m away a 30 mm step reads as 10 to 35 mm)
     NO_BRAKE = 0.9                         # share of the braking it loses with the front tip up
     V_LEAN = 0.08                          # m/s while it leans or rocks hard
@@ -77,8 +78,8 @@ class Ride:
         # an undulation turns it with v dphi/ds; an edge of height h with the slope sqrt(2 h / R) at which a wheel starts to climb it,
         # but never faster than the treads' springs do
         v0 = ok * 0.12 / np.maximum(step, 1e-3)
-        edge = ok * 2 * W.HW / np.sqrt(2 * np.maximum(step, 1e-4) * 2 * W.HW / W.R)
-        v0 = np.where(self.W_ROLL * step > ok, np.minimum(v0, edge), v0)
+        edge = min(self.KICK_E, self.KICK) * left * 2 * W.HW / np.sqrt(2 * np.maximum(step, 1e-4) * 2 * W.HW / W.R)
+        v0 = np.where(self.W_ROLL * step > ok * min(self.KICK_E / self.KICK, 1.0), np.minimum(v0, edge), v0)
         # on uneven ground also what the side slope leaves of the energy that tips the robot over
         v0 = np.where(step > 0.015, np.minimum(v0, self.V_SIDE * left ** 2), v0)
         # an edge under one tyre or both: the tread stands 600 N on an edge (up 20 mm: 590 N at 0.91 m/s, 30 mm: 680 N at 0.77)

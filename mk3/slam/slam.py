@@ -179,7 +179,7 @@ class Slam:
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
         lp = look(q, [t for t in self.P[:-1] if q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach)
-        q.rot = {}                                                 # 36 MB when all headings were looked at
+        q.rot, q.hrot = {}, None                                   # large, and not needed again
         if lp is None:
             return False
         self.log.append(lp)

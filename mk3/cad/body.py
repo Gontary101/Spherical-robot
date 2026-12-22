@@ -168,11 +168,11 @@ def spoke(p, q, w, w1=None):
     return cq.Solid.makeLoft([f(p, w / 2), f(q, (w1 or w) / 2)], True)
 
 
-R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 10.0, (13.0, 28.0, 68.0, 112.0, 152.0, 167.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
+R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 236.5, 15.0, 10.0, (13.0, 28.0, 68.0, 112.0, 152.0, 167.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
 T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((12.0, 10.0), (9.0, 8.0))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
-SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
-                        fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
+SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1", process="roll to a radius of 236.5 mm (middle), filled with sand; saw to 160 deg, drill 9", finish="anodise black", price=24.0,
+                        fit="bonded to the plate with structural acrylic, one M3 at each of the nine places")
 
 
 def arch():
@@ -206,13 +206,13 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 28.0, 2.0)]              # strike of the rear drawer's latch: its cam swings down out of it
+    w += [window(-X_CAM, Z_KNOB - 6.0, 9.0, 30.0, 4.4)]              # strike of the rear drawer's latch: its cam swings down out of it
     return solid(s.cut(*w).clean())
 
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
-BH_Z = {1: (-62.0, -40.0, -8.0), -1: (-62.0, -40.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y; press nut M4: 6.9 to every edge, also to the notch for the resistor's screw
+BH_Z = {1: (-62.0, -40.0), -1: (-62.0, -40.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y; press nut M4: 6.9 to every edge, also to the notch for the resistor's screw
 
 
 def belly_pan():
@@ -223,14 +223,15 @@ def belly_pan():
 def deck():
     f = box(-136, X_END, YP - TP, YP, ZD[0], -72)                                    # the screws of the battery connector end beside it
     s = fuse(box(-X_END, X_END, -YP, YP, *ZD), f, c2(f))
-    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-138, -96), (-78, -8), (8, 78), (96, 138))]).clean())
+    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-129, -96), (-78, -8), (8, 78), (96, 129))]).clean())
 
 
 def bulkhead():
+    """On the arm's side it ends at z -31: higher up it would be a short strut between the plates right beside the axle, and a hard landing, which leans the hub by 4 mrad, would crush it."""
     x0, x1 = XB
-    s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -1), box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
-    s = s.fuse(box(x0, x1, 31, 35, -1, 3).cut(cyl(4.0, (x0 - 1, 35, 3), (x1 + 1, 35, 3))))                            # a hard landing goes from the flange on one side to the upper half on the other, past this corner
-    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((0, -62, 80, 20), (0, 73, 34, 22), (-21, -18, 48, 20))])
+    s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -31), box(x0, x1, -YP, 31, -32, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -31), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
+    s = s.fuse(box(x0, x1, 31, 35, -31, -27).cut(cyl(4.0, (x0 - 1, 35, -27), (x1 + 1, 35, -27))))
+    s = s.cut(*[extrude_yz(rrect(y, z, w, h, 7), x0 - 1, x1 + 1) for y, z, w, h in ((0, -62, 80, 20), (0, 73, 34, 22), (-14, -11, 62, 30))])
     s = s.cut(*[box(x0 - 1, x1 + 1, *sorted((m * 56.3, m * 59)), ZD[1] - 1, ZD[1] + 1.6) for m in (1, -1)])            # inside radius of the deck's bend
     x, z = rt(A_RES, R_RES + 24.55 - 19.85, -10.7)                   # tip of a screw of the resistor in the bowl
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())

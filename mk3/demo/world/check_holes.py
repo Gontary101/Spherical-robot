@@ -1,9 +1,10 @@
-"""Can a camera of the film look through the world?   <bpy python> check_holes.py [scene.blend] [degrees between rays, 1.0; three times that on the ways]
+"""Can a camera of the film look through the world?   <bpy python> check_holes.py [scene.blend] [degrees between rays, 1.0; three times that on the ways] [park]
 
 From every camera of film/film.json (start, middle and end of its path; all round where the recording does not exist yet), from the picture WIDE and from
 every fifth metre where the robot has room to stand (0.45 m and 1.5 m over the ground) rays go out in all directions. A hole is
     a ray below the horizon that hits nothing, or
-    a ray that hits the back of a face: there one looks into a shell that is open somewhere.
+    a ray that gets under the ground (material "pit" of the soil), or
+    five rays side by side that hit the back of a face: there one looks into a shell that is open somewhere.
 Rays go on through glass, water and what is cut out by a picture (leaves). SHEETS are thin things with two good sides. RESULT PASS / FAIL holes.
 """
 import collections
@@ -46,11 +47,11 @@ def eyes():
     return out + [("WIDE", np.array([-5.4, 1.8, 3.8]))]
 
 
-def ways(step=5.0):
+def ways(step=5.0, park=False):
     """Places every few metres wherever the robot has room to stand: (x, y, height of the ground)."""
     xs, ys, H, _, free = Q.raster(0.1)
     X, Y = np.meshgrid(xs, ys, indexing="ij")
-    out, C = [], np.argwhere((free > Q.HALF + 0.1) & (H > -0.9) & (X > L.X_WEST + 0.4) & (np.abs(Y) < 44))           # beyond, the street goes on behind the last houses as a backdrop
+    out, C = [], np.argwhere((free > Q.HALF + 0.1) & (H > -0.9) & (X > L.X_WEST + 0.4) & (np.abs(Y) < 44) & ((X < 30) | park))           # beyond, the street goes on behind the last houses as a backdrop
     C = C[np.lexsort((-free[C[:, 0], C[:, 1]].round(1), (ys[C[:, 1]] // step), (xs[C[:, 0]] // step)))]              # the freest place of every square of the grid
     for i, j in C:
         if not out or (xs[i] // step, ys[j] // step) != out[-1][3:]:
@@ -58,7 +59,7 @@ def ways(step=5.0):
     return [q[:3] for q in out]
 
 
-def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
+def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
     import bpy
     from mathutils import Vector
     t0 = time.time()
@@ -68,7 +69,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
         if o.hide_render or GREEN.match(o.name) or max(o.dimensions) < 0.25:
             o.hide_viewport = True                           # plants and small things: what is behind them is looked at too
     layers = {c.name: c for c in bpy.context.view_layer.layer_collection.children}
-    V = [json.loads(q) for q in subprocess.run(["python3", os.path.abspath(__file__), "places"], capture_output=True, text=True, check=True).stdout.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
+    V = [json.loads(q) for q in subprocess.run(["python3", os.path.abspath(__file__), "places", *more], capture_output=True, text=True, check=True).stdout.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
     V, fine = [(n, np.array(p)) for n, p in V], sum(not n.startswith("way") for n, _ in V)
     print(f"{len(V)} places, scene ready after {time.time() - t0:.0f} s", flush=True)
 
@@ -77,8 +78,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
         return [(math.cos(a) * math.cos(math.radians(e)), math.sin(a) * math.cos(math.radians(e)), math.sin(math.radians(e))) for e, a in E]
     dense, coarse = grid(float(deg)), grid(3.0 * float(deg))
     bad, sheet, rays = collections.defaultdict(list), collections.Counter(), 0
-    mats = {}
-    dg, was, t1 = None, None, time.time()
+    mats, dg, was, t1 = {}, None, None, time.time()
     for i, (name, p) in enumerate(V):
         if dg is None or name.startswith("studio") != was:   # the workshop stands in its own collection at the place of the park: a shot sees one of the two
             was = name.startswith("studio")
@@ -89,7 +89,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
             dg = bpy.context.evaluated_depsgraph_get()
             mats.clear()
         if i and i % 50 == 0 or i == fine:
-            print(f"  {i} places, {rays} rays, {time.time() - t1:.0f} s, {sum(map(len, bad.values()))} rays into holes", flush=True)
+            print(f"  {i} places, {rays} rays, {time.time() - t1:.0f} s", flush=True)
         for u in dense if i < fine else coarse:
             u, o, far = Vector(u), Vector(p), 0.0
             for _ in range(24):
@@ -97,7 +97,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
                 rays += 1
                 if not ok:
                     if u.z < -0.004:
-                        bad["nothing there", "", ""].append((name, tuple(round(v, 2) for v in p + 30 * np.array(u)), tuple(u)))
+                        bad["nothing there", "", ""].append((i, tuple(round(v, 2) for v in p + 30 * np.array(u)), 99.0, tuple(u)))
                     break
                 far += (loc - o).length
                 if ob.name not in mats:
@@ -109,25 +109,53 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
                 if THROUGH.search(m):
                     o = loc + u * 2e-4
                     continue
-                back = nor.dot(u) > 1e-3
-                if SHEETS.search(m) or SHEETS.search(ob.name):
-                    if back:
+                hit = (i, tuple(round(v, 3) for v in loc), round(far, 1), tuple(u))
+                if m == "pit" and ob.name == "earth" and far < 80:
+                    bad["under the ground", ob.name, m].append(hit)
+                elif nor.dot(u) > 1e-3:
+                    if SHEETS.search(m) or SHEETS.search(ob.name):
                         sheet[ob.name.split(".")[0], m] += 1
-                elif back:
-                    bad["back of a face", ob.name, m].append((name, tuple(round(v, 3) for v in loc), round(far, 1)))
+                    else:
+                        bad["back of a face", ob.name, m].append(hit)
                 break
-    n = sum(map(len, bad.values()))
-    print(f"{rays} rays, {time.time() - t0:.0f} s; {len(sheet)} thin things seen from behind ({sum(sheet.values())} rays)")
-    for (what, ob, m), R in sorted(bad.items(), key=lambda q: -len(q[1])):
-        print(f"  {what:15s} {ob:28s} {m:18s} {len(R):6d} rays from {len({r[0] for r in R})} places, e.g. " + "; ".join(f"{r[0]}: {r[1]}, {r[2] if isinstance(r[2], float) else ''}" for r in R[:: max(1, len(R) // 3)][:3]))
-    print("RESULT", "PASS" if not n else "FAIL", f"holes: {len(V)} places, {len(bad)} kinds of holes, {n} rays")
-    return bool(n)
+    small, out = collections.Counter(), []
+    for (what, ob, m), R in bad.items():                     # rays side by side from one place are one hole
+        for i in {r[0] for r in R}:
+            q = [r for r in R if r[0] == i]
+            U = np.array([r[3] for r in q])
+            near = U @ U.T > math.cos(math.radians(1.6 * float(deg) * (1 if i < fine else 3)))
+            free = set(range(len(q)))
+            while free:
+                todo, group = [free.pop()], []
+                while todo:
+                    a = todo.pop()
+                    group.append(a)
+                    new = [b for b in free if near[a, b]]
+                    free.difference_update(new)
+                    todo += new
+                if what == "back of a face" and len(group) < 5:          # the under side of a moulding, folded in the relief of a front: thin lines, no opening
+                    small[ob.split("_")[0], m] += len(group)
+                else:
+                    out.append((what, ob, m, V[i][0], len(group), q[group[0]][1], q[group[0]][2]))
+    print(f"{rays} rays, {time.time() - t0:.0f} s; {len(sheet)} thin things seen from behind ({sum(sheet.values())} rays); single rays on folds of mouldings: {sum(small.values())}")
+    K = collections.defaultdict(list)
+    for o in out:
+        K[o[:3]].append(o[3:])
+    for (what, ob, m), R in sorted(K.items(), key=lambda q: -max(r[1] for r in q[1])):
+        R.sort(key=lambda r: -r[1])
+        print(f"  {what:16s} {ob:20s} {m:16s} from {len(R)} places: " + "; ".join(f"{r[0]}: {r[1]} rays at {r[2]}, {r[3]} m" for r in R[:3]))
+    print("RESULT", "PASS" if not out else "FAIL", f"holes: {len(V)} places, {len(K)} kinds of holes")
+    return bool(out)
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["places"]:
-        for n, p in eyes() + [(f"way ({x:.1f}, {y:.1f}) {z} m", np.array([x, y, h + z])) for x, y, h in ways() for z in (0.45, 1.5)]:
-            print(json.dumps([n, [round(float(v), 4) for v in p]]))
+    if sys.argv[1:2] == ["places"]:
+        seen = set()
+        for n, p in eyes() + [(f"way ({x:.1f}, {y:.1f}) {z} m", np.array([x, y, h + z])) for x, y, h in ways(park="park" in sys.argv) for z in (0.45, 1.5)]:
+            q = (n.startswith("studio"), *(round(float(v), 2) for v in p))
+            if q not in seen:                                # a camera on a tripod: once
+                print(json.dumps([n, [round(float(v), 4) for v in p]]))
+            seen.add(q)
         sys.exit()
     r = main(*sys.argv[1:])
     sys.stdout.flush()

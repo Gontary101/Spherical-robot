@@ -1,13 +1,14 @@
 """LiDAR-inertial odometry: an error-state Kalman filter carried on by the IMU at 200 Hz, corrected ten times a second by the registration of the de-skewed scan
 against a local voxel map (small_gicp, planes against planes). Comparison with ready-made odometries: README.
 
-State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gravity vector g, and the turn C of the LiDAR against its believed mounting;
-21 error states [dp, dv, dth (body), dba, dbg, dg, de]. The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has
+State: p, v (map frame), R (body to map), accelerometer offset, gyro offset, gravity vector g, the turn C of the LiDAR against its believed mounting,
+and k, by how much the wheels roll further than their radius says; 22 error states [dp, dv, dth (body), dba, dbg, dg, de, dk]. The registration comes with its 6 x 6 information matrix: along a direction the scene does not fix (a long wall) it has
 none, and the IMU carries on alone.
 Vertical: the first attitude comes from the mean specific force, wrong by 10 deg and more when the robot is speeding up. The map is therefore levelled by g whenever g shows a lean
 that is clearly larger than its own uncertainty: map, state and in the first 30 s (through `levelled`, for whoever keeps them) all poses so far are turned about the place where the robot is.
 Mounting: which angles show. Every turn on the spot has the IMU's axis and the LiDAR's axis for the same turn: that gives the turns about x and y (sideways and ahead). The turn about z shows only
 when the body pitches or rolls, or in the direction of the push when speeding up: weakly. The place of the LiDAR is not estimated.
+Wheels (optional): their speed holds the pose along the way where the scene does not (a long smooth wall, open ground, no scan at all). A reading that does not fit (slip, a step) is left out.
 A scan that comes too late is left out: call with x = None, the IMU carries on, nothing is queued."""
 import collections
 import math
@@ -53,7 +54,7 @@ def propagate(I, t, p, v, R, ba, bg, g, P, q, at):
         w, f = I[k, 1:4] - bg, I[k, 4:7] - ba
         H = exp3(w * dt / 2)
         a = R @ (H @ f) + g
-        F = np.eye(21)
+        F = np.eye(len(P))
         for i in range(3):
             F[i, 3 + i], F[3 + i, 15 + i], F[6 + i, 12 + i] = dt, dt, -dt
         F[3:6, 6:9], F[3:6, 9:12], F[6:9, 6:9] = -(R @ skew(f)) * dt, -R * dt, exp3(-w * dt)
@@ -88,6 +89,9 @@ def deskew(x, s, T, X, Q, p, R):
     return y
 
 
+NS, ROLL = 22, 0.295                                               # states; rolling radius of the main wheels (m): measured on the tuning drive (the ball is 0.3145, it stands on its two crowns)
+
+
 class LIO:
     def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
                  q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, C=None, **_):
@@ -98,7 +102,7 @@ class LIO:
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
         self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
         self.C, self.mount = np.eye(3) if C is None else np.array(C, float), math.radians(mount)
-        self.q = np.r_[q, bend]
+        self.q, self.k, self.slips = np.r_[q, bend], 0.0, 0
         self.map = self._new_map()
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=100), None, None, 0
 
@@ -114,9 +118,9 @@ class LIO:
         x /= np.linalg.norm(x)
         self.R = np.stack([x, np.cross(z, x), z])
         self.p, self.v, self.ba, self.bg, self.g = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G])
-        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2] * 3 + [max(self.mount, 1e-7) ** 2] * 3)
-        A = np.eye(21)                                             # the first scan makes the map frame, with the mounting error in it: dth = -de, dp = -R [l] de
-        A[6:9, 18:], A[:3, 18:] = -np.eye(3), -self.R @ skew(self.l)
+        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2] * 3 + [max(self.mount, 1e-7) ** 2] * 3 + [0.02 ** 2])
+        A = np.eye(NS)                                             # the first scan makes the map frame, with the mounting error in it: dth = -de, dp = -R [l] de
+        A[6:9, 18:21], A[:3, 18:21] = -np.eye(3), -self.R @ skew(self.l)
         self.P = A @ P @ A.T
         self._flat()
         self.t = self.t0 = I[0, 0] - 0.005
@@ -131,6 +135,10 @@ class LIO:
         """The vertical in the body, now."""
         return -self.R.T @ self.g / G
 
+    def sure(self):
+        """1 sigma of the place, level, along the direction known worst (m), by the filter's own reckoning."""
+        return math.sqrt(max(np.linalg.eigvalsh(self.P[:2, :2])[-1], 0.0))
+
     def lost(self):
         """No scan has fitted the map for a second."""
         return self.bad >= 10
@@ -142,12 +150,15 @@ class LIO:
         s = math.sqrt(max(np.linalg.eigvalsh(N @ self.P[15:18, 15:18] @ N)[-1], 0)) / G
         return math.degrees(math.atan2(math.hypot(u[0], u[1]), u[2])), math.degrees(s)
 
-    def __call__(self, x, s, I):
-        """One scan (points in the body frame as the mounting is believed, their times; or None) and the IMU rows since the last one. Returns the pose at self.t (the last IMU stamp)."""
+    def __call__(self, x, s, I, W=None):
+        """One scan (points in the body frame as the mounting is believed, their times; or None) and the IMU rows since the last one. W: angles of the main
+        wheels since the last scan (time, left, right). Returns the pose at self.t (the last IMU stamp)."""
         self.levelled = None
         if self.t is None:
             self._start(I)
         self.t, self.p, self.v, self.R, self.P, T, X, Q = propagate(I, self.t, self.p, self.v, self.R, self.ba, self.bg, self.g, self.P, self.q, self.at)
+        if W is not None:
+            self._wheels(W, I)
         if x is None or len(x) < 500:
             self.bad += x is not None
             return self.pose()
@@ -172,6 +183,24 @@ class LIO:
                 self._level()
         return self.pose()
 
+    def _wheels(self, W, I, last=0.05):
+        """Speed of the axle ahead, from the last 50 ms, and none sideways."""
+        a = W[np.searchsorted(W[:, 0], W[-1, 0] - last - 1e-4)]
+        dt = W[-1, 0] - a[0]
+        if dt < 0.5 * last:
+            return
+        w = I[I[:, 0] > self.t - last, 1:4].mean(0) - self.bg
+        v = ROLL * ((W[-1, 1:] - a[1:]).mean() / dt + w[1])        # the wheels turn against the body, and the body turns too
+        u = self.R.T @ self.v - np.cross(w, self.at)
+        z = np.array([(1 + self.k) * v - u[0], -u[1]])
+        J = np.zeros((2, NS))
+        J[:, 3:6], J[:, 6:9], J[0, 21] = self.R.T[:2], skew(self.R.T @ self.v)[:2], -v
+        S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2])
+        if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 12:
+            self.slips += 1
+            return
+        self._correct(z, J, S)
+
     def _T(self):
         T = np.eye(4)
         T[:3, :3], T[:3, 3] = self.R, self.p
@@ -185,7 +214,7 @@ class LIO:
         L = exp3(np.cross(u, [0, 0, 1.0]) / max(math.hypot(u[0], u[1]), 1e-12) * math.radians(lean))
         A = np.eye(4)
         A[:3, :3], A[:3, 3] = L, self.p - L @ self.p               # about the robot: its place does not jump
-        B = np.eye(21)
+        B = np.eye(NS)
         B[:3, :3], B[3:6, 3:6], B[15:18, 15:18] = L, L, L
         self.P, self.R, self.v, self.g = B @ self.P @ B.T, L @ self.R, L @ self.v, L @ self.g
         self.map = self._new_map()
@@ -197,14 +226,14 @@ class LIO:
         self.whole = self.t - self.t0 < 30                         # at the start the whole map leans; later it has bent, and what lies behind keeps its place
 
     def _flat(self):
-        B, u = np.eye(21), self.g / G
+        B, u = np.eye(NS), self.g / G
         B[15:18, 15:18] -= np.outer(u, u)
         self.P = B @ self.P @ B.T
 
     def _correct(self, z, J, S):
         K = np.linalg.solve(J @ self.P @ J.T + S, J @ self.P).T
         d = K @ z
-        A = np.eye(21) - K @ J
+        A = np.eye(NS) - K @ J
         self.P = A @ self.P @ A.T + K @ S @ K.T
         self.p, self.v, self.R = self.p + d[:3], self.v + d[3:6], self.R @ exp3(d[6:9])
         self.ba, self.bg, self.g = self.ba + d[9:12], self.bg + d[12:15], self.g + d[15:18]
@@ -212,7 +241,8 @@ class LIO:
         self.R = u @ w
         self.g *= G / np.linalg.norm(self.g)                       # a direction only: its length is known, so nothing may move or be uncertain along it
         self._flat()
-        E = exp3(d[18:])
+        self.k += d[21]
+        E = exp3(d[18:21])
         self.C = E @ self.C
         return E
 
@@ -222,9 +252,9 @@ class LIO:
         w, U = np.linalg.eigh((H + H.T) / 2 * self.o["scale"])
         S = (U / np.maximum(w, 1e-6)) @ U.T + self.floor           # covariance; no information: huge
         z = np.r_[log3(self.R.T @ M[:3, :3]), self.R.T @ (M[:3, 3] - self.p)]
-        J = np.zeros((6, 21))
+        J = np.zeros((6, NS))
         J[:3, 6:9], J[3:, :3] = np.eye(3), self.R.T
-        J[:3, 18:], J[3:, 18:] = np.eye(3), skew(self.l)
+        J[:3, 18:21], J[3:, 18:21] = np.eye(3), skew(self.l)
         if share < 0.3 or z @ np.linalg.solve(J @ self.P @ J.T + S + np.diag([1e-4] * 3 + [1e-3] * 3), z) > 60:
             return False
         E = self._correct(z, J, S)

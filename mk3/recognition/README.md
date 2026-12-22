@@ -103,7 +103,7 @@ Finding people: yes, legs are enough. **Faces, heads, hands: no.** Up to 3.5 m t
 | same camera, level | 21 of 21 | 13 | 1.69 m | 0.35 m |
 | extra wide camera (100 x 67 deg) on the mast, 12 deg up | 21 of 21 | 21 | 1.72 m | - |
 
-Proposal: change nothing for "lost ball" and "follow me". If the robot shall later understand hand signs or look up at somebody, the smallest change is a small wide colour camera on the LiDAR mast; tilting the
+Decided: the camera stays as it is; "lost ball" and "follow me" need no other. Proposal kept for later: if the robot shall later understand hand signs or look up at somebody, the smallest change is a small wide colour camera on the LiDAR mast; tilting the
 present camera level would cost the ground close ahead that kerbs and stairs need (not examined). Mounting, cable and the second run of the network per picture are not worked out.
 
 ## The network
@@ -116,7 +116,8 @@ present camera level would cost the ground close ahead that kerbs and stairs nee
 | RF-DETR (N to L) | "Apache 2.0", but "All models are pretrained with 60 epochs of Objects-365" [6] | Objects365, COCO | S 3.5 ms on a T4 [7] | **out**: "The Objects365 dataset is available for the academic purpose only." [8] |
 
 - D-FINE itself warns: "Checkpoints trained or pretrained on Objects365 (*_obj365, *_obj2coco) may be subject to the Objects365 dataset terms and should not be assumed to be commercially cleared under the D-FINE license." [1] So only the file trained on COCO alone is used.
-- **What no COCO network can promise:** the weights are free (Apache-2.0), but the photographs of COCO come from Flickr under mixed licences, some of them non-commercial, and ImageNet is given out for research. I could not open the exact terms at the source. Whoever wants "no non-commercial picture anywhere in the training" can use none of these; that would need an own training on free pictures.
+- **Licence, plainly:** code and weights are Apache-2.0, and that is enough for this project (decided 22 December). The photographs the network learned from are another matter: COCO's come from Flickr under mixed licences, some of them
+  non-commercial, and ImageNet is given out for research. No network trained on COCO is free of that, whatever its own licence says; I could not open the exact terms at the source. **A product for sale would need this looked at**, or an own training on free pictures.
 - **"door" is not known to any of them** (COCO has no such class). Doors come from the map.
 - Run time on the Orin NX: NOT measured, no such machine here. Estimate 11 to 19 ms per picture: RF-DETR-S, as fast as D-FINE-S on the T4 (3.5 and 3.49 ms), is published with 52.5 pictures/s = 19 ms on the Orin NX with TensorRT including Python, the smaller Nano with 78.5 = 12.7 ms, and 6 ms for the engine alone [7]. At 10 pictures per second that is 11 to 19 % of the graphics unit.
 

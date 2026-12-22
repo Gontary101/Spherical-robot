@@ -33,7 +33,7 @@ def main():
             Q[-1].key = k
     for q in Q:
         a = slam.look(q, M, lambda p: L.flat(m["T"][p.key]), lambda p: None)
-        q.rot = {}
+        q.rot, q.hrot = {}, None
         if a is None:
             out.append([t1[q.key], q.key, -1, 0, 0, 1, 0, 0, 0] + [0] * 16)
         else:

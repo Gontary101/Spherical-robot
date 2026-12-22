@@ -3,7 +3,7 @@
     rko    RKO-LIO (IMU for de-skewing, prediction and gravity)
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
     kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
-Options lag, turn, shift, gain, mast, height, shake: faults, see data.Log.disturb.
+Options lag, turn, shift, gain, mast, height, shake, tread: faults, see data.Log.disturb.
 Written: t (time of each pose), T (4 x 4, body in the map; lio: levelled afterwards too), up (lio: the vertical in the body as it was given at the time), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
@@ -53,7 +53,7 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     return t, T, ms
 
 
-def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, **o):
+def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, **o):
     """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds.
     side: in that time not blind, but 1: nothing upright on the right side is there (a lone wall on the left), 2: nothing upright at all (open ground).
     kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py.
@@ -62,8 +62,9 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, **o):
     if cal:
         from lio import exp3
         o |= dict(C=exp3(np.load(cal)["mount"][-1]), mount=0.1)
-    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[])
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[])
     r, last, keys, clouds = np.random.default_rng(5), None, [], []
+    W = log.wheels if wheels else None
     for k in range(len(log)):
         x, s = log.body(k)
         e, off = s.max(), r.random() < skip or at <= s.max() < at + blind
@@ -71,18 +72,21 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, **o):
         if side and at <= e < at + blind:
             off, k_ = False, (x[:, 2] < -0.2) | (x[:, 1] > 0) & (side == 1)
             x, s = x[k_], s[k_]
-        f(None if off else x, s, I[i:j])
+        if W is not None:
+            n = int(np.searchsorted(W[:, 0], e + 1e-4))
+        f(None if off else x, s, I[i:j], None if W is None or n < 10 else W[max(n - 12, 0):n])
         ms.append(1e3 * (time.perf_counter() - a))
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
             T = [f.levelled @ q for q in T] if f.whole else T
             extra["level_at"].append(f.t)
-        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost())
+        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure())
         extra["mount"].append(LOG3(f.C))
         if kf and not off and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
             last = k
             y = f.cloud + f.at
             keys.append(k), clouds.append(y[np.unique(np.floor(y / 0.12).astype(np.int64) @ [1, 4096, 4096 ** 2], return_index=True)[1]].astype(np.float32))
         i = j
+    extra["slips"] = f.slips
     if kf:
         extra.update(kf=keys, kf_n=[len(c) for c in clouds], kf_x=np.concatenate(clouds))
     return t, T, ms, extra
@@ -117,7 +121,7 @@ def main():
     log = Log(a.folder)
     log.files = log.files[:a.scans]
     o = {k: v if k == "cal" else float(v) for k, v in (s.split("=") for s in a.set)}
-    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake") if k in o}, seed=a.fault_seed)
+    log.disturb(**{k: o.pop(k) for k in ("lag", "turn", "shift", "gain", "mast", "height", "shake", "tread") if k in o}, seed=a.fault_seed)
     t, T, ms, *extra = METHODS[a.method](log, **o)
     np.savez_compressed(a.out, t=t, T=np.array(T), ms=ms, **(extra[0] if extra else {}), method=a.method + " " + " ".join(a.set))
 

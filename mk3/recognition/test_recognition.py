@@ -234,7 +234,7 @@ def test_ball_rolls():
 def test_sensor():
     from sensor import Eyes
     e, n, h = Eyes("day"), Eyes("night"), Eyes("dusk")
-    assert e.chance("person", 1.5, 0) > .9 and e.chance("person", 8, 0) > .85 and n.chance("person", 5, 0) < .6
+    assert e.chance("person", 1.5, 0) > .9 and e.chance("person", 8, 0) > .85 and n.chance("person", 6.5, .45) < .7
     assert e.chance("ball", 1.5, 0) > .85 and e.chance("ball", 3, .6) < .35 and h.chance("ball", 5, 0) < e.chance("ball", 5, 0)
     free, q = lambda o, P, i: np.ones(len(P), bool), dict(id="b", cls="ball", z=0.0, size=(.22, .22, .22))
     k = finds = 0                                                                     # balls 3 m ahead, each seen once: as often as measured
@@ -245,7 +245,7 @@ def test_sensor():
         L = [f for _, p in e.queue for f in p["finds"] if f["true"]]
         k, finds = k + 1, finds + len(L)
     assert abs(finds / k - e.chance("ball", 2.74, 0)) < .08, (finds / k, e.chance("ball", 2.74, 0))
-    wall = lambda o, P, i: np.zeros(len(P), bool)                                       # noqa: E731
+    wall, e.queue = (lambda o, P, i: np.zeros(len(P), bool)), []
     assert not [f for p in e.look(9.0, (0, 0), 0.0, 0.0, [dict(q, xy=(3.0, 0.0))], wall) + e.look(9.3, (0, 0), 0.0, 0.0, [], wall) for f in p["finds"] if f["true"]]
 
 

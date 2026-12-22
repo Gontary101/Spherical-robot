@@ -298,7 +298,8 @@ def plate_heat(src, covered, Ta, sheet=None, ts=0.0, step=6.0):
     xs, zs = np.arange(-279, 280, step), np.arange(-180, 280, step)
     X, Z = np.meshgrid(xs, zs, indexing="ij")
     pl_, sp_ = shapely.contains_xy(g, X, Z), shapely.contains_xy(sheet, X, Z) if ts else np.zeros(X.shape, bool)
-    on, tk = pl_ | sp_, 5.0 * pl_ + ts * sp_
+    thin = np.any([shapely.contains_xy(shapely.Polygon(p), X, Z) for p in B.POCKETS], axis=0)
+    on, tk = pl_ | sp_, (5.0 - B.D_POCKET * thin) * pl_ + ts * sp_
     idx = np.full(X.shape, -1)
     idx[on] = np.arange(on.sum())
     n = on.sum()

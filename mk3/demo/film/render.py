@@ -135,7 +135,7 @@ def furnish(pack):
             else: sys.exit(f"{f} did not arrive")
         say(f"world sent, {size / 1e6:.0f} MB")
     if a[0] != "True" or a[1] == "-":
-        gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* | tar x{'z' if parts and '.tgz' in parts[0] or '.tar.gz' in parts[0] else ''}; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)
+        gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* > all; tar xf all; rm all; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)
         if rc: sys.exit(1)
     return a[1]
 

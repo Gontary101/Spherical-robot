@@ -21,7 +21,7 @@ from base import *
 
 STATES = {"drop on |y| 142": (10800.0, -6200.0, -663.0), "drop on |y| 190": (9200.0, -7100.0, -591.0)}      # 35 kg from 0.22 m, 39 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), (510.0, 2000.0), 6.0         # deg; N as the rim is, N if it were rigid; half width of the place, deg
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 600.0, 6.0         # deg; N (calc_room.py: at most 530 on this rim); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT = 1.15, 50.0, 3.0, 0.6, 1.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 R_DISC, SLIT = 4.5, 0.1
@@ -39,9 +39,9 @@ def drive_housing():
 
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
-    q = [("belly_pan", 1, x, z) for x in (-147, -129, -104, -79, -61, -35, -9, 9, 35, 61, 79, 104, 129, 147) for z in (-175.5, -163.5)]
-    q += [("deck", 1, x, z) for x in (-134, -117, -104, -79, -61, -35, -9, 9, 35, 61, 79, 104, 117, 135, 147) for z in (-85.0, -74.5)]
-    q += [("bulkhead_F", sg, x, z) for x in (67.0, 78.5) for sg, zz in ((1, (-69, -51, -24, -4)), (-1, (-69, -51, -24, 5, 30, 49))) for z in zz]
+    X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
+    q = [("belly_pan", 1, x, z) for x in X for z in (-175.5, -163.5)] + [("deck", 1, x, z) for x in X if x > -134 for z in (-85.0, -74.5)]
+    q += [("bulkhead_F", sg, x, z) for x in (67.0, 78.5) for sg, zz in ((1, (-69, -51, -33)), (-1, (-69, -51, -24, 5, 30, 49))) for z in zz]
     return q + [({"bulkhead_F": "bulkhead_R"}.get(n, n), -sg, -x, z) for n, sg, x, z in q]
 
 
@@ -419,10 +419,10 @@ def main():
         W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
-    for F in RIM_F:
-        cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(STATES["drop on |y| 142"], a + 90)) for a in RIM_AT]
-        R.judge(f"edge of the wheel on the rim: {F / 1e3:.2f} kN on 12 deg, r 252 ... 274", cases, NEED)
-        print("   the rim gives, mm: " + ", ".join(f"{a} deg {-(fr.U[fr.place(a, RIM_W, 252, 274), 1] @ R.comb({f'edge {a}': F})).mean():.1f}" for a in RIM_AT))
+    F = RIM_F
+    cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(q, a + 90)) for a in RIM_AT for q in STATES.values()]
+    R.judge(f"edge of the wheel on the rim: {F / 1e3:.2f} kN on 12 deg, r 252 ... 274", cases, NEED)
+    print("   the rim gives, mm: " + ", ".join(f"{a} deg {-(fr.U[fr.place(a, RIM_W, 252, 274), 1] @ R.comb({f'edge {a}': F})).mean():.1f}" for a in RIM_AT))
     # the robot on its wheels: both take half of the push and the tipping moment
     res = []
     for a in STATION:
