@@ -77,6 +77,7 @@ def run(name, k):
         R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
     p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", name + ".json"); why = []
+    if R.out["scrapes"]: why.append(f"the body touches: {R.out['scrapes']}")
     if W_["beyond"]: why.append(f"beyond what the parts may carry: {', '.join(W_['beyond'])}")
     if k.get("ends") and (modes[-1][1] != "drive" or p[0] < k["ends"]): why.append(f"not over it: ends in mode {modes[-1][1]} at x {p[0]:.2f}, wanted driving beyond {k['ends']:.2f}")
     R.save(f + ".new"); st = [x for x in steps.recording(FS.load(f + ".new")) if x[1] > x[2]]

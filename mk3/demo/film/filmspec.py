@@ -85,6 +85,8 @@ def fit(s):
         if not r.get(k): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
+    if "scrapes" not in r: return "made before recordings kept whether the body touches anything"
+    if r["scrapes"]: return "the body touches: " + ", ".join(f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["scrapes"].items())
     w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"

@@ -87,6 +87,8 @@ class Recorder:
         self.balls = {b: int(m.body_geomadr[i]) for b, i in self.dyn.items() if b.startswith("ball")}; self.out["dents"] = {}; self.out["fine"] = {}; self._was = {}
         # and it turns round within milliseconds: while it moves its state is kept at every physics step (time, pose, way), or the film would cut the corner 30 mm before the wall
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
+        # what must never touch anything: the body between the wheels, the mast. {"belly / kerb": [first time, last time (s), deepest (m)]}; empty: it never did
+        self.out["scrapes"] = {}; self._mine = m.body_rootid == m.body("base").id; self._hull = [i for i in (mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("belly", "core", "mast")) if i >= 0]
 
     def _axle(self, b, i):
         d, o = self.now, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
@@ -118,6 +120,12 @@ class Recorder:
         if self._v is not None:
             dt = d.time - self._v[2]; self._way[:, :3] += (v + self._v[0]) / 2 * dt; self._way[:, 3] += np.maximum(a, self._v[1]) * dt; self._way[:, 4] += np.linalg.norm(v - self._v[0], axis=1) / 2 * dt
         self._v = v, a, d.time
+        if e.ncon:
+            G = e.contact.geom; hull = np.isin(G, self._hull)
+            for j in np.flatnonzero(hull.any(1) & (e.contact.dist < 0)):
+                x, y = G[j][::-1] if hull[j, 1] else G[j]
+                if self._mine[m.geom_bodyid[y]]: continue
+                k = f"{m.geom(x).name} / {m.geom(y).name}"; q = self.out["scrapes"].setdefault(k, [round(d.time - self.t0, 3), 0.0, 0.0]); q[1] = round(d.time - self.t0, 3); q[2] = round(max(q[2], -float(e.contact.dist[j])), 5)
         going = {}
         for b, g in self.balls.items():
             j = list(self.out["way"]).index(b); k = i[j]; now = [round(d.time - self.t0, 4), *[round(float(x), 5) for x in (*d.xpos[k], *d.xquat[k], *self._way[j])]]
