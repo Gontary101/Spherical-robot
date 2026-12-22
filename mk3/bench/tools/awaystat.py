@@ -18,4 +18,4 @@ if __name__=='__main__':
     for st in a[4:]:
         for G in eval(a[3]):
             Q=[r for r in R if r[0]==st and r[1]==G and r[3]]; C=[r for r in Q if r[4]]; q=lambda i,p: float(np.percentile([r[i] for r in C],p)) if C else 0.
-            print('%-34s %2d deg: fell %2d of %d, caught %2d (%3.0f %%) | after %.1f/%.1f s, %.1f/%.1f m (median/90 %%) | all: up to %.1f m/s, wheel %.0f N tip %.0f N, depth %.1f mm | not: %s'%(st,G,len(Q),n,len(C),100*len(C)/max(len(Q),1),q(7,50),q(7,90),q(5,50),q(5,90),max(r[6] for r in Q),max(r[8] for r in Q),max(r[9] for r in Q),max(r[10] for r in Q),[r[2] for r in Q if not r[4]][:12]),flush=True)
+            print('%-34s %2d deg: fell %2d of %d, caught %2d (%3.0f %%) | after %.1f/%.1f s, %.1f/%.1f m (median/90 %%) | all: up to %.1f m/s, wheel %.0f N tip %.0f N, depth %.1f mm | not: %s'%(st,G,len(Q),n,len(C),100*len(C)/max(len(Q),1),q(7,50),q(7,90),q(5,50),q(5,90),max([r[6] for r in Q]+[0]),max([r[8] for r in Q]+[0]),max([r[9] for r in Q]+[0]),max(r[10] for r in Q),[r[2] for r in Q if not r[4]][:12]),flush=True)

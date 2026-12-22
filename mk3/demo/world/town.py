@@ -504,7 +504,7 @@ def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0, splay=0.0
     for i in range(N):
         F.b.raw([P(B(x[i]), z0, -d), P(B(x[i + 1]), z0, -d), P(B(x[i + 1]), y[i + 1], -d), P(B(x[i]), y[i], -d)], np.array([[0, 1, 2, 3]]), "window_" + scan,
                 [(U(B(x[i])), V(z0)), (U(B(x[i + 1])), V(z0)), (U(B(x[i + 1])), V(y[i + 1])), (U(B(x[i])), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False)
-        F.b.quad([P(x[i], y[i], 0), P(B(x[i]), y[i], -d), P(B(x[i + 1]), y[i + 1], -d), P(x[i + 1], y[i + 1], 0)][::-1], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)][::-1], uvoff=False)
+        F.b.quad([P(x[i], y[i], 0), P(B(x[i]), y[i], -d), P(B(x[i + 1]), y[i + 1], -d), P(x[i + 1], y[i + 1], 0)], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)], uvoff=False)
         if rise > 0:                                          # spandrels between the arch and the square opening in the wall
             F.b.quad([P(x[i], y[i], 0), P(x[i + 1], y[i + 1], 0), P(x[i + 1], z1 + 0.002, 0), P(x[i], z1 + 0.002, 0)], m, [(x[i], y[i]), (x[i + 1], y[i + 1]), (x[i + 1], z1 + 0.002), (x[i], z1 + 0.002)], uvoff=False)
     if sill:

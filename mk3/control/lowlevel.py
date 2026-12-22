@@ -67,7 +67,7 @@ class LowLevel:
         self.qr = [0.0, 0.0]
         self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
         self.k_fold, self.t_held, self.steep = 0, 0.0, False
-        self.t_calm = 0.0
+        self.t_calm, self.retreat = 0.0, None
         self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
     def limits(self):
@@ -158,6 +158,12 @@ class LowLevel:
             self._enter("unfold", s)                           # (the arms stay out, the wheels hold the body upright until it swings back)
         if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
+        if self.retreat:                                       # it got stuck on an edge: back, then once more
+            x, y, go = self.retreat
+            if v_cmd * go <= 0 or hold or math.hypot(s["pos"][0] - x, s["pos"][1] - y) > C.Climber.BACK:
+                self.retreat = None
+            else:
+                v_cmd, w_cmd = -0.2 * go, 0.0
         if self.mode == "climb":
             return self._climb(s, 0.0 if hold else v_cmd, dt, height)
         return self._drive(s, v_cmd, w_cmd, dt, height, hold)
@@ -207,7 +213,7 @@ class LowLevel:
         for k, q in enumerate(("qF", "qR")):                   # back from an unseen edge until the tip is free of it: pressed against it, it cannot rise
             if foot.felt[k] and lift[k] is not None and s[q] - lift[k] > 0.05:
                 v_cmd = -0.15 * (1 - 2 * k)
-        self.busy = any(f > 0 and x is not None for f, x in zip(foot.felt, lift))      # (above, nobody takes the pause for a wedged robot)
+        self.busy = bool(self.retreat) or any(f > 0 and x is not None for f, x in zip(foot.felt, lift))      # (above, nobody takes the pause for a wedged robot)
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
         push = self.ride.feel(s, dt, None if self.caught else self.P_AWAY)
         self.wbc.roll_acc = self.ride.acc
@@ -257,9 +263,11 @@ class LowLevel:
         c.touch = self.wbc.touch
         r = c.update(s, v_cmd, dt, height)
         self._alpha = r.alpha
-        self.busy = c.gap or not (c.on[0] and c.on[1])
+        self.busy = bool(self.retreat) or c.gap or not (c.on[0] and c.on[1])
         self.blocked = c.why if c.blocked else None
         tau = self.wbc.step(s, r, dt)
+        if c.again:
+            self.retreat = (s["pos"][0], s["pos"][1], 1 if v_cmd > 0 else -1)
         if c.clear(s, dt):
             self._enter("drive", s)
             self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)

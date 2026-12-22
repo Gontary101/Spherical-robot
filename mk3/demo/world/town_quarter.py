@@ -344,7 +344,7 @@ def lane(coll):
     G = Face(b, (X0 + 0.004, YS, 0.0), (-1.0, 0, 0))
     G.quad(0.0, YS - y0, -0.2, H, 0.0, m)
     pipe(G, YS - y0 - 0.02, L.Z1, H - 0.3)
-    b.quad([(14.51, YS, -0.1), (14.51, y0, -0.1), (14.51, y0, H), (14.51, YS, H)], m)
+    b.quad([(14.51, y0, -0.1), (14.51, YS, -0.1), (14.51, YS, H), (14.51, y0, H)], m)
     b.obj("house_ls1", coll)
     # workshop with a lean-to roof against the rear wall of the green house
     b, F, H, r = front(coll, "ls2", "ls2", (19.47, YS), (0, 1.0, 0), z_lane(19.47), 0.0, 717)
@@ -352,9 +352,9 @@ def lane(coll):
     u = np.linspace(0.004, 4.86, 15)
     V = np.array([[F.P(a, H + 0.05 + (0.36 - t * (d + 0.36)) * -0.42 + 0.006 * math.sin(3 * a + 7 * t), 0.36 - t * (d + 0.36)) for t in np.linspace(0, 1, 8)] for a in u])
     b.sheet(V, "rooftile", np.stack(np.meshgrid(u, np.linspace(0, (d + 0.36) * 1.085, 8), indexing="ij"), -1), uvoff=False)
-    b.quad([F.P(0, H - 0.02, 0.0), F.P(4.86, H - 0.02, 0.0), F.P(4.86, H - 0.12, 0.36), F.P(0, H - 0.12, 0.36)][::-1], "frame_brown")
+    b.quad([F.P(0, H - 0.02, 0.0), F.P(4.86, H - 0.02, 0.0), F.P(4.86, H - 0.12, 0.36), F.P(0, H - 0.12, 0.36)], "frame_brown")
     for a in (0.004, 4.856):
-        b.quad([F.P(a, -0.1, 0), F.P(a, -0.1, -d), F.P(a, H + 0.42 * d, -d), F.P(a, H, 0)], "pl_r_cream38")
+        b.quad([F.P(a, -0.1, 0), F.P(a, -0.1, -d), F.P(a, H + 0.42 * d, -d), F.P(a, H, 0)][::1 if a > 1 else -1], "pl_r_cream38")
     MATS.setdefault("pl_r_cream38", T._render((0.555, 0.495, 0.385), 0.38))
     T.letters(F, "WERKSTATT", 1.75, z_lane(19.47) + 3.08, 0.26, 0.004, "soot_letters", 0.0012, "Poppins-Medium.ttf")
     b.obj("house_ls2", coll)

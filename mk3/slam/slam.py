@@ -2,7 +2,7 @@
 The pieces come one after the other as on the robot. For each new one: where in the older map does it fit (loops.fit), confirmed by registration (loops.register), then
   1. it must fit well by itself (SCORE, SHARE, AGAINST),
   2. no other place within reach may fit nearly as well (LEAD),
-  3. a second, separate loop must tell the same story (AGREE); until then it waits and nothing is moved.
+  3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
 carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none."""
@@ -14,7 +14,7 @@ import numpy as np
 
 import loops as L
 
-SCORE, SHARE, AGAINST, LEAD, RIVALS = 0.70, 0.70, 0.12, 0.10, 6    # tuned on the tuning drives only
+SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    # tuned on the tuning drives only
 OLD = 25.0                                                         # m of way that must lie between
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
@@ -102,10 +102,12 @@ class Graph:
 
 
 def same_story(a, b, G):
-    """Do two loops agree? The way round over both of them and the odometry between must close."""
-    E = a["D"] @ L.inv(G.odo[a["q"]]) @ G.odo[b["q"]] @ L.inv(b["D"]) @ L.inv(G.odo[b["t"]]) @ G.odo[a["t"]]
+    """Do two loops agree? The way round over both of them and the odometry between must close. Only neighbours can say so: over a long way the odometry would forgive too much."""
     w = abs(a["wq"] - b["wq"]) + abs(a["wt"] - b["wt"])
-    return np.linalg.norm(E[:3, 3]) < 0.25 + 0.05 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
+    if w > 60:
+        return False
+    E = a["D"] @ L.inv(G.odo[a["q"]]) @ G.odo[b["q"]] @ L.inv(b["D"]) @ L.inv(G.odo[b["t"]]) @ G.odo[a["t"]]
+    return np.linalg.norm(E[:3, 3]) < 0.15 + 0.03 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
 
 
 def look(q, old, place, reach):
@@ -136,13 +138,14 @@ def look(q, old, place, reach):
     w, t, m, B = tried[0]
     lead = w - max([x[0] for x in tried if other(x[3], B, 0.7, 10)], default=0.0)
     s, share, against = m[2], m[3], m[5] / max(m[4], 1)
-    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
+    return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
 
 
 class Slam:
     """The keyframes come in one by one, as on the robot. G.T: the balanced poses."""
 
     def __init__(self, loops=True):
+        self.taken = []
         self.G, self.X, self.way, self.P, self.wait, self.log, self.events, self.loops, self.next, self.first = Graph(), [], [], [], [], [], [], loops, L.PIECE / 2, 0
 
     def gap(self):
@@ -190,6 +193,7 @@ class Slam:
             self.wait.append(lp)
             return False
         before = G.T[-1].copy()
+        self.taken += mates + [lp]
         thrown = G.close(mates + [lp])
         self.wait = [w for w in self.wait if w not in mates]
         self.events.append((len(self.X) - 1, float(np.linalg.norm(G.T[-1][:3, 3] - before[:3, 3])), len(thrown)))
@@ -223,7 +227,7 @@ def main():
         live.append(S.G.T[-1])                                     # the pose the robot had at that time
     f = lambda q: np.array([[x[c] for c in ("t", "q", "s", "share", "against", "lead", "ok")] for x in q]).reshape(-1, 7)  # noqa: E731
     d = lambda q: np.array([x["D"] for x in q]).reshape(-1, 4, 4)  # noqa: E731
-    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
+    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), taken=f(S.taken), taken_D=d(S.taken), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
                         log_D=d(S.log), events=np.array(S.events).reshape(-1, 3))
 
 

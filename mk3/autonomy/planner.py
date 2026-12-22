@@ -167,7 +167,10 @@ class Terrain:
         # not a step
         py, px = [np.kron(ndi.median_filter(np.clip(q[::2, ::2], -Caps.pitch, Caps.pitch), 5, mode="nearest"), np.ones((2, 2), np.float32)) * CELL for q in np.gradient(H, CELL)]
         A = lambda q: ndi.uniform_filter(q, 13, mode="nearest") / CELL                # with the median before it: over a good metre, kerbs do not count  # noqa: E731
-        sx, sy = [np.where(nan, 0, A(q)) for q in (px, py)]
+        # the bank under the side of a bridge is no slope of the bridge: beside a jump the ground on this side of it counts, where there is some
+        jump = ndi.maximum_filter(ndi.maximum_filter(np.where(nan, -np.inf, h), 5) - lo5 > 0.15, 11) | (w1 < 0.5)
+        flat = A(np.where(jump, 0.0, CELL).astype(np.float32))
+        sx, sy = [np.where(nan, 0, np.where(flat > 0.15, A(np.where(jump, 0, q)) / np.maximum(flat, 0.15), A(q))) for q in (px, py)]
         self.steep[si, sj] = np.hypot(sx, sy) > Caps.long
         self.sx[si, sj], self.sy[si, sj] = (sx, sy) if Caps.ramp_rules else (0.0, 0.0)
         seen = np.where(old, 0.0, fast.steps(h, old, px, py))

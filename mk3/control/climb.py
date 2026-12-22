@@ -221,6 +221,7 @@ class Climber:
 
     def __init__(self, mass):
         self.mass = mass
+        self.tries, self.off, self.at = 0, 0.0, None           # tries at one place; where its edges are against the map (m), says the front tip
         self.reset()
 
     def reset(self):
@@ -239,14 +240,15 @@ class Climber:
         self.why = ""
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
-        self.far, self.t_still, self.t_low, self.tries = None, 0.0, 0.0, 0
-        self.back, self.off = None, 0.0                        # x to back up to before the next try; where the edges are against the map (m), says the front tip
+        self.far, self.t_still, self.t_low, self.again = None, 0.0, 0.0, False
         self.al = 0.0
         self.f_wheel = 1.0
 
     # ---------------------------------------------------------------- start, planning in the background
     def start(self, s, d, edge_yaw):
         self.reset()
+        if self.at is None or math.hypot(s["pos"][0] - self.at[0], s["pos"][1] - self.at[1]) > 0.7:
+            self.tries, self.off, self.at = 0, 0.0, None
         self.d = d
         self.line = (float(s["pos"][0]), float(s["pos"][1]), s["yaw"] + clamp(edge_yaw, -0.5, 0.5))
         self.phi = -s["pitch"]
@@ -271,7 +273,7 @@ class Climber:
     def update(self, s, v_cmd, dt, height):
         """References (wbc.Ref) for this step."""
         x, y = self.along(s)
-        v_cmd = self._again(s, x, v_cmd, dt)
+        self.again = self._stuck(s, x, v_cmd, dt)              # (LowLevel backs up then, and comes again)
         if v_cmd * self.d < -0.01 and not self.gap and self.on[0] and self.on[1]:
             self.d = -self.d
             self.plan = self.work = None
@@ -289,48 +291,44 @@ class Climber:
         path = self._rollout(pl, i, s)
         return self._follow(s, r, pl, x, fi, path, v_cmd, dt)
 
-    def _again(self, s, x, v_cmd, dt):
-        """It does not get on, or the front tip slid down the face of a step it should stand on: back up, note where the edge really is, try again."""
-        go, pl = 1.0 if v_cmd > 0 else -1.0, self.plan
-        if self.back is not None:
-            if (x - self.back[0]) * self.back[1] < 0 or v_cmd * self.back[1] <= 0:
-                self.back = self.far = None
-                return v_cmd
-            self.back[2] += dt
-            if self.back[2] > 0.5 and not self.gap:
-                self.on = [True, True]
-            return -0.2 * self.back[1]
-        if abs(v_cmd) < 0.01 or self.gap or pl is None or go != self.d or not self.on[1 if go > 0 else 0]:
+    def _stuck(self, s, x, v_cmd, dt):
+        """Does it not get on, or did the front tip slide down the face of a step it should stand on? Notes where the edge really is."""
+        go, pl = 1 if v_cmd > 0 else -1, self.plan
+        if abs(v_cmd) < 0.01 or self.gap or pl is None or go != self.d or not self.on[0 if go < 0 else 1]:
             self.far, self.t_low = None, 0.0
-            return v_cmd
+            return False
         if self.far is None or (x - self.far) * go > 0.005:
             self.far, self.t_still = x, 0.0
         self.t_still += dt
-        low = False
+        ahead = ()
         if self.on[0] and go > 0:
-            q, zt = s["qF"], W.tip_xz(s["qF"], True)
-            xt = x + self.tip_x(s, True)
-            zt = s["pos"][2] - math.sin(s["pitch"]) * zt[0] + math.cos(s["pitch"]) * zt[1] - W.TR
-            i = int((xt + self.dx + self.off - pl.x0) / P.DX)
-            ahead = np.flatnonzero(pl.rf[i:i + 16] > zt + 0.03)      # 80 mm: is a step there that the tip stands in front of?
-            low = len(ahead) > 0
-        self.t_low = self.t_low + dt if low and self.t_on[0] > 0.1 else 0.0
-        if (self.t_still > self.STILL or self.t_low > 0.3) and self.tries < self.TRIES:
-            if low:                                            # the tip's front touches the face
-                self.off = clamp(self.off + pl.x0 + (i + ahead[0]) * P.DX - (xt + self.dx + self.off + W.TR), -0.04, 0.04)
-            self.tries, self.back, self.dx = self.tries + 1, [x - go * self.BACK, go, 0.0], 0.0
-        return v_cmd
+            a, b = W.tip_xz(s["qF"], True)
+            z = s["pos"][2] - math.sin(s["pitch"]) * a + math.cos(s["pitch"]) * b - W.TR
+            xt = x + self.dx + self.off + self.tip_x(s, True)
+            i = int((xt - pl.x0) / P.DX)
+            ahead = np.flatnonzero(pl.rf[i:i + 16] > z + 0.03)       # a step within 80 mm that the tip stands in front of
+        self.t_low = self.t_low + dt if len(ahead) and self.t_on[0] > 0.1 else 0.0
+        if self.t_still < self.STILL and self.t_low < 0.3:
+            return False
+        if self.tries >= self.TRIES:
+            self.blocked, self.why = True, "stuck"
+            return False
+        if len(ahead):                                         # its front touches the face
+            self.off = clamp(self.dx + self.off + pl.x0 + (i + ahead[0]) * P.DX - xt - W.TR, -0.04, 0.04)
+        self.tries, self.at, self.dx, self.far = self.tries + 1, (s["pos"][0], s["pos"][1]), 0.0, None
+        return True
 
     def _early(self, s, x, v_cmd, dt):
-        """The wheels stand against an edge that the map shows further on: from now on they are where it goes up.
+        """The wheels stand against an edge that the map shows further on: from now on they are where it goes up. (Or they are lower than
+        the map says there: then it is further on.)
         Or the front tip came down short of an edge that is further on than the map shows it."""
         now = self.d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
-        stuck = abs(v_cmd) > 0.01 and self.v > 0.08 and now < 0.05 and self.on[0] and self.on[1]
+        stuck = abs(v_cmd) > 0.01 and self.v > 0.08 and (now < 0.05 or self.t_still > 0.4) and self.on[0] and self.on[1]
         self.t_stall = self.t_stall + dt if stuck else 0.0
         if self.t_stall > 0.06:
             pl, x0 = self.plan, x + self.d * max(self.dx, 0.0)
             wheels = pl is None or P.at(pl.zw, pl.x0, P.DX, x0 + self.d * 0.07) - P.at(pl.zw, pl.x0, P.DX, x0) > 0.012
-            self.dx = clamp(self.dx + (1 if wheels else -1) * self.EARLY * dt, -self.MAP, self.MAP)
+            self.dx = clamp(self.dx + (1 if wheels and self.dz > -0.01 else -1) * self.EARLY * dt, -self.MAP, self.MAP)
         self.dx *= math.exp(-abs(now) * dt / 0.20)
 
     def _stand(self, s, r, x, dt, height):
@@ -509,7 +507,11 @@ class Climber:
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
         r.th = -self.phi
         if self.f_wheel > 0.3:
-            self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
+            e, k = s["pos"][2] - z_here - self.dz, (P.at(pl.zw, pl.x0, P.DX, x + 0.01) - P.at(pl.zw, pl.x0, P.DX, x - 0.01)) / 0.02
+            if abs(k) > 0.4:                                   # rolling over an edge: higher or lower than expected, so the edge is nearer or further
+                self.dx = clamp(self.dx + d * clamp(8.0 * e * k / (k * k + 0.2), -0.15, 0.15) * dt, -self.MAP, self.MAP)
+            else:
+                self.dz += clamp(e, -0.06 * dt, 0.06 * dt)
         look = x + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):

@@ -27,6 +27,9 @@ an area without a note was interrupted before it could write one. The code on th
 - Physically possible only: no part may pass through another, in the robot, the world and the film. Every number in the texts is measured, also the bad ones.
 - Edge loads on a main wheel: 600 N in every climb, 820 N once (tyre law 2); flat 2,180 N once, 1,440 N repeated. Tip: 383 N per wheel, 515 N together, 80 N sideways. Body and arms never touch.
 - Slopes: across at most 5 deg, straight up or down at most 12 deg, no turning above 5 deg (a sideways bump of 13 N s topples it across 12 deg; a fallen robot can roll away). Drop 0.22 m empty, 0.20 m with 4 kg.
+- LiDAR mast: up whenever the robot drives, climbs or works, down only as a ball, unfolding and getting up. Sideways falls with the mast up: the LiDAR's head meets the ground in 9 of 48, each counts as a damaged mast (rods bend from about 290 N). A cure in the CAD is being looked at and does not hold up the freeze.
+- Tip side load: aim at 80 N, 90 N allowed (calc_arm.py with 90 N: 72 checks, 0 below, lowest 1.05).
+- Stairs: the front depth camera must see (the LiDAR sees nearly nothing from a step); no picture = wait, then back down. No stairs with open risers.
 - Never "100 times better" as a blanket claim: docs/13 gives the real ratio of every front, also where Mk3 is worse (top speed).
 
 ## Rented machines (Google Colab, the owner's units)
