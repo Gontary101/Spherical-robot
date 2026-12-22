@@ -49,10 +49,10 @@ class Autonomy:
         self.ms = {}
         self.t_far = self.t_near = -9.0
         self.cmd = dict(v=0.0, w=0.0, hold=True, request=None)
-        self.people_seen = -1e9
+        self.people_seen = self.people_near = -1e9
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
-        self.trail, self.n_stuck, self.falls = [], 0, 0
+        self.trail, self.n_stuck, self.stuck_at, self.falls = [], 0, [], 0
         self.touch = None
         self.askew, self.start, self.careful = False, dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
@@ -212,6 +212,8 @@ class Autonomy:
         self.people, self.movers = self.tracker.people(), self.tracker.people(all=True)
         if self.people:
             self.people_seen = t
+            if any(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 3.0 for q in self.people):
+                self.people_near = t
         if self.goal is None:
             up = self.low or p.get("mode") in ("getup", "ball", "unfold")
             if up:
@@ -806,20 +808,23 @@ class Autonomy:
         if any(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 1.5 for q in self.people) and t - self.t_escape < 12.0:
             return False
         self.n_stuck += 1
+        self.stuck_at = [q for q in self.stuck_at if t - q[0] < 120.0] + [(t, self.pos[0], self.pos[1])]
+        here = sum(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 2.0 for q in self.stuck_at)
         self.t_escape = t
         self.trail.clear()
         self.local.reset()
         self.map.forget(self.pos[:2], 2.0, t - 1.0)                    # what is there will be seen again
-        if self.n_stuck % 3 == 0 and self.local.path:                  # the way does not work: close it for a while
+        if here % 3 == 0 and self.local.path:                          # the way does not work: close it for a while, a short one if it may have been people
+            jam = self.JAM if t - self.people_near > 15.0 else 60.0
             way = np.array([q[:2] for q in self.local.path])
             way = way[np.hypot(*(way - self.pos[:2]).T) < 2.0] if len(way) > 1 else way
             way = way if len(way) > 1 else np.array([self.pos[:2], self.local.path[-1][:2]])
             h = np.arctan2(*np.gradient(way, axis=0).T[::-1])
             q = way[np.argmin([self.view.clearance(x, y, a) for (x, y), a in zip(way, h)])]        # at its narrowest
-            self.field.blocked.append((q[0], q[1], 0.3, t + self.JAM))
+            self.field.blocked.append((q[0], q[1], 0.3, t + jam))
             if self.field.atlas is not None and self.p2m is not None:
                 c, s, tx, ty = self.p2m
-                self.field.atlas.jams.append((c * q[0] - s * q[1] + tx, s * q[0] + c * q[1] + ty, 0.3, t + self.JAM))
+                self.field.atlas.jams.append((c * q[0] - s * q[1] + tx, s * q[0] + c * q[1] + ty, 0.3, t + jam))
         self.escape = dict(t=t, d=0.5 + 0.2 * (self.n_stuck % 3), why="no progress: making room and looking again")
         self.t_far = self.t_near = -9.0
         return self._escape(p)

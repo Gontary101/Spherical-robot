@@ -203,7 +203,7 @@ def even(r):
 
 def load(path):
     r = json.load(open(path)); r["name"] = os.path.basename(path)[:-5]
-    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); return even(r)
+    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}; return even(r)
 
 
 def rec(name):
@@ -264,6 +264,21 @@ def pose(P, hz, t):
     a, b = P[i], P[j]; q = b[3:] if a[3:] @ b[3:] >= 0 else -b[3:]
     q = a[3:] * (1 - u) + q * u
     return a[:3] * (1 - u) + b[:3] * u, q / np.linalg.norm(q)
+
+
+def track(r, b, P, t):
+    """Places and attitudes of a recorded body at the times t (s): from every physics step where the recording has them (footballs), else from its samples P."""
+    F = r.get("fine", {}).get(b)
+    if F is None: X = [pose(P, r["hz"], x) for x in t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
+    q = F[:, 4:8] * np.cumprod(np.r_[1, np.where((F[1:, 4:8] * F[:-1, 4:8]).sum(1) < 0, -1, 1)])[:, None]; Q = np.stack([np.interp(t, F[:, 0], q[:, k]) for k in range(4)], 1)
+    return np.stack([np.interp(t, F[:, 0], F[:, 1 + k]) for k in range(3)], 1), Q / np.linalg.norm(Q, axis=1, keepdims=True)
+
+
+def ways(r, b, t):
+    """What the recorded speeds of a body add up to until the times t (record.py: m along x, y, z; rad; m of doubt), or None."""
+    F = r.get("fine", {}).get(b); W = r.get("way", {}).get(b)
+    if F is not None and "shift" not in r: return np.stack([np.interp(t, F[:, 0], F[:, 8 + k]) for k in range(5)], 1)
+    return None if W is None else np.stack([np.interp(t, np.arange(len(W)) / r["hz"], W[:, k]) for k in range(5)], 1)
 
 
 def smooth_robot(r, t, lag):

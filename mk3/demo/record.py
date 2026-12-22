@@ -84,7 +84,8 @@ class Recorder:
         self.out["way"] = {b: [] for b in [*self.out["bodies"], *self.dyn]}; self._id = np.array([self.dyn.get(b) or m.body(b).id for b in self.out["way"]]); self._way = np.zeros((len(self._id), 5)); self._v = None
         # a football is pressed in where it hits, 2 mm for every m/s: for every physics step the plane it is flat on (time; point on the other thing; normal towards the ball; depth).
         # The picture flattens it there (film/blender_film.py), so that it does not reach into what it hits
-        self.balls = {b: int(m.body_geomadr[i]) for b, i in self.dyn.items() if b.startswith("ball")}; self.out["dents"] = {}
+        self.balls = {b: int(m.body_geomadr[i]) for b, i in self.dyn.items() if b.startswith("ball")}; self.out["dents"] = {}; self.out["fine"] = {}; self._was = {}
+        # and it turns round within milliseconds: while it moves its state is kept at every physics step (time, pose, way), or the film would cut the corner 30 mm before the wall
         self.out["dyn_obj"] = {g["body"]: g.get("obj", g["body"]) for g in self.geoms if g.get("dyn")}
 
     def _axle(self, b, i):
@@ -117,7 +118,15 @@ class Recorder:
         if self._v is not None:
             dt = d.time - self._v[2]; self._way[:, :3] += (v + self._v[0]) / 2 * dt; self._way[:, 3] += np.maximum(a, self._v[1]) * dt; self._way[:, 4] += np.linalg.norm(v - self._v[0], axis=1) / 2 * dt
         self._v = v, a, d.time
-        going = {b: g for b, g in self.balls.items() if np.linalg.norm(v[list(self.out["way"]).index(b)]) > .05}
+        going = {}
+        for b, g in self.balls.items():
+            j = list(self.out["way"]).index(b); k = i[j]; now = [round(d.time - self.t0, 4), *[round(float(x), 5) for x in (*d.xpos[k], *d.xquat[k], *self._way[j])]]
+            if np.linalg.norm(v[j]) > .05:
+                going[b] = g; F = self.out["fine"].setdefault(b, [])
+                if b in self._was and (not F or F[-1][0] < self._was[b][0]): F.append(self._was[b])      # as it lay just before
+                F.append(now)
+            elif self.out["fine"].get(b) and self.out["fine"][b][-1][0] == self._was[b][0]: self.out["fine"][b].append(now)      # as it came to rest
+            self._was[b] = now
         if going:
             mujoco.mj_collision(m, d); G = d.contact.geom
             for b, g in going.items():

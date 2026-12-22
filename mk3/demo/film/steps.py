@@ -31,10 +31,10 @@ def turn(a, b):
     return 2 * np.arccos(np.clip(np.abs((a * b).sum(-1)) / np.linalg.norm(a, axis=-1) / np.linalg.norm(b, axis=-1), 0, 1))
 
 
-def follows(X, Q, W, hz, t, turns=True):
-    """Largest misfit of the places X (and attitudes Q) at the times t with what the recorded speeds add up to (W, record.py): (m, index), (rad, index)."""
+def follows(X, Q, C, turns=True):
+    """Largest misfit of the places X (and attitudes Q) with what the recorded speeds add up to at the same moments (C, filmspec.ways): (m, index), (rad, index)."""
     if len(X) < 2: return (0.0, 0), (0.0, 0)
-    x = np.arange(len(W)) / hz; C = np.stack([np.interp(t, x, W[:, k]) for k in range(5)], 1); D = np.diff(C, axis=0); miss = np.linalg.norm(np.diff(X, axis=0) - D[:, :3], axis=1) - D[:, 4]; i = int(miss.argmax())
+    D = np.diff(C, axis=0); miss = np.linalg.norm(np.diff(X, axis=0) - D[:, :3], axis=1) - D[:, 4]; i = int(miss.argmax())
     spin = turn(Q[1:], Q[:-1]) - np.minimum(D[:, 3], np.pi) if turns else np.zeros(1); j = int(spin.argmax()); return (max(0.0, float(miss[i])), i), (max(0.0, float(spin[j])), j)
 
 
@@ -52,7 +52,10 @@ def recording(r):
         if len(P) < 2: continue
         t = np.arange(len(P)) / hz
         if b in Z:
-            (d, i), (a, j) = follows(P[:, :3], P[:, 3:], Z[b], hz, t, not b.startswith("tip")); out += [(f"step {b}", d, FIT, i / hz), (f"turn {b} (rad)", a, SPIN, j / hz)]
+            F = r.get("fine", {}).get(b)      # a football: every physics step, not only the samples
+            if F is not None: P, t, W = F[:, 1:8], F[:, 0], F[:, 8:]
+            else: W = Z[b]
+            (d, i), (a, j) = follows(P[:, :3], P[:, 3:], W, not b.startswith("tip")); i, j = float(t[i]) * hz, float(t[j]) * hz; out += [(f"step {b}", d, FIT, i / hz), (f"turn {b} (rad)", a, SPIN, j / hz)]
         else: d, i, _ = alone(P[:, None, :3], t); out.append((f"step {b} (no speeds recorded)", d, SMALL, i / hz))
     for p in range(max((len(x) for x in r["people"]), default=0)):
         k = [i for i, x in enumerate(r["people"]) if len(x) > p]; T = np.array([r["people"][i][p] for i in k], float)
@@ -89,7 +92,7 @@ def film(F, s, S, act):
     for b, P in X.items():
         P = np.array(P)
         if np.ptp(P, 0).max() < 5e-4: continue
-        if b in Z: (d, i), (a, j) = follows(P[:, :3], P[:, 3:], Z[b], hz, t, not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
+        if b in Z: (d, i), (a, j) = follows(P[:, :3], P[:, 3:], FS.ways(r, b, t), not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
         else: d, i, _ = alone(P[:, None, :3], T); o.append((f"step {b} alone", d, SMALL, at(P[i]), fr(i)))
     for j, H in enumerate(bones): H = np.array(H); d, i, p = alone(H, T); o.append((f"step person{j} limb alone", d, SMALL, at(H[i, p]), fr(i)))
     for m, P in leaf.items():

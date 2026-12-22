@@ -118,7 +118,7 @@ def _floor(m):
     r = n.math("ADD", n.ramp(n.img(g["rough"], w, True), 0.2, 0.9, 0.16, 0.42), n.ramp(cloud, 0.3, 0.7, 0.10, -0.04))
     uv = n.new("ShaderNodeCombineXYZ", {0: n.ramp(p.outputs[0], X0, X1), 1: n.ramp(p.outputs[1], Y0, Y1)})
     use = n.new("ShaderNodeSeparateColor", {0: n.img(os.path.join(bl.ASSETS, "derived", "workshop_floor.png"), uv.outputs[0], True, "EXTEND")})
-    c = n.mix(c, (0.020, 0.019, 0.018), n.math("MULTIPLY", n.ramp(use.outputs[0], 0.25, 0.85), 0.85))
+    c = n.mix(c, (0.020, 0.019, 0.018), n.math("MULTIPLY", n.ramp(use.outputs[0], 0.34, 0.95), 0.75))
     dust = n.math("MULTIPLY", use.outputs[1], n.ramp(n.noise(5.0, detail=8, rough=0.75), 0.30, 0.70, 0.25, 1.0))
     c = n.mix(c, (0.30, 0.285, 0.26), n.math("MULTIPLY", dust, 0.55))
     r = n.math("ADD", r, n.math("MULTIPLY", dust, 0.4))
@@ -149,9 +149,11 @@ def _peg(m):
     n.bsdf(n.mix(c, (0.010, 0.010, 0.010), hole), 0.45, 0.0, n.bump(hole, 0.001, -0.6))
 
 
-bl.MATS["work_floor"], bl.MATS["peg_panel"], bl.MATS["sheet_a"], bl.MATS["sheet_b"] = _floor, _peg, _sheet(0), _sheet(1)
+bl.MATS["work_floor"], bl.MATS["peg_panel"], bl.MATS["sheet_a"], bl.MATS["sheet_b"], bl.MATS["sheet_c"] = _floor, _peg, _sheet(0), _sheet(1), _sheet(2)
 plain("work_ceiling", (0.62, 0.61, 0.58), 0.9, noise=0.03, scale=3)
 plain("esd_mat", (0.020, 0.075, 0.13), 0.62, noise=0.08, scale=30, bump=0.0002, bscale=700)
+plain("rag", (0.215, 0.060, 0.045), 0.92, noise=0.22, scale=22, bump=0.0004, bscale=900)
+plain("tape_roll", (0.45, 0.30, 0.13), 0.5, noise=0.05, scale=40)
 plain("pine", (0.42, 0.285, 0.155), 0.62, noise=0.16, scale=18, bump=0.0003, bscale=160)
 plain("door_steel", (0.24, 0.255, 0.26), 0.45, noise=0.12, scale=10, wear=(0.42, 0.42, 0.41))
 plain("shade_in", (0.62, 0.60, 0.55), 0.5)
@@ -163,6 +165,8 @@ FACE = rz(R90)                                                # wheel axis towar
 WINDOW = (61.0, 64.1, 2.85, 3.85)                             # x from, to; z from, to
 DOOR = (56.6, 59.9, 3.0)                                      # roller door in the north wall: x from, to, height
 
+CALM = dict(industrial_pastic_container=(0.55, 0.75), plastic_crate_02=(0.82, 0.85))      # saturation, value: nothing louder than the robot's lamps
+
 
 class Shop:
     def __init__(self, coll):
@@ -173,6 +177,14 @@ class Shop:
         if (name, pick) not in self.cache:
             m = bl.gltf(name)
             me = bl.join([m[k] for k in m if (pick is None or k in pick) and not any(s in k for s in skip)], name + "_" + str(len(self.cache))).data
+            for m in me.materials if name in CALM else ():
+                t = m.node_tree
+                q = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"]
+                h = t.nodes.new("ShaderNodeHueSaturation")
+                h.inputs["Saturation"].default_value, h.inputs["Value"].default_value = CALM[name]
+                a = q.links[0].from_socket
+                t.links.new(a, h.inputs["Color"])
+                t.links.new(h.outputs[0], q)
             v, _ = bl.arrays(me)
             lo, hi = v.min(0), v.max(0)
             bl.move(me, bl.EYE, (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
@@ -331,7 +343,7 @@ def dress(sh, coll):
     X = X1 - 0.02
     # ---- shelf: boards at 0.66, 1.09 (right), 1.32 (left), 1.75 (right); world y = 3.2315 - local x
     put(M("steel_frame_shelves_03"), X - 0.42, 3.1, 0.0002, rz(-R90))
-    x = X - 0.42
+    x = x_ = X - 0.42
     for i in range(5):                                        # tread segments, sorted, ready to be screwed on
         put(P["segment"], x - 0.16, 3.02 - 0.222 * i, 0.66, rz(math.pi + 0.05 * (i % 2)) @ UP, f"segment{i}")
     for i in range(3):
@@ -475,6 +487,7 @@ def dress(sh, coll):
     for i in range(2):
         put(P["shell"], X - 0.518 + 0.236 * i, 0.82, 0.24, rz(math.pi * i) @ UP, f"shell_low{i}")
     put(M("metal_stool_02"), X - 1.30, 0.62, 0.0002, rz(0.3))
+    traces(sh, coll, bx0, zt)
     # ---- by the north wall: finished wheels on a pallet, crates
     b, x, y = MB(706), 62.62, 4.60
     for sg in (-1, 0, 1):
@@ -496,7 +509,73 @@ def dress(sh, coll):
     for z in (0.352, 0.469, 0.586):                           # labels on the drawers, crates and boxes
         for y in (3.98, 3.50):
             label(b, X - 0.42 - 0.3605, y, z - 0.012)
+    for i in range(4):                                        # no crate stays empty
+        put(P["pad"], X - 0.55 + 0.10 * i, 0.36, 0.24, rz(math.pi) @ UP, f"pad_low{i}")
+    for i in range(2):
+        put(P["segment"], x_ - 0.146 + 0.240 * i, 2.88, 0.02, rz(math.pi * i) @ UP, f"segment_low{i}")
+        put(P["shell"], 61.55 - 0.118 + 0.236 * i, 4.62, 0.53, rz(math.pi * i) @ UP, f"shell_wall{i}")
     sh.settle(b.obj("studio_labels", coll), (1.0, 0, 0), 0.02)
+
+
+def traces(sh, coll, bx0, zt):
+    """What work leaves behind: the drawing in use, a rag over the edge, swarf at the vice and under it, tape on the stool."""
+    M, put, r = sh.model, sh.put, np.random.default_rng(31)
+    b, R0 = MB(707), 0.028                                    # drawing, hangs over the front edge with its title block
+    s = np.linspace(0, 0.42, 43)
+    y = np.linspace(-0.735, -0.735 - 0.594, 13)
+    flat, arc = 0.235, R0 * R90
+    P = np.empty((len(s), len(y), 3))
+    for i, q in enumerate(s):
+        a = min(max(q - flat, 0) / R0, R90)
+        d = max(q - flat - arc, 0)
+        lift = 0.003 * math.sin(math.pi * min(q / flat, 1)) ** 2
+        P[i, :, 0] = bx0 + flat - min(q, flat) - R0 * math.sin(a) - 0.10 * d
+        P[i, :, 1] = y
+        P[i, :, 2] = zt + 0.0006 + lift * (0.5 + 0.5 * np.sin(5 * y)) - R0 * (1 - math.cos(a)) - d
+    U, V = np.meshgrid(np.linspace(0, 1, len(y)), 1 - s / 0.42, indexing="xy")
+    b.sheet(P, "sheet_c", np.stack([U, V], -1), uvoff=False)
+    b.obj("bench_drawing", coll)
+    b = MB(708)                                               # rag
+    n, m = 70, 44
+    q, w = np.linspace(0, 0.33, n), np.linspace(-0.5, 0.5, m)
+    P = np.empty((n, m, 3))
+    for i, t in enumerate(q):
+        a = min(max(t - 0.12, 0) / 0.012, R90)
+        d = max(t - 0.12 - 0.012 * R90, 0)
+        fold = np.sin(w * 17 + 0.6 + 2.0 * d) * 0.5 + 0.5 * np.sin(w * 31 + 1.1 - 3 * t)
+        k = min(1.0, d / 0.10)
+        half = 0.105 * (1 - 0.25 * k) + 0.012 * math.sin(9 * t)
+        top = 0.0008 + (0.007 * (fold + 1) + 0.004 * np.sin(40 * t + 9 * w) + 0.004) * min(1, 1.4 * math.sin(min(t / 0.12, 1) * math.pi) ** 2 + 0.05)
+        P[i, :, 0] = bx0 + 0.12 - min(t, 0.12) - (0.012 + 0.0008) * math.sin(a) - k * 0.011 * (1.1 + fold) - 0.002 * (a > 0)
+        P[i, :, 1] = 0.525 + w * 2 * half
+        P[i, :, 2] = zt + (top if a == 0 else 0.0014) - 0.012 * (1 - math.cos(a)) - d - (0.022 * np.cos(w * 5 + 0.7) * k)
+    b.sheet(P, "rag")
+    b.sheet(P - np.array([0.0006, 0, -0.0006]), "rag", flip=True)
+    b.obj("rag", coll)
+    b = MB(709)                                               # two rolls of tape on the stool
+    b.rev([(0.038, 0.0), (0.052, 0.0), (0.052, 0.025), (0.038, 0.025), (0.038, 0.0)], "tape_roll", 40)
+    me = b.mesh("tape_roll")
+    put(me, 63.25, 0.60, 0.47, bl.EYE, "tape0")
+    put(me, 63.258, 0.592, 0.50, bl.EYE, "tape1")
+    others = [(sh.tree(o.data)[0], o.matrix_basis.inverted(), o) for o in coll.objects if o.type == "MESH" and o.name not in ("studio_floor", "studio_shell")]
+    b, k = MB(710), 0                                         # swarf: curls of steel from the drill
+    while k < 150:
+        low = r.random() < 0.45
+        px, py = (bx0 - 0.02 - abs(r.normal(0, 0.09)), r.normal(0.92, 0.17)) if low else (bx0 + r.uniform(0.012, 0.20), r.normal(0.93, 0.12))
+        if not -1.5 < py < 1.28 or px < 63.4:
+            continue
+        rad, turns, rise = r.uniform(0.0012, 0.0032), r.uniform(1.0, 3.5), r.uniform(0.0012, 0.0030)
+        t = np.linspace(0, turns * 2 * math.pi, int(9 * turns) + 3)
+        c = np.stack([rise * t / (2 * math.pi) * 1.0, rad * np.cos(t), rad * np.sin(t)], 1)
+        c[:, 0] -= c[:, 0].mean()
+        c = c @ rz(r.uniform(0, 2 * math.pi)).T
+        z = 0.0 if low else zt
+        c += (px, py, z + 0.0005 - c[:, 2].min())
+        if any((h := T.find_nearest(I @ mathutils.Vector((px, py, z + 0.004))))[0] is not None and h[3] < (0.009 if o.name != "work_bench" or low else 0.0) for T, I, o in others):
+            continue
+        b.tube(c, 0.00022, "steel", seg=5)
+        k += 1
+    b.obj("swarf", coll)
 
 
 def lights(coll):
@@ -515,15 +594,13 @@ def lights(coll):
     lamp("AREA", "door_sky", (dx, Y1 + 0.28, dh / 2 + 0.02), (dx, 0, dh / 2 - 0.4), 900, (0.86, 0.93, 1.0), shape="RECTANGLE", size=DOOR[1] - DOOR[0] - 0.02, size_y=dh - 0.06)
     a, e = math.radians(-28), math.radians(20)                # way of the sun: through the door, behind the robot, to the shelf
     d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), -math.sin(e)])
-    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 12.0, (1.0, 0.80, 0.58), angle=math.radians(0.6))
+    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 24.0, (1.0, 0.80, 0.58), angle=math.radians(0.6))
     w = WINDOW                                                # high window behind the robot: the bright edge on its tread
-    lamp("AREA", "window_sky", ((w[0] + w[1]) / 2, Y1 - 0.02, (w[2] + w[3]) / 2), (S[0], 0, 0.4), 300, (0.88, 0.94, 1.0), shape="RECTANGLE", size=w[1] - w[0] - 0.1, size_y=w[3] - w[2] - 0.1)
+    lamp("AREA", "window_sky", ((w[0] + w[1]) / 2, Y1 - 0.02, (w[2] + w[3]) / 2), (S[0], 0, 0.4), 800, (0.88, 0.94, 1.0), shape="RECTANGLE", size=w[1] - w[0] - 0.1, size_y=w[3] - w[2] - 0.1)
     X = X1 - 0.02
-    for i, y in enumerate((-0.9, 1.2)):                       # tubes under the ceiling above the bench
-        lamp("AREA", f"tube{i}", (X - 0.95, y, 3.0), (X - 0.15, y, 1.2), 34, (1.0, 0.86, 0.66), shape="RECTANGLE", size=0.10, size_y=1.2)
+    lamp("AREA", "tube", (X - 0.95, 0.2, 3.0), (X - 0.15, 0.2, 1.2), 50, (1.0, 0.86, 0.66), shape="RECTANGLE", size=0.10, size_y=3.0)      # under the ceiling above the bench
     lamp("AREA", "bench_light", (X - 0.62, -0.35, 1.98), (X - 0.05, -0.45, 1.25), 9, (1.0, 0.74, 0.46), shape="RECTANGLE", size=0.9, size_y=0.05)
-    lamp("AREA", "back_window", (62.9, Y0 + 0.05, 3.1), (S[0], 0, 0.5), 75, (0.82, 0.91, 1.0), shape="RECTANGLE", size=2.2, size_y=0.9)
-    lamp("AREA", "ceiling_bounce", (S[0], -0.5, 4.1), (S[0], -0.5, 0), 25, (0.95, 0.97, 1.0), shape="RECTANGLE", size=4.0, size_y=3.0)
+    lamp("AREA", "ceiling_bounce", (S[0], -0.8, 4.1), (S[0], -0.5, 0), 45, (0.92, 0.96, 1.0), shape="RECTANGLE", size=5.0, size_y=4.0)
 
 
 def build(coll):

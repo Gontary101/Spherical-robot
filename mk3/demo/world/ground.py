@@ -577,8 +577,6 @@ def paving(coll):
         for j in range(n):
             a, c = y0 + (y1 - y0) * j / n, y0 + (y1 - y0) * (j + 1) / n
             slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(a + c) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=c - a - 0.006, rx=0, ry=0, rot=j % 2, tint=float(q.r.uniform(-1, 1))), "flag", L.FLAG_SRC[j % 9], r=0.002)
-    for y0, y1 in L.CHEEKS["y"]:                              # and one behind the head of each cheek of the stairs
-        slab(q, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(y0 + y1) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=y1 - y0 - 0.006, rx=0, ry=0, rot=0, tint=0.2), "flag", L.FLAG_SRC[4], r=0.002)
     q.obj("square_slabs", coll)
     b = MB(12)
     foot = min(L.X_STAIR, L.X_RAMP)
@@ -589,11 +587,6 @@ def paving(coll):
     for y0, y1 in ((-14.0, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2, L.RAMP["y0"] - 0.002), (L.RAMP["y1"] + 0.002, L.Y_N)):
         bedsheet(b, L.X_RAMP - 0.0015, L.X_SQ + 0.012, y0 + 0.002, y1 - 0.003, L.Z1, "bed")
     b.quad([(L.X_KERB + 0.149, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_S - 12, L.Z1 - 0.022), (L.X_BAND - 0.0035, L.Y_N + 12, L.Z1 - 0.022), (L.X_KERB + 0.149, L.Y_N + 12, L.Z1 - 0.022)], "bed")
-    # up to the feet of the cheeks, beside which the beds above end at the outline of the coping
-    beds = [(foot - 0.0015, L.X_SQ + 0.012, L.Y_S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.003, L.RAMP["y0"] - 0.005)]
-    for y0, y1 in ((L.CHEEKS["y"][0][0] - 0.004, L.CHEEKS["y"][0][1] - L.WALL_IN), (L.CHEEKS["y"][1][0] + L.WALL_IN, L.CHEEKS["y"][1][1] + 0.004)):
-        for r in left_over(foot - 0.0015, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
-            bedsheet(b, *r, L.Z1, "bed")
     b.obj("pavement_bed", coll)
     b = MB(13)
     e = L.X_RAMP + L.RAMP_RUN
@@ -604,21 +597,49 @@ def paving(coll):
     bedsheet(b, L.X_NOSE + 0.002, e, L.RAMP["y1"] + L.RWALL + g, yb, L.Z2, "bed_dry")
     bedsheet(b, e + 0.001, L.X_DRAIN[0] - 0.001, ya, yb, L.Z2, "bed_dry")
     bedsheet(b, L.X_THR + 0.001, L.X_WALL - 0.0015, ya, yb, L.Z2, "bed_dry")
-    # the strip between the first row and the walls as they stand, and the one before the front of the house in the south
-    beds = [(L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1) for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb))]
-    beds += [(0, L.X_NOSE, *L.STAIR_Y), (0, L.X_NOSE, L.RAMP["y0"], L.RAMP["y1"])]
-    for r in left_over(L.X_SQ + 0.24 - L.WALL_IN + 0.0005, L.X_NOSE, ya, yb, standing() + beds, 0.0005):
-        bedsheet(b, *r, L.Z2, "bed_dry")
-    bedsheet(b, L.X_DRAIN[1] + 0.003, 19.9985, L.Y_S - 0.028, ya - 0.0005, L.Z2, "bed_dry")
     b.obj("square_bed", coll)
     # pavement far along the street, both ends, and the one across: large slabs of texture, hardly seen
     b = MB(14)
     g, W, S = 0.003, L.X_NSIDE, L.Y_S
     for x0, x1, y0, y1 in ((L.X_KERB + 0.152, W - g, L.Y_N + 12.002, 46.99), (L.X_KERB + 0.152, W - g, -46.99, S - 12.002), (L.X_WEST + g, L.X_OPP - 0.152, -46.99, 46.99),
-                           (L.X_RAMP + g, W - g, S - 12.0, S - 11.5), (L.X_RAMP + g, 13.528, S - 11.5 + g, -14.002), *left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing()), (L.X_RAMP + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
+                           (L.X_RAMP + g, W - g, S - 12.0, S - 11.5), (L.X_RAMP + g, 13.51, S - 11.5 + g, -14.002), (L.X_SQ + g, 13.51, -14.0, S - 0.245), (L.X_RAMP + g, W - g, L.Y_N + 0.002, L.Y_N + 12)):
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_far", coll)
+
+
+def ends(coll):
+    """What the floors still need up to the walls and cheeks as they really stand (WALL_IN behind the outlines at which the beds of paving() end), and the
+    mortar in the upright joints between the walls. Objects of their own: leaves, grit and cigarette ends (litter.py) look for a place on the
+    stones of paving() alone, so they lie where they lay before these strips were found missing."""
+    g, S, ya, yb = 0.003, L.Y_S, L.Y_S + 0.003, L.Y_N - 0.003
+    foot = min(L.X_STAIR, L.X_RAMP)
+    b = MB(19)                                               # feet of the cheeks; before the front of the house in the south
+    beds = [(foot - 0.0015, L.X_SQ + 0.012, S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.003, L.RAMP["y0"] - 0.005)]
+    for y0, y1 in ((L.CHEEKS["y"][0][0] - 0.004, L.CHEEKS["y"][0][1] - L.WALL_IN), (L.CHEEKS["y"][1][0] + L.WALL_IN, L.CHEEKS["y"][1][1] + 0.004)):
+        for r in left_over(foot - 0.0015, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
+            bedsheet(b, *r, L.Z1, "bed")
+    laid = [(L.X_SQ + g + 0.002, 13.51 - 0.002, -14.0 - 0.002, S - 0.245 - 0.002)]
+    for x0, x1, y0, y1 in [*left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing() + laid), (13.51, 13.528, S - 11.5 + g, -14.002)]:
+        p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
+        b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
+    b.obj("pavement_ends", coll)
+    b = MB(20)                                               # between the first row of slabs and the walls; one stone behind the head of each cheek
+    beds = [(L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1) for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb))]
+    beds += [(0, L.X_NOSE, *L.STAIR_Y), (0, L.X_NOSE, L.RAMP["y0"], L.RAMP["y1"])]
+    for r in left_over(L.X_SQ + 0.24 - L.WALL_IN + 0.0005, L.X_NOSE, ya, yb, standing() + beds, 0.0005):
+        bedsheet(b, *r, L.Z2, "bed_dry")
+    bedsheet(b, L.X_DRAIN[1] + 0.003, 19.9985, S - 0.028, ya - 0.0005, L.Z2, "bed_dry")
+    for y0, y1 in L.CHEEKS["y"]:
+        slab(b, dict(x=(L.X_SQ + 0.24 + L.X_NOSE) / 2, y=(y0 + y1) / 2, z=L.Z2, lx=L.X_NOSE - L.X_SQ - 0.24 - 0.006, ly=y1 - y0 - 0.006, rx=0, ry=0, rot=0, tint=0.2), "flag", L.FLAG_SRC[4], r=0.002)
+    b.obj("square_ends", coll)
+    b = MB(21)
+    Y = {n: (y0 + 0.001, y1 - 0.001) for n, _, _, y0, y1, *_z in L.WALLS}
+    abut(b, Y["terrace_wall2"][1], 0.004, True)               # the ramp walls
+    abut(b, Y["terrace_wall3"][0], -0.004, True)
+    abut(b, Y["terrace_wall1"][1], 0.016, False)              # the cheeks of the stairs
+    abut(b, Y["terrace_wall2"][0], -0.016, False)
+    b.obj("wall_joints", coll)
 
 
 def lane(y):
@@ -880,10 +901,6 @@ def walls(coll):
             t = float(b.r.uniform(-1, 1))
             box = (x0, x1, p, q) if along else (p, q, y0, y1)
             b.abox(*box, z1 - L.COPING + 0.0005, z1, "coping", r=0.005, tint=t)
-        if n in ("terrace_wall2", "terrace_wall3"):
-            abut(b, y1 - 0.001 if n == "terrace_wall2" else y0 + 0.001, 0.004 if n == "terrace_wall2" else -0.004, True)               # the ramp wall
-        if n in ("terrace_wall1", "terrace_wall2"):
-            abut(b, y1 - 0.001 if n == "terrace_wall1" else y0 + 0.001, 0.016 if n == "terrace_wall1" else -0.016, False)              # the cheek of the stairs
         b.obj(n, coll)
     C = L.CHEEKS
     for j, (y0, y1) in enumerate(C["y"]):
@@ -965,5 +982,5 @@ def earth(coll):
 
 
 def build(coll):
-    for f in (earth, street, kerbs, setts, paving, steps, ramp, walls, drain):
+    for f in (earth, street, kerbs, setts, paving, ends, steps, ramp, walls, drain):
         f(coll)

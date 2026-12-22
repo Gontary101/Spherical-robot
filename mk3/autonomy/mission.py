@@ -280,10 +280,19 @@ class Mission:
         dt, start = self.t - q["t"], {k.id: k.z0 for k in self.nav.tracker.tracks}
         there = [a for a in self.nav.people if a[0] not in q["others"]]
         if np.linalg.norm(q["v"]) < 0.25:
-            c = [a for a in there if a[0] in start and np.linalg.norm(start[a[0]] - q["x"]) < 0.6]
+            c = [a for a in there if a[0] in start and self._from(q["x"], start[a[0]], a)]
         else:
             c = [a for a in there if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt] if dt < 3.0 else []
         return c if len(c) == 1 else []
+
+    @staticmethod
+    def _from(x, z0, a):
+        """Does a track (first seen at z0, now a) start where somebody stood at x? Or, if they had gone a few steps unseen, does its line lead back there?"""
+        d, u = z0 - x, np.array(a[1:3]) - z0
+        n = np.linalg.norm(u)
+        if np.linalg.norm(d) < 0.6:
+            return True
+        return n > 0.5 and 0.0 < d @ u / n < 2.0 and abs(d[0] * u[1] - d[1] * u[0]) / n < 0.4
 
     def _empty(self, q):
         """Has the place where they were seen last been seen empty since?"""

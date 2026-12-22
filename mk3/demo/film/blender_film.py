@@ -192,8 +192,7 @@ class Actors:
         if self.air: self.air.pose(S, self.breeze.t0 + k / self.F["fps"] if self.breeze else self.s.get("wind", 0.0) + k / self.F["fps"])
         t.append(time.time()); self.took = dict(zip(("poses", "pads", "wind", "air"), np.diff(t).round(1).tolist()))
 
-    def body_track(self, P):
-        X = [FS.pose(P, self.r["hz"], t) for t in self.t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
+    def body_track(self, P, b=None): return FS.track(self.r, b, P, self.t)
 
     def robot(self):
         r = self.r; self.bodies = {}
@@ -238,7 +237,7 @@ class Actors:
         for b, P in self.r["D"].items():
             o = bpy.data.objects.get(obj.get(b, b))
             if o is None: print("no object for body", b); continue
-            loc, q = self.body_track(P); moves = np.abs(loc - loc[0]).max() > 5e-4 or np.abs(np.abs((q * q[0]).sum(1)) - 1).max() > 1e-6
+            loc, q = self.body_track(P, b); moves = np.abs(loc - loc[0]).max() > 5e-4 or np.abs(np.abs((q * q[0]).sum(1)) - 1).max() > 1e-6
             key_pose(o, self.k, loc, q) if moves else self._rest(o, loc[0], q[0])
             if moves and b in self.r.get("dents", {}): self.dent(o, np.array(self.r["dents"][b], float), loc, q)
             self.loose.append(o)

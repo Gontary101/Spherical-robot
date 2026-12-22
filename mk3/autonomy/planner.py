@@ -548,10 +548,13 @@ class GlobalPlanner:
                 g = np.where(ins & ~known, g[:, iy.clip(0, g.shape[1] - 1), ix.clip(0, g.shape[2] - 1)], 0)
                 sx, sy = np.where(ins & ~known, c * g[0] + s * g[1], sx), np.where(ins & ~known, c * g[1] - s * g[0], sy)
         tall0 = tall.copy()                                         # without people and other passing things
-        for x, y, r, until in list(extra) + self.blocked:
+        for x, y, r, until in self.blocked:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
-        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
+        crowd = np.zeros(tall.shape, bool)                          # somebody standing in the way: dear, not closed, or the robot goes round the block for a person who moves on
+        for x, y, r, until in extra:
+            crowd |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < (r + BALL) ** 2
+        return dict(tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
     def _go_on(edge, phi, close, shut, z, far=40):
@@ -644,7 +647,7 @@ class GlobalPlanner:
         ny, nx = L["tall"].shape
         D = self._clear(L["tall"]) - BALL
         S = self._bumps(slowness(D), L)
-        S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0)
+        S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S, Z = self._edge_zone(S, L["edge"] > 0)
         S = S * self._mine(L)
         self._follow()
@@ -723,7 +726,7 @@ class GlobalPlanner:
         n = 2 * H
         D0 = self._clear(L["tall"])
         has_edge = bool((L["edge"] > 0).any())
-        unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0)
+        unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
@@ -803,6 +806,7 @@ class GlobalPlanner:
         self._top()
 
     KEEP = 0.2
+    PERSON = 8.0                             # s/m through somebody who stands: about 10 s, as long as one waits before asking or going another way
 
     def _mine(self, L):
         """Factor on the price of every cell: less along the way chosen last."""

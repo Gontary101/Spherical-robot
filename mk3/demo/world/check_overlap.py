@@ -40,7 +40,7 @@ GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crat
 JOB, PARTS = {}, 12                                         # what the parallel parts share
 ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
 # (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)
-GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall",
+GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall", "wall_joints",
               "garden_wall", "gate_wall", "passage_inside", "zebra", "fence", "brook", "bridge", "culvert")
 
 

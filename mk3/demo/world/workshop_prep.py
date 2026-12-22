@@ -1,4 +1,4 @@
-"""Pictures for workshop.py: history of the floor, two drawings for the wall. Plain python: python3 workshop_prep.py (after prep.py, which makes derived/shop.png)."""
+"""Pictures for workshop.py: history of the floor, three drawings. Plain python: python3 workshop_prep.py (after prep.py, which makes derived/shop.png)."""
 import math
 import os
 import sys
@@ -48,7 +48,7 @@ def prep_floor(d=0.0035):
 
 
 def prep_sheets():
-    """derived/workshop_sheet<k>.png: drawings on the wall, drawn from the outline of the wheel (spec.py)."""
+    """derived/workshop_sheet<k>.png: drawings on the wall and the bench, drawn from the outline of the wheel (spec.py)."""
     prof = np.array(SP.wheel_profile(4, 40))                  # (radius, distance from the middle), mm
     font = lambda s: ImageFont.truetype(os.path.join(FONTS, "Poppins-Regular.ttf"), s)                    # noqa: E731
     for k in range(2):
@@ -82,6 +82,35 @@ def prep_sheets():
                 d.line((x, y_ - 14, x, y_ + 14), fill=ink, width=2)
             d.text(((x0_ + x1_) / 2 - 24, y_ - 40), t_, fill=ink, font=font(28))
         im.save(os.path.join(DERIVED, f"workshop_sheet{k}.png"))
+    W, Hh = 1414, 1000                                        # the whole robot, front and side; it hangs over the edge of the bench
+    im = Image.new("RGB", (W, Hh), (240, 238, 230))
+    d = ImageDraw.Draw(im)
+    d.rectangle((26, 26, W - 27, Hh - 27), outline=ink, width=3)
+    s, cy = 0.95, 400
+    for ox in (380, 1010):
+        d.line((ox - 340, cy, ox + 340, cy), fill=red, width=1)
+        d.line((ox, cy - 330, ox, cy + 330), fill=red, width=1)
+    for a in (-1, 1):
+        for b in (-1, 1):
+            d.line([(380 + a * y * s, cy - b * x * s) for x, y in prof], fill=ink, width=4)
+    d.rectangle((380 - 50 * s, cy - 262 * s, 380 + 50 * s, cy + 235 * s), outline=ink, width=3)
+    for R0, wd in ((297, 4), (268, 2), (163, 3), (24, 3)):
+        d.ellipse((1010 - R0 * s, cy - R0 * s, 1010 + R0 * s, cy + R0 * s), outline=ink, width=wd)
+    for sg in (-1, 1):
+        d.line((1010 + sg * 40, cy - 180, 1010 + sg * 330, cy + 250), fill=ink, width=9)
+        d.ellipse((1010 + sg * 330 - 38, cy + 212, 1010 + sg * 330 + 38, cy + 288), outline=ink, width=4)
+    for x0_, x1_, t_ in ((380 - prof[:, 1].max() * s, 380 + prof[:, 1].max() * s, f"{2 * prof[:, 1].max():.0f}"), (1010 - 297 * s, 1010 + 297 * s, "594")):
+        d.line((x0_, 740, x1_, 740), fill=ink, width=2)
+        for x in (x0_, x1_):
+            d.line((x, 726, x, 754), fill=ink, width=2)
+        d.text(((x0_ + x1_) / 2 - 24, 698), t_, fill=ink, font=font(30))
+    d.rectangle((W - 560, Hh - 200, W - 27, Hh - 27), outline=ink, width=3)
+    d.line((W - 560, Hh - 112, W - 27, Hh - 112), fill=ink, width=2)
+    d.text((W - 540, Hh - 192), "GYRA Mk3", fill=ink, font=font(56))
+    d.text((W - 540, Hh - 100), "Assembly   1:4", fill=ink, font=font(44))
+    for (x, y, r0), c in zip(((330, 610, 90), (1200, 300, 60)), ((170, 45, 40), (170, 45, 40))):                      # pencil marks
+        d.ellipse((x - r0, y - r0 * 0.7, x + r0, y + r0 * 0.7), outline=c, width=5)
+    im.save(os.path.join(DERIVED, "workshop_sheet2.png"))
 
 
 if __name__ == "__main__":

@@ -41,6 +41,7 @@ L=${FALL:-$(dirname "$W")/../fall.npz}                         # the loose leave
 if [ "$scene" = campus ] && [ -s "$L" ]; then say "loose leaves that would touch something"; "$FPY" leaves.py "$L" | tail -1; fi
 
 say "$s, $q, ${FILM_DEVICE}: missing frames"
+compgen -G "out/raw/$q/$s/f*.exr" >/dev/null || rm -f "out/raw/$q/$s/inputs.json"      # nothing rendered yet: what an earlier try had noted down does not count
 "$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "${THREADS:-$(nproc)}" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
 f=$(ls "out/raw/$q/$s/" | grep -E '^f[0-9]{4}\.exr$' || true); n=$(wc -w <<<"$f"); [ "$n" -gt 0 ] || stop "no frame came out, see the lines above"
 if [ "$n" = 1 ]; then f=${f#f}; "$FPY" finish.py frame "$s" "${f%.exr}" "$q"
