@@ -79,7 +79,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
 | drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
-| localisation | own filter, tuning drives only: 0.40 and 0.41 % drift over 100 m, map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; the start from standstill (0.2 and 1.1 deg, 0.5 allowed); loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
+| localisation | own filter, two tuning drives only: 0.15 and 0.24 % drift over 100 m (0.40 and 0.41 % over 10 m), map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; the start from standstill (0.2 and 1.1 deg, 0.5 allowed); loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
 | town | J5: 647 objects, commit e562170, all physical checks written (`demo/world/check_*.py`) | the build of J5 with every check passed, then nobody changes it |
 | film | 15 shots, 73.5 s, 1,764 frames, about 70 s a frame on a T4. Drafts of kerb, ramp, home exist | everything final, see section 6 step 6 |
@@ -195,7 +195,7 @@ Changed 22 December, 20:35 UTC. Not frozen.
 
 ### slam (`mk3/handoff/slam.md`, changed 22 Dec, 20:33 UTC)
 (22 Dec, 20:40 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
-- Works, tuning: odometry 0.40 and 0.41 % over 100 m (2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.15 and 0.24 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
+- Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
 - Works, tuning: loop closure without a false loop in 8 runs of 14 to 26 loops (odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
   In one run a false one was in for 5 m of way and was thrown out again; the rule that let it in is changed, that run repeated without it, the others not yet.
 - Does NOT meet the limit (0.5 deg after 20 s): first switch-on while standing still: 0.2 and 1.1 deg, later up to 1.9; with the calibration file of an earlier drive 0.23, later up to 0.9 (one drive).
