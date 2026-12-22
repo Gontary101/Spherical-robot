@@ -363,6 +363,49 @@ def to_line(L, x, y, th):
 
 
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)
+@njit(cache=True)
+def in_view(h, ci, cj, eye, z0, r0, r1):
+    """Cells without a height (nan) between r0 and r1 cells from the robot whose ground, at the height z0, nothing known hides from the
+    sensor at the height eye above (ci, cj)."""
+    n, m = h.shape
+    out = np.zeros((n, m), np.bool_)
+    for i in range(max(int(ci - r1), 0), min(int(ci + r1) + 1, n)):
+        for j in range(max(int(cj - r1), 0), min(int(cj + r1) + 1, m)):
+            r = ((i - ci) ** 2 + (j - cj) ** 2) ** 0.5
+            if h[i, j] == h[i, j] or r < r0 or r > r1:
+                continue
+            L, free = int(r) + 1, True
+            for q in range(2, L):
+                f = q / L
+                a, b = int(ci + (i - ci) * f + 0.5), int(cj + (j - cj) * f + 0.5)
+                if h[a, b] > eye + (z0 - eye) * f + 0.03:
+                    free = False
+                    break
+            out[i, j] = free
+    return out
+
+
+@njit(cache=True)
+def free_way(bad, x, y, c, s, k, cx, cy, cell, n, far=1.8, half=0.19, near=0.22):
+    """How far the wheels can roll on the arc of curvature k from (x, y, heading c, s; signed: far < 0 backwards) before their tracks (half: to
+    either side) meet a bad cell. What lies within near of the axle is where the robot stands already."""
+    th, px, py, ds = np.arctan2(s, c), x, y, 0.04 if far > 0 else -0.04
+    for q in range(int(abs(far) / 0.04)):
+        px += np.cos(th) * ds
+        py += np.sin(th) * ds
+        th += k * ds
+        cc, ss = np.cos(th), np.sin(th)
+        for m in range(-4, 5):
+            o = half * m / 4
+            a, b = px - ss * o, py + cc * o
+            i, j = int((b - cy) / cell), int((a - cx) / cell)
+            if i < 0 or j < 0 or i >= n or j >= n:
+                return (q + 1) * 0.04
+            if bad[i, j] and (a - x) ** 2 + (b - y) ** 2 > near * near:
+                return (q + 1) * 0.04
+    return abs(far)
+
+
 W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_STALL, W_ROOM = 3.0, 1.0, 60.0, 4.0, 4.0, 0.8, 5.0, 45.0, 0.25, 30.0, 2.0
 
 
@@ -381,7 +424,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
     np_ = len(P)
     for k in range(K):
         x, y, th, v, w = x0[0], x0[1], x0[2], x0[3], x0[4]
-        cost, blind, trav = 0.0, -1.0, 0.0
+        cost, blind, trav, seen = 0.0, -1.0, 0.0, 9.0
         pv, pw = prev[0], prev[1]
         for i in range(T):
             uv, uw = U[k, i, 0], U[k, i, 1]
@@ -431,11 +474,16 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
                     # price the way there backwards: at distance d before the unseen part the speed may be sqrt(2 a d)
                     for m in range(i + 1):
                         d = blind - X[k, m, 5]
-                        va = max(((brake * react) ** 2 + 2 * brake * max(d, 0.0)) ** 0.5 - brake * react, 0.35)
+                        va = ((brake * react) ** 2 + 2 * brake * max(d, 0.0)) ** 0.5 - brake * react
                         if m < i and abs(X[k, m, 3]) > va:
                             cost += DT * W_BLIND * (abs(X[k, m, 3]) - va)
-            elif av > 0.35:
-                cost += DT * W_BLIND * (av - 0.35)
+                    seen = _near(unseen, x + sg * c, y + sg * s, cx, cy, cell, n, 0.0)
+            else:                                                    # not onto it, not even slowly: it may be a drop. Away from it always
+                sg = 0.25 if v >= 0 else -0.25
+                u = _near(unseen, x + sg * c, y + sg * s, cx, cy, cell, n, 0.0)
+                if u < 0.20 and u <= seen:
+                    cost += DT * 5 * W_BLIND * av
+                seen = u
             # ... and before whoever may step out of a hidden corner gets here
             dh = max(_near(hidden, x, y, cx, cy, cell, n, 3.0) - ball - r_ped, 0.0)
             if dh < 2.5 and av > 0.5:

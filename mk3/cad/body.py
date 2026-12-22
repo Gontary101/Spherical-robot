@@ -331,7 +331,7 @@ SHO_R, SHO_SCREWS = (174.0, 219.5), ((141.5, -86.7), (218.8, -56.6))
 GUARD_Y = (103.0, 105.0)
 POSTS = ((48.0, -57.5), (60.5, -93.1))
 R_TIL = 1.3                            # walls and floor of the computer's housing
-RC1, Y_LID = 198.0, 118.2              # outer radius of the housing, top of its walls
+RC1, Y_LID = 198.0, 117.5              # outer radius of the housing, top of its walls (cover to y 120: M3 x 60 reaches through the plate)
 Z_J = 74.5                              # inner edge of the computer's board
 Y_CAR = 92.0                           # carrier over the computer
 
@@ -614,7 +614,7 @@ def dial(k):
 J_HOLES = ((46.3, 3.8), (-46.3, 3.8), (46.3, 62.4), (-46.3, 62.4))
 CAR_POSTS = ((57.5, 91.0), (-57.5, 91.0), (57.5, 140.0), (-57.5, 140.0))
 LID_POSTS = ((75.8, 48.6), (75.8, 131.4), (124.0, 46.6), (124.0, 133.4), (192.0, 47.4), (192.0, 90.0), (192.0, 132.6))      # r, deg
-C_SCREWS = ((62.5, 78.5), (-62.5, 78.5), (120.7, 126.9), (-120.7, 126.9))                                          # the outer two into the spokes
+C_LUGS = ((137.6, 150.4), (0.0, 204.0), (-137.6, 150.4))               # lugs of the housing on the three spokes of the plate; inside, the first two lid screws go through into the plate
 Y_J = YO + 18.0                        # underside of the board
 R_ANT, Y_ANT = 112.0, 112.0             # where the antennas' leads leave the housing: over the terminals
 OD10, ODK = 5.5, 8.5                   # 10 AWG silicone; loom
@@ -636,7 +636,7 @@ def comp_tray():
     s = flat(g, YO, YO + R_TIL).fuse(flat(g.difference(g.buffer(-R_TIL)), YO, Y_LID))
     f = YO + R_TIL
     s = s.fuse(*[cyl(3.6, (x, YO, Z_J + z), (x, Y_J, Z_J + z)) for x, z in J_HOLES], *[cyl(4.0, (x, YO, z), (x, Y_CAR, z)) for x, z in CAR_POSTS],
-               *[cyl(4.2, (x, YO, z), (x, TF + 1, z)) for x, z in C_SCREWS])
+               *[flat(shapely.unary_union([shapely.Point(x, z).buffer(4.6), shapely.LineString([(x * .955 - z * .045, z * .955 + x * .045), (x * .955 + z * .045, z * .955 - x * .045)]).buffer(1.0)]).convex_hull, YO, TF + 1) for x, z in C_LUGS])
     s = s.fuse(*[cyl(3.8, (x, YO, z), (x, Y_LID, z)) for x, z in [pxz(*q) for q in LID_POSTS]])
     s = s.cut(box(-22.9, 22.9, YO - 1, YO + 9, Z_J + 3.6, Z_J + 44.4), *[gland(*v)[0] for v in GLANDS.values()])
     return solid(s.clean())
@@ -677,7 +677,7 @@ def j401():
 
 def computer(k):
     k.add("comp_tray", comp_tray(), render="nylon", rho="pa12")
-    for i, (x, z) in enumerate(C_SCREWS):
+    for i, (x, z) in enumerate(C_LUGS):
         fixing(k, f"comp_screw{i}", ["comp_tray"], x, z, TF + 1, "L", 8, "B7 dial")
     k.add("heat_block", box(-22.5, 22.5, YO, YO + 8, Z_J + 4, Z_J + 44), render="alu", rho="al")
     k.link("heat_block", "comp_tray", "sealed in with silicone")
@@ -706,7 +706,10 @@ def computer(k):
     k.add("comp_cover", flat(g, Y_LID + 1.0, Y_LID + 2.5), render="polycarb", rho="pc")
     for i, q in enumerate(LID_POSTS):
         x, z = pxz(*q)
-        k.screw(f"cover_screw{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=120, step="C computer on the bench")
+        if i < 2:
+            k.screw(f"comp_bolt{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray", "plate_L"], head="SHCS", L=60, tool_len=120, step="B7 dial")
+        else:
+            k.screw(f"cover_screw{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=120, step="C computer on the bench")
     for n, v in GLANDS.items():
         k.add(n, gland(*v)[1], key="grommet", render="rubber", rho="tpu", kind="consumable")            # pressed into the hole of the wall
     # plugs and leads inside: they lie one above the other in front of the ports
@@ -1548,9 +1551,9 @@ def cables(k):
     k.link("cable_clip", "mast_box", "structural acrylic")
     k.add("eth_switch", box(68.2, 78.2, -22.5, 22.5, -20, 25), render="pcb", mass=0.015, kind="cots")
     k.link("eth_switch", "bay_F", "in clips on the wall")
-    k.add("servo_if", box(67.8, 69.4, -21, 21, 29, 62), render="pcb", mass=0.005, kind="cots")                      # on the wall above it, a hand's breadth from the servo
-    k.add("servo_if_p0", compound([box(69.4, 80.4, -18, -9, 31, 44), box(69.4, 76.4, 6, 20, 52, 59), cyl(4.5, (69.4, 12, 38), (73.4, 12, 38))]), render="nylon", mass=0.007, kind="cots", part_of="servo_if", pn="on the adapter", price=0.001, verified=True)
-    k.link("servo_if", "bay_F", "in clips on the wall")
+    k.add("servo_if", box(73.4, 75.0, -21, 21, 29, 62), render="pcb", mass=0.005, kind="cots")                      # on the wall above it, a hand's breadth from the servo
+    k.add("servo_if_p0", compound([box(75.0, 86.0, -18, -9, 31, 44), box(75.0, 82.0, 6, 20, 52, 59), cyl(4.5, (75.0, 12, 38), (79.0, 12, 38))]), render="nylon", mass=0.007, kind="cots", part_of="servo_if", pn="on the adapter", price=0.001, verified=True)
+    k.link("servo_if", "bay_F", "on 7 mm clips on the wall, past the boss of the console's screw")
     k.link("servo_if_p0", "servo_if", "soldered")
 
 

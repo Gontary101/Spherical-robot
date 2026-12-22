@@ -70,12 +70,14 @@ def keepouts():
 
 
 # load cases every structural part is sized for (safety factor on yield >= 1.5, bolts by VDI-style slip/proof checks)
-M_ROBOT = 35.0
+M_ROBOT, CARGO = 35.0, 4.0                 # kg; LC1, LC3, LC7 with cargo: that is the normal state. The 0.3 m drop is asked for without cargo
 LOADS = {
-    "LC1 drop, one wheel, 3 g": dict(where="tread contact (0, +-90, -295)", F=(0, 0, 3 * M_ROBOT * 9.81)),
+    "LC1 drop, one wheel, 3 g": dict(where="tread contact (0, +-90, -295)", F=(0, 0, 3 * (M_ROBOT + CARGO) * 9.81)),
     "LC2 kerb strike": dict(where="tread contact, front (295, +-90, 0)", F=(-1000.0, 0, 0)),
-    "LC3 side load": dict(where="tread contact (0, +-90, -295)", F=(0, 400.0, 0.7 * M_ROBOT * 9.81)),
+    "LC3 side load": dict(where="tread contact (0, +-90, -295)", F=(0, 400.0, 0.7 * (M_ROBOT + CARGO) * 9.81)),
     "LC4 drive torque": dict(where="wheel, about y", T=120.0),
     "LC5 arm at peak torque": dict(where="tip, normal to the arm", F_normal=300.0, F_lateral=120.0, T=120.0),
     "LC6 fall on the side": dict(where="pole of the cap, inward", F=1500.0),
+    # climbing: the weight goes along the arm, not across it (LC5). Sideways: largest low-passed force in simulated climbs (73 N)
+    "LC7 whole weight on one wheel of one tip": dict(where="tip, any direction in the arm's plane the motor can hold", F=(M_ROBOT + CARGO) * 9.81, F_lateral=75.0),
 }

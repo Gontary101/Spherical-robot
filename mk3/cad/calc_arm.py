@@ -149,8 +149,9 @@ def tip():
 
 def weight():
     """LC7: the whole weight on one wheel of one tip, in any direction in the arm's plane that the actuator can hold (T / L across the arm), and
-    LC5's lateral force at the ground. LC5 alone is what the motor can push; along the arm the weight is not limited by it. Quasi-static: in
-    simulated kerb climbs of 100 and 150 mm with 4 kg of cargo the force on one tip peaks at 357 N (15 Hz low-pass)."""
+    LC5's lateral force at the ground. LC5 alone is what the motor can push; along the arm the weight is not limited by it. Static, not an upper
+    bound: simulated kerbs of 100 and 150 mm with 4 kg of cargo peak at 514 N on one tip, along the arm, for a moment (20 deg to the kerb, 15 Hz
+    low-pass; 357 N straight on), but never with more than 73 N sideways instead of the 120 N taken here."""
     s, c, o, b = tube_section(), A.COTS["csk"], A.COTS["6202"], A.COTS["61902"]
     a0 = math.acos(min(1.0, T / L / W1))
     yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
