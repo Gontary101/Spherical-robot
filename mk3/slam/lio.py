@@ -107,6 +107,7 @@ class LIO:
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
         self.pulls, self.air, self.up_ = [], False, False
+        self.felt, self.rise = np.zeros((0, 3)), []
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -168,11 +169,26 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.5 m or 10 deg away from IMU and wheels within a second, and when it moves while the wheels stand. The low level knows more, see `hands`."""
+        than 0.5 m or 10 deg away from IMU and wheels within a second, when it moves while the wheels stand, when it falls, and when it goes up or down without driving (`_lifted`). All that needs
+        nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
         self.P[3:6, 3:6] += np.eye(3)                              # its speed has to be found anew
         self.anew.append((self.t, why))
+
+    def _lifted(self, I, p0):
+        """Falls: less than 2.5 m/s2 felt over 0.12 s (ordinary drives: 1600 s, least 2.7 over 0.1 s). Lifted or set down: within a second 0.12 m more up or down than a slope of 0.35 gives for that way."""
+        f = np.r_[self.felt, I[:, 4:7] - self.ba]
+        self.felt, c, n = f[-24:], np.cumsum(np.r_[np.zeros((1, 3)), f], 0), max(int(round(0.12 / np.median(np.diff(I[:, 0])))), 1)
+        falls = len(c) > n and np.linalg.norm(c[n:] - c[:-n], axis=1).min() / n < 2.5
+        u, d = -self.g / G, self.p - p0
+        self.rise = [q for q in self.rise if q[0] > self.t - 1.0] + [(self.t, u @ d, np.linalg.norm(d - (u @ d) * u))]
+        z, h = np.array(self.rise)[:, 1:].sum(0)
+        why = "falls" if falls else "goes up or down without driving" if abs(z) - 0.35 * h > 0.12 else None
+        if why:
+            self.rise, self.felt = [], np.zeros((0, 3))
+            if self.key is not None and not (self.anew and self.t - self.anew[-1][0] < 0.5):
+                self.cut(why)
 
     def hands(self, up):
         """To be told by the low level with every scan: have the wheels carried nothing for 0.3 s or more? The way in the air belongs to no map, and the wheels say nothing about it."""
@@ -193,11 +209,13 @@ class LIO:
         self.levelled = None
         if self.t is None:
             self._start(I)
+        p0 = self.p
         self.t, self.p, self.v, self.R, self.P, T, X, Q = propagate(I, self.t, self.p, self.v, self.R, self.ba, self.bg, self.g, self.P, self.q, self.at)
         if W is not None and not self.up_:
             self._wheels(W, I)
         if x is None or len(x) < 500:
             self.bad += x is not None
+            self._lifted(I, p0)
             return self.pose()
         r = np.einsum("ij,ij->i", x, x)
         k = (r > self.o["rmin"] ** 2) & (r < self.o["rmax"] ** 2)

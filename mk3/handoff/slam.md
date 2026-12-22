@@ -1,16 +1,18 @@
 # Localisation and mapping (`mk3/slam/`)
 ## Now
-(22 Dec, 22:55 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
+(22 Dec, 23:30 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
 - Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
 - Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
   12 to 25 loops a run, none of them false at any moment (after a rule was changed: before that one false one was in for 5 m of way and was thrown out again).
 - Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
-- COUNTED so far, 3 of 7 (112 round 358 m, 215 blocks 404 m, 116 bench 247 m): over 100 m 0.20 / 0.25 / 0.29 %, heading 0.27 / 0.22 / 0.12 deg/100 m, tilt after 20 s 0.18 / 0.31 / 0.19 deg, at most 0.79; off at the end 0.57 / 0.39 / 0.20 m,
+- COUNTED so far, 3 of 7 (112 round 358 m, 215 blocks 404 m, 116 bench 247 m): over 100 m 0.20 / 0.25 / 0.29 %, heading 0.27 / 0.22 / 0.12 deg/100 m, tilt after 20 s 0.18 / 0.31 / 0.19 deg, at most 0.79, above 0.5 deg in 4.1 / 3.3 / 2.6 % of the time; off at the end 0.57 / 0.39 / 0.20 m,
   with loops closed 0.06 / 0.12 / 0.08 m. False loops: 0 of 255 in 12 runs (as it is, 1 %, twice 3 % worse). Carried 15 m and noticed: found itself in 2 of 3; the third was a fault of the test set-up (below). Carried and NOT noticed: 1 false loop in 3 runs.
 - Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
-  wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (113, 115 and 117 were recorded but never scanned or looked at; dropped. The odometry of 111 had been run before, with version 2 of the filter.)
-- Next: look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
+  wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (115 and 117 were recorded, never scanned; dropped. 113 was dropped too, but its odometry ran by a slip of the job list: 0.18 % over 100 m, tilt 0.44 after 20 s; an extra row. The odometry of 111 had been run before, with version 2 of the filter.)
+- Being built (written, first short checks only): the track is CUT when it is lifted (`LIO.hands`, told by the low level: the wheels carry nothing for 0.3 s), when the scans pull it more than 0.5 m or 10 deg away within 1 s, or when no scan fits for 1 s.
+  No loop uses points from both sides of a cut; the sides are joined only by three loops that tell the same story. Test: `LIFT=` in `drives.py` (hands lift it, carry it 15 m, let it fall 0.2 m, in full physics), then odom.py, slam.py, `score.py loops`.
+- Next: those tests, look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
 - Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217 test).
 

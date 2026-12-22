@@ -65,7 +65,7 @@ SPEC = {
     "skate_cap": dict(material="steel S235 4 mm", process="laser cut 21.8 / 9, countersink 90 deg", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "omni_roller": dict(material="sleeve CuSn8 (CW453K), tread polyether polyurethane (PTMEG), cast, 86 Shore A +-3", process="turn the sleeve, blast it, primer, cast the polyurethane, turn the barrel", finish="none", price=21.0,
-                        fit="bore 3.2 +0.03 / 0, runs on a pin of 3.175; sleeve 19.0 0 / -0.1 long; barrel 18.72 0 / -0.1, round to 0.1 about the bore; tread 17.6 +-0.1 long, crown radius 37.8, corners 0.8", qty=7, set=6,
+                        fit="bore 3.2 +0.03 / 0, runs on a pin of 3.175; sleeve 6.0 outside, 19.0 0 / -0.1 long; barrel 18.72 0 / -0.1, round to 0.1 about the bore; tread 17.6 +-0.1 long, crown radius 37.8, corners 0.8 x 45 deg", qty=7, set=6,
                         note="make 14: 12 in the two rear wheels, 2 spare. Bond: sleeve blasted to Ra 3 ... 6, primer for cast polyurethane, at least 5 MPa in shear; test one spare: press the sleeve out with 1,650 N, "
                              "it must hold. Bore clean, one drop of oil. Price is a guess and holds the pin: hardened ground dowel pin 1/8 x 1 inch, ASME B18.8.2, core HRC 47 ... 58, 3,200 lb in double shear, "
                              "Kent / Lawson 93009 (pack of 25). Order these, do not use the pins of the kit: their hardness is not stated"),

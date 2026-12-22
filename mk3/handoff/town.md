@@ -1,13 +1,14 @@
 # Sky, light, distance, town, air, workshop
 
 ## Now
-State 22 December 2026, 23:03 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
+State 22 December 2026, 23:35 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
 - **Works, town:** `town.py, sky.py, facades.py, town_quarter.py` are frozen since world J5 (commit e562170).
 - **Works, air:** `air.py` is final. Motes in the picture (0.3 s), mist as a picture of its own (T4: 8 to 10 s, and the next frame 5 to 6 s longer). Outside only every other frame has one, the frames between take it from their neighbours: about 7 s a frame. In the lobby every frame: about 14 s. `air.due(k, n, camera)` decides.
 - **Mist by shot:** every other frame: zebra, people, stairs, top, cafe, lane; every frame: desk; none: wide, kerb, ramp, push, getup, sense, home, inside, end. Shots without a recording: estimated from the camera and the robot's likely place.
 - **Works, workshop:** `workshop.py` (scene of home, inside, end), `workshop_prep.py` (its pictures), `check_workshop.py` (overlap, support, distance to the robot). All PASS, 102 objects, nearest thing 3.1 m from the robot; `check_selfcut.py` PASS; `check_holes.py` PASS when it gets only the cameras of the workshop (see below). Frames of all three shots rendered on the T4 and looked at.
 - **Running:** nothing.
-- **Next:** the coordinator's judgement on the sheet of the workshop; after that the film's owner renders home, inside and end from `out/workshop.blend`.
+- **Workshop approved** by the coordinator; after that one more lamp, `side_soft` (200 W), for the dark right wheel. `out/workshop.blend` has SHA-256 `294d63b0…8996e51` (before: `9ac7cbba…`). Seen on home 108 and inside 0 only.
+- **Next:** the film's owner renders home, inside and end from `out/workshop.blend`.
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
@@ -21,4 +22,5 @@ State 22 December 2026, 23:03 UTC. All paths below are in `mk3/demo/world/` unle
 - **Tried without gain:** leaving the mist boxes in the scene (the 5 to 6 s stay), 8 samples instead of 16 (saves 1 s; about 7 s are transfer).
 - **No shaft of light in the passage** is geometry, not a fault: the beam is in the mist picture, but from the film's side it lies only in front of the sunlit wall, which is about 50 times brighter.
 - **Workshop:** own file and own .blend (collection `studio` filled, `campus` empty), because the pinned world must not change; `studio.py` (old workshop) stays as it is. Same room, floor height and wall marks as in `studio.py`; nothing within 1.5 m of the robot. Key light: open roller door in the north wall (outside every picture) with sun and sky, a high window behind the robot for the edge of the tread; lamps over the bench dim behind. Things are put down by `Shop.settle` (moves a thing until it touches), so sizes may change without leaving gaps. Robot parts come from `mk3/out/robot.glb`: build again when the CAD changes. Models with a readable name on them, not to be used: plastic_crate_01, lubricant_spray, spray_paint_bottles. T4, 1920x1080, 64 samples: 20 to 22 s a frame, accepted by the coordinator.
+- **`side_soft`** (`SIDE` in `workshop.py`) lights only what the film brings in: light linking excludes every mesh of the workshop. So the robot gets a reflection on the right cap and tread edges, and floor and wall change by less than 0.01 stop. A new thing in the workshop is excluded automatically if it exists before `lights()` runs. Going back: `SIDE = 0`.
 - **Hole check of the workshop:** `python3 check_holes.py places | grep '"studio' > places.txt; PLACES=places.txt <bpy python> check_holes.py out/workshop.blend`. Without this list it also looks from the town, which is empty in this file, and fails.
