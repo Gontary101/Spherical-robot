@@ -417,7 +417,9 @@ def photo_glass(scan, k, refl=1.0):
         n = Nodes(m)
         v = n.new("ShaderNodeUVMap", uv_map="UVMap").outputs[0]
         c, f = n.img(derived(f"win_{scan}.jpg"), v, ext="EXTEND"), n.img(derived(f"win_{scan}_m.png"), v, True, ext="EXTEND")
-        wood = n.bsdf(n.hsv(c, s=0.8, v=0.92), 0.42, link=False, Specular_IOR_Level=0.45)
+        t = n.attr("tint")                                    # 0 white, 1 oak brown, 2 bottle green
+        paint = n.mix(n.mix(c, (0.24, 0.135, 0.075), 1.0, "MULTIPLY"), n.mix(c, (0.115, 0.17, 0.13), 1.0, "MULTIPLY"), n.math("GREATER_THAN", t, 1.5))
+        wood = n.bsdf(n.mix(n.hsv(c, s=0.8, v=0.92), paint, n.math("GREATER_THAN", t, 0.5)), 0.42, link=False, Specular_IOR_Level=0.45)
         w = n.math("ADD", n.noise(0.8, detail=1), n.math("MULTIPLY", n.noise(3.4, detail=2), 0.12))
         nn = n.bump(w, 0.012, 0.35)
         fr = n.math("MULTIPLY", n.new("ShaderNodeFresnel", {"IOR": 1.5, "Normal": nn}).outputs[0], 1.8 * refl, clamp=True)
@@ -426,14 +428,16 @@ def photo_glass(scan, k, refl=1.0):
     return build
 
 
-MATS["window_zaw"] = photo_glass("zaw", 0.30)
+MATS["window_zaw"] = photo_glass("zaw", 0.85)
 MATS["window_cob"] = photo_glass("cob", 0.80)
 MATS["window_green"] = photo_glass("green", 0.80)
 
 
-def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035):
+def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0):
     """Opening of a photographed front: reveals in the stuff of the wall (its picture folded round the corner), the window at its depth, sill of zinc."""
     n, a0, a1, z0, z1, turned, k, rise = q
+    if "/" in n:
+        scan, n = n.split("/")
     J = facts()["win"][scan]
     d = J["d"][n] * k
     P = F.P
@@ -457,7 +461,7 @@ def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035):
     tilt = F.b.r.normal(0, 0.006, 3)
     for i in range(N):
         F.b.raw([P(x[i], z0, -d), P(x[i + 1], z0, -d), P(x[i + 1], y[i + 1], -d), P(x[i], y[i], -d)], np.array([[0, 1, 2, 3]]), "window_" + scan,
-                [(U(x[i]), V(z0)), (U(x[i + 1]), V(z0)), (U(x[i + 1]), V(y[i + 1])), (U(x[i]), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), 0.0, uvoff=False)
+                [(U(x[i]), V(z0)), (U(x[i + 1]), V(z0)), (U(x[i + 1]), V(y[i + 1])), (U(x[i]), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False)
         F.b.quad([P(x[i], y[i], 0), P(x[i], y[i], -d), P(x[i + 1], y[i + 1], -d), P(x[i + 1], y[i + 1], 0)][::-1], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)][::-1], uvoff=False)
         if rise > 0:                                          # spandrels between the arch and the square opening in the wall
             F.b.quad([P(x[i], y[i], 0), P(x[i + 1], y[i + 1], 0), P(x[i + 1], z1 + 0.002, 0), P(x[i], z1 + 0.002, 0)], m, [(x[i], y[i]), (x[i + 1], y[i + 1]), (x[i + 1], z1 + 0.002), (x[i], z1 + 0.002)], uvoff=False)
@@ -502,6 +506,7 @@ def pipe(F, a, z0, z1, m="zinc"):
 
 
 MATS["roof_clay"] = lambda m: _tile(m, ((0.0, (0.115, 0.062, 0.045)), (0.22, (0.235, 0.105, 0.062)), (0.55, (0.335, 0.150, 0.085)), (0.82, (0.400, 0.205, 0.120)), (1.0, (0.300, 0.215, 0.150))))
+MATS["roof_pan"] = lambda m: _tile(m, ((0.0, (0.090, 0.060, 0.048)), (0.22, (0.225, 0.110, 0.072)), (0.55, (0.300, 0.148, 0.092)), (0.80, (0.345, 0.190, 0.122)), (1.0, (0.460, 0.255, 0.165))))
 MATS["roof_dark"] = lambda m: _tile(m, ((0.0, (0.060, 0.048, 0.042)), (0.35, (0.110, 0.078, 0.062)), (0.75, (0.165, 0.110, 0.082)), (1.0, (0.215, 0.165, 0.125))))
 
 
@@ -538,7 +543,8 @@ def tiles(b, a0, a1, s0, s1, pt, nrm, m, r, ew=0.18, es=0.155):
     k = len(x)
     lift = 0.030 + r.normal(0, 0.0025, k) + np.where(r.random(k) < 0.02, r.uniform(0.004, 0.018, k), 0)
     roll = r.normal(0, 0.004, k)
-    tn = np.clip(r.normal(0, 0.75, k), -2, 2)
+    q = r.random(k)
+    tn = np.where(q < 0.03, r.uniform(1.4, 2.0, k), np.where(q < 0.08, r.uniform(-2.0, -1.4, k), np.clip(r.normal(0, 0.6, k), -1.4, 1.3)))
     c, w = (lo + hi) / 2, hi - lo
     V = []
     for f, dy, up in ((-0.5, -es * 1.15, 0), (0.5, -es * 1.15, 0), (0.5, -0.034, 1), (0.27, -0.004, 1), (-0.27, -0.004, 1), (-0.5, -0.034, 1)):
@@ -553,6 +559,45 @@ def tiles(b, a0, a1, s0, s1, pt, nrm, m, r, ew=0.18, es=0.155):
         F4 = F4[:, ::-1]
     N = np.tile(nrm, (k * 10, 1))
     b.raw(V.reshape(-1, 3), F4, m, np.zeros((k * 10, 2)), N, np.repeat(tn, 10), uvoff=False)
+
+
+def pantiles(b, a0, a1, s0, s1, pt, nrm, m, r, ew=0.212, es=0.315):
+    """Hollow tiles with their wave: the shadows of the waves and of the courses draw the roof even from far away. Colours of several firings, some
+    replaced ones, moss in the lowest courses."""
+    nc, nt = max(1, int(round((s1 - s0) / es))), max(1, int(round((a1 - a0) / ew)))
+    A, S = np.meshgrid(np.arange(nt), np.arange(nc), indexing="xy")
+    A, S = A.ravel(), S.ravel()
+    k = len(A)
+    ew, es = (a1 - a0) / nt, (s1 - s0) / nc
+    p = np.array([0.0, 0.10, 0.24, 0.40, 0.56, 0.70, 0.84, 1.0])                # across: a high roll on the left, a flat trough
+    w = np.array([0.018, 0.046, 0.054, 0.034, 0.010, 0.002, 0.006, 0.022])
+    x = a0 + A * ew + r.normal(0, 0.003, k)
+    y = s0 + (S + 1) * es + r.normal(0, 0.007, k) + np.where(r.random(k) < 0.01, r.uniform(0.03, 0.08, k), 0)
+    lift = 0.016 + r.normal(0, 0.003, k) + np.where(r.random(k) < 0.015, r.uniform(0.006, 0.02, k), 0)
+    q = r.random(k)
+    tn = np.where(q < 0.035, r.uniform(1.3, 2.0, k), np.where(q < 0.09, r.uniform(-2.0, -1.4, k), np.clip(r.normal(-0.1, 0.55, k), -1.3, 1.2)))
+    V, N = [], []
+    slope = np.gradient(w, p * ew)
+    t = pt(np.array([a0 + 1.0]), np.array([s0 + 1.0]))[0] - pt(np.array([a0]), np.array([s0 + 1.0]))[0]
+    t = unit(t)
+    for dy, up in ((-es * 1.12, 0.0), (0.0, 1.0)):
+        for pp, ww, sl in zip(p, w, slope):
+            V.append(pt(np.clip(x + pp * ew * 1.03, a0, a1), y + dy) + nrm * (ww + lift * up)[:, None])
+            N.append(np.tile(unit(nrm - sl * t), (k, 1)))
+    down = unit(pt(np.array([a0 + 1.0]), np.array([s0 + 1.0]))[0] - pt(np.array([a0 + 1.0]), np.array([s0]))[0])
+    for ww, pp in zip(w, p):                                  # front edge
+        V.append(pt(np.clip(x + pp * ew * 1.03, a0, a1), y) + nrm * (ww + lift)[:, None])
+        N.append(np.tile(down, (k, 1)))
+    for ww, pp in zip(w, p):
+        V.append(pt(np.clip(x + pp * ew * 1.03, a0, a1), y) + nrm * (ww * 0.9 + lift - 0.020)[:, None])
+        N.append(np.tile(down, (k, 1)))
+    V, N = np.stack(V, 1), np.stack(N, 1)
+    i = np.arange(k)[:, None] * 32
+    F4 = np.concatenate([i + np.array([[o + j, o + j + 1, o + 9 + j, o + 8 + j]]) for o in (0, 16) for j in range(7)])
+    a, c = V[0, 1] - V[0, 0], V[0, 8] - V[0, 0]
+    if np.cross(a, c) @ nrm < 0:
+        F4 = F4[:, ::-1]
+    b.raw(V.reshape(-1, 3), F4, m, np.zeros((k * 32, 2)), N.reshape(-1, 3), np.repeat(tn, 32), uvoff=False)
 
 
 def roof(F, a0, a1, zt, depth, m, pitch=36, over=0.42, r=None, dormers=0):
@@ -594,7 +639,7 @@ def roof(F, a0, a1, zt, depth, m, pitch=36, over=0.42, r=None, dormers=0):
                 g = sum(np.sin(p * x + q * d + c) for p, q, c in wave) * 0.006
                 z = zt + 0.10 - d * k - (sag * 4 * (x - a0) * (a1 - x) / W ** 2 * np.minimum(1.0, (e - d) / (half + e)) - g) * np.maximum(0.0, edge)
                 return F.o + x[:, None] * F.u + d[:, None] * F.n + z[:, None] * UP
-            tiles(F.b, a0, a1, 0.05, (half + e) * ln + 0.035, pt, nr, m, r)
+            (pantiles if m == "roof_pan" else tiles)(F.b, a0, a1, 0.05, (half + e) * ln + 0.035, pt, nr, m, r)
         else:
             F.b.sheet(G, m, uv, flip=bool(back), uvoff=False)
     F.b.quad([P(a0, zt - 0.02, 0.0), P(a1, zt - 0.02, 0.0), P(a1, zt - e * k + 0.06, e), P(a0, zt - e * k + 0.06, e)][::-1], "frame_brown")      # soffit
@@ -919,40 +964,92 @@ def house(b, o, n, w, zg, tone, r, depth=10.0, floors=3, gf=3.5, fh=2.95, shop=N
     return F, H
 
 
-def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="roof_clay", pitch=44, dormers=2, eaves=0.5, shop=None, style="frame_green", awning=None, zfoot=None, sill="zinc"):
+def _row(names, centres, z0, w, h, k, rise=0.0, turned=()):
+    return [(n, c - w / 2, c + w / 2, z0, z0 + h, i in turned, k, rise) for i, (n, c) in enumerate(zip(names, centres))]
+
+
+# Fronts of old render without a photographed wall: openings by hand, windows from the scans. z over the ground of the house.
+FREE = dict(
+    e0=dict(w=6.68, h=8.35, tone="sage", foot=0.42, band="pl_band", paint=0, gate=(1.35, 1.02, 2.35, "shutter_brown"),
+            win=_row(["green/n0", "green/n1"], (3.45, 5.35), 1.22, 0.98, 1.36, 0.93) + _row(["green/n1", "green/n0", "green/n0"], (1.30, 3.42, 5.38), 3.92, 0.98, 1.36, 0.93, turned=(1,)) + _row(["green/n0", "green/n1", "green/n1"], (1.32, 3.40, 5.36), 6.42, 0.96, 1.24, 0.90, turned=(0, 2))),
+    e1=dict(w=10.18, h=7.75, tone="cream", foot=0.0, band=None, paint=1, gate=(8.75, 1.10, 2.45, "door_wood"), roller=(0.70, 4.10, 2.72), signs=((0.9, 3.05, 2.9),),
+            win=_row(["zaw/g3", "zaw/b3"], (5.35, 6.95), 1.05, 1.05, 1.62, 0.55) + _row(["zaw/a1", "zaw/b0", "zaw/a5", "zaw/g7", "zaw/b4"], (1.15, 3.10, 5.05, 7.05, 8.95), 4.55, 1.12, 1.86, 0.6, turned=(2,))),
+    se1=dict(w=7.58, h=8.9, tone="rose", foot=0.55, band="trim", paint=0, gate=(3.85, 1.12, 2.45, "shutter_green"),
+             win=_row(["cob/u0", "cob/u0"], (1.45, 6.10), 1.10, 0.98, 1.72, 0.62, turned=(1,)) + _row(["cob/u0", "zaw/b0", "cob/u1"], (1.42, 3.80, 6.12), 4.10, 1.0, 1.84, 0.62) + _row(["zaw/a3", "cob/u0", "zaw/a1"], (1.42, 3.80, 6.12), 6.85, 0.96, 1.42, 0.55, turned=(1,))),
+    w1=dict(w=7.38, h=9.7, tone="white", foot=0.0, band="trim", paint=2, gf=3.6,
+            win=_row(["cob/u0", "zaw/b0", "cob/u1", "zaw/a5"], (0.98, 2.80, 4.60, 6.42), 4.35, 1.0, 1.84, 0.62, turned=(2,)) + _row(["zaw/b3", "zaw/a3", "cob/u0", "zaw/b0"], (0.98, 2.80, 4.60, 6.42), 7.10, 0.98, 1.50, 0.58, turned=(1,))),
+)
+plain("pl_band", (0.60, 0.575, 0.51), 0.85, noise=0.10, scale=9, bump=0.0008, bscale=60, rain=dict(porous=1.0))
+
+
+def roller(F, a0, a1, z0, z1, r, m="galv"):
+    """Shop closed for good: the roller shutter is down, not quite to the ground."""
+    F.reveal(a0, a1, z0, z1, 0.16, "trim")
+    z = z0 + 0.05
+    F.quad(a0, a1, z0, z0 + 0.06, -0.15, "dark_room")
+    while z < z1 - 0.03:
+        h = min(0.078, z1 - z)
+        t = float(r.normal(0, 0.5))
+        F.b.quad([F.P(a0, z, -0.085), F.P(a1, z, -0.085), F.P(a1, z + h * 0.5, -0.070), F.P(a0, z + h * 0.5, -0.070)], m, None, t)
+        F.b.quad([F.P(a0, z + h * 0.5, -0.070), F.P(a1, z + h * 0.5, -0.070), F.P(a1, z + h, -0.088), F.P(a0, z + h, -0.088)], m, None, t)
+        z += h
+    for a in (a0, a1 - 0.05):
+        F.box(a, a + 0.05, z0, z1, -0.10, -0.03, "steel_paint", r=0.004)
+    F.box((a0 + a1) / 2 - 0.09, (a0 + a1) / 2 + 0.09, z0 + 0.12, z0 + 0.16, -0.07, -0.045, "cast_iron", r=0.004)
+
+
+def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="roof_clay", pitch=44, dormers=2, eaves=0.5, shop=None, style="frame_green", awning=None, zfoot=None, sill="zinc", shop_a0=None):
     """House with a photographed front (facades.FRONTS[name]) on ground level zg; one of the windows below becomes the door, or shop: a shop front."""
     import facades
-    f = facts()["front"][name]
+    free = FREE.get(name)
+    f = dict(scan="zaw", scale=0.6, gf=None, **free) if free and not free.get("gf") else dict(scan="zaw", scale=0.6, **free) if free else facts()["front"][name]
     F = Face(b, (o[0], o[1], 0.0), n)
     w, H = f["w"], zg + f["h"]
-    m = photo_wall(name, zg, zg)
     tone = facades.TONES.get(f["tone"], (0.33, 0.37, 0.24))
     ps = f"pl_r_{f['tone']}{int(zg * 100)}"
     MATS.setdefault(ps, _render(tone, zg))
+    m = ps if free else photo_wall(name, zg, zg)
     scan = f["scan"]
     k = f["scale"]
+    paint = f.get("paint", 0)
     wins = [(q[0], q[1], q[2], q[3] + zg, q[4] + zg, q[5], q[6], q[7]) for q in f["win"]]
     low = sorted((q for q in wins if q[3] < zg + 2), key=lambda q: q[1])
-    gate = low[door] if door is not None and door < len(low) else None
+    gate = low[door] if door is not None and door < len(low) and not free else None
     holes = []
     for q in wins:
         if q is gate:
             holes.append((q[1], q[2], zg + 0.15, q[4]))
         else:
             holes.append((q[1], q[2], q[3], q[4]))
-            photo_window(F, q, m, scan, None if q[0] in ("door", "s") else sill)
+            photo_window(F, q, m, scan, None if q[0] in ("door", "s") else sill, paint=paint)
+            if f.get("band"):                                 # painted bands or stone round the window
+                g, dd = (0.13, 0.014) if f["band"] == "pl_band" else (0.145, 0.035)
+                for box in ((q[1] - g, q[1] - 0.001, q[3] - 0.03, q[4] + g), (q[2] + 0.001, q[2] + g, q[3] - 0.03, q[4] + g), (q[1] - 0.0005, q[2] + 0.0005, q[4] + 0.001, q[4] + g)):
+                    F.box(*box, 0.001, dd, f["band"], r=0.004)
+    if free and "gate" in f:
+        a, gw, gh, gm = f["gate"]
+        holes.append((a - gw / 2, a + gw / 2, zg + 0.16, zg + 0.16 + gh))
+        F.door(a, zg + 0.16, gw - 0.004, gh, gm, "trim")
+        entry(F, a + gw / 2 + 0.42 if a + gw / 2 + 0.95 < min([q[1] for q in low if q[1] > a] + [w]) else a - gw / 2 - 0.55, zg, r)
+    if free and "roller" in f:
+        a0, a1, gh = f["roller"]
+        holes.append((a0, a1, zg + 0.02, zg + gh))
+        roller(F, a0, a1, zg + 0.02, zg + gh, r)
+        for x in (a0 + 0.3, (a0 + a1) / 2, a1 - 0.3):         # irons of the sign that hung here
+            F.box(x - 0.02, x + 0.02, zg + gh + 0.22, zg + gh + 0.30, 0.001, 0.05, "cast_iron", r=0.004)
+    s0 = shop_a0 or 0.45
     if shop:
         gf = f["gf"]
-        holes.append((0.45, w - 0.45, zg + 0.02, zg + gf - 0.43))
-        shopfront(F, 0.45, w - 0.45, zg + 0.02, gf - 0.45, r, shop, style, awning)
+        holes.append((s0, w - 0.45, zg + 0.02, zg + gf - 0.43))
+        shopfront(F, s0, w - 0.45, zg + 0.02, gf - 0.45, r, shop, style, awning)
         F.cornice(0.002, w - 0.002, zg + gf - 0.10, [(0, 0.04), (0.07, 0.09), (0.12, 0)], "trim")
-    drips = [(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.0, float(r.uniform(0.1, 0.75))) for q in wins if q is not gate] + [(0.0, w, H, 0.6, 0.35)]
-    F.wall(0, w, zg, H, holes, m, drips=drips, pipes=(w - 0.16,) if r.random() < 0.5 else ())
+    drips = [(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.0, float(r.uniform(0.1, 0.75))) for q in wins if q is not gate] + [(0.0, w, H - 0.02, 1.3, 0.62)]
+    F.wall(0, w, zg, H, holes, m, drips=drips, pipes=(w - 0.16,) if r.random() < 0.8 else ())
     if zfoot is not None:
         F.quad(0, w, zfoot, zg, 0.0, "plinth")
-    base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, 0.44), (w - 0.44, w - 0.002)) if shop else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
+    base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, s0 - 0.01 if not shop_a0 else shop_a0 - 0.37), (w - 0.44, w - 0.002)) if shop else [(p, q) for p, q in ((0.002, f["gate"][0] - f["gate"][1] / 2 - 0.17), (f["gate"][0] + f["gate"][1] / 2 + 0.17, w - 0.002)) if f["foot"] and q - p > 0.05] if free else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
     for p, q in base:
-        F.box(p, q, zg - 0.05, zg + 0.24, 0.001, 0.045, "plinth", r=0.012)                                  # base course of granite
+        F.box(p, q, zg - 0.05, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
     if gate:
         a, h = (gate[1] + gate[2]) / 2, gate[4] - zg - 0.15
         F.door(a, zg + 0.16, gate[2] - gate[1] - 0.004, h - 0.012, str(r.choice(["door_wood", "shutter_green", "shutter_brown"])), "trim")
@@ -964,14 +1061,12 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
         gable(F, a, 1 if i else -1, H if side[i] else zg - 0.2, H, depth, ps, pitch=pitch)
         if side[i]:
             S = Face(b, F.P(a, 0.0, 0.0 if i else -depth), F.u * (1 if i else -1))
-            names = [q for q in facts()["win"]["zaw"]["at"] if q not in ("g0", "g4")]
-            m2 = max(2, int(depth / 3.2))
             sw = []
-            for j in range(m2):
-                for z in (0.98, 4.05, 7.1):
-                    if z + 2.0 < f["h"] and r.random() < 0.8:
-                        c = depth * (j + 0.5) / m2 + float(r.normal(0, 0.12))
-                        sw.append((str(r.choice(names)), c - 0.56, c + 0.56, zg + z, zg + z + 1.86, bool(r.random() < 0.5), 0.6, 0))
+            for z, h, k2, pick in ((float(r.uniform(4.2, 5.2)), 1.30, 0.9, ["green/n0", "green/n1"]), (float(r.uniform(1.5, 2.1)), 0.92, 0.42, ["zaw/b3", "zaw/a3", "zaw/g7"])):
+                c = float(r.uniform(1.6, depth - 1.8))
+                ww = h * (0.72 if "green" in pick[0] else 0.62)
+                if z + h < f["h"] - 0.4 and not any(abs(c - (q[1] + q[2]) / 2) < 0.8 for q in sw):
+                    sw.append((str(r.choice(pick)), c - ww / 2, c + ww / 2, zg + z, zg + z + h, bool(r.random() < 0.5), k2, 0))
             S.wall(0, depth, zfoot if zfoot is not None else zg - 0.2, H, [q[1:5] for q in sw], ps, drips=[(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.1, float(r.uniform(0.2, 0.9))) for q in sw])
             S.box(0.002, depth - 0.002, zg - 0.05, zg + 0.30, 0.001, 0.045, "plinth", r=0.012)
             for q in sw:
@@ -987,7 +1082,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     if scan == "green":                                       # board shutters, from their photograph
         for p, q in ((1.225, 1.80), (3.04, 3.625)):
             relief(F, (p - 1.02) * k, (q - 1.02) * k, zg + (-0.22 + 1.08) * k, zg + (1.27 + 1.08) * k, 0.045, m)
-    y = zg + 0.95 + (3.35 + 0.87) * k if not shop else zg + f["gf"] + 0.18
+    y = zg + 0.95 + (3.35 + 0.87) * k if not shop and not free else zg + f["gf"] + 0.18 if shop else zg + min(q[3] for q in f["win"] if q[3] > 3) - 0.45
     cable(F, [(0.02, y), (w - 0.30, y + 0.03), (w - 0.30, H - 0.45)] if r.random() < 0.5 else [(0.02, y), (w - 0.02, y + float(r.uniform(-0.04, 0.04)))], r)
     lean(b, F, r)
     return F, H
@@ -1046,7 +1141,7 @@ def photo_row(name, coll, o, n, items, zg, first=0, gap=0.02):
         b = MB(first * 37 + i + 300)
         photo_house(b, F.P(a, 0), n, nm, zg, np.random.default_rng(first * 91 + i), **kw)
         b.obj(f"{name}{i}", coll)
-        a += facts()["front"][nm]["w"] + gap
+        a += (FREE.get(nm) or facts()["front"][nm])["w"] + gap
 
 
 def row(name, coll, o, n, widths, zg, r, first=0, skip=0, **k):
@@ -1099,7 +1194,69 @@ def distance(coll):
         b.sheet(P, "far_" + n, np.stack([np.stack([u, np.zeros(24)], -1), np.stack([u, np.ones(24)], -1)], 1), uvoff=False)
         o = b.obj(f"far_{i}", coll)
         o.visible_shadow = o.visible_diffuse = False
-        a += wide * k - 0.4
+        a += wide * k + 0.01
+    church(coll, (-30.9, -210.0))
+    row("house_back", coll, (13.0, -84.0), (0, 1.0, 0), (12.5, 10.5, 13.0, 11.0), 5.5, np.random.default_rng(808), 3, depth=15.0, near=False, floors=4)
+
+
+def church(coll, c):
+    """Tower of the parish church, 62 m, two hundred metres behind the end of the street: shaft, belfry, eight-sided storey, copper dome with lantern."""
+    b = MB(808)
+    MATS.setdefault("pl_r_tower", _render((0.50, 0.455, 0.37), -20.0))
+
+    def prism(prof, m, n=8, h=0.0, smooth=False):
+        a = (np.arange(n + 1) + h) * 2 * math.pi / n
+        for (r0, z0), (r1, z1) in zip(prof[:-1], prof[1:]):
+            for i in range(n):
+                p = [np.array([c[0] + q * math.cos(t), c[1] + q * math.sin(t), z]) for q, z, t in ((r0, z0, a[i]), (r0, z0, a[i + 1]), (r1, z1, a[i + 1]), (r1, z1, a[i]))]
+                w = r0 * 2 * math.pi / n
+                b.quad(p, m, [(0, z0), (w, z0), (w, z1), (0, z1)], float(b.r.uniform(-1, 1)))
+    s = math.sqrt(2)
+    prism([(4.0 * s, 0.0), (4.0 * s, 43.0)], "pl_r_tower", 4, 0.5)
+    for z, o, h in ((20.0, 0.25, 0.5), (33.0, 0.3, 0.6), (42.4, 0.55, 0.9)):                                  # cornices
+        prism([(4.0 * s, z), ((4.0 + o) * s, z + h * 0.6), ((4.0 + o) * s, z + h), (4.0 * s, z + h + 0.12)], "trim", 4, 0.5)
+    for i in range(4):
+        n = np.array([(1.0, 0, 0), (0, 1.0, 0), (-1.0, 0, 0), (0, -1.0, 0)][i])
+        F = Face(b, np.array([c[0], c[1], 0.0]) + n * 4.0 - np.cross(UP, n) * 4.0, n)
+        for a in (0.35, 7.65):                                 # corner strips
+            F.box(a - 0.35, a + 0.35, 0.0, 42.4, 0.001, 0.14, "trim", r=0.02)
+        for a in (2.75, 5.25):                                # sound openings with louvres
+            F.quad(a - 0.62, a + 0.62, 35.2, 40.2, 0.01, "dark_room")
+            for j in range(12):
+                F.b.quad([F.P(a - 0.62, 35.25 + j * 0.41, 0.22), F.P(a + 0.62, 35.25 + j * 0.41, 0.22), F.P(a + 0.62, 35.52 + j * 0.41, 0.02), F.P(a - 0.62, 35.52 + j * 0.41, 0.02)], "frame_brown")
+            for q in ((a - 0.85, a - 0.62), (a + 0.62, a + 0.85)):
+                F.box(*q, 35.0, 40.3, 0.001, 0.25, "trim", r=0.02)
+            F.box(a - 0.95, a + 0.95, 40.3, 40.65, 0.001, 0.30, "trim", r=0.02)
+        R = np.stack([F.u, UP, F.n], 1)
+        F.b.rev([(1.35, 0.0), (1.35, 0.12), (0.0001, 0.14)], "dark_room", 32, c=F.P(4.0, 31.0, 0.0), R=R)                 # clock
+        for j in range(12):
+            t = j * math.pi / 6
+            F.b.box(F.P(4.0 + 1.13 * math.sin(t), 31.0 + 1.13 * math.cos(t), 0.16), (0.05, 0.15, 0.01), "brass", 0, F.R @ np.eye(3))
+        for t, ln, w in ((1.9, 0.72, 0.06), (3.4, 1.02, 0.045)):
+            F.b.tube([F.P(4.0, 31.0, 0.18), F.P(4.0 + ln * math.sin(t), 31.0 + ln * math.cos(t), 0.18)], w, "brass", 6)
+    prism([(4.55 * s, 43.42), (3.55 * s, 44.0)], "roof_patina", 4, 0.5)
+    prism([(3.75, 43.9), (3.75, 48.6)], "pl_r_tower", 8, 0.5)
+    prism([(3.75, 48.6), (4.15, 48.9), (4.15, 49.2)], "trim", 8, 0.5)
+    for i in range(8):
+        t = i * math.pi / 4
+        n = np.array([math.cos(t), math.sin(t), 0.0])
+        d = 3.75 * math.cos(math.pi / 8)
+        F = Face(b, np.array([c[0], c[1], 0.0]) + n * d - np.cross(UP, n) * 0.5, n)
+        F.quad(0.0, 1.0, 45.0, 47.6, 0.02, "dark_room")
+    dome = [(4.15, 49.2), (4.10, 49.6), (3.95, 50.4), (3.60, 51.3), (3.05, 52.1), (2.35, 52.7), (1.75, 53.1), (1.45, 53.5)]
+    prism(dome, "roof_patina", 8, 0.5)
+    for i in range(8):
+        t = (i + 0.5) * math.pi / 4
+        b.tube([(c[0] + 1.18 * math.cos(t), c[1] + 1.18 * math.sin(t), z) for z in (53.4, 55.9)], 0.14, "trim", 6)
+        b.tube([(c[0] + q * math.cos(t), c[1] + q * math.sin(t), z + 0.03) for q, z in dome], 0.07, "roof_patina", 5)
+    prism([(1.45, 55.8), (1.75, 56.0), (1.70, 56.4), (1.35, 57.1), (0.75, 57.7), (0.28, 58.2), (0.12, 59.6), (0.05, 60.2)], "roof_patina", 8, 0.5)
+    b.rev([(0.0001, -0.32), (0.22, -0.22), (0.32, 0.0), (0.22, 0.22), (0.0001, 0.32)], "brass", 12, c=(c[0], c[1], 60.3))
+    b.tube([(c[0], c[1], 60.5), (c[0], c[1], 62.4)], 0.05, "brass", 6)
+    b.tube([(c[0] - 0.5, c[1], 61.7), (c[0] + 0.5, c[1], 61.7)], 0.05, "brass", 6)
+    b.obj("church", coll)
+
+
+plain("roof_patina", (0.150, 0.235, 0.190), 0.62, noise=0.30, scale=1.6, tintk=0.10)
 
 
 def _pane_used(m):
@@ -1431,17 +1588,17 @@ def build(coll):
     main_front(coll)
     Y, X = L.Y_N, L.X_NSIDE
     # north side of the square, a = towards +x is left to right seen from the south: n = (0,-1,0), u = (1,0,0)
-    photo_row("house_n", coll, (X, Y), (0, -1.0, 0), [("n0", dict(side=(1, 0), depth=10.5, door=None, shop="BUCHHANDLUNG", style="shutter_blue", zfoot=-0.2, dormers=2)), ("n1", dict(depth=9.0, door=None, dormers=2, rooftop="roof_dark", pitch=50))], L.Z2, 1)
+    photo_row("house_n", coll, (X, Y), (0, -1.0, 0), [("n0", dict(side=(1, 0), depth=10.5, door=None, shop="BUCHHANDLUNG", style="shutter_blue", zfoot=-0.2, dormers=2, shop_a0=1.27, rooftop="roof_pan")), ("n1", dict(depth=9.0, door=None, dormers=2, rooftop="roof_dark", pitch=50))], L.Z2, 1)
     # south side: cafe house from the corner x = 13.5
     cafe_front(coll)
     # east side of the street, north and south of the square: n = (-1,0,0), a runs towards -y
     row("house_ne", coll, (X, 47.0), (-1.0, 0, 0), (8.0, 7.6, 7.38), L.Z1, r, 2, depth=10.0)
-    photo_row("house_se", coll, (X, L.Y_S - 11.5), (-1.0, 0, 0), [("se0", dict(side=(1, 0), depth=11.0, door=2, dormers=2)), ("se1", dict(depth=12.0, door=1, dormers=1, rooftop="roof_dark", pitch=48)), ("se2", dict(depth=10.0, door=1, dormers=3))], L.Z1, 3)
+    photo_row("house_se", coll, (X, L.Y_S - 11.5), (-1.0, 0, 0), [("se0", dict(side=(1, 0), depth=11.0, door=2, dormers=2, rooftop="roof_pan")), ("se1", dict(depth=12.0, dormers=1, rooftop="roof_dark", pitch=48)), ("se2", dict(depth=10.0, door=1, dormers=3))], L.Z1, 3)
     # west side of the street: n = (1,0,0), a runs towards +y
-    photo_row("house_w", coll, (L.X_WEST, -3.5), (1.0, 0, 0), [("w0", dict(side=(1, 0), depth=9.0, door=2)), ("w1", dict(depth=9.0, door=1, rooftop="roof_dark", dormers=1))], L.Z1, 4)
+    photo_row("house_w", coll, (L.X_WEST, -3.5), (1.0, 0, 0), [("w0", dict(side=(1, 0), depth=9.0, door=2)), ("w1", dict(depth=9.0, door=None, rooftop="roof_dark", dormers=1, shop="BÄCKEREI", style="frame_brown", awning="awning_cream"))], L.Z1, 4)
     row("house_w", coll, (L.X_WEST, -3.5), (1.0, 0, 0), (8.6, 7.4, 9.2, 8.0, 8.8, 8.4), L.Z1, r, 4, 2, depth=9.0, per={0: dict(tone="ochre", floors=3, style=1, side=(1, 0)), 1: dict(tone="white", shop="BÄCKEREI", style=1, awning="awning_red"), 2: dict(tone="rose", style=2), 3: dict(style=8)})
     # beyond the park
     row("house_park", coll, (-34.0, -48.0), (1.0, 0, 0), (9.0, 6.4, 11.2, 7.3, 10.6, 8.7), L.Z1, r, 7, depth=9.0, near=False)
     # street ends
     row("house_ne_end", coll, (L.X_WEST - 1, 47.0), (0, -1.0, 0), (8.0, 8.1), 0.0, r, 5, depth=10.0, near=False)
-    photo_row("house_se_end", coll, (X + 1, -47.0), (0, 1.0, 0), [("e0", dict(door=0, dormers=1)), ("e1", dict(door=2, dormers=3, rooftop="roof_dark")), ("e2", dict(door=1))], 0.0, 6)
+    photo_row("house_se_end", coll, (X + 1, -47.0), (0, 1.0, 0), [("e0", dict(dormers=1, rooftop="roof_pan", pitch=50)), ("e1", dict(dormers=3, rooftop="roof_dark", pitch=47)), ("e2", dict(door=1, rooftop="roof_pan"))], 0.0, 6)

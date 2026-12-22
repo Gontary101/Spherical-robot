@@ -93,7 +93,7 @@ def materials(name, mats):
             b.inputs["Sheen Roughness"].default_value = 0.45
             sss = math_("MULTIPLY", skin.outputs["Fac"], 0.35)
         elif kind == "head":
-            hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.92; hsv.inputs["Value"].default_value = 0.92
+            hsv = N.new("ShaderNodeHueSaturation"); hsv.inputs["Saturation"].default_value = 0.74; hsv.inputs["Value"].default_value = 0.88
             L.new(c.outputs[0], hsv.inputs["Color"]); L.new(hsv.outputs[0], b.inputs["Base Color"])
             pore = N.new("ShaderNodeTexVoronoi"); pore.inputs["Scale"].default_value = 260; L.new(uv.outputs[0], pore.inputs[0])
             bump = N.new("ShaderNodeBump"); bump.inputs["Strength"].default_value = 0.18; bump.inputs["Distance"].default_value = 0.0006
@@ -109,6 +109,44 @@ def materials(name, mats):
         if sss is not None:
             L.new(sss, b.inputs["Subsurface Weight"]); b.inputs["Subsurface Radius"].default_value = (1.0, 0.32, 0.18); b.inputs["Subsurface Scale"].default_value = 0.008
         L.new(b.outputs[0], out.inputs[0])
+
+
+def rebuild(col):
+    """Materials of a loaded person as this file describes them now (the library keeps only meshes, rigs and pictures)."""
+    for o in col.objects:
+        if o.type != "MESH": continue
+        mats = {("head" if "head" in m.name else "opacity" if "opacity" in m.name else "body"): m for m in o.data.materials if m and not m.get("now")}
+        materials(col.name, mats)
+        for m in mats.values(): m["now"] = 1
+
+
+def hair(col, arm, ob, seed=0, n=26000):
+    """Strands on the painted hair of a head: a cap of polygons with a picture of hair has a hard outline and one highlight. Roots lie where the
+    picture shows the colour of the crown; every strand takes its colour from its root, is combed back and down, and turns with the head bone."""
+    import bpy
+    from mathutils import Matrix
+    me = ob.data; name = "S_" + col.name[2:]; bone = arm.data.bones["Bip01 Head"]; woman = "female" in col.name; R = np.random.default_rng(seed + 5)
+    cu = bpy.data.hair_curves.get(name)
+    if cu is None:
+        k = next(i for i, m in enumerate(me.materials) if "head" in m.name); im = next(x.image for x in me.materials[k].node_tree.nodes if x.type == "TEX_IMAGE" and "color" in x.image.name); w, h = im.size; px = np.empty(w * h * 4, np.float32); im.pixels.foreach_get(px); px = px.reshape(h, w, 4)[..., :3]
+        me.calc_loop_triangles(); T = me.loop_triangles; nt = len(T); vi, li, mi = np.empty(3 * nt, np.int32), np.empty(3 * nt, np.int32), np.empty(nt, np.int32); T.foreach_get("vertices", vi); T.foreach_get("loops", li); T.foreach_get("material_index", mi)
+        co = np.empty(3 * len(me.vertices), np.float32); me.vertices.foreach_get("co", co); M = np.array(ob.matrix_world); co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; nv = np.empty(3 * len(me.vertices), np.float32); me.vertices.foreach_get("normal", nv); nv = nv.reshape(-1, 3) @ np.linalg.inv(M[:3, :3]); nv /= np.linalg.norm(nv, axis=1, keepdims=True)
+        uv = np.empty(2 * len(me.loops), np.float32); me.uv_layers.active.data.foreach_get("uv", uv); uv = uv.reshape(-1, 2); g = ob.vertex_groups["Bip01 Head"].index; wt = np.array([next((x.weight for x in v.groups if x.group == g), 0) for v in me.vertices])
+        vi, li = vi.reshape(-1, 3), li.reshape(-1, 3); m = (mi == k) & (wt[vi].min(1) > .8); vi, li = vi[m], li[m]; P = co[vi]; area = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1); top = P[..., 2].max(); c0 = (P.reshape(-1, 3).min(0) + P.reshape(-1, 3).max(0)) / 2
+        i = R.choice(len(vi), 6 * n, p=area / area.sum()); a, b = R.random((2, len(i))); f = a + b > 1; a[f], b[f] = 1 - a[f], 1 - b[f]; B = np.stack([1 - a - b, a, b], 1)[..., None]
+        p, nr, t = (P[i] * B).sum(1), (nv[vi[i]] * B).sum(1), (uv[li[i]] * B).sum(1) % 1; rgb = px[np.minimum((t[:, 1] * h).astype(int), h - 1), np.minimum((t[:, 0] * w).astype(int), w - 1)]; nr /= np.linalg.norm(nr, axis=1, keepdims=True)
+        crown = np.median(rgb[p[:, 2] > top - .02], 0); lum = rgb.mean(1); d = np.abs(rgb - crown).max(1); face = (p[:, 1] < c0[1] - .02) & (p[:, 2] < top - .085); keep = (d < .11 + .10 * (lum < crown.mean())) & ~face & (p[:, 2] > top - .20) & (nr[:, 2] > -.6); j = np.flatnonzero(keep)[:n]; p, nr, rgb = p[j], nr[j], rgb[j]
+        if len(j) < 500: return None
+        back = np.array([0, .55, -.45]) + np.c_[np.sign(p[:, 0]) * .25, np.zeros(len(p)), np.zeros(len(p))]; tan = back - nr * (back * nr).sum(1, keepdims=True); tan /= np.linalg.norm(tan, axis=1, keepdims=True) + 1e-6
+        clump = np.sin(p @ np.array([310., 190., 260.]) + seed)[:, None] * .22; tan = tan + clump * np.cross(nr, tan) + R.normal(0, .16, p.shape); L = (.026 if woman else .015) * R.uniform(.55, 1.25, len(p)) * np.clip((p[:, 2] - (top - .17)) / .07, .25, 1); up = (.16 if woman else .42) * R.uniform(.6, 1.5, len(p)); K = 6
+        X = np.empty((len(p), K, 3)); X[:, 0] = p - nr * .001; u = nr
+        for q in range(1, K): s = tan + nr * (up * (1.25 - q / K * 1.1))[:, None]; X[:, q] = X[:, q - 1] + s / np.linalg.norm(s, axis=1, keepdims=True) * (L / (K - 1))[:, None]
+        r = np.linalg.norm(X - c0, axis=2); lo = r[:, :1] + np.arange(K) * .0004; X = c0 + (X - c0) * (np.maximum(r, np.minimum(lo, r + .004)) / r)[..., None]      # never back into the head
+        cu = bpy.data.hair_curves.new(name); cu.add_curves([K] * len(p)); cu.position_data.foreach_set("vector", X.astype(np.float32).ravel()); rad = cu.attributes.get("radius") or cu.attributes.new("radius", "FLOAT", "POINT"); rad.data.foreach_set("value", np.tile(np.linspace(4.2e-5, 1.4e-5, K), len(p)).astype(np.float32))
+        lin = np.where(rgb < .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4); lin = lin * R.uniform(.7, 1.35, (len(p), 1)); at = cu.attributes.new("root", "FLOAT_COLOR", "CURVE"); at.data.foreach_set("color", np.c_[lin, np.ones(len(p))].astype(np.float32).ravel())
+        m = bpy.data.materials.new(name); nt, N, L_ = _nodes(m); o_, b_, c_ = N.new("ShaderNodeOutputMaterial"), N.new("ShaderNodeBsdfHairPrincipled"), N.new("ShaderNodeAttribute"); c_.attribute_name = "root"; b_.parametrization = "COLOR"; L_.new(c_.outputs["Color"], b_.inputs["Color"]); b_.inputs["Roughness"].default_value = .32; b_.inputs["Radial Roughness"].default_value = .45; b_.inputs["Random Roughness"].default_value = .3; L_.new(b_.outputs[0], o_.inputs[0]); cu.materials.append(m)
+    o = bpy.data.objects.new(name, cu); (ob.users_collection[0]).objects.link(o); o.parent, o.parent_type, o.parent_bone = arm, "BONE", bone.name
+    o.matrix_parent_inverse = (arm.matrix_world @ bone.matrix_local @ Matrix.Translation((0, bone.length, 0))).inverted(); return o
 
 
 def build():

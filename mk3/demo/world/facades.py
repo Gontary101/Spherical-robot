@@ -166,7 +166,7 @@ def windows(k, tw, th, cols):
             p, q = a * s, z * s
             a = np.where((p < a0 + e) | (p > a1 - e), a0 + a1 - a, a)
             z = np.where((q < z0 + e) | (q > z1 - e), np.where(q < z0 + e, z1 - (z - z0) - 0.0, z), z)
-            return (np.minimum(a, 5.22) if n == "door" else a), z
+            return a, z
         p = plane(k, a0, a1, z0, z1, tw, th, d, 2, fix)
         y, x = (i // cols) * th, (i % cols) * tw
         big[y:y + th, x:x + tw] = p
@@ -215,7 +215,7 @@ def place(k, parts):
 
 
 ZL, ZR = (-14.05, -1.45), (0.38, 12.93)                      # the two bays of the grey school, four windows each
-TONES = dict(cream=(0.60, 0.49, 0.32), ochre=(0.47, 0.375, 0.24), rose=(0.52, 0.33, 0.25), sage=(0.38, 0.40, 0.28), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
+TONES = dict(cream=(0.555, 0.495, 0.385), ochre=(0.47, 0.375, 0.24), rose=(0.49, 0.375, 0.305), sage=(0.385, 0.395, 0.315), white=(0.62, 0.58, 0.50), grey=(0.36, 0.34, 0.31), sand=(0.52, 0.42, 0.28), brick=(0.45, 0.24, 0.16))
 
 
 def school(w, tone, bay, turned=False, cols=(0, 4), rows=2, stone=(1.0, 1.0, 1.0), base=0.95):
@@ -272,29 +272,70 @@ def shop_house(w, tone, bay, cols, gf, rows=2, turned=False):
     return dict(w=w, h=gf + (top - z0) * k, parts=parts, scale=k, scan="zaw", tone=tone, gf=gf, _=(lo, hi))
 
 
-def plaster():
-    """8 x 4 m of old render without openings, for side walls (grey 0.5, the shader gives the colour)."""
-    k, parts = 0.62, []
-    for i, (a0, a1, z0) in enumerate(((-13.9, -1.5, 7.62), (12.8, 0.4, 7.68), (-1.5, -13.9, 7.62), (0.4, 12.8, 7.68))):
-        parts.append(("zaw", -0.1, 7.9, i * 1.0 - 0.1, i * 1.0 + 1.1, a0, a1, z0, z0 + 1.93, 0.5 / median("zaw", min(a0, a1), max(a0, a1), z0 + 0.4, z0 + 1.6), (0, 0.18)))
-    return dict(w=7.8, h=4.0, parts=[(*parts[0][:3], -0.2, 4.2, *parts[0][5:10], (0, 0))] + parts, scale=k, scan="zaw")
-
-
 FRONTS = dict(
-    plaster=(plaster, 128),
     main=(main_building, 180),
     n0=(lambda: shop_house(5.88, "cream", "r", (0, 3), 3.55), 160),
     n1=(green_house, 230),
     cafe=(lambda: shop_house(5.92, "rose", "l", (1, 4), 3.55), 160),
     se0=(lambda: school(7.78, "cream", "l", False, stone=(1.10, 1.0, 0.86)), 110),
-    se1=(lambda: school(7.58, "rose", "r", True, stone=(1.05, 1.0, 0.92)), 110),
     se2=(lambda: school(7.48, "white", "l", True, rows=1, base=1.05), 90),
     w0=(lambda: school(8.58, "ochre", "r", False, stone=(1.10, 1.0, 0.84)), 110),
-    w1=(lambda: school(7.38, "white", "l", True, stone=(1.0, 1.0, 0.95)), 110),
-    e0=(lambda: school(6.68, "sage", "r", False, (0, 3)), 80),
-    e1=(lambda: school(10.18, "cream", "l", True, rows=1), 80),
-    e2=(lambda: school(8.68, "ochre", "r", True), 80),
+    e2=(lambda: school(8.68, "rose", "r", True), 80),
 )
+
+
+# What stands behind the panes of the school's windows: the photograph where it is dark enough, else what people hang there
+BEHIND = dict(a0="photo", a1="curtains", a2="photo", a3="dark", a4="blind .58", a5="net", a6="curtains", a7="photo", b0="dark", b1="photo", b2="net", b3="curtains", b4="blind .30", b5="photo", b6="shutter .70", b7="blind .85",
+              g0="photo", g1="photo", g2="blind .45", g3="photo", g4="dark", g5="photo", g6="net", g7="dark")
+
+
+def cloth(w, h, r, tone, folds, thick=1.0):
+    """Hanging cloth, as reflectance: soft folds that open a little towards the hem."""
+    x = np.linspace(0, 1, w)[None] - 0.5
+    y = np.linspace(0, 1, h)[:, None]
+    x = x * (1.0 - 0.06 * y) + 0.004 * np.sin(5 * y + r.uniform(0, 6))
+    q = sum(a * np.sin(2 * np.pi * folds * m * x + r.uniform(0, 6) + 0.8 * np.sin(2 * np.pi * folds * 0.31 * x + r.uniform(0, 6))) for a, m in ((0.5, 1.0), (0.28, 1.7), (0.16, 2.9)))
+    return (0.72 + 0.30 * thick * q)[..., None] * np.asarray(tone, np.float32) * (1.0 - 0.18 * y[..., None])
+
+
+def inhabit(n, img, mask, i):
+    """Room, curtains and blinds behind the panes (mask 0) of one window. Glass of the photographs is compressed: the sky it mirrored was theirs."""
+    h, w = mask.shape
+    r = np.random.default_rng(900 + i)
+    kind, *q = BEHIND.get(n, "photo").split()
+    glass = 0.95 * img / (1 + 2.3 * img)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    y, x = y / h, x / w
+    room = 0.030 + 0.028 * np.exp(-((x - r.uniform(0.2, 0.8)) / 0.3) ** 2 - ((y - 0.8) / 0.35) ** 2)
+    room = room[..., None] * np.array([1.05, 1.0, 0.92], np.float32) * (0.8 + 0.4 * r.random())
+    tone = [(0.62, 0.59, 0.52), (0.56, 0.50, 0.40), (0.66, 0.65, 0.62), (0.40, 0.27, 0.20), (0.36, 0.40, 0.36), (0.55, 0.42, 0.24)][int(r.integers(0, 6))]
+    m = mask
+    if kind == "dark":
+        glass = room + 0.10 * glass
+    elif kind == "curtains":                                  # two halves, never drawn alike
+        a, b = r.uniform(0.17, 0.34), 1 - r.uniform(0.14, 0.42)
+        e = 0.012 * np.sin(y * 9 + r.uniform(0, 6)) + 0.05 * (y - 0.4) ** 2
+        side = np.maximum(np.clip((a - e - x) * 90, 0, 1), np.clip((x - b - e) * 90, 0, 1))[..., None]
+        glass = (room + 0.12 * glass) * (1 - side) + side * 0.60 * cloth(w, h, r, tone, 11)
+    elif kind == "net":
+        c = cloth(w, h, r, (0.60, 0.60, 0.58), 17, 0.55)
+        hem = np.clip((y - 0.06) * 60, 0, 1)[..., None]
+        glass = room + 0.52 * c * hem
+    elif kind == "blind":
+        t = float(q[0])
+        u = (y * h / 9.5) % 1.0
+        c = (0.50 - 0.22 * (u > 0.80) + 0.07 * u)[..., None] * np.asarray(tone, np.float32) / max(tone) * 0.72
+        on = np.clip((t + 0.01 * (x - 0.5) * r.normal() - y) * h / 2, 0, 1)[..., None]
+        glass = (room + 0.10 * glass) * (1 - on) + on * c
+    elif kind == "shutter":                                   # roller shutter before the frame
+        t = float(q[0])
+        u = (y * h / 11.0) % 1.0
+        c = (0.46 - 0.20 * (u > 0.86) + 0.05 * np.sin(u * 3.1) + 0.03 * np.sin(y * 7))[..., None] * np.array([1.0, 0.96, 0.86], np.float32)
+        on = ((y < t) & (x > 0.02) & (x < 0.98)).astype(np.float32)[..., None]
+        low = ((y > t) & (y < t + 0.02)).astype(np.float32)[..., None] * 0.6                                  # its shadow
+        img, glass = (img * (1 - on) + on * c) * (1 - low), (room + 0.3 * glass) * (1 - low)
+        m = np.maximum(mask, on[..., 0])
+    return img * m[..., None] + glass * (1 - m[..., None]), m
 
 
 def main(only=(), meta=False):
@@ -313,7 +354,19 @@ def main(only=(), meta=False):
             mask = np.clip((big @ LUM / (fr @ LUM) - 0.48) / 0.25, 0, 1)
         else:
             fr = np.median(big[mask > 0.5], 0)
-        save("win_" + k, big * grey / fr)
+        big = big * grey / fr
+        if k == "zaw":                                        # a hydrant sign with a letter stands before g4
+            i, j = list(at).index("g4"), list(at).index("g5")
+            big[(i // cols) * th:(i // cols + 1) * th, (i % cols) * tw:(i % cols + 1) * tw] = big[(j // cols) * th:(j // cols + 1) * th, (j % cols) * tw:(j % cols + 1) * tw][:, ::-1]
+        for i, n in enumerate(at):
+            y, x = (i // cols) * th, (i % cols) * tw
+            q = (slice(y, y + th), slice(x, x + tw))
+            if k == "zaw":
+                big[q], mask[q] = inhabit(n, big[q], mask[q], i)
+            elif n != "door":
+                g = big[q]
+                big[q] = g * mask[q][..., None] + (0.95 * g / (1 + 1.6 * g)) * (1 - mask[q][..., None])
+        save("win_" + k, big)
         Image.fromarray((mask * 255).astype(np.uint8)).save(os.path.join(OUT, f"win_{k}_m.png"))
         js["win"][k] = dict(at=at, d={n: (q[5] if len(q) > 5 else SCAN[k]["d"]) for n, q in WIN[k].items()})
         print("windows", k, big.shape, flush=True)
@@ -325,6 +378,7 @@ def main(only=(), meta=False):
             save("fac_" + n, canvas(s, ppm))
         js["front"][n] = dict(w=s["w"], h=s["h"], scan=s["scan"], scale=s["scale"], tone=s.get("tone"), gf=s.get("gf"), win=place(s["scan"], s["parts"]) + s.get("extra", []))
         print("front", n, round(s["w"], 2), round(s["h"], 2), len(js["front"][n]["win"]), "windows", flush=True)
+    js["front"] = {n: js["front"][n] for n in FRONTS if n in js["front"]}
     json.dump(js, open(p, "w"))
 
 

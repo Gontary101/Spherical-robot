@@ -72,8 +72,8 @@ def solve(shape, mat, fixed, loads, h=4.0, skip=None, keep=None):
         o.write("*STEP\n*STATIC\n*CLOAD\n" + "".join(f"{i},{k + 1},{v[k]:.6g}\n" for i, v in F.items() for k in range(3) if abs(v[k]) > 1e-12))
         o.write("*NODE PRINT,NSET=ALL\nU\n*EL FILE\nS\n*NODE FILE\nU\n*END STEP\n")
     r = subprocess.run(["ccx", "p"], cwd=tmp, capture_output=True, text=True, env={**os.environ, "OMP_NUM_THREADS": "1"})
-    if not os.path.exists(f"{tmp}/p.frd") or "*ERROR" in r.stdout:
-        raise RuntimeError(r.stdout[-800:])
+    if r.returncode or "*ERROR" in r.stdout or not os.path.exists(f"{tmp}/p.frd"):
+        raise RuntimeError(f"ccx {r.returncode}{' (killed: out of memory?)' if r.returncode == -9 else ''}: " + r.stdout[-800:])
     U, Sg, block = {}, {}, None
     for line in open(f"{tmp}/p.frd"):
         if line.startswith(" -4"):

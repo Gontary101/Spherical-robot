@@ -18,7 +18,7 @@ import bl  # noqa: E402
 import layout as L  # noqa: E402
 
 SKIP = ("park_tree", "house_park", "house_ne_end", "house_se_end")
-SOFT = ("plant", "weed", "fallen_leaves", "cigarette_ends")
+SOFT = ("plant", "weed", "fallen_leaves", "cigarette_ends", "fly_")
 
 
 def weld(v, f):

@@ -294,7 +294,25 @@ def marks():
             q = np.maximum(np.abs(X - x), np.abs(Y - y)) - T.PLANTER["half"]
             run = np.clip(1 + 0.9 * mid, 0, 2.2)
             rust += np.where(q > -0.03, np.exp(-np.maximum(q, 0) / (0.035 * run + 0.006)), 0) * np.clip(0.85 + 0.35 * small, 0, 1)
-            rust += 0.35 * np.exp(-np.maximum(q, 0) / 0.20) * np.clip(mid - 0.6, 0, 1.4)
+            # tongues of 10 to 25 cm, further down the fall of the ground: single runs along each edge, thinning out
+            i, j = np.clip([int((x - x0) / d), int((y - y0) / d)], 1, [X.shape[0] - 2, X.shape[1] - 2])
+            m = max(1, int(1.5 / d))
+            G = nd.gaussian_filter(T.ground(X, Y), 0.35 / d)
+            g = np.array([G[min(i + m, X.shape[0] - 1), j] - G[max(i - m, 0), j], G[i, min(j + m, X.shape[1] - 1)] - G[i, max(j - m, 0)]])
+            g = -g / (np.hypot(*g) + 1e-9)                      # downhill
+            u, v = X - x, Y - y
+            east = np.abs(u) > np.abs(v)
+            at = np.where(east, v, u) / T.PLANTER["half"]        # place along the edge
+            low = np.where(east, np.sign(u) * g[0], np.sign(v) * g[1])
+            k = np.arange(-2.0, 2.0, 0.01)
+            tongue = np.zeros(X.shape)
+            for f, (e, sg) in enumerate(((True, 1), (True, -1), (False, 1), (False, -1))):
+                w = nd.gaussian_filter1d(r.normal(0, 1, len(k)), 3.0)
+                w = np.clip(w / w.std() * 0.55 + 0.35, 0.05, 1.6)
+                side = (east == e) & (np.sign(u if e else v) == sg)
+                tongue = np.where(side, np.interp(at, k, w), tongue)
+            ln = 0.075 * tongue * (1.25 + 0.95 * low)
+            rust += np.where(q > -0.02, 0.62 * np.exp(-(np.maximum(q, 0) / np.maximum(ln, 0.004)) ** 1.5), 0) * np.clip(0.8 + 0.3 * small + 0.2 * mid, 0, 1.2)
             dirt += 0.22 * np.exp(-np.maximum(q, 0) / 0.5) * np.clip(0.6 + 0.5 * big, 0, 1.5)
         for x, y in T.LAMPS + T.BOLLARDS:
             dirt += 0.5 * np.exp(-np.hypot(X - x, Y - y) * rag / 0.15)
