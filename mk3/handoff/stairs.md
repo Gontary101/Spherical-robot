@@ -37,6 +37,14 @@ A robot refused at the bottom counts in B as NOT to the end. "Inside every limit
 Outside a limit in B1, 9 climbs: overlap of a tip .15 to .33 mm beyond its formula (8), one tip wheel 411 N (1; 383 allowed). In B3 one: sideways 80 N, on the limit. The hard stop in B2 (seed 13113): it turned back at 80 % of step 3 and dropped into the notch below: tip wheel 817 N, tread 1,782 N (1,440 repeated, 2,180 once), body not touched. It ended standing, but the arm would have to be inspected.
 Seeds 13000 to 13199 are used up now.
 
+## Second proof: marks, fixed 22 Dec 22:12 UTC by the coordinator, before any result
+Same blocks, seeds 14000 to 14199, new code (the commit is written here before the start).
+1. B1, inside every limit: at least 90 of 100. Stricter than before: the force along the arm at its root, 100 Hz, at most 515 N, now belongs to the limits. Reason: the first proof showed up to 1,107 N there.
+2. B1, to the end: refusals are counted apart. At most 5 of 100 refused, and of the climbs BEGUN at most 2 not to the end. Reason: the old mark is older than the friction test; with true friction from .60 on and the scatter of the test (.025), 1 to 3 refusals in 100 are to be expected, and a refusal near the limit is right. Giving up before step 1 without a reason counts as not to the end. The first proof would have missed under these marks too.
+3. A: nobody rolled back. A, B1, C: no HARD stop (it stands, but a part went beyond its limit and has to be inspected; column of its own).
+4. B2, B3: at least 27 of 30 inside every limit.
+If it misses too, there is no third try on the same way: then the success rate is stated as it is.
+
 ## What the next owner must know
 **Try it.** `python3 mk3/stairs/test_stairs.py 2` (1 to 2 minutes): two whole climbs with sim/model.py's own robot, stepped one by one; exit code 0 = none fell. `cl.py` runs the same climbs compiled
 (2 s each) and judges every limit: VALID = to the end and inside all, ok = to the end, BAD = not. Environment: TREAD=low|best|high (spread of the tyre law), J processes, MU, LOAD, SEEDS=1,2,3, BLIND=3

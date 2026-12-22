@@ -152,7 +152,7 @@ def _peg(m):
 bl.MATS["work_floor"], bl.MATS["peg_panel"], bl.MATS["sheet_a"], bl.MATS["sheet_b"], bl.MATS["sheet_c"] = _floor, _peg, _sheet(0), _sheet(1), _sheet(2)
 plain("work_ceiling", (0.62, 0.61, 0.58), 0.9, noise=0.03, scale=3)
 plain("esd_mat", (0.020, 0.075, 0.13), 0.62, noise=0.08, scale=30, bump=0.0002, bscale=700)
-plain("rag", (0.215, 0.060, 0.045), 0.92, noise=0.22, scale=22, bump=0.0004, bscale=900)
+plain("rag", (0.105, 0.030, 0.026), 0.95, noise=0.55, scale=14, bump=0.0004, bscale=900)
 plain("tape_roll", (0.45, 0.30, 0.13), 0.5, noise=0.05, scale=40)
 plain("pine", (0.42, 0.285, 0.155), 0.62, noise=0.16, scale=18, bump=0.0003, bscale=160)
 plain("door_steel", (0.24, 0.255, 0.26), 0.45, noise=0.12, scale=10, wear=(0.42, 0.42, 0.41))
@@ -296,9 +296,9 @@ def shell(coll):
     b.quad([(X0, Y1, H), (X1, Y1, H), (X1, Y0, H), (X0, Y0, H)], "work_ceiling")
     # the opening: reveals 0.3 deep, ground outside, guides of the roller door and its curtain above
     y2 = Y1 + 0.3
-    b.quad([(DOOR[0], Y1, 0), (DOOR[0], Y1, dh), (DOOR[0], y2, dh), (DOOR[0], y2, 0)], "shop_plaster")
-    b.quad([(DOOR[1], Y1, 0), (DOOR[1], y2, 0), (DOOR[1], y2, dh), (DOOR[1], Y1, dh)], "shop_plaster")
-    b.quad([(DOOR[0], Y1, dh), (DOOR[1], Y1, dh), (DOOR[1], y2, dh), (DOOR[0], y2, dh)], "shop_plaster")
+    b.quad([(DOOR[0], y2, 0), (DOOR[0], y2, dh), (DOOR[0], Y1, dh), (DOOR[0], Y1, 0)], "shop_plaster")
+    b.quad([(DOOR[1], Y1, dh), (DOOR[1], y2, dh), (DOOR[1], y2, 0), (DOOR[1], Y1, 0)], "shop_plaster")
+    b.quad([(DOOR[0], y2, dh), (DOOR[1], y2, dh), (DOOR[1], Y1, dh), (DOOR[0], Y1, dh)], "shop_plaster")
     b.quad([(DOOR[0], Y1, 0), (DOOR[1], Y1, 0), (DOOR[1], y2, 0), (DOOR[0], y2, 0)], "concrete_cast")
     for x in (DOOR[0] - 0.06, DOOR[1]):
         b.abox(x, x + 0.06, Y1 - 0.075, Y1 - 0.0003, 0.0005, dh + 0.1, "door_steel", r=0.003)
@@ -512,7 +512,7 @@ def dress(sh, coll):
     for i in range(4):                                        # no crate stays empty
         put(P["pad"], X - 0.55 + 0.10 * i, 0.36, 0.24, rz(math.pi) @ UP, f"pad_low{i}")
     for i in range(2):
-        put(P["segment"], x_ - 0.146 + 0.240 * i, 2.88, 0.02, rz(math.pi * i) @ UP, f"segment_low{i}")
+        put(P["segment"], x_ - 0.150 + 0.236 * i, 2.88, 0.02, rz(math.pi * i) @ UP, f"segment_low{i}")
         put(P["shell"], 61.55 - 0.118 + 0.236 * i, 4.62, 0.53, rz(math.pi * i) @ UP, f"shell_wall{i}")
     sh.settle(b.obj("studio_labels", coll), (1.0, 0, 0), 0.02)
 
@@ -552,6 +552,8 @@ def traces(sh, coll, bx0, zt):
     b.sheet(P, "rag")
     b.sheet(P - np.array([0.0006, 0, -0.0006]), "rag", flip=True)
     b.obj("rag", coll)
+    for i, (nm, x) in enumerate((("tongue_groove_pliers", 0.262), ("flathead_screwdriver", 0.312), ("screwdriver", 0.342))):      # tools in the open box
+        put(M(nm), bx0 + x, -0.52 + 0.015 * i, 0.42, rx(R90 if i % 2 else -R90), f"box_tool{i}", 0.9)
     b = MB(709)                                               # two rolls of tape on the stool
     b.rev([(0.038, 0.0), (0.052, 0.0), (0.052, 0.025), (0.038, 0.025), (0.038, 0.0)], "tape_roll", 40)
     me = b.mesh("tape_roll")

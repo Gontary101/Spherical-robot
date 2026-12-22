@@ -279,10 +279,9 @@ class Mission:
         who was seen somewhere else at the same time."""
         dt, start = self.t - q["t"], {k.id: k.z0 for k in self.nav.tracker.tracks}
         there = [a for a in self.nav.people if a[0] not in q["others"]]
-        if np.linalg.norm(q["v"]) < 0.25:
-            c = [a for a in there if a[0] in start and self._from(q["x"], start[a[0]], a)]
-        else:
-            c = [a for a in there if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt] if dt < 3.0 else []
+        c = [a for a in there if a[0] in start and self._from(q["x"], start[a[0]], a)]
+        if len(c) != 1 and dt < 3.0 and np.linalg.norm(q["v"]) >= 0.25:
+            c = [a for a in there if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt]
         return c if len(c) == 1 else []
 
     @staticmethod
@@ -313,7 +312,7 @@ class Mission:
             c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people]
             if c and min(c)[0] < (3.0 if k["near"] is None else 1.5):  # who wants to be followed stands close by; somebody farther off is on their own way
                 a = min(c, key=lambda x: x[0])[1]
-                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set())
+                self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set(), was=[])
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
             if same:
@@ -323,6 +322,9 @@ class Mission:
             if same:
                 a = same[0]
                 q.update(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t)
+                q["was"] = [w for w in q["was"] if self.t - w[0] < 1.6] + [(self.t, q["x"])]
+                if self.t - q["was"][0][0] > 0.9:                    # over the last second and a half: half hidden somebody who stands seems to walk
+                    q["v"] = (q["x"] - q["was"][0][1]) / (self.t - q["was"][0][0])
         if q is None:
             if self.t - k["t0"] > self.GIVE_UP:
                 self._finish("failed", "nobody here to follow")

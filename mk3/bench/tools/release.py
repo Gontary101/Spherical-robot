@@ -1,0 +1,56 @@
+"""The counted runs of a release on seeds nobody tuned with: release.py PROCS 'groups' first_seed out.json [runs per case]
+"arrived": did what it was told; "inside": also no limit of the parts exceeded. All with noisy, late sensors, mast up.
+groups: slabs edges kerbs falls stops turns slopes"""
+import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
+import json, multiprocessing as mp
+D=np.degrees; H=[]; o=B.Log.__init__
+def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
+B.Log.__init__=init
+# N: main wheel upright, front tip, rear tip, a tip sideways, main wheel on an edge; each repeated, once (tips and sideways below 15 Hz)
+LIM=dict(flat=B.FLAT,front=(383.,515.),rear=(383.,383.),side=(90.,90.),edge=B.EDGE)
+def cases(G,s0,n):
+    J=[]
+    for s in range(s0,s0+(n or 24)):
+        if 'slabs' in G: J.append(('slabs 20 mm at 1.0 m/s','street',(s,'slabs20',1.0),dict(noise=True)))
+    for name,hs in (('edges',(30,50)),('kerbs',(100,150))):
+        if name in G:
+            for h in hs:
+                for u in (True,False):
+                    for s in range(s0,s0+(n or 6)):
+                        g=np.random.default_rng(70+s); e=(-20,20)[s%2]
+                        J.append(('%s %s %d mm, map 20 mm off, 5 mm noise'%('edge' if h<100 else 'kerb','up' if u else 'down',h),'kerb',(h/1e3,u),dict(turn=float(g.uniform(-5,5)),mu=float(g.uniform(.6,.95)),seed=s,noise=True,mapped=(.005,e/1e3,1000*s+h),T=30)))
+    for s in range(s0,s0+(n or 20)):
+        if 'falls' in G:
+            q=dict(drop=s,mu=(.9,.6,.4)[s%3],noise=True,seed=s); p=[(16,0,0,False,'unfold')]
+            J+=[('fall from 0.22 m, any attitude','modes',(p,),q),('fall from 0.20 m with 4 kg, any attitude','modes',(p,),dict(q,cargo='drawers'))]
+    for s in range(s0,s0+(n or 6)):
+        if 'stops' in G:
+            for v in (2,5):
+                for mu in (.9,.5): u=.85*mu; J.append(('stop from %d m/s, mu %.1f'%(v,mu),'stop',(v,1.35*v*v/(2*9.81*u/(1+.6*u))+.12*v+.03),dict(mu=mu,noise=True,seed=s)))
+        if 'turns' in G:
+            for v,w in ((0,1),(0,2),(.5,1),(.5,2),(.9,1),(.9,1.5),(1.5,1)):
+                for mu in (.9,.5): J.append(('turn %.1f rad/s at %.1f m/s'%(w,v),'spin',(v,w,.8*w),dict(mu=mu,noise=True,seed=s)))
+        if 'slopes' in G:
+            for d in (5,8): J.append(('turn on the spot on %d deg'%d,'slope',(d,.8,20),dict(noise=True,seed=s)))
+            for d,y in ((12,0),(12,180),(20,0),(5,90)): J.append(('stand on %d deg, %s'%(d,{0:'front uphill',180:'front downhill',90:'across'}[y]),'slope',(d,0.,20),dict(yaw=B.rad(y),noise=True,seed=s)))
+            for d in (12,20): J.append(('climb %d deg and stop'%d,'grade',(d,.5),dict(mu=.8,noise=True,seed=s)))
+    return J
+def job(x):
+    name,f,p,k=x; H.clear(); r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w=r['loads'],r['wheel']
+    return dict(case=name,seed=k.get('seed',p[0] if f=='street' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
+        safe=not r['ok'] and not B.fell(L)[1],fall=f=='modes')
+# (in a fall the wheels and the shell take the ground)
+def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge')) and r[k]>LIM[k][once]]
+if __name__=='__main__':
+    G,s0,n=a[2].split('+'),int(a[3]),int(a[5]) if len(a)>5 else 0
+    with mp.Pool(int(a[1]),maxtasksperchild=8) as P: R=P.map(job,cases(G,s0,n),chunksize=1)
+    json.dump(dict(tyre=B.M.tread_name(),mast=B.MAST,first_seed=s0,limits=LIM,runs=R),open(a[4],'w'),default=float)
+    print(B.M.tread_name(),'| seeds from',s0,'| mast',B.MAST)
+    print('%-46s %8s %7s %7s | %5s %5s %5s %5s %5s %5s | %5s %5s %4s'%('case','arrived','inside','safe','front','rear','side','edge','flat','body','pitch','lean','>600'))
+    for c in dict.fromkeys(r['case'] for r in R):
+        Q=[r for r in R if r['case']==c]; m=lambda k: max(r[k] for r in Q)
+        print('%-46s %3d / %2d %3d /%2d %7s | %5.0f %5.0f %5.0f %5.0f %5.0f %5.1f | %5.1f %5.1f %4d'%(c,sum(r['ok'] for r in Q),len(Q),sum(r['ok'] and not worst(r) and (r['body']==0 or r['fall']) for r in Q),len(Q),sum(r['safe'] for r in Q) or '-',m('front'),m('rear'),m('side'),m('edge'),m('flat'),m('body'),m('pitch'),m('lean'),sum(r['over'] for r in Q)))
+    for r in R:
+        w=worst(r)+(['body'] if r['body']>0 and not r['fall'] else [])
+        if w or not r['ok']: print('  %s: %s #%d %s | front %d rear %d side %d edge %d flat %d N body %.1f mm'%('over '+' '.join(w)+('' if not worst(r,True) else ' (also above what it may take once)') if w else 'not',r['case'],r['seed'],r['value'],r['front'],r['rear'],r['side'],r['edge'],r['flat'],r['body']))
+    print('step time mean %.2f ms, 99 %% %.2f ms'%(np.mean([r['ms'][0] for r in R]),max(r['ms'][1] for r in R)))

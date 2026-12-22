@@ -452,7 +452,7 @@ class GlobalPlanner:
         self.goal = None
         self.G = None
         self.V = None
-        self.closed = np.zeros((terrain.m.N // 2,) * 2, bool)     # cells where the robot fits in no heading (found by near())
+        self.closed = np.full((terrain.m.N // 2,) * 2, -1e9)       # when near() last found that the robot fits in this cell in no heading
         self.closed_org = terrain.m.org.copy()
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
         self.goal = None
@@ -618,7 +618,7 @@ class GlobalPlanner:
     def _follow(self):
         d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
         if d.any():
-            c = np.zeros_like(self.closed)
+            c = np.full_like(self.closed, -1e9)
             n = len(c)
             y, x = np.arange(max(0, -d[1]), min(n, n - d[1])), np.arange(max(0, -d[0]), min(n, n - d[0]))
             c[np.ix_(y, x)] = self.closed[np.ix_(y + d[1], x + d[0])]
@@ -651,7 +651,7 @@ class GlobalPlanner:
         S, Z = self._edge_zone(S, L["edge"] > 0)
         S = S * self._mine(L)
         self._follow()
-        ok = (D > -0.05) & ~self.closed[a[1]:b[1], a[0]:b[0]]
+        ok = (D > -0.05) & (t - self.closed[a[1]:b[1], a[0]:b[0]] > self.STALE)
         rows, cols, wts = [], [], []
         cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
         E = L["edge"] > 0
@@ -759,7 +759,7 @@ class GlobalPlanner:
             down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0
         self.C, self.Vo = C, o + a * PC
         self._follow()
-        self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
+        self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = np.where(np.isfinite(S).any(0), -1e9, t)[2:-2, 2:-2]
         V = np.full((NH, n + 4, n + 4), np.inf, np.float32)
         I = slice(2, n + 2)
         # rim: the far field; goal: zero
@@ -806,6 +806,7 @@ class GlobalPlanner:
         self._top()
 
     KEEP = 0.2
+    STALE = 120.0                            # s after which a place where it did not fit is worth another look: somebody stood there, or a thing that is gone
     PERSON = 8.0                             # s/m through somebody who stands: about 10 s, as long as one waits before asking or going another way
 
     def _mine(self, L):

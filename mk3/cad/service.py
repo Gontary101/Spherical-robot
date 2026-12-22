@@ -68,7 +68,7 @@ JOBS = {
 JOBS["drive actuators out, the left half is off"] = [
     ("front bay", r"bay_screw_F\d", "UNIT:front bay", Y_), ("rear bay", r"bay_screw_R\d", r"bay_R", Y_), ("front pins, pulled with an M5 screw in their thread", None, r"mast_pin_F\d", X_), ("rear pins", None, r"mast_pin_R\d", neg(X_)), ("mast with its box, up off the ring", r"mast_screw_[FR]\d", "UNIT:mast", Z_), ("axle: both drives with their ring", r"act_R\d", r"drive_[LR]|drive_ring|ring_shim", Y_)]
 JOBS["axle on the bench: change one drive"] = [("left drive", r"ring_screw_L\d", r"drive_L|ring_shim", Y_)]
-POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k}
+POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k or "left half is off" in k}
 LATCH = {k: ("latch_F", 1) if "front" in k else ("latch_R", -1) for k in JOBS if "drawer" in k or "change the" in k and "arm" in k}      # a quarter turn by hand opens it
 BENCH = {k: _unit("F" if "front" in k else "R") for k in JOBS if "arm on the bench" in k} | {"drive actuators out, the left half is off": "UNIT:robot without its left half", "axle on the bench: change one drive": r"drive_[LR]|drive_ring|ring_shim"}
 NOTES = {k: "Both wheels have to come off: the journal's screw is behind the near one, the actuator's ten screws are behind the far one. Robot on a stand, both batteries unplugged. Unplug the actuator, the belt panel's camera and lights. "
@@ -76,7 +76,7 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; deck and front arm stay. The mast's box stands on the ring between the drives: "
-            "bays and mast come off first; its eight screws and four pins sit behind the bays. "
+            "front arm swung out, bays and mast come off first; the eight screws and four pins of its box sit behind the bays. "
             "Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
 

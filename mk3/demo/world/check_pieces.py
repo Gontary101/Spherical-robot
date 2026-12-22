@@ -1,0 +1,113 @@
+"""Does every single piece of the picture rest on something or hang on something? check_overlap.py asks that of whole objects (one poster on its wall
+speaks for the other two of the same object); here each part of a mesh that is connected in itself is a piece.
+
+    python3 check_pieces.py [visible.npz]          exit code 1 when a piece floats
+
+Pieces nearer than GAP to one another hold together; from the ground upwards everything must be reached. A piece that is not gets listed with its place, its
+size and the distance to what is nearest."""
+import collections
+import os
+import re
+import sys
+import time
+
+import fcl
+import numpy as np
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+GAP = 0.003                                                   # m
+GROUND = ("earth", "street", "setts", "pavement", "square", "lane", "yard", "park_wall")                 # what carries everything else
+# hanging and lying leaves, grass, sand: thousands of thin bits that litter.py, green.py and wind.py laid down one by one with their own test; the distance
+LEAFY = re.compile(r"leaves|leaf|plant|weed|ivy|moss|lawn|grass|lit_grit|cigarette|fly_|far_|flower|hedge|shrub|reed|_needles")
+MEANT = {}                                                   # (object, reason) of pieces that hang free on purpose
+
+
+def pieces(v, f):
+    """Triangles of each connected part; corners at the same place count as one."""
+    _, w = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)
+    g = w.ravel()[f]
+    n = int(g.max()) + 1
+    k = connected_components(coo_matrix((np.ones(len(g) * 2, np.int8), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), (n, n)), directed=False)[1][g[:, 0]]
+    o = np.argsort(k, kind="stable")
+    return np.split(f[o], np.flatnonzero(np.diff(k[o])) + 1)
+
+
+def main(path=os.path.join(HERE, "out", "visible.npz")):
+    t0, V = time.time(), np.load(path)
+    name, tri, lo, hi, base = [], [], [], [], []
+    for n in map(str, V["names"]):
+        v, f = V[n + "|v"].astype(float), V[n + "|f"]
+        if not len(f) or LEAFY.search(n):
+            continue
+        ground = n.startswith(GROUND)
+        for q in [f] if ground else pieces(v, f):
+            name.append(n)
+            tri.append((v, q))
+            a = v[q].reshape(-1, 3)
+            lo.append(a.min(0))
+            hi.append(a.max(0))
+            base.append(ground)
+    lo, hi, base = np.array(lo), np.array(hi), np.array(base)
+    N, model = len(name), {}
+    print(f"{N} pieces of {len(set(name))} objects, {time.time() - t0:.0f} s", flush=True)
+
+    def body(i):
+        if i not in model:
+            v, q = tri[i]
+            u, w = np.unique(q, return_inverse=True)
+            m = fcl.BVHModel()
+            m.beginModel(len(u), len(q))
+            m.addSubModel(v[u], w.reshape(-1, 3))
+            m.endModel()
+            model[i] = fcl.CollisionObject(m, fcl.Transform())
+        return model[i]
+
+    def apart(i, j):
+        """0 when they cut each other"""
+        return max(0.0, fcl.distance(body(i), body(j), fcl.DistanceRequest(), fcl.DistanceResult()))
+    held, todo = base.copy(), collections.deque(np.flatnonzero(base))
+    tests = 0
+    while todo:                                              # from the ground on: what touches something that is held is held
+        i = todo.popleft()
+        near = np.flatnonzero(~held & (lo <= hi[i] + GAP).all(1) & (hi >= lo[i] - GAP).all(1))
+        for j in near:
+            tests += 1
+            if apart(i, j) <= GAP:
+                held[j] = True
+                todo.append(j)
+    free = np.flatnonzero(~held)
+    bad = 0
+    seen = set()
+    for i in free:                                           # what floats together is one line
+        if i in seen:
+            continue
+        group, q = [], [i]
+        seen.add(i)
+        while q:
+            k = q.pop()
+            group.append(k)
+            for j in free[(lo[free] <= hi[k] + GAP).all(1) & (hi[free] >= lo[k] - GAP).all(1)]:
+                if j not in seen and apart(k, j) <= GAP:
+                    seen.add(j)
+                    q.append(j)
+        a, b = lo[group].min(0), hi[group].max(0)
+        r, best, what = 0.02, 9.0, "nothing"
+        while best > r and r < 1.3:                          # the nearest thing that is held
+            r *= 2
+            for j in np.flatnonzero(held & (lo <= b + r).all(1) & (hi >= a - r).all(1)):
+                d = min(apart(k, j) for k in group[:40])
+                if d < best:
+                    best, what = d, name[j]
+        names = collections.Counter(name[k] for k in group)
+        why = next((w for (n, w) in MEANT.items() if n in names), None)
+        bad += why is None
+        print(("  meant so " if why else "  FLOATS   ") + ", ".join(f"{n} ({c})" for n, c in names.most_common(3)), "middle", ((a + b) / 2).round(3).tolist(), "size mm", (1e3 * (b - a)).round(1).tolist(),
+              f"{1e3 * best:.1f} mm from {what}" if best < 9 else "nothing within a metre", why or "", flush=True)
+    print("RESULT", "FAIL" if bad else "PASS", f"pieces: {N} pieces, {tests} pairs measured, {bad} float (more than {1e3 * GAP:.0f} mm from everything that is held), {time.time() - t0:.0f} s")
+    return bool(bad)
+
+
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))

@@ -192,7 +192,7 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: the masses file from the CAD.
 - Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
-### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 22:11 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 22:12 UTC)
 22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
 - **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
 - Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
