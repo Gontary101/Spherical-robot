@@ -88,7 +88,7 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 - **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by more than about 5 deg: at the ground
   the edge comes 8.7 mm inward (the wheel's own bending, even with a stiff frame), the seam is 3 mm wide; without a guard aluminium would meet aluminium from about 13 deg on. So the edge ring carries a **rubber strip** (`stop_strip`, ten pieces, TPU 85A, 1 mm, 27 g per wheel) that keeps metal off metal. It is
   a guard, not a support: the load path is calculated without its help. In use nothing touches, with at least 1 mm to spare (`calc_room.py`, every solid against every solid, wheel and frame bent).
-  - Load on it: up to 0.53 kN when the rim gives, 2.0 kN if the rim were rigid; at most 11 MPa, 0.9 mm of the millimetre are left. Below 0.5 mm the check fails.
+  - Load on it: up to 0.56 kN (2.0 kN if the rim were rigid). It is pressed as a wedge, most at its outer edge: 23 MPa there, and 0.83 mm of the millimetre are left. Below 0.5 mm the check fails.
   - Friction (0.5 assumed): at most 270 N m for some 9 ms. A wheel that rolls at 1.5 m/s sweeps 7 ... 12 mm along the rim meanwhile; the actuator passes 40 N m of it, its peak is 120 (estimates).
   - Wear, estimated from TPU's abrasion: less than 0.001 mm per landing. Change a strip when it is cut, loose or thinner than 0.6 mm.
   - Held by three studs each that snap through the edge ring, and by 0.13 mm tape. To change one: wheel off, pull the strip off, clean the ring, press the new one in until all three studs click.

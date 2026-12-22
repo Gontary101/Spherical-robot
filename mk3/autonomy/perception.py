@@ -151,6 +151,7 @@ class ElevationMap:
         free0, low0 = (free.copy(), low.copy()) if HAVE else (free, low)     # what was known before this scan
         dyn = np.zeros(len(P), bool)
         if tracker is not None:
+            tracker.own = pose[2] - AXLE
             dyn[:k] = tracker.update(t, L, o, zr[:k], inside[:k], c[:k], free0, low0, hit, born, h, g, n, corner)
             dyn[k:] = tracker.near(D)
         use = inside & (zr < HEAD) & ~dyn
@@ -520,7 +521,7 @@ class Tracker:
     def __init__(self):
         self.suspects = []                                             # compact new things that may turn out to walk
         self.tracks, self.settled = [], []                             # settled: (x, y, until) of what has just gone to the map
-        self.t = None
+        self.t, self.own = None, 0.0                                   # own: height of the ground on which the robot stands
 
     def update(self, t, L, o, zr, inside, c, free, low, hit, born, h, g, n, corner):
         """Returns the mask of LiDAR points that belong to moving objects."""
@@ -547,8 +548,9 @@ class Tracker:
                 d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
                 near |= d < 0.25 + 0.15 + 0.5 * min(math.sqrt(k.P[0, 0]), 0.4)
         cand = body & (fresh | near)
-        Z = [q[0] for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3)]
-        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born)
+        up = self._stands_out(L, h, corner, n)
+        Z = [q[0] for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
+        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, free, born, up)
         T = self.tracks
         used = set()
         if Z and T:
@@ -594,11 +596,24 @@ class Tracker:
             out.append((mc + u * back, k))
         return out
 
-    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born):
+    def _stands_out(self, L, h, corner, n):
+        """Test for a cluster: does it rise above the ground around it? The bank of a stream is an object above the bed, and the part of it in view
+        moves with the robot. Asked only of what stays below the robot's own ground level, for a table is no ground."""
+        def test(z, k):
+            top = L[k, 2].max()
+            if top > self.own + TALL:
+                return True
+            i, j = int((z[1] - corner[1]) / CELL), int((z[0] - corner[0]) / CELL)
+            w = h[max(i - 12, 0):i + 13, max(j - 12, 0):j + 13]
+            w = w[~np.isnan(w)]
+            return len(w) > 10 and top > np.percentile(w, 85) + TALL
+        return test
+
+    def _suspect(self, t, dt, L, body, o, corner, n, c, free, born, up):
         """Whoever walks straight away from the robot stays in their own shadow, which nobody has seen free. So: a compact thing
         of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty."""
         b, f = born.ravel(), free.ravel()
-        C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > 0) & (b[c[k]] < t - 2.0))).mean() > 0.6]
+        C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > 0) & (b[c[k]] < t - 2.0))).mean() > 0.6 and up(z, k)]
         for s in self.suspects:
             s.predict(t)
             q = min(C, key=lambda a: np.linalg.norm(a[0] - s.x[:2]), default=None)

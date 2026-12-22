@@ -160,6 +160,9 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
         K[o[:3]].append(o[3:])
     for (what, ob, m), R in sorted(K.items(), key=lambda q: -max(r[1] for r in q[1])):
         R.sort(key=lambda r: -r[1])
+        if os.environ.get("DETAILS"):
+            for r in R:
+                print("   ", what, ob, m, *r)
         print(f"  {what:16s} {ob:20s} {m:16s} from {len(R)} places: " + "; ".join(f"{r[0]}: {r[1]} rays at {r[2]}, {r[3]} m" for r in R[:3]))
     print("RESULT", "PASS" if not out else "FAIL", f"holes: {len(V)} places, {len(K)} kinds of holes")
     return bool(out)

@@ -296,6 +296,12 @@ def plan_slices(i0, i1, x0, dx, hw, zw, zf, zr, rf, rr, X0, M, zc, d, CA, FA, XA
             CB[i, j, 0] += GAP                                  # both in the air: only if nothing else goes
 
 
+@njit(cache=True)
+def near_edge(zf, x0, dx, x):
+    """Cost of putting a tip down less than 30 mm from an edge down: the map may show the edge 20 mm from where it is."""
+    return 8.0 if at(zf, x0, dx, x) - min(at(zf, x0, dx, x - 0.06), at(zf, x0, dx, x + 0.06)) > 0.012 else 0.0
+
+
 # policy codes: what to do next in a state (a move's argument: index in the next slice, + 100 with the rear tip standing there)
 END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4, 5, 6, 7, 8
 
@@ -370,7 +376,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                 kk = LB[n, j]                                   # the front tip touches down on the way
                 if kk >= 0 and VA[n, kk, r] < BAD and (r == 0 or abs(XA[n, kk] + d * H - XB[i, j]) < 0.045):
                     c = VA[n, kk, r] + CA[n, kk, r, 0] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[n, kk]) \
-                        + (GAP_B if CA[n, kk, r, 1] >= GAP else 0.0)
+                        + (GAP_B if CA[n, kk, r, 1] >= GAP else 0.0) + near_edge(zf, x0, dx, X0 + n * H + KA + kk * H)
                     if c < best:
                         best, arg = c, kk + 1000 + (100 if r else 0)
                 if best < BAD:
@@ -405,8 +411,10 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                         e = SWING / 2 + abs(PHI0 + j * DPHI - FA[i, k])
                         if UP[j] == k and VB[i, j, r] + e < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
-                        elif VA[i, k, r] + e < VB[i, j, r] - 1e-9:
-                            VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k
+                        else:
+                            e += near_edge(zf, x0, dx, X0 + i * H + KA + k * H)
+                            if VA[i, k, r] + e < VB[i, j, r] - 1e-9:
+                                VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k
             for sw in range(2):
                 for jj in range(1, PN):
                     j, o = (jj, jj - 1) if sw == 0 else (PN - 1 - jj, PN - jj)

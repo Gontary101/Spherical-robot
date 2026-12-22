@@ -239,6 +239,8 @@ def crossing(coll):
     for x0, x1 in ((L.X_KERB, L.X_KERB + 0.8), (L.X_OPP - 0.8, L.X_OPP)):
         for y0, y1 in ((ya - g - RETURN, ya - g), (yb + g, yb + g + RETURN)):
             b.abox(x0, x1, y0, y1, -0.05, L.Z1, "kerbstone", r=0.005, tint=float(b.r.uniform(-1, 1)))
+        y0, y1 = ya - g - RETURN - 0.003, yb + g + RETURN + 0.003
+        b.quad([(x0, y0, -0.052), (x1, y0, -0.052), (x1, y1, -0.052), (x0, y1, -0.052)], "pit")           # dark ground in the joints
     b.obj("zebra_kerbs", coll)
 
 
@@ -293,7 +295,7 @@ def openings():
     ya, yb, g = Q.ZEBRA["y"] - Q.ZEBRA["w"] / 2, Q.ZEBRA["y"] + Q.ZEBRA["w"] / 2, 0.002
     k = g + RETURN + 0.003                                   # room for the stones along the slope
     paved = ("pavement_slabs", "pavement_bed", "pavement_far")
-    return [(L.X_KERB - 0.01, L.X_KERB + 0.8 + g, ya - k, yb + k, ("kerb", "kerb_joints", "setts", *paved)), (L.X_OPP - 0.8 - g, L.X_OPP + 0.01, ya - k, yb + k, ("kerb_opposite", *paved)),
+    return [(L.X_KERB - 0.01, L.X_KERB + 0.8 + g, ya - k, yb + k, ("kerb", "kerb_joints", "setts", *paved)), (L.X_OPP - 0.8 - g, L.X_OPP + 0.01, ya - k, yb + k, ("kerb_opposite", "kerb_joints", *paved)),
             (L.GUT_X - 0.0005, L.X_KERB, ya - g, yb + g, ("gutter",)),
             *((q["x0"] - g, q["x1"], q["y0"] - g, q["y1"] + g, paved) for q in (Q.LANE, Q.PASS))]
 

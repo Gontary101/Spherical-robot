@@ -475,7 +475,8 @@ def kerbs(coll):
         block(b, P, j + 0.003, j + 0.997, "kerbstone", t, 0.0025)
     b.obj("kerb_opposite", coll)
     b = MB(8)
-    b.quad([(L.X_KERB - 0.0005, -48, -0.052), (L.X_KERB + 0.10, -48, -0.052), (L.X_KERB + 0.10, 48, -0.052), (L.X_KERB - 0.0005, 48, -0.052)], "pit")      # dark ground in the joints
+    for x0, x1 in ((L.X_KERB - 0.0005, L.X_KERB + L.KERB_W + 0.002), (L.X_OPP - 0.155, L.X_OPP + 0.0005)):
+        b.quad([(x0, -48, -0.052), (x1, -48, -0.052), (x1, 48, -0.052), (x0, 48, -0.052)], "pit")      # dark ground in the joints, both sides of the street
     b.obj("kerb_joints", coll)
 
 

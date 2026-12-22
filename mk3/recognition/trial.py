@@ -219,6 +219,11 @@ def follow(mode, light, seed, stops):
                     log["wrong_name"].append((round(P.sim.t, 1), on))
                     log["switches"] += 1
                 was = "guide" if ok else on or was
+            if os.environ.get("TRACE") and int(P.sim.t / .5) != state.get("k"):
+                state["k"] = int(P.sim.t / .5)
+                n, r2 = P.nav, lambda a: [round(float(b), 1) for b in a]         # noqa: E731
+                print(round(P.sim.t, 1), "me", r2(n.pos[:2]), "guide", r2(g["p"]), "stands" if P.sim.t < state["until"] else "", P.mis.state, "follows", q and (q["id"], r2(q["x"]), round(p["t"] - q["t"], 1)),
+                      "| tracks", [(k[0], *r2(k[1:3])) for k in n._people], "| named", [(k["id"], k["cls"], k["track"], *r2(k["xy"]), "sure" if k["sure"] else "", round(P.sim.t - k["t"], 1)) for k in n.seen.K.values()], flush=True)
             log["far"] = max(log["far"], round(math.dist(g["p"], P.sim.plane_xy()), 1))
         return c
     P.mis.step = tick

@@ -271,6 +271,8 @@ class Climber:
         if v_cmd * self.d < -0.01 and not self.gap and self.on[0] and self.on[1]:
             self.d = -self.d
             self.plan = self.work = None
+        self._early(s, x, v_cmd, dt)
+        x += self.d * self.dx
         self._background(x, height)
         pl = self.plan
         r = W.Ref()
@@ -282,6 +284,18 @@ class Climber:
         i = int(clamp(round(fi), 0, pl.N - 1))
         path = self._rollout(pl, i, s)
         return self._follow(s, r, pl, x, fi, path, v_cmd, dt)
+
+    def _early(self, s, x, v_cmd, dt):
+        """The wheels stand against an edge that the map shows further on: from now on they are where it goes up.
+        Or the front tip came down short of an edge that is further on than the map shows it."""
+        now = self.d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
+        stuck = abs(v_cmd) > 0.01 and self.v > 0.08 and now < 0.05 and self.on[0] and self.on[1]
+        self.t_stall = self.t_stall + dt if stuck else 0.0
+        if self.t_stall > 0.06:
+            pl, x0 = self.plan, x + self.d * max(self.dx, 0.0)
+            wheels = pl is None or P.at(pl.zw, pl.x0, P.DX, x0 + self.d * self.MAP) - P.at(pl.zw, pl.x0, P.DX, x0) > 0.008
+            self.dx = clamp(self.dx + (1 if wheels else -1) * self.EARLY * dt, -self.MAP, self.MAP)
+        self.dx *= math.exp(-abs(now) * dt / 0.20)
 
     def _stand(self, s, r, x, dt, height):
         """No plan yet: stay."""
@@ -359,14 +373,8 @@ class Climber:
             phi_t = self.phi
         else:
             phi_t = None
-        # ---- the wheels hit an edge before the map says so: the way goes up from where they are
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
-        self.t_stall = self.t_stall + dt if go and self.v > 0.08 and now < 0.05 and self.on[0] and self.on[1] else 0.0
-        if self.t_stall > 0.06:
-            self.dx = min(self.dx + self.EARLY * dt, self.MAP)
-        self.dx *= math.exp(-abs(now) * dt / 0.20)
-        xm = x + d * self.dx
-        z_here = P.at(pl.zw, pl.x0, P.DX, xm)
+        z_here = P.at(pl.zw, pl.x0, P.DX, x)
         # ---- pitch: a little ahead on the policy's path
         if phi_t is None:
             n = next((q for q in path if abs(q[0] - path[0][0]) >= 2), path[-1])
@@ -452,7 +460,7 @@ class Climber:
             self.x_hold = None
             r.v, r.a = d * self.v, d * max(dv / dt, -2.5)
         # ---- where the tyres touch
-        xa, eps = (xm + 0.004 * d, 0.003) if self.x_hold is None else (xm, 0.006)
+        xa, eps = (x + 0.004 * d, 0.003) if self.x_hold is None else (x, 0.006)
         a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, xa, P.at(pl.zw, pl.x0, P.DX, xa), eps)
         if math.isnan(a2):
             r.alpha = a1
@@ -466,7 +474,7 @@ class Climber:
         r.th = -self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
-        look = xm + (0.004 * d if self.x_hold is None else 0.0)
+        look = x + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
             if r.lift[k] is not None:
