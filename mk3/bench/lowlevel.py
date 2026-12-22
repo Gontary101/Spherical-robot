@@ -30,13 +30,16 @@ PARTS = ("stops", "turn", "slopes", "speed", "uneven", "kerbs", "stairs", "modes
 DT, OUT = 0.002, os.path.join(H, "..", "out")
 MODES = ("getup", "ball", "unfold", "drive", "climb", "fold", "weigh")
 PEN = (3.0, 6.0)                               # mm a tyre may be deeper than its load compresses it: at rest, in impacts
-PEN_TIP, PEN_BODY = 0.0, 0.0                   # mm: a tip wheel deeper than its force compresses a real one; the body with its arms
+PEN_TIP, PEN_BODY = 0.15, 0.0                  # mm: a tip wheel deeper than a real one is compressed by its force and its landing (above 0
+                                               # only if half the time step does not make it more); the body with its arms
+FALL = 0.29                                    # m the lowest point falls: what the wheels are made for (cad/calc_wheel.py)
+EDGE = 540.0                                   # N of a main wheel on an edge, 20,000 times (700 N: about 90 times, 820 N: once)
 LOADS = (1148.0, 515.0, 383.0, 80.0)           # N below 15 Hz that the parts have been designed for: a main wheel, front tip, rear tip, a tip sideways
 TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
@@ -63,7 +66,7 @@ class Log:
         with landings judged as such; the fastest landing (m/s) and the mass behind it (kg)."""
         x, o, f = self.a[150:][int(np.argmax(self["tx"][150:]))][C["tx"]:C["tf1"] + 1]               # (0.3 s: it settles after being set down)
         k = int(np.argmax(self["vl"][150:])) + 150
-        return [round(max(float(x), 0.0) * 1e3, 1), round(float(o) * 1e3, 1), round(float(f)), round(max(float(self["tn"][150:].max()), 0.0) * 1e3, 1),
+        return [round(max(float(x), 0.0) * 1e3, 1), round(float(o) * 1e3, 1), round(float(f)), round(max(float(self["tn"][150:].max()), 0.0) * 1e3, 2),
                 round(float(self["vl"][k]), 2), round(float(self["ml"][k]), 2)]
 
     def loads(self):
@@ -74,6 +77,15 @@ class Log:
             y += a * (x - y)
             np.maximum(top, y, out=top)
         return [round(float(v)) for v in top]
+
+    def edge(self):
+        """N: largest load of one main wheel on an edge, low-passed likewise."""
+        y = top = 0.0
+        a = 1 - math.exp(-2 * math.pi * 15 * DT)
+        for x in self["fe"]:
+            y += a * (x - y)
+            top = max(top, y)
+        return round(top)
 
 
 @functools.lru_cache(None)
@@ -92,23 +104,23 @@ def weighed(mass, scale, payload, com, cg):
 
 
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, sub=1):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
-    sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from 0.6 m in any attitude;
+    sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
-    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too."""
+    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too. sub: steps of the physics per control step."""
     payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
-    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
+    r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE), timestep=DT / sub))
     if drop is None:
         WD.place(r, h, x, y, yaw, standing)
     else:
         rng = np.random.default_rng(drop)
         q = rng.normal(size=4)
-        r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = 0.6, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
+        r.d.qpos[2], r.d.qpos[3:7], r.d.qvel[:2] = LL.W.R + FALL, q / np.linalg.norm(q), rng.uniform(-1, 1, 2)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
     rows, base, tau = [], r.bid["base"], r.tau
@@ -122,9 +134,12 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             ms = 1e3 * (time.thread_time() - a)
             r.apply(tau)
             r.d.xfrc_applied[base, :2] = push[2:] if push and push[0] <= q["t"] < push[0] + push[1] else 0.0
-            r.step()
+            touch = []
+            for _ in range(sub):
+                r.step()
+                touch.append(r.tip_sink())
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *r.tip_sink()])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], max(r.edge_loads())])
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
                 return Log(rows, r, ll)
     return Log(rows, r, ll)
@@ -135,7 +150,7 @@ def row(part, name, ok, value, L, limit="", drop=False, **num):
     (d, rest), tip, F = L.depth(), L.tip(), L.loads()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
     return dict(part=part, name=name, ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
-                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[0] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, loads=F, load_ok=all(x <= y for x, y in zip(F, LOADS)), tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, loads=F, edge=L.edge(), half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and L.edge() <= EDGE, tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
@@ -301,13 +316,12 @@ def modes(part, name, prog, **kw):
 
 
 def ball(part, name, v, **kw):
-    """Arms folded: speed up, turn, stop."""
-    L = run([(1.0, 0, 0, False, "fold"), (5.0, v, 0), (3.0, v, 0.5), (6.0, 0, 0)], standing=False, **kw)
+    """Arms folded: speed up, stop."""
+    L = run([(1.0, 0, 0, False, "fold"), (8.0, v, 0), (6.0, 0, 0)], standing=False, **kw)
     i, c = int(9.0 / DT), L["v"]
     u, sw = float(c[int(5.0 / DT):int(6.0 / DT)].mean()), deg(np.abs(L["pitch"]).max())
     d, rise = float(np.hypot(L["x"][-1] - L["x"][i], L["y"][-1] - L["y"][i])), float(np.argmax(c > 0.8 * v)) * DT - 1.0
-    w = float(L["w"][int(7.5 / DT):i].mean())
-    return row(part, name, u > 0.9 * v and w > 0.35 and sw < 60 and abs(c[-1]) < 0.05, f"{u:.2f} m/s, 80 % after {rise:.1f} s, turns {w:.2f} of 0.5 rad/s, body swings {sw:.0f}°, stops in {d:.2f} m", L, "", v=u, swing=sw)
+    return row(part, name, u > 0.9 * v and sw < 60 and abs(c[-1]) < 0.05, f"{u:.2f} m/s, 80 % after {rise:.1f} s, body swings {sw:.0f}°, stops in {d:.2f} m", L, "", v=u, swing=sw)
 
 
 def shove(part, name, F, side=False, v=0.0, **kw):
@@ -343,7 +357,7 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
             u = .85 * min(mu, .72)                             # friction, a margin for it, 0.12 s to build it up
             add(stop, f"stop {v} m/s, mu {mu}{say(k)}", v, 1.35 * v * v / (2 * 9.81 * u / (1 + .6 * u)) + .12 * v + .03, mu=mu, seed=int(v * 10), **k)
     elif part == "turn":
-        for v, w, g, mu, k in ((0, 9, 3.2, .9, m), (0, 9, 1.2, .3, m), (1, 3, 1.8, .9, m), (2, 9, .8, .9, m), (4, 9, .3, .9, m), (2, 9, .6, .4, m), (0, 3, 2.5, .9, n), (2, -9, .8, .9, n)):
+        for v, w, g, mu, k in ((0, 9, 1.8, .9, m), (0, 9, 1.2, .3, m), (1, 3, 1.6, .9, m), (2, 9, .8, .9, m), (4, 9, .3, .9, m), (2, 9, .6, .4, m), (0, 9, 1.7, .9, n), (2, -9, .8, .9, n)):
             add(spin, f"turn {w} rad/s at {v} m/s, mu {mu}{say(k)}", v, w, g, mu=mu, **k)
     elif part == "slopes":
         for d, mu, k in ((8, .9, m), (12, .9, m), (15, .9, m), (15, .6, m), (15, .9, n)):
@@ -395,7 +409,7 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
         add(ball, "driving as a ball, 0.5 m/s", 0.5, **m)
         add(ball, "driving as a ball, 0.3 m/s, noisy sensors", 0.3, **n)
         for k in range(10):
-            add(modes, f"dropped from 0.6 m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
+            add(modes, f"dropped by {FALL} m, attitude {k}, mu {.4 if k > 7 else .9}", [(16, 0, 0, False, "unfold")], drop=k, mu=.4 if k > 7 else .9, noise=k % 2 == 1, **m)
     elif part == "robust":
         off = {"10 % heavier than believed": dict(scale=1.1), "10 % lighter": dict(scale=.9), "5 kg payload": dict(payload=5.0), "centre of mass 15 mm ahead": dict(com=.015), "centre of mass 15 mm back": dict(com=-.015)}
         for t, k in off.items():
@@ -423,8 +437,9 @@ def jobs(part, mass=None, cg=0.0, cargo=None):
             for k in range(int(os.environ.get("STARTS", 10))):
                 a = dict(turn=float(rng.uniform(-5, 5)), v=float(rng.uniform(.3, .5)), mu=float(rng.uniform(.7, .95)), seed=k, **n)
                 if part == "kerbs10":
-                    for u, t in ((True, 0), (True, 30), (False, 0), (False, 30)):
-                        add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {t}° +-5° #{k}", h / 1e3, u, **dict(a, turn=t + a["turn"]))
+                    for u, t in ((True, 0), (True, 30), (False, 0), (False, 30), (True, 10), (True, 20), (False, 10), (False, 20)):
+                        if t % 30 == 0 or k < 5:
+                            add(kerb, f"kerb {'up' if u else 'down'} {h} mm at {t}° +-5° #{k}", h / 1e3, u, **dict(a, turn=t + a["turn"]))
                 else:
                     add(flight, f"stairs up {h[0]} x {h[1]} #{k}", *h, **a)
     else:
@@ -436,14 +451,17 @@ def one(j):
     f, a, kw = j
     try:
         r = f(*a, **kw)
+        if r["ok"] and 0 < r["tip"][3] <= PEN_TIP:
+            r["half"] = f(*a, **kw, sub=2)["tip"][3]
+            r["pen_ok"] = r["pen_ok"] and r["half"] <= r["tip"][3]
     except Exception as e:                                     # one crash must not hide the other rows
-        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, loads=[0, 0, 0, 0], load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
+        r = dict(part=a[0], name=a[1], ok=False, value="crashed: " + repr(e), limit="", pen_mm=[0, 0, 0], pen_rest_mm=0, pen_ok=False, tip=[0] * 6, loads=[0, 0, 0, 0], edge=0, half=None, load_ok=False, tau_rms=[], tau_peak=0, ms=0, ms99=0, num={})
     show(r)
     return r
 
 
 def show(r):
-    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N; as a landing +{r['tip'][3]}), landed at {r['tip'][4]} m/s  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}  "
+    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N; as a landing +{r['tip'][3]}{'' if r['half'] is None else ', half the time step +%s' % r['half']}), landed at {r['tip'][4]} m/s  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}, {r['edge']} N on an edge  "
           f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
 
 
@@ -471,7 +489,7 @@ def together(rows):
         say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
         out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
-                      pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
+                      pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], edge=max(r["edge"] for r in R), half=max((r["half"] for r in R if r["half"] is not None), default=None), load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
                       tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
     return out
 
@@ -487,7 +505,8 @@ def score(rows):
     g = [r["num"]["deg"] for r in by("slopes") if r["ok"] and "deg" in r["num"] and "mu 0.9" in r["name"] and " -" not in r["name"]]
     K["grade_deg"] = max(g) if g else None
     if by("kerbs10"):
-        K["step_mm"] = max([h for h in STEP10 if all(r["passed"] == 10 for r in by("kerbs10") if f"up {h} mm at" in r["name"])], default=0)
+        K["step_mm"] = max([h for h in STEP10 if all(r["passed"] == r["tries"] for r in by("kerbs10") if f"up {h} mm at" in r["name"])], default=0)
+        K["step_tip_overlap_ok"] = all(r["pen_ok"] for r in by("kerbs10"))         # climbed is not the same as within the contact rules
     if by("stairs10"):
         n = {f: sum(r["passed"] for r in by("stairs10") if r["name"].endswith(f"up {f[0]} x {f[1]}")) for f in FLIGHTS}
         best = max([f for f in FLIGHTS if n[f] >= 9], default=(0, 0))

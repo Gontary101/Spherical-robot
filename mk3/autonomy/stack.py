@@ -50,6 +50,7 @@ class Autonomy:
         self.view, self.on_edge = None, False
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
+        self.wait = self.max_step = None                           # a reason to stand still (a crossing); highest edge (m) that may be crossed on this trip
         self.health, self.deaf = Health(), []                      # sensors that do not deliver
         self.pos, self.yaw, self.people, self.movers = np.zeros(3), 0.0, [], []
 
@@ -140,6 +141,7 @@ class Autonomy:
             self.deaf = self.health.bad
             self.log.append(dict(t=round(t, 1), state="sensors", why="; ".join(f"{n} {self.health.state[n]}" for n in self.deaf) or "all deliver again"))
         t1 = time.process_time()
+        self.terrain.line = self.line
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         self.view = View(self.terrain, self.map, pos[:2], t)
         t2 = time.process_time()
@@ -199,6 +201,7 @@ class Autonomy:
         """Far field once a second, near field twice, in the background on the robot."""
         g, h = self._goal_odom()
         f = self.field
+        f.max_step = Caps.kerb if self.max_step is None else self.max_step
         if f.goal is None or np.linalg.norm(g - f.goal) > 0.05:
             f.set_goal(g, h, self.goal["r"])
         # people standing still are in the way; walking ones are the local planner's business
@@ -217,7 +220,7 @@ class Autonomy:
 
     # ---------------------------------------------------------------- behaviours
     def _behave(self, p):
-        g = self.field.goal
+        g, h_goal = self.field.goal, self.field.goal_h
         d = float(np.linalg.norm(g - self.pos[:2]))
         mode = p.get("mode")
         if mode in ("getup", "ball", "unfold", "fold"):
@@ -229,6 +232,10 @@ class Autonomy:
             self.local.reset()
             self._out(0, 0, hold=True, request="unfold" if mode == "ball" else None)
             return
+        if self.wait and mode != "climb":
+            self._say("wait", self.wait)
+            self._out(0, 0, hold=True)
+            return
         if self.edge is not None:
             if self._cross(p):
                 return
@@ -236,7 +243,7 @@ class Autonomy:
             return
         if mode == "climb":
             return self._carried()
-        if d < self.goal["r"] + 0.05 and self.goal["h"] is None:
+        if d < self.goal["r"] + 0.05 and (h_goal is None or abs(wrap(h_goal - self.yaw)) < 0.12):
             self.arrived = True
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)

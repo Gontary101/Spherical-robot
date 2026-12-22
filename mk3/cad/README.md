@@ -32,6 +32,10 @@ Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that)
 Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
 a label in each drawer and under the lid of the bay says so.
 
+To measure before the first arm actuator is built in: the safety of the side plates rests on the RS04's output bearing taking 35 to 47 N m of tilting moment. The vendor states
+no stiffness or play for it (his STEP shows one 61810 deep-groove bearing), so calc_plate.py calculates with an assumption. Test: clamp the housing, press the output sideways with 100 N at
+400 mm (40 N m), read its tilt against the housing. Pass mark: PASSMARK. The proof itself (plate alone, no trunnion) does not cover a softer bearing.
+
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside
   (countersunk: the snout flange covers them), output face at y = 60.5.
@@ -47,6 +51,31 @@ a label in each drawer and under the lid of the bay says so.
   openings so that a tool reaches the five snout screws, and the wheel leaves axially over the equipment.
 - Mass (rotating + snout) <= 5.35 kg per wheel. Must survive LC6 on any point of the outline.
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
+
+### Crown pad on the edge of a stair
+On an edge only two or three cells of the pad carry, so it is about three times softer than on flat ground, and the wheel then stands on the folded pad.
+**Limits per wheel on an edge: 820 N once, 540 N for 20,000 steps, 700 N about 90 times.** The pad does not set them, the printed shell behind it does.
+
+| compression, mm | 1.25 | 2.8 | 4.4 | 5.9 | 8.3 | 10.0 | 10.8 | 11.1 | 11.2 | 11.7 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| load, N | 30 | 58 | 80 | 99 | 124 | about 150 | 302 | 468 | 540 | 820 |
+
+- Origin: up to 8.3 mm finite elements (plane strain, large deflection, 90 deg nosing pointing at the axle; R 3, 4 and 5 mm give the same curve),
+  `wheel_crown.py`. From about 9 mm the walls of the cells touch; that part is a hand calculation of the folded stack (solid at 10.0 mm by its geometry, then a line contact
+  on 12 mm of rubber), good to about 1 mm. Quasi-static: in a few milliseconds the rubber may be up to 1.5 times stiffer (assumed).
+- Shell: 0.0506 MPa per N with the pad folded. The turns rest on nine smooth bars of MJF PA11 (Blakis, Kajtaz 2024: 2e5 to 1e6 cycles) with a factor of 1.57 for the few bars,
+  surface and moisture and 1.15 on top. Below 1e5 cycles that line is extrapolated.
+- **Open:** the pad stretches up to 37 %. At a flaw of 0.1 mm that is 0.9 kJ/m2 of tearing energy; moulded TPU grows a crack by less than 1 nm per cycle below 1.0 kJ/m2
+  (Scetta et al., Polymer Testing 97 (2021) 107140). Printed TPU is not tested, and the margin is small. Hence the test:
+
+Bench test of a pad, before the robot climbs its first stair. A steel bar with an edge of 90 deg rounded to R 5, longer than the pad is wide, parallel to the axle; one crown pad
+in a spare shell segment, the segment on a wooden saddle cut to R 253; a press or drill stand with a bathroom scale under it and a caliper between tread and seat; 20 to 25 C.
+
+1. Press slowly (about 10 mm per minute) on the middle of the pad and read the force: at 3 mm **61 N (49 ... 73)**, at 6 mm **100 N (80 ... 120)**, at 9 mm **132 N (106 ... 158)**.
+   Too soft: too few lines in the walls of the cells. Too stiff: walls too thick, or fused to each other.
+2. Same pad, 20,000 strokes from 0 to 11 mm at one per second or slower, so that it stays cold (six hours; the crank of a wiper motor does it). Stop at 100, 1,000 and 5,000 to look.
+3. Pass: no crack longer than 1 mm in any wall or fillet under a magnifier, and the force at 6 mm has dropped by less than 20 %. A pad that fails is replaced by one with thicker walls
+   (`wheel.CELL`), and the curve above must be calculated again.
 
 ## arm.py (bodies armF, armR, tipF, tipR; on the base: actuators, standoffs, trunnions)
 - RS04 at `ARM_C`, front one outputs toward +y (output face y 34.5), held by its REAR 10 x M4 through a stand-off ring to the

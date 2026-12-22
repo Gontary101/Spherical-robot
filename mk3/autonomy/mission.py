@@ -22,6 +22,70 @@ RESERVE = 0.10                                # of the pack, never planned with
 KEEP = 1.75                                   # m between the axle and the person followed: 0.8 m of air, their radius and the arms, and a margin
 
 
+class Road:
+    """A road on the prior map that is crossed at one place only. Before the robot steps on it, it looks both ways with the LiDAR for as long as
+    it takes: nothing in the lane that comes nearer, for SURE seconds. A car that has stopped is no reason to wait."""
+    SURE, BEFORE, NEWS = 1.5, 1.1, 0.7       # s of quiet; m before the kerb where it stops (axle); s over which a speed is measured
+    TIME = 9.0                               # s that crossing takes at most: what is farther away than that does not matter
+
+    def __init__(self, spec):
+        self.name, self.x, self.y, self.lane = spec["name"], spec["x"], spec["y"], spec["lane"]
+        self.seen, self.quiet, self.go = [], None, False
+
+    def on(self, q, m=0.0):
+        return self.x[0] - m < q[0] < self.x[1] + m
+
+    def _look(self, p, nav):
+        """Distance to the nearest thing in the lane on either side of the crossing."""
+        L = p["lidar"] @ p["R"].T + p["pos"]
+        c, s, tx, ty = nav.p2m
+        x, y, z = c * L[:, 0] - s * L[:, 1] + tx, s * L[:, 0] + c * L[:, 1] + ty, L[:, 2]
+        k = (x > self.lane[0]) & (x < self.lane[1]) & (z > nav.pos[2] + 0.05) & (z < nav.pos[2] + 1.3)
+        out = []
+        for d in (y - self.y[1], self.y[0] - y):
+            v = np.sort(d[k & (d > 0.5)])
+            out.append(float(v[2]) if len(v) > 2 else math.inf)
+        return out
+
+    def step(self, p, nav):
+        """The reason to wait here, or None."""
+        q = nav.map_xy()
+        if self.on(q, 0.3):
+            return None
+        if nav.p2m is None or nav.field.V is None:
+            return None
+        c, s, tx, ty = nav.p2m
+        way, last, ahead = 0.0, None, False
+        for a in nav.field.path(nav.pos[0], nav.pos[1], nav.yaw, 30):
+            m = np.array([c * a[0] - s * a[1] + tx, s * a[0] + c * a[1] + ty])
+            way += 0.0 if last is None else float(np.linalg.norm(m - last))
+            last = m
+            if way > self.BEFORE:
+                break
+            ahead |= self.on(m)
+        if not ahead:
+            self.go, self.quiet, self.seen = False, None, []
+            return None
+        if self.go:
+            return None
+        t = p["t"]
+        self.seen = [a for a in self.seen if a[0] > t - 1.2] + [(t, self._look(p, nav))]
+        old = [a for a in self.seen if a[0] <= t - self.NEWS]
+        why = "looking both ways"
+        if old:
+            t0, d0 = old[-1]
+            for a, b in zip(d0, self.seen[-1][1]):
+                v = (a - b) / (t - t0) if math.isfinite(a) else math.inf
+                if math.isfinite(b) and v > 0.4 and b / v < self.TIME:
+                    why = "something comes along the road"
+                    self.quiet = None
+                    break
+            else:
+                self.quiet = t if self.quiet is None else self.quiet
+                self.go = t - self.quiet > self.SURE
+        return None if self.go else why
+
+
 class Mission:
     LOST, GIVE_UP = 1.2, 25.0                 # s without seeing the person: searching; giving up
     NO_WAY = 12.0                             # s without any known way before a goal is given up
@@ -38,6 +102,7 @@ class Mission:
         self.t_way = self.t_down = None
         self.low = False
         self.person = None
+        self.roads = [Road(r) for r in (nav.prior or {}).get("roads", [])]
 
     # ---------------------------------------------------------------- orders
     def _add(self, task, now):
@@ -83,7 +148,7 @@ class Mission:
         a = self.nav.explain() if self.task is not None and self.state not in ("idle", "waiting", "done", "failed") else {}
         act = a.get("why")
         head = {"going": f"{self.task['kind'].capitalize() if self.task else ''}", "following": "Following a person", "searching": "Looking for the person",
-                "returning": "Going home", "waiting": "At the patrol point", "getting up": "Getting up"}.get(self.state, self.state.capitalize())
+                "returning": "Going home", "waiting": "At the patrol point", "at the road": "At the road", "getting up": "Getting up"}.get(self.state, self.state.capitalize())
         return dict(t=round(self.t, 1), state=self.state, task=self.task and self.task["kind"], why=self.why, action=a.get("state"), reason=act,
                     data=self.data | {k: v for k, v in a.items() if k not in ("state", "why")}, battery=round(self.soc, 3), range_m=round(self.range_m()),
                     text=f"{head}: {act or self.why}")
@@ -122,6 +187,8 @@ class Mission:
         if self.task is None and self.tasks:
             self.task = self.tasks.pop(0)
             self._start()
+        if self.task is not None and self.roads:
+            nav.wait = next((w for w in [r.step(p, nav) for r in self.roads] if w), None)
         cmd = nav.step(p)
         # the robot itself first: on its feet, and able to get home
         if nav.state == "getting up":
@@ -132,8 +199,11 @@ class Mission:
             elif self.state != "getting up":
                 self._to("getting up", "fell over" if nav.fell else "arms are being put down")
             return cmd
-        if self.state == "getting up" and self.task is not None:
-            self._to(self._moving(), "on its feet again, going on")
+        if nav.wait and self.task is not None:
+            self._to("at the road", nav.wait)
+            return cmd
+        if self.state in ("getting up", "at the road") and self.task is not None:
+            self._to(self._moving(), "on its feet again, going on" if self.state == "getting up" else "the road is free")
         self.t_down = None
         if self.home is not None and not self.low and (nav.p2m is not None or nav.prior is None) and self.soc - RESERVE < 1.3 * self.need_m(self._home_dist()):
             self.low = True

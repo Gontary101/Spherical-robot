@@ -50,6 +50,8 @@ def main(blend=os.path.join(bl.HERE, "out", "campus.blend"), out=os.path.join(bl
         w = (v.astype(float) @ M[:3, :3].T + M[:3, 3])
         for n, keep in parts.items():
             f = t if keep is None else t[keep]
+            if not len(f):                                   # leaves that are instances of small sprays: they give way, not checked
+                continue
             u, i = np.unique(f, return_inverse=True)
             a, b = weld(w[u], i.reshape(-1, 3))
             D[n + "|v"], D[n + "|f"] = a.astype(np.float32), b.astype(np.int32)

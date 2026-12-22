@@ -175,9 +175,9 @@ def weight():
                     M = np.cross(p - (0, yb, 0), F)
                     trun = max(trun, (math.hypot(M[0], M[2]) / (yt - yb), math.degrees(a)))
                     r = math.hypot(F[0] + M[2] / (yt - yb), F[2] - M[0] / (yt - yb))          # what is left for the actuator's output bearing: 61810 in the vendor's STEP,
-                    out = max(out, r, 0.6 * r + 0.5 * W1L)                                  # C0 5.8 (Timken) ... 6.8 kN (SKF) open; a moment loads the balls like 0.874 M / (Dm sin a)
+                    out = max(out, r, 0.6 * r + 0.5 * W1L)                                  # C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF); a moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts
         row(lc, "tube 30 x 20 x 3", f"plug screws, plug ignored, weight {90 - tube[1]:.0f} deg off the arm's axis", tube[0], SY["t6060"], need=need)
-        row(lc, "61810 in the RS04", "static load as if it also took 47 N m of tilting (calc_plate.py), contact angle 15 deg assumed", out + 0.874 * 47e3 / (57.5 * math.sin(math.radians(15))), 5800.0, "N", 1.0)
+        row(lc, "61810 in the RS04", "static load as if it also took 47 N m of tilting (calc_plate.py); C0 of a sealed one, not known which it is", out + 0.874 * 47e3 / (57.5 * math.sin(math.radians(23))), 4150.0, "N", 1.0)
         row(lc, "61902 trunnion", f"static load, weight {90 - trun[1]:.0f} deg off the arm's axis", trun[0], b["C0"], "N", need)
         row(lc, "actuator on its ring", "10 x M4 long shanks: slip under the shear force", math.hypot(P, W1L), MU * 10 * preload(4, "8.8"), "N", need)
         r1 = (P * (A.TW - A.YM + 8.0) + W1L * RT) / 16.0

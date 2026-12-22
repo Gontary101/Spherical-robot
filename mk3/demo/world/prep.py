@@ -440,11 +440,17 @@ def books(n=230, seed=5):
 
 # ------------------------------------------------------------------ main
 def leafset():
-    L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014")}
+    L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014", "LeafSet020", "LeafSet021", "LeafSet023", "LeafSet029", "Foliage001", "Foliage005")}
     json.dump(L, open(f"{OUT}/leaves.json", "w"), separators=(",", ":"))
 
 
-STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books)
+def art():
+    import props_art
+    props_art.atlas()
+    props_art.floor_map()
+
+
+STEPS = dict(leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, art=art)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:

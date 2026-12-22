@@ -212,7 +212,9 @@ def crockery(coll):
                         ("glass", 0.01, 0.17, 0.0), ("crumbs1", -0.05, -0.02, 0.0)],
                 table4=[("card", 0.03, 0.0, 0.2)], table5=[("card", 0.03, 0.05, 1.2), ("saucer", 0.17, 0.12, 0), ("cup", 0.17, 0.12, 1.0), ("napkin", 0.02, -0.12, 0.3)], table6=[("card", -0.06, 0.0, 2.2)])
     for t, S in sets.items():
-        o = bpy.data.objects[t]
+        o = bpy.data.objects.get(t)
+        if o is None:
+            continue
         q = o.rotation_quaternion
         n = q @ mathutils.Vector((0, 0, 1))
         base = [o]
@@ -222,6 +224,31 @@ def crockery(coll):
             u = put(coll, f"{t}_{k}{i}", M[k], w.x, w.y, w.z + 0.06, yaw, tree_of(base), normal=n)
             if u:
                 base.append(u)
+
+
+def comfort(coll):
+    """For the cool evening: a cushion on some of the fixed chairs, a fleece over the back of another."""
+    for i, n in enumerate(("chair41", "chair51", "chair60")):
+        o = bpy.data.objects.get(n)
+        if o:
+            b = MB(230 + i)
+            props.cushion(b, 0.355, "cushion", seed=i)
+            q = o.rotation_quaternion
+            p = o.location + q @ mathutils.Vector((0.035, 0, 0.60))
+            put(coll, f"prop_cushion{i}", b.mesh(f"cushion{i}"), p.x, p.y, p.z, 2 * math.atan2(q.z, q.w) + 0.05 * (i - 1), tree_of([o]), normal=q @ mathutils.Vector((0, 0, 1)))
+    o = bpy.data.objects.get("chair50")
+    if o:
+        v = bl.arrays(o.data)[0]
+        z = np.linspace(0.62, 0.845, 8)
+        front = np.array([v[np.abs(v[:, 2] - q) < 0.022][:, 0].max() for q in z])
+        k = np.polyfit(z, front, 1)
+        k[1] += float((front - np.polyval(k, z)).max()) + 0.001
+        top, back = float(v[:, 2].max()), float(v[:, 0].min())
+        path = [(back - 0.003, top - q) for q in (0.36, 0.28, 0.2, 0.12, 0.06, 0.02, 0.002)] + [((np.polyval(k, top) + back) / 2, top + 0.004)] + [(np.polyval(k, q), q) for q in np.linspace(top - 0.002, 0.565, 10)]
+        b = MB(233)
+        props.folded(b, path, 0.34, "fleece")
+        t = b.obj("prop_fleece", coll, o.location)
+        t.rotation_quaternion = o.rotation_quaternion
 
 
 def signs(coll):
@@ -236,6 +263,7 @@ def signs(coll):
 def build(coll):
     bollards(coll)
     crockery(coll)
+    comfort(coll)
     signs(coll)
     import lobby
     lobby.low_table(coll)

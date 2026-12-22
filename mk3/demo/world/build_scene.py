@@ -81,6 +81,7 @@ CAMS = dict(street=((-4.0, -3.6, 1.1), (4.0, -0.4, 0.7), 28), kerb=((1.0, -2.3, 
 
 def things(coll):
     import units
+    import props  # noqa: F401  puts its own cartons, parcels, chairs ... in place of those of units.py
     U = units.build_all()
     rest = L.settled()
     for n, k, x, y, z, yaw, mv in L.THINGS:

@@ -184,6 +184,25 @@ def stress(pl):
     return bad
 
 
+def tilt_61810(M, Z, clearance, groove, D=3.75, dm=57.5):
+    """Tilt (rad) of the bearing under M (N m), of that free: Hertz contacts between stiff rings; ball and pitch circle from the vendor's STEP, groove = radius / D."""
+    A, g, soft = (2 * groove - 1) * D, D * .95 / dm, 0.0
+    for c in (2 * g / (1 - g), -2 * g / (1 + g)):                   # inner, outer ring: sum of curvatures, difference -> approach (Harris)
+        q = 4 - 1 / groove + c
+        ds = np.interp((1 / groove + c) / q, (.8350, .8737, .9100, .9366, .9574, .9729), (.7602, .7169, .6636, .6112, .5551, .4960))
+        soft += (2.15e5 * (q / D) ** -.5 * ds ** -1.5) ** (-2 / 3)
+    ph = np.arange(Z) * 2 * np.pi / Z
+
+    def moment(t):
+        z = t * dm / 2 * np.cos(ph)
+        L = np.hypot(A - clearance / 2, z)
+        return ((np.maximum(L - A, 0) / soft) ** 1.5 * z / L * dm / 2 * np.cos(ph)).sum() / 1000
+    a, b = 0.0, 0.05
+    for _ in range(50):
+        a, b = ((a + b) / 2, b) if moment((a + b) / 2) < M else (a, (a + b) / 2)
+    return a, math.sqrt(A ** 2 - (A - clearance / 2) ** 2) / (dm / 2)
+
+
 def pass_mark(pl, M=40.0):
     """How soft may the actuator's bearing be? -> the tilt of its output against its housing at M (N m) with which the plate just keeps its factors, for the test."""
     lim = np.array([1500, 130, 1500, 60, 120, 130.0])[:, None]
@@ -201,8 +220,11 @@ def pass_mark(pl, M=40.0):
         return a
     soft = edge(lambda t: use(M * 1000 / t, 0.0), 1e-3, 0.2)        # all of it springs
     loose = edge(lambda t: use(K_TILT, max(t - M * 1000 / K_TILT, 0.0)), 5e-3, 0.2)      # all of it is play, but for K_TILT
-    print(f"\nthe plate alone is the proof, and that is only safe because the RS04's bearing takes moment; its maker states no stiffness. Test on the first actuator: {M:.0f} N m of tilt on its"
-          f"\noutput (100 N sideways, 400 mm out). The plate keeps its factors up to {soft * 1e3:.1f} mrad if all of that is spring, {loose * 1e3:.1f} mrad if it is play; assumed {(PLAY + M * 1000 / K_TILT) * 1e3:.1f}", flush=True)
+    h = [tilt_61810(M, Z, c, g)[0] * 1e3 for Z in (24, 30) for c in (.006, .023) for g in (.515, .535)]      # balls: assumed; clearance class CN; usual grooves
+    print(f"\nthe plate alone is the proof, and that is only safe because the RS04's bearing takes moment; its maker states no stiffness. Test on the first actuator before it is"
+          f"\nbuilt in: {M:.0f} N m of tilt on its output (100 N sideways, 400 mm out), read how far the output tilts against the housing."
+          f"\n   the plate keeps its factors up to {soft * 1e3:.1f} mrad if all of that is spring, {loose * 1e3:.1f} mrad if it is play"
+          f"\n   counted with here: {(PLAY + M * 1000 / K_TILT) * 1e3:.1f} mrad; calculated for a 61810 (Hertz): {min(h):.1f} ... {max(h):.1f} mrad", flush=True)
     return min(soft, loose)
 
 

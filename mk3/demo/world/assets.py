@@ -21,9 +21,9 @@ A = os.path.join(HERE, "assets")
 
 def needed():
     src = "\n".join(open(p).read() for p in sorted(glob.glob(os.path.join(HERE, "*.py"))) if os.path.basename(p) != "assets.py")
-    acg = set(re.findall(r'"acg/(\w+?_[124]K)"', src)) | {f"{n}_2K" for n in re.findall(r'"(LeafSet\d+)"', src)} | {f"{n}_2K" for n in re.findall(r"/(PavingStones\d+)_2K/", src)}
+    acg = set(re.findall(r'"acg/(\w+?_[124]K)"', src)) | {f"{n}_2K" for n in re.findall(r'"((?:LeafSet|Foliage)\d+)"', src)} | {f"{n}_2K" for n in re.findall(r"/(PavingStones\d+)_2K/", src)}
     ph = set(re.findall(r'"ph/(\w+?_[124]k)"', src))
-    model = set(re.findall(r'gltf\("(\w+)"\)', src)) | set(re.findall(r'add\("(\w+)", (?:None|\()', src))
+    model = {f"{n}_{r or '1k'}" for n, r in re.findall(r'gltf\("(\w+)"(?:, "(\dk)")?\)', src)} | {f"{n}_1k" for n in re.findall(r'add\("(\w+)", (?:None|\()', src)}
     hdri = set(re.findall(r'"hdri", "(\w+?_[1248]k)\.hdr"', src)) | set(re.findall(r'=\("(\w+?_8k)", ', src))
     return sorted(acg), sorted(ph), sorted(model), sorted(hdri)
 
@@ -68,9 +68,10 @@ def get_hdri(key):
     curl(index(name)["hdri"][res]["hdr"]["url"], os.path.join(A, "hdri", key + ".hdr"))
 
 
-def get_model(name, res="1k"):
+def get_model(key):
+    name, res = key.rsplit("_", 1)
     g = index(name)["gltf"][res]["gltf"]
-    d = os.path.join(A, "models", f"{name}_{res}")
+    d = os.path.join(A, "models", key)
     curl(g["url"], os.path.join(d, name + ".gltf"))
     for k, v in g.get("include", {}).items():
         if ".." not in k and not k.startswith("/"):
@@ -81,9 +82,9 @@ def write():
     acg, ph, model, hdri = needed()
     t = ["# Assets of the demo world", "", "Written by `assets.py`. Everything is CC0 1.0 (public domain dedication): free for any use, no attribution required.",
          "Licence pages: <https://docs.ambientcg.com/license/> and <https://polyhaven.com/license>. The files are not in the repository; `python3 assets.py` fetches them.",
-         "Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geometry is made by the scripts in this folder.", ""]
+         "Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google Fonts, fetched by `props_art.py`), both SIL Open Font License 1.1. All other geometry is made by the scripts in this folder.", ""]
     for head, names, url in (("Sky (Poly Haven)", hdri, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0]), ("Surfaces (Poly Haven)", ph, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0]),
-                             ("Surfaces, leaves (ambientCG)", acg, lambda n: "https://ambientcg.com/a/" + n.rsplit("_", 1)[0]), ("Objects (Poly Haven, 1k textures)", model, lambda n: "https://polyhaven.com/a/" + n)):
+                             ("Surfaces, leaves (ambientCG)", acg, lambda n: "https://ambientcg.com/a/" + n.rsplit("_", 1)[0]), ("Objects (Poly Haven)", model, lambda n: "https://polyhaven.com/a/" + n.rsplit("_", 1)[0])):
         t += [f"## {head}", "", "| asset | page | licence |", "|---|---|---|"] + [f"| {n} | <{url(n)}> | CC0 1.0 |" for n in names] + [""]
     open(os.path.join(HERE, "ASSETS.md"), "w").write("\n".join(t))
     print("ASSETS.md:", len(hdri), "sky,", len(ph) + len(acg), "surfaces,", len(model), "objects")

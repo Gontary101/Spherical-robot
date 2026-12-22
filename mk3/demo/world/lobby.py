@@ -167,7 +167,7 @@ def _tube_light(color, power):
 
 
 WARM = ((1.0, 0.80, 0.58), (1.0, 0.80, 0.58), (1.0, 0.88, 0.73))                                          # the last row was fitted with new tubes
-LIGHT = 60.0                                                  # W per row
+LIGHT = 120.0                                                 # W per row
 for _i, _c in enumerate(WARM):
     MATS[f"panel_light{_i}"] = _tube_light(_c, LIGHT / (math.pi * 0.13 * 4.5))
 bl.glow("led", (1.0, 0.45, 0.12), 6.0)
@@ -567,7 +567,7 @@ def desk_more(coll, zt, T):
         e = bl.unit(np.array([0.028 * math.cos(a), 0.028 * math.sin(a), 0.098]) - p)
         m = str(r.choice(["pen_blue", "pen_red", "pencil", "black_plastic", "pencil"]))
         b.tube([p, p + e * l * 0.9, p + e * l], [0.0037, 0.0037, 0.0030], m, 8)
-    put(coll, "desk_pens", b.mesh("unit_pens"), 24.90, -2.03, zt + 0.02, 0.4, T)
+    put(coll, "desk_pens", b.mesh("unit_pens"), 25.165, -2.085, zt + 0.02, 0.4, T)
     b = MB(464)                                               # two letter trays with post
     for k in range(2):
         z = 0.062 * k
@@ -626,10 +626,10 @@ def wall_more(coll, W, N, S, E, z, h):
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
     b = MB(481)
-    props.cloth(b, "coat", "wool_coat", bl.rz(math.pi), (xs - 0.003, -0.42, z + 1.7515))
-    b.obj("prop_coat", coll)
+    if props.cloth(b, "coat", "wool_coat", bl.rz(math.pi), (xs - 0.003, -0.42, z + 1.7515)):
+        b.obj("prop_coat", coll)
     b = MB(482)
-    props.cloth(b, "scarf", "wool_scarf", bl.rz(math.pi), (xs - 0.003, -0.98, z + 1.7255))
+    props.scarf(b, (xs - 0.001, -0.98, z + 1.72), "wool_scarf")
     b.obj("prop_scarf", coll)
     b = MB(483)
     for F in (W, N, S, E):
@@ -672,8 +672,8 @@ def wall_more(coll, W, N, S, E, z, h):
     b.rev([(0.105, 0.0065), (0.105, 0.478), (0.1075, 0.482), (0.1075, 0.487), (0.1035, 0.487), (0.1035, 0.0065)], "steel_paint", 40, c=(X, Y, z))
     b.obj("prop_stand", coll)
     b = MB(486)
-    umbrella(b, np.array([X - 0.045, Y - 0.055, z + 0.024]), np.array([X + 0.055, Y + 0.066, z + 0.487]), 0.90, "umbrella_black", True)
-    umbrella(b, np.array([X + 0.055, Y - 0.030, z + 0.024]), np.array([X - 0.066, Y - 0.035, z + 0.487]), 0.84, "umbrella_red", False)
+    umbrella(b, np.array([X - 0.046, Y - 0.050, z + 0.024]), np.array([X + 0.042, Y + 0.046, z + 0.487]), 0.90, "umbrella_black", True)
+    umbrella(b, np.array([X + 0.052, Y - 0.040, z + 0.024]), np.array([X - 0.046, Y - 0.040, z + 0.487]), 0.84, "umbrella_red", False)
     b.obj("prop_umbrellas", coll)
     b = MB(487)                                               # leaves the plants have dropped
     r = np.random.default_rng(91)
@@ -731,7 +731,7 @@ def low_table(coll):
     """Reading matter on the table between the armchairs (after the furniture is set down)."""
     T = tree_of([bpy.data.objects["coffeetable0"]])
     z = L.Z2 + 0.6
-    for i, (n, x, y, a, w) in enumerate((("cover_7", 22.06, -3.66, 1.9, 0.136), ("cover_2", 22.42, -4.10, 1.35, 0.128))):
+    for i, (n, x, y, a, w) in enumerate((("cover_7", 22.06, -3.66, 1.9, 0.136), ("cover_2", 22.40, -3.45, 1.35, 0.128))):
         b = MB(436 + i)                                       # books with their covers up
         h = w / props.art(n)[4]
         b.box((0, 0, 0.0115), (w / 2 - 0.0025, h / 2 - 0.0025, 0.0095), "paper", r=0.0)
@@ -753,10 +753,10 @@ def low_table(coll):
             b.sheet(G, "print", np.stack([u0 + x * (u1 - u0), v0 + y * (v1 - v0)], -1), uvoff=False)
     put(coll, "coffeetable0_paper", b.mesh("unit_newspaper"), 22.20, -3.93, z, 1.72, T)
     b = MB(439)
-    props.cloth(b, "throw", "wool_throw")
     o = bpy.data.objects["armchair1"]
-    t = b.obj("prop_throw", coll, o.location)
-    t.rotation_quaternion = o.rotation_quaternion
+    if props.cloth(b, "throw", "wool_throw"):
+        t = b.obj("prop_throw", coll, o.location)
+        t.rotation_quaternion = o.rotation_quaternion
 
 
 def clutter(coll, zt, T):
@@ -841,7 +841,7 @@ def fittings(coll, W, N, S, E, z, h):
         props.sheet(b, o, u, v, w, name, m, curl=float(r.uniform(0.002, 0.012)) * q / 0.2, foot=float(r.uniform(0, 0.006)), wave=0.0006, phase=i)
         for e in ((-0.42, 0.42) if w > 0.2 and i % 2 else (0.0,)):
             b.rev([(0.0055, 0), (0.0055, 0.004), (0.004, 0.007), (0.0001, 0.0075)], str(r.choice(["sign_red", "sign_blue", "enamel_white", "brass"])), 12, c=o + u * w * (0.5 + e) + v * (q - 0.012) + W.n * 0.0004, R=np.stack([W.u, UP, W.n], 1))
-    town.letters(W, "AUSHANG", a0 + 0.475, zz + 0.79, 0.055, 0.0004, "letters", 0.002, "Poppins-Medium.ttf")
+    town.letters(W, "AUSHANG", a0 + 0.475, zz + 0.79, 0.055, 0.0016, "letters", 0.002, "Poppins-Medium.ttf")
     # exit sign over the entrance, seen from inside: figure, door and arrow
     a, zz = (L.PORTAL["y0"] + L.PORTAL["y1"]) / 2 - y0, z + L.PORTAL["h"] + 0.16
     W.box(a - 0.17, a + 0.17, zz, zz + 0.17, 0.0004, 0.045, "enamel_white", r=0.004)

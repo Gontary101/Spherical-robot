@@ -540,6 +540,7 @@ V_TOP = max(v for v in np.arange(3.0, 7.0, 0.05) if motor_limit(v) > 9.0)     # 
 class Drive:
     """Speed and heading references for driving on whatever slope the robot stands on."""
     JERK, ALPHA = 60.0, 14.0
+    W_MAX = 2.0                           # rad/s: faster, the front tip's wheels scrape sideways with more than the arm stands (80 N)
     J_LAT, SHARE = 7.0, 0.6               # m/s^3: sideways acceleration builds up over half a period of roll on the tread (2.5 Hz), or it overshoots
     STEEP, ACROSS = math.radians(14), math.radians(11)
 
@@ -566,7 +567,7 @@ class Drive:
         x = math.tan(clamp(self.roll, -1.0, 1.0))             # > 0: leans to the right, where a left turn pushes it too
         x = abs(x) if turn == 0 else x * turn
         lat = self.SHARE * G * clamp(self.lean - max(x, 0.0), 0.05, 1.0)
-        return self.grip(), min(6.0, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
+        return self.grip(), min(self.W_MAX, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
 
     def slope_from_tips(self, s, dt, ground=(True, True)):
         """Slope under the robot from its own legs: the line through the points where the tips touch."""

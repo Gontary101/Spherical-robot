@@ -1,0 +1,534 @@
+"""
+Plays a mission of demo/world/missions.json in the quarter: the robot's own software on simulated sensors, people and cars, events, a recording and
+the five scores.
+
+    python mk3/autonomy/play.py no_stairs [--full] [--until 60] [--rec FILE] [--out FILE]
+        # without --full: kinematic surrogate, to find mistakes of planning; energy and shocks mean something in full physics only
+
+What the robot knows beforehand: the map of the quarter (quarterworld.prior) and the list of places. Not: loose things, stalls, fences, parked cars,
+people, traffic, events. Steps with "stairs": false close every edge above 60 mm. Stairs are closed anyway while planner.Caps.stairs is off: the ramp.
+Touches: every contact with a person or a thing counts once per second and thing, whoever is to blame ("by" says who moved).
+"""
+import argparse
+import json
+import math
+import os
+import time
+
+import numpy as np
+
+import paths
+import quarterworld as Q
+from mission import Mission
+from planner import ARMS, BALL
+from simworld import CAM_FINAL, DT, KinSim, Sim
+from stack import LATENCY, Autonomy
+
+PERSON = (0.24, 0.87)                                       # radius, half height
+CAR = (0.90, 2.20, 0.66)
+AWAY = -20.0                                                # parking place of what has not come on stage yet (z)
+
+
+def person(name, path, v=1.1, start=0.0, loop=True):
+    return dict(name=name, type="cylinder", size=PERSON, kind="person", path=[np.array(p, float) for p in path], v=v, wait=start, loop=loop)
+
+
+class Actors:
+    """People on foot, a car, a barrier: bodies that are moved, not pushed. People stop for the robot when it is right before them and walk round it
+    after two seconds; the driver stops for whoever is on the crossing or waits at it."""
+
+    def __init__(self, specs, ground=None):
+        self.specs, self.ground, self.on = specs, ground, set()
+        self.dyn = []
+        for a in specs:
+            p = a["path"][0].copy()
+            self.dyn.append(dict(p=p, v=np.zeros(2), z=a["size"][-1] if a["type"] != "sphere" else a["size"][0], attentive=True, i=1, here=a.get("wait") is not None, wait=a.get("wait") or 0.0, still=0.0))
+            a["pos"] = (*p, self.dyn[-1]["z"] if self.dyn[-1]["here"] else AWAY)
+
+    def find(self, name):
+        return self.dyn[[a["name"] for a in self.specs].index(name)]
+
+    def enter(self, name, **k):
+        self.find(name).update(here=True, wait=0.0, **k)
+
+    def leave(self, name):
+        self.find(name)["here"] = False
+
+    def step(self, dt, robot):
+        out = []
+        for a, o in zip(self.specs, self.dyn):
+            if o["here"]:
+                {"person": self._walk, "car": self._drive, "ball": self._roll}.get(a["kind"], lambda *_: None)(a, o, dt, robot)
+            z = AWAY if not o["here"] else o["z"] + (float(self.ground(*o["p"])) if self.ground else 0.0)
+            out.append([*o["p"], z])
+        return np.array(out)
+
+    def _walk(self, a, o, dt, robot):
+        o["v"][:] = 0
+        if o["wait"] > 0:
+            o["wait"] -= dt
+            return
+        d = a["path"][o["i"]] - o["p"]
+        r = np.linalg.norm(d)
+        if r < 0.1:
+            if o["i"] + 1 < len(a["path"]):
+                o["i"] += 1
+            elif a["loop"]:                                 # back the way they came
+                a["path"] = a["path"][::-1]
+                o["i"], o["wait"] = 1, 3.0
+            return
+        u = d / r
+        q = robot - o["p"]
+        n = np.linalg.norm(q)
+        if n < 1.35 and u @ q > 0.35 * n:                   # the robot is in the way
+            o["still"] += dt
+            if o["still"] < 2.0 or n < 0.75:
+                return
+            side = np.array([-u[1], u[0]])
+            u = side * (-1.0 if side @ q > 0 else 1.0) * 0.9 + 0.3 * u
+            u /= np.linalg.norm(u)
+        else:
+            o["still"] = max(o["still"] - 0.5 * dt, 0.0)
+        for b in self.dyn:                                  # nor into each other
+            e = b["p"] - o["p"]
+            m = np.linalg.norm(e)
+            if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
+                u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
+        o["v"] = u * a["v"]
+        o["p"] += o["v"] * dt
+
+    def _drive(self, a, o, dt, robot):
+        """Along y at constant x, towards path[1]; stops 2 m before the crossing for the robot, never harder than 3 m/s^2."""
+        y0, y1 = a["cross"]
+        s = np.sign(a["path"][1][1] - a["path"][0][1])
+        x, v = o["p"][0], abs(o["v"][1])
+        line = (y1 + 2.0 + CAR[1]) if s < 0 else (y0 - 2.0 - CAR[1])
+        gap = (line - o["p"][1]) * s
+        busy = Q.L.X_OPP - 0.9 < robot[0] < Q.L.X_KERB + 1.6 and y0 - 1.0 < robot[1] < y1 + 1.0
+        o["seen"] = o.get("seen", 0.0) + dt if busy else 0.0
+        want = a["v"]
+        if busy and gap > 0 and v * v / 6.0 < gap + 0.3:
+            want = min(want, math.sqrt(max(5.0 * (gap - 0.1), 0.0)))
+        v += float(np.clip(want - v, -3.0 * dt, 1.5 * dt))
+        o["v"][:] = 0, s * v
+        o["p"][1] += s * v * dt
+        if (a["path"][1][1] - o["p"][1]) * s < 0:
+            o["here"] = False
+
+    def _roll(self, a, o, dt, robot):
+        v = np.linalg.norm(o["v"])
+        if v < 0.05:
+            o["v"][:] = 0
+            return
+        o["v"] *= max(1 - 0.35 * dt / v, 0.0)
+        o["p"] += o["v"] * dt
+
+
+class Stage:
+    """Who is there, and what happens in which zone. Everything the data file names is done by a function here."""
+
+    def __init__(self, mission, zones, full):
+        self.m, self.full = mission, full
+        self.zones = {z["id"]: z for z in zones}
+        self.todo = [dict(e) for e in mission.get("on", [])]
+        self.log, self.blocked = [], None
+        P = [person(f"person{i}", q["path"], q["v"], 6.0 * q["start"]) for i, q in enumerate(Q.L.PEOPLE)]
+        P += [person(f"lane{i}", [(x0, y), (x1, y)], v, i) for i, (x0, x1, y, v) in enumerate(((10.0, 16.0, 25.4, .8), (28.0, 15.0, 25.7, 1.0), (20.5, 29.0, 24.7, .7)))]
+        P += [dict(name="car", type="box", size=CAR, kind="car", path=[np.array([-0.7, 24.0]), np.array([-0.7, -46.0])], v=6.0, cross=(-19.8, -16.2)),
+              dict(name="barrier", type="box", size=(0.05, 1.5, 0.5), kind="thing", path=[np.array([14.9, 25.6])] * 2, v=0),
+              dict(name="dogball", type="sphere", size=(0.08,), kind="ball", path=[np.array([48.5, 1.5])] * 2, v=0)]
+        self.actors = Actors(P)
+
+    def step(self, sim, nav, t):
+        p = sim.plane_xy()
+        for e in list(self.todo):
+            z = self.zones[e["zone"]]
+            if z["x"][0] <= p[0] <= z["x"][1] and z["y"][0] <= p[1] <= z["y"][1]:
+                if getattr(self, e["event"])(e, sim, nav, t):
+                    self.todo.remove(e)
+                    self.log.append(dict(t=round(t, 1), event=e["event"], zone=e["zone"], at=np.round(p, 1).tolist()))
+        if self.blocked is not None:
+            self.blocked(sim, nav, t)
+
+    def car_passes(self, e, sim, nav, t):
+        if p_near(sim, (4.6, -18.0), 4.0) or p_near(sim, (-5.3, -18.0), 4.0):
+            o = self.actors.find("car")
+            o["p"][:] = -0.7, 24.0
+            self.actors.enter("car", v=np.array([0.0, -6.0]))
+            return True
+
+    def people_cross(self, e, sim, nav, t):                 # they are on their loops all the time (layout.PEOPLE)
+        return True
+
+    def ball_hits(self, e, sim, nav, t):
+        """A football comes flying at the robot: a free body in full physics only."""
+        if not self.full:
+            return True
+        if sim.plane_xy()[0] < 10.5 or abs(sim.s["v"]) < 0.3:
+            return False
+        return sim.throw("ball0", e["speed"])
+
+    def door_swings(self, e, sim, nav, t):
+        if not self.full:
+            return True
+        sim.push["door_leaf"] = (t + 1.5, -4.0)
+        return True
+
+    def dog_ball_rolls_by(self, e, sim, nav, t):
+        p, yaw = sim.plane_xy(), sim.s["yaw"]
+        if p[0] < 45.0:
+            return False
+        c, s = math.cos(yaw), math.sin(yaw)
+        o = self.actors.find("dogball")
+        o["p"][:] = p + [3.0 * c - 3.0 * s, 3.0 * s + 3.0 * c]
+        self.actors.enter("dogball", v=np.array([1.6 * s - 0.4 * c, -1.6 * c - 0.4 * s]))
+        return True
+
+    def way_blocked(self, e, sim, nav, t):
+        """A barrier across the lane, taken away once the robot has turned to another way (or after 40 s)."""
+        p = sim.plane_xy()
+        if not 18.0 < p[0] < 21.6:
+            return False
+        self.actors.enter("barrier")
+
+        def look(sim, nav, t, t0=t, x0=p[0]):
+            if (sim.plane_xy()[0] > 22.5 and x0 < 22.0) or t - t0 > 40.0:
+                self.actors.leave("barrier")
+                self.blocked = None
+                self.log.append(dict(t=round(t, 1), event="way free again", after=round(t - t0, 1)))
+        self.blocked = look
+        return True
+
+
+def p_near(sim, q, r):
+    return math.hypot(*(sim.plane_xy() - q)) < r
+
+
+class Touching:
+    """Contacts on a mission do not end it: they are counted, and what they were."""
+
+    def start(self):
+        self.touches, self.last_touch, self.push, self.free = [], {}, {}, None
+
+    def _contacts(self):
+        d, s = self.r.d, self.s
+        n = d.ncon
+        found = {}
+        if n:
+            g = d.contact.geom[:n]
+            k = self.kind[g]
+            for i in np.flatnonzero(((k == 3).sum(1) == 1) & ((k == 1) | (k == 2)).any(1) & (d.contact.dist[:n] < 0)):
+                og, rg = (int(g[i, 0]), int(g[i, 1])) if k[i, 1] == 3 else (int(g[i, 1]), int(g[i, 0]))
+                found.setdefault(og, (rg, i))
+        for og, (rg, i) in found.items():
+            m = self.r.m
+            name, p = m.geom(og).name, d.contact.pos[i]
+            new = self.t - self.last_touch.get(name, -9.0) > 1.0
+            self.last_touch[name] = self.t
+            if new:
+                u = p[:2] - s["pos"][:2]
+                u = u / max(np.linalg.norm(u), 1e-6)
+                toward = float(d.qvel[:2] @ u)
+                self.touches.append(dict(t=round(self.t, 2), thing=name, part=m.geom(rg).name, kind="person" if self.kind[og] == 2 else "loose" if name in self.w.loose else "fixed",
+                                         at=np.round(p, 2).tolist(), speed=round(float(np.hypot(*d.qvel[:2])), 2), by="robot" if toward > 0.05 or self.kind[og] == 1 else "other"))
+        return self._stop(bool(found))
+
+    def _stop(self, hit):
+        return False
+
+
+class PlaySim(Touching, Sim):
+    def __init__(self, world, seed=0):
+        super().__init__(world, seed)
+        self.start()
+        self.v0, self.shock, self.shocks = None, 0.0, []
+        self.pay = self.r.m.body("payload").id
+        self.cargo = 0.0
+        self.tick = None
+
+    def load(self, kg):
+        """A parcel goes into the drawer, or out of it (while standing still)."""
+        import mujoco
+        m = self.r.m
+        k = max(kg, 0.001) / max(m.body_mass[self.pay], 1e-9)
+        m.body_mass[self.pay] *= k
+        m.body_inertia[self.pay] *= k
+        solref = m.geom_solref.copy()
+        mujoco.mj_setConst(m, mujoco.MjData(m))             # (works on the data it is given: not on the run's)
+        m.geom_solref[:] = solref
+        self.cargo = kg
+        self.v0 = None
+
+    def throw(self, name, speed):
+        """The football starts 4 m beside the robot, 0.3 m up, and flies to where the robot will be."""
+        import mujoco
+        m, d, s = self.r.m, self.r.d, self.s
+        j = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, name)
+        if j < 0:
+            return True
+        T = 4.0 / speed
+        aim = s["pos"] + [s["v"] * math.cos(s["yaw"]) * T, s["v"] * math.sin(s["yaw"]) * T, 0.0]
+        p = s["pos"] + np.array([-math.sin(s["yaw"]) * 4.0, math.cos(s["yaw"]) * 4.0, 0.3])
+        q, v = m.jnt_qposadr[j], m.jnt_dofadr[j]
+        d.qpos[q:q + 3], d.qpos[q + 3:q + 7] = p, [1, 0, 0, 0]
+        d.qvel[v:v + 3] = (aim - p) / T + [0, 0, 0.5 * 9.81 * T]
+        d.qvel[v + 3:v + 6] = 0
+        return True
+
+    def _after(self, s0):
+        super()._after(s0)
+        for b, (until, tau) in list(self.push.items()):
+            self.r.d.qfrc_applied[self.r.m.jnt_dofadr[self.r.m.joint(b).id]] = tau if self.t < until else 0.0
+            if self.t >= until:
+                del self.push[b]
+        if self.k % 5 == 0:                                 # mean acceleration of the parcel over 10 ms, gravity apart
+            v = self.r.d.cvel[self.pay]
+            c = self.r.d.xipos[self.pay] - self.r.d.subtree_com[self.r.m.body_rootid[self.pay]]
+            v = v[3:] + np.cross(v[:3], c)
+            if self.v0 is not None and self.cargo > 0:
+                a = float(np.linalg.norm(v - self.v0)) / (5 * DT) / 9.81
+                if a > self.shock:
+                    self.shock = a
+                    self.shocks.append(dict(t=round(self.t, 2), g=round(a, 2), at=np.round(self.s["pos"][:2], 2).tolist(), mode=self.ll.mode, v=round(self.s["v"], 2)))
+            self.v0 = v.copy()
+        if self.tick:
+            self.tick()
+
+
+class PlayKin(Touching, KinSim):
+    def __init__(self, world, seed=0):
+        super().__init__(world, seed)
+        self.start()
+        self.shock, self.shocks, self.cargo, self.tick = 0.0, [], 0.0, None
+
+    def load(self, kg):
+        self.cargo = kg
+
+    def _after(self, s0):
+        super()._after(s0)
+        self.r.d.time = self.t
+        if self.tick:
+            self.tick()
+
+    def _stop(self, hit):
+        """The surrogate knows no forces: what it runs into stops it where it was."""
+        d = self.r.d
+        if hit and self.free is not None:
+            import mujoco
+            d.qpos[:] = self.free
+            d.qvel[:] = 0
+            self.v = self.om = self.a = 0.0
+            mujoco.mj_forward(self.r.m, d)
+            self.s = self.r.state()
+        elif not hit:
+            self.free = d.qpos.copy()
+        return False
+
+
+class Play:
+    TAKE = 3.0                                              # s for a person to put a parcel into the drawer, or to take it out
+
+    def __init__(self, mid, full=False, seed=0, verbose=True):
+        data = json.load(open(os.path.join(Q.DEMO, "world", "missions.json")))
+        self.m = next(m for m in data["missions"] if m["id"] == mid)
+        q = json.load(open(os.path.join(Q.DEMO, "world", "quarter.json")))
+        self.places, self.full, self.verbose = q["places"], full, verbose
+        x, y, yaw = self.places[self.m["start"]]
+        self.stage = Stage(self.m, q["zones"], full)
+        if self.m["kind"] == "follow":
+            self.stage.actors.specs.append(person("guide", [(x, y), (x, y)], 0.9, 1e9, False))
+            self.stage.actors.__init__(self.stage.actors.specs)
+        self.w = Q.Quarter((x, y), math.radians(yaw), full, self.stage.actors, seed)
+        self.stage.actors.ground = self.w.ground
+        self.sim = (PlaySim if full else PlayKin)(self.w, seed)
+        self.nav = Autonomy(prior=self.w.prior, odometry=self.sim.odo, seed=seed)
+        self.mis = Mission(self.nav, home=self.places["home"][:2])
+        self.steps, self.i, self.phase, self.t0 = self.m["steps"], -1, None, 0.0
+        self.cargo, self.done, self.failed, self.help = {}, [], [], 0
+        self.track, self.text = [], None
+
+    # ---------------------------------------------------------------- the steps of the file
+    def _begin(self):
+        """Orders for the next step."""
+        self.i += 1
+        if self.i >= len(self.steps):
+            return
+        o, t = self.steps[self.i], self.sim.t
+        self.phase, self.t0, self.p0 = "going", t, self.sim.path_len
+        self.nav.max_step = 0.06 if o.get("stairs") is False or any(c.get("careful") for c in self.cargo.values()) else None
+        x, y, h = self.places[o["place"]]
+        if o["do"] == "follow":
+            self._guide((x, y))
+            self.mis.follow(near=None)
+        elif p_near(self.sim, (x, y), 0.4) and o["do"] in ("take", "give", "wait"):
+            self.phase, self.t1 = "there", t
+        else:
+            self.mis.go_to((x, y), heading=math.radians(h) if o["do"] in ("dock", "look") else None)
+
+    def _guide(self, goal):
+        """A person walks ahead to the place, on the ways that are open to the robot too, and waits when the robot falls behind."""
+        A = self.stage.actors
+        k = [a["name"] for a in A.specs].index("guide")
+        o, a = A.dyn[k], A.specs[k]
+        p = self.sim.plane_xy()
+        if not o["here"] or self.i == 0:
+            o["p"][:] = p + 1.8 * np.array([math.cos(self.sim.s["yaw"]), math.sin(self.sim.s["yaw"])])
+        a["path"], o["i"] = [o["p"].copy(), *self.way(o["p"], goal)], 1
+        o.update(here=True, wait=2.0)
+
+    def way(self, a, b):
+        """Corner points of the shortest way on the robot's map."""
+        from planner import Atlas
+        G = Atlas(self.w.prior)
+        G.field(b, 0.0)
+        g, c, out = G.G, self.w.prior["cell"], []
+        i, j, _ = [int(q[0]) for q in G.cells(np.array([a[0]]), np.array([a[1]]))]
+        s = g[max(i - 5, 0):i + 6, max(j - 5, 0):j + 6]
+        di, dj = np.unravel_index(np.argmin(np.where(np.isfinite(s), s, np.inf)), s.shape)
+        i, j = max(i - 5, 0) + int(di), max(j - 5, 0) + int(dj)
+        while g[i, j] > 0 and len(out) < 5000:
+            s = g[i - 1:i + 2, j - 1:j + 2]
+            di, dj = np.unravel_index(np.argmin(s), s.shape)
+            if di == 1 and dj == 1:
+                break
+            i, j = i + int(di) - 1, j + int(dj) - 1
+            out.append((G.p["origin"][0] + (j + 0.5) * c, G.p["origin"][1] + (i + 0.5) * c))
+        return [np.array(q) for q in out[8::8] + out[-1:]]
+
+    def length(self):
+        """Shortest way through all places (m)."""
+        at, s = self.places[self.m["start"]][:2], 0.0
+        for o in self.steps:
+            to = self.places[o["place"]][:2]
+            if math.dist(at, to) > 0.5:
+                w = [np.array(at), *self.way(at, to)]
+                s += sum(float(np.linalg.norm(b - a)) for a, b in zip(w, w[1:]))
+            at = to
+        return s
+
+    def _advance(self):
+        """Looks whether the present step is finished."""
+        o, t, sim = self.steps[self.i], self.sim.t, self.sim
+        if self.phase == "going":
+            if o["do"] == "follow":
+                g = self.stage.actors.find("guide")
+                if math.dist(g["p"], self.places[o["place"]][:2]) < 0.6 and math.dist(g["p"], sim.plane_xy()) < 2.6:
+                    self.mis.cancel()
+                    self.mis.results.clear()
+                    return self._end(True)
+            r = self.mis.results
+            if not r:
+                return
+            r = r.pop()
+            if r["result"] != "done":
+                return self._end(False, r["why"])
+            self.phase, self.t1 = "there", t
+        need = dict(take=self.TAKE, give=self.TAKE).get(o["do"], o.get("seconds", 0.0))
+        if t - self.t1 < need:
+            return
+        if o["do"] == "take":
+            self.cargo[o["item"]] = dict(kg=o["kg"], careful=o.get("stairs") is False)
+        elif o["do"] == "give":
+            self.cargo.pop(o["item"], None)
+        if o["do"] in ("take", "give"):
+            sim.load(sum(c["kg"] for c in self.cargo.values()))
+        self._end(True)
+
+    def _end(self, ok, why=""):
+        o = self.steps[self.i]
+        x, y, h = self.places[o["place"]]
+        e = dict(step=self.i, do=o["do"], place=o["place"], ok=ok, t=round(self.sim.t, 1), took=round(self.sim.t - self.t0, 1), path=round(self.sim.path_len - self.p0, 1),
+                 off=round(math.dist(self.sim.plane_xy(), (x, y)), 2), why=why)
+        if o["do"] == "dock":
+            e["heading_off"] = round(math.degrees(math.remainder(self.sim.s["yaw"] - math.radians(h), 2 * math.pi)), 1)
+        self.done.append(e)
+        self.say(f"--- step {self.i + 1}/{len(self.steps)} {o['do']} {o['place']}: {'done' if ok else 'FAILED: ' + why}  ({e['took']} s, {e['path']} m, {e['off']} m off)")
+        self.help += not ok
+        self._begin()
+
+    def say(self, text):
+        if self.verbose:
+            print(f"  {self.sim.t:6.1f}  {self.sim.plane_xy().round(1)}  {text}", flush=True)
+
+    # ---------------------------------------------------------------- run
+    def run(self, until=1e9, rec=None):
+        sim, nav, mis = self.sim, self.nav, self.mis
+        cmd = dict(v=0.0, w=0.0, hold=True, request=None)
+        wall = time.time()
+        if rec and self.full:
+            sys_path_record()
+            import record
+            R = record.Recorder(sim.r, self.w.G, info=dict(mission=self.m["id"]))
+            sim.tick = lambda: R.tick(say=self.text, people=[(*o["p"], float(self.w.ground(*o["p"])), math.atan2(o["v"][1], o["v"][0]), float(np.hypot(*o["v"]))) if o["here"] else (0, 0, AWAY, 0, 0)
+                                                             for o in self.stage.actors.dyn], s=sim.s)
+        stand, where = 0.0, sim.plane_xy()
+        self._begin()
+        while self.i < len(self.steps) and sim.t < until:
+            p = sim.sense()
+            self.stage.step(sim, nav, sim.t)
+            new = mis.step(p)
+            sim.height = nav.map.height
+            self._advance()
+            text = mis.explain()["text"]
+            if text != self.text:
+                self.text = text
+                self.say(text)
+            if len(self.track) < 5 * sim.t:
+                self.track.append([round(sim.t, 1), *sim.plane_xy().round(2).tolist(), round(sim.s["yaw"], 2), round(sim.s["v"], 2)])
+            for c, T in ((cmd, LATENCY), (new, 0.1 - LATENCY)):
+                sim.advance(c["v"], c["w"], T, hold=c["hold"], request=c["request"])
+            cmd = new
+            if math.dist(where, sim.plane_xy()) > 0.5:
+                stand, where = sim.t, sim.plane_xy()
+            if sim.t - stand > 90.0 and self.i < len(self.steps):        # nobody watches this for longer than that
+                stand = sim.t
+                self.mis.cancel()
+                self.mis.results.clear()
+                self._end(False, f"no progress for 90 s: {self.text}")
+        if rec:
+            if self.full:
+                R.save(rec)
+            else:
+                json.dump(dict(mission=self.m["id"], physics="kinematic", hz=5, track=self.track), open(rec, "w"))
+        return self.result(time.time() - wall)
+
+    def result(self, wall=0.0):
+        sim = self.sim
+        way = self.length()
+        km = max(sim.path_len, 1e-3) / 1000
+        ok = self.i >= len(self.steps) and all(e["ok"] for e in self.done)
+        return dict(mission=self.m["id"], physics="full" if self.full else "kinematic", camera="final" if CAM_FINAL else "provisional", finished=ok,
+                    score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
+                               cargo=round(sim.shock, 2) if self.full else None, help=self.help),
+                    seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),
+                    pen_mm=(1000 * sim.pen).round(1).tolist(), loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
+                    edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
+                    log=self.nav.log, wall=round(wall, 1))
+
+
+def sys_path_record():
+    import sys
+    if Q.DEMO not in sys.path:
+        sys.path.append(Q.DEMO)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("mission", nargs="+")
+    ap.add_argument("--full", action="store_true")
+    ap.add_argument("--until", type=float, default=1e9)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--rec")
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    for mid in a.mission:
+        print(mid, flush=True)
+        r = Play(mid, a.full, a.seed).run(a.until, a.rec)
+        print(json.dumps({k: v for k, v in r.items() if k not in ("log", "steps", "touches", "edge_at_speed")}))
+        for e in r["touches"] + r["edge_at_speed"]:
+            print("   TOUCH", e)
+        json.dump(r, open(a.out or os.path.join(paths.OUT, f"play_{mid}{'' if a.full else '_kin'}.json"), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main()

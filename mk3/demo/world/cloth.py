@@ -1,7 +1,7 @@
 """Cloth that hangs and lies: garments and blankets are cut flat, sewn, dropped with Blender's cloth solver and saved as rest shapes in
 cloth.npz (the repository keeps the result; props.py only reads it).
 
-    <bpy python> cloth.py [coat scarf blanket throw cushion ...]      writes cloth.npz
+    <bpy python> cloth.py [coat blanket throw cushion ...]      writes cloth.npz
 """
 import math
 import os
@@ -217,18 +217,6 @@ def throw():
     return a, b, 0.006
 
 
-def scarf():
-    """Scarf over a peg beside the coat: wall x = 0, peg at the origin."""
-    box("wall", (-0.05, -1, -2), (0.0, 1, 0.5))
-    n = 24
-    a = np.linspace(0, 2 * math.pi, n)
-    solid("peg", np.array([(x, 0.012 * math.cos(t), 0.012 * math.sin(t)) for x in (0.0, 0.085) for t in a]), [(i, (i + 1), n + i + 1, n + i) for i in range(n - 1)], 0.003)
-    P, F = grid(110, 16, lambda i, j: (0.018 + 0.050 * j + 0.004 * math.sin(20 * i), (0.016 + 0.02 * j) * math.cos(math.pi * min(1, max(0, (i - 0.47) / 0.06))) * 1.2, 0.02 - 1.35 * abs(i - 0.5) + 0.03 * math.sin(9 * j)))
-    me = weld([(P, F)], 1e-6)
-    a, b = drop(me, frames=110, mass=0.2, stiff=8, bend=0.25, damp=2.0)
-    return a, b, 0.005
-
-
 def cushion():
     """Seat cushion of a cafe chair: two sheets sewn together, filled, sat on. 0.36 x 0.36 m, underside at z = 0."""
     n = 30
@@ -240,7 +228,7 @@ def cushion():
     return v, q, 0.0
 
 
-PIECES = dict(coat=coat, scarf=scarf, blanket=blanket, throw=throw, cushion=cushion)
+PIECES = dict(coat=coat, throw=throw)
 
 
 def main():

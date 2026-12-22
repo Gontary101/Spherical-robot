@@ -134,33 +134,56 @@ MATS["kerbstone"] = lambda m: _granite(m, "acg/Granite002B_2K", 0.42, 0.62, 0.7,
 
 
 def _step(m):
-    """Granite of the stairs: dirt in the corner between tread and riser, a trodden lighter lane, dark band inlaid at the nosing."""
+    """Granite of the stairs: blocks of different batches, two of them new; dirt in the corner between tread and riser and running down the
+    risers, the nosing rubbed light and smooth in the trodden lanes, chips with raw stone, a dark band inlaid behind the nosing."""
     n = Nodes(m)
     f = bl.tex_files("acg/Granite002B_2K")
     v = n.uv(0.40)
+    t = n.attr("tint")
+    chip = n.ramp(t, 1.15, 2.2)
+    t = n.math("MINIMUM", t, 1.0)
+    new = n.math("GREATER_THAN", t, 0.9)
+    old = n.math("SUBTRACT", 1.0, n.math("MULTIPLY", new, 0.62))
     c = n.img(f["color"], v)
-    c = n.hsv(c, s=0.75, v=n.math("ADD", n.math("MULTIPLY_ADD", n.attr("tint"), 0.10, 0.60), n.ramp(n.noise(1.9, detail=5), 0.3, 0.7, -0.10, 0.08)))
+    c = n.hsv(c, s=n.math("MULTIPLY_ADD", t, 0.20, 0.80), v=n.math("ADD", n.math("MULTIPLY_ADD", t, 0.17, 0.60), n.ramp(n.noise(1.9, detail=5), 0.3, 0.7, -0.12, 0.09)))
     c = n.mix(c, n.hsv(c, s=0.8, v=0.72), 0.45)
-    c = n.mix(c, (1.0, 0.965, 0.905), 1.0, "MULTIPLY")
+    c = n.mix(c, n.mix((0.93, 0.965, 1.0), (1.0, 0.94, 0.85), n.math("FRACT", n.math("MULTIPLY", t, 7.31))), 1.0, "MULTIPLY")
     p = n.new("ShaderNodeSeparateXYZ", {0: n.pos()})
-    fx = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[0], L.X_STAIR - 10 * L.RUN), L.RUN))
-    fz = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", p.outputs[2], L.Z1 - 0.004), L.RISE))
+    X, Y, Z = p.outputs
+    fx = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", X, L.X_STAIR - 10 * L.RUN - 0.002), L.RUN))
+    fz = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", Z, L.Z1 - 0.004), L.RISE))
     nz = n.new("ShaderNodeSeparateXYZ", {0: n.c["pos"].outputs["Normal"]}).outputs[2]
     flat = n.ramp(nz, 0.75, 0.95)
-    top = n.math("GREATER_THAN", L.Z2 - 0.004, p.outputs[2])   # the landing has no corner
+    up = n.math("SUBTRACT", 1.0, flat)
+    top = n.math("GREATER_THAN", L.Z2 - 0.004, Z)             # the landing has no corner
     q = n.noise(7, detail=7, rough=0.72)
-    corner = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(n.math("ADD", fx, n.ramp(q, 0.3, 0.7, -0.10, 0.10)), 0.80, 1.0), flat), top)
-    foot = n.math("MULTIPLY", n.ramp(n.math("ADD", fz, n.ramp(q, 0.3, 0.7, -0.22, 0.12)), 0.40, 0.0), n.math("SUBTRACT", 1.0, flat))
-    sides = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", p.outputs[1], (L.STAIR_Y[0] + L.STAIR_Y[1]) / 2)), 1.0, 1.95)
-    grime = n.math("ADD", n.math("MULTIPLY", n.math("MAXIMUM", corner, foot), 0.75), n.math("MULTIPLY", n.ramp(q, 0.44, 0.74), n.math("MULTIPLY_ADD", sides, 0.45, 0.28)), clamp=True)
-    c = n.mix(c, (0.045, 0.038, 0.030), grime)
-    c = n.mix(c, (0.040, 0.037, 0.034), n.ramp(n.noise(46, detail=2), 0.70, 0.74, 0.0, 0.5))
+    corner = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(n.math("ADD", fx, n.ramp(q, 0.3, 0.7, -0.14, 0.14)), 0.74, 1.0), flat), top)
+    foot = n.math("MULTIPLY", n.ramp(n.math("ADD", fz, n.ramp(q, 0.3, 0.7, -0.28, 0.14)), 0.42, 0.0), up)
+    # water that comes over the edge draws lines down the riser, thin and dense in some places
+    k = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", Y, 30.0), 1: n.math("MULTIPLY", Z, 1.7), 2: n.math("FLOOR", n.math("DIVIDE", X, L.RUN))}).outputs[0]
+    runs = n.math("MULTIPLY", n.ramp(n.noise(1.0, k, 5, 0.62), 0.50, 0.68), n.ramp(n.noise(1.4, detail=3), 0.42, 0.62, 0.12, 1.0))
+    runs = n.math("MULTIPLY", n.math("MULTIPLY", runs, up), n.ramp(fz, 0.0, 0.9, 0.55, 1.0))
+    my, hy = (L.STAIR_Y[0] + L.STAIR_Y[1]) / 2, (L.STAIR_Y[1] - L.STAIR_Y[0]) / 2
+    bell = lambda y0, w: n.math("EXPONENT", n.math("MULTIPLY", n.math("POWER", n.math("DIVIDE", n.math("SUBTRACT", Y, y0), w), 2.0), -1.0))                  # noqa: E731
+    walk = n.math("ADD", bell(my + 0.42 * hy, 0.42), n.math("MULTIPLY", bell(my - 0.45 * hy, 0.40), 0.85), clamp=True)
+    sides = n.math("SUBTRACT", 1.0, walk)
+    grime = n.math("ADD", n.math("MULTIPLY", n.math("MAXIMUM", corner, foot), 0.80), n.math("MULTIPLY", n.ramp(q, 0.42, 0.74), n.math("MULTIPLY_ADD", sides, 0.46, 0.22)), clamp=True)
+    grime = n.math("MULTIPLY", n.math("MAXIMUM", grime, n.math("MULTIPLY", runs, 0.62)), old)
+    c = n.mix(c, (0.048, 0.040, 0.031), grime)
+    moss = n.math("MULTIPLY", n.math("MULTIPLY", corner, n.ramp(sides, 0.70, 0.95)), n.ramp(n.noise(11, detail=6, rough=0.7), 0.46, 0.60))
+    c = n.mix(c, (0.052, 0.066, 0.020), n.math("MULTIPLY", moss, 0.8))
+    c = n.mix(c, (0.040, 0.037, 0.034), n.math("MULTIPLY", n.ramp(n.noise(46, detail=2), 0.70, 0.74, 0.0, 0.5), old))
     band = n.math("MULTIPLY", n.math("MULTIPLY", n.math("GREATER_THAN", fx, 0.10), n.math("LESS_THAN", fx, 0.267)), flat)
-    band = n.math("MULTIPLY", band, n.math("LESS_THAN", p.outputs[0], L.X_SQ + 0.09))
-    c = n.mix(c, n.hsv(c, s=0.6, v=0.34), n.math("MULTIPLY", band, 0.88))
+    band = n.math("MULTIPLY", band, n.math("LESS_THAN", X, L.X_SQ + 0.09))
+    c = n.mix(c, n.hsv(c, s=0.6, v=n.math("MULTIPLY_ADD", n.math("MULTIPLY", walk, q), 0.55, 0.26)), n.math("MULTIPLY", band, 0.86))
+    rub = n.math("MULTIPLY", n.ramp(fx, 0.10, 0.02), n.ramp(nz, 0.25, 0.7))                                # soles polish the edge
+    rub = n.math("MULTIPLY", n.math("MULTIPLY", rub, n.math("MULTIPLY_ADD", walk, 0.75, 0.25)), n.ramp(q, 0.30, 0.55, 0.45, 1.0))
+    c = n.mix(c, n.hsv(n.img(f["color"], v), s=0.6, v=0.88), n.math("MULTIPLY", rub, 0.60))
+    c = n.mix(c, n.hsv(n.img(f["color"], v), s=0.5, v=n.ramp(n.noise(160, detail=3), 0.3, 0.7, 0.70, 1.12)), n.math("MULTIPLY", chip, n.ramp(n.noise(9), 0.35, 0.65, 0.25, 0.9)))
     nn = n.normal(f["normal"], v, 0.30) if "normal" in f else None
-    nn = n.bump(n.noise(75, detail=5, rough=0.7), 0.0010, 0.7, nn)
-    c, r, nn, sp = n.rain(c, n.ramp(grime, 0.0, 0.7, 0.58, 0.9), nn, porous=0.7, cavity=n.math("MAXIMUM", corner, n.math("MULTIPLY", foot, 0.6)), spec=0.4, bias=n.math("MULTIPLY", n.attr("tint"), 0.10))
+    nn = n.bump(n.noise(75, detail=5, rough=0.7), n.math("MULTIPLY_ADD", chip, 0.0035, 0.0010), 0.7, nn)
+    r = n.math("SUBTRACT", n.ramp(grime, 0.0, 0.7, 0.58, 0.9), n.math("MULTIPLY", rub, 0.20))
+    c, r, nn, sp = n.rain(c, r, nn, porous=0.7, cavity=n.math("MAXIMUM", corner, n.math("MULTIPLY", foot, 0.6)), run=n.math("MULTIPLY", runs, 0.55), spec=0.4, bias=n.math("MULTIPLY", t, 0.10))
     n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
 
 
@@ -507,13 +530,78 @@ def paving(coll):
     b.obj("pavement_far", coll)
 
 
+def lane(y):
+    """How much people walk on the stairs at y: two trodden lanes, 0..1."""
+    m, h = (L.STAIR_Y[0] + L.STAIR_Y[1]) / 2, (L.STAIR_Y[1] - L.STAIR_Y[0]) / 2
+    return np.exp(-((y - m - 0.42 * h) / 0.42) ** 2) + 0.85 * np.exp(-((y - m + 0.45 * h) / 0.40) ** 2)
+
+
+def stepstone(b, x0, x1, y0, y1, z0, z1, tint, seed, landing):
+    """One old granite step: trodden hollow at the nosing (1.5 mm at most), edge not quite straight, chips out of the edge. Stone is only ever
+    taken away from the sharp block of the physics, and beside the robot's way no chip is deeper than 1.5 mm."""
+    r = np.random.default_rng(seed)
+    R = L.STEP_R + float(r.uniform(0.0, 0.003))
+    ways = [w for W in L.WAYS for (a, w), (c, d) in zip(W[:-1], W[1:]) if min(a, c) < L.X_SQ and max(a, c) > L.X_STAIR for w in (w, d)]
+    chips = []
+    for _ in range(r.poisson(3.0 * (y1 - y0) / 1.1)):
+        chips.append((r.uniform(y0, y1), r.uniform(0.005, 0.020), r.uniform(0.0015, 0.0055)))
+    for e in (y0, y1):
+        if r.random() < 0.30:
+            chips.append((e, r.uniform(0.012, 0.034), r.uniform(0.006, 0.013)))
+    chips = [(c, a, min(d, 0.0015) if any(abs(c - w) < 0.40 for w in ways) else d) for c, a, d in chips]
+    Y = [y0, y0 + 0.002, y1 - 0.002, y1, *np.linspace(y0 + 0.02, y1 - 0.02, max(4, int((y1 - y0) / 0.03)))]
+    for c, a, _ in chips:
+        Y += [c + a * k for k in (-1.05, -0.8, -0.5, -0.2, 0.1, 0.4, 0.7, 1.0)]
+    Y = np.unique(np.round([y for y in Y if y0 <= y <= y1], 4))
+    H = z1 - R - z0
+    prof = [(x0, z0 + H * k, -1.0, 0.0) for k in (0.0, 0.45, 0.75)] + [(x0, z1 - R - k, -1.0, 0.0) for k in (0.018, 0.009, 0.004)]
+    prof += [(x0 + R - R * math.cos(a), z1 - R + R * math.sin(a), -math.cos(a), math.sin(a)) for a in np.linspace(0, math.pi / 2, 6)]
+    prof += [(x0 + R + k, z1, 0.0, 1.0) for k in (0.004, 0.009, 0.018, 0.045, 0.10, 0.20)] + [(x1, z1, 0.0, 1.0)]
+    prof = np.array(prof)
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(prof[:, :2], axis=0), axis=1))])
+    edge = (s[6] + s[11]) / 2 if len(s) > 11 else s[8]
+    S, YY = np.meshgrid(s, Y)                                 # stations along y, profile
+    cut = np.zeros(S.shape)
+    ph = r.uniform(0, 6.28, 3)
+    wavy = 0.0004 * (1 + np.sin(YY * 5.1 + ph[0])) * 0.5 + 0.0003 * (1 + np.sin(YY * 17 + ph[1])) * 0.5
+    near = np.exp(-(np.maximum(S - edge, 0) / 0.055) ** 2) * np.exp(-(np.maximum(edge - S, 0) / 0.020) ** 2)
+    cut += wavy * np.exp(-(np.abs(S - edge) / 0.05) ** 2) + 0.0011 * np.clip(lane(YY), 0, 1) * near * (0.0 if landing else 1.0)
+    mark = np.zeros(S.shape)
+    for c, a, d in chips:
+        q = 1 - ((YY - c) / a) ** 2 - ((S - edge) / (0.75 * a + 0.002)) ** 2 + 0.22 * np.sin(YY * 900 + ph[2]) * np.cos(S * 700)
+        cut = np.maximum(cut, d * np.clip(q * 1.7, 0, 1))
+        mark = np.maximum(mark, np.clip(q * 2.0, 0, 1))
+    ends = np.minimum(YY - y0, y1 - YY)
+    cut += np.clip(0.002 - ends, 0, 0.002)
+    V = np.stack([prof[None, :, 0] - prof[None, :, 2] * cut, YY, prof[None, :, 1] - prof[None, :, 3] * cut], -1)
+    n, m = S.shape
+    i, j = np.meshgrid(np.arange(n - 1), np.arange(m - 1), indexing="ij")
+    F = np.stack([i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j], -1).reshape(-1, 4)
+    a, c, d = (V.reshape(-1, 3)[F[m, k]] for k in (0, 1, 2))
+    if np.cross(c - a, d - a) @ np.array([prof[1, 2], 0, prof[1, 3]]) < 0:
+        F = F[:, ::-1]
+    t = np.clip(tint, -1, 1) + mark * (3.0 - tint)
+    b.raw(V, F, "step", np.stack([YY, S], -1), None, t.ravel())
+    for k, sg in ((0, -1.0), (n - 1, 1.0)):                   # end faces, and the back that nobody sees is left open
+        P = V[k]
+        W = np.vstack([[(x0 + x1) / 2, P[0, 1], (z0 + z1) / 2 - 0.02], P, [x1, P[0, 1], z0]])
+        F = np.array([[0, 1 + i, 2 + i] for i in range(m)] + [[0, m + 1, 1]])
+        f = np.cross(W[F[2][1]] - W[0], W[F[2][2]] - W[0])
+        b.raw(W, F if f[1] * sg > 0 else F[:, ::-1], "step", W[:, [0, 2]], np.tile([0, sg, 0], (len(W), 1)), float(tint))
+
+
 def steps(coll):
     b = MB(15)
+    new = {(2, 1), (4, 2)}                                   # two blocks replaced not long ago
+    count = {}
     for s in L.steps():
         i = s["i"]
         z0 = s["z"] - L.RISE + 0.0016 if i else L.Z1 - 0.06
-        t = float(np.random.default_rng(s["seed"]).uniform(-1, 1))
-        block(b, nose(s["x0"] + s["dx"], s["x1"] - 0.0025, z0, s["z"] + s["dz"], L.STEP_R, 5, 0.03), s["y0"] + 0.0025, s["y1"] - 0.0025, "step", t, 0.002)
+        q = np.random.default_rng(s["seed"])
+        j = count[i] = count.get(i, -1) + 1
+        t = 1.0 if (i, j) in new else float(q.uniform(-1, 0.55))
+        a, c = (float(q.uniform(0.0021, 0.0042)) for _ in range(2))                                 # joints 4 to 8 mm
+        stepstone(b, s["x0"] + s["dx"], s["x1"] - 0.0025, s["y0"] + (a if j else 0.0025), s["y1"] - (c if s["y1"] < L.STAIR_Y[1] else 0.0025), z0, s["z"] + s["dz"], t, s["seed"], i == L.NSTEP - 1)
     b.obj("stairs", coll)
     b = MB(16)
     J = {}

@@ -2,7 +2,7 @@
 
 Written by `assets.py`. Everything is CC0 1.0 (public domain dedication): free for any use, no attribution required.
 Licence pages: <https://docs.ambientcg.com/license/> and <https://polyhaven.com/license>. The files are not in the repository; `python3 assets.py` fetches them.
-Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geometry is made by the scripts in this folder.
+Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google Fonts, fetched by `props_art.py`), both SIL Open Font License 1.1. All other geometry is made by the scripts in this folder.
 
 ## Sky (Poly Haven)
 
@@ -42,13 +42,19 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | Concrete034_2K | <https://ambientcg.com/a/Concrete034> | CC0 1.0 |
 | Concrete047A_2K | <https://ambientcg.com/a/Concrete047A> | CC0 1.0 |
 | Fabric030_1K | <https://ambientcg.com/a/Fabric030> | CC0 1.0 |
+| Foliage001_2K | <https://ambientcg.com/a/Foliage001> | CC0 1.0 |
+| Foliage005_2K | <https://ambientcg.com/a/Foliage005> | CC0 1.0 |
 | Granite002B_2K | <https://ambientcg.com/a/Granite002B> | CC0 1.0 |
 | Granite005B_2K | <https://ambientcg.com/a/Granite005B> | CC0 1.0 |
 | Ground037_2K | <https://ambientcg.com/a/Ground037> | CC0 1.0 |
 | LeafSet014_2K | <https://ambientcg.com/a/LeafSet014> | CC0 1.0 |
+| LeafSet020_2K | <https://ambientcg.com/a/LeafSet020> | CC0 1.0 |
+| LeafSet021_2K | <https://ambientcg.com/a/LeafSet021> | CC0 1.0 |
+| LeafSet023_2K | <https://ambientcg.com/a/LeafSet023> | CC0 1.0 |
 | LeafSet024_2K | <https://ambientcg.com/a/LeafSet024> | CC0 1.0 |
 | LeafSet027_2K | <https://ambientcg.com/a/LeafSet027> | CC0 1.0 |
 | LeafSet028_2K | <https://ambientcg.com/a/LeafSet028> | CC0 1.0 |
+| LeafSet029_2K | <https://ambientcg.com/a/LeafSet029> | CC0 1.0 |
 | LeafSet030_2K | <https://ambientcg.com/a/LeafSet030> | CC0 1.0 |
 | Leaking008_2K | <https://ambientcg.com/a/Leaking008> | CC0 1.0 |
 | ManholeCover011_2K | <https://ambientcg.com/a/ManholeCover011> | CC0 1.0 |
@@ -61,36 +67,37 @@ Fonts on signs: Poppins (`render/fonts`, SIL Open Font License). All other geome
 | Terrazzo005_2K | <https://ambientcg.com/a/Terrazzo005> | CC0 1.0 |
 | Wood049_1K | <https://ambientcg.com/a/Wood049> | CC0 1.0 |
 
-## Objects (Poly Haven, 1k textures)
+## Objects (Poly Haven)
 
 | asset | page | licence |
 |---|---|---|
-| WetFloorSign_01 | <https://polyhaven.com/a/WetFloorSign_01> | CC0 1.0 |
-| ceramic_vase_01 | <https://polyhaven.com/a/ceramic_vase_01> | CC0 1.0 |
-| covered_car | <https://polyhaven.com/a/covered_car> | CC0 1.0 |
-| croissant | <https://polyhaven.com/a/croissant> | CC0 1.0 |
-| desk_lamp_arm_01 | <https://polyhaven.com/a/desk_lamp_arm_01> | CC0 1.0 |
-| drill_press_01 | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
-| fern_02 | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
-| grass_medium_02 | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |
-| industrial_storage_cart | <https://polyhaven.com/a/industrial_storage_cart> | CC0 1.0 |
-| metal_stool_02 | <https://polyhaven.com/a/metal_stool_02> | CC0 1.0 |
-| metal_tool_chest | <https://polyhaven.com/a/metal_tool_chest> | CC0 1.0 |
-| modern_arm_chair_01 | <https://polyhaven.com/a/modern_arm_chair_01> | CC0 1.0 |
-| modern_coffee_table_01 | <https://polyhaven.com/a/modern_coffee_table_01> | CC0 1.0 |
-| modular_street_seating | <https://polyhaven.com/a/modular_street_seating> | CC0 1.0 |
-| outdoor_table_chair_set_01 | <https://polyhaven.com/a/outdoor_table_chair_set_01> | CC0 1.0 |
-| periwinkle_plant | <https://polyhaven.com/a/periwinkle_plant> | CC0 1.0 |
-| plastic_crate_02 | <https://polyhaven.com/a/plastic_crate_02> | CC0 1.0 |
-| potted_plant_01 | <https://polyhaven.com/a/potted_plant_01> | CC0 1.0 |
-| potted_plant_02 | <https://polyhaven.com/a/potted_plant_02> | CC0 1.0 |
-| standing_chalkboard_01 | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
-| steel_frame_shelves_03 | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
-| street_lamp_01 | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |
-| tea_set_01 | <https://polyhaven.com/a/tea_set_01> | CC0 1.0 |
-| tool_cart | <https://polyhaven.com/a/tool_cart> | CC0 1.0 |
-| utility_box_01 | <https://polyhaven.com/a/utility_box_01> | CC0 1.0 |
-| utility_box_02 | <https://polyhaven.com/a/utility_box_02> | CC0 1.0 |
-| wall_clock | <https://polyhaven.com/a/wall_clock> | CC0 1.0 |
-| weed_plant_02 | <https://polyhaven.com/a/weed_plant_02> | CC0 1.0 |
-| worn_metal_rack | <https://polyhaven.com/a/worn_metal_rack> | CC0 1.0 |
+| WetFloorSign_01_1k | <https://polyhaven.com/a/WetFloorSign_01> | CC0 1.0 |
+| ceramic_vase_01_1k | <https://polyhaven.com/a/ceramic_vase_01> | CC0 1.0 |
+| covered_car_1k | <https://polyhaven.com/a/covered_car> | CC0 1.0 |
+| croissant_1k | <https://polyhaven.com/a/croissant> | CC0 1.0 |
+| desk_lamp_arm_01_1k | <https://polyhaven.com/a/desk_lamp_arm_01> | CC0 1.0 |
+| dirty_football_2k | <https://polyhaven.com/a/dirty_football> | CC0 1.0 |
+| drill_press_01_1k | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
+| fern_02_1k | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
+| grass_medium_02_1k | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |
+| industrial_storage_cart_1k | <https://polyhaven.com/a/industrial_storage_cart> | CC0 1.0 |
+| metal_stool_02_1k | <https://polyhaven.com/a/metal_stool_02> | CC0 1.0 |
+| metal_tool_chest_1k | <https://polyhaven.com/a/metal_tool_chest> | CC0 1.0 |
+| modern_arm_chair_01_1k | <https://polyhaven.com/a/modern_arm_chair_01> | CC0 1.0 |
+| modern_coffee_table_01_1k | <https://polyhaven.com/a/modern_coffee_table_01> | CC0 1.0 |
+| modular_street_seating_1k | <https://polyhaven.com/a/modular_street_seating> | CC0 1.0 |
+| outdoor_table_chair_set_01_1k | <https://polyhaven.com/a/outdoor_table_chair_set_01> | CC0 1.0 |
+| periwinkle_plant_1k | <https://polyhaven.com/a/periwinkle_plant> | CC0 1.0 |
+| plastic_crate_02_1k | <https://polyhaven.com/a/plastic_crate_02> | CC0 1.0 |
+| potted_plant_01_1k | <https://polyhaven.com/a/potted_plant_01> | CC0 1.0 |
+| potted_plant_02_1k | <https://polyhaven.com/a/potted_plant_02> | CC0 1.0 |
+| standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
+| steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
+| street_lamp_01_1k | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |
+| tea_set_01_1k | <https://polyhaven.com/a/tea_set_01> | CC0 1.0 |
+| tool_cart_1k | <https://polyhaven.com/a/tool_cart> | CC0 1.0 |
+| utility_box_01_1k | <https://polyhaven.com/a/utility_box_01> | CC0 1.0 |
+| utility_box_02_1k | <https://polyhaven.com/a/utility_box_02> | CC0 1.0 |
+| wall_clock_1k | <https://polyhaven.com/a/wall_clock> | CC0 1.0 |
+| weed_plant_02_1k | <https://polyhaven.com/a/weed_plant_02> | CC0 1.0 |
+| worn_metal_rack_1k | <https://polyhaven.com/a/worn_metal_rack> | CC0 1.0 |

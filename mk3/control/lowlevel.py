@@ -65,7 +65,7 @@ class LowLevel:
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
         if self.mode == "ball":
-            return -self.V_BALL, self.V_BALL, 0.5
+            return -self.V_BALL, self.V_BALL, 0.0              # it turns on its feet
         return 0.0, 0.0, 0.0
 
     @property
@@ -208,8 +208,7 @@ class LowLevel:
             hang = 0.75 * W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
             acc = math.copysign(0.15, vref - self.vb) if abs(vref - self.vb) > 0.01 else 0.0
             T = c(1.9 * math.tanh(self.vb / 0.05) + 0.5 * self.wbc.b.M * W.R * acc + 6.0 * (self.vb - v), -0.5 * hang, 0.5 * hang) + 0.8 * s["pitch_rate"]
-        wref = c(w_cmd, -0.5, 0.5) if self.mode == "ball" else 0.0
-        Td = c(2.5 * math.tanh(wref / 0.1) + 8.0 * (wref - s["w"]), -7, 7)
+        Td = c(-8.0 * s["w"], -7, 7)
         if self.mode == "weigh":
             T, done = self.scale.step(s, dt)
             T *= 0.5

@@ -146,8 +146,12 @@ class Sim:
         self.seed = seed
         self.rng = np.random.default_rng(world.seed * 7 + seed + 17)
         x, y = w.start
-        xml, assets = w.xml()
-        self.r = r = M.Robot(M.build_xml(xml, assets, mu=w.mu, payload=w.payload, floor=False, visual=MAST))
+        if hasattr(w, "model"):
+            r = w.model(M, MAST)
+        else:
+            xml, assets = w.xml()
+            r = M.Robot(M.build_xml(xml, assets, mu=w.mu, payload=w.payload, floor=False, visual=MAST))
+        self.r = r
         m, d = r.m, r.d
         if w.hdata is not None:
             m.hfield_data[:] = w.hdata.ravel()

@@ -6,11 +6,11 @@ import os
 import bpy
 import mathutils
 import numpy as np
-from mathutils.geometry import tessellate_polygon
+from mathutils.geometry import delaunay_2d_cdt
 
 import bl
 import layout as L
-from bl import MATS, MB, plain
+from bl import MATS, MB, Nodes, plain, unit
 from green import _leafmat, outlines
 from street_things import tree_of
 
@@ -19,8 +19,10 @@ for _n, _k in (("fallen_maple", "LeafSet027"), ("fallen_field", "LeafSet028"), (
     MATS[_n] = _leafmat(f"acg/{_k}_2K", 0.485, 0.80, 0.55, trans=0.22, rough=0.65, spec=0.25, vary=0.02)
 for _n, _k, _h, _s, _v in (("fallen_beech", "LeafSet024", 0.372, 0.85, 0.80), ("fallen_brown", "LeafSet024", 0.342, 0.58, 0.44), ("fallen_green", "LeafSet024", 0.460, 0.62, 0.55)):
     MATS[_n] = _leafmat(f"acg/{_k}_2K", _h, _s, _v, trans=0.22, rough=0.7, spec=0.2, vary=0.02)
-plain("cig_paper", (0.70, 0.67, 0.60), 0.85, noise=0.10, scale=120)
-plain("cig_filter", (0.62, 0.33, 0.12), 0.85, noise=0.12, scale=200)
+plain("leaf_stalk", (0.16, 0.085, 0.040), 0.7, noise=0.1, scale=60)
+plain("cig_paper", (0.50, 0.44, 0.35), 0.9, noise=0.35, scale=260, wear=(0.24, 0.17, 0.10), tintk=0.35)
+plain("cig_filter", (0.42, 0.22, 0.085), 0.9, noise=0.35, scale=320, wear=(0.55, 0.40, 0.24), tintk=0.35)
+plain("cig_core", (0.40, 0.31, 0.19), 0.95, noise=0.3, scale=500, tintk=0.3)
 plain("ash", (0.045, 0.043, 0.042), 0.95, noise=0.2, scale=300)
 plain("cap", (0.45, 0.33, 0.10), 0.30, 0.9, noise=0.10, scale=100)
 
@@ -43,21 +45,85 @@ def blocked(F, x, y, m):
     return False
 
 
-def leaf_shapes():
-    """Flat outlines with triangles: list of (material, uv, xy unit length, triangles)."""
-    out = []
-    for m, k in (*[("fallen_beech", "LeafSet024")] * 3, *[("fallen_brown", "LeafSet024")] * 5, ("fallen_green", "LeafSet024"), ("fallen_maple", "LeafSet027")):
+def _lying(key, gain, own=False):
+    """Leaf on the ground in autumn. tint = stage of the leaf (0 still green, 0.35 yellow, 0.6 ochre, 1 brown) + 0.3 at its rim, where it dries
+    first; brown spots eat inwards. own: the scan is an autumn leaf already, only the brown is added."""
+    def build(m):
+        n = Nodes(m)
+        f = bl.tex_files(f"acg/{key}_2K")
+        v = n.uv(1.0)
+        tex = n.img(f["color"], v)
+        g = n.math("MULTIPLY", n.new("ShaderNodeRGBToBW", {0: tex}), gain)
+        k = n.math("ADD", n.attr("tint"), n.ramp(n.noise(24, v, 5, 0.68), 0.30, 0.70, -0.24, 0.24))
+        q = lambda c: n.mix(c, n.new("ShaderNodeCombineColor", {0: g, 1: g, 2: g}).outputs[0], 1.0, "MULTIPLY")                     # noqa: E731
+        c = n.hsv(tex, s=0.86, v=0.80)
+        if not own:
+            c = n.mix(c, q((0.40, 0.265, 0.045, 1.0)), n.ramp(k, 0.12, 0.40))
+            c = n.mix(c, q((0.27, 0.135, 0.038, 1.0)), n.ramp(k, 0.38, 0.68))
+        c = n.mix(c, q((0.125, 0.066, 0.031, 1.0)), n.ramp(k, 0.70, 1.0, 0.0, 0.92))
+        c = n.mix(c, q((0.040, 0.025, 0.017, 1.0)), n.ramp(k, 1.10, 1.32, 0.0, 0.9))
+        back = n.new("ShaderNodeNewGeometry").outputs["Backfacing"]
+        c = n.mix(c, n.hsv(c, s=0.72, v=1.30), back)
+        nn = n.normal(f["normal"], v, 0.7) if "normal" in f else None
+        c, r, nn, sp = n.rain(c, 0.62, nn, porous=0.45, spec=0.32)
+        a = n.bsdf(c, r, 0.0, nn, False, Specular_IOR_Level=sp)
+        n.surface(n.new("ShaderNodeMixShader", {0: 0.16, 1: a, 2: n.new("ShaderNodeBsdfTranslucent", {"Color": n.hsv(c, s=1.1, v=1.4)})}))
+    return build
+
+
+# scan: how often, length (m) with its spread, direction of the tip in the picture, stalk to add (share of the length), brightness of the scan, own colours
+LEAVES = dict(LeafSet024=(0.46, 0.066, 0.012, (0, 1), 0.16, 3.8, False), LeafSet014=(0.27, 0.078, 0.014, (0, 1), 0.13, 2.7, False), LeafSet021=(0.12, 0.105, 0.018, (0, 1), 0.0, 2.6, True),
+              LeafSet028=(0.10, 0.095, 0.020, (1, 0), 0.0, 3.5, True), LeafSet027=(0.05, 0.110, 0.015, (0, 1), 0.0, 3.3, True))
+for _k, _v in LEAVES.items():
+    MATS["lying_" + _k] = _lying(_k, _v[5], _v[6])
+
+
+def leaf_bank():
+    """Leaves as nets of triangles inside their true outline, length 1: {scan: [(along, across, rim, uv, triangles)]}, foot at -0.5."""
+    out = {}
+    for k, (_, _, _, tip, _, _, _) in LEAVES.items():
         asp = json.load(open(os.path.join(bl.ASSETS, "derived", "leaves.json")))[k]["aspect"]
+        out[k] = []
         for p in outlines(k):
             q = p * (1, asp)
-            c = (q.min(0) + q.max(0)) / 2
-            xy = (q - c) / (q.max(0) - q.min(0)).max()
-            t = np.array(tessellate_polygon([[mathutils.Vector((float(a), float(b), 0)) for a, b in xy]]))
-            v = xy[t]
-            s = (v[:, 1, 0] - v[:, 0, 0]) * (v[:, 2, 1] - v[:, 0, 1]) - (v[:, 1, 1] - v[:, 0, 1]) * (v[:, 2, 0] - v[:, 0, 0])
-            t[s < 0] = t[s < 0][:, ::-1]
-            out.append((m, p, xy, t))
+            a, w = q @ np.array(tip, float), q @ np.array((tip[1], -tip[0]), float)
+            ln = max(np.ptp(a), np.ptp(w))
+            P = np.column_stack([(a - (a.min() + a.max()) / 2) / ln, (w - (w.min() + w.max()) / 2) / ln])
+            G = np.array([(x, y) for x in np.arange(-0.5, 0.5, 0.11) for y in np.arange(-0.5, 0.5, 0.11)])
+            G = G[np.linalg.norm(G[:, None] - P[None], axis=2).min(1) > 0.045]
+            M = np.linalg.lstsq(np.column_stack([P, np.ones(len(P))]), p, rcond=None)[0]
+            n = len(P)
+            r = delaunay_2d_cdt([mathutils.Vector(map(float, v)) for v in np.vstack([P, G])], [(i, (i + 1) % n) for i in range(n)], [], 1, 1e-6)
+            W = np.array([v[:] for v in r[0]])
+            T = np.array([t for t in r[2] if len(t) == 3])
+            e, f = W[T[:, 1]] - W[T[:, 0]], W[T[:, 2]] - W[T[:, 0]]
+            s = e[:, 0] * f[:, 1] - e[:, 1] * f[:, 0]
+            T[s < 0] = T[s < 0][:, ::-1]
+            T = T[np.abs(s) > 1e-9]
+            rim = np.array([1.0 if any(i < n for i in o) else 0.0 for o in r[3]])
+            use, inv = np.unique(T, return_inverse=True)
+            W, rim = W[use], rim[use]
+            out[k].append((W[:, 0], W[:, 1], rim, np.column_stack([W, np.ones(len(W))]) @ M, inv.reshape(-1, 3)))
     return out
+
+
+def leaf_form(r, X, Y, size, kind):
+    """A leaf in space, metres, face up: stuck (wet, flat on the stone), limp (edges up a little) or curled (dry: rolled along the midrib)."""
+    u, w = X * size, Y * size
+    ph = r.uniform(0, 6.28, 4)
+    wave = np.sin(X * r.uniform(5, 9) + ph[0]) * np.sin(Y * r.uniform(6, 11) + ph[1])
+    if kind == "stuck":
+        return np.column_stack([u, w, 0.0006 * (1 + wave) + 0.045 * np.abs(w)])
+    if kind == "limp":
+        z = np.abs(w) * r.uniform(0.10, 0.34) + size * (0.028 * wave + r.uniform(-0.18, 0.30) * X ** 2)
+        return np.column_stack([u, w, z])
+    R = size * r.uniform(0.16, 0.42)                          # radius of the roll; the width stays as long as it was
+    f = np.clip(w / R, -2.6, 2.6) * (1 + 0.35 * np.sin(2.2 * X + ph[2]))
+    y, z = R * np.sin(f), R * (1 - np.cos(f))
+    k = r.uniform(-1.6, 2.2)                                  # and the midrib is bent
+    z = z + size * k * 0.5 * X ** 2 + 0.02 * size * wave
+    t = r.uniform(-0.8, 0.8) * X                              # and twisted
+    return np.column_stack([u, y * np.cos(t) - z * np.sin(t), y * np.sin(t) + z * np.cos(t)])
 
 
 class Down:
@@ -78,11 +144,8 @@ def route_distance(x, y):
     return best
 
 
-INNER = np.array([(a / 6, b / 6, 1 - (a + b) / 6) for a in range(7) for b in range(7 - a)])                 # points inside a triangle
-
-
-def fallen(coll, D, F, X):
-    S = leaf_shapes()
+def fallen(coll, D, F, X, used):
+    S, kinds = leaf_bank(), list(LEAVES)
     r = np.random.default_rng(81)
     b = MB(600)
     spots = []
@@ -98,12 +161,18 @@ def fallen(coll, D, F, X):
         for _ in range(n):
             t = r.random()
             spots.append((x0 + (x1 - x0) * t - abs(r.normal(0, w)) * (abs(x1 - x0) < 1e-6), y0 + (y1 - y0) * t - abs(r.normal(0, w)) * (abs(y1 - y0) < 1e-6)))
-    spots += [(r.uniform(3.2, 9.4), r.uniform(-14, 14)) for _ in range(170)] + [(r.uniform(9.9, 19.4), r.uniform(-12.3, 12.9)) for _ in range(230)] + [(r.uniform(-4.1, 2.7), r.uniform(-15, 18)) for _ in range(120)]
+    for x0, x1, y0, y1, single, groups in ((3.2, 9.4, -14, 14, 70, 14), (9.9, 19.4, -12.3, 12.9, 90, 19), (-4.1, 2.7, -15, 18, 60, 7)):      # blown together in loose groups
+        spots += [(r.uniform(x0, x1), r.uniform(y0, y1)) for _ in range(single)]
+        for _ in range(groups):
+            a, c, w, d = r.uniform(x0, x1), r.uniform(y0, y1), r.uniform(0.15, 0.55), r.uniform(0, 3.14)
+            for _ in range(1 + r.poisson(7)):
+                e, f = r.normal(0, w), r.normal(0, w * 0.45)
+                spots.append((float(np.clip(a + e * math.cos(d) - f * math.sin(d), x0, x1)), float(np.clip(c + e * math.sin(d) + f * math.cos(d), y0, y1))))
     spots += [(r.uniform(19.9, 21.0), r.uniform(-1.6, -0.9)) for _ in range(4)]
-    used = {}
     n = 0
     for x, y in spots:
-        size = float(np.clip(r.normal(0.078, 0.018), 0.045, 0.125))
+        k = kinds[int(r.choice(len(kinds), p=[v[0] for v in LEAVES.values()]))]
+        size = float(np.clip(r.normal(LEAVES[k][1], LEAVES[k][2]), 0.030, 0.140))
         if blocked(F, x, y, size * 0.55):
             continue
         c = (int(x * 8), int(y * 8))
@@ -115,27 +184,39 @@ def fallen(coll, D, F, X):
         near = X.find_nearest(mathutils.Vector((x, y, z + 0.01)), size * 0.62 + 0.004)
         if near[0] is not None:
             continue
-        m, uv, xy, t = S[int(r.integers(0, len(S)))]
-        a = float(r.uniform(0, 2 * math.pi))
-        q = (xy * size) @ np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
+        X_, Y_, rim, uv, t = S[k][int(r.integers(0, len(S[k])))]
         flat = route_distance(x, y) < 0.95
-        k = np.hypot(xy[:, 0], xy[:, 1]) * 2
-        h = 0.0009 * k ** 2 if flat else (0.004 + 0.016 * r.random() ** 2) * k ** 2 * (0.6 + 0.4 * np.sin(2 * np.arctan2(xy[:, 1], xy[:, 0]) + a))
-        V = np.column_stack([x + q[:, 0], y + q[:, 1], -(nn[0] * q[:, 0] + nn[1] * q[:, 1]) / nn[2] + h])
-        Q = np.concatenate([V, np.einsum("kj,njc->nkc", INNER, V[t]).reshape(-1, 3)])
+        P = leaf_form(r, X_, Y_, size, "stuck" if flat or r.random() < 0.24 else "limp" if r.random() < 0.72 else "curled")
+        if r.random() < 0.38:                                # the paler side up
+            P = P * (1, -1, -1)
+        a = float(r.uniform(0, 2 * math.pi))
+        R = np.array([[math.cos(a), math.sin(a)], [-math.sin(a), math.cos(a)]])
+        foot = P[int(np.argmin(X_))]
+        stalk = LEAVES[k][4] * size * float(r.uniform(0.6, 1.8))
+        if stalk > 0:                                        # stalk: a thin bent rod from the foot of the blade
+            e = np.linspace(0, 1, 5)
+            rod = np.column_stack([foot[0] + 0.006 * size / 0.07 - stalk * e, foot[1] + stalk * r.uniform(-0.5, 0.5) * e ** 2, foot[2] + 0.0008 + (0.0 if flat else stalk * r.uniform(-0.1, 0.5)) * e ** 1.5])
+        else:
+            rod = np.zeros((0, 3))
+        A = np.vstack([P, rod])
+        A[:, :2] = A[:, :2] @ R
+        V = np.column_stack([x + A[:, 0], y + A[:, 1], A[:, 2] - (nn[0] * A[:, 0] + nn[1] * A[:, 1]) / nn[2]])
+        Q = np.concatenate([V, V[t].mean(1)])
         g = [D.hit(float(v[0]), float(v[1]))[0] for v in Q]
         if any(w is None or abs(w - z) > 0.03 for w in g):
             continue                                         # would hang over an edge
-        lift = max(w - v for w, v in zip(g, Q[:, 2]))
-        V[:, 2] += max(lift, z) + 0.0003
+        lift = max(w - v + (0.0007 if i >= len(P) and i < len(V) else 0.0) for i, (w, v) in enumerate(zip(g, Q[:, 2])))
+        V[:, 2] += lift + 0.0003
         if flat and (V[:, 2] - np.array(g[:len(V)])).max() > 0.004:
             continue
-        b.raw(V, t, m, uv, None, float(np.clip(r.normal(0, 0.6), -1.3, 1.3)), uvoff=False)
+        stage = float(np.clip(r.normal(0.62, 0.27), 0.05, 1.08))
+        b.raw(V[:len(P)], t, "lying_" + k, uv, None, stage + 0.30 * rim, uvoff=False)
+        if stalk > 0:
+            b.tube(V[len(P):], np.linspace(0.00065, 0.0010, 5), "leaf_stalk", 5)
         used.setdefault(c, []).append((x, y, size))
         n += 1
     b.obj("fallen_leaves", coll)
     print("  leaves", n)
-    return used
 
 
 def ends(coll, D, F, X, used):
@@ -166,14 +247,36 @@ def ends(coll, D, F, X, used):
             b.rev([(0.0155, 0.0), (0.0145, 0.0045), (0.0125, 0.0060), (0.0001, 0.0062)], "cap", 24, c=P, R=R)
             n += 1
             continue
-        rad, ln, fl = 0.0038, float(r.uniform(0.004, 0.018)), 0.019
-        q0 = np.array([x, y, z])
-        pts = [q0 + d * s for s in np.linspace(-fl, ln, 7)]
-        g = max((D.hit(float(p[0]), float(p[1]))[0] or z) - p[2] for p in pts)
-        up = np.array([0, 0, max(g, 0) + rad * 1.02 + 0.0002])
-        b.tube([q0 - d * fl + up, q0 + up], rad, "cig_filter", 12)
-        b.tube([q0 + up + d * 0.0001, q0 + d * ln + up], [rad, rad * 0.93], "cig_paper", 12)
-        b.tube([q0 + d * (ln + 0.0001) + up, q0 + d * (ln + 0.0035) + up], [rad * 0.85, rad * 0.45], "ash", 10)
+        # stubbed out and trodden on: squashed, bent, creased; the tint tells how long it has lain in the rain
+        rad, ln, fl = 0.0038, float(r.uniform(0.002, 0.016)), 0.0195
+        sq = float(np.clip(r.normal(0.62, 0.25), 0.30, 1.0))                                   # height left after a shoe
+        side = np.cross(nn, d)
+        bend, kink, age = float(r.normal(0, 0.10)), float(r.normal(0, 0.25)), float(r.uniform(-1, 1))
+        S = np.unique(np.concatenate([np.linspace(-fl, 0, 8), np.linspace(0, ln, 6), [ln + 0.0006, ln + 0.0022]]))
+        off = np.where(S < 0, bend * S, kink * S)
+        C = q0 = np.array([x, y, z]) + d * S[:, None] + side * off[:, None]
+        g = max((D.hit(float(p[0]), float(p[1]))[0] or z) - p[2] for e in (-1, -0.5, 0, 0.5, 1) for p in C + side * (e * 0.0052))
+        jig = 1 + 0.10 * r.normal(0, 1, len(S)) * (1.2 - sq)
+        h_ = rad * sq * jig * np.where(S > ln, 0.55, 1.0)
+        w_ = rad * (1 + 0.42 * (1 - sq)) * (2 - jig) * np.where(S > ln, 0.72, 1.0)
+        C = C + np.array([0, 0, max(g, 0) + float(h_.max()) + 0.0002])
+        t = np.linspace(0, 2 * math.pi, 15)
+        crown = np.stack([np.cos(t), np.sin(t)], 1)
+        N = crown[None, :, :1] * side + crown[None, :, 1:] * nn
+        V = C[:, None] + crown[None, :, :1] * side * w_[:, None, None] + crown[None, :, 1:] * nn * h_[:, None, None]
+        N = unit(crown[None, :, :1] * side / w_[:, None, None] + crown[None, :, 1:] * nn / h_[:, None, None])
+        uv = np.stack([np.broadcast_to(t * rad, V.shape[:2]), np.broadcast_to(S[:, None], V.shape[:2])], -1)
+        i_, j_ = np.meshgrid(np.arange(len(S) - 1), np.arange(14), indexing="ij")
+        f = np.stack([i_ * 15 + j_, i_ * 15 + j_ + 1, (i_ + 1) * 15 + j_ + 1, (i_ + 1) * 15 + j_], -1)
+        mid = (S[:-1] + S[1:]) / 2
+        white = r.random() < 0.25                            # white filter
+        for m, k in (("cig_paper" if white else "cig_filter", mid < 0), ("cig_paper", (mid > 0) & (mid < ln)), ("ash", mid > ln)):
+            b.raw(V, f[k].reshape(-1, 4), m, uv, N, age)
+        for e, m in ((0, "cig_core"), (-1, "ash")):
+            c0 = C[e] - d * (1 if e == 0 else -1) * 0.0003
+            W = np.concatenate([[c0], V[e, :-1]])
+            q = np.array([(0, 1 + k, 1 + (k + 1) % 14) if e else (0, 1 + (k + 1) % 14, 1 + k) for k in range(14)])
+            b.raw(W, q, m, W[:, :2], np.broadcast_to(d * (1 if e else -1), W.shape), age)
         n += 1
     b.obj("cigarette_ends", coll)
     print("  ends", n)
@@ -185,7 +288,7 @@ plain("grit", (0.27, 0.24, 0.20), 0.9, tintk=0.45)
 plain("twig", (0.085, 0.060, 0.040), 0.9, noise=0.15, scale=60, tintk=0.25)
 
 
-def grit(coll, D, F, X):
+def grit(coll, D, F, X, laid):
     """Sand and small stones where rain and tyres leave them: against the kerb, in the inner corners of the steps, at the foot of walls.
     None stands higher than 3 mm."""
     r = np.random.default_rng(91)
@@ -203,10 +306,10 @@ def grit(coll, D, F, X):
         for a, c in zip(x, y):
             s = float(np.clip(r.lognormal(-7.05, 0.42), 0.0004, 0.0015))
             z, nn = D.hit(a, c)
-            if z is None or nn[2] < 0.9 or blocked(F, a, c, -0.02):
+            if z is None or z < -0.05 or nn[2] < 0.9 or blocked(F, a, c, -0.02):                    # -0.05: not down in the gully
                 continue
             q = max([z] + [D.hit(a + dx, c + dy)[0] or z for dx, dy in ((s, 0), (-s, 0), (0, s), (0, -s))])
-            if q - z > 0.004 or X.find_nearest(mathutils.Vector((a, c, q + s)), s * 1.2)[0] is not None:
+            if q - z > 0.004 or any(t_.find_nearest(mathutils.Vector((a, c, q + s)), s * 2.4)[0] is not None for t_ in (X, laid)):
                 continue
             P.append((a, c, q + s * 0.62))
             S.append(s)
@@ -263,14 +366,15 @@ def papers(coll, D, F, X, used):
             continue
         U, V = np.meshgrid(np.linspace(-0.5, 0.5, 10) * w, np.linspace(-0.5, 0.5, 14) * h, indexing="ij")
         px, py = x + U * math.cos(a) - V * math.sin(a), y + U * math.sin(a) + V * math.cos(a)
-        g = np.array([[D.hit(float(p), float(q))[0] or -9 for p, q in zip(A, B)] for A, B in zip(px, py)])
+        near = lambda p, q: max((D.hit(float(p) + dx, float(q) + dy)[0] or -9) for dx, dy in ((0, 0), (0.004, 0.004), (-0.004, 0.004), (0.004, -0.004), (-0.004, -0.004)))           # noqa: E731
+        g = np.array([[near(p, q) for p, q in zip(A, B)] for A, B in zip(px, py)])
         if g.min() < -1 or np.ptp(g) > 0.02 or blocked(F, x, y, 0.08) or X.find_nearest(mathutils.Vector((x, y, float(g.max()))), 0.6 * max(w, h))[0] is not None:
             continue
         top = np.maximum(g, np.median(g) - 0.0015)               # bridges the joints
         f = r.uniform(0, 6.28, 4)
         crease = 0.0007 + 0.0006 * np.sin(U / w * 9 + f[0] + 3 * np.sin(V / h * 4 + f[1])) + 0.0005 * np.abs(np.sin(V / h * 11 + f[2] + U / w * 3))
         b.sheet(np.stack([px, py, top + crease + 0.0002], -1), m, np.stack([U, V], -1), uvoff=False)
-        used.setdefault((int(x * 8), int(y * 8)), []).append((x, y, 0.16))
+        used.setdefault((int(x * 8), int(y * 8)), []).append((x, y, 0.21))
         n += 1
     b.obj("lit_papers", coll)
     print("  papers", n)
@@ -313,9 +417,10 @@ def build(coll):
     F = _keepout()
     stand = ("table", "chair", "parasol", "board", "bench", "bin", "carton", "crate", "tubplant", "ball", "cabinet", "sign", "stand", "bike", "cone", "car", "planter", "bollard", "lamp", "terrace", "south_wall", "rampwall", "stair_cheek", "rail", "house", "main_building", "door_leaf", "lobby_shell", "stairs")
     X = tree_of([o for o in coll.objects if o.type == "MESH" and o.name.startswith(stand)])
-    used = fallen(coll, D, F, X)
+    used = {}
     papers(coll, D, F, X, used)
+    fallen(coll, D, F, X, used)
     ends(coll, D, F, X, used)
     twigs(coll, D, F, X, used)
-    grit(coll, D, F, X)
+    grit(coll, D, F, X, tree_of([bpy.data.objects[n] for n in ("lit_papers", "fallen_leaves", "cigarette_ends", "lit_twigs")]))
     weeds(coll, D, F)

@@ -71,6 +71,8 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
   Best estimate: 43,000 turns or 80 km (nine smooth test bars of MJF PA11). With a factor of 1.57 on stress for the few bars, surface and moisture: **one
   turn, 2 m**. The truth lies between, so the rule stays.
 - Crossing such an edge is fine: 27.8 MPa, at least 1,400 times on the same spot.
+- Stairs and kerbs, crown on an edge: at most 820 N per wheel once, 540 N for 20,000 steps. The pad is then folded flat. Curve, origin and a bench test for the
+  pad: README.md, "Crown pad on the edge of a stair".
 - Driving on the crown: factor 3.1 on stress after 20,000 km.
 - Driving on the shoulder, counted for 5 % of the way (an assumption): factor 1.28 after 20,000 km, 1.15 is asked (four times the life).
 - Drop on any point without yield in the load path: 0.29 m at 35 kg, 0.25 m with 4 kg of cargo. The inner bearings' static rating sets it, then the straps

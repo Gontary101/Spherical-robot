@@ -99,6 +99,7 @@ class Terrain:
         for k, (dt, v) in self.LAYERS.items():
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
+        self.line = None                                            # the edge being crossed: point and normal. What it is has been settled
         self.touched = []                                           # edges found by touch: x, y, direction (odometry frame)
 
     def _follow(self):
@@ -196,6 +197,9 @@ class Terrain:
                 k = len(d) // 2
                 jump = np.abs(np.concatenate([z[:, 4:k] - z[:, :k - 4], z[:, k + 4:] - z[:, k:-4]], 1))         # over 0.20 m
                 flight = np.nan_to_num(jump).max(1) > Caps.second
+                if self.line is not None:                           # (seen from above it, half under the robot, its shape is no longer clear)
+                    p, q, u, v = self.line
+                    flight &= np.abs((ex[i, j] + xy[0] - p) * u + (ey[i, j] + xy[1] - q) * v) > 0.25
                 self.tall[si, sj][i[flight], j[flight]] = True
         for x, y, a in self.touched:                                # an edge the wheels have found stays, whatever the sensors say
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
@@ -214,11 +218,85 @@ class Terrain:
             self.tall[si, sj] |= nan & ndi.binary_dilation(core, iterations=4)
 
 
+def edges_of(shape, *ok):
+    """Pairs of 8-connected cells (flat indices) that are both free, with their direction: (a, b, step length in cells, dx, dy) four times."""
+    ny, nx = shape
+    idx = np.arange(ny * nx).reshape(ny, nx)
+    for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        sa = (slice(0, ny - dy), slice(max(0, -dx), nx - max(0, dx)))
+        sb = (slice(dy, ny), slice(max(0, dx), nx + min(0, dx)))
+        yield sa, sb, idx[sa], idx[sb], math.hypot(dx, dy), dx, dy
+
+
+class Atlas:
+    """The whole prior map when it is larger than what the robot can overlook: time to the goal from everywhere, and what the robot has found
+    out about it on the way (closed places). prior: occ, cell, origin; step: height of kerbs per cell, 0 where there is none."""
+    SPAN = 24.0                              # m: smaller maps fit into the far field itself
+    AGAIN = 3.0                              # s between two searches because of news
+
+    def __init__(self, prior, max_step=Caps.kerb):
+        self.p, self.shape = prior, prior["occ"].shape
+        step = prior.get("step")
+        self.step = np.zeros(self.shape, np.float32) if step is None else step
+        self.max_step = max_step
+        self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
+        self.goal, self.G, self.dirty, self.t = None, None, True, -1e9
+
+    @staticmethod
+    def large(prior):
+        return prior is not None and max(prior["occ"].shape) * prior["cell"] > Atlas.SPAN
+
+    def cells(self, x, y):
+        o, c = self.p["origin"], self.p["cell"]
+        i, j = np.floor((y - o[1]) / c).astype(int), np.floor((x - o[0]) / c).astype(int)
+        return i, j, (i >= 0) & (j >= 0) & (i < self.shape[0]) & (j < self.shape[1])
+
+    def learn(self, x, y, seen, closed):
+        """Cells seen (map frame) and found closed or free."""
+        i, j, k = self.cells(x, y)
+        k &= seen
+        i, j, new = i[k], j[k], closed[k]
+        was, new = self.shut[i, j], new & ~self.p["occ"][i, j]
+        self.shut[i, j] = new
+        self.dirty |= bool((was & ~new).any() or (new & ~was & self.open[i, j]).any())       # beside a wall it changes nothing
+
+    def field(self, goal, t):
+        """Seconds to the goal (map frame) on the map's cells."""
+        goal = tuple(np.round(goal, 2))
+        if goal != self.goal or (self.dirty and t - self.t > self.AGAIN):
+            c = self.p["cell"]
+            wall = self.p["occ"] | self.shut | (self.step > self.max_step) | self.p.get("closed", False)
+            D = np.minimum(ndi.distance_transform_edt(~wall) * c, 3.0) - 0.4 * c - BALL
+            ok = D > -0.05
+            S = slowness(D) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
+            R = [(a[k], b[k], (0.5 * (S[sa] + S[sb]) * n * c)[k]) for sa, sb, a, b, n, _, _ in edges_of(self.shape) for k in [ok[sa] & ok[sb]]]
+            A = csr_matrix((np.concatenate([r[2] for r in R]), (np.concatenate([r[0] for r in R]), np.concatenate([r[1] for r in R]))), shape=(ok.size,) * 2)
+            i, j, k = self.cells(np.array([goal[0]]), np.array([goal[1]]))
+            i, j = int(np.clip(i[0], 0, ok.shape[0] - 1)), int(np.clip(j[0], 0, ok.shape[1] - 1))
+            if not ok[i, j]:
+                yy, xx = np.nonzero(ok)
+                k = np.argmin((yy - i) ** 2 + (xx - j) ** 2)
+                i, j = int(yy[k]), int(xx[k])
+            self.G = dijkstra(A, directed=False, indices=i * ok.shape[1] + j).reshape(ok.shape).astype(np.float32)
+            self.goal, self.dirty, self.t, self.open = goal, False, t, ok
+        return self.G
+
+    def at(self, x, y):
+        """Seconds to the goal at points: the best cell within one of them."""
+        i, j, k = self.cells(x, y)
+        g = np.full(i.shape, np.inf, np.float32)
+        G = ndi.minimum_filter(self.G, 3)
+        g[k] = G[i[k], j[k]]
+        return g
+
+
 class GlobalPlanner:
     HALF = 50                                # planning cells: 10 x 10 m on (x, y, heading)
 
     def __init__(self, terrain, prior=None):
         self.T, self.prior = terrain, prior
+        self.atlas = Atlas(prior) if Atlas.large(prior) else None
+        self.max_step = Caps.kerb            # m, higher edges are closed to this mission
         self.goal = None
         self.G = None
         self.V = None
@@ -253,6 +331,8 @@ class GlobalPlanner:
         phi = np.take_along_axis(blk(T.phi[si, sj]).transpose(0, 2, 1, 3).reshape(e.shape), k, -1)[..., 0]
         if (edge > 0).any():
             self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)))
+        if self.max_step < Caps.kerb:
+            tall |= edge > self.max_step
         rough = blk(T.rough[si, sj]).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
         a0, a45 = T.tw0[si, sj], T.tw45[si, sj]                      # the worse of a cell's four is what counts
@@ -273,11 +353,15 @@ class GlobalPlanner:
             occ = np.ones(mx.shape, bool)
             occ[ins] = P["occ"][iy[ins], ix[ins]]
             tall = tall | (occ & ~near)
+            if "closed" in P:                                       # rules of the map (the road beside its crossings) hold whatever is seen there
+                occ[ins] = P["closed"][iy[ins], ix[ins]]
+                tall |= occ & ins
             trust = trust | ins
+        tall0 = tall.copy()                                         # without people and other passing things
         for x, y, r, until in list(extra) + self.blocked:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
-        return dict(tall=tall, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt)
+        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt)
 
     @staticmethod
     def _go_on(edge, phi, close, far=40):
@@ -342,7 +426,9 @@ class GlobalPlanner:
         lo, hi = np.minimum(xy, g) - 2.0, np.maximum(xy, g) + 2.0
         if len(kn):
             lo, hi = np.minimum(lo, o + kn.min(0)[::-1] * 8 * CELL - 0.5), np.maximum(hi, o + kn.max(0)[::-1] * 8 * CELL + 0.9)
-        if self.prior is not None and pose2map is not None:
+        if self.atlas is not None:                                  # a window around the robot; what lies behind its rim is the atlas' business
+            lo, hi = xy - self.atlas.SPAN / 2, xy + self.atlas.SPAN / 2
+        elif self.prior is not None and pose2map is not None:
             c, s, tx, ty = pose2map
             P = self.prior
             hh, ww = P["occ"].shape
@@ -358,14 +444,11 @@ class GlobalPlanner:
         S, Z = self._edge_zone(S, L["edge"] > 0)
         self._follow()
         ok = (D > -0.05) & ~self.closed[a[1]:b[1], a[0]:b[0]]
-        idx = np.arange(ny * nx).reshape(ny, nx)
         rows, cols, wts = [], [], []
         cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
         E = L["edge"] > 0
-        for dy, dx in ((0, 1), (1, 0), (1, 1), (1, -1)):
-            sa = (slice(0, ny - dy), slice(max(0, -dx), nx - max(0, dx)))
-            sb = (slice(dy, ny), slice(max(0, dx), nx + min(0, dx)))
-            ln = PC * math.hypot(dx, dy)
+        for sa, sb, ia, ib, ln, dx, dy in edges_of((ny, nx)):
+            ln *= PC
             w = 0.5 * (S[sa] + S[sb]) * ln
             u = np.array([dx, dy]) / math.hypot(dx, dy)
             # slope along the step, both ways the same limit
@@ -375,19 +458,44 @@ class GlobalPlanner:
             al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
             keep &= flat | (al > math.cos(math.radians(24)))
             w = w + np.where(flat, 0.4 * np.abs(gr) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
-            rows.append(idx[sa][keep])
-            cols.append(idx[sb][keep])
+            rows.append(ia[keep])
+            cols.append(ib[keep])
             wts.append(w[keep])
-        A = csr_matrix((np.concatenate(wts), (np.concatenate(rows), np.concatenate(cols))), shape=(ny * nx, ny * nx))
-        jg = int(np.clip((g[0] - o[0]) / PC - a[0], 0, nx - 1))
-        ig = int(np.clip((g[1] - o[1]) / PC - a[1], 0, ny - 1))
+        fj, fi = (g - o) / PC - a
+        inside = 0 <= fj < nx and 0 <= fi < ny
+        src = 0 if self.atlas is None or pose2map is None else self._rim(L, ok, pose2map, t, g, (rows, cols, wts))        # one more node: beyond the rim
+        A = csr_matrix((np.concatenate(wts), (np.concatenate(rows), np.concatenate(cols))), shape=(ny * nx + (src > 0),) * 2)
+        jg, ig = int(np.clip(fj, 0, nx - 1)), int(np.clip(fi, 0, ny - 1))
         if not ok[ig, jg]:                                          # the goal is on something: nearest free cell
             yy, xx = np.nonzero(ok)
             k = np.argmin((yy - ig) ** 2 + (xx - jg) ** 2)
             ig, jg = int(yy[k]), int(xx[k])
-        self.goal_cell_gap = math.hypot(L["X"][jg] - g[0], L["Y"][ig] - g[1])
-        self.G = dijkstra(A, directed=False, indices=ig * nx + jg).reshape(ny, nx).astype(np.float32)
+        self.goal_cell_gap = math.hypot(L["X"][jg] - g[0], L["Y"][ig] - g[1]) if inside or not src else 0.0
+        if src:
+            G = dijkstra(A, directed=False, indices=src)[:-1]
+            if inside:
+                G = np.minimum(G, dijkstra(A[:-1, :-1], directed=False, indices=ig * nx + jg))
+        else:
+            G = dijkstra(A, directed=False, indices=ig * nx + jg)
+        self.G = G.reshape(ny, nx).astype(np.float32)
         self.Ga = a
+
+    def _rim(self, L, ok, pose2map, t, g, graph):
+        """Tell the atlas what has been seen, and join the window's rim to the goal by what the atlas says. Returns the index of that node."""
+        c, s, tx, ty = pose2map
+        to = lambda x, y: (c * x - s * y + tx, s * x + c * y + ty)  # noqa: E731
+        mx, my = to(L["X"][None, :], L["Y"][:, None])
+        self.atlas.max_step = self.max_step
+        self.atlas.learn(mx, my, L["known"], L["tall0"])
+        self.atlas.field(to(*g), t)
+        n, rim = ok.size, np.ones(ok.shape, bool)
+        rim[1:-1, 1:-1] = False
+        i, j = np.nonzero(rim & ok)
+        w = self.atlas.at(mx[i, j], my[i, j])
+        k = np.isfinite(w)
+        for q, v in zip(graph, (i[k] * ok.shape[1] + j[k], np.full(k.sum(), n), w[k] + 1e-3)):
+            q.append(v)
+        return n
 
     def far_at(self, xy):
         """Time to go at a point (nearest reachable cell within 0.3 m), inf if there is no way."""
