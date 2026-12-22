@@ -1,14 +1,15 @@
 # Film: how it is made and where it stands
 
 ## Now
-22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
-- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
-- **Contact check,** every 6th frame, but on an OLDER town: home, getup, kerb 0 violations; ramp 0 up to frame 132 of 168, running; push not checked yet with its new recording. It has to be repeated on J5 and the final robot.
-- **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
-- **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
-- **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.
-- **Blocked by:** town J5 (`world.md`), robot mesh of the final body (`body.md`, then `tools/robot.sh here`), "air.py is final" (`town.md`), the workshop (`town.md`), seven recordings of the mission (`autonomy.md`, after controller c6), stairs proof (`stairs.md`).
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh kerb` renders what is missing of a shot; `here.sh kerb 50:51 draft` is a quick trial (`CARD=CPU` without a card). It makes recording, robot, people and town if they are missing. NOT yet tried from an empty clone.
+22 December 2026, 21:00 UTC. No final frame exists yet. Nothing is released: every shot waits for controller c6 and the frozen robot, "inside" only for the frozen body.
+- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Five takes recorded with tyre law 2.4 and the mast up, but with a controller of before 19:57: only for drafts and checks.
+- **Contact check,** every 6th frame: home, getup, kerb, ramp, push 0 violations on an OLDER town. Now running on J5 (`out/verified.json` holds only the last run of each shot).
+- **Drafts:** kerb and ramp accepted (ramp with its new camera and the mast up); home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end).
+- **Rendered from a bare copy:** `here.sh kerb 50:51 draft` on 4 cores, no card, 9 min; it made the recording and the people itself. Blender, robot and town were given to it.
+- **Running:** drafts of ramp, push, getup, inside on J5 and the test whether the mist swims when the camera travels (`tools/film_move.json`).
+- **Next:** `here.sh` and `tools/bare_test.sh` from an empty folder on the T4; `tools/robot.sh` once. When c6 and the masses are out: `python3 takes.py`, `python3 leaves.py <fall.npz>`, `verify.py`, then kerb, home, inside, push, the rest.
+- **Blocked by:** c6 (`control.md`), frozen body and `mk3/out/mass_properties.json` (`body.md`, `freeze.md`), "air.py is final" and the workshop (`town.md`), seven recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. World J5: `campus.blend` with sha1 bffe251d493c8e4de714ef90568c9a88fe73c669 (pictures packed inside), built from commit e562170.
 
 ## How
 **Render a shot** `cd mk3/demo/film; GPU_SESSION=<machine> python3 render.py --shots kerb --scene <world on that machine>` (default machine: speed). Without `--shots` it takes one ready shot after the other that no other queue has: start it once per machine, `--wait` lets it wait for new recordings. Frames are numbered, arrive during the render, and count only when they are here; the same command goes on after any stop. Bare machine: `--pack <folder with the packed world *.tar*>` instead of `--scene`; it installs Blender and unpacks. `status`, `stop`, `redo a,b`.
@@ -19,6 +20,7 @@
 **Test for another card:** `FILM=$PWD/tools/film_kerb.json GPU_SESSION=<card> python3 render.py --shots t_kerb --frames 50:54 --renew --stats --pack <folder>`: prints for every frame scene, card, rays, file; then again with `--workers 2`.
 **After a CAD change** `tools/robot.sh` (10 min on the rented processors; replaces mk3/out/robot.glb only when every part has a look and a body), then verify.py on all shots.
 **After a new world** fetch its `fall.npz`, `python3 leaves.py fall.npz`; verify.py with `CAMPUS=<that world>`.
+**What a recording must carry** (`record.py` writes it, `filmspec.fit` compares, `render.py` refuses at quality final): tyre law of `sim/model.py`; masses, inertia and centre of mass of every body as in `out/mass_properties.json`; each controller file as in `autonomy/tools/c6/control` (`CONTROLLER=<folder>` for another place). A shot drawn apart needs no controller. The same take repeats to the byte with the same files; with another `climb.py` the kerb differed by up to 33 mm.
 **Takes** `python3 takes.py` (kerb, ramp, push, unfold, getup; 40 s for all): fixed speed command, the controller gets the simulator's true ground and position, so their captions claim no seeing. The mast comes from sim/model.py (`r.apply(tau, ll.mast)`, `r.mast`): up while it drives, stands and climbs, down as a ball, unfolding, getting up. Law 2.4 of the tyre; `record.law()` also covers cap and mast: every change there asks for new recordings.
 **From the autonomy** (`play.py --full --rec`, with path, points, grid, people, mast): one file per shot `rec/round_<shot>.json` (wide, zebra, people, sense, cafe, desk, lane, ramp, perhaps kerb), it goes before `rec/round.json` and before my take; start, condition and length are in film.json (`from`, `dur`). They come when control's c6 is released. From the stairs: `stairs`; `ramp` is shown only while there is no `stairs`, and says so.
 **Order of release** kerb, home, inside, push, then the rest. Before each: recording of the present law, leaves checked, verify.py `--every 6` without a violation on the final robot and world J5, draft looked at (`FPY tools/sheet.py <shot>` puts start, middle, end on one picture).

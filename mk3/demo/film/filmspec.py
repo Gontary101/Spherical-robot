@@ -16,10 +16,13 @@ A shot:
   title, text, telemetry: [{v, unit, label, digits}], say: true, tags: [{node, at: [x, y], text, sub}], card: {title, text, rows}
 Any number or vector can be keyed over the shot: {"k": [[0, a], [0.5, b], [1, c]]} with u = 0 ... 1, eased in between.
 """
+import functools
+import glob
 import hashlib
 import json
 import math
 import os
+import subprocess
 import sys
 
 import numpy as np
@@ -36,13 +39,35 @@ sys.path.append(os.path.join(HERE, "..", "world"))
 OLD_LAWS = {"1c2d14776680": "crown pads only: the side pads carry too, on flat ground and on edges (found 22 December 2026)"}      # tyre laws that were wrong: record.law()
 
 
+RELEASED = os.environ.get("CONTROLLER") or os.path.join(HERE, "..", "..", "autonomy", "tools", "c6", "control")      # the released controller: the film shows no other
+MASSES = os.path.join(HERE, "..", "..", "out", "mass_properties.json")      # of the frozen robot, from the CAD (cad/to_sim.py)
+
+
+@functools.lru_cache(None)
+def _now(stamp):
+    """Law, released controller and masses as they are on this machine; stamp: ages of their files, so that a long queue notices a change."""
+    r = subprocess.run([sys.executable, "-c", f"""
+import sys; sys.path[:0] = {[os.path.join(HERE, "..", "..", "sim"), os.path.join(HERE, "..", ".."), os.path.join(HERE, "..")]!r}
+import json, mujoco, model, record
+print(json.dumps(dict(law=record.law(), control=record.controller({RELEASED!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
+    if r.returncode: raise RuntimeError("cannot compare the recording with the model: " + r.stderr[-600:])
+    return json.loads(r.stdout.splitlines()[-1])
+
+
 def fit(s):
-    """Why the recording of a shot may not go into the final film, or None."""
-    sys.path[:0] = [os.path.join(HERE, "..", "..", "sim"), os.path.join(HERE, "..", "..")]
-    import importlib.util as iu
-    sp = iu.spec_from_file_location("record", os.path.join(HERE, "..", "record.py")); R = iu.module_from_spec(sp); sp.loader.exec_module(R); a, now = rec(s["rec"]).get("law"), R.law()
-    if a is None: return "made before recordings kept their tyre law"
-    return OLD_LAWS.get(a) or (None if a == now else f"made with tyre law {a}, now it is {now}")
+    """Why the recording of a shot may not go into the final film, or None: tyre law, controller and masses must be those of the finished robot."""
+    m = os.path.join(HERE, "..", "..", "sim", "model.py"); now = _now(tuple(os.path.getmtime(p) for p in [m, MASSES, *sorted(glob.glob(os.path.join(RELEASED, "*.py")))] if os.path.exists(p))); r = rec(s["rec"])
+    if r.get("law") is None: return "made before recordings kept their tyre law"
+    if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, now it is {now['law']}"
+    if not os.path.exists(MASSES): return "the masses of the frozen robot are not there yet (mk3/out/mass_properties.json)"
+    if not r.get("masses"): return "made before recordings kept the robot's masses"
+    bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
+    if bad: return "made with other masses: " + ", ".join(f"{b} {r['masses'].get(b, [0])[0]:.3f} kg, now {now['masses'][b][0]:.3f}, or its inertia or centre of mass" for b in bad)
+    if s.get("explode") is not None: return None                 # the robot stands still and is drawn apart: no controller to be seen
+    if not now["control"]: return "the controller is not released yet (" + os.path.relpath(RELEASED, os.path.join(HERE, "..", "..")) + ")"
+    if not r.get("control"): return "made before recordings kept their controller"
+    bad = [f for f, h in r["control"].items() if now["control"].get(f) != h]
+    return "made with another controller than the released one: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
 
 
 LEAVES = os.path.join(HERE, "leaves.json")

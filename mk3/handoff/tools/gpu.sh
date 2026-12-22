@@ -12,12 +12,13 @@ t=$(mktemp -d -p $D gpu.XXXX); trap 'rm -rf $t' EXIT
 case "$1" in
 sync)
   (cd $R && git ls-files -co --exclude-standard -- mk3/demo mk3/out render/fonts | grep -vE '\.(step|stl)$' > $t/list; ls mk3/out/robot.glb mk3/out/robot.json 2>/dev/null >> $t/list; sort -u $t/list | while read -r f; do [ -f "$f" ] && echo "$f"; done | tar czf $t/s.tgz -T -)
+  for k in 1 2 3; do
   $C upload -s $S $t/s.tgz /content/s_$name.tgz 2>&1 | tail -1
   cat > $t/a.py <<P
 import subprocess as s
 print(s.run("""set -e; mkdir -p $W/$name; cd $W/$name; tar xzf /content/s_$name.tgz; rm /content/s_$name.tgz; ln -sfn /content/robot/mk3/demo/world/assets mk3/demo/world/assets; mkdir -p mk3/demo/world/out; du -sh --exclude=assets . | cut -f1; echo SYNCED""",shell=True,capture_output=True,text=True).stdout)
 P
-  ex $t/a.py | tail -2;;
+  ex $t/a.py > $t/o; tail -2 $t/o; grep -q SYNCED $t/o && exit 0; echo "not synced, once more"; timeout 60 $C restart-kernel -s $S >/dev/null 2>&1; sleep 4; done; echo "NOT SYNCED: over there is the old state"; exit 4;;
 run)
   q="$D/env/gpu.queue"; [ "$S" = speed ] || q="$q.$S"; exec 9>"$q"; flock 9 || exit 3
   id=$name-$(date +%s); printf '%s\n' "$3" > $t/cmd

@@ -56,6 +56,8 @@ class Footing:
     XS = np.arange(-0.70, 1.55, 0.02)
     AXLE = int(np.abs(XS).argmin())
     YS = np.array([W.HO, 0.078, -0.078, -W.HO, P.S.TIP_Y[0] * 1e-3, P.S.TIP_Y[1] * 1e-3, -P.S.TIP_Y[0] * 1e-3, -P.S.TIP_Y[1] * 1e-3])
+    BESIDE = 0.007                         # m, higher ground beside a wheel of the tip ahead: it does not roll over that, it is pushed aside by it
+    YB = np.concatenate([YS[4:6] + 0.022, YS[4:6] - 0.022])          # (the wheel's flank and 1 cm)
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
     EARLY = 0.14                           # s before an edge the tip starts to rise
@@ -124,14 +126,23 @@ class Footing:
             step = np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))
             for one in rows:                                   # (an edge under one of its wheels only; a single row is noisier)
                 step = np.maximum(step, d * (_rise(one) - _slope(one)) / 1.3)
-            step = float(step[near].max())
+            step, high = float(step[near].max()), 0.0
+            if fr == (d > 0):                                  # an edge it meets at a slant or comes to sideways in a turn
+                Yb = self.YB[:, None] if fr else -self.YB[:, None]
+                Xb = self.XS[near][None, :]
+                hb = height(s["pos"][0] + c * Xb - sn * Yb, s["pos"][1] + sn * Xb + c * Yb)
+                a, b = hb[:2] - rows[:, near], hb[2:] - rows[:, near]
+                up = np.maximum(a, b) + np.minimum(np.minimum(a, b), 0.0)         # (a side slope is higher on one side and as much lower on the other)
+                up = (up[:, 2:] + up[:, 1:-1] + up[:, :-2]) / 3                   # (over 60 mm: the map is noisy)
+                if up.max() > self.BESIDE * (0.6 if self.up[k] else 1.0):
+                    step, high = 1.0, float(hb.max())
             # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
             tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
             here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
             self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
-            self.zt[k] = float(self.raw[k][near].max()) + W.TR + 0.03
+            self.zt[k] = max(float(self.raw[k][near].max()), high if step == 1.0 else -9.0) + W.TR + 0.03
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 

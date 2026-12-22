@@ -37,9 +37,9 @@ uv venv -p 3.13 .venv && uv pip install -p .venv/bin/python -r mk3/requirements.
 export PATH=$PWD/.venv/bin:$PATH
 ```
 - Finite elements (`cad/fea.py`) also need CalculiX (`ccx`); the packages are named in `mk3/requirements.txt`.
-- Pictures and film need Blender 5.0.1 as a Python module (Python 3.11) and an NVIDIA card: `bash mk3/demo/cloud/setup.sh`.
+- Pictures and film need Blender 5.0.1 as a Python module (Python 3.11) and an NVIDIA card: `bash mk3/demo/cloud/setup.sh` installs it, fetches the scans (CC0, not in git), makes the textures
+  and builds the town.
 - One shot of the film on your own card, no rented machine: `bash mk3/demo/film/here.sh <shot>` (makes whatever is missing). **New, not run yet as a whole.**
-- Scans for the town (CC0, not in git): `cd mk3/demo/world && python3 assets.py`, then the order at the head of that file.
 - Weights of the object detector (not in git): address and checksum in `mk3/recognition/README.md`.
 - Not in git either, all of it can be made again: recordings (`demo/rec`), pictures (`demo/*/out`), raw LiDAR scans (`bash mk3/slam/run.sh round 1`).
 
@@ -81,7 +81,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
 | localisation | own filter, two tuning drives only: 0.15 and 0.24 % drift over 100 m (0.40 and 0.41 % over 10 m), map tilt 0.31 and 0.10 deg after 20 s, 0.70 at most (the older 0.34 to 0.40 % came with a leaning map: withdrawn) | seven counted test drives; loop closure: 8 tuning runs with 14 to 26 loops each and no false one left in, way errors of 1.6 and 4.7 m down to 0.03 and 0.05 m, still to be counted and tried in streets that look alike; finding itself again; the map for autonomy |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
-| town | J5: 647 objects, commit e562170, all physical checks written (`demo/world/check_*.py`) | the build of J5 with every check passed, then nobody changes it |
+| town | **J5, pinned: commit e562170** (packed scene sha1 bffe251d…). Passed: overlap of picture and physics (647 objects, 0 overlaps), holes (231 places, 1.7 million rays), cuts in meshes, football; loose things on the step before (119 runs) | the loose things once more with the new ball contact (running). Nobody changes the scene any more; the workshop (`studio.py`, `workshop.py`) is a stage of its own and still in work |
 | film | 15 shots, 73.5 s, 1,764 frames, about 70 s a frame on a T4. Drafts of kerb, ramp, home exist | everything final, see section 6 step 6 |
 
 ## 6. What to do, in this order
@@ -196,17 +196,18 @@ Changed 22 December, 20:35 UTC. Not frozen.
 - Blocked by: controller c6 (mk3/control, not released yet) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py time_trial` (kinematic, prints every decision; 5 to 15 min)
 
-### slam (`mk3/handoff/slam.md`, changed 22 Dec, 20:41 UTC)
-(22 Dec, 20:40 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
+### slam (`mk3/handoff/slam.md`, changed 22 Dec, 20:55 UTC)
+(22 Dec, 21:00 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
 - Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
 - Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
   12 to 25 loops a run, none of them false at any moment (after a rule was changed: before that one false one was in for 5 m of way and was thrown out again).
-- Does NOT meet the limit (0.5 deg after 20 s): first switch-on while standing still: 0.2 and 1.1 deg, later up to 1.9; with the calibration file of an earlier drive 0.23, later up to 0.9 (one drive).
+- Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
-- Running: scans of test drives 112, 113, 115, 116, 117; look-alike streets (false loops); 20 s blind with version 5 of the filter.
-- Next: test drives 111 to 117, once, frozen; look-alike streets, decoys; finding itself in a known map (`reloc.py`, never scored yet); run time on a quiet machine; the map for autonomy (`mapper.py`) together with autonomy.
+- Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
+  wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (113, 115 and 117 were recorded but never scanned or looked at; dropped. The odometry of 111 had been run before, with version 2 of the filter.)
+- Next: look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
 - Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
-- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121 are tuning, 101 to 103 used up, 111 to 117 and 122 test).
+- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217 test).
 
 ### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:51 UTC)
 - 22 December, 20:51 UTC.
@@ -243,15 +244,16 @@ State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** only the queue for the graphics card.
 - **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 20:31 UTC)
-22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
-- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
-- **Contact check,** every 6th frame, but on an OLDER town: home, getup, kerb 0 violations; ramp 0 up to frame 132 of 168, running; push not checked yet with its new recording. It has to be repeated on J5 and the final robot.
-- **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
-- **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
-- **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.
-- **Blocked by:** town J5 (`world.md`), robot mesh of the final body (`body.md`, then `tools/robot.sh here`), "air.py is final" (`town.md`), the workshop (`town.md`), seven recordings of the mission (`autonomy.md`, after controller c6), stairs proof (`stairs.md`).
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh kerb` renders what is missing of a shot; `here.sh kerb 50:51 draft` is a quick trial (`CARD=CPU` without a card). It makes recording, robot, people and town if they are missing. NOT yet tried from an empty clone.
+### film (`mk3/handoff/film.md`, changed 22 Dec, 20:58 UTC)
+22 December 2026, 21:00 UTC. No final frame exists yet. Nothing is released: every shot waits for controller c6 and the frozen robot, "inside" only for the frozen body.
+- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Five takes recorded with tyre law 2.4 and the mast up, but with a controller of before 19:57: only for drafts and checks.
+- **Contact check,** every 6th frame: home, getup, kerb, ramp, push 0 violations on an OLDER town. Now running on J5 (`out/verified.json` holds only the last run of each shot).
+- **Drafts:** kerb and ramp accepted (ramp with its new camera and the mast up); home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end).
+- **Rendered from a bare copy:** `here.sh kerb 50:51 draft` on 4 cores, no card, 9 min; it made the recording and the people itself. Blender, robot and town were given to it.
+- **Running:** drafts of ramp, push, getup, inside on J5 and the test whether the mist swims when the camera travels (`tools/film_move.json`).
+- **Next:** `here.sh` and `tools/bare_test.sh` from an empty folder on the T4; `tools/robot.sh` once. When c6 and the masses are out: `python3 takes.py`, `python3 leaves.py <fall.npz>`, `verify.py`, then kerb, home, inside, push, the rest.
+- **Blocked by:** c6 (`control.md`), frozen body and `mk3/out/mass_properties.json` (`body.md`, `freeze.md`), "air.py is final" and the workshop (`town.md`), seven recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. World J5: `campus.blend` with sha1 bffe251d493c8e4de714ef90568c9a88fe73c669 (pictures packed inside), built from commit e562170.
 
 ### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.

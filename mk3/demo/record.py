@@ -31,12 +31,23 @@ def law():
     return hashlib.sha1(js.dumps(c, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def controller():
-    """Fingerprint of the controller that drives: the files of every module that was loaded from a folder named control (mk3/control or a released copy in autonomy/tools)."""
+def controller(folder=None):
+    """{file: checksum} of the controller that drives: every module loaded from a folder named control (mk3/control or a released copy); folder: all files of that one."""
+    import glob
     import hashlib
     import sys
-    f = {os.path.basename(m.__file__): m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None) and os.path.basename(os.path.dirname(os.path.abspath(m.__file__))) == "control"}
-    return hashlib.sha1(b"".join(k.encode() + open(f[k], "rb").read() for k in sorted(f))).hexdigest()[:12] if f else None
+    f = glob.glob(os.path.join(folder, "*.py")) if folder else [m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None) and os.path.basename(os.path.dirname(os.path.abspath(m.__file__))) == "control"]
+    return {os.path.basename(p): hashlib.sha1(open(p, "rb").read()).hexdigest()[:12] for p in sorted(f)}
+
+
+def masses(m, z=None):
+    """{body: mass (kg), three moments of inertia, place of the centre of mass (m)} of the robot in a MuJoCo model. z: height of the base's with the mast down (the mast moves it)."""
+    import mujoco
+    o = {}
+    for b in BODIES:
+        i = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, b)
+        if i >= 0: c = m.body_ipos[i].copy(); c[2] = z if b == "base" and z is not None else c[2]; o[b] = [round(float(x), 4) + 0.0 for x in (m.body_mass[i], *m.body_inertia[i], *c)]
+    return o
 
 
 class Recorder:
@@ -49,7 +60,7 @@ class Recorder:
         self.t0 = robot.d.time
         m = robot.m
         home = robot.home if hasattr(robot, "home") else self._home()
-        self.out = dict(hz=hz, home=home, info=info if info is not None else {}, law=law(), bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
+        self.out = dict(hz=hz, home=home, info=info if info is not None else {}, law=law(), masses=masses(m, robot.mast0[0] if hasattr(robot, "mast0") else None), bodies={b: [] for b in BODIES if b in home}, t=[], mast=[], tau=[], v=[], w=[], pitch=[],
                         say=[], people=[], path=[], points=[], grid=[], goal=[])
         self.last = dict(say=None, path=None, points=None, grid=None, goal=None)
         import mujoco

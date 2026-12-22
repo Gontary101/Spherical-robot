@@ -38,7 +38,7 @@ class Autonomy:
     def __init__(self, prior=None, odometry=None, seed=0):
         self.prior, self.odo = prior, odometry
         self.local = LocalPlanner(seed)
-        self.map = None
+        self.map = self.tracker = None
         self.goal = None
         self.p2m = None
         self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
@@ -53,7 +53,7 @@ class Autonomy:
         self.no_edge_until = self.t_escape = -1e9
         self.trail, self.n_stuck, self.falls = [], 0, 0
         self.touch = None
-        self.start, self.careful = dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
+        self.askew, self.start, self.careful = False, dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
         self.loose = 2                                              # how badly the position is held here (perception.holding)
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
@@ -163,9 +163,10 @@ class Autonomy:
         self.t = t = p["t"]
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
-        if self.map is None:
-            self.map, self.tracker, self.match = ElevationMap(pos[:2]), Tracker(), Matcher()
-            self.terrain = Terrain(self.map)
+        if self.map is None or self.askew:
+            self.map, self.match = ElevationMap(pos[:2]), Matcher()
+            self.tracker = Tracker() if self.tracker is None else self.tracker
+            self.terrain, self.askew = Terrain(self.map), False
             self.field = GlobalPlanner(self.terrain, self.prior)
         # LiDAR odometry lost: lay the scan on the map, to take out what the wheels have drifted since that part was drawn. Not otherwise: LiDAR
         # odometry matches against its own map already, and this one made it worse where little is in sight (a ledge, an open slope)
@@ -232,8 +233,6 @@ class Autonomy:
         t3 = time.process_time()
         if not turning:
             self._behave(p)
-        if self.map is None:
-            return self.cmd
         # the edge being crossed, or, until the robot is off it again, the one it has given up
         if self.edge is not None and self.edge_phase == "climb":
             self.line = (*self.edge["p"], *self.edge["n"])
@@ -261,9 +260,9 @@ class Autonomy:
             self._say("start", "half a turn before the map begins", left=round(math.degrees(s["left"])))
             self._out(0.0, min(self.SPIN, math.sqrt(2 * 3.0 * s["left"])), hold=False)
             return True
-        self.start = None
+        self.start, self.trail = None, []
         if room:
-            self.map, self.k = None, self.STAND - 10                # a new map: the old one is as askew as the position was
+            self.k, self.askew = self.STAND - 10, True               # the old map is as askew as the position was: a new one with the next scan
         else:
             self.careful = self.t + 20.0
         self._say("start", "turned: the map begins" if room else "no room for the half turn: off without it, slower for 20 s")

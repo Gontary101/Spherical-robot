@@ -398,8 +398,14 @@ def room(cases, sol, pitch=180.0, steps=(1.0,), skip=(), above=0.0):
     return spread(one, cases)
 
 
+ROWS = []                                                             # the smallest of each kind, for freeze.py: case, part, what, found, asked, unit, factor, factor asked
+
+
 def report(what, best, need=FREE, count=True, where="deg from the contact"):
     s = sorted(best.items(), key=lambda b: b[1][0])
+    if s and count:
+        n, b = s[0]
+        ROWS.append((what, n, f"mm free, {need} asked", b[0], need, "mm", b[0] / need, 1.0))
     print(f"\n{what}: at least {need} mm" + ("" if s else f"; everything further than {REACH} mm"))
     for n, b in s[:12]:
         print(f"  {n:28s}{b[0]:6.2f} mm at r {b[3]:.1f}, |y| {b[4]:.1f}, {b[2]} {where}; {b[1]}{'' if b[0] >= need else '   < ' + str(need)}", flush=True)
@@ -558,7 +564,7 @@ def landings(pl, HH):
         for y in (107.5, 130.0, 142.0, 155.0, 190.0):
             o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.0)
             L.append((H, y, dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())))
-    bad, keep, big = 0, [], np.zeros(5)
+    bad, keep, big, low = 0, [], np.zeros(5), (9.0, 9.0)
     for turn in range(0, 360, 15):
         R = [stop(H, pl, y, M, h, math.radians(turn), o) for H, y, o in L for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL))]
         r = max(R, key=lambda q: q["N"].sum())
@@ -575,6 +581,7 @@ def landings(pl, HH):
         pair, br = min(q["pair"] for q in R), [max(math.hypot(*q[k]) for q in R) / 1e3 for k in ("r1", "r2")]
         ok = left >= .5 and s <= C.SY["al7075"] and pair >= 1 and C.SHARE[0] * br[0] * 1e3 <= W.BRG["C0"] and C.SHARE[1] * br[1] * 1e3 <= W.BRG["C0"]
         bad += not ok
+        low = min(low[0], left), min(low[1], pair)
         keep += [r] if t is r else [r, t]
         tr = max((q["N"][pl.tread].sum(), q["y"]) for q in R)
         i = [i for i in np.argsort(-r["N"])[:4] if r["N"][i] > 1]
@@ -582,6 +589,10 @@ def landings(pl, HH):
         print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and frame {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
               + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; load of the frame at O (N, N m) {(r['q'][:3]).round(0).tolist()} {(r['q'][3:5] / 1e3).round(0).tolist()}{'' if ok else '   < BROKEN'}", flush=True)
     print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big) + f"; allowed for the bearings {W.BRG['C0'] / C.SHARE[0] / 1e3:.1f} / {W.BRG['C0'] / C.SHARE[1] / 1e3:.1f}")
+    for part, what, val, allow, unit, sf in (("rubber strip", "mm left of its millimetre, 0.5 asked", low[0], .5, "mm", low[0] / .5), ("straps of the wheel", "stress against yield", big[2], C.SY["al7075"], "MPa", C.SY["al7075"] / big[2]),
+                                             ("straps of the wheel", "pairs buckle", low[1], 1.0, "x", low[1]), ("inner bearings", "static load, kN", big[3], W.BRG["C0"] / C.SHARE[0] / 1e3, "kN", W.BRG["C0"] / C.SHARE[0] / 1e3 / big[3]),
+                                             ("outer bearing", "static load, kN", big[4], W.BRG["C0"] / C.SHARE[1] / 1e3, "kN", W.BRG["C0"] / C.SHARE[1] / 1e3 / big[4])):
+        ROWS.append(("landing on the rim, every pitch", part, what, float(val), float(allow), unit, float(sf), 1.0))
     return bad, keep
 
 

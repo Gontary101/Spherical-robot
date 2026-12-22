@@ -1,5 +1,5 @@
 """
-Everything about one commit, in one go:   python3 mk3/cad/freeze.py [--jobs 2] [--copy]
+Everything about one commit, in one go:   python3 mk3/cad/freeze.py [--jobs 2] [--copy]      (order of the day: mk3/handoff/freeze.md)
 
 Takes the commit out of git into a directory of its own, builds the robot once, runs every check, calculation and output on that build and writes one table
 (passed, failed, not run) to freeze.md and freeze.json, with the commit in it, and the ten smallest margins of all calculations. Changes in the working tree are not part of it and cannot disturb it.
@@ -10,7 +10,9 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
                      moved to a faster machine and back:  DIR/tree/mk3/cad/freeze.py --work DIR  needs no git there
     --prepare        only makes that directory
     --only a b ...   these steps only, the others count as not run
-    --copy           at the end copies the new results to mk3/out and mk3/release of the working tree
+    --jobs n         cores to use (1); --mem n: GB to use (what is free at the start). A step waits until its cores and its memory (HEAVY) are there
+    --table          runs nothing, only writes the table again from what is in the directory
+    --copy           at the end copies the new results to mk3/out and mk3/release of the working tree. It repeats failed steps first, unless --table is given
 """
 import atexit
 import hashlib
@@ -39,6 +41,8 @@ PROVES = {
     "calc arm": "stresses and life in the load cases of iface.py by formulas | falls on stairs; that the load cases are the real ones",
     "calc body": "loads on frame, battery packs and trays; heat and energy, by formulas | falls on stairs; cooling by air is estimated, not measured",
     "calc wheel": "loads on wheel, hub and shaft, and the drop, by formulas and a shell model | strength of bonds and prints: from data sheets, not tested",
+    "room in the wheels": "how much room is left between the wheel and everything beside it, both bent, in use and in the drop at every pitch of the body; the strip keeps metal off metal | speed effects, wear, tolerances of the prints",
+    "tilted drop": "the frame bears the drop on one wheel, the wheel's edge on its rim, a hand on it, and the robot lying on its side | speed effects, contact inside the joints, falls on the arms or from higher up",
     "shell model": "the shell program meets a published result (pinched cylinder) | the wheel itself",
     "fea arm": "peak stresses of single parts, linear; the solver meets beam theory first | contact, bonds, fatigue, buckling",
     "fea body": "as fea arm, for side plates, mast box and battery pack | as fea arm",
@@ -63,11 +67,11 @@ STEPS = [
     ("calc arm", ["calc_arm.py"], (), 20, r"lowest"),
     ("calc body", ["calc_body.py"], (), 60, r"lowest"),
     ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
-    ("room in the wheels", ["calc_room.py"], (), 60, None),
-    ("tilted drop", ["calc_drop.py"], (), 60, r"FRAME HOLDS|BELOW"),
+    ("room in the wheels", ["calc_room.py"], ("build",), 180, None),
+    ("tilted drop", ["calc_drop.py"], (), 180, r"FRAME HOLDS|BELOW"),
     ("shell model", ["wheel_fe.py"], (), 10, None),
     ("fea arm", ["fea.py", "arm"], (), 60, None),
-    ("fea body", ["fea.py", "body"], (), 120, None),                # needs 5 GB
+    ("fea body", ["fea.py", "body"], (), 120, None),
     ("plate under load", ["calc_plate.py"], (), 120, r"PLATE HOLDS|BELOW"),
     ("fea wheel", ["fea.py", "wheel"], (), 60, None),
     ("wiring", ["wiring.py", "--csv"], (), 5, r"too small"),
@@ -78,6 +82,7 @@ STEPS = [
     ("to_sim", ["to_sim.py"], ("build",), 20, None),
     ("mesh", ["mesh.py"], ("build",), 30, r"triangles"),
 ]
+HEAVY = {"tilted drop": (4, 22), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
 
 
 def run(tool, work):
@@ -164,10 +169,18 @@ def margins(work, n=10):
     rows, miss = [], []
     for k, tool, *_ in STEPS:
         f, g = os.path.join(work, "margins", "_".join(tool) + ".json"), os.path.join(work, "log", k.replace(" ", "_") + ".log")
-        if k.split()[0] not in ("calc", "fea", "wiring", "plate"):
+        if k.split()[0] not in ("calc", "fea", "wiring", "plate", "room", "tilted"):
             continue
         if k == "plate under load":
             got = [(m[1], "side plate", m[2].strip(), float(m[3]), float(m[4])) for m in re.finditer(r"^(LC\w+) (.+?) +[\d.]+ MPa at .*? SF +([\d.]+) \(needs ([\d.]+)\)", open(g).read(), re.M)] if os.path.exists(g) else []
+        elif k == "tilted drop":
+            got, case = [], ""
+            for q in open(g).read().splitlines() if os.path.exists(g) else []:
+                case = q.strip() if q[:1].strip() else case
+                m = re.match(r" +(.+?) +SF +([\d.]+) \(needs ([\d.]+)\)(?:.*?; ([\d,]+ such landings) ([\d.]+))?", q)
+                if m:
+                    part, what = (re.split(r"  +|: ", m[1], maxsplit=1) + [""])[:2]
+                    got += [(case.split(": ")[0], part, what, float(m[2]), float(m[3]))] + ([(case.split(": ")[0], part, m[4], float(m[5]), 1.0)] if m[4] else [])
         else:
             got = json.load(open(f)) if os.path.exists(f) else []
         if k[:3] == "fea" and got:
@@ -206,7 +219,7 @@ def main():
         print(f"goes on with {work}: commit {com}")
     else:
         com = git("rev-parse", "--short", opt("--rev", "HEAD"), text=True).strip()
-        dirty = git("status", "--porcelain", "--", "mk3/cad/*.py", "mk3/spec.py", text=True).splitlines()
+        dirty = git("status", "--porcelain", "--", "mk3/cad/*.py", "mk3/spec.py", "mk3/sim/model.py", "cad/build/*.py", text=True).splitlines()
         if "--tree" in a:
             com += " + changes" if dirty else ""
         elif dirty:
@@ -235,23 +248,32 @@ def main():
         assert set(only) <= {q[0] for q in todo}, f"steps: {[q[0] for q in todo]}"
     done = {k: s for k, s in S["steps"].items() if s["result"] == "passed" and not (only and k in only)}
     left, live, jobs = [q for q in todo if q[0] not in done and (not only or q[0] in only or q[0] == "build")], {}, int(opt("--jobs", 1))
+    if "--table" in a:
+        left = []
+    free = int(re.search(r"MemAvailable: +(\d+)", open("/proc/meminfo").read())[1]) / 1e6 if os.path.exists("/proc/meminfo") else 16.0
+    ram = float(opt("--mem", free))
+    takes = lambda k: (min(jobs, HEAVY.get(k, (1, 3))[0]), HEAVY.get(k, (1, 3))[1])
+    for k in (q[0] for q in left if takes(q[0])[1] > ram):
+        print(f"{k} needs {takes(k)[1]} GB, {ram:.0f} are there: it runs alone, and may be stopped by the system")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
     atexit.register(lambda: [p.kill() for p, *_ in live.values()])                  # stopped half-way: nothing keeps running
     env = {**os.environ, "GYRA_COMMIT": com, "PYTHONHASHSEED": "0", **{k: "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}}
     while left or live:
-        for q in list(left):
+        for q in sorted(left, key=lambda q: (q[0] != "build", -takes(q[0])[0])):       # after the build those that need several cores
             k, tool, need, lim, _ = q
             lost = [n for n in need if n not in done and n not in live and n not in [r[0] for r in left]]
             if "build" in lost or "sequence" in lost:
                 done[k] = dict(result="not run", s=0, say=f"needs {', '.join(lost)}")
                 left.remove(q)
-            elif len(live) < jobs and all(n in done for n in need):
+            elif all(n in done for n in need):
+                if live and any(sum(takes(n)[i] for n in [*live, k]) > most for i, most in enumerate((jobs, ram))):
+                    break                                          # nothing smaller goes first, or it would wait for ever
                 if any(done[n]["result"] != "passed" for n in need if n == "build") or ("sequence" in need and not os.path.exists(os.path.join(work, "proof.pkl"))):
                     done[k] = dict(result="not run", s=0, say="what it needs did not come out")
                 else:
                     f = open(os.path.join(log, k.replace(" ", "_").replace(":", "") + ".log"), "w")
                     live[k] = subprocess.Popen([sys.executable, os.path.join(tree, "mk3/cad/freeze.py") if os.path.exists(os.path.join(tree, "mk3/cad/freeze.py")) else __file__, "--run", work, *tool],
-                                               stdout=f, stderr=subprocess.STDOUT, cwd=tree, env=env), time.time(), q, f.name
+                                               stdout=f, stderr=subprocess.STDOUT, cwd=tree, env={**env, "MKL_NUM_THREADS": str(takes(k)[0]), "JOBS": str(takes(k)[0])}), time.time(), q, f.name
                 left.remove(q)
         time.sleep(1)
         for k, (p, t, q, f) in list(live.items()):
