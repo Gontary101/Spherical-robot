@@ -39,6 +39,7 @@ class Ride:
     ERR = 0.005                            # m an edge may be higher than the map shows it (from 1 m away a 30 mm step reads as 10 to 35 mm)
     NO_BRAKE = 0.9                         # share of the braking it loses with the front tip up
     V_LEAN = 0.08                          # m/s while it leans or rocks hard
+    P_MAX = 105.0                          # N of a tip's push: the ground gives 0.7 of it sideways, and the tip stands 80 N
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
 
     def __init__(self, body):
@@ -110,7 +111,7 @@ class Ride:
             self.v_near, self.side_slope = v, float(phi[2] + (phi[3] - phi[2]) * 0.5)
             self.v_far = self.v_far if abs(s["v"]) > 1.4 else 9.0
 
-    def feel(self, s, dt):
+    def feel(self, s, dt, most=None):
         """Rocking from the gyro; returns the push of each tip (N). On one crown gravity turns the robot back at about 10 rad/s^2: first
         it brakes the way up, then it speeds up the way down. Only an acceleration that has been seen braking counts (a bump
         accelerates too, and pushing then would throw the robot over)."""
@@ -141,7 +142,7 @@ class Ride:
         self.out = self.E > 0.12 and abs(x) > self.SOFT and x * self.rate > 0                      # leaning onto one crown and still going
         lim = min(self.v_near, self.v_far, self.v_feel)
         self.lim = min(lim, self.lim + 1.0 * dt) if lim < 3.0 else lim
-        return clamp(self.PUSH * abs(self.rate), 0.0, 120.0) if self.down else 0.0
+        return clamp(self.PUSH * abs(self.rate), 0.0, most or self.P_MAX) if self.down else 0.0
 
     def limit(self):
         return self.lim

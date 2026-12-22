@@ -1,22 +1,29 @@
-"""Air of the finished scene: thin mist in which the low sun draws rays, and motes that drift in it.
+"""Air of the finished scene: thin mist in which the low sun draws rays, and motes that drift in it. Nothing that is in the scene is changed.
 
-    import air
-    air.add(scene, camera, off=objects)   after the .blend is loaded, once per shot; changes nothing that is there, makes the collection "air"
-    air.pose(scene, t)            before every frame, t = film time in seconds; where a mote is depends on t and the camera only
-    air.remove(scene)             everything away again
-
-add(..., mist=("square", "lobby", ...)) names the rooms by hand; otherwise the camera decides: the room it stands in, and the open square only when it
-looks towards the sun, for with the sun behind it nobody sees the mist and it only costs time. mist=() leaves the motes alone, motes=False the mist.
+On the card (Blender), after the .blend is loaded:
+    air.add(scene, camera, off=objects)   once per shot: motes; they keep away from the objects (robot, people)
+    air.pose(scene, t)                    before every frame, t = film time in seconds: where a mote is depends on t and the camera only
+    air.mist(scene, camera, path, seed=k) after the picture of the frame: only the light in the mist, as a picture of its own (OpenEXR, some seconds).
+                                          Gives back the rooms with mist, () when this view needs none: then there is no file
+    air.remove(scene)                     everything away again
+When the film is graded (no Blender needed):
+    rgb = air.apply(rgb, path, gain)      scene-linear picture + mist; gain 1 = as built, 0.5 softer, 2 stronger: a matter of taste that costs no render
+Mist inside the picture itself, add(..., mist=True), looks the same and costs 40 s more per frame at 1920x1080 / 192 on a T4.
 """
 import math
+import os
 
-import bpy
-import mathutils
 import numpy as np
 
 import layout as L
 import quarter as Q
 import wind
+
+try:
+    import bpy
+    import mathutils
+except ImportError:                                           # grading: apply() works without
+    bpy = None
 
 G = 0.04                                                      # clear of walls and floors
 # room: x0, x1, y0, y1, z0, z1, scattering per metre, how much of it goes forward, motes per cubic metre
@@ -151,14 +158,14 @@ def remove(scene):
     bpy.data.collections.remove(c)
 
 
-def add(scene, camera, mist=None, motes=True, gain=1.0, t=0.0, off=()):
-    """Make the air for this camera; gain: more or less mist than usual; off: objects (robot, people) that motes keep away from. Gives back the
-    rooms that got mist."""
+def add(scene, camera, mist=False, motes=True, gain=1.0, t=0.0, off=()):
+    """Make the air for this camera. off: objects (robot, people) that motes keep away from. mist: True or names of rooms: mist in the picture itself
+    (gain: more or less of it) instead of in one of its own. Gives back the rooms that got mist."""
     remove(scene)
     bpy.context.view_layer.update()
     coll = bpy.data.collections.new("air")
     scene.collection.children.link(coll)
-    mist = rooms(camera) if mist is None else tuple(mist)
+    mist = rooms(camera) if mist is True else tuple(mist or ())
     for k in mist:
         _mist(k, coll, gain)
     if motes:
@@ -172,3 +179,85 @@ def add(scene, camera, mist=None, motes=True, gain=1.0, t=0.0, off=()):
         coll.objects.link(o)
         pose(scene, t)
     return mist
+
+
+DEPTH = 100.0                                                 # m, white in the distance pass
+
+
+def mist(scene, camera, path, samples=16, seed=0, percent=100):
+    """Picture of the light that the mist alone sends to the camera (no bounces, no denoiser), and of the distance. All settings come back afterwards."""
+    R = rooms(camera)
+    if not R:
+        return ()
+    c, r, v, w = scene.cycles, scene.render, bpy.context.view_layer, scene.world.mist_settings
+    im = r.image_settings
+    keep = [(c, k, getattr(c, k)) for k in ("samples", "use_adaptive_sampling", "use_denoising", "max_bounces", "seed", "use_animated_seed")]
+    keep += [(r, k, getattr(r, k)) for k in ("filepath", "resolution_percentage")] + [(w, k, getattr(w, k)) for k in ("start", "depth", "falloff")]
+    keep += [(im, k, getattr(im, k)) for k in ("media_type", "file_format", "color_mode", "color_depth", "exr_codec")]
+    keep += [(v, k, getattr(v, k)) for k in ("use_pass_mist", "use_pass_combined")] + [(v.cycles, "use_pass_volume_direct", v.cycles.use_pass_volume_direct)]
+    coll = bpy.data.collections.new("air_mist")
+    scene.collection.children.link(coll)
+    old = scene.camera
+    try:
+        for k in R:
+            _mist(k, coll, 1.0)
+        scene.camera = camera
+        c.samples, c.use_adaptive_sampling, c.use_denoising, c.max_bounces, c.seed, c.use_animated_seed = samples, False, False, 0, seed, False
+        w.start, w.depth, w.falloff = 0.0, DEPTH, "LINEAR"
+        v.use_pass_mist, v.cycles.use_pass_volume_direct = True, True
+        im.media_type = "MULTI_LAYER_IMAGE"
+        im.file_format, im.color_depth, im.exr_codec = "OPEN_EXR_MULTILAYER", "16", "DWAA"
+        r.filepath, r.resolution_percentage = path, percent
+        v.use_pass_combined = False
+        bpy.ops.render.render(write_still=True)
+    finally:
+        for o in list(coll.objects):
+            me, m = o.data, o.data.materials[0]
+            bpy.data.objects.remove(o)
+            bpy.data.meshes.remove(me)
+            bpy.data.materials.remove(m)
+        bpy.data.collections.remove(coll)
+        scene.camera = old
+        for q, k, x in keep:
+            setattr(q, k, x)
+    return R
+
+
+def read(path):
+    """-> light of the mist (h, w, 3), distance in metres (h, w)."""
+    import OpenEXR
+    with OpenEXR.File(path, separate_channels=True) as f:
+        c = {n: q.pixels for p in f.parts for n, q in p.channels.items()}
+    pick = lambda a, b: np.asarray(c[next(n for n in c if a in n and n.rsplit(".", 1)[-1] in b)], np.float32)      # noqa: E731
+    return np.stack([pick("Volume Direct", x) for x in "RGB"], -1), pick("Mist", "ZVXY") * DEPTH
+
+
+def smooth(v, d, r=3, s=0.16):
+    """Sampling noise out of the mist: mean of the neighbours that lie at the same distance and are about as bright."""
+    import cv2
+    lum = np.log(cv2.GaussianBlur(v.mean(-1), (0, 0), 1.5) + 0.004)
+    far = np.log(d + 1.0)
+    a, n = np.zeros_like(v), np.zeros(d.shape, np.float32)
+    M = np.float32([[1, 0, 0], [0, 1, 0]])
+    h, w = d.shape
+    for i in range(-r, r + 1):
+        for j in range(-r, r + 1):
+            M[0, 2], M[1, 2] = j, i
+            q = lambda x: cv2.warpAffine(x, M, (w, h), flags=cv2.INTER_NEAREST, borderMode=cv2.BORDER_REPLICATE)     # noqa: E731
+            k = np.exp(-(i * i + j * j) / (2 * (r / 1.7) ** 2) - ((q(far) - far) / 0.12) ** 2 - ((q(lum) - lum) / s) ** 2).astype(np.float32)
+            a += q(v) * k[..., None]
+            n += k
+    return a / n[..., None]
+
+
+def apply(rgb, path, gain=1.0):
+    """Scene-linear picture with its mist; as it is when there is no file."""
+    if gain <= 0 or not os.path.exists(path):
+        return rgb
+    import cv2
+    v, d = read(path)
+    v = smooth(v, d)
+    if v.shape != rgb.shape:
+        v, d = (cv2.resize(x, (rgb.shape[1], rgb.shape[0]), interpolation=cv2.INTER_LINEAR) for x in (v, d))
+    t = np.exp(-gain * ROOMS["square"][6] * np.minimum(d, 60.0))
+    return rgb * t[..., None] + gain * v

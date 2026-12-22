@@ -531,11 +531,11 @@ class GlobalPlanner:
 
     @staticmethod
     def _askew(L, u, at=slice(None), along=fast.ALONG):
-        """Extra slowness (s/m) of heading u on a slope: none along the fall line, a detour of 6 to 20 m/m rather than across it (fast.ACROSS)."""
+        """Extra slowness (s/m) of heading u on a slope: none along the fall line, 2 to 5 s/m across it (fast.ACROSS, ASKEW)."""
         sx, sy = (L[k][at] for k in ("sx", "sy"))
         g = np.hypot(sx, sy)
         off = np.abs(sy * u[0] - sx * u[1]) / np.maximum(g, 1e-6) - along
-        return np.clip((g - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1) * np.where(off > 0, 6.0 + 21.0 * off, 0.0)
+        return np.clip((g - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1) * np.where(off > 0, fast.ASKEW[0] + fast.ASKEW[1] * off, 0.0)
 
     def _follow(self):
         d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
@@ -717,7 +717,7 @@ class GlobalPlanner:
         C1 = np.minimum(C, np.roll(C, -1, 0))
         # not on a slope: before it or behind it. Whoever stands there askew all the same may turn, but from 8 deg on only with the front uphill
         stuck = (down | np.roll(down, -1, 0)) & (mean > math.tan(math.radians(8.5))) | (away | np.roll(away, -1, 0)) & (deg > 11.0)
-        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.8 + 0.12 + 6.0 * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
+        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.8 + 0.12 + fast.SPIN * dth * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         arc = 0.35 * dth
         if HAVE:

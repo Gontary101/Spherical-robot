@@ -98,6 +98,9 @@ class Autonomy:
         c, s, tx, ty = self.p2m
         return np.array([c * self.pos[0] - s * self.pos[1] + tx, s * self.pos[0] + c * self.pos[1] + ty])
 
+    JAM, AGAIN = 600.0, 30.0                 # s for which a place where it did not get through counts as closed while there is another way (longer than
+                                            # any way round, or it turns back half way); s after which it is tried again when there is none
+
     def no_way(self):
         """Why the goal looks out of reach, or None."""
         if self.goal is None or self.field.G is None:
@@ -293,6 +296,10 @@ class Autonomy:
         if t - self.t_far >= 0.99 or f.G is None:
             f.far(self.pos[:2], self.p2m, t, still)
             self.t_far = t
+            if not math.isfinite(f.far_at(self.pos[:2])):                 # shut in: the jams that are older may have cleared
+                old = lambda q: q[2] == 0.3 and t < q[3] < t + self.JAM - self.AGAIN  # noqa: E731
+                for J in [f.blocked] + ([f.atlas.jams] if f.atlas is not None else []):
+                    J[:] = [q for q in J if not old(q)]
         if t - self.t_near >= 0.49 or f.V is None:
             f.near(self.pos[:2], self.p2m, t, still)
             self.t_near = t
@@ -691,10 +698,10 @@ class Autonomy:
             way = way if len(way) > 1 else np.array([self.pos[:2], self.local.path[-1][:2]])
             h = np.arctan2(*np.gradient(way, axis=0).T[::-1])
             q = way[np.argmin([self.view.clearance(x, y, a) for (x, y), a in zip(way, h)])]        # at its narrowest
-            self.field.blocked.append((q[0], q[1], 0.3, t + (20.0 if self.field.atlas is None else 60.0)))
+            self.field.blocked.append((q[0], q[1], 0.3, t + self.JAM))
             if self.field.atlas is not None and self.p2m is not None:
                 c, s, tx, ty = self.p2m
-                self.field.atlas.jams.append((c * q[0] - s * q[1] + tx, s * q[0] + c * q[1] + ty, 0.3, t + 60.0))
+                self.field.atlas.jams.append((c * q[0] - s * q[1] + tx, s * q[0] + c * q[1] + ty, 0.3, t + self.JAM))
         self.escape = dict(t=t, d=0.5 + 0.2 * (self.n_stuck % 3), why="no progress: making room and looking again")
         self.t_far = self.t_near = -9.0
         return self._escape(p)

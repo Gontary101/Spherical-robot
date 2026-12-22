@@ -4,6 +4,7 @@ surrogate, no pictures: what the camera would have reported comes from sensor.py
 
     python3 trial.py follow <out.jsonl> <with | without | perfect> <light> <seeds a-b> [stops]
     python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
+    python3 trial.py <mission> <out.jsonl> <with | without> <light> <seeds a-b>             first_aid, no_stairs ...: what the caution costs
 
 follow: the person walks from the library over the square to the bookshop on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
 window, a talk, a telephone), while other people walk past. Counted: how long the robot kept to the right person, whom it ended up with.
@@ -299,15 +300,41 @@ def ball(mode, light, seed):
                 here["goal"] = None
         return c
     P.mis.step = tick
-    R = P.run(until=420.0)
+    R = P.run(until=float(os.environ.get("UNTIL", 420)))
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], slowed=round(nav.slowed, 1), **log)
+
+
+def plain(mid, mode, light, seed):
+    """Any mission of missions.json as it is: what does the caution cost where no name is needed?"""
+    data = json.load(open(os.path.join(Y.Q.DEMO, "world", "missions.json")))
+    r = np.random.default_rng([seed, 99])
+
+    def cast(specs):
+        for a in specs:
+            if a["name"].startswith("person"):
+                a["wait"] = float(r.uniform(0, 12))
+    P = play(mid, next(m for m in data["missions"] if m["id"] == mid)["steps"], mode, light, seed, cast)
+    near = [9.0, 0.0]                                        # nearest anybody came, and the speed then
+    order = P.mis.step
+
+    def tick(p):
+        x = P.sim.plane_xy()
+        for a, o in zip(P.stage.actors.specs, P.stage.actors.dyn):
+            if o["here"] and a["kind"] == "person":
+                d = math.dist(o["p"], x) - .24 - .315
+                if d < near[0]:
+                    near[:] = round(d, 2), round(abs(P.sim.s["v"]), 2)
+        return order(p)
+    P.mis.step = tick
+    R = P.run(until=float(os.environ.get("UNTIL", 200)))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
 
 
 def main(what, out, mode, light, seeds, *more):
     a, b = [int(q) for q in seeds.split("-")] if "-" in seeds else [int(seeds)] * 2
     for s in range(a, b + 1):
         t0 = time.time()
-        r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s)))
+        r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s) if what == "ball" else plain(what, mode, light, s)))
         r["wall"] = round(time.time() - t0, 1)
         with open(out, "a") as f:
             f.write(json.dumps(r) + "\n")

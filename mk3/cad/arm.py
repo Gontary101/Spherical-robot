@@ -193,13 +193,16 @@ def rest():
     return solid(post), solid(cup)
 
 
+R_BOSS = 4.0                           # posts of the ring round the ten M4
+
+
 def ring():
     """Stand-off ring, modelled about the actuator's axis (its local z), z -69 ... -14."""
     z0, z1 = -(I.PL_IN + I.ARM_O), -14.0
     s = tube(57.4, 59.0, (0, 0, z0), (0, 0, z1))
     for d in RS04_FRONT:
         p = polar((0, 0, 0), (0, 0, 1), (1, 0, 0), 53.0, d)
-        s = s.fuse(cyl(4.5, p + Vector(0, 0, z0), p + Vector(0, 0, z1)), cq.Workplane("XY", origin=(0, 0, z0)).center(0, 0).transformed(rotate=(0, 0, d)).center(55.3, 0).rect(3.6, 9).extrude(z1 - z0).val())
+        s = s.fuse(cyl(R_BOSS, p + Vector(0, 0, z0), p + Vector(0, 0, z1)), cq.Workplane("XY", origin=(0, 0, z0)).center(0, 0).transformed(rotate=(0, 0, d)).center(55.6, 0).rect(3.4, 7.5).extrude(z1 - z0).val())
     s = s.intersect(tube(48.6, 59.0, (0, 0, z0), (0, 0, z1)))
     return solid(s.cut(box(1.9, 23.6, 20, 70, -34.0, z1 + 1)))                    # the connector and its cable leave here
 

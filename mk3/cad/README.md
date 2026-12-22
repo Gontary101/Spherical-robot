@@ -43,6 +43,12 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 - This shows that the bearing stands the moment. It does not prove its load rating for all of LC7: calc_arm.py gives a factor of only about 1.1 there with the lowest rating listed for a 61810 (4.15 kN).
   Ask the vendor for the type of the bearing.
 
+To ask the maker of the RS04 (his data sheet and STEP file do not say it; until he answers the calculations use the assumption in brackets):
+1. Rear face, 10 x M4 on 105 mm: may the actuator be held by it, and what tilting moment, side force and axial force does it carry for a short time (landing: 474 N m, 5.4 kN, 3.0 kN) and for good?
+2. Which alloy and process is the housing, with what yield strength (die-cast, 140 MPa), and how deep are the rear M4 threads (5.5 mm carry), with what torque (2.3 N m)?
+3. Which grade are the twelve M2.5 of the front cover, tightened how far (8.8)? If A2-70: factor about 0.9 in the hardest landing, change them for 12.9.
+4. Type, basic static and dynamic load rating and play of the output bearing (deep-groove 61810, 4.15 kN, 3 mrad).
+
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
 - RS04 `drive_L/R` at y = +-35, front face bolted flat to the inside of the plate (y 60) with 10 x M4 on PCD 106 from outside
   (countersunk: the snout flange covers them), output face at y = 60.5.

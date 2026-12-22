@@ -118,7 +118,7 @@ def ring():
     row("tightening", "M4 in the RS04 housing", "thread shear, 5 mm", p4 / (math.pi * 4 * 0.75 * 5.0), 0.6 * 170, need=1.25)             # housing assumed 170 MPa yield, vendor gives none
     p5 = preload(5, "10.9")
     row("tightening", "M5 in the RS04 output", "thread shear, 6 mm", p5 / (math.pi * 5 * 0.75 * 6.0), 0.6 * 276, need=1.25)
-    row("tightening", "ring under 10 x M4", "compression of the bosses", p4 / (math.pi * (4.5 ** 2 - 2.25 ** 2)), SY["al"])
+    row("tightening", "ring under 10 x M4", "compression of the bosses", p4 / (math.pi * (A.R_BOSS ** 2 - 2.25 ** 2)), SY["al"])
 
 
 def tip():

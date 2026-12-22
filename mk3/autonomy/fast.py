@@ -386,6 +386,8 @@ def facing(g):
 # 13 N s from the side topples the robot when it stands across 12 deg (22 across 8, 29 across 5, 44 on the level); straight up or down it
 # withstands 100 on 16 deg (control's measurements). ACROSS: where the rule begins and where it counts fully, for the map errs by 1 deg
 ACROSS, ALONG = (np.tan(np.radians(5.0)), np.tan(np.radians(6.5))), np.sin(np.radians(20.0))
+ASKEW = 2.0, 4.0                              # price of pointing there: s per metre at 20 deg off the fall line, and as much more at 90; and per s in the rollout
+SPIN = 4.0                                    # price of turning there, s per radian
 
 
 @njit(cache=True)
@@ -553,11 +555,11 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
             if ramp > 0:
                 up, off = (a * c + b * s) / g, (b * c - a * s) / g           # front uphill, and how fast a turn to the left brings it there
                 if abs(off) > ALONG:
-                    cost += DT * ramp * (3.0 + 6.0 * (abs(off) - ALONG))
+                    cost += DT * ramp * (ASKEW[0] + ASKEW[1] * (abs(off) - ALONG)) * av
                     if off * w * (1.0 if up > -0.2 else -1.0) < 0:
-                        cost += DT * ramp * 4.0 * abs(w)
+                        cost += DT * ramp * 0.7 * SPIN * abs(w)      # less than the field asks for the same turn, or standing still would pay
                 else:
-                    cost += DT * ramp * 4.0 * max(abs(w) - 0.35, 0.0)
+                    cost += DT * ramp * 0.7 * SPIN * max(abs(w) - 0.35, 0.0)
             # people: a line walked at constant speed, blurred by what is not known; the half second in front of somebody
             # belongs to them (pass behind, do not cut across)
             t = (i + 1) * DT + dt_people

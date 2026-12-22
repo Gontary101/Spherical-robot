@@ -4,7 +4,7 @@ From every camera of film/film.json (start, middle and end of its path; all roun
 every fifth metre where the robot has room to stand (0.45 m and 1.5 m over the ground) rays go out in all directions. A hole is
     a ray below the horizon that hits nothing, or
     a ray that gets under the ground (material "pit" of the soil), or
-    five rays side by side that hit the back of a face: there one looks into a shell that is open somewhere.
+    five rays side by side that hit the back of a face from the inside of a shell: it is open somewhere.
 Rays go on through glass, water and what is cut out by a picture (leaves). SHEETS are thin things with two good sides. RESULT PASS / FAIL holes.
 """
 import collections
@@ -24,7 +24,7 @@ import layout as L  # noqa: E402
 import quarter as Q  # noqa: E402
 
 THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # materials light goes through
-SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky")
+SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece")
 
 
 GREEN = re.compile(r"fly_|weed|plant|tubplant|tree|park_tree|fallen|lit_|leaf|leaves|ivy|grass|shoot")
@@ -111,14 +111,27 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                     continue
                 hit = (i, tuple(round(v, 3) for v in loc), round(far, 1), tuple(u))
                 if m == "pit" and ob.name == "earth" and far < 80:
-                    bad["under the ground", ob.name, m].append(hit)
+                    w = Vector((-u.y, u.x, 0)).normalized() * 0.01                                   # 10 mm to the side as well: else it is the view along a joint
+                    if any((lambda h: h[0] and h[4].name == "earth")(S.ray_cast(dg, Vector(p) + w * k, u)) for k in (-1, 1)):
+                        bad["under the ground", ob.name, m].append(hit)
                 elif nor.dot(u) > 1e-3:
                     if SHEETS.search(m) or SHEETS.search(ob.name):
                         sheet[ob.name.split(".")[0], m] += 1
                     else:
                         bad["back of a face", ob.name, m].append(hit)
                 break
-    small, out = collections.Counter(), []
+
+    def inside(p, u):
+        """Is the side of the face that the camera sees the inside of a shell? Then most of what surrounds it there is seen from behind as well."""
+        u, n = Vector(u), 0
+        for d in ball:
+            d = d if d.dot(u) < 0 else -d
+            ok, _, nor, _, ob, _ = S.ray_cast(dg, Vector(p) - u * 3e-3, d)
+            n += (nor.dot(d) > 0 and not SHEETS.search(ob.name)) if ok else d.z < -0.05
+        return n > 0.5 * len(ball)
+    g = np.random.default_rng(1).normal(size=(60, 3))
+    ball = [Vector(q / np.linalg.norm(q)) for q in g]
+    small, turned, out = collections.Counter(), collections.Counter(), []
     for (what, ob, m), R in bad.items():                     # rays side by side from one place are one hole
         for i in {r[0] for r in R}:
             q = [r for r in R if r[0] == i]
@@ -135,9 +148,13 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                     todo += new
                 if what == "back of a face" and len(group) < 5:          # the under side of a moulding, folded in the relief of a front: thin lines, no opening
                     small[ob.split("_")[0], m] += len(group)
+                elif what == "back of a face" and not any(inside(*q[g][1:4:2]) for g in group[:: max(1, len(group) // 4)]):
+                    turned[ob, m] += len(group)
                 else:
                     out.append((what, ob, m, V[i][0], len(group), q[group[0]][1], q[group[0]][2]))
     print(f"{rays} rays, {time.time() - t0:.0f} s; {len(sheet)} thin things seen from behind ({sum(sheet.values())} rays); single rays on folds of mouldings: {sum(small.values())}")
+    if turned:
+        print("wound the wrong way round, closed all the same (rays):", ", ".join(f"{a} {b} {n}" for (a, b), n in turned.most_common(12)))
     K = collections.defaultdict(list)
     for o in out:
         K[o[:3]].append(o[3:])

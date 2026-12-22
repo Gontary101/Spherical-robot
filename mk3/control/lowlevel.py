@@ -35,7 +35,10 @@ class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
     ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
-    LOST = 1.0                             # rad it may lean while it brakes there before it counts as fallen again
+    P_AWAY = 250.0                         # N of a tip's push against the wobbling there
+    WOBBLE = 1.5                           # rad/s: faster, the tips first take the wobbling out
+    BRAKE = (0.35, 0.45)                   # rad of lean up to which it brakes: beyond, no tip reaches the ground and the brakes would only turn the body over
+    LOST = 1.2                             # rad it may lean while it brakes there before it counts as fallen again
     NO_TURN = 0.0207                       # rad^2, slope down to the front times slope: from 8 deg straight down, 12 deg at 120 deg from uphill
     COAST = False
     CATCH = (0.8, 0.45)                    # rad the body and the axle may lean when the arms go down there
@@ -65,6 +68,7 @@ class LowLevel:
         self.qr = [0.0, 0.0]
         self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
         self.k_fold, self.t_held, self.steep = 0, 0.0, False
+        self.t_calm = 0.0
         self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
     def limits(self):
@@ -133,7 +137,7 @@ class LowLevel:
         if self.mode in ("ball", "fold", "unfold") or self.want == "fold":
             gx, gy = self._grad(s, height)
             self.steep = math.hypot(gx, gy) > 0.05
-            self.w_away = RC.steer(s, self.dlean, (gx, gy))
+            self.w_away = RC.steer(s, self.dlean, (gx, gy), min(s["qF"], s["qR"]) > 3.0)
             self.along = gx * math.cos(s["yaw"]) + gy * math.sin(s["yaw"])
             along = abs(self.along)
             side = abs(gy * math.cos(s["yaw"]) - gx * math.sin(s["yaw"]))      # (lying across more than it can stand on: getting up starts with a turn)
@@ -146,6 +150,8 @@ class LowLevel:
                 self.k_fold = (self.k_fold + 1) % 50
                 if self.k_fold == 1 and self._level(s, height):
                     self._enter("fold", s)
+        if self.mode == "drive" and not self.caught and abs(s["lean"]) > self.BRAKE[1]:
+            self._enter("unfold", s)                           # (the arms stay out, the wheels hold the body upright until it swings back)
         if self.mode in ("ball", "unfold", "fold", "weigh"):
             return self._arms_free(s, v_cmd, w_cmd, dt)
         if self.mode == "climb":
@@ -199,7 +205,7 @@ class LowLevel:
                 v_cmd = -0.15 * (1 - 2 * k)
         self.busy = any(f > 0 and x is not None for f, x in zip(foot.felt, lift))      # (above, nobody takes the pause for a wedged robot)
         self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
-        push = self.ride.feel(s, dt)
+        push = self.ride.feel(s, dt, None if self.caught else self.P_AWAY)
         self.wbc.roll_acc = self.ride.acc
         lim = self.ride.limit()
         self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
@@ -229,8 +235,10 @@ class LowLevel:
             r.n0 = 2.0
         if not self.caught:                                    # still rolling down a slope after a fall, on its arms again: it brakes and balances
             g = self._grad(s, height)
-            self.caught = abs(s["v"]) < RC.V_STEER
-            r.yaw, r.w, r.aw, r.hover = None, RC.steer(s, self.dlean, g), 0.0, None
+            calm = abs(s["v"]) < 0.3 and abs(s["lean"]) < 0.3 and abs(self.dlean) < 0.6
+            self.t_calm = self.t_calm + dt if calm else 0.0
+            self.caught = self.t_calm > 0.2
+            r.yaw, r.w, r.aw, r.hover = None, RC.steer(s, self.dlean, g, True), 0.0, None
             dr.yaw, dr.w = s["yaw"], 0.0
             slope = dr.slope = math.atan(g[0] * math.cos(s["yaw"]) + g[1] * math.sin(s["yaw"]))
             r.coast, r.alpha, r.th, r.tip_alpha, r.lift = r.coast and self.COAST, slope, -0.9 * slope, [slope, slope], [None, None]
@@ -266,7 +274,9 @@ class LowLevel:
             # there, or held up by ground that is higher than under the wheels
             held = min(s["qF"], s["qR"]) > 2.4 and max(abs(f - s["qF"]), abs(b - s["qR"])) > 0.06 and max(abs(s["dF"]), abs(s["dR"])) < 0.2
             self.t_held = self.t_held + dt if held else 0.0
-            if abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08 or self.t_held > 0.3:
+            there = abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08 or self.t_held > 0.3
+            wobble = self.steep and not self.caught and (abs(s["lean"]) > self.BRAKE[0] or abs(self.dlean) > self.WOBBLE)
+            if there and not wobble:
                 self._enter("drive", s)
         else:
             b = c(0.0, b - r, b + r)
@@ -304,4 +314,8 @@ class LowLevel:
         g = W.G * self.wbc.b.arm_g
         for q, qd, ref in ((s["qF"], s["dF"], f), (s["qR"], s["dR"], b)):
             tau.append(c(90.0 * (ref - q) - 6.0 * qd - g * math.cos(W.STOW - q), -40, 40))
+            if self.steep and self.mode == "unfold" and abs(q - down) < 0.35:      # over to the other side: while the raised tyre comes down, both tips push
+                x, a = -s["lean"] * math.copysign(1.0, self.dlean), W.STOW - q
+                if 0.02 < x < 0.6 and abs(self.dlean) > 0.5:
+                    tau[-1] = W.L * math.cos(a) * min(self.P_AWAY, 150.0 * abs(self.dlean)) - 3.0 * qd - g * math.cos(a) - 200.0 * max(q - down - 0.25, 0.0)
         return np.array(tau)

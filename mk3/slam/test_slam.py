@@ -31,7 +31,9 @@ def test_blind(folder):
     assert opened and not [f for f in opened if "truth" in os.path.basename(f)], "the estimator opened the truth"
     with tempfile.TemporaryDirectory() as d:
         os.symlink(os.path.abspath(os.path.join(folder, "lidar")), os.path.join(d, "lidar"))
-        os.symlink(os.path.abspath(os.path.join(folder, "imu.csv")), os.path.join(d, "imu.csv"))
+        for n in ("imu.csv", "wheels.csv"):
+            if os.path.exists(os.path.join(folder, n)):
+                os.symlink(os.path.abspath(os.path.join(folder, n)), os.path.join(d, n))
         m = json.load(open(os.path.join(folder, "meta.json")))
         json.dump({k: m[k] for k in ("T_body_lidar", "T_body_imu")}, open(os.path.join(d, "meta.json"), "w"))
         assert np.array_equal(A, run(d)), "other poses without the truth"

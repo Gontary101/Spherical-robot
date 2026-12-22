@@ -29,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import filmspec as FS
 
@@ -128,11 +129,12 @@ def furnish(pack):
     a = exec_there(ask); there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in a[2:-1]}
     if a[1] == "-":
         if not parts: sys.exit(f"no packed world in {pack}")
-        for f in parts:
-            for _ in range(3):
-                if there.get(os.path.basename(f)) == str(os.path.getsize(f)): break
-                subprocess.run([COLAB, "upload", "-s", CARD, f, f"{base}/{os.path.basename(f)}"], capture_output=True); there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in exec_there(ask)[2:-1]}
-            else: sys.exit(f"{f} did not arrive")
+        for _ in range(4):                                       # rounds: all that is missing, four at a time, then one look at what arrived
+            miss = [f for f in parts if there.get(os.path.basename(f)) != str(os.path.getsize(f))]
+            if not miss: break
+            with ThreadPoolExecutor(4) as x: list(x.map(lambda f: subprocess.run([COLAB, "upload", "-s", CARD, f, f"{base}/{os.path.basename(f)}"], capture_output=True), miss))
+            there = {x.rsplit(":", 1)[0]: x.rsplit(":", 1)[1] for x in exec_there(ask)[2:-1]}
+        else: sys.exit("the world did not arrive: " + ", ".join(map(os.path.basename, miss)))
         say(f"world sent, {size / 1e6:.0f} MB")
     if a[0] != "True" or a[1] == "-":
         gpu("sync", NAME); rc, o = gpu("run", NAME, f"set -e; bash ../cloud/setup.sh python; cd {base}; [ -s path ] || {{ cat *.tar* > all; tar xf all; rm all; find $PWD -name '*.blend' | head -1 > p; test -s p; mv p path; rm -f *.tar*; }}"); say("machine set up, exit", rc, o[-300:]); a = exec_there(ask)

@@ -10,6 +10,8 @@
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
 # CPU_SESSION=any: sync copies to both; run takes the machine that has free cores first (a job already waiting there goes first) and says which;
 #   get fetches from the machine of this name's last run. For runs that do not need files a former run left on the machine.
+# CPU_FIRST=1 (design of body and wheel only, set by itself for names body*, wheel*, wroom*, wcalc*, freeze*): waits in its own line, and nobody
+#   else gets a free lane on that machine as long as one of these waits.
 # numba, numpy, scipy: exactly our versions (/content/same on 'sim', /content/same_any on 'cad' for jobs started with 'any'; used by itself). The machine's own: 'export PYTHONPATH=; ...'.
 # Packages: 'pip install -q ...' or 'apt-get install -y ...' in a run. The machine can vanish: fetch results at once, never keep the only copy there.
 D=/tmp/claude-0/s/525340786753/scratchpad; C="$D/colabcli/c.sh"; S=${CPU_SESSION:-sim}; W=/content/w; R=/home/user/Spherical-robot
@@ -31,12 +33,13 @@ sync)
   ex $t/a.py | tail -8;;
 run)
   n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
+  [[ "$name" =~ ^(body|wheel|wroom|wcalc|freeze) ]] && [ $S != any ] && CPU_FIRST=1
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 14
-  take() { for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
+  take() { [ -n "$CPU_FIRST" ] || ( flock -n 7 ) 7>"$D/env/$S.first" || return 1; for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
   if [ $S = any ]; then                                       # never waits in a line and never keeps part of the lanes
     while :; do for S in sim cad; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; echo "[on $S]"
-  else exec 6>"$D/env/$S.queue"; flock 6; while ! take; do sleep 3; done; fi      # waiting line
-  exec 6>&-; echo $S > $last
+  else exec 6>"$D/env/$S.queue${CPU_FIRST:+1}"; [ -z "$CPU_FIRST" ] || { exec 7>"$D/env/$S.first"; flock -s 7; }; flock 6; while ! take; do sleep 3; done; fi      # waiting line
+  exec 6>&- 7>&-; echo $S > $last
   id=$name-$(date +%s)-$$; printf '%s\n' "$4" > $t/cmd
   python3 - "$t" "$id" "$W/$name" "$3" "${CPU_SESSION:-sim}" <<'P'
 import sys
