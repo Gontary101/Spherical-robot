@@ -323,6 +323,8 @@ class Climber:
         for k in (0, 1):                                      # a swing takes time: arrive when it is over
             if not self.on[k] and ev[k] is not None and ev[k][2] and not ev[k][3]:
                 v = min(v, max(ev[k][0], 0.0) / max(0.40 - self.t_sw[k], 0.05) + 0.02)
+            if not self.on[k]:                                 # nor may it be driven against the next riser
+                v = min(v, 8.0 * self._free(pl, s, x, k == 0))
         near = [q for q in path if abs(q[0] - path[0][0]) <= 3]
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
         run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
@@ -400,6 +402,16 @@ class Climber:
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r
+
+    def _free(self, pl, s, x, front):
+        """How far a tip in the air can go on in the direction of travel before it meets the terrain (m, up to 0.08)."""
+        xb, zb = W.tip_xz(s["qF" if front else "qR"], front)
+        c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
+        xt, zt, z = x + c * xb + sn * zb, s["pos"][2] - self.dz - sn * xb + c * zb, pl.zf if front else pl.zr
+        for u in (0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07):
+            if P.at(z, pl.x0, P.DX, xt + self.d * u) > zt - 0.004 and P.at(z, pl.x0, P.DX, xt + self.d * u) > P.at(z, pl.x0, P.DX, xt) + 0.01:
+                return max(u - 0.02, 0.0)
+        return 0.08
 
     def _hover(self, s, pl, x, z, phi, k, e, dt):
         """Arm angle of a tip in the air: over what lies under its arc from here to where it lands."""

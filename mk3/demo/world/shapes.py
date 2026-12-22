@@ -289,9 +289,10 @@ def main():
             t[1][1], t[2][1] = round((a + b) / 2, 5), round((b - a) / 2, 5)
             S["car"].append(t)
     S["cone"] = [["box", [0, 0, 0.0145], [0.14, 0.14, 0.0145], None, 1.1]]
-    z = np.linspace(0.029, 0.470, 12)
+    z = np.linspace(0.041, 0.470, 11)                       # fillet, then discs whose lower rims lie on the visible surface
     R = lambda z: 0.105 + (0.028 - 0.105) * (z - 0.028) / (0.470 - 0.028) + 0.0008                        # noqa: E731
-    S["cone"] += [["cyl", [0, 0, round((a + b) / 2, 5)], [round(R((a + b) / 2) + 0.002, 5), round((b - a) / 2, 5)], None, 0.07] for a, b in zip(z[:-1], z[1:])]
+    S["cone"] += [["cyl", [0, 0, 0.035], [0.1125, 0.006], None, 0.07]]
+    S["cone"] += [["cyl", [0, 0, round((a + b) / 2, 5)], [round(R(a), 5), round((b - a) / 2, 5)], None, 0.07] for a, b in zip(z[:-1], z[1:])]
     v, _ = U["ball"]
     c = (v.min(0) + v.max(0)) / 2
     S["ball"] = [["ball", c.round(5).tolist(), [round(float(np.percentile(np.linalg.norm(v - c, axis=1), 55)), 5)], None, 1.0]]

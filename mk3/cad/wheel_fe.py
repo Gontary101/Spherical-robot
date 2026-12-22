@@ -148,7 +148,8 @@ class Hemisphere:
     """The wheel: printed shell, edge ring, rim ring of the disc, white ring and cap as one Section; the ten straps of the disc and the ten of the
     star as beams between the rim and the (rigid) hub. Loads act at theta = 0, straps at 36 k + off deg with off = 0 (on a strap) or 18 (between)."""
 
-    def __init__(self, W, h=4.5, nmax=40, E_shell=1500.0):
+    def __init__(self, W, h=4.5, nmax=40):
+        E_shell = W.E_SH
         self.W, self.E = W, E_shell
         t = W.T_DISC
         q = shapely.set_precision(W.profile(), .02)
@@ -253,7 +254,7 @@ class Dent:
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         self.W, self.k = W, k_pad                                    # the white ring is only clamped, and cut in five: a tenth of its stiffness
         fill = shapely.set_precision(W.infill(), .02)
-        self.m = m = Section([(q.difference(fill), 1500.0, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, 150.0, .39), (cap, 2350.0, .37), (fill, 1500.0 * W.FILL ** 2, .3)], h)
+        self.m = m = Section([(q.difference(fill), W.E_SH, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, W.E_SH / 10, .39), (cap, 2350.0, .37), (fill, W.E_SH * W.FILL ** 2, .3)], h)
         m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
         c = m.X[m.T[:, :3]].mean(1)                                  # stress is infinite at the inner corners between glued parts: 2.5 mm around them do not count
         tip = [(W.R_DISC, W.Y_FL)] + [(r_ * math.sin(math.radians(b)), r_ * math.cos(math.radians(b))) for r_, b in ((W.RO - W.T_CAP, 28.6), (W.RS, 28.6), (W.RS - W.T_LIP, 28.5), (W.RS, W.B_RING - 0.95))]

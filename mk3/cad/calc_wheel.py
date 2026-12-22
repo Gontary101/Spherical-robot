@@ -16,7 +16,7 @@ import wheel_fe
 from base import *
 
 G, MU = 9.81, 0.15
-SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=45.0)
+SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=W.SY_SH)
 AS = {4: 8.78, 5: 14.2, 6: 20.1}                                    # stress areas
 PROOF = {"8.8": 580.0, "10.9": 830.0, "A2-70": 450.0}
 yw, R = S.WHEEL_Y, S.R
@@ -238,7 +238,7 @@ def hemisphere():
         for n, u in m.items():
             h1[n] = min(h1.get(n, (9, 0)), (.3 / (u * f) ** 2, y))                                   # force goes with the root of the height
     D = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS))
-    notch = math.sqrt(1500.0 * .05 / SY["pa12"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
+    notch = math.sqrt(W.E_SH * .05 / SY["pa12"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
     dent = []
     for y in (107.5, 130.0, 142.0, 170.0, 185.0, 195.0, 205.0, 217.0, 240.0, 263.0):
         q = D.press(y, F_FALL)
@@ -247,10 +247,20 @@ def hemisphere():
         note(f"printed shell, the same against {notch:.2f} x yield", e, notch * SY["pa12"], case)
         P = np.interp(y, [k for k, off in drop if off == 0], [v[0] for (k, off), v in drop.items() if off == 0])
         e = D.press(y, P)["v"][D.m.reg == 0].max()
-        dent.append(f"|y| {y:.0f}: {100 * e * e / 1500.0 / SY['pa12']:.0f} %")
+        dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa12']:.0f} %")
     for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
         row(case, part, what, val, allow, unit, need, inv)
-    row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / 1500.0, "%")
+    # daily load: 170 N standing, 350 N peaks, every turn; the shell always taken at its worst latitude. Stress-life lines of Avanzini, Battini, Pandini,
+    # Int. J. Fatigue 162 (2022) 106912, for sharp notches in MJF PA12, R 0.05: 43 N^-0.060 (mean). Assumed to hold for printed filament too.
+    tot = 2 * math.pi * R / 1e6
+    e = max(D.press(y, 350.0)["v"][D.m.reg == 0].max() for y in (107.5, 130.0, 205.0, 217.0, 263.0))
+    o = [H.load(y, tuple(350.0 * c for c in normal(y)), 0.0, crown=y < W.Y_STEP) for y in (90.0, 107.5, 155.0)]
+    st = max(q[n]["sigma"].max() for q in o for n in ("disc", "star"))
+    for km in (5000, 20000):
+        N = km / tot
+        row(f"{km} km", "printed shell", f"fatigue at the worst fillet, 350 N, {N:.1e} turns", e, 43.0 * N ** -.06)
+        row(f"{km} km", "disc and star", "fatigue of the straps, reversed, 350 N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
+    row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_SH, "%")
     print("printed shell in a drop of 0.3 m, elastic + plastic strain at the worst fillet (Neuber): " + ", ".join(dent))
     return soft, h1, {y: round(P) for (y, off), (P, *_) in drop.items() if off == 0}
 

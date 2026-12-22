@@ -149,6 +149,7 @@ RS = RO - 4.5                          # 310.2 printed skin under the side pads
 T_SH, T_SK, T_LIP = 1.2, 1.2, 2.8      # printed walls: 3 lines of 0.4; towards the cap 7
 T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
 R_ROOT, R_BOX = 8.0, 6.0              # fillets: flange to skin, corners of the main cell
+E_SH, SY_SH = 1440.0, 43.0             # MPa, modulus and yield of PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12; Stratasys FDM Nylon 12: yield 49 in, 42 across the layers)
 T_WALL, FILL = 1.6, 0.25               # 4 lines; what is thicker has a gyroid core
 RI = 252.5                             # inner cylinder: 7.5 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring

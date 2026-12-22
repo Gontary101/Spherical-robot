@@ -23,6 +23,9 @@ def _mul(a, b):
 class Recorder:
     def __init__(self, robot, geoms=(), hz=60, info=None):
         self.r, self.hz, self.geoms = robot, hz, list(geoms)
+        j = robot.m.body_jntadr[robot.m.body("base").id]
+        if robot.m.jnt_qposadr[j] or robot.m.jnt_dofadr[j]:
+            raise ValueError("the robot must be the first body in qpos / qvel, or its state (and the controller) reads another object: build it with campus.robot()")
         self.next = robot.d.time
         self.t0 = robot.d.time
         m = robot.m

@@ -1,0 +1,98 @@
+"""Proof that loose things never sink into anything: the robot drives into them, throws them over and presses them against a bollard, the
+kerb and a wall, at 0.5 and 1.0 m/s, and the depth of every contact of every loose body is read in every 2 ms step (a film frame is one of
+those steps, at the pose that is recorded).
+
+    python3 mk3/demo/world/check_loose.py [cone ...]      kinds: cone chair carton parcel crate ball wetsign; exit code 1 above LIMIT
+"""
+import math
+import os
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE] + [os.path.join(HERE, "..", "..", d) for d in ("", "demo", "sim", "control")]
+import mujoco  # noqa: E402
+
+import campus as C  # noqa: E402
+
+LIMIT = 0.5e-3                                              # m
+THING = dict(cone="cone0", chair="chair00", carton="carton0", parcel="parcel0", crate="crate0", ball="ball0", wetsign="wetsign0")
+# place: where the thing stands, where the robot starts, its heading; the obstacle behind the thing
+PLACES = dict(bollard=((4.10, 1.6), (6.2, 1.6), math.pi), kerb=((2.35, 0.0), (0.3, 0.0), 0.0), open=((-0.9, -2.2), (-3.0, -2.2), 0.0))
+RUNS = [(p, v, off) for p, v, off in (("bollard", 0.5, 0.0), ("bollard", 1.0, 0.0), ("bollard", 0.5, 0.12), ("bollard", 1.0, 0.12), ("bollard", 1.0, 0.26),
+                                      ("kerb", 0.5, 0.1), ("kerb", 1.0, 0.1), ("kerb", 1.0, 0.26), ("open", 1.0, 0.0), ("open", 1.0, 0.26))]
+
+
+def run(G, h, kind, place, v, off, T=5.0, turn=0.4):
+    import lowlevel
+    import worlds
+    (x, y), (rx, ry), yaw = PLACES[place]
+    r = C.robot(G, pos=(rx, ry, 0.4))
+    m, d = r.m, r.d
+    body = THING[kind]
+    B = m.body(body).id
+    a = m.jnt_qposadr[m.body(body).jntadr[0]]
+    worlds.place(r, h, rx, ry + off, yaw, True)
+    u = np.linspace(-0.3, 0.3, 25)
+    low = min(p[2] - q for p, q in zip(d.geom_xpos[m.geom_bodyid == B], [_down(m, d, g) for g in np.flatnonzero(m.geom_bodyid == B)]))
+    d.qpos[a:a + 3] = x, y, float(np.max(h(x + u[:, None], y + u[None]))) + d.xpos[B][2] - low + 0.002                  # let down from 2 mm
+    d.qpos[a + 3:a + 7] = C._q(0.0, 0.0, turn)
+    mujoco.mj_forward(m, d)
+    start = d.xpos[B].copy()
+    loose = np.array([m.body(i).name in {g["body"] for g in G if g.get("dyn")} for i in range(m.nbody)])[m.geom_bodyid]
+    mine = m.geom_bodyid == B
+    robot = np.zeros(m.ngeom, bool)
+    robot[[g for g in range(m.ngeom) if m.geom_bodyid[g] in r.bid.values()]] = True
+    ll = lowlevel.LowLevel(r.mass)
+    deep, where, tilt, pressed, frames, t0 = 0.0, "", 1.0, 0, 0.0, 0.0
+    for k in range(int(T / 0.002)):
+        r.apply(ll.step(r.state(), v if k > 250 else 0.0, 0.0, 0.002, h))
+        t = time.thread_time()
+        r.step()
+        t0 += time.thread_time() - t
+        g, z = d.contact.geom, d.contact.dist
+        q = loose[g].any(1)
+        if q.any():
+            i = np.flatnonzero(q)[z[q].argmin()]
+            if -z[i] > deep:
+                deep, where = -float(z[i]), " x ".join(m.geom(n).name for n in g[i])
+            frames = max(frames, -float(z[i]) if k % 8 == 0 else 0.0)
+            e = mine[g].any(1) & (z < 5e-4)
+            pressed += bool((e & robot[g].any(1)).any() and (e & (np.abs(d.contact.frame[:, 2]) < 0.5) & ~robot[g].any(1)).any())
+        tilt = min(tilt, float(d.xmat[B][8]))
+    return dict(kind=kind, place=place, v=v, off=off, moved=float(np.linalg.norm(d.xpos[B][:2] - start[:2])), tilt=math.degrees(math.acos(max(-1.0, min(1.0, tilt)))),
+                pressed=pressed * 0.002, deep=deep, frames=frames, where=where, speed=T / t0, refined=r.refined, steps=r.steps)
+
+
+def _down(m, d, g):
+    """Reach of a geom below its middle."""
+    s, R = m.geom_size[g], np.abs(d.geom_xmat[g].reshape(3, 3)[2])
+    t = m.geom_type[g]
+    if t == mujoco.mjtGeom.mjGEOM_BOX:
+        return float(R @ s)
+    if t == mujoco.mjtGeom.mjGEOM_SPHERE:
+        return float(s[0])
+    return float(R[2] * s[1] + s[0] * (1.0 if t == mujoco.mjtGeom.mjGEOM_CAPSULE else math.sqrt(max(0.0, 1 - R[2] ** 2))))
+
+
+def main(kinds):
+    G = C.geoms()
+    h = C.height(G)
+    R = []
+    print("thing    against  m/s  offset   moved  tilted  pressed   deepest: any step  60 Hz frames (mm)")
+    for kind in kinds:
+        for place, v, off in RUNS:
+            q = run(G, h, kind, place, v, off)
+            R.append(q)
+            print(f"{kind:8s} {place:8s} {v:3.1f}  {off:4.2f} m  {q['moved']:5.2f} m  {q['tilt']:4.0f}  {q['pressed']:6.2f} s  {1e3 * q['deep']:8.2f}  {1e3 * q['frames']:8.2f}   {q['where']}"
+                  f"{' <-- too deep' if q['deep'] > LIMIT else ''}", flush=True)
+    w = max(R, key=lambda q: q["deep"])
+    print("RESULT", "PASS" if w["deep"] <= LIMIT else "FAIL", f"{len(R)} runs, deepest {1e3 * w['deep']:.2f} mm ({w['kind']}, {w['place']}, {w['v']} m/s), limit {1e3 * LIMIT:.1f} mm;"
+          f" {sum(q['refined'] for q in R)} short steps beside {sum(q['steps'] for q in R)} of 2 ms")
+    return w["deep"] > LIMIT
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:] or list(THING)))
