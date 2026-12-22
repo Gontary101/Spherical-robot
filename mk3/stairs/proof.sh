@@ -5,11 +5,11 @@ cd "$(dirname "$0")"; O=$1; J=${2:-1}; S=${3:-13000}; T=cma1.npy; [ -e $T ] || T
 { date -u; echo "commit ${COMMIT:-$(git rev-parse HEAD 2>/dev/null)}"; md5sum ctl.py ctlb.py grip.py roll.py fast.py cl.py $T $B; } | tee $O/start.txt
 r() { echo "== $1"; shift; "$@" 2>&1; }
 {
-r "1 middle of the tyre law, friction .6 to .9, cargo 0/2/4 kg"       env TREAD=best SAVE=$O/1.npy python3 cl.py up 128.6 320 $T 100 $S
-r "2 soft end of the tyre law"                                        env TREAD=low  SAVE=$O/2.npy python3 cl.py up 128.6 320 $T 30 $((S+100))
-r "3 stiff end of the tyre law"                                       env TREAD=high SAVE=$O/3.npy python3 cl.py up 128.6 320 $T 30 $((S+130))
-r "4 friction .3 to 1.0: does it refuse what it cannot climb?"        env TREAD=best MUR=.3,1.0 SAVE=$O/4.npy python3 cl.py up 128.6 320 $T 30 $((S+160))
-r "5 stopped on tread 2 (no camera from step 3 on), held for 60 s"    env TREAD=best python3 dbg/stay.py $T $((S+190)) 5 60
-r "6 the same, motors off for 60 s"                                   env TREAD=best python3 dbg/stay.py $T $((S+195)) 5 -60
+r "A friction .3 to 1.0: does it refuse what it cannot climb?"        env TREAD=best MUR=.3,1.0 SAVE=$O/4.npy python3 cl.py up 128.6 320 $T 30 $((S+160))
+r "B1 middle of the tyre law, friction .6 to .9, cargo 0/2/4 kg"       env TREAD=best SAVE=$O/1.npy python3 cl.py up 128.6 320 $T 100 $S
+r "B2 soft end of the tyre law"                                        env TREAD=low  SAVE=$O/2.npy python3 cl.py up 128.6 320 $T 30 $((S+100))
+r "B3 stiff end of the tyre law"                                       env TREAD=high SAVE=$O/3.npy python3 cl.py up 128.6 320 $T 30 $((S+130))
+r "C1 stopped on tread 2 (no camera from step 3 on), held for 60 s"    env TREAD=best python3 dbg/stay.py $T $((S+190)) 5 60
+r "C2 the same, motors off for 60 s"                                   env TREAD=best python3 dbg/stay.py $T $((S+195)) 5 -60
 } > $O/proof.txt
 date -u >> $O/start.txt; grep -A1 "==\|to the end," $O/proof.txt | grep "==\|to the end,"

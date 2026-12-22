@@ -1,16 +1,28 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-22 Dec 2026, 21:50 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4.
-- Up, TUNING seeds, frozen code: 104 of 105 climbs to the end, 98 inside every limit, 1 safe stop, none rolled back (middle 45 of 45, soft end of the tyre law 29 of 30, stiff end 30 of 30); 1 more refused at the bottom. About 34 s per climb.
+22 Dec 2026, 21:52 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
+- Up, TUNING seeds: 104 of 105 climbs to the end, 98 inside every limit, 1 safe stop, none rolled back; 1 more refused at the bottom. About 34 s per climb. 32 repeats with today's masses: 32 to the end, 31 inside every limit.
 - Friction test on the ground before the first step (`grip.py`, 1 s, own signals only): error +.02 +-.025; measured below .60 = it does not climb.
 - Without that refusal: friction .55 to .60: 33 of 40 to the end, none rolled back; .50 to .55: 24 of 40, 1 rolled back; .45 to .50: 11 of 40, at least 2 rolled back.
-- A robot that rolls back over the edge behind is caught on a tread below (1 to 3 treads, body never touched, but up to 1.5 kN on a tip: inspect the arm).
+- A robot that rolls back over the edge behind is caught on a tread below (1 to 3 treads, body never touched, but up to 1.5 kN on a tip: inspect the arm). That counts as a failure.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Running: the PROOF, `proof.sh`, fresh seeds 13000 to 13199, from an export of the commit written in its start.txt.
-- Next: result of the proof, then the way down (tail first).
-- Blocked by: nothing.
+- Running: the PROOF (next section). Then: the way down, tail first.
+- Open with the arm: force along it at its root, 100 Hz, up to 643 N at a landing (it is calculated for 515); bending 89 N m (120).
 - Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 14000` (the same proof on other seeds, 4 processes, about 20 minutes)
+
+## Proof of the way up, written down BEFORE the start
+Commit: @COMMIT@ (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
+| block | seeds | climbs | pass mark |
+|---|---|---|---|
+| A friction .3 to 1.0, middle of the tyre law: test of the refusal | 13160 to 13189 | 30 | nobody rolled back, not even when caught |
+| B1 friction .6 to .9, middle of the tyre law | 13000 to 13099 | 100 | at least 98 to the end, at least 90 inside every limit, no fall that touches the body |
+| B2 soft end of the tyre law | 13100 to 13129 | 30 | no mark agreed, reported as it is |
+| B3 stiff end of the tyre law | 13130 to 13159 | 30 | no mark agreed, reported as it is |
+| C1 stopped on tread 2, held | 13190 to 13194 | 5 | stays 60 s |
+| C2 the same, motors off | 13195 to 13199 | 5 | stays 60 s; if not, it goes into the rules for use |
+
+A robot refused at the bottom counts in B as NOT to the end. "Inside every limit" is `LIM` in cl.py (see Limits below). The force and the moment at the arm's root are recorded, but are not a limit of this proof.
 
 ## What the next owner must know
 **Try it.** `python3 mk3/stairs/test_stairs.py 2` (1 to 2 minutes): two whole climbs with sim/model.py's own robot, stepped one by one; exit code 0 = none fell. `cl.py` runs the same climbs compiled

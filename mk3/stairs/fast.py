@@ -1,5 +1,5 @@
 """Fast rollouts: MuJoCo stepped from compiled code. One Sim per stair geometry; masses, friction, start are changed in place."""
-import sys,os,math,ctypes,glob
+import sys,os,re,math,ctypes,glob
 HERE=os.path.dirname(os.path.abspath(__file__)); MK=os.path.join(HERE,'mk3') if os.path.isdir(os.path.join(HERE,'mk3')) else os.path.dirname(HERE)
 sys.path[:0]=[MK,MK+'/sim',MK+'/control']
 import numpy as np, mujoco, numba
@@ -61,6 +61,8 @@ class Sim:
         s.sub=int(os.environ.get('SUB','1')); dt=dt/s.sub                    # physics steps per control step; 4: finer check of the contacts
         # sensors for the net force and the deepest overlap of every part. Tip contact: the project's own (0.006 1); TIPC=0.004: stiffer one, for comparison only
         x=M.build_xml(xml,mu=.8,timestep=dt,visual=MASTG); SN=''.join('<contact name="f_%s" geom1="%s" num="1" reduce="netforce" data="force"/>'%(g,g) for g in FG)+''.join('<contact name="d_%s" geom1="%s" num="1" reduce="mindist" data="dist"/>'%(g,g) for g in FG+BG)
+        for a in 'FR': x=re.sub(r'(<body name="arm%s"[^>]*>)'%a,r'\1<site name="root%s" size="0.004" group="5"/>'%a,x,count=1)       # what the arm carries at its root (pivot): force and moment there
+        x=x.replace('</sensor>',''.join('<force name="rf%s" site="root%s"/><torque name="rm%s" site="root%s"/>'%(a,a,a,a) for a in 'FR')+'</sensor>')
         s.r=r=M.Robot(x.replace('<sensor>','<sensor>'+SN).replace('solref="0.006 1"','solref="%s 1"'%os.environ.get('TIPC','0.006'))); s.m,s.d=r.m,r.d
         m=s.m
         if MAST==0.: m.geom_contype[m.geom('mast').id]=m.geom_conaffinity[m.geom('mast').id]=0
@@ -69,7 +71,7 @@ class Sim:
         # height of the whole robot's centre of mass, arms stowed
         d=s.d; mujoco.mj_resetData(m,d); mujoco.mj_forward(m,d); s.zc0=d.xpos[1][2]-d.subtree_com[1][2]; s.mass0=float(m.body_mass[1:].sum())
         q,v=r.jq,r.jv
-        s.ix=np.array([q['wheelL'],q['wheelR'],q['armF'],q['armR'],v['wheelL'],v['wheelR'],v['armF'],v['armR'],v['tipF']],np.int64)
+        s.ix=np.array([q['wheelL'],q['wheelR'],q['armF'],q['armR'],v['wheelL'],v['wheelR'],v['armF'],v['armR'],v['tipF']]+[int(m.sensor(k).adr[0]) for k in ('rfF','rmF','rfR','rmR')],np.int64)
     def set(s,mass=34.65,zc=.024,xc=0.,mu=.8,x=.6,y=0.,yaw=0.):
         m,d,r=s.m,s.d,s.r; k=mass/s.mass0
         m.body_mass[:]=s.base[0]*k; m.body_inertia[:]=s.base[1]*k; m.body_ipos[:]=s.base[2]

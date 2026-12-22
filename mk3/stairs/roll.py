@@ -76,7 +76,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
     gr=np.zeros(NG); low_=stay=xs_=zs_=0.; down=way==1; back=way==2      # 0 up, 1 down nose first, 2 down tail first
     mem[96:110]=est; est=mem[96:110]; mem[81]=1. if i0>1 else 0.; mem[1]=i0; mem[19]=Xk[i0-1]-Xr[i0-1] if i0>1 and way==0 and not view else 0.; mem[20]=Xk[i0-2]-Xr[i0-2] if i0>2 and way==0 and not view else 0.; mo_=0.; tau=np.zeros(4); s=np.zeros(19); N=int(T/dt); sq=np.zeros(4); tq=np.zeros((16,4)); nr=0; ff=np.zeros((2,3)); fw=np.zeros(4); fm=np.zeros(2)
     nt=0; pk=np.zeros(n+2); el=np.zeros(2); xe=np.zeros(2); dpo=np.zeros(4); air=np.ones(4); tdt=np.full(4,-9.); dv=np.zeros(4); vl_=np.zeros(4); tp=np.zeros((2,3,2))       # touch-downs of the tip wheels: time in the air, when, compression by the speed; last places of the tips
-    out[:]=0; out[3]=9; out[31]=9; prog=0.; fd_=0.; still=0.; tlast=0.; iold=i0; al=dt/ns*2*math.pi*15; al=al/(1+al); u=np.zeros(4)
+    out[:]=0; out[3]=9; out[31]=9; prog=0.; fd_=0.; still=0.; tlast=0.; iold=i0; al=dt/ns*2*math.pi*15; al=al/(1+al); al1=dt/ns*2*math.pi*100; al1=al1/(1+al1); rt=np.zeros((2,3)); u=np.zeros(4)
     for k in range(N):
         w,x,y,z=qpos[3],qpos[4],qpos[5],qpos[6]
         r00,r10,r20=1-2*(y*y+z*z),2*(x*y+w*z),2*(x*z-w*y)
@@ -179,6 +179,13 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                         if dp>=dpo[c_]: out[35]=max(out[35],ex)       # only while it is being pressed in
                         if ex>1e-5: out[36]+=dt/ns
                     dpo[c_]=dp
+            for j in range(2):                                      # at the arm's root: moment that bends it in the wheels' plane (what the drive holds), sideways, force along it; each raw and through 100 Hz
+                q=ix[9+2*j]; q1=ix[10+2*j]; ex_=(1. if j==0 else -1.)*math.cos(C.STOW); ez_=math.sin(C.STOW)
+                for h,F_ in ((0,sens[q1+1]),(1,ez_*sens[q1]-ex_*sens[q1+2]),(2,ex_*sens[q]+ez_*sens[q+2])):
+                    rt[j,h]+=al1*(F_-rt[j,h])
+                    if k*dt>.3:
+                        if h==0 and abs(rt[j,0])>out[85]: out[90]=k*dt; out[91]=10*int(mem[1])+mem[0]; out[92]=j
+                        out[82+h]=max(out[82+h],abs(F_)); out[85+h]=max(out[85+h],abs(rt[j,h]))
             for j in range(2):
                 a=(aF,aR)[j]; sg=1. if j==0 else -1.; q=6+6*j
                 Fx,Fy,Fz=-(sens[q]+sens[q+3]),-(sens[q+1]+sens[q+4]),-(sens[q+2]+sens[q+5])
@@ -288,7 +295,7 @@ class Flight(Sim):
     def run(s,P,T=40.,rec=0,goal=None,imax=99,i0=1,maxtry=99,tmax=30.):
         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
         if s.isdown==0: P=np.hstack([C.grow(P)[:,:C.NP],np.repeat(BACK[:1],3,0)])
-        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(84)
+        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(96)
         k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,getattr(s,'Mk',34.65),T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.goal(),imax,i0,maxtry,tmax,int(s.isdown),s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
         return out,R_[:k]
 class Down(Flight):
