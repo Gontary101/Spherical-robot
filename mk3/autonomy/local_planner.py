@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 
 import fast
 from perception import CELL
-from planner import ANG, ARMS, BALL, PC, Caps, close_gaps
+from planner import ANG, ARMS, BALL, PC, Caps, close_gaps, v_step
 
 DT = 0.1
 T = 30
@@ -56,11 +56,16 @@ class View:
             age = np.clip(t - ts[i, j], 0.0, 60.0)
             self.Dl -= np.where(age < 0.35, 0.0, np.interp(age, SEEN, SLIP[loose])).astype(np.float32)
         self.edges = bool(e.any())
-        if self.edges:
+
+        def far(e, phi):
+            if not e.any():
+                return np.full(e.shape, 9.0, np.float32), np.zeros(e.shape, np.float32)
             d, (ii, jj) = ndi.distance_transform_edt(~e, return_indices=True)
-            self.E, self.Ephi = (d * CELL).astype(np.float32), terrain.phi[si, sj][ii, jj]
-        else:
-            self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
+            return (d * CELL).astype(np.float32), phi[ii, jj]
+        ramp, phi = terrain.ramp[si, sj], terrain.phi[si, sj]
+        self.E, self.Ephi = far(e, phi)                              # edges; S: what has to be crossed square on, they and small ramps
+        self.S, self.Sphi = far(e | ramp, np.where(ramp, terrain.ramp_way[si, sj], phi)) if ramp.any() else (self.E, self.Ephi)
+        self.vstep = np.where(ramp, Caps.v_ramp, v_step(terrain.low_steps(si, sj))).astype(np.float32)
         self.rough, self.gx, self.gy, self.sx, self.sy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.sx, terrain.sy, terrain.tw0, terrain.tw45)]
         d = terrain.doubt[si, sj]
         self.doubt = _dist(d) if d.any() else None                   # may be an edge too high to roll over: to be looked at from nearer
@@ -221,7 +226,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.Dw, view.S, view.Sphi, view.vstep, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
         J = price(U, X)
         b = int(np.argmin(J))

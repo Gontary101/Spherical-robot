@@ -41,7 +41,7 @@ class Autonomy:
         self.local = LocalPlanner(seed)
         self.map = self.tracker = None
         self.goal = None
-        self.p2m = None
+        self.p2m = self.ramp_map = None
         self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
         self.k = 0
         self.log = []
@@ -103,6 +103,24 @@ class Autonomy:
             return self.pos[:2].copy()
         c, s, tx, ty = self.p2m
         return np.array([c * self.pos[0] - s * self.pos[1] + tx, s * self.pos[0] + c * self.pos[1] + ty])
+
+    def _ramp_near(self):
+        """Has the given map a small ramp within the window that is being worked on?"""
+        P = self.prior
+        if P is None or self.p2m is None or "ramp" not in P or not Caps.ramp_mm:
+            return False
+        if self.ramp_map is not P:
+            i, j = np.nonzero(P["ramp"])
+            self.ramp_map, self.ramp_at = P, np.c_[P["origin"][0] + (j + 0.5) * P["cell"], P["origin"][1] + (i + 0.5) * P["cell"]][::7]
+        return bool((np.hypot(*(self.ramp_at - self.map_xy()).T) < 7.0).any())
+
+    def _ramps(self, x, y):
+        P, (c, s, tx, ty) = self.prior, self.p2m
+        i, j = np.floor((s * x + c * y + ty - P["origin"][1]) / P["cell"]).astype(int), np.floor((c * x - s * y + tx - P["origin"][0]) / P["cell"]).astype(int)
+        n, m = P["ramp"].shape
+        k = (i >= 0) & (j >= 0) & (i < n) & (j < m)
+        i, j = i.clip(0, n - 1), j.clip(0, m - 1)
+        return k & P["ramp"][i, j], (P["ramp_way"][i, j] - math.atan2(s, c)).astype(np.float32)
 
     def new_map(self, prior, p2m, number, sure):
         """From slam/mapper.py: a new map (None: the same one), where the odometry frame lies in it (c, s, x, y) and whether it is sure of that. Taken
@@ -193,6 +211,7 @@ class Autonomy:
             self.log.append(dict(t=round(t, 1), state="sensors", why="; ".join(f"{n} {self.health.state[n]}" for n in self.deaf) or "all deliver again"))
         t1 = time.process_time()
         self.terrain.line = self.line
+        self.terrain.ramps = self._ramps if self._ramp_near() else None
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         if self.k % 10 == 0 and len(p["lidar"]) and not self.low:
             self.loose = holding(p["lidar"] @ R.T)
@@ -392,7 +411,8 @@ class Autonomy:
         g, h = self._goal_odom()
         f = self.field
         f.max_step = min(Caps.highest, self.max_step or 1.0)
-        if f.goal is None or np.linalg.norm(g - f.goal) > 0.05:
+        turned = (h is None) != (f.goal_h is None) or h is not None and abs(math.remainder(h - f.goal_h, 2 * math.pi)) > 0.05
+        if f.goal is None or np.linalg.norm(g - f.goal) > 0.05 or turned:       # (another heading at the same place is another goal)
             f.set_goal(g, h, self.goal["r"])
         # people standing still are in the way; walking ones are the local planner's business
         still = [(q[1], q[2], q[7] + 0.10, t + 1.0) for q in self.people if math.hypot(q[3], q[4]) < 0.2]
@@ -515,7 +535,7 @@ class Autonomy:
         e = self._measure_edge(np.array(q), way)
         if e is None:
             return False
-        if abs(e["h"]) > float(self.field.top(np.float64(e["p"][0]), np.float64(e["p"][1]), self.p2m)):                       # measured closely it is higher than what may be crossed: so it is for the planner from now on
+        if abs(e["h"]) > self.field.max_step:                       # measured closely it is higher than what may be crossed: so it is for the planner from now on
             self.terrain.touched.append((float(e["p"][0]), float(e["p"][1]), math.atan2(e["n"][1], e["n"][0]), abs(e["h"])))
             self._trace_edge(e, abs(e["h"]))
             self.no_edge_until = self.t + 0.5

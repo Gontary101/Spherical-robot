@@ -483,10 +483,10 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_ST
 
 
 @njit(cache=True)
-def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
+def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
             watch, v_climb, dt_people, X, up=4.0, down=4.5):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
-    to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
+    to edges and their normals; vstep: speed over low steps; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
     up, down: how fast the speed may grow and fall, m/s^2.
     sx, sy: slope of the ground, mean over a metre (gx, gy: over 0.4 m).
     P (people): x, y, vx, vy, position sigma, speed sigma, radius. X (K, T, 6) receives x, y, heading, v, w, gap to people.
@@ -509,6 +509,7 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
             q = bump[2] * q - bump[1]
             left = min(max(1 - np.arctan(abs(_near(gy, x, y, cx, cy, cell, n, 0.0) * c - _near(gx, x, y, cx, cy, cell, n, 0.0) * s)) / bump[3], 0.05), 1.0)
             vb = max(min(bump[0] * left / max(q, 1e-3), bump[4] * left * left if q > 0.1 else 9.0), 0.08)
+            vb = min(vb, _near(vstep, x, y, cx, cy, cell, n, 9.0))
             uv = min(max(uv, -vb), vb)
             dn = down if abs(w) < 0.4 else min(down, 3.0)              # the front tip carries the brake moment, and its wheels do not roll sideways
             q = 2.0 - 0.5 * min(max((abs(v) - 0.4) / 0.4, 0.0), 1.0)
@@ -538,8 +539,6 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unsee
                 al = abs(np.cos(th - _near(Ephi, x, y, cx, cy, cell, n, 0.0)))
                 mis = max(1.0 - al * al, 0.0) ** 0.5
                 cost += DT * (40.0 * max(mis - 0.10, 0.0) + 4.0 * max(av - v_climb, 0.0) + 3.0 * abs(w))
-            if av > 0.7 and _near(rough, x, y, cx, cy, cell, n, 0.0) > 0:
-                cost += DT * 3.0 * (av - 0.7)
             # tipping over a wheel: centrifugal force and the slope across the heading add up
             tip = abs(v * w + G * (-_near(gx, x, y, cx, cy, cell, n, 0.0) * s + _near(gy, x, y, cx, cy, cell, n, 0.0) * c))
             if tip > 1.6:

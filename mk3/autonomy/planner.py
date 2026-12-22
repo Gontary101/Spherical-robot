@@ -38,7 +38,9 @@ class Caps:
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
     step_no, step_yes = 0.030, 0.035        # m: surely lower, no edge; surely higher, an edge; between them it stays what it was (Terrain._judge)
-    ramp_mm = 60                            # what the map calls a small ramp (cable bridge) is crossed square on up to this height, whatever kerb_mm says
+    ramp_mm = 60                            # what the map calls a small ramp (cable bridge) is no edge up to this height, whatever kerb_mm says (0: it is) ...
+    v_ramp, ramp_off = 0.40, math.radians(20)                     # ... but ground to be crossed at this speed, no further askew than that
+    v_edge = 0.5                            # m/s over an edge of 20 mm, and as one over the root of the height (control/ride.py)
     kerb = 0.205                            # highest edge climbed, square on (m)
     kerb_mm = float(os.environ.get("GYRA_KERB_MM", 35))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
     highest = 0.0                           # 0: only what the wheels roll over); highest: the same in m on the map (allow())
@@ -89,6 +91,11 @@ def v_bump(k, side):
     return np.clip(v, 0.08, Caps.v_max)
 
 
+def v_step(h):
+    """Speed at which the low level rolls over a step of this height (m): 0.46 m/s for 20 mm, 0.39 for 30. What is below 4 mm is the map's own noise."""
+    return np.where(h > 0.004, Caps.v_edge * np.sqrt(0.020 / (np.maximum(h, 0.004) + 0.0035)), 9.0)
+
+
 # finite differences over +- 60 mm along the way and +- 90 mm across it (the crowns), on 50 mm cells
 K_ALONG = np.array([-0.2, -0.8, 0, 0.8, 0.2]) / 0.12
 K_ACROSS = np.array([-0.8, -0.2, 0, 0.2, 0.8]) / 0.18
@@ -106,7 +113,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0),
+                  tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
                   drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
@@ -120,6 +127,7 @@ class Terrain:
         for k, (dt, v) in self.LAYERS.items():
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
+        self.ramps = None                                           # x, y (odometry frame) -> small ramps of the given map there, and their direction
         self.line = None                                            # the edge being crossed: point and normal. What it is has been settled
         self.touched = []                                           # edges found by touch or measured closely: x, y, direction (odometry frame), height at least
 
@@ -204,6 +212,12 @@ class Terrain:
         ux, uy = np.where(ndi.binary_dilation(e), ux, 0), np.where(ndi.binary_dilation(e), uy, 0)
         U = lambda a: ndi.uniform_filter(a, 9, mode="constant")  # noqa: E731
         A, B, C = U(ux * ux), U(ux * uy), U(uy * uy)
+        ramp = np.zeros(h.shape, bool)
+        if self.ramps is not None:
+            ramp, self.ramp_way[si, sj] = self.ramps(ex + xy[0], ey + xy[1])
+            ramp = ramp & ~(st > Caps.ramp_mm * 1e-3 + 0.004)
+        self.ramp[si, sj] = ramp
+        self.doubt[si, sj] &= ~ramp
         coh = np.hypot(A - C, 2 * B) / (A + C + 1e-9)
         phi = 0.5 * np.arctan2(2 * B, A - C)                       # direction of the gradient, modulo 180 deg
         # far away a few scattered returns do not show the shape: expensive ground until seen from close by
@@ -220,10 +234,10 @@ class Terrain:
             self.tall[si, sj] |= straight & close & (ndi.maximum_filter(np.hypot(gx, gy), 3) > Caps.flight)
         new = np.where(straight, np.minimum(st, Caps.kerb), 0.0)
         shut = (self.edge[si, sj] > Caps.highest) & (new > Caps.highest - 0.005)       # what has been too high for the robot stays so for the last 5 mm
-        self.edge[si, sj] = np.where(shut, np.maximum(new, Caps.highest + 1e-3), new)
+        self.edge[si, sj] = np.where(ramp, 0.0, np.where(shut, np.maximum(new, Caps.highest + 1e-3), new))
         self.phi[si, sj] = phi
         if not Caps.stairs:                                         # another edge along the way within a landing's length: a flight, or a beam
-            i, j = np.nonzero(straight & close)
+            i, j = np.nonzero(straight & close & ~ramp)
             if len(i):
                 c, s = np.cos(phi[i, j])[:, None], np.sin(phi[i, j])[:, None]
                 d = CELL * np.arange(-19, 20)
@@ -257,7 +271,7 @@ class Terrain:
             i, j = self.m.idx(x - np.arange(-0.4, 0.41, 0.04) * math.sin(a), y + np.arange(-0.4, 0.41, 0.04) * math.cos(a))
             i, j = i.clip(0, self.m.N - 1), j.clip(0, self.m.N - 1)
             self.edge[i, j], self.phi[i, j] = np.maximum(self.edge[i, j], q), a
-        self.rough[si, sj] = np.where(e & ~straight | self.doubt[si, sj], st, 0.0)
+        self.rough[si, sj] = np.where((e & ~straight | self.doubt[si, sj]) & ~ramp, st, 0.0)
         self.gx[si, sj], self.gy[si, sj] = gx, gy
         self.known[si, sj] = ~nan
         # no data is no ground
@@ -333,6 +347,10 @@ class Terrain:
         self.tall_at[si, sj], self.sure[si, sj], self.what[si, sj], self.looked[si, sj] = m, w, n, np.where(new, t, last)
         self.doubt[si, sj] = (n == 0) & ~shut & (r < 2.2) & (m > 0.022) & (w > 0)
         return n == 2, np.where(n == 2, np.maximum(m, Caps.roll_over + 1e-3), m)
+
+    def low_steps(self, si, sj):
+        """Height of the low steps the robot rolls over, as far as it is sure (one standard deviation)."""
+        return np.maximum(self.rough[si, sj], np.maximum(self.tall_at[si, sj] - 1.0 / np.sqrt(np.maximum(self.sure[si, sj], 1.0)), 0.0))
 
     def _fresh_rim(self, xy, si, sj, corner):
         """The rim of a drop must come from fresh sight. Ground beside a drop, 0.8 to 1.3 m away and in view of the LiDAR, is hit again within 0.3 s
@@ -497,13 +515,13 @@ class GlobalPlanner:
         self.T = terrain
         self._lay(prior)
         self.max_step = Caps.highest         # m, higher edges are closed to this mission
-        self.goal = None
+        self.goal = self.goal_h = None
         self.G = None
         self.V = None
         self.closed = np.full((terrain.m.N // 2,) * 2, -1e9)       # when near() last found that the robot fits in this cell in no heading
         self.closed_org = terrain.m.org.copy()
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
-        self.goal = None
+        self.goal = self.goal_h = None
         self.chosen = np.zeros((0, 2))       # the way it is on (odometry frame): it stays cheaper by KEEP, or two ways that cost the same send it to and fro
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
@@ -538,17 +556,6 @@ class GlobalPlanner:
         self.goal, self.goal_h, self.goal_r = np.asarray(xy, float), heading, r
         self.G = self.V = None
 
-    def top(self, x, y, pose2map):
-        """Highest edge (m) that may be crossed at these places (odometry frame): more where the map knows a small ramp."""
-        P = self.prior
-        if P is None or pose2map is None or "ramp" not in P or not P["ramp"].any():
-            return np.full(np.shape(x), self.max_step)
-        c, s, tx, ty = pose2map
-        i, j = np.floor((s * x + c * y + ty - P["origin"][1]) / P["cell"]).astype(int), np.floor((c * x - s * y + tx - P["origin"][0]) / P["cell"]).astype(int)
-        n, m = P["ramp"].shape
-        k = (i >= 0) & (j >= 0) & (i < n) & (j < m) & P["ramp"][i.clip(0, n - 1), j.clip(0, m - 1)]
-        return np.where(k, max(self.max_step, Caps.ramp_mm * 1e-3 + 0.004), self.max_step)
-
     # ---------------------------------------------------------------- layers on the planning grid
     def _grid(self, lo, hi):
         """Planning-cell index range covering world points lo..hi."""
@@ -566,8 +573,7 @@ class GlobalPlanner:
         known = blk(T.known[si, sj]).any((1, 3))
         X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
         Y = T.m.org[1] + (np.arange(a[1], b[1]) + 0.5) * PC
-        top = self.top(*np.meshgrid(X, Y), pose2map)
-        solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj]).any((1, 3)) | (blk(T.edge[si, sj]).max((1, 3)) > top)         # measured, not concluded from missing data
+        solid = blk(T.tall[si, sj] & T.known[si, sj] & ~T.rim[si, sj] | (T.edge[si, sj] > self.max_step)).any((1, 3))         # measured, not concluded from missing data
         seen = known.copy()
         e = blk(T.edge[si, sj]).transpose(0, 2, 1, 3).reshape(known.shape + (4,))
         k = e.argmax(-1)[..., None]
@@ -578,8 +584,11 @@ class GlobalPlanner:
             z, k = np.nan_to_num(z).sum((1, 3)), np.isfinite(z).sum((1, 3)).astype(float)
             z, k = [ndi.convolve(q, np.ones((3, 3)), mode="constant") for q in (z, k)]
             self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)), solid, np.where(k > 0.5, z / np.maximum(k, 1.0), np.nan))
-        tall |= edge > np.maximum(top, Caps.kerb if self.max_step >= Caps.kerb else 0.0)
+        if self.max_step < Caps.kerb:
+            tall |= edge > self.max_step
         rough = blk(T.rough[si, sj]).max((1, 3))
+        ramp, way = blk(T.ramp[si, sj]).any((1, 3)), blk(T.ramp_way[si, sj]).max((1, 3))
+        step = blk(T.low_steps(si, sj)).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
         sx, sy = blk(T.sx[si, sj]).mean((1, 3)), blk(T.sy[si, sj]).mean((1, 3))
         a0, a45 = T.tw0[si, sj], T.tw45[si, sj]                      # the worse of a cell's four is what counts
@@ -613,7 +622,7 @@ class GlobalPlanner:
         crowd = np.zeros(tall.shape, bool)                          # somebody standing in the way: dear, not closed, or the robot goes round the block for a person who moves on
         for x, y, r, until in extra:
             crowd |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < (r + BALL) ** 2
-        return dict(tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
+        return dict(ramp=ramp, way=way, step=step, tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
     def _go_on(edge, phi, close, shut, z, far=40):
@@ -664,6 +673,11 @@ class GlobalPlanner:
         q = np.where(L["felt"], 1.0 / v_bump(k, side), self.typical)
         if a is None and L["felt"].sum() > 200:
             self.typical = float(q[L["felt"] & ~L["tall"]].mean())
+        q = np.maximum(q, 1.0 / v_step(L["step"]))
+        if L["ramp"].any():
+            q = np.where(L["ramp"], np.maximum(q, 1.0 / Caps.v_ramp), q)
+            if a is not None:
+                q = q + np.where(L["ramp"] & (np.abs(np.cos(L["way"] - a)) < math.cos(Caps.ramp_off)), 15.0, 0.0)
         return np.maximum(S, q)
 
     @staticmethod

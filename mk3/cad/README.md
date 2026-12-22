@@ -43,6 +43,11 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 - This shows that the bearing stands the moment. It does not prove its load rating for all of LC7: calc_arm.py gives a factor of only about 1.1 there with the lowest rating listed for a 61810 (4.15 kN).
   Ask the vendor for the type of the bearing.
 
+To test before the robot climbs its first stair: one rear omni-wheel with the rollers of our own, alone on its shaft. All three confirm a calculation (calc_arm.py, "omni-wheel, one alone"), nothing is measured yet.
+- One spare roller: press the sleeve out of the tread. It must hold 1,650 N (5 MPa in the bond).
+- Under a press, on the middle of a roller and then with the wheel turned 10 deg: 1,000 N once, 5 s. Afterwards every roller turns by hand, no pin is bent (roll it on a glass plate), no slot is opened.
+- 350 N while a plate is drawn away under it along the wheel's axle, 100 mm, ten times: it rolls and does not rub; the pull stays below 35 N. Then some km on concrete, look at the tread every km. Wear is not calculated.
+
 To ask the maker of the RS04 (his data sheet and STEP file do not say it; until he answers the calculations use the assumption in brackets):
 1. Rear face, 10 x M4 on 106 mm: may the actuator be held by it, and what tilting moment, side force and axial force does it carry for a short time (landing: 474 N m, 5.4 kN, 3.0 kN) and for good?
 2. Which alloy and process is the housing, with what yield strength (die-cast, 140 MPa), and how deep are the rear M4 threads (5.5 mm carry), with what torque (2.3 N m)?
@@ -175,12 +180,17 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **LC8, a tip lands on a stair** (`calc_land.py`, `calc_arm.py`; calculated, not measured). The stairs' simulation gives the right speed and impulse of a landing but not its peak: its contact is a damper of
   6 ms, its arm rigid, its step 2 ms. `calc_land.py` takes its hardest landings again with the polyurethane as finite elements press it, tube and bearings that give, steps of 0.05 ms. The pulse is 5 to 7 ms
   long. The tread decides its height (calculated with 35 MPa, the stiff end; with 25 MPa a tenth less); the arm's give lowers it only when the stair is hit at an angle to the arm (a third at 20 deg).
-  - Allowed: **600 N front, 570 N rear, along the arm at 100 Hz in the simulation**, or 0.39 and 0.32 m/s of the tip towards the surface it hits. The controller aims at 515 N.
+  - Allowed: **600 N front, 570 N rear, along the arm at 100 Hz in the simulation**, or 0.39 and 0.31 m/s of the tip towards the surface it hits. The controller aims at 515 N.
   - First to go, front: the clutch bearing, when one wheel takes all (1.35 kN are its static rating), then the clutches' torque. Rear: the trunnion's 61902, when the inner wheel takes all: the omni-wheel stands
-    1.5 mm lower on the gap between two of its rollers, and the two wheels are turned 30 deg against each other. So any force on the rear tip can be on one wheel.
+    1.8 mm lower on the gap between two of its rollers, and the two wheels are turned 30 deg against each other. So any force on the rear tip can be on one wheel. **The trunnion is the smallest reserve of the
+    arm: 1.1 at the controller's 515 N, 1.0 asked (static rating, a dent and no break).**
   - Fatigue: 1,000 flights of 7 steps, 40,000 blows on the rear arm and 5,000 on the front one, every one as hard as the hardest: tube at its screw holes 1.8. Finite elements: tip housing 1.40 on yield, hub and tube over 3.
-  - **Not proven: the rear omni-wheels.** One can get 388 N (LC7) and 1.0 kN in a hard landing. The vendor's 50 lb (222 N) is the load above which the rollers no longer turn: the rubber bulges until it rubs on the
-    plates. The pins are hardened steel, 1/8 x 1 inch (vendor's am-1019). Proposed: rollers of our own on the same pins.
+- **Rear omni-wheels: vendor's plates, rollers of our own** (`omni_roller` in `arm.py`, drawing in the release: polyurethane 86A cast on one through sleeve of CuSn8). The vendor's 50 lb (222 N) are the load
+  above which his rubber rollers no longer turn: they bulge until they rub on the plates. One wheel can get 389 N (LC7) and 1.0 kN in a hard landing. No bought wheel of 80 x 24 mm carries more than 30 kg.
+  - One wheel alone, 389 N again and again / 1.0 kN once: pin 6.4 / 2.5 on yield, sleeve 4.0 / 1.6, the ends of the tread move out 0.48 of the 0.70 mm they have, so the rollers turn.
+  - Pins: hardened ground dowel pins 1/8 x 1 inch, ASME B18.8.2 (Kent / Lawson 93009, core HRC 47 to 58). Not those of the kit, their hardness is not stated.
+  - Phase: the two wheels sit on one shaft, held by their M8. Turned 30 deg against each other they roll smoothly, one hands over to the other (jump of the vertical speed 0.1 of the rolling speed). In the same
+    phase they would share the load on flat ground, but both would drop 1.8 mm into the gap six times per turn, with a jump of 0.6 of the rolling speed: at 0.5 m/s that is as hard as the landing limit. So: 30 deg.
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.

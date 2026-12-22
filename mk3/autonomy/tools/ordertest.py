@@ -24,9 +24,9 @@ for case in range(20):
 
     def price(U):
         X = np.empty((len(U), T, 6))
-        return fast.rollout(x0, U.copy(), DT, D, E, field_phi, rough, tw[0], tw[1], BUMP, *g, unseen, hidden, o, o, CELL, n, BALL, _ARMS, V, ANG, o, o, PC, vmax, P, 3.5, T_REACT,
+        return fast.rollout(x0, U.copy(), DT, D, E, field_phi, vstep, tw[0], tw[1], BUMP, *g, unseen, hidden, o, o, CELL, n, BALL, _ARMS, V, ANG, o, o, PC, vmax, P, 3.5, T_REACT,
                             np.zeros(2), 1.0, 0.35, 0.0, X, 4.0, 4.5), X
-    field_phi, rough, tw = field(9, 1.5), np.maximum(field(5, 0.05), 0), (field(6, 0.3), field(6, 0.3))
+    field_phi, vstep, tw = field(9, 1.5), np.where(field(5, 1) > 0.5, 0.4, 9.0).astype(np.float32), (field(6, 0.3), field(6, 0.3))
     J, X = price(U)
     k = rng.permutation(len(U))
     J2, X2 = price(U[k])

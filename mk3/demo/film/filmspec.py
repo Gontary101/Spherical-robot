@@ -85,7 +85,7 @@ def fit(s):
         if not r.get(k): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
-    w = claims(s, r)
+    w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
@@ -94,7 +94,7 @@ def fit(s):
     return f"made with another controller than {c}: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
 
 
-def quantities(s, r):
+def quantities(s, r, reach=(0.0,)):
     """What a caption can be checked against, one value per frame of the shot. speed (m/s), pitch (deg), lean: axle against the horizontal (deg), height: climbed since the start of the shot (m),
     slope: of the robot's way over 0.4 m (deg), step: of the ground under the robot over 60 mm (m), stands: 1 when its arms are down and it drives or stands, sees: 1 when the recording has points at that moment."""
     import layout as L
@@ -106,11 +106,22 @@ def quantities(s, r):
     q = P[i, 3:]; lean = np.degrees(np.arcsin(np.clip(np.abs(2 * (q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1])), 0, 1))); xy = P[:, :2]; way = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
     def slope(j):
         a, b = np.searchsorted(way, way[j] - .2), min(np.searchsorted(way, way[j] + .2), n - 1); d = way[b] - way[a]; return math.degrees(math.atan2(P[b, 2] - P[a, 2], d)) if d > .3 else 0.0
-    def step(j):
-        a, b = ([float(np.interp(way[j] + d, way, xy[:, k])) for k in (0, 1)] for d in (-.03, .03)); return ground(*b) - ground(*a)
+    def step(j):                                                 # largest one within reach along the way
+        o = []
+        for e in reach: a, b = ([float(np.interp(way[j] + e + d, way, xy[:, k])) for k in (0, 1)] for d in (-.03, .03)); o.append(ground(*b) - ground(*a))
+        return max(o, key=abs) if len(o) > 1 else o[0]
     M = r["info"].get("modes", []); mode = [next((m for a, m in reversed(M) if a <= x), "") for x in t]
     return dict(speed=np.interp(t, g, np.abs(r["v"])), pitch=np.interp(t, g, r["pitch"]), lean=lean, height=P[i, 2] - P[i[0], 2], slope=np.array([slope(j) for j in i]), step=np.array([step(j) for j in i]),
                 stands=np.array([float(m == "drive") for m in mode]), sees=np.array([float(len(latest(r.get("points") or [], j) or []) > 0) for j in i]))
+
+
+EDGE = (.018, .42)                                               # m, m/s: edges from this height on the controller takes at 0.3 to 0.4 m/s only (control, 22 December; 0.02 for the ripple of the speed)
+
+
+def hasty(s, r):
+    """Why a shot shows an edge taken faster than the controller is proven for, or None. The edge is looked for under the robot and 0.35 m before and behind it, where its tips stand."""
+    Q = quantities(s, r, (-.35, 0.0, .35)); k = np.flatnonzero((np.abs(Q["step"]) >= EDGE[0]) & (Q["speed"] > EDGE[1]))
+    return f"frame {k[0]}: an edge of {1e3 * abs(Q['step'][k[0]]):.0f} mm at {Q['speed'][k[0]]:.2f} m/s, proven are {EDGE[1] - .02:.1f}" if len(k) else None
 
 
 def claims(s, r):

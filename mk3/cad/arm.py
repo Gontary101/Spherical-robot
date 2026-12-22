@@ -32,7 +32,7 @@ TWO = TW - 1.0                         # the outer skate wheel, 24 wide, stands 
 YM = (TW + TW2) / 2                    # 13: middle of the tip
 HB = 16.0                              # half width of the bearing housing: y -3 ... 29
 SH_L = 53.0                            # rear tip shaft
-BOND_L = 11.90                         # inner skate boss on the front shaft: all the boss has but 0.1, so that the M8 clamps the boss and not the shaft
+BOND_L = 11.95                         # inner skate boss on the front shaft: all the boss has but 0.05; the M8 shortens the boss by 0.02 and so still clamps it and not the shaft
 R_KEEP = S.ARM_L - S.TIP_R - 1.2       # inside this radius from the pivot only the strip |y| > 35 is free (body modules own the rest)
 STOP_S = {1: 300.0, -1: 57.0}          # stops, distance along the arm: stow (where the plug of the tip backs the tube), and minimum (closer in: it stays above the deck)
 CUP_Y = {1: 37.0, -1: 43.0}            # inner end of the stops' rubber cups
@@ -61,7 +61,7 @@ SPEC = {
     "tip_shaft_head": dict(material="C45 bar 22", process="CNC turn: 15 h6 with a head 22 h7 x 11, both ends tapped M8", finish="oiled", price=20.0, fit="15 h6 in the clutches, head 22 h7 in the wheel's bearing seat",
                            note="the head is the outer wheel's boss: in one piece, because that wheel can carry 515 N alone (LC7b)"),
     "skate_boss": dict(material="7075-T6 bar 22", process="CNC turn", finish="none (bonded on the shaft)", price=8.0, fit="22 h7 in the wheel's bearing seat, bore 15 H7",
-                       note="inner wheel only; must stand 0.1 ... 0.4 proud of the shaft's end"),
+                       note="inner wheel only; must stand 0.05 ... 0.4 proud of the shaft's end"),
     "skate_cap": dict(material="steel S235 4 mm", process="laser cut 21.8 / 9, countersink 90 deg", finish="zinc", price=1.5),
     "omni_boss": dict(material="7075-T6 bar 36", process="CNC turn, 3 x M5", finish="clear anodise", price=13.0, fit="bore 15 H7"),
     "omni_roller": dict(material="sleeve CuSn8 (CW453K), tread polyether polyurethane (PTMEG), cast, 86 Shore A +-3", process="turn the sleeve, blast it, primer, cast the polyurethane, turn the barrel", finish="none", price=21.0,

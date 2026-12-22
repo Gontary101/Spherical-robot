@@ -256,17 +256,19 @@ class MB:
             own = (tri[:, 0] >= a) & (tri[:, 0] < e)
             lo, hi = V[a:e].min(0) - reach, V[a:e].max(0) + 0.002
             o = tri[~own & (V[tri].min(1) < hi).all(1) & (V[tri].max(1) > lo).all(1)]
-            p = V[np.unique(o)] if len(o) else V[:0]
-            p = p[((p > lo) & (p < hi)).all(1)]
-            t = tri[own] - a
+            u, o = np.unique(o, return_inverse=True)
+            p, o, t = V[u], o.reshape(-1, 3).tolist(), (tri[own] - a).tolist()
+            T0 = ([BVHTree.FromPolygons(p.tolist(), o, all_triangles=True)] if o else []) + ([under] if under else [])
+            p = np.unique(p[((p > lo) & (p < hi)).all(1)], axis=0)
+            own = np.unique(V[a:e], axis=0, return_index=True)[1]              # corners that several faces share, once
 
             def hang(w):                                      # distance to the others, and how far it is down to them
-                me = BVHTree.FromPolygons(w.tolist(), t.tolist(), all_triangles=True)
+                me = BVHTree.FromPolygons(w.tolist(), t, all_triangles=True)
                 d, h = 1.0, 1.0
-                for T in ([BVHTree.FromPolygons(V.tolist(), o.tolist(), all_triangles=True)] if len(o) else []) + ([under] if under else []):
+                for T in T0:
                     if me.overlap(T):
                         return 0.0, 0.0
-                    for q in w:
+                    for q in w[own]:
                         n = T.find_nearest(Vector(q), reach)
                         d = min(d, n[3]) if n[0] is not None else d
                         n = T.ray_cast(Vector(q), down, reach)
