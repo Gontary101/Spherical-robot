@@ -9,6 +9,7 @@ from stack import Autonomy
 CASES = [(f"flight {n} x {r}/{t}", [(k * t / 1000, r / 1000) for k in range(n)], False) for n, r, t in ((7, 128.6, 320), (3, 150, 300), (2, 100, 400), (4, 80, 350), (2, 160, 600))]
 CASES += [("beam 100 high 200 wide", [(0, .10), (.2, -.10)], False), ("beam 80 high 400 wide", [(0, .08), (.4, -.08)], False)]
 CASES += [(f"kerb {h}", [(0, h / 1000)], True) for h in (60, 100, 140, 200)] + [("kerbs 120 + 120, 2.5 m apart", [(0, .12), (2.5, .12)], True)]
+Caps.allow(200)
 bad = 0
 for name, st, go in CASES:
     for down in (False, True):

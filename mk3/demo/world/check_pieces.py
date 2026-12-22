@@ -3,7 +3,7 @@ speaks for the other two of the same object); here each part of a mesh that is c
 
     python3 check_pieces.py [visible.npz]          exit code 1 when a piece floats
 
-Pieces nearer than GAP to one another hold together; from the ground upwards everything must be reached. A piece that is not gets listed with its place, its
+Pieces nearer than GAP to one another hold together, but what has its hold straight below it lies or stands there and must be nearer than LIES; from the ground upwards everything must be reached. A piece that is not gets listed with its place, its
 size and the distance to what is nearest."""
 import collections
 import os
@@ -17,7 +17,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-GAP = 0.003                                                   # m
+GAP, LIES = 0.003, 0.001                                      # m: for what is fixed by a bracket or screw; for what lies or stands on something
 GROUND = ("earth", "street", "setts", "pavement", "square", "lane", "yard", "park_wall", "drain", "ramp", "stairs", "kerb", "gutter", "gully", "manhole", "passage", "zebra", "brook")       # what carries everything else
 WALLS = ("house", "main_building", "church", "rampwall", "terrace_wall", "south_wall", "stair_cheek", "garden_wall", "gate_wall", "lobby", "passage_inside")            # their foot stands in the soil
 # hanging and lying leaves, grass, sand: thousands of thin bits that litter.py, green.py and wind.py laid down one by one with their own test; the distance
@@ -61,7 +61,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
             hi.append(a.max(0))
             base.append(ground or n.startswith(WALLS) and lo[-1][2] < foot + 0.05)
     lo, hi, base = np.array(lo), np.array(hi), np.array(base)
-    N, model = len(name), {}
+    N, model, high = len(name), {}, {}
     print(f"{N} pieces of {len(set(name))} objects, {time.time() - t0:.0f} s", flush=True)
 
     def body(i):
@@ -78,6 +78,17 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
     def apart(i, j):
         """0 when they cut each other"""
         return max(0.0, fcl.distance(body(i), body(j), fcl.DistanceRequest(), fcl.DistanceResult()))
+
+    def holds(i, j):
+        """Does i, which is held, hold j?"""
+        r = fcl.DistanceResult()
+        d = fcl.distance(body(i), body(j), fcl.DistanceRequest(enable_nearest_points=True), r)
+        if d <= LIES or d > GAP:
+            return d <= LIES
+        up = (np.asarray(r.nearest_points[1]) - np.asarray(r.nearest_points[0]))[2] / d
+        if up > 0.8:                                          # it lies on i, too high; something else may still hold it
+            high[j] = (d, name[i])
+        return up <= 0.8
     held, todo = base.copy(), collections.deque(np.flatnonzero(base))
     tests = turn = 0
     while todo:                                              # from the ground on: what touches something that is held is held
@@ -94,7 +105,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         near = np.r_[narrow[a:b][(nlo[a:b] <= hi[i] + GAP).all(1) & (nhi[a:b] >= lo[i] - GAP).all(1)], broad[(lo[broad] <= hi[i] + GAP).all(1) & (hi[broad] >= lo[i] - GAP).all(1)]]
         for j in near[~held[near]]:
             tests += 1
-            if apart(i, j) <= GAP:
+            if holds(i, j):
                 held[j] = True
                 todo.append(j)
     free = np.flatnonzero(~held)
@@ -130,7 +141,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
               f"{1e3 * best:.1f} mm from {what}" if best < 9 else "nothing within a metre", flush=True)
     for w, c in fine.items():
         print(f"  right as it is: {c} pieces: {w}")
-    print("RESULT", "FAIL" if bad else "PASS", f"pieces: {N} pieces, {tests} pairs measured, {bad} float (more than {1e3 * GAP:.0f} mm from everything that is held), {time.time() - t0:.0f} s")
+    print("RESULT", "FAIL" if bad else "PASS", f"pieces: {N} pieces, {tests} pairs measured, {bad} float (more than {1e3 * GAP:.0f} mm from everything that is held, or more than {1e3 * LIES:.0f} mm above what they lie on), {time.time() - t0:.0f} s")
     return bool(bad)
 
 

@@ -429,7 +429,7 @@ def bike(paint="bike_paint", name="bike", seed=11):
         G.append([(st[0] - 0.12 + 0.27 * u, w * math.sin(t), st[2] + 0.030 + 0.028 * math.cos(t) - 0.02 * u + (0.0 if abs(t) < 1.6 else -0.03)) for t in np.linspace(-2.2, 2.2, 13)])
     b.sheet(np.array(G), "saddle", flip=True)
     b.tube([st - (seat1 - bb) * 0.02, (st[0], 0, st[2] + 0.0098)], 0.0125, "steel", 12)             # clamp on the post, and the springs between its plate and the leather
-    for x, y, h in ((-0.055, -0.011, 0.0505), (-0.055, 0.011, 0.0505), (0.060, 0.0, 0.0425)):
+    for x, y, h in ((-0.055, -0.011, 0.0514), (-0.055, 0.011, 0.0514), (0.060, 0.0, 0.0434)):
         b.tube([(st[0] + x, y, st[2] + 0.0262), (st[0] + x, y, st[2] + h)], 0.006, "steel", 10)
     b.box((st[0] - 0.01, 0, st[2] + 0.018), (0.10, 0.02, 0.008), "steel", r=0.003)
     stem = head1 + unit(head1 - head0) * 0.14

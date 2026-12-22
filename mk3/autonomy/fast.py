@@ -93,9 +93,10 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, t, step, rmax,
 
 
 @njit(cache=True)
-def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG):
+def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG, S):
     """Fold points into the fine height map (n x n ring buffer cells addressed modulo n): Kalman mean of what agrees within
-    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell."""
+    3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell;
+    S: variance of its heights beyond the sensors' noise, over the last ten returns or so."""
     n = len(H)
     i0, j0 = int(np.floor(y0 / cell)), int(np.floor(x0 / cell))
     for k in range(len(P)):
@@ -105,10 +106,11 @@ def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG):
         i, j, z, r = i % n, j % n, P[k, 2], s2[k]
         W[i, j] += 1.0
         if T_[i, j] < 0:
-            H[i, j], V[i, j], T_[i, j], NG[i, j] = z, r, t, 0
+            H[i, j], V[i, j], T_[i, j], NG[i, j], S[i, j] = z, r, t, 0, 0.0
             continue
         p = V[i, j] + 1e-6 * min(max((t - T_[i, j]) / 0.1, 0.0), 100.0)
         d = z - H[i, j]
+        S[i, j] += (min(d * d, 0.01) - r - S[i, j]) / min(W[i, j], 10.0)
         if d * d < 9.0 * (p + r) + 1e-4:
             K = p / (p + r)
             H[i, j] += K * d

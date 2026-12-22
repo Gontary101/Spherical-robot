@@ -617,7 +617,7 @@ def ends(coll):
     b = MB(19)                                               # feet of the cheeks; before the front of the house in the south
     beds = [(foot - 0.0015, L.X_SQ + 0.012, S, L.STAIR_Y[0] - 0.2 - 0.003), (foot - 0.0015, L.X_SQ + 0.012, L.STAIR_Y[1] + 0.2 + 0.002, L.RAMP["y0"] - 0.005)]
     for y0, y1 in ((L.CHEEKS["y"][0][0] - 0.004, L.CHEEKS["y"][0][1] - L.WALL_IN), (L.CHEEKS["y"][1][0] + L.WALL_IN, L.CHEEKS["y"][1][1] + 0.004)):
-        for r in left_over(foot - 0.0015, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
+        for r in left_over(foot - 0.0010, L.X_SQ + 0.013, y0, y1, standing() + beds, 0.0005):
             bedsheet(b, *r, L.Z1, "bed")
     for y0, y1 in ((L.STAIR_Y[0] - L.WALL_IN, L.STAIR_Y[0]), (L.STAIR_Y[1], L.STAIR_Y[1] + L.WALL_IN)):                     # and in front of the mortar beside the lowest step
         bedsheet(b, foot - 0.0010, L.X_STAIR + 0.0095, y0, y1, L.Z1, "bed")

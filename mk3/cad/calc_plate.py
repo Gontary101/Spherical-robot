@@ -3,7 +3,7 @@ The far side plate (it carries the arm's actuator) under the arm's loads at EVER
     python3 mk3/cad/calc_plate.py [--stress]                    # exits non-zero below a safety factor of iface.py's cases, or when something touches
 
 Six unit loads on the actuator's ring are solved once (CalculiX); every state is a sum of them: LC5, LC7, LC7b, both wheels of the tip, both senses of the side
-force, arm from stop to stop, motor from full torque one way to full torque the other way.
+force, arm from stop to stop, motor from full torque one way to full torque the other way; LC8, a tip that lands on a stair (land.json), as a load that rests, at every angle.
  stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Its screws hold it rigidly here, so the stress beside the deck's last screw
              comes out too high: for information only, calc_drop.py judges the same cases on the whole frame, where pan and deck give. Then with the trunnion:
              the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
@@ -40,6 +40,8 @@ SIDE = max(C.LC7["F_lateral"], 90.0)                                # N sideways
 CASES = {"LC5": (300.0, 120.0, 1.5), "LC7": (C.LC7["F"], SIDE, 1.5), "LC7b": (515.0, SIDE, 1.2),      # force in the arm's plane, sideways, factor
          "slab A": (145.0, 110.0, 1.5), "slab B": (356.0, 64.0, 1.5), "slab C": (140.0, 127.0, 1.5)}      # pairs of one instant in simulated climbs over 20 mm slabs (15 Hz), front tip against
 #                                                                     an edge while the robot turns, arm 39 ... 40 deg below the horizontal; C without the mast. Here at every angle and in every direction
+LANDS = {n: q for n, q in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "land.json"))).items() if max(q["wheels"]) < 1500}      # the harder ones the arm itself does not stand (calc_arm.py): limits for the controller
+CASES["LC8"] = (max(q["along"] for q in LANDS.values()), max(abs(i["root"][1]) for q in LANDS.values() for i in q["states"]), 1.2)      # along the arm, out of its plane
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 ROOM = {STOWED: 0.9, MOVING: 0.5}                                   # mm that must be left with the bearing at its pass mark, front and rear arm; in the climbing cases nothing may touch
 M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
@@ -146,8 +148,27 @@ def axes(q):
     return np.array((math.cos(a), 0, math.sin(a))), np.array((-math.sin(a), 0, math.cos(a)))
 
 
-def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
+def landed(qs, arms):
+    """LC8: what the arm puts on its actuator in every instant of land.json, as if its moments came from forces at the tip (that bends the tube most). -> as states(), three forces each"""
+    out, Pv, L = np.array((0, -1.0, 0)), C0 * (1, 0, 1) - (0, sum(S.ARM_Y) / 2, 0), S.ARM_L
+    for q in qs:
+        e = axes(q)[0]
+        E = np.array((e, out, np.cross(e, out)))
+        for n, k, r in [(n, k, i["root"]) for n, p in LANDS.items() if n.split("_")[1] in arms for k, i in enumerate(p["states"])]:
+            f, m = -np.array(r[:3]), -1e3 * np.array(r[3:])         # the file has what the body gives to the arm
+            t = np.array((0, m[2], -m[1])) / L
+            yield np.array((f - t - (0, 0, m[0] / 1e3), t, (0, 0, m[0] / 1e3))) @ E, Pv + np.array((0 * e, L * e, 1e3 * out)), (q, n, k), np.array((0.0, L, 0.0))
+
+
+def say(t):
+    return f"arm {t[0]:.0f} deg, " + (f"motor {t[1]:+.1f}, wheel y {t[2]:.0f}, side {t[3]:+d}" if len(t) > 3 else f"landing {t[1]}, instant {t[2]}")
+
+
+def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0), arms="FR"):
     """-> force, point, (arm angle, share of the motor's torque, y of the wheel, sense of the side force), its distance along the arm."""
+    if name == "LC8":
+        yield from landed(qs, arms)
+        return
     W_, H = BEARING[name]
     T = min(W_, I.LOADS["LC5 arm at peak torque"]["T"] * 1000 / S.ARM_L)
     for q in qs:
@@ -161,7 +182,7 @@ def states(name, qs, shares=(-1.0, -.5, 0.0, .5, 1.0)):
 
 def two_supports(pl, F, at, k=K_TILT, play=PLAY):
     """-> loads on the ring, motion of the hub at its bearing, its tilt, force of the trunnion, moment in the actuator's bearing (N m)."""
-    B_, Q = C0 * (1, 0, 1) + (0, YB, 0), C0 * (1, 0, 1) + (0, YT, 0)
+    B_, Q, soft = C0 * (1, 0, 1) + (0, YB, 0), C0 * (1, 0, 1) + (0, YT, 0), getattr(pl, "soft", C_TRUNNION)
 
     def res(w, F, at, off):                                         # w: force of the trunnion (x, z), tilt of the hub (about x, z)
         R, th = np.array((w[0], 0, w[1])), np.array((w[2], 0, w[3]))
@@ -170,7 +191,7 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY):
         d = th - (m[3], 0, m[5])
         u = m[:3] + np.cross(m[3:], B_ - C0) + np.cross(th, Q - B_)
         M = np.atleast_2d(np.cross(at - B_, F)).sum(0) + np.cross(Q - B_, R) - k * (d - off)
-        return np.array((u[0] + C_TRUNNION * R[0], u[2] + C_TRUNNION * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
+        return np.array((u[0] + soft * R[0], u[2] + soft * R[2], M[0] / 1e4, M[2] / 1e4)), v, m, d, R
     o = np.zeros(3)
     if k not in pl.inv:
         pl.inv[k] = np.linalg.inv(np.array([res(e, o, C0, o)[0] for e in np.eye(4)]).T)
@@ -216,8 +237,7 @@ def stress(pl):
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
         sf, need = C.SY["al"] / best[0], CASES[name][2]
         bad, most = bad + (k > 0 and sf < need), max(most, top)
-        print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} ({f'needs {need}' if k else 'judged in calc_drop.py'}){' LOW' if k and sf < need else ''}   arm {best[2][0]:.0f} deg, "
-              f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
+        print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} ({f'needs {need}' if k else 'judged in calc_drop.py'}){' LOW' if k and sf < need else ''}   {say(best[2])}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
     q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in BEARING}
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))
     fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")
@@ -329,7 +349,7 @@ class Scene:
     def loads(self, name):
         """-> force, point, tag of the state, distance along the arm."""
         if name in CASES:
-            yield from states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0))
+            yield from states(name, np.arange(-90, 45.1, 5.0), (-1.0, 0.0, 1.0), "F" if self.sd > 0 else "R")
             return
         for a in np.r_[np.arange(45, 153.1, 4.0), S.STOW_DEG - 1] if name == MOVING else [S.STOW_DEG]:
             e, n = axes(a)
@@ -341,13 +361,13 @@ class Scene:
         (e, n), T0 = axes(q), W.spin(-1, q)
 
         def state(Fr):
-            L = [(F, at, l0)] + ([(np.array((0, Fr, 0)), C0 * (1, 0, 1) + A.STOP_S[1] * e + (0, -46.0, 0), A.STOP_S[1])] if Fr else [])
+            L = list(zip(np.atleast_2d(F), np.atleast_2d(at), np.atleast_1d(l0))) + ([(np.array((0, Fr, 0)), C0 * (1, 0, 1) + A.STOP_S[1] * e + (0, -46.0, 0), A.STOP_S[1])] if Fr else [])
             v, uB, th, _, _, _ = two_supports(self.pl, np.array([x[0] for x in L]), np.array([x[1] for x in L]), k, play)
 
             def move(X):
                 s = np.clip((X - C0) @ e - 25.0, 0, None)           # the tube starts 25 mm from the pivot
                 u = uB + np.cross(th, X - C0 * (1, 0, 1) - (0, YB, 0))
-                for f, _, l in L:
+                for f, _, l in [x for x in L if x[2] > 25]:
                     t = np.minimum(s, l - 25.0)
                     u = u + np.outer(t * t * (3 * (l - 25.0) - t) / 6 + np.maximum(s - l + 25.0, 0) * (l - 25.0) ** 2 / 2, np.array((0, f[1], 0)) / TUBE[0] / TUBE[1] + (f @ n) * n / TUBE[0] / TUBE[2])
                 return u
@@ -414,7 +434,7 @@ def clearances(pl, names=(*CASES, MOVING, STOWED)):
         print(f"\n{name}, {sc[sd].title}, bearing {k:.0e} N mm/rad{'' if k == K_TILT else ' (would fail the bench test: for information)'}: plate moves up to {big[0]:.2f} mm, hub {big[1]:.2f},"
               f" end of the arm {big[2]:.2f}{f'; {big[3]:.0f} N on the rest' if big[3] else ''}")
         for d, d0, tag, a, b in r[:6]:
-            print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} arm {tag[0]:.0f} deg, motor {tag[1]:+.0f}, side {tag[3]:+d}{'   TOUCHES' if d <= 0 else f'   < {ROOM[name]}' if d < ROOM.get(name, 0.0) else ''}", flush=True)
+            print(f"   {d:5.2f} mm left of {d0:5.2f}  {a:24s} {b:24s} {say(tag)}{'   TOUCHES' if d <= 0 else f'   < {ROOM[name]}' if d < ROOM.get(name, 0.0) else ''}", flush=True)
         bad += sum(x[0] <= 0 or x[0] < ROOM.get(name, 0.0) for x in r) if k == K_TILT else 0
     # the closest place of each case with a worse bearing: at which reading of the bench test would it touch?
     near = [(next(x for x in r if x[3] in {a.name for a in sc[sd].arm}), n, sd) for (n, k, sd), (_, r) in R.items() if k == K_TILT]

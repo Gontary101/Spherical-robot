@@ -9,7 +9,10 @@ import os
 import sys
 
 if sys.argv[1] == "wheels":
+    import shutil
     import numpy as np
+    if os.path.exists(sys.argv[2][:-4] + ".load.csv"):             # what the tyres carry (drives.py with LIFT)
+        shutil.copy(sys.argv[2][:-4] + ".load.csv", os.path.join(sys.argv[3], "load.csv"))
     z, c = np.load(sys.argv[2]), 2 * math.pi / 4096
     np.savetxt(os.path.join(sys.argv[3], "wheels.csv"), np.column_stack([z["t"], np.floor(z["q"][:, 7:9] / c) * c])[::5], "%.6f", ",", header="t,left,right", comments="")
     sys.exit()

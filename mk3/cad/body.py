@@ -1297,7 +1297,7 @@ def mast(k):
     k.add("mast_box", mast_box(), rho="al")
     for t, sg in (("F", 1), ("R", -1)):
         for i in (0, 1):
-            k.link(f"mast_pin_{t}{i}", "mast_box", "in its hole, both reamed together")
+            k.link(f"mast_pin_{t}{i}", "mast_box", "8 H7 reamed through wall and lug together, after the eight screws of the box are tight")
         for i, (a, b) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
             k.screw(f"mast_screw_{t}{i}", 4, (sg * XB[1], a * MAST_AT[0], b * MAST_AT[1]), (-sg, 0, 0), ["mast_box", "drive_ring"], head="BHCS", grade="8.8", max_engage=8.0, L=10, step="B8 mast and bays", tool_len=60)
     k.add("guide_block", guide_block(), render="nylon", rho="pa12")

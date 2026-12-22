@@ -28,6 +28,7 @@ if "--norules" in sys.argv:                                       # read by plan
     os.environ["GYRA_NORULES"] = "1"
 import paths  # noqa: E402, F401
 import navworlds  # noqa: E402
+from planner import Caps  # noqa: E402
 from simworld import CAM_FINAL, KinSim, Sim  # noqa: E402
 from stack import LATENCY, Autonomy  # noqa: E402
 
@@ -51,9 +52,11 @@ def code_id():
 
 
 CODE = code_id()
+KERB_MM = Caps.kerb_mm                                             # what missions may cross; the worlds made of kerbs ask for more
 
 
 def make_run(scenario, ep, seed0, kin=False, trace=False, prior=True):
+    Caps.allow(200 if scenario == "kerbs" else KERB_MM)
     w = navworlds.make(scenario, ep, seed0)
     if not prior:
         w.prior = None
@@ -88,7 +91,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "success"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
-    rec = dict(scenario=scenario, code=CODE, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
+    rec = dict(scenario=scenario, code=CODE, kerb_mm=Caps.kerb_mm, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), shoulder=round(sim.shoulder, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
                track=track, ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),

@@ -3,7 +3,8 @@ The pieces come one after the other as on the robot. For each new one: where in 
   1. it must fit well by itself (SCORE, SHARE, AGAINST),
   2. no other place within reach may fit nearly as well (LEAD),
   3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
-Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that all tell the same story.
+Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that tell the same story, JOIN - 1 more than tell another one,
+after at least one whole piece (10 m) of way.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
 carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none."""
@@ -17,6 +18,7 @@ import loops as L
 
 SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    # tuned on the tuning drives only
 OLD = 25.0                                                         # m of way that must lie between
+LATE = 1.0                                                         # s: keyframes are handed over so much later, because a jump is noticed only after some scans; what came in between is thrown away
 JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
@@ -160,13 +162,13 @@ class Slam:
         self.early = []
 
     def gap(self):
-        """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3 and 6 m of way, and first of all it
+        """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3, 6 and 8 m of way, and first of all it
         may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too."""
         k = [i for i in range(self.first, len(self.X)) if self.way[i] >= self.way[-1] - L.PIECE]
         if len(k) > 5:
             self.P.append(self._piece(k, len(k) // 2))
         self.G.gaps.append(len(self.X))
-        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [3.0, 6.0]
+        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [3.0, 6.0, 8.0]
 
     def _piece(self, k, m):
         q = L.Piece([self.G.odo[i] for i in k], [self.X[i] for i in k], m, float(self.way[k[m]]))
@@ -210,7 +212,12 @@ class Slam:
         if not lp["ok"]:
             return False
         mates = [w for w in self.wait if same_story(lp, w, G)]
-        if len(mates) < JOIN - 1 if not G.joined(lp["t"], lp["q"]) else not mates and not any(same_story(lp, g, G) for g in G.loops[-6:]):
+        if G.joined(lp["t"], lp["q"]):
+            enough = mates or any(same_story(lp, g, G) for g in G.loops[-6:])
+        else:                                                      # across a cut
+            rest = [w for w in self.wait if w not in mates and G.part(w["q"]) == G.part(lp["q"]) and not G.joined(w["t"], w["q"])]
+            enough = len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= L.PIECE - 0.5
+        if not enough:
             self.wait.append(lp)
             return False
         before = G.T[-1].copy()
@@ -226,9 +233,11 @@ class Slam:
 def main():
     z = np.load(sys.argv[1])
     o = {k: float(v) for k, v in (a.split("=") for a in sys.argv[3:])}
-    k = z["kf"]
-    T, n, x = z["T"][k], np.r_[0, np.cumsum(z["kf_n"])], z["kf_x"]
-    X = [x[a:b] for a, b in zip(n, n[1:])]
+    k, n = z["kf"], np.r_[0, np.cumsum(z["kf_n"])]
+    cuts = z["anew"] if "anew" in z.files else np.zeros(0)
+    late = np.array([((a - LATE < t) & (t < a - 1e-6)) for a in cuts for t in [z["t"][k]]]).any(0) if len(cuts) else np.zeros(len(k), bool)
+    T, x = z["T"][k][~late], z["kf_x"]
+    X, k = [x[a:b] for a, b, o in zip(n, n[1:], late) if not o], k[~late]
     if o.get("worse"):
         T = worsen(T, o["worse"], int(o.get("seed", 0)))
     way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
@@ -240,7 +249,7 @@ def main():
         T, X, t = T[k], [X[i] for i in k], t[k]
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
         gaps = {a} if o.get("known") else gaps
-    gaps |= {int(np.searchsorted(t, a - 1e-6)) for a in (z["anew"] if "anew" in z.files else [])} - {0}   # where the filter had to begin a new map
+    gaps |= {int(np.searchsorted(t, a - 1e-6)) for a in cuts} - {0}   # where the filter had to begin a new map
     S, live = Slam(o.get("loops", 1)), []
     for i in range(len(T)):
         if i in gaps:

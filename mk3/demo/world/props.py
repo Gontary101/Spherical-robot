@@ -214,7 +214,7 @@ def cushion(b, w, mat, t=0.030, seed=4):
     ring = [(X[i, 0], Y[i, 0]) for i in range(41)] + [(X[-1, i], Y[-1, i]) for i in range(1, 41)] + [(X[i, -1], Y[i, -1]) for i in range(39, -1, -1)] + [(X[0, i], Y[0, i]) for i in range(39, 0, -1)]
     b.tube([(a, c, 0.0050) for a, c in ring], 0.0032, mat, 8, closed=True)
     for a, c in tufts:
-        b.rev([(0.0065, 0.0), (0.0060, 0.0016), (0.0030, 0.0028), (0.0001, 0.0030)], "sign_white", 12, c=(a * w / 2, c * w / 2 * 0.98, 0.0055 + max(0.0, t * 0.42 - 0.004)))
+        b.rev([(0.0065, 0.0), (0.0060, 0.0016), (0.0030, 0.0028), (0.0001, 0.0030)], "sign_white", 12, c=(a * w / 2, c * w / 2 * 0.98, 0.0050 + max(0.0, t * 0.42 - 0.004)))
 
 
 def _wool(col, fuzz=0.35, scale=900, stripe=None):
@@ -759,7 +759,7 @@ def bin_():
     f = [(p * 5 + q, (p + 1) * 5 + q, (p + 1) * 5 + q + 1, p * 5 + q + 1) for p in range(28) for q in range(4)]
     z = 0.47                                                  # let down on what lies there
     while any(BVHTree.FromPolygons((C.reshape(-1, 3) + (0.02, 0.045, z)).tolist(), f).overlap(T) for T in heap):
-        z += 0.002
+        z += 0.0005
     b.rev([(0.0001, 0.0), (0.028, 0.0), (0.040, 0.105), (0.0415, 0.106)], "cup_paper", 28, c=(0.02, 0.045, z), R=R)
     b.rev([(0.0425, 0.103), (0.0425, 0.110), (0.038, 0.112), (0.037, 0.118), (0.0001, 0.118)], "cup_lid", 28, c=(0.02, 0.045, z), R=R)
     b.rev([(0.1495, 0.3602), (0.115, 0.3671), (0.0001, 0.3673)], "bin_bag", 40)                      # the full bag they lie on

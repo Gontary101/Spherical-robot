@@ -53,17 +53,18 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     return t, T, ms
 
 
-def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, begin=0.0, snatch=0.0, **o):
+def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, begin=0.0, snatch=0.0, feel=1, **o):
     """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds.
     side: in that time not blind, but 1: nothing upright on the right side is there (a lone wall on the left), 2: nothing upright at all (open ground).
     kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py.
     cal: output of an earlier drive; mounting angles, IMU offsets and rolling radius are taken over from its end. begin: the filter is switched on so many s after the recording begins.
-    snatch: at second `at` it is taken away with its eyes shut: so many seconds of the recording are missing, and neither IMU nor wheels nor a clock say so."""
+    snatch: at second `at` it is taken away with its eyes shut: so many seconds of the recording are missing, and neither IMU nor wheels nor a clock say so.
+    feel: if the recording says what the tyres carry, the filter is told when that has been less than 60 N (of 350) for 0.3 s; 0: it has to notice by itself."""
     from lio import LIO
     if cal:
         z = np.load(cal)
         o["cal"] = dict(mount=z["mount"][-1], ba=z["ba"], bg=z["bg"], roll=z["roll"][-1])
-    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[])
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[], refused=[])
     r, last, keys, clouds = np.random.default_rng(5), None, [], []
     W = log.wheels if wheels else None
     if snatch:
@@ -87,12 +88,15 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
             x, s = x[k_], s[k_]
         if W is not None:
             n = int(np.searchsorted(W[:, 0], e + 1e-4))
+        if feel and log.load is not None:
+            q = log.load[(log.load[:, 0] > e - 0.3) & (log.load[:, 0] <= e)]
+            f.hands(len(q) > 20 and q[:, 1:].sum(1).max() < 60 or f.up_ and q[-10:, 1:].sum(1).mean() < 60)
         f(None if off else x, s, I[i:j], None if W is None or n < 10 else W[max(n - 12, 0):n])
         ms.append(1e3 * (time.perf_counter() - a))
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
             T = [f.levelled @ q for q in T] if f.whole else T
             extra["level_at"].append(f.t)
-        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure())
+        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure()), extra["refused"].append(f.refused)
         extra["mount"].append(LOG3(f.C))
         if kf and not off and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
             last = len(T) - 1

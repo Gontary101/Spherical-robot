@@ -610,7 +610,7 @@ def desk_more(coll, zt, T):
     b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
     for i in range(4):
         for j in range(3):
-            b.box(np.array([-0.005 - i * 0.021, 0.004 - j * 0.022, 0.0435 - 0.0021 * i]) + (0, 0, 0.001), (0.0075, 0.0085, 0.0025), "sign_white", r=0.0015, R=bl.ry(-0.10))
+            b.box(np.array([-0.005 - i * 0.021, 0.004 - j * 0.022, 0.0435 - 0.0021 * i]) + (0, 0, 0.0002), (0.0075, 0.0085, 0.0025), "sign_white", r=0.0015, R=bl.ry(-0.10))
     b.box((0.062, -0.018, 0.0495), (0.020, 0.052, 0.0012), "screen", r=0.0008, R=bl.ry(-0.10))
     q = np.linspace(-1, 1, 26)                                # handset
     b.tube(np.stack([0.100 * q, 0.058 + 0 * q, 0.062 - 0.012 * np.abs(q) ** 3], 1), 0.0125 + 0.0075 * np.abs(q) ** 6, "phone", 14)
@@ -840,7 +840,7 @@ def low_table(coll):
     w, h = 0.30, 0.23
     for i in range(4):
         x, y = np.meshgrid(np.linspace(0, 1, 13), np.linspace(0, 1, 11), indexing="ij")
-        q = 0.0011 + 0.0016 * i + 0.0045 * (i + 1) / 4 * np.sin(math.pi * x) * (0.5 + 0.5 * np.sin(4 * y + i)) + 0.007 * (i + 1) / 4 * np.clip(x - 0.8, 0, 1) * 5 * y
+        q = 0.0011 + (0.0003 + 0.0013 * np.minimum(1.0, x / 0.17)) * i + 0.0045 * (i + 1) / 4 * np.sin(math.pi * x) * (0.5 + 0.5 * np.sin(4 * y + i)) + 0.007 * (i + 1) / 4 * np.clip(x - 0.8, 0, 1) * 5 * y
         G = np.stack([(x - 0.5) * w * (1 - 0.006 * i), (y - 0.5) * h, q], -1)
         if i < 3:
             b.sheet(G, "newsprint")

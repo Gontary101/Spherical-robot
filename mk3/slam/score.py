@@ -267,6 +267,7 @@ def walls(folder, files):
             M.keyframe(A, None, t[k])
             c = cells(y)
             M.learn(c[:, 0] + A[0, 3], c[:, 1] + A[1, 3], np.ones(len(c), bool), c[:, 2] > 0, None, None, t[k])
+        M.flush()
         M.S.G.T = list(T)
         a = time.perf_counter()
         return M.prior(), time.perf_counter() - a, len(M.tiles)

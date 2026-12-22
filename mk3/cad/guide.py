@@ -30,7 +30,8 @@ INK, GREY, LINE, MARK = HexColor("#1b1f24"), HexColor("#6a727c"), HexColor("#c9c
 TX = ParagraphStyle("t", fontName="Helvetica", fontSize=7.6, leading=9.2, textColor=INK)
 STAGE = ["The right half", "Drives with mast and bays", "Pan and deck", "The left half closes the frame", "Arm journals", "Power electronics", "Battery packs", "Hub cores", "Drive shafts", "Hemispheres",
          "Belt, lights, console, drawers", "Foam plugs", "Caps"]
-GLUE = re.compile(r"bond|press|compound|adhesive|acryl|epoxy|glue|fit|snap|weld|solder|thread|stretch|clip|tongue|dovetail|hook|magnet", re.I)
+SIDED = {*STAGE[4:10], *STAGE[11:]}                                # done on one side after the other
+GLUE = re.compile(r"bond|press|compound|adhesive|acryl|epoxy|glue|fit|snap|weld|solder|thread|stretch|clip|tongue|dovetail|hook|magnet|ream", re.I)
 
 
 def words(n):
@@ -305,7 +306,7 @@ def units_of(W, U):
         s, y = groups[-1][:2] if groups else (0, 0)
         if e["how"] == "slide":
             s = Q.stage(e["what"])
-            y = int(-np.sign(round(e["dir"][1], 2))) if s in (5, 6, 7, 8, 9, 10, 12, 13) else 0
+            y = int(-np.sign(round(e["dir"][1], 2))) if STAGE[s] in SIDED else 0
         if not groups or (s, y) != groups[-1][:2]:
             groups.append((s, y, []))
         groups[-1][2].append(e)

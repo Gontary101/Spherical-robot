@@ -4,14 +4,16 @@
     m.keyframe(T, x, t)                 pose of the odometry (4 x 4), points in the body frame; True: the map has moved
     m.learn(x, y, seen, closed, step, grade, t)       cells measured, in the frame of the odometry
     m.p2m(), m.prior(), m.number, m.sure
-    m.gap()                             it was carried or has lost its track"""
+    m.gap()                             it was carried or has lost its track
+What comes in is taken over a second later (slam.LATE): a jump is noticed only after some scans, and what came in since then is thrown away."""
+import collections
 import math
 
 import numba as nb
 import numpy as np
 
 import loops as L
-from slam import Slam, heading
+from slam import LATE, Slam, heading
 
 CELL, HALF, NEW = 0.1, 15.0, 8.0                                   # m: cell, half a tile, a new tile after so much way from the last anchor
 N = int(2 * HALF / CELL)
@@ -58,9 +60,11 @@ def cells(x, near=10.0, c=0.2):
 class Mapper:
     def __init__(self, rules=None, start=None, loops=True):
         self.S, self.tiles, self.rules, self.number, self.sure = Slam(loops), [], rules, 0, True
-        self.start, self.drawn, self.t = start, None, -np.inf
+        self.start, self.t, self.queue = start, -np.inf, collections.deque()
 
     def gap(self):
+        self.queue = collections.deque(q for q in self.queue if q[1] <= self.queue[-1][1] - LATE)
+        self.flush()
         self.S.gap()
         self.sure = False
 
@@ -68,7 +72,27 @@ class Mapper:
         """Level pose of a keyframe in the map."""
         return L.flat(self.S.G.T[k])
 
+    def _feed(self, *what):
+        """The first keyframe at once, everything else when it is LATE old."""
+        self.queue.append(what)
+        return self.flush(what[1] - LATE if self.tiles else np.inf)
+
+    def flush(self, until=np.inf):
+        moved = False
+        while self.queue and self.queue[0][1] <= until:
+            f, t, *a = self.queue.popleft()
+            moved |= bool(f(*a, t))
+        return moved
+
     def keyframe(self, T, x, t):
+        return self._feed(self._keyframe, t, T, x)
+
+    def learn(self, x, y, seen, closed, step, grade, t):
+        """(The arrays are kept for a second: do not write into them.)"""
+        if self.tiles:
+            self._feed(self._learn, t, x, y, seen, closed, step, grade)
+
+    def _keyframe(self, T, x, t):
         G = self.S.G
         if self.start is not None and not G.odo:                   # the map frame is that of the rules: the first pose is laid on the start
             self.off = self.start @ L.inv(L.flat(T))
@@ -82,7 +106,7 @@ class Mapper:
         self.t = t
         return moved
 
-    def learn(self, x, y, seen, closed, step, grade, t):
+    def _learn(self, x, y, seen, closed, step, grade, t):
         q = self.tiles[-1]
         A = L.inv(L.flat(self.S.G.odo[q.key]))
         x, y, closed = np.asarray(x)[seen], np.asarray(y)[seen], np.asarray(closed)[seen]

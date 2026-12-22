@@ -163,6 +163,7 @@ R90 = math.pi / 2
 UP = rx(R90)                                                  # wheel axis (robot y) upwards
 FACE = rz(R90)                                                # wheel axis towards the camera's side (-x)
 WINDOW = (61.0, 64.1, 2.85, 3.85)                             # x from, to; z from, to
+SIDE = 80.0                                                   # W, soft light from the right, for the robot alone
 DOOR = (56.6, 59.9, 3.0)                                      # roller door in the north wall: x from, to, height
 
 CALM = dict(industrial_pastic_container=(0.465, 0.62, 0.55), plastic_crate_02=(0.5, 0.86, 0.85))      # hue (0.5: as it is), saturation, value: nothing louder than the robot's lamps
@@ -612,6 +613,17 @@ def lights(coll):
     lamp("AREA", "tube", (X - 0.95, 0.2, 3.0), (X - 0.15, 0.2, 1.2), 50, (1.0, 0.86, 0.66), shape="RECTANGLE", size=0.10, size_y=3.0)      # under the ceiling above the bench
     lamp("AREA", "bench_light", (X - 0.62, -0.35, 1.98), (X - 0.05, -0.45, 1.25), 9, (1.0, 0.74, 0.46), shape="RECTANGLE", size=0.9, size_y=0.05)
     lamp("AREA", "ceiling_bounce", (S[0], -0.8, 4.1), (S[0], -0.5, 0), 16, (0.92, 0.96, 1.0), shape="RECTANGLE", size=5.0, size_y=4.0)
+
+    # large soft light to the right of the robot, behind it, outside every picture: a long reflection over the right cap and the edges of its tread.
+    # Light linking leaves out everything in the workshop, so floor and walls stay as they are; it reaches only what the film brings in, the robot.
+    o = lamp("AREA", "side_soft", (62.9, -2.1, 1.9), (S[0], 0, 0.35), SIDE, (0.88, 0.94, 1.0), shape="RECTANGLE", size=3.2, size_y=1.7)
+    c = bpy.data.collections.new("not_side_soft")
+    for q in coll.objects:
+        if q.type == "MESH":
+            c.objects.link(q)
+    for q in c.collection_objects:
+        q.light_linking.link_state = "EXCLUDE"
+    o.light_linking.receiver_collection = c
 
 
 def build(coll):

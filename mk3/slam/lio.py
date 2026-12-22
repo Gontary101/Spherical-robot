@@ -106,7 +106,7 @@ class LIO:
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
-        self.pulls, self.air = [], False
+        self.pulls, self.air, self.up_ = [], False, False
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -168,11 +168,17 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.5 m or 10 deg away from IMU and wheels within a second, and when it moves while the wheels stand. To be called by the low level when the wheels have carried nothing for 0.3 s."""
+        than 0.5 m or 10 deg away from IMU and wheels within a second, and when it moves while the wheels stand. The low level knows more, see `hands`."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
         self.P[3:6, 3:6] += np.eye(3)                              # its speed has to be found anew
         self.anew.append((self.t, why))
+
+    def hands(self, up):
+        """To be told by the low level with every scan: have the wheels carried nothing for 0.3 s or more? The way in the air belongs to no map, and the wheels say nothing about it."""
+        if up != self.up_:
+            self.cut("wheels carry nothing" if up else "wheels carry again")
+        self.up_ = up
 
     def vertical(self):
         """How far the map leans by the filter's own knowledge, and how well that is known (deg)."""
@@ -188,7 +194,7 @@ class LIO:
         if self.t is None:
             self._start(I)
         self.t, self.p, self.v, self.R, self.P, T, X, Q = propagate(I, self.t, self.p, self.v, self.R, self.ba, self.bg, self.g, self.P, self.q, self.at)
-        if W is not None:
+        if W is not None and not self.up_:
             self._wheels(W, I)
         if x is None or len(x) < 500:
             self.bad += x is not None

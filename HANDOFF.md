@@ -205,16 +205,16 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing.
 - Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 21:58 UTC)
-22 Dec 22:00 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
-- Decided: no kerb above 50 mm (`planner.Caps.kerb_mm`, env GYRA_KERB_MM) until control has proven more. No mission needs one: all keep their ways and times at 50 mm; at 0 only daily_round gets longer (cable bridge of 45 mm in the passage).
-- Works, fast (kinematic) simulation: night_watch 106 to 117 s, first_aid 54 s, no_stairs 53 to 90 s, time_trial 276 s (was 417; the bridge is solved). Drops with a pose that slides as the SLAM filter's does: 0 of 36 over the edge.
-- Works, full physics: 1 m and 150 mm drops 30 runs each, no foot or tyre over the edge (older code, reserve 0.24 m).
-- New this evening: half a turn on the spot before the map begins; every full-physics mission writes `loads` and `passed` (383/515 N on a tip, 90 N sideways, 600/820 N on an edge); front foot stops 0.10 m before unseen ground; a rim turned away from is given 0.15 m more, after three turns it is closed for a minute; the way chosen last is 20 % cheaper (against going to and fro).
-- Running: all seven missions, kinematic, at 50 mm; drop block seed 72.
-- Open: follow_me loses the person (13 to 15 % of the time right); daily_round went to and fro at (6, 20) after lane_west for minutes; turning on flat ground already takes 83 of 90 N sideways (told to control).
-- Next: 1. those two; 2. all seven kinematic in one table; 3. daily_round in full physics with c6, state every 10 s, then film recordings from those states; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (not released yet) for steps 3 to 6.
+### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 23:07 UTC)
+22 Dec 23:10 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
+- Limit for edges: 35 mm (`planner.Caps.kerb_mm`, env GYRA_KERB_MM; what the wheels roll over). The cable bridge (45 mm) is crossed as a small ramp that the given map marks by rule; `Caps.ramp_mm = 0` closes it (daily_round 285 instead of 202 s of way).
+- New, not yet proven: one height per edge from all looks, decided with 95 % at 35 / 30 mm (`Terrain._judge`); people standing are a price, not a wall; places where it did not fit are looked at again after 120 s; c6's turning limits.
+- VOID, to be run again: everything on slopes with code of 22 Dec 15:11 to 23:00 UTC (list below under "Void").
+- Last times, kinematic, before these changes: night_watch 106 to 117 s, first_aid 54, no_stairs 49 to 90, time_trial 276 to 282, lost_ball finished; daily_round 17 of 20 steps, follow_me lost the person.
+- Drops, kinematic, with a sliding pose: 0 of 36 over the edge (seed 72), nearest front foot 0.22 m (1 m deep) and 0.37 m (150 mm).
+- Waiting for free machines: all seven missions kinematic, drop block seed 72 with the new code; then a new tuning seed (73).
+- Next: 1. table of the seven; 2. daily_round in full physics with c6, state every 10 s, then film recordings from those states; 3. the other six; 4. drops 30 + 30 counted; 5. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (being counted, not released) for steps 2 to 5.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
 ### slam (`mk3/handoff/slam.md`, changed 22 Dec, 22:52 UTC)

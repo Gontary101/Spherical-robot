@@ -28,6 +28,8 @@ class Log:
         self.t0 = self.imu[0, 0]
         w = os.path.join(folder, "wheels.csv")
         self.wheels = np.loadtxt(w, delimiter=",", skiprows=1) if os.path.exists(w) else None                       # t, angle left, angle right (cast.py wheels)
+        w = os.path.join(folder, "load.csv")
+        self.load = np.loadtxt(w, delimiter=",", skiprows=1) if os.path.exists(w) else None                         # t, N on the left and right tyre (drives.py with LIFT)
 
     def disturb(self, lag=0.0, turn=0.0, shift=0.0, gain=0.0, mast=0.0, height=0.0, shake=0.0, tread=0.0, still=None, seed=0):
         """What a real robot has and the recording does not:

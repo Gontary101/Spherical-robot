@@ -257,7 +257,7 @@ class Climber:
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
-        self.best, self.t_hang, self.hang = None, 0.0, False
+        self.best, self.t_hang, self.hang, self.lean = None, 0.0, False, None
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -581,8 +581,14 @@ class Climber:
         self.al = r.alpha
         r.n0 = 12.0
         if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
-            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards
-            r.planted, r.pull, r.n0 = False, 0.0, 2.0
+            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards. The body
+            # hangs, and only its lean (nose up) speeds the robot up
+            r.planted, r.pull, r.n0, r.hover = False, 0.0, 2.0, 0.012
+            self.lean = -s["pitch"] if self.lean is None else self.lean
+            self.lean += clamp(clamp(1.2 * (r.v - d * now), -0.17, 0.17) - self.lean, -0.8 * dt, 0.8 * dt)
+            self.phi, r.th = self.lean, -self.lean
+        else:
+            self.lean = None
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r

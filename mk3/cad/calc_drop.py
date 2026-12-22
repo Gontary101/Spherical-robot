@@ -27,9 +27,10 @@ PITCH = range(-180, 180, 15)                                        # deg, body 
 RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
-N_LAND, SWINGS = 1000, 10                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down
+N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
 LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
+LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
 COVER = dict(n=12, pcd=115.2, As=3.39, y=53.0)                      # front cover on the housing: 12 x M2.5 x 12, measured in the maker's STEP file; the maker states neither their grade nor the alloy
 LENGTH = 0.10                                                       # mm left between axle and frame, at worst: shims in steps of 0.1 (+-0.05), as much again for the two measurements
@@ -50,7 +51,8 @@ def pads():
     return q
 
 
-def pieces():
+def pieces(real="L"):
+    """real: the plate with its true shape; the other one has its outline and large windows, 5 mm all over, and only passes the load on."""
     P, J, _ = C.built(("wheel", "arm", "body"))
     scr = [(n, j) for n, j in J.items() if n.startswith(("pan_screw", "deck_screw"))]
     out = {}
@@ -58,9 +60,9 @@ def pieces():
         mine = [j.seat for n, j in scr if j.seat[1] * sg > 0]
         fill = [cyl(4.6, (x, sg * 60, z), (x, sg * 65, z)) for x, _, z in mine] + [cyl(1.51, (j.seat[0], sg * 60, j.seat[2]), (j.seat[0], sg * 65, j.seat[2])) for j in J.values() if j.d == 3 and f"plate_{s}" in j.members]
         q = P[f"plate_{s}"].shape
-        if sg < 0:                                                  # the far plate only passes the load on: its outline and large windows, 5 mm all over
-            f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
-            q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
+        if s != real:
+            f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
+            q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
     for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips(B.ZB[0]))), ("deck", fuse(B.deck(), *B.end_strips(B.ZD[0])))):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
@@ -110,7 +112,8 @@ def point(m, c):
     return dict(mass=m, com_mm=list(c), I_com_kgm2=(np.eye(3) * m * .08 ** 2 / 6).tolist())
 
 
-def mesh(shapes, tmp, h=8.0):
+def mesh(shapes, tmp, h=8.0, fine=()):
+    """fine: (point, size of the elements within 16 mm of it)"""
     gmsh.initialize(["-nt", "1"], interruptible=False)
     for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", 1.2), ("Mesh.MeshSizeFromCurvature", 10), ("Mesh.SecondOrderLinear", 1)):        # straight edges: thin sheets with small discs, curved elements would fold
         gmsh.option.setNumber(k, v)
@@ -121,6 +124,15 @@ def mesh(shapes, tmp, h=8.0):
     all_ = [t for n in shapes for t in tags[n] if t[0] == 3]
     _, mp = gmsh.model.occ.fragment(all_[:1], all_[1:])
     gmsh.model.occ.synchronize()
+    f, b = gmsh.model.mesh.field, []
+    for p, v in fine:
+        b.append(f.add("Ball"))
+        for k, x in (("XCenter", p[0]), ("YCenter", p[1]), ("ZCenter", p[2]), ("Radius", 16.0), ("Thickness", 12.0), ("VIn", v), ("VOut", h)):
+            f.setNumber(b[-1], k, x)
+    if b:
+        b.append(f.add("Min"))
+        f.setNumbers(b[-1], "FieldsList", b[:-1])
+        f.setAsBackgroundMesh(b[-1])
     gmsh.model.mesh.generate(3)
     gmsh.model.mesh.setOrder(2)
     nt, X, _ = gmsh.model.mesh.getNodes()
@@ -187,11 +199,13 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, h=8.0):
-        shapes, self.scr, parts = pieces()
+    def __init__(self, h=8.0, real="L", fine=(), last=LAST):
+        shapes, self.scr, parts = pieces(real)
+        self.real, self.sg = real, 1 if real == "L" else -1
+        fine = [*fine, *((j.seat, last) for n, j in self.scr if n.startswith("deck") and j.seat[1] * self.sg > 0 and abs(j.seat[0]) > 105)]
         self.G = inertia(parts, True)
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
-            X, T, own = mesh(shapes, tmp, h)
+            X, T, own = mesh(shapes, tmp, h, fine)
         T, self.names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         self.X, self.el = X, {n: T[own == k] for k, n in enumerate(self.names)}
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
@@ -287,7 +301,7 @@ class Frame:
     def stress(self, T, W):
         """Largest von Mises stress of each element of T under each column of W (combinations of the loads)."""
         out = np.zeros((len(T), W.shape[1]))
-        for k in np.array_split(np.arange(len(T)), max(1, len(T) // 30000)):
+        for k in np.array_split(np.arange(len(T)), max(1, len(T) * max(W.shape[1], 300) // 9000000)):
             u = (self.U[T[k]] @ W).reshape(len(k), 30, -1)
             for L in GAUSS:
                 s = np.einsum("ij,ejk,ekw->eiw", ELAST, strain(self.X, T[k], L)[0], u, optimize=True)
@@ -332,11 +346,7 @@ def loads(fr):
         fr.add(f"push {a}", n, (0, 1 / len(n), 0))
         n, e = fr.place(a, 6.0, 276.5, 288.0, True), B.pxz(1.0, a)
         fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
-    n = arm_ring(fr)
-    for i, w in enumerate(np.eye(6)):                               # 1 N, 1 N m on the ring of the rear arm's actuator, which sits on the left plate
-        fr.add(f"arm {i}", n, spread(X[n], np.ones(len(n)), w[:3], w[3:] * 1e3, CP.C0))
-    for k, p in enumerate(pads()):
-        fr.pad(k, *p)
+    arm_loads(fr)
     for n, w in zip("xy", np.eye(3)):                               # 1 N on the top of the raised head
         fr.add(f"head {n}", slice(None), spread(X, fr.wt["mast"], w, np.cross(HEAD, w), np.zeros(3)))
     for n, g in fr.G.items():                                       # 1 N, 1 N mm on what each piece carries: for the modes
@@ -345,22 +355,73 @@ def loads(fr):
     fr.solve()
 
 
-def arm_ring(fr):
-    n = np.unique(fr.el["plate_L"])
-    r = np.hypot(fr.X[n, 0] - CP.C0[0], fr.X[n, 2])
-    return n[(r > 43) & (r < 59) & (fr.X[n, 1] < 60.01)]
+def arm_seats(fr):
+    """Nodes under the ring of the actuator on the real plate and round the trunnion's bearing in the other one; the arm's frame of axes: the front arm is the rear one after half a turn about z."""
+    t, X = np.array((fr.sg, fr.sg, 1.0)), fr.X
+    a, b = np.unique(fr.el["plate_" + fr.real]), np.unique(fr.el["plate_" + "LR"[fr.sg > 0]])
+    r = lambda n: np.hypot(X[n, 0] - t[0] * CP.C0[0], X[n, 2])
+    return t, a[(r(a) > 43) & (r(a) < 59) & (abs(X[a, 1]) < 60.01)], b[r(b) < r(b).min() + .3]
+
+
+def arm_loads(fr):
+    t, a, b = arm_seats(fr)
+    for i, w in enumerate(np.eye(6)):                               # 1 N, 1 N m on the ring of the actuator that sits on the real plate
+        fr.add(f"arm {i}", a, spread(fr.X[a], np.ones(len(a)), t * w[:3], t * w[3:] * 1e3, t * CP.C0))
+    for n, w in zip("xz", np.eye(3)[[0, 2]]):
+        fr.add(f"trunnion {n}", b, spread(fr.X[b], np.ones(len(b)), t * w, np.zeros(3), t * TRUNNION))
+    for k, p in enumerate(pads()):
+        fr.pad(k, *p)
+
+
+TRUNNION = CP.C0 * (1, 0, 1) + (0, CP.YT, 0)
 
 
 def arms(R):
-    """The plate that carries an arm, as if that had no trunnion in the near plate. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
-    keep, c = R.judged, R.c
-    R.judged = keep & ~((np.hypot(c[:, 0] - CP.C0[0], c[:, 2]) < 60) & (abs(c[:, 1] - 60) < 6))                                 # under the actuator's ring
-    m = R.fr.motion(arm_ring(R.fr), CP.C0) - R.fr.motion(R.fr.cross, CP.C0)
+    """The arm whose actuator sits on the real plate: LC5 ... LC7b as if it had no trunnion in the other plate; LC8, a blow of 5 ms, with it, and with the actuator's bearing from rigid to softer than the bench test
+    allows. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
+    fr, keep, c, who = R.fr, R.judged, R.c, "rear arm, plate_L" if R.fr.sg > 0 else "front arm, plate_R"
+    t, a, b = arm_seats(fr)
+    r = np.hypot(c[:, 0] - t[0] * CP.C0[0], c[:, 2])
+    R.judged = keep & ~((r < 60) & (abs(c[:, 1] - t[1] * 60) < 6)) & ~((r < 19) & (c[:, 1] * t[1] < -59))        # under the actuator's ring, round the trunnion's bearing
+    tt, k = np.r_[t, t][:, None], [fr.key[f"arm {i}"] for i in range(6)]
+    m = tt * (fr.motion(a, t * CP.C0) - fr.motion(b, t * CP.C0))
+    q = tt * (fr.motion(b, t * TRUNNION) - fr.motion(a, t * TRUNNION))
+    pl = type("Ring", (), dict(C=m[:, k], inv={}, soft=(q[0, fr.key["trunnion x"]] + q[2, fr.key["trunnion z"]]) / 2))
+    print(f"\n{who}: its ring turns {pl.C[3, 3] * 1e3:.3f} mrad per N m about x, {pl.C[5, 5] * 1e3:.3f} about z (plate held at its screws: calc_plate.py); trunnion against ring {pl.soft * 1e3:.3f} mm per kN")
+    n6 = lambda v: {f"arm {i}": x for i, x in enumerate(v)}
     for n, (_, _, need) in CP.CASES.items():
-        q = [(f"arm {t[0]:.0f} deg, motor {t[1]:+.1f}, wheel y {t[2]:.0f}, side {t[3]:+d}", {f"arm {i}": v for i, v in enumerate(CP.on_ring(F, at))}) for F, at, t, _ in CP.states(n, np.arange(-90, 155.1, 10.0), (-1.0, 0.0, 1.0))]
-        u = m @ R.judge(f"arm, {n}: plate as if without a trunnion, robot free", q, need)
-        print(f"   the actuator's ring moves by up to {np.linalg.norm(u[:3], axis=0).max():.2f} mm and turns by {np.linalg.norm(u[3:], axis=0).max() * 1e3:.1f} mrad against pan and deck")
+        S_ = list(CP.states(n, np.arange(-90, 155.1, 15.0 if n == "LC8" else 10.0), (-1.0, 0.0, 1.0), "R" if fr.sg > 0 else "F"))
+        alone = [(CP.say(g), n6(CP.on_ring(F, at))) for F, at, g, _ in S_]
+        if n == "LC8":
+            R.judge(f"{who}, LC8 as if without a trunnion: for information", alone, 0.0)
+            alone = []
+            for what, k, play in (("bearing rigid", 1e10, 0.0), ("bearing at the bench test's limit", CP.K_TILT, CP.PLAY), ("bearing softer than that", CP.K_LOW, CP.PLAY)):
+                for F, at, g, _ in S_:
+                    v, *_, f = CP.two_supports(pl, F, at, k, play)
+                    alone.append((f"{CP.say(g)}, {what}", n6(v) | {"trunnion x": -f[0], "trunnion z": -f[2]}))
+            print(f"\nLC8: the trunnion pushes up to {max(math.hypot(w['trunnion x'], w['trunnion z']) for _, w in alone):.0f} N on its plate", end="")
+        W = R.judge(f"{who}, {n}: " + ("with its trunnion" if n == "LC8" else "as if without a trunnion") + ", robot free", alone, need, BLOWS if n == "LC8" else N_LAND)
+        u = m @ W
+        print(f"   the actuator's ring moves by up to {np.linalg.norm(u[:3], axis=0).max():.2f} mm and turns by {np.linalg.norm(u[3:], axis=0).max() * 1e3:.1f} mrad against the other plate")
     R.judged = keep
+
+
+def finer(R, real):
+    """The arm's cases once more with smaller elements where they are worst: the share by which the stress changes."""
+    at = {tuple(p): FINER for (t, n), (sf, need, p) in R.top.items() if need and sf < 2 * need}
+    fr = Frame(real=real, fine=list(at.items()), last=LAST / 1.6)
+    arm_loads(fr)
+    fr.solve()
+    Q, bad = Report(fr), 0
+    print(f"\n{len(fr.X)} nodes: once more with elements of {FINER} mm at {len(at)} places")
+    arms(Q)
+    print("\nfiner mesh against the first one: stress")
+    for k, (sf, need, p) in R.top.items():
+        if need and sf < 2 * need:
+            d = sf / Q.top[k][0] - 1
+            bad += d > .05
+            print(f"   {k[0].split(':')[0]:28s}{k[1]:14s}{d:+7.1%}   SF {sf:.2f} -> {Q.top[k][0]:.2f}{'   TOO COARSE' if d > .05 else ''}")
+    return bad + Q.bad
 
 
 def modes(fr, up=0.0):
@@ -386,7 +447,7 @@ def modes(fr, up=0.0):
 
 class Report:
     def __init__(self, fr):
-        X, self.fr, self.bad = fr.X, fr, 0
+        X, self.fr, self.bad, self.top = fr.X, fr, 0, {}            # top: {(title, piece): (factor, needed, place)}
         self.H = {s: fr.motion(fr.seat[s], O[s]) for s in "LR"}
         self.ref = fr.motion(fr.cross[X[fr.cross, 1] > 45], O["L"])
         self.sway = fr.motion(np.unique(fr.el["mast_box"]), np.zeros(3)) - fr.motion(fr.cross, np.zeros(3))
@@ -407,7 +468,7 @@ class Report:
     def hub(self, s, w):
         return {f"hub {s}{i}": v for i, v in enumerate(w)}
 
-    def judge(self, title, cases, need):
+    def judge(self, title, cases, need, blows=N_LAND):
         W = np.stack([self.comb(w) for _, w in cases], 1)
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
@@ -418,13 +479,13 @@ class Report:
             e, w = np.unravel_index(v[q].argmax(), v[q].shape)
             sf = self.SY[n] / max(v[q[e], w], 1e-9)
             self.bad += sf < need
-            life = ""
-            if need < LIFT and n != "drive housing":                          # a hard landing: every point from nothing to its largest stress, SWINGS times each
+            life, self.top[title, n] = "", (sf, need, self.c[q[e]].round(1).tolist())
+            if 0 < need < LIFT and n != "drive housing":                          # a hard landing: every point from nothing to its largest stress, SWINGS times each
                 t = {"plate": "al", "drive": "al"}.get(n[:5], "al5052")
                 su, se = LIFE_AL[t]
-                lf = .9 * su * (1e3 / N_LAND / SWINGS) ** (math.log10(.9 * su / se) / 5.7) / (v[q[e], w] / 2 / (1 - v[q[e], w] / 2 / su))
+                lf = .9 * su * (1e3 / blows / SWINGS) ** (math.log10(.9 * su / se) / 5.7) / (v[q[e], w] / 2 / (1 - v[q[e], w] / 2 / su))
                 self.bad += lf < 1
-                life = f"; {N_LAND:,} such landings {lf:.2f}{'' if lf >= 1 else '   LOW'}"
+                life = f"; {blows:,} such {'landings' if blows == N_LAND else 'blows'} {lf:.2f}{'' if lf >= 1 else '   LOW'}"
             print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
         return W
 
@@ -527,7 +588,7 @@ def fit(R):
         R.line(f"{what}: {d:.2f} mm, {F:.0f} N between the plates, {F / 10:.0f} N more or less in each screw of the ring; {m * F / 1e3:.0f} MPa in {n}", R.SY[n] / max(m * F / 1e3, 1e-9), LIFT)
 
 
-def main():
+def whole():
     fr = Frame()
     print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(fr.G.items())) + f"; together {fr.tot['mass']:.2f} kg without the wheel that lands")
     print(f"{len(fr.X)} nodes, elements: " + ", ".join(f"{n} {len(t)}" for n, t in fr.el.items()), flush=True)
@@ -571,10 +632,31 @@ def main():
     R.feet(W, [(f"towards {t}",) for t in ("+x", "-x", "+y", "-y")], OVER)
     for t, up in (("down", 0.0), ("up", S.MAST_TRAVEL)):
         print(f"first modes, robot free, mast {t}: " + ", ".join(f"{f:.0f} Hz ({n} {'xyz'[i % 3] if i < 3 else 'round ' + 'xyz'[i - 3]})" for f, (n, i) in modes(fr, up)))
-    arms(R)
     fit(R)
-    print("\nFRAME HOLDS" if not R.bad else f"\n{R.bad} BELOW ITS FACTOR")
-    return R.bad
+    return R
+
+
+def one_arm(real):
+    fr = Frame(real=real)
+    print(f"\n{len(fr.X)} nodes, {real} is the real plate", flush=True)
+    arm_loads(fr)
+    fr.solve()
+    return Report(fr)
+
+
+def main():
+    """--arms: only the arms on their plates; --finer: these with a finer mesh as well."""
+    bad, only = 0, "--arms" in sys.argv or "--finer" in sys.argv
+    for real in "LR":                                               # rear arm on the left plate, front arm on the right one; one after the other, for the memory
+        R = None
+        R = one_arm(real) if only or real == "R" else whole()
+        arms(R)
+        bad += R.bad
+        if "--finer" in sys.argv:
+            R.fr.U = None
+            bad += finer(R, real)
+    print(("\nARMS HOLD" if only else "\nFRAME HOLDS") if not bad else f"\n{bad} BELOW ITS FACTOR")
+    return bad
 
 
 if __name__ == "__main__":
