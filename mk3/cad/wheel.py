@@ -575,7 +575,13 @@ def _wheel(s):
     return lambda n: n.endswith(f"_{s}") and n[: -2].rstrip("0123456789") in own or n.startswith((f"edge_{s}", f"rim_{s}"))
 
 
-UNITS = [("hemisphere L", _wheel("L")), ("hemisphere R", _wheel("R"))]          # bonded and screwed together on the bench
+def _half(s, a):
+    return lambda n: n.startswith("shell") and n.endswith(f"_{s}") and int(n[5:-2]) // 5 == a
+
+
+# bonded and screwed together on the bench. The segments lock into each other along the seams, so the ring is made of two halves: five segments one after
+# the other, then half to half along the normal of the plane between them, where both seams open in the same direction
+UNITS = [("hemisphere L", _wheel("L")), ("hemisphere R", _wheel("R"))] + [(f"half shell {'ab'[a]} {s}", _half(s, a)) for s in "LR" for a in (0, 1)]
 
 
 if __name__ == "__main__":

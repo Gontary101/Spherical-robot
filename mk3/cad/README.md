@@ -26,7 +26,7 @@ stationary parts), cables run in modelled channels, heat goes into the plates. W
 filler, no foam to hide a gap. `packing.py` measures what the space
 is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, cargo >= 4.6 l).
 
-Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that), bought parts <= US$ 5000 (the first goal, US$ 5000 for everything, is missed: about US$ 8400 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
+Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 8400 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
 ## wheel.py (bodies wheelL, wheelR; on the base: actuator, snout)
