@@ -1,6 +1,6 @@
 # Printing the wheels
 
-Printed parts of one wheel: 10 shell segments, 10 webs, 5 white rings, 10 crown pads and 10 side pads. The right wheel's pads are mirrored prints;
+Printed parts of one wheel: 10 shell segments, 10 webs, 5 white rings, 10 crown pads, 10 side pads and 10 stop strips. The right wheel's pads are mirrored prints;
 everything else is the same on both sides.
 
 **The shell exists in two versions. The calculation of the robot is made for the first one. The filament version is a stopgap: do not drop it from more than
@@ -38,6 +38,7 @@ about 0.13 m, the height of a kerb.**
 | white ring | on its end face | 13 g PA12 | 0.8 h |
 | crown pad | on its outer edge, cells upright | 62 g TPU 85A | 5 h |
 | side pad | flat on its back | 58 g TPU 85A | 4.5 h |
+| stop strip | face down on a smooth sheet, studs up, solid | 3 g TPU 85A | 0.3 h |
 
 Times are estimates from volume and flow, not from a slicer.
 
@@ -67,6 +68,9 @@ Tools: one soft ratchet strap 25 mm x 3 m, gloves, a scraper, scales to 1 g.
 1. Hold the pad 3 mm nearer to the free edge than its place and press it down into both grooves.
 2. Slide it 2.6 mm away from the edge. Both ribs are now under their lips.
 3. When all ten are in, screw on the edge ring. It keeps them from sliding back. A worn pad comes off in the reverse order.
+
+**Stop strips**, on the edge ring before it is screwed on: 3M 9472LE tape on the back of the strip, holes free, then press the three studs through the ring until they snap out on
+the other side. The heads of the ring's screws sit in the strip's holes, below its face. A missing or loose strip: do not drive, its place is only 3 mm from the side plate.
 
 **Side pads:** lay the pad on and press on each of the 11 studs until it snaps. To take it off, lift one corner and pull straight away from the shell.
 

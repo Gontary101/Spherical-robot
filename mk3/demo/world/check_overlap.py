@@ -255,19 +255,25 @@ def physics(M, soft, zone, part):
     under = (N[:, 2] < -0.9) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 0.08)                               # undersides that nothing can reach
     free = ~under & (sdf(A + 0.002 * N) > 0.0015) & (A[:, 2] > floor(A[:, 0], A[:, 1]) + 0.004) & (A[:, 2] < floor(A[:, 0], A[:, 1]) + 1.6)
     A, B = A[free], B[free]
-    F = []
-    for n, (v, f) in M.items():
+    F, S, own, count, near = [], [], [], 0, cKDTree(A)
+    for n, (v, f) in M.items():                              # object by object, and of the samples only those within 0.6 m of a point asked about: no limit is above 0.36 m
         if n in soft or n.startswith(zone["hide"]) or n in FLOOR:
             continue
         t = v[f].astype(np.float32)
         c = t.mean(1)
         k = (c[:, 1] > y0 - 1) & (c[:, 1] < y1 + 1) & (c[:, 0] > x0 - 1) & (c[:, 0] < x1 + 1) & (c[:, 2] < 3.2)
         k |= (t.max(1) - t.min(1)).max(1) > 0.8
-        F.append(t[k])
-    F = np.concatenate(F)
-    a = np.linalg.norm(np.cross(F[:, 1] - F[:, 0], F[:, 2] - F[:, 0]), axis=1) / 2
-    own = np.repeat(np.arange(len(F)), np.clip(np.ceil(a / 2.0e-4), 1, 30000).astype(int))                 # one sample per two square centimetres
-    S = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(own)).astype(np.float32), F[own])
+        t = t[k]
+        m = np.clip(np.ceil(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1) / 2 / 2.0e-4), 1, 30000).astype(int)       # one sample per two square centimetres
+        for q in np.array_split(np.arange(len(t)), int(m.sum() // 4000000) + 1):
+            o = np.repeat(q, m[q])
+            x = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(o)).astype(np.float32), t[o]) if len(o) else np.zeros((0, 3), np.float32)
+            e = np.isfinite(near.query(x, distance_upper_bound=0.6)[0]) if len(o) else np.zeros(0, bool)
+            S.append(x[e])
+            own.append(o[e] + count)
+        F.append(t)
+        count += len(t)
+    F, S, own = np.concatenate(F), np.concatenate(S), np.concatenate(own)
     tree = cKDTree(S, balanced_tree=False)
     _, j = tree.query(A, k=12)
     best = np.full(len(A), 9.0)
@@ -315,13 +321,17 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
         print("RESULT FAIL two different states, nothing compared")
         return True
     names, M, dyn, soft = load(path)
+    Z, fork = zones(M), multiprocessing.get_context("fork")
+    jobs = int(os.environ.get("JOBS", min(4, os.cpu_count())))                                            # the same points whatever the number of processes
+    JOB.update(M=M, soft=soft, zones=Z)
+    with fork.Pool(jobs) as pool:                            # before the trees of part 1 exist, which take 4 GB
+        front = [pool.starmap(_part, [(k, i) for i in range(PARTS)], 1) for k in range(len(Z))]
+    with fork.Pool(1, maxtasksperchild=1) as pool:
+        back = [pool.apply(_part, (k, -1)) for k in range(len(Z))]
     W = World(M)
     names = [n for n in names if n in W.box]
-    Z = zones(M)
-    JOB.update(M=M, soft=soft, W=W, names=names, zones=Z)
-    pool = multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", min(4, os.cpu_count()))))       # the same points whatever the number of processes
-    back = [pool.apply_async(_part, (k, -1)) for k in range(len(Z))]
-    front = [[pool.apply_async(_part, (k, i)) for i in range(PARTS)] for k in range(len(Z))]
+    JOB.update(W=W, names=names)
+    pool = fork.Pool(jobs)
     bad, seen, ok = [sum(q, type(q[0])()) for q in zip(*pool.map(_pairs, range(PARTS), 1))]
     print(f"1 overlap   {len(names)} objects, {seen} pairs tested, {ok} built-in fixtures (roots, stems), {len(bad)} overlaps   [{time.time() - t:.0f} s]")
     for a, b, k, p, e in bad:
@@ -333,8 +343,8 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
         print(f"    {n}: {1e3 * g:.1f} mm")
     sys.stdout.flush()
     out = ghost = 0
-    for zone, q, rows in zip(Z, back, front):
-        rows, back = sum([k.get() for k in rows], []), q.get()
+    for zone, back, rows in zip(Z, back, front):
+        rows = sum(rows, [])
         print(f"3 physics   {zone['name']}: visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
         for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
             ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage")

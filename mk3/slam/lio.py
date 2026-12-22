@@ -112,10 +112,11 @@ class LIO:
         x /= np.linalg.norm(x)
         self.R = np.stack([x, np.cross(z, x), z])
         self.p, self.v, self.ba, self.bg, self.g = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3), np.array([0, 0, -G])
-        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2, 2.0 ** 2, 0.5 ** 2] + [max(self.mount, 1e-7) ** 2] * 3)
+        P = np.diag([1e-8] * 3 + [1.0] * 3 + [1e-8] * 3 + [0.2 ** 2] * 3 + [math.radians(1.0) ** 2] * 3 + [2.0 ** 2] * 3 + [max(self.mount, 1e-7) ** 2] * 3)
         A = np.eye(21)                                             # the first scan makes the map frame, with the mounting error in it: dth = -de, dp = -R [l] de
         A[6:9, 18:], A[:3, 18:] = -np.eye(3), -self.R @ skew(self.l)
         self.P = A @ P @ A.T
+        self._flat()
         self.t = self.t0 = I[0, 0] - 0.005
 
     def pose(self):
@@ -188,6 +189,11 @@ class LIO:
         self.key = (self.p.copy(), self.R.copy(), self.t)
         self.levelled, self.level_at = A, self.t
 
+    def _flat(self):
+        B, u = np.eye(21), self.g / G
+        B[15:18, 15:18] -= np.outer(u, u)
+        self.P = B @ self.P @ B.T
+
     def _correct(self, z, J, S):
         K = np.linalg.solve(J @ self.P @ J.T + S, J @ self.P).T
         d = K @ z
@@ -197,6 +203,8 @@ class LIO:
         self.ba, self.bg, self.g = self.ba + d[9:12], self.bg + d[12:15], self.g + d[15:18]
         u, _, w = np.linalg.svd(self.R)
         self.R = u @ w
+        self.g *= G / np.linalg.norm(self.g)                       # a direction only: its length is known, so nothing may move or be uncertain along it
+        self._flat()
         E = exp3(d[18:])
         self.C = E @ self.C
         return E
@@ -214,8 +222,4 @@ class LIO:
             return False
         E = self._correct(z, J, S)
         self._turn[:3, :3], self._turn[:3, 3] = E, self.l - E @ self.l      # this scan was de-skewed with the mounting as believed before
-        J = np.zeros((1, 21))
-        n = np.linalg.norm(self.g)
-        J[0, 15:18] = self.g / n
-        self._correct(np.array([G - n]), J, np.array([[0.01 ** 2]]))
         return True

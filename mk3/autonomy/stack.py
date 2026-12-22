@@ -137,8 +137,9 @@ class Autonomy:
             self.map, self.tracker, self.match = ElevationMap(pos[:2]), Tracker(), Matcher()
             self.terrain = Terrain(self.map)
             self.field = GlobalPlanner(self.terrain, self.prior)
-        # lay the scan on the map, to take out what odometry has drifted since that part was drawn
-        if self.k > 0 and self.odo is not None:
+        # LiDAR odometry lost: lay the scan on the map, to take out what the wheels have drifted since that part was drawn. Not otherwise: LiDAR
+        # odometry matches against its own map already, and this one made it worse where little is in sight (a ledge, an open slope)
+        if self.k > 0 and self.odo is not None and p["odom"] == "wheel":
             c = self.match(self.map, p["lidar"] @ R.T + pos, pos, self.tracker.tracks, t, p["odom"])
             if c is not None:
                 self.odo.correct(*c, pos[:2])

@@ -4,10 +4,7 @@ import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('""
 WD=B.WD; D=np.degrees
 if os.environ.get('FEEL')=='0': B.LL.C.Footing.STUCK=9e9
 def one(h,v,ang,d,near,seed=0):
-    c,n=math.cos(math.radians(ang)),math.sin(math.radians(ang)); T=WD.Terrain(); T=T.box(3.0*d,0,3.0,3.0,h) if ang==0 else None
-    if T is None: xml,f=WD.kerb(h,True,ang) if d>0 else (None,None)
-    else: xml,f=T.out()
-    if xml is None: return None
+    c,n=math.cos(math.radians(ang)),math.sin(math.radians(ang)); xml,f=WD.Terrain().box(3.0*d*c,3.0*d*n,3.0,4.0,h,math.radians(ang)).out()
     r=B.M.Robot(B.M.build_xml(xml,mu=.7)); flat=lambda x,y:0*(np.asarray(x)+np.asarray(y)); x0=-d*(.60+(.01+.12*math.tan(math.radians(ang)) if near else .8)); WD.place(r,flat,x0)
     ll=B.LL.LowLevel(); est,sen=B.E.Estimator(),B.M.Sensors(r,seed); al=1-math.exp(-2*math.pi*15*B.DT); lp=np.zeros(4); F=lp.copy(); p=ro=0.; up=0; tx=None
     for i in range(int((1.0+3.5/v)/B.DT)):

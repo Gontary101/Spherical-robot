@@ -429,7 +429,14 @@ class KinSim(Sim):
         super().__init__(world, seed, trace)
         self.v = self.om = self.a = 0.0
         self.refused = self.pushed = 0
+        self.turn = 1.0                                            # share of the turning it lets through on the slope here
         self.ll.mode = "drive"
+
+    def sense(self):
+        p = super().sense()
+        if self.turn < 1:
+            p["limits"] = (*p["limits"][:2], p["limits"][2] * self.turn if self.turn > 0.3 else 0.0)
+        return p
 
     def advance(self, v, w, T, hold=False, request=None):
         r, wd, dt = self.r, self.w, 0.02
@@ -456,6 +463,7 @@ class KinSim(Sim):
             if abs(cr) > math.tan(math.radians(15)) and -cr * al * w > 0:
                 w_ = 0.0
             self.refused += abs(w) > 0.1 and abs(w_) < 0.3 * abs(w)
+            self.turn = abs(w_) / abs(w) if abs(w) > 0.1 else 1.0
             am = 0.6 * 9.81 * wd.mu
             ad = float(np.clip((v - self.v) / 0.12, -min(5.0, am), min(5.0, am)))
             self.a += float(np.clip(ad - self.a, -60 * dt, 60 * dt))

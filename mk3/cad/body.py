@@ -209,6 +209,30 @@ def bulkhead():
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
 
 
+# ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
+RING_R, RING_F = (48.2, 58.0), 6.0     # outside the rear covers (r 47); under the rack of the mast; thickness of its two flanges
+RING_Y = I.DRIVE_O + S.RS04["rear_mount"]          # 21: rear mounting face of the drives
+SPEC["drive_ring"] = dict(material="6061-T6", process="turn, mill 8 posts, two notches for the connectors, drill 20", finish="clear anodise, both faces lapped or skimmed in one setup", price=62.0, fit="length 42.0 +-0.03, faces parallel within 0.02",
+                          tool="hex key 3 mm with its short leg cut to 18 mm", note="all 20 screws are tightened from outside through the windows, on the bench, both drives lying in an angle section")
+
+
+def drive_ring():
+    """Two flanges and eight posts. The screws of the left and of the right drive sit in pairs, 6 deg apart, in the windows between the posts. Where the connector of a drive comes out there is no post
+    and its flange is open."""
+    (a, b), y, f = RING_R, RING_Y, RING_F
+    s = tube(a, b, (0, -y, 0), (0, y, 0))
+    s = s.cut(*[sector(a - 5, b + 5, 8 + 36 * k, 28 + 36 * k, f - y, y - f, 6) for k in range(10)])
+    n = box(1.5, 20.5, -y + f - .1, y + 1, -70, -40)                # connector of the left drive at the bottom, that of the right one at the top
+    return solid(s.cut(n, n.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
+
+
+def drive_axle(k):
+    k.add("drive_ring", drive_ring(), render="alu", rho="al")
+    for sg, s in ((1, "L"), (-1, "R")):
+        for i, h in enumerate(rs04_rear_holes((0, sg * I.DRIVE_O, 0), (0, sg, 0), I.DRIVE_X[sg])):
+            k.screw(f"ring_screw_{s}{i}", 4, (h.x, sg * (RING_Y - RING_F), h.z), (0, sg, 0), ["drive_ring", f"drive_{s}"], grade="8.8", max_engage=6.0, L=12, tool_len=22, step="A drives on the bench")
+
+
 P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M4 with washer 1.1 N m)
 
 

@@ -591,7 +591,7 @@ def build():
         strip = stop_strip()
         for k in range(SEG):
             add(f"stop_strip{k}", turn(strip, k), "stop_strip", render="rubber", mass=TPU * strip.Volume())
-            L.append((f"stop_strip{k}_{s}", f"edge_ring_{s}", "three snap studs, 3M 300LSE tape"))
+            L.append((f"stop_strip{k}_{s}", f"edge_ring_{s}", "three snap studs, snaps over 3 mm, 3M 300LSE tape under it"))
         side, crown = ("side_pad", "crown_pad") if sg > 0 else ("side_pad_m", "crown_pad_m")
         for k in range(SEG):
             q = (k + 1) % SEG

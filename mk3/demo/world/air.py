@@ -1,7 +1,7 @@
 """Air of the finished scene: thin mist in which the low sun draws rays, and motes that drift in it.
 
     import air
-    air.add(scene, camera)        after the .blend is loaded, once per shot; changes nothing that is there, makes the collection "air"
+    air.add(scene, camera, off=objects)   after the .blend is loaded, once per shot; changes nothing that is there, makes the collection "air"
     air.pose(scene, t)            before every frame, t = film time in seconds; where a mote is depends on t and the camera only
     air.remove(scene)             everything away again
 
@@ -11,10 +11,12 @@ looks towards the sun, for with the sun behind it nobody sees the mist and it on
 import math
 
 import bpy
+import mathutils
 import numpy as np
 
 import layout as L
 import quarter as Q
+import wind
 
 G = 0.04                                                      # clear of walls and floors
 # room: x0, x1, y0, y1, z0, z1, scattering per metre, how much of it goes forward, motes per cubic metre
@@ -26,7 +28,7 @@ ROOMS = dict(
 )
 CELL = np.array([5.0, 5.0, 3.0])                              # the pattern of motes repeats after that many metres; only the copy at the camera is drawn
 NEAR, CLEAR, FAR = 0.35, 0.65, 2.45                           # nothing nearer to the lens; full size from CLEAR on; gone before the cell ends
-BREEZE = np.array([0.060, 0.035, -0.006])                     # drift, m/s, a tenth of it indoors
+DRIFT = dict(square=0.11, lane=0.08, passage=0.045, lobby=0.012)                              # m/s in the mean, with the gusts and the direction of wind.py
 
 
 def towards_sun(R):
@@ -91,12 +93,12 @@ def _seeds(n):
                 w=r.uniform(0.15, 0.75, (n, 3)), p=r.uniform(0, 2 * math.pi, (n, 3)), a=r.uniform(0.01, 0.07, (n, 3)), turn=r.uniform(-1.6, 1.6, n), dens=r.random(n))
 
 
-def motes(cam, t, S):
-    """Places (n, 3) and radii (n) at the time t for the camera matrix cam."""
+def motes(cam, t, S, boxes=()):
+    """Places (n, 3) and radii (n) at the time t for the camera matrix cam; none within a hand of the boxes ((low), (high))."""
     c, f = cam[:3, 3], -cam[:3, 2]
     room = next((k for k in ("lobby", "passage", "lane") if all(ROOMS[k][2 * i] <= c[i] <= ROOMS[k][2 * i + 1] for i in range(3))), "square")
-    still = 0.15 if room == "lobby" else 0.5 if room == "passage" else 1.0
-    x = S["x"] + (BREEZE * still + S["v"] * (0.4 + 0.6 * still)) * t + S["a"] * np.sin(S["w"] * t + S["p"])
+    u = DRIFT[room]
+    x = S["x"] + u * wind.D * (t + wind.swing(S["x"], t))[:, None] + S["v"] * min(1.0, 0.35 + 6 * u) * t + S["a"] * np.sin(S["w"] * t + S["p"])
     mid = c + f * 2.3
     d = (x - mid) / CELL
     d = (d - np.round(d)) * CELL
@@ -106,18 +108,26 @@ def motes(cam, t, S):
     k = np.clip((dist - NEAR) / (CLEAR - NEAR), 0, 1) * np.clip((1.0 - edge) / 0.12, 0, 1)
     q = ROOMS[room]
     k *= S["dens"] < q[8] / max(v[8] for v in ROOMS.values())
+    for a, b in boxes:
+        k *= np.clip((np.linalg.norm(np.maximum(0, np.maximum(a - x, x - b)), axis=1) - 0.04) / 0.10, 0, 1)
     k *= ((x > (q[0], q[2], q[4])) & (x < (q[1], q[3], q[5]))).all(1)
     return x, S["r"] * k
 
 
 def pose(scene, t):
-    """Motes where they are at the film time t; call it after the camera of the frame is set."""
+    """Motes where they are at the film time t; call it after the camera, robot and people of the frame are set."""
     o = bpy.data.objects.get("air_motes")
     if o is None:
         return
     cam = scene.objects[o["camera"]]
     S = _seeds(o["n"])
-    x, r = motes(np.array(cam.evaluated_get(bpy.context.evaluated_depsgraph_get()).matrix_world), float(t), S)
+    dg = bpy.context.evaluated_depsgraph_get()
+    B = []
+    for n in o["off"].split("|") if o["off"] else ():
+        e = scene.objects[n].evaluated_get(dg)
+        c = np.array([e.matrix_world @ mathutils.Vector(v) for v in e.bound_box])
+        B.append((c.min(0), c.max(0)))
+    x, r = motes(np.array(cam.evaluated_get(dg).matrix_world), float(t), S, B)
     a = S["turn"] * t + S["p"][:, 0]
     ca, sa = np.cos(a)[:, None], np.sin(a)[:, None]
     q = _V[None] * S["form"][:, None]
@@ -141,8 +151,9 @@ def remove(scene):
     bpy.data.collections.remove(c)
 
 
-def add(scene, camera, mist=None, motes=True, gain=1.0, t=0.0):
-    """Make the air for this camera; gain: more or less mist than usual. Gives back the rooms that got mist."""
+def add(scene, camera, mist=None, motes=True, gain=1.0, t=0.0, off=()):
+    """Make the air for this camera; gain: more or less mist than usual; off: objects (robot, people) that motes keep away from. Gives back the
+    rooms that got mist."""
     remove(scene)
     bpy.context.view_layer.update()
     coll = bpy.data.collections.new("air")
@@ -156,7 +167,7 @@ def add(scene, camera, mist=None, motes=True, gain=1.0, t=0.0):
         me.from_pydata(np.zeros((6 * n, 3)).tolist(), [], (_F[None] + 6 * np.arange(n)[:, None, None]).reshape(-1, 3).tolist())
         me.materials.append(_mote_material())
         o = bpy.data.objects.new("air_motes", me)
-        o["camera"], o["n"] = camera.name, n
+        o["camera"], o["n"], o["off"] = camera.name, n, "|".join(q.name for q in off)
         o.visible_shadow = o.visible_diffuse = o.visible_glossy = o.visible_transmission = False
         coll.objects.link(o)
         pose(scene, t)

@@ -249,8 +249,7 @@ class Terrain:
         # drops: no ground, or closed ground below the plane on which the robot stands
         me, low, high, under = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool), np.zeros(h.shape, bool)
         if me.any():
-            i, j = np.unravel_index(np.argmin(r), r.shape)
-            up = np.where(nan, 0.0, h - float(np.median(h[me])) - gx[i, j] * ex - gy[i, j] * ey)
+            up = np.where(nan, 0.0, h - self._plane(h, nan, me, r, ex, ey, gx, gy))
             shut = self.tall[si, sj] & ~nan
             below, high = up < -0.06 - 0.04 * r, (up > 0.10) & shut
             low = below & ndi.binary_dilation(shut, iterations=3)
@@ -264,6 +263,25 @@ class Terrain:
         self.low[si, sj] = D | np.where(r < 1.6, under, self.low[si, sj])
         self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False
         self.tall[si, sj] |= self.rim[si, sj]
+
+    @staticmethod
+    def _plane(h, nan, me, r, ex, ey, gx, gy):
+        """Height of the plane on which the robot stands. The gradient right under it will not do: it is seen worst there, and an error of
+        0.05 is a drop of 8 cm at 1.6 m. So: start from the median gradient around it, then lay the plane through ever more of the ground
+        that agrees with it."""
+        k = (r < 0.8) & ~nan
+        a = np.array([float(np.median(h[me])), float(np.median(gx[k])), float(np.median(gy[k]))])
+        for rad in (0.6, 0.9, 1.2, 1.2):
+            k = (r < rad) & ~nan
+            k[k] = np.abs(h[k] - a[0] - a[1] * ex[k] - a[2] * ey[k]) < 0.04
+            if k.sum() < 60:
+                break
+            A = np.c_[np.ones(k.sum()), ex[k], ey[k]]
+            A, b = A.T @ A, A.T @ h[k]
+            if np.linalg.cond(A) > 1e3:                             # a narrow strip says nothing about the slope across it
+                break
+            a = np.linalg.solve(A, b)
+        return a[0] + a[1] * ex + a[2] * ey
 
 
 def edges_of(shape, *ok):

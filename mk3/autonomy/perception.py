@@ -52,6 +52,35 @@ class ElevationMap:
     def idx(self, x, y):
         return np.floor((np.asarray(y) - self.org[1]) / CELL).astype(np.int64), np.floor((np.asarray(x) - self.org[0]) / CELL).astype(np.int64)
 
+    @staticmethod
+    def _reference(low, own):
+        """Height of the bare ground per cell from the lowest height per tile: the lowest around, along the slope of the ground there. Without the
+        slope the ground of a 12 deg slope lies up to 0.25 m "above the ground" by itself and passes for things and people. low: inf where nothing is
+        known; own: height to take when nothing is known at all."""
+        bad = ~np.isfinite(low)
+        if bad.all():
+            return np.full((low.shape[0] * TILE,) * 2, own)
+        w, z = CELL * TILE, np.pad(np.where(bad, np.nan, low), 1, constant_values=np.nan)
+        S = []
+        for d in (np.diff(z, axis=1)[1:-1], np.diff(z, axis=0)[:, 1:-1]):               # the median of 5 x 5 tiles: a wall, a kerb or a drop is a minority
+            d = np.pad(d, 2, constant_values=np.nan)
+            q = np.sort(np.lib.stride_tricks.sliding_window_view(d, (5, 5)).reshape(d.shape[0] - 4, d.shape[1] - 4, 25), 2)
+            k = (~np.isnan(q)).sum(2)
+            q = np.where(k >= 8, np.take_along_axis(q, (np.maximum(k - 1, 0) // 2)[..., None], 2)[..., 0], 0.0) / w
+            q = q[:low.shape[0], :low.shape[1]]
+            S.append(np.sign(q) * np.clip(np.abs(q) - 0.03, 0.0, 0.47))                 # flat but uneven ground stays without
+        sx, sy = S
+        mid = np.pad(low + (np.abs(sx) + np.abs(sy)) * (w - CELL) / 2, 1, constant_values=np.inf)     # the lowest cell is the one down the slope
+        n = low.shape[0]
+        g = np.min([mid[1 + a:1 + a + n, 1 + b:1 + b + n] - (a * sy + b * sx) * w for a in (-1, 0, 1) for b in (-1, 0, 1)], 0)
+        bad = ~np.isfinite(g)
+        if bad.any():
+            ii, jj = ndi.distance_transform_edt(bad, return_distances=False, return_indices=True)
+            g = g[ii, jj]
+        u = (np.arange(TILE) - (TILE - 1) / 2) * CELL
+        full = lambda q: np.repeat(np.repeat(q, TILE, 0), TILE, 1)  # noqa: E731
+        return full(g) + full(sx) * np.tile(u, n)[None, :] + full(sy) * np.tile(u, n)[:, None]
+
     def window(self, xy, half):
         """Slices of a square window (multiple of TILE cells) around xy, and the world position of its corner."""
         i, j = self.idx(*xy)
@@ -112,17 +141,10 @@ class ElevationMap:
         gf[got] = np.minimum(gf[got], zt[at[got]])
         # heights seen long ago are off by the drift since then: they count where they are clearly lower, or nothing newer is there
         g = np.where(np.isfinite(new) & (new < g + 0.16), new, g)
-        g = ndi.minimum_filter(g, 3, mode="nearest")
-        bad = ~np.isfinite(g)
-        if bad.any():
-            if bad.all():
-                g[:] = pose[2] - AXLE
-            else:
-                ii, jj = ndi.distance_transform_edt(bad, return_distances=False, return_indices=True)
-                g = g[ii, jj]
+        g = self._reference(g, pose[2] - AXLE)
         self.g, self.g_slices = g, (sl_i, sl_j)
         c = np.where(inside, iy.clip(0, n - 1) * n + ix.clip(0, n - 1), 0)
-        gp = g[iy.clip(0, n - 1) // TILE, ix.clip(0, n - 1) // TILE]
+        gp = g[iy.clip(0, n - 1), ix.clip(0, n - 1)]
         zr = np.where(inside, P[:, 2] - gp, 9.0)
         # rays that crossed cells at body height: free there, and evidence against anything stored higher than the ray
         fr = None if HAVE else self._march(o, L[inside[:k]], corner, n, g, h)
@@ -135,7 +157,7 @@ class ElevationMap:
         self._fuse(t, P[use], c[use], zr[use], use[:k].sum(), o, h, var, seen, hit, up, born, side, (mx, my, mn))
         if HAVE:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
-            gone = march(o, E, corner[0], corner[1], CELL, n, g, TILE, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
+            gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, low, up, hit, t, 0.05, 6.0, 0.12)
             born.ravel()[gone] = NEVER
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
         elif fr is not None:
@@ -244,7 +266,7 @@ class ElevationMap:
         iy = ((o[1] - corner[1] + d[ray, 1] * q) / CELL).astype(np.int64)
         ok = (ix >= 0) & (iy >= 0) & (ix < n) & (iy < n)
         ix, iy, z = ix[ok], iy[ok], z[ok]
-        zr = z - g[iy // TILE, ix // TILE]
+        zr = z - g[iy, ix]
         c = iy * n + ix
         body = (zr > 0.12) & (zr < 1.1)
         hz = h[iy, ix]
@@ -513,7 +535,7 @@ class Tracker:
         # a wall's noise beside its own cells does not count
         fr = (free > t - 3.0) & (free > hit + 0.25)
         with np.errstate(invalid="ignore"):
-            fixed = h - np.repeat(np.repeat(g, TILE, 0), TILE, 1) > LOW
+            fixed = h - g > LOW
         fr = ndi.minimum_filter(fr, 3, mode="constant") & ~ndi.maximum_filter(fixed, 3)
         fresh[body] = fr.ravel()[c[body]] & (L[body, 2] > ndi.maximum_filter(low, 3).ravel()[c[body]] + 0.06)
         self.settled = [q for q in self.settled if q[2] > t]

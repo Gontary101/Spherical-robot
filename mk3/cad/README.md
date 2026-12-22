@@ -71,6 +71,13 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
 
   Until then 0.29 m stood here. That was wrong: the frame's give had been guessed, not calculated. The arms must be stowed: beside a wheel that is bent so far their tips have no room.
+- **In a hard tilted drop the inner edge of the wheel touches the rim of the side plate** as soon as the body is pitched by about 15 deg or more: the wheel itself bends by 4 ... 8 mm at the
+  ground, the seam is 3 mm wide. No frame can prevent that. So the edge ring carries a **rubber strip** (`stop_strip`, ten pieces, TPU 85A, 1 mm, 27 g per wheel) that keeps metal off metal. It is
+  a guard, not a support: the load path is calculated without its help. In use nothing touches, with at least 1 mm to spare (`calc_room.py`, every solid against every solid, wheel and frame bent).
+  - Load on it: up to 0.45 kN when the rim gives, 2.0 kN if the rim were rigid; at most 11 MPa, 0.9 mm of the millimetre are left. Below 0.5 mm the check fails.
+  - Friction (0.5 assumed): at most 270 N m for some 9 ms. A wheel that rolls at 1.5 m/s sweeps 7 ... 12 mm along the rim meanwhile; the actuator passes 40 N m of it, its peak is 120 (estimates).
+  - Wear, estimated from TPU's abrasion: less than 0.001 mm per landing. Change a strip when it is cut, loose or thinner than 0.6 mm.
+  - Held by three studs each that snap through the edge ring, and by 0.13 mm tape. To change one: wheel off, pull the strip off, clean the ring, press the new one in until all three studs click.
 - **Do not drive along a kerb edge on the shoulder**; crossing one is fine. Stairs and kerbs on the crown: next section. All limits of use with their numbers: PRINTING.md.
 - **Fatigue on the shoulder** (415 N, 5 % of the way, 1.15 on stress is asked). Both results for the same 20.4 MPa at the fillet:
 

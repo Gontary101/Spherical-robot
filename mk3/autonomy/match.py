@@ -11,7 +11,7 @@ import math
 import numpy as np
 from scipy import ndimage as ndi
 
-from perception import CELL, HEAD, TALL, TILE, near_mask
+from perception import CELL, HEAD, TALL, near_mask
 
 
 def normals(obj, x, y, r=4):
@@ -87,7 +87,7 @@ class Matcher:
         h, b, a = emap.h[si, sj], emap.born[si, sj], emap.side[si, sj]
         n = h.shape[0]
         x0, y0 = emap.org[0] + sj.start * CELL - pose[0], emap.org[1] + si.start * CELL - pose[1]      # relative to the robot
-        g = np.kron(emap.g, np.ones((TILE, TILE)))
+        g = emap.g
         with np.errstate(invalid="ignore"):
             obj = (h - g > TALL) & (b > 0) & (b < emap.t - age) & (emap.mn[si, sj] > 0)
         if obj.sum() < 15:
