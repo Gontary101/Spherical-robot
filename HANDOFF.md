@@ -92,7 +92,7 @@ Quick checks that the clone works. The first call of each is slower, because num
    Conditions, on fresh seeds, with the CAD's masses in `sim/model.py`, every run inside every limit (section 8): 24 slab runs, edges of 30 mm and the cable bridge with a wrong map (50 mm still overloads the front tip: 962 N, it waits for c7), slopes, falls 20 + 20 on
    level ground, stops from 2 and 5 m/s, turning (83 N sideways on a tip was seen while turning on flat ground, 90 allowed). Copy it as a snapshot `autonomy/tools/c6`.
    Kerbs of 100 to 150 mm come with c7 (arm up early, the touch of the tyres gives the edge's place); only the film's kerb shot and a part of the benchmark need them.
-   The counted runs of c6 started on 22 December at 22:52 UTC, seeds from 700, masses 35.52 kg.
+   The counted runs of c6 started on 22 December about 22:35 UTC, seeds from 700, masses 35.52 kg.
 3. **Proof runs with frozen code and fresh seeds,** seeds and commit written down before the start: stairs; drop-offs, 30 for each height; 100 slab runs; kerbs, 300
    starts; falls from 0.22 / 0.20 m; the benchmark (`autonomy/bench.py`, seed block 7000, never used so far) for Mk3 and Mk2 on the same seeds.
 4. **Missions in full physics:** daily round first, recorded for the film (`play.py --full --rec`), then the other six.
