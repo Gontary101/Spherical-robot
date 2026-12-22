@@ -684,7 +684,7 @@ def roof(F, a0, a1, zt, depth, m, pitch=36, over=0.42, r=None, dormers=0):
             (pantiles if m == "roof_pan" else tiles)(F.b, a0, a1, 0.05, (half + e) * ln + 0.035, pt, nr, m, r)
         else:
             F.b.sheet(G, m, uv, flip=bool(back), uvoff=False)
-    F.b.quad([P(a0, zt - 0.02, 0.0), P(a1, zt - 0.02, 0.0), P(a1, zt - e * k + 0.06, e), P(a0, zt - e * k + 0.06, e)][::-1], "frame_brown")      # soffit
+    F.b.quad([P(a0, zt - 0.02, 0.0), P(a1, zt - 0.02, 0.0), P(a1, zt - e * k + 0.06, e), P(a0, zt - e * k + 0.06, e)], "frame_brown")      # soffit
     X = np.linspace(a0 + 0.02, a1 - 0.02, nu)
     if m.startswith("roof_"):                                 # ridge tiles, one over the other
         nn = max(2, int(W / 0.36))
@@ -873,7 +873,7 @@ def shopfront(F, a0, a1, z, h, r, sign=None, m="frame_green", awning=None):
     F.quad(a0, a1, z, z1, -D, "shop_wall")
     for a, s in ((a0, 1), (a1, -1)):
         q = [F.P(a, z, -0.11), F.P(a, z, -D), F.P(a, z1, -D), F.P(a, z1, -0.11)]
-        F.b.quad(q if s < 0 else q[::-1], "shop_wall")
+        F.b.quad(q if s > 0 else q[::-1], "shop_wall")
     F.b.quad([F.P(a0, z + 0.003, -0.11), F.P(a1, z + 0.003, -0.11), F.P(a1, z + 0.003, -D), F.P(a0, z + 0.003, -D)], "shop_floor")
     F.b.quad([F.P(a0, z1, -D), F.P(a1, z1, -D), F.P(a1, z1, -0.11), F.P(a0, z1, -0.11)], "shop_wall")
     for zz in (0.9, 1.35, 1.8, 2.25):

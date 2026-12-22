@@ -26,7 +26,7 @@ stationary parts), cables run in modelled channels, heat goes into the plates. W
 filler, no foam to hide a gap. `packing.py` measures what the space
 is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, cargo >= 4.6 l).
 
-Budget: whole robot <= 35 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
+Budget: whole robot <= 35.3 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
 Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
@@ -44,7 +44,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   Ask the vendor for the type of the bearing.
 
 To ask the maker of the RS04 (his data sheet and STEP file do not say it; until he answers the calculations use the assumption in brackets):
-1. Rear face, 10 x M4 on 105 mm: may the actuator be held by it, and what tilting moment, side force and axial force does it carry for a short time (landing: 474 N m, 5.4 kN, 3.0 kN) and for good?
+1. Rear face, 10 x M4 on 106 mm: may the actuator be held by it, and what tilting moment, side force and axial force does it carry for a short time (landing: 474 N m, 5.4 kN, 3.0 kN) and for good?
 2. Which alloy and process is the housing, with what yield strength (die-cast, 140 MPa), and how deep are the rear M4 threads (5.5 mm carry), with what torque (2.3 N m)?
 3. Which grade are the twelve M2.5 of the front cover, tightened how far (8.8)? If A2-70: factor about 0.9 in the hardest landing, change them for 12.9.
 4. Type, basic static and dynamic load rating and play of the output bearing (deep-groove 61810, 4.15 kN, 3 mrad).
@@ -66,18 +66,18 @@ To ask the maker of the RS04 (his data sheet and STEP file do not say it; until 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
-  inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it:
+- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35.3 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
+  inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it.
+  Height of first yield:
 
-  | snout, bearings and frame at the point of contact | 35 kg | 39 kg |
+  | stiffness of snout, bearings and frame at the point of contact | 35.3 kg | 39.3 kg |
   |---|---|---|
-  | rigid: **valid** | 0.220 m | 0.201 m |
-  | 15,000 N/mm | 0.242 m | 0.219 m |
-  | 6,000 N/mm | 0.275 m | 0.238 m |
-  | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
+  | 35,000 N/mm, frame rigid, snout and bearings as calculated: **valid** | 0.227 m | 0.208 m |
+  | 15,000 N/mm, about the frame as it is | 0.240 m | 0.217 m |
+  | 4,000 N/mm, assumed until 22 December | 0.294 m | 0.253 m |
 
   How often:
-  - Straps, rim and snout: at most 445 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
+  - Straps, rim and snout: at most 447 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
   - Bearings: every landing stays within the static rating (4200 MPa in the hardest contact, a dent of a ten-thousandth of the ball's diameter). That is below the pressure from which a
     dent grows each time (about 4900 MPa, estimate), but every landing meets another place, so the raceway slowly gets rougher. How fast is **not calculated**. With the reserve that is
     usual for shocks (1.5) the height would be 0.09 m, 0.08 m with cargo: up to there no trace is expected. After higher landings turn the wheels by hand now and then.

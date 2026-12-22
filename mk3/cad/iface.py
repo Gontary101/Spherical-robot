@@ -70,7 +70,7 @@ def keepouts():
 
 
 # load cases every structural part is sized for (safety factor on yield >= 1.5, bolts by VDI-style slip/proof checks)
-M_ROBOT, CARGO = 35.0, 4.0                 # kg; LC1, LC3, LC7 with cargo: that is the normal state. The 0.3 m drop is asked for without cargo
+M_ROBOT, CARGO = 35.3, 4.0                 # kg; LC1, LC3, LC7 with cargo: that is the normal state. Drops: calc_wheel.py (0.22 m, with cargo 0.20 m)
 LOADS = {
     "LC1 drop, one wheel, 3 g": dict(where="tread contact (0, +-90, -295)", F=(0, 0, 3 * (M_ROBOT + CARGO) * 9.81)),
     "LC2 kerb strike": dict(where="tread contact, front (295, +-90, 0)", F=(-1000.0, 0, 0)),

@@ -491,7 +491,7 @@ def passage(coll):
         _face(b, o + a1 * t, t, n, w, z, zt, "wall_old_a", r, 0.044, float(r.normal(0, 0.5)))
         for a, s in ((a0, 1), (a1, -1)):                      # the stones run round into the passage
             q = [F.P(a, z, 0.040), F.P(a, z, -0.32), F.P(a, zt, -0.32), F.P(a, zt, 0.040)]
-            b.quad(q if s < 0 else q[::-1], "wall_old_a", None, float(r.normal(0, 0.5)))
+            b.quad(q if s > 0 else q[::-1], "wall_old_a", None, float(r.normal(0, 0.5)))
         z += h
         if z > top - 0.05:
             break

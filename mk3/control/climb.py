@@ -215,6 +215,7 @@ class Climber:
     V = 0.32                               # m/s along the wheels' path
     LIFT = 0.17                            # rad above the first touch while a tip is in the air (70 mm)
     T_MIN, SWING = 0.12, 4.5               # s in the air at least, rad/s
+    EARLY, MAP = 0.10, 0.035               # m/s, m: the wheels stand against an edge the map shows further on: its place moves towards them
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -236,7 +237,7 @@ class Climber:
         self.blocked = False
         self.why = ""
         self.gap = False
-        self.t_lost = self.t_clear = 0.0
+        self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.al = 0.0
         self.f_wheel = 1.0
 
@@ -358,7 +359,14 @@ class Climber:
             phi_t = self.phi
         else:
             phi_t = None
-        z_here = P.at(pl.zw, pl.x0, P.DX, x)
+        # ---- the wheels hit an edge before the map says so: the way goes up from where they are
+        now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
+        self.t_stall = self.t_stall + dt if go and self.v > 0.08 and now < 0.05 and self.on[0] and self.on[1] else 0.0
+        if self.t_stall > 0.06:
+            self.dx = min(self.dx + self.EARLY * dt, self.MAP)
+        self.dx *= math.exp(-abs(now) * dt / 0.20)
+        xm = x + d * self.dx
+        z_here = P.at(pl.zw, pl.x0, P.DX, xm)
         # ---- pitch: a little ahead on the policy's path
         if phi_t is None:
             n = next((q for q in path if abs(q[0] - path[0][0]) >= 2), path[-1])
@@ -434,7 +442,6 @@ class Climber:
         acc = 4.0 if boost > self.V else 1.2
         brake = -2.5 if self.on[0] else -0.8                   # it is the front tip that holds the body up
         dv = clamp(v - self.v, brake * dt, acc * dt)
-        now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         dv = min(dv, max(now + (0.30 if run else 0.15) - self.v, -0.02))          # the reference waits for the robot
         dv = max(dv, -self.v)
         self.v += dv
@@ -445,7 +452,7 @@ class Climber:
             self.x_hold = None
             r.v, r.a = d * self.v, d * max(dv / dt, -2.5)
         # ---- where the tyres touch
-        xa, eps = (x + 0.004 * d, 0.003) if self.x_hold is None else (x, 0.006)
+        xa, eps = (xm + 0.004 * d, 0.003) if self.x_hold is None else (xm, 0.006)
         a1, a2 = P.wheel_contacts(pl.hw, pl.x0, P.DX, xa, P.at(pl.zw, pl.x0, P.DX, xa), eps)
         if math.isnan(a2):
             r.alpha = a1
@@ -459,7 +466,7 @@ class Climber:
         r.th = -self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
-        look = x + (0.004 * d if self.x_hold is None else 0.0)
+        look = xm + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
             if r.lift[k] is not None:

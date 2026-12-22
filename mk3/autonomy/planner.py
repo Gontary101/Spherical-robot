@@ -39,7 +39,7 @@ class Caps:
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(10 if ramp_rules else 13))      # steepest slope across the heading: 9 deg, and 1 for the error of the map; from 5 deg on it is dear (_askew)
+    cross = math.tan(math.radians(10 if ramp_rules else 13))      # steepest slope across the heading: 9 deg, and 1 for the error of the map; from 5 deg on it is dear (askew)
     long = math.tan(math.radians(13 if ramp_rules else 21))       # steepest slope longer than a metre: 12 deg, on which a fall is still caught, and 1 for the error of the map
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
@@ -320,9 +320,18 @@ def edges_of(shape, *ok):
         yield sa, sb, idx[sa], idx[sb], math.hypot(dx, dy), dx, dy
 
 
+def askew(L, u, at=slice(None), along=fast.ALONG):
+    """Extra slowness (s/m) of heading u on a slope: none along the fall line, 2 to 5 s/m across it (fast.ACROSS, ASKEW)."""
+    sx, sy = (L[k][at] for k in ("sx", "sy"))
+    g = np.hypot(sx, sy)
+    off = np.abs(sy * u[0] - sx * u[1]) / np.maximum(g, 1e-6) - along
+    return np.clip((g - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1) * np.where(off > 0, fast.ASKEW[0] + fast.ASKEW[1] * off, 0.0)
+
+
 class Atlas:
     """The whole prior map when it is larger than what the robot can overlook: time to the goal from everywhere, and what the robot has found
-    out about it on the way (closed places). prior: occ, cell, origin; step: height of kerbs per cell, 0 where there is none."""
+    out about it on the way (closed places, slopes). prior: occ, cell, origin; step: height of kerbs per cell, 0 where there is none; grade: slope
+    of the ground (x, y; rise over run)."""
     SPAN = 24.0                              # m: smaller maps fit into the far field itself
     AGAIN = 3.0                              # s between two searches because of news
     LASTS = 3.0                              # s for which something has to be in the way
@@ -334,6 +343,7 @@ class Atlas:
         self.max_step = max_step
         self.known = ndi.binary_dilation(prior["occ"], iterations=2)          # seen again a cell or two beside where the map has it: nothing new
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
+        self.grade = np.array(prior.get("grade", np.zeros((2,) + self.shape)), np.float32)
         self.jams, self.n_jams = [], 0                               # places where it did not get through: x, y, radius, until
         self.since = np.full(prior["occ"].shape, np.inf, np.float32)
         self.goal, self.G, self.dirty, self.t, self.t_forgot = None, None, True, -1e9, -1e9
@@ -347,7 +357,7 @@ class Atlas:
         i, j = np.floor((y - o[1]) / c).astype(int), np.floor((x - o[0]) / c).astype(int)
         return i, j, (i >= 0) & (j >= 0) & (i < self.shape[0]) & (j < self.shape[1])
 
-    def learn(self, x, y, seen, closed, t):
+    def learn(self, x, y, seen, closed, t, grade=None):
         """Cells measured (map frame) and found closed or free. Closed counts once it has lasted: what passes by does not change the way
         across the whole map."""
         i, j, k = self.cells(x, y)
@@ -356,6 +366,10 @@ class Atlas:
         self.since[i, j] = np.where(new, np.minimum(self.since[i, j], t), np.inf)
         was, new = self.shut[i, j], new & ~self.known[i, j] & (t - self.since[i, j] >= self.LASTS)
         self.shut[i, j] = new
+        if grade is not None:                                       # a window is seen again and again: only what changes the way is news
+            g = np.stack(grade)[:, k]
+            self.dirty |= (np.hypot(*(g - self.grade[:, i, j])) > 0.05).sum() > 60
+            self.grade[:, i, j] = g
         self.dirty |= bool((was & ~new).any() or (new & ~was & self.open[i, j]).any())       # beside a wall it changes nothing
 
     def field(self, goal, t):
@@ -370,9 +384,10 @@ class Atlas:
                 wall |= (self.p["origin"][0] + (np.arange(wall.shape[1])[None, :] + 0.5) * c - x) ** 2 + (self.p["origin"][1] + (np.arange(wall.shape[0])[:, None] + 0.5) * c - y) ** 2 < r * r
             self.n_jams = len(self.jams)
             D = np.minimum(ndi.distance_transform_edt(~wall) * c, 3.0) - 0.4 * c - BALL
-            ok = D > -0.05
+            L = dict(sx=self.grade[0], sy=self.grade[1])
+            ok = (D > -0.05) & (np.hypot(L["sx"], L["sy"]) < Caps.long)
             S = slowness(D) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
-            R = [(a[k], b[k], (0.5 * (S[sa] + S[sb]) * n * c)[k]) for sa, sb, a, b, n, _, _ in edges_of(self.shape) for k in [ok[sa] & ok[sb]]]
+            R = [(a[k], b[k], ((0.5 * (S[sa] + S[sb]) + askew(L, (u / n, v / n), sa, 0.45)) * n * c)[k]) for sa, sb, a, b, n, u, v in edges_of(self.shape) for k in [ok[sa] & ok[sb]]]
             A = csr_matrix((np.concatenate([r[2] for r in R]), (np.concatenate([r[0] for r in R]), np.concatenate([r[1] for r in R]))), shape=(ok.size,) * 2)
             i, j, k = self.cells(np.array([goal[0]]), np.array([goal[1]]))
             i, j = int(np.clip(i[0], 0, ok.shape[0] - 1)), int(np.clip(j[0], 0, ok.shape[1] - 1))
@@ -470,6 +485,10 @@ class GlobalPlanner:
                 occ[ins] = P["closed"][iy[ins], ix[ins]]
                 tall |= occ & ins
             trust = trust | ins
+            g = self.atlas.grade if self.atlas is not None else P.get("grade")
+            if g is not None and Caps.ramp_rules:                   # slopes not seen yet, as the map has them
+                g = np.where(ins & ~known, g[:, iy.clip(0, g.shape[1] - 1), ix.clip(0, g.shape[2] - 1)], 0)
+                sx, sy = np.where(ins & ~known, c * g[0] + s * g[1], sx), np.where(ins & ~known, c * g[1] - s * g[0], sy)
         tall0 = tall.copy()                                         # without people and other passing things
         for x, y, r, until in list(extra) + self.blocked:
             if until > t:
@@ -529,14 +548,6 @@ class GlobalPlanner:
         Z = ndi.distance_transform_edt(~edge) * PC < Caps.zone
         return S + np.where(Z, 1.0 / Caps.v_climb - 1.0 / Caps.v_max + 1.2, 0.0), Z
 
-    @staticmethod
-    def _askew(L, u, at=slice(None), along=fast.ALONG):
-        """Extra slowness (s/m) of heading u on a slope: none along the fall line, 2 to 5 s/m across it (fast.ACROSS, ASKEW)."""
-        sx, sy = (L[k][at] for k in ("sx", "sy"))
-        g = np.hypot(sx, sy)
-        off = np.abs(sy * u[0] - sx * u[1]) / np.maximum(g, 1e-6) - along
-        return np.clip((g - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1) * np.where(off > 0, fast.ASKEW[0] + fast.ASKEW[1] * off, 0.0)
-
     def _follow(self):
         d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
         if d.any():
@@ -586,7 +597,7 @@ class GlobalPlanner:
             keep = ok[sa] & ok[sb] & (~flat | (np.abs(gr) < Caps.pitch))
             al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
             keep &= flat | (al > math.cos(math.radians(24)))
-            w = w + np.where(flat, (0.4 * np.abs(gr) + self._askew(L, u, sa, 0.45)) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
+            w = w + np.where(flat, (0.4 * np.abs(gr) + askew(L, u, sa, 0.45)) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
             rows.append(ia[keep])
             cols.append(ib[keep])
             wts.append(w[keep])
@@ -615,7 +626,7 @@ class GlobalPlanner:
         to = lambda x, y: (c * x - s * y + tx, s * x + c * y + ty)  # noqa: E731
         mx, my = to(L["X"][None, :], L["Y"][:, None])
         self.atlas.max_step = self.max_step
-        self.atlas.learn(mx, my, L["seen"], L["solid"], t)
+        self.atlas.learn(mx, my, L["seen"], L["solid"], t, (c * L["sx"] - s * L["sy"], s * L["sx"] + c * L["sy"]) if Caps.ramp_rules else None)
         self.atlas.field(to(*g), t)
         if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
             self.atlas.forget(t)
@@ -674,7 +685,7 @@ class GlobalPlanner:
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
-            S[k] = s + 4.0 * away[k] + self._askew(L, u) * ~on
+            S[k] = s + 4.0 * away[k] + askew(L, u) * ~on
             down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0
         self.C, self.Vo = C, o + a * PC
         self._follow()

@@ -198,16 +198,19 @@ def start_z(height, x=0.0, y=0.0, clear=0.004):
     return float(max((height(x + u, np.full(u.shape, y + s * W)) + np.sqrt(R * R - u * u)).max() for s in (1, -1))) + clear
 
 
-def as_mapped(height, noise=0.010, shift=(0.0, 0.0), cell=0.02, seed=0):
+class as_mapped:
     """The same terrain as an elevation map would show it: cells, frozen noise per cell, and a shift of the whole map."""
-    def h(xs, ys):
+    def __init__(self, height, noise=0.010, shift=(0.0, 0.0), cell=0.02, seed=0):
+        self.a = height, noise, shift, cell, seed
+
+    def __call__(self, xs, ys):
+        height, noise, shift, cell, seed = self.a
         x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
         i, j = np.floor((x - shift[0]) / cell), np.floor((y - shift[1]) / cell)
         n = np.sin(i * 12.9898 + j * 78.233 + seed * 37.719) * 43758.5453            # hash -> uniform, then a triangular law
         m = np.sin(i * 39.3467 + j * 11.135 + seed * 83.155) * 24634.6345
         e = ((n - np.floor(n)) + (m - np.floor(m)) - 1.0) * noise * 2.449             # standard deviation = noise
         return height((i + 0.5) * cell, (j + 0.5) * cell) + e
-    return h
 
 
 def spot(height, lean=12.0):

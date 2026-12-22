@@ -220,7 +220,8 @@ class Quarter:
         Z = self.q["zebra"]
         x, y = self.o[0] + (np.arange(nx) + 0.5) * c, self.o[1] + (np.arange(ny) + 0.5) * c
         road = (x[None, :] > L.X_OPP - 0.3) & (x[None, :] < L.X_KERB + 0.3) & (np.abs(y[:, None] - Z["y"]) > Z["w"] / 2 - 0.3)
-        return dict(occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, stairs=flight, h=low.astype(np.float32),
+        my, mx = [ndi.uniform_filter(ndi.median_filter(np.clip(q, -0.4, 0.4), 5), 7) for q in np.gradient(low, c)]          # mean over 0.7 m, kerbs left out
+        return dict(grade=np.stack([mx, my]).astype(np.float32), occ=occ, step=np.where(occ, 0, np.where(step > 0.034, step, 0)).astype(np.float32), cell=c, origin=tuple(self.o), closed=road, stairs=flight, h=low.astype(np.float32),
                     roads=[dict(name="Main street", x=(L.X_OPP, L.X_KERB), y=(Z["y"] - Z["w"] / 2, Z["y"] + Z["w"] / 2), lane=(-2.0, 0.7))])
 
     # ---------------------------------------------------------------- MuJoCo
