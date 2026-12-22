@@ -9,12 +9,14 @@ and at the three edge midpoints of every triangle. Over one triangle the error i
 the largest value of such a function is at most 1.07 times the largest of those four. SAFE covers that and the higher terms.
 If the measured error is too large the mesh is refined; if that does not help, tri() raises instead of returning a surface it cannot vouch for.
 """
+import tempfile
+
 import numpy as np
 from OCP.BRep import BRep_Tool
 from OCP.BRepLib import BRepLib
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
 from OCP.BRepTools import BRepTools
-from OCP.TopAbs import TopAbs_Orientation
+from OCP.StlAPI import StlAPI_Writer
 from OCP.TopLoc import TopLoc_Location
 
 SAFE, WELD = 1.25, 1e-3
@@ -34,23 +36,18 @@ def _mesh(shape, lin, ang):
     BRepTools.Clean_s(shape.wrapped)
     BRepMesh_IncrementalMesh(shape.wrapped, lin, False, ang, False)
     BRepLib.UpdateDeflection_s(shape.wrapped)
-    vs, fs, n, dev = [], [], 0, 0.0
+    dev = 0.0
     for f in shape.Faces():
-        loc = TopLoc_Location()
-        t = BRep_Tool.Triangulation_s(f.wrapped, loc)
+        t = BRep_Tool.Triangulation_s(f.wrapped, TopLoc_Location())
         if t is None:
             raise RuntimeError("a face without triangles")
         dev = max(dev, t.Deflection())
-        v = np.array([(p.X(), p.Y(), p.Z()) for p in map(t.Node, range(1, t.NbNodes() + 1))])
-        if not loc.IsIdentity():
-            M = loc.Transformation()
-            v = v @ np.array([[M.Value(i, j) for j in (1, 2, 3)] for i in (1, 2, 3)]).T + np.array([M.Value(i, 4) for i in (1, 2, 3)])
-        q = np.array([t.Triangle(i).Get() for i in range(1, t.NbTriangles() + 1)]) - 1
-        vs.append(v)
-        fs.append((q[:, ::-1] if f.wrapped.Orientation() == TopAbs_Orientation.TopAbs_REVERSED else q) + n)
-        n += len(v)
-    V, F = np.concatenate(vs), np.concatenate(fs)
-    # one vertex where faces meet; slivers that collapse go
-    _, i, inv = np.unique(np.round(V / (WELD / 2)).astype(np.int64), axis=0, return_index=True, return_inverse=True)
-    V, F = V[i], inv.reshape(-1)[F]
+    with tempfile.NamedTemporaryFile(suffix=".stl") as q:                        # the quickest way from OpenCASCADE to numpy (32 bit: 2e-5 mm)
+        w = StlAPI_Writer()
+        w.ASCIIMode = False
+        w.Write(shape.wrapped, q.name)
+        T = np.fromfile(q.name, np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]), offset=84)["v"].astype(float)
+    V = T.reshape(-1, 3)
+    _, i, inv = np.unique(np.round(V / (WELD / 2)).astype(np.int64), axis=0, return_index=True, return_inverse=True)       # one vertex where faces meet
+    V, F = V[i], inv.reshape(-1, 3)
     return V, F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])], dev

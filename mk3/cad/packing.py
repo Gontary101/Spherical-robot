@@ -11,6 +11,7 @@ import numpy as np
 import iface as I
 from assemble import build
 from base import *
+from tri import tri
 
 
 def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
@@ -27,8 +28,8 @@ def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
     gx, gy = xs, ys
     occ = np.zeros((len(xs),) * 3, np.int16)
     for n, p in enumerate(parts, 1):
-        v, t = p.shape.tessellate(0.3, 0.3)
-        T = (np.array([q.toTuple() for q in v]) @ Q)[np.array(t)]
+        V, F = tri(p.shape, 0.2)
+        T = (V @ Q)[F]
         odd = np.zeros(occ.shape, bool)
         lo, hi = T[:, :, :2].min(1), T[:, :, :2].max(1)
         box = np.stack([np.searchsorted(g, v[:, k]) for k, g in ((0, gx), (1, gy)) for v in (lo, hi)], 1)

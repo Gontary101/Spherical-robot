@@ -27,6 +27,8 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 REC = os.path.join(HERE, "..", "rec")
 OUT = os.path.join(HERE, "out")
+WORLD = os.environ.get("CAMPUS") or os.path.join(HERE, "..", "world", "out", "campus.blend")          # set CAMPUS / ROBOT to frozen copies for a long render
+ROBOT = os.environ.get("ROBOT") or os.path.join(HERE, "..", "..", "out")
 _recs = {}
 sys.path.append(os.path.join(HERE, "..", "world"))
 
@@ -151,8 +153,8 @@ def inputs(s):
             _sums[k] = hashlib.sha1(open(p, "rb").read()).hexdigest()[:16]
         return _sums[k]
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
-    o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=j("..", "..", "out", "robot.glb"), people=j("assets", "people.blend"),
-                                    world=j("..", "world", "out", "campus.blend")).items()}
+    o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"),
+                                    world=WORLD).items()}
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 

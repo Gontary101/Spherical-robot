@@ -2,7 +2,8 @@
 Resumable render queue. Every finished frame is kept (out/raw/<quality>/<shot>/f####.json marks it), so the same command continues
 after a stop, a crash or a reboot; workers that die are restarted. Then finish.py grades, titles and encodes.
 
-    python3 render.py [--jobs 2] [--threads 2] [--quality final] [--shots a,b] [--no-film] [--keep]      start or resume
+    python3 render.py [--jobs 2] [--threads 2] [--quality final] [--shots a,b] [--no-film] [--keep] [--freeze]      start or resume
+                                    --freeze: copy world and robot to out/frozen_<quality>/ and render from the copies (also when resumed)
                                     shots whose robot, world, people, recording or camera changed start again (--keep: they do not)
     python3 render.py status [--quality final]                                                   progress, seconds per frame, ETA
     python3 render.py redo a,b [--quality final]                                                 throw away the frames of shots that changed
@@ -58,6 +59,10 @@ def main():
         for s, n, w, c in R: print(f"  {s['id']:12s} {n:4d}/{s['n']:4d}" + (f"  {c / n:6.1f} core-s per frame, {w / n:5.1f} s in one worker" if n else ""))
         return
     if os.path.exists(STOP): os.remove(STOP)
+    if "--freeze" in sys.argv or os.path.isdir(os.path.join(FS.OUT, f"frozen_{qn}")):            # private copies, so that others can go on working on the scene and the robot
+        d = os.path.join(FS.OUT, f"frozen_{qn}"); os.makedirs(d, exist_ok=True)
+        if "--freeze" in sys.argv: [shutil.copy2(f, d) for f in (FS.WORLD, os.path.join(FS.ROBOT, "robot.glb"), os.path.join(FS.ROBOT, "robot.json"))]
+        FS.WORLD, FS.ROBOT = os.path.join(d, "campus.blend"), d; os.environ.update(CAMPUS=FS.WORLD, ROBOT=d)
     log = open(os.path.join(FS.OUT, f"render_{qn}.log"), "a"); say = lambda *a: (print(*a, flush=True), print(*a, file=log, flush=True)); sel = ",".join(ids) or "all"
 
     def start(i):

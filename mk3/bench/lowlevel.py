@@ -120,8 +120,9 @@ def spin(part, name, v, w, wmin, **kw):
     t = 2.0 if v < 3 else 3.5
     L = run([(0.5, 0, 0), (t, v, 0), (3.5, v, w), (1.5, 0, 0)], **kw)
     i, j = int((t + 1.0) / DT), int((t + 3.5) / DT)
-    wm, roll = float(np.abs(L["w"][i:j]).mean()), deg(np.abs(L["roll"]).max())
-    return row(part, name, wm > wmin and roll < 4.0 and len(L.a) > j, f"{deg(wm):.0f}°/s, roll {roll:.1f}°", L, f"> {deg(wmin):.0f}°/s", yaw_dps=deg(wm), roll=roll)
+    wm, vm, roll = float(np.abs(L["w"][i:j]).mean()), float(L["v"][i:j].mean()), deg(np.abs(L["roll"]).max())
+    return row(part, name, wm > wmin and abs(vm - v) < 0.05 + 0.2 * v and roll < 4.0 and len(L.a) > j, f"{deg(wm):.0f}°/s at {vm:.2f} m/s, roll {roll:.1f}°", L, f"> {deg(wmin):.0f}°/s", yaw_dps=deg(wm),
+               v=vm, roll=roll)
 
 
 def slope(part, name, a, w, lim, **kw):

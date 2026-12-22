@@ -240,7 +240,7 @@ _rj = {}
 
 
 def _robot():
-    if not _rj: _rj.update(json.load(open(os.path.join(HERE, "..", "..", "out", "robot.json"))))
+    if not _rj: _rj.update(json.load(open(os.path.join(FS.ROBOT, "robot.json"))))
     return _rj
 
 

@@ -26,8 +26,7 @@ import filmspec as FS  # noqa: E402
 import people as PP  # noqa: E402
 import robot_materials as RM  # noqa: E402
 
-CAMPUS = os.path.join(HERE, "..", "world", "out", "campus.blend")
-ROBOT = os.path.join(HERE, "..", "..", "out")
+CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter

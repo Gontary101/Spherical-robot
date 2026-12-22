@@ -22,6 +22,7 @@ class Ride:
     KICK = 0.25                            # rad/s the map's bumps may give the robot on level ground
     NOISE = 0.30                           # rad/m, what the noise of an elevation map looks like
     BRAKE, LAG = 1.5, 0.08                 # m/s^2 to slow down for them, s until it does
+    SOFT = 0.035                           # rad it leans in a turn just by the compression of the treads
     V_SIDE = 1.5                           # m/s, see look()
     E_FREE, E_MAX, V_CALM, T_CALM = 0.10, 0.40, 0.9, 0.6     # rocking energy without / with full slow-down, m/s, s of memory
     XS = np.arange(-0.10, 1.70, 0.04)
@@ -81,7 +82,7 @@ class Ride:
         # energy of the rocking (turning and raised) as a share of what it takes from this slope over the crown; its last peak counts
         up = lambda x: self.m * self.d * math.cos(self.lean - min(x, self.lean))
         rest = up(abs(self.side_slope))
-        E = 0.5 * self.I * self.rate ** 2 + max(up(abs(s["roll"])) - rest, 0.0)
+        E = 0.5 * self.I * self.rate ** 2 + max(up(abs(s["roll"]) - self.SOFT) - rest, 0.0)
         self.E = max(E / max(self.m * self.d - rest, 0.3), self.E * (1 - dt / self.T_CALM))
         lim = max(self.V_CALM * (1 - self.E / self.E_MAX), 0.08) if self.E > self.E_FREE else 9.0
         self.v_feel = lim if lim < self.v_feel else min(self.v_feel + 0.8 * dt, 9.0) if self.v_feel < 2 else 9.0

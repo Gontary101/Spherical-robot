@@ -212,8 +212,8 @@ def merge(parts, meta, keep):
 
 
 def load(folder, col, _=None, film=False):
-    if not os.path.exists(os.path.join(folder, "robot.glb")) or os.environ.get("ROBOT"):
-        folder = os.environ.get("ROBOT") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "robot_test")
+    if not os.path.exists(os.path.join(folder, "robot.glb")):
+        folder = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "robot_test")
     J = json.load(open(os.path.join(folder, "robot.json"))); meta, parts = dict(J["nodes"]), {}
     before = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=os.path.join(folder, "robot.glb"), merge_vertices=False); new = [o for o in bpy.data.objects if o not in before]
     C = np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0]], float)       # the importer turned (x, y, z) into (x, -z, y): undo it, the file is z up

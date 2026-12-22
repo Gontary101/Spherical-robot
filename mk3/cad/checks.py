@@ -8,13 +8,21 @@ Verification from the finished geometry.   python mk3/cad/checks.py [module ...]
 Exits non-zero on any problem. Moving-part clearance is in sweep.py.
 
 The wheels repeat about the axle and left equals right turned over, so many pairs are the same pair in another place. Such copies are
-recognised by volume, area, position and inertia of both parts relative to each other and solved once. --full solves every pair.
+recognised by volume, area, position and inertia of both parts relative to each other and solved once.
+Before a pair is solved exactly, the distance of its triangulated surfaces is taken: pairs more than FAR apart are skipped unless one part is
+inside the other. That cannot hide an overlap: tri.py keeps the triangles within MESH of the real surfaces and measures it, and 2 MESH < FAR,
+so the real surfaces of a skipped pair do not meet; then each solid lies wholly inside or wholly outside the other, and one point of it tells.
+--full uses neither shortcut: every pair of parts with touching boxes is solved exactly.
 """
 import sys
 import time
 
+import fcl
 import numpy as np
+from OCP.BRepClass3d import BRepClass3d_SolidClassifier
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
+from OCP.gp import gp_Pnt
+from OCP.TopAbs import TopAbs_OUT
 
 import iface as I
 from assemble import MODULES, build
@@ -73,13 +81,46 @@ class Congruent:
         return self.memo[key]
 
 
+class Apart:
+    """Says for certain that two parts do not overlap, or that it does not know."""
+
+    def __init__(self):
+        self.o = {}
+
+    def _mesh(self, p):
+        if id(p) not in self.o:
+            try:
+                v, f = tri(p.shape, MESH)
+                m = fcl.BVHModel()
+                m.beginModel(len(v), len(f))
+                m.addSubModel(v, f)
+                m.endModel()
+                self.o[id(p)] = fcl.CollisionObject(m)
+            except RuntimeError:                                    # no surface within MESH: solve its pairs exactly
+                self.o[id(p)] = None
+        return self.o[id(p)]
+
+    def __call__(self, a, b, A, B):
+        u, v = self._mesh(a), self._mesh(b)
+        if u is None or v is None or fcl.distance(u, v, fcl.DistanceRequest(), fcl.DistanceResult()) <= FAR:
+            return False
+        return not self._in(a, b, A, B) and not self._in(b, a, B, A)
+
+    @staticmethod
+    def _in(a, b, A, B):
+        """The surfaces do not meet: is a solid of a inside a solid of b?"""
+        if any(A[k] < B[k] - .1 for k in (0, 2, 4)) and len(a.shape.Solids()) == 1 or not hit(A, B):
+            return False
+        return any(BRepClass3d_SolidClassifier(w.wrapped, gp_Pnt(*q.Vertices()[0].toTuple()), 1e-3).State() != TopAbs_OUT for q in a.shape.Solids() for w in b.shape.Solids())
+
+
 def interference(parts, ok, tol=0.05, full=False):
-    B, out, same = [bb(p.shape) for p in parts], [], Congruent(parts, not full)
+    B, out, same, apart = [bb(p.shape) for p in parts], [], Congruent(parts, not full), Apart()
     for i, a in enumerate(parts):
         for k in range(i + 1, len(parts)):
             b = parts[k]
             if hit(B[i], B[k]) and frozenset((a.name, b.name)) not in ok:
-                v = same(a, b, lambda: a.shape.intersect(b.shape).Volume())
+                v = same(a, b, lambda: 0.0 if not full and apart(a, b, B[i], B[k]) else a.shape.intersect(b.shape).Volume())
                 if v > tol:
                     out.append((a.name, b.name, round(v, 2)))
     return out
