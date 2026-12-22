@@ -105,7 +105,7 @@ class LIO:
         self.cal, self.C, self.mount = cal, np.eye(3) if cal is None else exp3(np.array(cal["mount"], float)), math.radians(mount if cal is None else min(mount, 0.1))
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
-        self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad = None, {}, None, collections.deque(maxlen=20), None, None, 0
+        self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -162,8 +162,8 @@ class LIO:
         return math.sqrt(max(np.linalg.eigvalsh(self.P[:2, :2])[-1], 0.0))
 
     def lost(self):
-        """No scan has fitted the map for a second."""
-        return self.bad >= 10
+        """No scan has fitted the map lately. After a second of that a new map is begun (time in `anew`): what was before is then no longer joined to it by sight."""
+        return self.bad >= 3
 
     def vertical(self):
         """How far the map leans by the filter's own knowledge, and how well that is known (deg)."""
@@ -197,6 +197,10 @@ class LIO:
             self.info = dict(n=c.size(), inliers=m.num_inliers, it=m.iterations, err=m.error, ok=ok)
             self.bad = 0 if ok else self.bad + 1
             T1 = self._T() @ self._turn
+            if self.bad >= 10:                                     # it does not come back to the old map (driven on without sight, or carried): a new one from here, where IMU and wheels say it is
+                self.map, self.next, self.gone, ok = self._new_map(), self._new_map(), 0.0, True
+                self.kept.clear(), self.older.clear()
+                self.anew.append(self.t)
         if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
             self._insert(c, T1)
             self.key = (self.p.copy(), self.R.copy(), self.t)

@@ -89,7 +89,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
             y = f.cloud + f.at
             keys.append(last), clouds.append(y[np.unique(np.floor(y / 0.12).astype(np.int64) @ [1, 4096, 4096 ** 2], return_index=True)[1]].astype(np.float32))
         i = j
-    extra.update(slips=f.slips, ba=f.ba, bg=f.bg)
+    extra.update(slips=f.slips, ba=f.ba, bg=f.bg, anew=f.anew)
     if clouds:
         extra.update(kf=keys, kf_n=[len(c) for c in clouds], kf_x=np.concatenate(clouds))
     return t, T, ms, extra

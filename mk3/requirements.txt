@@ -1,0 +1,25 @@
+# Mk3: simulation, control, autonomy, localisation, recognition and CAD in one environment. Python 3.13.
+#   uv venv -p 3.13 .venv && uv pip install -p .venv/bin/python -r mk3/requirements.txt
+# Results of the physics are the same to the last digit on different machines only with these versions of MuJoCo, NumPy, SciPy and numba.
+mujoco==4.2.0
+numpy==2.5.3
+scipy==1.18.1
+numba==0.68.1
+pillow
+matplotlib==3.11.2
+# localisation (slam/)
+small_gicp==1.0.1
+gtsam==4.3.0
+# recognition (recognition/)
+onnxruntime==1.29.0
+opencv-python-headless
+# CAD (cad/); the finite elements need CalculiX as well (Debian/Ubuntu: calculix-ccx libglu1-mesa libgl1 libxrender1 libxcursor1 libxft2 libxinerama1 poppler-utils)
+cadquery==2.8.0
+cadquery-ocp==7.9.3.1.1
+gmsh==5.0.0
+python-fcl==0.7.0.11
+shapely==2.2.0
+trimesh==5.2.5
+networkx==3.7
+ezdxf==1.4.5
+reportlab==5.0.1
