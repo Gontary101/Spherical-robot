@@ -53,7 +53,7 @@ class Graph:
     """All keyframes, held together by the odometry, by the vertical the filter knows, and by the loops."""
 
     def __init__(self):
-        self.odo, self.T, self.loops, self.gap = [], [], [], None
+        self.odo, self.T, self.loops, self.gaps = [], [], [], []
 
     def add(self, T):
         """New keyframe, pose T of the odometry. The corrected pose goes on from the last corrected one."""
@@ -71,11 +71,20 @@ class Graph:
             if i:
                 D = L.inv(self.odo[i - 1]) @ self.odo[i]
                 q = math.sqrt(np.linalg.norm(D[:3, 3]) + 0.02)
-                g.add(gtsam.BetweenFactorPose3(i - 1, i, gtsam.Pose3(D), S(rad(0.1), rad(0.15) * q, 0.02 * q) if i != self.gap else S(rad(1), 3.0, 100.0)))
+                g.add(gtsam.BetweenFactorPose3(i - 1, i, gtsam.Pose3(D), S(rad(0.1), rad(0.15) * q, 0.02 * q) if i not in self.gaps else S(rad(1), 3.0, 100.0)))
         for lp in self.loops:
             g.add(gtsam.BetweenFactorPose3(lp["t"], lp["q"], gtsam.Pose3(lp["D"]), S(rad(0.5), rad(0.3), 0.04)))
         r = gtsam.LevenbergMarquardtOptimizer(g, v).optimize()
         return [r.atPose3(i).matrix() for i in range(len(self.T))]
+
+    def joined(self, a, b):
+        """Is anything known about how keyframes a and b lie to each other? Not over a gap, unless a loop leads across."""
+        part = lambda k: sum(k >= g for g in self.gaps)  # noqa: E731
+        have, more = {part(a)}, True
+        while more:
+            more = {y for lp in self.loops for x, y in ((part(lp["t"]), part(lp["q"])), (part(lp["q"]), part(lp["t"]))) if x in have} - have
+            have |= more
+        return part(b) in have
 
     def close(self, new):
         """Takes loops in and balances; loops that then do not sit in their place are thrown out, worst first. Returns those that stayed out."""
@@ -130,45 +139,63 @@ def look(q, old, place, reach):
     return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
 
 
-def run(T, X, way, loops=1, gap=None, verbose=True):
-    G, P, log, wait, events = Graph(), L.pieces(T, X, way), [], [], []
-    if gap:                                                        # no piece reaches over the gap
-        P = [p for p in P if not way[gap] - L.PIECE / 2 < p.at < way[gap] + L.PIECE / 2]
-    G.gap = gap
-    for T_ in T:
-        G.add(T_)
-    live = [np.array(x) for x in G.T]                              # the pose the robot had at each keyframe, at that time
-    for n, q in enumerate(P if loops else []):
-        old = [t for t in P[:n] if way[q.key] - way[t.key] > OLD]
-        away = gap and q.key >= gap and not any(g["t"] < gap <= g["q"] for g in G.loops)      # it knows that it was carried, and has not found itself yet
+class Slam:
+    """The keyframes come in one by one, as on the robot. G.T: the balanced poses."""
+
+    def __init__(self, loops=True):
+        self.G, self.X, self.way, self.P, self.wait, self.log, self.events, self.loops, self.next, self.first = Graph(), [], [], [], [], [], [], loops, L.PIECE / 2, 0
+
+    def gap(self):
+        """The robot noticed that it was carried or has lost its track: the next keyframe has nothing to do with the last one. It looks for itself everywhere until a loop is taken."""
+        self.G.gaps.append(len(self.X))
+        self.first, self.next = len(self.X), self.way[-1] + L.PIECE / 2
+
+    def add(self, T, x):
+        """Keyframe: pose of the odometry, points in the body frame. True: loops were taken, the poses have changed."""
+        self.way.append(self.way[-1] + np.linalg.norm(T[:3, 3] - self.G.odo[-1][:3, 3]) * (len(self.X) not in self.G.gaps) if self.X else 0.0)
+        self.G.add(T)
+        self.X.append(x)
+        moved, w = False, np.array(self.way[self.first:])
+        while self.loops and w[-1] >= self.next + L.PIECE / 2:
+            k = np.flatnonzero(np.abs(w - self.next) <= L.PIECE / 2)
+            if len(k) > 5:
+                m = int(np.argmin(np.abs(w[k] - self.next)))
+                q = L.Piece([self.G.odo[i] for i in k + self.first], [self.X[i] for i in k + self.first], m, float(w[k[m]]))
+                q.key = int(k[m]) + self.first
+                self.P.append(q)
+                moved |= self.seek(q)
+            self.next += L.STEP
+        return moved
+
+    def seek(self, q):
+        G = self.G
 
         def reach(t):
-            if away and t.key < gap:
+            if not G.joined(t.key, q.key):
                 return None
             D, w = L.inv(L.flat(G.T[t.key])) @ L.flat(G.T[q.key]), q.at - t.at
             r = REACH[0] + REACH[1] * w
             if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
-        lp = look(q, old, lambda t: L.flat(G.T[t.key]), reach)
+        lp = look(q, [t for t in self.P[:-1] if q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach)
         q.rot = {}                                                 # 36 MB when all headings were looked at
-        if lp is not None:
-            log.append(lp)
-        if lp is None or not lp["ok"]:
-            continue
-        mates = [w for w in wait if same_story(lp, w, G)]
-        if G.loops and any(same_story(lp, g, G) for g in G.loops[-6:]) or mates:
-            before = G.T[q.key].copy()
-            thrown = G.close(mates + [lp])
-            wait = [w for w in wait if w not in mates]
-            for k in range(q.key, len(T)):
-                live[k] = G.T[k]
-            events.append((q.key, float(np.linalg.norm(G.T[q.key][:3, 3] - before[:3, 3])), len(thrown)))
-            if verbose:
-                print(f"way {way[q.key]:6.1f} m: loop to way {way[lp['t']]:6.1f} (score {lp['s']:.2f}, share {lp['share']:.2f}, against {lp['against']:.2f}, lead {lp['lead']:.2f}), {len(G.loops)} loops, robot moved {events[-1][1]:.2f} m, thrown out {len(thrown)}", flush=True)
-        else:
-            wait.append(lp)
-    return dict(T=np.array(G.T), live=np.array(live), odo=np.array(G.odo), loops=G.loops, waiting=wait, log=log, events=events)
+        if lp is None:
+            return False
+        self.log.append(lp)
+        if not lp["ok"]:
+            return False
+        mates = [w for w in self.wait if same_story(lp, w, G)]
+        if not mates and not any(same_story(lp, g, G) for g in G.loops[-6:]):
+            self.wait.append(lp)
+            return False
+        before = G.T[-1].copy()
+        thrown = G.close(mates + [lp])
+        self.wait = [w for w in self.wait if w not in mates]
+        self.events.append((len(self.X) - 1, float(np.linalg.norm(G.T[-1][:3, 3] - before[:3, 3])), len(thrown)))
+        print(f"way {self.way[-1]:6.1f} m: loop to way {lp['wt']:6.1f} (score {lp['s']:.2f}, share {lp['share']:.2f}, against {lp['against']:.2f}, lead {lp['lead']:.2f}), {len(G.loops)} loops, "
+              f"robot moved {self.events[-1][1]:.2f} m, thrown out {len(thrown)}", flush=True)
+        return True
 
 
 def main():
@@ -188,11 +215,16 @@ def main():
         T, X, t = T[k], [X[i] for i in k], t[k]
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
         gap = a if o.get("known") else None
-    r = run(T, X, way, o.get("loops", 1), gap)
+    S, live = Slam(o.get("loops", 1)), []
+    for i in range(len(T)):
+        if i == gap:
+            S.gap()
+        S.add(T[i], X[i])
+        live.append(S.G.T[-1])                                     # the pose the robot had at that time
     f = lambda q: np.array([[x[c] for c in ("t", "q", "s", "share", "against", "lead", "ok")] for x in q]).reshape(-1, 7)  # noqa: E731
     d = lambda q: np.array([x["D"] for x in q]).reshape(-1, 4, 4)  # noqa: E731
-    np.savez_compressed(sys.argv[2], t=t, way=way, T=r["T"], live=r["live"], odo=r["odo"], loops=f(r["loops"]), loops_D=d(r["loops"]), waiting=f(r["waiting"]), waiting_D=d(r["waiting"]), log=f(r["log"]), log_D=d(r["log"]),
-                        events=np.array(r["events"]).reshape(-1, 3))
+    np.savez_compressed(sys.argv[2], t=t, way=way, T=np.array(S.G.T), live=np.array(live), odo=T, loops=f(S.G.loops), loops_D=d(S.G.loops), waiting=f(S.wait), waiting_D=d(S.wait), log=f(S.log),
+                        log_D=d(S.log), events=np.array(S.events).reshape(-1, 3))
 
 
 if __name__ == "__main__":

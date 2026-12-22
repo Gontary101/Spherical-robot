@@ -65,7 +65,7 @@ SPEC = {
                   note="see PRINTING.md; bonded to its neighbours with toughened acrylic over 10 ... 13 mm tongues; weigh all ten, heavy ones opposite each other; repair: saw one segment out, bond a new one in"),
     "edge_ring": dict(material="6061-T6 sheet 3 mm", process="laser cut, countersink 20 on the outside, 30 on the inside", finish="deburred", price=27.0, note="cut from one 550 x 550 sheet"),
     "stop_strip": dict(material="TPU 85A filament, black (rho 1.18)", process="FDM flat, solid, face down on a smooth sheet, studs up", finish="as printed", price=0.3,
-                       note="ten per wheel on the edge ring: three snap studs each and 3M 300LSE tape (9472LE, 0.13 mm) under them. In a hard tilted drop the wheel's edge lands with it on the side plate. "
+                       note="ten per wheel on the edge ring: three snap studs each and 3M 300LSE tape (9472LE, 0.13 mm) under them. A guard: in a hard tilted drop the wheel's edge touches the side plate with it. "
                             "Look at it after such a drop; pull a torn one off, press a new one in"),
     "disc": dict(material="7075-T6 sheet 3 mm", process="waterjet", finish="deburred", price=48.0),
     "star": dict(material="7075-T6 sheet 3 mm", process="waterjet, 20 bends of 17 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)", finish="deburred", price=60.0),

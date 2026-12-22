@@ -161,9 +161,9 @@ class LowLevel:
         return bool(fall.max() < SAFE)
 
     @staticmethod
-    def _grad(s, height):
-        """Slope of the ground over 0.6 m around the robot."""
-        x, y, a = *s["pos"][:2], 0.3
+    def _grad(s, height, a=0.3):
+        """Slope of the ground over 2 a (m) around the robot."""
+        x, y = s["pos"][:2]
         h = height(np.array([x + a, x - a, x, x]), np.array([y, y, y + a, y - a]))
         return float(h[0] - h[1]) / (2 * a), float(h[2] - h[3]) / (2 * a)
 
@@ -190,7 +190,7 @@ class LowLevel:
             if abs(skew) > 0.06:
                 w_cmd = W.clamp(2.5 * skew, -0.8, 0.8)
                 v_cmd = d * min(abs(v_cmd), max(foot.low - 0.05, 0.0))
-        m = self.wbc.b.M
+        m = self.wbc.b.M + self.wbc.b.Iw / W.R ** 2             # (the wheels spin up, too)
         if foot.feel(s, dr.v if abs(dr.slope) < 0.15 and not hold else 0.0, float(sum(self.wbc.tw)) / W.R, m, self.wbc.touch, dt):
             dr.v = 0.0                                         # it stands, whatever the wheels say
         lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
@@ -230,7 +230,7 @@ class LowLevel:
         # tipping over sideways on a slope it would roll away as a ball: it turns into the fall line while the lower wheel still grips, then it rolls on
         # its wheels, and the arms brake
         g = self._grad(s, height)
-        if math.hypot(*g) > 0.05 and abs(s["roll"] + self.TIP[1] * s["roll_rate"]) > self.TIP[0]:
+        if math.hypot(*g) > 0.05 and abs(s["roll"] + self.TIP[1] * s["roll_rate"]) > self.TIP[0] and math.hypot(*self._grad(s, height, 0.6)) > 0.05:      # (no edge)
             self.turn_in = 0.8
         self.turn_in = max(self.turn_in - dt, 0.0)
         if self.turn_in:

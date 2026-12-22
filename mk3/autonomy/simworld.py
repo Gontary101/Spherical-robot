@@ -247,6 +247,7 @@ class Sim:
         self.pen = np.zeros(3)                                     # deepest penetration of tyres (beyond their compression), tips, body; m
         self.leans, self.t_lean, self.leaning = 0, 0.0, False      # over 25 deg: how often, and seconds until it drives upright again
         self.path_len, self.vmax, self.max_tilt = 0.0, 0.0, 0.0
+        self.ramp = dict(over5=0.0, askew=0.0, turned=0.0, stood=0.0, steepest=0.0)     # judge_ramp()
         self.shoulder = self.since = 0.0                           # m, see _scrape()
         self.tnoise = np.ones(4)
         self.height = None
@@ -267,6 +268,29 @@ class Sim:
         mp = w.peds.step(dt, self.plane_xy()) if dt > 0 else np.array([[o["p"][0], o["p"][1], o["z"]] for o in w.peds.dyn])
         self.r.d.mocap_pos[:len(mp)] = mp @ w.Rs.T
         self.r.d.mocap_quat[:len(mp)] = self.quat_w
+
+    def judge_ramp(self, people=None):
+        """How the slope rules are kept, by the true ground (called once per tick): seconds on more than 5 deg (mean over 0.9 m), of these more than
+        25 deg off the fall line (20 allowed, 5 for the map), degrees turned there beyond what steering takes, seconds standing there with somebody within 3 m."""
+        dt, self.t_ramp = self.t - getattr(self, "t_ramp", 0.0), self.t
+        q, c, s = self.plane_xy(), math.cos(self.s["yaw"]), math.sin(self.s["yaw"])
+        a, b = np.meshgrid(np.linspace(-0.45, 0.45, 7), np.linspace(-0.45, 0.45, 7))
+        x, y = q[0] + a * c - b * s, q[1] + a * s + b * c
+        z = self.w.to_world(np.c_[x.ravel(), y.ravel(), np.ravel(self.w.ground(x, y))])[:, 2]
+        k = z < np.median(z) + 0.25                                 # the ground, not what stands beside it
+        A = np.c_[a.ravel(), b.ravel(), np.ones(a.size)][k]
+        f = np.linalg.lstsq(A, z[k], rcond=None)[0]
+        g, R = math.degrees(math.atan(math.hypot(f[0], f[1]))), self.ramp
+        if k.sum() < 25 or np.abs(A @ f - z[k]).max() > 0.05 or g < 5.5:       # an edge is not a slope; 0.5 for the grid of the true ground
+            return
+        R["over5"] += dt
+        R["steepest"] = max(R["steepest"], g)
+        R["askew"] += dt * (abs(f[1]) > math.sin(math.radians(25)) * math.hypot(f[0], f[1]))
+        R["turned"] += math.degrees(max(abs(self.s["w"]) - 0.35, 0.0) * dt)
+        if people is None and self.w.peds is not None:
+            people = np.array([o["p"][:2] for o in self.w.peds.dyn])
+        if abs(self.s["v"]) < 0.1 and people is not None and len(people) and np.linalg.norm(np.asarray(people)[:, :2] - q, axis=1).min() < 3.0:
+            R["stood"] += dt
 
     def est_state(self):
         """Robot.state() as the robot knows it: pose from the estimator."""

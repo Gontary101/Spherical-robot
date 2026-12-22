@@ -148,17 +148,16 @@ def ramps():
     return [s, s.mirror("YZ")]
 
 
-D_POCKET = 2.5
-POCKETS = [[(46, 77), (46, 101), (83, 77), (86, 62), (68, 51)], [(-46, 77), (-46, 101), (-83, 77), (-86, 62), (-68, 51)],       # beside the full metal over the hub that takes the heat of computer and converters
-           [(94, 70), (152, 59), (128, 50), (96, 49)], [(-94, 70), (-133, 63), (-125, 50), (-96, 49)],
-           [(-87, 29), (-87, -45), (-113, -45), (-121, -8), (-116, 29)],                                                          # between rear bulkhead and arm actuator
-           [(84, 28), (84, -22), (98, -22), (98, 28)], [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)]]
+D_POCKET = 3.0
+POCKETS = [[(44, 72), (44, 103), (57, 97), (82, 80), (86, 66), (84, 54), (70, 50)], [(-44, 72), (-44, 103), (-57, 97), (-82, 80), (-86, 66), (-84, 54), (-70, 50)],       # beside the full metal over the hub that takes the heat of computer and converters
+           [(93, 72), (164, 60), (132, 50), (96, 48)], [(84, 40), (84, -22), (97, -22), (97, 30), (93, 40)],                     # side of the trunnion only: on the other one the arm's moment goes through
+           [(86, -39), (97, -41), (122, -31), (122, -40), (112, -48), (88, -47)], [(229, -38), (244, -30), (240, -60), (228, -60)]]
 
 
 def pockets():
-    """Cutters behind the wide parts of the rim: 2.5 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
-    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + 2.5, 24)
-    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS]
+    """Cutters behind the wide parts of the rim: 2 mm of 5 are enough there (calc_drop.py), except around the screws of the belt panel, which only the rear end has."""
+    s = sector(254.0, 280.5, A_LINE + 2, A_WIDE - 1.5, YP - 1, YP + D_POCKET, 24)
+    return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS] + [tube(21.0, 30.0, (S.PIVOT_X, YP - 1, 0), (S.PIVOT_X, YP + D_POCKET, 0))]
 
 
 def spoke(p, q, w, w1=None):
@@ -170,7 +169,7 @@ def spoke(p, q, w, w1=None):
 
 
 R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 10.0, (13.0, 28.0, 68.0, 112.0, 152.0, 167.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
-T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((14.0, 12.0), (10.0, 9.0))
+T_ARCH, H_ARCH, W_SPOKE = 1.0, 15.0, ((12.0, 10.0), (9.0, 8.0))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
@@ -1158,6 +1157,8 @@ FLANGE = ((24.0, 72.0), (-24.0, 72.0), (24.0, 90.0), (-24.0, 90.0))         # y,
 SPEC.update({
     "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
     "guide_block": dict(PRINT, price=26.0, fit="4 x 12 H7 for the bushings, reamed"), "servo_clip": dict(PRINT, price=3.0),
+    "rod_pad": dict(material="POM-C", process="mill or print", finish="none", price=4.0),
+    "pad_spring": dict(pn="compression spring 4.8 x 0.5 x 25, about 0.6 N/mm, pressed to 16 mm (5 N)", supplier="Gutekunst / Misumi", price=1.0, verified=False, source="any spring of this size"),
     "bushing": dict(pn="igus iglidur G GSM-1012-10", supplier="igus", price=1.4, verified=True, source="igus catalogue: 10 x 12 x 10, press fit H7, dry running"),
     "rod": dict(material="6061-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=9.0),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
@@ -1185,7 +1186,26 @@ def guide_block():
     s = s.fuse(box(-37, 30.5, -30.8, 3.5, zb - 3.4, zb), box(-37, -23.6, -30.8, 3.5, zb - 3.4, z + 12.4), box(22.4, 30.5, -30.8, 3.5, zb - 3.4, z + 12.4))
     for m in (1, -1):
         s = s.cut(cyl(6.4, (X_ROD, m * Y_ROD, z0 + 10), (X_ROD, m * Y_ROD, z1 - 10)), cyl(6.0, (X_ROD, m * Y_ROD, z0 - 1), (X_ROD, m * Y_ROD, z0 + 10)), cyl(6.0, (X_ROD, m * Y_ROD, z1 - 10), (X_ROD, m * Y_ROD, z1 + 1)))
-    return solid(s.cut(box(-20, 18, -24, -4, 150, zb + 1), box(-57, -41, -10, 10, z0 + 8, z1 - 8)).clean())
+    x0, x1, a, b = PAD
+    return solid(s.cut(box(-20, 18, -24, -4, 150, zb + 1), box(-57, -41, -10, 10, z0 + 8, z1 - 8), box(x0 - .15, x1 + .15, -29, 29, a - .15, b + .15)).clean())
+
+
+PAD = (-54.5, -46.5, 192.0, 204.0)         # x, z of the shoes: they slide along y in the middle of the guide block
+
+
+def rod_pads():
+    """Two shoes with a spring between them. Each touches its rod under 45 deg and so takes the play of the bushings out along x and along y; without them the LiDAR nods by 0.2 deg.
+    They go in from the sides before the rods."""
+    x0, x1, z0, z1 = PAD
+    q = 5.0 * math.sqrt(.5)
+    c = (X_ROD - q, Y_ROD - q)                                      # where the 45 deg face touches the rod
+    out = []
+    for m in (1, -1):
+        p = [(x0, 5.0), (x1, 5.0), (x1, c[1] - (x1 - c[0]) - .02), (x0, c[1] + (c[0] - x0) - .02)]                   # x, y
+        s = cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon([Vector(x, m * y, z0) for x, y in p], close=True)), Vector(0, 0, z1 - z0))
+        out.append(solid(s.cut(cyl(2.9, ((x0 + x1) / 2, m * 4, (z0 + z1) / 2), ((x0 + x1) / 2, m * 8, (z0 + z1) / 2)))))
+    a = ((x0 + x1) / 2, (z0 + z1) / 2)
+    return out, tube(1.9, 2.4, (a[0], -8, a[1]), (a[0], 8, a[1]))
 
 
 def rack():
@@ -1246,6 +1266,14 @@ def mast(k):
         for i, zz in enumerate((230.0, 250.0)):
             k.screw(f"rod_screw_{s}{i}", 4, (X_ROD - 4.2, m * Y_ROD, zz), (1, 0, 0), [f"rod_{s}", "lidar_bracket"], end="pem", head="BHCS", L=14, step="M mast on the bench", tool_len=60)
         k.screw(f"tail_screw_{s}", 4, (X_ROD, m * Y_ROD, 50.0), (0, 0, 1), ["rack", f"rod_{s}"], head="BHCS", L=16, step="M mast on the bench", tool_len=60)
+    pads, spring = rod_pads()
+    for m, q in zip((1, -1), pads):
+        s = "LR"[m < 0]
+        k.add(f"rod_pad_{s}", q, key="rod_pad", render="nylon_light", rho="pom")
+        k.link(f"rod_pad_{s}", f"rod_{s}", "pressed on it by the spring")
+        k.link(f"rod_pad_{s}", "guide_block", "slides in it")
+        k.link(f"rod_pad_{s}", "pad_spring", "in its bore")
+    k.add("pad_spring", spring, render="steel", mass=0.0008, kind="cots")
     for i, (y, zz) in enumerate(((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))):
         k.screw(f"guide_screw{i}", 4, (-64.0, y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
     # ---- servo, rack, pinion
@@ -1694,7 +1722,7 @@ def _drawer(t):
 
 
 def _mast(n):
-    return n in ("mast_box", "guide_block", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
+    return n in ("mast_box", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
         n.startswith(("bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
 
 

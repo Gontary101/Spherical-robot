@@ -182,7 +182,7 @@ def mast():
     f = math.sqrt(k * 1e3 / mm) / 2 / math.pi
     row("stiffness", "mast up", "first bending mode of the rods", f, 12.0, "Hz", need=1.5, inverse=True)
     # servo
-    Fl = mm * G + 2.0 * F / 5 * .2 + 6.0                            # weight, friction of the bushings, cable
+    Fl = mm * G + 2.0 * F / 5 * .2 + 6.0 + 3.0                      # weight, friction of the bushings, cable, friction of the sprung shoes
     Fs = 30.0 * 98.07 / 15.0                                       # 30 kg cm at 12 V, pitch radius 15
     row("lift", "servo", "stall force on the rack against weight + friction", Fs, Fl, "N", need=4.0, inverse=True)
     row("lift", "rack, PA12, m 1.5 x 10 wide", "tooth root at half the stall torque (limit set in the servo)", Fs / 2 / (10 * 1.5 * .32), SY["pa12"])

@@ -175,7 +175,7 @@ class Footing:
         self.t_try += dt
         if self.t_try > 2.5:
             self.tries, self.stop = 0, 0
-        if self.against > self.STUCK and touch[k] and abs(v) > 0.12 and not self.felt[k]:
+        if self.against > self.STUCK and touch[k] and 0.12 < abs(v) and abs(s["v"]) < 0.35 + 0.5 * abs(v) and not self.felt[k]:      # (it does not get on)
             if self.tries < 2:
                 self.tries, self.felt[k] = self.tries + 1, self.FEEL
             else:

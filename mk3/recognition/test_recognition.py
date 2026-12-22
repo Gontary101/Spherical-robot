@@ -132,6 +132,123 @@ def test_memory():
     assert len(m.candidates("person")) == 1 and m.entered("person")[0]["n"] == 5
 
 
+def obj(i, cls, x, y, t, sure=True, sd=.05, v=(0.0, 0.0), conf=.8):
+    from memory import SIZE
+    return dict(id=i, cls=cls, conf=conf, xyz=(x, y, .5), size=SIZE[cls], t=t, sure=sure, sd=sd, measured=True, v=v)
+
+
+def post(x, y, n=8):
+    a = np.linspace(0, 2 * math.pi, n, endpoint=False)
+    return np.c_[x + .15 * np.cos(a), y + .15 * np.sin(a)]
+
+
+def test_objects():
+    from memory import Memory, take
+    m = Memory()
+    assert m.objects(0.0) == []
+    for k in range(6):                                                                # a ball rolls by at 1.5 m/s, a chair stands
+        x = .1 * k
+        finds = [dict(cls="ball", conf=.7, at=(4, -1 + .3 * k), sd=.05, fit=True), dict(cls="chair", conf=.6, at=(3 + .01 * (k % 2), 1), sd=.05, fit=None)]
+        take(m, [dict(t=.2 * k, side=1, xy=(x, 0), yaw=0.0, finds=finds)])
+    b, c = sorted(m.objects(1.0), key=lambda o: o["cls"])
+    assert set(b) >= {"cls", "conf", "xyz", "size", "t"} and b["sure"] and abs(b["v"][1] - 1.5) < .1 and b["measured"]
+    assert c["v"] == (0.0, 0.0) and not c["measured"] and len(m.objects(1.0)) == 2
+
+
+def test_rule():
+    """Whatever the network says: every track stays, where it was; there are only more rows, more closed places, lower limits."""
+    from seen import Seen
+    r = np.random.default_rng(5)
+    cls = ["person", "ball", "bicycle", "car", "suitcase", "chair", "dog"]
+    for _ in range(60):
+        s, P = Seen(), r.uniform(-7, 7, (6, 2))
+        for k in range(25):
+            t = .1 * k
+            tracks = [(q, *(P[q] + [.05 * k, 0]), .5, 0.0, .1, .2, .25, 0.0) for q in range(3)]
+            O = [obj(int(i), cls[r.integers(7)], *(P[r.integers(6)] + r.normal(0, .2, 2)), t, bool(r.random() < .5), v=tuple(r.normal(0, 1, 2) * (r.random() < .3))) for i in r.integers(0, 12, r.integers(0, 5))]
+            s.step(t, (0, 0), 0.0, O, tracks, np.concatenate([post(*p) for p in P]))
+            R = s.rows(tracks)
+            assert [q[1:] for q in R[:3]] == [q[1:] for q in tracks] and len({q[0] for q in R}) == len(R)
+            assert s.v_max >= .8 and all(q[3:5] == (0.0, 0.0) for q in s.movers) and all(q[2] > 0 for q in s.closed)
+    s = Seen().step(0.0, (0, 0), 0.0, [], tracks, None)                                # nothing recognised: as without this file
+    assert s.movers == [] and s.closed == [] and s.loose == [] and s.v_max == math.inf and s.rows(tracks) == tracks
+
+
+def test_wrong_name():
+    """A person called anything else is still the obstacle and the track that they are; a post called a person costs speed beside it and room, for as long as the name lasts."""
+    from seen import Seen
+    track = [(7, 2.0, 0.0, -.5, 0.0, .1, .2, .25, 0.0)]
+    for c in ("ball", "bicycle", "car", "suitcase", "chair", "dog"):
+        s = Seen().step(.1, (0, 0), 0.0, [obj(1, c, 2, 0, .1)], track, post(2, 0))
+        assert [q[1:] for q in s.rows(track)][:1] == [track[0][1:]]
+    s = Seen().step(.1, (0, 0), 0.0, [obj(1, "person", 2, 0, .1, sure=False)], [], post(2, 0))
+    assert len(s.movers) == 1 and s.v_max < 1.2                                        # caution at the first sight
+    for k in range(2, 45):
+        s.step(.1 * k, (0, 0), 0.0, [], [], post(2, 0))
+    assert s.movers == [] and s.v_max == math.inf
+
+
+def test_stands_and_goes_on():
+    """Somebody walks, stands for 20 s (the tracker gives them to the map after 5 s), turns out of the camera's sight and walks on: one and the same number."""
+    from seen import Seen
+    s, ids, y = Seen(), [], 0.0
+    for k in range(320):
+        t = .1 * k
+        walk, new = t < 3 or t > 26, t > 26.4
+        y += .09 * walk
+        tracks = [(1 if t < 9 else 2, 2.0, y, 0.0, .9 * walk, .1, .2, .25, 0.0)] if .5 < t < 8 or new else []
+        O = [obj(4, "person", 2, y, t)] if t < 10 else []
+        s.step(t, (0, 0), 0.0, O, tracks, post(2, y))
+        R = s.rows(tracks)
+        assert t < .5 or len(R) == 1 and math.dist(R[0][1:3], (2, y)) < .6, (t, R)
+        ids += [q[0] for q in R]
+    assert len(set(ids)) == 1
+    for k in range(320, 340):
+        s.step(.1 * k, (0, 0), 0.0, [], [], np.zeros((0, 2)))                          # the place is empty: forgotten
+    assert s.movers == []
+
+
+def test_talking():
+    from seen import Seen
+    s = Seen()
+    A, B = obj(1, "person", 3, -.6, 0.0), obj(2, "person", 3, .6, 0.0)
+    s.step(0.0, (0, 0), 0.0, [A, B], [], np.concatenate([post(3, -.6), post(3, .6)]))
+    assert s.closed and all(abs(q[0] - 3) < .05 and abs(q[1]) < .5 and q[3] == 2.0 for q in s.closed)
+    s.step(2.5, (0, 0), 0.0, [], [], np.zeros((0, 2)))                                # both have left: open again
+    s.step(4.5, (0, 0), 0.0, [], [], np.zeros((0, 2)))
+    assert s.closed == []
+    s = Seen().step(0.0, (0, 0), 0.0, [A, dict(B, xyz=(3, 2.0, .5))], [], None)
+    assert s.closed == []                                                             # 2.6 m apart: not together
+
+
+def test_ball_rolls():
+    from seen import Seen
+    s = Seen().step(0.0, (0, 0), 0.0, [obj(1, "ball", 4, 0, 0.0, v=(0.0, 1.5))])
+    assert s.v_max == .8                                                              # a child may follow
+    s.step(3.0, (0, 0), 0.0, [obj(1, "ball", 4, 3, 3.0)])
+    assert s.v_max == .8
+    s.step(6.0, (0, 0), 0.0, [obj(1, "ball", 4, 3, 6.0)])
+    assert s.v_max > 2 and s.objects("ball")[0][:2] == (4, 3) and s.loose[0][3] == "ball"
+
+
+def test_sensor():
+    from sensor import Eyes
+    e, n, h = Eyes("day"), Eyes("night"), Eyes("dusk")
+    assert e.chance("person", 1.5, 0) > .9 and e.chance("person", 8, 0) > .85 and n.chance("person", 5, 0) < .6
+    assert e.chance("ball", 1.5, 0) > .85 and e.chance("ball", 3, .6) < .35 and h.chance("ball", 5, 0) < e.chance("ball", 5, 0)
+    free, q = lambda o, P, i: np.ones(len(P), bool), dict(id="b", cls="ball", z=0.0, size=(.22, .22, .22))
+    k = finds = 0                                                                     # balls 3 m ahead, each seen once: as often as measured
+    for i in range(400):
+        e.t[1] = e.t[-1] = -9.0
+        e.queue = []
+        e.look(0.0, (0, 0), 0.0, 0.0, [dict(q, id=str(i), xy=(3.0, 0.0))], free)
+        L = [f for _, p in e.queue for f in p["finds"] if f["true"]]
+        k, finds = k + 1, finds + len(L)
+    assert abs(finds / k - e.chance("ball", 2.74, 0)) < .08, (finds / k, e.chance("ball", 2.74, 0))
+    wall = lambda o, P, i: np.zeros(len(P), bool)                                       # noqa: E731
+    assert not [f for p in e.look(9.0, (0, 0), 0.0, 0.0, [dict(q, xy=(3.0, 0.0))], wall) + e.look(9.3, (0, 0), 0.0, 0.0, [], wall) for f in p["finds"] if f["true"]]
+
+
 def test_classes():
     ids = [k for L in detect.CLASSES.values() for k in L]
     assert len(ids) == len(set(ids)) and detect.OF[0] == "person" and detect.OF[32] == "ball"

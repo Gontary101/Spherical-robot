@@ -46,6 +46,14 @@ def lean(z, f):
     return dict(a0=a[0], a5=at(5), a20=at(20), a60=at(60), rms=np.sqrt((late ** 2).mean()), max=late.max())
 
 
+def slip(t, E, G, s=2.0):
+    """Error of the movement within s seconds, from every scan on: level and height (m). What pulls the rolling map out of shape."""
+    j = np.searchsorted(t, t + s)
+    i = np.flatnonzero(j < len(t))
+    e = (G[i][:, :3, :3] @ (inv(inv(G[i]) @ G[j[i]]) @ inv(E[i]) @ E[j[i]])[:, :3, 3:])[..., 0]
+    return t[i], np.linalg.norm(e[:, :2], axis=1), np.abs(e[:, 2])
+
+
 def ang(R):
     return np.degrees(Ro.from_matrix(R).magnitude())
 
@@ -149,6 +157,18 @@ def table(folder, files):
               f"{d[100]['yaw_rms']:.2f} | {np.abs(h).max():.2f} | {g['a5']:.2f} / {g['a20']:.2f} / {g['a60']:.2f} / {g['max']:.2f} | {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f} |")
 
 
+def slips(folder, files):
+    """slips <folder> <est.npz>[:from:to] ...: slip within 2 s, in mm; with from:to only for the pieces that begin in that time (s from the start)."""
+    f = truth(folder)
+    for n in files:
+        n, *w = n.split(":")
+        z = np.load(n)
+        t, a, b = slip(z["t"], z["T"], f(z["t"]))
+        k = (t - z["t"][0] >= float(w[0])) & (t - z["t"][0] <= float(w[1])) if w else t >= t[0] + 20
+        print(f"{os.path.basename(n):30s} {' to '.join(w) or 'from 20 s on'}: slip within 2 s, median / 95 % / 99 % / largest: level {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(a[k], [50, 95, 99]), a[k].max()))} mm, "
+              f"height {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(b[k], [50, 95, 99]), b[k].max()))} mm")
+
+
 def loops(folder, files):
     """Loop closure. A loop is FALSE when the movement it claims is more than 0.5 m or 5 deg off the truth. Possible: pieces that truly lie within 5 m of an older one, any heading.
     Two passes: every pair of keyframes of different passes within 3 m of each other; their error against each other is what makes walls double."""
@@ -201,6 +221,48 @@ def reloc(folder, files):
               f"(its best guess was right in {int((~sure & right).sum())}); off {100 * np.median(off[m]) if m.any() else 0:.0f} cm median, {100 * off[m].max() if m.any() else 0:.0f} cm at most")
 
 
+def walls(folder, files):
+    """Double walls: walls <folder> <keyframes.npz> <out of slam.py> ... The map is drawn with the poses as estimated and with the true poses, from the same scans. For every closed cell of the
+    first: how far to the next closed cell of the second. A wall drawn twice has cells far from any true one. Before (odometry alone) and after the loops."""
+    from scipy.ndimage import distance_transform_edt as edt
+    import time
+    from mapper import Mapper, cells
+    f, z = truth(folder), np.load(files[0])
+    m, x, t = np.r_[0, np.cumsum(z["kf_n"])], z["kf_x"], z["t"][z["kf"]]
+    G = f(t)
+
+    def draw(odo, T):
+        M = Mapper(loops=False)
+        for k, A in enumerate(odo):
+            y = x[m[k]:m[k + 1]].astype(float) @ A[:3, :3].T
+            M.keyframe(A, None, t[k])
+            c = cells(y)
+            M.learn(c[:, 0] + A[0, 3], c[:, 1] + A[1, 3], np.ones(len(c), bool), c[:, 2] > 0, None, None, t[k])
+        M.S.G.T = list(T)
+        a = time.perf_counter()
+        return M.prior(), time.perf_counter() - a, len(M.tiles)
+    P, _, _ = draw(G, G)
+    D = edt(~P["occ"]) * P["cell"]
+    for n in files[1:]:
+        r = np.load(n)
+        if len(r["odo"]) != len(G):
+            continue
+        for name, T in (("before", r["odo"]), ("after", r["T"])):
+            u, v = T[:, :2, 3] - T[:, :2, 3].mean(0), G[:, :2, 3] - G[:, :2, 3].mean(0)            # the whole way laid on the true one as well as possible: where the map lies is not the question
+            a = np.arctan2((u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).sum(), (u * v).sum())
+            A = np.array([[np.cos(a), -np.sin(a), 0, 0], [np.sin(a), np.cos(a), 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
+            A[:2, 3] = G[:, :2, 3].mean(0) - A[:2, :2] @ T[:, :2, 3].mean(0)
+            Q, ms, tiles = draw(r["odo"], T)
+            i, j = np.nonzero(Q["occ"])
+            c, s = A[0, 0], A[1, 0]
+            u, v = Q["origin"][0] + (j + 0.5) * Q["cell"], Q["origin"][1] + (i + 0.5) * Q["cell"]
+            u, v = c * u - s * v + A[0, 3], s * u + c * v + A[1, 3]
+            a, b = np.floor((v - P["origin"][1]) / P["cell"]).astype(int).clip(0, D.shape[0] - 1), np.floor((u - P["origin"][0]) / P["cell"]).astype(int).clip(0, D.shape[1] - 1)
+            d = D[a, b]
+            print(f"{os.path.basename(n):26s} {name:6s} {len(d)} closed cells, off a true wall by more than 0.2 / 0.3 / 0.5 m: {100 * (d > 0.2).mean():.1f} / {100 * (d > 0.3).mean():.1f} / {100 * (d > 0.5).mean():.1f} %;"
+                  f" drawn in {ms:.2f} s from {tiles} tiles")
+
+
 def decoys(folder, files):
     """The hard case for false loops: every piece of a drive (keyframes from odom.py kf=...) is looked for everywhere, but ONLY on pieces that truly lie more than 20 m away. The right place is not among
     them, so every loop taken is a false one. `agree`: two of them that tell the same story, which is what slam.py demands."""
@@ -228,4 +290,4 @@ def decoys(folder, files):
 
 
 if __name__ == "__main__":
-    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips)[sys.argv[1]](sys.argv[2], sys.argv[3:])

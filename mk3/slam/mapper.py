@@ -1,0 +1,133 @@
+"""The map in pieces (interface: MAP.md). What has been seen is kept in tiles; each hangs on one keyframe and moves with it when a loop is closed. The map for planning is drawn from them anew.
+
+    m = Mapper(rules, start)            rules: `closed`, `stairs`, `roads` given by people, with their `cell` and `origin`; start: pose in the frame of the rules, if it is known
+    m.keyframe(T, x, t)                 pose of the odometry (4 x 4), points in the body frame; True: the map has moved
+    m.learn(x, y, seen, closed, step, grade, t)       cells measured, in the frame of the odometry
+    m.p2m(), m.prior(), m.number, m.sure
+    m.gap()                             it was carried or has lost its track"""
+import math
+
+import numba as nb
+import numpy as np
+
+import loops as L
+from slam import Slam, heading
+
+CELL, HALF, NEW = 0.1, 15.0, 8.0                                   # m: cell, half a tile, a new tile after so much way from the last anchor
+N = int(2 * HALF / CELL)
+
+
+class Tile:
+    def __init__(self, key):
+        self.key = key
+        self.t = np.full((N, N), -np.inf, np.float32)              # when last seen
+        self.closed = np.zeros((N, N), bool)
+        self.step = np.zeros((N, N), np.float16)
+        self.grade = np.full((2, N, N), np.nan, np.float16)
+
+
+@nb.njit(cache=True)
+def lay(c, s, x, y, ox, oy, tile_t, tile_c, tile_s, tile_g, t, closed, step, grade):
+    """One tile into the map: for every cell of the map under it the cell of the tile; the one seen last wins."""
+    n, (h, w) = tile_t.shape[0], t.shape
+    r = HALF * (abs(c) + abs(s))
+    for i in range(max(0, int((y - r - oy) / CELL)), min(h, int((y + r - oy) / CELL) + 1)):
+        for j in range(max(0, int((x - r - ox) / CELL)), min(w, int((x + r - ox) / CELL) + 1)):
+            u, v = ox + (j + 0.5) * CELL - x, oy + (i + 0.5) * CELL - y
+            a, b = int(math.floor((-s * u + c * v + HALF) / CELL)), int(math.floor((c * u + s * v + HALF) / CELL))
+            if 0 <= a < n and 0 <= b < n and tile_t[a, b] > t[i, j]:
+                t[i, j], closed[i, j], step[i, j] = tile_t[a, b], tile_c[a, b], tile_s[a, b]
+                gx, gy = tile_g[0, a, b], tile_g[1, a, b]
+                grade[0, i, j], grade[1, i, j] = c * gx - s * gy, s * gx + c * gy
+
+
+@nb.njit(cache=True)
+def cells(x, near=10.0, c=0.2):
+    """Cells of one scan (points level, about the robot), for tests without autonomy's own map: middle x, middle y, closed (points more than 0.2 m apart in height)."""
+    n = int(2 * near / c)
+    lo, hi, k = np.full((n, n), 1e9), np.full((n, n), -1e9), np.zeros((n, n), np.int32)
+    for p in x:
+        i, j = int(math.floor((p[1] + near) / c)), int(math.floor((p[0] + near) / c))
+        if 0 <= i < n and 0 <= j < n:
+            lo[i, j], hi[i, j] = min(lo[i, j], p[2]), max(hi[i, j], p[2])
+            k[i, j] += 1
+    out = [(-near + (j + a) * c, -near + (i + b) * c, 1.0 if hi[i, j] - lo[i, j] > 0.2 else 0.0) for i in range(n) for j in range(n) if k[i, j] > 1 for a in (0.25, 0.75) for b in (0.25, 0.75)]
+    return np.array(out)
+
+
+class Mapper:
+    def __init__(self, rules=None, start=None, loops=True):
+        self.S, self.tiles, self.rules, self.number, self.sure = Slam(loops), [], rules, 0, True
+        self.start, self.drawn, self.t = start, None, -np.inf
+
+    def gap(self):
+        self.S.gap()
+        self.sure = False
+
+    def pose(self, k):
+        """Level pose of a keyframe in the map."""
+        return L.flat(self.S.G.T[k])
+
+    def keyframe(self, T, x, t):
+        G = self.S.G
+        if self.start is not None and not G.odo:                   # the map frame is that of the rules: the first pose is laid on the start
+            self.off = self.start @ L.inv(L.flat(T))
+        first = len(G.odo) in G.gaps
+        moved = self.S.add(T, x)
+        k = len(G.odo) - 1
+        if not self.tiles or first or np.linalg.norm(T[:2, 3] - G.odo[self.tiles[-1].key][:2, 3]) > NEW:
+            self.tiles.append(Tile(k))
+        self.sure = G.joined(0, k)
+        self.number += moved or first
+        self.t = t
+        return moved
+
+    def learn(self, x, y, seen, closed, step, grade, t):
+        q = self.tiles[-1]
+        A = L.inv(L.flat(self.S.G.odo[q.key]))
+        x, y, closed = np.asarray(x)[seen], np.asarray(y)[seen], np.asarray(closed)[seen]
+        a, b = np.floor((A[1, 0] * x + A[1, 1] * y + A[1, 3] + HALF) / CELL).astype(int), np.floor((A[0, 0] * x + A[0, 1] * y + A[0, 3] + HALF) / CELL).astype(int)
+        k = (a >= 0) & (b >= 0) & (a < N) & (b < N)
+        a, b = a[k], b[k]
+        q.t[a, b], q.closed[a, b] = t, closed[k]
+        if step is not None:
+            q.step[a, b] = np.asarray(step)[seen][k]
+        if grade is not None:
+            g = np.asarray(grade)[:, seen][:, k]
+            q.grade[0, a, b], q.grade[1, a, b] = A[0, 0] * g[0] + A[0, 1] * g[1], A[1, 0] * g[0] + A[1, 1] * g[1]
+
+    def _off(self):
+        return self.off if self.start is not None else np.eye(4)
+
+    def p2m(self):
+        """(c, s, tx, ty): from the odometry into the map, or None: it does not know where it is."""
+        if not self.sure:
+            return None
+        G = self.S.G
+        D = self._off() @ L.flat(G.T[-1]) @ L.inv(L.flat(G.odo[-1]))
+        return math.cos(heading(D)), math.sin(heading(D)), float(D[0, 3]), float(D[1, 3])
+
+    def prior(self):
+        """The dict that stack.py knows, drawn from all tiles that hang together with the first."""
+        ok = [q for q in self.tiles if self.S.G.joined(0, q.key)]
+        P = [self._off() @ self.pose(q.key) for q in ok]
+        c = np.array([p[:2, 3] for p in P])
+        r = HALF * math.sqrt(2)
+        lo, hi = np.floor((c.min(0) - r) / CELL) * CELL, c.max(0) + r
+        if self.rules is not None:                                 # their raster, so that they need not be turned or shifted by parts of a cell
+            o, n = np.asarray(self.rules["origin"], float), np.array(self.rules["closed"].shape[::-1])
+            lo, hi = np.minimum(o - np.ceil((o - lo) / CELL) * CELL, o), np.maximum(hi, o + n * CELL)
+        w, h = np.ceil((hi - lo) / CELL - 1e-6).astype(int)
+        t, closed, step, grade = np.full((h, w), -np.inf, np.float32), np.zeros((h, w), bool), np.zeros((h, w), np.float32), np.full((2, h, w), np.nan, np.float32)
+        for q, p in zip(ok, P):
+            lay(p[0, 0], p[1, 0], p[0, 3], p[1, 3], lo[0], lo[1], q.t, q.closed, q.step.astype(np.float32), q.grade.astype(np.float32), t, closed, step, grade)
+        out = dict(occ=closed, cell=CELL, origin=tuple(lo), step=step, grade=grade, seen=np.isfinite(t), t=float(self.t))
+        if self.rules is not None:
+            i, j = np.round((o - lo) / CELL).astype(int)[::-1]
+            for k in ("closed", "stairs"):
+                if k in self.rules:
+                    out[k] = np.zeros((h, w), bool)
+                    out[k][i:i + n[1], j:j + n[0]] = self.rules[k]
+            if "roads" in self.rules:
+                out["roads"] = self.rules["roads"]
+        return out

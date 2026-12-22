@@ -78,6 +78,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
         end = sim.advance(cmd["v"], cmd["w"], LATENCY, hold=cmd["hold"], request=cmd["request"])
         cmd = new
         end = end or sim.advance(cmd["v"], cmd["w"], TICK - LATENCY, hold=cmd["hold"], request=cmd["request"])
+        sim.judge_ramp()
         q = sim.plane_xy()
         if end:
             res = "collision"
@@ -88,7 +89,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     rec = dict(scenario=scenario, code=CODE, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), shoulder=round(sim.shoulder, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
-               track=track, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
+               track=track, ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
                ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in au.ms.items()}, log=au.log[-40:])
     if w.geo0:
         rec["spl"] = float(rec["success"]) * w.geo0 / max(sim.path_len, w.geo0)

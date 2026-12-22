@@ -382,6 +382,12 @@ def facing(g):
     return np.cos(np.radians(FACE[1, -1]))
 
 
+# Which way to point on a slope: up to 5 deg any way; steeper only along the fall line, within 20 deg of it, and no turning there. A bump of
+# 13 N s from the side topples the robot when it stands across 12 deg (22 across 8, 29 across 5, 44 on the level); straight up or down it
+# withstands 100 on 16 deg (control's measurements). ACROSS: where the rule begins and where it counts fully, for the map errs by 1 deg
+ACROSS, ALONG = (np.tan(np.radians(5.0)), np.tan(np.radians(6.5))), np.sin(np.radians(20.0))
+
+
 @njit(cache=True)
 def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1, kerb=0.225):
     """Cells without a height (nan) within r1 cells whose ground, at the height z0 and with the slope (gx, gy) of the ground under the robot, the LiDAR at the height eye above (ci, cj) must see:
@@ -456,11 +462,12 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_ST
 
 
 @njit(cache=True)
-def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
+def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
             watch, v_climb, dt_people, X, line, up=4.0, down=4.5):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
     up, down: how fast the speed may grow and fall, m/s^2.
+    sx, sy: slope of the ground, mean over a metre (gx, gy: over 0.4 m).
     P (people): x, y, vx, vy, position sigma, speed sigma, radius. line: see to_line; replaces V when active. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
     K, T = U.shape[0], U.shape[1]
@@ -539,6 +546,18 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
                 if av > max(va, 0.5):
                     cost += watch * DT * W_CORNER * (av - max(va, 0.5))
             X[k, i, 0], X[k, i, 1], X[k, i, 2], X[k, i, 3], X[k, i, 4], X[k, i, 5] = x, y, th, v, w, trav
+            # on a slope: along it, straight, and no stopping among people
+            a, b = _near(sx, x, y, cx, cy, cell, n, 0.0), _near(sy, x, y, cx, cy, cell, n, 0.0)
+            g = (a * a + b * b) ** 0.5
+            ramp = min(max((g - ACROSS[0]) / (ACROSS[1] - ACROSS[0]), 0.0), 1.0)
+            if ramp > 0:
+                up, off = (a * c + b * s) / g, (b * c - a * s) / g           # front uphill, and how fast a turn to the left brings it there
+                if abs(off) > ALONG:
+                    cost += DT * ramp * (3.0 + 6.0 * (abs(off) - ALONG))
+                    if off * w * (1.0 if up > -0.2 else -1.0) < 0:
+                        cost += DT * ramp * 4.0 * abs(w)
+                else:
+                    cost += DT * ramp * 4.0 * max(abs(w) - 0.35, 0.0)
             # people: a line walked at constant speed, blurred by what is not known; the half second in front of somebody
             # belongs to them (pass behind, do not cut across)
             t = (i + 1) * DT + dt_people
@@ -560,6 +579,8 @@ def rollout(x0, U, DT, D, E, Ephi, rough, tw0, tw45, bump, gx, gy, unseen, hidde
                         a = min(max((dx * vx + dy * vy) / sp, 0.0), 0.55 * sp)
                         d = min(d, ((dx - a * vx / sp) ** 2 + (dy - a * vy / sp) ** 2) ** 0.5 - rr - P[p, 6])
                     gap = min(gap, d)
+                if ramp > 0 and near < 2.5:
+                    cost += DT * ramp * 2.0 * disc * max(1.0 - av / 0.3, 0.0)
                 cost += DT * W_ROOM * disc * max(0.0, 0.85 - near)     # moving or not, 0.8 m from everybody where there is room for it
                 cost += DT * W_PERSON * np.exp(-max(gap, -0.2) / (0.10 + 0.55 * sig)) * disc * (0.6 + av)
                 q = 0.02 + 0.35 * min(sig, 0.4) - near                 # overlap; what cannot be avoided is to happen standing

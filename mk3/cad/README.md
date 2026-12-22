@@ -60,7 +60,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
 - Nothing between |y| 65 and 68 except snout flange, screw heads and hub parts within r < 75.
 
 ### Limits of the wheel, and two criteria that were changed
-- **Drop on any point of the wheel, no yield in the load path, 1,000 times: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo.** The static rating of the
+- **Drop on any point of the wheel, no yield in the load path: 0.22 m with the empty robot (35 kg), 0.20 m with 4 kg of cargo; straps, rim and snout stand 1,000 such landings.** The static rating of the
   inner bearings sets it, then the straps of the disc. The number is worked out for a frame that does not give at all, the hardest landing there is, so no change to the frame can break it:
 
   | snout, bearings and frame at the point of contact | 35 kg | 39 kg |
@@ -70,7 +70,7 @@ LC7b if it is stiff. The vendor states neither its type nor its stiffness, play 
   | 6,000 N/mm | 0.275 m | 0.238 m |
   | 4,000 N/mm, assumed until 22 December | 0.297 m | 0.255 m |
 
-  What 1,000 landings rest on:
+  How often:
   - Straps, rim and snout: at most 445 MPa, from zero to full. 7075-T6 sheet stands 452 MPa 10,000 times on average (NACA TN 3631, table IV); a tenth of that is taken. A check in `calc_wheel.py`.
   - Bearings: every landing stays within the static rating (4200 MPa in the hardest contact, a dent of a ten-thousandth of the ball's diameter). That is below the pressure from which a
     dent grows each time (about 4900 MPa, estimate), but every landing meets another place, so the raceway slowly gets rougher. How fast is **not calculated**. With the reserve that is
@@ -168,12 +168,18 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - `sweep.py`: clearance over the whole travel against everything stationary, wheels and each other.
 
 ## body.py (bodies base, mast)
-- Plates `plate_L`, `plate_R` (7075-T651, 5 mm, |y| 60 ... 65) and the spacers / cross plates that make a stiff box; belly skid at
-  z = -181. Not 6061-T6: when a wheel lands tilted from 0.29 m, that would keep a factor of only 1.05 against yield (calc_drop.py). 7075 corrodes
-  sooner in road salt: anodise every face, edge and hole (15-20 um), mask only the seats of the bearings and detent pins and the threads, grease
-  the threads, and touch up scratches. No press nuts in it (too hard for them): the packs' screws are tapped M4.
+- Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets that make a stiff box; belly skid at z = -181.
+- **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
+  lean the hub by 15 ... 25 mrad and overload deck and bulkheads. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
+  the threads (6 mm deep) and the twelve M2.5 of the front cover from his STEP file. Read the grade on the heads of those M2.5 when the drives arrive: 8.8 or more is asked.
+  - Built on the bench: both drives in an angle section, ring between them, 20 screws with 2.3 N m through the windows, connectors free in their notches. Measure the length over the two front faces;
+    measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
+  - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
+  - Changing a drive: both wheels with their hubs off, left half off, then the axle comes out sideways; mast, bays and deck stay (service.py).
+- **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
+  50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
-  rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm.
+  rubber strip on it. Nothing may stand out of it; its lower ends fall back by 2.6 mm. Behind it, between the plates, 6 mm stay free: it gives.
 - Batteries, in the bowls: two identical crescent packs, 13S3P each (39 cells 21700 5 Ah, axes along y, on arcs around the axle,
   lowest rows first: mean z about -193), bolted to the outer face of the plates inside `iface.pod_envelope()`. 1404 Wh together,
   each with its own BMS, fuse and connector, so one pack alone brings the robot home. Charged through a port on the belt.

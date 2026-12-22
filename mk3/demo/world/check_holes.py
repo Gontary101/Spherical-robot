@@ -26,6 +26,9 @@ THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # 
 SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky")
 
 
+GREEN = re.compile(r"fly_|weed|plant|tubplant|tree|park_tree|fallen|lit_|leaf|leaves|ivy|grass|shoot")
+
+
 def eyes():
     """[(name, position)] of the film's cameras."""
     import filmspec as FS
@@ -62,8 +65,8 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
     bpy.ops.wm.open_mainfile(filepath=os.path.abspath(path), use_scripts=False, load_ui=False)
     S = bpy.context.scene
     for o in list(S.objects):                                # not there for a camera
-        if o.hide_render:
-            o.hide_viewport = True
+        if o.hide_render or GREEN.match(o.name) or max(o.dimensions) < 0.25:
+            o.hide_viewport = True                           # plants and small things: what is behind them is looked at too
     layers = {c.name: c for c in bpy.context.view_layer.layer_collection.children}
     V = [json.loads(q) for q in subprocess.run(["python3", os.path.abspath(__file__), "places"], capture_output=True, text=True, check=True).stdout.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
     V, fine = [(n, np.array(p)) for n, p in V], sum(not n.startswith("way") for n, _ in V)
@@ -75,7 +78,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
     dense, coarse = grid(float(deg)), grid(3.0 * float(deg))
     bad, sheet, rays = collections.defaultdict(list), collections.Counter(), 0
     mats = {}
-    dg, was = None, None
+    dg, was, t1 = None, None, time.time()
     for i, (name, p) in enumerate(V):
         if dg is None or name.startswith("studio") != was:   # the workshop stands in its own collection at the place of the park: a shot sees one of the two
             was = name.startswith("studio")
@@ -85,6 +88,8 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
             bpy.context.view_layer.update()
             dg = bpy.context.evaluated_depsgraph_get()
             mats.clear()
+        if i and i % 50 == 0 or i == fine:
+            print(f"  {i} places, {rays} rays, {time.time() - t1:.0f} s, {sum(map(len, bad.values()))} rays into holes", flush=True)
         for u in dense if i < fine else coarse:
             u, o, far = Vector(u), Vector(p), 0.0
             for _ in range(24):

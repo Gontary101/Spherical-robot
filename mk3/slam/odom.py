@@ -53,8 +53,9 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=0, double=1, corr=0.
     return t, T, ms
 
 
-def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, cal=None, **o):
+def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, **o):
     """skip: this share of the scans comes too late and is left out (drawn at random). blind: from second `at` on no scans for so many seconds.
+    side: in that time not blind, but 1: nothing upright on the right side is there (a lone wall on the left), 2: nothing upright at all (open ground).
     kf: every so many metres (or 15 deg) the de-skewed scan is kept too, thinned to 0.12 m: keyframes for loops.py.
     cal: output of an earlier drive; its last mounting angle is taken over and trusted to 0.1 deg."""
     from lio import LIO
@@ -67,6 +68,9 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, kf=0.0, cal=None, **o):
         x, s = log.body(k)
         e, off = s.max(), r.random() < skip or at <= s.max() < at + blind
         a, j = time.perf_counter(), int(np.searchsorted(I[:, 0], e + 1e-4))
+        if side and at <= e < at + blind:
+            off, k_ = False, (x[:, 2] < -0.2) | (x[:, 1] > 0) & (side == 1)
+            x, s = x[k_], s[k_]
         f(None if off else x, s, I[i:j])
         ms.append(1e3 * (time.perf_counter() - a))
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`

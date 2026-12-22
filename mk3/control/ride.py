@@ -35,6 +35,7 @@ class Ride:
     CAP = np.sqrt(W.R ** 2 - U ** 2) - W.R
 
     V_EDGE = 0.85                          # m/s over an edge of 20 mm
+    ERR = 0.005                            # m an edge may be higher than the map shows it (from 1 m away a 30 mm step reads as 10 to 35 mm)
     NO_BRAKE = 0.9                         # share of the braking it loses with the front tip up
     V_LEAN = 0.08                          # m/s while it leans or rocks hard
     VZ = -0.05                             # m/s, the tips push only while the robot comes down faster than this
@@ -83,7 +84,8 @@ class Ride:
         # an edge under one tyre or both: the tread stands 600 N on an edge (up 20 mm: 590 N at 0.91 m/s, 30 mm: 680 N at 0.77)
         jump = np.abs(np.diff(h[:4], axis=1))
         jump = (jump - (np.roll(jump, 2, 1) + np.roll(jump, -2, 1)) / 2).max(0)[1:-1]           # (more than the slope around it)
-        v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(jump - 0.0015, 1e-4)))
+        up = jump - 0.0015 + self.ERR * np.clip((jump - 0.003) / 0.003, 0.0, 1.0)              # (below 3 mm it is the map's own noise)
+        v0 = np.minimum(v0, self.V_EDGE * np.sqrt(0.020 / np.maximum(up, 1e-4)))
         # before an edge up the front tip is in the air, and without it the robot can hardly brake: such stretches do not count
         rise = self.XS[1:-2][np.diff(h[:4], axis=1).max(0)[1:-1] > 0.008]
         x = self.XS[1:-2, None]

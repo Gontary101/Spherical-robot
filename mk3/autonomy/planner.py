@@ -37,7 +37,7 @@ class Caps:
     kerb = 0.205                            # highest edge climbed, square on (m)
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
-    cross = math.tan(math.radians(13))      # steepest slope across the heading: 12 deg, and 1 for the error of the map (16 stands, 20 tips over)
+    cross = math.tan(math.radians(13))      # steepest slope across the heading: here it is closed, from 5 deg on it is dear (_askew)
     long = math.tan(math.radians(13))       # steepest slope longer than a metre: 12 deg, on which a fall is still caught, and 1 for the error of the map
     stairs = False                          # the controller has proven single kerbs only: every flight is closed, whatever its size
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
@@ -92,7 +92,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False))
+                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
@@ -124,6 +124,7 @@ class Terrain:
     def update(self, xy, half=96):
         self._follow()
         si, sj, corner = self.m.window(xy, half)
+        self._fresh_rim(xy, si, sj, corner)
         h = self.m.h[si, sj].astype(np.float32)
         nan = np.isnan(h)
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
@@ -164,7 +165,8 @@ class Terrain:
         # not a step
         py, px = [np.kron(ndi.median_filter(np.clip(q[::2, ::2], -Caps.pitch, Caps.pitch), 5, mode="nearest"), np.ones((2, 2), np.float32)) * CELL for q in np.gradient(H, CELL)]
         A = lambda q: ndi.uniform_filter(q, 13, mode="nearest") / CELL                # with the median before it: over a good metre, kerbs do not count  # noqa: E731
-        self.steep[si, sj] = ~nan & (np.hypot(A(px), A(py)) > Caps.long)
+        sx, sy = [np.where(nan, 0, A(q)) for q in (px, py)]
+        self.sx[si, sj], self.sy[si, sj], self.steep[si, sj] = sx, sy, np.hypot(sx, sy) > Caps.long
         seen = np.where(old, 0.0, fast.steps(h, old, px, py))
         st = np.where(gap | tall, 0.0, fast.steps(hs, gap, px, py))
         st = np.where(np.isfinite(st), st, 0.0) - 2.0 * np.sqrt(ndi.maximum_filter(np.where(gap, 0, sig2), 3)) - apart
@@ -266,6 +268,24 @@ class Terrain:
         self.low[si, sj] = D | np.where(r < 1.6, under, self.low[si, sj])
         self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False
         self.tall[si, sj] |= self.rim[si, sj]
+
+    def _fresh_rim(self, xy, si, sj, corner):
+        """The rim of a drop must come from fresh sight. Ground beside a drop, 0.8 to 1.3 m away and in view of the LiDAR, is hit again within 0.3 s
+        (97 %); what was not for 0.6 s is no longer there, because the believed position has slipped since it was seen, and is forgotten."""
+        near = ndi.binary_dilation(self.low[si, sj], iterations=3) if self.low[si, sj].any() else None
+        if near is None or getattr(self.m, "eye", None) is None:
+            return
+        h, eye = self.m.h[si, sj], self.m.eye
+        n = h.shape[0]
+        c = corner[0] + (np.arange(n) + 0.5) * CELL - xy[0], corner[1] + (np.arange(n) + 0.5) * CELL - xy[1]
+        r = np.hypot(c[0][None, :], c[1][:, None])
+        old = near & ~np.isnan(h) & (self.m.t - self.m.t_seen[si, sj] > 0.6) & (r > 0.8) & (r < 1.3)
+        if not old.any():
+            return
+        ci, cj = (eye[1] - corner[1]) / CELL - 0.5, (eye[0] - corner[0]) / CELL - 0.5
+        k = min(max(int(ci), 0), n - 1), min(max(int(cj), 0), n - 1)
+        q = fast.in_view(np.where(old, np.nan, h).astype(np.float32), ci, cj, eye[2], eye[2] - EYE, float(self.gx[si, sj][k]), float(self.gy[si, sj][k]), self.m.R, CELL, 1.3 / CELL)
+        h[old & (q == 1)] = np.nan
 
     @staticmethod
     def _plane(h, nan, me, r, ex, ey, gx, gy):
@@ -424,6 +444,7 @@ class GlobalPlanner:
             tall |= edge > self.max_step
         rough = blk(T.rough[si, sj]).max((1, 3))
         gx, gy = blk(T.gx[si, sj]).mean((1, 3)), blk(T.gy[si, sj]).mean((1, 3))
+        sx, sy = blk(T.sx[si, sj]).mean((1, 3)), blk(T.sy[si, sj]).mean((1, 3))
         a0, a45 = T.tw0[si, sj], T.tw45[si, sj]                      # the worse of a cell's four is what counts
         k = blk(np.hypot(a0, a45)).transpose(0, 2, 1, 3).reshape(known.shape + (4,)).argmax(-1)[..., None]
         tw0, tw45 = [np.take_along_axis(blk(q).transpose(0, 2, 1, 3).reshape(known.shape + (4,)), k, -1)[..., 0] for q in (a0, a45)]
@@ -450,7 +471,7 @@ class GlobalPlanner:
         for x, y, r, until in list(extra) + self.blocked:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
-        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
+        return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
     def _go_on(edge, phi, close, shut, far=40):
@@ -505,6 +526,14 @@ class GlobalPlanner:
         Z = ndi.distance_transform_edt(~edge) * PC < Caps.zone
         return S + np.where(Z, 1.0 / Caps.v_climb - 1.0 / Caps.v_max + 1.2, 0.0), Z
 
+    @staticmethod
+    def _askew(L, u, at=slice(None), along=fast.ALONG):
+        """Extra slowness (s/m) of heading u on a slope: none along the fall line, a detour of 6 to 20 m/m rather than across it (fast.ACROSS)."""
+        sx, sy = (L[k][at] for k in ("sx", "sy"))
+        g = np.hypot(sx, sy)
+        off = np.abs(sy * u[0] - sx * u[1]) / np.maximum(g, 1e-6) - along
+        return np.clip((g - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1) * np.where(off > 0, 6.0 + 21.0 * off, 0.0)
+
     def _follow(self):
         d = np.round((self.T.m.org - self.closed_org) / PC).astype(int)
         if d.any():
@@ -554,7 +583,7 @@ class GlobalPlanner:
             keep = ok[sa] & ok[sb] & (~flat | (np.abs(gr) < Caps.pitch))
             al = np.maximum(np.abs(cphi[sa] * u[0] + sphi[sa] * u[1]) * E[sa], np.abs(cphi[sb] * u[0] + sphi[sb] * u[1]) * E[sb])
             keep &= flat | (al > math.cos(math.radians(24)))
-            w = w + np.where(flat, 0.4 * np.abs(gr) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
+            w = w + np.where(flat, (0.4 * np.abs(gr) + self._askew(L, u, sa, 0.45)) * ln, 0.0) + Caps.square_up * (Z[sa] != Z[sb])
             rows.append(ia[keep])
             cols.append(ib[keep])
             wts.append(w[keep])
@@ -619,7 +648,9 @@ class GlobalPlanner:
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
         grad, away = np.hypot(L["gx"], L["gy"]), np.empty((NH, n, n), bool)
-        deg = np.degrees(np.arctan(grad))
+        deg, down = np.degrees(np.arctan(grad)), np.empty((NH, n, n), bool)
+        mean = np.hypot(L["sx"], L["sy"])
+        ramp = np.clip((mean - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1)
         face = np.where(deg > fast.FACE[0, 0], np.cos(np.radians(np.interp(deg, *fast.FACE))), -1.1)
         for k in range(NH):
             u = (math.cos(ANG[k]), math.sin(ANG[k]))
@@ -640,7 +671,8 @@ class GlobalPlanner:
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
-            S[k] = s + 4.0 * away[k]
+            S[k] = s + 4.0 * away[k] + self._askew(L, u) * ~on
+            down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0
         self.C, self.Vo = C, o + a * PC
         self._follow()
         self.closed[a[1] + 2:b[1] - 2, a[0] + 2:b[0] - 2] = ~np.isfinite(S).any(0)[2:-2, 2:-2]
@@ -680,8 +712,9 @@ class GlobalPlanner:
         dth = np.abs(np.diff(np.r_[ANG, ANG[0] + 2 * math.pi])).astype(np.float32)[:, None, None]
         # turning on the spot between k and k+1; a turn while driving costs a little time
         C1 = np.minimum(C, np.roll(C, -1, 0))
-        stuck = away | np.roll(away, -1, 0)                          # there it turns slowly up to 11 deg, and not at all above
-        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~(stuck & (deg > 11.0)), dth / np.where(stuck, 0.1, 1.8) + 0.12, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
+        # not on a slope: before it or behind it. Whoever stands there askew all the same may turn, but from 8 deg on only with the front uphill
+        stuck = (down | np.roll(down, -1, 0)) & (mean > math.tan(math.radians(8.5))) | (away | np.roll(away, -1, 0)) & (deg > 11.0)
+        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.8 + 0.12 + 6.0 * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         arc = 0.35 * dth
         if HAVE:

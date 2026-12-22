@@ -338,7 +338,8 @@ class Play:
         x, y, yaw = self.places[self.m["start"]]
         self.stage = Stage(self.m, q["zones"], full)
         if self.m["kind"] == "follow":
-            self.stage.actors.specs.append(person("guide", [(x, y), (x, y)], 0.9, 1e9, False))
+            g = (x + 1.8 * math.cos(math.radians(yaw)), y + 1.8 * math.sin(math.radians(yaw)))
+            self.stage.actors.specs.append(person("guide", [g, g], 0.9, 1e9, False))
             self.stage.actors.__init__(self.stage.actors.specs)
         self.w = Q.Quarter((x, y), math.radians(yaw), full, self.stage.actors, seed, moved=moved)
         self.stage.actors.ground = self.w.ground
@@ -481,6 +482,7 @@ class Play:
             for c, T in ((cmd, LATENCY), (new, 0.1 - LATENCY)):
                 sim.advance(c["v"], c["w"], T, hold=c["hold"], request=c["request"])
             cmd = new
+            sim.judge_ramp()
             if math.dist(where, sim.plane_xy()) > 0.5:
                 stand, where = sim.t, sim.plane_xy()
             if sim.t - stand > 90.0 and self.i < len(self.steps):        # nobody watches this for longer than that
@@ -504,7 +506,7 @@ class Play:
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
                                cargo=round(sim.shock, 2) if self.full else None, help=self.help),
                     seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),
-                    pen_mm=(1000 * sim.pen).round(1).tolist(), loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
+                    pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()}, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
                     edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
                     log=self.nav.log, wall=round(wall, 1))
 

@@ -1,0 +1,318 @@
+"""
+"Follow me" and "the lost ball" in the quarter, with recognition and without. The robot's own software from ../autonomy (nothing changed there), kinematic
+surrogate, no pictures: what the camera would have reported comes from sensor.py.
+
+    python3 trial.py follow <out.jsonl> <with | without | perfect> <light> <seeds a-b> [stops]
+    python3 trial.py ball   <out.jsonl> <with | without | perfect> <light> <seeds a-b>
+
+follow: the person walks from the library over the square to the bookshop on the ways of the map. stops: three times on the way they stand still for 8 to 20 s (assumed: a
+window, a talk, a telephone), while other people walk past. Counted: how long the robot kept to the right person, whom it ended up with.
+ball: the ball lies at one of the places BALLS; the robot goes round as in missions.json. With recognition it goes to a ball it has found twice, and says where it lies.
+"""
+import json
+import math
+import os
+import sys
+import time
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "autonomy")]
+import mujoco  # noqa: E402
+import play as Y  # noqa: E402
+import stack  # noqa: E402
+from mission import Mission  # noqa: E402
+
+import memory  # noqa: E402
+import seen  # noqa: E402
+import sensor  # noqa: E402
+
+CLASS = (("person", "person"), ("guide", "person"), ("lane", "person"), ("ball", "ball"), ("lost", "ball"), ("dogball", "ball"), ("bike", "bicycle"), ("parked", "car"), ("chair", "chair"))
+FLAGS = np.array([1, 1, 0, 0, 0, 0], np.uint8)
+
+
+class Seeing(stack.Autonomy):
+    """Autonomy with seen.Seen between the tracker and the planner: where the few lines would go into stack.py."""
+
+    def __init__(self, *a, on=True, **k):
+        self.seen, self.on, self.obj, self.slowed = seen.Seen(), on, (), 0
+        super().__init__(*a, **k)
+        self.v_own = self.local.v_max
+
+    def carry(self, fragile):
+        super().carry(fragile)
+        self.v_own = self.local.v_max
+
+    def step(self, p):
+        if self.on:
+            P = p["lidar"] @ p["R"].T + p["pos"]
+            h = P[:, 2] - (p["pos"][2] - .3145)              # (height over the ground under the robot)
+            self.obj, self.cloud = p.get("objects", ()), P[(h > .3) & (h < 1.6)]
+        return super().step(p)
+
+    people = property(lambda s: s._people, lambda s, v: setattr(s, "_people", v))
+
+    @property
+    def movers(self):
+        return self._movers
+
+    @movers.setter
+    def movers(self, tracks):                                # stack.step has just asked the tracker
+        self._movers = tracks
+        if not self.on or not hasattr(self, "tracker"):
+            return
+        s = self.seen.step(self.t, self.pos[:2], self.yaw, self.obj, tracks, self.cloud)
+        self._people, self._movers = s.rows(self._people), tracks + s.movers
+        self.local.v_max = min(self.v_own, s.v_max)
+        self.slowed += (s.v_max < self.v_own) * max(self.t - getattr(self, "t_was", self.t), 0.0)
+        self.t_was = self.t
+        f = self.field
+        if not hasattr(f, "named"):
+            f.named, far, near = True, f.far, f.near
+            f.far = lambda xy, m, t, extra=(): far(xy, m, t, list(extra) + self.seen.closed)
+            f.near = lambda xy, m, t, extra=(): near(xy, m, t, list(extra) + self.seen.closed)
+
+
+class Following(Mission):
+    """Follows who has the name of a person, or no name yet; never a track that is called something else."""
+
+    def _follow(self, p, cmd):
+        nav = self.nav
+        if not nav.on:
+            return super()._follow(p, cmd)
+        all_ = nav._people
+        nav._people = [r for r in all_ if nav.seen.name(r[0]) in (None, "person")]
+        try:
+            return super()._follow(p, cmd)
+        finally:
+            nav._people = all_
+
+
+class Eyes(sensor.Eyes):
+    """sensor.Eyes with the truth of a running simulation."""
+
+    def __init__(self, sim, world, actors, **k):
+        super().__init__(**k)
+        self.sim, self.actors, self.m = sim, actors, memory.Memory()
+        self.fixed = []
+        for g in world.G:
+            c = next((c for n, c in CLASS if g["name"].startswith(n)), None)
+            if c and "_" not in g["name"][:-3]:
+                self.fixed.append(dict(id=g["name"], cls=c, xy=tuple(g["pos"][:2]), z=g["pos"][2] - .11 if c == "ball" else float(world.ground(*g["pos"][:2])), size=sensor.SIZE[c]))
+        self.world = world
+        m = sim.r.m
+        self.owner = [m.geom(i).name for i in range(m.ngeom)]
+
+    def clear(self, eye, P, i):
+        D = P - eye
+        n = np.linalg.norm(D, axis=1)
+        D /= n[:, None]
+        dist, gid = np.zeros(len(P)), np.zeros(len(P), np.int32)
+        eye = eye + 0.0
+        mujoco.mj_multiRay(self.sim.r.m, self.sim.r.d, eye, D.ravel(), FLAGS, 1, self.sim.r.bid["base"], gid, dist, None, len(P), 30.0)
+        return np.array([g < 0 or d > r - .12 or self.sim.kind[g] == 3 or self.owner[g].startswith(i) for g, d, r in zip(gid, dist, n)])
+
+    def objects(self, p):
+        """p["objects"] of this tick."""
+        s = self.sim.s
+        T = list(self.fixed)
+        for a, o in zip(self.actors.specs, self.actors.dyn):
+            c = next((c for n, c in CLASS if a["name"].startswith(n)), None)
+            if o["here"] and c:
+                T.append(dict(id=a["name"], cls=c, xy=tuple(o["p"]), z=float(self.world.ground(*o["p"])), size=sensor.SIZE[c]))
+        xy = s["pos"][:2]
+        T = [q for q in T if math.dist(q["xy"], xy) < sensor.FAR]
+        memory.take(self.m, self.look(p["t"], xy, s["yaw"], float(self.world.ground(*xy)), T, self.clear, (p["pos"][0], p["pos"][1], p["yaw"])))
+        return self.m.objects(p["t"], p["pos"][2] - .3145)
+
+
+def play(mid, steps, mode, light, seed, cast, search=False, moved=None):
+    """A Y.Play with the parts above in it; cast(stage actors' specs) may change who and what is there."""
+    old, who = Y.Autonomy, Y.person
+    Y.Autonomy = lambda **k: Seeing(on=mode != "without", **k)
+    was = Y.Mission
+    Y.Mission = Following
+    stage = Y.Stage.__init__
+
+    def begin(self, m, zones, full):
+        stage(self, dict(m, on=[]), zones, full)
+        cast(self.actors.specs)
+        self.actors.__init__(self.actors.specs)
+    Y.Stage.__init__ = begin
+
+    def person(name, path, *a, **k):                        # play.py puts the guide into the robot; simworld refuses that
+        return who(name, [np.array(q, float) + (GUIDE if name == "guide" else 0) for q in path], *a, **k)
+    Y.person = person
+    try:
+        P = Y.Play(mid, seed=seed, verbose=False, moved=moved)
+    finally:
+        Y.Autonomy, Y.person, Y.Mission, Y.Stage.__init__ = old, who, was, stage
+    P.m = dict(P.m, steps=steps)
+    P.steps = steps
+    if mode != "without":
+        E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect")
+        sense, P.eyes = P.sim.sense, E
+
+        def with_objects():
+            p = sense()
+            p["objects"] = E.objects(p)
+            return p
+        P.sim.sense = with_objects
+    return P
+
+
+GUIDE = np.array([1.8, 0.0])
+
+
+def follow(mode, light, seed, stops):
+    r = np.random.default_rng([seed, 99])
+
+    def cast(specs):                                        # the walkers start elsewhere on their way with every seed, and at their own speed
+        for a in specs:
+            if a["name"].startswith("person"):
+                a["wait"], a["v"] = float(r.uniform(0, 12)), a["v"] * float(r.uniform(.85, 1.1))
+                if r.random() < .5:
+                    a["path"] = a["path"][::-1]
+    P = play("follow_me", [dict(do="follow", place="cafe"), dict(do="follow", place="bookshop")], mode, light, seed, cast)
+    A = P.stage.actors
+    pause = sorted(r.uniform(3, 30, 3)) if stops else []     # m walked when they stop
+    state = dict(walked=0.0, last=None, until=-1.0)
+    log = dict(t=0, right=0, wrong=0, none=0, wrong_name=[], switches=0, far=0.0)
+    was = None
+    act = A.step
+
+    def step(dt, robot):
+        g = A.find("guide")
+        t = P.sim.t
+        if state["last"] is not None:
+            state["walked"] += float(np.linalg.norm(g["p"] - state["last"]))
+        state["last"] = g["p"].copy()
+        if pause and state["walked"] > pause[0] and t > state["until"]:
+            pause.pop(0)
+            state["until"] = t + float(r.uniform(8, 20))
+            g["wait"] = max(g["wait"], state["until"] - t)
+        return act(dt, robot)
+    A.step = step
+    order = P.mis.step
+
+    def tick(p):
+        nonlocal was
+        c = order(p)
+        if P.mis.task is not None and P.mis.task["kind"] == "follow" and P.sim.t > 4:
+            q, g = P.mis.person, A.find("guide")
+            log["t"] += 1
+            if q is None:
+                log["none"] += 1
+            else:                                           # who is it really? (the estimate of the robot's own place is good to centimetres here)
+                e = P.nav
+                b = np.array([math.cos(P.sim.s["yaw"] - e.yaw), math.sin(P.sim.s["yaw"] - e.yaw)])
+                d = np.array(q["x"]) - e.pos[:2]
+                x = P.sim.plane_xy() + [b[0] * d[0] - b[1] * d[1], b[1] * d[0] + b[0] * d[1]]
+                L = sorted((float(np.linalg.norm(o["p"] - x)), a["name"]) for a, o in zip(A.specs, A.dyn) if o["here"])
+                on = L[0][1] if L[0][0] < .7 else None
+                ok = math.dist(x, g["p"]) < .7
+                log["right"] += ok
+                log["wrong"] += not ok and on is not None and p["t"] - q["t"] < .5
+                if on not in (was, None) and not ok:
+                    log["wrong_name"].append((round(P.sim.t, 1), on))
+                    log["switches"] += 1
+                was = "guide" if ok else on or was
+            log["far"] = max(log["far"], round(math.dist(g["p"], P.sim.plane_xy()), 1))
+        return c
+    P.mis.step = tick
+    R = P.run(until=float(os.environ.get("UNTIL", 170)))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
+                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), slowed=round(P.nav.slowed, 1), **log)
+
+
+def spot(w, r, places):
+    """A place for the ball: 1.5 to 7 m from one of the places of the mission, on free ground that the robot can get to, 0.4 m from any wall."""
+    from planner import Atlas
+    from scipy import ndimage as ndi
+    G, q = Atlas(w.prior), w.prior
+    G.field(places["cafe"][:2], 0.0)
+    free = (ndi.distance_transform_edt(~q["occ"]) * q["cell"] > .4) & (q["step"] == 0) & np.isfinite(G.G)
+    i, j = np.nonzero(free)
+    x, y = q["origin"][0] + (j + .5) * q["cell"], q["origin"][1] + (i + .5) * q["cell"]
+    p = places[("stairs", "back_door", "bench")[r.integers(3)]]
+    d = np.hypot(x - p[0], y - p[1])
+    k = r.choice(np.flatnonzero((d > 1.5) & (d < 7)))
+    return np.array([x[k], y[k]])
+
+
+def ball(mode, light, seed):
+    r = np.random.default_rng([seed, 41])
+    places = json.load(open(os.path.join(Y.Q.DEMO, "world", "quarter.json")))["places"]
+
+    def cast(specs):
+        specs.append(dict(name="lost", type="sphere", size=(.11,), kind="thing", path=[np.array([60.0, -60.0])] * 2, v=0, wait=0.0))
+    steps = [dict(do="look", place=q, seconds=2) for q in ("stairs", "back_door", "bench")] + [dict(do="goto", place="cafe")]
+    P = play("lost_ball", steps, mode, light, seed, cast, search=True, moved=dict(ball0=[-200.0, 0.0]))          # (the football on the pavement is not the one)
+    at = spot(P.w, r, places)
+    o = P.stage.actors.find("lost")
+    o["p"][:] = at
+    log = dict(at=at.round(2).tolist(), found=None, false=[], looked_at=0, nearest=99.0, first=None)
+    here, nav = dict(goal=None, no=[]), P.nav
+    order = P.mis.step
+
+    def tick(p):
+        c = order(p)
+        x = P.sim.plane_xy()
+        log["nearest"] = min(log["nearest"], round(math.dist(x, at), 2))
+        if not nav.on or nav.p2m is None or P.i >= len(P.steps):
+            return c
+        q = nav.p2m
+        B = [(q[0] * b[0] - q[1] * b[1] + q[2], q[1] * b[0] + q[0] * b[1] + q[3]) for b in nav.seen.objects("ball")]
+        g = here["goal"]
+        if g is None:
+            B = [b for b in B if all(math.dist(b, n) > .8 for n in here["no"])]
+            if B and log["found"] is None:                  # go there and look again from close by
+                b = min(B, key=lambda b: math.dist(b, x))
+                d = math.dist(b, x)
+                log["first"] = log["first"] or round(P.sim.t, 1)
+                log["looked_at"] += 1
+                here["goal"] = dict(at=b, t=P.sim.t)
+                k = max(1 - 1.1 / d, 0.0) if d > 1.1 else 0.0
+                P.places["_ball"] = [x[0] + k * (b[0] - x[0]), x[1] + k * (b[1] - x[1]), math.degrees(math.atan2(b[1] - x[1], b[0] - x[0]))]
+                P.mis.cancel(), P.mis.results.clear()
+                P.steps = P.steps[:P.i] + [dict(do="look", place="_ball", seconds=1.0)] + P.steps[P.i:]
+                P.i -= 1
+                P._begin()
+        elif P.steps[P.i]["place"] != "_ball":               # it has been there (or could not get there)
+            near = [b for b in B if math.dist(b, g["at"]) < 1.5]
+            if near:
+                b = min(near, key=lambda b: math.dist(b, x))
+                e = math.dist(b, at)
+                if e < 1.0:
+                    log["found"] = dict(t=round(P.sim.t, 1), error=round(e, 2))
+                else:
+                    log["false"].append([round(v, 1) for v in b])
+                P.mis.cancel(), P.mis.results.clear()       # reports it and goes back, right or wrong
+                P.steps = P.steps[:P.i] + [dict(do="goto", place="cafe")]
+                P.i -= 1
+                P._begin()
+                here["goal"] = dict(at=(1e3, 1e3))
+                log["found"] = log["found"] or False
+            else:
+                here["no"].append(g["at"])
+                here["goal"] = None
+        return c
+    P.mis.step = tick
+    R = P.run(until=420.0)
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], slowed=round(nav.slowed, 1), **log)
+
+
+def main(what, out, mode, light, seeds, *more):
+    a, b = [int(q) for q in seeds.split("-")] if "-" in seeds else [int(seeds)] * 2
+    for s in range(a, b + 1):
+        t0 = time.time()
+        r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s)))
+        r["wall"] = round(time.time() - t0, 1)
+        with open(out, "a") as f:
+            f.write(json.dumps(r) + "\n")
+        print(json.dumps(r), flush=True)
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])

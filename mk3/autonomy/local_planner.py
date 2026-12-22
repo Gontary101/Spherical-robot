@@ -49,7 +49,7 @@ class View:
             self.E, self.Ephi = (d * CELL).astype(np.float32), terrain.phi[si, sj][ii, jj]
         else:
             self.E, self.Ephi = np.full(edge.shape, 9.0, np.float32), np.zeros(edge.shape, np.float32)
-        self.rough, self.gx, self.gy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.tw0, terrain.tw45)]
+        self.rough, self.gx, self.gy, self.sx, self.sy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.sx, terrain.sy, terrain.tw0, terrain.tw45)]
         # unseen ground: cells without a height next to seen free ones; pinholes between returns do not count
         known = close_gaps(known, 3)
         self.unseen = _dist(~known & (self.D > 0.10))
@@ -183,7 +183,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.Dw, view.E, view.Ephi, view.rough, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, ln, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
         J = price(U, X)
         b = int(np.argmin(J))
