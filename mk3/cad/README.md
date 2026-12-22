@@ -175,11 +175,12 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **LC8, a tip lands on a stair** (`calc_land.py`, `calc_arm.py`; calculated, not measured). The stairs' simulation gives the right speed and impulse of a landing but not its peak: its contact is a damper of
   6 ms, its arm rigid, its step 2 ms. `calc_land.py` takes its hardest landings again with the polyurethane as finite elements press it, tube and bearings that give, steps of 0.05 ms. The pulse is 5 to 7 ms
   long. The tread decides its height (calculated with 35 MPa, the stiff end; with 25 MPa a tenth less); the arm's give lowers it only when the stair is hit at an angle to the arm (a third at 20 deg).
-  - Allowed: **600 N front, 720 N rear, along the arm at 100 Hz in the simulation**, or 0.39 m/s of the tip towards the surface it hits. The controller aims at 515 N.
-  - First to go, front: the clutch bearing, when one wheel takes all (1.35 kN are its static rating), then the clutches' torque. Rear: the trunnion's 61902 (factor 1.23 in the hardest landing seen).
+  - Allowed: **600 N front, 570 N rear, along the arm at 100 Hz in the simulation**, or 0.39 and 0.32 m/s of the tip towards the surface it hits. The controller aims at 515 N.
+  - First to go, front: the clutch bearing, when one wheel takes all (1.35 kN are its static rating), then the clutches' torque. Rear: the trunnion's 61902, when the inner wheel takes all: the omni-wheel stands
+    1.5 mm lower on the gap between two of its rollers, and the two wheels are turned 30 deg against each other. So any force on the rear tip can be on one wheel.
   - Fatigue: 1,000 flights of 7 steps, 40,000 blows on the rear arm and 5,000 on the front one, every one as hard as the hardest: tube at its screw holes 1.8. Finite elements: tip housing 1.40 on yield, hub and tube over 3.
-  - **Not proven: the rear omni-wheels.** A hard landing puts up to 660 N on one, the vendor allows 222 N and does not state the steel of the roller pins. Before the first stair, press one wheel in a vice with a
-    scale or a press: 1,000 N on one roller, ten times. The roller must still turn freely and its pin must be straight. If not: hardened dowel pins of the same 3.2 mm, no added weight.
+  - **Not proven: the rear omni-wheels.** One can get 388 N (LC7) and 1.0 kN in a hard landing. The vendor's 50 lb (222 N) is the load above which the rollers no longer turn: the rubber bulges until it rubs on the
+    plates. The pins are hardened steel, 1/8 x 1 inch (vendor's am-1019). Proposed: rollers of our own on the same pins.
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.

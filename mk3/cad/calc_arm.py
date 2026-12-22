@@ -249,7 +249,7 @@ def landings():
 
 def landing():
     """LC8: a tip lands on a stair; land.json holds the hardest landings of the simulated climbs with the real give of tread and arm (calc_land.py). A landing that some row does not stand is not judged
-    but set as a limit for the controller. Force against speed at the touch: the tread takes up m v2 / 2, F ~ v^1.3. -> {arm: [m/s towards the stair, N along at 100 Hz in the simulation]}, allowed"""
+    but set as a limit for the controller. An omni-wheel that stands on the gap between two rollers leaves all to the other one: three cases for each landing of the rear tip. Force against speed at the touch: the tread takes up m v2 / 2, F ~ v^1.3. -> {arm: [m/s towards the stair, N along at 100 Hz in the simulation]}, allowed"""
     worst, lim, most, tube = {}, {}, {}, {}
     for n, q in landings().items():
         a, W = n.split("_")[1], {}
@@ -276,8 +276,8 @@ def landing():
         row("LC8", "tube 30 x 20 x 3", f"fatigue, {n} blows on the {'front' if a == 'F' else 'rear'} arm, all as hard as the hardest, holes Kt 2.5", 2.5 * st / 2 / (1 - st / 2 / 215.0), 1.67 * 215 * (2 * n) ** -0.095, need=1.3)
     row("LC8", "tip shaft", "fatigue, Kt 1.8, all blows as hard as the hardest, against the endless limit", 1.8 * worst["tip shaft", "bending at the bearing, tapped section"][0], 180.0, need=1.3)
     row("LC8", "61902 trunnion", "blows carried, all as hard as the hardest and at the same angle", (A.COTS["61902"]["C"] / worst["61902 trunnion", "static load"][0]) ** 3 * 1e6, BLOWS["R"], "", 10.0, inverse=True)
-    BEYOND.append(f"not proven: LC8 puts {most['R']:.0f} N on one omni-wheel; the vendor allows {22.68 * G:.0f} N of working load and states neither the strength nor the steel of the roller pins (3.2 mm, 25 mm between "
-                  f"supports: {most['R'] * 25.2 / 8 / (math.pi * 3.2 ** 3 / 32):.0f} MPa if the rubber spreads the load over the pin, twice that if not). Press one wheel with 1,000 N before the first stair")
+    BEYOND.append(f"not proven: LC8 puts {most['R']:.0f} N on one omni-wheel (its rollers have gaps, one wheel can carry all), LC7 {W1:.0f} N; the vendor: {22.68 * G:.0f} N, above it the rollers do not turn (their rubber "
+                  "reaches the plates). It then rubs sideways instead of rolling. Proposed: rollers of our own, polyurethane on one through sleeve")
     return lim
 
 

@@ -43,8 +43,24 @@ class Seeing(stack.Autonomy):
 
     def __init__(self, *a, on=True, **k):
         self.seen, self.on, self.obj, self.slowed = seen.Seen(self.fixed), on, (), 0
+        self.v_cap, self.less = 9.0, []                      # less: what the planner did not get because of a name; has to stay empty
         super().__init__(*a, **k)
         self.v_own = self.local.v_max
+        plan = self.local.plan
+
+        def checked(x0, view, field, people=(), **q):
+            self._compare(self.tracker.people(all=True), people, "plan")
+            return plan(x0, view, field, people, **q)
+        self.local.plan = checked
+
+    def _compare(self, without, given, where):
+        """Every call of the planner: whoever it would know without names is there, at the same place, as large, as fast and as uncertain; and it may not drive faster."""
+        G = {tuple(float(v) for v in g[1:]) for g in given}
+        for r in without:
+            if tuple(float(v) for v in r[1:]) not in G:
+                self.less.append((round(self.t, 1), where, [round(float(v), 2) for v in r]))
+        if self.local.v_max > self.v_own:
+            self.less.append((round(self.t, 1), "speed", self.local.v_max))
 
     def carry(self, fragile):
         super().carry(fragile)
@@ -82,8 +98,10 @@ class Seeing(stack.Autonomy):
         if not self.on or not hasattr(self, "tracker") or not hasattr(self, "t"):          # (set for the first time in __init__)
             return
         s = self.seen.step(self.t, self.pos[:2], self.yaw, self.obj, tracks, self.cloud)
+        raw = self._people
         self._people, self._movers = s.rows(self._people), tracks + s.movers
-        self.local.v_max = min(self.v_own, s.v_max)
+        self._compare(raw, self._people, "people")
+        self.local.v_max = min(self.v_own, s.v_max, self.v_cap)
         self.slowed += (s.v_max < self.v_own) * max(self.t - getattr(self, "t_was", self.t), 0.0)
         self.t_was = self.t
         f = self.field
@@ -99,6 +117,16 @@ class Following(Mission):
     def _again(self, q):
         return follow_.again(q, self.t - q["t"], self.nav.people, self.nav.seen.name, self.task.setdefault("others", set())) if self.nav.on else super()._again(q)
 
+    def _free(self, P):
+        """Ground that the robot has seen itself, and no road, whatever the reason (follow.Search)."""
+        nav, P = self.nav, np.atleast_2d(P)
+        i, j = nav.map.idx(P[:, 0], P[:, 1])
+        n = nav.terrain.known.shape[0]
+        if nav.p2m is None or (i < 0).any() or (j < 0).any() or (i >= n).any() or (j >= n).any() or nav.terrain.known[i, j].mean() < .9:
+            return False
+        c, s, x, y = nav.p2m
+        return not any(r.on((c * a - s * b + x, s * a + c * b + y), .3) for r in self.roads for a, b in P)
+
     def _follow(self, p, cmd):
         nav, q, k = self.nav, self.person, self.task
         if not nav.on:
@@ -113,21 +141,23 @@ class Following(Mission):
             follow_.beside(dict(id=now[0], x=now[1:3]), all_, k.setdefault("others", set()))
         try:
             if q is not None and self.t - q["t"] > self.LOST and all(r[0] != q["id"] for r in nav._people) and not self._again(q):
-                gone = self.t - q["t"]
-                if gone > self.GIVE_UP:
+                S = k.get("search")
+                if S is None or S.q["t"] != q["t"]:
+                    S = k["search"] = follow_.Search(dict(x=np.array(q["x"]), v=np.array(q["v"]), t=q["t"]), self.t, nav.pos[:2])
+                    k["n"] = None
+                a = S.step(self.t, nav.pos[:2], self._free, [w[:2] for w in nav.field.path(nav.pos[0], nav.pos[1], nav.yaw, 20)] if S.phase == "go" and nav.field.V is not None else ())
+                if a["state"] == "lost":
+                    nav.v_cap = 9.0
                     self._finish("failed", "lost the person")
                     return cmd
-                h, i = follow_.look(q, gone, nav.pos[:2])
-                if k.get("look") != (q["t"], i):
-                    if k.get("look", (None,))[0] != q["t"]:
-                        k["stop"] = nav.pos[:2].copy()
-                    if i == follow_.STAND:
-                        k["stop"] = follow_.place(q, nav.pos[:2], i)
-                    k["look"] = q["t"], i
-                    nav.go_to(k["stop"], heading=h, frame="odom", r=.3)
-                self._to("searching", "lost sight of the person: standing still and looking around" if i < follow_.STAND else "lost sight of the person: looking where they were last")
+                nav.v_cap = a["v"]
+                if k["n"] != a["n"]:
+                    k["n"] = a["n"]
+                    nav.go_to(a["xy"], heading=a["heading"], frame="odom", r=.3)
+                self._to("searching", "lost sight of the person: standing still and looking around" if a["state"] == "looking" else "lost sight of the person: going to where they were last")
                 return cmd
-            if k.pop("look", None):
+            nav.v_cap = 9.0
+            if k.pop("search", None):
                 nav.goal = None                              # (the heading of the search)
             return super()._follow(p, cmd)
         finally:
@@ -329,7 +359,7 @@ def follow(mode, light, seed, stops):
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 170)))
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
-                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
+                ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
 
 def spot(w, r, places):
@@ -412,7 +442,7 @@ def ball(mode, light, seed):
         return c
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 420)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], slowed=round(nav.slowed, 1), **log)
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], less=len(nav.less), slowed=round(nav.slowed, 1), **log)
 
 
 def plain(mid, mode, light, seed):
@@ -440,7 +470,7 @@ def plain(mid, mode, light, seed):
     say, said = P.say, []
     P.say = lambda text: (said.append([round(P.sim.t, 1), *P.sim.plane_xy().round(1).tolist(), str(text)[:90]]), say(text))[1]
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
 def posts(mode, light, seed):
@@ -471,7 +501,7 @@ def posts(mode, light, seed):
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
     return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"], q["speed"], q["part"], q["at"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
-                stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], slowed=round(P.nav.slowed, 1))
+                stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
 def table(*files):
