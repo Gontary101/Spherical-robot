@@ -30,10 +30,10 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             ("fence", "park_ground"), ("fence", "yard_ground"), ("fence", "yard_bed"), ("garden_wall", "park_ground"), ("garden_wall", "earth"), ("gate_wall", "park_ground"), ("gate_wall", "yard_ground"),
             ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
-GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall=215.0, site_fence=235.0, site_heap_setts=215.0, site_heap_sand=185.0)
+GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
-# the open ends under the tables of the stalls and the opening between the two boards of the fence, both too small for the robot;
+# the open ends under the tables of the stalls, the air between the goods and the opening between the two boards of the fence, both too small for the robot;
 # heaps behind that fence.
 JOB, PARTS = {}, 12                                         # what the parallel parts share
 ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
@@ -145,7 +145,7 @@ def zones(M):
     Z = [dict(name="square", top=1.6, G=[g for g in C.geoms() if g["solid"]], box=(x0, x1, y0, y1), floor=L.ground, skip=("house", "ceiling", "park", "pavement_far", "planter_bed", "prop_twigs"), hide=("house", "park", "ceiling", "earth"),
               ground=("street", "kerb", "gutter", "pavement", "square", "stair", "ramp", "paving", "patch", "setts", "sett", "pave"))]
     import quarter as Q
-    S = {g["name"]: g for g in Q.solids()}
+    S = {g["name"]: g for g in Q.solids()}                    # there up to 1.1 m: the robot is 0.64 m high
     H = [g for g in Z[0]["G"] if g["name"] not in S and g["name"].startswith("block_")]
     for g in S.values():                                      # nothing gets over a stall or the fence: what stands on them counts as part of them
         if g["name"].startswith(("stall", "site_")) and g["type"] == "box":
@@ -153,7 +153,7 @@ def zones(M):
     for n, q in (("lane", Q.LANE), ("passage", Q.PASS)):
         if n in M:
             g = S[n]
-            Z.append(dict(name=n, top=1.2, G=[dict(k, solid=True) for k in S.values()], over=H, box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
+            Z.append(dict(name=n, top=1.1, G=[dict(k, solid=True) for k in S.values()], over=H, box=(q["x0"] + 0.4, q["x1"] - 0.1, q["y0"] - 0.02, q["y1"] + 0.02), skip=("ceiling", "park", "earth"), hide=("park", "ceiling", "earth"),
                           ground=("lane", "passage", "cable_bridge", "yard"), floor=lambda x, y, g=g: g["pos"][2] + g["size"][2] / np.cos(g["pitch"]) - np.tan(g["pitch"]) * (np.asarray(x) - g["pos"][0])))
     return Z
 

@@ -59,6 +59,7 @@ class Footing:
     U = np.arange(-14, 15) * 0.02
     CAP = np.sqrt(W.R ** 2 - U ** 2)
     EARLY = 0.14                           # s before an edge the tip starts to rise
+    LOW_TIP = 0.007                        # m, the same as TIP from 0.6 m/s on
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
     STEEP, DROP = 0.045, 0.10              # m, an edge down that is climbed; it counts as this much nearer than it is
@@ -114,8 +115,8 @@ class Footing:
             # (the two wheels of a tip meet a slanted edge one after the other: in their mean it stretches over 80 mm)
             g = _slope(row)
             step = float(np.maximum(d * (_rise(row) - g), d * (_rise(row, 1) - 2 * g))[near].max())
-            # (the tip ahead hits an edge with 460 N s/m at 10 mm, and with the root of the height: it bears 515 N)
-            tip = clamp(self.TIP * (0.87 / max(abs(s["v"]), 0.1)) ** 2, 0.006, self.TIP)
+            # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
+            tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             self.raw[k] = rows.max(0)
             self.under[k] = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max() - w[self.AXLE])

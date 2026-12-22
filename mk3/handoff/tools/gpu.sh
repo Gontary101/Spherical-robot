@@ -24,11 +24,11 @@ run)
   python3 - "$t" "$id" "$W/$name/mk3/demo/world" <<'P'
 import sys
 t, i, w = sys.argv[1:]; cmd = open(t + "/cmd").read()
-open(t + "/a.py", "w").write(f"import subprocess\nopen('/content/{i}.sh','w').write({('export MPLBACKEND=Agg PATH=/content/bpyenv/bin:$PATH; cd ' + w + chr(10) + cmd)!r})\nsubprocess.Popen('nohup sh -c \"timeout 1200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('started')\n")
-open(t + "/b.py", "w").write(f"import os\np='/content/{i}'\nprint('RC', open(p+'.rc').read().strip() if os.path.exists(p+'.rc') else 'none')\nl=[x for x in open(p+'.log',errors='replace').read().splitlines() if 'INFO' not in x and 'WARNING' not in x] if os.path.exists(p+'.log') else []\nprint(chr(10).join(x[:300] for x in l[-30:]))\n")
+open(t + "/a.py", "w").write(f"import os, subprocess\nnew = not os.path.exists('/content/{i}.sh')\nif new: open('/content/{i}.sh','w').write({('export MPLBACKEND=Agg PATH=/content/bpyenv/bin:$PATH; cd ' + w + chr(10) + cmd)!r})\nif new: subprocess.Popen('nohup sh -c \"timeout 1200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('job','started',sep='-')\n")
+open(t + "/b.py", "w").write(f"import os\np='/content/{i}'\nprint('RC', open(p+'.rc').read().strip() if os.path.exists(p+'.rc') else 'none' if os.path.exists(p+'.sh') else '97')\nl=[x for x in open(p+'.log',errors='replace').read().splitlines() if 'INFO' not in x and 'WARNING' not in x] if os.path.exists(p+'.log') else []\nprint(chr(10).join(x[:300] for x in l[-30:]))\n")
 P
-  ex $t/a.py | grep -q started || { echo "no connection to the GPU machine"; exit 3; }
-  for i in $(seq 150); do sleep 8; o=$(ex $t/b.py); r=$(echo "$o" | sed -n 's/^RC //p' | head -1); [ -n "$r" ] && [ "$r" != none ] && { echo "$o" | sed 1d; exit "$r"; }; done
+  for k in 1 2 3; do ex $t/a.py | grep -q job-started && break; sleep 5; [ $k -lt 3 ]; done || { echo "no connection to the GPU machine"; exit 3; }
+  for i in $(seq 150); do sleep 8; o=$(ex $t/b.py); r=$(echo "$o" | sed -n 's/^RC //p' | head -1); [ -n "$r" ] && [ "$r" != none ] && { echo "$o" | sed 1d; [ "$r" = 97 ] && echo "the job is not on the machine: never started, or the machine is a new one"; exit "$r"; }; done
   echo "$o"; exit 124;;
 get) $C download -s $S "$W/$name/mk3/demo/$3" "$4" 2>&1 | tail -1; ls -la "$4";;
 usage) $C usage | tail -3;;

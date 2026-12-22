@@ -1,4 +1,4 @@
-"""Scoring: the ONLY file here that opens the truth.   score.py odom <folder> <est.npz> ...
+"""Scoring: the ONLY file here that opens the truth.   score.py odom|model <folder> <est.npz> ...
 Drift as in the KITTI benchmark: over every piece of 10, 50, 100, 200 m of the way, the error of the relative movement, in % of its length and in degrees."""
 import os
 import sys
@@ -70,5 +70,31 @@ def odom(folder, files):
             print(f"      {L:4d} m: {r['pct']:.2f} % (95 %: {r['pct95']:.2f})  {r['deg'] * 100 / L:.2f} deg/100 m  yaw rms {r['yaw_rms']:.2f} mean {r['yaw_mean']:+.2f} deg  z rms {r['z_rms']:.3f} m")
 
 
+def model(folder, files):
+    """How the error grows with the way, for simworld.Odometry: rms over all pieces of a length, position level and upright, heading, tilt; and the jitter from scan to scan."""
+    f = truth(folder)
+    for n in files:
+        z = np.load(n)
+        E, t = z["T"][z["t"] > z["t"][0] + 1], z["t"][z["t"] > z["t"][0] + 1]
+        G = f(t)
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(G[:, :3, 3], axis=0), axis=1))]
+        D = inv(inv(G[:-1]) @ G[1:]) @ (inv(E[:-1]) @ E[1:])
+        P = G[0] @ inv(E[0]) @ E
+        tilt = np.degrees(np.arccos(np.clip((P[:, 2, :3] * G[:, 2, :3]).sum(1), -1, 1)))
+        print(f"{os.path.basename(n):26s} jitter {1e3 * np.sqrt((D[:, :3, 3] ** 2).mean()) / 2 ** 0.5:.1f} mm {np.sqrt((Ro.from_matrix(D[:, :3, :3]).as_rotvec(degrees=True) ** 2).mean()) / 2 ** 0.5:.3f} deg per axis; tilt rms {np.sqrt((tilt ** 2).mean()):.2f} max {tilt.max():.2f} deg")
+        for L in (1, 3, 10, 30, 100, 300):
+            j = np.searchsorted(s, s + L)
+            i = np.flatnonzero(j < len(s))[::3]
+            if len(i) < 20:
+                continue
+            j = j[i]
+            a = lambda T: np.arctan2(T[:, 1, 0], T[:, 0, 0])       # noqa: E731
+            yaw = np.degrees(np.angle(np.exp(1j * (a(P[j]) - a(P[i]) - a(G[j]) + a(G[i])))))
+            c = a(G[i]) - a(P[i])                                  # both pieces laid on each other at their beginning, heading only
+            d, g = P[j, :3, 3] - P[i, :3, 3], G[j, :3, 3] - G[i, :3, 3]
+            e = np.stack([np.cos(c) * d[:, 0] - np.sin(c) * d[:, 1] - g[:, 0], np.sin(c) * d[:, 0] + np.cos(c) * d[:, 1] - g[:, 1]], 1)
+            print(f"      {L:4d} m: level {np.sqrt((e ** 2).sum(1).mean()):.4f} m  upright {np.sqrt(((d - g)[:, 2] ** 2).mean()):.4f} m  heading {np.sqrt((yaw ** 2).mean()):.3f} deg")
+
+
 if __name__ == "__main__":
-    dict(odom=odom)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(odom=odom, model=model)[sys.argv[1]](sys.argv[2], sys.argv[3:])

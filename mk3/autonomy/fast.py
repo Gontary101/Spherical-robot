@@ -383,12 +383,13 @@ def facing(g):
 
 
 @njit(cache=True)
-def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1):
+def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1, kerb=0.225):
     """Cells without a height (nan) within r1 cells whose ground, at the height z0 and with the slope (gx, gy) of the ground under the robot, the LiDAR at the height eye above (ci, cj) must see:
     nothing known stands before it, nor does the robot's own hull (attitude R), which covers what is nearer than 0.82 m ahead and behind
-    and 1.04 m to the sides (measured on flat ground; margin for 2 deg of error in the slope)."""
+    and 1.04 m to the sides (measured on flat ground; margin for 2 deg of error in the slope). 1: in view. 2: not, because it lies in the
+    shadow of an edge: lower ground, by no more than a kerb, is seen behind it, and from here the rim hides just this part of it."""
     n, m = h.shape
-    out = np.zeros((n, m), np.bool_)
+    out = np.zeros((n, m), np.int8)
     for i in range(max(int(ci - r1), 0), min(int(ci + r1) + 1, n)):
         for j in range(max(int(cj - r1), 0), min(int(cj + r1) + 1, m)):
             r = ((i - ci) ** 2 + (j - cj) ** 2) ** 0.5
@@ -407,7 +408,26 @@ def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1):
                 if h[a, b] > eye + dz * f + 0.03:
                     free = False
                     break
-            out[i, j] = free
+            if not free:
+                continue
+            out[i, j] = 1
+            ux, uy = (j - cj) / r, (i - ci) / r
+            for q in range(1, int(1.0 / cell)):                      # the first ground seen behind it on this ray
+                a, b = int(ci + uy * (r + q) + 0.5), int(cj + ux * (r + q) + 0.5)
+                if a < 0 or b < 0 or a >= n or b >= m:
+                    break
+                if h[a, b] == h[a, b]:
+                    low = z0 + (gx * ux + gy * uy) * (r + q) * cell - h[a, b]
+                    if 0.04 < low < kerb:
+                        for p in range(1, int(0.8 / cell)):            # the last seen before it: the rim
+                            a, b = int(ci + uy * (r - p) + 0.5), int(cj + ux * (r - p) + 0.5)
+                            if r - p < 2 or a < 0 or b < 0 or a >= n or b >= m:
+                                break
+                            if h[a, b] == h[a, b]:
+                                if eye + (dz - low) * (r - p) / r < h[a, b] + 0.03:
+                                    out[i, j] = 2
+                                break
+                    break
     return out
 
 

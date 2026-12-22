@@ -14,7 +14,7 @@ def pk(L,k,n=5):
     return out
 def go(kind,seed,v=1.5):
     H.clear(); J.clear(); r=B.street('street','x',seed,kind,v,**({'noise':True} if os.environ.get('NOISE')=='1' else {})); L=H[0]
-    print(kind,seed,r['value'],'pitch',[(t,round(float(D(a)),1)) for t,a in pk(L,'pitch')],'roll',[(t,round(float(D(a)),1)) for t,a in pk(L,'roll')],'fw',pk(L,'fw'),'load',r['loads'],flush=True)
+    print(kind,seed,r['value'],'pitch',[(t,round(float(D(a)),1)) for t,a in pk(L,'pitch')],'roll',[(t,round(float(D(a)),1)) for t,a in pk(L,'roll')],'fw',pk(L,'fw',3),'edge',pk(L,'fe',3),'front',pk(L,'ff',3),'rear',pk(L,'fr',2),'side',pk(L,'fy',3),'load',r['loads'],flush=True)
     if os.environ.get('TR'):
         a,b,e=map(float,os.environ['TR'].split(',')); 
         for i in range(int(a/B.DT),int(b/B.DT),int(e)): print('  %.3f %s x %.2f v %.2f vz %.2f w %.2f z %.3f p %.1f r %.1f fw %4.0f ft %4.0f tau %s q %.2f %.2f'%(L['t'][i],B.MODES[int(L['mode'][i])],L['x'][i],L['v'][i],L['vz'][i],L['w'][i],L['z'][i],-D(L['pitch'][i]),D(L['roll'][i]),L['fw'][i],max(L['ff'][i],L['fr'][i]),[round(float(L[q][i])) for q in ('tl','tr','tf','tb')],L['qF'][i] if 'qF' in B.C else 0,L['qR'][i] if 'qR' in B.C else 0),*J[i])

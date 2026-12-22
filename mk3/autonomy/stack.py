@@ -433,6 +433,11 @@ class Autonomy:
         u, v = x * math.cos(a0) + y * math.sin(a0) - c0, -x * math.sin(a0) + y * math.cos(a0)
         k = (np.abs(u) < 0.21) & (np.abs(u) > 0.065) & (np.abs(v) < 0.5)                 # beyond the slope of the ground, its face left out
         _, grade, step = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0] if k.sum() > 20 else (0.0, 0.0, 0.0)
+        height = dh
+        k = (np.abs(u) < 0.45) & (np.abs(u) > 0.20) & (np.abs(v) < 0.5)                  # its height: the levels on either side of where the sensors smear it
+        if min((k & (u > 0)).sum(), (k & (u < 0)).sum()) > 20:
+            far = np.linalg.lstsq(np.c_[np.ones(k.sum()), u[k], u[k] > 0], z[k], rcond=None)[0][2]
+            height = float(far) if far * dh > 0 else dh
         felt = any(math.hypot(o[0] + c0 * math.cos(a0) - t[0], o[1] + c0 * math.sin(a0) - t[1]) < 0.4 for t in T.touched)
         if abs(step) < Caps.edge * (0.5 if felt else 1.0) or left > (0.25 * dh) ** 2 + 0.012 ** 2:
             return None
@@ -452,7 +457,7 @@ class Autonomy:
         # sideways to where there is most room on both sides of the edge
         room = lambda b: min(0.4, *(self.view.clearance(*(p0 + b * tang + d * nrm), a0) for d in (-0.8, -0.4, 0.4, 0.8)))  # noqa: E731
         best = max((room(b) - 0.15 * abs(b), -abs(b), b) for b in (0.0, -0.15, 0.15, -0.3, 0.3, -0.45, 0.45))
-        return dict(p=p0 + best[2] * tang, n=nrm, h=dh, room=best[0], sure=sure)
+        return dict(p=p0 + best[2] * tang, n=nrm, h=height, room=best[0], sure=sure)
 
     def _trace_edge(self, m, step=0.35, far=4.0):
         """A touched edge does not end where it was touched: follow it both ways for as long as the step goes on."""

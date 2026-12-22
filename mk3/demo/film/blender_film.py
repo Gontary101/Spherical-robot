@@ -440,31 +440,41 @@ def diet(F, s, S, act, tile=2.5, over=3.0):
 
 
 class Breeze:
-    """The wind of demo/world/wind.py: plants, loose leaves and awnings as they are at the film's own time. Everything moves in every frame; only
+    """The wind of demo/world/wind.py: plants, loose leaves and awnings as they are at the film's own time. What the shot shows moves in every frame; only
     what stands near the camera also gets motion blur (a twig at 0.3 m/s smears less than half a pixel beyond NEAR)."""
-    NEAR = 14.0
+    NEAR, FAR = 14.0, 70.0                                       # m: 70 m away a pixel is 40 mm, as far as a treetop goes in a gust
 
     def __init__(self, F, s, S, C=None, blur=True):
         import wind
         wind._R.clear(); wind._out.clear(); t = time.time()          # never the plants of another scene
         self.w, self.S, self.t0, self.fps = wind, S, s.get("wind", 0.0), F["fps"]; C = C or [FS.camera(F, s, k) for k in {*range(0, s["n"], 6), s["n"] - 1}]; eye = np.array([c["pos"] for c in C], float)
-        self.plants = [o for o in S.objects if "rig" in o and not o.hide_render]; self.flying = [o for o in S.objects if "fly" in o]; self.shoots = set(); self.near = []
+        self.plants = [o for o in S.objects if "rig" in o and not o.hide_render]; self.flying = [o for o in S.objects if "fly" in o]; self.cloth = [o for o in S.objects if "cloth" in o]; self.at, self.air, self.flew = None, [], {}; self.shoots = set(); self.near = []
         for i in bpy.context.evaluated_depsgraph_get().object_instances:      # what the plants are made of
             if i.is_instance and i.parent and "rig" in i.parent.original: self.shoots.add(i.object.original.name)
-        for o in self.plants:
+        sun = next((np.array(o.matrix_world.to_3x3() @ Vector((0, 0, -1))) for o in S.objects if o.type == "LIGHT" and o.data.type == "SUN" and not o.hide_render), np.array([0, 0, -1.0])); self.moving = []
+
+        def seen(P, far):
+            """Any of the points in the picture (a margin of a tenth round it) and nearer than far, at any time of the shot?"""
+            for c in C:
+                q = (P - np.asarray(c["pos"])) @ np.asarray(c["R"]); d = -q[:, 2]; k = 18 / c["lens"] * 1.1
+                if ((d > 0) & (d < far) & (np.abs(q[:, 0]) < k * d + .3) & (np.abs(q[:, 1]) < k * F["height"] / F["width"] * d + .3)).any(): return True
+            return False
+        for o in self.plants:                                    # what moves: plants in the picture as far as a leaf's way shows, and those whose shadow falls into it
             v = np.empty(3 * len(o.data.vertices), np.float32); o.data.vertices.foreach_get("co", v); M = np.array(o.matrix_world); v = v.reshape(-1, 3)[::7] @ M[:3, :3].T + M[:3, 3]
-            if len(v) and min(np.linalg.norm(np.maximum(np.maximum(v.min(0) - e, e - v.max(0)), 0)) for e in eye) < self.NEAR and min(np.linalg.norm(v - e, axis=1).min() for e in eye) < self.NEAR: self.near.append(o)
+            if not len(v): continue
+            if "R" not in C[0] or seen(v, self.FAR) or seen(v + sun * (np.maximum(v[:, 2:] - min(e[2] for e in eye) + .5, 0) / max(-sun[2], .05)), 25.0): self.moving.append(o)
+            if o in self.moving and min(np.linalg.norm(v - e, axis=1).min() for e in eye) < self.NEAR: self.near.append(o)
         self.still = []; copies = {}                             # far plants: the state of the frame's middle. Their trees must not hang on the scene's time, or all are built again for every moment of the exposure
         for o in self.plants:
             for m in o.modifiers if o not in self.near else ():
                 if m.type != "NODES" or not m.node_group: continue
-                g = m.node_group
+                g = m.node_group, o in self.moving
                 if g not in copies:
-                    c = copies[g] = g.copy()
+                    c = copies[g] = g[0].copy()
                     for x in [x for x in c.nodes if x.bl_idname == "GeometryNodeInputSceneTime"]:
-                        v = c.nodes.new("ShaderNodeValue"); self.still.append(v.outputs[0]); [c.links.new(v.outputs[0], l.to_socket) for l in list(x.outputs["Frame"].links)]; c.nodes.remove(x)
+                        v = c.nodes.new("ShaderNodeValue"); v.outputs[0].default_value = 0; g[1] and self.still.append(v.outputs[0]); [c.links.new(v.outputs[0], l.to_socket) for l in list(x.outputs["Frame"].links)]; c.nodes.remove(x)
                 m.node_group = copies[g]
-        self.blur(blur); print(f"wind: {len(self.plants)} plants of {len(self.shoots)} kinds of shoots, {len(self.near)} near enough for motion blur, {len(self.flying)} loose leaves; film time from {self.t0:.2f} s ({time.time() - t:.0f} s)", flush=True)
+        self.blur(blur); print(f"wind: {len(self.plants)} plants of {len(self.shoots)} kinds of shoots, {len(self.moving)} move, {len(self.near)} of them with motion blur, {len(self.flying)} loose leaves; film time from {self.t0:.2f} s ({time.time() - t:.0f} s)", flush=True)
 
     def blur(self, on):
         for o in self.plants: o.cycles.use_motion_blur = on and o in self.near; o.cycles.use_deform_motion = False
@@ -472,8 +482,38 @@ class Breeze:
         for o in self.flying: o.cycles.use_motion_blur = True; o.cycles.use_deform_motion = False
 
     def __call__(self, k):
+        """wind.pose for what this shot shows. Everything else is posed once and then left alone: a plant that is touched is sent to the card again."""
+        if k == self.at: return self.air
+        w, t = self.w, self.t0 + k / self.fps; out = w.left_out(self.flying[0]["key"]) if self.flying else (); self.air = []
         for v in self.still: v.default_value = k
-        return self.w.pose(self.S, self.t0 + k / self.fps)
+        if self.at is None:                                      # what rests in this shot rests as at its start, whichever frame a slice begins with
+            for o in self.plants: o in self.moving or w.pose_tree(o, self.t0, w.KP, w.KA, 0)
+        for o in self.moving: w.pose_tree(o, t, w.KP, w.KA, k)
+        for o in self.cloth: w.pose_cloth(o, t)
+        for o in self.flying:
+            o.hide_render = o.name in out
+            if o.hide_render: continue
+            now = w._track(o, t)[2]
+            if now or self.flew.get(o.name, True): w.pose_fly(o, t, k)
+            self.flew[o.name] = now; now and self.air.append(o)
+        self.at = k; return self.air
+
+
+def out_of_sight(F, s, S, act, near=6.0):
+    """Hide what the picture cannot show: outside it at every time of the shot, its shadow falls outside too, not within `near` metres of the camera or
+    the robot (reflections, light thrown back) and smaller than a house. Returns what was hidden."""
+    dyn = set(act.dynamic) | (set(act.breeze.flying) if act.breeze else set()); C = [FS.camera(F, s, k) for k in {*range(0, s["n"], 6), s["n"] - 1}]; r = FS.rec(s["rec"]); B = [FS.pose(r["B"]["base"], r["hz"], FS.rec_time(F, s, k))[0] for k in range(0, s["n"], 12)]; gone = []
+    sun = next((np.array(o.matrix_world.to_3x3() @ Vector((0, 0, -1))) for o in S.objects if o.type == "LIGHT" and o.data.type == "SUN" and not o.hide_render), None)
+    for o in S.objects:
+        if o.type not in ("MESH", "CURVE", "CURVES", "FONT", "SURFACE") or o.hide_render or o in dyn or sun is None: continue
+        P = np.array([o.matrix_world @ Vector(c) for c in o.bound_box]); lo, hi = P.min(0), P.max(0)
+        if np.linalg.norm(hi - lo) > 25 or min(np.linalg.norm(np.maximum(np.maximum(lo - p, p - hi), 0)) for p in [c["pos"] for c in C] + B) < near: continue
+        drop = min(c["pos"][2] for c in C) - 2.0; Q = np.vstack([P, P + sun * (np.maximum(P[:, 2:] - drop, 0) / max(-sun[2], .05))]); show = False      # the body and its shadow down to 2 m below the lens
+        for c in C:
+            q = (Q - c["pos"]) @ c["R"]; d = -q[:, 2]; k = 18 / c["lens"] * 1.15; h = k * F["height"] / F["width"]
+            if not ((d < 0).all() or (q[:, 0] > k * d + .3).all() or (q[:, 0] < -k * d - .3).all() or (q[:, 1] > h * d + .3).all() or (q[:, 1] < -h * d - .3).all()): show = True; break
+        if not show: o.hide_render = True; gone.append(o)
+    return gone
 
 
 def load_shot(F, s, q, threads):

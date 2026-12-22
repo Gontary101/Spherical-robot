@@ -374,7 +374,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
     class Waking(model.Tread):
         """What is touched wakes up: MuJoCo does that inside mj_fwdPosition, and model.Tread makes its steps out of smaller pieces that leave it out.
         The law of the tread is one for ground that does not give way: against a thing of 1 to 7 kg it would let the wheel in by a centimetre.
-        Contacts of a wheel with a loose thing keep the hard contact that the thing brings along."""
+        Contacts of a wheel with a loose thing keep the hard contact that the thing brings along: the motion is right (nothing sinks
+        in), the forces of such a contact are those of a hard wheel and too high; they are not loads to calculate parts with."""
         watch, first = True, 1 << 30
 
         def law(self):

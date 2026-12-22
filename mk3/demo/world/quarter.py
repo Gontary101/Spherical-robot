@@ -123,11 +123,13 @@ def solids():
         B.append(box(f"site_foot{i}", x - FOOT["half"], x + FOOT["half"], FOOT["y0"], FOOT["y1"], zf, zf + FOOT["h"] + 0.004, mat="rubber"))
     B += [box("site_heap_setts", 18.08, 19.37, -27.14, -26.03, 0.05, 0.34, mat="stone")]
     B += [dict(name=f"site_heap_sand{i}", type="cylinder", kind="solid", mat="earth", size=[r, (z - 0.05) / 2], pos=[20.62, -26.55, (z + 0.05) / 2]) for i, (r, z) in enumerate(((0.69, 0.20), (0.40, 0.37)))]
-    # lane: plinths and frames stand out of the wall planes by up to 14 mm below 1.35 m
-    B += [box("lane_foot_s", 8.6, 30.0, LANE["y0"] - 0.05, LANE["y0"] + 0.014, 0.05, 1.45), box("lane_foot_n", 8.6, 30.0, LANE["y1"] - 0.014, LANE["y1"] + 0.05, 0.05, 1.45)]
-    # lane: market stalls
+    # lane: plinths and frames stand out of the wall planes by up to 14 mm below 1.2 m over the ground
+    B += [box("lane_foot_s", 8.6, 30.0, LANE["y0"] - 0.05, LANE["y0"] + 0.014, 0.05, 1.8), box("lane_foot_n", 8.6, 30.0, LANE["y1"] - 0.014, LANE["y1"] + 0.05, 0.05, 1.8)]
+    # lane: market stalls (the tables; their places are read by stalls.py) and the goods on them
     B += [box("stall1", 12.0, 14.2, 26.0, 27.15, 0.1, 0.95, mat="wood"), box("stall2", 17.0, 19.2, 24.05, 25.1, 0.2, 1.05, mat="wood"),
           box("stall3", 23.0, 25.2, 26.1, 27.15, 0.3, 1.15, mat="wood")]
+    B += [box("stall1_goods", 12.0, 14.2, 26.0, 27.15, 0.95, 1.35, mat="wood"), box("stall2_goods", 17.0, 19.2, 24.05, 25.1, 1.05, 1.45, mat="wood"),
+          box("stall3_goods", 23.0, 25.2, 26.1, 27.15, 1.15, 1.75, mat="wood")]
     # park: bridge, culvert, benches, trees, pavilion, outer fence
     zb = float(park_z(brook_x(BRIDGE["y"]) + 2.2, BRIDGE["y"], False)) + 0.03
     for n, q, m in (("bridge", BRIDGE, "wood"), ("culvert", CULVERT, "concrete")):
