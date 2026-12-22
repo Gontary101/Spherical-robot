@@ -41,6 +41,7 @@ PRINT = re.compile(r"MJF|SLS|FDM|^print\b")
 CUT = re.compile(r"^(routed|hot-wire|dry 3 h|own board|cut 88)|copper|FR4|S235")     # flat or simple: the DXF or one line in the list says it all
 SCALES = (5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10)
 A3 = (420.0, 297.0)
+PEM = {3: 4.22, 4: 5.41, 5: 6.35}                                                  # hole for the press nut CLS, +0.08 / 0 (PEM bulletin CL); the CAD draws d + 1.5
 LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ"
 arr = lambda v: np.array(v.toTuple() if hasattr(v, "toTuple") else (v.X(), v.Y(), v.Z()), float)
 num = lambda x: f"{x:.2f}".rstrip("0").rstrip(".")
@@ -169,33 +170,40 @@ def threads(joints):
         for k, m in enumerate(i["members"]):
             e = i["end"] if k == len(i["members"]) - 1 else None
             t = {"tap": f"M{d:g}, thread {i.get('tapped_depth', i.get('engagement', 0)):.0f} deep", "insert": f"for heat-set insert M{d:g}, {kernel.INSERT.get(d, (0, 0))[1]} long",
-                 "pem": f"for press nut PEM CLS-M{d:g}"}.get(e, "")
-            T.setdefault(m, []).append((np.array(i["seat"], float), np.array(i["n"], float), t, e == "pem"))
+                 "pem": f"for press nut PEM CLS-M{d:g}: make the hole {PEM.get(d, 0)} +0.08 / 0, not as wide as in the STEP file"}.get(e, "")
+            n = np.array(i["n"], float)
+            T.setdefault(m, []).append((np.array(i["seat"], float) + n * i.get("grip", 0), n, t, e == "pem"))
     return T
 
 
 def holes(p, T, full, cones):
-    """[(text, point, axis, what is on one side only, direction to that side)] of one part; steps on one axis are one hole"""
+    """[(text, point, axis, what is on one side only, direction to that side, is there another one behind it?)] of one part; steps on one axis are one hole"""
     tol, G, out = tolerances(p.spec), {}, []
     for o, d, r, lo, hi, inside, _ in full:
         if inside:
             G.setdefault((key(d), tuple(o.round(1) + 0.0)), []).append((o, d, r, lo, hi))
+    walls = []                                                      # holes on one axis in two walls are two holes
     for g in G.values():
-        g.sort(key=lambda x: x[2])
+        g.sort(key=lambda x: x[3])
+        run = [[g[0]]]
+        for x in g[1:]:
+            run[-1].append(x) if x[3] < max(y[4] for y in run[-1]) + .6 else run.append([x])
+        walls += [(sorted(q, key=lambda x: x[2]), len(run) > 1) for q in run]
+    for g, more in walls:
         o, d, r, lo, hi = g[0]
         a, b = min(x[3] for x in g), max(x[4] for x in g)
         end = [p.shape.isInside(cq.Vector(*(o + d * t)), 1e-4) for t in (a - .3, b + .3)]
         blind = any(end)
         on = lambda q, e, tol_: abs(abs(e @ d) - 1) < 1e-3 and off_axis(q, o, d) < tol_
-        _, n, th, nut = next((q for q in T.get(p.name, ()) if q[2] and on(q[0], q[1], .15)), (0, d, "", False))
+        _, n, th, nut = min((q for q in T.get(p.name, ()) if q[2] and on(q[0], q[1], .15) and a - 3 < q[0] @ d < b + 3), key=lambda q: abs(q[0] @ d - (a + b) / 2), default=(0, d, "", False))
         step = [x for x in g[1:] if x[2] > r + .02]
-        tx = f"{'drill ' if th.startswith('M') else ''}dia {dia(2 * r, True, tol)}" + (f", {hi - lo:.1f} deep" if blind else " through" + (" both walls" if len(g) > 1 + len(step) else ""))
+        tx = f"{'drill ' if th.startswith('M') else ''}dia {num(2 * r) if nut else dia(2 * r, True, tol)}" + (f", {hi - lo:.1f} deep" if blind else " through")
         tx += "".join(f"; dia {dia(2 * r2, True, tol)} x {h2 - l2:.1f}" for _, _, r2, l2, h2 in step)
         c = max((q for q in cones if on(q[0], q[1], .05) and r + .3 < q[2] < 3 * r and r < 6 and a - 3 < q[3] < b + 3), key=lambda q: q[2], default=None)
         tx += f"; countersink dia {2 * c[2]:.1f} x 90 deg" if c else ""
         side = ("nut pressed in", n) if nut else ("countersink", d * np.sign(c[3] - (a + b) / 2)) if c else ("open", d * (end[0] - end[1])) if end[0] != end[1] else \
             ("wide", d * np.sign(sum(x[3] + x[4] for x in step) / len(step) - a - b)) if step else ("", 0 * d)
-        out.append((tx + (f"; {th}" if th else ""), o + d * (a + b) / 2, d, *side))
+        out.append((tx + (f"; {th}" if th else ""), o + d * (a + b) / 2, d, *side, more))
     return out
 
 
@@ -277,9 +285,9 @@ def hole_rows(H, zero):
     """Texts of the hole table and {view: [(label, point)]}"""
     G, rows, tag = {}, [], {}
     IJ = ((0, 1), (2, 1), (0, 2), None)
-    for tx, q, a, what, to in H:
+    for tx, q, a, what, to, more in H:
         s = next((w for w, e in (("front", (0, 0, 1)), ("back", (0, 0, -1)), ("left", (-1, 0, 0)), ("right", (1, 0, 0)), ("top", (0, 1, 0)), ("bottom", (0, -1, 0))) if to @ e > .999), None)
-        tx += f"; {what} on the {s}" if s else ""
+        tx += (f"; {what} on the {s}" if s else "") + (f"; in the wall at {num(abs(a @ (q - zero)))} from the zero point" if more else "")
         v = 0 if abs(a[2]) > .999 else 1 if abs(a[0]) > .999 else 2 if abs(a[1]) > .999 else 3
         G.setdefault((v, tx), []).append(q)
     for i, ((v, tx), q) in enumerate(sorted(G.items(), key=lambda x: x[0])):
@@ -319,7 +327,7 @@ def sheet(pdf, name, p, n, m, T):
         zero, where = np.array([c[0], c[1], lo[2]]), f"middle of the bore of {2 * big[2]:g}, back"
     else:
         zero, where = lo.copy(), "lower left corner, back"
-    rows, tag = hole_rows([(t, R @ q, R @ e, w_, R @ e2) for t, q, e, w_, e2 in holes(p, T, full, cones)], zero)
+    rows, tag = hole_rows([(t, R @ q, R @ e, w_, R @ e2, more) for t, q, e, w_, e2, more in holes(p, T, full, cones)], zero)
 
     if turned:
         tol, st = tolerances(p.spec), []
@@ -378,6 +386,7 @@ def sheet(pdf, name, p, n, m, T):
     sp = p.spec
     rows = [("b", "Material, process, finish")] + [("", t) for t in (sp.get("material", ""), sp.get("process", ""), "finish: " + sp.get("finish", "none"))] + \
            [("", f"{t}: {sp[q]}") for q, t in (("fit", "fits"), ("note", "note"), ("qty_note", "note")) if sp.get(q)] + \
+           ([("", "Cut fitted and threaded holes smaller, then ream or drill.")] if re.search("waterjet|laser", sp.get("process", "")) else []) + \
            [("b", f"Zero point: {where}. Holes: right, up; from the left: to the front, up; from above: right, to the front")] + rows
     y = 283.0
     for bold, t in rows:
@@ -432,15 +441,26 @@ def flat(p, R):
     return f if abs(sum(q.Area() for q in f) * b.zlen - p.shape.Volume()) < .06 * p.shape.Volume() else None
 
 
-def dxf(path, faces):
+def dxf(path, faces, nuts):
+    """nuts: [(middle, thread)] of the holes for press nuts"""
     import ezdxf
     d = ezdxf.new("R2010")
     d.header["$INSUNITS"] = 4
-    for e in (e for f in faces for e in f.Edges()):
-        if e.geomType() == "CIRCLE" and e.IsClosed():
-            d.modelspace().add_circle(e.arcCenter().toTuple()[:2], e.radius())
-        else:
-            d.modelspace().add_lwpolyline([v.toTuple()[:2] for v in e.positions([0, 1] if e.geomType() == "LINE" else [i / 24 for i in range(25)])])
+    for w in (w for f in faces for w in (f.outerWire(), *f.innerWires())):
+        E = w.Edges()
+        if len(E) == 1 and E[0].geomType() == "CIRCLE":
+            c = np.array(E[0].arcCenter().toTuple()[:2])
+            m = next((m for q, m in nuts if np.linalg.norm(q[:2] - c) < .2), None)
+            d.modelspace().add_circle(tuple(c), PEM[m] / 2 if m else E[0].radius())
+            continue
+        Q = [np.array([v.toTuple()[:2] for v in e.positions([0, 1] if e.geomType() == "LINE" else [i / 24 for i in range(25)])]) for e in E]
+        P = list(Q.pop(0))
+        while Q:                                                    # one closed line per contour
+            i, q = min(((i, q) for i, a in enumerate(Q) for q in (a, a[::-1])), key=lambda x: np.linalg.norm(x[1][0] - P[-1]))
+            assert np.linalg.norm(q[0] - P[-1]) < 1e-3, "contour is not closed"
+            P += list(q[1:])
+            Q.pop(i)
+        d.modelspace().add_lwpolyline(P[:-1], close=True)
     d.saveas(path)
 
 
@@ -479,7 +499,7 @@ def main():
                 continue
             f = flat(p, R) if re.search(r"laser|waterjet|routed", pr) and "bend" not in pr and len(F) < 400 else None
             if f:
-                dxf(os.path.join(REL, "dxf", name + ".dxf"), f)
+                dxf(os.path.join(REL, "dxf", name + ".dxf"), f, [(R @ np.array(j.info["seat"]), j.info["d"]) for j in joints if j.info["end"] == "pem" and j.info["members"][-1] == p.name])
                 n["DXF"] += 1
             if CUT.search(pr + " " + p.spec.get("material", "")):
                 cut.append(row + [("DXF. " if f else "") + note])

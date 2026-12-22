@@ -37,11 +37,16 @@ def words(n):
     return n.replace("_", " ")
 
 
+def plain(n):
+    """Name without side and number"""
+    return re.sub(r"(?<=_)[LRF]+\d*(?=_|$)|\d+(?=_|$)|(?<= )[LRF]$", "", n)
+
+
 def names(ns):
     """bolt_L0, bolt_L1 ... -> bolt L (2)"""
     c = {}
     for n in ns:
-        k = re.sub(r"(?<=[A-Za-z_])\d+$", "", n)
+        k = re.sub(r"(?<=[A-Za-z_])\d+(?=(_[LRF])?$)", "", n)
         c.setdefault(k, []).append(n)
     return ", ".join(words(k.rstrip("_")) + f" ({len(v)})" if len(v) > 1 else words(v[0]) for k, v in c.items())
 
@@ -55,10 +60,10 @@ def screw_text(W, j):
 
 
 class Unit:
-    """One page: rows = [dict(names, parts, dir, screws, links)], in the order of assembly."""
+    """Pages of one unit: rows = [dict(names, parts, dirs, screws, links, then)], in the order of assembly."""
 
     def __init__(self, W, title, moves, before=(), sub=""):
-        self.W, self.title, self.sub, self.rows, self.before = W, title, sub, [], set(before)
+        self.W, self.title, self.sub, self.rows, self.before, self.first = W, title, sub, [], set(before), 1
         there = set(before)
         for e in moves:                                           # in the order of assembly
             if e["how"] == "slide":
@@ -67,11 +72,15 @@ class Unit:
                     if len(pair & S_) == 1 and pair & there and GLUE.search(text):
                         links.setdefault(text, set()).add(next(iter(pair & there)))
                 d = -np.array(e["dir"])
-                r = dict(names=[e["what"]], parts=[S_], dir=d, screws={}, links=links)
+                r = dict(names=[e["what"]], parts=[S_], dirs=[d], screws={}, links=links, then=e.get("first"))
                 p = self.rows[-1] if self.rows else None
-                if p and not p["screws"] and not p["links"] and not links and np.allclose(p["dir"], d) and len(p["names"]) < 8 and len(S_) < 12 and len(p["parts"][-1]) < 12:
+                kind = bool(p) and set(map(plain, p["names"])) == {plain(e["what"])} and set(p["links"]) == set(links) and p["then"] == r["then"]      # ten equal webs: one step
+                if p and (kind or not (p["screws"] or p["links"] or links or p["then"] or r["then"]) and np.allclose(p["dirs"][-1], d) and len(p["names"]) < 8 and len(S_) < 12 and len(p["parts"][-1]) < 12):
                     p["names"].append(e["what"])
                     p["parts"].append(S_)
+                    p["dirs"].append(d)
+                    for t, y in links.items():
+                        p["links"][t] |= y
                 else:
                     self.rows.append(r)
                 there |= S_
@@ -83,19 +92,32 @@ class Unit:
 
     def same_as(self, o):
         """The mirrored or repeated unit needs no page of its own."""
-        plain = lambda n: re.sub(r"(?<=_)[LRF]+\d*(?=_|$)|\d+$", "", n)
-        k = lambda u: [(sorted(map(plain, r["names"])), len(r["screws"])) for r in u.rows]
-        return sorted(map(str, k(self))) == sorted(map(str, k(o)))
+        k = lambda u: (sorted(plain(n) for r in u.rows for n in r["names"]), sorted(plain(n) for r in u.rows for n in r["screws"]))
+        return k(self) == k(o)
+
+    def split(self, n):
+        """Pages of at most n steps"""
+        if len(self.rows) <= n:
+            return [self]
+        k = -(-len(self.rows) // n)
+        cut, out, there = np.linspace(0, len(self.rows), k + 1).round().astype(int), [], set(self.before)
+        for i in range(k):
+            u = Unit(self.W, f"{self.title} ({i + 1} of {k})", [], there, self.sub if i == 0 else "Grey: already there.")
+            u.rows, u.first = self.rows[cut[i]:cut[i + 1]], int(cut[i]) + 1
+            there |= {n for r in u.rows for S_ in r["parts"] for n in S_} | {n for r in u.rows for own, _ in r["screws"].values() for n in own}
+            u.after = set(there)
+            out.append(u)
+        return out
 
     def picture(self, eye):
         W, place, items, marks = self.W, {}, [], []
         boxes = [W.bb[n] for n in self.before]
-        for k, r in enumerate(self.rows, 1):
-            for S_ in r["parts"]:
-                t = self._clear(S_, -r["dir"], boxes)
-                self._put(S_, -r["dir"] * t, place, boxes)
+        for k, r in enumerate(self.rows, self.first):
+            for S_, d in zip(r["parts"], r["dirs"]):
+                t = self._clear(S_, -d, boxes)
+                self._put(S_, -d * t, place, boxes)
                 c = np.mean([(W.bb[n][0] + W.bb[n][1]) / 2 for n in S_], 0) if len(S_) > 1 else W.M[next(iter(S_))][0].mean(0)
-                marks.append((k, c - r["dir"] * t, c))
+                marks.append((k, c - d * t, c))
             for own, d in r["screws"].values():
                 self._put(own, d * self._clear(own, d, boxes, 6.0), place, boxes)
         for n in self.before:
@@ -157,7 +179,7 @@ def page(c, u, no, note=""):
     c.drawString(28, H_ - 47, u.sub)
     c.setStrokeColor(LINE)
     c.line(28, H_ - 54, W_ - 28, H_ - 54)
-    d = np.sum([r["dir"] * len(r["names"]) for r in u.rows], 0)
+    d = np.sum([d for r in u.rows for d in r["dirs"]], 0)
     side = -1 if d[1] > .1 else 1                                 # look at the side from which the pieces come
     im, marks = u.picture((.75, side * 1.0, .62))
     pw, ph = 500.0, 360.0
@@ -181,10 +203,12 @@ def page(c, u, no, note=""):
         c.setFont("Helvetica-Bold", 7.6)
         c.drawCentredString(X(p)[0], X(p)[1] - 2.7, str(n))
     rows, keys = [], {}
-    for n, r in enumerate(u.rows, 1):
+    for n, r in enumerate(u.rows, u.first):
         t = f"<b>{names(r['names'])}</b>"
         if r["links"]:
             t += "<br/><font color='#6a727c'>" + "; ".join(f"{x} ({names(sorted(y)[:3])})" for x, y in list(r["links"].items())[:3]) + "</font>"
+        if r["then"]:
+            t += f"<br/>In two moves: in beside its place, then the last {r['then'][1]:.0f} mm " + ("along the axle" if abs(r["then"][0][1]) > .9 else "towards its seat")
         g = {}
         for j in r["screws"]:
             s, key = screw_text(u.W, j)
@@ -234,52 +258,38 @@ def text_page(c, title, paras, no):
 
 
 def units_of(W, U):
-    pages = []
-    small = {u for u, _ in Q.bought_together(W)}
+    pages, small = [], {u for u, _ in Q.bought_together(W)}
     for u, (S_, inner, moves, _) in U.items():
         if u == "robot" or u in small:
             continue
         x = Unit(W, u[0].upper() + u[1:], moves[::-1])
         y = next((p for p in pages if p.same_as(x)), None)
         if y:
-            y.sub = y.sub.replace("On the bench.", "On the bench.") + f" The same again for the {u}."
+            y.sub += f" The same again for the {u}."
         else:
-            fast = len([n for n in S_ if n in W.own])
-            x.sub = f"On the bench. {len(S_) - fast} parts and {fast} fasteners." + (f" Made before: {names(q for q, _ in inner if q not in small)}." if any(q not in small for q, _ in inner) else "")
+            fast, made = len([n for n in S_ if n in W.own]), [q for q, _ in inner if q not in small]
+            x.sub = f"On the bench. {len(S_) - fast} parts and {fast} fasteners." + (f" Made before: {names(made)}." if made else "")
             pages.append(x)
-    moves, there, k = U["robot"][2][::-1], set(), 0
-    groups = []
-    for e in moves:                                               # a stage runs until a piece of another stage comes
-        s = Q.stage(e["what"]) if e["how"] == "slide" else groups[-1][0]
-        y = -np.sign(round(e["dir"][1], 2)) if s in (4, 5, 6, 7, 8, 9, 11, 12) and e["how"] == "slide" else groups[-1][1] if groups and e["how"] == "screw" else 0
+    groups, there, out = [], set(), []
+    for e in U["robot"][2][::-1]:                                 # a stage runs until a piece of another stage comes
+        s, y = groups[-1][:2] if groups else (0, 0)
+        if e["how"] == "slide":
+            s = Q.stage(e["what"])
+            y = int(-np.sign(round(e["dir"][1], 2))) if s in (4, 5, 6, 7, 8, 9, 11, 12) else 0
         if not groups or (s, y) != groups[-1][:2]:
             groups.append((s, y, []))
         groups[-1][2].append(e)
     for s, y, g in groups:
-        side = {1: ", right side", -1: ", left side"}.get(int(y), "")
-        x = Unit(W, f"Robot, stage {s + 1}: {STAGE[s]}{side}", g, there)
-        there = x.after
-        if len(x.rows) > 24:                                      # too many for one page
-            cut_, b = len(g), x
-            n = -(-len(x.rows) // 20)
-            seen, parts_, cur, lim = 0, [], [], -(-len(x.rows) // n)
-            for e in g:
-                if e["how"] == "slide":
-                    seen += 1
-                    if seen > lim * 1.6 and cur:
-                        parts_.append(cur)
-                        cur, seen = [], 1
-                cur.append(e)
-            parts_.append(cur)
-            b4 = set(x.before)
-            for i, q in enumerate(parts_, 1):
-                z = Unit(W, f"{x.title} ({i} of {len(parts_)})", q, b4)
-                z.sub, b4 = "Grey: already there.", z.after
-                pages.append(z)
+        x = Unit(W, STAGE[s], g, there, "Grey: already there." if there else "Start with this unit; the frame is built on it.")
+        there, side = x.after, {1: "right", -1: "left"}.get(y, "")
+        if out and side and out[-1][1] == s and out[-1][0].same_as(x):
+            out[-1][0].sub += f" Then the same on the {side} side."
         else:
-            x.sub = "Grey: already there." if x.before else "Start with this unit; the frame is built on it."
-            pages.append(x)
-    return pages
+            x.title += f", {side} side" if side else ""
+            out.append((x, s))
+    for k, (x, _) in enumerate(out, 1):
+        x.title = f"Robot, step {k} of {len(out)}: {x.title}"
+    return [q for x in [*pages, *(x for x, _ in out)] for q in x.split(20)]
 
 
 def main(mods):
@@ -298,13 +308,14 @@ def main(mods):
         keys[k] = max(keys.get(k, 0), j.tool_len)
     loose = sorted(p.name for p in W.loose)
     text_page(c, "GYRA Mk3: build guide", [
-        f"{len(P) - len(fast)} parts and {len(fast)} fasteners, {robot['mass']:.1f} kg. {len(pages)} pages of drawings: first the units that one person builds on the bench, then the robot in {len(STAGE)} stages.",
+        f"{len(P) - len(fast)} parts and {len(fast)} fasteners, {robot['mass']:.1f} kg. {len(pages)} pages of drawings: first the units that one person builds on the bench, then the robot itself.",
         "<b>How the order was found.</b> A program took the finished CAD apart piece by piece: a piece may leave only along a straight line, without touching anything that is still there, "
         "and a screw only if a straight key reaches it. This guide is that list read backwards, so every step is known to be possible. " + ("Everything came apart." if not bad else f"<b>{bad} pieces did not come apart yet: the guide is incomplete.</b>"),
         "<b>Reading a page.</b> The numbers are the order of assembly. Each piece is drawn pulled out along the way it goes in; grey parts are already in place. Under a piece: how it is held (glue, fit), then its screws with key and torque.",
         f"<b>Arms at {Q.ARMS[0]:.1f} deg.</b> Put the arms together with the plates at {Q.ARMS[0]:.1f} deg above the horizontal and leave them there until the last stage. Stowed ({S.STOW_DEG:.1f} deg), their tips lie over the mast and the "
         "console and cover the screws. The angle is exactly 120 deg from stowed because the three dowels and nine screws of the actuator repeat every 120 deg; so the same holes line up again.",
-        f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque wrench 1 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings.",
+        f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque wrench 1 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings"
+        + "".join(f"; {t}" for t in sorted({str(p.spec["tool"]) for p in P if p.spec.get("tool")})) + ".",
         "<b>Torques</b> are those of the screw's grade (nut factor 0.2) in metal. Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. They follow the wiring table (wiring.py)." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)

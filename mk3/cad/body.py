@@ -31,7 +31,7 @@ Y_BOX = 33.0                           # centre box between the arms, outside of
 SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM nuts", finish="black anodise")
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
-    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=72.0, qty_note="one part, two pieces"),
+    "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=72.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=24.0),
     "bulkhead": dict(SHEET, price=18.0, qty_note="front and rear equal"),
 }
@@ -150,7 +150,7 @@ def side_plate():
 
 PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -70.0, 0.0, 70.0, 126.0)
-BH_Z = {1: (-62.0, -33.0, -8.0), -1: (-62.0, -33.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y
+BH_Z = {1: (-62.0, -40.0, -8.0), -1: (-62.0, -40.0, -8.0, 18.0, 42.0)}      # front bulkhead, by side of y; press nut M4: 6.9 to every edge, also to the notch for the resistor's screw
 
 
 def belly_pan():
@@ -168,10 +168,12 @@ def bulkhead():
     x0, x1 = XB
     s = box(x0, x1, -YP + T + .3, YP - T - .3, ZD[1], -71).fuse(box(x0, x1, -YP, YP, -71.9, -1), box(x0, x1, -YP, 31, -5, 52), box(x0, x1, -31, 31, 50, 97), box(x0, x1 + 15, YP - T, YP, -72, -1), box(x0, x1 + 15, -YP, -YP + T, -72, 52))
     s = s.cut(box(x0 - 1, x1 + 1, -40, 40, -72, -52), box(x0 - 1, x1 + 1, -17, 17, 62, 84), box(x0 - 1, x1 + 1, -45, 20, -28, -4))
+    s = s.cut(*[box(x0 - 1, x1 + 1, *sorted((m * 56.3, m * 59)), ZD[1] - 1, ZD[1] + 1.6) for m in (1, -1)])            # inside radius of the deck's bend
     x, z = rt(A_RES, R_RES + 24.55 - 19.85, -10.7)                   # tip of a screw of the resistor in the bowl
     return solid(s.cut(cyl(2.4, (x, YP - T - 1, z), (x, YP + 1, z))).clean())
 
 
+# A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
 def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
@@ -184,7 +186,7 @@ def frame(k):
         f(f"deck_screw_{{s}}{i}", DECK_X[i], -79.0, "deck")
     for y in (1, -1):
         for i, z in enumerate(BH_Z[y]):
-            k.screw2(f"bulkhead_screw_{{s}}{'ab'[y < 0]}{i}", 4, (74.0, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", "bulkhead_{s}"], **kw)
+            k.screw2(f"bulkhead_screw_{{s}}{'ab'[y < 0]}{i}", 4, (74.0, y * YO, z), (0, -y, 0), ["plate_{L}" if y > 0 else "plate_{R}", "bulkhead_{s}"], L=10, **kw)
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)
@@ -307,7 +309,7 @@ def packs(k):
         if j == 1:
             k.screw2(f"pack_m3_{{s}}{i}", 3, (x, y0, z), (0, 1, 0), ["pack_floor_{s}", "pack_frame_{s}"], tags="LR", end="insert", head="FHCS", step="P pack on the bench")
         else:
-            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", tool_len=130, step="B6 packs")
+            k.screw2(f"pack_m5_{{s}}{i}", 5, (x, y0 + 10, z), (0, -1, 0), ["pack_frame_{s}", "pack_floor_{s}", "plate_{s}"], tags="LR", end="pem", grade="8.8", L=18, tool_len=130, step="B6 packs")
 
 
 # ------------------------------------------------------------------------------------------------ ring around the hub: power electronics and computer
@@ -999,6 +1001,8 @@ def drawer_face():
     s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
     s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
     s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 24, Z_KNOB + 8))
+    xn, zn = lug(1, *LUG[2][:2])                                    # press nut of the pack in the plate beside it: groove in which it passes, ribbed inside
+    s = s.fuse(box(DX[1] + 1, xn + 7.5, y0 + 1.5, y0 + 4.7, zn - 7.5, zn + 7.5)).cut(box(DX[1] - 1, xn + 5.5, y0 - 1, y0 + 3.1, zn - 5.5, zn + 5.5))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
@@ -1051,10 +1055,10 @@ X_ROD, Y_ROD, Z_ROD = -44.5, 20.0, (59.0, 256.0)
 Z_LID = 260.0                          # base plane of the LiDAR, which hangs upside down
 GUIDE = (180.5, 215.0)
 PIN = (-13.1, 181.5)                   # axis of the pinion, x z
-FLANGE = ((26.0, 72.0), (-26.0, 72.0), (26.0, 90.0), (-26.0, 90.0))         # y, z of the screws of the mast box and the bays
+FLANGE = ((24.0, 72.0), (-24.0, 72.0), (24.0, 90.0), (-24.0, 90.0))         # y, z of the screws of the mast box and the bays: press nuts beside a bend
 SPEC.update({
     "mast_box": dict(SHEET, material="5052-H32 sheet 2 mm", price=27.0),
-    "guide_block": dict(PRINT, price=26.0), "servo_clip": dict(PRINT, price=3.0),
+    "guide_block": dict(PRINT, price=26.0, fit="4 x 12 H7 for the bushings, reamed"), "servo_clip": dict(PRINT, price=3.0),
     "bushing": dict(pn="igus iglidur G GSM-1012-10", supplier="igus", price=1.4, verified=True, source="igus catalogue: 10 x 12 x 10, press fit H7, dry running"),
     "rod": dict(material="6061-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=9.0),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
@@ -1069,7 +1073,7 @@ SPEC.update({
 
 def mast_box():
     s = fuse(box(-64, -62, -YW, YW, 62, 214), *[box(-64, 38, *sorted((m * (YW - 2), m * YW)), 66, 214) for m in (1, -1)], *[box(37, 64, *sorted((m * (YW - 2), m * YW)), 66, 97) for m in (1, -1)],
-             *[box(62, 64, *sorted((m * 19.5, m * YW)), 66, 97) for m in (1, -1)])
+             *[box(62, 64, *sorted((m * 17.0, m * YW)), 65, 97) for m in (1, -1)])
     s = s.cut(box(-35.5, 30, 25, 40, 156, 206), box(-65, -61, -18, 18, 104, 176), box(-35.5, 30, -40, -25, 156, 206), *[box(-52, 28, *q, 82, 144) for q in ((-40, -25), (25, 40))])
     return solid(s.clean())
 
@@ -1141,7 +1145,7 @@ def mast(k):
         k.add(f"rod_{s}", r, key="rod", body="mast", render="alu", rho="al")
         k.link(f"rod_{s}", "rack", "eye" if m > 0 else "tail")
         for i, zz in enumerate((230.0, 250.0)):
-            k.screw(f"rod_screw_{s}{i}", 4, (X_ROD - 4.2, m * Y_ROD, zz), (1, 0, 0), [f"rod_{s}", "lidar_bracket"], end="pem", head="BHCS", step="M mast on the bench", tool_len=60)
+            k.screw(f"rod_screw_{s}{i}", 4, (X_ROD - 4.2, m * Y_ROD, zz), (1, 0, 0), [f"rod_{s}", "lidar_bracket"], end="pem", head="BHCS", L=14, step="M mast on the bench", tool_len=60)
         k.screw(f"tail_screw_{s}", 4, (X_ROD, m * Y_ROD, 50.0), (0, 0, 1), ["rack", f"rod_{s}"], head="BHCS", L=16, step="M mast on the bench", tool_len=60)
     for i, (y, zz) in enumerate(((7.0, 187.0), (-7.0, 187.0), (7.0, 209.0), (-7.0, 209.0))):
         k.screw(f"guide_screw{i}", 4, (-64.0, y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
@@ -1168,7 +1172,7 @@ def mast(k):
     k.link("mast_cap", "lidar_bracket", "two strips of foam tape")
     for t, sg in (("F", 1), ("R", -1)):
         for i, (y, zz) in enumerate(FLANGE):
-            k.screw(f"bay_screw_{t}{i}", 4, (sg * 69.5, sg * y, zz), (-sg, 0, 0), [f"bay_{t}", f"bulkhead_{t}", "mast_box"], end="pem", head="BHCS", tool_len=100, step="B8 mast and bays")
+            k.screw(f"bay_screw_{t}{i}", 4, (sg * 69.5, sg * y, zz), (-sg, 0, 0), [f"bay_{t}", f"bulkhead_{t}", "mast_box"], end="pem", head="BHCS", L=10, tool_len=100, step="B8 mast and bays")
 
 
 # ------------------------------------------------------------------------------------------------ centre bays before and behind the mast

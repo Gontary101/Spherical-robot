@@ -16,15 +16,16 @@ import wheel_fe
 from base import *
 
 G, MU = 9.81, 0.15
-SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=W.SY_SH)
+SY = dict(al=276.0, al7075=503.0, pc=62.0, pa12=W.SY_PA12, pa11=W.SY_SH)
 AS = {4: 8.78, 5: 14.2, 6: 20.1}                                    # stress areas
 PROOF = {"8.8": 580.0, "10.9": 830.0, "A2-70": 450.0}
-LAYER = 0.65 * 42.0                                                 # PA12 across the layers: 42 MPa (Stratasys FDM Nylon 12, heated chamber), 0.65 for a small printer: assumed, W.coupon() tests it
+BREAK = 25.0                                                        # %, MJF PA11 across the layers (HP data sheet; 40 in the layers)
 yw, R = S.WHEEL_Y, S.R
 M_FULL = I.M_ROBOT + I.CARGO                                         # the normal state: life, daily load
 DAILY = 415.0                                                       # N, peak on one wheel in every turn: 350 N was found with 33 kg, now 39 (191 N standing)
 yb = [W.Y_B1 + W.BRG["B"], W.Y_B2 + W.BRG["B"] / 2]                 # centres of the inner pair and of the outer bearing
 SHARE = (0.55, 1.0)                                                 # the pair does not share quite evenly
+DAY_V = 5.8                                                         # m/s, top speed
 DROP = 0.29                                                         # m on any point without yield in the load path, no cargo: the inner bearings' static rating sets it
 ROWS, say = [], []
 
@@ -187,7 +188,7 @@ def hemisphere():
         m = H.m
         v = np.array([m.stress(a) for a in (0.0, .1, .2, math.radians(18.0), math.radians(36.0))]).max(0)
         if y < W.Y_STEP:                                                                                  # elsewhere wheel_fe.Dent: the ground's own contact patch
-            note("printed shell, von Mises", v[m.reg == 0].max(), SY["pa12"], case)
+            note("printed shell, von Mises", v[m.reg == 0].max(), SY["pa11"], case)
         note("edge ring", v[m.reg == 1].max(), SY["al"], case)
         note("rim of the disc", v[m.reg == 2].max() * RIM_K, SY["al7075"], case)
         for n, (val, at) in zip(("disc", "star"), strap(o, 1.0)):
@@ -200,7 +201,7 @@ def hemisphere():
         # bowl: elastic, + rigid motion of the hub on the snout, + 0.05 mm slip and play at the disc's pilot
         give = hub_tilt(-F[0], y)
         lean = give + (0.05 if o["ends"] is not None else 0)
-        note("gap to the bowl's equipment, deflected, less hub and slip", H.gap(I.POD_R1) - lean, I.BOWL_GAP, case, "mm", 1.0, inverse=True)
+        note("smallest gap to the bowl's equipment (at least 4.0), less hub and slip", H.gap(I.POD_R1) - lean, I.BOWL_GAP, case, "mm", 1.0, inverse=True)
         if case.startswith("1500"):
             soft = min(soft, F_FALL / o["give"])
             note("stiffness at the contact", F_FALL / o["give"], 100.0, case, "N/mm", 1.0, inverse=True)
@@ -255,22 +256,36 @@ def hemisphere():
     e = .084 * float(np.interp(N, F, d)) / 6.0
     row("1e6 loads", "crown pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.1f} % strain (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 50.0, "J/m2", 1.5)    # threshold of rubber, assumed for TPU
     D = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS))
-    notch = math.sqrt(W.E_SH * .05 / SY["pa12"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
+    notch = math.sqrt(W.E_SH * .05 / SY["pa11"])                       # FKM guideline: elastic peak allowed at a notch of a ductile material, 5 % strain
     dent = []
     for y in (107.5, 118.0, 130.0, 142.0, 170.0, 185.0, 195.0, 205.0, 217.0, 240.0, 263.0):
         q = D.press(y, F_FALL)
         e, case = q["v"][D.m.reg == 0].max(), f"1500 N |y| {y:.0f}"
-        note("printed shell, elastic peak at a fillet, first yield", e, SY["pa12"], case, need=1.0)
-        note(f"printed shell, the same against {notch:.2f} x yield", e, notch * SY["pa12"], case)
-        note("printed shell, tension across the layers", q["z"], LAYER, case)
+        note("printed shell, elastic peak at a fillet, strength", e, SY["pa11"], case, need=1.0)
+        note(f"printed shell, the same against {notch:.2f} x strength", e, notch * SY["pa11"], case)
         P = np.interp(y, [k for k, off in drop if off == 0], [v[0] for (k, off), v in drop.items() if off == 0])
         q = D.press(y, P)
         e = q["v"][D.m.reg == 0].max()
-        dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa12']:.0f} % in the layers, {q['z']:.0f} MPa across, {100 * DROP * min(1, LAYER / q['z']) ** 2:.0f} cm")
+        note("printed shell, tension across the wall's widest span", q["z"], SY["pa11"], f"{DROP} m |y| {y:.0f}", need=1.0)
+        note("printed shell, strain at the worst fillet (Neuber)", 100 * e * e / W.E_SH / SY["pa11"], BREAK, f"{DROP} m |y| {y:.0f}", "%", 1.0)
+        dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa11']:.0f} %, {q['z']:.0f} MPa")
+    low = wheel_fe.Hemisphere(W, E=W.E_LOW)
+    for off in (0.0, 18.0):
+        low.load(90.0, (-F_FALL, 0.0), off, crown=True)
+        note(f"smallest gap to the bowl's equipment, softest shell ({W.E_LOW:.0f} MPa: scatter, moisture)", low.gap(I.POD_R1) - hub_tilt(F_FALL, 90.0) - .05, I.BOWL_GAP, "1500 N |y| 90", "mm", 1.0, inverse=True)
+    k = wheel_fe.core(W)[0]
+    assert abs(k / W.CORE - 1) < .03, k
+    say.append(f"core of the root: ribs of {W.T_RIB:.0f} mm every {W.A_RIB:.0f} deg with their windows have {100 * k:.1f} % of the stiffness of solid material (plane stress FEA of one rib)")
+    # balance: ten segments, wall 1.2 +- 0.1 mm and powder 0 ... 2 %: 10 % between the lightest and the heaviest; worst order is five heavy ones side by side
+    m_, om = W.shapes()["m_shell"], DAY_V / R * 1e3
+    e_ = .10 * m_ * .262 * om * om
+    row(f"{DAY_V} m/s", "shell ring", f"unbalance, five heavy segments ({100 * .10 * m_ * 10:.0f} g in ten) side by side, against 5 % of the wheel's load", e_ * abs(sum(np.exp(1j * math.radians(36 * k)) for k in range(5))), .05 * M_FULL * G / 2, "N", 1.0)
+    row(f"{DAY_V} m/s", "shell ring", "unbalance, weighed, heavy ones opposite each other", e_, .01 * M_FULL * G / 2, "N", 1.0)
     for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
         row(case, part, what, val, allow, unit, need, inv)
     # Daily load. Stress-life lines of Avanzini, Battini, Pandini, Int. J. Fatigue 162 (2022) 106912, for MJF PA12, R 0.05 (means): 43 N^-0.060 with a
-    # sharp notch, 49.9 N^-0.042 with a blunt one, in stress of the net section. Used here with the peak at the fillet and for filament: both assumed.
+    # sharp notch, 49.9 N^-0.042 with a blunt one, in stress of the net section. The rows use the first with the peak at the fillet; PA11 has only one study
+    # (Blakis, Kajtaz 2024, 9 smooth bars in reversed bending) and lies higher: pa11().
     # Rolling is on the crown; 5 % of the way on the shoulder (camber): assumed. 1.15 on stress is a factor of 10 in life.
     tot = 2 * math.pi * R / 1e6
     o = [H.load(y, tuple(DAILY * c for c in normal(y)), 0.0, crown=y < W.Y_STEP) for y in (90.0, 107.5, 155.0)]
@@ -283,22 +298,29 @@ def hemisphere():
             N = km / tot * (1.0 if part[0] == "c" else .05)
             row(f"{km} km", "printed shell", f"fatigue, {DAILY:.0f} N on the {part} of the way, {N:.1e} turns", v, 43.0 * N ** -.06, need=1.15)
         row(f"{km} km", "disc and star", f"fatigue of the straps, reversed, {DAILY:.0f} N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
-    life = lambda e: [(k / e) ** (1 / m) for k, m in ((43.0, .06), (49.9, .042))]
+    life = lambda e: (43.0 / e) ** (1 / .06)
+
+    def pa11(e):
+        """Turns to failure: 31 MPa reversed for 1e6 turns (3 bars of 3), slope 0.10 through the worst bars at 33 and 36 MPa; stress from 0 to e (Goodman)."""
+        a = e / 2 / max(1 - e / 2 / SY["pa11"], 1e-3)
+        return 1e6 * (31.0 / a) ** 10
+    # 9 bars only: sqrt(1.84) = 1.36 on stress, from the mean to the lower 90 % limit of MJF PA12 (Avanzini); 1.05 moisture; 1.1 surface (assumed: the bars
+    # were as printed too). No notch factor: e is the peak at the fillet
+    bad = 1.36 * 1.05 * 1.1
     along, across = (peak((118.0, 130.0, 142.0), **q) for q in (dict(kerb="round", span=40.0, step=4.0), dict(kerb="along", span=40.0, step=6.0, dth=1.0)))
-    km = life(e[1] * 1.15)[0] * tot
-    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {life(e[1])[0] * tot:.0f} km (mean, sharp notch), {km:.0f} km with 1.15 on stress")
-    n = life(along)
-    say.append(f"LIMIT OF USE: do not drive along a kerb edge on the shoulder. {DAILY:.0f} N on an edge of R 10 mm: {along:.1f} MPa at the fillet (yield {SY['pa12']:.0f}); " + ", ".join(f"{t}: {k:.0f} turns = {k * tot * 1e3:.0f} m" for t, k in zip(("conservative (sharp notch)", "likely (blunt notch)"), n)))
-    n = life(across)
-    say.append(f"crossing such an edge on the shoulder: {across:.1f} MPa, {n[0]:.0f} times on the same spot (sharp notch), {n[1]:.0f} (blunt)")
-    row(f"kerb, {DAILY:.0f} N", "printed shell", "shoulder rolls across an edge of R 10 mm, first yield", across, SY["pa12"])
+    km = life(e[1] * 1.15) * tot
+    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {life(e[1]) * tot:.0f} km (PA12 line, sharp notch), {km:.0f} km with 1.15 on stress; PA11 line with {bad:.2f} on stress {pa11(e[1] * bad) * tot:.0f} km")
+    n = pa11(along), pa11(along * bad), life(along)
+    say.append(f"LIMIT OF USE: do not drive along a kerb edge on the shoulder. {DAILY:.0f} N on an edge of R 10 mm: {along:.1f} MPa at the fillet in every turn (strength {SY['pa11']:.0f}); " + ", ".join(f"{t}: {k:.2g} turns = {k * tot:.2g} km" for t, k in zip(("best estimate (PA11, smooth bars)", f"with {bad:.2f} on stress for few bars, surface and moisture", "PA12 line, sharp notch"), n)))
+    say.append(f"crossing such an edge on the shoulder: {across:.1f} MPa, {life(across):.0f} times on the same spot (PA12 line, sharp notch), {pa11(across * bad):.1g} (PA11 line with {bad:.2f} on stress)")
+    row(f"kerb, {DAILY:.0f} N", "printed shell", "shoulder rolls across an edge of R 10 mm, strength", across, SY["pa11"])
     # a stud's head (r 3.5) through the pad's mouth (r 2.8, lip about 1.7 mm long, cone of 40 deg): ring pressure E strain ln(ro / ri), ro 5.5
     s_ = 3.5 / 2.8 - 1
     pull = W.E_TPU * s_ * math.log(5.5 / 2.8) * 2 * math.pi * 3.5 * 1.7 * (math.tan(math.radians(40.0)) + .4)
     row("putting on", "side pads", "stretch of the mouth over the stud's head (%), lasting set above about 60", 100 * s_, 60.0, "%")
-    row("20 km/h", "side pads", f"11 studs, {pull:.0f} N each to pull off, against its weight and centrifugal force", 11 * pull, .05 * (G + (5.6 / .297) ** 2 * .3), "N", inverse=True)
-    row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_SH, "%")
-    print(f"printed shell, drop {DROP} m: strain at the worst fillet (Neuber; breaks at about 30 %), tension across the layers, height at which that reaches {LAYER:.0f} MPa:\n  " + "\n  ".join(dent))
+    row("20 km/h", "side pads", f"11 studs, {pull:.0f} N each to pull off, against its weight and centrifugal force", 11 * pull, .05 * (G + (DAY_V / .297) ** 2 * .3), "N", inverse=True)
+    row("1500 N |y| 262", "white ring", "pressed flat between ground and shell: bending strain t / 2R (%)", 50.0 * 4.5 / W.RO, 100 * SY["pa12"] / W.E_PA12, "%")
+    print(f"printed shell, drop {DROP} m: strain at the worst fillet (Neuber; breaks at {BREAK:.0f} % across the layers, 40 % in them), largest tension along the ring's meridian (strength {SY['pa11']:.0f}): " + "; ".join(dent))
     # the star's foot is bonded to the disc's strap from the bend to the rim ring; if that bond peels, it is held by the ring only
     loose, (P, f, v, o) = wheel_fe.Pair(W, foot=False), drop[155.0, 0.0]
     say.append(f"{DROP} m |y| 155, bond under the star's foot gone: {loose.stress(o['rim'][0] * f)[1][0]:.0f} MPa in the star beside the rim's ring (bonded {H.pair.stress(o['rim'][0] * f)[1][0]:.0f})")
@@ -396,16 +418,16 @@ def fea_cases():
         bore = lambda x, yy, z: (abs(r(x, z) - 36.0) < .05) & ((yy < W.Y_B1 + 24) | ((yy > W.Y_B2) & (yy < W.Y_B2 + 12)))
         out.append(dict(name=f"hub {name}", shape=A["hub_L"], mat="al7075", fixed=bore, loads=[(pilot(Q[0]), tuple(Q[0])), (spig(Q[1]), tuple(Q[1]))], h=4.5, sf=need,
                         skip=lambda x, yy, z: bore(x, yy, z) | (yy > W.Y_HUB - 3.0)))
-    # one printed segment in 3D under the ground pressure that wheel_fe.Dent finds, held at its seams, at the edge ring and at the disc's flange
-    c = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS)).press(133.0, F_FALL)["cells"]
-    a0 = math.radians(W.PHASE)
+    # one printed segment in 3D, with its real ribs, under the ground pressure that wheel_fe.Dent finds, held at its seams, at the edge ring and at the disc's flange
+    D, a0 = wheel_fe.Dent(W, W.E_TPU * .6 * 1.6 / (W.RO - W.RS)), math.radians(W.PHASE)
     u = lambda x, z: x * math.cos(a0) - z * math.sin(a0)
     w = lambda x, z: x * math.sin(a0) + z * math.cos(a0)
     cell = lambda b, t: lambda x, y, z: (abs(np.sqrt(x * x + y * y + z * z) - W.RS) < .3) & (abs(np.arccos(np.clip(y / W.RS, -1, 1)) - b) * W.RS < 5.0) & (abs(np.arctan2(-z, x) - a0 - t) * W.RS < 8.0)
-    ld = [(cell(b, t), (W.dirv(math.degrees(b), W.PHASE + math.degrees(t)) * -f).toTuple()) for b, t, f in c]
-    out.append(dict(name="shell segment 1500 N |y| 133", shape=A["shell0_L"], mat="pa12", h=7.0,
-                    fixed=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 1.0) | (y < W.Y_S0 + .1) | ((abs(y - W.Y_FL) < .1) & (r(x, z) < W.RI)), loads=ld,
-                    skip=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 6.0) | (y < W.Y_S0 + 2) | ((y > W.Y_FL - 1) & (r(x, z) < W.RI + 1)), sf=1.5 / math.sqrt(W.E_SH * .05 / SY["pa12"])))
+    for y_ in (133.0, 175.0, 205.0):                                                   # mat "pa12" has 45 MPa and 1.7 GPa in fea.py
+        ld = [(cell(b, t), (W.dirv(math.degrees(b), W.PHASE + math.degrees(t)) * -f).toTuple()) for b, t, f in D.press(y_, F_FALL)["cells"]]
+        out.append(dict(name=f"shell segment 1500 N |y| {y_:.0f}", shape=A["shell0_L"], mat="pa12", h=7.0,
+                        fixed=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 1.0) | (y < W.Y_S0 + .1) | ((abs(y - W.Y_FL) < .1) & (r(x, z) < W.RI)), loads=ld,
+                        skip=lambda x, y, z: (abs(w(x, z)) > u(x, z) * math.tan(math.radians(W.HALF)) - 6.0) | (y < W.Y_S0 + 2) | ((y > W.Y_FL - 1) & (r(x, z) < W.RI + 1)), sf=1.5 / math.sqrt(W.E_SH * .05 / SY["pa11"]) * 45 / SY["pa11"]))
     return out
 
 

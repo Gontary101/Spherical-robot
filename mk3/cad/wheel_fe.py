@@ -156,12 +156,40 @@ class Section:
         return np.einsum("ej,ej->e", self.D[:, 2, :4], e)
 
 
+def core(W, h=.5):
+    """Stiffness of the root's ribbed core against solid material: one rib with its window, a plate in plane stress whose outer edge follows the walls;
+    strain energy in tension along r, along y and in shear, the smallest of the three counts."""
+    f, w = shapely.set_precision(W.infill(), .02), shapely.set_precision(W.window(), .02)
+    m = Section([(f.difference(w), 1.0, .39)], h)
+    X, T = m.X, m.T
+    D = np.array([[1, .39, 0], [.39, 1, 0], [0, 0, .305]]) / (1 - .39 ** 2)
+    K = np.zeros((len(T), 12, 12))
+    for g in GP:
+        d = _dn(*g)
+        J = np.einsum("ab,ebc->eac", d, X[T])
+        G = np.linalg.solve(J, np.broadcast_to(d, (len(T), *d.shape)))
+        B = np.zeros((len(T), 3, 12))
+        B[:, 0, 0::2] = B[:, 2, 1::2] = G[:, 0]
+        B[:, 1, 1::2] = B[:, 2, 0::2] = G[:, 1]
+        K += np.einsum("eji,jk,ekl,e->eil", B, D, B, abs(np.linalg.det(J)) / 6)
+    dof = np.stack([2 * T, 2 * T + 1], -1).reshape(len(T), 12)
+    K = sp.csc_matrix((K.ravel(), (np.repeat(dof, 12, 1).ravel(), np.tile(dof, (1, 12)).ravel())), shape=(2 * len(X),) * 2)
+    edge = shapely.distance(f.exterior, shapely.points(X)) < .02
+    held = np.repeat(edge, 2)
+    lu, k = sla.splu(K[~held][:, ~held]), []
+    for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
+        u = np.stack([e[0] * X[:, 0] + e[2] * X[:, 1] / 2, e[1] * X[:, 1] + e[2] * X[:, 0] / 2], 1).ravel()
+        u[~held] = lu.solve(-K[~held][:, held] @ u[held])
+        k.append(u @ K @ u / (np.array(e) @ D @ np.array(e)) / f.area)
+    return min(k) * W.T_RIB / math.radians(W.A_RIB) / f.centroid.x, k
+
+
 class Hemisphere:
     """The wheel: printed shell, edge ring, rim ring of the disc, white ring and cap as one Section; the ten straps of the disc and the ten of the
     star as beams between the rim and the (rigid) hub. Loads act at theta = 0, straps at 36 k + off deg with off = 0 (on a strap) or 18 (between)."""
 
-    def __init__(self, W, h=4.5, nmax=40):
-        E_shell = W.E_SH
+    def __init__(self, W, h=4.5, nmax=40, E=None):
+        E_shell = E or W.E_SH
         self.W, self.E = W, E_shell
         t = W.T_DISC
         q = shapely.set_precision(W.profile(), .02)
@@ -169,7 +197,7 @@ class Hemisphere:
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         fill = shapely.set_precision(W.infill(), .02)                       # the white ring is only clamped, and cut in five: a tenth of its stiffness
         self.m = m = Section([(q.difference(fill), E_shell, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33),
-                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell / 10, .39), (cap, 2350.0, .37), (fill, E_shell * W.FILL ** 2, .3)], h)
+                              (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell / 10, .39), (cap, 2350.0, .37), (fill, E_shell * W.CORE, .3)], h)
         X = m.X
         self.edge = e = np.flatnonzero((abs(X[:, 0] - W.R_IN) < 1e-6) & (X[:, 1] > W.Y_D - 1e-6) & (X[:, 1] < W.Y_D + t + 1e-6))
         m.factor(lambda r, y: r < -1, nmax, ((lambda r, y: (abs(r - W.R_IN) < 1e-6) & (y < W.Y_D + t + 1e-6)), 20.0))
@@ -247,7 +275,7 @@ class Pair:
         self.links = sum(e[5] == 2 for e in el)
         near = lambda r, top: n + int(abs(rs - r).argmin()) if top else int(abs(rd - r).argmin())
         z = W.web_nodes() if web else []
-        el += [(near(*a), near(*b), W.E_SH, W.W_WEB, 1.6, 2) for a, b in zip(z, z[1:])]
+        el += [(near(*a), near(*b), W.E_PA12, W.W_WEB, 1.6, 2) for a, b in zip(z, z[1:])]
         self.a, self.b, E, w, t, self.kind = (np.array(v) for v in zip(*el))
         d = self.X[self.b] - self.X[self.a]
         self.l, self.A, self.wt, self.w = np.hypot(*d.T), w * t, w * t * t / 6, w
@@ -268,7 +296,7 @@ class Pair:
         self.free = np.setdiff1d(np.arange(3 * len(self.X)), np.r_[fix, self.rim])
         self.hubs = 0, n                                                     # nodes at the hub: disc, star
         a = math.radians(W.A_WEB)
-        self.P_cr = W.E_SH * 1.6 * W.W_WEB * math.sin(a) ** 2 * math.cos(a) + sum(4 * math.pi ** 2 * 69e3 * w[len(w) // 2] * t ** 3 / 12 / 175.0 ** 2 for w, t in ((wd, W.T_DISC), (ws, W.T_AL)))
+        self.P_cr = W.E_PA12 * 1.6 * W.W_WEB * math.sin(a) ** 2 * math.cos(a) + sum(4 * math.pi ** 2 * 69e3 * w[len(w) // 2] * t ** 3 / 12 / 175.0 ** 2 for w, t in ((wd, W.T_DISC), (ws, W.T_AL)))
         # tangential: both ends of a strap stay parallel to the axle's radius
         self.side = []
         for kind, t in ((0, W.T_DISC), (1, W.T_AL)):
@@ -337,7 +365,7 @@ class Dent:
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         self.W, self.k = W, k_pad                                    # the white ring is only clamped, and cut in five: a tenth of its stiffness
         fill = shapely.set_precision(W.infill(), .02)
-        self.m = m = Section([(q.difference(fill), W.E_SH, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, W.E_SH / 10, .39), (cap, 2350.0, .37), (fill, W.E_SH * W.FILL ** 2, .3)], h)
+        self.m = m = Section([(q.difference(fill), W.E_SH, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, W.E_SH / 10, .39), (cap, 2350.0, .37), (fill, W.E_SH * W.CORE, .3)], h)
         m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
         c = m.X[m.T[:, :3]].mean(1)                                  # stress is infinite at the inner corners between glued parts: 2.5 mm around them do not count
         tip = [(W.R_DISC, W.Y_FL)] + [(r_ * math.sin(math.radians(b)), r_ * math.cos(math.radians(b))) for r_, b in ((W.RO - W.T_CAP, 28.6), (W.RS, 28.6), (W.RS - W.T_LIP, 28.5), (W.RS, W.B_RING - 0.95))]
