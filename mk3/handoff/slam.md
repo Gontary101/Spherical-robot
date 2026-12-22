@@ -7,7 +7,7 @@
 - Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
 - Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
 - COUNTED so far, 2 of 7 (112 round, 358 m; 215 blocks, 404 m): over 100 m 0.20 and 0.25 %, heading 0.27 and 0.22 deg/100 m, off at the end 0.57 and 0.39 m, after closing loops 0.06 and 0.12 m. False loops 0 in 12 runs (as it is, 1 %,
-  twice 3 %, carried 15 m unnoticed and noticed), 211 loops taken. Carried unnoticed it never finds back (known limit).
+  twice 3 %, carried 15 m unnoticed and noticed), 229 loops taken. Carried unnoticed it never finds back (known limit).
 - Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
   wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (113, 115 and 117 were recorded but never scanned or looked at; dropped. The odometry of 111 had been run before, with version 2 of the filter.)
 - Next: look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).

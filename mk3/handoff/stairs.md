@@ -1,15 +1,15 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-22 Dec 2026, 21:52 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
-- Up, TUNING seeds: 104 of 105 climbs to the end, 98 inside every limit, 1 safe stop, none rolled back; 1 more refused at the bottom. About 34 s per climb. 32 repeats with today's masses: 32 to the end, 31 inside every limit.
-- Friction test on the ground before the first step (`grip.py`, 1 s, own signals only): error +.02 +-.025; measured below .60 = it does not climb.
-- Without that refusal: friction .55 to .60: 33 of 40 to the end, none rolled back; .50 to .55: 24 of 40, 1 rolled back; .45 to .50: 11 of 40, at least 2 rolled back.
-- A robot that rolls back over the edge behind is caught on a tread below (1 to 3 treads, body never touched, but up to 1.5 kN on a tip: inspect the arm). That counts as a failure.
+22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
+- **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
+- Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
+- Open: force along the arm at its root when the REAR tip lands: 35 of 97 climbs above 515 N at 100 Hz, worst 1,107 N. Cause found: the climber took the rear tip for standing while it was still 15 to 35 mm in the air, and the drive then swung the nose up and threw the tip onto the tread.
+- In work: a repair of that (12 tuning climbs: worst 484 N instead of 643, mean 329 instead of 450), then the climb that waited, then a new proof on seeds 14000 to 14199.
+- Standing: stopped on the stairs it stays 60 s, held (4 of 4) and with the motors off (5 of 5, moved at most 13 mm).
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Running: the PROOF (next section). Then: the way down, tail first.
-- Open with the arm: force along it at its root, 100 Hz, up to 643 N at a landing (it is calculated for 515); bending 89 N m (120).
-- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 14000` (the same proof on other seeds, 4 processes, about 20 minutes)
+- Blocked by: nothing.
+- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
@@ -23,6 +23,19 @@ Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC,
 | C2 the same, motors off | 13195 to 13199 | 5 | stays 60 s; if not, it goes into the rules for use |
 
 A robot refused at the bottom counts in B as NOT to the end. "Inside every limit" is `LIM` in cl.py (see Limits below). The force and the moment at the arm's root are recorded, but are not a limit of this proof.
+
+**Result** (22:00 to 22:09 UTC, every climb in `mk3/stairs/proof/13000.txt`):
+| block | to the end | inside every limit | refused at the bottom | safe stop | rolled back | mark |
+|---|---|---|---|---|---|---|
+| A 30 | 16 | 16 | 14 (true friction .30 to .55) | 0 | 0 | passed |
+| B1 100 | 97 | 88 | 2 | 1 (before step 1) | 0 | **missed: 98 and 90** |
+| B2 30 | 29 | 29 | 0 | 1, a hard one | 0 | - |
+| B3 30 | 30 | 29 | 0 | 0 | 0 | - |
+| C1 5 held | 4 stopped, 4 stayed | | 1 | | 0 | stays |
+| C2 5 motors off | 5 stopped, 5 stayed | | 0 | | 0 | stays |
+
+Outside a limit in B1, 9 climbs: overlap of a tip .15 to .33 mm beyond its formula (8), one tip wheel 411 N (1; 383 allowed). In B3 one: sideways 80 N, on the limit. The hard stop in B2 (seed 13113): it turned back at 80 % of step 3 and dropped into the notch below: tip wheel 817 N, tread 1,782 N (1,440 repeated, 2,180 once), body not touched. It ended standing, but the arm would have to be inspected.
+Seeds 13000 to 13199 are used up now.
 
 ## What the next owner must know
 **Try it.** `python3 mk3/stairs/test_stairs.py 2` (1 to 2 minutes): two whole climbs with sim/model.py's own robot, stepped one by one; exit code 0 = none fell. `cl.py` runs the same climbs compiled
@@ -48,4 +61,4 @@ added, so the mean may be taken out of the map at any time (both ways tested). V
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.
 
 **Known.** A 340 mm tread is out of reach (the front tip needs 598 mm, has 583). numba's cache does not notice environment variables inside ctl.py: change constants in the file. Seeds already looked at, not for a
-proof: 700-719, 7000-12399, 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
+proof: 700-719, 7000-12399, 13000-13199, 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
