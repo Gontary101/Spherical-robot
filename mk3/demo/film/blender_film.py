@@ -175,13 +175,14 @@ class Actors:
         self.rigid = [*self.r["B"], *self.r["D"]]                # finish.py finds the pose of a pixel's body by this number
         self.k = np.arange(-SUB, (s["n"] + 1) * SUB + 1) / SUB   # film frame of each key; Blender frame = film frame
         self.t = FS.rec_time(F, s, self.k)
-        self.rubber = None; self.robot(); self.clutter()
+        self.rubber = self.breeze = None; self.robot(); self.clutter()
         self.people = [] if studio else self.crowd()
 
     def goto(self, S, k):
         """Everything as it is in film frame k."""
         S.frame_set(int(k), subframe=k - int(k))
         if self.rubber: self.rubber.press()
+        if self.breeze: self.breeze(k)
 
     def body_track(self, P):
         X = [FS.pose(P, self.r["hz"], t) for t in self.t]; return np.array([x[0] for x in X]), np.array([x[1] for x in X])
@@ -438,6 +439,31 @@ def diet(F, s, S, act, tile=2.5, over=3.0):
     print(f"left out {gone} things out of sight; textures {was * 4 / 2**20:.0f} -> {now * 4 / 2**20:.0f} MB", flush=True)
 
 
+class Breeze:
+    """The wind of demo/world/wind.py: plants, loose leaves and awnings as they are at the film's own time. Everything moves in every frame; only
+    what stands near the camera also gets motion blur (a twig at 0.3 m/s smears less than half a pixel beyond NEAR)."""
+    NEAR = 14.0
+
+    def __init__(self, F, s, S, C=None, blur=True):
+        import wind
+        wind._R.clear(); wind._out.clear(); t = time.time()          # never the plants of another scene
+        self.w, self.S, self.t0, self.fps = wind, S, s.get("wind", 0.0), F["fps"]; C = C or [FS.camera(F, s, k) for k in {*range(0, s["n"], 6), s["n"] - 1}]; eye = np.array([c["pos"] for c in C], float)
+        self.plants = [o for o in S.objects if "rig" in o and not o.hide_render]; self.flying = [o for o in S.objects if "fly" in o]; self.shoots = set(); self.near = []
+        for i in bpy.context.evaluated_depsgraph_get().object_instances:      # what the plants are made of
+            if i.is_instance and i.parent and "rig" in i.parent.original: self.shoots.add(i.object.original.name)
+        for o in self.plants:
+            v = np.empty(3 * len(o.data.vertices), np.float32); o.data.vertices.foreach_get("co", v); M = np.array(o.matrix_world); v = v.reshape(-1, 3)[::7] @ M[:3, :3].T + M[:3, 3]
+            if len(v) and min(np.linalg.norm(np.maximum(np.maximum(v.min(0) - e, e - v.max(0)), 0)) for e in eye) < self.NEAR and min(np.linalg.norm(v - e, axis=1).min() for e in eye) < self.NEAR: self.near.append(o)
+        self.blur(blur); print(f"wind: {len(self.plants)} plants of {len(self.shoots)} kinds of shoots, {len(self.near)} near enough for motion blur, {len(self.flying)} loose leaves; film time from {self.t0:.2f} s ({time.time() - t:.0f} s)", flush=True)
+
+    def blur(self, on):
+        for o in self.plants: o.cycles.use_motion_blur = on and o in self.near; o.cycles.use_deform_motion = False
+        for n in self.shoots: bpy.data.objects[n].cycles.use_motion_blur = on; bpy.data.objects[n].cycles.use_deform_motion = False
+        for o in self.flying: o.cycles.use_motion_blur = True; o.cycles.use_deform_motion = False
+
+    def __call__(self, k): return self.w.pose(self.S, self.t0 + k / self.fps)
+
+
 def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"]); bpy.context.preferences.edit.use_global_undo = False
@@ -446,6 +472,7 @@ def load_shot(F, s, q, threads):
     key_camera(F, s, S); act.goto(S, 0)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)
+    if s["scene"] == "campus" and os.environ.get("FILM_WIND") != "0" and any("rig" in o for o in S.objects): act.breeze = Breeze(F, s, S)
     return S, act
 
 
@@ -464,6 +491,9 @@ def worker(F, ids, qn, threads, frames=None, seconds=0):
             if seconds and time.time() - t0 + 1.3 * last > seconds: print("time is up", flush=True); return
             t = time.time()
             if S is None: S, act = load_shot(F, s, Q[qn], threads); print(f"{s['id']} loaded in {time.time() - t:.0f} s", flush=True); t = time.time()
+            if act.breeze and qn == "final" and not F.get("test"):
+                why = FS.leaves(s, str(act.breeze.flying[0]["key"]) if act.breeze.flying else None)
+                if why: sys.exit(f"{s['id']}: {why}")
             f = f"{d}/f{k:04d}"; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k); S.cycles.seed = k; ready = time.time() - t; render(f + ".exr"); last = time.time() - t
             json.dump(dict(wall=round(last, 1), prepare=round(ready, 1)), open(f + ".json", "w")); print(f"{s['id']} {k} {last:.1f} s ({ready:.1f} s of it to set the scene), {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 
@@ -485,7 +515,7 @@ def main():
         fr = opt("frames", ""); worker(F, a[1], opt("quality", "final"), th, slice(*[int(x) if x else None for x in fr.split(":")]) if fr else None, opt("seconds", 0))
     elif a[0] in ("still", "save"):
         s = FS.shot(F, a[1]); k = int(a[2]) if len(a) > 2 and a[2].isdigit() else 0; q = dict(Q["final"]); sc = opt("scale", 1.0); q.update(w=int(q["w"] * sc), h=int(q["h"] * sc), spp=opt("samples", 192))
-        S, act = load_shot(F, s, q, th); act.overlays.update(k); act.goto(S, k); lens(F, s, S, k)
+        S, act = load_shot(F, s, q, th); act.breeze = None if a[0] == "save" else act.breeze; act.overlays.update(k); act.goto(S, k); lens(F, s, S, k)      # a scene is never saved with the plants posed
         if a[0] == "save": p = os.path.join(FS.OUT, s["id"] + ".blend"); bpy.ops.wm.save_as_mainfile(filepath=p); print("wrote", p); return
         t, c = time.time(), time.process_time(); p = os.path.join(FS.OUT, f"still_{s['id']}_{k:04d}.exr"); render(p); print("wrote", p, f"{time.time() - t:.0f} s, {time.process_time() - c:.0f} core-s, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB")
 

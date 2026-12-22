@@ -25,7 +25,8 @@ YF = I.ARM_O + 25.5                    # 34.5 actuator output face
 HW = 15.0                              # tube half width (z)
 WALL = 3.0
 S_TUBE = (30.0, S.ARM_L - 78.0)
-PLUG = 72.0                            # length of the hub's plug: it backs the tube wall at both stops
+PLUG = 72.0                            # length of the hub's plug: it backs the tube wall at the lower stop
+PLUG_T = 46.0                          # of the tip's: it lies under all of the slot for the rest
 TW, TW2 = 46.0, -20.0                  # wheel planes, |y|
 TWO = TW - 1.0                         # the outer skate wheel, 24 wide, stands 1 mm further in: 3 mm to the plate and the light line, past which it swings
 YM = (TW + TW2) / 2                    # 13: middle of the tip
@@ -53,7 +54,7 @@ SPEC = {
     "arm_hub": dict(material="7075-T6", process="CNC mill, 2 setups (block 26 x 50 x 130)", finish="hard anodise black, plug masked", price=52.0, tap=TAP10, fit="3 x 6 H7 dowel holes, journal seat 15 H7; " + PLUG_FIT),
     "arm_tube": dict(material="EN AW-6060 T66 rectangular tube 30 x 20 x 3", process=f"saw to {S_TUBE[1] - S_TUBE[0]:.0f}, drill, countersink; " + SLOT_, finish="anodise black, ends masked", price=8.0, tap=TAP10,
                      note="any 30 x 20 x 3 with Rp0.2 >= 160 MPa; 6082-T6 is better"),
-    "arm_tip": dict(material="6061-T6", process="CNC mill, 3 setups (block 45 x 60 x 140)", finish="hard anodise black, bore and plug masked", price=70.0, fit="bore 35 H7; " + PLUG_FIT),
+    "arm_tip": dict(material="7075-T6", process="CNC mill, 3 setups (block 45 x 60 x 150)", finish="hard anodise black, bore and plug masked", price=80.0, fit="bore 35 H7; " + PLUG_FIT),
     "arm_ring": dict(material="6061-T6", process="CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)", finish="clear anodise", price=58.0),
     "arm_journal": dict(material="precision shaft 15 h6, C45", process="cut to 14.7, drill 9", finish="oiled", price=5.0),
     "tip_shaft": dict(material="precision shaft 15 h6, CF53, both ends tapped M8", process="bought to length (e.g. MISUMI SFJW15-53-M8) or turned", finish="chrome or oiled", price=12.0),
@@ -167,7 +168,7 @@ def wheel_clear(c=1.5, r=S.TIP_R, w=12.0, y=TWO):
 
 def tip_housing():
     L, a, top, bot = S.ARM_L, S_TUBE[1], YM + HB, YM - HB
-    s = box(a - 36, a + 1, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1)                      # plug
+    s = box(a - PLUG_T, a + 1, Y0 + WALL + .1, Y1 - WALL - .1, -HW + WALL + .1, HW - WALL - .1)                      # plug
     s = s.fuse(extrude_xz([(a, -HW), (a, HW), (L - 44, 16), (L - 30, 16), (L - 30, -16), (L - 44, -16)], 30.0, Y1))             # flush with the tube
     rim = [(22 * math.cos(math.radians(t)), 22 * math.sin(math.radians(t))) for t in range(-100, 101, 4)]
     web = hull2d([(L - 44, -16), (L - 44, 16)] + [(L + x, z) for x, z in rim])                                  # tangent to the bearing housing
@@ -290,7 +291,7 @@ def build():
         hb, tb, tp = f"arm_hub_{s}", f"arm_tube_{s}", f"arm_tip_{s}"
         add(hb, W(hub()), A, rho="al7075")
         add(tb, W(link_tube()), A, rho="al6082")
-        add(tp, W(tip_housing()), A, rho="al")
+        add(tp, W(tip_housing()), A, rho="al7075")
         for k, d in enumerate(RS04_OUT):
             J.append(Joint(f"arm_hub_screw_{s}{k}", 5, w(pol(18, d, YF + 6)), dn, [hb, act.name], grade="10.9", max_engage=6.5, L=12, step="A4 arm to actuator"))
         a0, b0 = S_TUBE

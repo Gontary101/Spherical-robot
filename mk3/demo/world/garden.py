@@ -115,11 +115,22 @@ def rim_of(P):
     return np.minimum.reduce([P[:, 0] - q["x0"] - 0.24, q["x1"] - 0.12 - P[:, 0], P[:, 1] - q["y0"], q["y1"] - 0.12 - P[:, 1]])
 
 
+def height(x, y, d=0.10):
+    """Height of the drawn ground: terrain.park's sheet of squares of d, between its corners, not the smooth function behind it (up to 20 mm apart
+    at the banks)."""
+    q = Q.PARK
+    u, v = (np.asarray(x, float) - q["x0"]) / d, (np.asarray(y, float) - q["y0"]) / d
+    i, j = np.floor(u), np.floor(v)
+    z = lambda a, b: Q.park_z(q["x0"] + (i + a) * d, q["y0"] + (j + b) * d)                # noqa: E731
+    u, v = u - i, v - j
+    return (1 - u) * (1 - v) * z(0, 0) + u * (1 - v) * z(1, 0) + (1 - u) * v * z(0, 1) + u * v * z(1, 1)
+
+
 def stand(r, P, tilt=0.05, sink=0.006):
     """Places on the ground and upright axes that lean a little with the slope: rotations with any turn about the axis."""
     e = 0.05
-    z = Q.park_z(P[:, 0], P[:, 1])
-    n = np.stack([-(Q.park_z(P[:, 0] + e, P[:, 1]) - z) / e * 0.5, -(Q.park_z(P[:, 0], P[:, 1] + e) - z) / e * 0.5, np.ones(len(P))], 1)
+    z = height(P[:, 0], P[:, 1])
+    n = np.stack([-(height(P[:, 0] + e, P[:, 1]) - z) / e * 0.5, -(height(P[:, 0], P[:, 1] + e) - z) / e * 0.5, np.ones(len(P))], 1)
     n[:, :2] += r.normal(0, tilt, (len(P), 2))
     n = unit(n)
     a = r.uniform(0, 2 * math.pi, len(P))
@@ -289,7 +300,7 @@ def _plant(coll, name, i, x, y, k, seed, top, crown, stem, r0, lib, limbs, steps
     c = scatter(f"{name}{i}_leaves", lib, Fo, coll)
     coll.objects.link(t)
     a = np.linspace(0, 2 * math.pi, 13)[:-1]                  # the foot goes down to the lowest ground round the stem
-    loc, yaw = np.array([x, y, float(Q.park_z(x + 1.3 * r0 * np.cos(a), y + 1.3 * r0 * np.sin(a)).min()) - 0.05]), float(r.uniform(0, 6.28))
+    loc, yaw = np.array([x, y, float(height(x + 1.3 * r0 * np.cos(a), y + 1.3 * r0 * np.sin(a)).min()) - 0.05]), float(r.uniform(0, 6.28))
     for e in (t, c):
         e.location, e.rotation_euler = loc, (0, 0, yaw)
     wind.store(c, wind.rig(W, Fo, lib["poses"], loc, yaw, 1.0, 19 * green.SPECIES[k]["size"] ** 2 * 0.62, 300 + i, move_wood=False))

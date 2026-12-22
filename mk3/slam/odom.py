@@ -1,6 +1,7 @@
-"""LiDAR odometry on raw scans.   odom.py <folder> <out.npz> [--method kiss|kiss0|rko] [key=value ...]
+"""LiDAR odometry on raw scans.   odom.py <folder> <out.npz> [--method kiss|kiss0|rko|lio] [key=value ...]
     kiss   KISS-ICP (no IMU, constant velocity between scans)          kiss0  the same without de-skewing
     rko    RKO-LIO (IMU for de-skewing, prediction and gravity)
+    lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
 Written: t (time of each pose), T (4 x 4, body in the frame of the first pose), ms (computing time per scan, one core of the machine used)."""
 import argparse
 import sys
@@ -47,7 +48,20 @@ def rko(log, voxel=0.4, max_range=40.0, min_range=0.5, init=1, double=1, corr=0.
     return t, T, ms
 
 
-METHODS = dict(kiss=kiss, kiss0=lambda log, **k: kiss(log, deskew=False, **k), rko=rko)
+def lio(log, **o):
+    from lio import LIO
+    f, T, t, ms, i, I = LIO(log.T_bi, **o), [], [], [], 0, log.imu
+    for k in range(len(log)):
+        x, s = log.body(k)
+        a, j = time.perf_counter(), int(np.searchsorted(I[:, 0], s.max() + 1e-4))
+        f(x, s, I[i:j])
+        ms.append(1e3 * (time.perf_counter() - a))
+        T.append(f.pose()), t.append(f.t)
+        i = j
+    return t, T, ms
+
+
+METHODS = dict(lio=lio, kiss=kiss, kiss0=lambda log, **k: kiss(log, deskew=False, **k), rko=rko)
 
 
 def main():

@@ -20,7 +20,7 @@ from perception import CELL, ElevationMap, Tracker
 from planner import BALL, Caps, GlobalPlanner, Terrain
 
 LIDAR_Z = (spec.LIDAR_Z0 + spec.MAST_TRAVEL) * 1e-3
-BRAKE, SPIN = 2.5, 4.0                        # m/s^2, rad/s^2 it can surely slow down with
+BRAKE, SPIN = 2.5, 4.0                        # m/s^2, rad/s^2 it can surely slow down with; before that it goes on as it was for 0.1 s (measured: it first has to tilt back)
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -51,7 +51,8 @@ class Autonomy:
         self.touch = None
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
         self.view, self.on_edge = None, False
-        self.v_was = 0.0
+        self.v = self.w = self.v_was = 0.0
+        self.acc = (0.0, 0.0)                                      # how speed and turn rate changed since the last tick, per second
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
         self.arrived = self.fell = False
         self.wait = self.max_step = None                           # a reason to stand still (a crossing); highest edge (m) that may be crossed on this trip
@@ -136,6 +137,7 @@ class Autonomy:
                 R = np.array([[cz, -sz, 0], [sz, cz, 0], [0, 0, 1]]) @ R
                 pos[:2] += c[:2]
                 yaw += c[2]
+        self.acc = tuple(min(max(10 * (a - b), -m), m) for a, b, m in ((p["v"], self.v, 4.0), (p["w"], self.w, 10.0)))
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"], np.concatenate(p["depth"]), self.tracker)
         if p.get("mode") in ("getup", "ball", "unfold"):             # judged on its feet only
@@ -206,18 +208,31 @@ class Autonomy:
             return v, w
         x, y, th, v0, w0 = self._x0()
         now = float(self.view.feet(x, y, th))
+        if now < self.FOOT:                                        # this close only slowly
+            q = min(1.0, 0.3 / max(abs(v), 0.01), 1.0 / max(abs(w), 0.01))
+            v, w = q * v, q * w
         for k in (1.0, 0.6, 0.3, 0.1):
-            vs, ws, a, b = np.zeros(20), np.zeros(20), v0, w0
-            for i in range(20):                                    # 1 s in steps of 0.05 s: one tick of the command, then the brakes
-                a += min(max((k * v if i < 2 else 0.0) - a, -BRAKE * 0.05), BRAKE * 0.05)
-                b += min(max((k * w if i < 2 else 0.0) - b, -SPIN * 0.05), SPIN * 0.05)
-                vs[i], ws[i] = a, b
-            h = th + np.cumsum(ws) * 0.05
-            d = self.view.feet(x + np.cumsum(vs * np.cos(h)) * 0.05, y + np.cumsum(vs * np.sin(h)) * 0.05, h)
-            if d.min() >= self.FOOT or (now < self.FOOT and d.min() >= now - 0.002 and d[-1] > now + 0.004):
+            if all(self._stops(x, y, th, v0, w0, k * v, k * w, now, *g) for g in ((1.0, 1.0), (1.0, 0.3), (0.3, 1.0))):
                 return k * v, k * w
         self.kept += 1
         return 0.0, 0.0
+
+    def _stops(self, x, y, th, a, b, v, w, now, gv, gw):
+        """The feet stay clear if the robot goes on as it is for 0.1 s, follows (v, w) for 0.1 s and brakes. gv, gw: how briskly it takes up
+        speed and turn; the two never come in step, so what is right for one ratio may lead over the edge for another."""
+        vs, ws = np.zeros(20), np.zeros(20)
+        for i in range(20):
+            if i < 2:
+                a, b = a + self.acc[0] * 0.05, b + self.acc[1] * 0.05
+            else:
+                on = i < 4
+                da, db = (v if on else 0.0) - a, (w if on else 0.0) - b
+                up, sp = (4.0 * gv, 10.0 * gw) if on else (BRAKE, SPIN)
+                a, b = a + min(max(da, -up * 0.05), up * 0.05), b + min(max(db, -sp * 0.05), sp * 0.05)
+            vs[i], ws[i] = a, b
+        h = th + np.cumsum(ws) * 0.05
+        d = self.view.feet(x + np.cumsum(vs * np.cos(h)) * 0.05, y + np.cumsum(vs * np.sin(h)) * 0.05, h)
+        return d.min() >= self.FOOT or (now < self.FOOT and d.min() >= now - 0.002 and d[-1] > now + 0.004)
 
     def _out(self, v, w, hold=False, request=None):
         v, w = self._feet(self._guard(v, w), w)

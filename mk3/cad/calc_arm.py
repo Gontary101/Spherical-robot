@@ -74,7 +74,7 @@ def link():
     x = A.S_TUBE[0] + 22.0
     f = S.RS04["T_rated"] / S.RS04["T_peak"]
     row("fatigue", "tube 30 x 20 x 3", "40 N m reversed at the screw holes, Kt 2.5", f * FN * (L - x) * s["h"] / 2 / s["In"] * 2.5, 65.0, need=1.3)     # 6060-T66 at 1e8 cycles
-    for x, l, n in ((A.S_TUBE[0] + A.PLUG, A.PLUG, "hub plug"), (A.S_TUBE[1], 36.0, "tip plug")):
+    for x, l, n in ((A.S_TUBE[0] + A.PLUG, A.PLUG, "hub plug"), (A.S_TUBE[1], A.PLUG_T, "tip plug")):
         a, b = s["b"] - 2 * s["t"], s["h"] - 2 * s["t"]
         row("LC5", n, "bearing pressure on the tube if the bond is broken", 6 * FN * (L - x + l) / (a * l ** 2), SY["t6060"])
         row("LC5", n, "bond, torsion", Mt / (2 * a * b * l), BOND)
@@ -228,7 +228,7 @@ def stops():
             row("stall", f"stop {name}", "spigot 10, shear without friction and without the screw", F / (math.pi / 4 * (10 ** 2 - 8 ** 2)), 0.577 * SY["al7075"])
             row("stall", f"stop {name}", "spigot 10 on the plate, bearing", F / (10.0 * 4), SY["al"])
         row("stall", f"stop {name}", "TPU cup, mean pressure", p, 25.0)
-        assert A.S_TUBE[0] < A.STOP_S[sg] - w / 2 and (A.STOP_S[sg] + w / 2 < A.S_TUBE[0] + A.PLUG or A.STOP_S[sg] - w / 2 > A.S_TUBE[1] - 36)       # a plug backs the tube's wall there
+        assert A.S_TUBE[0] < A.STOP_S[sg] - w / 2 and (A.STOP_S[sg] + w / 2 < A.S_TUBE[0] + A.PLUG or A.STOP_S[sg] - w / 2 > A.S_TUBE[1] - A.PLUG_T)       # a plug backs the tube's wall there
     return k
 
 
@@ -286,7 +286,7 @@ def fea_cases():
     Q = shapes()
     w = A.WALL
     # link as one solid: the bond gaps are filled (metal instead of glue: stiffness only)
-    fill = box(A.S_TUBE[0], A.S_TUBE[0] + A.PLUG, A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05).fuse(box(A.S_TUBE[1] - 36, A.S_TUBE[1], A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05))
+    fill = box(A.S_TUBE[0], A.S_TUBE[0] + A.PLUG, A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05).fuse(box(A.S_TUBE[1] - A.PLUG_T, A.S_TUBE[1], A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05))
     hubs = Q["arm_hub_F"].fuse(Q["arm_tip_F"])
     link_ = solid(Q["arm_tube_F"].fuse(fill, hubs).cut(A.rest_slot()))
     # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
@@ -304,9 +304,9 @@ def fea_cases():
         rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0), lc), h=5.0)
         out += [dict(rl, name=f"link {lc}, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
                 dict(rl, name=f"link {lc}, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
-                dict(name=f"link {lc}, tip housing", **(tl := dict(shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
+                dict(name=f"link {lc}, tip housing (7075)", **(tl := dict(shape=end_, mat="al7075", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
                      skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5)),
-                dict(tl, name=f"link {lc}, tube at the slot for the rest", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 10) | (x > A.S_TUBE[1] - 1))]
+                dict(tl | dict(mat="al"), name=f"link {lc}, tube at the slot for the rest", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 5) | (x > A.S_TUBE[1] - 1))]
     ye = A.TWO - 5.0
     end = lambda x, y, z: abs(y - ye) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)

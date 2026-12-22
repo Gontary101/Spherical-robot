@@ -102,7 +102,7 @@ def main():
         for s, n, w in state(F, qn, ids): print(f"  {s['id']:12s} {n:4d}/{s['n']:4d}" + (f"  {w / n:6.1f} s per frame" if n else ""))
         return
     if qn == "final" and not F.get("test"):                      # wrong physics does not get into the film
-        no = {s["id"]: w for s in F["shots"] if not ids or s["id"] in ids for w in [FS.fit(s)] if w}
+        no = {s["id"]: w for s in F["shots"] if not ids or s["id"] in ids for w in [FS.fit(s) or FS.leaves(s)] if w}
         if no: sys.exit("\n".join(["not rendered, record these again:", *[f"  {i}: {w}" for i, w in no.items()]]))
     if running(): sys.exit(f"a queue is running already (pid {running()})")
     open(PID, "w").write(str(os.getpid())); atexit.register(lambda: os.path.exists(PID) and os.remove(PID)); os.path.exists(STOP) and os.remove(STOP)

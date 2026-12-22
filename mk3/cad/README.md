@@ -82,7 +82,7 @@ let a crank lay the strip on the round and let it go straight again, 540,000 tim
 a magnifier. One breaks: the shoulder counts as not proven; keep the wheels to 5,000 km and look at the inner fillets beside the disc every 500 km.
 
 ### The tyre: load against compression, flat ground and edges
-An upright wheel stands on its crown pad **and** on its side pads: they begin beside the crown, only 1.6 mm lower, and carry most of the load. (Until table 1 only the crown
+An upright wheel stands on its crown pad **and** on its side pads: they begin beside the crown, only 1.6 mm lower, and carry most of the load. (Before table 1 only the crown
 pad had been counted: too soft on flat ground, and wrongly folded flat on an edge.) `tyre.py` computes the law from the finished solids: outline of crown pad, side pads and shell, the pads'
 rubber, the bending of the printed shell. `calc_wheel.py` compares it with the tables of `sim/model.py` and fails above 10 % difference.
 

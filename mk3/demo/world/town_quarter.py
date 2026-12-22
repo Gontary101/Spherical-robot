@@ -40,7 +40,32 @@ def _bricks(m):
 MATS["brick_red"] = _bricks
 pbr("beam_old", "ph/old_planks_02_2k", 1.7, val=0.42, sat=0.55, macro=0.14, tintk=0.18, nstr=1.0, spec=0.25)
 plain("soot_ceiling", (0.30, 0.285, 0.25), 0.9, noise=0.16, scale=1.2, bump=0.0015, bscale=18)
-MATS["pass_wall"] = T._render((0.47, 0.445, 0.385), 0.10)
+
+
+def _pass_wall(m):
+    """Walls of the passage: lime render under many coats, below shoulder height a green oil paint that peels, bare bricks where carts have knocked it off."""
+    n = Nodes(m)
+    a, q, k = bl.tex_files("ph/red_plaster_weathered_2k"), bl.tex_files("ph/rough_plaster_broken_2k"), bl.tex_files("ph/red_bricks_04_2k")
+    z = n.new("ShaderNodeSeparateXYZ", {0: n.pos()}).outputs[2]
+    big, mid, fine = n.noise(0.42, detail=6, rough=0.66), n.noise(2.3, detail=8, rough=0.72), n.noise(9.0, detail=8, rough=0.72)
+    c = n.mul(n.hsv(n.img(a["color"], n.uv(5.3, 0.0, (0.17, 0.31))), s=0.25, v=1.0), 1 / 0.268)
+    c = n.mix(c, n.mul(n.hsv(n.img(q["color"], n.uv(3.7, 0.0, (0.43, 0.08))), s=0.45, v=1.0), 1 / 0.282), n.ramp(big, 0.53, 0.60))
+    c = n.mix(c, (0.56, 0.535, 0.46, 1.0), 1.0, "MULTIPLY")
+    edge = n.math("ADD", z, n.ramp(n.noise(0.5, detail=2), 0.3, 0.7, -0.02, 0.02))
+    there = n.math("MULTIPLY", n.ramp(edge, 1.435, 1.425), n.math("SUBTRACT", 1.0, n.math("MAXIMUM", n.ramp(mid, 0.555, 0.575), n.ramp(fine, 0.66, 0.68))))
+    c = n.mix(c, n.mix((0.155, 0.190, 0.150, 1.0), (0.215, 0.235, 0.180, 1.0), n.ramp(fine, 0.35, 0.65)), there)
+    c = n.mix(c, (0.075, 0.070, 0.058, 1.0), n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", edge, 1.45)), 0.016, 0.012), 0.8))       # the painter's line over it
+    low = n.math("ADD", big, n.ramp(z, 0.95, 0.15, -0.10, 0.09))
+    brick = n.ramp(n.math("ADD", low, n.ramp(mid, 0.3, 0.7, -0.05, 0.05)), 0.615, 0.625)
+    c = n.mix(c, n.hsv(n.img(k["color"], n.uv(2.5)), s=0.8, v=0.95), brick)
+    T._scanned(n, c, 0.10, 0.011, 0.75)
+
+
+MATS["pass_wall"] = _pass_wall
+plain("gas_yellow", (0.52, 0.36, 0.045), 0.5, noise=0.2, scale=22, wear=(0.20, 0.10, 0.05))
+plain("bill", (0.62, 0.59, 0.50), 0.88, noise=0.16, scale=7, tintk=0.10, wear=(0.42, 0.38, 0.30))
+plain("bill_red", (0.40, 0.075, 0.045), 0.85, noise=0.2, scale=9, wear=(0.55, 0.48, 0.40))
+plain("bill_blue", (0.075, 0.13, 0.20), 0.85, noise=0.2, scale=9, wear=(0.50, 0.48, 0.42))
 bl.glow("bulkhead", (1.0, 0.72, 0.42), 55.0)
 
 # ------------------------------------------------------------------ fronts (a from the left, z over the ground of the house)
@@ -227,6 +252,35 @@ plain("soot_letters", (0.10, 0.075, 0.055), 0.85, noise=0.3, scale=14, wear=(0.3
 
 
 # ------------------------------------------------------------------ the passage
+def bills(F, r, a0, a1):
+    """Posters pasted over each other, corners torn off; flat on the wall. All of it is invented."""
+    T_ = (("FLOHMARKT", "Sonntag 10 bis 16 Uhr", "am alten Speicher"), ("HERBSTFEST", "Musik und Tanz", "Freitag ab 19 Uhr"), ("WOCHENMARKT", "jeden Mittwoch", "in der Marktgasse"), ("LESUNG", "Geschichten vom Fluss", "Eintritt frei"))
+    a, i = a0, int(r.integers(0, 4))
+    while a < a1 - 0.4:
+        w = float(r.choice([0.42, 0.594]))
+        h = w * 1.414
+        z = float(r.uniform(1.05, 1.32))
+        k = 14
+        t = np.linspace(0, 1, k)
+        P = [(x, 0.0) for x in t] + [(1.0, x) for x in t[1:]] + [(1 - x, 1.0) for x in t[1:]] + [(0.0, 1 - x) for x in t[1:-1]]
+        P = np.array(P)
+        c = np.array([(0, 0), (1, 0), (1, 1), (0, 1)])[int(r.integers(0, 4))]              # the torn corner
+        d = np.abs(P - c).sum(1)
+        cut = float(r.uniform(0.10, 0.38))
+        P += np.where(d < cut, cut - d, 0.0)[:, None] * np.sign(0.5 - c) * 0.5 + np.where(d < cut, r.normal(0, 0.012, len(P)), 0.0)[:, None]
+        s = float(r.normal(0, 0.012))
+        V = np.array([F.P(a + w * 0.5 + (x - 0.5) * w - (y - 0.5) * h * s, z + y * h + (x - 0.5) * w * s, 0.0010) for x, y in np.vstack([[(0.5, 0.5)], P])])
+        m = len(P)
+        j = np.arange(m)
+        mat = str(r.choice(["bill", "bill_red", "bill_blue", "bill"]))
+        F.b.raw(V, np.stack([np.zeros(m, int), 1 + j, 1 + (j + 1) % m], 1), mat, np.vstack([[(0.5, 0.5)], P]), np.tile(F.n, (len(V), 1)), float(r.normal(0, 1)))
+        ink = "soot_letters" if mat == "bill" else "paper"
+        for q, y, sz in zip(T_[i % 4], (0.60, 0.44, 0.35), (0.155, 0.062, 0.062)):
+            T.letters(F, q, a + w / 2, z + h * y, w * sz * (9.0 / max(9, len(q)) if sz > 0.1 else 1.0), 0.0012, ink, 0.0003, "Poppins-SemiBold.ttf" if sz > 0.1 else "Poppins-Medium.ttf")
+        a += w + float(r.uniform(-0.02, 0.35))
+        i += 1
+
+
 def passage(coll):
     P = Q.PASS
     yn, ys, top = P["y1"], P["y0"], P["h"]
@@ -289,6 +343,14 @@ def passage(coll):
     T.cable(N2, [(0.0, 2.62), (w2 - 0.1, 2.60)], r, 0.009, "galv")
     T.cable(N2, [(0.0, 2.68), (w2 - 0.1, 2.66)], r, 0.006)
     T.cable(S, [(0.2, 2.64), (ws - 0.1, 2.62)], r, 0.008, "black_plastic")
+    # gas pipe on brackets, right through
+    b.tube([S.P(0.15, 2.36, 0.055), S.P(ws - 0.12, 2.36, 0.055)], 0.021, "gas_yellow", 12)
+    for a in np.arange(0.8, ws - 0.5, 1.9):
+        S.box(a - 0.012, a + 0.012, 2.325, 2.40, 0.0005, 0.080, "cast_iron", r=0.002)
+    for a in (4.2, 11.7, 17.3):
+        b.tube([S.P(a - 0.03, 2.36, 0.055), S.P(a + 0.03, 2.36, 0.055)], 0.029, "gas_yellow", 12)
+    bills(N1, r, 0.7, 4.0)
+    bills(S, r, ws - 7.2, ws - 4.6)
     S.box(6.0, 6.36, 1.55, 2.05, 0.0005, 0.11, "galv", r=0.005)
     b.tube([S.P(6.18, 2.05, 0.03), S.P(6.18, 2.63, 0.02)], 0.009, "galv", 8)
     for i, (G, a) in enumerate(((N1, 2.9), (N2, 7.4))):

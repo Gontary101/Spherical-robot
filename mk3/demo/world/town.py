@@ -362,7 +362,7 @@ class Face:
         for (h0, d0), (h1, _) in zip(prof[:-1], prof[1:]):
             self.box(a0, a1, z + h0, z + h1 - 0.0005, 0.001, d0, m, r=0.007)
 
-    def door(self, a, z, w, h, m="door_wood", frame="trim", r=None):
+    def door(self, a, z, w, h, m="door_wood", frame="trim", r=None, step=True):
         a0, a1, z1 = a - w / 2, a + w / 2, z + h
         self.reveal(a0, a1, z, z1, 0.22, frame)
         self.box(a0, a1, z + h - 0.42, z + h - 0.36, -0.20, -0.12, m)
@@ -374,7 +374,8 @@ class Face:
             for zz, hh in ((z + 0.18, 0.62), (z + 0.92, (h - 0.42) - 1.10)):
                 self.box(p + 0.12, p + q - 0.12, zz, zz + hh, -0.1495, -0.132, m, r=0.010)
         self.b.rev([(0.011, 0), (0.011, 0.045), (0.028, 0.055), (0.030, 0.07), (0.022, 0.085), (0.0001, 0.088)], "brass", 20, c=self.P(a + 0.07 if q < w else a1 - 0.09, z + 1.05, -0.1495), R=np.stack([self.u, UP, self.n], 1) @ np.diag([1, 1, 1.0]))
-        self.box(a0 - 0.02, a1 + 0.02, z - 0.1592, z + 0.010, 0.002, 0.18, "plinth", r=0.010)
+        if step:
+            self.box(a0 - 0.02, a1 + 0.02, z - 0.1592, z + 0.010, 0.002, 0.18, "plinth", r=0.010)
         self.box(a0 + 0.001, a1 - 0.001, z - 0.02, z + 0.010, -0.21, 0.001, "plinth", r=0.002)
         for p, e in ((a0 - 0.16, a0 - 0.001), (a1 + 0.001, a1 + 0.16)):
             self.box(p, e, z + 0.011, z1, 0.001, 0.045, frame, r=0.006)
@@ -1041,8 +1042,10 @@ def roller(F, a0, a1, z0, z1, r, m="roller"):
     F.box((a0 + a1) / 2 - 0.09, (a0 + a1) / 2 + 0.09, z0 + 0.12, z0 + 0.16, -0.0825, -0.055, "cast_iron", r=0.004)
 
 
-def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="roof_clay", pitch=44, dormers=2, eaves=0.5, shop=None, style="frame_green", awning=None, zfoot=None, sill="zinc", shop_a0=None):
-    """House with a photographed front (facades.FRONTS[name]) on ground level zg; one of the windows below becomes the door, or shop: a shop front."""
+def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="roof_clay", pitch=44, dormers=2, eaves=0.5, shop=None, style="frame_green", awning=None, zfoot=None, sill="zinc", shop_a0=None, shell=False, flush=False, arch=None):
+    """House with a photographed front (facades.FRONTS[name]) on ground level zg; one of the windows below becomes the door, or shop: a shop front.
+    side: 1 a side wall one can see, 2 its gable only (the wall is another front). shell: only the front. flush: stands on a sloping lane (zfoot: under its
+    lowest point), nothing in reach stands out. arch=(a0, a1, top, a2): passage through the house, windows below up to a2 give way."""
     import facades
     free = FREE.get(name)
     f = dict(scan="zaw", scale=0.6, gf=None, **free) if free and not free.get("gf") else dict(scan="zaw", scale=0.6, **free) if free else facts()["front"][name]
@@ -1057,9 +1060,12 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     paint = f.get("paint", 0)
     wins = [(q[0], q[1], q[2], q[3] + zg, q[4] + zg, q[5], q[6], q[7]) for q in f["win"]]
     low = sorted((q for q in wins if q[3] < zg + 2), key=lambda q: q[1])
+    gone = [q for q in low if arch and q[1] < arch[3]]
     gate = low[door] if door is not None and door < len(low) and not free else None
     holes = []
     for q in wins:
+        if q in gone:
+            continue
         if q is gate:
             holes.append((q[1], q[2], zg + 0.15, q[4]))
         else:
@@ -1072,14 +1078,19 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
     if free and "gate" in f:
         a, gw, gh, gm = f["gate"]
         holes.append((a - gw / 2, a + gw / 2, zg + 0.16, zg + 0.16 + gh))
-        F.door(a, zg + 0.16, gw - 0.004, gh, gm, "trim")
-        entry(F, a + gw / 2 + 0.42 if a + gw / 2 + 0.95 < min([q[1] for q in low if q[1] > a] + [w]) else a - gw / 2 - 0.55, zg, r)
+        F.door(a, zg + 0.16, gw - 0.004, gh, gm, "trim", step=not flush)
+        if f.get("entry", True):
+            entry(F, a + gw / 2 + 0.42 if a + gw / 2 + 0.95 < min([q[1] for q in low if q[1] > a] + [w]) else a - gw / 2 - 0.55, zg, r)
     if free and "roller" in f:
         a0, a1, gh = f["roller"]
         holes.append((a0, a1, zg + 0.02, zg + gh))
         roller(F, a0, a1, zg + 0.02, zg + gh, r)
         for x in (a0 + 0.3, (a0 + a1) / 2, a1 - 0.3):         # irons of the sign that hung here
             F.box(x - 0.02, x + 0.02, zg + gh + 0.22, zg + gh + 0.30, 0.001, 0.05, "cast_iron", r=0.004)
+    if arch:
+        holes.append((arch[0], arch[1], zg + 0.003, arch[2]))
+    for h in f.get("open", ()):
+        holes.append((h[0], h[1], zg + h[2], zg + h[3]))
     s0 = shop_a0 or 0.45
     if shop:
         gf = f["gf"]
@@ -1087,22 +1098,28 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
         shopfront(F, s0, w - 0.45, zg + 0.02, gf - 0.45, r, shop, style, awning)
         F.cornice(0.002, w - 0.002, zg + gf - 0.10, [(0, 0.04), (0.07, 0.09), (0.12, 0)], "trim")
     drips = [(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.0, float(r.uniform(0.1, 0.75))) for q in wins if q is not gate] + [(0.0, w, H - 0.02, 1.3, 0.62)]
-    F.wall(0, w, zg, H, holes, m, drips=drips, pipes=(w - 0.16,) if r.random() < 0.8 else ())
+    if gone:
+        drips = [d for d in drips if not any(abs(d[0] + 0.03 - q[1]) < 1e-6 and abs(d[2] + 0.03 - q[3]) < 1e-6 for q in gone)]
+    F.wall(0, w, zg + (0.003 if arch else 0.0), H, holes, m, drips=drips, pipes=(w - 0.16,) if r.random() < 0.8 else ())
     if zfoot is not None:
         F.quad(0, w, zfoot, zg, 0.0, "plinth")
-    base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, s0 - 0.01 if not shop_a0 else shop_a0 - 0.37), (w - 0.44, w - 0.002)) if shop else [(p, q) for p, q in ((0.002, f["gate"][0] - f["gate"][1] / 2 - 0.17), (f["gate"][0] + f["gate"][1] / 2 + 0.17, w - 0.002)) if f["foot"] and q - p > 0.05] if free else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
+    base = ((0.002, gate[1] - 0.17), (gate[2] + 0.17, w - 0.002)) if gate else ((0.002, s0 - 0.01 if not shop_a0 else shop_a0 - 0.37), (w - 0.44, w - 0.002)) if shop else [(p, q) for p, q in (((0.002, f["gate"][0] - f["gate"][1] / 2 - 0.17), (f["gate"][0] + f["gate"][1] / 2 + 0.17, w - 0.002)) if "gate" in f else ((0.002, w - 0.002),)) if f["foot"] and q - p > 0.05] if free else ((0.002, 3.12), (4.93 - 0.24, 4.928)) if scan == "green" else ((0.002, w - 0.002),)
+    if arch:
+        base = [(max(p, arch[3]), q) for p, q in base if q > arch[3] + 0.1]
     for p, q in base:
-        F.box(p, q, zg + 0.002, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
+        F.box(p, q, zfoot if flush else zg + 0.002, zg + (f["foot"] if free and f["foot"] else 0.24), 0.001, 0.045 if not free else 0.028, "plinth", r=0.012)                                  # base course of granite
     if gate:
         a, h = (gate[1] + gate[2]) / 2, gate[4] - zg - 0.15
         F.door(a, zg + 0.16, gate[2] - gate[1] - 0.004, h - 0.012, str(r.choice(["door_wood", "shutter_green", "shutter_brown"])), "trim")
         nx = [q[1] for q in low if q[1] > gate[2]]
         entry(F, gate[2] + 0.42 if (nx[0] if nx else w) > gate[2] + 0.85 else gate[1] - 0.52, zg, r)
     F.cornice(0.002, w - 0.002, H - 0.30, [(0, 0.05), (0.08, 0.10), (0.16, 0.17), (0.25, 0.24), (0.30, 0)], "trim")
+    if shell:
+        return F, H
     zr = roof(F, 0.0, w, H, depth, rooftop, pitch=pitch, over=eaves, r=r, dormers=dormers)
     for i, a in ((0, 0.0), (1, w)):
         gable(F, a, 1 if i else -1, H if side[i] else zg - 0.2, H, depth, ps, pitch=pitch)
-        if side[i]:
+        if side[i] == 1:
             S = Face(b, F.P(a, 0.0, 0.0 if i else -depth), F.u * (1 if i else -1))
             zs = zg if zfoot is None else L.Z1                # beside the square the street and the yard lie lower
             if zfoot is not None:
@@ -1114,7 +1131,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
                 ww = h * (0.72 if "green" in pick[0] else 0.62)
                 if z + h < f["h"] - 0.4 and not any(abs(c - (q[1] + q[2]) / 2) < 0.8 for q in sw):
                     sw.append((str(r.choice(pick)), c - ww / 2, c + ww / 2, zg + z, zg + z + h, bool(r.random() < 0.5), k2, 0))
-            S.wall(0, depth, zfoot if zfoot is not None else zg - 0.2, H, [q[1:5] for q in sw], ps, drips=[(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.1, float(r.uniform(0.2, 0.9))) for q in sw])
+            S.wall(0, depth, zfoot if zfoot is not None else zg + 0.003 if arch else zg - 0.2, H, [q[1:5] for q in sw], ps, drips=[(q[1] - 0.03, q[2] + 0.03, q[3] - 0.03, 1.1, float(r.uniform(0.2, 0.9))) for q in sw])
             S.box(0.002 if name != "cafe" else 0.27, depth - 0.002, zs + 0.002, zs + 0.42, 0.001, 0.045, "plinth", r=0.012)
             for i_, q in enumerate(sw):
                 photo_window(S, q, ps, paint=i_ % 2, deep=0.21)
@@ -1123,8 +1140,13 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
                 for x0, x1, y0, y1 in ((a0, a0 + g, c0, c1), (a1 - g, a1, c0, c1), (a0 + g + 0.0005, a1 - g - 0.0005, c0, c0 + g), (a0 + g + 0.0005, a1 - g - 0.0005, c1 - g, c1)):
                     S.box(x0, x1, y0, y1, -0.205, -0.165, fr, r=0.004)
             mended(S, depth, zg, H, [q[1:5] for q in sw], r)
-    F.b.quad([F.P(w, zg - 0.2, -depth), F.P(0, zg - 0.2, -depth), F.P(0, H, -depth), F.P(w, H, -depth)], ps)
-    pipe(F, w - 0.16 if scan != "green" else 0.10, zg, H)
+    for p, q, z in ((0, w, zg - 0.2),) if not arch else ((0, arch[3], arch[2] + 0.3), (arch[3], w, zg - 0.2)):
+        F.b.quad([F.P(q, z, -depth), F.P(p, z, -depth), F.P(p, H, -depth), F.P(q, H, -depth)], ps)
+    if flush:                                                 # the pipe goes into the wall above one's head
+        pipe(F, w - 0.16, zg + 2.1, H)
+        b.tube([F.P(w - 0.16, zg + 2.23, 0.085), F.P(w - 0.16, zg + 2.15, 0.07), F.P(w - 0.16, zg + 2.08, -0.02)], 0.052, "cast_iron", 12)
+    else:
+        pipe(F, w - 0.16 if scan != "green" else 0.10, zg, H)
     chimney(F, w * float(r.uniform(0.2, 0.8)), -depth / 2 + float(r.uniform(-1.5, -0.6)), H + 1.5, zr + float(r.uniform(0.7, 1.2)))
     if r.random() < 0.6:
         aerial(F, float(r.uniform(0.6, w - 0.6)), -depth / 2 - 0.3, zr + 0.1, r)
@@ -1135,7 +1157,7 @@ def photo_house(b, o, n, name, zg, r, depth=10.0, door=1, side=(0, 0), rooftop="
             relief(F, (p - 1.02) * k, (q - 1.02) * k, zg + (-0.22 + 1.08) * k, zg + (1.27 + 1.08) * k, 0.045, m)
     y = zg + 0.95 + (3.35 + 0.87) * k if not shop and not free else zg + f["gf"] + 0.18 if shop else zg + min(q[3] for q in f["win"] if q[3] > 3) - 0.45
     cable(F, [(0.02, y), (w - 0.30, y + 0.03), (w - 0.30, H - 0.45)] if r.random() < 0.5 else [(0.02, y), (w - 0.02, y + float(r.uniform(-0.04, 0.04)))], r)
-    if not awning:                                            # the cloth of an awning is taken over by wind.py, which wants it square
+    if not awning and not flush:                              # the cloth of an awning is taken over by wind.py, which wants it square
         lean(b, F, r)
     return F, H
 

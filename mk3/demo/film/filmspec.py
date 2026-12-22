@@ -45,6 +45,17 @@ def fit(s):
     return OLD_LAWS.get(a) or (None if a == now else f"made with tyre law {a}, now it is {now}")
 
 
+LEAVES = os.path.join(HERE, "leaves.json")
+
+
+def leaves(s, key=None):
+    """Why the loose leaves of a shot are not checked against its robot and people (leaves.py), or None. key: the leaves of the scene that is open."""
+    if s.get("scene") == "studio": return None
+    d = json.load(open(LEAVES)) if os.path.exists(LEAVES) else {}; o = inputs(s)
+    if d.get("shots", {}).get(s["id"]) != [o["rec"], o["shot"], o["wind"]]: return "loose leaves not checked against this take: python3 leaves.py <fall.npz of the build>"
+    return None if key in (None, d["key"]) else f"leaves.json belongs to leaves {d['key']}, the scene has {key}: python3 leaves.py <fall.npz of the build>"
+
+
 def number(x):
     """A number, or an expression with names of world/layout.py: "X_STAIR + 0.6", "X_WALL - 1", "DESK.x0". So the film follows the world."""
     if not isinstance(x, str): return x
@@ -70,6 +81,10 @@ def numbers(c):
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
     for s in F["shots"]: s["camera"] = numbers(s["camera"])
+    t = w = 0; place = {}
+    for s in F["shots"]:                                         # time of the wind: the place in the whole list, recorded yet or not. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
+        n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without"))
+        place[s["id"]] = w if a is None else a; w += n if a is None else 0; s["wind"] = place[s["id"]] / F["fps"]
     t = 0; F["missing"] = {}; there = {s["id"] for s in F["shots"] if os.path.exists(os.path.join(REC, s["rec"] + ".json"))}
     for s in list(F["shots"]):
         why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"
@@ -195,7 +210,9 @@ def inputs(s):
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
-                                    world=WORLD).items()}
+                                    wind=j("..", "world", "wind.py"), leaves=j("..", "world", "fall_out.json"), world=WORLD).items()}
+    if s.get("scene") == "studio": o["wind"] = o["leaves"] = None
+    else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 
