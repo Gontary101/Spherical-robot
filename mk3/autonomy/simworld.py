@@ -185,6 +185,7 @@ class Sim:
         self.pen = np.zeros(3)                                     # deepest penetration of tyres (beyond their compression), tips, body; m
         self.leans, self.t_lean, self.leaning = 0, 0.0, False      # over 25 deg: how often, and seconds until it drives upright again
         self.path_len, self.vmax, self.max_tilt = 0.0, 0.0, 0.0
+        self.shoulder = self.since = 0.0                           # m, see _scrape()
         self.tnoise = np.ones(4)
         self.height = None
         self.soc = 1.0
@@ -234,7 +235,13 @@ class Sim:
         self.k += 1
         self.t = self.k * DT
         self.s = s = self.r.state()
-        self.path_len += float(math.hypot(*(s["pos"][:2] - s0["pos"][:2])))
+        ds = float(math.hypot(*(s["pos"][:2] - s0["pos"][:2])))
+        self.path_len += ds
+        self.since += ds
+        if self.since > 0.02:
+            if self.w.steps:
+                self._scrape(self.since)
+            self.since = 0.0
         self.vmax = max(self.vmax, abs(s["v"]))
         self.max_tilt = max(self.max_tilt, abs(s["lean"]))
         self.odo.step(s, DT)
@@ -251,6 +258,20 @@ class Sim:
         self.t_lean += DT * self.leaning
         if self.physics:
             self.pen = np.maximum(self.pen, self.r.depth())
+
+    # tyre shoulders: a kerb edge there, nearly along the way, wears the printed shell out (its crown and crossings are no matter)
+    SHOULDER = np.r_[np.arange(0.062, 0.1301, 0.008), -np.arange(0.062, 0.1301, 0.008)]
+
+    def _scrape(self, ds):
+        """Adds ds metres to self.shoulder if a wheel's shoulder rolls along an edge of more than 20 mm at less than 30 deg to it."""
+        p, c, s = self.w.to_plane(self.s["pos"]), math.cos(self.s["yaw"]), math.sin(self.s["yaw"])
+        x, y = np.array([-0.05, 0.0, 0.05])[:, None], self.SHOULDER[None, :]
+        h = self.w.ground(p[0] + c * x - s * y, p[1] + s * x + c * y)
+        for k in (slice(0, 9), slice(9, 18)):
+            d = np.abs(np.diff(h[:, k], axis=1))
+            if (d.max(1) > 0.02).all() and np.ptp(d.argmax(1)) * 0.008 < 0.10 * math.tan(math.radians(30)):
+                self.shoulder += ds
+                return
 
     def _contacts(self):
         d = self.r.d

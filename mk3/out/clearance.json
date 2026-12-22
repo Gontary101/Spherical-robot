@@ -1,28 +1,110 @@
 {
+ "commit": "8a74504 + changes",
  "modules": [
+  "wheel",
+  "arm",
   "body"
  ],
  "need_mm": 1.0,
  "rows": [
   {
-   "motion": "mast 0 ... 120 mm against the body",
-   "pairs": 33,
+   "motion": "arms -93.3 ... 155.1 deg against the body, mast down",
+   "pairs": 347,
    "violations": 0,
-   "min_mm": 2.96,
+   "min_mm": 1.46,
+   "between": [
+    "arm_hub_R",
+    "arm_act_R"
+   ],
+   "mesh_error_mm": 0.036
+  },
+  {
+   "motion": "arms -93.3 ... 155.1 deg against the wheels",
+   "pairs": 18,
+   "violations": 0,
+   "min_mm": 41.78,
+   "between": [
+    "arm_tube_F",
+    "shaft_L1"
+   ],
+   "mesh_error_mm": 0.067
+  },
+  {
+   "motion": "arm against arm, unfolding path down to -90 deg, each arm +-2 deg off it",
+   "pairs": 9,
+   "violations": 0,
+   "min_mm": 3.41,
+   "between": [
+    "inner tip wheel F",
+    "inner tip wheel R"
+   ],
+   "mesh_error_mm": 0.09
+  },
+  {
+   "motion": "arm against arm, front anywhere below 124.4 deg, rear stowed",
+   "pairs": 9,
+   "violations": 0,
+   "min_mm": 3.41,
+   "between": [
+    "inner tip wheel F",
+    "inner tip wheel R"
+   ],
+   "mesh_error_mm": 0.09
+  },
+  {
+   "motion": "arm against arm, both anywhere below 90 deg",
+   "pairs": 9,
+   "violations": 0,
+   "min_mm": 3.41,
+   "between": [
+    "inner tip wheel F",
+    "inner tip wheel R"
+   ],
+   "mesh_error_mm": 0.09
+  },
+  {
+   "motion": "turning wheels against everything stationary",
+   "pairs": 283,
+   "violations": 0,
+   "min_mm": 1.18,
+   "between": [
+    "shaft_L*",
+    "snout_L"
+   ],
+   "mesh_error_mm": 0.043
+  },
+  {
+   "motion": "mast 0 ... 120 mm against the body",
+   "pairs": 39,
+   "violations": 0,
+   "min_mm": 2.99,
    "between": [
     "tail_screw_L",
     "bushing_L0"
-   ]
+   ],
+   "mesh_error_mm": 0.029
+  },
+  {
+   "motion": "mast 0 ... 120 mm against both arms anywhere below 90 deg",
+   "pairs": 2,
+   "violations": 0,
+   "min_mm": 130.11,
+   "between": [
+    "mast",
+    "arm R with its tip"
+   ],
+   "mesh_error_mm": 0.083
   },
   {
    "motion": "running fits at the hub and the mast guide, against the smaller gaps of FIT",
-   "pairs": 3,
+   "pairs": 9,
    "violations": 0,
-   "min_mm": 0.93,
+   "min_mm": 0.68,
    "between": [
-    "rod_L",
-    "guide_block"
-   ]
+    "shaft_R",
+    "snout_R"
+   ],
+   "mesh_error_mm": 0.068
   }
  ]
 }

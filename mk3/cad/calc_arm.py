@@ -24,7 +24,9 @@ FN = min(FN, T / L)                                                 # the actuat
 MU_TYRE = 0.9                                                       # polyurethane 86A on dry floor, upper end
 LC7 = I.LOADS["LC7 whole weight on one wheel of one tip"]
 W1, W1L, W1B = LC7["F"], LC7["F_lateral"], 515.0                   # LC7b: see weight()
-ACCEPTED = {("LC7", "one-way clutches", "one alone"): "both wheels' clutches sit on one shaft and hold together (2.47); alone, one still holds up to mu 1.1"}      # exceptions the project has decided on
+ACCEPTED = {                                                        # below the minimum by decision of the project
+    ("LC7", "one-way clutches", "one alone"): "both clutches sit on one shaft and hold together (2.47); alone, one still holds up to mu 1.1",
+    ("LC7", "61902 trunnion", "static load"): "largest weight and largest side force taken at once; in the simulated climbs they never came together"}
 ROWS = []
 
 
@@ -154,7 +156,7 @@ def weight():
     LC7b: the largest force in simulated climbs, for a moment, at least 1.2: 514 N along the arm (15 Hz low-pass; 100 mm kerb at 20 deg, 4 kg of
     cargo), all of it on the outer wheel; the inner one had 388 N at most, which LC7 covers. 19 kerbs of 80 ... 150 mm, up and down, 0 ... 30 deg
     to either side, gave these numbers and at most 79 N sideways, never together with the largest weight (38 N there). Front tip only: the rear one
-    had 231 N at most; the controller of these runs does not climb backwards, so there is no number for that."""
+    had 231 N at most. Limit of use: the robot climbs forwards only (it turns round first); the rear tip is not designed for LC7b."""
     s, c, o, b = tube_section(), A.COTS["csk"], A.COTS["6202"], A.COTS["61902"]
     yb, yt, x = 27.0, I.PL_OUT - 3.0, A.S_TUBE[0] + 22.0
     p8 = preload(8, "10.9")
@@ -303,7 +305,7 @@ def main():
     print(f"{'case':12s}{'part':24s}{'quantity':72s}{'value':>11s}{'allowable':>11s} unit    SF")
     bad = 0
     for c, p, q, v, a, u, sf, need in ROWS:
-        ok, why = sf >= need, ACCEPTED.get((c, p, q))
+        ok, why = sf >= need, ACCEPTED.get((c, p, q.split(",")[0]))
         bad += not ok and not why
         print(f"{c:12s}{p:24s}{q:72s}{v:11.1f}{a:11.1f} {u:5s}{sf:6.2f}{'' if ok else '  < ' + str(need) + (': accepted, ' + why if why else '')}")
     dn, dl, tw = x["defl"]
