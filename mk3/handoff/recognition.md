@@ -1,11 +1,16 @@
-# Object recognition (state 22 December, 20:30 UTC)
+# Object recognition (state 22 December, 20:25 UTC)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
-## State
-- Steps 1 to 3 done and accepted: D-FINE-S (Apache-2.0, trained on COCO only), measured on rendered and real pictures.
-- Step 4 done: `seen.py` holds the rule and the table by class. A name adds caution or meaning and never takes away an obstacle, a track or a limit (test_rule).
-- Step 5 running: sensor model of the fast simulation (`sensor.py`), missions "follow me" and "lost ball" with and without recognition (`trial.py`). Results: README, "Missions".
-- Long drives (40 m by day, 20 m at dusk, 20 m at night): day 0 false entries, 9 of 10 people, 7 of 7 balls. Night 8 false people, nearly all bollards. That is the number for the measured version.
+## Now
+- 22 December, 20:25 UTC.
+- Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures, 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
+- Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
+- Works, tested (21 tests): what a name changes (`seen.py`), camera model of the fast simulation (`sensor.py`), whom to follow by name (`follow.py`). None of it is in autonomy/ yet.
+- Running: the development runs of the present code: "follow me" seeds 0 and 1, "lost ball" seed 6, no_stairs seed 1 (does not finish in 200 s, with or without recognition), bollards at night in the worst case.
+- Next: 1. freeze a copy; "follow me" on seeds 10 to 17, with recognition against autonomy's own new follow code (seeds 10 to 17 must not be looked at before). 2. "lost ball", 6 seeds. 3. README "Missions".
+  4. give autonomy the lines for stack.py, or keep the simpler way if recognition brings nothing.
+- Blocked by: free cores on the rented machines, nothing else.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 10-17 stops` (then the same with `without`; about 8 minutes a seed and core).
 ## How to use it
 - Real robot: `detect.Detector(name, model.onnx)(picture)` -> `fuse.position(cls, box, depth, scan, pitch, ground, known=...)` -> `memory.take(m, pictures)` -> `p["objects"] = m.objects(t, z)`.
 - Fast simulation: `sensor.Eyes(light, seed).look(...)` instead of the first two; the same memory and the same `p["objects"]` after it. The class `Eyes` in trial.py shows how the truth of the simulation goes in.

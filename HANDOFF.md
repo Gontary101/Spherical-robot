@@ -4,7 +4,7 @@ Read this first if you take over, whoever or whatever you are (a person, or an a
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put
 together from the notes in `mk3/handoff/` each time the work is saved (about every 8 minutes while somebody works); where 5 and 9 disagree, 9 is newer.
 
-**Hand-written part last checked: 22 December 2026, 20:30 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
+**Hand-written part last checked: 22 December 2026, 20:25 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
@@ -46,6 +46,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 |---|---|
 | `python mk3/cad/test_motion.py` | assembly rules of the CAD |
 | `python mk3/cad/calc_arm.py`, `calc_body.py`, `calc_wheel.py` | hand calculations; the last line counts the checks below their minimum |
+| `python mk3/cad/calc_drop.py` | the frame in a hard landing; needs about 21 GB of memory |
 | `python mk3/autonomy/play.py no_stairs --until 15` | the whole navigation in the fast (kinematic) simulation |
 | `python mk3/recognition/test_recognition.py` | recognition |
 | `python mk3/slam/test_slam.py` | localisation; its first part needs no data, then it asks for the folder of a drive (IndexError without one; being repaired) |
@@ -67,14 +68,14 @@ Quick checks that the clone works. The first call of each is slower, because num
 ## 5. State and what is missing
 | area | works, with numbers | missing before it is done |
 |---|---|---|
-| wheel | 111 calculated checks, none below its minimum. Drop on any point without yield: 0.22 m at 35.3 kg, 0.20 m with 4 kg (factor 1.0 against first yield, 1,000 landings for the metal parts) | last run against the final body, then "wheel frozen" |
-| body | ring between the two drives, tube arch on each plate, 6061-T6 plates (factor 2.2), battery keeps 1.8 mm in the hardest landing | the bulkheads tied both plates together and broke (0.5); now each hangs on one plate by a springy flange, deck 2 mm: landing run for 0.22 / 0.20 m, all factors at least 1.15, flange for 1,000 landings. Then "body frozen" |
-| arms | 72 checks pass, two accepted exceptions (`handoff/freeze.md`) | nothing |
+| wheel | 111 calculated checks, none below its minimum. Drop on any point without yield: 0.22 m at 35.3 kg, 0.20 m with 4 kg (factor 1.0 against first yield). 1,000 landings are calculated for straps, rim and snout, NOT for bearings and printed shell | `calc_room.py` on the final body: the last full run had two items just below their minimum (0.47 of 0.5 mm); the check was at fault, is corrected and repeated. Then "wheel frozen" |
+| body | ring between the two drives, tube arch on each plate, 6061-T6 plates (factor 2.1), battery keeps 1.8 mm in the hardest landing, 1,054 parts, 35.14 kg | **the bulkheads break in a landing** (factor 0.4; with a springy flange 0.2, worse): in the landing the plates shift by about 0.6 mm against each other in every direction, so nothing beside the axle may tie them. Being drawn: both bulkheads on the right plate only. Also deck 0.95 and pan 0.99 at the rim. Wanted: every factor at least 1.15 (`cad/calc_drop.py`, last line `FRAME HOLDS`). Then "body frozen" |
+| arms | 72 checks pass, two accepted exceptions (`handoff/freeze.md`) | one more run of `calc_arm.py`: a bond was made longer for 35.3 kg |
 | whole robot | about 35.2 kg, about 1,000 parts, no overlap on the last whole run (before ring and arches) | the freeze run, section 6 step 1 |
-| driving | slabs 20 mm: 16 runs, no fall, edge load at most 521 N. Falls: gets up from every attitude | controller "c6" is NOT released; kerbs with a wrong map: stuck in 26 of 108, repaired for 100 and 150 mm in single cases; 200 mm still fails. All c6 tables so far ran with the LiDAR mast down |
+| driving | mast up: slabs 20 mm 12 runs, no fall, edge load at most 441 N; kerb 150 mm 12 of 12 up and down. Falls: ten attitudes, empty and with 4 kg, 20 of 20 get up on level ground; on 8 deg 17 of 23 are caught, on 12 deg 7 of 27 | controller "c6" is NOT released: side load on a tip 115 N on slabs (90 allowed). Kerbs with a wrong map, tuning seeds: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 |
 | stairs up | tuning seeds with real map errors: 16 of 16, 26 of 26 at low friction, 24 of 26 at high (both failures repaired) | friction test before the first step, freeze, proof: 100 + 30 + 30 fresh climbs, at least 98 of the first 100 to the end, 90 inside every limit |
 | stairs down | tail first: 8 of 10 to the end, 1 of 10 inside every limit | training; may come after the film. Closed for the planner |
-| drop-offs | 1 m: 60 runs, 150 mm: 30 runs, no foot inside the 0.10 m margin (controller c5, tuning) | counted runs with c6 and the reserve that grows with the time since the rim was seen |
+| drop-offs | controller c5, tuning: 1 m 75 runs, 150 mm 60 runs, nobody over the edge. In one set of 15 two feet came inside the 0.10 m margin; since then, with 0.24 m reserve, all clean | the present law (0.20 m, growing with the time since the rim was seen) has not run yet; then counted runs with c6 |
 | missions | fast simulation: night watch passes; the others are running | all seven there, then "daily round" in full physics (half of the film comes from it) |
 | localisation | 0.34 to 0.40 % drift over 100 m, on 4 fresh drives | the map leaned 13 to 15 deg (vertical at the start); loop closure without a false loop; finding itself again |
 | recognition | day 40 m: 0 false entries, 9 of 10 people, 7 of 7 balls. Night 20 m: 8 false people (bollards) | "follow me" and "lost ball" with and without it, on seeds 10 to 17 |
@@ -95,20 +96,21 @@ Quick checks that the clone works. The first call of each is slower, because num
 7. **Finish:** `docs/13` with the honest scorecard of every front, `README.md` with Mk3 on top, final push, report to the owner.
 
 ## 7. Numbers and decisions that hold
-- Loads on a main wheel: edge 600 N in every climb, 820 N once; flat 1,440 N repeated, 2,180 N once. Tip: 383 N per wheel, 515 N together, sideways 80 N aimed at,
-  90 N allowed. Body and arms never touch the ground. Overlap in the contact of a tip at most 0.15 mm.
+- Loads on a main wheel: edge 600 N in every climb, 820 N once; flat 1,440 N repeated, 2,180 N once. Front tip: 383 N on one wheel in every climb, 515 N for a moment; rear tip 383 N. Sideways 80 N
+  aimed at, 90 N allowed. Body and arms never touch the ground. Overlap in the contact of a tip at most 0.15 mm.
 - Slopes: across at most 5 deg, straight up or down at most 12 deg, turning only up to 5 deg, no waiting on more than 5 deg near people.
 - Kerbs up to 150 mm until 200 mm is proven. Stairs up only; none with open risers; the front depth camera must see, otherwise wait and go back down.
 - Drops: one law for feet and tyres, 0.20 m reserve, growing with the time since the rim was last seen. Own scan matching stays off.
 - LiDAR mast: up (0.72 m) whenever the robot drives, climbs or works; down as a ball, while unfolding and getting up. In a sideways fall its head meets the
   ground in 9 of 48 falls; rods in 7075-T6 stand about 0.8 m/s (by hand), they are a spare part.
 - Recognition only adds caution: a name never takes away an obstacle. "Follow me": if the person is lost, stop and look, never take the nearest one.
-- Odometry in the missions is assumed (truth plus about 1 % drift) until `slam/` is linked in.
+- Odometry in the missions is the truth plus an error model measured from the filter in `slam/` (jitter, 0.5 deg tilt per axis, drift), until `slam/` itself is linked in.
 - Film: mist 0.8 outside, 0.6 in the library lobby, none in "wide" and in the workshop; noise threshold .03; at most 75 s a frame on a T4.
 
 ## 8. Traps that cost time
 - **Old numbers.** Results from before a change of tyre law, controller or world are void. Results with dates before 22 December, 16:00 UTC: check first.
 - **Same versions, same digits.** With MuJoCo, NumPy, SciPy and numba as in `requirements.txt` the physics repeats to the last digit on different machines.
+- Seeds that are kept for a proof ("follow me" 10 to 17, benchmark block 7000) must not be run or looked at before the code is frozen.
 - Glass is solid for the simulated sensors; in reality they mostly see through it.
 - `demo/world/prep.py` must never rewrite `setts.npz`: another decoder gives other digits, and every recording would be void.
 - After any change to `sim/model.py` (law), CAD or world, film recordings and checks start again. Freeze first, then record.
@@ -126,39 +128,126 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### body (`mk3/handoff/body.md`, changed 22 Dec, 10:47 UTC)
+### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 20:25 UTC)
+Changed 22 December, 20:35 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
+  (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
+- **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
+  landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
+  the 4 worst landings repeated: 0.66 mm.
+- **Running:** the corrected check over all landings, on the same saved frame.
+- **Next:** when the body is final, `calc_room.py` once more on it. 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the bulkheads of the body (`body.md`). They change the frame's stiffness, and the check takes that from the body's files.
+- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB, `pip install pypardiso`); the last line must be `0 below their minimum`.
+
+### body (`mk3/handoff/body.md`, changed 22 Dec, 20:23 UTC)
+Changed 22 December, 20:35 UTC. Not frozen.
+- **Works** (whole robot, ring and arches in, build of 22 December 18:44): 1,054 parts, 35.14 kg, centre of mass 20.8 mm below the axle, `checks.py --full` 0 problems, arm and mast sweeps proven
+  clear. 50 N on the rim: 1.97 mm, 0.43 mm stay free, it would touch at 61 N (without ring and arches 4.95 mm: it touched).
+- **Fails:** bulkheads in a landing from 0.22 m. Tied to both plates: factor 0.4 (1.15 needed). With a flange as a leaf spring (what `body.py` holds now): 0.20, worse, and 0.30 in the plate beside it
+  (coarse mesh). Cause: the axle turns by up to 7 mrad against the frame, so the plates move by about 0.6 mm against each other in every direction; whatever joins both beside the axle takes that up.
+- **Next, being drawn:** both bulkheads on the RIGHT plate only (the rear one below the folded rear arm), mast and bays hang on that plate alone; no leaf, no pocket behind it.
+- **Also open in that run:** deck 0.95 and pan 0.99 where the wheel's edge presses on the rim (coarse mesh, 650 N; 700 N is now asked).
+- **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
+- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
+
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 20:26 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 10:49 UTC)
-- no section "Now" in this note yet: read the note, and check its date
-
-### control (`mk3/handoff/control.md`, changed 22 Dec, 10:48 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### control (`mk3/handoff/control.md`, changed 22 Dec, 20:24 UTC)
+- State 22 Dec, 20:30 UTC. Tyre law 2.4 (tyre + hard cap beyond |y| = 128 mm, the wheel carries the larger of the two). The LiDAR mast moves in the physics.
+- Works, mast up: stopping from 2 m/s in 0.52 m, 5 m/s in 2.82 m; stands on 20 deg slopes up to 45 deg off the fall line; climbs 28 deg (30 deg not).
+- Works, mast up: kerb 150 mm up 12 of 12 and down 12 of 12 (map noise 4 mm, edge in the right place).
+- Works, mast down: unfold, fold, 20 falls from 0.22 m (0.20 m with 4 kg) in ten attitudes, all get up, body never deeper than 0 mm (24 of 24).
+- Kerbs with a wrong map (edge 10 or 20 mm off, 4 mm noise), seeds used for tuning: 100 mm 16 of 16, 150 mm 14 of 16, 200 mm 11 of 16 (without the shift estimate).
+- FAILS: tip side load 115 N on 20 mm slabs with the mast up (12 runs, 90 allowed); 81 N in 16 other runs with the mast down. Cause not known yet.
+- FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); falls on 12 deg (5 of 12 pushes topple it, 1 of the 5 caught).
+- Running: the map cases with the shift estimate, the mast sample with the mast down, how far the mast's head would dip below the ground in a fall.
+- Next: 1. side load on slabs, 2. the 108 map cases on fresh seeds, 3. copy c6 as a snapshot and tell autonomy, 4. the tables below, both json files.
+- Blocked by: nothing but computing time.
+- Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
 ### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 10:48 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 13:45 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 20:24 UTC)
+22 Dec 20:30 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5.
+- Works, fast (kinematic) simulation: night watch 5 of 5 steps, 117 s; bridge to hill 25 s; false "people" at vans, benches and walls 160 -> 0 on one leg, 520 -> 11 on another.
+- Works, full physics: 1 m drop 30 runs and 150 mm drop 30 runs, no foot and no tyre over the edge, closest foot 0.12 m (reserve 0.24 m; the present 0.20 m plus slip term has not been run yet).
+- Works: stairs seen from the notch of a step: next riser -24 +- 18 mm (map shows it too near), rise 0 +- 4 mm. Climbing stairs stays closed for the planner (`planner.Caps.stairs`).
+- Running: all seven missions, kinematic, one by one, and daily round with a plant in the way.
+- Open now: time trial turns away at the bridge (x 41.6, y -1.2) when it comes at an angle and goes a long way round; follow me loses the person behind the cafe tables (reported, not hidden).
+- Next: 1. that bridge; 2. all seven kinematic in one table; 3. daily round in full physics with c6, state saved every 10 s, then seven recordings for the film from those states; 4. the other six; 5. drop runs, 100 per height; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (mk3/control, not released yet) for steps 3 to 6.
+- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py time_trial` (kinematic, prints every decision; 5 to 15 min)
 
 ### slam (`mk3/handoff/slam.md`, changed 22 Dec, 16:34 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:20 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### recognition (`mk3/handoff/recognition.md`, changed 22 Dec, 20:24 UTC)
+- 22 December, 20:25 UTC.
+- Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures, 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
+- Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
+- Works, tested (21 tests): what a name changes (`seen.py`), camera model of the fast simulation (`sensor.py`), whom to follow by name (`follow.py`). None of it is in autonomy/ yet.
+- Running: the development runs of the present code: "follow me" seeds 0 and 1, "lost ball" seed 6, no_stairs seed 1 (does not finish in 200 s, with or without recognition), bollards at night in the worst case.
+- Next: 1. freeze a copy; "follow me" on seeds 10 to 17, with recognition against autonomy's own new follow code (seeds 10 to 17 must not be looked at before). 2. "lost ball", 6 seeds. 3. README "Missions".
+  4. give autonomy the lines for stack.py, or keep the simpler way if recognition brings nothing.
+- Blocked by: free cores on the rented machines, nothing else.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 10-17 stops` (then the same with `without`; about 8 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 22 Dec, 20:14 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### world (`mk3/handoff/world.md`, changed 22 Dec, 20:25 UTC)
+22 December, 20:35 UTC. "J5" is one built state of the whole town; all files of commit e562170.
+- Works: J5 is built (647 objects, 11.2 million triangles). No mesh cuts itself (382 meshes). Loose things pushed by the robot sink in 0.20 mm at most (119 runs). Football: PASS.
+- Running: overlap check, check for holes, pictures of J5. Not passed yet: do not freeze before they are (state below, point 1).
+- Next: when both pass, J5 is pinned and nobody changes it. The workshop is rebuilt by its own file (town note).
+- Blocked by: nothing.
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4):
+```bash
+export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
+$P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr
+BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
+```
 
-### town (`mk3/handoff/town.md`, changed 22 Dec, 16:24 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### town (`mk3/handoff/town.md`, changed 22 Dec, 20:23 UTC)
+State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
+- **Works, town:** `town.py, sky.py, facades.py, town_quarter.py` are frozen in world J5 (commit e562170). Joint pictures of J4 looked at: lane, passage, crossing, WIDE, no open fault of the town. T4, 1920x1080, 192 samples: 62 to 82 s, 4.4 GB of graphics memory.
+- **Works, air:** `air.py` (motes in the picture, mist as a picture of its own per frame, mixed in when grading). Built into `../film/blender_film.py` and `../film/finish.py` by the film's owner. Strength decided: 0.8 outside, 0.6 in the lobby, none in "wide" and in the workshop.
+- **Air, price measured on the T4:** mist picture (half size, 16 samples) 8.1 to 10.0 s; motes about 0.3 s; the picture after a mist picture about 5 s longer. Limit: 10 s in all.
+- **Running:** measurement of `air.WAIT = True` (mist stays in the scene, switched off), which may save those 5 s. If it does not: 8 samples or a third of the size. After that the line "air.py is final" goes to the film's owner; until then no final frame of a town shot may start.
+- **Next:** `workshop.py`, a new workshop for the shots home, inside, end. Not written yet. `studio.py` (old workshop, part of J5) stays as it is.
+- **Blocked by:** only the queue for the graphics card.
+- **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
 
 ### film (`mk3/handoff/film.md`, changed 22 Dec, 19:38 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### nature (`mk3/handoff/nature.md`, changed 22 Dec, 14:00 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.
+- Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
+- Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
 
-### things (`mk3/handoff/things.md`, changed 22 Dec, 14:58 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+**In place** (`demo/world/green.py`, `wind.py`): trees, planters, park across the street, ivy, loose leaves, valances, wind. Seen in J2 at 1080p. For J3 changed after that: denser crowns, turned leaves yellow, valances 0.8 mm from the bar. green.py built whole here at 13:30; the last change of wind.py (valances) ran only with town.build.
+**Film**: after `frame_set(k)` call `wind.pose(scene, t)`, t = film time in s, 24 fps assumed. Never save a scene after posing. For blur switch `use_motion_blur` on for objects with "rig" or "fly" and the plant libraries (names in `nature_dev/nw.py`). blender_film.py does not call pose() yet: without it plants stand still.
+**Leaf check**: `python3 wind.py check` (film.json, `fall.npz` in world/) writes `fall_out.json`; pose() hides those leaves. Run on kerb, ramp, push, getup with my fall.npz: 1 of 123 (fly_110, ball in "push"). Must run again with the fall.npz of the frozen build and when "round" and "stairs" are recorded.
+**Never measured**: seconds per frame with wind on the GPU, memory, the 1.5 s clip. Here pose() takes 0.1 to 1.3 s of processor per frame. `nature_dev/nw.py <out> <blend> "wind;9.4,2.4,2.1;4.2,-5.6,1.9;26" 13.0 1280 720 48 18` does both (written, never run), `clip.py` makes the mp4.
+Not compared with photographs: bark, park trees; only crowns were (c5, c6).
+
+### things (`mk3/handoff/things.md`, changed 22 Dec, 20:25 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of J5: do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
+- Build and look: the commands under "Now" in `world.md`; one thing alone: `cd mk3/demo/world && $P things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'`.
+- After any change: `python3 check_overlap.py` and `python3 check_loose.py` on a new build.
+
+State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came after it. Everything needed is in mk3/demo/world; nothing depends on a scratch folder.
+- Seen in joint pictures and good: ball, cabinets, bollards, cartons, German wet floor sign, cloth bag, walls, books, cafe table with crumbs, parasol. In J2 also: coat, chalk board with worn frame, lobby and door with the doubled lamps.
+- props.py replaces meshes of units.py at build time (units.BUILD); shapes.json and layout.py are not touched. chair21 wears a jacket, its boxes are in layout.WORN.
+- `python things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'` renders one thing alone into world/out; `python check_selfcut.py x.blend` finds prints that cut their own object (check_overlap.py does not).
+- Needed before the build: `python assets.py`, `python prep.py` (step "art" makes the prints and the floor map).
+- Lobby lamps are 26 / 42 / 60 W (lobby.LIGHT), decided by the coordinator; inside shots get at most +1.0 EV on top (shot list, film/finish.py). The window side must stay the brightest.
+- Whole scene J2: 503 objects, 0 overlaps; two gaps above 1 mm, both the awning valances (wind.py), none here.
+- stalls.py: three market stalls in the lane and the building site in the passage. Fruit and stones lie as MuJoCo left them (stalls.json); only after a change of crates or kinds: `stalls.py --fruit`, then `python3 stalls_settle.py`. The price slates need prep.py step "art" again.
+- Stalls tested in a reduced scene (lane, passage, stalls): 0 overlaps, no gap above 0.9 mm, nothing outside the boxes of quarter.py towards the free way.
+
+Open
+- Stalls: not yet in a joint scene, physics part of check_overlap.py not finished; foot plates, sand and setts behind the site fence have no collision shape (stalls.solids_wanted() gives the plates).
+- (more in the note)
 <!-- live:end -->

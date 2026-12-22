@@ -1,4 +1,10 @@
 # Interior and things (lobby.py, street_things.py, props.py, props_art.py, stalls.py)
+
+## Now
+22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of J5: do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
+- Build and look: the commands under "Now" in `world.md`; one thing alone: `cd mk3/demo/world && $P things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'`.
+- After any change: `python3 check_overlap.py` and `python3 check_loose.py` on a new build.
+
 State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came after it. Everything needed is in mk3/demo/world; nothing depends on a scratch folder.
 - Seen in joint pictures and good: ball, cabinets, bollards, cartons, German wet floor sign, cloth bag, walls, books, cafe table with crumbs, parasol. In J2 also: coat, chalk board with worn frame, lobby and door with the doubled lamps.
 - props.py replaces meshes of units.py at build time (units.BUILD); shapes.json and layout.py are not touched. chair21 wears a jacket, its boxes are in layout.WORN.

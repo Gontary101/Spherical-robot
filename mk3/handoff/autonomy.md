@@ -1,20 +1,24 @@
-# Autonomy (mk3/autonomy/) - handoff, 22 Dec 10:50 UTC
-State: whole stack runs (perception, planner, local_planner, stack, mission, bench, play = missions in the quarter). Nothing is frozen, the final benchmark has not been run.
-Control: use only c5 (`GYRA_MK3_SNAPSHOT=mk3/autonomy/tools/c5`), not the present mk3/control; wait for control's announced "c6". Stairs are closed at every size (planner.Caps.stairs).
-Tools in autonomy/tools: drop.py (drop-off approaches), fallreplay.py (exact replay of a recorded run without the planner, for control), standtest.py, approach3.py (kerbs), quick.py (regression, kinematic), playdbg.py (mission with pictures), qw.py (checks the quarter), rem.sh (rented cores), mk2.sh (Mk2 on the same seeds).
-Last numbers, none of them final:
-- Drop-off, full physics, trial with code that has changed since: 1 m 0 of 50 over the edge, closest tyre 0.30 m, closest foot 0.00 m; 150 mm 0 of 50, tyre 0.27 m, foot 0.16 m. Many runs never came near the edge.
-- Missions, kinematic, one run each: no_stairs 32.6 s, first_aid 47.7 s, 0 touches both; daily_round reached 12 of 20 steps, then stuck at a plant (moved since).
-- no_stairs in full physics FAILED: 99 s, gave up 6.8 m from the desk, 0 touches, 0 falls, largest shock 1.85 g (limit 1.5 g).
-Changed this morning, compiles, NOT yet verified: feet keep 0.10 m from drops (Terrain.drop/rim, stack._feet); the whole-map planner learns only measured, lasting closures (Atlas.learn; false closures caused the failed run); too narrow a way is closed for 60 s, then detour or step reported as not done (Atlas.jams); "touched something" no longer fires while speeding up; Sim starts with the feet on the ground.
-Next: 1. quick.py and drop.py kin, then missions kinematic (all seven, and daily_round with `--moved tubplant3_:3.53,-0.12`); 2. no_stairs and first_aid in full physics; 3. after c6: freeze, 60+ counted approaches per height on new seeds, then bench.py seed0 7000 (never used so far; tuned on 500, 700, 100) and Mk2 on the same seeds.
-Known faults:
-- c5 falls on uneven slabs, even standing still: 2 of 12 placements fell, one more leaned 33 deg, with a step of about 40 mm between the tyres. Recorded runs: rerun `OLD=1 ALL=1 REC=falls drop.py 21 1 1000 full 4|10|26` and `22 1 150 full 3|40`.
-- The planner alone has to keep the robot from backing over edges (c5 does not check).
-- Never tried: follow, dock, events and recorder in play.py in full physics; no ball detection in lost_ball.
-- Localisation is ASSUMED odometry (truth plus about 1 % drift, simworld.Odometry) with my own scan matching on top (match.py); no LiDAR odometry has been run on raw scans. Raw scans and IMU: tools/drive.py + tools/scans.py; SLAM is in mk3/slam.
-- GLASS IS SOLID in the simulation, for LiDAR and depth cameras; in reality both mostly see through it. The robot is therefore safer near glass here than it would be. Open, after the missions: let rays through except nearly straight on, known glass closed on the given map, frames as the hint, low speed near suspected glass.
-Object recognition enters here (interface only, not written): `Autonomy.step(p)` with `p["objects"]`, a list, empty or absent when nothing is recognised, of `dict(cls="person", conf=0.0..1.0, xyz=(x, y, z), size=(l, w, h), t=stamp)`; xyz = centre in the odometry frame, t = time of the picture.
-- Tracker (perception.py): object nearest to a track gives it a class (votes over time); a "person", "dog" or "bicycle" that stands still becomes a track before it moves. The class sets speed limits and margins. It only ever adds caution: an unrecognised thing stays an obstacle.
-- Map: static classes ("car", "chair", "ball") as labels beside the elevation map, `nav.objects(cls)` -> list of (x, y, size, conf, t).
-- Missions: lost_ball asks `nav.objects("ball")`, follow_me takes tracks of class "person" only. With an empty list both work as today.
+# Autonomy (mk3/autonomy/): perception, map, planner, missions
+
+## Now
+22 Dec 20:30 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5.
+- Works, fast (kinematic) simulation: night watch 5 of 5 steps, 117 s; bridge to hill 25 s; false "people" at vans, benches and walls 160 -> 0 on one leg, 520 -> 11 on another.
+- Works, full physics: 1 m drop 30 runs and 150 mm drop 30 runs, no foot and no tyre over the edge, closest foot 0.12 m (reserve 0.24 m; the present 0.20 m plus slip term has not been run yet).
+- Works: stairs seen from the notch of a step: next riser -24 +- 18 mm (map shows it too near), rise 0 +- 4 mm. Climbing stairs stays closed for the planner (`planner.Caps.stairs`).
+- Running: all seven missions, kinematic, one by one, and daily round with a plant in the way.
+- Open now: time trial turns away at the bridge (x 41.6, y -1.2) when it comes at an angle and goes a long way round; follow me loses the person behind the cafe tables (reported, not hidden).
+- Next: 1. that bridge; 2. all seven kinematic in one table; 3. daily round in full physics with c6, state saved every 10 s, then seven recordings for the film from those states; 4. the other six; 5. drop runs, 100 per height; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (mk3/control, not released yet) for steps 3 to 6.
+- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py time_trial` (kinematic, prints every decision; 5 to 15 min)
+
+## What the next owner must know
+- Files: perception.py (elevation map, fine map, tracker), planner.py (Terrain; GlobalPlanner = far + near field; Atlas = whole given map), local_planner.py + fast.py (MPPI, numba), stack.py (behaviour, 10 Hz), mission.py (orders), play.py (missions in the quarter), bench.py (Mk2's 13 scenarios plus kerbs, slopes, rubble, crowd), simworld.py (simulated sensors, odometry; `KinSim` = no forces).
+- Controller: always set `GYRA_MK3_SNAPSHOT=mk3/autonomy/tools/c5`; mk3/control is work in progress until "c6" is announced.
+- `play.py <mission> [--full] [--until s] [--keep folder] [--go-on file] [--rec file]`. `--keep` writes the whole state every 10 s (needs `pip install cloudpickle`), `--go-on` drives on from one; identical in the kinematic simulation, not checked in full physics. Full physics runs about 20 times slower than real time on a loaded core.
+- `test_mission.py` (patrol, follow, turn, cross, closed, battery, fall; kinematic) takes many minutes on a loaded machine; one name at a time is quicker: `python test_mission.py patrol`.
+- Tools: quick.py (regression), drop.py (approaches to drops), edgetest.py, adversary.py (tries to drive it over edges), stairmap.py and rimbias.py (how exactly the map shows stairs and rims), stoptest.py, playdbg.py (mission with pictures), mk2.sh (Mk2 on the same seeds).
+- One rule for drops, in stack._feet and local_planner.View: distance to the rim as freshly seen, minus 0.20 m, minus what the odometry may have slipped since; speed so that it stops within that.
+- Slope rules (planner.Caps.ramp_rules, off with GYRA_NORULES=1): across at most 5 deg, along at most 12, no turning above 5, no waiting on slopes near people. 12 and 20 deg benchmark worlds are therefore "closed by the safety rule"; `bench.py --norules` gives the ability, not allowed in use.
+- Seeds: tuned on 500, 700, 100. Block 7000 is for the one final run and has never been looked at.
+- Not protected or not true to life: steps that no sensor has seen (only driven slowly); GLASS IS SOLID for the simulated LiDAR and cameras; wet ground and glare are not simulated; 150 mm drops are a real risk (an older version fell there, 34 deg); ground seen through a steel grating is taken for the ground (cure: two grounds per map cell, chosen by the height the robot stands on).
+- Odometry in the missions is an error model measured from mk3/slam's filter, not the filter itself; own scan matching (match.py) is used only when the LiDAR odometry is lost. slam hands maps over by `Autonomy.new_map(prior, p2m, number, sure)` (written, not tested). Objects from recognition: `p["objects"]`, only ever adds caution.

@@ -1,0 +1,44 @@
+# Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
+
+## Now
+Changed 22 December, 20:35 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
+  (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
+- **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
+  landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
+  the 4 worst landings repeated: 0.66 mm.
+- **Running:** the corrected check over all landings, on the same saved frame.
+- **Next:** when the body is final, `calc_room.py` once more on it. 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the bulkheads of the body (`body.md`). They change the frame's stiffness, and the check takes that from the body's files.
+- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB, `pip install pypardiso`); the last line must be `0 below their minimum`.
+
+## What the next owner must know
+**Files:** `wheel.py` (parts), `calc_wheel.py` (strength, drop, life), `wheel_fe.py` (shell, finite elements), `wheel_crown.py` (crown pad on ground and nosing), `tyre.py` (load against compression, for
+`sim/model.py`), `calc_room.py` (distances, everything bent). Contract and limits: `cad/README.md`, "wheel.py" and "The tyre". Printing, assembly, limits of use, service: `cad/PRINTING.md`.
+`wheel.build()` also makes the ring between the two drives (`body.drive_axle`): it lies in the wheel's space, its design belongs to the body.
+
+**Order of the checks after a change**
+- Wheel, robot's mass (`M_ROBOT` in `iface.py`) or drop height: `calc_wheel.py`, then `calc_room.py`.
+- Plates, arches, ring, battery line, anything outside abs(y) 48, or the frame's stiffness: `calc_room.py`.
+- Tread or shell: `wheel_crown.py`, `tyre.py`, `calc_wheel.py` (fails when `sim/model.py` differs by more than 10 %). Then every simulation and film recording is void.
+- To use one build of the CAD for several checks: `freeze.py --tree --work DIR --prepare`, see `body.md`.
+
+**Loads the body must bear from the wheel** (hub, both sides of the frame): 10.9 kN / 6.25 kN / 668 N m and 9.25 kN / 7.15 kN / 595 N m, and 700 N on the rim of a side plate. `calc_drop.py` holds them.
+The wheel's own largest force on the rim is 658 N in the last full run and 681 N with the play (4 landings).
+
+**Why things are as they are**
+- 0.22 m, no longer 0.29: the old number stood on a guessed give of the frame. The new one takes the frame as rigid, the hardest case, so no change of the body can make it wrong. The static rating
+  of the inner bearings sets it (1.02), then the straps of the disc (1.01 for 1,000 landings). Do not make parts heavier to raise it: the limit of 35.3 kg is used up.
+- Rubber strip on the edge ring (`stop_strip`, 1 mm TPU): in a tilted landing the wheel's edge comes 8.7 mm inward and the seam is 3 mm wide, so it meets the rim of the plate as soon as the body is
+  pitched by some 5 deg. The strip keeps metal off metal. It is a guard: `calc_wheel.py` does without its help.
+- Arms must be stowed in a hard landing; beside a bent wheel their tips have no room (`calc_room.py` prints it for information).
+- The side blow (LC3, 400 N with 268 N of weight) is asked 0.5 mm instead of 1.0: the tyre's friction cannot give so much force.
+- Landing upright on the shoulder rib loads both hubs, every other landing one. The check must do both.
+
+**Traps**
+- `mk3/out/pad_on_edge.json` (shape of the pressed tread, for the film) is in git, but the scripts that made it are not. If the tread changes, it has to be calculated anew: `wheel_crown.py` has the model
+  of the crown pad, the note inside the file says what each entry is. Flat ground up to 1,440 N, edges up to 600 N; never stretch the last shape.
+- An older number of the wheel still stands in `handoff/freeze.md`: a drop of 0.29 m. Valid: 0.22 / 0.20 m. Limits of the tyre: edge 820 N once, 600 N repeated; flat 2,180 N once, 1,440 N repeated
+  (`stairs/cl.py` and `stairs/prfjoin.py` still ask 1,148 N on the flat, an older and stricter number).
+
+**Open, only a real part can answer:** bending test of the shell's material before long use (`out/wheel_coupon.stl`, how: `cad/README.md`); tyre pressed on a scale against the table in `cad/README.md`.

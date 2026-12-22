@@ -1,4 +1,19 @@
 # Demo world: state on 22 December, 20:00 UTC (lead of the environment)
+
+## Now
+22 December, 20:35 UTC. "J5" is one built state of the whole town; all files of commit e562170.
+- Works: J5 is built (647 objects, 11.2 million triangles). No mesh cuts itself (382 meshes). Loose things pushed by the robot sink in 0.20 mm at most (119 runs). Football: PASS.
+- Running: overlap check, check for holes, pictures of J5. Not passed yet: do not freeze before they are (state below, point 1).
+- Next: when both pass, J5 is pinned and nobody changes it. The workshop is rebuilt by its own file (town note).
+- Blocked by: nothing.
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4):
+```bash
+export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
+$P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr
+BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
+```
+
+## State
 1. **J5 is the state to freeze** (square, lobby, crossing, lane, passage; 647 objects, 11.2 million triangles). All files: commit e562170. Hashes: layout 844c522c4bb3, shapes 02f7babcaeca, setts 19e27c9e816a, settled fb7268192edc, dressing 5bb6c39e19de.
 2. Build and render everything: `cd mk3/demo/world; bash tools/joint.sh out/j` (python = Blender 5.0.1; prep 2 min, build 9 min, 60 to 85 s per picture at 192 samples on a T4, 4.4 GB of graphics memory). `prep.py` makes every intermediate file from the downloads. **It never writes setts.npz** (the physics uses it): it compares and stops when another machine decodes the scans differently; `python prep.py setts!` writes it on purpose. One file with all pictures inside: `python tools/pack.py in.blend out.blend` (1.3 GB), for it `cloud/setup.sh python` is enough.
 3. Checks, all end with RESULT PASS or FAIL. Copy `dressing.json` and `out/visible.npz` of the build back first.

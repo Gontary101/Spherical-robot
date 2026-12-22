@@ -13,7 +13,7 @@ Ten smallest ratios of factor found to factor required so far (tree of 10:44 UTC
 | 1.00 | 1.25 / 1.25 | 40 A steady, 80 A peak | the two AWG 10 wires battery bus L - contactor - motor bus L, current |
 | 1.00 | 1.00 / 1.00 | computer at 25 W for hours, 30 C outside, still air | air in the computer's housing against the 60 C of the J401's data sheet (air flow estimated) |
 | 1.00 | 1.51 / 1.50 | LC7 | bond of the skate wheel's boss on the arm's tip shaft (strength from the data sheet) |
-| 1.01 | 1.01 / 1.00 | drop of 0.29 m on the abs(y) 130 mm circle, no cargo | inner bearings of the wheel, static load |
+| 1.01 | 1.01 / 1.00 | drop of 0.22 m, no cargo (the 0.29 m of this row is withdrawn; run again) | inner bearings of the wheel, static load |
 | 1.01 | 1.52 / 1.50 | LC5: 300 N across + 120 N sideways on the arm | 61902 trunnion bearing, static load |
 | 1.02 | 1.12 / 1.10 | all 12 V loads at once | converter D42V110F12, current |
 | 1.03 | 1.54 / 1.50 | LC5 (arm); LC4, 120 N m (wheel) | 9 x M5 on the RS04's output: slip torque, dowels ignored |

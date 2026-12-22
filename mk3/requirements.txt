@@ -12,7 +12,7 @@ small_gicp==1.0.1
 gtsam==4.3.0
 # recognition (recognition/)
 onnxruntime==1.29.0
-opencv-python-headless
+opencv-python-headless==5.1.0.95
 # CAD (cad/); the finite elements need CalculiX as well (Debian/Ubuntu: calculix-ccx libglu1-mesa libgl1 libxrender1 libxcursor1 libxft2 libxinerama1 poppler-utils)
 cadquery==2.8.0
 cadquery-ocp==7.9.3.1.1
@@ -23,3 +23,4 @@ trimesh==5.2.5
 networkx==3.7
 ezdxf==1.4.5
 reportlab==5.0.1
+pypardiso                      # cad/calc_drop.py, large systems of equations

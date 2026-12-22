@@ -1,4 +1,10 @@
 # Nature and wind: handoff (22 Dec, 14:05 UTC)
+
+## Now
+22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.
+- Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
+- Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
+
 **In place** (`demo/world/green.py`, `wind.py`): trees, planters, park across the street, ivy, loose leaves, valances, wind. Seen in J2 at 1080p. For J3 changed after that: denser crowns, turned leaves yellow, valances 0.8 mm from the bar. green.py built whole here at 13:30; the last change of wind.py (valances) ran only with town.build.
 **Film**: after `frame_set(k)` call `wind.pose(scene, t)`, t = film time in s, 24 fps assumed. Never save a scene after posing. For blur switch `use_motion_blur` on for objects with "rig" or "fly" and the plant libraries (names in `nature_dev/nw.py`). blender_film.py does not call pose() yet: without it plants stand still.
 **Leaf check**: `python3 wind.py check` (film.json, `fall.npz` in world/) writes `fall_out.json`; pose() hides those leaves. Run on kerb, ramp, push, getup with my fall.npz: 1 of 123 (fly_110, ball in "push"). Must run again with the fall.npz of the frozen build and when "round" and "stairs" are recorded.
