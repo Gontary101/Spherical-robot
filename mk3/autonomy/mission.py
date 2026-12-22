@@ -302,7 +302,7 @@ class Mission:
         if q is None:
             ref = me if k["near"] is None else np.asarray(k["near"])
             c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people]
-            if c:
+            if c and min(c)[0] < (3.0 if k["near"] is None else 1.5):  # who wants to be followed stands close by; somebody farther off is on their own way
                 a = min(c, key=lambda x: x[0])[1]
                 self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set())
         else:

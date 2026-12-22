@@ -3,6 +3,7 @@
     FPY tools/flicker.py compare <shot> <dir of the frames> <first> <last> .03,.015,..                                        spread over time, after the camera's motion is taken out
     FILM=tools/film_move.json FPY tools/flicker.py mist t_move <first> <last> <out dir> [quality]     the same frames without and with their mist as n0_, nmist_, for compare with "mist,0"
 """
+import json
 import os
 import sys
 import time
@@ -24,7 +25,7 @@ elif sys.argv[1] == "mist":
     import OpenEXR
     shot, a, b, d, q = sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5], (sys.argv[6:] or ["check"])[0]; F = FS.film(); s = FS.shot(F, shot); os.makedirs(d, exist_ok=True)
     for k in range(a, b):
-        f = os.path.join(FS.OUT, "raw", q, shot, f"f{k:04d}"); assert os.path.exists(f + "_mist.exr"), f + " has no mist"
+        f = os.path.join(FS.OUT, "raw", q, shot, f"f{k:04d}"); assert json.load(open(f + ".json")).get("rooms"), "no mist in this view"
         for n, im in (("0", X.exr(f + ".exr")), ("mist", X.linear(F, s, k, q))):
             with OpenEXR.File({"type": OpenEXR.scanlineimage, "compression": OpenEXR.ZIP_COMPRESSION}, {"RGB": OpenEXR.Channel(im.astype("float32"))}) as o: o.write(f"{d}/n{n}_{k:04d}.exr")
 else:

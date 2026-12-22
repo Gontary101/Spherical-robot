@@ -77,7 +77,10 @@ def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True):
 def linear(F, s, k, qn):
     """Scene-linear frame of a shot."""
     p = os.path.join(FS.OUT, "raw", qn, s["id"], f"f{k:04d}"); rgb = exr(p + ".exr"); g = FS.mist(s)
-    if not g or not os.path.exists(p + "_mist.exr"): return rgb
+    if not g or not json.load(open(p + ".json")).get("rooms"): return rgb      # no mist wanted, or none to be seen from this camera
+    if not os.path.exists(p + "_mist.exr"):                      # every other frame has its own; the rest take it from both neighbours
+        miss = [i for i in (k - 1, k + 1) if not all(os.path.exists(os.path.join(os.path.dirname(p), f"f{i:04d}{e}.exr")) for e in ("", "_mist"))]
+        if miss: raise FileNotFoundError(f"{s['id']} {k}: its mist comes from frames {k - 1} and {k + 1}, but {miss} are not here")
     import air                                                   # the light in the mist (world/air.py); another strength needs no new render
     return np.asarray(air.apply(rgb, p + "_mist.exr", g), np.float32)
 
