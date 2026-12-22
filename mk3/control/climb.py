@@ -558,8 +558,10 @@ class Climber:
         r.planted = self.on[0] and mv == 0
         r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
-        # (with the rear tip in the air nothing holds against the front one: pressed down, it would drive the wheels backwards)
-        r.n0 = 2.0 if self.on[0] and not self.on[1] and not r.planted and abs(r.alpha) < 0.12 else 12.0
+        r.n0 = 12.0
+        if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
+            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards
+            r.planted, r.pull, r.n0 = False, 0.0, 2.0
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)
         return r

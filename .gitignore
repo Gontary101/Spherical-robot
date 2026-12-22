@@ -55,3 +55,6 @@ mk3/out/robot.glb
 mk3/out/robot.json
 mk3/out/cut/
 mk3/release/gyra_mk3.step
+mk3/release/parts/
+mk3/release/stl/
+mk3/release/dxf/

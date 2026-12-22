@@ -38,8 +38,8 @@ class Caps:
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
     kerb = 0.205                            # highest edge climbed, square on (m)
-    kerb_mm = float(os.environ.get("GYRA_KERB_MM", 200))         # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
-    highest = max(min(kerb_mm * 1e-3 + 0.010, kerb), roll_over + 0.006)        # 0: only what the wheels roll over); 10 mm for the error of the map
+    kerb_mm = float(os.environ.get("GYRA_KERB_MM", 50))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
+    highest = 0.0                           # 0: only what the wheels roll over); highest: the same in m on the map (allow())
     align = math.radians(15)                # planner: heading within this of an edge's normal
     pitch = math.tan(math.radians(25))      # steepest slope driven straight up or down
     cross = math.tan(math.radians(10 if ramp_rules else 13))      # steepest slope across the heading: 9 deg, and 1 for the error of the map; from 5 deg on it is dear (askew)
@@ -58,7 +58,13 @@ class Caps:
     zone = 0.30                             # m from an edge within which the robot is busy with it: climbing speed
     square_up = 1.5                         # s to enter or leave such a zone: a flight is squared up to once, not once per step
 
+    @classmethod
+    def allow(cls, mm):
+        """For what has to climb higher than the missions may (benchmark's kerbs, the film's kerb). 10 mm for the error of the map."""
+        cls.kerb_mm, cls.highest = float(mm), max(min(mm * 1e-3 + 0.010, cls.kerb), cls.roll_over + 0.006)
 
+
+Caps.allow(Caps.kerb_mm)
 HEADS = [(2, 0), (2, 1), (2, 2), (1, 2), (0, 2), (-1, 2), (-2, 2), (-2, 1), (-2, 0), (-2, -1), (-2, -2), (-1, -2), (0, -2), (1, -2), (2, -2), (2, -1)]
 NH = len(HEADS)
 ANG = np.unwrap([math.atan2(b, a) for a, b in HEADS])
@@ -352,11 +358,11 @@ class Atlas:
     AGAIN = 3.0                              # s between two searches because of news
     LASTS = 3.0                              # s for which something has to be in the way
 
-    def __init__(self, prior, max_step=Caps.highest):
+    def __init__(self, prior, max_step=None):
         self.p, self.shape = prior, prior["occ"].shape
         step = prior.get("step")
         self.step = np.zeros(self.shape, np.float32) if step is None else step
-        self.max_step = max_step
+        self.max_step = Caps.highest if max_step is None else max_step
         self.known = ndi.binary_dilation(prior["occ"], iterations=2)          # seen again a cell or two beside where the map has it: nothing new
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
         self.grade = np.nan_to_num(np.array(prior.get("grade", np.zeros((2,) + self.shape)), np.float32))

@@ -1216,7 +1216,6 @@ def mast_box():
     s = fuse(box(-b, -a, -w, w, Z_BAY, 214), box(a, b, -w, w, Z_BAY, 97), *[box(-b, 38, *sorted((m * (w - T), m * w)), zs, 214) for m in (1, -1)], *[box(37, b, *sorted((m * (w - T), m * w)), zs, 97) for m in (1, -1)])
     s = s.cut(cyl(62.5, (0, -50, 0), (0, 50, 0)), box(-62.5, 62.5, -50, 50, -90, 0))      # comes from above over the ring; 2.5 mm around the drives
     s = s.fuse(*[box(37.5, 38 + R_STEP, *sorted((m * (w - T), m * w)), 96.5, 97 + R_STEP).cut(cyl(R_STEP, (38 + R_STEP, -50, 97 + R_STEP), (38 + R_STEP, 50, 97 + R_STEP))) for m in (1, -1)])
-    s = s.cut(*[extrude_yz(rrect(0, *q, 9), -b - 1, b + 1) for q in ((0.0, 40.0, 38.0), (-61.0, 32.0, 26.0))])
     s = s.cut(*[mast_pin(m, n) for m in (1, -1) for n in (1, -1)], *[extrude_xz(rrect(*q, 12), -40, 40) for q in ((4.0, 184.0, 52.0, 44.0), (-8.0, 113.0, 68.0, 46.0))], extrude_yz(rrect(0, 132, 36, 56, 9), -b - 1, -a + 1))
     return solid(s.clean())
 

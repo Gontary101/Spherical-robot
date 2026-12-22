@@ -95,8 +95,9 @@ Quick checks that the clone works. The first call of each is slower, because num
    starts; falls from 0.22 / 0.20 m; the benchmark (`autonomy/bench.py`, seed block 7000, never used so far) for Mk3 and Mk2 on the same seeds.
 4. **Missions in full physics:** daily round first, recorded for the film (`play.py --full --rec`), then the other six.
 5. **Localisation and recognition** to the points in section 5. They may finish after the film; the film must then not claim them.
-6. **Film.** A shot is rendered only when it has: a recording with the present tyre law, the leaf check, `verify.py` without a violation on the final robot
-   and world, and a draft somebody has looked at. How: `handoff/film.md`. Stairs only with the proof done, otherwise the ramp, and the caption says so.
+6. **Film.** A shot is rendered only when it has: a recording made with the released controller (c6; the kerb shot c7), tyre law and masses, inside every load limit; the leaf check; the step check
+   (`film/steps.py`: every body moves exactly as its speeds say, no jumps); `verify.py` without a violation on the frozen robot and town J6; a draft somebody has looked at. `render.py` refuses
+   anything else. How: `handoff/film.md`. Stairs only with the proof done, otherwise the ramp; without c7 the lowered kerb (`kerb_low`) instead of the kerb; the caption says so.
 7. **Finish:** `docs/13` with the honest scorecard of every front, `README.md` with Mk3 on top, final push, report to the owner.
 
 ## 7. Numbers and decisions that hold
@@ -191,7 +192,7 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: the masses file from the CAD.
 - Go on with: `cd mk3/bench/tools && python3 mapstat.py 4 '(100,150)' '(-20,-10,10,20)' '(4,)' 4 300` (last number: first seed; 300 and up are unused).
 
-### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 21:50 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 21:51 UTC)
 22 Dec 2026, 21:52 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
 - Up, TUNING seeds: 104 of 105 climbs to the end, 98 inside every limit, 1 safe stop, none rolled back; 1 more refused at the bottom. About 34 s per climb. 32 repeats with today's masses: 32 to the end, 31 inside every limit.
 - Friction test on the ground before the first step (`grip.py`, 1 s, own signals only): error +.02 +-.025; measured below .60 = it does not climb.
