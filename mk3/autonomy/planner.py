@@ -419,7 +419,7 @@ class GlobalPlanner:
         edge = np.take_along_axis(e, k, -1)[..., 0]
         phi = np.take_along_axis(blk(T.phi[si, sj]).transpose(0, 2, 1, 3).reshape(e.shape), k, -1)[..., 0]
         if (edge > 0).any():
-            self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)))
+            self._go_on(edge, phi, blk(T.close[si, sj]).any((1, 3)), solid)
         if self.max_step < Caps.kerb:
             tall |= edge > self.max_step
         rough = blk(T.rough[si, sj]).max((1, 3))
@@ -453,9 +453,10 @@ class GlobalPlanner:
         return dict(tall=tall, tall0=tall0, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
-    def _go_on(edge, phi, close, far=40):
+    def _go_on(edge, phi, close, shut, far=40):
         """A kerb does not end where the robot has not looked closely yet: straight edges go on (up to 4 m) through such cells. Otherwise the
-        way always seems free just beyond the part that is known, and the robot runs along the kerb after it."""
+        way always seems free just beyond the part that is known, and the robot runs along the kerb after it. But not further than the length
+        that has been seen of it, or the side of a box closes a whole room, and not through what stands there."""
         E = edge > 0
         (i, j), (n, m) = np.nonzero(E), E.shape
         c, s, h = np.cos(phi[i, j]), np.sin(phi[i, j]), edge[i, j]
@@ -463,12 +464,19 @@ class GlobalPlanner:
         same = lambda q: E[q] & (np.abs(np.cos(phi[q]) * c + np.sin(phi[q]) * s) > 0.95)  # noqa: E731
         k = sum(same(at(d)).astype(int) for d in (-4, -3, -2, 2, 3, 4)) >= 3
         i, j, c, s, h, f = i[k], j[k], c[k], s[k], h[k], phi[i, j][k]
-        gone = close & ~ndi.binary_dilation(E, iterations=2)
+        gone = close & ~ndi.binary_dilation(E, iterations=2) | shut & ~E
+        long = np.ones(len(i), int)
+        for sg in (1, -1):
+            gap = np.zeros(len(i), int)
+            for d in range(1, far):
+                q = same(at(sg * d))
+                gap = np.where(q | (gap > 3), gap * (gap > 3), gap + 1)
+                long += q & (gap <= 3)
         for sg in (1, -1):
             on = np.ones(len(i), bool)
             for d in range(1, far):
                 q = at(sg * d)
-                on &= ~gone[q]
+                on &= ~gone[q] & (d <= long)
                 new = on & ~close[q]
                 edge[q[0][new], q[1][new]], phi[q[0][new], q[1][new]] = h[new], f[new]
 

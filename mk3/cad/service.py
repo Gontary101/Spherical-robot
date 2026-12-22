@@ -19,10 +19,11 @@ import numpy as np
 
 from assemble import MODULES, build
 from base import *
-from sequence import ARMS, AX, World, posed, unlatch
+from sequence import ARMS, AX, HALVES, World, posed, unlatch
 from stamp import commit
 
 KEY = 180.0
+SHORT = re.compile(r"ring_screw_\w+").fullmatch      # on the bench, through the windows of the ring, with a hex key whose short leg is cut to 18 mm
 X_, Y_, Z_ = (1, 0, 0), (0, 1, 0), (0, 0, 1)
 neg = lambda d: tuple(-x for x in d)
 
@@ -65,17 +66,23 @@ JOBS = {
         ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_), ("outer boss", None, r"omni_boss_R0", neg(Y_)), ("inner boss", None, r"omni_boss_R1", Y_),
         ("shaft with its bearings", None, r"tip_shaft_R|tip_(bearing|spacer)_R\d?", None, PRESS), ("detent plungers", None, r"arm_detent_plunger_R\d", None)],
 }
+JOBS["drive actuators out, the left half is off"] = [("axle: both drives with their ring", r"act_R\d", r"drive_[LR]|drive_ring|ring_shim", Y_)]
+JOBS["axle on the bench: change one drive"] = [("left drive", r"ring_screw_L\d", r"drive_L|ring_shim", Y_)]
 POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k}
 LATCH = {k: ("latch_F", 1) if "front" in k else ("latch_R", -1) for k in JOBS if "drawer" in k or "change the" in k and "arm" in k}      # a quarter turn by hand opens it
-BENCH = {k: _unit("F" if "front" in k else "R") for k in JOBS if "on the bench" in k}
+BENCH = {k: _unit("F" if "front" in k else "R") for k in JOBS if "arm on the bench" in k} | {"drive actuators out, the left half is off": "UNIT:robot without its left half", "axle on the bench: change one drive": r"drive_[LR]|drive_ring|ring_shim"}
 NOTES = {k: "Both wheels have to come off: the journal's screw is behind the near one, the actuator's ten screws are behind the far one. Robot on a stand, both batteries unplugged. Unplug the actuator, the belt panel's camera and lights. "
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
-            "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH}
+            "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
+        {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; mast, bays, deck and front arm stay. "
+            "Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
 
 def units():
-    return {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
+    U = {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
+    H, frame = dict(HALVES), re.compile(r"belly_pan|deck|bulkhead_[FR]|bay_[FR]").fullmatch
+    return U | {"robot without its left half": lambda n: any(f(n) for f in (H["right half"], H["axle"], H["front bay"], U["mast"], frame))}
 
 
 def match(rx, names, U):
@@ -91,7 +98,7 @@ def job(W, steps, U, start=None):
     left |= {q for q in W.P if start is not None and W.own.get(q) and set(W.J[W.own[q]].info["members"]) <= left}
     for piece, screws, parts, d, *undo in steps:
         for j in sorted(match(screws, [j for j in W.J if j in left], U)):
-            W.J[j].tool_len = max(W.J[j].tool_len, KEY)
+            W.J[j].tool_len = max(W.J[j].tool_len, KEY) if not SHORT(j) else W.J[j].tool_len
             ok, o = W.tool(j, left)
             if not ok:
                 bad.append(f"{piece}: no straight key to {j}: {o}")

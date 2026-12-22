@@ -99,8 +99,9 @@ def drive(V, T, D, d, light, net, th, use):
             false.append(q["cls"])
         else:
             o = next((o for o, _ in a.most_common() if o in Q), None)
-            ent[o] += o is not None
-    return Q, false, sum(n - 1 for n in ent.values())
+            ent[o] += 1
+    parts = ent.pop(None, 0)                                 # entries made only of pieces of things or of things too small to count
+    return Q, false, (sum(n - 1 for n in ent.values()), parts)
 
 
 def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine_s"):
@@ -117,7 +118,7 @@ def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine
         s = sorted((w[1] for things, ig, S in tune for w in M.judge([q for q, f, no in S if not no], things, ig)[1] if w[0] == c), reverse=True)
         k = int(ALLOW[c] * len(tune))
         th[c] = round(max(FLOOR, s[k] + .005 if len(s) > k else 0), 3)
-    print("thresholds: picture alone", alone, "\\n            with size    ", th)
+    print("thresholds: picture alone", alone, "\n            with size    ", th)
     R = dict(net=net, thresholds=dict(alone=alone, size=th))
     for name, keys in (("tuning, day and dusk", [("tune", l) for l in ("sun", "shade", "dusk")]), ("test, day", [("test", "sun"), ("test", "shade")]), ("test, dusk", [("test", "dusk")]), ("test, night", [("test", "night")])):
         L = [r for k in keys for r in rows[k]]
@@ -131,24 +132,24 @@ def main(plan, truth, d, dets, plan_dr, truth_dr, d_dr, dets_dr, out, net="dfine
         for name, lights in (("drives, day", ("sun", "shade")), ("drives, dusk", ("dusk",)), ("drives, night", ("night",))):
             W = [(v, l) for v in V.values() for l in lights if l == "sun" and v[0]["sun"] or l != "sun" and not v[0]["sun"]]
             L = [(*split(T[p["id"]]), sort(p, D[f"{p['id']}|{l}|{net}"], d_dr, FLOOR)) for v, l in W for p in v]
-            for n, t, use in (("picture alone", alone, False), ("own threshold, size checked", th, True)):
+            for n, t, use in (("picture alone", alone, False), ("same threshold, size checked", alone, True), ("own threshold, size checked", th, True)):
                 R[f"{name}: single, {n}"] = show(f"{name}: single, {n}"[:60], len(L), count(L, t, use))
-            for n, t, use in (("picture alone + memory", alone, False), ("size + memory", th, True)):
-                H, F, dbl, late, never = {c: [0, 0] for c in M.MAIN}, collections.Counter(), 0, [], 0
+            for n, t, use in (("picture alone + memory", alone, False), ("same threshold, size + memory", alone, True), ("own threshold, size + memory", th, True)):
+                H, F, dbl, parts, late, never = {c: [0, 0] for c in M.MAIN}, collections.Counter(), 0, 0, collections.defaultdict(list), 0
                 for v, l in W:
                     Q, false, two = drive(v, T, D, d_dr, l, net, t, use)
-                    dbl += two
+                    dbl, parts = dbl + two[0], parts + two[1]
                     F.update(false)
                     for o, q in Q.items():
                         if q["views"] >= 3:
                             H[q["cls"]][1] += 1
                             H[q["cls"]][0] += q["entered"] is not None
                             if q["entered"] is not None:
-                                late.append(q["entered"])
+                                late[q["cls"]].append(q["entered"] + 1)
                             if q["cls"] == "person" and q["seen"] is None:
                                 never += 1
-                R[f"{name}: {n}"] = dict(drives=len(W), things={c: h for c, h in H.items() if h[1]}, false_entries=dict(F), double=dbl, people_never_seen=never, first_entered=dict(collections.Counter(late)))
-                print(f"{name}: {n}: {len(W)} drives of 5 views | " + " | ".join(f"{c} entered {a} of {b}, missed {b - a}, false entries {F[c]}" for c, (a, b) in H.items() if b or F[c]) + f" | entered twice {dbl}, people not even seen once {never}, entered at view {dict(sorted(collections.Counter(late).items()))}", flush=True)
+                R[f"{name}: {n}"] = dict(drives=len(W), things={c: h for c, h in H.items() if h[1]}, false_entries=dict(F), double=dbl, pieces=parts, people_never_seen=never, entered_at_view=dict(late))
+                print(f"{name}: {n}: {len(W)} drives of 5 views | " + " | ".join(f"{c} entered {a} of {b}, missed {b - a}, false entries {F[c]}" for c, (a, b) in H.items() if b or F[c]) + f" | entered twice {dbl}, pieces or tiny things entered {parts}, people never seen {never}, people entered at view {sorted(late['person'])}, others {sorted(x for c, l in late.items() if c != 'person' for x in l)}", flush=True)
     json.dump(R, open(out, "w"), indent=1)
 
 

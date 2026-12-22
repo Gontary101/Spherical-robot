@@ -32,7 +32,7 @@ def eyes():
     F, out = FS.film(), []
     for s in F["shots"]:
         for tag, k in (("start", 0), ("middle", s["n"] // 2), ("end", s["n"] - 1)):
-            out.append((f"{s['id']} {tag}", np.array(FS.camera(F, s, k)["pos"], float)))
+            out.append((("studio " if s["scene"] == "studio" else "") + f"{s['id']} {tag}", np.array(FS.camera(F, s, k)["pos"], float)))
     with open(os.path.join(HERE, "..", "film", "film.json")) as f:
         for s in json.load(f)["shots"]:                      # no recording yet: the place of the camera is enough, rays go all round anyway
             if s["id"] in F["missing"]:
@@ -46,7 +46,8 @@ def eyes():
 def ways(step=5.0):
     """Places every few metres wherever the robot has room to stand: (x, y, height of the ground)."""
     xs, ys, H, _, free = Q.raster(0.1)
-    out, C = [], np.argwhere((free > Q.HALF + 0.1) & (H > -0.9))
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    out, C = [], np.argwhere((free > Q.HALF + 0.1) & (H > -0.9) & (X > L.X_WEST + 0.4) & (np.abs(Y) < 44))           # beyond, the street goes on behind the last houses as a backdrop
     C = C[np.lexsort((-free[C[:, 0], C[:, 1]].round(1), (ys[C[:, 1]] // step), (xs[C[:, 0]] // step)))]              # the freest place of every square of the grid
     for i, j in C:
         if not out or (xs[i] // step, ys[j] // step) != out[-1][3:]:
@@ -63,7 +64,7 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
     for o in list(S.objects):                                # not there for a camera
         if o.hide_render:
             o.hide_viewport = True
-    dg = bpy.context.evaluated_depsgraph_get()
+    layers = {c.name: c for c in bpy.context.view_layer.layer_collection.children}
     V = [json.loads(q) for q in subprocess.run(["python3", os.path.abspath(__file__), "places"], capture_output=True, text=True, check=True).stdout.splitlines() if q.startswith("[")]       # Blender's Python may lack scipy
     V, fine = [(n, np.array(p)) for n, p in V], sum(not n.startswith("way") for n, _ in V)
     print(f"{len(V)} places, scene ready after {time.time() - t0:.0f} s", flush=True)
@@ -74,7 +75,16 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0"):
     dense, coarse = grid(float(deg)), grid(3.0 * float(deg))
     bad, sheet, rays = collections.defaultdict(list), collections.Counter(), 0
     mats = {}
+    dg, was = None, None
     for i, (name, p) in enumerate(V):
+        if dg is None or name.startswith("studio") != was:   # the workshop stands in its own collection at the place of the park: a shot sees one of the two
+            was = name.startswith("studio")
+            for n, c in layers.items():
+                if n in ("studio", "campus"):
+                    c.exclude = (n == "studio") != was
+            bpy.context.view_layer.update()
+            dg = bpy.context.evaluated_depsgraph_get()
+            mats.clear()
         for u in dense if i < fine else coarse:
             u, o, far = Vector(u), Vector(p), 0.0
             for _ in range(24):

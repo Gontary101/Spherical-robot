@@ -543,8 +543,10 @@ def landings(pl, HH):
     X = pl.X[f[k == 1]]                                             # free faces that look outward
     n = np.cross(X[:, 1] - X[:, 0], X[:, 2] - X[:, 0]) / 2
     m = abs(n[:, 1]) > .95 * np.linalg.norm(n, axis=1)
-    c = X.mean(1)[m]
-    pl.fA, pl.fr_, pl.fa, pl.fy = abs(n[m, 1]), np.hypot(c[:, 0], c[:, 2]), np.arctan2(c[:, 2], c[:, 0]), c[:, 1]
+    m &= abs(np.hypot(X[:, :, 0], X[:, :, 2]).mean(1) - 268) < 30
+    k = np.array([(i + d / 3, j + d / 3) for i in range(12) for j in range(12) for d in (1, 2) if i + j + d <= 12]) / 12      # 144 equal parts of a triangle: the contact may be 1 mm wide
+    c = np.einsum("ka,nab->nkb", np.c_[1 - k.sum(1), k], X[m]).reshape(-1, 3)
+    pl.fA, pl.fr_, pl.fa, pl.fy = np.repeat(abs(n[m, 1]) / len(k), len(k)), np.hypot(c[:, 0], c[:, 2]), np.arctan2(c[:, 2], c[:, 0]), c[:, 1]
     L = []
     for H in HH:
         H.G = rim(H, pl)

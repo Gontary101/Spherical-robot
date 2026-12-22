@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import camera as C  # noqa: E402
 
+OPEN = -1                                                   # side (along the thin axis) on which the case is open
 CLS = [("P_", "person"), ("x_ball", "ball"), ("ball", "ball"), ("bike", "bicycle"), ("car", "car"), ("chair", "chair"), ("armchair", "chair"), ("x_suitcase", "suitcase"),
        ("bench", "bench"), ("tubplant", "plant"), ("parasol", "umbrella"), ("prop_umbrellas", "umbrella"), ("desk_bag", "suitcase")]
 
@@ -81,6 +82,9 @@ def one(p, d, index, lib, vis):
         if len(ys):
             e["full"] = [int(xs.min()) * 2, int(ys.min()) * 2, int(xs.max()) * 2 + 2, int(ys.max()) * 2 + 2]
         e["dist"] = round(float(np.hypot(*(np.array(e["centre"][:2]) - o[:2]))), 3)
+        if name == "x_suitcase" and it:                       # the model is one half of a case: from its open side it is a shell, not a suitcase; such views do not count
+            a, b = o[:2] - it["at"][:2]
+            e["open"] = bool(OPEN * (-math.sin(it["turn"]) * a + math.cos(it["turn"]) * b) > 0)
         if c == "person":
             top = V[V[:, 2] > hi[2] - 0.24]
             u, v, z = C.project(top, R, o, p["mount"])

@@ -3,7 +3,7 @@ The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any
     python3 mk3/cad/calc_drop.py            # 10 GB, needs pypardiso; exits non-zero if something is below its factor or touches
 
 Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, bulkheads, the housings of the drives with the ring between them, the arches on the rims.
-Pieces touch each other only where a screw holds them (discs of 9 mm). Left out: mast box, bays, drawers, belt panels, arms as struts between the plates (they would only help).
+Plates and sheets hold each other where the screws are (discs of 9 mm), and they press on each other, but do not pull, at the places of pads(). Left out: mast box, bays, drawers, belt panels, arms as struts between the plates (they would only help).
 Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
 by itself and together with the hub's.
 """
@@ -12,6 +12,7 @@ import tempfile
 
 import gmsh
 import scipy.sparse as sp
+from scipy.optimize import nnls
 
 import arm as A
 import body as B
@@ -34,6 +35,14 @@ SY_CAST = 140.0                                                    # MPa, housin
 def drive_housing():
     """Left drive: wall and rear flange of its housing (maker's STEP file: r 55.2 ... 60, flange 6 mm) up to |y| 45, where the hub's seat in pieces() begins."""
     return revolve_y([(43.5, 21.0), (59.0, 21.0), (60.0, 22.0), (60.0, 45.0), (55.2, 45.0), (55.2, 27.0), (43.5, 27.0)])
+
+
+def pads():
+    """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
+    q = [("belly_pan", 1, x, z) for x in (-147, -129, -104, -79, -61, -35, -9, 9, 35, 61, 79, 104, 129, 147) for z in (-175.5, -163.5)]
+    q += [("deck", 1, x, z) for x in (-134, -117, -104, -79, -61, -35, -9, 9, 35, 61, 79, 104, 117, 135, 147) for z in (-85.0, -74.5)]
+    q += [("bulkhead_F", sg, x, z) for x in (67.0, 78.5) for sg, zz in ((1, (-69, -51, -24, -4)), (-1, (-69, -51, -24, 5, 30, 49))) for z in zz]
+    return q + [({"bulkhead_F": "bulkhead_R"}.get(n, n), -sg, -x, z) for n, sg, x, z in q]
 
 
 def pieces(ring=True):
@@ -175,7 +184,7 @@ class Frame:
             i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
             m = (i >= 0) & (j >= i)
             K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
-        self.K, self.R, self.key = K, [], {}
+        self.K, self.R, self.key, self.pads = K, [], {}, []
         cross = np.vstack([t for n, t in self.el.items() if not n.startswith(("plate", "drive"))])
         wt = {"plate_L": body_weights(X, self.el["plate_L"]), "plate_R": body_weights(X, self.el["plate_R"]), "cross": body_weights(X, cross)}
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
@@ -183,6 +192,31 @@ class Frame:
             wt[n] = np.where(m, o, o * (self.G[n]["mass"] - o[m].sum()) / o[~m].sum())
         self.wt, self.tot, self.cross = wt, combine(list(self.G.values())), np.unique(cross)
         self.seat = {s: (lambda n: n[(abs(X[n, 1]) < 59.9) & (self.r[n] < 58.1)])(np.unique(self.el["plate_" + s])) for s in "LR"}
+
+    def pad(self, k, sheet, sg, x, z):
+        """1 N between the flange of a sheet and the plate that lies on it: work done by it on any motion = how far they part."""
+        q = np.zeros((len(self.X), 3))
+        for n, y, s in (("plate_" + "LR"[sg < 0], 60.0, sg), (sheet, 60.0 - SLIT, -sg)):
+            i = np.unique(self.el[n])
+            i = i[(abs(abs(self.X[i, 1]) - y) < 1e-3) & (self.X[i, 1] * sg > 0)]
+            d = np.hypot(self.X[i, 0] - x, self.X[i, 2] - z)
+            assert np.sort(d)[5] < 11, (sheet, sg, x, z, np.sort(d)[:6])
+            i = i[d < max(5.0, np.sort(d)[5] + .01)]
+            q[i] += spread(self.X[i], np.ones(len(i)), np.array([0, s, 0]), np.zeros(3), np.array([x, sg * y, z]))
+        i = np.flatnonzero(q[:, 1])
+        self.pads.append((i, q[i, 1]))
+        self.add(f"pad {k}", i, q[i])
+
+    def press(self, w):
+        """Adds to the combination w the forces with which sheets and plates press on each other: they never go through one another, and never pull."""
+        i = [self.key[f"pad {k}"] for k in range(len(self.pads))]
+        if not hasattr(self, "L"):
+            self.part = np.stack([q @ self.U[n, 1] for n, q in self.pads])                       # how far each pad opens, per load
+            G = self.part[:, i]
+            self.L = np.linalg.cholesky((G + G.T) / 2 + np.eye(len(i)) * 1e-9)
+        w = w.copy()
+        w[i] = nnls(self.L.T, -np.linalg.solve(self.L, self.part @ w), maxiter=3000)[0]
+        return w
 
     def add(self, key, nodes, f):
         """Load f (N) on the nodes, balanced by inertia."""
@@ -264,6 +298,8 @@ def loads(fr):
         fr.add(f"push {a}", n, (0, 1 / len(n), 0))
         n, e = fr.place(a, 6.0, 276.5, 288.0, True), B.pxz(1.0, a)
         fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
+    for k, p in enumerate(pads()):
+        fr.pad(k, *p)
     fr.solve()
 
 
@@ -284,7 +320,7 @@ class Report:
             self.own[(self.own == k) & (y > B.RING_Y)] = len(fr.names)
 
     def comb(self, d):
-        return np.array([d.get(k, 0.0) for k in self.fr.key])
+        return self.fr.press(np.array([d.get(k, 0.0) for k in self.fr.key]))
 
     def hub(self, s, w):
         return {f"hub {s}{i}": v for i, v in enumerate(w)}

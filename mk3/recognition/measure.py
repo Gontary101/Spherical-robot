@@ -57,7 +57,7 @@ def judge(dets, things, ignore=()):
 
 
 def counted(t):
-    return t["cls"] in MAIN and t["px"] >= 150 and t["hidden"] <= .85 and t.get("dist", 0) < 10.5
+    return t["cls"] in MAIN and t["px"] >= 150 and t["hidden"] <= .85 and t.get("dist", 0) < 10.5 and not t.get("open")
 
 
 def rate(k, n):

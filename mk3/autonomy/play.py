@@ -328,9 +328,11 @@ class PlayKin(Touching, KinSim):
 class Play:
     TAKE = 3.0                                              # s for a person to put a parcel into the drawer, or to take it out
 
-    def __init__(self, mid, full=False, seed=0, verbose=True, moved=None):
+    def __init__(self, mid, full=False, seed=0, verbose=True, moved=None, leg=None):
         data = json.load(open(os.path.join(Q.DEMO, "world", "missions.json")))
         self.m = next(m for m in data["missions"] if m["id"] == mid)
+        if leg:                                             # only from one place to others, to look into one thing
+            self.m = dict(self.m, start=leg[0], steps=[dict(do="goto", place=q) for q in leg[1:]])
         q = json.load(open(os.path.join(Q.DEMO, "world", "quarter.json")))
         self.places, self.full, self.verbose = q["places"], full, verbose
         x, y, yaw = self.places[self.m["start"]]
@@ -521,11 +523,12 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--rec")
     ap.add_argument("--moved", default="", help="things that stand elsewhere than on the map: name:dx,dy;...")
+    ap.add_argument("--leg", help="only this part of the way: place,place,...")
     ap.add_argument("--out")
     a = ap.parse_args()
     for mid in a.mission:
         print(mid, flush=True)
-        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}).run(a.until, a.rec)
+        r = Play(mid, a.full, a.seed, moved={q.split(':')[0]: [float(v) for v in q.split(':')[1].split(',')] for q in a.moved.split(';') if q}, leg=a.leg and a.leg.split(",")).run(a.until, a.rec)
         print(json.dumps({k: v for k, v in r.items() if k not in ("log", "steps", "touches", "edge_at_speed")}))
         for e in r["touches"] + r["edge_at_speed"]:
             print("   TOUCH", e)

@@ -34,7 +34,9 @@ ACROSS = 0.255                             # side slope (14 deg) on which it sti
 class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
-    ARM_RATE = 2.4                        # rad/s of the folding arms
+    ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
+    TIP, W_IN, LOST = (0.33, 0.10), 6.0, 1.0
+    CATCH = (0.8, 0.45)                    # rad the body and the axle may lean when the arms go down there
 
     def __init__(self, mass=None, up=0.0):
         """mass (kg), up (m): the robot's own mass and how much higher its centre of mass is than in the table, where known."""
@@ -60,7 +62,8 @@ class LowLevel:
         self.mode, self.busy, self.blocked = None, False, None
         self.qr = [0.0, 0.0]
         self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
-        self.k_fold, self.t_held = 0, 0.0
+        self.k_fold, self.t_held, self.steep, self.turn_in = 0, 0.0, False, 0.0
+        self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
     def limits(self):
         if self.mode == "drive":
@@ -98,17 +101,21 @@ class LowLevel:
         elif request:
             self.want = request
         height = height or FLAT
-        fallen = abs(s["lean"]) > 0.6 or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        fallen = abs(s["lean"]) > (self.LOST if self.turn_in else 0.6) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
         if self.mode is None:
             self.wbc.reset()
             self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
         if fallen and self.mode != "getup":
             self._enter("getup", s)
+        self.dlean += min(dt / 0.010, 1.0) * ((s["lean"] - self.lean0) / dt - self.dlean)
+        self.lean0 = s["lean"]
         if self.mode == "getup":
             g = self._grad(s, height)
-            tau, ok = self.get.step(s, dt, g)
+            self.steep = math.hypot(*g) > 0.05
+            self.w_away, self.caught = RC.steer(s, self.dlean, g), not self.steep
+            tau, ok = self.get.step(s, dt, g, self.w_away if self.steep and abs(s["v"]) > RC.V_STEER else None)
             side = abs(g[1] * math.cos(s["yaw"]) - g[0] * math.sin(s["yaw"]))
-            if math.hypot(*g) > 0.05 and side < ACROSS and abs(s["swing"]) < 0.5 and abs(s["lean"]) < 0.3:
+            if math.hypot(*g) > 0.05 and side < ACROSS and abs(s["swing"]) < self.CATCH[0] and abs(s["lean"]) < self.CATCH[1]:
                 self.want = "unfold"                           # it would roll away: arms down at once, rolling or not; they and the wheels brake it
                 self._enter("unfold", s)
             elif ok:
@@ -120,6 +127,8 @@ class LowLevel:
         # onto such a slope turns across it and stands up
         if self.mode in ("ball", "fold", "unfold") or self.want == "fold":
             gx, gy = self._grad(s, height)
+            self.steep = math.hypot(gx, gy) > 0.05
+            self.w_away = RC.steer(s, self.dlean, (gx, gy))
             self.along = gx * math.cos(s["yaw"]) + gy * math.sin(s["yaw"])
             along = abs(self.along)
             side = abs(gy * math.cos(s["yaw"]) - gx * math.sin(s["yaw"]))      # (lying across more than it can stand on: getting up starts with a turn)
@@ -213,6 +222,21 @@ class LowLevel:
             r.hover += max(foot.under[0] - W.tip_xz(s["qF"], True)[0] * math.tan(slope) - 0.006, 0.0)
         if self.turning:                                       # the front tip's wheels do not roll sideways: no more load than needed
             r.n0 = 2.0
+        # tipping over sideways on a slope it would roll away as a ball: it turns into the fall line while the lower wheel still grips, then it rolls on
+        # its wheels, and the arms brake
+        g = self._grad(s, height)
+        if math.hypot(*g) > 0.05 and abs(s["roll"] + self.TIP[1] * s["roll_rate"]) > self.TIP[0]:
+            self.turn_in = 0.8
+        self.turn_in = max(self.turn_in - dt, 0.0)
+        if self.turn_in:
+            e = math.atan(math.tan(math.atan2(g[1], g[0]) - s["yaw"]))
+            r.yaw, r.w, r.aw, r.n0 = s["yaw"] + e, W.clamp(8.0 * e, -self.W_IN, self.W_IN), 0.0, 2.0
+            dr.yaw = s["yaw"]
+            self.caught = False
+        elif not self.caught:                                  # still rolling down on its arms: it brakes and balances
+            self.caught = abs(s["v"]) < RC.V_STEER
+            r.yaw, r.w, r.aw, r.hover = None, RC.steer(s, self.dlean, g), 0.0, None
+            dr.yaw, dr.w = s["yaw"], 0.0
         return self.wbc.step(s, r, dt)
 
     def _climb(self, s, v_cmd, dt, height):
@@ -234,7 +258,7 @@ class LowLevel:
     # ---------------------------------------------------------------- arms off the ground
     def _arms_free(self, s, v_cmd, w_cmd, dt):
         """The body hangs between the wheels; they keep it upright and still."""
-        r, c = self.ARM_RATE * dt, W.clamp
+        r, c = (self.FAST if self.steep and self.mode == "unfold" else self.ARM_RATE) * dt, W.clamp
         down = W.STOW + math.asin(c((W.R - W.TR) / W.L, 0, 0.97))
         touch = [down, down]
         f, b = self.qr
@@ -255,6 +279,8 @@ class LowLevel:
         v = 0.5 * (s["wl"] + s["wr"]) * W.R
         vref = c(v_cmd, -self.V_BALL, self.V_BALL) if self.mode == "ball" else 0.0
         T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] - 6.0 * v, -9, 9)
+        if self.steep and self.mode == "unfold":               # (rolling away: the arms need an upright body, whatever that does to the speed)
+            T = c(RC.KP * s["swing"] + RC.KD * s["pitch_rate"], -RC.TB, RC.TB)
         if self.mode == "ball":                                # standing: the body leans against the slope
             pg = W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
             ref = c(0.25 * v / W.R - math.asin(c(self.wbc.b.M * W.G * W.R * self.along / pg, -0.8, 0.8)), -0.9, 0.9)
@@ -266,6 +292,8 @@ class LowLevel:
             acc = math.copysign(0.15, vref - self.vb) if abs(vref - self.vb) > 0.01 else 0.0
             T = c(1.9 * math.tanh(self.vb / 0.05) + 0.5 * self.wbc.b.M * W.R * acc + 6.0 * (self.vb - v), -0.5 * hang, 0.5 * hang) + 0.8 * s["pitch_rate"]
         Td = c(-8.0 * s["w"], -7, 7)
+        if self.steep and self.mode == "unfold":
+            Td = c(RC.KW * (self.w_away - s["w"]), -RC.TB, RC.TB)
         if self.mode == "weigh":
             T, done = self.scale.step(s, dt)
             T *= 0.5

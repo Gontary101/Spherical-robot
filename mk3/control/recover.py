@@ -18,7 +18,19 @@ import wbc as W
 
 LEAN = math.radians(25)
 LEAD = 0.32                                # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
+KP, KD, TB = 20.0, 4.0, 20.0               # each wheel, N m per rad and rad/s of the body on a slope, N m
 FOLD = 6.0                                 # rad/s, arms in
+
+
+V_STEER, KW, LEAD_T, W_ST = 0.8, 10.0, 0.12, 3.0       # m/s from which steering keeps it upright; N m per rad/s; s; rad/s
+
+
+def steer(s, dlean, grad):
+    """Turn rate (rad/s) of a robot that rolls down a slope: into the fall line, and at speed into the side it leans to, as on a bicycle."""
+    e = math.atan(math.tan(math.atan2(grad[1], grad[0]) - s["yaw"]))
+    if abs(s["v"]) < V_STEER:
+        return W.clamp(4.0 * e, -3.0, 3.0)
+    return W.clamp(W.G * (s["lean"] + LEAD_T * dlean) / s["v"], -W_ST, W_ST) + W.clamp(1.5 * e, -0.5, 0.5)
 
 
 class GetUp:
@@ -28,7 +40,7 @@ class GetUp:
         self.t = self.quiet = 0.0
         self.side = None
 
-    def step(self, s, dt, grad=(0.0, 0.0)):
+    def step(self, s, dt, grad=(0.0, 0.0), w_away=None):
         """Torques for (wheelL, wheelR, armF, armR), and True once upright and quiet for 0.3 s; 1 s where it lies
         with one wheel higher (a slope, a step): it will not get any more level there. grad: slope of the ground (x, y), from the map."""
         self.t += dt
@@ -48,10 +60,13 @@ class GetUp:
             for i in (0, 1):
                 T[i] = W.clamp(9.0 * (swing - ref) + 1.6 * rate - 3.5 * math.sin(ref) - 0.2 * w[i], -18, 18)        # torque on the body is -T
             steep = math.hypot(*grad)
+            if steep > 0.05:                                   # it rolls away: the body upright and still at once, so that the arms can go down
+                T[0] = T[1] = W.clamp(KP * swing + KD * rate, -TB, TB)
             if steep > 0.03:                                   # to the nearer of the two ways across, or up and down where it is too steep for that
                 e = math.atan(math.tan(math.atan2(grad[1], grad[0]) + (math.pi / 2 if steep < 0.2 else 0.0) - s["yaw"]))
                 most = min(3.0, 1.5 / max(abs(s["v"]), 0.1))   # (turning fast while it rolls throws it over)
                 d = W.clamp(10.0 * (W.clamp(4.0 * e, -most, most) - s["w"]), -18, 18) * min(steep / 0.05, 1.0)
+                d = d if w_away is None else W.clamp(KW * (w_away - s["w"]), -18, 18)
                 T[0], T[1] = T[0] - d, T[1] + d
             ok = abs(swing) < 0.12 and abs(rate) < 0.4 and abs(lean) < 0.3 and abs(w[0]) + abs(w[1]) < 1.0
             self.quiet = self.quiet + dt if ok else 0.0

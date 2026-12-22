@@ -89,7 +89,7 @@ def deskew(x, s, T, X, Q, p, R):
 
 
 class LIO:
-    def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.15, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
+    def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, horizon=300, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
                  q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, C=None, **_):
         """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated. C: that turn as found before (calibration).
         bend: the map bends as it grows, so its vertical may walk (m/s2 per root second)."""

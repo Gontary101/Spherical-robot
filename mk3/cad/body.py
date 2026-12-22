@@ -161,16 +161,16 @@ def pockets():
     return [s, s.mirror("YZ").cut(*[cyl(8.0, (x, 0, z), (x, 100, z)) for x, z in (pxz(R_PS, 180 - a) for a in PAN_SCREWS)])] + [win(p, 6, y=(YP - 1, YP + D_POCKET)) for p in POCKETS]
 
 
-def spoke(p, q, w):
-    """Bar of the plate from p to q (x, z), edges towards the wheel broken by 1 mm."""
-    p, q, h = Vector(p[0], 0, p[1]), Vector(q[0], 0, q[1]), w / 2
+def spoke(p, q, w, w1=None):
+    """Bar of the plate from p to q (x, z), w wide, at its end w1; edges towards the wheel broken by 1 mm."""
+    p, q = Vector(p[0], 0, p[1]), Vector(q[0], 0, q[1])
     u = (q - p).normalized()
-    f = [Vector(0, y, 0) + Vector(-u.z, 0, u.x) * t + p for t, y in ((-h, YP), (h, YP), (h, YO - 1), (h - 1, YO), (1 - h, YO), (-h, YO - 1))]
-    return cq.Solid.extrudeLinear(cq.Face.makeFromWires(cq.Wire.makePolygon(f, close=True)), q - p)
+    f = lambda o, h: cq.Wire.makePolygon([Vector(0, y, 0) + Vector(-u.z, 0, u.x) * t + o for t, y in ((-h, YP), (h, YP), (h, YO - 1), (h - 1, YO), (1 - h, YO), (-h, YO - 1))], close=True)
+    return cq.Solid.makeLoft([f(p, w / 2), f(q, (w1 or w) / 2)], True)
 
 
 R_ARCH, W_ARCH, A_ARCH, ARCH_TABS = 237.0, 15.0, 24.0, (28.0, 68.0, 112.0, 152.0)          # arch on the outer face, carries the top of the rim between front and rear: middle, side, ends (deg), where the plate reaches in to it
-T_ARCH, H_ARCH, W_SPOKE = 1.5, 15.0, (14.0, 10.0)
+T_ARCH, H_ARCH, W_SPOKE = 1.5, 15.0, ((26.0, 12.0), (16.0, 9.0))
 SPOKE = lambda m: ((m * 80, 70), (m * 184.0, 215.4))
 SPEC["rim_arch"] = dict(material="EN AW-6060 T66 square tube 15 x 15 x 1.5", process="roll to a radius of 237 mm (middle), filled with sand; saw to 132 deg, drill 7", finish="anodise black", price=24.0,
                         fit="bonded to the plate with structural acrylic, one M3 at each of the seven places")
@@ -196,8 +196,8 @@ def side_plate():
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (178.0, S.BELLY_Z)] + arc(256.0, -44, 14, 20) + [(200, 60), (150, 40)]
         s = s.fuse(extrude_xz([(m * x, z) for x, z in end], YP, YO))
-        s = s.fuse(spoke(*SPOKE(m), W_SPOKE[0]))
-    s = s.fuse(rim(), spoke((0, 70), (0, 279), W_SPOKE[1]), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
+        s = s.fuse(spoke(*SPOKE(m), *W_SPOKE[0]))
+    s = s.fuse(rim(), spoke((0, 70), (0, 279), *W_SPOKE[1]), *[spoke(pxz(R_ARCH - 8, a), pxz(279, a), 13) for a in ARCH_TABS])
     s = s.fuse(extrude_xz(hull2d(arc(13.0, 0, 350, 24, REST) + [(-68, 98), (-70, 84), (-95, 80)]), YP, YO), extrude_xz(hull2d([(66, 84), (66, 98), (89, 89), (92, 81)]), YP, YO))      # under the folded arm's rest; closes the notch between crown and web
     w = ramps() + pockets()
     for m in (1, -1):
