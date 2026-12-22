@@ -22,6 +22,7 @@ T = 30
 A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
 T_REACT = 0.15                     # command latency plus the jerk limit
 R_PED = 0.25
+FOOT = 0.50                                   # m from the axle to the far end of a foot
 _ARMS = np.array(ARMS)
 BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.tip, Caps.v_side])
 
@@ -75,11 +76,23 @@ class View:
         """How far the wheels can roll on this arc before they come to unseen ground, a drop, an obstacle (or an edge)."""
         return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
 
+    def unseen_foot(self, x, y, th, v, w, reach=1.8):
+        """How far the robot can go on this arc before the foot in front stands over ground that has not been seen (what it stands over now does
+        not count)."""
+        sg, s = math.copysign(1.0, v), np.arange(0.0, reach, CELL)
+        a = th + np.clip(w / v, -4, 4) * sg * s
+        X = x + sg * np.r_[0.0, np.cumsum(np.cos(a[1:]))] * CELL + sg * FOOT * np.cos(a)
+        Y = y + sg * np.r_[0.0, np.cumsum(np.sin(a[1:]))] * CELL + sg * FOOT * np.sin(a)
+        i, j = [np.clip(((q - o) / CELL).astype(int), 0, self.n - 1) for q, o in ((Y, self.c[1]), (X, self.c[0]))]
+        bad = self.unseen[i, j] < 0.06
+        k = int(np.argmin(bad)) if bad[0] else 0                    # out of what it stands over first
+        return float(s[k + int(np.argmax(bad[k:]))]) if bad[k:].any() and not bad.all() else reach
+
     def feet(self, x, y, th):
         """Distance of the foot closest to a drop or to any lower ground behind an edge, for poses of any shape (between the cells: linear)."""
         c, s = np.cos(th), np.sin(th)
         d = np.full(np.shape(x), 9.0)
-        for a in (-0.50, 0.50):
+        for a in (-FOOT, FOOT):
             for b in (-0.05, 0.05):
                 u, v = (x + a * c - b * s - self.c[0]) / CELL - 0.5, (y + a * s + b * c - self.c[1]) / CELL - 0.5
                 u, v = np.clip(u, 0, self.n - 1.001), np.clip(v, 0, self.n - 1.001)

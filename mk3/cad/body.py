@@ -251,7 +251,7 @@ SPEC["mast_pin"] = dict(pn="DIN 7979-D 8 m6 x 20, hardened, inner thread M5", su
 SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order four of 0.1, two of 0.2)", process="laser cut", finish="deburred", price=9.0, note="as many as the measured length asks for: assembly step A")
 
 
-LUG_Z, LUG_A, MAST_AT = (27.4, 41.0), (28.2, 45.0), (13.0, 34.2)      # lugs at the posts at 36 deg, between the windows for the keys; y, z of the screws of the mast box in them
+LUG_Z, LUG_A, MAST_AT = (28.7, 41.0), (28.2, 45.0), (13.0, 34.2)      # lugs at the posts at 36 deg, clear of the way of the screws in the windows; y, z of the screws of the mast box in them
 PIN_R, PIN_L = 4.0, 20.0
 WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (3, 0), 8: (0, -3), 3: (0, -3), 6: (3, 0)}      # deg that the windows beside the lugs give up to the posts
 

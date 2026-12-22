@@ -495,6 +495,9 @@ def passage(coll):
         z += h
         if z > top - 0.05:
             break
+    for a, s in ((a0, 1), (a1, -1)):                          # mortar under them, 3 mm set back: no gap over the setts
+        q = [F.P(a - 0.003 * s, h, d) for h, d in ((L.Z1 - 0.025, -0.001), (L.Z1 - 0.025, -0.32), (L.Z1 + 0.0025, -0.32), (L.Z1 + 0.0025, -0.001))]
+        b.quad(q if s > 0 else q[::-1], "soot_ceiling", uvoff=False)
     k = 9
     c = np.linspace(0.004, 3.536, k + 1)
     for i in range(k):                                        # flat arch: the key stone is higher

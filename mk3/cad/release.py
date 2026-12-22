@@ -120,18 +120,17 @@ def pieces(parts):
 
 
 def place(A, B):
-    """Where the solid A must go to be B, exact to 2 um at every corner, or None"""
-    t = twin(cloud(A), cloud(B)) or ("",)
+    """Where the solid A must go to be B, exact to 2 um at the middle of every face, or None. Corners: most of them, the seams of round holes may lie elsewhere."""
+    (P, a), (Q, b) = cA, cB = cloud(A), cloud(B)
+    t = twin(cA, cB) or ("", None)
     if t[0] != "same" or t[1] is None:
         return None
-    V, W, M = np.array([arr(v) for v in A.Vertices()]), np.array([arr(v) for v in B.Vertices()]), t[1]
-    if len(V) != len(W) or len(V) < 4:
-        return None
-    q = W[cKDTree(W).query((V - arr(A.Center())) @ M + arr(B.Center()))[1]]
-    u, _, v = np.linalg.svd((V - V.mean(0)).T @ (q - q.mean(0)))
+    q = Q[cKDTree(np.c_[Q, .01 * b]).query(np.c_[P @ t[1], .01 * a])[1]]
+    u, _, v = np.linalg.svd((P - P.mean(0)).T @ (q - q.mean(0)))
     M = u @ np.diag([1, 1, np.sign(np.linalg.det(u @ v))]) @ v
-    T = q.mean(0) - V.mean(0) @ M
-    if np.abs(V @ M + T - q).max() > .002 or len(np.unique(q, axis=0)) != len(np.unique(W, axis=0)):
+    T = q.mean(0) + arr(B.Center()) - (P.mean(0) + arr(A.Center())) @ M
+    V, W = (np.array([arr(v) for v in s.Vertices()]) for s in (A, B))
+    if np.abs((P - P.mean(0)) @ M + q.mean(0) - q).max() > .002 or len(V) != len(W) or np.mean(cKDTree(W).query(V @ M + T)[0] < .002) < .6:
         return None
     g = gp_Trsf()
     g.SetValues(*np.c_[M.T, T].ravel())

@@ -3,7 +3,7 @@
 On the card (Blender), after the .blend is loaded:
     air.add(scene, camera, off=objects)   once per shot: motes; they keep away from the objects (robot, people)
     air.pose(scene, t)                    before every frame, t = film time in seconds: where a mote is depends on t and the camera only
-    air.mist(scene, camera, path, seed=k) after the picture of the frame, if air.due(k, n): only the light in the mist, as a picture of its own (OpenEXR,
+    air.mist(scene, camera, path, seed=k) after the picture of the frame, if air.due(k, n, camera): only the light in the mist, as a picture of its own (OpenEXR,
                                           9 s). Gives back the rooms with mist, () when this view needs none: then there is no file
     air.remove(scene)                     everything away again
 When the film is graded (no Blender needed):
@@ -271,10 +271,10 @@ def smooth(v, rgb, r=6, eps=0.02):
     return np.stack(out, -1)
 
 
-def due(k, n):
+def due(k, n, camera=None):
     """Does frame k of a shot with n frames need a mist picture of its own? Every other one: mist changes slowly, and a picture costs 9 s, plus 5 s in the
-    frame after it."""
-    return k % 2 == 0 or k == n - 1
+    frame after it. In the lobby every one: beside a person who passes 3 m from the lens the mist taken from the neighbours was off by 11 of 255 (4.5 outside)."""
+    return k % 2 == 0 or k == n - 1 or (camera is not None and "lobby" in rooms(camera))
 
 
 def _numbered(path, step):
@@ -293,9 +293,10 @@ def _picture(path):
 
 
 def between(rgb, path):
-    """Mist of a frame that has no picture of it: the frames before and after it, each moved along with what one sees in the finished pictures."""
+    """Mist of a frame that has no picture of it: from the frames before and after it, each moved along with what one sees in the finished pictures. Where
+    something passes, the ground beside it is hidden in one of them: the one whose moved picture fits this frame better counts more."""
     import cv2
-    out = []
+    out = weights = 0
     for step in (-1, 1):
         p = _numbered(path, step)
         q = p.replace("_mist", "")
@@ -303,11 +304,18 @@ def between(rgb, path):
             continue
         v = np.dstack(read(p))
         size = v.shape[1::-1]
-        a, b = (np.uint8(255 * np.clip(cv2.resize(np.maximum(x, 0), size, interpolation=cv2.INTER_AREA).mean(-1), 0, 1.5) ** (1 / 2.2) / 1.21) for x in (rgb, _picture(q)))
-        flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(a, b, None)
-        y, x = np.mgrid[0:size[1], 0:size[0]].astype(np.float32)
-        out.append(cv2.remap(v, x + flow[..., 0], y + flow[..., 1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE))
-    return sum(out) / len(out) if out else None
+        a, b = (np.clip(cv2.resize(np.maximum(x, 0), size, interpolation=cv2.INTER_AREA), 0, 1.5).astype(np.float32) ** (1 / 2.2) / 1.21 for x in (rgb, _picture(q)))
+        flow = cv2.DISOpticalFlow_create(cv2.DISOPTICAL_FLOW_PRESET_MEDIUM).calc(*(np.uint8(255 * x.mean(-1)) for x in (a, b)), None)
+        Y, X = np.mgrid[0:size[1], 0:size[0]].astype(np.float32)
+        few = flow[8::16, 8::16].copy()                       # beside an edge the flow is often that of the other side: what moves around it as a second try
+        wide = [cv2.resize(cv2.erode(m, np.ones((5, 5))) if k else cv2.dilate(m, np.ones((5, 5))), size, interpolation=cv2.INTER_LINEAR) for m in (few[..., 0], few[..., 1]) for k in (0, 1)]
+        for f in (flow, np.dstack([wide[0], wide[2]]), np.dstack([wide[1], wide[3]]), np.dstack([wide[0], wide[3]]), np.dstack([wide[1], wide[2]])):
+            x, y = X + f[..., 0], Y + f[..., 1]
+            off = np.abs(a - cv2.remap(b, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)).max(-1)
+            w = (np.exp(-(cv2.GaussianBlur(off, (0, 0), 2.0) / 0.02) ** 2) * ((x >= 0) & (x < size[0]) & (y >= 0) & (y < size[1])) + 1e-4)[..., None]
+            out = out + w * cv2.remap(v, x, y, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            weights = weights + w
+    return out / weights if np.ndim(weights) else None
 
 
 def apply(rgb, path, gain=1.0):

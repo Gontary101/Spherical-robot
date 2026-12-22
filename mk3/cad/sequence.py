@@ -324,7 +324,7 @@ _half = lambda s, t, n: re.compile(rf"plate_{s}|rim_arch_{s}|arm_(ring|act)_{t}|
 HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F")), ("axle", re.compile(r"drive_ring|ring_shim|drive_[LR]").fullmatch),
           ("front bay", re.compile(r"bay_F|eth_switch(_p\d)?|servo_if(_p\d)?").fullmatch),
           *[(f"hub core {s}", re.compile(rf"(snout|hub|bearing\d|shim\d|circlip|vring)_{s}").fullmatch) for s in "LR"]]
-STAGES = [r"right half", r"axle", r"belly_pan|deck", r"bay_[FR]|front bay|mast", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
+STAGES = [r"right half", r"axle", r"belly_pan|deck", r"bay_[FR]|front bay|mast(_pin_\w+)?", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
           r"belt panel \w|led_line_\w|seam\w+|console|bay_lid|.*drawer.*", r"plug_\w", r"cap_\w|white_ring\w+"]                          # order of building; None: all the rest
 
 

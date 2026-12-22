@@ -6,6 +6,7 @@
 "missing": {
 "wide": "no recording round",
 "zebra": "no recording round",
+"kerb_low": "not chosen: film.json takes kerb (\"choice\")",
 "people": "no recording round",
 "sense": "no recording round",
 "stairs": "no recording stairs",

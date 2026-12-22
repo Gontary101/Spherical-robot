@@ -115,7 +115,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 - Recognition only adds caution: a name never takes away an obstacle. "Follow me": if the person is lost, stop and look, never take the nearest one.
 - Odometry in the missions is an error model on the true pose, with figures measured on the filter in `slam/`; the filter itself is not linked in yet. The slip beside
   a lone wall (72 mm in 10 s) or on open ground (160 mm) is not in the model yet: it must be before the counted drop-off runs.
-- Film: mist 0.8 outside, 0.6 in the library lobby, none in "wide" and in the workshop, a mist picture of its own only for every other frame (the frames between take it from their neighbours; still to be checked round moving things); noise threshold .03; at most 75 s a frame on a T4.
+- Film: mist 0.8 outside, 0.6 in the library lobby, none in "wide" and in the workshop, a mist picture of its own for every other frame (the frames between take it from their neighbours; checked round moving things), for every frame in "desk", and none at all in shots with the sun behind the camera; noise threshold .03; at most 75 s a frame on a T4.
 
 ## 8. Traps that cost time
 - **Old numbers.** Results from before a change of tyre law, controller or world are void. Results with dates before 22 December, 16:00 UTC: check first.
@@ -203,16 +203,17 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 - Open with the arm: force along it at its root, 100 Hz, up to 643 N at a landing (it is calculated for 515); bending 89 N m (120).
 - Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 14000` (the same proof on other seeds, 4 processes, about 20 minutes)
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 20:24 UTC)
-22 Dec 20:30 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5.
-- Works, fast (kinematic) simulation: night watch 5 of 5 steps, 117 s; bridge to hill 25 s; false "people" at vans, benches and walls 160 -> 0 on one leg, 520 -> 11 on another.
-- Works, full physics: 1 m drop 30 runs and 150 mm drop 30 runs, no foot and no tyre over the edge, closest foot 0.12 m (reserve 0.24 m; the present 0.20 m plus slip term has not been run yet).
-- Works: stairs seen from the notch of a step: next riser -24 +- 18 mm (map shows it too near), rise 0 +- 4 mm. Climbing stairs stays closed for the planner (`planner.Caps.stairs`).
-- Running: all seven missions, kinematic, one by one, and daily round with a plant in the way.
-- Open now: time trial turns away at the bridge (x 41.6, y -1.2) when it comes at an angle and goes a long way round; follow me loses the person behind the cafe tables (reported, not hidden).
-- Next: 1. that bridge; 2. all seven kinematic in one table; 3. daily round in full physics with c6, state saved every 10 s, then seven recordings for the film from those states; 4. the other six; 5. drop runs, 100 per height; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (mk3/control, not released yet) for steps 3 to 6.
-- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py time_trial` (kinematic, prints every decision; 5 to 15 min)
+### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 21:58 UTC)
+22 Dec 22:00 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
+- Decided: no kerb above 50 mm (`planner.Caps.kerb_mm`, env GYRA_KERB_MM) until control has proven more. No mission needs one: all keep their ways and times at 50 mm; at 0 only daily_round gets longer (cable bridge of 45 mm in the passage).
+- Works, fast (kinematic) simulation: night_watch 106 to 117 s, first_aid 54 s, no_stairs 53 to 90 s, time_trial 276 s (was 417; the bridge is solved). Drops with a pose that slides as the SLAM filter's does: 0 of 36 over the edge.
+- Works, full physics: 1 m and 150 mm drops 30 runs each, no foot or tyre over the edge (older code, reserve 0.24 m).
+- New this evening: half a turn on the spot before the map begins; every full-physics mission writes `loads` and `passed` (383/515 N on a tip, 90 N sideways, 600/820 N on an edge); front foot stops 0.10 m before unseen ground; a rim turned away from is given 0.15 m more, after three turns it is closed for a minute; the way chosen last is 20 % cheaper (against going to and fro).
+- Running: all seven missions, kinematic, at 50 mm; drop block seed 72.
+- Open: follow_me loses the person (13 to 15 % of the time right); daily_round went to and fro at (6, 20) after lane_west for minutes; turning on flat ground already takes 83 of 90 N sideways (told to control).
+- Next: 1. those two; 2. all seven kinematic in one table; 3. daily_round in full physics with c6, state every 10 s, then film recordings from those states; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (not released yet) for steps 3 to 6.
+- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
 ### slam (`mk3/handoff/slam.md`, changed 22 Dec, 20:55 UTC)
 (22 Dec, 21:00 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on; the counted test drives of this version have not been run yet.)
@@ -239,11 +240,12 @@ Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: free cores on the rented machines (controller c6 and the body go first), nothing else.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c5 UNTIL=130 python trial.py follow out.jsonl with day 0-1 stops` (then the same with `without`; 4 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 22 Dec, 20:52 UTC)
-22 December, 20:55 UTC. "J5" is one built state of the whole town, made from the files of commit e562170 (sha1 of the packed scene: bffe251d...).
-- Works: J5 passed every check: overlap (647 objects, 1,870 pairs, 0), picture against physics in square, lane, passage, crossing, no mesh cuts itself (382), no open place in the view of any film camera (231 places, 1.7 million rays), loose things sink in 0.20 mm at most (119 runs), football. Pictures of the crossing, WIDE and the lane were looked at.
-- Running: nothing. The workshop is rebuilt in a file and a scene of its own (town note).
-- Next: nobody changes a file that `build_scene.py` reads until the film is rendered. Then the points under "Open".
+### world (`mk3/handoff/world.md`, changed 22 Dec, 21:58 UTC)
+22 December, 22:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, sha1 of the packed scene bffe251d...) is good for drafts only; J6 replaces it.
+- J5 is NOT without holes, as this note said before: a finer check (one ray every 3 cm from straight above) found 17 openings in the ground that film cameras can see, the largest a slit of 15 mm along the terrace wall. The cures are in the sources: joints of steps, cheeks and walls, strips of paving, foot of the passage.
+- Changed for J6 as well: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, darker trees behind the lane.
+- Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py, check_ball.py now looks at both. Older recordings and trials with a rolling ball do not count.
+- Running: build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
 - Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash

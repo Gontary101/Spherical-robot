@@ -81,7 +81,6 @@ def film(F, s, S, act):
             for x in fly:
                 if not x.hide_render: leaf[x.name].append([*x.evaluated_get(dg).matrix_world.translation])
             c = FS.camera(F, s, f); eye.append([c["pos"], np.asarray(c["pos"]) - 3 * np.asarray(c["R"])[:, 2]])
-        for x in cloth: v = np.empty(3 * len(x.data.vertices), np.float32); x.data.vertices.foreach_get("co", v); veil[x.name].append(v.reshape(-1, 3)[::5])
         now = {x.name for x in S.objects if x.type == "MESH" and x.hide_render and x not in off}
         if seen is not None and now != seen: o.append((f"appears or vanishes: {', '.join(sorted(now ^ seen)[:4])}", 1.0, 0.0, None, k))
         seen = now
@@ -93,10 +92,12 @@ def film(F, s, S, act):
         if b in Z: (d, i), (a, j) = follows(P[:, :3], P[:, 3:], Z[b], hz, t, not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
         else: d, i, _ = alone(P[:, None, :3], T); o.append((f"step {b} alone", d, SMALL, at(P[i]), fr(i)))
     for j, H in enumerate(bones): H = np.array(H); d, i, p = alone(H, T); o.append((f"step person{j} limb alone", d, SMALL, at(H[i, p]), fr(i)))
-    for what, L, u in (("leaf", leaf, 3), ("cloth", veil, 1)):
-        for m, P in L.items():
-            if len(P) > 3: P = np.array(P).reshape(len(P), -1, 3); d, i, p = alone(P, T[:: 3 // u][: len(P)]); o.append((f"step {what} {m} alone", d, SMALL, at(P[i, p]), i // u))
+    for m, P in leaf.items():
+        if len(P) > 3: P = np.array(P).reshape(len(P), 1, 3); d, i, p = alone(P, T[: len(P)]); o.append((f"step leaf {m} alone", d, SMALL, at(P[i, p]), fr(i)))
     if B:
+        for x in cloth:                                          # an awning beats at 2.3 times a second: four times a frame, its own numbers again
+            for q in np.arange(0, n, .25): B.w.pose_cloth(x, B.t0 + q / F["fps"]); v = np.empty(3 * len(x.data.vertices), np.float32); x.data.vertices.foreach_get("co", v); veil[x.name].append(v.reshape(-1, 3)[::5])
+            P = np.array(veil[x.name]); d, i, p = alone(P, np.arange(len(P)) / 4 / F["fps"]); o.append((f"step cloth {x.name} alone", d, SMALL, at(np.array(x.matrix_world) @ [*P[i, p], 1]), i // 4))
         for x in plants:                                         # every 20th shoot, twice a frame, as pose_tree stores them
             R = B.w._rig(x); Y = np.array([B.w.shoots_at(R, B.t0 + (k - .5) / F["fps"], B.w.KP, B.w.KA)[0][::20] for k in np.arange(0, n + .5, .5)]); sc = float(np.max(x.matrix_world.to_scale())); d, i, p = alone(Y * sc, np.arange(len(Y)) / 2 / F["fps"]); o.append((f"step twig {x.name} alone", d, SMALL, at(x.matrix_world.translation), i // 2)); R.pop("_last", None)
     E = np.array(eye); d, i, p = alone(E, T); o.append(("step camera alone", d, SMALL, at(E[i, 0]), fr(i))); print(f"  {s['id']}: steps of {len(X)} rigid bodies, {len(bones)} people, {sum(len(P) > 3 for P in leaf.values())} leaves, {len(plants)} plants, {len(cloth)} cloths and the camera over {n} exposures", flush=True)

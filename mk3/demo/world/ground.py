@@ -703,7 +703,7 @@ def steps(coll):
         for y in ys:
             w = L.WALL_IN - 0.0005                           # the cheek stands that far behind the edge of its coping
             a, c = y - (0.0021 if y > L.STAIR_Y[0] else w), y + (0.0021 if y < L.STAIR_Y[1] else w)
-            z0, z1 = z - 0.010 if i else z - 0.05, z + L.RISE - 0.010
+            z0, z1 = z - 0.010 if i else z - 0.05, z + L.RISE - (0.010 if i < L.NSTEP - 1 else 0.0115)                    # (the top one passes under the bed of the square)
             e = x + L.RUN + (0.010 if i < L.NSTEP - 1 else -0.010)                                      # on to the front of the next one
             b.quad([(x + 0.010, a, z0), (x + 0.010, a, z1), (x + 0.010, c, z1), (x + 0.010, c, z0)], "bed_dry")
             b.quad([(x + 0.010, a, z1), (e, a, z1), (e, c, z1), (x + 0.010, c, z1)], "bed_dry")
@@ -862,8 +862,8 @@ def abut(b, y, w, flush):
         V.append([(x + t, y - sg * (r - t - 0.0002), z), (x + t, y + w + (sg * (r - t - 0.0002) if flush else -sg * 0.0003), z)][::-int(sg)])
     b.sheet(np.array(V)[:, ::-1], "bed_dry", np.array(V)[:, ::-1][..., 1:], uvoff=False)
     if flush:                                                # and through the coping
-        x, a, c = L.X_SQ + 0.0036, y + w / 2 - 0.0028, y + w / 2 + 0.0028
-        b.quad([(x, c, top - L.COPING + 0.001), (x, a, top - L.COPING + 0.001), (x, a, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
+        x, a, c, top = L.X_SQ + 0.0036, y + sg * 0.001 - 0.0018, y + sg * 0.001 + 0.0018, top - 0.0019         # between the stones, below their rounded edges
+        b.quad([(x, c, top - L.COPING + 0.0029), (x, a, top - L.COPING + 0.0029), (x, a, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
         b.quad([(x, a, top - 0.0036), (L.X_SQ + 0.24, a, top - 0.0036), (L.X_SQ + 0.24, c, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
 
 

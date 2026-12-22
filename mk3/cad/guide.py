@@ -326,7 +326,7 @@ def main(mods):
     W, U = Q.prove(mods)
     bad = Q.write(W, U)
     P = list(W.P.values())
-    robot = masses(P)[2]
+    robot = masses(P + list(W.loose))[2]
     pages = units_of(W, U)
     f = os.path.join(OUT, "build_guide.pdf")
     c = Canvas(f, pagesize=(W_, H_))
@@ -339,7 +339,7 @@ def main(mods):
     loose = sorted(p.name for p in W.loose)
     snap = "; ".join(sorted({" in ".join(words(re.sub(r"\d+", "", n)) for n in sorted(q, key=lambda n: W.P[n].shape.Volume())) + f": {g:g} mm" for q, g in W.snap.items()}))
     text_page(c, "GYRA Mk3: build guide", [
-        f"{len(P) - len(fast)} parts and {len(fast)} fasteners, {robot['mass']:.1f} kg. {len(pages)} pages of drawings: first the units that one person builds on the bench, then the robot itself.",
+        f"{len(P) - len(fast)} parts, {len(fast)} fasteners and {len(loose)} cables, tapes and labels: {robot['mass']:.1f} kg. {len(pages)} pages of drawings: first the units that one person builds on the bench, then the robot itself.",
         "<b>How the order was found.</b> A program took the finished CAD apart piece by piece: a piece may leave only along a straight line, without touching anything that is still there, "
         "and a screw only if a straight key reaches it. This guide is that list read backwards, so every step is known to be possible. " + ("Everything came apart, with the exceptions below." if not bad else f"<b>{bad} pieces did not come apart yet: the guide is incomplete.</b>"),
         "<b>Reading a page.</b> The numbers are the order of assembly. Each piece is drawn pulled out along the way it goes in; grey parts are already in place. Under a piece: how it is held (glue, fit), then its screws with key and torque.",

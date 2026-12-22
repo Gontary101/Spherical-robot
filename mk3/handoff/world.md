@@ -1,10 +1,11 @@
 # Demo world: state on 22 December, 20:00 UTC (lead of the environment)
 
 ## Now
-22 December, 20:55 UTC. "J5" is one built state of the whole town, made from the files of commit e562170 (sha1 of the packed scene: bffe251d...).
-- Works: J5 passed every check: overlap (647 objects, 1,870 pairs, 0), picture against physics in square, lane, passage, crossing, no mesh cuts itself (382), no open place in the view of any film camera (231 places, 1.7 million rays), loose things sink in 0.20 mm at most (119 runs), football. Pictures of the crossing, WIDE and the lane were looked at.
-- Running: nothing. The workshop is rebuilt in a file and a scene of its own (town note).
-- Next: nobody changes a file that `build_scene.py` reads until the film is rendered. Then the points under "Open".
+22 December, 22:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, sha1 of the packed scene bffe251d...) is good for drafts only; J6 replaces it.
+- J5 is NOT without holes, as this note said before: a finer check (one ray every 3 cm from straight above) found 17 openings in the ground that film cameras can see, the largest a slit of 15 mm along the terrace wall. The cures are in the sources: joints of steps, cheeks and walls, strips of paving, foot of the passage.
+- Changed for J6 as well: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, darker trees behind the lane.
+- Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py, check_ball.py now looks at both. Older recordings and trials with a rolling ball do not count.
+- Running: build of J6 on the rented card. Next: raster must fail on J5 and pass on J6; leaves, stones and loose things equal by checksum; overlap and cuts; pictures of both states side by side; then hash and checksum here and to the film.
 - Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash

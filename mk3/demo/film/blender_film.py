@@ -240,10 +240,33 @@ class Actors:
             if o is None: print("no object for body", b); continue
             loc, q = self.body_track(P); moves = np.abs(loc - loc[0]).max() > 5e-4 or np.abs(np.abs((q * q[0]).sum(1)) - 1).max() > 1e-6
             key_pose(o, self.k, loc, q) if moves else self._rest(o, loc[0], q[0])
+            if moves and b in self.r.get("dents", {}): self.dent(o, np.array(self.r["dents"][b], float), loc, q)
             self.loose.append(o)
             if moves:
                 self.moved += [o]; L = [c for c in [o, *o.children_recursive] if c.type == "MESH"]; self.dynamic += L
                 for c in L: c.pass_index = 1 + self.rigid.index(b)
+
+    def dent(self, o, D, loc, q):
+        """A football is flat where it hits: at every moment the picture is made of (self.k) in which the physics has it pressed in (record.py), what would reach beyond the plane of the
+        contact lies in that plane, and the skin round it stands out by up to 0.3 of the depth, fading over 40 mm."""
+        me = o.data; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3); sc = np.array(o.scale); got = []
+        for i, t in enumerate(self.t):
+            C = D[np.abs(D[:, 0] - t) < .0021]
+            if not len(C): continue
+            R = np.array(Quaternion(q[i]).to_matrix()); w = v * sc @ R.T + loc[i]; was = w.copy()
+            for p, n in {tuple(np.round(c[4:7], 1)): (c[1:4], c[4:7]) for c in C[np.argsort(-np.abs(C[:, 0] - t))]}.values():      # nearest in time counts, one plane for every direction
+                s = (w - p) @ n; h = float(-s.min())
+                if h < 1e-4: continue
+                r_ = w - w.mean(0); r_ -= np.outer(r_ @ n, n); a = np.linalg.norm(r_, axis=1); edge = max(a[s < 0].max(), 1e-3); f = np.where(s < 0, (a / edge) ** 2, np.exp(-(np.maximum(s, 0) / .02) ** 2)) * (s < .04)
+                w = w - np.outer(np.minimum(s, 0), n) + r_ / np.maximum(a, 1e-6)[:, None] * (.3 * h * f)[:, None]; got.append((float(self.k[i]), h))
+            if (w != was).any():
+                if not me.shape_keys: o.shape_key_add(name="Basis")
+                kb = o.shape_key_add(name=f"dent{i}"); kb.data.foreach_set("co", (((w - loc[i]) @ R) / sc).ravel())
+        if not got: return
+        add = channels(me.shape_keys, "dent", "KEY"); o["dented"] = 1
+        for kb in me.shape_keys.key_blocks:
+            if kb.name.startswith("dent"): i = int(kb.name[4:]); add(f'key_blocks["{kb.name}"].value', 0, self.k[[i]] + np.array([-1, 0, 1]) / SUB, [0.0, 1.0, 0.0])
+        print(f"{o.name}: flat where it hits at {len(got)} moments, up to {1e3 * max(h for _, h in got):.1f} mm: frames " + ", ".join(f"{k:.2f} ({1e3 * h:.1f} mm)" for k, h in got[:12]), flush=True)
 
     @staticmethod
     def _rest(o, p, q):
@@ -557,7 +580,7 @@ def load_shot(F, s, q, threads):
     choose_scene(s["scene"]); sign = world_sign(bpy.context.scene); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
     RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
     act = Actors(F, s, s["scene"] == "studio"); act.world = sign; act.overlays = Overlays(F, s, act)
-    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
+    for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = "dented" in o or any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
     key_camera(F, s, S); act.goto(S, 0); n = 0 if act.studio else touch.sweep(act); n and print(f"grains under the wheels taken out: {n} triangles", flush=True)
     act.rubber = touch.Rubber(act, touch.surroundings(act), (lambda x, y: 0 * x) if act.studio else None) if s.get("explode") is None else None; act.goto(S, 0)
     if DIET: diet(F, s, S, act)

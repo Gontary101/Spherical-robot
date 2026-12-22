@@ -37,6 +37,7 @@ class Caps:
     ramp_rules = "GYRA_NORULES" not in os.environ      # off: "ability, not allowed in use" (bench.py --norules), for the comparison with Mk2, which had none
     roll_over = 0.034                       # height the wheels roll over in any direction (m)
     edge = 0.023                            # ... measured over a patch of 0.4 x 0.45 m, which returns 50-65 % of a low edge
+    edge_off = 0.018                        # ... until it is no longer one
     kerb = 0.205                            # highest edge climbed, square on (m)
     kerb_mm = float(os.environ.get("GYRA_KERB_MM", 50))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
     highest = 0.0                           # 0: only what the wheels roll over); highest: the same in m on the map (allow())
@@ -189,7 +190,8 @@ class Terrain:
         H[gap] = np.nan
         look = (fast.steps(H, gap, px, py) > 0.010) & ~tall
         es = fast.edge_steps(hs, gap | tall, look)
-        st = np.where(es > Caps.edge, np.maximum(st, np.maximum(es, Caps.roll_over + 1e-3)), st)
+        was = ndi.maximum_filter(self.edge[si, sj], 3) > 0          # what has been taken for an edge stays one a little below the threshold: else the way changes with the noise
+        st = np.where(es > np.where(was, Caps.edge_off, Caps.edge), np.maximum(st, np.maximum(es, Caps.roll_over + 1e-3)), st)
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have
         # one; rubble has not
         d, (a, b) = ndi.distance_transform_edt(ok < 1, return_indices=True)      # where the treads are not seen, the risers alone tell
@@ -453,6 +455,8 @@ class GlobalPlanner:
         self.closed = np.zeros((terrain.m.N // 2,) * 2, bool)     # cells where the robot fits in no heading (found by near())
         self.closed_org = terrain.m.org.copy()
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
+        self.goal = None
+        self.chosen = np.zeros((0, 2))       # the way it is on (odometry frame): it stays cheaper by KEEP, or two ways that cost the same send it to and fro
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
 
@@ -481,6 +485,8 @@ class GlobalPlanner:
                 self.atlas.jams.append((u, v, r, until))
 
     def set_goal(self, xy, heading=None, r=0.25):
+        if self.goal is not None and np.linalg.norm(np.asarray(xy, float) - self.goal) > 1.0:
+            self.chosen = np.zeros((0, 2))
         self.goal, self.goal_h, self.goal_r = np.asarray(xy, float), heading, r
         self.G = self.V = None
 
@@ -640,6 +646,7 @@ class GlobalPlanner:
         S = self._bumps(slowness(D), L)
         S = S + np.where(L["trust"], 0.0, 0.6) + np.where(L["rough"] > 0, 0.6, 0.0)
         S, Z = self._edge_zone(S, L["edge"] > 0)
+        S = S * self._mine(L)
         self._follow()
         ok = (D > -0.05) & ~self.closed[a[1]:b[1], a[0]:b[0]]
         rows, cols, wts = [], [], []
@@ -720,6 +727,7 @@ class GlobalPlanner:
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
+        mine = self._mine(L)
         grad, away = np.hypot(L["gx"], L["gy"]), np.empty((NH, n, n), bool)
         deg, down = np.degrees(np.arctan(grad)), np.empty((NH, n, n), bool)
         mean = np.hypot(L["sx"], L["sy"])
@@ -744,7 +752,7 @@ class GlobalPlanner:
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < -0.06) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
-            S[k] = s + 4.0 * away[k] + askew(L, u) * ~on
+            S[k] = (s + 4.0 * away[k] + askew(L, u) * ~on) * mine
             down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0
         self.C, self.Vo = C, o + a * PC
         self._follow()
@@ -793,6 +801,34 @@ class GlobalPlanner:
         self.V, self.free = self._solve(V), np.isfinite(S)
         self.L, self.vt = L, t
         self._top()
+
+    KEEP = 0.2
+
+    def _mine(self, L):
+        """Factor on the price of every cell: less along the way chosen last."""
+        if len(self.chosen) < 2:
+            return 1.0
+        ij = np.floor((self.chosen - [L["X"][0], L["Y"][0]]) / PC + 0.5).astype(int)
+        k = (ij >= 0).all(1) & (ij[:, 0] < len(L["X"])) & (ij[:, 1] < len(L["Y"]))
+        on = np.zeros((len(L["Y"]), len(L["X"])), bool)
+        on[ij[k, 1], ij[k, 0]] = True
+        return np.where(ndi.binary_dilation(on, iterations=3), 1.0 - self.KEEP, 1.0).astype(np.float32)
+
+    def keep(self, x, y, th, far=12.0):
+        """Remember the way from here: the near field's, then down the far one."""
+        q = [a[:2] for a in self.path(x, y, th, 80)]
+        if len(q) < 2:
+            self.chosen = np.zeros((0, 2))
+            return
+        G, (j, i) = self.G, [int(a) for a in (np.array(q[-1]) - self.Go) / PC]
+        for _ in range(int(far / PC)):
+            i, j = min(max(i, 1), G.shape[0] - 2), min(max(j, 1), G.shape[1] - 2)
+            a, b = divmod(int(np.argmin(G[i - 1:i + 2, j - 1:j + 2])), 3)
+            if (a, b) == (1, 1) or not np.isfinite(G[i - 1 + a, j - 1 + b]):
+                break
+            i, j = i - 1 + a, j - 1 + b
+            q.append((self.Go[0] + (j + 0.5) * PC, self.Go[1] + (i + 0.5) * PC))
+        self.chosen = np.array(q, float)
 
     def _top(self):
         fin = self.V[np.isfinite(self.V)]

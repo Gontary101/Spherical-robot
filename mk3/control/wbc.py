@@ -566,7 +566,9 @@ class Drive:
     """Speed and heading references for driving on whatever slope the robot stands on."""
     JERK, ALPHA = 60.0, 14.0
     W_MAX = 2.0                           # rad/s: faster, the front tip's wheels scrape sideways with more than the arm stands (80 N)
+    W_FAST = 1.5                          # the same from 0.8 m/s on: when it stops in the turn, the front tip comes down to brake while it still moves sideways
     J_LAT, SHARE = 7.0, 0.6               # m/s^3: sideways acceleration builds up over half a period of roll on the tread (2.5 Hz), or it overshoots
+    A_TURN = 3.0                          # m/s^2: braking in a turn (harder, the front tip gets more than 90 N sideways)
     STEEP, ACROSS = math.radians(14), math.radians(11)
 
     def __init__(self, wbc):
@@ -592,7 +594,8 @@ class Drive:
         x = math.tan(clamp(self.roll, -1.0, 1.0))             # > 0: leans to the right, where a left turn pushes it too
         x = abs(x) if turn == 0 else x * turn
         lat = self.SHARE * G * clamp(self.lean - max(x, 0.0), 0.05, 1.0)
-        return self.grip(), min(self.W_MAX, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
+        w = self.W_MAX - (self.W_MAX - self.W_FAST) * clamp((abs(self.v) - 0.4) / 0.4, 0.0, 1.0)
+        return self.grip(), min(w, 9.0 * self.c.mu), min(lat, 0.7 * self.c.mu * G)
 
     def slope_from_tips(self, s, dt, ground=(True, True)):
         """Slope under the wheels from the robot's own legs: the tangents to the points where the tips touch. Where the two differ, a step
@@ -649,6 +652,8 @@ class Drive:
         am = min(lim, 5.0 if a_max is None else a_max)
         if e * self.v >= 0:
             am = min(am, acc)                                 # braking is helped by the back-EMF, accelerating is not
+        elif max(abs(s["w"]), abs(self.w)) > 0.4:             # the front tip carries the brake moment, and its wheels do not roll sideways
+            am = min(am, self.A_TURN)
         des = clamp(math.copysign(math.sqrt(2 * self.JERK * abs(e)) * 0.9, e), -am, am)
         self.a += clamp(des - self.a, -self.JERK * dt, self.JERK * dt)
         nv = self.v + self.a * dt

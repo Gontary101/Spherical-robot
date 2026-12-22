@@ -1,7 +1,7 @@
 """
 Is the picture physically possible? Takes the very meshes Cycles renders (robot parts, people, clutter, environment; modifiers and
 motion evaluated, pads folded over what the wheel stands on) and measures penetration, foot slide, sinking and floating. Exit code 1 if anything fails.
-Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other. Every Nth frame: people, and
+Every frame: robot and all loose things within 1 m of it against the ground, the fixed world and each other. Loose things that move also where the exposure begins and ends. Every Nth frame: people, and
 the robot's moving parts against each other. At the end the steps of everything that moves against its speed (steps.py).
 
     $BPY verify.py -- [shot,shot|all] [--every 6] [--json out/verify.json]
@@ -65,7 +65,7 @@ def check(F, s, every, log):
         for o in act.loose:
             for c in [o, *o.children_recursive]:
                 if c.type == "MESH" and not c.hide_render:
-                    m = rigid(c, dg, o.name, "clutter")
+                    m = (evaluated if "dented" in c else rigid)(c, dg, o.name, "clutter")
                     if m and (m.lo < hi).all() and (lo < m.hi).all(): C.append(m)
         if not crowd: return R, C, P
         for i, p in enumerate(act.people):
@@ -102,6 +102,16 @@ def check(F, s, every, log):
             low = [(m, m.v[i], float(m.v[i, 2] - h)) for m in R for i in np.argpartition(m.v[:, 2], min(6, len(m.v) - 1))[:6] for h in [top(env, *m.v[i])] if h is not None]
             if low: m, at, h = min(low, key=lambda x: x[2]); note("robot floats", max(0.0, h), LIMIT["float"], tuple(np.round(at, 3)), k)
             for m, at, h in low: h < -5e-4 and note(f"{m.name} below the ground", -h, LIMIT["default"], tuple(np.round(at, 3)), k)
+        for a in (-.25, .25) if s["scene"] == "campus" else ():   # what flies about: also where the exposure begins and ends, from there Cycles draws its streak
+            f = k + a; j = int(np.floor(f)); S.frame_set(j, subframe=f - j); dg = bpy.context.evaluated_depsgraph_get(); M = []
+            for o in act.moved:
+                for c in [o, *o.children_recursive]:
+                    if c.type == "MESH" and not c.hide_render: m = (evaluated if "dented" in c else rigid)(c, dg, o.name, "clutter"); m and M.append(m)
+            if not M: break
+            b = np.array(act.bodies["base"].evaluated_get(dg).matrix_world.translation); R2 = []
+            if any((m.lo - .5 < b).all() and (b < m.hi + .5).all() for m in M): R2 = [m for n, o in act.parts.items() for m in [evaluated(o, dg, act.meta[n]["body"], "robot") if o.data.shape_keys else rigid(o, dg, act.meta[n]["body"], "robot")] if m]
+            for m in M:
+                for e in near(m) + R2 + [x for x in C if x.group != m.group and x.group not in {y.group for y in M}]: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["default"], at, f) if d else None
         if not full: continue
         for i, a in enumerate(R):                                 # moving parts of the robot against each other
             for b in R[:i]:
