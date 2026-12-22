@@ -87,26 +87,20 @@ def unplate(P, J, F, cams, w, h):
     return np.maximum(out / len(cams), 0)
 
 
-def lay_over(bg, rgb, dyn, box, soft=20):
-    """Put a rendered rectangle over the plate. Moving things are taken as rendered; around them only the change of light
-    (shadow, bounce) is, smoothed and with small differences ignored, so that the ground keeps the plate's clean texture."""
-    x0, y0, x1, y1 = box; b = bg[y0:y1, x0:x1]; e = .02
-    lum = lambda i: i @ np.array([.2126, .7152, .0722], np.float32)
-    k = np.clip(cv2.dilate(np.nan_to_num(dyn), np.ones((3, 3), np.uint8)), 0, 1); w = 1 - np.clip(k * 1.5, 0, 1) + 1e-4
-    bl = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
-    r = np.log((lum(rgb) + e) / (lum(b) + e)); s1, s2 = bl(r * w, 1.3) / bl(w, 1.3), bl(r * w, 5) / bl(w, 5)
+def lay_over(bg, rgb, dyn, valid, soft=20):
+    """Put the rendered rectangles over the plate. Moving things and what is close to them are taken as rendered; further out only
+    the change of light (shadow, bounce) is, smoothed and with small differences ignored, so that the ground keeps the plate's
+    clean texture. valid: where there is a render."""
+    e = .02; lum = lambda i: i @ np.array([.2126, .7152, .0722], np.float32); bl = lambda a, s: cv2.GaussianBlur(a, (0, 0), s)
+    k = np.clip(cv2.dilate(dyn, np.ones((3, 3), np.uint8)), 0, 1); w = (1 - np.clip(k * 1.5, 0, 1)) * valid + 1e-4
+    r = np.log((lum(rgb) + e) / (lum(bg) + e)) * valid; s1, s2 = bl(r * w, 1.3) / bl(w, 1.3), bl(r * w, 5) / bl(w, 5)
     edge = np.clip(np.abs(s1 - s2) * 6, 0, 1); s = s1 * edge + s2 * (1 - edge); s = np.sign(s) * np.maximum(np.abs(s) - .015, 0) * (1 + .015 / (np.abs(s) + .015))
-    c = np.stack([bl(np.log((rgb[..., i] + e) / (b[..., i] + e)) * w, 6) / bl(w, 6) for i in range(3)], -1); c = c - c.mean(-1, keepdims=True); c *= np.clip(np.abs(s) * 5, 0, 1)[..., None]
+    c = np.stack([bl(np.log((rgb[..., i] + e) / (bg[..., i] + e)) * w, 6) / bl(w, 6) for i in range(3)], -1); c = c - c.mean(-1, keepdims=True); c *= np.clip(np.abs(s) * 5, 0, 1)[..., None]
     # close to the moving thing the render itself: contact shadows and reflected colour keep their full depth
     n = cv2.distanceTransform((k < .5).astype(np.uint8), cv2.DIST_L2, 5) / bg.shape[1]; n = np.maximum(k, np.clip(1 - (n - .012) / .03, 0, 1)); n = n * n * (3 - 2 * n)
-    base = b * np.exp(np.clip(s[..., None] + c, -4, 1.5)); im = base + (rgb - base) * n[..., None]
-    h, w_ = k.shape; f = np.ones((h, w_), np.float32)                # feather towards sides that are inside the picture
-    H, W = bg.shape[:2]; ax, ay = np.arange(w_, dtype=np.float32), np.arange(h, dtype=np.float32)
-    if x0 > 0: f *= np.clip(ax / soft, 0, 1)
-    if x1 < W: f *= np.clip((w_ - 1 - ax) / soft, 0, 1)
-    if y0 > 0: f *= np.clip(ay / soft, 0, 1)[:, None]
-    if y1 < H: f *= np.clip((h - 1 - ay) / soft, 0, 1)[:, None]
-    f = np.maximum(f, k)[..., None]; bg[y0:y1, x0:x1] = b * (1 - f) + im * f
+    base = bg * np.exp(np.clip(s[..., None] + c, -4, 1.5)); im = base + (rgb - base) * n[..., None]
+    f = cv2.distanceTransform(np.pad((valid > 0).astype(np.uint8), 1, mode="edge"), cv2.DIST_L2, 5)[1:-1, 1:-1]            # soft towards rectangle sides inside the picture
+    f = np.maximum(np.clip(f / soft, 0, 1), k)[..., None] * valid[..., None]; return bg * (1 - f) + im * f
 
 
 # ------------------------------------------------------------------------------------------------- the same place of the same thing in several frames
@@ -174,8 +168,9 @@ def linear(F, s, k, qn):
     P, PJ = _plates[p]; h, w = dyn.shape
     sh = s["camera"].get("shutter", .3); a, b = FS.camera(F, s, k - sh / 2), FS.camera(F, s, k + sh / 2); move = np.degrees(np.arccos(np.clip((np.trace(a["R"].T @ b["R"]) - 1) / 2, -1, 1))) * w / (2 * math.degrees(math.atan(18 / a["lens"])))
     n = int(np.clip(math.ceil(move / 1.5), 1, 15)); bg = unplate(P, PJ, F, [FS.camera(F, s, k + sh * ((i + .5) / n - .5)) for i in range(n)], w, h)
-    for x0, y0, x1, y1 in boxes: lay_over(bg, im[y0:y1, x0:x1], dyn[y0:y1, x0:x1], (x0, y0, x1, y1))
-    return bg
+    valid = np.zeros((h, w), np.float32)
+    for x0, y0, x1, y1 in boxes: valid[y0:y1, x0:x1] = 1
+    return lay_over(bg, im, dyn, valid)
 
 
 # ------------------------------------------------------------------------------------------------- titles and telemetry

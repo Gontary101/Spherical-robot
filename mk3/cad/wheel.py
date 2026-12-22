@@ -2,16 +2,20 @@
 Wheel module: the same parts on both sides (the right wheel is the left one turned 180 deg about the x axis, so nothing is handed; only the
 tread pads are mirrored prints, so that the chevrons point the same way on both wheels).
 
-Core, from inside: RS04, plate, snout flange, one set of 10 x M4 on PCD 106 (5 countersunk ones keep the actuator on the plate, 5 also hold the
-snout: undo those and the 9 shaft screws and the whole wheel comes off as one piece). The snout carries the hub on three 6910, two of them side
-by side at the inner end: every force on the sphere points at the robot's centre and loads that end twice as much. The drive shaft (one
-piece, full-floating like a truck half-axle) goes in from outside through the snout: 9 x M5 into the actuator output through three kidney
-slots, 6 x M5 into the hub. Because the shaft is bolted at both ends before the snout screws are tightened, it centres the snout on the
-actuator: no fit between plate, snout and actuator is needed.
+Taking a wheel off: 5 cap screws (2.5 mm key), foam plug, 5 disc screws and 6 hub screws (4 mm key, 150 mm long); the hemisphere slides off
+over the hub, which stays on its bearings. For the actuator the hub goes too: 9 shaft screws (4 mm key) and 5 snout screws (3 mm key) instead of
+the 11, and the whole wheel comes off as one piece.
 
-Wheel: an open bowl. A flat disc (|y| 150) and a dished star of ten straps from the hub's end meet at the rim: ten flat triangles, all in
-tension or compression, each with a printed lattice web that keeps its two straps from buckling. Ten identical printed PA12 segments, bonded, make the hemisphere: a closed box section from the free edge (|y| 72) to
-the disc, a single skin from there to the cap. A laser-cut ring stiffens the free edge and locks the crown pads.
+Core, from inside: RS04, plate, snout flange, one set of 10 x M4 on PCD 106 (5 countersunk ones keep the actuator on the plate, 5 also hold the
+snout). The snout carries the hub on three 6910, two of them side by side at the inner end: every force on the sphere points at the robot's
+centre and loads that end twice as much. The drive shaft (one piece, full-floating like a truck half-axle) goes in from outside through the
+snout: 9 x M5 into the actuator output through three kidney slots, 6 x M5 through star and shaft flange into the hub. Because the shaft is bolted
+at both ends before the snout screws are tightened, it centres the snout on the actuator: no fit between plate, snout and actuator is needed.
+
+Wheel: an open bowl. A flat disc (|y| 151) and a dished star of ten straps from the hub's end meet at the rim: ten flat triangles, all in
+tension or compression, each with a printed lattice web that keeps its two straps from buckling. Ten identical printed PA12 segments, bonded,
+make the hemisphere: a closed box section from the free edge (|y| 72) to the disc, a single skin from there to the cap. A laser-cut ring
+stiffens the free edge and locks the crown pads.
 Everything repeats every 36 deg. Tread: 10 crown pads (cellular, the only suspension) and 10 side pads, held without glue: the crown pads
 by two dovetail ribs, the side pads by snap studs and the white ring; behind the cap a removable EPP plug.
 """

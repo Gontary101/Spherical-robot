@@ -31,7 +31,7 @@ MU_W, MU_T = 0.66, 0.56                    # friction the plan counts on (the fo
 PLUMB = math.radians(86)                   # steepest arm that carries, below horizontal in the world
 ARM_T = 95.0                               # N m, below the peak
 PUSH = 0.05                                # g, acceleration along the path every posture has to allow
-TREAD = 0.0                              # m of level ground a front tip needs behind it before it may pull: it must not roll over the nosing
+TREAD = 0.030                              # m of level ground a front tip needs behind it before it may pull: it must not roll over the nosing
 DCOM = 0.008                               # m, error of the centre of mass every posture has to survive
 
 # lines the terrain is sampled on: (y, radius of what touches it there); the ball's shoulder counts too

@@ -63,8 +63,10 @@ def make_run(scenario, ep, seed0, kin=False, trace=False, prior=True):
 def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     w, sim, au = make_run(scenario, ep, seed0, kin, prior=prior)
     cmd = dict(v=0.0, w=0.0, hold=True, request=None)
-    res, t_wall = None, time.time()
+    res, t_wall, track = None, time.time(), []
     while res is None:
+        if sim.t >= len(track):
+            track.append(sim.plane_xy().round(2).tolist())
         new = au.step(sim.sense())
         sim.height = au.map.height
         if hook:
@@ -85,7 +87,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     rec = dict(scenario=scenario, code=CODE, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),
                path=round(sim.path_len, 2), v_mean=round(sim.path_len / max(sim.t, 1e-6), 2), v_max=round(sim.vmax, 2),
                geo0=None if w.geo0 is None else round(w.geo0, 2), start=w.start.round(2).tolist(), goal=w.goal.round(2).tolist(), left=round(float(np.linalg.norm(q - w.goal)), 2),
-               lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
+               track=track, touches=len(au.touches), lean=round(math.degrees(sim.max_tilt), 1), falls=sim.falls, leans=sim.leans, t_lean=round(sim.t_lean, 1), pen_mm=(1000 * sim.pen).round(1).tolist(), wall=round(time.time() - t_wall, 1),
                ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in au.ms.items()}, log=au.log[-40:])
     if w.geo0:
         rec["spl"] = float(rec["success"]) * w.geo0 / max(sim.path_len, w.geo0)
@@ -118,6 +120,18 @@ def summary(E):
                 v_mean=round(float(np.mean([e["v_mean"] for e in ok])), 2) if ok else None, spl=round(float(np.mean(spl)), 3) if spl else None)
 
 
+def twins(E):
+    """Episodes that are the same run under another scenario's name (same seed, same track): they count once."""
+    seen, out = {}, []
+    for e in E:
+        k = (e["seed0"], e["ep"], json.dumps(e.get("track")))
+        if e.get("track") and k in seen:
+            out.append((seen[k], e["scenario"], e["ep"]))
+        else:
+            seen[k] = e["scenario"]
+    return out
+
+
 def mk2_results(final=None):
     """Mk2's episodes on the same scenarios and seeds: the published ones, and those of the final block."""
     E = {}
@@ -147,7 +161,7 @@ def report(files, mk2=None):
     both = [(a["time"], b["time"]) for a, b in pair if a["success"] and b["success"]]
     provisional = any(e.get("camera") != "final" for e in E)
     R = dict(physics="full", camera="provisional position" if provisional else "final position", code=sorted(code), missions=len(E), tuned_on={str(k): v for k, v in TUNED.items()},
-             final=summary(final), blocks={str(s0): summary([e for e in A if e["seed0"] == s0 and e["scenario"] in MK2]) for s0 in sorted({e["seed0"] for e in A})},
+             final=summary(final), final_independent=len(final) - len(twins(final)), same_runs=twins(final), blocks={str(s0): summary([e for e in A if e["seed0"] == s0 and e["scenario"] in MK2]) for s0 in sorted({e["seed0"] for e in A})},
              paired=dict(n=len(pair), mk2_success=sum(a["success"] for a, _ in pair), mk3_success=sum(b["success"] for _, b in pair),
                          only_mk2=sum(a["success"] and not b["success"] for a, b in pair), only_mk3=sum(b["success"] and not a["success"] for a, b in pair),
                          mean_time_where_both=[round(float(np.mean(x)), 2) for x in zip(*both)] if both else None),

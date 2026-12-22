@@ -30,6 +30,12 @@ MAT = dict(table="wood", chair="wood", cone="orange", carton="card", parcel="car
            bin="steel_dark", bench="wood", cabinet1="steel_dark", cabinet2="steel_dark", car="carpaint", bike="steel_dark", stand="steel", sign="steel", trashbag="rubber",
            tubplant="corten", tree="bark", armchair="wood", coffeetable="wood", extinguisher="orange")
 
+# Contact of the loose bodies. SOFT: time constant in s; MuJoCo never goes below two time steps, so it is 4 ms at 2 ms and falls with the step.
+# A hit at v m/s sinks in by about v x step before the solver first sees it (cone falling on its rim: 3 mm at 2 ms, 0.15 mm at 0.5 ms), hence
+# the short steps of robot() just before a hit. MARGIN: distance at which the force begins. GAP: from here on a coming contact is reported.
+SOFT, MARGIN, GAP = 0.0004, 0.0004, 0.010
+SINK = 0.00025                                              # m, a hit may go this deep in one step
+
 
 def _q(roll=0.0, pitch=0.0, yaw=0.0):
     """w x y z of Rz(yaw) Ry(pitch) Rx(roll)"""
@@ -313,7 +319,7 @@ def xml(G, mu=0.8, part="all"):
             f = L.FRICTION.get(g0["kind"], 0.5)
             fr = f'friction="{f} 0.01 0.003" condim="6" solimp="0.998 0.9999 0.0005" shellinertia="true"' if ball else f'friction="{f}" condim="3" solimp="0.95 0.99 0.001"'
             out.append(f'  <geom name="{g["name"]}" type="{g["type"]}" size="{_fmt(g["size"])}" pos="{_fmt(p)}" quat="{_fmt(_mul(inv, quat(g)), 7)}" '
-                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="0.004 1" margin="0.0004"/>')
+                       f'mass="{g["mass"]:.4f}" {fr} priority="2" solref="{SOFT} 1" margin="{MARGIN}" gap="{GAP}"/>')
         out.append("</body>")
     return "\n".join(out)
 
@@ -327,6 +333,94 @@ def robot_xml(G=None, mu=0.8, **kw):
     s = model.build_xml(world=xml(G, mu, "fixed"), floor=False, **kw)
     i = s.rindex("</worldbody>")
     return s[:i] + xml(G, mu, "loose") + "\n" + s[i:]
+
+
+def robot(G=None, mu=0.8, seed=0, **kw):
+    """sim.model.Robot in this world, with step() refined before hits: use this one for every run that is filmed."""
+    import mujoco
+    s = robot_xml(G, mu, **kw)
+    import model
+
+    class CampusRobot(model.Robot):
+        """Steps of 2 ms, except those in which a loose body would sink into something: they are divided so finely that it does not."""
+
+        def __init__(self, xml_, seed=0):
+            super().__init__(xml_, seed)
+            m = self.m
+            things = [i for i in range(m.nbody) if m.body(i).name in names]
+            if min(things) < max(self.bid.values()) or self.jq["root"] != 0:
+                raise ValueError("the loose bodies must come after the robot: build the model with campus.robot_xml()")
+            self._things, self._body = np.array(things), m.geom_bodyid.copy()
+            self._geoms = [slice(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b]) for b in things]
+            self._dofs = [np.arange(m.body_dofadr[b], m.body_dofadr[b] + m.body_dofnum[b]) for b in things]
+            self._robot, self._first = min(m.body_geomadr[b] for b in self.bid.values()), self._geoms[0].start                # geoms: world, robot, things
+            self._reach = 0.75 + np.array([max(np.linalg.norm(m.geom_pos[q]) + m.geom_rbound[q] for q in range(o.start, o.stop)) for o in self._geoms])
+            self._awake, self._adof = np.ones(len(things), bool), np.concatenate(self._dofs)
+            self._x = np.empty(mujoco.mj_stateSize(m, STATE))
+            self.refined = self.steps = 0
+
+        def _watch(self):
+            """Only things that move or stand within reach of the robot get contacts reported early; the others cost nothing."""
+            m, d = self.m, self.d
+            e = d.xpos[self._things] - d.qpos[:3]
+            w = (e * e).sum(1) < self._reach ** 2
+            v = np.abs(d.qvel) > 0.02
+            for i in np.flatnonzero(~w):
+                w[i] = v[self._dofs[i]].any()
+            for i in np.flatnonzero(w != self._awake):
+                m.geom_gap[self._geoms[i]] = GAP * w[i]
+            self._awake, self._adof = w, np.concatenate([self._dofs[i] for i in np.flatnonzero(w)] or [np.zeros(0, int)])
+
+        def _closing(self):
+            """Largest depth that a contact of a loose body reaches at the end of the step just made, and its approach speed: distance at the
+            start of the step, speed after it."""
+            m, d = self.m, self.d
+            con = d.contact
+            geom = con.geom
+            if not len(geom):
+                return 0.0, 0.0
+            top, low = np.maximum(geom[:, 0], geom[:, 1]), np.minimum(geom[:, 0], geom[:, 1])
+            moving = np.abs(d.qvel[self._adof]).max() > 0.02
+            i = np.flatnonzero((top >= self._first) & (low >= (0 if moving else self._robot)))                  # at rest only the robot can hit them
+            if not len(i):
+                return 0.0, 0.0
+            mujoco.mj_comVel(m, d)                            # with the new speeds
+            V, b, p, (nx, ny, nz) = d.cvel, self._body[geom[i]], con.pos[i], con.frame[i, :3].T
+            c = 0.0
+            for q, sign in ((b[:, 0], 1.0), (b[:, 1], -1.0)):                                                   # the normal points from first to second
+                x, y, z = (p - d.subtree_com[m.body_rootid[q]]).T
+                rx, ry, rz, vx, vy, vz = V[q].T
+                c = c + sign * (rx * (y * nz - z * ny) + ry * (z * nx - x * nz) + rz * (x * ny - y * nx) + vx * nx + vy * ny + vz * nz)
+            deep = np.where(c > 0.02, c * m.opt.timestep - con.dist[i], 0.0)
+            k = int(deep.argmax())
+            return float(deep[k]), float(c[k])
+
+        def step(self, n=1):
+            m, d, h = self.m, self.d, self.m.opt.timestep
+            for _ in range(n):
+                if self.steps % 5 == 0:
+                    self._watch()
+                self.steps += 1
+                if not len(self._adof):
+                    super().step(1)
+                    continue
+                mujoco.mj_getState(m, d, self._x, STATE)
+                e = self.energy
+                super().step(1)
+                deep, v = self._closing()
+                if deep <= SINK:
+                    continue
+                k = int(min(32, max(2, math.ceil(v * h / SINK))))
+                self.refined += k
+                mujoco.mj_setState(m, d, self._x, STATE)
+                self.energy = e
+                m.opt.timestep = h / k
+                super().step(k)
+                m.opt.timestep = h
+
+    STATE = mujoco.mjtState.mjSTATE_INTEGRATION
+    names = {g["body"] for g in (G if G is not None else geoms()) if g.get("dyn")}
+    return CampusRobot(s, seed)
 
 
 def dynamic(G=None):
@@ -346,7 +440,7 @@ def settle(t=2.5):
     if os.path.exists(L.SETTLED):
         os.remove(L.SETTLED)
     G = geoms(True)
-    x = re.sub(r' solimp="[^"]*"', "", xml(G)).replace('solref="0.004 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
+    x = re.sub(r' solimp="[^"]*"', "", xml(G)).replace(f'solref="{SOFT} 1"', 'solref="0.001 1" solimp="0.99 0.999 0.0005"')
     m = mujoco.MjModel.from_xml_string(f"<mujoco><size memory='400M'/><option timestep='0.0005' integrator='implicitfast' cone='elliptic' impratio='10'/><worldbody>{x}</worldbody></mujoco>")
     d = mujoco.MjData(m)
     names = [b["body"] for b in dynamic(G) if b["body"] != "door_leaf"]

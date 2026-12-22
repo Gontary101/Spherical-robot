@@ -400,7 +400,16 @@ class Bounds:
         for o in self.act.dynamic:
             root = o.parent.name if o.parent and o.parent.type == "ARMATURE" else "robot" if o.name in self.act.parts else o.name
             g.setdefault(root, []).append(self.sample(dg, o))
-        rects = []
+        rects, shade = [], []
+
+        def box(A, need=0.0, pad=pad):
+            """Rectangle around points; what passes behind the camera is taken to leave the picture at the bottom."""
+            px, z = FS.project(cam, self.F, A); px = px * sc; f = z > .15
+            if not f.any(): return None
+            behind = need and (~f).mean() > need; px = px[f]; a, b = np.floor(px.min(0)).astype(int) - pad, np.ceil(px.max(0)).astype(int) + pad
+            if behind: a[:], b[:] = 0, (w, h)
+            elif (~f).any(): b[1] = h
+            a, b = np.clip(a, 0, (w, h)), np.clip(b, 0, (w, h)); return [*a, *b] if (b - a).min() > 2 else None
         for n, P in g.items():
             P = np.concatenate(P); hits = []
             for p in P[::max(1, len(P) // 120)]:                      # shadow: follow the light from the object to what it hits
@@ -409,28 +418,25 @@ class Bounds:
                     ok, x, _n, _i, hit, _m = S.ray_cast(dg, x - Vector(self.sun) * .004, Vector(-self.sun), distance=12)
                     if not ok: break
                     if hit.original not in self.dyn: hits.append(x[:]); break
-            lo = P[P[:, 2] < P[:, 2].min() + .25]; ring = np.concatenate([lo + d for d in ([.22, 0, -.03], [-.22, 0, -.03], [0, .22, -.03], [0, -.22, -.03])])
-            A = np.concatenate([P, ring] + ([np.array(hits)] if hits else [])); px, z = FS.project(cam, self.F, A); px = px * sc
-            if (z > .05).sum() == 0: continue
-            if (z <= .05).any(): px = np.r_[px[z > .05], [[0, 0], [w, h]]]
-            a, b = np.floor(px.min(0)).astype(int) - pad, np.ceil(px.max(0)).astype(int) + pad; a, b = np.clip(a, 0, (w, h)), np.clip(b, 0, (w, h))
-            if (b - a).min() > 2: rects.append([*a, *b])
-        for n, o in self.ov(): 
-            P = np.array([v.co[:] for v in o.data.vertices]) if o.type == "MESH" else np.empty((0, 3))
-            if len(P):
-                px, z = FS.project(cam, self.F, P); px = px[z > .1] * sc
-                if len(px): a, b = np.clip(px.min(0) - pad, 0, (w, h)).astype(int), np.clip(px.max(0) + pad, 0, (w, h)).astype(int); (b - a).min() > 2 and rects.append([*a, *b])
-            else: rects.append([0, 0, w, h])
-        area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); fixed = .012 * w * h                                      # a separate render has a fixed cost
-        while len(rects) > 1:                                         # join while it saves work
-            best = None
-            for i in range(len(rects)):
-                for j in range(i):
-                    u = [min(rects[i][0], rects[j][0]), min(rects[i][1], rects[j][1]), max(rects[i][2], rects[j][2]), max(rects[i][3], rects[j][3])]; c = area(u) - area(rects[i]) - area(rects[j]) - fixed
-                    if best is None or c < best[0]: best = (c, i, j, u)
-            if best[0] > 0 and len(rects) <= rmax: break
-            _, i, j, u = best; rects = [r for k_, r in enumerate(rects) if k_ not in (i, j)] + [u]
-        return rects
+            lo = P[P[:, 2] < P[:, 2].min() + .25]; ring = np.concatenate([lo + d for d in ([.10, 0, -.02], [-.10, 0, -.02], [0, .10, -.02], [0, -.10, -.02])])
+            r = box(np.concatenate([P, ring]), need=.02, pad=8); r and rects.append(r)
+            wide = np.concatenate([lo + d for d in ([.3, 0, -.03], [-.3, 0, -.03], [0, .3, -.03], [0, -.3, -.03])] + ([np.array(hits)] if hits else [])); r = box(wide); r and shade.append(r)
+        for n, o in self.ov():
+            r = box(np.array([v.co[:] for v in o.data.vertices])) if o.type == "MESH" and len(o.data.vertices) else [0, 0, w, h]; r and rects.append(r)
+
+        def join(R, limit):
+            area = lambda r: (r[2] - r[0]) * (r[3] - r[1]); fixed = .012 * w * h                                  # a separate render has a fixed cost
+            while len(R) > 1:                                     # join while it saves work
+                best = None
+                for i in range(len(R)):
+                    for j in range(i):
+                        u = [min(R[i][0], R[j][0]), min(R[i][1], R[j][1]), max(R[i][2], R[j][2]), max(R[i][3], R[j][3])]; c = area(u) - area(R[i]) - area(R[j]) - fixed
+                        if best is None or c < best[0]: best = (c, i, j, u)
+                if best[0] > 0 and len(R) <= limit: break
+                _, i, j, u = best; R = [r for k_, r in enumerate(R) if k_ not in (i, j)] + [u]
+            return R
+        rects = join(rects, rmax); shade = [r for r in join(shade, 2) if not any(q[0] <= r[0] and q[1] <= r[1] and q[2] >= r[2] and q[3] >= r[3] for q in rects)]
+        return [(r, max(3, round(.3 * q["spp"]))) for r in shade] + [(r, q["spp"]) for r in rects]      # shadows need few samples: only their ratio to the plate counts
 
     def ov(self):
         return list(self.act.overlays.ob.items()) if getattr(self.act, "overlays", None) else []
@@ -512,10 +518,10 @@ def worker(F, ids, qn, threads, frames=None):
             if os.path.exists(f + ".json") or not claim(f + ".lock"): continue
             if os.path.exists(f + ".json"): os.remove(f + ".lock"); continue
             t, c = time.time(), time.process_time(); act.overlays.update(k); [setattr(o.cycles, "use_motion_blur", False) for _, o in B.ov()] if B else None; S.frame_set(k); cam = lens(F, s, S, k); S.cycles.seed = 0
-            S.cycles.samples = q["spp"]; boxes = B.boxes(k, q, cam) if st else [None]
-            for i, b in enumerate(boxes): render(f"{f}_r{i}.exr", b)
+            work = B.boxes(k, q, cam) if st else [(None, q["spp"])]; boxes = [b for b, _ in work]
+            for i, (b, n) in enumerate(work): S.cycles.samples = n; render(f"{f}_r{i}.exr", b)
             json.dump(dict(w=q["w"], h=q["h"], boxes=[b or [0, 0, q["w"], q["h"]] for b in boxes], wall=time.time() - t, cpu=time.process_time() - c), open(f + ".tmp", "w"), default=int); os.replace(f + ".tmp", f + ".json"); os.remove(f + ".lock")
-            print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {100 * sum((b[2] - b[0]) * (b[3] - b[1]) for b in boxes if b) / q['w'] / q['h']:.0f} %, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB", flush=True)
+            print(f"{s['id']} {k} {time.time() - t:.1f} s, {time.process_time() - c:.1f} core-s, {sum((b[2] - b[0]) * (b[3] - b[1]) / q['w'] / q['h'] * n if b else n for b, n in work):.1f} samples per pixel of the whole picture, {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB", flush=True)
 
 
 def opt(name, default):

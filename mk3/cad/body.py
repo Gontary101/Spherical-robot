@@ -125,7 +125,7 @@ def kidney(cx, r0, r1, a, da, m=1):
 def side_plate():
     """Left plate. Webs run between the screws of pan, deck, bulkheads, packs and arms; full metal where a converter or a resistor gives off its heat."""
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
-    core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
+    core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)] + [(sx * 34, 119) for sx in (1, -1)])      # up to 119: heat of the computer (left) and of the converters (right)
     s = extrude_xz(core, YP, YO)
     for m in (1, -1):
         end = [(150.0, S.BELLY_Z), (176.0, S.BELLY_Z)] + arc(R_RIM[1], A_RIM, 14, 20) + [(200, 60), (150, 40)]
@@ -135,7 +135,7 @@ def side_plate():
     s = s.fuse(*[cyl(7.5, (*pxz(272.0, 180 - a)[:1], YP, pxz(272.0, 180 - a)[1]), (pxz(272.0, 180 - a)[0], YO, pxz(272.0, 180 - a)[1])).intersect(cyl(R_RIM[1], (0, 50, 0), (0, 70, 0))) for a in PAN_SCREWS])
     w = []
     for m in (1, -1):
-        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), win([(108, -71), (108, -55), (128, -55), (138, -71)], 5, m), cyl(9.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
+        w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -162), (76, -92), (108, -92), (160, -148), (160, -162)], 6, m), win([(108, -71), (108, -55), (128, -55), (138, -71)], 5, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
     w += [win([(164, -84), (178, -76), (242, -63), (252, -80), (232, -128), (192, -128), (160, -104)], 6), win([(-160, -104), (-178, -74), (-242, -63), (-253, -80), (-245, -106)], 6)]
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
@@ -205,7 +205,7 @@ SPEC.update({
     "pack_window": dict(material="clear polycarbonate sheet 2 mm, UL94 V-0 (Exolon FR clear, or Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0, verified=True,
                         url="https://www.arcat.com/product/exolon-fr-223411", source="maker: Exolon FR is V-0 from 2 mm, clear from 2 to 5 mm; Tuffak FI is V-0 at 1.52 mm"),
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
-    "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut, spot welded to the cells", finish="none", price=11.0),
+    "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
     "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
 })
 
@@ -234,24 +234,46 @@ def prism(s, y0, y1):
     return cq.Solid.extrudeLinear(f, Vector(0, y1 - y0, 0)).translate(Vector(0, y0, 0))
 
 
-def cells():
-    return [cyl(CELL["d"] / 2, (x, Y_CELL, z), (x, Y_CELL + CELL["h"], z)) for r in RC for x, z in [pxz(r, t) for t in TH]]
+def cells(d=CELL["d"], a=.3, b=.3):
+    return [cyl(d / 2, (x, Y_CELL + a, z), (x, Y_CELL + CELL["h"] - b, z)) for r in RC for x, z in [pxz(r, t) for t in TH]]
 
 
 def holder(y, lip):
-    """5 mm: pockets 4 mm deep around the cell ends, 1 mm lip (lip = -1 toward the plate)."""
+    """5 mm: pockets 4 mm deep around the cell ends, 1 mm lip (lip = -1 toward the plate) with channels in which the strips lie flat on the cells."""
     s = sector(162.5, 229.6, -90 - 47.9, -90 + 47.9, y, y + 5, 48)
     a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
     s = s.cut(*[cyl(CELL["d"] / 2 + .12, (x, a, z), (x, b, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
-    s = s.cut(*[cyl(7.0, (x, y - 1, z), (x, y + 6, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
+    s = s.cut(*[cyl(8.6, (x, y - 1, z), (x, y + 6, z)) for r in RC for x, z in [pxz(r, t) for t in TH]])
+    y0 = y if lip < 0 else y + 4
+    s = s.cut(*[extrude_xz(list(g.exterior.coords)[:-1], y0 - .5, y0 + 1.0) for g in ladder(lip < 0, .6, False)])
     d = PITCH / 2
     return solid(s.cut(*[cyl(3.6, (x, y - 1, z), (x, y + 6, z)) for r in ((RC[1] + RC[2]) / 2,) for x, z in [pxz(r, t + d) for t in TH[:-1]]]))
 
 
+W_RUNG, W_TIE, T_CU, T_NI = 8.0, 4.0, 0.3, 0.2                        # rungs carry the current from group to group, ties keep the three cells of a group level
+
+
+def ladder(first, g=0.0, slots=True):
+    """Outlines (x, z) of the interconnect on one side: single at one end, then pairs of groups; a pad with a slot at every weld."""
+    out = []
+    for a, b in ([(0, 0)] if first else []) + [(k, k + 1) for k in range(1 if first else 0, 12, 2)] + ([] if first else [(12, 12)]):
+        ln = shapely.LineString
+        q = [shapely.Point(pxz(r, TH[k])).buffer(5.6 + g) for k in {a, b} for r in RC]
+        q += [ln([pxz(RC[0], TH[k]), pxz(RC[2], TH[k])]).buffer(W_TIE / 2 + g, cap_style="flat") for k in {a, b}]
+        q += [ln([pxz(r, TH[a]), pxz(r, TH[b])]).buffer(W_RUNG / 2 + g, cap_style="flat") for r in RC] if b > a else [ln([pxz(RC[0], TH[a]), pxz(RC[2], TH[a])]).buffer(W_RUNG / 2 + g, cap_style="flat")]
+        u = shapely.unary_union(q)
+        if slots:                                                   # along the current: the weld pulse goes through the cell, the current passes on both sides
+            for k in {a, b}:
+                t = pxz(3.4, TH[k] + (90 if b > a else 0))
+                u = u.difference(shapely.unary_union([ln([(x - t[0], z - t[1]), (x + t[0], z + t[1])]).buffer(.6) for x, z in [pxz(r, TH[k]) for r in RC]]))
+        out.append(u)
+    return out
+
+
 def strips(first, y):
-    """Series strips on one side: single at one end, then pairs of columns."""
-    g = ([(0, 0)] if first else []) + [(k, k + 1) for k in range(1 if first else 0, 12, 2)] + ([] if first else [(12, 12)])
-    return compound([sector(RC[0] - 7, RC[2] + 7, TH[a] - 2.3, TH[b] + 2.3, y, y + .5, 4) for a, b in g])
+    """The interconnect as sheet metal: copper with nickel on it, 0.5 mm."""
+    f = [extrude_xz(list(g.exterior.coords)[:-1], y, y + T_CU + T_NI).cut(*[extrude_xz(list(h.coords)[:-1], y - 1, y + 2) for h in g.interiors]) for g in ladder(first)]
+    return compound([q for s in f for q in s.Solids()])
 
 
 def packs(k):
@@ -266,12 +288,14 @@ def packs(k):
     k.link2("pack_window_{s}", "pack_frame_{s}", "bonded", "LR")
     k.both("holder_in", holder(Y_CELL - 1, -1), "LR", key="holder", render="orange", rho="pc")
     k.both("holder_out", holder(Y_CELL + CELL["h"] - 4, 1), "LR", key="holder", render="orange", rho="pc")
-    k.both("cells", compound(cells()), "LR", render="battery", mass=39 * CELL["m"], kind="cots")
-    k.both("strips_in", strips(True, Y_CELL - 1.5), "LR", key="strips", render="brass", rho="brass")
-    k.both("strips_out", strips(False, Y_CELL + CELL["h"] + 1), "LR", key="strips", render="brass", rho="brass")
+    k.both("cells", compound(cells()), "LR", render="battery", mass=39 * CELL["m"] * .98, kind="cots")
+    k.both("cell_ends", compound(cells(16.0, 0, CELL["h"] - .3) + cells(16.0, CELL["h"] - .3, 0)), "LR", render="alu", mass=39 * CELL["m"] * .02, kind="cots", part_of="cells", pn="on the cells", price=0.001, verified=True)
+    k.link2("cell_ends_{s}", "cells_{s}", "one piece", "LR")
+    k.both("strips_in", strips(True, Y_CELL - .5), "LR", key="strips", render="brass", rho="brass")
+    k.both("strips_out", strips(False, Y_CELL + CELL["h"]), "LR", key="strips", render="brass", rho="brass")
     k.both("bms", box(-61.5, 61.5, 70, 135, *Z_BMS), "LR", render="alu", mass=0.19, kind="cots")
     k.both("pack_fuse", box(62.6, 74.4, 75, 116, -144, -136.2), "LR", render="polycarb", mass=0.012, kind="cots")
-    for a, b, how in (("holder_in", "cells", "press fit pockets"), ("holder_out", "cells", "press fit pockets"), ("strips_in", "cells", "spot welded"), ("strips_out", "cells", "spot welded"),
+    for a, b, how in (("holder_in", "cells", "press fit pockets"), ("holder_out", "cells", "press fit pockets"), ("strips_in", "cell_ends", "spot welded"), ("strips_out", "cell_ends", "spot welded"),
                       ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
                       ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
         k.link2(a + "_{s}", b + "_{s}", how, "LR")
@@ -1314,7 +1338,7 @@ def build():
 
 
 def _pack(s):
-    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "strips_in", "strips_out", "bms", "pack_fuse")]
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse")]
     return lambda n: n in own or n.startswith(f"pack_m3_{s}")
 
 

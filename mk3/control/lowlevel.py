@@ -28,8 +28,9 @@ def FLAT(x, y):
 class LowLevel:
     ARM_RATE = 2.4                        # rad/s of the folding arms
 
-    def __init__(self, mass=None):
-        self.wbc = W.WBC(mass)
+    def __init__(self, mass=None, up=0.0):
+        """mass (kg), up (m): the robot's own mass and how much higher its centre of mass is than in the table, where known."""
+        self.wbc = W.WBC(mass, up)
         self.drive = W.Drive(self.wbc)
         self.foot = C.Footing()
         self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))

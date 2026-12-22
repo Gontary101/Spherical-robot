@@ -292,8 +292,8 @@ class Params:
 class WBC:
     MU0 = 0.72                            # friction assumed until a slip says otherwise
 
-    def __init__(self, mass=None, params=None):
-        self.b = Body(mass)
+    def __init__(self, mass=None, up=0.0, params=None):
+        self.b = Body(mass, up)
         self.p = params or Params()
         self.reset()
 
