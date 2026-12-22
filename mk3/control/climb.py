@@ -67,6 +67,7 @@ class Footing:
     STEEP, DROP = 0.045, 0.10              # m, an edge down that is climbed; it counts as this much nearer than it is
     STAND = W.tip_xz(W.q_for_height(W.TR - W.R), True)[0]     # m, a tip on level ground from the axle
     LOW = 0.027                            # m, lowest edge that is taken square
+    ROUGH, OVER = 0.025, 0.25              # m, lower ones the front tip has to stand when it is needed to brake: so much faster than it should be (m/s)
     STUCK = 45.0                           # N the wheels push without moving the robot: the tip ahead stands against an edge the map does not show
     FEEL, PAST = 0.9, 0.16                 # it is lifted for so many s at most, or so many m
 
@@ -74,7 +75,7 @@ class Footing:
         self.reset()
 
     def reset(self):
-        self.k, self.up, self.raw = 0, [False, False], [None, None]
+        self.k, self.up, self.raw, self.fast = 0, [False, False], [None, None], False
         self.under, self.floor = [0.0, 0.0], [-9.0, -9.0]      # ground under each tip above that under the axle, above the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
         self.felt, self.against, self.past, self.v1 = [0.0, 0.0], 0.0, 0.0, 0.0
@@ -134,11 +135,13 @@ class Footing:
                 a, b = hb[:2] - rows[:, near], hb[2:] - rows[:, near]
                 up = np.maximum(a, b) + np.minimum(np.minimum(a, b), 0.0)         # (a side slope is higher on one side and as much lower on the other)
                 up = (up[:, 2:] + up[:, 1:-1] + up[:, :-2]) / 3                   # (over 60 mm: the map is noisy)
-                if up.max() > self.BESIDE * (0.6 if self.up[k] else 1.0):
+                if up.max() > (self.ROUGH if self.fast else self.BESIDE * (0.6 if self.up[k] else 1.0)):
                     step, high = 1.0, float(hb.max())
             # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
             tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
+            if self.fast and fr:
+                self.up[k] = step > self.ROUGH
             self.raw[k] = rows.max(0)
             here = float(self.raw[k][np.abs(self.XS - xt) < 0.06].max())
             self.under[k], self.floor[k] = here - w[self.AXLE], here - z[self.AXLE]
@@ -229,7 +232,6 @@ class Climber:
     EARLY, MAP = 0.10, 0.035               # m/s, m: the wheels stand against an edge the map shows further on: its place moves towards them
     STILL, BACK, TRIES = 1.5, 0.25, 4      # s without getting on until it backs up, how far (m), how often
     FACE = 0.015                           # m between the raised tip and the face of a step it is not above yet (a map may be wrong by that much)
-    TOUCH = 0.18                           # m/s at which the tyres meet the edge
     RUN = 0.20                             # m before a stretch without support where the robot starts to speed up
 
     def __init__(self, mass):
@@ -254,7 +256,7 @@ class Climber:
         self.gap = False
         self.t_lost = self.t_clear = self.t_stall = self.dx = 0.0
         self.far, self.t_still, self.t_low, self.again, self.given_up = None, 0.0, 0.0, False, False
-        self.al = self.bow = 0.0
+        self.al = 0.0
         self.f_wheel = 1.0
 
     # ---------------------------------------------------------------- start, planning in the background
@@ -485,7 +487,7 @@ class Climber:
         turn = abs(self.phi_of(pl, near[-1]) - self.phi) / max(abs(near[-1][0] - fi) * P.H, 0.01)
         run = gap is not None and (gap[0] - fi) * d * P.H < self.RUN
         v = min(v, max((4.0 if run else 1.5) / max(turn, 0.1), 0.08))        # no faster than the body can pitch
-        boost = bow = 0.0
+        boost = 0.0
         if gap is not None and go or self.gap:
             z0, z1 = pl.zi[int(clamp(gap[0] - d, 0, pl.N - 1))], pl.zi[int(clamp(gap[1] + d, 0, pl.N - 1))]
             rise = max(pl.zi[min(gap):max(gap) + 1].max() - z0, 0.0) if z1 > z0 else 0.0
@@ -497,9 +499,6 @@ class Climber:
             da = (gap[0] - fi) * d * P.H
             if not busy and (stop is None or stop > da):
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
-        if d > 0 and not self.on[0] and np.nanmax(np.abs(pl.ai[path[0][0]])) < 0.25:
-            boost, run, v = 0.0, False, min(v, self.TOUCH)     # on to the edge: with the front tip in the air the wheels can only brake against
-            bow = clamp(1.2 * (now - v), 0.0, 0.17)            # the hanging body, which has to lean forward for it
         if busy or self.blocked and not self.gap:
             v = 0.0
         acc = 4.0 if boost > self.V else 1.2
@@ -528,8 +527,7 @@ class Climber:
                 r.alpha, r.alpha2 = (a1, a2) if abs(a1) < abs(a2) else (a2, a1)
         # ---- posture
         self.phi += clamp(phi_t - self.phi, -1.6 * dt, 1.6 * dt)
-        self.bow += clamp(bow - self.bow, -0.6 * dt, 0.6 * dt)
-        r.th = self.bow - self.phi
+        r.th = -self.phi
         if self.f_wheel > 0.3:
             self.dz += clamp(s["pos"][2] - z_here - self.dz, -0.06 * dt, 0.06 * dt)
         look = x + (0.004 * d if self.x_hold is None else 0.0)
@@ -564,8 +562,8 @@ class Climber:
         r.pull = W.Params.mu_t if self.on[0] and (mv == 0 or d < 0) else 0.0
         self.al = r.alpha
         r.n0 = 12.0
-        if self.on[0] != self.on[1] and abs(r.alpha) < 0.12:
-            # one tip holds against the other: alone, a front one that presses or pulls drives the wheels backwards, a rear one forwards
+        if self.on[0] and not self.on[1] and abs(r.alpha) < 0.12:
+            # only the rear tip can hold against the front one: without it, pressing or pulling there would drive the wheels backwards
             r.planted, r.pull, r.n0 = False, 0.0, 2.0
         r.boost = run
         self.info = dict(path=path[:3], ev=ev, stop=stop, gap=gap, v=v, busy=busy)

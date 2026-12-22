@@ -88,7 +88,13 @@ class Graph:
 
     def close(self, new):
         """Takes loops in and balances; loops that then do not sit in their place are thrown out, worst first. Returns those that stayed out."""
-        self.loops += new
+        for lp in new:                                             # the first one across a gap: what lies behind the gap is laid there as a whole, for the balancing would not find that by itself
+            if not self.joined(lp["t"], lp["q"]):
+                own = [k for k in range(len(self.T)) if self.joined(lp["q"], k)]
+                A = self.T[lp["t"]] @ lp["D"] @ L.inv(self.T[lp["q"]])
+                for k in own:
+                    self.T[k] = A @ self.T[k]
+            self.loops.append(lp)
         out = []
         while self.loops:
             T = self.balance()

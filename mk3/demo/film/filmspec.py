@@ -22,6 +22,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import subprocess
 import sys
 
@@ -82,14 +83,45 @@ def fit(s):
         if not r.get(k): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
-    for q, (lo, hi) in s.get("claim", {}).items():               # what the caption says about a recorded quantity must be true in every frame of the shot
-        x = np.interp((s["from"] + np.arange(s["n"]) * s["dur"] / s["n"] * s["speed"]) * r["hz"], np.arange(len(r[q])), r[q])
-        if x.min() < lo or x.max() > hi: return f"the caption says {q} between {lo} and {hi}, the recording has {x.min():.2f} to {x.max():.2f}"
+    w = claims(s, r)
+    if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
     return f"made with another controller than {c}: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
+
+
+def quantities(s, r):
+    """What a caption can be checked against, one value per frame of the shot. speed (m/s), pitch (deg), lean: axle against the horizontal (deg), height: climbed since the start of the shot (m),
+    slope: of the robot's way over 0.4 m (deg), step: of the ground under the robot over 60 mm (m), stands: 1 when its arms are down and it drives or stands, sees: 1 when the recording has points at that moment."""
+    import layout as L
+    import quarter as Q
+    def ground(x, y):                                            # layout.ground does not know the zebra crossing: gutter filled, kerb lowered
+        d = x - L.X_KERB; low = abs(y - Q.ZEBRA["y"]) < Q.ZEBRA["w"] / 2
+        return 0.0 if low and L.GUT_X < x < L.X_KERB else Q.ZEBRA["drop"] + (L.KERB - Q.ZEBRA["drop"]) * d / 0.8 if low and 0 <= d < 0.8 else float(L.ground(x, y))
+    t = s["from"] + np.arange(s["n"]) * s["dur"] / s["n"] * s["speed"]; n = len(r["t"]); i = np.clip(np.round(t * r["hz"]).astype(int), 0, n - 1); P = r["B"]["base"]; g = np.arange(n) / r["hz"]
+    q = P[i, 3:]; lean = np.degrees(np.arcsin(np.clip(np.abs(2 * (q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1])), 0, 1))); xy = P[:, :2]; way = np.r_[0, np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]
+    def slope(j):
+        a, b = np.searchsorted(way, way[j] - .2), min(np.searchsorted(way, way[j] + .2), n - 1); d = way[b] - way[a]; return math.degrees(math.atan2(P[b, 2] - P[a, 2], d)) if d > .3 else 0.0
+    def step(j):
+        a, b = ([float(np.interp(way[j] + d, way, xy[:, k])) for k in (0, 1)] for d in (-.03, .03)); return ground(*b) - ground(*a)
+    M = r["info"].get("modes", []); mode = [next((m for a, m in reversed(M) if a <= x), "") for x in t]
+    return dict(speed=np.interp(t, g, np.abs(r["v"])), pitch=np.interp(t, g, r["pitch"]), lean=lean, height=P[i, 2] - P[i[0], 2], slope=np.array([slope(j) for j in i]), step=np.array([step(j) for j in i]),
+                stands=np.array([float(m == "drive") for m in mode]), sees=np.array([float(len(latest(r.get("points") or [], j) or []) > 0) for j in i]))
+
+
+def claims(s, r):
+    """Why the caption of a shot says more than its recording, or None. film.json: "claim": {"pitch": [-1, 1]} holds in every frame; {"slope": {"most": [7.8, 8.2]}} the largest value;
+    "first" and "last": the first and last frame. A caption with a number in it needs a claim."""
+    c = s.get("claim", {}); words = f"{s.get('title') or ''} {s.get('text') or ''}"
+    if re.search(r"(?<![A-Za-z])\d", words) and not c: return f"the caption \"{words.strip()}\" has a number and no claim in film.json that checks it"
+    Q = quantities(s, r) if c else {}
+    for q, w in c.items():
+        for how, (lo, hi) in (w.items() if isinstance(w, dict) else [("all", w)]):
+            x = dict(all=Q[q], most=Q[q].max(), least=Q[q].min(), first=Q[q][0], last=Q[q][-1])[how]; a, b = float(np.min(x)), float(np.max(x))
+            if not (a >= lo and b <= hi): return f"the caption needs {q} ({how}) between {lo} and {hi}, the recording has {a:.3g}" + (f" to {b:.3g}" if how == "all" else "")
+    return None
 
 
 LEAVES = os.path.join(HERE, "leaves.json")

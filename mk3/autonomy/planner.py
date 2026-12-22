@@ -190,6 +190,7 @@ class Terrain:
         H[gap] = np.nan
         look = (fast.steps(H, gap, px, py) > 0.010) & ~tall
         es = fast.edge_steps(hs, gap | tall, look)
+        self.raw = si, sj, st.copy(), es, gap | tall
         was = ndi.maximum_filter(self.edge[si, sj], 3) > 0          # what has been taken for an edge stays one a little below the threshold: else the way changes with the noise
         st = np.where(es > np.where(was, Caps.edge_off, Caps.edge), np.maximum(st, np.maximum(es, Caps.roll_over + 1e-3)), st)
         # ... of which direction: structure tensor of the unsmoothed gradient over 0.45 m. Straight edges (kerbs, stairs) have

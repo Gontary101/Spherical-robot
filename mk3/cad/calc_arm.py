@@ -239,7 +239,7 @@ def landed(w, at, root, a):
     return o
 
 
-BLOWS = 40000                                                       # 1,000 flights of 7 steps: the rear tip counts 37 blows above 100 N in each (16 climbs), the front one 5; all taken as hard as the hardest
+BLOWS = dict(F=5000, R=40000)                                       # 1,000 flights of 7 steps: blows above 100 N, counted in 16 simulated climbs (5 and 37 in each)
 
 
 @functools.lru_cache
@@ -249,8 +249,8 @@ def landings():
 
 def landing():
     """LC8: a tip lands on a stair; land.json holds the hardest landings of the simulated climbs with the real give of tread and arm (calc_land.py). A landing that some row does not stand is not judged
-    but set as a limit for the controller. Force against speed at the touch: the tread takes up m v2 / 2, F ~ v^1.3. -> {arm: (N along at 100 Hz in the simulation, m/s) allowed}"""
-    worst, lim, most = {}, {}, {}
+    but set as a limit for the controller. Force against speed at the touch: the tread takes up m v2 / 2, F ~ v^1.3. -> {arm: [m/s towards the stair, N along at 100 Hz in the simulation]}, allowed"""
+    worst, lim, most, tube = {}, {}, {}, {}
     for n, q in landings().items():
         a, W = n.split("_")[1], {}
         for i in q["states"]:
@@ -258,10 +258,12 @@ def landing():
                 W[k] = max(W.get(k, (0.0, 1.0, 1.0)), v)
         k, (v, al, need) = max(W.items(), key=lambda x: x[1][0] / x[1][1] * x[1][2])
         g = (al / v / need) ** (1 / 1.3)
-        lim[a] = min(lim.get(a, (1e9,)), (g * q["speed"], g * q["sim100"], n, k[0]))
+        u = lim.setdefault(a, [(1e9,), (1e9,)])
+        lim[a] = [min(u[0], (g * q["speed"], k[0], n)), min(u[1], (g * q["sim100"], k[0], n))]
         if g < 1:
             BEYOND.append(f"beyond what is allowed, not judged: LC8 landing {n}, {q['wheels'][0]:.0f} N on the outer and {q['wheels'][1]:.0f} N on the inner wheel, {q['speed']:.2f} m/s: {k[0]}, {k[1]}: {v:.0f} of {al:.0f}, factor {al / v:.2f}")
             continue
+        tube[a] = max(tube.get(a, 0), W["tube 30 x 20 x 3", "plug screws, plug ignored"][0])
         most[a] = max(most.get(a, 0), max(q["wheels"]))
         for k, v in W.items():
             worst[k] = max(worst.get(k, (0.0, 1.0, 1.0, "")), (*v, n))
@@ -269,12 +271,11 @@ def landing():
     for (p, what), (v, al, need, n) in worst.items():
         u = "MPa" if "bond" in what and "slip" not in what else next((u for k, u in unit.items() if k in what), "MPa")
         row("LC8", p, f"{what}: landing {n}", v, al, u, need)
-    st, sh = worst["tube 30 x 20 x 3", "plug screws, plug ignored"][0], worst["tip shaft", "bending at the bearing, tapped section"][0]
-    sa = 2.5 * st / 2                                               # pulsating from zero, Goodman with 215 MPa
-    row("LC8", "tube 30 x 20 x 3", f"fatigue, {BLOWS} blows, all as hard, screw holes Kt 2.5", sa / (1 - sa / 215.0), 1.5 * 215 * (2 * BLOWS) ** -0.09, need=1.3)
-    row("LC8", "tip shaft", f"fatigue, {BLOWS} blows, Kt 1.8, against the endless limit", 1.8 * sh, 180.0, need=1.3)
-    b = A.COTS["61902"]
-    row("LC8", "61902 trunnion", "blows carried, all as hard and at the same angle", (b["C"] / worst["61902 trunnion", "static load"][0]) ** 3 * 1e6, BLOWS, "", 10.0, inverse=True)
+    for a, n in BLOWS.items():                                      # pulsating from zero, Goodman with 215 MPa; 6060-T66 as Baeumel and Seeger: 1.67 Rm (2 N)^-0.095
+        st = tube[a]
+        row("LC8", "tube 30 x 20 x 3", f"fatigue, {n} blows on the {'front' if a == 'F' else 'rear'} arm, all as hard as the hardest, holes Kt 2.5", 2.5 * st / 2 / (1 - st / 2 / 215.0), 1.67 * 215 * (2 * n) ** -0.095, need=1.3)
+    row("LC8", "tip shaft", "fatigue, Kt 1.8, all blows as hard as the hardest, against the endless limit", 1.8 * worst["tip shaft", "bending at the bearing, tapped section"][0], 180.0, need=1.3)
+    row("LC8", "61902 trunnion", "blows carried, all as hard as the hardest and at the same angle", (A.COTS["61902"]["C"] / worst["61902 trunnion", "static load"][0]) ** 3 * 1e6, BLOWS["R"], "", 10.0, inverse=True)
     BEYOND.append(f"not proven: LC8 puts {most['R']:.0f} N on one omni-wheel; the vendor allows {22.68 * G:.0f} N of working load and states neither the strength nor the steel of the roller pins (3.2 mm, 25 mm between "
                   f"supports: {most['R'] * 25.2 / 8 / (math.pi * 3.2 ** 3 / 32):.0f} MPa if the rubber spreads the load over the pin, twice that if not). Press one wheel with 1,000 N before the first stair")
     return lim
@@ -407,21 +408,24 @@ def fea_cases():
     # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
     a7 = math.acos(min(1.0, T / L / W1))                                        # LC7: as far across the arm as the actuator can hold
     f7 = np.array([-math.sin(a7), 0, math.cos(a7)])
-    LC = dict(LC5=((0, FL, FN), np.array([L, A.TW2, RT])), LC7=(tuple(W1 * f7 - (0, W1L, 0)), np.array([L, A.TW2, 0]) - RT * f7))
+    LC = dict(LC5=[(np.array([0, FL, FN]), np.array([L, A.TW2, RT]))], LC7=[(W1 * f7 - (0, W1L, 0), np.array([L, A.TW2, 0]) - RT * f7)])
+    ok = [q for n, q in landings().items() if max(q["wheels"]) < 1500]          # LC8: the landing (of those the arm stands) and the instant that bend the tip's housing most
+    LC["LC8"] = max(([(np.array(f), np.array(p) + (L, y, 0)) for f, p, y in zip(i["wheel"], i["at"], (A.TW, A.TW2))] for q in ok for i in q["states"]),
+                    key=lambda l: np.linalg.norm(sum(np.cross(p - (A.S_TUBE[1], YA, 0), f) for f, p in l)))
     def at(sel, c, lc="LC5"):
-        F, p = LC[lc]
-        M = np.cross(p - c, F)
-        return [(sel, F)] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
+        F, M = sum(f for f, _ in LC[lc]), sum(np.cross(p - c, f) for f, p in LC[lc])
+        return [(sel, tuple(F))] + [(sel, ("torque", c, tuple(e), M @ e)) for e in np.eye(3) if abs(M @ e) > 1]
     xh, xt = 150.0, A.S_TUBE[1] - 62                                            # hub half and tip half of the link, cut where the tube is plain
     root, end_ = solid(link_.intersect(box(-60, xh, 0, 90, -60, 60))), solid(link_.intersect(box(xt, 500, -60, 90, -60, 60)))
     out = []
     for lc in LC:
+        need = 1.2 if lc == "LC8" else 1.5
         rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0), lc), h=5.0)
-        out += [dict(rl, name=f"link {lc}, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
-                dict(rl, name=f"link {lc}, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
-                dict(name=f"link {lc}, tip housing (7075)", **(tl := dict(shape=end_, mat="al7075", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
+        out += [dict(rl, name=f"link {lc}, tube (6060-T66: 160 MPa)", mat="al", sf=need * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
+                dict(rl, name=f"link {lc}, hub", mat="al7075", sf=need, skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
+                dict(name=f"link {lc}, tip housing (7075)", **(tl := dict(shape=end_, mat="al7075", sf=need, fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
                      skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5)),
-                dict(tl | dict(mat="al"), name=f"link {lc}, tube at the slot for the rest", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 5) | (x > A.S_TUBE[1] - 1))]
+                dict(tl | dict(mat="al"), name=f"link {lc}, tube at the slot for the rest", sf=need * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 5) | (x > A.S_TUBE[1] - 1))]
     ye = A.TWO - 5.0
     end = lambda x, y, z: abs(y - ye) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)
@@ -454,8 +458,8 @@ def main():
     f = min(x["fold"], key=lambda q: q[1] + q[2])
     print(f"folding: the tongue asks for at most {max(q[2] for q in x['fold']):.1f} N m in the last {max([q[0] for q in x['fold'] if q[2]]):.1f} deg; there the plungers push the arm home, all together up to {-f[1] - f[2]:.1f} N m")
     print(f"rest of the folded arm, sideways: {x['rest']:.0f} N/mm")
-    for a, (v, f, n, k) in sorted(x["land"].items()):
-        print(f"landing of the {'front' if a == 'F' else 'rear'} tip, limit for the controller: {v:.2f} m/s along the arm at the touch, {f:.0f} N along the arm at 100 Hz in the simulation ({k}, from {n})")
+    for a, (v, f) in sorted(x["land"].items()):
+        print(f"landing of the {'front' if a == 'F' else 'rear'} tip, limits for the controller: {v[0]:.2f} m/s towards the stair at the touch ({v[1]}, from {v[2]}), {f[0]:.0f} N along the arm at 100 Hz in the simulation ({f[1]}, from {f[2]})")
     h, r, m, M1, M2 = x["det"]
     print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")
     print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))

@@ -77,7 +77,7 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; deck and front arm stay. The mast's box stands on the ring between the drives: "
             "front arm swung out, bays and mast come off first; the eight screws and four pins of its box sit behind the bays. "
-            "Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
+            "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the bay moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
 
 def units():

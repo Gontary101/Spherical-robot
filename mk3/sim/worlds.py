@@ -86,6 +86,14 @@ def kerb(h, x0=1.0, depth=4.0, yaw=0.0, width=3.0, far=False, nose=0.0):
     return Terrain().box(x0 + depth * far + k * c * depth / 2, k * s * depth / 2, depth / 2, width / 2, h, yaw, nose=nose).out()
 
 
+def cable_bridge(x0=1.0, yaw=0.0, width=3.0, h=0.045, flank=0.15, top=0.30):
+    """The rubber bridge over the cables in the passage of demo/world/quarter.py: flanks of 16.7 deg and a flat lid, turned by yaw about (x0, 0)."""
+    c, s, u, a = math.cos(yaw), math.sin(yaw), flank + top / 2, math.atan2(h, flank)
+    e = 2 * flank + top
+    return Terrain().ramp(x0, 0.0, yaw, a, flank, width).ramp(x0 + c * e, s * e, yaw + math.pi, a, flank, width) \
+        .box(x0 + c * u, s * u, top / 2, width / 2, h, yaw).out()
+
+
 def stairs(rise, run, n=6, x0=1.0, landing=2.0, down=True, jitter=0.0, seed=0, yaw=0.0, width=2.4, nose=0.009):
     """n risers up from x0, a landing, and the same flight down again; nose: radius of the edges. jitter: random error of every edge and tread height
     (m, uniform +-). yaw turns the flight about (x0, 0)."""

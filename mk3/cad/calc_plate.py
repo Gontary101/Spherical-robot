@@ -4,7 +4,8 @@ The far side plate (it carries the arm's actuator) under the arm's loads at EVER
 
 Six unit loads on the actuator's ring are solved once (CalculiX); every state is a sum of them: LC5, LC7, LC7b, both wheels of the tip, both senses of the side
 force, arm from stop to stop, motor from full torque one way to full torque the other way.
- stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Then, for information, with the trunnion:
+ stress      plate alone, as if the arm had no trunnion in the near plate (in fact that one takes most of the bending). Its screws hold it rigidly here, so the stress beside the deck's last screw
+             comes out too high: for information only, calc_drop.py judges the same cases on the whole frame, where pan and deck give. Then with the trunnion:
              the actuator holds its output in one deep-groove bearing 61810 (vendor's STEP), counted as a pin that tilts freely by 3 mrad and then with K_TILT.
              Both numbers are assumptions, no data sheet gives them; the lower stiffness, which the bench test would not pass, shows how much depends on them. Without any
              moment in that bearing the plate would carry MORE than "alone": pass_mark() says how far it may tilt, to be measured on the first actuator
@@ -214,8 +215,8 @@ def stress(pl):
     bad = most = 0
     for name, k, best, top in spread(one, [(n, k) for n in CASES for k in (0, K_TILT, K_LOW)]):
         sf, need = C.SY["al"] / best[0], CASES[name][2]
-        bad, most = bad + (sf < need), max(most, top)
-        print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} (needs {need}){' LOW' if sf < need else ''}   arm {best[2][0]:.0f} deg, "
+        bad, most = bad + (k > 0 and sf < need), max(most, top)
+        print(f"{name:6s} {f'with trunnion, {k:.0e} N mm/rad' if k else 'plate alone':34s} {best[0]:6.1f} MPa at {str(best[1]):24s} SF {sf:5.2f} ({f'needs {need}' if k else 'judged in calc_drop.py'}){' LOW' if k and sf < need else ''}   arm {best[2][0]:.0f} deg, "
               f"motor {best[2][1]:+.1f}, wheel y {best[2][2]:.0f}, side {best[2][3]:+d}" + (f"; trunnion {best[3]:.0f} N; bearing 61810 at most {top:.0f} N m in any state" if k else ""), flush=True)
     q = {n: [on_bearing(pl, F, at, k, p) for F, at, _, _ in states(n, np.arange(-90, 155.1, 5.0)) for k, p in ((1e10, 0.0), (K_TILT, PLAY), (K_TILT, 0.0))] for n in BEARING}
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))

@@ -502,7 +502,7 @@ class WBC:
             elif stand[k]:
                 self.q_air[k] = None
                 i = 2 + 2 * k
-                n = max(f[i], p.n_min if r.climbing and n0 > 4.0 else min(p.n_min, n0 + 2.0))         # always enough to find the ground
+                n = max(f[i], p.n_min if r.climbing else min(p.n_min, n0 + 2.0))         # always enough to find the ground
                 x_over = 1.0
                 if lift[1 - k] is not None and not r.climbing and f[i] < p.n_min:        # (but it must not push the body over the other, lifted one)
                     x_over = clamp(1 - (-eth if k else eth) / 0.03, 0.0, 1.0)

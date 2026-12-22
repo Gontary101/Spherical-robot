@@ -103,7 +103,7 @@ def _floor(m):
     n = bl.Nodes(m)
     f, g = bl.tex_files("acg/Concrete034_2K"), bl.tex_files("ph/brushed_concrete_2k")
     v, w = n.uv(3.1), n.uv(2.3, 0.7)
-    c = n.hsv(n.img(f["color"], v), s=0.5, v=0.44)
+    c = n.hsv(n.img(f["color"], v), s=0.6, v=0.37)
     c = n.mix(c, n.hsv(n.img(g["color"], w), s=0.35, v=2.3), 0.55, "OVERLAY")
     cloud = n.noise(0.65, detail=6, rough=0.6)
     c = n.mul(c, n.ramp(cloud, 0.3, 0.7, 0.78, 1.12))
@@ -152,7 +152,7 @@ def _peg(m):
 bl.MATS["work_floor"], bl.MATS["peg_panel"], bl.MATS["sheet_a"], bl.MATS["sheet_b"], bl.MATS["sheet_c"] = _floor, _peg, _sheet(0), _sheet(1), _sheet(2)
 plain("work_ceiling", (0.62, 0.61, 0.58), 0.9, noise=0.03, scale=3)
 plain("esd_mat", (0.020, 0.075, 0.13), 0.62, noise=0.08, scale=30, bump=0.0002, bscale=700)
-plain("rag", (0.105, 0.030, 0.026), 0.95, noise=0.55, scale=14, bump=0.0004, bscale=900)
+plain("rag", (0.062, 0.019, 0.016), 0.95, noise=0.55, scale=14, bump=0.0004, bscale=900)
 plain("tape_roll", (0.45, 0.30, 0.13), 0.5, noise=0.05, scale=40)
 plain("pine", (0.42, 0.285, 0.155), 0.62, noise=0.16, scale=18, bump=0.0003, bscale=160)
 plain("door_steel", (0.24, 0.255, 0.26), 0.45, noise=0.12, scale=10, wear=(0.42, 0.42, 0.41))
@@ -165,7 +165,7 @@ FACE = rz(R90)                                                # wheel axis towar
 WINDOW = (61.0, 64.1, 2.85, 3.85)                             # x from, to; z from, to
 DOOR = (56.6, 59.9, 3.0)                                      # roller door in the north wall: x from, to, height
 
-CALM = dict(industrial_pastic_container=(0.55, 0.75), plastic_crate_02=(0.82, 0.85))      # saturation, value: nothing louder than the robot's lamps
+CALM = dict(industrial_pastic_container=(0.465, 0.62, 0.55), plastic_crate_02=(0.5, 0.86, 0.85))      # hue (0.5: as it is), saturation, value: nothing louder than the robot's lamps
 
 
 # Models of Poly Haven (CC0) in this room; assets.py finds them by this line: gltf("Drill_01") gltf("adjustable_wrench") gltf("bench_vice_01")
@@ -188,7 +188,7 @@ class Shop:
                 t = m.node_tree
                 q = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"]
                 h = t.nodes.new("ShaderNodeHueSaturation")
-                h.inputs["Saturation"].default_value, h.inputs["Value"].default_value = CALM[name]
+                h.inputs["Hue"].default_value, h.inputs["Saturation"].default_value, h.inputs["Value"].default_value = CALM[name]
                 a = q.links[0].from_socket
                 t.links.new(a, h.inputs["Color"])
                 t.links.new(h.outputs[0], q)
@@ -602,16 +602,16 @@ def lights(coll):
         o.visible_camera = False
         return o
     dx, dh = (DOOR[0] + DOOR[1]) / 2, DOOR[2]
-    lamp("AREA", "door_sky", (dx, Y1 + 0.28, dh / 2 + 0.02), (dx, 0, dh / 2 - 0.4), 900, (0.86, 0.93, 1.0), shape="RECTANGLE", size=DOOR[1] - DOOR[0] - 0.02, size_y=dh - 0.06)
+    lamp("AREA", "door_sky", (dx, Y1 + 0.28, dh / 2 + 0.02), (dx, 0, dh / 2 - 0.4), 640, (0.86, 0.93, 1.0), shape="RECTANGLE", size=DOOR[1] - DOOR[0] - 0.02, size_y=dh - 0.06)
     a, e = math.radians(-28), math.radians(20)                # way of the sun: through the door, behind the robot, to the shelf
     d = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), -math.sin(e)])
-    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 24.0, (1.0, 0.80, 0.58), angle=math.radians(0.6))
+    lamp("SUN", "door_sun", (dx - 6 * d[0], Y1 - 6 * d[1], 2 - 6 * d[2]), (dx, Y1, 2), 26.0, (1.0, 0.70, 0.42), angle=math.radians(0.6))
     w = WINDOW                                                # high window behind the robot: the bright edge on its tread
-    lamp("AREA", "window_sky", ((w[0] + w[1]) / 2, Y1 - 0.02, (w[2] + w[3]) / 2), (S[0], 0, 0.4), 800, (0.88, 0.94, 1.0), shape="RECTANGLE", size=w[1] - w[0] - 0.1, size_y=w[3] - w[2] - 0.1)
+    lamp("AREA", "window_sky", ((w[0] + w[1]) / 2, Y1 - 0.02, (w[2] + w[3]) / 2), (S[0], 0, 0.4), 640, (0.88, 0.94, 1.0), shape="RECTANGLE", size=w[1] - w[0] - 0.1, size_y=w[3] - w[2] - 0.1)
     X = X1 - 0.02
     lamp("AREA", "tube", (X - 0.95, 0.2, 3.0), (X - 0.15, 0.2, 1.2), 50, (1.0, 0.86, 0.66), shape="RECTANGLE", size=0.10, size_y=3.0)      # under the ceiling above the bench
     lamp("AREA", "bench_light", (X - 0.62, -0.35, 1.98), (X - 0.05, -0.45, 1.25), 9, (1.0, 0.74, 0.46), shape="RECTANGLE", size=0.9, size_y=0.05)
-    lamp("AREA", "ceiling_bounce", (S[0], -0.8, 4.1), (S[0], -0.5, 0), 45, (0.92, 0.96, 1.0), shape="RECTANGLE", size=5.0, size_y=4.0)
+    lamp("AREA", "ceiling_bounce", (S[0], -0.8, 4.1), (S[0], -0.5, 0), 16, (0.92, 0.96, 1.0), shape="RECTANGLE", size=5.0, size_y=4.0)
 
 
 def build(coll):

@@ -888,6 +888,11 @@ def abut(b, y, w, flush):
         x, a, c, top = L.X_SQ + 0.0036, y + sg * 0.001 - 0.0018, y + sg * 0.001 + 0.0018, top - 0.0019         # between the stones, below their rounded edges
         b.quad([(x, c, top - L.COPING + 0.0029), (x, a, top - L.COPING + 0.0029), (x, a, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
         b.quad([(x, a, top - 0.0036), (L.X_SQ + 0.24, a, top - 0.0036), (L.X_SQ + 0.24, c, top - 0.0036), (x, c, top - 0.0036)], "bed_dry", uvoff=False)
+    else:                                                    # the coping of the cheek stands 1 mm beside that of the wall
+        x, m = L.X_SQ + 0.0036, y + sg * 0.0005
+        a, c = m - 0.0008, m + 0.0008
+        b.quad([(x, m + 0.0004, top - L.COPING + 0.0015), (x, m - 0.0004, top - L.COPING + 0.0015), (x, m - 0.0004, top - 0.0025), (x, m + 0.0004, top - 0.0025)], "bed_dry", uvoff=False)
+        b.quad([(x, a, top - 0.0025), (L.X_SQ + 0.24, a, top - 0.0025), (L.X_SQ + 0.24, c, top - 0.0025), (x, c, top - 0.0025)], "bed_dry", uvoff=False)
 
 
 def walls(coll):

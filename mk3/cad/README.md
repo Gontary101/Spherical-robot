@@ -180,6 +180,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **Mast box** (`mast_box`): stands on four lugs of the ring between the drives (8 x M4, `mast_screw`), moves with the axle and touches neither plate. It carries both bays and the mast.
   It comes from above over the ring once the frame is on the axle, then the bays from the side. The rods of the mast are to be the first to go in a fall on the head: guide block, box, lugs and ring
   are calculated with the 490 N that bend them.
+  Bays and box move by up to 1 mm against pan, deck and plates in a hard landing: every cable from them to a plate keeps a loop of 10 mm, nothing is glued or tied across.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
   lean the hub by 15 ... 25 mrad and overload the deck. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
   the threads (6 mm deep) and the twelve M2.5 of the front cover from his STEP file. Read the grade on the heads of those M2.5 when the drives arrive: 8.8 or more is asked.

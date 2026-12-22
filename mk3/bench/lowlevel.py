@@ -355,6 +355,14 @@ def kerb(part, name, h, up=True, rev=False, turn=0.0, v=0.35, T=14, mapped=None,
     return edge(part, name, w, d * v, 0.0, goal, T, **kw)
 
 
+def bridge(part, name, turn=0.0, v=0.4, mapped=None, **kw):
+    """Across the cable bridge (45 mm, flanks of 17 deg), turn: how far askew (deg)."""
+    w = WD.cable_bridge(yaw=rad(turn))
+    if mapped:
+        kw["hmap"] = WD.as_mapped(w[1], mapped[0], (mapped[1], 0.0), seed=mapped[2])
+    return edge(part, name, w, v, 0.0, 2.6, 20, **kw)
+
+
 def back(part, name, h, up=True, v=0.35, **kw):
     """Backwards towards a kerb: it climbs front first only, so it has to stop before the edge and say why."""
     w = WD.kerb(h, x0=-5.0 if up else -1.0, depth=4.0 if up else 5.0)

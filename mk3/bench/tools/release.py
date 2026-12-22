@@ -1,6 +1,6 @@
 """The counted runs of a release on seeds nobody tuned with: release.py PROCS 'groups' first_seed out.json [runs per case]
 "arrived": did what it was told; "inside": also no limit of the parts exceeded. All with noisy, late sensors, mast up.
-groups: slabs edges kerbs falls stops turns slopes"""
+groups: slabs edges (30 mm) edges50 kerbs bridge falls stops turns slopes"""
 import sys; a=sys.argv; exec(open('un.py').read().split('def main')[0].split('"""',2)[2])
 import json, multiprocessing as mp
 D=np.degrees; H=[]; o=B.Log.__init__
@@ -12,13 +12,17 @@ def cases(G,s0,n):
     J=[]
     for s in range(s0,s0+(n or 24)):
         if 'slabs' in G: J.append(('slabs 20 mm at 1.0 m/s','street',(s,'slabs20',1.0),dict(noise=True)))
-    for name,hs in (('edges',(30,50)),('kerbs',(100,150))):
+    for name,hs,m in (('edges',(30,),12),('edges50',(50,),6),('kerbs',(100,150),6)):
         if name in G:
             for h in hs:
                 for u in (True,False):
-                    for s in range(s0,s0+(n or 6)):
+                    for s in range(s0,s0+(n or m)):
                         g=np.random.default_rng(70+s); e=(-20,20)[s%2]
                         J.append(('%s %s %d mm, map 20 mm off, 5 mm noise'%('edge' if h<100 else 'kerb','up' if u else 'down',h),'kerb',(h/1e3,u),dict(turn=float(g.uniform(-5,5)),mu=float(g.uniform(.6,.95)),seed=s,noise=True,mapped=(.005,e/1e3,1000*s+h),T=30)))
+    if 'bridge' in G:
+        for i in range(n or 12):
+            s=s0+i; g=np.random.default_rng(70+s); y=(0,20,-20,float(g.uniform(-15,15)))[i%4]
+            J.append(('cable bridge, map 20 mm off, 5 mm noise'+(', 4 kg' if i//2%2 else ''),'bridge',(y,(.3,.4,.5)[i%3]),dict(mu=float(g.uniform(.6,.95)),seed=s,noise=True,mapped=(.005,(-20,20)[i//4%2]/1e3,1000*s+45),**(dict(cargo='drawers') if i//2%2 else {}))))
     for s in range(s0,s0+(n or 20)):
         if 'falls' in G:
             q=dict(drop=s,mu=(.9,.6,.4)[s%3],noise=True,seed=s); p=[(16,0,0,False,'unfold')]

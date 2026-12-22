@@ -34,7 +34,6 @@ ACROSS = 0.255                             # side slope (14 deg) on which it sti
 class LowLevel:
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
-    HAND = 0.35                            # m, 0.30 m less than the way of the axle to the edge where the climber takes over: it plans for 0.3 s and lifts the front tip early
     ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
     P_AWAY = 250.0                         # N of a tip's push against the wobbling there
     BRAKE = (0.35, 0.45)                   # rad of lean up to which it brakes: beyond, no tip reaches the ground and the brakes would only turn the body over
@@ -188,17 +187,18 @@ class LowLevel:
     def _drive(self, s, v_cmd, w_cmd, dt, height, hold):
         dr, foot = self.drive, self.foot
         d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
+        foot.fast = abs(s["v"]) > max(abs(dr.v), 0.2) + foot.OVER          # (down a short flank: without the front tip it can hardly brake)
         foot.look(s, height, d)
         back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
             # arrive slowly at an edge that has to be climbed, then hand over
             near, skew = foot.dist - 0.30, foot.edge_yaw
-            v_cmd = d * min(abs(v_cmd), math.sqrt(0.2 ** 2 + 2 * 1.0 * max(near - self.HAND, 0.0)))
+            v_cmd = d * min(abs(v_cmd), math.sqrt(0.2 ** 2 + 2 * 1.0 * max(near - 0.25, 0.0)))
             if near < 0.6:                                     # square to it
                 w_cmd = W.clamp(2.5 * skew, -0.6, 0.6)
-            if near < self.HAND and (abs(skew) > 0.03 or d < 0):
+            if near < 0.25 and (abs(skew) > 0.03 or d < 0):
                 v_cmd = 0.0
-            elif near < self.HAND:
+            elif near < 0.25:
                 self._enter("climb", s)
                 self.climb.start(s, d, foot.edge_yaw)
                 return self._climb(s, v_cmd, dt, height)

@@ -1,5 +1,6 @@
 """
-The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any place of the rim, lifting by the rim, lying on its side, 5 g sideways; what the ring between the two drives carries.
+The frame as a whole, in free flight: hard tilted drop on one wheel, 50 N on any place of the rim, lifting by the rim, lying on its side, 5 g sideways; the arms' load cases on
+their side plates; what the ring between the two drives carries.
     python3 mk3/cad/calc_drop.py            # 10 GB, needs pypardiso; exits non-zero if something is below its factor or touches
 
 Every load is balanced by the inertia of what the frame carries, nothing is held. Both side plates, pan, deck, the housings of the drives with the ring between them and the mast box on it, the arches on the rims.
@@ -18,6 +19,7 @@ from scipy.optimize import nnls
 import arm as A
 import body as B
 import calc_body as C
+import calc_plate as CP
 from base import *
 
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.6 kg from 0.22 m, 39.6 kg from 0.20 m; N radial (away from the ground), N along y (- towards the middle), N m at the hub
@@ -330,6 +332,9 @@ def loads(fr):
         fr.add(f"push {a}", n, (0, 1 / len(n), 0))
         n, e = fr.place(a, 6.0, 276.5, 288.0, True), B.pxz(1.0, a)
         fr.add(f"lift {a}", n, (e[0] / len(n), 0, e[1] / len(n)))
+    n = arm_ring(fr)
+    for i, w in enumerate(np.eye(6)):                               # 1 N, 1 N m on the ring of the rear arm's actuator, which sits on the left plate
+        fr.add(f"arm {i}", n, spread(X[n], np.ones(len(n)), w[:3], w[3:] * 1e3, CP.C0))
     for k, p in enumerate(pads()):
         fr.pad(k, *p)
     for n, w in zip("xy", np.eye(3)):                               # 1 N on the top of the raised head
@@ -338,6 +343,24 @@ def loads(fr):
         for i, w in enumerate(np.eye(6)):
             fr.add(f"lump {n}{i}", slice(None), spread(X, fr.wt[n], w[:3], w[3:], np.array(g["com_mm"])))
     fr.solve()
+
+
+def arm_ring(fr):
+    n = np.unique(fr.el["plate_L"])
+    r = np.hypot(fr.X[n, 0] - CP.C0[0], fr.X[n, 2])
+    return n[(r > 43) & (r < 59) & (fr.X[n, 1] < 60.01)]
+
+
+def arms(R):
+    """The plate that carries an arm, as if that had no trunnion in the near plate. calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside them too high; here pan and deck give."""
+    keep, c = R.judged, R.c
+    R.judged = keep & ~((np.hypot(c[:, 0] - CP.C0[0], c[:, 2]) < 60) & (abs(c[:, 1] - 60) < 6))                                 # under the actuator's ring
+    m = R.fr.motion(arm_ring(R.fr), CP.C0) - R.fr.motion(R.fr.cross, CP.C0)
+    for n, (_, _, need) in CP.CASES.items():
+        q = [(f"arm {t[0]:.0f} deg, motor {t[1]:+.1f}, wheel y {t[2]:.0f}, side {t[3]:+d}", {f"arm {i}": v for i, v in enumerate(CP.on_ring(F, at))}) for F, at, t, _ in CP.states(n, np.arange(-90, 155.1, 10.0), (-1.0, 0.0, 1.0))]
+        u = m @ R.judge(f"arm, {n}: plate as if without a trunnion, robot free", q, need)
+        print(f"   the actuator's ring moves by up to {np.linalg.norm(u[:3], axis=0).max():.2f} mm and turns by {np.linalg.norm(u[3:], axis=0).max() * 1e3:.1f} mrad against pan and deck")
+    R.judged = keep
 
 
 def modes(fr, up=0.0):
@@ -548,6 +571,7 @@ def main():
     R.feet(W, [(f"towards {t}",) for t in ("+x", "-x", "+y", "-y")], OVER)
     for t, up in (("down", 0.0), ("up", S.MAST_TRAVEL)):
         print(f"first modes, robot free, mast {t}: " + ", ".join(f"{f:.0f} Hz ({n} {'xyz'[i % 3] if i < 3 else 'round ' + 'xyz'[i - 3]})" for f, (n, i) in modes(fr, up)))
+    arms(R)
     fit(R)
     print("\nFRAME HOLDS" if not R.bad else f"\n{R.bad} BELOW ITS FACTOR")
     return R.bad
