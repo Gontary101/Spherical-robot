@@ -176,7 +176,7 @@ class Hemisphere:
         z = X[e, 1] - W.Y_D - t / 2
         P = np.zeros((4, 3 * len(X)))                              # rim motion: radial, axial, tangential, rotation d(u_r)/dy
         P[0, 3 * e], P[1, 3 * e + 1], P[2, 3 * e + 2], P[3, 3 * e] = 1 / len(e), 1 / len(e), 1 / len(e), z / (z @ z)
-        self.P = P
+        self.P, self.pair = P, Pair(W)
         half = np.linspace(-.07, .07, 41)
         self.s = [np.cos(n * half).mean() for n in range(nmax + 1)]
         self.c = []                                                # rim motion per rim force, for each harmonic
@@ -184,27 +184,6 @@ class Hemisphere:
             u = np.zeros((3 * len(X), 4))
             u[fr] = lu.solve(P[:, fr].T * self.s[n])
             self.c.append(P @ u)
-
-    def straps(self):
-        """(name, stiffness on the rim's four motions, matrix to (axial, transverse, slope), A in the middle, stiffness of strap end, thickness, Euler load, EI)."""
-        W, out = self.W, []
-        for name, t, pl, (r0, y0), (dr, dy) in (("disc", W.T_DISC, W.PL_D, (62.0, W.Y_D + W.T_DISC / 2), (0.0, 0.0)), ("star", W.T_AL, W.PL_S, (48.0, W.Y_STAR + W.T_AL / 2), (-1.0, (W.T_DISC + W.T_AL) / 2))):
-            r1, y1 = W.R_IN + dr, W.Y_D + W.T_DISC / 2 + dy
-            L = math.hypot(r1 - r0, y1 - y0)
-            c, s = (r1 - r0) / L, -(y1 - y0) / L
-            x = (np.arange(200) + .5) / 200                                                 # width changes along the strap: add up its flexibility
-            w, dx, z = 2 * np.interp(r0 + (r1 - r0) * x, *zip(*pl)), L / 200, L * (1 - x)
-            ea, ei, ej = 69e3 * w * t, 69e3 * w * t ** 3 / 12, 69e3 * t * w ** 3 / 12
-            u = np.array([[1, 0, 0, dy], [0, 1, 0, -dr]])                                  # motion of the strap's end
-            T = np.vstack([np.array([c, -s]) @ u, np.array([s, c]) @ u, [0, 0, 0, -1]])
-            flex = lambda k: np.array([[(z * z / k).sum(), (z / k).sum()], [(z / k).sum(), (1 / k).sum()]]) * dx
-            K = np.zeros((3, 3))
-            K[0, 0], K[1:, 1:] = 1 / (dx / ea).sum(), np.linalg.inv(flex(ei))
-            Q = T.T @ K @ T
-            Q[2, 2] += np.linalg.inv(flex(ej))[0, 0]
-            i = len(w) // 2
-            out.append((name, Q, T, K, t, 4 * math.pi ** 2 * ei[i] / L ** 2, ei[i]))
-        return out
 
     def load(self, y, F, off=0.0, a=65.0, crown=False, ring=False):
         """Force F = (outward, along the axle) N at |y| on the outline, spread over a contact patch of radius a; returns the strap forces and stresses.
@@ -221,23 +200,17 @@ class Hemisphere:
         g = np.array([[[math.cos(n * t), math.cos(n * t), math.sin(n * t), math.cos(n * t)] for t in th] for n in range(N)])      # n, strap, motion
         u0 = np.einsum("nik,nk->ik", g, m.U @ self.P.T).ravel()
         C = np.einsum("nik,nkl,njl->ikjl", g, self.c, g).reshape(40, 40)
-        S_ = self.straps()
-        Ks = np.kron(np.eye(10), sum(s[1] for s in S_))
-        u = np.linalg.solve(np.eye(40) + C @ Ks, u0)
-        f = (Ks @ u).reshape(10, 4)
+        p = self.pair
+        u = np.linalg.solve(np.eye(40) + C @ np.kron(np.eye(10), p.Q), u0).reshape(10, 4)
+        f = u @ p.Q.T
         m.rhs -= np.einsum("njk,jk,kx,n->nx", g, f, self.P, self.s)
         m.U = m.back(m.rhs)
-        N_ = [K[0, 0] * (T @ u.reshape(10, 4).T)[0] for _, _, T, K, *_ in S_]
-        # buckling: the web (struts 1.6 x 10 at 60 deg) is a foundation of about 120 N/mm2 between the two straps; together they can only bow
-        # against the web's shear stiffness E A sin2 cos and their own bending stiffness
-        P_pair = self.E * 1.6 * W.W_WEB * .75 * .5 + S_[0][5] + S_[1][5]
-        out = dict(pair=P_pair / max(1e-9, -np.minimum(N_[0] + N_[1], 0.0).min()))
-        for (name, *_, EI), Nf in zip(S_, N_):
-            out[name] = dict(N=Nf, buckling=2 * math.sqrt(120 * self.E / 1500.0 * EI) / max(1e-9, -Nf.min()))
+        # buckling of a pair as a whole: against the web's shear stiffness E A sin2 cos and the straps' own bending stiffness
+        t = [p.hub(x) for x in u]
+        out = dict(pair=p.P_cr / max(1e-9, -min(q[2] for q in t)), ends=np.array([[q[k] for q in t] for k in (0, 1)]))      # what disc and star do to the hub: outward, along the axle, tangential
         d = np.array(F) / math.hypot(*F)
         out["give"] = float((m.disp(0.0)[m.pk][:, :2] @ d).mean())
-        out["ends"] = [(u.reshape(10, 4) @ Q.T) for _, Q, *_ in S_]                                    # N, N, N, N mm on the rim end of each strap (r, y, t, rotation)
-        out["rim"] = u.reshape(10, 4)
+        out["rim"] = u
         return out
 
     def gap(self, limit):
@@ -292,6 +265,20 @@ class Pair:
         self.dof = np.stack([3 * self.a, 3 * self.a + 1, 3 * self.a + 2, 3 * self.b, 3 * self.b + 1, 3 * self.b + 2], 1)
         self.rim, fix = 3 * (n - 1) + np.arange(3), np.r_[0:3, 3 * n:3 * n + 3]
         self.free = np.setdiff1d(np.arange(3 * len(self.X)), np.r_[fix, self.rim])
+        self.hubs = 0, n                                                     # nodes at the hub: disc, star
+        a = math.radians(W.A_WEB)
+        self.P_cr = W.E_SH * 1.6 * W.W_WEB * math.sin(a) ** 2 * math.cos(a) + sum(4 * math.pi ** 2 * 69e3 * w[len(w) // 2] * t ** 3 / 12 / 175.0 ** 2 for w, t in ((wd, W.T_DISC), (ws, W.T_AL)))
+        # tangential: both ends of a strap stay parallel to the axle's radius
+        self.side = []
+        for kind, t in ((0, W.T_DISC), (1, W.T_AL)):
+            e = np.flatnonzero(self.kind == kind)
+            x = np.cumsum(self.l[e]) - self.l[e] / 2
+            q, d = x.max() + self.l[e][-1] / 2 - x, self.l[e] / (69e3 * t * self.w[e] ** 3 / 12)
+            self.side.append((q, np.linalg.inv(np.array([[(q * q * d).sum(), (q * d).sum()], [(q * d).sum(), d.sum()]]))[:, 0]))
+        self.Q = np.zeros((4, 4))                                            # stiffness for the rim's motions of stress()
+        for k in (0, 1, 3):
+            self.Q[[0, 1, 3], k] = self.forces(np.eye(4)[k])[0] * [1, 1, -1]
+        self.Q[2, 2] = sum(F[0] for _, F in self.side)
 
     def solve(self, m, second=True):
         """m = (outward, along the axle, tangential, rotation) of the rim -> end forces of every element."""
@@ -313,6 +300,13 @@ class Pair:
                 raise RuntimeError("the pair of straps buckles")
         return f
 
+    def hub(self, m):
+        """First order: force of the disc and of the star on the hub (outward, along the axle, tangential), N; axial force of the pair in its middle."""
+        f = np.einsum("eji,ej->ei", self.R, self.solve(m, False))
+        F = np.zeros(3 * len(self.X))
+        np.add.at(F, self.dof.ravel(), f.ravel())
+        return [(-F[3 * n], -F[3 * n + 1], m[2] * s[1][0]) for n, s in zip(self.hubs, self.side)] + [F[self.rim[0]]]
+
     def forces(self, m):
         """First order, for a model of the straps alone: (outward, along the axle, moment) of the rim on the pair, [(r, on the star, outward, along the axle)] of the struts on the straps."""
         f = np.einsum("eji,ej->ei", self.R, self.solve(m, False))
@@ -325,11 +319,8 @@ class Pair:
         out, f = [], self.solve(m, second)
         for kind, t in ((0, self.W.T_DISC), (1, self.W.T_AL)):
             e = np.flatnonzero(self.kind == kind)
-            x = np.cumsum(self.l[e]) - self.l[e] / 2
-            q = x.max() + self.l[e][-1] / 2 - x                                                       # tangential motion: both ends stay parallel
-            ej = 69e3 * t * self.w[e] ** 3 / 12
-            F = np.linalg.inv(np.array([[(q * q / ej * self.l[e]).sum(), (q / ej * self.l[e]).sum()], [(q / ej * self.l[e]).sum(), (self.l[e] / ej).sum()]])) @ [m[2], 0]
-            v = abs(f[e, 3]) / self.A[e] + np.maximum(abs(f[e, 2]), abs(f[e, 5])) / self.wt[e] + abs(F[0] * q + F[1]) / (t * self.w[e] ** 2 / 6)
+            q, F = self.side[kind]
+            v = abs(f[e, 3]) / self.A[e] + np.maximum(abs(f[e, 2]), abs(f[e, 5])) / self.wt[e] + abs(m[2] * (F[0] * q + F[1])) / (t * self.w[e] ** 2 / 6)
             v = np.where(self.X[self.b[e], 0] < rmin, 0, v)
             out.append((self.X[self.a[e], 0], v) if line else (v.max(), self.X[self.a[e[v.argmax()]], 0]))
         return out
