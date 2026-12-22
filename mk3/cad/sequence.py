@@ -446,8 +446,8 @@ def bought_together(W):
     return [(o, S_[o].__contains__) for o in sorted(S_)]
 
 
-def prove(mods, log=print):
-    """-> World, {unit: (parts, inner units, moves of taking it apart, {stuck: why})}; the last one is "robot"."""
+def prove(mods, log=print, known=None):
+    """-> World, {unit: (parts, inner units, moves of taking it apart, {stuck: why})}; the last one is "robot". `known`: the units of an earlier proof of the same build."""
     parts, joints, links = build(mods, verbose=False)
     if "arm" in mods:
         parts, joints = posed(parts, joints, ARMS)
@@ -458,6 +458,8 @@ def prove(mods, log=print):
     units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
     out = {}
     turn = [w for n, sg in LATCH if n in W.P for w in unlatch(W, n, sg)]                    # also on the bench: the cam reaches through a slot of its wall
+    if known:
+        return W, known
     asis = {u for u, _ in small if all(W.P[n].kind == "cots" for n in closed(W, dict(small)[u])) or "assembled" in str(W.P[u].spec.get("process"))}
     log(f"taken as delivered, not proven: {len(asis)} bought items of several parts", flush=True)
     if W.snap:

@@ -148,17 +148,17 @@ SEG, HALF = 10, 18.0
 PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout screws lie midway between two straps
 RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
-T_SH, T_SK, T_LIP = 1.2, 1.35, 2.8     # printed walls: seat of the crown pads, skin of the shoulder (kerb edges), towards the cap
+T_SH, T_SK, T_LIP = 1.2, 1.25, 2.8     # printed walls: seat of the crown pads, skin of the shoulder (kerb edges), towards the cap
 T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
-D_SK = 0.7                             # the shoulder's skin grows by this where it runs into the root
-R_ROOT, R_BOX, R_FL = 8.0, 5.0, 10.0   # fillets: flange to skin, corners of the main cell, at the disc's flange
+D_SK = 0.6                             # the shoulder's skin grows by this where it runs into the root
+R_ROOT, R_BOX, R_FL = 8.0, 5.0, 9.0    # fillets: flange to skin, corners of the main cell, at the disc's flange
 E_SH, SY_SH = 1750.0, 54.0             # MPa, printed shell, MJF PA11 (HP 3D HR PA 11 on a Jet Fusion 5200, XY / Z: strength 54 / 54, modulus 1700 / 1800, breaks at 40 / 25 %, Izod notched 7.0 / 4.5 kJ/m2)
 E_LOW = 1425.0                         # softest shell: 1500 (lower end of HP's scatter) less 5 % for moisture (Arkema Rilsan BMNO TLD: 1320 dry, 1250 at 50 % humidity)
 E_PA12, SY_PA12 = 1440.0, 43.0         # webs and white ring, PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12)
 POWDER = 1.02                          # what stays in the pockets of the root
-T_WALL, T_RIB, A_RIB = 1.6, 2.5, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
+T_WALL, T_RIB, A_RIB = 1.6, 2.0, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
 WIN = (258.6, 165.0, 5.0)              # window in each rib (r, y, diameter), where the ribs are stressed least
-CORE = 0.17                            # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
+CORE = 0.127                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
 RI = 252.8                             # inner cylinder: 7.8 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -176,7 +176,7 @@ R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge cen
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
 T_CAP, B_SCR = 1.5, 29.9              # polycarbonate; its screws, deg from the axle
-T_IN, T_WEB, T_FLOOR = 1.0, 1.2, 2.5  # inner wall and webs of the box, floor of the main cell at the step
+T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.6, 1.6      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
 WEBS = (88.0, 109.0)                   # circular webs of the box: under the middle of the crown, at the step
 
 
@@ -231,7 +231,7 @@ def profile():
     b0 = beta(RS, Y_STEP)
     out = [(RI, Y_S0), (SEAT - 3, Y_S0), (SEAT - 3, 78.0), (SEAT, 75.5), (SEAT, 101.0), (SEAT - 3, 101.0), (SEAT - 3, 109.0), (SEAT, Y_STEP)]
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
-    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Polygon([(0, 0)] + [((RS - t) * math.sin(b), (RS - t) * math.cos(b)) for b in np.radians(np.linspace(40, 90, 101)) for t in [T_SK + D_SK * np.clip((RS * math.cos(b) - 128.0) / 20.0, 0, 1) ** 1.5]])).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR)]))
+    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Polygon([(0, 0)] + [((RS - t) * math.sin(b), (RS - t) * math.cos(b)) for b in np.radians(np.linspace(40, 90, 101)) for t in [T_SK + D_SK * np.clip((RS * math.cos(b) - 128.0) / 20.0, 0, 1) ** 1.5]])).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB + .3), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR), *[shapely.box(SEAT - 3 - T_SIDE, y, SEAT - 3, y + 8.0) for y in (Y_S0, 101.0)]]))
     cav = cav.union(shapely.box(RI + T_IN, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + T_WEB) for y in WEBS])))      # inner wall: 3 lines
     rnd = lambda g, q: g.buffer(-q, join_style="mitre").buffer(q, quad_segs=16 if q > 5 else 5)
     big = [g for g in cav.geoms if g.area > 600]                    # round corners: the skin bends over them, most over the one beside the disc's flange

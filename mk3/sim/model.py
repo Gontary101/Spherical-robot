@@ -20,12 +20,12 @@ import spec as S  # noqa: E402
 MASS_FILE = os.path.join(os.path.dirname(HERE), "out", "mass_properties.json")
 MM = 1e-3
 
-# sizing estimates (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
+# the CAD's masses of December 22 (cad/to_sim.py: 34.65 kg, centre of mass 22.6 mm below the axle with the arms folded), until the file above exists (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
 EST = {
-    "base": dict(mass=20.3, com=[0.0, 0.0, -0.075], I=[0.33, 0.41, 0.34]),
-    "wheelL": dict(mass=5.0, com=[0.0, 0.130, 0.0], I=[0.153, 0.256, 0.153]),
-    "armF": dict(mass=0.75, com_along=0.19, I_lat=0.012),
-    "tip": dict(mass=0.22),
+    "base": dict(mass=21.75, com=[0.0, 0.003, -0.0479], I=[0.39, 0.60, 0.447]),
+    "wheelL": dict(mass=5.367, com=[0.0, 0.1525, 0.0], I=[0.136, 0.234, 0.136]),
+    "armF": dict(mass=0.609, com_along=0.181, I_lat=0.0132),
+    "tip": dict(mass=0.472),
 }
 
 
@@ -238,7 +238,9 @@ class Robot:
         self.vbus = S.VBUS
         self.load, self.sink = [0.0, 0.0], 0.0
         self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
+        self.carrier = np.full(m.ngeom, -1)       # for loads(): wheels, tips
         for n, g in self.gid.items():
+            self.carrier[g] = {"wheelL": 0, "wheelR": 1, "tipF": 2, "tipFi": 2, "tipR": 3, "tipRi": 3}.get(n, -1)
             self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 2
 
     def q(self, n):
@@ -299,6 +301,18 @@ class Robot:
                 F += abs(w[2])
         return F
 
+    def loads(self):
+        """What the wheels carry now (N): larger of the two main wheels, front tip, rear tip (each both wheels together, in the arm's
+        plane), and the larger side force of a tip."""
+        F, f, d = np.zeros((4, 3)), np.zeros(6), self.d
+        k = self.carrier[d.contact.geom].max(1) if d.ncon else ()
+        for i in np.flatnonzero(np.asarray(k) >= 0):
+            mujoco.mj_contactForce(self.m, d, i, f)
+            F[k[i]] += d.contact.frame[i].reshape(3, 3).T @ f[:3] * (1.0 if self.carrier[d.contact.geom[i, 1]] >= 0 else -1.0)
+        R = d.xmat[self.bid["base"]].reshape(3, 3)
+        F = F @ R
+        p = np.hypot(F[:, 0], F[:, 2])
+        return float(max(p[0], p[1])), float(p[2]), float(p[3]), float(max(abs(F[2, 1]), abs(F[3, 1])))
 
     def depth(self):
         """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load

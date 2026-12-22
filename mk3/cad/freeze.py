@@ -1,0 +1,194 @@
+"""
+Everything about one commit, in one go:   python3 mk3/cad/freeze.py [--jobs 2] [--copy]
+
+Takes the commit out of git into a directory of its own, builds the robot once, runs every check, calculation and output on that build and writes one table
+(passed, failed, not run) to freeze.md and freeze.json, with the commit in it. Changes in the working tree are not part of it and cannot disturb it.
+
+    --rev REV        another commit than HEAD
+    --tree           the working tree as it is now instead of a commit (rehearsal; the table says "+ changes")
+    --work DIR       where it runs, default /tmp/gyra_<commit>; started again it goes on with what has not passed yet
+    --only a b ...   these steps only, the others count as not run
+    --copy           at the end copies the new results to mk3/out and mk3/release of the working tree
+"""
+import hashlib
+import json
+import os
+import pickle
+import re
+import runpy
+import shutil
+import subprocess
+import sys
+import time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+# name, tool and arguments, needs, limit in minutes, line of the log for the table (default: the last one)
+STEPS = [
+    ("known answers: checks", ["test_checks.py"], (), 20, None),
+    ("known answers: assembly", ["test_motion.py"], (), 20, None),
+    ("checks --full", ["checks.py", "--full"], ("build",), 240, None),
+    ("sweep", ["sweep.py"], ("build",), 120, None),
+    ("sequence", ["sequence.py"], ("build",), 120, r"comes apart|pieces stuck"),
+    ("service", ["service.py"], ("build",), 60, None),
+    ("calc arm", ["calc_arm.py"], (), 20, r"lowest"),
+    ("calc body", ["calc_body.py"], (), 60, r"lowest"),
+    ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
+    ("shell model", ["wheel_fe.py"], (), 10, None),
+    ("fea arm", ["fea.py", "arm"], (), 60, None),
+    ("fea body", ["fea.py", "body"], (), 60, None),
+    ("fea wheel", ["fea.py", "wheel"], (), 60, None),
+    ("wiring", ["wiring.py", "--csv"], (), 5, r"too small"),
+    ("packing", ["packing.py"], ("build",), 30, r"unused"),
+    ("bom", ["bom.py"], ("build",), 20, r"for one robot"),
+    ("drawings", ["release.py"], ("build",), 60, r"made pieces"),
+    ("guide", ["guide.py"], ("build", "sequence"), 60, r"pages ->"),
+    ("to_sim", ["to_sim.py"], ("build",), 20, None),
+    ("mesh", ["mesh.py"], ("build",), 30, r"triangles"),
+]
+
+
+def run(tool, work):
+    """In a process of its own: the tool as it is, but with the one build, and the guide with the proof that `sequence` made."""
+    sys.path.insert(0, os.path.join(work, "tree", "mk3", "cad"))
+    import assemble
+    import cadquery as cq
+    import io
+    f, real = os.path.join(work, "build.pkl"), assemble.build
+
+    def build(mods=assemble.MODULES, verbose=True):
+        if tuple(mods) != tuple(assemble.MODULES):
+            return real(mods, verbose=verbose)
+        parts, joints, links = pickle.load(open(f, "rb"))
+        for p in parts:
+            p.shape = cq.Shape.importBrep(io.BytesIO(p.shape))
+        return parts, joints, links
+    if tool == ["build"]:
+        parts, joints, links = real()
+        for p in parts:
+            b = io.BytesIO()
+            cq.Shape.exportBrep(p.shape, b)
+            p.shape = b.getvalue()
+        pickle.dump((parts, joints, links), open(f, "wb"))
+        print(f"{len(parts)} parts, {len(joints)} screwed joints")
+        return
+    assemble.build = build
+    if tool[0] in ("sequence.py", "guide.py"):
+        import sequence
+        u, prove = os.path.join(work, "proof.pkl"), sequence.prove
+
+        def once(mods, log=print):
+            if tool[0] == "guide.py":
+                return prove(mods, log, pickle.load(open(u, "rb")))
+            W, U = prove(mods, log)
+            pickle.dump(U, open(u, "wb"))
+            return W, U
+        sequence.prove = once                                      # sequence.py itself runs as __main__ and gets it below
+        if tool[0] == "sequence.py":
+            sys.exit(1 if sequence.main(assemble.MODULES) else 0)
+    sys.argv = tool
+    runpy.run_path(os.path.join(work, "tree", "mk3", "cad", tool[0]), run_name="__main__")
+
+
+def files(tree):
+    out = {}
+    for d in ("out", "release"):
+        for a, _, F in os.walk(os.path.join(tree, "mk3", d)):
+            for f in F:
+                p = os.path.join(a, f)
+                out[os.path.relpath(p, tree)] = hashlib.sha256(open(p, "rb").read()).hexdigest()[:16], os.path.getmtime(p)
+    return out
+
+
+def table(state, com, t0, new):
+    n = {k: sum(s["result"] == k for s in state.values()) for k in ("passed", "failed", "not run")}
+    T = [f"# All checks and outputs, commit {com}", "", f"{n['passed']} passed, {n['failed']} failed, {n['not run']} not run. {time.strftime('%Y-%m-%d %H:%M', time.gmtime(t0))} UTC. Made by freeze.py.", "",
+         "| step | result | time | last word |", "|---|---|---|---|"]
+    T += [f"| {k} | {s['result'] if s['result'] == 'passed' else '**' + s['result'] + '**'} | {s['s'] / 60:.0f} min | {s['say'].replace('|', '/')} |" for k, s in state.items()]
+    return "\n".join(T + ["", f"{len(new)} result files were written, listed with their check sums in freeze.json.", ""]), n
+
+
+def main():
+    a = sys.argv[1:]
+    opt = lambda k, d: a[a.index(k) + 1] if k in a else d
+    git = lambda *q, **k: subprocess.run(["git", "-C", ROOT, *q], capture_output=True, check=True, **k).stdout
+    com = git("rev-parse", "--short", opt("--rev", "HEAD"), text=True).strip()
+    dirty = git("status", "--porcelain", "--", "mk3/cad/*.py", "mk3/spec.py", text=True).splitlines()
+    if "--tree" in a:
+        com += " + changes" if dirty else ""
+    elif dirty:
+        print("NOT in this run, because not committed: " + ", ".join(q[3:] for q in dirty))
+    work = os.path.abspath(opt("--work", "/tmp/gyra_" + com.replace(" ", "")))
+    tree, log, note = os.path.join(work, "tree"), os.path.join(work, "log"), os.path.join(work, "state.json")
+    if not os.path.exists(tree):
+        os.makedirs(log)
+        if "--tree" in a:
+            keep = git("ls-files", "-co", "--exclude-standard", "--", "mk3", "cad/build", text=True).splitlines()
+            for f in (f for f in keep if os.path.isfile(os.path.join(ROOT, f))):
+                os.makedirs(os.path.dirname(os.path.join(tree, f)), exist_ok=True)
+                shutil.copy2(os.path.join(ROOT, f), os.path.join(tree, f))
+        else:
+            os.makedirs(tree)
+            subprocess.run(["tar", "-x", "-C", tree], input=git("archive", com, "mk3", "cad/build"), check=True)
+        json.dump(dict(commit=com, start=time.time(), before=files(tree), steps={}), open(note, "w"))
+    S = json.load(open(note))
+    assert S["commit"] == com, f"{work} holds {S['commit']}"
+    only = [q for q in a[a.index("--only") + 1:]] if "--only" in a else None
+    only = only and only[:next((i for i, q in enumerate(only) if q.startswith("--")), None)]
+    todo = [("build", ["build"], (), 30, None), *STEPS]
+    if only:
+        assert set(only) <= {q[0] for q in todo}, f"steps: {[q[0] for q in todo]}"
+    done = {k: s for k, s in S["steps"].items() if s["result"] == "passed" and not (only and k in only)}
+    left, live, jobs = [q for q in todo if q[0] not in done and (not only or q[0] in only or q[0] == "build")], {}, int(opt("--jobs", 1))
+    env = {**os.environ, "GYRA_COMMIT": com, "PYTHONHASHSEED": "0", **{k: "1" for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")}}
+    while left or live:
+        for q in list(left):
+            k, tool, need, lim, _ = q
+            lost = [n for n in need if n not in done and n not in live and n not in [r[0] for r in left]]
+            if "build" in lost or "sequence" in lost:
+                done[k] = dict(result="not run", s=0, say=f"needs {', '.join(lost)}")
+                left.remove(q)
+            elif len(live) < jobs and all(n in done for n in need):
+                if any(done[n]["result"] != "passed" for n in need if n == "build") or ("sequence" in need and not os.path.exists(os.path.join(work, "proof.pkl"))):
+                    done[k] = dict(result="not run", s=0, say="what it needs did not come out")
+                else:
+                    f = open(os.path.join(log, k.replace(" ", "_").replace(":", "") + ".log"), "w")
+                    live[k] = subprocess.Popen([sys.executable, os.path.join(tree, "mk3/cad/freeze.py") if os.path.exists(os.path.join(tree, "mk3/cad/freeze.py")) else __file__, "--run", work, *tool],
+                                               stdout=f, stderr=subprocess.STDOUT, cwd=tree, env=env), time.time(), q, f.name
+                left.remove(q)
+        time.sleep(1)
+        for k, (p, t, q, f) in list(live.items()):
+            late = time.time() - t > 60 * q[3]
+            if p.poll() is None and not late:
+                continue
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+            L = [q_.strip() for q_ in open(f, errors="replace").read().splitlines() if q_.strip()] or ["no output"]
+            say = next((x for x in reversed(L) if q[4] and re.search(q[4], x)), L[-1]) if p.returncode == 0 or q[4] else L[-1]
+            done[k] = dict(result="passed" if p.returncode == 0 else "failed", s=round(time.time() - t), say=(f"stopped after {q[3]} min; " if late else "") + re.sub(re.escape(work) + r"/tree/", "", say)[:300])
+            del live[k]
+            print(f"{done[k]['result']:7s} {k}, {done[k]['s']} s: {done[k]['say'][:200]}", flush=True)
+            S["steps"] = done
+            json.dump(S, open(note, "w"))
+    state = {q[0]: done.get(q[0], S["steps"].get(q[0], dict(result="not run", s=0, say="left out"))) for q in todo}
+    was, now = S["before"], files(tree)
+    new = {f: h for f, (h, t) in now.items() if f not in was or [h, t] != was[f]}
+    text, n = table(state, com, S["start"], new)
+    os.makedirs(os.path.join(tree, "mk3", "out"), exist_ok=True)
+    open(os.path.join(tree, "mk3/out/freeze.md"), "w").write(text)
+    json.dump(dict(commit=com, steps=state, files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
+    print("\n" + text)
+    if "--copy" in a:
+        for f in [*new, "mk3/out/freeze.md", "mk3/out/freeze.json"]:
+            os.makedirs(os.path.dirname(os.path.join(ROOT, f)), exist_ok=True)
+            shutil.copy2(os.path.join(tree, f), os.path.join(ROOT, f))
+        print(f"{len(new) + 2} files copied to {ROOT}/mk3")
+    return n["failed"] + n["not run"]
+
+
+if __name__ == "__main__":
+    if sys.argv[1:2] == ["--run"]:
+        run(sys.argv[3:], sys.argv[2])
+    else:
+        sys.exit(1 if main() else 0)

@@ -38,7 +38,7 @@ from stamp import commit  # noqa: E402
 from tri import tri  # noqa: E402
 
 REL = os.path.join(HERE, "..", "release")
-PRINT = re.compile(r"MJF|SLS|FDM|^print\b")
+PRINT = re.compile(r"MJF|[Mm]ulti jet fusion|SLS|FDM|^print\b")
 CUT = re.compile(r"^(routed|hot-wire|dry 3 h|own board|cut 88)|copper|FR4|S235")     # flat or simple: the DXF or one line in the list says it all
 SCALES = (5, 2, 1, 1 / 2, 1 / 2.5, 1 / 5, 1 / 10)
 A3 = (420.0, 297.0)
@@ -443,12 +443,15 @@ def flat(p, R):
 
 
 def stl(path, shape):
-    """Triangles at most 0.03 mm off the solid; the volume tells whether the mesher left something out"""
+    """Triangles at most 0.03 mm off the solid. Every edge must have its two triangles, and the volume may differ by no more than that distance explains:
+    the surface of a triangulated curve lies two thirds of its largest error off on average."""
     V, F = tri(shape, .03)
+    E = np.concatenate([F[:, (0, 1)], F[:, (1, 2)], F[:, (2, 0)]]) @ np.array([len(V), 1])
+    assert np.array_equal(np.sort(E), np.sort(E % len(V) * len(V) + E // len(V))), f"{path}: the mesh is not closed"
     t = V[F]
     n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
     vol = np.einsum("ij,ij->", t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6
-    assert abs(vol / shape.Volume() - 1) < 2e-3, f"{path}: the mesh has {vol / shape.Volume() - 1:.2%} more volume than the solid"
+    assert abs(vol - shape.Volume()) < .02 * shape.Area(), f"{path}: the mesh has {vol / shape.Volume() - 1:.2%} more volume than the solid"
     D = np.zeros(len(F), np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]))
     D["n"], D["v"] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), t
     with open(path, "wb") as f:
