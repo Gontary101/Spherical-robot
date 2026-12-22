@@ -295,8 +295,9 @@ AX = [(0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1), (1, 0, 0), (-1, 0, 0)]
 # the left one closes it. A unit may hold other units.
 _half = lambda s, t, n: re.compile(rf"plate_{s}|drive_{s}|arm_(ring|act)_{t}|arm_(stop_(post|cup)|detent_pin)_{n}\d|arm_trunnion_{n}|(arm_(hub|tube|tip|detent_plunger)|tip_\w+|skate_\w+|omni_\w+)_{t}\d?").fullmatch
 HALVES = [("right half", _half("R", "F", "R")), ("left half", _half("L", "R", "F")),
+          ("front bay", re.compile(r"bay_F|eth_switch(_p\d)?|servo_if(_p\d)?").fullmatch),
           *[(f"hub core {s}", re.compile(rf"(snout|hub|bearing\d|shim\d|circlip|vring)_{s}").fullmatch) for s in "LR"]]
-STAGES = [r"right half", r"belly_pan|bulkhead_\w|deck", r"bay_[FR]|mast|eth_switch", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
+STAGES = [r"right half", r"belly_pan|bulkhead_\w|deck", r"bay_[FR]|front bay|mast", r"left half", r"arm_journal_\w", None, r"battery pack \w", r"hub core \w", r"shaft_\w", r"hemisphere \w",
           r"belt panel \w|led_line_\w|seam\w+|console|bay_lid|.*drawer.*", r"plug_\w", r"cap_\w|white_ring\w+"]                          # order of building; None: all the rest
 
 
@@ -377,19 +378,29 @@ def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
             return None
         return f"blocked by {o}"
 
+    side = {g: int(np.sign(round(np.mean([W.bb[n][0][1] + W.bb[n][1][1] for n in S_])))) for g, S_ in G.items()}
+    far = {g: max(float(np.abs(W.bb[n][1]).max()) for n in S_) for g, S_ in G.items()}
+    last = 1
+    base = lambda: {g for g in G if rank(g) == 0} if any(map(rank, G)) else set()          # what the others are fixed to: it stays until nothing else can go
     while G:
-        gone = False
-        for r in sorted({rank(g) for g in G}, reverse=True):
-            Q = sorted((g for g in G if rank(g) == r), key=lambda g: (-np.sign(round(np.mean([W.bb[n][0][1] + W.bb[n][1][1] for n in G[g]]))), -max(float(np.abs(W.bb[n][1]).max()) for n in G[g]), g))
-            for g in Q:
+        gone, wait = False, base()
+        for r, _, s in sorted({(rank(g), side[g] == last, side[g]) for g in set(G) - wait}, reverse=True):
+            for g in sorted((g for g in G if rank(g) == r and side[g] == s), key=lambda g: (-far[g], g)):
                 why[g] = piece(g)
                 if why[g] is None:
                     del G[g]
                     gone = True
             if gone:
-                break                                             # back to the highest rank that is left
+                last = s                                          # back to the highest rank that is left, and stay on this side as long as something goes there
+                break
         if not gone:
-            g = next((g for g in sorted(G, key=lambda g: (-rank(g), len(G[g]), g)) if why[g].startswith("blocked") and piece(g, True) is None), None)
+            order_ = sorted(set(G) - wait, key=lambda g: (-rank(g), len(G[g]), g))
+            g = next((g for g in order_ if why[g].startswith("blocked") and piece(g, True) is None), None)
+            for h in sorted(wait) if g is None else ():
+                why[h] = piece(h, True)
+                g = g or (h if why[h] is None else None)
+                if g:
+                    break
             if g is None:
                 break
             del G[g]

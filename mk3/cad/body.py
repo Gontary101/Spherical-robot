@@ -6,9 +6,11 @@ Whatever can be is C2 symmetric about z, so the front part is also the rear one 
                 or regen clamp (right) above it, two trays of terminals, in front of the pack the relays (left) or the 12 V side (right), behind it the battery connector.
                 On top the computer in a sealed housing (left) and the converters (right): the plate takes their heat, and that of the resistors. Wires on arcs
                 around the axle. Take the wheel off (5 screws) and all of it is open, one hex key each for M3 and M5
-    belly       two equal cargo drawers on one pan, front and rear, 1.8 l and 2 kg each; one quarter turn of a knob, no tool
+    belly       two equal cargo drawers on one pan, front and rear, 1.8 l each; one quarter turn of a knob, no tool
     centre      mast box: LiDAR on two rods with a rack, E-stop and sockets in front of it, a cargo bay behind it; IMU in the middle of the deck
     belt        printed panels front and rear: camera behind a window, looking 20 deg down, lights, a socket; the rear one carries the antennas. Light line on the rims
+
+Limit of use: 4 kg of cargo in the whole robot, of that 2 kg in each drawer and 2 kg in the rear bay (CARGO). A label in each of the three says so.
 
 Coordinates: everything is written for the front / the left side; c2() gives the other one.
 """
@@ -966,6 +968,8 @@ SPEC.update({
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
 })
+CARGO = dict(drawer=2.0, bay=2.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
+SPEC["cargo_label"] = dict(pn=f"printed polyester label: MAX {CARGO['bay']:.0f} kg HERE, {CARGO['all']:.0f} kg IN THE WHOLE ROBOT", supplier="label printer", price=1.0, material="polyester 0.1 mm")
 FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-50.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer
 X_FL = DX[1] + 6.5
 
@@ -1032,6 +1036,7 @@ def drawers(k):
         for (n, m), q in zip((("latch", .055), ("latch_nut", .010), ("latch_cam", .010)), latch()):
             k.add(f"{n}_{t}", f(q), key="latch", render="steel", mass=m, kind="cots", **({} if n == "latch" else dict(part_of="latch", pn="of the latch", price=0.001)))
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
+        k.add(f"cargo_label_{t}", f(box(x0 + TS, x0 + TS + .1, -24, 24, -163, -133)), key="cargo_label", render="nylon_light", mass=0.0003, kind="consumable")        # on the inner wall: seen as soon as it is pulled out
     k.link2("latch_nut_{s}", "latch_{s}", "thread")
     k.link2("latch_nut_{s}", "drawer_face_{s}", "clamps the latch on the wall")
     k.link2("latch_cam_{s}", "latch_{s}", "on the end of its shaft, with a screw")
@@ -1270,6 +1275,7 @@ def bays(k):
     k.add("usb_port", solid(place(box(-14.5, 14.5, -5, 5, 0, 1.6), u + _n * 3, _n, _u).fuse(place(box(-6, 6, -4, 4, -20, 1), u + _n * 3, _n, _u)).cut(place(box(-4.5, 4.5, -1.7, 1.7, -4, 3), u + _n * 3, _n, _u))), render="nylon", mass=0.008, kind="cots")
     k.link("usb_port", "console_lid", "two M2.5 screws of the port")
     k.add("bay_lid", c2(bay_lid()), render="nylon", rho="pa12")
+    k.add("cargo_label_bay", c2(box(78, 108, -18, 18, 150, 300).intersect(clear_top(2.6)).cut(clear_top(2.7))), key="cargo_label", render="nylon_light", mass=0.0003, kind="consumable")        # under the lid
     k.link("bay_lid", "bay_R", "hook and spring latch, opens by hand")
 
 

@@ -148,15 +148,17 @@ SEG, HALF = 10, 18.0
 PHASE = 3.0                            # segment 0 at 3 deg + k 36: the snout screws lie midway between two straps
 RO = S.R_SPHERE                        # 314.7 tread tops
 RS = RO - 4.5                          # 310.2 printed skin under the side pads
-T_SH, T_SK, T_LIP = 1.2, 1.6, 2.8      # printed walls: seat of the crown pads, skin of the shoulder (kerb edges), towards the cap
+T_SH, T_SK, T_LIP = 1.2, 1.35, 2.8     # printed walls: seat of the crown pads, skin of the shoulder (kerb edges), towards the cap
 T_S2, T_ROOT, TAPER = 1.2, 6.6, 12.0  # beyond the disc: skin, and how it thickens over 12 deg to its root at the flange
+D_SK = 0.7                             # the shoulder's skin grows by this where it runs into the root
 R_ROOT, R_BOX, R_FL = 8.0, 5.0, 10.0   # fillets: flange to skin, corners of the main cell, at the disc's flange
 E_SH, SY_SH = 1750.0, 54.0             # MPa, printed shell, MJF PA11 (HP 3D HR PA 11 on a Jet Fusion 5200, XY / Z: strength 54 / 54, modulus 1700 / 1800, breaks at 40 / 25 %, Izod notched 7.0 / 4.5 kJ/m2)
 E_LOW = 1425.0                         # softest shell: 1500 (lower end of HP's scatter) less 5 % for moisture (Arkema Rilsan BMNO TLD: 1320 dry, 1250 at 50 % humidity)
 E_PA12, SY_PA12 = 1440.0, 43.0         # webs and white ring, PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12)
 POWDER = 1.02                          # what stays in the pockets of the root
-T_WALL, T_RIB, A_RIB = 1.6, 1.0, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
-CORE = 0.056                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
+T_WALL, T_RIB, A_RIB = 1.6, 2.5, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
+WIN = (258.6, 165.0, 5.0)              # window in each rib (r, y, diameter), where the ribs are stressed least
+CORE = 0.17                            # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
 RI = 252.8                             # inner cylinder: 7.8 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -174,7 +176,7 @@ R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge cen
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
 T_CAP, B_SCR = 1.5, 29.9              # polycarbonate; its screws, deg from the axle
-T_IN, T_WEB, T_FLOOR = 1.0, 1.2, 2.8  # inner wall and webs of the box, floor of the main cell at the step
+T_IN, T_WEB, T_FLOOR = 1.0, 1.2, 2.5  # inner wall and webs of the box, floor of the main cell at the step
 WEBS = (88.0, 109.0)                   # circular webs of the box: under the middle of the crown, at the step
 
 
@@ -225,13 +227,13 @@ def under(b, d=0.0):
 
 @functools.lru_cache
 def profile():
-    """Printed cross-section (r, y): the closed box, the flange, the skin and its lip."""
+    """Printed cross-section (r, y): the closed box, the flange, the skin and its lip; the root is solid here, see infill()."""
     b0 = beta(RS, Y_STEP)
     out = [(RI, Y_S0), (SEAT - 3, Y_S0), (SEAT - 3, 78.0), (SEAT, 75.5), (SEAT, 101.0), (SEAT - 3, 101.0), (SEAT - 3, 109.0), (SEAT, Y_STEP)]
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
-    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Point(0, 0).buffer(RS - T_SK, quad_segs=90)).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR)]))
+    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Polygon([(0, 0)] + [((RS - t) * math.sin(b), (RS - t) * math.cos(b)) for b in np.radians(np.linspace(40, 90, 101)) for t in [T_SK + D_SK * np.clip((RS * math.cos(b) - 128.0) / 20.0, 0, 1) ** 1.5]])).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR)]))
     cav = cav.union(shapely.box(RI + T_IN, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + T_WEB) for y in WEBS])))      # inner wall: 3 lines
-    rnd = lambda g, q: g.buffer(-q, join_style="mitre").buffer(q, quad_segs=6 if q > 5 else 3)
+    rnd = lambda g, q: g.buffer(-q, join_style="mitre").buffer(q, quad_segs=16 if q > 5 else 5)
     big = [g for g in cav.geoms if g.area > 600]                    # round corners: the skin bends over them, most over the one beside the disc's flange
     cav = shapely.unary_union([rnd(g, R_BOX if g in big else 2.0) for g in cav.geoms])
     for g in big:
@@ -254,8 +256,8 @@ def infill():
 
 
 def window():
-    """Hole in each rib, where the core is widest: a brush of 5 mm and the blast nozzle pass from seam to seam."""
-    return shapely.Point(*shapely.maximum_inscribed_circle(infill(), .05).coords[0]).buffer(3.0, quad_segs=6)
+    """Hole in each rib: blast nozzle and brush pass from seam to seam."""
+    return shapely.Point(*WIN[:2]).buffer(WIN[2] / 2, quad_segs=6)
 
 
 T_PAD = 0.7                            # base of the side pads
@@ -273,8 +275,8 @@ def turned(prof, b, deg):
     return revolve_axis(prof, (0, 0, 0), dirv(b, deg) * -1, kernel._perp(dirv(b, deg)))         # the kernel's axis runs backwards
 
 
-def shell(core=True):
-    """One segment. core=False: the root is solid, for a filament printer whose slicer fills it with gyroid (PRINTING.md)."""
+def shell(solid_root=False):
+    """One segment. solid_root: for a filament printer, whose slicer fills it with gyroid (PRINTING.md)."""
     s = sec(profile(), -HALF, HALF)
     add, cells = [], shapely.unary_union([shapely.Polygon(i) for i in profile().interiors]).buffer(-0.13)         # the tongues clear the round corners of the next segment
     for y0, y1, r0, r1 in ((79.5, 87.0, SEAT - T_SH - T_LAP - PLAY, SEAT - T_SH), (90.5, 99.5, SEAT - T_SH - T_LAP - PLAY, SEAT - T_SH), (76.0, 87.0, RI + T_IN, RI + T_IN + T_LAP), (90.5, 107.0, RI + T_IN, RI + T_IN + T_LAP), (113.0, 151.0, RI + T_IN, RI + T_IN + T_LAP)):
@@ -294,12 +296,12 @@ def shell(core=True):
     for b, A in STUDS:
         add += [turned([(0, RS - 1), (2.6, RS - 1), (2.6, RS + 1.1), (3.5, RS + 1.8), (2.6, RS + 2.7), (0, RS + 2.7)], b, a) for a in A]
     s = solid(s.fuse(*add))
-    if not core:
+    if solid_root:
         return s
-    t = math.degrees(T_RIB / 260.0) / 2                             # pockets between the ribs, all joined by windows and open at the seams: the powder runs out
+    t = math.degrees(T_RIB / 256.0) / 2                             # pockets between the ribs, all joined by the windows and open at the seams: the powder runs out
     pocket, boss = sec(infill(), t, A_RIB - t), fuse(*[cyl(4.3, P3(R_RIM, d, Y_FL), P3(R_RIM, d, Y_FL + 12.0)) for d in (-4.0, 4.0)])
     n = round(HALF / A_RIB)
-    return solid(s.cut(*[pocket.rotate(Vector(0, 0, 0), Vector(0, 1, 0), k * A_RIB).cut(boss) for k in range(-n, n)], sec(window(), -HALF - 1, HALF + 1).cut(boss)))
+    return solid(s.cut(*[pocket.rotate(Vector(0, 0, 0), Vector(0, 1, 0), k * A_RIB).cut(boss) for k in range(-n, n)], sec(window(), -HALF - 1, HALF + 1)))
 
 
 def coupon():
@@ -606,7 +608,7 @@ UNITS += [(f"shell ring {s}", lambda n, s=s: n.startswith("shell") and n.endswit
 if __name__ == "__main__":
     # files for the print service, and for the filament version (root solid: the slicer fills it); tri() because OCC's own mesh of the shell is 0.3 % too small
     from tri import tri
-    for n, q in (("wheel_shell_mjf", shell()), ("wheel_shell_filament", shell(core=False))):
+    for n, q in (("wheel_shell_mjf", shell()), ("wheel_shell_filament", shell(True))):
         cq.exporters.export(cq.Workplane(obj=q), os.path.join(OUT, n + ".step"))
         v, f = tri(q, .03)
         X, bb = np.asarray(v)[f], q.BoundingBox()

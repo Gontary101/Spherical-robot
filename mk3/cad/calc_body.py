@@ -167,7 +167,7 @@ def mast():
     return S.MAST_TRAVEL / v, f
 
 
-PAYLOAD = 2.0                                                      # kg in each drawer
+PAYLOAD = B.CARGO["drawer"]                                        # kg in each drawer
 
 
 def drawers():
@@ -335,8 +335,11 @@ def loads_on_top():
     zl, zd = 67.0, -140.0                                          # middle of the loads: rear bay (1.1 l) filled evenly, drawers
     low = lambda *w: -(M * zc + sum(m * z for m, z in w)) / (M + sum(m for m, _ in w))
     m = M * (-15.0 - zc) / (zl + 15.0)
+    a, b = B.CARGO["bay"], B.CARGO["drawer"]
+    for w, need, q in (("no cargo", 20.0, ()), (f"{a:.0f} kg in the rear bay, drawers empty", 15.0, ((a, zl),)), (f"{a:.0f} kg in the rear bay, {b:.0f} kg in one drawer", 15.0, ((a, zl), (b, zd)))):
+        row("limit of use", "centre of mass below the axle", w, low(*q), need, "mm", 1.0, inverse=True)
     print(f"robot {M:.2f} kg, centre of mass below the axle: empty {low():.1f} mm, {PAYLOAD:.0f} kg in each drawer {low((2 * PAYLOAD, zd)):.1f} mm; rear bay: up to {m:.1f} kg keep it 15 mm below, "
-          f"1.1 kg (full of things as heavy as water) {low((1.1, zl)):.1f} mm, 2 kg {low((2.0, zl)):.1f} mm, 2 kg there and 2 kg in each drawer {low((2.0, zl), (2 * PAYLOAD, zd)):.1f} mm")
+          f"1.1 kg (full of things as heavy as water) {low((1.1, zl)):.1f} mm, 2 kg {low((2.0, zl)):.2f} mm")
 
 
 # ------------------------------------------------------------------------------------------------ finite elements

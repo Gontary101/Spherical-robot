@@ -16,11 +16,11 @@ from stamp import commit
 
 GOAL = 5000.0
 PACK = {"insert": .15, "pem": .45, "washer": .05, "nut": .10, "dowel": .40}                          # US$ each, small packs
-# hub, shaft, snout (two each): estimate in the CAD 630. Bar 7075-T651, 5 in: US$ 40.82 per inch (speedymetals.com, read 2026-12-22), by weight for the 95 mm bar of the shaft;
+# hub, shaft, snout (two each). Bar 7075-T651, 5 in: US$ 40.82 per inch (speedymetals.com, read 2026-12-22), by weight for the 95 mm bar of the shaft;
 # setup 50 ... 150 per piece, 35 ... 85 per hour (jiga.io, custom-cnc-machining-costs-2026); hours are our guess: hub and shaft 1.5 ... 3, snout 1 ... 2
 TURNED = (1780, 3460)
-BAR = ("The six large turned 7075 pieces (hub, shaft, snout) are certainly too low: the bar for one hub alone costs about US$ 230 at a retailer (speedymetals.com), the estimate for the finished hub is 120. "
-       f"With usual shop rates they come to US$ {TURNED[0]} ... {TURNED[1]} together instead of 630, and the robot to US$ {{:.0f}} ... {{:.0f}}.")
+BAR = ("The six large turned 7075 pieces (hub, shaft, snout) are certainly too low: the bar for one hub alone costs about US$ 230 at a retailer (speedymetals.com). "
+       f"With usual shop rates they come to US$ {TURNED[0]} ... {TURNED[1]} together instead of {{:.0f}}, and the robot to US$ {{:.0f}} ... {{:.0f}}.")
 KIND = {"cots": "bought", "custom": "made", "consumable": "wire, tape, glue", "fastener": "fasteners"}
 
 
@@ -33,7 +33,7 @@ def stem(p):
         return s.get("pn") or f"{t} {s.get('std', '')} {s.get('d', s.get('D', ''))}" + (f" x {s['L']}" if s.get("L") else "")
     if p.kind in ("cots", "consumable") and p.spec.get("pn"):
         return p.spec["pn"]
-    return re.sub(r"(_(L|R|F|FL|FR|RL|RR|\d+))+$", "", p.name)
+    return re.sub(r"\d+$", "", re.sub(r"(_(L|R|F|FL|FR|RL|RR|\d+)\d*)+$", "", p.name))                 # shell0_L ... shell9_R: one line
 
 
 def price(p):
@@ -79,6 +79,7 @@ def main():
     total = sum(r["total"] for r in R)
     by = lambda k, v: [r for r in R if r[k] == v]
     money = lambda q: sum(r["total"] for r in q)
+    turned = money(r for r in R if r["item"] in ("hub", "shaft", "snout"))
     top = sorted(R, key=lambda r: -r["total"])[:10]
     who = lambda r: r["spec"].get("supplier") or r["spec"].get("process", "")
     T = [f"# Parts and cost, {commit()}", "",
@@ -94,7 +95,7 @@ def main():
     T += [f"- {r['item']}: {r['qty']} x US$ {r['price']:.2f} ({who(r) or 'no supplier'})" for r in by("basis", "unchecked") if r["price"]] or ["none"]
     miss = [r["item"] for r in R if r["price"] is None]
     T += ["", "## What the prices rest on", "",
-          f"- **Made parts, US$ {money(by('kind', 'custom')):.0f}: estimates for single pieces. No workshop has quoted them; real quotations may well be higher.** " + BAR.format(*(round(total - 630 + t, -2) for t in TURNED)),
+          f"- **Made parts, US$ {money(by('kind', 'custom')):.0f}: estimates for single pieces. No workshop has quoted them; real quotations may well be higher.** " + BAR.format(turned, *(round(total - turned + t, -2) for t in TURNED)),
           "- Vendor: the page or list was read when the part was chosen (url and source in bom.csv); prices change.",
           "- Unchecked: usual price of such a part, type or price not looked up.",
           "- Fasteners, wire, tape: usual prices in small packs."]

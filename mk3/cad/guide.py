@@ -257,6 +257,34 @@ def text_page(c, title, paras, no):
     foot(c, no)
 
 
+def cable_pages(c, no):
+    import wiring
+    head = ["", "from", "to", "wires", "length", "ends", "", "fuse"]
+    st = ParagraphStyle("w", parent=TX, fontSize=6.6, leading=7.8)
+    rows = [[Paragraph(str(x), st) for x in (k, a, b, f"{n} x AWG {g}", f"{100 * m:.0f} cm", con, f"{u:g} V, {ip:g} A", fuse)] for k, (a, b, g, n, m, con, u, i, ip, fuse) in enumerate(wiring.W, 1)]
+    wide = [16, 150, 190, 58, 40, 168, 62, 102]
+    while rows:
+        c.setFillColor(INK)
+        c.setFont("Helvetica-Bold", 15)
+        c.drawString(28, H_ - 34, "Cables")
+        c.setFont("Helvetica", 8.5)
+        c.setFillColor(GREY)
+        c.drawString(28, H_ - 47, "From wiring.py, which checks every wire and fuse. Cables are not in the proof: lay them while the place is still open, before the hub cores go in. Amperes: peak.")
+        n = len(rows)
+        while True:
+            tb = Table([[Paragraph(f"<b>{h}</b>", st) for h in head]] + rows[:n], colWidths=wide)
+            tb.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LINEBELOW", (0, 0), (-1, -1), .4, LINE), ("TOPPADDING", (0, 0), (-1, -1), 1.2), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6),
+                                    ("LEFTPADDING", (0, 0), (-1, -1), 1), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]))
+            h = tb.wrap(800, 2000)[1]
+            if h < H_ - 56 - 34:
+                break
+            n -= 1
+        tb.drawOn(c, 28, H_ - 56 - h)
+        foot(c, no)
+        rows, no = rows[n:], no + 1
+    return no
+
+
 def units_of(W, U):
     pages, small = [], {u for u, _ in Q.bought_together(W)}
     for u, (S_, inner, moves, _) in U.items():
@@ -317,13 +345,14 @@ def main(mods):
         f"<b>Tools.</b> Hex keys " + ", ".join(f"{a:g} mm" + (f" (straight reach {b:.0f} mm)" if b > 80 else "") for a, b in sorted(keys.items())) + "; torque wrench 1 to 32 N m; soldering iron with tips for heat-set inserts; arbor press or vice for bearings"
         + "".join(f"; {t}" for t in sorted({str(p.spec["tool"]) for p in P if p.spec.get("tool")})) + ".",
         "<b>Torques</b> are those of the screw's grade (nut factor 0.2) in metal. Screws into brass inserts in printed parts: by hand with the short end of the key, no torque wrench.",
-        "<b>Not in the proof:</b> cables, tapes and other flexible parts. They follow the wiring table (wiring.py)." + (f" In the CAD: {names(loose)}." if loose else ""),
+        "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
     for n, u in enumerate(pages, 2):
         page(c, u, n)
         print(f"page {n}: {u.title}, {len(u.rows)} steps", flush=True)
+    last = cable_pages(c, len(pages) + 2)
     c.save()
-    print(f"{len(pages) + 1} pages -> {os.path.normpath(f)}" + (f"; {bad} pieces stuck" if bad else ""))
+    print(f"{last - 1} pages -> {os.path.normpath(f)}" + (f"; {bad} pieces stuck" if bad else ""))
     return bad
 
 

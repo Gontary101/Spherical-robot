@@ -39,15 +39,17 @@ def tri(shape, tol, ang=0.6):
 
 
 def _mesh(shape, lin, ang):
-    BRepTools.Clean_s(shape.wrapped)
-    BRepMesh_IncrementalMesh(shape.wrapped, lin, False, ang, False)
-    BRepLib.UpdateDeflection_s(shape.wrapped)
-    dev = 0.0
-    for f in shape.Faces():
-        t = BRep_Tool.Triangulation_s(f.wrapped, TopLoc_Location())
-        if t is None:
-            raise RuntimeError("a face without triangles")
-        dev = max(dev, t.Deflection())
+    for _ in range(5):                                                          # the mesher leaves out a face of a valid solid now and then; a little finer it does not
+        BRepTools.Clean_s(shape.wrapped)
+        BRepMesh_IncrementalMesh(shape.wrapped, lin, False, ang, False)
+        BRepLib.UpdateDeflection_s(shape.wrapped)
+        T = [BRep_Tool.Triangulation_s(f.wrapped, TopLoc_Location()) for f in shape.Faces()]
+        if all(t is not None for t in T):
+            break
+        lin, ang = lin * 0.83, ang * 0.9
+    else:
+        raise RuntimeError("a face without triangles")
+    dev = max(t.Deflection() for t in T)
     with tempfile.NamedTemporaryFile(suffix=".stl") as q:                        # the quickest way from OpenCASCADE to numpy (32 bit: 2e-5 mm)
         w = StlAPI_Writer()
         w.ASCIIMode = False

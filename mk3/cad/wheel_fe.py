@@ -158,7 +158,7 @@ class Section:
 
 def core(W, h=.5):
     """Stiffness of the root's ribbed core against solid material: one rib with its window, a plate in plane stress whose outer edge follows the walls;
-    strain energy in tension along r, along y and in shear, the smallest of the three counts."""
+    strain energy in tension along r, along y and in shear, the smallest of the three counts. -> share, [the three without T_RIB / pitch]"""
     f, w = shapely.set_precision(W.infill(), .02), shapely.set_precision(W.window(), .02)
     m = Section([(f.difference(w), 1.0, .39)], h)
     X, T = m.X, m.T
@@ -174,8 +174,7 @@ def core(W, h=.5):
         K += np.einsum("eji,jk,ekl,e->eil", B, D, B, abs(np.linalg.det(J)) / 6)
     dof = np.stack([2 * T, 2 * T + 1], -1).reshape(len(T), 12)
     K = sp.csc_matrix((K.ravel(), (np.repeat(dof, 12, 1).ravel(), np.tile(dof, (1, 12)).ravel())), shape=(2 * len(X),) * 2)
-    edge = shapely.distance(f.exterior, shapely.points(X)) < .02
-    held = np.repeat(edge, 2)
+    held = np.repeat(shapely.distance(f.exterior, shapely.points(X)) < .02, 2)
     lu, k = sla.splu(K[~held][:, ~held]), []
     for e in ((1, 0, 0), (0, 1, 0), (0, 0, 1)):
         u = np.stack([e[0] * X[:, 0] + e[2] * X[:, 1] / 2, e[1] * X[:, 1] + e[2] * X[:, 0] / 2], 1).ravel()
@@ -192,10 +191,9 @@ class Hemisphere:
         E_shell = E or W.E_SH
         self.W, self.E = W, E_shell
         t = W.T_DISC
-        q = shapely.set_precision(W.profile(), .02)
+        q, fill = shapely.set_precision(W.profile(), .02), shapely.set_precision(W.infill(), .02)
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
-        fill = shapely.set_precision(W.infill(), .02)                       # the white ring is only clamped, and cut in five: a tenth of its stiffness
         self.m = m = Section([(q.difference(fill), E_shell, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_D + t), 69e3, .33),
                               (shapely.box(W.R_IN, W.Y_D + t, W.R_DISC, W.Y_FL), 69e3 * .3, .33), (ring, E_shell / 10, .39), (cap, 2350.0, .37), (fill, E_shell * W.CORE, .3)], h)
         X = m.X
@@ -360,11 +358,10 @@ class Dent:
     disc's rim held. The size of the contact patch is a result, not an input."""
 
     def __init__(self, W, k_pad, h=4.0, nmax=90):
-        q = shapely.set_precision(W.profile(), .02)
+        q, fill = shapely.set_precision(W.profile(), .02), shapely.set_precision(W.infill(), .02)
         ring = shapely.set_precision(W.ring_section(0.0), .01).difference(q)
         cap = shapely.Polygon(W.cap_section()).difference(shapely.box(-1, 0, .5, 400)).difference(W.ring_section(0.0))
         self.W, self.k = W, k_pad                                    # the white ring is only clamped, and cut in five: a tenth of its stiffness
-        fill = shapely.set_precision(W.infill(), .02)
         self.m = m = Section([(q.difference(fill), W.E_SH, .39), (shapely.box(W.R_E, W.Y_E, W.SEAT - 3, W.Y_S0), 69e3, .33), (shapely.box(W.R_IN, W.Y_D, W.R_DISC, W.Y_FL), 69e3, .33), (ring, W.E_SH / 10, .39), (cap, 2350.0, .37), (fill, W.E_SH * W.CORE, .3)], h)
         m.factor(lambda r, y: (abs(r - W.R_IN) < 1e-3) & (y > W.Y_D - .1) & (y < W.Y_FL + .1), nmax)
         c = m.X[m.T[:, :3]].mean(1)                                  # stress is infinite at the inner corners between glued parts: 2.5 mm around them do not count

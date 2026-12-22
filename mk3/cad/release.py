@@ -35,6 +35,7 @@ from scipy.spatial import cKDTree  # noqa: E402
 from assemble import build, mass_props  # noqa: E402
 from base import *  # noqa: E402
 from stamp import commit  # noqa: E402
+from tri import tri  # noqa: E402
 
 REL = os.path.join(HERE, "..", "release")
 PRINT = re.compile(r"MJF|SLS|FDM|^print\b")
@@ -441,6 +442,19 @@ def flat(p, R):
     return f if abs(sum(q.Area() for q in f) * b.zlen - p.shape.Volume()) < .06 * p.shape.Volume() else None
 
 
+def stl(path, shape):
+    """Triangles at most 0.03 mm off the solid; the volume tells whether the mesher left something out"""
+    V, F = tri(shape, .03)
+    t = V[F]
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    vol = np.einsum("ij,ij->", t[:, 0], np.cross(t[:, 1], t[:, 2])) / 6
+    assert abs(vol / shape.Volume() - 1) < 2e-3, f"{path}: the mesh has {vol / shape.Volume() - 1:.2%} more volume than the solid"
+    D = np.zeros(len(F), np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")]))
+    D["n"], D["v"] = n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12), t
+    with open(path, "wb") as f:
+        f.write(b"GYRA Mk3".ljust(80) + np.uint32(len(F)).tobytes() + D.tobytes())
+
+
 def dxf(path, faces, nuts):
     """nuts: [(middle, thread)] of the holes for press nuts"""
     import ezdxf
@@ -489,7 +503,7 @@ def main():
             row = [name + (": " + ", ".join(q.name for q in a) if other else ""), f"{len(a)}" + (f" + {len(m)} mirrored" if m else ""), p.spec.get("material", ""), pr, p.spec.get("finish", ""), f"{b.xlen:.0f} x {b.ylen:.0f} x {b.zlen:.0f}", f"{1000 * mass_props(p)['mass']:.1f}"]
             if PRINT.search(pr):
                 for t, q in hand:
-                    q.shape.exportStl(os.path.join(REL, "stl", t + ".stl"), tolerance=.05, angularTolerance=.15)
+                    stl(os.path.join(REL, "stl", t + ".stl"), q.shape)
                     n["STL"] += 1
                 c = {}
                 for t, *_ in holes(p, T, full, cones):
