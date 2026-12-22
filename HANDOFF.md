@@ -39,7 +39,8 @@ export PATH=$PWD/.venv/bin:$PATH
 - Finite elements (`cad/fea.py`) also need CalculiX (`ccx`); the packages are named in `mk3/requirements.txt`.
 - Pictures and film need Blender 5.0.1 as a Python module (Python 3.11) and an NVIDIA card: `bash mk3/demo/cloud/setup.sh` installs it, fetches the scans (CC0, not in git), makes the textures
   and builds the town.
-- One shot of the film on your own card, no rented machine: `bash mk3/demo/film/here.sh <shot>` (makes whatever is missing). **New, not run yet as a whole.**
+- One shot of the film on your own card, no rented machine: `bash mk3/demo/film/here.sh <shot>` (makes whatever is missing). Run from an empty clone on a T4 on 22 December: town, people, recording and frame came by themselves, about 6 minutes of
+  downloads; only the robot's picture model `mk3/out/robot.glb` was given to it (made by the CAD, `cad/freeze.py` step "mesh").
 - Weights of the object detector (not in git): address and checksum in `mk3/recognition/README.md`.
 - Not in git either, all of it can be made again: recordings (`demo/rec`), pictures (`demo/*/out`), raw LiDAR scans (`bash mk3/slam/run.sh round 1`).
 
@@ -266,18 +267,18 @@ State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** only the queue for the graphics card.
 - **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 22:00 UTC)
-22 December 2026, 22:05 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
+### film (`mk3/handoff/film.md`, changed 22 Dec, 22:27 UTC)
+22 December 2026, 22:30 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
 - **Works:** 15 shots, 73.5 s, 1,764 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
 - **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), which is rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm). Its camera is not looked at yet.
 - **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `kerb` fails with the controller of 21:47 (stands 0.44 m past the kerb): c7's business.
 - **Repaired tonight:** the recorder was up to 7 ms late and unevenly (now exact, old files are corrected when read); the ball in `push` jumped 6.7 m before the kick (now kicked from where it lies); a football is flat where it hits.
-- **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot. Push passed on both.
-- **Contact check** (`verify.py`) on J5: home and kerb 0, ramp 0 up to frame 72; new push running.
-- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). New push, getup, inside and the mist with a travelling camera wait for the rented card.
+- **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot.
+- **Contact check** (`verify.py`) on J5: new push 0 violations in all 96 frames, contact and steps (ball and robot overlap 0.6 mm at most, 1 allowed); home and kerb 0 with the old check, ramp 0 up to frame 72. All again on J6 with the takes of c6.
+- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). New push good (frames 5 to 33 looked at one by one). Getup, inside and the mist with a travelling camera wait for the rented card.
 - **Next:** those drafts, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
 - **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), workshop (`town.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD, J6 and the workshop.
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 4 cores with Blender, robot and town given; from an empty folder on the T4 the second try is running (`tools/bare_clone.py`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 22 December from an empty folder on the T4 (`tools/bare_clone.py`: Blender, scans, people, take, town, frame; only robot.glb was given), and on 4 cores without a card.
 
 ### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.

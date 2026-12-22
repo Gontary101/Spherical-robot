@@ -1,17 +1,17 @@
 # Film: how it is made and where it stands
 
 ## Now
-22 December 2026, 22:05 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
+22 December 2026, 22:30 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
 - **Works:** 15 shots, 73.5 s, 1,764 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop 20 to 40, not measured at 192 samples).
 - **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), which is rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm). Its camera is not looked at yet.
 - **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `kerb` fails with the controller of 21:47 (stands 0.44 m past the kerb): c7's business.
 - **Repaired tonight:** the recorder was up to 7 ms late and unevenly (now exact, old files are corrected when read); the ball in `push` jumped 6.7 m before the kick (now kicked from where it lies); a football is flat where it hits.
-- **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot. Push passed on both.
-- **Contact check** (`verify.py`) on J5: home and kerb 0, ramp 0 up to frame 72; new push running.
-- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). New push, getup, inside and the mist with a travelling camera wait for the rented card.
+- **Steps:** every step of everything that moves is held against its speed (`steps.py`), on the recording and on the picture; condition for every final shot.
+- **Contact check** (`verify.py`) on J5: new push 0 violations in all 96 frames, contact and steps (ball and robot overlap 0.6 mm at most, 1 allowed); home and kerb 0 with the old check, ramp 0 up to frame 72. All again on J6 with the takes of c6.
+- **Drafts:** kerb, ramp accepted; home accepted for camera and motion, its workshop is being made anew (`town.md`; also inside, end). New push good (frames 5 to 33 looked at one by one). Getup, inside and the mist with a travelling camera wait for the rented card.
 - **Next:** those drafts, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
 - **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), workshop (`town.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD, J6 and the workshop.
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 4 cores with Blender, robot and town given; from an empty folder on the T4 the second try is running (`tools/bare_clone.py`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Proven on 22 December from an empty folder on the T4 (`tools/bare_clone.py`: Blender, scans, people, take, town, frame; only robot.glb was given), and on 4 cores without a card.
 
 ## How
 **Render a shot** `cd mk3/demo/film; GPU_SESSION=<machine> python3 render.py --shots kerb --scene <world on that machine>` (default machine: speed). Without `--shots` it takes one ready shot after the other that no other queue has: start it once per machine, `--wait` lets it wait for new recordings. Frames are numbered, arrive during the render, and count only when they are here; the same command goes on after any stop. Bare machine: `--pack <folder with the packed world *.tar*>` instead of `--scene`; it installs Blender and unpacks. `status`, `stop`, `redo a,b`.

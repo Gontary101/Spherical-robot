@@ -168,6 +168,13 @@ DOOR = (56.6, 59.9, 3.0)                                      # roller door in t
 CALM = dict(industrial_pastic_container=(0.55, 0.75), plastic_crate_02=(0.82, 0.85))      # saturation, value: nothing louder than the robot's lamps
 
 
+# Models of Poly Haven (CC0) in this room; assets.py finds them by this line: gltf("Drill_01") gltf("adjustable_wrench") gltf("bench_vice_01")
+# gltf("cardboard_box_01") gltf("combination_wrench") gltf("cross_pein_hammer") gltf("drill_press_01") gltf("flathead_screwdriver")
+# gltf("industrial_pastic_container") gltf("metal_stool_02") gltf("metal_toolbox") gltf("pipe_wrench") gltf("plastic_crate_02")
+# gltf("plastic_crate_03") gltf("pliers") gltf("ratchet_wrench") gltf("retro_multimeter") gltf("rusted_hacksaw") gltf("screwdriver")
+# gltf("steel_frame_shelves_03") gltf("tongue_groove_pliers") gltf("tool_cart") gltf("worn_metal_rack")
+
+
 class Shop:
     def __init__(self, coll):
         self.c, self.R, self.cache, self.log, self.trees = coll, parts(), {}, [], {}

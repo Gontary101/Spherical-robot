@@ -85,15 +85,22 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 
 | asset | page | licence |
 |---|---|---|
+| Drill_01_1k | <https://polyhaven.com/a/Drill_01> | CC0 1.0 |
 | WetFloorSign_01_1k | <https://polyhaven.com/a/WetFloorSign_01> | CC0 1.0 |
+| adjustable_wrench_1k | <https://polyhaven.com/a/adjustable_wrench> | CC0 1.0 |
 | bananas_1k | <https://polyhaven.com/a/bananas> | CC0 1.0 |
+| bench_vice_01_1k | <https://polyhaven.com/a/bench_vice_01> | CC0 1.0 |
+| cardboard_box_01_1k | <https://polyhaven.com/a/cardboard_box_01> | CC0 1.0 |
 | ceramic_vase_01_1k | <https://polyhaven.com/a/ceramic_vase_01> | CC0 1.0 |
+| combination_wrench_1k | <https://polyhaven.com/a/combination_wrench> | CC0 1.0 |
 | covered_car_1k | <https://polyhaven.com/a/covered_car> | CC0 1.0 |
 | croissant_1k | <https://polyhaven.com/a/croissant> | CC0 1.0 |
+| cross_pein_hammer_1k | <https://polyhaven.com/a/cross_pein_hammer> | CC0 1.0 |
 | desk_lamp_arm_01_1k | <https://polyhaven.com/a/desk_lamp_arm_01> | CC0 1.0 |
 | dirty_football_2k | <https://polyhaven.com/a/dirty_football> | CC0 1.0 |
 | drill_press_01_1k | <https://polyhaven.com/a/drill_press_01> | CC0 1.0 |
 | fern_02_1k | <https://polyhaven.com/a/fern_02> | CC0 1.0 |
+| flathead_screwdriver_1k | <https://polyhaven.com/a/flathead_screwdriver> | CC0 1.0 |
 | food_apple_01_1k | <https://polyhaven.com/a/food_apple_01> | CC0 1.0 |
 | food_avocado_01_1k | <https://polyhaven.com/a/food_avocado_01> | CC0 1.0 |
 | food_kiwi_01_1k | <https://polyhaven.com/a/food_kiwi_01> | CC0 1.0 |
@@ -102,6 +109,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | food_pomegranate_01_1k | <https://polyhaven.com/a/food_pomegranate_01> | CC0 1.0 |
 | grass_medium_02_1k | <https://polyhaven.com/a/grass_medium_02> | CC0 1.0 |
 | hand_truck_1k | <https://polyhaven.com/a/hand_truck> | CC0 1.0 |
+| industrial_pastic_container_1k | <https://polyhaven.com/a/industrial_pastic_container> | CC0 1.0 |
 | industrial_storage_cart_1k | <https://polyhaven.com/a/industrial_storage_cart> | CC0 1.0 |
 | lemon_1k | <https://polyhaven.com/a/lemon> | CC0 1.0 |
 | metal_stool_02_1k | <https://polyhaven.com/a/metal_stool_02> | CC0 1.0 |
@@ -114,15 +122,23 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | old_tyre_1k | <https://polyhaven.com/a/old_tyre> | CC0 1.0 |
 | outdoor_table_chair_set_01_1k | <https://polyhaven.com/a/outdoor_table_chair_set_01> | CC0 1.0 |
 | periwinkle_plant_1k | <https://polyhaven.com/a/periwinkle_plant> | CC0 1.0 |
+| pipe_wrench_1k | <https://polyhaven.com/a/pipe_wrench> | CC0 1.0 |
 | plastic_broom_1k | <https://polyhaven.com/a/plastic_broom> | CC0 1.0 |
 | plastic_crate_02_1k | <https://polyhaven.com/a/plastic_crate_02> | CC0 1.0 |
+| plastic_crate_03_1k | <https://polyhaven.com/a/plastic_crate_03> | CC0 1.0 |
+| pliers_1k | <https://polyhaven.com/a/pliers> | CC0 1.0 |
 | potted_plant_01_1k | <https://polyhaven.com/a/potted_plant_01> | CC0 1.0 |
 | potted_plant_02_1k | <https://polyhaven.com/a/potted_plant_02> | CC0 1.0 |
+| ratchet_wrench_1k | <https://polyhaven.com/a/ratchet_wrench> | CC0 1.0 |
+| retro_multimeter_1k | <https://polyhaven.com/a/retro_multimeter> | CC0 1.0 |
+| rusted_hacksaw_1k | <https://polyhaven.com/a/rusted_hacksaw> | CC0 1.0 |
+| screwdriver_1k | <https://polyhaven.com/a/screwdriver> | CC0 1.0 |
 | shrub_04_1k | <https://polyhaven.com/a/shrub_04> | CC0 1.0 |
 | standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
 | steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |
 | street_lamp_01_1k | <https://polyhaven.com/a/street_lamp_01> | CC0 1.0 |
 | sweet_potato_1k | <https://polyhaven.com/a/sweet_potato> | CC0 1.0 |
+| tongue_groove_pliers_1k | <https://polyhaven.com/a/tongue_groove_pliers> | CC0 1.0 |
 | tool_cart_1k | <https://polyhaven.com/a/tool_cart> | CC0 1.0 |
 | utility_box_01_1k | <https://polyhaven.com/a/utility_box_01> | CC0 1.0 |
 | utility_box_02_1k | <https://polyhaven.com/a/utility_box_02> | CC0 1.0 |
