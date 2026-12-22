@@ -15,12 +15,12 @@ CF=_lib.mj_contactForce; CF.argtypes=[ctypes.c_size_t,ctypes.c_size_t,ctypes.c_i
 @njit
 def tread_step(ma,da,t,el,ex):
     """model.Tread.step() compiled: the same calls, the same law (M.tread_law). el, ex: load (N) and compression (m) of the left and right main wheel on an edge"""
-    nc,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,xpos,xmat,bod,ce,ax,A,gt,gs,gp,gm,gb,X,F,c,f6=t
+    nc,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,xpos,xmat,bod,ce,ax,A,gt,gs,gp,gm,gb,X,F,c,f6,FX,FF,LY=t
     F1(ma,da); F2(ma,da); F3(ma,da); F4(ma,da); n=nc[0]
     if n:
         for w in range(2):
             for j in range(3): ce[w,j]=xpos[bod[w],j]; ax[w,j]=xmat[bod[w],3*j+1]
-        M_law(n,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,ce,ax,A,gt,gs,gp,gm,gb,X,F,c[0],c[1],c[2],c[3],c[4],c[5])
+        M_law(n,geom,dist,pos,solref,solreff,solimp,excl,kind,wh,ce,ax,A,gt,gs,gp,gm,gb,X,F,c[0],c[1],c[2],c[3],c[4],c[5],FX,FF,LY,c[6])
     F5(ma,da); F6(ma,da); F7(ma,da); F8(ma,da); F9(ma,da); FB(ma,da,1,0); FA(ma,da)
     el[:]=0; ex[:]=0
     for i in range(n):
@@ -35,13 +35,12 @@ def contacts(m,d):
     return [nc]+[f(x) for x in (c.geom,c.dist,c.pos,c.solref,c.solreffriction,c.solimp,c.exclude)]
 def tread_args(r):
     m,d,t=r.m,r.d,r.tread; mujoco.mj_forward(m,d); E=float(os.environ.get('STIFF','1'))                   # STIFF=1.5: rubber stiffer for a few ms (assumed by the wheel agent)
-    return tuple(contacts(m,d)+[np.zeros(200),t.g.astype(np.int64),d.xpos,d.xmat,t.b.astype(np.int64),np.zeros((2,3)),np.zeros((2,3)),np.zeros(2),m.geom_type,m.geom_size,d.geom_xpos,d.geom_xmat,m.geom_bodyid,M.EDGE_X,M.EDGE_F*E,np.array([M.EDGE_ZONE,M.EDGE_BAR,M.TYRE['K'],M.TYRE['B'],M.TYRE['D0'],M.TYRE['D1']]),np.zeros(6)])
-if os.environ.get('EDGE'):      # other pads: EDGE=x2 (the measured law, force x2), EDGE=540/5.5 (straight line: 540 N at 5.5 mm). The flat law stays
+    return tuple(contacts(m,d)+[np.zeros(200),t.g.astype(np.int64),d.xpos,d.xmat,t.b.astype(np.int64),np.zeros((2,3)),np.zeros((2,3)),np.zeros(2),m.geom_type,m.geom_size,d.geom_xpos,d.geom_xmat,m.geom_bodyid,M.EDGE_X,M.EDGE_F*E,np.array([M.EDGE_ZONE,M.EDGE_BAR,M.LAW['K'],M.LAW['B'],M.LAW['D0'],M.LAW['D1'],M.MESH_Y]),np.zeros(6),M.FLAT_X,M.FLAT_F*E,M.LOAD_Y])
+if os.environ.get('EDGE'):      # TREAD=low|best|high: the law of sim/model.py; other pads: EDGE=x2 (that edge law, force x2), EDGE=540/5.5 (straight line: 540 N at 5.5 mm). The flat law stays
     q=os.environ['EDGE']
     if q[0]=='x': M.EDGE_F=M.EDGE_F*float(q[1:])
     else: M.EDGE_X=np.arange(0.,.0205,.0005); M.EDGE_F=float(q.split('/')[0])/float(q.split('/')[1])*1e3*M.EDGE_X
-if os.environ.get('FLAT'): M.TYRE['K']*=float(os.environ['FLAT'])     # flat ground only
-if os.environ.get('STIFF'): M.TYRE['K']*=float(os.environ['STIFF'])
+if os.environ.get('FLAT'): M.FLAT_F=M.FLAT_F*float(os.environ['FLAT'])     # flat ground only
 TL=np.array([S.torque_limit(r) for r in np.arange(0,260,.5)])        # torque limit against rpm
 FG=('wheelL','wheelR','tipF','tipFi','tipR','tipRi'); BG=('armF','armR','belly','core')
 

@@ -29,7 +29,8 @@ GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crat
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls.
 ROOMS = ("lobby_shell", "main_building", "house")          # hollow: things may stand in them
-GROUNDLIKE = ("earth", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
+# (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)
+GROUNDLIKE = ("earth", "church", "far_", "street", "manhole", "gutter", "gully", "kerb", "setts", "pavement", "square", "stairs", "ramp", "drain", "terrace", "south_wall", "stair_cheek", "house", "main_building", "lobby", "park_wall")
 
 
 def match(n, p):

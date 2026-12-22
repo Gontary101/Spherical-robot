@@ -9,6 +9,7 @@ F, N = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 5
 meta, T = json.load(open(F + "/meta.json")), np.load(F + "/truth_body.npy")
 rot, w = Slerp(T[:, 0], Ro.from_quat(T[:, [5, 6, 7, 4]])), Q.Quarter((32.6, -43.2), 0.0)
 ext, up = Ro.from_euler("x", math.pi), np.array(meta["T_body_lidar"]["xyz"])
+B = [g for g in w.G if g["type"] == "box" and not g.get("dyn")]
 G, WALL = {True: [], False: []}, {True: [], False: []}
 files = sorted(os.listdir(F + "/lidar"))[::N]
 for f in files:
@@ -21,17 +22,26 @@ for f in files:
         h = p[:, 2] - w.ground(p[:, 0], p[:, 1])
         k = (np.abs(h) < 0.15) & (np.linalg.norm(X, axis=1) < 8)
         w_ = (h > 0.3) & (h < 1.8) & (np.linalg.norm(X, axis=1) < 15)
-        WALL[deskew].append(np.floor(p[w_] / 0.05).astype(int))
+        WALL[deskew].append(p[w_])
         G[deskew].append((k.sum(), np.median(h[k]), np.sqrt(np.mean(np.clip(h[k], -0.1, 0.1) ** 2))))
 for k, n in ((True, "with the pose at each point's time"), (False, "as one rigid frame")):
     g = np.array(G[k])
     print(f"{n}: {g[:, 0].mean():.0f} ground points per frame, median height {1e3 * np.median(g[:, 1]):+.1f} mm, rms {1e3 * np.median(g[:, 2]):.1f} mm")
-for deskew in (True, False):                                      # sharp walls fill few cells
-    q = WALL[deskew]
-    print(f"walls {'at each point its time' if deskew else 'as rigid frames'}: {np.mean([len(np.unique(np.concatenate(q[i:i + 5]), axis=0)) for i in range(0, len(q) - 4, 5)]):.0f} cells of 5 cm filled by five frames")
+for deskew in (True, False):                                      # what stands upright: distance of the points to the nearest surface of the world
+    q = np.concatenate(WALL[deskew])
+    q = q[np.random.default_rng(0).permutation(len(q))[:4000]]
+    d = np.full(len(q), 9.0)
+    for b in B:
+        k = np.flatnonzero((np.abs(q - b["pos"]) < np.linalg.norm(b["size"]) + 0.5).all(1))
+        if len(k):
+            e = np.abs((q[k] - b["pos"]) @ Q._axes(b)) - b["size"]
+            d[k] = np.minimum(d[k], np.abs(np.linalg.norm(np.maximum(e, 0), axis=1) + np.minimum(e.max(1), 0)))
+    d = d[d < 0.5]
+    print(f"upright things {'with the pose at each point time' if deskew else 'as rigid frames'}: distance to the surface median {1e3 * np.median(d):.1f} mm, 90 % below {1e3 * np.percentile(d, 90):.0f} mm")
 I = np.loadtxt(F + "/imu.csv", delimiter=",", skiprows=1)
 g, a = I[:, 1:4] - meta["true_imu_offsets"]["gyro"], I[:, 4:] - meta["true_imu_offsets"]["acc"]
-n = min(len(I), 2000)
+n = min(len(I) - 400, 2000)
+g, a, I = g[400:], a[400:], I[400:]                             # (it drops onto its wheels at first)
 R = rot(I[0, 0])
 v, x = np.zeros(3), np.zeros(3)
 at = np.array(meta["T_body_imu"]["xyz"])

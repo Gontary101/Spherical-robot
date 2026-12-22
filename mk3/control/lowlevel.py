@@ -156,8 +156,8 @@ class LowLevel:
         r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
         r.damp, r.coast, r.bal = push, self.ride.out, self.ride.steer(s)
         self._alpha = slope
-        # (0.4 s longer than needed: small corrections of the heading must not make the tip hop)
-        self.turning = 0.4 if abs(r.w) > 0.12 or abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
+        # (0.4 s longer than needed, and not for what bumps do to the heading: the tip must not hop)
+        self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
         if self.turning or r.v < -0.05 and self.REV_HOVER:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one

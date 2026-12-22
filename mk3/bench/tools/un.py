@@ -3,7 +3,6 @@ import sys; import os; MK=os.environ.get('MK',os.path.dirname(os.path.dirname(os
 import spec; spec.MIN_DEG=min(spec.MIN_DEG,-90)
 import math, numpy as np, importlib.util
 s_=importlib.util.spec_from_file_location('bll',MK+'/bench/lowlevel.py'); B=importlib.util.module_from_spec(s_); s_.loader.exec_module(B)
-kt=float(os.environ.get('KT',1)); B.M.TYRE.update(K=B.M.TYRE['K']*kt,B=B.M.TYRE['B']*kt**.5)      # tread stiffer, same damping ratio
 def main():
     seed,fam,mu,t0,t1,ev=int(sys.argv[1]),sys.argv[2],*map(float,sys.argv[3:7])
     LL,M,WD=B.LL,B.M,B.WD

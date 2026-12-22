@@ -11,4 +11,4 @@ if __name__=='__main__':
     with mp.Pool(int(sys.argv[1]),maxtasksperchild=8) as P: R=P.map(job,[(sys.argv[2],k,T) for k in range(n)],chunksize=1)
     for r in R:
         if r[2]>15 or r[6]: print('#%d lean at start %.0f, max %.0f, at the end %.0f, pitch %.0f, moved %.0f mm, fell %d, depth %.1f, load %.0f'%(r[0],r[1],r[2],r[4],r[3],r[5],r[6],r[7],r[8]))
-    q=np.array(R); print(sys.argv[2],'KT',kt,'n',n,'fell',int(q[:,6].sum()),'lean start med/max %.1f/%.1f'%(np.median(q[:,1]),q[:,1].max()),'max %.1f'%q[:,2].max(),'moved med/max %.0f/%.0f mm'%(np.median(q[:,5]),q[:,5].max()))
+    q=np.array(R); print(sys.argv[2],'tread',os.environ.get('TREAD','best'),'n',n,'fell',int(q[:,6].sum()),'lean start med/max %.1f/%.1f'%(np.median(q[:,1]),q[:,1].max()),'max %.1f'%q[:,2].max(),'moved med/max %.0f/%.0f mm'%(np.median(q[:,5]),q[:,5].max()))

@@ -93,7 +93,7 @@ def imu(z, seed, noise):
     f = R[1:].inv().apply(a)
     cum = lambda y: np.concatenate([np.zeros((1, 3)), np.cumsum(y * np.diff(t)[:, None], 0)])  # noqa: E731
     ti = np.arange(t[0], t[-1], 1 / IMU_HZ)
-    I = [np.stack([np.interp(ti, t, c[:, i]) for i in range(3)], 1) for c in (cum(0.5 * (w[1:] + w[:-1])), cum(f))]
+    I = [np.stack([np.interp(ti, t, c[:, i]) for i in range(3)], 1) for c in (cum(w[1:]), cum(f))]
     r = np.random.default_rng((seed, 10 ** 6))
     out, bias = [ti[1:]], []
     for y, dens, off, walk in ((I[0], math.radians(0.014), math.radians(1.0), math.radians(0.002)), (I[1], 175e-6 * 9.81, 0.020 * 9.81, 3e-5 * 9.81)):

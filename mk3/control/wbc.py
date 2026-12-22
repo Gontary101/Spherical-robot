@@ -291,6 +291,7 @@ class Params:
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm, n_min = 3.0, 8.0               # arm damping, least force that looks for the ground (N)
     v_land, v_down, v_fall, d_land = 0.22, 0.28, 0.45, 20.0      # m/s a tip comes down with: landing, at most, from which on it cannot be standing; N m s/rad
+    k_fall = 12.0                         # 1/s, coming down from higher than 12 mm it is that much faster
     v_swing = 5.0                         # rad/s of an arm in the air
     k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
@@ -470,16 +471,20 @@ class WBC:
             v0 = ca_ * (s["vz"] - thd * tips[k, 0]) - sa_ * (s["v"] + thd * tips[k, 1])
             vn = v0 + jn * qd
             self.vn[k] = vn
+            high = 0.0 if r.climbing else tips[k, 1] + (R - TR) / ca - tips[k, 0] * sa / ca     # above the slope it knows
             # (climbing, a tip also moves fast with the ground: there the map has to say so too)
             falls = vn < -p.v_fall - 0.15 * abs(vt) if not r.climbing else vn < -0.6 * p.v_land and r.gap[k] > 0.05
             self.t_touch[k] = self.t_touch[k] + dt if (falls if self.touch[k] else vn > -0.4 * p.v_land) else 0.0
             if not stand[k]:
                 self.touch[k], self.t_touch[k] = False, 0.0
-            elif self.t_touch[k] > (0.003 if self.touch[k] else 0.012):
+            elif self.t_touch[k] > (0.003 if self.touch[k] else 0.012 + clamp(high - 0.010, 0.0, 0.04)):
                 self.touch[k], self.t_touch[k] = not self.touch[k], 0.0
             if stand[k] and not self.touch[k]:                 # down to the ground at a walking pace, whatever it has to carry there
                 self.q_air[k] = None
-                fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)    # (faster while the map says it is still high)
+                if r.climbing:                                 # (faster while the map says it is still high)
+                    fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)
+                else:                                          # (or its own posture on the slope it knows)
+                    fall = min(p.v_land + p.k_fall * max(high - 0.012, 0.0), 1.2)
                 want = (-fall - v0) / jn if abs(jn) > 0.08 else 0.0
                 tt = clamp(p.d_land * (clamp(want, -6.0, 6.0) - qd), -40, 40) + grav
             elif stand[k]:
@@ -589,7 +594,7 @@ class Drive:
             a = -self._tangent(-xr, zr)
         else:
             return self.slope
-        self.slope += clamp(clamp(a, -0.6, 0.6) - self.slope, -1.2 * dt, 1.2 * dt)
+        self.slope += clamp(clamp(a, -0.6, 0.6) - self.slope, -0.7 * dt, 0.7 * dt)
         return self.slope
 
     def slope_ahead(self, s):

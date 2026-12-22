@@ -5,7 +5,7 @@ import spec as S
 MM=1e-3
 R,RN,PX,L,TR=S.R_FREE*MM,.009,S.PIVOT_X*MM,S.ARM_L*MM,S.TIP_R*MM
 STOW,QMAX=math.radians(S.STOW_DEG),math.radians(S.STOW_DEG-S.MIN_DEG)
-SINK=.0035; RE=R+RN-SINK; G=9.81; ARM_G=.23
+SINK=.0025; RE=R+RN-SINK; G=9.81; ARM_G=.23
 NK=9
 KNOT=np.array([1.,.86,.72,.58,.45,.33,.22,.11,0.])      # contact angle / contact angle in the notch
 # parameters: a 4 x NK table (axle speed m/s, vertical force of front tip and rear tip N, nose-up pitch rad) and these
@@ -138,12 +138,13 @@ def control(s,P,mem,X,H,n,M,dt,tau):
             elif d>.06:                                       # rolling on to the next riser: braking would throw the nose down, the riser stops it without that
                 vr=clamp(sld*d+.05,.07,v_app); T=clamp(kv*(vr-v),-tb-tbp*clamp(2.*(phi+.15*om-pT),0.,1.5),T_PUSH)+FRIC*clamp(vr/.03,-1.,1.)+clamp(kwp*(pT-phi)-kwd*om,-wmax,wmax)
             else:                                             # no arm to hold the pitch: the wheels hold place and pitch together, a little short of the riser
-                ex_=xn-d0+mem[22]-x
+                ex_=xn-d0+mem[22]+.02*clamp(.3*(mem[5]-2.5),0.,1.)-x      # takes long: up against the riser, so that the rear tip gets over its tread
                 T=lx*clamp(ex_,-.12,.06)-lv*v+lf*(pT+mem[23]-phi)-lw*om
                 T=clamp(T,-tb-tbp*clamp(2.*(phi+.15*om-pT),0.,1.5),tp); T+=FRIC*clamp(T/1.5,-1.,1.)
                 if abs(ex_)<.08 and abs(v)<.15: mem[23]=clamp(mem[23]-ktr*ex_*dt,-.35,.35)    # the pitch at which it stands still by itself (its load is never quite in the middle)
-                if T>2.5 and abs(v)<.02 and ex_>-.02 and d<.05: mem[22]=max(mem[22]-.04*dt,-.03)               # the riser is nearer than drawn: do not lean on it
-                elif T<0.: mem[22]=min(mem[22]+.04*dt,0.)      # nothing stops the wheels: back to the drawn place
+                mem[24]+=min(dt/.15,1.)*(T-mem[24])            # the noise of the speed must not look like a riser
+                if mem[24]>2.5 and abs(v)<.02 and ex_>-.02 and d<.05: mem[22]=max(mem[22]-.04*dt,-.03)               # the riser is nearer than drawn: do not lean on it
+                elif mem[24]<1.: mem[22]=min(mem[22]+.04*dt,0.)      # nothing stops the wheels: back to the drawn place
             if i>1 and x<X[i-1]-mem[19]+.024: T=max(T,clamp(kv*(.12-v),0.,25.))      # never back over the edge behind
             mem[13]=clamp(mem[13]+ks*dt*(phi+.3*om-pT-.08),0.,2.2) if mem[3]==0 else 0.   # nose too high: the raised rear arm leans forward, its weight lets the nose sink
             aRm=min(aRm+mem[13],max(2.3-phi,aRm))
@@ -199,8 +200,8 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 vr=-.15; um=max(u,.45); fF=interp(P[NK:2*NK],um); fR=interp(P[2*NK:3*NK],um); pr=interp(P[3*NK:4*NK],um)+pL; mem[3]=2
             e_=vr*math.tan(a)-s[5]                             # the arms carry the robot over: they also keep its climbing speed, whatever it weighs
             gp=math.hypot(x-X[i]-RN,z-H[i]+RN)-RE                # how far the wheels are off the nosing: the arms must not lift them off, they drive
-            if a>.3 and (gp<.003 or e_<0.): mem[21]=clamp(mem[21]+ki*e_*dt,-40.,90.)
-            df=clamp(kz*e_+mem[21],-90.,130.); w_=.35 if mem[2]>0 else 0.
+            if mem[12]==0 and a>.3 and (gp<.003 or e_<0.): mem[21]=clamp(mem[21]+ki*e_*dt,-40.,90.)
+            df=clamp(kz*e_+(mem[21] if mem[12]==0 else -15.),-90. if mem[12]==0 else -120.,130.); w_=.35 if mem[2]>0 else 0.
             fF,fR=press+f*(fF+w_*df-press),press+f*(max(fR+(1-w_)*df*min(1.,fR/60.),0.)-press) if fR>0 else press+f*(fR-press)
             if mem[12]==0:
                 c_=1.-clamp(kg*(gp-.002),0.,.8); sm=max(fF,0.)+max(fR,0.); c_=min(c_,amax*M*G/max(sm,1.)); fF*=c_; fR*=c_
@@ -208,6 +209,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 wn=1. if mem[3]==0 else w_
                 fF=max(fF+wn*dn,0.) if mem[2]>0 else fF
                 fR=max(fR+(1.-wn)*dn,0.) if mem[3]>0 else fR
+            if mem[12]>0 and mem[2]>0 and z+tfz-H[k]-TR<-.05: fF=press      # back down, and the front tip fell to the tread below: it only holds the nose
             if i>1 and mem[12]==0 and mem[3]>0:                     # the rear tip nears the riser in front of it: its load goes over to the wheels bit by bit, not at once
                 fR*=clamp((X[i-1]-mem[19]+mem[15]-x-TR-rl-.06*max(v,0.)-trx)/max(fd,.002)+.15,0.,1.)
             up=kp*(pr-phi)-kd*om
@@ -236,6 +238,14 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 mem[0]=mem[2]=mem[3]=mem[4]=mem[5]=mem[12]=0.
     mem[14]=a
     wheels(s,T,a,pmax,tau); ends(s,tF,tR,tau)
+
+def regular(X,sj=.003,sm=.006,far=.018):
+    """The edges of a flight as the controller should use them. X[1..n]: each measured once (error sm). Stairs are built evenly (sj), so every edge is
+    drawn towards the straight line through all of them; what lies further off than `far` is a really uneven step and is kept."""
+    X=np.array(X,float); n=len(X)-1
+    if n<3: return X
+    k=np.arange(1,n+1.); line=np.polyval(np.polyfit(k,X[1:],1),k); r=X[1:]-line; w=sj*sj/(sj*sj+sm*sm)
+    q=np.clip(r,-far,far); X[1:]=line+w*q+(r-q); return X
 
 def grow(P):
     "parameter tables saved before the last three parameters existed"

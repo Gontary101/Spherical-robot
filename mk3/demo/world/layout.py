@@ -41,7 +41,7 @@ Y_S, Y_N = -12.5, 13.0                                      # south edge, north 
 CORRIDOR = (-3.6, 5.0)                                      # y range where every stone is its own collision box
 SUN = dict(el=27.0, az=-140.0)                                # degrees: direction the light comes from (azimuth from +x, counter-clockwise)
 SKY_U = (0.5 - SUN["az"] / 360.0) % 1.0                       # where the sun stands in the sky picture (share of its width)
-EXPOSURE, LOOK = -0.25, "AgX - High Contrast"               # camera for this light (direct sun 9.0 facing it, open sky 2.0 on the ground)
+EXPOSURE, LOOK = -0.25, "AgX - Medium High Contrast"               # camera for this light (direct sun 9.0 facing it, open sky 2.0 on the ground)
 
 X_WEST, X_NSIDE = -6.5, 8.6                                 # building line across the street; front of the north block on the street
 X_OPP = -4.2                                                # kerb across the street

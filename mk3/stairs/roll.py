@@ -56,8 +56,8 @@ def tipmass(phi,aF,aR,w,nx,nz,M):
 def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,out,goal,imax,i0,maxtry,tmax,down,ns,tyr,tread):
     """X, H: k as the controller knows them, r real. nb: errors of pitch, lean, speed (factor, noise), torque delay (steps), height, seed"""
     np.random.seed(int(nb[6])); lag=int(nb[4])
-    mem=np.zeros(24); mem[1]=i0; mem[19]=Xk[i0-1]-Xr[i0-1] if i0>1 and not down else 0.; mem[20]=Xk[i0-2]-Xr[i0-2] if i0>2 and not down else 0.; tau=np.zeros(4); s=np.zeros(19); N=int(T/dt); sq=np.zeros(4); tq=np.zeros((16,4)); nr=0; ff=np.zeros((2,3)); fw=np.zeros(4); fm=np.zeros(2)
-    nt=0; pk=np.zeros(n+2); el=np.zeros(2); xe=np.zeros(2); dpo=np.zeros(4); air=np.ones(4); tdt=np.full(4,-9.); dv=np.zeros(4); tp=np.zeros((2,3,2))       # touch-downs of the tip wheels: time in the air, when, compression by the speed; last places of the tips
+    mem=np.zeros(28); mem[1]=i0; mem[19]=Xk[i0-1]-Xr[i0-1] if i0>1 and not down else 0.; mem[20]=Xk[i0-2]-Xr[i0-2] if i0>2 and not down else 0.; tau=np.zeros(4); s=np.zeros(19); N=int(T/dt); sq=np.zeros(4); tq=np.zeros((16,4)); nr=0; ff=np.zeros((2,3)); fw=np.zeros(4); fm=np.zeros(2)
+    nt=0; pk=np.zeros(n+2); el=np.zeros(2); xe=np.zeros(2); dpo=np.zeros(4); air=np.ones(4); tdt=np.full(4,-9.); dv=np.zeros(4); vl_=np.zeros(4); tp=np.zeros((2,3,2))       # touch-downs of the tip wheels: time in the air, when, compression by the speed; last places of the tips
     out[:]=0; out[3]=9; out[31]=9; prog=0.; tlast=0.; iold=i0; al=dt/ns*2*math.pi*15; al=al/(1+al); u=np.zeros(4)
     for k in range(N):
         w,x,y,z=qpos[3],qpos[4],qpos[5],qpos[6]
@@ -120,10 +120,11 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                     c_=2*j+h; q=6+3*c_; dp=max(-sens[20+c_],0.); F_=math.sqrt(sens[q]**2+sens[q+1]**2+sens[q+2]**2); t_=k*dt+sub*dt/ns
                     if dp<=0.: air[c_]+=dt/ns; dpo[c_]=0.; continue
                     if air[c_]>0. and t_>.3:
-                        v_=max(-((tp[j,1,0]-tp[j,2,0])*nx+(tp[j,1,1]-tp[j,2,1])*nz)*ns/dt,0.); tdt[c_]=t_; dv[c_]=.92e-3*(.5*tipmass(ph_,(aF,aR)[0],(aF,aR)[1],j,nx,nz,M)/.45)**.4*(v_/.5)**.8; out[37]=max(out[37],v_); out[38]+=1
+                        v_=max(-((tp[j,1,0]-tp[j,2,0])*nx+(tp[j,1,1]-tp[j,2,1])*nz)*ns/dt,0.); tdt[c_]=t_; vl_[c_]=v_; dv[c_]=.92e-3*(.5*tipmass(ph_,(aF,aR)[0],(aF,aR)[1],j,nx,nz,M)/.45)**.4*(v_/.5)**.8; out[37]=max(out[37],v_); out[38]+=1
                     air[c_]=0.; dF_=.0017*nose*(F_/383.)**(2/3.); lim=(dF_**2.5+dv[c_]**2.5)**.4 if t_-tdt[c_]<.05 else dF_; ex=dp-lim
                     if t_>.3:
-                        out[34]=max(out[34],ex)
+                        if ex>out[34]:                                # the worst overlap: when, tip wheel, load now, overlap, last landing speed, time since the landing, mode and edge, share of it from the landing, on a nosing
+                            out[34]=ex; out[43]=t_; out[44]=c_; out[45]=F_; out[46]=dp*1e3; out[47]=vl_[c_]; out[48]=t_-tdt[c_]; out[49]=10*mem[1]+mem[0]; out[50]=dv[c_]*1e3; out[51]=nose
                         if dp>=dpo[c_]: out[35]=max(out[35],ex)       # only while it is being pressed in
                         if ex>1e-5: out[36]+=dt/ns
                     dpo[c_]=dp
@@ -196,7 +197,9 @@ class Flight(Sim):
     def know(s,ex=0.,eh=0.,z=0.,pitch=0.,lean=0.,vs=0.,vn=0.,lag=0,seed=0,rng=None):
         "what the controller gets wrong: edges +-ex, the rest see rollout"
         s.Xk=s.Xr.copy(); s.Hk=s.H.copy()
-        if ex: s.Xk[1:]+=rng.uniform(-ex,ex,s.n)
+        if ex:
+            s.Xk[1:]+=rng.uniform(-ex,ex,s.n); s.Xm=s.Xk.copy()
+            if not os.environ.get('RAW'): s.Xk=C.regular(s.Xk)      # RAW=1: every edge as measured
         s.nb=np.array([pitch,lean,vs,vn,lag,z,seed,CLUTCH],float); return s
     def sample(s,rng,w=1.,cargo=None):
         "the randomisation of the task; w: its width"
@@ -205,7 +208,7 @@ class Flight(Sim):
         return s.know(.010*w,0.,u(-.005,.005),u(-r1,r1),u(-r1,r1),u(-.03,.03),.03*w,int(rng.integers(2,4)) if w>.3 else 1,int(rng.integers(1<<30)),rng)
     def run(s,P,T=40.,rec=0,goal=None,imax=99,i0=1,maxtry=99,tmax=14.):
         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
-        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(43)
+        n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(52)
         k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,34.65,T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.X[n]+.9,imax,i0,maxtry,tmax,s.isdown,s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
         return out,R_[:k]
 class Down(Flight):

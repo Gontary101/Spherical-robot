@@ -440,7 +440,7 @@ def _render(tone, z0):
         far = n.noise(0.17, detail=2)
         cq = n.mix(n.img(q["color"], w), n.img(q["color"], n.uv(2.3, 1.2, (0.61, 0.37))), n.ramp(n.noise(0.4, detail=2), 0.47, 0.53))
         cq = n.mul(n.hsv(cq, s=0.45, v=1.0), 1 / 0.282)
-        g = n.math("ADD", n.math("ADD", n.noise(0.33, detail=7, rough=0.70), n.ramp(far, 0.35, 0.65, -0.12, 0.06)), n.ramp(p.outputs[2], z0 + 1.9, z0 + 0.1, 0.0, 0.17))
+        g = n.math("ADD", n.math("ADD", n.noise(0.33, detail=7, rough=0.70), n.ramp(far, 0.35, 0.65, -0.12, 0.06)), n.ramp(p.outputs[2], z0 + 2.1, z0 + 0.1, 0.0, 0.20))
         k = n.ramp(g, 0.600, 0.635)
         ca = n.mix(n.mul(n.hsv(n.img(a["color"], n.uv(8.1, 1.55, (0.4, 0.7))), s=0.22, v=1.0), 1 / 0.268), ca, n.ramp(n.noise(0.23, detail=3), 0.46, 0.56, 0.15, 0.9))
         c = n.mix(n.mix(ca, cq, k), tuple(tone), 1.0, "MULTIPLY")
@@ -1242,9 +1242,9 @@ def distance(coll):
         b = MB(560 + i)
         t = np.radians(np.linspace(a, a + wide * k, 24))
         P = np.array([[(c[0] + R * math.cos(q), c[1] + R * math.sin(q), L.Z1 + 1.0 + R * math.tan(math.radians(e * k))) for e in (-1.0, high)] for q in t])
-        P[:, 0, 2] -= 0.02                                    # stands in the ground
+        P = np.concatenate([P[:, :1] * (1, 1, 0) + (0, 0, -0.62), P], 1)      # a foot down to the soil
         u = np.linspace(1.0, 0.0, 24) if not flip else np.linspace(0.0, 1.0, 24)                            # seen from inside, azimuth grows to the left
-        b.sheet(P, "far_" + n, np.stack([np.stack([u, np.zeros(24)], -1), np.stack([u, np.ones(24)], -1)], 1), uvoff=False)
+        b.sheet(P, "far_" + n, np.stack([np.stack([u, np.full(24, q)], -1) for q in (0.0, 0.0, 1.0)], 1), uvoff=False)
         o = b.obj(f"far_{i}", coll)
         o.visible_shadow = o.visible_diffuse = False
         a += wide * k + 0.01
@@ -1265,7 +1265,7 @@ def church(coll, c):
                 w = r0 * 2 * math.pi / n
                 b.quad(p, m, [(0, z0), (w, z0), (w, z1), (0, z1)], float(b.r.uniform(-1, 1)))
     s = math.sqrt(2)
-    prism([(4.0 * s, 0.0), (4.0 * s, 43.0)], "pl_r_tower", 4, 0.5)
+    prism([(4.0 * s, -0.62), (4.0 * s, 43.0)], "pl_r_tower", 4, 0.5)
     for z, o, h in ((20.0, 0.25, 0.5), (33.0, 0.3, 0.6), (42.4, 0.55, 0.9)):                                  # cornices
         prism([(4.0 * s, z), ((4.0 + o) * s, z + h * 0.6), ((4.0 + o) * s, z + h), (4.0 * s, z + h + 0.12)], "trim", 4, 0.5)
     for i in range(4):
@@ -1347,7 +1347,7 @@ def main_front(coll):
     H = z + f["h"]
     m = photo_wall("main", z, z, 0.020, 0.45)
     r = np.random.default_rng(51)
-    wins = [(q[0], q[1], q[2], q[3] + z, q[4] + z, q[5], q[6], q[7]) for q in f["win"]]
+    wins = [("u0" if q[0] == "u1" else q[0], q[1], q[2], q[3] + z, q[4] + z, q[5] != (q[0] == "u1"), q[6], q[7]) for q in f["win"]]      # u1: burnt out by the sun in the photograph
     holes = [q[1:5] for q in wins] + [(A(P["y1"]), A(P["y0"]), z, z + P["h"])]
     lo = [h for h in holes if h[2] < z + 4]
     run = [(q[1] - 0.1, q[2] + 0.1, q[3] - 0.17, 0.9, float(r.uniform(0.25, 0.9))) for q in wins]
@@ -1357,7 +1357,7 @@ def main_front(coll):
     for q in wins:
         photo_window(F, q, m, "cob", None, splay=0.17 if q[3] < z + 4 and abs(q[1] - A(L.LOBBY["y0"])) < 0.4 else 0.0)       # there the lobby's wall stands behind
         s0, s1 = q[1] - 0.05, q[2] + 0.19                     # as far as the picture of the sill goes (seen from the left; turned pieces the other way)
-        if q[5]:
+        if q[1] > 16.28:                                     # the turned bays
             s0, s1 = q[1] - 0.19, q[2] + 0.05
         if q[7]:                                              # below: slab of slate on a stone moulding
             relief(F, s0 + 0.03, s1 - 0.03, q[3] - 0.165, q[3] - 0.045, 0.065, m)
@@ -1626,7 +1626,7 @@ def walls(coll):
         k, h = (z1 - z0) / (xs - x0), L.COPING
         a = math.atan(k)
         zc = lambda x: z0 + (x - x0) * k                      # noqa: E731
-        ashlar(b, x0 + g, x1 - g, y0 + g, y1 - g, L.Z1 - 0.05, z1 - h, r, top=lambda x: min(z1 - h, zc(x) - h / math.cos(a)), courses=[L.Z1 - 0.05, 0.36, 0.60, 0.86, 1.13, z1 - h])
+        ashlar(b, x0 + g, x1 - g, y0 + g, y1 - g, L.Z1 - 0.05, z1 - h, r, top=lambda x: min(z1 - h, max(zc(x) - h / math.cos(a), z0 - h * math.cos(a) - 0.004)), courses=[L.Z1 - 0.05, 0.36, 0.60, 0.86, 1.13, z1 - h])
         # coping: two sloping stones and a level one
         ln = (xs - x0) / math.cos(a)
         for i in range(2):

@@ -93,20 +93,21 @@ def _axes(g):
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-def top(g, x, y):
-    """(inside, height) of the upper face of a box at points; of its upright bounding box for other shapes."""
+def top(g, x, y, least=0.0):
+    """(inside, height) of the upper face of a box at points; of its upright bounding box for other shapes. least: half width that thin things get, so
+    that a pane does not fall between two points."""
     p, R = np.array(g["pos"]), _axes(g)
     if g["type"] != "box":
         s = g["size"]
         r = [s[0]] * 3 if g["type"] == "sphere" else np.abs(R[:, 2]) * s[1] + s[0] * (np.sqrt(np.maximum(1 - R[:, 2] ** 2, 0)) if g["type"] == "cylinder" else 1.0)
-        return (np.abs(x - p[0]) <= r[0]) & (np.abs(y - p[1]) <= r[1]), np.full(np.shape(x), p[2] + r[2]), p[2] - r[2]
+        return (np.abs(x - p[0]) <= max(r[0], least)) & (np.abs(y - p[1]) <= max(r[1], least)), np.full(np.shape(x), p[2] + r[2]), p[2] - r[2]
     k = int(np.argmax(np.abs(R[2])))                        # the axis that is most upright
     n = R[:, k] * np.sign(R[2, k])
     h = g["size"][k]
     z = p[2] + h * n[2] - (n[0] * (x - p[0] - h * n[0]) + n[1] * (y - p[1] - h * n[1])) / n[2]
     q = np.stack([x - p[0], y - p[1], z - p[2]], -1) @ R
     a, b = [i for i in range(3) if i != k]
-    return (np.abs(q[..., a]) <= g["size"][a] + 1e-9) & (np.abs(q[..., b]) <= g["size"][b] + 1e-9), z, float(p[2] - np.abs(R[2]) @ g["size"])
+    return (np.abs(q[..., a]) <= max(g["size"][a], least) + 1e-9) & (np.abs(q[..., b]) <= max(g["size"][b], least) + 1e-9), z, float(p[2] - np.abs(R[2]) @ g["size"])
 
 
 class Quarter:
@@ -206,9 +207,8 @@ class Quarter:
                 continue
             w, x, y = self._window(g, occ.shape, c)
             if x.size:
-                k, z, b = top(g, x, y)
-                near = ndi.maximum_filter(k, 3) if min(g["size"][:2]) < c else k                 # thinner than a cell
-                occ[w] |= near & (z > low[w] + 0.205) & (b < low[w] + 0.80)
+                k, z, b = top(g, x, y, c / 2)
+                occ[w] |= k & (z > low[w] + 0.205) & (b < low[w] + 0.80)
         Z = self.q["zebra"]
         x, y = self.o[0] + (np.arange(nx) + 0.5) * c, self.o[1] + (np.arange(ny) + 0.5) * c
         road = (x[None, :] > L.X_OPP - 0.3) & (x[None, :] < L.X_KERB + 0.3) & (np.abs(y[:, None] - Z["y"]) > Z["w"] / 2 - 0.3)

@@ -287,7 +287,7 @@ def fea_cases():
     # link as one solid: the bond gaps are filled (metal instead of glue: stiffness only)
     fill = box(A.S_TUBE[0], A.S_TUBE[0] + A.PLUG, A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05).fuse(box(A.S_TUBE[1] - 36, A.S_TUBE[1], A.Y0 + w - .05, A.Y1 - w + .05, -A.HW + w - .05, A.HW - w + .05))
     hubs = Q["arm_hub_F"].fuse(Q["arm_tip_F"])
-    link_ = solid(Q["arm_tube_F"].fuse(fill, hubs))
+    link_ = solid(Q["arm_tube_F"].fuse(fill, hubs).cut(A.rest_slot()))
     # the ground force on the inner wheel, the lateral one at the ground, senses that add up; as resultant at a point c
     a7 = math.acos(min(1.0, T / L / W1))                                        # LC7: as far across the arm as the actuator can hold
     f7 = np.array([-math.sin(a7), 0, math.cos(a7)])
@@ -303,8 +303,9 @@ def fea_cases():
         rl = dict(shape=root, fixed=lambda x, y, z: (y < A.YF + 0.01) & (np.hypot(x, z) < 24.1), loads=at(lambda x, y, z: x > xh - 0.01, (xh, YA, 0), lc), h=5.0)
         out += [dict(rl, name=f"link {lc}, tube (6060-T66: 160 MPa)", mat="al", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < A.S_TUBE[0] + 1) | (x > xh - 15)),
                 dict(rl, name=f"link {lc}, hub", mat="al7075", skip=lambda x, y, z: (x > A.S_TUBE[0] - 0.5) | (y < A.YF + 1.0)),
-                dict(name=f"link {lc}, tip housing", shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5),
-                     loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))]
+                dict(name=f"link {lc}, tip housing", **(tl := dict(shape=end_, mat="al", fixed=lambda x, y, z: x < xt + 0.01, h=5.0, loads=at(lambda x, y, z: abs(np.hypot(x - L, z) - 17.5) < 0.05, (L, A.YM, 0), lc))),
+                     skip=lambda x, y, z: (x < A.S_TUBE[1] + 1) | (x > L + 5)),
+                dict(tl, name=f"link {lc}, tube at the slot for the rest", sf=1.5 * 276 / SY["t6060"], skip=lambda x, y, z: (x < xt + 10) | (x > A.S_TUBE[1] - 1))]
     ye = A.TW - 5.0
     end = lambda x, y, z: abs(y - ye) < 0.01
     held = lambda x, y, z: (y < A.YM + A.HB) & (y > A.YM - A.HB) & (np.hypot(x - L, z) > 7.4)

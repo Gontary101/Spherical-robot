@@ -125,8 +125,8 @@ def _corten(m):
     g = n.new("ShaderNodeRGBToBW", {0: n.img(f["color"], v)})
     fine = n.ramp(g, 0.05, 0.34, 0.55, 1.50)
     big = n.noise(2.3, p, 5, 0.62)
-    c = n.mix((0.124, 0.069, 0.056), (0.190, 0.100, 0.068), n.ramp(big, 0.36, 0.64))
-    c = n.mix(c, (0.088, 0.056, 0.054), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
+    c = n.mix((0.130, 0.070, 0.053), (0.200, 0.104, 0.067), n.ramp(big, 0.36, 0.64))
+    c = n.mix(c, (0.092, 0.057, 0.052), n.ramp(n.noise(7.0, p, 6, 0.7), 0.52, 0.70, 0.0, 0.8))
     st = n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1.0, 1.0, 0.055)}).outputs[0]
     run = n.math("MULTIPLY", n.ramp(n.noise(30, st, 3, 0.6), 0.55, 0.72), n.ramp(n.noise(5, st, 2), 0.42, 0.62))
     run = n.math("MULTIPLY", run, n.ramp(n.math("ADD", z, n.ramp(n.noise(9, st, 2), 0.3, 0.7, -0.22, 0.22)), 0.04, 0.42))
@@ -169,7 +169,7 @@ pbr("lawn", "acg/Ground037_2K", 1.9, val=0.80, sat=1.05, macro=0.15, nstr=1.2)
 
 # scan, blade length (m), petiole (share of the blade), where the stalk is in the picture, number of leaves on a shoot, material, droop, fold
 SPECIES = dict(
-    a=dict(src="LeafSet024", size=0.060, stalk=0.13, base="down", mat="leaf_tree_a", droop=0.30, fold=0.22, cut=0.0),
+    a=dict(src="LeafSet024", size=0.056, stalk=0.13, base="down", mat="leaf_tree_a", droop=0.30, fold=0.22, cut=0.0),
     b=dict(src="LeafSet014", size=0.082, stalk=0.12, base="down", mat="leaf_tree_b", droop=0.35, fold=0.20, cut=0.12),
     c=dict(src="LeafSet023", size=0.088, stalk=0.40, base="left", mat="leaf_tree_c", droop=0.75, fold=0.18, cut=0.20),
     d=dict(src="LeafSet021", size=0.095, stalk=0.60, base="down", mat="leaf_tree_d", droop=0.55, fold=0.14, cut=0.45))
@@ -518,7 +518,7 @@ def foliage(W, SH, r, lib, big=False, turn=0.0, bare=0.03, yellow=0.0):
     # leaf area 4 to 5 times the ground below the crown, in clumps along the branches with gaps between them
     w = unit(r.normal(0, 1, (7, 3))) * (2 * math.pi / r.uniform(*((0.8, 1.9) if big else (0.32, 0.75)), 7))[:, None]
     c = sum(np.sin(P @ q + p) for q, p in zip(w, r.uniform(0, 6.28, 7))) / 1.87
-    live = r.random(len(P)) < (0.58 if big else 0.90) * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15) * np.clip(1.0 + (0.9 if big else 1.3) * c, 0.0, 2.2)
+    live = r.random(len(P)) < (0.58 if big else 1.0) * np.clip(0.06 + 1.6 * E ** 1.2, 0, 1.15) * np.clip(1.0 + (0.9 if big else 1.3) * c, 0.0, 2.2)
     live &= r.random(len(P)) > bare
     n, poses = lib["shapes"], lib["poses"]
     P, D, node, want, E = P[live], D[live], node[live], want[live], E[live]
@@ -886,7 +886,7 @@ def planters(coll):
     P = L.PLANTER
     h, H = P["half"], P["h"]
     box = planter_box()
-    lib = shoots("a", n=14, fine=True)
+    lib = shoots("a", n=14, leaves=(7, 12), fine=True)
     ivy, sedge, fescue, heath = single(), tufts("sedge", 5, (110, 150), (0.30, 0.52), 0.0046, 0.040), tufts("fescue", 4, (150, 200), (0.16, 0.28), 0.0022, 0.03, 0.22, 5, 0.40), heather()
     f, v, q = bl.gltf("fern_02"), bl.gltf("periwinkle_plant"), bl.gltf("shrub_04")
     scans = dict(fern=[f["fern_02_b"], f["fern_02_d"]], vinca=[v[f"periwinkle_plant_0{i}_LOD0"] for i in (1, 2, 3, 4)], shrub=[q[k] for k in sorted(q)][:4])

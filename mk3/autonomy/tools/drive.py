@@ -3,7 +3,7 @@ times, once in the opposite direction. No sensors and no autonomy: the way comes
 moves; scans.py casts the rays afterwards.
     drive.py <file.npz> [until s] [seed] [walking speed m/s]
 In the file: t, q (robot joints, 500 Hz), qd (velocity of the axle's middle, world; turn rates, body), tt, people (50 Hz), things (loose bodies, 50 Hz)."""
-import hashlib, math, os, sys, time
+import hashlib, math, os, re, sys, time
 sys.path.insert(0, os.environ.get("AUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import mujoco, numpy as np
 from scipy.ndimage import gaussian_filter1d
@@ -27,8 +27,8 @@ def smooth(p, ds=0.05, sig=0.3):
 def square(w, p, room=0.9):
     """Kerbs on the way are crossed along their normal: the way before and after them is put on that line. Returns the way and where kerbs lie on it."""
     z = w.ground(p[:, 0], p[:, 1])
-    step = np.r_[0, 0, 0, np.abs(z[3:] - z[:-3])]
-    on, out, at, i = np.flatnonzero(step > 0.024), [], [], 0
+    step = np.r_[0, np.abs(np.diff(z))]                             # over 5 cm: a kerb, not a slope
+    on, out, at, i = np.flatnonzero(step > 0.018), [], [], 0
     groups = np.split(on, np.flatnonzero(np.diff(on) > 1.6 / 0.05) + 1) if len(on) else []
     for g in groups:
         a, b = g[0], g[-1]
@@ -51,6 +51,8 @@ def square(w, p, room=0.9):
 def main():
     P = play.Play("daily_round", True, SEED, verbose=False)
     sim, w, pl = P.sim, P.w, P.places
+    Q.MOVED = re.compile("(?!)")                                  # the way is laid round everything that stands there, on the robot's map or not
+    w.prior = w._survey([g for g in w.G if g["name"] not in w.ground_names and g["name"] != "door_leaf"])       # (it stands open)
     legs = [np.array([pl[LAP[0]][:2]])]
     for a, b in zip(STOPS, STOPS[1:]):
         legs.append(np.array(P.way(pl[a][:2], pl[b][:2])))
@@ -93,7 +95,7 @@ def main():
             best, tries = (i, sim.t), tries if i <= best[0] + 4 else 0
         elif sim.t - best[1] > 12.0:                                  # does not get on: half a metre back, and once more
             back, best, tries = sim.t + 1.5, (best[0], sim.t), tries + 1
-            print(f"   stuck at {me.round(2)} mode {sim.ll.mode} {sim.ll.blocked}", flush=True)
+            print(f"   stuck at {me.round(2)} mode {sim.ll.mode} {sim.ll.blocked} {sim.touches[-1:]}", flush=True)
             if tries > 4:
                 break
         if sim.t < back:

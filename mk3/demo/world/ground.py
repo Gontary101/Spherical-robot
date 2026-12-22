@@ -90,10 +90,10 @@ def _asphalt(m):
     wear = n.math("ADD", n.math("MULTIPLY", n.ramp(fine, 0.3, 0.7), 0.55), n.math("MULTIPLY", n.ramp(mid, 0.3, 0.7), 0.85))
     pm = n.math("MULTIPLY", n.ramp(paint, 0.35, 0.6), n.ramp(wear, 0.55, 0.95, 1.0, 0.12))
     base = n.mix(base, n.mul((0.62, 0.61, 0.57, 1.0), n.ramp(mid, 0.2, 0.8, 0.78, 1.05)), n.math("MULTIPLY", pm, 0.92))
-    seal = n.math("MULTIPLY", n.ramp(crack, 0.10, 0.28), n.ramp(crack, 0.42, 0.55, 1.0, 0.0))
-    deep = n.ramp(crack, 0.55, 0.85)
+    seal = n.math("MULTIPLY", n.ramp(crack, 0.27, 0.36), n.ramp(crack, 0.46, 0.50, 1.0, 0.0))          # narrow: the rim of a crack passes through these values too
+    deep = n.ramp(n.math("ADD", crack, n.math("ADD", n.ramp(fine, 0.3, 0.7, -0.10, 0.10), n.math("MULTIPLY", stone, -0.10))), 0.62, 0.74)     # runs round the hard stones
     base = n.mix(base, (0.017, 0.016, 0.016), n.math("MULTIPLY", seal, 0.88))
-    base = n.mix(base, (0.010, 0.009, 0.008), n.math("MULTIPLY", deep, 0.92))
+    base = n.mix(base, (0.014, 0.0125, 0.011), n.math("MULTIPLY", deep, 0.86))
     grit = n.ramp(n.math("ADD", p.outputs[0], n.ramp(n.noise(1.7, detail=8, rough=0.72), 0.3, 0.7, -0.30, 0.30)), 2.15, 2.70)              # sand and dust that the wheels throw to the side
     base = n.mix(base, n.mul((0.235, 0.205, 0.155, 1.0), n.ramp(fine, 0.3, 0.7, 0.55, 1.15)), n.math("MULTIPLY", grit, 0.55))
     r = n.math("SUBTRACT", n.math("SUBTRACT", 0.90, n.math("MULTIPLY", seal, 0.42)), n.math("MULTIPLY", pm, 0.26))
@@ -862,7 +862,7 @@ def drain(coll):
 def earth(coll):
     """Dark soil under everything: what one sees through an open joint."""
     b = MB(51)
-    b.quad([(-60, -70, -0.62), (60, -70, -0.62), (60, 70, -0.62), (-60, 70, -0.62)], "pit")
+    b.quad([(-260, -260, -0.62), (260, -260, -0.62), (260, 260, -0.62), (-260, 260, -0.62)], "pit")
     b.obj("earth", coll)
 
 
