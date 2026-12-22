@@ -242,32 +242,37 @@ class MB:
             self.M.append(lut[m])
         self.n += o.n
 
-    def seat(self, groups, under=None, reach=0.012, near=0.0005):
-        """Loose pieces (groups: ranges (i, j) of self.V) that lie on the others and on the BVH tree `under`. Whoever hangs in the air, because he was laid
-        down with a simpler body than he shows, goes straight down until he touches."""
+    def seat(self, groups, under=None, reach=0.012, near=0.0005, heap=False):
+        """Loose pieces (groups: ranges (i, j) of self.V) that lie on the others and on the BVH tree `under`. Whoever hangs in the air, because he was laid down
+        with a simpler body than he shows, goes straight down until he touches. heap: it does not count that he touches one who lies higher."""
         from mathutils import Vector
         from mathutils.bvhtree import BVHTree
         start = np.cumsum([0] + [len(v) for v in self.V])
         tri = np.concatenate([q[:, k] for q in self.F for k in ((0, 1, 2), (0, 2, 3))[:q.shape[1] - 2]])
-        V = np.concatenate(self.V)
+        V, level = np.concatenate(self.V), np.full(self.n, -1e9)               # how high the middle of every piece lies; what is no loose piece carries all
+        for i, j in groups:
+            level[start[i]:start[j]] = V[start[i]:start[j], 2].mean()
         down, moved = Vector((0, 0, -1)), 0
-        for i, j in sorted(groups, key=lambda g: V[start[g[0]]:start[g[1]], 2].min()):
+        tree = lambda p, t: [BVHTree.FromPolygons(p.tolist(), t.tolist(), all_triangles=True)] if len(t) else []            # noqa: E731
+        for i, j in sorted(groups, key=lambda g: level[start[g[0]]]):
             a, e = start[i], start[j]
             own = (tri[:, 0] >= a) & (tri[:, 0] < e)
             lo, hi = V[a:e].min(0) - reach, V[a:e].max(0) + 0.002
             o = tri[~own & (V[tri].min(1) < hi).all(1) & (V[tri].max(1) > lo).all(1)]
             u, o = np.unique(o, return_inverse=True)
-            p, o, t = V[u], o.reshape(-1, 3).tolist(), (tri[own] - a).tolist()
-            T0 = ([BVHTree.FromPolygons(p.tolist(), o, all_triangles=True)] if o else []) + ([under] if under else [])
-            p = np.unique(p[((p > lo) & (p < hi)).all(1)], axis=0)
+            p, o, t = V[u], o.reshape(-1, 3), tri[own] - a
+            low = level[u[o[:, 0]]] < (level[a] if heap else 1e9)
+            below, beside = tree(p, o[low]) + ([under] if under else []), tree(p, o[~low])
+            p = np.unique(p[np.unique(o[low])], axis=0) if low.any() else p[:0]
+            p = p[((p > lo) & (p < hi)).all(1)]
             own = np.unique(V[a:e], axis=0, return_index=True)[1]              # corners that several faces share, once
 
-            def hang(w):                                      # distance to the others, and how far it is down to them
-                me = BVHTree.FromPolygons(w.tolist(), t, all_triangles=True)
-                d, h = 1.0, 1.0
-                for T in T0:
+            def hang(w):                                      # distance to what lies lower, how far it is down to it, contacts with the rest
+                me = tree(w, t)[0]
+                d, h, c = 1.0, 1.0, sum(len(me.overlap(T)) for T in beside)
+                for T in below:
                     if me.overlap(T):
-                        return 0.0, 0.0
+                        return 0.0, 0.0, c
                     for q in w[own]:
                         n = T.find_nearest(Vector(q), reach)
                         d = min(d, n[3]) if n[0] is not None else d
@@ -278,15 +283,18 @@ class MB:
                     d = min(d, n[3]) if n[0] is not None else d
                     n = me.ray_cast(Vector(q), -down, reach)
                     h = min(h, n[3]) if n[0] is not None else h
-                return d, h
-            d, h = hang(V[a:e])
+                return d, h, c
+            d, h, c = hang(V[a:e])
             if d < near or h > reach:
                 continue
             h -= 1e-4
-            while h > 0 and hang(V[a:e] - (0, 0, h))[0] == 0.0:
+            while h > 0:
+                d, _, k = hang(V[a:e] - (0, 0, h))
+                if d > 0 and k <= c:
+                    break
                 h -= 2e-4                                     # edge upon edge: the rays pass by
             V[a:e, 2] -= max(h, 0.0)
-            moved += 1
+            moved += h > 0
         self.V = [V[a:e] for a, e in zip(start[:-1], start[1:])]
         return moved
 

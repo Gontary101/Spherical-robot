@@ -738,6 +738,7 @@ def bloom(b, r, c, n, kind, size):
     if kind != "mum":
         k = 0.40 if kind == "sun" else 0.20
         R = np.stack([a, e, n], 1)
+        b.rev([(0.0001, -0.0006), (size * k * 0.98, -0.0006)], "leaf_cut", 12, c=c, R=R, tint=tn)          # calyx, on the stalk
         b.rev([(size * k, 0.0), (size * k * 0.92, size * 0.09), (size * k * 0.5, size * 0.13), (0.0001, size * 0.12)], "flower_eye" if kind != "aster" else "petal_yellow", 12, c=c, R=R, tint=tn)
 
 
@@ -894,7 +895,7 @@ def site(coll, POSE, G):
         h = np.array(t[0:3])
         M = np.array(Quaternion(t[6:10]).to_matrix())
         b.box(T @ np.array(t[3:6]) + c, tuple(h), "sett_loose", r=0.007, R=T @ M, tint=float(r.normal(0, 1)))
-    b.seat([(i, i + 1) for i in range(len(b.V))], G.T)        # they were tipped with sharp corners and are worn round
+    b.seat([(i, i + 1) for i in range(len(b.V))], G.T, heap=True)        # they were tipped with sharp corners and are worn round
     b.obj("site_setts", coll)
 
 

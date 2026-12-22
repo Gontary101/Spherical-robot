@@ -349,7 +349,7 @@ def lane(coll):
     MATS.setdefault(m, T._render((0.555, 0.495, 0.385), L.Z1))
     G = Face(b, (X0 + 0.004, YS, 0.0), (-1.0, 0, 0))
     G.quad(0.0, YS - y0, -0.2, H, 0.0, m)
-    pipe(G, YS - y0 - 0.02, L.Z1, H - 0.3)
+    pipe(G, YS - y0 - 0.02, L.Z1, H - 0.3, arms=True)
     b.quad([(14.51, y0, -0.1), (14.51, YS, -0.1), (14.51, YS, H), (14.51, y0, H)], m)
     b.obj("house_ls1", coll)
     # workshop with a lean-to roof against the rear wall of the green house
