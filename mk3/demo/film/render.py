@@ -32,11 +32,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import filmspec as FS
+from paths import place
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-SCR = "/tmp/claude-0/s/525340786753/scratchpad/"
-GPU, UP, FPY = os.environ.get("GPU_SH", SCR + "env/gpu.sh"), os.path.join(HERE, "up.sh"), os.environ.get("FPY", SCR + "film/pyenv/bin/python")
-COLAB = os.environ.get("COLAB", SCR + "colabcli/c.sh")
+GPU, UP, FPY = place("GPU_SH"), os.path.join(HERE, "up.sh"), place("FPY")
+COLAB = place("COLAB")
 NAME, CARD = os.environ.get("FILM_NAME", "film"), os.environ.get("GPU_SESSION", "speed")      # own directory on the rented machine; the machine
 THERE, VENV, PACK = f"/content/w/{NAME}/mk3/demo", os.environ.get("FILM_VENV", "/content/bpyenv"), os.environ.get("FILM_PACK", "/content/pack")      # the last two only change to play through a bare machine (tools/bare_test.sh)
 CACHE = "" if NAME == "film" else f" XDG_CACHE_HOME={PACK}/cache UV_CACHE_DIR={PACK}/cache/uv OPTIX_CACHE_PATH={PACK}/cache/optix"

@@ -21,6 +21,7 @@ import OpenEXR
 from PIL import Image, ImageDraw, ImageFont
 
 import filmspec as FS
+from paths import place
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "world"))
 import layout as L  # noqa: E402  (exposure and look belong to the light)
@@ -28,7 +29,7 @@ import layout as L  # noqa: E402  (exposure and look belong to the light)
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.path.join(HERE, "fonts")
 if not os.path.isdir(FONTS): FONTS = os.path.join(HERE, "..", "..", "..", "render", "fonts")
-BPY = os.environ.get("BPY", "/tmp/claude-0/s/525340786753/scratchpad/bpyenv/bin/python")
+BPY = place("BPY")
 OCIO_CONFIG = os.environ.get("OCIO_CONFIG") or next(iter(glob.glob(os.path.join(os.path.dirname(BPY), "..", "lib/python3*/site-packages/bpy/*/datafiles/colormanagement/config.ocio"))), "")    # Blender's own AgX
 _cpu = {}
 

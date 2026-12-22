@@ -28,7 +28,9 @@ import layout as L  # noqa: E402
 EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plant", "plant"), ("weed", "*"), ("tree*_leaves", "tree"), ("church", "earth"), ("far", "earth"),
             # the quarter: posts, walls and bridge heads founded in the soil, water against its banks, a wall foot in the pavement
             ("fence", "park_ground"), ("fence", "yard_ground"), ("fence", "yard_bed"), ("garden_wall", "park_ground"), ("garden_wall", "earth"), ("gate_wall", "park_ground"), ("gate_wall", "yard_ground"),
-            ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far")]
+            ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far"),
+            # the soil at the bottom of the kerb joints, 50 mm down: the stones of the crossing stand 48 mm deep in it
+            ("kerb_joints", "zebra_kerbs")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
 GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off

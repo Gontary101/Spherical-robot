@@ -353,13 +353,14 @@ def value(V, ang, x, y, th, ox, oy, pc, vmax):
 
 @njit(cache=True)
 def to_line(L, x, y, th):
-    """Time to go onto and along a line: L = active, point, direction (cos, sin), where along it to stop, speed."""
-    dx, dy = x - L[1], y - L[2]
-    al, lat = dx * L[3] + dy * L[4], -dx * L[4] + dy * L[3]
-    e = np.arctan2(np.sin(th) * L[3] - np.cos(th) * L[4], np.cos(th) * L[3] + np.sin(th) * L[4])
-    r = L[5] - al
-    # far from the end the side error is free to be steered out, at the end it must be gone
-    return (r if r > 0 else -2.0 * r) / L[6] + 4.0 * abs(lat) / (1.0 + max(r, 0.0)) + 2.5 * abs(e) / (1.0 + 2.0 * max(r, 0.0))
+    """Time to stand on a line, facing along it: L = active, point, direction (cos, sin), where along it to stand, speed. There forwards or
+    backwards, with a turn before and one after: a true time has no place where it pays to stay."""
+    dx, dy = L[1] + L[5] * L[3] - x, L[2] + L[5] * L[4] - y
+    d, a = np.hypot(dx, dy), np.arctan2(L[4], L[3])
+    turn = lambda q: 0.7 * abs((q + np.pi) % (2 * np.pi) - np.pi)  # noqa: E731
+    b, w = np.arctan2(dy, dx), min(1.0, d / 0.15)
+    t = min(d / L[6] + w * (turn(th - b) + turn(b - a)), d / 0.4 + w * (turn(th - b + np.pi) + turn(b + np.pi - a)))
+    return t + (1.0 - w) * turn(th - a)
 
 
 # weights of the trajectory cost, in seconds of travel time (per second, where it is a rate)

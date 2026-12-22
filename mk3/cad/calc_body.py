@@ -60,13 +60,17 @@ def frame():
     p4 = preload(4, "8.8")
     row("LC3", "M4 8.8 plate to cross members", f"largest of {len(z)} screw forces (one plate takes it all)", abs(t).max(), p4, "N")
     row("LC2", "M4 8.8 plate to cross members", "slip under 1000 N along x", 1000.0, MU * p4 * len(z), "N")
-    n8 = sum(j.name.startswith("bulkhead") for j in J)
     row("LC1", "M4 8.8 plate to cross members", "slip under 3 g on one wheel, half goes over", 3 * M_R * G / 2, MU * p4 * len(z), "N")
     # torsion of the belly box: one wheel hits, the other end of the body holds back with half the inertia: Bredt
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
     row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY["al5052"] / math.sqrt(3))
-    row("LC1", "bulkhead", "shear across the web beside its windows", 3 * M_R * G / 2 / (2 * B.T * 60), SY["al5052"] / math.sqrt(3))
+    # mast, bays and 2 kg hang on the right plate alone, 60 mm beside it (landing: calc_drop.py). Weight down: the pair of the outer screws of both flanges; the flange as a beam from its bend to them
+    P, _, m = built()
+    kg = sum(v for n, v in m.items() if P[n].body == "mast" or n.startswith(("bay_", "bulkhead", "mast_box", "guide", "servo", "pinion", "console", "estop"))) + B.CARGO["bay"]
+    f = 5 * G * kg * B.YP / sum(z[-1] - z[0] for z in B.BH_Z.values())
+    row("5 g", "bulkheads on the right plate", f"{kg:.1f} kg with cargo, 60 mm beside it: pull on the outer screws", f, p4, "N")
+    row("5 g", "bulkheads on the right plate", "bending of the flange between bend and screw, 26 wide", f * (B.BH_X - B.XB[1]) / 2 / (26 * B.T ** 2 / 6), SY["al5052"])
     # belly on a kerb edge: 5 g on one plate, between the windows
     F5 = 5 * M_R * G
     w, h = 70.0, -157.0 - S.BELLY_Z
@@ -87,8 +91,6 @@ def climbing():
     row("LC7", "M4 8.8 plate to cross members", f"slip of the near plate under {Fr:.0f} N", Fr, MU * preload(4, "8.8") * len(J), "N")
     T = W * (max(abs(y) for y in S.TIP_Y) + I.PL_OUT) + H * L      # the plates pull against each other: torsion between them
     row("LC7", "pan and deck", "shear in the closed box (deck windows: a third of the width left)", T / (2 * 125.0 * (B.ZD[0] - B.ZB[1]) * B.TP) * 3, SY["al5052"] / math.sqrt(3))
-    row("LC7", "bulkhead", "shear across the web beside its windows, one bulkhead alone", T / 120.0 / (B.T * 60), SY["al5052"] / math.sqrt(3))
-    row("LC7", "bulkhead", "bending of the web beside its windows, 60 wide, 100 long, clamped at both ends", T / 120.0 * 50 / (B.T * 60 ** 2 / 6), SY["al5052"])
     return Fr
 
 

@@ -48,6 +48,7 @@ TALK = (.5, 2.0)                                            # m between two who 
 POST = 1.0                                                  # m: a gap is closed only between two who are higher than that, measured by the LiDAR (at night the network takes bollards for people)
 HOLD = 10.0                                                 # s that LiDAR points alone keep the name of somebody who stands where no camera looks
 KEEP, TWICE = 2.0, 3.0                                      # s a closed gap lasts after it was last seen; s an unconfirmed name lasts
+SLID = 2.0, 1.5                                             # s since the picture, m between track and picture: a track that broke off is put back to where the camera saw them stand
 GONE = 1.0                                                  # s without any LiDAR point where somebody stood
 
 
@@ -77,6 +78,7 @@ class Seen:
             if o["t"] > k["t"]:                              # a new picture has shown it
                 if k["track"] is None:                       # (the tracker knows better where somebody is who walks)
                     k["xy"] = new
+                k["cam"] = new, np.hypot(*o.get("v", (0.0, 0.0))) if o.get("measured", True) else 9.0
                 k.update(t=o["t"], seen=t, at=new, conf=o["conf"], size=o["size"], sd=o["sd"], measured=o.get("measured", True), v=np.array(o.get("v", (0.0, 0.0))), sure=k["sure"] or o["sure"], left=False)
         self._follow(t, dt, tracks, cloud)
         for i in [i for i, k in self.K.items() if self._over(i, k, now, t)]:
@@ -96,6 +98,9 @@ class Seen:
             if k["track"] is not None and k["track"] not in T:
                 k["track"] = None                           # settled into the map: stands there, say the points below. Lost while walking: gone, whatever stands beside the place
                 k["left"] = np.hypot(*k["v"]) > .3
+                c = k.get("cam")                            # the camera has just seen them stand here: the track had slid off to something beside them
+                if k["left"] and c and c[1] < .3 and t - k["t"] < SLID[0] and np.linalg.norm(c[0] - k["xy"]) < SLID[1]:
+                    k.update(xy=c[0], at=c[0], v=np.zeros(2), left=False, seen=t)
         free = [r for r in tracks if all(k["track"] != r[0] for k in self.K.values())]
         P = sorted((float(np.hypot(r[1] - k["xy"][0], r[2] - k["xy"][1])), i, j) for i, k in self.K.items() if k["track"] is None and k["cls"] in WALKS for j, r in enumerate(free))
         used = set()

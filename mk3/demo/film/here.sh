@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# One shot of the film on this machine, from a clone, without Colab. Linux, NVIDIA card with 6 GB (or CARD=CPU, slow), 16 GB of memory, 15 GB of disk.
+#   bash mk3/demo/film/here.sh <shot> [first:last:step] [final|check|preview|draft]        here.sh kerb 50:51     here.sh kerb ::12 check     here.sh kerb
+# Makes what is missing, every step once: Blender, recording, robot, people, town. Then renders what is not there yet (start it again after a stop) and writes
+# out/<shot>_<frame>.jpg for one frame, out/<shot>_<quality>.mp4 for more. Shots: film.json. In the film (quality final) goes a shot only after verify.py: see handoff/film.md.
+# From outside: SIM (python with mk3/requirements.txt), MK3_VENV (where Blender goes), CAMPUS (a town that is built already), ROBOT (folder with robot.glb, robot.json).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"; H=$PWD; M=$(cd ../.. && pwd); s=${1:?shot, for example kerb}; k=${2:-}; q=${3:-final}
+say() { echo "[$(date -u +%T)] $*"; }; stop() { echo "MISSING: $*" >&2; exit 1; }
+export MK3_VENV=${MK3_VENV:-$HOME/.cache/gyra/blender} FILM_DEVICE=${CARD:-GPU}; B=${BPY:-$MK3_VENV/bin/python}; export BPY=$B FPY=${FPY:-$B}
+mkdir -p out ../rec
+if [ -z "${SIM:-}" ]; then SIM=python3; [ ! -x "$M/../.venv/bin/python" ] || SIM="$M/../.venv/bin/python"; fi
+
+"$B" -c "import importlib.util as u; assert u.find_spec('bpy')" 2>/dev/null || bash ../cloud/setup.sh python
+"$FPY" -c "import cv2, OpenEXR, PyOpenColorIO, PIL" 2>/dev/null || { say "packages for grading"; uv pip install -q --python "$FPY" opencv-python-headless openexr opencolorio pillow; }
+
+r=$("$FPY" - "$s" <<'P'
+import json, os, sys
+s = next((x for x in json.load(open(os.environ.get("FILM") or "film.json"))["shots"] if x["id"] == sys.argv[1]), None); s or sys.exit("no such shot in film.json")
+print(next((r for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}", s["rec"]) if os.path.exists(f"../rec/{r}.json")), s["rec"]), s["scene"])
+P
+); rec=${r% *} scene=${r#* }
+if [ ! -e "../rec/$rec.json" ]; then
+  grep -q "^    $rec=dict(" takes.py || stop "recording $rec comes from the autonomy or the stairs: mk3/handoff/autonomy.md, stairs.md"
+  "$SIM" -c "import mujoco, numba" 2>/dev/null || stop "a python with mk3/requirements.txt (SIM=...): it makes the recording"
+  say "recording $rec"; "$SIM" takes.py "$rec"
+fi
+R=${ROBOT:-$M/out}
+if [ ! -s "$R/robot.glb" ]; then
+  "$SIM" -c "import cadquery" 2>/dev/null || stop "a python with mk3/requirements.txt (SIM=...): it makes the robot from the CAD"
+  say "robot from the CAD, 10 minutes on 8 cores"; (cd "$M/.." && "$SIM" mk3/cad/mesh.py | tail -2)
+fi
+[ -s assets/people.blend ] && [ -s assets/gaits.npz ] || { say "people, 340 MB"; "$B" fetch_people.py; }
+W=${CAMPUS:-$M/demo/world/out/campus.blend}
+[ -s "$W" ] || { [ -z "${CAMPUS:-}" ] || stop "$CAMPUS"; say "town: scans 1.8 GB, then about 15 minutes"; BPY= bash ../cloud/setup.sh; }
+export CAMPUS=$W ROBOT=$R
+
+say "$s, $q, ${FILM_DEVICE}: missing frames"
+"$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "$(nproc)" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
+f=$(ls "out/raw/$q/$s/" | grep -E '^f[0-9]{4}\.exr$' || true); n=$(wc -w <<<"$f"); [ "$n" -gt 0 ] || stop "no frame came out, see the lines above"
+if [ "$n" = 1 ]; then f=${f#f}; "$FPY" finish.py frame "$s" "${f%.exr}" "$q"
+elif command -v ffmpeg >/dev/null; then SKIP=1 "$FPY" finish.py film "$q" "out/${s}_$q.mp4" "$s"
+else for x in $f; do x=${x#f}; "$FPY" finish.py frame "$s" "${x%.exr}" "$q"; done; fi
+say "done: $n frames of $s are here"

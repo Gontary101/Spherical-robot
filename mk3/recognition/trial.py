@@ -15,6 +15,7 @@ ball: the ball lies at one of the places BALLS; the robot goes round as in missi
 import json
 import math
 import os
+import re
 import sys
 import time
 
@@ -32,7 +33,7 @@ import memory  # noqa: E402
 import seen  # noqa: E402
 import sensor  # noqa: E402
 
-CLASS = (("person", "person"), ("guide", "person"), ("lane", "person"), ("ball", "ball"), ("lost", "ball"), ("dogball", "ball"), ("bike", "bicycle"), ("parked", "car"), ("chair", "chair"))
+CLASS = (("person", "person"), ("guide", "person"), ("lane", "person"), ("ball", "ball"), ("lost", "ball"), ("dogball", "ball"), ("bike", "bicycle"), ("parked", "car"), ("car", "car"), ("chair", "chair"), ("armchair", "chair"))
 FLAGS = np.array([1, 1, 0, 0, 0, 0], np.uint8)
 
 
@@ -82,7 +83,7 @@ class Following(Mission):
     """The mission of ../autonomy, whom it follows decided by name (follow.py): begins with somebody who has the name of a person; who is lost makes the robot stop and look around."""
 
     def _again(self, q):
-        return follow_.again(q, self.t - q["t"], self.nav.people, self.nav.seen.name) if self.nav.on else super()._again(q)
+        return follow_.again(q, self.t - q["t"], self.nav.people, self.nav.seen.name, self.task.setdefault("others", set())) if self.nav.on else super()._again(q)
 
     def _follow(self, p, cmd):
         nav, q, k = self.nav, self.person, self.task
@@ -90,6 +91,9 @@ class Following(Mission):
             return super()._follow(p, cmd)
         all_, name = nav._people, nav.seen.name
         nav._people = [r for r in all_ if name(r[0]) == "person" or q is not None and name(r[0]) is None]
+        now = next((r for r in nav._people if q is not None and r[0] == q["id"]), None)
+        if now is not None:
+            follow_.beside(dict(id=now[0], x=now[1:3]), all_, k.setdefault("others", set()))
         try:
             if q is not None and self.t - q["t"] > self.LOST and all(r[0] != q["id"] for r in nav._people) and not self._again(q):
                 gone = self.t - q["t"]
@@ -110,17 +114,29 @@ class Following(Mission):
             nav._people = all_
 
 
+def things(world):
+    """What stands there and has a name for the network. The physics builds a bicycle from 35 pieces and a chair from 34: they are one thing."""
+    P = {}
+    for g in world.G:
+        base = re.sub(r"_\d+$", "", g["name"])
+        c = next((c for n, c in CLASS if re.fullmatch(n + r"\d*", base)), None)
+        if c:
+            P.setdefault((base, c), []).append(g["pos"])
+    out = []
+    for (base, c), L in P.items():
+        x, y, _ = (np.min(L, 0) + np.max(L, 0)) / 2
+        out.append(dict(id=base, cls=c, xy=(float(x), float(y)), z=float(L[0][2]) - .11 if c == "ball" else float(world.ground(x, y)), size=sensor.SIZE[c]))
+    return out
+
+
 class Eyes(sensor.Eyes):
     """sensor.Eyes with the truth of a running simulation."""
 
     def __init__(self, sim, world, actors, posts=False, **k):
         super().__init__(**k)
         self.sim, self.actors, self.m = sim, actors, memory.Memory()
-        self.fixed = []
+        self.fixed = things(world)
         for g in world.G:
-            c = next((c for n, c in CLASS if g["name"].startswith(n)), None)
-            if c and "_" not in g["name"][:-3]:
-                self.fixed.append(dict(id=g["name"], cls=c, xy=tuple(g["pos"][:2]), z=g["pos"][2] - .11 if c == "ball" else float(world.ground(*g["pos"][:2])), size=sensor.SIZE[c]))
             if posts and g["name"].startswith("bollard") and "_" not in g["name"]:
                 self.fixed.append(dict(id=g["name"], cls="person", always=True, xy=tuple(g["pos"][:2]), z=float(world.ground(*g["pos"][:2])), size=(.2, .2, 1.0)))
         self.world = world
@@ -361,8 +377,10 @@ def plain(mid, mode, light, seed):
                     near[:] = round(d, 2), round(abs(P.sim.s["v"]), 2)
         return order(p)
     P.mis.step = tick
+    say, said = P.say, []
+    P.say = lambda text: (said.append([round(P.sim.t, 1), *P.sim.plane_xy().round(1).tolist(), str(text)[:90]]), say(text))[1]
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], touches=[(q["t"], q["thing"], q["by"]) for q in R["touches"]], said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], slowed=round(P.nav.slowed, 1))
 
 
 def posts(mode, light, seed):

@@ -16,6 +16,7 @@ if [ ! -x "$V/bin/python" ]; then say "Python 3.11"; uv venv -q --python 3.11 "$
 say "Blender 5.0.1"; uv pip install -q --python "$V/bin/python" bpy==5.0.1 "numpy<3" scipy pillow matplotlib shapely mujoco
 P="$V/bin/python"
 [ "${1:-}" = python ] && { say "ready (Python only)"; exit 0; }
+uv pip install -q --python "$P" opencv-python-headless openexr opencolorio    # for world/tools/grade.py: raw light to a finished picture
 say "scans (CC0, about 1.8 GB)"; "$P" assets.py
 if [ ! -e assets/derived/.done ]; then say "derived textures"; "$P" prep.py; touch assets/derived/.done; fi
 if [ ! -e out/campus.blend ]; then say "scene"; "$P" build_scene.py; fi

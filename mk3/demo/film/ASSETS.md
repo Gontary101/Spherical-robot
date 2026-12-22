@@ -9,12 +9,10 @@ Files live in `assets/` (git-ignored). Nothing else is taken from outside; robot
 | CMU Graphics Lab Motion Capture Database: trials 07_02, 08_03, 12_02, 16_15 (walk) | walk cycles, retargeted in `people.py` | free for all uses; credit: "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217." | http://mocap.cs.cmu.edu, skeleton GLB https://huggingface.co/datasets/codepawl/cmu-mocap-glb |
 | Poly Haven: urban_street_04 (HDRI), asphalt_02, concrete_pavement, concrete_floor_worn_001 | stand-in scene only, while `world/out/campus.blend` does not exist | CC0 | https://polyhaven.com |
 | Poppins | titles | SIL OFL 1.1 | `render/fonts`, https://fonts.google.com/specimen/Poppins |
-| three.js | preview only | MIT | https://threejs.org |
 
 The avatars are generic characters made by artists, not scans of identifiable people.
 
-To rebuild: put the avatar GLBs (`engine/<name>/<name>.glb`) in `assets/rocketbox/`, the idle clips (`skeleton/`) in
-`assets/rocketbox/idle/`, the CMU clips (`skeleton/`) as `assets/cmu/<id>.glb`, then `$BPY people.py build` and `$BPY people.py gaits`.
+To get them: `$BPY fetch_people.py` downloads exactly these files (checked by sha256) and builds `assets/people.blend` and `assets/gaits.npz`; `here.sh` does it by itself.
 
 MIT License (Rocketbox): Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
 documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,

@@ -5,6 +5,8 @@ import sys
 
 import numpy as np
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import camera as C  # noqa: E402
 import detect  # noqa: E402
@@ -251,6 +253,35 @@ def test_first_sight_of_somebody_who_left():
     assert len(s.movers) == 1
 
 
+def test_track_slides_off():
+    """Somebody stands where the camera sees them; their track moves to something 0.7 m beside and breaks off. The name goes back to where the camera saw them, with the same number."""
+    from seen import Seen
+    s, C = Seen(), np.concatenate([post(3, 0), post(3.7, 0, high=.5)])
+    for i in range(60):
+        t = .1 * i
+        o = [obj(1, "person", 3.0, 0.0, min(t, 3.4) if t < 3.6 else t, i > 5)]
+        x = 3.0 + .7 * max(0.0, min(1.0, (t - 2.0) / 1.0))
+        s.step(t, (0, 0), 0.0, o, [(7, x, 0.0, .7 * (2 < t < 3.3), 0.0, .1, .2, .25, 0.0)] if t < 3.3 else [], C)
+        assert s.name(-2) == "person"
+    assert len(s.movers) == 1 and abs(s.movers[0][1] - 3.0) < .3
+
+
+def test_things_of_the_scene():
+    """The camera of the fast simulation sees 2 bicycles, not their 70 pieces."""
+    import re
+    sys.path[:0] = [os.path.join(HERE, "..", "demo")]
+    import campus
+    text = open(os.path.join(HERE, "trial.py")).read()                                        # (trial.py itself needs the whole of ../autonomy: only its function is taken here)
+    import sensor
+    env = dict(np=np, re=re, sensor=sensor)
+    exec(text[text.index("CLASS = ("):text.index("FLAGS =")] + text[text.index("def things("):text.index("class Eyes(")], env)
+    W = type("W", (), dict(G=campus.geoms(), ground=staticmethod(lambda x, y: 0.0)))
+    T = env["things"](W)
+    n = {c: sum(q["cls"] == c for q in T) for c in ("bicycle", "ball", "chair", "car", "person")}
+    assert n["bicycle"] == 2 and n["ball"] == 1 and 14 <= n["chair"] < 30 and 1 <= n["car"] < 6 and n["person"] == 0, n
+    print(n)
+
+
 def test_whom_to_follow():
     """Lost means lost: the nearest one is not taken instead."""
     import follow as W
@@ -265,6 +296,9 @@ def test_whom_to_follow():
     assert W.again(q, 4.0, [row(2, 3.1, .1)], name)                                           # stayed
     assert not W.again(q, 4.0, [row(2, 6.0, .3), row(3, 4.0, 0)], name)                       # two: it cannot know
     assert not W.again(q, 4.0, [row(2, 6.0, .3), row(4, 4.0, 0, .9)], name)                   # one of them without a name, but walking: neither
+    seen_beside = set()
+    W.beside(q, [row(1, 3.0, 0), row(2, 4.2, 0), row(4, 3.3, 0)], seen_beside)
+    assert seen_beside == {2} and not W.again(q, 4.0, [row(2, 6.0, .3)], name, seen_beside)   # was there at the same time: somebody else
     h = [W.look(q, 1.2 + 3 * i, np.zeros(2)) for i in range(4)]
     assert [i for _, i in h] == [0, 1, 2, 3] and abs(h[0][0]) < .01 and all(abs(math.degrees(a - h[0][0]) - b) < 1 for (a, _), b in zip(h, W.TURNS))
 

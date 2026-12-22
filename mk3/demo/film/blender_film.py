@@ -26,12 +26,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(HERE, ".."), os.path.join(HERE, "..", "world")]
 import filmspec as FS  # noqa: E402
 import people as PP  # noqa: E402
+from paths import place  # noqa: E402
 import robot_materials as RM  # noqa: E402
 import touch  # noqa: E402
 
 CAMPUS, ROBOT = FS.WORLD, FS.ROBOT
 RAW = os.path.join(FS.OUT, "raw")
-FPY = os.environ.get("FPY", "/tmp/claude-0/s/525340786753/scratchpad/film/pyenv/bin/python")
+FPY = place("FPY")
 DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the processor: small textures for what is far, nothing out of sight
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter

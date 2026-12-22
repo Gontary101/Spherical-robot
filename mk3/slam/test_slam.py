@@ -1,4 +1,4 @@
-"""python test_slam.py <folder with scans>      quick checks (about a minute on one core)
+"""python test_slam.py [folder with scans]      quick checks (about a minute on one core). Without a folder only 3 and 5, which need no recorded drive; run.sh makes one.
 1. the estimator opens no truth: every file opened while it runs is watched    2. same poses in a folder that holds no truth at all
 3. the IMU part of the filter alone follows a known motion    4. a late scan leaves the filter in step with time
 5. loops: in a street of equal houses (alike.py) the same place is found again, driven in the opposite direction, and with a copy of that street in the map as well
@@ -69,13 +69,15 @@ def test_late(folder):
     print(f"ok  30 % of the scans left out: same stamps, {100 * e:.1f} cm apart after {N} scans")
 
 
-def test_loops(folder):
+def test_loops():
     import alike
     import loops
     import slam
-    log = Log(folder)
-    eye, r = log.T_bl[:3, 3], np.random.default_rng(1)
-    rays = [(lambda v: v / np.linalg.norm(v, axis=1)[:, None])(log.body(k)[0] - eye) for k in range(0, 50, 5)]
+    eye, r, rays = np.array([0, 0, 0.376]), np.random.default_rng(1), []
+    for k in range(10):                                            # ten scans of the Mid-360 (upside down) as autonomy/tools/scans.py models it
+        i = np.arange(k * 100000, k * 100000 + 20000)
+        az, el = 2 * np.pi * 10.31 * i / 200000, np.radians(-7 + 59 * ((i * 0.6180339887498949) % 1))
+        rays.append(np.stack([np.cos(el) * np.cos(az), -np.cos(el) * np.sin(az), -np.sin(el)], 1))
     B, C = alike.town(1.0, 3)
 
     def piece(x, y, a, back=0.0):
@@ -99,6 +101,9 @@ def test_loops(folder):
 
 if __name__ == "__main__":
     test_propagate()
-    test_late(sys.argv[1])
-    test_loops(sys.argv[1])
-    test_blind(sys.argv[1])
+    test_loops()
+    if len(sys.argv) > 1:
+        test_late(sys.argv[1])
+        test_blind(sys.argv[1])
+    else:
+        print("left out: two checks that need the scans of a drive (late scans; no look at the truth). Make one: bash mk3/slam/run.sh round 1; then test_slam.py mk3/slam/run/data/round_1")

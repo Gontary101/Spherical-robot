@@ -211,17 +211,18 @@ def main():
     if o.get("worse"):
         T = worsen(T, o["worse"], int(o.get("seed", 0)))
     way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
-    t, gap = z["t"][k], None
+    t, gaps = z["t"][k], set()
     if o.get("cut"):
         a, b = np.searchsorted(way, [o["cut"], o["cut"] + o["carry"]])
         T[b:] = T[a - 1] @ L.inv(T[b]) @ T[b:]
         k = np.r_[0:a, b:len(T)]
         T, X, t = T[k], [X[i] for i in k], t[k]
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
-        gap = a if o.get("known") else None
+        gaps = {a} if o.get("known") else gaps
+    gaps |= {int(np.searchsorted(t, a - 1e-6)) for a in (z["anew"] if "anew" in z.files else [])} - {0}   # where the filter had to begin a new map
     S, live = Slam(o.get("loops", 1)), []
     for i in range(len(T)):
-        if i == gap:
+        if i in gaps:
             S.gap()
         S.add(T[i], X[i])
         live.append(S.G.T[-1])                                     # the pose the robot had at that time

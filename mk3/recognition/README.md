@@ -211,11 +211,12 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 
 | what | from | licence |
 |---|---|---|
-| D-FINE-S weights (ONNX) | huggingface.co/onnx-community/dfine_s_coco-ONNX, sha256 cd8a49a9…; the page has no licence line, its base model ustc-community/dfine-small-coco says apache-2.0 | Apache-2.0 |
-| RT-DETRv2-S weights (ONNX) | huggingface.co/onnx-community/rtdetr_v2_r18vd-ONNX, sha256 583a236a… | Apache-2.0 |
-| YOLOX-s weights (ONNX) | github.com/Megvii-BaseDetection/YOLOX, release 0.1.1rc0, sha256 c5c2d13e… | Apache-2.0 |
+| D-FINE-S weights (ONNX) | https://huggingface.co/onnx-community/dfine_s_coco-ONNX/resolve/main/onnx/model.onnx, sha256 cd8a49a945feda6d28c6304ae8ae85c2759ba1d78a5a83a22c5ce8db82ef7238; the page has no licence line, its base model ustc-community/dfine-small-coco says apache-2.0 | Apache-2.0 |
+| RT-DETRv2-S weights (ONNX) | https://huggingface.co/onnx-community/rtdetr_v2_r18vd-ONNX/resolve/main/onnx/model.onnx, sha256 583a236ac21c95a7fd94f284fc21485e42355bfef82c27011ba78fbc09ee87e2 | Apache-2.0 |
+| YOLOX-s weights (ONNX) | https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx, sha256 c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063 | Apache-2.0 |
 | suitcase "vintage_suitcase" (Maximilian Schuster), balls "football" (Amal Kumar), "dirty_football" (Rohit Seervi) | polyhaven.com, "Our assets are all licensed as CC0" | CC0 |
 | 101 photographs | each address in `photos.json`; found through the data set PD12M (huggingface.co/datasets/Spawning/PD12M), originals on Wikimedia Commons (100) and iNaturalist (1) | CC0 |
 | people, bicycles, cars, chairs, first ball | the scene, see ../demo/world and ../demo/film | see there |
 
-Weights, pictures and downloads are not in git.
+Weights, pictures and downloads are not in git. The robot needs only the first file: put each one at `<models>/<name>/model.onnx` with the names dfine_s, rtdetr2_r18, yolox_s and compare its sha256. Packages: ../requirements.txt; only
+`convert.py` needs OpenEXR as well, `poses.py` and `scenes.py` run in Blender (bpy).

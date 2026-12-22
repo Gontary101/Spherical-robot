@@ -175,7 +175,8 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.
-  Pan and deck are screwed to both plates, each bulkhead only to one (front right, rear left), with the mast box between them, by a flange that is a leaf spring (20 mm from bend to screws, the plate stands 1 mm back behind the bend): a stiff tie between the plates beside the axle would break in a hard landing.
+  Pan and deck are screwed to both plates. The two bulkheads hang on the right plate alone, and mast box and bays between them: in a hard landing the plates shift by about 0.6 mm against each other
+  in every direction, and a sheet that ties them beside the axle breaks, stiff or springy. Nothing else may be fixed to both plates there.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
   lean the hub by 15 ... 25 mrad and overload deck and bulkheads. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
   the threads (6 mm deep) and the twelve M2.5 of the front cover from his STEP file. Read the grade on the heads of those M2.5 when the drives arrive: 8.8 or more is asked.

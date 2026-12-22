@@ -1,8 +1,21 @@
-# Film: where it stands (22 December 2026, 19:40 UTC)
+# Film: how it is made and where it stands
+
+## Now
+22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
+- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
+- **Contact check,** every 6th frame, but on an OLDER town: home, kerb, push, getup 0 violations; ramp 0 up to frame 132 of 168. It has to be repeated on J5 and the final robot.
+- **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
+- **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
+- **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.
+- **Blocked by:** town J5 (`world.md`), robot mesh of the final body (`body.md`, then `tools/robot.sh here`), "air.py is final" (`town.md`), the workshop (`town.md`), seven recordings of the mission (`autonomy.md`, after controller c6), stairs proof (`stairs.md`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh kerb` renders what is missing of a shot; `here.sh kerb 50:51 draft` is a quick trial (`CARD=CPU` without a card). It makes recording, robot, people and town if they are missing. NOT yet tried from an empty clone.
+
+## How
 **Render a shot** `cd mk3/demo/film; GPU_SESSION=<machine> python3 render.py --shots kerb --scene <world on that machine>` (default machine: speed). Without `--shots` it takes one ready shot after the other that no other queue has: start it once per machine, `--wait` lets it wait for new recordings. Frames are numbered, arrive during the render, and count only when they are here; the same command goes on after any stop. Bare machine: `--pack <folder with the packed world *.tar*>` instead of `--scene`; it installs Blender and unpacks. `status`, `stop`, `redo a,b`.
 **What gets into the film** a shot only when its recording has the present tyre law, its loose leaves are checked and verify.py found nothing (`out/verified.json`, same recording, robot, world). Every frame brings its checksums; a frame with another robot or world is refused. When something changed after rendering, the queue leaves the shot alone until you say `--renew` or `--keep`.
 **Time per frame** T4, world J4, kerb with person and wind, 1920x1080: 68 to 70 s = scene 1 + to the card 10 + rays and denoiser 57. Studio 20 s at 64 samples. First frame on a new machine: 1 min for the town, 5 min for the studio (kernels). On a card faster than its processor: `--workers 2` (10 GB main memory each).
 **Noise threshold .03** instead of .015 (57 to 60 s instead of 85): over 12 moving frames a patch in shadow varies by 0.12 of 255 instead of 0.10, foliage and cover by the same; the grain of the film is 2.1. `tools/flicker.py`, clips `out/flicker_*.mp4`.
+**On rented Colab machines** render.py, up.sh, tools/robot.sh and tools/bare_test.sh use the scripts of `handoff/tools`; where they and the two pythons lie: `python3 paths.py <name>` (environment, or `out/paths.json`).
 **Test for another card:** `FILM=$PWD/tools/film_kerb.json GPU_SESSION=<card> python3 render.py --shots t_kerb --frames 50:54 --renew --stats --pack <folder>`: prints for every frame scene, card, rays, file; then again with `--workers 2`.
 **After a CAD change** `tools/robot.sh` (10 min on the rented processors; replaces mk3/out/robot.glb only when every part has a look and a body), then verify.py on all shots.
 **After a new world** fetch its `fall.npz`, `python3 leaves.py fall.npz`; verify.py with `CAMPUS=<that world>`.

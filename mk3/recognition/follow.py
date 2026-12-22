@@ -1,12 +1,13 @@
 """
 Whom to follow, by name. A name decides on a person and never on where it is safe to drive: that stays with the planner.
 
-    again(q, dt, rows, name)   the row of the person followed under a new number, as a list of one, or []
+    again(q, dt, rows, name, others)   the row of the person followed under a new number, as a list of one, or []
+    beside(q, rows, others)    while they are there: keeps in `others` the numbers of everybody who is seen at the same time somewhere else
     look(q, dt, me)            (heading in rad, number of the look) while they are lost: the robot stands still and looks around
 
 q: dict(id, x, v) of the person when last seen, dt: seconds since; rows: (id, x, y, vx, vy, ...); name(id): "person", another class or None.
 Within the first second a new number is the same person if it is where they must be now. After that only somebody with the NAME of a person counts, who stands where the lost one can have
-stayed or walked on to, and only if nobody else is there: with two it cannot know, and looks on. It never knows WHO somebody is: somebody else at exactly that place is taken for them.
+stayed or walked on to, and only if nobody else is there: with two it cannot know, and looks on. Whoever was seen beside them (others) cannot be them. It never knows WHO somebody is: somebody else at exactly that place is taken for them.
 """
 import math
 
@@ -24,12 +25,17 @@ def reach(q, dt, xy):
     return float(np.linalg.norm(p - f * d)) < min(AT + SPREAD * dt, FAR)
 
 
-def again(q, dt, rows, name):
+def beside(q, rows, others):
+    others.update(r[0] for r in rows if r[0] != q["id"] and math.dist(r[1:3], q["x"]) > .8)
+    others.discard(q["id"])
+
+
+def again(q, dt, rows, name, others=()):
     rows = [r for r in rows if name(r[0]) in (None, "person")]
     if dt <= HAND:
-        c = [r for r in rows if math.dist(r[1:3], np.asarray(q["x"]) + np.asarray(q["v"]) * dt) < .6]
+        c = [r for r in rows if r[0] not in others and math.dist(r[1:3], np.asarray(q["x"]) + np.asarray(q["v"]) * dt) < .6]
         return c if len(c) == 1 else []
-    c = [r for r in rows if reach(q, dt, r[1:3]) and (name(r[0]) == "person" or math.hypot(r[3], r[4]) > WALKS)]
+    c = [r for r in rows if r[0] not in others and reach(q, dt, r[1:3]) and (name(r[0]) == "person" or math.hypot(r[3], r[4]) > WALKS)]
     return c if len(c) == 1 and name(c[0][0]) == "person" else []
 
 

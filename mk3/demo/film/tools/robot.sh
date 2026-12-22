@@ -2,7 +2,7 @@
 # From the CAD to the robot of the film, one command, about 10 minutes:  tools/robot.sh          (tools/robot.sh here: on this machine, without the rented one)
 # Builds mk3/out/robot.glb and robot.json on the rented processors, checks that every part has a look and a body, and only then replaces the old pair (kept in out/robot_old/).
 # Every shot that shows the robot counts as changed afterwards: verify.py, then render.py.
-set -e; H=$(cd "$(dirname "$0")/../../../.." && pwd); S=/tmp/claude-0/s/525340786753/scratchpad; C=$S/env/cpu.sh; export CPU_SESSION=${CPU_SESSION:-cad}; t=$(mktemp -d -p "$S"); trap 'rm -rf $t' EXIT
+set -e; H=$(cd "$(dirname "$0")/../../../.." && pwd); C=$(python3 "$H/mk3/demo/film/paths.py" CPU_SH); export CPU_SESSION=${CPU_SESSION:-cad}; mkdir -p "$H/mk3/demo/film/out"; t=$(mktemp -d -p "$H/mk3/demo/film/out"); trap 'rm -rf $t' EXIT
 if [ "$1" = here ]; then mkdir $t/keep; cp $H/mk3/out/robot.{glb,json} $t/keep/ 2>/dev/null || true; (cd $H && nice -n 15 python3 mk3/cad/mesh.py | tail -3); cp $H/mk3/out/robot.{glb,json} $t/; cp $t/keep/* $H/mk3/out/ 2>/dev/null || true
 else
   mkdir $t/top; (cd $H && git ls-files cad/build | grep -vE '\.(step|stl|png|jpg)$' | tar cf - -T -) | tar xf - -C $t/top      # the kernel of the CAD lies outside mk3

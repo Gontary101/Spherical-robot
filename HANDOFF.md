@@ -129,17 +129,17 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 20:25 UTC)
+### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 20:31 UTC)
 Changed 22 December, 20:35 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
   (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
 - **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
   landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
   the 4 worst landings repeated: 0.66 mm.
-- **Running:** the corrected check over all landings, on the same saved frame.
-- **Next:** when the body is final, `calc_room.py` once more on it. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the bulkheads of the body (`body.md`). They change the frame's stiffness, and the check takes that from the body's files.
-- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB, `pip install pypardiso`); the last line must be `0 below their minimum`.
+- **Running:** `pad_shapes.py`, compared with the file in use. No run of `calc_room.py`: the body's plates change first.
+- **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the bulkheads of the body (`body.md`). They change holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
+- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
 ### body (`mk3/handoff/body.md`, changed 22 Dec, 20:23 UTC)
 Changed 22 December, 20:35 UTC. Not frozen.
@@ -228,8 +228,15 @@ State 22 December 2026, 20:25 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** only the queue for the graphics card.
 - **Go on:** `<bpy python> air_shots.py out/air "people;8.6,2.3,1.05;2.0,-3.0,1.3;32;4" 0,1 1920x1080 192 <world>.blend`
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 19:38 UTC)
-- no section "Now" in this note yet: read the note, and check its date
+### film (`mk3/handoff/film.md`, changed 22 Dec, 20:31 UTC)
+22 December 2026, 20:35 UTC. No final frame exists yet; nothing is frozen.
+- **Works:** 15 shots (73.5 s, 1,764 frames), 68 to 70 s a frame on a T4 without mist. Recorded with tyre law 2.4 and the mast in the physics: kerb, ramp, push, unfold (home, inside, end), getup.
+- **Contact check,** every 6th frame, but on an OLDER town: home, kerb, push, getup 0 violations; ramp 0 up to frame 132 of 168. It has to be repeated on J5 and the final robot.
+- **Drafts:** kerb and ramp accepted by the lead (made before the mast was up); home accepted for camera and motion, its room is being dressed and lit by the owner of `town.md` (`studio.py`; also inside, end).
+- **Running:** draft of ramp with its new camera, then a test whether the mist swims when the camera travels (`tools/film_move.json`), then drafts of inside, push, getup.
+- **Next, in this order:** contact checks on J5; one frame on a bare machine; final frames of kerb, home, inside, push, then the rest.
+- **Blocked by:** town J5 (`world.md`), robot mesh of the final body (`body.md`, then `tools/robot.sh here`), "air.py is final" (`town.md`), the workshop (`town.md`), seven recordings of the mission (`autonomy.md`, after controller c6), stairs proof (`stairs.md`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh kerb` renders what is missing of a shot; `here.sh kerb 50:51 draft` is a quick trial (`CARD=CPU` without a card). It makes recording, robot, people and town if they are missing. NOT yet tried from an empty clone.
 
 ### nature (`mk3/handoff/nature.md`, changed 22 Dec, 20:25 UTC)
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J5: do not touch them until the film is rendered.

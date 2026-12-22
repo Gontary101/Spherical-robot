@@ -44,8 +44,8 @@ def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     X = [m * x for x in (56, 85, 104, 120, 133, 141, 148) for m in (1, -1)]
     q = [("belly_pan", 1, x, z) for x in X if abs(x) < 145 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * 147.5, -177.2) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < 134 for z in (-85.0, -74.5)] + [("deck", 1, x, -86.5) for x in X if abs(x) > 134]
-    q += [("bulkhead_F", -1, x, z) for x in (84.5, 95.5) for z in (-46, -28, -3, 26, 49)]
-    return q + [({"bulkhead_F": "bulkhead_R"}.get(n, n), -sg, -x, z) for n, sg, x, z in q]
+    q += [(n, -sg, -x, z) for n, sg, x, z in q]
+    return q + [("bulkhead_F", -1, x, z) for x in (69.5, 79.5) for z in (-46, -28, -3, 26, 49)] + [("bulkhead_R", -1, -x, z) for x in (69.5, 79.5) for z in (-46, -26, 2, 24.5)]
 
 
 def pieces(ring=True):
@@ -60,8 +60,7 @@ def pieces(ring=True):
             f = max((f for f in q.intersect(box(-400, 400, -62.9, -62.8, -400, 400)).Faces() if f.Center().y < -62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, 5, 0)).translate(Vector(0, -65 + 62.9, 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    bh = B.bulkhead().cut(box(-400, 400, -100, 100, -200, B.ZD[1] + SLIT))
-    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", bh), ("bulkhead_R", B.c2(bh))):
+    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck()), ("bulkhead_F", B.bulkhead("F")), ("bulkhead_R", B.bulkhead("R"))):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
@@ -343,6 +342,7 @@ class Report:
         X, self.fr, self.bad = fr.X, fr, 0
         self.H = {s: fr.motion(fr.seat[s], O[s]) for s in "LR"}
         self.ref = fr.motion(fr.cross[X[fr.cross, 1] > 45], O["L"])
+        self.sway = fr.motion(np.unique(fr.el["mast_box"]), np.zeros(3)) - fr.motion(fr.cross, np.zeros(3))
         self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
@@ -381,6 +381,14 @@ class Report:
                 life = f"; {N_LAND:,} such landings {lf:.2f}{'' if lf >= 1 else '   LOW'}"
             print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
         return W
+
+    def tower(self, W, what):
+        """How far mast box and bays, which hang on the right plate, move against pan and deck: at the corners of the bays and at the LiDAR's head."""
+        m, out = self.sway @ W, []
+        for name, q in (("bays", [(x, y, z) for x in B.BAY for x in (x, -x) for y in (-B.YW, B.YW) for z in (B.Z_BAY, 200.0)]), ("LiDAR, mast down", [(0, 0, 320.0)])):
+            d = np.stack([m[:3] + np.cross(m[3:], np.array(p), axisa=0).T for p in q])
+            out.append(name + " " + ", ".join(f"{v:.2f} mm along {a}" for v, a in zip(abs(d).max((0, 2)), "xyz")))
+        print(f"   {what}, against pan and deck: " + "; ".join(out))
 
     def line(self, text, sf, need, more=""):
         self.bad += sf < need
@@ -462,6 +470,7 @@ def main():
         W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
+        R.tower(W, "mast and bays move at most")
     F = RIM_F
     cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(q, a + 90)) for a in RIM_AT for q in STATES.values()]
     R.judge(f"edge of the wheel on the rim: {F / 1e3:.2f} kN on 12 deg, r 252 ... 274", cases, NEED)
@@ -481,7 +490,9 @@ def main():
     R.judge(f"lifted by one hand at the rim, {M:.0f} kg", [(f"held at {a} deg", {f"lift {a}": M * G}) for a in STATION if 40 < a < 140], LIFT)
     side = [("5 g sideways", {"hub L1": 2.5 * M * G, "hub R1": 2.5 * M * G}), ("5 g to the other side", {"hub L1": -2.5 * M * G, "hub R1": -2.5 * M * G}), ("lying on its side", {"hub L1": -M * G}), ("falls on its side", {"hub L1": -B.I.LOADS["LC6 fall on the side"]["F"]})]
     R.judge("sideways", side, LIFT)
-    R.judge("5 g on both wheels", [(t, {f"hub {s}{i}": 2.5 * M * G * m for s in "LR"}) for t, i, m in (("upwards", 2, 1), ("downwards", 2, -1), ("forwards", 0, 1), ("backwards", 0, -1))], LIFT)
+    W = R.judge("5 g on both wheels", [(t, {f"hub {s}{i}": 2.5 * M * G * m for s in "LR"}) for t, i, m in (("upwards", 2, 1), ("downwards", 2, -1), ("forwards", 0, 1), ("backwards", 0, -1))], LIFT)
+    R.tower(W, "mast and bays move at most")
+    R.tower(np.stack([R.comb(w) for _, w in side[:2]], 1), "5 g sideways: at most")
     for n, w in side:
         g = max(R.gap(R.comb(w), a) for a in STATION)
         print(f"   {n}: rim {g:.2f} mm towards the wheel{'' if g < SEAM - OWN else '   TOUCHES'}")
