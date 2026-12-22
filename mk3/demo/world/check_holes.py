@@ -4,7 +4,8 @@ From every camera of film/film.json (start, middle and end of its path; all roun
 every fifth metre where the robot has room to stand (0.45 m and 1.5 m over the ground) rays go out in all directions. A hole is
     a ray below the horizon that hits nothing, or
     a ray that gets under the ground (material "pit" of the soil), or
-    five rays side by side that hit the back of a face from the inside of a shell: it is open somewhere.
+    five rays side by side that hit the back of a face from the inside of a shell: it is open somewhere, or
+    a point of the ground, looked at from straight above every 3 cm (out/visible.npz), with nothing over the soil pit, that can be seen from one of the places.
 Rays go on through glass, water and what is cut out by a picture (leaves). SHEETS are thin things with two good sides. RESULT PASS / FAIL holes.
 """
 import collections
@@ -24,6 +25,7 @@ import layout as L  # noqa: E402
 import quarter as Q  # noqa: E402
 
 THROUGH = re.compile(r"glass|pane|water|brook|puddle|drop|road_paint")        # materials light goes through
+MEANT = {(2.70, 2.92, 2.28, 2.80): "slots of the street gully"}
 INSIDE_OUT = {("stall2_pumpkins", "pumpkin"): "whole pumpkins with the corners in the wrong order, closed but for the ring under the stalk"}       # looked at in the picture
 SHEETS = re.compile(r"leaf|leaves|needle|grass|petal|flower|ivy|moss|weed|plant|straw|twig|paper|poster|label|sticker|card|print|cloth|awning|parasol|canvas|jacket|curtain|bag|foil|net|tape|chalk|far_|sky|drill|fleece|lantern|cast_iron|zinc")
 
@@ -58,6 +60,75 @@ def ways(step=5.0, park=False):
         if not out or (xs[i] // step, ys[j] // step) != out[-1][3:]:
             out.append((float(xs[i]), float(ys[j]), float(H[i, j]), xs[i] // step, ys[j] // step))
     return [q[:3] for q in out]
+
+
+def surface(Z, names, x, y, look, top):
+    """Height of the highest visible surface below top[i, j] at the columns look[i, j] of the grid x[i], y[j], triangle by triangle, exactly at the column; -9: none
+    down to 0.3 m under the street (the soil pit lies lower still)."""
+    out, d = np.full(look.shape, -9.0), x[1] - x[0]
+    for n in names:
+        T = Z[n + "|v"].astype(float)[Z[n + "|f"]]
+        lo, hi = T.min(1), T.max(1)
+        a, b = np.ceil((lo[:, :2] - (x[0], y[0])) / d).astype(int).clip(0), (np.floor((hi[:, :2] - (x[0], y[0])) / d).astype(int) + 1).clip(None, look.shape)
+        m = (b - a).clip(0)
+        k = (m.prod(1) > 0) & (hi[:, 2] > -0.3)
+        T, a, m = T[k], a[k], m[k]
+        num = m.prod(1)
+        for c in np.array_split(np.arange(len(T)), int(num.sum() // 3_000_000) + 1) if len(T) else []:
+            r = np.repeat(c, num[c])
+            q = np.arange(len(r)) - np.repeat(np.cumsum(num[c]) - num[c], num[c])
+            i, j = a[r, 0] + q // m[r, 1], a[r, 1] + q % m[r, 1]
+            s = look[i, j]
+            r, i, j = r[s], i[s], j[s]
+            A, B, C, px, py = T[r, 0], T[r, 1], T[r, 2], x[i], y[j]
+            e = (B[:, 0] - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (B[:, 1] - A[:, 1])
+            with np.errstate(divide="ignore", invalid="ignore"):
+                u = ((px - A[:, 0]) * (C[:, 1] - A[:, 1]) - (C[:, 0] - A[:, 0]) * (py - A[:, 1])) / e
+                w = ((B[:, 0] - A[:, 0]) * (py - A[:, 1]) - (px - A[:, 0]) * (B[:, 1] - A[:, 1])) / e
+                z = A[:, 2] + u * (B[:, 2] - A[:, 2]) + w * (C[:, 2] - A[:, 2])
+                s = (u >= 0) & (w >= 0) & (u + w <= 1) & (z > -0.3) & (z < top[i, j])
+            np.maximum.at(out, (i[s], j[s]), z[s])
+    return out
+
+
+def walled(x, y):
+    """Inside a wall of the terrace or a cheek of the stairs, whose faces stand WALL_IN behind the outline (ground.walls)."""
+    g = L.WALL_IN
+    R = [(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001) for _, x0, x1, y0, y1, *_z in L.WALLS] + [(L.CHEEKS["x0"] + g, L.CHEEKS["x1"] - g, y0 + g, y1 - g) for y0, y1 in L.CHEEKS["y"]]
+    X, Y = x[:, None], y[None]
+    return np.any([(X > a - 5e-4) & (X < b + 5e-4) & (Y > c - 5e-4) & (Y < e + 5e-4) for a, b, c, e in R], 0)
+
+
+def ground(path, d=0.03):
+    """Looks straight down on every 3 cm of the whole quarter where no wall, house or leg stands: a single column that meets nothing but the soil pit is an
+    opening. Narrower than 10 mm in one direction it is a joint, dark in the street as well. Prints a spot a line: [columns, x0, x1, y0, y1, [points at its rim's height]]."""
+    from scipy import ndimage as ND
+    V = np.load(path)
+    names = [str(n) for n in V["names"]]
+    xs, ys, H, occ, _ = Q.raster(d, 0.05)
+    look, h, joints, G, at = ~occ & (H > -0.9), H + 0.15, 0, np.zeros(H.shape, bool), np.zeros(H.shape)
+    for k in (-1, 0, 1):                                     # three times, 10 mm on: no straight slit of 10 mm along the walls can lie between the columns
+        x, y = xs + 0.0037 + 0.01 * k, ys + 0.0041 + 0.01 * k
+        g = look & ~walled(x, y)
+        g &= surface(V, names, x, y, g, h) < -1
+        joints += int(g.sum())
+        if g.any():
+            o = [~walled(x + a, y + b) & (surface(V, names, x + a, y + b, g, h) < -1) for a, b in ((0.01, 0), (-0.01, 0), (0, 0.01), (0, -0.01))]
+            g &= (o[0] | o[1]) & (o[2] | o[3])
+            joints -= int(g.sum())
+        G, at = G | g, np.where(g, 0.01 * k, at)
+    x, y = xs + 0.0037, ys + 0.0041
+    ring = ND.binary_dilation(G, np.ones((5, 5))) & ~G
+    z = surface(V, names, x, y, ring, h)
+    z = np.where(G, ND.maximum_filter(z, 7), z)              # the opening lies as high as what is round it
+    lab, n = ND.label(G, np.ones((3, 3)))
+    print(f"  {3 * look.sum()} columns, {joints} in joints narrower than 10 mm, {n} open spots")
+    for k, s in enumerate(ND.find_objects(lab)):
+        I = np.argwhere(lab[s] == k + 1) + (s[0].start, s[1].start)
+        P = I[:: max(1, len(I) // 60)]
+        g = z[tuple(P.T)]
+        print(json.dumps([len(I), *(round(float(v), 2) for v in (x[I[:, 0].min()], x[I[:, 0].max()], y[I[:, 1].min()], y[I[:, 1].max()])),
+                          [[round(float(v), 4) for v in (x[i] + at[i, j], y[j] + at[i, j], q)] for (i, j), q in zip(P, g) if q > -1]]))
 
 
 def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
@@ -124,6 +195,43 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
                         bad["back of a face", ob.name, m].append(hit)
                 break
 
+    # the ground from straight above, every 3 cm: one open column is enough
+    for n, c in layers.items():
+        if n in ("studio", "campus"):
+            c.exclude = n == "studio"
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+
+    def seen(p, q):
+        """Can one look from p at the point q of an opening?"""
+        p, q = Vector(p), Vector(q)
+        u, left = (q - p).normalized(), (q - p).length - 5e-4
+        for _ in range(24):
+            ok, loc, _, idx, ob, _ = S.ray_cast(dg, p, u, distance=left)
+            if not ok:
+                return True
+            me = ob.evaluated_get(dg).data
+            if not THROUGH.search(me.materials[me.polygons[idx].material_index].name if me.materials else ""):
+                return False
+            left -= (loc - p).length + 2e-4
+            p = loc + u * 2e-4
+        return False
+    f = os.environ.get("GROUND")                             # a list made elsewhere: python3 check_holes.py ground visible.npz > file
+    T = open(f).read() if f else subprocess.run(["python3", os.path.abspath(__file__), "ground"], capture_output=True, text=True, check=True).stdout
+    print(T.splitlines()[0])
+    openings = []
+    for num, x0, x1, y0, y1, P in (json.loads(q) for q in T.splitlines()[1:]):
+        see = collections.Counter()
+        for name, p in V:
+            if not name.startswith("studio") and P:
+                see[name] = sum(math.dist(p, q) < 40 and seen(p, q) for q in P)
+        see = +see
+        why = next((w for (a, b, c, d), w in MEANT.items() if a <= x0 and x1 <= b and c <= y0 and y1 <= d), None)
+        film = {k: v for k, v in see.items() if not k.startswith("way")}
+        print(f"  open ground x {x0} to {x1}, y {y0} to {y1}, {num} columns: " + (f"meant so: {why}" if why else f"line of sight from {len(film)} film cameras {film if film else ''} and {len(see) - len(film)} other places"))
+        if see and not why:
+            openings.append((x0, x1, y0, y1))
+
     def inside(p, u):
         """Is the side of the face that the camera sees the inside of a shell? Then most of what surrounds it there is seen from behind as well."""
         u, n = Vector(u), 0
@@ -175,11 +283,13 @@ def main(path=os.path.join(HERE, "out", "campus.blend"), deg="1.0", *more):
             for r in R:
                 print("   ", what, ob, m, *r)
         print(f"  {what:16s} {ob:20s} {m:16s} from {len(R)} places: " + "; ".join(f"{r[0]}: {r[1]} rays at {r[2]}, {r[3]} m" for r in R[:3]))
-    print("RESULT", "PASS" if not K else "FAIL", f"holes: {len(V)} places, {len(K)} kinds of holes")
-    return bool(K)
+    print("RESULT", "PASS" if not K and not openings else "FAIL", f"holes: {len(V)} places, {len(K)} kinds of holes, {len(openings)} openings in the ground")
+    return bool(K or openings)
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["ground"]:                          # check_holes.py ground [visible.npz] > file
+        sys.exit(ground(*(sys.argv[2:] or [os.path.join(HERE, "out", "visible.npz")])))
     if sys.argv[1:2] == ["places"]:
         seen = set()
         for n, p in eyes() + [(f"way ({x:.1f}, {y:.1f}) {z} m", np.array([x, y, h + z])) for x, y, h in ways(park="park" in sys.argv) for z in (0.45, 1.5)]:

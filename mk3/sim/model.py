@@ -1,6 +1,5 @@
 """
-MuJoCo model of GYRA Mk3, generated from spec.py and a mass table (mk3/out/mass_properties.json from the CAD when it
-exists, else the sizing estimates below).
+MuJoCo model of GYRA Mk3, generated from spec.py and the mass table below (or one that the caller gives).
 
 Bodies: base (free), wheelL / wheelR (hinge y), armF / armR (hinge y at the pivots), tipF / tipR (skate wheels on
 one-way clutch bearings: they roll forward and lock backward, so an arm can both trail and push).
@@ -23,15 +22,19 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 import spec as S  # noqa: E402
 
-MASS_FILE = os.path.join(os.path.dirname(HERE), "out", "mass_properties.json")
 MM = 1e-3
 
-# the CAD's masses of December 22 (cad/to_sim.py: 34.65 kg, centre of mass 22.6 mm below the axle with the arms folded), until the file above exists (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
-EST = {
-    "base": dict(mass=21.75, com=[0.0, 0.003, -0.0479], I=[0.39, 0.60, 0.447]),
-    "wheelL": dict(mass=5.367, com=[0.0, 0.1525, 0.0], I=[0.136, 0.234, 0.136]),
-    "armF": dict(mass=0.609, com_along=0.181, I_lat=0.0132),
-    "tip": dict(mass=0.472),
+# The masses every run uses (cad/to_sim.py: kg, m, kg m^2 about each body's own centre of mass, in that body's frame, arms stowed, mast down). A fixed
+# table: a new state of the CAD changes nothing here by itself, its freeze run compares itself with this one. MASSES belongs to every result.
+MASSES = "cad 22 Dec 35.23"
+MASS = {
+    "base": dict(mass=22.0785, com=[0.000314, 0.003016, -0.044897], I=[[0.40163, 0.00199411, -9.672e-05], [0.00199411, 0.618266, -0.00769811], [-9.672e-05, -0.00769811, 0.450758]]),
+    "wheelL": dict(mass=5.4888, com=[-0, 0.152328, 0], I=[[0.140532, 0, 0], [0, 0.242158, -1e-08], [0, -1e-08, 0.140532]]),
+    "wheelR": dict(mass=5.4888, com=[-0, -0.152328, -0], I=[[0.140532, -0, -0], [-0, 0.242158, -1e-08], [-0, -1e-08, 0.140532]]),
+    "armF": dict(mass=0.6170, com=[-0.164801, -0.005372, 0.079045], I=[[0.00265567, -0.00065902, 0.00514768], [-0.00065902, 0.0133274, 0.00031547], [0.00514768, 0.00031547, 0.0109191]]),
+    "armR": dict(mass=0.6170, com=[0.164801, 0.005372, 0.079045], I=[[0.00265567, -0.00065902, -0.00514768], [-0.00065902, 0.0133274, -0.00031547], [-0.00514768, -0.00031547, 0.0109191]]),
+    "tip": dict(mass=0.4834, com=[-0, -0.032853, 0], I=[[0.00040321, 0, 0], [0, 0.00018861, 0], [0, 0, 0.00040321]]),
+    "tipR": dict(mass=0.4529, com=[0, 0.033, -0], I=[[0.00038178, 0, -0], [0, 0.00014163, -0], [-0, -0, 0.00038178]]),
 }
 
 
@@ -69,8 +72,8 @@ IMPRATIO = 100
 
 
 def tread_name():
-    """The tyre a result belongs to, for example "tyre law 2.1 best"."""
-    return f"tyre law {TREAD_LAW} {TREAD}"
+    """The tyre and the masses a result belongs to, for example "tyre law 2.4 best, masses cad 22 Dec 35.23"."""
+    return f"tyre law {TREAD_LAW} {TREAD}, masses {MASSES}"
 
 
 def set_tread(name):
@@ -396,10 +399,8 @@ def tip_sink(load, v=0.0, m=0.0):
 
 
 def load_masses(path=None):
-    path = path or MASS_FILE
-    if os.path.exists(path):
-        return json.load(open(path))
-    return None
+    """The fixed table, or another one of the same form from a file."""
+    return json.load(open(path)) if path else MASS
 
 
 def _inertial(m, com, I):
@@ -442,28 +443,15 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
               pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0, front=None):
     """front: "skate" (two skate wheels) or "omni" (two omni-wheels on the same one-way clutches), default FRONT. payload: kg on top, or a list of
     (kg, (x, y, z)) in the body; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
-    M = masses if masses is not None else (load_masses() or None)
+    M = masses or load_masses()
 
     def _inertial(m, com, I, f=globals()["_inertial"]):
         return f(m * scale, com, np.array(I, float) * scale)
     px, pz, L, tr = S.PIVOT_X * MM, S.PIVOT_Z * MM, S.ARM_L * MM, S.TIP_R * MM
     ya = (S.ARM_Y[0] + S.ARM_Y[1]) / 2 * MM
     st = math.radians(S.STOW_DEG)
-    if M is None:
-        b, w, a, t = EST["base"], EST["wheelL"], EST["armF"], EST["tip"]
-        base_in = _inertial(b["mass"], np.add(b["com"], com_shift), b["I"])
-        wl_in = _inertial(w["mass"], w["com"], w["I"])
-        wr_in = _inertial(w["mass"], [w["com"][0], -w["com"][1], w["com"][2]], w["I"])
-
-        def arm_in(s):
-            d = np.array([s * math.cos(st), 0, math.sin(st)])
-            I = a["I_lat"] * (np.eye(3) - np.outer(d, d)) + 1e-4 * np.eye(3)
-            return _inertial(a["mass"], d * a["com_along"], I)
-        aF, aR = arm_in(1), arm_in(-1)
-        tip_in = _inertial(t["mass"], [0, 0, 0], [4e-4, 1.8e-4, 4e-4])
-    else:
-        g = lambda k: _inertial(M[k]["mass"], np.add(M[k]["com"], com_shift if k == "base" else 0.0), M[k]["I"])
-        base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
+    g = lambda k: _inertial(M[k]["mass"], np.add(M[k]["com"], com_shift if k == "base" else 0.0), M[k]["I"])
+    base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
     tx, tz = L * math.cos(st), L * math.sin(st)
     lo, hi = 0.0, math.radians(S.STOW_DEG - S.MIN_DEG)
     a = math.sqrt(2 * S.R * MM * tyre_sink(155.0))                                # half length of the contact; what the rubber keeps of
@@ -485,7 +473,7 @@ def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0,
             tip_joint = f'<joint name="tip{name}" type="hinge" axis="0 1 0" damping="0.0005" frictionloss="0.01"/>'
             shape, size = "ellipsoid", f"{tr:.4f} 0.0120 {tr:.4f}"
         else:
-            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR" if s < 0 or "tipF" not in M else "tipF"]["mass"]) * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
+            half = f'<inertial pos="0 0 0" mass="{M["tipR" if s < 0 else "tip"]["mass"] * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
             return f"""
       <body name="arm{name}" pos="{s * px:.5f} {y:.5f} {pz:.5f}">
         {inert}

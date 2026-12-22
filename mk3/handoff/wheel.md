@@ -9,7 +9,7 @@ Changed 22 December, 21:12 UTC. **Not frozen:** the design of the wheel is finis
   the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
 - **Running:** nothing. `calc_room.py` waits, because the body's plates change first.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the bulkheads of the body (`body.md`). They change holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
+- **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
 ## What the next owner must know

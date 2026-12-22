@@ -45,7 +45,7 @@ P_COMP = 38.0                                  # W: computer, LiDAR, cameras, dr
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
 C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean".split())}
-_b = (M.load_masses() or M.EST)["base"]["mass"]
+_b = M.load_masses()["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
 deg, rad = math.degrees, math.radians

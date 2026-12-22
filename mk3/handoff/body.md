@@ -1,15 +1,16 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 22 December, 20:35 UTC. Not frozen.
-- **Works** (whole robot, ring and arches in, build of 22 December 18:44): 1,054 parts, 35.14 kg, centre of mass 20.8 mm below the axle, `checks.py --full` 0 problems, arm and mast sweeps proven
-  clear. 50 N on the rim: 1.97 mm, 0.43 mm stay free, it would touch at 61 N (without ring and arches 4.95 mm: it touched).
-- **Fails:** bulkheads in a landing from 0.22 m. Tied to both plates: factor 0.4 (1.15 needed). With a flange as a leaf spring (what `body.py` holds now): 0.20, worse, and 0.30 in the plate beside it
-  (coarse mesh). Cause: the axle turns by up to 7 mrad against the frame, so the plates move by about 0.6 mm against each other in every direction; whatever joins both beside the axle takes that up.
-- **Next, being drawn:** both bulkheads on the RIGHT plate only (the rear one below the folded rear arm), mast and bays hang on that plate alone; no leaf, no pocket behind it.
-- **Also open in that run:** deck 0.95 and pan 0.99 where the wheel's edge presses on the rim (coarse mesh, 650 N; 700 N is now asked).
-- **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
-- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
+Changed 22 December, 21:26 UTC. Not frozen. `body.py` is one step ahead of every proof.
+- **Works** (last build with the bulkheads, 18:44 UTC): 1,054 parts, 35.14 kg, `checks.py --full` 0 problems, arm and mast sweeps clear, 50 N on the rim leaves 0.43 mm free.
+- **Failed in a landing, coarse mesh (1.15 needed):** bulkheads on both plates 0.4; with leaf springs 0.20; on the right plate alone 0.23, with a shelf 0.40: mast and bays then swing by 11 mm.
+- **New layout, in `body.py`:** no bulkheads. The mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries both bays.
+  Ring and box alone, quick calculation: landing 1.5 (box) and 1.9 (ring); 490 N on the raised head 1.2 and 1.8, so the mast's rods go first. NOT yet proven in the whole frame.
+- **Also changed with it:** pan and deck end at x 162 with a bonded strip under each end; slot of the drawer latch narrower; bays 2 mm thick; guide block held in three walls.
+- **Open:** left plate beside the deck's last screw, LC7 1.30 of 1.5 and LC7b 1.12 of 1.2, the sheets taken as rigid there; pan, deck and rim with 700 N at the rim (0.97 ... 1.05 before the longer strips).
+- **Running:** the whole frame on a coarse mesh, and a full build with checks, sequence, service, sweep.
+- **Then:** fine mesh, every run of the list below on that build, tell the owner of the wheel, numbers into `cad/README.md`, "body frozen".
+- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB, 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
 ## What the next owner must know
 **Limits agreed:** robot at most 35.3 kg as built, cargo at most 4 kg (2 per drawer, 2 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else
@@ -24,10 +25,11 @@ cd DIR/tree && python3 mk3/cad/freeze.py --work DIR --only build        # DIR/bu
 python3 mk3/cad/freeze.py --run DIR calc_drop.py        # any tool of mk3/cad on that build
 ```
 - `calc_drop.py` needs `pypardiso` (pip). A coarse mesh (`Frame(h=14)`) takes a third of the memory and is good for comparing, not for the proof.
-- `calc_plate.py` takes the screws of the bulkheads as stiff supports of the left plate. With both bulkheads on the right plate those supports are gone: it must run without them (LC5, LC7, LC7b again).
+- `calc_plate.py` writes `tilt.json`, and `calc_arm.py` loads the RS04's output bearing with it: run it first, then `calc_arm.py`. It exits with an error once when the stored numbers were old.
 - Changed after their last run, so to be repeated: `service.py` and `sequence.py` (way out of the ring's screws, slot of the drawer latch), `calc_arm.py` (bond of the hub 11.85 mm: 1.49 of 1.5 before).
 
 **Why things are as they are**
+- Only pan, deck and the axle join the two plates, and nothing heavy between them hangs on one plate: in a hard landing the axle turns by up to 11 mrad and the plates shift by 0.6 mm.
 - The ring between the two drives makes them one stiff axle. Without it the hubs lean 15 to 25 mrad in a landing. It is measured and shimmed on the bench, before the frame closes round it.
 - The arch (square tube on the outer face of each plate) holds the top of the rim, because the arms sweep everything between the plates there.
 - Pan 1.5 mm, not 2: the press nuts would touch the drawers.

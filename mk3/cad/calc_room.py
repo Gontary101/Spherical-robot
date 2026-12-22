@@ -39,8 +39,8 @@ e_ = lambda a: np.array([math.cos(a), math.sin(a)])                             
 
 # ------------------------------------------------------------------------------------------------ frame
 class Frame:
-    """Both side plates, pan, deck and bulkheads of calc_drop.py in free flight: every load is balanced by the inertia of what the frame carries. One factorization for the loads of
-    the left hub and for 1 N on each place of the left plate's rim. Motions count from the ends of pan, deck and bulkheads at the left plate, where the equipment is fixed."""
+    """The frame of calc_drop.py (both side plates and all that joins them) in free flight: every load is balanced by the inertia of what the frame carries. One factorization for the loads of
+    the left hub and for 1 N on each place of the left plate's rim. Motions count from the ends of pan and deck at the left plate, where the equipment is fixed."""
 
     def __init__(self):
         import calc_drop as D

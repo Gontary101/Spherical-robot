@@ -137,7 +137,7 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 21:13 UTC)
+### wheel (`mk3/handoff/wheel.md`, changed 22 Dec, 21:26 UTC)
 Changed 22 December, 21:12 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.3 kg and 39.3 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
   (first yield 0.228 / 0.209 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
@@ -146,26 +146,27 @@ Changed 22 December, 21:12 UTC. **Not frozen:** the design of the wheel is finis
   the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
 - **Running:** nothing. `calc_room.py` waits, because the body's plates change first.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the bulkheads of the body (`body.md`). They change holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
+- **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 22 Dec, 20:23 UTC)
-Changed 22 December, 20:35 UTC. Not frozen.
-- **Works** (whole robot, ring and arches in, build of 22 December 18:44): 1,054 parts, 35.14 kg, centre of mass 20.8 mm below the axle, `checks.py --full` 0 problems, arm and mast sweeps proven
-  clear. 50 N on the rim: 1.97 mm, 0.43 mm stay free, it would touch at 61 N (without ring and arches 4.95 mm: it touched).
-- **Fails:** bulkheads in a landing from 0.22 m. Tied to both plates: factor 0.4 (1.15 needed). With a flange as a leaf spring (what `body.py` holds now): 0.20, worse, and 0.30 in the plate beside it
-  (coarse mesh). Cause: the axle turns by up to 7 mrad against the frame, so the plates move by about 0.6 mm against each other in every direction; whatever joins both beside the axle takes that up.
-- **Next, being drawn:** both bulkheads on the RIGHT plate only (the rear one below the folded rear arm), mast and bays hang on that plate alone; no leaf, no pocket behind it.
-- **Also open in that run:** deck 0.95 and pan 0.99 where the wheel's edge presses on the rim (coarse mesh, 650 N; 700 N is now asked).
-- **Then:** new build and every run of the list below on it, tell the owner of the wheel (his `calc_room.py` needs the final plates), numbers into `cad/README.md`, "body frozen".
-- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB and 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
+### body (`mk3/handoff/body.md`, changed 22 Dec, 21:26 UTC)
+Changed 22 December, 21:26 UTC. Not frozen. `body.py` is one step ahead of every proof.
+- **Works** (last build with the bulkheads, 18:44 UTC): 1,054 parts, 35.14 kg, `checks.py --full` 0 problems, arm and mast sweeps clear, 50 N on the rim leaves 0.43 mm free.
+- **Failed in a landing, coarse mesh (1.15 needed):** bulkheads on both plates 0.4; with leaf springs 0.20; on the right plate alone 0.23, with a shelf 0.40: mast and bays then swing by 11 mm.
+- **New layout, in `body.py`:** no bulkheads. The mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries both bays.
+  Ring and box alone, quick calculation: landing 1.5 (box) and 1.9 (ring); 490 N on the raised head 1.2 and 1.8, so the mast's rods go first. NOT yet proven in the whole frame.
+- **Also changed with it:** pan and deck end at x 162 with a bonded strip under each end; slot of the drawer latch narrower; bays 2 mm thick; guide block held in three walls.
+- **Open:** left plate beside the deck's last screw, LC7 1.30 of 1.5 and LC7b 1.12 of 1.2, the sheets taken as rigid there; pan, deck and rim with 700 N at the rim (0.97 ... 1.05 before the longer strips).
+- **Running:** the whole frame on a coarse mesh, and a full build with checks, sequence, service, sweep.
+- **Then:** fine mesh, every run of the list below on that build, tell the owner of the wheel, numbers into `cad/README.md`, "body frozen".
+- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB, 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:16 UTC)
+### freeze (`mk3/handoff/freeze.md`, changed 22 Dec, 21:25 UTC)
 Changed 22 December, 21:12 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December with the present commit** (mechanics, not results): commit taken out of git, build (1,055 parts, 35.23 kg), four cheap steps on the rented machine, results back, second call after
   the folder on the machine had been deleted (it went on), table and ten smallest margins written, `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
 - **It fails now:** `calc arm`: bearing 61810 in the RS04, load case LC5, 0.94 of 1.0; the load case (300 N with 120 N sideways) is too hard, the body's owner sets it right with the final plates.
-  `tilted drop`: the bulkheads. `to_sim`, as long as `sim/model.py` has no table `MASS`.
+  `tilted drop`: the bulkheads.
 - **Not rehearsed:** all 24 steps in one go; `drawings`, `guide`, `mesh` and `packing` on the present body; the two heavy calculations inside the run (`room in the wheels`, `tilted drop`), alone they run.
 - **Repaired today:** a step no longer starts before its cores and memory are free (`tilted drop` needs 22 GB); `room in the wheels` waits for the build it uses; both now count in the list of the
   smallest margins; `--table` writes and copies without repeating failed steps; the remote script goes on after its two hours and after a lost machine.

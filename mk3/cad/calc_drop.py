@@ -64,10 +64,13 @@ def pieces():
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
-    out["mast_box"] = solid(B.mast_box().cut(*[box(*sorted((sg * (B.XB[0] - 1), sg * (B.XB[0] + SLIT))), -21, 21, *sorted((b * 28, b * 40))).cut(
-        *[cyl(R_DISC, (sg * 60, a * B.MAST_AT[0], b * B.MAST_AT[1]), (sg * 70, a * B.MAST_AT[0], b * B.MAST_AT[1])) for a in (1, -1)]) for sg in (1, -1) for b in (1, -1)]).clean())      # touches the ring's lugs under its screws only
+    pins = [B.mast_pin(m, n) for m in (1, -1) for n in (1, -1)]
+    wall = fuse(*[box(*sorted((m * B.XB[0], m * B.XB[1])), -5, 5, -60, 60) for m in (1, -1)])
+    out["mast_box"] = solid(B.mast_box().fuse(*[p.intersect(wall) for p in pins]).cut(*[box(*sorted((sg * (B.XB[0] - 1), sg * (B.XB[0] + SLIT))), -24, 24, *sorted((b * 26, b * 43))).cut(
+        *[cyl(R_DISC, (sg * 60, a * B.MAST_AT[0], b * B.MAST_AT[1]), (sg * 70, a * B.MAST_AT[0], b * B.MAST_AT[1])) for a in (1, -1)], cyl(B.PIN_R, (sg * 60, 0, b * B.MAST_AT[1]), (sg * 70, 0, b * B.MAST_AT[1]))) for sg in (1, -1) for b in (1, -1)]).clean())      # touches the ring's lugs under its screws only, and at the pins
+    out["guide block"] = box(-B.XB[0], -B.XB[0] + 7.8, -B.YW + B.T, B.YW - B.T, B.Z_FOOT, B.GUIDE[1])      # 27 mm of PA12 bend like 7.8 mm of aluminium
     h = drive_housing()                                             # one piece: the preload of the ring's screws keeps its faces closed (axle() checks that)
-    out["drive_ring"] = solid(fuse(B.drive_ring(), B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
+    out["drive_ring"] = solid(fuse(B.drive_ring(), *[p.cut(wall) for p in pins], B.ring_shim(), h, h.rotate(Vector(0, 0, 0), Vector(1, 0, 0), 180)).clean())
     return out, scr, P
 
 
@@ -210,9 +213,7 @@ class Frame:
         wt = {"cross": body_weights(X, cross), "axle": body_weights(X, self.el["drive_ring"]), "mast_box": body_weights(X, self.el["mast_box"])} | {n: body_weights(X, self.el[n]) for n in ("plate_L", "plate_R")}
         q = np.unique(self.el["mast_box"])
         near = lambda sg, at, r: q[(abs(X[q, 0] - sg * B.XB[1]) < 1e-3) & (np.min([np.hypot(X[q, 1] - y, X[q, 2] - z) for y, z in at], axis=0) < r)]
-        (x, y, z), z1 = X[q].T, B.GUIDE[1]
-        block = q[(x < -36.6) & (z > B.Z_FOOT) & (z < z1) & ((abs(x + B.XB[0]) < 1e-3) | (abs(abs(y) - B.YW + B.T) < 1e-3))]      # rear and side walls hold the guide block
-        for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", block)):      # the bays pull at their screws
+        for n, i in (("bay_F", near(1, B.BAY_AT, 7.0)), ("bay_R", near(-1, B.BAY_AT, 7.0)), ("mast", np.unique(self.el["guide block"]))):      # the bays pull at their screws
             assert len(i) > 11, n
             wt[n] = np.isin(np.arange(len(X)), i) * 1.0
         for n in ("plate_L", "plate_R"):                            # what a plate carries is fixed inside the rim; the rim carries itself
@@ -369,10 +370,11 @@ class Report:
         self.T, self.own = np.vstack(list(fr.el.values())), np.repeat(np.arange(len(fr.names)), [len(t) for t in fr.el.values()])
         self.c = c = X[self.T[:, :4]].mean(1)
         d = np.min([np.hypot(c[:, 0] - j.seat[0], c[:, 2] - j.seat[2]) + 99 * (abs(c[:, 1] - j.seat[1]) > 12) for _, j in fr.scr], axis=0)
-        d = np.minimum(d, np.hypot(abs(c[:, 1]) - B.MAST_AT[0], abs(c[:, 2]) - B.MAST_AT[1]) + 99 * (abs(abs(c[:, 0]) - B.XB[0]) > 4))
+        for a, r in ((B.MAST_AT[0], 0.0), (0.0, R_DISC - B.PIN_R)):
+            d = np.minimum(d, np.hypot(abs(c[:, 1]) - a, abs(c[:, 2]) - B.MAST_AT[1]) + r + 99 * (abs(abs(c[:, 0]) - B.XB[0]) > 4))
         r, y, pl = np.hypot(c[:, 0], c[:, 2]), abs(c[:, 1]), np.isin(self.own, [k for k, n in enumerate(fr.names) if n.startswith("plate")])
         # not judged: discs under the screws' heads, the hub's seat (drive and snout flange clamp the plate there)
-        self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0)
+        self.judged = np.where(pl, (d > 9.0) & ~((r < 60) & (y < 65)), d > 6.0) & (self.own != fr.names.index("guide block"))
         self.SY = {n: C.SY["al" if n.startswith("plate") else "al5052"] for n in fr.names} | {"drive_ring": C.SY["al"], "drive housing": SY_CAST}
         self.own[(self.own == fr.names.index("drive_ring")) & (y > B.RING_Y)] = len(fr.names)
 
@@ -412,18 +414,20 @@ class Report:
         print(f"   {what}, against pan and deck: " + "; ".join(out))
 
     def feet(self, W, cases, need):
-        """Pull and shear in the eight screws that hold the mast box on the ring's lugs."""
-        fr, X, p4, out, t = self.fr, self.fr.X, C.preload(4, "8.8"), [], self.fr.el["mast_box"]
-        q = np.unique(t)
+        """Screws and pins that hold the mast box on the ring's lugs: a pin gives half of the pull that it has in this model to each of its neighbours."""
+        fr, X, p4, t = self.fr, self.fr.X, C.preload(4, "8.8"), self.fr.el["mast_box"]
+        q, pull, slip, pin = np.unique(t), [], [], []
         for sg in (1, -1):
-            for a in (1, -1):
-                for b in (1, -1):
-                    F = fr.handed(t, q[(abs(X[q, 0] - sg * B.XB[0]) < 1e-3) & (np.hypot(X[q, 1] - a * B.MAST_AT[0], X[q, 2] - b * B.MAST_AT[1]) < R_DISC + .01)], W)[0]
-                    out.append((-sg * F[0], np.hypot(F[1], F[2])))
-        f, v = np.array(out)[:, 0], np.array(out)[:, 1]
-        i, k = np.unravel_index(f.argmax(), f.shape), np.unravel_index((v - C.MU * (p4 - np.clip(f, 0, None))).argmax(), v.shape)
-        self.line(f"M4 8.8 of the mast box, pull: {f[i]:.0f} N, {cases[i[1]][0]}, against the preload of {p4:.0f} N", p4 / max(f[i], 1e-9), need)
-        self.line(f"M4 8.8 of the mast box, across: {v[k]:.0f} N, {cases[k[1]][0]}, against friction", C.MU * max(p4 - max(f[k], 0), 0) / v[k], 1.0)
+            for b in (1, -1):
+                F = [fr.handed(t, q[(abs(X[q, 0] - sg * B.XB[0]) < 1e-3) & (np.hypot(X[q, 1] - a * B.MAST_AT[0], X[q, 2] - b * B.MAST_AT[1]) < (R_DISC if a else B.PIN_R) + .01)], W)[0] for a in (1, -1, 0)]
+                f = [-sg * f[0] for f in F]
+                pull += [np.clip(f[k] + np.clip(f[2], 0, None) / 2, 0, None) for k in (0, 1)]
+                slip += [np.hypot(*F[k][1:]) for k in (0, 1)]
+                pin.append(np.hypot(*F[2][1:]) + sum(np.clip(np.hypot(*F[k][1:]) - C.MU * (p4 - pull[k - 2]), 0, None) for k in (0, 1)))
+        for what, v, allow, name in (("M4 8.8 of the mast box, pull", pull, p4, f"the preload of {p4:.0f} N"), ("pins 8 mm of the mast box, with what the friction of the screws leaves", pin, 1.39 * C.SY["al5052"] * 2 * B.PIN_R * B.T, "yield of the hole's wall")):
+            v = np.array(v)
+            i = np.unravel_index(v.argmax(), v.shape)
+            self.line(f"{what}: {v[i]:.0f} N, {cases[i[1]][0]}, against {name}", allow / max(v[i], 1e-9), need, f"; across a screw at most {np.max(slip):.0f} N" if what[0] == "M" else "")
 
     def line(self, text, sf, need, more=""):
         self.bad += sf < need

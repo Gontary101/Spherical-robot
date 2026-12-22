@@ -514,6 +514,7 @@ class Play:
         """The whole state in a file: physics, controller, map, plan, people, random numbers. Play.load(path).run() goes on from there."""
         import cloudpickle
         tick, self.sim.tick = self.sim.tick, None                    # (the recorder stays behind)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with gzip.open(path, "wb", 1) as f:
             cloudpickle.dump((self, Track.n_id), f)
         self.sim.tick = tick

@@ -175,15 +175,18 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 
 ## body.py (bodies base, mast)
 - Plates `plate_L`, `plate_R` (6061-T6, 5 mm, |y| 60 ... 65, pockets on the inner face) and the bent sheets between them; belly skid at z = -181.
-  Pan and deck are screwed to both plates. The two bulkheads and a small shelf (`mast_shelf`, it holds along x) hang on the right plate alone, and mast box and bays on them: in a hard landing the plates shift by about 0.6 mm against each other
-  in every direction, and a sheet that ties them beside the axle breaks, stiff or springy. Nothing else may be fixed to both plates there.
+  Only pan, deck and the axle tie the plates. In a hard landing the plates shift by about 0.6 mm against each other in every direction, and a sheet that ties them beside the axle breaks, stiff or
+  springy; a sheet on one plate alone lets the bays swing on it by 11 mm (all three were calculated with calc_drop.py). Nothing else may be fixed to both plates, and nothing heavy between them to one.
+- **Mast box** (`mast_box`): stands on four lugs of the ring between the drives (8 x M4, `mast_screw`), moves with the axle and touches neither plate. It carries both bays and the mast.
+  It comes from above over the ring once the frame is on the axle, then the bays from the side. The rods of the mast are to be the first to go in a fall on the head: guide block, box, lugs and ring
+  are calculated with the 490 N that bend them.
 - **Axle** (`drive_ring`, called by wheel.py): a ring between the rear faces of the two drives, 10 x M4 on each, makes one stiff axle of them through both plates. Without it a hard tilted landing would
-  lean the hub by 15 ... 25 mrad and overload deck and bulkheads. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
+  lean the hub by 15 ... 25 mrad and overload the deck. The maker of the RS04 states no load for its rear face: calc_drop.py takes the housing as the weakest usual die-cast aluminium (140 MPa),
   the threads (6 mm deep) and the twelve M2.5 of the front cover from his STEP file. Read the grade on the heads of those M2.5 when the drives arrive: 8.8 or more is asked.
   - Built on the bench: both drives in an angle section, ring between them, 20 screws with 2.3 N m through the windows, connectors free in their notches. Measure the length over the two front faces;
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
-  - Changing a drive: both wheels with their hubs off, left half off, then the axle comes out sideways; mast, bays and deck stay (service.py).
+  - Changing a drive: both wheels with their hubs off, left half off, bays and mast off the ring, then the axle comes out sideways; the deck stays (service.py).
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - Rim of the plates: the face at |y| 65, r 252 ... 287 (over the top 276 ... 287), is where the edge of the wheel lands in a hard tilted drop, with a
@@ -206,7 +209,8 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   down and 376 up; when down it must be inside R_BODY. The tips pass over it at z >= 314.
   - Its two rods are 7075-T6, 10 mm, hard anodised: a blow on the top of the raised head bends them elastically up to about 490 N and 21 mm (5 J; calc_body.py). It stays up on stairs, because localisation
     needs the LiDAR there. A sideways fall on the head faster than about 0.8 m/s bends the rods for good (by hand, with 15 kg of the robot behind the head: an estimate); in the measured falls it met the
-    ground at 0.4 ... 1.6 m/s. The rods are a spare part (US$ 11 each, two spare ones are in the parts list): two M4 at the LiDAR's bracket and one M4 at the rack for each, then out through the bushings.
+    ground at 0.4 ... 1.6 m/s. Of 48 hard pushes in simulation (40 ... 120 N s, on 0 ... 12 deg) the head reaches the ground in 9, and 7 of these bend the rods; without the rods the head would go
+    up to 76 mm (median 39) into the ground, so no rod that fits comes back from all of them. The rods are a spare part (US$ 11 each, two spare ones are in the parts list): two M4 at the LiDAR's bracket and one M4 at the rack for each, then out through the bushings.
   - Two sprung POM shoes in the guide block (`rod_pad`) take the play of the bushings out, about 5 N on each rod.
 - RealSense D435i, vertical, front (x ~ 245, z 10 ... 100, looking +x, tilted down as useful) and the same at the rear.
 - Handle / antennas only if they earn their place.

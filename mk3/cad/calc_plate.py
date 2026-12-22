@@ -50,7 +50,7 @@ class Plate:
     def __init__(self, h=7.0):
         P, J, _ = C.built(("wheel", "arm", "body"))
         sh = solid(P["plate_L"].shape.intersect(box(-400, 30, 0, 100, -400, 400)).fuse(tube(44.0, 59.0, (C0[0], 45, 0), (C0[0], 60, 0))))      # nothing is stressed beyond the clamped hub
-        at = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L", "bulkhead_screw")) and j.seat[1] > 0 and j.seat[0] < 30]
+        at = [(j.seat[0], j.seat[2]) for j in J.values() if j.name.startswith(("pan_screw_L", "deck_screw_L")) and j.seat[1] > 0 and j.seat[0] < 30]
         near = lambda r: np.min([np.hypot(x - a, z - b) for a, b in at], axis=0) < r
         with tempfile.TemporaryDirectory(prefix="plate_") as tmp:
             ids, T = self.mesh(sh, h, tmp)

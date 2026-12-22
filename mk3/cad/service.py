@@ -65,7 +65,8 @@ JOBS = {
         ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_), ("outer boss", None, r"omni_boss_R0", neg(Y_)), ("inner boss", None, r"omni_boss_R1", Y_),
         ("shaft with its bearings", None, r"tip_shaft_R|tip_(bearing|spacer)_R\d?", None, PRESS), ("detent plungers", None, r"arm_detent_plunger_R\d", None)],
 }
-JOBS["drive actuators out, the left half is off"] = [("axle: both drives with their ring", r"act_R\d", r"drive_[LR]|drive_ring|ring_shim", Y_)]
+JOBS["drive actuators out, the left half is off"] = [
+    ("front bay", r"bay_screw_F\d", "UNIT:front bay", Y_), ("rear bay", r"bay_screw_R\d", r"bay_R", Y_), ("front pins, pulled with an M5 screw in their thread", None, r"mast_pin_F\d", X_), ("rear pins", None, r"mast_pin_R\d", neg(X_)), ("mast with its box, up off the ring", r"mast_screw_[FR]\d", "UNIT:mast", Z_), ("axle: both drives with their ring", r"act_R\d", r"drive_[LR]|drive_ring|ring_shim", Y_)]
 JOBS["axle on the bench: change one drive"] = [("left drive", r"ring_screw_L\d", r"drive_L|ring_shim", Y_)]
 POSED = {k: ARMS for k in JOBS if " tip" in k or " arm" in k}
 LATCH = {k: ("latch_F", 1) if "front" in k else ("latch_R", -1) for k in JOBS if "drawer" in k or "change the" in k and "arm" in k}      # a quarter turn by hand opens it
@@ -74,14 +75,15 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
-        {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; mast, bays, deck and front arm stay. "
+        {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; deck and front arm stay. The mast's box stands on the ring between the drives: "
+            "bays and mast come off first; its eight screws and four pins sit behind the bays. "
             "Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
 
 def units():
     U = {u: f for m in MODULES for u, f in getattr(importlib.import_module(m), "UNITS", [])}
-    H, frame = dict(HALVES), re.compile(r"belly_pan|deck|bulkhead_[FR]|bay_[FR]").fullmatch
-    return U | {"robot without its left half": lambda n: any(f(n) for f in (H["right half"], H["axle"], H["front bay"], U["mast"], frame))}
+    H, frame = dict(HALVES), re.compile(r"belly_pan|deck|bay_[FR]").fullmatch
+    return U | {"front bay": H["front bay"], "robot without its left half": lambda n: any(f(n) for f in (H["right half"], H["axle"], H["front bay"], U["mast"], frame))}
 
 
 def match(rx, names, U):

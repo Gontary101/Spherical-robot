@@ -60,16 +60,11 @@ class Body:
     def __init__(self, mass=None, up=0.0):
         """mass (kg) and up (m, centre of mass of the whole robot higher than in the table) where they are known better."""
         import model
-        M, ar = model.load_masses(), 0.030                         # ar: rotor inertia at the output
-        if M is None:
-            E = model.EST
-            b, w, a, t = E["base"], E["wheelL"], E["armF"], E["tip"]["mass"]
-            mb, zb, Ib, mw, Iw = b["mass"], b["com"][2], b["I"][1], w["mass"], w["I"][1]
-            ma, lc, Ia = a["mass"], a["com_along"], a["I_lat"]
-        else:
-            I = lambda k: float(np.array(M[k]["I"])[1] if np.ndim(M[k]["I"]) == 1 else np.array(M[k]["I"])[1, 1])
-            mb, zb, Ib, mw, Iw = M["base"]["mass"], M["base"]["com"][2], I("base"), M["wheelL"]["mass"], I("wheelL")
-            ma, lc, Ia, t = M["armF"]["mass"], float(np.hypot(*np.array(M["armF"]["com"])[[0, 2]])), I("armF"), M["tip"]["mass"]
+        T, ar = model.load_masses(), 0.030                         # ar: rotor inertia at the output
+        both = lambda f, k: (f(T[k[0]]) + f(T[k[1]])) / 2          # (front and rear arm differ by a few grams)
+        m, Iy, arm, tip = (lambda e: e["mass"]), (lambda e: e["I"][1][1]), ("armF", "armR"), ("tip", "tipR")
+        mb, zb, Ib, mw, Iw = m(T["base"]), T["base"]["com"][2], Iy(T["base"]), m(T["wheelL"]), Iy(T["wheelL"])
+        ma, lc, Ia, t = both(m, arm), both(lambda e: math.hypot(e["com"][0], e["com"][2]), arm), both(Iy, arm), both(m, tip)
         self.nominal = mb + 2 * mw + 2 * (ma + t)
         self.M = mass or self.nominal
         self.Iw = 2 * (Iw + ar)

@@ -241,10 +241,13 @@ RING_R, RING_F, RING_SH, RING_T = (48.2, 58.0), 6.0, 0.3, 2.3          # outside
 RING_Y = I.DRIVE_O + S.RS04["rear_mount"]          # 21: rear mounting face of the drives
 SPEC["drive_ring"] = dict(material="6061-T6", process="turn, mill 8 posts with 4 lugs, two notches for the connectors, drill 20, tap 8 x M4", finish="clear anodise, both faces skimmed in one setup", price=95.0, fit="length 41.7 +-0.03, faces parallel within 0.02; 127.9 -0.1 over the lugs, the mast box is 128 wide inside",
                           tool="hex key 3 mm with its short leg cut to 18 mm", note="all 20 screws are tightened from outside through the windows, on the bench, both drives lying in an angle section")
+SPEC["mast_pin"] = dict(pn="DIN 7979-D 8 m6 x 20, hardened, inner thread M5", supplier="fastener dealer", price=0.9, verified=False, source="standard part; pulled out with an M5 screw", note="holes 8 H7 through wall and lug in one pass, the box screwed on")
 SPEC["ring_shim"] = dict(material="stainless 1.4301 shim, 0.1 and 0.2 mm (order four of 0.1, two of 0.2)", process="laser cut", finish="deburred", price=9.0, note="as many as the measured length asks for: assembly step A")
 
 
-LUG_Z, MAST_AT = (29.0, 38.8), (13.0, 33.9)      # lugs at the posts at 36 deg, between the windows for the keys; y, z of the screws of the mast box in them
+LUG_Z, MAST_AT = (27.4, 41.0), (13.0, 34.2)      # lugs at the posts at 36 deg, between the windows for the keys; y, z of the screws of the mast box in them
+PIN_R, PIN_L = 4.0, 20.0
+WIDE = {0: (2.5, -2), 9: (2, -2.5), 4: (2.5, -2), 5: (2, -2.5), 1: (3, 0), 8: (0, -3), 3: (0, -3), 6: (3, 0)}      # deg that the windows beside the lugs give up to the posts
 
 
 def drive_ring():
@@ -252,9 +255,14 @@ def drive_ring():
     and its flange is open. Shims at the left drive bring drives and ring to the length that the frame has between its plates: else a wrong length would bend the plates (calc_drop.py)."""
     (a, b), y, f = RING_R, RING_Y, RING_F
     s = tube(a, b, (0, -y, 0), (0, y - RING_SH, 0))
-    s = s.cut(*[sector(a - 5, b + 5, 6 + 36 * k, 30 + 36 * k, f - y, y - f, 6) for k in range(10)])
+    s = s.cut(*[sector(a - 5, b + 5, 6 + 36 * k + WIDE.get(k, (0, 0))[0], 30 + 36 * k + WIDE.get(k, (0, 0))[1], f - y, y - f, 6) for k in range(10)])
     lug = [box(*sorted((m * 40, m * XB[0])), -y, y - RING_SH, *sorted((n * LUG_Z[0], n * LUG_Z[1]))).cut(cyl(b - .5, (0, -30, 0), (0, 30, 0))) for m in (1, -1) for n in (1, -1)]
-    return solid(s.fuse(*lug).cut(*_notches()).clean())
+    return solid(s.fuse(*lug).cut(*_notches(), *[mast_pin(m, n) for m in (1, -1) for n in (1, -1)]).clean())
+
+
+def mast_pin(m, n):
+    """Between the two screws of a lug, flush with the wall of the mast box: takes what their friction does not."""
+    return cyl(PIN_R, (m * (XB[1] - PIN_L), 0, n * MAST_AT[1]), (m * XB[1], 0, n * MAST_AT[1]))
 
 
 def _notches():
@@ -1189,7 +1197,7 @@ def mast_box():
     s = s.cut(cyl(62.5, (0, -50, 0), (0, 50, 0)), box(-62.5, 62.5, -50, 50, -90, 0))      # comes from above over the ring; 2.5 mm around the drives
     s = s.fuse(*[box(37.5, 38 + R_STEP, *sorted((m * (w - T), m * w)), 96.5, 97 + R_STEP).cut(cyl(R_STEP, (38 + R_STEP, -50, 97 + R_STEP), (38 + R_STEP, 50, 97 + R_STEP))) for m in (1, -1)])
     s = s.cut(extrude_yz(rrect(0, 73, 34, 22, 7), -b - 1, b + 1))
-    s = s.cut(box(-35.5, 30, 25, 40, 156, 206), box(-b - 1, -a + 1, -18, 18, 104, 176), box(-35.5, 30, -40, -25, 156, 206), *[box(-52, 28, *q, 82, 144) for q in ((-40, -25), (25, 40))])
+    s = s.cut(*[mast_pin(m, n) for m in (1, -1) for n in (1, -1)], *[extrude_xz(rrect(*q, 12), -40, 40) for q in ((4.0, 184.0, 52.0, 44.0), (-8.0, 113.0, 68.0, 46.0))], extrude_yz(rrect(0, 132, 36, 56, 9), -b - 1, -a + 1))
     return solid(s.clean())
 
 
@@ -1269,6 +1277,10 @@ def mast(k):
     x, z = PIN
     k.add("mast_box", mast_box(), rho="al")
     for t, sg in (("F", 1), ("R", -1)):
+        for i in (0, 1):
+            k.add(f"mast_pin_{t}{i}", mast_pin(sg, 1 - 2 * i), key="mast_pin", render="steel", mass=0.0065, kind="cots")
+            k.link(f"mast_pin_{t}{i}", "drive_ring", "press fit H7/m6")
+            k.link(f"mast_pin_{t}{i}", "mast_box", "in its hole, both reamed together")
         for i, (a, b) in enumerate(((1, 1), (-1, 1), (1, -1), (-1, -1))):
             k.screw(f"mast_screw_{t}{i}", 4, (sg * XB[1], a * MAST_AT[0], b * MAST_AT[1]), (-sg, 0, 0), ["mast_box", "drive_ring"], head="BHCS", grade="8.8", max_engage=8.0, L=10, step="B8 mast and bays", tool_len=60)
     k.add("guide_block", guide_block(), render="nylon", rho="pa12")
@@ -1292,8 +1304,9 @@ def mast(k):
         k.link(f"rod_pad_{s}", "guide_block", "slides in it")
         k.link(f"rod_pad_{s}", "pad_spring", "in its bore")
     k.add("pad_spring", spring, render="steel", mass=0.0008, kind="cots")
-    for i, (y, zz) in enumerate(GUIDE_AT):
+    for i in range(4):
         k.screw(f"guide_screw_s{i}", 3, (GUIDE_SIDE[0], (1, -1)[i % 2] * YW, GUIDE_SIDE[1 + i // 2]), (0, (-1, 1)[i % 2], 0), ["mast_box", "guide_block"], end="insert", head="FHCS", L=8, step="M mast on the bench", tool_len=60)
+    for i, (y, zz) in enumerate(GUIDE_AT):
         k.screw(f"guide_screw{i}", 4, (-XB[1], y, zz), (1, 0, 0), ["mast_box", "guide_block"], end="insert", head="BHCS", L=8, step="M mast on the bench", tool_len=60)
     # ---- servo, rack, pinion
     k.add("servo", box(-23.2, 22.0, -30.5, 1.2, z - 12.35, z + 12.35).fuse(cyl(10.0, (x, 1.0, z), (x, 4.8, z))), render="motor_black", mass=0.055, kind="cots")
