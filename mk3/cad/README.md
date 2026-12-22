@@ -102,7 +102,10 @@ rubber, the bending of the printed shell. `calc_wheel.py` compares it with the t
 - Origin: crown pad `wheel_crown.py` (plane strain); side pad 3D finite elements of the real pad on a rigid shell, large deflection, no friction, up to 3.5 mm on an edge and 2 mm on flat
   ground; shell `wheel_fe.py`, linear. The band is an assumption for the scatter of printed TPU 85A.
 
-@@LIMITS@@
+**Limits per wheel on an edge: 820 N once, 600 N for 20,000 steps.** The rubber sets them, no longer the printed shell: at 820 N about 1 mm of the side pads' 4.5 mm is left between edge and skin, and the
+table ends near there. The shell's corner beside the crown sees 25 MPa at 820 N (strength 54: factor 2.1) and 17 MPa at 600 N (31.6 allowed for 20,000 loads: factor 1.9; 1.15 is asked).
+At 600 N the rib is stretched by 27 %, 0.45 kJ/m2 at a flaw of 0.1 mm; moulded TPU grows a crack by less than 1 nm per load below 1.0 kJ/m2 (Scetta et al., Polymer Testing 97 (2021) 107140). Printed TPU
+is not tested, hence the bench test. Upright on flat ground the corner sees 6.5 MPa at the daily 415 N: factor 3.1 after 20,000 km.
 
 **Test of the first pads, before the others are printed.** The law depends on the print, so print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl` (PLA, 4 walls, 40 % filling: the shell's
 outside as a rigid stand; the rib of the side pad lies next to the crown's seat). Put **one** pad on it at a time, press it from above parallel to the axle's line with a drill stand or a press on a bathroom

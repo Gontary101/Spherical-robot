@@ -209,7 +209,7 @@ def hemisphere():
     cases += [(f"1500 N |y| {y:.0f}", y, tuple(F_FALL * c for c in normal(y)), off) for y in POINTS for off in (0.0, 18.0)]
     # an upright wheel stands on its crown and on both side pads' ribs: the load is somewhere between the crown's seat and the shell's shoulder, so both ends are checked
     cases += [(f"{n}, shoulder", RIB, F, off) for n, F, off in (("LC1", (-F1[2], 0.0), 0.0), ("LC2", (F2[0], 0.0), 18.0), ("LC3 in", (-F3[2], -F3[1]), 0.0), ("LC3 out", (-F3[2], F3[1]), 0.0), ("1500 N flat", (-F_FALL, 0.0), 0.0), ("1500 N flat", (-F_FALL, 0.0), 18.0))]
-    worst, soft, drop, h1 = {}, 1e9, {}, {}
+    worst, soft, drop, h1, inner = {}, 1e9, {}, {}, {}
 
     def note(what, val, allow, case, unit="MPa", need=1.5, part="hemisphere", inverse=False):
         sf = val / allow if inverse else allow / max(val, 1e-9)
@@ -244,6 +244,10 @@ def hemisphere():
             if y != RIB:
                 drop[y, off] = (P, f, v, o)
             top = strap(o, f)
+            U = H.m.U
+            H.m.U = U * f
+            inner[d] = H.gap(I.POD_R1)
+            H.m.U = U
             for n, (val, at) in zip(("disc", "star"), top):
                 note(f"{n} straps, true shape, 2nd order", val, SY["al7075"], d, need=1.0, part="drop")
             note("pairs of straps, buckling", o["pair"] / f, 1.0, d, "-", 1.0, "drop", True)
@@ -289,11 +293,15 @@ def hemisphere():
     row("half the robot", "tread, flat", "compression", x, 5.0, "mm", 1.0)
     e = .084 * x / 6.0
     row("1e6 loads", "crown pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.1f} % strain (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 50.0, "J/m2", 1.5)    # threshold of rubber, assumed for TPU
-    row("LC1", "tread, flat", "compression; the skin is this far below the crown", T.sink(F1[2], "flat"), T.skin.min(), "mm", 1.0)
+    row("LC1", "tread, flat", f"rubber left between ground and skin at {T.sink(F1[2], 'flat'):.1f} mm", T.press(T.sink(F1[2], "flat"), "flat")["left"], W.T_PAD, "mm", 1.0, inverse=True)
     row("LC1", "printed shell", "flat ground, corner beside the crown", T.stress(), SY["pa11"])
-    row("half the robot", "tread, edge", "compression on a nosing; the skin is this far below", T.sink(N, "edge"), T.skin.min(), "mm")
+    row("half the robot", "tread, edge", "compression; 540 N may take 5.5 mm", T.sink(N, "edge"), 5.5, "mm")
+    P = drop[90.0, 0.0][0]
+    T.sink(P, "flat")
+    row(f"{DROP} m upright", "printed shell", f"corner beside the crown at {P / 1e3:.1f} kN on each wheel, strain (Neuber)", 100 * T.stress() ** 2 / W.E_SH / SY["pa11"], BREAK, "%", 1.0)
     for load, what, allow, need in ((ONCE, "once, elastic peak against strength", SY["pa11"], 1.3), (OFTEN, "20,000 steps, elastic peak", pa11_e(2e4) / BAD, 1.15)):
-        row(f"edge {load:.0f} N", "tread, edge", "compression; the skin is this far below the crown", T.sink(load, "edge"), T.skin.min(), "mm", 1.0)
+        left = T.press(T.sink(load, "edge"), "edge")["left"]             # the skin bends away under the load, so its free position says nothing
+        row(f"edge {load:.0f} N", "tread, edge", f"rubber left between edge and skin at {T.sink(load, 'edge'):.1f} mm; the pad's base alone is {W.T_PAD} mm", left, W.T_PAD, "mm", 1.0, inverse=True)
         row(f"edge {load:.0f} N", "printed shell", what, T.stress(), allow, need=need)
     e = float(np.interp(T.press(T.sink(OFTEN, "edge"), "edge")["pressed"], *zip(*tyre.TENSION))) / 100
     row(f"edge {OFTEN:.0f} N", "side pads", f"tearing energy of a 0.1 mm flaw at {100 * e:.0f} % tension (J/m2)", 2 * math.pi * .5 * W.E_TPU * e * e * .1 * 1e3, 1000.0, "J/m2", 1.0)    # moulded TPU: below 1 nm per load (Scetta 2021); printed: bench test
@@ -322,6 +330,7 @@ def hemisphere():
         note("printed shell, tension across the wall's widest span", q["z"], SY["pa11"], f"{DROP} m |y| {y:.0f}", need=1.0)
         note("printed shell, strain at the worst fillet (Neuber)", 100 * e * e / W.E_SH / SY["pa11"], BREAK, f"{DROP} m |y| {y:.0f}", "%", 1.0)
         dent.append(f"|y| {y:.0f}: {100 * e * e / W.E_SH / SY['pa11']:.0f} %, {q['z']:.0f} MPa")
+    say.append(f"gap between shell and the bowl's equipment at the lowest point of a {DROP} m drop (no demand, linear): " + ", ".join(f"{k.split(' m ')[1]}: {v:.1f} mm" for k, v in inner.items()))
     low = wheel_fe.Hemisphere(W, E=W.E_LOW)
     for off in (0.0, 18.0):
         low.load(90.0, (-F_FALL, 0.0), off, crown=True)

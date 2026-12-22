@@ -229,7 +229,7 @@ def sett_relief(uv):
 
 
 def sett_sand(x, y):
-    """Top of the sand in the joints of the setts: 4.5 mm below the crowns in the middle, uneven, washed out here and there."""
+    """Top of the sand in the joints of the setts: 5 mm below the crowns in the middle, uneven, washed out here and there."""
     if not _SAND:
         r = np.random.default_rng(77)
         _SAND.extend((d, r.uniform(-1, 1, (64, 64))) for d in (0.43, 0.11, 0.024))
@@ -240,7 +240,7 @@ def sett_sand(x, y):
         a, b = x / d - i, y / d - j
         a, b = (3 - 2 * a) * a * a, (3 - 2 * b) * b * b
         v.append((1 - a) * ((1 - b) * g[i % 64, j % 64] + b * g[i % 64, (j + 1) % 64]) + a * ((1 - b) * g[(i + 1) % 64, j % 64] + b * g[(i + 1) % 64, (j + 1) % 64]))
-    return sett_plane(x, y) - np.clip(0.0045 + 0.0024 * v[0] + 0.0020 * v[1] + 0.0007 * v[2] + 0.004 * np.clip(-0.45 - v[1], 0, 1), 0.0022, 0.0085)
+    return sett_plane(x, y) - np.clip(0.0052 + 0.0020 * v[0] + 0.0018 * v[1] + 0.0007 * v[2] + 0.004 * np.clip(-0.45 - v[1], 0, 1), 0.0030, 0.0088)
 
 
 def sett_z(x, y):

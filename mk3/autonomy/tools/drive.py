@@ -6,7 +6,7 @@ In the file: t, q (robot joints, 500 Hz), qd (velocity of the axle's middle, wor
 import math, os, re, sys, time
 sys.path.insert(0, os.environ.get("AUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import mujoco, numpy as np
-from scipy.ndimage import gaussian_filter1d
+from scipy.ndimage import distance_transform_edt, gaussian_filter1d
 import play, quarterworld as Q
 from planner import Caps
 OUT, UNTIL = sys.argv[1], float(sys.argv[2]) if len(sys.argv) > 2 else 1e9
@@ -29,6 +29,9 @@ def square(w, p, room=0.9):
     z = w.ground(p[:, 0], p[:, 1])
     step = np.r_[0, np.abs(np.diff(z))]                             # over 5 cm: a kerb, not a slope
     on, out, at, i = np.flatnonzero(step > 0.018), [], [], 0
+    M, cell = w.prior, w.prior["cell"]
+    room_at = distance_transform_edt(~M["occ"]) * cell
+    free = lambda q: room_at[((q[:, 1] - M["origin"][1]) / cell).astype(int), ((q[:, 0] - M["origin"][0]) / cell).astype(int)].min()  # noqa: E731
     groups = np.split(on, np.flatnonzero(np.diff(on) > 1.6 / 0.05) + 1) if len(on) else []
     for g in groups:
         a, b = g[0], g[-1]
@@ -41,8 +44,13 @@ def square(w, p, room=0.9):
         d = p[min(b + 10, len(p) - 1)] - p[max(a - 10, 0)]
         n = n if n @ d > 0 else -n
         L = np.linalg.norm(p[b] - c)
-        lo, hi = max(a - int((room + 0.7) / 0.05), i), min(b + int((room + 0.7) / 0.05), len(p))
-        out += [p[i:lo], np.array([c - room * n, c, c + (L + room) * n])]
+        for k in (1.0, 0.7, 0.45, 0.0):                             # only where there is room for it: 0.32 m the robot, 0.13 m to spare
+            lo, hi = max(a - int((room + 0.7) * k / 0.05), i), min(b + int((room + 0.7) * k / 0.05), len(p))
+            line = np.array([c - room * k * n, c, c + (L + room * k) * n])
+            whole = np.concatenate([p[lo:lo + 1], line, p[hi - 1:hi]])
+            if k == 0 or free(np.concatenate([u + (v - u) * np.linspace(0, 1, 30)[:, None] for u, v in zip(whole, whole[1:])])) > 0.45:
+                break
+        out += [p[i:lo], line] if k else [p[i:hi]]
         at.append((c, L))
         i = hi
     return np.concatenate(out + [p[i:]]), at

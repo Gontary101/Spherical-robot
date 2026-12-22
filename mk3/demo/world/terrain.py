@@ -248,7 +248,48 @@ def fence(coll):
             k += 1
 
 
+def openings():
+    """Where ground of the quarter takes the place of ground of the square: (x0, x1, y0, y1, names)."""
+    ya, yb, g = Q.ZEBRA["y"] - Q.ZEBRA["w"] / 2, Q.ZEBRA["y"] + Q.ZEBRA["w"] / 2, 0.002
+    paved = ("pavement_slabs", "pavement_bed", "pavement_far")
+    return [(L.X_KERB - 0.01, L.X_KERB + 0.8 + g, ya - g, yb + g, ("kerb", "kerb_joints", "setts", *paved)), (L.X_OPP - 0.8 - g, L.X_OPP + 0.01, ya - g, yb + g, ("kerb_opposite", *paved)),
+            (L.GUT_X - 0.0005, L.X_KERB, ya - g, yb + g, ("gutter",)),
+            *((q["x0"] - g, q["x1"], q["y0"] - g, q["y1"] + g, paved) for q in (Q.LANE, Q.PASS))]
+
+
+def open_ground(coll):
+    """Cuts these places out of the meshes of ground.py, as quarter.cuts() does with the solids of the physics."""
+    import bmesh
+    import bpy
+    for x0, x1, y0, y1, names in openings():
+        for n in names:
+            o = bpy.data.objects.get(n)
+            if o is None:
+                continue
+            m = bmesh.new()
+            m.from_mesh(o.data)
+
+            def hit():
+                out = []
+                for f in m.faces:
+                    X, Y = [v.co.x for v in f.verts], [v.co.y for v in f.verts]
+                    if max(X) > x0 + 1e-6 and min(X) < x1 - 1e-6 and max(Y) > y0 + 1e-6 and min(Y) < y1 - 1e-6:
+                        out.append(f)
+                return out
+            for co, no in (((x0, 0, 0), (1, 0, 0)), ((x1, 0, 0), (1, 0, 0)), ((0, y0, 0), (0, 1, 0)), ((0, y1, 0), (0, 1, 0))):
+                F = hit()
+                if F:
+                    bmesh.ops.bisect_plane(m, geom=F + list({e for f in F for e in f.edges}) + list({v for f in F for v in f.verts}), dist=1e-6, plane_co=co, plane_no=no)
+            F = [f for f in hit() if x0 < f.calc_center_median().x < x1 and y0 < f.calc_center_median().y < y1]
+            if F:
+                bmesh.ops.delete(m, geom=F, context="FACES")
+                m.to_mesh(o.data)
+                print(f"  terrain: {n} opened at x {x0:.1f} .. {x1:.1f}, y {y0:.1f} .. {y1:.1f}")
+            m.free()
+
+
 def build(coll):
+    open_ground(coll)
     park(coll)
     lanes(coll)
     crossing(coll)

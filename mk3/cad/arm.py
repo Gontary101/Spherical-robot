@@ -321,7 +321,7 @@ def build():
                 add(cu, W(cyl(STOP_R, (ds, CUP_Y[sg], z), (ds, I.PL_IN - 0.3, z)).cut(cyl(PIN_R, (ds, CUP_Y[sg] + 1.5, z), (ds, 61, z))), l2), "base", key="arm_stop_cup", render="tpu", rho="tpu")
                 J.append(Joint(f"arm_stop_screw_{s}{k}", 8, w((ds, I.PL_OUT, z), l2), dn, [near, po], head="BHCS", grade="8.8", L=16, precut=(near,), step="A6 stops on the near plate"))
                 cut[near].append(W(cyl(5.05, (ds, I.PL_IN - 1, z), (ds, I.PL_OUT + 1, z)), l2))       # a spigot takes the stop force, not friction
-            K += [(cu, po, "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
+            K += [(cu, po, "bead of the cup snaps over 4.6 mm into the post's groove" if sg > 0 else "stretched over the post"), (po, act.name, "both on the body plates (module body)")]
         for k, d in enumerate(DET_S):
             pg, dp = f"arm_detent_plunger_{s}{k}", f"arm_detent_pin_{s}{k}"
             add(pg, W(plunger(d)), A, key="plunger", render="steel", mass=0.0067, kind="cots")

@@ -4,6 +4,7 @@
 #                                             folder (absolute path, e.g. your scratch folder; at most 200 MB) goes to /content/w/<name>/<its last part>
 #   cpu.sh run <name> <cores> '<command>'     cores 2, 4, 6 or 8; runs in /content/w/<name>, waits for free cores, waits for the end (at most
 #                                             2 hours), prints the end of the output, returns its exit code. Start it as a background command.
+#                                             8 cores: starts as soon as 6 are free, so that one straggler does not stop the whole line. Prefer 2 to 4.
 #   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
 #   cpu.sh jobs                               what runs there
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
@@ -23,7 +24,7 @@ sync)
 run)
   n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
   exec 6>"$D/env/$S.queue"; flock 6; got=0                    # waiting line; lanes of 2 cores each, descriptors 11 to 14
-  while [ $got -lt $n ]; do for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -lt $n ] && sleep 3; done
+  need=$(( n == 4 ? 3 : n )); while [ $got -lt $need ]; do for i in 1 2 3 4; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -lt $need ] && sleep 3; done
   exec 6>&-
   id=$name-$(date +%s)-$$; printf '%s\n' "$4" > $t/cmd
   python3 - "$t" "$id" "$W/$name" "$3" <<'P'

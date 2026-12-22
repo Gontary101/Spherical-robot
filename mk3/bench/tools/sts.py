@@ -13,7 +13,7 @@ def job(a):
     import ride
     for kv in filter(None,st.split(';')):
         k,x=kv.split('='); x=[float(y) for y in x.split(',')]
-        setattr(B.LL.W.Drive if hasattr(B.LL.W.Drive,k) else ride.Ride if hasattr(ride.Ride,k) else B.LL.W.Params,k,x[0])
+        setattr(B.LL.LowLevel if hasattr(B.LL.LowLevel,k) else B.LL.W.Drive if hasattr(B.LL.W.Drive,k) else ride.Ride if hasattr(ride.Ride,k) else B.LL.W.Params,k,x[0])
     H=[]; o=B.Log.__init__
     def init(self,rows,r,ll): o(self,rows,r,ll); H.append(self)
     B.Log.__init__=init
