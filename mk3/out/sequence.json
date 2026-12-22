@@ -1,5 +1,5 @@
 {
- "commit": "00ce1c1",
+ "commit": "1008ab3 + changes",
  "stuck": 0,
  "units": {
   "right half": [
@@ -30,7 +30,267 @@
     ]
    }
   ],
+  "half shell a L": [
+   {
+    "what": "shell4_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "shell4_L"
+    ]
+   },
+   {
+    "what": "shell3_L",
+    "how": "slide",
+    "dir": [
+     0.777,
+     0.0,
+     -0.629
+    ],
+    "parts": [
+     "shell3_L"
+    ]
+   },
+   {
+    "what": "shell2_L",
+    "how": "slide",
+    "dir": [
+     0.999,
+     0.0,
+     -0.052
+    ],
+    "parts": [
+     "shell2_L"
+    ]
+   },
+   {
+    "what": "shell1_L",
+    "how": "slide",
+    "dir": [
+     0.839,
+     0.0,
+     0.545
+    ],
+    "parts": [
+     "shell1_L"
+    ]
+   },
+   {
+    "what": "shell0_L",
+    "how": "slide",
+    "dir": [
+     0.358,
+     0.0,
+     0.934
+    ],
+    "parts": [
+     "shell0_L"
+    ]
+   }
+  ],
+  "half shell b L": [
+   {
+    "what": "shell8_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "shell8_L"
+    ]
+   },
+   {
+    "what": "shell7_L",
+    "how": "slide",
+    "dir": [
+     -0.999,
+     0.0,
+     0.052
+    ],
+    "parts": [
+     "shell7_L"
+    ]
+   },
+   {
+    "what": "shell6_L",
+    "how": "slide",
+    "dir": [
+     -0.839,
+     0.0,
+     -0.545
+    ],
+    "parts": [
+     "shell6_L"
+    ]
+   },
+   {
+    "what": "shell5_L",
+    "how": "slide",
+    "dir": [
+     -0.358,
+     0.0,
+     -0.934
+    ],
+    "parts": [
+     "shell5_L"
+    ]
+   },
+   {
+    "what": "shell9_L",
+    "how": "slide",
+    "dir": [
+     0.777,
+     0.0,
+     -0.629
+    ],
+    "parts": [
+     "shell9_L"
+    ]
+   }
+  ],
+  "half shell a R": [
+   {
+    "what": "shell3_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "shell3_R"
+    ]
+   },
+   {
+    "what": "shell2_R",
+    "how": "slide",
+    "dir": [
+     0.999,
+     0.0,
+     0.052
+    ],
+    "parts": [
+     "shell2_R"
+    ]
+   },
+   {
+    "what": "shell4_R",
+    "how": "slide",
+    "dir": [
+     -0.777,
+     0.0,
+     -0.629
+    ],
+    "parts": [
+     "shell4_R"
+    ]
+   },
+   {
+    "what": "shell1_R",
+    "how": "slide",
+    "dir": [
+     0.839,
+     0.0,
+     -0.545
+    ],
+    "parts": [
+     "shell1_R"
+    ]
+   },
+   {
+    "what": "shell0_R",
+    "how": "slide",
+    "dir": [
+     0.358,
+     0.0,
+     -0.934
+    ],
+    "parts": [
+     "shell0_R"
+    ]
+   }
+  ],
+  "half shell b R": [
+   {
+    "what": "shell6_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "shell6_R"
+    ]
+   },
+   {
+    "what": "shell7_R",
+    "how": "slide",
+    "dir": [
+     0.839,
+     0.0,
+     -0.545
+    ],
+    "parts": [
+     "shell7_R"
+    ]
+   },
+   {
+    "what": "shell5_R",
+    "how": "slide",
+    "dir": [
+     -0.358,
+     0.0,
+     0.934
+    ],
+    "parts": [
+     "shell5_R"
+    ]
+   },
+   {
+    "what": "shell8_R",
+    "how": "slide",
+    "dir": [
+     0.999,
+     0.0,
+     0.052
+    ],
+    "parts": [
+     "shell8_R"
+    ]
+   },
+   {
+    "what": "shell9_R",
+    "how": "slide",
+    "dir": [
+     0.777,
+     0.0,
+     0.629
+    ],
+    "parts": [
+     "shell9_R"
+    ]
+   }
+  ],
   "hub core L": [
+   {
+    "what": "bearing0_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "bearing0_L"
+    ]
+   },
    {
     "what": "bearing1_L",
     "how": "slide",
@@ -77,18 +337,6 @@
     ],
     "parts": [
      "vring_L"
-    ]
-   },
-   {
-    "what": "bearing0_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "bearing0_L"
     ]
    },
    {
@@ -142,11 +390,35 @@
   ],
   "hub core R": [
    {
-    "what": "bearing1_R",
+    "what": "shim0_R",
     "how": "slide",
     "dir": [
      0.0,
      1.0,
+     0.0
+    ],
+    "parts": [
+     "shim0_R"
+    ]
+   },
+   {
+    "what": "bearing0_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "bearing0_R"
+    ]
+   },
+   {
+    "what": "bearing1_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
      0.0
     ],
     "parts": [
@@ -170,7 +442,7 @@
     "how": "slide",
     "dir": [
      0.0,
-     1.0,
+     -1.0,
      0.0
     ],
     "parts": [
@@ -187,30 +459,6 @@
     ],
     "parts": [
      "hub_R"
-    ]
-   },
-   {
-    "what": "shim0_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "parts": [
-     "shim0_R"
-    ]
-   },
-   {
-    "what": "bearing0_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "parts": [
-     "bearing0_R"
     ]
    },
    {
@@ -250,9 +498,9 @@
     ]
    }
   ],
-  "hemisphere L": [
+  "shell ring L": [
    {
-    "what": "shell8_L",
+    "what": "half shell b L",
     "how": "slide",
     "dir": [
      0.0,
@@ -260,15 +508,67 @@
      0.0
     ],
     "parts": [
-     "edge_L80_insert",
-     "edge_L81_insert",
-     "rim_L80_insert",
-     "rim_L81_insert",
-     "shell8_L"
+     "shell5_L",
+     "shell6_L",
+     "shell7_L",
+     "shell8_L",
+     "shell9_L"
     ]
    },
    {
-    "what": "shell0_L",
+    "what": "half shell a L",
+    "how": "slide",
+    "dir": [
+     0.233,
+     0.0,
+     -0.972
+    ],
+    "parts": [
+     "shell0_L",
+     "shell1_L",
+     "shell2_L",
+     "shell3_L",
+     "shell4_L"
+    ]
+   }
+  ],
+  "shell ring R": [
+   {
+    "what": "half shell b R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": [
+     "shell5_R",
+     "shell6_R",
+     "shell7_R",
+     "shell8_R",
+     "shell9_R"
+    ]
+   },
+   {
+    "what": "half shell a R",
+    "how": "slide",
+    "dir": [
+     0.233,
+     0.0,
+     0.972
+    ],
+    "parts": [
+     "shell0_R",
+     "shell1_R",
+     "shell2_R",
+     "shell3_R",
+     "shell4_R"
+    ]
+   }
+  ],
+  "hemisphere L": [
+   {
+    "what": "shell ring L",
     "how": "slide",
     "dir": [
      0.0,
@@ -278,132 +578,53 @@
     "parts": [
      "edge_L00_insert",
      "edge_L01_insert",
-     "rim_L00_insert",
-     "rim_L01_insert",
-     "shell0_L"
-    ]
-   },
-   {
-    "what": "shell6_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "parts": [
-     "edge_L60_insert",
-     "edge_L61_insert",
-     "rim_L60_insert",
-     "rim_L61_insert",
-     "shell6_L"
-    ]
-   },
-   {
-    "what": "shell5_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "edge_L50_insert",
-     "edge_L51_insert",
-     "rim_L50_insert",
-     "rim_L51_insert",
-     "shell5_L"
-    ]
-   },
-   {
-    "what": "shell4_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "edge_L40_insert",
-     "edge_L41_insert",
-     "rim_L40_insert",
-     "rim_L41_insert",
-     "shell4_L"
-    ]
-   },
-   {
-    "what": "shell3_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "edge_L30_insert",
-     "edge_L31_insert",
-     "rim_L30_insert",
-     "rim_L31_insert",
-     "shell3_L"
-    ]
-   },
-   {
-    "what": "shell2_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "edge_L20_insert",
-     "edge_L21_insert",
-     "rim_L20_insert",
-     "rim_L21_insert",
-     "shell2_L"
-    ]
-   },
-   {
-    "what": "shell1_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
      "edge_L10_insert",
      "edge_L11_insert",
-     "rim_L10_insert",
-     "rim_L11_insert",
-     "shell1_L"
-    ]
-   },
-   {
-    "what": "crown_pad1_L",
-    "how": "slide",
-    "dir": [
-     0.775,
-     0.0,
-     -0.632
-    ],
-    "parts": [
-     "crown_pad1_L"
-    ]
-   },
-   {
-    "what": "shell9_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
+     "edge_L20_insert",
+     "edge_L21_insert",
+     "edge_L30_insert",
+     "edge_L31_insert",
+     "edge_L40_insert",
+     "edge_L41_insert",
+     "edge_L50_insert",
+     "edge_L51_insert",
+     "edge_L60_insert",
+     "edge_L61_insert",
+     "edge_L70_insert",
+     "edge_L71_insert",
+     "edge_L80_insert",
+     "edge_L81_insert",
      "edge_L90_insert",
      "edge_L91_insert",
+     "rim_L00_insert",
+     "rim_L01_insert",
+     "rim_L10_insert",
+     "rim_L11_insert",
+     "rim_L20_insert",
+     "rim_L21_insert",
+     "rim_L30_insert",
+     "rim_L31_insert",
+     "rim_L40_insert",
+     "rim_L41_insert",
+     "rim_L50_insert",
+     "rim_L51_insert",
+     "rim_L60_insert",
+     "rim_L61_insert",
+     "rim_L70_insert",
+     "rim_L71_insert",
+     "rim_L80_insert",
+     "rim_L81_insert",
      "rim_L90_insert",
      "rim_L91_insert",
+     "shell0_L",
+     "shell1_L",
+     "shell2_L",
+     "shell3_L",
+     "shell4_L",
+     "shell5_L",
+     "shell6_L",
+     "shell7_L",
+     "shell8_L",
      "shell9_L"
     ]
    },
@@ -415,24 +636,16 @@
      0.0,
      0.549
     ],
-    "parts": [
-     "crown_pad9_L"
-    ]
-   },
-   {
-    "what": "shell7_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
     ],
     "parts": [
-     "edge_L70_insert",
-     "edge_L71_insert",
-     "rim_L70_insert",
-     "rim_L71_insert",
-     "shell7_L"
+     "crown_pad9_L"
     ]
    },
    {
@@ -443,6 +656,14 @@
      0.0,
      0.93
     ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
     "parts": [
      "crown_pad8_L"
     ]
@@ -451,24 +672,60 @@
     "what": "crown_pad7_L",
     "how": "slide",
     "dir": [
+     -0.268,
      0.0,
-     0.0,
-     1.0
+     0.963
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
     ],
     "parts": [
      "crown_pad7_L"
     ]
    },
    {
-    "what": "crown_pad0_L",
+    "what": "crown_pad6_L",
     "how": "slide",
     "dir": [
-     1.0,
+     -0.775,
+     0.0,
+     0.632
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad6_L"
+    ]
+   },
+   {
+    "what": "crown_pad5_L",
+    "how": "slide",
+    "dir": [
+     -1.0,
      0.0,
      0.0
     ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
     "parts": [
-     "crown_pad0_L"
+     "crown_pad5_L"
     ]
    },
    {
@@ -479,8 +736,108 @@
      0.0,
      -0.549
     ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
     "parts": [
      "crown_pad4_L"
+    ]
+   },
+   {
+    "what": "crown_pad3_L",
+    "how": "slide",
+    "dir": [
+     -0.368,
+     0.0,
+     -0.93
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad3_L"
+    ]
+   },
+   {
+    "what": "crown_pad2_L",
+    "how": "slide",
+    "dir": [
+     0.268,
+     0.0,
+     -0.963
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad2_L"
+    ]
+   },
+   {
+    "what": "crown_pad1_L",
+    "how": "slide",
+    "dir": [
+     0.775,
+     0.0,
+     -0.632
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad1_L"
+    ]
+   },
+   {
+    "what": "crown_pad0_L",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "first": [
+     [
+      0.0,
+      -1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad0_L"
+    ]
+   },
+   {
+    "what": "star_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "star_L"
     ]
    },
    {
@@ -493,30 +850,6 @@
     ],
     "parts": [
      "web9_L"
-    ]
-   },
-   {
-    "what": "web8_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "web8_L"
-    ]
-   },
-   {
-    "what": "web7_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "web7_L"
     ]
    },
    {
@@ -592,6 +925,30 @@
     ]
    },
    {
+    "what": "web8_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "web8_L"
+    ]
+   },
+   {
+    "what": "web7_L",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "web7_L"
+    ]
+   },
+   {
     "what": "web0_L",
     "how": "slide",
     "dir": [
@@ -601,54 +958,6 @@
     ],
     "parts": [
      "web0_L"
-    ]
-   },
-   {
-    "what": "crown_pad3_L",
-    "how": "slide",
-    "dir": [
-     -0.368,
-     0.0,
-     -0.93
-    ],
-    "parts": [
-     "crown_pad3_L"
-    ]
-   },
-   {
-    "what": "crown_pad2_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "crown_pad2_L"
-    ]
-   },
-   {
-    "what": "crown_pad6_L",
-    "how": "slide",
-    "dir": [
-     -0.775,
-     0.0,
-     0.632
-    ],
-    "parts": [
-     "crown_pad6_L"
-    ]
-   },
-   {
-    "what": "star_L",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "star_L"
     ]
    },
    {
@@ -1044,24 +1353,12 @@
     "step": "W0 disc and star to the shell"
    },
    {
-    "what": "crown_pad5_L",
-    "how": "slide",
-    "dir": [
-     -1.0,
-     0.0,
-     0.0
-    ],
-    "parts": [
-     "crown_pad5_L"
-    ]
-   },
-   {
     "what": "side_pad6_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     -0.605,
+     0.627,
+     0.49
     ],
     "parts": [
      "side_pad6_L"
@@ -1071,9 +1368,9 @@
     "what": "side_pad5_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     -0.778,
+     0.627,
+     0.041
     ],
     "parts": [
      "side_pad5_L"
@@ -1083,9 +1380,9 @@
     "what": "side_pad4_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     -0.653,
+     0.627,
+     -0.424
     ],
     "parts": [
      "side_pad4_L"
@@ -1095,9 +1392,9 @@
     "what": "side_pad3_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     -0.279,
+     0.627,
+     -0.727
     ],
     "parts": [
      "side_pad3_L"
@@ -1107,9 +1404,9 @@
     "what": "side_pad2_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     0.202,
+     0.627,
+     -0.752
     ],
     "parts": [
      "side_pad2_L"
@@ -1491,9 +1788,9 @@
     "what": "side_pad1_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     0.605,
+     0.627,
+     -0.49
     ],
     "parts": [
      "side_pad1_L"
@@ -1503,9 +1800,9 @@
     "what": "side_pad9_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     0.653,
+     0.627,
+     0.424
     ],
     "parts": [
      "side_pad9_L"
@@ -1515,9 +1812,9 @@
     "what": "side_pad8_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     0.279,
+     0.627,
+     0.727
     ],
     "parts": [
      "side_pad8_L"
@@ -1527,9 +1824,9 @@
     "what": "side_pad7_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     -0.202,
+     0.627,
+     0.752
     ],
     "parts": [
      "side_pad7_L"
@@ -1539,9 +1836,9 @@
     "what": "side_pad0_L",
     "how": "slide",
     "dir": [
-     0.0,
-     1.0,
-     0.0
+     0.778,
+     0.627,
+     -0.041
     ],
     "parts": [
      "side_pad0_L"
@@ -1550,23 +1847,7 @@
   ],
   "hemisphere R": [
    {
-    "what": "shell3_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "parts": [
-     "edge_R30_insert",
-     "edge_R31_insert",
-     "rim_R30_insert",
-     "rim_R31_insert",
-     "shell3_R"
-    ]
-   },
-   {
-    "what": "shell0_R",
+    "what": "shell ring R",
     "how": "slide",
     "dir": [
      0.0,
@@ -1576,85 +1857,74 @@
     "parts": [
      "edge_R00_insert",
      "edge_R01_insert",
-     "rim_R00_insert",
-     "rim_R01_insert",
-     "shell0_R"
-    ]
-   },
-   {
-    "what": "shell6_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     1.0,
-     0.0
-    ],
-    "parts": [
-     "edge_R60_insert",
-     "edge_R61_insert",
-     "rim_R60_insert",
-     "rim_R61_insert",
-     "shell6_R"
-    ]
-   },
-   {
-    "what": "shell7_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     -1.0
-    ],
-    "parts": [
-     "edge_R70_insert",
-     "edge_R71_insert",
-     "rim_R70_insert",
-     "rim_R71_insert",
-     "shell7_R"
-    ]
-   },
-   {
-    "what": "shell5_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
+     "edge_R10_insert",
+     "edge_R11_insert",
+     "edge_R20_insert",
+     "edge_R21_insert",
+     "edge_R30_insert",
+     "edge_R31_insert",
+     "edge_R40_insert",
+     "edge_R41_insert",
      "edge_R50_insert",
      "edge_R51_insert",
-     "rim_R50_insert",
-     "rim_R51_insert",
-     "shell5_R"
-    ]
-   },
-   {
-    "what": "crown_pad6_R",
-    "how": "slide",
-    "dir": [
-     -0.775,
-     0.0,
-     -0.632
-    ],
-    "parts": [
-     "crown_pad6_R"
-    ]
-   },
-   {
-    "what": "shell8_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
+     "edge_R60_insert",
+     "edge_R61_insert",
+     "edge_R70_insert",
+     "edge_R71_insert",
      "edge_R80_insert",
      "edge_R81_insert",
+     "edge_R90_insert",
+     "edge_R91_insert",
+     "rim_R00_insert",
+     "rim_R01_insert",
+     "rim_R10_insert",
+     "rim_R11_insert",
+     "rim_R20_insert",
+     "rim_R21_insert",
+     "rim_R30_insert",
+     "rim_R31_insert",
+     "rim_R40_insert",
+     "rim_R41_insert",
+     "rim_R50_insert",
+     "rim_R51_insert",
+     "rim_R60_insert",
+     "rim_R61_insert",
+     "rim_R70_insert",
+     "rim_R71_insert",
      "rim_R80_insert",
      "rim_R81_insert",
-     "shell8_R"
+     "rim_R90_insert",
+     "rim_R91_insert",
+     "shell0_R",
+     "shell1_R",
+     "shell2_R",
+     "shell3_R",
+     "shell4_R",
+     "shell5_R",
+     "shell6_R",
+     "shell7_R",
+     "shell8_R",
+     "shell9_R"
+    ]
+   },
+   {
+    "what": "crown_pad9_R",
+    "how": "slide",
+    "dir": [
+     0.836,
+     0.0,
+     -0.549
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad9_R"
     ]
    },
    {
@@ -1665,36 +1935,76 @@
      0.0,
      -0.93
     ],
-    "parts": [
-     "crown_pad8_R"
-    ]
-   },
-   {
-    "what": "shell4_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
     ],
     "parts": [
-     "edge_R40_insert",
-     "edge_R41_insert",
-     "rim_R40_insert",
-     "rim_R41_insert",
-     "shell4_R"
+     "crown_pad8_R"
     ]
    },
    {
     "what": "crown_pad7_R",
     "how": "slide",
     "dir": [
+     -0.268,
      0.0,
-     0.0,
-     -1.0
+     -0.963
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
     ],
     "parts": [
      "crown_pad7_R"
+    ]
+   },
+   {
+    "what": "crown_pad6_R",
+    "how": "slide",
+    "dir": [
+     -0.775,
+     0.0,
+     -0.632
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad6_R"
+    ]
+   },
+   {
+    "what": "crown_pad5_R",
+    "how": "slide",
+    "dir": [
+     -1.0,
+     0.0,
+     0.0
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad5_R"
     ]
    },
    {
@@ -1705,8 +2015,96 @@
      0.0,
      0.549
     ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
     "parts": [
      "crown_pad4_R"
+    ]
+   },
+   {
+    "what": "crown_pad3_R",
+    "how": "slide",
+    "dir": [
+     -0.368,
+     0.0,
+     0.93
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad3_R"
+    ]
+   },
+   {
+    "what": "crown_pad2_R",
+    "how": "slide",
+    "dir": [
+     0.268,
+     0.0,
+     0.963
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad2_R"
+    ]
+   },
+   {
+    "what": "crown_pad1_R",
+    "how": "slide",
+    "dir": [
+     0.775,
+     0.0,
+     0.632
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad1_R"
+    ]
+   },
+   {
+    "what": "crown_pad0_R",
+    "how": "slide",
+    "dir": [
+     1.0,
+     0.0,
+     0.0
+    ],
+    "first": [
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     2.0
+    ],
+    "parts": [
+     "crown_pad0_R"
     ]
    },
    {
@@ -1722,132 +2120,12 @@
     ]
    },
    {
-    "what": "crown_pad5_R",
-    "how": "slide",
-    "dir": [
-     -1.0,
-     0.0,
-     0.0
-    ],
-    "parts": [
-     "crown_pad5_R"
-    ]
-   },
-   {
-    "what": "shell1_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
-     "edge_R10_insert",
-     "edge_R11_insert",
-     "rim_R10_insert",
-     "rim_R11_insert",
-     "shell1_R"
-    ]
-   },
-   {
-    "what": "crown_pad1_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
-     "crown_pad1_R"
-    ]
-   },
-   {
-    "what": "shell9_R",
-    "how": "slide",
-    "dir": [
-     1.0,
-     0.0,
-     0.0
-    ],
-    "parts": [
-     "edge_R90_insert",
-     "edge_R91_insert",
-     "rim_R90_insert",
-     "rim_R91_insert",
-     "shell9_R"
-    ]
-   },
-   {
-    "what": "crown_pad9_R",
-    "how": "slide",
-    "dir": [
-     0.836,
-     0.0,
-     -0.549
-    ],
-    "parts": [
-     "crown_pad9_R"
-    ]
-   },
-   {
-    "what": "shell2_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
-     "edge_R20_insert",
-     "edge_R21_insert",
-     "rim_R20_insert",
-     "rim_R21_insert",
-     "shell2_R"
-    ]
-   },
-   {
-    "what": "crown_pad3_R",
-    "how": "slide",
-    "dir": [
-     -0.368,
-     0.0,
-     0.93
-    ],
-    "parts": [
-     "crown_pad3_R"
-    ]
-   },
-   {
-    "what": "crown_pad2_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     0.0,
-     1.0
-    ],
-    "parts": [
-     "crown_pad2_R"
-    ]
-   },
-   {
-    "what": "crown_pad0_R",
-    "how": "slide",
-    "dir": [
-     1.0,
-     0.0,
-     0.0
-    ],
-    "parts": [
-     "crown_pad0_R"
-    ]
-   },
-   {
     "what": "side_pad6_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     -0.605,
+     -0.627,
+     -0.49
     ],
     "parts": [
      "side_pad6_R"
@@ -1857,9 +2135,9 @@
     "what": "side_pad7_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     -0.202,
+     -0.627,
+     -0.752
     ],
     "parts": [
      "side_pad7_R"
@@ -1869,9 +2147,9 @@
     "what": "side_pad5_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     -0.778,
+     -0.627,
+     -0.041
     ],
     "parts": [
      "side_pad5_R"
@@ -1950,6 +2228,18 @@
     ]
    },
    {
+    "what": "side_pad8_R",
+    "how": "slide",
+    "dir": [
+     0.279,
+     -0.627,
+     -0.727
+    ],
+    "parts": [
+     "side_pad8_R"
+    ]
+   },
+   {
     "what": "web9_R",
     "how": "slide",
     "dir": [
@@ -1959,18 +2249,6 @@
     ],
     "parts": [
      "web9_R"
-    ]
-   },
-   {
-    "what": "side_pad8_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "side_pad8_R"
     ]
    },
    {
@@ -2013,9 +2291,9 @@
     "what": "side_pad4_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     -0.653,
+     -0.627,
+     0.424
     ],
     "parts": [
      "side_pad4_R"
@@ -2789,9 +3067,9 @@
     "what": "side_pad1_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     0.605,
+     -0.627,
+     0.49
     ],
     "parts": [
      "side_pad1_R"
@@ -2801,9 +3079,9 @@
     "what": "side_pad9_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     0.653,
+     -0.627,
+     -0.424
     ],
     "parts": [
      "side_pad9_R"
@@ -2813,9 +3091,9 @@
     "what": "side_pad3_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     -0.279,
+     -0.627,
+     0.727
     ],
     "parts": [
      "side_pad3_R"
@@ -2825,9 +3103,9 @@
     "what": "side_pad2_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     0.202,
+     -0.627,
+     0.752
     ],
     "parts": [
      "side_pad2_R"
@@ -2837,9 +3115,9 @@
     "what": "side_pad0_R",
     "how": "slide",
     "dir": [
-     0.0,
-     -1.0,
-     0.0
+     0.778,
+     -0.627,
+     0.041
     ],
     "parts": [
      "side_pad0_R"
@@ -2910,180 +3188,6 @@
      "snout_L",
      "vring_L"
     ]
-   },
-   {
-    "what": "shaft_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "shaft_R"
-    ]
-   },
-   {
-    "what": "shaft_R8",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R7",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R6",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R5",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R4",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R3",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R2",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R1",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
-   },
-   {
-    "what": "shaft_R0",
-    "how": "screw",
-    "dir": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "info": {
-     "d": 5,
-     "L": 12,
-     "members": [
-      "shaft_R",
-      "drive_R"
-     ]
-    },
-    "step": "W3 shaft to actuator"
    },
    {
     "what": "shaft_L",
@@ -3255,6 +3359,180 @@
      "members": [
       "shaft_L",
       "drive_L"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "shaft_R"
+    ]
+   },
+   {
+    "what": "shaft_R8",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R7",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R6",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R5",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R4",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R3",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R2",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R1",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
+     ]
+    },
+    "step": "W3 shaft to actuator"
+   },
+   {
+    "what": "shaft_R0",
+    "how": "screw",
+    "dir": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "info": {
+     "d": 5,
+     "L": 12,
+     "members": [
+      "shaft_R",
+      "drive_R"
      ]
     },
     "step": "W3 shaft to actuator"
@@ -3946,18 +4224,6 @@
     "step": "W2 disc to hub"
    },
    {
-    "what": "plug_R",
-    "how": "slide",
-    "dir": [
-     0.0,
-     -1.0,
-     0.0
-    ],
-    "parts": [
-     "plug_R"
-    ]
-   },
-   {
     "what": "plug_L",
     "how": "slide",
     "dir": [
@@ -3967,6 +4233,18 @@
     ],
     "parts": [
      "plug_L"
+    ]
+   },
+   {
+    "what": "plug_R",
+    "how": "slide",
+    "dir": [
+     0.0,
+     -1.0,
+     0.0
+    ],
+    "parts": [
+     "plug_R"
     ]
    },
    {

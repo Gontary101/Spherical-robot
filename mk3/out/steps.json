@@ -1,5 +1,5 @@
 {
- "commit": "00ce1c1",
+ "commit": "1008ab3 + changes",
  "stuck": 0,
  "units": {
   "right half": [
@@ -28,7 +28,246 @@
     "label": ""
    }
   ],
+  "half shell a L": [
+   {
+    "put": "shell4_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell3_L",
+    "parts": 1,
+    "along": [
+     -0.777,
+     -0.0,
+     0.629
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell2_L",
+    "parts": 1,
+    "along": [
+     -0.999,
+     -0.0,
+     0.052
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell1_L",
+    "parts": 1,
+    "along": [
+     -0.839,
+     -0.0,
+     -0.545
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell0_L",
+    "parts": 1,
+    "along": [
+     -0.358,
+     -0.0,
+     -0.934
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "half shell b L": [
+   {
+    "put": "shell8_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell7_L",
+    "parts": 1,
+    "along": [
+     0.999,
+     -0.0,
+     -0.052
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell6_L",
+    "parts": 1,
+    "along": [
+     0.839,
+     -0.0,
+     0.545
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell5_L",
+    "parts": 1,
+    "along": [
+     0.358,
+     -0.0,
+     0.934
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell9_L",
+    "parts": 1,
+    "along": [
+     -0.777,
+     -0.0,
+     0.629
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "half shell a R": [
+   {
+    "put": "shell3_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell2_R",
+    "parts": 1,
+    "along": [
+     -0.999,
+     -0.0,
+     -0.052
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell4_R",
+    "parts": 1,
+    "along": [
+     0.777,
+     -0.0,
+     0.629
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell1_R",
+    "parts": 1,
+    "along": [
+     -0.839,
+     -0.0,
+     0.545
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell0_R",
+    "parts": 1,
+    "along": [
+     -0.358,
+     -0.0,
+     0.934
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "half shell b R": [
+   {
+    "put": "shell6_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell7_R",
+    "parts": 1,
+    "along": [
+     -0.839,
+     -0.0,
+     0.545
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell5_R",
+    "parts": 1,
+    "along": [
+     0.358,
+     -0.0,
+     -0.934
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell8_R",
+    "parts": 1,
+    "along": [
+     -0.999,
+     -0.0,
+     -0.052
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "shell9_R",
+    "parts": 1,
+    "along": [
+     -0.777,
+     -0.0,
+     -0.629
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
   "hub core L": [
+   {
+    "put": "bearing0_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
    {
     "put": "bearing1_L",
     "parts": 1,
@@ -64,17 +303,6 @@
    },
    {
     "put": "vring_L",
-    "parts": 1,
-    "along": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "bearing0_L",
     "parts": 1,
     "along": [
      -0.0,
@@ -131,11 +359,33 @@
   ],
   "hub core R": [
    {
-    "put": "bearing1_R",
+    "put": "shim0_R",
     "parts": 1,
     "along": [
      -0.0,
      -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bearing0_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "bearing1_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
      -0.0
     ],
     "screws": {},
@@ -157,7 +407,7 @@
     "parts": 1,
     "along": [
      -0.0,
-     -1.0,
+     1.0,
      -0.0
     ],
     "screws": {},
@@ -169,28 +419,6 @@
     "along": [
      -0.0,
      1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shim0_R",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "bearing0_R",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -1.0,
      -0.0
     ],
     "screws": {},
@@ -230,113 +458,62 @@
     "label": ""
    }
   ],
+  "shell ring L": [
+   {
+    "put": "half shell b L",
+    "parts": 5,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "half shell a L",
+    "parts": 5,
+    "along": [
+     -0.233,
+     -0.0,
+     0.972
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
+  "shell ring R": [
+   {
+    "put": "half shell b R",
+    "parts": 5,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": ""
+   },
+   {
+    "put": "half shell a R",
+    "parts": 5,
+    "along": [
+     -0.233,
+     -0.0,
+     -0.972
+    ],
+    "screws": {},
+    "label": ""
+   }
+  ],
   "hemisphere L": [
    {
-    "put": "shell8_L",
-    "parts": 5,
+    "put": "shell ring L",
+    "parts": 50,
     "along": [
      -0.0,
      -1.0,
      -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell0_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell6_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell5_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell4_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell3_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell2_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell1_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad1_L",
-    "parts": 1,
-    "along": [
-     -0.775,
-     -0.0,
-     0.632
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell9_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
     ],
     "screws": {},
     "label": ""
@@ -350,18 +527,15 @@
      -0.549
     ],
     "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell7_L",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad8_L",
@@ -372,29 +546,72 @@
      -0.93
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad7_L",
     "parts": 1,
     "along": [
+     0.268,
      -0.0,
-     -0.0,
-     -1.0
+     -0.963
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
-    "put": "crown_pad0_L",
+    "put": "crown_pad6_L",
     "parts": 1,
     "along": [
-     -1.0,
+     0.775,
+     -0.0,
+     -0.632
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad5_L",
+    "parts": 1,
+    "along": [
+     1.0,
      -0.0,
      -0.0
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad4_L",
@@ -405,32 +622,105 @@
      0.549
     ],
     "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad3_L",
+    "parts": 1,
+    "along": [
+     0.368,
+     -0.0,
+     0.93
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad2_L",
+    "parts": 1,
+    "along": [
+     -0.268,
+     -0.0,
+     0.963
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad1_L",
+    "parts": 1,
+    "along": [
+     -0.775,
+     -0.0,
+     0.632
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad0_L",
+    "parts": 1,
+    "along": [
+     -1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "star_L",
+    "parts": 1,
+    "along": [
+     -0.0,
+     1.0,
+     -0.0
+    ],
+    "screws": {},
     "label": ""
    },
    {
     "put": "web9_L",
-    "parts": 1,
-    "along": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "web8_L",
-    "parts": 1,
-    "along": [
-     -0.0,
-     1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "web7_L",
     "parts": 1,
     "along": [
      -0.0,
@@ -507,7 +797,7 @@
     "label": ""
    },
    {
-    "put": "web0_L",
+    "put": "web8_L",
     "parts": 1,
     "along": [
      -0.0,
@@ -518,40 +808,18 @@
     "label": ""
    },
    {
-    "put": "crown_pad3_L",
+    "put": "web7_L",
     "parts": 1,
     "along": [
-     0.368,
      -0.0,
-     0.93
+     1.0,
+     -0.0
     ],
     "screws": {},
     "label": ""
    },
    {
-    "put": "crown_pad2_L",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad6_L",
-    "parts": 1,
-    "along": [
-     0.775,
-     -0.0,
-     -0.632
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "star_L",
+    "put": "web0_L",
     "parts": 1,
     "along": [
      -0.0,
@@ -575,23 +843,12 @@
     "label": "W0 disc and star to the shell"
    },
    {
-    "put": "crown_pad5_L",
-    "parts": 1,
-    "along": [
-     1.0,
-     -0.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
     "put": "side_pad6_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.605,
+     -0.627,
+     -0.49
     ],
     "screws": {},
     "label": ""
@@ -600,9 +857,9 @@
     "put": "side_pad5_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.778,
+     -0.627,
+     -0.041
     ],
     "screws": {},
     "label": ""
@@ -611,9 +868,9 @@
     "put": "side_pad4_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.653,
+     -0.627,
+     0.424
     ],
     "screws": {},
     "label": ""
@@ -622,9 +879,9 @@
     "put": "side_pad3_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.279,
+     -0.627,
+     0.727
     ],
     "screws": {},
     "label": ""
@@ -633,9 +890,9 @@
     "put": "side_pad2_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.202,
+     -0.627,
+     0.752
     ],
     "screws": {},
     "label": ""
@@ -657,9 +914,9 @@
     "put": "side_pad1_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.605,
+     -0.627,
+     0.49
     ],
     "screws": {},
     "label": ""
@@ -668,9 +925,9 @@
     "put": "side_pad9_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.653,
+     -0.627,
+     -0.424
     ],
     "screws": {},
     "label": ""
@@ -679,9 +936,9 @@
     "put": "side_pad8_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.279,
+     -0.627,
+     -0.727
     ],
     "screws": {},
     "label": ""
@@ -690,9 +947,9 @@
     "put": "side_pad7_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     0.202,
+     -0.627,
+     -0.752
     ],
     "screws": {},
     "label": ""
@@ -701,9 +958,9 @@
     "put": "side_pad0_L",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.778,
+     -0.627,
+     0.041
     ],
     "screws": {},
     "label": ""
@@ -711,176 +968,11 @@
   ],
   "hemisphere R": [
    {
-    "put": "shell3_R",
-    "parts": 5,
+    "put": "shell ring R",
+    "parts": 50,
     "along": [
      -0.0,
      -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell0_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell6_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell7_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell5_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad6_R",
-    "parts": 1,
-    "along": [
-     0.775,
-     -0.0,
-     0.632
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell8_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad8_R",
-    "parts": 1,
-    "along": [
-     -0.368,
-     -0.0,
-     0.93
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell4_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad7_R",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -0.0,
-     1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad4_R",
-    "parts": 1,
-    "along": [
-     0.836,
-     -0.0,
-     -0.549
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "star_R",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -1.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad5_R",
-    "parts": 1,
-    "along": [
-     1.0,
-     -0.0,
-     -0.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell1_R",
-    "parts": 5,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "crown_pad1_R",
-    "parts": 1,
-    "along": [
-     -0.0,
-     -0.0,
-     -1.0
-    ],
-    "screws": {},
-    "label": ""
-   },
-   {
-    "put": "shell9_R",
-    "parts": 5,
-    "along": [
-     -1.0,
-     -0.0,
      -0.0
     ],
     "screws": {},
@@ -895,18 +987,110 @@
      0.549
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
-    "put": "shell2_R",
-    "parts": 5,
+    "put": "crown_pad8_R",
+    "parts": 1,
     "along": [
+     -0.368,
      -0.0,
-     -0.0,
-     -1.0
+     0.93
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad7_R",
+    "parts": 1,
+    "along": [
+     0.268,
+     -0.0,
+     0.963
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad6_R",
+    "parts": 1,
+    "along": [
+     0.775,
+     -0.0,
+     0.632
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad5_R",
+    "parts": 1,
+    "along": [
+     1.0,
+     -0.0,
+     -0.0
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad4_R",
+    "parts": 1,
+    "along": [
+     0.836,
+     -0.0,
+     -0.549
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad3_R",
@@ -917,18 +1101,53 @@
      -0.93
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad2_R",
     "parts": 1,
     "along": [
+     -0.268,
      -0.0,
-     -0.0,
-     -1.0
+     -0.963
     ],
     "screws": {},
-    "label": ""
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "crown_pad1_R",
+    "parts": 1,
+    "along": [
+     -0.775,
+     -0.0,
+     -0.632
+    ],
+    "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
    },
    {
     "put": "crown_pad0_R",
@@ -939,15 +1158,34 @@
      -0.0
     ],
     "screws": {},
+    "label": "",
+    "then": [
+     [
+      -0.0,
+      -1.0,
+      -0.0
+     ],
+     2.0
+    ]
+   },
+   {
+    "put": "star_R",
+    "parts": 1,
+    "along": [
+     -0.0,
+     -1.0,
+     -0.0
+    ],
+    "screws": {},
     "label": ""
    },
    {
     "put": "side_pad6_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     0.605,
+     0.627,
+     0.49
     ],
     "screws": {},
     "label": ""
@@ -956,9 +1194,9 @@
     "put": "side_pad7_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     0.202,
+     0.627,
+     0.752
     ],
     "screws": {},
     "label": ""
@@ -967,9 +1205,9 @@
     "put": "side_pad5_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     0.778,
+     0.627,
+     0.041
     ],
     "screws": {},
     "label": ""
@@ -1041,22 +1279,22 @@
     "label": ""
    },
    {
-    "put": "web9_R",
+    "put": "side_pad8_R",
     "parts": 1,
     "along": [
-     -0.0,
-     -1.0,
-     -0.0
+     -0.279,
+     0.627,
+     0.727
     ],
     "screws": {},
     "label": ""
    },
    {
-    "put": "side_pad8_R",
+    "put": "web9_R",
     "parts": 1,
     "along": [
      -0.0,
-     1.0,
+     -1.0,
      -0.0
     ],
     "screws": {},
@@ -1099,9 +1337,9 @@
     "put": "side_pad4_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     0.653,
+     0.627,
+     -0.424
     ],
     "screws": {},
     "label": ""
@@ -1136,9 +1374,9 @@
     "put": "side_pad1_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     -0.605,
+     0.627,
+     -0.49
     ],
     "screws": {},
     "label": ""
@@ -1147,9 +1385,9 @@
     "put": "side_pad9_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     -0.653,
+     0.627,
+     0.424
     ],
     "screws": {},
     "label": ""
@@ -1158,9 +1396,9 @@
     "put": "side_pad3_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     0.279,
+     0.627,
+     -0.727
     ],
     "screws": {},
     "label": ""
@@ -1169,9 +1407,9 @@
     "put": "side_pad2_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     -0.202,
+     0.627,
+     -0.752
     ],
     "screws": {},
     "label": ""
@@ -1180,9 +1418,9 @@
     "put": "side_pad0_R",
     "parts": 1,
     "along": [
-     -0.0,
-     1.0,
-     -0.0
+     -0.778,
+     0.627,
+     -0.041
     ],
     "screws": {},
     "label": ""
@@ -1234,11 +1472,11 @@
     "label": ""
    },
    {
-    "put": "shaft_R",
+    "put": "shaft_L",
     "parts": 1,
     "along": [
      -0.0,
-     1.0,
+     -1.0,
      -0.0
     ],
     "screws": {
@@ -1247,11 +1485,11 @@
     "label": "W3 shaft to actuator"
    },
    {
-    "put": "shaft_L",
+    "put": "shaft_R",
     "parts": 1,
     "along": [
      -0.0,
-     -1.0,
+     1.0,
      -0.0
     ],
     "screws": {
@@ -1288,22 +1526,22 @@
     "label": "W2 disc to hub"
    },
    {
-    "put": "plug_R",
+    "put": "plug_L",
     "parts": 1,
     "along": [
      -0.0,
-     1.0,
+     -1.0,
      -0.0
     ],
     "screws": {},
     "label": ""
    },
    {
-    "put": "plug_L",
+    "put": "plug_R",
     "parts": 1,
     "along": [
      -0.0,
-     -1.0,
+     1.0,
      -0.0
     ],
     "screws": {},

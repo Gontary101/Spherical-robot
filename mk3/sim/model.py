@@ -45,9 +45,11 @@ def tyre_sink(load):
     return FE_SINK[0] * (max(load, 0.0) / FE_LOAD[0]) ** p
 
 
-def tip_sink(load):
-    """Compression of a tip's wheel on flat ground (m; Hertz, polyurethane 86 A, tread radius 12 mm); 1.3 times as much on an edge."""
-    return 1.7e-3 * (max(load, 0.0) / 383.0) ** (2 / 3)
+def tip_sink(load, v=0.0, m=0.0):
+    """Compression of a tip's wheel on flat ground (m; Hertz, polyurethane 86 A, tread radius 12 mm); 1.3 times as much on an edge.
+    v, m: for a landing, the speed it came down with (m/s) and the mass behind it (kg)."""
+    a, b = 1.7e-3 * (max(load, 0.0) / 383.0) ** (2 / 3), 0.92e-3 * (m / 0.45) ** 0.4 * (v / 0.5) ** 0.8
+    return (a ** 2.5 + b ** 2.5) ** 0.4
 
 
 def load_masses(path=None):
@@ -244,6 +246,7 @@ class Robot:
         self.energy = 0.0                         # electrical, J (copper loss + mechanical power, no regeneration credit)
         self.vbus = S.VBUS
         self.load, self.sink = [0.0, 0.0], 0.0
+        self.land, self.tip_v = {}, {}            # for tip_sink()
         self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
         self.carrier = np.full(m.ngeom, -1)       # for loads(): wheels, tips
         for n, g in self.gid.items():
@@ -322,9 +325,10 @@ class Robot:
         return float(max(p[0], p[1])), float(p[2]), float(p[3]), float(max(abs(F[2, 1]), abs(F[3, 1])))
 
     def tip_sink(self):
-        """The tip wheel that is deepest beyond what its load compresses a real one (tip_sink below): (excess, overlap (m), force (N))
-        of the same moment."""
-        W, f, d = {}, np.zeros(6), self.d
+        """The tip wheel that is deepest beyond what its load compresses a real one (tip_sink above): (excess, overlap (m), force (N))
+        of the same moment, then the largest excess if the first 50 ms after a touch-down are judged as a landing, the speed (m/s) of
+        a touch-down in this step and the mass behind it (kg). Call it once per step."""
+        W, f, d, land = {}, np.zeros(6), self.d, (0.0, 0.0)
         for i in np.flatnonzero(self.part[d.contact.geom].max(1) == 1) if d.ncon else ():
             c = d.contact[i]
             g, o = (c.geom1, c.geom2) if self.part[c.geom1] == 1 else (c.geom2, c.geom1)
@@ -333,7 +337,21 @@ class Robot:
             e = self.m.geom_type[o] == mujoco.mjtGeom.mjGEOM_BOX and n < 0.999                      # on an edge
             w = W.setdefault(g, [0.0, 0.0, 1.0])
             w[0], w[1], w[2] = max(w[0], -c.dist), w[1] + f[0], max(w[2], 1.3 if e else 1.0)
-        return max(((x - tip_sink(F) * e, x, F) for x, F, e in W.values()), default=(0.0, 0.0, 0.0))
+            t = self.land.setdefault(g, [-1.0, -1.0, 0.0, 0.0])                                      # last contact, touch-down, speed, mass
+            if t[0] < d.time - 0.010:
+                b, J, x = self.m.geom_bodyid[g], np.zeros((3, self.m.nv)), np.zeros((1, self.m.nv))
+                mujoco.mj_jac(self.m, d, J, None, c.pos, b)
+                Jn = c.frame[None, :3] @ J
+                mujoco.mj_solveM(self.m, d, x, Jn)
+                t[1:] = d.time, abs(float(self.tip_v.get(b, np.zeros(3)) @ c.frame[:3])), 1.0 / max(float((x @ Jn.T)[0, 0]), 1e-6)
+                land = max(land, (t[2], t[3]))
+            t[0] = d.time
+        v = np.zeros(6)
+        for b in {self.m.geom_bodyid[g] for g in np.flatnonzero(self.part == 1)}:
+            mujoco.mj_objectVelocity(self.m, d, mujoco.mjtObj.mjOBJ_BODY, b, v, 0)
+            self.tip_v[b] = v[3:].copy()
+        new = max((x - tip_sink(F, *(self.land[g][2:] if d.time - self.land[g][1] < 0.050 else ())) * e for g, (x, F, e) in W.items()), default=0.0)
+        return *max(((x - tip_sink(F) * e, x, F) for x, F, e in W.values()), default=(0.0, 0.0, 0.0)), new, *land
 
     def depth(self):
         """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load

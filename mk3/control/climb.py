@@ -36,6 +36,14 @@ def _rise(z):
     return 0.5 * (p[2:-1] + p[3:] - p[1:-2] - p[:-3])
 
 
+def _slope(z):
+    """What a steady slope adds to _rise: the smaller one of the height changes over 180 mm to either side, 0 where they differ in sign
+    (at an edge down the ground before it is not a slope)."""
+    p = _smooth(np.concatenate([np.full(9, z[0]), z, np.full(9, z[-1])]))
+    a, b = p[9:-9] - p[:-18], p[18:] - p[9:-9]
+    return np.where(a * b > 0, np.sign(a) * np.minimum(np.abs(a), np.abs(b)), 0.0) * (2 / 9)
+
+
 def wrap(a):
     return math.atan2(math.sin(a), math.cos(a))
 
@@ -51,13 +59,14 @@ class Footing:
     TIP, TRAIL = 0.012, 0.030              # step the tip ahead, the tip behind (its arm trails: it is pulled up) roll over by themselves (m)
 
     STEEP, DROP = 0.045, 0.10              # m, an edge down that is climbed; it counts as this much nearer than it is
+    STAND = W.tip_xz(W.q_for_height(W.TR - W.R), True)[0]     # m, a tip on level ground from the axle
     LOW = 0.027                            # m, lowest edge that is taken square
 
     def __init__(self):
         self.reset()
 
     def reset(self):
-        self.k, self.up = 0, [False, False]
+        self.k, self.up, self.raw = 0, [False, False], [None, None]
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
 
     def look(self, s, height, d):
@@ -94,11 +103,14 @@ class Footing:
             cp, sp = math.cos(s["pitch"]), math.sin(s["pitch"])
             xt = cp * x + sp * zb
             a, row = 0.06 + 0.22 * abs(s["v"]), rows.mean(0)
-            near = np.abs(self.XS - xt - d * a / 2) < a / 2 + 0.03
+            # (a lifted tip has moved out: what lies between it and the place where it stands counts as well, or it would come down again)
+            x0, x1 = sorted((xt, self.STAND if fr else -self.STAND)) if self.up[k] else (xt, xt)
+            near = (self.XS > x0 - 0.03 + min(d * a, 0.0)) & (self.XS < x1 + 0.03 + max(d * a, 0.0))
             # a step up in the direction of travel, against the slope around it
-            step = float((d * (_rise(row) - 0.111 * _over(_smooth(row), 18)))[near].max())
+            step = float((d * (_rise(row) - _slope(row)))[near].max())
             self.up[k] = step > (self.TIP if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
-            self.zt[k] = float(rows.max(0)[near].max()) + W.TR + 0.03
+            self.raw[k] = rows.max(0)
+            self.zt[k] = float(self.raw[k][near].max()) + W.TR + 0.03
         if self.up[0] and self.up[1]:                          # the body needs one of them: the tip ahead goes first
             self.up[1 if d > 0 else 0] = False
 
@@ -131,8 +143,13 @@ class Footing:
         """Arm angles of the tips that have to be off the ground now. th: pitch the body should have."""
         out = [None, None]
         for k, fr in enumerate((True, False)):
-            if self.up[k] and abs(s["pitch"] - th) < 0.10:     # (the body goes over: it needs both tips now)
-                out[k] = self._q_for_world_z(s, self.zt[k], fr)
+            if self.up[k] and abs(s["pitch"] - th) < (0.10 if abs(s["v"]) > 0.6 else 0.25):     # (the body goes over: it needs both tips now)
+                q = self._q_for_world_z(s, self.zt[k], fr)
+                for _ in range(12):                            # the arm behind the tip has to clear the edge, too
+                    if P.link_clear(self.raw[k], self.XS[0], 0.02, 0.0, s["pos"][2], -s["pitch"], 1.0 if fr else -1.0, W.STOW - q):
+                        break
+                    q -= 0.05
+                out[k] = q
         return out
 
     @staticmethod
@@ -164,7 +181,7 @@ class Climber:
         self.line, self.d = None, 1
         self.on = [True, True]                                 # tips standing
         self.t_sw, self.t_on = [0.0, 0.0], [1.0, 1.0]
-        self.touch, self.t_air = [True, True], [0.0, 0.0]      # does the tip that should stand touch the ground (WBC)
+        self.touch, self.t_land = [True, True], [0.0, 0.0]     # does the tip that should stand touch the ground (WBC); time spent landing
         self.q_ref = [None, None]
         self.ride, self.dride = [None, None], [0.0, 0.0]
         self.phi = 0.0
@@ -319,22 +336,21 @@ class Climber:
             ev = [None if on else (0.0, path[0], True, True) for on in self.on]
         self.gap = gap is not None and (gap[0] - fi) * d * P.H < 0.10
         # ---- swings
-        busy = slow = False
+        busy = False
         for k, front in enumerate((True, False)):
             e = ev[k]
-            if e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
+            if self.t_land[k] > 0 or e is not None and e[0] < 0.012 and self.on[k] != e[2] and (go or self.t_sw[k] > 0):
                 if self.on[k]:                                 # lift off, never both at once
                     if self.on[1 - k] and self.t_on[1 - k] > 0.08 or self.gap:
                         self.on[k], self.t_sw[k] = False, 0.0
-                elif self.t_sw[k] > self.T_MIN:                # touch down
-                    done = self._land(s, pl, x, z_here, k, dt)
-                    busy = not done
-                    if done:
-                        self.on[k], self.t_sw[k], self.t_on[k] = True, 0.0, 0.0
+                elif self.t_sw[k] > self.T_MIN:                # touch down: the arm lowers the tip until it feels the ground
+                    self.t_land[k] += dt
+                    if not self.touch[k] and self.t_land[k] < 0.8:
+                        self.t_sw[k] += dt
+                        busy = True
                         continue
-            self.t_on[k] = self.t_on[k] + dt if self.touch[k] else 0.0
-            slow = slow or self.on[k] and not self.touch[k] and self.t_sw[k] == 0 and self.t_air[k] < 0.3
-            self.t_air[k] = 0.0 if self.touch[k] or not self.on[k] else self.t_air[k] + dt
+                    self.on[k], self.t_sw[k], self.t_on[k], self.t_land[k] = True, 0.0, 0.0, 0.0
+            self.t_on[k] += dt
             if not self.on[k]:
                 self.t_sw[k] += dt
                 if not busy or self.on[1 - k] is False and k == 1:
@@ -368,10 +384,8 @@ class Climber:
                 v = max(min(v, 10.0), min(boost, boost if run else 0.0))
         if busy or self.blocked and not self.gap:
             v = 0.0
-        elif slow and boost <= self.V:
-            v = min(v, 0.08)
         acc = 4.0 if boost > self.V else 1.2
-        brake = -2.5 if self.on[0] and self.touch[0] else -0.8                         # it is the front tip that holds the body up
+        brake = -2.5 if self.on[0] else -0.8                   # it is the front tip that holds the body up
         dv = clamp(v - self.v, brake * dt, acc * dt)
         now = d * (s["v"] * math.cos(self.al) + s["vz"] * math.sin(self.al))
         dv = min(dv, max(now + (0.30 if run else 0.15) - self.v, -0.02))          # the reference waits for the robot
@@ -401,7 +415,7 @@ class Climber:
         look = x + (0.004 * d if self.x_hold is None else 0.0)
         zl = P.at(pl.zw, pl.x0, P.DX, look) + self.dz + 0.002
         for k, front in enumerate((True, False)):
-            if not self.on[k]:
+            if r.lift[k] is not None:
                 self.ride[k], self.dride[k] = None, 0.0
                 continue
             t = self._touch(pl, look, zl, self.phi, front, math.degrees(W.STOW - s["qF" if front else "qR"]) + 14.0)
@@ -457,17 +471,6 @@ class Climber:
         rate = 7.0
         self.q_ref[k] = q0 + clamp(q - q0, -rate * dt, rate * dt)
         return self.q_ref[k], 0.0
-
-    def _land(self, s, pl, x, z, k, dt):
-        """Lower a tip to the ground; True once it stands."""
-        front = k == 0
-        q, dq = s["qF" if front else "qR"], s["dF" if front else "dR"]
-        t = self._touch(pl, x, z + self.dz, -s["pitch"], front)
-        goal = W.STOW - t[0] if not math.isnan(t[0]) else W.QMAX
-        q0 = self.q_ref[k] if self.q_ref[k] is not None else q
-        self.q_ref[k] = min(q0 + (2.6 if goal - q0 > 0.12 else 0.8) * dt, goal + 0.03)
-        near = goal - q
-        return near < 0.05 or (near < 0.14 and abs(dq) < 0.12 and self.q_ref[k] - q > 0.05)
 
     # ---------------------------------------------------------------- done?
     def clear(self, s):

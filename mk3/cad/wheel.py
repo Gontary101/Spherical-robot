@@ -157,9 +157,9 @@ E_SH, SY_SH = 1750.0, 54.0             # MPa, printed shell, MJF PA11 (HP 3D HR 
 E_LOW = 1425.0                         # softest shell: 1500 (lower end of HP's scatter) less 5 % for moisture (Arkema Rilsan BMNO TLD: 1320 dry, 1250 at 50 % humidity)
 E_PA12, SY_PA12 = 1440.0, 43.0         # webs and white ring, PA12 filament in the layer (data sheet Gehr FIL-A-GEHR PA12)
 POWDER = 1.02                          # what stays in the pockets of the root
-T_WALL, T_RIB, A_RIB = 1.6, 2.5, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
-WIN = (256.2, 163.5, 5.0, 6.5)         # window in each rib: r, y, width, height along the skin's normal; where the ribs are stressed least, long in the direction of the load
-CORE = 0.127                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
+T_WALL, T_RIB, A_RIB = 1.6, 2.6, 3.0   # walls round the root's core, and its ribs: one every 3 deg, in planes through the axle
+WIN = (256.3, 162.9, 5.0, 6.0)         # window in each rib: r, y, width, height along the skin's normal; where the ribs are stressed least, long in the direction of the load
+CORE = 0.144                           # stiffness of the ribbed core against solid material: wheel_fe.core() from one rib with its window
 RI = 252.8                             # inner cylinder: 7.8 outside the bowl's equipment, so >= 4 stays when it bends
 R_E = 259.0                            # inner radius of the edge ring
 Y_E = 69.0                             # inner face of the edge ring
@@ -177,7 +177,7 @@ R_IN, R_DISC = 240.5, RI - 0.2         # rim ring of the flat disc; its edge cen
 R_RIM = 246.0                          # 20 x M4 through both
 B_CAP, B_RING, B_LIP = 31.2, 32.45, 32.6     # deg from the axle at R 314.7: cap edge, white ring's edge, first tread block
 T_CAP, B_SCR = 1.5, 29.9              # polycarbonate; its screws, deg from the axle
-T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.5, 1.6      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
+T_IN, T_WEB, T_FLOOR, T_SIDE = 1.0, 1.2, 2.4, 1.4      # inner wall and webs of the box, floor of the main cell at the step, walls behind the lips of the crown pads
 WEBS = (88.0, 109.0)                   # circular webs of the box: under the middle of the crown, at the step
 
 
@@ -232,7 +232,7 @@ def profile():
     b0 = beta(RS, Y_STEP)
     out = [(RI, Y_S0), (SEAT - 3, Y_S0), (SEAT - 3, 78.0), (SEAT, 75.5), (SEAT, 101.0), (SEAT - 3, 101.0), (SEAT - 3, 109.0), (SEAT, Y_STEP)]
     box_ = poly(out, arc(RS, b0, beta(RS, Y_FL + 3.2)), (RI, Y_FL + 3.2))
-    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Polygon([(0, 0)] + [((RS - t) * math.sin(b), (RS - t) * math.cos(b)) for b in np.radians(np.linspace(40, 90, 101)) for t in [T_SK + D_SK * np.clip((RS * math.cos(b) - 128.0) / 20.0, 0, 1) ** 1.5]])).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB + .3), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR), *[shapely.box(SEAT - 3 - T_SIDE, y, SEAT - 3, y + 8.0) for y in (Y_S0, 101.0)]]))
+    cav = box_.buffer(-T_SH, quad_segs=3).intersection(shapely.Polygon([(0, 0)] + [((RS - t) * math.sin(b), (RS - t) * math.cos(b)) for b in np.radians(np.linspace(40, 90, 101)) for t in [T_SK + D_SK * np.clip((RS * math.cos(b) - 128.0) / 20.0, 0, 1) ** 1.5]])).difference(shapely.box(0, Y_FL, 400, 400)).difference(shapely.unary_union([shapely.box(0, WEBS[0], 400, WEBS[0] + T_WEB), shapely.box(0, WEBS[1], SEAT - 1, WEBS[1] + T_WEB + .2), shapely.box(SEAT - 3, WEBS[1] - 6, 400, Y_STEP + T_FLOOR), *[shapely.box(SEAT - 3 - T_SIDE, y, SEAT - 3, y + 8.0) for y in (Y_S0, 101.0)]]))
     cav = cav.union(shapely.box(RI + T_IN, Y_S0 + T_SH, RI + 4, Y_FL).difference(shapely.unary_union([shapely.box(0, y, 400, y + T_WEB) for y in WEBS])))      # inner wall: 3 lines
     rnd = lambda g, q: g.buffer(-q, join_style="mitre").buffer(q, quad_segs=16 if q > 5 else 5)
     big = [g for g in cav.geoms if g.area > 600]                    # round corners: the skin bends over them, most over the one beside the disc's flange
@@ -264,7 +264,7 @@ def window():
 
 T_PAD = 0.7                            # base of the side pads
 STUDS = [(90 - 25.9, (-13.5, -4.5, 4.5, 13.5)), (90 - 38.85, (-9.0, 0.0, 9.0)), (90 - 51.55, (-13.5, -4.5, 4.5, 13.5))]      # row (deg from the axle), angles: symmetric, so mirrored pads fit
-TONGUE, T_LAP, PLAY = 2.4, 1.2, 0.3    # deg: 10 ... 13 mm of bonded overlap; thickness of the tongues; mm of glue: the printer is good for 0.2 mm + 0.2 %
+TONGUE, T_LAP, PLAY = 2.4, 1.0, 0.3    # deg: 10 ... 13 mm of bonded overlap; thickness of the tongues; mm of glue: the printer is good for 0.2 mm + 0.2 %
 
 
 def dirv(b, deg):
@@ -610,7 +610,7 @@ UNITS += [(f"shell ring {s}", lambda n, s=s: n.startswith("shell") and n.endswit
 if __name__ == "__main__":
     # files for the print service, and for the filament version (root solid: the slicer fills it); tri() because OCC's own mesh of the shell is 0.3 % too small
     from tri import tri
-    for n, q in (("wheel_shell_mjf", shell()), ("wheel_shell_filament", shell(True))):
+    for n, q, t in (("wheel_shell_mjf", shell(), "PA11 without powder"), ("wheel_shell_filament", shell(True), "PA11 if the root were solid: the slicer fills it, PRINTING.md")):
         cq.exporters.export(cq.Workplane(obj=q), os.path.join(OUT, n + ".step"))
         v, f = tri(q, .03)
         X, bb = np.asarray(v)[f], q.BoundingBox()
@@ -620,5 +620,5 @@ if __name__ == "__main__":
         D["v"] = X
         with open(os.path.join(OUT, n + ".stl"), "wb") as g:
             g.write(bytes(80) + np.uint32(len(D)).tobytes() + D.tobytes())
-        print(f"{n}: {q.Volume() * RHO['pa11'] * 1e3:.1f} g of PA11 without powder (mesh {V * RHO['pa11'] * 1e3:.1f}), one closed surface: no cell without a way out; {bb.xlen:.0f} x {bb.ylen:.0f} x {bb.zlen:.0f} mm")
+        print(f"{n}: {q.Volume() * RHO['pa11'] * 1e3:.1f} g (mesh {V * RHO['pa11'] * 1e3:.1f}) of {t}; one closed surface: no cell without a way out; {bb.xlen:.0f} x {bb.ylen:.0f} x {bb.zlen:.0f} mm")
     cq.exporters.export(cq.Workplane(obj=coupon()), os.path.join(OUT, "wheel_coupon.stl"), tolerance=0.02)

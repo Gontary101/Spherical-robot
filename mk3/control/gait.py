@@ -304,10 +304,15 @@ END, MOVE_A, MOVE_B, LIFT_F, LAND_F, LIFT_R, LAND_R, TURN, ROLL = 0, 1, 2, 3, 4,
 def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, VB, PA, PB):
     """Backward dynamic programming over slices i0 (robot side) ... i1 for travel direction d. V: cost to go; P: (action, argument)."""
     wp = 5.0                                                   # cost per rad of pitch change
-    SB = np.zeros((PN, 2), np.bool_)
+    SB, UP = np.zeros((PN, 2), np.bool_), np.zeros(PN, np.int64)
     for i in range(i1, i0 - d, -d):
         last = i == i1
         n = i + d
+        for j in range(PN):                                    # the front tip lifts off only where its arc clears the riser ahead by 30 mm
+            UP[j] = LB[i, j]
+            for m in range(1, 4):
+                if UP[j] >= 0 and 0 <= i + m * d < N and abs(LB[i + m * d, j] - UP[j]) > 1:
+                    UP[j] = -1
         for k in range(KN):
             for r in range(2):
                 VA[i, k, r], PA[i, k, r, 0] = BAD, END
@@ -340,7 +345,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                         if c < best:
                             best, arg = c, kk + (100 if rr else 0)
                 for j in range(PN):                             # the front tip lifts on the way
-                    if LB[i, j] == k and VB[n, j, r] < BAD and (r == 0 or abs(XB[n, j] + d * H - XA[i, k]) < 0.045):
+                    if UP[j] == k and VB[n, j, r] < BAD and (r == 0 or abs(XB[n, j] + d * H - XA[i, k]) < 0.045):
                         c = VB[n, j, r] + CB[n, j, r] + SWING / 2 + 0.3 + abs(PHI0 + j * DPHI - FA[i, k])
                         if c < best:
                             best, arg = c, j + 1000 + (100 if r else 0)
@@ -398,7 +403,7 @@ def solve(N, d, i0, i1, zf, x0, dx, X0, CA, FA, XA, CB, XB, LB, zi, slope, VA, V
                 for r in range(2):
                     if CA[i, k, r, 1] < GAP and SB[j, r]:
                         e = SWING / 2 + abs(PHI0 + j * DPHI - FA[i, k])
-                        if VB[i, j, r] + e < VA[i, k, r] - 1e-9:
+                        if UP[j] == k and VB[i, j, r] + e < VA[i, k, r] - 1e-9:
                             VA[i, k, r], PA[i, k, r, 0], PA[i, k, r, 1] = VB[i, j, r] + e, LIFT_F, j
                         elif VA[i, k, r] + e < VB[i, j, r] - 1e-9:
                             VB[i, j, r], PB[i, j, r, 0], PB[i, j, r, 1] = VA[i, k, r] + e, LAND_F, k

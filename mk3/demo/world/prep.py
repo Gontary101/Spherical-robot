@@ -1,7 +1,13 @@
 """Derived data from the downloaded scans: leaf outlines (so that leaves are cut meshes, no transparency), relief of the setts.
 
-    python3 prep.py        -> assets/derived/leaves.json, setts.npz (relief and stones of the setts, for picture and physics)
-    python3 prep.py setts  -> setts.npz alone
+    python3 prep.py             -> everything below
+    python3 prep.py setts ...   -> only these:
+      leaves   assets/derived/leaves.json, outlines of leaves
+      setts    setts.npz (relief and stones of the setts, for picture and physics)
+      street   street.png, paint, sealed cracks and stains of the carriageway
+      far      far_*.png, photographed trees and houses behind the last modelled row
+      marks    marks_pave.png, marks_square.png: dirt, damp, trodden lanes and sand where wind and water leave them
+      books    books.png, spines with invented titles
 """
 import json
 import os
@@ -105,14 +111,6 @@ def stones(S, rows, tile=1.15, depth=7.5):
     return np.array(out)
 
 
-os.makedirs(OUT, exist_ok=True)
-if sys.argv[1:] == ["setts"]:
-    setts()
-    sys.exit()
-L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014")}
-setts()
-json.dump(L, open(f"{OUT}/leaves.json", "w"), separators=(",", ":"))
-
 
 # ------------------------------------------------------------------ street: paint, sealed cracks, stains (mirrored beyond +-16 m)
 def street(d=0.008, seed=7):
@@ -176,4 +174,75 @@ def street(d=0.008, seed=7):
     print("street mask", im.shape)
 
 
-street()
+# ------------------------------------------------------------------ distance: photographs behind the last modelled row
+def hdr(name):
+    """Radiance picture (h, w, 3), float32."""
+    b = open(os.path.join(A, "hdri", name + ".hdr"), "rb").read()
+    i = b.index(b"\n\n") + 2
+    j = b.index(b"\n", i)
+    q = b[i:j].split()
+    h, w = int(q[1]), int(q[3])
+    d, p, out = np.frombuffer(b, np.uint8, offset=j + 1), 0, np.empty((h, w, 4), np.uint8)
+    for y in range(h):
+        p += 4
+        for c in range(4):
+            x, row = 0, out[y, :, c]
+            while x < w:
+                n = int(d[p])
+                p += 1
+                if n > 128:
+                    row[x:x + n - 128] = d[p]
+                    p, x = p + 1, x + n - 128
+                else:
+                    row[x:x + n] = d[p:p + n]
+                    p, x = p + n, x + n
+    e = out[..., 3].astype(np.int32)
+    return out[..., :3] * np.where(e > 0, np.ldexp(1.0, e - 136), 0).astype(np.float32)[..., None]
+
+
+LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
+FAR = dict(ulm=("ulmer_muenster_8k", 0.662, 0.895, 21.0), trees_a=("rotes_rathaus_8k", 0.995, 1.195, 21.0), trees_b=("rotes_rathaus_8k", 0.375, 0.628, 21.0))       # scan, columns, top (degrees)
+
+
+def far():
+    """Strips of the scans from 1 deg below the horizon up; the sky (everything smooth and bright that hangs together with the upper
+    edge) becomes transparent. Stored as the square root of brightness, 1.0 = the sky just above the roofs."""
+    for n, (key, u0, u1, top) in FAR.items():
+        p = hdr(key)
+        h, w = p.shape[:2]
+        r0, r1 = int((0.5 - top / 180) * h), int((0.5 + 1.0 / 180) * h)
+        q = p[r0:r1][:, np.arange(int(u0 * w), int(u1 * w)) % w]
+        lum = q @ LUM
+        smooth = nd.gaussian_gradient_magnitude(np.log(lum + 1e-3), 1.2)
+        blue = q[..., 2] / (q[..., 0] + 1e-4)
+        ref = np.median(lum[:40], 0)
+        ref = nd.gaussian_filter1d(ref, 60)
+        cand = (lum > 0.42 * ref[None]) & (blue > 0.86) & ((smooth < 0.16) | (lum > 0.75 * ref[None]))
+        lab, _ = nd.label(cand)
+        ids = np.unique(lab[0])
+        sky = np.isin(lab, ids[ids > 0])
+        size = nd.sum(cand, lab, np.arange(lab.max() + 1))
+        sky |= cand & (size[lab] < 4000) & (size[lab] > 6) & (lum > 0.6 * ref[None]) & (np.arange(len(lum))[:, None] < 0.80 * len(lum))     # holes between leaves
+        a = nd.gaussian_filter((~sky).astype(np.float32), 0.8)
+        s = float(np.median(lum[sky]))
+        c = np.sqrt(np.clip(q / s / 1.6, 0, 1))
+        solid = nd.minimum_filter(a, 3)[..., None] > 0.98         # colour of the edge pixels comes from inside
+        k = nd.gaussian_filter(solid.astype(np.float32), (2, 2, 0)) + 1e-4
+        c = np.where(solid, c, nd.gaussian_filter(c * solid, (2, 2, 0)) / k)
+        im = Image.fromarray((np.concatenate([np.clip(c, 0, 1), a[..., None]], 2) * 255 + 0.5).astype(np.uint8), "RGBA")
+        im = im.resize((im.size[0] // 2, im.size[1] // 2), Image.LANCZOS)
+        im.save(f"{OUT}/far_{n}.png")
+        print("far", n, im.size, "sky %.2f" % s)
+
+
+# ------------------------------------------------------------------ main
+def leafset():
+    L = {n: leaves(n) for n in ("LeafSet027", "LeafSet028", "LeafSet030", "LeafSet024", "LeafSet014")}
+    json.dump(L, open(f"{OUT}/leaves.json", "w"), separators=(",", ":"))
+
+
+STEPS = dict(leaves=leafset, setts=setts, street=street, far=far)
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True)
+    for n in sys.argv[1:] or STEPS:
+        STEPS[n]()

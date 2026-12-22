@@ -275,7 +275,7 @@ def hemisphere():
         note(f"smallest gap to the bowl's equipment, softest shell ({W.E_LOW:.0f} MPa: scatter, moisture)", low.gap(I.POD_R1) - hub_tilt(F_FALL, 90.0) - .05, I.BOWL_GAP, "1500 N |y| 90", "mm", 1.0, inverse=True)
     k = wheel_fe.core(W)[0]
     assert abs(k / W.CORE - 1) < .03, k
-    say.append(f"core of the root: ribs of {W.T_RIB:.0f} mm every {W.A_RIB:.0f} deg with their windows have {100 * k:.1f} % of the stiffness of solid material (plane stress FEA of one rib)")
+    say.append(f"core of the root: ribs of {W.T_RIB:g} mm every {W.A_RIB:.0f} deg with their windows have {100 * k:.1f} % of the stiffness of solid material (plane stress FEA of one rib; the ribs' own stress: fea.py, shell segment)")
     # balance: ten segments, wall 1.2 +- 0.1 mm and powder 0 ... 2 %: 10 % between the lightest and the heaviest; worst order is five heavy ones side by side
     m_, om = W.shapes()["m_shell"], DAY_V / R * 1e3
     e_ = .10 * m_ * .262 * om * om
@@ -283,10 +283,19 @@ def hemisphere():
     row(f"{DAY_V} m/s", "shell ring", "unbalance, weighed, heavy ones opposite each other", e_, .01 * M_FULL * G / 2, "N", 1.0)
     for (part, what), (sf, case, val, allow, unit, need, inv) in worst.items():
         row(case, part, what, val, allow, unit, need, inv)
-    # Daily load. Stress-life lines of Avanzini, Battini, Pandini, Int. J. Fatigue 162 (2022) 106912, for MJF PA12, R 0.05 (means): 43 N^-0.060 with a
-    # sharp notch, 49.9 N^-0.042 with a blunt one, in stress of the net section. The rows use the first with the peak at the fillet; PA11 has only one study
-    # (Blakis, Kajtaz 2024, 9 smooth bars in reversed bending) and lies higher: pa11().
-    # Rolling is on the crown; 5 % of the way on the shoulder (camber): assumed. 1.15 on stress is a factor of 10 in life.
+    # Daily load on the printed shell, e = peak at the fillet, once per turn from 0 to e. Rolling is on the crown; 5 % of the way on the shoulder (camber): assumed.
+    # 1.15 on stress is a factor of 4 in life.
+    def pa11(e):
+        """Turns to failure of MJF PA11, best estimate: Blakis, Kajtaz 2024, 9 smooth bars in reversed bending: 31 MPa for 1e6 turns (3 of 3), slope 0.10 through
+        the worst bars at 33 and 36 MPa; mean stress by Goodman with 54 MPa."""
+        return 1e6 * (31.0 * max(1 / (e / 2) - 1 / SY["pa11"], 1e-9)) ** 10
+
+    def pa11_e(N):
+        a = 31.0 * (1e6 / N) ** .1
+        return 2 / (1 / a + 1 / SY["pa11"])
+    # few bars: sqrt(1.84) = 1.36 on stress, from the mean to the lower 90 % limit of MJF PA12 (Avanzini, Battini, Pandini, Int. J. Fatigue 162 (2022) 106912); 1.05 moisture;
+    # 1.1 surface (assumed: the bars were as printed too). No notch factor, e is the peak. PA12's own line for a sharp notch, 43 N^-0.060, is printed to compare
+    bad = 1.36 * 1.05 * 1.1
     tot = 2 * math.pi * R / 1e6
     o = [H.load(y, tuple(DAILY * c for c in normal(y)), 0.0, crown=y < W.Y_STEP) for y in (90.0, 107.5, 155.0)]
     st = max(v for q in o for v, _ in strap(q, 1.0))
@@ -296,20 +305,13 @@ def hemisphere():
     for km in (5000, 20000):
         for part, v in (("crown, 100 %", e[0]), ("shoulder, 5 %", e[1])):
             N = km / tot * (1.0 if part[0] == "c" else .05)
-            row(f"{km} km", "printed shell", f"fatigue, {DAILY:.0f} N on the {part} of the way, {N:.1e} turns", v, 43.0 * N ** -.06, need=1.15)
+            row(f"{km} km", "printed shell", f"fatigue, {DAILY:.0f} N on the {part} of the way, {N:.1e} turns", v, pa11_e(N) / bad, need=1.15)
         row(f"{km} km", "disc and star", f"fatigue of the straps, reversed, {DAILY:.0f} N", st, 80.0)                   # 7075-T6: 159 MPa at 5e8, half for waterjet edges and bends
     life = lambda e: (43.0 / e) ** (1 / .06)
 
-    def pa11(e):
-        """Turns to failure: 31 MPa reversed for 1e6 turns (3 bars of 3), slope 0.10 through the worst bars at 33 and 36 MPa; stress from 0 to e (Goodman)."""
-        a = e / 2 / max(1 - e / 2 / SY["pa11"], 1e-3)
-        return 1e6 * (31.0 / a) ** 10
-    # 9 bars only: sqrt(1.84) = 1.36 on stress, from the mean to the lower 90 % limit of MJF PA12 (Avanzini); 1.05 moisture; 1.1 surface (assumed: the bars
-    # were as printed too). No notch factor: e is the peak at the fillet
-    bad = 1.36 * 1.05 * 1.1
     along, across = (peak((118.0, 130.0, 142.0), **q) for q in (dict(kerb="round", span=40.0, step=4.0), dict(kerb="along", span=40.0, step=6.0, dth=1.0)))
-    km = life(e[1] * 1.15) * tot
-    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {life(e[1]) * tot:.0f} km (PA12 line, sharp notch), {km:.0f} km with 1.15 on stress; PA11 line with {bad:.2f} on stress {pa11(e[1] * bad) * tot:.0f} km")
+    km = pa11(e[1] * bad * 1.15) * tot
+    say.append(f"shoulder at {DAILY:.0f} N in every turn: {e[1]:.1f} MPa at the fillet, {pa11(e[1] * bad) * tot:.0f} km (PA11 with {bad:.2f} on stress), {km:.0f} km with 1.15 more; PA12 line, sharp notch: {life(e[1]) * tot:.0f} km. The filament shell had 16.9 MPa and was judged by the PA12 line (1.18)")
     n = pa11(along), pa11(along * bad), life(along)
     say.append(f"LIMIT OF USE: do not drive along a kerb edge on the shoulder. {DAILY:.0f} N on an edge of R 10 mm: {along:.1f} MPa at the fillet in every turn (strength {SY['pa11']:.0f}); " + ", ".join(f"{t}: {k:.2g} turns = {k * tot:.2g} km" for t, k in zip(("best estimate (PA11, smooth bars)", f"with {bad:.2f} on stress for few bars, surface and moisture", "PA12 line, sharp notch"), n)))
     say.append(f"crossing such an edge on the shoulder: {across:.1f} MPa, {life(across):.0f} times on the same spot (PA12 line, sharp notch), {pa11(across * bad):.1g} (PA11 line with {bad:.2f} on stress)")

@@ -288,7 +288,7 @@ class Params:
     reg = np.array([0.010, 0.010, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])    # regularisation of wheel, tip and tip-push forces
     press, reg_climb = 90.0, np.array([0.05, 0.05, 0.045, 0.10, 0.045, 0.10, 0.012, 0.012])
     d_arm, n_min = 3.0, 8.0               # arm damping, least force that looks for the ground (N)
-    v_land, v_fall, d_land = 0.25, 0.45, 20.0      # m/s a tip comes down with, from which on it cannot be standing; N m s/rad
+    v_land, v_down, v_fall, d_land = 0.22, 0.28, 0.45, 20.0      # m/s a tip comes down with: landing, at most, from which on it cannot be standing; N m s/rad
     v_swing = 5.0                         # rad/s of an arm in the air
     k_ride, d_ride, t_ride = 300.0, 8.0, 12.0    # arm stiffness about the planned posture while climbing, its torque limit
     v_slip = 0.20                         # how much faster or slower than the ground a wheel may turn
@@ -385,7 +385,9 @@ class WBC:
         else:
             self.hovering = False
         if not r.climbing:                                     # no push or brake that needs a tip which is not down yet: the body would go over
-            alone = -m_want / (R * M) - G * sa                 # the acceleration that balances the body without tips
+            # (the acceleration that balances the body without tips; a small lean is no reason to stop, it is hardly unstable: it hangs)
+            lean = math.copysign(max(abs(eth) - 0.12, 0.0), eth)
+            alone = (b.Ib * (thdd - clamp(p.kp_th * lean - p.kd_th * thd, -40, 40)) - m_want) / (R * M) - G * sa
             if lift[0] is not None or not self.touch[0]:
                 at = max(at, alone - 0.5)
             if lift[1] is not None or not self.touch[1]:
@@ -394,10 +396,10 @@ class WBC:
         for k, q in enumerate((s["qF"], s["qR"])):
             x, z = tip_xz(q, k == 0)
             jx, jz = tip_jac(q, k == 0)
-            on = lift[k] is None
+            on = lift[k] is None and (self.touch[k] or not r.climbing)
             tips[k] = (c * x + sn * z, -sn * x + c * z, r.tip_alpha[k], r.pull if k == 0 else 0.0, on)
             J.append((c * jx + sn * jz, -sn * jx + c * jz))
-            stand.append(on)
+            stand.append(lift[k] is None)
         n0 = p.n0 if r.n0 is None else r.n0
         # across a slope the front tip's side grip holds the heading, but tips also unload the uphill wheel
         room = 0.35 * min(self.load) if not r.coast else 3.0
@@ -469,20 +471,24 @@ class WBC:
                 self.touch[k], self.t_touch[k] = not self.touch[k], 0.0
             if stand[k] and not self.touch[k]:                 # down to the ground at a walking pace, whatever it has to carry there
                 self.q_air[k] = None
-                want = (-p.v_land - v0) / jn if abs(jn) > 0.08 else 0.0
+                fall = min(p.v_land + 3.0 * max(r.gap[k] * abs(jn) - 0.035, 0.0), 0.8)    # (faster while the map says it is still high)
+                want = (-fall - v0) / jn if abs(jn) > 0.08 else 0.0
                 tt = clamp(p.d_land * (clamp(want, -6.0, 6.0) - qd), -40, 40) + grav
             elif stand[k]:
                 self.q_air[k] = None
                 i = 2 + 2 * k
-                n = f[i] if r.climbing else max(f[i], min(p.n_min, n0 + 2.0))                # always enough to find the ground
+                n = max(f[i], p.n_min if r.climbing else min(p.n_min, n0 + 2.0))         # always enough to find the ground
                 fx, fz = n * F[0, i] + f[i + 1] * F[0, i + 1], n * F[1, i] + f[i + 1] * F[1, i + 1]
                 tt = -(jx * fx + jz * fz) + grav
                 if r.ride[k] is not None:
-                    tt += clamp(p.k_ride * (r.ride[k] - q), -p.t_ride, p.t_ride) - p.d_ride * (qd - r.dq[k])
-                else:
-                    tt -= p.d_arm * qd
-                if vn < -p.v_fall and abs(jn) > 0.08:          # never faster down than this, even while the plan believes it stands
-                    tt -= 2 * p.d_land * (qd - (-p.v_fall - v0) / jn)
+                    x = clamp((n - p.n_min) / 60.0, 0.0, 1.0)  # (a tip that carries little stays on the ground first of all)
+                    rate = x * r.dq[k] - (1 - x) * v0 / jn if abs(jn) > 0.08 else r.dq[k]
+                    tt += clamp(p.k_ride * (r.ride[k] - q), -x * p.t_ride, x * p.t_ride) - p.d_ride * (qd - rate)
+                else:                                          # (the body's own motion takes the tip along: damp only what is left)
+                    tt -= p.d_arm * (qd + clamp(v0 / jn, -3.0, 3.0) if abs(jn) > 0.08 else qd)
+                fall = p.v_down + 0.15 * abs(vt)
+                if vn < -fall and abs(jn) > 0.08:              # never faster down than this, even while the plan believes it stands
+                    tt -= 2 * p.d_land * (qd - (-fall - v0) / jn)
                 if q > QMAX - 0.05:
                     tt -= 300 * (q - QMAX + 0.05)
             else:
@@ -565,6 +571,12 @@ class Drive:
             return self.slope
         self.slope += clamp(clamp(a, -0.6, 0.6) - self.slope, -1.2 * dt, 1.2 * dt)
         return self.slope
+
+    def slope_ahead(self, s):
+        """Slope from the wheels to the front tip that stands."""
+        x, z = tip_xz(s["qF"], True)
+        c, sn = math.cos(s["pitch"]), math.sin(s["pitch"])
+        return clamp(self._tangent(c * x + sn * z, -sn * x + c * z), -0.6, 0.6)
 
     @staticmethod
     def _tangent(x, z):

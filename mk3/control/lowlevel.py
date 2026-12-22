@@ -154,6 +154,8 @@ class LowLevel:
         self._alpha = slope
         if abs(r.w) > 0.08 and abs(r.v) < 0.15 or r.v < -0.05:  # (faster: the tip stays down, a brake may need it any time)
             r.hover = dr.q_hover
+        if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
+            r.hover, r.n0 = dr.q_hover, 2.0
         if abs(r.w) > 0.08:                                    # the front tip's wheels do not roll sideways: no more load than needed
             r.n0 = 2.0
         return self.wbc.step(s, r, dt)
@@ -171,6 +173,7 @@ class LowLevel:
         tau = self.wbc.step(s, r, dt)
         if c.clear(s):
             self._enter("drive", s)
+            self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)
         return tau
 
     # ---------------------------------------------------------------- arms off the ground

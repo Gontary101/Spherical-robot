@@ -36,7 +36,7 @@ TIP_GAP = 52.0                                 # mm between the tips' axles: whe
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml".split())}
 _b = (M.load_masses() or M.EST)["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
@@ -59,9 +59,12 @@ class Log:
         return d.max(0), float(np.percentile(d[still].max(1), 95)) if still.sum() > 50 else 0.0
 
     def tip(self):
-        """Of the moment when a tip wheel is deepest beyond what its force explains: excess, overlap (mm), force (N)."""
+        """Of the moment when a tip wheel is deepest beyond what its force explains: excess, overlap (mm), force (N); the largest excess
+        with landings judged as such; the fastest landing (m/s) and the mass behind it (kg)."""
         x, o, f = self.a[150:][int(np.argmax(self["tx"][150:]))][C["tx"]:C["tf1"] + 1]               # (0.3 s: it settles after being set down)
-        return [round(max(float(x), 0.0) * 1e3, 1), round(float(o) * 1e3, 1), round(float(f))]
+        k = int(np.argmax(self["vl"][150:])) + 150
+        return [round(max(float(x), 0.0) * 1e3, 1), round(float(o) * 1e3, 1), round(float(f)), round(max(float(self["tn"][150:].max()), 0.0) * 1e3, 1),
+                round(float(self["vl"][k]), 2), round(float(self["ml"][k]), 2)]
 
     def loads(self):
         """N: largest values of LOADS after a 15 Hz low-pass."""
@@ -440,7 +443,7 @@ def one(j):
 
 
 def show(r):
-    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N)  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}  "
+    print(f"{'pass' if r['ok'] and r['pen_ok'] else 'DEEP' if r['ok'] else 'FAIL'} {r['name']:46s} {r['value']:84s} {r['limit']:11s} depth {'/'.join(map(str, r['pen_mm']))}, rest {r['pen_rest_mm']} mm, tip +{r['tip'][0]} ({r['tip'][1]} mm at {r['tip'][2]} N; as a landing +{r['tip'][3]}), landed at {r['tip'][4]} m/s  load {'/'.join(map(str, r['loads']))} N{'' if r['load_ok'] else ' OVER'}  "
           f"tau {r['tau_rms']} peak {r['tau_peak']}  {r['ms']}/{r['ms99']} ms", flush=True)
 
 
@@ -468,7 +471,7 @@ def together(rows):
         say = ", ".join(f"{k} {v:.2f}" for k, v in worst.items() if k not in ("x", "z", "v")) + (f", mean v {np.mean(num['v']):.2f}" if num.get("v") else "")
         out[i] = dict(R[0], name=R[0]["name"].partition(" #")[0], ok=not bad, value=f"{len(R) - len(bad)} of {len(R)}; worst: {say}" + (f"; failed: {bad}" if bad else ""), num=worst,
                       passed=len(R) - len(bad), tries=len(R), pen_mm=[max(r["pen_mm"][k] for r in R) for k in (0, 1, 2)], pen_rest_mm=max(r["pen_rest_mm"] for r in R),
-                      pen_ok=all(r["pen_ok"] for r in R), tip=max(r["tip"] for r in R), loads=[max(r["loads"][k] for r in R) for k in range(4)], load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
+                      pen_ok=all(r["pen_ok"] for r in R), tip=[*max(r["tip"] for r in R)[:3], *(max(r["tip"][k] for r in R) for k in (3, 4, 5))], loads=[max(r["loads"][k] for r in R) for k in range(4)], load_ok=all(r["load_ok"] for r in R), tau_rms=[max(r["tau_rms"][k] for r in R) for k in range(4)] if all(r["tau_rms"] for r in R) else [],
                       tau_peak=max(r["tau_peak"] for r in R), ms=round(float(np.mean([r["ms"] for r in R])), 2), ms99=max(r["ms99"] for r in R))
     return out
 
