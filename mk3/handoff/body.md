@@ -1,16 +1,15 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 22 December, 23:02 UTC. Not frozen. The layout is settled, the last proofs run on it.
+Changed 22 December, 23:40 UTC. Not frozen.
 - **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
-- **Works on a coarse mesh (`calc_drop.py`, 1.15 needed in a landing):** box 1.58, ring 2.3, pan 1.35, deck 1.74, plates 1.25, M2.5 in the drive's cover 1.26. 490 N on the raised head: box 1.73, pins 1.72 (1.2 needed), so the
-  mast's rods go first. An arm on its plate: LC7 1.56, LC7b 1.33, deck under it 1.88 and 1.57. 50 N on the rim leaves 0.54 mm; it touches at 64 N. First mode 50 Hz (plates), mast up 72 Hz.
-- **Works on the build before the last small changes:** all 66 rows of `calc_body.py`, wiring, packing, parts list; 35.52 kg, centre of mass 20.7 mm below the axle (15.9 with 2 kg in the rear bay).
-- **Changed since then:** deck 2.5 mm with flanges to x 138, pan and deck end at x 161.5 (the arm's tube passed at 0.6 mm), no pocket in the plate beside the arm's actuator, corners in the ring's windows, build order:
-  drives, ring, mast box, mast and bays are one unit from the bench.
-- **Running:** full build with `checks.py --full`, `sequence.py`, `service.py`, `sweep.py`, `fea.py body`; `calc_drop.py` on the fine mesh.
-- **Then:** `calc_plate.py` (writes `tilt.json`), bearing row of `calc_arm.py`, `calc_room.py` (owner of the wheel), numbers into `cad/README.md`, "body frozen".
-- **Blocked by:** nothing. **To go on:** `python3 mk3/cad/calc_drop.py` (about 21 GB, 11 minutes on 4 cores; the last line must be `FRAME HOLDS`).
+- **Corrected after a fine run of `calc_drop.py`** (it found 1.11 to 1.47 where 1.15 to 1.5 is asked): walls of the mast box doubled on the lugs, deck 3 mm, pan flange to x 150, window of the plate further from the arm's ring.
+- **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
+- **Running:** `calc_drop.py` (both arms on their plates and the landing of an arm's tip, LC8, are new in it), `fea.py body`, `sweep.py`, `service.py`; then `calc_plate.py` (writes `tilt.json`), `calc_arm.py`, `calc_drop.py --finer`.
+- **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
+  So the drop with cargo is proven for wheels and frame only. Next: stiffer lugs of the pack, a stop and a stronger rack for the mast; the drawers wait for a decision of the coordinator.
+- **Open:** a level fall presses both wheels in by 14 mm and the rim of the plates (r 287) touches the floor from about 5 cm on. The owner of the wheel stiffens the crown of the tread; then both hubs at once go into `calc_drop.py`.
+- **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
 ## What the next owner must know
 **Limits agreed:** robot 35.7 kg as built (`iface.M_ROBOT`), cargo at most 4 kg (2 per drawer, 2 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else
