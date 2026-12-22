@@ -19,5 +19,5 @@ Next
 2. Kerb table again (`lowlevel.py --procs 4 --cases DIR kerbs10`), body contact at 120 mm, rear tip, tip overlap on the way down; then with cargo.
 3. Slopes, self-weighing with payload mass, all bench parts nominal and with cargo, both json files, energy, step time; then the stairs module.
 
-Known faults: cobbles only 0.4-0.7 m/s, tilt up to 31 deg (before today's change); weighing finds the centre of mass but not the mass and needs level ground; 200 N of overlap rule on tips
-depends on the unchanged contact softness in sim/model.py; the front tip's clutch creeps 40 mm/s under pull; edge peaks differ by up to 20 N between machines.
+Known faults: cobbles only 0.4-0.7 m/s, tilt up to 31 deg (before today's change); weighing finds the centre of mass but not the mass and needs level ground; the tip overlap
+rule assumes the contact softness in sim/model.py as it is; the front tip's clutch creeps 40 mm/s under pull; edge peaks differ by up to 20 N between machines.

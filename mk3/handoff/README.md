@@ -14,7 +14,7 @@ an area without a note was interrupted before it could write one. The code on th
 | body | stress and assembly passed; the second run of calc_plate.py (clearances under load) was still going on the rented machine |
 | whole robot | 1,007 parts, 34.69 kg, 0 overlaps, comes apart in order. Final freeze run NOT done: commit, then `tools/freeze_remote.sh COMMIT` (never tried as a whole), then `freeze.py --copy` |
 | kerbs 45-200 mm | 300 of 300 climbed or descended, 244 inside every rule (frozen controller, new edge law). Hand-over at the end of the climb changed since: single starts only |
-| slabs | OPEN, first priority: 12-21 deg of pitch at 1.5 m/s on 5 mm steps, falls in a few drop-off trials |
+| slabs | OPEN, first priority: pitch of 12-22 deg came from hopping when stopping and starting; cause found and changed, one run only (19.5 -> 6.9 deg); 20 mm steps not at their target; counts of 100 runs missing |
 | stairs | OPEN, closed for the planner: climbs work, none inside every rule yet. Film: 0.90 m = 7 x 128.6 mm, tread 340 or 320 mm, whichever is proven |
 | drop-off | trial: 0 of 100 over the edge; the counted run waits for a controller that is steady on slabs |
 | missions | "Fragile" and "First aid" done in the kinematic world; daily round stopped after 12 of 20 steps |
