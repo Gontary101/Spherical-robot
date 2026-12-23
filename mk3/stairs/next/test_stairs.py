@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:57 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:00 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """test_stairs.py [n=6] [seed=20000]: whole flights of 7 steps of 128.6 x 320 mm with stairs.StairClimber as the robot would use it, one line per climb.
 Uses sim/model.py's own Robot (actuator limits, one-way clutches, tread law) step by step, not the compiled loop of roll.py and cl.py: the two must agree. About 20 s per climb.
 Random: friction .6 to .9, empty robot 35.3 kg +-2 %, cargo 0, 2 or 4 kg (unknown to the controller), centre of mass, start +-.1 m and +-5 deg, every edge and tread +-5 mm.
@@ -19,7 +19,7 @@ def climb(seed, rise=.1286, tread=.32, n=7, T=80., blind=0, jump=None, hold=0):
     """blind: from this step on the map shows nothing. jump: (when s, along m, sideways m, heading rad): the localisation corrects itself once.
     hold: in the middle of the crossing of this step it is asked to stop, and may go on 5 s after it stands"""
     f = Flight(rise, tread, n=n, jitter=.005, seed=seed); f.sample(np.random.default_rng(seed)); r, m, d, p, nb = f.r, f.m, f.d, f.par, f.nb
-    g, dt, kx, Xr, Hr = np.random.default_rng(seed + 1).normal, m.opt.timestep, 1 + nb[2], f.Xr, f.Hr; import mujoco; mujoco.mj_forward(m, d); x0 = float(d.qpos[0])
+    g, dt, kx, Xr, Hr = np.random.default_rng(seed + 1).normal, m.opt.timestep, 1 + nb[2], f.Xr, f.Hr; import mujoco; f.check(); mujoco.mj_forward(m, d); x0 = float(d.qpos[0])
     at = lambda i: x0 + (Xr[i] - x0) * kx                                     # where a riser is on the robot's own scale
     a, b = g(0, .012) - .004, g(0, .013)
     c = StairClimber(at(1) + a + g(0, .011), at(2) + a + g(0, .021), Hr[1] + b, Hr[2] + b + g(0, .005), n)

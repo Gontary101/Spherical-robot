@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:57 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:00 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -317,6 +317,39 @@ class Flight(Sim):
             q=s.d.qpos.copy(); v=s.d.qvel.copy(); p=s.m.body_ipos.copy(); g=s.m.geom_pos.copy(); mujoco.mj_resetData(s.m,s.d); WD.place(s.r,s.h,.5,0,0); s.d.qpos[2]-=.004; s._tr=tread_args(s.r); mujoco.mj_resetData(s.m,s.d); s.d.qpos[:]=q; s.d.qvel[:]=v
             s.m.body_ipos[:]=p; s.m.geom_pos[:]=g; mujoco.mj_setConst(s.m,s.d); mujoco.mj_resetData(s.m,s.d); s.d.qpos[:]=q; s.d.qvel[:]=v      # place() puts the mast up and with it the body's centre of mass to its nominal height: until 23 Dec 2026, 08:57 UTC every climb of cl.py lost the random height and the cargo's place here
         s._tr[15][:]=[-s.m.geom_solref[s.r.gid[n],0]/M.TYRE['K'] for n in ('wheelL','wheelR')]; return s._tr
+    def check(s):
+        """Everything the seed drew, read back from the model that is about to be stepped: mass, centre of mass and inertia of the whole robot, friction in the contact, risers, treads, nosings, tyre law, start. Stops with an
+        error when one differs. (Until 23 Dec 2026 a call after the draw put the centre of mass back, and every climb since 22 Dec was counted with the wrong robot.)"""
+        m,p,b,E=s.m,s.par,s.r.bid['base'],[]
+        def c(what,have,want,tol):
+            have,want=np.atleast_1d(np.asarray(have,float)),np.atleast_1d(np.asarray(want,float))
+            if not (np.abs(have-want)<=tol).all(): E.append('%s: %s in the model, %s drawn'%(what,np.round(have,5).tolist(),np.round(want,5).tolist()))
+        q=mujoco.MjData(m); mujoco.mj_forward(m,q); X=q.ximat.reshape(-1,3,3)[1:]; me=p['mass']-p['load']
+        com=lambda M_,I_: (M_[1:,None]*(q.xpos[1:]+np.einsum('nij,nj->ni',q.xmat.reshape(-1,3,3)[1:],I_[1:]))).sum(0)/M_[1:].sum()-q.xpos[1]
+        c0=com(s.base[0],s.base[2]); want=np.array([c0[0]+p['xc'],c0[1],-p['zc']])*me; want[2]+=(.51*.12 if MAST>0. else 0.)-.14*p['load']       # empty robot, mast up, cargo 140 mm below the axle in the middle
+        c('mass (kg)',m.body_mass[1:].sum(),p['mass'],1e-6); c('centre of mass (m)',com(m.body_mass,m.body_ipos),want/p['mass'],2e-6)
+        k=me/s.base[0][1:].sum(); I=s.base[1]*k; mb=s.base[0][b]*k
+        if MAST>0.: I[b,:2]+=.51*(.37**2-.25**2)
+        if p['load']>0.:
+            r=np.array([0.,0.,-.14])-s.base[2][b]-np.array([p['xc'],0.,(s.zc0-p['zc'])])*s.mass0/s.mb-np.array([0.,0.,.51*.12/mb if MAST>0. else 0.]); I[b]+=mb*p['load']/(mb+p['load'])*(r@r-r*r)
+        c('inertia of the bodies (kg m2)',m.body_inertia[1:],I[1:],1e-6)
+        q.qpos[:]=s.d.qpos; q.qpos[2]-=.006; mujoco.mj_forward(m,q); g=[s.r.gid[n] for n in ('wheelL','wheelR')]; F=[q.contact[i].friction[0] for i in range(q.ncon) if q.contact[i].geom1 in g or q.contact[i].geom2 in g]
+        c('friction of the tyres in the contact',F or [-1.],p['mu'],1e-9); c('friction of the tips',[m.geom_friction[s.r.gid[n],0] for n in ('tipF','tipR','tipFi','tipRi')],min(p['mu'],.85),1e-9)
+        w=np.array([-1],np.int32); ray=lambda x,z,dx,dz: mujoco.mj_ray(m,q,np.array([x,.7,z]),np.array([dx,0.,dz]),None,1,-1,w)
+        if not s.isdown:
+            i=np.arange(1,s.n+1); c('height of the treads (m)',[9.-ray(s.Xr[j]+.1,9.,0.,-1.) for j in i],s.Hr[1:],2e-5); c('place of the risers (m)',[s.Xr[j]-.1+ray(s.Xr[j]-.1,s.Hr[j]-.05,1.,0.) for j in i],s.Xr[1:],2e-5)
+            c('nosing, 2 mm below its top (m behind the riser)',[ray(s.Xr[j]-.1,s.Hr[j]-.002,1.,0.)-.1 for j in i],C.RN-math.sqrt(C.RN**2-(C.RN-.002)**2),2e-4)
+            t,h=truth(s.rise,s.tread,s.n,*s.jit,down=False); c('risers of this seed',s.Xr,t,0.); c('treads of this seed',s.Hr,h,0.)
+        T=s.tread_(); A=[m.body_invweight0[s.r.bid[n],0] for n in ('wheelL','wheelR')]; tr=s.r.tread
+        if M.TREAD!=os.environ.get('TREAD',M.TREAD) or tr.name!=M.TREAD: E.append('tyre law: %s in the model, %s asked for'%(tr.name,os.environ.get('TREAD')))
+        c('tyre, scale of the law',[T[15],-m.geom_solref[tr.g][:,0]/M.TYRE['K']],[A,A],1e-9); c('tyre, force on an edge (N)',T[22],M.EDGE_F*float(os.environ.get('STIFF','1')),0.); c('tyre, travel on an edge (m)',T[21],M.EDGE_X,0.)
+        if not hasattr(s,'i0'): y=s.d.qpos; c('start x, y, heading',[y[0],y[1],2*math.atan2(y[6],y[3])],[p['x'],p['y'],p['yaw']],1e-9)
+        if E: raise RuntimeError('the model is not what was drawn. '+' | '.join(E))
+        s.drawn=[x.copy() for x in (m.body_mass,m.body_ipos,m.body_inertia,m.geom_friction,m.geom_solref)]
+    def same(s):
+        "after a climb: nothing of it has changed on the way"
+        m=s.m
+        if not all(np.array_equal(x,y) for x,y in zip(s.drawn,(m.body_mass,m.body_ipos,m.body_inertia,m.geom_friction,m.geom_solref))): raise RuntimeError('masses, friction or tyre changed during the climb')
     def know(s,ex=0.,eh=0.,z=0.,pitch=0.,lean=0.,vs=0.,vn=0.,lag=0,seed=0,rng=None):
         "what the controller gets wrong: edges +-ex, the rest see rollout"
         s.Xk=s.Xr.copy(); s.Hk=s.H.copy()
@@ -341,7 +374,10 @@ class Flight(Sim):
         P=np.atleast_2d(P); P=np.repeat(P,3,0) if len(P)==1 else P
         if s.isdown==0: P=np.hstack([C.grow(P)[:,:C.NP],np.repeat(BACK[:1],3,0)])
         n=s.n; s.tyr=np.zeros((int(T/s.m.opt.timestep) if TYREC else 1,8)); R_=np.zeros((rec,44)); out=np.zeros(112)
+        s.tread_()
+        if hasattr(s,'par'): s.check()
         k=rollout(*s.ptr,s.d.qpos,s.d.qvel,s.d.ctrl,s.m.dof_damping,s.sens,s.ix,TL,P,s.Xk,s.Hk,s.Xr,s.Hr,n,getattr(s,'Mk',34.65),T,s.m.opt.timestep*s.sub,s.nb,R_,out,goal or s.goal(),imax,i0,maxtry,tmax,int(s.isdown),s.sub,s.tyr,s.tread_()); s.tyr=s.tyr[1:1+int(s.tyr[0,0])]
+        if hasattr(s,'par'): s.same()
         return out,R_[:k]
 class Down(Flight):
     isdown=True
