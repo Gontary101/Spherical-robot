@@ -152,13 +152,17 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 - Moved things: the memory takes a thing to its new place when it is found more than 15 cm away from the old one.
 
 **Whom to follow** (`belief.py`): one probability for everybody who is there and one for "out of sight", together 1. Only two things move it.
-- *Where they are:* from the last sure place and moment 500 possible places walk on at 0.4 to 1.4 m/s (30 % stand), round walls; places seen empty drop out. Who turns up where they are dense may be the guide, elsewhere it is a stranger.
+- *Where they are:* from the last sure place and moment 500 possible places walk on at 0.4 to 1.4 m/s (30 % stand; later, at the next change after about 7 s, 80 % stand: who leads and is not followed any more waits, assumed; the simulated guide does so), round walls; places seen empty drop out. Who turns up where they are dense may be the guide, elsewhere it is a stranger.
 - *How they look:* is it a person at all (the camera's measured hits and false names; a new picture counts only as much as the view has changed), and do upper and lower clothes match (`clothes.py`: brightness and two colour ratios at 0.95 to
   1.40 m and 0.18 to 0.75 m height, learned from the first six looks beside the guide, forgotten with the mission). No face, no knowledge WHO it is. Things that are no person hold no share.
 - Followed from 0.8 on; below that the robot goes slowly (0.6 m/s) to where the belief lies; if somebody else has 0.3 or more it follows nobody and looks. Out of sight: once to the last sure place (at most 15 m, only over ground it has seen,
   never into a road), then it turns where a look is worth most; after 30 s it says that it lost them and waits.
 - Whoever may be the guide (0.1 or more) but stays doubtful is approached for a better look, to 2.5 m, at most 0.6 m/s, **once per person and search**: not again if they walk off or get a new number, and never after them.
 - A guide the camera shows on their track can only be taken over by somebody within 1.2 m of them. A stranger seen by the camera only gets a new number every metre; they stay the same stranger for 3 s.
+- What stood at a place **before** the guide came there is not the guide, whatever its number or name. The belief remembers where the LiDAR saw something for 2 s or longer (cells of 0.1 m) while the guide was surely more than 1 m away;
+  a body of which three quarters lie on such cells is an old thing, or somebody who waited there. It gets no share. If the guide's own track turns into one, the track has lost its person: the share goes to "out of sight" from the last place
+  where the track had points of its own. The obstacle stays an obstacle.
+- If the robot comes no nearer to the place it searches for 4 s (people or things beside it), it looks round from where it is.
 - The belief decides on the person, never on where it is safe to drive.
 
 **How far to trust the clothes.** Measured on 550 looks at 7 artificial people, judged on people left out of the fit: one look puts the same person before another in 89 % by day, 80 % at dusk, 77 % at night; nothing is readable beyond 6 m.
@@ -167,12 +171,13 @@ The simulation draws from the same looks, so this is an upper bound. Therefore o
 
 | clothes | guide | nobody | somebody else | surely somebody else, longest | worlds below 80 % |
 |---|---|---|---|---|---|
-| as measured (one look right in 87 %) | 96.7 % | 2.5 % | 0.8 % | 8.4 s | 3 |
-| one look right in 65 % | 91.1 % | 8.2 % | 0.7 % | 7.9 s | 10 |
-| all three people dressed alike | 94.4 % | 4.0 % | **1.6 %** | 14.3 s | 5 |
-| as measured, the two others known to the camera only | 97.1 % | 2.8 % | 0.1 % | 0.5 s | 3 |
+| as measured (one look right in 87 %) | 96.7 % | 2.1 % | 1.1 % | 9.8 s | 4 |
+| one look right in 65 % | 91.3 % | 8.0 % | 0.7 % | 11.5 s | 10 |
+| all three people dressed alike | 94.8 % | 3.8 % | **1.5 %** | 10.7 s | 5 |
+| as measured, the two others known to the camera only | 97.2 % | 2.7 % | 0.1 % | 0.5 s | 3 |
 
-Limits: people dressed alike are told apart by place alone. In one world of 64 the robot surely followed somebody else for 8.4 s: they stepped out of the only corner left unseen, and nothing asks for a look at the clothes before it is sure.
+Limits: people dressed alike are told apart by place alone. In two worlds of 64 the robot surely followed somebody else, for 8.5 and 9.8 s: one stepped out of the only corner left unseen, and nothing asks for a look at the clothes before it is sure; the other held a little of the belief and got a new number while the old one still stood, so the belief took them for somebody new. Neither is repaired.
+Rule of what stood there before, and the guide who waits, against the version without them: no difference on these 64 worlds (96.7 / 2.5 / 0.8 %) nor on 128 others (96.5 / 3.0 / 0.4 before, 96.3 / 3.5 / 0.2 after); the small worlds have no bicycles beside the way.
 If the robot stands, every picture shows the same view and a found guide could stay at 0.3 to 0.5 (3 of 24 runs of one of the tests with the first version); that is why it goes nearer.
 
 ## Missions
@@ -245,7 +250,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
-`trial.py` missions with and without names · `test_recognition.py` 38 tests (30 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `test_recognition.py` 40 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light

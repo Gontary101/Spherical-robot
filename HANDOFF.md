@@ -221,9 +221,9 @@ control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (
 - The second proof needs: that rehearsal met, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14829, nobody has looked at them.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 07:52 UTC)
-23 Dec 07:51 UTC. The final benchmark has not been run. Code of today: `cat mk3/autonomy/*.py | md5sum` = 3ac6e569 (fdc9b3eb without the last repair for wet floors). Controller: `tools/c6rc3`, a candidate; c6 is not released.
-- DROPS (seed 72, tuned on; kinematic; 36 approaches to 1 m and 150 mm), code ba59aaec: nothing over the edge, foot at least 0.29 m from it, tyre 0.30 m, at most 2 turns back; "judged anew at most once" 32 of 36 (wanted 90 %: missed, costs time, not safety). SENSOR FAULTS, 16 worlds, same code: 16 of 16. Both are running again with 3ac6e569.
+### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 08:11 UTC)
+23 Dec 08:11 UTC. The final benchmark has not been run. Code of today: `cat mk3/autonomy/*.py | md5sum` = cc95b16d (kept in tools/frozen). Controller: `tools/c6rc3`, a candidate; c6 is not released.
+- DROPS (seed 72, tuned on; kinematic; 36 approaches to 1 m and 150 mm), code ba59aaec: nothing over the edge, foot at least 0.29 m from it, tyre 0.30 m, at most 2 turns back; "judged anew at most once" 32 of 36 (wanted 90 %: missed, costs time, not safety). SENSOR FAULTS, 16 worlds, same code: 16 of 16. Both are running again with cc95b16d.
 - FLOOR THAT OPENS (a lid goes), 1.0 m/s, 2 m ahead, one seed: slots of 0.4 m and more closed after 0.5 to 1.0 s, foot stops 0.43 m or more before them. LIMIT: 0.3 m is not seen while driving (the ball sinks 38 mm into it). Three seeds, round holes and 2 m/s are running.
 - WET OR POLISHED FLOOR, 30 % of the LiDAR's rays mirrored: hall 14.8 s (dry 15.0; before: not there in 90 s), puddle 14.9 s. LIMIT: a whole floor of still water from which nothing else comes back: it stands and says "blind".
 - PEOPLE: the gate (`stack.Autonomy._gate`, last step before the controller) held in 200 cases with older code; the count for the table (cases 200 to 299) follows with the frozen code. 0 of 100 would mean: up to 3 in 100 are still possible (95 %).
@@ -295,7 +295,7 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 23 Dec, 08:06 UTC)
+### film (`mk3/handoff/film.md`, changed 23 Dec, 08:10 UTC)
 23 December 2026, 07:40 UTC. No final frame exists yet.
 - **What counts as proven for a shot** (`filmspec.fit`, `filmspec.proven`; each check refuses to run when its known answers are wrong): 1. `verify.py`: robot against the world and loose things in **every** frame, people and the robot's bent rubber every Nth (final: 6), steps; 2. `joints.py`: the robot's moving parts against each other over the whole recording, **every 4 mm of motion**, and the arms by the controller's own table (`control/arms.py`); 3. `record.py` "touch": everything the robot touches at **every physics step**, nothing hard deeper than 1 mm. Older recordings lack it and are refused. **"0 violations" from before 23 December 06:00 UTC proves nothing.**
 - **Found by it:** in `unfold` and `getup` the front and rear arm go through each other for 0.07 s (c6rc3 and older; 14 mm deep): control changes unfold with c6, getup with c7. In the picture only, cured: the mast's pinion did not turn (`Actors.pinion`); the four screws of the rear tip's second wheel turned with the first one and swept 6.5 mm through its plates (`robot_materials.two_wheels`; cause: robot.glb has the screws of both in one node).

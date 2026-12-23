@@ -361,6 +361,22 @@ class ElevationMap:
         return self.fine.height(xs, ys)
 
 
+class Ground:
+    """What the low level gets as `height`: ground(xs, ys) = height of the ground, ground.steps(xs, ys) = height (m) of the low straight steps there as the
+    planner judges them (Terrain.tall_at; 0 where never looked), so that both slow down for the same number. Odometry frame."""
+
+    def __init__(self, terrain):
+        self.t = terrain
+
+    def __call__(self, xs, ys):
+        return self.t.m.height(xs, ys)
+
+    def steps(self, xs, ys):
+        i, j = self.t.m.idx(np.asarray(xs, float), np.asarray(ys, float))
+        ok = (i >= 0) & (j >= 0) & (i < self.t.m.N) & (j < self.t.m.N)
+        return np.where(ok, self.t.tall_at[i.clip(0, self.t.m.N - 1), j.clip(0, self.t.m.N - 1)], 0.0)
+
+
 class FineMap:
     """The ground around the robot (3.2 x 3.2 m) in 2 cm cells for placing wheels and tips: depth images and near LiDAR returns,
     sharpened at edges, holes filled. Ring buffer in the odometry frame."""

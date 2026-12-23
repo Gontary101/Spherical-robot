@@ -1,8 +1,8 @@
 # Autonomy (mk3/autonomy/): perception, map, planner, missions
 
 ## Now
-23 Dec 07:51 UTC. The final benchmark has not been run. Code of today: `cat mk3/autonomy/*.py | md5sum` = 3ac6e569 (fdc9b3eb without the last repair for wet floors). Controller: `tools/c6rc3`, a candidate; c6 is not released.
-- DROPS (seed 72, tuned on; kinematic; 36 approaches to 1 m and 150 mm), code ba59aaec: nothing over the edge, foot at least 0.29 m from it, tyre 0.30 m, at most 2 turns back; "judged anew at most once" 32 of 36 (wanted 90 %: missed, costs time, not safety). SENSOR FAULTS, 16 worlds, same code: 16 of 16. Both are running again with 3ac6e569.
+23 Dec 08:11 UTC. The final benchmark has not been run. Code of today: `cat mk3/autonomy/*.py | md5sum` = cc95b16d (kept in tools/frozen). Controller: `tools/c6rc3`, a candidate; c6 is not released.
+- DROPS (seed 72, tuned on; kinematic; 36 approaches to 1 m and 150 mm), code ba59aaec: nothing over the edge, foot at least 0.29 m from it, tyre 0.30 m, at most 2 turns back; "judged anew at most once" 32 of 36 (wanted 90 %: missed, costs time, not safety). SENSOR FAULTS, 16 worlds, same code: 16 of 16. Both are running again with cc95b16d.
 - FLOOR THAT OPENS (a lid goes), 1.0 m/s, 2 m ahead, one seed: slots of 0.4 m and more closed after 0.5 to 1.0 s, foot stops 0.43 m or more before them. LIMIT: 0.3 m is not seen while driving (the ball sinks 38 mm into it). Three seeds, round holes and 2 m/s are running.
 - WET OR POLISHED FLOOR, 30 % of the LiDAR's rays mirrored: hall 14.8 s (dry 15.0; before: not there in 90 s), puddle 14.9 s. LIMIT: a whole floor of still water from which nothing else comes back: it stands and says "blind".
 - PEOPLE: the gate (`stack.Autonomy._gate`, last step before the controller) held in 200 cases with older code; the count for the table (cases 200 to 299) follows with the frozen code. 0 of 100 would mean: up to 3 in 100 are still possible (95 %).

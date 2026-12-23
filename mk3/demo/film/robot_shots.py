@@ -140,7 +140,8 @@ class Actors(BF.Actors):
 
     def singles(self):
         """Every part an object of its own; it lies as robot_layout.json says."""
-        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.led(0)
+        used = {k: dict(v) for k, v in RM.LOOK.items()}; [v.update(dust=.1 * v["dust"]) for v in RM.LOOK.values() if "dust" in v]; [v.pop("scuff", 0) for v in RM.LOOK.values()]      # new parts: no dust of the road, no scratches
+        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); RM.LOOK.update(used); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.led(0)
         if "build" in self.s["show"]:
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             self.drop_ = float(FS.shot_rec(self.s)["B"]["base"][0][2]) - self.plan["z0"]                # m: height over the floor at which the recording begins

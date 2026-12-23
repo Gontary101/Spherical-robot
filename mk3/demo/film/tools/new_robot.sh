@@ -2,7 +2,7 @@
 # A new build of the robot: from the CAD in mk3/cad to the exploded view, proven and as two pictures, in one go and without a hand.
 #   tools/new_robot.sh                      everything            GPU_SESSION=<machine> STUDIO=<workshop there>: also the two pictures of the exploded view at 192 samples (without: they are left out, and said so)
 #   tools/new_robot.sh ways                 begins at step 2, with the mk3/out/robot.glb that is there; HERE=1: nothing on rented processors (then about 6 GB and 4 cores here)
-# 1. tools/robot.sh: robot.glb and robot.json; refuses parts without look or body.   2. mk3/out/sequence.json has to be of the same CAD, else cad/sequence.py makes it again
+# 1. tools/robot.sh: robot.glb and robot.json; refuses parts without look or body.   2. mk3/out/sequence.json has to be of the same CAD, else cad/sequence.py makes it again, at the same time as step 1
 # 3. tools/draw_apart.py write: free ways for all parts and screws, order from sequence.json, then every pair in steps of 1.5 mm, points and triangles; 0 pairs or it ends here
 # 4. every corner in the picture and above the floor (apart.py); known answers of the contact check   5. verify.py inside: steps too   6. pictures
 # Seconds and free disk after every step; QUALITY=check: drafts of the pictures.   Log: out/new_robot.log. Exit 0: every step is good. Afterwards the other shots: tools/released.sh <controller> (contact with the new robot).
@@ -11,18 +11,21 @@ cd "$(dirname "$0")/.."; F=$PWD; M=$(cd ../.. && pwd); mkdir -p out; L=out/new_r
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; T0=$SECONDS; now=""; Q=${QUALITY:-measure}
 step() { [ -z "$now" ] || echo "   step ${now%%.*}: $((SECONDS - T0)) s; free on this disk $(df -BM --output=avail . | tail -1 | tr -d ' ')" | tee -a $L; now=$1; T0=$SECONDS; say "$1"; }; end() { say "STOPPED: $*"; exit 1; }
 far() { [ -z "${HERE:-}" ] && [ -x "$C" ]; }
+of() { echo "$(sha1sum < $M/out/sequence.json) $(python3 tools/cad_stamp.py stamp sequence)"; }
+old() {                                                           # is sequence.json made from another CAD than the one that lies here?
+  [ -s $M/out/sequence.json ] && [ "$(cat out/sequence_of 2>/dev/null)" = "$(of)" ] && return 1      # made here (below)
+  local c; c=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['commit'])" $M/out/sequence.json 2>/dev/null) && git -C $M cat-file -e "$c^{commit}" 2>/dev/null && git -C $M diff --quiet "$c" -- cad spec.py && return 1; return 0; }
+sequence() {
+  local t k; k=$(python3 tools/cad_stamp.py stamp sequence); rm -f out/sequence_of
+  if far; then t=$(mktemp -d -p out); mkdir $t/top; (cd $M/.. && git ls-files cad/build | grep -vE '\.(step|stl|png|jpg)$' | tar cf - -T -) | tar xf - -C $t/top; export CPU_SESSION=${CPU_SESSION:-cad}; "$C" sync filmseq $F/$t/top | tail -1
+    "$C" run filmseq 4 "export GYRA_COMMIT='$(cd $M/cad && python3 -c "import stamp; print(stamp.commit())")'; ln -sfn \$PWD/top/cad cad; cd mk3; rm -f out/sequence.json; /content/venv_cad/bin/python cad/sequence.py 2>&1 | tail -5; test -s out/sequence.json" && "$C" get filmseq mk3/out/sequence.json $t/s.json > /dev/null && [ -s $t/s.json ] && cp $t/s.json $M/out/sequence.json && echo "$(sha1sum < $M/out/sequence.json) $k" > out/sequence_of; rm -rf $t
+  else (cd $M/.. && nice -n 10 python3 mk3/cad/sequence.py 2>&1 | tail -5) && echo "$(sha1sum < $M/out/sequence.json) $k" > out/sequence_of; fi; }
+if old; then say "2. sequence.json is of another CAD: cad/sequence.py again, beside step 1"; T2=$SECONDS; (sequence; echo "   step 2: $((SECONDS - T2)) s") > out/sequence.log 2>&1 & S=$!; else say "2. sequence.json belongs to this CAD"; S=; fi
 if [ "${1:-}" != ways ]; then step "1. robot.glb from mk3/cad"; tools/robot.sh ${HERE:+here} 2>&1 | tail -4 | tee -a $L || end "robot.sh"; fi
 w=$(python3 tools/cad_stamp.py) || end "$w (without \"ways\" it is made anew)"; say "   $w"
-old() { c=$(python3 -c "import json, sys; print(json.load(open(sys.argv[1]))['commit'].split('-')[0])" $M/out/sequence.json 2>/dev/null) && git -C $M cat-file -e "$c^{commit}" 2>/dev/null && git -C $M diff --quiet "$c" -- cad spec.py && return 1; return 0; }      # made from another CAD than the one that lies here
-if old; then
-  step "2. sequence.json is of another CAD: cad/sequence.py again"
-  if far; then t=$(mktemp -d -p out); mkdir $t/top; (cd $M/.. && git ls-files cad/build | grep -vE '\.(step|stl|png|jpg)$' | tar cf - -T -) | tar xf - -C $t/top
-    export CPU_SESSION=cad; "$C" sync filmseq $F/$t/top | tail -1; "$C" run filmseq 4 'ln -sfn $PWD/top/cad cad; cd mk3; /content/venv_cad/bin/python cad/sequence.py 2>&1 | tail -5' | tee -a $L; "$C" get filmseq mk3/out/sequence.json $t/s.json > /dev/null; [ -s $t/s.json ] && cp $t/s.json $M/out/sequence.json; rm -rf $t; unset CPU_SESSION
-  else (cd $M/.. && nice -n 10 python3 mk3/cad/sequence.py 2>&1 | tail -5) | tee -a $L; fi
-  old && say "   sequence.json could not be made again: what GROUPS in draw_apart.py does not know leaves with its nearest neighbour"
-else step "2. sequence.json belongs to this CAD"; fi
+[ -z "$S" ] || { wait $S; tail -6 out/sequence.log | tee -a $L; }; old && say "   sequence.json could not be made again: what GROUPS in draw_apart.py does not know leaves with its nearest neighbour"
 step "3. ways"
-if far; then t=$(mktemp -d -p out); mkdir $t/rob; cp $M/out/{robot.glb,robot.json,sequence.json} $M/demo/rec/unfold.json $t/rob/; "$C" sync filmways $F/$t/rob | tail -1
+if far; then t=$(mktemp -d -p out); export CPU_SESSION=${CPU_SESSION:-any}; mkdir $t/rob; cp $M/out/{robot.glb,robot.json,sequence.json} $M/demo/rec/unfold.json $t/rob/; "$C" sync filmways $F/$t/rob | tail -1
   KEEP=mk3/demo/film/ways.json "$C" run filmways 4 'pip install -q python-fcl trimesh 2>&1 | tail -1; mkdir -p mk3/demo/rec; cp rob/unfold.json mk3/demo/rec/; cd mk3/demo/film; ROBOT=$PWD/../../../rob JOBS=6 PYTHONUNBUFFERED=1 python3 tools/draw_apart.py write .003' 2>&1 | tee -a $L; ok=$?
   [ $ok = 0 ] && "$C" get filmways mk3/demo/film/ways.json $t/w.json > /dev/null && [ -s $t/w.json ] && cp $t/w.json ways.json; rm -rf $t
 else nice -n 5 python3 -u tools/draw_apart.py write .003 2>&1 | tee -a $L; ok=$?; fi

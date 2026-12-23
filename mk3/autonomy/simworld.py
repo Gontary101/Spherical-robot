@@ -17,7 +17,7 @@ import model as M
 import spec as S
 import wbc as W
 from lowlevel import LowLevel
-from perception import holding
+from perception import Ground, holding
 
 DT = 0.002
 LIDAR_Z = (S.LIDAR_Z0 + S.MAST_TRAVEL) * 1e-3                             # with the mast up
@@ -319,7 +319,7 @@ class Sim:
 
     def let(self, au, cmd):
         """What the low level knows and may do by itself (stack.Autonomy.cmd): with every new command."""
-        self.height, self.free, self.arms_free, self.around, self.t_let = au.map.height, cmd["free"], cmd["arms_free"], cmd["around"], self.t
+        self.height, self.free, self.arms_free, self.around, self.t_let = Ground(au.terrain), cmd["free"], cmd["arms_free"], cmd["around"], self.t
         self.rooms, self.climb_to = cmd["rooms"], cmd["climb_to"]
 
     def advance(self, v, w, T, hold=False, request=None):

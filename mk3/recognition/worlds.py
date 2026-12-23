@@ -1,4 +1,4 @@
-"""Small random worlds for belief.py: points and tracks only, no driving software. Nobody has tuned on them seed by seed.
+"""Small random worlds for belief.py: points and tracks only, no driving software. Seeds 0 to 127 have been looked at (42 and 121 showed a fault of belief.py), 128 on have not.
     python3 worlds.py <seeds a-b> [mixed 0-1] [alike] [names]
 Six things of 0.4 m radius, the guide and two others who walk, stand and cross each other's way for 32 s; two false names on things. mixed: share of the looks that are anybody's (0.43: one look puts the same person
 before another in 65 % instead of 87 %). alike: all three are dressed the same. names: the LiDAR makes no track of the two others,

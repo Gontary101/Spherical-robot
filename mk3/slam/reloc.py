@@ -13,13 +13,16 @@ import slam
 
 
 def load(name):
+    """Poses, points, times and way of the keyframes, and at which of them the track begins anew. Those of the last second before a cut are left out, as in slam.py."""
     z = np.load(name)
-    n = np.r_[0, np.cumsum(z["kf_n"])]
-    T, x = z["T"][z["kf"]], z["kf_x"]
-    return T, [x[a:b] for a, b in zip(n, n[1:])], z["t"][z["kf"]], np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
+    n, t = np.r_[0, np.cumsum(z["kf_n"])], z["t"][z["kf"]]
+    cuts = z["anew"] if "anew" in z.files else np.zeros(0)
+    keep = ~np.any([(a - slam.LATE < t) & (t < a - 1e-6) for a in cuts], axis=0) if len(cuts) else np.ones(len(t), bool)
+    T, x, t = z["T"][z["kf"]][keep], z["kf_x"], t[keep]
+    return T, [x[a:b] for a, b, k in zip(n, n[1:], keep) if k], t, np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))], {int(np.searchsorted(t, a - 1e-6)) for a in cuts} - {0}
 
 
-def until(m, T, X, way, T1, X1, t1, way1, step, far):
+def until(m, T, X, way, T1, X1, t1, way1, cuts, step, far):
     """Rows: second and metre of the start, metres and seconds driven until sure or -1, number of the keyframe there, place in the map (4 x 4)."""
     S, out = slam.Slam(), []
     S.G.odo, S.G.T, S.X, S.way, S.P = list(m["T"]), list(m["T"]), list(X), list(way), L.pieces(m["T"], X, way)
@@ -30,6 +33,8 @@ def until(m, T, X, way, T1, X1, t1, way1, step, far):
         A.gap()
         a = int(np.searchsorted(way1, s))
         for k in range(a, len(T1)):
+            if k in cuts and k > a:
+                A.gap()
             A.add(T1[k], X1[k])
             if A.G.joined(0, len(A.X) - 1) or way1[k] - way1[a] > far:
                 break
@@ -42,11 +47,11 @@ def until(m, T, X, way, T1, X1, t1, way1, step, far):
 def main():
     o = {k: float(v) for k, v in (a.split("=") for a in sys.argv[5:])}
     m = np.load(sys.argv[1])
-    T, X, t, way = load(sys.argv[2])
+    T, X, t, way, _ = load(sys.argv[2])
     M = L.pieces(m["T"], X, way)
-    T1, X1, t1, way1 = load(sys.argv[3])
+    T1, X1, t1, way1, cuts = load(sys.argv[3])
     if o.get("until"):
-        np.savez_compressed(sys.argv[4], until=until(m, T, X, way, T1, X1, t1, way1, o.get("step", 20.0), o["until"]), map_t=m["t"], map_T=m["T"], odo_t=t1)
+        np.savez_compressed(sys.argv[4], until=until(m, T, X, way, T1, X1, t1, way1, cuts, o.get("step", 20.0), o["until"]), map_t=m["t"], map_T=m["T"], odo_t=t1)
         return
     d, step, out = o.get("way", L.PIECE), o.get("step", 10.0), []
     if d:

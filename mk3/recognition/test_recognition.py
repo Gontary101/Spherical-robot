@@ -593,6 +593,69 @@ def test_belief_nearest_is_not_taken():
     assert S.step(29.0, (0, 0))["state"] != "lost" and S.step(30.2, (0, 0))["state"] == "lost"
 
 
+def test_belief_stood_there_before():
+    """23 December, seeds 4 and 5: the guide walks past a bicycle that the robot has seen for seconds, and their track stays on it. What stood there before the guide came is not the guide, whatever its number or name:
+    within 1 s it has no share, the last sure place is where the guide had points of their own, and they are followed again when they turn up 4 m farther on. The same with somebody who waits there. But who stops
+    right beside the bicycle, with points of their own, is not lost."""
+    import belief
+
+    def drive(way, slide, T, bike, named=False, seed=0):
+        r, B, me, out = np.random.default_rng(seed), belief.Belief(seed=seed), np.zeros(2), []
+        for i in range(int(T / .1)):
+            t = .1 * i
+            g = np.array(way(t), float)
+            on = slide and slide[0] <= t < slide[1]
+            behind = slide and t >= slide[0] and np.linalg.norm(g - bike[0]) < 3.0          # hardly a point of them between the wheels
+            a = np.linspace(math.pi * .6, math.pi * 1.4, 14)
+            C = np.concatenate([bike, g + .18 * np.c_[np.cos(a), np.sin(a)][::7 if behind else 1]]) + r.normal(0, .015, (len(bike) + (2 if behind else 14), 2))
+            row = lambda n, x, v: (n, *x, *v, .1, .2, .25, 0.0)          # noqa: E731
+            v = (g - way(t - .1)) / .1 if t > .1 else np.zeros(2)
+            tr = [row(1, bike.mean(0) + r.normal(0, .03, 2), (0, 0))] if on else [row(1 if not slide or t < slide[0] else 2, g, v)] if not behind else []
+            finds = [dict(cls="person", conf=.8, at=tuple(g), sd=.05, fit=True)] if not behind else []
+            finds += [dict(cls="person", conf=.6, at=tuple(bike.mean(0)), sd=.05, fit=True)] if named and r.random() < .5 else []
+            B.step(t, me, 0.0, tr, [dict(t=t, side=1, xy=me, yaw=0.0, finds=finds)] if i % 3 == 0 else [], np.c_[C, np.ones(len(C))])
+            if B.on is None and t > .9:
+                B.begin(min(B.B.values(), key=lambda b: math.dist(b["x"], g))["id"])
+            q, b = B.state() if B.on else (None, None)
+            out.append((t, q, b and math.dist(b["x"], g), B.last and B.last[0].copy(), sum(c["b"] for c in B.B.values() if np.linalg.norm(c["x"] - bike.mean(0)) < .3)))
+        return out
+    bike = np.c_[np.full(30, 4.2), np.linspace(.2, 1.4, 30)]
+    waits = np.array([4.2, .8]) + .18 * np.c_[np.cos(k := np.linspace(math.pi * .6, math.pi * 1.4, 14)), np.sin(k)]
+    past = walk((0, 2, 0), (3, 2, 0), (5.5, 4.0, .5), (9.5, 7.0, 2.4), (30, 7.0, 2.4))
+    for thing, named in ((bike, False), (bike, True), (waits, True)):
+        for seed in range(4):
+            out = drive(past, (5.6, 9.0), 16, thing, named, seed)
+            at = lambda t: out[int(round(t / .1))]          # noqa: E731, B023
+            assert at(5.0)[1] == "follow" and at(5.0)[2] < .3
+            assert all(q[4] < .02 for q in out if 6.6 < q[0] < 9) and np.linalg.norm(at(6.6)[3] - past(5.5)) < .5, (named, seed, at(6.6))
+            assert np.mean([q[1] != "search" and q[2] < .5 for q in out if q[0] > 13]) > .9, (named, seed)          # (without clothes and from where it stands it need not be sure)
+    stops = walk((0, 2, 0), (3, 2, 0), (5.5, 3.75, .8), (30, 3.75, .8))
+    assert all(q[1] == "follow" and q[2] < .5 for seed in range(4) for q in drive(stops, None, 16, bike, True, seed) if q[0] > 2)
+
+
+def test_belief_who_stood_there_gives_back():
+    """Somebody who has stood 3.5 m beside for some time holds a little of the belief (the tracker had mixed two people up). What they give up goes to the guide in plain view; it must not come back to them
+    as "somebody new just where the guide may be" when they walk on (small worlds, 121)."""
+    import belief
+    for seed in range(4):
+        r, B, me = np.random.default_rng(seed), belief.Belief(seed=seed), np.zeros(2)
+        other = walk((0, 5, -2), (8, 5, -2), (11, 2.5, -2), (30, 2.5, -2))
+        for i in range(160):
+            t = .1 * i
+            G, O = np.array([4.5, 1.4]), np.array(other(t), float)
+            a = np.linspace(math.pi * .6, math.pi * 1.4, 14)
+            C = np.concatenate([p + .18 * np.c_[np.cos(a), np.sin(a)] for p in (G, O)]) + r.normal(0, .015, (28, 2))
+            v = (O - other(t - .1)) / .1 if t > .1 else np.zeros(2)
+            finds = [dict(cls="person", conf=.8, at=tuple(p), sd=.05, fit=True) for p in (G, O)]
+            B.step(t, me, -.1, [(1, *G, 0, 0, .1, .2, .25, 0.0), (2, *O, *v, .1, .2, .25, 0.0)], [dict(t=t, side=1, xy=me, yaw=-.1, finds=finds)] if i % 3 == 0 else [], np.c_[C, np.ones(28)])
+            g, o = [min(B.B.values(), key=lambda b, p=p: math.dist(b["x"], p)) for p in (G, O)]
+            if i == 10:
+                B.begin(g["id"])
+                g["b"], o["b"], o["was"] = .83, .14, True
+            if t > 1.5:
+                assert g["b"] > .8 and B.state()[1] is g, (seed, t, g["b"], o["b"])
+
+
 def test_goes_nearer_once():
     """Whoever may be the guide is approached once in one search and never nearer than 2.5 m; not again if they walk off and get a new number, and not after them."""
     import belief

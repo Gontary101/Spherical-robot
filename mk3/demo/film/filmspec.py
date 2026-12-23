@@ -379,7 +379,7 @@ def proven(s):
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     if v["violations"]: return f"{v['violations']} violations (verify.py)"
-    if s.get("explode") is not None or s.get("show"): return None                             # no recording moves it
+    if s.get("explode") is not None or {"until", "bench", "layout"} & set(s.get("show") or ()): return None      # no recording moves it
     f = os.path.join(OUT, "joints.json"); j = json.load(open(f)).get(s["rec"]) if os.path.exists(f) else None      # between the pictures too: the robot's parts against each other, all the way
     if not j or j["rec"] != now.get("rec") or j["robot"] != now.get("robot"): return "the robot's moving parts not checked against each other for this recording (joints.py)"
     return f"the robot goes through itself: {j['bad'][0][0]}, {1e3 * j['bad'][0][1]:.0f} mm at {j['bad'][0][2]} s (joints.py)" if j["bad"] else "the arms go through each other (joints.py)" if j["air"] and j["air"][0] <= 0 else None

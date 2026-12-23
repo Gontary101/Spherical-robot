@@ -1,6 +1,7 @@
 """Is mk3/out/robot.glb made of the CAD that is here?
     python3 tools/cad_stamp.py              exit 0: yes; 1 and why: no
     python3 tools/cad_stamp.py write [f]    puts the checksum of the CAD into robot.json (tools/robot.sh, which takes the checksum before it begins: CAD_STAMP=$(python3 tools/cad_stamp.py stamp); f: another robot.json)
+    python3 tools/cad_stamp.py stamp [sequence]      only the checksum (of the files cad/sequence.py needs)
 The checksum goes over cad/mesh.py and every file of the CAD it imports, directly or through others: tests and checks in cad/ do not count."""
 import ast
 import hashlib
@@ -32,7 +33,7 @@ def sources(p=os.path.join(M, "cad", "mesh.py"), seen=None):
     return seen
 
 
-def stamp(): return hashlib.sha1("".join(os.path.relpath(p, TOP) + hashlib.sha1(open(p, "rb").read()).hexdigest() for p in sorted(sources())).encode()).hexdigest()[:16]
+def stamp(of="mesh"): return hashlib.sha1("".join(os.path.relpath(p, TOP) + hashlib.sha1(open(p, "rb").read()).hexdigest() for p in sorted(sources(os.path.join(M, "cad", of + ".py")))).encode()).hexdigest()[:16]
 
 
 def wrong():
@@ -47,7 +48,7 @@ def wrong():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["stamp"]: print(stamp()); sys.exit()
+    if sys.argv[1:2] == ["stamp"]: print(stamp(*sys.argv[2:])); sys.exit()
     if sys.argv[1:2] == ["write"]:
         p = sys.argv[2] if len(sys.argv) > 2 else os.path.join(OUT, "robot.json"); d = json.load(open(p)); d["cad"] = [os.environ.get("CAD_STAMP") or stamp(), os.path.getsize(p[:-5] + ".glb")]; json.dump(d, open(p + ".new", "w")); os.replace(p + ".new", p); print("robot.json knows its CAD:", *d["cad"]); sys.exit()
     w = wrong(); print(w or f"robot.glb is of this CAD ({len(sources())} files)"); sys.exit(1 if w else 0)

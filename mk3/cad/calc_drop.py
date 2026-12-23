@@ -25,8 +25,8 @@ from base import *
 
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
-NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 750.0, 6.0         # deg; N (calc_room.py: at most 690 on this rim); half width of the place, deg
+NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
 LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
@@ -48,20 +48,15 @@ def drive_housing():
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     q = [(n, 1, m * x, u) for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
-    if not B.OFF:                                                   # the sheets' own ends: the edge is broken, so the force is at most a quarter of the thickness beside its middle; the solution picks where
-        q += [(n, 1, m * x, B.BEND[k][2] + B.BEND[k][0] * u) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in ear(k) for m in (1, -1) for u in (.25, .75)]
+    q += [(n, 1, m * x, B.BEND[k][2] + B.BEND[k][0] * u) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in ear(k) for m in (1, -1) for u in (.25, .75)]      # ends of the sheets on their shims: the
+                                                                    # edges are broken, so the force stays within a quarter of the thickness beside its middle; the solution picks where
     return q + [(n, -sg, -x, z) for n, sg, x, z in q]
 
 
 def ear(k):
-    """|x| of the pads on the end of a sheet beyond its flange."""
+    """|x| of the pads on the end of a sheet beyond its flange, where it bears on the plate."""
     a, b = B.FLANGE[k] + 2 * B.RELIEF[k] + 1.5, B.X_END[k] - 2.5
     return np.linspace(a, b, 2 if b - a < 10 else 3).tolist()
-
-
-def ends():
-    """Edges of pan and deck beyond their flanges: they stand B.OFF from the plates and must never touch them."""
-    return [(n, sg, m * x, B.BEND[k][2]) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in np.linspace(B.FLANGE[k] + 2 * B.RELIEF[k] + 1, B.X_END[k] - .5, 3).tolist() for m in (1, -1) for sg in (1, -1)]
 
 
 def reliefs():
@@ -283,7 +278,8 @@ class Frame:
     def pad(self, k, sheet, sg, x, z):
         """1 N between the flange of a sheet and the plate that lies on it: work done by it on any motion = how far they part."""
         q = np.zeros((len(self.X), 3))
-        for n, y, s in (("plate_" + "LR"[sg < 0], 60.0, sg), (sheet, 60.0 - SLIT, -sg)):
+        end = abs(x) > B.FLANGE["deck" if sheet == "deck" else "pan"]                                # the shim there is steel, as good as rigid
+        for n, y, s in (("plate_" + "LR"[sg < 0], 60.0, sg), (sheet, 60.0 - (max(B.OFF, SLIT) if end else SLIT), -sg)):
             i = np.unique(self.el[n])
             i = i[(abs(abs(self.X[i, 1]) - y) < 1e-3) & (self.X[i, 1] * sg > 0)]
             d = np.hypot(self.X[i, 0] - x, self.X[i, 2] - z)
@@ -295,15 +291,16 @@ class Frame:
         self.pads.append((i, q[i, 1]))
         self.add(f"pad {k}", i, q[i])
 
-    def press(self, w):
-        """Adds to the combination w the forces with which sheets and plates press on each other: they never go through one another, and never pull."""
+    def press(self, w, gap=0.0):
+        """Adds to the combination w the forces with which sheets and plates press on each other: they never go through one another, and never pull. gap: mm between the ends of the sheets and the plates before."""
         i = [self.key[f"pad {k}"] for k in range(len(self.pads))]
         if not hasattr(self, "L"):
             self.part = np.stack([q @ self.U[n, 1] for n, q in self.pads])                       # how far each pad opens, per load
             G = self.part[:, i]
+            self.ends = np.array([abs(x) > B.FLANGE["pan" if n[0] == "b" else n] for n, _, x, _ in pads()]) * 1.0
             self.L = np.linalg.cholesky((G + G.T) / 2 + np.eye(len(i)) * 1e-9)
         w = w.copy()
-        w[i] = nnls(self.L.T, -np.linalg.solve(self.L, self.part @ w), maxiter=3000)[0]
+        w[i] = nnls(self.L.T, -np.linalg.solve(self.L, self.part @ w + gap * self.ends), maxiter=3000)[0]
         return w
 
     def add(self, key, nodes, f):
@@ -490,7 +487,7 @@ def arms(R):
                         alone.append((f"{CP.say(g)}, {what}{', trunnion with its play' if gap else ''}", n6(v) | {"trunnion x": -f[0], "trunnion z": -f[2]}))
             print(f"\nLC8: the trunnion pushes up to {max(math.hypot(w['trunnion x'], w['trunnion z']) for _, w in alone):.0f} N on its plate; a rigid bearing in the actuator puts up to "
                   f"{max(CP.closes(pl, F, at) for F, at, _, _ in S_):.0f} N m on the ring alone before the trunnion's play of {CP.GAP * 1e3:.0f} um is used up", end="")
-        W = R.judge(f"{who}, {n}: " + ("with its trunnion" if n == "LC8" else "as if without a trunnion") + ", robot free", alone, need, BLOWS if n == "LC8" else N_LAND)
+        W = R.judge(f"{who}, {n}: " + ("with its trunnion" if n == "LC8" else "as if without a trunnion") + ", robot free", fits(alone), need, BLOWS if n == "LC8" else N_LAND)
         u = m @ W
         print(f"   the actuator's ring moves by up to {np.linalg.norm(u[:3], axis=0).max():.2f} mm and turns by {np.linalg.norm(u[3:], axis=0).max() * 1e3:.1f} mrad against the other plate")
     R.judged = keep
@@ -572,7 +569,7 @@ class Report:
         self.own[(self.own == fr.names.index("drive_ring")) & (y > B.RING_Y)] = len(fr.names)
 
     def comb(self, d):
-        return self.fr.press(np.array([d.get(k, 0.0) for k in self.fr.key]))
+        return self.fr.press(np.array([d.get(k, 0.0) for k in self.fr.key]), d.get("gap", 0.0))
 
     def hub(self, s, w):
         return {f"hub {s}{i}": v for i, v in enumerate(w)}
@@ -582,8 +579,7 @@ class Report:
         self.done[title] = cases, need, blows
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
-        if B.OFF:
-            self.clear(W, cases)
+        self.bearing(W, cases, need)
         for n in ("belly_pan", "deck"):                             # what the end of the sheet alone is tried with
             big = {}
             for k, (m, _, x, z) in enumerate(pads()):
@@ -617,26 +613,20 @@ class Report:
                       f"{np.quantile(top[near < 3], .9):.0f} MPa; other places: " + ", ".join(f"{top[o]:.0f} at {self.c[q[o]].round(0).astype(int).tolist()}" for o in far[1:]), flush=True)
         return W
 
-    def clear(self, W, cases):
-        """What is left between the plates and the ends of pan and deck when all have bent."""
-        fr, X, low = self.fr, self.fr.X, (9e9,)
-        if not hasattr(self, "edge"):
-            self.edge = []
-            for n, sg, x, z in ends():
-                p, e = np.unique(fr.el["plate_" + "LR"[sg < 0]]), np.unique(fr.el[n])
-                p = p[abs(X[p, 1] - sg * B.YP) < 1e-3]
-                p, y = p[np.argsort(np.hypot(X[p, 0] - x, X[p, 2] - z))[:6]], (X[e, 1] * sg)
-                e = e[(abs(X[e, 0]) > B.FLANGE["pan" if n[0] == "b" else n] + .1) & (X[e, 0] * x > 0) & (y > B.YP - B.OFF - .01)]
-                e = e[np.argsort(abs(X[e, 0] - x))[:6]]
-                assert len(e) == 6 and np.hypot(X[p, 0] - x, X[p, 2] - z).max() < 12, (n, sg, x, z)
-                self.edge.append((n, sg, x, p, e))
-        for n, sg, x, p, e in self.edge:
-            g = B.OFF - MADE + sg * (fr.U[p, 1] @ W).min(0) - sg * (fr.U[e, 1] @ W).max(0) if sg > 0 else B.OFF - MADE - (fr.U[p, 1] @ W).max(0) + (fr.U[e, 1] @ W).min(0)
-            low = min(low, (float(g.min()), n, sg, x, cases[int(g.argmin())][0]))
-        g, n, sg, x, c = low
-        self.bad += g < FREE
-        self.least = min(getattr(self, "least", low), low)
-        print(f"   smallest gap between a plate and the end of a sheet, {B.OFF:g} mm as drawn, {MADE} mm of it for making: {g:.2f} mm at {n}, x {x:.0f}, side {'LR'[sg < 0]}, {c} (needs {FREE}){'' if g >= FREE else '   LOW'}", flush=True)
+    def bearing(self, W, cases, need):
+        """Ends of pan and deck on their plates: force of each end, and the pressure where its outer or inner half bears it alone."""
+        F = {}
+        for k, (n, sg, x, z) in enumerate(pads()):
+            m = "pan" if n[0] == "b" else n
+            if abs(x) > B.FLANGE[m]:
+                q = F.setdefault((m, sg, x > 0), {})
+                q[x] = q.get(x, 0) + W[self.fr.key[f"pad {k}"]]
+        for m in ("pan", "deck"):
+            long, land = B.X_END[m] - B.FLANGE[m] - 2 * B.RELIEF[m], B.BEND[m][0] - 2 * B.BROKEN[m]
+            f = max((float(sum(q.values()).max()), int(sum(q.values()).argmax()), k) for k, q in F.items() if k[0] == m)
+            p = max((float(v.max()), int(v.argmax()), x) for k, q in F.items() if k[0] == m for x, v in q.items())
+            n = len(ear(m))
+            self.line(f"end of the {m} on its plate: at most {f[0]:.0f} N, {cases[f[1]][0]}; {p[0] * n / long / land:.0f} MPa on {long / n:.1f} x {land:.1f} mm of its end face at x {p[2]:.0f}, {cases[p[1]][0]}", C.SY["al5052"] / max(p[0] * n / long / land, 1e-9), need)
 
     def tower(self, W, what):
         """How far mast box and bays, which stand on the axle, move against pan and deck: at the corners of the bays and at the LiDAR's head."""
@@ -743,6 +733,11 @@ def fit(R):
         R.line(f"{what}: {d:.2f} mm, {F:.0f} N between the plates, {F / 10:.0f} N more or less in each screw of the ring; {m * F / 1e3:.0f} MPa in {n}", R.SY[n] / max(m * F / 1e3, 1e-9), LIFT)
 
 
+def fits(cases):
+    """Every case with the ends of the sheets touching their plates, and with the largest gap of that fit."""
+    return [(n + (f", ends {g:g} mm off" if g else ""), w | {"gap": g}) for g in B.FIT for n, w in cases]
+
+
 def whole():
     fr = Frame()
     print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(fr.G.items())) + f"; together {fr.tot['mass']:.2f} kg without the wheel that lands")
@@ -751,21 +746,21 @@ def whole():
     R, G, M = Report(fr), C.G, C.M_R
     land = lambda q, a: R.hub("L", turn(np.array([0, q[1], q[0]]), np.array([q[2], 0, 0]), a))
     for name in LEVEL:
-        cases = [(f"body pitched {a:+d} deg", level(fr, name, a)) for a in PITCH]
+        cases = fits([(f"body pitched {a:+d} deg", level(fr, name, a)) for a in PITCH])
         W = R.judge(f"level fall, both wheels at once, {name}: {LEVEL[name][0][0] / 1e3:.1f} and {LEVEL[name][1][0] / 1e3:.1f} kN on the treads", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
         R.feet(W, cases, NEED)
         R.tower(W, "mast and bays move at most")
     for title, q in STATES.items():
-        cases = [(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH]
+        cases = fits([(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH])
         W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
         R.feet(W, cases, NEED)
         R.tower(W, "mast and bays move at most")
     F = RIM_F
-    cases = [(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(q, a + 90)) for a in RIM_AT for q in STATES.values()]
+    cases = fits([(f"edge at {a} deg", {f"edge {a}": F}) for a in RIM_AT] + [(f"edge at {a} deg, with the drop", {f"edge {a}": F} | land(q, a + 90)) for a in RIM_AT for q in STATES.values()])
     R.judge(f"edge of the wheel on the rim: {F / 1e3:.2f} kN on 12 deg, r 252 ... 274", cases, NEED)
     print("   the rim gives, mm: " + ", ".join(f"{a} deg {-(fr.U[fr.place(a, RIM_W, 252, 274), 1] @ R.comb({f'edge {a}': F})).mean():.1f}" for a in RIM_AT))
     # the robot on its wheels: both take half of the push and the tipping moment
@@ -780,10 +775,10 @@ def whole():
     g, a = max(res)
     print(f"   at most {g:.2f} mm, at {a} deg; seam {SEAM} mm, the wheel itself comes {OWN} mm nearer: {SEAM - OWN - g:.2f} mm stay free; it would touch at {PUSH * (SEAM - OWN) / g:.0f} N{'' if g < SEAM - OWN else '   TOUCHES'}")
     R.bad += g >= SEAM - OWN
-    R.judge(f"lifted by one hand at the rim, {M:.0f} kg", [(f"held at {a} deg", {f"lift {a}": M * G}) for a in STATION if 40 < a < 140], LIFT)
+    R.judge(f"lifted by one hand at the rim, {M:.0f} kg", fits([(f"held at {a} deg", {f"lift {a}": M * G}) for a in STATION if 40 < a < 140]), LIFT)
     side = [("5 g sideways", {"hub L1": 2.5 * M * G, "hub R1": 2.5 * M * G}), ("5 g to the other side", {"hub L1": -2.5 * M * G, "hub R1": -2.5 * M * G}), ("lying on its side", {"hub L1": -M * G}), ("falls on its side", {"hub L1": -B.I.LOADS["LC6 fall on the side"]["F"]})]
-    R.judge("sideways", side, LIFT)
-    W = R.judge("5 g on both wheels", [(t, {f"hub {s}{i}": 2.5 * M * G * m for s in "LR"}) for t, i, m in (("upwards", 2, 1), ("downwards", 2, -1), ("forwards", 0, 1), ("backwards", 0, -1))], LIFT)
+    R.judge("sideways", fits(side), LIFT)
+    W = R.judge("5 g on both wheels", fits([(t, {f"hub {s}{i}": 2.5 * M * G * m for s in "LR"}) for t, i, m in (("upwards", 2, 1), ("downwards", 2, -1), ("forwards", 0, 1), ("backwards", 0, -1))]), LIFT)
     R.tower(W, "mast and bays move at most")
     R.tower(np.stack([R.comb(w) for _, w in side[:2]], 1), "5 g sideways: at most")
     for n, w in side:

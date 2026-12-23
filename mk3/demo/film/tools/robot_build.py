@@ -55,6 +55,11 @@ def bodies(tri, want):
     return out
 
 
+def peeled(x, rubber):
+    """Moment at which a stuck-on piece has come off its host: 2 mm away; a grommet, squeezed out of the wall it grips: at the end of its line."""
+    u = np.linspace(0, x["s"], 200); return x["t"] + x["T"] * (x["s"] if rubber else float(u[np.searchsorted(x["L"] * along(u, x["k"], x["s"], 0), .002).clip(0, 199)]))
+
+
 def ease(x, a=0.0, b=1.0): x = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return x * x * x * (10 + x * (6 * x - 15))
 
 
@@ -308,8 +313,8 @@ class World:
         return None
 
 
-DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .38, .47, .57, .68, .8, .95, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4, 2.8, 3.2)      # s: how much later a piece tries again
-TRY = 400                                                        # ways that are tried for one piece
+DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .38, .47, .57, .68, .8, .95, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4, 2.8, 3.2, 3.7, 4.3)      # s: how much later a piece tries again
+TRY = 500                                                        # ways that are tried for one piece
 
 
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
@@ -375,7 +380,7 @@ def schedule(B, free=False):
         x = P[n]
         if x.get("lay"):                                         # only the bit on the floor is new
             p, q = B.where(plan, n + "~", W.r); ks = np.arange(int(x["t"] / DT) + 1, len(W.r), 8); own = np.array([m in (n, n + "~") for m in W.N])[:, None] | np.zeros((1, len(ks)), bool); return W.hits(B.model(n + "~"), (W.lo[W.i[n + "~"]], W.hi[W.i[n + "~"]]), p + B.mid[n + "~"], B.rad[n + "~"], p, q, ks, own)
-        on = "on" in x; ks, free = way(n, x, x["s"]); rub = on and frozenset((n, x["on"], "rubber")) in B.soft; team = [n] + stuckon.get(n, []); own = np.array([m in team for m in W.N])[:, None]; free = own | (free if not on else np.array([rub and m == x["on"] for m in W.N])[:, None] & (W.r[ks] <= x["t"] + x["s"] * x["T"])[None])
+        on = "on" in x; ks, free = way(n, x, x["s"]); rub = on and frozenset((n, x["on"], "rubber")) in B.soft; team = [n] + stuckon.get(n, []); own = np.array([m in team for m in W.N])[:, None]; free = own | (free if not on else np.array([m == x["on"] for m in W.N])[:, None] & (W.r[ks] <= peeled(x, rub))[None])
         for g in team:                                           # what is stuck on it may come off from RIDE on; then it is looked at by itself
             p, q = B.where(plan, g, W.r); h = B.hull(g); m_ = slice(None) if g == n else slice(int((ks <= (x["t"] + RIDE * x["T"]) / DT).sum())); K = ks[m_][::3]; w = np.stack([q[K, 1] * q[K, 3] - q[K, 0] * q[K, 2], q[K, 2] * q[K, 3] + q[K, 0] * q[K, 1], .5 - q[K, 1] ** 2 - q[K, 2] ** 2], 1); z = p[K, 2] + 2 * (w @ h.T).min(1)
             if z.min() < -2e-4: return 0, f"floor {1e3 * z.min():.0f} mm"
@@ -462,12 +467,12 @@ def check(B, plan, step=.0015, share=(0, 1)):
         for j in np.flatnonzero(near.any(1)) + i + 1:
             m = N[j]; a, b = rel(p, q, *X[m]); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * rad[i]; d[d < 1e-7] = 0; ks = [k for k in np.flatnonzero(near[j - i - 1]) if 0 < d[k] < 9]
             if not ks: continue
-            A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; rub = next((plan["pieces"][x] for x, y in ((n, m), (m, n)) if frozenset((n, m, "rubber")) in B.soft and plan["pieces"].get(x, {}).get("on") == y), None); hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
+            A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; rub = next((peeled(plan["pieces"][x], frozenset((n, m, "rubber")) in B.soft) for x, y in ((n, m), (m, n)) if plan["pieces"].get(x, {}).get("on") == y), None); hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
             for k in ks:
                 u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t)); hit = False
                 for y in range(u):
                     A.setTransform(f.Transform(bb[y], aa[y])); looks += 1; hit = f.collide(A, Z, rq, f.CollisionResult()) > 0
-                    if rub and t[y] <= rub["t"] + rub["s"] * rub["T"]: hit = False; continue      # a grommet is squeezed out of its wall
+                    if rub and t[y] <= rub: hit = False; continue            # it is just being peeled off (a grommet: squeezed out of its wall)
                     if not hit: hold = False
                     elif not hold: bad.append((round(float(t[y]), 4), n, m)); break
                 if hit and not hold: break
