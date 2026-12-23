@@ -1,8 +1,8 @@
-"""Outer front skate experiment. No production CAD, mass or acceptance limit is changed.
+"""Compare the outer front skate candidate with the original moulded profile.
 
 Use --baseline DIR with the original f92753b torus-loads.json and torus-contact.log.
 Use --coupled on a machine that can solve the frame (about 40 GB). This repeats
-the 480 coupled landings with the original arm mass and checks the free slack
+the 480 coupled landings with the current arm mass and checks the free slack
 at each tread station, before any skate reaction. This is a geometry screen.
 It does not qualify the revised tyre, its bond, its mass or the robot.
 """
@@ -21,31 +21,7 @@ import wheel as W
 from tri import tri
 
 
-def relieved():
-    """Keep the original inner shoulder, 80 mm crown and outer arc to about 27 degrees.
-    The outboard side then clears the rim. Retain the r=26.5 cylindrical bond.
-    Coordinates below are radius and axial offset from the y=45 wheel plane, mm.
-    """
-    if A.TWO != 45 or A.S.TIP_R != 40:
-        raise ValueError("the reference wheel changed")
-    arc = [(28 + 12 * math.sin(t), -12 * math.cos(t))
-           for t in (math.pi * i / 24 for i in range(1, 17))]
-    p = [(24, -9), (24.6, -11), (27, -12), (28, -12)] + arc
-    # Match the tangent of the last chord of the original crown, then
-    # run flat between 37.5 and 31.5. A second cubic ends on a 0.6 mm
-    # bead land, tangent to it. Do not cut into the cylindrical bond.
-    X = A.S.ARM_L
-    xy = lambda r, y: (X + r, A.TWO + y)
-    # Start on the chord. The original 30-degree vertex is a control
-    # point, so the curve lies inside the stock polygon even at tangency.
-    p[-1] = tuple(.4 * a + .6 * b for a, b in zip(arc[-2], arc[-1]))
-    form = A.cq.Workplane("XY").polyline([xy(*q) for q in p])
-    form = form.bezier([xy(*arc[-1]), xy(37.8, 6.6),
-                        xy(37.5, 6.6)], includeCurrent=True)
-    form = form.lineTo(*xy(31.5, 6.6)).bezier(
-        [xy(30, 6.6), xy(28.6, 9), xy(27.1, 9)], includeCurrent=True)
-    form = form.lineTo(*xy(26.5, 9)).lineTo(*xy(26.5, -9)).close()
-    return form.revolve(360, (X, 0, 0), (X, 1, 0)).val()
+relieved = A.outer_tread
 
 
 def footprint(tread, stations, tree=None):
