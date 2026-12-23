@@ -125,7 +125,9 @@ def check(F, s, every, log):
             for b in R[:i]:
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue
                 d, at = depth(a, b); key = (a.name, b.name)
-                if k == 0: home[key] = d                          # the CAD draws threads and flanges into each other; what is not there at the start is not excused later
+                if k == 0:                                        # the CAD draws threads and flanges into each other (JOINED): what is there at the start is not counted again later, and what is not there is not excused later
+                    home[key] = d
+                    if d > LIMIT["default"] and not joined(*key): note(f"{a.name} / {b.name}", d, LIMIT["default"], at, k)
                 elif key not in home: home[key] = 0.0
                 if d > home[key] + 1e-4 and joined(a.name, b.name): log.setdefault("joined", {})[f"{a.name} / {b.name}"] = round(float(d - home[key]), 5)
                 elif d > home[key] + 1e-4: note(f"{a.name} / {b.name}", d - home[key], LIMIT["default"], at, k)
