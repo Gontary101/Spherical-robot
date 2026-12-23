@@ -29,9 +29,10 @@ import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 from mathutils.geometry import delaunay_2d_cdt
 
-HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "world"), os.path.join(HERE, "..", "..")]
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "tools"), os.path.join(HERE, "..", "world"), os.path.join(HERE, "..", "..")]
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
+import robot_build as RB  # noqa: E402
 import robot_materials as RM  # noqa: E402
 import spec as SP  # noqa: E402
 import touch  # noqa: E402
@@ -135,8 +136,7 @@ class Actors(BF.Actors):
         """Every part an object of its own; it lies as robot_layout.json says."""
         self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.glow = self.led(0)
         if "build" in self.s["show"]:
-            sys.path.insert(0, os.path.join(HERE, "tools")); import robot_build as RB
-            self.RB, self.plan, self.pieces, self.line = RB, json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
+            self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
             self.world = Matrix.Translation(FS.STUDIO) @ Matrix.Rotation(math.pi, 4, "Z"); self.stood = {}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
         mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
@@ -158,17 +158,15 @@ class Actors(BF.Actors):
         """Every screw and every cell an object of its own, under its name in the CAD."""
         L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json")))
         for node, want in L["bodies"].items():
-            o, m = self.parts.pop(node), self.meta.pop(node); v = corners(o.data); vi = np.empty(3 * len(o.data.polygons), int); o.data.loops.foreach_get("vertex_index", vi); P = FS.pieces(v[vi.reshape(-1, 3)]); W = np.array(list(want.values())); names = list(want)
-            D = np.abs(np.array([c for c, _ in P])[:, None] - W[None]).max(2); j = D.argmin(1)
-            if len(P) != len(names) or len(set(j)) != len(j) or D.min(1).max() > 3e-4: raise SystemExit(f"{node}: its bodies are not those of robot_layout.json: tools/robot_layout.py")
-            for me, k in zip(split(o.data, [k for _, k in P], [names[i] for i in j]), j): q = o.copy(); q.name, q.data = names[k], me; self.col.objects.link(q); self.dynamic.append(q); self.parts[names[k]], self.meta[names[k]] = q, m
+            o, m = self.parts.pop(node), self.meta.pop(node); v = corners(o.data); vi = np.empty(3 * len(o.data.polygons), int); o.data.loops.foreach_get("vertex_index", vi); K = RB.bodies(v[vi.reshape(-1, 3)], want)
+            for n, me in zip(K, split(o.data, list(K.values()), list(K))): q = o.copy(); q.name, q.data = n, me; self.col.objects.link(q); self.dynamic.append(q); self.parts[n], self.meta[n] = q, m
             o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)
 
     def build(self, k):
         """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
         kk = np.array([k - .5, k, k + .5]); r = np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); far = FS.STUDIO; half = np.array([0, 0, 0, 1.0])
         for piece, parts in self.pieces.items():
-            p, q, V = self.RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = self.RB.qmul(np.tile(half, (3, 1)), q)
+            p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q)
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
             stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands)
             if self.stood.get(piece) == now: continue
@@ -180,7 +178,7 @@ class Actors(BF.Actors):
 
     def bend(self, o, piece, V):
         """A cable on its way from its place in the robot (0) to lying straight (1)."""
-        c, od = self.line[piece]; new = bpy.data.meshes.new(piece + "_way"); v, f = self.RB.tube(self.RB.bent(c, V, self.RB.chord(c)[0]), od / 2, 20); new.from_pydata(v.tolist(), [], f.tolist()); old = o.data
+        c, od = self.line[piece]; new = bpy.data.meshes.new(piece + "_way"); v, f = RB.tube(RB.bent(c, V, RB.chord(c)[0]), od / 2, 20); new.from_pydata(v.tolist(), [], f.tolist()); old = o.data
         for m in old.materials: new.materials.append(m)
         new.update(); new.polygons.foreach_set("use_smooth", [True] * len(f)); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new; bpy.data.meshes.remove(old)
 

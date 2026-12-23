@@ -3,7 +3,8 @@
     m = Mapper(rules, start)            rules: `closed`, `stairs`, `roads` given by people, with their `cell` and `origin`; start: pose in the frame of the rules, if it is known
     m.keyframe(T, x, t)                 pose of the odometry (4 x 4), points in the body frame; True: the map has moved
     m.learn(x, y, seen, closed, step, grade, t)       cells measured, in the frame of the odometry
-    m.p2m(), m.prior(), m.number, m.sure
+    m.p2m(), m.prior(), m.number
+    m.sure                              False: does not know its place. "provisional": joined after a cut by ONE loop that agrees with the odometry's guess, no second witness yet. True. (see _judge)
     m.gap(sound, far)                   it was carried or has lost its track (LIO.anew says since when, and how far it can have got)
 What comes in is taken over a second later (slam.LATE): a jump is noticed only after some scans, and what came in since then is thrown away."""
 import collections
@@ -13,7 +14,7 @@ import numba as nb
 import numpy as np
 
 import loops as L
-from slam import LATE, Slam, heading
+from slam import AGAINST, CROSS, GUESS, LATE, LEAD, REACH, SCORE, SHARE, Slam, heading, look, same_story
 
 CELL, HALF, NEW = 0.1, 15.0, 8.0                                   # m: cell, half a tile, a new tile after so much way from the last anchor
 N = int(2 * HALF / CELL)
@@ -61,6 +62,7 @@ class Mapper:
     def __init__(self, rules=None, start=None, loops=True):
         self.S, self.tiles, self.rules, self.number, self.sure = Slam(loops), [], rules, 0, True
         self.start, self.t, self.queue, self.times = start, -np.inf, collections.deque(), []
+        self.loose, self.since, self.undone = [], -np.inf, 0       # loops that stand alone across a cut, with the keyframe at which they came and the ways of the next looks; time of the last cut; joinings taken back
 
     def gap(self, sound=None, far=math.inf):
         """sound, far: from LIO.anew: time of the last sound moment, metres it can have got away since then at most."""
@@ -68,7 +70,57 @@ class Mapper:
         self.flush()
         k = None if sound is None else int(np.searchsorted(self.times, sound, "right")) - 1
         self.S.gap(*((k, far) if k is not None and k >= 0 else ()))
-        self.sure = False
+        self.sure, self.since = False, self.queue[-1][1] if self.queue else self.t
+
+    def _judge(self, loops, k):
+        """A joining by one loop is provisional until a second look at the old side says the same. That look uses only what was seen after the joining: 3, 5, 8 and 10 m of way, then every 5 m the last 10 m, as long as the old side
+        is near. It says the same if it passes the test for a place across a cut and lies where the joining says, or if 10 m of scans fit there without being the only place where they would. If it passes and lies elsewhere the
+        joining is taken back; then only three loops can join again. loops: the loops before this keyframe. Returns True if something was taken back."""
+        S, G = self.S, self.S.G
+        have, G.loops = G.loops, loops
+        new = [x for x in have if not any(x is y for y in loops) and not G.joined(x["t"], x["q"])]
+        G.loops = have
+        if new and sum(G.part(x["t"]) == G.part(new[-1]["t"]) and G.part(x["q"]) == G.part(new[-1]["q"]) for x in new) < 2:
+            self.loose.append(dict(lp=new[-1], k=k, looks=[3.0, 5.0, 8.0, 10.0]))
+        back = False
+        for one in self.loose[:]:
+            lp, on = one["lp"], S.way[-1] - S.way[one["k"]]
+            G.loops = [x for x in G.loops if x is not lp]
+            alone = not G.joined(lp["t"], lp["q"])
+            if len(G.loops) == len(have) or any(same_story(x, lp, G) for x in G.loops):    # thrown out by the balancing, or there is a second one
+                self.loose.remove(one)
+            elif alone and one["looks"] and on >= one["looks"][0]:
+                one["looks"] = one["looks"][1:] or [one["looks"][0] + 5.0]
+                i = [j for j in range(max(one["k"] + 1, S.first), k + 1) if S.way[-1] - S.way[j] <= L.PIECE]
+                old = [t for t in S.P if G.joined(t.key, lp["t"]) and np.linalg.norm((G.T[t.key] - G.T[i[len(i) // 2]])[:2, 3]) < 11.0] if len(i) > 5 and G.joined(k, lp["q"]) else []
+                if old:
+                    q, x, G.loops = S._piece(i, len(i) // 2), None, have
+
+                    def reach(t):
+                        D = L.inv(L.flat(G.T[t.key])) @ L.flat(G.T[q.key])
+                        return D[0, 3], D[1, 3], heading(D), REACH[0] + REACH[1] * on, math.radians(REACH[2] + REACH[3] * math.sqrt(on))
+                    x = look(q, old, lambda t: L.flat(G.T[t.key]), reach)
+                    if x is not None and x["against"] < AGAINST and x["s"] > SCORE:
+                        E = L.inv(G.T[x["t"]]) @ G.T[x["q"]] @ L.inv(x["D"])
+                        w = abs(x["wq"] - lp["wq"]) + min(abs(x["wt"] - lp["wt"]), 60.0)
+                        far = max(np.linalg.norm(E[:3, 3]) / (GUESS[0] + GUESS[1] * w), abs(heading(E)) / math.radians(GUESS[2] + GUESS[3] * math.sqrt(w)))
+                        good = x["s"] > CROSS and x["lead"] > LEAD and (x["share"] > SHARE or x["share"] > 0.6 and far < 0.5)
+                        if far < 1 and (good or on >= L.PIECE and x["share"] > SHARE):
+                            self.loose.remove(one)
+                        elif far > 1.5 and good:
+                            self.loose.remove(one)
+                            have = [y for y in have if y is not lp]
+                            S.wait.append(lp)
+                            S.reach.pop(G.part(lp["q"]), None)     # its guess is worth nothing any more
+                            G.loops, back = have, True
+                            G.T = G.balance()
+                            self.undone += 1
+            G.loops = have
+        G.loops = [x for x in have if not any(x is y["lp"] for y in self.loose)]
+        self.sure = G.joined(0, k)
+        G.loops = have
+        self.sure = self.sure or G.joined(0, k) and "provisional"
+        return back
 
     def pose(self, k):
         """Level pose of a keyframe in the map."""
@@ -99,12 +151,13 @@ class Mapper:
         if self.start is not None and not G.odo:                   # the map frame is that of the rules: the first pose is laid on the start
             self.off = self.start @ L.inv(L.flat(T))
         first = len(G.odo) in G.gaps
+        loops = G.loops[:]
         moved = self.S.add(T, x)
         k = len(G.odo) - 1
         self.times.append(t)
         if not self.tiles or first or np.linalg.norm(T[:2, 3] - G.odo[self.tiles[-1].key][:2, 3]) > NEW:
             self.tiles.append(Tile(k))
-        self.sure = G.joined(0, k)
+        moved |= self._judge(loops, k)
         self.number += moved or first
         self.t = t
         return moved
@@ -148,7 +201,7 @@ class Mapper:
         t, closed, step, grade = np.full((h, w), -np.inf, np.float32), np.zeros((h, w), bool), np.zeros((h, w), np.float32), np.full((2, h, w), np.nan, np.float32)
         for q, p in zip(ok, P):
             lay(p[0, 0], p[1, 0], p[0, 3], p[1, 3], lo[0], lo[1], q.t, q.closed, q.step.astype(np.float32), q.grade.astype(np.float32), t, closed, step, grade)
-        out = dict(occ=closed, cell=CELL, origin=tuple(lo), step=step, grade=grade, seen=np.isfinite(t), t=float(self.t))
+        out = dict(occ=closed, cell=CELL, origin=tuple(lo), step=step, grade=grade, seen=np.isfinite(t), own=t >= self.since, t=float(self.t))       # own: seen after the last cut, holds whatever becomes of the joining
         if self.rules is not None:
             i, j = np.round((o - lo) / CELL).astype(int)[::-1]
             for k in ("closed", "stairs"):

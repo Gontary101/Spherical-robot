@@ -243,16 +243,16 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing. Autonomy has written `new_map` and `learner` (`autonomy/stack.py`); the two have not run together yet.
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds used up: 0, 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217, 251 to 256).
 
-### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 05:24 UTC)
-- 23 December, 05:25 UTC. **Names are OFF by default in missions** until bollards at night are cured (order of the coordinator).
+### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 06:07 UTC)
+- 23 December, 06:15 UTC. **Names are OFF by default in missions** until bollards at night are cured (order of the coordinator).
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- **Bollards at night are NOT solved** (64 m, autonomy 7b6d3c69): without names seed 0 through in 188 s, seed 1 fails ("no way there"); with names neither is through in 200 s, seed 1 stands 101 s, 85 s in one piece. Being driven again (nw01).
+- **Bollards at night are NOT solved** (64 m): with names, autonomy 8e128b7c, neither seed gets through: seed 0 drives to and fro beside the crossing until 200 s, seed 1 ends at 117 s "everything around it is closed". Longest stand 7.4 s (85 s before). Without names only on an older version (7b6d3c69): seed 0 through in 188 s, seed 1 fails. Both on one copy are queued.
 - "Follow me" with ONE belief which person is the guide (`belief.py`, README "Whom to follow"), FIRST version, autonomy 8e128b7c, old walkers: **1 of 4 arrives** (seed 0; right 88, 53, 73, 72 % in seeds 0, 1, 4, 5; 6.3 s behind somebody else in seed 1; 0 touches). Seeds 2, 3 stopped, not driven to the end.
-- With the TRUE guide handed over (`oracle`, test only): seed 0 arrives, seed 1 does not: the robot stands 96 s at (3.9, -2.6), "everything around it is closed". That is driving, not recognition; autonomy is on it.
+- With the TRUE guide handed over (`oracle`, test only): seed 0 arrives, seed 1 does not: the robot stands 96 s at (3.9, -2.6), "everything around it is closed". That is driving, not recognition. Autonomy could not make it happen again (same version, centimetres of difference from 36 s on): cause unknown, not cured. One drive per seed contains chance.
 - Repaired since, round CLOSED (no change to the belief any more): the guide is only given up to somebody within 1.2 m of them; whoever may be the guide is approached once per search; a new number is not a new person. One drive so far (seed 1): arrived, right 93 %.
 - Known and left: passing close to a thing, the LiDAR track of the guide can stay on the thing (seeds 4, 5, same corner); noticed after 2 to 5 s, the robot stops and searches.
-- NEXT TABLE, one frozen copy, new walkers: seeds 0 to 5 with names, without, oracle. It waits for autonomy's word on the stand above. IN if 5 of 6 arrive, right at least 80 %, 0 touches while the robot moves, at most 3 s behind somebody else, and better than without names. OUT: not in the film, README says "not reliable".
+- NEXT TABLE, one frozen copy, new walkers: seeds 0 to 5 with names, without, oracle. It waits for autonomy's word (its sets of drops and sensor faults). IN if 5 of 6 arrive, right at least 80 %, 0 touches while the robot moves, at most 3 s behind somebody else, and better than without names. OUT: not in the film, README says "not reliable".
 - Seeds 0 to 5 were used for the repair: they only decide whether seeds 10 to 17 are spent. **Proof is 10 to 17 alone; not driven.**
 - Limits known: people dressed alike (small worlds: 1.6 % of the time behind somebody else, once 14 s in one piece), nothing readable beyond 6 m, clothes measured on 7 artificial people only.
 - After that: bollards at night (at most 1.3 times), "lost ball" (6 seeds), lines for stack.py only if names bring something.

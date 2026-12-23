@@ -19,9 +19,10 @@ import sys
 import numpy as np
 from scipy.spatial import ConvexHull, cKDTree
 
-HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE); sys.path.insert(0, FILM)
+HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE); sys.path[:0] = [FILM, HERE]
 import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
+import robot_build as RB  # noqa: E402
 
 FILE = os.path.join(FS.ROBOT, "robot_layout.json")
 TIP, GAP, FINE = 8.0, .016, .007                                 # deg: a piece stands when it would have to be tilted so far to fall over; m between big and between small pieces
@@ -36,11 +37,7 @@ def load(robot=None):
     for node, tri in G.items():
         L = by[node]
         if node.startswith("fasteners"):                         # single screws, by their boxes
-            Q = [tri[k] for _, k in FS.pieces(tri)]; B = np.array([[*t.min((0, 1)), *t.max((0, 1))] for t in Q]); C = np.array([P[n][5] for n in L]); D = np.abs(B[:, None] - C[None]).max(2)
-            if len(Q) != len(L): raise SystemExit(f"{node}: {len(Q)} bodies in the mesh, {len(L)} in parts.json")
-            for i, j in zip(*assign(D)):
-                if D[i, j] > 6e-4: raise SystemExit(f"{L[j]}: nearest body is {1e3 * D[i, j]:.2f} mm off")
-                own[L[j]] = Q[i]; piece[L[j]] = L[j]
+            for n, k in RB.bodies(tri, {n: P[n][5] for n in L}).items(): own[n], piece[n] = tri[k], n
         elif re.fullmatch(r"(cells|cell_ends)_.", node):         # one body for each cell, two for its ends
             for i, (c, k) in enumerate(FS.pieces(tri)): own[f"{node}#{i}"] = tri[k]
         else: own[node] = tri; piece[node] = next((re.sub(p, r, node) for p, r in BOUGHT if re.fullmatch(p, node)), P[node][8] if P[node][8] in P else node)
@@ -57,11 +54,6 @@ def load(robot=None):
     out = {}
     for n in sorted(own): out.setdefault(piece[n], {})[n] = own[n]
     return out, J
-
-
-def assign(D):
-    from scipy.optimize import linear_sum_assignment
-    return linear_sum_assignment(D)
 
 
 def solid(tri):
@@ -264,7 +256,7 @@ def spin(q): return np.array([[(1, 0, -1, 0)[q % 4], (0, -1, 0, 1)[q % 4], 0], [
 def write(B, I, G, J):
     """robot_layout.json: piece -> its parts and where it lies: a point x of the robot (axes and origin of the CAD, m) lies at R x + p, in m from the middle of the picture on the floor,
     axes as in the workshop (x: the top of the picture, y: its left, z up). A cable: middle [x, y], along (unit vector), length, thickness.
-    bodies: node of robot.glb that holds many -> {part: middle of its box (m, home)}"""
+    bodies: node of robot.glb that holds many -> {part: its box (m, home)}"""
     W = np.array([[0, 1.0, 0], [-1, 0, 0], [0, 0, 1]]); o = {}
     for n, x, y, q in B.at:
         i = I[n]; c = W @ [x, y, 0]
@@ -274,7 +266,7 @@ def write(B, I, G, J):
     for x in G.values():
         for n, t in x.items():
             node = n.split("#")[0] if "#" in n else J["parts"][n][0]
-            if "#" in n or node.startswith("fasteners"): many.setdefault(node, {})[n] = ((t.min((0, 1)) + t.max((0, 1))) / 2).round(5).tolist()
+            if "#" in n or node.startswith("fasteners"): many.setdefault(node, {})[n] = [*t.min((0, 1)).round(5).tolist(), *t.max((0, 1)).round(5).tolist()]
     json.dump(dict(size=[round(B.h, 4), round(B.w, 4)], pieces=o, bodies=many), open(FILE, "w"), indent=0); return o
 
 

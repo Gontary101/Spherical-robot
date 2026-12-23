@@ -28,6 +28,30 @@ DT = 1 / 400                                                     # s: planning l
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
 
 
+def bodies(tri, want):
+    """Takes a mesh that holds many parts apart -> {part: numbers of its triangles}. want: {part: box (6 numbers, m)}. A screw and its press nut can share corners: then a part ends in the
+    file where everything so far is closed."""
+    span = lambda k: np.array([*tri[k].min((0, 1)), *tri[k].max((0, 1))]); L = [k for _, k in FS.pieces(tri)]; S = np.array([span(k) for k in L]); names = list(want); C = np.array([want[n] for n in names], float); out = {}
+    D = np.abs(S[:, None] - C[None]).max(2); used = {}
+    for j, i in sorted(((j, int(D[:, j].argmin())) for j in range(len(names))), key=lambda x: D[x[1], x[0]]):
+        if D[i, j] < 6e-4 and i not in used: used[i] = j
+    left = [j for j in range(len(names)) if j not in used.values()]
+    for i, j in used.items():
+        runs = [L[i]]; mine = [m for m in left if (C[m][:3] > S[i][:3] - 3e-4).all() and (C[m][3:] < S[i][3:] + 3e-4).all()]
+        if mine:
+            _, f = np.unique(tri[L[i]].reshape(-1, 3).round(5), axis=0, return_inverse=True); f = f.reshape(-1, 3); odd, cut = set(), [0]
+            for x, (a, b, c) in enumerate(f, 1):
+                for e in ((a, b), (b, c), (a, c)): odd ^= {(min(e), max(e))}
+                if not odd: cut.append(x)
+            runs = [L[i][a:b] for a, b in zip(cut, cut[1:])]; R = np.array([span(k) for k in runs])
+            for m in mine:
+                x = int(np.abs(R - C[m]).max(1).argmin())
+                if np.abs(R[x] - C[m]).max() < 6e-4: out[names[m]] = runs[x]; left.remove(m); runs[x] = runs[x][:0]
+        out[names[j]] = np.concatenate(runs)
+    if left or len(used) != len(L): raise SystemExit(f"{len(L)} bodies in the mesh, {len(names)} wanted, not found: {[names[j] for j in left][:9]}")
+    return out
+
+
 def ease(x, a=0.0, b=1.0): x = np.clip((np.asarray(x, float) - a) / (b - a), 0, 1); return x * x * x * (10 + x * (6 * x - 15))
 
 

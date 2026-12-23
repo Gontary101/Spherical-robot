@@ -193,7 +193,7 @@ and autonomy's last check before the wheels use, they never take one away.
 | 0 | the truth (`oracle`) | 100 % | 0 % | 0 s | arrived, 83 s | 0 | 0.51 m |
 | 1 | the truth (`oracle`) | 100 % | 0 % | 0 s | **not arrived**: stands from 74 to 170 s, "everything around it is closed" | 0 | 0.41 m |
 
-Seeds 2 and 3 were stopped before their end. Seed 1 with the truth shows that part of the failures is driving, not recognition.
+Seeds 2 and 3 were stopped before their end. Seed 1 with the truth shows that part of the failures is driving, not recognition. It could not be made to happen again with the same version (the drives differ by centimetres after 36 s), so its cause is unknown, and one drive per seed contains chance.
 What went wrong with names: strangers far away took a share from the guide, each new number of a stranger took another one, and a guide found again 5 to 6 m away was looked at but never approached. All three are repaired in the present version.
 Known and not repaired: when the guide passes close to a thing, their LiDAR track can stay on the thing (seeds 4 and 5, at the same corner). The robot notices after 2 to 5 s, stops and searches.
 Present version: one drive so far (seed 1, the one it was repaired on): arrived after 134 s, right 93 %, never behind somebody else, 0 touches. The table on one frozen copy, with names, without and with the truth, is still to come;

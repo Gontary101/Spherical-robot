@@ -45,7 +45,7 @@ GROUPS = [
     ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [LR(s, .26, .10)]),
     ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6)]),
     ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6), (.09 * x, 0, 0, *LATE)]),
-    ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.24 * x, 0, 0, *OUT)]),
+    ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.24 * x, 0, 0, *OUT), (0, 0, .02, .42, .3)]),      # and up a little: its lower lip passes over the screws of the drawer's face
     ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [LR(s, .246, .086), (0, 0, .32, .55, .45)]),
     ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.135, 0, .21, .45, .35), (.08, 0, 0, .7, .3)]),
     ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .30, .4, .5)]),
