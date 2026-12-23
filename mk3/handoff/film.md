@@ -1,6 +1,8 @@
 # Film: how it is made and where it stands
 
 ## Now
+Read [pre-render evidence](pre_render.md) first. Older release and timing notes below are historical. The current final verification checks every frame. Run `python mk3/demo/film/preflight.py` for the live inventory.
+
 **Verification branch.** Keep the existing takes for reference. Fresh force evidence and matching masses are required. The low-level recovery scene assumes open space despite a nearby bollard. See `mk3/handoff/verification.md`.
 
 23 December 2026, 15:45 UTC. The first final frames lie in `demo/film/out/raw/final/home` (approved by the coordinator; home and end have one more lamp in the workshop, `"lamps"` in film.json, so that the tread reads). From now on the film agent releases final frames shot by shot: every-frame check 0, joints 0, draft looked at; one still and one line per shot to the coordinator. Every-frame check at 0: home, end, push, zebra; running: getup (four findings there were a false alarm, see verify.py below; its frames are asked again with `--amend`), stairs, ramp, then people, wide, sense, kerb_low, desk, cafe (`tools/verify_far.sh <shot> 1` on `speed`). From 18:00 UTC up to three machines, L4 first. The owner: length is free (80 to 130 s), costs too; per shot one draft, one correction, then final; what is not good after that leaves the film. Firm: nothing in anything else, contacts true, only recordings of released code, every final frame looked at.

@@ -150,7 +150,7 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 
 The numerical examples above predate the change of flange, fastener circle and root. Keep the tests but measure the forces and strains again. In particular, keep the 18 through-arch holes on **233.5 mm radius**. The square tube stays centred at 236.5. Using its centre for the holes opens the nut pockets into the flexible web. Inspect the printed ligaments and pocket floors, and check radial runout with the ring assembled. Test the arch wall, nut retention and polymer creep under sustained preload before relying on these joints.
 
-On each side keep the nine lower nut seats at r 234 mm. Each flat land has a radius of 4.3 mm and blends into the web with R1.3. The thinnest nominal pocket floor there is 1.0 mm. Inspect sectioned samples before applying preload.
+On each side keep the nine lower nut seats at r 234 mm. Six near the detent tracks have a 4.3 mm flat radius, an R1.3 blend, a 1.0 mm floor and M3 × 6 screws. The other three at 200°, 208.5° and 216.5° share a 3.3 mm backing with a 3.0 mm floor and use M3 × 8. Both screw lengths engage 1.5 mm nominally. Keep the plunger paths between the first six seats clear. Inspect sectioned samples before applying preload.
 
 Under the lip the light line occupies radii 283 to 285 mm. Its outer face and the inside face of the preformed carbon arc share a nominal radius of 285 mm. Allow 0.1 mm axially for mounting tape on the arc. Verify actual laminate, silicone and tape thicknesses together, including runout. Leave the PA12 intact at the ends of the arc. A recessed strip failed the refined landing calculation. See the [redesign study](../handoff/redesign.md).
 
