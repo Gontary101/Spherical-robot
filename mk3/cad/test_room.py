@@ -117,6 +117,24 @@ class Room(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "nonfinite"):
             R.rim_forces(np.eye(1), np.array([np.nan]), np.array([True]))
 
+    def test_simultaneous_bend(self):
+        from flange_contact import Mixed
+        H = rigid_wheel()
+        pl = SimpleNamespace(st=[(262., 274., 0., 0.1)], face=[61.5], H=np.zeros((6, 6)),
+                             C=np.zeros((6, 6)), Q=np.zeros((1, 6)), Qm=np.zeros((1, 6)))
+        H.G = R.rim(H, pl)
+        W = np.array([[2., -1.], [-1., 2.]])
+        support = Mixed(H.G, np.zeros((1, 1)), W, np.array([.2]))
+        original = support.contact
+        def monitor(free, meets):
+            return original(np.array([-3.]), np.array([True]))
+        o = dict(U=H.m.U, pk=H.ring, give=1., rim=np.zeros((10, 4)))
+        with patch.object(support, "contact", side_effect=monitor), patch.object(R.C, "impact", side_effect=[(1500., 1700.), (1600., 1800.)]):
+            r = R.stop(H, pl, 142., 36., .22, 0., o, support=support)
+        expected = np.linalg.solve(support.A, [3., -.2])
+        np.testing.assert_allclose(np.r_[r["N"], r["support_N"]], expected)
+        np.testing.assert_allclose(r["bend"], W[:1] @ expected)
+
     def test_two_different_peak_forces(self):
         H = rigid_wheel()
         pl = SimpleNamespace(st=[(262., 274., 0., 0.1)], face=[61.5], H=np.zeros((6, 6)),
