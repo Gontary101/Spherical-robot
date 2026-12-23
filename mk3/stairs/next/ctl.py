@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 13:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs up: from rest to rest, one nosing at a time. Planar references over the contact angle of the wheel on the nosing it climbs."""
 import math, numpy as np
 from numba import njit
@@ -13,7 +13,7 @@ KNOT=np.array([1.,.86,.72,.58,.45,.33,.22,.11,0.])      # contact angle / contac
 GN=['delta','a_rel','a_rr','kv','kp','kd','wF','phi_tol','v_app','cg','aR_up','kT','brake','press','t_set','kpL','kdL','v0','dphi','pmax','cz','aFr','kwp','kwd','wmax','kA','lift','sld','kz','ki','lx','lf','lv','lw','d0','ktr','ks','tb','tp','kg','amax','rl','tbp','fd','cn','ae']
 G0=np.array([.024, .40, .10, 160., 60., 12., .25, .25, .20, .5, .6, .0, 45., 20., .12, 90., 16., .20, 0., 110., 80., .15, 25., 5., 10., .3, 15., 2.5, 0., 0., 300., 90., 300., 0., .012, 1., .8, 10., 20., 60., .85, .022, 8., .02, 0., .05])
 SEEDU=np.concatenate([[.25,.35,.4,.45,.5,.5,.45,.4,.3],[110,100,90,70,40,10,0,0,0],[190,185,175,165,150,130,100,0,0],[0,.17,.3,.42,.5,.55,.6,.6,.6],G0]).astype(float)
-NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.85; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; PR=.95; TN=15.; CATCH=1; FA=0.; VF=9.; TF=0.; FW=99.; CL=.010; RZ=9.; GZ=20.; NC=.03; VD=.34; ND=1.; FAR=.08; RL=99.; KEEP=1.; SW=2.5; OS=.5; KL=0.; OL=1.2; DF=.16; TS=8.; PF=8.; GT=.015; GU=1.; OG=40.; OM=.3; OT=25.; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=2.5; FRIC=1.6          # FRIC: what the drive loses in its bearings (N m, both wheels)
+NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.85; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; PR=.95; TN=15.; CATCH=1; FA=0.; VF=9.; TF=0.; FW=99.; CL=.010; RZ=9.; GZ=20.; NC=.03; VD=.34; ND=1.; FAR=.08; RL=99.; KEEP=1.; SW=2.5; OS=.5; KL=0.; OL=1.2; DF=.16; TS=8.; PF=8.; GT=.015; GU=1.; OG=40.; OM=.3; OT=25.; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=2.5; FRIC=1.6; LR=.15; LU=.6; MP=.01; VR=.8; TH=.75; T2=1.5; KU=150.; HP=120.; HW=20.; NF=.011          # FRIC: what the drive loses in its bearings (N m, both wheels)
 # state: x y z v vy vz phi om roll rollrate yaw w qF qR dF dR wl wr t (phi, om: nose up; yaw: from the direction of the flight)
 # memory: 0 mode(0 prepare,1 cross) 1 edge i 2 front arm(0 up,1 coming down,2 stands) 3 rear arm(the same) 4 time at rest 5 time in the mode 6 smallest angle
 #         7,8 time each arm has stood 9 repeats at this edge 10,11 stall counters 12 retreating 13 how far the raised rear arm leans forward 18 repeats in all 19, 20 x corrections of the last two edges 21 vertical force the arms add (learnt: load) 22 riser nearer than drawn 23 pitch at rest minus wanted pitch (learnt) 25 how long it has been setting itself down 14 contact angle 15,16 corrections of x and z found at rest 17 gave up
@@ -54,6 +54,13 @@ def level(X,H,n,x):
             if x+e>X[i]: k=i
         h=max(h,H[k])
     return h
+
+@njit(cache=True,error_model='numpy',fastmath=True)
+def passes(d,hz,v,phi,om,T):
+    """How far the front tip will stay off the next riser when the arm rises now (m). d: axle to riser, hz: axle above the tread on that riser, T: time until the tip is as high as
+    the nosing. Nose and wheels go on as they are: where the pivot will be then, and the arm from there to the height of the nosing"""
+    p=phi+om*T; q=clamp((-hz-PX*math.sin(p))/L,-1.,1.)
+    return d-v*T-PX*math.cos(p)-L*math.sqrt(1.-q*q)-TR
 
 @njit(cache=True,error_model='numpy',fastmath=True)
 def arms(s):
@@ -232,6 +239,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 ex_=xn-d0-bk+mem[22]+(.02*clamp(.3*(mem[5]-2.5),0.,1.) if SW>50. or mem[81]<i else 0.)-x      # takes long: up against the riser, so that the rear tip gets over its tread
                 if feel: mem[86]=min(mem[86]+.05*dt,.09); ex_+=mem[86]-.012      # creeps on until the first riser stops it
                 T=lx*clamp(ex_,-.12,.06)-lv*v+lf*(pT+mem[23]-phi)-lw*om
+                if low and mem[31]>0: T=lx*clamp(ex_,-.12,.06)-lv*v+HP*(mem[70]-phi)-HW*om      # the front tip rises past the next nosing: the nose stays where it was until it is over, a falling nose pushes the tip forward against the riser
                 T=clamp(T,-tb-tbp*clamp(2.*(phi+.15*om-pT),0.,1.5),tp);
                 T+=mem[93]; T+=FRIC*clamp(T/1.5,-1.,1.)
                 if abs(ex_)<.08 and abs(v)<.15: mem[23]=clamp(mem[23]-ktr*ex_*dt,-.35,.35)    # the pitch at which it stands still by itself (its load is never quite in the middle)
@@ -241,15 +249,18 @@ def control(s,P,mem,X,H,n,M,dt,tau):
             if i>1 and x<X[i-1]-mem[19]+(.024 if mem[30]==0 else 0.): T=max(T,clamp(kv*(.12-v),0.,25.)*clamp((1.-phi-.2*om)/.3,0.,1.))      # never back over the edge behind
             if down and d>.02: T=max(T,clamp(kv*(clamp(sld*d+.05,.07,v_app)-v),0.,DN)*(1. if mem[3]==2 and phi<1.2 else clamp((1.-phi-.2*om)/.3,0.,1.)))      # arriving from a failed step: stop before the edge behind
             if ND>0. and i>1 and mem[30]==0 and mem[3]<2 and phi>pT+.05 and x>X[i-1]-mem[19]+.024: T=max(T-clamp(OG*(om-OM),0.,OT),min(T,0.))      # no rear tip on the ground yet: driving on throws the nose up, the front tip comes off its tread, slips back over the edge and falls on it
-            mem[13]=clamp(mem[13]+ks*dt*(phi+.3*om-pT-.08),0.,2.2) if mem[3]==0 else 0.   # nose too high: the raised rear arm leans forward, its weight lets the nose sink
-            aRm=min(aRm+mem[13],max(2.3-phi,aRm))
+            mem[13]=0. if mem[3]>0 else mem[13] if mem[30]>T2 else clamp(mem[13]+ks*dt*(phi+.3*om-pT-.08),0.,2.2)   # nose too high: the raised rear arm leans forward, its weight lets the nose sink
+            aRm=min(aRm+mem[13],max(1.45-phi,aRm))            # never over the body: above 90 deg the arms meet each other and the mast
             if mem[30]>0:                                     # just over an edge: the front tip still stands on the tread ahead. On it the wheels can brake (their torque would only throw the nose), and the nose comes down slowly
-                mem[30]+=dt; tl=max(pT+.05,.45); tl=max(tl,math.acos(clamp((X[k]-NC-TR-L-x)/PX,.70,1.))) if NC<.5 and k>i else tl; to=max(tl,mem[29]-1.5*dt); rt=(to-mem[29])/dt; mem[29]=to
+                mem[30]+=dt; tl=max(pT+.05,.45); tl=max(tl,math.acos(clamp((X[k]-NC-TR-L-x)/PX,.70,1.))) if NC<.5 and k>i else tl
+                wt=mem[30]>T2                                 # it does not get clear: stand 12 mm further back and lift the nose, that is 25 to 35 mm more room. Never up without the check: if this does not help either, it stays where it stands and says so
+                if wt: tl+=.15; xh-=.012
+                to=max(tl,mem[29]-1.5*dt); to=min(to,mem[29]+.6*dt) if wt else to; rt=(to-mem[29])/dt; mem[29]=to
                 T=clamp(900.*(xh-x)-350.*v,-45. if hF<(.012 if TS==0. else .025) and mem[10]>0. else -10.,30.)
-                U=clamp(60.*(to-phi)+9.*(rt-om)-T,0.,80.)
-                dz=max(z+PX*math.sin(phi)-H[k]-TR,0.); clear=x+PX*math.cos(phi)+math.sqrt(max(L*L-dz*dz,0.))+TR<X[k]-CL      # the front tip gets past the next nosing when the arm rises
+                mem[71]=clamp(mem[71]+KU*(to-phi)*dt,0.,40.); U=clamp(60.*(to-phi)+9.*(rt-om)+mem[71]-T,0.,80.)
+                clear=passes(X[k]-x,z-H[k],mem[88],phi,om,max(H[k]-z-tfz,0.)/VR)>(MP if mem[30]<TH else .5*MP)      # the front tip gets past the next nosing when the arm rises
                 mem[88]+=min(dt/.04,1.)*(v-mem[88])            # one noisy sample of the speed must not end this: still rolling, the rising arm meets the next riser and pushes the robot off its tread
-                if (abs(mem[88])<.04 and phi<tl+.12 and (phi>tl-.06 or NC>.5) and abs(om)<.6 and (clear or k==i)) or mem[30]>1.5: mem[30]=mem[29]=mem[2]=mem[5]=mem[10]=0.; mem[31]=1.
+                if abs(mem[88])<.04 and phi<tl+.12 and (phi>tl-.06 or NC>.5) and -LR<om<LU and (clear or k==i): mem[70]=min(mem[29],phi+.05); mem[30]=mem[29]=mem[2]=mem[5]=mem[10]=mem[71]=0.; mem[31]=1.
             fs=30.*min(1.,.3+mem[5]/.4) if i==1 else 30.; ft=20.; ra=clamp(kA*(kwp*(pT-phi)-kwd*om),-15.,15.)      # raised arms swing against the body's rotation
             if mem[30]>0:
                 mem[94]=mem[94]+1 if hF<.03 and -vF<.1 else 0          # it is sent down at .25 m/s or more and does not go: it stands, even if pitch and map (1 deg are 9 mm) say that there is air below it
@@ -274,6 +285,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                     vd=min(v0+4.*max(g-.018,0.),1.0)
                     hang=pp_<pT-.15 and mem[5]>1.2             # the nose hangs too low for the rear arm: only this one can lift it
                     if mem[3]<2 and not down and not hang: vd=clamp(6.*(g-.03),-.3,1.)       # waits 30 mm above its tread until the rear tip stands: the weights of the two arms balance
+                    if NF<9. and known and k>i and not down and x+tfx<X[k]+NF: vd=clamp(6.*(g-.03)+PX*math.cos(phi)*om,-1.,1.)      # the nose is still up and the tip short of its tread: it waits above the nosing until the nose has brought it over; lower, it would run into the riser as the nose falls
                     tF=gF-7*(dF-om-vd/max(lF,.1))
                     mem[10]=mem[10]+1 if (mem[3]==2 or hang or down) and g<.035 and -vF<.4*vd and om<OS else 0      # (a rising nose also stops the tip: that is not the ground)
                     mem[36]=mem[36]+dt if mem[3]==2 and .02<g<.06 and abs(vF)<.08 and abs(om)<.15 and vd>.05 else 0.      # sent down and quite still for .4 s: it stands, the map had this tread too low
@@ -286,7 +298,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                     if down and g<.06: mem[2]=2
             if mem[3]==0:
                 tR=gR-clamp(100*(max(aR_up-phi,aRm)-aR),-ft,ft)-6*(dR+om)-ra+soft(vR,hR,v0,cz,lR)
-                if pp_<pT+phi_tol+.04*clamp(mem[5]-2.,0.,3.) and pp_>pT-.2 and abs(d)<.05 and abs(om)<1.5 and abs(v)<.12 and not miss or down: mem[3]=1; mem[11]=0
+                if pp_<pT+phi_tol+.04*clamp(mem[5]-2.,0.,3.) and pp_>pT-.2 and abs(d)<.05 and abs(om)<1.5 and abs(v)<.12 and not miss or (down and mem[30]==0): mem[3]=1; mem[11]=0
             else:
                 g=z+trz-H[max(i-2,0)]-TR
                 if mem[3]==1:
@@ -379,7 +391,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 if pp>0: tR=gR+pp; T=min(T,0.)-.5*pp
             if (a<ae and (mem[12]==0 or x>X[i]+.08)) or (a<.12 and mem[5]>1.5 and mem[12]==0):
                 if i<n and HOLD>0. and mem[2]>0: mem[30]=1e-6; mem[29]=phi; mem[10]=mem[94]=0.
-                mem[82]=mem[83]=mem[86]=mem[87]=mem[89]=0.; mem[88]=v; mem[31]=0.; mem[1]=i+1; mem[0]=0; mem[2]=mem[3]=0; mem[4]=mem[5]=0.; mem[20]=mem[19]; mem[19]=mem[15]; mem[15]=0.; mem[13]=mem[22]=mem[27]=mem[91]=0.; mem[9]=0      # over it
+                mem[82]=mem[83]=mem[86]=mem[87]=mem[89]=mem[71]=0.; mem[88]=v; mem[31]=0.; mem[1]=i+1; mem[0]=0; mem[2]=mem[3]=0; mem[4]=mem[5]=0.; mem[20]=mem[19]; mem[19]=mem[15]; mem[15]=0.; mem[13]=mem[22]=mem[27]=mem[91]=0.; mem[9]=0      # over it
             elif mem[12]==0 and (mem[27]>.02 or (a>mem[6]+.10 and v<-.03) or (mem[5]>3.5 and a>.35*a0)):
                 mem[12]=1; mem[5]=mem[26]=mem[27]=mem[28]=0.; mem[9]+=1; mem[18]+=1; mem[21]=min(mem[21]+30.,90.)    # retreat, then again with more force. Never from near the top: there it falls over backwards, going on is safer
                 if mem[9]>=TRIES: mem[17]=1

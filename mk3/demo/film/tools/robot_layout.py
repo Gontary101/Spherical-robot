@@ -216,8 +216,12 @@ class Desk:
         P = [(at or {}).get(i, (0, 0)) for i in range(len(b))]; x0, x1 = min(p[0] - x.w / 2 for p, x in zip(P, b)), max(p[0] + x.w / 2 for p, x in zip(P, b)); y0, y1 = min(p[1] - x.h / 2 for p, x in zip(P, b)), max(p[1] + x.h / 2 for p, x in zip(P, b))
         return Box([q for p, x in zip(P, b) for q in x.moved(p[0] - (x0 + x1) / 2, p[1] - (y0 + y1) / 2)], x1 - x0, y1 - y0)
 
+    def round(self, *n):
+        """Rings and arcs about the wheels' axis, one in the other round the same middle, whatever share of the circle each has."""
+        if any(abs(self.I[x]["R"][2][1]) < .999 for x in n): raise SystemExit(f"{n}: one of them does not lie flat on its side")
+        return self.nest(*[self.one(x) for x in n], at={i: self.I[x]["mid"][:2] for i, x in enumerate(n)})
 
-arc = lambda s: (s[0] ** 2 / 4 + s[1] ** 2) / 2 / s[1]                # radius of an arc of this width and height
+
 order = lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)]
 WIDTH, HEIGHT, SIDE, BIG = 4.36, 2.46, 1.13, .034              # m: the whole picture, the column of one wheel, the gap between groups
 
@@ -228,16 +232,16 @@ def compose(I, J):
     for s in "RL":
         D.back = s == "L"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
         side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
-        ring = D.nest(*a("edge_ring"), *a("cap"), *a("rim_arch"), at={2: (0, -arc(I["rim_arch_" + s]["size"]) + I["rim_arch_" + s]["size"][1] / 2)}); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
+        ring = D.round(*[x + "_" + s for x in ("edge_ring", "cap", "rim_arch")]); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
         t = SIDE - disc.w - GAP; side.append(D.row(disc, D.col(D.row(a("plug", "hub", "shaft"), w=t), D.flow(a(r"bearing\d", r"shim\d", "vring", "circlip"), t), D.screws(f"fasteners_wheel_(wheel{s}).*", t), h=.94 * disc.h))); C.append(D.col(side, h=HEIGHT))
     arm, bay, big, star, pack = [], [], [], [], []
     for e, s in (("F", "R"), ("R", "L")):
         D.back = s == "L"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
         x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for y in flat(x)); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
-        big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, (I["led_line_" + s]["size"][0] - I["led_line_" + s]["size"][1]) / 2)}))
+        big.append(D.round("rim_strip_" + s, "plate_" + s)); star.append(D.round("led_line_" + s, "star_" + s))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 10, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
-    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL" if "R" in I["minus_" + s]]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(".*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL" if "R" in I["minus_" + s]]; mid = w - 2 * max(x.w for x in big + star) - 2 * BIG; f = D.flow(loop + D.all(".*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 

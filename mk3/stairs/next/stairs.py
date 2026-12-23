@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 13:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 

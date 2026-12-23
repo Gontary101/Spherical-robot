@@ -173,6 +173,13 @@ class Actors(BF.Actors):
         """Every part an object of its own; it lies as robot_layout.json says."""
         used = {k: dict(v) for k, v in RM.LOOK.items()}; [v.update(dust=.1 * v["dust"]) for v in RM.LOOK.values() if "dust" in v]; [v.pop("scuff", 0) for v in RM.LOOK.values()]      # new parts: no dust of the road, no scratches
         self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); RM.LOOK.update(used); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.led(0)
+        if "apart" in self.s["show"]:                            # every piece hangs where tools/robot_apart.py has put it (m from its place in the robot); the ways stand in the shot, their proof is for these very files
+            a = self.s["show"]["apart"]; import robot_apart
+            if a["key"] != robot_apart.key(): raise SystemExit(f"NOT CHECKED: {self.s['id']} was made for other files of the robot: run tools/robot_apart.py")
+            at = Matrix.Translation(FS.STUDIO + np.array([0, 0, a["up"]])) @ Matrix.Rotation(math.radians(a["turn"]), 4, "Z")
+            for piece, x in L["pieces"].items():
+                for n in x["parts"]: self.dynamic.append(self.parts[n]); self.parts[n].matrix_world = at @ Matrix.Translation(a["ways"][piece])
+            return print(f"{len(self.parts)} parts drawn apart", flush=True)
         if "build" in self.s["show"]:
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             self.drop_ = float(FS.shot_rec(self.s)["B"]["base"][0][2]) - self.plan["z0"]                # m: height over the floor at which the recording begins
@@ -396,6 +403,8 @@ def main():
 
         def setup(q, threads): S = up(q, threads); S.cycles.transparent_max_bounces = 64; S.cycles.max_bounces = 16; return S
         BF.setup = setup
+    if size := next((s["size"] for s in FS.film()["shots"] if s["id"] == a[1] and "size" in s), None):       # a picture larger than the film's
+        plain = BF.setup; BF.setup = lambda q, threads: plain(dict(q, w=size[0] * q["w"] // 1920, h=size[1] * q["h"] // 1080), threads)
     if a[0] == "verify": import verify; sys.argv = [sys.argv[0], "--", *a[1:]]; return verify.main()
     BF.main()
 

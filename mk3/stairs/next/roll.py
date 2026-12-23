@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 13:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -368,6 +368,7 @@ class Flight(Sim):
         if os.environ.get('SKEW') and w>.3: lo=float(rng.choice([0.,2.,4.,4.])); sk=rng.uniform()**2                   # training: more of the heavy and slippery ones
         else: sk=None
         s.set(mass=me+lo,load=lo,zc=u(.016,.032),xc=u(-.008,.008),mu=(lambda m:float(os.environ.get('MU',m)) if sk is None else .58+.32*sk)(u(.6,.9)),x=u(.18,.38)+(.22 if s.isdown==1 else s.X[s.n]+.05 if s.isdown==2 else -.18),y=u(-.1,.1),yaw=math.radians(u(-5,5))); s.par['cargo']=lo
+        if os.environ.get('START'): q=s.par['cargo']; s.set(**{**{k:x for k,x in s.par.items() if k!='cargo'},'x':1.-float(os.environ['START'])}); s.par['cargo']=q      # the axle just so far before the first riser (.8: the nearest allowed)
         if os.environ.get('MUR'): a,b=[float(v) for v in os.environ['MUR'].split(',')]; q=rng.bit_generator.state; mu=float(np.random.default_rng(int(1e6*s.par['mu'])).uniform(a,b)); s.set(**{**{k:x for k,x in s.par.items() if k!='cargo'},'mu':mu}); s.par['cargo']=lo      # friction from another range, all else the same
         s.Mk=35.3 if not os.environ.get('WEIGH') else (me+lo)*(1+float(os.environ['WEIGH'])*w*np.random.default_rng(int(1e6*me)).uniform(-1,1))      # what the controller takes for its mass: always the empty robot; WEIGH=.05: weighed to 5 %
         return s.know(.010*w,0.,u(-.005,.005),u(-r1,r1),u(-r1,r1),u(-.03,.03),.03*w,int(rng.integers(2,4)) if w>.3 else 1,int(rng.integers(1<<30)),rng)
