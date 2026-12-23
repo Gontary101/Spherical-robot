@@ -80,10 +80,12 @@ One climb that got to the end (33022, 39.7 kg) passed a line "never": 711 N alon
 | error of the wheels' distance | +2.1 % | +.6 % |
 | step 5 / step 6: rear arm lifts at | 22.82 s: .51 m/s, nose at 45 deg and still rising 1.0 rad/s | 25.57 s: .53 m/s, 40 deg, rising 1.7 rad/s |
 | nose rises to | 70 deg; the drive has to let go | 68 deg; the same |
-| stalls | 23.31 s, axle right above the nosing, 3 mm past the riser | 25.79 s, 25 mm before the riser |
+| stalls | 23.31 s, axle 34.05 mm before the riser | 25.79 s, 48.81 mm before the riser |
 | back in the notch | 24.03 s with .43 m/s | 26.5 s with .26 m/s: held. **Second try**, 29.23 s: the arm lifts even earlier (35 deg, rising 1.7, at once 2.9 rad/s), the robot turns back by itself; in the notch at 32.30 s with .43 m/s |
 | then | bounces, over the edge behind at 25.0 s, down four steps with up to 1 m/s, on its side at 27.0 s | over the edge behind at 33.5 s, caught on step 5 |
 | most load | 2,637 N on a tread, 1,970 N along the rear arm | 2,018 N along the front arm |
+
+**Correction from the [2 ms replay](research.md).** The earlier +3 and −25 mm mixed the odometric axle position with the simulated riser. Both distances in the table now use the simulator frame. The corresponding internal estimates were −24.51 and −51.00 mm. The release speeds above are controller observations. The fall and load counts are unchanged.
 
 **What they share.** First cause: the rear arm lifts slowly, with the nose high or still turning up. Beyond about 63 deg the drive must let go so that the robot does not turn over; the last speed is missing and it stalls at the top, where no arm reaches a tread (33286; first try of 33901). Or it sees the nose rising too fast and turns back at once (second try of 33901).
 Last cause: it arrives in the notch at .43 m/s, and the notch does not hold that; at .26 m/s it did. 33081 (HARD stop, +3.0 %) had the same first cause twice and was held by the notch. 30169 and 30387 of the design's climbs stalled the same way.
