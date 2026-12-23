@@ -1,6 +1,9 @@
 """Known-answer checks for calc_room.py with synthetic loads. No CAD build or physical measurements."""
+import io
+import json
 import math
 import unittest
+from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,6 +18,31 @@ def rigid_wheel():
     m = SimpleNamespace(X=np.array([[260., 69.], [270., 69.]]), U=np.zeros((1, 6)))
     pair = SimpleNamespace(P_cr=1., hub=lambda u: (0., 0., 0.))
     return SimpleNamespace(m=m, lab="test", ring=np.arange(2), pair=pair, stop=m.U, P=np.zeros((4, 6)))
+
+
+def tetrahedron():
+    xyz = np.array([[0., 0., 0.], [2., 0., 0.], [0., 3., 0.], [0., 0., 4.]])
+    edges = ((0, 1), (1, 2), (0, 2), (0, 3), (2, 3), (1, 3))
+    return np.vstack([xyz, [(xyz[i] + xyz[j]) / 2 for i, j in edges]])
+
+
+def synthetic_rim():
+    """One PA12 element, three wheel stations, one unilateral flange support."""
+    ring = R.calc_ring.Ring.__new__(R.calc_ring.Ring)
+    ring.X, ring.T, ring.sound, ring.D = tetrahedron(), np.arange(10)[None, :], np.array([True]), D
+    ring.sets, ring.metal, ring.gap = [0, 1, 2], [3], np.array([.1])
+    ring.W = np.eye(4)
+    ring.W[2, 3] = ring.W[3, 2] = -.5
+    ring.st = R.STN[:3]
+    ring.places = lambda st: ring
+
+    def motion(sets, forces):
+        a, b, _, reaction = forces.reshape(4, -1)
+        u = np.zeros((10, 3, len(a)))
+        u[:, 0] = .01 * ring.X[:, 0, None] * (a + b) + .002 * ring.X[:, 1, None] * reaction
+        return u
+    ring.motion = motion
+    return ring
 
 
 class Room(unittest.TestCase):
@@ -76,12 +104,46 @@ class Room(unittest.TestCase):
         self.assertEqual((r["P0"], r["P"]), (1500., 1600.))
         self.assertAlmostEqual(np.linalg.norm(r["q"][:3]), 1600.)
 
+    def test_combined_rim_load(self):
+        # The maximum strain occurs at neither the largest total nor a maximum at any station.
+        ring = synthetic_rim()
+        N = np.array([[6., 0., 0.], [0., 6., 0.], [0., 0., 20.], [4., 4., 0.]])
+        for batch in (1, 3, 24):
+            value, _, i = R.peak_strain(ring, N, batch)
+            self.assertEqual(i, 3)
+            self.assertAlmostEqual(value, 8.)
+        # The flange reaction causes pure shear. Both off-diagonal entries enter the bound.
+        U = ring.bent(N[2])
+        self.assertAlmostEqual(R.strain_bounds(ring, U[:, :, None])[0], math.sqrt(2) * ring.strain(U)[0])
+
+    def test_rim_search_matches_exhaustive(self):
+        ring = synthetic_rim()
+        N = np.random.default_rng(42).uniform(0, 2, (50, 3))
+        N[1] = N[0]
+        N[:, 2] *= 8
+        values = [ring.strain(ring.bent(n))[0] for n in N]
+        value, _, i = R.peak_strain(ring, N)
+        self.assertAlmostEqual(value, max(values))
+        self.assertAlmostEqual(values[i], value)
+
+    def test_rim_evidence_round_trip(self):
+        ring = synthetic_rim()
+        record = dict(turn=255, shell="test", M=40., h=.2, y=142., N=np.array([4., 4., .0000123456789]))
+        log = io.StringIO()
+        with (patch.object(R.calc_ring, "Ring", return_value=ring), patch.object(R.calc_ring, "segments"),
+              patch.object(R.calc_ring, "screws"), patch.object(D.C, "built"), patch.object(R, "ROWS", []),
+              redirect_stdout(log)):
+            self.assertEqual(R.strained(ring, [record]), 1)
+        saved = json.loads(log.getvalue().split("critical rim load ")[1])
+        np.testing.assert_array_equal(saved["stations"], ring.st)
+        np.testing.assert_array_equal(saved["inward_N"], record["N"])
+        self.assertEqual(saved["pitch_deg"], 255)
+        self.assertAlmostEqual(saved["strain_percent"], 8.)
+
     def test_batched_frame_against_dense_solve(self):
         # One quadratic tetrahedron in gmsh order, six rigid modes held, over one batch of loads.
         f = D.Frame.__new__(D.Frame)
-        xyz = np.array([[0., 0., 0.], [2., 0., 0.], [0., 3., 0.], [0., 0., 4.]])
-        edges = ((0, 1), (1, 2), (0, 2), (0, 3), (2, 3), (1, 3))
-        f.X = np.vstack([xyz, [(xyz[i] + xyz[j]) / 2 for i, j in edges]])
+        f.X = tetrahedron()
         T = np.arange(10)[None, :]
         f.el = {"test": T}
         f.free = np.setdiff1d(np.arange(30), [0, 1, 2, 4, 5, 8])
