@@ -27,10 +27,14 @@ Changed 23 December, 11:15 UTC. **Not frozen:** the wheel is finished, its last 
 - Section: web r 238 to 279, |y| 60 to 61.5; lip r 279 to 287, |y| 60 to 65, light line behind it; strip of carbon 3 x 2 mm at r 281 to 283 through the joints, taped, from -11 to 191 deg; flange r 228 to 238 under the
   plate's end (milled to |y| 61.6, end at r 246 rounded) and under the arch, 27 screws M3 a side. Ends at -39 and 219 deg, joints at 25, 66, 114, 155 deg. 140 g a side, lowest mode 70 Hz.
 - Landing (full solid elements of the ring, held only at its nuts; frame by the fast model): 44 N at most, 2.10 % of strain at the web's root (r 238, 159 deg). At -10 C and with its face 0.5 mm further out 61 N and 2.11 %.
-- Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at 6 to 15 N (0.6 to 1.4 %); of 50 N up to 44 N then press on the wheel
-  and rub: some 44 W at 1 m/s, 12 N m on the drive.
-- Behind it needs free: |y| 54.3 at r 257, 52.5 at r 268, 50.3 at r 284 (cold, worst at 172 to 184 deg, some 2 mm less elsewhere). Belt panels and drawer faces stand at 55.6 up to r 273 and at 51.5 further out: it may touch
-  them there, `calc_room.py` says with which force.
+- Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at 6 to 15 N (0.6 to 1.4 %); of 50 N up to 44 N then press on the wheel.
+- **Rubbing** at 1 m/s (friction 1.0 assumed, by hand, `calc_ring.rubbed`): 50 N give 44 W and 12 N m on the drive, the lip's face some 115 C within seconds, its other side 43 C after half a minute, 60 C after 45 s. 3 N m, the threshold
+  of the jam detection: 11 W, 47 C, harmless. PA12 stands it, the rubber strip may smear above some 90 C. Controller c6 has no detection: noise and a warm lip, no danger. Not needed, but possible: slippery tape on the lip.
+- **Fingers** (`calc_ring.fingers`): seam 3.0 mm at rest. 50 N away from the wheel open it to 13 mm over the top and 14 mm at front and rear, where the panel's wall stops the ring; a flat hand of 50 N, half of it sideways, to 8 ... 14 mm.
+  Elsewhere it opens by less than 2 mm, the joints not at all. An 8 mm finger gets at most 26 N, a 12 mm one 47 N (limit usually named: 140 N, ISO/TS 15066, not read in the standard itself). The tread runs along the seam, never into it.
+  A stiffer rim would be worse for fingers. Sentence for people: safety page of `guide.py`.
+- It comes in to |y| 54.3 at r 257, 52.5 at r 268, 50.3 at r 284 (cold, worst at 172 to 184 deg, elsewhere 1 to 2 mm less). Belt panels and drawer faces stand at 48.7 from r 250 on; only their thin printed lips over the seam are touched
+  and fold away with some 10 N each.
 - Allowed strain 2.5 %, half of what HP bends its test bars to. The fatigue value (41 MPa at 100 loads) is a line extended beyond its tests: bench test in `cad/PRINTING.md`.
 - Fall on both wheels, tumbled: ring undamaged up to 0.06 m; above that segments are lost and nothing else of it, up to 0.22 m (0.6 kN on the plate's edge). The metal stays 34 mm off the ground.
 - Why not metal: with shims pan and deck get 0.35 and 0.78 of the asked 1.0 when upright; a slotted metal rim still takes 435 N and needs its corners shaped. A cut-back rim opens the seam to the eye.
