@@ -15,7 +15,7 @@ import wiring
 from base import *
 
 G = 9.81
-SY = dict(al5052=193.0, al=276.0, al_aged=240.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
+SY = dict(al5052=193.0, al=276.0, deck7075=430.0, al7075=503.0, pa12=45.0, pa12fr=42.0)
 MU = 0.15
 M_R = I.M_ROBOT + I.CARGO                                          # normal state
 LC7 = next(v for k, v in I.LOADS.items() if k.startswith("LC7"))

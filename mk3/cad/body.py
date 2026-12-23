@@ -1,5 +1,5 @@
 """
-Body module. Two identical 5 mm side plates are the frame; bent sheets tie them (belly pan 1.5 mm, deck 3 mm); the mast box stands on the ring between the drives and carries the bays.
+Body module. Two identical 5 mm side plates are the frame; a bent pan and a machined channel tie them; the mast box stands on the ring between the drives and carries the bays.
 Whatever can be is C2 symmetric about z, so the front part is also the rear one and the left one also the right one.
 
     bowls       on the outer face of each plate, one ring of sectors around the hub with equal gaps: a crescent battery pack 13S3P under the axle, contactor (left)
@@ -23,11 +23,11 @@ import shapely.affinity
 
 YP, YO = I.PL_IN, I.PL_OUT
 T = 2.0                                # bent cross members
-TP, TD = 1.5, 3.0                      # pan, deck: 3 mm for the push of the wheel's edge on the rim in a hard landing (calc_drop.py)
+TP, TD = 1.5, 4.0                      # pan and deck web
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
-ZD = (-88.5, -85.5)                    # deck
+ZD = (-85.5 - TD, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
-X_END = {"pan": 157.5, "deck": 161.5}   # beyond it the arms pass, down to -93 deg when they run into their stops (sweep.py)
+X_END = {"pan": 157.5, "deck": 150.0}   # beyond it the arms pass, down to -93 deg when they run into their stops (sweep.py)
 R_RIM = (252.0, 279.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 R_FLANGE, T_WEB = (228.0, 238.0), 1.5     # printed rim: its flange lies under the end of the plate and under the arch; thickness of flange and web
 R_PLATE = 246.0                        # the side plates end here, 2 mm outside their arch; the rim is a part of its own, which gives way when the wheel's edge lands on it
@@ -40,7 +40,7 @@ SHEET = dict(material="5052-H32 sheet 2 mm", process="laser cut, bend, press PEM
 PRINT = dict(material="PA12", process="MJF print", finish="dyed black")
 SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet; mill the seat of the printed rim (3.4 mm stay, its end rounded 1.5 mm) and the pockets on the inner face, two grooves for the leads of the light line on the outer one; countersink M4 and M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
-    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="6061-T4 sheet 3 mm, aged to T6 when finished", process="laser cut, deburr, bend while T4 (inner radius 3 mm), press PEM nuts, then age to T6: 8 h at 175 C, 240 MPa yield, ask for the certificate", price=60.0),
+    "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(material="7075-T651, require certified yield >=430 MPa and tensile >=490 MPa in service directions", process="mill channel from stress-relieved plate, alternate faces, R4 inside and R7 outside, tap 14 M4 through", finish="black anodise, mask threads", price=180.0, note="Budget estimate only, obtain quote and flatness report"),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
 }
 
@@ -284,10 +284,10 @@ DECK_X = (-138.0, -120.0, -70.0, 0.0, 70.0, 120.0, 138.0)
 
 
 FLANGE = {"pan": 150.0, "deck": 150.0}   # |x| of its ends: the plates lean on them in a landing, further out with less force (calc_drop.py)
-BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 3.0, ZD[0])}          # thickness, inner radius, underside
-RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
+BEND = {"pan": (TP, 1.5, ZB[0])}          # thickness, inner radius, underside
+RELIEF = {"pan": 2.5}       # radius
 OFF = 1.5                              # mm between the plates and the sheets beyond their flanges. In a hard landing the plates lean over: on these ends they pushed with 1 kN and bent the last band of sheet beside the bend (calc_drop.py)
-EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates; radius of the inner corner
+EAR = {"pan": (32.0, 6.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates; radius of the inner corner
 
 
 def relief(n, more=0.0):
@@ -312,7 +312,7 @@ def bent(n, top):
 
 
 def belly_pan():
-    return solid(bent("pan", RUNNER[1] + .5).cut(*_ends("pan")).clean())        # ends as at the deck
+    return solid(bent("pan", RUNNER[1] + .5).cut(*_ends("pan")).clean())
 
 
 def _ends(n):
@@ -321,9 +321,20 @@ def _ends(n):
     return [c, c.mirror("YZ")]
 
 
+RAIL = 7.0
+
+
 def deck():
-    s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
-    return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
+    """Constant YZ section through the last pair of bolts. No relief cut or overhanging ear."""
+    a, (lo, hi), top = FLANGE["deck"], ZD, -72.0
+    outside, inside = 7., 4.
+    y = YP - RAIL
+    s = solid(box(-a, a, -YP, YP, lo, top).cut(box(-a-1, a+1, -y, y, hi, top+1)))
+    for z, r in ((lo, outside), (hi, inside)):
+        edges = [e for e in s.Edges() if abs(e.Center().z - z) < 1e-6 and abs(e.Length() - 2*a) < 1e-6]
+        assert len(edges) == 2
+        s = solid(s.fillet(r, edges))
+    return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))]).clean())
 
 
 # ------------------------------------------------------------------------------------------------ ring between the two drive actuators: with it they are one stiff axle through both plates
@@ -390,11 +401,11 @@ def drive_axle(k):
 P_PRINT = 30.0                         # MPa under a screw head or washer on a printed part: sets its torque, not the strength of the screw (M4 with washer 1.1 N m)
 
 
-# A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for pan and deck (3 of its 3.4 mm), where the drawers pass
+# A press nut stands 2 mm out behind the sheet: every screw reaches through all of it, but for the pan (3 of its 3.4 mm), where the drawers pass
 def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
-    k.add("deck", deck(), rho="al")
+    k.add("deck", deck(), rho="al7075")
     k.both("rim_arch", arch(), "LR", rho="al")
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, q in enumerate(rims()):
@@ -415,7 +426,8 @@ def frame(k):
     for i, x in enumerate(PAN_X):
         f(f"pan_screw_{{s}}{i}", x, -169.0, "belly_pan")
     for i, x in enumerate(DECK_X):
-        f(f"deck_screw_{{s}}{i}", x, -79.0, "deck")
+        k.screw2(f"deck_screw_{{s}}{i}", 4, (x, YO, -79.), (0, -1, 0), ["plate_{L}", "deck"],
+                 tags="LR", L=12, **dict(kw, end="tap"))
 
 
 # ------------------------------------------------------------------------------------------------ battery packs (left)
