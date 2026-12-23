@@ -23,11 +23,14 @@ Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last 
 - Tread or shell: `wheel_crown.py`, `tyre.py`, `calc_wheel.py` (fails when `sim/model.py` differs by more than 10 %), `pad_shapes.py`. Then every simulation and film recording is void.
 - To use one build of the CAD for several checks: `freeze.py --tree --work DIR --prepare`, see `body.md`.
 
-**The printed rim of the side plates** (`calc_ring.py`, drawn in `body.py`; numbers by the fast model where not said otherwise)
-- Section: web r 238 to 279, |y| 60 to 61.5; lip r 279 to 287, |y| 60 to 65, light line behind it; strip of carbon 4 x 2 mm at r 280 to 282 through the joints; flange r 228 to 238 under the plate's end (milled to
-  |y| 61.6, end at r 246 rounded) and under the arch. Ends at -39 and 219 deg, joints 1.2 mm. 143 g a side, lowest mode 112 Hz.
-- Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at some 40 N; at 50 N about 10 N rub on the wheel.
-- Behind it needs free: |y| 57 at r 257, 55 at r 267, 51.6 at r 284. Belt panel at 55.6 only up to r 276, further out 51.5; otherwise 162 N instead of 4.
+**The printed rim of the side plates** (`calc_ring.py`, drawn in `body.py`)
+- Section: web r 238 to 279, |y| 60 to 61.5; lip r 279 to 287, |y| 60 to 65, light line behind it; strip of carbon 3 x 2 mm at r 281 to 283 through the joints, taped, from -11 to 191 deg; flange r 228 to 238 under the
+  plate's end (milled to |y| 61.6, end at r 246 rounded) and under the arch, 27 screws M3 a side. Ends at -39 and 219 deg, joints at 25, 66, 114, 155 deg. 140 g a side, lowest mode 70 Hz.
+- Landing (full solid elements of the ring, held only at its nuts; frame by the fast model): 44 N at most, 2.10 % of strain at the web's root (r 238, 159 deg). At -10 C and with its face 0.5 mm further out 61 N and 2.11 %.
+- Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at 6 to 15 N (0.6 to 1.4 %); of 50 N up to 44 N then press on the wheel
+  and rub: some 44 W at 1 m/s, 12 N m on the drive.
+- Behind it needs free: |y| 54.3 at r 257, 52.5 at r 268, 50.3 at r 284 (cold, worst at 172 to 184 deg, some 2 mm less elsewhere). Belt panels and drawer faces stand at 55.6 up to r 273 and at 51.5 further out: it may touch
+  them there, `calc_room.py` says with which force.
 - Allowed strain 2.5 %, half of what HP bends its test bars to. The fatigue value (41 MPa at 100 loads) is a line extended beyond its tests: bench test in `cad/PRINTING.md`.
 - Fall on both wheels, tumbled: ring undamaged up to 0.06 m; above that segments are lost and nothing else of it, up to 0.22 m (0.6 kN on the plate's edge). The metal stays 34 mm off the ground.
 - Why not metal: with shims pan and deck get 0.35 and 0.78 of the asked 1.0 when upright; a slotted metal rim still takes 435 N and needs its corners shaped. A cut-back rim opens the seam to the eye.
