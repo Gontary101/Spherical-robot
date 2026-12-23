@@ -493,6 +493,8 @@ def corners(coll, D):
     stones = tree_of([o for o in coll.objects if o.name.startswith(("terrace_wall", "rampwall", "south_wall", "stair_cheek", "wall_joints"))])
 
     def clear(p, m):                                          # not in a stone, neither with a corner nor wholly
+        if any(x0 < p[0] < x1 and y0 < p[1] < y1 and p[2] < z1 for _, x0, x1, y0, y1, _, z1 in L.WALLS):               # in the crack between two walls
+            return False
         q, n_, _, d = stones.find_nearest(mathutils.Vector(p))
         return d > 1.25 * m and (mathutils.Vector(p) - q).dot(n_) > 0
     ok = np.array([away([p]) and clear(p, m) for p, m in zip(C, S)])

@@ -43,6 +43,7 @@ SHELL = r"(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring
 WHOLE = r"drive_[LR]|arm_act_.|cells_.|cell_ends_.|lidar|servo|camera_.|bearing\d_.|contactor|router|speaker_.|estop|fasteners.*"
 MANY = r"cells_.|cell_ends_.|fasteners.*"
 HZ = 96
+SMALL = .07                                                      # m: parts below this size are "small" while the robot is put together
 
 
 # ------------------------------------------------------------------------------------------------- joints
@@ -142,7 +143,7 @@ class Actors(BF.Actors):
         if "build" in self.s["show"]:
             self.plan, self.pieces, self.line = json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
             for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
-            self.world = Matrix.Translation(FS.STUDIO) @ Matrix.Rotation(math.pi, 4, "Z"); self.stood = {}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
+            self.stood, self.floor, self.own, self.rest = {}, {}, {}, L["pieces"]; big = lambda o: float(np.ptp(corners(o.data), axis=0).max()); self.small = {k: max(big(self.parts[n]) for n in parts) < SMALL for k, parts in self.pieces.items()}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
         mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
         for piece, x in L["pieces"].items():
             for n in x["parts"]:
@@ -168,23 +169,31 @@ class Actors(BF.Actors):
 
     def build(self, k):
         """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
-        kk = np.array([k - .5, k, k + .5]); r = np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); far = FS.STUDIO; half = np.array([0, 0, 0, 1.0])
+        far = FS.STUDIO; half = np.array([0, 0, 0, 1.0]); when = lambda kk: np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); K = {b: (np.array([k - b, k, k + b]), when([k - b, k, k + b])) for b in (.25, .5)}
+        L_ = self.rest
         for piece, parts in self.pieces.items():
+            kk, r = K[.25 if self.small[piece] else .5]          # small parts: shutter open half as long, so that they can still be read
             p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q)
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
-            stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands)
+            stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands, round(float(V[1]), 5) if piece in self.line else 0)
             if self.stood.get(piece) == now: continue
-            if piece in self.line: self.bend(self.parts[parts[0]], piece, float(V[1]))
+            if piece in self.line: self.lay(self.parts[parts[0]], piece, float(V[1]), L_[piece])
             self.stood[piece] = now
             for n in parts:
                 o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
                 if not stands: BF.key_pose(o, kk, p, q)
 
-    def bend(self, o, piece, V):
-        """A cable on its way from its place in the robot (0) to lying straight (1)."""
-        c, od = self.line[piece]; new = bpy.data.meshes.new(piece + "_way"); v, f = RB.tube(RB.bent(c, V, RB.chord(c)[0]), od / 2, 20); new.from_pydata(v.tolist(), [], f.tolist()); old = o.data
-        for m in old.materials: new.materials.append(m)
-        new.update(); new.polygons.foreach_set("use_smooth", [True] * len(f)); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new; bpy.data.meshes.remove(old)
+    def lay(self, o, piece, V, x):
+        """A cable is laid along its way in the robot from one end to the other, already bent; the share V of its length still lies on the floor. o moves with the robot, its other bit stays."""
+        if piece not in self.floor:
+            q = self.floor[piece] = o.copy(); q.data = o.data.copy(); q.animation_data_clear(); self.col.objects.link(q); q.rotation_quaternion = (1, 0, 0, 0); q.location = FS.STUDIO; self.own[piece] = o.data; o.data = o.data.copy()
+        q, c, od = self.floor[piece], *self.line[piece]; o.hide_render, q.hide_render = V >= 1, V <= 0; e = np.array([*x["along"], 0.0]); m = np.array([*x["mid"], od / 2]); bar = m + np.linspace(-.5, .5, 9)[:, None] * x["length"] * e
+        for b, line in ((o, None if V >= 1 else RB.cut(c, 0, 1 - V)), (q, None if V <= 0 else RB.cut(bar, 1 - V, 1))):
+            if line is None: continue
+            old = b.data; new = bpy.data.meshes.new(b.name + "_way")
+            if b is o and V <= 0: new = self.own[piece].copy()
+            else: v, f = RB.tube(line, od / 2, 20); new.from_pydata(v.tolist(), [], f.tolist()); [new.materials.append(w) for w in old.materials]; new.update(); new.polygons.foreach_set("use_smooth", [True] * len(f)); new.set_sharp_from_angle(angle=math.radians(35))
+            b.data = new; bpy.data.meshes.remove(old)
 
     def straight(self, o, x):
         """A cable that lies straight: a round rod of its length and thickness."""
@@ -236,7 +245,7 @@ class Actors(BF.Actors):
                         if g.normal.dot(Vector(n)) < 0: g.normal_flip()
             new = bpy.data.meshes.new(name + "_cut")
             for m in me.materials: new.materials.append(m)
-            if not many: new.materials.append(face(self.meta[name]["look"]))
+            if not many: new.materials.append(face(self.meta[name]["look"], name))
             b.to_mesh(new); b.free(); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new
             if old is not me: bpy.data.meshes.remove(old)
 
@@ -253,16 +262,44 @@ def islands(me):
         l = m
 
 
-CUT = dict(rubber=(.055, .055, .058), tyre=(.05, .05, .052), nylon=(.085, .087, .092), foam=(.11, .11, .115), cap=(.05, .052, .056), alu_dark=(.80, .805, .81), alu=(.80, .805, .81), motor=(.80, .805, .81))
+CUT = dict(rubber=(.055, .055, .058), tyre=(.05, .05, .052), nylon=(.085, .087, .092), foam=(.062, .063, .066), cap=(.05, .052, .056), alu_dark=(.80, .805, .81), alu=(.80, .805, .81), motor=(.80, .805, .81))
 
 
-def face(look):
+def face(look, name=""):
     """A freshly cut face: the colour of the material inside (an anodised sheet is bright there), sawn and smoothed, without dust or wear."""
-    key = "CUT_" + look
+    glued = name.startswith("plug_"); key = "CUT_" + look + "_glued" * glued
     if key in bpy.data.materials: return bpy.data.materials[key]
     k = RM.LOOK.get(look, dict(c=(.35, .35, .36), m=0, r=.5)); m = bpy.data.materials.new(key); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; metal = look in ("alu", "alu_dark", "steel", "brass")
     b.inputs["Base Color"].default_value = (*CUT.get(look, k["c"]), 1); b.inputs["Metallic"].default_value = float(metal); b.inputs["Roughness"].default_value = .38 if metal else .55; b.inputs["Anisotropic"].default_value = .5 if metal else 0
+    if look == "foam": beads(m.node_tree, b, SHEETS if glued else ())
     return m
+
+
+SHEETS = (.1899 + .050, .1899 + .100)                            # m from the robot's middle: the glued joints of the wheel's foam plug, three sheets of 50 mm from its flat inner face on (cad/wheel.py)
+
+
+def beads(nt, b, joints):
+    """The cut face of expanded polypropylene, 20 g/l, charcoal: beads of 3 to 5 mm pressed into polygons, each a little lighter or darker, small voids where three meet; joints: where the sheets
+    are glued with contact adhesive, a brown film."""
+    N, L = nt.nodes, nt.links; tc = N.new("ShaderNodeTexCoord").outputs["Object"]; c = CUT["foam"]
+
+    def op(o, *a, clamp=False):
+        n = N.new("ShaderNodeMath"); n.operation, n.use_clamp = o, clamp
+        for i, v in enumerate(a):
+            if isinstance(v, (int, float)): n.inputs[i].default_value = v
+            else: L.new(v, n.inputs[i])
+        return n.outputs[0]
+
+    def vor(feature): n = N.new("ShaderNodeTexVoronoi"); n.feature = feature; n.inputs["Scale"].default_value = 1 / .0042; n.inputs["Randomness"].default_value = .85; L.new(tc, n.inputs["Vector"]); return n
+    cell, edge = vor("F1"), vor("DISTANCE_TO_EDGE"); no = N.new("ShaderNodeTexNoise"); no.inputs["Scale"].default_value = 1 / .0031; no.inputs["Detail"].default_value = 1; L.new(tc, no.inputs["Vector"]); sp = N.new("ShaderNodeSeparateColor"); L.new(cell.outputs["Color"], sp.inputs[0])
+    seam = op("SUBTRACT", 1.0, op("DIVIDE", edge.outputs["Distance"], op("MULTIPLY_ADD", no.outputs[0], .22, -.02)), clamp=True); tone = op("MULTIPLY", op("MULTIPLY_ADD", sp.outputs[0], .9, .55), op("MULTIPLY_ADD", seam, -.72, 1.0))
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs[6].default_value, mx.inputs[7].default_value = (0, 0, 0, 1), (2 * c[0], 2 * c[1], 2 * c[2], 1); L.new(op("MULTIPLY", tone, .5), mx.inputs[0]); col = mx.outputs[2]
+    h = op("ADD", op("MULTIPLY", seam, -.0005), op("MULTIPLY", sp.outputs[1], .00012)); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1; bp.inputs["Distance"].default_value = 1; L.new(h, bp.inputs["Height"]); L.new(bp.outputs[0], b.inputs["Normal"])
+    if joints:
+        xyz = N.new("ShaderNodeSeparateXYZ"); L.new(tc, xyz.inputs[0]); y = op("ABSOLUTE", xyz.outputs[1]); film = 0
+        for j in joints: film = op("MAXIMUM", film, op("LESS_THAN", op("ABSOLUTE", op("SUBTRACT", y, j)), .0003))
+        m2 = N.new("ShaderNodeMix"); m2.data_type = "RGBA"; L.new(film, m2.inputs[0]); L.new(col, m2.inputs[6]); m2.inputs[7].default_value = (.16, .10, .045, 1); col = m2.outputs[2]
+    L.new(col, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = .8; b.inputs["Sheen Weight"].default_value = .15
 
 
 def clear(obs):

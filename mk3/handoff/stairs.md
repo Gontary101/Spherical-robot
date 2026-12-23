@@ -116,8 +116,8 @@ It comes back at .35 to .5 m/s, falls the last 30 mm into the notch, and in 1644
 Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 13 of 600 tests) and accepted openly by the coordinator on 23 Dec: the robot asks for .3 m of free ground round itself. Above 1 deg it is not good enough:
 the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.
 
-**Arms.** They never come near each other on the stairs: 329 mm of air at least (control/arms.py), tips axle to axle 680 mm (84 needed), no arm above 85 deg against the body; first proof and last rehearsal replayed, seeds 13000 to 13189 and 15700 to 15919. Below 90 deg they are free of each other, the mast and the bays (cad/sweep.py).
-An arm above 90 deg, or tips nearer than 84 mm, is a failed climb in every count from 23 Dec 06:40 UTC on ("arms touch"). Called with folded arms `StairClimber` refuses ("arms folded"): unfold first, the front arm ahead.
+**Arms.** They never come near each other on the stairs: 329 mm of air at least (control/arms.py), tips axle to axle 680 mm (84 needed); 622 climbs replayed (seeds 13000 to 13189, 15700 to 15919, 30100 to 30410). Below 90 deg against the body they are free of each other, the mast and the bays (cad/sweep.py).
+In a climb no arm goes above 72 deg. In the friction test one arm goes up to 83 deg (until 23 Dec 07:00 UTC up to 92). An arm above 90 deg, or tips nearer than 84 mm, is a failed climb in every count ("arms touch"). Called with folded arms `StairClimber` refuses ("arms folded"): unfold first, the front arm ahead.
 
 **Limits.** Main wheel on an edge 600 N repeated, 820 N once (540 until 22 Dec, 14 h UTC); on flat tread 1,440 N repeated (cl.py judged with 1,148 until 22 Dec, 20:30 UTC; set right on the wheel's calculation, `cad/README.md`);
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.

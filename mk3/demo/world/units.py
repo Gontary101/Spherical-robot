@@ -286,7 +286,12 @@ def car(k=0):
     if (n * (V - V.mean(0))).sum(1).mean() < 0:
         n = -n
     from mathutils.bvhtree import BVHTree
-    cloth = BVHTree.FromPolygons(V.tolist(), T.tolist(), all_triangles=True)
+    cloth = BVHTree.FromPolygons(np.concatenate(b.V).tolist(), [tuple(q) for f in b.F for q in f.tolist()])                 # both faces of it, as it is built
+
+    def crossed(P):                                           # in which rows a strap of points n x 6 cuts the cloth, whichever way its quads are divided
+        i = np.arange(len(P) - 1)[:, None] * 6 + np.arange(5)
+        t = np.stack([i, i + 1, i + 7, i, i + 7, i + 6, i, i + 1, i + 6, i + 1, i + 7, i + 6], -1).reshape(-1, 3)
+        return {q[0] // 20 for q in BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), t.tolist(), all_triangles=True).overlap(cloth)}
     under_cover(o, g, big, cloth, k)
     sv, st = bl.arrays(o.data)
     for y in (-0.62, 0.70):                                   # from hem to hem, drawn tight against the lowest places under the floor of the car, sewn on 9 cm above the hem
@@ -306,15 +311,14 @@ def car(k=0):
             P0 = P[..., 0].copy()
             wide = np.abs(P0)
             wide = np.maximum(wide, wide.max(1, keepdims=True) - 0.004)               # a stiff strap does not follow every wrinkle
-            quads = [(i_ * 6 + j_, i_ * 6 + j_ + 1, i_ * 6 + j_ + 7, i_ * 6 + j_ + 6) for i_ in range(13) for j_ in range(5)]
             for _ in range(30):
-                P[..., 0] = s * (wide + 0.0012)
-                cut = {q_[0] // 5 for q_ in BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), quads).overlap(cloth)}
+                P[..., 0] = s * (wide + 0.0010)
+                cut = crossed(P)
                 if not cut:
                     break
                 for i_ in cut:                                # where it still cuts a fold it lies further out
                     wide[max(0, i_ - 1):i_ + 3] += 0.0008
-            print("  strap", y, s, f"at most {1e3 * float((wide - np.abs(P0)).max()) + 1.2:.1f} mm off the cloth, cuts it in {len(cut)} places")
+            print("  strap", y, s, f"at most {1e3 * float((wide - np.abs(P0)).max()) + 1.0:.1f} mm off the cloth, cuts it in {len(cut)} places")
             ends.append(P)
         q = sv[st].astype(float)                              # what is lowest under the car there
         low = [q.reshape(-1, 3)[np.abs(q.reshape(-1, 3)[:, 1] - y) < 0.014]]
@@ -324,17 +328,23 @@ def car(k=0):
                 m = d[:, a_] * d[:, c_] < 0
                 low.append(q[m, a_] + (q[m, c_] - q[m, a_]) * (d[m, a_] / (d[m, a_] - d[m, c_]))[:, None])
         low = np.concatenate(low)[:, [0, 2]] - (0, 0.004)
-        e0, e1 = (np.array([p[-1, :, 0].mean(), p[-1, 0, 2] - 0.010]) for p in ends)
-        pts = [e0, *sorted(low[np.abs(low[:, 0]) < 0.84].tolist()), e1]
-        hull = []
-        for p in map(np.asarray, pts):                        # lower hull: a tight strap touches only the lowest places
-            while len(hull) > 1 and np.cross(hull[-1] - hull[-2], p - hull[-2]) <= 0:
-                hull.pop()
-            hull.append(p)
-        hull = np.array(hull)
-        xs = np.unique(np.concatenate([hull[:, 0], np.linspace(hull[0, 0], hull[-1, 0], 25)]))
-        under = np.stack([np.stack([np.full(6, x), Y, np.full(6, z)], 1) for x, z in zip(xs, np.interp(xs, hull[:, 0], hull[:, 1]))])
-        b.sheet(np.concatenate([ends[0], under, ends[1][::-1]]), "webbing")
+        for drop in np.arange(0.010, 0.080, 0.004):           # as far below the hem as it takes to pass under its folds
+            e0, e1 = (np.array([p[-1, :, 0].mean(), p[-1, 0, 2] - drop]) for p in ends)
+            pts = [e0, *sorted(low[np.abs(low[:, 0]) < 0.84].tolist()), e1]
+            hull = []
+            for p in map(np.asarray, pts):                    # lower hull: a tight strap touches only the lowest places
+                while len(hull) > 1 and np.cross(hull[-1] - hull[-2], p - hull[-2]) <= 0:
+                    hull.pop()
+                hull.append(p)
+            hull = np.array(hull)
+            xs = np.unique(np.concatenate([hull[:, 0], np.linspace(hull[0, 0], hull[-1, 0], 25)]))
+            under = np.stack([np.stack([np.full(6, x), Y, np.full(6, z)], 1) for x, z in zip(xs, np.interp(xs, hull[:, 0], hull[:, 1]))])
+            P = np.concatenate([ends[0], under, ends[1][::-1]])
+            cut = crossed(P)
+            if not cut:
+                break
+        print("  strap", y, f"passes {1e3 * drop:.0f} mm below the hem, cuts the cloth in {len(cut)} places")
+        b.sheet(P, "webbing")
     c = bpy.data.objects.new(f"cover{k}", b.mesh(f"cover{k}"))
     return bl.join([o, c], "car" if k == 0 else f"car{k}")
 
