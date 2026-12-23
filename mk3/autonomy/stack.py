@@ -30,6 +30,14 @@ LATENCY = 0.05                                # s from scan to command (measured
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
 
+def calibrated_packet(p):
+    """Apply a ready LiDAR-to-IMU rotation about the optical centre to a private view of the scan."""
+    if p.get("mount") is None or not p.get("mount_ok", False):
+        return p
+    centre = np.array([0.0, 0.0, LIDAR_Z])
+    return dict(p, lidar=(p["lidar"] - centre) @ np.asarray(p["mount"]).T + centre)
+
+
 def mode_climb(p):
     return p.get("mode") == "climb"
 
@@ -255,8 +263,7 @@ class Autonomy:
     def step(self, p):
         t0 = time.process_time()
         self.t = t = p["t"]
-        if p.get("mount") is not None:                              # LiDAR against IMU, found by slam/lio.py: a turn about its optical centre
-            p["lidar"] = (p["lidar"] - [0, 0, LIDAR_Z]) @ np.asarray(p["mount"]).T + [0, 0, LIDAR_Z]
+        p = calibrated_packet(p)
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
         if p.get("lost") and self.map is not None:                  # slam/lio.py: no scan fits any more, or in somebody's hands, or falling
