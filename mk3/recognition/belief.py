@@ -358,6 +358,7 @@ class Belief:
 PERHAPS, APART = .1, 2.5                                     # share from which somebody is worth going nearer; m it keeps from them
 SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way, m before the place (from farther off a corner still hides them), s per look, s without the guide until it says "lost"
 STUCK, LOOKS = 4.0, 3                                        # s without coming .3 m nearer: something or somebody is in the way, it looks round from where it is; so many looks, then it goes on
+WAYLESS = .7                                                 # s without a way over ground it has seen, until it stops and looks; never a step onto such ground: the next metre is judged at once
 
 
 class Search:
@@ -370,9 +371,10 @@ class Search:
         d = self.me - belief.last[0]
         self.to = belief.last[0] + d * min(OFF / max(np.linalg.norm(d), 1e-6), 1.0)
         self.way, self.phase, self.n, self.since, self.seen, self.asked = 0.0, "go", 0, -9.0, [], set()
-        self.near, self.again = (1e9, t), None              # .. and after how many looks it goes on to the last sure place, if something kept it from getting there
+        self.near, self.ok, self.again = (1e9, t), t, None     # .. and after how many looks it goes on to the last sure place, if something kept it from getting there
 
-    def step(self, t, me, free=lambda P: True, path=(), cloud=None):
+    def step(self, t, me, free=lambda P: True, path=None, cloud=None):
+        """free(places) -> may it drive there; path: the planner's way, () as long as it has none, None without a planner (then the straight line counts)."""
         me = np.asarray(me, float)
         self.way, self.me = self.way + float(np.linalg.norm(me - self.me)), me.copy()
         if t - self.t0 > GIVE_UP:
@@ -385,17 +387,21 @@ class Search:
                 self.again = None
                 if np.linalg.norm(d) > APART + .5:
                     self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
-                    self.near = 1e9, t
+                    self.near, self.ok = (1e9, t), t
             elif self.again is not None and len(self.seen) >= self.again:
-                self.phase, self.near, self.again = "go", (1e9, t), None
+                self.phase, self.near, self.ok, self.again = "go", (1e9, t), t, None
         if self.phase == "go":
             n = float(np.linalg.norm(self.to - me))
             if n < self.near[0] - .3:
                 self.near = n, t
-            line = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me)
-            if n > .35 and t - self.near[1] < STUCK and self.way < FAR_OFF and (free(np.asarray(path)[:, :2]) if len(path) else free(line)):
+            W = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me) if path is None else np.asarray(path, float).reshape(len(path), -1)[:, :2]
+            if len(W) and free(W):                           # (until 23 December the straight line counted in the first moment, when there is no way yet: with a bicycle rack in between the robot never set out)
+                self.ok = t
+            a = W[np.hypot(*(W - me).T) < 1.0]
+            now = not len(a) or free(a)
+            if n > .35 and t - self.near[1] < STUCK and self.way < FAR_OFF and now and t - self.ok < WAYLESS:
                 return dict(xy=self.to, heading=None, v=SLOW, state="going", n=self.n)
-            if t - self.near[1] >= STUCK and not self.asked:
+            if n > .35 and self.way < FAR_OFF and not self.asked:
                 self.again = len(self.seen) + LOOKS
             self.phase, self.stand, self.since = "look", me.copy(), -9.0
         if t - self.since > HOLD:

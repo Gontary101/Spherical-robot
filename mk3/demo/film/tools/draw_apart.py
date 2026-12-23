@@ -44,27 +44,27 @@ GROUPS = [
     ("edge", r"(edge_ring|stop_strip\d|seam\d)_.*", lambda s: [LR(s, .57, .47)]),
     ("shaft", r"shaft_[LR]", lambda s: [LR(s, .62, .53)]),
     ("hub", r"(hub|bearing\d|circlip|shim\d|snout|vring)_[LR]", lambda s: [LR(s, .43, .33)]),
-    ("pack", r"(pack_(floor|window|frame|fuse)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [LR(s, .38, .22), (0, 0, -.24, *LATE)]),
+    ("pack", r"(pack_(floor|window|frame|fuse|liner\d|ring\d)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [LR(s, .38, .22), (0, 0, -.24, *LATE)]),
     ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L|comb[23]_L", lambda s: [(0, .38, 0, *Y)]),
     ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [LR(s, .285, .125)]),
-    ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [LR(s, .26, .10)]),
+    ("half", r"plate_[LR]|plate_rim_[LR]|end_shim_.*|post_insert\d_[LR]|pack_post\d_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [LR(s, .26, .10)]),
     ("drawer", r"drawer_(runner\d_)?[FR]|cargo_label_[FR]", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6)]),
     ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6), (.09 * x, 0, 0, *LATE)]),
     ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.24 * x, 0, 0, *OUT), (0, 0, .02, .42, .3)]),      # and up a little: its lower lip passes over the screws of the drawer's face
     ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [LR(s, .246, .086), (0, 0, .32, .55, .45)]),
     ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.135, 0, .21, .45, .35), (.08, 0, 0, .7, .3)]),
     ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .30, .4, .5)]),
-    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay|bulkhead_F|imu_lead", lambda x: [(0, 0, .22, .57, .43)]),      # the bulkhead hangs on the screws of the bay: the lidar's cable stands in front of two of them; the lead of the IMU runs through a closed window of the bulkhead
-    ("drive ring", r"drive_ring", lambda x: [(0, -.03, 0, *Y)]),   # makes room for the lead of the IMU
-    ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.12, *LATE)]),
+    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay|bulkhead_F|imu_lead|lug_pad_..|rod_pad_[LR]|pad_spring", lambda x: [(0, 0, .22, .57, .43)]),      # the bulkhead hangs on the screws of the bay: the lidar's cable stands in front of two of them; the lead of the IMU runs through a closed window of the bulkhead
+    ("drive ring", r"drive_ring|ring_shim", lambda x: [(0, -.03, 0, *Y)]),   # makes room for the lead of the IMU
+    ("tray below", r"belly_pan|pan_strip_..|slide_tape_[FR]", lambda x: [(0, 0, -.12, *LATE)]),
     ("middle", r"deck|bulkhead_R|imu.*|harness_[FR]|bay_R|cam_lead_[FR]", lambda x: []),
 ]
 # what a group opens into once it hangs free: added to the moves of the group
 OPEN = [
     (r"comp_(cover|gasket)", lambda s: (0, .22, 0)), (r"plugs_top|ant_plugs", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*", lambda s: (0, .10, 0)),
     # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
-    (r"pack_window_.", lambda s: (0, .15 * s, 0)), (r"strips_out_.", lambda s: (0, .075 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .11 * s, 0)), (r"holder_out_.", lambda s: (0, .05 * s, 0)),
-    (r"holder_in_.", lambda s: (0, -.03 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.055 * s, 0)), (r"strips_in_.", lambda s: (0, -.075 * s, 0)), (r"pack_floor_.", lambda s: (0, -.11 * s, 0)),
+    (r"pack_(window|liner\d)_.", lambda s: (0, .15 * s, 0)), (r"strips_out_.", lambda s: (0, .075 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .11 * s, 0)), (r"holder_out_.", lambda s: (0, .05 * s, 0)),
+    (r"holder_in_.", lambda s: (0, -.03 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.055 * s, 0)), (r"strips_in_.", lambda s: (0, -.075 * s, 0)), (r"pack_(floor|ring\d)_.", lambda s: (0, -.11 * s, 0)),
     (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.215 if s > 0 else .008, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
 ]
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
@@ -318,13 +318,13 @@ def screws(name, tri):
     return [(f"{name}#{i}", tri[k]) for i, (_, k) in enumerate(FS.pieces(tri))]
 
 
-if __name__ == "__main__":
+def main():
     # The points on the parts, made once (1.8 GB): only here, only the present one, and only as long as robot and the code that makes them are the same: an older one has other screws under the same numbers
     t0 = time.time(); keep = os.path.join(FS.OUT, "draw_apart_" + hashlib.sha1((FS.sha(os.path.join(FS.ROBOT, "robot.glb")) + "".join(map(inspect.getsource, (Part, Robot.__init__, screws, closed, turned, FS.pieces, apart.meshes)))).encode()).hexdigest()[:12] + ".pkl")
     if os.path.exists(keep): R = pickle.load(open(keep, "rb"))
     else:
         for old in glob.glob(os.path.join(FS.OUT, "draw_apart_*.pkl")): os.remove(old)
-        R = Robot(); pickle.dump(R, open(keep, "wb"))
+        os.makedirs(FS.OUT, exist_ok=True); R = Robot(); pickle.dump(R, open(keep, "wb"))
     R.W, R.G = layout(R.names, R.centre); print(f"{len(R.names)} parts, {len(R.screws)} screws, {time.time() - t0:.0f} s", flush=True); step = float(sys.argv[2]) if len(sys.argv) > 2 else .0015; R.only = sys.argv[3] if len(sys.argv) > 3 else ""
 
     def tell(bad):
@@ -355,3 +355,6 @@ if __name__ == "__main__":
         if done: print(f"{len(done)} ways were changed by the program itself:", *done, sep="\n  ")
     if fine <= .0015 and not R.only: w["proof"] = dict(key=FS.moves_key(w, True), pairs=len(bad), step=fine)      # verify.py asks for it
     keep_(w); print(f"{len(bad)} pairs left", flush=True); sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__": FS.checked(main)

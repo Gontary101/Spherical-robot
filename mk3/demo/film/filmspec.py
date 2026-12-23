@@ -385,6 +385,22 @@ def proven(s):
     return f"the robot goes through itself: {j['bad'][0][0]}, {1e3 * j['bad'][0][1]:.0f} mm at {j['bad'][0][2]} s (joints.py)" if j["bad"] else "the arms go through each other (joints.py)" if j["air"] and j["air"][0] <= 0 else None
 
 
+def checked(main):
+    """Runs a check so that breaking off never reads like a verdict. Exit 0: everything asked for was looked at, nothing found. 1: something found. 3: NOT CHECKED, whatever stopped it (an error, a missing file,
+    no memory, known answers that are wrong, nothing to look at). Killed from outside it cannot say anything: any other exit code means NOT CHECKED too (tools/verdict.sh)."""
+    try: main(); why = "it ended without a verdict"
+    except SystemExit as e:
+        if isinstance(e.code, int) and int(e.code) in (0, 1): raise
+        why = e.code
+    except BaseException as e: import traceback; traceback.print_exc(); why = f"{type(e).__name__}: {e}"
+    sys.stdout.flush(); print(f"NOT CHECKED: {why}", flush=True); sys.exit(3)
+
+
+def known(ids, all_):
+    """Shots or recordings asked for that do not exist: a check of nothing finds nothing."""
+    if (no := [x for x in ids if x not in all_]) or not ids: raise SystemExit(f"no such shot or recording: {', '.join(no)}" if no else "nothing named to look at")
+
+
 def sha(p):
     if not os.path.exists(p): return None
     k = p, os.path.getmtime(p), os.path.getsize(p)

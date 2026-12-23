@@ -104,4 +104,4 @@ def test():
     return bad
 
 
-if __name__ == "__main__": raise SystemExit(test())
+if __name__ == "__main__": raise SystemExit(min(test(), 1))

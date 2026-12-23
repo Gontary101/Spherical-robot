@@ -695,6 +695,29 @@ def test_belief_who_stood_there_gives_back():
                 assert g["b"] > .8 and B.state()[1] is g, (seed, t, g["b"], o["b"])
 
 
+def test_goes_round_what_stands_between():
+    """23 December, seed 4: a bicycle rack stands between the robot and the last sure place. The straight line leads over ground it has not seen, the planner's way leads round it: it goes there. In the first moment
+    the planner has no way yet. If the way itself is not free it does not go, and never a step when the next metre is not free."""
+    import belief
+    for road, there in ((False, True), (True, False)):
+        B = belief.Belief()
+        B.t, B.on, B.last, B.yaw = 0.0, 99, (np.array([5.0, 0]), np.zeros(2), 0.0), 0.0
+        me, S, way = np.zeros(2), None, None
+        ok = lambda P: not ((np.abs(np.atleast_2d(P)[:, 0] - 2.5) < .5) & (np.abs(np.atleast_2d(P)[:, 1]) < (9 if road else 1))).any()          # noqa: E731, B023
+        for i in range(280):
+            B.t = t = .1 * i
+            S = S or belief.Search(B, t, me)
+            a = S.step(t, me, ok, () if way is None else way)
+            if a["state"] == "going":
+                corner = np.array([2.5, 1.5]) if me[0] < 2.4 else a["xy"]
+                way = np.concatenate([np.linspace(me, corner, 20), np.linspace(corner, a["xy"], 20)]) if i % 50 > 1 else way
+                d = corner - me
+                if way is not None:
+                    me = me + d / max(np.linalg.norm(d), 1e-6) * min(.06, np.linalg.norm(d))
+                assert ok(me), (t, me)
+        assert (np.linalg.norm(me - (5, 0)) < .6) == there, (road, me)
+
+
 def test_goes_nearer_once():
     """Whoever may be the guide is approached once in one search and never nearer than 2.5 m; not again if they walk off and get a new number, and not after them."""
     import belief

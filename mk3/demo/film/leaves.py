@@ -25,10 +25,13 @@ def film(path=None):
     return F
 
 
-if __name__ == "__main__":
+def main():
     if len(sys.argv) != 2: sys.exit(__doc__)
     FS.film = film; wind.check(None, os.path.abspath(sys.argv[1])); FS.film = real
     d = json.load(open(os.path.join(HERE, "..", "world", wind.OUT))); shots = {}
     for s in real()["shots"]:
         if s["scene"] == "campus": o = FS.inputs(s); shots[s["id"]] = [o["rec"], o["shot"], o["wind"]]
-    json.dump(dict(key=d["key"], shots=shots), open(FS.LEAVES, "w"), indent=0); print("checked:", *shots)
+    json.dump(dict(key=d["key"], shots=shots), open(FS.LEAVES, "w"), indent=0); print("checked:", *shots); sys.exit(0 if shots else "no shot in town has a recording")
+
+
+if __name__ == "__main__": FS.checked(main)

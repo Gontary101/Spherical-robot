@@ -176,18 +176,20 @@ def check(F, s, every, log):
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"; F = FS.film(); log = dict(shots={}); bad = []
     if (n := touch.test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
+    p = BF.opt("json", os.path.join(FS.OUT, "verify.json")); os.path.exists(p) and os.remove(p); FS.known(ids.split(",") if ids != "all" else [s["id"] for s in F["shots"]], [s["id"] for s in F["shots"]])      # the result of the last run is not the result of this one
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         log["world"] = None; b = check(F, s, BF.opt("every", 6), log); bad += b
         if "--frames" in sys.argv: continue                      # a part of a shot proves nothing
         f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
-    log["violations"] = bad; p = BF.opt("json", os.path.join(FS.OUT, "verify.json")); json.dump(log, open(p, "w"), indent=1, default=float)
+    log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)
         for k, v in list(w["worst"].items())[:12]: print(f"   {'FAIL' if v['depth'] > v['limit'] else 'ok  '} {k:48s} {v['depth']:.4f}  (limit {v['limit']})  frame {v['frame']}  at {v['at']}")
     for k, v in log.get("joined", {}).items(): print(f"   not counted: {k} {v:.4f} (see JOINED)")
+    if "--frames" in sys.argv and not bad: sys.exit(f"0 violations, but only in the first {BF.opt('frames', 0)} frames; written {p}")
     print(f"{len(bad)} violations; written {p}"); sys.exit(1 if bad else 0)
 
 
 if __name__ == "__main__":
-    main()
+    FS.checked(main)

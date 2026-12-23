@@ -145,6 +145,7 @@ def test():
 
 def main():
     if (e := test()) or sys.argv[1:] == ["test"]: sys.exit(f"{e} known answers are wrong: nothing is checked with a check that does not see them" if e else 0)
+    if not sys.argv[1:]: sys.exit("nothing named to look at")
     P = [p if os.path.exists(p) else os.path.join(FS.REC, p + ".json") for p in sys.argv[1:]]; L = [(p, FS.load(p)) for p in P]; robot = Robot(bodies=set().union(*[r["bodies"] for _, r in L])).ready(); f = os.path.join(FS.OUT, "joints.json")
     for p, r in L:
         t = time.time(); o, looks = report(r, robot); bad = [x for x in o if x[1] > LIMIT]; g = air(r); e += len(bad) + (g is not None and g[0] <= 0); print(f"{p}: {len(bad)} pairs of the robot's parts deeper than {1e3 * LIMIT:.0f} mm in each other, {looks} looks at most {1e3 * STEP:.0f} mm apart, {time.time() - t:.0f} s; "
@@ -154,4 +155,4 @@ def main():
     sys.exit(1 if e else 0)
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__": FS.checked(main)

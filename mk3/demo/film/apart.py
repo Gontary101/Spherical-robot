@@ -73,7 +73,10 @@ def pairs():
     return [("pairs of parts that go through each other", FS.moves()["proof"]["pairs"], 0, None, None)]
 
 
-if __name__ == "__main__":
+def main():
     F = FS.film(); s = FS.shot(F, (sys.argv[1:] or ["inside"])[0]); bad = [x for x in check(F, s, True) + pairs() if x[1] > x[2]]
     for x in bad: print("BAD", *x)
     print("all parts above the floor, inside the picture, at rest at the end" if not bad else f"{len(bad)} faults"); sys.exit(bool(bad))
+
+
+if __name__ == "__main__": FS.checked(main)

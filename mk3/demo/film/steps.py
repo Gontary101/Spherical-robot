@@ -125,7 +125,7 @@ def test():
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"
     if ids == "test": sys.exit(1 if test() else 0)
-    F = FS.film(); bad = 0; log = {}; seen = set()
+    F = FS.film(); bad = 0; log = {}; seen = set(); FS.known(ids.split(",") if ids != "all" else [s["id"] for s in F["shots"]], [s["id"] for s in F["shots"]])
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         if "--" in sys.argv:
@@ -140,4 +140,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    FS.checked(main)
