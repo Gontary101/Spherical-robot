@@ -348,7 +348,7 @@ class Loads:
         t = self.top
         out = dict(front=t[0], rear=t[1], side=max(t[2:4]), edge=max(t[4:6]), body=t[6])
         why = [q for q, v in (("tip", max(t[:2])), ("side", out["side"]), ("edge", out["edge"])) if v > self.LIMIT[q][1] or self.n[q] > (q != "side")]
-        return dict({k: round(float(v)) for k, v in out.items()}, over=self.n, body_s=round(self.body_s, 2), beyond=why + ["body"] * (self.body_s > 0), at=self.when)
+        return dict({k: round(float(v)) for k, v in out.items()}, over=self.n, body_s=round(self.body_s, 2), beyond=why + (["body"] if self.body_s > 0 else []), at=self.when)
 
 
 class PlaySim(Touching, Sim):

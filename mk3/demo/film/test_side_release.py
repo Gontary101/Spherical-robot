@@ -35,5 +35,47 @@ class SideRelease(unittest.TestCase):
             np.testing.assert_array_equal(d.qvel, 0.)
 
 
+class RefinedLoadTest(unittest.TestCase):
+    def test_only_accepted_substeps_count(self):
+        # Force two retries of the same interval. Inject known forces in the observer
+        # only. The first retry is discarded, the second has six accepted substeps.
+        g = dict(name="testball", solid=True, kind="ball", type="sphere", size=[.1],
+                 pos=[.5, 0., .5], mass=.5, dyn=True, body="ball0",
+                 body_pos=[.5, 0., .5], body_quat=[1., 0., 0., 0.])
+        r = takes.C.robot([g])
+        W = takes.Loads(r)
+        for t in (np.float64(0.), np.float64(.002)):
+            W.body_s = t
+            self.assertEqual("body" in W.result()["beyond"], t > 0)
+        R = takes.Recorder(r, [g])
+        depths = iter([1.5 * takes.C.SINK, 1.5 * takes.C.SINK, 0.])
+        r._depth = lambda: next(depths)
+        dt = r.m.opt.timestep
+        pulses = iter([9000.] * 3 + [3000.] + [0.] * 5)
+
+        def sample():
+            values = R._sample_contacts()
+            values[2][0] = next(pulses)
+            return values
+
+        r.sample_contacts = sample
+        r.step()
+        R.tick()
+        self.assertEqual(r.m.opt.timestep, dt)
+        self.assertEqual(R.out["forces"]["samples"], 6)
+        self.assertAlmostEqual(R._forces.elapsed, dt)
+        stamp, filtered, raw = R.out["press"]["wheelL"]
+        self.assertEqual(raw, 3000.)
+        self.assertAlmostEqual(stamp, dt / 6, places=6)
+        self.assertAlmostEqual(filtered, raw * (1 - math.exp(-2 * math.pi * 100 * dt / 6)))
+        r._depth = lambda: 0.
+        r.step()
+        R.tick()
+        self.assertEqual(R.out["forces"]["samples"], 7)
+        r.step(2)
+        R.tick()
+        self.assertNotIn("forces", R.out)
+
+
 if __name__ == "__main__":
     unittest.main()
