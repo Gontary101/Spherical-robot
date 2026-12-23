@@ -171,10 +171,10 @@ class Actors(BF.Actors):
 
     def build(self, k):
         """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
-        far = FS.STUDIO; half = np.array([0, 0, 0, 1.0]); when = lambda kk: np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); K = {b: (np.array([k - b, k, k + b]), when([k - b, k, k + b])) for b in (.25, .5)}
+        far = FS.STUDIO; half = np.array([0, 0, 0, 1.0]); when = lambda kk: np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); kk = np.array([k - .5, k, k + .5]); K = {b: when([k - b, k, k + b]) for b in (.25, .5)}
         L_ = self.rest
         for piece, parts in self.pieces.items():
-            kk, r = K[.25 if self.small[piece] else .5]          # small parts: shutter open half as long, so that they can still be read
+            r = K[.25 if self.small[piece] else .5]              # small parts: only half of their way while the shutter is open, so that they can still be read
             p, q, V = RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = RB.qmul(np.tile(half, (3, 1)), q); p[:, 2] += self.drop_ * (1 - RB.ease(r, *RB.RISE))
             if r[-1] < 0: p, q = self.settle(self.plan["pieces"][piece]["body"], r, p, q)
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1

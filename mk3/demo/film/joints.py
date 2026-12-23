@@ -17,7 +17,7 @@ import pierce
 
 sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "control"))
 
-LIMIT, STEP = .001, .004                                          # m: how deep is too deep, as in verify.py; m: motion of any point between two looks. A place nearer than STEP / 4 to one already seen is not looked at again
+LIMIT, STEP = .001, .004                                          # m: how deep is too deep, as in verify.py; m: motion of any point between two looks. A place nearer than STEP / 2 to one already seen is not looked at again: so every place the robot was in is within that of one that was looked at
 # drawn as one part although one half of it turns: (part, part, why). Listed in the report, not counted
 JOINED = [("fasteners_wheel_", "drive_", "screws in the actuator's output flange; the CAD draws flange and stator as one body"), ("shaft_", "drive_", "same flange"),
           ("fasteners_arm_arm", "arm_act_", "same screws, same drawing"), ("arm_hub_", "arm_act_", "the arm is screwed to its actuator's output flange; same drawing"),
@@ -90,15 +90,18 @@ def check(r, robot, t0=0.0, t1=1e9):
         if (a, b) not in robot.seen: robot.seen[a, b] = np.zeros((0, 24)); o = robot.look(a, b, np.eye(4), True); robot.home.update({k: v[0] for k, v in o.items()})
     f0, f1 = max(0, int(t0 * hz)), min(n - 1, int(math.ceil(t1 * hz)))
     for a, b in pairs:
-        lo, hi = robot.reach[b]; C = np.array([[x, y, z, 1] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]).T; S = robot.seen[a, b]; f, last, step = float(f0), None, .25
+        lo, hi = robot.reach[b]; S = robot.seen[a, b]; f, last, step, free = float(f0), None, .25, 0.0
+        corners = lambda lo, hi: np.array([[x, y, z, 1] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])]).T; C, D = corners(lo, hi), corners(*robot.reach[a])
+        def gap(M):                                               # m of air at least, by the boxes round both groups
+            p, q = (M @ C)[:3], (np.linalg.inv(M) @ D)[:3]; return max(np.max(p.min(1) - robot.reach[a][1]), np.max(robot.reach[a][0] - p.max(1)), np.max(q.min(1) - hi), np.max(lo - q.max(1)))
         while f <= f1:
             M = np.linalg.inv(pose(a, f)) @ pose(b, f)
-            if last is not None:                                  # never more than STEP between two looks
-                d = np.linalg.norm(((M - last) @ C)[:3], axis=0).max()
-                if d > STEP and step > 1e-3: f -= step; step = max(step * STEP / d * .9, 1e-3); f += step; continue
-                step = min(step * (2 if d < STEP / 3 else 1), 1.0)
-            last = M; key = (M @ C)[:3].ravel()
-            if not len(S) or np.abs(S - key).max(1).min() > STEP / 4:
+            if last is not None:                                  # never more than STEP between two looks, or than the air there was at the last one
+                d, most = np.linalg.norm(((M - last) @ C)[:3], axis=0).max(), max(STEP, free)
+                if d > most and step > 1e-3: f -= step; step = max(step * most / d * .9, 1e-3); f += step; continue
+                step = min(step * (2 if d < most / 3 else 1), 1.0)
+            last = M; key = (M @ C)[:3].ravel(); free = gap(M)
+            if free <= 0 and (not len(S) or np.linalg.norm((S - key).reshape(-1, 3, 8), axis=1).max(1).min() > STEP / 2):
                 S = robot.seen[a, b] = np.concatenate([S, key[None]]); looks += 1
                 for k, (d, at) in robot.look(a, b, M, len(S) % 10 == 0).items():
                     d -= robot.home.get(k, 0.0)

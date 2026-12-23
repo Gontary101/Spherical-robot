@@ -107,7 +107,7 @@ class World:
             while not self.free(names, L, d)[0]:                  # the nearest of the parts in this direction
                 reach = min(reach, self.last[2])
                 L.discard(self.last[1])
-            for t in (0.95 * reach, 0.5 * reach, 0.25 * reach) if reach > 2 * STEP else ():
+            for t in (np.array((0.95, 0.85, 0.75, 0.5, 0.25)) * reach).tolist() if reach > 2 * STEP else ():
                 for e in dirs:
                     if abs(np.dot(d, e)) < 0.9 and self.free(names, left, e, off=np.array(d) * t)[0]:
                         self.block = {}
