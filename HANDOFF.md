@@ -175,16 +175,21 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### verification (`mk3/handoff/verification.md`, changed 23 Dec, 17:37 UTC)
+### load_path (`mk3/handoff/load_path.md`, changed 23 Dec, 17:47 UTC)
+- The fixed LC5 front deck case under common-area contact reaches 233.655 MPa on the nominal mesh and 249.988 MPa on the locally refined mesh. The 160 MPa limit is missed. Peak stress changes by 7.0%, above the 5% refinement criterion.
+- The opposite bearing changes the load path substantially. Retain the unsupported gate and check the reaction capacity separately. The coupled model is diagnostic.
+- The printed rim also misses its 2.50% strain limit. Keep the 4.52% result until the broader search is available. See `mk3/handoff/load_path.md` for the methods and required reruns.
+
+### verification (`mk3/handoff/verification.md`, changed 23 Dec, 17:45 UTC)
 - 23 December 2026. **CAD and simulation only. Nothing has been built or measured. No design freeze or final film release.** This note supersedes the older release assumptions.
 - Assembly at `6cbfab2` weighs 35.4580 kg stowed. The old working body's inertia missed the 3% tolerance. `sim/model.py` now uses `cad 6cbfab2 35.458`. The c6 and c7 snapshots retain their historical models. Earlier scores apply to those versions only.
-- **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common contact area still gives a deck factor of 1.027 against 1.50 in the nominal LC5 replay. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.
+- **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common-area LC5 deck factors are 1.027 nominal and 0.960 locally refined against 1.50 required. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.
 - In the low-level recovery scene, 99° hit a bollard, 100° and 101° missed the 8 s window. At 100° drive resumed at 8.25 s in a separate trace. The scene assumes free space. Before filming recovery use mapped obstacle clearances from the autonomy stack.
 - Existing film archives lack the required force summaries. Revalidate the controllers on the matching model before recording again. Keep the historical snapshots and never promote diagnostic recordings.
 - The previous stairs proof still missed its target (one fall in 500). No new proof seeds used here. See the calculations and commands in `mk3/handoff/verification.md`.
 
-### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 17:37 UTC)
-**Verification branch, release blocked.** The loaded wheel check found 4.52% strain against 2.50% allowed at the root of the PA12 rim, r 239 mm at 157°. The old results below concern different loads. Repeat all 480 landing patterns and verify loaded clearances. See `mk3/handoff/load_path.md`.
+### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 17:47 UTC)
+**Verification branch, release blocked.** The loaded wheel check found 4.52% strain against 2.50% allowed at the root of the PA12 rim, r 239 mm at 157°. The old results below concern different loads. The older 105-check arm result used an incomplete table. Repeat all 480 landing patterns and verify loaded clearances. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
 - **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
@@ -198,8 +203,8 @@ Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel fro
 - **Next:** `freeze.py`, steps "printed rim" and "room in the wheels". **Blocked by:** nothing but a machine with that memory.
 - **To go on:** `python3 mk3/cad/calc_ring.py` (20 minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py`. Last line of both: `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 23 Dec, 17:37 UTC)
-**Verification branch, release blocked.** Front deck and right plate fail the unsupported load cases on the 35.4580 kg rebuild. Replaying LC5 with the common-area contact model gives a deck factor of 1.027 against 1.50 on the nominal mesh. Earlier whole-frame results below used the old contact transfer. Repeat after any design change. See `mk3/handoff/load_path.md`.
+### body (`mk3/handoff/body.md`, changed 23 Dec, 17:47 UTC)
+**Verification branch, release blocked.** Front deck and right plate fail the unsupported load cases on the 35.4580 kg rebuild. Replaying LC5 with the common-area contact model gives deck factors of 1.027 nominal and 0.960 locally refined against 1.50. Moving the outer deck bolts to 142 mm also failed. Earlier whole-frame results below used the old contact transfer. Repeat after any design change. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.
 - **Shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside. Ends of pan and deck stand 1.5 mm off the
@@ -375,7 +380,9 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 - Stalls tested in a reduced scene (lane, passage, stalls): 0 overlaps, no gap above 0.9 mm, nothing outside the boxes of quarter.py towards the free way.
 - (more in the note)
 
-### arm (`mk3/handoff/arm.md`, changed 22 Dec, 23:51 UTC)
+### arm (`mk3/handoff/arm.md`, changed 23 Dec, 17:47 UTC)
+**Verification branch.** The regenerated output-bearing table includes eight cases, with LC8 at 3,692.1 N against an assumed 4,150 N. The 110 arm checks include two LC7 exceptions below target. Three excluded landings exceed static ratings. The unsupported frame cases fail separately. See `mk3/handoff/load_path.md`. These results supersede the corresponding earlier claims below.
+
 22 December 2026, 23:52 UTC. The arm's design is finished; nothing is built or measured.
 - **Works** (calculated): `calc_arm.py` with the new load case LC8, a tip lands on a stair. Limits for the controller: 600 N front, 570 N rear, along the arm at 100 Hz in the stairs' simulation, 0.39 / 0.31 m/s
   towards the stair. Its target of 515 N keeps a reserve of 1.17 and 1.1.
