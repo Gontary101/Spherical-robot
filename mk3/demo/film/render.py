@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -188,7 +189,21 @@ class Fetch(threading.Thread):
         super().__init__(daemon=True); self.mine, self.told = mine, None; self.qn, self.s, self.now, self.end, self.bad, self.new = qn, s, now, threading.Event(), None, 0; self.d = os.path.join(FS.OUT, "raw", qn, s["id"]); self.lock = threading.Lock()
         f = os.path.join(FS.OUT, "verified.json"); self.proof = json.load(open(f)).get(s["id"], {}).get("world") if qn == "final" and "--unproven" not in sys.argv and not FS.film().get("test") and os.path.exists(f) else None
 
+    def together(self, ks, t):
+        """Three and more frames come in one file: each call takes seconds here, a draft frame is made in two."""
+        d = f"{THERE}/film/out/raw/{self.qn}/{self.s['id']}"; tar = f"{d}/fetch.tar"
+        with tempfile.NamedTemporaryFile("w", suffix=".py", dir=FS.OUT) as f:
+            f.write(f"import glob, os, tarfile\nwith tarfile.open({tar!r}, 'w') as x: [x.add(p, os.path.basename(p)) for k in {ks} for p in glob.glob(f'{d}/f{{k:04d}}*') if p.endswith(('.json', '.exr')) and '.tmp.' not in p]\nprint('ANSWER', os.path.getsize({tar!r}))"); f.flush()
+            o = subprocess.run([COLAB, "exec", "-s", CARD, "-f", f.name], capture_output=True, text=True, timeout=90).stdout
+        if "ANSWER" not in o: return
+        subprocess.run([COLAB, "download", "-s", CARD, tar, f"{t}/fetch.tar"], capture_output=True, timeout=300)
+        if os.path.exists(f"{t}/fetch.tar") and os.path.getsize(f"{t}/fetch.tar") == int(o.split("ANSWER", 1)[1].split()[0]):
+            with tarfile.open(f"{t}/fetch.tar") as x: x.extractall(f"{t}/in", filter="data")
+        os.path.exists(f"{t}/fetch.tar") and os.remove(f"{t}/fetch.tar")
+
     def load(self, name, to):
+        here = os.path.join(os.path.dirname(to), "in", name)
+        if os.path.exists(here): os.replace(here, to); return True
         for _ in range(3):
             try: subprocess.run([COLAB, "download", "-s", CARD, f"{THERE}/film/out/raw/{self.qn}/{self.s['id']}/{name}", to], capture_output=True, timeout=120)
             except subprocess.TimeoutExpired: continue
@@ -200,7 +215,11 @@ class Fetch(threading.Thread):
         except subprocess.TimeoutExpired: return
         with self.lock, tempfile.TemporaryDirectory(dir=FS.OUT) as t:
             have = frames(self.qn, self.s["id"])
-            for k in sorted({int(x) for x in re.findall(r"\bf(\d{4,})\.json", r)} - have):
+            new = sorted({int(x) for x in re.findall(r"\bf(\d{4,})\.json", r)} - have)[:24]
+            if len(new) > 2:
+                try: self.together(new, t)
+                except (OSError, ValueError, subprocess.TimeoutExpired, tarfile.TarError): pass      # then one by one
+            for k in new:
                 a, b = f"{t}/{k}.json", f"{t}/{k}.exr"
                 if not self.load(f"f{k:04d}.json", a) or not os.path.getsize(a): continue      # empty: a mark for a frame that is here already
                 J = json.load(open(a)); no = [x for x, v in self.now.items() if J.get("made_of", {}).get(x) != v]

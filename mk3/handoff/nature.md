@@ -1,8 +1,9 @@
 # Nature and wind: handoff (22 Dec, 14:05 UTC)
 
 ## Now
-22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of the frozen town J7 (world.md, "Now"): do not touch them until the film is rendered.
+22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of the frozen town J8 (world.md, "Now"): do not touch them until the film is rendered.
 - Added for J7 (23 December, by the lead): bushes behind the park wall (`green.undergrowth`, scan shrub_02), 410 of 3271 shoots of the two trees at the entrance cut where they stood in the light of the sign (`wind.clear_sprays`).
+- Changed for J8 (23 December, by the lead): the same bushes are lower and denser, light goes through their leaves, a second plant stands in each hole (`green._dense, _through, _twin`); a leaf goes down with the place on the twig where it grows.
 - Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
 - Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
 

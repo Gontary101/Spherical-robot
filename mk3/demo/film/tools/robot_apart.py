@@ -78,11 +78,12 @@ class Apart:
 def key(): return hashlib.sha256("".join(str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "robot_layout.json", RB.OUT)).encode()).hexdigest()[:16]
 
 
-VIEWS = {"r_apart_front": 38.0, "r_apart_rear": 180.0 - 38.0}      # deg between the robot's front and the camera, seen from above
-CAMERA = 225.0, 21.0, 5.0                                         # deg from +x, deg over the horizontal, m: from the open corner of the workshop, the bench and the high window behind
+VIEWS = {"r_apart_front": 30.0, "r_apart_rear": 180.0 - 30.0}      # deg between the robot's front and the camera, seen from above
+CAMERA = 225.0, 17.0, 6.0                                         # deg from +x, deg over the horizontal, m: from the open corner of the workshop, the bench and the high window behind
 ROOM = np.array([[-3.45, -4.2, .12], [3.45, 4.2, 3.6]])           # m from the middle of the workshop: nothing stands or hangs in here
 MIDDLE = 1.25                                                     # m over the floor
-LAMPS = [dict(at=[56.6, -1.2, 3.0], to=[60, 0, 1.1], size=[2.2, 1.4], power=330, colour=[1, .95, .88]), dict(at=[60.4, -4.0, 2.4], to=[60, 0, 1.1], size=[2.4, 1.4], power=260, colour=[.92, .96, 1]), dict(at=[60, 0, 3.9], to=[60, 0, 0], size=[4.0, 2.2], power=210, colour=[1, .98, .95])]
+HOUSE = dict(door_sky=.35, window_sky=.4)                         # nets before the workshop's own lights: the room steps back behind the robot
+LAMPS = [dict(at=[56.5, -1.4, 2.3], to=[60, 0, 1.25], size=[2.0, 1.6], power=230, colour=[1, .95, .88], spread=80), dict(at=[60.9, -4.1, 2.2], to=[60, 0, 1.2], size=[2.4, 1.4], power=190, colour=[.92, .96, 1], spread=80), dict(at=[60.2, .3, 3.9], to=[60, 0, 1], size=[4.0, 2.2], power=110, colour=[1, .98, .95], spread=60)]      # soft boxes with a honeycomb: little of them on the floor
 
 
 def shots():
@@ -96,7 +97,7 @@ def shots():
         if (w < ROOM[0] - 1e-6).any() or (w > ROOM[1]).any(): raise SystemExit(f"{name}: {w.min(0).round(2)} .. {w.max(0).round(2)} m does not fit into the free part of the workshop {ROOM.tolist()}")
         for _ in range(30): q = w - aim - d * CAMERA[2]; z = -q @ d; x, y = q @ right / z, q @ high / z; aim = aim + CAMERA[2] * ((x.min() + x.max()) / 2 * right + (y.min() + y.max()) / 2 * high)
         lens = min(.94 * 18 / np.abs(x).max(), .92 * 10.125 / np.abs(y).max()); pos = aim + d * CAMERA[2]
-        out.append(dict(id=name, rec="unfold", dur=round(1 / 24, 4), speed=0, scene="studio", size=[2560, 1440], note="every part drawn apart on the line on which it goes in", show=dict(layout=True, apart=dict(key=D["key"], up=round(float(up), 4), turn=turn, ways=D["pieces"])),
+        out.append(dict(id=name, rec="unfold", dur=round(1 / 24, 4), speed=0, scene="studio", size=[3840, 2160], note="every part drawn apart on the line on which it goes in", show=dict(layout=True, house=HOUSE, apart=dict(key=D["key"], up=round(float(up), 4), turn=turn, ways=D["pieces"])),
                         camera=dict(pos=(pos + FS.STUDIO).round(4).tolist(), aim=(aim + FS.STUDIO).round(4).tolist(), lens=round(float(lens), 2), fstop=16, focus=CAMERA[2], hand=0), lamps=LAMPS)); print(f"{name}: lens {lens:.1f} mm, camera at {pos.round(2)}, nearest part {z.min():.2f} m, furthest {z.max():.2f} m")
     json.dump(dict(fps=24, width=1920, height=1080, test=True, note="made by tools/robot_apart.py", shots=out), open(os.path.join(FS.ROBOT, "film_apart.json"), "w"))
 

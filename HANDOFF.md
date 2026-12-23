@@ -326,9 +326,10 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **World J8** (cobble joints, ivy, cloth, book labels; no body of the simulation changes) comes next: enter its sha1 in `scenes.json`, then verify.py again.
 - (more in the note)
 
-### nature (`mk3/handoff/nature.md`, changed 23 Dec, 10:46 UTC)
-22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of the frozen town J7 (world.md, "Now"): do not touch them until the film is rendered.
+### nature (`mk3/handoff/nature.md`, changed 23 Dec, 14:05 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of the frozen town J8 (world.md, "Now"): do not touch them until the film is rendered.
 - Added for J7 (23 December, by the lead): bushes behind the park wall (`green.undergrowth`, scan shrub_02), 410 of 3271 shoots of the two trees at the entrance cut where they stood in the light of the sign (`wind.clear_sprays`).
+- Changed for J8 (23 December, by the lead): the same bushes are lower and denser, light goes through their leaves, a second plant stands in each hole (`green._dense, _through, _twin`); a leaf goes down with the place on the twig where it grows.
 - Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
 - Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
 
@@ -338,9 +339,10 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 **Never measured**: seconds per frame with wind on the GPU, memory, the 1.5 s clip. Here pose() takes 0.1 to 1.3 s of processor per frame. `nature_dev/nw.py <out> <blend> "wind;9.4,2.4,2.1;4.2,-5.6,1.9;26" 13.0 1280 720 48 18` does both (written, never run), `clip.py` makes the mp4.
 Not compared with photographs: bark, park trees; only crowns were (c5, c6).
 
-### things (`mk3/handoff/things.md`, changed 23 Dec, 10:46 UTC)
-22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of the frozen town J7 (world.md, "Now"): do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
+### things (`mk3/handoff/things.md`, changed 23 Dec, 14:05 UTC)
+22 December, 20:35 UTC. Finished, no owner at work. Lobby, street things, chairs, ball, posters, market stalls (`demo/world/lobby.py street_things.py props.py props_art.py stalls.py`) are part of the frozen town J8 (world.md, "Now"): do not touch them until the film is rendered. The points under "Open" that concern the joint checks are done since J4.
 - Changed for J7 (23 December, by the lead): jacket on a hook, papers behind the desk, uneven rows of books (`lobby.py`, `props_art.py`), cloths of the three stalls and the two car covers from a cloth simulation (`drape.py`, shapes in `drape.npz`), stickers, cable ties and a leaning bicycle (`traces.py`). The old coat, scarf, bag and bell are gone.
+- Changed for J8 (23 December, by the lead): the jacket has collar, pockets, cuffs and buttons (`drape.tailor`), a modelled telephone (`lobby.phone`), folds in the three cloths (`stalls.folds`), book labels at different heights, turned, torn, missing (`prep.books`).
 - Build and look: the commands under "Now" in `world.md`; one thing alone: `cd mk3/demo/world && $P things_studio.py out 960 540 32 'ball@0,0,0' 'a;-1,-1,.5;0,0,.1;50'`.
 - After any change: `python3 check_overlap.py`, `python3 check_pieces.py` (nothing may hang in the air) and `python3 check_loose.py` on a new build.
 - Changed for J6 by the lead (parts that hung in the air): benches, bins, bicycles, bell, phone, trays, umbrellas, extinguisher, desk front, flowers and heather of stall 3, notices.
@@ -354,7 +356,6 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 - Whole scene J2: 503 objects, 0 overlaps; two gaps above 1 mm, both the awning valances (wind.py), none here.
 - stalls.py: three market stalls in the lane and the building site in the passage. Fruit and stones lie as MuJoCo left them (stalls.json); only after a change of crates or kinds: `stalls.py --fruit`, then `python3 stalls_settle.py`. The price slates need prep.py step "art" again.
 - Stalls tested in a reduced scene (lane, passage, stalls): 0 overlaps, no gap above 0.9 mm, nothing outside the boxes of quarter.py towards the free way.
-
 - (more in the note)
 
 ### arm (`mk3/handoff/arm.md`, changed 22 Dec, 23:51 UTC)

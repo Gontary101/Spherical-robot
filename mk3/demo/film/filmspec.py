@@ -449,6 +449,7 @@ SECTION = ("parts.json", "sequence.json", "robot_layout.json", "robot_build.json
 
 def inputs(s):
     """Checksums of everything a rendered frame of a shot depends on (not the words and numbers laid over it later)."""
+    if "bench" in s.get("show", {}): s = {**s, "from": .1, "speed": 1.0}      # what robot_shots.bench makes of it; the queue and the machine must count alike
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"), pads=j("..", "..", "out", "pad_on_edge.json"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},

@@ -8,8 +8,8 @@ Here: `slot.sh` renders, `work.sh` Blender without rendering, `big.sh` large cal
 colab new -s speed --gpu L4          # colab.sh has the full path; a card that nobody uses for 20 minutes is given back (idle.sh)
 bare.sh speed ready                  # Blender, town, workshop; 2 to 4 minutes; prints MACHINE READY
 ```
-Then `/content/scenes/campus_j7.blend`, `/content/scenes/workshop_294d63b0.blend` and `/content/bpyenv/bin/python` are there. `bare.sh speed` without "ready" also renders three test pictures. The script lies beside `gpu.sh` in the shared scratch folder `env/`; this copy is the same. The archive `env/pack/` is not in the repository.
-- New town or new workshop: put both files into one folder, `bare.sh pack <folder>`, enter the checksums in `demo/film/scenes.json`. `bare.sh` refuses to send scenes that are not named there.
+Then `/content/scenes/campus_j8.blend`, `/content/scenes/workshop_294d63b0.blend` and `/content/bpyenv/bin/python` are there. `bare.sh speed` without "ready" also renders three test pictures. The script lies beside `gpu.sh` in the shared scratch folder `env/`; this copy is the same. The archive `env/pack/` is not in the repository.
+- New town or new workshop: put both files into one folder, `bare.sh pack <folder>`, enter the checksums in `demo/film/scenes.json`. `bare.sh` refuses to send scenes that are not named there. A scene on trial, for test pictures only: `PACK=<folder with its archive> bare.sh <machine> ready`; the film refuses it.
 - Another card or driver: after the first town frame and the first workshop frame, `bare.sh keep speed` fetches the programs that the card has built. The next machine of that kind gets them.
 
 ## What a frame costs (23 December 2026, 1920x1080)
