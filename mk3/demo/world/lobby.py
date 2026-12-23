@@ -797,19 +797,22 @@ def wall_more(coll, W, N, S, E, z, h):
     for y in (-0.42, -0.98, -1.54):                           # turned pegs
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
-    b = MB(481)                                               # hung up in drape.py: a lined jacket by the loop in its collar, a scarf
+    # hung up in drape.py: a lined jacket by the loop in its collar, a scarf
     at = np.array([xs - 0.001, -0.42, z + 1.72])
-    drape.soft(b, "jacket", "jacket", 0.0016, 1, at)
-    b.obj("hung_jacket", coll)
-    b = MB(482)
-    V, T, U = drape.soft(b, "scarf", "wool_scarf", 0.0022, 1, at + (0, -0.56, 0))
-    for e in (U[:, 1].min(), U[:, 1].max()):                  # fringe
-        k = np.flatnonzero(np.abs(U[:, 1] - e) < 1e-4)
-        k = k[np.argsort(U[k, 0])]
-        for i in k[::2]:
-            p = V[i]
-            b.tube([p + (0, 0, 0.002), p + (float(b.r.normal(0, 0.002)), float(b.r.normal(0, 0.003)), -0.024), p + (float(b.r.normal(0, 0.003)), float(b.r.normal(0, 0.006)), -0.055)], [0.0012, 0.0012, 0.0006], "wool_scarf", 4)
-    b.obj("prop_scarf", coll)
+    if drape.has("jacket"):
+        b = MB(481)
+        drape.soft(b, "jacket", "jacket", 0.0016, 1, at)
+        b.obj("hung_jacket", coll)
+    if drape.has("scarf"):
+        b = MB(482)
+        V, T, U = drape.soft(b, "scarf", "wool_scarf", 0.0016, 1, at + (0, -0.56, 0))
+        for e in (U[:, 1].min(), U[:, 1].max()):                  # fringe
+            k = np.flatnonzero(np.abs(U[:, 1] - e) < 1e-4)
+            k = k[np.argsort(U[k, 0])]
+            for i in k[::2]:
+                p = V[i]
+                b.tube([p + (0, 0, 0.002), p + (float(b.r.normal(0, 0.002)), float(b.r.normal(0, 0.003)), -0.024), p + (float(b.r.normal(0, 0.003)), float(b.r.normal(0, 0.006)), -0.055)], [0.0012, 0.0012, 0.0006], "wool_scarf", 4)
+        b.obj("prop_scarf", coll)
     b = MB(483)
     for F in (W, N, S, E):
         F.b = b
@@ -965,19 +968,20 @@ def clutter(coll, zt, T):
     put(coll, "desk_forms", b.mesh("unit_forms"), 25.08, -2.35, zt + 0.02, 0.12, T)
     pile(coll, "desk_books0", 24.86, -2.44, zt, 1.75, 4, 31, T)
     b = MB(440)                                               # cloth bag of the library, half full, against the front of the desk
-    V, T, U = drape.soft(b, "bag", "tote", 0.0011, 1)
-    u0, u1, v0, v1, _ = props.art("bag")                       # print on the side towards the room: its own skin, 0.4 mm in front of the cloth
-    on = (U[:, 0] > 0.435) & (U[:, 0] < 0.645) & (U[:, 1] > 0.085) & (U[:, 1] < 0.285)
-    t = T[on[T].all(1)]
-    nn = np.zeros_like(V)
-    fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
-    for i in range(3):
-        np.add.at(nn, T[:, i], fn)
-    nn = bl.unit(nn)
-    out = np.sign((nn[on] @ np.array([-1.0, 0, 0])).mean())
-    b.raw(V + nn * 0.0004 * out, t if out > 0 else t[:, ::-1], "print_worn", np.stack([u0 + (0.645 - U[:, 0]) / 0.21 * (u1 - u0), v0 + (U[:, 1] - 0.085) / 0.20 * (v1 - v0)], 1), nn * out, uvoff=False)
-    lob = tree_of([bpy.data.objects["lobby_floor"]])
-    put(coll, "desk_bag", b.mesh("unit_bag"), 24.44, -0.98, L.Z2 + 0.02, 0.04, lob)
+    if drape.has("bag"):
+        V, T, U = drape.soft(b, "bag", "tote", 0.0011, 1)
+        u0, u1, v0, v1, _ = props.art("bag")                       # print on the side towards the room: its own skin, 0.4 mm in front of the cloth
+        on = (U[:, 0] > 0.435) & (U[:, 0] < 0.645) & (U[:, 1] > 0.085) & (U[:, 1] < 0.285)
+        t = T[on[T].all(1)]
+        nn = np.zeros_like(V)
+        fn = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+        for i in range(3):
+            np.add.at(nn, T[:, i], fn)
+        nn = bl.unit(nn)
+        out = np.sign((nn[on] @ np.array([-1.0, 0, 0])).mean())
+        b.raw(V + nn * 0.0004 * out, t if out > 0 else t[:, ::-1], "print_worn", np.stack([u0 + (0.645 - U[:, 0]) / 0.21 * (u1 - u0), v0 + (U[:, 1] - 0.085) / 0.20 * (v1 - v0)], 1), nn * out, uvoff=False)
+        lob = tree_of([bpy.data.objects["lobby_floor"]])
+        put(coll, "desk_bag", b.mesh("unit_bag"), 24.44, -0.98, L.Z2 + 0.02, 0.04, lob)
 
 
 def fittings(coll, W, N, S, E, z, h):

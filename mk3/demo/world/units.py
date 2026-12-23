@@ -204,13 +204,16 @@ def _tarp(m, k):
 
 
 bl.MATS["tarp0"], bl.MATS["tarp1"] = lambda m: _tarp(m, 0), lambda m: _tarp(m, 1)
-bl.MATS["webbing"] = plain("webbing", (0.018, 0.018, 0.019), 0.75)
+plain("webbing", (0.018, 0.018, 0.019), 0.75)
 
 
 def car(k=0):
     """Wheels of the scan under a cover that has fallen on it (drape.py); two belts under the car hold it."""
     import drape
     o = car_scan()
+    if not drape.has(f"cover{k}"):
+        print("  no new cover for car", k)
+        return o
     v, t = bl.arrays(o.data)
     q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
     from collections import Counter

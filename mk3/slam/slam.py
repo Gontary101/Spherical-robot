@@ -125,11 +125,15 @@ def same_story(a, b, G):
 def look(q, old, place, reach):
     """The best place of piece q on the pieces `old`. place(t): level pose of an old piece in the map. reach(t): where to look on it (as in loops.fit), None: everywhere, False: not at all.
     Returns None if nothing fits at all, else the loop with all its marks; ok: it has passed the single test."""
-    near, found = [(t, reach(t)) for t in old], []
-    for t, f in L.anywhere(q, [t for t, r in near if r is None]) + [(t, f) for t, r in near if r for f in L.fit(q, t, r, best=3)]:
-        A = place(t) @ turn(f[3])
-        A[:3, 3] = (place(t) @ [f[1], f[2], 0, 1])[:3]
-        found.append((f[0], t, f, A))                              # A: where q would then stand in the map
+    found = []
+    for t in old:
+        near = reach(t)
+        if near is False:
+            continue
+        for f in L.fit(q, t, near, best=3):
+            A = place(t) @ turn(f[3])
+            A[:3, 3] = (place(t) @ [f[1], f[2], 0, 1])[:3]
+            found.append((f[0], t, f, A))                          # A: where q would then stand in the map
     found.sort(key=lambda z: -z[0])
     other = lambda A, B, d, h: np.linalg.norm((A - B)[:2, 3]) > d or abs(wrap(heading(A) - heading(B))) > math.radians(h)  # noqa: E731
     some, tried = [], []

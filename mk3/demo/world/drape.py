@@ -366,6 +366,14 @@ def pack(F):
     return np.array([tuple(f) if len(f) == 4 else (*f, f[2]) for f in F], np.int32)
 
 
+def has(name):
+    """A thing that did not come out well is not in the file, and then not in the scene either."""
+    if not os.path.exists(OUT):
+        return False
+    with np.load(OUT) as d:
+        return name + "|v" in d.files
+
+
 def load(name):
     with np.load(OUT) as d:
         q = {k.split("|")[1]: d[k] for k in d.files if k.startswith(name + "|")}

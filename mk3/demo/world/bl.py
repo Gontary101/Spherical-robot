@@ -681,15 +681,25 @@ def glow(name, color, power):
 
 
 def pane(name, tint=(0.93, 0.96, 0.95), refl=1.0, rough=0.0):
-    """Thin window glass: reflection by Fresnel, straight transmission, no refraction (cheap and noise free)."""
+    """Thin window glass: reflection by Fresnel, straight transmission, no refraction (cheap and noise free). Every pane leans its own way by a fraction of
+    a degree and is not quite flat, so each mirrors its own piece of the sky; a film of dust and the strokes of the last cleaning."""
     def build(m):
         n = Nodes(m)
-        fr = n.new("ShaderNodeFresnel", {"IOR": 1.5})
+        g = n.new("ShaderNodeNewGeometry")
+        own = n.new("ShaderNodeTexWhiteNoise", {"Vector": n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", g.outputs["Random Per Island"], 91.7), 1: 3.0}).outputs[0]}).outputs["Color"]
+        lean = n.new("ShaderNodeVectorMath", {0: own, 1: (0.5, 0.5, 0.5)}, operation="SUBTRACT").outputs[0]
+        lean = n.new("ShaderNodeVectorMath", {0: lean, 1: (0.030, 0.030, 0.030)}, operation="MULTIPLY").outputs[0]
+        N = n.new("ShaderNodeVectorMath", {0: n.new("ShaderNodeVectorMath", {0: g.outputs["Normal"], 1: lean}).outputs[0]}, operation="NORMALIZE").outputs[0]
+        N = n.bump(n.noise(0.9, detail=1), 0.0035, 0.35, N)
+        fr = n.new("ShaderNodeFresnel", {"IOR": 1.5, "Normal": N})
         f = n.math("MULTIPLY", fr, 1.75 * refl, clamp=True)            # two surfaces
         lp = n.new("ShaderNodeLightPath")
         f = n.math("MULTIPLY", f, n.math("SUBTRACT", 1.0, lp.outputs["Is Shadow Ray"]))
-        mix = n.new("ShaderNodeMixShader", {0: f, 1: n.new("ShaderNodeBsdfTransparent", {0: (*tint, 1.0)}), 2: n.new("ShaderNodeBsdfGlossy", {"Color": (1, 1, 1, 1), "Roughness": rough})})
-        n.surface(mix)
+        mix = n.new("ShaderNodeMixShader", {0: f, 1: n.new("ShaderNodeBsdfTransparent", {0: (*tint, 1.0)}), 2: n.new("ShaderNodeBsdfGlossy", {"Color": (1, 1, 1, 1), "Roughness": rough, "Normal": N})})
+        s = n.ramp(n.noise(1.0, n.new("ShaderNodeMapping", {"Vector": n.pos(), "Rotation": (0.5, 0.3, 0.0), "Scale": (2.2, 2.2, 16.0)}).outputs[0], 6, 0.7), 0.50, 0.85, 0.0, 0.035)
+        d = n.ramp(n.noise(4.0, detail=7, rough=0.72), 0.35, 0.80, 0.004, 0.030)
+        film = n.new("ShaderNodeBsdfDiffuse", {0: (0.62, 0.60, 0.55, 1.0)})
+        n.surface(n.new("ShaderNodeMixShader", {0: n.math("ADD", s, d), 1: mix, 2: film}))
     MATS[name] = build
 
 

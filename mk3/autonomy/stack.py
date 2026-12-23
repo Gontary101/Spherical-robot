@@ -64,6 +64,7 @@ class Autonomy:
         self.view, self.on_edge = None, False
         self.v = self.w = self.v_was = 0.0
         self.held_w, self.went = 0, 1                             # ticks it was told to turn and did not; the way it last drove
+        self.look, self.looked, self.t_look = None, None, 0.0      # turning to see unseen ground (_look); the last such place
         self.shy = None                                            # the rim it has turned away from (_shy)
         self.back = None                                           # going back because the robot did not follow (_touched)
         self.acc = (0.0, 0.0)                                      # how speed and turn rate changed since the last tick, per second
@@ -80,7 +81,7 @@ class Autonomy:
         self.turned, self.far_was = [], math.inf
         self.t_far = self.t_near = -9.0
         self.arrived = False
-        self.edge = self.escape = None
+        self.edge = self.escape = self.look = None
         self.trail.clear()
         self.n_stuck = 0
         self._say("drive", "new goal", goal=[round(float(c), 2) for c in xy])
@@ -307,8 +308,6 @@ class Autonomy:
             return v
         d = self.view.free_way(*self._x0()[:3], v, w, edges=not self.on_edge) - 0.20
         lim = math.sqrt(0.3 ** 2 + 2 * 2.5 * max(d, 0.0)) - 0.3    # 2.5 m/s^2 and 0.12 s until it brakes: 0.67 m from 2 m/s (it needs 0.57)
-        if lim < 0.05:
-            lim, self.kept = 0.0, self.kept + 1
         x, y, th = self._x0()[:3]
         if not self.on_edge:
             d = self.view.unseen_foot(x, y, th, v, w) - UNSEEN
@@ -318,6 +317,8 @@ class Autonomy:
         self.guessing += slow < min(abs(v), lim)
         slow = min(slow, math.sqrt(0.3 ** 2 + 2 * 1.5 * max(self.view.doubtful(x, y, th, v, w) - 0.2, 0.0)))
         lim = min(lim, slow)
+        if lim < 0.05:
+            lim, self.kept = 0.0, self.kept + 1
         return float(np.clip(v, -lim, lim))
 
     def _feet(self, v, w):
@@ -593,8 +594,48 @@ class Autonomy:
         if self._edge_ahead():
             if self._cross(p):
                 return
+        if self._look(v, w):
+            return
         self._narrate(v, w, d)
         self._out(v, w, way=self.local.U)
+
+    CAMERA = math.radians(35)                                      # to either side of straight ahead: seen by the front depth camera from 0.45 m on
+
+    def _look(self, v, w):
+        """The ground its way leads over has never been seen, and it stands before it: turn until a part of the LiDAR that works, or the front camera,
+        looks there. Waiting shows nothing new."""
+        q, (x, y, th) = self.look, self._x0()[:3]
+        if q is None:
+            d, a, b = (9.0, 0.0, 0.0) if abs(v) < 0.05 or abs(self.v) > 0.08 else self.view.unseen_foot(x, y, th, v, w, where=True)
+            if d > UNSEEN + 0.03 or self.looked is not None and self.t - self.looked[2] < 20.0 and math.hypot(a - self.looked[0], b - self.looked[1]) < 0.3:
+                self.t_look = self.t
+                return False
+            if self.t - self.t_look < 0.5:
+                return False
+            eyes, n = self.terrain.eyes, len(self.terrain.eyes)
+            to, far = wrap(math.atan2(b - y, a - x) - th), math.hypot(a - x, b - y)
+            best = None
+            for sg in (1, -1):
+                for k in range(1, 31):
+                    e = wrap(to - sg * k * math.pi / 30)
+                    if self.view.clearance(x, y, th + sg * k * math.pi / 30, edges=True) < 0.02:
+                        break
+                    if abs(e) < self.CAMERA - 0.1 or far > 0.6 and eyes[[int((e / (2 * math.pi) + 1) * n + i) % n for i in (-2, -1, 0, 1, 2)]].all():
+                        best = (k, sg) if best is None or k < best[0] else best
+                        break
+            self.looked = a, b, self.t
+            if best is None:
+                return False
+            q = self.look = dict(p=(a, b), th=wrap(th + best[1] * best[0] * math.pi / 30), t=self.t)
+        i, j = [int(np.clip((u - o) / CELL, 0, self.view.n - 1)) for u, o in ((q["p"][1], self.view.c[1]), (q["p"][0], self.view.c[0]))]
+        e = wrap(q["th"] - self.yaw)
+        if self.view.unseen[i, j] > 0.15 or self.t - q["t"] > 5.0 or abs(e) < 0.06:
+            self.look, self.looked = None, (*q["p"], self.t)
+            self.t_far = self.t_near = -9.0
+            return False
+        self._say("look", "has not seen the ground there yet: turns until it does", left=round(math.degrees(abs(e))))
+        self._out(0.0, math.copysign(min(1.2, 0.3 + 2.0 * abs(e)), e))
+        return True
 
     def _narrate(self, v, w, d):
         """Names what the trajectory optimiser is doing, from its own numbers."""

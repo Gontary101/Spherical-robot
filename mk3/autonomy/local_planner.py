@@ -96,9 +96,9 @@ class View:
         bad = self.doubt[i, j] < 0.20
         return float(s[bad.argmax()]) if bad.any() else reach
 
-    def unseen_foot(self, x, y, th, v, w, reach=1.8):
+    def unseen_foot(self, x, y, th, v, w, reach=1.8, where=False):
         """How far the robot can go on this arc before the foot in front stands over ground that has not been seen (what it stands over now does
-        not count)."""
+        not count); where: and the place."""
         sg, s = math.copysign(1.0, v), np.arange(0.0, reach, CELL)
         a = th + np.clip(w / v, -4, 4) * sg * s
         X = x + sg * np.r_[0.0, np.cumsum(np.cos(a[1:]))] * CELL + sg * FOOT * np.cos(a)
@@ -106,7 +106,9 @@ class View:
         i, j = [np.clip(((q - o) / CELL).astype(int), 0, self.n - 1) for q, o in ((Y, self.c[1]), (X, self.c[0]))]
         bad = self.unseen[i, j] < 0.06
         k = int(np.argmin(bad)) if bad[0] else 0                    # out of what it stands over first
-        return float(s[k + int(np.argmax(bad[k:]))]) if bad[k:].any() and not bad.all() else reach
+        k = k + int(np.argmax(bad[k:])) if bad[k:].any() and not bad.all() else -1
+        d = float(s[k]) if k >= 0 else reach
+        return (d, X[k], Y[k]) if where else d
 
     def feet(self, x, y, th):
         """Distance of the foot closest to a drop or to any lower ground behind an edge, for poses of any shape (between the cells: linear)."""

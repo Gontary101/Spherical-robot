@@ -41,7 +41,7 @@ class Belief:
     def _new(self, x, v, track, tall):
         self.n += 1
         k = 2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))
-        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, first=self.density(np.array(x, float)))
+        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, first=self.density(np.array(x, float)))
         return b
 
     def _bodies(self, tracks, cloud, dt, tall):
@@ -118,14 +118,17 @@ class Belief:
             if f:
                 b["cam"] = (np.array(f["at"], float), b["v"].copy(), q["t"])
             b["missed"] = f is None
-            if a < .12:
+            if f and b["miss"] and a < b["miss"][0]:         # a view counts as a hit if one of its pictures shows them: the miss is taken back
+                a, k, s = b["miss"]
+                b["p"], b["b"] = b["p"] - k, b["b"] / s
+            elif a < .12:
                 continue                                      # the same view once more
             b["view"], b["shot"], p = x.copy(), q["t"], self.person(b)
             h, g = (H, F) if f else (1 - H, 1 - F)
             if f and i == self.on and b["b"] > .5:
                 self.out *= (.2 + .8 * F / H) ** a            # a track that slips off goes to a thing four times in five (assumed): a person here speaks against that
-            b["b"] *= (h / (p * h + (1 - p) * g)) ** a        # the guide is a person: somebody else only with p
-            b["p"] = float(np.clip(b["p"] + a * math.log(h / g), -5, 5))
+            s, k = (h / (p * h + (1 - p) * g)) ** a, float(np.clip(b["p"] + a * math.log(h / g), -5, 5)) - b["p"]
+            b["b"], b["p"], b["miss"] = b["b"] * s, b["p"] + k, None if f else (a, k, s)          # the guide is a person: somebody else only with p
             look = f and f.get("look")
             if look is None or self.like is None:
                 continue
@@ -282,7 +285,7 @@ class Belief:
 
 
 # ---------------------------------------------------------------------- what the robot does while it has nobody
-SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .8, 2.5, 30.0     # m/s, m of way, m before the place, s per look, s without the guide until it says "lost"
+SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way, m before the place (from farther off a corner still hides them), s per look, s without the guide until it says "lost"
 
 
 class Search:
