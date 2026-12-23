@@ -96,7 +96,9 @@ The 82-coordinate reduction (two reaction components and 80 contact loads) on th
 | LC7 | 633.1–723.7 | 21.69–24.97 | 25.87 | 21.85 |
 | LC7b | 738.1–827.3 | 20.44–23.69 | 27.97 | 23.48 |
 
-The 30 states are conditional static calculations. Other angles, combined clearances, any impact when play closes and failure of the far support are outside this comparison. The trunnion model assumes no axial reaction and elastic plates.
+The same 30 supported configurations ran on the 814,197-node mesh. The largest displacement residual was 1.4 × 10⁻⁸ mm and the reciprocity error was 1.89 × 10⁻¹³ mm/N. The largest deck stresses for LC5, LC7 and LC7b were 25.41, 25.95 and 28.05 MPa respectively. The largest trunnion reaction was 827.2 N. Comparing like with like at the precision of the logs, reactions changed by at most 0.4 N and bearing moments by at most 0.02 N m. Some plate peaks moved by 4.03 MPa. Agreement of global forces cannot certify a local stress.
+
+These 30 configurations on two meshes are conditional static calculations. Other angles, combined clearances, any impact when play closes and failure of the far support are outside this comparison. The trunnion model assumes no axial reaction and elastic plates.
 
 ## Independent side plate and reproducibility
 
@@ -105,6 +107,8 @@ Gmsh failed to tetrahedralize the original isolated plate. The solid itself pass
 The isolated plate run at `32c6fac` produced a replacement `tilt.json`. Its eight load definitions include the 90 N lateral case, the three slab cases and LC8. The earlier three-line table used stale LC7 loads, so its 105-check summary was incomplete. A reader now rejects missing or inconsistent load rows. The isolated plate calculation gives a maximum bearing moment of 76.5 N m against an 80 N m proposed bench test. The LC8 equivalent static load is 3,692.1 N against an assumed 4,150 N rating, a ratio of 1.12. Confirm the actual 61810 variant. The table comes from the isolated plate model. Repeating the frame calculation is still required.
 
 With this table `calc_arm.py` counts 110 checks. Two pre-existing LC7 exceptions miss their nominal marks. The trunnion gives 1.47 against 1.50, and one clutch alone gives 1.21 against 1.30. In addition, the program excludes three hard landings. In two rear cases the trunnion carries 2,579 and 2,390 N against 2,240 N. In the front case a clutch carries 4,660 N against 3,420 N. These overloads remain real limitations of the model regardless of the script's exit status. The other exclusions are the LC5 120 N lateral bearing assumption and unmodelled roller wear and end loading.
+
+On the Cloud, 43 regression tests passed across the plate, joint, pressure patch, ring solver, wheel clearance, freeze and mass transfer modules on `fb44d7e`. Reproduce from `mk3/cad` with `python -m unittest test_plate test_joint_contact test_pad_contact test_ring_solver test_room test_freeze test_to_sim`. The updated arm summary gives the same 110 individual rows as the first recalculation.
 
 Use the environment in `mk3/handoff/tools/README.md`. Run each large job separately and use a fresh cache per geometry, frame model and solver revision. Baseline `b7a5db0`, old fixed-state probe `13c7645`, common-area replay `57e1816`, coupled joint `91ee876`, wheel rerun `6d16b8b`. For the two probes the influence solutions may be reused only when the frame, mesh, assembly and right-hand sides match.
 
