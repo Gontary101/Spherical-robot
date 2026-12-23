@@ -213,7 +213,7 @@ class Frame:
     def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST):          # --coarse: a third of the memory, to compare two drawings, not to judge
         shapes, self.scr, parts = pieces(real)
         self.real, self.sg = real, 1 if real == "L" else -1
-        fine = [*fine, *((j.seat, last) for n, j in self.scr if abs(j.seat[0]) > (105 if n.startswith("deck") else 120) and (j.seat[1] * self.sg > 0 or n.startswith("pan")))]
+        fine = [*fine, *((p, FINER) for p in reliefs()), *((j.seat, last) for n, j in self.scr if abs(j.seat[0]) > (105 if n.startswith("deck") else 120) and (j.seat[1] * self.sg > 0 or n.startswith("pan")))]
         self.G = inertia(parts, True)
         self.wheel = {s: combine([mass_props(p) for p in parts.values() if p.body == "wheel" + s]) for s in "LR"}
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
@@ -713,7 +713,7 @@ def fit(R):
 
 
 def whole():
-    fr = Frame(fine=[(p, FINER) for p in reliefs()])
+    fr = Frame()
     print("carried by " + ", ".join(f"{n} {q['mass']:.2f} kg" for n, q in sorted(fr.G.items())) + f"; together {fr.tot['mass']:.2f} kg without the wheel that lands")
     print(f"{len(fr.X)} nodes, elements: " + ", ".join(f"{n} {len(t)}" for n, t in fr.el.items()), flush=True)
     loads(fr)
