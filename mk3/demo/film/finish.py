@@ -187,7 +187,7 @@ def _piece(a):
 
 def film(qn, out, ids="", crf=16, jobs=int(os.environ.get("JOBS", 4))):
     F = FS.film(); F["shots"] = [s for s in F["shots"] if not ids or s["id"] in ids.split(",")]; p = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{F['width']}x{F['height']}", "-r", str(F["fps"]), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(crf),
-                                         "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", out], stdin=subprocess.PIPE)
+                                         "-pix_fmt", "yuv420p", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-movflags", "+faststart", pic := out[:-4] + ".silent.mp4"], stdin=subprocess.PIPE)
     miss = 0; last = None
     with multiprocessing.Pool(jobs, cv2.setNumThreads, (1,)) as pool:        # pieces of a shot: neighbours share what they have read
         work = [(qn, s["id"], range(a, min(a + 12, s["n"]))) for s in F["shots"] for a in range(0, s["n"], 12)]
@@ -195,7 +195,12 @@ def film(qn, out, ids="", crf=16, jobs=int(os.environ.get("JOBS", 4))):
             for im in pics:
                 miss += im is None; last = im if im is not None else None if os.environ.get("SKIP") else last
                 if last is not None: p.stdin.write(last)
-    p.stdin.close(); p.wait(); print("wrote", out, f"({miss} frames missing)" if miss else "")
+    p.stdin.close()
+    if p.wait(): sys.exit(f"ffmpeg ended with {p.returncode}: no film")
+    if os.environ.get("SILENT") or miss and os.environ.get("SKIP"): os.replace(pic, out); print("wrote", out, "without sound", f"({miss} frames missing)" if miss else ""); return      # left out frames: the sound would no longer fit
+    import sound
+    wav = sound.write(F, out[:-4] + ".wav", F["shots"]); subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", pic, "-i", wav, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", out], check=True)
+    os.remove(pic); os.remove(wav); print("wrote", out, f"({miss} frames missing)" if miss else "")
 
 
 if __name__ == "__main__":

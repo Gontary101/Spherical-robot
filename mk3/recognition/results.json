@@ -74,7 +74,7 @@
     },
     "suitcase": {
      "hits": 13,
-     "n": 28,
+     "n": 27,
      "false": 3
     },
     "chair": {
@@ -114,7 +114,7 @@
     },
     "suitcase": {
      "hits": 2,
-     "n": 11,
+     "n": 10,
      "false": 3
     },
     "chair": {
@@ -154,7 +154,7 @@
     },
     "suitcase": {
      "hits": 1,
-     "n": 11,
+     "n": 10,
      "false": 0
     },
     "chair": {
@@ -408,7 +408,7 @@
    ],
    "suitcase 6-10.5 m": [
     0,
-    6
+    5
    ],
    "suitcase sun": [
     9,
@@ -416,15 +416,15 @@
    ],
    "suitcase shade": [
     4,
-    11
+    10
    ],
    "suitcase dusk": [
     2,
-    11
+    10
    ],
    "suitcase night": [
     1,
-    11
+    10
    ],
    "suitcase hidden under 0.3": [
     13,
@@ -432,7 +432,7 @@
    ],
    "suitcase hidden 0.3 to 0.85": [
     0,
-    8
+    7
    ],
    "chair 1-2 m": [
     3,
@@ -1002,7 +1002,7 @@
     },
     "suitcase": {
      "hits": 16,
-     "n": 28,
+     "n": 27,
      "false": 4
     },
     "chair": {
@@ -1042,7 +1042,7 @@
     },
     "suitcase": {
      "hits": 3,
-     "n": 11,
+     "n": 10,
      "false": 2
     },
     "chair": {
@@ -1082,7 +1082,7 @@
     },
     "suitcase": {
      "hits": 3,
-     "n": 11,
+     "n": 10,
      "false": 3
     },
     "chair": {
@@ -1336,7 +1336,7 @@
    ],
    "suitcase 6-10.5 m": [
     1,
-    6
+    5
    ],
    "suitcase sun": [
     10,
@@ -1344,15 +1344,15 @@
    ],
    "suitcase shade": [
     6,
-    11
+    10
    ],
    "suitcase dusk": [
     3,
-    11
+    10
    ],
    "suitcase night": [
     3,
-    11
+    10
    ],
    "suitcase hidden under 0.3": [
     14,
@@ -1360,7 +1360,7 @@
    ],
    "suitcase hidden 0.3 to 0.85": [
     2,
-    8
+    7
    ],
    "chair 1-2 m": [
     2,
@@ -1543,7 +1543,7 @@
     },
     "suitcase": {
      "hits": 13,
-     "n": 28,
+     "n": 27,
      "false": 0
     },
     "chair": {
@@ -1583,7 +1583,7 @@
     },
     "suitcase": {
      "hits": 4,
-     "n": 11,
+     "n": 10,
      "false": 1
     },
     "chair": {
@@ -1623,7 +1623,7 @@
     },
     "suitcase": {
      "hits": 1,
-     "n": 11,
+     "n": 10,
      "false": 0
     },
     "chair": {
@@ -1877,7 +1877,7 @@
    ],
    "suitcase 6-10.5 m": [
     0,
-    6
+    5
    ],
    "suitcase sun": [
     8,
@@ -1885,15 +1885,15 @@
    ],
    "suitcase shade": [
     5,
-    11
+    10
    ],
    "suitcase dusk": [
     4,
-    11
+    10
    ],
    "suitcase night": [
     1,
-    11
+    10
    ],
    "suitcase hidden under 0.3": [
     12,
@@ -1901,7 +1901,7 @@
    ],
    "suitcase hidden 0.3 to 0.85": [
     1,
-    8
+    7
    ],
    "chair 1-2 m": [
     3,

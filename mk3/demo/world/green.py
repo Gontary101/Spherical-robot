@@ -1051,6 +1051,44 @@ def _joined(me):
     print("  sprigs moved to their branch by mm:", [round(1e3 * d, 1) for d in tree.values()])
 
 
+def _dense(me, knee=0.55, k=0.46):
+    """A bush that has been cut back now and then: above the knee its thin, half bare tips are drawn down. A leaf stays as it is and goes down as a whole."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    v, t = bl.arrays(me)
+    v = v.astype(float)
+    q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    e = q[t]
+    n = q.max() + 1
+    c = connected_components(coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 2]])), shape=(n, n)), directed=False)[1][q]
+    lo, hi, mid = (np.full((c.max() + 1, 3), 9.0), np.full((c.max() + 1, 3), -9.0), np.zeros((c.max() + 1, 3)))
+    np.minimum.at(lo, c, v)
+    np.maximum.at(hi, c, v)
+    np.add.at(mid, c, v)
+    mid /= np.bincount(c)[:, None]
+    down = lambda z: np.maximum(z - knee, 0) * (1 - k)                                          # noqa: E731
+    leaf = np.linalg.norm(hi - lo, axis=1) < 0.16
+    v[:, 2] -= np.where(leaf[c], down(mid[c, 2]), down(v[:, 2]))
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    me.update()
+
+
+def _through(m):
+    """Leaves of a scan: matt, and the light goes through them; bark stays."""
+    from props import Refit
+    n = Refit(m)
+    c = n.take("Base Color")
+    n.give(Roughness=0.82, Specular_IOR_Level=0.12)
+    b = n.new("ShaderNodeBsdfTranslucent", {"Color": n.hsv(c, h=0.484, s=1.15, v=1.7)})
+    out = next(q for q in n.t.nodes if q.type == "OUTPUT_MATERIAL" and q.is_active_output).inputs[0]
+    old = out.links[0].from_socket
+    if old.node.type == "MIX_SHADER":                          # cut out by a mask: the mix goes inside
+        out = next(i for i in old.node.inputs if i.is_linked and i.links[0].from_node == n.p)
+        old = n.p.outputs[0]
+    mix = n.new("ShaderNodeMixShader", {0: 0.42, 1: old, 2: b})
+    n.t.links.new(mix.outputs[0] if hasattr(mix, "outputs") else mix, out)
+
+
 def undergrowth(coll):
     """Bushes behind the park wall and between the trees, never cut in a line: they stand before the ground floors of the houses at the back."""
     from props import Refit
@@ -1066,6 +1104,8 @@ def undergrowth(coll):
             old = n.ramp(n.noise(1.3, n.pos(), 5), 0.40, 0.66)
             c = n.mix(n.hsv(c, h=0.485, s=0.80, v=0.62), n.hsv(c, h=0.445, s=0.85, v=0.80), old)
             n.give(Base_Color=n.hsv(c, v=n.ramp(n.new("ShaderNodeObjectInfo").outputs["Random"], 0, 1, 0.62, 1.12)))
+            _through(m)
+        _dense(o.data)
     r = np.random.default_rng(471)
     n = 0
     for x0, spread, step, keep in ((-8.75, 0.25, 0.95, 0.80), (-13.6, 0.9, 1.7, 0.60), (-21.2, 1.0, 1.5, 0.70), (-28.0, 0.5, 1.3, 0.85)):
@@ -1079,8 +1119,17 @@ def undergrowth(coll):
             o.location, o.rotation_euler = (min(x, L.X_WEST - 0.36 - 0.75 * s), y, L.Z1 - 0.05), (float(r.normal(0, 0.05)), float(r.normal(0, 0.05)), a)
             o.scale = (s, s, s * float(r.uniform(0.85, 1.2)))
             coll.objects.link(o)
+            _twin(o, coll)
             n += 1
-    print("  undergrowth:", n, "bushes")
+    print("  undergrowth:", n, "bushes, each of two plants")
+
+
+def _twin(o, coll):
+    """A second plant in the same hole, turned: nobody sees through one to the other side."""
+    q = bpy.data.objects.new(o.name + "b", o.data)
+    a, s = o.rotation_euler, o.scale
+    q.location, q.rotation_euler, q.scale = (o.location[0] - 0.06, o.location[1] + 0.11, o.location[2]), (-a[0], -a[1], a[2] + 2.1), (s[0] * 0.94, s[1] * 0.94, s[2] * 1.04)
+    coll.objects.link(q)
 
 
 

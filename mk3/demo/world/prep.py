@@ -522,7 +522,7 @@ def books(n=230, seed=5):
     """A strip chart of spines, 2 px per mm: cloth, card and foil jackets, invented titles, shelf marks of the library. books.json: places."""
     from PIL import ImageDraw, ImageFont
     import matplotlib.colors as mc
-    r = np.random.default_rng(seed)
+    r, e = np.random.default_rng(seed), np.random.default_rng(seed + 700)
     K, H, W = 2, 620, 4096
     fonts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "render", "fonts")      # not by way of assets/, which may be a link
     F = lambda f, z: ImageFont.truetype(os.path.join(fonts, f"Poppins-{f}.ttf"), int(z))                  # noqa: E731
@@ -572,13 +572,28 @@ def books(n=230, seed=5):
             m = w * 0.16
             (d.ellipse if r.random() < 0.5 else d.rectangle)((u - m, w / 2 - m, u + m, w / 2 + m), outline=col(ink), width=2)
         if r.random() < 0.72:                                 # shelf mark on a white label near the foot
-            u = ht - int(r.uniform(44, 58)) * K // 2 - 16
-            d.rectangle((u - 22, 1, u + 26, w - 2), fill=(226, 223, 210))
-            g = Image.new("RGB", (w - 3, 46), (226, 223, 210))
-            q = ImageDraw.Draw(g)
-            for k, v in enumerate((str(r.choice(["Kb", "Gn", "Ro", "Te", "Na", "Ge", "Ku", "Ma"])), str(int(r.integers(10, 990))))):
-                q.text((g.size[0] / 2, 12 + 21 * k), v, font=F("SemiBold", min(17, max(8, w * 0.42))), fill=(35, 32, 30), anchor="mm")
-            im.paste(g.rotate(90, expand=True), (int(u) - 21, 2))
+            r.uniform(44, 58)
+            m = str(r.choice(["Kb", "Gn", "Ro", "Te", "Na", "Ge", "Ku", "Ma"])), str(int(r.integers(10, 990)))
+            k, long = e.random(), int(e.uniform(38, 60))       # stuck on over the years by many hands: at any height, crooked, along the back, yellowed; some have come off
+            u = int(ht * e.uniform(0.10, 0.2)) if k < 0.07 else ht - int(np.clip(e.normal(33, 15), 14, 88)) * K
+            paper = tuple(int(q) for q in np.array([228, 225, 213]) * e.uniform(0.82, 1.02) * (1.0, e.uniform(0.95, 1.0), e.uniform(0.80, 1.0)))
+            if k < 0.80:
+                along = w < 26 or e.random() < 0.22
+                g = Image.new("RGBA", (long + 22, w - 3) if along else (w - 3, long), (*paper, 255))
+                q = ImageDraw.Draw(g)
+                if along:
+                    q.text((g.size[0] / 2, g.size[1] / 2), " ".join(m), font=F("Medium", min(17, max(8, w * 0.5))), fill=(45, 42, 40), anchor="mm")
+                else:
+                    for j, v in enumerate(m):
+                        q.text((g.size[0] / 2, long / 2 - 10 + 20 * j), v, font=F("SemiBold", min(17, max(8, w * 0.42))), fill=(45, 42, 40), anchor="mm")
+                    if e.random() < 0.18:
+                        q.rectangle((0, 0, w, 6), fill=[(150, 52, 42), (52, 92, 140), (196, 160, 52), (62, 118, 74)][int(e.integers(4))])
+                    g = g.rotate(90, expand=True)
+                g = g.rotate(float(np.clip(e.normal(0, 1.6), -4, 4)), expand=True, resample=Image.BICUBIC)
+                im.paste(g, (int(np.clip(u - g.size[0] / 2, 2, ht - g.size[0] - 2)), (w - g.size[1]) // 2), g)
+            elif k < 0.90:                                    # torn off: glue and a rest of paper
+                q = [(u + e.uniform(-0.5, 0.5) * long, w * f_ + e.normal(0, 2)) for f_ in np.linspace(0.05, 0.95, 7)]
+                d.polygon(q + [(u + long * 0.5 + e.normal(0, 3), w * 0.95), (u + long * 0.5 + e.normal(0, 3), w * 0.05)], fill=tuple(int(0.7 * p_ + 0.3 * 255 * c_) for p_, c_ in zip(paper, np.clip(c, 0, 1))))
         a = np.asarray(im).astype(np.float32) / 255
         v = np.linspace(-1, 1, w)[:, None, None]
         edge = np.minimum(np.arange(ht), ht - 1 - np.arange(ht))[None, :, None]

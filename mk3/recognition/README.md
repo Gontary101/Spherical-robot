@@ -14,12 +14,12 @@ in 40 m of longer ones. At night the network takes bollards for people. What a n
 | | proven in rendered pictures and in the fast simulation, never on a real robot | how often wrong |
 |---|---|---|
 | **what it names by day** | person up to 10 m, also from the legs alone; ball lying free up to 6 m; bicycle up to 10 m | single picture: 5 of 113 people missed, a false alarm in every 8th picture. With size, map and second look over 40 m: 1 of 10 people missed, 0 false entries |
-| less surely | car (under a cover) 17 of 27, chair 44 of 89, suitcase 13 of 28 and hardly beyond 3.5 m | what it misses stays an obstacle |
+| less surely | car (under a cover) 17 of 27, chair 44 of 89, suitcase 13 of 27 and hardly beyond 3.5 m | what it misses stays an obstacle |
 | **where it is** | person and ball up to 3.5 m: 4 to 7 cm (median) | half hidden things: one in four metres too near |
 | dusk, night | person at dusk 45 of 53, at night 41 of 53 with the lower threshold; ball at night 9 of 33 | night: 8 false people in 20 m, nearly all bollards |
 | what a name does | only adds caution: in every drive `less` = 0 | |
 | what it costs in time | By day where no name is needed: 3 % more in all, 6 % at worst (five pairs of drives, "What the names cost"). Night past the bollards: 104 s instead of 72 s, and one of two drives stands 89 s | |
-| "lost ball" | 2 of 6 found (6 and 7 cm off) | **3 of 6 report a ball that is not there** |
+| "lost ball", by day | 2 of 6 found (6 and 7 cm off) | **3 of 6 report a ball that is not there** |
 | **not proven** | "follow me": **not reliable** (@@TABLE@@). A dog in the scene, a door, real pictures from this camera, the run time on the Orin NX (11 to 19 ms a picture is an estimate) | |
 
 **Names are off by default.** By day they may be switched on for caution. Not at night, not for "follow me", and not for "lost ball" before its report is made safe ("Missions").
@@ -32,7 +32,7 @@ in 40 m of longer ones. At night the network takes bollards for people. What a n
 | ball | **42 of 56** | 20 / 22 | 9 / 13 | 10 / 13 | 3 / 8 | 16 / 33 | 9 / 33 | 12 / 12 |
 | bicycle | 32 of 35 | 13 / 14 | 9 / 10 | 4 / 4 | 6 / 7 | 14 / 15 | 8 / 15 | 14 / 14 |
 | car (all under a dust cover) | 17 of 27 | - | 6 / 8 | 7 / 10 | 4 / 9 | 7 / 12 | 4 / 12 | 18 / 18 |
-| suitcase | 13 of 28 | 9 / 11 | 2 / 3 | 2 / 8 | 0 / 6 | 2 / 11 | 1 / 11 | 16 / 17 |
+| suitcase | 13 of 27 | 9 / 11 | 2 / 3 | 2 / 8 | 0 / 5 | 2 / 10 | 1 / 10 | 16 / 17 |
 | chair | 44 of 89 | 3 / 11 | 14 / 19 | 15 / 27 | 12 / 32 | 11 / 40 | 0 / 40 | 8 / 8 |
 | dog | none in the scene | | | | | | | 19 / 19 |
 | pictures | 156 | | | | | 75 | 75 | 72 |
@@ -49,12 +49,12 @@ Same pictures, **people missed and people falsely seen counted apart**:
 
 | | pictures | people missed | false people | balls missed | other things missed | other false alarms | false alarms per picture |
 |---|---|---|---|---|---|---|---|
-| single, day: picture alone | 156 | 5 of 113 | 5 | 14 of 56 | 73 of 179 | 16 | 0.13 |
-| single, day: with size and map | 156 | 6 of 113 | **1** | 14 of 56 | 74 of 179 | 10 | **0.07** |
-| single, dusk: picture alone | 75 | 8 of 53 | 4 | 17 of 33 | 44 of 78 | 13 | 0.23 |
-| single, dusk: with size and map | 75 | 8 of 53 | 2 | 17 of 33 | 45 of 78 | 6 | 0.11 |
-| single, night: picture alone | 75 | 23 of 53 | 17 | 24 of 33 | 65 of 78 | 11 | 0.37 |
-| single, night: with size and map | 75 | 23 of 53 | 13 | 24 of 33 | 66 of 78 | 5 | 0.24 |
+| single, day: picture alone | 156 | 5 of 113 | 5 | 14 of 56 | 72 of 178 | 16 | 0.13 |
+| single, day: with size and map | 156 | 6 of 113 | **1** | 14 of 56 | 73 of 178 | 10 | **0.07** |
+| single, dusk: picture alone | 75 | 8 of 53 | 4 | 17 of 33 | 43 of 77 | 13 | 0.23 |
+| single, dusk: with size and map | 75 | 8 of 53 | 2 | 17 of 33 | 44 of 77 | 6 | 0.11 |
+| single, night: picture alone | 75 | 23 of 53 | 17 | 24 of 33 | 64 of 77 | 11 | 0.37 |
+| single, night: with size and map | 75 | 23 of 53 | 13 | 24 of 33 | 65 of 77 | 5 | 0.24 |
 
 Fresh drives, not looked at before the rules for size, map and memory were fixed: 13 drives with 5 views each, 30 cm apart. Counted are things that at least 3 of the 5 views show.
 
@@ -255,17 +255,17 @@ The table on one frozen copy, twelve seeds (0 to 5 all tuned on, 20 to 25 not lo
 
 ### "Lost ball": 2 of 6 found, 3 of 6 report a ball that is not there
 
-A ball of 22 cm lies somewhere in the quarter. The robot looks round at the stairs, the back door and the bench, drives to a ball it believes to see, looks again, reports it and goes back to the café. By day, seeds 0 to 5, one drive each (autonomy cc95b16d, c6rc3); 0 touches and `less` = 0 in all.
+A ball of 22 cm lies somewhere in the quarter. The robot looks round at the stairs, the back door and the bench, drives to a ball it believes to see, looks again, reports it and goes back to the café. By day, seeds 0 to 5, one drive each (autonomy cc95b16d, c6rc3). With names 0 touches in six drives, `less` = 0 in all.
 **Without names nothing can find the ball, by construction:** nothing else in the robot knows a ball. That column only says what the same round takes.
 
 | seed | with names: result | time | nearest to the ball | without names: the same round |
 |---|---|---|---|---|
-| 0 | not found: a place it took for a ball was not reached in 45 s, then three times "everything around it is closed" | 193 s, not back | 17.1 m | @@W0@@ |
-| 1 | **false ball** reported beside a flower tub of the café | 107 s | 19.2 m | @@W1@@ |
+| 0 | not found: a place it took for a ball was not reached in 45 s, then three times "everything around it is closed" | 193 s, not back | 17.1 m | 420 s, not over (limit of the drive): two of three places looked at, 387 m driven |
+| 1 | **false ball** reported beside a flower tub of the café | 107 s | 19.2 m | 420 s, not over: "no progress" at all three places, 44 m driven; **somebody walks into the standing robot once** |
 | 2 | **false ball** reported without having reached it | 105 s | 20.0 m | @@W2@@ |
-| 3 | **false ball** reported between the café tables | 64 s | 36.8 m | @@W3@@ |
-| 4 | found, 0.06 m off | 24 s | 1.1 m | @@W4@@ |
-| 5 | found, 0.07 m off, at 68 s; the way back failed ("everything around it is closed") | 87 s, not back | 1.2 m | @@W5@@ |
+| 3 | **false ball** reported between the café tables | 64 s | 36.8 m | 123 s, not back: "everything around it is closed" three times |
+| 4 | found, 0.06 m off | 24 s | 1.1 m | 270 s, not back ("everything around it is closed"); all three places looked at |
+| 5 | found, 0.07 m off, at 68 s; the way back failed ("everything around it is closed") | 87 s, not back | 1.2 m | 403 s, over: all three places looked at and back |
 
 Why it goes wrong, from a second drive of seeds 1 to 3 with every find written down (the same three false balls came again): **two faults of the mission in `trial.py`, not of the network's normal threshold.**
 (1) For the search the threshold for a ball is 0.15 instead of 0.30. All 76 finds of a false ball in the three drives had a confidence of 0.16 to 0.25. In the 221 pictures by day from which the sensor model is made there are 6 false balls above 0.15 and none above 0.30.
@@ -357,6 +357,8 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 - **Pictures:** 48 for tuning, 156 for the test, 36 for the comparison of camera places, 65 on drives; rendered in the photoreal scene (state J3) at the camera's true place, height, tilt and lens, 720 x 720 of the 720 x 1280
   pixels (below are only the 0.5 m before the robot), 16 samples (7 pictures 24), 29 minutes of the rented T4, and 10 minutes more for the 136 pictures of the long drives. Tuning and test use other people, balls, bicycles, cars and places. Truth from the number of the object in every pixel.
 - **Few different things:** 4 people, 2 balls, 1 bicycle, 1 car, 1 suitcase, about ten chairs in the test. The ranges in `results.json` count pictures, not things; for other bicycles or cars the photographs say more.
+- **Corrected on 23 December:** a bag on the reception desk (`desk_bag`) had been counted as a suitcase. It is no longer in the town and was taken out of the truth: it stood in one test scene, 84.5 % hidden and 6.4 m away, and was missed in all three lights,
+  so every suitcase and "other things" row has one missed thing less (by day 13 of 27 instead of 28). Nothing else changed. In `sensor.json` its three looks (missed, no place) are still among the 676, so that the drives before and after stay comparable.
 - **Hit:** right class, above the threshold, overlap of at least 0.4 with the visible part or the whole outline. Not counted: under 150 pixels, more than 85 % hidden, beyond 10.5 m. Thresholds from tuning pictures only.
 - **Assumed, not measured:** the sensor (noise, 33 ms at most, blur from turning with 0.25 rad/s, one sigma), dusk 10 lux and night 2 lux made from the pictures in shade; noise of the depth picture as in autonomy/simworld.py (up to 4 m), LiDAR 2 cm
   and 2 % missing; camera to LiDAR 0.3 deg, tilt 0.2 deg, ground 1.5 cm, own place on the map 3 cm and 0.3 deg (one sigma each). The map is the physics' own solids of fixed things: a real one will have gaps.

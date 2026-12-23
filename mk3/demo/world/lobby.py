@@ -668,6 +668,69 @@ def pile(coll, name, x, y, z, yaw, n, k0, base):
     put(coll, name, b.mesh("unit_" + name), x, y, z + 0.02, yaw, base)
 
 
+def phone(b):
+    """Office telephone, one casting with a trough for the handset: display and keys to the right of it, a coiled cord. 210 x 170 x 81 mm, the cord 55 mm beside it."""
+    A, B, r = 0.105, 0.085, 0.012
+    x, y = np.meshgrid(np.linspace(-A, A, 141), np.linspace(-B, B, 115), indexing="ij")
+    soft = lambda q: (lambda t: t * t * (3 - 2 * t))(np.clip(q, 0, 1))                          # noqa: E731
+
+    def top(x, y):
+        z = 0.0230 + 0.0385 * (x + A) / (2 * A) + 0.0030 * soft((x - 0.02) / 0.08)
+        z = z - 0.0055 * soft((y - 0.024) / 0.010)                                             # the trough and its two cups
+        for c in (-0.074, 0.074):
+            z = z - 0.0085 * soft((0.0285 - np.hypot(x - c, (y - 0.054) * 1.02)) / 0.007)
+        return z - 0.0016 * soft((0.0245 - np.abs(x - 0.066)) / 0.0015) * soft((0.0445 - np.abs(y + 0.030)) / 0.0015)             # glass lies in a recess
+    ex, ey = np.maximum(np.abs(x) - (A - r), 0), np.maximum(np.abs(y) - (B - r), 0)
+    k = np.minimum(1, r / np.maximum(np.hypot(ex, ey), 1e-9))                                 # square to rounded corners
+    x, y = np.sign(x) * (np.minimum(np.abs(x), A - r) + ex * k), np.sign(y) * (np.minimum(np.abs(y), B - r) + ey * k)
+    e = np.minimum(r - np.hypot(np.maximum(np.abs(x) - (A - r), 0), np.maximum(np.abs(y) - (B - r), 0)), np.minimum(A - np.abs(x), B - np.abs(y)) * 1.0)
+    z = top(x, y) - 0.0045 * (1 - np.sqrt(np.clip(1 - (1 - np.clip(e / 0.0045, 0, 1)) ** 2, 0, 1)))
+    b.sheet(np.stack([x, y, z], -1), "phone", uvoff=False)
+    i = [(j, 0) for j in range(141)] + [(140, j) for j in range(1, 115)] + [(j, 114) for j in range(139, -1, -1)] + [(0, j) for j in range(113, 0, -1)]
+    P = np.array([(x[j], y[j], z[j]) for j in i + i[:1]])
+    foot = lambda q, h: np.column_stack([P[:, :2] * q, np.full(len(P), h)])                     # noqa: E731
+    b.sheet(np.stack([P, foot(1.0, 0.0085), foot(0.990, 0.0068), foot(0.965, 0.0050), foot(0.955, 0.0004)], 1), "phone", uvoff=False, flip=True)
+    tilt = math.atan(0.0385 / (2 * A))
+    R, on = bl.ry(-tilt), lambda x, y: float(top(np.array(x), np.array(y)))                    # noqa: E731
+    b.box((0.066, -0.030, on(0.066, -0.030) + 0.0006), (0.0235, 0.0435, 0.0009), "screen", r=0.0007, R=bl.ry(-tilt - 0.0030 / 0.08))
+    for i in range(4):
+        for j in range(3):
+            b.box((-0.004 - i * 0.0180, -0.006 - j * 0.0200, on(-0.004 - i * 0.0180, -0.006 - j * 0.0200) + 0.0004), (0.0063, 0.0078, 0.0021), "sign_white" if (i, j) != (3, 0) else "black_plastic", r=0.0016, R=R)
+        b.box((-0.004 - i * 0.0180, -0.071, on(-0.004 - i * 0.0180, -0.071) + 0.0002), (0.0045, 0.0072, 0.0016), "black_plastic", r=0.0012, R=R)
+    for j in range(4):
+        b.box((0.0305, 0.002 - j * 0.0215, on(0.0305, 0.002 - j * 0.0215) + 0.0002), (0.0038, 0.0080, 0.0015), "black_plastic", r=0.0011, R=bl.ry(-tilt - 0.0030 / 0.08))
+    b.box((-0.092, -0.030, on(-0.092, -0.030) - 0.0001), (0.0065, 0.036, 0.0004), "sign_white", r=0.0003, R=R)                       # paper strip under a clear cover
+    # handset: a flat bow, thick and round at both ends, laid into the cups
+    s = np.sin(np.linspace(-math.pi / 2, math.pi / 2, 90)) * 0.100
+    w = np.linspace(0, 2 * math.pi, 41)
+    u = np.abs(s) / 0.100
+    end = np.sqrt(np.clip(1 - np.clip((u - 0.80) / 0.20, 0, 1) ** 2.2, 0, 1))
+    wide = (0.0165 + 0.0065 * soft((u - 0.35) / 0.35)) * end + 1e-5
+    up, down = (0.0080 + 0.0015 * soft((u - 0.3) / 0.4)) * end, (0.0075 + 0.0105 * soft((u - 0.42) / 0.20)) * end
+    c, d = np.sign(np.cos(w)) * np.abs(np.cos(w)) ** 0.72, np.sign(np.sin(w)) * np.abs(np.sin(w)) ** 0.72
+    zc = 0.0135 * (1 - (s / 0.100) ** 2)
+    S = np.repeat(s[:, None], 41, 1)
+    H = np.stack([S, 0.054 + wide[:, None] * c, zc[:, None] + np.where(d > 0, up[:, None], down[:, None]) * d], -1)
+    q = (np.abs(H[..., 0]) < A - 0.001) & (H[..., 1] < B - 0.001)
+    tip = np.polyfit([-0.074, 0.074], [on(-0.074, 0.054), on(0.074, 0.054)], 1)[0]               # it lies as steep as the casting
+    H[..., 2] += tip * S
+    gap = (H[..., 2] - top(H[..., 0], H[..., 1]))[q].min()
+    H[..., 2] += 0.0003 - gap
+    b.sheet(H, "phone", uvoff=False)
+    assert H[..., 2].max() < 0.0805, H[..., 2].max()
+    # cord: from the lower end of the handset down to the desk, in a bow, back to the casting
+    t = np.linspace(0, 1, 1500)
+    z0 = float(H[0, :, 2].mean())
+    cx, cy = -0.1005 - 0.0490 * np.sin(math.pi * t) ** 0.8, 0.054 - 0.112 * t
+    cz = 0.0056 + (z0 - 0.0056) * np.clip(1 - t / 0.20, 0, 1) ** 2 + 0.0030 * np.clip((t - 0.93) / 0.07, 0, 1)
+    C, a = np.stack([cx, cy, cz], 1), 2 * math.pi * 52 * t
+    T = bl.unit(np.gradient(C, axis=0))
+    n1 = bl.unit(np.cross(T, (0, 0, 1.0)))
+    n2 = np.cross(n1, T)
+    rad = 0.0041 * np.clip(np.minimum(t, 1 - t) * 30, 0, 1)
+    b.tube(C + (n1 * np.cos(a)[:, None] + n2 * np.sin(a)[:, None]) * rad[:, None], 0.00115, "phone", 6)
+
+
 def desk_more(coll, zt, T):
     """Reception at work: sign, bell, telephone, pens, trays, notes, badge on its lanyard, tape, cables."""
     r = np.random.default_rng(79)
@@ -685,18 +748,8 @@ def desk_more(coll, zt, T):
     b.rev([(0.0365, 0.0125), (0.0375, 0.0125), (0.0365, 0.020), (0.031, 0.031), (0.021, 0.039), (0.008, 0.043), (0.0045, 0.0435), (0.0045, 0.049), (0.007, 0.051), (0.0068, 0.0535), (0.0001, 0.0545)], "chrome", 40)
     b.rev([(0.0098, 0.0143), (0.0052, 0.0146), (0.0048, 0.0155), (0.0048, 0.0425), (0.0001, 0.0425)], "chrome", 16)                      # the pin that carries it
     b.mesh("unit_bell")                                       # not put down: a set of single clean things is what gives a desk away (its shape stays in dressing.json)
-    b = MB(462)                                               # telephone with its coiled cord
-    b.box((0, 0, 0.022), (0.105, 0.085, 0.019), "phone", r=0.006, R=bl.ry(-0.10))
-    for i in range(4):
-        for j in range(3):
-            b.box(np.array([-0.005 - i * 0.021, 0.004 - j * 0.022, 0.0435 - 0.0021 * i]) + (0, 0, 0.0002), (0.0075, 0.0085, 0.0025), "sign_white", r=0.0015, R=bl.ry(-0.10))
-    b.box((0.062, -0.018, 0.0495), (0.020, 0.052, 0.0012), "screen", r=0.0008, R=bl.ry(-0.10))
-    q = np.linspace(-1, 1, 26)                                # handset
-    b.tube(np.stack([0.100 * q, 0.058 + 0 * q, 0.062 - 0.012 * np.abs(q) ** 3], 1), 0.0125 + 0.0075 * np.abs(q) ** 6, "phone", 14)
-    t = np.linspace(0, 1, 260)
-    cx, cy = -0.100 - 0.055 * np.sin(math.pi * t), 0.058 - 0.115 * t
-    w = 2 * math.pi * 34 * t
-    b.tube(np.stack([cx + 0.0052 * np.cos(w) * np.sin(math.pi * np.clip(t * 12, 0, 0.5)), cy, 0.0078 + 0.0052 * np.sin(w)], 1), 0.0014, "phone", 5)
+    b = MB(462)
+    phone(b)
     put(coll, "desk_phone", b.mesh("unit_phone"), 25.10, -1.82, zt + 0.03, 0.12, T)
     b = MB(463)                                               # pens in a tin
     b.rev([(0.0001, 0.0002), (0.034, 0.0002), (0.035, 0.002), (0.035, 0.098), (0.0342, 0.0985), (0.0335, 0.098), (0.0335, 0.003), (0.0001, 0.003)], "tin", 32)
@@ -791,6 +844,17 @@ def desk_more(coll, zt, T):
     put(coll, "desk_pen", b.mesh("unit_pen"), 24.70, -1.95, zt + 0.02, 0.5, T)
 
 
+def jacket(coll, at):
+    """Hung up in drape.py: a lined jacket by the loop in its collar."""
+    if drape.has("jacket"):
+        b = MB(481)
+        drape.tailor(b, *drape.soft(b, "jacket", "jacket", 0.0016, 1, at), "jacket")
+        q = np.linspace(-0.9, math.pi + 0.9, 28)              # the loop itself, a cord round the peg, sewn to the collar with both ends
+        C = np.array([(0.0, 0.0044, -0.0112), *((0.0, 0.0095 * math.cos(k), 0.0095 * math.sin(k)) for k in q), (0.0, -0.0044, -0.0112)])
+        b.tube(C + at - (0.021, 0, 0), 0.0009, "jacket", 8)
+        b.obj("hung_jacket", coll)
+
+
 def wall_more(coll, W, N, S, E, z, h):
     """A jacket on its peg, floor plan by the lift, fire extinguisher, umbrellas, detector and speaker in the ceiling. Solid ones: prop_*."""
     x0, x1, y0, y1 = (L.LOBBY[k] for k in ("x0", "x1", "y0", "y1"))
@@ -799,15 +863,7 @@ def wall_more(coll, W, N, S, E, z, h):
     for y in (-0.42, -0.98, -1.54):                           # turned pegs
         b.rev([(0.0085, 0.0), (0.0085, 0.056), (0.014, 0.060), (0.0155, 0.068), (0.012, 0.075), (0.0001, 0.077)], "black_wood", 20, c=(xs - 0.0004, y, z + 1.72), R=bl.ry(-math.pi / 2))
     b.obj("lobby_pegs", coll)
-    # hung up in drape.py: a lined jacket by the loop in its collar
-    at = np.array([xs - 0.001, -0.42, z + 1.72])
-    if drape.has("jacket"):
-        b = MB(481)
-        drape.soft(b, "jacket", "jacket", 0.0016, 1, at)
-        q = np.linspace(-0.9, math.pi + 0.9, 28)              # the loop itself, a cord round the peg, sewn to the collar with both ends
-        C = np.array([(0.0, 0.0044, -0.0112), *((0.0, 0.0095 * math.cos(k), 0.0095 * math.sin(k)) for k in q), (0.0, -0.0044, -0.0112)])
-        b.tube(C + at - (0.021, 0, 0), 0.0009, "jacket", 8)
-        b.obj("hung_jacket", coll)
+    jacket(coll, np.array([xs - 0.001, -0.42, z + 1.72]))
     b = MB(483)
     for F in (W, N, S, E):
         F.b = b

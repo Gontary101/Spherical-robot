@@ -357,7 +357,9 @@ def main(mods):
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
     text_page(c, "What the calculations rest on: use and care", [
-        f"<b>Do not lift, push or pull the robot by the rim of a wheel.</b> A hand's 50 N there leave 0.4 mm between wheel and side plate, at about 60 N they touch. Lift it with two hands under the belly.",
+        f"<b>Do not lift, push or pull the robot by the rim of a wheel.</b> A hand's 50 N there leave 0.4 mm between the wheel and the printed rim beside it, at about 60 N they rub. Lift it with two hands under the belly.",
+        "<b>Do not hold on to the rim beside a turning wheel, nor lean on it:</b> it gives way, the gap opens and the rim gets hot. Children keep their hands off while the robot drives. "
+        "At rest the gap is 3 mm wide; a hand's 50 N open it to as much as 14 mm, and the rim presses a finger in it with at most 47 N (calculated, not measured).",
         "<b>Something in the gap between wheel and frame</b> (a strap, a branch, a sleeve): switch the robot off before you pull it out. While it stands, the wheel can still press with some 60 N at its edge, driving with more than twice as much. "
         "Then turn the wheel by hand the way that lets go and pull along the gap, not across it. The printed rim gives way and springs back; a segment that is cracked or stays bent is changed with a screwdriver, wheel off.",
         f"<b>Cargo:</b> {CARGO['all']:.0f} kg in the whole robot, of that at most {CARGO['drawer']:g} kg in each belly drawer and {CARGO['bay']:.0f} kg in the rear bay. In a hard landing it weighs 40 to 60 times as much. Line drawers and bay with 8 to 10 mm of closed foam "

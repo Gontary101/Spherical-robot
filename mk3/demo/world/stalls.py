@@ -425,6 +425,39 @@ def skin(b, V, F, uv, mat, th):
     b.raw(np.vstack([V, V - n * th]), np.vstack([F, F[:, ::-1] + m, H]), mat, np.vstack([uv, uv]), np.vstack([n, -n]), uvoff=False)
 
 
+def folds(W, seed):
+    """The solver leaves the long front of a table cloth almost flat. A cloth that has been folded, washed and pulled straight by hand hangs in shallow folds that
+    begin below the edge of the boards, grow wider downwards and lift the hem. Gives V -> V for drape.soft; stays between the front of the stand and the trestles."""
+    r = np.random.default_rng(seed)
+    f = r.uniform(0, 6.28, 9)
+
+    def wave(s, t):                                           # s along the edge, t 0 at the boards .. 1 far below: -1 .. 1, more folds above than below
+        w = s + 0.034 * np.sin(2 * math.pi * s / 0.73 + f[0]) + 0.021 * np.sin(2 * math.pi * s / 0.41 + f[1]) + 0.02 * t * np.sin(2 * math.pi * s / 0.95 + f[2])
+        big, mid = np.sin(2 * math.pi * w / 0.232 + f[3]), np.sin(2 * math.pi * w / 0.139 + f[4])
+        big = np.sign(big) * np.abs(big) ** 0.8
+        a = np.clip(0.62 + 0.38 * np.sin(2 * math.pi * s / 0.88 + f[5]) + 0.22 * np.sin(2 * math.pi * s / 0.52 + f[6]), 0.10, 1.1)
+        return a * (big * (0.45 + 0.55 * t) + 0.42 * mid * (1 - 0.55 * t))
+
+    def form(V):
+        V = V.copy()
+        x, y, z = V.T.copy()
+        soft = lambda q: (lambda t: t * t * (3 - 2 * t))(np.clip(q, 0, 1))                      # noqa: E731
+        t = np.clip((-z - 0.016) / 0.48, 0, 1)
+        grow = soft((-z - 0.012) / 0.05) * (0.25 + 0.75 * t ** 0.8)
+        a = grow * soft((x - 0.14) / 0.16) * soft((W - 0.14 - x) / 0.16) * soft((0.045 - y) / 0.012)                                # the front, not the cascades at the corners
+        d = wave(x, t)
+        V[:, 1] -= a * np.where(d > 0, 0.0185, 0.0105) * np.tanh(1.15 * d)
+        V[:, 2] += a * soft((t - 0.6) / 0.4) * (0.0075 * np.sin(2 * math.pi * x / 0.63 + f[7]) + 0.0060 * d) - a * 0.006 * soft((t - 0.6) / 0.4)
+        t = np.clip((-z - 0.030) / 0.17, 0, 1)
+        for sg, at in ((1, x), (-1, W - x)):                  # the short ends hang in front of the boards: only inwards, below them
+            a = soft((0.075 - at) / 0.02) * soft((y - 0.20) / 0.14) * soft((-z - 0.036) / 0.07) * (0.35 + 0.65 * t)
+            d = wave(y + 3.0 * sg, t)
+            V[:, 0] += sg * a * 0.017 * (0.5 + 0.5 * np.tanh(1.3 * d))
+            V[:, 2] += a * soft((t - 0.5) / 0.5) * (0.0080 * np.sin(2 * math.pi * y / 0.47 + f[8] + sg) + 0.0045 * d)
+        return V
+    return form
+
+
 def table(S, G, coll, cloth, seed):
     """Boards on two trestles, a cloth that hangs to the ground in front and by a hand over the ends, falling from the corners in a cascade."""
     b = MB(seed)
@@ -451,7 +484,7 @@ def table(S, G, coll, cloth, seed):
     b = MB(seed + 1)
     import drape
     if drape.has("table" + S.name[-1]):                       # hung in the cloth solver
-        V, _, _ = drape.soft(b, "table" + S.name[-1], cloth, 0.0007, 1, (0, 0, zt))
+        V, _, _ = drape.soft(b, "table" + S.name[-1], cloth, 0.0007, 1, (0, 0, zt), form=folds(S.W, seed + 5))
         lo, hi = V.min(0), V.max(0)
         assert lo[0] > 0.031 and hi[0] < S.W - 0.031 and lo[1] > 0.001 and hi[1] < S.D - 0.030 and hi[2] < zt + 1e-4, (S.name, lo, hi, S.W, S.D, zt)
         return o1, S.add(b, f"{S.name}_cloth", coll), float(lo[2])

@@ -3091,6 +3091,9 @@
       "ease": false
      },
      "stand": true
+    },
+    "house": {
+     "side_soft": 0.35
     }
    },
    "camera": {

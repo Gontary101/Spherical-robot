@@ -194,6 +194,67 @@ def jacket():
     return P, F, UV, dict(back=back.astype(np.int8))
 
 
+def tailor(b, V, T, U, mat):
+    """What makes a jacket of the hanging cloth: button band, collar, pockets with flaps, cuffs, felled seams, buttons. Each is a second layer of cloth that is laid on the
+    pattern (U: metres; back + 0, left front + 2, right front + 4) and follows every fold of what is below it."""
+    from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
+    import bl
+    n = np.zeros_like(V)
+    f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
+    for i in range(3):
+        np.add.at(n, T[:, i], f)
+    n = bl.unit(n)
+    P = {}
+    for k, (lo, hi) in dict(back=(-1.0, 1.0), left=(1.2, 2.8), right=(3.2, 4.8)).items():
+        m = np.flatnonzero((U[:, 0] > lo) & (U[:, 0] < hi))
+        q, x = U[m] - (dict(back=0, left=2, right=4)[k], 0), np.hstack([V[m], n[m]])
+        a, c = LinearNDInterpolator(q, x), NearestNDInterpolator(q, x)
+        P[k] = lambda p, a=a, c=c: np.where(np.isfinite(r := a(p)), r, c(p))
+
+    def patch(part, Q, off, puff=0.0, soft=0.004, crease=0.0):
+        """Q: points of the pattern, n x m x 2. off: how far the layer lies above the cloth below, puff: more in its middle"""
+        a, m = Q.shape[:2]
+        x = P[part](Q.reshape(-1, 2))
+        p, nn = x[:, :3].reshape(a, m, 3), bl.unit(x[:, 3:]).reshape(a, m, 3)
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q[:, m // 2], axis=0), axis=1))])
+        w = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(Q[a // 2], axis=0), axis=1))])
+        e = np.minimum(np.minimum(s, s[-1] - s)[:, None], np.minimum(w, w[-1] - w)[None])
+        d = off * np.sqrt(np.clip(e / soft, 0, 1)) + puff * np.clip(e / 0.02, 0, 1) - crease * np.exp(-((e - 0.0065) / 0.0011) ** 2) - 0.0004 * (e < 1e-9)          # rounded edge, a seam 6 mm inside it
+        X = p + nn * d[..., None]
+        flip = np.sum(np.cross(X[a // 2 + 1, m // 2] - X[a // 2, m // 2], X[a // 2, m // 2 + 1] - X[a // 2, m // 2]) * nn[a // 2, m // 2]) < 0
+        b.sheet(X, mat, Q, flip=bool(flip), uvoff=False)
+
+    def field(x0, x1, y0, y1, h=0.0035):
+        x, y = np.meshgrid(np.linspace(x0, x1, int(abs(x1 - x0) / h) + 2), np.linspace(y0, y1, int(abs(y1 - y0) / h) + 2), indexing="ij")
+        return np.stack([x, y], -1)
+
+    def quad(c, na, nb):
+        """bilinear between four corners"""
+        c = np.array(c, float)
+        s, t = np.linspace(0, 1, na)[:, None, None], np.linspace(0, 1, nb)[None, :, None]
+        return (1 - s) * ((1 - t) * c[0] + t * c[1]) + s * ((1 - t) * c[3] + t * c[2])
+    for k, sg in (("left", 1.0), ("right", -1.0)):
+        q = np.array((sg, 1.0))
+        patch(k, field(0.075, 0.212, -0.690, -0.525) * q, 0.0016, 0.0012, crease=0.0007)                            # pocket, then its flap
+        patch(k, quad([(0.071, -0.505), (0.071, -0.566), (0.216, -0.566), (0.216, -0.505)], 42, 19) * q, 0.0036, 0.0010, crease=0.0008)
+        patch(k, quad([(0.085, -0.205), (0.085, -0.243), (0.178, -0.243), (0.178, -0.205)], 28, 12) * q, 0.0024, 0.0008, crease=0.0008)             # breast pocket: only the flap
+        s, t = np.linspace(0, 1, 34), np.linspace(0, 1, 20)   # collar: from the neck outwards, longest at its tip in front
+        neck = np.stack([np.interp(s, (0, 0.52, 1), (0.004, 0.048, 0.077)), np.interp(s, (0, 0.52, 1), (-0.088, -0.067, -0.006))], 1)
+        wide = np.stack([np.interp(s, (0, 0.52, 1), (0.026, 0.050, 0.044)), np.interp(s, (0, 0.52, 1), (-0.082, -0.050, -0.026))], 1)
+        patch(k, (neck[:, None] + wide[:, None] * t[None, :, None]) * q, 0.0034, 0.0022, crease=0.0008)
+        c0, c1, back = np.array([0.572, -0.574]), np.array([0.480, -0.629]), np.array([-0.036, 0.052]) * 0.62
+        for part in (k, "back"):
+            patch(part, quad([c0, c0 + back, c1 + back, c1], 30, 12) * q, 0.0015, 0.0003, crease=0.0006)             # cuff
+            a = np.stack([np.interp(np.linspace(0, 1, 70), (0, 0.4, 1), (0.206, 0.226, 0.252)), np.linspace(-0.058, -0.285, 70)], 1)
+            patch(part, (a[:, None] + np.linspace(-0.0045, 0.0045, 6)[None, :, None] * (1, 0)) * q, 0.0008, soft=0.002)            # seam of the sleeve
+    patch("left", field(-0.0115, 0.030, -0.752, -0.128), 0.0014, 0.0003, crease=0.0006)
+    for y in np.linspace(-0.150, -0.665, 6):
+        x = P["left"](np.array([[0.008, y]]))[0]
+        z = bl.unit(x[3:])
+        u = bl.unit(np.cross(z, (0.0, 0.3, 1.0)))
+        b.rev([(0.0092, 0.0), (0.0092, 0.0020), (0.0080, 0.0029), (0.0062, 0.0022), (0.0001, 0.0020)], "black_wood", 24, c=x[:3] + z * 0.0016, R=np.stack([u, np.cross(z, u), z], 1))
+
+
 def cover(k):
     """Cover of woven polyester over the car: cut 4 % too large, a rubber band in its hem. Under it the closed shape of the model."""
     import units
@@ -326,12 +387,14 @@ def load(name):
     return q["v"].astype(float), [a for a in (F[~t], F[t][:, :3]) if len(a)], q["uv"].astype(float), q
 
 
-def soft(b, name, mat, thick, levels=1, move=(0, 0, 0), smooth=0, half=None):
+def soft(b, name, mat, thick, levels=1, move=(0, 0, 0), smooth=0, half=None, form=None):
     """The thing of this name as a closed cloth in the mesh builder b, rounded once more than it was simulated. Returns its surface (corners, triangles, uv).
-    half: widest it may be to either side of x = 0 and y = 0 (its shape in the physics); what bulges further is pressed flat, in its order."""
+    half: widest it may be to either side of x = 0 and y = 0 (its shape in the physics); what bulges further is pressed flat, in its order.
+    form: moves the simulated corners before the rounding, V -> V."""
     import bl
     import stalls
     V, F, uv, _ = load(name)
+    V = form(V) if form else V
     V = V + np.asarray(move, float)
     o = new("tmp_" + name, V, [tuple(f) for a in F for f in a])
     lay = o.data.uv_layers.new(name="UVMap")

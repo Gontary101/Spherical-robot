@@ -175,6 +175,7 @@ def check(F, s, every, log):
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
+    log["feet"] = [[round(q[1] / r["hz"], 3), *(round(float(x), 2) for x in q[3:6]), round(float(np.hypot(*(A["loc"][min(q[1] + 3, len(A["loc"]) - 1)] - A["loc"][max(q[1] - 3, 0)])[:2]) * r["hz"] / 6), 2), i] for i, p in enumerate(act.people) for A in [p["anim"]] for q in A["prints"] if q[1] > 0]      # when and where a foot comes down, for sound.py
     log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), body_above_ground_mm=round(1e3 * gap[0], 1), body_lowest=gap[1:], displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
 
 
@@ -185,9 +186,9 @@ def main():
     mine = [s for s in F["shots"] if ids == "all" or s["id"] in ids.split(",")]; R = sys.modules.get("robot_shots") or (sys.modules["__main__"] if "robot_shots" in getattr(sys.modules["__main__"], "__file__", "") else None)
     if any("show" in s for s in mine) and not R: sys.stdout.flush(); os.execv(sys.executable, [sys.executable, os.path.join(FS.HERE, "robot_shots.py"), "--", "verify", *a])      # the section about the robot has actors of its own
     for s in mine:
-        log["world"] = None; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
+        log["world"], log["feet"] = None, []; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
         if "--frames" in sys.argv: continue                      # a part of a shot proves nothing
-        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
+        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], feet=log["feet"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
     log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)

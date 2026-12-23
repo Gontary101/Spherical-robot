@@ -2,7 +2,8 @@
 
     ROBOT=<folder with robot.glb, parts.json, robot_layout.json> SEQ=<sequence.json of the same CAD> python3 tools/robot_build.py [free]      -> robot_build.json;   free: plan without looking for collisions (seconds)
     ... robot_build.py mend                                                             gives the pieces that `check` has found another way; then `check` again: it only holds those against all others
-    ... robot_build.py check [step mm] [cores]                                          the proof alone: every pair, relative steps of at most `step` (1.5)
+    ... robot_build.py check [step mm] [cores] [part] [parts]                           the proof alone: every pair, relative steps of at most `step` (1.5). With part (from 0) and parts only a share of it; `total <mm> <parts>` puts them together
+    ... robot_build.py join                                                             what mending could not help comes in joined to its neighbour (joined.json); then layout, plan and check again
 
 Order and directions are those of cad/sequence.py: it takes the finished CAD apart one piece at a time and proves that every piece can slide out along a line while the pieces after it are
 still there. This program plays the same thing with many pieces on their way at once. It plans from the finished robot back to the floor (time r, seconds before the end), as sequence.py does:
@@ -233,7 +234,7 @@ class Build:
 
     def of(self, names):
         """Pieces that contain these parts, in this order, each once."""
-        return list(dict.fromkeys(q for p in names for q in (self.cells.get(p) or [self.piece[p]] if p in self.piece or p in self.cells else [])))
+        return list(dict.fromkeys(q for p in names if p not in self.J["joined"] for q in (self.cells.get(p) or [self.piece[p]] if p in self.piece or p in self.cells else [])))
 
     def axis(self, n):
         """A screw's line: its longest side, from the tip to the head (the end with more metal)."""
@@ -626,7 +627,7 @@ sha = lambda *x: hashlib.sha1("|".join(x).encode()).hexdigest()[:16]
 def key(kind):
     """What a proof belongs to: these files and, for the plan, this way of reading it."""
     import inspect
-    o = [str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "parts.json", "robot_layout.json")]
+    o = [str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "parts.json", "robot_layout.json")] + [json.dumps(json.load(open(f))) for f in [os.path.join(FS.ROBOT, "joined.json")] if os.path.exists(f)]
     if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, lock, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, Build.pair, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT, FITS, TOUCH, TURNED, [(a.pattern, b) for a, b in SPRING])]
     return sha(*o)
 
@@ -656,27 +657,62 @@ def proven(kind, step=.0015):
     return o["faults"]
 
 
-def prove(step, cores):
-    """The proof of the whole plan. Is there one of the same files with the same step already, only the pieces whose ways have changed since are held against all others again."""
+def since(step):
+    """What there is to prove: the pieces with a new way since the last proof of the same files (None: all of them), and what that one found between the others."""
+    plan = json.load(open(os.path.join(FS.ROBOT, OUT))); W = ways(plan); k = key("build"); old = record().get("build", {})
+    if old.get("key") != k or old["step"] > step + 1e-9 or set(old["ways"]) != set(W): return plan, dict(key=k, step=step, ways=W), None, [], []
+    only = {n for n in W if W[n] != old["ways"][n]}; return plan, dict(key=k, step=step, ways=W), only, *([x for x in old[q] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only] for q in ("faults", "touches"))
+
+
+def prove(step, cores, part=0, parts=1):
+    """The proof of the whole plan. Is there one of the same files with the same step already, only the pieces whose ways have changed since are held against all others again.
+    parts > 1: only this part of the pairs, into a file of its own; total() puts them together. So it runs on as many processors as there are."""
     from multiprocessing import get_context
     global WORK
-    B = Build(); B.extras(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; W = ways(plan); k = key("build"); old = record().get("build", {}); only = None; kept, light = [], []
-    if old.get("key") == k and old["step"] <= step + 1e-9 and set(old["ways"]) == set(W): only = {n for n in W if W[n] != old["ways"][n]}; kept, light = ([x for x in old[k_] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only] for k_ in ("faults", "touches")); print(f"{len(only)} pieces have a new way since the last proof", flush=True)
+    import time
+    B = Build(); B.extras(); plan, head, only, _, _ = since(step); [B.model(n) for n in B.tri]; under = {}
+    if only is not None: print(f"{len(only)} pieces have a new way since the last proof", flush=True)
     low, rs = [], np.arange(0, plan["end"], .02)                # lowest corner of every piece over the floor
-    for n in B.tri:
+    for n in B.tri if not part else ():
         if n in B.wire or n[-1] == "~": continue
         p, q, _ = pose(plan, n, rs); z = p[:, 2] + 2 * (np.stack([q[:, 1] * q[:, 3] - q[:, 0] * q[:, 2], q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1], .5 - q[:, 1] ** 2 - q[:, 2] ** 2], 1) @ B.hull(n).T).min(1); low.append((float(z.min()), n, float(rs[z.argmin()])))
-    WORK = (B, plan, step, 24 * cores, only)
-    import time; o, t0, m = [], time.time(), 24 * cores
+        if z.min() < -5e-4: under[n] = [round(low[-1][2], 3), n, "floor~"]
+    m = 24 * cores * parts; WORK = (B, plan, step, m, only); o, t0 = [], time.time(); mine = range(part, m, parts) if only is None or only else []
     with get_context("fork").Pool(cores) as pool:
-        for x in pool.imap_unordered(job, range(m) if only is None or only else [], 1): o.append(x); print(f"  share {len(o)} of {m}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
-    bad = sorted([list(b) for x in o for b in x[0]] + kept); small = sorted([list(b) for x in o for b in x[3]] + light); under = {}
-    for z, n, t in sorted(low):
-        if z < -5e-4: under.setdefault(n, [round(t, 3), n, "floor~"])
-    bad += under.values(); print(f"{len(bad)} faults in {sum(x[1] for x in o)} pairs, {sum(x[2] for x in o)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * min(low)[0]:.2f} mm above the floor")
+        for x in pool.imap_unordered(job, mine, 1): o.append(x); print(f"  share {len(o)} of {len(mine)}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
+    r = dict(head, faults=[list(b) for x in o for b in x[0]] + list(under.values()), touches=[list(b) for x in o for b in x[3]], pairs=sum(x[1] for x in o), looks=sum(x[2] for x in o), low=min(low)[0] if low else 9.0)
+    if parts == 1: return total(step, [r])
+    json.dump(r, open(os.path.join(FS.ROBOT, f"proof_{part}of{parts}.json"), "w")); print(f"part {part + 1} of {parts}: {len(r['faults'])} faults, {time.time() - t0:.0f} s"); return True
+
+
+def total(step, L):
+    """Puts the parts of a proof together and writes it down. -> is it clean"""
+    _, head, _, kept, light = since(step)
+    if any({k: x[k] for k in head} != head for x in L): raise SystemExit("the parts of the proof are of other files, or of another plan")
+    bad, small = (sorted([b for x in L for b in x[k]] + old, key=lambda b: (b[0], b[1:])) for k, old in (("faults", kept), ("touches", light)))
+    print(f"{len(bad)} faults in {sum(x['pairs'] for x in L)} pairs, {sum(x['looks'] for x in L)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * min(x['low'] for x in L):.2f} mm above the floor")
     for t, a, b in bad[:60]: print(f"  {t:.3f} s: {a} / {b}")
     print(f"and {len(small)} pairs that touch, nowhere deeper than {1e3 * TOUCH:.1f} mm: " + "; ".join(f"{a} / {b}" for _, a, b in small))
-    record("build", dict(key=k, step=step, ways=W, faults=bad, touches=small)); return not bad
+    record("build", dict(head, faults=bad, touches=small)); return not bad
+
+
+def join():
+    """What still goes through something after mending comes in already joined to a neighbour: joined.json {piece: neighbour}; robot_layout.py lays the two down as one, then plan and proof again. -> faults that this cannot help"""
+    f = os.path.join(FS.ROBOT, "joined.json"); old = json.load(open(f)) if os.path.exists(f) else {}; faults = proven("build", 1.0); B = Build(); B.extras(); P = json.load(open(os.path.join(FS.ROBOT, OUT)))["pieces"]; new, left = {}, []; fc = B.fcl
+    for r, a, b in faults:
+        L = [n for n in (a.rstrip("~"), b.rstrip("~")) if n in P and n not in B.wire and "t" in P[n] and P[n]["t"] - .01 <= r <= P[n]["t"] + P[n]["T"] + .01]
+        if set(L) & set(new): continue
+        n = max(L, key=lambda n: ("on" in P[n], -B.rad[n]), default=None)      # a label or pad, else the smaller one
+        if n is None: left.append((r, a, b)); continue
+        if "on" in P[n]: new[n] = P[n]["on"]; continue
+        o = fc.CollisionObject(B.model(n), fc.Transform()); lo, hi = B.tri[n].min((0, 1)) - .002, B.tri[n].max((0, 1)) + .002; near = []
+        for m in P:
+            if m == n or m in B.wire or m in new or m in old or B.kind[m] == "fastener" or m.startswith("cells") or (B.tri[m].min((0, 1)) > hi).any() or (B.tri[m].max((0, 1)) < lo).any(): continue
+            d = fc.distance(o, fc.CollisionObject(B.model(m), fc.Transform()), fc.DistanceRequest(), fc.DistanceResult())
+            if d < .001: near.append((frozenset((n, m)) in B.links, P[m]["in"] == P[n]["in"], B.rad[m], m))
+        if near: new[n] = max(near)[3]
+        else: left.append((r, a, b))
+    json.dump({**old, **new}, open(f, "w"), indent=0); print(f"{len(new)} pieces come in joined to a neighbour: " + "; ".join(f"{n} on {h}" for n, h in new.items()) + f"; {len(left)} faults that joining does not help: " + "; ".join(f"{a} / {b} at {r:.2f} s" for r, a, b in left)); return left
 
 
 def job(i): B, plan, step, n, only = WORK; return check(B, plan, step, (i, n), only)
@@ -684,7 +720,9 @@ def job(i): B, plan, step, n, only = WORK; return check(B, plan, step, (i, n), o
 
 def main():
     import time
-    if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, int(a[1]) if len(a) > 1 else 1) else 1)
+    if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, *(int(x) for x in a[1:])) else 1)      # check [mm] [cores] [part, from 0] [parts]
+    if "join" in sys.argv: sys.exit(1 if join() else 0)
+    if "total" in sys.argv: a = sys.argv[sys.argv.index("total") + 1:]; sys.exit(0 if total(float(a[0]) / 1e3, [json.load(open(os.path.join(FS.ROBOT, f"proof_{i}of{a[1]}.json"))) for i in range(int(a[1]))]) else 1)      # total <mm> <parts>
     q = os.path.join(FS.ROBOT, OUT); t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad))
     if "mend" in sys.argv: B.plan = json.load(open(q)); left = schedule(B, faults=proven("build", 1.0)); plan = B.plan
     else: plan = schedule(B, "free" in sys.argv); left = plan.pop("left")
