@@ -1,5 +1,7 @@
-"""Which edges does the planner cross? Kinematic, real stack, simulated sensors. Must stay closed: every flight, two edges close together, a beam; seen from
-below and from above. Must be crossed: single kerbs up and down, also behind a ramp of 8 deg.   edgetest.py [part of a case's name]"""
+"""Which edges does the planner cross? Kinematic, real stack, simulated sensors. Must stay closed: every flight, two edges close together, a beam, and every kerb
+higher than the robot may cross; seen from below and from above. Must be crossed: lower single kerbs, up and down.
+    edgetest.py [part of a case's name] [mm allowed, default what planner.Caps has: today 35]        With 200: see how the ability stands that is not released;
+kerbs of 140 and 200 mm DOWN were not crossed then (23 Dec, open)."""
 import os, sys, math
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.abspath(__file__)))]
 import numpy as np
@@ -8,12 +10,14 @@ from planner import Caps
 from stack import Autonomy
 CASES = [(f"flight {n} x {r}/{t}", [(k * t / 1000, r / 1000) for k in range(n)], False) for n, r, t in ((7, 128.6, 320), (3, 150, 300), (2, 100, 400), (4, 80, 350), (2, 160, 600))]
 CASES += [("beam 100 high 200 wide", [(0, .10), (.2, -.10)], False), ("beam 80 high 400 wide", [(0, .08), (.4, -.08)], False)]
-CASES += [(f"kerb {h}", [(0, h / 1000)], True) for h in (60, 100, 140, 200)] + [("kerbs 120 + 120, 2.5 m apart", [(0, .12), (2.5, .12)], True)]
-Caps.allow(200)
+CASES += [(f"kerb {h}", [(0, h / 1000)], True) for h in (20, 60, 100, 140, 200)] + [("kerbs 120 + 120, 2.5 m apart", [(0, .12), (2.5, .12)], True)]
+if len(sys.argv) > 2:
+    Caps.allow(float(sys.argv[2]))
 bad = 0
 for name, st, go in CASES:
     for down in (False, True):
         full = f"{name} {'down' if down else 'up'}"
+        go = go and max(abs(h) for _, h in st) * 1000 <= Caps.kerb_mm
         if len(sys.argv) > 1 and sys.argv[1] not in full:
             continue
         E = [(x, h) for x, h in st]

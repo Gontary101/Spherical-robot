@@ -26,6 +26,7 @@ import filmspec as FS  # noqa: E402
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), (.15, 1.0), .9                     # s: robot lifts off, arms swing out, the first part leaves
 OVER, NEXT = 2.0, .12                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units
+RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
 
@@ -361,7 +362,7 @@ def schedule(B, free=False):
     def way(n, x, s):
         """Steps of this way, and who has his proof already: what leaves the same unit later stands still beside the line that sequence.py has proven."""
         if n not in seat: u = x["in"]; k = at_[u].get(n, None) if n in P else min(at_[u][q] for q in members(n)); seat.clear(); seat[n] = np.array([at_[u].get(m, -1) > k for m in W.N])
-        ks = np.arange(int(x["t"] / DT), min(int((x["t"] + x["T"]) / DT) + 2, len(W.r))); return ks, seat[n][:, None] & (W.r[ks] <= x["t"] + s * x["T"])[None]
+        h = P[x["on"]] if "on" in x else None; ks = np.arange(int((min(x["t"], h["t"] + RIDE * h["T"]) if h else x["t"]) / DT), min(int((x["t"] + x["T"]) / DT) + 2, len(W.r))); return ks, seat[n][:, None] & (W.r[ks] <= x["t"] + s * x["T"])[None]
 
     def clash(n):
         """First thing in the way of a piece and of what is stuck on it."""
@@ -369,10 +370,10 @@ def schedule(B, free=False):
         if x.get("lay"):                                         # only the bit on the floor is new
             p, q = B.where(plan, n + "~", W.r); ks = np.arange(int(x["t"] / DT) + 1, len(W.r), 8); own = np.array([m in (n, n + "~") for m in W.N])[:, None] | np.zeros((1, len(ks)), bool); return W.hits(B.model(n + "~"), (W.lo[W.i[n + "~"]], W.hi[W.i[n + "~"]]), p + B.mid[n + "~"], B.rad[n + "~"], p, q, ks, own)
         on = "on" in x; ks, free = way(n, x, x["s"]); rub = on and frozenset((n, x["on"], "rubber")) in B.soft; team = [n] + stuckon.get(n, []); own = np.array([m in team for m in W.N])[:, None]; free = own | (free if not on else np.array([rub and m == x["on"] for m in W.N])[:, None] & (W.r[ks] <= x["t"] + x["s"] * x["T"])[None])
-        for g in team:
-            p, q = B.where(plan, g, W.r); h = B.hull(g); K = ks[::3]; w = np.stack([q[K, 1] * q[K, 3] - q[K, 0] * q[K, 2], q[K, 2] * q[K, 3] + q[K, 0] * q[K, 1], .5 - q[K, 1] ** 2 - q[K, 2] ** 2], 1); z = p[K, 2] + 2 * (w @ h.T).min(1)
+        for g in team:                                           # what is stuck on it may come off from RIDE on; then it is looked at by itself
+            p, q = B.where(plan, g, W.r); h = B.hull(g); m_ = slice(None) if g == n else slice(int((ks <= (x["t"] + RIDE * x["T"]) / DT).sum())); K = ks[m_][::3]; w = np.stack([q[K, 1] * q[K, 3] - q[K, 0] * q[K, 2], q[K, 2] * q[K, 3] + q[K, 0] * q[K, 1], .5 - q[K, 1] ** 2 - q[K, 2] ** 2], 1); z = p[K, 2] + 2 * (w @ h.T).min(1)
             if z.min() < -2e-4: return 0, f"floor {1e3 * z.min():.0f} mm"
-            if bad := W.hits(B.model(g), (W.lo[W.i[g]], W.hi[W.i[g]]), p + qrot(q, np.tile(B.mid[g], (len(p), 1))), B.rad[g], p, q, ks, free, [x["on"]] if on else ()): return bad
+            if bad := W.hits(B.model(g), (W.lo[W.i[g]], W.hi[W.i[g]]), p + qrot(q, np.tile(B.mid[g], (len(p), 1))), B.rad[g], p, q, ks[m_], free[:, m_], [x["on"]] if on else ()): return bad
         return None
 
     def try_(n, put, test, t):
@@ -408,7 +409,7 @@ def schedule(B, free=False):
         """Takes pads and labels off their host, on its way or on the floor."""
         for g in stuckon.get(n, []):
             best, h = None, P[n]
-            for w, d, c in ((w, d, c) for w in (.45, .55, .65, .75, .85, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in (0, 1, 3, 4, 5, 6)):
+            for w, d, c in ((w, d, c) for w in (.4, .5, RIDE, .7, .8, .9, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in (0, 1, 3, 4, 5, 6)):
                 lines.clear(); fly(g, u, dict(how="slide", dir=d), h["t"] + w * h["T"], c); seat.clear(); bad = None if free else clash(g); best = best or (dict(P[g]), bad)
                 if not bad: break
             if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1]))

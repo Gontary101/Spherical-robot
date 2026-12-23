@@ -9,13 +9,15 @@ no part goes through another one.
 What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
 off first goes farthest, all at the same time, so nothing there can catch up with anything. What the CAD has
 that GROUPS does not know leaves with the piece it leaves with in mk3/out/sequence.json; where two still meet, settle() gives the smaller one another way, at worst it rides along."""
+import glob
+import hashlib
+import inspect
 import json
 import multiprocessing
 import os
 import pickle
 import re
 import sys
-import tempfile
 import time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
@@ -317,9 +319,12 @@ def screws(name, tri):
 
 
 if __name__ == "__main__":
-    t0 = time.time(); keep = os.path.join(tempfile.gettempdir(), f"draw_apart_{FS.sha(os.path.join(FS.ROBOT, 'robot.glb'))[:12]}.pkl")      # the points on the parts, made once for each robot.glb
+    # The points on the parts, made once (1.8 GB): only here, only the present one, and only as long as robot and the code that makes them are the same: an older one has other screws under the same numbers
+    t0 = time.time(); keep = os.path.join(FS.OUT, "draw_apart_" + hashlib.sha1((FS.sha(os.path.join(FS.ROBOT, "robot.glb")) + "".join(map(inspect.getsource, (Part, Robot.__init__, screws, closed, turned, FS.pieces, apart.meshes)))).encode()).hexdigest()[:12] + ".pkl")
     if os.path.exists(keep): R = pickle.load(open(keep, "rb"))
-    else: R = Robot(); pickle.dump(R, open(keep, "wb"))
+    else:
+        for old in glob.glob(os.path.join(FS.OUT, "draw_apart_*.pkl")): os.remove(old)
+        R = Robot(); pickle.dump(R, open(keep, "wb"))
     R.W, R.G = layout(R.names, R.centre); print(f"{len(R.names)} parts, {len(R.screws)} screws, {time.time() - t0:.0f} s", flush=True); step = float(sys.argv[2]) if len(sys.argv) > 2 else .0015; R.only = sys.argv[3] if len(sys.argv) > 3 else ""
 
     def tell(bad):

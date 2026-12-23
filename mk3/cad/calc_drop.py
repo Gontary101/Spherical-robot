@@ -48,7 +48,15 @@ def drive_housing():
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     q = [(n, 1, m * x, u) for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
+    if not B.OFF:                                                   # the sheets' own ends: the edge is broken, so the force is at most a quarter of the thickness beside its middle; the solution picks where
+        q += [(n, 1, m * x, B.BEND[k][2] + B.BEND[k][0] * u) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in ear(k) for m in (1, -1) for u in (.25, .75)]
     return q + [(n, -sg, -x, z) for n, sg, x, z in q]
+
+
+def ear(k):
+    """|x| of the pads on the end of a sheet beyond its flange."""
+    a, b = B.FLANGE[k] + 2 * B.RELIEF[k] + 1.5, B.X_END[k] - 2.5
+    return np.linspace(a, b, 2 if b - a < 10 else 3).tolist()
 
 
 def ends():
@@ -74,7 +82,7 @@ def pieces(real="L"):
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", B.belly_pan()), ("deck", B.deck())):
+    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips()) if hasattr(B, "end_strips") else B.belly_pan()), ("deck", B.deck())):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())
@@ -574,7 +582,8 @@ class Report:
         self.done[title] = cases, need, blows
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
-        self.clear(W, cases)
+        if B.OFF:
+            self.clear(W, cases)
         for n in ("belly_pan", "deck"):                             # what the end of the sheet alone is tried with
             big = {}
             for k, (m, _, x, z) in enumerate(pads()):

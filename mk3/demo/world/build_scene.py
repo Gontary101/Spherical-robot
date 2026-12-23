@@ -289,7 +289,9 @@ def weather(coll, hours=2.0, step=0.08):
     print("weather: %.0f s, rain reached %.0f %% of the map, %.0f %% of that still damp" % (time.time() - t0, 100 * r.mean(), 100 * (M[..., 0][r] > 0.45).mean()), flush=True)
 
 
-KEPT = ("desk_bag", "desk_apple", "desk_bell", "prop_scarf", "prop_coat")
+# Taken out with J7, picture and shape together: the bag on the floor, apple and bell on the desk, scarf and coat on their pegs. J7 has other things there or nothing,
+# and a shape without a picture is an obstacle that nobody sees.
+GONE = ("desk_bag", "desk_apple", "desk_bell", "prop_scarf", "prop_coat")
 
 
 def dressing(path=os.path.join(bl.HERE, "dressing.json")):
@@ -415,16 +417,17 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
                 break
             c = (w[:, :2].min(0) + w[:, :2].max(0)) / 2
             put(f"trunk{i}_{j}", "cylinder", [np.hypot(w[:, 0] - c[0], w[:, 1] - c[1]).max(), (b - a) / 2], [c[0], c[1], (a + b) / 2], o)
-    # The recordings stand on this file. A thing in KEPT has got another picture since, inside its old shape or where the robot does not get to: the shape stays.
-    # Whatever is new without being in the file is picture only and named here.
+    # The recordings stand on this file: nothing leaves it unnoticed, and what is new without being in it is picture only and named here (check_reach.py says whether
+    # the robot can get to it).
     if os.path.exists(path) and not os.environ.get("NEW_SHAPES"):
         old, now = json.load(open(path)), {q[0]: q for q in out}
-        kept = [q[0] for q in old if q[0].startswith(KEPT)]
-        gone = [q[0] for q in old if q[0] not in now and not q[0].startswith(KEPT)]
+        out_ = [q[0] for q in old if q[0].startswith(GONE)]
+        old = [q for q in old if not q[0].startswith(GONE)]
+        gone = [q[0] for q in old if q[0] not in now]
         assert not gone, f"solid things that are no longer in the picture: {gone}"
         new = sorted({n.rsplit("_", 1)[0] for n in now} - {q[0].rsplit("_", 1)[0] for q in old})
-        out = [q if q[0].startswith(KEPT) else now[q[0]] for q in old]
-        print(f"dressing: {len(kept)} shapes kept as they were, changed: {[q[0] for q in old if q[0] in now and not q[0].startswith(KEPT) and now[q[0]] != q]}, picture only: {new}")
+        out = [now[q[0]] for q in old]
+        print(f"dressing: {len(out_)} shapes taken out, changed: {[q[0] for q in old if now[q[0]] != q]}, picture only: {new}")
     with open(path + ".tmp", "w") as f:
         f.write("[" + ",\n".join(json.dumps(q) for q in out) + "]\n")
     os.replace(path + ".tmp", path)

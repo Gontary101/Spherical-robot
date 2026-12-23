@@ -856,7 +856,7 @@ def _scanned_ball(m):
     lum = n.new("ShaderNodeRGBToBW", {0: c}).outputs[0]
     t = n.ramp(lum, 0.05, 0.42, 0.30, 1.18)
     dark = n.ramp(n.attr("black"), -0.0006, 0.0006)
-    white = n.hsv(n.mix((0.52, 0.49, 0.42), n.hsv(c, s=0.55, v=1.6), 0.25), v=n.math("ADD", t, n.ramp(n.noise(11, p, 5, 0.65), 0.3, 0.7, -0.30, -0.06)))
+    white = n.hsv(n.mix((0.64, 0.61, 0.54), n.hsv(c, s=0.55, v=1.8), 0.25), v=n.math("ADD", t, n.ramp(n.noise(11, p, 5, 0.65), 0.3, 0.7, -0.30, -0.06)))
     ink = n.hsv((0.036, 0.034, 0.034, 1.0), v=n.math("ADD", t, n.ramp(n.noise(7, p, 4), 0.3, 0.7, -0.1, 0.5)))
     paint = n.mix(white, ink, dark)
     q = n.math("ADD", n.noise(75, p, 9, 0.74), n.math("ADD", n.ramp(n.noise(13, p, 4), 0.34, 0.68, -0.07, 0.11), n.ramp(n.attr("seam"), 0.007, 0.0, 0.0, 0.10)))
@@ -865,7 +865,7 @@ def _scanned_ball(m):
     gone = n.math("MAXIMUM", gone, n.math("MULTIPLY", s, 0.7))
     c = n.mix(paint, n.mix(n.hsv(c, s=0.40, v=0.50), (0.150, 0.130, 0.105), 0.45), n.math("MULTIPLY", gone, 0.92))
     grey = n.math("MULTIPLY", n.ramp(n.noise(26, p, 9, 0.74), 0.46, 0.72), n.ramp(n.noise(5, p, 3), 0.36, 0.62, 0.2, 1.0))
-    c = n.mix(c, n.mix((0.19, 0.170, 0.140), (0.095, 0.085, 0.075), dark), n.math("MULTIPLY", grey, 0.55))
+    c = n.mix(c, n.mix((0.19, 0.170, 0.140), (0.095, 0.085, 0.075), dark), n.math("MULTIPLY", grey, 0.42))
     c = n.mix(c, (0.085, 0.105, 0.028), n.math("MULTIPLY", n.ramp(n.noise(6.0, p, 6, 0.65), 0.60, 0.74), 0.45))
     rim = n.math("MULTIPLY", n.ramp(n.attr("seam"), 0.0050, 0.0008), n.ramp(n.noise(24, p, 6, 0.65), 0.3, 0.7, 0.35, 0.90))
     c = n.mix(c, (0.085, 0.064, 0.043), rim)

@@ -502,7 +502,7 @@ def packs(k):
         k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_G10), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
         k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
         k.both(f"pack_ring{i}", q(6.0, y0 + T_G10, y0 + T_G10 + .4, 4.6), "LR", key="pack_ring", render="nylon_light", rho="peek")
-        k.link2(f"pack_ring{i}_{{s}}", f"pack_post{i}_{{s}}", "lies on its foot, under the silicone", "LR")
+        k.link2(f"pack_ring{i}_{{s}}", f"pack_post{i}_{{s}}", "lies loose on its foot, comes out with the pack", "LR")
         k.both(f"post_insert{i}", post_insert((1, -1)[i]), "LR", key="post_insert", render="steel", rho="steel")
         k.link2(f"post_insert{i}_{{s}}", "plate_{s}", "pressed in from inside with retaining compound", "LR")
         k.link2(f"pack_post{i}_{{s}}", f"post_insert{i}_{{s}}", "M6 thread with thread lock", "LR")

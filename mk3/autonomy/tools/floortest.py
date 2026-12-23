@@ -1,5 +1,5 @@
 """Returns from below the floor (dust, reflections) against true holes: what fast.through_floor drops, and what the elevation map makes of it.
-python3 tools/floortest.py      exit code 1 if dust makes holes in the floor, or a floor that has gone stays in the map longer than it would without the rule"""
+python3 tools/floortest.py      exit code 1 if dust makes holes in the floor, or a floor that has gone stays in the map for more than LATE. "Without the rule": without through_floor"""
 import os
 import sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
@@ -7,6 +7,7 @@ import numpy as np
 import fast
 import perception as pc
 
+LATE = {"hole 0.3 x 0.3 m": 1.5}            # s; all others 0.5. The ball sinks 38 mm into it; few rays go through so small a hole, and few are what a puddle gives as well
 EYE, B = 0.67, 99.0
 HOLES = {"flat": None, "edge, 1 m deep": (((1.0, B), (-B, B)), 1.0), "edge, 0.15 m deep": (((1.0, B), (-B, B)), 0.15), "trench 0.6 m": (((1.0, 1.6), (-B, B)), 0.4),
          "slot 0.3 m": (((1.0, 1.3), (-B, B)), 1.0), "hole 0.3 x 0.3 m": (((1.0, 1.3), (-0.15, 0.15)), 1.0)}
@@ -36,7 +37,7 @@ def scan(rg, hole, N=20000, dust=0.03):
 
 
 def main():
-    bad, old = [], []
+    bad = []
     for name, hole in HOLES.items():
         row = []
         for rule in (True, False):                                  # the map drives on with the floor whole for 3 s, then the hole opens
@@ -75,10 +76,7 @@ def main():
             bad += [name] * int(w1 > 0.002)
         else:
             print("%-18s opens after 3 s: the floor is out of the map after %s s (without the rule %s s)" % (name, "%.1f" % g1 if g1 is not None else "> 5", "%.1f" % g0 if g0 is not None else "> 5"), flush=True)
-            bad += [name] * int(g0 is not None and (g1 is None or g1 > g0 + 0.3))
-            old += [name] * int(g1 is None and g0 is None)
-    if old:
-        print("known limit, with the rule and without: where %s opens in a floor already known, the map keeps the floor for more than 5 s" % " or ".join(old))
+            bad += [name] * int(g1 is None or g1 > LATE.get(name, 0.5))
     print("floortest:", "FAILED " + ", ".join(bad) if bad else "PASS")
     return bool(bad)
 

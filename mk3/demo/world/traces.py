@@ -260,15 +260,51 @@ def joints(coll):
     a = math.atan((C["z1"] - C["z0"]) / (L.X_SQ - C["x0"]))
     e, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])          # along the sloping coping, up from it
     under = np.array([C["x0"], C["z0"]]) - n * L.COPING + e * 0.002                             # its lower front edge
-    zs = float(next(w for w in oldwall.loops() if w.name == "stair_cheek0").top(np.array(C["x0"] + g))) - 0.0008         # top of the head stone
-    for y0, y1 in C["y"]:
-        xf = C["x0"] + g + 0.009
-        prof = [(xf, zs - 0.004), (xf + 0.0005, zs + 0.0015), (xf + 0.003, (zs + under[1]) / 2 + 0.001), tuple(under + e * 0.007 - n * 0.0002), tuple(under + e * 0.030 - n * 0.0002)]
-        P = np.array([[(px, y, pz) for px, pz in prof] for y in np.linspace(y0 + g - 0.002, y1 - g + 0.002, 26)])
-        P[:, :3] = rough(P[:, :3], (-1, 0, 0), float(r.uniform(0, 9)))
-        b.sheet(P, "mortar_old", np.stack([P[..., 1], P[..., 2]], -1), uvoff=False)
-        for q in (P[0], P[-1]):                               # its ends
-            b.sheet(np.stack([q[:4], np.stack([np.full(4, q[3, 0] + 0.05), q[:4, 1], q[:4, 2]], 1)], 1), "mortar_old", uvoff=False)
+    for j, (y0, y1) in enumerate(C["y"]):                     # the bed of mortar between head stone and coping, struck back behind the stone and round its corners
+        o = bpy.data.objects[f"stair_cheek{j}"]
+        v, t = bl.arrays(o.data)
+        k = np.empty(len(o.data.polygons), np.int32)
+        o.data.polygons.foreach_get("material_index", k)
+        q = np.empty(len(t), np.int32)
+        o.data.loop_triangles.foreach_get("polygon_index", q)
+        old, lime = [[i for i, m in enumerate(o.data.materials) if m.name.split(".")[0] in names] for names in (("wall_old_s", "wall_old_l"), ("wall_old_j",))]
+        joint, t = t[np.isin(k[q], lime)], t[np.isin(k[q], old) & (v[t][..., 0].min(1) < C["x0"] + 0.4)]
+        T = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True)
+        ym, zu = (y0 + y1) / 2, float(under[1])
+        zt = min(T.ray_cast((C["x0"] + g + 0.020, ym + d, zu - 0.004), (0, 0, -1))[0].z for d in (-0.05, 0.0, 0.05))        # top of the stone, its front, its sides
+        xs = min(T.ray_cast((C["x0"] - 0.05, ym + d, zt - 0.03), (1, 0, 0))[0].x for d in np.linspace(-0.06, 0.06, 7))
+        ya, yb = (T.ray_cast((xs + 0.03, ym + s * 0.2, zt - 0.02), (0, -s, 0))[0].y - s * 0.0092 for s in (-1, 1))
+        u = np.array([(i, m, 24 - i - m) for i in range(25) for m in range(25 - i)]) / 24
+        w = np.einsum("uk,tkc->tuc", u, v[joint[v[joint][..., 0].min(1) < xs + 0.04]]).reshape(-1, 3)                # the pointing of the stones ends in this bed: its front lies a hair before it
+        w = w[(w[:, 0] < xs + 0.04) & (w[:, 2] > zt) & (w[:, 2] < zu + 0.012) & (np.abs(w[:, 1] - ym) < 0.12)]
+        R, ya, yb = 0.005, min(ya, w[:, 1].min() - 0.0009), max(yb, w[:, 1].max() + 0.0009)
+        hollow = lambda y: max(0.0, min(1.0, (min(y - ya, yb - y) - 0.012) / 0.02))                                  # noqa: E731,B023  not at its corners
+        ys, F = np.linspace(ya + R, yb - R, 40), []
+        for y in ys:                                          # as far behind the stone's face, which is hollow or full, as the pointing lets it
+            h = T.ray_cast((C["x0"] - 0.05, y, zt - 0.02), (1, 0, 0))[0]
+            p = w[np.abs(w[:, 1] - y) < 0.012, 0]
+            F.append(min(h.x + 0.0115, (p.min() if len(p) else 9.0) - 0.0009 - 0.0036 * hollow(y)))
+        F = np.pad(F, 4, mode="edge")
+        F = np.array([F[i:i + 5].min() for i in range(len(F) - 4)])
+        F = np.array([F[i:i + 5].mean() for i in range(len(F) - 4)])                # nowhere farther out than before the smoothing
+        c = np.linspace(0, math.pi / 2, 7)
+        path = [(F[0] + R + d, ya, 0, -1) for d in np.linspace(0.060, 0.002, 12)] + [(F[0] + R - R * math.sin(a_), ya + R - R * math.cos(a_), -math.sin(a_), -math.cos(a_)) for a_ in c]
+        path += [(x, y, -1, 0) for x, y in zip(F[1:-1], ys[1:-1])]
+        path += [(F[-1] + R - R * math.cos(a_), yb - R + R * math.sin(a_), -math.cos(a_), math.sin(a_)) for a_ in c] + [(F[-1] + R + d, yb, 0, 1) for d in np.linspace(0.002, 0.060, 12)]
+        rows, wob = [], float(r.uniform(0, 9))
+        for h in np.linspace(0, 1, 9):
+            row = []
+            for x, y, nx, ny in path:
+                top = zu + (x - under[0]) * e[1] / e[0] + 0.0005
+                z = zt - 0.004 + (top - zt + 0.004) * h
+                k = hollow(y) * math.sin(math.pi * h) ** 0.8
+                d = 0.0030 * k + 0.0010 * k * math.sin(41 * (x + y) + wob)
+                row.append((x - nx * d, y - ny * d, z))
+            rows.append(row)
+        P = np.array(rows)
+        P[1:-1] = P[1:-1] + 0.5 * (rough(P[1:-1], (-1, 0, 0), wob) - P[1:-1])
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[4], axis=0), axis=1))])
+        b.sheet(P, "mortar_old", np.stack([np.broadcast_to(s, P.shape[:2]), P[..., 2]], -1), uvoff=False)
     W = {w[0]: w for w in L.WALLS}
     x, y = W["south_wall"][1], W["south_wall"][4]             # the corner of the two walls
     line = np.array([(x - 0.028, y + 0.013), (x - 0.010, y + 0.0105), (x + 0.008, y + 0.009), (x + 0.018, y + 0.001), (x + 0.028, y - 0.010), (x + 0.038, y - 0.030)])

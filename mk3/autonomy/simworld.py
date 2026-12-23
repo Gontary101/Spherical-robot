@@ -451,11 +451,11 @@ class Sim:
         return D[ok] * dist[ok, None] + [0, 0, up]
 
     def _mirror(self, q, o, D, dist, ok):
-        """Water or polish on level ground (z = 0): `share` of the rays that end there go on from it as from a mirror and come back from what they meet,
+        """Water or polish on level ground (at height z, default 0): `share` of the rays that end there go on from it as from a mirror and come back from what they meet,
         so the point lies below the floor, as deep as that is high. The others: back from the floor, or (`rest` False) not at all, as on still water.
         q: box (x, y, half, half) or None = everywhere; share; rest; ceiling (m) or None = the sky, which returns nothing. The robot itself is seen in it too."""
-        P = o + D * dist[:, None]
-        on = ok & (np.abs(P[:, 2]) < 0.08) & (D[:, 2] < -0.02)
+        P, z = o + D * dist[:, None], q.get("z", 0.0)
+        on = ok & (np.abs(P[:, 2] - z) < 0.08) & (D[:, 2] < -0.02)
         if q["box"] is not None:
             on &= (np.abs(P[:, 0] - q["box"][0]) < q["box"][2]) & (np.abs(P[:, 1] - q["box"][1]) < q["box"][3])
         go = on & (self.rng.random(len(D)) < q["share"])
@@ -463,10 +463,10 @@ class Sim:
             ok[on & ~go] = False
         g = np.zeros(1, np.int32)
         for k in np.flatnonzero(go):
-            t = -o[2] / D[k, 2]
+            t = (z - o[2]) / D[k, 2]
             d = D[k] * [1, 1, -1]
-            m = mujoco.mj_ray(self.r.m, self.r.d, np.array([*(o + D[k] * t)[:2], 0.004]), d, np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, -1, g)
-            top = q["ceiling"] / d[2] if q["ceiling"] else np.inf
+            m = mujoco.mj_ray(self.r.m, self.r.d, np.array([*(o + D[k] * t)[:2], z + 0.004]), d, np.array([1, 1, 0, 0, 0, 0], np.uint8), 1, -1, g)
+            top = (q["ceiling"] - z) / d[2] if q["ceiling"] else np.inf
             m = min(m if m >= 0 else np.inf, top)
             ok[k] = t + m < 25.0
             dist[k] = min(t + m, 99.0) + self.rng.normal(0, 0.02)

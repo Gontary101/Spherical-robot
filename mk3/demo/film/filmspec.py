@@ -30,7 +30,7 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REC = os.path.join(HERE, "..", "rec")
-OUT = os.path.join(HERE, "out")
+OUT = os.environ.get("FILM_OUT") or os.path.join(HERE, "out")
 WORLD = os.environ.get("CAMPUS") or os.path.join(HERE, "..", "world", "out", "campus.blend")          # set CAMPUS / WORKSHOP / ROBOT to frozen copies for a long render
 WORKSHOP = os.environ.get("WORKSHOP") or os.path.join(HERE, "..", "world", "out", "workshop.blend")   # world/workshop.py: a file of its own for home, inside, end
 ROBOT = os.environ.get("ROBOT") or os.path.join(HERE, "..", "..", "out")
