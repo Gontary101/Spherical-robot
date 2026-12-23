@@ -532,6 +532,9 @@ def schedule(B, free=False, faults=None):
             for v_ in {P[q]["in"] for q in members(u) if q not in M and "t" not in P[q]} - {u}:      # room for the ways of the parts between it and the other units of the same whole that hover there
                 w_ = frame(plan, v_, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in members(v_)]) + w_
                 if (np.maximum(T_.min(0) - box[1] - p[-1], box[0] + p[-1] - T_.max(0)) < ROOM).all(): return W.r[-1], "near " + v_
+            if u != "robot" and (rest := [q for q in members(u) if q not in M and "t" not in P[q] and P[q]["in"] == u]):      # and between it and what is left of its own whole: the wheel's ring still has to come out past the star
+                w_ = frame(plan, u, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in rest]) + w_; far_ = float(np.clip(.9 * max(B.rad[q] for q in rest), ROOM, .28))
+                if (np.maximum(T_.min(0) - box[1] - p[-1], box[0] + p[-1] - T_.max(0)) < far_).all(): return W.r[-1], "near what is left of " + u
         w = try_(n, put, test, t)
         if W: [W.put(q) for q in M]
         return w
@@ -584,25 +587,51 @@ def schedule(B, free=False, faults=None):
             if done % 50 == 0: print(f" {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
         return max(clock.values())
     if faults is not None:
-        def fine(n):
-            for g in [n] + stuckon.get(n, []):
+        def fine(L, span=None):
+            """The first two that go through each other, one of them in L; span: only between these moments."""
+            for g in L:
                 i = W.i[g]; near = np.linalg.norm(W.c - W.c[i][None], axis=2) < (W.rad + W.rad[i] + .004)[:, None]; X = W.p[i].astype(float), W.q[i].astype(float)
+                if span: near &= ((W.r >= span[0]) & (W.r <= span[1]))[None]
                 for j in np.flatnonzero(near.any(1)):
-                    if j == i or W.N[j] == g + "~" or W.N[j] + "~" == g: continue
+                    if j == i or W.N[j] == g + "~" or W.N[j] + "~" == g or span and W.N[j].rstrip("~") in L: continue
                     t, _ = meet(B, plan, g, W.N[j], W.r, near[j], .0015, X, (W.p[j].astype(float), W.q[j].astype(float)), TOUCH / 2)
                     if t is not None: return t, W.N[j]
             return None
 
         def again(n):
             if bad := clash(n): return bad
-            W.put(n); [W.put(g) for g in stuckon.get(n, [])]; return fine(n)
-        new = []; last = lambda r, a, b: max((n for n in (a.rstrip("~"), b.rstrip("~")) if "t" in P[n] and P[n]["t"] - .01 <= r <= P[n]["t"] + P[n]["T"] + .01), key=lambda n: (n not in B.wire, "on" not in P[n], P[n]["t"]), default=None)
+            W.put(n); [W.put(g) for g in stuckon.get(n, [])]; return fine([n] + stuckon.get(n, []))
+
+        def around(n):
+            """A unit goes round what is in its way to the place where it hovers: same moments, same place, so that nothing after it changes. -> is there such a way"""
+            u, M, x = U[n]["in"], members(n), U[n]; T = np.concatenate([out(q) for q in M]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); d = np.array(x["dir"]); old = x.get("by"); f = frame(plan, u, np.array([x["t"]]))[0]; w = np.array(x["at"]) - f - d * x["L"]
+            model = B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = np.array([q in set(M) for q in W.N])[:, None]; far = float(np.linalg.norm(w))
+            for c in range(1, 6 * len(ROUND)):
+                x["by"] = round_(c, d, f + mid + d * x["L"], f, w, far); p = frame(plan, n, W.r); ks, free_ = way(n, x, .3); bad = W.hits(model, (T.min((0, 1)), T.max((0, 1))), p + mid, rad, p, np.tile([1.0, 0, 0, 0], (len(p), 1)), ks, own | free_)
+                if not bad: [W.put(q) for q in M]; bad = fine(M, (x["t"], x["t"] + x["T"]))
+                if n in WATCH: print(f"    {n} way {c}: {bad}", flush=True)
+                if not bad: return True
+            x.pop("by") if old is None else x.update(by=old); [W.put(q) for q in M]; return False
+
+        def riding(q, r):
+            """The unit that carries this piece at this moment."""
+            u = P[q]["in"]; o = None
+            while u != "robot":
+                if not U[u].get("stay") and U[u]["t"] - .01 <= r <= U[u]["t"] + U[u]["T"] + .01: o = u if o is None or U[u]["t"] > U[o]["t"] else o
+                u = U[u]["in"]
+            return o
+        new, units = [], []; last = lambda r, a, b: max((n for n in (a.rstrip("~"), b.rstrip("~")) if "t" in P[n] and P[n]["t"] - .01 <= r <= P[n]["t"] + P[n]["T"] + .01), key=lambda n: (n not in B.wire, "on" not in P[n], P[n]["t"]), default=None)
         for r, a, b in sorted(faults):
             n = last(r, a, b)
             if n in new: continue
+            if n is None and b != "floor~" and (V := sorted({v for q in (a.rstrip("~"), b.rstrip("~")) if (v := riding(q, r))}, key=lambda v: -U[v]["t"])):      # two units, or a unit and what stands in its way
+                if not set(V) & set(units):
+                    v = next((v for v in V if around(v)), None); units.extend(V); print(f"  {a} / {b} at {r:.3f} s: " + (f"{v} goes round" if v else f"no other way for {', '.join(V)}"), flush=True)
+                    if not v: stuck.append((V[0], (r, b), None))
+                continue
             if b == "floor~" or n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
             u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
-        plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
+        plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces and {len(units)} units have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
     if os.environ.get("ONLY") == "units": raise SystemExit(f"{len(stuck)} not free: {stuck}")
     while k < len(sub): n, t, x, no = sub[k]; seat.clear(); lines.clear(); apart_(n, max(T1 - OVER + x, t, *(P[q]["t"] for q, _ in B.items(n)[:no] if "t" in P.get(q, {}))), no); k += 1

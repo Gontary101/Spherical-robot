@@ -223,16 +223,17 @@ State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works o
 5. What does not hold is under "Known limits"; it is published, not to be tuned again without a new decision.
 6. `mk3/out/bench_lowlevel.json` is OLD (22 Dec, before c6). The numbers that count are the two release tables here; `release.py` makes them again.
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 14:43 UTC)
-23 Dec 14:26 UTC.
-- **The code is frozen (`mk3/stairs/next/`) and the one proof runs** on seeds from 33000: see the next section, written before its start. Its number is published as it is. No tuning afterwards, no second proof.
-- Until it is back no valid count on unseen seeds exists. The files directly in `mk3/stairs/` are still the old ones with the wrong centre of mass; their numbers (~~97 of 100~~) are not valid. Everything marked *[wrong centre of mass]* below likewise.
-- The design's 400 climbs with the frozen code: 396 to the end, 388 inside every limit, 2 HARD stops, 2 gave up safely, 0 falls. 60 stops for a person: 60 to the end, 59 inside.
-- Known limits, not cured: (1) with a speed scale about 3 % wrong the crossing can stall just below the top and the robot drops back one step, beyond what its parts stand (2 in 400). (2) With 4 kg a tip now and then lands harder than its overlap limit (7 in 270). (3) From below 26 deg a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged.
-- `python3 mk3/stairs/next/test_stairs.py` ends with exit code 0 (7 rules, the two stalls as a known limit; about 2 minutes).
-- Setting of all numbers: simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52". Two climbs with the released control c6 (`autonomy/tools/c6`) gave the same values in all 115 columns.
-- After the proof: files of `next/` to `mk3/stairs/`, test on a fresh clone, message to the autonomy (contract below), one climb inside every limit for the film.
-- Down: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Not usable. Nose first never works.
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 15:25 UTC)
+23 Dec 15:30 UTC. **Stairs are NOT proven.** The one proof is run and MISSED its rule (0 falls, at least 95 % to the end), only because of the fall.
+- **Result, unseen seeds, 7 steps of 128.6 x 320 mm: 495 of 500 simulated climbs reach the top (99.0 %), 478 inside every limit (95.6 %), 1 fall (33286), 1 HARD stop, 1 rolled back one step and caught, 2 gave up safely.** Next sections: tables, then why it fell.
+- **No climb outside simulation.** For a first real test: nobody on or below the stairs, the robot on a rope. Climbing with people near is closed (contract below).
+- **Only stairs of 128.6 x 320 mm, uneven by up to 5 mm. The climber does NOT check the size.** On 150 x 300 and on 170 x 290 mm it starts and fails: 0 of 80 to the top, 5 falls, up to 4,788 N along an arm (limit 600). Whoever calls it has to measure the size and refuse.
+- The code is frozen in `mk3/stairs/next/` (ctl.py 8a0fdaea67b2). The files directly in `mk3/stairs/` are older and have the wrong centre of mass: do not use them. Everything marked *[wrong centre of mass]* below likewise.
+- `python3 mk3/stairs/next/test_stairs.py` ends with 0, **two known stalls allowed** (30169, 30387).
+- Known and not cured: a crossing can stall just below the top and the robot falls back a step, beyond what its parts stand. In the proof 3 of 500 (33286, 33901, 33081), in the design's 400 two.
+- Film: `demo/rec/stairs.json` is seed 33613 driven AGAIN in the town, not one of the 500. Caption: "495 of 500 simulated climbs reach the top, 1 fall: not proven yet".
+- Down is not done: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Nose first never works.
+- Setting of all numbers: simulation, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
 
 ### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 15:01 UTC)
 23 Dec 15:00 UTC. LAST ROUND. The code in mk3/autonomy is 37b8935d plus one line for recordings. The version to come is **e22e7269** (`tools/frozen/e22e7269.tar.gz`, unpack over mk3/autonomy; md5: `cat *.py | md5sum`), under test: 50 drives at drops beside things and eight missions, kinematic. It goes in if no drive goes over and at least 5 of 8 missions finish (09cbd711, one before: 5 of 8), otherwise c150fe45, same place. Decided by 16:00; after that nothing is tuned, only counted.

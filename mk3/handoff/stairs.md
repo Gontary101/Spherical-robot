@@ -1,15 +1,16 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-23 Dec 14:26 UTC.
-- **The code is frozen (`mk3/stairs/next/`) and the one proof runs** on seeds from 33000: see the next section, written before its start. Its number is published as it is. No tuning afterwards, no second proof.
-- Until it is back no valid count on unseen seeds exists. The files directly in `mk3/stairs/` are still the old ones with the wrong centre of mass; their numbers (~~97 of 100~~) are not valid. Everything marked *[wrong centre of mass]* below likewise.
-- The design's 400 climbs with the frozen code: 396 to the end, 388 inside every limit, 2 HARD stops, 2 gave up safely, 0 falls. 60 stops for a person: 60 to the end, 59 inside.
-- Known limits, not cured: (1) with a speed scale about 3 % wrong the crossing can stall just below the top and the robot drops back one step, beyond what its parts stand (2 in 400). (2) With 4 kg a tip now and then lands harder than its overlap limit (7 in 270). (3) From below 26 deg a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged.
-- `python3 mk3/stairs/next/test_stairs.py` ends with exit code 0 (7 rules, the two stalls as a known limit; about 2 minutes).
-- Setting of all numbers: simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52". Two climbs with the released control c6 (`autonomy/tools/c6`) gave the same values in all 115 columns.
-- After the proof: files of `next/` to `mk3/stairs/`, test on a fresh clone, message to the autonomy (contract below), one climb inside every limit for the film.
-- Down: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Not usable. Nose first never works.
+23 Dec 15:30 UTC. **Stairs are NOT proven.** The one proof is run and MISSED its rule (0 falls, at least 95 % to the end), only because of the fall.
+- **Result, unseen seeds, 7 steps of 128.6 x 320 mm: 495 of 500 simulated climbs reach the top (99.0 %), 478 inside every limit (95.6 %), 1 fall (33286), 1 HARD stop, 1 rolled back one step and caught, 2 gave up safely.** Next sections: tables, then why it fell.
+- **No climb outside simulation.** For a first real test: nobody on or below the stairs, the robot on a rope. Climbing with people near is closed (contract below).
+- **Only stairs of 128.6 x 320 mm, uneven by up to 5 mm. The climber does NOT check the size.** On 150 x 300 and on 170 x 290 mm it starts and fails: 0 of 80 to the top, 5 falls, up to 4,788 N along an arm (limit 600). Whoever calls it has to measure the size and refuse.
+- The code is frozen in `mk3/stairs/next/` (ctl.py 8a0fdaea67b2). The files directly in `mk3/stairs/` are older and have the wrong centre of mass: do not use them. Everything marked *[wrong centre of mass]* below likewise.
+- `python3 mk3/stairs/next/test_stairs.py` ends with 0, **two known stalls allowed** (30169, 30387).
+- Known and not cured: a crossing can stall just below the top and the robot falls back a step, beyond what its parts stand. In the proof 3 of 500 (33286, 33901, 33081), in the design's 400 two.
+- Film: `demo/rec/stairs.json` is seed 33613 driven AGAIN in the town, not one of the 500. Caption: "495 of 500 simulated climbs reach the top, 1 fall: not proven yet".
+- Down is not done: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Nose first never works.
+- Setting of all numbers: simulation, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
 
 ## The one proof of 23 Dec, written down BEFORE the start
 Rule since 23 Dec 11:22 UTC (coordinator, after the owner's word that the project must not go in circles): one last round, the design's 400 once more, freeze, then ONE proof on seeds nobody has looked at. No rehearsal, no second proof, no tuning afterwards. The number is published as it is. This replaces "Second proof: marks" below.
@@ -39,6 +40,62 @@ Added 14:29 UTC, before any set was complete (coordinator): if the two machines 
 
 Changed since 11:02: the front tip waits above the nosing while it comes down until it is over its tread; no lift of the front arm without room (it gives up instead). Not better on the whole, but without the blind lift. Worse in single values: most overlap of a tip beyond its formula .73 mm (30157; before .40; allowed .15); landing after the stall in 30387 2,146 N on a tread (before 1,522; 2,180 allowed once): that is only 34 N below the line that may be reached once. **After a HARD stop the robot has to be inspected before it climbs again**. Better: most force along an arm at its root 737 N (16586; before 1,039; 600 allowed).
 
+## Result of the one proof, 23 Dec: MISSED
+Rule: 0 falls and at least 95 % of 500 to the end. Measured: **1 fall, 495 of 500 to the end (99.0 %)**. Stairs of 7 steps of 128.6 x 320 mm, simulation, frozen code. No second proof, no change afterwards. All eight sets were run on two machines and agree in every climb (to 1e-16).
+| set | drawn | refused at the bottom | begun | to the end | inside every limit | HARD stop | gave up safely | rolled back, caught | fell |
+|---|---|---|---|---|---|---|---|---|---|
+| p1 (33000) | 123 | 23 | 100 | 99 | 93 | 1 (33081) | 0 | 0 | 0 |
+| p2 (33200), 4 kg | 127 | 27 | 100 | 99 | 97 | 0 | 0 | 0 | **1 (33286)** |
+| p3 (33400) | 127 | 27 | 100 | 100 | 99 | 0 | 0 | 0 | 0 |
+| p4 (33600), 4 kg | 108 | 8 | 100 | 99 | 95 | 0 | 1 (33692) | 0 | 0 |
+| n (33800), friction .6 to .9 | 143 | 43 | 100 | 98 | 94 | 0 | 1 (33841) | 1 (33901) | 0 |
+| **these five** | **628** | **128** | **500** | **495 (99.0 %)** | **478 (95.6 %)** | **1** | **2** | **1** | **1** |
+| ht (34000), asked to stop at any moment | 38 | 8 | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| hc (34100), asked to stop in a crossing | 37 | 7 | 30 | 30 | 30 | 0 | 0 | 0 | 0 |
+| j (34200), the pose jumps | 23 | 3 | 20 | 19 | 19 | 1 (34215, 626 N along an arm) | 0 | 0 | 0 |
+
+| of the 500 | begun | to the end | inside every limit |
+|---|---|---|---|
+| robot below 36.5 kg / 36.5 to 38 / above 38 kg | 96 / 99 / 305 | 93 / 99 / 303 | 92 / 97 / 289 |
+| true friction below .66 / .66 to .70 / .70 to .75 / above | 3 / 162 / 270 / 65 | 3 / 161 / 268 / 63 | 2 / 156 / 259 / 61 |
+
+The 495 that got to the end: 5.0 s per step (median; most 6.7), nose up at most 67 deg, down 32, lean 1.8; worst motor 18 N m rms (median; most 22, allowed 40). Tyre pressed in at most 5.8 mm at an edge; tip at most .44 mm beyond its formula (allowed .15). The body touched a step in 6 climbs, at most 1.5 mm.
+
+Most load in N; in brackets with the climbs that did not get to the end:
+| cargo | wheel on an edge (600, once 820) | wheel on a tread (1,440, once 2,180) | front tip (515) | rear tip (383) | front arm at its root (never above 600) | rear arm at its root (570) |
+|---|---|---|---|---|---|---|
+| 0 kg | 548 (776) | 621 (1,327) | 229 (1,170) | 327 (409) | 415 (2,018) | 335 (605) |
+| 2 kg | 450 (450) | 977 (977) | 233 (233) | 335 (335) | 314 (314) | 358 (358) |
+| 4 kg | 491 (1,374) | 693 (2,637) | 287 (287) | 353 (907) | **711** (711) | 400 (1,970) |
+
+One climb that got to the end (33022, 39.7 kg) passed a line "never": 711 N along the front arm. The other 16 outside a limit: 11 a tip beyond its overlap, 5 the body on a step.
+
+### Why 33286 fell and 33901 rolled back: where the next person starts
+| | 33286, fell | 33901, rolled back one step, caught |
+|---|---|---|
+| robot | 39.1 kg, 4 kg cargo, friction .69 | 35.1 kg, no cargo, friction .78 |
+| error of the wheels' distance | +2.1 % | +.6 % |
+| step 5 / step 6: rear arm lifts at | 22.82 s: .51 m/s, nose at 45 deg and still rising 1.0 rad/s | 25.57 s: .53 m/s, 40 deg, rising 1.7 rad/s |
+| nose rises to | 70 deg; the drive has to let go | 68 deg; the same |
+| stalls | 23.31 s, axle right above the nosing, 3 mm past the riser | 25.79 s, 25 mm before the riser |
+| back in the notch | 24.03 s with .43 m/s | 26.5 s with .26 m/s: held. Second try 29.23 s, the arm lifts even earlier; back at 32.30 s with .43 m/s |
+| then | bounces, over the edge behind at 25.0 s, down four steps with up to 1 m/s, on its side at 27.0 s | over the edge behind at 33.5 s, caught on step 5 |
+| most load | 2,637 N on a tread, 1,970 N along the rear arm | 2,018 N along the front arm |
+
+**Same chain in both:** the rear arm lifts slowly, with the nose high or still turning up; the nose passes 63 deg, the drive must let go so that the robot does not turn over, the last speed is missing, it stalls at the top, where no arm reaches a tread. It comes back into the notch at .43 m/s, and the notch does not hold that. 33081 (HARD stop, +3.0 %) is the same chain, held by the notch, as are 30169 and 30387 of the design's climbs.
+**The last moment to stop it is before the rear arm lifts.** Until then both arms carry and it can roll back gently. After that nothing holds it: this is why no way back cured it (section "The way back near the top").
+**What shows it at that moment.** All 1,403 lifts of sets p1 and n, plus 33286, compared (5 failed, in 3 climbs):
+| at the lift of the rear arm | lifts | of them failed |
+|---|---|---|
+| nose rising less than 1 rad/s | 1,247 | 0 |
+| rising 1 rad/s or more | 156 | 5 |
+| pitch (rad) + .25 s x rate of 1.03 or more | 101 | 5 |
+| the same, and slower than .56 m/s | 20 | 5 |
+
+So the rate alone is no alarm: 151 of 156 such lifts went well. All three together leave 15 false alarms in 1,403 lifts. **This line was drawn after looking at these very climbs: a hint, not a result.** A false stop costs something too (section "Go / no-go"; measured with the wrong centre of mass).
+**To try first:** do not lift the arm while that sum is above the line; keep both arms down and let the nose come back. And at the second try change something: in 33901 and 33081 the arm lifted even earlier than at the first. New seeds from 36000; everything below 35400 has been seen.
+The speed scale is not the cause: it was +.6 % in 33901, and 56 of the 201 climbs compared here had 2 % or more either way.
+
 ## Two larger stairs, written down BEFORE the start
 23 Dec 14:43 UTC, asked for by the coordinator, to be run after the proof with the same frozen code; nothing tuned for these sizes, the result is published as it is. Command: `bash geo35.sh <folder> 2`.
 | stairs (7 steps) | friction | cargo | seeds upward from | climbs begun |
@@ -48,6 +105,17 @@ Changed since 11:02: the front tip waits above the nosing while it comes down un
 
 170 x 290 counts as climbed only if none of the 40 falls and at least 38 (95 %) get to the end without passing a line "never" (along an arm at its root 600 / 570 N, short blows, main wheel 820 N on an edge, 2,180 N on a tread). The share inside every limit is shown beside it.
 Known before the start: the climber does **not** check the size. It gets the rise and the place of the first two risers from the map when it is called and climbs whatever it is given; there is no refusal by rise or tread in it.
+
+**Result (15:07 UTC): it fails on both, completely.** For information; no rule depends on it any more.
+| stairs (7 steps) | drawn | refused (friction) | begun | to the end | falls | HARD stop | rolled back, caught | gave up safely | steps done at most |
+|---|---|---|---|---|---|---|---|---|---|
+| 150 x 300 mm | 50 | 10 | 40 | **0** | **4** | 27 | 7 | 2 | 3 (30 of 40 did one) |
+| 170 x 290 mm | 44 | 4 | 40 | **0** | **1** | 24 | 12 | 3 | 1 (27 of 40 did one) |
+
+Most load: 4,788 N along the front arm (limit 600), 1,510 N on an edge (once 820), 2,999 N on a tread (once 2,180). It does not refuse, it starts and breaks something. The references were found for 128.6 x 320 mm only. Between that and 150 x 300 nothing has been measured.
+
+**Why there is no guard in the climber.** Asked for on 23 Dec: go only if the rise is 128.6 +-6 and the tread 320 +-6 mm. When it is called the climber knows only the place and height of the first two risers from the map. With the map's errors the tread it sees is 320 +-25 mm and the rise 129 +-6.5 mm (one standard deviation), so that guard would let only 12 % of the RIGHT stairs through (`dbg/size.py`). A wider one on the rise alone, up to 145 mm, would pass 99.5 % of the right ones, none of 170 x 290, but 22 % of 150 x 300.
+So whoever calls it has to measure the whole flight (height of the landing divided by the number of steps, length divided by the treads) and refuse any other size.
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
@@ -168,17 +236,17 @@ With 6 to 10 crossings a climb that costs more than the 1 climb in 100 it can sa
 - A long stop used to be a trap: the robot counts its heading itself, and the gyro's zero (.02 deg/s) turned that by 12 deg in 10 min. It stood well and fell sideways when it went on (seed 15206). Since 23 Dec 08:27 UTC nothing is counted while it rests (`ctl.rests`).
 - The stop tests C1 and C2 of the proof never hit a bad moment: they stop at rest in a notch, because the camera shows nothing. New blocks for that: C3 (any moment of the climb) and C4 (in the middle of a crossing), 20 climbs each, `dbg/hold.py`.
 
-**CONTRACT WITH THE AUTONOMY: people near stairs** (set by the coordinator, 23 Dec 07:52 UTC)
+**CONTRACT WITH THE AUTONOMY: people near stairs** (set by the coordinator, 23 Dec 07:52 UTC; closed by the result of the proof, 15:00 UTC)
+0. **NOT PROVEN: NO CLIMB OUTSIDE SIMULATION. For a first real test: nobody on or below the stairs, and the robot on a rope.** The points below say how it is meant to work once a proof is met; they allow nothing today.
 1. No climb begins while anybody is on the stairs, on the first 1.5 m of the landing, or within 3 m of the foot of the stairs.
 2. Somebody comes during a climb: `hold = True`, until nobody is on the stairs or nearer than 1 m. The robot then stands within 8 s and .37 m along the stairs. Asked on the last step it rolls onto the landing instead: that is why the landing has to be free.
 3. In the notch it is something that people walk round. It can stand there for hours (see above); 10 min is what has been tried. Whether somebody is called before that is for the autonomy to decide.
 4. Start: axle .8 to 1.0 m before the first riser, square to it (+-.1 m sideways, +-5 deg), arms unfolded, .8 m free ahead of and behind the axle, ground flatter than 1 deg.
-5. This holds only if all stops of the proof (sets ht and hc) end without a fall, a HARD stop or a step rolled back. If not, the robot climbs only with nobody in sight.
-6. (4b.) **Speed scale:** the distance the wheels count has to be right within +-2.5 % when a climb begins. A sensible line, not a proven one: in the 400 climbs of 23 Dec 11:02 UTC both that stalled below the top (30169, 30387) had +2.9 and +3.0 %, the end of what is simulated (+-3 %); 31 climbs had +2.5 % or more, none of the other 369 stalled. Tried and dropped: correcting the place of the nosing behind by 9 mm always (the rear arm touched a step in 3 of 27 heavy climbs), or by 12 or 18 mm only when the arm lifts early (cures one of the two and not the other).
-   For later, not built: on the way to the stairs the localisation measures the ground covered against the wheels' (metres of flat ground, 20 poses a second), so the robot can learn its own scale before step 1, to well below 1 %.
+5. Points 1 to 4 were to hold only if the proof is met. All 60 stops for a person ended well (sets ht, hc: 60 of 60 to the end, all inside every limit), but one of the 500 climbs fell down four steps. So they do not hold.
+6. **The error of the wheels' distance is no protection.** (Until 23 Dec 15:00 a line stood here: right within +-2.5 % and it is safe. That was wrong: the climb that fell had +2.1 %, the one that rolled back a step +.6 %.) Tried and dropped: correcting the place of the nosing behind by 9 mm always (the rear arm touched a step in 3 of 27 heavy climbs), or by 12 or 18 mm only when the arm lifts early (cures one of two stalls and not the other).
 7. **It may give up on a tread.** If the front tip has no room to rise past the next nosing, the robot waits 1.5 s, stands 12 mm further back with the nose higher, tries twice, then says so (`gave_up`) and stands on both arms. It never lifts the arm without that room (until 23 Dec it did after 1.5 s). The autonomy has to call somebody: a robot must never wait for ever on a stair.
 8. **From below 26 deg of contact angle a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged.** It has to be inspected after a HARD stop before it climbs again.
-
+9. **SIZE: ONLY 128.6 x 320 MM, UNEVEN BY UP TO 5 MM. THE CLIMBER DOES NOT CHECK IT.** It takes rise and place of the first two risers from the map and climbs whatever it is given. The autonomy has to measure the whole flight and refuse any other size BEFORE it calls the climber (section "Two larger stairs").
 **Friction.** `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration and from the torque. It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
 Calibrated and measured again 23 Dec with the right centre of mass (new seeds, 0/2/4 kg):
 | ground | mean error | spread | refused with true friction from .75 on |

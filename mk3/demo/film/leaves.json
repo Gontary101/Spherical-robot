@@ -18,7 +18,7 @@
 ],
 "people": [
 "b84f356396ad7e4e",
-"a627a1bb485cc077",
+"39130f031818b5fb",
 "9908e30619c0e6bf from 19.000 s"
 ],
 "sense": [
@@ -28,8 +28,13 @@
 ],
 "ramp": [
 "8a26c25bc5a7a921",
-"72ae1810eee4f99b",
+"5670ece1dd635160",
 "9908e30619c0e6bf from 31.000 s"
+],
+"stairs": [
+"c21f12a0897c2cc8",
+"bceaafd2e4381120",
+"9908e30619c0e6bf from 39.000 s"
 ],
 "push": [
 "dda6fe80774b4a7d",
@@ -37,8 +42,8 @@
 "9908e30619c0e6bf from 41.000 s"
 ],
 "getup": [
-"7a65673edf9c28de",
-"204e2de62b34faca",
+"bba5e316fb9bc183",
+"64d5fe474dfb7052",
 "9908e30619c0e6bf from 45.000 s"
 ],
 "cafe": [
@@ -48,7 +53,7 @@
 ],
 "desk": [
 "4b3975e224ea7368",
-"f75dc83d0da00ef9",
+"9a36ee9ed99901c3",
 "9908e30619c0e6bf from 55.000 s"
 ]
 }
