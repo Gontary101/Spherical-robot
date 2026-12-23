@@ -233,15 +233,18 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: controller c6 (candidate `tools/c6rc3`, not released) for steps 3 to 5.
 - Go on with: `cd mk3/autonomy/tools && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python quick.py "LiDAR 60 deg blind sector/0" "dust: spurious returns 3 %/1" && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python drop.py 72 6 1000 kin`
 
-### slam (`mk3/handoff/slam.md`, changed 23 Dec, 06:14 UTC)
-(23 Dec, 06:20 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
+### slam (`mk3/handoff/slam.md`, changed 23 Dec, 06:59 UTC)
+(23 Dec, 07:00 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
 - TWO VERSIONS of the filter. Version 1 (commit d648a4a) is what the seven counted drives (111, 112, 114, 116, 213, 215, 217) say: drift over 100 m 0.18 to 0.29 %, end 0.11 to 0.72 m, with loops closed 0.02 to 0.12 m, false loops 0 of 785 in 28 runs (counted 22 and 23 Dec).
   Version 2 = version 1 + the cut (`LIO.cut`) + two faces per cell (`faces.py`) + faster registration of loops + joining after a cut (`Slam._witness`). FROZEN 23 Dec 06:05: lio 8b6e6002, odom c0b1afe7, slam 8ceac4da, loops 0e8715e4, faces 062baa57 (md5).
   What COUNTS for version 2: 251 (bench), 252 (yard), 253 (blocks), 256. The seven drives and 113 run again with it, "drives known". Tuning drives: 151, 153, 154. Change nothing in these five files before the count is through.
 - Known fault of version 1: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives (114 later: none). That is what the cut is for, see "Fields to stop on".
 - Tuning of version 2: no false loop on 151 and 154; after a drop found again within 1.5 to 5 m on 151 (10 m with the LiDAR covered). Not found when carried onto ground it had never seen; it says so.
-- Running: 24 cases (251 to 253), 60 min of ordinary driving. 254 and 255 (yard) are spoilt: fell while climbing the loading ramp at x 57.95, y -31.3 and stuck, not because of the push; 256 goes the round instead, which does not come near it.
-- Next: look-alike streets; 20 s blind; metres and seconds until it has found itself in a known map (tuning with the older joining: 10 to 80 m, a few not within 80 m); time per scan on a quiet machine (10 Hz on the robot's computer is not shown).
+- Version 2 COUNTED on 251 to 253 (24 cases not told, 24 told): 0 false loops of 200; cut within 0.8 s (told 0.3 s); every joining right (at most 0.34 m off while it says it knows). It found its place again in 8 of 12 with the LiDAR open, in 2 of 12 with it covered; else it said that it does not know.
+- Version 2 on the known drives (60 min of ordinary driving): one false cut so far, 114 at 48 s: a smooth street front (x 21, y -25), the scans pull along the street and the wheels are right; joined again only after 295 m. Missing: 213, 113 and the new drive 256 (the round, three pushes;
+  254 and 255 are spoilt: fell while climbing the loading ramp at x 57.95, y -31.3, not because of the push). Idea for version 3: count the pull only along directions the scan really fixes.
+- Joint run of autonomy and mapper: `slam/together.py` is written, NOT yet run.
+- Next: look-alike streets (seeds 31 to 36, in the queue); 20 s blind; metres and seconds until it has found itself in a known map (tuning with the older joining: 10 to 80 m, a few not within 80 m); time per scan on a quiet machine (10 Hz on the robot's computer is not shown).
 - Recordings, keyframes and results that cannot be made again quickly: scratch folder `slam/keep/keep1.tar`; the town they belong to (fingerprint 4b6fca2ecd38) is commit 9ee9379.
 - Blocked by: nothing. Autonomy has written `new_map` and `learner` (`autonomy/stack.py`); the two have not run together yet.
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds used up: 0, 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217, 251 to 256).
