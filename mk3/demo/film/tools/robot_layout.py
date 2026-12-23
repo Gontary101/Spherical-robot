@@ -49,6 +49,9 @@ def load(robot=None):
     for n in piece:                                              # inserts and press nuts sit in their part
         j = re.sub("_(insert|pem)$", "", n)
         if j != n and j in J["joints"]: piece[n] = J["joints"][j]["members"][-1]
+    f = os.path.join(robot, "sequence.json")                     # what cad/sequence.py moves by itself is a piece of its own
+    for m in [m for L in json.load(open(f))["units"].values() for m in L] if os.path.exists(f) else ():
+        if m["how"] == "slide" and m["what"] in piece and piece[m["what"]] not in m.get("parts", []): piece[m["what"]] = m["what"]
     f = os.path.join(robot, "joined.json"); join = json.load(open(f)) if os.path.exists(f) else {}; J["joined"] = {p: join[piece[p]] for p in piece if piece[p] in join and join[piece[p]] in piece.values()}      # what robot_build.py join wants to come in already joined to its neighbour
     for n, h in J["joined"].items(): piece[n] = h
     for n in piece:                                              # the piece of a piece
@@ -307,7 +310,7 @@ def main():
     import pickle
     if "check" in sys.argv: G, J = load(); o = json.load(open(FILE))["pieces"]
     else:
-        C = os.path.join(FILM, "out", "items.pkl"); k = [FS.sha(os.path.join(FS.ROBOT, n)) for n in ("robot.glb", "parts.json", "joined.json") if os.path.exists(os.path.join(FS.ROBOT, n))] + [FS.sha(os.path.abspath(__file__))]; have = pickle.load(open(C, "rb")) if os.path.exists(C) else (None, None)      # 1 minute saved when only a rule of the place changes
+        C = os.path.join(FILM, "out", "items.pkl"); k = [FS.sha(os.path.join(FS.ROBOT, n)) for n in ("robot.glb", "parts.json", "sequence.json", "joined.json") if os.path.exists(os.path.join(FS.ROBOT, n))] + [FS.sha(os.path.abspath(__file__))]; have = pickle.load(open(C, "rb")) if os.path.exists(C) else (None, None)      # 1 minute saved when only a rule of the place changes
         if have[0] != k: have = k, items(); os.makedirs(os.path.dirname(C), exist_ok=True); pickle.dump(have, open(C, "wb"))
         I, G, J = have[1]; B, D = fit(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J)
         if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))

@@ -1,6 +1,6 @@
 #!/bin/bash
 # A controller has come out (its folder is in mk3/autonomy/tools): everything the film needs from it, one command.
-#   tools/released.sh c6 [take,take]       for all shots of the film that wait for it and that takes.py can make; the mission (autonomy/play.py) is not made here, its recordings are checked too
+#   tools/released.sh c6 [take,take]       for all shots of the film that wait for it and that takes.py can make; "-" instead: no takes. The mission (autonomy/play.py) is not made here, its recordings are checked too; not the section about the robot (tools/new_robot.sh)
 # 1. takes with that folder   2. loose leaves against all recordings   3. joints.py: the robot's moving parts against each other over the whole recording, every 4 mm of motion   4. verify.py on every shot of it, every 6th frame, one after the other (about 10 minutes a shot)
 # 5. what filmspec.fit still says against each shot at quality final. Log and results: out/released_<controller>.log, out/verified.json. Exit 0: every check passed; 1: something found; 3: a check broke off, NOT CHECKED (tools/verdict.sh).
 #    FAR=cad (or sim, speed): verify.py on that rented machine instead, FAR_SHOTS (3) shots at a time with 2 cores each (tools/verify_far.sh)
@@ -21,7 +21,7 @@ if [ "$takes" != - ]; then $SIM takes.py "$takes" 2>&1 | tee -a $L || { say "a t
 shots=$($FPY - "$c" <<'P'
 import sys
 import filmspec as F
-f = F.film(); print(",".join(s["id"] for s in f["shots"] if s["controller"] == sys.argv[1] and F.recorded(s)) or "-"); print("   without a recording:", "; ".join(f"{k}: {v}" for k, v in f["missing"].items()) or "none", file=sys.stderr)
+f = F.film(); print(",".join(s["id"] for s in f["shots"] if s["controller"] == sys.argv[1] and F.recorded(s) and "show" not in s) or "-"); print("   without a recording:", "; ".join(f"{k}: {v}" for k, v in f["missing"].items()) or "none", file=sys.stderr)
 P
 ); [ -n "$shots" ] || { say "NOT CHECKED: the list of shots could not be made"; exit 3; }; say "$c: shots $shots"; [ "$shots" != - ] || { say "NOT CHECKED: no shot of $c has a recording"; exit 3; }
 $FPY leaves.py "$FALL" 2>&1 | tail -3 | tee -a $L; judge ${PIPESTATUS[0]} "leaves"
