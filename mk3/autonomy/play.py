@@ -10,6 +10,7 @@ people, traffic, events. Steps with "stairs": false close every edge above 60 mm
 Touches: every contact with a person or a thing counts once per second and thing, whoever is to blame ("by" says who moved).
 """
 import argparse
+from contextlib import contextmanager
 import gzip
 import json
 import math
@@ -646,25 +647,49 @@ class Play:
                     self.say(f"FAULT OF A WAY: {k[0]} runs into {k[1]}")
                 self.overlaps[k] = max(self.overlaps.get(k, 0), round(-1000 * e))
 
+    @contextmanager
+    def _without_recorder(self):
+        # Both callbacks hold the recorder, including every frame and LiDAR scan.
+        # Restore the live take even if saving a checkpoint fails.
+        sim = self.sim
+        tick, sim.tick = sim.tick, None
+        sample = getattr(sim.r, "sample_contacts", None)
+        if sample is not None:
+            sim.r.sample_contacts = None
+        try:
+            yield
+        finally:
+            sim.tick = tick
+            if hasattr(sim.r, "sample_contacts"):
+                sim.r.sample_contacts = sample
+
     def keep(self, path):
         """The whole state in a file: physics, controller, map, plan, people, random numbers. Play.load(path).run() goes on from there."""
         import cloudpickle
-        tick, self.sim.tick = self.sim.tick, None                    # (the recorder stays behind)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with gzip.open(path, "wb", 1) as f:
+        with self._without_recorder(), gzip.open(path, "wb", 1) as f:
             cloudpickle.dump((self, Track.n_id), f)
-        self.sim.tick = tick
 
     @staticmethod
     def load(path):
         import cloudpickle
         with gzip.open(path, "rb") as f:
             P, Track.n_id = cloudpickle.load(f)
+        # Older checkpoints detached only tick. A resumed take samples from
+        # its own origin, with a new Recorder and fresh load filters.
+        if hasattr(P.sim.r, "sample_contacts"):
+            P.sim.r.sample_contacts = None
         wake_lists(P.sim.r.m, P.sim.r.d)
         return P
 
     def run(self, until=1e9, rec=None, keep=None, every=10.0):
         """keep: folder for a state every so many seconds."""
+        if rec and self.full:
+            with self._without_recorder():
+                return self._run(until, rec, keep, every)
+        return self._run(until, rec, keep, every)
+
+    def _run(self, until, rec, keep, every):
         sim, nav, mis = self.sim, self.nav, self.mis
         wall = time.time()
         if rec and self.full:
