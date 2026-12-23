@@ -1,5 +1,8 @@
 # GYRA Mk3
 
+**CAD and simulation only. Nothing has been built or measured.** See the [verification report](handoff/verification.md)
+for the current model, recovery failures and outstanding mechanical checks. Earlier scores refer to their original models.
+
 A 629 mm ball that rights itself with the power off: two hemispheres with chevron rubber tread turn on a slim stationary body
 that carries the battery, computer, cameras and a LiDAR on a periscope. Two arms fold inside the ball; deployed, they stand on
 the ground fore and aft, so drive and brake torque react on the ground instead of on a hanging mass. `spec.py` holds every

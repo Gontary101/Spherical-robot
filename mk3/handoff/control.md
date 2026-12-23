@@ -1,9 +1,11 @@
 # Low-level control (mk3/control, mk3/bench/lowlevel.py, mk3/bench/tools, tyre law in mk3/sim/model.py)
-Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), the same as `mk3/control` and `mk3/sim`. Older: c5.
+Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), with its original mass table. Older: c5.
 
 ## Now
+**Verification branch.** The working simulation now uses `cad 6cbfab2 35.458`. Preserve the two historical snapshots. They need revalidation on the new mass table before transfer of any claim.
+
 State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.
-1. **c6** (`mk3/autonomy/tools/c6` = `mk3/control` + `mk3/sim`, b7a9c1faa81d): missions and all driving in the film.
+1. **c6** (`mk3/autonomy/tools/c6`, historical snapshot, b7a9c1faa81d): missions and all driving in the film.
 2. **c7** (`mk3/autonomy/tools/c7`, 4a44454372e4): c6 + jam detection + getting up after a fall. May be used for getting up and for what a jammed wheel does; the film's getting up takes it.
    Same speeds and reaction to edges as c6. Not connected to the planner: "Interface of c7" says what the planner has to set and to read first.
 3. Speeds: 0.5 m/s on ground it does not know, 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight, 2.0 only while the planner sets `ll.smooth = True`

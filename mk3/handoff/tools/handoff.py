@@ -2,7 +2,7 @@
 note was last changed. Run by save.sh before every commit; by hand: python3 mk3/handoff/tools/handoff.py. Writes only when something changed."""
 import datetime, glob, os, re, sys
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
-ORDER = "wheel body freeze control stairs autonomy slam recognition world town film nature things".split()
+ORDER = "verification wheel body freeze control stairs autonomy slam recognition world town film nature things".split()
 MARK = ("<!-- live:start -->", "<!-- live:end -->")
 MAX = 16                                                                # lines taken from one note
 

@@ -1,6 +1,8 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
+**Verification branch.** The corrected load geometry in `calc_room.py` requires a new full clearance run. The older clearance below is historical. See `mk3/handoff/verification.md`.
+
 Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
 - **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
 - **Drop:** 0.22 m empty, 0.20 m with 4 kg, no yield, wheel and frame calculated for 11.0 kN; in the bouncing after it the simulation counts 6.1 kN at most.

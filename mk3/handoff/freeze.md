@@ -1,6 +1,8 @@
 # Final freeze run: every check, calculation and output on one commit (`mk3/cad/freeze.py`)
 
 ## Now
+**Verification branch.** Start in a new directory with the current script. 27 steps including the build. Old work directories lack evidence fingerprints. See `mk3/handoff/verification.md`.
+
 Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
   results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
@@ -21,7 +23,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
      with `exit 0` when all steps passed, and names the folder with the results. After two hours the machine stops the job: call it again, it goes on.
 3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
    step on the same commit: `--only "fea body"`.
-4. Look at `<work>/tree/mk3/out/freeze.md`: 26 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
+4. Look at `<work>/tree/mk3/out/freeze.md`: 27 passed including the build, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
    of lines without a reason: section "Accepted lines" below.
 5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`. The loose STEP, STL and DXF files stay in `<work>`: git gets the zips.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
@@ -31,7 +33,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - `freeze.py` takes the commit out of git into a folder of its own; changes in the working tree cannot disturb it, and it names those that are not part of it.
 - Cores and memory of the heavy steps stand in `HEAVY` in `freeze.py`. `plate under load` starts one process for every second core of the machine, whatever `--jobs` says.
 - **Masses.** The simulation has its own table, `MASS` in `sim/model.py`, and reads no file. The step `to_sim` compares it with the CAD: whole mass within 0.3 kg, centre of mass 1.5 mm along x and z,
-  inertia of the body 3 %, each wheel 0.1 kg. Inside: every simulation stays valid. Outside the step fails and says where: then `to_sim.py --table` prints the new table, and everything simulated with the
+  inertia of the body about every axis 3 %, each wheel 0.1 kg. Inside: every simulation stays valid. Outside the step fails and says where: then `to_sim.py --table` prints the new table, and everything simulated with the
   old one has to be simulated again.
 - The list of the smallest margins reads the calculations' own rows (`ROWS`), and for `fea`, `plate under load` and `tilted drop` the lines of their logs. If a log's form changes, the step appears under
   "Not in this list, no result".
@@ -74,3 +76,4 @@ NOT FROZEN (exit code 1) while one of them is not here with a reason. A reason h
 
 | step | line | reason |
 |---|---|---|
+| shell model | pinched cylinder: 1.8203e-05, reference 1.8248e-05, error -0.2 % | Reviewed by Codex on 23 December. The displayed values give a relative error of −0.247% before rounding the percentage. This is the numerical benchmark in wheel_fe.py. It establishes no structural margin. |
