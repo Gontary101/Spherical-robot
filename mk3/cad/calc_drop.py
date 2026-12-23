@@ -8,6 +8,7 @@ Plates and sheets hold each other where the screws are (discs of 9 mm), and they
 Drop: loads of the wheel at the hub from calc_wheel.py and calc_room.py, the wheel's own inertia taken off, the rim's help left out. Its edge touches the rim of the plate: that force is looked at
 by itself and together with the hub's.
 """
+import hashlib
 import re
 import sys
 import tempfile
@@ -73,10 +74,11 @@ def pieces(real="L"):
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips())), ("deck", B.deck())):
+    for n, q in (("belly_pan", (B.belly_pan(), *B.end_strips())), ("deck", (B.deck(),))):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
-        out[n] = solid(q.cut(*slit).clean())
+        q = [solid(v.cut(*slit).clean()) for v in q]
+        out[n] = compound(q) if q[1:] else q[0]                     # the strips stay solids of their own: bond() needs the face between them and the pan in the mesh
     pins = [B.mast_pin(m, n) for m in (1, -1) for n in (1, -1)]
     wall = fuse(*[box(*sorted((m * B.X_LUG, m * B.XB[1])), -5, 5, -60, 60) for m in (1, -1)])
     out["mast_box"] = solid(B.mast_box().fuse(*B.lug_pads(), *[p.intersect(wall) for p in pins]).cut(*[box(*sorted((sg * (B.X_LUG - 1), sg * (B.X_LUG + SLIT))), -27, 27, *sorted((b * 26, b * 43))).cut(
@@ -121,6 +123,22 @@ def hung(p, c):
 def point(m, c):
     """Cargo as a cube of 80 mm"""
     return dict(mass=m, com_mm=list(c), I_com_kgm2=(np.eye(3) * m * .08 ** 2 / 6).tolist())
+
+
+def kept(name, key, make):
+    """A long step's result, taken from the folder GYRA_KEEP if it is there: a run that breaks off in the evaluation goes on from here."""
+    d = os.environ.get("GYRA_KEEP")
+    f = d and os.path.join(d, f"{name}_{hashlib.md5(key).hexdigest()[:16]}.npz")
+    if f and os.path.exists(f):
+        print(f"{name}: taken from {os.path.basename(f)}", flush=True)
+        with np.load(f) as q:
+            return [q[k] for k in sorted(q.files)]
+    out = make()
+    if f:
+        os.makedirs(d, exist_ok=True)
+        np.savez(f[:-4] + ".part.npz", **{f"a{i}": v for i, v in enumerate(out)})
+        os.replace(f[:-4] + ".part.npz", f)
+    return out
 
 
 def mesh(shapes, tmp, h=8.0, fine=()):
@@ -217,7 +235,8 @@ class Frame:
         self.G = inertia(parts, True)
         self.wheel = {s: combine([mass_props(p) for p in parts.values() if p.body == "wheel" + s]) for s in "LR"}
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
-            X, T, own = mesh(shapes, tmp, h, fine)
+            what = [(n, round(s.Volume(), 3), np.round(s.Center().toTuple(), 4).tolist(), len(s.Faces())) for n, s in shapes.items()], h, [(np.round(tuple(p), 4).tolist(), v) for p, v in fine]
+            X, T, own = kept("mesh", repr(what).encode(), lambda: mesh(shapes, tmp, h, fine))
         T, self.names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         self.X, self.el = X, {n: T[own == k] for k, n in enumerate(self.names)}
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.degrees(np.arctan2(X[:, 2], X[:, 0]))
@@ -312,6 +331,13 @@ class Frame:
         return n[self.r[n] > self.r[n].max() - .5] if edge else n[self.X[n, 1] > self.X[n, 1].max() - .7]
 
     def solve(self):
+        key = hashlib.md5(self.X.tobytes())
+        for f in self.R:
+            key.update(f.tobytes())
+        self.U, = kept("solution", key.digest(), lambda: [self.solved()])
+        self.K = None
+
+    def solved(self):
         from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
         U = np.zeros((3 * len(self.X), len(self.R)))
         ps = PyPardisoSolver(mtype=2)
@@ -319,7 +345,7 @@ class Frame:
         for i in range(0, len(self.R), 32):                         # all loads at once took 41 GB
             U[self.free, i:i + 32] = ps.solve(self.K, np.asfortranarray(np.stack([f.ravel()[self.free] for f in self.R[i:i + 32]], 1)))
         ps.free_memory(everything=True)
-        self.K, self.U = None, U.reshape(len(self.X), 3, -1)
+        return U.reshape(len(self.X), 3, -1)
 
     def motion(self, n, o):
         """Rigid motion (6, about o) of the nodes n, per load."""

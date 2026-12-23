@@ -97,8 +97,11 @@ def _solid(x):
     v, i = np.unique(x.tri.reshape(-1, 3).round(7), axis=0, return_inverse=True); f = i.reshape(-1, 3); m = fcl.BVHModel(); m.beginModel(len(v), len(f)); m.addSubModel(v, f); m.endModel(); x.fcl = m
 
 
-if __name__ == "__main__":
+def test():
     bad = 0
     for name, (b, a, way, there) in CASES.items():
         z, at, u = glide(Surface(a), Surface(b), np.array([(0, 0, 0), way], float)); ok = (z > .00015) == there; bad += not ok; print(f"{'ok   ' if ok else 'WRONG'} {name}: {1e3 * z:.2f} mm{f' at {100 * u:.0f} % of the way' if z else ''}, {'has to be found' if there else 'has to pass'}")
-    raise SystemExit(bad)
+    return bad
+
+
+if __name__ == "__main__": raise SystemExit(test())

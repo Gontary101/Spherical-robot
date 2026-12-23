@@ -247,7 +247,7 @@ def events(folder, files):
             i0 = max(int(np.searchsorted(t, a)) - 1, 0)            # by how much the joining itself is wrong: the way from before the event to there
             own = np.linalg.norm((inv(inv(G[i0]) @ G[y[0]]) @ inv(P[i0]) @ P[y[0]])[:3, 3]) if len(y) else 0.0
             print(head + f"noticed after {first - a:.1f} s ({k['why'][c[0]]}), pose until then {bad:.2f} m off; last cut {last - b:+.1f} s from being let go; " + (
-                f"knew its place again after {way[y[0]] - way[j[0]]:.1f} m, {t[y[0]] - last:.0f} s, the joining {own:.2f} m wrong, with all drift since the start {e[y[0]]:.2f} m off, at most {e[y].max():.2f} m until the next" if len(y) else
+                f"knew its place again after {way[y[0]] - way[j[0]]:.1f} m, {t[y[0]] - last:.0f} s, {'the joining %.2f m wrong, ' % own if sure[i0] else ''}with all drift since the start {e[y[0]]:.2f} m off, at most {e[y].max():.2f} m until the next" if len(y) else
                 f"did not find its place within {way[j[-1]] - way[j[0]]:.0f} m, {t[j[-1]] - last:.0f} s, and said so" if len(j) else "no keyframe until the next"))
         print("   cuts that belong to no event: " + (", ".join(f"{a - t[0]:.1f} s {w}" for a, w, u in zip(k["anew"], k["why"], used) if not u) or "none") + f"; while it says that it knows its place: at most {e[sure].max():.2f} m off")
 

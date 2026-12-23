@@ -40,12 +40,61 @@ def evaluated(o, dg, group, kind, M=None):
     return Mesh(o.name, group, v, t.reshape(-1, 3), kind)
 
 
+RAY, ROUND = Vector((.31, .17, .935)).normalized(), [(math.cos(w), math.sin(w)) for w in np.linspace(0, 2 * math.pi, 16, endpoint=False)]
+
+
+def inside_of(o, p):
+    """Is the point in the body? By the parity of a ray."""
+    hits, q = 0, Vector(p)
+    for _ in range(12):
+        h = o.tree.ray_cast(q, RAY)
+        if h[0] is None: break
+        hits += 1; q = h[0] + RAY * 1e-5
+    return hits % 2 == 1
+
+
+def pierced(m, o, i, j):
+    """Edges of m that go in at one side of o and come out at another, with no corner inside: triangles m.tri[i] and o.tri[j] cross. Between the two places the edge lies as deep in o as the nearest surface is far; where
+    it goes straight through a wall thinner than 2.4 mm that says nothing, there it counts how far the edge would have to move to be free: back out along its own direction, or sideways to the end of the wall."""
+    n = np.cross(o.v[o.tri[:, 1]][j] - (q0 := o.v[o.tri[:, 0]][j]), o.v[o.tri[:, 2]][j] - q0); l = np.linalg.norm(n, axis=1); k = l > 1e-14; i, j, q0, n = i[k], j[k], q0[k], n[k] / l[k, None]; Q = o.v[o.tri[j]]; E, X, N = [], [], []
+    for u, v in ((0, 1), (1, 2), (2, 0)):
+        e = np.sort(m.tri[i][:, [u, v]], 1); a, b = m.v[e[:, 0]], m.v[e[:, 1]]; d0, d1 = ((a - q0) * n).sum(1), ((b - q0) * n).sum(1); k = d0 * d1 < 0
+        if not k.any(): continue
+        t = d0[k] / (d0[k] - d1[k]); x = a[k] + t[:, None] * (b[k] - a[k]); w = np.all([(np.cross(Q[k][:, (h + 1) % 3] - Q[k][:, h], x - Q[k][:, h]) * n[k]).sum(1) > -1e-10 for h in range(3)], 0)
+        E.append(e[k][w]); X.append(t[w]); N.append(n[k][w])
+    best = (0.0, None)
+    if not E or not len(e := np.vstack(E)): return best
+    t, n = np.concatenate(X), np.vstack(N); s = np.lexsort((t, e[:, 1], e[:, 0])); e, t, n = e[s], t[s], n[s]
+    for h in np.flatnonzero((e[1:] == e[:-1]).all(1)):
+        a, b = m.v[e[h, 0]], m.v[e[h, 1]]; L = np.linalg.norm(b - a)
+        if (t[h + 1] - t[h]) * L < 1e-5: continue                  # one crossing, seen by two triangles that share a side
+        mid = a + (t[h] + t[h + 1]) / 2 * (b - a)
+        if not inside_of(o, mid): continue                        # out of one part of o and into the next
+        d = max(o.tree.find_nearest(Vector(a + (t[h] + f * (t[h + 1] - t[h])) * (b - a)))[3] for f in (.25, .5, .75)); wall = abs(float((b - a) @ n[h])) * (t[h + 1] - t[h])
+        if wall < .0024 and float(n[h] @ n[h + 1]) < -.5:
+            free = min(t[h], 1 - t[h + 1]) * L; x = np.cross(n[h], (1, 0, 0) if abs(n[h][0]) < .7 else (0, 1, 0)); x /= np.linalg.norm(x); y = np.cross(n[h], x)
+            lo = 0.0
+            for r in (.0003, .0006, .0012, .0025, .005, .01, .02, .04):
+                if all(inside_of(o, mid + min(r, free) * (c * x + s_ * y)) for c, s_ in ROUND):
+                    if (lo := min(r, free)) == free: break
+                    continue
+                hi = min(r, free)
+                for _ in range(4): lo, hi = ((lo + hi) / 2, hi) if all(inside_of(o, mid + (lo + hi) / 2 * (c * x + s_ * y)) for c, s_ in ROUND) else (lo, (lo + hi) / 2)
+                free = hi; break
+            d = max(d, free)
+        if d > best[0]: best = (d, tuple(round(float(x), 3) for x in mid))
+    return best
+
+
 def depth(a, b):
-    """Largest penetration of two meshes and where."""
+    """Largest penetration of two meshes and where: corners of one inside the other, edges of one through the other, one wholly inside the other."""
     if (a.lo > b.hi).any() or (b.lo > a.hi).any(): return 0.0, None
     ov = a.tree.overlap(b.tree)
-    if not ov: return 0.0, None
-    best = (0.0, None)
+    if not ov:
+        for m, o in ((a, b), (b, a)):
+            if (m.lo > o.lo).all() and (m.hi < o.hi).all() and inside_of(o, p := m.v[m.tri[0]].mean(0)) and (h := o.tree.find_nearest(Vector(p)))[0] is not None and (Vector(p) - h[0]).dot(h[1]) < 0: return max(h[3], .001 * (h[3] > 1e-4)), tuple(round(float(x), 3) for x in p)
+        return 0.0, None
+    ij = np.array(ov); best = max((pierced(a, b, ij[:, 0], ij[:, 1]), pierced(b, a, ij[:, 1], ij[:, 0])), key=lambda x: x[0])
     for m, o, col in ((a, b, 0), (b, a, 1)):
         front = np.unique(m.tri[np.unique([p[col] for p in ov])]); seen = np.zeros(len(m.v), bool)
         for _ in range(12):                                       # from the crossing line inwards, as long as points lie inside
@@ -55,17 +104,30 @@ def depth(a, b):
                 if (p < o.lo).any() or (p > o.hi).any(): continue
                 loc, nor, _i, d = o.tree.find_nearest(Vector(p))
                 if loc is None or d > .25 or (Vector(p) - loc).dot(nor) >= 0: continue
-                hits, q = 0, Vector(p); r = Vector((.31, .17, .935)).normalized()      # behind the nearest face, and also by the parity of a ray
-                for _j in range(12):
-                    h = o.tree.ray_cast(q, r)
-                    if h[0] is None: break
-                    hits += 1; q = h[0] + r * 1e-5
-                if hits % 2:
+                if inside_of(o, p):                               # behind the nearest face, and also by the parity of a ray
                     inside.append(i)
                     if d > best[0]: best = (d, tuple(round(float(x), 3) for x in p))
             front = np.array(inside, int)
             if not len(front): break
     return best
+
+
+def test():
+    """Known answers for depth(), asked by verify.py before each run: how many are wrong."""
+    import pierce
+    def M(name, tri, at=(0, 0, 0)): v, i = np.unique((tri + np.array(at)).reshape(-1, 3), axis=0, return_inverse=True); return Mesh(name, name, v, i.reshape(-1, 3).astype(np.int32), "robot")
+    box, win, rod = pierce.box, pierce.window(.002, .04, .012), pierce.rod(.003, -.03, .03); wrong = 0
+    for name, a, b, lo, hi in (                                    # by hand: the least way that frees them, mm
+        ("3 mm lead through the web of a window in a 2 mm sheet", M("lead", rod, (0, 0, .013)), M("sheet", win), 3, 30),
+        ("the lead in the open window", M("lead", rod), M("sheet", win), 0, 0),
+        ("two 0.5 mm sheets crossed, edge on, 10 mm deep", M("a", box((0, -.02, -.02), (.0005, .02, .02))), M("b", box((-.02, -.0002, .01), (.02, .0003, .061))), 5, 12),
+        ("a 10 mm beam through a 100 mm box", M("beam", box((-.2, -.005, -.005), (.2, .005, .005))), M("box", box((-.05,) * 3, (.05,) * 3)), 40, 55),
+        ("a 5 mm cube wholly inside a box", M("cube", box((-.0025,) * 3, (.0025,) * 3)), M("box", box((-.05,) * 3, (.05,) * 3)), 40, 55),
+        ("a corner 3 mm in a floor", M("cube", box((0, 0, -.003), (.05, .05, .05))), M("floor", box((-1, -1, -.2), (1, 1, 0))), 2.9, 3.1),
+        ("a long edge lies 0.5 mm deep across a bar of 100 mm", M("bar", pierce.rod(.1, -.2, .2, n=200)), M("beam", box((-.02, -.5, .0495), (.02, .5, .08))), .3, .6),
+        ("a cube stands on a floor", M("cube", box((0, 0, 0), (.05, .05, .05))), M("floor", box((-1, -1, -.2), (1, 1, 0))), 0, .001)):
+        d = 1e3 * max(depth(a, b)[0], depth(b, a)[0]); ok = lo <= d <= hi; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} {name}: {d:.2f} mm, has to be {lo} to {hi}")
+    return wrong
 
 
 def behind(pts, o):

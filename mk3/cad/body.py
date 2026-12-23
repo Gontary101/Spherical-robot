@@ -14,6 +14,8 @@ Limit of use: 4 kg of cargo in the whole robot, of that 1.5 kg in each drawer an
 
 Coordinates: everything is written for the front / the left side; c2() gives the other one.
 """
+import re
+
 from base import *
 import iface as I
 import shapely
@@ -387,6 +389,7 @@ SPEC.update({
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
     "post_insert": dict(material="steel 1.0715 (11SMn30) or better, 11 round", process="turn, flange 11 x 2.4, barrel 8 r6 x 2.6, M6 through", finish="zinc", price=4.0, note="sits flush with the inside of the plate, before the pan"),
     "pack_post": dict(material="7075-T6 rod 12", process="turn, foot 12 x 1 with M6 x 4.6 outside, M4 x 12 inside, cross hole 2.5 for a pin to turn it", finish="clear anodise", price=9.0, note="stays on the plate, with thread lock; guides the pack when it goes on"),
+    "pack_ring": dict(material="PEEK film 0.4", process="punch 12 x 9.2", finish="none", price=1.0, note="keeps the foot of the post, which is on the frame, away from the cells"),
     "pack_liner": dict(material="PEEK rod 14", process="turn", finish="none", price=11.0, fit="bonded into window and outer holder with structural epoxy; 0.2 longer than the post, so that the screw clamps the pack"),
     "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
     "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
@@ -518,7 +521,9 @@ def packs(k):
     for i, (x, z) in enumerate(P):
         q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
         k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_G10), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
-        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt), q(6.0, y0 + T_G10, y0 + T_G10 + .4)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
+        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
+        k.both(f"pack_ring{i}", q(6.0, y0 + T_G10, y0 + T_G10 + .4, 4.6), "LR", key="pack_ring", render="nylon_light", rho="peek")
+        k.link2(f"pack_ring{i}_{{s}}", f"pack_post{i}_{{s}}", "lies on its foot, under the silicone", "LR")
         k.both(f"post_insert{i}", post_insert((1, -1)[i]), "LR", key="post_insert", render="steel", rho="steel")
         k.link2(f"post_insert{i}_{{s}}", "plate_{s}", "pressed in from inside with retaining compound", "LR")
         k.link2(f"pack_post{i}_{{s}}", f"post_insert{i}_{{s}}", "M6 thread with thread lock", "LR")
@@ -1911,7 +1916,7 @@ def build():
 
 
 def _pack(s):
-    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse", "pack_liner0", "pack_liner1")]
+    own = [f"{n}_{s}" for n in ("pack_floor", "pack_frame", "pack_window", "holder_in", "holder_out", "cells", "cell_ends", "strips_in", "strips_out", "bms", "pack_fuse", "pack_liner0", "pack_liner1", "pack_ring0", "pack_ring1")]
     return lambda n: n in own
 
 
@@ -1925,7 +1930,7 @@ def _drawer(t):
 
 
 def _mast(n):
-    return n in ("mast_box", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R") or \
+    return n in ("mast_box", "guide_block", "rod_pad_L", "rod_pad_R", "pad_spring", "servo", "servo_clip", "pinion", "rack", "lidar", "lidar_plug", "lidar_bracket", "mast_cap", "cable_clip", "rod_L", "rod_R", "mast_stop_L", "mast_stop_R") or \
         n.startswith(("lug_pad_", "bushing_", "rod_screw", "tail_screw", "guide_screw", "clip_screw", "lidar_screw"))
 
 
@@ -1933,4 +1938,4 @@ def _panel(t):
     return lambda n: n in (f"belt_panel_{t}", f"camera_{t}", f"cam_window_{t}", f"cam_plug_{t}", f"speaker_{t}", *(("charge_socket", "lte_ant", "wifi_ant0", "wifi_ant1") if t == "R" else ("power_button",))) or n.startswith((f"camera_screw_{t}", f"light_pcb_{t}", f"light_lens_{t}"))
 
 
-UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]
+UNITS = [("contactor tray", lambda n: n in ("tray_main_L", "contactor", "contactor_studs", "contactor_screw0", "contactor_screw1")), ("mast", _mast), ("console", lambda n: n in ("console_lid", "estop", "estop_nut", "out_power", "out_eth", "usb_port")), ("belt panel F", _panel("F")), ("belt panel R", _panel("R")), ("computer", _comp), *[(f"lock {t}", re.compile(rf"latch_(shaft|crank|case|cover|bolt\d)_{t}").fullmatch) for t in "FR"], ("front drawer", _drawer("F")), ("rear drawer", _drawer("R")), ("battery pack L", _pack("L")), ("battery pack R", _pack("R"))]

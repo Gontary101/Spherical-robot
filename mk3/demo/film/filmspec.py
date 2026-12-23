@@ -492,7 +492,7 @@ def pieces(tri):
 def moves_key(w=None, proof=False):
     """The ways of all parts, for the frames; for the proof in ways.json also what it was made with: this robot.glb and this way of counting."""
     w = w or moves(); k = json.dumps([w.get(k) for k in ("parts", "screws")], sort_keys=True)
-    return hashlib.sha1((k + (sha(os.path.join(ROBOT, "robot.glb")) + sha(os.path.join(HERE, "tools", "draw_apart.py")) if proof else "")).encode()).hexdigest()[:16]
+    return hashlib.sha1((k + (sha(os.path.join(ROBOT, "robot.glb")) + sha(os.path.join(HERE, "tools", "draw_apart.py")) + sha(os.path.join(HERE, "pierce.py")) if proof else "")).encode()).hexdigest()[:16]
 
 
 def soft(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)

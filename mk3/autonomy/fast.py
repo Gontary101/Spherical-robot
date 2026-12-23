@@ -101,6 +101,46 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, hb, ev, t, ste
 
 
 @njit(cache=True)
+def through_floor(o, E, cx, cy, cell, h, hb, deep=0.08, tol=0.04):
+    """Returns whose ray had to pass under floor that this very scan has hit as well: reflections and dust, not a hole. They would pull the ground
+    reference down, and the true floor round them would pass for something new standing on it. Of the stored floor above the ray nearly all must have
+    been hit just now, or it may be a floor that is there no longer (a cover, a lift): then the ray is believed (tools/floortest.py)."""
+    n, m = h.shape
+    hit = np.zeros((n, m), np.bool_)
+    for r in range(len(E)):
+        i, j = int((E[r, 1] - cy) / cell), int((E[r, 0] - cx) / cell)
+        if 1 <= i < n - 1 and 1 <= j < m - 1 and abs(h[i, j] - E[r, 2]) < tol and not hb[i, j] & 0xFFFF:
+            hit[i, j] = True
+    out = np.zeros(len(E), np.bool_)
+    for r in range(len(E)):
+        dx, dy, dz = E[r, 0] - o[0], E[r, 1] - o[1], E[r, 2] - o[2]
+        L = (dx * dx + dy * dy) ** 0.5
+        if dz > -0.2 or L < 0.1:
+            continue
+        s, k, near, a, b = L, 0, 0, -1, -1
+        while s > 0.0 and s > L - 3.0:                              # back from the return, until the ray is above the floor again
+            q = s / L
+            i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
+            s -= 0.5 * cell
+            if i < 1 or j < 1 or i >= n - 1 or j >= m - 1 or (i == a and j == b):
+                continue
+            a, b = i, j
+            z = o[2] + dz * q
+            if h[i, j] == h[i, j] and not hb[i, j] & 0xFFFF:
+                if z > h[i, j] + 0.02:
+                    break
+                if z < h[i, j] - deep:
+                    k += 1
+                    f = 0                                           # hit within a cell of it, on two sides at least
+                    for u in range(i - 1, i + 2):
+                        for v in range(j - 1, j + 2):
+                            f += hit[u, v]
+                    near += f >= 2
+        out[r] = near >= 2 and near >= 0.8 * k
+    return out
+
+
+@njit(cache=True)
 def alone(h, tol=0.15):
     """Known cells with no other within two cells that is as high: a return from dust or a reflection. They must not say where the ground is, or the
     true ground round them passes for something high above it, is not taken in, and stays unknown for ever."""

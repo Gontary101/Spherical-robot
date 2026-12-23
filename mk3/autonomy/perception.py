@@ -17,7 +17,7 @@ from scipy.optimize import linear_sum_assignment
 import paths  # noqa: F401
 import spec
 import fast
-from fast import HAVE, alone, march
+from fast import HAVE, alone, march, through_floor
 
 CELL = 0.05
 HEAD = 0.80                       # the raised mast ends 0.72 m above the ground: higher things are not obstacles
@@ -129,6 +129,8 @@ class ElevationMap:
         L, D = [q[~outline(q[:, 0] - pose[0], q[:, 1] - pose[1], ch, sh, -0.02)] for q in (L, D)]     # nothing is inside the robot
         sl_i, sl_j, corner = self.window(pose[:2], self.HALF)
         n = 2 * (self.HALF // TILE) * TILE
+        if HAVE and len(L):
+            L = L[~through_floor(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j])]
         P = np.concatenate([L, D])
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)

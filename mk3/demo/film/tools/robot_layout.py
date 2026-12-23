@@ -4,7 +4,7 @@
     ... robot_layout.py check                                                                    only the proof, on the file that is there
 
 Needs numpy, scipy, pillow. Nothing is placed by hand. The rules:
-  piece     what is bought or made as one: a board with its posts, a cell with its ends (BOUGHT). Every screw, nut and insert is a piece.
+  piece     what is bought or made as one: a board with its posts, a cell with its ends (BOUGHT), a part with the inserts and nuts that are pressed into it. Every screw, washer and nut is a piece.
   cables    lie straight, the longest first; everything else keeps its shape.
   rest      a piece lies on a flat side of its convex hull over which its centre of mass stands. Of those on which it can neither roll nor tip over by itself (TIP) the one with the
             lowest centre of mass, screws on their side; of two equal ones the outside of the robot looks up.
@@ -49,6 +49,9 @@ def load(robot=None):
         for n in c: piece[n] = n
         for n in own:
             if n.startswith(f"cell_ends_{s}#"): piece[n] = c[T.query(((own[n].min((0, 1)) + own[n].max((0, 1))) / 2)[[0, 2]])[1]]
+    for n in piece:                                              # inserts and press nuts sit in their part
+        j = re.sub("_(insert|pem)$", "", n)
+        if j != n and j in J["joints"]: piece[n] = J["joints"][j]["members"][-1]
     for n in piece:                                              # the piece of a piece
         while piece[piece[n]] != piece[n]: piece[n] = piece[piece[n]]
     out = {}
@@ -222,21 +225,21 @@ WIDTH, HEIGHT, SIDE, BIG = 4.36, 2.46, 1.13, .034              # m: the whole pi
 
 
 def compose(I):
-    """The layout: left wheel left, right wheel right, body and arms between them; front group left, rear group right."""
+    """The layout: the robot is put together facing the bottom of the picture, so its right wheel lies left and its left one right, body and arms between them."""
     D = Desk(I); C = []; w = WIDTH - 2 * SIDE - 2 * .06; half = (w - BIG) / 2
-    for s in "LR":
-        D.back = s == "R"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
+    for s in "RL":
+        D.back = s == "L"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
         side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
         ring = D.nest(*a("edge_ring"), *a("cap"), *a("rim_arch"), at={2: (0, -arc(I["rim_arch_" + s]["size"]) + I["rim_arch_" + s]["size"][1] / 2)}); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
         t = SIDE - disc.w - GAP; side.append(D.row(disc, D.col(D.row(a("plug", "hub", "shaft"), w=t), D.flow(a(r"bearing\d", r"shim\d", "vring", "circlip"), t), D.screws(f"fasteners_wheel_(wheel{s}).*", t), h=.94 * disc.h))); C.append(D.col(side, h=HEIGHT))
     arm, bay, big, star, pack = [], [], [], [], []
-    for e, s in (("F", "L"), ("R", "R")):
-        D.back = s == "R"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
+    for e, s in (("F", "R"), ("R", "L")):
+        D.back = s == "L"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
         x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for y in flat(x)); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
         big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, (I["led_line_" + s]["size"][0] - I["led_line_" + s]["size"][1]) / 2)}))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 10, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
-    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "LR"]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL"]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 

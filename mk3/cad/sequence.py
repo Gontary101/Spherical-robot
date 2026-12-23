@@ -260,15 +260,16 @@ def posed(parts, joints, q):
 
 
 WINDOW = re.compile(r"ring_screw_\w+").fullmatch      # in the windows of the ring between the drives
+IN_BOX = re.compile(r"latch_screw_\w+").fullmatch     # inside a drawer, which is open at the top
 
 
 def way_out(W, j, left):
-    """Screw j with its washer along its own axis, in a WINDOW only out of its threads and then sideways -> (ok, what is in the way)"""
+    """Screw j with its washer along its own axis, in a WINDOW or IN_BOX only out of its threads and then sideways or up -> (ok, what is in the way)"""
     n, last = -np.array(unit(W.J[j].n).toTuple()), W.J[j].info["members"][-1]          # it unscrews from its own thread, and only from that
     own, skip = [q for q in (j, j + "_washer") if q in left], frozenset(frozenset((j, m)) for m in (last, j + "_insert", j + "_pem", j + "_nut"))
     ok, o = W.free(own, left, n, skip)
-    if not ok and WINDOW(j):
-        far, r = W.J[j].L + .5, np.array([W.J[j].seat[0], 0.0, W.J[j].seat[2]])
+    if not ok and (WINDOW(j) or IN_BOX(j)):
+        far, r = W.J[j].L + .5, np.array([W.J[j].seat[0], 0.0, W.J[j].seat[2]]) if WINDOW(j) else np.array([0.0, 0.0, 1.0])
         ok, o = W.free(own, left, n, skip, far=far)
         if ok:
             ok, o = W.free(own, left, r / np.linalg.norm(r), skip, off=n * far)

@@ -92,13 +92,6 @@ class Part:
         self.o = self.lo - 2 * H; self.shape = np.ceil((self.hi - self.lo) / H).astype(int) + 5; self.grid = np.zeros(self.shape, bool); c = ((self.q - self.o) / H).astype(int)
         for d in np.array(np.meshgrid(*[(-1, 0, 1)] * 3)).reshape(3, -1).T: self.grid[tuple(np.clip(c + d, 0, self.shape - 1).T)] = True
 
-    def thin(self, t=.0012):
-        """Is there a wall thinner than this?  The points only see what is more than twice DEEP thick."""
-        if self.tree is None: self.tree = cKDTree(self.q)
-        k = np.linspace(0, len(self.q) - 1, 1500).astype(int); q, n = self.q[k], self.n[k]; o = np.zeros(len(k), bool)
-        for u in np.arange(.0002, t + 1e-6, .0002): d, i = self.tree.query(q - n * u, distance_upper_bound=.0006); f = np.isfinite(d); w = np.zeros(len(k), bool); w[f] = ((self.n[i[f]] * n[f]).sum(1) < -.9) & (np.abs(((q[f] - self.q[i[f]]) * n[f]).sum(1) - u) < .00015); o |= w
-        return o.mean() > .02
-
     def behind(self, p):
         """Those of these points that lie behind the surface, inside the material."""
         c = ((p - self.o) / H).astype(int); m = ((c >= 0) & (c < self.shape)).all(1); m[m] = self.grid[tuple(c[m].T)]
@@ -171,6 +164,7 @@ class Robot:
                 A = self.path(n, w + own); bad = []
                 for m in [*near, *also, *(m for m in self.names if m not in near)]:
                     if (c := self.pair(n, m, A, self.P[m], .003, True)[0]): bad.append((c, m))
+                    elif self.cut(n, m, A, self.P[m], True)[0]: bad.append((1, m))
                     if best and len(bad) > best[0][0]: break    # not better than the best so far
                 k = (len(bad), sum(b[0] for b in bad), len(own))
                 if best is None or k < best[0]: best = (k, w + own, bad)
@@ -207,23 +201,24 @@ class Robot:
     def row(self, i, P, step):
         P = self.P; N = [*self.names, *self.screws]; a = N[i]; return [((a, b), c) for b in N[i + 1:] if (not self.only or any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))) and (c := self.pair(a, b, P[a], P[b], step))[0]]
 
-    def sheet(self, i):
-        """Part i against every other one if one of the two has a thin wall: triangles against triangles, in steps that jump over nothing (pierce.glide)."""
-        N = [*self.names, *self.screws]; a = N[i]; o = []
-        for b in N[i + 1:]:
-            if not (self.flat[a] or self.flat[b]) or (self.only and not any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))): continue
-            a_, b_ = self.parts[a], self.parts[b]; rel = self.P[a] - self.P[b]
-            if not np.ptp(rel, 0).any() or ((rel.max(0) < b_.lo - a_.hi) | (rel.min(0) > b_.hi - a_.lo)).any(): continue
-            for x in (a_, b_): x.surface = getattr(x, "surface", None) or pierce.Surface(x.tri)
-            home = pierce.glide(a_.surface, b_.surface, np.array([(0, 0, 0), (1e-7, 0, 0)]))[0]; z, at, u = pierce.glide(a_.surface, b_.surface, rel)
-            if z > max(LIMIT, 1.2 * home): o.append(((a, b), (round(1e3 * z, 2), u, u, round(1e3 * home, 2))))
-        return o
+    def cut(self, a, b, A, B, stop=False):
+        """Triangles against triangles, in steps that jump over nothing (pierce.glide): sees thin sheets, which have no points inside. How deep (m), when, how deep at home already: twice that is allowed, because the CAD draws threads and bought parts so."""
+        a_, b_ = self.parts[a], self.parts[b]; rel = A - B; l = np.linalg.norm(rel, axis=1)
+        if l.max() < 1e-6 or ((rel.max(0) < b_.lo - a_.hi) | (rel.min(0) > b_.hi - a_.lo)).any(): return 0, 0, 0
+        for x in (a_, b_): x.surface = getattr(x, "surface", None) or pierce.Surface(x.tri)
+        d = rel[l > 1e-6][0]; home = pierce.glide(a_.surface, b_.surface, np.array([0 * d, d / np.linalg.norm(d) * 5e-5]), least=1e-5)[0]; most = max(LIMIT, 2 * home)
+        z, at, u = pierce.glide(a_.surface, b_.surface, rel, enough=most, stop=stop); return (z, u, home) if z > most else (0, 0, 0)
 
-    def sheets(self):
-        self.flat = {n: self.parts[n].thin() for n in [*self.names, *self.screws]}; print(f"{sum(self.flat.values())} parts with walls under 1.2 mm", flush=True); return dict(x for r in self.run("sheet", [(i,) for i in range(len(self.P))]) for x in r)
+    def sheet(self, i):
+        """Part i against every other one."""
+        N = [*self.names, *self.screws]; a = N[i]; o = [((a, b), self.cut(a, b, self.P[a], self.P[b])) for b in N[i + 1:] if not self.only or any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))]
+        return [((a, b), (f"{1e3 * z:.2f} mm (at home {1e3 * h:.2f})", u, u)) for (a, b), (z, u, h) in o if z]
 
     def all(self, step):
-        self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; return dict(x for r in self.run("row", [(i, None, step) for i in range(len(self.P))]) for x in r)
+        """Everybody against everybody, in both ways of looking: points behind surfaces, and edges through faces."""
+        self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; J = range(len(self.P)); o = {k: (f"{c[0]} points", *c[1:3]) for r in self.run("row", [(i, None, step) for i in J]) for k, c in r}
+        for k, c in (x for r in self.run("sheet", [(i,) for i in J]) for x in r): o[k] = (c[0] + (" and " + o[k][0] if k in o else ""), *c[1:])
+        return o
 
     def run(self, what, jobs):
         global ROBOT
@@ -258,7 +253,7 @@ if __name__ == "__main__":
     def tell(bad):
         by = {}
         for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G.get(a, "screw"), R.G.get(b, "screw")))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))
-        for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c} points, {x} to {y})" for c, a, b, x, y in sorted(L, reverse=True)[:6]], sep="; ")
+        for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c}, {x} to {y})" for c, a, b, x, y in L[:12]], sep="; ")
         print(f"{len(bad)} pairs of parts go through each other, {time.time() - t0:.0f} s", flush=True)
     if sys.argv[1] in ("parts", "write"):
         S, R.screws = R.screws, []; bad = R.all(step); tell(bad); R.screws = S
@@ -268,12 +263,13 @@ if __name__ == "__main__":
             if g[2]: print(f"  {n}: no free way; best {g[1]} through {g[2][:4]}")
         at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
         keep_(dict(parts=R.W, screws={n: g[1] for n, g in got.items()}, at=at)); FS.moves.cache_clear()
+    if sys.argv[1] == "check" and (n := pierce.test()): sys.exit(f"{n} known answers are wrong: pierce.py")
     w = FS.moves(); R.W = {**w["parts"], **w["screws"]}; bad = R.all(step); tell(bad)
-    if sys.argv[1] in ("write", "mend") and bad:                  # a screw that goes through another screw or its insert: a way that is free of them too
+    if sys.argv[1] in ("write", "mend") and bad:                  # a screw that goes through something after all, most often another screw or its insert: a way that is free of them too
         for a, b in list(bad):
             n = next((x for x in (b, a) if "#" in x and "brass" not in x), None)
-            if not n or "#" not in a or "#" not in b: continue
+            if not n: continue
             g = R.hold(n, [m for m in R.screws if m != n and not ((R.parts[m].lo > R.parts[n].hi + .03) | (R.parts[m].hi < R.parts[n].lo - .03)).any()]); print(f"  {n}: {g[1]}", *g[2][:4]); w["screws"][n] = R.W[n] = g[1]; R.P[n] = R.path(n)
-        bad = {k: c for k in bad if (c := R.pair(*k, R.P[k[0]], R.P[k[1]], step))[0]}; tell(bad); w.pop("proof", None); keep_(w); sys.exit("now: tools/draw_apart.py check")
+        bad = {k: c for k in bad if (c := R.pair(*k, R.P[k[0]], R.P[k[1]], step))[0] or (c := R.cut(*k, R.P[k[0]], R.P[k[1]]))[0]}; tell(bad); w.pop("proof", None); keep_(w); sys.exit("now: tools/draw_apart.py check")
     if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w, True), pairs=len(bad), step=step)})      # verify.py asks for it
     sys.exit(1 if bad else 0)
