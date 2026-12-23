@@ -101,6 +101,10 @@ The model assigns 10 N to `skate_tread_F0` by name. Its 520 N exception matches 
 
 For f92753b both plate edges have zero reported margin at r 246, 45° pitch, against 0.5 mm required. The LED leads have zero at 255° and 30° against 1 mm required. Only the extreme force and moment cases at each pitch are checked for these gaps. The code clips the square root of the squared nearest distance minus (0.4 mm)² at zero. This does not measure penetration depth. The leads are treated as stationary even though their clips sit on the moving web. Resolve the lead path with flexible attachment points and check the plate edge with signed surface distances and simultaneous contact before cutting away metal.
 
+### Cold, stiff rim
+
+On f92753b, the second Colab ran `calc_room.hardest` with the nominal shell and a separate cold rim at 2,400 MPa, displaced 0.5 mm towards the wheel and clamped at the root. This checks 24 pitches and two lateral positions for the unloaded robot. The highest total force was 83 N at 300°, |y| 155 mm, including 54 N over 13°. Matching deflection work with the geometrically nonlinear web raised the estimate to 86 N, below the 170 N used in the frame analysis. The diagnostic strain reported at that load is **2.6%** at r 258, 219°, above 2.50%. The cold command judges force alone. Its success cannot establish PA12 safety. Its strain postprocessor uses the linear displacement gradient on the nonlinear solution. Check finite strain and the cold material curve before interpreting this as a physical measurement.
+
 ## Evidence map
 
 - Colab session gyra-eu ran both deck meshes on 4123202 and both arm screens on a5528d1. Colab session gyra-us ran the full frame-only calculation on 8866d3b. It passed the frame cases, with peak deck stress 84.6 MPa on the 653,557-node model. This verdict excludes the two arm checks. These frame runs used the recessed carbon track, before the continuous track added about 12 g to the robot. Only the rear deck and screw sweep was repeated on f92753b. The complete frame and arm checks on the final drawings remain open.
@@ -129,6 +133,16 @@ python mk3/cad/probe_rim.py --sweep loads.json --focus 286 191 --focus 286 -11 -
 python mk3/cad/probe_landing.py --interfaces
 ```
 
-On the intermediate recessed version the cold nonlinear diagnostic reached 85 N against a 170 N load allowance and reported 2.6% strain. The force limit does not establish strain safety. Repeat this diagnostic on the final configuration.
+The last command includes the cold diagnostic. To run just that calculation as on the second Colab use the following.
+
+```sh
+PYTHONPATH=mk3/cad python - <<'PY'
+import calc_room as C
+pl = C.Frame().flex(C.STN)
+H = C.wheels()[0]
+H.G = C.rim(H, pl)
+raise SystemExit(C.hardest(pl, H))
+PY
+```
 
 A complete release also requires the full calc_room and calc_drop gates, hardware correlation and fresh verification of the full configuration. Do not waive failed cases or substitute fixed loads for the coupled calculation.
