@@ -211,6 +211,8 @@ class Slam:
         the three last pieces before the cut that lie there, because the guess is good for a short way only. If it says the same within half as much, a smaller share is enough: a piece that drives on into new ground
         shares little with the old one."""
         G = self.G
+        if G.part(q.key) not in self.reach:                        # switched off, or put down somewhere: there is no guess
+            return None
         at = next(t for t in self.P if t.key == lp["t"])
         A = L.flat(G.T[at.key]) @ at.B @ lp["D"] @ L.inv(q.B)
         for t in [at] + [t for t in self.P if t is not at and q.at - t.at < 30 and not G.joined(t.key, q.key) and np.linalg.norm((G.T[t.key] - A)[:2, 3]) < 9][:-4:-1]:

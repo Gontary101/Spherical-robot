@@ -621,19 +621,35 @@ def load_shot(F, s, q, threads):
     return S, act
 
 
+def feed(d, patience=900):
+    """Frames from the file `todo`, which render.py goes on writing while this runs, so that a shot is loaded once: numbers, "end" behind the last one.
+    The first of several workers to put down the mark .busy has the frame."""
+    t = time.time()
+    while True:
+        L = open(f"{d}/todo").read().split() if os.path.exists(f"{d}/todo") else []; k = None
+        for x in filter(str.isdigit, L):
+            if os.path.exists(f"{d}/f{int(x):04d}.json"): continue
+            try: os.close(os.open(f"{d}/f{int(x):04d}.busy", os.O_CREAT | os.O_EXCL)); k = int(x); break
+            except FileExistsError: continue
+        if k is not None: yield k; t = time.time()
+        elif "end" in L or time.time() - t > patience: return
+        else: time.sleep(2)
+
+
 def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
     """Missing frames of the shots, one after the other; stops by itself after `seconds` (a rented machine gives out time in slices)."""
     t0, last = time.time(), 0.0
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         d = os.path.join(RAW, qn, s["id"]); os.makedirs(d, exist_ok=True); todo = [k for k in range(s["n"])[frames or slice(None)] if k % part[1] == part[0] and not os.path.exists(f"{d}/f{k:04d}.json")]
+        if "--feed" in sys.argv: todo = feed(d)
         if not todo: continue
         scene_file(s); now, f = FS.inputs(s), f"{d}/inputs.json"
         if not os.path.exists(f): json.dump(now, open(f, "w"))
         elif json.load(open(f)) != now and "--keep" not in sys.argv: print(f"inputs of {s['id']} changed: {json.load(open(f))} -> {now}", flush=True); sys.exit(3)      # never mix two robots in one shot
         S = None
         for k in todo:
-            if seconds and time.time() - t0 + 1.3 * last > seconds: print("time is up", flush=True); return
+            if seconds and time.time() - t0 + 1.3 * last > seconds: print("time is up", flush=True); os.path.exists(f"{d}/f{k:04d}.busy") and os.remove(f"{d}/f{k:04d}.busy"); return
             t = time.time()
             if S is None: S, act = load_shot(F, s, Q[qn], threads); print(f"{s['id']} loaded in {time.time() - t:.0f} s", flush=True); t = time.time()
             if act.breeze and qn == "final" and not F.get("test"):
@@ -643,12 +659,12 @@ def worker(F, ids, qn, threads, frames=None, seconds=0, part=(0, 1)):
             T["rooms"] = list(act.air.rooms(S.camera)) if act.air and FS.mist(s) else []
             if T["rooms"] and act.air.due(k, s["n"], S.camera): act.air.mist(S, S.camera, f + "_mist.exr", seed=k); T["mist_bytes"] = os.path.getsize(f + "_mist.exr")      # the light in the mist, mixed in by finish.py
             T["mist"] = round(time.time() - m, 1); last = time.time() - t
-            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), world=act.world, scene=now["world"], bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
+            T = dict(wall=round(last, 1), prepare=round(ready, 1), **act.took, **T, card=card(), gpu=card("name"), world=act.world, scene=now["world"], bytes=os.path.getsize(f + ".exr"), made_of={a: b for a, b in now.items() if a != "world"}); json.dump(T, open(f + ".part", "w")); os.replace(f + ".part", f + ".json"); print(f"{s['id']} {k} {last:.1f} s = scene {ready:.1f} ({', '.join(f'{a} {b}' for a, b in act.took.items())}) + to the card {T['sync']} + rays {T['trace']} + denoiser and file {T['end']}; {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20:.1f} GB, card {card()} MB", flush=True)
 
 
-def card():
-    """Graphics memory in use (MB), 0 without a card."""
-    try: return int(subprocess.run(["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout.split()[0])
+def card(what="memory.used"):
+    """Graphics memory in use (MB) or the name of the card, 0 without a card."""
+    try: a = subprocess.run(["nvidia-smi", f"--query-gpu={what}", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10).stdout.split(); return int(a[0]) if what == "memory.used" else a[-1]
     except (OSError, IndexError, ValueError): return 0
 
 
