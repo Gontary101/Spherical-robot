@@ -140,7 +140,7 @@ def check(F, s, every, log):
             S.frame_set(k + 1); dg = bpy.context.evaluated_depsgraph_get(); n2 = evaluated(m.ob, dg, "", "").v[:q_["n"]][q_["sole"]]; g2 = L.ground(n2[:, 0], n2[:, 1]) if s["scene"] == "campus" else 0 * n2[:, 0]
             c = (h < .003) & (n2[:, 2] - g2 < .003)
             if c.any(): sl = np.hypot(*(n2 - sole)[c][:, :2].T) / max(dt, 1e-6); note(f"{m.group} foot slide (m/s)", float(np.median(sl)), LIMIT["slide"], tuple(np.round(sole[c][0], 3)), k)
-        print(f"  {s['id']} {k}: {len(bad)} violations so far", flush=True)
+        print(f"  {s['id']} {k}: {len(bad)} violations so far; {int(open('/proc/self/statm').read().split()[1]) * 4096 / 1e9:.2f} GB", flush=True)
     if s["n"] <= BF.opt("frames", s["n"]) and not sink:         # nothing jumps between the frames looked at: every object, at three moments of every exposure
         for w, d, lim, at, k in steps.film(F, s, S, act): note(w, d, lim, at, k)
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")

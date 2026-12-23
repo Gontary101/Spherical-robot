@@ -23,8 +23,9 @@ from scipy.spatial import cKDTree
 HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE); sys.path.insert(0, FILM)
 import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
+import pierce  # noqa: E402
 
-H, DEEP, REACH, FEW = .002, .0004, .002, 5          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it
+H, DEEP, REACH, FEW, LIMIT = .002, .0004, .002, 5, .00015          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it; thin sheets: how far an edge may come out behind a face
 Y, OUT, LATE = (.08, .52), (.35, .5), (.6, .4); FIRST = [(0, .1), (.38, .14), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
 
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
@@ -90,6 +91,13 @@ class Part:
         self.q, self.n = spread(.0008, 400, 500000); self.lo, self.hi = tri.min((0, 1)), tri.max((0, 1)); self.tree = None
         self.o = self.lo - 2 * H; self.shape = np.ceil((self.hi - self.lo) / H).astype(int) + 5; self.grid = np.zeros(self.shape, bool); c = ((self.q - self.o) / H).astype(int)
         for d in np.array(np.meshgrid(*[(-1, 0, 1)] * 3)).reshape(3, -1).T: self.grid[tuple(np.clip(c + d, 0, self.shape - 1).T)] = True
+
+    def thin(self, t=.0012):
+        """Is there a wall thinner than this?  The points only see what is more than twice DEEP thick."""
+        if self.tree is None: self.tree = cKDTree(self.q)
+        k = np.linspace(0, len(self.q) - 1, 1500).astype(int); q, n = self.q[k], self.n[k]; o = np.zeros(len(k), bool)
+        for u in np.arange(.0002, t + 1e-6, .0002): d, i = self.tree.query(q - n * u, distance_upper_bound=.0006); f = np.isfinite(d); w = np.zeros(len(k), bool); w[f] = ((self.n[i[f]] * n[f]).sum(1) < -.9) & (np.abs(((q[f] - self.q[i[f]]) * n[f]).sum(1) - u) < .00015); o |= w
+        return o.mean() > .02
 
     def behind(self, p):
         """Those of these points that lie behind the surface, inside the material."""
@@ -198,6 +206,21 @@ class Robot:
 
     def row(self, i, P, step):
         P = self.P; N = [*self.names, *self.screws]; a = N[i]; return [((a, b), c) for b in N[i + 1:] if (not self.only or any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))) and (c := self.pair(a, b, P[a], P[b], step))[0]]
+
+    def sheet(self, i):
+        """Part i against every other one if one of the two has a thin wall: triangles against triangles, in steps that jump over nothing (pierce.glide)."""
+        N = [*self.names, *self.screws]; a = N[i]; o = []
+        for b in N[i + 1:]:
+            if not (self.flat[a] or self.flat[b]) or (self.only and not any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))): continue
+            a_, b_ = self.parts[a], self.parts[b]; rel = self.P[a] - self.P[b]
+            if not np.ptp(rel, 0).any() or ((rel.max(0) < b_.lo - a_.hi) | (rel.min(0) > b_.hi - a_.lo)).any(): continue
+            for x in (a_, b_): x.surface = getattr(x, "surface", None) or pierce.Surface(x.tri)
+            home = pierce.glide(a_.surface, b_.surface, np.array([(0, 0, 0), (1e-7, 0, 0)]))[0]; z, at, u = pierce.glide(a_.surface, b_.surface, rel)
+            if z > max(LIMIT, 1.2 * home): o.append(((a, b), (round(1e3 * z, 2), u, u, round(1e3 * home, 2))))
+        return o
+
+    def sheets(self):
+        self.flat = {n: self.parts[n].thin() for n in [*self.names, *self.screws]}; print(f"{sum(self.flat.values())} parts with walls under 1.2 mm", flush=True); return dict(x for r in self.run("sheet", [(i,) for i in range(len(self.P))]) for x in r)
 
     def all(self, step):
         self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; return dict(x for r in self.run("row", [(i, None, step) for i in range(len(self.P))]) for x in r)

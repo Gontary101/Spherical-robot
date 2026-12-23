@@ -9,6 +9,7 @@ A shot of this kind has "show" in film.json:
   bench    {wheelL, wheelR, armF, armR, mast: keys over the shot}    the mechanism is moved by its joints alone: rad for the wheels, deg from the stowed pose for the arms, m for the mast;
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg). Joints stay inside spec.py and below SPEED (checked)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
+  layout   true             every part on the floor as tools/robot_layout.py puts it
   section  {n: normal, d: keys (m)}    everything beyond the plane n * x = d is cut away; bought parts stay whole, as in a drawing (WHOLE)
 """
 import json
@@ -76,8 +77,20 @@ def ready(F):
 
 
 # ------------------------------------------------------------------------------------------------- the parts
+def split(me, groups, names):
+    """Single meshes out of one of triangles: groups of its polygons, one name for each."""
+    n = len(me.polygons); vi = np.empty(3 * n, int); me.loops.foreach_get("vertex_index", vi); vi = vi.reshape(-1, 3); no = np.empty(9 * n); me.loops.foreach_get("normal", no); no = no.reshape(-1, 3, 3); v = corners(me); out = []
+    for k, name in zip(groups, names):
+        u, i = np.unique(vi[k], return_inverse=True); m = bpy.data.meshes.new(name); m.vertices.add(len(u)); m.vertices.foreach_set("co", v[u].ravel()); m.loops.add(3 * len(k)); m.loops.foreach_set("vertex_index", i.ravel().astype(np.int32))
+        m.polygons.add(len(k)); m.polygons.foreach_set("loop_start", np.arange(0, 3 * len(k), 3, dtype=np.int32)); m.update(calc_edges=True); m.normals_split_custom_set(no[k].reshape(-1, 3).tolist())
+        for a in me.materials: m.materials.append(a)
+        out.append(m)
+    return out
+
+
 class Actors(BF.Actors):
     def robot(self):
+        if "layout" in self.s["show"]: return self.singles()
         show = self.s["show"]; BF.MERGE = False; ex = self.s.pop("explode", None); super().robot()
         if ex is not None: self.s["explode"] = ex
         for n in list(self.parts):
@@ -85,6 +98,30 @@ class Actors(BF.Actors):
         self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)]) if "clear" in show else None
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
         self.pinion()
+
+    def singles(self):
+        """Every part an object of its own; it lies as robot_layout.json says."""
+        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json")))
+        for node, want in L["bodies"].items():
+            o, m = self.parts.pop(node), self.meta.pop(node); v = corners(o.data); vi = np.empty(3 * len(o.data.polygons), int); o.data.loops.foreach_get("vertex_index", vi); P = FS.pieces(v[vi.reshape(-1, 3)]); W = np.array(list(want.values())); names = list(want)
+            D = np.abs(np.array([c for c, _ in P])[:, None] - W[None]).max(2); j = D.argmin(1)
+            if len(P) != len(names) or len(set(j)) != len(j) or D.min(1).max() > 3e-4: raise SystemExit(f"{node}: its bodies are not those of robot_layout.json: tools/robot_layout.py")
+            for me, k in zip(split(o.data, [k for _, k in P], [names[i] for i in j]), j): q = bpy.data.objects.new(names[k], me); self.col.objects.link(q); self.parts[names[k]], self.meta[names[k]] = q, m
+            bpy.data.objects.remove(o)
+        mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
+        for piece, x in L["pieces"].items():
+            for n in x["parts"]:
+                o = self.parts[n]; self.dynamic.append(o)
+                if "R" in x: o.matrix_world = mid @ Matrix.Translation(x["p"]) @ Matrix(x["R"]).to_4x4()
+                else: self.straight(o, x); o.matrix_world = mid
+        print(f"{len(self.parts)} parts laid out", flush=True)
+
+    def straight(self, o, x):
+        """A cable that lies straight: a round rod of its length and thickness."""
+        a = np.array([*x["along"], 0.0]); b = np.array([-a[1], a[0], 0]); r = x["od"] / 2; c = np.array([*x["mid"], r]); n = 20; w = np.arange(n) * 2 * np.pi / n; ring = r * (np.cos(w)[:, None] * b + np.sin(w)[:, None] * [0, 0, 1.0])
+        v = np.concatenate([c + k * a * x["length"] / 2 + ring for k in (-1, 1)]); f = [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)] + [tuple(range(n))[::-1], tuple(range(n, 2 * n))]; m = bpy.data.meshes.new(o.name + "_straight"); m.from_pydata(v.tolist(), [], f)
+        for q in o.data.materials: m.materials.append(q)
+        m.update(); m.polygons.foreach_set("use_smooth", [True] * n + [False] * 2); o.data = m
 
     def drop(self, n):
         o = self.parts.pop(n); self.meta.pop(n, None); o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)

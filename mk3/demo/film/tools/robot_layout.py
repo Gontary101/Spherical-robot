@@ -23,7 +23,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE);
 import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
 
-FILE = os.path.join(FILM, "robot_layout.json")
+FILE = os.path.join(FS.ROBOT, "robot_layout.json")
 TIP, GAP, FINE = 8.0, .016, .007                                 # deg: a piece stands when it would have to be tilted so far to fall over; m between big and between small pieces
 BOUGHT = [(r"(.+)_(p\d|levers|blade)", r"\1"), (r"(skate)_tread(_\w+)", r"skate_core\2"), (r"(omni)_rollers(_\w+)", r"omni_plates\2"), (r"camera_front_(\w)", r"camera_\1")]      # as cad/sequence.py bought_together()
 
@@ -212,9 +212,8 @@ class Desk:
     @staticmethod
     def nest(*b, at=None):
         """One in the hole of the other, middle on middle (at: moved by)."""
-        o = []
-        for i, x in enumerate(b): o += x.moved(*((at or {}).get(i, (0, 0))))
-        return Box(o, b[0].w, b[0].h)
+        P = [(at or {}).get(i, (0, 0)) for i in range(len(b))]; x0, x1 = min(p[0] - x.w / 2 for p, x in zip(P, b)), max(p[0] + x.w / 2 for p, x in zip(P, b)); y0, y1 = min(p[1] - x.h / 2 for p, x in zip(P, b)), max(p[1] + x.h / 2 for p, x in zip(P, b))
+        return Box([q for p, x in zip(P, b) for q in x.moved(p[0] - (x0 + x1) / 2, p[1] - (y0 + y1) / 2)], x1 - x0, y1 - y0)
 
 
 arc = lambda s: (s[0] ** 2 / 4 + s[1] ** 2) / 2 / s[1]                # radius of an arc of this width and height
@@ -235,8 +234,8 @@ def compose(I):
         D.back = s == "R"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
         x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for y in flat(x)); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
-        big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, -(I["star_" + s]["size"][1] - I["led_line_" + s]["size"][1]) / 2)}))
-        c = D.grid(D.all(rf"cells_{s}#\d+"), 13, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
+        big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, (I["led_line_" + s]["size"][0] - I["led_line_" + s]["size"][1]) / 2)}))
+        c = D.grid(D.all(rf"cells_{s}#\d+"), 10, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
     D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "LR"]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
@@ -256,7 +255,50 @@ def draw(B, I, G, J, path, s=800):
 
 RGB = dict(rubber=(45, 45, 48), tyre=(40, 40, 42), nylon=(70, 72, 76), alu=(205, 207, 210), alu_dark=(60, 62, 66), steel=(170, 170, 172), brass=(200, 160, 80), cap=(40, 42, 46), motor=(50, 50, 54))
 
+def spin(q): return np.array([[(1, 0, -1, 0)[q % 4], (0, -1, 0, 1)[q % 4], 0], [(0, 1, 0, -1)[q % 4], (1, 0, -1, 0)[q % 4], 0], [0, 0, 1]], float)
+
+
+def write(B, I, G, J):
+    """robot_layout.json: piece -> its parts and where it lies: a point x of the robot (axes and origin of the CAD, m) lies at R x + p, in m from the middle of the picture on the floor,
+    axes as in the workshop (x: the top of the picture, y: its left, z up). A cable: middle [x, y], along (unit vector), length, thickness.
+    bodies: node of robot.glb that holds many -> {part: middle of its box (m, home)}"""
+    W = np.array([[0, 1.0, 0], [-1, 0, 0], [0, 0, 1]]); o = {}
+    for n, x, y, q in B.at:
+        i = I[n]; c = W @ [x, y, 0]
+        if "R" not in i: o[n] = dict(parts=i["parts"], mid=c[:2].round(5).tolist(), along=(W @ spin(q) @ [1, 0, 0])[:2].round(3).tolist(), length=round(i["cable"], 5), od=i["od"]); continue
+        R = W @ spin(q) @ i["R"]; o[n] = dict(parts=i["parts"], R=R.round(9).tolist(), p=(c - W @ spin(q) @ i["mid"]).round(7).tolist())
+    many = {}
+    for x in G.values():
+        for n, t in x.items():
+            node = n.split("#")[0] if "#" in n else J["parts"][n][0]
+            if "#" in n or node.startswith("fasteners"): many.setdefault(node, {})[n] = ((t.min((0, 1)) + t.max((0, 1))) / 2).round(5).tolist()
+    json.dump(dict(size=[round(B.h, 4), round(B.w, 4)], pieces=o, bodies=many), open(FILE, "w"), indent=0); return o
+
+
+def check(o, G, J, near=.0015):
+    """Every piece once; on the floor within 0.05 mm; centre of mass over what touches the floor; no two nearer than `near` (m); clear of the furniture. -> list of what is wrong"""
+    import fcl
+    bad, M, lo, hi = [], {}, {}, {}; count = [p for x in o.values() for p in x["parts"]]; want = [p for x in G.values() for p in x]; bad += [f"{p} is missing" for p in set(want) - set(count)] + [f"{p} lies there twice" for p in set(count) if count.count(p) > 1]
+    for n, x in o.items():
+        if "R" not in x: a = np.array(x["along"]) * x["length"] / 2; e = np.array([[*(np.array(x["mid"]) + k * a), x["od"] / 2] for k in np.linspace(-1, 1, 41)]); lo[n], hi[n] = e.min(0) - x["od"] / 2, e.max(0) + x["od"] / 2; M[n] = (x, e); continue
+        R, p = np.array(x["R"]), np.array(x["p"]); t = np.concatenate([G[n][k] for k in x["parts"]]); v = t.reshape(-1, 3) @ R.T + p; z = v[:, 2]; lo[n], hi[n] = v.min(0), v.max(0); c = centre(G[n], J) @ R.T + p; d = inside(polygon(v[z < z.min() + 5e-5][:, :2]), c[:2])
+        if abs(z.min()) > 5e-5: bad.append(f"{n}: {1e3 * z.min():.2f} mm above the floor")
+        if d < -2e-4: bad.append(f"{n} would tip over: its centre of mass is {-1e3 * d:.1f} mm beside its foot")
+        m = fcl.BVHModel(); m.beginModel(len(t), 3 * len(t)); m.addSubModel(v, np.arange(3 * len(t)).reshape(-1, 3)); m.endModel(); M[n] = fcl.CollisionObject(m)
+    N = list(M); A, C = np.array([lo[n] for n in N]), np.array([hi[n] for n in N]); least = (9, "", "")
+    for i, n in enumerate(N):
+        for j in np.flatnonzero((A[i] - .02 < C).all(1) & (C[i] + .02 > A).all(1)):
+            if j <= i: continue
+            m = N[j]
+            if isinstance(M[n], tuple) or isinstance(M[m], tuple): d = float(np.linalg.norm(np.maximum(0, np.maximum(A[i] - C[j], A[j] - C[i]))))      # a straight cable: by its box
+            else: d = fcl.distance(M[n], M[m], fcl.DistanceRequest(), fcl.DistanceResult())
+            least = min(least, (d, n, m)); bad += [f"{n} and {m}: {1e3 * max(d, 0):.1f} mm apart"] if d < near else []
+    print(f"nearest: {least[1]} and {least[2]}, {1e3 * least[0]:.1f} mm"); return bad
+
+
 if __name__ == "__main__":
     import pickle; C = os.path.join(FS.ROBOT, "items.pkl")
     if not os.path.exists(C): pickle.dump(items(), open(C, "wb"))
-    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
+    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J); bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n")
+    if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
+    sys.exit(bool(bad))
