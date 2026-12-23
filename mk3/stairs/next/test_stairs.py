@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """test_stairs.py [n=6] [seed=20000]: whole flights of 7 steps of 128.6 x 320 mm with stairs.StairClimber as the robot would use it, one line per climb.
 Uses sim/model.py's own Robot (actuator limits, one-way clutches, tread law) step by step, not the compiled loop of roll.py and cl.py: the two must agree. About 20 s per climb.
 Random: friction .6 to .9, empty robot 35.3 kg +-2 %, cargo 0, 2 or 4 kg (unknown to the controller), centre of mass, start +-.1 m and +-5 deg, every edge and tread +-5 mm.

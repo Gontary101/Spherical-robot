@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -119,7 +119,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                     th_=k*dt; xh_=qpos[0]; mem[68]=1.; out[88]=10*mem[1]+mem[0]; out[80]=-1.
                 if th_>=0. and mem[68]>0.:
                     if hs_<0.:
-                        hq_=hq_+dt if mem[0]==0 and (mem[25]>0. and mem[2]+mem[3]>3. or mem[69]!=0.) and abs(qvel[0])<.03 else 0.
+                        hq_=hq_+dt if mem[0]==0 and (mem[25]>0. and mem[2]+mem[3]>3. or mem[69]>0.) and abs(qvel[0])<.03 else 0.
                         if hq_>.3: hs_=k*dt; out[80]=hs_-.3-th_; out[81]=qpos[0]-xh_; xh_=qpos[0]      # it stands: how long and how far that took
                     else:
                         out[89]=max(out[89],abs(qpos[0]-xh_)); tlast=k*dt
@@ -135,7 +135,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                            Hr[min(j,n)]-Hr[j-1]+h+(np.random.normal()*.010-.001*bi_)*ger,Hr[min(j+1,n)]-Hr[min(j,n)]+h1+np.random.normal()*.0045*ger if j+1<=n else nan)
                     if rec.shape[0]>0: print('look',k*dt,j,'own place',int(1e3*(s[0]-Xk[j])),'errors: riser felt',int(1e3*(Xk[j]-x00-(Xr[j]-x00)*kx_)),'next',int(1e3*(Xk[min(j+1,n)]-x00-(Xr[min(j+1,n)]-x00)*kx_)),'tread',int(1e3*(est[0]-.32)),'rise',int(1e3*(est[2]-Hr[n]/n)),'bias',int(1e3*est[9]))
             t81=mem[81]; t84=mem[84]
-            if not stand(s,gs_,gr,M,dt,tau,mem,C.notch(Xk,Hk,1)[0]): control_climb(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
+            if not stand(s,gs_,gr,M,dt,tau,mem,C.notch(Xk,Hk,1)[0],Hk[1]): control_climb(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
             if view and rec.shape[0]>0 and (t81!=mem[81] or t84!=mem[84]): print('touched' if t81!=mem[81] else 'fell short',k*dt,'riser 1',int(1e3*(Xk[1]-x00-(Xr[1]-x00)*kx_)),'2',int(1e3*(Xk[2]-x00-(Xr[2]-x00)*kx_)))
             if view:
                 if mo_==0. and mem[0]==1 and mem[1]<=n:      # how wrong the place of the next edge was when the front tip stood on it (mm, + too far): first step, largest of the others; the riser it felt
@@ -268,6 +268,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
         low_=low_+dt if i<=n and i>0 and not down and qpos[2]<Hr[i-1]+.2 else 0.
         if low_>(.4 if view else 0.): out[10]=4; break          # rolled back and not caught on the tread below
         out[10]=5
+    if th_>=0. and hs_<0.: out[81]=qpos[0]-xh_      # asked to stop, but it did not stand again: how far it went
     out[5:9]=np.sqrt(sq/(k+1)); out[11]=mem[18]; out[15]=tlast
     return nr
 
@@ -326,12 +327,12 @@ class Flight(Sim):
             g=np.random.default_rng([seed,7]); a,b=g.uniform(0,2*math.pi,2); q=g.uniform(.05,.5); s.nb[19:28]=[q*math.cos(a),math.radians(g.uniform(-5,5)),g.uniform(0,30),0,0,2.,q*math.sin(a),.01*math.cos(b),.01*math.sin(b)]
         return s      # last two: step and contact angle at which it is made to give up (tests of the way back)
     def sample(s,rng,w=1.,cargo=None):
-        "the randomisation of the task; w: its width"
+        "the randomisation of the task; w: its width. Start: the axle .8 to 1.0 m before the first riser (.62 to .82 until 23 Dec, 08:10 UTC: there the front tip could swing against the riser in the friction test)"
         u=lambda a,b:.5*(a+b)+w*.5*(b-a)*rng.uniform(-1,1); lo=float(rng.integers(0,3))*2.*(w>.3); r1=math.radians(1)
         lo=float(os.environ.get('LOAD',lo if cargo is None else cargo)); me=35.3*u(.98,1.02)                      # 0, 2 or 4 kg in the belly drawers; the empty robot 35.3 kg +-2 %
         if os.environ.get('SKEW') and w>.3: lo=float(rng.choice([0.,2.,4.,4.])); sk=rng.uniform()**2                   # training: more of the heavy and slippery ones
         else: sk=None
-        s.set(mass=me+lo,load=lo,zc=u(.016,.032),xc=u(-.008,.008),mu=(lambda m:float(os.environ.get('MU',m)) if sk is None else .58+.32*sk)(u(.6,.9)),x=u(.18,.38)+(.22 if s.isdown==1 else s.X[s.n]+.05 if s.isdown==2 else 0.),y=u(-.1,.1),yaw=math.radians(u(-5,5))); s.par['cargo']=lo
+        s.set(mass=me+lo,load=lo,zc=u(.016,.032),xc=u(-.008,.008),mu=(lambda m:float(os.environ.get('MU',m)) if sk is None else .58+.32*sk)(u(.6,.9)),x=u(.18,.38)+(.22 if s.isdown==1 else s.X[s.n]+.05 if s.isdown==2 else -.18),y=u(-.1,.1),yaw=math.radians(u(-5,5))); s.par['cargo']=lo
         if os.environ.get('MUR'): a,b=[float(v) for v in os.environ['MUR'].split(',')]; q=rng.bit_generator.state; mu=float(np.random.default_rng(int(1e6*s.par['mu'])).uniform(a,b)); s.set(**{**{k:x for k,x in s.par.items() if k!='cargo'},'mu':mu}); s.par['cargo']=lo      # friction from another range, all else the same
         s.Mk=35.3 if not os.environ.get('WEIGH') else (me+lo)*(1+float(os.environ['WEIGH'])*w*np.random.default_rng(int(1e6*me)).uniform(-1,1))      # what the controller takes for its mass: always the empty robot; WEIGH=.05: weighed to 5 %
         return s.know(.010*w,0.,u(-.005,.005),u(-r1,r1),u(-r1,r1),u(-.03,.03),.03*w,int(rng.integers(2,4)) if w>.3 else 1,int(rng.integers(1<<30)),rng)

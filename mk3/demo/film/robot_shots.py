@@ -228,6 +228,9 @@ class Actors(BF.Actors):
         if "build" in show: self.build(k)
         if self.fade: self.fade(float(FS.val(show["clear"], u)))
         for e, v, x in self.glow: e.default_value = v * float(FS.val(x, u))
+        if k == 0:
+            for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
+                if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
         super().goto(S, k)
         if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
 

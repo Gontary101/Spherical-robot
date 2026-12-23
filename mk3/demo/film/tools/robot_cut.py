@@ -2,7 +2,7 @@
 
     ROBOT=<folder with robot_build.json> python3 tools/robot_cut.py [tools/film_robot.json] [shot]      prints seconds, pace and how near the parts come to the camera
 
-The plan runs in its own seconds r (before the end); PACE says how many of them pass in one second of film: quick while the units build themselves over the floor, slow when the hemispheres close.
+The plan runs in its own seconds r (before the end); the pace says how many of them pass in one second of film: quick while the units build themselves over the floor, slow when the hemispheres close.
 The camera is one glide through the points WAY, each tied to a moment of the plan; between them it runs on a smooth curve (no stop at a point)."""
 import json
 import os
@@ -15,6 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE);
 import filmspec as FS  # noqa: E402
 import robot_build as RB  # noqa: E402
 
+SECONDS = 9.0                                                     # s, as long as the shot may be: the first three paces grow by one factor until it fits
 STAND, HOLD = .45, .10                                            # s of the recording at the end; s everything lies still at the start
 # moment of the plan -> (pace, camera from the middle of the workshop, looks at, lens mm)
 WAY = [
@@ -27,9 +28,16 @@ WAY = [
 
 
 def cut(plan, n=33):
+    """The slowest paces that fit into SECONDS -> cut_"""
+    f = 1.0
+    while cut_(plan, f, n)[0] > SECONDS and f < 2: f += .01
+    print(f"paces of the first half times {f:.2f}"); return cut_(plan, f, n)
+
+
+def cut_(plan, f, n):
     """-> seconds, keys of the plan, of the camera's place, of its aim, of its lens over the shot (0 .. 1)"""
     U = plan["units"]; first = min(x["t"] for x in plan["pieces"].values() if "t" in x); at = dict(end=plan["end"], units=plan["units_from"], left=U["hemisphere L"]["t"] + .5, last=first, stand=-STAND); at["middle"] = (at["units"] + at["left"]) / 2; R = np.array([at[w[0]] for w in WAY])
-    r = np.linspace(R[0], R[-1], 2001); p = PchipInterpolator(-R, [w[1] for w in WAY])(-r); t = np.concatenate([[0], np.cumsum(-np.diff(r) * 2 / (p[1:] + p[:-1]))]) + HOLD; T = float(np.ceil(t[-1] * FS.film()["fps"]) / FS.film()["fps"]); t[-1] = T; tw = np.interp(-R, -r, t); tw[0] = 0
+    r = np.linspace(R[0], R[-1], 2001); p = PchipInterpolator(-R, [w[1] * (f if i < 3 else 1) for i, w in enumerate(WAY)])(-r); t = np.concatenate([[0], np.cumsum(-np.diff(r) * 2 / (p[1:] + p[:-1]))]) + HOLD; T = float(np.ceil(t[-1] * FS.film()["fps"]) / FS.film()["fps"]); t[-1] = T; tw = np.interp(-R, -r, t); tw[0] = 0
     x = np.linspace(0, T, n); C = CubicSpline(tw, np.array([[*w[2], *w[3], w[4]] for w in WAY]), bc_type="clamped")(x); C[:, :2] += FS.STUDIO[:2]; C[:, 3:5] += FS.STUDIO[:2]; key = lambda v: dict(k=[[round(float(a / T), 5), np.round(b, 4).tolist()] for a, b in zip(x, v)], ease=False); far = np.linalg.norm(C[:, :3] - C[:, 3:6], axis=1)
     y = np.linspace(0, T, 121); return T, dict(k=[[round(float(a / T), 5), round(float(b), 4)] for a, b in zip(y, np.interp(y, [0, *t], [r[0], *r]))], ease=False), key(C[:, :3]), key(C[:, 3:6]), key(C[:, 6]), key(far)
 

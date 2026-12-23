@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Is the ground slippery? Asked before the first step, with the robot's own signals only: IMU, motor torque (current), wheel speed. The robot stands before the stairs, arms anywhere. Both wheels drive forward and back in
 turn, NPU pulses of about .08 s, so hard that the tyres slip on anything below about .78; the drive then keeps the slip small. While a tyre slips it pushes with friction x load, and the robot answers with the acceleration
 friction x g, whatever its mass. So the friction is read from the acceleration of its centre of mass (speed of the axle plus the rocking of the body, ZC), forward and backward apart, their mean: the slope of the ground drops
@@ -11,7 +11,7 @@ FRICT=2.; ARMS=.6; MUT=.78; TSK=.024; IWH=.528; HALF=2.; MUMIN=.66; NG=42      #
 NPU=11; VPU=.29; MUP=.64; TPMIN=.066; TPMAX=.120; ZC=.0232; ACC=.55; KB=.10; SWING=1.0; KA=3.1; SCA=.988; SCF=.988                       # pulses, speed at the end of one, friction expected, shortest and longest time, centre of mass below the axle, share of the acceleration, scales
 # g: 0 phase (0 comes to rest, 1 pulses, 2 comes to rest, 3 done) 1 time in it 2 pulse 3 time in the pulse 4 friction measured 5 share of the time with slip 6, 7 arms 8 place 9-11 last torques 12 speed, smoothed 13 torque x time 14 time counted
 # 15 wheel speed when counting began 16-20 n, t, tt, y, ty (straight line through the speed) 19->21 bouncing 22, 23 arms at the start 24-27 slope x weight, weight: forward, back 28-31 force x time, time: forward, back 32 friction from the acceleration 33 from the force
-# 34 set from outside: error of the torque (simulation only) 35 length of the pulse 36 torque against the slope of the ground 38 time when the arms began to swing out 39 turning speed of the body, smoothed 40 tests broken off 41 not measured: the body swung too far, twice
+# 34 set from outside: error of the torque (simulation only) 35 length of the pulse 36 torque against the slope of the ground 37 time it has been calm 38 time when the arms began to swing out 39 turning speed of the body, smoothed 40 tests broken off 41 not measured: the body swung too far, twice
 @njit(cache=True,error_model='numpy')
 def grip(s,g,M,dt,tau):
     v,phi,om=s[3],s[6],s[7]; w=.5*(s[16]+s[17])-om; m=M+HALF
@@ -25,9 +25,9 @@ def grip(s,g,M,dt,tau):
     if g[0]<=1 and g[38]>0.:                                  # then both arms swing out and up, like wings: folded, their tips would hit the ground when the body rocks. On a slope one lower, the other higher: their weight takes over what the body balanced
         q=clamp(g[36]/KA,-.85,.85); g[6]+=clamp(STOW-ARMS+clamp(q,-.85,.55)-g[6],-3.*dt,3.*dt); g[7]+=clamp(STOW-ARMS-clamp(q,-.55,.85)-g[7],-3.*dt,3.*dt)
     elif g[0]>=2:                                             # over: the arms go back to where they were. As long as the body swings the tips stay 30 mm above the ground; then slowly down
-        calm=g[1]>.6 and abs(phi)<.2 and abs(om)<.4
+        g[37]=g[37]+dt if abs(phi)<.35 and abs(om)<(.25 if g[37]<.5 else .45) else 0.; calm=g[37]>.5      # calm: for half a second; less would do it near the end of every swing, and the tip came down with 1.2 m/s
         for j in range(2):
-            sg=1. if j==0 else -1.; low=math.asin(clamp((TR+.03-R+SINK-sg*PX*math.sin(phi+.08*om))/L,-1.,1.)); g[6+j]+=clamp((g[22+j] if calm else min(g[22+j],STOW+sg*phi-low))-g[6+j],-4.*dt,(.8 if calm else 2.)*dt)
+            sg=1. if j==0 else -1.; low=math.asin(clamp((TR+.03-R+SINK-sg*PX*math.sin(phi+.08*om))/L,-1.,1.)); g[6+j]+=clamp((g[22+j] if calm else min(g[22+j],STOW+sg*phi-low))-g[6+j],-4.*dt,(.5 if calm else 2.)*dt)
     T=hold+FRIC*clamp(hold/1.5,-1.,1.)
     if g[0]==0 and g[38]>0. and (g[1]>g[38]+.25 and abs(g[12])<.08 and abs(om)<.4 and abs(s[14])+abs(s[15])<.4 or g[1]>g[38]+1.): g[0]=1; g[1]=dt; g[2]=g[3]=0.; g[8]=s[0]
     if g[0]==1:
@@ -68,16 +68,17 @@ def grip(s,g,M,dt,tau):
     ends(s,-G*ARM_G*math.cos(a)+80.*(g[6]-s[12])-5.*s[14],-G*ARM_G*math.cos(b)+80.*(g[7]-s[13])-5.*s[15],tau)
 
 @njit(cache=True,error_model='numpy')
-def stand(s,g,g0,M,dt,tau,mem,xn):
+def stand(s,g,g0,M,dt,tau,mem,xn,h):
     """Asked to stop (mem[68], from outside) while it still rolls over the ground to the first riser: it stops there and then, arms spread as before the pulses because the body rocks, and stands as after the friction test.
-    g: numbers of its own, g0: those of the friction test. True: it does that now, the climber has to wait"""
+    g: numbers of its own, g0: those of the friction test, xn: axle in the first notch, h: height of the first tread. True: it does that now, the climber has to wait"""
     if mem[68]==0. or mem[1]!=1. or mem[0]!=0. or mem[81]>0. or mem[25]>0. or mem[17]>0. or (mem[69]==0. and xn-s[0]<.06):
         if mem[69]!=0.: mem[69]=0.; mem[2:6]=0.; mem[7]=mem[8]=0.      # it may go on: the climber starts from the beginning
         return False
     if mem[69]==0.:
         mem[69]=-dt; g[:]=g0; g[0]=g[1]=0.; g[38]=1e-6; g[6],g[7]=s[12],s[13]; g[8]=s[0]+.15*s[3]; g[12]=s[3]
         if g0[22]==0.: g[22],g[23]=s[12],s[13]
+        g[22]=min(g[22],STOW-math.asin(clamp((h+.06+TR-R+SINK)/L,-1.,1.)))      # so near to the stairs the front tip is over the first tread (h): it stays 60 mm above it, the body still rocks a little. The rear tip comes down
     if mem[69]<0.:                                            # -time so far: until the body is calm
         mem[69]-=dt; g[1]=min(g[1],.9)
-        if mem[69]<-.3 and abs(g[12])<.08 and abs(s[7])<.4 and abs(s[6])<.2 or mem[69]<-4.: mem[69]=1.; g[0]=3.; g[1]=0.
+        if mem[69]<-.3 and abs(g[12])<.08 and abs(s[7])<.4 and abs(s[6])<.2 or mem[69]<-4.: mem[69]=1.; g[0]=3.; g[1]=0.; g[8]=s[0]      # stays where it is now
     grip(s,g,M,dt,tau); return True

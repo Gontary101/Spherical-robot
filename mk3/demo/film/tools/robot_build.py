@@ -25,7 +25,7 @@ import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), (.15, 1.0), .9                     # s: robot lifts off, arms swing out, the first part leaves
-OVER, NEXT, HOVER = 2.0, .12, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
+OVER, NEXT, HOVER = 2.6, .10, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
@@ -317,6 +317,7 @@ DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .38, .47, .57, .68, .8, .95, 1.1,
 TRY = 500                                                        # ways that are tried for one piece
 
 
+ROOM, ASIDE = .1, ((0, 0), (-.15, 0), (.15, 0), (0, .2), (0, -.2), (-.3, 0), (.3, 0), (0, .35), (0, -.35), (-.45, 0), (.45, 0))      # m, between two units that hover side by side; where else over the floor a unit may hover
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 
 
@@ -395,7 +396,7 @@ def schedule(B, free=False):
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
-            c = c + 1 if not moving and c < 3 * len(ROUND) else 0; i += (1 if moving else 2) * (c == 0)
+            c = c + 1 if not moving and c < (3 * len(ROUND) if n in P else 3 * len(ASIDE) - 1) else 0; i += (1 if moving else 2) * (c == 0)
             if i >= len(DELAY): break
         if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1], bad)); w = 0
         if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, first in the way {best[1]}, last {bad}", flush=True)
@@ -409,11 +410,18 @@ def schedule(B, free=False):
         for q in M: P[q]["in"] = n
         v = np.concatenate([corners(q) for q in M]); L = past(v, [corners(q) for q in members(u) if at_[u][q] > at_[u][M[0]]], d) + .03; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); model = None if free else B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = None if free else np.array([q in set(M) for q in W.N])[:, None]
 
+        looks = []
+
         def put(t, c):
-            g = at + [.12 * (c // 3 % 3 - 1) * (c > 2), 0, .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
+            g = at + ([.12 * (c // 3 % 3 - 1) * (c > 2), 0, .15 * (c % 3)] if u == "robot" else [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]); f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
             if c: a = f + mid + d * L; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
 
-        def test(): p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3); return W.hits(model, box, p + mid, rad, p, q, ks, own | free_)
+        def test():
+            p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3); bad = W.hits(model, box, p + mid, rad, p, q, ks, own | free_); looks.append(bad)
+            if bad or u == "robot" or len(looks) > 3 * len(ASIDE): return bad
+            for v_ in {P[q]["in"] for q in members(u) if q not in M and "t" not in P[q]} - {u}:      # room for the ways of the parts between it and the other units of the same whole that hover there
+                w_ = frame(plan, v_, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in members(v_)]) + w_
+                if (np.maximum(T_.min(0) - box[1] - p[-1], box[0] + p[-1] - T_.max(0)) < ROOM).all(): return W.r[-1], "near " + v_
         w = try_(n, put, test, t)
         if W: [W.put(q) for q in M]
         return w
@@ -428,7 +436,7 @@ def schedule(B, free=False):
                 if not bad: break
             if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1], bad)); talk and print(f"  {g} on {n}: NOT FREE, first in the way {best[1]}, last {bad}", flush=True)
             if W: W.put(g)
-    step = {True: ((.1, .13), (.045, .07), (0, .035)), False: ((.1, .06), (.045, .035), (0, .02))}; after = {}; sub = []; done = 0
+    step = {True: ((.1, .11), (.045, .045), (0, .02)), False: ((.1, .05), (.045, .025), (0, .012))}; after = {}; sub = []; done = 0
     for s_ in B.soft:
         for c, g in (list(s_), list(s_)[::-1]) if len(s_) == 2 else ():      # a cable goes before what holds it
             if c in B.wire: after.setdefault(g, []).append(c)

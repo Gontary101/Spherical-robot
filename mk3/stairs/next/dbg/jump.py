@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """jump.py table [seeds] [processes]: the localisation corrects itself while the robot stands on a tread, waits before a step or crosses one: does it move? RECK=0: the climber follows the pose of the map, as until 22 Dec; 1: it counts its own way
 (ctl.reckon). STALE=1: what the map says of the next steps is from before the correction, so it is wrong by the whole jump"""
 import sys,os,math; sys.path.insert(0,sys.path[0]+'/..')

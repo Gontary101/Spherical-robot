@@ -1,8 +1,8 @@
-# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 
-    c = StairClimber(x1, x2, h1, h2, n, frame, floor=tilt)      # standing square .6 to .8 m (axle) before the first riser. From the map, in the frame: x of risers 1 and 2, height of treads 1 and 2 above the
+    c = StairClimber(x1, x2, h1, h2, n, frame, floor=tilt)      # standing square, the axle .8 to 1.0 m before the first riser (not nearer: in the friction test the front tip reaches .75 m ahead of the axle and would hit the riser with up to 900 N). From the map, in the frame: x of risers 1 and 2, height of treads 1 and 2 above the
                                                                 # ground, number of risers; tilt (rad): how much the ground there slopes along the flight, map against gravity
     while not (c.done or c.gave_up or c.refused):
         if c.wants_view:  c.look(x_next, x_after, rise_next, rise_after)      # a fresh reading of the front camera / map: x of the next two risers, height of the next tread above the
@@ -12,7 +12,7 @@ Stairs up, rest to rest: on every tread the robot stands still in the notch (bot
                                                     # crossing, then stands in the notch on both arms, c.holding, (before the first riser it stops where it is) and goes on when hold is False again. How long and how far that takes: handoff/stairs.md, "Stop"
         tau = c.step(state)                         # every 2 ms. state: dict of sim/model.py Robot.state(). tau: wheelL wheelR armF armR (N m at the output)
     c.refused: the first 3 s (at most 8) are a friction test on the ground before the stairs (grip.py; the arms spread, the wheels jerk forward and back eleven times, the robot moves by up to .1 m, single cases .15 m, and
-    the nose swings by up to 35 deg, on a slope 55; it needs .3 m of free ground around it). It measured c.friction, less than grip.MUMIN = .66: it does not climb and stays where it is. "Climbs from a measured grip of .66 on:
+    the nose swings by up to 35 deg, on a slope 55; the arms stretch out ahead and behind: nobody and nothing within .8 m of the axle there). It measured c.friction, less than grip.MUMIN = .66: it does not climb and stays where it is. "Climbs from a measured grip of .66 on:
     dry stone, concrete, wood; not wet polished stone." c.reason says why: slippery, not measured (the body swung too far, twice), floor slopes (more than 1 deg: the test is not good enough there, so no climb).
     It measures the ground in FRONT of the stairs: if the steps are of another material or wet, it does not know.
     c.reason "arms folded": an arm stood higher than 90 deg against the body at the first call. Unfold first, the front arm ahead (cad/sweep.py, unfold): swung out together the two inner tip wheels meet.
@@ -60,7 +60,7 @@ class StairClimber:
     repeats = property(lambda self: int(self.mem[18]))
     friction = property(lambda self: float(self.g[4]))                            # measured; 0: not yet
     refused = property(lambda self: self.test and not self.again and self.g[0] == 3 and self.g[4] < grip.MUMIN)
-    holding = property(lambda self: self.hold and (self.g[0] == 3 if self.again else self.mem[0] == 0 and (self.mem[25] > .3 or self.mem[69] != 0 and abs(self.s[3]) < .05)))      # asked to stop, and it stands
+    holding = property(lambda self: self.hold and (self.g[0] == 3 if self.again else self.mem[0] == 0 and (self.mem[25] > .3 or self.mem[69] > 0 and abs(self.s[3]) < .05)))      # asked to stop, and it stands
     reason = property(lambda self: "" if not self.refused else "arms folded" if self.folded else "floor slopes" if abs(self.floor) > FLOOR else "not measured" if self.g[41] > 0 else "slippery")
     gave_up = property(lambda self: self.mem[17] > 0 and self.mem[0] == 0)
     done = property(lambda self: self.mem[1] > self.n)
@@ -92,7 +92,7 @@ class StairClimber:
         i = self.i
         at = i <= self.n and self.mem[0] == 0 and (self.mem[81] > 0 if i == 1 else abs(ctl.notch(self.X, self.H, i)[0] - s[0] - self.mem[15]) < .035) and abs(s[3]) < .15
         self.in_notch = self.in_notch + dt if at else 0.0
-        if not grip.stand(s, self.gs, self.g, self.M, dt, self.tau, self.mem, ctl.notch(self.X, self.H, 1)[0]):
+        if not grip.stand(s, self.gs, self.g, self.M, dt, self.tau, self.mem, ctl.notch(self.X, self.H, 1)[0], self.H[1]):
             ctlb.control_climb(s, self.P, self.mem, self.X, self.H, self.n, self.M, dt, self.tau)
         self.t += dt
         return self.tau.copy()

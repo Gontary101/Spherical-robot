@@ -21,7 +21,7 @@ from mathutils.bvhtree import BVHTree
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bl  # noqa: E402
 
-NEW = r"trace_|hung_jacket|undergrowth|ivy_terrace|terrace_wall|rampwall|south_wall|stair_cheek|car\d|stall\d_cloth|cone[13]$|stall\d_pumpkins|weed_packed|weed_rim|zebra_kerbs"
+NEW = r"trace_|hung_jacket|undergrowth|ivy_terrace|terrace_wall|rampwall|south_wall|stair_cheek|car\d|stall\d_cloth|cone[13]$|stall\d_pumpkins|stall1_bananas0|bookshelf|street_name|prop_cushion|weed_packed|weed_rim|zebra_kerbs"
 SOFT = re.compile(r"plant\d|weed|fallen_leaves|fly_|undergrowth|ivy_|tree\d|lit_|cigarette|planter_bed|prop_leaves|park_tree")
 ROOMS = re.compile(r"lobby_shell|main_building|house|passage_inside|earth|far_")
 # first thing, second thing ("object" or "object[material]", regular expressions), limit in mm, reason
