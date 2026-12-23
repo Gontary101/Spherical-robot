@@ -9,6 +9,10 @@ no part goes through another one.
 What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
 off first goes farthest, all at the same time, so nothing there can catch up with anything. What the CAD has
 that GROUPS does not know leaves with the piece it leaves with in mk3/out/sequence.json; where two still meet, settle() gives the smaller one another way, at worst it rides along."""
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import broke  # noqa: F401  first: no error reads like a verdict
 import glob
 import hashlib
 import inspect

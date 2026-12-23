@@ -265,7 +265,7 @@ def pulled(G, wheel, angles):
     return out
 
 
-def fingers(G, wheel, angles, behind=51.5):
+def fingers(G, wheel, angles, behind=48.7):
     """What the soft ring does to a finger in the seam. For each angle, 15 mm of the lip: N/mm when it is pushed away from the wheel, mm at PULL, N on fingers of 8 and 12 mm between lip and wheel (beyond `behind`, |y|, stands
     something hard), mm by which PULL on the lip's top (a hand laid on it, half of it sideways, both ways) moves it from the wheel and to it, mm by which PULL towards the wheel opens the seam anywhere else."""
     grip = [G.at(281.0, 287.0, math.radians(a), math.radians(1.5)) for a in angles]
@@ -290,6 +290,16 @@ def fingers(G, wheel, angles, behind=51.5):
         stop = G.X[grip[i], 1].max() - 5.0 - behind
         out.append((a, k, w, *(k * max(t - wheel + G.X[grip[i], 1].max(), 0) if t - wheel + G.X[grip[i], 1].max() < stop else math.inf for t in (8.0, 12.0)), -u[0], u[1], max(0.0, -v[far].min())))
     return out
+
+
+def rubbed(N, v, mu=RUB, L=.015, b=.008, at=43.0):
+    """Lip pressed on the turning wheel with N, spot L x b (m). C, 25 C around: strip's face under the spot within the first turns, and after minutes; s until the lip's other side, 5 mm away, has `at` C (heat straight through:
+    in truth later). Nearly all heat goes into the moving strip; by hand, band source on a half space (Jaeger), the lip takes the face's temperature."""
+    Q, kr, c = mu * N * v, .20, 2.0e6                               # W; TPU: W/m K, J/m3 K
+    flash = 1.06 * Q / (L * b) * math.sqrt(L / (v * kr * c))
+    first = 25 + flash + Q / (2 * math.pi * .283 * b) * 1e-3 / kr   # through the strip's 1 mm into the aluminium ring under it
+    late, x = first + Q / (20 * .05), (at - 25) / max(first - 25, 1e-9)
+    return Q, first, late, .005 ** 2 * 4 / math.pi ** 2 / 1.6e-7 * -math.log(max(1e-9, (1 - x) * math.pi / 4)) if x < 1 else math.inf
 
 
 # ------------------------------------------------------------------------------------------------ ground on the rim, body tumbled

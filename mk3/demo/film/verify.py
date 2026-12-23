@@ -12,6 +12,7 @@ Depth of a pair: triangles of both meshes that cross (BVH overlap) give the cand
 vertex of one mesh behind the surface of the other. Limits (m) are in LIMIT. Pairs that touch by design in the stowed pose (press
 fits, bearings, threads) count only what comes on top of that.
 """
+import broke  # noqa: F401  first: no error reads like a verdict
 import ctypes
 import gc
 import json
@@ -28,6 +29,7 @@ import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
 import apart  # noqa: E402
 import steps  # noqa: E402
+import unseen  # noqa: E402
 import touch  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, forget, rigid, surroundings, top  # noqa: E402
 
@@ -64,7 +66,10 @@ def check(F, s, every, log):
     if s.get("explode") is not None:                             # drawn apart on purpose; but nothing may jump, and no part may go through another one
         L = steps.film(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
-    if s["scene"] == "campus": lighten(act)
+    if s["scene"] == "campus":
+        for w, k, n, at in unseen.look(F, s, S, act): bad.append(dict(shot=s["id"], frame=k, pair=f"in the picture: {w}", depth=n, limit=0, at=at)); worst.setdefault(f"in the picture: {w}", dict(depth=n, limit=0, at=at, frame=k))
+        for w, a, b in unseen.touches(s, r): bad.append(dict(shot=s["id"], frame=0, pair=f"{w}: an old wall, {a} to {b} s", depth=1, limit=0, at=None)); worst[f"{w}: an old wall"] = dict(depth=1, limit=0, at=None, frame=0)
+        lighten(act)
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 
     def note(pair, d, lim, where, k):
@@ -182,7 +187,7 @@ def main():
     for s in mine:
         log["world"] = None; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
         if "--frames" in sys.argv: continue                      # a part of a shot proves nothing
-        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
+        f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
     log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)
     for n, w in log["shots"].items():
         print(n)

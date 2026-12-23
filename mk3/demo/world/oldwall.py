@@ -386,6 +386,22 @@ def _place(w, S, D, R):
     return p - D[..., None] * n, n
 
 
+def broken(w, s, z):
+    """How far the arris of a corner is broken off at height z, running out within some centimetres on both sides of it: one shape for stones and mortar."""
+    s, z = np.asarray(s, float), np.asarray(z, float)
+    out = np.zeros(np.broadcast(s, z).shape)
+    for k in range(w.m):
+        if k in w.tight or w.n[k - 1] @ np.array([-w.n[k][1], w.n[k][0]]) > 0.5:             # snug against the next wall; a corner that points inwards
+            continue
+        sd = float(sum(map(ord, w.name)) * 3 + 17 * k)
+        g = lambda d, q: _grid(z / d, 0 * z + q, sd)                                                                # noqa: E731
+        deep = 0.0040 + 0.0042 * g(0.11, 1) + 0.0030 * g(0.041, 2) + 0.0014 * g(0.014, 3) + 0.0045 * np.clip(g(0.19, 4) - 0.35, 0, 1)
+        far = 0.030 + 0.016 * g(0.075, 5) + 0.006 * g(0.02, 6)
+        d = np.abs(np.mod(s - w.at[k] + w.P / 2, w.P) - w.P / 2)
+        out = np.maximum(out, np.clip(deep, 0.0004, 0.0105) * np.clip(1 - d / far, 0, 1) ** 1.35)
+    return out
+
+
 def _lines(a, b, step, marks=(), rim=(0.0, 0.0018, 0.0045, 0.009, 0.016, 0.026)):
     """places from a to b, dense at both ends and at the marks"""
     if b - a < 0.075:
@@ -429,8 +445,9 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
     sd = float(r.uniform(0, 1000))
     es, ez0, ez1 = np.minimum(SS - S[0], S[-1] - SS), ZZ - za, top[:, None] - ZZ
     # no edge is a straight line
-    SS2 = SS + 0.0016 * _grid(ZZ / 0.05, 0 * ZZ + 3, sd) * np.exp(-(SS - S[0]) / 0.02) + 0.0016 * _grid(ZZ / 0.05, 0 * ZZ + 7, sd) * np.exp(-(S[-1] - SS) / 0.02)
-    ZZ2 = ZZ + 0.0016 * _grid(SS / 0.06, 0 * SS + 11, sd) * np.exp(-ez0 / 0.02) - 0.0014 * (1 + _grid(SS / 0.06, 0 * SS + 17, sd)) * np.exp(-ez1 / 0.02)
+    way = lambda x, q: 0.0024 + 0.0027 * _grid(x / 0.09, 0 * x + q, sd) + 0.0013 * _grid(x / 0.027, 0 * x + q + 1, sd) + 0.0006 * _grid(x / 0.010, 0 * x + q + 2, sd)          # noqa: E731
+    SS2 = SS + way(ZZ, 3) * np.exp(-(SS - S[0]) / 0.02) - way(ZZ, 7) * np.exp(-(S[-1] - SS) / 0.02)
+    ZZ2 = ZZ + way(SS, 11) * np.exp(-ez0 / 0.02) - np.maximum(way(SS, 17), 0) * np.exp(-ez1 / 0.02)
     rho = 0.0085 + 0.0040 * _grid(SS / 0.035, ZZ / 0.035, sd + 1)
     edge = lambda e: rho * (1 - np.sqrt(np.clip(1 - (1 - np.clip(e / rho, 0, 1)) ** 2, 0, 1)))                  # noqa: E731
     D = np.maximum(edge(es), np.maximum(edge(ez0), edge(ez1))) + 0.35 * np.minimum(edge(es), np.maximum(edge(ez0), edge(ez1)))
@@ -478,14 +495,14 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
         z = (g(xi, yi) * (1 - fx) + g(xi + 1, yi) * fx) * (1 - fy) + (g(xi, yi + 1) * (1 - fx) + g(xi + 1, yi + 1) * fx) * fy
         rel[i] = np.clip((z - np.median(z)) * amp, -0.007, 0.0085)
         pieces.append((i, U, V, m))
-    calm = np.clip(corner / 0.022, 0, 1) * (1 - snug)
+    calm = np.clip(corner / 0.013, 0, 1) * (1 - snug)
     calm = calm * calm * (3 - 2 * calm)
     tilt = np.clip(r.normal(0, 0.003) * (SS - (S[0] + S[-1]) / 2) + r.normal(0, 0.004) * (ZZ - (za + zb) / 2), -0.002, 0.002)
     D = np.clip((back + tilt - rel) * calm + 0.0012 * (1 - calm), -0.0095, 0.0075) + D * (1 - 0.6 * snug)
     hg = ZZ - np.asarray(w.ground(np.repeat(np.clip(S, S[1] + 0.002, S[-1] - 0.002)[:, None], len(Q), 1)), float)
     D = np.maximum(D, -0.0095 * np.clip((hg - 0.035) / 0.05, 0, 1))                       # not in front of the plane near the ground: leaves lie there
     push, least = w.back(SS, hg)
-    D = np.maximum(D + push, least)
+    D = np.maximum(D + push + broken(w, SS, ZZ), least)
     D[[0, -1]] = 0.030
     D[:, [0, -1]] = 0.030
     P2, n2 = _place(w, SS2, D, R)
@@ -506,6 +523,46 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
               extra=dict(wu=(x + 1.5 + su / PX) / WIDE, wv=(y + 1.5 + (ZZ2[i] - ZB) / PX) / high, wear=wear[i]))
 
 
+def pointing(B, w, at, high, c, s0, s1):
+    """The mortar in the joints round one stone, from the middle of the joint on to the stone: here flush and smeared over its edge, there washed out."""
+    seed = float(sum(map(ord, w.name)))
+
+    def skin(s, z):
+        hg = z - np.asarray(w.ground(s), float)
+        full = 0.0078 + 0.0040 * _grid(s / 0.33, z / 0.22, seed + 3) + 0.0021 * _grid(s / 0.06, z / 0.05, seed + 9) + 0.0010 * _grid(s / 0.013, z / 0.013, seed + 5)
+        return np.clip(full, 0.0024, 0.0150) + w.back(s, hg)[0] + broken(w, s, z)
+
+    def strip(s, z, flip):
+        """s, z: arrays n x 5, the last line goes back behind the face of the stone"""
+        D = skin(s, z)
+        D[:, -1] += 0.018
+        P, _ = _place(w, s, D, np.full(s.shape, 0.012))
+        P = np.concatenate([P, z[..., None]], -1)
+        n, m = s.shape
+        a, e = np.meshgrid(np.arange(n - 1), np.arange(m - 1), indexing="ij")
+        F = np.stack([a * m + e, (a + 1) * m + e, (a + 1) * m + e + 1, a * m + e + 1], -1).reshape(-1, 4)
+        i = w.side(s)
+        x, y = np.array([at[w.name, k] for k in range(w.m)], float)[i].reshape(*s.shape, -1)[..., :2].transpose(2, 0, 1)
+        B.raw(P, F[:, ::-1] if flip else F, "wall_old_j", np.stack([s, z], -1), None, 0.0,
+              extra=dict(wu=(x + 1.5 + (np.mod(s, w.P) - w.at[i]) / PX) / WIDE, wv=(y + 1.5 + (z - ZB) / PX) / high, wear=np.ones(s.shape)))
+    inn = np.array([0.0, 0.004, 0.009, 0.015, 0.0165])
+    marks = [k for k in np.concatenate([w.at[:w.m] - w.P, w.at[:w.m], w.at[:w.m] + w.P]) if s0 < k < s1]
+    S = _lines(s0, s1, 0.011, marks)
+    z0, z1 = COURSES[c + 1], COURSES[c]
+    top = w.ztop(S)
+    for z, up in ((z0, 1), (z1, -1)):
+        ok = top - z > 0.004 if up < 0 else top - z > 0.03
+        for a, e in _runs(ok):
+            if e - a > 2 and (up > 0 or c > 0):
+                q = S[a:e]
+                strip(np.repeat(q[:, None], 5, 1), z + up * np.repeat(inn[None], len(q), 0), up < 0)
+    for s, to in ((s0, 1), (s1, -1)):
+        t = float(min(z1, w.ztop(np.array([s + 0.01 * to]))[0] - 0.0008))
+        if t - z0 > 0.05:
+            z = np.linspace(z0, t, int((t - z0) / 0.011) + 2)
+            strip(s + to * np.repeat(inn[None], len(z), 0), np.repeat(z[:, None], 5, 1), to > 0)
+
+
 def mortar(B, w, at, high):
     """Mortar between the stones, washed out here and there."""
     r = w.r
@@ -518,7 +575,7 @@ def mortar(B, w, at, high):
         ZZ = COURSES[-1] + z[None] * (w.ztop(np.clip(s, w.at[i] + 1e-6, w.at[i + 1] - 1e-6)) + 0.0002 - COURSES[-1])[:, None]
         D = 0.0125 + 0.0030 * _grid(SS / 0.30, ZZ / 0.20, w.at[i] + 3) + 0.0022 * _grid(SS / 0.05, ZZ / 0.04, w.at[i] + 9)
         mid = np.clip(SS, w.at[i] + 1e-5, w.at[i + 1] - 1e-5)
-        D = D + w.back(mid, ZZ - np.asarray(w.ground(mid, i), float))[0]
+        D = D + w.back(mid, ZZ - np.asarray(w.ground(mid, i), float))[0] + broken(w, SS, ZZ)
         P, _ = _place(w, SS, D, np.full(SS.shape, 0.020))
         x, y = at[w.name, i]
         nj = len(z)
@@ -539,6 +596,7 @@ def wall(B, w, at, high, H):
         if COURSES[c] < float(np.min(w.ground(np.linspace(s0 + 0.01, s1 - 0.01, 9)))) - 0.02:      # below the ground: nobody sees it
             continue
         stone(B(m), w, at, high, c, s0, s1, H, last, 0.013 if m[1] > -8 and g < 1.5 else 0.022)
+        pointing(B(m), w, at, high, c, s0, s1)
     mortar(B, w, at, high)
 
 

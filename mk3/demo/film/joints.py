@@ -2,6 +2,7 @@
 full rate and finer: never more than 4 mm of motion between two looks. What verify.py sees only in the pictures it looks at (0.04 s of two arms in each other is one of them), this sees between them.
     python3 joints.py unfold push ...      (python with numpy, scipy, python-fcl; names or files); known answers first, result in out/joints.json; python3 joints.py test: only those
 Where two parts are in each other at home already (threads, bearings, flanges: the CAD draws them so) only what comes on top counts."""
+import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import math
 import os

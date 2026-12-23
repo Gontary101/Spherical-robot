@@ -1,6 +1,7 @@
 """Does one surface go through another one? For what depth() in touch.py and the points of tools/draw_apart.py cannot see: thin sheets that cross edge on, a lead through a sheet, where no
 corner and no point of either lies inside the other. The measure is how far an edge of one comes out behind a face of the other: 0 where they only touch or lie flat on each other.
     python3 pierce.py      known answers"""
+import broke  # noqa: F401  first: no error reads like a verdict
 import numpy as np
 from scipy.spatial import cKDTree
 

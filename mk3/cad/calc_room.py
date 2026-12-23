@@ -18,6 +18,7 @@ from unittest import mock
 import numpy as np
 import scipy.sparse as sp
 from scipy.optimize import brentq
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import calc_ring
@@ -51,6 +52,9 @@ class Frame:
             F = D.Frame()
         X, self.G, el = F.X, F.G, dict(F.el)
         T = np.vstack(list(el.values()))
+        g = connected_components(sp.csr_matrix((np.ones(len(T) * 9), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), shape=(len(X),) * 2), False)[1]
+        loose = {n: X[np.unique(t[g[t[:, 0]] != np.bincount(g).argmax()])].mean(0).round(1).tolist() for n, t in el.items() if (g[t[:, 0]] != np.bincount(g).argmax()).any()}
+        assert not loose and len(np.unique(T)) == len(X), f"not joined to the rest: {loose}, nodes without an element: {len(X) - len(np.unique(T))}"
         el["cross"] = np.vstack([el["belly_pan"], el["deck"]])
         self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
         nu = D.NU
@@ -674,8 +678,8 @@ def strained(pl, res):
     return int(bad)
 
 
-TOUCH = (("arm", 520.0), ("belt_panel", 50.0), ("drawer", 50.0), ("", 10.0))          # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py); printed walls of 1.6 mm (estimate); everything else
-LIP = 15.0                               # N: the thin lip over the seam folds down to the step behind it (body.edge_lip); not seen as a rigid part here
+TOUCH = (("arm", 520.0), ("belt_panel", 20.0), ("drawer", 20.0), ("", 10.0))          # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py); thin lips over the seam, two of them; everything else
+LIP = 10.0                               # N: the thin lip over the seam folds down to the step behind it (body.edge_lip); not seen as a rigid part here
 
 
 def behind(pl, res, sol):
@@ -696,7 +700,7 @@ def behind(pl, res, sol):
         for r in res:
             M = np.block([[r["H"].G, -S_[:, b]], [-S_[b], S_[np.ix_(b, b)] + 1e-4 * np.eye(len(b))]])
             x = calc_ring.lcp(M, np.r_[r["free"], np.array([g[i] for i in b]) - r["bend"][b] + S_[b] @ r["N"]])
-            worst = max(worst, (float(x[len(ang):].sum()) + LIP * (allow == 50), round(r["turn"]), r["y"]), key=lambda v: v[0])
+            worst = max(worst, (float(x[len(ang):].sum()) + LIP * (allow == 20), round(r["turn"]), r["y"]), key=lambda v: v[0])
         bad += worst[0] > allow
         print(f"  {n:28s}{min(g.values()):6.2f} mm, " + (f"{worst[0]:.0f} N of {allow:.0f} at pitch {worst[1]} on |y| {worst[2]:.0f}" if worst[0] > 0 else "not touched") + ("   LOW" if worst[0] > allow else ""), flush=True)
         ROWS.append(("landing on the rim, every pitch", n, "force of the bent rim on it", worst[0], allow, "N", allow / max(worst[0], 1e-3), 1.0))

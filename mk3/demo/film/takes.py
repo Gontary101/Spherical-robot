@@ -38,11 +38,12 @@ def walker(x, y, heading, v, t0=0.0):
 
 # seconds, start (x, y, heading), speed over time, people, extras. Everything must stay inside layout.CORRIDOR on the square: outside it the stones
 # of the picture are not the ground of the physics
+V = 0.5                                                          # m/s on ground the robot does not know (decided 23 December; over edges it has seen 0.4: the controller does that)
 TAKES = dict(
     unfold=dict(T=7.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, request=lambda t: "unfold" if t > 2.2 else "fold", v=lambda t: 0.0),
-    kerb=dict(T=9.0, ends=L.X_KERB + 1.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: 0.8 if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
-    ramp=dict(T=13.0, ends=L.X_RAMP, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: 0.8 if t > .6 else 0),
-    push=dict(T=7.0, ends=L.X_SQ + 3.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: 0.6 if t > .6 else 0, kick=dict(t=1.5, to=(-.35, -.16, .02), v=6.0, body="ball0")),      # to: where the ball meets the robot, from its axle's middle
+    kerb=dict(T=9.0, ends=L.X_KERB + 1.0, at=(L.X_KERB - 1.8, -2.4, 0.0), v=lambda t: V if t > .6 else 0, people=[walker(L.X_KERB + 3.2, 1.35, -math.pi / 2, 1.25, 6.4)]),
+    ramp=dict(T=16.0, ends=L.X_RAMP, at=(L.X_RAMP - 1.0, sum((L.RAMP["y0"], L.RAMP["y1"])) / 2, 0.0), v=lambda t: V if t > .6 else 0),
+    push=dict(T=7.0, ends=L.X_SQ + 3.0, at=(L.X_SQ + 0.75, -1.1, 0.0), v=lambda t: V if t > .6 else 0, kick=dict(t=1.5, to=(-.35, -.16, .02), v=6.0, body="ball0")),      # to: where the ball meets the robot, from its axle's middle
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))
 
 

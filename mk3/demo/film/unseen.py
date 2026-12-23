@@ -1,6 +1,7 @@
 """Where picture and physics of the town differ on purpose (scenes.json, "campus"): places no camera may show ("never_shown") and solids no part of the robot may touch while a shot runs ("never_touched").
 verify.py asks both for every town shot, filmspec.fit the second one again before a final frame. Every frame, whole picture and 4 % round it. Counted as see-through: glass, plants, people, the robot, everything that moves
 (it may stand elsewhere a frame later, or in the next version of the shot). Known answers first, in the same scene: cameras that must see the places, cameras that must not (test)."""
+import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import re
 
@@ -94,7 +95,8 @@ def touches(s, r):
     """[(pair, first, last)] of what touches an old wall while the shot runs. The picture has its stones up to 40 mm behind the shape."""
     q = json.load(open(FS.SCENES))["campus"].get("never_touched")
     if not q: return []
-    w = re.compile(q["solids"]); names = {g["name"] for g in r["geoms"]}; lost = [n for n in q["for_example"] if n not in names or not w.match(n)]
+    if "touch" not in r: raise SystemExit("the recording does not say what the robot touches (record.py, since 23 December)")
+    w = re.compile(q["solids"]); names = {re.sub(r"(_c\d+)+$", "", g["name"]) for g in r["geoms"]}; lost = [n for n in q["for_example"] if n not in names or not w.match(n)]
     if lost: raise SystemExit(f"unseen.py: solids of scenes.json, never_touched, that the recording does not have: {', '.join(lost)}")
     a, b = s["from"], s["from"] + s["dur"] * s["speed"]; return [(k, v[0], v[1]) for k, v in r["touch"].items() if any(w.match(x) for x in k.split(" / ")) and v[0] <= b and v[1] >= a]
 

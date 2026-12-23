@@ -7,6 +7,7 @@ Use this and not "wind.py check": that one takes the place of a shot among the s
 (filmspec.film, "wind"), so that a recording that arrives later does not shift the wind of the others. The final render refuses a shot whose take,
 leaves or place are not the ones checked here.
 """
+import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import os
 import sys

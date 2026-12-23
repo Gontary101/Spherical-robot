@@ -1,5 +1,9 @@
 """Compares the frames of two folders: python tools/two_cards.py folder folder.  Exit 0: no difference that anybody could see; 1: they differ; 3: not compared.
 Compared are means over tiles of 16 x 16 pixels, after a curve like the eye's (log): the grain that is left after denoising differs a little by nature, a light, a material or a missing object shows as a whole tile."""
+import os
+import sys
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import broke  # noqa: F401  first: no error reads like a verdict
 import glob
 import json
 import os

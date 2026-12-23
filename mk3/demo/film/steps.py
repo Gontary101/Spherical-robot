@@ -11,6 +11,7 @@ without a contact (the kick of a ball) shows as a change of speed, never as a st
 camera) must not make a single step that is out of line with the steps before and after it (ALONE times the larger of them, and SMALL).
 verify.py runs the second kind over the whole shot; its limits count like every other one there.
 """
+import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import os
 import sys

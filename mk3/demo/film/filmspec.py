@@ -103,6 +103,7 @@ def fit(s):
     if "touch" not in r: return "made before recordings kept everything the robot touches at every physics step"
     deep = [f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["touch"].items() if v[2] > .001 and not k.startswith(("wheel", "cap"))]      # tyres and pads give way (touch.py), nothing else does
     if deep: return "deeper in something than the film allows: " + ", ".join(deep)
+    if s["scene"] == "campus" and (w := __import__("unseen").touches(s, r)): return "touches an old wall, whose stones lie behind the shape in the picture: " + ", ".join(f"{k}, {a} to {b} s" for k, a, b in w)
     w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
@@ -390,6 +391,7 @@ def proven(s):
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
+    if s["scene"] == "campus" and v.get("unseen") != __import__("unseen").key(s): return "its camera was not checked for what must not be seen (unseen.py): verify.py again"
     if v["violations"]: return f"{v['violations']} violations (verify.py)"
     if posed(s): return None                                     # no recording moves it
     f = os.path.join(OUT, "joints.json"); j = json.load(open(f)).get(s["rec"]) if os.path.exists(f) else None      # between the pictures too: the robot's parts against each other, all the way

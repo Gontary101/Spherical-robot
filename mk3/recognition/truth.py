@@ -21,7 +21,7 @@ import camera as C  # noqa: E402
 
 OPEN = -1                                                   # side (along the thin axis) on which the case is open
 CLS = [("P_", "person"), ("x_ball", "ball"), ("ball", "ball"), ("bike", "bicycle"), ("car", "car"), ("chair", "chair"), ("armchair", "chair"), ("x_suitcase", "suitcase"),
-       ("bench", "bench"), ("tubplant", "plant"), ("parasol", "umbrella"), ("prop_umbrellas", "umbrella"), ("desk_bag", "suitcase")]
+       ("bench", "bench"), ("tubplant", "plant"), ("parasol", "umbrella"), ("prop_umbrellas", "umbrella")]
 
 
 def cls_of(name):

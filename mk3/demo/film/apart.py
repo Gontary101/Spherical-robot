@@ -1,6 +1,7 @@
 """The robot drawn apart (shot `inside`): does every part stay above the floor and inside the picture?  Counts every corner of every part in robot.glb, needs no Blender, 20 s.
     python3 apart.py [shot]        also part of verify.py. Limits: 3 mm into the floor (the pads of the tyre give 2.3 mm), in the last REST seconds 3 % of the picture free on every side and nothing moves.
 """
+import broke  # noqa: F401  first: no error reads like a verdict
 import json
 import os
 import struct

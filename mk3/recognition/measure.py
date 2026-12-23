@@ -75,7 +75,7 @@ def square(path):
     return im[:im.shape[1]]
 
 
-MOVES = ("chair", "armchair", "bike", "car", "ball", "crate", "carton", "cone", "parcel", "wetsign", "board", "prop_coat", "prop_scarf", "parasol", "table", "coffeetable", "door", "leaf")
+MOVES = ("chair", "armchair", "bike", "car", "ball", "crate", "carton", "cone", "parcel", "wetsign", "board", "parasol", "table", "coffeetable", "door", "leaf")
 FIXED = []
 
 

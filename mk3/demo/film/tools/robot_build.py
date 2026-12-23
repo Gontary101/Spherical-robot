@@ -106,7 +106,7 @@ def arms(plan, body, r):
 
 def lock(plan, m, r):
     """A drawer's lock is opened by hand before the drawer moves: knob, shaft and crank turn by a quarter, the crank draws the bolts in."""
-    k = m["lock"]; t = (plan["units"].get(k["of"]) or plan["pieces"][k["of"]]).get("t", 1e9); e = ease(r, t - TURNED, t); one = np.tile([1.0, 0, 0, 0], (len(r), 1))
+    k = m["lock"]; t = (plan["units"].get(k["of"]) or plan["pieces"].get(k["of"], {})).get("t", 1e9); e = ease(r, t - TURNED, t); one = np.tile([1.0, 0, 0, 0], (len(r), 1))
     if "slide" in k: return np.outer(e, k["slide"]), one
     a = math.radians(k["turn"]) * e; q = np.stack([np.cos(a / 2), np.sin(a / 2), 0 * a, 0 * a], 1); c = np.tile(k["at"], (len(r), 1)); return c - qrot(q, c), q
 
@@ -159,6 +159,7 @@ WINDOW = re.compile(r"ring_screw_\w+").fullmatch                 # as in cad/seq
 SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")                   # the same: what the CAD says about a link; for so long the two may touch
 FITS = .00012, .0002, .0003, .00045, .0006, .0008, .001           # m: two parts that the CAD links may overlap as deep as in their seat, 1 mm at most, all the way out (World.fit() in cad/sequence.py)
 SPRING = [(re.compile(r"arm_detent_plunger_(\w)\d"), r"arm_detent_pin_{}\d"), (re.compile(r"latch_ball_(\w)"), r"latch_{}")]      # a ball on a spring gives way: up to 1 mm deep in what it holds is its travel, not a fault
+TOUCH = .0003                                                    # m: two parts that overlap by less than this on their way (threads, seals, press fits, the triangles of round surfaces) are listed, not counted as a fault
 ROTOR = .026                                                     # m: the middle of an arm's drive turns with the arm (radius 25.95 mm in cad/sweep.py)
 
 
@@ -188,20 +189,20 @@ class Build:
         if n not in self.bvh: self.bvh[n] = self.mesh(self.thin(n))
         return self.bvh[n]
 
-    def turning(self, n, m):
+    def turning(self, n, m, by=THIN):
         """Body of n for a pair with m: an arm's drive without its middle when m is on that arm, for the middle turns with the arm."""
-        if not (n in ("arm_act_F", "arm_act_R") and self.body[m][:3] in ("arm", "tip") and self.body[m][3] == n[-1]): return self.model(n)
-        if n + "|" not in self.bvh: t = self.thin(n); x = PIV if n[-1] == "F" else -PIV; self.bvh[n + "|"] = self.mesh(t[(np.hypot(t[..., 0] - x, t[..., 2]) > ROTOR).all(1)])
-        return self.bvh[n + "|"]
+        if not (n in ("arm_act_F", "arm_act_R") and self.body[m][:3] in ("arm", "tip") and self.body[m][3] == n[-1]): return self.thinner(n, by)
+        if (n + "|", by) not in self.bvh: t = self.thin(n, by); x = PIV if n[-1] == "F" else -PIV; self.bvh[n + "|", by] = self.mesh(t[(np.hypot(t[..., 0] - x, t[..., 2]) > ROTOR).all(1)])
+        return self.bvh[n + "|", by]
 
-    def pair(self, n, m):
-        """Bodies of two pieces that are held against each other. Linked ones: the smaller one is thinner by as much as they overlap in their seat."""
-        p = frozenset((n, m)); A, Z = self.turning(n, m), self.turning(m, n)
+    def pair(self, n, m, by=THIN):
+        """Bodies of two pieces that are held against each other, each thinner by `by`. Linked ones: the smaller one is thinner by as much as they overlap in their seat."""
+        p = frozenset((n, m)); A, Z = self.turning(n, m, by), self.turning(m, n, by)
         if p not in self.links and p not in self.give or n in self.wire or m in self.wire: return A, Z
         a, b = (n, m) if self.rad[n] <= self.rad[m] else (m, n); f = self.fcl
         if p not in self.fits:
             o = f.CollisionObject(self.turning(b, a), f.Transform()); self.fits[p] = self.give.get(p) or next((x for x in FITS if not f.collide(f.CollisionObject(self.thinner(a, x), f.Transform()), o, f.CollisionRequest(), f.CollisionResult())), THIN)
-        if self.fits[p] <= THIN: return A, Z
+        if self.fits[p] <= by: return A, Z
         return (self.thinner(a, self.fits[p]), Z) if a == n else (A, self.thinner(a, self.fits[p]))
 
     def thinner(self, n, by):
@@ -559,7 +560,7 @@ def schedule(B, free=False, faults=None):
                 i = W.i[g]; near = np.linalg.norm(W.c - W.c[i][None], axis=2) < (W.rad + W.rad[i] + .004)[:, None]; X = W.p[i].astype(float), W.q[i].astype(float)
                 for j in np.flatnonzero(near.any(1)):
                     if j == i or W.N[j] == g + "~" or W.N[j] + "~" == g: continue
-                    t, _ = meet(B, plan, g, W.N[j], W.r, near[j], .0015, X, (W.p[j].astype(float), W.q[j].astype(float)))
+                    t, _ = meet(B, plan, g, W.N[j], W.r, near[j], .0015, X, (W.p[j].astype(float), W.q[j].astype(float)), TOUCH / 2)
                     if t is not None: return t, W.N[j]
             return None
 
@@ -582,24 +583,24 @@ def schedule(B, free=False, faults=None):
 def check(B, plan, step=.0015, share=(0, 1), only=None):
     """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other, or by as much as they are apart. Pieces are thinner by THIN all round, so that lying against
     something is no fault. Two that hold each other in the finished robot (thread, press fit, clip, a cable and its holder) may do so until they have come apart once.
-    share (i, n): this program does every n-th piece; only: pairs with one of these. -> faults [(r, piece, piece)], number of pairs, number of looks"""
-    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; only = set(only) if only is not None else None
+    share (i, n): this program does every n-th piece; only: pairs with one of these. -> faults [(r, piece, piece)], number of pairs, number of looks, touches: as the faults, but nowhere deeper than TOUCH"""
+    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, small, pairs, looks = [], [], 0, 0; only = set(only) if only is not None else None
     for i in range(share[0], len(N), share[1]):
         near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step)
         for j in np.flatnonzero(near.any(1)) + i + 1:
             if only is not None and N[i].rstrip("~") not in only and N[j].rstrip("~") not in only: continue
             t, k = meet(B, plan, N[i], N[j], r, near[j - i - 1], step, X[N[i]], X[N[j]]); pairs += k > 0; looks += k
-            if t is not None: bad.append((round(t, 4), N[i], N[j]))
-    return bad, pairs, looks
+            if t is not None: q, _ = meet(B, plan, N[i], N[j], r, near[j - i - 1], step, X[N[i]], X[N[j]], TOUCH / 2); (small if q is None else bad).append((round(t if q is None else q, 4), N[i], N[j]))
+    return bad, pairs, looks, small
 
 
-def meet(B, plan, n, m, r, near, step, X, Y):
+def meet(B, plan, n, m, r, near, step, X, Y, by=THIN):
     """Follows two pieces over the moments r wherever they are `near` each other; X, Y: their places and turns then -> (first moment they go through each other or None, number of looks)"""
     f = B.fcl; rq, dq = f.CollisionRequest(), f.DistanceRequest(); con = np.array([1, -1, -1, -1.0]); rel = lambda p, q, P, Q: (qrot(Q * con, p - P), qmul(Q * con, q))      # the first piece seen from the second
     a, b = rel(*X, *Y); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * B.rad[n]; d[d < 1e-7] = 0
     moves = np.append((d[1:] > 0) & (d[1:] < 9) & (near[1:] | near[:-1]), False); looks, k, K = 0, 0, len(r) - 1
     if not moves.any(): return None, 0
-    A, Z = (f.CollisionObject(x, f.Transform()) for x in B.pair(n, m)); pair = frozenset((n, m)); P = plan["pieces"]; gone = np.cumsum(d)
+    A, Z = (f.CollisionObject(x, f.Transform()) for x in B.pair(n, m, by)); pair = frozenset((n, m)); P = plan["pieces"]; gone = np.cumsum(d)
     rub = next((peeled(P[x], frozenset((n, m, "rubber")) in B.soft) for x, y in ((n, m), (m, n)) if P.get(x, {}).get("on") == y), None); hold = pair in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
     if pair in B.snap: rub = float(r[np.searchsorted(gone, B.snap[pair]).clip(0, K)])
     while k < K:
@@ -626,7 +627,7 @@ def key(kind):
     """What a proof belongs to: these files and, for the plan, this way of reading it."""
     import inspect
     o = [str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "parts.json", "robot_layout.json")]
-    if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, lock, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, Build.pair, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT, FITS, TURNED, [(a.pattern, b) for a, b in SPRING])]
+    if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, lock, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, Build.pair, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT, FITS, TOUCH, TURNED, [(a.pattern, b) for a, b in SPRING])]
     return sha(*o)
 
 
@@ -659,8 +660,8 @@ def prove(step, cores):
     """The proof of the whole plan. Is there one of the same files with the same step already, only the pieces whose ways have changed since are held against all others again."""
     from multiprocessing import get_context
     global WORK
-    B = Build(); B.extras(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; W = ways(plan); k = key("build"); old = record().get("build", {}); only = None; kept = []
-    if old.get("key") == k and old["step"] <= step + 1e-9 and set(old["ways"]) == set(W): only = {n for n in W if W[n] != old["ways"][n]}; kept = [x for x in old["faults"] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only]; print(f"{len(only)} pieces have a new way since the last proof", flush=True)
+    B = Build(); B.extras(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; W = ways(plan); k = key("build"); old = record().get("build", {}); only = None; kept, light = [], []
+    if old.get("key") == k and old["step"] <= step + 1e-9 and set(old["ways"]) == set(W): only = {n for n in W if W[n] != old["ways"][n]}; kept, light = ([x for x in old[k_] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only] for k_ in ("faults", "touches")); print(f"{len(only)} pieces have a new way since the last proof", flush=True)
     low, rs = [], np.arange(0, plan["end"], .02)                # lowest corner of every piece over the floor
     for n in B.tri:
         if n in B.wire or n[-1] == "~": continue
@@ -669,12 +670,13 @@ def prove(step, cores):
     import time; o, t0, m = [], time.time(), 24 * cores
     with get_context("fork").Pool(cores) as pool:
         for x in pool.imap_unordered(job, range(m) if only is None or only else [], 1): o.append(x); print(f"  share {len(o)} of {m}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
-    bad = sorted([list(b) for x in o for b in x[0]] + kept); under = {}
+    bad = sorted([list(b) for x in o for b in x[0]] + kept); small = sorted([list(b) for x in o for b in x[3]] + light); under = {}
     for z, n, t in sorted(low):
         if z < -5e-4: under.setdefault(n, [round(t, 3), n, "floor~"])
     bad += under.values(); print(f"{len(bad)} faults in {sum(x[1] for x in o)} pairs, {sum(x[2] for x in o)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * min(low)[0]:.2f} mm above the floor")
     for t, a, b in bad[:60]: print(f"  {t:.3f} s: {a} / {b}")
-    record("build", dict(key=k, step=step, ways=W, faults=bad)); return not bad
+    print(f"and {len(small)} pairs that touch, nowhere deeper than {1e3 * TOUCH:.1f} mm: " + "; ".join(f"{a} / {b}" for _, a, b in small))
+    record("build", dict(key=k, step=step, ways=W, faults=bad, touches=small)); return not bad
 
 
 def job(i): B, plan, step, n, only = WORK; return check(B, plan, step, (i, n), only)
