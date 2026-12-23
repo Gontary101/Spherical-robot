@@ -129,6 +129,25 @@ The planned silent sequence is 2,659 frames at 24 fps. Omitting recovery and sta
 
 See [observability and release timing](research.md) for the mapping and tracking diagnostics, correction to the historical stair positions and a static support bound. These studies do not qualify a new controller.
 
+### Continuous round and paired controller tests
+
+Seed 0 reached all 20 goals without assistance in 1,387.0 s over 568.1 m (survey distance 363.6 m). The simulator counted no falls, no person contacts and one contact with the loose ball at 386.64 s. The barrier entered at 730.5 s and left at 754.7 s. On-screen actors still overlap each other or the surroundings, including 296 mm for a pedestrian and chair and 225 mm for the car and ball. The robot's contact score is not a scene-clearance check. Finishing the dock goal 0.27 m from its nominal point does not demonstrate physical engagement of charging contacts.
+
+The run started on 9ff2d14. After a cloud restart the 800 s saved state supplied 48,000 recorded frames and 402,457 integration samples, the MuJoCo state, controller, actors, random streams, identifiers and recorder. The decisions at 805.1 and 805.2 s match the interrupted log. There is one timeline. No poses from the interrupted tail were appended. The final file contains 83,220 frames at 60 Hz with 695,957 force samples including refined steps. This round does not include subsequent plate, guide or navigation changes.
+
+`Play` reports a pass under its mission criteria. `filmspec.load_limits` rejects the same data. The peak 15 Hz lateral front-arm force is 85.69849 N against 80 N. All 66 repeated-impact crossings are on the front arm. At most one is allowed. The left and right filtered wheel peaks are 952.70 and 873.70 N. The report marks the 66 event times on the recorded trajectory, using 5 Hz display positions. Event ratios refer to the first detected crossing of each excursion.
+
+| Local replay, same initial state | Side force at 150–190 s, N | Repeated crossings | Side force at 450–485 s, N | Repeated crossings |
+|---|---:|---:|---:|---:|
+| Unchanged | 59.72 | 1 | 85.70 | 3 |
+| Reverse yaw capped at 0.6 rad/s | 53.37 | 0 | 76.45 | 2 |
+| Anticipate turning cost | 55.52 | 1 | 61.97 | 0 |
+| Both | 55.46 | 0 | 47.00 | 0 |
+
+The readings concern these windows only. In the separate pedestrian turnaround scenario the unmodified clearance was already 0.49 m against 0.80 m. The cap gave 0.32 m and the turn-cost variant made contact. Do not select a controller on the short-window force reduction alone.
+
+For the seven historical round clips, a common 60 Hz grid was used to minimize mean squared horizontal position differences with time translation only. All seven windows have enough duration. RMS errors range from 0.05273 m (lowered kerb) to 1.04964 m (sensor view). The independently selected sensor and wide windows move to 1170.45 and 1066.28 s and reverse relative order. Spatial proximity cannot establish the same narrative, visibility, actor states or camera coverage. All seven clips inherit the parent load rejection.
+
 ## Reproduction
 
 Run these in the project environments. A coupled frame solve needs a high-memory host. Use a fresh cache per design. A nonzero result may be a measured failure. Inspect the final line and complete logs before interpreting it.
@@ -151,3 +170,6 @@ Use `python mk3/cad/probe_trim.py uniform --matrix` for the 244.5 mm plate blank
 Changing only the blank radius removes the angular transition entirely. The slots of the printed part stay fixed. A standalone CAD check gives 3143.79 mm³ removed, zero volume added, a minimum 3.00 mm between the cut and each 6 mm radius screw land, and no slivers. The nominal radial difference to the arch is now only 0.50 mm. The drilled part, adhesive edge, ledges and tolerances, arm interfaces, temperature and loaded plate strength require independent checks. The archived STEP is an undrilled comparison blank.
 
 The uniform blank passes all 52 targeted left-side cases. The smallest corrected radial lower screen is **1.41226 mm** at 180°, |y| 142 mm, softest shell and 39.7 kg. For the nominal 75°, |y| 155 mm counterexample to the broad relief the corrected lower bound becomes 1.78233 mm. The independent stock V5 clearance run reproduced every one of the original 480 station-force vectors exactly. With the temporary triangulation copy it reached the end of the screen and identified four failures. Both plates fail at 45°, |y| 142 mm and both original leads fail (left at 30°, |y| 142 mm and right at 255°, |y| 155 mm). These are minima after deductions. A displayed zero does not establish physical overlap.
+
+
+On the uniform plate with the stock electrical feed the 480-case recomputation gives 2.74816% strain on the six-focus mesh, confirmed at 2.74815588% by direct solve. Peak location is r 248, 198° at pitch 285°, |y| 142 mm, softest shell and 39.7 kg. The critical force is 99.7326 N. This is a clearance change with little effect on that strain. The assembly check reports 1.54 mm on each plate. It tests force and moment extremes retained at each pitch, against wheel parts other than rubber for the plate. It does not evaluate 480 exact minima. Both original leads still fail their separate 1 mm requirement.
