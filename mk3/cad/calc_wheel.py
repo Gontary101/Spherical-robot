@@ -306,9 +306,9 @@ def hemisphere():
     row("LC1", "tread, flat", f"rubber left between ground and skin at {T.sink(F1[2], 'flat'):.1f} mm", T.press(T.sink(F1[2], "flat"), "flat")["left"], W.T_PAD, "mm", 1.0, inverse=True)
     row("LC1", "printed shell", "flat ground, corner beside the crown", T.stress(), SY["pa11"])
     row("half the robot", "tread, edge", "compression; 540 N may take 5.5 mm", T.sink(N, "edge"), 5.5, "mm")
-    P = drop[90.0, 0.0][0]
-    T.sink(P, "flat")
-    row(f"{DROP} m upright", "printed shell", f"corner beside the crown at {P / 1e3:.1f} kN on each wheel, strain (Neuber)", 100 * T.stress() ** 2 / W.E_SH / SY["pa11"], BREAK, "%", 1.0)
+    P, Pt = impact(90.0, stretch(drop[90.0, 0.0][3], True), DROP, flat=True)          # the shell bears the tread's force; rim, pads and shell slow down with it, the hub gets less
+    T.sink(Pt, "flat")
+    row(f"{DROP} m upright", "printed shell", f"corner beside the crown at {Pt / 1e3:.1f} kN on each tread ({P / 1e3:.1f} at each hub), strain (Neuber)", 100 * T.stress() ** 2 / W.E_SH / SY["pa11"], BREAK, "%", 1.0)
     for load, what, allow, need in ((ONCE, "once, elastic peak against strength", SY["pa11"], 1.3), (OFTEN, "20,000 steps, elastic peak", pa11_e(2e4) / BAD, 1.15)):
         left = T.press(T.sink(load, "edge"), "edge")["left"]             # the skin bends away under the load, so its free position says nothing
         row(f"edge {load:.0f} N", "tread, edge", f"rubber left between edge and skin at {T.sink(load, 'edge'):.1f} mm; the pad's base alone is {W.T_PAD} mm", left, W.T_PAD, "mm", 1.0, inverse=True)

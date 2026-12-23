@@ -115,7 +115,7 @@ class Tyre:
 
     def sink(self, load, kind, *band):
         """Compression under a load (N)."""
-        lo, hi = 0.0, 14.0
+        lo, hi = 0.0, 18.0
         for _ in range(22):
             c = (lo + hi) / 2
             lo, hi = (c, hi) if self.press(c, kind, *band)["F"] < load else (lo, c)

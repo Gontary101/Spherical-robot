@@ -24,6 +24,7 @@ Changed 22 December, 23:45 UTC. **Not frozen:** the design of the wheel is finis
 - To use one build of the CAD for several checks: `freeze.py --tree --work DIR --prepare`, see `body.md`.
 
 **Loads the body must bear from the wheel** (hub, both sides of the frame): 11.0 kN / 6.31 kN / 674 N m (35.7 kg from 0.22 m) and 9.34 kN / 7.22 kN / 600 N m (39.7 kg from 0.20 m), and 700 N on the rim of a side plate. `calc_drop.py` holds them.
+On both wheels at once: 5.0 kN straight up at each hub (5.2 with cargo), at |y| 90 to 109, 36 g on the body for 12 ms.
 The wheel's own largest force on the rim is 683 N (all pitches, nominal shell; in the last full run the softer shell gave less).
 
 **Why things are as they are**
@@ -44,7 +45,7 @@ Decided on 22 December: no metal, a limit of 0.05 m for a tumbled robot (`cad/RE
 | A: ribs that work from 7.2 mm on, law 2.4 kept to 2,180 N | 0.4 | 1.1 | 1.6 | 2.0 | 6.8 | 10.6 | | | |
 | D: ribs from 4.7 mm on, crown 3 mm higher | 0.4 | 1.5 | 3.5 | 4.8 | 5.9 | 6.9 | 7.9 | 8.8 | 9.8 |
 
-A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 m (9.6 kN, 47 g) or 0.22 m (11.7 kN, 57 g); today's tread gives 37 g. One more mm of travel saves about 2 kN and 8 to 10 g.
+A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 m (9.6 kN, 47 g) or 0.22 m (11.7 kN, 57 g); today's tread gives 36 g. One more mm of travel saves about 2 kN and 8 to 10 g.
 D changes the tread's law above 1,000 N on flat ground and above some 400 N on edges: every counted run would have to be repeated. A rubber strip on the rims instead gives about 100 g or more: no.
 
 **Traps**

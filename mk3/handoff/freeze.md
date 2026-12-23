@@ -21,7 +21,8 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
      with `exit 0` when all steps passed, and names the folder with the results. After two hours the machine stops the job: call it again, it goes on.
 3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
    step on the same commit: `--only "fea body"`.
-4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list".
+4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
+   of lines without a reason: section "Accepted lines" below.
 5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`. The loose STEP, STL and DXF files stay in `<work>`: git gets the zips.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
 7. Commit `mk3/out` and `mk3/release`: about 22 MB in release, the guide 7 MB. No file may be larger than 10 MB, or `handoff/tools/save.sh` stops saving anything (its log says "too large").
@@ -50,3 +51,12 @@ Ten smallest ratios of factor found to factor required so far (tree of 10:44 UTC
 | 1.02 | 1.12 / 1.10 | all 12 V loads at once | converter D42V110F12, current |
 | 1.03 | 1.54 / 1.50 | LC5 (arm); LC4, 120 N m (wheel) | 9 x M5 on the RS04's output: slip torque, dowels ignored |
 | 1.03 | 1.55 / 1.50 | motor stalls against the stop at -90 deg, 120 N m | rubber cup of the arm's stop, mean pressure (next, also 1.03: printed shell at 1500 N, against 1.27 x strength) |
+
+## Accepted lines
+`freeze.py` ends with a list of every line of any output that says "not proven", "not judged", "not possible", "violation", "low", "skipped", "accepted", "stuck", "beyond what is allowed" or `  < mark`, and says
+NOT FROZEN (exit code 1) while one of them is not here with a reason. A reason holds for exactly that line, numbers included: if a number changes, somebody has to look again. Copy the row from the end of
+`mk3/out/freeze.md` (or from `python3 mk3/cad/freeze.py --lines <folder with logs>`) and replace REASON by why it is right and who decided it. The run itself need not be repeated for that:
+`python3 mk3/cad/freeze.py --work <work> --table`.
+
+| step | line | reason |
+|---|---|---|

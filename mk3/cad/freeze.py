@@ -12,6 +12,7 @@ Takes the commit out of git into a directory of its own, builds the robot once, 
     --only a b ...   these steps only, the others count as not run
     --jobs n         cores to use (1); --mem n: GB to use (what is free at the start). A step waits until its cores and its memory (HEAVY) are there
     --table          runs nothing, only writes the table again from what is in the directory
+    --lines DIR      runs nothing, only lists what WANTS finds in the logs (*.log, *.txt) of any directory, and which of it has no reason yet
     --copy           at the end copies the new results to mk3/out and mk3/release of the working tree. It repeats failed steps first, unless --table is given
 """
 import atexit
@@ -197,18 +198,45 @@ def margins(work, n=10):
     return T + ([""] + ["**Not in this list, no result:** " + "; ".join(miss)] if miss else []), rows
 
 
-def table(state, com, t0, new, work):
+# A step can pass and still say something that must not be found after the freeze. Every such line needs a reason in handoff/freeze.md, "Accepted lines"; it holds for exactly this line, numbers included.
+WANTS = re.compile(r"\b(not proven|not judged|not possible|violations?|low|skipped|accepted|stuck|beyond what is allowed)\b|  < [\d.]+", re.I)
+NONE = re.compile(r"\b(0|no) (not proven|violations?|low|skipped|accepted|(pieces )?stuck)\b", re.I)
+
+
+def wanting(logs):
+    """{step: log file} -> [(step, line, reason or "")]"""
+    plain = lambda x: re.sub(r"\s+", " ", re.sub(r"\(\d+ s\)|, \d+ s$", "", x.replace("|", "/"))).strip()             # the time it took is no part of the line
+    note, why = os.path.join(ROOT, "mk3", "handoff", "freeze.md"), {}
+    for q in open(note).read().partition("## Accepted lines")[2].splitlines() if os.path.exists(note) else []:
+        c = [x.strip() for x in q.strip().strip("|").split("|")]
+        if len(c) == 3 and c[2] not in ("", "REASON"):
+            why[c[0], plain(c[1])] = c[2]
+    out = dict.fromkeys((k, plain(x)) for k, f in logs.items() if os.path.exists(f) for x in open(f, errors="replace").read().splitlines() if WANTS.search(NONE.sub("", x)) and not x.startswith("PASS"))
+    return [(k, x, why.get((k, x), "")) for k, x in out]
+
+
+def told(rows):
+    bare = [r for r in rows if not r[2]]
+    T = ["## Lines that need a reason", "", f"{len(rows)} lines of all outputs say {WANTS.pattern.split(')')[0][3:].replace('|', ', ').replace('s?', '')} or fall under their mark; {len(bare)} of them have no reason in handoff/freeze.md yet.", ""]
+    return T + (["| step | line | reason |", "|---|---|---|"] + [f"| {k} | {x} | {w or 'REASON'} |" for k, x, w in sorted(rows, key=lambda r: bool(r[2]))] if rows else []), bare
+
+
+def table(state, com, t0, new, work, rows):
     n = {k: sum(s["result"] == k for s in state.values()) for k in ("passed", "failed", "not run")}
     T = [f"# All checks and outputs, commit {com}", "", f"{n['passed']} passed, {n['failed']} failed, {n['not run']} not run. {time.strftime('%Y-%m-%d %H:%M', time.gmtime(t0))} UTC. Made by freeze.py.", "",
          "| step | result | time | last word |", "|---|---|---|---|"]
     T += [f"| {k} | {s['result'] if s['result'] == 'passed' else '**' + s['result'] + '**'} | {s['s'] / 60:.0f} min | {s['say'].replace('|', '/')} |" for k, s in state.items()]
-    T += ["", *margins(work)[0]]
+    T += ["", *told(rows)[0], "", *margins(work)[0]]
     T += ["", "## What each step proves, and what it does not", ""] + [f"- **{k}**: {a}. *Not*: {b}." for k, (a, b) in ((k, v.split(" | ")) for k, v in PROVES.items())]
     return "\n".join(T + ["", f"{len(new)} result files were written, listed with their check sums in freeze.json.", ""]), n
 
 
 def main():
     a = sys.argv[1:]
+    if "--lines" in a:
+        d = a[a.index("--lines") + 1]
+        T, bare = told(wanting({os.path.splitext(f)[0].replace("_", " "): os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith((".log", ".txt"))}))
+        return print("\n".join(T)) or len(bare)
     assert "--run" not in a, "--run DIR TOOL ... comes first"      # behind another option it would start everything
     opt = lambda k, d: a[a.index(k) + 1] if k in a else d
     git = lambda *q, **k: subprocess.run(["git", "-C", ROOT, *q], capture_output=True, check=True, **k).stdout
@@ -293,10 +321,13 @@ def main():
     state = {q[0]: done.get(q[0], S["steps"].get(q[0], dict(result="not run", s=0, say="left out"))) for q in todo}
     was, now = S["before"], files(tree)
     new = {f: h for f, (h, t) in now.items() if f not in was or h != was[f][0] or abs(t - was[f][1]) > 2}
-    text, n = table(state, com, S["start"], new, work)
+    logs = {k: os.path.join(log, k.replace(" ", "_").replace(":", "") + ".log") for k in state}
+    rows = wanting({k: f for k, f in logs.items() if state[k]["result"] != "not run"})
+    bare = [r for r in rows if not r[2]]
+    text, n = table(state, com, S["start"], new, work, rows)
     os.makedirs(os.path.join(tree, "mk3", "out"), exist_ok=True)
     open(os.path.join(tree, "mk3/out/freeze.md"), "w").write(text)
-    json.dump(dict(commit=com, steps=state, margins=margins(work)[1], files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
+    json.dump(dict(commit=com, steps=state, margins=margins(work)[1], wanting=rows, files=new), open(os.path.join(tree, "mk3/out/freeze.json"), "w"), indent=1)
     print("\n" + text)
     if "--copy" in a:
         new = [f for f in new if not re.match(r"mk3/release/(parts|stl|dxf)/|.*gyra_mk3\.step", f)]      # they are in the zips
@@ -304,7 +335,10 @@ def main():
             os.makedirs(os.path.dirname(os.path.join(ROOT, f)), exist_ok=True)
             shutil.copy2(os.path.join(tree, f), os.path.join(ROOT, f))
         print(f"{len(new) + 2} files copied to {ROOT}/mk3")
-    return n["failed"] + n["not run"]
+    lost = n["failed"] + n["not run"]
+    print(f"\nFROZEN: commit {com}" if not lost + len(bare) and "changes" not in com else f"\nNOT FROZEN: {lost} steps failed or not run, {len(bare)} lines without a reason in mk3/handoff/freeze.md"
+          + (", and the tree is not a commit" if "changes" in com else ""))
+    return lost + len(bare)
 
 
 if __name__ == "__main__":
