@@ -233,6 +233,28 @@ def two_supports(pl, F, at, k=K_TILT, play=PLAY, gap=0.0):
 BEARING = {"LC5 at 90 N": (300.0, SIDE)} | {n: q[:2] for n, q in CASES.items()}      # LC5's 120 N sideways were a guess before any simulation: calc_arm.py shows that line, but does not judge it
 
 
+def bearing_errors(table):
+    """Check that the plate-to-arm transfer covers every current load case."""
+    errors = []
+    for name in sorted(set(BEARING) | set(table)):
+        row = table.get(name)
+        if name not in BEARING or not isinstance(row, list) or len(row) != 6:
+            errors.append(name)
+            continue
+        if (tuple(row[:2]) != BEARING[name] or
+                not all(type(v) in (float, int) and math.isfinite(v) and v >= 0 for v in row)
+                or row[2] <= 0):
+            errors.append(name)
+            continue
+        # The input file prints N and N m to the nearest 0.1. Propagate
+        # independent rounding through the same equivalent-load formula.
+        _, _, eq, r, a, moment = row
+        slope = .874 * 1e3 / (57.5 * math.sin(math.radians(23)))
+        if abs(eq - (max(r, .6*r + .5*a) + slope*moment)) > .05*(1 + 1.1 + slope) + 1e-9:
+            errors.append(name)
+    return errors
+
+
 def on_bearing(pl, F, at, k, play, gap=0.0):
     """Static load (N) on the actuator's output bearing in one state -> (equivalent, across, along, moment): what the trunnion leaves of the force, and the moment, both of the same state.
     A moment loads the balls like 0.874 M / (Dm sin a), a 23 ... 37 deg by Hertz contacts."""
@@ -274,7 +296,8 @@ def stress(pl):
     tilt, most = {n: max(q[n]) for n in q}, max(most, *(b[3] for v in q.values() for b in v))
     fn = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")
     old = json.load(open(fn)) if os.path.exists(fn) else {}
-    stale = [n for n, t in tilt.items() if tuple(old.get(n, ())[:2]) != BEARING[n] or old[n][2] < t[0] - 20]
+    stale = bearing_errors(old)
+    stale.extend(n for n, t in tilt.items() if n not in stale and old[n][2] < t[0] - 20)
     if stale:                                                       # calc_arm.py loads the RS04's bearing with these
         json.dump({n: [*BEARING[n], *(round(float(v), 1) for v in t)] for n, t in tilt.items()}, open(fn, "w"))
         print(f"tilt.json was out of date for {', '.join(stale)} and is written anew: run calc_arm.py again")
