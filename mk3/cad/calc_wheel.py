@@ -31,7 +31,7 @@ LAND = 452.0                                                        # MPa, 0 to 
 DROP, DROP_FULL = 0.22, 0.20                                        # m on any point without yield in the load path, no cargo and 4 kg: the inner bearings' static rating sets it
 K_HUB = 35e3                                                        # N/mm at the point of contact: snout and bearings alone (16,600 ... 35,000 for |y| 107 ... 250, the stiffest), the frame
                                                                     # rigid: the hardest landing. First yield, 35 / 39 kg: 0.242 / 0.219 m with 15,000, 0.297 / 0.255 m with 4,000
-ONCE, OFTEN = 900.0, 600.0                                           # N, one wheel on a straight edge
+ONCE, OFTEN = 900.0, 600.0                                           # N, one wheel on a straight edge; the limit of use is 820, 900 shows the reserve
 ROWS, say = [], []
 
 

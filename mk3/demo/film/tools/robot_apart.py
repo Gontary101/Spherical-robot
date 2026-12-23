@@ -31,9 +31,10 @@ def dots(t, rng):
 
 
 def out(P, Q, d):
-    """How far P has to go along d until it has passed everything of Q that lies on its line (m); -1 when nothing does"""
-    if not len(Q): return -1.0
-    a = np.cross(d, [0, 0, 1.0] if abs(d[2]) < .9 else [1.0, 0, 0]); a /= np.linalg.norm(a); b = np.cross(d, a); E = np.stack([a, b], 1).astype(np.float32); d = np.asarray(d, np.float32); p = P @ E; lo = p.min(0) - 2 * GRID; hi = p.max(0) + 2 * GRID; q = Q @ E; k = ((q > lo) & (q < hi)).all(1)
+    """How far P has to go along d until it has passed everything of Q (list of clouds) that lies on its line (m); -1 when nothing does"""
+    a = np.cross(d, [0, 0, 1.0] if abs(d[2]) < .9 else [1.0, 0, 0]); a /= np.linalg.norm(a); b = np.cross(d, a); E = np.stack([a, b], 1).astype(np.float32); d = np.asarray(d, np.float32); p = P @ E; lo = p.min(0) - 2 * GRID; hi = p.max(0) + 2 * GRID; Q = [x for x, box in Q if (y := box @ E).min(0)[0] < hi[0] and y.min(0)[1] < hi[1] and (y.max(0) > lo).all()]
+    if not Q: return -1.0
+    Q = np.concatenate(Q); q = Q @ E; k = ((q > lo) & (q < hi)).all(1)
     if not k.any(): return -1.0
     n = ((hi - lo) / GRID).astype(int) + 1; cell = lambda x: (lambda i: i[:, 0] * n[1] + i[:, 1])(((x - lo) / GRID).astype(int)); back = np.full(n[0] * n[1], np.inf, np.float32); np.minimum.at(back, cell(p), P @ d); top = np.full(n[0] * n[1], -np.inf, np.float32); np.maximum.at(top, cell(q[k]), Q[k] @ d)
     back = np.pad(back.reshape(n), 1, constant_values=np.inf); back = np.min([np.roll(back, (i, j), (0, 1)) for i in (-1, 0, 1) for j in (-1, 0, 1)], axis=0)[1:-1, 1:-1]; s = (top.reshape(n) - back)[np.isfinite(back) & np.isfinite(top.reshape(n))]
@@ -55,25 +56,22 @@ class Apart:
             if x["in"] == u and "on" not in x: d = x.get("dir"); G.setdefault((re.sub(r"\d+", "#", n), None if d is None else tuple(np.round(d, 2)), "t" in x), []).append((x.get("t", 1e9), {q: np.array(x["first"][0]) * x["first"][1] if "first" in x else np.zeros(3) for q in self.family(n)}, d, False))
         for n, x in self.U.items():
             if x["in"] == u: G[n, None, True] = [(x["t"], self.unit(n), x["dir"], True)]
-        at, Q = {}, [np.zeros((0, 3), np.float32)]
+        at, Q = {}, []
         for (name, _, moves), L in sorted(G.items(), key=lambda g: -min(x[0] for x in g[1])):
-            w = {k: v for x in L for k, v in x[1].items()}; c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); q = np.concatenate(Q); best = None
+            w = {k: v for x in L for k, v in x[1].items()}; c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); best = None
             for d in [L[0][2]] if L[0][2] is not None else RB.AXES:
                 if not moves: best = (0, np.zeros(3)); break
-                d = np.array(d, float); d /= np.linalg.norm(d); one = self.dot[next(iter(L[0][1]))] if not L[0][3] else c; flat = one - np.outer(one @ d.astype(np.float32), d); s = max(out(c, q, d), 0 if L[0][3] else FREE - GAP[0]) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], GAP[2])); best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
-            for n, v in w.items(): at[n] = v + best[0] * best[1]
-            Q.append(c + (best[0] * best[1]).astype(np.float32))
-        q = np.concatenate(Q); lo, hi = q.min(0), q.max(0); print(f"  {u}: {len(at)} pieces, {'  '.join(f'{x:.2f}' for x in hi - lo)} m", flush=True); return at
+                d = np.array(d, float); d /= np.linalg.norm(d); one = self.dot[next(iter(L[0][1]))] if not L[0][3] else c; flat = one - np.outer(one @ d.astype(np.float32), d); s = max(out(c, Q, d), 0 if L[0][3] else FREE - GAP[0]) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], GAP[2])); best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
+            for n, v in w.items(): at[n] = v + best[0] * best[1]; q = self.dot[n] + at[n].astype(np.float32); a, b = q.min(0), q.max(0); Q.append((q, np.array([[(a, b)[i][0], (a, b)[j][1], (a, b)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])))
+        q = np.concatenate([b for _, b in Q]); lo, hi = q.min(0), q.max(0); print(f"  {u}: {len(at)} pieces, {'  '.join(f'{x:.2f}' for x in hi - lo)} m", flush=True); return at
 
     def check(self, at):
         """Every pair of pieces where they hang, thinner by RB.THIN: those that go through each other. A pair that has kept its place to each other is as in the CAD."""
-        f = self.B.fcl; names = list(at); O = [f.CollisionObject(self.B.model(n), f.Transform(np.eye(3), at[n])) for n in names]; g = {id(o.collisionGeometry): n for o, n in zip(O, names)}; m = f.DynamicAABBTreeCollisionManager(); m.registerObjects(O); m.setup(); hit = set(); seen = [0]
-
-        def pair(a, b, _):
-            x, y = g[id(a.collisionGeometry)], g[id(b.collisionGeometry)]
-            if np.abs(at[x] - at[y]).max() > 1e-6: seen[0] += 1; f.collide(a, b, f.CollisionRequest(), f.CollisionResult()) and hit.add(tuple(sorted((x, y))))
-            return False
-        m.collide(None, pair); return sorted(hit), seen[0]
+        f = self.B.fcl; N = list(at); W = np.array([at[n] for n in N]); lo, hi = (np.array([g(self.B.tri[n].reshape(-1, 3)) for n in N]) + W for g in (lambda x: x.min(0), lambda x: x.max(0))); O = {}; hit, seen = [], 0
+        body = lambda i: O.get(i) or O.setdefault(i, f.CollisionObject(self.B.model(N[i]), f.Transform(np.eye(3), W[i])))
+        for i in range(len(N)):
+            for j in np.flatnonzero(((lo[i] < hi[i + 1:]) & (hi[i] > lo[i + 1:])).all(1) & (np.abs(W[i] - W[i + 1:]).max(1) > 1e-6)) + i + 1: seen += 1; f.collide(body(i), body(int(j)), f.CollisionRequest(), f.CollisionResult()) and hit.append((N[i], N[j]))
+        return hit, seen
 
 
 def key(): return hashlib.sha256("".join(str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "robot_layout.json", RB.OUT)).encode()).hexdigest()[:16]

@@ -172,17 +172,17 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 13:15 UTC)
-Changed 23 December, 11:15 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
-- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
-- **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. A metal rim takes 0.94 kN there; pan and deck do not bear it.
-- **Way out, chosen and accepted:** a printed rim of its own (PA12, five segments a side) that bends aside; the metal ends at r 246. Draft in the body's working copy, not in the repository's `body.py` yet.
-  On that draft, full solid elements of the ring, held by its nuts: 44 N at 23 C, 61 N at -10 C with bad tolerances (limit 170 N), strain 2.1 of 2.5 %. The frame in that run is the fast model: **not proven on its full mesh.**
-- **Ways that are out:** cut-back rim, shims at the ends of pan and deck (factor 0.35 and 0.78), slots in the metal rim (435 N; only reserve). Reasons below.
-- **Running:** first trial of `calc_room.py` with the ring in it, coarse frame.
-- **Next:** `calc_ring.py` and `calc_room.py` on the body's final solids. Both 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the body (`body.md`): its falls on the new shape, then its files in the repository.
-- **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some 10 minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (half an hour, 14 GB). Last line of both: `0 below their minimum`.
+### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 13:36 UTC)
+Changed 23 December, 13:40 UTC. **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
+- **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
+- **Drop:** 0.22 m empty, 0.20 m with 4 kg, no yield, wheel and frame calculated for 11.0 kN; in the bouncing after it the simulation counts 6.1 kN at most.
+- **Works:** `calc_wheel.py` 111 checks and `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo).
+- **Printed rim** (`calc_ring.py`, run to its end on the body's shape h9F, the one in the repository): in a landing it bends aside with 44 N, 61 N cold and with bad tolerances; the frame holds 170 N there on its full mesh (`body.md`).
+  Strain 2.1 % in a landing, 2.50 % at a hand's pull, 2.5 % allowed: no reserve in the second one. No damage in a tumbled fall up to 0.06 m.
+  That run said `1 below`: it took the light line's wire, which lies on the ring, for something behind it. Corrected afterwards, the next thing stands 1.8 mm away (1 asked); not run again.
+- **Open:** `calc_room.py` (all distances with everything bent) has not been run on the new shape: it needs the frame's full mesh, some 25 to 40 GB, and its machine was lost on 23 December. The forces are covered by the body's run, **the distances are not.**
+- **Next:** `freeze.py`, steps "printed rim" and "room in the wheels". **Blocked by:** nothing but a machine with that memory.
+- **To go on:** `python3 mk3/cad/calc_ring.py` (20 minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py`. Last line of both: `0 below their minimum`.
 
 ### body (`mk3/handoff/body.md`, changed 23 Dec, 13:15 UTC)
 Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.

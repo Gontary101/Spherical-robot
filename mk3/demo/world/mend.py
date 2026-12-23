@@ -46,10 +46,22 @@ def sett_top(x, y, near=NEAR):
     return np.where((y > a) & (y < b), L.sett_z(x, y), L.sett_plane(x, y))
 
 
+def pieces(n, t):
+    """Number of the connected piece for every point."""
+    c = np.arange(n)
+    while True:
+        m = c.copy()
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            np.minimum.at(m, t[:, a], c[t[:, b]])
+            np.minimum.at(m, t[:, b], c[t[:, a]])
+        m = m[m]
+        if (m == c).all():
+            return c
+        c = m
+
+
 def setts(coll):
     """What stood or lay on the plane of the crowns stands and lies on the stones or in the joint afterwards; nothing cuts a stone."""
-    import math
-
     import ground
     import street_things
     import terrain
@@ -69,16 +81,7 @@ def setts(coll):
             continue
         v, t = bl.arrays(o.data)
         v = v.astype(float)
-        c = np.arange(len(v))
-        while True:                                           # connected pieces
-            m = c.copy()
-            for a, b in ((0, 1), (1, 2), (2, 0)):
-                np.minimum.at(m, t[:, a], c[t[:, b]])
-                np.minimum.at(m, t[:, b], c[t[:, a]])
-            m = m[m]
-            if (m == c).all():
-                break
-            c = m
+        c = pieces(len(v), t)
         band = (v[:, 0] > Q[0]) & (v[:, 0] < Q[1])
         inside = band & (v[:, 1] > NEAR[0]) & (v[:, 1] < NEAR[1])
         key, inv = np.unique(c, return_inverse=True)
@@ -104,13 +107,30 @@ def setts(coll):
             v[:, 2] -= d[inv]
             o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
             o.data.update()
-    for o in [o for o in coll.objects if o.name.startswith("bollard")]:                        # as street_things.bollards() sets them down
-        x, y, z = o.location
-        g = [T.ray_cast(Vector((x + q * math.cos(w), y + q * math.sin(w), 1.0)), Vector((0, 0, -1)), 2.0)[0] for q in (0.0, 0.03, 0.05, L.BOLLARD["r"]) for w in np.linspace(0, 2 * math.pi, 40)]
+    post = bpy.data.objects.get("trace_posts")               # stickers and scratches go with their post
+    for o in [o for o in coll.objects if o.name.startswith("bollard") or o.name == "sign0"]:                 # on the highest stone, as they were set down
+        M = np.array(o.matrix_world)
+        v = bl.arrays(o.data)[0].astype(float) @ M[:3, :3].T + M[:3, 3]
+        z = v[:, 2].min()
+        foot = v[v[:, 2] < z + 0.0025, :2]
+        mid = (foot.min(0) + foot.max(0)) / 2
+        g = [T.ray_cast(Vector((*(mid + (p - mid) * q), 1.0)), Vector((0, 0, -1)), 2.0)[0] for q in (0.0, 0.25, 0.5, 0.75, 0.9, 1.0) for p in foot[::max(1, len(foot) // 80)]]
         g = [q.z for q in g if q]
-        if NEAR[0] < y < NEAR[1] and g:
-            o.location[2] = max(g) + 4e-4
-            print(f"  {o.name}: {1e3 * (o.location[2] - z):+.1f} mm")
+        if NEAR[0] < mid[1] < NEAR[1] and g and max(g) + 4e-4 < z - 5e-5:
+            dz = max(g) + 4e-4 - z
+            o.location[2] += dz
+            m = 0
+            if post:
+                w, t = bl.arrays(post.data)
+                c = pieces(len(w), t)
+                key, inv = np.unique(c, return_inverse=True)
+                at = np.stack([np.bincount(inv, w[:, i]) / np.bincount(inv) for i in (0, 1)], 1)
+                j = (np.hypot(*(at - np.array(o.location)[:2]).T) < 0.35)[inv]
+                m = len(np.unique(inv[j]))
+                w[j, 2] += dz
+                post.data.vertices.foreach_set("co", w.astype(np.float32).ravel())
+                post.data.update()
+            print(f"  {o.name}: {1e3 * dz:+.2f} mm, with {m} traces on it")
     print("  setts:", n, "small things let down into the joints,", k, "of all lifted off an edge")
 
 

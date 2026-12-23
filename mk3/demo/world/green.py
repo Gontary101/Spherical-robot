@@ -1052,7 +1052,9 @@ def _joined(me):
 
 
 def _dense(me, knee=0.55, k=0.46):
-    """A bush that has been cut back now and then: above the knee its thin, half bare tips are drawn down. A leaf stays as it is and goes down as a whole."""
+    """A bush that has been cut back now and then: above the knee its thin, half bare tips are drawn down. A leaf stays as it is and goes down as a whole,
+    as far as the twig (or the leaf) goes at the place where it grows on it: it keeps its hold."""
+    from mathutils.bvhtree import BVHTree
     from scipy.sparse import coo_matrix
     from scipy.sparse.csgraph import connected_components
     v, t = bl.arrays(me)
@@ -1061,14 +1063,30 @@ def _dense(me, knee=0.55, k=0.46):
     e = q[t]
     n = q.max() + 1
     c = connected_components(coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 2]])), shape=(n, n)), directed=False)[1][q]
-    lo, hi, mid = (np.full((c.max() + 1, 3), 9.0), np.full((c.max() + 1, 3), -9.0), np.zeros((c.max() + 1, 3)))
+    lo, hi = np.full((c.max() + 1, 3), 9.0), np.full((c.max() + 1, 3), -9.0)
     np.minimum.at(lo, c, v)
     np.maximum.at(hi, c, v)
-    np.add.at(mid, c, v)
-    mid /= np.bincount(c)[:, None]
     down = lambda z: np.maximum(z - knee, 0) * (1 - k)                                          # noqa: E731
     leaf = np.linalg.norm(hi - lo, axis=1) < 0.16
-    v[:, 2] -= np.where(leaf[c], down(mid[c, 2]), down(v[:, 2]))
+    d = np.where(leaf, np.nan, 0.0)                           # of a leaf; twigs: 0, they bend with their height
+    d[leaf & (hi[:, 2] < knee - 0.02)] = 0.0
+    fresh, tc = ~np.isnan(d), c[t[:, 0]]
+    for near in (0.0015, 0.0031, 0.0031, 0.0031, 0.012, 0.012, 9.0):                           # first what sits on a twig, then what sits on that
+        f = t[fresh[tc]]
+        if not len(f):
+            continue
+        T, own = BVHTree.FromPolygons(v.tolist(), f.tolist(), all_triangles=True), tc[fresh[tc]]
+        i = np.flatnonzero(np.isnan(d)[c])
+        best = {}
+        for j in i:
+            h = T.find_nearest(v[j], near)
+            if h[0] is not None and h[3] < best.get(c[j], (9.9,))[0]:
+                best[c[j]] = h[3], (float(down(h[0][2])) if not leaf[own[h[2]]] else d[own[h[2]]])
+        for j, (_, x) in best.items():
+            d[j] = x
+        fresh = fresh | ~np.isnan(d)
+    d = np.where(np.isnan(d), down((lo[:, 2] + hi[:, 2]) / 2), d)
+    v[:, 2] -= np.where(leaf[c], d[c], down(v[:, 2]))
     me.vertices.foreach_set("co", v.astype(np.float32).ravel())
     me.update()
 
