@@ -32,6 +32,7 @@ R_BALL, HALF_LEN, HALF_ARM = spec.R_SPHERE * 1e-3, 0.50, 0.07
 class ElevationMap:
     N = 960                       # 48 m; recentred when the robot gets near the rim
     HALF = 120                    # cells: half window updated per scan (6 m)
+    AZ = 72
 
     def __init__(self, xy):
         n = self.N

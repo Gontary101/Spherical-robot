@@ -164,8 +164,8 @@ class LIO:
         return math.sqrt(max(np.linalg.eigvalsh(self.P[:2, :2])[-1], 0.0))
 
     def lost(self):
-        """No scan has fitted the map lately. After a second of that the track is cut (`anew`)."""
-        return self.bad >= 3
+        """No scan has fitted the map lately (after a second of that the track is cut, see `anew`), or it is in somebody's hands or falling."""
+        return self.bad >= 3 or self.air or self.up_
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more

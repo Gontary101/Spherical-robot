@@ -29,10 +29,9 @@ is used for: parts, gaps under 24 mm, cargo, unused (target: unused <= 55 %, car
 Budget: whole robot <= 35.7 kg without cargo (the load cases in iface.py use that), no cost limit (decision of the owner; the parts list states the honest total, about US$ 13200 to 14900 with made parts at estimated one-off prices), centre of mass at least 20 mm below the axle with the arms stowed, 15 mm with a loaded bay
 (>= 12 mm is the requirement: that is what makes the ball right itself, so the upper half has to stay light).
 
-Limit of use: 4 kg of cargo in the whole robot, of that at most 2 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
-a label in each drawer and under the lid of the bay says so.
-The drop from 0.20 m with 4 kg is proven for the wheels and the frame only: the latches of a loaded drawer, the lugs of the battery packs and the rack of the mast do not hold it yet (calculated with 5 g until
-22 December, the landing gives 31 g). Until that is corrected, take a robot with cargo as built for 5 g.
+Limit of use: 4 kg of cargo in the whole robot, of that at most 1.5 kg in each belly drawer and 2 kg in the rear bay. The load cases and the centre of mass hold for that;
+a label in each drawer and under the lid of the bay says so. Drop: 0.22 m empty, 0.20 m with 4 kg, on one wheel or both, at every pitch of the body. What is in the robot feels 40 to 60 times its weight then,
+because frame and module swing: `calc_landing.py` follows the blow in time, `calc_modules.py` judges every part above 50 g with it (battery 1.5 against yield, the rest 1.15).
 
 To measure before the first arm actuator is built in: the safety of the side plates rests on the output bearing of the RS04 taking the arm's tilting moment, up to 49 N m in LC7 and 57 N m in
 LC7b if it is stiff. The vendor states neither its type nor its stiffness, play or load rating; his STEP shows one 61810 deep-groove bearing. calc_plate.py therefore calculates with an assumption

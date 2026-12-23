@@ -21,6 +21,7 @@ from PIL import Image
 
 import sequence as Q
 from assemble import MODULES, masses
+from body import CARGO
 from base import *
 from draw import COLOUR, view
 from stamp import commit
@@ -355,10 +356,21 @@ def main(mods):
         ". How to glue, strap and check the wheel is described in mk3/cad/PRINTING.md, \"Putting it together\".",
         "<b>Not in the proof:</b> cables, tapes and other flexible parts. The cables are listed at the end." + (f" In the CAD: {names(loose)}." if loose else ""),
     ], 1)
-    for n, u in enumerate(pages, 2):
+    text_page(c, "What the calculations rest on: use and care", [
+        f"<b>Do not lift, push or pull the robot by the rim of a wheel.</b> A hand's 50 N there leave 0.4 mm between wheel and side plate, at about 60 N they touch. Lift it with two hands under the belly.",
+        f"<b>Cargo:</b> {CARGO['all']:.0f} kg in the whole robot, of that at most {CARGO['drawer']:g} kg in each belly drawer and {CARGO['bay']:.0f} kg in the rear bay. In a hard landing it weighs 40 to 60 times as much. Line drawers and bay with 8 to 10 mm of closed foam "
+        "(EPP) and fill the gaps with it: that saves the cargo, the calculation does not count on it.",
+        "<b>Shut drawers:</b> the knob stands across and has snapped in. The two bolts have to be in both side plates: pull at the drawer once.",
+        "<b>Battery packs are replaced as a whole.</b> The cells are bonded into both holders and carry each other in a hard landing; no single cell can be changed. The bond is a ring of 2K adhesive, 3 mm high, on the wall of each pocket: "
+        "none on the end of a cell, its vent has to stay free. A pack with a dent in a can, a loose cell or a crack in its housing goes out of use.",
+        "<b>Taking out the drives:</b> deck first, then ring and drives as one piece.",
+        "<b>After a fall from more than 0.1 m,</b> and whenever something rattles: look at the four corners of each drawer, the lugs and the window of the battery packs, the teeth of the mast's rack, the rubber stops under the mast; "
+        "measure the seam between wheels and side plates (3 mm all around). LiDAR and cameras: their makers state no shock that they stand; compare their calibration.",
+    ], 2)
+    for n, u in enumerate(pages, 3):
         page(c, u, n)
         print(f"page {n}: {u.title}, {len(u.rows)} steps", flush=True)
-    last = cable_pages(c, len(pages) + 2)
+    last = cable_pages(c, len(pages) + 3)
     c.save()
     print(f"{last - 1} pages -> {os.path.normpath(f)}" + (f"; {bad} pieces stuck" if bad else ""))
     return bad

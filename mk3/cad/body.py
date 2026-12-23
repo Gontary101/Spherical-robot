@@ -448,6 +448,7 @@ def foot_round(y, r=2.0):
     return [sector(231.0, 231.6 + r, *sorted((-90 + sg * 33, -90 + sg * 48.5)), y - .1, y + r, 10).cut(t) for sg in (1, -1)]
 
 
+BOND = "bonded: a ring of 2K adhesive 3 mm high on the wall of each pocket, none on the cell's end (vent)"      # carries the shear between the holders in a landing; the pack is replaced as a whole
 H_LUG = 8.2                            # lugs of the pack with its floor: an M4 x 14 with its washer ends 0.2 behind the plate. The arm's tube passes there
 
 
@@ -474,7 +475,7 @@ def packs(k):
     k.both("strips_out", strips(False, Y_CELL + CELL["h"]), "LR", key="strips", render="brass", rho="brass")
     k.both("bms", box(-61.5, 61.5, 70, 135, *Z_BMS), "LR", render="alu", mass=0.19, kind="cots")
     k.both("pack_fuse", box(62.6, 74.4, 75, 116, -144, -136.2), "LR", render="polycarb", mass=0.012, kind="cots")
-    for a, b, how in (("holder_in", "cells", "press fit pockets"), ("holder_out", "cells", "press fit pockets"), ("strips_in", "cell_ends", "spot welded"), ("strips_out", "cell_ends", "spot welded"),
+    for a, b, how in (("holder_in", "cells", BOND), ("holder_out", "cells", BOND), ("strips_in", "cell_ends", "spot welded"), ("strips_out", "cell_ends", "spot welded"),
                       ("holder_in", "pack_frame", "gap filled with 2K polyurethane"), ("holder_out", "pack_frame", "gap filled with 2K polyurethane"), ("bms", "pack_frame", "bonded with thermal silicone"), ("pack_fuse", "pack_frame", "bolted to the leads, held in a clip"), ("strips_in", "holder_in", "on it"), ("strips_out", "holder_out", "on it"),
                       ("cells", "pack_floor", "gap filled with neutral silicone"), ("strips_in", "pack_floor", "gap filled with neutral silicone")):
         k.link2(a + "_{s}", b + "_{s}", how, "LR")

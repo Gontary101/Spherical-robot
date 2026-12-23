@@ -1,8 +1,8 @@
-# Object recognition (state 23 December, 00:28 UTC)
+# Object recognition (state 23 December, 01:27 UTC)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now
-- 23 December, 00:28 UTC.
+- 23 December, 01:27 UTC.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
 - Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
@@ -13,7 +13,8 @@ Everything is in mk3/recognition; results, licences, sources and what is assumed
 - New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
 - New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot
   itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
-- Runs now, two lanes, c6rc2: "follow me" seeds 0 and 1 with and without names; no_stairs seed 1; bollards at night seeds 0 and 1.
+- "Follow me" with names, tuning seeds, first valid figures (code of 00:29, before autonomy's gate): seed 0 right 74 %, lost the person at 106 s; seed 1 right 84 %, arrived. 0 touches, `less` 0. Without names: waiting in the queue.
+- Repaired since, tested, not measured: search starts where the CAMERA saw them last (`follow.back`); a forgotten name does not return under its old number. In the queue (qA.txt, qB.txt): both seeds again with autonomy's gate, no_stairs seed 1, bollards.
 - Next: 1. "follow me" under 65 % right on seeds 0 and 1: stop there and write it down. 2. "lost ball", 6 seeds. 3. lines for stack.py, or keep the simpler way if names bring nothing.
 - Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).

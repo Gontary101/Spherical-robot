@@ -2,7 +2,8 @@
     round, back, both      the daily round (stairs left out), the same in the opposite direction, once each way
     blocks, bench, yard, facades    other streets, routes from the autonomy agent; the same small quarter, never more than 20 m from the round
 STILL=2.5 in the environment: stands so many seconds before it drives off. SPIN=180: 2.5 s after the start it turns on the spot by so many degrees (within STILL: give it 4 s more).
-LIFT="40,0.2,0 70,0.4,15": hands take it, at second 40 0.2 m up and let go; at second 70 0.4 m up, 15 m further along its way at 1 m/s, a little unsteadily, and gently down again."""
+LIFT="40,0.2,0 70,0.4,15 110,0.4,8,90 150,0.4,0,180,3 200,push,150,90": hands take it. At second 40 0.2 m up and let go; at 70 0.4 m up, 15 m further along its way at 1 m/s, a little unsteadily, and
+    gently down again; at 110 the same with 8 m, set down turned by 90 deg against its way; at 150 up, held for 3 s, and down on the same spot turned by 180 deg; at 200 a push of 150 N for 0.2 s from 90 deg to the left of ahead."""
 import math
 import os
 import sys
@@ -46,34 +47,42 @@ class Hands:
     """Forces on the body that hold it where the hands are (50 Hz); called by simworld as the world's disturbance."""
 
     def __init__(self, sim, plan):
-        self.sim, self.plan, self.on, self.log = sim, [tuple(float(x) for x in a.split(",")) for a in plan.split()], None, []
+        self.sim, self.plan, self.on, self.log = sim, [a.split(",") for a in plan.split()], None, []
 
     def step(self):
         sim, d = self.sim, self.sim.r.d
         b = sim.r.bid["base"]
         x, R = d.xpos[b].copy(), d.xmat[b].reshape(3, 3).copy()
         if self.on is None:
-            if not self.plan or sim.t < self.plan[0][0]:
+            if not self.plan or sim.t < float(self.plan[0][0]):
                 return np.zeros(6)
-            _, h, far = self.plan.pop(0)
+            if self.plan[0][1] == "push":
+                t, _, F, a = self.plan[0]
+                a = math.radians(float(a)) + math.atan2(R[1, 0], R[0, 0]) + math.pi
+                if sim.t > float(t) + 0.2:
+                    self.plan.pop(0)
+                    print(f"{sim.t:.2f} s: pushed with {F} N", flush=True)
+                    return np.zeros(6)
+                return np.r_[float(F) * math.cos(a), float(F) * math.sin(a), np.zeros(4)]
+            _, h, far, turn, hold = [float(x) for x in (*self.plan.pop(0), 0, 0)][:5]
             q = WAY[-1]
             i = int(np.argmin(np.hypot(*(q - x[:2]).T)))
-            self.on = dict(t=sim.t, h=h, far=far, x=x, i=i, own=x[2] - float(sim.w.ground(x[0], x[1])), yaw=math.atan2(R[1, 0], R[0, 0]), last=x)
-            print(f"{sim.t:.2f} s: taken up {h} m, carried {far} m", flush=True)
+            self.on = dict(t=sim.t, h=h, far=far, turn=math.radians(turn), hold=hold, x=x, i=i, own=x[2] - float(sim.w.ground(x[0], x[1])), yaw=math.atan2(R[1, 0], R[0, 0]), last=x)
+            print(f"{sim.t:.2f} s: taken up {h} m, " + (f"carried {far} m, turned {turn:.0f} deg" if far or hold else "to be let go"), flush=True)
         o, u = self.on, sim.t - self.on["t"]
-        rise, go = 0.5 + o["h"], o["far"]                          # s to lift; s to carry (1 m/s)
+        rise, go = 0.5 + o["h"], o["far"] or o["hold"]              # s to lift; s to carry (1 m/s) or to hold
         if u > rise + go and not go or u > 2 * rise + go + 0.3:
             print(f"{sim.t:.2f} s: let go", flush=True)
             self.on = None
             return np.zeros(6)
         q = WAY[-1]
-        k = min(o["i"] + int(min(max(u - rise, 0.0), go) / 0.05), len(q) - 2)
-        at, yaw = (q[k], math.atan2(*(q[min(k + 6, len(q) - 1)] - q[k])[::-1])) if go else (o["x"][:2], o["yaw"])
+        k = min(o["i"] + int(min(max(u - rise, 0.0), o["far"]) / 0.05), len(q) - 2)
+        at, yaw = (q[k], math.atan2(*(q[min(k + 6, len(q) - 1)] - q[k])[::-1])) if o["far"] else (o["x"][:2], o["yaw"])
         ease = lambda a: 0.5 - 0.5 * math.cos(math.pi * min(max(a, 0.0), 1.0))  # noqa: E731
         up = o["h"] * (ease(u / rise) - ease((u - rise - go) / rise))
         m = ease(u / rise)
         want = np.r_[(1 - m) * o["x"][:2] + m * at, float(sim.w.ground(*at)) + o["own"] + up]
-        yaw = o["yaw"] + m * math.remainder(yaw - o["yaw"], 2 * math.pi)
+        yaw = o["yaw"] + m * math.remainder(yaw - o["yaw"], 2 * math.pi) + (o["turn"] * ease((u - rise) / go) if go else 0.0)
         v, o["last"] = (want - o["last"]) / 0.02, want
         c, s, w = math.cos(yaw), math.sin(yaw), math.radians(4) * (up > 0.1 and go > 0) * math.sin(5.0 * u)
         A = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]) @ np.array([[1, 0, 0], [0, math.cos(w), -math.sin(w)], [0, math.sin(w), math.cos(w)]])

@@ -155,6 +155,23 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 looks all round there for 12 s, says that it lost them and waits. It goes on only with a person who is where the
 lost one can have stayed or walked on to, if nobody else is there, and never with somebody it saw beside them before. It never knows WHO somebody is. The name decides on the person, never on where it is safe to drive.
 
+## Missions
+
+`trial.py` drives a mission in autonomy's kinematic simulation, once with names from the sensor model below and once without (`without` = autonomy's own code, which follows by shape and motion).
+In every run it records: `less` = how often the planner lacked somebody it would have known without names, or was allowed to drive faster (must be 0); `near` = the smallest free distance to a person, arms included;
+`crept` = metres the robot itself went nearer to somebody below 1 m; and for a touch the metres robot and person each took off the distance in the last second. Names only add rows to the list of people that the planner
+and autonomy's last check before the wheels use, they never take one away.
+
+**"Follow me", tuning seeds, so no proof** (person walks 35 m through the quarter and stops on the way; code of 23 December 00:29 UTC). The counted seeds 10 to 17 have not been driven.
+
+| seed | names | right person | lost | wrong person | end | touches | smallest free distance |
+|---|---|---|---|---|---|---|---|
+| 0 | with | 74 % | 23 % | 1.4 s | lost the person at 106 s | 0 | 0.58 m |
+| 1 | with | 84 % | 11 % | 0 s | arrived, 118 s | 0 | 0.58 m |
+
+Seed 0 was lost because the track slid off the person onto a shelf while the camera did not see them, and the robot then searched at the wrong place. Repaired since (`follow.back`: back to where the camera saw them last), not yet measured again.
+The runs without names on the same code are still to come.
+
 ## The sensor model of the fast simulation
 
 The fast simulation renders no pictures. `sensor.Eyes` answers what the camera would have reported, **from the looks measured above and never from the truth**: for a thing at this distance, in this light and that much hidden (rays in the simulation)
@@ -193,7 +210,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `follow.py` whom to follow ·
-`trial.py` missions with and without names · `test_recognition.py` tests (8 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `test_recognition.py` 33 tests (6 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light
