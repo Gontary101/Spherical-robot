@@ -49,7 +49,7 @@ class Actors:
         self.specs, self.ground, self.on = specs, ground, set()
         self.key = key if key is not None else getattr(self, "key", "")
         self.body = 0.0, False
-        self.phones = [a["name"] for a in specs if a["kind"] == "person" and a["name"] != "guide" and zlib.crc32(f"{self.key} {a['name']}".encode()) % self.PHONE == 0]
+        self.phones = [a["name"] for a in specs if a["kind"] == "person" and a["name"] != "guide" and (zlib.crc32(f"{self.key} {a['name']}".encode()) % self.PHONE == 0 or "GYRA_OLD_WALKERS" in os.environ)]      # (the variable: to compare with old numbers only)
         self.dyn = []
         for a in specs:
             p = a["path"][0].copy()
@@ -729,7 +729,7 @@ class Play:
                     ways_mm={" / ".join(k): v for k, v in getattr(self, "overlaps", {}).items()}, pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()},
                     people=dict(robot_moved=sum(q["kind"] == "person" and q["by"] == "robot" for q in sim.touches),        # allowed: 0
                                 walked_into_it=sum(q["kind"] == "person" and q["by"] == "other" for q in sim.touches),     # shown beside it
-                                phones=self.stage.actors.phones, walkers="look, 1 in 10 not (since 23 Dec 05:10)"),
+                                phones=self.stage.actors.phones, walkers="old" if "GYRA_OLD_WALKERS" in os.environ else "look, 1 in 10 not (since 23 Dec 05:10)"),
                     follow=dict(zip(("right", "lost", "longest_wrong_s"), (round(self.with_[1] / self.with_[0], 3), round(self.with_[2] / self.with_[0], 3), round(self.with_[3], 1)))) if self.with_[0] else None, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
                     edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
                     log=self.nav.log, wall=round(wall, 1))

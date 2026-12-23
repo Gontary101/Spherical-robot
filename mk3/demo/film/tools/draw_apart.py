@@ -56,8 +56,8 @@ GROUPS = [
 OPEN = [
     (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*", lambda s: (0, .10, 0)),
     # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
-    (r"pack_window_.", lambda s: (0, .07 * s, 0)), (r"strips_out_.", lambda s: (0, .057 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .045 * s, 0)), (r"holder_out_.", lambda s: (0, .02 * s, 0)),
-    (r"holder_in_.", lambda s: (0, -.02 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.035 * s, 0)), (r"strips_in_.", lambda s: (0, -.05 * s, 0)), (r"pack_floor_.", lambda s: (0, -.07 * s, 0)),
+    (r"pack_window_.", lambda s: (0, .15 * s, 0)), (r"strips_out_.", lambda s: (0, .075 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .11 * s, 0)), (r"holder_out_.", lambda s: (0, .05 * s, 0)),
+    (r"holder_in_.", lambda s: (0, -.03 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.055 * s, 0)), (r"strips_in_.", lambda s: (0, -.075 * s, 0)), (r"pack_floor_.", lambda s: (0, -.11 * s, 0)),
     (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.05 * s, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
 ]
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}

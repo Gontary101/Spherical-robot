@@ -155,6 +155,10 @@ def look(q, old, place, reach, can=lambda t, A: True):
     tried.sort(key=lambda z: -z[0])
     w, t, m, B = tried[0]
     lead = w - max([x[0] for x in tried if other(x[3], B, 0.7, 10)], default=0.0)
+    return loop(q, t, m, lead)
+
+
+def loop(q, t, m, lead):
     s, share, against = m[2], m[3], m[5] / max(m[4], 1)
     return dict(t=t.key, q=q.key, wt=t.at, wq=q.at, D=L.inv(t.B) @ m[0] @ q.B, s=s, share=share, against=against, lead=lead, ok=np.linalg.norm(m[0][:2, 3]) < APART and s > SCORE and share > SHARE and against < AGAINST and lead > LEAD)
 
@@ -202,6 +206,28 @@ class Slam:
             self.next += L.STEP
         return moved
 
+    def _witness(self, q, lp):
+        """Across a cut: is there one loop at the place found (lp) that says what IMU, wheels and scans had guessed across the cut? G.T goes on with that guess, which knows nothing of any loop. Tried with lp itself and with
+        the three last pieces before the cut that lie there, because the guess is good for a short way only. If it says the same within half as much, a smaller share is enough: a piece that drives on into new ground
+        shares little with the old one."""
+        G = self.G
+        at = next(t for t in self.P if t.key == lp["t"])
+        A = L.flat(G.T[at.key]) @ at.B @ lp["D"] @ L.inv(q.B)
+        for t in [at] + [t for t in self.P if t is not at and q.at - t.at < 30 and not G.joined(t.key, q.key) and np.linalg.norm((G.T[t.key] - A)[:2, 3]) < 9][:-4:-1]:
+            x = lp
+            if t is not at:
+                M = L.inv(L.flat(G.T[t.key])) @ A
+                m = L.register(q, t, M[0, 3], M[1, 3], heading(M))
+                if m is None:
+                    continue
+                x = loop(q, t, m, lp["lead"])
+            w = abs(x["wq"] - x["wt"])
+            E = L.inv(G.T[x["t"]]) @ G.T[x["q"]] @ L.inv(x["D"])
+            far = max(np.linalg.norm(E[:3, 3]) / (GUESS[0] + GUESS[1] * w), abs(heading(E)) / math.radians(GUESS[2] + GUESS[3] * math.sqrt(w)))
+            if w < 60 and x["s"] > CROSS and x["against"] < AGAINST and x["lead"] > LEAD and (x["share"] > SHARE and far < 1 or x["share"] > 0.6 and far < 0.5):
+                return x
+        return None
+
     def seek(self, q):
         G = self.G
 
@@ -213,13 +239,14 @@ class Slam:
             if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
-        lp, can, (ref, far) = None, lambda t, A: True, self.reach.get(G.part(q.key), (None, math.inf))
+        lp, one, can, (ref, far) = None, None, lambda t, A: True, self.reach.get(G.part(q.key), (None, math.inf))
         if ref is not None and not G.joined(ref, q.key):           # first where it can be at all
             at, D = G.T[ref][:2, 3], L.inv(L.flat(G.T[q.key])) @ G.T[G.gaps[G.part(q.key) - 1]]
             r = far + np.linalg.norm(D[:2, 3]) + L.HALF
             can = lambda t, A: not G.joined(ref, t.key) or np.linalg.norm((A @ D)[:2, 3] - at) < far  # noqa: E731
             lp = look(q, [t for t in self.P if t is not q and G.joined(ref, t.key) and np.linalg.norm(G.T[t.key][:2, 3] - at) < r], lambda t: L.flat(G.T[t.key]), lambda t: None, can)
-            if lp is not None and not (lp["ok"] and lp["s"] > CROSS):
+            one = lp and self._witness(q, lp)
+            if lp is not None and not one and not (lp["ok"] and lp["s"] > CROSS):
                 lp["ok"] = False
                 self.log.append(lp)
                 lp = None
@@ -228,7 +255,9 @@ class Slam:
         if lp is None:
             return False
         if not G.joined(lp["t"], lp["q"]):
-            lp["ok"] &= lp["s"] > CROSS
+            one = one or self._witness(q, lp)
+            lp = one or lp
+            lp["ok"] = bool(one or lp["ok"] and lp["s"] > CROSS)
         self.log.append(lp)
         if not lp["ok"]:
             return False
@@ -238,10 +267,7 @@ class Slam:
         else:                                                      # across a cut
             rest = [w for w in self.wait if w not in mates and G.part(w["q"]) == G.part(lp["q"]) and not G.joined(w["t"], w["q"])]
             near = ref is not None and far <= NEAR and G.joined(ref, lp["t"])
-            w = abs(lp["wq"] - lp["wt"])                           # G.T goes on over the cut as IMU, wheels and scans had it: only a guess, but one that knows nothing of this loop
-            E = L.inv(G.T[lp["t"]]) @ G.T[lp["q"]] @ L.inv(lp["D"])
-            enough = w < 60 and np.linalg.norm(E[:3, 3]) < GUESS[0] + GUESS[1] * w and abs(heading(E)) < math.radians(GUESS[2] + GUESS[3] * math.sqrt(w))
-            enough = enough or len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
+            enough = one or len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
         if not enough:
             self.wait.append(lp)
             return False

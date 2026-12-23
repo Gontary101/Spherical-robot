@@ -44,14 +44,16 @@ class Belief:
     def _new(self, x, v, track, tall):
         self.n += 1
         k = 2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))
-        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k] + self._known(np.array(x, float)), same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, stood=np.array(x, float), first=self.density(np.array(x, float)))
+        known, kin = self._known(np.array(x, float))
+        self.B[self.n] = b = dict(kin=kin | {self.n}, id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k] + known, same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, stood=np.array(x, float), first=self.density(np.array(x, float)))
         return b
 
     def _known(self, x):
-        """Per m2: a stranger who was here a moment ago and has lost their number (seen by the camera only, they get a new one every metre) is more likely than a new one."""
+        """Per m2: a stranger who was here a moment ago and has lost their number (seen by the camera only, they get a new one every metre) is more likely than a new one.
+        And the numbers they may have had."""
         self.left = [q for q in self.left if self.t - q[1] < 3.0]
-        a = [(m, .5 + WALK[1] * (self.t - t)) for y, t, m in self.left if np.linalg.norm(x - y) < .5 + WALK[1] * (self.t - t)]
-        return sum(m / (math.pi * d ** 2) for m, d in a)
+        a = [(m, .5 + WALK[1] * (self.t - t), kin) for y, t, m, kin in self.left if np.linalg.norm(x - y) < .5 + WALK[1] * (self.t - t)]
+        return sum(m / (math.pi * d ** 2) for m, d, _ in a), {k for *_, kin in a for k in kin}
 
     def _bodies(self, tracks, cloud, dt, tall):
         T, B = {r[0]: r for r in tracks}, self.B
@@ -88,7 +90,7 @@ class Belief:
                 one = d < .45 and (a["track"] is None or c["track"] is None)
                 c["near"] = c["near"] + dt if one else max(c["near"] - dt, 0.0)
                 if one and c["near"] > .8:
-                    a["b"], a["p"], a["was"] = a["b"] + c["b"], max(a["p"], c["p"]), a["was"] or c["was"]
+                    a["b"], a["p"], a["was"], a["kin"] = a["b"] + c["b"], max(a["p"], c["p"]), a["was"] or c["was"], a["kin"] | c["kin"]
                     if c["cam"] and (a["cam"] is None or c["cam"][2] > a["cam"][2]):
                         a["cam"], a["missed"], a["shot"] = c["cam"], c["missed"], c["shot"]
                     if self.on == c["id"]:
@@ -233,7 +235,7 @@ class Belief:
                 b["b"] -= m
                 self._loose(m, *c, tall)
             if gone:
-                self.left.append((b["x"].copy(), b["seen"], (1 - was) * self.person(b)))
+                self.left.append((b["x"].copy(), b["seen"], (1 - was) * self.person(b), b["kin"]))
                 del self.B[b["id"]]
         for b in self.B.values():                            # somebody turns up, or turns out to be a person: the guide, or a stranger?
             if b["p"] > 0:
@@ -304,7 +306,7 @@ SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way,
 
 class Search:
     """Out of sight: once to the last sure place (slowly, only over ground seen before, no road), then look round where a look is worth most. If somebody might be the guide, it goes nearer
-    for a better look, once to each, and keeps APART: who stands still learns nothing new from the same view. Nothing after GIVE_UP: lost, and wait there.
+    for a better look, to where they stand now, and keeps APART: who stands still learns nothing new from the same view. Once to each in one search, also if they walk off or get a new number: no robot that keeps coming. Nothing after GIVE_UP: lost, and wait there.
     step(t, me, free, path, cloud) -> dict(xy, heading, v, state "going" | "looking" | "lost", n)"""
 
     def __init__(self, belief, t, me):
@@ -319,10 +321,10 @@ class Search:
         if t - self.t0 > GIVE_UP:
             return dict(xy=me, heading=None, v=0.0, state="lost", n=-1)
         if self.phase == "look" and t - self.since > HOLD:
-            c = max((b for b in self.b.B.values() if b["id"] not in self.asked and b["b"] >= PERHAPS and self.b.person(b) > .5), key=lambda b: b["b"], default=None)
+            c = max((b for b in self.b.B.values() if not b["kin"] & self.asked and b["b"] >= PERHAPS and self.b.person(b) > .5), key=lambda b: b["b"], default=None)
             if c is not None and (len(self.seen) >= 3 or c["b"] >= RIVAL):
                 d = me - c["x"]
-                self.asked.add(c["id"])
+                self.asked |= c["kin"]
                 if np.linalg.norm(d) > APART + .5:
                     self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
         if self.phase == "go":

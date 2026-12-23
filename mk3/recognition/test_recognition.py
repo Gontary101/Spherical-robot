@@ -593,6 +593,29 @@ def test_belief_nearest_is_not_taken():
     assert S.step(29.0, (0, 0))["state"] != "lost" and S.step(30.2, (0, 0))["state"] == "lost"
 
 
+def test_goes_nearer_once():
+    """Whoever may be the guide is approached once in one search and never nearer than 2.5 m; not again if they walk off and get a new number, and not after them."""
+    import belief
+    B = belief.Belief()
+    B.t, B.on, B.last, B.yaw = 0.0, 99, (np.array([1.0, 0]), np.zeros(2), 0.0), 0.0
+    me, S, goals, x = np.zeros(2), None, set(), np.array([8.0, 0])
+    for i in range(280):
+        t = .1 * i
+        if t > 14:
+            x = x + (0, .08)                                 # walks off
+        B.step(t, me, 0.0, [], [dict(t=t, side=1, xy=me.copy(), yaw=math.atan2(*(x - me)[::-1]), finds=[dict(cls="person", conf=.8, at=tuple(x), sd=.05, fit=True)])] if i % 3 == 0 else [],
+               np.c_[x + .2 * np.c_[np.cos(a := np.linspace(0, 6, 12)), np.sin(a)], np.ones(12)])
+        for b in B.B.values():
+            b["b"] = .2                                      # they may be the guide, whatever happens
+        S = S or belief.Search(B, t, me)
+        q = S.step(t, me)
+        if q["state"] == "going":
+            goals |= {tuple(np.round(q["xy"], 1))} if S.asked else set()
+            me = me + .06 * (q["xy"] - me) / max(np.linalg.norm(q["xy"] - me), 1e-6)
+        assert np.linalg.norm(x - me) > 2.0
+    assert len(goals) == 1 and abs(min(goals)[0] - 5.5) < .2 and len({k for b in B.B.values() for k in b["kin"]}) > 1, (goals, B.B)
+
+
 def test_search_limits():
     """Out of sight: once to the last sure place, at most 0.6 m/s and 15 m, only over seen ground and no road; then it looks round, where a look is worth most."""
     import belief

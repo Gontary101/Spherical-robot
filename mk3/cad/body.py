@@ -223,7 +223,7 @@ DECK_F = 138.0                         # end of its flanges: 12 mm past the last
 FLANGE = {"pan": 141.0, "deck": DECK_F}
 BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
 RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
-EAR = {"pan": (26.0, 8.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
+EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
 
 
 def relief(n, more=0.0):
