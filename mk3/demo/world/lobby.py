@@ -848,7 +848,7 @@ def jacket(coll, at):
     """Hung up in drape.py: a lined jacket by the loop in its collar."""
     if drape.has("jacket"):
         b = MB(481)
-        drape.tailor(b, *drape.soft(b, "jacket", "jacket", 0.0016, 1, at), "jacket")
+        drape.tailor(b, *drape.soft(None, "jacket", "jacket", 0.0016, 1, at), "jacket", 0.0016)
         q = np.linspace(-0.9, math.pi + 0.9, 28)              # the loop itself, a cord round the peg, sewn to the collar with both ends
         C = np.array([(0.0, 0.0044, -0.0112), *((0.0, 0.0095 * math.cos(k), 0.0095 * math.sin(k)) for k in q), (0.0, -0.0044, -0.0112)])
         b.tube(C + at - (0.021, 0, 0), 0.0009, "jacket", 8)

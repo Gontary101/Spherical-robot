@@ -194,11 +194,12 @@ def jacket():
     return P, F, UV, dict(back=back.astype(np.int8))
 
 
-def tailor(b, V, T, U, mat):
+def tailor(b, V, T, U, mat, thick):
     """What makes a jacket of the hanging cloth: button band, collar, pockets with flaps, cuffs, felled seams, buttons. Each is a second layer of cloth that is laid on the
     pattern (U: metres; back + 0, left front + 2, right front + 4) and follows every fold of what is below it."""
     from scipy.interpolate import LinearNDInterpolator, NearestNDInterpolator
     import bl
+    import stalls
     n = np.zeros_like(V)
     f = np.cross(V[T[:, 1]] - V[T[:, 0]], V[T[:, 2]] - V[T[:, 0]])
     for i in range(3):
@@ -208,6 +209,18 @@ def tailor(b, V, T, U, mat):
     jump = np.linalg.norm(U[e[:, 0]] - U[e[:, 1]], axis=1) > 2.0 * np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) + 0.004
     good = np.ones(len(V), bool)
     good[e[jump].ravel()] = False
+    W, ok = U - np.column_stack([2.0 * np.round(U[:, 0] / 2.0), 0 * U[:, 0]]), good.copy()       # one run of the weave across the seams
+    while not ok.all():
+        s, k = np.zeros((len(V), 2)), np.zeros(len(V))
+        for i, j in ((0, 1), (1, 0)):
+            m = ok[e[:, j]] & ~ok[e[:, i]]
+            np.add.at(s, e[m, i], W[e[m, j]])
+            np.add.at(k, e[m, i], 1)
+        if not k.any():
+            break
+        W[k > 0] = s[k > 0] / k[k > 0][:, None]
+        ok |= k > 0
+    stalls.skin(b, V, T, W, mat, thick)
     P = {}
     for k, (lo, hi) in dict(back=(-1.0, 1.0), left=(1.2, 2.8), right=(3.2, 4.8)).items():
         m = np.flatnonzero((U[:, 0] > lo) & (U[:, 0] < hi) & good)
