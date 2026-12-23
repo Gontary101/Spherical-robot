@@ -32,7 +32,7 @@ Why two faces: coming through a gate the robot sees the far side of a wall that 
 at the gate of the yard: 15.9 cm off within 2 s, with two faces 2.3 cm.
 
 Both on the same three tuning drives with hands on the robot, only where nobody touches it, all faults, told when the wheels carry nothing (slip: how far the pose moves within 2 s against the truth):
-| | 151 round, 358 m | 154 blocks, 407 m | 153 bench, 100 s of it (a) |
+| | 151 round, 358 m | 154 blocks, 407 m | 153 yard, 100 s of it (a) |
 |---|---|---|---|
 | drift over 10 m, rms (95 %), version 1 -> 2 | 0.42 (0.79) -> 0.39 (0.73) % | 0.42 (0.89) -> 0.37 (0.71) % | 1.44 (4.91) -> 1.19 (4.85) % |
 | over 30 m | 0.34 (0.70) -> 0.31 (0.63) % | 0.30 (0.61) -> 0.27 (0.58) % | - |

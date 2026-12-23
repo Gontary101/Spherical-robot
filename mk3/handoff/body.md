@@ -1,16 +1,17 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 23 December, 03:45 UTC. Not frozen.
-- **Build h9a:** 1,122 parts, 35.692 kg, centre of mass 20.6 mm below the axle, `checks.py body` 0 problems (`--full` and `sweep.py` not yet run on it).
-- **h9a FAILED the level fall (`calc_drop.py`, `LEVEL`), at the bend notches:** where the flange of pan or deck ends beside its notch, over the bonded strip. Pan 799 MPa with the axle level, 1,388 with it 2 deg off; deck 266 MPa 2 deg off
-  (193 allowed / 1.15). The one-wheel falls and the rim's edge are low at the same places (1,414 and 540 MPa). Everything else in the level fall with the axle level: plates 9.7, ring 7.9, drive housing 5.7, mast box 4.4.
-- **In work:** new ends of the sheets (`body.bent`, `body.end_strips`): round relief of 2.5 mm radius or more, strip clear of the bend. Tried on the end piece alone first, refined until two meshes differ by less than 5 %;
-  a frame run only when the end piece holds 1.5 times the force the frame puts there.
-- **Holds on h9a (landing of the coarse mesh):** all modules, `calc_modules.py table`, judged at 80 % rebound of the tread and the same at 100 and 64 %; lowest: rear belt panel 1.20, wall of the rear bay 1.29, mast servo 1.32 of 1.15.
-- **Not yet proven:** battery rows with the steel inserts, drawer at the new loads, landing on the fine mesh, arms on their plate and `--finer`, `calc_plate.py`, `calc_arm.py`, `calc_body.py` after its last edits.
+Changed 23 December, 05:10 UTC. Not frozen.
+- **Build h9f (the files as they are):** about 35.69 kg, `checks.py body` 0 problems. In work on it: `calc_drop.py --only=frame`, level fall first.
+- **h9a failed the level fall at narrow bend notches** (pan 799 to 1,388 MPa of 193, deck 266), because a strip was bonded under the bend and the notch had square corners. New: round reliefs, strips only under the pan and clear of the
+  bend, wider ears on the deck, two more pan screws per side at x +-112. The first new shape (h9b, coarse mesh): level fall 1.93 with the axle level; with it 2 deg off 1.22 for the pan. Its last pan screw was too weak (0.85) under the wheel's edge; hence the two more.
+- **The end of a sheet alone** (true pressure on it, two meshes): at most 1.04 kN on the pan's ear and 1.53 kN on the deck's; pan 91 MPa per kN, deck 59, both meshes within 3 %.
+- **Found on the way:** the drawers' runners ran into the press nuts of the pan's end screws when a drawer was pulled out. They now slide above them (`body.RUNNER`). To be proven by `service.py` on h9e or later.
+- **Holds with the loads of the fine mesh (`landing.npz`, from h9a):** all modules and the drawer, judged at 80 % rebound of the tread; lowest: rear belt panel 1.19, wall of the rear bay 1.26, mast servo and its teeth 1.27 of 1.15.
+  Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
+- **Not yet proven:** battery with the steel inserts, landing in time on the new shape, arms on their plate and `--finer`, `calc_plate.py`, `calc_arm.py`, `sweep.py`, `service.py`, `sequence.py`.
 - **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
-- **To go on:** `calc_drop.py --only=frame` (needs 41 GB if all loads are solved at once; it now solves them in blocks).
+- **To go on:** `python3 mk3/cad/calc_drop.py --only=frame` (up to 41 GB of memory when all loads were solved at once, now in blocks of 32; `--coarse` to compare two drawings, `--finer` for the second mesh).
 
 ## What the next owner must know
 **Limits agreed:** robot 35.7 kg as built (`iface.M_ROBOT`), cargo at most 4 kg (1.5 per drawer, 1 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else

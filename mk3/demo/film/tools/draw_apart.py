@@ -3,6 +3,7 @@ no part goes through another one.
 
     python3 tools/draw_apart.py write      LAYOUT below -> ways.json (read by filmspec.explode_offset)
     python3 tools/draw_apart.py parts .002 "computer|console"      a quick look while working on LAYOUT: without screws, coarser, only these groups against everything
+    python3 tools/draw_apart.py mend       only the last part of write: screws that go through other screws find another way
     python3 tools/draw_apart.py check      every pair of parts all the way, in steps of 1.5 mm: prints who goes through whom; exit 1 if any does
 
 What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
@@ -125,6 +126,11 @@ def deep(a, b, rel, exact=False):
 ROBOT = None
 
 
+def turned(tri):
+    """The axis of a turned part: seen along it, its surfaces look the same all round, so two of the three moments of their directions are equal."""
+    n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]); l = np.linalg.norm(n, axis=1); n = n[l > 0] / np.sqrt(l[l > 0])[:, None]; m, v = np.linalg.eigh(n.T @ n); return v[:, 0] if m[1] - m[0] > m[2] - m[1] else v[:, 2]
+
+
 def touch(a, b, near=.001):
     if ((a.hi + near < b.lo) | (b.hi + near < a.lo)).any(): return False
     if b.tree is None: b.tree = cKDTree(b.q)
@@ -145,15 +151,15 @@ class Robot:
         self.names = [n for n in self.parts if "#" not in n]; self.screws = [n for n in self.parts if "#" in n]; self.home = {}; self.X = np.linspace(0, 1, 41)
         self.centre = {n: N[n]["centre"] for n in self.names}; self.W, self.G = layout(self.names, self.centre)
 
-    def hold(self, n):
-        """A screw: the way that it can take without going through anything. It rides with one of the parts it sits in, or first leaves along its own axis."""
-        c = self.parts[n]; near = next(x for d in (.001, .003, .01, 1.0) if (x := [m for m in self.names if touch(c, self.parts[m], d)])); best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
+    def hold(self, n, also=()):
+        """A screw: the way that it can take without going through anything. It rides with one of the parts it sits in, or first leaves along its own axis. also: other screws that count as well."""
+        c = self.parts[n]; near = next(x for d in (.001, .003, .01, 1.0) if (x := [m for m in self.names if touch(c, self.parts[m], d)])); best = None; ax = turned(c.tri) @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
         ride = list({json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values()); side = 1 if sum(self.centre[m][1] for m in near) > 0 else -1
         own = [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]; far = [[[0, side * v, 0, *Y]] for v in (.17, .3, .36, .43, .5, .56, .65, .8, .9)]      # far: on its own along the axle, before the parts it holds
         for own, ways in [([], ride), ([], far), *((o, ride) for o in own)]:
             for w in ways:
                 A = self.path(n, w + own); bad = []
-                for m in near + [m for m in self.names if m not in near]:
+                for m in [*near, *also, *(m for m in self.names if m not in near)]:
                     if (c := self.pair(n, m, A, self.P[m], .003, True)[0]): bad.append((c, m))
                     if best and len(bad) > best[0][0]: break    # not better than the best so far
                 k = (len(bad), sum(b[0] for b in bad), len(own))
@@ -238,5 +244,11 @@ if __name__ == "__main__":
         at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
         keep_(dict(parts=R.W, screws={n: g[1] for n, g in got.items()}, at=at)); FS.moves.cache_clear()
     w = FS.moves(); R.W = {**w["parts"], **w["screws"]}; bad = R.all(step); tell(bad)
+    if sys.argv[1] in ("write", "mend") and bad:                  # a screw that goes through another screw or its insert: a way that is free of them too
+        for a, b in list(bad):
+            n = next((x for x in (b, a) if "#" in x and "brass" not in x), None)
+            if not n or "#" not in a or "#" not in b: continue
+            g = R.hold(n, [m for m in R.screws if m != n and not ((R.parts[m].lo > R.parts[n].hi + .03) | (R.parts[m].hi < R.parts[n].lo - .03)).any()]); print(f"  {n}: {g[1]}", *g[2][:4]); w["screws"][n] = R.W[n] = g[1]; R.P[n] = R.path(n)
+        bad = {k: c for k in bad if (c := R.pair(*k, R.P[k[0]], R.P[k[1]], step))[0]}; tell(bad); w.pop("proof", None); keep_(w); sys.exit("now: tools/draw_apart.py check")
     if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w, True), pairs=len(bad), step=step)})      # verify.py asks for it
     sys.exit(1 if bad else 0)

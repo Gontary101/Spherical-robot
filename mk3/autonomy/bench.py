@@ -103,7 +103,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     if res == "collision":
         rec["hit"] = sim.hits[-1]
         rec["at_fault"] = sim.hits[-1]["at_fault"]
-        rec["ran_into_it"] = sim.hits[-1]["kind"] == "pedestrian" and not rec["at_fault"]      # it stood or gave way; a collision all the same
+        rec["ran_into_it"] = sim.hits[-1]["kind"] == "pedestrian" and not sim.hits[-1]["moving"]      # it stood or gave way; a collision all the same
     return rec
 
 

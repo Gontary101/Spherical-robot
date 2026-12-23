@@ -223,7 +223,7 @@ DECK_F = 138.0                         # end of its flanges: 12 mm past the last
 FLANGE = {"pan": 141.0, "deck": DECK_F}
 BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
 RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
-EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
+EAR = {"pan": (26.0, 8.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
 
 
 def relief(n, more=0.0):
@@ -274,7 +274,7 @@ def end_strips():
     s = fuse(box(a + r, b, y, y1, z - t, z), box(a, b, y + r, y1 - r, z - t, z), *[cyl(r, (a + r, v, z - t), (a + r, v, z)) for v in (y + r, y1 - r)])
     s = solid(s.clean())
     e = [q for q in s.Edges() if q.BoundingBox().zmax < z - t + .01 and q.BoundingBox().xmin < b - 1]
-    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + 2 * RELIEF["pan"], b, y1 - 3, YP, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
+    s = solid(s.chamfer(1.5, None, e)).fuse(box(end + RELIEF["pan"], b, y1 - 3, YP, z - t, z), box(end - 6, b, y1 - 3, y1, z - t, z)).cut(relief("pan", .5))
     s = solid(s.clean())
     r = s.mirror("XZ")
     return s, c2(s), r, c2(r)

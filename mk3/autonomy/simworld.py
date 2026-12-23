@@ -277,6 +277,7 @@ class Sim:
         w = self.w
         if w.peds is None:
             return
+        w.peds.body = self.s["yaw"], self.ll.mode != "ball"         # what somebody who looks sees of the robot (play.Actors)
         mp = w.peds.step(dt, self.plane_xy()) if dt > 0 else np.array([[o["p"][0], o["p"][1], o["z"]] for o in w.peds.dyn])
         self.r.d.mocap_pos[:len(mp)] = mp @ w.Rs.T
         self.r.d.mocap_quat[:len(mp)] = self.quat_w
@@ -410,6 +411,7 @@ class Sim:
         if rec["kind"] == "pedestrian":
             o = self.w.peds.dyn[self.w.ped_names.index(rec["obstacle"])]
             rec["ped_speed"], rec["attentive"] = float(np.linalg.norm(o["v"])), bool(o["attentive"])
+            rec["moving"] = max(abs(s["v"]), 0.53 * abs(s["w"])) > 0.05 or rec["toward"] > 0.05
         self.hits.append(rec)
         return True
 

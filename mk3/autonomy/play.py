@@ -15,9 +15,11 @@ import json
 import math
 import os
 import time
+import zlib
 
 import numpy as np
 
+import fast
 import paths
 import quarterworld as Q
 from mission import Mission
@@ -37,10 +39,17 @@ def person(name, path, v=1.1, start=0.0, loop=True):
 
 class Actors:
     """People on foot, a car, a barrier: bodies that are moved, not pushed. People stop for the robot when it is right before them and walk round it
-    after two seconds; the driver stops for whoever is on the crossing or waits at it."""
+    after two seconds; the driver stops for whoever is on the crossing or waits at it.
+    Since 23 Dec 05:10 UTC who looks keeps off what the robot really is, arms included: AXLE from the axle, ARM from an arm (from the middle of the person).
+    One in ten does not look and knows, as all did before ("old walkers"), only the axle, whose 0.75 m end inside the reach of the arms. Who that is
+    hangs on mission, seed and name alone (key)."""
+    AXLE_OFF, ARM_OFF, PHONE = 0.75, 0.35, 10
 
-    def __init__(self, specs, ground=None):
+    def __init__(self, specs, ground=None, key=None):
         self.specs, self.ground, self.on = specs, ground, set()
+        self.key = key if key is not None else getattr(self, "key", "")
+        self.body = 0.0, False
+        self.phones = [a["name"] for a in specs if a["kind"] == "person" and a["name"] != "guide" and zlib.crc32(f"{self.key} {a['name']}".encode()) % self.PHONE == 0]
         self.dyn = []
         for a in specs:
             p = a["path"][0].copy()
@@ -86,7 +95,11 @@ class Actors:
             o["behind"] = n > (3.0 if o.get("behind") else 5.0)
             if o["behind"]:
                 return
-        if n < 1.35 and u @ q > 0.35 * n:                   # the robot is in the way
+        if a["name"] not in self.phones:
+            u = self._round(o, u, robot, dt)
+            if u is None:
+                return
+        elif n < 1.35 and u @ q > 0.35 * n:                 # the robot is in the way
             o["still"] += dt
             if o["still"] < 2.0 or n < 0.75:
                 return
@@ -100,8 +113,44 @@ class Actors:
             m = np.linalg.norm(e)
             if b is not o and b["here"] and 0 < m < 0.7 and u @ e > 0:
                 u = u - 1.2 * e / m * (u @ e / m) + 0.4 * np.array([e[1], -e[0]]) / m
+        if a["name"] not in self.phones:                    # nor, out of somebody's way, into the robot
+            near = self._off(o["p"] + 0.05 * u, robot)
+            if near < 0 and near < self._off(o["p"], robot):
+                return
         o["v"] = u * a["v"]
         o["p"] += o["v"] * dt
+
+    def _off(self, p, robot):
+        """How much farther from the robot than they want to be somebody at p is."""
+        yaw, arms = self.body
+        d = float(np.linalg.norm(robot - p))
+        return min(d - self.AXLE_OFF, fast.gap(robot[0], robot[1], math.cos(yaw), math.sin(yaw), p[0], p[1], 0.0, BALL, ARM if arms else ARM[:0])[0] - self.ARM_OFF)
+
+    def _round(self, o, u, robot, dt):
+        """The way of somebody who looks, or None: they stand. First they wait for two seconds, then they go round it on one side, until the way
+        is free again."""
+        q, here = robot - o["p"], self._off(o["p"], robot)
+        see = lambda w, *S: min(self._off(o["p"] + k * w, robot) for k in S)                    # noqa: E731
+        side = o.get("side", 0.0)
+        if see(u, 0.05, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4) > 0 or q @ u < 0 and see(u, 0.05, 0.1, 0.2, 0.4) > min(here, 0.0):      # free, or it lies behind them
+            o["still"], o["side"] = max(o["still"] - 0.5 * dt, 0.0), 0.0
+            return u
+        if not side:
+            if see(u, 0.05, 0.1, 0.2, 0.4, 0.6) > 0:
+                return u
+            o["still"] += dt
+            if o["still"] < 2.0:
+                return None
+            side = o["side"] = 1.0 if u[0] * q[1] - u[1] * q[0] < 0 else -1.0                      # the robot on their right: past it on the left
+        for sg in (side, -side):
+            for deg in (0, 20, 40, 60, 80, 100, 120, 140):
+                c, s = math.cos(math.radians(deg)), sg * math.sin(math.radians(deg))
+                w = np.array([c * u[0] - s * u[1], s * u[0] + c * u[1]])
+                f = see(w, 0.05, 0.1, 0.3)
+                if f > 0 or f > here + 0.05:
+                    o["side"] = sg
+                    return w
+        return None
 
     def _drive(self, a, o, dt, robot):
         """Along y at constant x to path[1], where it stays; stops 2 m before the crossing for the robot, never harder than 3 m/s^2."""
@@ -131,7 +180,7 @@ class Actors:
 class Stage:
     """Who is there, and what happens in which zone. Everything the data file names is done by a function here."""
 
-    def __init__(self, mission, zones, full):
+    def __init__(self, mission, zones, full, key=""):
         self.m, self.full = mission, full
         self.zones = {z["id"]: z for z in zones}
         self.todo = [dict(e) for e in mission.get("on", [])]
@@ -141,7 +190,7 @@ class Stage:
         P += [dict(name="car", type="box", size=CAR, kind="car", path=[np.array([-0.7, -46.0]), np.array([-0.7, -2.0])], v=6.0, cross=(-19.8, -16.2)),
               dict(name="barrier", type="box", size=(0.05, 1.5, 0.5), kind="thing", path=[np.array([14.9, 25.6])] * 2, v=0),
               dict(name="dogball", type="sphere", size=(0.08,), kind="ball", path=[np.array([48.5, 1.5])] * 2, v=0)]
-        self.actors = Actors(P)
+        self.actors = Actors(P, key=key)
 
     def step(self, sim, nav, t):
         p = sim.plane_xy()
@@ -204,6 +253,9 @@ class Stage:
         return True
 
 
+ARM = np.array(ARMS)
+
+
 def p_near(sim, q, r):
     return math.hypot(*(sim.plane_xy() - q)) < r
 
@@ -234,7 +286,8 @@ class Touching:
                 u = u / max(np.linalg.norm(u), 1e-6)
                 toward = float(d.qvel[:2] @ u)
                 self.touches.append(dict(t=round(self.t, 2), thing=name, part=m.geom(rg).name, kind="person" if self.kind[og] == 2 else "loose" if name in self.w.loose else "fixed",
-                                         at=np.round(p, 2).tolist(), speed=round(float(np.hypot(*d.qvel[:2])), 2), by="robot" if toward > 0.05 or self.kind[og] == 1 else "other"))
+                                         at=np.round(p, 2).tolist(), speed=round(float(np.hypot(*d.qvel[:2])), 2), turn=round(float(s["w"]), 2),
+                                         by="robot" if toward > 0.05 or self.kind[og] == 1 or max(abs(s["v"]), 0.53 * abs(s["w"])) > 0.05 else "other"))
         return self._stop(bool(found))
 
     def _stop(self, hit):
@@ -398,7 +451,7 @@ class Play:
         q = json.load(open(os.path.join(Q.DEMO, "world", "quarter.json")))
         self.places, self.full, self.verbose = q["places"], full, verbose
         x, y, yaw = self.places[self.m["start"]]
-        self.stage = Stage(self.m, q["zones"], full)
+        self.stage = Stage(self.m, q["zones"], full, key=f"{mid} {seed}")
         if self.m["kind"] == "follow":
             g = (x + 1.8 * math.cos(math.radians(yaw)), y + 1.8 * math.sin(math.radians(yaw)))
             self.stage.actors.specs.append(person("guide", [g, g], 0.9, 1e9, False))
@@ -674,6 +727,9 @@ class Play:
                                cargo=round(sim.shock, 2) if self.full else None, help=self.help),
                     seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),
                     ways_mm={" / ".join(k): v for k, v in getattr(self, "overlaps", {}).items()}, pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()},
+                    people=dict(robot_moved=sum(q["kind"] == "person" and q["by"] == "robot" for q in sim.touches),        # allowed: 0
+                                walked_into_it=sum(q["kind"] == "person" and q["by"] == "other" for q in sim.touches),     # shown beside it
+                                phones=self.stage.actors.phones, walkers="look, 1 in 10 not (since 23 Dec 05:10)"),
                     follow=dict(zip(("right", "lost", "longest_wrong_s"), (round(self.with_[1] / self.with_[0], 3), round(self.with_[2] / self.with_[0], 3), round(self.with_[3], 1)))) if self.with_[0] else None, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
                     edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
                     log=self.nav.log, wall=round(wall, 1))

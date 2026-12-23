@@ -1,6 +1,7 @@
 """Scoring: the ONLY file here that opens the truth.   score.py odom|model <folder> <est.npz> ...
 Drift as in the KITTI benchmark: over every piece of 10, 50, 100, 200 m of the way, the error of the relative movement, in % of its length and in degrees."""
 import os
+import re
 import sys
 
 import numpy as np
@@ -207,6 +208,48 @@ def calm(folder, files):
               f"ms per scan {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f}")
 
 
+def events(folder, files):
+    """The count of the cut: score.py events <folder> <what drives.py printed> <keyframes.npz> <out.npz of slam.py> ... Per event: when it was noticed (from being taken up; 'late' is counted by hand from the marks in the README), how far off
+    the pose was that it still believed in until then, after how many metres and seconds from the last cut it knew its place in the old map again, how far off it was at that moment and at most until the next event. Then the cuts that
+    belong to no event (later than 5 s after it was let go) and the false loops."""
+    f, log = truth(folder), re.findall(r"^([\d.]+) s: (taken up .*|let go|pushed.*)$", open(files[0]).read(), re.M)
+    ev = []
+    for a, w in log:
+        if w.startswith("taken"):
+            ev.append([float(a), float(a), w.replace("taken up ", "")])
+        elif w.startswith("push"):
+            ev.append([float(a) - 0.2, float(a), w])
+        else:
+            ev[-1][1] = float(a)
+    for n, m in zip(files[1::2], files[2::2]):
+        k, z = np.load(n), np.load(m)
+        t, G, P, sure = z["t"], f(z["t"]), None, z["sure"].astype(bool)
+        P = lay(z["live"][0], G[0]) @ z["live"]
+        e, way, used = np.linalg.norm((P - G)[:, :3, 3], axis=1), z["way"], np.zeros(len(k["anew"]), bool)
+        T, tk = k["T"], k["t"]
+        print(f"{os.path.basename(m)}: false loops {sum((np.linalg.norm(x[:3, 3]) > 0.5 or ang(x[:3, :3]) > 5) for x in inv(inv(G[z['taken'][:, 0].astype(int)]) @ G[z['taken'][:, 1].astype(int)]) @ z['taken_D']) if len(z['taken']) else 0} of {len(z['taken'])}")
+        for i, (a, b, w) in enumerate(ev):
+            end = ev[i + 1][0] if i + 1 < len(ev) else np.inf
+            c = np.flatnonzero((k["anew"] >= a) & (k["anew"] < b + 5))
+            used[c] = True
+            g = f(np.array([a, b]))
+            head = f"   {a:6.1f} s {w}, in truth {np.linalg.norm((g[1] - g[0])[:3, 3]):.1f} m: "
+            if not len(c):
+                j = (t > b) & (t < end)
+                print(head + f"NOT NOTICED, afterwards {'at most %.2f m off' % e[j & sure].max() if (j & sure).any() else 'it did not know its place anyway'}")
+                continue
+            first = k["anew"][c[0]]
+            q = np.searchsorted(tk, [a, first - 1e-6]).clip(0, len(tk) - 1)
+            bad = np.linalg.norm((inv(inv(f(tk[q[:1]])[0]) @ f(tk[q[1:]])[0]) @ inv(T[q[0]]) @ T[q[1]])[:3, 3])
+            last = k["anew"][(k["anew"] >= a) & (k["anew"] < end)][-1]
+            j = np.flatnonzero((t >= last - 1e-6) & (t < end))
+            y = j[sure[j]]
+            print(head + f"noticed after {first - a:.1f} s ({k['why'][c[0]]}), pose until then {bad:.2f} m off; last cut {last - b:+.1f} s from being let go; " + (
+                f"knew its place again after {way[y[0]] - way[j[0]]:.1f} m, {t[y[0]] - last:.0f} s, {e[y[0]]:.2f} m off, at most {e[y].max():.2f} m until the next" if len(y) else
+                f"did not find its place within {way[j[-1]] - way[j[0]]:.0f} m, {t[j[-1]] - last:.0f} s, and said so" if len(j) else "no keyframe until the next"))
+        print("   cuts that belong to no event: " + (", ".join(f"{a - t[0]:.1f} s {w}" for a, w, u in zip(k["anew"], k["why"], used) if not u) or "none") + f"; while it says that it knows its place: at most {e[sure].max():.2f} m off")
+
+
 def holds(folder, files):
     """holds <folder> <est.npz>[:from:to] ...: how far a fixed point 0.8 m from the robot moves in the odometry frame within 2 to 40 s (level, in mm; the worst of 16 directions), by what the robot does:
     standing (slower than 0.02 m/s and 1 deg/s over the whole time) or creeping (up to 0.35 m/s). For the edge of a drop that the body hides."""
@@ -390,4 +433,4 @@ def start(folder, files):
 
 
 if __name__ == "__main__":
-    dict(start=start, odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, calm=calm, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])
+    dict(start=start, odom=odom, model=model, table=table, loops=loops, reloc=reloc, decoys=decoys, walls=walls, slips=slips, calm=calm, events=events, holds=holds)[sys.argv[1]](sys.argv[2], sys.argv[3:])

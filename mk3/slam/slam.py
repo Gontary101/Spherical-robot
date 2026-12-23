@@ -5,7 +5,8 @@ The pieces come one after the other as on the robot. For each new one: where in 
   3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
 Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that tell the same story, JOIN - 1 more than tell another one,
 after at least one whole piece (10 m) of way. If it is known how far it can have got at most since the last sound moment (LIO.anew: 2 m/s times the time), only places within that reach count, and after a short
-lift (reach up to NEAR) 4 m of way are enough: a street that looks alike elsewhere is then out of the question.
+lift (reach up to NEAR) 4 m of way are enough: a street that looks alike elsewhere is then out of the question. And one loop is enough if it says what the odometry had guessed across the cut (GUESS): with the LiDAR
+open it often did not lose its way in the hands at all, but by itself it cannot know that. The guess is not used to search: only the best of all places within reach is held against it, or it would find what it wants to find.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
 carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none; bound = 0: does not use how far it can have got."""
@@ -22,6 +23,7 @@ CROSS = 0.78                                                       # instead of 
 OLD = 25.0                                                         # m of way that must lie between
 LATE = 1.0                                                         # s: keyframes are handed over so much later, because a jump is noticed only after some scans; what came in between is thrown away
 JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
+GUESS = 0.3, 0.01, 3.0, 0.3                                        # m + share of the way, deg + deg per root metre
 NEAR = 8.0                                                         # m
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
@@ -166,14 +168,14 @@ class Slam:
         self.early, self.reach = [], {}
 
     def gap(self, sound=None, far=math.inf):
-        """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3, 6 and 8 m of way, and first of all it
+        """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 1.5, 3, 4.5, 6 and 8 m of way, and first of all it
         may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too, laid about the last place before the cut.
         sound: number of the last keyframe at which everything was right, far: how many metres it can have got away from there until the next keyframe (LIO.anew); left out: unknown."""
         k = [i for i in range(self.first, len(self.X)) if self.way[i] >= self.way[-1] - L.PIECE]
         if len(k) > 5:
             self.P.append(self._piece(k, len(k) - 1))
         self.G.gaps.append(len(self.X))
-        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [1.5, 3.0, 4.5, 6.0, 8.0] if far <= NEAR else [3.0, 6.0, 8.0]
+        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [1.5, 3.0, 4.5, 6.0, 8.0]
         if sound is not None and math.isfinite(far):
             self.reach[len(self.G.gaps)] = min(sound, len(self.X) - 1), far        # by the number of the new part
 
@@ -236,7 +238,10 @@ class Slam:
         else:                                                      # across a cut
             rest = [w for w in self.wait if w not in mates and G.part(w["q"]) == G.part(lp["q"]) and not G.joined(w["t"], w["q"])]
             near = ref is not None and far <= NEAR and G.joined(ref, lp["t"])
-            enough = len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
+            w = abs(lp["wq"] - lp["wt"])                           # G.T goes on over the cut as IMU, wheels and scans had it: only a guess, but one that knows nothing of this loop
+            E = L.inv(G.T[lp["t"]]) @ G.T[lp["q"]] @ L.inv(lp["D"])
+            enough = w < 60 and np.linalg.norm(E[:3, 3]) < GUESS[0] + GUESS[1] * w and abs(heading(E)) < math.radians(GUESS[2] + GUESS[3] * math.sqrt(w))
+            enough = enough or len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
         if not enough:
             self.wait.append(lp)
             return False

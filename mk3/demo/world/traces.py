@@ -165,8 +165,9 @@ def bicycle(coll):
     for _ in range(3):
         d = min((loc[2] + p[2] - h[0].z) for p in tyre[::3] for h in [G.ray_cast(mathutils.Vector((loc[0] + p[0], loc[1] + p[1], z0 + 0.5)), mathutils.Vector((0, 0, -1)), 1.0)] if h[0])
         loc[2] -= d - 2e-4
-        a, c = 18.0, 20.6                                     # free, inside the wall
-        assert not cuts(a) and cuts(c)
+        c = next(x for x in np.arange(18.0, 20.8, 0.01) if cuts(x))       # comes from the terrace until it meets the wall
+        a = c - 0.01
+        assert c > 18.2, (c, loc)
         while c - a > 2e-4:
             m = (a + c) / 2
             a, c = (a, m) if cuts(m) else (m, c)
