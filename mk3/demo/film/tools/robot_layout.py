@@ -89,15 +89,21 @@ def inside(p, q):
 
 
 def rests(v, com, near=2e-5):
-    """[(tilt that tips it over (deg), height of the centre of mass, unit vector that points down)] for every side it can lie on."""
-    H = ConvexHull(v); N, o = H.equations[:, :3], []
-    for n, _ in {tuple(np.round(n, 3)): 1 for n in N}.items():
-        n = N[np.abs(N - n).max(1).argmin()]; h = v[H.vertices] @ n; d = float(h.max() - com @ n); a = np.cross(n, [1, 0, 0] if abs(n[0]) < .7 else [0, 1, 0]); a /= np.linalg.norm(a); b = np.cross(n, a); w = v[H.vertices][h > h.max() - near]
-        m = inside(polygon(np.stack([w @ a, w @ b], 1)), np.array([com @ a, com @ b])); o.append((float(np.degrees(np.arctan2(m, d))), d, n)) if m > -1e-6 else None
+    """[(tilt that tips it over (deg), height of the centre of mass, unit vector that points down)] for every side it can lie on. `v`: the corners of the hull."""
+    H = ConvexHull(v); N = H.equations[:, :3]; d = -H.equations[:, 3] - N @ com; foot = com + d[:, None] * N; o, seen = [], set()
+    for i in np.argsort(d):                                      # lowest first
+        n = N[i]; key = tuple(np.round(n, 3))
+        if key in seen: continue
+        seen.add(key); h = v @ n; on = v[h > h.max() - near]
+        if np.abs(on - foot[i]).max() < 1e-9: continue
+        lo, hi = on.min(0) - 1e-6, on.max(0) + 1e-6
+        if (foot[i] < lo - 1e-4).any() or (foot[i] > hi + 1e-4).any(): continue
+        a = np.cross(n, [1, 0, 0] if abs(n[0]) < .7 else [0, 1, 0]); a /= np.linalg.norm(a); b = np.cross(n, a); m = inside(polygon(np.stack([on @ a, on @ b], 1)), np.array([com @ a, com @ b]))
+        if m > -1e-6: o.append((float(np.degrees(np.arctan2(m, d[i]))), float(d[i]), n))
     return o
 
 
-def frame(down, v, out):
+def frame(down, v, com):
     """Rotation (rows: picture's right, top, up) of a piece that lies on `down`: its smallest rectangle parallel to the picture, long side to the right."""
     up = -down; a = np.cross(up, [1, 0, 0] if abs(up[0]) < .7 else [0, 1, 0]); a /= np.linalg.norm(a); b = np.cross(up, a); q = np.stack([v @ a, v @ b], 1); h = polygon(q); best = None
     for e in np.roll(h, -1, 0) - h:
@@ -107,45 +113,144 @@ def frame(down, v, out):
         if best is None or w * t < best[0] * .9995: best = (w * t, c, s, w, t)
     _, c, s, w, t = best; R = np.stack([c * a + s * b, -s * a + c * b, up])
     if t > w * 1.002: R = np.stack([R[1], -R[0], R[2]])
-    r = v @ R.T; m = r.mean(0) - (r.min(0) + r.max(0)) / 2       # the heavy end to the left and below: pieces of one kind lie the same way round
+    r = v @ R.T; m = R @ com - (r.min(0) + r.max(0)) / 2       # the heavy end to the left and below: pieces of one kind lie the same way round
     return np.stack([-R[0], -R[1], R[2]]) if m[0] > 1e-4 or (abs(m[0]) <= 1e-4 and m[1] > 1e-4) else R
 
 
 def lie(name, parts, J):
     """-> R (robot axes at home -> picture axes), contact and tilt of one piece"""
-    v = np.unique(np.concatenate([t.reshape(-1, 3) for t in parts.values()]).round(6), axis=0); com = centre(parts, J); L = rests(v, com); q = J["parts"].get(name.split("#")[0]); out = com * [0, 1, 0] if abs(com[1]) > .03 else com
+    v = np.unique(np.concatenate([t.reshape(-1, 3) for t in parts.values()]).round(6), axis=0); v = v[ConvexHull(v).vertices]; com = centre(parts, J); L = rests(v, com); q = J["parts"].get(name.split("#")[0]); out = com * [0, 1, 0] if abs(com[1]) > .03 else com
     if q and q[3] == "fastener": L = [min([x for x in L if x[0] > -.5], key=lambda x: (round(x[1], 5), -x[0]))]      # a screw lies on its side
     good = [x for x in L if x[0] > TIP] or [x for x in L if x[0] > .5] or L
     if not good: raise SystemExit(f"{name} cannot lie anywhere")
-    low = min(x[1] for x in good); tip, h, down = max((x for x in good if x[1] < low + .001), key=lambda x: (round(float(-x[2] @ out), 3), x[0])); return frame(down, v, out), v, com, tip
+    low = min(x[1] for x in good); tip, h, down = max((x for x in good if x[1] < low + .001), key=lambda x: (round(float(-x[2] @ out), 3), x[0])); return frame(down, v, com), v, com, tip
 
 
-# ------------------------------------------------------------------------------------------------- what lies where
-S = lambda p: p + r"_{s}"                                        # {s}: L on the left, R on the right
-SIDE = [                                                         # one wheel and what is fixed to its side of the body: width of the block (m), then its rows
-    ("tread", .80, [r"side_pad\d_{s}", r"crown_pad\d_{s}", r"shell\d_{s}", r"web\d_{s}", r"stop_strip\d_{s}"]),
-    ("wheel", .58, [r"edge_ring_{s}", r"star_{s}", r"disc_{s}", r"cap_{s}", r"white_ring\d_{s}", r"plug_{s}"]),
-]
-MIDDLE = []
-
-
-def kinds(I, J):
-    """Sets of like pieces, for looking at while writing BLOCKS."""
-    D = {}
-    for n, x in I.items():
-        k = re.sub(r"\d+", "#", re.sub(r"_[LRF](?=\d|_|$)", "_*", n)); D.setdefault((k, tuple((x["size"] * 1e3).round().astype(int))), []).append(n)
-    return D
-
-
+# ------------------------------------------------------------------------------------------------- pieces as they lie
 def items():
-    G, J = load(); o = {}
-    for n, parts in G.items():
+    """-> {piece: {parts, R (robot axes at home -> right, top, up of the picture), mid: what comes to (0, 0, 0), size, tip} or {parts, cable, od, size}}, meshes, parts.json"""
+    G, J = load(); o = {}; far = np.diag([-1.0, 1, 1]) @ np.eye(3)
+    for n, parts in sorted(G.items(), key=lambda x: partner(x[0], G) is not None):
         if n in J["cables"]:
             p, od = J["cables"][n]; l = float(np.linalg.norm(np.diff(np.array(p), axis=0), axis=1).sum()); o[n] = dict(parts=list(parts), cable=l, od=od, size=np.array([l, od, od])); continue
-        R, v, com, tip = lie(n, parts, J); r = v @ R.T; o[n] = dict(parts=list(parts), R=R, size=np.ptp(r, 0), at=(r.min(0) + r.max(0)) / 2 * [1, 1, 0] + [0, 0, r[:, 2].min()], tip=tip, com=com)
+        R, v, com, tip = lie(n, parts, J); m = partner(n, G)
+        if m and "R" in o[m]:                                    # the right one lies as the left one's mirror image, the rear one as the front one turned
+            a = v; b = np.concatenate([t.reshape(-1, 3) for t in G[m].values()])
+            for M, P in ((np.diag([1.0, -1, 1]), far), (np.diag([-1.0, -1, 1]), np.eye(3))):
+                if cKDTree(b).query(a @ M)[0].max() < 4e-4: R = P @ o[m]["R"] @ M; tip = o[m]["tip"]; break
+        r = v @ R.T; o[n] = dict(parts=list(parts), R=R, size=np.ptp(r, 0), mid=(r.min(0) + r.max(0)) / 2 * [1, 1, 0] + [0, 0, r[:, 2].min()], tip=tip, com=com)
     return o, G, J
 
 
+def partner(n, G):
+    """The same piece on the left (of a right one) or at the front (of a rear one)."""
+    for a, b in (("R", "L"), ("R", "F")):
+        m = re.sub(r"_R(?=\d|_|$)", "_" + b, n)
+        if m != n and m in G: return m
+
+
+class Box:
+    """Pieces and where they lie: [(name, x, y, quarter turns)], middle at (0, 0), w x h."""
+    def __init__(self, at, w, h): self.at, self.w, self.h = at, w, h
+
+    def moved(self, x, y): return [(n, a + x, b + y, q) for n, a, b, q in self.at]
+
+    def turned(self, k=1):
+        c, s = [(1, 0), (0, 1), (-1, 0), (0, -1)][k % 4]; return Box([(n, c * x - s * y, s * x + c * y, (q + k) % 4) for n, x, y, q in self.at], *((self.w, self.h) if k % 2 == 0 else (self.h, self.w)))
+
+
+class Desk:
+    """Sets the pieces like type: rows and columns of boxes."""
+    def __init__(self, I): self.I, self.left, self.back = I, dict.fromkeys(I), False      # back: right to left, for the half that is the mirror image
+
+    def one(self, n, k=0):
+        self.left.pop(n); w, h = self.I[n]["size"][:2]; return Box([(n, 0, 0, 0)], w, h).turned(-k if self.back else k)
+
+    def all(self, *pat, k=0):
+        """Every piece that is left and whose name matches, in the order of the patterns, each as a box."""
+        return [self.one(n, k) for p in pat for n in sorted((n for n in self.left if re.fullmatch(p, n)), key=order)]
+
+    def row(self, *b, gap=GAP, w=None, foot=False, down=False):
+        """Side by side; w: spread to this width. foot: on one line instead of centred."""
+        b = [x for y in b for x in (y if isinstance(y, list) else [y]) if x.w][::-1 if self.back and not down else 1]; W = sum(x.w for x in b); g = gap if w is None or len(b) < 2 else (w - W) / (len(b) - 1); h = max((x.h for x in b), default=0); x0 = -(W + g * (len(b) - 1)) / 2; o = []
+        for x in b: o += x.moved(x0 + x.w / 2, (x.h - h) / 2 if foot else 0); x0 += x.w + g
+        return Box(o, max(W + g * (len(b) - 1), 0), h)
+
+    def col(self, *b, gap=GAP, h=None): return self.row(*[x.turned(1) for y in b for x in (y if isinstance(y, list) else [y])], gap=gap, w=h, down=True).turned(-1)      # from top to bottom
+
+    def grid(self, b, n, gap=GAP): return self.col([self.row(b[i:i + n], gap=gap) for i in range(0, len(b), n)], gap=gap)
+
+    def flow(self, b, w, gap=FINE, fill=True):
+        """Like a paragraph: the highest first, new row when the width is full; low ones stand on top of each other as long as they stay below the row's height."""
+        b = sorted(b, key=lambda x: (-round(x.h, 3), -round(x.w, 3))); rows = []
+        while b:
+            r, W, H = [], 0, b[0].h; i = 0
+            while i < len(b):
+                x = b[i]
+                if W + x.w <= w + 1e-9:
+                    c = [b.pop(i)]; t = x.h; j = i
+                    while j < len(b):
+                        if t + gap + b[j].h <= H + 1e-9 and .55 * x.w <= b[j].w <= x.w + 1e-4: t += gap + b[j].h; c.append(b.pop(j))
+                        else: j += 1
+                    r.append(self.col(c, gap=gap, h=H if len(c) > 1 and t > .8 * H else None)); W += r[-1].w + gap
+                else: i += 1
+            full = W > .8 * w; rows.append(self.row(r, gap=gap, w=w if full and fill else None))
+        return self.col(rows, gap=gap)
+
+    def screws(self, pat, w, gap=.0055):
+        """Fasteners, sorted by size: each kind in rows, all parallel, heads on one side."""
+        D = {}
+        for n in [n for n in self.left if re.fullmatch(pat, n)]: s = self.I[n]["size"]; D.setdefault((-round(s[0], 3), -round(s[1], 3)), []).append(n)
+        b = []
+        for k in sorted(D):
+            L = [self.one(n, 1) for n in sorted(D[k], key=order)]; m = max(1, int((w + gap) / (L[0].w + gap))); b += [self.row(L[i:i + m], gap=gap) for i in range(0, len(L), m)]
+        return self.flow(b, w, gap * 1.6, fill=True) if b else Box([], 0, 0)
+
+    @staticmethod
+    def nest(*b, at=None):
+        """One in the hole of the other, middle on middle (at: moved by)."""
+        o = []
+        for i, x in enumerate(b): o += x.moved(*((at or {}).get(i, (0, 0))))
+        return Box(o, b[0].w, b[0].h)
+
+
+order = lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)]
+WIDTH, HEIGHT, SIDE, BIG = 4.36, 2.46, 1.13, .034              # m: the whole picture, the column of one wheel, the gap between groups
+
+
+def compose(I):
+    """The layout: left wheel left, right wheel right, body and arms between them; front group left, rear group right."""
+    D = Desk(I); C = []; w = WIDTH - 2 * SIDE - 2 * .06; half = (w - BIG) / 2
+    for s in "LR":
+        D.back = s == "R"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
+        side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
+        ring = D.nest(*a("edge_ring"), *a("cap")); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
+        t = SIDE - disc.w - GAP; side.append(D.row(disc, D.col(D.row(a("plug", "hub", "shaft"), w=t), D.flow(a(r"bearing\d", r"shim\d", "vring", "circlip"), t), D.screws(f"fasteners_wheel_(wheel{s}).*", t), h=.94 * disc.h))); C.append(D.col(side, h=HEIGHT))
+    arm, bay, big, star, pack = [], [], [], [], []
+    for e, s in (("F", "L"), ("R", "R")):
+        D.back = s == "R"; a = lambda *p, k=0: D.all(*[x.replace("*", e) for x in p], k=k); b = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k)
+        x = [D.col(a("arm_tube_*", "arm_tip_*")), a("arm_act_*", "arm_ring_*", "arm_hub_*"), D.col(a(r"skate_core_*\d", r"omni_plates_*\d"))]; t = half - sum(y.w + GAP for z in x for y in (z if isinstance(z, list) else [z])); arm.append(D.row(x, D.flow(a(r"arm_\w+_*\d?", r"(tip|skate|omni)_\w+_*\d?") + [D.screws(f"fasteners_arm_(arm|tip){e}.*", .9 * t)], t), w=half))
+        bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
+        big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, -(I["star_" + s]["size"][1] - I["led_line_" + s]["size"][1]) / 2)}))
+        c = D.grid(D.all(rf"cells_{s}#\d+"), 13, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
+    D.back = False; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
+
+
+def draw(B, I, G, J, path, s=800):
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (int(B.w * s) + 80, int(B.h * s) + 80), (176, 176, 174)); d = ImageDraw.Draw(im); X, Y = im.width / 2, im.height / 2; own = lambda n: RGB.get(J["parts"][n.split("#")[0]][4], (150, 150, 150))
+    for n, x, y, q in B.at:
+        c, t = [(1, 0), (0, 1), (-1, 0), (0, -1)][q]
+        if "R" not in I[n]: w, h = I[n]["cable"] * s / 2, max(I[n]["od"] * s / 2, .6); w, h = (h, w) if q % 2 else (w, h); d.rectangle([X + x * s - w, Y - y * s - h, X + x * s + w, Y - y * s + h], fill=(200, 90, 20)); continue
+        P = []
+        for p in I[n]["parts"]:
+            r = (G[n][p].reshape(-1, 3) @ I[n]["R"].T - I[n]["mid"]).reshape(-1, 3, 3); z = np.cross(r[:, 1] - r[:, 0], r[:, 2] - r[:, 0]); a = z[:, 2] / np.maximum(np.linalg.norm(z, axis=1), 1e-12); k = np.flatnonzero(a > .02); P += [(r[i][:, 2].mean(), r[i], a[i], own(p)) for i in k]
+        for _, r, a, col in sorted(P, key=lambda e: e[0]): d.polygon([(X + (x + c * u - t * v) * s, Y - (y + t * u + c * v) * s) for u, v in r[:, :2]], fill=tuple(int(g * (.45 + .55 * a)) for g in col))
+    im.save(path)
+
+
+RGB = dict(rubber=(45, 45, 48), tyre=(40, 40, 42), nylon=(70, 72, 76), alu=(205, 207, 210), alu_dark=(60, 62, 66), steel=(170, 170, 172), brass=(200, 160, 80), cap=(40, 42, 46), motor=(50, 50, 54))
+
 if __name__ == "__main__":
-    I, G, J = items(); print(len(I), "pieces,", len(J["parts"]), "parts")
-    for (k, s), L in sorted(kinds(I, J).items(), key=lambda x: -x[0][1][0] * x[0][1][1]): print(f"{len(L):4d}  {k:34s} {s}  tip {min(I[n].get('tip', 0) for n in L):.0f}  {L[0]}")
+    I, G, J = items(); B, D = compose(I); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))

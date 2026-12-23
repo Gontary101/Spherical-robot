@@ -86,7 +86,8 @@ class Part:
         def spread(step, least, most):
             k = int(np.clip(a.sum() / 2 / step ** 2 * 1.5, least, most)); f = rng.choice(len(a), k, p=a / a.sum()); u, v = rng.random((2, k)); s = u + v > 1; u[s], v[s] = 1 - u[s], 1 - v[s]
             return tri[f, 0] + u[:, None] * (tri[f, 1] - tri[f, 0]) + v[:, None] * (tri[f, 2] - tri[f, 0]), n[f]
-        self.tri = tri; self.closed = closed(tri); self.p, _ = spread(.001, 250, 2000) if "#" in name else spread(.0025, 80, 30000); self.q, self.n = spread(.0008, 400, 500000); self.lo, self.hi = tri.min((0, 1)), tri.max((0, 1)); self.tree = None
+        self.tri = tri; self.closed = closed(tri); self.p, _ = spread(.001, 250, 2000 if "#" in name else 15000) if "#" in name or a.sum() < .02 else spread(.0025, 80, 30000);      # small and thin things closer: a lead through a sheet is a spot of 7 mm2
+        self.q, self.n = spread(.0008, 400, 500000); self.lo, self.hi = tri.min((0, 1)), tri.max((0, 1)); self.tree = None
         self.o = self.lo - 2 * H; self.shape = np.ceil((self.hi - self.lo) / H).astype(int) + 5; self.grid = np.zeros(self.shape, bool); c = ((self.q - self.o) / H).astype(int)
         for d in np.array(np.meshgrid(*[(-1, 0, 1)] * 3)).reshape(3, -1).T: self.grid[tuple(np.clip(c + d, 0, self.shape - 1).T)] = True
 

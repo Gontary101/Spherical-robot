@@ -25,7 +25,18 @@ NEW = r"trace_|hung_jacket|undergrowth|ivy_terrace|terrace_wall|rampwall|south_w
 SOFT = re.compile(r"plant\d|weed|fallen_leaves|fly_|undergrowth|ivy_|tree\d|lit_|cigarette|planter_bed|prop_leaves|park_tree")
 ROOMS = re.compile(r"lobby_shell|main_building|house|passage_inside|earth|far_")
 # first thing, second thing ("object" or "object[material]", regular expressions), limit in mm, reason
-PURPOSE = []
+PURPOSE = [
+    (r"(wall\d?|cheek\d)\[wall_old_j", r"(wall\d?|cheek\d)\[(wall_old_|coping|wholly)", 99, "mortar: the stones are bedded in it"),
+    (r"wall_joints|trace_joints|stairs_mortar", r"wall|cheek|stairs|joints|kerb|setts", 45, "mortar of the wide joints, it grips round the stones"),
+    (r"weed_rim", r"wall|cheek|stairs|joints", 45, "earth packed against the foot of the wall"),
+    (r"weed\d+\[", r"wall|cheek|joints", 45, "a weed that grows out of the joint between wall and ground; its leaves give way"),
+    (r"undergrowth", r"park_wall\[(lawn|earth|soil)|park_ground|earth", 99, "bushes, rooted in the soil"),
+    (r"undergrowth", r"undergrowth", 60, "twigs of bushes, they give way"),
+    (r"ivy_terrace_runners", r"ivy_terrace_runners", 5, "twigs of one plant"),
+    (r"trace_bicycle", r"trace_bicycle", 60, "the bicycle's own parts, mounted in one another (the mesh of bike1)"),
+    (r"stall2_pumpkins\[cork_stalk", r"stall2_pumpkins\[pumpkin", 20, "the stalk grows out of its pumpkin"),
+    (r"car\d\[covered_car", r"car\d\[covered_car", 99, "wheels and floor of the car, one scan"),
+]
 LIMIT, MARGIN = 1.0, 0.065
 DIRS = np.array([d for d in itertools.product((-1, 0, 1), repeat=3) if any(d)], float)
 DIRS /= np.linalg.norm(DIRS, axis=1)[:, None]
@@ -195,7 +206,7 @@ def main(blend, *only):
     print(f"{len(new)} things, {len(done)} pairs whose boxes meet; pieces that cross, by kind (depth in mm: the first of {STEPS} that parts them):")
     for (a, b), R in sorted(rows.items(), key=lambda r: -r[1]["d"]):
         limit, text = why(a, b)
-        word = "leaves" if R["soft"] else "purpose" if text and R["d"] <= limit else "ok" if R["d"] <= limit else "DEEP"
+        word = "leaves" if R["soft"] else "ok" if R["d"] <= LIMIT else "purpose" if text and R["d"] <= limit else "DEEP"
         bad += word == "DEEP"
         print(f"{word:8s}{a:42s} x {b:42s} {R['n']:6d} pieces  {R['d']:5.1f} mm  {R['at'] or ''} {text}" + (f" ({R['more']} more not measured)" if R["more"] else ""))
     print("RESULT", "FAIL" if bad else "PASS", f"depth: {len(new)} new or changed things, {len(rows)} kinds of contact, {bad} deeper than allowed")

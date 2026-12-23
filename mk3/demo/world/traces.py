@@ -88,7 +88,7 @@ def tie(b, P, z, a, mat="tie_black", tail=0.03, tilt=0.0):
 def rag(b, P, z, a, w, h, seed, mat="board_grey"):
     """The torn corner of a placard that still hangs in its tie: hollow-core board, bent"""
     r = np.random.default_rng(seed)
-    q = P.r(a, z)
+    q = max(v for f in np.linspace(-0.9, 0.9, 13) for h_ in np.linspace(-h, 0.018, 24) for v in [P.at(a + f, z + h_)] if v and v < P.r(a, z) + 0.08)          # clear of every ring of the post
     d, s = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
     n = 12
     x = np.linspace(-w / 2, w / 2, n)
@@ -125,10 +125,10 @@ def posts(coll):
         r = np.random.default_rng(620 + i)
         for a, z, w, nm, t in ((3.5, 1.52, 0.10, "torn", 0.03), (2.9, 1.24, 0.066, "st_rad", 0.2), (4.0, 1.78, 0.075, "st_eye", -0.1), (3.2, 1.40, 0.05, "st_left", 0.5), (5.0, 1.60, 0.085, "st_band", 0.02), (1.5, 1.45, 0.06, "st_hof", 0.1)):
             n += patch(b, P, a + float(r.normal(0, 0.25)), z0 + z + float(r.normal(0, 0.05)), w, nm, t)
-        for z, m in ((2.18, "tie_black"), (2.62, "tie_black"), (2.21, "tie_white"))[:2 + i % 2]:
+        for z, m in ((2.18, "tie_black"), (2.41 if i in (0, 2) else 2.62, "tie_black"), (2.21, "tie_white"))[:2 + i % 2]:
             tie(b, P, z0 + z, 3.3 + float(r.normal(0, 0.6)), m, float(r.uniform(0.008, 0.07)), 0.004)
         if i in (0, 2):
-            rag(b, P, z0 + 2.62 + 0.004, 3.6, 0.13, 0.12, 5 + i)
+            rag(b, P, z0 + 2.41 + 0.004, 3.6, 0.13, 0.12, 5 + i)
     for i, (n_, k, x, y, *_) in enumerate([t for t in L.THINGS if t[1] == "sign"]):
         o = get(n_)
         if not o:
@@ -164,11 +164,18 @@ def bicycle(coll):
     loc = np.array([18.0, y, 0.0])
 
     def cuts(x):
-        q = w + (x, loc[1], loc[2])
-        return bool(BVHTree.FromPolygons([tuple(p) for p in q], tri.tolist()).overlap(T))
+        return hits(x, loc[2], T)
+
+    def hits(x, z, tree):
+        return bool(BVHTree.FromPolygons((w + (x, loc[1], z)).tolist(), tri.tolist()).overlap(tree))
     for _ in range(3):
         d = min((loc[2] + p[2] - h[0].z) for p in tyre[::3] for h in [G.ray_cast(mathutils.Vector((loc[0] + p[0], loc[1] + p[1], z0 + 0.5)), mathutils.Vector((0, 0, -1)), 1.0)] if h[0])
         loc[2] -= d - 2e-4
+        lo, hi = loc[2] - 0.002, loc[2] + 0.02                # the whole tyre against the whole of the slabs: 0.2 mm above the first touch
+        while hi - lo > 1e-4:
+            m = (lo + hi) / 2
+            lo, hi = (m, hi) if hits(loc[0], m, G) else (lo, m)
+        loc[2] = hi + 1e-4
         c = next(x for x in np.arange(18.0, 20.8, 0.01) if cuts(x))       # comes from the terrace until it meets the wall
         a = c - 0.01
         assert c > 18.2, (c, loc)

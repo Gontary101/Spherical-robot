@@ -207,6 +207,53 @@ bl.MATS["tarp0"], bl.MATS["tarp1"] = lambda m: _tarp(m, 0), lambda m: _tarp(m, 1
 plain("webbing", (0.018, 0.018, 0.019), 0.75)
 
 
+def under_cover(o, g, big, cloth, k):
+    """What the scan has under its cover is a little larger than the car on which the new cover fell: nothing of it may stand through the cloth. The four wheels move
+    inwards until they are free, sills and floor shrink, and what lies more than 33 cm above the ground, where nobody can look, goes."""
+    import bmesh
+    from mathutils.bvhtree import BVHTree
+    v, t = bl.arrays(o.data)
+    v = v.astype(float)
+    left = np.zeros(len(v), bool)
+    left[np.unique(t)] = True
+    g = g[g != big]                                           # the corners that are left, in the same order
+    assert len(g) == len(v), (len(g), len(v))
+    wheel = np.full(len(v), -1)
+    for i in np.unique(g):
+        w = g == i
+        a, b = v[w].min(0), v[w].max(0)
+        if (b - a)[1] < 0.62 and (b - a)[0] < 0.20 and abs((a + b)[0]) / 2 > 0.6 and a[2] < 0.2 and abs(abs((a + b)[1]) / 2 - 1.35) < 0.35 and (b - a)[2] > 0.28:
+            wheel[w] = 2 * ((a + b)[0] > 0) + ((a + b)[1] > 0)
+    note = []
+    for i in range(4):
+        w = wheel == i
+        f = t[w[t].all(1)]
+        s = np.sign(v[w][:, 0].mean())
+        for d in np.arange(0, 0.12, 0.004):
+            q = v - np.array([s * d, 0, 0])
+            if not BVHTree.FromPolygons(q.tolist(), f.tolist(), all_triangles=True).overlap(cloth):
+                break
+        d += 0.003 if d else 0.0
+        v[w, 0] -= s * d
+        note.append(round(1e3 * d))
+    body = wheel < 0
+    f = t[body[t].all(1) & (v[t][..., 2].max(1) < 0.33)]
+    for k_ in np.arange(1.0, 0.75, -0.01):
+        q = v * (k_, 0.5 + 0.5 * k_, 1.0)
+        if not BVHTree.FromPolygons(q.tolist(), f.tolist(), all_triangles=True).overlap(cloth):
+            break
+    k_ -= 0.01 if k_ < 1 else 0.0
+    v[body] *= (k_, 0.5 + 0.5 * k_, 1.0)
+    print(f"  car {k}: wheels moved in by {note} mm, floor {k_:.2f} as wide")
+    o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    b = bmesh.new()
+    b.from_mesh(o.data)
+    b.verts.ensure_lookup_table()
+    bmesh.ops.delete(b, geom=[p for p in b.faces if all(body[c.index] for c in p.verts) and max(c.co.z for c in p.verts) >= 0.33], context="FACES")
+    b.to_mesh(o.data)
+    b.free()
+
+
 def car(k=0):
     """Wheels of the scan under a cover that has fallen on it (drape.py); two belts under the car hold it."""
     import drape
@@ -244,19 +291,46 @@ def car(k=0):
     n = bl.unit(n)
     if (n * (V - V.mean(0))).sum(1).mean() < 0:
         n = -n
-    for y in (-0.62, 0.70):                                   # from hem to hem under the floor of the car, sewn on 9 cm above the hem
-        P = []
+    from mathutils.bvhtree import BVHTree
+    cloth = BVHTree.FromPolygons(V.tolist(), T.tolist(), all_triangles=True)
+    under_cover(o, g, big, cloth, k)
+    sv, st = bl.arrays(o.data)
+    for y in (-0.62, 0.70):                                   # from hem to hem, drawn tight against the lowest places under the floor of the car, sewn on 9 cm above the hem
+        Y = y + np.linspace(-0.0125, 0.0125, 6)
+        ends = []
         for s in (-1, 1):
-            w = (np.abs(V[:, 1] - y) < 0.03) & (np.sign(V[:, 0]) == s) & (V[:, 2] < 0.75)
-            i = np.flatnonzero(w)
-            hem = V[i, 2].min()
-            p = [V[i][np.argmin(np.abs(V[i, 2] - h))] + n[i][np.argmin(np.abs(V[i, 2] - h))] * 0.0016 for h in (hem + 0.09, hem + 0.045, hem + 0.004)]
-            P.append([np.array([a[0], y, a[2]]) for a in p])
-        L_, R_ = P
-        a, c = L_[-1] + (0.002, 0, -0.012), R_[-1] + (-0.002, 0, -0.012)
-        way = L_ + [a + (c - a) * t_ + np.array([0, 0, -0.035 * math.sin(math.pi * t_)]) for t_ in np.linspace(0, 1, 9)] + R_[::-1]
-        way = np.array(way)
-        b.sheet(np.stack([way - (0, 0.0125, 0), way + (0, 0.0125, 0)], 1), "webbing")
+            w = (np.abs(V[:, 1] - y) < 0.025) & (np.sign(V[:, 0]) == s) & (V[:, 2] < 0.75)
+            hem = V[w, 2].min()
+            P = np.zeros((14, 6, 3))
+            for a_, h in enumerate(np.linspace(hem + 0.09, hem, 14)):
+                for c_, q in enumerate(Y):                    # outside on the cloth, whatever fold it makes there
+                    x = [abs(g[0].x) for e in (-0.004, 0, 0.004) for g in [cloth.ray_cast((s * 1.2, q + e, h), (-s, 0, 0), 0.8)] if g[0]]
+                    P[a_, c_] = s * max(x) if x else np.nan, q, h
+            for c_ in range(6):                               # the hem hangs unevenly: down to the lowest corner of it the strap goes straight on
+                u = P[:, c_, 0]
+                u[np.isnan(u)] = u[~np.isnan(u)][-1]
+            wide = np.abs(P[..., 0])
+            P[..., 0] = s * (np.maximum(wide, wide.max(1, keepdims=True) - 0.004) + 0.0014)              # a stiff strap does not follow every wrinkle
+            ends.append(P)
+        q = sv[st].astype(float)                              # what is lowest under the car there
+        low = [q.reshape(-1, 3)[np.abs(q.reshape(-1, 3)[:, 1] - y) < 0.014]]
+        for e in (-0.013, 0.0, 0.013):
+            d = q[..., 1] - (y + e)
+            for a_, c_ in ((0, 1), (1, 2), (2, 0)):
+                m = d[:, a_] * d[:, c_] < 0
+                low.append(q[m, a_] + (q[m, c_] - q[m, a_]) * (d[m, a_] / (d[m, a_] - d[m, c_]))[:, None])
+        low = np.concatenate(low)[:, [0, 2]] - (0, 0.004)
+        e0, e1 = (np.array([p[-1, :, 0].mean(), p[-1, 0, 2] - 0.010]) for p in ends)
+        pts = [e0, *sorted(low[np.abs(low[:, 0]) < 0.84].tolist()), e1]
+        hull = []
+        for p in map(np.asarray, pts):                        # lower hull: a tight strap touches only the lowest places
+            while len(hull) > 1 and np.cross(hull[-1] - hull[-2], p - hull[-2]) <= 0:
+                hull.pop()
+            hull.append(p)
+        hull = np.array(hull)
+        xs = np.unique(np.concatenate([hull[:, 0], np.linspace(hull[0, 0], hull[-1, 0], 25)]))
+        under = np.stack([np.stack([np.full(6, x), Y, np.full(6, z)], 1) for x, z in zip(xs, np.interp(xs, hull[:, 0], hull[:, 1]))])
+        b.sheet(np.concatenate([ends[0], under, ends[1][::-1]]), "webbing")
     c = bpy.data.objects.new(f"cover{k}", b.mesh(f"cover{k}"))
     return bl.join([o, c], "car" if k == 0 else f"car{k}")
 
