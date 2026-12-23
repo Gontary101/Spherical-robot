@@ -60,6 +60,8 @@ import sys
 t, i, w, n, asked = sys.argv[1:]; cmd = open(t + "/cmd").read()
 own = "[ -d /content/same ] && export PYTHONPATH=/content/same" + ("; [ -d /content/same_any ] && export PYTHONPATH=/content/same_any" if asked == "any" else "")
 head = f"export MPLBACKEND=Agg OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1; {own}; cd {w}\n"
+# 'speed' stopped answering at 13:11 UTC on 23 Dec, most likely out of memory. So a job waits until 7 GB are free, and when memory runs out the system ends a job, not the machine's own connection.
+head = "echo 900 > /proc/self/oom_score_adj; renice -n 5 $$ >/dev/null; sleep $((RANDOM % 6)); while [ $(awk '/MemAvailable/{print int($2/1e6)}' /proc/meminfo) -lt 7 ]; do sleep 7; done\n" + head
 open(t + "/a.py", "w").write(f"import os, subprocess\nnew = not os.path.exists('/content/{i}.sh')\nif new: open('/content/{i}.sh','w').write({(head + cmd)!r})\nif new: subprocess.Popen('setsid nohup sh -c \"timeout 7200 bash /content/{i}.sh > /content/{i}.log 2>&1; echo \\\\$? > /content/{i}.rc\" >/dev/null 2>&1 &', shell=True)\nprint('job','started',sep='-')\n")
 P
   # Start: a try can never start a job twice; when the machine's command channel (its kernel) hangs it is restarted, jobs go on (setsid).

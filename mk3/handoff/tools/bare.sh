@@ -7,8 +7,9 @@
 #                                                         driver gets them and saves the 4 minutes before the first workshop frame
 # Needs beside this script: gpu.sh, pack/scenes.tgz.* and pack/scenes.sha1 (from "pack"). Refuses to send scenes that demo/film/scenes.json does not name.
 # Code, Blender and scenes go side by side, in one job that holds the queue of gpu.sh from the beginning: jobs of others start when everything is in place.
+# PACK=<folder with another archive>: a scene on trial, that scenes.json does not name yet (test pictures only; the film refuses it).
 # On a machine that has the scenes already only what is missing is done. TRY=1: rehearsal on a machine in use, everything new and apart in /content/try. Measured times: README.md in this folder.
-E=$(cd "$(dirname "$0")" && pwd); P=$E/pack; R=/home/user/Spherical-robot
+E=$(cd "$(dirname "$0")" && pwd); P=${PACK:-$E/pack}; R=/home/user/Spherical-robot
 if [ "$1" = pack ]; then
   cd "${2:?folder}" && ls *.blend >/dev/null || exit 2; mkdir -p $P; rm -f $P/scenes.tgz.* $P/scenes.sha1; sha1sum *.blend | tee $P/scenes.sha1.new
   tar ch *.blend | gzip -5 | split -b 40M -d - $P/scenes.tgz. && [ "${PIPESTATUS[*]}" = "0 0 0" ] && mv $P/scenes.sha1.new $P/scenes.sha1; du -shc $P/scenes.tgz.* | tail -1; exit
@@ -23,7 +24,7 @@ fi
 S=${1:?session}; C=$E/../colabcli/c.sh; export GPU_SESSION=$S; N=lead; T=/content${TRY:+/try}; B=$T/bare; SC=$T/scenes; PY=$T/bpyenv; KD=/var/tmp; [ -z "$TRY" ] || KD=$T/kernels
 V=${2:-"f_kerb;3.05,1.15,0.28;2.9,-0.6,0.35;30;4|f_kerb2;3.05,1.16,0.28;2.9,-0.59,0.35;30;4|f_kerb3;3.05,1.17,0.28;2.9,-0.58,0.35;30;4"}
 [ -s $P/scenes.sha1 ] || { echo "no archive: bare.sh pack <folder>"; exit 2; }
-for h in $(grep -oE '"[0-9a-f]{40}"' $R/mk3/demo/film/scenes.json | tr -d '"'); do grep -q "^$h" $P/scenes.sha1 || { echo "scenes.json names $h, which is not in the archive: bare.sh pack <folder>"; exit 2; }; done
+[ -n "$PACK" ] || for h in $(grep -oE '"[0-9a-f]{40}"' $R/mk3/demo/film/scenes.json | tr -d '"'); do grep -q "^$h" $P/scenes.sha1 || { echo "scenes.json names $h, which is not in the archive: bare.sh pack <folder>"; exit 2; }; done
 t0=$(date +%s); say() { echo "[$(( $(date +%s) - t0 )) s] $*"; }; t=$(mktemp -d); trap 'rm -rf $t' EXIT
 echo "before: $($E/gpu.sh usage | tr '\n' ' ')"
 cat > $t/m.py <<P
