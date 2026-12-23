@@ -2,6 +2,7 @@
 
 ## Now
 22 December, 20:35 UTC. Finished, no owner at work. Trees, ivy, leaves on the ground, wind (`demo/world/green.py`, `wind.py`) are part of J6 (commit 8b5924b): do not touch them until the film is rendered.
+- Added for J7 (23 December, by the lead): bushes behind the park wall (`green.undergrowth`, scan shrub_02), 410 of 3271 shoots of the two trees at the entrance cut where they stood in the light of the sign (`wind.clear_sprays`).
 - Free to go on: only `garden.py` (plants of the park behind the library; off, no film camera sees it). After new recordings run the leaf check again: `cd mk3/demo/film && python3 leaves.py <fall.npz of the build>`.
 - Build and look: the commands under "Now" in `world.md`; plants alone: `cd mk3/demo/world && $P build_scene.py --only ground,green,wind --out out/g.blend`.
 
