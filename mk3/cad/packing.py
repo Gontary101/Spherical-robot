@@ -16,6 +16,7 @@ from base import *
 from scipy.ndimage import distance_transform_edt as edt
 
 from tri import tri
+from clearance_copy import for_mesh
 
 BELLY = -177.0                                                                             # below the pan: ground clearance
 
@@ -47,7 +48,7 @@ def sample(parts, step=4.0, turn=(0.41, 0.67, 1.13)):
     gx, gy = xs, ys
     occ = np.zeros((len(xs),) * 3, np.int16)
     for n, p in enumerate(parts, 1):
-        V, F = tri(p.shape, 0.2)
+        V, F = tri(for_mesh(p), 0.2)
         T = (V @ Q)[F]
         odd = np.zeros(occ.shape, bool)
         lo, hi = T[:, :, :2].min(1), T[:, :, :2].max(1)

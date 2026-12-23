@@ -33,6 +33,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Surface
 from assemble import MODULES, build
 from base import *
 from stamp import commit
+from clearance_copy import for_mesh
 from tri import tri
 
 TOL = 0.05             # mm: largest distance of the triangles from the real surface (tri.py measures it)
@@ -83,7 +84,7 @@ def bvh(V_, F):
 class World:
     def __init__(self, parts, joints, links):
         self.P = {p.name: p for p in parts}
-        self.M = {n: mesh(p.shape) for n, p in self.P.items()}
+        self.M = {n: mesh(for_mesh(p)) for n, p in self.P.items()}
         self.fix = {n: fcl.CollisionObject(bvh(*m)) for n, m in self.M.items()}
         self.axes = {}
         self.mov, self.seat = {}, {}                              # (part, shrink) -> mesh; (part, other) -> shrink that frees it in its seat

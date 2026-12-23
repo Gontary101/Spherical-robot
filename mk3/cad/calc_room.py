@@ -27,6 +27,7 @@ import wheel as W
 import wheel_fe
 from base import *
 from tri import tri
+from clearance_copy import for_mesh
 
 FRAME = 1.10                             # on the lean under the loads of use: seats of the screws, bent flanges (estimate)
 PLAY = 0.05, 0.10                        # mm: disc on its pilot, axial play of the bearings
@@ -298,7 +299,7 @@ def solids(parts=None, behind_only=False, wheel_names=None):
             arms.append((p.body, *tri(p.shape, .1)))
         if p.body == "wheelR" or p.name.startswith(OWN) or max(abs(b.ymin), abs(b.ymax)) < 48:
             continue
-        (wh if p.body == "wheelL" else st).append((p.name, *tri(p.shape, .1)))
+        (wh if p.body == "wheelL" else st).append((p.name, *tri(for_mesh(p), .1)))
     W0 = cKDTree(grid(np.vstack([fine(v, f, 3.0)[0] for _, v, f in wh]), 1.0))
     S, name = [], []
     for n, v, f in st:
