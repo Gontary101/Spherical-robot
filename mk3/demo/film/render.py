@@ -125,7 +125,7 @@ def made_of(s): return {k: v for k, v in FS.inputs(s).items() if k != "world"}
 def changed(qn, s):
     """What is different now from what the frames of this shot that are here were made of."""
     f = os.path.join(FS.OUT, "raw", qn, s["id"], "inputs_here.json"); now = made_of(s); old = json.load(open(f)) if os.path.exists(f) else {}
-    return [k for k in now if old and old.get(k) != now[k]] if frames(qn, s["id"]) else []
+    return ([k for k in now if old.get(k) != now[k]] if old else ["nobody wrote down what they were made of, so perhaps everything has"]) if frames(qn, s["id"]) else []
 
 
 def send(s):

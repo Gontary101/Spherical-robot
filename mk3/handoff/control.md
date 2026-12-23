@@ -2,15 +2,16 @@
 Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), the same as `mk3/control` and `mk3/sim`. Older: c5.
 
 ## Now
-State 23 Dec, 11:35 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
+State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
 1. Speeds: 0.5 m/s on ground it does not know (`LowLevel.V_OWN`), 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight (`ride.ONE`, `ride.ROW`),
    2.0 only while the planner sets `ll.smooth = True` every tick ("floor known to be smooth"). Default off.
-2. A fall ends the run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
-3. Rule since 11:25: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
+2. A fall ends c6's run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
+3. Rule: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
    "never", people's safety, no number better than measured.
-4. Next, c7 (`autonomy/tools/c7rc`, works, NOT released), each once, in this order: the wheels feel a jam and a hand in the gap (below); getting up gently; a milder reaction to the
-   first blow of an edge. What is not ready when the film records stays out.
-5. Then: all parts of the bench with c6 (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
+4. c7 = c6 + jam detection + getting up + a milder reaction to the first blow of an edge. NOT released yet. Counted, once each (below): jam 48 of 48, getting up 24 of 24, falls 24 of 24.
+   Open, once each: 0.6 m/s on unknown ground (`edgespeed.py`, 240 runs, worst below 738 N or it stays at 0.5), c6's 340 runs again (0 falls, 0 above "never"), kerbs.
+   Then it is frozen as `autonomy/tools/c7`. What is not ready when the film records stays out.
+5. Then: all parts of the bench with it (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
 
 ## c6, the numbers of its release
 One run of every block, map as the robot makes it in the town, noisy sensors 5 ms late. "Inside": arrived and inside ALL limits (marks below). No fall, no load above
@@ -68,16 +69,35 @@ Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.2
 - ARMS: they touch only when both stand between 0.44 and 0.88 rad; least air on the way 6.6 mm (side by side, the CAD's own). `passing.py` counts (40 of 40 unfoldings, 24 of 24 with an arm
   that sticks, 61 of 61 foldings, 0 contacts). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
 
-## c7 in detail
-- JAM (new, to be built): two balances must agree: the body about the axle (motors against tilt, acceleration, tip forces) and the motors against the push the whole robot shows. Jams of
-  3 / 6 / 12 / 30 N m read 3.7 / 8.3 / 14 / 32; kerbs, bridge, pushes, slopes, stops at most 2.9 for 0.25 s. Two levels: 3 N m over 3 s "wheel rubs", stop and say so; 6 N m for
-  0.25 s: that wheel lets go, the robot sits down on its arms and waits for a person. Cases: jams at 0, 0.3, 1 m/s, left and right, 4 kg; somebody leaning on the rim with 50 N at
-  1 m/s (12 N m on one side). No false alarm in falls, stairs, kerbs, bridge, pushes.
+## c7, what it adds, counted once each
+- JAM (`control/jam.py`, no extra sensor). Two balances of what the motors do beyond what is explained: of the body about the axle (tilt, its acceleration, the tips' forces) and of the
+  wheels on the ground (the push the accelerometer feels). What rubs between wheel and frame shows in both with the same size, a kerb or a push in one only. The smaller one counts.
+  More than 6 N m for 0.25 s: that wheel gets no torque any more, the other one stops the robot, it stands on its arms, `ll.blocked` "left / right wheel jammed", `ll.jammed` 0 / 1, until
+  `reset()` by a person. About 3 N m for 3 s: `ll.note` "wheel rubs", 0.2 m/s. A push that does not end (more than 10 N m, mean of 3 s): `ll.note` "held", it stands 3 s and tries again.
+  Counted with `bench/tools/jams.py 7 out.json` (64 runs; left and right, 0 and 4 kg, standing / 0.3 / 1.0 m/s; the force is the one at the gap, radius 0.31 m):
+  | what | runs | lets go and stands | force in the first 0.5 s, most | after 0.5 s, most | at the end | stands after | way |
+  |---|---|---|---|---|---|---|---|
+  | jam of 6 N m | 12 | 12 | 19 N | 19 N | 0 | 0.8 to 1.7 s | 0.16 to 1.28 m |
+  | jam of 12 N m | 12 | 12 | 39 N | 39 N | 0 | 0.45 to 0.7 s | 0.07 to 0.45 m |
+  | jam of 30 N m | 12 | 12 | 97 N | 97 N | 0 | 0.4 to 0.5 s | 0.05 to 0.29 m |
+  | rigid (90 N m), 1.0 m/s | 4 | 4 | 289 N | 123 N | 0 | 0.35 to 0.43 s | 0.20 to 0.27 m |
+  | rigid (90 N m), 0.3 m/s | 4 | 4 | 152 N | 134 N | 0 | 0.4 s | 0.08 m |
+  | rigid (90 N m), starting from standing | 4 | 4 | 15 N | 146 N | 0 | | 0.06 m |
+  A hand: 140 N lasting, 280 N in the first half second. These are ISO/TS 15066's figures as quoted in secondary sources, not checked against the standard itself. Lasting is held but for one
+  run (146 N, the one starting from standing); 280 N is passed by 3 % at 1.0 m/s, which it only drives on a floor known to be smooth. A rub of 3 N m is at the threshold: reported in 8 of 12 runs.
+  A person's 50 N on the rim in front, at the axle's height: "held" in 12 of 12. Driving, it stands after 1.9 to 2.2 s, from
+  1.0 m/s after 1.6 m; starting from standing it gets 0.4 m far, stands 5 s, tries again.
+  KNOWN LIMIT: 50 N on the TOP of the rim tip it over sideways (30 N m against the 32 its weight holds), 4 of 4. No controller cures that.
+- GETTING UP (`release.py 7 lying 1900 out.json 12`): put down on its side at rest, 39 to 87 deg, any heading, grip 0.3 to 0.9. 12 without load and 12 with 4 kg: 24 of 24 stand after 5.3
+  to 7.9 s, no contact of moving groups, nothing above "never", it leans again at most 14 deg (15 asked). Wheel at most 1,285 N empty (1,440 asked), up to 1,691 N with 4 kg: above
+  1,440 in 10 of 12, below the 2,180 of "once". Turns at most 91 deg (90 asked).
+- FALLS (`release.py 7 falls 1900 out.json 12`): 0.22 m empty and 0.20 m with 4 kg, any attitude: 24 of 24 stand again by themselves, no contact. KNOWN LIMIT: the fall bounces. In the first 1.3 s after
+  the first landing a wheel gets up to 6,099 N, above the 2,180 N of the wheel's page ("once") in 18 of 24, and it leans beyond 15 deg again in 19 of 24; one arm once at 1.18 of
+  "never". Wheel and frame are calculated for 11,000 N in that drop, so it does not break, but after every fall wheels, tyres and bearings have to be looked at.
+- FIRST BLOW (`Ride.t_pull`): after the first wheel's blow on unknown ground both wheels pull back with 30 N m for 80 ms, so the second wheel lands before or behind the edge.
 - `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24.
-- Fault to find: edge up 30 mm only 4 of 12 inside every limit (front tip up to 623 N, c6 has 79 N). Kerbs: 100 up 11/12, 150 up 9/12, 100 down 9/12, 150 down 12/12 over.
-- Getting up gently: search by `bench/tools/cem3.py`, best so far `bench/tools/getup_gen8.json` (cost 9.2, 32 at the start; go on
-  with `SN=<absolute path of c7rc> python3 cem3.py 5 8 20 out.json 8 getup_gen8.json`; x[:14] is `recover.RISE`, the rest FAST, SOFT, NEAR). Marks: 1,440 N on a wheel, 15 deg leaning again, yaw 90 deg.
-- Then: falls on fresh seeds, listed by pitch at the start, body contact as a mark; same detector and law as c6; which arm goes first when it rolls away.
+- Kerbs: 100 up 11/12, 150 up 9/12, 100 down 9/12, 150 down 12/12 over (a version of 23 Dec, 09:00).
+- The search behind the gentle rise: `bench/tools/cem3.py`, result `bench/tools/getup_gen8.json`; x[:14] is `recover.RISE`, the rest FAST, SOFT, NEAR.
 
 ## What the kerb work of 22 Dec taught
 - State of commit e8026d8 (19:40): with a TRUE map kerbs of 100 to 150 mm, up and down, 9 of 9 inside every limit (tips up to 217 N, side 62 N, edge 369 N, no body

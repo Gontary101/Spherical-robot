@@ -212,16 +212,17 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 23 Dec, 11:38 UTC)
-State 23 Dec, 11:35 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
+### control (`mk3/handoff/control.md`, changed 23 Dec, 13:30 UTC)
+State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
 1. Speeds: 0.5 m/s on ground it does not know (`LowLevel.V_OWN`), 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight (`ride.ONE`, `ride.ROW`),
    2.0 only while the planner sets `ll.smooth = True` every tick ("floor known to be smooth"). Default off.
-2. A fall ends the run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
-3. Rule since 11:25: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
+2. A fall ends c6's run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
+3. Rule: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
    "never", people's safety, no number better than measured.
-4. Next, c7 (`autonomy/tools/c7rc`, works, NOT released), each once, in this order: the wheels feel a jam and a hand in the gap (below); getting up gently; a milder reaction to the
-   first blow of an edge. What is not ready when the film records stays out.
-5. Then: all parts of the bench with c6 (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
+4. c7 = c6 + jam detection + getting up + a milder reaction to the first blow of an edge. NOT released yet. Counted, once each (below): jam 48 of 48, getting up 24 of 24, falls 24 of 24.
+   Open, once each: 0.6 m/s on unknown ground (`edgespeed.py`, 240 runs, worst below 738 N or it stays at 0.5), c6's 340 runs again (0 falls, 0 above "never"), kerbs.
+   Then it is frozen as `autonomy/tools/c7`. What is not ready when the film records stays out.
+5. Then: all parts of the bench with it (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
 
 ### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 08:59 UTC)
 23 Dec 2026, 09:15 UTC.
