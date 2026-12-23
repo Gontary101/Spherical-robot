@@ -89,7 +89,7 @@ class Build:
         self.piece = {p.split("#")[0] if "#" not in p else p: n for n, x in self.L["pieces"].items() for p in x["parts"]}; self.cells = {}
         for p in self.piece: "#" in p and self.cells.setdefault(p.split("#")[0], []).append(self.piece[p])
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
-        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh = {}
+        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls = {}, {}
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri})
 
     def model(self, n):
@@ -97,6 +97,13 @@ class Build:
         return self.bvh[n]
 
     def mesh(self, t): m = self.fcl.BVHModel(); m.beginModel(len(t), 3 * len(t)); m.addSubModel(t.reshape(-1, 3), np.arange(3 * len(t)).reshape(-1, 3)); m.endModel(); return m
+
+    def hull(self, n):
+        """Corners of the convex hull."""
+        if n not in self.hulls:
+            from scipy.spatial import ConvexHull
+            v = np.unique(self.tri[n].reshape(-1, 3).round(5), axis=0); self.hulls[n] = v[ConvexHull(v).vertices]
+        return self.hulls[n]
 
     def of(self, names):
         """Pieces that contain these parts, in this order, each once."""
@@ -115,38 +122,111 @@ class Build:
         return o
 
 
+class World:
+    """Where every piece is at every moment (steps of DT), and whether a new way is free."""
+    def __init__(self, B, T=14.0):
+        self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), np.float32), np.zeros((len(self.N), K, 4), np.float32), np.zeros((len(self.N), K, 3), np.float32)
+        self.rad = np.array([B.rad[n] for n in self.N]); self.obj = {}; self.calls = 0
+        for n in self.N: self.put(n)
+
+    def way(self, n): p, q, _ = pose(self.B.plan, n, self.r); return p, q
+
+    def put(self, n, w=None): p, q = w or self.way(n); i = self.i[n]; self.p[i], self.q[i], self.c[i] = p, q, p + qrot(q, np.tile(self.B.mid[n], (len(p), 1)))
+
+    def object(self, n):
+        if n not in self.obj: self.obj[n] = self.B.fcl.CollisionObject(self.B.model(n), self.B.fcl.Transform())
+        return self.obj[n]
+
+    def hits(self, model, c, rad, p, q, ks, skip, first=True, near=0.0):
+        """[(k, other piece)]: where a body on the way (p, q; middle c, radius rad) meets another one at the steps ks. skip(k, j): this pair has its proof elsewhere"""
+        f = self.B.fcl; me = f.CollisionObject(model, f.Transform()); bad = []; rq = f.CollisionRequest(); D = self.c[:, ks] - c[ks][None]; close = np.einsum("nki,nki->nk", D, D) < (self.rad[:, None] + rad + near) ** 2
+        for j in np.flatnonzero(close.any(1)):
+            o = None
+            for k in ks[close[j]]:
+                if skip(k, j): continue
+                o = o or self.object(self.N[j]); me.setTransform(f.Transform(q[k], p[k])); o.setTransform(f.Transform(self.q[j, k].astype(float), self.p[j, k].astype(float))); self.calls += 1
+                if f.collide(me, o, rq, f.CollisionResult()):
+                    bad.append((float(self.r[k]), self.N[j]))
+                    if first: return bad
+                    break
+        return bad
+
+
+DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
+CURVE = ((.3, 2.0, 1.0), (.42, 2.0, 1.25), (.3, 2.9, 1.0), (.52, 2.2, 1.5))                  # (moment it leaves its line, run along the line, height over its place)
+
+
 def schedule(B, free=False):
-    """Fills B.plan, from the finished robot to the last part on the floor."""
-    plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3
-    inside = {}
+    """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions."""
+    import time
+    plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; inside = {}; now = time.time()
 
     def members(u):
         if u not in inside: inside[u] = [q for n, m in B.items(u) for q in (members(n) if B.Q.get(n) else [n])]
         return inside[u]
-    todo = [[.55, "robot", B.items("robot"), 0]]; listed = set(members("robot")); extra = [n for n in P if n not in listed]; print(f"{len(listed)} pieces in the sequence, {len(extra)} extra")
-    for q in members("robot"): P[q]["in"] = "robot"
-    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) for n, x in B.L["pieces"].items() if "R" in x}
+    todo = [[.5, "robot", B.items("robot"), 0]]; listed = set(members("robot")); extra = [n for n in P if n not in listed]; print(f"{len(listed)} pieces in the sequence, {len(extra)} extra: " + " ".join(extra[:60]), flush=True)
+    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else None for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late = [], 0.0
 
-    def fly(n, u, m, t):
+    def fly(n, u, m, t, c=CURVE[0]):
         """One piece out of unit u from moment t on."""
         p = P[n]; R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); v = B.tri[n].reshape(-1, 3); own = float(np.ptp(v @ d)); screw = B.kind[n] == "fastener"; clear = own + (.012 if screw else .02)
-        p.update({"in": u}, t=round(t, 4), s=.3, k=2.0, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); p["L"] = round(clear / float(go(p["k"] * p["s"])), 4)
-        far = float(np.linalg.norm(np.array(p["floor"]) - B.mid[n] - frame(plan, u, np.array([t]))[0])); p["T"] = round(.62 + .34 * far, 3); p["H"] = round(min(.5, .22 + .25 * far), 3)
+        p.update({"in": u}, t=round(t, 4), s=c[0], k=c[1], dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); p["L"] = round(clear / float(go(p["k"] * p["s"])), 4)
+        far = float(np.linalg.norm(np.array(p["floor"]) - B.mid[n] - frame(plan, u, np.array([t]))[0])); p["T"] = round(.62 + .34 * far, 3); p["H"] = round(min(.6, c[2] * (.18 + .25 * far)), 3)
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
-        if m["how"] == "screw": p.update(axis=d.tolist(), turn=1, pitch=pit(1e3 * min(np.ptp(v @ a) for a in np.linalg.svd(np.eye(3) - np.outer(d, d))[0][:, :2].T) / 1.7), thread=round(own, 4))
-        return p
-    end = 0
+        if m["how"] == "screw":
+            e = np.linalg.svd(d[None])[2][1:]; p.update(axis=d.tolist(), turn=1, thread=round(own, 4)); d_ = 1e3 * min(np.ptp(v @ a) for a in e) / 1.75; p["pitch"] = pit(d_)
+
+    def clash(n, group=None):
+        """First thing in the way of piece n (or of a unit with these members)."""
+        if group: x = U[n]; T = np.concatenate([B.tri[q] for q in group]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; p, q, _ = pose(plan, next(g for g in group if B.body[g] == "base" or not arms(plan, B.body[g], np.zeros(1))), W.r); model, rad = B.mesh(T), float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); s = .25
+        else: x = P[n]; p, q = W.way(n); mid, model, rad, s = B.mid[n], B.model(n), B.rad[n], x["s"]
+        c = p + qrot(q, np.tile(mid, (len(p), 1))); k0, k1 = int(x["t"] / DT), int((x["t"] + x["T"]) / DT) + 2; ks = np.arange(k0, min(k1, len(W.r))); own = {W.i[g] for g in group} if group else {W.i[n]}; line = x["t"] + s * x["T"]
+        same = [j not in own and P[m]["in"] == x["in"] or bool(P[m]["in"] != "robot" and up(P[m]["in"], x["in"])) for j, m in enumerate(W.N)]; begin = [min([P[m].get("t", 1e9)] + [U[w]["t"] for w in line_of(P[m]["in"], x["in"])]) for m in W.N]
+
+        def skip(k, j): r = k * DT; return j in own or same[j] and r <= line and r <= begin[j]      # both still in the unit, on the line that sequence.py proved
+        bad = W.hits(model, c, rad, p, q, ks, skip)
+        if not bad and not group: v = B.hull(n); z = min(float((p[k][2] + qrot(np.tile(q[k], (len(v), 1)), v)[:, 2]).min()) for k in ks[::3]); bad = [(0, f"floor {1e3 * z:.0f} mm")] if z < -2e-4 else []
+        return bad
+
+    def line_of(a, b):
+        """Units on the way from a up to (not with) b."""
+        o = []
+        while a != b and a != "robot": o.append(a); a = U[a]["in"] if a in U else "robot"
+        return o
+
+    def up(a, b):
+        while a != "robot" and a != b: a = U[a]["in"] if a in U else "robot"
+        return a == b
+    end, done = 0, 0
     while todo:
         i = min(range(len(todo)), key=lambda j: todo[j][0]); t, u, L, k = todo[i]
         if k == len(L): todo.pop(i); continue
-        n, m = L[k]; todo[i][3] += 1
+        n, m = L[k]; todo[i][3] += 1; done += 1
         if B.Q.get(n):
-            M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if q in F], 0); d = np.array(m["dir"], float); T = np.concatenate([B.tri[q] for q in M]); at = np.array([at[0], at[1], 0]) - (T.min((0, 1)) + T.max((0, 1))) / 2 * [1, 1, 0] + [0, 0, .32 - T[..., 2].min()]
-            U[n] = dict({"in": u}, t=round(t, 4), T=.8, dir=(d / np.linalg.norm(d)).round(5).tolist(), L=round(float(np.ptp(T.reshape(-1, 3) @ d)) + .06, 4), at=at.round(4).tolist())
-            for q in M: P[q]["in"] = n
-            todo.append([t + .45, n, B.items(n), 0]); todo[i][0] = t + .05; continue
-        p = fly(n, u, m, t); end = max(end, p["t"] + p["T"]); todo[i][0] = t + (.006 if m["how"] == "screw" else .02)
-    plan["end"] = round(end, 3); return plan
+            M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if F[q]], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([B.tri[q] for q in M]); at = np.array([at[0], at[1], 0]) - (T.min((0, 1)) + T.max((0, 1))) / 2 * [1, 1, 0] + [0, 0, .32 - T[..., 2].min()]
+            best = None
+            for w in DELAY:
+                for h in (0, .15, .3):
+                    U[n] = dict({"in": u}, t=round(t + w, 4), T=.8, dir=d.round(5).tolist(), L=round(float(np.ptp(T.reshape(-1, 3) @ d)) + .06, 4), at=(at + [0, 0, h]).round(4).tolist())
+                    for q in M: P[q]["in"] = n
+                    bad = [] if free else clash(n, M); best = best or (dict(U[n]), bad)
+                    if not bad: break
+                if not bad: break
+            if bad: U[n] = best[0]; stuck.append((n, best[1][0])); w = 0
+            if W: [W.put(q) for q in M]
+            t = U[n]["t"]; todo.append([t + .4, n, B.items(n), 0]); todo[i][0] = t + .05; late = max(late, w); continue
+        if not F[n]: continue
+        best = None
+        for w in DELAY:
+            for c in CURVE:
+                fly(n, u, m, t + w, c); bad = [] if free else clash(n); best = best or (dict(P[n]), bad)
+                if not bad: break
+            if not bad: break
+        if bad: P[n].clear(); P[n].update(best[0]); stuck.append((n, best[1][0])); w = 0
+        if W: W.put(n)
+        p = P[n]; end = max(end, p["t"] + p["T"]); todo[i][0] = t + (.006 if m["how"] == "screw" else .02) + min(w, .1); late = max(late, w)
+        if done % 50 == 0: print(f"  {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
+    plan["end"] = round(end, 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {o} at {r:.2f} s" for n, (r, o) in stuck[:40])); return plan
 
 
 if __name__ == "__main__":

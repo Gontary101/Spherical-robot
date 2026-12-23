@@ -233,6 +233,15 @@ def crossing(coll):
                 Rm = bl.ry(s["pitch"])
                 h = (np.linalg.norm(tops(s, u1, v0) - tops(s, u0, v0)) / 2, abs(v1 - v0) * s["size"][1] / 2, 0.03)
                 b.box(c - Rm @ np.array([0, 0, 0.03]), h, "kerbstone", r=0.003, R=Rm, tint=float(b.r.uniform(-1, 1)))
+        t = np.linspace(-1, 1, 60)                            # sand in the joints between them, 2.5 mm below the stones
+        for j in range(1, m):
+            d = 0.0023 / s["size"][1]
+            P = np.array([[tops(s, u, -1 + 2 * j / m + q * d) - (0, 0, 0.0025 + 0.0004 * math.sin(41 * u + 7 * j)) for q in (-1, 0, 1)] for u in t[1:-1]])
+            b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0])[2] < 0)
+        for j in range(m):
+            v = np.linspace(-1 + 2 * j / m + 0.0026 / s["size"][1], -1 + 2 * (j + 1) / m - 0.0026 / s["size"][1], 12)
+            P = np.array([[tops(s, q * 0.0066 / w, u) - (0, 0, 0.0025 + 0.0004 * math.sin(41 * u + 7 * j)) for q in (-1, 0, 1)] for u in v])
+            b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0])[2] < 0)
     s = S["zebra_gutter"]
     b.abox(L.GUT_X, L.X_KERB, ya, yb, -0.1, 0.0, "kerbstone", r=0.003)
     g = 0.002                                                # where the pavement stays up a stone lies along the slope, as deep as the pavement is there
@@ -240,8 +249,9 @@ def crossing(coll):
         for y0, y1 in ((ya - g - RETURN, ya - g), (yb + g, yb + g + RETURN)):
             b.abox(x0, x1, y0, y1, -0.05, L.Z1, "kerbstone", r=0.005, tint=float(b.r.uniform(-1, 1)))
         y0, y1 = ya - g - RETURN - 0.003, yb + g + RETURN + 0.003
-        e, sg = (x1, 1) if x0 == L.X_KERB else (x0, -1)       # the seam towards the paving that stays: filled up to 3 mm below the stones
-        P = np.array([[(e + sg * d, y, L.Z1 - 0.0030 + 0.0006 * math.sin(37 * y + 90 * d) * math.sin(11 * y)) for d in (0.0002, 0.0010, 0.0018)] for y in np.linspace(y0 + 0.003, y1 - 0.003, 160)])
+        e, sg = (x1, 1) if x0 == L.X_KERB else (x0, -1)       # the seam towards the paving that stays: filled up to 1.5 mm below the stones
+        P = np.array([[(e + sg * d, y, L.Z1 - 0.0016 + 0.0006 * math.sin(37 * y + 90 * d) * math.sin(11 * y)) for d in ((-0.0036, -0.0016, 0.0002, 0.0018) if ya <= y <= yb else (0.0001, 0.0006, 0.0012, 0.0018))]
+                      for y in np.r_[np.linspace(y0 + 0.003, ya - g, 8), np.linspace(ya, yb, 150), np.linspace(yb + g, y1 - 0.003, 8)]])
         b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=sg > 0)
         b.quad([(x0, y0, -0.052), (x1, y0, -0.052), (x1, y1, -0.052), (x0, y1, -0.052)], "pit")           # dark ground in the joints
     b.obj("zebra_kerbs", coll)

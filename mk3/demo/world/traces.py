@@ -219,9 +219,23 @@ def papers(coll):
     b.obj("trace_papers", coll)
 
 
+def _mortar(m):
+    """Old lime mortar in the deep joints: grey, crumbled, dark with washed-in dirt."""
+    n = bl.Nodes(m)
+    q = bl.tex_files("acg/Concrete034_2K")
+    v = n.uv(0.7)
+    c = n.hsv(n.mix(n.img(q["color"], v), (1.0, 0.93, 0.80), 1.0, "MULTIPLY"), s=0.75, v=n.ramp(n.noise(9.0, detail=5), 0.3, 0.7, 0.24, 0.52))
+    d = n.ramp(n.noise(46, detail=6, rough=0.72), 0.42, 0.66)
+    c = n.mix(c, n.mix(c, (0.30, 0.265, 0.21), 1.0, "MULTIPLY"), n.math("MULTIPLY", d, 0.85))
+    nn = n.bump(n.noise(420, detail=4, rough=0.7), 0.0012, 0.9, n.normal(q["normal"], v, 1.4))
+    c, r, nn, sp = n.rain(c, 0.92, nn, porous=0.85, cavity=n.math("MULTIPLY", d, 0.5), spec=0.2)
+    n.bsdf(c, r, 0.0, nn, Specular_IOR_Level=sp)
+
+
 def joints(coll):
     """Mortar in the wide joints beside the old stones, which stand back a few centimetres: between the ends of the steps and the cheeks, under the front edge of
-    the cheeks' coping, and in the corner between terrace wall and south wall. Always 4 mm and more behind what a wheel touches, and set into the stones."""
+    the cheeks' coping, and in the corner between terrace wall and south wall. Always 2.5 mm and more behind what a wheel touches, and set into the stones."""
+    bl.MATS["mortar_old"] = _mortar
     b, g, C = MB(633), L.WALL_IN, L.CHEEKS
     r = np.random.default_rng(633)
 
@@ -233,14 +247,14 @@ def joints(coll):
         far = x + L.RUN + (0.006 if i < L.NSTEP - 1 else -0.012)
         for y, sg in ((L.STAIR_Y[0], -1), (L.STAIR_Y[1], 1)):
             v = np.linspace(0, 1, 9)
-            front = x + 0.005 + (0.036 * v if i == 0 else 0 * v)       # at the first step it runs back to the corner of the head stone
+            front = x + 0.0025 + (0.0375 * v if i == 0 else 0 * v)       # at the first step it runs back to the corner of the head stone
             top, R = z + L.RISE - 0.0045, 0.011
             low = z - (0.05 if i == 0 else 0.0045)
             rows = [[(f, y + sg * (-0.0024 + 0.0374 * a), low + (top - R - low) * t) for a, f in zip(v, front)] for t in np.linspace(0, 1, 16)]
             rows += [[(f + R - R * math.cos(q), y + sg * (-0.0024 + 0.0374 * a), top - R + R * math.sin(q)) for a, f in zip(v, front)] for q in (0.4, 0.8, 1.2, math.pi / 2)]
             rows += [[(f + R + (far - f - R) * t, y + sg * (-0.0024 + 0.0374 * a), top) for a, f in zip(v, front)] for t in np.linspace(0, 1, 28)[1:]]
             P = rough(np.array(rows), (-0.7, 0, 0.7), float(r.uniform(0, 9)))
-            b.sheet(P, "bed_dry", np.stack([P[..., 1], P[..., 0] + P[..., 2]], -1), uvoff=False, flip=sg < 0)
+            b.sheet(P, "mortar_old", np.stack([P[..., 1], P[..., 0] + P[..., 2]], -1), uvoff=False, flip=sg < 0)
     a = math.atan((C["z1"] - C["z0"]) / (L.X_SQ - C["x0"]))
     e, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])          # along the sloping coping, up from it
     under = np.array([C["x0"], C["z0"]]) - n * L.COPING + e * 0.002                             # its lower front edge
@@ -248,17 +262,17 @@ def joints(coll):
     for y0, y1 in C["y"]:
         xf = C["x0"] + g + 0.009
         prof = [(xf, zs - 0.004), (xf + 0.0005, zs + 0.0015), (xf + 0.003, (zs + under[1]) / 2 + 0.001), tuple(under + e * 0.007 - n * 0.0002), tuple(under + e * 0.030 - n * 0.0002)]
-        P = np.array([[(px, y, pz) for px, pz in prof] for y in np.linspace(y0 + g + 0.007, y1 - g - 0.007, 26)])
+        P = np.array([[(px, y, pz) for px, pz in prof] for y in np.linspace(y0 + g + 0.002, y1 - g - 0.002, 26)])
         P[:, :3] = rough(P[:, :3], (-1, 0, 0), float(r.uniform(0, 9)))
-        b.sheet(P, "bed_dry", np.stack([P[..., 1], P[..., 2]], -1), uvoff=False)
+        b.sheet(P, "mortar_old", np.stack([P[..., 1], P[..., 2]], -1), uvoff=False)
         for q in (P[0], P[-1]):                               # its ends
-            b.sheet(np.stack([q[:4], np.stack([np.full(4, q[3, 0] + 0.02), q[:4, 1], q[:4, 2]], 1)], 1), "bed_dry", uvoff=False)
+            b.sheet(np.stack([q[:4], np.stack([np.full(4, q[3, 0] + 0.02), q[:4, 1], q[:4, 2]], 1)], 1), "mortar_old", uvoff=False)
     W = {w[0]: w for w in L.WALLS}
     x, y = W["south_wall"][1], W["south_wall"][4]             # the corner of the two walls
     line = np.array([(x - 0.028, y + 0.013), (x - 0.010, y + 0.0105), (x + 0.008, y + 0.009), (x + 0.018, y + 0.001), (x + 0.028, y - 0.010), (x + 0.038, y - 0.030)])
     P = np.array([[(*p, h) for p in line] for h in np.linspace(L.Z1 - 0.03, W["south_wall"][6] - L.COPING - 0.0008, 110)])
     P = rough(P, (-0.7, -0.7, 0), 3.1)
-    b.sheet(P, "bed_dry", np.stack([P[..., 0] - P[..., 1], P[..., 2]], -1), uvoff=False)
+    b.sheet(P, "mortar_old", np.stack([P[..., 0] - P[..., 1], P[..., 2]], -1), uvoff=False)
     b.obj("trace_joints", coll)
 
 

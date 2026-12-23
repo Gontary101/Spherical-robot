@@ -35,7 +35,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   old one has to be simulated again.
 - The list of the smallest margins reads the calculations' own rows (`ROWS`), and for `fea`, `plate under load` and `tilted drop` the lines of their logs. If a log's form changes, the step appears under
   "Not in this list, no result".
-- `calc_plate.py` still takes the bulkheads' screws as supports of the left plate; with both bulkheads on the right plate it must run without them (`body.md`).
+- `GYRA_KEEP=<folder>` lets `calc_drop.py` store its mesh and its solution there: a run that breaks off in the evaluation goes on from them. Not for the freeze run: it starts from nothing.
 
 Ten smallest ratios of factor found to factor required so far (tree of 10:44 UTC, finite elements of wheel and body from earlier today; checks with equal numbers share a line). Below 1: accepted by the coordinator, not met.
 

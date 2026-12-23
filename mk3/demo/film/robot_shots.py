@@ -6,11 +6,16 @@ turned clear, cut open. Everything is the CAD's own geometry (ROBOT: robot.glb, 
 
 A shot of this kind has "show" in film.json:
   hide     [pattern, ..]    parts that are left out (as on a robot that is open for service); patterns match the whole name
+  open     [[normal, d], ..]    parts that lie wholly beyond the plane normal * x = d (robot axes) are left out, but for "keep": [pattern, ..]
+  until    name of a step of cad/sequence.py (unit "robot"): the robot as it stands on the bench when this step comes, before anything that is mounted later; parts the sequence does
+           not list (cables, pads) are there with the part they are linked to. "way": keys (m): the step's own piece is that far out on its line; "bare": without that piece
+  led      0 .. 1 (1)       the light lines; dark where nothing feeds them
   bench    {wheelL, wheelR, armF, armR, mast: keys over the shot}    the mechanism is moved by its joints alone: rad for the wheels, deg from the stowed pose for the arms, m for the mast;
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg). Joints stay inside spec.py and below SPEED (checked)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
   layout   true             every part on the floor as tools/robot_layout.py puts it
-  section  {n: normal, d: keys (m)}    everything beyond the plane n * x = d is cut away; bought parts stay whole, as in a drawing (WHOLE)
+  build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball)
+  section  {n: normal, d: keys (m)}    everything beyond the plane n * x = d is cut away, also from what turns; bought parts stay whole, as in a drawing (WHOLE)
 """
 import json
 import math
@@ -34,6 +39,7 @@ import touch  # noqa: E402
 SPEED = dict(wheelL=8.0, wheelR=8.0, armF=2.6, armR=2.6, mast=.05)      # rad/s, m/s: what the recordings have at most in the shots (arms 2.4 rad/s, mast 0.049 m/s)
 SHELL = r"(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\d*_[LR]"
 WHOLE = r"drive_[LR]|arm_act_.|cells_.|cell_ends_.|lidar|servo|camera_.|bearing\d_.|contactor|router|speaker_.|estop|fasteners.*"
+PINION = .01275                                                  # m, pitch circle of the mast's pinion (module 1.5, 17 teeth)
 MANY = r"cells_.|cell_ends_.|fasteners.*"
 HZ = 96
 
@@ -88,26 +94,51 @@ def split(me, groups, names):
     return out
 
 
+def stage(until, bare=False):
+    """-> parts that are there when this step of the assembly comes, the step"""
+    U = json.load(open(os.path.join(BF.ROBOT, "sequence.json")))["units"]; J = json.load(open(os.path.join(BF.ROBOT, "parts.json"))); P, there = J["parts"], set(); of = lambda m: m.get("parts") or [m["what"] + x for x in ("", "_washer", "_nut", "_nwasher") if m["what"] + x in P]
+    listed = {n for L in U.values() for m in L for n in of(m)}; step = None
+    for m in U["robot"]:
+        if m["what"] == until: step = dict(m, parts=set(of(m))); break
+        there |= set(of(m))
+    if step is None: raise SystemExit(f"{until} is no step of sequence.json")
+    if not bare: there |= step["parts"]
+    near = {}
+    for a, b, *_ in J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
+    for n, p in P.items():
+        if n in listed: continue
+        h = [p[8]] if p[8] else [J["joints"][j]["members"][-1] for j in [re.sub("_(insert|pem)$", "", n)] if j in J["joints"]] or near.get(n, ())
+        if h and all(x in there or x not in listed for x in h) and any(x in there for x in h): there.add(n)
+        if h and all(x in step["parts"] or x not in listed for x in h) and any(x in step["parts"] for x in h): step["parts"].add(n)
+    return there, step
+
+
 class Actors(BF.Actors):
+    slides = ()
+
     def robot(self):
-        if "layout" in self.s["show"]: return self.singles()
-        show = self.s["show"]; BF.MERGE = False; ex = self.s.pop("explode", None); super().robot()
+        if "layout" in self.s["show"] or "build" in self.s["show"]: return self.singles()
+        show = self.s["show"]; BF.MERGE = False; there, step = stage(show["until"], show.get("bare")) if "until" in show else (None, None); ex = self.s.pop("explode", None); super().robot()
         if ex is not None: self.s["explode"] = ex
+        if there is not None: self.loosen(); self.slides = [dict(parts=step["parts"], dir=step["dir"], d=show["way"])] if "way" in show else []
         for n in list(self.parts):
+            if there is not None and n.split("#")[0] not in there: self.drop(n); continue
+            v = corners(self.parts[n].data) if "open" in show else None
+            if v is not None and not any(re.fullmatch(p, n) for p in show.get("keep", ())) and any((v @ np.array(a, float)).min() > d - 1e-4 for a, d in show["open"]): self.drop(n); continue
             if any(re.fullmatch(p, n) for p in show.get("hide", ())) or show.get("only") and not any(re.fullmatch(p, n) for p in show["only"]): self.drop(n)
         self.fade = clear([o for n, o in self.parts.items() if re.fullmatch(show.get("shell", SHELL), n)]) if "clear" in show else None
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
+        if show.get("led", 1) != 1: self.led(show["led"])
         self.pinion()
 
     def singles(self):
         """Every part an object of its own; it lies as robot_layout.json says."""
-        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json")))
-        for node, want in L["bodies"].items():
-            o, m = self.parts.pop(node), self.meta.pop(node); v = corners(o.data); vi = np.empty(3 * len(o.data.polygons), int); o.data.loops.foreach_get("vertex_index", vi); P = FS.pieces(v[vi.reshape(-1, 3)]); W = np.array(list(want.values())); names = list(want)
-            D = np.abs(np.array([c for c, _ in P])[:, None] - W[None]).max(2); j = D.argmin(1)
-            if len(P) != len(names) or len(set(j)) != len(j) or D.min(1).max() > 3e-4: raise SystemExit(f"{node}: its bodies are not those of robot_layout.json: tools/robot_layout.py")
-            for me, k in zip(split(o.data, [k for _, k in P], [names[i] for i in j]), j): q = bpy.data.objects.new(names[k], me); self.col.objects.link(q); self.parts[names[k]], self.meta[names[k]] = q, m
-            bpy.data.objects.remove(o)
+        self.fade = self.whole = None; self.bodies = {}; self.meta, self.parts = RM.load(BF.ROBOT, self.col); L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json"))); self.loosen(); self.glow = self.led(0)
+        if "build" in self.s["show"]:
+            sys.path.insert(0, os.path.join(HERE, "tools")); import robot_build as RB
+            self.RB, self.plan, self.pieces, self.line = RB, json.load(open(os.path.join(BF.ROBOT, RB.OUT))), {k: x["parts"] for k, x in L["pieces"].items()}, json.load(open(os.path.join(BF.ROBOT, "parts.json")))["cables"]
+            for o in self.parts.values(): o.rotation_mode = "QUATERNION"; self.dynamic.append(o)
+            self.world = Matrix.Translation(FS.STUDIO) @ Matrix.Rotation(math.pi, 4, "Z"); self.stood = {}; return print(f"{len(self.parts)} parts, plan of {self.plan['end']:.1f} s", flush=True)
         mid = Matrix.Translation(FS.STUDIO + np.array(self.s["show"].get("mid", [0, 0, 0]), float))
         for piece, x in L["pieces"].items():
             for n in x["parts"]:
@@ -115,6 +146,36 @@ class Actors(BF.Actors):
                 if "R" in x: o.matrix_world = mid @ Matrix.Translation(x["p"]) @ Matrix(x["R"]).to_4x4()
                 else: self.straight(o, x); o.matrix_world = mid
         print(f"{len(self.parts)} parts laid out", flush=True)
+
+    def led(self, x):
+        out = []
+        for m in {q.material for o in self.parts.values() for q in o.material_slots}:
+            b = m.node_tree.nodes.get("Principled BSDF") if m else None; e = b and b.inputs["Emission Strength"]
+            if e and e.default_value > 0: out.append((e, e.default_value)); e.default_value *= x
+        return out
+
+    def loosen(self):
+        """Every screw and every cell an object of its own, under its name in the CAD."""
+        L = json.load(open(os.path.join(BF.ROBOT, "robot_layout.json")))
+        for node, want in L["bodies"].items():
+            o, m = self.parts.pop(node), self.meta.pop(node); v = corners(o.data); vi = np.empty(3 * len(o.data.polygons), int); o.data.loops.foreach_get("vertex_index", vi); P = FS.pieces(v[vi.reshape(-1, 3)]); W = np.array(list(want.values())); names = list(want)
+            D = np.abs(np.array([c for c, _ in P])[:, None] - W[None]).max(2); j = D.argmin(1)
+            if len(P) != len(names) or len(set(j)) != len(j) or D.min(1).max() > 3e-4: raise SystemExit(f"{node}: its bodies are not those of robot_layout.json: tools/robot_layout.py")
+            for me, k in zip(split(o.data, [k for _, k in P], [names[i] for i in j]), j): q = o.copy(); q.name, q.data = names[k], me; self.col.objects.link(q); self.dynamic.append(q); self.parts[names[k]], self.meta[names[k]] = q, m
+            o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)
+
+    def build(self, k):
+        """Every piece where the plan has it at this frame, with its movement while the shutter is open."""
+        kk = np.array([k - .5, k, k + .5]); r = np.array([float(FS.val(self.s["show"]["build"], min(1, max(0, x / max(1, self.s["n"] - 1))))) for x in kk]); far = FS.STUDIO; half = np.array([0, 0, 0, 1.0])
+        for piece, parts in self.pieces.items():
+            p, q, V = self.RB.pose(self.plan, piece, r); p = p * [-1, -1, 1] + far; q = self.RB.qmul(np.tile(half, (3, 1)), q)
+            for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
+            stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands)
+            if self.stood.get(piece) == now: continue
+            self.stood[piece] = now
+            for n in parts:
+                o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
+                if not stands: BF.key_pose(o, kk, p, q)
 
     def straight(self, o, x):
         """A cable that lies straight: a round rod of its length and thickness."""
@@ -127,20 +188,32 @@ class Actors(BF.Actors):
         o = self.parts.pop(n); self.meta.pop(n, None); o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)
 
     def pinion(self):
-        """The mast's rack moves up, its pinion turns with it."""
+        """The mast's rack moves up, its pinion turns with it (radius of the pitch circle: PINION); a group on its line in or out."""
+        r, k = self.r, self.k; u = np.clip(k / max(1, self.s["n"] - 1), 0, 1)
+        if "pinion" in self.parts and self.meta["pinion"]["body"] == "base":
+            o = self.parts["pinion"]; c = corners(o.data); c = Vector((c.min(0) + c.max(0)) / 2); z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); e = bpy.data.objects.new("pinion_axis", None); self.col.objects.link(e); e.parent, e.location = o.parent, c
+            o.parent = e; o.matrix_basis = Matrix.Translation(-c) @ o.matrix_basis; ax = int(np.argmin(np.ptp(corners(o.data), axis=0))); rack = corners(self.parts["rack"].data).mean(0) - np.array(c); side = rack[1 - ax] if ax < 2 else 0
+            BF.channels(e)("rotation_euler", ax, k, (1 if ax == 0 else -1) * np.sign(side) * z / PINION)
+        for g in self.slides:
+            d = np.array([float(FS.val(g["d"], x)) for x in u]); a = np.array(g["dir"], float); a /= np.linalg.norm(a)
+            for n, o in self.parts.items():
+                if n.split("#")[0] in g["parts"]: at = np.array(o.location); add = BF.channels(o); [add("location", i, k, at[i] + a[i] * d) for i in range(3)]
 
     def goto(self, S, k):
         u = min(1, max(0, k / max(1, self.s["n"] - 1))); show = self.s["show"]
+        if "build" in show: self.build(k)
         if self.fade: self.fade(float(FS.val(show["clear"], u)))
-        if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
         super().goto(S, k)
+        if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
 
     def cut(self, n, d):
         """Cuts every part that is not bought at the plane n * x = d (robot axes), takes away what is beyond it and closes the solid with a flat face. Of the screws (many in one mesh) and the
         cells those go whose middle is beyond the plane."""
-        a = np.cross(n, [0, 0, 1.0]); a /= np.linalg.norm(a); up = np.cross(a, n)
+        world = n
         for name, o in self.parts.items():
-            me = self.whole[name]; x = corners(me) @ n; whole = re.fullmatch(WHOLE, name); many = re.fullmatch(MANY, name); lo, hi = x.min(), x.max(); old = o.data
+            b_ = self.meta[name]["body"]; me = self.whole[name]; n = world
+            if b_ != "base" and b_ in self.bodies: n = np.array((self.bodies["base"].matrix_world.inverted() @ self.bodies[b_].matrix_world).to_3x3().inverted() @ Vector(world))      # turned back into the part's own axes (wheels turn about the origin)
+            a = np.cross(n, [0, 1.0, 0]); a /= np.linalg.norm(a); up = np.cross(a, n); x = corners(me) @ n; whole = re.fullmatch(WHOLE, name); many = re.fullmatch(MANY, name); lo, hi = x.min(), x.max(); old = o.data
             o.hide_render = bool(lo >= d or whole and not many and (lo + hi) / 2 > d + .001 and hi - d > d - lo + .002)
             if o.hide_render or hi <= d or whole and not many: o.data = me; continue
             b = bmesh.new(); b.from_mesh(me)

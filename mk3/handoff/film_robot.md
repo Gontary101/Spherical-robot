@@ -1,10 +1,10 @@
 # Film, section "the robot": how it is built and how its parts work together
 
 ## Now
-23 December 2026, 05:35 UTC. Started today. No picture yet.
-- **Works:** nothing to show yet. `tools/robot_parts.py` (every single part and screw with its name, box, mass; every cable with its middle line) is written, first run under way.
-- **Running:** the CAD of today with these names, on the rented processors.
-- **Next:** the parts laid out on the floor (`tools/robot_layout.py`), then one still for each kind of picture, a sheet to the coordinator, only then motion.
+23 December 2026, 06:10 UTC. First drafts of stills exist (not in the repository: scratchpad/robotfilm/pic), nothing approved yet.
+- **Works:** `robot_shots.py` renders five kinds of picture from robot.glb: laid out, mechanism on the bench, robot as it stands at a step of the assembly, shell turned clear, cut at a plane. `tools/robot_layout.py` lays all parts on the floor by rules (4.4 x 2.5 m) and proves it: on the floor, stable, 4 mm apart at least.
+- **Running:** export of the present CAD with the name of every screw and the line of every cable (`tools/robot_parts.py`, rented processors); so far the drafts use mk3/out/robot.glb of 22 December.
+- **Next:** the plan of the assembly (`tools/robot_build.py`, written, not run), one still for each kind, a sheet to the coordinator, only then motion.
 - **Blocked by:** nothing for drafts. Final frames: the frozen CAD (`freeze.md`) and the coordinator's word.
 - **To go on:** read "Shots" and "How" below.
 
@@ -25,3 +25,11 @@ First in the film, before `home`; `inside` goes. 24 frames a second, about 25 s.
 - Counted, not claimed: numbers in captions come from `parts.json`.
 - 0 pairs of parts through each other in every shot (steps of 1.5 mm), nothing through floor or furniture; what lies on the floor touches it (0.5 mm) and is stable (centre of mass over the contact).
 - Nothing is placed by hand: a rule places it, so that all of it can be made again after a change of the CAD.
+
+## How
+All in `mk3/demo/film`. `ROBOT` is a folder with everything about one state of the CAD: robot.glb, robot.json, parts.json (robot_parts.py), sequence.json (cad/sequence.py of the same CAD), robot_layout.json, robot_build.json.
+1. `<Python of the CAD> tools/robot_parts.py <ROBOT>`: about 10 minutes, 2 GB.
+2. `ROBOT=.. python3 tools/robot_layout.py draw`: 1 minute; ends with an error if a part is missing, tips over or touches another. `items.pkl` in the folder is its cache: delete it when robot.glb is new.
+3. `ROBOT=.. python3 tools/robot_build.py`: plan of the assembly, held against every other part.
+4. `ROBOT=.. FILM=tools/film_robot.json $BPY robot_shots.py -- still <shot> <frame> --scale .667 --samples 64`; then `finish.py view`.
+What a shot can ask for stands at the head of `robot_shots.py`. Work lamps: `"lamps"` in the shot. The middle of the robot is black on black: it gets its shape from large soft boxes that it reflects (one near the camera, one where a mirror in the robot's plane would show it).

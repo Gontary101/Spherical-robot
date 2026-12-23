@@ -446,6 +446,8 @@ class Autonomy:
 
     FREE, QUICK, SLOW = 0.45, 0.3, 0.25           # m of air to people for whatever part moves faster than QUICK (m/s), and at any speed
 
+    SOON = (0.0, 0.25, 0.5, 0.75, 1.0)            # s
+
     def _crowd(self):
         """Everybody and everything that moves or has just moved: x, y, vx, vy, radius. Below 0.2 m/s the speed is the tracker's noise."""
         return np.array([(q[1], q[2], *((q[3], q[4]) if math.hypot(q[3], q[4]) > 0.2 else (0.0, 0.0)), q[7]) for q in self.movers], float).reshape(-1, 5)
@@ -471,6 +473,8 @@ class Autonomy:
         else:
             a = b = 0.0
         a, b = (0.0, 0.0) if why else (a, b)
+        if abs(a * v) + abs(b * w) > 0.01 and self._air(ahead=self.SOON) < 0.02 and not self._escapes(a * v, b * w):
+            a, b, self.stopped_by = 0.0, 0.0, "person"
         if self.stopped_by == "person":
             self.gave, self.slowed = self.t, self.slowed + 0.1 * (a < 0.5)
         elif self.stopped_by:
@@ -560,6 +564,16 @@ class Autonomy:
         """Nobody within SLOW of the circle that the arms sweep whichever way they lie, and nothing where they come down."""
         near = min((math.hypot(q[0] + t * q[2] - self.pos[0], q[1] + t * q[3] - self.pos[1]) - q[4] for q in self._crowd() for t in (0.0, 0.5, 1.0)), default=9.0)
         return bool(self.view is not None and near > self.SWEEP + self.SLOW and self.view.clearance(self.pos[0], self.pos[1], self.yaw) > 0.0)
+
+    def _escapes(self, v, w):
+        """Does this command, kept up, get out of the way of whoever is about to walk into the robot? If not, it stands: a start or a turn that comes too
+        late, or is taken back a moment later, gains centimetres, and who walks up to a robot, or steps round it, has to find it standing."""
+        x, y, th = self._x0()[:3]
+        for t in self.SOON[1:] + (1.25, 1.5):
+            s = max(t - 0.3, 0.0)                                  # until it moves
+            if self._air(x + v * s * math.cos(th + w * s / 2), y + v * s * math.sin(th + w * s / 2), th + w * s, ahead=(t,)) < 0.02:
+                return False
+        return True
 
     def _air(self, x=None, y=None, th=None, ahead=(0.0,)):
         """Air between the robot's outline at a pose (where it is) and whoever is nearest, now or in so many seconds."""

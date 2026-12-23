@@ -180,7 +180,7 @@ Changed 23 December, 05:45 UTC. Not frozen. **The level fall on this shape is no
 - **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
 - **To go on:** `python3 mk3/cad/calc_drop.py --only=frame` (about 30 GB of memory; `--coarse` to compare two drawings, `--finer` for the second mesh).
 
-### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 03:49 UTC)
+### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 05:59 UTC)
 Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
   results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
@@ -350,11 +350,11 @@ Open
 ### blind_test (`mk3/handoff/blind_test.md`, changed 23 Dec, 01:17 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 05:25 UTC)
-23 December 2026, 05:35 UTC. Started today. No picture yet.
-- **Works:** nothing to show yet. `tools/robot_parts.py` (every single part and screw with its name, box, mass; every cable with its middle line) is written, first run under way.
-- **Running:** the CAD of today with these names, on the rented processors.
-- **Next:** the parts laid out on the floor (`tools/robot_layout.py`), then one still for each kind of picture, a sheet to the coordinator, only then motion.
+### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 06:02 UTC)
+23 December 2026, 06:10 UTC. First drafts of stills exist (not in the repository: scratchpad/robotfilm/pic), nothing approved yet.
+- **Works:** `robot_shots.py` renders five kinds of picture from robot.glb: laid out, mechanism on the bench, robot as it stands at a step of the assembly, shell turned clear, cut at a plane. `tools/robot_layout.py` lays all parts on the floor by rules (4.4 x 2.5 m) and proves it: on the floor, stable, 4 mm apart at least.
+- **Running:** export of the present CAD with the name of every screw and the line of every cable (`tools/robot_parts.py`, rented processors); so far the drafts use mk3/out/robot.glb of 22 December.
+- **Next:** the plan of the assembly (`tools/robot_build.py`, written, not run), one still for each kind, a sheet to the coordinator, only then motion.
 - **Blocked by:** nothing for drafts. Final frames: the frozen CAD (`freeze.md`) and the coordinator's word.
 - **To go on:** read "Shots" and "How" below.
 <!-- live:end -->

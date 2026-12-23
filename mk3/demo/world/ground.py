@@ -62,7 +62,8 @@ def water(n, c, r, nn, depth):
     c = n.mix(c, (0.115, 0.098, 0.070), n.math("MULTIPLY", line, 0.30))
     silt = n.math("MULTIPLY", n.ramp(n.math("ADD", d, n.math("MULTIPLY", fine, 2.2)), 0.5, 3.4), n.ramp(n.noise(7.0, detail=6, rough=0.65), 0.30, 0.62, 0.35, 1.0))
     c = n.mix(c, n.mix((0.050, 0.043, 0.032), (0.090, 0.076, 0.054), n.ramp(n.noise(130, detail=3), 0.4, 0.65)), n.math("MULTIPLY", silt, 0.62))
-    r = n.math("MULTIPLY", n.math("MULTIPLY_ADD", rim, -0.45, n.math("MULTIPLY_ADD", damp, -0.35, 1.0)), r)
+    r = n.math("MULTIPLY", n.math("MULTIPLY_ADD", damp, -0.22, 1.0), r)
+    r = n.math("MULTIPLY_ADD", rim, n.math("SUBTRACT", 0.80, r), r)               # soaked, but no film on it: it stays dark against the light as well
     r = n.math("MULTIPLY_ADD", film, n.math("SUBTRACT", 0.015, r), r)
     x = n.new("ShaderNodeMix", data_type="VECTOR")
     n.put(x.inputs["Factor"], film)

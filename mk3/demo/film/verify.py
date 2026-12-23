@@ -22,8 +22,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 os.environ["FILM_AIR"] = "0"                                    # mist is no body
 import blender_film as BF  # noqa: E402
 import filmspec as FS  # noqa: E402
-import apart
+import apart  # noqa: E402
 import steps  # noqa: E402
+import touch  # noqa: E402
 from touch import RUBBER, Mesh, behind, depth, evaluated, rigid, surroundings, top  # noqa: E402
 
 BF.MERGE, BF.DIET = False, False                                  # every single part, everything there
@@ -123,9 +124,11 @@ def check(F, s, every, log):
             for b in R[:i]:
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue
                 d, at = depth(a, b); key = (a.name, b.name)
-                if key not in home: home[key] = d
+                if k == 0: home[key] = d                          # the CAD draws threads and flanges into each other; what is not there at the start is not excused later
+                elif key not in home: home[key] = 0.0
                 if d > home[key] + 1e-4 and joined(a.name, b.name): log.setdefault("joined", {})[f"{a.name} / {b.name}"] = round(float(d - home[key]), 5)
                 elif d > home[key] + 1e-4: note(f"{a.name} / {b.name}", d - home[key], LIMIT["default"], at, k)
+        if k == 0 and home: log.setdefault("at_the_start", {})[s["id"]] = {f"{a} / {b}": round(float(d), 5) for (a, b), d in sorted(home.items(), key=lambda x: -x[1]) if d > 1e-4}
         solid = R + C
         for i, m in enumerate(P):
             for b in solid + P[:i]:
@@ -151,6 +154,7 @@ def check(F, s, every, log):
 
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"; F = FS.film(); log = dict(shots={}); bad = []
+    if (n := touch.test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
     for s in F["shots"]:
         if ids != "all" and s["id"] not in ids.split(","): continue
         log["world"] = None; b = check(F, s, BF.opt("every", 6), log); bad += b
