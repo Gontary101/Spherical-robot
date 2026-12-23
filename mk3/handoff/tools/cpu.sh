@@ -32,7 +32,7 @@ if [ $S = any ]; then case "$1" in
   run) : ;; *) S=sim;; esac; fi
 case "$1" in
 sync)
-  (cd $R && git ls-files -co --exclude-standard -- mk3 | grep -vE '\.(step|png|jpg)$' > $t/list; while read -r f; do [ -f "$f" ] && echo "$f"; done < $t/list | tar cf $t/s.tar -T -)
+  (cd $R && git ls-files -co --exclude-standard -- mk3 | grep -vE '\.(step|png|jpg)$|^mk3/demo/world/scene/' > $t/list; while read -r f; do [ -f "$f" ] && echo "$f"; done < $t/list | tar cf $t/s.tar -T -)
   shift 2; for d in "$@"; do tar rf $t/s.tar -C "$(dirname "$d")" --exclude=__pycache__ "$(basename "$d")"; done
   gzip -1 $t/s.tar; du -h $t/s.tar.gz | cut -f1; $C upload -s $S $t/s.tar.gz /content/s_$name.tgz 2>&1 | tail -1
   printf 'import subprocess as s\nr=s.run("mkdir -p %s/%s && cd %s/%s && tar xzf /content/s_%s.tgz && rm /content/s_%s.tgz && ls && echo SYNCED",shell=True,capture_output=True,text=True)\nprint(r.stdout,r.stderr)\n' $W $name $W $name $name $name > $t/a.py

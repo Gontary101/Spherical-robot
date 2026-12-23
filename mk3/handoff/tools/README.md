@@ -8,7 +8,7 @@ Here: `slot.sh` renders, `work.sh` Blender without rendering, `big.sh` large cal
 colab new -s speed --gpu L4          # colab.sh has the full path; a card that nobody uses for 20 minutes is given back (idle.sh)
 bare.sh speed ready                  # Blender, town, workshop; 2 to 4 minutes; prints MACHINE READY
 ```
-Then the town (`/content/scenes/campus_j7.blend`, J7; J6 as long as `demo/film/scenes.json` names it), `/content/scenes/workshop_294d63b0.blend` and `/content/bpyenv/bin/python` are there. `bare.sh speed` without "ready" also renders three test pictures. The script lies beside `gpu.sh` in the shared scratch folder `env/`; this copy is the same. The archive `env/pack/` is not in the repository.
+Then `/content/scenes/campus_j7.blend`, `/content/scenes/workshop_294d63b0.blend` and `/content/bpyenv/bin/python` are there. `bare.sh speed` without "ready" also renders three test pictures. The script lies beside `gpu.sh` in the shared scratch folder `env/`; this copy is the same. The archive `env/pack/` is not in the repository.
 - New town or new workshop: put both files into one folder, `bare.sh pack <folder>`, enter the checksums in `demo/film/scenes.json`. `bare.sh` refuses to send scenes that are not named there.
 - Another card or driver: after the first town frame and the first workshop frame, `bare.sh keep speed` fetches the programs that the card has built. The next machine of that kind gets them.
 
