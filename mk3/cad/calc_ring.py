@@ -11,6 +11,7 @@ measurement: 41 MPa. Bench test for it: PRINTING.md, "Rim of the side plates".
 import math
 import sys
 import tempfile
+import weakref
 
 import numpy as np
 import scipy.sparse as sp
@@ -43,8 +44,14 @@ def solver(K):
     except ImportError:
         return sl.splu((K + sp.triu(K, 1).T).tocsc()).solve
     p = PyPardisoSolver(mtype=2)
+    def solve(b):
+        return p.solve(K, np.asfortranarray(b))
+
+    # PyPardiso holds native MKL memory outside Python. A persistent ring
+    # reuses one factorization, whereas large() drops one per Newton update.
+    weakref.finalize(solve, p.free_memory, everything=True)
     p.factorize(K)
-    return lambda b: p.solve(K, np.asfortranarray(b))
+    return solve
 
 
 def lcp(M, q):
