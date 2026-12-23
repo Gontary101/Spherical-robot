@@ -23,6 +23,7 @@ import json
 import math
 import os
 import re
+import runpy
 import subprocess
 import sys
 
@@ -60,26 +61,29 @@ print(json.dumps(dict(table=model.MASS, law=record.law(), control=record.control
     return json.loads(r.stdout.splitlines()[-1])
 
 
-def released(s):
-    """Outside shots go out before the whole CAD is frozen (rule of the coordinator, 23 December 14:50 UTC): release.json names the robot file, how far its outside is proven, and the shots that show no inside. None: this shot may; else why not."""
-    f = os.path.join(HERE, "release.json"); z = json.load(open(f)) if os.path.exists(f) else {}; g = sha(os.path.join(ROBOT, "robot.glb"))
-    if s["id"] not in z.get("shots", {}): return "not released by itself (release.json)"
-    return None if g and z["robot"].startswith(g) else f"robot.glb here ({g}) is not the released one, {z['name']}"
-
-
 def frozen():
-    """Why the robot that is here is not the proven one, or None."""
+    """A final shot needs a full freeze of the local CAD and simulation, including exterior views formerly listed in release.json."""
     if not os.path.exists(FROZEN): return "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)"
     with open(FROZEN) as source:
         z = json.load(source)
-    if not z.get("commit") or z.get("verdict") != f"FROZEN: commit {z['commit']}" or z.get("missing"):
+    if not z.get("commit") or z.get("verdict") != f"FROZEN: commit {z['commit']}" or z.get("missing") != []:
         return "CAD freeze incomplete: " + (z.get("verdict") or "no final verdict")
-    bad = [k for k, v in z["steps"].items() if v["result"] != "passed"]; g = os.path.join(ROBOT, "robot.glb")
+    # Read the scheduler's definitions without running its CLI or importing the CAD build.
+    freeze = runpy.run_path(os.path.join(MK3, "cad", "freeze.py"))
+    expected = {"build", *(step[0] for step in freeze["STEPS"])}
+    steps = z.get("steps")
+    if not isinstance(steps, dict) or set(steps) != expected:
+        return "CAD freeze incomplete: step list differs from cad/freeze.py"
+    bad = [k for k, v in steps.items() if not isinstance(v, dict) or v.get("result") != "passed"]
     if bad: return f"the freeze run of {z['commit']} has not passed: " + ", ".join(bad)
+    if z.get("inputs") != freeze["inputs"](os.path.dirname(MK3)):
+        return "CAD or simulation inputs do not match the freeze"
     if not z.get("margins"): return f"the freeze run of {z['commit']} has no margins"
     low = sorted({f"{c}, {p}, {q} ({a:.2f})" for a, _, _, _, c, p, q in z["margins"] if a < 1 and (c, p, q.split(",")[0]) not in ACCEPTED})
     if low: return f"below the minimum in the freeze run of {z['commit']} and not accepted: " + "; ".join(low)
-    want, have = z["files"].get("mk3/out/robot.glb"), hashlib.sha256(open(g, "rb").read()).hexdigest()[:16] if os.path.exists(g) else None
+    g = os.path.join(ROBOT, "robot.glb")
+    want = z.get("files", {}).get("mk3/out/robot.glb")
+    have = freeze["checksum"](g)[:16] if os.path.exists(g) else None
     return None if want and want == have else f"robot.glb here is not the one of the frozen commit {z['commit']}"
 
 
@@ -109,11 +113,18 @@ def load_limits(r):
                 or not math.isfinite(x[0]) or not all(map(valid, x[1:]))):
             return f"invalid load on {k}"
         if x[1] > FLAT[1]: return f"{k} pressed harder than a wheel may be once ({FLAT[1]:,} N): {x[1]:,} N at {x[0]:.2f} s"
+        if x[1] > x[2]: return f"{k}: filtered peak exceeds the raw peak"
     forces = r.get("forces")
     if not isinstance(forces, dict) or not all(isinstance(forces.get(k), dict) for k in ("peaks", "over")):
         return "record again with record.py for loads at 15 and 100 Hz"
     if type(forces.get("samples")) is not int or forces["samples"] < 1:
         return "missing integration samples for loads"
+    # Each accepted step spans at most 2 ms. A cut retains the parent run's
+    # loads and timestamps of crossings, so more samples are legitimate.
+    end = .002 * forces["samples"]
+    t = r.get("t")
+    if not isinstance(t, list) or not t or not valid(t[-1]) or t[-1] > end + 1e-6:
+        return "integration samples for loads do not cover the recording"
     # handoff/control.md, bench/lowlevel.BLOW. hard: arm motor above 60 N m, soft: at most 60 N m.
     limits = dict(front15=515, rear15=383, sideF15=80, sideR15=90, across15=300,
                   alongF100=600, alongR100=570, side100=500, edge100=820, hard100=420, soft100=570)
@@ -125,6 +136,32 @@ def load_limits(r):
         n = forces["over"].get(k)
         if type(n) is not int or n < 0: return f"missing or invalid count above the repeated limit: {k}"
         if n > 1: return f"{k}: above the repeated limit {n} times"
+    # FilmLoads records the first crossing of each excursion. The crossing
+    # need not be the peak. Combined inner-wheel blows have no separate peak.
+    events = forces.get("events")
+    if not isinstance(events, list): return "missing load events"
+    peaks = forces["peaks"]
+    ratios = {"wheel": {k: x[1] / FLAT[0] for k, x in press.items()},
+              "tip": {"armF": peaks["front15"] / 383, "armR": peaks["rear15"] / 383},
+              "edge": {k: peaks["edge100"] / 600 for k in press},
+              "blow": {"armF": math.inf, "armR": math.inf}}
+    seen = set()
+    for event in events:
+        if not isinstance(event, dict): return "invalid load event"
+        k, part = event.get("kind"), event.get("part")
+        at, ratio = event.get("recording_s"), event.get("ratio")
+        if (not isinstance(k, str) or k not in ratios or not isinstance(part, str) or part not in ratios[k]
+                or not valid(at) or at > end + 1e-6 or not valid(ratio) or not 1 < ratio <= ratios[k][part]):
+            return f"invalid load event: {k}"
+        if k in seen: return f"{k}: repeated load events"
+        seen.add(k)
+    for k in ratios:
+        if forces["over"][k] != int(k in seen): return f"{k}: load events disagree with count"
+    for k in ("wheel", "tip", "edge"):
+        if (max(ratios[k].values()) > 1) != (k in seen): return f"{k}: load events disagree with peak"
+    if sum(x > 1 for x in ratios["wheel"].values()) > 1: return "wheel: both wheels exceeded the repeated limit"
+    if "blow" not in seen and (peaks["side100"] > 250 or peaks["hard100"] > 350 or peaks["soft100"] > 480):
+        return "blow: load events disagree with peak"
     return None
 
 
@@ -132,22 +169,25 @@ def fit(s):
     """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
     with open(SCENES) as f: scenes = json.load(f)
     why = scenes["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
-    why = why or (released(s) and frozen()); r = rec(s["rec"])
+    why = why or frozen()
     if why: return why
     if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
+    r = rec(s["rec"])
     W = scenes["campus"]
     if s["scene"] == "campus" and W.get("solids") and (k := solids(r["geoms"])) not in W["solids"]: return f"made in another town than the picture shows ({W['name']}): solids {k}, not {' or '.join(W['solids'])}"
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
     if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
-    now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
+    now = _released(home, tuple(map(_stamp, f)))
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
         if not r.get(k) and not (k == "control" and s.get("driver")): return f"made before recordings kept their {what}"
     if why := load_limits(r): return why
     if r["info"].get("assumed_recovery_clearance"):
         return "self-righting assumed open space without checking obstacles"
-    active = os.path.join(MK3, "sim", "model.py")
-    if now["table"] != _released(MK3, ((active, os.path.getmtime(active)),))["table"]:
+    active = _released(MK3, (_stamp(os.path.join(MK3, "sim", "model.py")), _stamp(os.path.join(MK3, "spec.py"))))
+    if now["table"] != active["table"]:
         return f"{c} was tested with a different mass table from the current CAD simulation"
+    if now["masses"] != active["masses"]:
+        return f"{c} compiles to different body masses or inertias from the current CAD simulation"
     if r["info"].get("candidate_mass_file"):
         return "diagnostic recording with an external mass table"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
@@ -160,9 +200,12 @@ def fit(s):
     w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
+    masses = r["masses"]
+    if not isinstance(masses, dict) or masses.keys() != now["masses"].keys():
+        return f"recorded bodies with mass data differ from {c}"
     bad = [b for b, expected in now["masses"].items()
-           if b not in r["masses"] or len(r["masses"][b]) != len(expected)
-           or not all(math.isclose(x, y, rel_tol=0, abs_tol=5e-4) for x, y in zip(r["masses"][b], expected))]
+           if not isinstance(masses[b], list) or len(masses[b]) != len(expected)
+           or not all(type(x) in (float, int) and math.isclose(x, y, rel_tol=0, abs_tol=5e-4) for x, y in zip(masses[b], expected))]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
     if s.get("driver"): return other_driver(s, r)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
@@ -391,13 +434,20 @@ def stage(r):
 
 
 def load(path):
-    r = json.load(open(path)); r["name"] = os.path.basename(path)[:-5]
+    with open(path) as source:
+        r = json.load(source)
+    r["name"] = os.path.basename(path)[:-5]
     r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}; return stage(even(r))
 
 
 def rec(name):
-    if name not in _recs: _recs[name] = load(os.path.join(REC, name + ".json"))
-    return _recs[name]
+    # A queue can outlive a take. Never check the cached file's loads against
+    # a replacement file's checksum.
+    path = os.path.join(REC, name + ".json")
+    stamp = _stamp(path)
+    if name not in _recs or _recs[name][0] != stamp:
+        _recs[name] = stamp, load(path)
+    return _recs[name][1]
 
 
 def recorded(s): return os.path.exists(os.path.join(REC, s["rec"] + ".json"))
@@ -412,7 +462,7 @@ def shot_rec(s):
     r = rec(s["rec"])
     if s["scene"] != "studio":
         return r
-    if "_r" not in s:
+    if "_r" not in s or ("bench" not in (s.get("show") or {}) and s["_r"]["t"] is not r["t"]):
         p, q = pose(r["B"]["base"], r["hz"], s["from"]); yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2)) - math.radians(s.get("turn", 180)); g = 0.0
         try:
             import layout as L
@@ -534,9 +584,14 @@ def known(ids, all_):
     if (no := [x for x in ids if x not in all_]) or not ids: raise SystemExit(f"no such shot or recording: {', '.join(no)}" if no else "nothing named to look at")
 
 
+def _stamp(p):
+    stat = os.stat(p)
+    return p, stat.st_ino, stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size
+
+
 def sha(p):
     if not os.path.exists(p): return None
-    k = p, os.path.getmtime(p), os.path.getsize(p)
+    k = _stamp(p)
     if k not in _sums:
         h = hashlib.sha1()
         with open(p, "rb") as f:

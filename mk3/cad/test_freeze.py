@@ -85,6 +85,7 @@ class Freeze(unittest.TestCase):
         self.assertNotIn("build", self.ran)
         self.assertTrue({"printed rim", "landing in time", "modules in a landing"} <= {r[3] for r in self.report["margins"]})
         first = self.report
+        self.assertEqual(first["inputs"], {"mk3/cad/tilt.json": F.checksum(self.tilt)})
         self.assertEqual(self.invoke("--table", "--copy"), 0)
         self.assertFalse(self.ran)
         self.assertEqual(self.report, first)
