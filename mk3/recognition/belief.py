@@ -25,7 +25,7 @@ SLIP = (.002, .02, .05, .25, .5)                            # per s (assumed): i
 BESIDE = 1.2                                                # m: a track that the camera shows on a person can only have gone over to somebody who is that near
 CLOTHES, TRUST = .5, 1.4                                    # weight of one look: half of what was measured (7 artificial people, an upper bound); all looks of one body together never count more than this (log-odds: 4 to 1),
                                                             # for somebody else may be dressed alike and the light may have changed
-CELL, HITS, STOOD, OLD, TAKEN = .1, 6, 2.0, .75, (.5, .2)         # m, ticks, s, share, s: what stood at a place before the guide came there is not the guide. A cell is old when it has held points for STOOD; a body is an old thing if so much
+CELL, HITS, STOOD, SEEN, OLD, TAKEN = .1, 6, 2.0, 1.5, .75, (.5, .2)    # m, ticks, s, s, share, s: what stood at a place before the guide came there is not the guide. A cell is old when it has held points for STOOD; a body is an old thing if so much
 CLEAR, HIDE = 1.0, .35                                      # of what the LiDAR sees of it is old, a track has gone over to it after TAKEN; m round the guide in which nothing becomes old; m round a body that are its own points
 LEARN, FEW = 6, 2                                           # looks that make the memory of the clothes; from how many on it counts
 MET, SWAP = .6, .15                                         # m; share exchanged when two people come that near and the tracker may mix them up
@@ -41,7 +41,7 @@ class Belief:
         self.B, self.n, self.t, self.out = {}, 0, None, 1.0
         self.P, self.w, self.on = np.zeros((N, 4)), np.full(N, 1 / N), None        # places and speeds; whom it follows
         self.mem, self.last, self.met, self.left = [[], []], None, {}, []
-        self.G, self.E = np.zeros(1 << 20, np.uint8), np.full(1 << 20, np.inf)      # per cell (they repeat after 102 m): ticks with a point; the moment of the first one
+        self.G, self.E, self.L = np.zeros(1 << 20, np.uint8), np.full(1 << 20, np.inf), np.full(1 << 20, -np.inf)      # per cell (they repeat after 102 m): ticks with a point; the moment of the first and of the last one
         self.K = np.zeros(0, np.int64)                        # the cells that are not empty
 
     # ------------------------------------------------------------------ what there is
@@ -81,16 +81,16 @@ class Belief:
         if g is not None and g["b"] >= FOLLOW and self.t - self.last[2] < .3:      # only while the guide is surely somewhere else: what turns up while they are lost may be they
             c = np.unique(self._cell(C[np.hypot(*(C - g["x"]).T) > CLEAR]))
             self.E[c[self.G[c] == 0]] = self.t
-            self.G[c], self.K = np.minimum(self.G[c] + 1, 3 * HITS), np.union1d(self.K, c)
+            self.G[c], self.L[c], self.K = np.minimum(self.G[c] + 1, 3 * HITS), self.t, np.union1d(self.K, c)
         else:
             late = self.K[self.E[self.K] > self.last[2] - STOOD]
             self.G[late], self.E[late] = 0, np.inf
-        e = np.any([(self.E[k] < self.t - STOOD) & (self.G[k] >= HITS) for k in (self._cell(C, i, j) for i in (-1, 0, 1) for j in (-1, 0, 1))], 0)
+        e = np.max([np.where((self.E[k] < self.t - STOOD) & (self.G[k] >= HITS), self.L[k], -np.inf) for k in (self._cell(C, i, j) for i in (-1, 0, 1) for j in (-1, 0, 1))], 0)
         for b in self.B.values():
             near = np.hypot(*(C - b["x"]).T) < HIDE
             if near.sum() < 3:
                 continue
-            a = float(e[near].mean())
+            a = float((e[near] > min(b["own"][2], self.last[2]) - SEEN).mean())   # it was still there when the body came, or when the guide got lost: what stood in the guide's shadow may have walked off (seed 3)
             if a >= OLD if b["old"] is None else (a >= OLD) == b["old"]:
                 b["old"], b["other"] = a >= OLD, 0.0
             else:                                             # it changes only after TAKEN: a few points more or less do not make a thing a person

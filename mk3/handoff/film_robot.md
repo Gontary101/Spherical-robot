@@ -1,14 +1,15 @@
 # Film, section "the robot": how it is built and how its parts work together
 
 ## Now
-23 December 2026, 07:52 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
-- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
+23 December 2026, 08:40 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
+- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). The assembly has a plan in which all 949 pieces find a way (`robot_build.py`: 0 not free, 13.9 s of plan, 9.0 s of film). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
+- **Preview:** six of the seven shots are rendered small (640x360, 24 samples); the assembly is being rendered.
 - **Decided:** one place and height for the robot from the first part to the last, openly a device of the film (no stand); soft touch-down at the end from the physics recording. Camera closer as the robot grows, ball over half
   the picture's height when the hemispheres close. Fewer parts in the air, half the blur on small ones. Arm view closer, detent to be read. Section 2.5 s, whole ball, foam with its beads. `drive`, `arm`, battery pack
   or mast as close views. Every piece has a free way or goes in with its unit; cables may lie bent in place, but go through nothing.
-- **Running:** the new plan of the assembly (`tools/robot_build.py`: first the robot out of its units, then the units), on rented processors; stills of the changed shots.
-- **Next:** the proof `robot_build.py check 1.5`; the list of pieces without a free way to the coordinator; new stills; after the approval one line to the film agent (hooks: `robot_shots.Actors`, `robot_shots.ready`).
-- **Blocked by:** the drawers' locks have no way in the sequence.json of 06:17 (body's owner repairs it). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear` waits for the corrected one.
+- **Running:** the proof of that plan, `robot_build.py check 1.5`, on rented processors.
+- **Next:** faults of the proof written on the frames, the preview to the coordinator; verify for `arm`, `clear`, `section` and all shots in finer steps; one line to the film agent (hooks: `robot_shots.Actors`, `robot_shots.ready`).
+- **Blocked by:** the drawers' locks have no way in the sequence.json of 06:17 (a stand-in is used in the preview; the body's owner repairs it). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear` waits for the corrected one. `clear` and `assembly` need its entry in `out/joints.json` before they may be final.
 - **To go on:** read "Shots" and "How" below.
 
 ## Shots
@@ -16,13 +17,13 @@ First in the film, before `home`; `inside` goes. 24 frames a second, about 25 s.
 
 | id | s | picture | how things move | caption |
 |---|---|---|---|---|
-| `parts` | 4.0 | every part and screw laid out on the floor, seen from above; begins close over rows of screws, rises until all of it is in the picture | camera only | number of parts, counted from the CAD |
+| `parts` | 3.0 | every part and screw laid out on the floor, seen from above; begins close over rows of screws, rises until all of it is in the picture | camera only | number of parts, counted from the CAD |
 | `assembly` | 8 to 9 | goes on where `parts` ends: the units are put together over their places on the floor, then they come to the middle one after the other: frame, drives, wiring, packs, arms, hubs, hemispheres, caps; the closed ball sinks on its wheels | order and directions of `mk3/out/sequence.json` (cad/sequence.py) | none, or "In the order of the building guide" |
-| `drive` | 2.5 | close: drive, ring between the drives, hub, spokes, the wheel turns | joint of the wheel, at a real speed | name of the parts |
-| `arm` | 2.5 | close: the arm snaps out of its detent and swings out; the plate before it is shown clear; actuator, detent pins and balls, trunnion, tip wheels | joint of the arm, angles of `mk3/out/unfold.json`, speed of the recording | |
-| `pack` | 2.5 | close: a battery pack with its cells slides in; when it is in, the light lines come on (true: both packs feed the bus from which the 12 V converter is fed) | line of the pack in `sequence.json` | |
+| `drive` | 2.2 | close: drive, ring between the drives, hub, spokes, the wheel turns | joint of the wheel, at a real speed | name of the parts |
+| `arm` | 2.6 | close: the arm snaps out of its detent and swings out; the plate before it is shown clear; actuator, detent pins and balls, trunnion, tip wheels | joint of the arm, angles of `mk3/out/unfold.json`, speed of the recording | |
+| `pack` | 2.4 | close: a battery pack with its cells slides in; when it is in, the light lines come on (true: both packs feed the bus from which the 12 V converter is fed) | line of the pack in `sequence.json` | |
 | `mast` | 2.5 | in reserve: the mast goes up on its rack | lift of the mast, the pinion turns with it | |
-| `clear` | 4.0 | closed robot on the floor, tread and covers turn clear, arms unfold and wheels turn, shell comes back | physics recording (`takes.py`) | "Shell shown transparent" |
+| `clear` | 3.6 | closed robot on the floor, tread and covers turn clear, arms unfold and wheels turn, shell comes back | physics recording (`takes.py`) | "Shell shown transparent" |
 | `section` | 2.5 | a plane goes through the robot, true cut of the CAD | nothing moves but the plane | "Section through the axle" |
 
 ## Rules
@@ -34,7 +35,7 @@ First in the film, before `home`; `inside` goes. 24 frames a second, about 25 s.
 All in `mk3/demo/film`. `ROBOT` is a folder with everything about one state of the CAD: robot.glb, robot.json, parts.json (robot_parts.py), sequence.json (cad/sequence.py of the same CAD), robot_layout.json, robot_build.json.
 1. `<Python of the CAD> tools/robot_parts.py <ROBOT>`: about 10 minutes, 2 GB.
 2. `ROBOT=.. python3 tools/robot_layout.py draw`: 1 minute; ends with an error if a part is missing, tips over or touches another. `items.pkl` in the folder is its cache: delete it when robot.glb is new.
-3. `ROBOT=.. python3 tools/robot_build.py`: plan of the assembly, held against every other part (1 to 2 hours on one core; `free`: without looking for collisions). `order.json` in the folder: where the
-   sequence does not list something (cables, pads, labels), its place in the order; made again by itself when the CAD changes. Then `robot_build.py check 1.5 <cores>`: the proof, every pair, faults in `build_faults.json`.
+3. `ROBOT=.. python3 tools/robot_build.py`: plan of the assembly, held against every other part (about 6 minutes on one core, twice that when the machine is full; `free`: without looking for collisions; `TALK=1`: prints every piece). `order.json` in the folder: where the
+   sequence does not list something (cables, pads, labels), its place in the order; made again by itself when the CAD changes. Then `robot_build.py check 1.5 <cores>`: the proof, every pair, faults in `build_faults.json`. Then `ROBOT=.. python3 tools/robot_cut.py`: times and camera of the assembly from the plan, written into `tools/film_robot.json`.
 4. `ROBOT=.. FILM=tools/film_robot.json $BPY robot_shots.py -- still <shot> <frame> --scale .667 --samples 64`; then `finish.py view`. `-- verify <shot> --every 2`: verify.py's own check on these shots (not `parts` and `assembly`, they have their proof in 2 and 3).
 What a shot can ask for stands at the head of `robot_shots.py`. Work lamps: `"lamps"` in the shot. The middle of the robot is black on black: it gets its shape from large soft boxes that it reflects (one near the camera, one where a mirror in the robot's plane would show it).

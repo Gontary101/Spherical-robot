@@ -409,6 +409,7 @@ def pinned(s, have=None):
     w = json.load(open(SCENES))["studio" if s.get("scene") == "studio" else "campus"]; p = world(s); v = "WORKSHOP" if s.get("scene") == "studio" else "CAMPUS"
     if have is None and not os.path.exists(p): return f"no scene file at {p}: set {v} to the {w['name']}"
     have = have or sha(p)
+    if os.environ.get("LIGHT") and os.path.exists(p + ".of"): have = open(p + ".of").read().strip()      # a copy without its pictures, for checks only (tools/light.py): beside it lies the checksum of the file it was made of
     if not w["sha1"]: return f"no checksum of the {w['name']} in {os.path.basename(SCENES)} yet"
     return None if any(x.startswith(have) for x in w["sha1"]) else f"the scene file has sha1 {have}, the {w['name']}, has {w['sha1'][0][:16]} ({os.path.basename(SCENES)}): set {v} to the right file"
 

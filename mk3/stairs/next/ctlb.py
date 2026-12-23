@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs down, tail first: the way up run backwards, one nosing at a time, from rest to rest. The robot has turned round on the landing. The nose stays 40-50 degrees up.
 The front leg stands on the tread above and is dragged along: its clutch does not let it roll back, so its load brakes. The rear leg swings out past the edge below and
 lands two treads down as soon as it can reach (wheel 13-20 degrees over the edge); from there both legs carry a planned share of the weight and set the sinking speed."""

@@ -361,14 +361,15 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 ### blind_test (`mk3/handoff/blind_test.md`, changed 23 Dec, 07:36 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 07:50 UTC)
-23 December 2026, 07:52 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
-- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
+### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 08:35 UTC)
+23 December 2026, 08:40 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
+- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). The assembly has a plan in which all 949 pieces find a way (`robot_build.py`: 0 not free, 13.9 s of plan, 9.0 s of film). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
+- **Preview:** six of the seven shots are rendered small (640x360, 24 samples); the assembly is being rendered.
 - **Decided:** one place and height for the robot from the first part to the last, openly a device of the film (no stand); soft touch-down at the end from the physics recording. Camera closer as the robot grows, ball over half
   the picture's height when the hemispheres close. Fewer parts in the air, half the blur on small ones. Arm view closer, detent to be read. Section 2.5 s, whole ball, foam with its beads. `drive`, `arm`, battery pack
   or mast as close views. Every piece has a free way or goes in with its unit; cables may lie bent in place, but go through nothing.
-- **Running:** the new plan of the assembly (`tools/robot_build.py`: first the robot out of its units, then the units), on rented processors; stills of the changed shots.
-- **Next:** the proof `robot_build.py check 1.5`; the list of pieces without a free way to the coordinator; new stills; after the approval one line to the film agent (hooks: `robot_shots.Actors`, `robot_shots.ready`).
-- **Blocked by:** the drawers' locks have no way in the sequence.json of 06:17 (body's owner repairs it). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear` waits for the corrected one.
+- **Running:** the proof of that plan, `robot_build.py check 1.5`, on rented processors.
+- **Next:** faults of the proof written on the frames, the preview to the coordinator; verify for `arm`, `clear`, `section` and all shots in finer steps; one line to the film agent (hooks: `robot_shots.Actors`, `robot_shots.ready`).
+- **Blocked by:** the drawers' locks have no way in the sequence.json of 06:17 (a stand-in is used in the preview; the body's owner repairs it). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear` waits for the corrected one. `clear` and `assembly` need its entry in `out/joints.json` before they may be final.
 - **To go on:** read "Shots" and "How" below.
 <!-- live:end -->

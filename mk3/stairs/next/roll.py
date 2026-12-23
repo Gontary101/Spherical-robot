@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -101,7 +101,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
         s[10]+=jx_*nb[20]
         if nb[18]>0.:
             s[11]+=nb[16]/.03*.00035      # the gyro's zero, .02 deg/s (1 sigma)
-            C.reckon(s,own,s[3]*math.cos(yaw)+s[4]*math.sin(yaw),s[4]*math.cos(yaw)-s[3]*math.sin(yaw),dt,mem[17]>0 and mem[0]==0)
+            C.reckon(s,own,s[3]*math.cos(yaw)+s[4]*math.sin(yaw),s[4]*math.cos(yaw)-s[3]*math.sin(yaw),dt,C.rests(mem))
         ox_=s[0]-x00-(qpos[0]-x00)*kx_-(0. if nb[18]>0. else jl_)      # what the robot's own count has drifted
         cl=0 if mem[1]<2 else 2 if mem[1]>=n else 1
         if down and not (nb[15]>0. and gr[0]<3): control_down(s,P[cl],mem,Xk,Hk,n,M,dt,tau)

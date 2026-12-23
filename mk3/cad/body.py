@@ -109,15 +109,16 @@ class Kit:
 
 # ------------------------------------------------------------------------------------------------ frame
 def win(pts, r=5.0, m=1, y=(YP - 1, YO + 1)):
-    """Window through the plate: convex polygon with corners rounded to r (pts: x, z of the sharp corners)."""
+    """Window through the plate: convex polygon with corners rounded to r, one for all or one each (pts: x, z of the sharp corners)."""
     n, q = len(pts), []
+    rs = r if isinstance(r, tuple) else (r,) * n
     c = (sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n)
     for k in range(n):
         a, b, d = (Vector(pts[(k + i) % n][0], 0, pts[(k + i) % n][1]) for i in (-1, 0, 1))
         u, v = (a - b).normalized(), (d - b).normalized()
         w = (u + v).normalized()
-        o = b + w * (r / math.sqrt(max(1e-9, (1 - u.dot(v)) / 2)))
-        q += arc(r, 0, 345, 23, (o.x, o.z))
+        o = b + w * (rs[k] / math.sqrt(max(1e-9, (1 - u.dot(v)) / 2)))
+        q += arc(rs[k], 0, 345, 23, (o.x, o.z))
     return extrude_xz(hull2d([(m * x, z) for x, z in q]), *y)
 
 
@@ -209,7 +210,7 @@ def side_plate():
     w = ramps() + pockets()
     for m in (1, -1):
         w += [win([(6, -162), (6, -104), (64, -104), (64, -162)], 6, m), win([(76, -159), (76, -92), (108, -92), (160, -148), (160, -159)], 6, m), cyl(10.0, (m * P_X[0], YP - 1, P_X[1]), (m * P_X[0], YO + 1, P_X[1]))]
-    w += [win([(171, -81), (182, -75.2), (241, -63), (236, -80), (218, -118), (190, -118), (167, -101)], 9), win([(-170, -97), (-179, -86), (-189, -78.6), (-240, -66), (-236, -80), (-229, -97)], 6)]      # 9 mm beside the deck's ends, on which the plate leans
+    w += [win([(173, -77.2), (241, -63), (236, -80), (218, -118), (190, -118), (167, -101)], (16, 9, 9, 9, 9, 14)), win([(-170, -97), (-179, -86), (-189, -78.6), (-240, -66), (-236, -80), (-229, -97)], 6)]      # 8 mm beside the deck's ends, on which the plate leans
     w += [win([(109, -69), (109, -55), (128, -55), (137, -69)], 6)]        # only on the trunnion's side: on the actuator's side everything goes through here
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]

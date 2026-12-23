@@ -9,7 +9,7 @@ import os
 import sys
 
 import numpy as np
-from scipy.interpolate import CubicSpline, PchipInterpolator
+from scipy.interpolate import PchipInterpolator
 
 HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE); sys.path[:0] = [FILM, HERE]
 import filmspec as FS  # noqa: E402
@@ -19,9 +19,9 @@ SECONDS = 9.0                                                     # s, as long a
 STAND, HOLD = .45, .10                                            # s of the recording at the end; s everything lies still at the start
 # moment of the plan -> (pace, camera from the middle of the workshop, looks at, lens mm)
 WAY = [
-    ("end", 1.5, (-.03, -.05, 3.75), (0, 0, 0), 29.5),
+    ("end", 1.5, (0, -.05, 3.75), (0, 0, 0), 29.5),
     ("units", 1.8, (-1.05, -1.35, 2.75), (0, 0, .55), 29),
-    ("middle", 1.7, (-1.75, -1.65, 1.95), (0, 0, 1.03), 33),
+    ("middle", 1.7, (-1.45, -1.70, 1.95), (0, 0, 1.03), 34),
     ("left", 1.15, (-1.55, -1.75, 1.45), (0, -.03, 1.16), 42),
     ("last", 1.0, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47),
     ("stand", 1.0, (-1.45, -1.75, .62), (0, 0, .33), 47)]
@@ -38,7 +38,9 @@ def cut_(plan, f, n):
     """-> seconds, keys of the plan, of the camera's place, of its aim, of its lens over the shot (0 .. 1)"""
     U = plan["units"]; first = min(x["t"] for x in plan["pieces"].values() if "t" in x); at = dict(end=plan["end"], units=plan["units_from"], left=U["hemisphere L"]["t"] + .5, last=first, stand=-STAND); at["middle"] = (at["units"] + at["left"]) / 2; R = np.array([at[w[0]] for w in WAY])
     r = np.linspace(R[0], R[-1], 2001); p = PchipInterpolator(-R, [w[1] * (f if i < 3 else 1) for i, w in enumerate(WAY)])(-r); t = np.concatenate([[0], np.cumsum(-np.diff(r) * 2 / (p[1:] + p[:-1]))]) + HOLD; T = float(np.ceil(t[-1] * FS.film()["fps"]) / FS.film()["fps"]); t[-1] = T; tw = np.interp(-R, -r, t); tw[0] = 0
-    x = np.linspace(0, T, n); C = CubicSpline(tw, np.array([[*w[2], *w[3], w[4]] for w in WAY]), bc_type="clamped")(x); C[:, :2] += FS.STUDIO[:2]; C[:, 3:5] += FS.STUDIO[:2]; key = lambda v: dict(k=[[round(float(a / T), 5), np.round(b, 4).tolist()] for a, b in zip(x, v)], ease=False); far = np.linalg.norm(C[:, :3] - C[:, 3:6], axis=1)
+    x = np.linspace(0, T, n); o = np.array([np.subtract(w[2], w[3]) for w in WAY]); ball = np.c_[np.arctan2(o[:, 0], -o[:, 1]), np.arctan2(o[:, 2], np.hypot(o[:, 0], o[:, 1])), np.linalg.norm(o, axis=1)]      # round the place it looks at: angle, height, distance; so it turns evenly when it leaves the place straight above
+    V = np.c_[ball, np.array([[*w[3], w[4]] for w in WAY])]; C = PchipInterpolator([tw[0] - .5, *tw, tw[-1] + .5], np.r_[V[:1], V, V[-1:]])(x);      # never beyond the points; at rest at both ends
+    C[:, :3] = C[:, 3:6] + C[:, 2:3] * np.c_[np.sin(C[:, 0]) * np.cos(C[:, 1]), -np.cos(C[:, 0]) * np.cos(C[:, 1]), np.sin(C[:, 1])]; C[:, :2] += FS.STUDIO[:2]; C[:, 3:5] += FS.STUDIO[:2]; key = lambda v: dict(k=[[round(float(a / T), 5), np.round(b, 4).tolist()] for a, b in zip(x, v)], ease=False); far = np.linalg.norm(C[:, :3] - C[:, 3:6], axis=1)
     y = np.linspace(0, T, 121); return T, dict(k=[[round(float(a / T), 5), round(float(b), 4)] for a, b in zip(y, np.interp(y, [0, *t], [r[0], *r]))], ease=False), key(C[:, :3]), key(C[:, 3:6]), key(C[:, 6]), key(far)
 
 

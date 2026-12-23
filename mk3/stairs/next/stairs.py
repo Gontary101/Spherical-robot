@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """
 Stairs up, rest to rest: on every tread the robot stands still in the notch (both tyres against the riser, both tips down), then crosses one nosing in one go.
 
@@ -80,7 +80,7 @@ class StairClimber:
         s[5] = q["vz"]
         s[6], s[7], s[8], s[9], s[10], s[11] = -q["swing"], -q["pitch_rate"], q["roll"], q["roll_rate"], yaw, q["w"]
         s[12], s[13], s[14], s[15], s[16], s[17], s[18] = q["qF"], q["qR"], q["dF"], q["dR"], q["wl"], q["wr"], self.t
-        ctl.reckon(s, self.own, q["v"], q["vy"], dt, self.gave_up)      # from here on the map's pose is not used any more: when the localisation corrects itself, the robot must not drive after it
+        ctl.reckon(s, self.own, q["v"], q["vy"], dt, ctl.rests(self.mem))      # from here on the map's pose is not used any more: when the localisation corrects itself, the robot must not drive after it
         if self.t == 0: self.folded = min(s[12], s[13]) < ctl.STOW - math.pi / 2
         if self.test and (self.folded or abs(self.floor) > FLOOR): self.g[0], self.g[4] = 3, 0.0
         if self.hold and self.test and self.g[0] < 2: self.g[0], self.g[1], self.g[2], self.g[4], self.again = 2, 0.0, 0, 0.0, True      # asked to stop during the friction test: comes to rest; the whole test once more afterwards

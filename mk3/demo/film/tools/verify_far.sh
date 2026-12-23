@@ -16,12 +16,12 @@ cp $M/out/robot.glb $M/out/robot.json $M/out/pad_on_edge.json ${LEAVES:-../world
 up() { [ "$(GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh '?' "$2" | sed -n 's/^SIZES //p')" = "$(stat -c %s "$1")" ] || GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh "$1" "$2"; }
 for x in ${places//,/ }; do
   w=$CAMPUS; [ $x = studio ] && w=$WORKSHOP; l=out/light/$x.$(python3 -c "import sys, filmspec as F; print(F.sha(sys.argv[1]))" "$w").blend
-  [ -s $l ] || nice -n 12 choom -n 800 -- $B tools/light.py -- "$w" $l | tail -1; up $l film/out/$x.blend || exit 3
+  [ -s $l.of ] || nice -n 12 choom -n 800 -- $B tools/light.py -- "$w" $l | tail -1; up $l film/out/$x.blend && up $l.of film/out/$x.blend.of || exit 3
 done
 for a in people.blend gaits.npz; do up assets/$a film/assets/$a || exit 3; done
 one() {
   "$C" run $N 2 "bash mk3/demo/cloud/setup.sh python | tail -1; mkdir -p mk3/demo/rec mk3/out; cp far/rec/*.json mk3/demo/rec/; cp far/robot.* far/pad_on_edge.json mk3/out/; cp far/fall_out.json mk3/demo/world/; mkdir -p v_$1; cd mk3/demo/film; unset PYTHONPATH
-    export CAMPUS=\$PWD/out/campus.blend WORKSHOP=\$PWD/out/studio.blend FILM_OUT=/content/w/$N/v_$1; /content/bpyenv/bin/python verify.py -- $1 --every $every --json \$FILM_OUT/verify_$1.json > \$FILM_OUT/verify_$1.log 2>&1; r=\$?; tail -3 \$FILM_OUT/verify_$1.log; exit \$r" > out/far_$1.log 2>&1; r=$?
+    export LIGHT=1 CAMPUS=\$PWD/out/campus.blend WORKSHOP=\$PWD/out/studio.blend FILM_OUT=/content/w/$N/v_$1; /content/bpyenv/bin/python verify.py -- $1 --every $every --json \$FILM_OUT/verify_$1.json > \$FILM_OUT/verify_$1.log 2>&1; r=\$?; tail -3 \$FILM_OUT/verify_$1.log; exit \$r" > out/far_$1.log 2>&1; r=$?
   "$C" get $N v_$1 $PWD/$t/$1.tgz > /dev/null 2>&1; mkdir -p $t/$1; tar xzf $t/$1.tgz -C $t/$1 --strip-components=1 && cp $t/$1/verify_$1.* out/ && echo "$1: exit $r, $(tail -1 out/verify_$1.log)" || echo "$1: exit $r, nothing came back: out/far_$1.log"
   return $r
 }

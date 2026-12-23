@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:23 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs up: from rest to rest, one nosing at a time. Planar references over the contact angle of the wheel on the nosing it climbs."""
 import math, numpy as np
 from numba import njit
@@ -100,10 +100,15 @@ def first(X,H,n,mx1,mx2,mh1,mh2,est):
     est[:]=0.; est[0]=clamp(mx2-mx1,.22,.42); est[1]=1/SA**2; est[2]=.15*mh1+.85*(mh2-mh1); est[3]=1/SQ**2; est[10]=1/SB**2; X[1]=mx1; H[1]=.3*mh1+.7*est[2]
     for j in range(2,n+1): X[j]=X[j-1]+est[0]; H[j]=H[j-1]+est[2]
 @njit(cache=True,error_model='numpy')
+def rests(mem):
+    "it stands for longer: given up, or asked to stop (from outside), in a notch or before the first riser"
+    return mem[0]==0 and (mem[17]>0 or mem[68]>0 and (mem[25]>0 or mem[69]>0))
+@njit(cache=True,error_model='numpy')
 def reckon(s,o,v,vy,dt,stopped):
     """The robot's own place, height and heading, counted from the wheels, the inertia and the gyro since the start. The climber knows nothing else: when the localisation corrects itself, a robot that holds a place
     in the MAP drives there. s[0], s[1], s[2], s[10]: the pose as the map has it now, replaced here; v, vy: speed along and across the robot, s[5] up, s[11] turning. o: own x, y, z, heading; map minus own x; started; mean
-    speeds. stopped: it has given up and stands: then what the sensors creep while nothing moves is not counted"""
+    speeds. stopped: it has given up, or it was asked to stop, and stands (rests): then what the sensors creep while nothing moves is not counted. Without that a stop of 10 min turned its own heading
+    by the gyro's zero, .02 deg/s, and it fell sideways when it went on"""
     x=s[0]
     if o[5]==0.: o[0],o[1],o[2],o[3],o[5]=s[0],s[1],s[2],s[10],1.
     else:

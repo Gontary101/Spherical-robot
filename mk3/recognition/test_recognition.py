@@ -633,6 +633,27 @@ def test_belief_stood_there_before():
     assert all(q[1] == "follow" and q[2] < .5 for seed in range(4) for q in drive(stops, None, 16, bike, True, seed) if q[0] > 2)
 
 
+def test_belief_stops_where_somebody_stood():
+    """23 December, seed 3: somebody stood behind the guide and walked off unseen, in the guide's shadow; then the guide stops at that very place, in plain view. They stay the guide."""
+    import belief
+    way = walk((0, 2, 0), (6, 2, 0), (8.5, 4.5, 0), (30, 4.5, 0))
+    for seed in range(4):
+        r, B, me = np.random.default_rng(seed), belief.Belief(seed=seed), np.zeros(2)
+        a = np.linspace(math.pi * .6, math.pi * 1.4, 14)
+        arc = .18 * np.c_[np.cos(a), np.sin(a)]
+        for i in range(150):
+            t = .1 * i
+            g = np.array(way(t), float)
+            seen = 1.0 < t < 5.0                              # (from 5 s on the other one is hidden by the guide, and gone)
+            C = np.concatenate([g + arc] + [np.array([4.5, 0]) + arc] * seen) + r.normal(0, .015, (14 * (1 + seen), 2))
+            v = (g - way(t - .1)) / .1 if t > .1 else np.zeros(2)
+            B.step(t, me, 0.0, [(1, *g, *v, .1, .2, .25, 0.0)], [dict(t=t, side=1, xy=me, yaw=0.0, finds=[dict(cls="person", conf=.8, at=tuple(g), sd=.05, fit=True)])] if i % 3 == 0 else [], np.c_[C, np.ones(len(C))])
+            if i == 10:
+                B.begin(next(iter(B.B)))
+            q, b = B.state() if B.on else (None, None)
+            assert t < 2 or q == "follow" and np.linalg.norm(b["x"] - g) < .4, (seed, t, q)
+
+
 def test_belief_who_stood_there_gives_back():
     """Somebody who has stood 3.5 m beside for some time holds a little of the belief (the tracker had mixed two people up). What they give up goes to the guide in plain view; it must not come back to them
     as "somebody new just where the guide may be" when they walk on (small worlds, 121)."""

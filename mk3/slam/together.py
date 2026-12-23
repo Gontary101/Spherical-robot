@@ -1,6 +1,7 @@
 """Both sides of MAP.md at work at once: autonomy's Play drives a mission of the quarter, this mapper gives it the only map it has.
     together.py <mission> <out.npz> [--full] [--filter] [--leg place,place,...] [--until s] [--seed n] [--rounds n]
 What the robot gets beforehand: where it starts, where the places are, and the rules that people have drawn (roads, stairs, closed). No wall, no kerb, no tree.
+--wrong    way,shift,back: a false loop put in by hand: at so many metres of way the map says for the next `back` metres, and says it is sure, that the robot stands `shift` m further on than it does
 --full     the robot in full physics (else autonomy's kinematic stand-in)
 --filter   its pose comes from lio.py on 200 000 rays a second, IMU and wheels (needs --full); else from simworld.Odometry, which has the errors measured in the README, and the keyframes are its thin scans
 The truth is read for the figures at the end only: how far the place on the map is off, loops wrong by more than 0.5 m or 5 deg, how much of the map is right, and whether a corrected map jolts the drive.
@@ -122,7 +123,7 @@ class Senses:
 
 
 class Together:
-    def __init__(self, P, filtered, seed):
+    def __init__(self, P, filtered, seed, wrong=None):
         prior, sim = P.w.prior, P.sim
         self.P, self.sim, self.nav, self.see = P, sim, P.nav, sim.sense
         rules = {k: prior[k] for k in ("closed", "stairs", "roads", "cell", "origin") if k in prior}
@@ -133,7 +134,26 @@ class Together:
         self.nav.prior, self.nav.learner = empty, self.M.learn     # the first tick draws with it
         self.last, self.sent, self.number, self.cuts, self.told = None, -9.0, -1, 0, None
         self.rows, self.true, self.maps, self.ms = [], [], [], []
+        self.wrong, self.lies, self.told_by = wrong, [], []        # way, shift, back; when it began and ended; what the drive was doing, tick by tick
         sim.sense = self.sense
+
+    def lie(self, t):
+        """As a false loop does it: the pose jumps, the newest 10 m of ground come along, the 40 m before are stretched, everything older stays. No loop is looked for meanwhile, so that nothing takes it back early."""
+        S, (a, d, b) = self.M.S, self.wrong
+        way = np.array(S.way)
+        if not self.lies and way[-1] >= a and self.M.sure is True:
+            h = heading(S.G.T[-1])
+            for k, s in enumerate(np.clip((way - way[-1] + 50) / 40, 0, 1)):
+                S.G.T[k] = S.G.T[k].copy()
+                S.G.T[k][:2, 3] += s * d * np.array([math.cos(h), math.sin(h)])
+            S.loops, self.end = False, way[-1] + b
+        elif len(self.lies) == 1 and way[-1] >= self.end:
+            S.loops, S.G.T = True, S.G.balance()
+        else:
+            return False
+        self.lies.append(t)
+        self.M.number += 1
+        return True
 
     def sense(self):
         p, M, nav = self.see(), self.M, self.nav
@@ -160,6 +180,7 @@ class Together:
             x = x[np.unique(np.floor(x / 0.12).astype(np.int64) @ [1, 4096, 4096 ** 2], return_index=True)[1]]
             self.true.append(np.r_[p["t"], s["pos"], s["R"].ravel()])
             moved = M.keyframe(T, x.astype(np.float32), p["t"])
+            moved |= bool(self.wrong) and self.lie(p["t"])
         if M.tiles and (moved or M.number != self.number or M.sure != self.told or self.sent < STAND < p["t"] or p["t"] - self.sent > EVERY):
             nav.new_map(M.prior(), M.p2m(), M.number, M.sure if self.S is None or p["t"] > STAND else False)
             self.maps.append((p["t"], M.number, {True: 2, False: 0}.get(M.sure, 1), moved))
@@ -169,6 +190,8 @@ class Together:
         if was is not None:
             at = was[0] * p["pos"][0] - was[1] * p["pos"][1] + was[2], was[1] * p["pos"][0] + was[0] * p["pos"][1] + was[3]
         self.rows.append((p["t"], *at, *s["pos"][:2], s["v"], s["w"], nav.cmd["v"], nav.cmd["w"], nav.number if hasattr(nav, "number") else 0, {True: 2, False: 0}.get(M.sure, 1), *p["pos"], p["yaw"]))
+        g = nav._goal_odom()[0] if nav.goal is not None else (np.nan, np.nan)
+        self.told_by.append((nav.stopped_by or "", nav.why["state"] if getattr(nav, "why", None) else "", *map(float, g), nav.terrain.ramps is not None))
         return p
 
     def result(self):
@@ -186,6 +209,14 @@ class Together:
                    maps=len(self.maps), corrected=sum(bool(a[3]) for a in self.maps), cuts=self.cuts, map_ms=[round(float(v), 1) for v in (np.mean(self.ms), np.percentile(self.ms, 99), np.max(self.ms))])
         if self.S is not None:
             out["filter_ms"] = [round(float(v)) for v in (np.median(self.S.ms), np.percentile(self.S.ms, 99))]
+        for k, a in enumerate(self.lies):                          # what a map did that was wrong while it said that it was sure
+            b = self.lies[k + 1] if k + 1 < len(self.lies) else np.inf
+            m, go = (z[:, 0] >= a) & (z[:, 0] < b), z[(z[:, 0] >= a) & (np.abs(z[:, 5]) > 0.1), 0]
+            q = [x for x, y in zip(self.told_by, m) if y]
+            out["lie" if k == 0 else "after"] = dict(t=a, way=round(float(np.hypot(*np.diff(z[m][:, 3:5], axis=0).T).sum()), 1), seconds=round(0.1 * int(m.sum()), 1), off=round(float(np.nanmax(off[m])), 1),
+                                                     until_it_moves=round(float(go[0] - a), 1) if len(go) else None, stopped={w: round(0.1 * sum(x[0] == w for x in q), 1) for w in {x[0] for x in q} if w},
+                                                     doing={w: round(0.1 * sum(x[1] == w for x in q), 1) for w in sorted({x[1] for x in q})}, ramps=any(x[4] for x in q),
+                                                     touches=[(c["t"], c["thing"], c["kind"]) for c in self.sim.touches if a <= c["t"] < b], rims=[(c["t"], c["obstacle"], round(float(c["speed"]), 2)) for c in self.sim.hits if a <= c["t"] < b])
         n = len(G.odo) - 1
         out["end_off_without_loops"] = round(float(np.linalg.norm((L.flat(true[0]) @ L.inv(L.flat(G.odo[0])) @ G.odo[n])[:2, 3] - true[n][:2, 3])), 2) if not self.cuts else None
         # does a corrected map jolt the drive? change of the command in one tick, at the ticks after a new map and at all others
@@ -204,7 +235,7 @@ class Together:
         a, b = ((y - t["origin"][1]) / t["cell"]).astype(int), ((x - t["origin"][0]) / t["cell"]).astype(int)
         k = (a >= 0) & (b >= 0) & (a < d.shape[0]) & (b < d.shape[1])
         out["closed_at_a_true_wall"] = round(float((d[a[k], b[k]] < 0.2).mean()), 3) if k.any() else None
-        return out, dict(rows=z, true=np.array(self.true), maps=np.array(self.maps, float), loops=json.dumps([dict(t=int(x["t"]), q=int(x["q"])) for x in G.loops]), occ=m["occ"], origin=m["origin"])
+        return out, dict(rows=z, true=np.array(self.true), maps=np.array(self.maps, float), told_by=json.dumps(self.told_by), loops=json.dumps([dict(t=int(x["t"]), q=int(x["q"])) for x in G.loops]), occ=m["occ"], origin=m["origin"])
 
 
 def main():
@@ -212,9 +243,10 @@ def main():
     ap.add_argument("mission"), ap.add_argument("out")
     ap.add_argument("--full", action="store_true"), ap.add_argument("--filter", action="store_true")
     ap.add_argument("--leg"), ap.add_argument("--until", type=float, default=1e9), ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--wrong", type=lambda q: [float(v) for v in q.split(",")])
     a = ap.parse_args()
     P = play.Play(a.mission, a.full, a.seed, leg=a.leg and a.leg.split(","))
-    W, wall, kept = Together(P, a.filter, a.seed), 0.0, 0
+    W, wall, kept = Together(P, a.filter, a.seed, a.wrong), 0.0, 0
     while True:
         r = P.run(min(P.sim.t + 10, a.until))
         wall, bad = wall + r["wall"], [e for e in P.done if not e["ok"]]
