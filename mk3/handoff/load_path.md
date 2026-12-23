@@ -1,5 +1,7 @@
 # Mk3 load paths and numerical evidence
 
+For the later channel and PA12 revisions see the [redesign study](redesign.md).
+
 23 December 2026 on `codex/mk3-verification`. **Simulation only. Nothing has been built or measured. The frame and wheel have open failures.** All figures refer to the unchanged Mk3 geometry at `6cbfab2`. Different calculation models are kept separate. None of the following runs authorises manufacture or a release.
 
 ## Now

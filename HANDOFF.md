@@ -1,8 +1,9 @@
 # HANDOFF: how to go on with this project
 
-**Read the [23 December verification report](mk3/handoff/verification.md) first on `codex/mk3-verification`.**
-The working simulation has new inertias. Historical releases and recordings below refer to their original models.
-**Mechanical release blocked.** See [front frame and rim failures](mk3/handoff/load_path.md). The deck and right plate miss the required factors without the opposite bearing. Printed rim strain reached 4.52% against 2.50% allowed. Nothing has been built or tested on hardware.
+**Start with the [deck and rim redesign](mk3/handoff/redesign.md) on `codex/mk3-load-paths`. Mechanical release blocked.**
+The machined deck meets the calculated stress limits in the states screened. The right plate and loaded clearances remain open. Nothing has been built or tested on hardware.
+
+The [verification report](mk3/handoff/verification.md) and [original frame and rim failures](mk3/handoff/load_path.md) describe the earlier branch. Historical inertias, costs and recordings apply to their original models.
 
 Read this first if you take over, whoever or whatever you are (a person, or an agent of any make). It needs no knowledge of earlier conversations and
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put

@@ -246,7 +246,7 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
 - **Pan ends** retain the four reliefs and 1.5 mm stand-off. The pan screws and flanges carry load. The projecting sheet edges must stay free under load.
 - **Deck candidate** is one machined 7075-T651 channel, ending with both rails at |x| 150. It has no bend reliefs or overhanging ears. The M4 screws at |x| 138, 120, 70 and the centre engage the rails directly. See PRINTING.md for build assumptions. Earlier strength, access and clearance numbers in this guide are historical until repeated on this geometry.
-- **Printed rim candidate** keeps the 1.5 mm web and the 3 mm seam. Its through-arch nuts move to r 233.5. A tangent curve spreads bending from r 238 to 249. Rerun the wheel contact calculation after changing its stiffness.
+- **Printed rim candidate** keeps the 1.5 mm web and the 3 mm seam. Its through-arch nuts move to r 233.5. A tangent curve spreads bending from r 238 to 249. The nine lower nut seats on each side have R1.3 fillets. See the [redesign study](../handoff/redesign.md) for strength and clearance failures. Rerun the wheel contact calculation after changing stiffness.
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the
@@ -254,9 +254,9 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
 - **Rim** (`plate_rim_L0` ... `_L4`, `_R0` ... `_R4`): the plate ends at r 246, 2 mm outside its arch. What stands out to r 287 is printed: flange r 228 ... 238 under the end of the plate and under the arch, web 1.5 mm at
   |y| 60 ... 61.5, lip r 279 ... 287. In a hard tilted landing the wheel's edge pushes the lip in to |y| 50.3; the web bends, the frame feels 0.17 kN at most. So behind it nothing may stand: belt panels and drawer faces end at |y| 55.6,
   from r 250 on at 48.7, and a lip of 0.6 mm printed on their edge closes the seam to the eye but for 1.8 mm; it folds down when the rim comes. Lower ends at -39 and 219 deg, the outer face falls back by 2.6 mm from -26 to -36 deg.
-  - Pieces meet at 25, 66, 114 and 155 deg with 1.2 mm between them; a strip of carbon 3 x 2 mm under the light line takes the load across.
-  - Change a piece: wheel off, plug of the light line apart (in the bowl), line and strip out of the groove, the piece's own screws out (4 to 7 M3), slide it off outward. Belt panel, arm and body stay as they are: the panel's
-    three screws go through the flange in metal bushes that stand in open slots. Lay the line in again with new tape 0.1 mm.
+  - Pieces meet at 25, 66, 114 and 155 deg with 1.2 mm between them. A precurved carbon arc, 1.5 mm radially by 2.9 mm axially, bridges them alongside the LED under the lip. Leave the PA12 wall continuous at both ends of the arc.
+  - Change a piece: wheel off, plug of the light line apart (in the bowl), peel off the line and carbon arc together, the piece's own screws out (4 to 7 M3), slide it off outward. Belt panel, arm and body stay as they are: the panel's
+    three screws go through the flange in metal bushes that stand in open slots. Fit the line and arc again with new 0.1 mm mounting tape under the lip.
   - **No hand on it:** it gives way under 50 N and touches the wheel. It says so itself, a crossed-out hand, engraved and painted white, on the inner face at 75 and 105 deg, where one looks when reaching in from above.
 - **Light line**: 40 % of its light is the most it ever gets, 3.4 W per m: the printed rim leads its heat away badly and gets some 14 K warmer than the air. A resistor of 6.8 ohm, 3 W in the lead of each line sees to that, whatever
   the software asks for.

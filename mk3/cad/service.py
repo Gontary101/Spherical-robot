@@ -89,7 +89,7 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Lift the antennas' lead with its grommet out of the slot in the housing's wall. Push the two loom grommets out (they are slit) and draw the plugs through the windows one by one, "
             "a string tied to each: it pulls them in again." for k in ("computer out", "change the rubber of the front arm's rest")} | \
         {"change the printed rim, all five pieces": "Only the broken piece has to go: each one slides off with the others in place, 4 to 7 screws, about 15 minutes with the wheel already off, a whole rim 30 (estimated). "
-            "Before it: pull the plug of the light line in the bowl apart and draw the line with its carbon strip out of the groove. After it: new mounting tape 0.1 mm in the groove, strip and line in again. The nuts sit in the new piece. The belt panel stays: its screws pass by."} | \
+            "Unplug the light line in the bowl and peel the line and carbon arc together from under the lip. Refit them with new 0.1 mm mounting tape under the arc. The nuts sit in the new piece. The screws of the belt panel pass by it."} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 
