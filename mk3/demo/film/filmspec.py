@@ -197,9 +197,9 @@ def film(path=None):
         for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}"):
             if os.path.exists(os.path.join(REC, r + ".json")): s["rec"] = r; break
     t = w = 0; place = {}
-    for s in F["shots"]:                                         # time of the wind: the place in the whole list, recorded yet or not. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
+    for s in F["shots"]:                                         # time of the wind: the place among all shots in town, recorded yet or not; the workshop has no wind and does not move it on. "start" moves when a missing recording arrives, and the wind would jump inside a shot that is half rendered
         n = int(round(s["dur"] * F["fps"])); a = place.get(s.get("only_without") or s.get("instead_of"))
-        place[s["id"]] = w if a is None else a; w += n if a is None else 0; s["wind"] = s.get("wind_at", place[s["id"]] / F["fps"])
+        place[s["id"]] = w if a is None else a; w += n if a is None and s["scene"] == "campus" else 0; s["wind"] = s.get("wind_at", place[s["id"]] / F["fps"])
     t = 0; F["missing"] = {}; there = {s["id"] for s in F["shots"] if os.path.exists(os.path.join(REC, s["rec"] + ".json"))}
     for s in list(F["shots"]):
         why = None if os.path.exists(os.path.join(REC, s["rec"] + ".json")) else f"no recording {s['rec']}"

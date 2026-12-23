@@ -12,7 +12,7 @@ Everything is in mk3/recognition; results, licences, sources and what is assumed
 - Known and left: passing close to a thing, the LiDAR track of the guide can stay on the thing (seeds 4, 5, same corner); noticed after 2 to 5 s, the robot stops and searches.
 - NEXT TABLE, one frozen copy, new walkers: seeds 0 to 5 with names, without, oracle. It waits for autonomy's word on the stand above. IN if 5 of 6 arrive, right at least 80 %, 0 touches while the robot moves, at most 3 s behind somebody else, and better than without names. OUT: not in the film, README says "not reliable".
 - Seeds 0 to 5 were used for the repair: they only decide whether seeds 10 to 17 are spent. **Proof is 10 to 17 alone; not driven.**
-- Limits known: people dressed alike (small worlds: 0.8 to 2.0 % of the time behind somebody else), nothing readable beyond 6 m, clothes measured on 7 artificial people only.
+- Limits known: people dressed alike (small worlds: 1.6 % of the time behind somebody else, once 14 s in one piece), nothing readable beyond 6 m, clothes measured on 7 artificial people only.
 - After that: bollards at night (at most 1.3 times), "lost ball" (6 seeds), lines for stack.py only if names bring something.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=180 TRACE=1 python trial.py follow out.jsonl with day 0-5 stops`, then `without` and `oracle`, then `trial.py table out.jsonl` (15 to 25 minutes a seed and core).
 

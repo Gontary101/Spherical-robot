@@ -141,7 +141,7 @@ def job(W, steps, U, start=None):
 def main():
     t = time.time()
     parts, joints, links = build(verbose=False)
-    parts = [p for p in parts if p.kind != "consumable"]
+    parts = [p for p in parts if p.kind != "consumable" or p.name.startswith("drawer_runner")]          # tapes and labels give way; the runners once ran into press nuts unnoticed
     U, out, nbad, last, W = units(), {}, 0, None, None
     only = sys.argv[1:]
     for k, steps in sorted(((k, s) for k, s in JOBS.items() if not only or any(o in k for o in only)), key=lambda q: q[0] in POSED):

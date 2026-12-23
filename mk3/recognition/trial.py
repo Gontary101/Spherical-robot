@@ -309,7 +309,7 @@ class Near:
         L = [q for q in self.H.get(n, ()) if t - self.LAST - 1e-6 < q[0] <= t + .051]
         return dict(robot_m=round(sum(q[1] for q in L), 3), person_m=round(sum(q[2] for q in L), 3))
 
-    def result(self, touches):
+    def result(self, touches, people=None):
         """touches with the shares of the last second (by: who took off more; play.py's own word as "play"), the least free distance, and what the robot itself took off below 1 m."""
         T = []
         for q in touches:
@@ -317,7 +317,7 @@ class Near:
             if q["thing"] in self.last:
                 e.update(self.last[q["thing"]].get(q["t"]) or {})
             T.append(e)
-        return dict(touches=T, near=self.least, crept=round(self.crept, 2), crept_fastest=round(self.fastest, 2))
+        return dict(touches=T, people=people, near=self.least, crept=round(self.crept, 2), crept_fastest=round(self.fastest, 2))
 
 
 def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=None):
@@ -460,7 +460,7 @@ def follow(mode, light, seed, stops):
         return c
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 170)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"]), steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 ended_far=round(math.dist(A.find("guide")["p"], P.sim.plane_xy()), 1), share=R["follow"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1), **{k: round(v, 1) if isinstance(v, float) else v for k, v in log.items()})
 
 
@@ -544,7 +544,7 @@ def ball(mode, light, seed):
         return c
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 420)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"]), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], less=len(nav.less), slowed=round(nav.slowed, 1), **log)
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], less=len(nav.less), slowed=round(nav.slowed, 1), **log)
 
 
 def plain(mid, mode, light, seed):
@@ -572,7 +572,7 @@ def plain(mid, mode, light, seed):
     say, said = P.say, []
     P.say = lambda text: (said.append([round(P.sim.t, 1), *P.sim.plane_xy().round(1).tolist(), str(text)[:90]]), say(text))[1]
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"]), said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), said=said if os.environ.get("TRACE") else None, way=[q[:3] for q in P.track[::10]] if os.environ.get("TRACE") else None, steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]], nearest_person=near[0], speed_then=near[1], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
 def _walls(n):
@@ -614,13 +614,14 @@ def posts(mode, light, seed):
         return order(p)
     P.mis.step = tick
     R = P.run(until=float(os.environ.get("UNTIL", 200)))
-    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"]), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
+    return dict(finished=R["finished"], seconds=R["seconds"], driven=R["driven"], **P.near.result(R["touches"], R.get("people")), steps=[(e["place"], e["ok"], e["took"], e["why"]) for e in R["steps"]],
                 stood=round(log["stood"], 1), longest_stand=round(log["longest"], 1), most_named=log["named"], less=len(P.nav.less), slowed=round(P.nav.slowed, 1))
 
 
 def table(*files):
     """The table of "follow me" out of result files. Rule, fixed before the seeds 10 to 17 were driven: per seed the time of the longer of the runs counts for all of them; what a run
-    that ended earlier is short of counts as lost. So a robot that gives up early gains nothing by it."""
+    that gave up earlier is short of counts as lost. So a robot that gives up early gains nothing by it. A run that arrived counts its own time (changed 23 December 05:30 UTC, before the table of seeds 0 to 5:
+    a run with the true guide that stood still to the end would otherwise have made the others look worse). touches: all / by the robot while it moved (allowed: 0)."""
     L = {}
     for f in files:
         for q in open(f):
@@ -630,10 +631,11 @@ def table(*files):
     S, modes = {}, sorted({m for q in L.values() for m in q}, reverse=True)
     full = {k: v for k, v in L.items() if len(v) == len(modes)}
     for s, v in sorted(L.items()):
-        T = max(sum(q[k] for k in ("right", "wrong", "lost", "thing")) for q in v.values())
+        most = max(sum(q[k] for k in ("right", "wrong", "lost", "thing")) for q in v.values())
         for m, q in sorted(v.items(), reverse=True):
+            T = sum(q[k] for k in ("right", "wrong", "lost", "thing")) if q["finished"] else most
             a = [q["right"] / T, (q["wrong"] + q["thing"]) / T, 1 - (q["right"] + q["wrong"] + q["thing"]) / T, q["longest_wrong"], q["finished"], len(q["touches"]), q["seconds"], (q.get("near") or {}).get("free")]
-            print(f"seed {s:2d} {m:8s} right {a[0]:4.0%}  wrong {a[1]:4.0%}  lost {a[2]:4.0%}  longest wrong {a[3]:5.1f} s  {'arrived' if a[4] else 'not arrived':11s}  touches {a[5]}  nearest {a[7]}  ended {a[6]:5.1f} s  {q['steps'][-1][-1] if q['steps'] else ''}")
+            print(f"seed {s:2d} {m:8s} right {a[0]:4.0%}  wrong {a[1]:4.0%}  lost {a[2]:4.0%}  longest wrong {a[3]:5.1f} s  {'arrived' if a[4] else 'not arrived':11s}  touches {a[5]}/{(q.get('people') or {}).get('robot_moved', '?')}  nearest {a[7]}  ended {a[6]:5.1f} s  {q['steps'][-1][-1] if q['steps'] else ''}")
             if s in full:
                 S.setdefault(m, []).append(a[:7])
     for m in modes:

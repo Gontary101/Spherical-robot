@@ -72,8 +72,12 @@ before, half after the jump. Both led to the rule in the next section; the numbe
 result, but a job list ran its odometry all the same: 357 m, 0.18 % over 100 m, 0.18 m off at the end, tilt 0.44 deg after 20 s, at most 0.68.
 
 ### The cut: carried, fallen, or lost
-The track is cut when the last map can no longer be trusted: a new piece of map begins, no loop may use points from both sides, and the two sides are joined only by three loops that tell the same story, at the earliest after 10 m of way. From the cut
-until then `Mapper.sure` is False and there is no place in the old map: the robot says that it does not know where it is.
+The track is cut when the last map can no longer be trusted: a new piece of map begins and no loop may use points from both sides. From the cut on `Mapper.sure` is False and there is no place in the old map: the robot says that it does not know
+where it is, until the two sides are joined. That takes a place that fits by itself (score above 0.78 instead of 0.70) and better than every other place it can have got to since the last sound moment (2 m/s times the time), and besides either
+- one witness that knows nothing of the scans' fit: IMU, wheels and scans had guessed the same movement across the cut, to 0.3 m + 1 % of the way and 3 deg (with half of that a share of 0.6 is enough instead of 0.7), or
+- three loops that tell the same story, two more than tell another one, after 10 m of way (4 m after a short lift).
+
+Put down somewhere, or switched off in between, there is no guess: then only the second way is open.
 
 | what cuts | with what | on the real robot |
 |---|---|---|

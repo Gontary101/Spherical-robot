@@ -1911,7 +1911,7 @@ def _comp(n):
 
 def _drawer(t):
     own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch", "latch_shaft", "latch_crank", "latch_case", "latch_cover", "latch_ball", "latch_bolt0", "latch_bolt1")]
-    return lambda n: n in own or n.startswith((f"face_screw_{t}", f"latch_screw_{t}", f"knob_screw_{t}"))
+    return lambda n: n in own or n.startswith((f"face_screw_{t}", f"latch_screw_{t}", f"knob_screw_{t}")) or n.startswith("drawer_runner") and n.endswith(f"_{t}")
 
 
 def _mast(n):

@@ -157,6 +157,8 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
   1.40 m and 0.18 to 0.75 m height, learned from the first six looks beside the guide, forgotten with the mission). No face, no knowledge WHO it is. Things that are no person hold no share.
 - Followed from 0.8 on; below that the robot goes slowly (0.6 m/s) to where the belief lies; if somebody else has 0.3 or more it follows nobody and looks. Out of sight: once to the last sure place (at most 15 m, only over ground it has seen,
   never into a road), then it turns where a look is worth most; after 30 s it says that it lost them and waits.
+- Whoever may be the guide (0.1 or more) but stays doubtful is approached for a better look, to 2.5 m, at most 0.6 m/s, **once per person and search**: not again if they walk off or get a new number, and never after them.
+- A guide the camera shows on their track can only be taken over by somebody within 1.2 m of them. A stranger seen by the camera only gets a new number every metre; they stay the same stranger for 3 s.
 - The belief decides on the person, never on where it is safe to drive.
 
 **How far to trust the clothes.** Measured on 550 looks at 7 artificial people, judged on people left out of the fit: one look puts the same person before another in 89 % by day, 80 % at dusk, 77 % at night; nothing is readable beyond 6 m.
@@ -165,12 +167,13 @@ The simulation draws from the same looks, so this is an upper bound. Therefore o
 
 | clothes | guide | nobody | somebody else | surely somebody else, longest | worlds below 80 % |
 |---|---|---|---|---|---|
-| as measured (one look right in 87 %) | 97.4 % | 2.1 % | 0.6 % | 8.8 s | 3 |
-| one look right in 65 % | 87.9 % | 11.3 % | 0.8 % | 8.5 s | 17 |
-| all three people dressed alike | 91.8 % | 6.2 % | **2.0 %** | 8.5 s | 10 |
+| as measured (one look right in 87 %) | 96.7 % | 2.5 % | 0.8 % | 8.4 s | 3 |
+| one look right in 65 % | 91.1 % | 8.2 % | 0.7 % | 7.9 s | 10 |
+| all three people dressed alike | 94.4 % | 4.0 % | **1.6 %** | 14.3 s | 5 |
+| as measured, the two others known to the camera only | 97.1 % | 2.8 % | 0.1 % | 0.5 s | 3 |
 
-Limits: people dressed alike are told apart by place alone. In one world of 64 the robot surely followed somebody else for 8.8 s: they stepped out of the only corner left unseen, and nothing asks for a look at the clothes before it is sure.
-If the robot stands, every picture shows the same view and a found guide can stay at 0.3 to 0.5 (3 of 24 runs of one of the tests).
+Limits: people dressed alike are told apart by place alone. In one world of 64 the robot surely followed somebody else for 8.4 s: they stepped out of the only corner left unseen, and nothing asks for a look at the clothes before it is sure.
+If the robot stands, every picture shows the same view and a found guide could stay at 0.3 to 0.5 (3 of 24 runs of one of the tests with the first version); that is why it goes nearer.
 
 ## Missions
 
@@ -179,15 +182,22 @@ In every run it records: `less` = how often the planner lacked somebody it would
 `crept` = metres the robot itself went nearer to somebody below 1 m; and for a touch the metres robot and person each took off the distance in the last second. Names only add rows to the list of people that the planner
 and autonomy's last check before the wheels use, they never take one away.
 
-**"Follow me", tuning seeds, so no proof** (person walks 35 m through the quarter and stops on the way; code of 23 December 00:29 UTC). The counted seeds 10 to 17 have not been driven.
+**"Follow me", first version of the belief** (the person walks 35 m through the quarter and stops on the way; day, autonomy 8e128b7c, its walkers before 23 December 05:10 UTC). These seeds were used for the repair, so they prove nothing.
 
-| seed | names | right person | lost | wrong person | end | touches | smallest free distance |
+| seed | guide known from | right person | lost | longest behind somebody else | end | touches | smallest free distance |
 |---|---|---|---|---|---|---|---|
-| 0 | with | 74 % | 23 % | 1.4 s | lost the person at 106 s | 0 | 0.58 m |
-| 1 | with | 84 % | 11 % | 0 s | arrived, 118 s | 0 | 0.58 m |
+| 0 | names | 88 % | 4 % | 0 s | arrived, 98 s | 0 | 0.57 m |
+| 1 | names | 53 % | 38 % | 6.3 s | lost the person at 120 s | 0 | 0.55 m |
+| 4 | names | 73 % | 19 % | 0 s | lost the person at 105 s | 0 | 0.26 m |
+| 5 | names | 72 % | 27 % | 0 s | lost the person at 114 s | 0 | 0.39 m |
+| 0 | the truth (`oracle`) | 100 % | 0 % | 0 s | arrived, 83 s | 0 | 0.51 m |
+| 1 | the truth (`oracle`) | 100 % | 0 % | 0 s | **not arrived**: stands from 74 to 170 s, "everything around it is closed" | 0 | 0.41 m |
 
-Seed 0 was lost because the track slid off the person onto a shelf while the camera did not see them, and the robot then searched at the wrong place. Repaired since (`follow.back`: back to where the camera saw them last), not yet measured again.
-The runs without names on the same code are still to come.
+Seeds 2 and 3 were stopped before their end. Seed 1 with the truth shows that part of the failures is driving, not recognition.
+What went wrong with names: strangers far away took a share from the guide, each new number of a stranger took another one, and a guide found again 5 to 6 m away was looked at but never approached. All three are repaired in the present version.
+Known and not repaired: when the guide passes close to a thing, their LiDAR track can stay on the thing (seeds 4 and 5, at the same corner). The robot notices after 2 to 5 s, stops and searches.
+Present version: one drive so far (seed 1, the one it was repaired on): arrived after 134 s, right 93 %, never behind somebody else, 0 touches. The table on one frozen copy, with names, without and with the truth, is still to come;
+it only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
 
 ## The sensor model of the fast simulation
 
@@ -227,7 +237,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
-`trial.py` missions with and without names · `test_recognition.py` 36 tests (30 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `test_recognition.py` 38 tests (30 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light
