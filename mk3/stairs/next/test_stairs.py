@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 14:26 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 14:29 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """test_stairs.py [n=6] [seed=20000]: whole flights of 7 steps of 128.6 x 320 mm with stairs.StairClimber as the robot would use it, one line per climb.
 Uses sim/model.py's own Robot (actuator limits, one-way clutches, tread law) step by step, not the compiled loop of roll.py and cl.py: the two must agree. About 20 s per climb.
 Random: friction .6 to .9, empty robot 35.3 kg +-2 %, cargo 0, 2 or 4 kg (unknown to the controller), centre of mass, start +-.1 m and +-5 deg, every edge and tread +-5 mm.
@@ -91,7 +91,7 @@ def rules(seed):
     print("called with folded arms, or on ground that slopes by 2 deg, it has to refuse")
     f = Flight(.1286, .32, n=7); q = dict(f.r.state()); g = StairClimber(1., 1.32, .1286, .2572, 7, floor=math.radians(2.)); g.step(q); q["qF"] = q["qR"] = 0.; c2 = StairClimber(1., 1.32, .1286, .2572, 7); c2.step(q)
     r = (g.refused, g.reason, c2.refused, c2.reason) == (True, "floor slopes", True, "arms folded")
-    print(", ".join("rule %d %s" % (k + 1, "holds" if v else "BROKEN") for k, v in enumerate((a, c, e, h, l, p, r))), flush=True); return a and c and e and h and l and p and r
+    print(", ".join("rule %d %s" % (k + 1, "holds" if v else "BROKEN") for k, v in enumerate((a, c, e, h, l, p, r))) + "; two known stalls allowed (seeds 30169, 30387: beyond what the parts stand, not cured)", flush=True); return a and c and e and h and l and p and r
 
 
 if __name__ == "__main__":

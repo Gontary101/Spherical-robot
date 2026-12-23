@@ -273,9 +273,26 @@ def even(r):
     r["people"] = [crowd(j) for j in range(n)] if any(P) else P; return r
 
 
+# Who is who in the "people" of a mission's recording: the order of the actors in autonomy/play.py (Stage). A recording may say it itself: info "who". What stands 20 m below the ground is not on stage.
+WHO = {"daily_round": ["person"] * 8 + ["car", "barrier", "ball"]}
+BOX = dict(car=(.93, 2.2, 1.40), barrier=(.05, 1.5, 1.0), ball=(.08, .08, .16))                # m: half along x, half along y (they are never turned in the simulation), height
+
+
+def stage(r):
+    """Leaves only persons in "people". What else the mission has moved by hand (car, barrier, ball) has no model in the town: "offstage" says where it stands, and unseen.py that no picture may show that place."""
+    P = r["people"]; n = max(map(len, P), default=0); who = r["info"].get("who") or WHO.get(r["info"].get("mission")) or ["person"] * n; r["offstage"] = {}
+    if n > len(who): raise SystemExit(f"{r['name']}: {n} actors, {len(who)} known (filmspec.WHO)")
+    if not n: return r
+    Z = np.array([[p[i][2] for i in range(n)] for p in P]); on = Z > -5
+    for i in range(n):
+        if on[:, i].any() and who[i] != "person": r["offstage"][who[i]] = np.array([[*p[i][:4], z] for p, z in zip(P, on[:, i])], float)
+        if who[i] == "person" and on[:, i].any() != on[:, i].all(): raise SystemExit(f"{r['name']}: person {i} appears out of nothing at {np.flatnonzero(np.diff(on[:, i]))[0] / r['hz']:.1f} s")
+    r["people"] = [[p[i] for i in range(n) if who[i] == "person" and on[0, i]] for p in P]; return r
+
+
 def load(path):
     r = json.load(open(path)); r["name"] = os.path.basename(path)[:-5]
-    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}; return even(r)
+    r["B"], r["D"] = ({b: np.array(v, float).reshape(-1, 7) for b, v in r.get(k, {}).items()} for k in ("bodies", "dyn")); r["fine"] = {b: np.array(v, float) for b, v in r.get("fine", {}).items()}; return stage(even(r))
 
 
 def rec(name):

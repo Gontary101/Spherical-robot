@@ -78,8 +78,8 @@ class Apart:
 def key(): return hashlib.sha256("".join(str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "robot_layout.json", RB.OUT)).encode()).hexdigest()[:16]
 
 
-VIEWS = {"r_apart_front": 30.0, "r_apart_rear": 180.0 - 30.0}      # deg between the robot's front and the camera, seen from above
-CAMERA = 225.0, 17.0, 6.0                                         # deg from +x, deg over the horizontal, m: from the open corner of the workshop, the bench and the high window behind
+VIEWS = {"r_apart_front": 42.0, "r_apart_rear": 180.0 - 42.0}      # deg between the robot's front and the camera, seen from above
+CAMERA = 225.0, 20.0, 6.0                                         # deg from +x, deg over the horizontal, m: from the open corner of the workshop, the bench and the high window behind
 ROOM = np.array([[-3.45, -4.2, .12], [3.45, 4.2, 3.6]])           # m from the middle of the workshop: nothing stands or hangs in here
 MIDDLE = 1.25                                                     # m over the floor
 HOUSE = dict(door_sky=.35, window_sky=.4)                         # nets before the workshop's own lights: the room steps back behind the robot

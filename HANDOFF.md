@@ -225,7 +225,7 @@ State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `c
    Missions and the film's drives stay with c6; only the film's getting up (and the kerb, if it holds) take c7.
 5. Then: all parts of the bench with it (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 14:26 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 14:29 UTC)
 23 Dec 14:26 UTC.
 - **The code is frozen (`mk3/stairs/next/`) and the one proof runs** on seeds from 33000: see the next section, written before its start. Its number is published as it is. No tuning afterwards, no second proof.
 - Until it is back no valid count on unseen seeds exists. The files directly in `mk3/stairs/` are still the old ones with the wrong centre of mass; their numbers (~~97 of 100~~) are not valid. Everything marked *[wrong centre of mass]* below likewise.

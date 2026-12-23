@@ -1,5 +1,5 @@
 #!/bin/bash
-# not proven, work in progress: state of 23 Dec 14:26 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 14:29 UTC, see ../../handoff/stairs.md; the released files are one folder up
 # proof33.sh out-folder processes ["sets"]: the one proof of the frozen code of 23 Dec, seeds from 33000, nothing left out. p1-p4 like the 400 of the design (friction .66 to .75, p2 p4 with 4 kg), n normal range .6 to .9, ht hc stops, j position jumps
 # J processes for each set, all sets at once; with "one" as 4th word one set after the other
 cd "$(dirname "$0")"; O=$1; W=${3:-p1 p2 p3 p4 n ht hc j}; T=cma1.npy; [ -e $T ] || T=tables/cma1.npy; mkdir -p $O; export N=7 TREAD=best J=$2; unset QUIET SEEDS MU LOAD MUR JUMP BEGUN

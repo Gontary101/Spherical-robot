@@ -87,8 +87,16 @@ def look(F, s, S, act):
         for k in range(s["n"]):
             c = FS.camera(F, s, k); I = P[inside(c, P)]; rays += len(I)
             if len(I) and (v := T.looks(c, P)): out.append((p["what"], k, len(v), tuple(float(q) for q in np.round(v[0], 2))))
+    r = FS.shot_rec(s); on = 0
+    for what, A in r.get("offstage", {}).items():
+        x, y, h = FS.BOX[what]; q = np.array([(u, v, w) for u in np.linspace(-x, x, 4) for v in np.linspace(-y, y, 8) for w in np.linspace(.05, h, 4)])
+        for k in range(s["n"]):
+            p = A[min(int(round(float(FS.rec_time(F, s, k)) * r["hz"])), len(A) - 1)]
+            if not p[4]: continue
+            P = q + p[:3]; c = FS.camera(F, s, k); I = P[inside(c, P)]; rays += len(I); on += 1
+            if len(I) and (v := T.looks(c, P)): out.append((f"the place where the {what} of the mission stands (the town has no model of it)", k, len(v), tuple(float(q_) for q_ in np.round(v[0], 2))))
     T.done()
-    print(f"  {s['id']}: {len(places())} places that must not be seen, {s['n']} frames, {rays} rays, {len(out)} frames show one", flush=True); return out
+    print(f"  {s['id']}: {len(places())} places that must not be seen{', and ' + ', '.join(r.get('offstage', {})) if on else ''}, {s['n']} frames, {rays} rays, {len(out)} frames show one", flush=True); return out
 
 
 def touches(s, r):

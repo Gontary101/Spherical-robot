@@ -25,6 +25,7 @@ Command: `bash proof33.sh <folder> 2` in a copy of `next/` beside the released f
 
 "0 falls and 95 %" is counted over p1 to p4 and n together (500 begun) and shown for each set. All: 7 steps of 128.6 x 320 mm, tyre law 2.4 middle, all errors of the real map. No seed is left out; refusals before step 1 are counted apart.
 Run on the rented machine and at the same time here: both give the same values to 1e-16 (checked on 230 climbs), so the first one back counts and the other is the check.
+Added 14:29 UTC, before any set was complete (coordinator): if the two machines differ in any climb, the WORSE count is the one published, with the difference named. Whatever comes out: no second proof and no change after it.
 
 **The design's 400 once more with the frozen code** (seeds 30100, 30300, 16300, 16500 upward, known to the design, so this is no proof):
 | | begun | to the end | inside every limit | HARD stops | gave up safely | falls |
@@ -36,7 +37,7 @@ Run on the rented machine and at the same time here: both give the same values t
 | **frozen: all** | **400** | **396** | **388** | **2** | **2** | **0** |
 | 60 stops for a person (before: 60, 60, 60) | 60 | 60 | 59 | 0 | 0 | 0 |
 
-Changed since 11:02: the front tip waits above the nosing while it comes down until it is over its tread; no lift of the front arm without room (it gives up instead). Not better on the whole, but without the blind lift. Worse in single values: most overlap of a tip beyond its formula .73 mm (30157; before .40; allowed .15); landing after the stall in 30387 2,146 N on a tread (before 1,522; 2,180 allowed once). Better: most force along an arm at its root 737 N (16586; before 1,039; 600 allowed).
+Changed since 11:02: the front tip waits above the nosing while it comes down until it is over its tread; no lift of the front arm without room (it gives up instead). Not better on the whole, but without the blind lift. Worse in single values: most overlap of a tip beyond its formula .73 mm (30157; before .40; allowed .15); landing after the stall in 30387 2,146 N on a tread (before 1,522; 2,180 allowed once): that is only 34 N below the line that may be reached once. **After a HARD stop the robot has to be inspected before it climbs again**. Better: most force along an arm at its root 737 N (16586; before 1,039; 600 allowed).
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
