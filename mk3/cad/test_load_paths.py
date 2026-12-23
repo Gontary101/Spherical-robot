@@ -17,21 +17,34 @@ class LoadPaths(unittest.TestCase):
             # Reverse triangle inequality also covers minima between vertices.
             self.assertGreaterEqual(B.R_RIM_NUT - 3.275 - (B.R_FLANGE[0] + 1), 1.2)
 
+    def test_plate_boss(self):
+        r, h = B.RIM_BOSS
+        boss = B.nut_boss()
+        self.assertTrue(boss.isValid())
+        self.assertAlmostEqual(boss.BoundingBox().xlen, 2 * (r + h), places=4)
+        self.assertAlmostEqual(boss.BoundingBox().ymin, B.YP - h, places=5)
+        self.assertGreaterEqual(r - 3.275, 1.)
+        self.assertGreaterEqual(B.R_SCREW - r - h - B.R_FLANGE[0], .39)
+        self.assertAlmostEqual(B.T_WEB + h - B.H_NUT, 1.)
+        # Disk radius at height v above the land is r+h-sqrt(h²-v²).
+        v = math.pi * (h*(r+h)**2 - math.pi/2*(r+h)*h**2 + 2*h**3/3)
+        self.assertAlmostEqual(boss.Volume(), v, places=5)
+
     def test_lower_backing(self):
-        front, rear = B.lower_backing()
-        inner = B.YP - B.H_BACKING
-        for p in (front, rear):
-            self.assertTrue(p.isValid())
-            self.assertEqual(len(p.Solids()), 1)
-            self.assertAlmostEqual(p.BoundingBox().ymin, inner, places=5)
-        # Entire 8 mm diameter land before cutting the hexagonal nut pocket.
+        rear = B.rear_backing()
+        self.assertTrue(rear.isValid())
+        self.assertEqual(len(rear.Solids()), 1)
+        self.assertAlmostEqual(rear.BoundingBox().ymin, B.YP - B.H_BACKING, places=5)
         for a in B.RIM_AT_PLATE:
-            land = B.at_polar(a, B.R_SCREW, 4., inner, B.YP)
-            support = rear if a > 180 else front
-            self.assertLess(land.cut(support).Volume(), 1.e-6, msg=f"seat at {a} deg")
-        self.assertAlmostEqual(B.T_WEB + B.H_BACKING - B.H_NUT, 3.0)
-        grip = B.YO - (inner + B.H_NUT)
-        self.assertAlmostEqual(B.L_RIM_PLATE - grip, 1.5)
+            h, length = B.plate_seat(a)
+            inner = B.YP - h
+            self.assertAlmostEqual(length - (B.YO - inner - B.H_NUT), 1.5)
+            if a > 180:
+                land = B.at_polar(a, B.R_SCREW, 4., inner, B.YP)
+                self.assertLess(land.cut(rear).Volume(), 1.e-6, msg=f"seat at {a} deg")
+                self.assertAlmostEqual(B.T_WEB + h - B.H_NUT, 3.)
+            else:
+                self.assertEqual((h, length), (1.3, 6))
         # Only the material projecting beyond the web must clear the lug
         # and the full path of its bush as the rear segment is withdrawn.
         added = rear.intersect(B.box(-300, 0, 50, B.YP, -300, 0))
