@@ -87,6 +87,15 @@ class View:
         """How far the wheels can roll on this arc before they come to unseen ground, a drop, an obstacle (or an edge)."""
         return fast.free_way(self.bad_e if edges else self.bad, x, y, math.cos(th), math.sin(th), float(np.clip(w / v, -4, 4)), self.c[0], self.c[1], CELL, self.n, math.copysign(1.8, v))
 
+    def unseen_near(self, x, y, th, g, r=0.6):
+        """The nearest ground before the wheels (g: 1 forwards, -1 backwards) that has not been seen, or None."""
+        a, b = int((y - self.c[1]) / CELL), int((x - self.c[0]) / CELL)
+        k = int(r / CELL)
+        i, j = np.nonzero(self.unseen[max(a - k, 0):a + k + 1, max(b - k, 0):b + k + 1] <= 0)
+        X, Y = self.c[0] + (j + max(b - k, 0) + 0.5) * CELL, self.c[1] + (i + max(a - k, 0) + 0.5) * CELL
+        d = np.where(g * ((X - x) * math.cos(th) + (Y - y) * math.sin(th)) > 0, np.hypot(X - x, Y - y), 9.0)
+        return None if not len(d) or d.min() > r else (float(X[d.argmin()]), float(Y[d.argmin()]))
+
     def doubtful(self, x, y, th, v, w, reach=1.0):
         """How far the wheels can roll on this arc before they come to an edge that has not been judged yet."""
         if self.doubt is None:
@@ -114,9 +123,9 @@ class View:
                 return X, Y
         return None
 
-    def unseen_foot(self, x, y, th, v, w, reach=1.8):
+    def unseen_foot(self, x, y, th, v, w, reach=1.8, where=False):
         """How far the robot can go on this arc before the foot in front stands over ground that has not been seen (what it stands over now does
-        not count)."""
+        not count); where: and the place."""
         sg, s = math.copysign(1.0, v), np.arange(0.0, reach, CELL)
         a = th + np.clip(w / v, -4, 4) * sg * s
         X = x + sg * np.r_[0.0, np.cumsum(np.cos(a[1:]))] * CELL + sg * FOOT * np.cos(a)
@@ -124,7 +133,9 @@ class View:
         i, j = [np.clip(((q - o) / CELL).astype(int), 0, self.n - 1) for q, o in ((Y, self.c[1]), (X, self.c[0]))]
         bad = self.unseen[i, j] < 0.06
         k = int(np.argmin(bad)) if bad[0] else 0                    # out of what it stands over first
-        return float(s[k + int(np.argmax(bad[k:]))]) if bad[k:].any() and not bad.all() else reach
+        k = k + int(np.argmax(bad[k:])) if bad[k:].any() and not bad.all() else -1
+        d = float(s[k]) if k >= 0 else reach
+        return (d, X[k], Y[k]) if where else d
 
     def feet(self, x, y, th):
         """Distance of the foot closest to a drop or to any lower ground behind an edge, for poses of any shape (between the cells: linear)."""

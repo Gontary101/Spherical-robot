@@ -177,13 +177,13 @@ Changed 23 December, 03:45 UTC. Not frozen.
 - **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
 - **To go on:** `calc_drop.py --only=frame` (needs 41 GB if all loads are solved at once; it now solves them in blocks).
 
-### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 00:24 UTC)
+### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 03:49 UTC)
 Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
   results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
 - **What failed in the rehearsal, each checked alone since:** `sequence` (6 pieces of the mast stuck): passes with the new mast box, body of 22 December, evening (`body.md`). `calc arm` (61810 in the RS04): 0 below its
   minimum with the `tilt.json` of 20:35; a new one comes with the final plates. `tilted drop`: the frame, still in work (`body.md`). `release`, `guide` and `bom` changed on the evening of the 22nd, tried on parts only.
-- **Not rehearsed:** all 24 steps in one go; `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
+- **Not rehearsed:** all 26 steps in one go (new: `landing in time`, `modules in a landing`); `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
 - **Repaired today:** a step starts only when its cores and memory are free and what it needs has passed; `guide.py` had no title for the stage "axle"; a countersunk hole that ends in a wider bore was two
   holes on the drawing; `mk3/release` is 22 MB for git instead of 513 (shapes that repeat are written once), as zips with checksums and a README.
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
@@ -284,15 +284,17 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 23 Dec, 00:47 UTC)
-23 December 2026, 00:47 UTC. No final frame exists yet.
-- **Works:** 15 shots, 74.7 s, 1,793 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop about 20 at 64 samples, not measured at 192).
-- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Both are final and entered: town J6 (commit 8b5924b), workshop of 22 December.
+### film (`mk3/handoff/film.md`, changed 23 Dec, 03:54 UTC)
+23 December 2026, 03:55 UTC. No final frame exists yet.
+- **Works:** 15 shots, 74.7 s, 1,793 frames. Times at 64 samples, 1920x1080: on an L4 town 15 to 17 s a frame (two workers: one frame every 10 s), workshop 8 s; on a T4 up to 77 s. At 192 samples (final) not measured yet: `render.py --quality measure`.
+- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Entered: town J6 (commit 8b5924b), workshop of 22 December. J7 of the town comes (pictures only, recordings stay valid): enter its sha1.
 - **Controllers:** c6 (driving) for ramp, push, home, end and the mission; `getup` and `kerb` (120 mm) wait for the one after it (c7), kerb last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
-- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until their controller is in `autonomy/tools`; `takes.py` then drives with that folder by itself. Refused: body, core or mast touches anything (`scrapes`), a wheel above 2,180 N (`press`). Recordings older than 23 December have neither and must be made again, the mission too.
-- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; home and inside 0 in the final workshop; getup 8, all "pad deeper than calculated": it rocks over upright and lands with 2,432 N on one wheel, so the take has to become gentler (control agent); shapes up to 2,200 N for `mk3/out/pad_on_edge.json` are being calculated. All again on J6 with the takes of c6.
-- **Drafts accepted:** kerb, ramp, push, getup's camera, inside, home (workshop of 22 December). Since then the white tapes in `inside` stay in their tray: look at one frame of it.
-- **Next:** `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, the mission's shots, getup, kerb.
+- **When c6 is out, one command:** `CAMPUS=.. WORKSHOP=.. FALL=.. tools/released.sh c6`: takes, loose leaves, contact and steps of every shot that has a recording, and what still stands against each. Rehearsed on 23 December with the third candidate of c6: takes pass (610 N on a wheel at the ramp, 802 N where the ball hits; allowed 2,180), home 0 violations.
+- **Refused:** a recording in which body, core or mast touches anything (`scrapes`) or a wheel carries more than 2,180 N (`press`); older than 23 December (has neither, the mission too).
+- **Contact and steps on J6** with takes of 22 December: push, ramp 0 violations; kerb 1, a false alarm (a bone of the walker's scan ends 17 m up in the air; `steps.py` leaves such ends out now). getup waits for c7: it lands with 2,432 N on one wheel.
+- **`inside`:** the old drawing apart let 488 pairs of parts go through each other. New: `tools/draw_apart.py`, order and directions of `mk3/out/sequence.json`, written to `ways.json`; `verify.py` asks for 0 pairs. Parts: 0 pairs; the 575 screws, each with its own way, are being calculated; picture not looked at yet.
+- **Colours:** town two thirds of the way to a neutral white (`finish.py`, WARM), workshop its own white.
+- **Next:** picture of `inside`; times at 192; `tools/robot.sh` once the CAD is frozen, then `tools/draw_apart.py write`; release in the order home, inside, push, ramp, the mission's shots, getup, kerb.
 - **Blocked by:** c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
 

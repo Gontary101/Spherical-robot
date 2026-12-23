@@ -28,26 +28,26 @@ Y, OUT, LATE = (0.0, .6), (.35, .5), (.6, .4); FIRST = [(0, .1), (.5, .1), (.6, 
 
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
 GROUPS = [
-    ("cap", r"cap_[LR]", lambda s: [(0, .75 * s, 0, *Y)]),
-    ("ring", r"white_ring.*", lambda s: [(0, .67 * s, 0, *Y)]),
-    ("plug", r"plug_[LR]", lambda s: [(0, .63 * s, 0, *Y)]),
-    ("tyre", r"(side_pad|crown_pad|shell)\d.*", lambda s: [(0, .49 * s, 0, *Y)]),
-    ("disc", r"(disc|star|web\d)_.*", lambda s: [(0, .41 * s, 0, *Y)]),
-    ("edge", r"(edge_ring|stop_strip\d|seam\d)_.*", lambda s: [(0, .315 * s, 0, *Y)]),
-    ("shaft", r"shaft_[LR]", lambda s: [(0, .375 * s, 0, *Y)]),
-    ("hub", r"(hub|bearing\d|circlip|shim\d|snout|vring)_[LR]", lambda s: [(0, .235 * s, 0, *Y)]),
-    ("pack", r"(pack_(floor|window|frame|fuse)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [(0, .155 * s, 0, *Y), (0, 0, -.09, *LATE)]),
-    ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L", lambda s: [(0, .155, 0, *Y)]),
-    ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [(0, .10 * s, 0, *Y)]),
-    ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [(0, .08 * s, 0, *Y)]),
+    ("cap", r"cap_[LR]", lambda s: [(0, 1.17 * s, 0, *Y)]),
+    ("ring", r"white_ring.*", lambda s: [(0, 1.06 * s, 0, *Y)]),
+    ("plug", r"plug_[LR]", lambda s: [(0, .93 * s, 0, *Y)]),
+    ("tyre", r"(side_pad|crown_pad|shell)\d.*", lambda s: [(0, .70 * s, 0, *Y)]),
+    ("disc", r"(disc|star|web\d)_.*", lambda s: [(0, .60 * s, 0, *Y)]),
+    ("edge", r"(edge_ring|stop_strip\d|seam\d)_.*", lambda s: [(0, .47 * s, 0, *Y)]),
+    ("shaft", r"shaft_[LR]", lambda s: [(0, .53 * s, 0, *Y)]),
+    ("hub", r"(hub|bearing\d|circlip|shim\d|snout|vring)_[LR]", lambda s: [(0, .33 * s, 0, *Y)]),
+    ("pack", r"(pack_(floor|window|frame|fuse)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [(0, .22 * s, 0, *Y), (0, 0, -.24, *LATE)]),
+    ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L", lambda s: [(0, .22, 0, *Y)]),
+    ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [(0, .125 * s, 0, *Y)]),
+    ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [(0, .10 * s, 0, *Y)]),
     ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.13 * x, 0, 0, .2, .5)]),
-    ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.13 * x, 0, 0, .2, .5), (.07 * x, 0, 0, *LATE)]),
-    ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.20 * x, 0, 0, *OUT)]),
-    ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [(0, .066 * s, 0, *Y), (0, 0, .20, .55, .45)]),
-    ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.108, 0, .168, .52, .33), (.05, 0, 0, .75, .25)]),
-    ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .20, .4, .45)]),
-    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay", lambda x: [(0, 0, .12, .5, .5)]),
-    ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.03, *OUT)]),
+    ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.13 * x, 0, 0, .2, .5), (.09 * x, 0, 0, *LATE)]),
+    ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.24 * x, 0, 0, *OUT)]),
+    ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [(0, .086 * s, 0, *Y), (0, 0, .32, .55, .45)]),
+    ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.135, 0, .21, .52, .4), (.08, 0, 0, .75, .25)]),
+    ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .30, .4, .5)]),
+    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay", lambda x: [(0, 0, .22, .5, .5)]),
+    ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.12, *LATE)]),
     ("middle", r"deck|bulkhead_[FR]|imu.*|harness_[FR]|drive_ring|bay_R|cam_lead_[FR]", lambda x: []),
 ]
 # what a group opens into once it hangs free: added to the moves of the group
@@ -56,6 +56,7 @@ OPEN = [
     # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
     (r"pack_window_.", lambda s: (0, .07 * s, 0)), (r"strips_out_.", lambda s: (0, .057 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .045 * s, 0)), (r"holder_out_.", lambda s: (0, .02 * s, 0)),
     (r"holder_in_.", lambda s: (0, -.02 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.035 * s, 0)), (r"strips_in_.", lambda s: (0, -.05 * s, 0)), (r"pack_floor_.", lambda s: (0, -.07 * s, 0)),
+    (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.05 * s, 0)), (r"stop_strip.*", lambda s: (0, -.05 * s, 0)), (r"(star|web\d)_.*", lambda s: (0, -.05 * s, 0)),
 ]
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
 

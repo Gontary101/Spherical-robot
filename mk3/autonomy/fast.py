@@ -586,9 +586,9 @@ def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1, kerb=0.225):
 
 
 @njit(cache=True)
-def free_way(bad, x, y, c, s, k, cx, cy, cell, n, far=1.8, half=0.19, near=0.22):
+def free_way(bad, x, y, c, s, k, cx, cy, cell, n, far=1.8, half=0.16, near=0.22):
     """How far the wheels can roll on the arc of curvature k from (x, y, heading c, s; signed: far < 0 backwards) before their tracks (half: to
-    either side) meet a bad cell. What lies within near of the axle is where the robot stands already."""
+    either side, 0.135 and half a cell) meet a bad cell. What lies within near of the axle is where the robot stands already."""
     th, px, py, ds = np.arctan2(s, c), x, y, 0.04 if far > 0 else -0.04
     for q in range(int(abs(far) / 0.04)):
         px += np.cos(th) * ds

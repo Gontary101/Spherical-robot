@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-FOLLOW, KEEP_ON = .8, .5                                    # share from which one is followed; share down to which the one followed stays it
+FOLLOW, KEEP_ON, RIVAL = .8, .5, .3                         # share from which one is followed; share down to which the one followed stays it; if somebody else has that much, it follows nobody: it stands and looks
 OTHERS = (.01, .03, .02, .06)                               # what else turns up anew like that, per m2 (assumed; the quarter has 4 to 6 walkers on 600 m2 of pavement): a track; a track, a name, a name where ... (as PRIOR)
 N, REACH = 500, .7                                          # places in the cloud; m round a place that count as there
 WALK, STAND, AHEAD = (.4, 1.4), .3, .5                      # m/s; share that stands; share that walks on as before (assumed: who gets lost has mostly turned off)
@@ -22,7 +22,8 @@ VIEW, NEAR, FAR = math.radians(19), .9, 9.0                 # rad off the axis, 
 VIEWS, TIME = 1.0, 20.0                                     # m, s: a new picture says only as much as the view has changed (measured: hits and misses last about 1 m of way; false names stay as well; how long a miss lasts while nothing moves is assumed)
 PRIOR = (.3, .1, .1, .02)                                   # is it a person, before any picture: a track; a track where the map has something tall; a name; a name where the map has something tall
 SLIP = (.02, .05, .25, .5)                                  # per s (assumed): it is no longer the person; seen by camera and LiDAR, a track without the camera, points without a track and without the camera, seen by neither
-CLOTHES = .5                                                # weight of the looks: half of what was measured, for that comes from 7 artificial people and is an upper bound
+CLOTHES, TRUST = .5, 1.4                                    # weight of one look: half of what was measured (7 artificial people, an upper bound); all looks of one body together never count more than this (log-odds: 4 to 1),
+                                                            # for somebody else may be dressed alike and the light may have changed
 LEARN, FEW = 6, 2                                           # looks that make the memory of the clothes; from how many on it counts
 MET, SWAP = .6, .15                                         # m; share exchanged when two people come that near and the tracker may mix them up
 
@@ -141,8 +142,8 @@ class Belief:
                         m.append(part)
             else:
                 m = [np.median(m, 0) if len(m) >= FEW else None for m in self.mem]
-                k = a * CLOTHES * self.like(m, look, self.light)
-                b["b"], b["same"] = b["b"] * math.exp(k), 0.0 if b["was"] else b["same"] + k
+                k = float(np.clip(b["same"] + a * CLOTHES * self.like(m, look, self.light), -TRUST, TRUST))
+                b["b"], b["same"] = b["b"] * math.exp(k - b["same"]), k
 
     def _ranges(self, cloud):
         """The nearest thing in every direction (2 degrees)."""
@@ -264,9 +265,10 @@ class Belief:
 
     def state(self):
         b = max(self.B.values(), key=lambda b: b["b"], default=None)
-        if b is not None and self.person(b) > .8 and (b["b"] >= FOLLOW or b["id"] == self.on and b["b"] >= KEEP_ON):
+        if b is not None and self.person(b) > .8 and (b["b"] >= FOLLOW or b["id"] == self.on and b["b"] >= KEEP_ON and self.out + b["b"] >= 1 - RIVAL):
             return "follow", b
-        return ("search", None) if b is None or self.out >= b["b"] else ("unsure", b)
+        rival = b and max((c["b"] for c in self.B.values() if c is not b), default=0.0)
+        return ("search", None) if b is None or b["b"] < KEEP_ON or rival >= RIVAL else ("unsure", b)
 
     def worth(self, heading, cloud=None, seen=()):
         """How much a look this way (front and rear camera) can change the belief: the share of the guide's possible places it shows, and people of whom it is not known whether they are the guide.

@@ -612,19 +612,24 @@ class Autonomy:
         if self._edge_ahead():
             if self._cross(p):
                 return
-        if self._look():
+        if self._look(p, v, w):
             return
         self._narrate(v, w, d)
         self._out(v, w, way=self.local.U)
 
     CAMERA = math.radians(35)                                      # to either side of straight ahead: seen by the front depth camera from 0.45 m on
 
-    def _look(self):
+    def _look(self, p, v, w):
         """The ground its way leads over has never been seen, and it stands before it: turn until a part of the LiDAR that works, or the front camera,
         looks there. Waiting shows nothing new."""
         q, (x, y, th) = self.look, self._x0()[:3]
         if q is None:
-            at = self.view.unseen_on(self.local.path) if self.k > self.STAND and abs(self.v) < 0.08 and abs(self.w) < 0.3 and all(math.hypot(u[1] - x, u[2] - y) > 1.5 for u in self.people) else None
+            at = None
+            if self.k > self.STAND and abs(self.v) < 0.08 and all(math.hypot(u[1] - x, u[2] - y) > 1.5 for u in self.people):
+                d, *at = self.view.unseen_foot(x, y, th, v, w, where=True) if abs(v) > 0.05 else (9.0,)
+                if d > UNSEEN + 0.05:
+                    at = self.view.unseen_near(x, y, th, math.copysign(1.0, v)) if abs(v) > 0.05 and self.view.free_way(x, y, th, v, w) < 0.25 else None
+                    at = at or (self.view.unseen_on(self.local.path) if abs(self.w) < 0.3 else None)
             if at is None or self.looked is not None and self.t - self.looked[2] < 20.0 and math.hypot(at[0] - self.looked[0], at[1] - self.looked[1]) < 0.3:
                 self.t_look = self.t
                 return False
@@ -639,11 +644,14 @@ class Autonomy:
                     e = wrap(to - sg * k * math.pi / 30)
                     if self.view.clearance(x, y, th + sg * k * math.pi / 30, edges=True) < 0.02:
                         break
-                    if abs(e) < self.CAMERA - 0.1 or far > 0.6 and eyes[[int((e / (2 * math.pi) + 1) * n + i) % n for i in (-2, -1, 0, 1, 2)]].all():
+                    if abs(e) < self.CAMERA - 0.1 and far > 0.45 or far > 0.6 and eyes[[int((e / (2 * math.pi) + 1) * n + i) % n for i in (-2, -1, 0, 1, 2)]].all():
                         best = (k, sg) if best is None or k < best[0] else best
                         break
             self.looked = a, b, self.t
             if best is None:
+                if far < 0.6:                                      # beside its wheels, where no sensor looks: from half a metre away it is in sight
+                    self.escape = dict(t=self.t, d=0.5, why="ground beside it that it has never seen: making room to see it")
+                    return self._escape(p)
                 return False
             q = self.look = dict(p=(a, b), th=wrap(th + best[1] * best[0] * math.pi / 30), t=self.t)
         i, j = [int(np.clip((u - o) / CELL, 0, self.view.n - 1)) for u, o in ((q["p"][1], self.view.c[1]), (q["p"][0], self.view.c[0]))]

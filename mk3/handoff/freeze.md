@@ -6,7 +6,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
 - **What failed in the rehearsal, each checked alone since:** `sequence` (6 pieces of the mast stuck): passes with the new mast box, body of 22 December, evening (`body.md`). `calc arm` (61810 in the RS04): 0 below its
   minimum with the `tilt.json` of 20:35; a new one comes with the final plates. `tilted drop`: the frame, still in work (`body.md`). `release`, `guide` and `bom` changed on the evening of the 22nd, tried on parts only.
-- **Not rehearsed:** all 24 steps in one go; `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
+- **Not rehearsed:** all 26 steps in one go (new: `landing in time`, `modules in a landing`); `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
 - **Repaired today:** a step starts only when its cores and memory are free and what it needs has passed; `guide.py` had no title for the stage "axle"; a countersunk hole that ends in a wider bore was two
   holes on the drawing; `mk3/release` is 22 MB for git instead of 513 (shapes that repeat are written once), as zips with checksums and a README.
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
@@ -21,7 +21,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
      with `exit 0` when all steps passed, and names the folder with the results. After two hours the machine stops the job: call it again, it goes on.
 3. A step failed: its log is in `<work>/log/`. A fault in the robot or a tool: repair, commit, start again at 1 with the new commit, because all steps must pass on **one** commit. To repeat a single
    step on the same commit: `--only "fea body"`.
-4. Look at `<work>/tree/mk3/out/freeze.md`: 24 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
+4. Look at `<work>/tree/mk3/out/freeze.md`: 26 passed, the right commit, "The 10 smallest margins" (below 1 only the two accepted ones in the table further down), no line "Not in this list", the last word FROZEN. NOT FROZEN because
    of lines without a reason: section "Accepted lines" below.
 5. `python3 mk3/cad/freeze.py --work <work> --table --copy` puts the results into `mk3/out` and `mk3/release`. The loose STEP, STL and DXF files stay in `<work>`: git gets the zips.
 6. Look by eye at the building guide (`mk3/out/build_guide.pdf`: first page, body and wheel pages) and at the drawings of body and wheel in `mk3/release`.
@@ -51,6 +51,20 @@ Ten smallest ratios of factor found to factor required so far (tree of 10:44 UTC
 | 1.02 | 1.12 / 1.10 | all 12 V loads at once | converter D42V110F12, current |
 | 1.03 | 1.54 / 1.50 | LC5 (arm); LC4, 120 N m (wheel) | 9 x M5 on the RS04's output: slip torque, dowels ignored |
 | 1.03 | 1.55 / 1.50 | motor stalls against the stop at -90 deg, 120 N m | rubber cup of the arm's stop, mean pressure (next, also 1.03: printed shell at 1500 N, against 1.27 x strength) |
+
+## Not proven: the maker states nothing
+The calculations (`calc_landing.py`, `calc_modules.py`) prove how these parts are held, not that they work afterwards. Loads: hardest landing (0.22 m empty, 0.20 m with 4 kg), upwards | sideways, for some milliseconds; numbers of
+build h9a, renewed with the final one. What closes this: the drop test of the finished robot in the building guide (50 mm, then 100, then 220).
+
+| part | load calculated | what the maker says |
+|---|---|---|
+| Livox Mid-360 (LiDAR) | 34 g and 147 g sideways | no shock rating; manual: do not drop |
+| 2 x RealSense D435i | 37 g and 138 g sideways | none in the data sheet of March 2026 |
+| 4 x RS04 (drives, arms) | 70 g and 54 g sideways | none; nor a tilting moment for the output bearing (bench test, `cad/README.md`) |
+| Orin NX with J401 | 51 g and 135 g sideways | none found; the module's data sheet DS-10712-001 could not be reached |
+| RUT241 (router) | 25 g and 123 g sideways | tested after IEC 60068-2-27, level not published |
+| STS3250 (servo of the mast) | 42 g and 161 g sideways | none |
+| speaker, emergency stop, sockets | 60 g and 83 g sideways | none |
 
 ## Accepted lines
 `freeze.py` ends with a list of every line of any output that says "not proven", "not judged", "not possible", "violation", "low", "skipped", "accepted", "stuck", "beyond what is allowed" or `  < mark`, and says

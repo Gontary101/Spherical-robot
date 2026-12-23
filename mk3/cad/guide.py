@@ -364,7 +364,12 @@ def main(mods):
         "<b>Battery packs are replaced as a whole.</b> The cells are bonded into both holders and carry each other in a hard landing; no single cell can be changed. The bond is a ring of 2K adhesive, 3 mm high, on the wall of each pocket: "
         "none on the end of a cell, its vent has to stay free. A pack with a dent in a can, a loose cell or a crack in its housing goes out of use.",
         "<b>Taking out the drives:</b> deck first, then ring and drives as one piece.",
-        "<b>After a fall from more than 0.1 m,</b> and whenever something rattles: look at the four corners of each drawer, the lugs and the window of the battery packs, the teeth of the mast's rack, the rubber stops under the mast; "
+        "<b>Before an arm's actuator is built in: bench test of its output bearing with 80 N m,</b> the hardest tilting moment that was calculated. The maker states no load for it. Clamp the housing, a steel tube 40 x 40 x 3 across the output, "
+        "200 N parallel to the axis at 400 mm, one way and then the other: at 200 mm from the axis the two readings may differ by 4.4 mm at most, and by 1.4 mm with 10 N. Afterwards the output turns by hand without roughness. In full: mk3/cad/README.md.",
+        "<b>Drop test of the finished robot, not done yet.</b> The makers of LiDAR, cameras, drives, computer, servo and speaker state no shock that they stand, or none that was found; that they survive a landing is not proven. "
+        "First 50 mm, then 100, then 220, without cargo, the body level, wheels on a stone floor, power off. After each height: seam all around, drives turn without noise, LiDAR and both cameras give a picture and still agree with their calibration, "
+        "computer starts, no crack at the ends of pan and deck beside their flanges. Stop at the first fault.",
+        "<b>After a fall from more than 0.1 m,</b> and whenever something rattles: look at the four corners of each drawer, the lugs and the window of the battery packs, the teeth of the mast's rack, the stops under the mast; "
         "measure the seam between wheels and side plates (3 mm all around). LiDAR and cameras: their makers state no shock that they stand; compare their calibration.",
     ], 2)
     for n, u in enumerate(pages, 3):
