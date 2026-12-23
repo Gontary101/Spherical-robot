@@ -54,6 +54,10 @@ class FilmLoadTests(unittest.TestCase):
             self.assertIsNone(FS.fit(s))
             with patch.object(FS, "_released", side_effect=[known, dict(table={"base": [2.]})]):
                 self.assertIn("different mass table", FS.fit(s))
+            with patch.dict(self.r["info"], assumed_recovery_clearance=True):
+                self.assertIn("open space", FS.fit(s))
+            with patch.dict(self.r["info"], candidate_mass_file="diagnostic"):
+                self.assertIn("diagnostic", FS.fit(s))
             self.r["info"]["loads"] = dict(beyond=["body"])
             self.assertIn("body", FS.fit(s))
             self.r["info"].update(loads=dict(beyond=[]), compiled_loads=dict(never=.1))

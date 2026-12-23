@@ -93,6 +93,7 @@ def run(name, k):
     if candidate:
         info["candidate_mass_file"] = FS.sha(candidate)
     if "roll" in k:                                              # lies on its side: turned about the way it looks, resting on the ball's outline
+        info["release_roll_deg"] = math.degrees(k["roll"])
         a = k["roll"] / 2
         cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
         d.qpos[3:7] = [cy * math.cos(a), cy * math.sin(a), sy * math.sin(a), sy * math.cos(a)]
@@ -118,10 +119,16 @@ def run(name, k):
             if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
             k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
             speed = float(v[:2] @ u[:2])
-        near = min([math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1]) for q in (f(t) for f in k.get("people", []))], default=9.0); c.free, c.arms_free, c.around = (9.0, 9.0), near > 1.2, near      # c7 moves its arms and gets up only where somebody says there is room: here nothing stands within 9 m but the people of the take (c6 does not ask)
+        # Isolated low-level test. No range map here. The bollards invalidate an
+        # open-space recovery assumption even when no pedestrians are present.
+        near = min((math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
+                    for q in (f(t) for f in k.get("people", []))), default=9.0)
+        c.free, c.arms_free, c.around = (9.0, 9.0), near > 1.2, near
         tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step(); W.step(r, t, d.xpos[m.body("base").id], c.mode)      # what the parts carry, below 15 Hz, by the rule of every other run
         if kick and r.deepest > .0005 and "deep" not in k:
             x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")
+        if c.mode == "getup":
+            info["assumed_recovery_clearance"] = True
         if not modes or modes[-1][1] != c.mode: modes.append((round(t, 2), c.mode))
         for f in k.get("people", []):
             q = f(t); gap = math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
@@ -133,7 +140,7 @@ def run(name, k):
     os.makedirs(os.path.dirname(f), exist_ok=True)
     if R.out["scrapes"]: why.append(f"the body touches: {R.out['scrapes']}")
     if reason := FS.load_limits(R.out): why.append(reason)
-    if name == "getup" and modes[-1][1] != "drive": why.append("did not return to drive after the fall")
+    if "roll" in k and modes[-1][1] != "drive": why.append("did not return to drive after the fall")
     if k.get("ends") and (modes[-1][1] != "drive" or p[0] < k["ends"]): why.append(f"not over it: ends in mode {modes[-1][1]} at x {p[0]:.2f}, wanted driving beyond {k['ends']:.2f}")
     R.save(f + ".new"); st = [x for x in steps.recording(FS.load(f + ".new")) if x[1] > x[2]]
     why += [f"{w}: {a:.4f} (limit {lim}) at {t:.2f} s does not fit its speed" for w, a, lim, t in st]; os.replace(f + ".new", f if not why else f[:-5] + "_failed.json")

@@ -438,6 +438,8 @@ def robot(G=None, mu=0.8, seed=0, **kw):
             self._x = np.empty(mujoco.mj_stateSize(m, STATE))
             self._near = True
             self.steps = self.refined = 0
+            self.sample_contacts = None   # optional read-only observer (Recorder)
+            self.refined_samples = []
             self._dent = 0.0                                # m, so far a football is pressed in now
             self.deepest = 0.0                              # m, of the whole run so far
 
@@ -474,6 +476,7 @@ def robot(G=None, mu=0.8, seed=0, **kw):
         def step(self, n=1):
             m, d, h = self.m, self.d, self.m.opt.timestep
             for _ in range(n):
+                self.refined_samples.clear()
                 if self.steps % 5 == 0:
                     e = d.xpos[self._things] - d.qpos[:3]
                     self._near = bool(((e * e).sum(1) < self._reach ** 2).any())
@@ -492,8 +495,18 @@ def robot(G=None, mu=0.8, seed=0, **kw):
                     mujoco.mj_setState(m, d, self._x, STATE)
                     self.energy = used
                     m.opt.timestep = h / k
-                    super().step(k)
-                    m.opt.timestep = h
+                    # A further refinement rolls back the entire trial. Only expose
+                    # the accepted substeps, in order, to the recorder's filters.
+                    self.refined_samples.clear()
+                    try:
+                        if self.sample_contacts is None:
+                            super().step(k)
+                        else:
+                            for _ in range(k):
+                                super().step(1)
+                                self.refined_samples.append(self.sample_contacts())
+                    finally:
+                        m.opt.timestep = h
                     self.refined += k
                     deep = self._depth()
                 self.deepest = max(self.deepest, deep)

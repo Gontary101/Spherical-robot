@@ -112,6 +112,8 @@ def load_limits(r):
     forces = r.get("forces")
     if not isinstance(forces, dict) or not all(isinstance(forces.get(k), dict) for k in ("peaks", "over")):
         return "record again with record.py for loads at 15 and 100 Hz"
+    if type(forces.get("samples")) is not int or forces["samples"] < 1:
+        return "missing integration samples for loads"
     # handoff/control.md, bench/lowlevel.BLOW. hard: arm motor above 60 N m, soft: at most 60 N m.
     limits = dict(front15=515, rear15=383, sideF15=80, sideR15=90, across15=300,
                   alongF100=600, alongR100=570, side100=500, edge100=820, hard100=420, soft100=570)
@@ -141,6 +143,8 @@ def fit(s):
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
         if not r.get(k) and not (k == "control" and s.get("driver")): return f"made before recordings kept their {what}"
     if why := load_limits(r): return why
+    if r["info"].get("assumed_recovery_clearance"):
+        return "self-righting assumed open space without checking obstacles"
     active = os.path.join(MK3, "sim", "model.py")
     if now["table"] != _released(MK3, ((active, os.path.getmtime(active)),))["table"]:
         return f"{c} was tested with a different mass table from the current CAD simulation"

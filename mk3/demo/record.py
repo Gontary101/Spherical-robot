@@ -63,7 +63,7 @@ class FilmLoads:
         self.edges = np.zeros(2)
         self.on = {}
         self.elapsed = 0.
-        self.result = dict(peaks={}, over={}, events=[])
+        self.result = dict(peaks={}, over={}, events=[], samples=0)
 
     def _count(self, name, ratios):
         # bench/lowlevel.often: each arm or wheel separately, back below 80% between blows.
@@ -83,6 +83,7 @@ class FilmLoads:
                 and np.isfinite(edge).all() and np.isfinite(wheels).all()):
             raise ValueError("invalid physics step for film loads")
         self.elapsed += dt
+        self.result["samples"] += 1
         a = 1 - math.exp(-2 * math.pi * 100 * dt)
         self.fast += a * (forces - self.fast)
         self.edges += a * (edge - self.edges)
@@ -160,6 +161,8 @@ class Recorder:
         self._tips = {m.geom(n).id: i for i, n in enumerate(("tipF", "tipR", "tipFi", "tipRi"))}
         self._forces = FilmLoads()
         self.out["forces"] = self._forces.result
+        if hasattr(robot, "sample_contacts"):
+            robot.sample_contacts = self._sample_contacts
 
     def _axle(self, b, i):
         d, o = self.now, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
@@ -182,34 +185,20 @@ class Recorder:
                 h[b] = [round(float(c), 6) for c in d.xpos[i] - o]
         return h
 
-    def _walk(self):
-        """Adds up the speeds of every body, at every call: call tick() after every physics step. Places and speeds are worked out anew for this very moment:
-        what MuJoCo leaves in d.xpos belongs to the start of its last step, which is 2 ms or, in a bounce, 0.25 ms ago."""
+    def _sample_contacts(self):
+        """Copy values from one integration step. The solver may still reject this trial."""
         import mujoco
-        m, e, d, i = self.r.m, self.r.d, self.now, self._id; d.qpos[:], d.qvel[:], d.time = e.qpos, e.qvel, e.time
-        mujoco.mj_kinematics(m, d); mujoco.mj_comPos(m, d); mujoco.mj_comVel(m, d); w = d.cvel[i, :3]; v = d.cvel[i, 3:] + np.cross(w, d.xpos[i] - d.subtree_com[m.body_rootid[i]]); a = np.linalg.norm(w, axis=1)
-        if self._v is not None:
-            dt = d.time - self._v[2]; self._way[:, :3] += (v + self._v[0]) / 2 * dt; self._way[:, 3] += np.maximum(a, self._v[1]) * dt; self._way[:, 4] += np.linalg.norm(v - self._v[0], axis=1) / 2 * dt
-        self._v = v, a, d.time
+        m, e = self.r.m, self.r.d
+        touches = []
         if e.ncon:
-            G = e.contact.geom; hull = np.isin(G, self._hull)
-            for j in np.flatnonzero(hull.any(1) & (e.contact.dist < 0)):
-                x, y = G[j][::-1] if hull[j, 1] else G[j]
-                if self._mine[m.geom_bodyid[y]]: continue
-                k = f"{m.geom(x).name} / {m.geom(y).name}"; q = self.out["scrapes"].setdefault(k, [round(d.time - self.t0, 3), 0.0, 0.0]); q[1] = round(d.time - self.t0, 3); q[2] = round(max(q[2], -float(e.contact.dist[j])), 5)
+            G = e.contact.geom
             for j in np.flatnonzero(self._mine[m.geom_bodyid[G]].any(1) & (e.contact.dist < 0)):
-                x, y = G[j] if self._mine[m.geom_bodyid[G[j, 0]]] else G[j][::-1]; now = round(d.time - self.t0, 3)
-                q = self.out["touch"].setdefault(f"{self._name[x]} / {self._name[y]}", [now, now, 0.0]); q[1] = now; q[2] = round(max(q[2], -float(e.contact.dist[j])), 5)
+                x, y = G[j] if self._mine[m.geom_bodyid[G[j, 0]]] else G[j][::-1]
+                touches.append((x, y, -float(e.contact.dist[j])))
         now, f = np.zeros(2), np.zeros(6)
         for j in np.flatnonzero((self._tyre[e.contact.geom] >= 0).any(1)) if e.ncon else ():
             x, y = e.contact.geom[j] if self._tyre[e.contact.geom[j, 0]] >= 0 else e.contact.geom[j][::-1]
             if not self._mine[m.geom_bodyid[y]]: mujoco.mj_contactForce(m, e, j, f); now[self._tyre[x]] += f[0]
-        dt = d.time - self._at
-        self._load += (1 - np.exp(-2 * np.pi * 100 * dt)) * (now - self._load); self._at = d.time
-        for q, x, y in zip(self.out["press"].values(), self._load, now):
-            if x > q[1]: q[:2] = round(d.time - self.t0, 3), float(x)
-            q[2] = max(q[2], float(y))
-        # Use the attitude at the contact (e), before the motion to the next picture (d).
         forces = np.zeros((4, 3))
         for j, (g1, g2) in enumerate(e.contact.geom):
             if g1 not in self._tips and g2 not in self._tips: continue
@@ -220,8 +209,37 @@ class Recorder:
         forces[:2] += forces[2:]
         for k, (b, axes) in enumerate(self._arms):
             forces[k::2] = forces[k::2] @ e.xmat[b].reshape(3, 3) @ axes
-        if dt > m.opt.timestep + 1e-8: self.out.pop("forces", None)  # missed a physics step, usable only as a draft
-        if dt != 0: self._forces.step(dt, forces, self.r.tau[2:4], self.r.edge_loads(), self._load)
+        return e.time, touches, now, forces, self.r.tau[2:4].copy(), self.r.edge_loads()
+
+    def _accept_contacts(self, t, touches, now, forces, torque, edge):
+        dt, self._at = t - self._at, t
+        stamp = round(t - self.t0, 6)
+        for x, y, depth in touches:
+            name = f"{self._name[x]} / {self._name[y]}"
+            scrape = x in self._hull and not self._mine[self.r.m.geom_bodyid[y]]
+            for key in (("touch", "scrapes") if scrape else ("touch",)):
+                q = self.out[key].setdefault(name, [stamp, stamp, 0.])
+                q[1], q[2] = stamp, max(q[2], depth)
+        self._load += (1 - np.exp(-2 * np.pi * 100 * dt)) * (now - self._load)
+        for q, x, y in zip(self.out["press"].values(), self._load, now):
+            if x > q[1]: q[:2] = stamp, float(x)
+            q[2] = max(q[2], float(y))
+        self._forces.step(dt, forces, torque, edge, self._load)
+
+    def _walk(self):
+        """Adds up the speeds of every body, at every call: call tick() after every physics step. Places and speeds are worked out anew for this very moment:
+        what MuJoCo leaves in d.xpos belongs to the start of its last step, which is 2 ms or, in a bounce, 0.25 ms ago."""
+        import mujoco
+        m, e, d, i = self.r.m, self.r.d, self.now, self._id; d.qpos[:], d.qvel[:], d.time = e.qpos, e.qvel, e.time
+        mujoco.mj_kinematics(m, d); mujoco.mj_comPos(m, d); mujoco.mj_comVel(m, d); w = d.cvel[i, :3]; v = d.cvel[i, 3:] + np.cross(w, d.xpos[i] - d.subtree_com[m.body_rootid[i]]); a = np.linalg.norm(w, axis=1)
+        if self._v is not None:
+            dt = d.time - self._v[2]; self._way[:, :3] += (v + self._v[0]) / 2 * dt; self._way[:, 3] += np.maximum(a, self._v[1]) * dt; self._way[:, 4] += np.linalg.norm(v - self._v[0], axis=1) / 2 * dt
+        self._v = v, a, d.time
+        if d.time - self._at > m.opt.timestep + 1e-8:
+            self.out.pop("forces", None)  # missed a step, usable only as a draft
+        if d.time > self._at:
+            for sample in getattr(self.r, "refined_samples", ()) or (self._sample_contacts(),):
+                self._accept_contacts(*sample)
         going = {}
         for b, g in self.balls.items():
             j = list(self.out["way"]).index(b); k = i[j]; now = [round(d.time - self.t0, 4), *[round(float(x), 5) for x in (*d.xpos[k], *d.xquat[k], *self._way[j])]]
