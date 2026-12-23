@@ -231,7 +231,7 @@ def compose(I):
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
         big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, (I["led_line_" + s]["size"][0] - I["led_line_" + s]["size"][1]) / 2)}))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 10, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
-    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL"]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "RL" if "R" in I["minus_" + s]]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 
@@ -275,7 +275,7 @@ def check(o, G, J, near=.0015):
     import fcl
     bad, M, lo, hi = [], {}, {}, {}; count = [p for x in o.values() for p in x["parts"]]; want = [p for x in G.values() for p in x]; bad += [f"{p} is missing" for p in set(want) - set(count)] + [f"{p} lies there twice" for p in set(count) if count.count(p) > 1]
     for n, x in o.items():
-        if "R" not in x: a = np.array(x["along"]) * x["length"] / 2; e = np.array([[*(np.array(x["mid"]) + k * a), x["od"] / 2] for k in np.linspace(-1, 1, 41)]); lo[n], hi[n] = e.min(0) - x["od"] / 2, e.max(0) + x["od"] / 2; M[n] = (x, e); continue
+        if "R" not in x: a = np.array(x["along"]) * x["length"] / 2; e = np.array([[*(np.array(x["mid"]) + k * a), x["od"] / 2] for k in np.linspace(-1, 1, 41)]); w = x["od"] / 2 * (1 - np.abs([*x["along"], 0])); lo[n], hi[n] = e.min(0) - w, e.max(0) + w; M[n] = (x, e); continue
         R, p = np.array(x["R"]), np.array(x["p"]); t = np.concatenate([G[n][k] for k in x["parts"]]); v = t.reshape(-1, 3) @ R.T + p; z = v[:, 2]; lo[n], hi[n] = v.min(0), v.max(0); c = centre(G[n], J) @ R.T + p; d = inside(polygon(v[z < z.min() + 5e-5][:, :2]), c[:2])
         if abs(z.min()) > 5e-5: bad.append(f"{n}: {1e3 * z.min():.2f} mm above the floor")
         if d < -2e-4: bad.append(f"{n} would tip over: its centre of mass is {-1e3 * d:.1f} mm beside its foot")

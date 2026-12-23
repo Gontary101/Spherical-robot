@@ -220,7 +220,14 @@ class Actors:
                 off = np.array([FS.explode_offset(d, x, name) for x in X]) + np.array(o.location); add = channels(o)
                 for i in range(3): add("location", i, np.arange(-1, self.s["n"] + 2), off[:, i])
             self.dynamic.append(o)
-        self.detents()
+        self.detents(); self.pinion(z)
+
+    def pinion(self, z, R=.01275):
+        """The mast's pinion turns as its rack rises (z; R: pitch circle, module 1.5 with 17 teeth). It is hidden in most shots, but verify.py looks at every part."""
+        o = self.parts.get("pinion")
+        if o is None or "rack" not in self.parts or self.s.get("explode") is not None: return
+        at = lambda p: np.array(p.bound_box).reshape(-1, 3)[[0, 6]].mean(0) + np.array(p.location); c = at(o); side = 1 if at(self.parts["rack"])[0] + self.r["home"].get("mast", (0, 0, 0))[0] > c[0] else -1
+        e = bpy.data.objects.new("pinion_axis", None); self.col.objects.link(e); e.parent, e.location = o.parent, c; o.parent = e; o.matrix_basis = Matrix.Translation(-Vector(c)) @ o.matrix_basis; self.meta["pinion"]["body"] = "pinion"; channels(e)("rotation_euler", 1, self.k, -side * z / R)
 
     def single_screws(self):
         """Drawn apart every screw goes its own way (ways.json); in robot.glb all the screws of a group are one mesh."""
