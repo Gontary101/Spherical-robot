@@ -33,6 +33,7 @@ BPY = place("BPY")
 OCIO_CONFIG = os.environ.get("OCIO_CONFIG") or next(iter(glob.glob(os.path.join(os.path.dirname(BPY), "..", "lib/python3*/site-packages/bpy/*/datafiles/colormanagement/config.ocio"))), "")    # Blender's own AgX
 _cpu = {}
 WHITE = dict(campus=(1.374, 1.178, .894), studio=(1, 1, 1))     # what the camera takes for white, scene-linear: the band of a bollard in the sun (getup, frame 0); the workshop is balanced as it is (paper on the wall 8 % warm, floor by the window 4 % cool)
+WARM = 2 / 3                                                    # so far the balance goes: a camera leaves a low sun some of its warmth, and with all of it the shade turned blue
 FULL = 1.8                                                      # scene-linear after the exposure: here the sensor is full, 3.3 stops above middle grey
 
 
@@ -62,8 +63,8 @@ def lens_effects(im):
 
 
 def balance(rgb, scene="campus"):
-    """White balance: what is white in the sun of this town comes out grey, at the same brightness. The shade is lit by the sky and stays a little cooler, lamps stay warm."""
-    w = np.array(WHITE[scene]); y = [.2126, .7152, .0722]; return rgb * (w @ y / w).astype(np.float32)
+    """White balance: what is white in the sun of this town comes out nearly grey, at the same brightness. The shade is lit by the sky and is a little cooler, lamps stay warm."""
+    w = np.array(WHITE[scene]) ** WARM; y = [.2126, .7152, .0722]; return rgb * (w @ y / w).astype(np.float32)
 
 
 def noise(im, k):

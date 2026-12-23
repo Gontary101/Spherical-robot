@@ -518,7 +518,7 @@ def books(n=230, seed=5):
     import matplotlib.colors as mc
     r = np.random.default_rng(seed)
     K, H, W = 2, 620, 4096
-    fonts = os.path.join(A, "..", "..", "..", "..", "render", "fonts")
+    fonts = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "render", "fonts")      # not by way of assets/, which may be a link
     F = lambda f, z: ImageFont.truetype(os.path.join(fonts, f"Poppins-{f}.ttf"), int(z))                  # noqa: E731
     sheet, x, y, meta = Image.new("RGB", (W, 4 * H), (90, 85, 78)), 2, 0, []
     base = [(0.02, 0.62, 0.42), (0.0, 0.70, 0.30), (0.60, 0.55, 0.30), (0.58, 0.35, 0.45), (0.10, 0.30, 0.82), (0.11, 0.15, 0.90), (0.12, 0.05, 0.93), (0.33, 0.45, 0.28), (0.40, 0.30, 0.38), (0.07, 0.65, 0.62), (0.13, 0.70, 0.80), (0.0, 0.0, 0.10), (0.0, 0.0, 0.16), (0.50, 0.40, 0.42), (0.95, 0.45, 0.48), (0.08, 0.50, 0.32)]

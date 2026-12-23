@@ -1,5 +1,6 @@
 """
-Every part or group above 50 g in a hard landing (LC-M in iface.py): what holds it, the load, the lowest factor.
+Every part or group above 50 g in the hardest landings (LC-M in iface.py): what holds it, the load, the lowest factor.
+Loads: calc_landing.py, each part at its own frequency 15 % up and down, or at the worst of a range where nobody knows it. Factor 1.5 against yield for the battery, 1.15 for the rest.
     python3 mk3/cad/calc_modules.py            # needs pypardiso; exits non-zero if something is below its factor or without a line
 """
 import math
@@ -13,6 +14,7 @@ import scipy.sparse as sp
 from scipy.optimize import nnls
 
 import body as B
+import iface as I
 import calc_drop as D
 import calc_landing as L
 from base import *
@@ -259,14 +261,53 @@ def drawer(h=3.5):
         row("sheet", f"stress at {c[q].round(0).astype(int).tolist()}, {lab(w[q])}", v[q], 193.0)
     f_ = [np.hypot(*S_.reaction(lambda x, y, z: y * sg > 40, W)[[0, 2]]) for sg in (1, -1)]
     F = max(q.max() for q in f_)
-    row("bolts", f"{F:.0f} N on one, cargo spread evenly, {lab(int(np.argmax(np.maximum(*f_))))}; 7075, 6 mm: shear", F / (math.pi * 9), MAT["al7075"][2] * .577)
-    e = 4.0 - .5                                                    # way into the plate less the drawer's play to one side
-    row("bolts", f"pressure on the edge of the hole in the plate (6061), {e:.1f} mm of it", F / (6 * e), 1.5 * 276.0)
-    row("bolts", f"pressure in the drawer's side wall (5052, {t:.0f} mm)", F / (6 * t), 1.5 * 193.0)
-    row("bolts", "bending over the gap between side wall and plate", F * (e / 2 + B.YP - B.DY + .5) / (math.pi * 27 / 4), MAT["al7075"][2])
+    row("bolts", f"shear, {F:.0f} N on one, cargo spread evenly, {lab(int(np.argmax(np.maximum(*f_))))}", F / (math.pi * 9), 503.0 * .577)
+    lock(F, max(np.linalg.norm(v[:3]) for v, _, _ in C), {n: q.Volume() * RHO[r] for n, q, r in ((n, lt[n], r) for n, r in (("latch", "pa12"), ("latch_shaft", "al"), ("latch_crank", "ss"), ("latch_bolt0", "al7075"), ("latch_bolt1", "al7075")))})
     u = np.einsum("ndk,kw->ndw", S_.U[wall["front"]], W)
     print(f"   front wall moves by up to {abs(u[:, 0]).max():.1f} mm")
     return S_, W
+
+
+def lock(F, a, m):
+    """The two bolts that hold a drawer: F N on the harder loaded one with the cargo spread evenly, a g, m: masses of the parts of the lock (kg)"""
+    d, F = 6.0, 1.5 * F                                             # cargo at one side wall: three quarters on that bolt instead of half
+    e, l = (I.PL_IN + 1 + B.Y_TIP - 1.2) / 2 - (B.DY - B.TS / 2), 30.0         # middle of what is in the plate, from the drawer's wall; between its two guides
+    way, play = B.Y_TIP - 1.2 - I.PL_IN, 58.0 - B.DY - 1.5          # in the plate; runner to the flange of the pan
+    row("lock", f"bending of the bolt at the drawer's wall, cargo at one side: {F:.0f} N", F * e / (math.pi * d ** 3 / 32), 503.0)
+    row("lock", "pressure in the 1 mm wall of the drawer", F * (1 + e / l) / (d * B.TS), 1.5 * 193.0)
+    row("lock", f"pressure on the edge of the hole in the side plate, {way - play:.1f} mm of it with the drawer pushed to the other side", F / (d * (way - play)), 276.0)
+    row("lock", "pressure in the printed guide at its inner end", F * e / l / (6.0 * 15.0), 42.0)
+    # shut, the bolts stand on the dead centre of the crank. What could turn it all the same: 2 deg of play, a knob 0.2 mm out of balance, the robot thrown into a turn (as if 40 g came from the turn at the rim alone)
+    r, g, b2 = B.R_CRANK * math.sin(math.radians(2)), a * G, m["latch_bolt0"] + m["latch_bolt1"]
+    t = g * b2 * r + g * .2 * (m["latch"] + m["latch_shaft"] + m["latch_crank"]) + 40 * G / .285 * (m["latch"] * 110 + b2 * B.R_CRANK ** 2) / 1e3
+    row("lock", f"moment that could turn it at {a:.0f} g, against the ball that holds the knob (6 N, half lost)", t, 6.0 * 12.0 / 2, "N mm", 3.0)
+    row("lock", "turn at which the first bolt has left its plate; it stands at 0 deg, the ball gives 10", 10.0, math.degrees(math.acos(1 - way / B.R_CRANK)), "deg", 3.0)
+    row("lock", f"one hand: force at the end of the 34 mm wide knob, two fingers; then pull {.2 * (CARGO + .49) * G + 1.2:.0f} N", (6.0 * 12.0 + .3 * 6.0 * 3) / 17.0, 15.0, "N", 1.5)
+
+
+def mast(hist, P, mp):
+    """The lowered mast in a landing: rubber stops and teeth along the rods, rods in their bushings across."""
+    q = [mp[n] for n in P if P[n].body == "mast"]
+    q = combine(q)
+    m, c = q["mass"], np.array(q["com_mm"])
+    v = hist.at("mast", c, 50, 1e4, L.BOLTED)
+    v = np.concatenate([v, v * (-1, -1, 1)])
+    up, down = max(v[:, 2].max(), 0), max(-v[:, 2].min(), 0)
+    print(f"\nMast, lowered: {m:.2f} kg, its centre at z {c[2]:.0f}; {up:.0f} g off its stops, {down:.0f} g onto them")
+    Fl, tooth, Fs = m * G + 9.0 + .4 * m * G, 11.5 * 1.5 * .30, 30.0 * 98.07 / B.R_PIN        # weight and friction; width, module, form of 17 teeth; servo at 30 kg cm
+    Fd = up * m * G - Fl + 3.0
+    row("rack", f"tooth root, robot on its back: teeth and servo alone hold {Fd:.0f} N", Fd / tooth, 42.0)
+    row("servo", "the same force against its stall torque, which its gear has to stand", Fd, Fs, "N")
+    row("stops", "pressure on two rubber pads of 76 mm2 (polyurethane 90 Shore A)", down * m * G / 2 / 76.0, 6.0, need=1.5)
+    zb, a = (B.GUIDE[0] + 5, B.GUIDE[1] - 5), np.hypot(v[:, 0], v[:, 1])
+    F = a.max() * m * G
+    M = F * max(c[2] - zb[1], 0)
+    row("rods", f"2 x 10 mm, 7075-T6, bending at the upper bushing: {a.max():.0f} g across, {F:.0f} N", M / 2 / (math.pi * 10 ** 3 / 32), 503.0)
+    row("bushings", "10 x 10, pressure", (M / (zb[1] - zb[0]) + F) / 2 / 100, 40.0, note=" (iglidur G: 80 at rest)")
+    (_, zl, zu), z0 = B.GUIDE_SIDE, B.Z_FOOT                        # inserts M4 pull 900 N, inserts M3 press on the PA12
+    pull = sorted({z for _, z in B.GUIDE_AT})
+    hold = 2 * 900 * sum((z - z0) ** 2 for z in pull) / (pull[-1] - z0) + 2 * 4.2 * 5.7 * 42.0 * (zu - zl)
+    row("guide block", "moment on its screws, 6 x M4 and 4 x M3", F * abs(c[2] - z0) / 1e3, hold / 1e3, "N m")
 
 
 def tone(S_, W, m, k, g=45.0):
@@ -476,6 +517,7 @@ def table():
     mp = {n: mass_props(p) for n, p in P.items()}
     hist, turned = {c: Histories(c) for c in (None, "bay")}, np.diag([-1.0, -1.0, 1.0])
     lines, seen = [], {}
+    mast(hist[None], P, mp)
     print("\nHung parts: mass, screws; hardest landing; the weakest screw with its wall and thread, no friction counted; needs 1.15")
     for name, (parts, screws, (f0, f1), zeta, shock) in HUNG.items():
         is_ = lambda n: re.fullmatch(parts, n) or f"@{P[n].body}" in parts.split("|")

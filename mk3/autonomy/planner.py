@@ -116,6 +116,7 @@ class Terrain:
                   tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), z1=(np.float32, 0.0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
                   drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
+    PIT, PROVEN = 4, 20.0                   # cells in a quarter of a metre; s
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
 
@@ -146,6 +147,12 @@ class Terrain:
 
     def update(self, xy, half=96):
         self._follow()
+        # rays clear the map farther out than this window: what was measured to stand there and is gone would close the way just beyond its border
+        si, sj, _ = self.m.window(xy, half + 32)
+        gone = np.isnan(self.m.h[si, sj]) & self.known[si, sj] & ~self.drop[si, sj]
+        self.tall[si, sj] &= ~gone
+        self.steep[si, sj] &= ~ndi.binary_dilation(gone, iterations=4)
+        self.known[si, sj] &= ~gone
         si, sj, corner = self.m.window(xy, half)
         self._fresh_rim(xy, si, sj, corner)
         h = self.m.h[si, sj].astype(np.float32)
@@ -279,12 +286,16 @@ class Terrain:
         ci, cj = (eye[1] - corner[1]) / CELL - 0.5, (eye[0] - corner[0]) / CELL - 0.5
         k = min(max(int(ci), 0), h.shape[0] - 1), min(max(int(cj), 0), h.shape[1] - 1)
         q = fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, float(gx[k]), float(gy[k]), self.m.R, CELL, self.VOID[0] / CELL)
+        r = np.hypot(ex, ey)
+        yaw = math.atan2(self.m.R[1, 0], self.m.R[0, 0])
+        # a side on which the LiDAR has returned nothing at all, at no height, however the robot stood, is covered: from there it is no news that nothing comes
+        eyes = self.m.t_az > self.m.t - self.PROVEN
+        if not eyes.all():
+            q[(q == 1) & ~eyes[np.floor((np.arctan2(ey, ex) - yaw) / (2 * math.pi) * len(eyes)).astype(int) % len(eyes)]] = 0
         L += (q == 1) & (L < 200)
         L[q == 2] = 0
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
-        r = np.hypot(ex, ey)
-        yaw = math.atan2(self.m.R[1, 0], self.m.R[0, 0])
         self.stood[si, sj] |= outline(ex, ey, math.cos(yaw), math.sin(yaw))
         void = nan & ndi.binary_dilation(core, iterations=4) if core.any() else np.zeros(h.shape, bool)
         if void.any():                                              # what lies unseen between a drop and the robot (its own shadow) belongs to the drop
@@ -296,6 +307,7 @@ class Terrain:
             up = np.where(nan, 0.0, h - self._plane(h, nan, me, r, ex, ey, gx, gy))
             shut = self.tall[si, sj] & ~nan
             below, high = up < -0.06 - 0.04 * r, (up > 0.10) & shut
+            below &= ndi.uniform_filter(below.astype(np.float32), 5, mode="constant") * 25 > self.PIT - 0.5       # lower ground is a place, and one look shows it; dust gives single points
             low = below & ndi.binary_dilation(shut, iterations=3)
             # lower ground behind any edge, and what lies unseen before lower ground: no place for a foot unless that edge is being crossed
             under = below & ndi.binary_dilation(shut | (self.edge[si, sj] > 0), iterations=3)

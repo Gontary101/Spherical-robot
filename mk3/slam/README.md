@@ -23,7 +23,31 @@ Everything in simulation. The drives are full physics (`drives.py`), the scans a
 Only `score.py` reads the truth. Thresholds were chosen on the tuning drives; test drives are run once with frozen code.
 
 ### Counted test drives
-Running since 22 Dec, 21:00; which ones and why is in `../handoff/slam.md`.
+Seven drives with seeds never used for tuning, frozen code, once. Which ones start with half a turn on the spot was decided before any result. No map given beforehand, people and slabs on the way, stairs left out.
+| | 112 round | 215 blocks | 116 bench | 213 back | 217 yard | 111 round (a) | 114 both |
+|---|---|---|---|---|---|---|---|
+| way, start | 358 m, stands 2.5 s | 404 m, half turn | 247 m, 2.5 s | 359 m, half turn | 176 m, half turn | 357 m, 2.5 s | |
+| drift over 100 m, rms (95 %) | 0.20 (0.45) % | 0.25 (0.50) % | 0.29 (0.59) % | 0.22 (0.42) % | 0.19 (0.44) % | 0.18 (0.39) % | |
+| drift over 10 m, rms | 0.46 % | 0.51 % | 0.52 % | 0.39 % | 0.57 % | 0.40 % | |
+| heading over 100 m, rms / largest | 0.27 / 1.48 deg | 0.22 / 0.50 | 0.12 / 0.53 | 0.18 / 0.48 | 0.16 / 1.30 | 0.24 / 1.34 | |
+| tilt after 20 s (mean of 1 s) | 0.20 deg | 0.28 | 0.17 | 0.45 | 0.19 | 0.15 | |
+| tilt later: largest; share of the time above 0.5 deg | 0.79; 4.1 % | 0.66; 3.3 % | 0.69; 2.6 % | 0.69; 5.4 % | 1.33 (b); 4.0 % | 0.65; 1.7 % | |
+| off at the end, before -> after closing loops | 0.56 -> 0.06 m | 0.39 -> 0.12 | 0.21 -> 0.08 | 0.18 -> 0.04 | 0.11 -> 0.02 | 0.42 -> 0.10 | |
+| at places passed twice, median, before -> after | 0.25 -> 0.02 m | 0.37 -> 0.02 | 0.10 -> 0.02 | 0.18 -> 0.02 | 0.04 -> 0.02 | 0.20 -> 0.02 | |
+| odometry 1 % worse: end | 1.12 -> 0.05 m | 0.85 -> 0.11 | 1.28 -> 0.11 | 0.61 -> 0.10 | 0.87 -> 0.05 | 0.74 -> 0.12 | |
+| 3 % worse, two seeds: end | 2.72 -> 0.11, 9.62 -> 0.11 m | 2.21 -> 0.54, 7.91 -> 0.13 | 3.55 -> 0.14, 8.91 -> 0.08 | 2.02 -> 0.21, 9.05 -> 0.12 | 2.43 -> 0.18, 3.87 -> 0.08 | 2.38 -> 0.17, 8.72 -> 0.04 | |
+| **false loops / loops taken** (these four) | **0 / 76** | **0 / 100** | **0 / 79** | **0 / 82** | **0 / 56** | **0 / 79** | |
+| map cells more than 0.3 m off a true wall, as it is | 0.7 -> 0.7 % | 1.3 -> 0.3 | 0.7 -> 0.7 | 0.6 -> 0.6 | 0.5 -> 0.5 | 0.6 -> 0.6 | |
+| the same, 1 % / 3 % worse | 3.6 -> 1.2, 30.5 -> 18.8 % | 9.6 -> 1.9, 42.1 -> 24.3 | 11.9 -> 3.3, 58.5 -> 34.9 | 5.0 -> 1.6, 32.0 -> 25.1 | 13.3 -> 0.6, 46.0 -> 14.2 | 3.1 -> 1.0, 27.7 -> 18.2 | |
+| carried 15 m, NOT noticed (old rule, c) | 0 false, not found back | 0 false, not found back | **1 false loop**, not found back | 0 false, not found back | 0 false, not found back | 0 false, not found back | |
+| carried 15 m, noticed (c) | found, 0.09 m off | found, 0.12 | **not found, 8.1 m off** | found, 0.42 | found, 0.31 | found, 0.10 | |
+
+(a) Its odometry had been run once before, with an older filter. (b) While the robot fell over and got up again (48 to 51 s); outside of that 0.68. (c) The keyframes of 15 m are taken out afterwards. In 116 this set-up tilted the
+rest of the odometry by 13 deg, because the robot stood on a slope at the cut; a filter that knows the vertical cannot do that. The eight loops it had found were all right, but were thrown out. The false loop came from a piece of way half
+before, half after the jump. Both led to the rule in the next section; the numbers stay as they fell.
+
+213 had 20 s without any scan at 1 m/s in a further run: farthest off 0.40 m (0.40 without), 0.13 m at the end, 19 loops, none false. Extra row, outside of the seven and of every mean: 113 (back, without the turn) had been dropped before any
+result, but a job list ran its odometry all the same: 357 m, 0.18 % over 100 m, 0.18 m off at the end, tilt 0.44 deg after 20 s, at most 0.68.
 
 ### Tuning drives (373 m daily round there and back; 274 m other streets)
 | | round | other streets |
@@ -63,7 +87,6 @@ RKO-LIO 1.1 to 3.0 % over 100 m on the older test drives 101 to 103 and a tilt o
 
 ## What it cannot do
 - A copy of a street, with the real one never seen: it takes the copy. Nothing in the scan speaks against it, only the odometry can. With both in the map it says that it is not sure (`test_slam.py`).
-- Carried away without noticing: no false loop, but it does not find back by itself. The robot must notice that it was lifted.
 - LiDAR mounting: turns about the two level axes are found well, the turn about the vertical weakly; a shift is not estimated at all.
 - No other town was tested: the same small quarter, never more than 20 m from the round.
 - Run time: 33 to 60 ms per scan on one core of shared machines under load. On the robot's Orin NX: not measured.

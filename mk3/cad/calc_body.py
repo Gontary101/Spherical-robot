@@ -186,40 +186,10 @@ def mast():
     row("lift", "servo", "stall force on the rack against weight + friction", Fs, Fl, "N", need=4.0, inverse=True)
     tooth = 11.5 * 1.5 * .30                                       # width, module, form of 17 teeth
     row("lift", "rack, PA12, m 1.5 x 11.5 wide", "tooth root at half the stall torque (limit set in the servo)", Fs / 2 / tooth, SY["pa12"])
+    row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
     row("5 g along z", "rack", "holding: tooth root, gear 1:345 does not turn back", (F + Fl) / tooth, SY["pa12"])
-    # robot on its back in a hard landing: nothing but teeth and servo hold the lowered mast
-    Fd = I.LANDING_G[0] * mm * G - Fl + 3.0
-    row("landing, 31 g", "rack and pinion", f"tooth root, the lowered mast pulls with {Fd:.0f} N", Fd / tooth, SY["pa12"], need=1.15)
-    row("landing, 31 g", "servo", "the lowered mast's pull on the rack against the stall torque, which its gear has to stand", Fd, Fs, "N", need=1.15)
-    row("landing, 37 g", "rubber stops under the lowered mast", "pressure (polyurethane 90 Shore A)", I.LANDING_G[2] * mm * G / 2 / 76.0, 6.0, need=1.5)
     v = 45.0 * 2 * math.pi / 60 * B.R_PIN * .7
     return S.MAST_TRAVEL / v, f
-
-
-PAYLOAD = B.CARGO["drawer"]                                        # kg in each drawer
-
-
-def drawers():
-    """A loaded drawer in a hard landing (LC-M in iface.py). Its sheet: calc_modules.py."""
-    P, _, m = built()
-    M, a, d = unit_mass("rear drawer") + PAYLOAD, max(I.LANDING_G), 6.0
-    F = .75 * M * a * G                                            # on one bolt when the cargo lies at one side wall (calc_modules.py: evenly spread each has half)
-    e, L = (I.PL_IN + 1 + B.Y_TIP - 1.2) / 2 - (B.DY - B.TS / 2), 30.0         # middle of what is in the plate, from the drawer's wall; between its two guides
-    row("landing, 37 g", "bolt of a drawer, 7075, 6 mm", f"bending at the drawer's wall, 3/4 of {M:.1f} kg on one bolt: {F:.0f} N", F * e / (math.pi * d ** 3 / 32), SY["al7075"], need=1.15)
-    row("landing, 37 g", "wall of the drawer, 1 mm 5052", "pressure of the bolt in its hole", F * (1 + e / L) / (d * B.TS), 1.5 * SY["al5052"], need=1.15)
-    row("landing, 37 g", "side plate", "pressure of the bolt in its hole", F / (d * (B.Y_TIP - 1.2 - I.PL_IN)), SY["al"], need=1.15)
-    row("landing, 37 g", "guide of the bolt, PA12", "pressure at its inner end", F * e / L / (6.0 * 15.0), SY["pa12"], need=1.15)
-    play = 58.0 - B.DY - 1.5                                       # runner to the flange of the pan
-    row("landing, 18 g sideways", "bolt of a drawer", "what stays in the plate when the drawer goes to one side", 1.0, B.Y_TIP - 1.2 - I.PL_IN - play, "mm", need=2.0)
-    # shut, the bolts stand on the dead centre of the crank. What could turn it all the same: 2 deg of play, a knob 0.2 mm out of balance, the robot thrown into a turn (18 g at the rim)
-    r, g = B.R_CRANK * math.sin(math.radians(2)), a * G
-    t = g * (m["latch_bolt0_F"] + m["latch_bolt1_F"]) * r + g * .2 * (m["latch_F"] + m["latch_shaft_F"] + m["latch_crank_F"]) + 18 * G / .285 * (m["latch_F"] * 110 + (m["latch_bolt0_F"] + m["latch_bolt1_F"]) * B.R_CRANK ** 2) / 1e3
-    row("landing, 37 g", "lock of a drawer", "moment that could turn it, against the ball that holds the knob (6 N, half lost)", t, 6.0 * 12.0 / 2, "N mm", need=3.0)
-    out = math.degrees(math.acos(1 - (B.Y_TIP - 1.2 - I.PL_IN) / B.R_CRANK))
-    row("lock of a drawer", "crank", "turn at which the first bolt has left its plate; it stands at 0 deg", 10.0, out, "deg", need=3.0)
-    f = .2 * M * G + 2 * .3 * 2.0                                   # cargo and drawer on their tape
-    row("one hand", "lock of a drawer", "force at the end of the 34 mm wide knob, two fingers; then pull " + f"{f:.0f} N", (6.0 * 12.0 + .3 * 6.0 * 3) / 17.0, 15.0, "N", need=1.5)
-    row("push 150 N", "belt panel", "3 x M4 inserts in PA12, pull by the lever 92 / 60", 150 * 92 / 60 / 2, 900.0, "N", need=2.0)
 
 
 # ------------------------------------------------------------------------------------------------ power
@@ -377,9 +347,9 @@ def loads_on_top():
     low = lambda *w: -(M * zc + sum(m * z for m, z in w)) / (M + sum(m for m, _ in w))
     m = M * (-15.0 - zc) / (zl + 15.0)
     a, b = B.CARGO["bay"], B.CARGO["drawer"]
-    for w, need, q in (("no cargo", 20.0, ()), (f"{a:.0f} kg in the rear bay, drawers empty", 15.0, ((a, zl),)), (f"{a:.0f} kg in the rear bay, {b:.0f} kg in one drawer", 15.0, ((a, zl), (b, zd)))):
+    for w, need, q in (("no cargo", 20.0, ()), (f"{a:.0f} kg in the rear bay, drawers empty", 15.0, ((a, zl),)), (f"{a:.0f} kg in the rear bay, {b:g} kg in one drawer", 15.0, ((a, zl), (b, zd)))):
         row("limit of use", "centre of mass below the axle", w, low(*q), need, "mm", 1.0, inverse=True)
-    print(f"robot {M:.2f} kg, centre of mass below the axle: empty {low():.1f} mm, {PAYLOAD:.0f} kg in each drawer {low((2 * PAYLOAD, zd)):.1f} mm; rear bay: up to {m:.1f} kg keep it 15 mm below, "
+    print(f"robot {M:.2f} kg, centre of mass below the axle: empty {low():.1f} mm, {B.CARGO['drawer']:g} kg in each drawer {low((2 * B.CARGO['drawer'], zd)):.1f} mm; rear bay: up to {m:.1f} kg keep it 15 mm below, "
           f"1.1 kg (full of things as heavy as water) {low((1.1, zl)):.1f} mm, 2 kg {low((2.0, zl)):.2f} mm")
 
 
@@ -442,7 +412,6 @@ def main():
     packs()
     up, f = mast()
     printed_heads()
-    drawers()
     avg = power()
     interconnect(avg)
     heat(avg)
