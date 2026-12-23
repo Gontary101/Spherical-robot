@@ -17,7 +17,8 @@ class FollowAge(unittest.TestCase):
         tracker = SimpleNamespace(tracks=[SimpleNamespace(id=i, z0=np.array([2., 0.])) for i in [7, 8]])
         self.nav = SimpleNamespace(prior=None, pos=np.zeros(3), tracker=tracker, track=Mock(), stop=Mock())
         self.m = Mission(self.nav)
-        self.m.task = dict(kind="follow", seconds=None, t0=0., near=None)
+        self.m.follow(observations_only=True)
+        self.m.task = dict(self.m.tasks.pop(), t0=0.)
         self.m._empty = lambda q: False
         self.m._fenced = lambda *a: False
 
@@ -28,6 +29,14 @@ class FollowAge(unittest.TestCase):
         self.nav.stop.reset_mock()
         self.m._follow({}, {})
         self.assertEqual(self.nav.people, list(rows))
+
+    def test_default_preserves_reference_behaviour(self):
+        self.m.follow()
+        self.m.task = dict(self.m.tasks.pop(), t0=0.)
+        self.step(0., row(0.))
+        self.step(2., row(2.))
+        self.assertEqual(self.m.person["t"], 2.)
+        self.nav.track.assert_called_once()
 
     def test_wait_and_reacquire(self):
         self.step(0., row(.1))
