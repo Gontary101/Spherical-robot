@@ -1,4 +1,5 @@
 """python3 test_recognition.py : geometry, fusion and counting against cases whose answer is known (no network, no pictures; 2 s)."""
+import json
 import math
 import os
 import sys
@@ -301,18 +302,6 @@ def test_bollard():
     assert run(lambda t: bollard, at=lambda t: (2.0, .35))[-1] == 1                           # the camera puts somebody beside the post, the LiDAR sees only the post
 
 
-def test_not_lost_far_off():
-    """Somebody 7 m away is no matter for the planner, but whoever follows them has not lost them. While the robot stands, a name at the very place counts without a second look; elsewhere not."""
-    from seen import Seen
-    for sure, near, n in ((True, None, 1), (False, None, 0), (False, (7.2, 0), 1), (False, (5.0, 0), 0)):
-        s = Seen()
-        for i in range(25):
-            o = obj(1, "person", 7, 0, .1 * i)
-            o["sure"] = sure
-            s.step(.1 * i, (0, 0), 0.0, [o], [], post(7, 0))
-        assert not s.movers and len(s.persons(near)) == n, (sure, near, s.persons(near))
-
-
 def test_a_name_takes_nothing_away():
     """Step by step with chance names, walkers and points: whoever the planner would know without names is there, at the same place, as large, as fast, as uncertain.
     trial.py compares the same at every call of the planner in every drive ("less" in its results), and the speed limit too."""
@@ -375,38 +364,6 @@ def test_who_came_nearer():
         assert (q["crept"] > .05) == (robot > 0) and (robot <= 0 or abs(q["crept_fastest"] - robot) < .02), q
 
 
-def test_search():
-    """Lost: stands and looks, goes once to where they were last (0.6 m/s, 15 m, seen ground, no road), looks all round there, says that they are lost."""
-    from follow import Search, FIRST, TURNS, EACH, SLOW
-    q = dict(x=np.array([4.0, 0.0]), v=np.zeros(2), t=0.0)
-
-    def drive(q, free, speed=.5):
-        S, me, t, L = Search(q, 0.0, (0, 0)), np.zeros(2), 0.0, []
-        while t < 90:
-            a = S.step(t, me, free, [me + (.5, 0)])
-            if not L or L[-1][0] != a["n"]:
-                L.append((a["n"], a["state"], me.copy(), t))
-            if a["state"] == "lost":
-                return L
-            assert a["v"] <= SLOW == .6
-            if a["state"] == "going":
-                d = a["xy"] - me
-                me = me + d / max(np.linalg.norm(d), 1e-6) * min(speed * .1, np.linalg.norm(d))
-            t += .1
-        raise AssertionError("never says so")
-    S = Search(q, 0.0, (0, 0))
-    assert [round(math.degrees(S.step(t, (0, 0))["heading"])) for t in (0, 3.1, 6.1)] == [0, 45, -45]
-    L = drive(q, lambda P: True)
-    assert [q[1] for q in L] == ["looking"] * FIRST + ["going"] + ["looking"] * len(TURNS) + ["lost"] and abs(L[-1][2][0] - 3.2) < .4            # once there, not again
-    assert abs(L[FIRST][3] - FIRST * EACH) < .2
-    for q_, free in ((q, lambda P: (np.atleast_2d(P)[:, 0] < 2).all()), (dict(q, x=np.array([20.0, 0.0])), lambda P: True)):                       # a road at 2 m on the way; 20 m off
-        L = drive(q_, free)
-        assert "going" not in [q[1] for q in L] and np.allclose(L[-1][2], 0)
-    L = drive(q, lambda P, n=[0]: (n.__setitem__(0, n[0] + 1), n[0] < 12)[1])                                                                      # the way turns out to lead into a road
-    assert L[-1][1] == "lost" and L[-1][2][0] < 1.0
-    assert drive(q, lambda P: True, speed=.01)[-1][3] < 60                                                                                         # held up: gives up after 30 s
-
-
 def test_forgotten_number():
     """A name forgotten because its place was empty does not come back under its old number somewhere else."""
     from seen import Seen
@@ -416,8 +373,8 @@ def test_forgotten_number():
     for i in range(12, 40):                                                                    # gone; 2.4 s later the memory gives its number to something 2 m away
         s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, 1.1)] if i < 36 else [obj(1, "person", 2, 2, .1 * i)], [], post(2, 2))
         if i == 30:
-            assert not s.persons()
-    assert len(s.persons()) == 1 and s.persons()[0][0] != -2
+            assert not s.movers
+    assert len(s.movers) == 1 and s.movers[0][0] != -2
 
 
 def test_walks_past():
@@ -433,8 +390,8 @@ def test_walks_past():
             if i % 5 == 0:                                   # (a picture; the memory goes on naming what it knows in between)
                 o = [obj(1, "person", *((3, 0) if passes else w), t)]
             s.step(t, (0, 0), 0.0, o, T, c)
-        k = [q for q in s.persons() if q[0] == -2][0]
-        assert math.dist(k[1:3], (3, 0) if passes else w) < .4, (passes, k)
+        k = [q for q in s.K.values() if q["id"] == -2][0]
+        assert math.dist(k["xy"], (3, 0) if passes else w) < .4, (passes, k)
 
 
 def test_name_does_not_jump():
@@ -446,7 +403,7 @@ def test_name_does_not_jump():
             s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, .1 * i)], [], post(3, 0))
         for i in range(12, 40):
             s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", *to, .1 * i)] if i > 17 else [obj(1, "person", 3, 0, 1.1)], [], np.concatenate([post(*to)] + [post(3, 0)] * stays))
-        P = {p[0]: p[1:3] for p in s.persons()}
+        P = {k["id"]: k["xy"] for k in s.K.values() if k["cls"] == "person"}
         assert math.dist(P[-2], (3, 0) if stays else to) < .4 and len(P) == 1 + stays, (stays, P)
 
 
@@ -476,37 +433,184 @@ def test_things_of_the_scene():
     print(n)
 
 
-def test_whom_to_follow():
-    """Lost means lost: the nearest one is not taken instead."""
-    import follow as W
-    q = dict(id=1, x=np.array([3.0, 0]), v=np.array([.9, 0]))
-    row = lambda i, x, y, vx=0.0, vy=0.0: (i, x, y, vx, vy, .1, .2, .25, 0.0)                 # noqa: E731
-    name = {2: "person", 3: "person", 4: None, 5: "chair"}.get
-    assert W.again(q, .5, [row(4, 3.4, .1, .9)], name)                                        # a new number at once, where they must be: the same one, also without a name
-    assert not W.again(q, .5, [row(5, 3.4, .1)], name)                                        # a chair is not
-    assert not W.again(q, 4.0, [row(2, 2.0, 3.0)], name)                                      # somebody nearby, but not on their way
-    assert not W.again(q, 4.0, [row(4, 6.0, 0, .9)], name)                                    # on their way, but without a name: look first
-    assert W.again(q, 4.0, [row(2, 6.0, .3, .9), row(5, 4.0, 0)], name)[0][0] == 2            # on their way and a person
-    assert W.again(q, 4.0, [row(2, 3.1, .1)], name)                                           # stayed
-    assert not W.again(q, 4.0, [row(2, 6.0, .3), row(3, 4.0, 0)], name)                       # two: it cannot know
-    assert not W.again(q, 4.0, [row(2, 6.0, .3), row(4, 4.0, 0, .9)], name)                   # one of them without a name, but walking: neither
-    seen_beside = {}
-    W.beside(q, [row(1, 3.0, 0), row(2, 4.2, 0), row(4, 3.3, 0)], seen_beside)
-    assert set(seen_beside) == {2} and not W.again(q, 4.0, [row(2, 6.0, .3)], name, seen_beside)   # was there at the same time: somebody else
+# ---------------------------------------------------------------------- whom to follow: belief.py
+def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0):
+    """A small world: people: name -> f(t) -> (x, y) or None. things: discs of 0.4 m radius, tall. slide: {name: (t0, t1, f(t))}: their track runs along f instead. false: (t0, t1, x, y) false names.
+    Every person who is not hidden and has moved has a track. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
+    import belief
+    import clothes
+    r, B, me = np.random.default_rng([seed, 5]), belief.Belief(clothes.Like() if wear else None, seed=seed), np.array(me, float)
+    looks = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")))["looks"]
+    no = [q for q in looks if q[0] == -1 and q[1] == "day"]
+    D, out, num, S = [np.array(d, float) for d in things], [], {}, None
+
+    def hidden(x):
+        v = np.array(x) - me
+        n = np.linalg.norm(v)
+        return any(0 < (d - me) @ v / n < n - .5 and abs((d - me) @ (-v[1], v[0]) / n) < .4 for d in D)
+
+    def ring(x, rad, k=24):
+        a = np.linspace(-math.pi, math.pi, k, endpoint=False)
+        P = np.c_[x[0] + rad * np.cos(a), x[1] + rad * np.sin(a)]
+        return P[(P - x) @ (me - x) > 0]
+    tall = lambda P: np.any([np.hypot(P[:, 0] - d[0], P[:, 1] - d[1]) < .5 for d in D], 0) if D else np.zeros(len(P), bool)          # noqa: E731
+    for i in range(int(T / .1)):
+        t = i * .1
+        X = {n: f(t) for n, f in people.items()}
+        X = {n: np.array(x, float) for n, x in X.items() if x is not None}
+        V = {n: x - np.array(people[n](t - .1) or x) for n, x in X.items()}
+        see = [n for n, x in X.items() if not hidden(x)]
+        C = np.concatenate([ring(d, .4) for d in D] + [ring(X[n], .2) for n in see] + [np.zeros((0, 2))])
+        tr = []
+        for n in people:
+            q = (slide or {}).get(n)
+            if q and q[0] <= t < q[1]:
+                x, v = np.array(q[2](t)), (np.array(q[2](t)) - q[2](t - .1)) / .1
+            elif n in see and not (q and t >= q[0] and np.linalg.norm(V[n]) < .02 and n not in tracked):
+                x, v = X[n], V[n] / .1
+                if q and t >= q[1]:
+                    n = n + "'"                              # a new number after it slid off
+            else:
+                continue
+            num.setdefault(n, len(num) + 1)
+            tr.append((num[n], *(x + r.normal(0, .02, 2)), *v, .1, .2, .25, 0.0))
+        pics = []
+        for side in (1, -1) if i % 3 == 0 else ():
+            F = []
+            ax = yaw + (0 if side > 0 else math.pi)
+            shows = lambda x: .5 < math.dist(x, me) < 9 and abs(math.remainder(math.atan2(x[1] - me[1], x[0] - me[0]) - ax, 2 * math.pi)) < math.radians(21)       # noqa: E731, B023
+            for n in see:
+                if shows(X[n]) and r.random() < hit:
+                    f = dict(cls="person", conf=.8, at=tuple(X[n] + r.normal(0, .05, 2)), sd=.05, fit=True)
+                    if wear:
+                        L = [q for q in looks if q[0] == wear[n] and q[1] == "day"]
+                        f["look"] = L[r.integers(len(L))][3:]
+                    F.append(f)
+            F += [dict(cls="person", conf=.6, at=(x, y), sd=.05, fit=True, look=no[r.integers(len(no))][3:]) for a, b, x, y in false if a <= t < b and shows((x, y))]
+            pics.append(dict(t=t, side=side, xy=me.copy(), yaw=yaw, finds=F))
+        B.step(t, me, yaw, tr, pics, np.c_[C, np.full(len(C), 1.0)], tall)
+        if B.on is None:
+            g = [b for b in B.B.values() if t >= n0 and B.person(b) > .8 and math.dist(b["x"], X["guide"]) < .5]
+            if g:
+                B.begin(g[0]["id"])
+            continue
+        a, b = B.state()
+        if search and a == "search":                         # stands and turns where the look is worth most
+            S = S or belief.Search(B, t, me)
+            yaw = S.step(t, me, lambda P: False, (), np.c_[C, C[:, :1]]).get("heading") or yaw
+        out.append((t, a, None if b is None else b["x"].copy(), B.out))
+        assert abs(B.out + sum(b["b"] for b in B.B.values()) - 1) < 1e-9
+    return out, B
 
 
-def test_track_slid_off():
-    """The camera saw them at (6, 0) last; the track then ran off along a shelf, and their real new number was noted as somebody else beside it. Back to the picture: they are found again."""
-    import follow as W
-    row = lambda i, x, y, vx=0.0, vy=0.0: (i, x, y, vx, vy, .1, .2, .25, 0.0)                 # noqa: E731
-    q, others = dict(id=1, x=np.array([8.2, 0.0]), v=np.array([1.2, 0.0]), t=10.0), {}
-    W.beside(dict(id=1, x=(5.0, 0.0)), [row(1, 5.0, 0), row(5, 9.0, 3.0)], others, 6.0)        # somebody else for certain
-    W.beside(dict(id=1, x=(7.5, 0.0)), [row(1, 7.5, 0), row(7, 6.2, 1.0)], others, 9.5)        # seen beside the track, after the last picture
-    name = {7: "person", 5: "person"}.get
-    assert set(others) == {5, 7} and not W.again(q, 4.0, [row(7, 6.3, 2.0)], name, others)
-    assert W.back(q, dict(x=(6.0, 0.2), v=(.1, .9), t=8.5), others) and set(others) == {5} and list(q["x"]) == [6.0, .2]
-    assert [r[0] for r in W.again(q, 4.0, [row(7, 6.3, 2.0), row(5, 6.0, 1.0)], name, others)] == [7]
-    assert not W.back(q, dict(x=(0, 0), v=(0, 0), t=2.0), others) and not W.back(q, None, others) and not W.back(dict(q), dict(x=(0, 0), v=(0, 0), t=9.9), others)
+def right(out, f, a, b):
+    """Share of the time from a to b in which it follows, or goes slowly to, somebody at f(t), and in which somebody anywhere else."""
+    L = [(q[2] is not None and q[1] in ("follow", "unsure"), 9.0 if q[2] is None else math.dist(q[2], f(q[0]))) for q in out if a <= q[0] < b]
+    return sum(x and d < .7 for x, d in L) / len(L), sum(x and d >= .7 for x, d in L) / len(L)
+
+
+def walk(*P):
+    """(t, x, y), ...: straight on between them, standing before and after."""
+    P = np.array(P, float)
+    return lambda t: (float(np.interp(t, P[:, 0], P[:, 1])), float(np.interp(t, P[:, 0], P[:, 2])))
+
+
+def test_belief_follows():
+    """Nothing in the way: followed all the time, walking and standing, though somebody else walks past 0.7 m away."""
+    g = walk((0, 2, 0), (3, 2, 0), (8, 5, 1), (14, 5, 1), (20, 6, -1))
+    for seed in range(4):
+        out, B = drive_belief(dict(guide=g, other=walk((0, 7, 1.7), (20, -8, 1.7))), 20, seed=seed)
+        assert right(out, g, 1.5, 20)[0] > .97 and right(out, g, 1.5, 20)[1] < .02, (seed, right(out, g, 1.5, 20))
+
+
+def test_belief_clock():
+    """23 December, seed 0: the track slides off onto a shelf while the camera does not see them (from 6 s); they walk on behind the shelf and stand 4.5 m farther on. Found again there, since the time counts
+    from the last picture, not from the loss."""
+    g = walk((0, 2, 0), (2, 2, 0), (6, 4.8, 1.3), (11.5, 5.6, 5.4))
+    shelf, good = [(4.6, 2.2), (4.9, 2.9), (4.2, 1.9)], []
+    for seed in range(6):
+        out, B = drive_belief(dict(guide=g), 24, shelf, slide=dict(guide=(6, 10, walk((6, 4.8, 1.3), (10, 7.3, 1.2)))), wear=dict(guide=0), seed=seed, search=True)
+        good.append(right(out, g, 16, 24)[0])
+        assert right(out, g, 10, 24)[1] < .1, (seed, right(out, g, 10, 24))
+    assert sum(q > .8 for q in good) >= 5, good
+
+
+def test_belief_furniture():
+    """The same evening: lost, and then a false name on a shelf where they were last. It is not followed, and nor is the passer-by who walks past it."""
+    g = lambda t: walk((0, 2, 0), (2, 2, 0), (5, 4, 1))(t) if t < 5 else None                  # noqa: E731
+    for seed in range(6):
+        out, B = drive_belief(dict(guide=g, other=walk((0, 30, -3), (12, 9, -3), (22, 3, 1.5), (26, 1, 3))), 26, [(4.4, 1.6), (3.9, 1.7)], false=[(8, 12, 3.9, 1.5), (14, 15, 4.3, 1.3)],
+                              wear=dict(guide=0, other=5), seed=seed, search=True)
+        assert right(out, lambda t: (99, 99), 7, 26)[1] < .15, (seed, right(out, lambda t: (99, 99), 7, 26))
+
+
+def test_belief_two_numbers():
+    """The same evening, seed 1: one person has two numbers, the pictures go to the one without a track. The shares are added, so no picture is lost; after the slide they are found again."""
+    g = walk((0, 2, 0), (2, 2, 0), (4, 3, 0), (12, 3, 0), (16, 5.5, 1.5), (20, 5.8, 5.0))
+    for seed in range(6):
+        out, B = drive_belief(dict(guide=g), 30, [(4.9, 2.6), (4.4, 2.2)], slide=dict(guide=(15, 19, walk((15, 5, 1.2), (19, 8, 1.5)))), tracked=("guide",), seed=seed, search=True)
+        assert right(out, g, 2, 15)[0] > .97 and right(out, g, 24, 30)[0] > .8 and len([b for b in B.B.values() if math.dist(b["x"], g(30)) < .5]) == 1, (seed, right(out, g, 2, 15), right(out, g, 24, 30))
+
+
+def test_belief_nearest_is_not_taken():
+    """The guide is gone for good; others come by, dressed otherwise. In 20 s nobody else is followed for more than 3 s, and it says so after 30 s."""
+    import belief
+    g = lambda t: walk((0, 2, 0), (2, 2, 0), (5, 4, .5))(t) if t < 5 else None                 # noqa: E731
+    bad = []
+    for seed in range(8):
+        out, B = drive_belief(dict(guide=g, a=walk((0, 20, 4), (9, 9, 3), (16, 2, 2), (25, -8, 2)), b=walk((0, -20, -2), (12, -6, -2), (22, 6, -2.5))), 25, [(4.6, 1.0)], wear=dict(guide=0, a=5, b=2), seed=seed, search=True)
+        bad.append(right(out, lambda t: (99, 99), 6, 25)[1] * 19)
+    assert np.mean(bad) < 1.5 and sorted(bad)[-2] < 3, bad
+    B = belief.Belief()
+    B.last = (np.array([2.0, 0]), np.zeros(2), 0.0)
+    B.me, B.yaw = np.zeros(2), 0.0
+    S = belief.Search(B, 1.0, (0, 0))
+    assert S.step(29.0, (0, 0))["state"] != "lost" and S.step(30.2, (0, 0))["state"] == "lost"
+
+
+def test_search_limits():
+    """Out of sight: once to the last sure place, at most 0.6 m/s and 15 m, only over seen ground and no road; then it looks round, where a look is worth most."""
+    import belief
+
+    def go(to, free, speed=.5):
+        B = belief.Belief(seed=1)
+        B.last, B.me, B.yaw = (np.array(to, float), np.zeros(2), 0.0), np.zeros(2), 0.0
+        B.P[:, :2] = np.random.default_rng(0).normal((to[0], 3.0), .5, (belief.N, 2))          # most likely to the left
+        S, me, t, L = belief.Search(B, 0.0, (0, 0)), np.zeros(2), 0.0, []
+        while t < 40:
+            B.me = me
+            a = S.step(t, me, free, [me + (.5, 0)])
+            if not L or L[-1][0] != a["n"]:
+                L.append((a["n"], a["state"], me.copy(), t, a["heading"]))
+            if a["state"] == "lost":
+                return L
+            assert a["v"] <= belief.SLOW == .6
+            if a["state"] == "going":
+                d = a["xy"] - me
+                me = me + d / max(np.linalg.norm(d), 1e-6) * min(speed * .1, np.linalg.norm(d))
+            t += .1
+        raise AssertionError("never says so")
+    L = go((4, 0), lambda P: True)
+    assert [q[1] for q in L[:2]] == ["going", "looking"] and "going" not in [q[1] for q in L[1:]] and abs(L[-1][2][0] - 3.2) < .4 and 29.9 < L[-1][3] < 30.3
+    assert abs(math.remainder(L[1][4] - math.radians(75), math.pi)) < math.radians(25), L[1][4]        # (front or rear camera)
+    for to, free in (((4, 0), lambda P: (np.atleast_2d(P)[:, 0] < .4).all()), ((20, 0), lambda P: True)):                                          # a road ahead; 20 m off
+        L = go(to, free)
+        assert L[-1][2][0] < (1.0 if to[0] == 4 else 15.1)
+    assert go((4, 0), lambda P: True, speed=.01)[-1][3] < 30.3
+
+
+def test_clothes():
+    """The same clothes speak for, others against; nothing readable says nothing; no look counts more than e^3."""
+    import clothes
+    L, d = clothes.Like(), json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "clothes.json")))
+    look = lambda p: [r[3:] for r in d["looks"] if r[0] == p and r[1] == "day" and r[3] and r[4]]                                                  # noqa: E731
+    P = {p: look(p) for p in range(d["people"])}
+    P = {p: v for p, v in P.items() if len(v) >= 3}
+    T = {p: [np.median([v[i] for v in L_], 0) for i in (0, 1)] for p, L_ in P.items()}
+    same = [L(T[p], v) for p in P for v in P[p]]
+    other = [L(T[q], v) for p in P for q in P if q != p for v in P[p]]
+    assert np.median(same) > .7 and np.median(other) < -1.5 and np.mean(np.array(other) > 1) < .12, (np.median(same), np.median(other), np.mean(np.array(other) > 1))
+    assert L([None, None], P[next(iter(P))][0]) == 0 and L(T[next(iter(P))], (None, None)) == 0 and max(map(abs, same + other)) <= clothes.MOST
 
 
 def test_talking():

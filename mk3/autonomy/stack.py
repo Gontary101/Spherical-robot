@@ -297,7 +297,7 @@ class Autonomy:
         self._out(0.0, 0.0, hold=True)
         return True
 
-    SWEEP, SPIN = 0.53, 2.0                                        # m from the axle to the tips of its arms; rad/s
+    SWEEP, SPIN = 0.53, 1.5                                        # m from the axle to the tips of its arms; rad/s
 
     def _guard(self, v, w):
         """Last word on every command, whoever gave it: the robot can stop before its wheels come to ground that has not been seen, to a
@@ -440,6 +440,7 @@ class Autonomy:
         return a * v, b * w
 
     def _out(self, v, w, hold=False, request=None, way=None):
+        w = min(max(w, -Caps.w_max), Caps.w_max)
         if self.local.rate < 2.0:
             u = self.cmd["v"]
             if all(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) > 0.7 + 0.4 * abs(self.v) for q in self.people):        # else: whatever it takes

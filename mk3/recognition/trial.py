@@ -29,7 +29,8 @@ import play as Y  # noqa: E402
 import stack  # noqa: E402
 from mission import Mission  # noqa: E402
 
-import follow as follow_  # noqa: E402
+import belief  # noqa: E402
+import clothes  # noqa: E402
 import memory  # noqa: E402
 import seen  # noqa: E402
 import sensor  # noqa: E402
@@ -112,13 +113,11 @@ class Seeing(stack.Autonomy):
 
 
 class Following(Mission):
-    """The mission of ../autonomy, whom it follows decided by name (follow.py): begins with somebody who has the name of a person; who is lost makes the robot stop and look around."""
-
-    def _again(self, q):
-        return follow_.again(q, self.t - q["t"], self.nav.people, self.nav.seen.name, self.task.setdefault("others", {})) if self.nav.on else super()._again(q)
+    """The mission of ../autonomy; whom it follows is decided by belief.py: begins with somebody the camera has called a person; who is out of sight makes the robot look for them, slowly."""
+    KEY = 10 ** 7                                            # the numbers of belief.py among those of the tracker
 
     def _free(self, P):
-        """Ground that the robot has seen itself, and no road, whatever the reason (follow.Search)."""
+        """Ground that the robot has seen itself, and no road, whatever the reason (belief.Search)."""
         nav, P = self.nav, np.atleast_2d(P)
         i, j = nav.map.idx(P[:, 0], P[:, 1])
         n = nav.terrain.known.shape[0]
@@ -127,29 +126,39 @@ class Following(Mission):
         c, s, x, y = nav.p2m
         return not any(r.on((c * a - s * b + x, s * a + c * b + y), .3) for r in self.roads for a, b in P)
 
+    def _tall(self, P):
+        """Where nobody can walk: something high stands there."""
+        T = self.nav.terrain.tall
+        i, j = self.nav.map.idx(P[:, 0], P[:, 1])
+        n = T.shape[0]
+        ok = (i >= 0) & (j >= 0) & (i < n) & (j < n)
+        return ok & T[np.where(ok, i, 0), np.where(ok, j, 0)]
+
     def _follow(self, p, cmd):
         nav, q, k = self.nav, self.person, self.task
         if not nav.on:
             return super()._follow(p, cmd)
-        all_, name = nav._people, nav.seen.name
-        have = {r[0] for r in all_}
-        all_ = all_ + [r for r in nav.seen.persons(None if q is None else q["x"]) if r[0] not in have]
+        B = k.get("belief")
+        if B is None:                                        # the clothes are remembered for this one mission
+            B = k["belief"] = belief.Belief(clothes.Like(), nav.light, nav.seed)
+        B.step(self.t, nav.pos[:2], nav.yaw, nav.tracker.people(all=True), p.get("pictures", ()), nav.cloud, self._tall)
+        row = lambda b: (self.KEY + b["id"], *map(float, b["x"]), *map(float, b["v"]), .1, .2, .25, self.t - b["seen"])          # noqa: E731
         planner = nav._people
-        nav._people = [r for r in all_ if name(r[0]) == "person" or q is not None and name(r[0]) is None]
-        now = next((r for r in nav._people if q is not None and r[0] == q["id"]), None)
-        if now is not None:
-            follow_.beside(dict(id=now[0], x=now[1:3]), all_, k.setdefault("others", {}), self.t)
-            e = max((e for e in nav.seen.K.values() if now[0] in (e["id"], e["track"]) and e["cls"] == "person" and "cam" in e), key=lambda e: e["t"], default=None)
-            if e is not None and (k.get("cam") is None or e["t"] > k["cam"]["t"]):       # a new picture shows them
-                k["cam"] = dict(x=e["cam"][0].copy(), v=np.array(now[3:5]), t=e["t"])
         try:
-            if q is not None and self.t - q["t"] > self.LOST and all(r[0] != q["id"] for r in nav._people) and not self._again(q):
+            if q is None:
+                nav._people = [row(b) for b in B.B.values() if b["cam"] and B.person(b) > .8]
+                cmd = super()._follow(p, cmd)
+                if self.person is not None:
+                    B.begin(self.person["id"] - self.KEY)
+                return cmd
+            what, b = B.state()
+            k["state"] = what
+            if what == "search":
                 S = k.get("search")
-                if S is None or S.q["t"] != q["t"]:
-                    follow_.back(q, k.get("cam"), k.setdefault("others", {}))
-                    S = k["search"] = follow_.Search(dict(x=np.array(q["x"]), v=np.array(q["v"]), t=q["t"]), self.t, nav.pos[:2])
-                    k["n"] = None
-                a = S.step(self.t, nav.pos[:2], self._free, [w[:2] for w in nav.field.path(nav.pos[0], nav.pos[1], nav.yaw, 20)] if S.phase == "go" and nav.field.V is not None else ())
+                if S is None:
+                    S, k["n"] = belief.Search(B, self.t, nav.pos[:2]), None
+                    k["search"] = S
+                a = S.step(self.t, nav.pos[:2], self._free, [w[:2] for w in nav.field.path(nav.pos[0], nav.pos[1], nav.yaw, 20)] if S.phase == "go" and k["n"] is not None and nav.field.V is not None else (), nav.cloud)
                 if a["state"] == "lost":
                     nav.v_cap = 9.0
                     self._finish("failed", "lost the person")
@@ -160,9 +169,11 @@ class Following(Mission):
                     nav.go_to(a["xy"], heading=a["heading"], frame="odom", r=.3)
                 self._to("searching", "lost sight of the person: standing still and looking around" if a["state"] == "looking" else "lost sight of the person: going to where they were last")
                 return cmd
-            nav.v_cap = 9.0
-            if k.pop("search", None):
+            nav.v_cap = 9.0 if what == "follow" else belief.SLOW
+            if what == "follow" and k.pop("search", None):
                 nav.goal = None                              # (the heading of the search)
+            q["id"] = self.KEY + b["id"]
+            nav._people = [row(b)]
             return super()._follow(p, cmd)
         finally:
             nav._people = planner
@@ -229,7 +240,7 @@ class Eyes(sensor.Eyes):
         return np.array([g < 0 or d > r - .12 or self.sim.kind[g] == 3 or self.owner[g].startswith(i) for g, d, r in zip(gid, dist, n)])
 
     def objects(self, p):
-        """p["objects"] of this tick."""
+        """p["objects"] of this tick, and p["pictures"], the single pictures (belief.py)."""
         s = self.sim.s
         T = list(self.fixed)
         for a, o in zip(self.actors.specs, self.actors.dyn):
@@ -238,7 +249,8 @@ class Eyes(sensor.Eyes):
                 T.append(dict(id=a["name"], cls=c, xy=tuple(o["p"]), z=float(self.world.ground(*o["p"])), size=sensor.SIZE[c]))
         xy = s["pos"][:2]
         T = [q for q in T if math.dist(q["xy"], xy) < sensor.FAR]
-        memory.take(self.m, self.look(p["t"], xy, s["yaw"], float(self.world.ground(*xy)), T, self.clear, (p["pos"][0], p["pos"][1], p["yaw"])))
+        p["pictures"] = self.look(p["t"], xy, s["yaw"], float(self.world.ground(*xy)), T, self.clear, (p["pos"][0], p["pos"][1], p["yaw"]))
+        memory.take(self.m, p["pictures"])
         return self.m.objects(p["t"], p["pos"][2] - .3145)
 
 
@@ -345,6 +357,7 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
             return c
         P.mis.step = look
     if mode != "without":
+        P.nav.light, P.nav.seed = light, seed
         E = Eyes(P.sim, P.w, P.stage.actors, light=light, seed=seed, search=search, perfect=mode == "perfect", posts=mode == "posts")
         sense, P.eyes = P.sim.sense, E
 
@@ -357,6 +370,10 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
 
 
 LEG = dict(street=("crossing_east", ["bookshop"]), cafe=("library_door", ["cafe", "bookshop"]))[os.environ.get("LEG", "street")]
+
+
+def _say(B, r2):
+    return B and (round(B.out, 2), "last", B.last and (*r2(B.last[0]), round(B.last[2], 1)), [(b["id"], b["track"], *r2(b["x"]), "share", round(b["b"], 2), "person", round(B.person(b), 2)) for b in sorted(B.B.values(), key=lambda b: -b["b"])[:5]])
 
 
 def follow(mode, light, seed, stops):
@@ -417,7 +434,7 @@ def follow(mode, light, seed, stops):
                 state["k"] = int(P.sim.t / .5)
                 n, r2 = P.nav, lambda a: [round(float(b), 1) for b in a]         # noqa: E731
                 print(round(P.sim.t, 1), "me", r2(n.pos[:2]), "guide", r2(g["p"]), "stands" if P.sim.t < state["until"] else "", "v", round(P.sim.s["v"], 2), "|", n.why.get("state"), n.why.get("why"), "|", P.mis.state, "follows", q and (q["id"], r2(q["x"]), round(p["t"] - q["t"], 1)),
-                      "| tracks", [(k[0], *r2(k[1:3])) for k in n._people], "| named", [(k["id"], k["cls"], k["track"], *r2(k["xy"]), "sure" if k["sure"] else "", round(P.sim.t - k["t"], 1)) for k in n.seen.K.values()], flush=True)
+                      "| belief", _say((P.mis.task or {}).get("belief"), r2), "| tracks", [(k[0], *r2(k[1:3])) for k in n._people], "| named", [(k["id"], k["cls"], k["track"], *r2(k["xy"]), "sure" if k["sure"] else "", round(P.sim.t - k["t"], 1)) for k in n.seen.K.values()], flush=True)
             log["far"] = max(log["far"], round(math.dist(g["p"], P.sim.plane_xy()), 1))
         return c
     P.mis.step = tick

@@ -460,9 +460,31 @@ def photo_glass(scan, k, refl=1.0):
         paint = n.mix(n.mix(c, (0.24, 0.135, 0.075), 1.0, "MULTIPLY"), n.mix(c, (0.115, 0.17, 0.13), 1.0, "MULTIPLY"), n.math("GREATER_THAN", t, 1.5))
         wood = n.bsdf(n.mix(n.hsv(c, s=0.8, v=0.92), paint, n.math("GREATER_THAN", t, 0.5)), 0.42, link=False, Specular_IOR_Level=0.45)
         w = n.math("ADD", n.noise(0.8, detail=1), n.math("MULTIPLY", n.noise(3.4, detail=2), 0.12))
-        nn = n.bump(w, 0.012, 0.35)
+        own = n.new("ShaderNodeSeparateColor", {0: n.img(derived(f"win_{scan}_p.png"), v, True, ext="EXTEND", interp="Closest")})      # facades.panes()
+        N_ = n.new("ShaderNodeNewGeometry").outputs["Normal"]
+        side = n.new("ShaderNodeVectorMath", {0: N_, 1: (0.0, 0.0, 1.0)}, operation="CROSS_PRODUCT").outputs[0]
+        lean_ = lambda q: n.math("MULTIPLY", n.math("SUBTRACT", q, 0.502), 0.050)                                                     # 0.5 degrees and more  # noqa: E731
+        N_ = n.new("ShaderNodeVectorMath", {0: side, 1: n.new("ShaderNodeCombineXYZ", {0: lean_(own.outputs[0]), 1: lean_(own.outputs[0]), 2: lean_(own.outputs[0])}).outputs[0], 2: N_}, operation="MULTIPLY_ADD").outputs[0]
+        N_ = n.new("ShaderNodeVectorMath", {0: N_, 1: n.new("ShaderNodeCombineXYZ", {2: lean_(own.outputs[1])}).outputs[0]}).outputs[0]
+        nn = n.bump(w, 0.012, 0.35, n.new("ShaderNodeVectorMath", {0: N_}, operation="NORMALIZE").outputs[0])
+        film = n.ramp(n.noise(2.6, detail=7, rough=0.7), 0.35, 0.75, 0.0, 0.055)                                                       # dust and dried rain, thicker towards the lower bar
         fr = n.math("MULTIPLY", n.new("ShaderNodeFresnel", {"IOR": 1.5, "Normal": nn}).outputs[0], 1.8 * refl, clamp=True)
-        gl = n.new("ShaderNodeMixShader", {0: fr, 1: n.new("ShaderNodeEmission", {"Color": c, "Strength": 0.38 * k}), 2: n.new("ShaderNodeBsdfGlossy", {"Color": (0.97, 1, 0.99, 1), "Roughness": 0.015, "Normal": nn})})
+        # what hangs behind: curtains drawn to the sides, a blind let down some way, a net over the lower half (photo_window: cu, cv, ck, ca)
+        cu, cv, ck, ca = (n.attr(q) for q in ("cu", "cv", "ck", "ca"))
+        edge = n.math("SUBTRACT", 0.5, n.math("ABSOLUTE", n.math("SUBTRACT", cu, 0.5)))
+        wavy = n.math("MULTIPLY", n.math("SUBTRACT", n.noise(3.0, detail=2), 0.5), 0.10)
+        drawn = n.math("LESS_THAN", n.math("ADD", edge, wavy), ca)
+        down = n.math("GREATER_THAN", cv, n.math("SUBTRACT", 1.0, ca))
+        net = n.math("LESS_THAN", cv, ca)
+        is_ = lambda q: n.math("COMPARE", ck, q, 0.4)                                                                                  # noqa: E731
+        hang = n.math("ADD", n.math("ADD", n.math("MULTIPLY", is_(1.0), drawn), n.math("MULTIPLY", is_(2.0), down)), n.math("MULTIPLY", n.math("MULTIPLY", is_(3.0), net), 0.72), clamp=True)
+        ply = n.math("SINE", n.math("ADD", n.math("MULTIPLY", cu, 88.0), n.math("MULTIPLY", n.noise(4.0, detail=3), 9.0)))
+        ply = n.math("MULTIPLY_ADD", n.math("MULTIPLY", ply, n.math("SUBTRACT", 1.0, is_(2.0))), 0.16, 0.84)
+        cloth = n.mix((0.62, 0.59, 0.52), (0.50, 0.42, 0.33), n.new("ShaderNodeObjectInfo").outputs["Random"])
+        cloth = n.mul(n.mix(cloth, (0.70, 0.69, 0.66), is_(3.0)), n.math("MULTIPLY", ply, 0.62))
+        inside = n.new("ShaderNodeMixShader", {0: hang, 1: n.new("ShaderNodeEmission", {"Color": c, "Strength": 0.38 * k}), 2: n.new("ShaderNodeBsdfDiffuse", {"Color": cloth})})
+        inside = n.new("ShaderNodeMixShader", {0: film, 1: inside, 2: n.new("ShaderNodeBsdfDiffuse", {"Color": (0.42, 0.40, 0.36, 1.0)})})
+        gl = n.new("ShaderNodeMixShader", {0: fr, 1: inside, 2: n.new("ShaderNodeBsdfGlossy", {"Color": (0.97, 1, 0.99, 1), "Roughness": 0.015, "Normal": nn})})
         n.surface(n.new("ShaderNodeMixShader", {0: f, 1: gl, 2: wood}))
     return build
 
@@ -501,9 +523,13 @@ def photo_window(F, q, m, scan="zaw", sill="zinc", out=0.035, paint=0, splay=0.0
     else:
         y = np.full(N + 1, z1)
     tilt = F.b.r.normal(0, 0.006, 3)
+    q_ = np.random.default_rng(int(abs(a0 * 100) * 7 + abs(z0 * 100) * 3 + 17 * abs(F.o[0] + 3 * F.o[1])))                 # its own draws: the others stay as they were
+    ck = int(q_.choice([0, 1, 2, 3], p=[0.36, 0.30, 0.18, 0.16]))
+    ca = float([0.0, q_.uniform(0.10, 0.34), q_.uniform(0.15, 0.62), q_.uniform(0.42, 0.55)][ck])
     for i in range(N):
         F.b.raw([P(B(x[i]), z0, -d), P(B(x[i + 1]), z0, -d), P(B(x[i + 1]), y[i + 1], -d), P(B(x[i]), y[i], -d)], np.array([[0, 1, 2, 3]]), "window_" + scan,
-                [(U(B(x[i])), V(z0)), (U(B(x[i + 1])), V(z0)), (U(B(x[i + 1])), V(y[i + 1])), (U(B(x[i])), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False)
+                [(U(B(x[i])), V(z0)), (U(B(x[i + 1])), V(z0)), (U(B(x[i + 1])), V(y[i + 1])), (U(B(x[i])), V(y[i]))], np.tile(unit(F.n + tilt), (4, 1)), float(paint), uvoff=False,
+                extra=dict(cu=[(B(q) - a0) / (a1 - a0) for q in (x[i], x[i + 1], x[i + 1], x[i])], cv=[0.0, 0.0, (y[i + 1] - z0) / (z1 - z0), (y[i] - z0) / (z1 - z0)], ck=[ck] * 4, ca=[ca] * 4))
         F.b.quad([P(x[i], y[i], 0), P(B(x[i]), y[i], -d), P(B(x[i + 1]), y[i + 1], -d), P(x[i + 1], y[i + 1], 0)], m, [(x[i], z1 + 0.02), (x[i], z1 + 0.02 + d), (x[i + 1], z1 + 0.02 + d), (x[i + 1], z1 + 0.02)], uvoff=False)
         if rise > 0:                                          # spandrels between the arch and the square opening in the wall
             F.b.quad([P(x[i], y[i], 0), P(x[i + 1], y[i + 1], 0), P(x[i + 1], z1 + 0.002, 0), P(x[i], z1 + 0.002, 0)], m, [(x[i], y[i]), (x[i + 1], y[i + 1]), (x[i + 1], z1 + 0.002), (x[i], z1 + 0.002)], uvoff=False)

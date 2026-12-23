@@ -23,7 +23,7 @@ import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
 
 H, DEEP, REACH, FEW = .002, .0004, .002, 5          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it
-Y, OUT, LATE = (0.0, .6), (.35, .5), (.6, .4)      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
+Y, OUT, LATE = (0.0, .6), (.35, .5), (.6, .4); FIRST = [(0, .1), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
 
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
 GROUPS = [
@@ -42,8 +42,8 @@ GROUPS = [
     ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.13 * x, 0, 0, .2, .5)]),
     ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.13 * x, 0, 0, .2, .5), (.07 * x, 0, 0, *LATE)]),
     ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.20 * x, 0, 0, *OUT)]),
-    ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [(0, .08 * s, 0, *Y), (0, 0, .20, .55, .45)]),
-    ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.108, 0, .168, .4, .35), (.05, 0, 0, .7, .3)]),
+    ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [(0, .066 * s, 0, *Y), (0, 0, .20, .55, .45)]),
+    ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.108, 0, .168, .52, .33), (.05, 0, 0, .75, .25)]),
     ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .20, .4, .45)]),
     ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay", lambda x: [(0, 0, .12, .5, .5)]),
     ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.03, *OUT)]),
@@ -51,8 +51,8 @@ GROUPS = [
 ]
 # what a group opens into once it hangs free: added to the moves of the group
 OPEN = [
-    (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs|ant_lead|usb_can\d", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*|can_if.*", lambda s: (0, .10, 0)),
-    (r"carrier", lambda s: (0, .07, 0)), (r"plugs|j401", lambda s: (0, .05, 0)), (r"orin_nx", lambda s: (0, .03, 0)),
+    (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*|can_if.*", lambda s: (0, .10, 0)),
+    (r"carrier|plugs|usb_can\d|usbc_lead|eth_lead|patch|dc_lead|cam_[FR]|ant_lead", lambda s: (0, .07, 0)), (r"j401", lambda s: (0, .05, 0)), (r"orin_nx", lambda s: (0, .03, 0)),
     (r"pack_window_.", lambda s: (0, .07 * s, 0)), (r"strips_out_.", lambda s: (0, .057 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .045 * s, 0)), (r"holder_out_.", lambda s: (0, .02 * s, 0)),
     (r"holder_in_.", lambda s: (0, -.02 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.035 * s, 0)), (r"strips_in_.", lambda s: (0, -.05 * s, 0)), (r"pack_floor_.", lambda s: (0, -.07 * s, 0)),
 ]
@@ -81,28 +81,51 @@ class Part:
         def spread(step, least, most):
             k = int(np.clip(a.sum() / 2 / step ** 2 * 1.5, least, most)); f = rng.choice(len(a), k, p=a / a.sum()); u, v = rng.random((2, k)); s = u + v > 1; u[s], v[s] = 1 - u[s], 1 - v[s]
             return tri[f, 0] + u[:, None] * (tri[f, 1] - tri[f, 0]) + v[:, None] * (tri[f, 2] - tri[f, 0]), n[f]
-        self.p, _ = spread(.0025, 80, 30000); self.q, self.n = spread(.0008, 400, 500000); self.lo, self.hi = tri.min((0, 1)), tri.max((0, 1)); self.tree = None
+        self.tri = tri; self.closed = closed(tri); self.p, _ = spread(.001, 250, 2000) if "#" in name else spread(.0025, 80, 30000); self.q, self.n = spread(.0008, 400, 500000); self.lo, self.hi = tri.min((0, 1)), tri.max((0, 1)); self.tree = None
         self.o = self.lo - 2 * H; self.shape = np.ceil((self.hi - self.lo) / H).astype(int) + 5; self.grid = np.zeros(self.shape, bool); c = ((self.q - self.o) / H).astype(int)
         for d in np.array(np.meshgrid(*[(-1, 0, 1)] * 3)).reshape(3, -1).T: self.grid[tuple(np.clip(c + d, 0, self.shape - 1).T)] = True
 
     def behind(self, p):
-        """How many of these points lie behind the surface, inside the material."""
+        """Those of these points that lie behind the surface, inside the material."""
         c = ((p - self.o) / H).astype(int); m = ((c >= 0) & (c < self.shape)).all(1); m[m] = self.grid[tuple(c[m].T)]
-        if m.sum() < FEW: return 0
+        if m.sum() < FEW: return p[:0]
         if self.tree is None: self.tree = cKDTree(self.q)
         p = p[m]; d, i = self.tree.query(p, distance_upper_bound=REACH); k = np.isfinite(d); d, i, p = d[k], i[k], p[k]; s = ((p - self.q[i]) * self.n[i]).sum(1)
-        return int(((s < -DEEP) & (-s > .7 * d)).sum())
+        return p[(s < -DEEP) & (-s > .7 * d)]
 
 
-def deep(a, b, rel):
-    """a stands `rel` away from its home, b at home: points of each inside the other."""
+def closed(tri):
+    """Is every edge shared by an even number of triangles?  Then inside() is exact."""
+    _, i = np.unique(tri.reshape(-1, 3).round(6), axis=0, return_inverse=True); f = i.reshape(-1, 3); f = f[(f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 2] != f[:, 0])]
+    e = np.sort(np.vstack([f[:, :2], f[:, 1:], f[:, ::2]]), 1); return bool((np.unique(e, axis=0, return_counts=True)[1] % 2 == 0).all())
+
+
+def inside(p, tri):
+    """Which points are inside the solid (solid angle of its whole surface)."""
+    o = []
+    for x in p:
+        a, b, c = tri[:, 0] - x, tri[:, 1] - x, tri[:, 2] - x; la, lb, lc = (np.sqrt((v * v).sum(1)) for v in (a, b, c))
+        o.append(np.arctan2((a * np.cross(b, c)).sum(1), la * lb * lc + (a * b).sum(1) * lc + (b * c).sum(1) * la + (c * a).sum(1) * lb).sum() / (2 * np.pi))
+    return np.abs(np.array(o)) > .5
+
+
+def deep(a, b, rel, exact=False):
+    """a stands `rel` away from its home, b at home: points of each inside the other. exact: every point found is looked at again (sampled if there are many)."""
     lo, hi = np.maximum(a.lo + rel, b.lo) - H, np.minimum(a.hi + rel, b.hi) + H
     if (lo >= hi).any(): return 0
-    p = a.p + rel; p = p[((p > lo) & (p < hi)).all(1)]; q = b.p[((b.p > lo) & (b.p < hi)).all(1)] - rel
-    return (b.behind(p) if len(p) else 0) + (a.behind(q) if len(q) else 0)
+    p = a.p + rel; p = p[((p > lo) & (p < hi)).all(1)]; q = b.p[((b.p > lo) & (b.p < hi)).all(1)] - rel; n = 0
+    for x, y in ((p, b), (q, a)):
+        x = y.behind(x) if len(x) else x; k = max(1, len(x) // 60); n += int(k * inside(x[::k], y.tri).sum()) if exact and y.closed and len(x) else len(x)
+    return n
 
 
 ROBOT = None
+
+
+def touch(a, b, near=.001):
+    if ((a.hi + near < b.lo) | (b.hi + near < a.lo)).any(): return False
+    if b.tree is None: b.tree = cKDTree(b.q)
+    return int((b.tree.query(a.p, distance_upper_bound=near)[0] < near).sum()) > 3
 
 
 def _job(what, *a): return getattr(ROBOT, what)(*a)
@@ -113,12 +136,21 @@ class Robot:
         F = FS.film(); s = FS.shot(F, "inside"); r = FS.shot_rec(s); t = float(FS.rec_time(F, s, 0)); rng = np.random.default_rng(0); path = os.path.join(FS.ROBOT, "robot.glb"); N = json.load(open(os.path.join(FS.ROBOT, "robot.json")))["nodes"]
         self.parts = {}
         for name, tri in sorted(apart.meshes(path, triangles=True).items()):
-            if name.startswith("fasteners"): continue
             m = N[name]; p, q = FS.pose(r["B"].get(m["body"], r["B"]["base"]), r["hz"], t); w, x, y, z = q / np.linalg.norm(q)
             R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
-            self.parts[name] = Part(name, (tri - np.array(r["home"].get(m["body"], [0, 0, 0]))) @ R.T + p, R, m, rng)
-        self.names = list(self.parts); self.home = {}; self.X = np.linspace(0, 1, 41); self.pool = None
+            for n, t_ in screws(name, tri) if name.startswith("fasteners") else [(name, tri)]: self.parts[n] = Part(n, (t_ - np.array(r["home"].get(m["body"], [0, 0, 0]))) @ R.T + p, R, m, rng)
+        self.names = [n for n in self.parts if "#" not in n]; self.screws = [n for n in self.parts if "#" in n]; self.home = {}; self.X = np.linspace(0, 1, 41)
         self.centre = {n: N[n]["centre"] for n in self.names}; self.W, self.G = layout(self.names, self.centre)
+
+    def hold(self, n):
+        """A screw: the way that it can take without going through anything. It rides with one of the parts it sits in, or first leaves along its own axis."""
+        c = self.parts[n]; near = [m for m in self.names if touch(c, self.parts[m])]; best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
+        for own in [[]] + [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]:
+            for w in {json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values():
+                A = self.path(n, w + own); bad = [(self.pair(n, m, A, self.P[m], .003)[0], m) for m in self.names]; bad = [b for b in bad if b[0]]; k = (len(bad), sum(b[0] for b in bad), len(own))
+                if best is None or k < best[0]: best = (k, w + own, bad)
+                if not bad: return best
+        return best
 
     def path(self, n, w=None): return np.array([FS.along(w or self.W[n], x) for x in self.X]) @ self.parts[n].R.T
 
@@ -136,31 +168,47 @@ class Robot:
                 e = rel[i] + d * j / n
                 if (e < lo).any() or (e > hi).any() or np.abs(e).max() < .0008: continue
                 c = deep(a_, b_, e) - int(1.3 * self.home[k])
+                if c >= FEW:
+                    if (k, 1) not in self.home: self.home[k, 1] = deep(a_, b_, np.zeros(3), True)
+                    c = deep(a_, b_, e, True) - int(1.3 * self.home[k, 1])
                 if c >= FEW: worst = max(worst, c); x = self.X[i] + (self.X[i + 1] - self.X[i]) * j / n; first, last = min(first, x), max(last, x); much += 1
         return worst, first, last, much
 
     def row(self, i, P, step):
-        a = self.names[i]; return [((a, b), c) for b in self.names[i + 1:] if (c := self.pair(a, b, P[a], P[b], step))[0]]
+        P = self.P; N = [*self.names, *self.screws]; a = N[i]; return [((a, b), c) for b in N[i + 1:] if (c := self.pair(a, b, P[a], P[b], step))[0]]
 
     def all(self, step):
-        P = {n: self.path(n) for n in self.names}; return dict(x for r in self.run("row", [(i, P, step) for i in range(len(self.names))]) for x in r)
+        self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; return dict(x for r in self.run("row", [(i, None, step) for i in range(len(self.P))]) for x in r)
 
     def run(self, what, jobs):
         global ROBOT
-        if not self.pool:
-            for p in self.parts.values(): p.tree = p.tree or cKDTree(p.q)
-            ROBOT = self; self.pool = multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", os.cpu_count())))
-        return self.pool.starmap(_job, [(what, *j) for j in jobs], chunksize=1)
+        for p in self.parts.values(): p.tree = p.tree or cKDTree(p.q)
+        ROBOT = self                                              # the processes take over everything as it stands now
+        with multiprocessing.get_context("fork").Pool(int(os.environ.get("JOBS", os.cpu_count()))) as pool: return pool.starmap(_job, [(what, *j) for j in jobs], chunksize=1)
 
+
+
+def screws(name, tri):
+    """The single screws, nuts and pins of a merged node: (name#number, triangles), sorted by place."""
+    return [(f"{name}#{i}", tri[k]) for i, (_, k) in enumerate(FS.pieces(tri))]
 
 
 if __name__ == "__main__":
     t0 = time.time(); keep = os.path.join(tempfile.gettempdir(), f"draw_apart_{FS.sha(os.path.join(FS.ROBOT, 'robot.glb'))[:12]}.pkl")      # the points on the parts, made once for each robot.glb
-    if os.path.exists(keep): R = pickle.load(open(keep, "rb")); R.W, R.G = layout(R.names, R.centre)
+    if os.path.exists(keep): R = pickle.load(open(keep, "rb"))
     else: R = Robot(); pickle.dump(R, open(keep, "wb"))
-    print(f"{len(R.names)} parts, {time.time() - t0:.0f} s", flush=True)
-    if sys.argv[1] == "write": sys.exit("not yet")
-    bad = R.all(float(sys.argv[2]) if len(sys.argv) > 2 else .0015); by = {}
-    for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G[a], R.G[b]))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))
-    for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c} points, {x} to {y})" for c, a, b, x, y in sorted(L, reverse=True)[:6]], sep="; ")
-    print(f"{len(bad)} pairs of parts go through each other"); sys.exit(1 if bad else 0)
+    R.W, R.G = layout(R.names, R.centre); print(f"{len(R.names)} parts, {len(R.screws)} screws, {time.time() - t0:.0f} s", flush=True); step = float(sys.argv[2]) if len(sys.argv) > 2 else .0015
+
+    def tell(bad):
+        by = {}
+        for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G.get(a, "screw"), R.G.get(b, "screw")))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))
+        for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c} points, {x} to {y})" for c, a, b, x, y in sorted(L, reverse=True)[:6]], sep="; ")
+        print(f"{len(bad)} pairs of parts go through each other, {time.time() - t0:.0f} s", flush=True)
+    if sys.argv[1] in ("parts", "write"):
+        S, R.screws = R.screws, []; bad = R.all(step); tell(bad); R.screws = S
+        if sys.argv[1] == "parts": sys.exit(1 if bad else 0)
+        got = dict(zip(R.screws, R.run("hold", [(n,) for n in R.screws]))); print(f"screws: {sum(g[1] in R.W.values() for g in got.values())} ride with a part, {time.time() - t0:.0f} s")
+        for n, g in got.items():
+            if g[2]: print(f"  {n}: no free way; best {g[1]} through {g[2][:4]}")
+        json.dump(dict(robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")), parts=R.W, screws={n: g[1] for n, g in got.items()}), open(FS.WAYS, "w"), separators=(",", ":")); FS.ways.cache_clear()
+    R.W = {**FS.ways()["parts"], **FS.ways()["screws"]}; bad = R.all(step); tell(bad); sys.exit(1 if bad else 0)

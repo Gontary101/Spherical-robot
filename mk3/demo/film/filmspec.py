@@ -471,18 +471,30 @@ LIFT = .22                                                       # m: the whole 
 def ways(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
 
 
-def ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+def pieces(tri):
+    """A merged mesh (n triangles x 3 corners x 3) taken into its single bodies: [(middle, numbers of its triangles)], sorted by place."""
+    _, i = np.unique(tri.reshape(-1, 3).round(5), axis=0, return_inverse=True); f = i.reshape(-1, 3); l = np.arange(i.max() + 1)
+    while True:                                                   # every corner takes the lowest number of its triangles until nothing changes
+        n = l.copy(); np.minimum.at(n, f.ravel(), np.repeat(l[f].min(1), 3)); n = n[n]
+        if (n == l).all(): break
+        l = n
+    g = l[f[:, 0]]; o = [((tri[k].reshape(-1, 3).min(0) + tri[k].reshape(-1, 3).max(0)) / 2, k) for k in (np.flatnonzero(g == u) for u in np.unique(g))]
+    return sorted(o, key=lambda x: tuple(x[0].round(4)))
+
+
+def soft(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
 
 
 def along(w, X):
     """Displacement of a part (m, robot axes), without the lift, when X of the movement (0 ... 1) is over; w: its moves [dx, dy, dz, from, long], added up."""
-    return sum((ease((X - f) / n) * np.array([x, y, z]) for x, y, z, f, n in w), np.zeros(3))
+    return sum((soft((X - f) / n) * np.array([x, y, z]) for x, y, z, f, n in w), np.zeros(3))
 
 
 def explode_offset(m, X, name=""):
     """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
-    if name not in ways(): raise KeyError(f"{name} has no way in ways.json: tools/draw_apart.py")
-    return along(ways()[name], X) + [0, 0, LIFT * X]
+    w = ways().get("parts", {}).get(name, ways().get("screws", {}).get(name))
+    if w is None: raise KeyError(f"{name} has no way in ways.json: tools/draw_apart.py")
+    return along(w, X) + [0, 0, LIFT * X]
 
 
 def latest(L, k):

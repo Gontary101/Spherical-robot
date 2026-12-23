@@ -392,6 +392,40 @@ def cone():
     return b.obj("cone", bpy.context.scene.collection)
 
 
+def cone_b():
+    """One that was driven over and came up again: the wall dented inwards in two places, the tip a little askew. Never outside of the good one."""
+    o = BUILD["cone"]()
+    import bmesh
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    e = [q for q in bm.edges if abs(q.verts[0].co.z - q.verts[1].co.z) > 0.05]
+    bmesh.ops.subdivide_edges(bm, edges=e, cuts=7, use_grid_fill=True)
+    bm.to_mesh(o.data)
+    bm.free()
+    v, t = bl.arrays(o.data)
+    a, z, r = np.arctan2(v[:, 1], v[:, 0]), v[:, 2], np.hypot(v[:, 0], v[:, 1])
+    k = np.ones(len(v))
+    for a0, z0, da, dz, deep in ((0.7, 0.33, 0.75, 0.075, 0.30), (3.5, 0.17, 0.55, 0.050, 0.16)):
+        d = (a - a0 + math.pi) % (2 * math.pi) - math.pi
+        k -= deep * np.exp(-(d / da) ** 2 - ((z - z0) / dz) ** 2) * (r > 0.02) * (z > 0.05)
+    old = np.empty(len(o.data.loops) * 3, np.float32)
+    o.data.corner_normals.foreach_get("vector", old)
+    li = np.empty(len(o.data.loops), np.int32)
+    o.data.loops.foreach_get("vertex_index", li)
+    v = v.astype(float)
+    v[:, :2] *= k[:, None]
+    q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    f = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+    n = np.zeros((q.max() + 1, 3))
+    for i in range(3):
+        np.add.at(n, q[t[:, i]], f)
+    new = np.where((k[li] < 0.997)[:, None], bl.unit(n)[q][li], old.reshape(-1, 3))
+    o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    o.data.update()
+    o.data.normals_split_custom_set(new.tolist())
+    return o
+
+
 def _wet_paper(size, rows):
     def make(m):
         """Printed paper that lay in the rain two hours ago and was trodden on: grey and see-through where it is still wet, a fold, dirt of soles."""
@@ -576,7 +610,7 @@ def bike_b():
 
 
 BUILD = dict(table=table, chair=chair, cone=cone, carton=carton, parcel=parcel, ball=ball, crate=crate, board=board, wetsign=wetsign, parasol=parasol, bin=bin_, bench=bench,
-             cabinet1=cabinet1, cabinet2=cabinet2, car=car, car_b=lambda: car(1), bike=bike, bike_b=bike_b, stand=stand, sign=sign, tubplant=tubplant, tubplant_b=tubplant_b, armchair=armchair,
+             cabinet1=cabinet1, cabinet2=cabinet2, car=car, car_b=lambda: car(1), cone_b=cone_b, bike=bike, bike_b=bike_b, stand=stand, sign=sign, tubplant=tubplant, tubplant_b=tubplant_b, armchair=armchair,
              coffeetable=coffeetable, lamp=lamp)
 
 

@@ -19,6 +19,7 @@ import sys
 import time
 import types
 
+import bmesh
 import bpy
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -209,6 +210,7 @@ class Actors:
         m = bpy.data.objects.new("B_mast", None); self.col.objects.link(m); m.parent = self.bodies["base"]
         z = np.interp(self.t * r["hz"], np.arange(len(r["mast"])), r["mast"]); add = channels(m); add("location", 2, self.k, z); self.bodies["mast"] = m
         self.meta, self.parts = RM.load(ROBOT, self.col, film=MERGE and self.s.get("explode") is None)
+        if self.s.get("explode") is not None: self.single_screws()
         for name, o in self.parts.items():
             d = self.meta[name]; b = d["body"]; b = b + "i" if name.endswith("1") and b.startswith("tip") and b + "i" in self.bodies else b; h = Vector(r["home"].get(b, (0, 0, 0))); o.parent = self.bodies.get(b, self.bodies["base"]); o.matrix_parent_inverse = Matrix()
             o.matrix_basis = Matrix.Translation(-h) @ o.matrix_basis; o["rest"] = tuple(o.location)
@@ -219,6 +221,23 @@ class Actors:
                 for i in range(3): add("location", i, np.arange(-1, self.s["n"] + 2), off[:, i])
             self.dynamic.append(o)
         self.detents()
+
+    def single_screws(self):
+        """Drawn apart every screw goes its own way (ways.json); in robot.glb all the screws of a group are one mesh."""
+        want = {}
+        for n, x in FS.ways()["at"].items(): want.setdefault(n.split("#")[0], []).append((n, x))
+        for name in [n for n in self.parts if n.startswith("fasteners")]:
+            o, m = self.parts.pop(name), self.meta[name]; me = o.data; me.calc_loop_triangles(); M = np.array(o.matrix_basis); left = want[name]
+            co = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]
+            n = len(me.loop_triangles); ti, tp = np.empty(3 * n, int), np.empty(n, int); me.loop_triangles.foreach_get("vertices", ti); me.loop_triangles.foreach_get("polygon_index", tp); P = FS.pieces(co[ti.reshape(-1, 3)])
+            if len(P) != len(left): raise SystemExit(f"{name}: {len(P)} screws in the mesh, {len(left)} in ways.json: tools/draw_apart.py write")
+            for _, tris in P:
+                c = co[ti.reshape(-1, 3)[tris]].reshape(-1, 3); c = np.concatenate([c.min(0), c.max(0)]); j = min(range(len(left)), key=lambda j: np.abs(c - left[j][1]).max()); sn, at = left.pop(j)
+                if np.abs(c - at).max() > 3e-4: raise SystemExit(f"{name}: no screw of ways.json at {c.round(4)}")
+                keep = set(tp[tris].tolist()); b = bmesh.new(); b.from_mesh(me); bmesh.ops.delete(b, geom=[f for f in b.faces if f.index not in keep], context="FACES"); new = bpy.data.meshes.new(sn); b.to_mesh(new); b.free()
+                q = o.copy(); q.name, q.data = sn, new; self.col.objects.link(q); self.parts[sn], self.meta[sn] = q, m
+                for a in me.materials: a.name not in new.materials and new.materials.append(a)
+            bpy.data.objects.remove(o)
 
     def detents(self):
         """The arm's sprung balls (Halder 22050: ball 6 mm, 2 mm proud) give way to the pins they snap behind, as far as they have to in every frame:

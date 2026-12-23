@@ -47,11 +47,18 @@ def gum(n, c, dens):
 
 
 def water(n, c, r, nn, depth):
-    """depth in mm: a film of water where it is positive, a dark damp rim down to -2 mm."""
-    d = n.math("ADD", depth, n.math("MULTIPLY", n.math("SUBTRACT", n.noise(24, detail=5), 0.5), 1.6))
-    film, damp = n.ramp(d, 0.0, 0.35), n.ramp(d, -1.8, -0.2)
-    c = n.mix(c, n.hsv(c, s=1.15, v=0.46), n.math("MAXIMUM", film, damp))
-    c = n.mix(c, (0.045, 0.040, 0.032), n.math("MULTIPLY", n.ramp(d, 0.3, 3.0), 0.40))
+    """depth in mm: a film of water where it is positive, its edge drawn in by the grain; round it a margin that is dark and still shines a little at the
+    water and dries out over 10 to 30 cm; silt on the bottom, thickest where it is deep, a line of it where the water stood before."""
+    slow, fine = n.math("SUBTRACT", n.noise(5.0, detail=3), 0.5), n.math("SUBTRACT", n.noise(38, detail=4), 0.5)
+    d = n.math("ADD", depth, n.math("MULTIPLY_ADD", slow, 0.9, n.math("MULTIPLY", fine, 0.55)))
+    film = n.ramp(d, 0.0, 0.28)
+    wide = n.math("ADD", depth, n.math("MULTIPLY_ADD", n.math("SUBTRACT", n.noise(2.3, detail=6, rough=0.62), 0.5), 3.4, n.math("MULTIPLY", fine, 0.9)))
+    damp = n.math("MAXIMUM", film, n.math("POWER", n.ramp(wide, -4.6, 0.1), 1.6))
+    c = n.mix(c, n.hsv(c, s=1.12, v=0.44), damp)
+    line = n.math("MULTIPLY", n.ramp(n.math("ABSOLUTE", n.math("ADD", d, 0.55)), 0.30, 0.0), n.ramp(n.noise(11, detail=5), 0.45, 0.65))
+    c = n.mix(c, (0.115, 0.098, 0.070), n.math("MULTIPLY", line, 0.30))
+    silt = n.math("MULTIPLY", n.ramp(n.math("ADD", d, n.math("MULTIPLY", fine, 2.2)), 0.5, 3.4), n.ramp(n.noise(7.0, detail=6, rough=0.65), 0.30, 0.62, 0.35, 1.0))
+    c = n.mix(c, n.mix((0.050, 0.043, 0.032), (0.090, 0.076, 0.054), n.ramp(n.noise(130, detail=3), 0.4, 0.65)), n.math("MULTIPLY", silt, 0.62))
     r = n.math("MULTIPLY", n.math("MULTIPLY_ADD", damp, -0.35, 1.0), r)
     r = n.math("MULTIPLY_ADD", film, n.math("SUBTRACT", 0.015, r), r)
     x = n.new("ShaderNodeMix", data_type="VECTOR")

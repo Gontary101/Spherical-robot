@@ -101,6 +101,29 @@ def march(o, E, cx, cy, cell, n, g, tile, h, free, thru, up, hit, hb, ev, t, ste
 
 
 @njit(cache=True)
+def alone(h, tol=0.15):
+    """Known cells with no other within two cells that is as high: a return from dust or a reflection. They must not say where the ground is, or the
+    true ground round them passes for something high above it, is not taken in, and stays unknown for ever."""
+    n, m = h.shape
+    out = np.zeros((n, m), np.bool_)
+    for i in range(n):
+        for j in range(m):
+            z = h[i, j]
+            if z != z:
+                continue
+            ok = False
+            for a in range(max(i - 2, 0), min(i + 3, n)):
+                for b in range(max(j - 2, 0), min(j + 3, m)):
+                    if (a != i or b != j) and abs(h[a, b] - z) < tol:
+                        ok = True
+                        break
+                if ok:
+                    break
+            out[i, j] = not ok
+    return out
+
+
+@njit(cache=True)
 def fuse_patch(H, V, T_, P, s2, cell, x0, y0, t, W, G, NG, S, F, face):
     """Fold points into the fine height map (n x n ring buffer cells addressed modulo n): Kalman mean of what agrees within
     3 sigma; what disagrees replaces it when it is seen again at the same height (G, NG: the other hypothesis and its count). W: returns per cell;
@@ -487,6 +510,7 @@ def facing(g):
 # withstands 100 on 16 deg (control's measurements). ACROSS: where the rule begins and where it counts fully, for the map errs by 1 deg
 ACROSS, ALONG = (np.tan(np.radians(5.0)), np.tan(np.radians(6.5))), np.sin(np.radians(20.0))
 ASKEW = 2.0, 4.0                              # price of pointing there: s per metre at 20 deg off the fall line, and as much more at 90; and per s in the rollout
+W_MAX = 1.5                                   # rad/s, the fastest turn allowed
 SPIN = 4.0                                    # price of turning there, s per radian
 
 
@@ -615,8 +639,7 @@ def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unsee
             vb = min(vb, _near(vstep, x, y, cx, cy, cell, n, 9.0))
             uv = min(max(uv, -vb), vb)
             dn = down if abs(w) < 0.4 else min(down, 3.0)              # the front tip carries the brake moment, and its wheels do not roll sideways
-            q = 2.0 - 0.5 * min(max((abs(v) - 0.4) / 0.4, 0.0), 1.0)
-            uw = min(max(uw, -q), q)
+            uw = min(max(uw, -W_MAX), W_MAX)
             v += min(max((uv - v) / 0.13, -dn if v > 0 else -up), up if v > 0 else dn) * DT
             w += min(max((uw - w) / 0.12, -12.0), 12.0) * DT
             tm = th + 0.5 * w * DT
@@ -767,7 +790,7 @@ def follow(x0, Q, N, s, d0, face_end, vs, las, offs, T, DT, out):
                 ce = max(np.cos(e), 0.0)
                 vc = min(vs[k] * ce * ce, (4.0 * (s[m - 1] - s[prog] + 0.05)) ** 0.5) * d0
                 wc = 2.6 * e
-            wc = min(max(wc, -2.0), 2.0)
+            wc = min(max(wc, -W_MAX), W_MAX)
             out[k, i, 0], out[k, i, 1] = vc, wc
             v += min(max((vc - v) / 0.12, -4.0), 4.0) * DT
             w += min(max((wc - w) / 0.12, -12.0), 12.0) * DT

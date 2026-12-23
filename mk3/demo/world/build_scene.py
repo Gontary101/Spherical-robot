@@ -21,7 +21,7 @@ import bl  # noqa: E402
 import layout as L  # noqa: E402
 
 OUT = os.path.join(bl.HERE, "out")
-ALL = tuple(p for p in ("ground", "town", "lobby", "things", "street_things", "props", "terrain", "town_quarter", "stalls", "green", "litter", "wind", "studio") if os.path.exists(os.path.join(bl.HERE, p + ".py")) or p == "things")      # props: after the furniture; wind: last
+ALL = tuple(p for p in ("ground", "town", "lobby", "things", "street_things", "props", "terrain", "town_quarter", "stalls", "green", "litter", "traces", "wind", "studio") if os.path.exists(os.path.join(bl.HERE, p + ".py")) or p == "things")      # props: after the furniture; wind: last
 
 
 def collection(name):
@@ -80,13 +80,16 @@ CAMS = dict(street=((-4.0, -3.6, 1.1), (4.0, -0.4, 0.7), 28), kerb=((1.0, -2.3, 
             top=((-2.5, -9.5, 7.5), (11.0, 1.5, 0.5), 24), patch=((-1.6, 0.4, 0.45), (0.9, 2.3, 0.15), 40), along=((1.2, -7.5, 1.4), (4.0, 12.0, 1.8), 28))
 
 
+OTHER = dict(car1="car_b", cone1="cone_b", cone3="cone_b")                    # the same solid thing, another picture: a second cover, a cone that was driven over
+
+
 def things(coll):
     import units
     import props  # noqa: F401  puts its own cartons, parcels, chairs ... in place of those of units.py
     U = units.build_all()
     rest = L.settled()
     for n, k, x, y, z, yaw, mv in L.THINGS:
-        o = bpy.data.objects.new(n, U["car_b" if n == "car1" else k])                    # the two cars wear different covers
+        o = bpy.data.objects.new(n, U[OTHER.get(n, k)])
         o.rotation_mode = "QUATERNION"
         if n in rest:
             o.location, o.rotation_quaternion = rest[n]

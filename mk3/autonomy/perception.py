@@ -17,7 +17,7 @@ from scipy.optimize import linear_sum_assignment
 import paths  # noqa: F401
 import spec
 import fast
-from fast import HAVE, march
+from fast import HAVE, alone, march
 
 CELL = 0.05
 HEAD = 0.80                       # the raised mast ends 0.72 m above the ground: higher things are not obstacles
@@ -137,14 +137,14 @@ class ElevationMap:
         h, var, seen, hit, free, up, born, side, mx, my, mn, thru, hb, ev = win = [a[sl_i, sl_j].copy() for a in layers]          # contiguous: ravel() is a view
         # ground reference: lowest height per tile and its neighbours
         nt = n // TILE
-        hn = np.where(np.isnan(h), np.inf, h)
+        hn = np.where(np.isnan(h) | alone(h), np.inf, h)
         g, new = [a.reshape(nt, TILE, nt, TILE).min((1, 3)).astype(np.float64) for a in (hn, np.where(seen > t - 5.0, hn, np.inf))]
         ti = (iy[inside] // TILE) * nt + ix[inside] // TILE
         # of a tile's returns the lowest tenth is skipped: some lie below the ground
         o_ = np.lexsort((P[inside, 2], ti))
         tt, zt = ti[o_], P[inside, 2][o_]
         cnt = np.bincount(tt, minlength=nt * nt)
-        at = np.r_[0, np.cumsum(cnt)[:-1]] + cnt // 10 + (cnt > 6)
+        at = np.r_[0, np.cumsum(cnt)[:-1]] + cnt // 10 + 1
         got = cnt >= 4
         gf = new.ravel()
         gf[got] = np.minimum(gf[got], zt[at[got]])

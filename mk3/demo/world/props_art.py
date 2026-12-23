@@ -316,6 +316,32 @@ def pieces():
     S["move"] = s
     for i, (k, s) in enumerate(S.items()):
         P["st_" + k] = ragged(s.done(fade=0.18, grain=0.03), 60 + i, (0.62, 0.80, 0.42, 0.55, 0.30)[i], 5.0, (5, 2, 7, 4, 6)[i])
+    # small ones for posts; two scrawls of a marker; what is left of a poster and of a sticker
+    s = Sheet(70, 70, 3.0, (236, 234, 226), 55)
+    s.poly([(4, 35), (18, 20), (35, 14), (52, 20), (66, 35), (52, 50), (35, 56), (18, 50)], (22, 22, 24))
+    s.disc(35, 35, 15, (236, 234, 226))
+    s.disc(37, 34, 8, (22, 22, 24))
+    P["st_eye"] = ragged(s.done(fade=0.22, grain=0.04), 71, 0.70, 4.0, 4)
+    s = Sheet(100, 38, 3.0, (220, 92, 30), 56)
+    s.text(50, 19, "mehr Bänke!", 13.5, "Bold", (246, 240, 226), a="mm", fit=90)
+    P["st_bank"] = ragged(s.done(fade=0.24, grain=0.04), 72, 0.86, 4.0, 3)
+    s = Sheet(60, 60, 3.0, (90, 130, 70), 57)
+    P["st_left"] = ragged(s.done(fade=0.3, grain=0.05), 73, 0.10, 3.0, 9)
+    s = Sheet(150, 110, 2.0, (232, 228, 214), 59)
+    s.text(75, 8, "FLOHMARKT", 24, "Bold", (40, 60, 120), a="mt", fit=140)
+    s.lines(12, 138, 52, 100, 6, (80, 76, 72), 1.8)
+    P["torn"] = ragged(s.done(fade=0.25, grain=0.05), 74, 0.22, 6.0, 10)
+    for k, seed, ink in (("tag_a", 81, (20, 20, 26, 235)), ("tag_b", 86, (150, 30, 40, 215))):          # one go of the hand: letters that nobody can read
+        s, r = Sheet(110, 60, 3.0, (0, 0, 0, 0), seed), np.random.default_rng(seed)
+        q = np.column_stack([np.linspace(8, 98, 15) + r.normal(0, 5, 15), 30 + 17 * np.where(np.arange(15) % 2, 1, -1) * r.uniform(0.35, 1.0, 15)])
+        t = np.linspace(0, 14, 320)
+        X = [nd.map_coordinates(nd.spline_filter1d(q[:, i], 3), [t], order=3, prefilter=False, mode="nearest") for i in (0, 1)]
+        w = 1.9 + 0.5 * np.sin(t * 2.1)
+        for i in range(len(t) - 1):
+            s.line([(X[0][i], X[1][i]), (X[0][i + 1], X[1][i + 1])], ink, float(w[i]))
+            s.disc(X[0][i], X[1][i], float(w[i]) / 2, ink)
+        s.line([(14, 55), (92, 50)], ink, 1.7)
+        P[k] = s.done(grain=0.0)
     for k, nm in (("plate", "KVz 0417"), ("plate2", "KVz 0423")):
         s = Sheet(120, 40, 2.0, (232, 188, 28), 58)
         s.rect(1.5, 1.5, 118.5, 38.5, None, INK, 0.8, 2)

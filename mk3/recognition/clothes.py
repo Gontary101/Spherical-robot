@@ -3,7 +3,7 @@ The robot keeps it in memory for one mission and forgets it at the end.
 
 read(picture, box, depth, xyz, pitch) -> [upper, lower], each (brightness, red, blue) or None if it is not to be seen
 like(template, look, light)           -> log of the odds that both are the same person (0: says nothing), from the spread measured below
-python clothes.py table <out> ...     -> clothes.json, from the test pictures (see main)"""
+python clothes.py rows | table         -> clothes.json, from the test pictures (see below)"""
 import json
 import math
 import os
@@ -92,7 +92,35 @@ def rows(plan, truth, d, dets, net="dfine_s"):
     return out
 
 
+GROUP = dict(sun="day", shade="day", dusk="dusk", night="night")
+
+
+def table(files):
+    """clothes.json from the rows: spread (per light and part the covariance of one person's looks and that between people) and looks (what sensor.py draws from)."""
+    import collections
+    L = [r for f in files for r in json.load(open(f)) if r[1] != "mount"]
+    who = sorted({r[3] for r in L if r[3]})
+    P, spread, n = collections.defaultdict(list), {}, {}
+    for r in L:
+        P[r[3], GROUP[r[2]]].append(r)
+    for l in ("day", "dusk", "night"):
+        spread[l], n[l] = [], []
+        for i in (6, 7):
+            X = [np.array([r[i] for r in P[p, l] if r[i] is not None]) for p in who]
+            X = [x for x in X if len(x) >= 3]
+            W = sum((x - x.mean(0)).T @ (x - x.mean(0)) for x in X) / sum(len(x) - 1 for x in X) + np.diag([.15, .03, .03]) ** 2
+            B = np.cov(np.array([x.mean(0) for x in X]).T)
+            spread[l].append((W.round(4).tolist(), (.5 * B + .5 * np.diag(np.diag(B))).round(4).tolist()))
+            n[l].append((len(X), sum(map(len, X))))
+    looks = [[who.index(r[3]) if r[3] else -1, GROUP[r[2]], r[4], r[6], r[7]] for r in L]
+    json.dump(dict(note="colours of upper and lower clothing: log2 of brightness, red / green, blue / green; spread: [light][part] (one person, between people); looks: person (-1: no person), light, distance, upper, lower",
+                   people=len(who), used=n, spread=spread, looks=looks), open(os.path.join(HERE, "clothes.json"), "w"), separators=(",", ":"))
+    print(len(who), "people,", len(looks), "looks; people and looks behind the spread:", n)
+
+
 if __name__ == "__main__":
     import sys
-    if sys.argv[1] == "rows":
+    if sys.argv[1] == "rows":                                # python clothes.py rows out.json plan.json truth.json pictures/ detections.json
         json.dump(rows(*sys.argv[3:7]), open(sys.argv[2], "w"))
+    else:                                                    # python clothes.py table rows.json ...
+        table(sys.argv[2:])

@@ -40,7 +40,7 @@ class Caps:
     step_no, step_yes = 0.030, 0.035        # m: surely lower, no edge; surely higher, an edge; between them it stays what it was (Terrain._judge)
     ramp_mm = 60                            # what the map calls a small ramp (cable bridge) is no edge up to this height, whatever kerb_mm says (0: it is) ...
     v_ramp, ramp_off = 0.40, math.radians(20)                     # ... but ground to be crossed at this speed, no further askew than that
-    v_edge = 0.5                            # m/s over an edge of 20 mm, and as one over the root of the height (control/ride.py)
+    v_edge, v_rough = 0.325, 0.3            # m/s over an edge of 20 mm (0.3), and as one over the root of the height; on rough paving (handoff/control.md)
     kerb = 0.205                            # highest edge climbed, square on (m)
     kerb_mm = float(os.environ.get("GYRA_KERB_MM", 35))          # highest edge the robot may cross on any trip, up or down: the one place to set it (0, 50, 100, 150, 200;
     highest = 0.0                           # 0: only what the wheels roll over); highest: the same in m on the map (allow())
@@ -52,7 +52,7 @@ class Caps:
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
     second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
-    v_max, w_max = 2.0, 2.0                 # (rad/s; 1.5 from 0.8 m/s on: fast.rollout)
+    v_max, w_max = 2.0, fast.W_MAX                 # m/s, rad/s
     v_climb = 0.35
     v_dark = 0.3                            # ground of which nobody can tell: as fast as the robot can stop inside what it knows
     v_guess = 0.35                          # onto ground whose height is only filled in: a step of 30 mm there tips the robot over at 1 m/s
@@ -93,7 +93,7 @@ def v_bump(k, side):
 
 
 def v_step(h):
-    """Speed at which the low level rolls over a step of this height (m): 0.46 m/s for 20 mm, 0.39 for 30. What is below 4 mm is the map's own noise."""
+    """Speed at which the low level rolls over a step of this height (m): 0.30 m/s for 20 mm, 0.25 for 30. What is below 4 mm is the map's own noise."""
     return np.where(h > 0.004, Caps.v_edge * np.sqrt(0.020 / (np.maximum(h, 0.004) + 0.0035)), 9.0)
 
 
@@ -369,6 +369,11 @@ class Terrain:
     def low_steps(self, si, sj):
         """Height of the low steps the robot rolls over, as far as it is sure (one standard deviation)."""
         return np.maximum(self.rough[si, sj], np.maximum(self.tall_at[si, sj] - 1.0 / np.sqrt(np.maximum(self.sure[si, sj], 1.0)), 0.0))
+
+    def low_speed(self, si, sj):
+        """Speed over them: on ramps, steps, and rough ground."""
+        v = np.minimum(v_step(self.low_steps(si, sj)), np.where(self.rough[si, sj] > 0.004, Caps.v_rough, 9.0))
+        return np.where(self.ramp[si, sj], Caps.v_ramp, v)
 
     def _fresh_rim(self, xy, si, sj, corner):
         """The rim of a drop must come from fresh sight. Ground beside a drop, 0.8 to 1.3 m away and in view of the LiDAR, is hit again within 0.3 s
@@ -711,7 +716,7 @@ class GlobalPlanner:
         q = np.where(L["felt"], 1.0 / v_bump(k, side), self.typical)
         if a is None and L["felt"].sum() > 200:
             self.typical = float(q[L["felt"] & ~L["tall"]].mean())
-        q = np.maximum(q, 1.0 / v_step(L["step"]))
+        q = np.maximum(np.maximum(q, 1.0 / v_step(L["step"])), np.where(L["rough"] > 0.004, 1.0 / Caps.v_rough, 0.0))
         if L["ramp"].any():
             q = np.where(L["ramp"], np.maximum(q, 1.0 / Caps.v_ramp), q)
             if a is not None:
@@ -915,7 +920,7 @@ class GlobalPlanner:
         C1 = np.minimum(C, np.roll(C, -1, 0))
         # not on a slope: before it or behind it. Whoever stands there askew all the same may turn, but from 8 deg on only with the front uphill
         stuck = (down | np.roll(down, -1, 0)) & (mean > math.tan(math.radians(8.5))) | (away | np.roll(away, -1, 0)) & (deg > 11.0)
-        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.8 + 0.12 + fast.SPIN * dth * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
+        Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.4 + 0.12 + fast.SPIN * dth * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
         Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
         self.moves = F, Bk, Rt, 0.35 * dth
         self.V, self.free = self._solve(V), np.isfinite(S)

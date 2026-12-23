@@ -15,7 +15,7 @@ from scipy import ndimage as ndi
 
 import fast
 from perception import CELL
-from planner import ANG, ARMS, BALL, PC, Caps, close_gaps, v_step
+from planner import ANG, ARMS, BALL, PC, Caps, close_gaps
 
 DT = 0.1
 T = 30
@@ -65,7 +65,7 @@ class View:
         ramp, phi = terrain.ramp[si, sj], terrain.phi[si, sj]
         self.E, self.Ephi = far(e, phi)                              # edges; S: what has to be crossed square on, they and small ramps
         self.S, self.Sphi = far(e | ramp, np.where(ramp, terrain.ramp_way[si, sj], phi)) if ramp.any() else (self.E, self.Ephi)
-        self.vstep = np.where(ramp, Caps.v_ramp, v_step(terrain.low_steps(si, sj))).astype(np.float32)
+        self.vstep = terrain.low_speed(si, sj).astype(np.float32)
         self.rough, self.gx, self.gy, self.sx, self.sy, self.tw0, self.tw45 = [np.ascontiguousarray(a[si, sj]) for a in (terrain.rough, terrain.gx, terrain.gy, terrain.sx, terrain.sy, terrain.tw0, terrain.tw45)]
         d = terrain.doubt[si, sj]
         self.doubt = _dist(d) if d.any() else None                   # may be an edge too high to roll over: to be looked at from nearer

@@ -18,6 +18,7 @@ import json
 import math
 import os
 import sys
+import zlib
 
 import numpy as np
 
@@ -56,6 +57,21 @@ class Eyes:
         self.rng = np.random.default_rng([seed, 4711])
         self.z, self.ghost, self.t, self.queue = {}, [], {1: -9.0, -1: -9.0}, []
         self.last = {}
+        w = json.load(open(os.path.join(HERE, "clothes.json")))
+        self.looks, self.seed = {p: [r[2:] for r in w["looks"] if r[0] == p and r[1] == light] for p in range(-1, w["people"])}, seed
+        self.dressed = [p for p in range(w["people"]) if len(self.looks[p]) > 5]
+
+    # ------------------------------------------------------------------ clothes
+    def _wear(self, who, r):
+        """What one picture says of the clothes: one of the measured looks of the artificial person that `who` is dressed like (chosen by the seed, two may be dressed alike), at about this distance;
+        for a false alarm one of the looks of the false alarms."""
+        p = -1 if who is None else self.dressed[np.random.default_rng([self.seed, zlib.crc32(str(who).encode())]).integers(len(self.dressed))]
+        L = self.looks[p]
+        if not L:
+            return None
+        if p >= 0:
+            L = sorted(L, key=lambda q: abs(math.log(q[0] / max(r, .5))))[:8]
+        return L[self.rng.integers(len(L))][1:]
 
     # ------------------------------------------------------------------ geometry
     @staticmethod
@@ -118,6 +134,9 @@ class Eyes:
                 finds.append(dict(cls=q["cls"], conf=float(e[0]), at=tuple(at), sd=float(e[3]), fit=True if e[4] else None, size=q["size"], true=q["id"]))
         if not self.perfect:
             finds += self._false(side, o, R, xy, th)
+        for f in finds:
+            if f["cls"] == "person":
+                f["look"] = self._wear(f["true"], math.dist(f["at"], o[:2]))
         return dict(t=t, side=side, xy=tuple(xy), yaw=yaw, z=z, finds=finds)
 
     # ------------------------------------------------------------------ chance

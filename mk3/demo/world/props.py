@@ -518,8 +518,9 @@ MATS["bollard"], MATS["post_film"] = _post(False), _post(True)
 def _cone(col, sheet_=False):
     def build(m):
         n = Nodes(m)
-        p = n.objpos()
-        z = n.new("ShaderNodeSeparateXYZ", {0: p}).outputs[2]
+        z = n.new("ShaderNodeSeparateXYZ", {0: n.objpos()}).outputs[2]
+        own = n.new("ShaderNodeObjectInfo").outputs["Random"]     # every cone has met other wheels
+        p = n.new("ShaderNodeVectorMath", {0: n.objpos(), 1: n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", own, 31.0), 1: n.math("MULTIPLY", own, 17.0)}).outputs[0]}).outputs[0]
         c = n.hsv((*col, 1.0), s=n.ramp(n.noise(5, p, 4), 0.3, 0.7, 0.80, 1.0), v=n.ramp(n.noise(4, p, 5), 0.3, 0.7, 0.82, 1.06))
         if sheet_:                                            # honeycomb of the reflecting film
             v = n.new("ShaderNodeTexVoronoi", {"Vector": n.new("ShaderNodeMapping", {"Vector": p, "Scale": (1, 1, 1)}).outputs[0], "Scale": 260.0}, feature="DISTANCE_TO_EDGE").outputs["Distance"]

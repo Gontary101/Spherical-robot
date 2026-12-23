@@ -19,15 +19,15 @@ import shapely
 import tyre
 import wheel as W
 
-LOADS = dict(edge=(172, 400, 600), flat=(172, 400, 600, 900, 1200, 1440))       # N on one wheel: half the robot at rest ... what it may bear 20,000 times (README.md)
+LOADS = dict(edge=(172, 400, 600), flat=(172, 400, 600, 900, 1200, 1440, 1800, 2200))       # N on one wheel: half the robot at rest ... 1440: what it may bear 20,000 times; 2180: once (README.md)
 R_EDGE, SPAN = 9.0, 80.0                                             # nosing of the stairs; half length of the flat ground
 C = W.CELL
 # inner radius (held), border of the two materials, tread; second material's share of the rubber's stiffness (blocks with gaps); mesh; stiffness of the contact, MPa per 0.02 mm
 CROWN = dict(rs=W.SEAT, rb=C["r1"] + C["band"], rt=297.0, share=0.68, h=1.2, cells=True, kc=50.0)
 RIB = dict(rs=291.2, rb=291.9, rt=296.0, share=1.0, h=0.6, cells=False)                    # closed rib of the side pads on the shell's skin
 # half angle of the section in degrees; pressed in by, mm; largest step is 1 / steps of it
-RUNS = {("crown", "edge"): dict(CROWN, half=14.0, depth=6.0, steps=20), ("crown", "flat"): dict(CROWN, half=14.0, depth=4.5, steps=22),
-        ("rib", "edge"): dict(RIB, half=8.0, depth=3.3, steps=20, kc=500.0), ("rib", "flat"): dict(RIB, half=9.0, depth=1.7, steps=26, kc=1000.0)}
+RUNS = {("crown", "edge"): dict(CROWN, half=14.0, depth=6.0, steps=20), ("crown", "flat"): dict(CROWN, half=14.0, depth=5.8, steps=28),
+        ("rib", "edge"): dict(RIB, half=8.0, depth=3.3, steps=20, kc=500.0), ("rib", "flat"): dict(RIB, half=9.0, depth=2.2, steps=34, kc=1000.0)}
 
 
 def P(r, a):
@@ -193,7 +193,7 @@ def main(to):
             print(f"{pad:5} {kind:4} {load:5} N: {need:.2f} mm deep, {under:.2f} of them under the rubber; tread moves {q[:, 1].max():.2f} mm inwards")
         return res
     o = dict(note="Tyre of the frozen wheel pressed in by an edge and by flat ground, section across the axle; mm, deg. Made by cad/pad_shapes.py. One wheel carries 172 N (half the robot at rest), 400 N, "
-                  "600 N (repeated limit on an edge), on flat ground up to 1440 N (limit for 20,000 times). Nothing is given beyond that: do not stretch the last shape. Edge: 90 deg, R 9 (the stairs' nosing), "
+                  "600 N (repeated limit on an edge), on flat ground up to 1440 N (limit for 20,000 times) and 2200 N (limit for once: 2180). Nothing is given beyond that: do not stretch the last shape. Edge: 90 deg, R 9 (the stairs' nosing), "
                   "pointing at the axle. Keys: how deep the ground reaches into the free outline there. tread: [angle from the edge or from the middle of the contact, dx, dy], the movement of the tread's "
                   "surface, x along the way, y inwards; it contains `under`, the give of what lies under the rubber (seat of the crown pad, skin of the shoulder), `rubber` is the rest. shapes: crown pad on "
                   "the edge (free tread at r 297); flat: crown pad on flat ground; rib.shapes, rib.flat: closed rib of the side pads beside the crown, |y| 107 ... 119, free surface at r 296 ... 291, where "

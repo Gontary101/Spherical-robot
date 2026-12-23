@@ -37,20 +37,21 @@ def meshes(path, triangles=False):
 
 
 def cloud(F, s):
-    """Corners of all parts as the robot stands, how far each goes when it is drawn apart, the part it belongs to, names."""
-    G = meshes(os.path.join(FS.ROBOT, "robot.glb")); N = json.load(open(os.path.join(FS.ROBOT, "robot.json")))["nodes"]; r = FS.shot_rec(s); t = float(FS.rec_time(F, s, 0)); P, O, I, names = [], [], [], sorted(set(G) & set(N))
+    """Corners of all parts as the robot stands, the part each belongs to, names, and how far each part has gone (parts x 3) at X of the movement."""
+    G = meshes(os.path.join(FS.ROBOT, "robot.glb"), True); N = json.load(open(os.path.join(FS.ROBOT, "robot.json")))["nodes"]; r = FS.shot_rec(s); t = float(FS.rec_time(F, s, 0)); P, I, names, R = [], [], [], []
     if set(G) != set(N): raise SystemExit(f"robot.glb and robot.json do not have the same parts: {sorted(set(G) ^ set(N))[:5]}")
-    for j, n in enumerate(names):
-        m = N[n]; p, q = FS.pose(r["B"].get(m["body"], r["B"]["base"]), r["hz"], t); w, u = q[0], q[1:]; turn = lambda c: c + 2 * np.cross(u, np.cross(u, c) + w * c); v = np.unique(np.round(G[n], 3), axis=0)
-        P.append(turn(v - np.array(r["home"].get(m["body"], [0, 0, 0]))) + p); O.append(np.repeat([turn(FS.explode_offset(m, 1.0, n))], len(v), 0)); I.append(np.full(len(v), j))
-    return (*map(np.concatenate, (P, O, I)), names)
+    for n in sorted(G):
+        m = N[n]; p, q = FS.pose(r["B"].get(m["body"], r["B"]["base"]), r["hz"], t); w, u = q[0], q[1:]; turn = lambda c: c + 2 * np.cross(u, np.cross(u, c) + w * c)
+        for sub, g in [(f"{n}#{i}", G[n][k]) for i, (_, k) in enumerate(FS.pieces(G[n]))] if n.startswith("fasteners") else [(n, G[n])]:
+            v = np.unique(np.round(g.reshape(-1, 3), 3), axis=0); P.append(turn(v - np.array(r["home"].get(m["body"], [0, 0, 0]))) + p); I.append(np.full(len(v), len(names))); names.append(sub); R.append(turn)
+    return np.concatenate(P), np.concatenate(I), names, lambda X: np.array([f(FS.explode_offset(None, X, n)) for f, n in zip(R, names)])
 
 
 def check(F, s, say=False):
     """[(what, amount, limit, place, frame)], as steps.film gives them to verify.py"""
-    P, O, I, names = cloud(F, s); W, H, n = F["width"], F["height"], s["n"]; rest = n - int(round(REST * F["fps"])); o, deep, free, was = [], (-9.0, 0, 0), (99.0, 0, 0), None
+    P, I, names, gone = cloud(F, s); W, H, n = F["width"], F["height"], s["n"]; rest = n - int(round(REST * F["fps"])); o, deep, free, was = [], (-9.0, 0, 0), (99.0, 0, 0), None
     for k in list(range(0, rest, 6)) + list(range(rest, n)):
-        A = P + float(FS.val(s["explode"], k / (n - 1))) * O; i = int(A[:, 2].argmin()); c = FS.camera(F, s, k); a = FS.project(c, F, A)[0]; d = np.concatenate([a / [W, H], 1 - a / [W, H]], 1) * 100; j = int(d.min(1).argmin()); m = float(d[j].min())
+        A = P + gone(float(FS.val(s["explode"], k / (n - 1))))[I]; i = int(A[:, 2].argmin()); c = FS.camera(F, s, k); a = FS.project(c, F, A)[0]; d = np.concatenate([a / [W, H], 1 - a / [W, H]], 1) * 100; j = int(d.min(1).argmin()); m = float(d[j].min())
         if -A[i, 2] > deep[0]: deep = (-float(A[i, 2]), i, k)
         if m < free[0]: free = (m, j, k)
         if k >= rest:

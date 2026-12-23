@@ -60,7 +60,7 @@ def lathe(name, prof, axis=0, c=(0, 0, 0), seg=24, **k):
     return solid(name, V, F, **k)
 
 
-def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0, air=1.0, quality=12, own=0.004, gap=0.003, pin=None, sew=0.0, shrink=(0.0, 0.0), rim=None, cq=3):
+def run(o, seconds=3.0, mass=0.06, tension=40.0, shear=15.0, bend=0.5, damp=8.0, air=1.0, quality=12, own=0.004, gap=0.003, pin=None, sew=0.0, shrink=(0.0, 0.0), rim=None, cq=2):
     """Lets the cloth fall and come to rest; returns its corners."""
     s = bpy.context.scene
     s.render.fps = FPS
@@ -139,7 +139,7 @@ def scarf():
         V[:, j, 2] = math.cos(th) * R - d + fold * math.cos(th) + 0.01
     V[..., 0] = np.minimum(V[..., 0], -0.008)
     o = new("scarf", V.reshape(-1, 3), grid(nu, nv))
-    P = run(o, 4.0, mass=0.05, tension=35, shear=12, bend=0.25, own=0.0035, gap=0.002, air=1.0)
+    P = run(o, 4.0, mass=0.05, tension=35, shear=12, bend=0.25, own=0.0015, gap=0.002, air=1.0, quality=6)
     U, S = np.meshgrid(u, s, indexing="ij")
     return P, grid(nu, nv), np.stack([U.ravel(), S.ravel()], 1), dict(nu=nu, nv=nv)
 
@@ -154,8 +154,10 @@ def flat(outline, step, holes=()):
     n = len(P)
     lo, hi = P.min(0), P.max(0)
     G = np.array([(x + (step / 2 if k % 2 else 0), y) for k, y in enumerate(np.arange(lo[1], hi[1], step * 0.87)) for x in np.arange(lo[0], hi[0], step)])
-    from matplotlib.path import Path
-    G = G[Path(P).contains_points(G)]
+    a, c = P[None], np.roll(P, -1, 0)[None]                   # inside: a ray to the right cuts the outline an odd number of times
+    x, y = G[:, :1], G[:, 1:]
+    cut = ((a[..., 1] > y) != (c[..., 1] > y)) & (x < (c[..., 0] - a[..., 0]) * (y - a[..., 1]) / np.where(c[..., 1] == a[..., 1], 1.0, c[..., 1] - a[..., 1]) + a[..., 0])
+    G = G[cut.sum(1) % 2 == 1]
     G = G[np.linalg.norm(G[:, None] - P[None], axis=2).min(1) > 0.55 * step]
     v, _, f, *_ = delaunay_2d_cdt([Vector(map(float, p)) for p in np.vstack([P, G])], [(i, (i + 1) % n) for i in range(n)], [], 1, 1e-7)
     return np.array([p[:] for p in v]), np.array([t for t in f if len(t) == 3]), n
@@ -217,7 +219,7 @@ def jacket():
         v.co.z += dz
         v.co.x -= 0.006
     print("  jacket: pinned", len(pin))
-    P = run(o, 5.0, mass=0.09, tension=45, shear=18, bend=2.2, own=0.0055, gap=0.003, air=1.2, pin=pin)
+    P = run(o, 5.0, mass=0.09, tension=45, shear=18, bend=2.2, own=0.003, gap=0.003, air=1.2, pin=pin, quality=7)
     return P, F, UV, dict(back=back.astype(np.int8))
 
 
@@ -278,7 +280,7 @@ def bag():
                 q = np.linalg.norm((V[:nu * nv] - p) * (1, 1, 0.6), axis=1) + 9 * (np.sign(V[:nu * nv, 0] - 0.05 - 0.0) != sg) * (np.abs(V[:nu * nv, 2] - H) < 0.06)
                 E.append((o0 + e * m + k, int(np.argmin(q))))
     o = new("bag", V, F, E)
-    P = run(o, 4.5, mass=0.05, tension=40, shear=20, bend=0.45, own=0.003, gap=0.0025, sew=6.0, air=1.0)
+    P = run(o, 4.5, mass=0.05, tension=40, shear=20, bend=0.45, own=0.0018, gap=0.0025, sew=6.0, air=1.0, quality=7)
     P[:, 2] = np.maximum(P[:, 2], 0.0004)
     return P, F, np.vstack(UV), dict(parts=np.array(parts), nu=nu, nv=nv)
 
@@ -352,7 +354,7 @@ def cover(k):
     P = P + np.stack([0 * P[:, 0], 0.004 * np.sin(P[:, 0] * 9 + ph[0]) * np.sin(P[:, 2] * 8 + ph[1]), 0.004 * np.sin(P[:, 0] * 7 + ph[2] + 2 * np.sin(P[:, 1] * 5 + ph[3]))], 1)
     o = new("cover%d" % k, P, T)
     print("  cover: cloth", len(P), "hem", len(hem))
-    out = run(o, 3.0, mass=0.12, tension=30, shear=10, bend=0.35, own=0.0, gap=0.004, air=1.5, quality=8, shrink=(-0.045 - 0.012 * k, 0.16), rim=[(i, 1.0) for i in hem])
+    out = run(o, 3.0, mass=0.12, tension=30, shear=10, bend=0.35, own=0.0, gap=0.004, air=1.5, quality=6, shrink=(-0.045 - 0.012 * k, 0.16), rim=[(i, 1.0) for i in hem])
     return out, T, P[:, :2].copy(), dict(hem=np.array(hem))
 
 

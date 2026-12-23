@@ -100,14 +100,14 @@ def halves(p):
     return p.half
 
 
-def anywhere(q, t, best):
-    """First look over all headings (every 6 deg) and shifts on the large cells, then `fit` around the best places."""
+def coarse(q, t, most):
+    """First look over all headings (every 6 deg) and shifts on the large cells: the best places, list of (score, x, y, heading)."""
     halves(q)
-    T, m = halves(t), N // 2
+    T, m, a = halves(t), N // 2, np.radians(np.arange(0, 360, 6.0))
     if getattr(q, "hrot", None) is None:
         im = np.zeros((60, 2, m, m), np.float32)
-        for o, a in zip(im, np.radians(np.arange(0, 360, 6.0))):
-            R = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+        for o, b in zip(im, a):
+            R = np.array([[math.cos(b), -math.sin(b)], [math.sin(b), math.cos(b)]])
             for g, c in zip(o, (q.hu, q.hf)):
                 k = np.floor((c @ R.T + HALF) / (2 * CELL)).astype(int)
                 k = k[((k >= 0) & (k < m)).all(1)]
@@ -115,27 +115,56 @@ def anywhere(q, t, best):
         q.hrot = np.conj(fft.rfft2(im, (N, N), axes=(2, 3)))
     A = fft.irfft2(q.hrot[:, 0] * T[0], (N, N), axes=(1, 2))
     C = fft.irfft2(q.hrot[:, 0] * T[1] + q.hrot[:, 1] * T[2], (N, N), axes=(1, 2))
-    S = A / (A + C + 15.0)
-    S[A < 12] = 0
-    s, h, out = np.fft.fftfreq(N, 1 / N) * 2 * CELL, np.radians(np.arange(0, 360, 6.0)), []
-    for _ in range(best + 5):
-        k, i, j = np.unravel_index(np.argmax(S), S.shape)
-        if S[k, i, j] <= 0:
+    return peaks(A, C, most)
+
+
+@nb.njit(cache=True)
+def peaks(A, C, most):
+    """The highest places of the score A / (A + C + 15), none within 1 m and 20 deg of a higher one."""
+    K, n, _ = A.shape
+    S, out = np.zeros_like(A), []
+    for k in range(K):
+        for i in range(n):
+            for j in range(n):
+                if A[k, i, j] >= 12:
+                    S[k, i, j] = A[k, i, j] / (A[k, i, j] + C[k, i, j] + 15.0)
+    r = int(1.0 / (2 * CELL))
+    for _ in range(most):
+        k, i, j, b = 0, 0, 0, 0.0
+        for u in range(K):
+            for v in range(n):
+                for w in range(n):
+                    if S[u, v, w] > b:
+                        k, i, j, b = u, v, w, S[u, v, w]
+        if b <= 0:
             break
-        out += fit(q, t, (s[j], s[i], h[k], 1.1, math.radians(6)), 1)
-        S = S * ((np.abs(np.angle(np.exp(1j * (h - h[k])))) > math.radians(20))[:, None, None] | ((s[None, :] - s[j]) ** 2 + (s[:, None] - s[i]) ** 2 > 1.0)[None])
-    some = []
-    for x in sorted(out, reverse=True):
-        if all(math.hypot(x[1] - y[1], x[2] - y[2]) > 1.0 or abs(math.remainder(x[3] - y[3], 2 * math.pi)) > math.radians(20) for y in some):
-            some.append(x)
-    return some[:best]
+        out.append((b, (j if j < n // 2 else j - n) * 2 * CELL, (i if i < n // 2 else i - n) * 2 * CELL, math.radians(6.0 * k)))
+        for u in range(k - 3, k + 4):
+            for v in range(i - r, i + r + 1):
+                for w in range(j - r, j + r + 1):
+                    if (v - i) ** 2 + (w - j) ** 2 <= r * r:
+                        S[u % K, v % n, w % n] = 0
+    return out
+
+
+def anywhere(q, old, best=3, most=8, fine=48):
+    """Everywhere on all the pieces `old`: the first look on each, then `fit` around the `fine` best places of all together. List of (piece, place as from fit)."""
+    first = sorted([(*p, i) for i, t in enumerate(old) for p in coarse(q, t, most)], reverse=True)[:fine]
+    out = []
+    for i in sorted({p[4] for p in first}):
+        some = []
+        for x in sorted([f for p in first if p[4] == i for f in fit(q, old[i], (p[1], p[2], p[3], 1.1, math.radians(6)), 1)], reverse=True):
+            if all(math.hypot(x[1] - y[1], x[2] - y[2]) > 1.0 or abs(math.remainder(x[3] - y[3], 2 * math.pi)) > math.radians(20) for y in some):
+                some.append(x)
+        out += [(old[i], x) for x in some[:best]]
+    return out
 
 
 def fit(q, t, near=None, best=3):
     """Places where piece q fits into piece t: list of (score, x, y, heading, upright cells that agree, cells against it), best first.
     near = (x, y, heading, r, dh): only within r metres and dh radians of that; None: anywhere."""
     if near is None:
-        return anywhere(q, t, best)
+        return [f for _, f in anywhere(q, [t], best)]
     n = np.arange(int(round(360 / TURN)))
     h = np.radians(n * TURN)
     x, y, a, r, dh = near

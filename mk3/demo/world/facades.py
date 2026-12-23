@@ -4,6 +4,7 @@ fronts of old houses; a front is a plane, so it can be turned back into its true
 the direction in which that point of the wall was seen. The panes and frames lie deeper than the wall and are looked up in their own plane, what the
 reveal hid from the camera is taken from the other half of the window.
 
+    python3 facades.py panes    makes only fronts/win_*_p.png again from the masks: which pane a point of the glass belongs to, as two random numbers
     python3 facades.py          writes fronts/fac_*.jpg (walls), fronts/win_*.jpg + win_*_m.png (windows; mask: frame or glass) and fronts/facades.json
 
 town.py makes geometry of it: walls with openings, windows at their depth, sills. Colours are reflectances (the light of the photograph is divided out).
@@ -416,5 +417,25 @@ def main(only=(), meta=False):
     json.dump(js, open(p, "w"))
 
 
+def panes():
+    """Every pane was cut and puttied for itself: a number for its lean to the side and one for its lean forward (128 = true), carried on under the bars."""
+    from PIL import Image
+    from scipy import ndimage as nd
+    for k in ("zaw", "cob", "green"):
+        g = np.asarray(Image.open(os.path.join(OUT, f"win_{k}_m.png")).convert("L")) < 128
+        L, n = nd.label(nd.binary_opening(g, iterations=1))
+        big = np.flatnonzero(np.bincount(L.ravel()) >= 60)[1:]
+        r = np.random.default_rng(len(k) + n)
+        t = np.zeros((n + 1, 3))
+        t[big, :2] = r.normal(0, 1, (len(big), 2))
+        t[big, 2] = r.uniform(-1, 1, len(big))
+        at = nd.distance_transform_edt(~np.isin(L, big), return_distances=False, return_indices=True)
+        q = np.clip(t[L[at[0], at[1]]] * (48, 48, 100) + 128, 0, 255).astype(np.uint8)
+        Image.fromarray(q).save(os.path.join(OUT, f"win_{k}_p.png"), optimize=True)
+        print("panes", k, len(big), g.shape)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["panes"]:
+        sys.exit(panes())
     main([a for a in sys.argv[1:] if a[0] != "-"], "--meta" in sys.argv)

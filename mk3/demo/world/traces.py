@@ -1,0 +1,179 @@
+"""What people leave behind without meaning to: stickers and marker scrawls on posts and pipes, cable ties whose placard is gone, tape with torn corners of
+paper, a bicycle put against the wall. Pictures only: nothing here is in the collision shapes, so it is either thinner than a millimetre on a thing that is,
+or stands where the robot does not get to."""
+import math
+
+import bpy
+import mathutils
+import numpy as np
+
+import bl
+import layout as L
+import props
+from bl import MB, plain
+from street_things import tree_of
+
+UP = np.array([0, 0, 1.0])
+plain("tie_black", (0.012, 0.012, 0.013), 0.42)
+plain("tie_white", (0.42, 0.41, 0.37), 0.50, noise=0.15, scale=60)
+plain("tape_brown", (0.20, 0.125, 0.060), 0.30, noise=0.2, scale=30)
+plain("board_grey", (0.36, 0.37, 0.36), 0.62, noise=0.2, scale=25)
+
+
+class Post:
+    """An upright thing: its surface round the axis at (x, y), found by rays from outside."""
+    def __init__(self, o, x, y):
+        self.T, self.x, self.y = tree_of([o]), x, y
+
+    def at(self, a, z, far=0.6):
+        d = np.array([math.cos(a), math.sin(a), 0.0])
+        h = self.T.ray_cast(mathutils.Vector((self.x, self.y, z) + d * far), mathutils.Vector(-d), far)
+        return None if h[0] is None else far - h[3]
+
+    def r(self, a, z):
+        q = [self.at(a + e, z) for e in (-0.05, 0.0, 0.05)]
+        q = [v for v in q if v]
+        return float(np.median(q)) if q else None
+
+
+def patch(b, P, a, z, w, name, turn=0.0, mat="print_out", lift=0.0006):
+    """A print of width w stuck round the post at angle a, height z (its middle), turned a little"""
+    u0, u1, v0, v1, k = props.art(name)
+    h, r = w / k, P.r(a, z)
+    if r is None:
+        return False
+    n, m = max(6, int(w / 0.008)), max(4, int(h / 0.012))
+    G, U, R = np.zeros((n, m, 3)), np.zeros((n, m, 2)), np.zeros((n, m))
+    for i, s in enumerate(np.linspace(-0.5, 0.5, n)):
+        for j, t in enumerate(np.linspace(-0.5, 0.5, m)):
+            q, e = s * w * math.cos(turn) - t * h * math.sin(turn), s * w * math.sin(turn) + t * h * math.cos(turn)
+            f = a + q / r
+            rr = P.at(f, z + e)
+            R[i, j] = rr if rr and abs(rr - r) < 0.004 else r
+            G[i, j] = f, 0, z + e
+            U[i, j] = u0 + (s + 0.5) * (u1 - u0), v0 + (t + 0.5) * (v1 - v0)
+    R = np.maximum(R, np.median(R, 0, keepdims=True)) + lift
+    f = G[..., 0].copy()
+    G[..., 0], G[..., 1] = P.x + R * np.cos(f), P.y + R * np.sin(f)
+    b.sheet(G, mat, U, uvoff=False)
+    return True
+
+
+def tie(b, P, z, a, mat="tie_black", tail=0.03, tilt=0.0):
+    """Cable tie: band of 4.8 x 1.2 mm drawn tight, its head, the end cut off"""
+    n = 48
+    f = np.linspace(0, 2 * math.pi, n + 1)
+    r = [P.at(q, z) for q in f]
+    if any(q is None for q in r):
+        return
+    r = np.maximum.reduce([np.array(r), np.full(n + 1, np.percentile(r, 60))])
+    r[-1] = r[0]
+    zz = z + tilt * np.cos(f - a)
+    prof = [(0.0001, -0.0024), (0.0013, -0.0022), (0.0013, 0.0022), (0.0001, 0.0024)]
+    G = np.array([[((q + d) * math.cos(t) + P.x, (q + d) * math.sin(t) + P.y, h + e) for d, e in prof] for q, t, h in zip(r, f, zz)])
+    b.sheet(G, mat)
+    o, d, s = np.array([P.x, P.y, z + tilt]), np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
+    q = float(np.interp(a % (2 * math.pi), f, r))
+    b.box(o + d * (q + 0.0032), (0.0028, 0.0036, 0.0040), mat, r=0.0006, R=np.stack([d, s, UP], 1))
+    C = np.array([o + d * (q + 0.0030 + 0.0002) + s * (0.003 + t) + d * (0.10 * t) + UP * (-2.0 * t * t) for t in np.linspace(0, tail, 6)])
+    b.sheet(np.stack([C - UP * 0.0022, C + UP * 0.0022], 1), mat)
+
+
+def rag(b, P, z, a, w, h, seed, mat="board_grey"):
+    """The torn corner of a placard that still hangs in its tie: hollow-core board, bent"""
+    r = np.random.default_rng(seed)
+    q = P.r(a, z)
+    d, s = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
+    n = 12
+    x = np.linspace(-w / 2, w / 2, n)
+    low = -h * (0.45 + 0.55 * np.clip(np.linspace(1, 0, n) + r.normal(0, 0.10, n), 0, 1))
+    top = 0.018 + 0 * x
+    G = np.zeros((n, 7, 3))
+    for i in range(n):
+        for j, t in enumerate(np.linspace(0, 1, 7)):
+            e = top[i] + (low[i] - top[i]) * t
+            out = q + 0.0022 + 0.9 * x[i] ** 2 / max(w, 0.05) + 0.10 * max(0.0, -e - 0.02) ** 1.3
+            G[i, j] = np.array([P.x, P.y, z + e]) + d * out + s * x[i]
+    b.sheet(G, mat)
+    b.sheet(G + d * 0.0028, mat, flip=True)
+    for j in (0, -1):
+        b.sheet(np.stack([G[:, j], G[:, j] + d * 0.0028], 1), mat)
+
+
+def posts(coll):
+    get = bpy.data.objects.get
+    b = MB(610)
+    n = 0
+    # bollard, angle, height above its foot, width, print, turn. -x is the street, +x the square
+    for i, a, z, w, nm, t in ((6, 1.95, 0.60, 0.066, "st_rad", 0.10), (6, 3.55, 0.42, 0.080, "st_eye", -0.06), (7, 3.0, 0.55, 0.095, "tag_a", 0.05), (4, 3.35, 0.48, 0.078, "st_bank", 0.04),
+                              (5, 2.75, 0.61, 0.060, "st_hof", -0.12), (5, 3.9, 0.33, 0.10, "tag_b", 0.0), (3, 2.6, 0.57, 0.070, "st_eye", 0.16), (9, 2.9, 0.50, 0.085, "st_band", 0.03), (2, 4.0, 0.52, 0.066, "st_rad", -0.2),
+                              (7, 0.4, 0.58, 0.075, "st_bank", 0.08), (6, 0.2, 0.52, 0.10, "tag_b", 0.0), (4, 0.6, 0.60, 0.060, "st_hof", 0.05), (8, 3.3, 0.60, 0.050, "st_left", 0.3), (3, 3.7, 0.30, 0.055, "st_left", -0.4)):
+        o = get(f"bollard{i}")
+        if o:
+            n += patch(b, Post(o, *L.BOLLARDS[i]), a, o.location.z + z, w, nm, t)
+    for i, (x, y) in enumerate(L.LAMPS):
+        o = get(f"lamp{i}")
+        if not o:
+            continue
+        P, z0 = Post(o, x, y), o.location.z
+        r = np.random.default_rng(620 + i)
+        for a, z, w, nm, t in ((3.5, 1.52, 0.10, "torn", 0.03), (2.9, 1.24, 0.066, "st_rad", 0.2), (4.0, 1.78, 0.075, "st_eye", -0.1), (3.2, 1.40, 0.05, "st_left", 0.5), (5.0, 1.60, 0.085, "st_band", 0.02), (1.5, 1.45, 0.06, "st_hof", 0.1)):
+            n += patch(b, P, a + float(r.normal(0, 0.25)), z0 + z + float(r.normal(0, 0.05)), w, nm, t)
+        for z, m in ((2.18, "tie_black"), (2.62, "tie_black"), (2.21, "tie_white"))[:2 + i % 2]:
+            tie(b, P, z0 + z, 3.3 + float(r.normal(0, 0.6)), m, float(r.uniform(0.008, 0.07)), 0.004)
+        if i in (0, 2):
+            rag(b, P, z0 + 2.62 + 0.004, 3.6, 0.13, 0.12, 5 + i)
+    for i, (n_, k, x, y, *_) in enumerate([t for t in L.THINGS if t[1] == "sign"]):
+        o = get(n_)
+        if not o:
+            continue
+        P = Post(o, x, y)
+        for a, z, w, nm, t in ((3.0, 1.35, 0.055, "st_left", 0.1), (3.4, 1.50, 0.060, "st_eye", -0.05), (2.6, 1.18, 0.066, "st_rad", 0.1)):
+            if P.r(a, o.location.z + z):
+                n += patch(b, P, a, o.location.z + z, w, nm, t)
+        tie(b, P, o.location.z + 1.92, 2.9, "tie_black", 0.05)
+    b.obj("trace_posts", coll)
+    print(f"  traces: {n} stickers and scrawls on posts")
+
+
+def bicycle(coll):
+    """Put against the house wall behind the bench, handlebar and saddle at the wall: nobody and nothing drives there."""
+    o0 = next((o for o in bpy.data.objects if o.name.startswith("bike1")), None)
+    wall, floor = bpy.data.objects.get("main_building"), bpy.data.objects.get("square_slabs")
+    if o0 is None or wall is None or floor is None:
+        print("  traces: no bicycle", o0, wall, floor)
+        return
+    v, _ = bl.arrays(o0.data)
+    y, z0 = 9.55, L.Z2
+    T, G = tree_of([wall]), tree_of([floor])
+    lean, yaw = math.radians(8.5), math.radians(91.5)
+    best = None
+    for sg in (1, -1):                                        # its upper part towards the wall (+x)
+        R = np.array(mathutils.Matrix.Rotation(yaw, 3, "Z")) @ np.array(mathutils.Matrix.Rotation(sg * lean, 3, "X"))
+        w = v @ R.T
+        if best is None or w[v[:, 2] > 0.8][:, 0].mean() - w[v[:, 2] < 0.1][:, 0].mean() > best[1]:
+            best = (R, w[v[:, 2] > 0.8][:, 0].mean() - w[v[:, 2] < 0.1][:, 0].mean(), w)
+    R, _, w = best
+    tyre = w[w[:, 2] < w[:, 2].min() + 0.02]
+    loc = np.array([18.0, y, 0.0])
+    for _ in range(3):
+        d = min((loc[2] + p[2] - h[0].z) for p in tyre[::3] for h in [G.ray_cast(mathutils.Vector((loc[0] + p[0], loc[1] + p[1], z0 + 0.5)), mathutils.Vector((0, 0, -1)), 1.0)] if h[0])
+        loc[2] -= d - 2e-4
+        out = w[w[:, 0] > w[:, 0].max() - 0.12]
+        g = [h[3] for p in out[::2] for h in [T.ray_cast(mathutils.Vector(p + loc), mathutils.Vector((1, 0, 0)), 3.0)] if h[0]]
+        if not g:
+            print("  traces: no wall behind the bicycle")
+            return
+        loc[0] += min(g) - 6e-4
+    o = bpy.data.objects.new("trace_bicycle", o0.data)
+    o.rotation_mode = "QUATERNION"
+    o.rotation_quaternion = mathutils.Matrix(R.tolist()).to_quaternion()
+    o.location = loc
+    coll.objects.link(o)
+    print("  traces: bicycle at", loc.round(3), "distance to the wall 0.6 mm")
+
+
+def build(coll):
+    bpy.context.view_layer.update()
+    posts(coll)
+    bicycle(coll)
