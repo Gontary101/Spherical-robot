@@ -238,7 +238,7 @@ class Ring:
 def segments():
     """The left ring out of the drawing: its pieces before the holes of the screws are cut (their rims end 0.1 mm beside a fillet, which no mesh takes), the strip with its 0.1 mm of tape as carbon."""
     import body as B
-    return {**{f"plate_rim_L{i}": q for i, q in enumerate(B.rims())}, "rim_strip_L": solid(B.strip(0.0, 0.0))}
+    return {**{f"plate_rim_L{i}": q for i, q in enumerate(B.rims())}, "rim_strip_L": solid(B.strip(0.0))}
 
 
 def screws(J, s="L"):
