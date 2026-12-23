@@ -1,13 +1,14 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-Changed 22 December, 23:45 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
+Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.7 kg and 39.7 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
   (first yield 0.226 / 0.206 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
+- **Limit:** on both wheels at once only with the body upright within 30 deg; tumbled or switched off 0.05 m, because the rims of the side plates meet the ground. Decided, no metal (reasons below).
 - **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
   landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
   the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
-- **Running:** nothing. `calc_room.py` waits, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
+- **Waiting:** `calc_room.py`, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
 - **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
