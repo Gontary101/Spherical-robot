@@ -310,7 +310,7 @@ def loops(folder, files):
         q = np.arange(0, way[-1], 5.0)
         kq = np.searchsorted(way, q).clip(0, len(way) - 1)
         can = sum(bool((np.linalg.norm(G[kq[m], :3, 3] - G[way < way[kq[m]] - 25][:, :3, 3], axis=1) < 5).any()) if (way < way[kq[m]] - 25).any() else False for m in range(len(kq)))
-        print(f"{os.path.basename(n):30s} {way[-1]:4.0f} m  loops taken {nf('taken')[0]}, FALSE {nf('taken')[1]} (of these thrown out again {nf('taken')[0] - a}), off {100 * c:.0f} cm; possible {can}; looked at {len(L_)}: passed the single test {int(ok.sum())} of which false {int((ok & fb).sum())}; "
+        print(f"{os.path.basename(n):30s} {way[-1]:4.0f} m  loops taken {nf('taken')[0]}, FALSE {nf('taken')[1]} (at the end still in: {b}); thrown out again, right and false: {nf('taken')[0] - a}; off {100 * c:.0f} cm; possible {can}; looked at {len(L_)}: passed the single test {int(ok.sum())} of which false {int((ok & fb).sum())}; "
               f"waiting at the end {nf('waiting')[0]} ({nf('waiting')[1]} false)")
         for o in out:
             print("      " + o)
