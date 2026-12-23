@@ -309,8 +309,18 @@ def car(k=0):
             for c_ in range(6):                               # the hem hangs unevenly: down to the lowest corner of it the strap goes straight on
                 u = P[:, c_, 0]
                 u[np.isnan(u)] = u[~np.isnan(u)][-1]
-            wide = np.abs(P[..., 0])
-            P[..., 0] = s * (np.maximum(wide, wide.max(1, keepdims=True) - 0.004) + 0.0014)              # a stiff strap does not follow every wrinkle
+            P0 = P[..., 0].copy()
+            wide = np.abs(P0)
+            wide = np.maximum(wide, wide.max(1, keepdims=True) - 0.004)               # a stiff strap does not follow every wrinkle
+            quads = [(i_ * 6 + j_, i_ * 6 + j_ + 1, i_ * 6 + j_ + 7, i_ * 6 + j_ + 6) for i_ in range(13) for j_ in range(5)]
+            for _ in range(30):
+                P[..., 0] = s * (wide + 0.0012)
+                cut = {q_[0] // 5 for q_ in BVHTree.FromPolygons(P.reshape(-1, 3).tolist(), quads).overlap(cloth)}
+                if not cut:
+                    break
+                for i_ in cut:                                # where it still cuts a fold it lies further out
+                    wide[max(0, i_ - 1):i_ + 3] += 0.0008
+            print("  strap", y, s, f"at most {1e3 * float((wide - np.abs(P0)).max()) + 1.2:.1f} mm off the cloth, cuts it in {len(cut)} places")
             ends.append(P)
         q = sv[st].astype(float)                              # what is lowest under the car there
         low = [q.reshape(-1, 3)[np.abs(q.reshape(-1, 3)[:, 1] - y) < 0.014]]

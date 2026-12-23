@@ -217,6 +217,7 @@ class Desk:
         return Box(o, b[0].w, b[0].h)
 
 
+arc = lambda s: (s[0] ** 2 / 4 + s[1] ** 2) / 2 / s[1]                # radius of an arc of this width and height
 order = lambda n: [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", n)]
 WIDTH, HEIGHT, SIDE, BIG = 4.36, 2.46, 1.13, .034              # m: the whole picture, the column of one wheel, the gap between groups
 
@@ -227,7 +228,7 @@ def compose(I):
     for s in "LR":
         D.back = s == "R"; a = lambda *p, k=0: D.all(*[x + "_" + s for x in p], k=k); shells, pads = a(r"shell\d", k=1), a(r"side_pad\d", k=1)
         side = [D.row(shells[:5], w=SIDE), D.row(shells[5:], w=SIDE), D.row(pads[:5], w=SIDE), D.row(pads[5:], w=SIDE), D.row(a(r"crown_pad\d", r"stop_strip\d", k=1), w=SIDE)]
-        ring = D.nest(*a("edge_ring"), *a("cap")); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
+        ring = D.nest(*a("edge_ring"), *a("cap"), *a("rim_arch"), at={2: (0, -arc(I["rim_arch_" + s]["size"]) + I["rim_arch_" + s]["size"][1] / 2)}); disc = a("disc")[0]; t = SIDE - ring.w - GAP; side.append(D.row(ring, D.col(D.row(a(r"web\d", k=1), w=t), D.row(a(r"white_ring\d", k=1), w=t), h=.9 * ring.h)))
         t = SIDE - disc.w - GAP; side.append(D.row(disc, D.col(D.row(a("plug", "hub", "shaft"), w=t), D.flow(a(r"bearing\d", r"shim\d", "vring", "circlip"), t), D.screws(f"fasteners_wheel_(wheel{s}).*", t), h=.94 * disc.h))); C.append(D.col(side, h=HEIGHT))
     arm, bay, big, star, pack = [], [], [], [], []
     for e, s in (("F", "L"), ("R", "R")):
@@ -236,7 +237,7 @@ def compose(I):
         bay.append(D.flow(a("belt_panel_*", "bay_*", "drawer_*", "drawer_face_*", "slide_tape_*", "bulkhead_*", "camera_*", "cam_window_*", r"latch_*", r"latch_\w+_*\d?", r"speaker_*", r"cargo_label_*", r"light_\w+_*\d", r"gland_*"), half))
         big += b("plate"); star.append(D.nest(*b("led_line"), *b("star"), at={1: (0, -(I["star_" + s]["size"][1] - I["led_line_" + s]["size"][1]) / 2)}))
         c = D.grid(D.all(rf"cells_{s}#\d+"), 13, .004); pack.append(D.row(D.col(b("pack_frame", "pack_floor", "pack_window")), D.col(b("holder_in", "holder_out", "strips_in", "strips_out")), D.col(c, D.flow(b("bms", r"pack_\w+", r"tail_\w+", "guard"), c.w))))
-    D.back = False; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
+    D.back = False; loop = [D.nest(*D.all("minus_" + s), *D.all("snout_" + s)) for s in "LR"]; mid = w - 2 * big[0].w - 2 * BIG; f = D.flow(loop + D.all(r"(?!fasteners).*") + [D.screws(".*", .5 * mid)], mid, gap=.01)
     body = D.col(D.row(arm, gap=BIG), D.row(bay, gap=BIG), D.row(D.col(big[0], star[0], gap=BIG), f, D.col(big[1], star[1], gap=BIG), w=w), D.row(pack, w=w), h=HEIGHT); return D.row(C[0], body, C[1], gap=.06), D
 
 

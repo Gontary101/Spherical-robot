@@ -838,14 +838,24 @@ OD10, ODK = 5.5, 8.5                   # 10 AWG silicone; loom
 R_LOOM = 148.0
 
 
-def gland(a, r, y, d, sg):
-    """Hole through the radial wall of the housing at the angle a (sg: the inside is on the side of growing t), and the TPU grommet in it."""
-    c = lambda q, t0, t1: rot_y(cyl(q, (r, y, sg * t0), (r, y, sg * t1)), -a)
-    g = c(d / 2 + 1.9, 2.0 - 1.5, 2.0 + R_TIL + 1.5).cut(c(d / 2 + .1, -5, 9), c(d / 2 + 3, 2.0, 2.0 + R_TIL).cut(c(d / 2 + 1.0, 0, 9)))
-    return c(d / 2 + 1.1, 0, 6), solid(g)
+PLUG = (20.0, 12.0)                    # window for a loom: its USB-A plug (16 x 8.5 with the moulding) and the RJ45 pass
 
 
-GLANDS = {"gland_F": (TOP[0], R_LOOM, Y_K, ODK, 1), "gland_R": (TOP[1], R_LOOM, 82.0, ODK, -1), "gland_A": (TOP[1], R_ANT, Y_ANT, 5.0, -1)}
+def gland(a, r, y, d, sg, plugs):
+    """Opening through the radial wall of the housing at the angle a (sg: the inside is on the side of growing t), and the slit TPU grommet in it.
+    A loom has a window that its plugs pass one by one; the antennas' lead lies above the carrier and lifts out of a slot, plugs and all."""
+    def c(q, t0, t1, cut=False):                                       # the opening's outline, q wider all round
+        if plugs:
+            w, h = PLUG[0] / 2 - PLUG[1] / 2, PLUG[1] / 2 + q
+            return rot_y(cyl(h, (r - w, y, sg * t0), (r - w, y, sg * t1)).fuse(cyl(h, (r + w, y, sg * t0), (r + w, y, sg * t1)), box(r - w, r + w, y - h, y + h, *sorted((sg * t0, sg * t1)))), -a)
+        h = d / 2 + 1.1 + q
+        return rot_y(cyl(h, (r, y, sg * t0), (r, y, sg * t1)).fuse(box(r - h, r + h, y, Y_LID + cut, *sorted((sg * t0, sg * t1)))), -a)
+    lead = rot_y(cyl(d / 2 + .1, (r, y, -9 * sg), (r, y, 9 * sg)), -a)
+    g = c(-.1, .5, 2.0 + R_TIL + 1.5).fuse(c(.8, .5, 2.0), c(.8, 2.0 + R_TIL, 3.5 + R_TIL)).cut(lead)
+    return c(0, 0, 6, True), solid(g.clean())
+
+
+GLANDS = {"gland_F": (TOP[0], R_LOOM, Y_K, ODK, 1, True), "gland_R": (TOP[1], R_LOOM, 82.0, ODK, -1, True), "gland_A": (TOP[1], R_ANT, Y_ANT, 5.0, -1, False)}
 
 
 def comp_tray():
@@ -926,9 +936,9 @@ def computer(k):
         if i < 2:
             k.screw(f"comp_bolt{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray", "plate_L"], head="SHCS", L=60, tool_len=120, step="B7 dial")
         else:
-            k.screw(f"cover_screw{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=120, step="C computer on the bench")
+            k.screw(f"cover_screw{i}", 3, (x, Y_LID + 2.5, z), (0, -1, 0), ["comp_cover", "comp_tray"], end="insert", head="BHCS", L=8, tool_len=120, step="B7 dial")
     for n, v in GLANDS.items():
-        k.add(n, gland(*v)[1], key="grommet", render="rubber", rho="tpu", kind="consumable")            # pressed into the hole of the wall
+        k.add(n, gland(*v)[1], key="grommet", render="rubber", rho="tpu", kind="consumable")            # slit, sits on the lead and is pushed into the wall
     # plugs and leads inside: they lie one above the other in front of the ports
     P = {"usb_a": box(3, 16.7, 76.2, 82.6, ZP, ZP + 20), "usb_b": box(-13.6, -.7, 76.2, 82.6, ZP, ZP + 20), "rj45": box(22, 34.4, 70, 82.4, ZP, ZP + 21), "usbc": box(38.5, 47.5, 78.5, 83, ZP, ZP + 12), "dc": box(-49.5, -40, 73, 82.5, ZP, ZP + 13)}
     yr = Y_CAR + 13.0
@@ -1906,7 +1916,7 @@ def _pack(s):
 
 
 def _comp(n):
-    return n in ("comp_tray", "comp_cover", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "plugs_top", "ant_plugs", "comp_fan", *GLANDS) or n.startswith(("j401_screw", "carrier_screw", "cover_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
+    return n in ("comp_tray", "carrier", "heat_block", "j401", "orin_nx", "router", "plugs", "plugs_top", "ant_plugs", "comp_fan", *GLANDS) or n.startswith(("j401_screw", "carrier_screw")) or n.split("_p")[0] in [q[0] for q in CAR_ITEMS]
 
 
 def _drawer(t):

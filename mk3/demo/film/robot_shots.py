@@ -21,6 +21,7 @@ import bpy
 import bmesh
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
+from mathutils.geometry import delaunay_2d_cdt
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path.join(HERE, "..", "world"), os.path.join(HERE, "..", "..")]
 import blender_film as BF  # noqa: E402
@@ -32,6 +33,7 @@ import touch  # noqa: E402
 SPEED = dict(wheelL=8.0, wheelR=8.0, armF=2.6, armR=2.6, mast=.05)      # rad/s, m/s: what the recordings have at most in the shots (arms 2.4 rad/s, mast 0.049 m/s)
 SHELL = r"(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\d*_[LR]"
 WHOLE = r"drive_[LR]|arm_act_.|cells_.|cell_ends_.|lidar|servo|camera_.|bearing\d_.|contactor|router|speaker_.|estop|fasteners.*"
+MANY = r"cells_.|cell_ends_.|fasteners.*"
 HZ = 96
 
 
@@ -97,21 +99,43 @@ class Actors(BF.Actors):
         super().goto(S, k)
 
     def cut(self, n, d):
-        """Cuts every part that is not bought at the plane n * x = d (robot axes), takes away what is beyond it and closes the solid with a flat face."""
+        """Cuts every part that is not bought at the plane n * x = d (robot axes), takes away what is beyond it and closes the solid with a flat face. Of the screws (many in one mesh) and the
+        cells those go whose middle is beyond the plane."""
+        a = np.cross(n, [0, 0, 1.0]); a /= np.linalg.norm(a); up = np.cross(a, n)
         for name, o in self.parts.items():
-            me = self.whole[name]; v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); x = v.reshape(-1, 3) @ n; whole = re.fullmatch(WHOLE, name); b_ = self.meta[name]["body"]
-            o.hide_render = bool((x > d).all() if not whole else (x.min() + x.max()) / 2 > d + .001 and not re.fullmatch(r"drive_.", name))
-            if whole or (x <= d).all(): o.data = me; continue
-            if o.hide_render: continue
-            b = bmesh.new(); b.from_mesh(me); bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-6)
-            e = [g for g in bmesh.ops.bisect_plane(b, geom=[*b.verts, *b.edges, *b.faces], dist=1e-7, plane_co=n * d, plane_no=n, clear_outer=True)["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
-            f = [g for g in bmesh.ops.triangle_fill(b, edges=e, use_beauty=True, use_dissolve=False, normal=n)["geom"] if isinstance(g, bmesh.types.BMFace)] if e else []
-            new = bpy.data.meshes.new(name + "_cut"); own = me.materials[0]; new.materials.append(own); new.materials.append(face(self.meta[name]["look"]))
-            for g in f:
-                g.material_index = 1; g.smooth = False
-                if g.normal.dot(Vector(n)) < 0: g.normal_flip()
-            b.to_mesh(new); b.free(); new.set_sharp_from_angle(angle=math.radians(35)); old = o.data; o.data = new
+            me = self.whole[name]; x = corners(me) @ n; whole = re.fullmatch(WHOLE, name); many = re.fullmatch(MANY, name); lo, hi = x.min(), x.max(); old = o.data
+            o.hide_render = bool(lo >= d or whole and not many and (lo + hi) / 2 > d + .001 and hi - d > d - lo + .002)
+            if o.hide_render or hi <= d or whole and not many: o.data = me; continue
+            b = bmesh.new(); b.from_mesh(me)
+            if many:
+                i = islands(me); mid = np.array([(x[i == k].min() + x[i == k].max()) / 2 for k in range(i.max() + 1)]); b.verts.ensure_lookup_table(); bmesh.ops.delete(b, geom=[b.verts[j] for j in np.flatnonzero(mid[i] > d + 1e-4)], context="VERTS")
+            else:
+                bmesh.ops.remove_doubles(b, verts=b.verts, dist=2e-6); e = [g for g in bmesh.ops.bisect_plane(b, geom=[*b.verts, *b.edges, *b.faces], dist=1e-7, plane_co=n * d, plane_no=n, clear_outer=True)["geom_cut"] if isinstance(g, bmesh.types.BMEdge)]
+                if e:
+                    V = list({v for g in e for v in g.verts}); no = {v: i for i, v in enumerate(V)}; P = np.array([v.co[:] for v in V])
+                    q, _, tri, *_ = delaunay_2d_cdt([Vector(p) for p in np.stack([P @ a, P @ up], 1)], [(no[g.verts[0]], no[g.verts[1]]) for g in e], [], 4, 2e-6); new = [b.verts.new(Vector(a * u.x + up * u.y + n * d)) for u in q]
+                    for t in tri:
+                        try: g = b.faces.new([new[i] for i in t])
+                        except ValueError: continue
+                        g.material_index = 1; g.normal_update()
+                        if g.normal.dot(Vector(n)) < 0: g.normal_flip()
+            new = bpy.data.meshes.new(name + "_cut")
+            for m in me.materials: new.materials.append(m)
+            if not many: new.materials.append(face(self.meta[name]["look"]))
+            b.to_mesh(new); b.free(); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new
             if old is not me: bpy.data.meshes.remove(old)
+
+
+def corners(me): v = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", v); return v.reshape(-1, 3)
+
+
+def islands(me):
+    """Number of the body every corner of a mesh belongs to; corners at the same place count as one."""
+    v = corners(me); _, w = np.unique(v.round(5), axis=0, return_inverse=True); w = w.ravel(); e = np.empty(2 * len(me.edges), int); me.edges.foreach_get("vertices", e); e = w[e.reshape(-1, 2)]; l = np.arange(w.max() + 1)
+    while True:
+        m = l.copy(); np.minimum.at(m, e.ravel(), np.repeat(l[e].min(1), 2)); m = m[m]
+        if (m == l).all(): return np.unique(l, return_inverse=True)[1].ravel()[w]
+        l = m
 
 
 CUT = dict(rubber=(.055, .055, .058), tyre=(.05, .05, .052), nylon=(.085, .087, .092), foam=(.11, .11, .115), cap=(.05, .052, .056), alu_dark=(.80, .805, .81), alu=(.80, .805, .81), motor=(.80, .805, .81))

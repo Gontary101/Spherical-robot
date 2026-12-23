@@ -48,10 +48,10 @@ GROUPS = [
     ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [LR(s, .246, .086), (0, 0, .32, .55, .45)]),
     ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.135, 0, .21, .45, .35), (.08, 0, 0, .7, .3)]),
     ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .30, .4, .5)]),
-    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay|bulkhead_F", lambda x: [(0, 0, .22, .57, .43)]),      # the bulkhead hangs on the screws of the bay: the lidar's cable stands in front of two of them
-    ("lead", r"imu_lead", lambda x: [(0, .004, 0, .42, .14)]),      # a loose lead gives way to the bulkhead
+    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip|bay_F|eth_switch|servo_if.*|harness_bay|bulkhead_F|imu_lead", lambda x: [(0, 0, .22, .57, .43)]),      # the bulkhead hangs on the screws of the bay: the lidar's cable stands in front of two of them; the lead of the IMU runs through a closed window of the bulkhead
+    ("drive ring", r"drive_ring", lambda x: [(0, -.03, 0, *Y)]),   # makes room for the lead of the IMU
     ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.12, *LATE)]),
-    ("middle", r"deck|bulkhead_R|imu.*|harness_[FR]|drive_ring|bay_R|cam_lead_[FR]", lambda x: []),
+    ("middle", r"deck|bulkhead_R|imu.*|harness_[FR]|bay_R|cam_lead_[FR]", lambda x: []),
 ]
 # what a group opens into once it hangs free: added to the moves of the group
 OPEN = [
@@ -59,7 +59,7 @@ OPEN = [
     # the other boards stay in their tray: the aerial's lead runs over them and through a closed hole in its rim, so in reality it has to be bent aside first
     (r"pack_window_.", lambda s: (0, .15 * s, 0)), (r"strips_out_.", lambda s: (0, .075 * s, 0)), (r"pack_frame_.|lead[01]_.", lambda s: (0, .11 * s, 0)), (r"holder_out_.", lambda s: (0, .05 * s, 0)),
     (r"holder_in_.", lambda s: (0, -.03 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.055 * s, 0)), (r"strips_in_.", lambda s: (0, -.075 * s, 0)), (r"pack_floor_.", lambda s: (0, -.11 * s, 0)),
-    (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.18 if s > 0 else .03, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
+    (r"rim_arch_.", lambda s: (0, .03 * s, .10)), (r"drive_[LR]", lambda s: (0, -.215 if s > 0 else .008, 0)), (r"(star|web\d)_.*", lambda s: (0, .05 * s, 0)),
 ]
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
 

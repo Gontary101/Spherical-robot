@@ -30,6 +30,7 @@ _hemi = r"(disc|star|edge_ring|web\d|shell\d|side_pad\d|crown_pad\d|stop_strip\d
 _hub = r"(snout|shaft|hub|bearing\d|shim\d|circlip|vring)_L|hub_L\d+"
 _open = [("cap with the white ring", r"cap_L\d", r"cap_L|white_ring\d_L", Y_), ("foam plug", None, r"plug_L", Y_)]
 _wheel_off = _open + [("hemisphere", r"(disc|hub)_L\d", _hemi, Y_)]                                   # hub, shaft and snout stay on the plate
+_computer = [("cover of the computer", r"(cover_screw|comp_bolt)\d", "comp_cover", Y_), ("computer", r"comp_screw\d", "UNIT:computer", Y_)]
 _other = [(p, j and j.replace("_L", "_R"), q.replace("_L", "_R"), neg(d)) for p, j, q, d in _wheel_off]
 _unit = lambda t: rf"arm_(hub|tube|tip|ring|act|detent_plunger)_{t}\d?|(tip|skate|omni)_\w+_{t}\d?"
 
@@ -51,10 +52,10 @@ JOBS = {
     "front tip: change both skate wheels": [("outer wheel", r"tip_end_screw_F0", r"skate_(cap|core|tread)_F0", Y_), ("inner wheel", r"tip_end_screw_F1", r"skate_(cap|core|tread)_F1", neg(Y_))],
     "rear tip: change both omni-wheels": [("outer wheel", r"tip_end_screw_R0|omni_screw_R0\d", r"omni_(plates|rollers)_R0", neg(Y_)),
                                           ("inner wheel", r"tip_end_screw_R1|omni_screw_R1\d", r"omni_(plates|rollers)_R1", Y_)],
-    "computer out": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_)],
+    "computer out": _wheel_off + _computer,
     "front drawer out": [("drawer", None, "UNIT:front drawer", X_)],
     "rear drawer out": [("drawer", None, "UNIT:rear drawer", neg(X_))],
-    "change the rubber of the front arm's rest": _wheel_off + [("computer", r"comp_(screw|bolt)\d", "UNIT:computer", Y_), ("post with its cup, up between plate and mast box, arm swung out", r"arm_stop_screw_F0", r"arm_stop_(post|cup)_F0", Z_)],
+    "change the rubber of the front arm's rest": _wheel_off + _computer + [("post with its cup, up between plate and mast box, arm swung out", r"arm_stop_screw_F0", r"arm_stop_(post|cup)_F0", Z_)],
     "change the front arm": _arm("F", "L", X_, "front"),
     "change the rear arm": _arm("R", "R", neg(X_), "rear"),
     "front arm on the bench: new link": [
@@ -77,6 +78,9 @@ NOTES = {k: "Both wheels have to come off: the journal's screw is behind the nea
             "Glue a new trunnion bearing in with the arm in place, as at the first assembly." for k in JOBS if k.startswith("change the") and k.endswith("arm")} | \
         {k: "Hub, tube and tip housing are bonded to one another: the link is one spare part, the tube alone cannot be changed. "
             "The trunnion bearing sits in the robot's plate, not on the arm: see the job before." for k in BENCH if "arm on" in k} | \
+        {k: "Cover off, then the leads, before the computer moves: pull the plugs of cameras, Ethernet, USB-C and 12 V, take the CAN pairs out of their terminals, unscrew the antennas' plugs. "
+            "Lift the antennas' lead with its grommet out of the slot in the housing's wall. Push the two loom grommets out (they are slit) and draw the plugs through the windows one by one, "
+            "a string tied to each: it pulls them in again." for k in ("computer out", "change the rubber of the front arm's rest")} | \
         {"drive actuators out, the left half is off": "Before it: both wheels with their hubs, then the left half with all that is on it, the assembly order backwards; pan and front arm stay, the arm swung out. "
             "In the front bay unplug the harness from the Ethernet switch and the servo adapter, and the LiDAR's cable, before the axle moves. Unplug both drives through the windows of the ring. A new drive means new shims: measure both lengths again (assembly step A)."}
 

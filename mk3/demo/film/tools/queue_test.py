@@ -1,4 +1,4 @@
-"""render.py with rented machines that are only folders here: three queues on one list, one machine vanishes while it works. No card, no Blender, 2 minutes.
+"""render.py with rented machines that are only folders here: three queues on one list, one machine vanishes while it works. No card, no Blender, 5 minutes.
     python3 tools/queue_test.py [folder]       needs recordings of the shots; works in a copy, touches no real frames
 Checks: every frame is here once and whole, the lost machine's block was taken by another, a shot was loaded about once per machine, no shot has two kinds of card."""
 import ast
@@ -56,7 +56,7 @@ script(f"{D}/colab", COLAB); script(f"{D}/gpu.sh", GPU)
 for m, k in CARDS.items():
     script(f"{M}/{m}/content/bpyenv/bin/python", WORKER); script(f"{M}/{m}/bin/nvidia-smi", f"#!/bin/bash\necho {k}\n"); open(f"{M}/{m}/kind", "w").write(k.split()[-1])
 env = os.environ | dict(COLAB=f"{D}/colab", GPU_SH=f"{D}/gpu.sh", FILM_POLL="2"); [env.pop(k, None) for k in ("FILM_NAME", "FILM")]; t0 = time.time()
-Q = {m: subprocess.Popen([sys.executable, "render.py", "--quality", "preview", "--shots", SHOTS, "--slice", "600"], cwd=COPY, env=env | dict(GPU_SESSION=m), stdout=open(f"{D}/{m}.log", "w"), stderr=subprocess.STDOUT) for m in CARDS}
+Q = {m: subprocess.Popen([sys.executable, "render.py", "--quality", "preview", "--shots", SHOTS, "--slice", "600", "--stay"], cwd=COPY, env=env | dict(GPU_SESSION=m), stdout=open(f"{D}/{m}.log", "w"), stderr=subprocess.STDOUT) for m in CARDS}
 while time.time() - t0 < 200 and not (os.path.exists(f"{M}/{LOST}/made") and len(open(f"{M}/{LOST}/made").readlines()) > 30): time.sleep(1)
 print(subprocess.run([sys.executable, "render.py", "status", "--quality", "preview", "--shots", SHOTS], cwd=COPY, env=env, capture_output=True, text=True).stdout); open(f"{M}/{LOST}/lost", "w").close(); print(f"{time.time() - t0:.0f} s: {LOST} is gone", flush=True)
 [q.wait(600) for m, q in Q.items()]
