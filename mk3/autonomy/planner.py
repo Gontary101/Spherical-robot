@@ -54,6 +54,7 @@ class Caps:
     second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
     v_max, w_max = 2.0, 2.0                 # (rad/s; 1.5 from 0.8 m/s on: fast.rollout)
     v_climb = 0.35
+    v_dark = 0.3                            # ground of which nobody can tell: as fast as the robot can stop inside what it knows
     v_guess = 0.35                          # onto ground whose height is only filled in: a step of 30 mm there tips the robot over at 1 m/s
     v_back = 0.5                            # the front foot carries then, and its rollers only turn forwards
     # speed limit of control/ride.py on uneven ground, fitted to it on this map's scale: rad/s the ground may throw the robot with, twist in rad/m
@@ -128,6 +129,7 @@ class Terrain:
         for k, (dt, v) in self.LAYERS.items():
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
+        self.eyes = np.ones(emap.AZ, bool)                          # directions, from its front, in which the LiDAR is known to see
         self.ramps = None                                           # x, y (odometry frame) -> small ramps of the given map there, and their direction
         self.line = None                                            # the edge being crossed: point and normal. What it is has been settled
         self.touched = []                                           # edges found by touch or measured closely: x, y, direction (odometry frame), height at least
@@ -288,8 +290,9 @@ class Terrain:
         q = fast.in_view(h, ci, cj, eye[2], eye[2] - EYE, float(gx[k]), float(gy[k]), self.m.R, CELL, self.VOID[0] / CELL)
         r = np.hypot(ex, ey)
         yaw = math.atan2(self.m.R[1, 0], self.m.R[0, 0])
-        # a side on which the LiDAR has returned nothing at all, at no height, however the robot stood, is covered: from there it is no news that nothing comes
-        eyes = self.m.t_az > self.m.t - self.PROVEN
+        # a side on which the LiDAR has returned nothing at all, at no height, however the robot stood, is covered: from there it is no news that nothing
+        # comes. That ground is not known, but not missing either
+        eyes = self.eyes = ndi.minimum_filter1d(self.m.t_az, 3, mode="wrap") > self.m.t - self.PROVEN
         if not eyes.all():
             q[(q == 1) & ~eyes[np.floor((np.arctan2(ey, ex) - yaw) / (2 * math.pi) * len(eyes)).astype(int) % len(eyes)]] = 0
         L += (q == 1) & (L < 200)
@@ -297,9 +300,10 @@ class Terrain:
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
         self.stood[si, sj] |= outline(ex, ey, math.cos(yaw), math.sin(yaw))
+        robot = -ey[0, 0] / CELL, -ex[0, 0] / CELL, 1.6 / CELL
         void = nan & ndi.binary_dilation(core, iterations=4) if core.any() else np.zeros(h.shape, bool)
         if void.any():                                              # what lies unseen between a drop and the robot (its own shadow) belongs to the drop
-            void |= ndi.binary_propagation(void, mask=nan & (r < 1.4) & ~self.stood[si, sj])
+            void |= fast.shadow(void, ~nan, self.stood[si, sj], *robot)
         self.tall[si, sj] |= void
         # drops: no ground, or closed ground below the plane on which the robot stands
         me, low, high, under = (r < 0.35) & ~nan, np.zeros(h.shape, bool), np.zeros(h.shape, bool), np.zeros(h.shape, bool)
@@ -311,10 +315,10 @@ class Terrain:
             low = below & ndi.binary_dilation(shut, iterations=3)
             # lower ground behind any edge, and what lies unseen before lower ground: no place for a foot unless that edge is being crossed
             under = below & ndi.binary_dilation(shut | (self.edge[si, sj] > 0), iterations=3)
-            hi, lo = ndi.maximum_filter(np.where(nan, -9.0, up), 7), ndi.minimum_filter(np.where(nan, 9.0, up), 7)
-            under |= nan & (hi < 9.0) & (lo > -9.0) & (hi - lo > 0.11) & (hi < 0.10)           # a gap with a jump across it: the shadow behind a rim
+            hi, lo = ndi.maximum_filter(np.where(nan, -9.0, up), 7), ndi.minimum_filter(np.where(below, up, 9.0), 7)
+            under |= nan & (hi - lo > 0.11) & (hi < 0.10)           # a gap with a jump down across it: the shadow behind a rim
             if (below & (r < 1.6)).any():
-                under |= ndi.binary_propagation(below & (r < 1.6), mask=~close_gaps(~nan, 3) & (r < 1.4) & ~self.stood[si, sj]) & nan
+                under |= fast.shadow(ndi.binary_dilation(below), close_gaps(~nan, 3), self.stood[si, sj], *robot) & nan
         D = self.drop[si, sj] = np.where(r < 1.6, low, self.drop[si, sj] & ~nan) | void
         self.low[si, sj] = D | np.where(r < 1.6, under, self.low[si, sj])
         self.rim[si, sj] = ~nan & ~D & (ndi.distance_transform_edt(~D) * CELL <= self.RIM + 0.4 * CELL) & ~ndi.binary_dilation(high, iterations=3) if D.any() else False

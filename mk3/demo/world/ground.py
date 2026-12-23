@@ -6,6 +6,7 @@ import numpy as np
 
 import bl
 import layout as L
+import oldwall
 from bl import MATS, MB, Nodes, pbr, plain, ry, rx
 
 DER = os.path.join(bl.ASSETS, "derived")
@@ -904,10 +905,13 @@ def abut(b, y, w, flush):
 
 
 def walls(coll):
+    W = {w.name: w for w in oldwall.loops()}
+    at, high = oldwall.strips(list(W.values()))
+    with np.load(os.path.join(DER, "relief.npz")) as q:
+        H = {k: q[k].astype(float) for k in q.files}
     for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
         b = MB(sum(map(ord, n)))
-        g = L.WALL_IN
-        masonry(b, x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, z0, z1 - L.COPING, "wall_old")
+        oldwall.wall(b, W[n], at, high, H)
         along = 1 if y1 - y0 > x1 - x0 else 0
         a, c = (y0, y1) if along else (x0, x1)
         k = max(1, int(round((c - a) / 1.15)))
@@ -921,17 +925,10 @@ def walls(coll):
     for j, (y0, y1) in enumerate(C["y"]):
         b = MB(30 + j)
         x0, xs, x1, z0, z1 = C["x0"], L.X_SQ, C["x1"], C["z0"], C["z1"]
-        g, k = L.WALL_IN, (z1 - z0) / (xs - x0)
-        h = L.COPING
+        k, h = (z1 - z0) / (xs - x0), L.COPING
         a = math.atan(k)
         zc = lambda x: z0 + (x - x0) * k                      # noqa: E731
-        box = (x0 + g, x1 - g, y0 + g, y1 - g)
-        poly = [(x0 + g, L.Z1 - 0.05), (x1 - g, L.Z1 - 0.05), (x1 - g, z1 - h), (xs, z1 - h), (x0 + g, zc(x0 + g) - h)]
-        for y, sg in ((y0 + g, -1), (y1 - g, 1)):
-            coursed(b, (1, sg), y, [(-sg * p[0], p[1]) for p in poly][::-sg], z1 - h, "wall_old")
-        for xx, sg, zt in ((x0 + g, -1, zc(x0 + g) - h), (x1 - g, 1, z1 - h)):
-            u = sorted((sg * (y0 + g), sg * (y1 - g)))
-            coursed(b, (0, sg), xx, [(u[0], L.Z1 - 0.05), (u[1], L.Z1 - 0.05), (u[1], zt), (u[0], zt)], z1 - h, "wall_old")
+        oldwall.wall(b, W[f"stair_cheek{j}"], at, high, H)
         # coping: two sloping stones and a level one
         ln = (xs - x0) / math.cos(a)
         for i in range(2):
@@ -994,6 +991,9 @@ def earth(coll):
     b = MB(51)
     b.quad([(-260, -260, -0.62), (260, -260, -0.62), (260, 260, -0.62), (-260, 260, -0.62)], "pit")
     b.obj("earth", coll)
+
+
+oldwall.materials()
 
 
 def build(coll):

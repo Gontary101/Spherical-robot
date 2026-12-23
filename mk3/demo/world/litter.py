@@ -420,6 +420,77 @@ def weeds(coll, D, F):
     print("  weeds", i)
 
 
+def corners(coll, D):
+    """What the wind has packed into the corner between ground and old walls (oldwall.rim): rotten pieces of leaves, twigs, crumbs of mortar."""
+    import oldwall
+    r = np.random.default_rng(655)
+    P = oldwall.rim(coll)
+    bank = leaf_bank()
+    keep = tree_of([bpy.data.objects[n] for n in ("lit_papers", "fallen_leaves", "cigarette_ends", "lit_twigs") if n in bpy.data.objects])
+    away = lambda V: all(keep.find_nearest(mathutils.Vector(p), 0.012)[0] is None for p in V)                # noqa: E731
+    b, kinds, laid = MB(656), list(LEAVES), {}
+    size_of = np.array([LEAVES[k][0] for k in kinds]) / sum(LEAVES[k][0] for k in kinds)
+    drift = [q for q in P if q[3] > 0.018 and route_distance(q[0][0], q[0][1]) > 0.75]
+    n = [0, 0, 0]
+
+    def free(x, y, R):
+        c = [(u, v, s) for i in (-1, 0, 1) for j in (-1, 0, 1) for u, v, s in laid.get((int(x * 8) + i, int(y * 8) + j), [])]
+        if any(math.hypot(x - u, y - v) < R + s for u, v, s in c):
+            return False
+        laid.setdefault((int(x * 8), int(y * 8)), []).append((x, y, R))
+        return True
+
+    for i in r.permutation(len(drift))[:int(len(drift) * 0.10)]:
+        q, t, o, w = drift[i]
+        k = str(r.choice(kinds, p=size_of))
+        X, Y, edge, uv, T = bank[k][int(r.integers(0, len(bank[k])))]
+        size = float(r.uniform(0.018, 0.046))
+        at = q[:2] + o * (size * 0.5 + 0.011 + abs(r.normal(0, 0.012)))
+        if not free(*at, size * 0.52):
+            continue
+        V = leaf_form(r, X, Y, size, str(r.choice(["stuck", "limp"], p=(0.35, 0.65)))) @ bl.rz(r.uniform(0, 6.28)).T
+        u = np.clip(((V[:, :2] + at - q[:2]) @ o) / w, 0, 1)          # it lies on the slope of the earth
+        z0, _n = D.hit(*at)
+        if z0 is None:
+            continue
+        ground = q[2] + 0.42 * w * (1 - u) ** 1.6
+        k_ = (t @ np.array([1.0, 0.0])) * (math.tan(math.radians(L.RAMP["deg"])) if L.RAMP["y0"] < at[1] < L.RAMP["y1"] else 0.0)
+        ground = ground + ((V[:, :2] + at - q[:2]) @ t) * k_
+        V = np.column_stack([V[:, :2] + at, ground + V[:, 2] - V[:, 2].min() * 0 + 0.0016])
+        if not away(V):
+            continue
+        b.raw(V, T, "lying_" + k, uv, None, float(np.clip(r.normal(0.95, 0.15), 0.5, 1.2)) + 0.3 * edge, uvoff=False)
+        n[0] += 1
+    for i in r.permutation(len(drift))[:int(len(drift) * 0.05)]:
+        q, t, o, w = drift[i]
+        ln, a = float(r.uniform(0.02, 0.07)), float(r.normal(0, 0.30))
+        d = t * math.cos(a) + o * math.sin(a)
+        at = q[:2] + o * (0.016 + abs(ln / 2 * math.sin(a)) + abs(r.normal(0, 0.010)))
+        if not free(*at, ln * 0.35):
+            continue
+        m = np.linspace(-0.5, 0.5, 6) * ln
+        k_ = (t[0] * (math.tan(math.radians(L.RAMP["deg"])) if L.RAMP["y0"] < at[1] < L.RAMP["y1"] else 0.0))
+        c = at + m[:, None] * d
+        u = np.clip(((c - q[:2]) @ o) / w, 0, 1)
+        rad = np.linspace(1.0, 0.55, 6) * float(r.uniform(0.0006, 0.0013))
+        V = np.column_stack([c + (o * float(r.normal(0, 0.05)) * ln) * ((m / ln * 2) ** 2)[:, None], q[2] + m * math.cos(a) * k_ + 0.42 * w * (1 - u) ** 1.6 + rad + 0.001])
+        if away(V):
+            b.tube(V, rad, "twig", 5, tint=float(r.normal(0, 1)))
+            n[1] += 1
+    k = r.integers(0, len(P), 5200)
+    w = np.array([P[i][3] for i in k])
+    u = r.random(len(k)) ** 0.8 * 1.35
+    C = np.array([P[i][0] for i in k]) + np.column_stack([np.array([P[i][2] for i in k]) * (u * w + 0.002)[:, None], 0.42 * w * np.clip(1 - u, 0, 1) ** 1.6])
+    S = np.clip(r.lognormal(-6.75, 0.50, len(k)), 0.0005, 0.0032)
+    ok = np.array([away([p]) for p in C])
+    C, S = C[ok], S[ok]
+    V = OCT[None] * r.uniform(0.6, 1.2, (len(C), 6, 1)) * S[:, None, None] + C[:, None] + np.array([0, 0, 1.0]) * (S * 0.35)[:, None, None]
+    b.raw(V.reshape(-1, 3), (OCTF[None] + np.arange(len(C))[:, None, None] * 6).reshape(-1, 3), "grit", None, None, np.repeat(r.normal(-0.5, 1, len(C)), 6))
+    n[2] = len(C)
+    b.obj("weed_packed", coll)
+    print("  packed in the corners: leaves %d, twigs %d, crumbs %d" % tuple(n))
+
+
 def build(coll):
     bpy.context.view_layer.update()
     D = Down(tree_of([bpy.data.objects[n] for n in GROUND if n in bpy.data.objects]))
@@ -433,3 +504,4 @@ def build(coll):
     twigs(coll, D, F, X, used)
     grit(coll, D, F, X, tree_of([bpy.data.objects[n] for n in ("lit_papers", "fallen_leaves", "cigarette_ends", "lit_twigs")]))
     weeds(coll, D, F)
+    corners(coll, D)

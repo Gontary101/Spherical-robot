@@ -1,14 +1,15 @@
-"""The way every part takes when the robot is drawn apart (shot `inside`), so that no part goes through another one.
+"""How the robot is drawn apart in the shot `inside`: in the order and in the directions in which it really comes apart (mk3/out/sequence.json, proven by cad/sequence.py), so that
+no part goes through another one.
 
-    python3 tools/draw_apart.py find  [minutes, 20]      starts from ways.json if it is there, writes it again whenever it is better
-    python3 tools/draw_apart.py check                    all pairs of parts in steps of 1.5 mm; prints who goes through whom; exit 1 if any does
+    python3 tools/draw_apart.py write      LAYOUT below -> ways.json (read by filmspec.explode_offset)
+    python3 tools/draw_apart.py check      every pair of parts all the way, in steps of 1.5 mm: prints who goes through whom; exit 1 if any does
 
-A part goes from its place to `to` (m, robot axes) between `from` and `from + long` of the movement; `first`: y before x and z, or z before x and y. Where it ends comes
-from filmspec.explode_offset, longer only where two parts would end inside each other. Again after every new robot.glb. Fasteners are one part for each group of screws: they are not
-looked at (screws in many directions cannot all leave their holes in one). JOBS=n: on n processors (all)."""
+What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
+off first goes farthest, all at the same time, so nothing there can catch up with anything. A new part of the CAD that is in no group stops the program."""
 import json
 import multiprocessing
 import os
+import re
 import sys
 import time
 
@@ -20,7 +21,54 @@ import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
 
 H, DEEP, REACH, FEW = .002, .0004, .002, 5          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it
-TRY = [(a, b) for b in (.35, .5, .7) for a in np.round(np.arange(0, 1.001 - b, .05), 2)]
+Y, OUT, LATE = (0.0, .6), (.35, .5), (.6, .4)      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
+
+# group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
+GROUPS = [
+    ("cap", r"cap_[LR]", lambda s: [(0, .74 * s, 0, *Y)]),
+    ("ring", r"white_ring.*", lambda s: [(0, .66 * s, 0, *Y)]),
+    ("plug", r"plug_[LR]", lambda s: [(0, .62 * s, 0, *Y)]),
+    ("tyre", r"(side_pad|crown_pad|shell)\d.*", lambda s: [(0, .48 * s, 0, *Y)]),
+    ("disc", r"(disc|star|web\d)_.*", lambda s: [(0, .40 * s, 0, *Y)]),
+    ("edge", r"(edge_ring|stop_strip\d|seam\d)_.*", lambda s: [(0, .30 * s, 0, *Y)]),
+    ("shaft", r"shaft_[LR]", lambda s: [(0, .36 * s, 0, *Y)]),
+    ("hub", r"(hub|bearing\d|circlip|shim\d|snout|vring)_[LR]", lambda s: [(0, .22 * s, 0, *Y)]),
+    ("pack", r"(pack_(floor|window|frame|fuse)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [(0, .20 * s, 0, *Y), (0, 0, -.09, *LATE)]),
+    ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L", lambda s: [(0, .20, 0, *Y)]),
+    ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [(0, .12 * s, 0, *Y)]),
+    ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_post_..|stop_cup_.1|detent_pin_..)|arm_trunnion_.|grommet_.*", lambda s: [(0, .06 * s, 0, *Y)]),
+    ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.13 * x, 0, 0, .2, .5)]),
+    ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.13 * x, 0, 0, .2, .5), (.07 * x, 0, 0, *LATE)]),
+    ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.20 * x, 0, 0, *OUT)]),
+    ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda x: [(0, 0, .22, *LATE)]),
+    ("console", r"console_lid|estop.*|out_.*|usb_port", lambda x: [(.022, 0, .034, 0, .2), (.17, 0, .03, .15, .45)]),
+    ("bay lid", r"bay_lid|cargo_label_bay", lambda x: [(0, 0, .20, 0, .5)]),
+    ("mast", r"mast_.*|lidar.*|rod_[LR]|rack|pinion|bushing_..|guide_block|servo|servo_clip|cable_clip", lambda x: [(0, 0, .12, *OUT)]),
+    ("tray below", r"belly_pan|slide_tape_[FR]", lambda x: [(0, 0, -.03, *OUT)]),
+    ("middle", r"deck|bulkhead_[FR]|imu.*|harness_.*|drive_ring|bay_[FR]|eth_switch|servo_if.*|cam_lead_[FR]", lambda x: []),
+]
+# what a group opens into once it hangs free: added to the moves of the group
+OPEN = [
+    (r"comp_(cover|gasket)", lambda s: (0, .15, 0)), (r"plugs_top|ant_plugs|usb.*|eth_lead|patch|dc_lead|cam_[FR]|can_lead.", lambda s: (0, .12, 0)), (r"amp.*|comp_fan|router|reg5.*|coil_drv.*|can_if.*", lambda s: (0, .10, 0)),
+    (r"carrier", lambda s: (0, .07, 0)), (r"plugs|j401", lambda s: (0, .05, 0)), (r"orin_nx", lambda s: (0, .03, 0)),
+    (r"pack_window_.", lambda s: (0, .13 * s, 0)), (r"strips_out_.", lambda s: (0, .10 * s, 0)), (r"pack_frame_.", lambda s: (0, .07 * s, 0)), (r"holder_out_.", lambda s: (0, .03 * s, 0)), (r"cell_ends_.", lambda s: (0, .015 * s, 0)),
+    (r"holder_in_.", lambda s: (0, -.03 * s, 0)), (r"bms_.|pack_fuse_.", lambda s: (0, -.05 * s, 0)), (r"strips_in_.", lambda s: (0, -.07 * s, 0)), (r"pack_floor_.", lambda s: (0, -.10 * s, 0)),
+    (r"circlip_.", lambda s: (0, .075 * s, 0)), (r"shim1_.", lambda s: (0, .062 * s, 0)), (r"bearing2_.", lambda s: (0, .05 * s, 0)), (r"hub_.", lambda s: (0, .025 * s, 0)), (r"bearing1_.", lambda s: (0, .012 * s, 0)),
+    (r"shim0_.", lambda s: (0, -.012 * s, 0)), (r"vring_.", lambda s: (0, -.025 * s, 0)), (r"snout_.", lambda s: (0, -.04 * s, 0)),
+]
+FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
+
+
+def layout(names, centre):
+    """{part: moves}, {part: group}"""
+    W, G = {}, {}
+    for n in names:
+        g = next((g for g in GROUPS if re.fullmatch(g[1], n)), None)
+        if not g: raise SystemExit(f"{n} is in no group: GROUPS in tools/draw_apart.py")
+        side = 1 if centre[n][1] > 0 else -1; x = FRONT.get(n) or ((1 if re.search(r"_F\d?$", n) else -1) if g[0] == "arm" else 1 if centre[n][0] > 0 else -1); long_ = g[0] in ("drawer", "drawer face", "belt panel", "arm")
+        o = next((m(side) for p, m in OPEN if re.fullmatch(p, n)), None)
+        W[n], G[n] = [list(m) for m in g[2](x if long_ else side)] + ([[*o, *LATE]] if o else []), f"{g[0]} {'F' if x > 0 else 'R'}" if long_ else f"{g[0]} {'L' if side > 0 else 'R'}" if g[0] in ("cap", "ring", "plug", "tyre", "disc", "edge", "shaft", "hub", "pack", "wiring", "half") else g[0]
+    return W, G
 
 
 class Part:
@@ -57,24 +105,19 @@ ROBOT = None
 def _job(what, *a): return getattr(ROBOT, what)(*a)
 
 
-def way(w, X):
-    """Displacement (m, robot axes) at every X of 0 ... 1; the same as filmspec.explode_offset."""
-    return np.array([FS.along(w, x) for x in np.atleast_1d(X)])
-
-
 class Robot:
     def __init__(self):
         F = FS.film(); s = FS.shot(F, "inside"); r = FS.shot_rec(s); t = float(FS.rec_time(F, s, 0)); rng = np.random.default_rng(0); path = os.path.join(FS.ROBOT, "robot.glb"); N = json.load(open(os.path.join(FS.ROBOT, "robot.json")))["nodes"]
-        self.parts, self.old = {}, FS.ways()
+        self.parts = {}
         for name, tri in sorted(apart.meshes(path, triangles=True).items()):
             if name.startswith("fasteners"): continue
             m = N[name]; p, q = FS.pose(r["B"].get(m["body"], r["B"]["base"]), r["hz"], t); w, x, y, z = q / np.linalg.norm(q)
             R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
             self.parts[name] = Part(name, (tri - np.array(r["home"].get(m["body"], [0, 0, 0]))) @ R.T + p, R, m, rng)
         self.names = list(self.parts); self.home = {}; self.X = np.linspace(0, 1, 41); self.pool = None
-        self.W = {n: dict(self.old.get(n) or {"to": [round(float(x), 4) for x in FS.explode_offset(self.parts[n].meta, 1.0, n, plain=True)], "from": 0.0, "long": 1.0, "first": ""}) for n in self.names}
+        self.W, self.G = layout(self.names, {n: N[n]["centre"] for n in self.names})
 
-    def path(self, n, w=None): return way(w or self.W[n], self.X) @ self.parts[n].R.T
+    def path(self, n, w=None): return np.array([FS.along(w or self.W[n], x) for x in self.X]) @ self.parts[n].R.T
 
     def pair(self, a, b, A, B, step):
         """Worst count on the common way, and the first and last moment. A, B: where both are at the moments self.X."""
@@ -107,38 +150,11 @@ class Robot:
         return self.pool.starmap(_job, [(what, *j) for j in jobs], chunksize=1)
 
 
-    def cost(self, n, w, P, step, stop=1e18):
-        A, c = self.path(n, w), 0.0
-        for b in self.names:
-            if b == n: continue
-            x = self.pair(*((n, b, A, P[b]) if n < b else (b, n, P[b], A)), step); c += 40 * (x[0] > 0) + x[3] + (400 if x[0] and x[2] > .99 else 0)
-            if c > stop: break
-        return c
-
-    def find(self, minutes):
-        end = time.time() + 60 * minutes; step = .004; bad = self.all(step); best = len(bad); print(f"{len(self.names)} parts, {best} pairs go through each other", flush=True); rng = np.random.default_rng(1); tired = {}
-        while bad and time.time() < end:
-            P = {n: self.path(n) for n in self.names}; in_ = {}
-            for (a, b), c in bad.items():
-                for n in (a, b): in_[n] = in_.get(n, 0) + 1
-            for n in sorted(in_, key=lambda n: -in_[n] + 3 * tired.get(n, 0) + rng.random()):
-                if time.time() > end: break
-                now = self.cost(n, None, P, step)
-                if not now: continue
-                w0 = self.W[n]; to = np.array(w0["to"]); L = [dict(w0, **{"from": float(a), "long": b, "first": f}) for a, b in TRY for f in ("", "y", "z")]; rng.shuffle(L); L = L[:36]
-                L += [dict(w0, to=[round(float(x), 4) for x in to * k]) for k in ((1.15, 1, 1), (1, 1.15, 1), (1, 1, 1.15), (1.2, 1.2, 1.2), (.85, 1, 1), (1, .85, 1), (1, 1, .85))] if now >= 400 or tired.get(n, 0) > 2 else []
-                L = [w for w in L if w["to"][2] >= min(0, w0["to"][2]) - 1e-9]; c = self.run("cost", [(n, w, P, step, now) for w in L]); i = int(np.argmin(c)); keep = L[i] if c[i] < now else None      # nothing nearer to the floor
-                if keep: self.W[n] = keep; P[n] = self.path(n); tired[n] = 0
-                else: tired[n] = tired.get(n, 0) + 1
-            bad = self.all(step); print(f"{time.strftime('%T')} {len(bad)} pairs", flush=True)
-            if len(bad) < best or not os.path.exists(FS.WAYS): best = len(bad); json.dump(self.W, open(FS.WAYS, "w"), indent=0, separators=(",", ":"))
-        return bad
-
 
 if __name__ == "__main__":
     t0 = time.time(); R = Robot(); print(f"{len(R.names)} parts, {time.time() - t0:.0f} s", flush=True)
-    if sys.argv[1] == "find": R.find(float(sys.argv[2]) if len(sys.argv) > 2 else 20)
-    else:
-        bad = R.all(.0015)
-        for (a, b), c in sorted(bad.items(), key=lambda x: -x[1][0]): print(f"  {a} / {b}: {c[0]} points inside, from {c[1]:.2f} to {c[2]:.2f} of the movement")
-        print(f"{len(bad)} pairs of parts go through each other"); sys.exit(1 if bad else 0)
+    if sys.argv[1] == "write": sys.exit("not yet")
+    bad = R.all(float(sys.argv[2]) if len(sys.argv) > 2 else .0015); by = {}
+    for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G[a], R.G[b]))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))
+    for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c} points, {x} to {y})" for c, a, b, x, y in sorted(L, reverse=True)[:6]], sep="; ")
+    print(f"{len(bad)} pairs of parts go through each other"); sys.exit(1 if bad else 0)

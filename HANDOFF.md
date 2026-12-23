@@ -206,7 +206,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 01:08 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 01:36 UTC)
 23 Dec 2026, 01:10 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
 - **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in this folder are that state.
 - **`stairs/next/` is the working state, not proven.** Rehearsal on tuning seeds 15700 to 15919 with all limits, short blows included: B1 99 of 100 to the end, 97 inside; B2 28 of 30, B3 25 of 29 inside (mark 27 of 30); A 16 of 16 begun, 14 refused; C 9 of 9 stand; D (localisation jumps) 20 of 20 to the end, no fall.
@@ -246,18 +246,15 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217 test).
 
-### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 01:27 UTC)
-- 23 December, 01:27 UTC.
+### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 01:32 UTC)
+- 23 December, 01:32 UTC.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
 - Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
-- The touch at 94.8 s (seed 1, with names) is EXPLAINED: "no progress: making room and looking again" (stack._escape) asked for up to 0.5 m/s towards a person 0.9 m ahead; it picks its direction from the map, which leaves
-  people out, and the tracker puts them 0.16 m too far away. Not a name's doing in that moment. Autonomy builds one gate for every motion.
-- "Follow me" with names: NO valid figure. Until 23:30 on 22 December the robot NEVER TURNED while "looking around": stack.py ignored a new heading at the same place. That voids every follow run with names
-  (dev_f1, f3, f4: right 45 to 70 %, up to 31 s with a wrong person). Void as well: everything with names before 20:50 (chairs and bicycles counted in 549 pieces), and dev_f4 a second time (its tests did not all pass).
+- The touch at 94.8 s (seed 1, with names) is EXPLAINED: "no progress: making room and looking again" (stack._escape) asked for up to 0.5 m/s towards a person 0.9 m ahead; it picks its direction from the map, which leaves people out. Not a name's doing in that moment. WITHDRAWN: "the tracker puts them 0.16 m too far away" was my mistake (odometry places compared with map places). Autonomy's cure is in the working tree: `stack._gate`, the last step before the controller, and slow walkers coming straight at the robot are tracked now. The touch itself has not been replayed with it.
+- VOID: every "follow me" figure with names before 23 December 00:29 (dev_f1, f3, f4: 45 to 70 %): the robot never turned while "looking around", stack.py ignored a new heading at the same place. Also everything with names before 20:50 on 22 December.
 - New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
-- New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot
-  itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
+- New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
 - "Follow me" with names, tuning seeds, first valid figures (code of 00:29, before autonomy's gate): seed 0 right 74 %, lost the person at 106 s; seed 1 right 84 %, arrived. 0 touches, `less` 0. Without names: waiting in the queue.
 - Repaired since, tested, not measured: search starts where the CAMERA saw them last (`follow.back`); a forgotten name does not return under its old number. In the queue (qA.txt, qB.txt): both seeds again with autonomy's gate, no_stairs seed 1, bollards.
 - Next: 1. "follow me" under 65 % right on seeds 0 and 1: stop there and write it down. 2. "lost ball", 6 seeds. 3. lines for stack.py, or keep the simpler way if names bring nothing.

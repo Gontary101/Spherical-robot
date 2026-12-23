@@ -9,6 +9,7 @@
       marks    marks_pave.png, marks_square.png: dirt, damp, trodden lanes and sand where wind and water leave them
       books    books.png, spines with invented titles
       park     park.png, paths, trodden earth and damp shade in the park of the quarter
+      walls    walls.png, ramp.png, relief.npz: crust, earth and moss on the old walls, the history of the ramp, heights of the scanned stones (oldwall.py)
       shop     shop.png, marks on the workshop floor
       art      print.png, everything printed (props_art.py)
 """
@@ -701,7 +702,12 @@ def shop(d=0.0035, seed=71):
     print("shop", im.shape)
 
 
-STEPS = dict(shop=shop, leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, park=park, art=art)
+def walls():
+    import oldwall
+    oldwall.prep()
+
+
+STEPS = dict(shop=shop, leaves=leafset, setts=setts, street=street, far=far, marks=marks, books=books, park=park, walls=walls, art=art)
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     for n in sys.argv[1:] or STEPS:

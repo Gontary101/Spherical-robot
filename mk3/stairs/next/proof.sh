@@ -1,5 +1,5 @@
 #!/bin/bash
-# not proven, work in progress: state of 23 Dec 01:08 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
 # proof.sh out-folder [processes] [first seed]: the proof of the way up. Seeds that nobody has looked at, code frozen (commit written down) before the start. About 200 climbs, 2 to 10 s each.
 # Counted apart for each block: to the end, inside every limit, refused at the bottom, stopped safely on the stairs, rolled back. cl.py prints one line per climb.
 cd "$(dirname "$0")"; O=$1; J=${2:-1}; S=${3:-14000}; T=cma1.npy; [ -e $T ] || T=tables/cma1.npy; B=back.npy; [ -e $B ] || B=tables/back.npy; mkdir -p $O; export N=7 J

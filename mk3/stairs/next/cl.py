@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 01:08 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """cl.py up|down|back rise tread table n seed0 [w] [name=value ...]: randomised climbs in full MuJoCo, one short line each, judged against every hard limit.
 env N: number of steps (7), STIFF: factor on the tyres' stiffness, SUB: physics steps per control step, TYREC: folder for recordings of the tyres at the edges, QUIET: last line only"""
 import sys; from roll import *

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 01:08 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs up: from rest to rest, one nosing at a time. Planar references over the contact angle of the wheel on the nosing it climbs."""
 import math, numpy as np
 from numba import njit
@@ -13,7 +13,7 @@ KNOT=np.array([1.,.86,.72,.58,.45,.33,.22,.11,0.])      # contact angle / contac
 GN=['delta','a_rel','a_rr','kv','kp','kd','wF','phi_tol','v_app','cg','aR_up','kT','brake','press','t_set','kpL','kdL','v0','dphi','pmax','cz','aFr','kwp','kwd','wmax','kA','lift','sld','kz','ki','lx','lf','lv','lw','d0','ktr','ks','tb','tp','kg','amax','rl','tbp','fd','cn','ae']
 G0=np.array([.024, .40, .10, 160., 60., 12., .25, .25, .20, .5, .6, .0, 45., 20., .12, 90., 16., .20, 0., 110., 80., .15, 25., 5., 10., .3, 15., 2.5, 0., 0., 300., 90., 300., 0., .012, 1., .8, 10., 20., 60., .85, .022, 8., .02, 0., .05])
 SEEDU=np.concatenate([[.25,.35,.4,.45,.5,.5,.45,.4,.3],[110,100,90,70,40,10,0,0,0],[190,185,175,165,150,130,100,0,0],[0,.17,.3,.42,.5,.55,.6,.6,.6],G0]).astype(float)
-NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.5; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; PR=.95; TN=15.; CATCH=1; FA=0.; VF=9.; TF=0.; FW=99.; CL=.010; RZ=9.; GZ=20.; NC=.03; VD=.34; ND=1.; NW=12.; LW=.36; NQ=1.75; FAR=.08; RL=99.; KEEP=1.; SW=2.5; OS=.5; KL=0.; OL=1.2; DF=.16; TS=8.; PF=8.; GT=.015; GU=1.; OG=40.; OM=.3; OT=25.; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=2.5; FRIC=1.6          # FRIC: what the drive loses in its bearings (N m, both wheels)
+NP=4*NK+len(GN); DEEP=.334; T_RAMP=.08; T_PUSH=12.; T_WAIT=6.; TRIES=2; STALL=.5; AGAIN=.2; CLR=.026; RO=.15; RT=80; RD=10; WC=12; NM=.15; NO=.15; NK_=3; LP=28; VS=1.06; VL=1.06; MG=.02; PN=9.; PR=.95; TN=15.; CATCH=1; FA=0.; VF=9.; TF=0.; FW=99.; CL=.010; RZ=9.; GZ=20.; NC=.03; VD=.34; ND=1.; NW=12.; LW=.36; NQ=1.5; DE=1.; OD=12.; FAR=.08; RL=99.; KEEP=1.; SW=2.5; OS=.5; KL=0.; OL=1.2; DF=.16; TS=8.; PF=8.; GT=.015; GU=1.; OG=40.; OM=.3; OT=25.; TV=.04; PP=1.2; LQ=1.3; LA=.19; DN=45; FQ=1; FM=2.; VB,VBA,VBK=9.,3.,0.; VGO=0.; HOLD=.03; RAISE=2.5; FRIC=1.6          # FRIC: what the drive loses in its bearings (N m, both wheels)
 # state: x y z v vy vz phi om roll rollrate yaw w qF qR dF dR wl wr t (phi, om: nose up; yaw: from the direction of the flight)
 # memory: 0 mode(0 prepare,1 cross) 1 edge i 2 front arm(0 up,1 coming down,2 stands) 3 rear arm(the same) 4 time at rest 5 time in the mode 6 smallest angle
 #         7,8 time each arm has stood 9 repeats at this edge 10,11 stall counters 12 retreating 13 how far the raised rear arm leans forward 18 repeats in all 19, 20 x corrections of the last two edges 21 vertical force the arms add (learnt: load) 22 riser nearer than drawn 23 pitch at rest minus wanted pitch (learnt) 25 how long it has been setting itself down 14 contact angle 15,16 corrections of x and z found at rest 17 gave up
@@ -240,6 +240,7 @@ def control(s,P,mem,X,H,n,M,dt,tau):
             if mem[30]>0:                                     # just over an edge: the front tip still stands on the tread ahead. On it the wheels can brake (their torque would only throw the nose), and the nose comes down slowly
                 mem[30]+=dt; tl=max(pT+.05,.45); tl=max(tl,math.acos(clamp((X[k]-NC-TR-L-x)/PX,.70,1.))) if NC<.5 and k>i else tl; to=max(tl,mem[29]-1.5*dt); rt=(to-mem[29])/dt; mem[29]=to
                 T=clamp(900.*(xh-x)-350.*v,-45. if hF<(.012 if TS==0. else .025) and mem[10]>0. else -10.,30.)
+                if OD>0. and mem[10]==0.: T=min(T+clamp(OD*(-om-1.5),0.,30.),30.)      # no tip on the ground yet: only the wheels can keep the nose from falling so fast that the front tip hits the tread
                 U=clamp(60.*(to-phi)+9.*(rt-om)-T,0.,80.)
                 dz=max(z+PX*math.sin(phi)-H[k]-TR,0.); clear=x+PX*math.cos(phi)+math.sqrt(max(L*L-dz*dz,0.))+TR<X[k]-CL      # the front tip gets past the next nosing when the arm rises
                 mem[88]+=min(dt/.04,1.)*(v-mem[88])            # one noisy sample of the speed must not end this: still rolling, the rising arm meets the next riser and pushes the robot off its tread
@@ -370,8 +371,9 @@ def control(s,P,mem,X,H,n,M,dt,tau):
                 tR=gR-clamp(100*(max(aR_up-phi,aRm)-aR),-lift,lift)-6*(dR+om)
                 pp=clamp(60.*(phi-PP)+12.*om,0.,50.) if phi>PP else 0.       # about to turn over backwards: the rear arm comes down as a prop, no more drive
                 if pp>0: tR=gR+pp; T=min(T,0.)-.5*pp
-                if NW>0. and mem[12]==0 and i>1 and a<LW and v<1.72*max(a,0.)+.10:      # the last degrees, no arm can help, and it is not fast enough: the wheels carry the whole weight over the top and push a little, the nose may rise for that. Going back
-                    T=max(T,(1.1*R*M*G*math.sin(max(a,0.))+NW*clamp((1.72*max(a,0.)+.10-v)/.1,0.,1.))*clamp((NQ-phi-.15*om)/.2,0.,1.))      # from here ends hard, and just behind the edge a stop looks to it like a stop before it
+                if NW>0. and mem[12]==0 and i>1 and a<LW and v<1.72*max(a,0.)+.10:      # the last degrees, no arm can help, and it is not fast enough: the wheels carry the whole weight over the top and push a little, the nose may rise for that. Going back from here ends hard, and just behind the edge a stop looks to it like a stop before it
+                    va=1.72*max(a,0.); de=clamp(1.1-(v/(va+.03))**2,0.,1.) if DE>0. else 1.      # the share of the height its speed does not carry it over
+                    T=max(T,(1.1*R*M*G*math.sin(max(a,0.))*de+NW*clamp((va+.10-v)/.1,0.,1.)*(clamp((.25-a)/.1,0.,1.) if DE>0. else 1.))*clamp((NQ-phi-.15*om)/.2,0.,1.))
             if (a<ae and (mem[12]==0 or x>X[i]+.08)) or (a<.12 and mem[5]>1.5 and mem[12]==0):
                 if i<n and HOLD>0. and mem[2]>0: mem[30]=1e-6; mem[29]=phi; mem[10]=mem[94]=0.
                 mem[82]=mem[83]=mem[86]=mem[87]=mem[89]=0.; mem[88]=v; mem[31]=0.; mem[1]=i+1; mem[0]=0; mem[2]=mem[3]=0; mem[4]=mem[5]=0.; mem[20]=mem[19]; mem[19]=mem[15]; mem[15]=0.; mem[13]=mem[22]=mem[27]=mem[91]=0.; mem[9]=0      # over it

@@ -45,7 +45,7 @@ LANDS = {n: q for n, q in json.load(open(os.path.join(os.path.dirname(os.path.ab
 CASES["LC8"] = (max(q["along"] for q in LANDS.values()), max(abs(i["root"][1]) for q in LANDS.values() for i in q["states"]), 1.2)      # along the arm, out of its plane
 STOWED, MOVING = "stowed on its rest, 5 g on the arm itself", "folding or unfolding, 5 g on the arm itself"
 ROOM = {STOWED: 0.9, MOVING: 0.5}                                   # mm that must be left with the bearing at its pass mark, front and rear arm; in the climbing cases nothing may touch
-M_TEST, M_PLAY = 60.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
+M_TEST, M_PLAY = 80.0, 4.0                                          # N m, bench test of the actuator's bearing: above what the arm asks of it; light load that shows the play
 TUBE = (69e3, (30 * 20 ** 3 - 24 * 14 ** 3) / 12, (20 * 30 ** 3 - 14 * 24 ** 3) / 12)      # E, I sideways, I in the arm's plane
 
 

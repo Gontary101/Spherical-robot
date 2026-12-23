@@ -463,30 +463,26 @@ def project(cam, F, P):
     return np.stack([w / 2 + f * q[:, 0] / d, h / 2 - f * q[:, 1] / d], 1), -q[:, 2]
 
 
-WAYS = os.path.join(HERE, "ways.json")                          # tools/draw_apart.py: the way of every part, so that none goes through another one
+WAYS = os.path.join(HERE, "ways.json")                          # tools/draw_apart.py: how every part moves when the robot is drawn apart, so that none goes through another one
+LIFT = .22                                                       # m: the whole robot rises meanwhile, so that nothing is pushed through the floor (apart.py)
 
 
 @functools.lru_cache(None)
 def ways(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
 
 
+def ease(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
+
+
 def along(w, X):
-    """Displacement of a part (m, robot axes) when X of the movement (0 ... 1) is over; w: its entry in ways.json."""
-    u = (X - w["from"]) / w["long"]; e = lambda u: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, u))); a, b = e(u / .6), e((u - .4) / .6); f = w.get("first")
-    return np.array(w["to"]) * ((b, a, b) if f == "y" else (b, b, a) if f == "z" else (e(u),) * 3)
+    """Displacement of a part (m, robot axes), without the lift, when X of the movement (0 ... 1) is over; w: its moves [dx, dy, dz, from, long], added up."""
+    return sum((ease((X - f) / n) * np.array([x, y, z]) for x, y, z, f, n in w), np.zeros(3))
 
 
-def explode_offset(m, X, name="", plain=False):
-    """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes. plain: by the rule alone, as tools/draw_apart.py starts."""
-    if name in ways() and not plain: return along(ways()[name], X)
-    if name.startswith("slide_tape"): return X * np.array([0, 0, -.012])      # stay between the tray they lie in and the drawers
-    c, b = m["centre"], m["body"]; w, a = b.startswith("wheel"), b.startswith(("arm", "tip"))
-    sg = lambda v: (v > 0) - (v < 0)
-    d = [0.0, c[1] * (3.4 if w else 2.0 if a else 2.4) + (.22 * sg(c[1]) if w else 0), 0.0]
-    if a: d[0], d[2] = .1 * (sg(c[0]) or 1), .42
-    elif not w: d[0], d[2] = .9 * c[0], 1.5 * c[2]
-    d[2] += .22                                                  # the whole robot rises, so that nothing is pushed through the floor (apart.py)
-    return X * np.array(d)
+def explode_offset(m, X, name=""):
+    """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
+    if name not in ways(): raise KeyError(f"{name} has no way in ways.json: tools/draw_apart.py")
+    return along(ways()[name], X) + [0, 0, LIFT * X]
 
 
 def latest(L, k):

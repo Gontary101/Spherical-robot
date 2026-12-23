@@ -326,7 +326,11 @@ class Autonomy:
         Speed and turning are counted apart, each with the worst deceleration measured (tools/stoptest.py), because they never come in step.
         Nearer than the line nothing passes but moving away, and that also at a standstill. The largest share of the command that fits is taken;
         if that is little, driving or turning alone."""
-        if self.view is None or self.on_edge or self.view.Dl.min() > 2.9:
+        if self.view is None or self.on_edge:
+            return v, w
+        if self._into_the_dark(w):
+            w = math.copysign(min(abs(w), Caps.v_dark / FOOT), w)
+        if self.view.Dl.min() > 2.9:
             return v, w
         x, y, th, v0, w0 = self._x0()
         room, need, rim = self._rims(x, y, th)
@@ -345,6 +349,17 @@ class Autonomy:
                 break
         self.kept += best[0] == 0.0 and abs(v) + abs(w) > 0.01
         return best[1:]
+
+    def _into_the_dark(self, w):
+        """Does this turn swing a foot over ground that nobody has seen, on a side on which the LiDAR is covered and could not tell of a drop?"""
+        eyes, V = self.terrain.eyes, self.view
+        if abs(w) < 0.05 or eyes.all():
+            return False
+        x, y, th = self._x0()[:3]
+        a = np.add.outer((0.0, math.pi), math.copysign(1.0, w) * np.radians((10, 20, 30, 40, 50, 60)))
+        dark = ~eyes[np.floor(a / (2 * math.pi) * len(eyes)).astype(int) % len(eyes)]
+        i, j = [np.clip(((q - o) / CELL).astype(int), 0, V.n - 1) for q, o in ((y + FOOT * np.sin(th + a), V.c[1]), (x + FOOT * np.cos(th + a), V.c[0]))]
+        return bool((dark & (V.unseen[i, j] < 0.06)).any())
 
     def _rims(self, x, y, th):
         """Room of each foot and tyre to the next drop, and what they need of it to stop from a speed and turn rate."""

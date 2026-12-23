@@ -83,10 +83,14 @@ the localisation by .2 m or more while it waited in a notch made 6 of 6 fall or 
 None of the six was clearly better, so none is in. Standing there and calling for help is not possible: between about 8 and 22 deg neither tip reaches a tread that carries it, and from 22 deg on the robot comes down with about .5 m/s,
 more than the friction of the tyres on the nosing (.6 to .8) can stop before the notch. Without failures on purpose it is rare: of 356 climbs begun in the two rehearsals of 22 Dec, 18 had a way back from any angle; 1 of them ended in a HARD stop, 1 in a blow at the line "never", 3 gave up safely.
 
+**Over the top (in `next/`, 23 Dec).** Rule: no going back in the last 20 deg of a crossing except when the robot really rolls back. The wheels carry the weight over the top (ctl.py, NW and LW), less so the more of the height its speed already does (DE), and they let go as the nose passes from 75 to 86 deg (NQ). Together with it: nose falling faster than 1.5 rad/s with no tip on the ground is braked by the wheels (OD), the raised front tip is sent down at .34 m/s at most (VD), a front tip hanging on the corner of a nosing is lifted again (ND; it made seed 20701 fall).
+
+**Known fast touches, not cured.** In about 5 of 160 climbs the front tip meets the tread just after a nosing at .7 to .9 m/s, mostly along the ground, while the axle still rolls at .4 m/s: overlap .16 to .4 mm over its formula, sometimes a blow above 515 N.
+
 **Friction.** The test measures the ground under the tyres before the stairs. A wet or polished tread higher up cannot be seen from below. The robot then usually stops safely, but may roll back.
 
 **Limits.** Main wheel on an edge 600 N repeated, 820 N once (540 until 22 Dec, 14 h UTC); on flat tread 1,440 N repeated (cl.py judged with 1,148 until 22 Dec, 20:30 UTC; set right on the wheel's calculation, `cad/README.md`);
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.
 
 **Known.** A 340 mm tread is out of reach (the front tip needs 598 mm, has 583). numba's cache does not notice environment variables inside ctl.py: change constants in the file. Seeds already looked at, not for a
-proof: 700-719, 7000-12399, 13000-13199, 15000-16219, 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
+proof: 700-719, 7000-12399, 13000-13199, 15000-16219, 16300-16449 (slippery ground, for the choice of a variant), 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).

@@ -38,6 +38,7 @@ class MB:
 
     def __init__(self, seed=0):
         self.V, self.N, self.UV, self.T, self.F, self.M = [], [], [], [], [], []
+        self.X = {}                                          # further numbers per corner: name -> [(first corner, values)], 0 elsewhere
         self.n = 0
         self.mats = []
         self.r = np.random.default_rng(seed + 77)
@@ -47,7 +48,7 @@ class MB:
             self.mats.append(m)
         return self.mats.index(m)
 
-    def raw(self, v, f, mat, uv=None, n=None, tint=0.0, uvoff=True):
+    def raw(self, v, f, mat, uv=None, n=None, tint=0.0, uvoff=True, extra=None):
         """f: list of index arrays (k x 3 or k x 4), or one array."""
         v = np.asarray(v, float).reshape(-1, 3)
         f = [np.asarray(a, np.int64) for a in (f if isinstance(f, list) else [f]) if len(a)]
@@ -67,6 +68,8 @@ class MB:
         self.N.append(np.asarray(n, float).reshape(-1, 3))
         self.UV.append(uv)
         self.T.append(np.broadcast_to(np.asarray(tint, float), (len(v),)).copy())
+        for k, a in (extra or {}).items():
+            self.X.setdefault(k, []).append((self.n, np.asarray(a, float).ravel()))
         s = self.slot(mat)
         for a in f:
             self.F.append(a + self.n)
@@ -315,6 +318,11 @@ class MB:
         uv.data.foreach_set("uv", UV[loops].astype(np.float32).ravel())
         at = me.attributes.new("tint", "FLOAT", "POINT")
         at.data.foreach_set("value", T.astype(np.float32))
+        for k, parts in self.X.items():
+            a = np.zeros(len(V), np.float32)
+            for i, q in parts:
+                a[i:i + len(q)] = q
+            me.attributes.new(k, "FLOAT", "POINT").data.foreach_set("value", a)
         me.update(calc_edges=True)
         me.normals_split_custom_set_from_vertices(N.astype(np.float32))
         for m in self.mats:
@@ -402,7 +410,7 @@ def tex_files(key):
     return out
 
 
-FULL = ("PavingStones112", "PavingStones070", "large_grey_tiles", "Granite002B", "large_sandstone_blocks_01", "sandstone_blocks_08", "Asphalt031", "Terrazzo005", "ManholeCover011", "LeafSet")
+FULL = ("concrete_floor_03", "Concrete047A", "PavingStones112", "PavingStones070", "large_grey_tiles", "Granite002B", "large_sandstone_blocks_01", "sandstone_blocks_08", "Asphalt031", "Terrazzo005", "ManholeCover011", "LeafSet")
 
 
 def half(path):

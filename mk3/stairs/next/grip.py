@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 01:08 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Is the ground slippery? Asked before the first step, with the robot's own signals only: motor torque (current), wheel speed, IMU. The robot stands before the stairs with both arms raised. Both wheels drive forward and back in
 turn, five pulses of 40, 80, 80, 80 and 40 ms, so hard that the tyres slip on anything below about .7; the drive then keeps the slip small. While a tyre slips it pushes with friction x load, and what it pushes with is the motor torque less
 what spins the wheels up. The pulses cancel: the robot comes to rest again within a few cm of its place. Load: the empty robot and half the cargo (+-2 kg: +-5 %).

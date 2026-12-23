@@ -491,6 +491,28 @@ SPIN = 4.0                                    # price of turning there, s per ra
 
 
 @njit(cache=True)
+def shadow(seed, known, own, ci, cj, r1, rays=300):
+    """The unseen cells that lie between the robot at (ci, cj) and a drop (seed): what hides them is its own hull, so nothing says that the ground
+    goes on there. Unseen cells beside the drop, with no drop behind them, are not known, and no more than that."""
+    n, m = seed.shape
+    out = np.zeros((n, m), np.bool_)
+    for q in range(rays):
+        c, s = np.cos(2 * np.pi * q / rays), np.sin(2 * np.pi * q / rays)
+        for e in range(2 * int(r1)):
+            i, j = int(ci + 0.5 * e * s + 0.5), int(cj + 0.5 * e * c + 0.5)
+            if i < 0 or j < 0 or i >= n or j >= m:
+                break
+            if seed[i, j]:
+                for p in range(e + 1):
+                    i, j = int(ci + 0.5 * p * s + 0.5), int(cj + 0.5 * p * c + 0.5)
+                    out[i, j] |= not known[i, j] and not own[i, j]
+                break
+            if known[i, j] and not own[i, j]:
+                break
+    return out
+
+
+@njit(cache=True)
 def in_view(h, ci, cj, eye, z0, gx, gy, R, cell, r1, kerb=0.225):
     """Cells without a height (nan) within r1 cells whose ground, at the height z0 and with the slope (gx, gy) of the ground under the robot, the LiDAR at the height eye above (ci, cj) must see:
     nothing known stands before it, nor does the robot's own hull (attitude R), which covers what is nearer than 0.82 m ahead and behind

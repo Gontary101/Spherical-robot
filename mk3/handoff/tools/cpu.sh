@@ -8,8 +8,10 @@
 #   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
 #   cpu.sh jobs                               what runs there
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
-# CPU_SESSION=any: sync copies to both; run takes the machine that has free cores first (a job already waiting there goes first) and says which;
-#   get fetches from the machine of this name's last run. For runs that do not need files a former run left on the machine.
+# CPU_SESSION=any: sync copies to both and to the graphics machine 'speed' (three lanes of its 12 cores); run takes the machine that has free cores
+#   first (a job already waiting there goes first) and says which; get fetches from the machine of this name's last run. For runs that do not need files
+#   a former run left on the machine. 'speed' only gets jobs of a name synced there since 23 Dec 01:40 UTC, and none that name venv_cad.
+#   A new graphics machine: env/more/up.sh once, then sync again.
 # CPU_FIRST=1 (design of body and wheel only, set by itself for names body*, wheel*, wroom*, wcalc*, freeze*): waits in its own line, and nobody
 #   else gets one of the lanes 1 to 4 on that machine as long as one of these waits; lanes 5 and 6 stay for the others.
 # numba, numpy, scipy: exactly our versions (/content/same on 'sim', /content/same_any on 'cad' for jobs started with 'any'; used by itself). The machine's own: 'export PYTHONPATH=; ...'.
@@ -20,9 +22,10 @@ ex() { for k in 1 2 3; do timeout 90 $C exec -s $S -f "$1" 2>&1 && return; sleep
 t=$(mktemp -d -p $D cpu.XXXX); trap 'rm -rf $t' EXIT
 last="$D/env/last.$name"
 if [ $S = any ]; then case "$1" in
-  sync) for m in sim cad; do CPU_SESSION=$m "$0" "$@" & done; wait; exit;;
+  sync) rm -f "$D/env/on.speed.$name"
+    for m in sim cad speed; do { CPU_SESSION=$m "$0" "$@" > $t/$m.out 2>&1; sed "s/^/[$m] /" $t/$m.out | tail -2; [ $m = speed ] && grep -q '^SYNCED' $t/$m.out && touch "$D/env/on.speed.$name"; } & done; wait; exit;;
   get) S=$(cat $last 2>/dev/null) || { echo "no run of $name yet"; exit 2; };;
-  jobs) for m in sim cad; do echo "== $m"; CPU_SESSION=$m "$0" jobs; done; exit;;
+  jobs) for m in sim cad speed; do echo "== $m"; CPU_SESSION=$m "$0" jobs; done; exit;;
   run) : ;; *) S=sim;; esac; fi
 case "$1" in
 sync)
@@ -37,9 +40,10 @@ run)
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 16
   # Six lanes on 8 cores: jobs seldom use all they ask for (measured load 4 with all lanes given out). CPU_FIRST jobs use lanes 1 to 4 only and are
   # served there before the others; lanes 5 and 6 always stay for the others.
-  take() { local l="5 6 1 2 3 4"; if [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
+  take() { local l="5 6 1 2 3 4"; if [ $S = speed ]; then l="1 2 3"; elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
   if [ $S = any ]; then                                       # never keeps part of the lanes; after 10 minutes it waits in the line of one machine
-    any=1; for try in $(seq 200); do for S in sim cad; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; [ -n "$have" ] || { S=$([ $((RANDOM % 2)) = 0 ] && echo sim || echo cad); any=""; }; echo "[on $S]"; fi
+    M="sim cad"; [ -z "$CPU_FIRST" ] && [ -e "$D/env/on.speed.$name" ] && [[ "$4" != *venv_cad* ]] && timeout 30 $C ls -s speed $W/$name 2>/dev/null | grep -q mk3 && M="speed sim cad"
+    any=1; for try in $(seq 200); do for S in $M; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; [ -n "$have" ] || { S=$(printf '%s\n' $M | shuf -n 1); any=""; }; echo "[on $S]"; fi
   [ -n "$any" ] || { exec 6>"$D/env/$S.queue${CPU_FIRST:+1}"; [ -z "$CPU_FIRST" ] || { exec 7>"$D/env/$S.first"; flock -s 7; }; flock 6; while ! take; do sleep 3; done; }      # waiting line
   exec 6>&- 7>&-; echo $S > $last
   id=$name-$(date +%s)-$$; printf '%s\n' "$4" > $t/cmd

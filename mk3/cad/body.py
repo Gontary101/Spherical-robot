@@ -1279,7 +1279,7 @@ SPEC.update({
     "rod": dict(material="7075-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=11.0, qty=2,
                 qty_note="two built in, two spare", note="the LiDAR's head gives 21 mm and comes back; bent after a fall: change both"),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
-    "mast_stop": dict(material="polyurethane sheet 90 Shore A, 6 mm", process="waterjet, sand its lower side round (r 58), bond", finish="none", price=3.0, note="the lowered mast rests on the ring with them; the servo presses it down with 40 N"),
+    "mast_stop": dict(sub="wheel", material="polyurethane sheet 90 Shore A, 6 mm", process="waterjet, sand its lower side round (r 58), bond", finish="none", price=3.0, note="sub: lies on the ring, in the room kept free for the drives, as the ring itself; the lowered mast rests on the ring with them; the servo presses it down with 40 N"),
     "pinion": dict(material="POM-C", process="gear m 1.5 z 17, 11.5 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
     "servo": dict(pn="Feetech ST3215-C047 (12 V, 1:345)", supplier="Feetech / Waveshare", price=25.0, verified=True, source="maker's drawing: 45.2 x 24.7 x 35 with horn, 55 g, stall 30 kg cm at 12 V"),
     "lidar": dict(pn="Livox Mid-360", supplier="Livox / DJI", price=559.0, verified=True, source="Livox drawing: 65 x 65 x 60, 265 g, 4 x M3 on 48 x 36, M12 plug"),

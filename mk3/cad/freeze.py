@@ -44,6 +44,8 @@ PROVES = {
     "calc wheel": "loads on wheel, hub and shaft, and the drop, by formulas and a shell model | strength of bonds and prints: from data sheets, not tested",
     "room in the wheels": "how much room is left between the wheel and everything beside it, both bent, in use and in the drop at every pitch of the body; the strip keeps metal off metal | speed effects, wear, tolerances of the prints",
     "tilted drop": "the frame bears the drop on one wheel, the wheel's edge on its rim, a hand on it, and the robot lying on its side | speed effects, contact inside the joints, falls on the arms or from higher up",
+    "landing in time": "the frame's stresses with its own modes in the hardest landings, one wheel and both, empty and with cargo; what the things in it feel | damping (2 % frame, 3 and 5 % modules) is assumed, not measured",
+    "modules in a landing": "battery, drawers, mast and every part above 50 g keep their places in the hardest landings | that bought parts work afterwards: most makers state no shock; glue and inserts by data sheets, not tested",
     "shell model": "the shell program meets a published result (pinched cylinder) | the wheel itself",
     "fea arm": "peak stresses of single parts, linear; the solver meets beam theory first | contact, bonds, fatigue, buckling",
     "fea body": "as fea arm, for side plates, mast box and battery pack | as fea arm",
@@ -70,6 +72,8 @@ STEPS = [
     ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
     ("room in the wheels", ["calc_room.py"], ("build",), 180, None),
     ("tilted drop", ["calc_drop.py"], (), 180, r"FRAME HOLDS|BELOW"),
+    ("landing in time", ["calc_landing.py"], ("build",), 240, r"below their factor"),
+    ("modules in a landing", ["calc_modules.py"], ("build", "landing in time"), 120, r"MODULES HOLD|BELOW"),
     ("shell model", ["wheel_fe.py"], (), 10, None),
     ("fea arm", ["fea.py", "arm"], (), 60, None),
     ("fea body", ["fea.py", "body"], (), 120, None),
@@ -83,7 +87,7 @@ STEPS = [
     ("to_sim", ["to_sim.py"], ("build",), 20, None),
     ("mesh", ["mesh.py"], ("build",), 30, r"triangles"),
 ]
-HEAVY = {"tilted drop": (4, 22), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
+HEAVY = {"tilted drop": (4, 22), "landing in time": (4, 22), "modules in a landing": (2, 8), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
 
 
 def run(tool, work):
