@@ -8,8 +8,8 @@ together from the notes in `mk3/handoff/` each time the work is saved (about eve
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
-computer, cameras and a LiDAR on a mast, and two arms of 400 mm swing out fore and aft and stand on the ground. It drives, climbs kerbs and stairs,
-gets up after a fall, finds its way through a town and carries up to 4 kg. Everything is in `mk3/`. `cad/ sim/ rl/ render/ docs/01-12` belong to the
+computer, cameras and a LiDAR on a mast, and two arms of 400 mm swing out fore and aft and stand on the ground. In simulation it drives, crosses edges of up to 30 mm,
+gets up after a fall, finds its way through a town and carries up to 4 kg; kerbs, house stairs and rough paving are beyond it (section 5). Everything is in `mk3/`. `cad/ sim/ rl/ render/ docs/01-12` belong to the
 older Mk1 and Mk2: keep them.
 
 The robot exists as CAD, calculations and physics simulation. **Nothing has been built or measured on real parts.** Every text must say so.
