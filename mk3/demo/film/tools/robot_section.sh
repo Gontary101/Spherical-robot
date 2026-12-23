@@ -3,6 +3,7 @@
 #   tools/robot_section.sh new              everything from the CAD that is here: robot, list of parts and sequence in one run, then the rest. For the day of the freeze
 #   tools/robot_section.sh                  needs mk3/out/robot.glb, robot.json (tools/robot.sh) and sequence.json of the same CAD (cad/sequence.py); tools/new_robot.sh makes them and then calls this
 #   tools/robot_section.sh plan             begins at step 2, with the mk3/out/parts.json that is there
+#   BEGIN=3 tools/robot_section.sh plan     begins at step 3, with the layout that is there
 #   ROBOT=<folder>                          other files than those in mk3/out (then nothing in the repository changes but the camera of the assembly; CUT=<list of shots>: that one instead of tools/film_robot.json)
 #   HERE=1: nothing on rented processors    CORES=<n> (4) for the proof       LINE=freeze_film: as in new_robot.sh    PARTS=<n> (1): the proof as so many jobs of CORES processors at the same time
 # robot_of.json holds the checksums of the CAD and of the four files made from it (tools/robot_of.py). They are compared before step 2 and at the end; the script stops when a file is not from the same run or the CAD has changed meanwhile.
@@ -46,7 +47,7 @@ proof() {                                                         # every pair: 
 known() { [ $1 = 0 ] || [ $1 = 1 ] || broke "$2, exit $1 (137: memory)"; }      # 1 is no end here: the proof decides
 [ "${1:-}" = plan ] || rm -f $ROBOT/joined.json                   # a new build begins with every piece by itself
 for i in 1 2; do                                                  # the second time with what could not come in cleanly already joined to its neighbour
-  step "2. layout on the floor, time $i"; TAIL=3 HERE=1 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
+  [ $i = 1 ] && [ "${BEGIN:-2}" = 3 ] && [ -s $ROBOT/robot_layout.json ] || { step "2. layout on the floor, time $i"; TAIL=3 HERE=1 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py; }
   step "3. a way for every piece, time $i"; job 3 2 "robot_build.json order.json" "python3 -u tools/robot_build.py"; known $? robot_build.py
   step "4. every pair in steps of 1.5 mm, time $i"; TAIL=70 proof; e=$?; known $e "robot_build.py check"; [ $e = 1 ] || break
   step "4. another way for what goes through something, time $i"; job 5 2 robot_build.json "python3 -u tools/robot_build.py mend"; known $? "robot_build.py mend"
