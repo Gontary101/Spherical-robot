@@ -498,7 +498,7 @@ def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.
         a, b = B.state()
         if search and a == "search":                         # goes to the last sure place, then stands and turns where a look is worth most
             S = S or belief.Search(B, t, me)
-            q = S.step(t, me, lambda P: not any((np.hypot(*(np.asarray(P) - d).T) < .7).any() for d in D), (), np.c_[C, C[:, :1]])
+            q = S.step(t, me, lambda P: not any((np.hypot(*(np.asarray(P) - d).T) < .7).any() for d in D), None, np.c_[C, C[:, :1]])
             u = q["xy"] - me
             if q["state"] == "going":
                 me += pace * u / np.linalg.norm(u)
@@ -706,6 +706,7 @@ def test_goes_round_what_stands_between():
         ok = lambda P: not ((np.abs(np.atleast_2d(P)[:, 0] - 2.5) < .5) & (np.abs(np.atleast_2d(P)[:, 1]) < (9 if road else 1))).any()          # noqa: E731, B023
         for i in range(280):
             B.t = t = .1 * i
+            B.me = me
             S = S or belief.Search(B, t, me)
             a = S.step(t, me, ok, () if way is None else way)
             if a["state"] == "going":

@@ -389,12 +389,12 @@ class Search:
                     self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
                     self.near, self.ok = (1e9, t), t
             elif self.again is not None and len(self.seen) >= self.again:
-                self.phase, self.near, self.ok, self.again = "go", (1e9, t), t, None
+                self.phase, self.near, self.ok, self.again, self.n = "go", (1e9, t), t, None, self.n + 1
         if self.phase == "go":
             n = float(np.linalg.norm(self.to - me))
             if n < self.near[0] - .3:
                 self.near = n, t
-            W = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me) if path is None else np.asarray(path, float).reshape(len(path), -1)[:, :2]
+            W = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me) if path is None else np.array([q[:2] for q in path], float).reshape(-1, 2)
             if len(W) and free(W):                           # (until 23 December the straight line counted in the first moment, when there is no way yet: with a bicycle rack in between the robot never set out)
                 self.ok = t
             a = W[np.hypot(*(W - me).T) < 1.0]

@@ -613,6 +613,7 @@ def load_shot(F, s, q, threads):
     """A fresh scene for every shot: the environment file loads in seconds and nothing of the last shot can leak into this one."""
     environment(FS.rec(s["rec"])["geoms"], s); bpy.context.preferences.edit.use_global_undo = False
     choose_scene(s["scene"]); sign = world_sign(bpy.context.scene); S = setup(q, threads); P = FS.rec(s["rec"])["B"]["base"]; hz = FS.rec(s["rec"])["hz"]
+    RM.LOOK["led"]["glow"] = RM.GLOW[s["scene"]] * float(s.get("led", 1))
     RM.BEVEL = s["scene"] == "studio" or any(.0005 * c["lens"] / 36 * q["w"] / max(.1, np.linalg.norm(c["pos"] - FS.pose(P, hz, FS.rec_time(F, s, k))[0]) - .33) > .6 for k in range(0, s["n"], 6) for c in [FS.camera(F, s, k)])      # 0.6 of a pixel
     act = Actors(F, s, s["scene"] == "studio"); act.world = sign; act.overlays = Overlays(F, s, act)
     for o in act.dynamic: o.cycles.use_motion_blur = True; o.cycles.motion_steps = 1; o.cycles.use_deform_motion = "dented" in o or any(m.type == "ARMATURE" for m in o.modifiers)      # three moments of 1/48 s are enough, five cost 2 s a frame; rigid parts: only their pose moves
