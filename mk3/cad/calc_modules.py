@@ -14,24 +14,44 @@ from scipy.optimize import nnls
 
 import body as B
 import calc_drop as D
+import calc_landing as L
 from base import *
 
 G = 9.81
 MAT = {"al": (69e3, .33, 276.0), "al5052": (70e3, .33, 193.0), "al7075": (71.7e3, .33, 503.0), "steel": (205e3, .29, 235.0),          # E, nu, yield, MPa
        "pa12": (1650.0, .39, 45.0), "pa12fr": (1600.0, .39, 42.0), "pcabs": (1200.0, .37, 30.0), "pc": (2300.0, .37, 62.0), "g10": (18e3, .15, 250.0), "peek": (3700.0, .4, 98.0)}
-PITCH = range(0, 360, 15)
+CELL_E = 12.4e3                                                     # steel can 21.2 x 0.25 as a full cylinder that bends and shears like it between the holders; what is wound in it does not count
+MAT["cell"] = (CELL_E, .3, 1e9)
+DATA, BAD, ROWS = L.load(), [], []
 
 
-def cases():
-    """Accelerations (g) in the axes of the body: along the radius at every pitch with +- the part sideways, and the level fall."""
-    r, s, level = I_LCM
-    for a in PITCH:
-        u = np.array([math.cos(math.radians(a)), 0, math.sin(math.radians(a))])
-        for v in (r * u + (0, s, 0), r * u - (0, s, 0), level * u):
-            yield a, v
+def row(part, what, val, allow, unit="MPa", need=1.15, note=""):
+    sf = allow / max(abs(val), 1e-9)
+    ROWS.append((part, what, sf, need))
+    BAD.extend([part] * (sf < need))
+    print(f"   {part:12s}{what}: {val:.{3 if abs(val) < 1 else 1}f} {unit} of {allow:.{2 if allow < 10 else 0}f}{note}   SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}", flush=True)
 
 
-I_LCM = B.I.LANDING_G
+def felt(name, f, cargo=None):
+    """Loads on a module that is heavy enough to act back on the frame, at its frequencies f (Hz along x, y, z) and 15 % beside them: (acceleration of its centre in g and rad/s2, angle of the point that hits the
+    ground, state). The other one of a pair is brought to this one's place by half a turn about the vertical axis. cargo: which of the states with 4 kg, from 0.20 m; None: empty, from 0.22 m."""
+    out = []
+    for off in (1 / L.OFF, 1.0, L.OFF):
+        mods = L.B_MODS(cargo)
+        twin = [n for n in mods if n.split()[0] == name.split()[0]]
+        for n in twin:
+            mods[n] = mods[n] | dict(f=tuple(np.array(f) * off))
+        for st in L.STATES:
+            b = L.Landing(DATA, st, mods, .22 if cargo is None else .20)
+            for a in L.PITCH:
+                o = b.run(a)
+                for n in twin:
+                    j, turned = 6 * b.names.index(n), n[-1] in "RB"
+                    q = np.stack([t[2][j:j + 6] for t in o]) / ([G * 1e3] * 3 + [1.0] * 3)
+                    for v in L.worst(q):
+                        out.append((v * (-1, -1, 1, -1, -1, 1) if turned else v, (270 - a if turned else a - 90) % 360, f"{st}{', the other one' if turned else ''}, pitch {a:+d}, {'' if off == 1 else 'softer, ' if off < 1 else 'stiffer, '}"
+                                    f"{np.hypot(v[0], v[2]):.0f} g and {abs(v[1]):.0f} g sideways"))
+    return out
 
 
 class Solid:
@@ -95,24 +115,18 @@ class Solid:
             w[pads] = nnls(L.T, -np.linalg.solve(L, P @ w), maxiter=5000)[0]
         return W
 
-    def stress(self, name, W, over=0.0):
-        """von Mises stress of each element and case, the largest of its points; over > 0: of the mean of all six stresses within that distance (mm). At a sharp inner corner and at the edge of a harder
-        part the first grows with every finer mesh, the second does not."""
-        T, C = self.el[name], self.C[self.names.index(name)]
-        u, out = (self.U[T] @ W).reshape(len(T), 30, -1), 0
-        mises = lambda s: np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
-        if over:
-            from scipy.spatial import cKDTree
-            s = sum(np.einsum("ij,ejk,ekw->eiw", C, D.strain(self.X, T, L)[0], u, optimize=True) for L in D.GAUSS) / 4
-            t = cKDTree(self.X[T[:, :4]].mean(1))
-            A = sp.csr_matrix(t.sparse_distance_matrix(t, over, output_type="coo_matrix"))
-            A.data[:] = 1
-            A = (A - sp.diags(A.diagonal()) + sp.eye(len(T))).tocsr() @ sp.diags(D.volumes(self.X, T))
-            return mises((sp.diags(1 / np.asarray(A.sum(1)).ravel()) @ A @ s.reshape(len(T), -1)).reshape(s.shape))
-        for L in D.GAUSS:
-            s = np.einsum("ij,ejk,ekw->eiw", C, D.strain(self.X, T, L)[0], u, optimize=True)
-            out = np.maximum(out, mises(s))
-        return out
+    def stress(self, name, W):
+        """Of each element of the piece: the largest von Mises stress of its points over all cases, and in which case"""
+        T, C, S_, I_ = self.el[name], self.C[self.names.index(name)], [], []
+        for t in np.array_split(T, max(1, len(T) * W.shape[1] // 1500000)):
+            u, out = (self.U[t] @ W).reshape(len(t), 30, -1), 0
+            for q in D.GAUSS:
+                s = np.einsum("eik,ekw->eiw", np.einsum("ij,ejk->eik", C, D.strain(self.X, t, q)[0]), u, optimize=True)
+                out = np.maximum(out, .5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
+            i = out.argmax(1)
+            S_.append(np.sqrt(out[np.arange(len(t)), i]))
+            I_.append(i)
+        return np.concatenate(S_), np.concatenate(I_)
 
     def reaction(self, near, W):
         """Force (3 x cases) that the held nodes with near(x, y, z) give to the body."""
@@ -150,20 +164,24 @@ def interp2(T, r, a):
     return np.interp(a, list(T[1]), [np.interp(r, T[0], q) for q in T[1].values()])
 
 
-OVER = {"frame": 1.6, "holder_in": 1.6, "holder_out": 1.6}         # printed parts, tough: mean over the thickness of a wall
-
-
 def pack():
-    """Battery: floor, housing and window grown together, the holders as plates that carry the cells, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
+    """Battery: floor, housing, window, both holders and the cells bonded into their pockets, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
     P = {p.name: p.shape for p in B_PARTS()}
-    ol, y0, yt = B.pack_outline, B.YO, 141.3
-    slab = lambda y: solid(B.prism(ol(1.6), y, y + 5).cut(box(-300, 300, y - 1, y + 6, -145.0, 0), *[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))]))
-    a, b, Y = yt - 5.3, yt - 2.2, B.Y_CELL
+    ol, y0, yt, Y, H = B.pack_outline, B.YO, 141.3, B.Y_CELL, B.CELL["h"]
+    at_ = [pxz(r, t) for r in B.RC for t in B.TH]
+    up = lambda r, a, b: [cyl(r, (x, a, z), (x, b, z)) for x, z in at_]
+
+    def slab(y, lip):                                               # to the wall of the housing, pockets 4 mm deep, lip 1 mm
+        s = B.prism(ol(1.6), y, y + 5).cut(box(-300, 300, y - 1, y + 6, -145.0, 0), *[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))])
+        a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
+        return max(s.cut(*up(B.CELL["d"] / 2, a, b), *up(8.6, y - 1, y + 6)).clean().Solids(), key=lambda q: q.Volume())
+    a, b = yt - 5.3, yt - 2.2
     q = lambda c, r, u, v: cyl(r, (c[0], u, c[1]), (c[0], v, c[1]))
-    pc = {"floor": (P["pack_floor_L"], "g10"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1), "pcabs"), "holder_out": (slab(Y + B.CELL["h"] - 4), "pcabs")}
+    pc = {"floor": (P["pack_floor_L"], "g10"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1, -1), "pcabs"), "holder_out": (slab(Y + H - 4, 1), "pcabs")}
     for i, c in enumerate(map(B.thru, (1, -1))):
         pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 6.05, y0, y0 + B.T_G10)).clean()), "al7075"          # gaps closed
         pc[f"liner{i}"] = solid(q(c, 4.5, y0 + B.T_G10, b).fuse(q(c, 7.2, b, yt)).cut(q(c, 3.5, y0, a))), "peek"
+    pc |= {f"cell{i}": (s, "cell") for i, s in enumerate(up(B.CELL["d"] / 2, Y, Y + H))}
     th, lg = [B.thru(s) for s in (1, -1)], [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in B.LUG]
     at = lambda x, z, c: np.min([np.hypot(x - u, z - v) for u, v in c], axis=0)
     held = lambda x, y, z: (abs(y - y0) < .01) & (at(x, z, th) < 6.01) | (abs(y - y0 - B.H_LUG) < .01) & (at(x, z, lg) < 4.51)
@@ -240,23 +258,27 @@ def drawer(h=3.5):
     return S_, W
 
 
+def tone(S_, W, m, k, g=45.0):
+    """Frequency (Hz) of a module along one axis, from the way its masses m (per node) go under g times their weight; contacts as they are then."""
+    u = (S_.U[:, k] @ W)
+    return math.sqrt(g * G * 1e3 / abs((m[:, None] * u).sum(0) / m.sum()).max()) / 2 / math.pi
+
+
 def battery(h=7.0):
     pc, held, th, lg = pack()
     S_ = Solid(pc, held, h)
-    X, y0 = S_.X, B.YO
-    print(f"battery pack: {len(X)} nodes, volumes " + ", ".join(f"{n} {D.volumes(X, t).sum() / 1e3:.0f}" for n, t in S_.el.items()) + " cm3", flush=True)
-    m = {"cells": 39 * B.CELL["m"] + .06, "bms": .19 + .024, "floor": .054, "frame": .111, "window": .047, "holders": .086}
-    hi, ho = S_.weights("holder_in"), S_.weights("holder_out")
-    hi, ho = hi / hi.sum(), ho / ho.sum()
-    rest = sum(S_.weights(n) / S_.weights(n).sum() * m[n] for n in ("floor", "frame", "window"))
-    fr = S_.weights("frame")
+    X, y0, cells = S_.X, B.YO, [n for n in pc if n[:4] == "cell"]
+    m = {"cells": 39 * B.CELL["m"] + .06, "bms": .19 + .024, "floor": .055, "frame": .113, "window": .047, "holders": .086, "posts": .05}
+    sh = lambda *n: S_.weights(*n) / S_.weights(*n).sum()
+    fr = sh("frame")
     fr = np.where((abs(X[:, 0]) < 62) & (X[:, 2] > -137), fr, 0)    # flat wall that the BMS is bonded to
-    fr = fr / fr.sum() * m["bms"]
-    M = sum(m.values())
-    c = m["cells"] + m["holders"]
-    k = [S_.add(rest + fr + c * (hi + ho) / 2, G * M * e) for e in np.eye(3)[[0, 2]]]
-    out = S_.add(rest + fr + c * ho, (0, G * M, 0))
-    into = S_.add(rest + fr + c * hi, (0, -G * M, 0))
+    M = m["cells"] * sh(*cells) + m["bms"] * fr / fr.sum() + sum(m[n] * sh(n) for n in ("floor", "frame", "window")) + m["holders"] * sh("holder_in", "holder_out") + m["posts"] * sh("post0", "post1", "liner0", "liner1")
+    com = (M[:, None] * X).sum(0) / M.sum()
+    print(f"\nBattery pack: {len(X)} nodes, {M.sum():.2f} kg at {com.round(0).astype(int).tolist()}; cells bonded into both holders; needs 1.5", flush=True)
+    for e in np.eye(3):                                             # 1 g each; 1000 rad/s2 each
+        S_.F.append(-M[:, None] * e * G)
+    for e in np.eye(3):
+        S_.F.append(-M[:, None] * np.cross(e, X - com))
     fl = np.unique(S_.el["floor"])
     fl = fl[abs(X[fl, 1] - y0) < .01]
     pl, r = B.side_plate(), B.pack_outline(3.0)
@@ -268,51 +290,66 @@ def battery(h=7.0):
         w[i] = 1
         pads.append(S_.add(w, (0, 1, 0)))
     S_.solve()
-    C = [(a, v) for a, v in cases()]
-    W = np.zeros((len(S_.F), len(C)))
-    for i, (a, v) in enumerate(C):
-        W[k[0], i], W[k[1], i], W[out, i], W[into, i] = v[0], v[2], max(v[1], 0), max(-v[1], 0)
+    W = np.zeros((len(S_.F), 6))
+    for i in range(6):
+        W[i // 2, i] = 45.0 * (-1) ** i
     W = S_.rest(W, pads)
-    lab = lambda i: f"{np.linalg.norm(C[i][1][[0, 2]]):.0f} g at {C[i][0]} deg, {C[i][1][1]:+.0f} g sideways"
-    d = np.hypot(X[S_.T[:, :4]].mean(1)[:, 0][:, None] - np.array([p[0] for p in th + lg]), X[S_.T[:, :4]].mean(1)[:, 2][:, None] - np.array([p[1] for p in th + lg])).min(1)
+    f = [tone(S_, W[:, 2 * k:2 * k + 2], M, k) for k in range(3)]
+    print(f"   its own frequency along x, y, z: {f[0]:.0f}, {f[1]:.0f}, {f[2]:.0f} Hz (calc_landing.py works with {', '.join(f'{q:.0f}' for q in L.F_PACK)})")
+    row("frequency", "calc_landing.py against this, softest axis", L.OFF, L.OFF / max(max(a / b, b / a) for a, b in zip(f, L.F_PACK)) * L.OFF, "x", 1.0)
+    C = felt("pack L", f)
+    W = np.zeros((len(S_.F), len(C)))
+    for i, (v, _, _) in enumerate(C):
+        W[:3, i], W[3:6, i] = v[:3], v[3:] / 1e3
+    W = S_.rest(W, pads)
+    lab = lambda i: C[i][2]
+    print(f"   {len(C)} loads; the hardest: {lab(int(np.argmax([np.linalg.norm(v[:3]) for v, _, _ in C])))}")
+    c = X[S_.T[:, :4]].mean(1)
+    d = np.min([np.hypot(c[:, 0] - x, c[:, 2] - z) for x, z in th + lg], axis=0)
     for n in S_.names:
-        s = S_.stress(n, W, OVER.get(n, 0.0))
-        dd = d[S_.own == S_.names.index(n)]
-        T = S_.el[n]
-        ok = dd > 6.0 if n in ("floor", "frame") else X[T[:, :4], 1].mean(1) > y0 + 2.0 if n[:4] in ("post", "line") else dd > -1      # discs under the screws' heads; foot of the post: below
-        s, T = s[ok], T[ok]
-        e, i = np.unravel_index(s.argmax(), s.shape)
-        y = MAT[S_.mat[S_.names.index(n)]][2]
+        if n in cells:
+            continue
+        s, w = S_.stress(n, W)
+        T, p = S_.el[n], c[S_.own == S_.names.index(n)]
+        ok = d[S_.own == S_.names.index(n)] > 6.0 if n in ("floor", "frame") else p[:, 1] > y0 + 2.0 if n[:4] in ("post", "line") else np.ones(len(p), bool)      # discs under the screws' heads; foot of the post: below
+        q = np.where(ok, s, 0)
         if os.environ.get("SPOTS"):                                 # the ten worst places, 12 mm apart
-            v, p, at = s.max(1), X[T[:, :4]].mean(1), []
-            for q in np.argsort(-v)[:4000]:
-                if len(at) < 10 and all(np.linalg.norm(p[q] - p[o]) > 12 for o in at):
-                    at.append(q)
-            print("      " + "; ".join(f"{v[q]:.0f} at {p[q].round(0).astype(int).tolist()} {lab(s[q].argmax())}" for q in at))
-        print(f"   {n:11s}{s[e, i]:7.1f} MPa of {y:.0f} at {X[T[e, :4]].mean(0).round(0).astype(int).tolist()}, {lab(i)}   SF {y / s[e, i]:.2f}")
-    if os.environ.get("DUMP"):
-        np.savez(os.environ["DUMP"], X=X, T=S_.T, own=S_.own, u=np.einsum("ndk,kw->ndw", S_.U, W).astype(np.float32), a=[a for a, _ in C], v=[v for _, v in C], pads=np.array(at), wp=W[pads])
+            far = []
+            for e in np.argsort(-q)[:4000]:
+                if len(far) < 10 and all(np.linalg.norm(p[e] - p[o]) > 12 for o in far):
+                    far.append(e)
+            print("      " + "; ".join(f"{q[e]:.0f} at {p[e].round(0).astype(int).tolist()} {lab(w[e])}" for e in far))
+        e = q.argmax()
+        row(n, f"stress at {p[e].round(0).astype(int).tolist()}, {lab(w[e])}", q[e], MAT[S_.mat[S_.names.index(n)]][2], need=1.5)
     t = np.unique(S_.el["window"][:, :4])
     dy = S_.U[t, 1] @ W
-    i = dy.max(0).argmax()
-    for n in ("holder_in", "holder_out"):
-        q = np.stack([S_.U[np.unique(S_.el[n]), e] @ W for e in range(3)])
-        print(f"   {n}: mean motion up to " + ", ".join(f"{abs(v).max():.2f} mm along {a}" for v, a in zip(q.mean(1), "xyz")))
     r, th_ = np.hypot(X[t, 0], X[t, 2]), np.degrees(np.arctan2(X[t, 2], X[t, 0]))
-    off = abs((th_[:, None] - np.array([a for a, _ in C]) + 180) % 360 - 180)                   # angle between the place and the point of the wheel that hits the ground: the masses press towards it
-    room = np.array([[interp2(ROOM, q, u) for u in o] for q, o in zip(r, off)]) - .5 - dy
-    n, i_ = np.unravel_index(room.argmin(), room.shape)
-    print(f"   window against the straps of the wheel's disc: bulge {dy[n, i_]:.2f} mm at r {r[n]:.0f}, {off[n, i_]:.0f} deg from the contact point, {lab(i_)}: {room[n, i_] + .5:.2f} mm stay free (needs 0.5)")
-    print(f"   window moves out by {dy.max():.2f} mm, {lab(i)}; everything at most {np.linalg.norm(np.einsum('ndk,kw->ndw', S_.U, W), axis=1).max():.2f} mm")
-    for q, c in [("post", c) for c in th] + [("lug", c) for c in lg]:
-        f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, W)
-        a, p = np.hypot(f[0], f[2]), -f[1]
-        if q == "post":                                             # what its M5 has to take: moment at the foot
-            n = S_.el[f"post{th.index(c)}"]
-            m = S_.moment(n, lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, (c[0], y0, c[1]), W)
-            print(f"      moment at its foot {np.hypot(m[0], m[2]).max() / 1e3:.2f} N m")
-        print(f"   {q} {np.round(c, 0)}: across {a.max():.0f} N ({lab(a.argmax())}), pull {p.max():.0f} N ({lab(p.argmax())})")
+    off = abs((th_[:, None] - np.array([a for _, a, _ in C]) + 180) % 360 - 180)                # angle between the place and the point of the wheel that hits the ground
+    room = np.array([[interp2(ROOM, q, u) for u in o] for q, o in zip(r, off)]) - dy
+    n, i = np.unravel_index(room.argmin(), room.shape)
+    row("window", f"against the straps of the wheel's disc: moves out by {dy[n, i]:.2f} mm at r {r[n]:.0f}, {off[n, i]:.0f} deg from the point that hits, {lab(i)} (at most {dy.max():.2f}); mm that stay free", .5, room[n, i], "mm", 1.0)
+    for q, x in [("post", x) for x in th] + [("lug", x) for x in lg]:
+        F = S_.reaction(lambda a, b, c_: np.hypot(a - x[0], c_ - x[1]) < 7, W)
+        a, p = np.hypot(F[0], F[2]), -F[1]
+        if q == "post":                                             # M6 in the plate, tightened to 60 %: the foot must not lift at its edge
+            mo = S_.moment(S_.el[f"post{th.index(x)}"], lambda a, b, c_: np.hypot(a - x[0], c_ - x[1]) < 7, (x[0], y0, x[1]), W)
+            mo = np.hypot(mo[0], mo[2]) / 1e3
+            i = (mo + np.clip(p, 0, None) * R_FOOT / 1e3).argmax()
+            row(q, f"foot must not open at its edge: {mo[i]:.1f} N m with {p[i]:.0f} N of pull, {a[i]:.0f} N across; {lab(i)}", mo[i] + max(p[i], 0) * R_FOOT / 1e3, PRE_POST * R_FOOT / 1e3, "N m", 1.15)
+            row(q, f"M6 of 7075 in the plate, preload and pull ({p.max():.0f} N)", (PRE_POST + max(p.max(), 0)) / 20.1, MAT["al7075"][2], need=1.5)
+            row(q, "its thread in the plate (6061, 4.6 mm)", PRE_POST + max(p.max(), 0), .5 * math.pi * 6 * 4.0 * .75 * 276 * .577, "N", 1.5)
+        else:
+            i = (a / 1.3 / .15 / 2 + p).argmax()                    # M4 8.8 through frame and floor into the plate's nut
+            j = 4
+            row(q, f"M4 keeps the lug from slipping: {a[i]:.0f} N across with {p[i]:.0f} N of pull, {lab(i)}", a[i] / C_MU + max(p[i], 0), D.C.preload(4, "8.8") * .5, "N", 1.15, " (half the preload: plastic under the washer creeps)")
+    u = np.stack([S_.U[:, k] @ W for k in range(3)])
+    glue, worst = math.pi * B.CELL["d"] * 3.0, max(np.linalg.norm(v[:3]) for v, _, _ in C) * G * B.CELL["m"]
+    row("cell", f"glue ring 3 mm high in one holder, the whole weight of a cell on it: {worst:.0f} N", worst / glue, 5.0, need=1.5, note=" (2K epoxy or acrylic on nickel plated steel and PC-ABS, at least 5 in shear)")
+    print(f"   everything at most {np.linalg.norm(u, axis=0).max():.2f} mm")
     return S_, W
+
+
+R_FOOT, PRE_POST, C_MU = 4.5, 4000.0, .15                           # mm, core of a disc of 12 with the M6 in it; N; friction
 
 
 if __name__ == "__main__":

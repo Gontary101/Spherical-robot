@@ -218,16 +218,16 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing.
 - Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 22 Dec, 23:07 UTC)
-22 Dec 23:10 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
-- Limit for edges: 35 mm (`planner.Caps.kerb_mm`, env GYRA_KERB_MM; what the wheels roll over). The cable bridge (45 mm) is crossed as a small ramp that the given map marks by rule; `Caps.ramp_mm = 0` closes it (daily_round 285 instead of 202 s of way).
-- New, not yet proven: one height per edge from all looks, decided with 95 % at 35 / 30 mm (`Terrain._judge`); people standing are a price, not a wall; places where it did not fit are looked at again after 120 s; c6's turning limits.
-- VOID, to be run again: everything on slopes with code of 22 Dec 15:11 to 23:00 UTC (list below under "Void").
-- Last times, kinematic, before these changes: night_watch 106 to 117 s, first_aid 54, no_stairs 49 to 90, time_trial 276 to 282, lost_ball finished; daily_round 17 of 20 steps, follow_me lost the person.
-- Drops, kinematic, with a sliding pose: 0 of 36 over the edge (seed 72), nearest front foot 0.22 m (1 m deep) and 0.37 m (150 mm).
-- Waiting for free machines: all seven missions kinematic, drop block seed 72 with the new code; then a new tuning seed (73).
-- Next: 1. table of the seven; 2. daily_round in full physics with c6, state every 10 s, then film recordings from those states; 3. the other six; 4. drops 30 + 30 counted; 5. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (being counted, not released) for steps 2 to 5.
+### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 00:57 UTC)
+23 Dec 01:05 UTC. Nothing is frozen; the final benchmark has not been run. ALL mission runs so far only served to find faults: they were driven without the gate below.
+- THE GATE (`stack.Autonomy._gate`, `fast.apart`): last step before the controller for every command of every behaviour; can only slow down, stop or refuse. People: along the ways of robot and person over 2 s (person walking on, standing, stopping short) 0.45 m of air above 0.3 m/s, 0.25 m at any speed, nearer only what moves away. Walls: stopping must end before them. Cause: on 22 Dec "making room" drove into a person who came nearer.
+- Its test: `python tools/peopletest.py 200` (every behaviour, people at 0.5 / 0.9 / 1.5 m, 25 min on two cores). Mark: 0 cases in which the robot's own motion takes air away below 0.25 m. First run is going.
+- The test found a second fault: somebody who comes slowly (under 0.7 m/s) straight at the standing robot was not seen as a person at all (`Tracker._suspect` asked for the place they left to be seen empty; it lies behind them). Cured.
+- `tools/gatecost.py`: what the gate costs in time, same episodes with and without.
+- People who walked and now stand stay people (`Tracker.stood`); somebody who never moved in sight is a post to the LiDAR: only mk3/recognition can name them.
+- New since yesterday: the cable bridge is ground with a speed limit, not an edge; gaps measured on the 5 cm grid; a thing seen well is not erased by single rays (chairs of the cafe); follow_me goes behind the person on their own way.
+- Next: 1. the 200 cases; 2. all seven missions kinematic in one table; 3. daily_round in full physics with c6; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (candidate tools/c6rc3, being counted) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
 ### slam (`mk3/handoff/slam.md`, changed 22 Dec, 23:29 UTC)
@@ -264,16 +264,16 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 23 Dec, 00:33 UTC)
-23 December, 00:40 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
+### world (`mk3/handoff/world.md`, changed 23 Dec, 01:01 UTC)
+23 December, 01:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
 - Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
-- Next: from a bare rented machine to a picture with the packed J6 (`handoff/tools/bare.sh <session>`), then the coordinator changes the card. Nobody changes a file that build_scene.py reads any more.
-- Blocked by: the new card (the coordinator starts it).
-- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
+- Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, about 2.5 minutes later both scene files and Blender are there. Table and way: `handoff/tools/README.md`.
+- Next: nothing for the world; the film renders. Nobody changes a file that build_scene.py reads any more. Blocked by: nothing.
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4, a third of that on an L4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
 $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr

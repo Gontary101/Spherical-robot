@@ -407,6 +407,19 @@ def test_search():
     assert drive(q, lambda P: True, speed=.01)[-1][3] < 60                                                                                         # held up: gives up after 30 s
 
 
+def test_forgotten_number():
+    """A name forgotten because its place was empty does not come back under its old number somewhere else."""
+    from seen import Seen
+    s = Seen()
+    for i in range(12):
+        s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, .1 * i)], [], post(3, 0))
+    for i in range(12, 40):                                                                    # gone; 2.4 s later the memory gives its number to something 2 m away
+        s.step(.1 * i, (0, 0), 0.0, [obj(1, "person", 3, 0, 1.1)] if i < 36 else [obj(1, "person", 2, 2, .1 * i)], [], post(2, 2))
+        if i == 30:
+            assert not s.persons()
+    assert len(s.persons()) == 1 and s.persons()[0][0] != -2
+
+
 def test_walks_past():
     """Somebody walks past 0.6 m beside somebody who stands: the name stays with who stands. If they set off themselves, it goes with them."""
     from seen import Seen
@@ -477,9 +490,23 @@ def test_whom_to_follow():
     assert W.again(q, 4.0, [row(2, 3.1, .1)], name)                                           # stayed
     assert not W.again(q, 4.0, [row(2, 6.0, .3), row(3, 4.0, 0)], name)                       # two: it cannot know
     assert not W.again(q, 4.0, [row(2, 6.0, .3), row(4, 4.0, 0, .9)], name)                   # one of them without a name, but walking: neither
-    seen_beside = set()
+    seen_beside = {}
     W.beside(q, [row(1, 3.0, 0), row(2, 4.2, 0), row(4, 3.3, 0)], seen_beside)
-    assert seen_beside == {2} and not W.again(q, 4.0, [row(2, 6.0, .3)], name, seen_beside)   # was there at the same time: somebody else
+    assert set(seen_beside) == {2} and not W.again(q, 4.0, [row(2, 6.0, .3)], name, seen_beside)   # was there at the same time: somebody else
+
+
+def test_track_slid_off():
+    """The camera saw them at (6, 0) last; the track then ran off along a shelf, and their real new number was noted as somebody else beside it. Back to the picture: they are found again."""
+    import follow as W
+    row = lambda i, x, y, vx=0.0, vy=0.0: (i, x, y, vx, vy, .1, .2, .25, 0.0)                 # noqa: E731
+    q, others = dict(id=1, x=np.array([8.2, 0.0]), v=np.array([1.2, 0.0]), t=10.0), {}
+    W.beside(dict(id=1, x=(5.0, 0.0)), [row(1, 5.0, 0), row(5, 9.0, 3.0)], others, 6.0)        # somebody else for certain
+    W.beside(dict(id=1, x=(7.5, 0.0)), [row(1, 7.5, 0), row(7, 6.2, 1.0)], others, 9.5)        # seen beside the track, after the last picture
+    name = {7: "person", 5: "person"}.get
+    assert set(others) == {5, 7} and not W.again(q, 4.0, [row(7, 6.3, 2.0)], name, others)
+    assert W.back(q, dict(x=(6.0, 0.2), v=(.1, .9), t=8.5), others) and set(others) == {5} and list(q["x"]) == [6.0, .2]
+    assert [r[0] for r in W.again(q, 4.0, [row(7, 6.3, 2.0), row(5, 6.0, 1.0)], name, others)] == [7]
+    assert not W.back(q, dict(x=(0, 0), v=(0, 0), t=2.0), others) and not W.back(q, None, others) and not W.back(dict(q), dict(x=(0, 0), v=(0, 0), t=9.9), others)
 
 
 def test_talking():

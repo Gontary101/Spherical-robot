@@ -1,15 +1,15 @@
-# Demo world: state on 23 December, 00:40 UTC (lead of the environment)
+# Demo world: state on 23 December, 01:05 UTC (lead of the environment)
 
 ## Now
-23 December, 00:40 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
+23 December, 01:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
 - Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
-- Next: from a bare rented machine to a picture with the packed J6 (`handoff/tools/bare.sh <session>`), then the coordinator changes the card. Nobody changes a file that build_scene.py reads any more.
-- Blocked by: the new card (the coordinator starts it).
-- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
+- Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, about 2.5 minutes later both scene files and Blender are there. Table and way: `handoff/tools/README.md`.
+- Next: nothing for the world; the film renders. Nobody changes a file that build_scene.py reads any more. Blocked by: nothing.
+- From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4, a third of that on an L4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
 $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr

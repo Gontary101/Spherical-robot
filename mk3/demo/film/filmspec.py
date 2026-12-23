@@ -368,7 +368,7 @@ def mist(s):
 
 def proven(s):
     """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
-    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py", "pads")}
+    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py", "pads", "ways")}
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
@@ -409,6 +409,7 @@ def inputs(s):
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"), pads=j("..", "..", "out", "pad_on_edge.json"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
                                     wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=world(s)).items()}
+    if s.get("explode") is not None: o["ways"] = sha(WAYS)
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
@@ -462,12 +463,23 @@ def project(cam, F, P):
     return np.stack([w / 2 + f * q[:, 0] / d, h / 2 - f * q[:, 1] / d], 1), -q[:, 2]
 
 
-OWN_WAY = {"slide_tape_F": (0.0, 0.0, -.012), "slide_tape_R": (0.0, 0.0, -.012)}      # the white tapes stay between the tray they lie in and the drawers; by the rule below they went through the tray and looked like patches on the floor
+WAYS = os.path.join(HERE, "ways.json")                          # tools/draw_apart.py: the way of every part, so that none goes through another one
 
 
-def explode_offset(m, X, name=""):
-    """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
-    if name in OWN_WAY: return X * np.array(OWN_WAY[name])
+@functools.lru_cache(None)
+def ways(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
+
+
+def along(w, X):
+    """Displacement of a part (m, robot axes) when X of the movement (0 ... 1) is over; w: its entry in ways.json."""
+    u = (X - w["from"]) / w["long"]; e = lambda u: (lambda c: c * c * (3 - 2 * c))(min(1.0, max(0.0, u))); a, b = e(u / .6), e((u - .4) / .6); f = w.get("first")
+    return np.array(w["to"]) * ((b, a, b) if f == "y" else (b, b, a) if f == "z" else (e(u),) * 3)
+
+
+def explode_offset(m, X, name="", plain=False):
+    """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes. plain: by the rule alone, as tools/draw_apart.py starts."""
+    if name in ways() and not plain: return along(ways()[name], X)
+    if name.startswith("slide_tape"): return X * np.array([0, 0, -.012])      # stay between the tray they lie in and the drawers
     c, b = m["centre"], m["body"]; w, a = b.startswith("wheel"), b.startswith(("arm", "tip"))
     sg = lambda v: (v > 0) - (v < 0)
     d = [0.0, c[1] * (3.4 if w else 2.0 if a else 2.4) + (.22 * sg(c[1]) if w else 0), 0.0]

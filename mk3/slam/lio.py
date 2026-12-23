@@ -107,7 +107,7 @@ class LIO:
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
         self.pulls, self.air, self.agree, self.up_ = [], False, 0, False
-        self.felt, self.rise, self.pull = np.zeros((0, 3)), [], np.zeros(2)
+        self.felt, self.rise, self.pull, self.share = np.zeros((0, 3)), [], np.zeros(2), collections.deque([1.0], maxlen=10)
 
     def _new_map(self):
         m = small_gicp.GaussianVoxelMap(self.o["voxel"])
@@ -169,7 +169,7 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.8 m or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.52 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
+        than 0.8 m (0.5 m if meanwhile a tenth of a scan has not fitted) or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.54 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
         without driving (`_lifted`). All that needs nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
@@ -238,10 +238,11 @@ class LIO:
             self.bad = 0 if ok else self.bad + 1
             T1 = self._T() @ self._turn
             self.pulls = [q for q in self.pulls if q[0] > self.t - 1.0]
+            self.share.append(m.num_inliers / max(c.size(), 1))    # of the last second
             self.pull = np.linalg.norm(sum((np.array(q[1:]) for q in self.pulls), np.zeros((2, 3))), axis=1)
             if self.bad >= 10:                                     # it does not come back to the old map: driven on without sight, or carried with its eyes shut
                 self.cut("no scan fits")
-            elif self._calm() and (self.pull[0] > 0.8 or self.pull[1] > math.radians(10)):
+            elif self._calm() and (self.pull[0] > (0.8 if min(self.share) > 0.9 else 0.5) or self.pull[1] > math.radians(10)):
                 self.cut("scans pull it away")
             self._lifted(I, p0)
             ok |= self.key is None                                 # a new map from here, where IMU and wheels say it is

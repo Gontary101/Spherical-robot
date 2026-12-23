@@ -76,7 +76,13 @@ class Seen:
             i = self.same.get(o["id"], o["id"])
             if i not in self.K:                              # new, or an old one under a new number
                 old = [(np.linalg.norm(k["xy"] - new), j) for j, k in self.K.items() if k["cls"] == o["cls"]]
-                i = min(old)[1] if old and min(old)[0] < .35 + 2 * min(o["sd"], .3) else o["id"]
+                if old and min(old)[0] < .35 + 2 * min(o["sd"], .3):
+                    i = min(old)[1]
+                elif o["id"] in self.done or o["id"] in self.K:          # was forgotten: whoever comes back gets a new number, so that follow.py asks whether it can be the same one
+                    self.extra += 1
+                    i = 10 ** 6 + self.extra
+                else:
+                    i = o["id"]
                 self.same[o["id"]] = i
             k = self.K.get(i)
             if k is not None and o["t"] > k["t"] and k["cls"] in WALKS and t - k["more"] < .5 and np.linalg.norm(new - k["xy"]) > max(1.0, .5 + 3 * o["sd"]):

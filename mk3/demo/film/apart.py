@@ -15,12 +15,14 @@ FLOOR, MARGIN, REST = .003, 3.0, .5
 KIND = {5120: "i1", 5121: "u1", 5122: "<i2", 5123: "<u2", 5125: "<u4", 5126: "<f4"}
 
 
-def meshes(path):
-    """{part: corners in the robot's axes, everything in its home position} of a .glb"""
+def meshes(path, triangles=False):
+    """{part: corners in the robot's axes, everything in its home position} of a .glb; triangles: n x 3 x 3 instead"""
     b = open(path, "rb").read(); n = struct.unpack("<I", b[12:16])[0]; J = json.loads(b[20:20 + n]); D = b[28 + n:]; out = {}
     def corners(i):
         a = J["accessors"][i]; v = J["bufferViews"][a["bufferView"]]; o = v.get("byteOffset", 0) + a.get("byteOffset", 0); t = np.dtype(KIND[a["componentType"]]); st = v.get("byteStride") or 3 * t.itemsize
         return np.ndarray((a["count"], 3), t, D, o, (st, t.itemsize)).astype(float)
+    def numbers(i):
+        a = J["accessors"][i]; v = J["bufferViews"][a["bufferView"]]; return np.frombuffer(D, KIND[a["componentType"]], a["count"], v.get("byteOffset", 0) + a.get("byteOffset", 0)).astype(int)
     def walk(i, M):
         q = J["nodes"][i]; m = np.eye(4)
         if "matrix" in q: m = np.array(q["matrix"]).reshape(4, 4).T
@@ -28,7 +30,7 @@ def meshes(path):
             x, y, z, w = q.get("rotation", [0, 0, 0, 1]); m[:3, 3] = q.get("translation", [0, 0, 0])
             m[:3, :3] = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)], [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)], [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]]) * np.array(q.get("scale", [1, 1, 1]))
         M = M @ m
-        for p in J["meshes"][q["mesh"]]["primitives"] if "mesh" in q else (): out.setdefault(q["name"], []).append(corners(p["attributes"]["POSITION"]) @ M[:3, :3].T + M[:3, 3])
+        for p in J["meshes"][q["mesh"]]["primitives"] if "mesh" in q else (): v = corners(p["attributes"]["POSITION"]) @ M[:3, :3].T + M[:3, 3]; out.setdefault(q["name"], []).append(v[numbers(p["indices"])].reshape(-1, 3, 3) if triangles else v)
         for c in q.get("children", []): walk(c, M)
     for i in J["scenes"][J.get("scene", 0)]["nodes"]: walk(i, np.eye(4))
     return {k: np.concatenate(v) for k, v in out.items()}

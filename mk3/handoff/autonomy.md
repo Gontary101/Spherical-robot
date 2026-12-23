@@ -1,15 +1,15 @@
 # Autonomy (mk3/autonomy/): perception, map, planner, missions
 
 ## Now
-22 Dec 23:10 UTC. Nothing is frozen; the final benchmark has not been run. All results below are with the old controller snapshot c5 (tools/c5).
-- Limit for edges: 35 mm (`planner.Caps.kerb_mm`, env GYRA_KERB_MM; what the wheels roll over). The cable bridge (45 mm) is crossed as a small ramp that the given map marks by rule; `Caps.ramp_mm = 0` closes it (daily_round 285 instead of 202 s of way).
-- New, not yet proven: one height per edge from all looks, decided with 95 % at 35 / 30 mm (`Terrain._judge`); people standing are a price, not a wall; places where it did not fit are looked at again after 120 s; c6's turning limits.
-- VOID, to be run again: everything on slopes with code of 22 Dec 15:11 to 23:00 UTC (list below under "Void").
-- Last times, kinematic, before these changes: night_watch 106 to 117 s, first_aid 54, no_stairs 49 to 90, time_trial 276 to 282, lost_ball finished; daily_round 17 of 20 steps, follow_me lost the person.
-- Drops, kinematic, with a sliding pose: 0 of 36 over the edge (seed 72), nearest front foot 0.22 m (1 m deep) and 0.37 m (150 mm).
-- Waiting for free machines: all seven missions kinematic, drop block seed 72 with the new code; then a new tuning seed (73).
-- Next: 1. table of the seven; 2. daily_round in full physics with c6, state every 10 s, then film recordings from those states; 3. the other six; 4. drops 30 + 30 counted; 5. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (being counted, not released) for steps 2 to 5.
+23 Dec 01:05 UTC. Nothing is frozen; the final benchmark has not been run. ALL mission runs so far only served to find faults: they were driven without the gate below.
+- THE GATE (`stack.Autonomy._gate`, `fast.apart`): last step before the controller for every command of every behaviour; can only slow down, stop or refuse. People: along the ways of robot and person over 2 s (person walking on, standing, stopping short) 0.45 m of air above 0.3 m/s, 0.25 m at any speed, nearer only what moves away. Walls: stopping must end before them. Cause: on 22 Dec "making room" drove into a person who came nearer.
+- Its test: `python tools/peopletest.py 200` (every behaviour, people at 0.5 / 0.9 / 1.5 m, 25 min on two cores). Mark: 0 cases in which the robot's own motion takes air away below 0.25 m. First run is going.
+- The test found a second fault: somebody who comes slowly (under 0.7 m/s) straight at the standing robot was not seen as a person at all (`Tracker._suspect` asked for the place they left to be seen empty; it lies behind them). Cured.
+- `tools/gatecost.py`: what the gate costs in time, same episodes with and without.
+- People who walked and now stand stay people (`Tracker.stood`); somebody who never moved in sight is a post to the LiDAR: only mk3/recognition can name them.
+- New since yesterday: the cable bridge is ground with a speed limit, not an edge; gaps measured on the 5 cm grid; a thing seen well is not erased by single rays (chairs of the cafe); follow_me goes behind the person on their own way.
+- Next: 1. the 200 cases; 2. all seven missions kinematic in one table; 3. daily_round in full physics with c6; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (candidate tools/c6rc3, being counted) for steps 3 to 6.
 - Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
 
 ## Void

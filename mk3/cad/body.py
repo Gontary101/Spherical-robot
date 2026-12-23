@@ -10,7 +10,7 @@ Whatever can be is C2 symmetric about z, so the front part is also the rear one 
     centre      mast box: LiDAR on two rods with a rack, E-stop and sockets in front of it, a cargo bay behind it; IMU in the middle of the deck
     belt        printed panels front and rear: camera behind a window, looking 20 deg down, lights, a socket; the rear one carries the antennas. Light line on the rims
 
-Limit of use: 4 kg of cargo in the whole robot, of that 2 kg in each drawer and 2 kg in the rear bay (CARGO). A label in each of the three says so.
+Limit of use: 4 kg of cargo in the whole robot, of that 1.5 kg in each drawer and 2 kg in the rear bay (CARGO). A label in each of the three says so.
 
 Coordinates: everything is written for the front / the left side; c2() gives the other one.
 """
@@ -442,15 +442,22 @@ def strips(first, y):
     return compound([q for s in f for q in s.Solids()])
 
 
+def foot_round(y, r=2.0):
+    """Radius in the corner between the housing's wall (r 231.6) and its foot."""
+    t = cq.Solid.makeTorus(231.6 + r, r, Vector(0, y + r, 0), Vector(0, 1, 0))
+    return [sector(231.0, 231.6 + r, *sorted((-90 + sg * 33, -90 + sg * 48.5)), y - .1, y + r, 10).cut(t) for sg in (1, -1)]
+
+
 H_LUG = 8.2                            # lugs of the pack with its floor: an M4 x 14 with its washer ends 0.2 behind the plate. The arm's tube passes there
 
 
 def packs(k):
     y0, yt, tw = YO, 141.3, 1.5                                     # top: 1.1 mm and more under the straps of the wheel's disc in the hardest tilted drop (calc_room.py)
     ol = lambda o, l=False: pack_outline(o, l)
-    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).cut(*[cyl(6.05, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
+    foot = lambda a, b: [sector(231.0, 235.0, *sorted((-90 + sg * 33, -90 + sg * 48.5)), a, b, 10) for sg in (1, -1)]
+    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).fuse(*foot(y0, y0 + T_G10)).clean().cut(*[cyl(6.05, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
     c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
-    c = c.fuse(*[sector(231.0, 235.0, *sorted((-90 + sg * 33, -90 + sg * 48.5)), y0 + T_G10, y0 + 6, 10) for sg in (1, -1)])          # foot where the housing crosses the lower edge of the plate
+    c = c.fuse(*foot(y0 + T_G10, y0 + 6), *foot_round(y0 + 6))      # foot where the housing crosses the lower edge of the plate
     P = [thru(1), thru(-1)]                                         # posts between the cells: the lugs alone let the middle of the pack swing out in a hard landing (calc_modules.py)
     c = c.cut(*[cyl(7.2, (x, yt - 4, z), (x, yt + 1, z)) for x, z in P])
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
@@ -1134,7 +1141,7 @@ SPEC.update({
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
 })
-CARGO = dict(drawer=2.0, bay=2.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
+CARGO = dict(drawer=1.5, bay=2.0, all=I.CARGO)          # kg, limit of use: strength (iface.py) and centre of mass (calc_body.py)
 SPEC["cargo_label"] = dict(pn=f"printed polyester label: MAX {CARGO['bay']:.0f} kg HERE, {CARGO['all']:.0f} kg IN THE WHOLE ROBOT", supplier="label printer", price=1.0, material="polyester 0.1 mm")
 FACE_SCREWS = ((-50.0, 1), (24.0, 1), (-26.0, -1), (24.0, -1))               # y, from above or from below, on both flanges in front of the drawer; the lower ones between the tongues of the pan
 X_FL = DX[1] + 6.5
@@ -1142,7 +1149,7 @@ X_FL = DX[1] + 6.5
 
 def drawer():
     """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose below the bolts, for cargo. All top edges are turned over, the corners have tabs
-    outside: in a hard landing 2 kg lean on one wall (calc_modules.py)."""
+    outside: in a hard landing 1.5 kg lean on one wall (calc_modules.py)."""
     (x0, x1), (z0, z1), y, t = DX, (DZ[0], DZ[1] - TS), DY, TS
     s = box(x0, x1, -y, y, z0, z1).cut(box(x0 + t, x1 - t, -y + t, y - t, z0 + t, 0))
     s = s.fuse(*[box(x1 - t, b, *v, a, a + t) for a in (z0, z1 - t) for b, v in ((x1 + 12, (-y, 31)), (x1 + 8, (30, y)))])        # the arm passes in front of the short part
