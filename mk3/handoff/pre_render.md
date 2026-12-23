@@ -51,9 +51,15 @@ The opt-in `probe_support.py --relief --output loads.json` implements this conta
 
 A separate sensitivity run balances the plate and wheel moments at each station radius. It uses the transpose of the wheel-edge fit to distribute force, with the original 6° spread. Maximum imbalance was 3.9 × 10⁻¹⁴ N and 7.0 × 10⁻¹² N mm per unit reaction. At 300° the total falls to 75.69582 N. Static balance is necessary. It cannot establish the true compliance of a rubber edge under a concentrated impact.
 
+With paired wheel moments and the V4 relieved plate, the six-focus strain check gives 2.22214% at r 248, 198°, pitch 285°, |y| 142 mm, softest shell, 39.7 kg. The critical resultant is 31.5866 N and the independent solution gives 2.22213821%. With guided feed, relieved plate and the original contact law the V4 gives 2.30775% at r 247, 198°, |y| 155 mm, nominal shell, 35.7 kg. That variant still has twelve clearance flags. These operators and support conditions differ. Choosing the smallest strain across them would not validate a design.
+
 ### Continuous rear transition
 
 At 687d7b6 the angular and radial thickness factors multiply on one rational B-spline face. Both factors meet their constant portions with zero slope. This removes the change in gradient where two independently cut ramps met. The angular transition spans 197.57° to 198.90°. A Bernstein bound in `test_smooth_backing.py` checks that the new solid lies within the old support envelope. All three 4 mm radius seating circles remain intact. Analytical integration predicts 36.370369 mm³ less material per side. Adaptive CAD integration gives 36.370371 mm³. Nominal assembly mass is still 35.6026 kg. The unloaded sweep passed with 410 arm-to-body pairs. The real bearing, PA12 creep, manufacturing tolerance and fatigue remain unmeasured.
+
+Recomputing the 480 wheel reactions on this geometry with the original contact law gives **2.74982%** under local refinement at six foci. The controlling vector totals 99.8042 N at 285°, |y| 142 mm, softest shell, 39.7 kg, 0.20 m. The direct solve gives 2.74982014% at r 248, 198°. This meets the agreed exceptional screen and exceeds the initial 2.50%. The coarser maximum was 1.91579% at a different location. Neither the agreement at fixed mesh nor these two levels prove convergence.
+
+OpenCASCADE could not certify the tessellation of the long rational face at 0.05 or 0.10 mm. The clearance-only copy in 72bb8ea splits that face at exact parameter values and restores the pocket trims on the flat land. The original face remains in the CAD and finite element models. The drilled left and right volume differences are each below 0.00003 mm³. Both copies pass the 0.05 mm test without increasing the tolerance. The temporary face partitions are unsuitable for meshing solids.
 
 ## Folded front skate and loaded wheel clearance
 
@@ -68,6 +74,8 @@ The two original LED leads give corrected distances of 0 / 0 mm when stationary,
 The b9630ee contact sweep gives no secondary reaction on the new tread. Four clearance screens remain below their limits. Both plates give a conservative zero at 45°, lateral offset 142 mm. The right LED lead is critical at 255°, the left at 30°, both at 155 mm.
 
 An independent check of the left plate at 45°, 155 mm, 35.7 kg, nominal shell, uses quadratic element bounds and a 0.025° angular grid. On the stock b9630ee plate the corner witness is 0.39012 mm before deductions. With the optional tangent relief (1.5 mm maximum removal) the corrected lower bound is 1.43949 mm, and the corrected corner witness is 1.76028 mm. Reproduce with `python mk3/cad/probe_trim.py stock` and `python mk3/cad/probe_trim.py relief` in separate caches. This is a local result. Check the 142 mm offset and both sides, the bolts, the thermal path and the strength of the relieved plate.
+
+On the V4 guided-feed variant with the same 27°–35° relief, the 45° drop at |y| 142 gives a 1.36084 mm corrected lower bound. At 60° and |y| 155 mm the original angular start is too late. A node at the loaded edge has a 0.41083 mm witness to the wheel corner and only 0.09370 mm after correction. The absence of a strictly interior witness does not imply 0.50 mm of clearance. The next comparison translates both tangent arcs to 18°–26° to bring the −30° location onto the constant-radius part. The 1.50 mm depth and the 8° transition width are unchanged. Static CAD removes 1079.69 mm³ per plate, adds no volume and leaves at least 3.00 mm between the removed volume and all nine 6 mm radius bolt lands.
 
 A prototype routes a flexible feed to the inside through two 1.20 mm bores per plate. Unloaded separations were at least 1.641 mm to the arms and 7.932 mm to the wheels. The smaller plug fits inside the envelope tested. With 6.5 mm axial withdrawal, the wheel clearance exceeds 18 mm. At full stroke the preliminary bend radius is 10.12 mm against a 10 mm target and the tension margin is only 0.030 N. Verify fatigue and dynamic loads, the current limiter, the external connection, the contact resistance and retention. The body drawing on the branch still uses the original leads.
 
@@ -94,6 +102,8 @@ The one-sided 14 mm runout reaches **303.273 MPa** on LC7 at −10° at the 0.75
 
 The separate two-sided prototype removes both tube joints, changes the upper rim screws and uses tapped battery seats. It weighs 35.650 kg. The ten unloaded rim sectors have zero common volume with their plates, and all 36 upper tool paths clear. Lowering the proposed battery torque to 1.1 N m gives 28.8 MPa nominal washer pressure. Pullout, preload loss and slip under impact remain open. The sustained 25 W processor test at 40°C still air gives 105.6°C at the junction against 99°C. At 15 W it gives 80.4°C, with 67.7°C housing air. Also check the carrier board rating. Neither thermal calculation is a hardware measurement. Complete service access and all load cases remain mandatory.
 
+With both replacement plates present and a 1.2 mm local target, the arch gives 260.948 MPa in LC7 and 301.319 MPa in LC7b. At 0.75 mm the maxima rise to **332.457 and 385.519 MPa** against 286.667 and 358.333 MPa. Increasing the root radius from 0.60 to 0.95 mm reduces those values to 317.502 and 368.885 MPa. The plate itself reaches 258.242 and 298.974 MPa. The stress concentrations near the root still fail. A small affected volume is not a waiver. The finer solution is not a converged fatigue result.
+
 ## Simulation and film checks
 
 The simulation using the 35.6027 kg mass table is a diagnostic on 9ff2d14. It predates the new hardware candidates. The archived c6/c7 snapshots and the planned shots are preserved. Unfold, push and ramp have new diagnostic recordings with maximum filtered wheel loads of 678.73, 806.69 and 610.81 N. The separate high kerb test ended at x 2.27 m instead of beyond 4 m. The planned shot uses a lowered kerb.
@@ -101,6 +111,8 @@ The simulation using the 35.6027 kg mass table is a diagnostic on 9ff2d14. It pr
 With the mast stowed at a cold start, the perception stack has no verified exit direction. Three releases at 99°, 100° and 101° reached 2,795, 2,953 and 2,925 N on the left wheel. None returned to drive. In a separate test with an earlier survey, braking the body against an airborne wheel lowered the 100° peak from 2,282 to 1,551 N. Two excursions exceeded the repeated 1,440 N limit, position error reached 3.64 m and drive did not resume by 8 s. Keep the experimental controller out of the release. The previous stair proof also recorded a fall.
 
 The planned silent sequence is 2,659 frames at 24 fps. Omitting recovery and stairs would give 94 s. Omitting the optional lane as well would give 88 s. These are duration estimates only. No replacement edit was approved. The historical archives resolve 2,515 frames with lane absent. The old motion takes lack full substep force evidence. The archived café and desk door poses also differed in length from their velocity tracks. New cuts preserve synchronized tracks and the full source load history. A cut cannot clear an overload earlier in its source.
+
+See [observability and release timing](research.md) for the mapping and tracking diagnostics, correction to the historical stair positions and a static support bound. These studies do not qualify a new controller.
 
 ## Reproduction
 
