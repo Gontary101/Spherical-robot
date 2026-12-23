@@ -5,10 +5,11 @@ Changed 23 December, 13:40 UTC. **Wheel frozen in shape, everything calculated, 
 - **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
 - **Drop:** 0.22 m empty, 0.20 m with 4 kg, no yield, wheel and frame calculated for 11.0 kN; in the bouncing after it the simulation counts 6.1 kN at most.
 - **Works:** `calc_wheel.py` 111 checks and `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo).
-- **Printed rim** (`calc_ring.py`, run to its end on the body's shape h9F, the one in the repository): in a landing it bends aside with 44 N, 61 N cold and with bad tolerances; the frame holds 170 N there on its full mesh (`body.md`).
+- **Printed rim** (`calc_ring.py`, run to its end on the body's shape h9F, the one in the repository): in a landing (earlier run by itself, same ring, frame as the fast model) it bends aside with 44 N, 61 N cold and with bad tolerances; the frame holds 170 N there on its full mesh (`body.md`).
   Strain 2.1 % in a landing, 2.50 % at a hand's pull, 2.5 % allowed: no reserve in the second one. No damage in a tumbled fall up to 0.06 m.
   That run said `1 below`: it took the light line's wire, which lies on the ring, for something behind it. Corrected afterwards, the next thing stands 1.8 mm away (1 asked); not run again.
 - **Open:** `calc_room.py` (all distances with everything bent) has not been run on the new shape: it needs the frame's full mesh, some 25 to 40 GB, and its machine was lost on 23 December. The forces are covered by the body's run, **the distances are not.**
+  Its present version has never run to its end (a trial on a very coarse mesh got as far as the solved frame), so a fault in the code behind that is possible: start it early, not as the last step.
 - **Next:** `freeze.py`, steps "printed rim" and "room in the wheels". **Blocked by:** nothing but a machine with that memory.
 - **To go on:** `python3 mk3/cad/calc_ring.py` (20 minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py`. Last line of both: `0 below their minimum`.
 
