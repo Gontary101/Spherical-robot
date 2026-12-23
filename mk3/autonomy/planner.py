@@ -113,7 +113,7 @@ class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
-                  tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
+                  tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), z1=(np.float32, 0.0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
                   drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
@@ -330,13 +330,15 @@ class Terrain:
         m = np.where(new, (m * w + z * q) / np.maximum(w + q, 1e-9), m).astype(np.float32)
         w = w + q
         off = 1.65 / np.sqrt(np.maximum(w, 1e-3))
-        a = (z > 0.060) & (r < 1.0)
+        a = (z > 0.060) & (r < 1.0) & ((self.z1[si, sj] > 0.045) | ~new)               # two looks in a row: one in some hundred thousand is wrong by 60 mm
         far = (z > 0.060) & (r < 1.6)                                 # a fall: the ground on one side lies below that under the robot
         if far.any():
             me = (r < 0.35) & np.isfinite(h)
             if me.any():
                 a |= far & (ndi.minimum_filter(np.where(np.isnan(h), 9.0, h), 5) < float(np.median(h[me])) + gx * ex + gy * ey - 0.045)
-        yes, no = m - off > Caps.step_yes, m + off < Caps.step_no
+        again = w * sd ** 2 > 1.25                                    # looked at for a quarter of a second: the first look alone decides nothing
+        yes, no = again & (m - off > Caps.step_yes), again & (m + off < Caps.step_no)
+        self.z1[si, sj] = np.where(new, z, self.z1[si, sj])
         near = (k == 0) & (r < 0.9) & (w > 1.0 / 0.006 ** 2)
         mid = 0.5 * (Caps.step_no + Caps.step_yes)
         n = np.where(new & (yes | a | near & (m > mid)), 2, np.where(new & (no | near & (m <= mid)), 1, k)).astype(np.uint8)

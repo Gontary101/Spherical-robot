@@ -330,8 +330,9 @@ def turn(F, M, a):
     return np.r_[R @ F, R @ M]
 
 
-# both wheels on the ground, 0.22 m: N on the tread and |y| of the contact, left and right; degrees between axle and ground
-LEVEL = {"axle level": ((6500.0, 86.0), (6500.0, 86.0), 0.0), "axle 2 deg off, left low": ((8900.0, 100.0), (2500.0, 70.0), 2.0), "axle 2 deg off, right low": ((2500.0, 70.0), (8900.0, 100.0), -2.0)}
+# both wheels on the ground: N on the tread (of 6.5 kN the wheel itself needs 1.4: 5.1 at the hub, calc_wheel.py) and |y| of the contact (crown 90, shoulder rib 109), left and right; degrees between axle and ground
+LEVEL = {"axle level, on the crowns": ((6500.0, 90.0), (6500.0, 90.0), 0.0), "axle level, on the shoulders": ((6500.0, 109.0), (6500.0, 109.0), 0.0),
+         "axle 2 deg off, left low": ((8900.0, 109.0), (2500.0, 90.0), 2.0), "axle 2 deg off, right low": ((2500.0, 90.0), (8900.0, 109.0), -2.0)}
 
 
 def level(fr, name, a):

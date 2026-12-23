@@ -162,8 +162,8 @@ Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finis
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 22 Dec, 23:41 UTC)
-Changed 22 December, 23:40 UTC. Not frozen.
+### body (`mk3/handoff/body.md`, changed 23 Dec, 00:17 UTC)
+Changed 23 December, 00:20 UTC. Not frozen.
 - **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
 - **Corrected after a fine run of `calc_drop.py`** (it found 1.11 to 1.47 where 1.15 to 1.5 is asked): walls of the mast box doubled on the lugs, deck 3 mm, pan flange to x 150, window of the plate further from the arm's ring.
 - **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
@@ -171,15 +171,18 @@ Changed 22 December, 23:40 UTC. Not frozen.
 - **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
   **So 0.20 m with 4 kg is proven for wheel and frame only.** Decided: packs first (1.5 against yield, also for the hold of cells and bus bars), a rubber stop and a stronger rack for the mast,
   a positive steel lock on both sides of each drawer (1.15, 2 kg and drawer), then a table by program over every part above 50 g (LC-M in `iface.py`).
-- **Open:** a level fall presses both wheels in by 14 mm and the rim of the plates (r 287) touches the floor from about 5 cm on. The owner of the wheel stiffens the crown of the tread; then both hubs at once go into `calc_drop.py`.
+- **Level fall:** the tread's crown stays. The rims of the plates touch the floor only with the body pitched by more than about 36 deg; the control turns the belly down in a fall, tumbled or switched off the
+  limit is 0.05 m (`cad/README.md`). `calc_drop.py` has the case (both hubs at once, `LEVEL`); not run yet.
+- **`sweep.py` found 4 places** where an arm run into its stop (-93.3 deg) touches the end of the belly pan; pan and strips now end at x 157.5 (`X_END`). Drawn, not swept yet.
+- **Drawn after h8, not built as a whole yet:** the above, bends of pan and deck with real radii, two posts per battery pack, 17 teeth and rubber stops at the mast, `calc_modules.py` (battery: frame 1.23 of 1.5).
 - **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
-### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 00:16 UTC)
-Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
+### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 00:24 UTC)
+Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
 - **Rehearsed on 22 December on the rented machine, body of 20:55** (mechanics, not results): commit out of git, build (1,055 parts, 35.23 kg), test_motion, wiring, bom, to_sim, packing, drawings, mesh passed;
   results back; second call after the folder there had been deleted; `--table --copy` into a clone; the order in which all 24 steps start, with dummy steps on 8 and on 2 cores.
-- **It fails now:** `sequence`: 6 pieces of the mast stuck, body of 20:55, the new mast box replaces that place. `calc arm`: bearing 61810 in the RS04, LC5, 0.94 of 1.0; the body's owner sets the load
-  case right with the final plates. `tilted drop`: the frame.
+- **What failed in the rehearsal, each checked alone since:** `sequence` (6 pieces of the mast stuck): passes with the new mast box, body of 22 December, evening (`body.md`). `calc arm` (61810 in the RS04): 0 below its
+  minimum with the `tilt.json` of 20:35; a new one comes with the final plates. `tilted drop`: the frame, still in work (`body.md`). `release`, `guide` and `bom` changed on the evening of the 22nd, tried on parts only.
 - **Not rehearsed:** all 24 steps in one go; `guide` inside the run (alone, without the mast: 48 pages, looked at, good); `room in the wheels` and `tilted drop` inside the run (alone they run).
 - **Repaired today:** a step starts only when its cores and memory are free and what it needs has passed; `guide.py` had no title for the stage "axle"; a countersunk hole that ends in a wider bore was two
   holes on the drawing; `mk3/release` is 22 MB for git instead of 513 (shapes that repeat are written once), as zips with checksums and a README.

@@ -3,6 +3,7 @@ Every part or group above 50 g in a hard landing (LC-M in iface.py): what holds 
     python3 mk3/cad/calc_modules.py            # needs pypardiso; exits non-zero if something is below its factor or without a line
 """
 import math
+import os
 import re
 import sys
 import tempfile
@@ -203,14 +204,24 @@ def battery(h=7.0):
         s, T = s[ok], T[ok]
         e, i = np.unravel_index(s.argmax(), s.shape)
         y = MAT[S_.mat[S_.names.index(n)]][2]
+        if os.environ.get("SPOTS"):                                 # the ten worst places, 12 mm apart
+            v, p, at = s.max(1), X[T[:, :4]].mean(1), []
+            for q in np.argsort(-v)[:4000]:
+                if len(at) < 10 and all(np.linalg.norm(p[q] - p[o]) > 12 for o in at):
+                    at.append(q)
+            print("      " + "; ".join(f"{v[q]:.0f} at {p[q].round(0).astype(int).tolist()} {lab(s[q].argmax())}" for q in at))
         print(f"   {n:11s}{s[e, i]:7.1f} MPa of {y:.0f} at {X[T[e, :4]].mean(0).round(0).astype(int).tolist()}, {lab(i)}   SF {y / s[e, i]:.2f}")
-    t = np.unique(S_.el["window"])
+    t = np.unique(S_.el["window"][:, :4])
     dy = S_.U[t, 1] @ W
     i = dy.max(0).argmax()
     for n in ("holder_in", "holder_out"):
-        t = np.unique(S_.el[n])
-        q = np.stack([S_.U[t, e] @ W for e in range(3)])
+        q = np.stack([S_.U[np.unique(S_.el[n]), e] @ W for e in range(3)])
         print(f"   {n}: mean motion up to " + ", ".join(f"{abs(v).max():.2f} mm along {a}" for v, a in zip(q.mean(1), "xyz")))
+    r = np.hypot(X[t, 0], X[t, 2])                                  # what the wheel leaves in the same landing, less 0.5 mm that stay free (owner of the wheel, 23 December): contact point under the window
+    room = np.interp(r, (170, 190, 210, 220, 230), (5.1, 3.6, 2.2, 1.7, 1.3))
+    q = dy.max(1)
+    j = (room - q).argmin()
+    print(f"   window: bulge up to {q.max():.2f} mm; tightest at r {r[j]:.0f}: {q[j]:.2f} of {room[j]:.2f} mm")
     print(f"   window moves out by {dy.max():.2f} mm, {lab(i)}; everything at most {np.linalg.norm(np.einsum('ndk,kw->ndw', S_.U, W), axis=1).max():.2f} mm")
     for q, c in [("post", c) for c in th] + [("lug", c) for c in lg]:
         f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, W)

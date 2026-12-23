@@ -1,7 +1,7 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 22 December, 23:40 UTC. Not frozen.
+Changed 23 December, 00:20 UTC. Not frozen.
 - **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
 - **Corrected after a fine run of `calc_drop.py`** (it found 1.11 to 1.47 where 1.15 to 1.5 is asked): walls of the mast box doubled on the lugs, deck 3 mm, pan flange to x 150, window of the plate further from the arm's ring.
 - **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
@@ -9,7 +9,10 @@ Changed 22 December, 23:40 UTC. Not frozen.
 - **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
   **So 0.20 m with 4 kg is proven for wheel and frame only.** Decided: packs first (1.5 against yield, also for the hold of cells and bus bars), a rubber stop and a stronger rack for the mast,
   a positive steel lock on both sides of each drawer (1.15, 2 kg and drawer), then a table by program over every part above 50 g (LC-M in `iface.py`).
-- **Open:** a level fall presses both wheels in by 14 mm and the rim of the plates (r 287) touches the floor from about 5 cm on. The owner of the wheel stiffens the crown of the tread; then both hubs at once go into `calc_drop.py`.
+- **Level fall:** the tread's crown stays. The rims of the plates touch the floor only with the body pitched by more than about 36 deg; the control turns the belly down in a fall, tumbled or switched off the
+  limit is 0.05 m (`cad/README.md`). `calc_drop.py` has the case (both hubs at once, `LEVEL`); not run yet.
+- **`sweep.py` found 4 places** where an arm run into its stop (-93.3 deg) touches the end of the belly pan; pan and strips now end at x 157.5 (`X_END`). Drawn, not swept yet.
+- **Drawn after h8, not built as a whole yet:** the above, bends of pan and deck with real radii, two posts per battery pack, 17 teeth and rubber stops at the mast, `calc_modules.py` (battery: frame 1.23 of 1.5).
 - **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
 
 ## What the next owner must know

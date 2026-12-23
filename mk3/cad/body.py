@@ -211,7 +211,7 @@ def side_plate():
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
     w += [cyl(2.5, (x, YP - 1, z), (x, YO + 1, z)) for x, z in map(thru, (1, -1))]                           # M6 of the posts of the pack
-    w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.0)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
+    w += [cyl(3.5, (m * X_BOLT, YP - 1, Z_KNOB), (m * X_BOLT, YO + 1, Z_KNOB)) for m in (1, -1)]              # bolts of the drawers
     return solid(s.cut(*w).clean())
 
 
@@ -1118,13 +1118,19 @@ DY = 56.0
 DZ = (-176.0, -91.5)                   # outside: floor, lid
 TS = 1.0
 Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the arm open; 6 mm to the plate, whose rim gives up to 5 mm there when the wheel lands on it
-X_CAM, Z_KNOB, Y_KNOB, R_CAM = 201.0, -122.5, -20.0, 43.5             # the knob turns the cam 90 deg down: the slots in face and plate are as high as that needs
-X_LATCH = 232.0                        # outer face of the wall that carries the latch
+X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, Y_TIP = 144.0, -10.0, -113.0, 8.5, 64.0        # two bolts across the drawer go 4 mm into the side plates; a quarter turn of the knob draws them in by R_CRANK
+X_LATCH = 232.0                        # floor of the recess with the knob
 SPEC.update({
     "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", price=29.0, qty_note="front and rear equal, for cargo"),
     "drawer_face": dict(PRINT, price=38.0),
-    "latch": dict(pn="Southco E3 VISE ACTION, wing knob, key locking CH751, fixed grip 35 mm (zinc)", supplier="Southco", price=16.0, verified=True,
-                  source="Southco handbook E3: hole 22.5 with 19.1 flats, knob 28/56 x 21.5, body 40 deep, cam reach 45, 300 N static"),
+    "latch": dict(PRINT, price=6.0, qty_note="knob, 34 mm wide"),
+    "latch_shaft": dict(material="EN AW-6061-T6 rod 6 h9", process="turn one end 4 x 1.5, file a flat, M3 x 9 in the other", finish="none", price=6.0),
+    "latch_crank": dict(material="1.4301 sheet 1.5 mm, 2 dowel pins 3 mm", process="laser; pins and shaft riveted over, flush", finish="none", price=9.0),
+    "latch_bolt": dict(material="7075-T6 plate 6 mm", process="waterjet, mill the end to half its thickness, turn the last 12 mm round", finish="anodise hard", price=18.0),
+    "latch_case": dict(PRINT, price=9.0),
+    "latch_cover": dict(PRINT, price=5.0),
+    "latch_ball": dict(pn="ball plunger, smooth body 4 x 6, for pressing in, 6 N", supplier="Ganter GN 614 / Halder EH 22080", price=2.5),
+    "drawer_runner": dict(pn="UHMW-PE sheet 1.5 mm with adhesive, 12 x 36", supplier="McMaster", price=1.0),
     "slide_tape": dict(pn="UHMW-PE film tape 0.5 mm, 100 wide", supplier="McMaster", price=9.0),
     "imu": dict(pn="DAMIAO DM-IMU-L1 (BMI088, USB / CAN)", supplier="DAMIAO", price=35.0, verified=True, source="vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g"),
 })
@@ -1135,12 +1141,12 @@ X_FL = DX[1] + 6.5
 
 
 def drawer():
-    """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose, so the cargo reaches up to the latch."""
+    """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose below the bolts, for cargo."""
     x0, x1 = DX
     s = box(x0, x1, -DY, DY, DZ[0], DZ[1] - TS).cut(box(x0 + TS, x1 - TS, -DY + TS, DY - TS, DZ[0] + TS, 0))
     s = s.fuse(box(x1 - 1, x1 + 12, -DY, 31, DZ[0], DZ[0] + TS), box(x1 - 1, x1 + 12, -DY, 31, DZ[1] - 2 * TS, DZ[1] - TS))
     s = s.cut(box(x0 + 30, x1 - 30, -DY - 1, DY + 1, -126, 0))                     # low sides: easy to reach into
-    return solid(s.cut(extrude_yz(rrect(-12.0, (DZ[0] + DZ[1]) / 2 - 1, 76, 66, 8), x1 - 3, x1 + .5)).clean())
+    return solid(s.cut(extrude_yz(rrect(-12.0, -148.5, 76, 35, 8), x1 - 3, x1 + .5), cyl(3.05, (X_BOLT, -60, Z_KNOB), (X_BOLT, 60, Z_KNOB)), cyl(3.3, (x1 - 2, Y_KNOB, Z_KNOB), (x1 + 1, Y_KNOB, Z_KNOB))).clean())
 
 
 def extrude_yz(p, x0, x1):
@@ -1162,9 +1168,8 @@ def drawer_face():
     shell = extrude_xz(p, y0, y1).cut(extrude_xz([(DX[1] - 1, -174.0), (x, z + 2.0), (400, z + 2.0), (400, 0), (DX[1] - 1, 0)], y0 + 1.6, y1 - 1.6))
     s = shell.fuse(skin)
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
-    s = s.fuse(cyl(32.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))))
-    s = s.cut(cyl(30.0, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(11.3, (X_LATCH - 9, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)))
-    s = s.cut(box(X_CAM - 4, X_CAM + 4, y0 - 1, y0 + 3, Z_KNOB - 30, Z_KNOB + 8))
+    s = s.fuse(cyl(20.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))), cyl(6.0, (X_LATCH - 10, Y_KNOB, Z_KNOB), (X_LATCH, Y_KNOB, Z_KNOB)), cyl(3.5, (X_LATCH - 7, Y_KNOB + 12, Z_KNOB), (X_LATCH, Y_KNOB + 12, Z_KNOB)))
+    s = s.cut(cyl(18.5, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(3.1, (X_LATCH - 11, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(2.0, (X_LATCH - 6, Y_KNOB + 12, Z_KNOB), (X_LATCH + 1, Y_KNOB + 12, Z_KNOB)))
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
@@ -1174,15 +1179,32 @@ def drawer_face():
     return solid(s.intersect(room).clean())
 
 
+LATCH_AT = [(Y_KNOB + a, Z_KNOB + b) for a in (18.5, -18.5) for b in (9.5, -9.5)]          # its screws
+
+
 def latch():
-    """-> knob with its barrel, nut behind the wall, cam with its screw on the end of the shaft"""
-    y, z, xo = Y_KNOB, Z_KNOB, X_LATCH
-    a, b = X_CAM - 2.0, X_CAM + 2.0
-    knob = cyl(14.0, (xo, y, z), (xo + 21.5, y, z)).fuse(box(xo + 5, xo + 21.5, y - 28, y + 28, z - 7, z + 7))
-    knob = knob.fuse(cyl(11.0, (b, y, z), (xo + 1, y, z)), cyl(5.0, (a, y, z), (b + 1, y, z)))
-    nut = tube(11.0, 14.5, (xo - 10.4, y, z), (xo - 2.4, y, z))
-    cam = box(a, b, y - 45.0, y + 8, z - 6, z + 6).intersect(cyl(R_CAM, (a - 1, y, z), (b + 1, y, z))).cut(cyl(5.0, (a - 1, y, z), (b + 1, y, z)))      # 3.5 mm into the plate
-    return solid(knob.clean()), nut, solid(cam.fuse(cyl(5.9, (a - 4, y, z), (a, y, z))).clean())
+    """The lock of a drawer, shut: {name: shape}. The load of the drawer goes across the bolts, and shut they stand on the dead centre of the crank: neither a pull on the drawer nor a blow along the
+    bolts gives it a moment. It has to turn by 58 deg before the first bolt has left its plate; stops in the case end its way at 0 and 90 deg."""
+    x, y, z, r, xl = X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, X_LATCH
+    c = lambda q, a, b, dy=0.0, dz=0.0: cyl(q, (a, y + dy, z + dz), (b, y + dy, z + dz))
+    turn = lambda s, a: s.rotate(Vector(0, y, z), Vector(1, y, z), a)
+    bar = lambda a, b, w, l: box(a, b, y - l, y + l, z - w, z + w).fuse(c(w, a, b, l), c(w, a, b, -l))
+    out = {"latch": solid(bar(xl + .3, xl + 16, 4.5, 12.5).fuse(c(7.5, xl + .3, xl + 14)).cut(c(3.05, xl, xl + 11), c(1.6, xl, xl + .9, 12.0)).clean()),
+           "latch_shaft": solid(c(3.0, x + 4.8, xl + 11).fuse(c(2.0, x + 3.3, x + 5)).clean()),
+           "latch_crank": solid(bar(x + 3.3, x + 4.8, 3.5, r).fuse(c(5.0, x + 3.3, x + 4.8), c(1.5, x + .1, x + 3.4, r), c(1.5, x - 2.9, x + 3.4, -r)).cut(c(2.0, x, x + 6)).clean())}
+    for i, (m, a, b) in enumerate(((1, x + .1, x + 3), (-1, x - 3, x - .1))):                          # each has its half of the thickness at the crank
+        g = lambda u, v, z0, z1, a=a, b=b: box(a, b, *sorted((y + m * u, y + m * v)), *sorted((z + m * z0, z + m * z1)))
+        end = abs(m * Y_TIP - y)
+        s = g(r - 3.4, r + 3.6, -3, r + 3.8).cut(g(r - 1.6, r + 1.6, -1.65, r + 1.65)).fuse(g(r + 3.5, end - 12, -3, 3, x - 3, x + 3))
+        tip = [(end - 12.1, 0), (end - 12.1, 3.0), (end - 1.2, 3.0), (end, 1.8), (end, 0)]
+        out[f"latch_bolt{i}"] = solid(s.fuse(revolve_y([(q, y + m * u) for u, q in tip]).translate(Vector(x, 0, z))).clean())
+    swing = [turn(bar(x + 3.1, x + 6, 3.8, r), a) for a in range(0, 91, 9)]                              # the way of the crank and no more
+    body = box(x - 3.2, x + 5, y - 23, y + 23, z - 14, z + 14).fuse(box(x - 3.2, x + 5, -54.8, 54.8, z - 5, z + 5))
+    out["latch_case"] = solid(body.cut(box(x - 4, x + 3.2, y - r - 4, y + r + 4, z - 12.6, z + 12.6), box(x - 4, x + 3.2, -60, 60, z - 3.15, z + 3.15), *swing).clean())
+    cover = box(x - 4.7, x - 3.2, y - 23, y + 23, z - 14, z + 14).fuse(box(x - 4.7, x - 3.2, -54.8, 54.8, z - 5, z + 5))
+    out["latch_cover"] = solid(cover.clean())
+    out["latch_ball"] = solid(c(2.0, xl - 6, xl, 12.0).fuse(sphere(1.4, (xl - .5, y + 12, z)).intersect(box(xl - 1, xl + 5, -60, 60, -200, 0))).clean())
+    return out
 
 
 def drawers(k):
@@ -1191,14 +1213,28 @@ def drawers(k):
     for t, f in (("F", lambda q: q), ("R", c2)):
         k.add(f"drawer_{t}", f(drawer()), key="drawer", rho="al")
         k.add(f"drawer_face_{t}", f(drawer_face()), key="drawer_face", render="nylon", rho="pa12")
-        for (n, m), q in zip((("latch", .055), ("latch_nut", .010), ("latch_cam", .010)), latch()):
-            k.add(f"{n}_{t}", f(q), key="latch", render="steel", mass=m, kind="cots", **({} if n == "latch" else dict(part_of="latch", pn="of the latch", price=0.001)))
+        for n, q in latch().items():
+            k.add(f"{n}_{t}", f(q), key=n.rstrip("01"), **{"latch_ball": dict(render="steel", mass=.0006, kind="cots"), "latch_crank": dict(render="steel", rho="steel"), "latch_shaft": dict(rho="al"),
+                                                          "latch_bolt0": dict(rho="al7075"), "latch_bolt1": dict(rho="al7075")}.get(n, dict(render="nylon", rho="pa12")))
+        sg = 1 if t == "F" else -1
+        for i, (y, z) in enumerate(LATCH_AT):
+            k.screw(f"latch_screw_{t}{i}", 3, (sg * (X_BOLT - 4.7), sg * y, z), (sg, 0, 0), [f"latch_cover_{t}", f"latch_case_{t}", f"drawer_{t}"], end="pem", head="BHCS", L=12, tool_len=60, step="D drawers on the bench")
+        k.screw(f"knob_screw_{t}", 3, (sg * (X_LATCH + 16), sg * Y_KNOB, Z_KNOB), (-sg, 0, 0), [f"latch_{t}", f"latch_shaft_{t}"], head="FHCS", L=10, step="D drawers on the bench")
+        for i, (a, m) in enumerate((a, m) for a in (10.0, 104.0) for m in (1, -1)):
+            k.add(f"drawer_runner{i}_{t}", f(box(a, a + 36, *sorted((m * DY, m * (DY + 1.5))), -173, -161.5)), key="drawer_runner", render="nylon_light", mass=0.0006, kind="consumable")
         k.add(f"slide_tape_{t}", f(box(x0 + 1, x1 - 1, -50, 50, ZB[1], DZ[0])), key="slide_tape", render="nylon_light", mass=0.009, kind="consumable")
         k.add(f"cargo_label_{t}", f(box(x0 + TS, x0 + TS + .1, -24, 24, -163, -133)), key="cargo_label", render="nylon_light", mass=0.0003, kind="consumable")        # on the inner wall: seen as soon as it is pulled out
-    k.link2("latch_nut_{s}", "latch_{s}", "thread")
-    k.link2("latch_nut_{s}", "drawer_face_{s}", "clamps the latch on the wall")
-    k.link2("latch_cam_{s}", "latch_{s}", "on the end of its shaft, with a screw")
-    k.link2("latch_cam_{s}", "plate_{R}", "in the slot, a quarter turn frees it")
+    k.link2("latch_shaft_{s}", "latch_crank_{s}", "riveted over")
+    k.link2("latch_shaft_{s}", "drawer_face_{s}", "turns in it")
+    k.link2("latch_crank_{s}", "latch_case_{s}", "turns between its stops")
+    k.link2("latch_ball_{s}", "drawer_face_{s}", "press fit")
+    k.link2("latch_ball_{s}", "latch_{s}", "holds it shut")
+    for i in (0, 1):
+        k.link2(f"latch_bolt{i}_{{s}}", "latch_crank_{s}", "pin in a slot")
+        k.link2(f"latch_bolt{i}_{{s}}", "latch_case_{s}", "slides in it")
+        k.link2(f"latch_bolt{i}_{{s}}", "drawer_{s}", "slides in it")
+        k.link(f"latch_bolt{i}_F", f"plate_{'LR'[i]}", "in its hole, a quarter turn of the knob draws it out")
+        k.link(f"latch_bolt{i}_R", f"plate_{'RL'[i]}", "in its hole, a quarter turn of the knob draws it out")
     for i, (y, up) in enumerate(FACE_SCREWS):
         z = DZ[1] - TS if up > 0 else DZ[0]
         k.screw2(f"face_screw_{{s}}{i}", 3, (X_FL, y, z), (0, 0, -up), ["drawer_{s}", "drawer_face_{s}"], end="insert", head="BHCS", L=6, tool_len=80, step="D drawers on the bench")
@@ -1824,8 +1860,8 @@ def _comp(n):
 
 
 def _drawer(t):
-    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch", "latch_nut", "latch_cam")]
-    return lambda n: n in own or n.startswith(f"face_screw_{t}")
+    own = [f"{n}_{t}" for n in ("drawer", "drawer_face", "latch", "latch_shaft", "latch_crank", "latch_case", "latch_cover", "latch_ball", "latch_bolt0", "latch_bolt1")]
+    return lambda n: n in own or n.startswith((f"face_screw_{t}", f"latch_screw_{t}", f"knob_screw_{t}"))
 
 
 def _mast(n):

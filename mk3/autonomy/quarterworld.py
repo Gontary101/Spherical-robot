@@ -116,6 +116,20 @@ def fingerprint(G, q):
     return hashlib.sha1((repr([(g["name"], g["type"], np.round(g["pos"], 4).tolist(), np.round(g["size"], 4).tolist()) for g in G]) + json.dumps(q["heightfield"])).encode()).hexdigest()[:12]
 
 
+def hands_off(r):
+    """What is moved by hand (people, cars, the barrier) meets the robot, but not the loose things: it would push them with any force, and one that
+    sleeps cannot be touched far from the robot, where model.Tread does not wake it (a car that grazes a cone stopped the simulation)."""
+    m = r.m
+    solid = (m.geom_contype | m.geom_conaffinity) > 0
+    hand = solid & (m.body_mocapid[m.geom_bodyid] >= 0)
+    m.geom_contype[hand], m.geom_conaffinity[hand] = 0, 2
+    m.geom_contype[solid & (m.body_rootid[m.geom_bodyid] == m.body_rootid[r.bid["base"]])] |= 2
+    for of, by in ((m.geom_contype, m.body_contype), (m.geom_conaffinity, m.body_conaffinity)):        # (MuJoCo looks at the bodies' first)
+        by[:] = 0
+        np.bitwise_or.at(by, m.geom_bodyid, of)
+    return r
+
+
 class Quarter:
     """What simworld.Sim wants to know about a world, for the whole quarter."""
 
@@ -261,6 +275,6 @@ class Quarter:
             M.Tread = type("Tread", (), dict(__init__=lambda self, m, d: None))
         was, campus.robot_xml = campus.robot_xml, whole     # (robot() has no way in for a height field and for people)
         try:
-            return campus.robot(self.G, self.mu, payload=self.payload, visual=visual)
+            return hands_off(campus.robot(self.G, self.mu, payload=self.payload, visual=visual))
         finally:
             campus.robot_xml = was

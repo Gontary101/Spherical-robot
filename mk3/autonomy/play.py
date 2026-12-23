@@ -104,7 +104,7 @@ class Actors:
         o["p"] += o["v"] * dt
 
     def _drive(self, a, o, dt, robot):
-        """Along y at constant x, towards path[1]; stops 2 m before the crossing for the robot, never harder than 3 m/s^2."""
+        """Along y at constant x to path[1], where it stays; stops 2 m before the crossing for the robot, never harder than 3 m/s^2."""
         y0, y1 = a["cross"]
         s = np.sign(a["path"][1][1] - a["path"][0][1])
         x, v = o["p"][0], abs(o["v"][1])
@@ -112,14 +112,12 @@ class Actors:
         gap = (line - o["p"][1]) * s
         busy = Q.L.X_OPP - 0.9 < robot[0] < Q.L.X_KERB + 1.6 and y0 - 1.0 < robot[1] < y1 + 1.0
         o["seen"] = o.get("seen", 0.0) + dt if busy else 0.0
-        want = a["v"]
+        want = min(a["v"], math.sqrt(4.0 * max((a["path"][1][1] - o["p"][1]) * s - 0.01, 0.0)))
         if busy and gap > 0 and v * v / 6.0 < gap + 0.3:
             want = min(want, math.sqrt(max(5.0 * (gap - 0.1), 0.0)))
         v += float(np.clip(want - v, -3.0 * dt, 1.5 * dt))
         o["v"][:] = 0, s * v
         o["p"][1] += s * v * dt
-        if (a["path"][1][1] - o["p"][1]) * s < 0:
-            o["here"] = False
 
     def _roll(self, a, o, dt, robot):
         v = np.linalg.norm(o["v"])
@@ -140,7 +138,7 @@ class Stage:
         self.log, self.blocked = [], None
         P = [person(f"person{i}", q["path"], q["v"], 6.0 * q["start"]) for i, q in enumerate(Q.L.PEOPLE)]
         P += [person(f"lane{i}", [(x0, y), (x1, y)], v, i) for i, (x0, x1, y, v) in enumerate(((10.0, 16.0, 25.4, .8), (28.0, 15.0, 25.7, 1.0), (20.5, 29.0, 24.7, .7)))]
-        P += [dict(name="car", type="box", size=CAR, kind="car", path=[np.array([-0.7, 24.0]), np.array([-0.7, -46.0])], v=6.0, cross=(-19.8, -16.2)),
+        P += [dict(name="car", type="box", size=CAR, kind="car", path=[np.array([-0.7, -46.0]), np.array([-0.7, -2.0])], v=6.0, cross=(-19.8, -16.2)),
               dict(name="barrier", type="box", size=(0.05, 1.5, 0.5), kind="thing", path=[np.array([14.9, 25.6])] * 2, v=0),
               dict(name="dogball", type="sphere", size=(0.08,), kind="ball", path=[np.array([48.5, 1.5])] * 2, v=0)]
         self.actors = Actors(P)
@@ -159,8 +157,8 @@ class Stage:
     def car_passes(self, e, sim, nav, t):
         if p_near(sim, (4.6, -18.0), 4.0) or p_near(sim, (-5.3, -18.0), 4.0):
             o = self.actors.find("car")
-            o["p"][:] = -0.7, 24.0
-            self.actors.enter("car", v=np.array([0.0, -6.0]))
+            o["p"][:] = -0.7, -46.0                             # from the south up to the road works, where it waits: beside them it has no room
+            self.actors.enter("car", v=np.array([0.0, 6.0]))
             return True
 
     def people_cross(self, e, sim, nav, t):                 # they are on their loops all the time (layout.PEOPLE)
@@ -568,6 +566,26 @@ class Play:
             print(f"  {self.sim.t:6.1f}  {self.sim.plane_xy().round(1)}  {text}", flush=True)
 
     # ---------------------------------------------------------------- run
+    def _judge_hands(self):
+        """People and cars do not push loose things (quarterworld.hands_off); where they run into one all the same, their way is wrong."""
+        import mujoco
+        m, d = self.sim.r.m, self.sim.r.d
+        if not hasattr(self, "overlaps"):
+            solid, b = (m.geom_contype | m.geom_conaffinity) > 0, m.geom_bodyid
+            self.overlaps = {}
+            self._hands = np.flatnonzero(solid & (m.body_mocapid[b] >= 0)), np.flatnonzero(solid & (m.body_treeid[b] >= 0) & (m.body_rootid[b] != m.body_rootid[self.sim.r.bid["base"]]))
+        H, L = self._hands
+        if len(L) == 0:
+            return
+        near = np.linalg.norm(d.geom_xpos[H][:, None] - d.geom_xpos[L][None], axis=2) < m.geom_rbound[H][:, None] + m.geom_rbound[L][None]
+        for i, j in zip(*np.nonzero(near)):
+            e = mujoco.mj_geomDistance(m, d, int(H[i]), int(L[j]), 0.0, None)
+            if e < -0.002:
+                k = tuple(m.body(int(m.geom_bodyid[q])).name for q in (H[i], L[j]))
+                if k not in self.overlaps:
+                    self.say(f"FAULT OF A WAY: {k[0]} runs into {k[1]}")
+                self.overlaps[k] = max(self.overlaps.get(k, 0), round(-1000 * e))
+
     def keep(self, path):
         """The whole state in a file: physics, controller, map, plan, people, random numbers. Play.load(path).run() goes on from there."""
         import cloudpickle
@@ -582,6 +600,7 @@ class Play:
         import cloudpickle
         with gzip.open(path, "rb") as f:
             P, Track.n_id = cloudpickle.load(f)
+        wake_lists(P.sim.r.m, P.sim.r.d)
         return P
 
     def run(self, until=1e9, rec=None, keep=None, every=10.0):
@@ -609,6 +628,7 @@ class Play:
             sim.height = nav.map.height
             self.scan = p["lidar"]
             self._judge_follow(0.1)
+            self._judge_hands()
             self._advance()
             text = mis.explain()["text"]
             if text != self.text:
@@ -646,10 +666,25 @@ class Play:
                     score=dict(time=round(sim.t / max(way, 1.0), 2), energy=round((sim.r.energy / 3600 + 25.0 * sim.t / 3600) / km, 1) if self.full else None, touches=len(sim.touches),
                                cargo=round(sim.shock, 2) if self.full else None, help=self.help),
                     seconds=round(sim.t, 1), shortest_way=round(way, 1), driven=round(sim.path_len, 1), v_max=round(sim.vmax, 2), falls=sim.falls, leans=sim.leans, lean_max=round(math.degrees(sim.max_tilt), 1),
-                    pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()},
+                    ways_mm={" / ".join(k): v for k, v in getattr(self, "overlaps", {}).items()}, pen_mm=(1000 * sim.pen).round(1).tolist(), ramp={k: round(float(v), 1) for k, v in sim.ramp.items()},
                     follow=dict(zip(("right", "lost", "longest_wrong_s"), (round(self.with_[1] / self.with_[0], 3), round(self.with_[2] / self.with_[0], 3), round(self.with_[3], 1)))) if self.with_[0] else None, loose_mm=round(1000 * getattr(sim.r, "deepest", 0.0), 2), steps=self.done, touches=sim.touches, shocks=sim.shocks[-5:], events=self.stage.log,
                     edge_at_speed=[h for h in sim.hits], ms={k: [round(float(np.mean(v)), 1), round(float(np.percentile(v, 95)), 1)] for k, v in self.nav.ms.items()},
                     log=self.nav.log, wall=round(wall, 1))
+
+
+def wake_lists(m, d):
+    """MuJoCo's copy of its data takes along which things sleep, but not the lists it makes from that: it takes all for awake, and stops at the first
+    contact between two that sleep. Bodies moved by hand (people, cars) are always awake."""
+    if not hasattr(d, "tree_asleep") or not (d.tree_asleep >= 0).any():
+        return
+    tree, up = m.body_treeid, d.tree_asleep < 0
+    b = np.where(m.body_mocapid >= 0, 1, np.where(tree < 0, -1, up[np.maximum(tree, 0)]))
+    d.tree_awake[:], d.body_awake[:], d.ntree_awake = up, b, int(up.sum())
+    for name, n, q in (("body_awake_ind", "nbody_awake", np.flatnonzero(b)), ("parent_awake_ind", "nparent_awake", np.flatnonzero(b[m.body_parentid])),
+                       ("dof_awake_ind", "nv_awake", np.flatnonzero(up[m.dof_treeid]))):
+        q = q[q > 0] if n == "nparent_awake" else q
+        getattr(d, name)[:len(q)] = q
+        setattr(d, n, len(q))
 
 
 def sys_path_record():

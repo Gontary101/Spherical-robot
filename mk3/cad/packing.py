@@ -21,12 +21,13 @@ BELLY = -177.0                                                                  
 
 
 def cargo_space(X, Y, Z):
-    """Inside of the two belly drawers (the nose only up to the latch's cam) and of the rear bay, from the dimensions body.py builds them with."""
+    """Inside of the two belly drawers (and of the nose what lies behind the opening in the drawer's front wall) and of the rear bay, from the dimensions body.py builds them with."""
     x, t = np.abs(X), B.TS
     z = (Z > B.DZ[0] + t) & (Z < B.DZ[1] - 2 * t)
     box = (x > B.DX[0] + t) & (x < B.DX[1] - t) & (np.abs(Y) < B.DY - t) & z
+    box &= ~((x > B.X_BOLT - 6.5) & (Z > B.Z_KNOB - 14))              # the lock behind the front wall
     yf = np.where(X > 0, Y, -Y)                                    # the rear drawer is the front one turned by 180 deg
-    nose = (x >= B.DX[1] - t) & (x < B.X_CAM - 4) & (np.abs(yf - -12.0) < 38) & (np.abs(Z - (sum(B.DZ) / 2 - 1)) < 33)
+    nose = (x >= B.DX[1] - t) & (x < B.X_LATCH - 12) & (np.abs(yf - -12.0) < 38) & (np.abs(Z - -148.5) < 17)          # through the opening in the front wall
     p = Path(B.bay_profile(1.3) + [B.RIM[1], B.RIM[0]])            # section of the bay (x, z)
     bay = p.contains_points(np.stack([-X.ravel(), Z.ravel()], 1)).reshape(X.shape) & (np.abs(Y) < B.YW - 1.3)
     return box | nose, bay

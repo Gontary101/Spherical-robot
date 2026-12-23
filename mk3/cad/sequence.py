@@ -447,26 +447,27 @@ def take_apart(W, names, units=(), rank=lambda n: 0, glue=False):
 
 
 def unlatch(W, name, sg):
-    """Turns a latch by 90 deg about its knob, whichever way is free (its own wall apart, in which it turns) -> [problems]"""
+    """Opens the lock of a drawer: knob, shaft and crank turn by 90 deg, the crank draws the two bolts in -> [problems]"""
     import body as B
     t_ = name[-1]
-    c, turn = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), [n for n in (name, "latch_cam_" + t_) if n in W.P]
-    seat = {*turn, "drawer_face_" + t_, "latch_nut_" + t_}         # knob and barrel turn in the wall; the cam has to clear it like everything else
-    why = []
-    for way in (1, -1):
-        for a in range(0, 91, 5):
-            t = math.radians(way * a)
-            R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
-            hit = next(((n, o) for n in turn for o in W.P if o not in (seat if n == name else turn) and
-                        fcl.collide(fcl.CollisionObject(W.small(n), fcl.Transform(R, c - R @ c)), W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
-            if hit:
-                why.append(f"{hit[0]} turned {way * a} deg touches {hit[1]}")
-                break
-        else:
-            for n in turn:
-                W.place(n, (W.M[n][0] - c) @ R.T + c)
-            return []
-    return why
+    c, turn = np.array([0, sg * B.Y_KNOB, B.Z_KNOB]), [n for n in (name, "latch_shaft_" + t_, "latch_crank_" + t_, *(q for q in W.P if q.startswith("knob_screw_" + t_))) if n in W.P]
+    ball = "latch_ball_" + t_                                      # its spring lets it go back
+    slide = {f"latch_bolt{i}_{t_}": sg * (1, -1)[i] for i in (0, 1) if f"latch_bolt{i}_{t_}" in W.P}
+
+    def pose(a):
+        t, d = math.radians(sg * a), B.R_CRANK * (1 - math.cos(math.radians(a)))
+        R = np.array([[1, 0, 0], [0, math.cos(t), -math.sin(t)], [0, math.sin(t), math.cos(t)]])
+        return {n: (R, c - R @ c) for n in turn} | {n: (np.eye(3), np.array([0, -m * d, 0])) for n, m in slide.items()}
+    for a in range(0, 91, 5):
+        q = pose(a)
+        at = {n: fcl.CollisionObject(W.small(n), fcl.Transform(*m)) for n, m in q.items()}
+        hit = next(((n, o) for n in q for o in W.P if o not in (n, ball) and (o not in q or n < o and not {n, o} <= {*turn}) and
+                    fcl.collide(at[n], at.get(o) or W.fix[o], fcl.CollisionRequest(), fcl.CollisionResult())), None)
+        if hit:
+            return [f"{hit[0]} with the knob turned by {a} deg touches {hit[1]}"]
+    for n, (R, d) in q.items():
+        W.place(n, W.M[n][0] @ R.T + d)
+    return []
 
 
 def bought_together(W):
@@ -491,7 +492,7 @@ def prove(mods, log=print, known=None):
     units = [(u, closed(W, f)) for u, f in [u for m in mods for u in getattr(importlib.import_module(m), "UNITS", [])] + HALVES + small]
     units = sorted(((u, S_) for u, S_ in units if S_), key=lambda q: len(q[1]))
     out = {}
-    turn = [w for n, sg in LATCH if n in W.P for w in unlatch(W, n, sg)]                    # also on the bench: the cam reaches through a slot of its wall
+    turn = [w for n, sg in LATCH if n in W.P for w in unlatch(W, n, sg)]                    # also on the bench: shut, the bolts reach out through the walls
     if known:
         return W, known
     asis = {u for u, _ in small if all(W.P[n].kind == "cots" for n in closed(W, dict(small)[u])) or "assembled" in str(W.P[u].spec.get("process"))}
