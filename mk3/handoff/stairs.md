@@ -10,7 +10,7 @@
 - Stop for a person (`StairClimber.hold`), new 23 Dec: it finishes the crossing, stands in the next notch. 99 of 100 climbs with such a stop inside every limit. See "Stop".
 - In work: loads on the arm tips at the end of the friction test, stopping before the first riser, `test_stairs.py` with two new rules (not yet run once with this code).
 - Then a rehearsal on fresh seeds, all marks and 0 HARD stops: `bash mk3/stairs/next/proof.sh /tmp/reh 1 18500` (blocks A to D, about 300 climbs, 30 to 60 minutes with 1 process; ends with every mark as MET or MISSED).
-- The second proof needs: that rehearsal met, the marks for the new blocks C3 and C4 (stops) from the coordinator, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14799, nobody has looked at them.
+- The second proof needs: that rehearsal met, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14829, nobody has looked at them.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
 
 ## Proof of the way up, written down BEFORE the start
@@ -65,6 +65,13 @@ Same blocks, new code (the commit is written here before the start). Seeds: see 
    - Seeds: drawn upward until 100 climbs are BEGUN in B1 and 30 each in B2 and B3, 20 in D (in D a refusal is no longer counted as "the rest", the next seed is drawn). No seed is left out, none is used twice. Ranges, so that no block runs into another: B1 from 14000, B2 from 14400, B3 from 14500, A 14600 to 14629, C from 14650, D from 14700.
    - Everything else stays: 90 of 100 and 27 of 30 inside, of 100 begun at most 2 not to the end, 0 HARD stops in A, B1, C and D, nobody rolled back in A and D, 0 falls in D.
    - What the proof then means: "climbs from a measured grip of .66 on: dry stone, concrete, wood; not wet polished stone".
+8. BLOCKS C3 AND C4, a stop for a person, decided 23 Dec 07:52 UTC by the coordinator, before the rehearsal (seeds from 18500) and before any climb of the proof, but knowing the 100 climbs of the table under "Stop" (seeds 15206 to 15289 and 30300 to 30339). 40 climbs begun together: C3 20, asked at any moment of the climb after the friction test; C4 20, asked in the middle of a crossing, step 1 to 7. Hold 10 s, then it may go on.
+   - 0 falls, 0 HARD stops, nobody rolled back by a step or more.
+   - Whoever is asked stands within 8 s and has gone at most .37 m along the stairs (one step and 5 cm), or is on the landing. The landing is allowed on the last step only and counted in a line of its own, with the way.
+   - At least 39 of 40 to the end after they may go on.
+   - At most 2 of 40 outside a repeated limit; 0 above a line that must never be passed, at 15 and at 100 Hz (short blows as in 5, along an arm at its root 600 / 570 N, main wheel 820 N on an edge, 2,180 N on a flat tread).
+   - If the proof meets everything but these: it is no part-success. Climbing near people is then closed, climbing with nobody in sight open, and it is written like that.
+   - Seeds: C3 from 14740, C4 from 14780, upward until 20 have begun.
 If it misses too, there is no third try on the same way: then the success rate is stated as it is.
 
 ## What the next owner must know
