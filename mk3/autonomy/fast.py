@@ -141,6 +141,53 @@ def through_floor(o, E, cx, cy, cell, h, hb, deep=0.08, tol=0.04):
 
 
 @njit(cache=True)
+def seen_through(o, E, cx, cy, cell, h, hb, votes, t_hole, t, deep=0.08, tol=0.04, last=3.0):
+    """The other way round: a return from below the floor has gone through the floor where it crossed its height, and over the first
+    decimetres of a hole a ray only sinks: nothing else speaks against the floor stored there. votes: rays through each cell, fading; a return from the floor itself
+    sets them back. Two, and the floor is out of the map: returns the cells. Only where floor was stored, or was until this found out (t_hole):
+    lower ground behind a kerb is no hole."""
+    n, m = h.shape
+    for r in range(len(E)):
+        i, j = int((E[r, 1] - cy) / cell), int((E[r, 0] - cx) / cell)
+        if 0 <= i < n and 0 <= j < m and abs(h[i, j] - E[r, 2]) < tol:
+            votes[i, j] = -1.0                                      # the floor is there
+    out = np.empty(4096, np.int64)
+    c = 0
+    for r in range(len(E)):
+        dx, dy, dz = E[r, 0] - o[0], E[r, 1] - o[1], E[r, 2] - o[2]
+        L = (dx * dx + dy * dy) ** 0.5
+        if dz > -0.2 or L < 0.1:
+            continue
+        s, f = L, np.nan
+        while s > 0.0 and s > L - 3.0:                              # back from the return to the floor it came over
+            q = s / L
+            i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
+            s -= 0.5 * cell
+            if i < 0 or j < 0 or i >= n or j >= m or h[i, j] != h[i, j] or hb[i, j] & 0xFFFF:
+                continue
+            if o[2] + dz * q > h[i, j] - 0.02:
+                f = h[i, j]
+                break
+        if f != f or E[r, 2] > f - deep:
+            continue
+        s, a, b = (f - o[2]) / dz * L, -1, -1                         # from where it crosses that height, on below it
+        while s < L - 0.5 * cell:
+            q = s / L
+            i, j = int((o[1] + dy * q - cy) / cell), int((o[0] + dx * q - cx) / cell)
+            s += 0.5 * cell
+            if i < 0 or j < 0 or i >= n or j >= m or (i == a and j == b):
+                continue
+            a, b = i, j
+            if (abs(h[i, j] - f) < 0.05 and not hb[i, j] & 0xFFFF or h[i, j] != h[i, j] and t_hole[i, j] > t - last) and votes[i, j] >= 0.0:
+                votes[i, j] += 1.0
+                if votes[i, j] >= 2.0 and c < 4096:
+                    votes[i, j] = 2.0
+                    out[c] = i * m + j
+                    c += 1
+    return out[:c]
+
+
+@njit(cache=True)
 def alone(h, tol=0.15):
     """Known cells with no other within two cells that is as high: a return from dust or a reflection. They must not say where the ground is, or the
     true ground round them passes for something high above it, is not taken in, and stays unknown for ever."""

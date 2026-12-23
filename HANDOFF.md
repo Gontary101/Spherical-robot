@@ -211,7 +211,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 04:26 UTC)
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 06:49 UTC)
 23 Dec 2026, 01:10 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
 - **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in this folder are that state.
 - **`stairs/next/` is the working state, not proven.** Rehearsal on tuning seeds 15700 to 15919 with all limits, short blows included: B1 99 of 100 to the end, 97 inside; B2 28 of 30, B3 25 of 29 inside (mark 27 of 30); A 16 of 16 begun, 14 refused; C 9 of 9 stand; D (localisation jumps) 20 of 20 to the end, no fall.

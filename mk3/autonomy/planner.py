@@ -122,6 +122,7 @@ class Terrain:
                                             # may be taken shows its treads (the LiDAR is 0.67 m up), a steeper one or a cliff does not
 
     HOLD = 1.0                              # s
+    OPENED = 3.0                            # s for which a floor that was seen through counts as gone, if nothing else is seen there
 
     def held(self, si, sj, rim, t):
         """Cells that are, or were within the last second, a drop or what may be one. Seen from another angle in a turn, or from near at speed, the layer
@@ -307,6 +308,9 @@ class Terrain:
         L[q == 2] = 0
         L[~nan] = 0
         core = (L >= self.VOID[1]) & ~close_gaps(~nan, 3)
+        hole = nan & (self.m.t_hole[si, sj] > self.m.t - self.OPENED)
+        if hole.any():                                              # floor that rays have gone through: no gap between rays, and seen from any distance. From 0.2 m
+            core |= hole & ndi.binary_opening(nan, np.ones((4, 4), bool))                         # on; the ball sinks 16 mm into that
         self.stood[si, sj] |= outline(ex, ey, math.cos(yaw), math.sin(yaw))
         robot = -ey[0, 0] / CELL, -ex[0, 0] / CELL, 1.6 / CELL
         void = nan & ndi.binary_dilation(core, iterations=4) if core.any() else np.zeros(h.shape, bool)

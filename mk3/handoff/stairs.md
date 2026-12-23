@@ -55,7 +55,10 @@ Same blocks, new code (the commit is written here before the start). Seeds: see 
    - Reason: up to 22 Dec the climber followed the pose of the map. With a jump of .2 m or more while it waited in a notch 6 of 6 fell or turned over, with .05 m 1 of 2. The first proof had no jump in it.
 7. CHANGED 23 Dec 01:50 UTC by the coordinator, AFTER three rehearsals (seeds 15100 to 15919) and before any climb of the proof. Two facts belong to it:
    - **The refusal mark in 2 (at most 5 of 100 refused in B1) is dropped,** because the lowest friction the robot climbs at goes up from .60 to .66 and it will refuse about 20 of 100 in the usual mixture (friction .6 to .9). The old mark cannot be met any more; that is why it is changed.
-   - **Why the limit goes up:** all 6 bad climbs (HARD stop, rolled back, fell sideways) of the three rehearsals and of two blocks on slippery ground had a TRUE friction below .68: 6 of 227 below, 0 of 376 above. The line .68 was drawn after seeing these data, so it is a finding of the rehearsals and only the proof can confirm it. (Correction 23 Dec 04:35 UTC: it does not hold strictly. In a later comparison at .66 to .75 seed 16448, 4 kg, fell sideways at TRUE friction .73: 1 of 200 climbs with the old way back.)
+   - **Why the limit goes up:** ~~all 6 bad climbs of the three rehearsals and of two blocks on slippery ground had a TRUE friction below .68: 6 of 227 below, 0 of 376 above~~ (01:50 UTC). Struck as a proof on 23 Dec, 04:35 UTC; it stays here as what it was: a line drawn after seeing the data. What came after it, all at a TRUE friction of .66 to .75:
+     - seeds 16300 to 16499, 200 climbs begun (04:20 UTC): seed 16448 (4 kg, friction .73) fell sideways.
+     - seeds 30100 to 30410, 200 climbs begun, half of them with 4 kg (05:45 UTC): 198 to the end, 194 inside every limit, 2 HARD stops, 30169 (.70, 2 kg) and 30387 (.69, 4 kg), tips up to 942 N. Nobody fell or rolled back over an edge.
+     - **So 3 bad climbs in 400 at .66 to .75, between about 1 in 50 and 1 in 600 (95 %).** That is the robot's property as it is built and driven now. It belongs beside the result of the proof, whatever that says: 100 climbs can well show none.
    - New instead: of the stairs with TRUE friction from .75 on at most 3 % are refused. All refusals are counted and shown by true friction (below .66, .66 to .70, .70 to .75, above). At most 2 climbs in the whole proof are begun below .60 true friction.
    - Seeds: drawn upward until 100 climbs are BEGUN in B1 and 30 each in B2 and B3, 20 in D (in D a refusal is no longer counted as "the rest", the next seed is drawn). No seed is left out, none is used twice. Ranges, so that no block runs into another: B1 from 14000, B2 from 14400, B3 from 14500, A 14600 to 14629, C from 14650, D from 14700.
    - Everything else stays: 90 of 100 and 27 of 30 inside, of 100 begun at most 2 not to the end, 0 HARD stops in A, B1, C and D, nobody rolled back in A and D, 0 falls in D.
@@ -90,11 +93,31 @@ the localisation by .2 m or more while it waited in a notch made 6 of 6 fall or 
 None of the six was clearly better, so none is in. Standing there and calling for help is not possible: between about 8 and 22 deg neither tip reaches a tread that carries it, and from 22 deg on the robot comes down with about .5 m/s,
 more than the friction of the tyres on the nosing (.6 to .8) can stop before the notch. Without failures on purpose it is rare: of 356 climbs begun in the two rehearsals of 22 Dec, 18 had a way back from any angle; 1 of them ended in a HARD stop, 1 in a blow at the line "never", 3 gave up safely.
 
-**Over the top (in `next/`, 23 Dec).** Rule: no going back in the last 20 deg of a crossing except when the robot really rolls back. The wheels carry the weight over the top (ctl.py, NW and LW), less so the more of the height its speed already does (DE), and they let go as the nose passes from 75 to 86 deg (NQ). Together with it: nose falling faster than 1.5 rad/s with no tip on the ground is braked by the wheels (OD), the raised front tip is sent down at .34 m/s at most (VD), a front tip hanging on the corner of a nosing is lifted again (ND; it made seed 20701 fall).
+**Over the top (tried 23 Dec, taken out again).** The rule "no going back in the last 20 deg" is NOT in the code. Compared with the old way back on 200 climbs at .66 to .75 it was no better.
+**Why 16448 fell, and the two HARD stops too.** When the rear arm lifts (contact angle about 27 deg) the robot had only .67 to .74 of the speed it needs (usual: .91), and the nose was already turning up at 1.3 to 2 rad/s. The nose rises to 70 deg, the drive has to let go, it stalls 3 to 12 deg below the top. There no arm reaches a tread.
+It comes back at .35 to .5 m/s, falls the last 30 mm into the notch, and in 16448 bounced twice and went over the edge behind. No way back cured it: 120 climbs each, made to turn back near the top (seeds 16300 to 16499):
+| way back | to the end | inside every limit | rolled back over an edge | fell |
+|---|---|---|---|---|
+| as it is | 100 | 56 | 12 | 1 |
+| comes down more slowly | 97 | 68 | 16 | 1 |
+| both arms brace, 150 N m/rad | 53 | - | 60 | 55 |
+| both arms brace, and more slowly (two versions) | 55, 52 | - | 58, 61 | 37, 31 |
 
 **Known fast touches, not cured.** In about 5 of 160 climbs the front tip meets the tread just after a nosing at .7 to .9 m/s, mostly along the ground, while the axle still rolls at .4 m/s: overlap .16 to .4 mm over its formula, sometimes a blow above 515 N.
 
-**Friction.** The test measures the ground under the tyres before the stairs. A wet or polished tread higher up cannot be seen from below. The robot then usually stops safely, but may roll back.
+**Friction.** `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration (.55) and from the torque (.45). It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
+| ground, 200 tests each (seeds 19400 to 19999, 0/2/4 kg) | mean error by cargo | spread by cargo | moves at most | nose at most |
+|---|---|---|---|---|
+| level | .001 .001 .005 | .023 .020 .021 | .11 m | 33 deg |
+| up to 1 deg | .005 -.007 .003 | .031 .029 .022 | .15 m | 55 deg |
+| up to 1 deg, rough up to .5 mm | -.004 .012 .009 | .040 .038 .030 | .15 m | 56 deg |
+| 1 to 2 deg, rough (100 tests, seeds from 18160) | - | up to .044 | .22 m | - |
+
+Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 13 of 600 tests) and accepted openly by the coordinator on 23 Dec: the robot asks for .3 m of free ground round itself. Above 1 deg it is not good enough:
+the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.
+
+**Arms.** They never come near each other on the stairs: 329 mm of air at least (control/arms.py), tips axle to axle 680 mm (84 needed), no arm above 85 deg against the body; first proof and last rehearsal replayed, seeds 13000 to 13189 and 15700 to 15919. Below 90 deg they are free of each other, the mast and the bays (cad/sweep.py).
+An arm above 90 deg, or tips nearer than 84 mm, is a failed climb in every count from 23 Dec 06:40 UTC on ("arms touch"). Called with folded arms `StairClimber` refuses ("arms folded"): unfold first, the front arm ahead.
 
 **Limits.** Main wheel on an edge 600 N repeated, 820 N once (540 until 22 Dec, 14 h UTC); on flat tread 1,440 N repeated (cl.py judged with 1,148 until 22 Dec, 20:30 UTC; set right on the wheel's calculation, `cad/README.md`);
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.

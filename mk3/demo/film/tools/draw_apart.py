@@ -1,13 +1,14 @@
 """How the robot is drawn apart in the shot `inside`: in the order and in the directions in which it really comes apart (mk3/out/sequence.json, proven by cad/sequence.py), so that
 no part goes through another one.
 
-    python3 tools/draw_apart.py write      LAYOUT below -> ways.json (read by filmspec.explode_offset)
+    python3 tools/draw_apart.py write .003      everything, without a hand: GROUPS and OPEN below -> free ways for all parts and screws -> every pair in steps of 1.5 mm -> ways.json with its proof (read by filmspec.explode_offset)
     python3 tools/draw_apart.py parts .002 "computer|console"      a quick look while working on LAYOUT: without screws, coarser, only these groups against everything
-    python3 tools/draw_apart.py mend       only the last part of write: screws that go through other screws find another way
-    python3 tools/draw_apart.py check      every pair of parts all the way, in steps of 1.5 mm: prints who goes through whom; exit 1 if any does
+    python3 tools/draw_apart.py mend       only the last part of write: starts from ways.json
+    python3 tools/draw_apart.py check      only the proof: every pair all the way, in steps of 1.5 mm, after known answers for the test itself; prints who goes through whom; exit 1 if any does
 
 What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
-off first goes farthest, all at the same time, so nothing there can catch up with anything. A new part of the CAD that is in no group stops the program."""
+off first goes farthest, all at the same time, so nothing there can catch up with anything. What the CAD has
+that GROUPS does not know leaves with the piece it leaves with in mk3/out/sequence.json; where two still meet, settle() gives the smaller one another way, at worst it rides along."""
 import json
 import multiprocessing
 import os
@@ -29,6 +30,7 @@ import pierce  # noqa: E402
 H, DEEP, REACH, FEW, LIMIT, THREAD = .002, .0004, .002, 5, .00015, .00035          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it; thin sheets: how far an edge may come out behind a face; a screw in its insert (the CAD draws an M3 thread, 0.31 mm deep, as a full bar)
 Y, OUT, LATE = (.08, .52), (.35, .5), (.6, .4); FIRST = [(0, .1), (.38, .14), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
 
+# How far each group goes: this is the look, chosen by eye. Whether it can go there is not decided here but counted.
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
 LR = lambda s, left, right: (0, left if s > 0 else -right, 0, *Y)      # along the axle; the left half goes further, because the camera looks from there: the ring and the drives stand free between the plates
 GROUPS = [
@@ -66,18 +68,36 @@ OPEN = [
 FRONT = {"power_button": 1, "charge_socket": -1, "lte_ant": -1, "wifi_ant0": -1, "wifi_ant1": -1, "speaker_F": 1, "speaker_R": -1}
 
 
+def order():
+    """How the robot really comes apart (mk3/out/sequence.json): {part: [(piece it leaves with, direction of the way out, place in the order), ...]}, first the piece that leaves the robot, then what this one opens into."""
+    U = json.load(open(os.path.join(FS.ROBOT, "sequence.json")))["units"]; o = {}
+
+    def walk(unit, only=None):
+        L = [m for m in reversed(U.get(unit, [])) if m.get("parts")]
+        for k, m in enumerate(L):
+            for n in m["parts"]:
+                if only is None or n in only: o.setdefault(n, []).append((m["what"], m["dir"], k / len(L)))
+            if m["what"] in U and m["what"] != unit: walk(m["what"], set(m["parts"]))
+    walk("robot"); return o
+
+
 def layout(names, centre):
-    """{part: moves}, {part: group}"""
-    W, G = {}, {}
-    for n in names:
-        g = next((g for g in GROUPS if re.fullmatch(g[1], n)), None)
-        if not g: raise SystemExit(f"{n} is in no group: GROUPS in tools/draw_apart.py")
+    """{part: moves}, {part: group}. A part that GROUPS does not know (the CAD is newer) leaves with those it leaves with in reality, and opens in the direction that sequence.json gives."""
+    W, G = {}, {}; known, new = [n for n in names if any(re.fullmatch(g[1], n) for g in GROUPS)], [n for n in names if not any(re.fullmatch(g[1], n) for g in GROUPS)]
+    for n in known:
+        g = next(g for g in GROUPS if re.fullmatch(g[1], n))
         side = 1 if centre[n][1] > 0 else -1
         if re.fullmatch(r"(arm|tip|skate|omni)_.*", n) and "_F" in n: side = -1 if re.fullmatch(r"arm_(act|ring)_.", n) else 1
         elif re.fullmatch(r"(arm|tip|skate|omni)_.*", n): side = 1 if re.fullmatch(r"arm_(act|ring)_.", n) else -1
         x = FRONT.get(n) or (1 if centre[n][0] > 0 else -1); long_ = g[0] in ("drawer", "drawer face", "belt panel")
         o = next((m(side) for p, m in OPEN if re.fullmatch(p, n)), None)
         W[n], G[n] = [list(m) for m in g[2](x if long_ else side)] + ([[*o, *LATE]] if o else []), f"{g[0]} {'F' if x > 0 else 'R'}" if long_ else f"{g[0]} {'L' if side > 0 else 'R'}" if g[0] in ("cap", "ring", "plug", "tyre", "disc", "edge", "shaft", "hub", "pack", "wiring", "half", "arm") else g[0]
+    if new:
+        O = order(); piece = lambda n, k: O[n][k][0] if len(O.get(n, ())) > k else None
+        for n in new:
+            c = O.get(n, []); kin = next((K for k in reversed(range(len(c))) if (K := [m for m in known if piece(m, k) == piece(n, k)])), []); near = min(kin or known, key=lambda m: float(np.linalg.norm(np.array(centre[m]) - centre[n])))
+            base = max((W[m] for m in kin), key=lambda w: sum(W[m] == w for m in kin)) if kin else []; W[n] = [*base, *([[*(np.array(c[-1][1]) * (.05 if kin else .20)).round(4).tolist(), *LATE]] if c else [])] if base or c else W[near]; G[n] = G[(kin or [near])[0]]
+            print(f"  new part {n}: leaves with {G[n]} ({c[0][0] if c else 'nearest: ' + near}), opens along {c[-1][1] if c else 'nothing'}", flush=True)
     return W, G
 
 
@@ -215,6 +235,55 @@ class Robot:
         N = [*self.names, *self.screws]; a = N[i]; o = [((a, b), self.cut(a, b, self.P[a], self.P[b])) for b in N[i + 1:] if not self.only or any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))]
         return [((a, b), (f"{1e3 * z:.2f} mm (at home {1e3 * h:.2f})", u, u)) for (a, b), (z, u, h) in o if z]
 
+    def clash(self, ways, step, enough=1):
+        """If these parts and screws went these ways {name: moves}: how many others would they go through (counted up to `enough`)."""
+        A = {n: self.path(n, w) for n, w in ways.items()}; k = 0
+        for n, a in A.items():
+            for m in [*self.names, *self.screws]:
+                if m in A or m not in self.P: continue
+                if self.pair(n, m, a, self.P[m], step, True)[0] or self.cut(n, m, a, self.P[m], True)[0]:
+                    k += 1
+                    if k >= enough: return k
+        return k
+
+    def settle(self, step, bad, turns=80):
+        """No two may go through each other: as long as a pair does (bad: from all()), the smaller side of it gets another way. First the smallest change that frees it; at worst it rides along with the other one, and that ends it for certain."""
+        done, D, N = [], np.vstack([np.eye(3), -np.eye(3)]), [*self.names, *self.screws]
+        for turn in range(turns):
+            if not bad: break
+            a, b = max(bad, key=lambda k: sum(k[0] in x or k[1] in x for x in bad)); T, seen = [], []
+            same = lambda n: [m for m in N if self.W[m] == self.W[n] or self.W[n] and "#" in m and self.W[m][:len(self.W[n])] == self.W[n]]      # with the screws that ride along
+            for n, o in sorted(((a, b), (b, a)), key=lambda x: ("#" not in x[0], len(same(x[0])))):
+                for M in ([n], same(n)):
+                    if o in M or sorted(M) in seen: continue
+                    seen.append(sorted(M)); big, k = len(M) > 1, len(self.W[n])
+                    T += [(M, {m: self.W[m] + [[*(d * l).round(4).tolist(), *w]] for m in M}, (big, .5 + l)) for l in ((.02, .05) if big else (.012, .02, .04, .07)) for w in ((.42, .3), (.2, .3), (.6, .4), (0, .1)) for d in D]
+                    if k > 1: T += [(M, {m: [*self.W[m][:k - 1], [*(np.array(self.W[n][-1][:3]) * f).round(4).tolist(), *self.W[n][-1][3:]], *self.W[m][k:]] for m in M}, (big, 1 - f)) for f in (.75, .5, .25, 0)]
+                    T.append((M, {m: self.W[o] + self.W[m][k:] for m in M}, (big, 9)))
+            T.sort(key=lambda t: (t[2][0] and len(t[0]) > 30, *t[2])); now = dict(zip(map(str, seen), self.run("clash", [({m: self.W[m] for m in M}, step, 99) for M in seen]))); C = []
+            while len(C) < len(T) and 0 not in C: C += self.run("clash", [(t[1], step, 12) for t in T[len(C):len(C) + 48]])
+            if 0 in C: (M, w, _), what = T[C.index(0)], "free"
+            else:
+                g = [now[str(sorted(t[0]))] - c for t, c in zip(T, C)]; i = int(np.argmax(g)); M, w, _ = T[i]; what = f"{C[i]} left of {now[str(sorted(M))]}"
+                if g[i] <= 0 or turn > turns // 2: M, w, _ = [t for t in T if t[2][1] == 9][turn % 2 if len(seen) > 1 else 0]; what = "rides along"
+            n = M[0]; print(f"  {a} / {b}: {len(M)} parts ({n} ...) now {w[n]}: {what}", flush=True); done.append((a, b, len(M), n, w[n], what)); bad = self.changed(w, bad, step)
+        return bad, done
+
+    def changed(self, w, bad, step):
+        """These parts get these ways: what is left of `bad`, with what is new."""
+        self.W.update(w)
+        for m in w: self.P[m] = self.path(m)
+        bad = {k: c for k, c in bad.items() if k[0] not in w and k[1] not in w}; bad.update(x for y in self.run("against", [(m, sorted(w), step) for m in w]) for x in y); return bad
+
+    def against(self, n, moved, step):
+        """The pairs of one part with everybody, when it has got another way."""
+        o = []
+        for m in [*self.names, *self.screws]:
+            if m == n or m in moved and m < n: continue
+            c, h = self.pair(n, m, self.P[n], self.P[m], step), self.cut(n, m, self.P[n], self.P[m])
+            if c[0] or h[0]: o.append(((n, m), (f"{c[0]} points, {1e3 * h[0]:.2f} mm", h[1] if h[0] else c[1], h[1] if h[0] else c[2])))
+        return o
+
     def all(self, step):
         """Everybody against everybody, in both ways of looking: points behind surfaces, and edges through faces."""
         self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; J = range(len(self.P)); o = {k: (f"{c[0]} points", *c[1:3]) for r in self.run("row", [(i, None, step) for i in J]) for k, c in r}
@@ -258,21 +327,26 @@ if __name__ == "__main__":
         for (a, b), c in bad.items(): by.setdefault(tuple(sorted((R.G.get(a, "screw"), R.G.get(b, "screw")))), []).append((c[0], a, b, round(c[1], 2), round(c[2], 2)))
         for g, L in sorted(by.items(), key=lambda x: -len(x[1])): print(f"{g[0]} / {g[1]}: {len(L)} pairs", *[f"{a} / {b} ({c}, {x} to {y})" for c, a, b, x, y in L[:12]], sep="; ")
         print(f"{len(bad)} pairs of parts go through each other, {time.time() - t0:.0f} s", flush=True)
+    done = []
     if sys.argv[1] in ("parts", "write"):
-        S, R.screws = R.screws, []; bad = R.all(step); tell(bad); R.screws = S
+        S, R.screws = R.screws, []; bad = R.all(step); tell(bad)
         if sys.argv[1] == "parts": sys.exit(1 if bad else 0)
-        got = dict(zip(R.screws, R.run("hold", [(n,) for n in R.screws]))); print(f"screws: {sum(g[1] in R.W.values() for g in got.values())} ride with a part, {time.time() - t0:.0f} s")
-        for n, g in got.items():
-            if g[2]: print(f"  {n}: no free way; best {g[1]} through {g[2][:4]}")
-        at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
-        keep_(dict(parts=R.W, screws={n: g[1] for n, g in got.items()}, at=at)); FS.moves.cache_clear()
+        if bad: bad, done = R.settle(step, bad); tell(bad)
+        R.P = {n: R.path(n) for n in R.names}; R.screws = S; got = dict(zip(R.screws, R.run("hold", [(n,) for n in R.screws]))); print(f"screws: {sum(g[1] in R.W.values() for g in got.values())} ride with a part, {time.time() - t0:.0f} s", flush=True)
+        R.W.update({n: g[1] for n, g in got.items()})
+    else: w = FS.moves(); R.W = {**w["parts"], **w["screws"]}
     if sys.argv[1] == "check" and (n := pierce.test()): sys.exit(f"{n} known answers are wrong: pierce.py")
-    w = FS.moves(); R.W = {**w["parts"], **w["screws"]}; bad = R.all(step); tell(bad)
-    if sys.argv[1] in ("write", "mend") and bad:                  # a screw that goes through something after all, most often another screw or its insert: a way that is free of them too
-        for a, b in list(bad):
-            n = next((x for x in (b, a) if "#" in x and "brass" not in x), None)
-            if not n: continue
-            g = R.hold(n, [m for m in R.screws if m != n and not ((R.parts[m].lo > R.parts[n].hi + .03) | (R.parts[m].hi < R.parts[n].lo - .03)).any()]); print(f"  {n}: {g[1]}", *g[2][:4]); w["screws"][n] = R.W[n] = g[1]; R.P[n] = R.path(n)
-        bad = {k: c for k in bad if (c := R.pair(*k, R.P[k[0]], R.P[k[1]], step))[0] or (c := R.cut(*k, R.P[k[0]], R.P[k[1]]))[0]}; tell(bad); w.pop("proof", None); keep_(w); sys.exit("now: tools/draw_apart.py check")
-    if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w, True), pairs=len(bad), step=step)})      # verify.py asks for it
-    sys.exit(1 if bad else 0)
+    for turn in range(1 if sys.argv[1] == "check" else 4):          # screws that go through each other, and what only the fine steps show
+        fine = min(step, .0015) if turn or sys.argv[1] == "check" else step; bad = R.all(fine); tell(bad)
+        if sys.argv[1] == "check" or not bad and fine <= .0015: break
+        if bad:
+            for k in [k for k in bad if any("#" in x for x in k)]:      # a screw is asked first whether it knows another way, this time with the other screws in view
+                n = next((x for x in reversed(k) if "#" in x and "brass" not in x), None)
+                if n and k in bad: g = R.hold(n, [m for m in R.screws if m != n and not ((R.parts[m].lo > R.parts[n].hi + .03) | (R.parts[m].hi < R.parts[n].lo - .03)).any()]); bad = R.changed({n: g[1]}, bad, fine)
+            bad, d = R.settle(fine, bad); done += d; tell(bad)
+    if sys.argv[1] != "check":
+        at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
+        w = dict(parts={n: R.W[n] for n in R.names}, screws={n: R.W[n] for n in R.screws}, at=at)
+        if done: print(f"{len(done)} ways were changed by the program itself:", *done, sep="\n  ")
+    if fine <= .0015 and not R.only: w["proof"] = dict(key=FS.moves_key(w, True), pairs=len(bad), step=fine)      # verify.py asks for it
+    keep_(w); print(f"{len(bad)} pairs left", flush=True); sys.exit(1 if bad else 0)

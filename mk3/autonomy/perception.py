@@ -17,7 +17,7 @@ from scipy.optimize import linear_sum_assignment
 import paths  # noqa: F401
 import spec
 import fast
-from fast import HAVE, alone, march, through_floor
+from fast import HAVE, alone, march, seen_through, through_floor
 
 CELL = 0.05
 HEAD = 0.80                       # the raised mast ends 0.72 m above the ground: higher things are not obstacles
@@ -50,6 +50,7 @@ class ElevationMap:
         self.t_az = np.full(self.AZ, NEVER)                        # when each direction of the LiDAR (from its front, 5 deg each) last returned anything at all
         self.hb, self.ev = np.zeros((n, n), np.int64), f(0.0)       # heights at which something was hit there, and how much that weighs against rays that pass (fast.march)
         self.thru, self.t_thru = np.zeros((n, n), np.int64), 0.0   # heights at which rays went through (bits: fast.march) in these 2 s, and shifted by 16 in the 2 s before
+        self.votes, self.t_hole = f(0.0), f(NEVER)                  # rays that went through the floor stored there (fast.seen_through); when that took it out of the map
         self.t = 0.0
         self.fine = FineMap()
         self.spot = self.before = None                             # where the robot was put down (_guess); what an earlier map knew to be plain ground: f(X, Y)
@@ -101,7 +102,7 @@ class ElevationMap:
         if m < i < self.N - m and m < j < self.N - m:
             return
         di, dj = [int(round((k - self.N // 2) / TILE)) * TILE for k in (i, j)]
-        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0), (self.hb, 0), (self.ev, 0.0)):
+        for a, fill in ((self.h, np.nan), (self.var, 1.0), (self.t_seen, NEVER), (self.t_hit, NEVER), (self.t_free, NEVER), (self.up, 0.0), (self.born, NEVER), (self.side, 0.0), (self.mx, 0.0), (self.my, 0.0), (self.mn, 0.0), (self.thru, 0), (self.hb, 0), (self.ev, 0.0), (self.votes, 0.0), (self.t_hole, NEVER)):
             b = np.roll(a, (-di, -dj), (0, 1))
             for ax, d in ((0, di), (1, dj)):
                 if d:
@@ -131,6 +132,11 @@ class ElevationMap:
         n = 2 * (self.HALF // TILE) * TILE
         if HAVE and len(L):
             L = L[~through_floor(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j])]
+            V = np.maximum(self.votes[sl_i, sl_j], 0.0) * 0.7
+            c = seen_through(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j], V, self.t_hole[sl_i, sl_j], t)
+            self.votes[sl_i, sl_j] = V
+            i, j = c // n + sl_i.start, c % n + sl_j.start
+            self.h[i, j], self.var[i, j], self.ev[i, j], self.t_hole[i, j] = np.nan, 1.0, 0.0, t
         P = np.concatenate([L, D])
         k = len(L)
         ix, iy = np.floor((P[:, 0] - corner[0]) / CELL).astype(np.int64), np.floor((P[:, 1] - corner[1]) / CELL).astype(np.int64)
@@ -176,6 +182,8 @@ class ElevationMap:
             gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, thru, up, hit, hb, ev, t, 0.05, 6.0, 0.12)
             born.ravel()[gone], hb.ravel()[gone], ev.ravel()[gone] = NEVER, 0, 0.0
             h.ravel()[gone], var.ravel()[gone] = np.nan, 1.0       # not there, but how deep the ground is there has yet to be seen
+            c = gone[V.ravel()[gone] > 0.0]
+            self.t_hole[c // n + sl_i.start, c % n + sl_j.start] = t
         elif fr is not None:
             f = fr[0]
             free.ravel()[f], thru.ravel()[f] = t, 0xFFFF

@@ -226,7 +226,8 @@ class Actors:
         """The mast's pinion turns as its rack rises (z). It is hidden in most shots, but verify.py looks at every part."""
         o = self.parts.get("pinion")
         if o is None or self.s.get("explode") is not None: return
-        N = json.load(open(os.path.join(ROBOT, "robot.json")))["nodes"]; side = 1 if N["rack"]["centre"][0] > N["pinion"]["centre"][0] else -1; q = np.array(o.bound_box); c = (q.min(0) + q.max(0)) / 2 + np.array(o.location)
+        N = json.load(open(os.path.join(ROBOT, "robot.json")))["nodes"]; side = 1 if N["rack"]["centre"][0] > N["pinion"]["centre"][0] else -1; q = np.empty(3 * len(o.data.vertices)); o.data.vertices.foreach_get("co", q); q = q.reshape(-1, 3)      # not o.bound_box: that one is still from before the axes were turned
+        c = (q.min(0) + q.max(0)) / 2 + np.array(o.location)
         R = .00075 * round((np.ptp(q[:, 2]) / 2 - .0015) / .00075)      # pitch circle from the part itself: module 1.5, the tip 1.5 mm above it (robot.glb has 20 teeth, cad/body.py meanwhile 17)
         e = bpy.data.objects.new("pinion_axis", None); self.col.objects.link(e); e.parent, e.location = o.parent, c; o.parent = e; o.matrix_basis = Matrix.Translation(-Vector(c)) @ o.matrix_basis; self.meta["pinion"]["body"] = "pinion"; channels(e)("rotation_euler", 1, self.k, -side * z / R)
 

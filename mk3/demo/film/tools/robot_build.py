@@ -80,7 +80,7 @@ def slerp(a, b, x):
 def frame(plan, u, r):
     """Where the middle of a unit's axes is at the moments r: robot, then every unit on the way to it."""
     if u == "robot": return np.outer(plan["z0"] + (LIFT - plan["z0"]) * ease(r, *RISE), [0, 0, 1.0])
-    m = plan["units"][u]; x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .25, 1); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * go(1.5 * x) / 1.25, m["dir"])) + S[:, None] * np.array(m["at"])
+    m = plan["units"][u]; x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .3, 1); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * go(2 * x) / float(go(.6)), m["dir"])) + S[:, None] * np.array(m["at"]) + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0]))
 
 
 def arms(plan, body, r):
@@ -312,6 +312,12 @@ def schedule(B, free=False):
     todo = [[.5, "robot", B.items("robot"), 0]]; listed = set(members("robot")); extra = [n for n in P if n not in listed]; print(f"{len(listed)} pieces in the sequence, {len(extra)} extra: " + " ".join(extra[:60]), flush=True)
     F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else lying(B.wire[n], x) for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late, seat, lines, flat = [], 0.0, {}, {}, {}
 
+    def out(q, t=None):
+        """Corners of a piece in the pose of the assembly: arms swung out."""
+        t = B.tri[q] if t is None else t; a = arms(plan, B.body[q], np.array([99.0])); return t if a is None else (a[0] + qrot(np.tile(a[1], (t.size // 3, 1)), t.reshape(-1, 3) - a[0])).reshape(t.shape)
+
+    def beside(v, T, d): E = np.linalg.svd(d[None])[2][1:]; a, b = T.reshape(-1, 3) @ E.T, v @ E.T; return bool(((b.min(0) < a.max(0) + .015) & (b.max(0) > a.min(0) - .015)).all())
+
     def leaves(m): return P[P[m]["on"]].get("t", 1e9) if "on" in P[m] else P[m].get("t", 1e9)      # when it leaves its unit
 
     def fly(n, u, m, t, c=0):
@@ -341,7 +347,7 @@ def schedule(B, free=False):
 
     def clash(n, group=None):
         """First thing in the way of piece n (or of a unit with these members)."""
-        if group: x = U[n]; T = np.concatenate([B.tri[q] for q in group]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; p, q, _ = pose(plan, next(g for g in group if B.body[g] == "base" or not arms(plan, B.body[g], np.zeros(1))), W.r); rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); s = .25
+        if group: x = U[n]; T = np.concatenate([out(q) for q in group]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); s = .3
         else: x = P[n]; p, q, v = W.way(n); mid, box, rad, s = B.mid[n], (W.lo[W.i[n]], W.hi[W.i[n]]), B.rad[n], x["s"]
         if n not in seat:                                        # who is in the same unit still, and until when: pairs on the line that sequence.py proved
             own = {W.i[g] for g in group} if group else {W.i[g] for g in [n] + stuckon.get(n, [])}; home = P[n]["in"] if not group else x["in"]; seat.clear(); begin = np.array([-1e9 if not (P[m]["in"] == home or up(P[m]["in"], home)) else min([leaves(m)] + [U[w]["t"] for w in line_of(P[m]["in"], home)]) for m in W.N]); seat[n] = begin, np.isin(np.arange(len(W.N)), list(own)), thick(n, group)
@@ -358,7 +364,7 @@ def schedule(B, free=False):
     def ride(g, t, T, s):
         p, q, v = W.way(g); c = p + qrot(q, np.tile(B.mid[g], (len(p), 1))); ks = np.arange(int(t / DT), min(int((t + T) / DT) + 2, len(W.r))); begin, own, _ = next(iter(seat.values())); r = W.r[ks]; free = own[:, None] | (r[None] <= t + s * T) & (r[None] <= begin[:, None]); return W.hits(B.model(g), (W.lo[W.i[g]], W.hi[W.i[g]]), c, B.rad[g], p, q, ks, free)
 
-    def thick(n, group): return B.mesh(np.concatenate([B.thin(q) if q not in B.wire else B.tri[q] for q in group])) if group else B.model(n)
+    def thick(n, group): return B.mesh(np.concatenate([out(q, B.thin(q) if q not in B.wire else None) for q in group])) if group else B.model(n)
 
     def line_of(a, b):
         """Units on the way from a up to (not with) b."""
@@ -385,16 +391,19 @@ def schedule(B, free=False):
         if k == len(L): todo.pop(i); continue
         n, m = L[k]; todo[i][3] += 1; done += 1
         if B.Q.get(n):
-            M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if F[q]], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([B.tri[q] for q in M]); at = np.array([at[0], at[1], 0]) - (T.min((0, 1)) + T.max((0, 1))) / 2 * [1, 1, 0] + [0, 0, .32 - T[..., 2].min()]
-            best = None
-            for w in DELAY:
-                for h in (0, .15, .3):
-                    U[n] = dict({"in": u}, t=round(t + w, 4), T=.8, dir=d.round(5).tolist(), L=round(float(np.ptp(T.reshape(-1, 3) @ d)) + .06, 4), at=(at + [0, 0, h]).round(4).tolist())
-                    for q in M: P[q]["in"] = n
-                    bad = None if free else clash(n, M); best = best or (dict(U[n]), bad)
-                    if not bad: break
+            M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if F[q]], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([out(q) for q in M]); at = np.array([at[0], at[1], 0]) - (T.min((0, 1)) + T.max((0, 1))) / 2 * [1, 1, 0] + [0, 0, .32 - T[..., 2].min()]
+            best, i_, c, mid = None, 0, 0, (T.min((0, 1)) + T.max((0, 1))) / 2; seat.clear(); lines.clear()
+            for q in M: P[q]["in"] = n
+            L_ = max([float(np.ptp(T.reshape(-1, 3) @ d))] + [min(.9, float((B.hull(q) @ d).max() - (T.reshape(-1, 3) @ d).min())) for q in members(u) if q not in M and leaves(q) > 1e8 and P[q]["in"] == u and q not in B.wire and beside(B.hull(q), T, d)]) + .03
+            for go_ in range(1 if free else 40):
+                w = DELAY[i_]; h = .15 * (c % 3); x = U[n] = dict({"in": u}, t=round(t + w, 4), T=round(.8 + L_ / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L_, 4), at=(at + [0, 0, h]).round(4).tolist())
+                if c: o = np.cross(d, [0, 0, 1.0]); o = o / np.linalg.norm(o) if np.linalg.norm(o) > .1 else np.array([1.0, 0, 0]); x["by"] = (dict(out=d, line=d, down=np.array([0, 0, -1.0]), left=o, right=-o, up=np.array([0, 0, 1.0]), leftup=(o + d) / 1.4, rightup=(d - o) / 1.4)[ROUND[(c - 1) % len(ROUND)]] * (.35 + .25 * ((c - 1) // len(ROUND)))).round(4).tolist()
+                bad = None if free else clash(n, M); best = best or (dict(U[n]), bad)
                 if not bad: break
+                y = P.get(bad[1]); moving = y and leaves(bad[1]) - .05 < bad[0] < leaves(bad[1]) + y.get("T", 1) or y and y["in"] != u and y["in"] != "robot"; c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += c == 0
+                if i_ == len(DELAY): break
             if bad: U[n] = best[0]; stuck.append((n, best[1])); w = 0
+            if os.environ.get("TALK"): print(f"  UNIT {n} of {u}: {'NOT FREE' if bad else 'free'} at r = {U[n]['t']:.2f}, asked {t:.2f}, try {go_ + 1}, first in the way {best[1]}, last {bad}", flush=True)
             if W: [W.put(q) for q in M]
             t = U[n]["t"]; todo.append([t + .4, n, B.items(n), 0]); todo[i][0] = t + .05; late = max(late, w); continue
         if not F[n]: continue
