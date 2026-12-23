@@ -357,7 +357,7 @@ class Belief:
 # ---------------------------------------------------------------------- what the robot does while it has nobody
 PERHAPS, APART = .1, 2.5                                     # share from which somebody is worth going nearer; m it keeps from them
 SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way, m before the place (from farther off a corner still hides them), s per look, s without the guide until it says "lost"
-STUCK = 4.0                                                  # s without coming .3 m nearer: the place cannot be reached (things or people beside it), it looks from where it is
+STUCK, LOOKS = 4.0, 3                                        # s without coming .3 m nearer: something or somebody is in the way, it looks round from where it is; so many looks, then it goes on
 
 
 class Search:
@@ -370,7 +370,7 @@ class Search:
         d = self.me - belief.last[0]
         self.to = belief.last[0] + d * min(OFF / max(np.linalg.norm(d), 1e-6), 1.0)
         self.way, self.phase, self.n, self.since, self.seen, self.asked = 0.0, "go", 0, -9.0, [], set()
-        self.near = 1e9, t
+        self.near, self.again = (1e9, t), None              # .. and after how many looks it goes on to the last sure place, if something kept it from getting there
 
     def step(self, t, me, free=lambda P: True, path=(), cloud=None):
         me = np.asarray(me, float)
@@ -382,9 +382,12 @@ class Search:
             if c is not None and (len(self.seen) >= 3 or c["b"] >= RIVAL):
                 d = me - c["x"]
                 self.asked |= c["kin"]
+                self.again = None
                 if np.linalg.norm(d) > APART + .5:
                     self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
                     self.near = 1e9, t
+            elif self.again is not None and len(self.seen) >= self.again:
+                self.phase, self.near, self.again = "go", (1e9, t), None
         if self.phase == "go":
             n = float(np.linalg.norm(self.to - me))
             if n < self.near[0] - .3:
@@ -392,6 +395,8 @@ class Search:
             line = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me)
             if n > .35 and t - self.near[1] < STUCK and self.way < FAR_OFF and (free(np.asarray(path)[:, :2]) if len(path) else free(line)):
                 return dict(xy=self.to, heading=None, v=SLOW, state="going", n=self.n)
+            if t - self.near[1] >= STUCK and not self.asked:
+                self.again = len(self.seen) + LOOKS
             self.phase, self.stand, self.since = "look", me.copy(), -9.0
         if t - self.since > HOLD:
             H = np.arange(0, 2 * math.pi, math.pi / 9)
