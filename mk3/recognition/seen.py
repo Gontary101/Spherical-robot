@@ -7,7 +7,7 @@ What a name changes for the robot. It adds caution or meaning and nothing else.
         tracks   Tracker.people(all=True): (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen)
         cloud    LiDAR points 0.3 to 1.6 m over the ground, (n, 3): x, y in the odometry frame, height over the ground
 
-    seen.movers    rows like `tracks` for people, dogs and bicycles that stand and that the tracker does not hold: known before they walk
+    seen.movers    rows like `tracks` for people and dogs that stand (and bicycles that have moved) and that the tracker does not hold: known before they walk
     seen.v_max     speed limit now (m/s); inf when no name asks for one
     seen.closed    [(x, y, r, until)] the gap between two people who stand together
     seen.loose     [(x, y, r, cls)] stays an obstacle now, does not belong into the lasting map
@@ -25,7 +25,7 @@ out, and its limits are joined to the others by min() and by adding rows. So a w
 |---|---|
 | person    | known while standing, before they walk (planner keeps 0.8 m where there is room); at most 1.0 m/s within 1.5 m; the gap between two who stand together is closed; in the way: wait and ask, never push |
 | dog       | like a person, slower and wider: 0.8 m/s within 2 m |
-| bicycle   | like a person at 1.0 m/s: somebody may ride off |
+| bicycle   | at most 1.0 m/s near it: somebody may ride off. It gets a person's distance once it has moved; parked it is the obstacle it is (whoever stands at it or sits on it has their own name) |
 | ball      | rolling: at most 0.8 m/s within 5 m, and for 5 s after: a child may follow. Lying: 1.2 m/s within 1.0 m. Goal of "lost ball" |
 | car       | may move off: at most 1.0 m/s within 1.5 m of its near side; not learned as lasting |
 | chair     | may be moved by somebody: stays out of the lasting map |
@@ -181,7 +181,7 @@ class Seen:
 
     def _standing(self, tracks):
         return [k for k in self.K.values() if k["cls"] in WALKS and k["track"] is None and k["measured"] and ROBOT + .15 < np.linalg.norm(k["xy"] - self.xy) < REACH
-                and self.t - k["body"] < GONE and not self._post(k) and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
+                and self.t - k["body"] < GONE and not self._post(k) and (k["cls"] != "bicycle" or k["moved"]) and all(math.dist(k["xy"], r[1:3]) > .45 for r in tracks)]
 
     def _post(self, k):
         """Is this "person" a bollard of the map? Only if nothing at all speaks against it."""

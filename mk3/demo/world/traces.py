@@ -267,7 +267,8 @@ def joints(coll):
         o.data.polygons.foreach_get("material_index", k)
         q = np.empty(len(t), np.int32)
         o.data.loop_triangles.foreach_get("polygon_index", q)
-        old, lime = [[i for i, m in enumerate(o.data.materials) if m.name.split(".")[0] in names] for names in (("wall_old_s", "wall_old_l"), ("wall_old_j",))]
+        old, lime, cope = [[i for i, m in enumerate(o.data.materials) if m.name.split(".")[0] in names] for names in (("wall_old_s", "wall_old_l"), ("wall_old_j",), ("coping",))]
+        lid = BVHTree.FromPolygons(v.tolist(), t[np.isin(k[q], cope)].tolist(), all_triangles=True)
         joint, t = t[np.isin(k[q], lime)], t[np.isin(k[q], old) & (v[t][..., 0].min(1) < C["x0"] + 0.4)]
         T = BVHTree.FromPolygons(v.tolist(), t.tolist(), all_triangles=True)
         ym, zu = (y0 + y1) / 2, float(under[1])
@@ -288,23 +289,30 @@ def joints(coll):
         F = np.array([F[i:i + 5].min() for i in range(len(F) - 4)])
         F = np.array([F[i:i + 5].mean() for i in range(len(F) - 4)])                # nowhere farther out than before the smoothing
         c = np.linspace(0, math.pi / 2, 7)
-        path = [(F[0] + R + d, ya, 0, -1) for d in np.linspace(0.060, 0.002, 12)] + [(F[0] + R - R * math.sin(a_), ya + R - R * math.cos(a_), -math.sin(a_), -math.cos(a_)) for a_ in c]
-        path += [(x, y, -1, 0) for x, y in zip(F[1:-1], ys[1:-1])]
-        path += [(F[-1] + R - R * math.cos(a_), yb - R + R * math.sin(a_), -math.cos(a_), math.sin(a_)) for a_ in c] + [(F[-1] + R + d, yb, 0, 1) for d in np.linspace(0.002, 0.060, 12)]
+
+        def path(s, f0=F[0], f1=F[-1]):                       # along one side, round the corner, the front, round the corner, the other side; s farther in: x, y, normal
+            q = max(R - s, 0.0004)
+            r = [(x, ya + s, 0, -1) for x in np.linspace(f0 + R + 0.060, f0 + s + q + 0.002, 12)] + [(f0 + s + q - q * math.sin(a_), ya + s + q - q * math.cos(a_), -math.sin(a_), -math.cos(a_)) for a_ in c]
+            r += [(x + s, y, -1, 0) for x, y in zip(F[1:-1], np.linspace(ya + s + q, yb - s - q, len(ys))[1:-1])]
+            return r + [(f1 + s + q - q * math.cos(a_), yb - s - q + q * math.sin(a_), -math.cos(a_), math.sin(a_)) for a_ in c] + [(x, yb - s, 0, 1) for x in np.linspace(f1 + s + q + 0.002, f1 + R + 0.060, 12)]
+
+        def top(x, y):                                        # the coping above: its lower edge is rounded, the mortar is pressed up to 5 mm into that corner
+            z, hit = zu + (x - under[0]) * e[1] / e[0], lid.ray_cast((x, y, zu - 0.05), (0, 0, 1))[0]
+            return (z + 0.005 if hit is None else min(hit.z, z + 0.005)) + 0.0005
         rows, wob = [], float(r.uniform(0, 9))
         for h in np.linspace(0, 1, 9):
             row = []
-            for x, y, nx, ny in path:
-                top = zu + (x - under[0]) * e[1] / e[0] + 0.0005
-                z = zt - 0.004 + (top - zt + 0.004) * h
+            for x, y, nx, ny in path(0.0):
+                z = zt - 0.004 + (top(x, y) - zt + 0.004) * h
                 k = hollow(y) * math.sin(math.pi * h) ** 0.8
                 d = 0.0030 * k + 0.0010 * k * math.sin(41 * (x + y) + wob)
                 row.append((x - nx * d, y - ny * d, z))
             rows.append(row)
+        rows += [[(x, y, top(x, y)) for x, y, _, _ in path(s)] for s in (0.0035, 0.009, 0.016)]                       # over its upper edge and in to where the coping is flat
         P = np.array(rows)
-        P[1:-1] = P[1:-1] + 0.5 * (rough(P[1:-1], (-1, 0, 0), wob) - P[1:-1])
+        P[1:8] = P[1:8] + 0.5 * (rough(P[1:8], (-1, 0, 0), wob) - P[1:8])
         s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P[4], axis=0), axis=1))])
-        b.sheet(P, "mortar_old", np.stack([np.broadcast_to(s, P.shape[:2]), P[..., 2]], -1), uvoff=False)
+        b.sheet(P, "mortar_old", np.stack([np.broadcast_to(s, P.shape[:2]), P[..., 2] + 0.9 * (P[..., 0] - P[4:5, :, 0])], -1), uvoff=False)
     W = {w[0]: w for w in L.WALLS}
     x, y = W["south_wall"][1], W["south_wall"][4]             # the corner of the two walls
     line = np.array([(x - 0.028, y + 0.013), (x - 0.010, y + 0.0105), (x + 0.008, y + 0.009), (x + 0.018, y + 0.001), (x + 0.028, y - 0.010), (x + 0.038, y - 0.030)])

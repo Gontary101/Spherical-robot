@@ -147,10 +147,44 @@ now climbs only where the planner allows the height). Seed 255 gave the same cou
 | version 2: off at the end, before -> after closing loops, m | 0.54 -> 0.02 | 0.37 -> 0.02 | 0.21 -> 0.08 | 0.34 -> 0.02 | 0.05 -> 0.03 | 0.39 -> 0.07 | 0.71 -> 0.02 | 0.06 -> 0.07 |
 | version 2: false loops / taken | 0 / 20 | 0 / 25 | 0 / 20 | 0 / 19 | 0 / 12 | 0 / 16 | 0 / 80 | 0 / 15 |
 
-One false cut in 64.6 min (3874 s, 2975 m; both versions scored here with the same function, `score.py calm`); the mark was at most one in 60 min. The new drive 256 is to be added. The large slips (100 to 215 mm) of version 1 are gone in all eight drives; over 100 m version 2 is better in four, the same in two, and worse in 213 and a little in 113.
+One false cut in 64.6 min (3874 s, 2975 m; both versions scored here with the same function, `score.py calm`); the mark was at most one in 60 min. With the new drive 256: one in 72.2 min. The large slips (100 to 215 mm) of version 1 are gone in all eight drives; over 100 m version 2 is better in four, the same in two, and worse in 213 and a little in 113.
 (a) Cuts at 50 and 54 s belong to its fall at the loading ramp. (b) 114 at 48 s, x 21, y -25: straight on at 1 m/s along a smooth street front, wheels right to the centimetre. The scans fitted well (95 %) and still pulled 0.9 m along the street within a second; the filter did not follow them, because it knew that a smooth
 front says nothing along the street, but the test for the cut adds up the pull without asking that. The place was joined again after 295 m and 372 s, when the robot came back to ground it knew; until then it said that it does not know where it is. In use that means standing or turning back for nothing. Cure for a version 3: count
 the pull only along directions that the scan fixes. The slips near x 25, y -26 lie in the same street.
+
+**The new drive 256 (the round, 357 m, 455 s; pushes of 150 N at 50, 80 and 262 s; counted once, 23 Dec).** Drift 0.24 % over 100 m (95 %: 0.55 %); off at the end 0.49 -> 0.06 m; places passed twice 0.23 -> 0.02 m apart; 0 false of 22 loops; largest slip 93 mm within 2 s, during the third push.
+Cuts: at 51 and 53 s after the first push (it moved while the wheels stood; place known again after 6.4 m, 7 s), none at the second push, at 264 to 268 s when the robot tumbled down a slope of 20 % after the third (known again after 60 m, 94 s). No cut without an event. While it says that it knows its place: at most 0.46 m off.
+Version 2 in ordinary driving altogether: 0 false of 229 loops in 9 drives.
+
+### Streets that look alike (version 2): the mark, no false loop, is MISSED
+An artificial town of identical houses (`alike.py`), 6 towns (seeds 31 to 36), 0, 1 or 3 things (bins, bushes) per 10 m of street to tell them apart, odometry error 0.3 or 2 % of the way; each once as it is and once cut and carried 20 m after 330 m.
+| | runs | loops taken | runs with a false one | |
+|---|---|---|---|---|
+| as it is | 36 | 547 | **4** (8 loops) | seed 31 with 3 things; seed 33 with 0, 1 and 3 things; all at 0.3 %. So 2 of 6 towns |
+| cut, carried 20 m | 36 | 283 | 0 | but with 0 or 1 thing only 1 of 24 runs found its place again; with 3 things all 12, after 115 to 160 m |
+
+It is always the same mistake: new ground that looks like known ground 12 m further on. The true place is not in the map, so nothing speaks against it; two loops 5 m apart agree; both are 12.0 m wrong, and until then the odometry was less than 1.1 m off. The robot is "sure" and 12 m wrong.
+In two of the four runs right loops threw the false ones out after 50 and 55 m (once with a third loop, further back); in the other two they stayed, the robot's own place came back after 105 and 145 m, but the map stays bent by up to 6.4 m.
+Cure, for version 3: the more a loop contradicts the odometry, the more it has to prove.
+
+**How far the odometry can be trusted.** Not by the filter's own word: the 95 % radius from `LIO.sure` stays at 2 cm, because the map it is held against rolls along with the robot; it covers the true drift over 10 m in 77 to 82 %, over 100 m in 9 to 10 %, over 200 m in 1 to 2 % of all pieces. Nobody may use it as an error of the place.
+Measured instead, 9 drives, version 2: over 100 m (5549 pieces) 95 % below 0.23 to 0.26 m, 99 % below 0.34 to 0.52 m, largest 0.75 m and 0.71 deg; over 200 m (3387 pieces) 0.39 to 0.49 m (95 %), largest 0.67 m and 0.95 deg.
+
+### Made harder on purpose (version 2, the 8 known drives)
+| off at the end, m, before -> after closing loops | 112 | 213 | 111 | 113 | 217 | 116 | 215 | 114 |
+|---|---|---|---|---|---|---|---|---|
+| odometry 1 % worse | 1.15 -> 0.05 | 0.84 -> 0.08 | 1.03 -> 0.07 | 0.76 -> 0.08 | 0.59 -> 0.06 | 1.29 -> 0.10 | 0.89 -> 0.06 | 2.03 -> 0.05 |
+| 3 % worse | 2.76 -> 0.11 | 2.20 -> 0.21 | 2.75 -> 0.11 | 2.29 -> 0.15 | 1.70 -> 0.17 | 3.59 -> 0.14 | 2.27 -> 0.60 | 4.83 -> 0.10 |
+| 3 % worse, other seed | 9.59 -> 0.06 | 8.60 -> 0.12 | 8.99 -> 0.03 | 8.84 -> 0.06 | 5.06 -> 0.05 | 8.99 -> 0.10 | 7.82 -> **1.34** | 7.07 -> 0.09 |
+| carried 15 m, noticed: knew its place again after | never | 100 m | never | 100 m | never | 35 m | 80 m | 205 m |
+
+- False loops: 0 of 614 with worse odometry (24 runs), 0 of 159 when carried and noticed (8 runs). **Carried 15 m and not noticed: 1 false of 97 (116)**, as in version 1; this is the case the cut exists for.
+- Map cells more than 0.3 m off a true wall after closing: up to 0.8 % as it is, 1.2 to 6.0 % at 1 % worse, 18 to 39 % at 3 % worse: the parts passed only once stay bent.
+- Carried and noticed, version 2 found its place in 5 of 8; version 1 in 6 of 7. That is a step back, by the fault in the rule that joins (above): more, shorter pieces after a cut outvote each other.
+
+**20 s without any scan at 1 m/s** (112, 213, 215, 116; version 2): off at the end 0.49, 0.29, 0.34 and 0.21 m, no more than without the gap; 0 false of 82 loops. In 213 the first scans after the gap did not fit, the track was cut and joined again after 105 m, 169 s (at most 0.72 m off).
+
+**Put down anywhere in a known map: how long until it is sure?** Map of 112, drives 111, 213 and 113, a start every 20 m, 54 starts (version 2): sure and right 53, sure and wrong **0**, not sure within 80 m 1. Median 10 m and 13 to 17 s; 90 % within 22 to 23 m and 33 to 49 s; longest 50 m, 67 s. Then 2 cm off (median), at most 10 cm.
 
 ### Tuning drives (373 m daily round there and back; 274 m other streets)
 | | round | other streets |
@@ -189,7 +223,7 @@ How far a point 0.8 m away moves in the odometry frame although it stands still;
 RKO-LIO 1.1 to 3.0 % over 100 m on the older test drives 101 to 103 and a tilt of up to 11 deg on 104; KISS-ICP fails on them. Cause not found, not looked for further.
 
 ## What it cannot do
-- A copy of a street, with the real one never seen: it takes the copy. Nothing in the scan speaks against it, only the odometry can. With both in the map it says that it is not sure (`test_slam.py`).
+- A copy of a street, with the real one never seen: it takes the copy (4 of 36 runs, above). Nothing in the scan speaks against it, only the odometry can. With both in the map it says that it is not sure (`test_slam.py`).
 - LiDAR mounting: turns about the two level axes are found well, the turn about the vertical weakly; a shift is not estimated at all.
 - No other town was tested: the same small quarter, never more than 20 m from the round.
-- Run time: 33 to 60 ms per scan on one core of shared machines under load. On the robot's Orin NX: not measured.
+- Run time (version 2): 46 ms of processor time per scan (median; 95 %: 56 ms) on one core of an overloaded Xeon at 2.3 GHz, 300 scans. On the robot's Orin NX: not measured.

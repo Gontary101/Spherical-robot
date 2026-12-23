@@ -19,7 +19,7 @@ SECONDS = 9.0                                                     # s, as long a
 STAND, HOLD = .45, .10                                            # s of the recording at the end; s everything lies still at the start
 # moment of the plan -> (pace, camera from the middle of the workshop, looks at, lens mm)
 WAY = [
-    ("end", 1.5, (0, -.05, 3.75), (0, 0, 0), 29.5),
+    ("end", 1.5, (-.05, 0, 3.75), (0, 0, 0), 29.5),
     ("units", 1.8, (-1.05, -1.35, 2.75), (0, 0, .55), 29),
     ("middle", 1.7, (-1.45, -1.70, 1.95), (0, 0, 1.03), 34),
     ("left", 1.15, (-1.55, -1.75, 1.45), (0, -.03, 1.16), 42),

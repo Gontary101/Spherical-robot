@@ -413,7 +413,7 @@ def test_name_without_a_body():
     for x, cloud, n in ((2.0, post(5, 5), 0), (2.0, post(2, 0), 1), (.35, post(.35, 0), 0)):
         s = Seen()
         for i in range(8):
-            s.step(.1 * i, (0, 0), 0.0, [obj(1, "bicycle", x, 0, .1 * i)], [], cloud)
+            s.step(.1 * i, (0, 0), 0.0, [obj(1, "dog", x, 0, .1 * i)], [], cloud)
         assert len(s.movers) == n and s.v_max < 1.3, (x, n, s.movers, s.v_max)
 
 
@@ -631,6 +631,24 @@ def test_belief_stood_there_before():
             assert np.mean([q[1] != "search" and q[2] < .5 for q in out if q[0] > 13]) > .9, (named, seed)          # (without clothes and from where it stands it need not be sure)
     stops = walk((0, 2, 0), (3, 2, 0), (5.5, 3.75, .8), (30, 3.75, .8))
     assert all(q[1] == "follow" and q[2] < .5 for seed in range(4) for q in drive(stops, None, 16, bike, True, seed) if q[0] > 2)
+
+
+def test_parked_bicycle():
+    """A parked bicycle slows the robot down but gets no person's distance; whoever stands at it does; and once it moves it does too."""
+    import seen
+    spot = lambda x: np.c_[np.full(20, x), np.linspace(-.3, .3, 20), np.linspace(.3, 1.1, 20)]          # noqa: E731
+    for what in ("parked", "with somebody", "moves"):
+        s = seen.Seen()
+        for i in range(60):
+            x = 3.0 + (what == "moves") * .03 * max(i - 20, 0)
+            O = [obj(1, "bicycle", x, 0, .1 * i)] + [obj(2, "person", 3.0, .9, .1 * i)] * (what == "with somebody")
+            C = np.concatenate([spot(x)] + [spot(3.0) + (0, .9, 0)] * (what == "with somebody"))
+            s.step(.1 * i, (0, 0), 0.0, O, [], C)
+        near = [m for m in s.movers if math.dist(m[1:3], (x, 0)) < .5]
+        assert bool(near) == (what == "moves"), (what, s.movers)
+        assert what != "with somebody" or any(math.dist(m[1:3], (3.0, .9)) < .4 for m in s.movers)
+        s.step(6.0, (x - 1.2, 0), 0.0, [obj(1, "bicycle", x, 0, 6.0)], [], spot(x))
+        assert s.v_max <= 1.01, (what, s.v_max)
 
 
 def test_belief_stops_where_somebody_stood():

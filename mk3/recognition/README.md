@@ -134,7 +134,7 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 |---|---|
 | person | known while standing, before they walk (the planner keeps 0.8 m where there is room); at most 1.0 m/s within 1.5 m; the gap between two who stand 0.5 to 2 m apart is closed; in the way: wait and ask, never push |
 | dog | like a person, slower and wider: 0.8 m/s within 2 m |
-| bicycle | like a person, 1.0 m/s: somebody may ride off |
+| bicycle | at most 1.0 m/s within 1.5 m: somebody may ride off. Like a person once it has moved; parked it stays the obstacle it is (until 23 December it got a person's distance: two racks then closed the way to the place where the guide was last seen) |
 | ball | rolling: at most 0.8 m/s within 5 m and for 5 s after, a child may follow. Lying: 1.2 m/s within 1 m. The goal of "lost ball" |
 | car | may move off: at most 1.0 m/s within 1.5 m of its near side; not learned as lasting |
 | chair | somebody may move it: stays out of the lasting map |
@@ -199,18 +199,38 @@ and autonomy's last check before the wheels use, they never take one away.
 | 1 | the truth (`oracle`) | 100 % | 0 % | 0 s | **not arrived**: stands from 74 to 170 s, "everything around it is closed" | 0 | 0.41 m |
 
 Seeds 2 and 3 were stopped before their end. Seed 1 with the truth shows that part of the failures is driving, not recognition. It could not be made to happen again with the same version (the drives differ by centimetres after 36 s), so its cause is unknown, and one drive per seed contains chance.
-What went wrong with names: strangers far away took a share from the guide, each new number of a stranger took another one, and a guide found again 5 to 6 m away was looked at but never approached. All three are repaired in the present version.
-Known and not repaired: when the guide passes close to a thing, their LiDAR track can stay on the thing (seeds 4 and 5, at the same corner). The robot notices after 2 to 6 s, stops and searches; the guide is round the corner by then, somebody else stands beside the robot, and it does not get near the guide within the 30 s of its search.
-**Present version**, three drives (not one copy: seed 1 before, seeds 4 and 5 after 23 December 05:10 UTC with autonomy 65b87257 and its new walkers):
+What went wrong with names: strangers far away took a share from the guide, each new number of a stranger took another one, and a guide found again 5 to 6 m away was looked at but never approached. All three were repaired.
 
-| seed | guide known from | right person | lost | longest behind somebody else | end | touches | smallest free distance |
-|---|---|---|---|---|---|---|---|
-| 1 | names | 93 % | 3 % | 0 s | arrived, 134 s | 0 | 0.54 m |
-| 4 | names | 72 % | 23 % | 0 s | lost the person at 107 s | 0 | 0.14 m (the person came nearer) |
-| 5 | names | 74 % | 25 % | 0 s | lost the person at 113 s | 0 | 0.13 m |
+**After that repair**, six drives on one copy and one machine (autonomy d5d9e26a, its new walkers of 23 December, controller candidate c6rc3): **1 of 6 arrives.** The repair was not enough.
 
-So the repair did not help at the corner of seeds 4 and 5. The table on one frozen copy, twelve seeds (0 to 5, 20 to 25), with names, without and with the truth, is still to come;
-it only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
+| seed | right person | lost | longest behind somebody else | end | touches | smallest free distance |
+|---|---|---|---|---|---|---|
+| 0 | 66 % | 32 % | 0 s | arrived, 111 s | 0 | 0.52 m |
+| 1 | 70 % | 26 % | 3.0 s | lost the person at 113 s (an earlier drive with the old walkers arrived, 93 % right) | 0 | 0.20 m |
+| 2 | 52 % | 48 % | 0 s | lost the person at 65 s | 0 | 0.14 m |
+| 3 | 76 % | 22 % | 0 s | lost the person at 118 s | 0 | 0.12 m |
+| 4 | 73 % | 19 % | 0 s | lost the person at 108 s | 0 | 0.13 m |
+| 5 | 74 % | 25 % | 0 s | lost the person at 113 s | 0 | 0.15 m |
+
+Seeds 0, 3, 4 and 5 lose the guide at the same place: they walk past two racks of bicycles and wait behind them, 5 m from the robot, with 0 to 6 LiDAR points on them. In seeds 3 and 4 the belief stayed on a bicycle for 2.5 and 9 s.
+
+**Second round** (opened once, one cause: the guide's track sticks to a thing beside the way): the rule "what stood there before the guide came is not the guide", and a guide who waits when nobody follows. What the robot had seen in the six drives was given
+to both versions (`belief.py` alone; the robot drives as it drove, so this says who is recognised, not who arrives):
+
+| seed | right person, before / after | behind a thing, before / after | behind somebody else, before / after |
+|---|---|---|---|
+| 0 | 65.6 / 65.2 s | 0.1 / 0.1 s | 0 / 0 s |
+| 1 | 71.4 / 71.7 s | 0.1 / 0.1 s | 2.2 / **3.9 s** |
+| 2 | 30.4 / 38.3 s | 0 / 0 s | 0 / 0 s |
+| 3 | 85.4 / 84.2 s | 2.5 / 0 s | 0 / 0 s |
+| 4 | 73.7 / 73.7 s | 8.9 / 0.5 s | 0 / 0 s |
+| 5 | 80.4 / 80.1 s | 0 / 1.0 s | 0 / 0 s |
+
+So the belief no longer sticks to a thing (11.6 -> 1.7 s in all), but that alone does not find the guide again. In seed 1 it is worse: somebody steps out from behind the guide and gets more than half of the belief.
+Going on from the states 3 s before the loss with the new version: seed 4 arrives at 112 s (79 % right), seed 5 finds the guide again at 105 s, gets no second look at them and says "lost" at 113 s (78 % right).
+In both, somebody stands beside the robot and the planner lets them pass for 10 to 20 s of the 30 s of search. @@FULL@@
+
+The table on one frozen copy, twelve seeds (0 to 5 all tuned on, 20 to 25 not looked at), is still to come: at least 10 of 12 and at least 5 of 6 in 20 to 25 must arrive. It only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
 
 ## The sensor model of the fast simulation
 
@@ -250,7 +270,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
-`trial.py` missions with and without names · `test_recognition.py` 41 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `test_recognition.py` 42 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light

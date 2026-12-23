@@ -48,7 +48,7 @@ GROUPS = [
     ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L|comb[23]_L", lambda s: [(0, .38, 0, *Y)]),
     ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [LR(s, .285, .125)]),
     ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [LR(s, .26, .10)]),
-    ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6)]),
+    ("drawer", r"drawer_(runner\d_)?[FR]|cargo_label_[FR]", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6)]),
     ("drawer face", r"drawer_face_[FR]|latch.*", lambda x: [(.30 if x > 0 else -.13, 0, 0, .2, .6), (.09 * x, 0, 0, *LATE)]),
     ("belt panel", r"belt_panel_[FR]|cam_(plug|window)_[FR]|camera_.*|light_(lens|pcb)_.*|speaker_[FR]|power_button|charge_socket|lte_ant|wifi_ant\d", lambda x: [(.24 * x, 0, 0, *OUT), (0, 0, .02, .42, .3)]),      # and up a little: its lower lip passes over the screws of the drawer's face
     ("arm", r"arm_.*|tip_.*|skate_.*|omni_.*", lambda s: [LR(s, .246, .086), (0, 0, .32, .55, .45)]),
@@ -97,7 +97,7 @@ def layout(names, centre):
     if new:
         O = order(); piece = lambda n, k: O[n][k][0] if len(O.get(n, ())) > k else None
         for n in new:
-            c = O.get(n, []); kin = next((K for k in reversed(range(len(c))) if (K := [m for m in known if piece(m, k) == piece(n, k)])), []); near = min(kin or known, key=lambda m: float(np.linalg.norm(np.array(centre[m]) - centre[n])))
+            c = O.get(n, []); kin = next((K for k in reversed(range(len(c))) if (K := [m for m in known if piece(m, k) == piece(n, k)])), []); word = [m for m in known if m.split("_")[0] == n.split("_")[0] and m[-1] == n[-1]]; near = min(kin or word or known, key=lambda m: float(np.linalg.norm(np.array(centre[m]) - centre[n])))
             base = max((W[m] for m in kin), key=lambda w: sum(W[m] == w for m in kin)) if kin else []; W[n] = [*base, *([[*(np.array(c[-1][1]) * (.05 if kin else .20)).round(4).tolist(), *LATE]] if c else [])] if base or c else W[near]; G[n] = G[(kin or [near])[0]]
             print(f"  new part {n}: leaves with {G[n]} ({c[0][0] if c else 'nearest: ' + near}), opens along {c[-1][1] if c else 'nothing'}", flush=True)
     return W, G

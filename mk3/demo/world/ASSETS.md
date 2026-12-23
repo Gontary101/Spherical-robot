@@ -24,6 +24,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | brown_mud_leaves_01_2k | <https://polyhaven.com/a/brown_mud_leaves_01> | CC0 1.0 |
 | brushed_concrete_2k | <https://polyhaven.com/a/brushed_concrete> | CC0 1.0 |
 | clay_roof_tiles_02_2k | <https://polyhaven.com/a/clay_roof_tiles_02> | CC0 1.0 |
+| concrete_floor_03_2k | <https://polyhaven.com/a/concrete_floor_03> | CC0 1.0 |
 | ganges_river_pebbles_2k | <https://polyhaven.com/a/ganges_river_pebbles> | CC0 1.0 |
 | grass_ground_2k | <https://polyhaven.com/a/grass_ground> | CC0 1.0 |
 | gravel_floor_02_2k | <https://polyhaven.com/a/gravel_floor_02> | CC0 1.0 |
@@ -40,6 +41,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | red_plaster_weathered_2k | <https://polyhaven.com/a/red_plaster_weathered> | CC0 1.0 |
 | roof_slates_02_2k | <https://polyhaven.com/a/roof_slates_02> | CC0 1.0 |
 | rough_plaster_broken_2k | <https://polyhaven.com/a/rough_plaster_broken> | CC0 1.0 |
+| sandstone_blocks_05_4k | <https://polyhaven.com/a/sandstone_blocks_05> | CC0 1.0 |
 | sandstone_blocks_08_2k | <https://polyhaven.com/a/sandstone_blocks_08> | CC0 1.0 |
 | white_sandstone_bricks_03_2k | <https://polyhaven.com/a/white_sandstone_bricks_03> | CC0 1.0 |
 
@@ -133,6 +135,7 @@ Fonts: Poppins on signs (`render/fonts`), Reenie Beanie for handwriting (Google 
 | retro_multimeter_1k | <https://polyhaven.com/a/retro_multimeter> | CC0 1.0 |
 | rusted_hacksaw_1k | <https://polyhaven.com/a/rusted_hacksaw> | CC0 1.0 |
 | screwdriver_1k | <https://polyhaven.com/a/screwdriver> | CC0 1.0 |
+| shrub_02_1k | <https://polyhaven.com/a/shrub_02> | CC0 1.0 |
 | shrub_04_1k | <https://polyhaven.com/a/shrub_04> | CC0 1.0 |
 | standing_chalkboard_01_1k | <https://polyhaven.com/a/standing_chalkboard_01> | CC0 1.0 |
 | steel_frame_shelves_03_1k | <https://polyhaven.com/a/steel_frame_shelves_03> | CC0 1.0 |

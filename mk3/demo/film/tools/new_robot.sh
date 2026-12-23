@@ -1,7 +1,7 @@
 #!/bin/bash
 # A new build of the robot: from the CAD in mk3/cad to the exploded view, proven and as two pictures, in one go and without a hand.
 #   tools/new_robot.sh                      everything            GPU_SESSION=<machine> STUDIO=<workshop there>: also the two pictures of the exploded view at 192 samples (without: they are left out, and said so)
-#   tools/new_robot.sh ways                 begins at step 2, with the mk3/out/robot.glb that is there; HERE=1: nothing on rented processors (then about 6 GB and 4 cores here)
+#   tools/new_robot.sh ways                 begins at step 2, with the mk3/out/robot.glb that is there; HERE=1: nothing on rented processors (then 4 cores and, for step 3, 8 GB free here: JOBS=2 halves it)
 # 1. tools/robot.sh: robot.glb and robot.json; refuses parts without look or body.   2. mk3/out/sequence.json has to be of the same CAD, else cad/sequence.py makes it again, at the same time as step 1
 # 3. tools/draw_apart.py write: free ways for all parts and screws, order from sequence.json, then every pair in steps of 1.5 mm, points and triangles; 0 pairs or it ends here
 # 4. every corner in the picture and above the floor (apart.py); known answers of the contact check   5. verify.py inside: steps too   6. pictures
@@ -29,7 +29,7 @@ if far; then t=$(mktemp -d -p out); export CPU_SESSION=${CPU_SESSION:-any}; mkdi
   KEEP=mk3/demo/film/ways.json "$C" run filmways 4 'pip install -q python-fcl trimesh 2>&1 | tail -1; mkdir -p mk3/demo/rec; cp rob/unfold.json mk3/demo/rec/; cd mk3/demo/film; ROBOT=$PWD/../../../rob JOBS=6 PYTHONUNBUFFERED=1 python3 tools/draw_apart.py write .003' 2>&1 | tee -a $L; ok=$?
   [ $ok = 0 ] && "$C" get filmways mk3/demo/film/ways.json $t/w.json > /dev/null && [ -s $t/w.json ] && cp $t/w.json ways.json; rm -rf $t
 else nice -n 5 python3 -u tools/draw_apart.py write .003 2>&1 | tee -a $L; ok=$?; fi
-[ $ok = 0 ] || end "parts still go through each other: see above"
+[ $ok = 0 ] || { grep -q "pairs left" $L && end "parts still go through each other: see above" || end "step 3 broke off (exit $ok; 137: memory): nothing is known about the ways, run it again with \"ways\""; }
 python3 - <<'P' | tee -a $L || end "the proof does not belong to these files"
 import json
 import filmspec as F
