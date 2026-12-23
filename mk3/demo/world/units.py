@@ -209,13 +209,10 @@ plain("webbing", (0.018, 0.018, 0.019), 0.75)
 
 def under_cover(o, g, big, cloth, k):
     """What the scan has under its cover is a little larger than the car on which the new cover fell: nothing of it may stand through the cloth. The four wheels move
-    inwards until they are free, sills and floor shrink, and what lies more than 33 cm above the ground, where nobody can look, goes."""
-    import bmesh
+    inwards until they are free, sills and floor shrink."""
     from mathutils.bvhtree import BVHTree
     v, t = bl.arrays(o.data)
     v = v.astype(float)
-    left = np.zeros(len(v), bool)
-    left[np.unique(t)] = True
     g = g[g != big]                                           # the corners that are left, in the same order
     assert len(g) == len(v), (len(g), len(v))
     wheel = np.full(len(v), -1)
@@ -236,22 +233,19 @@ def under_cover(o, g, big, cloth, k):
         d += 0.003 if d else 0.0
         v[w, 0] -= s * d
         note.append(round(1e3 * d))
+        v[w, 2] -= v[w, 2].min()                              # each stands on the ground
     body = wheel < 0
-    f = t[body[t].all(1) & (v[t][..., 2].max(1) < 0.33)]
-    for k_ in np.arange(1.0, 0.75, -0.01):
-        q = v * (k_, 0.5 + 0.5 * k_, 1.0)
-        if not BVHTree.FromPolygons(q.tolist(), f.tolist(), all_triangles=True).overlap(cloth):
+    f = t[body[t].all(1)]
+    for k_ in range(21):                                      # the ends in front of the front wheels and behind the rear ones give way most
+        q, y = v.copy(), np.abs(v[:, 1])
+        q[:, 0] *= 1 - 0.005 * k_
+        q[:, 1] = np.sign(v[:, 1]) * np.where(y > 1.55, 1.55 + (y - 1.55) * (1 - 0.045 * k_), y)
+        cut = BVHTree.FromPolygons(q.tolist(), f.tolist(), all_triangles=True).overlap(cloth)
+        if not cut:
             break
-    k_ -= 0.01 if k_ < 1 else 0.0
-    v[body] *= (k_, 0.5 + 0.5 * k_, 1.0)
-    print(f"  car {k}: wheels moved in by {note} mm, floor {k_:.2f} as wide")
+    v[body] = q[body]
+    print(f"  car {k}: wheels moved in by {note} mm, floor {1 - 0.005 * k_:.3f} as wide, its ends {1 - 0.045 * k_:.2f} as long, cuts the cover in {len(cut)} places")
     o.data.vertices.foreach_set("co", v.astype(np.float32).ravel())
-    b = bmesh.new()
-    b.from_mesh(o.data)
-    b.verts.ensure_lookup_table()
-    bmesh.ops.delete(b, geom=[p for p in b.faces if all(body[c.index] for c in p.verts) and max(c.co.z for c in p.verts) >= 0.33], context="FACES")
-    b.to_mesh(o.data)
-    b.free()
 
 
 def car(k=0):

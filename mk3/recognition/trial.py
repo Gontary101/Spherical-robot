@@ -328,8 +328,8 @@ def play(mid, steps, mode, light, seed, cast, search=False, moved=None, start=No
     Y.Mission = Following
     stage = Y.Stage.__init__
 
-    def begin(self, m, zones, full):
-        stage(self, dict(m, on=[]), zones, full)
+    def begin(self, m, zones, full, **k):                   # k: the key by which play.py draws who does not look
+        stage(self, dict(m, on=[]), zones, full, **k)
         cast(self.actors.specs)
         self.actors.__init__(self.actors.specs)
     Y.Stage.__init__ = begin

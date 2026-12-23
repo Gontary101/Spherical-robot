@@ -1024,6 +1024,33 @@ def park(coll):
     undergrowth(coll)
 
 
+def _joined(me):
+    """A sprig of the scan that ends in the air beside its branch moves over to it."""
+    from mathutils.bvhtree import BVHTree
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    v, t = bl.arrays(me)
+    v = v.astype(float)
+    q = np.unique(np.round(v * 1e5).astype(np.int64), axis=0, return_inverse=True)[1].ravel()
+    e = q[t]
+    n = q.max() + 1
+    c = connected_components(coo_matrix((np.ones(2 * len(e)), (np.r_[e[:, 0], e[:, 1]], np.r_[e[:, 1], e[:, 2]])), shape=(n, n)), directed=False)[1][q]
+    tree = {}
+    for i in range(c.max() + 1):
+        w = c == i
+        a, b = BVHTree.FromPolygons(v.tolist(), t[~w[t[:, 0]]].tolist()), BVHTree.FromPolygons(v.tolist(), t[w[t[:, 0]]].tolist())
+        if a.overlap(b):
+            continue
+        near = [(d, np.array(p) - x) for x in v[w] for p, _, _, d in [a.find_nearest(x.tolist())]]
+        near += [(d, x - np.array(p)) for x in v[~w] for p, _, _, d in [b.find_nearest(x.tolist(), 0.01)] if p]
+        d, step = min(near, key=lambda k: k[0])
+        if d > 0.0002:
+            tree[i] = d
+            v[w] += step
+    me.vertices.foreach_set("co", v.astype(np.float32).ravel())
+    print("  sprigs moved to their branch by mm:", [round(1e3 * d, 1) for d in tree.values()])
+
+
 def undergrowth(coll):
     """Bushes behind the park wall and between the trees, never cut in a line: they stand before the ground floors of the houses at the back."""
     from props import Refit
@@ -1032,6 +1059,7 @@ def undergrowth(coll):
         v, _ = bl.arrays(o.data)
         lo, hi = v.min(0), v.max(0)
         bl.move(o.data, bl.EYE, (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
+        _joined(o.data)
         for m in o.data.materials:                            # less fresh: it is September
             n = Refit(m)
             c = n.take("Base Color")

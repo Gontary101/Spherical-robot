@@ -491,7 +491,11 @@ def corners(coll, D):
     C = np.array([P[i][0] for i in k]) + np.column_stack([np.array([P[i][2] for i in k]) * (u * w + 0.002)[:, None], 0.42 * w * np.clip(1 - u, 0, 1) ** 1.6])
     S = np.clip(r.lognormal(-6.75, 0.50, len(k)), 0.0005, 0.0032)
     stones = tree_of([o for o in coll.objects if o.name.startswith(("terrace_wall", "rampwall", "south_wall", "stair_cheek", "wall_joints"))])
-    ok = np.array([away([p]) and (stones.find_nearest(mathutils.Vector(p))[3] > 1.25 * m) for p, m in zip(C, S)])           # none in the stone
+
+    def clear(p, m):                                          # not in a stone, neither with a corner nor wholly
+        q, n_, _, d = stones.find_nearest(mathutils.Vector(p))
+        return d > 1.25 * m and (mathutils.Vector(p) - q).dot(n_) > 0
+    ok = np.array([away([p]) and clear(p, m) for p, m in zip(C, S)])
     C, S = C[ok], S[ok]
     V = OCT[None] * r.uniform(0.6, 1.2, (len(C), 6, 1)) * S[:, None, None] + C[:, None] + np.array([0, 0, 1.0]) * (S * 0.35)[:, None, None]
     b.raw(V.reshape(-1, 3), (OCTF[None] + np.arange(len(C))[:, None, None] * 6).reshape(-1, 3), "grit", None, None, np.repeat(r.normal(-0.5, 1, len(C)), 6))

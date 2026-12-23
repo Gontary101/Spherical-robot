@@ -172,10 +172,17 @@ class Actors(BF.Actors):
             for i in (1, 2): q[i] *= 1 if q[i] @ q[i - 1] >= 0 else -1
             stands = np.ptp(p, axis=0).max() < 1e-6 and np.ptp(q, axis=0).max() < 1e-6; now = (*p[1].round(7), *q[1].round(7), stands)
             if self.stood.get(piece) == now: continue
+            if piece in self.line: self.bend(self.parts[parts[0]], piece, float(V[1]))
             self.stood[piece] = now
             for n in parts:
                 o = self.parts[n]; a = o.animation_data and o.animation_data.action; o.animation_data_clear(); a and bpy.data.actions.remove(a); o.location, o.rotation_quaternion = p[1], q[1]
                 if not stands: BF.key_pose(o, kk, p, q)
+
+    def bend(self, o, piece, V):
+        """A cable on its way from its place in the robot (0) to lying straight (1)."""
+        c, od = self.line[piece]; new = bpy.data.meshes.new(piece + "_way"); v, f = self.RB.tube(self.RB.bent(c, V, self.RB.chord(c)[0]), od / 2, 20); new.from_pydata(v.tolist(), [], f.tolist()); old = o.data
+        for m in old.materials: new.materials.append(m)
+        new.update(); new.polygons.foreach_set("use_smooth", [True] * len(f)); new.set_sharp_from_angle(angle=math.radians(35)); o.data = new; bpy.data.meshes.remove(old)
 
     def straight(self, o, x):
         """A cable that lies straight: a round rod of its length and thickness."""

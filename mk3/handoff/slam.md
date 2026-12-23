@@ -1,16 +1,16 @@
 # Localisation and mapping (`mk3/slam/`)
 ## Now
-(23 Dec, 04:25 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
-- TWO VERSIONS of the filter. Version 1 (commit d648a4a) is what the seven counted drives (111, 112, 114, 116, 213, 215, 217) say: drift over 100 m 0.18 to 0.29 %, end 0.11 to 0.56 m, with loops closed 0.02 to 0.12 m, false loops 0 of 472 in 24 runs
-  (without 114: its odometry is through, 0.20 % over 718 m, its loops are being worked out). Version 2 = version 1 + the cut (`LIO.cut`) + two faces per cell (`faces.py`) + a faster registration of loops. It is not frozen yet.
-  The same seven drives will be run with version 2 beside version 1, marked "drives known"; the figures that COUNT for version 2 come from 251 (bench), 252 (yard), 253 (blocks), 254, looked at only after the freeze. Tuning drives of version 2: 151, 153, 154.
-- Why `faces.py`: coming through a gate the robot sees the far side of a wall it knows from the near side; version 1 took one for the other and was pulled over by the wall's thickness, 15 to 20 cm in 2 s (seen in 154; at that place 15.9 -> 2.3 cm).
-- Known fault of version 1: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives. That is what the cut is for, see "Fields to stop on".
-- Running: joining after a cut and version 2 against version 1 on 151, 153, 154; finding itself in a known map (tuning so far: pieces of 10 m 36 sure and right, 0 sure and wrong, 28 not sure; one scan standing still 78 / 2 / 50, so one scan is not enough).
-- Next: freeze; the 24 cases and the 60 min (marks in the README, written before the first run); 251 to 254; look-alike streets; 20 s blind; metres and seconds until it has found itself; run time on a quiet machine.
+(23 Dec, 06:15 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
+- TWO VERSIONS of the filter. Version 1 (commit d648a4a) is what the seven counted drives (111, 112, 114, 116, 213, 215, 217) say: drift over 100 m 0.18 to 0.29 %, end 0.11 to 0.72 m, with loops closed 0.02 to 0.12 m, false loops 0 of 785 in 28 runs.
+  Version 2 = version 1 + the cut (`LIO.cut`) + two faces per cell (`faces.py`) + faster registration of loops + joining after a cut (`Slam._witness`). FROZEN 23 Dec 06:05: lio 8b6e6002, odom c0b1afe7, slam 8ceac4da, loops 0e8715e4, faces 062baa57 (md5).
+  What COUNTS for version 2: 251 (bench), 252 (yard), 253 (blocks), 256. The seven drives and 113 run again with it, "drives known". Tuning drives: 151, 153, 154. Change nothing in these five files before the count is through.
+- Known fault of version 1: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives (114 later: none). That is what the cut is for, see "Fields to stop on".
+- Tuning of version 2: no false loop on 151 and 154; after a drop found again within 1.5 to 5 m on 151 (10 m with the LiDAR covered). Not found when carried onto ground it had never seen; it says so.
+- Running: 24 cases (251 to 253), 60 min of ordinary driving. 254 and 255: pushed over at 35 s and stuck, not usable as drives; 256 has the push later.
+- Next: look-alike streets; 20 s blind; metres and seconds until it has found itself in a known map (tuning with the older joining: 10 to 80 m, a few not within 80 m); time per scan on a quiet machine (10 Hz on the robot's computer is not shown).
 - Recordings, keyframes and results that cannot be made again quickly: scratch folder `slam/keep/keep1.tar`; the town they belong to (fingerprint 4b6fca2ecd38) is commit 9ee9379.
-- Blocked by: nothing. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
-- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds used up: 0, 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217; 251 to 254 are kept for the test).
+- Blocked by: nothing. Autonomy has written `new_map` and `learner` (`autonomy/stack.py`); the two have not run together yet.
+- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds used up: 0, 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217, 251 to 256).
 
 ## What the next owner must know
 **From a clone.** `mk3/requirements.txt` is enough (checked in a new environment with its numpy, scipy, numba, mujoco, small_gicp and gtsam). `run.sh` says at its head what it can do; its steps are:

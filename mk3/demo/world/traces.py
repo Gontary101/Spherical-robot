@@ -88,7 +88,9 @@ def tie(b, P, z, a, mat="tie_black", tail=0.03, tilt=0.0):
 def rag(b, P, z, a, w, h, seed, mat="board_grey"):
     """The torn corner of a placard that still hangs in its tie: hollow-core board, bent"""
     r = np.random.default_rng(seed)
-    q = max(v for f in np.linspace(-0.9, 0.9, 13) for h_ in np.linspace(-h, 0.018, 24) for v in [P.at(a + f, z + h_)] if v and v < P.r(a, z) + 0.08)          # clear of every ring of the post
+    back = lambda x_, e: 0.9 * x_ ** 2 / max(w, 0.05) + 0.10 * max(0.0, -e - 0.02) ** 1.3           # noqa: E731  how far it bends away from the post
+    q = max(v * math.cos(f) - back(v * math.sin(f), e) for f in np.linspace(-0.9, 0.9, 41) for e in np.linspace(-h, 0.018, 40)
+            for v in [P.at(a + f, z + e)] if v and v < P.r(a, z) + 0.08 and abs(v * math.sin(f)) < w / 2 + 0.004)               # clear of every ring of the post
     d, s = np.array([math.cos(a), math.sin(a), 0]), np.array([-math.sin(a), math.cos(a), 0])
     n = 12
     x = np.linspace(-w / 2, w / 2, n)
@@ -98,7 +100,7 @@ def rag(b, P, z, a, w, h, seed, mat="board_grey"):
     for i in range(n):
         for j, t in enumerate(np.linspace(0, 1, 7)):
             e = top[i] + (low[i] - top[i]) * t
-            out = q + 0.0022 + 0.9 * x[i] ** 2 / max(w, 0.05) + 0.10 * max(0.0, -e - 0.02) ** 1.3
+            out = q + 0.0015 + back(x[i], e)                   # the band of the tie is between them
             G[i, j] = np.array([P.x, P.y, z + e]) + d * out + s * x[i]
     b.sheet(G, mat)
     b.sheet(G + d * 0.0028, mat, flip=True)

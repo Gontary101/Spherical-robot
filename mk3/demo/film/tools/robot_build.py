@@ -76,6 +76,34 @@ def pose(plan, n, r):
     still = r < m["t"]; q = np.where(still[:, None], q0, q); return p - qrot(q, np.tile(c, (len(r), 1))), q, V
 
 
+# ------------------------------------------------------------------------------------------------- cables
+def chord(line):
+    """Direction in which a cable will lie straight, and the flat side of its loop."""
+    c = np.asarray(line, float); a = c[-1] - c[0]; m = len(c) // 2; t = c[min(m + 1, len(c) - 1)] - c[m - 1]; a = a if np.linalg.norm(a) > .3 * np.linalg.norm(np.diff(c, axis=0), axis=1).sum() else t; a = a / np.linalg.norm(a)
+    n = np.linalg.svd(c - c.mean(0))[2][2]; n = n - (n @ a) * a; n = n if np.linalg.norm(n) > .1 else np.cross(a, [1, 0, 0] if abs(a[0]) < .7 else [0, 1, 0]); return a, n / np.linalg.norm(n)
+
+
+def bent(line, V, a):
+    """The middle line of a cable, straightened by the share V: every bit of it turns towards a, its length stays. The middle of the length stays where it is."""
+    c = np.asarray(line, float); e = np.diff(c, axis=0); l = np.linalg.norm(e, axis=1); t = e / l[:, None]; x = np.cross(t, a); s_ = np.linalg.norm(x, axis=1); w = np.arctan2(s_, t @ a) * V; x = x / np.maximum(s_, 1e-9)[:, None]
+    t = t * np.cos(w)[:, None] + np.cross(x, t) * np.sin(w)[:, None]; p = np.concatenate([np.zeros((1, 3)), np.cumsum(t * l[:, None], 0)]); return p - middle(p) + middle(c)
+
+
+def middle(c): l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(c, axis=0), axis=1))]); return np.array([np.interp(l[-1] / 2, l, c[:, i]) for i in range(3)])
+
+
+def tube(line, r, n=12, ends=True):
+    """Round rod along a line -> corners, triangles"""
+    c = np.asarray(line, float); t = np.gradient(c, axis=0); t /= np.linalg.norm(t, axis=1, keepdims=True); u = np.cross(t[0], [1, 0, 0] if abs(t[0][0]) < .7 else [0, 1, 0]); u /= np.linalg.norm(u); w = np.arange(n) * 2 * np.pi / n; v = []
+    for i in range(len(c)): u = u - (u @ t[i]) * t[i]; u /= np.linalg.norm(u); v.append(c[i] + r * (np.cos(w)[:, None] * u + np.sin(w)[:, None] * np.cross(t[i], u)))
+    i, j = np.arange(len(c) - 1)[:, None] * n, np.arange(n)[None]; a, b = (i + j).ravel(), (i + (j + 1) % n).ravel(); f = np.concatenate([np.stack([a, b, b + n], 1), np.stack([a, b + n, a + n], 1)]); m = (len(c) - 1) * n
+    if ends: k = np.arange(1, n - 1); f = np.concatenate([f, np.stack([0 * k, k + 1, k], 1), np.stack([m + 0 * k, m + k, m + k + 1], 1)])
+    return np.concatenate(v), f
+
+
+BEND = 12                                                        # steps in which the planner sees a cable straighten
+
+
 # ------------------------------------------------------------------------------------------------- the plan
 AXES = [np.array(a, float) for a in ((0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))]
 TURN = np.diag([-1.0, -1, 1])                                    # the layout is written in the workshop's axes, the robot stands turned by 180 deg
@@ -92,9 +120,10 @@ class Build:
         self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls = {}, {}
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri})
 
-    def model(self, n):
-        if n not in self.bvh: self.bvh[n] = self.mesh(self.tri[n])
-        return self.bvh[n]
+    def model(self, n, v=0):
+        """Its mesh; of a cable the one that is straightened by v of BEND steps."""
+        if (n, v) not in self.bvh: self.bvh[n, v] = self.mesh(self.tri[n]) if not v else self.mesh((lambda p, f: p[f])(*tube(bent(self.wire[n][0], v / BEND, self.wire[n][2][0]), self.wire[n][1])))
+        return self.bvh[n, v]
 
     def mesh(self, t): m = self.fcl.BVHModel(); m.beginModel(len(t), 3 * len(t)); m.addSubModel(t.reshape(-1, 3), np.arange(3 * len(t)).reshape(-1, 3)); m.endModel(); return m
 
@@ -125,26 +154,25 @@ class Build:
 class World:
     """Where every piece is at every moment (steps of DT), and whether a new way is free."""
     def __init__(self, B, T=14.0):
-        self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), np.float32), np.zeros((len(self.N), K, 4), np.float32), np.zeros((len(self.N), K, 3), np.float32)
+        self.B, self.r = B, np.arange(0, T, DT); self.N = list(B.tri); self.i = {n: k for k, n in enumerate(self.N)}; K = len(self.r); self.p, self.q, self.c = np.zeros((len(self.N), K, 3), np.float32), np.zeros((len(self.N), K, 4), np.float32), np.zeros((len(self.N), K, 3), np.float32); self.v = np.zeros((len(self.N), K), np.int8)
         self.rad = np.array([B.rad[n] for n in self.N]); self.obj = {}; self.calls = 0
         for n in self.N: self.put(n)
 
-    def way(self, n): p, q, _ = pose(self.B.plan, n, self.r); return p, q
+    def way(self, n): p, q, v = pose(self.B.plan, n, self.r); return p, q, np.round(v * BEND).astype(int) * (n in self.B.wire)
 
-    def put(self, n, w=None): p, q = w or self.way(n); i = self.i[n]; self.p[i], self.q[i], self.c[i] = p, q, p + qrot(q, np.tile(self.B.mid[n], (len(p), 1)))
+    def put(self, n): p, q, v = self.way(n); i = self.i[n]; self.p[i], self.q[i], self.v[i], self.c[i] = p, q, v, p + qrot(q, np.tile(self.B.mid[n], (len(p), 1)))
 
-    def object(self, n):
-        if n not in self.obj: self.obj[n] = self.B.fcl.CollisionObject(self.B.model(n), self.B.fcl.Transform())
-        return self.obj[n]
+    def object(self, n, v=0):
+        if (n, v) not in self.obj: self.obj[n, v] = self.B.fcl.CollisionObject(self.B.model(n, v), self.B.fcl.Transform())
+        return self.obj[n, v]
 
     def hits(self, model, c, rad, p, q, ks, skip, first=True, near=0.0):
         """[(k, other piece)]: where a body on the way (p, q; middle c, radius rad) meets another one at the steps ks. skip(k, j): this pair has its proof elsewhere"""
         f = self.B.fcl; me = f.CollisionObject(model, f.Transform()); bad = []; rq = f.CollisionRequest(); D = self.c[:, ks] - c[ks][None]; close = np.einsum("nki,nki->nk", D, D) < (self.rad[:, None] + rad + near) ** 2
         for j in np.flatnonzero(close.any(1)):
-            o = None
             for k in ks[close[j]]:
                 if skip(k, j): continue
-                o = o or self.object(self.N[j]); me.setTransform(f.Transform(q[k], p[k])); o.setTransform(f.Transform(self.q[j, k].astype(float), self.p[j, k].astype(float))); self.calls += 1
+                o = self.object(self.N[j], self.v[j, k]); me.setTransform(f.Transform(q[k], p[k])); o.setTransform(f.Transform(self.q[j, k].astype(float), self.p[j, k].astype(float))); self.calls += 1
                 if f.collide(me, o, rq, f.CollisionResult()):
                     bad.append((float(self.r[k]), self.N[j]))
                     if first: return bad
@@ -156,6 +184,11 @@ DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8,
 CURVE = ((.3, 2.0, 1.0), (.42, 2.0, 1.25), (.3, 2.9, 1.0), (.52, 2.2, 1.5))                  # (moment it leaves its line, run along the line, height over its place)
 
 
+def lying(w, x):
+    """Turn and place of a cable that lies straight on the floor."""
+    a, n = w[2]; e = np.array([*x["along"], 0.0]); z = np.array([0, 0, 1.0]); R = np.stack([e, np.cross(z, e), z], 1) @ np.stack([a, np.cross(n, a), n]); R = TURN @ R; return R, TURN @ [*x["mid"], w[1]] - R @ middle(w[0])
+
+
 def schedule(B, free=False):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions."""
     import time
@@ -165,7 +198,7 @@ def schedule(B, free=False):
         if u not in inside: inside[u] = [q for n, m in B.items(u) for q in (members(n) if B.Q.get(n) else [n])]
         return inside[u]
     todo = [[.5, "robot", B.items("robot"), 0]]; listed = set(members("robot")); extra = [n for n in P if n not in listed]; print(f"{len(listed)} pieces in the sequence, {len(extra)} extra: " + " ".join(extra[:60]), flush=True)
-    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else None for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late = [], 0.0
+    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else lying(B.wire[n], x) for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late = [], 0.0
 
     def fly(n, u, m, t, c=CURVE[0]):
         """One piece out of unit u from moment t on."""
@@ -179,13 +212,13 @@ def schedule(B, free=False):
     def clash(n, group=None):
         """First thing in the way of piece n (or of a unit with these members)."""
         if group: x = U[n]; T = np.concatenate([B.tri[q] for q in group]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; p, q, _ = pose(plan, next(g for g in group if B.body[g] == "base" or not arms(plan, B.body[g], np.zeros(1))), W.r); model, rad = B.mesh(T), float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); s = .25
-        else: x = P[n]; p, q = W.way(n); mid, model, rad, s = B.mid[n], B.model(n), B.rad[n], x["s"]
+        else: x = P[n]; p, q, v = W.way(n); mid, model, rad, s = B.mid[n], None, B.rad[n], x["s"]
         c = p + qrot(q, np.tile(mid, (len(p), 1))); k0, k1 = int(x["t"] / DT), int((x["t"] + x["T"]) / DT) + 2; ks = np.arange(k0, min(k1, len(W.r))); own = {W.i[g] for g in group} if group else {W.i[n]}; line = x["t"] + s * x["T"]
         same = [j not in own and P[m]["in"] == x["in"] or bool(P[m]["in"] != "robot" and up(P[m]["in"], x["in"])) for j, m in enumerate(W.N)]; begin = [min([P[m].get("t", 1e9)] + [U[w]["t"] for w in line_of(P[m]["in"], x["in"])]) for m in W.N]
 
         def skip(k, j): r = k * DT; return j in own or same[j] and r <= line and r <= begin[j]      # both still in the unit, on the line that sequence.py proved
-        bad = W.hits(model, c, rad, p, q, ks, skip)
-        if not bad and not group: v = B.hull(n); z = min(float((p[k][2] + qrot(np.tile(q[k], (len(v), 1)), v)[:, 2]).min()) for k in ks[::3]); bad = [(0, f"floor {1e3 * z:.0f} mm")] if z < -2e-4 else []
+        bad = W.hits(model, c, rad, p, q, ks, skip) if group else next((b for u in np.unique(v[ks]) if (b := W.hits(B.model(n, u), c, rad, p, q, ks[v[ks] == u], skip))), [])
+        if not bad and not group and n not in B.wire: v = B.hull(n); z = min(float((p[k][2] + qrot(np.tile(q[k], (len(v), 1)), v)[:, 2]).min()) for k in ks[::3]); bad = [(0, f"floor {1e3 * z:.0f} mm")] if z < -2e-4 else []
         return bad
 
     def line_of(a, b):

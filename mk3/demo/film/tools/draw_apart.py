@@ -25,7 +25,7 @@ import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
 import pierce  # noqa: E402
 
-H, DEEP, REACH, FEW, LIMIT = .002, .0004, .002, 5, .00015          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it; thin sheets: how far an edge may come out behind a face
+H, DEEP, REACH, FEW, LIMIT, THREAD = .002, .0004, .002, 5, .00015, .00035          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it; thin sheets: how far an edge may come out behind a face; a screw in its insert (the CAD draws an M3 thread, 0.31 mm deep, as a full bar)
 Y, OUT, LATE = (.08, .52), (.35, .5), (.6, .4); FIRST = [(0, .1), (.38, .14), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
 
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
@@ -206,7 +206,7 @@ class Robot:
         a_, b_ = self.parts[a], self.parts[b]; rel = A - B; l = np.linalg.norm(rel, axis=1)
         if l.max() < 1e-6 or ((rel.max(0) < b_.lo - a_.hi) | (rel.min(0) > b_.hi - a_.lo)).any(): return 0, 0, 0
         for x in (a_, b_): x.surface = getattr(x, "surface", None) or pierce.Surface(x.tri)
-        d = rel[l > 1e-6][0]; home = pierce.glide(a_.surface, b_.surface, np.array([0 * d, d / np.linalg.norm(d) * 5e-5]), least=1e-5)[0]; most = max(LIMIT, 2 * home)
+        d = rel[l > 1e-6][0]; home = pierce.glide(a_.surface, b_.surface, np.array([0 * d, d / np.linalg.norm(d) * 5e-5]), least=1e-5)[0]; most = max(LIMIT, 2 * home, THREAD * (("brass" in a) != ("brass" in b) and "#" in a and "#" in b))
         z, at, u = pierce.glide(a_.surface, b_.surface, rel, enough=most, stop=stop); return (z, u, home) if z > most else (0, 0, 0)
 
     def sheet(self, i):

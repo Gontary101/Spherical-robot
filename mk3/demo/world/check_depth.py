@@ -27,7 +27,7 @@ ROOMS = re.compile(r"lobby_shell|main_building|house|passage_inside|earth|far_")
 # first thing, second thing ("object" or "object[material]", regular expressions), limit in mm, reason
 PURPOSE = [
     (r"(wall\d?|cheek\d)\[wall_old_j", r"(wall\d?|cheek\d)\[(wall_old_|coping|wholly)", 99, "mortar: the stones are bedded in it"),
-    (r"wall_joints|trace_joints|stairs_mortar", r"wall|cheek|stairs|joints|kerb|setts", 45, "mortar of the wide joints, it grips round the stones"),
+    (r"wall_joints|trace_joints|stairs_mortar", r"wall|cheek|stairs|joints|kerb|setts|square_|pavement_", 45, "mortar of the wide joints, it grips round the stones"),
     (r"weed_rim", r"wall|cheek|stairs|joints", 45, "earth packed against the foot of the wall"),
     (r"weed\d+\[", r"wall|cheek|joints", 45, "a weed that grows out of the joint between wall and ground; its leaves give way"),
     (r"undergrowth", r"park_wall\[(lawn|earth|soil)|park_ground|earth", 99, "bushes, rooted in the soil"),
