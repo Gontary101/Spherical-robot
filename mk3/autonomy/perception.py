@@ -52,7 +52,7 @@ class ElevationMap:
         self.thru, self.t_thru = np.zeros((n, n), np.int64), 0.0   # heights at which rays went through (bits: fast.march) in these 2 s, and shifted by 16 in the 2 s before
         self.t = 0.0
         self.fine = FineMap()
-        self.spot = None                                           # where the robot was put down (_guess)
+        self.spot = self.before = None                             # where the robot was put down (_guess); what an earlier map knew to be plain ground: f(X, Y)
 
     # ---------------------------------------------------------------- indexing
     def idx(self, x, y):
@@ -299,12 +299,14 @@ class ElevationMap:
 
     def _guess(self, pose, h, var, seen, corner, n, r=0.6):
         """The spot the robot was put down on is hidden from every sensor by its own tyres, but it is ground. Until it is seen, it
-        is filled from the ground around it: the plane through that, bent to meet it (weights 1 / distance^3)."""
+        is filled from the ground around it: the plane through that, bent to meet it (weights 1 / distance^3). So is what the map before this one
+        had seen as plain ground within 1.2 m: beside its tyres the robot hides up to a metre from the LiDAR."""
         if self.spot is None:
             x, y = [corner[k] + (np.arange(n) + 0.5) * CELL for k in (0, 1)]
             X, Y = np.meshgrid(x, y)
-            m = (np.hypot(X - pose[0], Y - pose[1]) < r) & np.isnan(h)
-            self.spot = np.c_[X[m], Y[m]], self.t, pose[:2].copy(), pose[2] - AXLE
+            m = np.hypot(X - pose[0], Y - pose[1])
+            m = ((m < r) | (m < 2 * r) & self.before(X, Y) if self.before is not None else m < r) & np.isnan(h)
+            self.spot, self.before = (np.c_[X[m], Y[m]], self.t, pose[:2].copy(), pose[2] - AXLE), None
         Q, t0, xy, zc = self.spot
         i, j = [((Q[:, k] - corner[k]) / CELL).astype(np.int64) for k in (1, 0)]
         ok = (i >= 0) & (j >= 0) & (i < n) & (j < n)

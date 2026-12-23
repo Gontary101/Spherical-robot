@@ -366,6 +366,11 @@ class Terrain:
         self.doubt[si, sj] = (n == 0) & ~shut & (r < 2.2) & (m > 0.022) & (w > 0)
         return n == 2, np.where(n == 2, np.maximum(m, Caps.roll_over + 1e-3), m)
 
+    def plain(self, x, y):
+        """Seen, and nothing but ground."""
+        i, j = [q.clip(0, self.m.N - 1) for q in self.m.idx(x, y)]
+        return self.known[i, j] & ~(self.tall[i, j] | self.low[i, j] | self.steep[i, j]) & (self.edge[i, j] == 0)
+
     def low_steps(self, si, sj):
         """Height of the low steps the robot rolls over, as far as it is sure (one standard deviation)."""
         return np.maximum(self.rough[si, sj], np.maximum(self.tall_at[si, sj] - 1.0 / np.sqrt(np.maximum(self.sure[si, sj], 1.0)), 0.0))

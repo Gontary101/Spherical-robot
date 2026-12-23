@@ -130,7 +130,7 @@ class Autonomy:
 
     def _anew(self, pos):
         """Set down somewhere: what it knew lies elsewhere now. It looks round again and stands until it is told where this place is in the map."""
-        self.adrift, self.askew, self.k, self.start, self.p2m, self.tracker = False, True, 0, None, None, None
+        self.adrift, self.map, self.k, self.start, self.p2m, self.tracker = False, None, 0, None, None, None
         self.edge = self.escape = self.look = self.looked = self.line = self.touch = self.shy = self.back = None
         self.trail, self.n_stuck, self.stuck_at, self.turned, self.far_was, self.touches = [], 0, [], [], math.inf, []
         self.local.reset()
@@ -207,7 +207,9 @@ class Autonomy:
         if self.adrift:
             self._anew(pos)
         if self.map is None or self.askew:
+            old = self.terrain if self.map is not None else None
             self.map, self.match = ElevationMap(pos[:2]), Matcher()
+            self.map.before = None if old is None else old.plain
             self.tracker = Tracker() if self.tracker is None else self.tracker
             self.terrain, self.askew = Terrain(self.map), False
             self.field = GlobalPlanner(self.terrain, self.prior)
