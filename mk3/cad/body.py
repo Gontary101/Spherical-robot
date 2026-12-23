@@ -158,7 +158,7 @@ RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.
 RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
 PANEL_AT, R_BUSH = ((194.0, 238.0, 158.0), (165.0, 235.0, 158.0), (150.0, 235.0, 134.5)), 3.7    # there bushes of the belt panel's screws pass through the flange to the metal, in slots along that way: a rim is changed without opening the body
 RIM_BOSS, H_NUT = (5.0, 1.3), 1.8                                   # round the nuts behind the plate's end: radius, height above the flange
-STRIP, STRIP_A = (281.0, 283.0), (-11.0, 191.0)                     # groove for the strip of carbon that joins the pieces, under the light line and as wide: radii; its ends. The line is glued on the strip, both come out together towards the wheel's gap
+STRIP, STRIP_A = (285.0, 286.5), (-11.0, 191.0)  # behind the lip, outside the light line, 0.5 mm shy of the edge
 LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
 
 
@@ -183,10 +183,10 @@ def no_hand(a, r=262.0, deep=.3):
     return fuse(*[flat(p.simplify(.03), YP - 1, YP + deep) for p in g.geoms])
 
 
-def strip(da=0.0, dr=.1, y=YP):
-    """Strip of carbon; with its default play, or its groove."""
-    q = YO - T_LIP - dr
-    return revolve_y([(STRIP[0] + dr, y), (STRIP[1], y), (STRIP[1], q), (STRIP[0] + dr, q)]).intersect(sector(200, 300, STRIP_A[0] - da, STRIP_A[1] + da, y - 1, q + 1, 90))
+def strip(dr=.1):
+    """Bond to the back of the lip with dr mm of tape. No recess ends in the PA12."""
+    y, q = YP, YO - T_LIP - dr
+    return revolve_y([(STRIP[0], y), (STRIP[1], y), (STRIP[1], q), (STRIP[0], q)]).intersect(sector(200, 300, *STRIP_A, y - 1, q + 1, 90))
 
 
 def arch_root(inner, root, run=11., rise=3.):
@@ -209,7 +209,7 @@ def rims():
     q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
-    q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), strip(.3, 0.0, YP - 1), *[no_hand(a) for a in (75.0, 105.0)], *[at_polar(a, sum(STRIP) / 2, 1.0, YP - 1, YO - T_LIP) for a in (STRIP_A[0] - .3, STRIP_A[1] + .3)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
+    q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), *[no_hand(a) for a in (75.0, 105.0)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
               *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - RIM_BOSS[1], .1) for a in RIM_AT_PLATE])
     w = math.degrees(G_CUT / 2 / 285)
     e = (-60.0, *RIM_CUTS, 240.0)
@@ -1228,7 +1228,7 @@ SPEC["pad"] = dict(pn="gap pad 1 mm, 3 W/mK (sheet)", supplier="Mouser", price=2
 # ------------------------------------------------------------------------------------------------ light seams on the rims
 T_LIP = 2.0
 SPEC.update({
-    "rim_strip": dict(pn="pultruded carbon flat 3 x 2 mm, 1 m", supplier="model shops", price=4.0, verified=False, source="usual size of the class"),
+    "rim_strip": dict(pn="preformed carbon arc 2.9 x 1.5 mm, mean radius 285.75, arc length 1007.4 mm", supplier="model shops", price=24.0, verified=False, source="estimate only, quote required for precurved laminate, sealed edges"),
     "led_lead": dict(pn="silicone wire AWG 26, two, 0.3 m, with a wirewound resistor 6.8 ohm 3 W at the driver", supplier="electronics dealers", price=1.0, verified=False, source="outer diameter 1.3 mm of the class", note="the resistor keeps the line at 40 % of its light whatever the software asks for: the printed rim leads its heat away badly"),
     "led_plug": dict(pn="JST SM 2-pin, plug and socket", supplier="electronics dealers", price=0.6, verified=False, source="7 x 7.4 x 28 mated, assumed; comes apart when a rim is changed"),
     "led_line": dict(pn="FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.15 m), covered with milky silicone", supplier="superlightingled.com p-4022", price=9.0, verified=True,
@@ -1238,13 +1238,13 @@ SPEC.update({
 
 
 def seams(k):
-    """In the groove of the printed rim, on the strip of carbon that joins its pieces; the lip keeps the tread off. It ends 2 mm below the lip's top."""
+    """The LED and the carbon bridge sit side by side under the lip. The radial wall of the LED track is continuous."""
     b = R_RIM[2]
     k.both("led_line", revolve_y([(b, YP), (b + 2.0, YP), (b + 2.0, YO - T_LIP), (b, YO - T_LIP)]).intersect(sector(200.0, 300.0, A_LINE + .3, 180.0 - A_LINE - .3, YP - 1, YO + 1, 24)), "LR", render="led", mass=0.016, kind="consumable")
     for i in range(5):
         if i in (0, 4):
             k.link2("led_line_{s}", f"plate_rim_{{s}}{i}", "its own tape, removable", "LR")
-        k.link2("rim_strip_{s}", f"plate_rim_{{s}}{i}", "mounting tape 0.1 mm in the groove, removable", "LR")
+        k.link2("rim_strip_{s}", f"plate_rim_{{s}}{i}", "removable mounting tape 0.1 mm under the lip", "LR")
     k.both("rim_strip", solid(strip()), "LR", render="carbon", mass=0.009, kind="consumable")
     k.link2("led_line_{s}", "rim_strip_{s}", "its own tape and silicone: one piece", "LR")
     for t, a in LEAD.items():
@@ -1723,7 +1723,7 @@ SPEC.update({
     "lte_ant": dict(pn="flexible LTE antenna 80 x 15, SMA lead", supplier="Mouser", price=8.0, verified=False, source="usual size of the class"),
     "wifi_ant": dict(pn="Molex 146153 flex antenna, U.FL", supplier="Mouser", price=3.5, verified=False, source="usual size"),
     "light_lens": dict(material="opal polycarbonate rod 8 mm, one side milled flat", process="cut 88 mm, bond", finish="none", price=3.0, qty_note="4 pieces"),
-    "light_pcb": dict(pn="aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)", supplier="LED dealers", price=4.0, verified=False, source="usual size of the class"),
+    "light_pcb": dict(pn="aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)", supplier="LED dealers", price=24.0, verified=False, source="estimate only, quote required for precurved laminate, sealed edges"),
     "speaker": dict(pn="Visaton K 50 WP 8 Ohm (2915)", supplier="Mouser / RS 431-8484", price=9.0, verified=True, source="Visaton data sheet: 50 mm, cut-out 46, 48 g, IP65 from the front; depth 18.5 (RS)"),
     "power_button": dict(pn="16 mm illuminated button IP65 on a blank D plate (Neutrik DBA)", supplier="Mouser / Thomann", price=11.0, verified=False, source="usual sizes"),
     "charge_socket": dict(pn="Neutrik NL4MP (charger 53.3 V 10 A, and 48 V out)", supplier="Thomann / Mouser", price=2.5, verified=True, source="Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A"),
