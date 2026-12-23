@@ -1,23 +1,127 @@
-"""Cuts a piece out of a recording of play.py --rec, nothing else changed: cutrec.py <in> <out> <from s> <to s> <start of the recording in the mission, s> <code version> [slim]
-slim: without the points and the grid of the map (nine tenths of the file).
-What was summed up over the whole recording (touch, scrapes, press) stays when any of it can lie in the piece, so it can only look worse than it is."""
-import json, sys
-src, out, a, b, t0, code = sys.argv[1], sys.argv[2], *map(float, sys.argv[3:6]), sys.argv[6]
-d = json.load(open(src)); n = len(d["t"]); T0 = d["t"][0]; i, j = round(a * d["hz"]), min(round(b * d["hz"]), n)
-for k, v in d.items():
-    if isinstance(v, list) and len(v) == n and k not in ("say", "path", "points", "grid", "goal", "geoms"):
-        d[k] = v[i:j]
-for g in ("bodies", "way"):
-    for k, v in d[g].items():
-        q, r = divmod(len(v), n); assert not r, (g, k, len(v), n)
-        d[g][k] = v[i * q:j * q]
-d["t"] = [round(t - a, 3) for t in d["t"]]
-for k in ("say", "path", "points", "grid", "goal"):                 # [frame, what]: what held at the beginning stays
-    v = d[k]; at = max((m for m, q in enumerate(v) if q[0] <= i), default=0); d[k] = [[max(q[0] - i, 0), *q[1:]] for q in v[at:] if q[0] < j]
-if "slim" in sys.argv[7:]:
-    d["points"], d["grid"] = [], []
-for g in ("touch", "scrapes"):
-    d[g] = {k: [round(max(v[0] - a, 0.002), 3), round(min(v[1], b) - a, 3), *v[2:]] for k, v in d[g].items() if v[0] < b and v[1] > a}
-d["press"] = {k: [round(v[0] - a, 3), *v[1:]] for k, v in d["press"].items()}
-d["info"] |= dict(autonomy=code, cut=dict(mission_s=[round(t0 + a, 2), round(t0 + b, 2)], of=src.split("/")[-1]))
-json.dump(d, open(out, "w"), separators=(",", ":")); print(out, len(d["t"]), "frames")
+"""Cut a full-physics recording from play.py --rec.
+
+    cutrec.py IN OUT FROM TO MISSION_START CODE [slim]
+
+FROM and TO are seconds on IN's recording clock, snapped to the nearest
+camera frames. TO is exclusive. MISSION_START is IN's origin in the mission.
+Use slim to omit the map points and grid (keep both for the sensor shot).
+
+Forces are summaries of the entire parent recording. A cut cannot recover
+local peaks or reset the load filters. Keep the samples, counts, peaks and
+event recording_s together on the original clock. info.cut.recording_s
+locates the clip on that clock. Wheel pressure maxima are also retained,
+with their times relative to the clip as expected by filmspec.load_limits.
+"""
+import argparse
+import bisect
+import json
+import math
+from pathlib import Path
+import tempfile
+
+
+def cut(d, a, b, t0, code, source, slim=False):
+    """Return a clip without changing d, so several clips can share one read."""
+    n, hz = len(d["t"]), d["hz"]
+    if not all(map(math.isfinite, (a, b, t0, hz))) or hz <= 0 or a < 0:
+        raise ValueError("invalid cut time or sample rate")
+    i, j = round(a * hz), round(b * hz)
+    if not 0 <= i < j <= n:
+        raise ValueError(f"empty or out-of-range cut [{i}, {j}) in {n} frames")
+    if any(not math.isfinite(t) for t in d["t"]) or any(x >= y for x, y in zip(d["t"], d["t"][1:])):
+        raise ValueError("invalid time samples")
+    start, end = i / hz, j / hz
+    def local(t):
+        return round(t - start, 6)
+    info = dict(d["info"])
+    origin = info.get("cut", {}).get("recording_s", [0.])[0]
+    if "forces" in d:
+        # A short clip must not turn a parent with incomplete coverage into a pass.
+        loads = d["forces"]
+        samples = loads.get("samples") if isinstance(loads, dict) else None
+        if type(samples) is not int or samples < 1 or .002 * samples + 1e-6 < origin + d["t"][-1]:
+            raise ValueError("integration samples do not cover the parent recording")
+    clip = dict(d)
+    for key in ("t", "mast", "tau", "v", "w", "pitch", "people"):
+        if len(d[key]) != n:
+            raise ValueError(f"{key} must have {n} rows")
+        clip[key] = d[key][i:j]
+    clip["t"] = [local(t) for t in clip["t"]]
+    for key, width in (("bodies", 7), ("way", 5), ("dyn", 7)):
+        clip[key] = {}
+        for name, row in d[key].items():
+            if key == "dyn" and len(row) == 7:  # Recorder.save compresses stationary objects.
+                clip[key][name] = row
+            elif len(row) == n * width:
+                clip[key][name] = row[i*width:j*width]
+            else:
+                raise ValueError(f"{key}.{name} has {len(row)} values, expected {n*width}")
+
+    for key in ("say", "path", "points", "grid", "goal"):
+        rows = d[key]
+        first = max(0, bisect.bisect_right(rows, i, key=lambda x: x[0]) - 1)
+        last = bisect.bisect_left(rows, j, key=lambda x: x[0])
+        clip[key] = [[max(0, frame-i), value] for frame, value in rows[first:last]]
+    if slim:
+        clip["points"], clip["grid"] = [], []
+
+    # Physics-rate tracks need the adjacent samples for interpolation at a
+    # cut. A dent affects pictures up to 2.1 ms away (blender_film.dent).
+    for key, width in (("fine", 13), ("dents", 8)):
+        clip[key] = {}
+        for name, rows in d.get(key, {}).items():
+            if any(len(row) != width for row in rows):
+                raise ValueError(f"invalid {key}.{name} row width")
+            if any(x[0] > y[0] for x, y in zip(rows, rows[1:])):
+                raise ValueError(f"unordered {key}.{name} rows")
+            if key == "fine" and rows and (rows[0][0] >= end or rows[-1][0] < start):
+                continue
+            pad = .0021 if key == "dents" else 0.
+            lo = bisect.bisect_left(rows, start-pad, key=lambda x: x[0])
+            hi = bisect.bisect_right(rows, end+pad, key=lambda x: x[0])
+            if key == "fine":
+                lo, hi = max(0, lo-1), hi+1
+            if selected := rows[lo:hi]:
+                clip[key][name] = [[local(t), *v] for t, *v in selected]
+
+    # Retain contacts at the first instant, including submillisecond impacts.
+    # The depth is the conservative maximum over the parent's whole interval.
+    for key in ("touch", "scrapes"):
+        clip[key] = {k: [local(max(first, start)), local(min(last, end)), depth]
+                     for k, (first, last, depth) in d[key].items() if first < end and last >= start}
+    clip["press"] = {k: [local(t), *loads] for k, (t, *loads) in d["press"].items()}
+    if "hit" in info:
+        info["hit"] = local(info["hit"])
+    if "modes" in info:
+        info["modes"] = [[local(t), mode] for t, mode in info["modes"] if t < end]
+    def interval(offset):
+        return [round(offset + t, 6) for t in (start, end)]
+
+    info.update(autonomy=code, cut=dict(of=Path(source).name, mission_s=interval(t0),
+                                        recording_s=interval(origin)))
+    clip["info"] = info
+    return clip
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("src", type=Path)
+    parser.add_argument("out", type=Path)
+    for key in ("start", "end", "mission_start"):
+        parser.add_argument(key, type=float)
+    parser.add_argument("code")
+    parser.add_argument("mode", nargs="?", choices=("slim",))
+    args = parser.parse_args()
+    with args.src.open() as stream:
+        clip = cut(json.load(stream), args.start, args.end, args.mission_start,
+                   args.code, args.src, slim=args.mode == "slim")
+    with tempfile.TemporaryDirectory(dir=args.out.parent) as folder:
+        tmp = Path(folder, args.out.name)
+        with tmp.open("w") as stream:
+            json.dump(clip, stream, separators=(",", ":"), allow_nan=False)
+        tmp.replace(args.out)
+    print(args.out, len(clip["t"]), "frames")
+
+
+if __name__ == "__main__":
+    main()
