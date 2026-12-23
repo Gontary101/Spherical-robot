@@ -72,8 +72,9 @@ def qrot(q, v): u = q[..., 1:]; c = np.cross(u, v); return v + 2 * (q[..., :1] *
 
 
 def slerp(a, b, x):
-    a, b = np.asarray(a, float), np.asarray(b, float); d = float(a @ b); b, d = (b, d) if d >= 0 else (-b, -d); w = math.acos(min(1, d)); x = np.asarray(x)[:, None]
-    q = a + (b - a) * x if w < 1e-4 else (np.sin((1 - x) * w) * a + np.sin(x * w) * b) / math.sin(w); return q / np.linalg.norm(q, axis=1, keepdims=True)
+    """From the turns a (k, 4) to the turn b by the shares x."""
+    b = np.where((a @ b)[:, None] >= 0, b, -np.asarray(b, float)); w = np.arccos(np.clip((a * b).sum(1), -1, 1))[:, None]; x = np.asarray(x)[:, None]; near = w < 1e-4; z = np.where(near, 1, np.sin(w))
+    q = np.where(near, a + (b - a) * x, (np.sin((1 - x) * w) * a + np.sin(x * w) * b) / z); return q / np.linalg.norm(q, axis=1, keepdims=True)
 
 
 def frame(plan, u, r):
@@ -90,13 +91,16 @@ def arms(plan, body, r):
 
 def pose(plan, n, r):
     """-> places (len(r), 3) and turns (len(r), 4) of piece n: a point of the CAD at home goes to place + turn * point; and how straight a cable is (0 .. 1)"""
-    r = np.atleast_1d(np.asarray(r, float)); m = plan["pieces"][n]; F = frame(plan, m["in"], r); one = np.tile([1.0, 0, 0, 0], (len(r), 1)); arm = arms(plan, m["body"], r)
-    if arm: q0 = arm[1]; p0 = arm[0] - qrot(q0, np.tile(arm[0], (len(r), 1)))
-    else: p0, q0 = np.zeros((len(r), 3)), one
+    r = np.atleast_1d(np.asarray(r, float)); m = plan["pieces"][n]; one = np.tile([1.0, 0, 0, 0], (len(r), 1))
+    if "on" in m: p0, q0, _ = pose(plan, m["on"], r); F = 0                                  # stuck on another piece: goes where that goes, comes off along a line of that piece
+    else:
+        F = frame(plan, m["in"], r); arm = arms(plan, m["body"], r)
+        if arm: q0 = arm[1]; p0 = arm[0] - qrot(q0, np.tile(arm[0], (len(r), 1)))
+        else: p0, q0 = np.zeros((len(r), 3)), one
     if "t" not in m: return p0 + F, q0, np.zeros(len(r))
-    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .94), ease(x, m["s"], .86); s = m["L"] * go(m["k"] * x); d = np.array(m["dir"])      # middle of the piece: along its line, over into the fall on its place
+    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .84), ease(x, m["s"], .8); s = m["L"] * go(m["k"] * x); d = np.tile(m["dir"], (len(r), 1)); d = qrot(q0, d) if "on" in m else d      # middle of the piece: along its line, over into the fall on its place
     h = p0 + qrot(q0, np.tile(c, (len(r), 1))) + F + s[:, None] * d + (np.outer(np.array(m["first"][1]) * ease(x, 0, m["s"] / 2), m["first"][0]) if m.get("first") else 0); f = np.array(m["floor"]) + np.outer(m["H"] * (1 - ease(x, m["s"], 1)) ** 1.0, [0, 0, 1.0])
-    p = (1 - S)[:, None] * h + S[:, None] * f; a = q0[-1] if arm else one[0]; q = slerp(a, m["q"], V)
+    p = (1 - S)[:, None] * h + S[:, None] * f + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0])); q = slerp(q0, np.array(m["q"]), V)
     if m.get("pitch"): w = -2 * np.pi * np.minimum(s, m["thread"]) / m["pitch"] * m["turn"]; ax = np.array(m["axis"]); q = qmul(q, np.concatenate([np.cos(w / 2)[:, None], np.sin(w / 2)[:, None] * ax], 1))
     still = r < m["t"]; q = np.where(still[:, None], q0, q); return p - qrot(q, np.tile(c, (len(r), 1))), q, V
 
@@ -145,7 +149,7 @@ class Build:
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
         self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2, chord(self.J["cables"][n][0])) for n, x in self.L["pieces"].items() if "R" not in x}
         for n, (c, r, _) in self.wire.items(): self.mid[n] = middle(c); self.rad[n] = float(np.linalg.norm(np.diff(c, axis=0), axis=1).sum()) / 2 + r
-        C = set(self.J["cables"]); self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
+        C = {n for n, p in P.items() if p[3] == "consumable"}; self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri})
 
     def model(self, n, v=0):
@@ -202,17 +206,19 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri)]).encode()).hexdigest()
-        if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list = {u: [tuple(x) for x in L] for u, L in d["list"].items()}; return [tuple(x) for x in d["bad"]]
-        bad = self.order(); json.dump({"of": key, "list": self.list, "bad": bad}, open(f, "w")); return bad
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 2]).encode()).hexdigest()
+        if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; return [tuple(x) for x in d["bad"]]
+        bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "bad": bad}, open(f, "w")); return bad
 
     def order(self):
         """Puts what sequence.py does not list into the order: each leaves as soon as one of its lines is free. -> pairs of a listed piece and an extra in its way that nothing solves"""
         self.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.tri.items()}; self.still = {}; U = [u for u in self.Q if self.Q[u] and u != "robot"] + ["robot"]; inside = {}
         for u in U: inside[u] = {q for n, m in self.listed(u) for q in (inside[n] if self.Q.get(n) else [n])}
-        have = set().union(*inside.values()); new = [n for n in self.tri if n not in have]; near = {}
+        have = set().union(*inside.values()); C = self.J["cables"]; lone = [n for n in self.tri if n not in have]; new = [n for n in lone if n in C or n.startswith("tail_")]; self.riders = {}; near = {}
         for a, b, *_ in self.J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
         for n, j in self.J["joints"].items(): near[n] = set(j["members"])
+        for n in sorted(set(lone) - set(new)):                   # pads, labels, tapes, seals: stuck on a part before it is mounted; on the one from which they come off along a line
+            H = [self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have] + self.touching(n, 9); h, d = next(((h, D) for h in H if h in have and (D := [d for d in AXES if not self.blockers(n, d, [h])])), (next(h for h in H if h in have), AXES[4:5])); self.riders[n] = [h, [x.tolist() for x in d]]
         home, left = {}, list(new)
         while left:                                              # the smallest unit that holds everything an extra is fixed to
             found = []
@@ -247,9 +253,9 @@ class Build:
         """Do the boxes meet anywhere along d?"""
         (a, b), (c, e) = self.box[n], self.box[m]; k = np.arange(0, .7, .01)[:, None] * d; return bool(((a + k < e + .01) & (b + k > c - .01)).all(1).any())
 
-    def touching(self, n):
-        """The piece it lies closest to."""
-        a, b = self.box[n]; M = [m for m in self.tri if m != n and (self.box[m][0] < b + .004).all() and (self.box[m][1] > a - .004).all()]; f = self.fcl; o = [(f.distance(f.CollisionObject(self.model(n), f.Transform()), f.CollisionObject(self.model(m), f.Transform()), f.DistanceRequest(), f.DistanceResult()), m) for m in M]; return [min(o)[1]] if o else []
+    def touching(self, n, k=1):
+        """The k pieces it lies closest to."""
+        a, b = self.box[n]; M = [m for m in self.tri if m != n and (self.box[m][0] < b + .004).all() and (self.box[m][1] > a - .004).all()]; f = self.fcl; o = [(f.distance(f.CollisionObject(self.model(n), f.Transform()), f.CollisionObject(self.model(m), f.Transform()), f.DistanceRequest(), f.DistanceResult()), m) for m in M]; return [m for _, m in sorted(o)[:k]]
 
 
 class World:
@@ -283,7 +289,10 @@ class World:
 
 
 DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
-CURVE = ((.3, 2.0, 1.0), (.42, 2.0, 1.25), (.3, 2.9, 1.0), (.52, 2.2, 1.5))                  # (moment it leaves its line, run along the line, height over its place)
+TRY = 60                                                         # ways that are tried for one piece
+
+
+ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 
 
 def lying(w, x):
@@ -294,35 +303,60 @@ def lying(w, x):
 def schedule(B, free=False):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions."""
     import time
-    plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; inside = {}; now = time.time()
+    plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; inside = {}; now = time.time(); stuckon = {}
+    for q, (h, _) in B.riders.items(): stuckon.setdefault(h, []).append(q); P[q]["on"] = h; B.soft.add(frozenset((q, h)))
 
     def members(u):
-        if u not in inside: inside[u] = [q for n, m in B.items(u) for q in (members(n) if B.Q.get(n) else [n])]
+        if u not in inside: inside[u] = [q for n, m in B.items(u) for q in (members(n) if B.Q.get(n) else [n] + stuckon.get(n, []))]
         return inside[u]
     todo = [[.5, "robot", B.items("robot"), 0]]; listed = set(members("robot")); extra = [n for n in P if n not in listed]; print(f"{len(listed)} pieces in the sequence, {len(extra)} extra: " + " ".join(extra[:60]), flush=True)
-    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else lying(B.wire[n], x) for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late, seat = [], 0.0, {}
+    F = {n: (TURN @ np.array(x["R"]), TURN @ np.array(x["p"])) if "R" in x else lying(B.wire[n], x) for n, x in B.L["pieces"].items()}; W = None if free else World(B); stuck, late, seat, lines, flat = [], 0.0, {}, {}, {}
 
-    def fly(n, u, m, t, c=CURVE[0]):
-        """One piece out of unit u from moment t on."""
-        p = P[n]; R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); v = B.tri[n].reshape(-1, 3); own = float(np.ptp(v @ d)); screw = B.kind[n] == "fastener"; clear = own + (.012 if screw else .02)
-        p.update({"in": u}, t=round(t, 4), s=c[0], k=c[1], dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); p["L"] = round(clear / float(go(p["k"] * p["s"])), 4)
-        far = float(np.linalg.norm(np.array(p["floor"]) - B.mid[n] - frame(plan, u, np.array([t]))[0])); p["T"] = round(.62 + .34 * far, 3); p["H"] = round(min(.6, c[2] * (.18 + .25 * far)), 3)
+    def leaves(m): return P[P[m]["on"]].get("t", 1e9) if "on" in P[m] else P[m].get("t", 1e9)      # when it leaves its unit
+
+    def fly(n, u, m, t, c=0):
+        """One piece out of unit u from moment t on; c: which way round (0: the straight one)."""
+        p = P[n]; R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h, push = (2.0, 1.0, 0) if c == 0 else (2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3], .5 + .22 * ((c - 1) // len(ROUND)))
+        p.update({"in": u}, t=round(t, 4), s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist()); L = (.12 if "on" in p else run(n, u, d, t)) + (.012 if screw else .02); p["L"] = round(L / float(go(k * .3)), 4)
+        base = pose(plan, p["on"], t) if "on" in p else None; at = B.mid[n] + d * L + frame(plan, u, np.array([t]))[0] if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v)); p["T"] = round(.62 + .3 * far + L / 1.6, 3); p["H"] = round(min(.6, h * (.18 + .25 * far)), 3); p["by"] = [0, 0, 0]
+        if "on" in p: p["L"] = round(min(L, .1 + .1 * c) / float(go(k * .3)), 4)
+        if c:                                                    # round what stands in the straight way: off the middle of its unit, or to one side, or over it, or under it
+            mid = frame(plan, u, np.array([t]))[0]; x = at + v * np.clip((mid - at) @ v / max(v @ v, 1e-9), .2, .8); out = x - mid; out = out / np.linalg.norm(out) if np.linalg.norm(out) > .02 else d; side = np.cross(v, [0, 0, 1.0]); side /= max(np.linalg.norm(side), 1e-9)
+            w = dict(out=out, line=d if base is None else qrot(base[1], d[None])[0], left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]] * push * min(1, .25 + .4 * far); p["by"] = w.round(4).tolist()
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
         if m["how"] == "screw":
-            j = B.J["joints"].get(n.removesuffix("_nut"), {}); p.update(axis=d.tolist(), turn=1, thread=round(min(own, 2 * j.get("d", 4) / 1e3), 4), pitch=pit(j.get("d", 4)))
+            j = B.J["joints"].get(n.removesuffix("_nut"), {}); p.update(axis=d.tolist(), turn=1, thread=round(min(float(np.ptp(B.tri[n].reshape(-1, 3) @ d)), 2 * j.get("d", 4) / 1e3), 4), pitch=pit(j.get("d", 4))); p["thread"] = round(max(1, round(p["thread"] / p["pitch"])) * p["pitch"], 6)
+
+    def run(n, u, d, t):
+        """How far a piece goes along its line before it may turn off: past everything that still stands beside the line in its unit."""
+        if n not in lines:
+            v = B.tri[n].reshape(-1, 3); E = np.linalg.svd(d[None])[2][1:]; a, b = (v @ E.T).min(0), (v @ E.T).max(0); own = float(np.ptp(v @ d)); low = float((v @ d).min()); lines.clear(); o = [own]
+            for q in members(u):
+                if q == n or leaves(q) < 1e8: continue
+                if q not in flat: w = B.hull(q) if q not in B.wire else B.wire[q][0]; flat[q] = w
+                w = flat[q]; g = w @ E.T; ok = ((g.min(0) < b + .015) & (g.max(0) > a - .015)).all()
+                if ok: o.append(min(float((w @ d).max()) - low, .75))
+            lines[n] = max(o)
+        return lines[n]
 
     def clash(n, group=None):
         """First thing in the way of piece n (or of a unit with these members)."""
         if group: x = U[n]; T = np.concatenate([B.tri[q] for q in group]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; p, q, _ = pose(plan, next(g for g in group if B.body[g] == "base" or not arms(plan, B.body[g], np.zeros(1))), W.r); rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); s = .25
         else: x = P[n]; p, q, v = W.way(n); mid, box, rad, s = B.mid[n], (W.lo[W.i[n]], W.hi[W.i[n]]), B.rad[n], x["s"]
         if n not in seat:                                        # who is in the same unit still, and until when: pairs on the line that sequence.py proved
-            own = {W.i[g] for g in group} if group else {W.i[n]}; home = P[n]["in"] if not group else x["in"]; seat.clear(); begin = np.array([-1e9 if not (P[m]["in"] == home or up(P[m]["in"], home)) else min([P[m].get("t", 1e9)] + [U[w]["t"] for w in line_of(P[m]["in"], home)]) for m in W.N]); seat[n] = begin, np.isin(np.arange(len(W.N)), list(own)), thick(n, group)
+            own = {W.i[g] for g in group} if group else {W.i[g] for g in [n] + stuckon.get(n, [])}; home = P[n]["in"] if not group else x["in"]; seat.clear(); begin = np.array([-1e9 if not (P[m]["in"] == home or up(P[m]["in"], home)) else min([leaves(m)] + [U[w]["t"] for w in line_of(P[m]["in"], home)]) for m in W.N]); seat[n] = begin, np.isin(np.arange(len(W.N)), list(own)), thick(n, group)
+        for g in () if group else stuckon.get(n, []):            # what is stuck on it comes along
+            if bad := ride(g, x["t"], x["T"], s): return bad
         begin, own, model = seat[n]; c = p + qrot(q, np.tile(mid, (len(p), 1))); k0, k1 = int(x["t"] / DT), int((x["t"] + x["T"]) / DT) + 2; ks = np.arange(k0, min(k1, len(W.r))); line = x["t"] + s * x["T"]; r = W.r[ks]; free = own[:, None] | (r[None] <= line) & (r[None] <= begin[:, None])
         if not group and n not in B.wire:
             h = B.hull(n); z = p[ks[::3], 2] + np.einsum("ki,hi->kh", 2 * np.stack([q[ks[::3], 1] * q[ks[::3], 3] - q[ks[::3], 0] * q[ks[::3], 2], q[ks[::3], 2] * q[ks[::3], 3] + q[ks[::3], 0] * q[ks[::3], 1], .5 - q[ks[::3], 1] ** 2 - q[ks[::3], 2] ** 2], 1), h).min(1)
             if z.min() < -2e-4: return 0, f"floor {1e3 * z.min():.0f} mm"
+        if "on" in P.get(n, {}): free = own[:, None] | np.zeros((1, len(ks)), bool); return W.hits(model, box, c, rad, p, q, ks, free, [x["on"]])
         if group or n not in B.wire: return W.hits(model, box, c, rad, p, q, ks, free)
         S = [m for w in B.soft if n in w for m in w if m != n]; return next((b for u in np.unique(v[ks]) if (b := W.hits(B.model(n, u), box, c, rad, p, q, ks[v[ks] == u], free[:, v[ks] == u], S))), None)
+
+    def ride(g, t, T, s):
+        p, q, v = W.way(g); c = p + qrot(q, np.tile(B.mid[g], (len(p), 1))); ks = np.arange(int(t / DT), min(int((t + T) / DT) + 2, len(W.r))); begin, own, _ = next(iter(seat.values())); r = W.r[ks]; free = own[:, None] | (r[None] <= t + s * T) & (r[None] <= begin[:, None]); return W.hits(B.model(g), (W.lo[W.i[g]], W.hi[W.i[g]]), c, B.rad[g], p, q, ks, free)
 
     def thick(n, group): return B.mesh(np.concatenate([B.thin(q) if q not in B.wire else B.tri[q] for q in group])) if group else B.model(n)
 
@@ -335,6 +369,16 @@ def schedule(B, free=False):
     def up(a, b):
         while a != "robot" and a != b: a = U[a]["in"] if a in U else "robot"
         return a == b
+    def free_way(g, u, h):
+        """Takes a pad or label off its host, on the way or on the floor."""
+        best = None
+        for w in (.45, .55, .65, .75, .85, 1.0, 1.1, 1.3, 1.6, 2.0):
+            for d in B.riders[g][1]:
+                for c in (0, 1, 3, 4, 5, 6):
+                    fly(g, u, dict(how="slide", dir=d), h["t"] + w * h["T"], c); seat.clear(); bad = None if free else clash(g); best = best or (dict(P[g]), bad)
+                    if not bad: W and W.put(g); return
+        P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1])); W and W.put(g)
+        if os.environ.get("TALK"): print(f"    {g} on {P[g]['on']}: NOT FREE, first in the way {best[1]}", flush=True)
     end, done = 0, 0
     while todo:
         i = min(range(len(todo)), key=lambda j: todo[j][0]); t, u, L, k = todo[i]
@@ -354,16 +398,19 @@ def schedule(B, free=False):
             if W: [W.put(q) for q in M]
             t = U[n]["t"]; todo.append([t + .4, n, B.items(n), 0]); todo[i][0] = t + .05; late = max(late, w); continue
         if not F[n]: continue
-        best = None
-        for w in DELAY:
-            for c in CURVE:
-                fly(n, u, m, t + w, c); bad = None if free else clash(n); best = best or (dict(P[n]), bad)
-                if not bad: break
+        best, i_, c = None, 0, 0; seat.clear(); lines.clear()
+        for go_ in range(1 if free else TRY):
+            w = DELAY[i_]; fly(n, u, m, t + w, c); bad = None if free else clash(n); best = best or (dict(P[n]), bad)
             if not bad: break
+            other = P.get(bad[1]); moving = other and "t" in other and other["t"] - .05 < bad[0] < other["t"] + other["T"]      # something on its way: wait; something that stands: go round it
+            c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i_ += c == 0
+            if i_ == len(DELAY): break
         if bad: P[n].clear(); P[n].update(best[0]); stuck.append((n, best[1])); w = 0
-        if os.environ.get("TALK"): print(f"    {n} of {u}: {'NOT FREE' if bad else 'free'} at r = {P[n]['t']:.2f}, asked {t:.2f}, first in the way {best[1]}", flush=True)
-        if W: W.put(n)
-        p = P[n]; end = max(end, p["t"] + p["T"]); todo[i][0] = t + (.006 if m["how"] == "screw" else .02) + min(w, .1); late = max(late, w)
+        if os.environ.get("TALK"): print(f"    {n} of {u}: {'NOT FREE' if bad else 'free'} at r = {P[n]['t']:.2f}, asked {t:.2f}, try {go_ + 1}, first in the way {best[1]}, last {bad}", flush=True)
+        if W: [W.put(q) for q in [n] + stuckon.get(n, [])]
+        p = P[n]; end = max(end, p["t"] + p["T"])
+        for g in stuckon.get(n, []): free_way(g, u, p)
+        end = max([end] + [P[g]["t"] + P[g]["T"] for g in stuckon.get(n, [])]); todo[i][0] = t + (.006 if m["how"] == "screw" else .02) + min(w, .1); late = max(late, w)
         if done % 50 == 0: print(f"  {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
     plan["end"] = round(end, 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {o} at {r:.2f} s" for n, (r, o) in stuck[:40])); return plan
 
