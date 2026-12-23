@@ -39,7 +39,7 @@ sync)
   printf 'import subprocess as s\nr=s.run("mkdir -p %s/%s && cd %s/%s && tar xzf /content/s_%s.tgz && rm /content/s_%s.tgz && ls && echo SYNCED",shell=True,capture_output=True,text=True)\nprint(r.stdout,r.stderr)\n' $W $name $W $name $name $name > $t/a.py
   ex $t/a.py | tail -8;;
 run)
-  [ $S = any ] || [ ! -e "$D/env/closed.$S" ] || { echo "$S takes no new jobs: $(cat "$D/env/closed.$S")"; exit 5; }      # a machine that is about to be given back
+  [ $S = any ] || [ ! -e "$D/env/closed.$S" ] || { [ $S = cad ] && [[ "$name" =~ ^(body|freeze) ]]; } || { echo "$S takes no new jobs: $(cat "$D/env/closed.$S")"; exit 5; }      # a machine that is about to be given back
   n=$(( ($3 + 1) / 2 )); [ $n -ge 1 ] && [ $n -le 4 ] || { echo "cores: 2, 4, 6 or 8"; exit 2; }
   [[ "$name" =~ ^(body|wheel|wroom|wcalc|freeze) ]] && [ $S != any ] && CPU_FIRST=1
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 16
