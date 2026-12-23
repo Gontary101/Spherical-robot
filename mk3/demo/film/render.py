@@ -192,6 +192,7 @@ def shot(F, s, qn):
     d = os.path.join(FS.OUT, "raw", qn, s["id"]); f = os.path.join(d, "inputs_here.json"); now = made_of(s); ch = changed(qn, s) if "--keep" not in sys.argv else []; fresh = bool(ch) or not frames(qn, s["id"])
     if ch: say(f"{s['id']}: {', '.join(ch)} changed, starts again"); shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d, exist_ok=True); json.dump(now, open(f, "w")); send(s); fails = 0; room = s["scene"] == "studio"; scene = opt("studio", "") if room else furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); want = wanted(s)
+    if fresh: exec_there(f"import shutil; shutil.rmtree('{THERE}/film/out/raw/{qn}/{s['id']}', ignore_errors=True); print('ANSWER gone')")      # before anything is fetched: frames of an earlier try may still lie there
     while want - frames(qn, s["id"]):
         if os.path.exists(STOP): return False
         have = " ".join(f"f{k:04d}.json" for k in sorted(frames(qn, s["id"]))); o = f"out/raw/{qn}/{s['id']}"

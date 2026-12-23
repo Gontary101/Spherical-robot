@@ -206,6 +206,7 @@ class Frame:
         self.real, self.sg = real, 1 if real == "L" else -1
         fine = [*fine, *((j.seat, last) for n, j in self.scr if n.startswith("deck") and j.seat[1] * self.sg > 0 and abs(j.seat[0]) > 105)]
         self.G = inertia(parts, True)
+        self.wheel = {s: combine([mass_props(p) for p in parts.values() if p.body == "wheel" + s]) for s in "LR"}
         with tempfile.TemporaryDirectory(prefix="frame_") as tmp:
             X, T, own = mesh(shapes, tmp, h, fine)
         T, self.names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
@@ -327,6 +328,30 @@ def turn(F, M, a):
     c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
     R = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]])
     return np.r_[R @ F, R @ M]
+
+
+# both wheels on the ground, 0.22 m: N on the tread and |y| of the contact, left and right; degrees between axle and ground
+LEVEL = {"axle level": ((6500.0, 86.0), (6500.0, 86.0), 0.0), "axle 2 deg off, left low": ((8900.0, 100.0), (2500.0, 70.0), 2.0), "axle 2 deg off, right low": ((2500.0, 70.0), (8900.0, 100.0), -2.0)}
+
+
+def level(fr, name, a):
+    """Both hubs loaded at once, the body pitched by a: the tread's force less what the wheel itself needs. The far wheel is part of plate_R in inertia(): there it is taken out again."""
+    c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+    R, t = np.array([[c, 0, -s], [0, 1, 0], [s, 0, c]]), math.radians(LEVEL[name][2])
+    F = [q * R @ np.array([0, -math.sin(t), math.cos(t)]) for q, _ in LEVEL[name][:2]]
+    P = [R @ np.array([0, sg * y, -282.0]) for sg, (_, y) in zip((1, -1), LEVEL[name][:2])]
+    tot = combine([*fr.G.values(), fr.wheel["L"]])
+    ct = np.array(tot["com_mm"])
+    acc = sum(F) / tot["mass"]
+    al = np.linalg.solve(np.array(tot["I_com_kgm2"]) * 1e6, sum(np.cross(p - ct, f) for p, f in zip(P, F)))
+    w = {}
+    for k, f, p in zip("LR", F, P):
+        g = fr.wheel[k]
+        o = np.array(g["com_mm"])
+        q, m = -g["mass"] * (acc + np.cross(al, o - ct)), -np.array(g["I_com_kgm2"]) @ al * 1e6
+        w |= {f"hub {k}{i}": v for i, v in enumerate(np.r_[f + q, (np.cross(p - O[k], f) + np.cross(o - O[k], q) + m) / 1e3])}
+    at = np.array(fr.G["plate_R"]["com_mm"])
+    return w | {f"lump plate_R{i}": v for i, v in enumerate(np.r_[-q, -m - np.cross(o - at, q)])}
 
 
 HEAD, HEAD_F = np.array([0, 0, 290.0 + S.MAST_TRAVEL]), 490.0      # top of the raised head; N at which the mast's rods begin to stay bent (calc_body.py): they are to be the first to go
@@ -602,6 +627,13 @@ def whole():
     for title, q in STATES.items():
         cases = [(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH]
         W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
+        R.screws(W, cases, NEED)
+        R.axle(W, cases, NEED)
+        R.feet(W, cases, NEED)
+        R.tower(W, "mast and bays move at most")
+    for name in LEVEL:
+        cases = [(f"body pitched {a:+d} deg", level(fr, name, a)) for a in PITCH]
+        W = R.judge(f"level fall, both wheels at once, {name}: {LEVEL[name][0][0] / 1e3:.1f} and {LEVEL[name][1][0] / 1e3:.1f} kN on the treads", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
         R.feet(W, cases, NEED)
