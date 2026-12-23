@@ -358,6 +358,8 @@ def main(mods):
     ], 1)
     text_page(c, "What the calculations rest on: use and care", [
         f"<b>Do not lift, push or pull the robot by the rim of a wheel.</b> A hand's 50 N there leave 0.4 mm between wheel and side plate, at about 60 N they touch. Lift it with two hands under the belly.",
+        "<b>Something in the gap between wheel and frame</b> (a strap, a branch, a sleeve): switch the robot off before you pull it out. While it stands, the wheel can still press with some 60 N at its edge, driving with more than twice as much. "
+        "Then turn the wheel by hand the way that lets go and pull along the gap, not across it. The printed rim gives way and springs back; a segment that is cracked or stays bent is changed with a screwdriver, wheel off.",
         f"<b>Cargo:</b> {CARGO['all']:.0f} kg in the whole robot, of that at most {CARGO['drawer']:g} kg in each belly drawer and {CARGO['bay']:.0f} kg in the rear bay. In a hard landing it weighs 40 to 60 times as much. Line drawers and bay with 8 to 10 mm of closed foam "
         "(EPP) and fill the gaps with it: that saves the cargo, the calculation does not count on it.",
         "<b>Shut drawers:</b> the knob stands across and has snapped in. The two bolts have to be in both side plates: pull at the drawer once.",

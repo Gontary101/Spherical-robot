@@ -328,8 +328,8 @@ def shelve(b, S, a, c, z, room, depth, r):
     def dep(h, d):
         return min(float(r.uniform(0.60, 0.74)) * h, d - 0.020)
 
-    def run(k, end, sg):
-        """Upright books from k to end (sg 1: to the right, -1: to the left), the last one leaning if there is room for it"""
+    def run(k, end, sg, other=None):
+        """Upright books from k to end (sg 1: to the right, -1: to the left), the last one leaning if there is room for it, up to the end of the other row"""
         n, hl, wild = 0, 0.0, float(r.uniform(0.003, 0.012))
         while True:
             i = pick()
@@ -342,7 +342,7 @@ def shelve(b, S, a, c, z, room, depth, r):
             tall.append((x, x + t, h))
             k += sg * (t + float(abs(r.normal(0, 0.0004))) + 0.0002)
             hl, n = h, n + 1
-        edge, th, F = (c - 0.004) if sg > 0 else (a + 0.004), math.radians(float(r.uniform(4, 21))), None
+        edge, th, F = (c - 0.004) if sg > 0 else (a + 0.004 if other is None else other + 0.004), math.radians(float(r.uniform(4, 21))), None
         for _ in range(int(r.choice([0, 1, 1, 2, 3])) if n else 0):      # one leans on the row, the next ones on it
             i = pick()
             t, h = _BOOKS[i][4], _BOOKS[i][5]
@@ -390,7 +390,7 @@ def shelve(b, S, a, c, z, room, depth, r):
         k = run(lo, a + W * m, 1)
         g = float(r.uniform(0.10, 0.26)) * W
         if c - k - g > 0.10:
-            q = run(hi, k + g, -1)
+            q = run(hi, k + g, -1, k)
             if q - k > 0.30 and r.random() < 0.5:
                 lying(k + 0.02, q - 0.02, z, 1)
     elif kind == "few":

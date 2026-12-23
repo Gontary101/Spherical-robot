@@ -166,16 +166,16 @@ Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last 
 - **Blocked by:** the body (`body.md`): drawing of the ring, strip of carbon as a part, belt panel behind the ring.
 - **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (25 minutes, 10 GB). Last line of both: `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 23 Dec, 08:43 UTC)
-Changed 23 December, 08:45 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.**
-- **Open point: the wheel's edge on the rim of the side plate.** Without support the ends of pan and deck open their bend there (0.24 to 0.41 of 1.15). They are now a designed bearing: 8 shims, chosen with a feeler gauge on the finished
-  frame (`cad/README.md`, "Ends of pan and deck"). Two versions are being calculated on a coarse mesh, each with 0 and 0.10 mm of gap: the pan alone bears; pan and the strip under it bear together. 1.20 is asked before the full mesh runs.
-- **The force there went up:** 0.94 kN with the ends off and long flanges (wheel's calculation, was 0.69 on the old frame); with ends that bear it is still being calculated, 1.1 kN is a guess used until then. A stiffer frame meets more
-  force. In reserve: a slot behind the rim, which lets the rim give way (wheel's owner has it).
-- **Shape:** flanges of pan and deck to |x| 146 (were 141 and 138; the longer ones cure the falls), last screws at 136 and 134 (were 132 and 126). The plate's window beside the deck's end moved out by some 6 mm, because its
-  corner had 224 MPa; nothing passes through that window.
-- **What an error in the contact model was worth** (force taken at the sheet's underside): deck at the edge 0.55, corrected 1.00; pan 1.06; the falls do not change, there the short flanges were really too weak (1.13).
-- **Assembly proven on the shape before** (h9i with two corrections): `sequence.py` everything comes apart, `service.py` 16 jobs, 0 problems. To repeat on the present shape, with `sweep.py` (clear with flanges to 150, screws at 140 and 138).
+### body (`mk3/handoff/body.md`, changed 23 Dec, 09:56 UTC)
+Changed 23 December, 09:58 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.** The CAD in the repository is still the old shape (side plate with its rim in one piece, shims at the ends of
+pan and deck); that way is dropped, the new shape is a draft and gets in when its falls hold.
+- **New shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside by 8 mm with 60 N instead of 940 N on the
+  aluminium one. Ends of pan and deck stand 1.5 mm off the plates, flanges to |x| 150 with the last screws at 140 and 138. Belt panels: side wall at |y| 55.6, from r 276 on at 51.5, a silicone flap closes the seam; their screws at
+  -14, 15 and 30 deg pass by the rim on metal bushes, so a piece of the rim changes with the panel in place.
+- **What decides:** level fall, drops at |y| 142 and 190, 50 N by hand, lifting, tumbled fall (600 N of the ground on the rim), all on a coarse mesh with 1.20 of 1.15. It is being calculated. Then the full mesh, once.
+- **Why the old way was dropped:** without support the ends of pan and deck had 0.24 to 0.41 of 1.15 under the wheel's edge; with shims 0.53, because the plate comes in at an angle and no fit cures that.
+- **Lifting:** never at the rim (it gives way). Two sewn slings, one per side, round the spoke at 90 deg under the arch; they lie in the box of the charger. To be calculated with 1.5 on 35.7 kg, 60 % on one place.
+- **Light line:** at most 40 % (3.4 W per m), limited in hardware, because the printed rim leads its heat away badly.
 - **Holds with the loads of the fine mesh (`landing.npz`, from h9a),** judged at 80 % rebound of the tread: battery with its steel inserts 1.75 of 1.5 (lug 1.39 of 1.15), all modules and the drawer; lowest: rear belt panel 1.19, wall of
   the rear bay 1.26, mast servo and its teeth 1.27 of 1.15. Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
 - **Not yet proven on the new shape:** all of the hard landing on the full mesh and `--finer`, landing in time, arms on their plate, `calc_plate.py`, `calc_arm.py`.
@@ -358,15 +358,16 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 ### blind_test (`mk3/handoff/blind_test.md`, changed 23 Dec, 07:36 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 08:52 UTC)
-23 December 2026, 08:55 UTC. The owner has agreed to all five kinds of shot, and has seen six of the seven shots moving (16 s, without the assembly): "Continue comme ça" (go on like this). So order, rhythm and kinds stay as they are. **Next the whole section with the assembly as a preview on this morning's CAD, shown to the owner once more; final frames only on the frozen CAD.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
-- **To better, asked for by the coordinator:** `clear`: the highlights of the shell hide what is inside: drives, packs and wiring must be readable, the ball larger. `drive`: the caption fades over the bright spokes. `arm`: the left side was blown out white (honeycomb in front of the lamps now, to be looked at). `parts`: every part in the picture (camera turned back by 90 degrees).
-- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). The assembly has a plan in which all 949 pieces find a way (`robot_build.py`: 0 not free, 13.9 s of plan, 9.0 s of film). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
-- **Preview:** six of the seven shots are rendered small (640x360, 24 samples); the assembly is being rendered.
+### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 10:03 UTC)
+23 December 2026, 10:05 UTC. The owner has agreed to all five kinds of shot, and has seen six of the seven shots moving (16 s, without the assembly): "Continue comme ça" (go on like this). So order, rhythm and kinds stay as they are. **Next the whole section with the assembly as a preview on this morning's CAD, shown to the owner once more; final frames only on the frozen CAD.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
+- **Bettered since, asked for by the coordinator:** `clear`: thinner shell, spokes, cells, wiring and boards can be read, ball larger. `drive`: caption beside the spokes. `arm`: nothing blown out any more. `parts`: every part in the picture at the end.
+- **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). The assembly has a plan in which all 949 pieces find a way (`robot_build.py`: 0 not free, 13.8 s of plan, 9.0 s of film). `robot_shots.py -- verify`: drive, mast, battery pack (every 12th frame), arm (every 6th) 0 violations; `section` 0 in what was looked at before the time was up.
+- **Preview v1:** all seven shots at 640x360, 24 samples; the assembly in it is of an older plan (arms' tips through each other near the end, some screws and pads touch on their way), written on its frames.
+- **Plan of now (v2):** arms one after the other; screws between the drives go sideways out of their windows; pads leave their dovetail before they turn off; screws turn about their own axis; snap studs and the turning middle of the arms' drives are treated as in `cad/sequence.py` and `cad/sweep.py`.
 - **Decided:** one place and height for the robot from the first part to the last, openly a device of the film (no stand); soft touch-down at the end from the physics recording. Camera closer as the robot grows, ball over half
   the picture's height when the hemispheres close. Fewer parts in the air, half the blur on small ones. Arm view closer, detent to be read. Section 2.5 s, whole ball, foam with its beads. `drive`, `arm`, battery pack
   or mast as close views. Every piece has a free way or goes in with its unit; cables may lie bent in place, but go through nothing.
-- **Running:** the proof of that plan, `robot_build.py check 1.5`, on rented processors.
+- **Running:** the proof of the plan v2, `robot_build.py check 1.5`, on rented processors. In samples of it only the stand-in of the drawer locks and two cells of a pack touched; `robot_build.py mend` gives such pieces another way.
 - **Next:** faults of the proof written on the frames, the preview to the coordinator; verify for `arm`, `clear`, `section` and all shots in finer steps; one line to the film agent (hooks: `robot_shots.Actors`, `robot_shots.ready`).
 - **Blocked by:** the drawers' locks have no way in the sequence.json of 06:17 (a stand-in is used in the preview; the body's owner repairs it). The recording `unfold` has the two arms in each other at 2.58 to 2.62 s: `clear` waits for the corrected one. `clear` and `assembly` need its entry in `out/joints.json` before they may be final.
 - **To go on:** read "Shots" and "How" below.

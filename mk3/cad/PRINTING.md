@@ -133,6 +133,19 @@ times 0.65 for a small printer. The test below proves it for your printer and yo
 
 Do it again for each new roll and after each change of settings.
 
+## Rim of the side plates
+
+Five segments a side, PA12, MJF or SLS (a service prints them), flat on their inner face; the thin nuts are pressed into their pockets with a drop of glue. The rim holds nothing: in a hard tilted landing the
+wheel's edge comes in by up to 8 mm and the rim's web, 1.5 mm thick, bends out of its way. Do not make it thicker: a stiff rim hands the frame up to 0.9 kN instead of some 60 N (`calc_ring.py`).
+
+**Bench test, once for each printer or service, before the first build.** The calculation allows 2.5 % of strain, half of what HP bends its test bars to without a break. How often the web stands that is only a line
+extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 100 loads), so it is **not proven** until this has been done:
+
+1. Screw one spare segment with all its screws onto a flat plate of metal whose edge follows a radius of 246 mm (a saw and a file are exact enough), web free, its outer face towards you.
+2. Lay a bar with rubber under it along the web, 21 mm outside the edge of the metal (r 267), and press the web away from you by **7 mm**, against a stop: about 7 kg on the whole length. That is some 1.7 % in the web's root.
+3. 200 times, about once a second. Then 10 times with a segment that was in the freezer over night, taken out at once.
+4. Passed: no white line and no crack at the web's root, at the nuts, at the lip; after 10 minutes the lip stands within 1 mm of where it was. Not passed: do not use the batch, ask for fresh powder or another service.
+
 ## Service
 
 After a landing within the limit (0.22 m, 0.20 m with cargo): look at the shell where it landed, at the inner fillets beside the disc's flange. White lines or a crack: change the segment.

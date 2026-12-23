@@ -666,6 +666,18 @@ def hardest(pl, H):
     return int(bad)
 
 
+def strained(pl, res):
+    """Strain of the printed rim as it is really held, by its nuts and by the metal that it can only press on, under the forces of the landings."""
+    import calc_body
+    R = calc_ring.Ring(calc_ring.segments(pl.P), screws=calc_ring.screws(calc_body.built(("wheel", "arm", "body"))[1])).places(STN)
+    N = np.array([r["N"] for r in res])
+    e = max(((*R.strain(R.bent(N[i])), i) for i in np.unique(np.r_[N.sum(1).argmax(), [j for j in N.argmax(0) if N[j].sum() > 5]])), key=lambda v: v[0])
+    r, bad = res[e[2]], e[0] > calc_ring.ALLOW
+    print(f"\nstrain of the printed rim held by its nuts: at most {e[0]:.2f} % of {calc_ring.ALLOW} at r {e[1][0]}, {e[1][1]} deg, pitch {r['turn']:.0f} on |y| {r['y']:.0f}, {N[e[2]].sum():.0f} N{'   LOW' if bad else ''}", flush=True)
+    ROWS.append(("landing on the rim, every pitch", "printed rim", "strain", e[0], calc_ring.ALLOW, "%", calc_ring.ALLOW / e[0], 1.0))
+    return int(bad)
+
+
 TOUCH = (("arm", 520.0), ("", 10.0))     # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py), everything else
 
 
@@ -740,7 +752,7 @@ def main(pl=None, sol=None):
     way = (.34, .67, 1.0)
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
     rim_ = [i for i, n in enumerate(sol[0]) if n.startswith(ON_RING)]
-    bad += hardest(pl, HH[0]) + behind(pl, res, sol)
+    bad += strained(pl, res) + hardest(pl, HH[0]) + behind(pl, res, sol)
     S_ = sol[1]
     off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
     for what, cs, need in (("use, body at any pitch", [c for c in use if not c.name.startswith("LC3")], FREE),

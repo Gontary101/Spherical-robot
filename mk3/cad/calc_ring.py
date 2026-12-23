@@ -93,6 +93,7 @@ class Ring:
         c = np.zeros((6, 6))
         c[:3, :3] = (NU + (1 - 2 * NU) * np.eye(3)) / (1 + NU) / (1 - 2 * NU)
         c[3:, 3:] = np.eye(3) / 2 / (1 + NU)
+        self.sound = ~self.cfk & ~np.isin(self.T, self.T[self.cfk]).any(1) & ~((self.dof[3 * self.T] < 0).any(1) & self.loose)
         self.c, K = c, sp.csr_matrix((len(k),) * 2)
         for q in self.parts():
             K = K + self.sum(sum(np.einsum("eki,kl,elj,e->eij", H, c, H, J / 24 * self.mod[q], optimize=True) for H, J in (D.strain(X, self.T[q], L) for L in D.GAUSS)), q)
@@ -160,8 +161,9 @@ class Ring:
         return self.motion(self.sets + self.metal, np.r_[N, self.press(N, self.W)])[:, :, 0]
 
     def strain(self, U):
-        """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg."""
-        big, T = (0.0, np.zeros(3)), self.T[~self.cfk]
+        """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg. Left out: elements that touch the strip, which is only taped in and slips a little at its ends, and those
+        that touch a node held fixed, where a real nut gives way a little."""
+        big, T = (0.0, np.zeros(3)), self.T[self.sound]
         for q in np.array_split(T, max(1, len(T) // 40000)):
             for L in self.D.GAUSS:
                 e = np.einsum("eki,ei->ek", self.D.strain(self.X, q, L)[0], U[q].reshape(len(q), 30))
@@ -227,8 +229,15 @@ class Ring:
 
 def segments(P, s="L"):
     """One side of the ring out of the drawn parts."""
-    q = {n: p.shape for n, p in P.items() if n.startswith((f"rim_ring_{s}", f"rim_strip_{s}"))}
+    q = {n: p.shape for n, p in P.items() if n.startswith((f"plate_rim_{s}", f"rim_strip_{s}"))}
     assert q, "body.py has no printed rim"
+    return q
+
+
+def screws(J, s="L"):
+    """(x, z) of the screws that hold it."""
+    q = [(j.seat[0], j.seat[2]) for n, j in J.items() if n.startswith(f"rim_screw_{s}")]
+    assert q
     return q
 
 
@@ -358,24 +367,31 @@ def beside(G, P):
     return face[n], n, n.startswith(RUBBER), dict(sorted(near.items(), key=lambda t: t[1])[:8])
 
 
-def main(shapes=None, P=None):
+# without any detection of a jam, controller c6rc, one run each in simulation at 1 m/s, resistance between the right wheel and the frame (control module, 23 December)
+RUBBING = 3.0, 5.0                                                  # N m of resistance; N m that the drive then gives (2 without). Speed stays, the robot turns by 2 deg, nothing reports it
+JAMMED = 25.0, 36.0, 17.0                                           # N m of the drive against a full jam, least and most; N m that it still holds standing. No limit in time; the motor could give 120
+
+
+def main(P=None, J=None):
     if P is None:
         import calc_body
-        P = calc_body.built(("wheel", "arm", "body"))[0]
-    R = Ring(shapes or segments(P))
+        P, J = calc_body.built(("wheel", "arm", "body"))[:2]
+    q = segments(P)
+    R = Ring(q, screws=screws(J))
     f, m = R.modes()
-    print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz")
-    way = 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2
-    bad = line("moves in driving over edges (5 g, taken twice)", 2 * way, 3.0, "mm")
+    print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, held by {len(screws(J))} screws, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz", flush=True)
+    bad = line("moves in driving over edges (5 g, taken twice)", 2 * 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2, 3.0, "mm")
     wheel, name, soft, near = beside(R, P)
     print(f"   opposite the lip: {name} at |y| {wheel:.1f}, {'rubber' if soft else 'NOT RUBBER'}; behind the ring at rest, mm: " + ", ".join(f"{n} {d:.1f}" for n, d in near.items()))
     bad += (not soft) + line("free behind it at rest", min(near.values(), default=9.0), 1.0, "mm", low=False)
+    R.places([])
     q = pulled(R, wheel, (-37, -30, -10, 10, 30, 50, 70, 90, 110, 130, 150, 170, 190, 210, 217))
-    print(f"   pulled at the lip, it meets the wheel at N: " + ", ".join(f"{a} deg {F:.0f} ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
-    a, F, _, s, at, _ = max(q, key=lambda v: v[3])
-    bad += line("strain when it touches the turning wheel", s, ALLOW, "%")
+    print("   pulled at the lip, it meets the wheel at: " + ", ".join(f"{a} deg {F:.0f} N ({s:.1f} %; {w:.0f} mm at {PULL:.0f} N)" for a, F, _, s, _, w in q))
+    bad += line("strain when it touches the turning wheel", max(v[3] for v in q), ALLOW, "%")
     N = PULL - min(v[1] for v in q)
-    print(f"   {PULL:.0f} N press it on the wheel with at most {N:.0f} N: rubbing {RUB * N:.0f} N, {RUB * N * SPEED:.0f} W at {SPEED:g} m/s, {RUB * N * .28:.0f} N m on the drive")
+    print(f"   {PULL:.0f} N press it on the wheel with at most {N:.0f} N: rubbing {RUB * N:.0f} N, {RUB * N * SPEED:.0f} W at {SPEED:g} m/s, {RUB * N * .28:.0f} N m on the drive; "
+          f"with {RUBBING[0]:g} N m the drive gives {RUBBING[1]:g} and nothing else happens")
+    print(f"   something hard jammed between lip and wheel: the drive presses with {JAMMED[0]:g} to {JAMMED[1]:g} N m, that is {JAMMED[1] / .28:.0f} N at the edge, and holds {JAMMED[2]:g} N m standing: switch off first (guide)")
     bad += line("height of a tumbled fall without damage", tumbled(wheel - 65.0), .05, "m", low=False)
     print(f"{bad} below their minimum")
     return bad
