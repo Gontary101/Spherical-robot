@@ -4,7 +4,7 @@ Read this first if you take over, whoever or whatever you are (a person, or an a
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put
 together from the notes in `mk3/handoff/` each time the work is saved (about every 8 minutes while somebody works); where 5 and 9 disagree, 9 is newer.
 
-**Hand-written part last checked: 23 December 2026, 11:13 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
+**Hand-written part last checked: 23 December 2026, 11:23 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
@@ -22,10 +22,18 @@ Order: (1) a new, realistic and buildable design, far better than Mk2; (2) prove
 - Physically possible in every picture and every simulation: nothing passes through anything, no motion made by hand.
 - Causes are repaired, not symptoms. Elegant solutions before patches.
 - Localisation by LiDAR SLAM with loop closure (loop closure is a priority) and object recognition are wanted.
-- The robot may weigh a few hundred grams more than planned (owner, 22 December: 200 g do not matter): the limit is 35.7 kg as built, `M_ROBOT` in `cad/iface.py`.
+- The robot may weigh a few hundred grams more than planned (owner, 22 December: 200 g do not matter): the limit is 36.2 kg as built since the finishing rule below, `M_ROBOT` in `cad/iface.py`.
 - Write to the owner in French, plainly and briefly. The repository is in English.
 - No pull request unless asked. No real brands, no recognisable people. Assets only under free licences that allow any use: the town is all CC0; the
   film's pedestrians are Rocketbox avatars (MIT), their walks come from the CMU motion database (free, with credit), the font is Poppins (SIL OFL). Lists: the two `ASSETS.md`.
+
+**Finishing rule (owner, 23 December, 11:25 UTC: "don't worry about tolerances of time, cost and so on; no rules so strict that we go in circles and never finish").** Where the notes below ask for more, this holds:
+- One last round for every area, then it is frozen. A mark that is missed is published as the measured number and a known limit, not tuned again.
+- Firm stay: nothing passes through anything, nothing physically impossible, no fall over an edge and no touch of a person, no load above "never" in what is shown, the frame carries its falls, no number better than measured.
+- Body: up to 36.2 kg as built; 1.0 mm between moving parts (listed below 1.5); a single place with a safety factor of 1.3 to 1.5 is accepted if listed; a place that fails is cured and calculated again alone.
+- Driving (c6): one run of all blocks at 0.5 / 0.4 / 2.0 m/s, then release. Navigation: version 5fcfac27, one count. SLAM: version 3, one count. Recognition: one table.
+- Stairs: two cures, the same 400 climbs once, then one proof on new seeds; proven with 0 falls and at least 95 % to the end; the climb in the film lies inside every limit.
+- Town: J8 is the last pass. Film: any length from 80 to 130 s, one draft and one correction per shot, several cards at once for the final.
 
 **Honesty rule.** "100 times better" was the wish; never claim it as a whole. The final scorecard gives the measured ratio of every front, also where Mk3
 is worse (top speed about 5.8 against 8.5 m/s on smooth floor; outdoors, by its own map, 0.5 m/s, because an unseen edge must stay inside the wheel's limits at every angle; Mk2 was never checked for such loads). Tuning runs are not proofs: a proof uses frozen code and seeds nobody has looked at. Failures are reported.
@@ -300,7 +308,7 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 23 Dec, 11:05 UTC)
+### film (`mk3/handoff/film.md`, changed 23 Dec, 11:21 UTC)
 23 December 2026, 11:07 UTC. No final frame exists yet.
 - **What counts as proven for a shot** (`filmspec.fit`, `filmspec.proven`; each check refuses to run when its known answers are wrong): 1. `verify.py`: robot against the world and loose things in **every** frame, people and the robot's bent rubber every Nth (final: 6), steps; 2. `joints.py`: the robot's moving parts against each other over the whole recording, **every 4 mm of motion**, and the arms by the controller's own table (`control/arms.py`); 3. `record.py` "touch": everything the robot touches at **every physics step**, nothing hard deeper than 1 mm. Older recordings lack it and are refused. **"0 violations" from before 23 December 06:00 UTC proves nothing.** Exit codes of every check: 0 clean, 1 found something, **3 NOT CHECKED** (broke off, file or shot missing); any other code (137 memory, 124, 97) also means not checked (`filmspec.checked`, `tools/verdict.sh`).
 - **Found by it:** in `unfold` and `getup` the front and rear arm go through each other for 0.07 s (c6rc3 and older; 14 mm deep): control changes unfold with c6, getup with c7. In the picture only, cured: the mast's pinion did not turn (`Actors.pinion`); the four screws of the rear tip's second wheel turned with the first one and swept 6.5 mm through its plates (`robot_materials.two_wheels`; cause: robot.glb has the screws of both in one node).
@@ -308,6 +316,7 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Robot section (seven shots, 25.3 s, at the front):** in `film.json` through `"robot"`; the shots themselves stand in `tools/film_robot.json`, the actors in `robot_shots.py` (`film_robot.md`). render.py, here.sh and verify.py start robot_shots.py for every shot with "show". Its proof (`tools/robot_section.sh`, every pair in 1.5 mm steps) has not run to its end yet: **that holds up the film.** The old exploded view `inside` is no shot of the film any more: `tools/film_inside.json`, for the owner's two pictures.
 - **Length and hours:** 93.0 s, 2,232 frames, if all mission shots come: about 33 h on one T4 at 192 samples (town 56 to 69 s a frame, workshop 44 s), about half on an L4 (not measured). `render.py` hands out blocks of 24 frames to several machines (`tools/cards.sh "speed speed2 speed3"`); a machine that vanishes costs its block. Tested with simulated machines (`tools/queue_test.py`), not with real ones. One shot stays on one kind of card until `tools/two_cards.sh` has shown that both give the same picture.
 - **Scene files:** `scenes.json` names the only town and workshop that may be rendered (sha1): town J7 (since 11:03 UTC), workshop of 22 December. "solids" there: checksums of the shapes a town recording must have been made among (`filmspec.solids`; one for takes.py, one for play.py --full); recordings made in J6 are refused, all town takes are made again. Another file for drafts: `render.py --any-scene`.
+- **Never shown, never touched** (`unseen.py`; places and names in `scenes.json`): no frame of a town shot may show the library's back door (town: a way through; picture: a lift) or the bare soil behind the north end of the street, and nothing of the robot may touch an old stone wall while a shot runs. verify.py looks at every frame, `filmspec.proven` refuses a shot whose camera was changed since; the cameras alone, 1.5 min: `CAMPUS=.. $BPY unseen.py -- [shot,..]`. J7: ramp, kerb, getup show neither; push showed the lift through the glass from frame 80 on, its lens is now 35 mm instead of 30 (no picture made with it yet). `desk` stands where the lift is in sight: look at it when it has a recording.
 - **Controllers:** c6 for home, end, push, ramp and the mission; c7 for getup and kerb (120 mm). If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (its camera is not looked at yet).
 - **When c6 is out, one command:** `CAMPUS=.. WORKSHOP=.. FALL=.. tools/released.sh c6`: takes, leaves, the robot against itself, contact and steps of every shot that has a recording, and what still stands against each. This machine is full: `tools/verify_far.sh push,ramp` does the contact check on a rented processor machine, 2 cores a shot (proven on push: every number as here, 7 min); `FAR=cad tools/released.sh c6` uses it.
 - **Refused:** a recording in which body, core or mast touches anything or a wheel carries more than 2,180 N; one older than 23 December.
