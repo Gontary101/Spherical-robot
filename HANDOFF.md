@@ -4,7 +4,7 @@ Read this first if you take over, whoever or whatever you are (a person, or an a
 no special tool: a clone of this repository, Python and a shell are enough. Sections 1 to 8 are written by hand at every milestone. Section 9 is put
 together from the notes in `mk3/handoff/` each time the work is saved (about every 8 minutes while somebody works); where 5 and 9 disagree, 9 is newer.
 
-**Hand-written part last checked: 23 December 2026, 07:41 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
+**Hand-written part last checked: 23 December 2026, 07:51 UTC. Branch: `claude/pensive-bohr-u0sl8n`.**
 
 ## 1. What this is
 GYRA Mk3, a delivery robot that is a ball of 629 mm when folded: two treaded half-spheres are the wheels, a slim body between them carries battery,
@@ -123,12 +123,12 @@ Quick checks that the clone works. The first call of each is slower, because num
 
 ## 8. Traps that cost time
 - **Old numbers.** Results from before a change of tyre law, controller or world are void. Results with dates before 22 December, 16:00 UTC: check first.
-- **Same versions, same digits.** With MuJoCo, NumPy, SciPy and numba as in `requirements.txt` the physics repeats to the last digit on different machines.
+- **Same digits only on the same kind of processor.** With the versions in `requirements.txt` two machines with the same processor type repeat a run to the last digit; another type (Intel instead of AMD) gives another run. So every counted run names its machine, a seed is one draw, and a claim rests on rates over fresh seeds, never on "seed 217 is cured".
 - Seeds that are kept for a proof ("follow me" 10 to 17, benchmark block 7000) must not be run or looked at before the code is frozen.
 - Glass is solid for the simulated sensors; in reality they mostly see through it.
 - `demo/world/prep.py` must never rewrite `setts.npz`: another decoder gives other digits, and every recording would be void.
-- **Masses.** `sim/model.py` still runs with 34.65 kg; the CAD has 35.23 kg. The CAD's masses become a fixed, named table in `sim/model.py` before the counted runs of c6; the CAD's final run only
-  compares itself with it. Until that is done: `mk3/out/mass_properties.json`, as soon as it exists, silently changes every simulation.
+- **Masses.** `sim/model.py` holds one fixed, named table (`MASSES = "cad 22 Dec 35.52"`), and that name belongs to every result. The CAD is now at 35.68 kg and still changes; its freeze run
+  compares itself with the table and says whether the difference matters. No file of the CAD may change the simulation by itself.
 - **Short blows on a tip are judged at 100 Hz, lasting loads at 15 Hz** (22 Dec 23:50 UTC, from `cad/calc_arm.py` and `calc_land.py`; one tip, both wheels together). "Again and again" may be passed
   at most once in a run (climb, course, mission), "never" not at all. Sideways: 260 N (95 N m at the root) again and again, 520 N (190 N m) never, provisional until the side plate and the drive's bearing
   are confirmed. Across the arm in its plane: 350 / 420 N (480 / 570 N while the motor holds with 60 N m or less). Along the arm: 600 N in front, 570 N behind, never. The 15 Hz limits below stay beside them.
@@ -137,7 +137,7 @@ Quick checks that the clone works. The first call of each is slower, because num
 - **"Arrived without a fall" is not a success.** A run counts only inside every limit: tip along the arm 383 N repeated and 515 N once, 90 N sideways, wheel on an edge 600 / 820 N, on flat ground 1,440 / 2,180 N,
   no contact of body or arms but with their tips. Two columns in every table: arrived, arrived inside every limit.
 - After any change to `sim/model.py` (law), CAD or world, film recordings and checks start again. Freeze first, then record.
-- A robot that drives by a given map must be tested with a WRONG map (edge 20 mm off, 4 to 5 mm noise): most hidden faults came out that way.
+- A robot that drives by a given map must be tested with a WRONG map (edge 20 mm off, and the noise of the robot's own map as measured on 201 m of town: steps over 8 cm 2.4 mm sd, largest edge in sight 5.6 mm median, 14 mm at one place in thirty; `worlds.as_seen`). Until 23 Dec 07:20 UTC slabs, stops, turns and slopes were counted with an exact map and hid that the robot crawled.
 - The helper scripts in `handoff/tools/*.sh` contain paths of the container they were written in (`/tmp/claude-0/...`). They serve rented Google Colab machines and
   are not needed: every command also runs on one's own machine. A rented machine can vanish at any moment (one did on 23 Dec 01:35 UTC, with a count of three hours): write results line by line and copy them home (`KEEP=` in cpu.sh). To use them, change the paths at their head and sign in to Colab with the owner's account;
   credentials are never in the repository.
@@ -359,8 +359,8 @@ State 22 Dec, 15:00 UTC; the joint picture J2 is from 13:35, the stalls came aft
 ### blind_test (`mk3/handoff/blind_test.md`, changed 23 Dec, 07:36 UTC)
 - no section "Now" in this note yet: read the note, and check its date
 
-### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 07:12 UTC)
-23 December 2026, 07:15 UTC. The coordinator has seen one still of each kind and decided (list below); the owner's answer is still open. **No motion for the final and no final frames before that and before the CAD is frozen.**
+### film_robot (`mk3/handoff/film_robot.md`, changed 23 Dec, 07:50 UTC)
+23 December 2026, 07:52 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
 - **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
 - **Decided:** one place and height for the robot from the first part to the last, openly a device of the film (no stand); soft touch-down at the end from the physics recording. Camera closer as the robot grows, ball over half
   the picture's height when the hemispheres close. Fewer parts in the air, half the blur on small ones. Arm view closer, detent to be read. Section 2.5 s, whole ball, foam with its beads. `drive`, `arm`, battery pack

@@ -1,7 +1,7 @@
 # Film, section "the robot": how it is built and how its parts work together
 
 ## Now
-23 December 2026, 07:15 UTC. The coordinator has seen one still of each kind and decided (list below); the owner's answer is still open. **No motion for the final and no final frames before that and before the CAD is frozen.**
+23 December 2026, 07:52 UTC. The owner has agreed to all five kinds of shot, with the changes below. **First a moving preview of the whole section on this morning's CAD, then the owner's word; no final frames before that and before the CAD is frozen.** The CAD changes once more (flanges of pan and deck, last screws, perhaps two places of the plates' edge): nothing is prepared by hand for particular screws.
 - **Works:** `robot_shots.py` renders all kinds. Layout 0 faults (949 pieces, 1,126 parts). `robot_shots.py -- verify`: drive, mast, battery pack 0 violations (every 12th frame).
 - **Decided:** one place and height for the robot from the first part to the last, openly a device of the film (no stand); soft touch-down at the end from the physics recording. Camera closer as the robot grows, ball over half
   the picture's height when the hemispheres close. Fewer parts in the air, half the blur on small ones. Arm view closer, detent to be read. Section 2.5 s, whole ball, foam with its beads. `drive`, `arm`, battery pack
