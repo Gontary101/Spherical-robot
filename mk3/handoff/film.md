@@ -1,18 +1,20 @@
 # Film: how it is made and where it stands
 
 ## Now
-23 December 2026, 03:55 UTC. No final frame exists yet.
-- **Works:** 15 shots, 74.7 s, 1,793 frames. Times at 64 samples, 1920x1080: on an L4 town 15 to 17 s a frame (two workers: one frame every 10 s), workshop 8 s; on a T4 up to 77 s. At 192 samples (final) not measured yet: `render.py --quality measure`.
-- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Entered: town J6 (commit 8b5924b), workshop of 22 December. J7 of the town comes (pictures only, recordings stay valid): enter its sha1.
-- **Controllers:** c6 (driving) for ramp, push, home, end and the mission; `getup` and `kerb` (120 mm) wait for the one after it (c7), kerb last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
-- **When c6 is out, one command:** `CAMPUS=.. WORKSHOP=.. FALL=.. tools/released.sh c6`: takes, loose leaves, contact and steps of every shot that has a recording, and what still stands against each. Rehearsed on 23 December with the third candidate of c6: takes pass (610 N on a wheel at the ramp, 802 N where the ball hits; allowed 2,180), home 0 violations.
-- **Refused:** a recording in which body, core or mast touches anything (`scrapes`) or a wheel carries more than 2,180 N (`press`); older than 23 December (has neither, the mission too).
-- **Contact and steps on J6** with takes of 22 December: push, ramp 0 violations; kerb 1, a false alarm (a bone of the walker's scan ends 17 m up in the air; `steps.py` leaves such ends out now). getup waits for c7: it lands with 2,432 N on one wheel.
-- **`inside`:** the old drawing apart let 488 pairs of parts go through each other. New: `tools/draw_apart.py`, order and directions of `mk3/out/sequence.json`, written to `ways.json`; `verify.py` asks for 0 pairs. Parts: 0 pairs; the 575 screws, each with its own way, are being calculated; picture not looked at yet.
-- **Colours:** town two thirds of the way to a neutral white (`finish.py`, WARM), workshop its own white.
-- **Next:** picture of `inside`; times at 192; `tools/robot.sh` once the CAD is frozen, then `tools/draw_apart.py write`; release in the order home, inside, push, ramp, the mission's shots, getup, kerb.
-- **Blocked by:** c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
-- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
+23 December 2026, 06:25 UTC. No final frame exists yet.
+- **The checks got sharper on 23 December.** `verify.py` measured corners only; an edge through a thin part, and a part first met during a shot, went unseen. Closed (`touch.pierced`), and 8 known answers run before every check. The same for `tools/draw_apart.py` (`pierce.py`, triangles along the whole way). **"0 violations" from before 06:00 UTC proves nothing.**
+- **Found by it:** in `unfold` and `getup` the front and rear arm go through each other for 0.04 s (c6rc3 and older; tips' axles 57 to 59 mm apart, the CAD needs 84). Control changes it: unfold with c6, getup with c7. Also: the mast's pinion did not turn; it does now (`Actors.pinion`).
+- **Checked again** with c6rc3 on J6, every 6th frame: end 0. push, ramp, kerb, getup: see `out/verify_*.log`, running.
+- **Drawn apart (`inside`):** new ways with open packs and drives, look approved; the check of every pair at 1.5 mm runs. The owner's pictures `out/inside_final_*.jpg` are of the state before and get replaced. The film's robot section (about 24 s, at the start, replaces `inside`) is another job: `film_robot.md`.
+- **Length and hours:** 74.7 s now, 91.7 s = 2,201 frames with the robot section: 33 h on one T4 at 192 samples (town 56 to 69 s a frame, workshop 44 s), about half on an L4 (not measured). `render.py` hands out blocks of 24 frames to several machines (`speed`, `speed2`, `speed3`); a machine that vanishes costs its block. Tested with simulated machines (`tools/queue_test.py`), not with real ones. One shot stays on one kind of card until `tools/two_cards.sh` has shown that both give the same picture.
+- **Scene files:** `scenes.json` names the only town and workshop that may be rendered (sha1): town J6, workshop of 22 December. J7 comes: enter its sha1. Another file for drafts: `render.py --any-scene`.
+- **Controllers:** c6 for home, end, push, ramp and the mission; c7 for getup and kerb (120 mm). If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (its camera is not looked at yet).
+- **When c6 is out, one command:** `CAMPUS=.. WORKSHOP=.. FALL=.. tools/released.sh c6`: takes, leaves, contact and steps of every shot that has a recording, and what still stands against each.
+- **Refused:** a recording in which body, core or mast touches anything or a wheel carries more than 2,180 N; one older than 23 December.
+- **After the CAD is frozen:** `tools/robot.sh`, then `tools/draw_apart.py write .003`, then `check .0015` (6 GB with 4 processes, 5 to 10 min each).
+- **Order of release:** home, robot section, push, ramp, the mission's shots, getup, kerb.
+- **Blocked by:** c6 and c7 (`control.md`), frozen body (`body.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`).
+- **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first.
 
 ## How
 **Render a shot** `cd mk3/demo/film; GPU_SESSION=<machine> python3 render.py --shots kerb --scene <packed town on that machine>` (home, inside, end: `--studio <workshop on that machine>`) (default machine: speed). Without `--shots` it takes one ready shot after the other that no other queue has: start it once per machine, `--wait` lets it wait for new recordings. Frames are numbered, arrive during the render, and count only when they are here; the same command goes on after any stop. Bare machine: `--pack <folder with the packed world *.tar*>` instead of `--scene`; it installs Blender and unpacks. `status`, `stop`, `redo a,b`.

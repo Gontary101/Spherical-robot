@@ -17,6 +17,7 @@ import glob
 import json
 import math
 import os
+import platform
 import re
 import sys
 import time
@@ -322,8 +323,8 @@ class Near:
 
 
 class States:
-    """KEEP=<folder>: the whole state every 10 s (play.Play.load goes on from it, with the same version of the code and this file in the path; 20 MB each). Only the last four stay, and the
-    three from before the robot first finds everything closed for 5 s or stands for 25 s. Nothing stays of a drive that ends well."""
+    """KEEP=<folder>: the whole state every 10 s (play.Play.load goes on from it, with the same version of the code and this file in the path; 20 MB each). Only the last four stay, and
+    the three from before the robot first finds everything closed for 5 s or stands for 25 s; of a drive that ends well only those three."""
 
     def __init__(self, P, name):
         self.P, self.dir = P, os.path.join(os.environ["KEEP"], name)
@@ -353,7 +354,7 @@ class States:
 
     def run(self, until):
         R = self.P.run(until=until, keep=self.dir)
-        if R["finished"] and not self.held:
+        if R["finished"]:
             for q in self.files():
                 os.remove(q)
         return R
@@ -687,11 +688,15 @@ def table(*files):
             print(f"{m:8s} {len(a)} seeds: right {a[:, 0].mean():.0%} (worst {a[:, 0].min():.0%}), wrong {a[:, 1].mean():.0%}, lost {a[:, 2].mean():.0%}, longest wrong {a[:, 3].max():.1f} s, arrived {int(a[:, 4].sum())} of {len(a)}, touches {int(a[:, 5].sum())}")
 
 
+CPU = next((q.split(":")[1].strip() for q in open("/proc/cpuinfo") if q.startswith("model name")), "") if os.path.exists("/proc/cpuinfo") else platform.processor()
+
+
 def main(what, out, mode, light, seeds, *more):
     a, b = [int(q) for q in seeds.split("-")] if "-" in seeds else [int(seeds)] * 2
     for s in range(a, b + 1):
         t0 = time.time()
         r = dict(what=what, mode=mode, light=light, seed=s, more=more, **(follow(mode, light, s, "stops" in more) if what == "follow" else ball(mode, light, s) if what == "ball" else posts(mode, light, s) if what == "posts" else plain(what, mode, light, s)))
+        r["machine"] = f"{platform.node()}, {CPU}"            # the last digits differ from one processor to the next, and after 30 s so does the drive
         r["wall"] = round(time.time() - t0, 1)
         with open(out, "a") as f:
             f.write(json.dumps(r) + "\n")

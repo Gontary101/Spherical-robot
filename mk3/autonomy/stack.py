@@ -194,20 +194,27 @@ class Autonomy:
         self.shut = self.shut or t
         if t - self.shut < after or not self.stands:
             return
+        folder, self.stands = self.stands, ""
+        try:
+            said = f"{why}; what it was decided on: {self._keep_stand(folder, why, t)}"
+        except Exception as e:                                     # a recorder never stops the robot
+            said = f"{why}; not kept: {type(e).__name__} {e}"
+        self.log.append(dict(t=round(t, 1), state="stand", why=said))
+
+    def _keep_stand(self, folder, why, t):
         T, f, x, y = self.terrain, self.field, *self.pos[:2]
         si, sj, corner = self.map.window((x, y), 120)
         D = {k: getattr(T, k)[si, sj] for k in T.LAYERS} | {"h": self.map.h[si, sj], "t_seen": self.map.t_seen[si, sj], "Dl": self.view.Dl, "D": self.view.D, "view_at": self.view.c, "corner": corner}
         g, h = self._goal_odom()
-        D |= dict(t=t, pose=[x, y, self.yaw], v=self.v, w=self.w, goal=g, p2m=self.p2m or np.zeros(0), movers=np.array([[float(u) for u in q[:8]] for q in self.movers]).reshape(len(self.movers), -1), arms=np.array(ARMS), ball=BALL,
+        D |= dict(t=t, pose=[x, y, self.yaw], v=self.v, w=self.w, goal=g, p2m=self.p2m or np.zeros(0), movers=np.array([[float(u) for u in q[:8]] for q in self.movers]).reshape(len(self.movers), 8), arms=np.array(ARMS), ball=BALL,
                   blocked=np.array([q[:4] for q in f.blocked], float), jams=np.array([q[:4] for q in f.atlas.jams], float) if f.atlas is not None else np.zeros((0, 4)))
         D |= {"G": f.G} if f.G is not None else {}
         D["text"] = json.dumps(dict(why=why, since=self.shut, state=self.state, cmd={k: v for k, v in self.cmd.items() if isinstance(v, (int, float, str, bool))}, log=self.log[-40:], deaf=list(self.deaf), sure=self.sure,
                                     limits={k: v for k, v in vars(Caps).items() if isinstance(v, (int, float, bool)) and k[0] != "_"} | dict(reserve=RESERVE, unseen=UNSEEN, rim=T.RIM)), default=str)
-        os.makedirs(self.stands, exist_ok=True)
-        name = os.path.join(self.stands, f"stand_{os.getpid()}_{id(self) % 10 ** 6}_{t:.0f}s.npz")
+        os.makedirs(folder, exist_ok=True)
+        name = os.path.join(folder, f"stand_{os.getpid()}_{id(self) % 10 ** 6}_{t:.0f}s.npz")
         np.savez_compressed(name, **D)
-        self.log.append(dict(t=round(t, 1), state="stand", why=f"{why}; what it was decided on: {name}"))
-        self.stands = ""
+        return name
 
     def _goal_odom(self):
         g = self.goal

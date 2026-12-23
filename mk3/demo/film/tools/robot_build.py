@@ -11,6 +11,7 @@ still there. This program plays the same thing with many pieces on their way at 
   extra     what sequence.py does not list (cables, pads, labels, press nuts): leaves as soon as a line is free (CLEAR directions), cables straighten on the way without changing their length
 Every new way is held against all that were planned before, at the same moment; it starts later or curves higher until it is free.
 poses(plan, r) gives every piece's place for a list of moments; robot_shots.py uses it with time running forwards."""
+import hashlib
 import json
 import math
 import os
@@ -143,6 +144,7 @@ class Build:
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
         self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2, chord(self.J["cables"][n][0])) for n, x in self.L["pieces"].items() if "R" not in x}
         for n, (c, r, _) in self.wire.items(): self.mid[n] = middle(c); self.rad[n] = float(np.linalg.norm(np.diff(c, axis=0), axis=1).sum()) / 2 + r
+        C = set(self.J["cables"]); self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri})
 
     def model(self, n, v=0):
@@ -186,7 +188,7 @@ class Build:
         """Pieces that n meets when it leaves along d. What it is pressed or screwed into counts only when it meets it again after it came free."""
         f = self.fcl; a = f.CollisionObject(self.mesh(self.thin(n)), f.Transform()); v = self.tri[n].reshape(-1, 3); lo, hi = v.min(0), v.max(0); out = set(); rq = f.CollisionRequest()
         for m in among:
-            if m == n: continue
+            if m == n or frozenset((m, n)) in self.soft: continue
             l, h = self.box[m]; near = lo < h + .001; far = hi > l - .001; k = np.arange(0, .7, step); ok = np.ones(len(k), bool)
             for x in range(3): ok &= (lo[x] + k * d[x] < h[x]) & (hi[x] + k * d[x] > l[x])
             if not ok.any(): continue
@@ -198,6 +200,12 @@ class Build:
         return out
 
     def extras(self):
+        """As order(), read from order.json when that is of the same CAD."""
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri)]).encode()).hexdigest()
+        if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list = {u: [tuple(x) for x in L] for u, L in d["list"].items()}; return [tuple(x) for x in d["bad"]]
+        bad = self.order(); json.dump({"of": key, "list": self.list, "bad": bad}, open(f, "w")); return bad
+
+    def order(self):
         """Puts what sequence.py does not list into the order: each leaves as soon as one of its lines is free. -> pairs of a listed piece and an extra in its way that nothing solves"""
         self.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.tri.items()}; self.still = {}; U = [u for u in self.Q if self.Q[u] and u != "robot"] + ["robot"]; inside = {}
         for u in U: inside[u] = {q for n, m in self.listed(u) for q in (inside[n] if self.Q.get(n) else [n])}
@@ -258,18 +266,24 @@ class World:
         if (n, v) not in self.obj: self.obj[n, v] = self.B.fcl.CollisionObject(self.B.model(n, v), self.B.fcl.Transform())
         return self.obj[n, v]
 
-    def hits(self, model, c, rad, p, q, ks, skip, first=True, near=0.0):
-        """[(k, other piece)]: where a body on the way (p, q; middle c, radius rad) meets another one at the steps ks. skip(k, j): this pair has its proof elsewhere"""
+    def hits(self, model, c, rad, p, q, ks, skip, first=True, near=0.0, soft=None):
+        """soft: {other piece: do the two still hold each other}: they may touch until they have come apart once. -> [(k, other piece)]: where a body on the way (p, q; middle c, radius rad) meets another one at the steps ks. skip(k, j): this pair has its proof elsewhere"""
         f = self.B.fcl; me = f.CollisionObject(model, f.Transform()); bad = []; rq = f.CollisionRequest(); D = self.c[:, ks] - c[ks][None]; close = np.einsum("nki,nki->nk", D, D) < (self.rad[:, None] + rad + near) ** 2
         for j in np.flatnonzero(close.any(1)):
             for k in ks[close[j]]:
-                if skip(k, j): continue
+                if skip(k, j) or soft and self.N[j] in soft and not soft[self.N[j]] is False and not self.touch(me, j, k, p, q, soft): continue
                 o = self.object(self.N[j], self.v[j, k]); me.setTransform(f.Transform(q[k], p[k])); o.setTransform(f.Transform(self.q[j, k].astype(float), self.p[j, k].astype(float))); self.calls += 1
                 if f.collide(me, o, rq, f.CollisionResult()):
                     bad.append((float(self.r[k]), self.N[j]))
                     if first: return bad
                     break
         return bad
+
+    def touch(self, me, j, k, p, q, soft):
+        """Two that hold each other: False while they do; notes the moment they come apart."""
+        f = self.B.fcl; o = self.object(self.N[j], self.v[j, k]); me.setTransform(f.Transform(q[k], p[k])); o.setTransform(f.Transform(self.q[j, k].astype(float), self.p[j, k].astype(float)))
+        if not f.collide(me, o, f.CollisionRequest(), f.CollisionResult()): soft[self.N[j]] = False
+        return False
 
 
 DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
@@ -309,7 +323,8 @@ def schedule(B, free=False):
         same = [j not in own and P[m]["in"] == x["in"] or bool(P[m]["in"] != "robot" and up(P[m]["in"], x["in"])) for j, m in enumerate(W.N)]; begin = [min([P[m].get("t", 1e9)] + [U[w]["t"] for w in line_of(P[m]["in"], x["in"])]) for m in W.N]
 
         def skip(k, j): r = k * DT; return j in own or same[j] and r <= line and r <= begin[j]      # both still in the unit, on the line that sequence.py proved
-        bad = W.hits(model, c, rad, p, q, ks, skip) if group else next((b for u in np.unique(v[ks]) if (b := W.hits(B.model(n, u), c, rad, p, q, ks[v[ks] == u], skip))), [])
+        soft = {} if group else {next(iter(s - {n})): True for s in B.soft if n in s and len(s) == 2}
+        bad = W.hits(model, c, rad, p, q, ks, skip) if group else next((b for u in np.unique(v[ks]) if (b := W.hits(B.model(n, u), c, rad, p, q, ks[v[ks] == u], skip, soft=soft))), [])
         if not bad and not group and n not in B.wire: v = B.hull(n); z = min(float((p[k][2] + qrot(np.tile(q[k], (len(v), 1)), v)[:, 2]).min()) for k in ks[::3]); bad = [(0, f"floor {1e3 * z:.0f} mm")] if z < -2e-4 else []
         return bad
 

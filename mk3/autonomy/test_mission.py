@@ -112,7 +112,7 @@ def provisional(full):
     def hook(sim, p, m):
         t, n = sim.t, m.nav
         if 5.95 < t < 6.05:
-            hook.p2m = n.p2m
+            hook.p2m = n.p2m or (1.0, 0.0, 0.0, 0.0)
             n.new_map(None, hook.p2m, 1, "provisional")
         if t > 5.95:
             p["map_pose"] = None
