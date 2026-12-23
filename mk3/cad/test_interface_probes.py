@@ -20,6 +20,14 @@ class Diagnostics(unittest.TestCase):
         self.assertAlmostEqual(new.BoundingBox().zmax, 40., places=4)
         self.assertAlmostEqual(new.BoundingBox().ymin, 33., places=4)
 
+    def test_relief_removes_only_polyurethane(self):
+        new = S.A.outer_tread()
+        core, stock, _, _ = S.A.skate_parts()
+        self.assertAlmostEqual(new.Volume(), 46039.76, places=2)
+        self.assertLess(new.cut(stock).Volume(), 1.e-5)
+        self.assertLess(new.intersect(core).Volume(), 1.e-5)
+        self.assertAlmostEqual(.057 * new.Volume() / stock.Volume(), .04799, places=5)
+
     def test_true_angle(self):
         with redirect_stdout(io.StringIO()):
             angle = D.static()

@@ -157,7 +157,7 @@ RIM_AT_ARCH = (22.6, 27.6, 35.5, 43.5, 53.5, 63.5, 68.5, 77.5, 86.0, 94.0, 102.5
 RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.5), 234.0        # and through the plate's end: none beside the arm's actuator, where the lugs of the belt panel hold it, nor where its detent balls pass by
 RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
 PANEL_AT, R_BUSH = ((194.0, 238.0, 158.0), (165.0, 235.0, 158.0), (150.0, 235.0, 134.5)), 3.7    # there bushes of the belt panel's screws pass through the flange to the metal, in slots along that way: a rim is changed without opening the body
-H_BACKING, H_NUT, L_RIM_PLATE = 1.3, 1.8, 6    # backing height, thin nut thickness and plate screw length (mm)
+H_BACKING, H_NUT, L_RIM_PLATE = 3.3, 1.8, 8    # backing height, thin nut thickness and plate screw length (mm)
 STRIP, STRIP_A = (285.0, 286.5), (-11.0, 191.0)  # behind the lip, outside the light line, 0.5 mm shy of the edge
 LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
 
@@ -208,8 +208,8 @@ def lower_backing():
     f0, f1 = R_FLANGE
     y = YP - H_BACKING
     foot = (cq.Workplane("XY").moveTo(f0, y).lineTo(f1, y)
-            .bezier([(242., y), (244., YP), (248., YP)], includeCurrent=True)
-            .lineTo(248., YP + .5).lineTo(f0, YP + .5).close().revolve(360, (0, 0), (0, 1)).val())
+            .bezier([(242., y), (245., YP), (250., YP)], includeCurrent=True)
+            .lineTo(250., YP + .5).lineTo(f0, YP + .5).close().revolve(360, (0, 0), (0, 1)).val())
 
     def end(a, side, stop):
         # x along the tangent from the free end, positive towards the nearest nut.
@@ -218,7 +218,7 @@ def lower_backing():
         trim = (cq.Workplane(wp).moveTo(-20, YP).lineTo(0, YP)
                 .bezier([(2., YP), (3., y), (5., y)], includeCurrent=True)
                 .lineTo(5., y - 1).lineTo(-20., y - 1).close().extrude(-side*40).val())
-        return foot.intersect(sector(220, 255, *sorted((a - side*2, stop)), YP - 3, YO, 40)).cut(trim)
+        return foot.intersect(sector(220, 255, *sorted((a - side*2, stop)), YP - 5, YO, 40)).cut(trim)
 
     return end(12., -1, A_RIM), end(197.5, 1, 180. - A_RIM)
 

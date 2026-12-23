@@ -29,7 +29,7 @@ class LoadPaths(unittest.TestCase):
             land = B.at_polar(a, B.R_SCREW, 4., inner, B.YP)
             support = rear if a > 180 else front
             self.assertLess(land.cut(support).Volume(), 1.e-6, msg=f"seat at {a} deg")
-        self.assertAlmostEqual(B.T_WEB + B.H_BACKING - B.H_NUT, 1.0)
+        self.assertAlmostEqual(B.T_WEB + B.H_BACKING - B.H_NUT, 3.0)
         grip = B.YO - (inner + B.H_NUT)
         self.assertAlmostEqual(B.L_RIM_PLATE - grip, 1.5)
         # Only the material projecting beyond the web must clear the lug

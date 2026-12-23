@@ -215,6 +215,33 @@ def ring():
     return solid(s.cut(box(1.9, 23.6, 20, 70, -34.0, z1 + 1)))                    # the connector and its cable leave here
 
 
+def outer_tread():
+    """Keep the original inner shoulder, 80 mm crown and outer arc to about 27 degrees.
+    The outboard side then clears the rim. Retain the r=26.5 cylindrical bond.
+    Coordinates below are radius and axial offset from the y=45 wheel plane, mm.
+    """
+    if TWO != 45 or S.TIP_R != 40:
+        raise ValueError("the reference wheel changed")
+    arc = [(28 + 12 * math.sin(t), -12 * math.cos(t))
+           for t in (math.pi * i / 24 for i in range(1, 17))]
+    p = [(24, -9), (24.6, -11), (27, -12), (28, -12)] + arc
+    # Match the tangent of the last chord of the original crown, then
+    # run flat between 37.5 and 31.5. A second cubic ends on a 0.6 mm
+    # bead land, tangent to it. Do not cut into the cylindrical bond.
+    X = S.ARM_L
+    xy = lambda r, y: (X + r, TWO + y)
+    # Start on the chord. The original 30-degree vertex is a control
+    # point, so the curve lies inside the stock polygon even at tangency.
+    p[-1] = tuple(.4 * a + .6 * b for a, b in zip(arc[-2], arc[-1]))
+    form = cq.Workplane("XY").polyline([xy(*q) for q in p])
+    form = form.bezier([xy(*arc[-1]), xy(37.8, 6.6),
+                        xy(37.5, 6.6)], includeCurrent=True)
+    form = form.lineTo(*xy(31.5, 6.6)).bezier(
+        [xy(30, 6.6), xy(28.6, 9), xy(27.1, 9)], includeCurrent=True)
+    form = form.lineTo(*xy(26.5, 9)).lineTo(*xy(26.5, -9)).close()
+    return form.revolve(360, (X, 0, 0), (X, 1, 0)).val()
+
+
 def skate_parts(tw=TWO):
     """Outer skate wheel: aluminium core (608 seats 22 x 7), polyurethane tread; boss (stays on the shaft) in the inner seat, cap in the outer one. About the tip axle."""
     L = S.ARM_L
@@ -361,8 +388,15 @@ def build():
                 tw = TW if k else TWO
                 core, tread, boss, cap = skate_parts(tw)
                 c0, bs, cp = f"skate_core_{s}{k}", f"skate_boss_{s}{k}", f"skate_cap_{s}{k}"
-                add(c0, W(F(core)), T0, key="skate", render="alu", mass=0.045, kind="cots")
-                add(f"skate_tread_{s}{k}", W(F(tread)), T0, key="skate", render="tyre", mass=0.057, kind="cots", qty=0)
+                spec = {} if k else dict(process="Turn the outboard PU shoulder to the model profile. Keep the 80 mm crown and r26.5 bond intact.",
+                                         note="Measure actual moulded stock, bond, runout and residual wall before machining. Tread mass estimated from the volume ratio.")
+                add(c0, W(F(core)), T0, key="skate", render="alu", mass=0.045, kind="cots", **spec)
+                mass = .057
+                if not k:
+                    new = outer_tread()
+                    mass *= new.Volume() / tread.Volume()
+                    tread = new
+                add(f"skate_tread_{s}{k}", W(F(tread)), T0, key="skate", render="tyre", mass=mass, kind="cots", qty=0, **spec)
                 if k:
                     add(bs, W(F(boss)), T0, key="skate_boss", render="alu", rho="al7075")
                 add(cp, W(F(cap)), T0, key="skate_cap", render="steel", rho="steel")
