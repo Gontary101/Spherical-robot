@@ -1,0 +1,16 @@
+{
+ "stairs_to_end_pct": 99.0,
+ "stairs_inside_all_limits_pct": 95.6,
+ "stairs_falls": 1,
+ "stairs_hard_stops": 1,
+ "stairs_begun": 500,
+ "stairs_to_end": 495,
+ "stairs_rolled_back_caught": 1,
+ "stairs_gave_up_safely": 2,
+ "stairs_rise_mm": 128.6,
+ "stairs_tread_mm": 320,
+ "stairs_proven": false,
+ "begun": 500,
+ "top": 495,
+ "falls": 1
+}

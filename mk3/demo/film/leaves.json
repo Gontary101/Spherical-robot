@@ -1,0 +1,60 @@
+{
+"key": "4e76cdd618b7",
+"shots": {
+"wide": [
+"8fbe094912af9754",
+"4e321e4af0ee5236",
+"9908e30619c0e6bf from 0.000 s"
+],
+"zebra": [
+"06a61c04666f3b29",
+"82065173e21d782e",
+"9908e30619c0e6bf from 7.000 s"
+],
+"kerb_low": [
+"86aecb693f570929",
+"83b708549b760bc7",
+"9908e30619c0e6bf from 15.000 s"
+],
+"people": [
+"b84f356396ad7e4e",
+"39130f031818b5fb",
+"9908e30619c0e6bf from 19.000 s"
+],
+"sense": [
+"43ff993f5979edeb",
+"5452219b30b76f17",
+"9908e30619c0e6bf from 26.000 s"
+],
+"ramp": [
+"8a26c25bc5a7a921",
+"5670ece1dd635160",
+"9908e30619c0e6bf from 31.000 s"
+],
+"stairs": [
+"c21f12a0897c2cc8",
+"bceaafd2e4381120",
+"9908e30619c0e6bf from 39.000 s"
+],
+"push": [
+"dda6fe80774b4a7d",
+"9e9d605cddd7b1a9",
+"9908e30619c0e6bf from 41.000 s"
+],
+"getup": [
+"bba5e316fb9bc183",
+"64d5fe474dfb7052",
+"9908e30619c0e6bf from 45.000 s"
+],
+"cafe": [
+"1b6b6812eb33e584",
+"ae5c9e7238b82356",
+"9908e30619c0e6bf from 49.000 s"
+],
+"desk": [
+"4b3975e224ea7368",
+"9a36ee9ed99901c3",
+"9908e30619c0e6bf from 55.000 s"
+]
+}
+}

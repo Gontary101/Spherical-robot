@@ -1,0 +1,539 @@
+{
+ "mission": "daily_round",
+ "physics": "kinematic",
+ "camera": "final",
+ "finished": false,
+ "passed": null,
+ "loads": null,
+ "kerb_mm": 35.0,
+ "score": {
+  "time": 0.27,
+  "energy": null,
+  "touches": 0,
+  "cargo": null,
+  "help": 0
+ },
+ "seconds": 100.0,
+ "shortest_way": 371.0,
+ "driven": 90.2,
+ "v_max": 1.58,
+ "falls": 0,
+ "leans": 0,
+ "lean_max": 0.0,
+ "ways_mm": {},
+ "pen_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "ramp": {
+  "over5": 0.9,
+  "askew": 0.0,
+  "turned": 0.0,
+  "stood": 0.0,
+  "steepest": 7.3
+ },
+ "follow": null,
+ "loose_mm": 0.0,
+ "steps": [
+  {
+   "step": 0,
+   "do": "wait",
+   "place": "home",
+   "ok": true,
+   "t": 4.0,
+   "took": 4.0,
+   "path": 0.0,
+   "off": 0.0,
+   "why": ""
+  },
+  {
+   "step": 1,
+   "do": "goto",
+   "place": "passage_west",
+   "ok": true,
+   "t": 60.6,
+   "took": 56.6,
+   "path": 52.4,
+   "off": 0.32,
+   "why": ""
+  },
+  {
+   "step": 2,
+   "do": "goto",
+   "place": "crossing_east",
+   "ok": true,
+   "t": 67.1,
+   "took": 6.5,
+   "path": 8.5,
+   "off": 0.32,
+   "why": ""
+  },
+  {
+   "step": 3,
+   "do": "goto",
+   "place": "crossing_west",
+   "ok": true,
+   "t": 78.6,
+   "took": 11.5,
+   "path": 10.6,
+   "off": 0.25,
+   "why": ""
+  },
+  {
+   "step": 4,
+   "do": "take",
+   "place": "bakery",
+   "ok": true,
+   "t": 89.8,
+   "took": 11.2,
+   "path": 9.1,
+   "off": 0.14,
+   "why": ""
+  },
+  {
+   "step": 5,
+   "do": "goto",
+   "place": "crossing_west",
+   "ok": true,
+   "t": 98.4,
+   "took": 8.6,
+   "path": 8.9,
+   "off": 0.23,
+   "why": ""
+  }
+ ],
+ "touches": [],
+ "shocks": [],
+ "events": [
+  {
+   "t": 64.4,
+   "event": "car_passes",
+   "zone": "street",
+   "at": [
+    5.5,
+    -21.8
+   ]
+  }
+ ],
+ "edge_at_speed": [],
+ "ms": {
+  "map": [
+   21.1,
+   28.2
+  ],
+  "terrain": [
+   36.9,
+   77.4
+  ],
+  "field": [
+   68.8,
+   560.0
+  ],
+  "local": [
+   9.1,
+   13.1
+  ]
+ },
+ "log": [
+  {
+   "t": 4.0,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    7.4,
+    -25.8
+   ]
+  },
+  {
+   "t": 4.1,
+   "state": "start",
+   "why": "half a turn before the map begins",
+   "left": 180
+  },
+  {
+   "t": 5.9,
+   "state": "start",
+   "why": "turned: the map begins"
+  },
+  {
+   "t": 6.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 28.3,
+   "dist": 30.6,
+   "v": -0.0,
+   "w": 1.2
+  },
+  {
+   "t": 8.0,
+   "state": "drive",
+   "why": "turning towards the way",
+   "eta": 28.4,
+   "dist": 30.7,
+   "v": 0.01,
+   "w": 1.88
+  },
+  {
+   "t": 8.2,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 28.4,
+   "dist": 30.7,
+   "v": 0.17,
+   "w": 1.86
+  },
+  {
+   "t": 38.8,
+   "state": "drive",
+   "why": "turning towards the way",
+   "eta": 12.1,
+   "dist": 17.9,
+   "v": 0.3,
+   "w": -0.04
+  },
+  {
+   "t": 38.9,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 12.1,
+   "dist": 17.8,
+   "v": 0.48,
+   "w": 0.06
+  },
+  {
+   "t": 44.1,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.11,
+   "eta": 15.6,
+   "dist": 15.5,
+   "v": 0.58,
+   "w": 0.08
+  },
+  {
+   "t": 46.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 16.0,
+   "dist": 14.5,
+   "v": 0.58,
+   "w": -0.03
+  },
+  {
+   "t": 46.2,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.1,
+   "eta": 12.7,
+   "dist": 14.4,
+   "v": 0.69,
+   "w": 0.03
+  },
+  {
+   "t": 46.3,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 12.6,
+   "dist": 14.3,
+   "v": 0.7,
+   "w": 0.0
+  },
+  {
+   "t": 46.6,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.08,
+   "eta": 12.3,
+   "dist": 14.1,
+   "v": 0.66,
+   "w": 0.0
+  },
+  {
+   "t": 48.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 11.5,
+   "dist": 13.2,
+   "v": 0.67,
+   "w": 0.01
+  },
+  {
+   "t": 48.2,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.11,
+   "eta": 11.9,
+   "dist": 13.0,
+   "v": 0.69,
+   "w": -0.0
+  },
+  {
+   "t": 49.5,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 11.7,
+   "dist": 12.1,
+   "v": 0.72,
+   "w": 0.07
+  },
+  {
+   "t": 49.7,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.12,
+   "eta": 11.5,
+   "dist": 12.0,
+   "v": 0.7,
+   "w": -0.0
+  },
+  {
+   "t": 50.1,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 11.0,
+   "dist": 11.7,
+   "v": 0.71,
+   "w": -0.04
+  },
+  {
+   "t": 52.0,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.12,
+   "eta": 9.2,
+   "dist": 10.4,
+   "v": 0.66,
+   "w": 0.09
+  },
+  {
+   "t": 52.2,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.8,
+   "dist": 10.3,
+   "v": 0.67,
+   "w": 0.1
+  },
+  {
+   "t": 52.4,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.12,
+   "eta": 8.5,
+   "dist": 10.2,
+   "v": 0.74,
+   "w": 0.07
+  },
+  {
+   "t": 52.6,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.2,
+   "dist": 10.0,
+   "v": 0.76,
+   "w": 0.13
+  },
+  {
+   "t": 52.8,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.11,
+   "eta": 8.0,
+   "dist": 9.9,
+   "v": 0.72,
+   "w": 0.22
+  },
+  {
+   "t": 53.2,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 7.5,
+   "dist": 9.6,
+   "v": 0.77,
+   "w": 0.26
+  },
+  {
+   "t": 60.6,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.27
+  },
+  {
+   "t": 60.6,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    4.6,
+    -18.0
+   ]
+  },
+  {
+   "t": 60.7,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 6.4,
+   "dist": 8.3,
+   "v": 1.38,
+   "w": -0.83
+  },
+  {
+   "t": 67.1,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.28
+  },
+  {
+   "t": 67.1,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    -5.3,
+    -18.0
+   ]
+  },
+  {
+   "t": 67.2,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.2,
+   "dist": 9.9,
+   "v": 0.6,
+   "w": 2.0
+  },
+  {
+   "t": 68.4,
+   "state": "wait",
+   "why": "looking both ways"
+  },
+  {
+   "t": 69.2,
+   "state": "wait",
+   "why": "something comes along the road"
+  },
+  {
+   "t": 69.9,
+   "state": "wait",
+   "why": "looking both ways"
+  },
+  {
+   "t": 71.5,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 11.0,
+   "dist": 9.1,
+   "v": 1.01,
+   "w": 0.74
+  },
+  {
+   "t": 78.6,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.23
+  },
+  {
+   "t": 78.6,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    -5.4,
+    -9.0
+   ]
+  },
+  {
+   "t": 78.7,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.3,
+   "dist": 9.0,
+   "v": 0.43,
+   "w": -1.98
+  },
+  {
+   "t": 86.8,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.25
+  },
+  {
+   "t": 86.9,
+   "state": "idle",
+   "why": "no goal"
+  },
+  {
+   "t": 89.8,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    -5.3,
+    -18.0
+   ]
+  },
+  {
+   "t": 89.9,
+   "state": "drive",
+   "why": "turning towards the way",
+   "eta": 8.3,
+   "dist": 8.9,
+   "v": -0.01,
+   "w": -1.19
+  },
+  {
+   "t": 90.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.3,
+   "dist": 8.9,
+   "v": -0.34,
+   "w": -1.97
+  },
+  {
+   "t": 90.6,
+   "state": "drive",
+   "why": "turning towards the way",
+   "eta": 6.8,
+   "dist": 8.7,
+   "v": 0.0,
+   "w": -2.0
+  },
+  {
+   "t": 90.8,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 6.4,
+   "dist": 8.7,
+   "v": 0.48,
+   "w": -2.0
+  },
+  {
+   "t": 98.4,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.23
+  },
+  {
+   "t": 98.4,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    4.6,
+    -18.0
+   ]
+  },
+  {
+   "t": 98.5,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 9.6,
+   "dist": 9.9,
+   "v": 0.48,
+   "w": 2.0
+  },
+  {
+   "t": 99.3,
+   "state": "wait",
+   "why": "looking both ways"
+  }
+ ],
+ "wall": 267.2
+}

@@ -1,0 +1,10 @@
+{
+"key": "4e76cdd618b7",
+"names": [],
+"why": {},
+"shots": 11,
+"missing": {
+"kerb": "not chosen: film.json takes kerb_low (\"choice\")",
+"lane": "no recording round"
+}
+}

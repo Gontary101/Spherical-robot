@@ -1,0 +1,18 @@
+{
+ "vfh_baseline": {
+  "success_rate": 0.36,
+  "collision_rate": 0.56,
+  "fall_rate": 0.0,
+  "mean_time_success_s": 6.405555555555556,
+  "path_efficiency": 1.021294042678075,
+  "mean_speed_success_ms": 1.0765474369646362
+ },
+ "learned": {
+  "success_rate": 0.36,
+  "collision_rate": 0.62,
+  "fall_rate": 0.0,
+  "mean_time_success_s": 5.438888888888888,
+  "path_efficiency": 0.9216902502597719,
+  "mean_speed_success_ms": 1.4417637039462745
+ }
+}

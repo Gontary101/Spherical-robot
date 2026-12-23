@@ -1,0 +1,121 @@
+{
+ "wheel off": {
+  "screws": 24,
+  "steps": [
+   {
+    "piece": "foam plug",
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": 1
+   },
+   {
+    "piece": "wheel with hub and snout",
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": 159
+   }
+  ],
+  "problems": [
+   "cap: cap_L0 cannot leave: cap_L",
+   "cap: cap_L1 cannot leave: cap_L",
+   "cap: cap_L2 cannot leave: cap_L",
+   "cap: cap_L3 cannot leave: cap_L",
+   "cap: cap_L4 cannot leave: cap_L",
+   "cap: cap_L5 cannot leave: cap_L",
+   "cap: cap_L6 cannot leave: cap_L",
+   "cap: cap_L7 cannot leave: cap_L",
+   "cap: cap_L8 cannot leave: cap_L",
+   "cap: cap_L9 cannot leave: cap_L",
+   "cap: blocked by {'(0, 1, 0)': 'white_ring1_L'}"
+  ]
+ },
+ "battery pack out": {
+  "screws": 28,
+  "steps": [
+   {
+    "piece": "foam plug",
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": 1
+   },
+   {
+    "piece": "wheel with hub and snout",
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": 159
+   },
+   {
+    "piece": "pack",
+    "direction": [
+     0.0,
+     1.0,
+     0.0
+    ],
+    "parts": 14
+   }
+  ],
+  "problems": [
+   "cap: cap_L0 cannot leave: cap_L",
+   "cap: cap_L1 cannot leave: cap_L",
+   "cap: cap_L2 cannot leave: cap_L",
+   "cap: cap_L3 cannot leave: cap_L",
+   "cap: cap_L4 cannot leave: cap_L",
+   "cap: cap_L5 cannot leave: cap_L",
+   "cap: cap_L6 cannot leave: cap_L",
+   "cap: cap_L7 cannot leave: cap_L",
+   "cap: cap_L8 cannot leave: cap_L",
+   "cap: cap_L9 cannot leave: cap_L",
+   "cap: blocked by {'(0, 1, 0)': 'white_ring1_L'}"
+  ]
+ },
+ "front tip: change a skate wheel": {
+  "screws": 1,
+  "steps": [],
+  "problems": [
+   "wheel and its cap: no straight key to tip_end_screw_F0: disc_L",
+   "wheel and its cap: tip_end_screw_F0 cannot leave: shell6_L",
+   "wheel and its cap: blocked by {'(0, 1, 0)': 'plate_L', '(0, -1, 0)': 'tip_clutch_F0', '(0, 0, 1)': 'tip_shaft_F', '(0, 0, -1)': 'arm_tip_F', '(1, 0, 0)': 'arm_tip_F', '(-1, 0, 0)': 'tip_shaft_F'}"
+  ]
+ },
+ "rear tip: change an omni-wheel": {
+  "screws": 4,
+  "steps": [],
+  "problems": [
+   "wheel: no straight key to omni_screw_R00: side_pad1_R",
+   "wheel: omni_screw_R00 cannot leave: edge_ring_R",
+   "wheel: no straight key to omni_screw_R01: side_pad1_R",
+   "wheel: omni_screw_R01 cannot leave: side_pad1_R",
+   "wheel: no straight key to omni_screw_R02: disc_R",
+   "wheel: omni_screw_R02 cannot leave: plate_R",
+   "wheel: no straight key to tip_end_screw_R0: disc_R",
+   "wheel: tip_end_screw_R0 cannot leave: shell1_R",
+   "wheel: blocked by {'(0, 1, 0)': 'omni_boss_R0', '(0, -1, 0)': 'arm_tip_R', '(0, 0, 1)': 'omni_boss_R0', '(0, 0, -1)': 'omni_boss_R0', '(1, 0, 0)': 'omni_boss_R0', '(-1, 0, 0)': 'omni_boss_R0'}"
+  ]
+ },
+ "computer drawer out": {
+  "screws": 0,
+  "steps": [],
+  "problems": [
+   "drawer: blocked by {'(1, 0, 0)': 'seam5_R'}"
+  ]
+ },
+ "user drawer out": {
+  "screws": 0,
+  "steps": [],
+  "problems": [
+   "drawer: blocked by {'(-1, 0, 0)': 'seam5_L'}"
+  ]
+ }
+}

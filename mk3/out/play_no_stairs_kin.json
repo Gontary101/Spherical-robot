@@ -1,0 +1,262 @@
+{
+ "mission": "no_stairs",
+ "physics": "kinematic",
+ "camera": "final",
+ "finished": true,
+ "passed": null,
+ "loads": null,
+ "kerb_mm": 35.0,
+ "score": {
+  "time": 1.66,
+  "energy": null,
+  "touches": 0,
+  "cargo": null,
+  "help": 0
+ },
+ "seconds": 44.7,
+ "shortest_way": 27.0,
+ "driven": 27.5,
+ "v_max": 1.18,
+ "falls": 0,
+ "leans": 0,
+ "lean_max": 0.0,
+ "pen_mm": [
+  0.0,
+  0.0,
+  0.0
+ ],
+ "ramp": {
+  "over5": 7.3,
+  "askew": 0.0,
+  "turned": 0.1,
+  "stood": 0.0,
+  "steepest": 8.1
+ },
+ "follow": null,
+ "loose_mm": 0.0,
+ "steps": [
+  {
+   "step": 0,
+   "do": "take",
+   "place": "bookshop",
+   "ok": true,
+   "t": 3.0,
+   "took": 3.0,
+   "path": 0.0,
+   "off": 0.0,
+   "why": ""
+  },
+  {
+   "step": 1,
+   "do": "give",
+   "place": "library_desk",
+   "ok": true,
+   "t": 44.6,
+   "took": 41.6,
+   "path": 27.5,
+   "off": 0.22,
+   "why": ""
+  }
+ ],
+ "touches": [],
+ "shocks": [],
+ "events": [],
+ "edge_at_speed": [],
+ "ms": {
+  "map": [
+   23.1,
+   30.8
+  ],
+  "terrain": [
+   38.9,
+   74.1
+  ],
+  "field": [
+   69.6,
+   592.4
+  ],
+  "local": [
+   11.4,
+   16.9
+  ]
+ },
+ "log": [
+  {
+   "t": 3.0,
+   "state": "drive",
+   "why": "new goal",
+   "goal": [
+    23.2,
+    -1.2
+   ]
+  },
+  {
+   "t": 3.1,
+   "state": "start",
+   "why": "half a turn before the map begins",
+   "left": 180
+  },
+  {
+   "t": 4.9,
+   "state": "start",
+   "why": "turned: the map begins"
+  },
+  {
+   "t": 5.0,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 15.7,
+   "dist": 21.8,
+   "v": 0.54,
+   "w": 0.35
+  },
+  {
+   "t": 26.1,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 2.4,
+   "eta": 9.7,
+   "dist": 11.4,
+   "v": 1.13,
+   "w": 0.34
+  },
+  {
+   "t": 27.8,
+   "state": "yield",
+   "why": "letting a person pass",
+   "person": 2.3,
+   "eta": 8.9,
+   "dist": 10.0,
+   "v": 0.19,
+   "w": -0.6
+  },
+  {
+   "t": 27.9,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 2.4,
+   "eta": 8.8,
+   "dist": 9.9,
+   "v": 0.95,
+   "w": -0.39
+  },
+  {
+   "t": 28.1,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.6,
+   "dist": 9.7,
+   "v": 1.2,
+   "w": -0.94
+  },
+  {
+   "t": 28.7,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 2.5,
+   "eta": 8.1,
+   "dist": 9.1,
+   "v": 1.17,
+   "w": -0.62
+  },
+  {
+   "t": 28.8,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 8.0,
+   "dist": 9.0,
+   "v": 1.18,
+   "w": -0.47
+  },
+  {
+   "t": 29.0,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 2.5,
+   "eta": 8.1,
+   "dist": 8.8,
+   "v": 1.11,
+   "w": -0.22
+  },
+  {
+   "t": 30.0,
+   "state": "yield",
+   "why": "letting a person pass",
+   "person": 2.1,
+   "eta": 15.8,
+   "dist": 7.7,
+   "v": -0.0,
+   "w": 0.01
+  },
+  {
+   "t": 30.1,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 2.1,
+   "eta": 15.6,
+   "dist": 7.6,
+   "v": 0.58,
+   "w": -0.45
+  },
+  {
+   "t": 32.7,
+   "state": "yield",
+   "why": "letting a person pass",
+   "person": 1.1,
+   "eta": 5.0,
+   "dist": 5.9,
+   "v": -0.0,
+   "w": 1.2
+  },
+  {
+   "t": 32.9,
+   "state": "drive",
+   "why": "going round a person",
+   "person": 1.0,
+   "eta": 5.0,
+   "dist": 5.7,
+   "v": 0.99,
+   "w": -0.28
+  },
+  {
+   "t": 35.4,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 4.5,
+   "dist": 4.2,
+   "v": 0.99,
+   "w": 0.17
+  },
+  {
+   "t": 36.2,
+   "state": "drive",
+   "why": "narrow passage: slow and centred",
+   "room": 0.12,
+   "eta": 4.0,
+   "dist": 3.5,
+   "v": 0.57,
+   "w": 0.2
+  },
+  {
+   "t": 37.7,
+   "state": "drive",
+   "why": "on the fastest way",
+   "eta": 2.1,
+   "dist": 2.6,
+   "v": 0.59,
+   "w": 0.3
+  },
+  {
+   "t": 41.6,
+   "state": "arrived",
+   "why": "at the goal",
+   "error": 0.27
+  },
+  {
+   "t": 41.7,
+   "state": "idle",
+   "why": "no goal"
+  }
+ ],
+ "wall": 184.8
+}

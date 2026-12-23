@@ -1,0 +1,636 @@
+[
+ {
+  "drive": "bookshop to the ramp",
+  "light": "sun",
+  "pictures": 34,
+  "single": {
+   "person": [
+    46,
+    49,
+    0,
+    0
+   ],
+   "ball": [
+    20,
+    23,
+    4,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 24,
+    "seen_at": 9.606,
+    "entered_at": 9.327,
+    "nearest": 2.841
+   },
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 19,
+    "seen_at": 6.489,
+    "entered_at": 6.194,
+    "nearest": 1.818
+   },
+   {
+    "obj": "P_male-adult-07",
+    "cls": "person",
+    "views": 14,
+    "seen_at": 10.12,
+    "entered_at": 9.597,
+    "nearest": 2.622
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 11,
+    "seen_at": 5.233,
+    "entered_at": 5.233,
+    "nearest": 2.929
+   },
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 4,
+    "seen_at": 6.323,
+    "entered_at": 5.75,
+    "nearest": 5.172
+   }
+  ],
+  "false_entries": [],
+  "double": 1,
+  "pieces": 1
+ },
+ {
+  "drive": "ramp to the library door",
+  "light": "sun",
+  "pictures": 34,
+  "single": {
+   "person": [
+    18,
+    20,
+    0,
+    0
+   ],
+   "ball": [
+    9,
+    9,
+    1,
+    0
+   ],
+   "suitcase": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "chair": [
+    5,
+    31,
+    0,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 9,
+    "seen_at": 4.597,
+    "entered_at": 4.136,
+    "nearest": 2.381
+   },
+   {
+    "obj": "P_male-adult-07",
+    "cls": "person",
+    "views": 9,
+    "seen_at": 6.092,
+    "entered_at": 5.637,
+    "nearest": 3.909
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 11,
+    "seen_at": 5.419,
+    "entered_at": 4.955,
+    "nearest": 2.596
+   },
+   {
+    "obj": "armchair0",
+    "cls": "chair",
+    "views": 18,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 4.89
+   },
+   {
+    "obj": "armchair1",
+    "cls": "chair",
+    "views": 11,
+    "seen_at": 10.363,
+    "entered_at": 10.363,
+    "nearest": 6.591
+   },
+   {
+    "obj": "chair30",
+    "cls": "chair",
+    "views": 2,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 1.324
+   }
+  ],
+  "false_entries": [],
+  "double": 0,
+  "pieces": 1
+ },
+ {
+  "drive": "pavement from the crossing",
+  "light": "shade",
+  "pictures": 34,
+  "single": {
+   "person": [
+    34,
+    35,
+    0,
+    0
+   ],
+   "ball": [
+    22,
+    37,
+    0,
+    0
+   ],
+   "bicycle": [
+    19,
+    25,
+    0,
+    1
+   ]
+  },
+  "things": [
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 9,
+    "seen_at": 5.783,
+    "entered_at": 5.325,
+    "nearest": 3.592
+   },
+   {
+    "obj": "P_female-adult-05",
+    "cls": "person",
+    "views": 9,
+    "seen_at": 7.47,
+    "entered_at": 7.015,
+    "nearest": 5.291
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 16,
+    "seen_at": 8.439,
+    "entered_at": 7.977,
+    "nearest": 4.206
+   },
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 28,
+    "seen_at": 10.312,
+    "entered_at": 10.312,
+    "nearest": 2.342
+   },
+   {
+    "obj": "bike0",
+    "cls": "bicycle",
+    "views": 19,
+    "seen_at": 10.238,
+    "entered_at": 10.238,
+    "nearest": 4.992
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": 6.579,
+    "entered_at": 5.831,
+    "nearest": 0.448
+   },
+   {
+    "obj": "bike1",
+    "cls": "bicycle",
+    "views": 6,
+    "seen_at": 7.772,
+    "entered_at": 7.772,
+    "nearest": 6.324
+   }
+  ],
+  "false_entries": [],
+  "double": 2,
+  "pieces": 2
+ },
+ {
+  "drive": "pavement from the crossing",
+  "light": "dusk",
+  "pictures": 34,
+  "single": {
+   "person": [
+    31,
+    35,
+    5,
+    0
+   ],
+   "ball": [
+    19,
+    37,
+    0,
+    0
+   ],
+   "bicycle": [
+    22,
+    25,
+    0,
+    0
+   ],
+   "car": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "suitcase": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "dog": [
+    0,
+    0,
+    2,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 9,
+    "seen_at": 3.871,
+    "entered_at": null,
+    "nearest": 3.592
+   },
+   {
+    "obj": "P_female-adult-05",
+    "cls": "person",
+    "views": 9,
+    "seen_at": 7.47,
+    "entered_at": 7.015,
+    "nearest": 5.291
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 16,
+    "seen_at": 8.439,
+    "entered_at": 7.977,
+    "nearest": 4.206
+   },
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 28,
+    "seen_at": 9.115,
+    "entered_at": 7.921,
+    "nearest": 2.342
+   },
+   {
+    "obj": "bike0",
+    "cls": "bicycle",
+    "views": 19,
+    "seen_at": 9.943,
+    "entered_at": 9.943,
+    "nearest": 4.992
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": 6.579,
+    "entered_at": 0.448,
+    "nearest": 0.448
+   },
+   {
+    "obj": "bike1",
+    "cls": "bicycle",
+    "views": 6,
+    "seen_at": 7.772,
+    "entered_at": 7.481,
+    "nearest": 6.324
+   }
+  ],
+  "false_entries": [
+   "dog"
+  ],
+  "double": 3,
+  "pieces": 0
+ },
+ {
+  "drive": "pavement from the crossing",
+  "light": "night",
+  "pictures": 34,
+  "single": {
+   "person": [
+    26,
+    35,
+    32,
+    0
+   ],
+   "ball": [
+    2,
+    37,
+    0,
+    0
+   ],
+   "bicycle": [
+    5,
+    25,
+    0,
+    0
+   ],
+   "car": [
+    0,
+    0,
+    5,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 9,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 3.592
+   },
+   {
+    "obj": "P_female-adult-05",
+    "cls": "person",
+    "views": 9,
+    "seen_at": 7.47,
+    "entered_at": 7.015,
+    "nearest": 5.291
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 16,
+    "seen_at": 8.439,
+    "entered_at": 7.977,
+    "nearest": 4.206
+   },
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 28,
+    "seen_at": 2.908,
+    "entered_at": 2.621,
+    "nearest": 2.342
+   },
+   {
+    "obj": "bike0",
+    "cls": "bicycle",
+    "views": 19,
+    "seen_at": 5.276,
+    "entered_at": 5.276,
+    "nearest": 4.992
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": 6.579,
+    "entered_at": 5.831,
+    "nearest": 0.448
+   },
+   {
+    "obj": "bike1",
+    "cls": "bicycle",
+    "views": 6,
+    "seen_at": 7.481,
+    "entered_at": 6.901,
+    "nearest": 6.324
+   }
+  ],
+  "false_entries": [
+   "person",
+   "person",
+   "person"
+  ],
+  "double": 1,
+  "pieces": 0
+ },
+ {
+  "drive": "cafe to the pavement, dusk",
+  "light": "shade",
+  "pictures": 34,
+  "single": {
+   "person": [
+    18,
+    28,
+    0,
+    0
+   ],
+   "ball": [
+    26,
+    27,
+    0,
+    0
+   ],
+   "car": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 16,
+    "seen_at": 7.045,
+    "entered_at": 6.75,
+    "nearest": 2.914
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 18,
+    "seen_at": 8.135,
+    "entered_at": 7.847,
+    "nearest": 3.11
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 4.361
+   },
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 11,
+    "seen_at": 4.468,
+    "entered_at": 4.185,
+    "nearest": 1.528
+   }
+  ],
+  "false_entries": [],
+  "double": 0,
+  "pieces": 1
+ },
+ {
+  "drive": "cafe to the pavement, dusk",
+  "light": "dusk",
+  "pictures": 34,
+  "single": {
+   "person": [
+    17,
+    28,
+    4,
+    0
+   ],
+   "ball": [
+    20,
+    27,
+    0,
+    0
+   ],
+   "bicycle": [
+    0,
+    0,
+    1,
+    0
+   ],
+   "dog": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 16,
+    "seen_at": 7.045,
+    "entered_at": 6.75,
+    "nearest": 2.914
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 18,
+    "seen_at": 8.135,
+    "entered_at": 7.847,
+    "nearest": 3.11
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 4.361
+   },
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 11,
+    "seen_at": 4.468,
+    "entered_at": 4.185,
+    "nearest": 1.528
+   }
+  ],
+  "false_entries": [],
+  "double": 0,
+  "pieces": 1
+ },
+ {
+  "drive": "cafe to the pavement, dusk",
+  "light": "night",
+  "pictures": 34,
+  "single": {
+   "person": [
+    17,
+    28,
+    30,
+    0
+   ],
+   "ball": [
+    2,
+    27,
+    0,
+    0
+   ],
+   "car": [
+    0,
+    0,
+    6,
+    0
+   ]
+  },
+  "things": [
+   {
+    "obj": "x_ball_c",
+    "cls": "ball",
+    "views": 16,
+    "seen_at": 3.782,
+    "entered_at": null,
+    "nearest": 2.914
+   },
+   {
+    "obj": "P_male-adult-12",
+    "cls": "person",
+    "views": 18,
+    "seen_at": 8.135,
+    "entered_at": 7.847,
+    "nearest": 3.11
+   },
+   {
+    "obj": "P_female-adult-14",
+    "cls": "person",
+    "views": 10,
+    "seen_at": null,
+    "entered_at": null,
+    "nearest": 4.361
+   },
+   {
+    "obj": "ball0",
+    "cls": "ball",
+    "views": 11,
+    "seen_at": 2.113,
+    "entered_at": null,
+    "nearest": 1.528
+   }
+  ],
+  "false_entries": [
+   "person",
+   "person",
+   "person",
+   "person",
+   "person"
+  ],
+  "double": 1,
+  "pieces": 1
+ }
+]

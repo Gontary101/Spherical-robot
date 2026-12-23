@@ -1,0 +1,391 @@
+"""
+MuJoCo model of GYRA Mk3, generated from spec.py and a mass table (mk3/out/mass_properties.json from the CAD when it
+exists, else the sizing estimates below).
+
+Bodies: base (free), wheelL / wheelR (hinge y), armF / armR (hinge y at the pivots), tipF / tipR (skate wheels on
+one-way clutch bearings: they roll forward and lock backward, so an arm can both trail and push).
+"""
+import json
+import math
+import os
+import sys
+
+import mujoco
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import spec as S  # noqa: E402
+
+MASS_FILE = os.path.join(os.path.dirname(HERE), "out", "mass_properties.json")
+MM = 1e-3
+
+# sizing estimates (kg, m, kg m^2 about the body's CoM); arm inertia in the stowed pose about its own CoM
+EST = {
+    "base": dict(mass=20.3, com=[0.0, 0.0, -0.075], I=[0.33, 0.41, 0.34]),
+    "wheelL": dict(mass=5.0, com=[0.0, 0.130, 0.0], I=[0.153, 0.256, 0.153]),
+    "armF": dict(mass=0.75, com_along=0.19, I_lat=0.012),
+    "tip": dict(mass=0.22),
+}
+
+
+# Tread, from the wheel's finite-element model (cad/wheel_fe.py): compression of one crown under a load, and what an impact loses.
+# MuJoCo's soft constraint with a small impedance d is a true spring, f = d / (1 - d) K d / dmax^2 x / A (A: inverse mass of the wheel in
+# the model, so K is set in Robot(), after compiling). d rises from D0 at the surface to D1 at 12 mm: rubber stiffens. A crown
+# standing flat has two contact points, each with half of its stiffness. Check: python mk3/sim/model.py. IMPRATIO keeps friction
+# stiff beside this soft normal direction.
+FE_LOAD, FE_SINK, FE_LOSS = (130.0, 265.0), (3.4e-3, 5.8e-3), 0.5
+TYRE = dict(D0=0.0347, D1=0.0535, K=17600.0, B=50.0)
+IMPRATIO = 100
+
+
+def tyre_sink(load):
+    """Real compression of one crown (m) under a normal load (N)."""
+    p = math.log(FE_SINK[1] / FE_SINK[0]) / math.log(FE_LOAD[1] / FE_LOAD[0])
+    return FE_SINK[0] * (max(load, 0.0) / FE_LOAD[0]) ** p
+
+
+def load_masses(path=None):
+    path = path or MASS_FILE
+    if os.path.exists(path):
+        return json.load(open(path))
+    return None
+
+
+def _inertial(m, com, I):
+    """full inertia (ixx iyy izz ixy ixz iyz) or diagonal"""
+    I = np.array(I, float)
+    if I.shape == (3,):
+        return f'<inertial pos="{com[0]:.5f} {com[1]:.5f} {com[2]:.5f}" mass="{m:.4f}" diaginertia="{I[0]:.6f} {I[1]:.6f} {I[2]:.6f}"/>'
+    return (f'<inertial pos="{com[0]:.5f} {com[1]:.5f} {com[2]:.5f}" mass="{m:.4f}" fullinertia="{I[0, 0]:.6f} {I[1, 1]:.6f} '
+            f'{I[2, 2]:.6f} {I[0, 1]:.6f} {I[0, 2]:.6f} {I[1, 2]:.6f}"/>')
+
+
+def wheel_mesh_vertices(side, n=128):
+    """Vertices of the wheel's convex outside (tyre + dome), about the wheel body frame (origin on the axle, y = 0)."""
+    v = []
+    for r, y in S.wheel_profile():       # fine rings: with 6, the dome's flats held the robot at 41, 50, 59 deg
+        if r < 1:
+            v.append((0.0, side * y, 0.0))
+            continue
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            v.append((r * math.cos(a), side * y, r * math.sin(a)))
+    return " ".join(f"{c * MM:.5f}" for p in v for c in p)
+
+
+def body_mesh_vertices():
+    """Outline of the stationary body between the wheels: round from 36 deg below the horizontal upwards, open and flat below."""
+    r = (S.BELT_R - 1) * MM
+    p = [(r * math.cos(a), r * math.sin(a)) for a in np.radians(np.arange(-36, 217, 6))] + [(x, S.BELLY_Z * MM) for x in (0.183, -0.183)]
+    return " ".join(f"{x:.5f} {y:.4f} {z:.5f}" for x, z in p for y in (-0.062, 0.062))
+
+
+def build_xml(world="", assets="", mu=0.9, masses=None, payload=0.0, gravity=(0, 0, -9.81), timestep=0.002, visual="",
+              pos=(0, 0, 0.297), floor=True, com_shift=(0, 0, 0), scale=1.0):
+    """payload: kg on top; com_shift: error of the body's centre of mass (m); scale: factor on every mass and inertia."""
+    M = masses if masses is not None else (load_masses() or None)
+
+    def _inertial(m, com, I, f=globals()["_inertial"]):
+        return f(m * scale, com, np.array(I, float) * scale)
+    px, pz, L, tr = S.PIVOT_X * MM, S.PIVOT_Z * MM, S.ARM_L * MM, S.TIP_R * MM
+    ya = (S.ARM_Y[0] + S.ARM_Y[1]) / 2 * MM
+    st = math.radians(S.STOW_DEG)
+    if M is None:
+        b, w, a, t = EST["base"], EST["wheelL"], EST["armF"], EST["tip"]
+        base_in = _inertial(b["mass"], np.add(b["com"], com_shift), b["I"])
+        wl_in = _inertial(w["mass"], w["com"], w["I"])
+        wr_in = _inertial(w["mass"], [w["com"][0], -w["com"][1], w["com"][2]], w["I"])
+
+        def arm_in(s):
+            d = np.array([s * math.cos(st), 0, math.sin(st)])
+            I = a["I_lat"] * (np.eye(3) - np.outer(d, d)) + 1e-4 * np.eye(3)
+            return _inertial(a["mass"], d * a["com_along"], I)
+        aF, aR = arm_in(1), arm_in(-1)
+        tip_in = _inertial(t["mass"], [0, 0, 0], [4e-4, 1.8e-4, 4e-4])
+    else:
+        g = lambda k: _inertial(M[k]["mass"], np.add(M[k]["com"], com_shift if k == "base" else 0.0), M[k]["I"])
+        base_in, wl_in, wr_in, aF, aR, tip_in = g("base"), g("wheelL"), g("wheelR"), g("armF"), g("armR"), g("tip")
+    tx, tz = L * math.cos(st), L * math.sin(st)
+    lo, hi = 0.0, math.radians(S.STOW_DEG - S.MIN_DEG)
+    a = math.sqrt(2 * S.R * MM * tyre_sink(155.0))                                # half length of the contact; what the rubber keeps of
+    roll = 2 * FE_LOSS / (3 * math.pi) * a / (S.R * MM) * S.R * MM                # its deformation energy is the rolling resistance
+    tyre = f'friction="{mu} 0.012 {roll:.5f}" condim="6" solref="{-TYRE["K"] * 0.046:.6g} {-TYRE["B"] * 0.046:.6g}" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"'
+    tipf = f'friction="{min(mu, 0.85)} 0.005 0.0001" condim="4" solref="0.006 1" priority="1"'
+    pay = (f'<body name="payload" pos="0 0 0.24"><geom type="box" size="0.08 0.05 0.03" mass="{payload}" contype="0" conaffinity="0" '
+           f'rgba="0.3 0.3 0.35 1"/></body>') if payload > 0 else ""
+    fl = f'<geom name="floor" type="plane" size="60 60 0.1" friction="{mu} 0.012 0.0006" condim="6" material="ground"/>' if floor else ""
+
+    def arm(name, s, inert):
+        # body frame at the pivot, stowed pose = zero; positive joint angle deploys (front: over the top to the front)
+        y = s * ya
+        # front: skate wheels (grip; one-way clutches). rear: omni-wheels, free along and across: two balls on their own
+        # ball joints carry the same load without resisting any direction
+        if s > 0:
+            tip_joint = f'<joint name="tip{name}" type="hinge" axis="0 1 0" damping="0.0005" frictionloss="0.01"/>'
+            shape, size = "ellipsoid", f"{tr:.4f} 0.0120 {tr:.4f}"
+        else:
+            half = f'<inertial pos="0 0 0" mass="{(EST["tip"]["mass"] if M is None else M["tipR"]["mass"]) * scale / 2:.4f}" diaginertia="1e-4 1e-4 1e-4"/>'
+            return f"""
+      <body name="arm{name}" pos="{s * px:.5f} {y:.5f} {pz:.5f}">
+        {inert}
+        <joint name="arm{name}" type="hinge" axis="0 {s} 0" range="{lo:.4f} {hi:.4f}" armature="0.030" damping="0.15" frictionloss="0.8"/>
+        <geom name="arm{name}" type="capsule" fromto="0 0 0 {s * tx * 0.93:.5f} 0 {tz * 0.93:.5f}" size="0.014" rgba="0.95 0.45 0.1 1" friction="0.5"/>
+        <body name="tip{name}" pos="{s * tx:.5f} 0 {tz:.5f}">{half}<joint name="tip{name}" type="ball" damping="0.0008" frictionloss="0.006"/>
+          <geom name="tip{name}" type="sphere" size="{tr:.4f}" rgba="0.2 0.2 0.24 1" {tipf}/></body>
+        <body name="tip{name}i" pos="{s * tx:.5f} {s * (S.TIP_Y[1] - S.TIP_Y[0]) * MM:.4f} {tz:.5f}">{half}<joint name="tip{name}i" type="ball" damping="0.0008" frictionloss="0.006"/>
+          <geom name="tip{name}i" type="sphere" size="{tr:.4f}" rgba="0.2 0.2 0.24 1" {tipf}/></body>
+      </body>"""
+        return f"""
+      <body name="arm{name}" pos="{s * px:.5f} {y:.5f} {pz:.5f}">
+        {inert}
+        <joint name="arm{name}" type="hinge" axis="0 {s} 0" range="{lo:.4f} {hi:.4f}" armature="0.030" damping="0.15" frictionloss="0.8"/>
+        <geom name="arm{name}" type="capsule" fromto="0 0 0 {s * tx * 0.93:.5f} 0 {tz * 0.93:.5f}" size="0.014" rgba="0.95 0.45 0.1 1" friction="0.5"/>
+        <body name="tip{name}" pos="{s * tx:.5f} 0 {tz:.5f}">
+          {tip_in}
+          {tip_joint}
+          <geom name="tip{name}" type="{shape}" size="{size}" rgba="0.12 0.12 0.12 1" {tipf}/>
+          <geom name="tip{name}i" type="{shape}" pos="0 {s * (S.TIP_Y[1] - S.TIP_Y[0]) * MM:.4f} 0" size="{size}" rgba="0.12 0.12 0.12 1" {tipf}/>
+        </body>
+      </body>"""
+    return f"""
+<mujoco model="gyra_mk3">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="{timestep}" integrator="implicitfast" cone="elliptic" impratio="{IMPRATIO}" gravity="{gravity[0]:.5f} {gravity[1]:.5f} {gravity[2]:.5f}"/>
+  <size memory="64M"/>
+  <asset>
+    <mesh name="wheelL" vertex="{wheel_mesh_vertices(1)}"/>
+    <mesh name="wheelR" vertex="{wheel_mesh_vertices(-1)}"/>
+    <mesh name="body" vertex="{body_mesh_vertices()}"/>
+    <texture name="grid" type="2d" builtin="checker" width="512" height="512" rgb1="0.36 0.38 0.40" rgb2="0.30 0.32 0.34"/>
+    <material name="ground" texture="grid" texrepeat="60 60"/>
+    {assets}
+  </asset>
+  <worldbody>
+    <light pos="0 0 6" dir="0 0 -1" diffuse="0.7 0.7 0.7"/>
+    {fl}
+    {world}
+    <body name="base" pos="{pos[0]} {pos[1]} {pos[2]}">
+      <freejoint name="root"/>
+      {base_in}
+      <geom name="belly" type="mesh" mesh="body" rgba="0.75 0.77 0.8 1" friction="0.3"/>
+      <geom name="core" type="cylinder" zaxis="0 1 0" size="0.18 0.034" rgba="0.6 0.62 0.66 1" friction="0.3"/>
+      <site name="imu" pos="0 0 0"/>
+      {pay}
+      {visual}
+      <body name="wheelL">
+        {wl_in}
+        <joint name="wheelL" type="hinge" axis="0 1 0" armature="0.030" damping="0.02" frictionloss="1.0"/>
+        <geom name="wheelL" type="mesh" mesh="wheelL" rgba="0.13 0.13 0.14 1" {tyre}/>
+      </body>
+      <body name="wheelR">
+        {wr_in}
+        <joint name="wheelR" type="hinge" axis="0 1 0" armature="0.030" damping="0.02" frictionloss="1.0"/>
+        <geom name="wheelR" type="mesh" mesh="wheelR" rgba="0.13 0.13 0.14 1" {tyre}/>
+      </body>
+      {arm("F", 1, aF)}
+      {arm("R", -1, aR)}
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="base" body2="wheelL"/><exclude body1="base" body2="wheelR"/>
+    <exclude body1="base" body2="armF"/><exclude body1="base" body2="armR"/>
+    <exclude body1="base" body2="tipF"/><exclude body1="base" body2="tipR"/>
+    <exclude body1="armF" body2="wheelL"/><exclude body1="armF" body2="wheelR"/><exclude body1="armR" body2="wheelL"/><exclude body1="armR" body2="wheelR"/>
+    <exclude body1="tipF" body2="wheelL"/><exclude body1="tipF" body2="wheelR"/><exclude body1="tipR" body2="wheelL"/><exclude body1="tipR" body2="wheelR"/>
+    <exclude body1="armF" body2="armR"/><exclude body1="tipF" body2="tipR"/><exclude body1="armF" body2="tipR"/><exclude body1="armR" body2="tipF"/>
+    <exclude body1="wheelL" body2="wheelR"/>
+    <exclude body1="tipRi" body2="base"/><exclude body1="tipRi" body2="wheelL"/><exclude body1="tipRi" body2="wheelR"/><exclude body1="tipRi" body2="armF"/>
+    <exclude body1="tipRi" body2="tipF"/><exclude body1="tipRi" body2="tipR"/>
+  </contact>
+  <actuator>
+    <motor name="wheelL" joint="wheelL" ctrlrange="-120 120"/>
+    <motor name="wheelR" joint="wheelR" ctrlrange="-120 120"/>
+    <motor name="armF" joint="armF" ctrlrange="-120 120"/>
+    <motor name="armR" joint="armR" ctrlrange="-120 120"/>
+  </actuator>
+  <sensor><gyro name="gyro" site="imu"/><accelerometer name="acc" site="imu"/></sensor>
+</mujoco>"""
+
+
+class Robot:
+    """Simulation wrapper: applies the actuators' voltage / current limits and the tips' one-way clutches, and exposes
+    the state the controller needs."""
+
+    def __init__(self, xml, seed=0):
+        self.m = mujoco.MjModel.from_xml_string(xml)
+        self.d = mujoco.MjData(self.m)
+        m = self.m
+        self.jq = {n: m.jnt_qposadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in
+                   ("root", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR")}
+        self.jv = {n: m.jnt_dofadr[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)] for n in self.jq}
+        self.bid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n) for n in ("base", "wheelL", "wheelR", "armF", "armR", "tipF", "tipR", "tipRi")}
+        self.aid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in ("wheelL", "wheelR", "armF", "armR")}
+        self.gid = {n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n) for n in ("wheelL", "wheelR", "tipF", "tipR", "tipFi", "tipRi", "belly", "core", "armF", "armR")}
+        for n in ("wheelL", "wheelR"):            # the tread's own stiffness, whatever the wheel weighs
+            A = m.body_invweight0[self.bid[n], 0]
+            m.geom_solref[self.gid[n]] = -TYRE["K"] * A, -TYRE["B"] * A
+        self.mass = float(sum(m.body_mass[b] for b in self.bid.values())) + (
+            float(m.body_mass[mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload")]) if mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, "payload") >= 0 else 0.0)
+        self.tau = np.zeros(4)
+        self.energy = 0.0                         # electrical, J (copper loss + mechanical power, no regeneration credit)
+        self.vbus = S.VBUS
+        self.load, self.sink = [0.0, 0.0], 0.0
+        self.part = np.full(m.ngeom, -1)          # for depth(): 0 tyres, 1 tips, 2 the body and its arms, -1 the world
+        for n, g in self.gid.items():
+            self.part[g] = 0 if n[:5] == "wheel" else 1 if n[:3] == "tip" else 2
+
+    def q(self, n):
+        return float(self.d.qpos[self.jq[n]])
+
+    def qd(self, n):
+        return float(self.d.qvel[self.jv[n]])
+
+    def apply(self, tau):
+        """tau: wheelL, wheelR, armF, armR (N m at the output), limited to what the RS04 can give at its speed."""
+        for k, n in enumerate(("wheelL", "wheelR", "armF", "armR")):
+            w = self.qd(n)
+            lim = S.torque_limit(w * 60 / (2 * math.pi), self.vbus) if tau[k] * w > 0 else S.RS04["T_peak"]
+            t = float(np.clip(tau[k], -lim, lim))
+            self.d.ctrl[self.aid[n]] = t
+            self.tau[k] = t
+
+    def step(self, n=1):
+        m, d = self.m, self.d
+        for _ in range(n):
+            t = self.jv["tipF"]                   # CSK8 one-way bearings: free forward (+y rotation), locked backward
+            m.dof_damping[t] = 3.0 if d.qvel[t] < 0 else 0.0005
+            mujoco.mj_step(m, d)
+            i = np.abs(self.tau) / S.RS04["kt"]                                    # phase current, A rms
+            cu = 3.0 * i ** 2 * S.RS04["R_line"] / 2
+            mech = np.maximum(self.tau * np.array([self.qd(k) for k in ("wheelL", "wheelR", "armF", "armR")]), 0.0)
+            self.energy += float((cu + mech).sum()) * m.opt.timestep
+
+    def state(self):
+        d = self.d
+        R = d.xmat[self.bid["base"]].reshape(3, 3)
+        yaw = math.atan2(R[1, 0], R[0, 0])
+        pitch = math.atan2(-R[2, 0], math.hypot(R[0, 0], R[1, 0]))
+        roll = math.atan2(R[2, 1], R[2, 2])
+        v = d.qvel[0:3]
+        w = d.qvel[3:6]                           # body frame
+        f = np.array([math.cos(yaw), math.sin(yaw)])
+        return dict(lean=math.asin(max(-1.0, min(1.0, -R[2, 1]))), swing=math.atan2(-R[2, 0], R[2, 2]),
+                    pos=d.qpos[0:3].copy(), yaw=yaw, pitch=pitch, roll=roll, v=float(v[0] * f[0] + v[1] * f[1]),
+                    vy=float(-v[0] * f[1] + v[1] * f[0]), vz=float(v[2]), w=float((R @ w)[2]), pitch_rate=float(w[1]), roll_rate=float(w[0]),
+                    R=R.copy(), wl=self.qd("wheelL"), wr=self.qd("wheelR"), qF=self.q("armF"), qR=self.q("armR"),
+                    dF=self.qd("armF"), dR=self.qd("armR"), t=d.time)
+
+    def contact_force(self, name):
+        """Normal force on a geom from everything it touches (N, world z component of the contact force)."""
+        g, f, F = (self.gid[name], self.gid.get(name + "i", -1)), np.zeros(6), 0.0
+        for i in range(self.d.ncon):
+            c = self.d.contact[i]
+            if c.geom1 in g or c.geom2 in g:
+                mujoco.mj_contactForce(self.m, self.d, i, f)
+                w = c.frame.reshape(3, 3).T @ f[:3]
+                F += abs(w[2])
+        return F
+
+
+    def depth(self):
+        """Penetration into whatever is touched now (m): tyres, tips, body with the arms. A tyre really is compressed by its load
+        (tyre_sink), so for the tyres only what goes beyond that counts; `sink` is the whole compression. The load is the largest of
+        the last 30 ms, because rubber gives back more slowly than it takes."""
+        out, d, sink = np.zeros(3), self.d, [0.0, 0.0]
+        load, f = [0.0, 0.0], np.zeros(6)
+        gl, gr = self.gid["wheelL"], self.gid["wheelR"]
+        if d.ncon:
+            geom, dist = d.contact.geom, d.contact.dist
+            k = self.part[geom].max(1)
+            for i in (1, 2):
+                out[i] = max(0.0, -dist[k == i].min(initial=0.0))
+            for i in np.flatnonzero(k == 0):
+                w = 0 if gl in geom[i] else 1
+                mujoco.mj_contactForce(self.m, d, i, f)
+                load[w] += f[0]
+                sink[w] = max(sink[w], -dist[i])
+        a = 1 - self.m.opt.timestep / 0.030
+        self.load = [max(x, y * a) for x, y in zip(load, self.load)]
+        self.sink = max(sink)
+        out[0] = max(max(x - tyre_sink(n), 0.0) for x, n in zip(sink, self.load))
+        return out
+
+    def tip_gap(self):
+        """Distance between the axles of the two tips in the arms' plane (m). Their wheels interleave across the robot, so what must
+        never touch is one tip's axle and the other one's wheel: keep it above the wheel's radius plus the axle's."""
+        a, b = self.d.xpos[self.bid["tipF"]], self.d.xpos[self.bid["tipR"]]
+        R = self.d.xmat[self.bid["base"]].reshape(3, 3)
+        e = R.T @ (a - b)
+        return float(math.hypot(e[0], e[2]))
+
+
+class Sensors:
+    """What the robot's own electronics report, for control/estimator.py: encoders, IMU (gyro noise, a constant attitude
+    bias) after a transport delay, and at a lower rate the pose from the LiDAR localisation, later still."""
+
+    def __init__(self, robot, seed=0, att_bias_deg=0.3, gyro=0.01, acc=0.06, vel=0.02, delay=0.005, fix_hz=20.0, fix_pos=0.006,
+                 fix_yaw_deg=0.2, fix_delay=0.05):
+        self.r, self.rng = robot, np.random.default_rng(seed)
+        self.sd = (gyro, acc, vel, fix_pos, math.radians(fix_yaw_deg))
+        b = self.rng.normal(size=3) * [1, 1, 0.0]
+        b *= math.radians(att_bias_deg) / max(np.linalg.norm(b), 1e-9)
+        self.B = np.eye(3) + np.array([[0, -b[2], b[1]], [b[2], 0, -b[0]], [-b[1], b[0], 0]])
+        self.delay, self.fix_delay, self.fix_dt = delay, fix_delay, 1.0 / fix_hz
+        self.q, self.fixes, self.t_fix = [], [], -1.0
+
+    def read(self):
+        """Newest sample that has arrived: gyro and acc (body frame), R (attitude), wl wr qF qR dF dR, t; "fix": None or
+        (time it was taken, position, yaw)."""
+        r, n, (sg, sa, sv, sp, sy) = self.r, self.rng.normal, self.sd
+        d, t = r.d, r.d.time
+        R = d.xmat[r.bid["base"]].reshape(3, 3)
+        S_ = dict(t=t, gyro=d.sensor("gyro").data + n(0, sg, 3), acc=d.sensor("acc").data + n(0, sa, 3), R=R @ self.B, fix=None)
+        for k, j in (("wl", "wheelL"), ("wr", "wheelR"), ("dF", "armF"), ("dR", "armR")):
+            S_[k] = r.qd(j) + n(0, sv)
+        S_["qF"], S_["qR"] = r.q("armF"), r.q("armR")
+        self.q.append(S_)
+        if t - self.t_fix >= self.fix_dt - 1e-9:
+            self.t_fix = t
+            self.fixes.append((t, d.qpos[0:3] + n(0, sp, 3), math.atan2(R[1, 0], R[0, 0]) + n(0, sy)))
+        while len(self.q) > 1 and self.q[1]["t"] <= t - self.delay + 1e-9:
+            self.q.pop(0)
+        out = dict(self.q[0])
+        if self.fixes and self.fixes[0][0] <= t - self.fix_delay:
+            out["fix"] = self.fixes.pop(0)
+        return out
+
+
+def one_wheel(kg, z):
+    """One wheel alone on a vertical guide, loaded with a mass: the test bench of the tread."""
+    m = mujoco.MjModel.from_xml_string(f'''<mujoco><option timestep="0.002" integrator="implicitfast" cone="elliptic" impratio="{IMPRATIO}"/>
+      <asset><mesh name="wheel" vertex="{wheel_mesh_vertices(1)}"/></asset><worldbody><geom type="plane" size="2 2 0.1"/>
+      <body pos="0 0 {S.R_FREE * MM + z:.5f}"><joint type="slide" axis="0 0 1"/><inertial pos="0 0 0" mass="{kg}" diaginertia="0.1 0.1 0.1"/>
+      <geom name="wheel" type="mesh" mesh="wheel" condim="6" solimp="{TYRE["D0"]} {TYRE["D1"]} 0.012 0.5 1" priority="1"/></body></worldbody></mujoco>''')
+    m.geom_solref[1] = -TYRE["K"] / kg, -TYRE["B"] / kg
+    return m, mujoco.MjData(m)
+
+
+def check_tyre():
+    """Press test and drop test of one wheel against the finite-element model, then the whole robot standing."""
+    for f in (65, 130, 200, 265, 400):
+        m, d = one_wheel(f / 9.81, -0.002)
+        mujoco.mj_step(m, d, 2000)
+        print(f"press {f:4d} N: {-d.qpos[0] * 1e3 + 2:.2f} mm, finite elements {tyre_sink(f) * 1e3:.2f} mm")
+    for h in (0.01, 0.02, 0.05):
+        m, d = one_wheel(16.0, h)
+        z = []
+        for _ in range(400):
+            mujoco.mj_step(m, d)
+            z.append(d.qpos[0] + h)
+        k = int(np.argmin(z))
+        print(f"drop {h * 1e3:.0f} mm with 16 kg: compressed {-min(z) * 1e3:.1f} mm, {100 * max(z[k:]) / h:.0f} % of the height comes back, wanted {100 * (1 - FE_LOSS):.0f} %")
+    r = Robot(build_xml(pos=(0, 0, 0.294)))
+    r.step(2500)
+    r.depth()
+    n = 0.5 * (r.contact_force("wheelL") + r.contact_force("wheelR"))
+    print(f"robot standing, {n:.0f} N per wheel: {r.sink * 1e3:.2f} mm, finite elements {tyre_sink(n) * 1e3:.2f} mm")
+
+
+if __name__ == "__main__":
+    check_tyre()

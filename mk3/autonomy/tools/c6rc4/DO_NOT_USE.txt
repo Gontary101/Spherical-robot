@@ -1,0 +1,1 @@
+Do not use: this candidate drives 1.0 m/s on unknown ground. The release is ../c6 (0.5 m/s).

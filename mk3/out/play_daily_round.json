@@ -1,0 +1,84 @@
+{
+ "mission": "daily_round",
+ "physics": "full",
+ "camera": "final",
+ "finished": false,
+ "passed": false,
+ "loads": {
+  "front": 32,
+  "rear": 31,
+  "side": 2,
+  "edge": 0,
+  "body": 0,
+  "over": {
+   "tip": 0,
+   "side": 0,
+   "edge": 0
+  },
+  "body_s": 0.0,
+  "beyond": [],
+  "at": {
+   "front": {
+    "t": 0.02,
+    "at": [
+     32.6,
+     -43.2
+    ],
+    "mode": "drive"
+   },
+   "rear": {
+    "t": 0.02,
+    "at": [
+     32.6,
+     -43.2
+    ],
+    "mode": "drive"
+   },
+   "side": {
+    "t": 0.06,
+    "at": [
+     32.6,
+     -43.2
+    ],
+    "mode": "drive"
+   }
+  }
+ },
+ "kerb_mm": 35.0,
+ "score": {
+  "time": 0.01,
+  "energy": 988.6,
+  "touches": 0,
+  "cargo": 0.0,
+  "help": 0
+ },
+ "seconds": 3.0,
+ "shortest_way": 370.9,
+ "driven": 0.0,
+ "v_max": 0.03,
+ "falls": 0,
+ "leans": 0,
+ "lean_max": 0.0,
+ "pen_mm": [
+  0.2,
+  0.3,
+  0.0
+ ],
+ "ramp": {
+  "over5": 0.0,
+  "askew": 0.0,
+  "turned": 0.0,
+  "stood": 0.0,
+  "steepest": 0.0
+ },
+ "follow": null,
+ "loose_mm": 0.0,
+ "steps": [],
+ "touches": [],
+ "shocks": [],
+ "events": [],
+ "edge_at_speed": [],
+ "ms": {},
+ "log": [],
+ "wall": 23.6
+}

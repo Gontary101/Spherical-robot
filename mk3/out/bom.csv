@@ -1,0 +1,269 @@
+kind,item,qty,mass kg,unit price USD,total USD,price is,material,process,supplier,url,source,parts
+bought,RobStride 04,4,5.68,255.0,1020.0,vendor,,,Seeed Studio 100049824,,vendor STEP RS04.stp + RS04 specification,drive_L drive_R arm_act_F arm_act_R
+bought,NVIDIA Jetson Orin NX 16 GB (900-13767-0000-000),1,0.028,699.0,699.0,vendor,,,Seeed / Arrow,,NVIDIA: 69.6 x 45 mm SO-DIMM; price of autumn 2025 dealers,orin_nx
+bought,Intel RealSense D435i,2,0.148,334.0,668.0,vendor,,,RealSense / Mouser,,"data sheet: 90 x 25 x 25.05 mm, 75 g, 2 x M3 on 45 mm in the back, 3 mm deep, USB-C",camera_F camera_R
+bought,Livox Mid-360,1,0.265,559.0,559.0,vendor,,,Livox / DJI,,"Livox drawing: 65 x 65 x 60, 265 g, 4 x M3 on 48 x 36, M12 plug",lidar
+bought,Samsung SDI INR21700-50S,78,5.3508,4.9,382.2,vendor,,,nkon.nl / akkuteile.de,https://nkon.nl/en/samsung-inr21700-50s-5000mah-35a-stock.html,"Samsung data sheet copy + dealers: 21.25 x 70.6 max, 70 g, 5.0 Ah, 25 A continuous (35 A with temperature cut-off)",cells_L cells_R
+bought,Seeed 102110769 reComputer J401 carrier with 256 GB NVMe and M.2 WiFi card,1,0.115,179.0,179.0,vendor,,,Seeed Studio,,"vendor drawing: 100 x 80, ports on one 100 mm edge; hole positions scaled from a photo, measure before printing the housing",j401
+bought,"Teltonika RUT241 (LTE, WiFi, 2 x Ethernet, 9-30 V)",1,0.13,170.0,170.0,vendor,,,Teltonika dealers,,"Teltonika flyer 2025: 83 x 25 x 74 mm, 130 g, 9-30 V DC; dealer price",router
+bought,"6910-2RS (NTN 6910LLU, 50 x 72 x 12)",6,0.792,18.0,108.0,vendor,,,bearing trade,https://uk.rs-online.com/web/p/ball-bearings/0148823,"NTN/RS data: 50 x 72 x 12, C 14.9 kN, C0 11.2 kN, da max 55.5, Da max 68, 0.132 kg",bearing0_L bearing1_L bearing2_L bearing0_R bearing1_R bearing2_R
+bought,"Daly smart BMS NMC 13S 60 A (CAN, RS485, UART)",2,0.38,48.0,96.0,vendor,,,Daly,https://manuals.plus/asin/B0CXM5Y78Y,"manual: 123 x 65 x 14 mm, 0.17-0.21 kg, 60 A; charge current 30 or 60 A depending on the listing, 30 assumed",bms_L bms_R
+bought,ODrive Regen Clamp,1,0.0112,89.0,89.0,vendor,,,ODrive Robotics PWR-CLMP1,https://docs.odriverobotics.com/v/latest/hardware/regen-clamp-datasheet.html,"data sheet: 66 x 50 x 15.3, 28 g, 10-58 V, 80 A peak brake current",clamp
+bought,CSK15-2RS one-way bearing 15 x 35 x 16,2,0.15,39.99,79.98,vendor,,,VXB / Stieber CSK 15-2RS,https://vxb.com/products/csk15-2rs-one-way-bearing-sealed-sprag-freewheel-c,"VXB: 15 x 35 x 16 sealed. Stieber catalogue, size 15: 17 N m, C 7.4 kN, C0 3.42 kN, 0.06 kg open; 2RS is 5 mm wider with lip seals. Size 8: only 2.5 N m",tip_clutch_F0 tip_clutch_F1
+bought,"BotBlox SwitchBlox (5 x 10/100, 45 x 45 mm)",1,0.015,75.0,75.0,vendor,,,BotBlox,,"vendor listing: 44.5 mm square, 5-60 V, Molex PicoBlade; height 10 assumed",eth_switch
+bought,"Pololu 5677 D42V110F12 (12 V 9 A, input to 60 V)",1,0.006,69.95,69.95,vendor,,,Pololu,https://www.pololu.com/product/5677,"vendor page: 31.8 x 43.2 x 11.4, 15 g",dcdc12
+bought,"Albright SW60B, 12 V coil, 96 V blowouts",1,0.178,58.0,58.0,vendor,,,Albright dealers,,"Albright SW60 data sheet: 81 x 37 x 33, 0.198 kg, 80 A thermal, M6 studs, M4 side holes 17 and 29.7 from the base, 5.75 deep",contactor
+bought,"InnoMaker USB2CAN (gs_usb, 1 Mbit/s)",2,0.0112,29.0,58.0,vendor,,,InnoMaker,,vendor drawing: 50 x 31 board; height 14 from another listing,can_if0 can_if1
+bought,AndyMark am-4967 3 in aluminium omni-wheel,2,0.196,28.0,56.0,vendor,,,AndyMark,https://www.andymark.com/products/3-in-aluminum-omni-wheel-with-3-8-hex-bore,"vendor page and STEP: 76.2 mm, 50 lb (22.7 kg) rating, 0.27 lb, plates 12.7 thick, bore 10.92, 6 x 5.1 on 25.4, rollers 18.7 wide, SBR 85A. Its hex hub is not used",omni_plates_R0 omni_rollers_R0 omni_plates_R1 omni_rollers_R1
+bought,"Pololu 5579 D42V55F24 (24 V 4 A, input to 60 V)",1,0.0036,47.95,47.95,vendor,,,Pololu,https://www.pololu.com/product/5579,vendor page; 25.4 x 25.4 x 9 as its 12 V sister,dcdc24
+bought,Anderson SBS50 (housing with contacts),4,0.22,9.0,36.0,vendor,,,Mouser / TE dealers,,"Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless",sbs_body_L sbs_body_R sbs_pack_L sbs_pack_R
+bought,"DAMIAO DM-IMU-L1 (BMI088, USB / CAN)",1,0.0115,35.0,35.0,vendor,,,DAMIAO,,"vendor drawing: 36 x 26 x 9, 31 x 22 holes, 11.5 g",imu
+bought,"M12-A 12 pin angled splitter cable for Mid-360, 0.3 m",1,0.03,35.0,35.0,unchecked,,,Livox dealers,,size of a usual angled M12 plug,lidar_plug
+bought,"Southco E3 VISE ACTION, wing knob, key locking CH751, fixed grip 35 mm (zinc)",2,0.15,16.0,32.0,vendor,,,Southco,,"Southco handbook E3: hole 22.5 with 19.1 flats, knob 28/56 x 21.5, body 40 deep, cam reach 45, 300 N static",latch_F latch_R
+bought,Pololu 2850 D24V25F5 (5 V 2.5 A),1,0.0012,25.95,25.95,vendor,,,Pololu,https://www.pololu.com/product/2850,"vendor page: 17.8 x 17.8 x 8.8, 2.6 g",reg5
+bought,"Feetech ST3215-C047 (12 V, 1:345)",1,0.055,25.0,25.0,vendor,,,Feetech / Waveshare,,"maker's drawing: 45.2 x 24.7 x 35 with horn, 55 g, stall 30 kg cm at 12 V",servo
+bought,"IDEC XA1E-BV3U02R (16 mm hole, 29 mm mushroom, 2 NC, IP65)",1,0.022,24.0,24.0,vendor,,,Mouser / RS,,"IDEC catalogue XA series: button 29, 28 above the panel, 27.8 behind it",estop
+bought,"angled plugs: 3 x USB-A 3.0, USB-C, 2 x RJ45, 5.5 x 2.5",1,0.024,24.0,24.0,unchecked,,,cable dealers,,usual sizes,plugs
+bought,"Famus Alu Core 80 mm 86A (pack of 4, aluminium hub, 608 seats)",2,0.204,11.25,22.5,unchecked,,,inlinewarehouse.com,https://www.inlinewarehouse.com/Famus_Alu_Core_80mm/descpage-FS80.html,"vendor page: 80 mm, 86A, aluminium core, 128 g with 2 bearings and spacer, US$ 44.97 per 4. Not stated: width (24 assumed, as every 608 inline wheel) and tread profile",skate_core_F0 skate_tread_F0 skate_core_F1 skate_tread_F1
+bought,"Halder 22050.0210 spring plunger M10, ball, heavy",4,0.0268,5.0,20.0,vendor,,,Halder / Bossard,https://halder.com/file-download/object_file_dsag_eh22050_1_en,"Halder data sheet: M10 x 19, ball 6, stroke 2.0, 57 ... 104 N, 6.7 g",arm_detent_plunger_F0 arm_detent_plunger_F1 arm_detent_plunger_R0 arm_detent_plunger_R1
+bought,Pololu 2804 RC switch with relay,1,0.0068,19.95,19.95,vendor,,,Pololu,https://www.pololu.com/product/2804,"vendor page: 25.4 x 34.3 x 22.9, 17 g",rc_relay
+bought,"FCOB LED strip 3 mm wide, 12 V, 3000 K, 7-8 W/m (cut to 1.24 m), covered with milky silicone",2,0.044,9.0,18.0,vendor,,,superlightingled.com p-4022,https://www.superlightingled.com/narrowest-3mm-cob-led-white-light-strip-12v-384chipsm-cri90-p-4022.html,"vendor page: 3 mm wide, 12 V, 8 W/m, cut every 20.83 mm",led_line_L led_line_R
+bought,USB-C 3.1 angled plug of the camera's cable,2,0.008,9.0,18.0,unchecked,,,cable dealers,,usual size,cam_plug_F cam_plug_R
+bought,Visaton K 50 WP 8 Ohm (2915),2,0.096,9.0,18.0,vendor,,,Mouser / RS 431-8484,,"Visaton data sheet: 50 mm, cut-out 46, 48 g, IP65 from the front; depth 18.5 (RS)",speaker_F speaker_R
+bought,"aluminium LED strip 12 V, 8 mm wide, 80 mm, 3 W (front warm white, rear red)",4,0.016,4.0,16.0,unchecked,,,LED dealers,,usual size of the class,light_pcb_F0 light_pcb_F1 light_pcb_R0 light_pcb_R1
+bought,Pololu 2482 relay carrier 12 V SPDT,2,0.0128,7.95,15.9,vendor,,,Pololu,https://www.pololu.com/product/2482,"vendor page: 25.4 x 30.5 x 22.9, 16 g",relay_pre relay_coil
+bought,RadioMaster ER4 ELRS PWM receiver,1,0.003,14.99,14.99,vendor,,,RadioMaster,,"vendor page: 30 x 15 x 5, 3 g; fail-safe 'no pulses' to be set and tested",rc_rx
+bought,61902-2RS (15 x 28 x 7),2,0.032,7.0,14.0,vendor,,,RS 144-0863 / bearing trade,https://uk.rs-online.com/web/p/ball-bearings/1440863,"SKF via distributors: C 4.36 kN, C0 2.24 kN, 0.016 kg",arm_trunnion_F arm_trunnion_R
+bought,WAGO 221-615,8,0.044,1.6,12.8,vendor,,,Farnell / RS 1750358,https://www.farnell.com/datasheets/2617045.pdf,"WAGO data sheet: 36.7 x 10.1 x 21.1, 7.1 g, 0.5-6 mm2, 41 A",wago_minus_eyeL wago_plus_eyeL wago_minus_eyeRL wago_plus_eyeRL wago_minus_eyeR wago_plus_eyeR wago_minus_eyeRR wago_plus_eyeRR
+bought,"SKF 75 VA R (V-ring, NBR)",2,0.025,6.3,12.6,vendor,,,RS 267-3851,https://uk.rs-online.com/web/p/seals/2673851,"RS: 67 ID, 73 OD, 11 wide, free; for shafts 73-78",vring_L vring_R
+bought,"Littelfuse 4998060.M-M6 (MIDI 70 V, 60 A)",2,0.024,6.0,12.0,unchecked,,,Littelfuse / Mouser,,data sheet for the ratings; length and hole distance from the 32 V MIDI family,pack_fuse_L pack_fuse_R
+bought,Adafruit 5648 MOSFET driver,3,0.0036,3.95,11.85,unchecked,,,Adafruit,,25.4 x 17.8 from memory of the product page,led_drv0 led_drv1 coil_drv
+bought,16 mm illuminated button IP65 on a blank D plate (Neutrik DBA),1,0.03,11.0,11.0,unchecked,,,Mouser / Thomann,,usual sizes,power_button
+bought,"Littelfuse FHAC0002 inline ATO holder with 58 V fuse (15 A converters, 10 A console)",2,0.024,5.0,10.0,unchecked,,,Mouser,,size assumed,dc_fuse0 dc_fuse1
+bought,Neutrik NE8FDP RJ45 feed-through,1,0.032,9.5,9.5,vendor,,,Thomann / Mouser,,"Neutrik drawing: D-size flange 26 x 31, 24 hole, 30.5 deep",out_eth
+bought,"USB-C panel extension, two screws, 28 x 10 flange, with rubber cap (recovery of the computer)",1,0.008,9.0,9.0,unchecked,,,cable dealers,,usual size,usb_port
+bought,6202-2RS (15 x 35 x 11),2,0.09,4.0,8.0,unchecked,,,bearing trade,,"ISO 15 dimensions; C 7.8 kN, C0 3.75 kN from memory of the SKF catalogue",tip_bearing_R0 tip_bearing_R1
+bought,"flexible LTE antenna 80 x 15, SMA lead",1,0.003,8.0,8.0,unchecked,,,Mouser,,usual size of the class,lte_ant
+bought,"Molex 146153 flex antenna, U.FL",2,0.002,3.5,7.0,unchecked,,,Mouser,,usual size,wifi_ant0 wifi_ant1
+bought,"Sunon MF25100V1-1000U-A99, 25 x 25 x 10, 5 V",1,0.008,6.0,6.0,unchecked,,,DigiKey,,usual size of the class; on the fan connector of the J401,comp_fan
+bought,Adafruit 3006 MAX98357A I2S amplifier 3 W,1,0.0012,5.95,5.95,unchecked,,,Adafruit,,19.4 x 17.8 x 3 from memory of the product page,amp
+bought,igus iglidur G GSM-1012-10,4,0.002,1.4,5.6,vendor,,,igus,,"igus catalogue: 10 x 12 x 10, press fit H7, dry running",bushing_L0 bushing_L1 bushing_R0 bushing_R1
+bought,Arcol HS50 2R2 J,1,0.045,5.5,5.5,vendor,,,RS,,as HS50 47R,brake_res
+bought,Arcol HS50 47R J,1,0.045,5.5,5.5,vendor,,,RS 1623499,,"RS: 49.1 long, 14.8 high, 28 over the flange; hole pattern 39.7 x 21.4 from memory, to be measured",precharge
+bought,Waveshare Bus Servo Adapter (A),1,0.005,5.0,5.0,unchecked,,,Waveshare,,size 42 x 33 assumed,servo_if
+bought,Nichicon LGW 2200 uF 80 V snap-in 22 x 40,1,0.022,4.5,4.5,unchecked,,,Mouser,,usual size of the class,bus_cap
+bought,angled SMA plugs,1,0.008,4.0,4.0,unchecked,,,cable dealers,,usual sizes,ant_plugs
+bought,"Neutrik NL4MP (48 V fused 10 A, 24 V)",1,0.032,2.5,2.5,vendor,,,Thomann / Mouser,,"Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A",out_power
+bought,"Neutrik NL4MP (charger 53.3 V 10 A, and 48 V out)",1,0.032,2.5,2.5,vendor,,,Thomann / Mouser,,"Neutrik drawing: D-size flange 26 x 31, 24 hole, 30 A",charge_socket
+bought,DIN 988 PS 50 x 62 x 0.5 (assortment 0.1 ... 0.5),4,0.0176,0.6,2.4,vendor,,,Zoro / Huyett PS-050062,,DIN 988 size table,shim0_L shim1_L shim0_R shim1_R
+bought,DIN 471 circlip 50 x 2,2,0.0204,0.8,1.6,vendor,,,Zoro / Wuerth,,groove 47 x 2.15; McMaster lists the ring's thrust capacity,circlip_L circlip_R
+bought,on the terminal block,8,0.0128,0.001,0.01,unchecked,,,,,,wago_minus_eyeL_levers wago_plus_eyeL_levers wago_minus_eyeRL_levers wago_plus_eyeRL_levers wago_minus_eyeR_levers wago_plus_eyeR_levers wago_minus_eyeRR_levers wago_plus_eyeRR_levers
+bought,on can_if0,3,0.0084,0.001,0.0,unchecked,,,,,,can_if0_p0 can_if0_p1 can_if0_p2
+bought,on can_if1,3,0.0084,0.001,0.0,unchecked,,,,,,can_if1_p0 can_if1_p1 can_if1_p2
+bought,on coil_drv,3,0.0018,0.001,0.0,unchecked,,,,,,coil_drv_p0 coil_drv_p1 coil_drv_p2
+bought,on dcdc12,3,0.009,0.001,0.0,unchecked,,,,,,dcdc12_p0 dcdc12_p1 dcdc12_p2
+bought,on dcdc24,3,0.0054,0.001,0.0,unchecked,,,,,,dcdc24_p0 dcdc24_p1 dcdc24_p2
+bought,on led_drv0,3,0.0018,0.001,0.0,unchecked,,,,,,led_drv0_p0 led_drv0_p1 led_drv0_p2
+bought,on led_drv1,3,0.0018,0.001,0.0,unchecked,,,,,,led_drv1_p0 led_drv1_p1 led_drv1_p2
+bought,on ptc_12v,3,0.0072,0.001,0.0,unchecked,,,,,,ptc_12v_p0 ptc_12v_p1 ptc_12v_p2
+bought,on rc_relay,3,0.0102,0.001,0.0,unchecked,,,,,,rc_relay_p0 rc_relay_p1 rc_relay_p2
+bought,on relay_coil,3,0.0096,0.001,0.0,unchecked,,,,,,relay_coil_p0 relay_coil_p1 relay_coil_p2
+bought,on relay_pre,3,0.0096,0.001,0.0,unchecked,,,,,,relay_pre_p0 relay_pre_p1 relay_pre_p2
+bought,in the holder,2,0.006,0.001,0.0,unchecked,,,,,,dc_fuse0_blade dc_fuse1_blade
+bought,on amp,2,0.0018,0.001,0.0,unchecked,,,,,,amp_p0 amp_p1
+bought,on clamp,2,0.0168,0.001,0.0,unchecked,,,,,,clamp_p0 clamp_p1
+bought,on reg5,2,0.0018,0.001,0.0,unchecked,,,,,,reg5_p0 reg5_p1
+bought,on the cells,2,0.1092,0.001,0.0,unchecked,,,,,,cell_ends_L cell_ends_R
+bought,on the adapter,1,0.007,0.001,0.0,unchecked,,,,,,servo_if_p0
+bought,on the contactor,1,0.02,0.001,0.0,unchecked,,,,,,contactor_studs
+bought,other ends of the same cables,1,0.012,0.001,0.0,unchecked,,,cable dealers,,usual sizes,plugs_top
+made,hub,2,0.8748,120.0,240.0,estimate,7075-T6 bar 120 mm,"CNC turn from both ends, mill 5 lobes, tap 6 + 5 x M5",,,,hub_L hub_R
+made,shaft,2,0.4368,110.0,220.0,estimate,7075-T6 bar 95 mm,"CNC turn, mill 3 kidney slots, drill",,,,shaft_L shaft_R
+made,belt_panel,2,0.2926,92.0,184.0,estimate,PA12,MJF print,,,,belt_panel_F belt_panel_R
+made,snout,2,0.5934,85.0,170.0,estimate,7075-T6 bar,"CNC turn, 5 holes",,,,snout_L snout_R
+made,plate,2,2.9407,72.0,144.0,estimate,6061-T6 plate 5 mm,"waterjet, countersink M4, tap M3, press PEM nuts",,,,plate_L plate_R
+made,arm_tip,2,0.3743,70.0,140.0,estimate,6061-T6,"CNC mill, 3 setups (block 45 x 60 x 140)",,,,arm_tip_F arm_tip_R
+made,pack_frame,2,0.2317,66.0,132.0,estimate,"PA12 FR (PA 2210 FR, UL94 V-0)","SLS print, 1.6 mm wall",,,,pack_frame_L pack_frame_R
+made,star,2,0.5744,60.0,120.0,estimate,7075-T6 sheet 3 mm,"waterjet, 20 bends of 16 deg over a 30 mm radius (10 t; ask the shop for a trial piece, T6 cracks on tight radii)",,,,star_L star_R
+made,arm_ring,2,0.3289,58.0,116.0,estimate,6061-T6,"CNC mill, 2 setups, prismatic (or waterjet from 55 mm plate, faced)",,,,arm_ring_F arm_ring_R
+made,bay,2,0.1739,58.0,116.0,estimate,PA12,MJF print,,,,bay_F bay_R
+made,arm_hub,2,0.2534,52.0,104.0,estimate,7075-T6,"CNC mill, 2 setups (block 26 x 50 x 130)",,,,arm_hub_F arm_hub_R
+made,disc,2,1.043,48.0,96.0,estimate,7075-T6 sheet 3 mm,waterjet,,,,disc_L disc_R
+made,drawer_face,2,0.1601,38.0,76.0,estimate,PA12,MJF print,,,,drawer_face_F drawer_face_R
+made,drawer,2,0.2696,29.0,58.0,estimate,5052-H32 sheet 1 mm,"laser cut, bend, press PEM nuts",,,,drawer_F drawer_R
+made,edge_ring,2,0.418,24.0,48.0,estimate,6061-T6 sheet 3 mm,"laser cut, countersink 20",,,,edge_ring_L edge_ring_R
+made,bulkhead,2,0.1782,18.0,36.0,estimate,5052-H32 sheet 2 mm,"laser cut, bend, press PEM nuts",,,,bulkhead_F bulkhead_R
+made,comp_tray,1,0.1012,34.0,34.0,estimate,PA12,MJF print,,,,comp_tray
+made,belly_pan,1,0.1825,32.0,32.0,estimate,5052-H32 sheet 1.5 mm,"laser cut, bend, press PEM nuts",,,,belly_pan
+made,cap,2,0.3215,16.0,32.0,estimate,"polycarbonate sheet 1.5 mm, 420 x 420, smoke or black","dry 3 h at 120 C, drape over the printed mould at 185 C, trim, drill 5",,,,cap_L cap_R
+made,pack_window,2,0.126,14.0,28.0,estimate,"clear polycarbonate sheet 2 mm, UL94 V-0 (Exolon FR clear, or Tuffak FI)",routed,,https://www.arcat.com/product/exolon-fr-223411,"maker: Exolon FR is V-0 from 2 mm, clear from 2 to 5 mm; Tuffak FI is V-0 at 1.52 mm",pack_window_L pack_window_R
+made,plug,2,0.205,14.0,28.0,estimate,"EPP foam 20 g/l (1.3 lb/ft3), 3 layers of 50 mm sheet","hot-wire cut, bonded with contact adhesive",,,"JSP ARPRO at 20 g/l, ASTM D3575: 100 / 162 / 310 kPa at 25 / 50 / 75 %",plug_L plug_R
+made,mast_box,1,0.1223,27.0,27.0,estimate,5052-H32 sheet 2 mm,"laser cut, bend, press PEM nuts",,,,mast_box
+made,guide_block,1,0.058,26.0,26.0,estimate,PA12,MJF print,,,,guide_block
+made,bay_lid,1,0.0289,24.0,24.0,estimate,PA12,MJF print,,,,bay_lid
+made,deck,1,0.1083,24.0,24.0,estimate,5052-H32 sheet 1.5 mm,"laser cut, bend, press PEM nuts",,,,deck
+made,mast_cap,1,0.0411,24.0,24.0,estimate,PA12,MJF print,,,,mast_cap
+made,pack_floor,2,0.1065,11.0,22.0,estimate,G10 / FR4 sheet 1 mm,waterjet,,,,pack_floor_L pack_floor_R
+made,ptc_12v,1,0.0048,22.0,22.0,estimate,"FR4 1.6 mm, 5 resettable fuses (2, 2, 3, 3, 5 A), 7 screw terminals","own board, 2 layers, assembled",,,,ptc_12v
+made,strips_in,2,0.0586,11.0,22.0,estimate,copper 0.3 mm + nickel 0.2 mm,"laser cut (ladder with a slot at every weld), spot welded to the cells",,,,strips_in_L strips_in_R
+made,strips_out,2,0.0586,11.0,22.0,estimate,copper 0.3 mm + nickel 0.2 mm,"laser cut (ladder with a slot at every weld), spot welded to the cells",,,,strips_out_L strips_out_R
+made,tip_shaft,1,0.0872,20.0,20.0,estimate,C45 bar 22,"CNC turn: 15 h6 with a head 22 h7 x 12, both ends tapped M8 x 16",,,,tip_shaft_F
+made,holder_in,2,0.0896,9.0,18.0,estimate,PC-ABS FR,"FDM print, 5 mm",,,,holder_in_L holder_in_R
+made,holder_out,2,0.0868,9.0,18.0,estimate,PC-ABS FR,"FDM print, 5 mm",,,,holder_out_L holder_out_R
+made,rod,2,0.0806,9.0,18.0,estimate,6061-T6 rod 10 h9,"cut, two flats with cross holes, M4 in the lower end",,,,rod_L rod_R
+made,rack,1,0.0179,17.0,17.0,estimate,PA12,MJF print,,,,rack
+made,arm_tube,2,0.4103,8.0,16.0,estimate,EN AW-6060 T66 rectangular tube 30 x 20 x 3,"saw to 292, drill, countersink, tap M10",,,,arm_tube_F arm_tube_R
+made,console_lid,1,0.0173,16.0,16.0,estimate,PA12,"MJF print, 3 mm",,,,console_lid
+made,shell0,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell0_L shell0_R
+made,shell1,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell1_L shell1_R
+made,shell2,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell2_L shell2_R
+made,shell3,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell3_L shell3_R
+made,shell4,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell4_L shell4_R
+made,shell5,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell5_L shell5_R
+made,shell6,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell6_L shell6_R
+made,shell7,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell7_L shell7_R
+made,shell8,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell8_L shell8_R
+made,shell9,2,0.2978,8.0,16.0,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM standing on a seam face (footprint 194 x 191 mm, 177 mm high), 0.4 mm nozzle, walls 3 lines, 4 where a wall is thicker than 3.2 mm, with 25 % gyroid inside, enclosure 60 C",,,,shell9_L shell9_R
+made,cradle,2,0.0131,7.0,14.0,estimate,PA12,MJF print,,,,cradle_L cradle_R
+made,lidar_bracket,1,0.0512,14.0,14.0,estimate,5052-H32 sheet 3 mm,"laser cut, bend, press PEM nuts",,,,lidar_bracket
+made,pinion,1,0.0126,14.0,14.0,estimate,POM-C,"gear m 1.5 z 20, 11.5 wide, screwed to the servo horn (4 x M2.5)",,,,pinion
+made,tray_eye,2,0.0229,7.0,14.0,estimate,PA12,MJF print,,,,tray_eye_L tray_eye_R
+made,tray_eyeR,2,0.0189,7.0,14.0,estimate,PA12,MJF print,,,,tray_eyeR_L tray_eyeR_R
+made,tray_main,2,0.0602,7.0,14.0,estimate,PA12,MJF print,,,,tray_main_L tray_main_R
+made,tray_shoulder,2,0.023,7.0,14.0,estimate,PA12,MJF print,,,,tray_shoulder_L tray_shoulder_R
+made,omni_boss_R0,1,0.0221,13.0,13.0,estimate,7075-T6 bar 36,"CNC turn, 3 x M5",,,,omni_boss_R0
+made,omni_boss_R1,1,0.0221,13.0,13.0,estimate,7075-T6 bar 36,"CNC turn, 3 x M5",,,,omni_boss_R1
+made,cam_window,2,0.0131,6.0,12.0,estimate,"clear polycarbonate 1.5 mm, hard coated, formed to the belt's radius","routed, bent warm",,,,cam_window_F cam_window_R
+made,tip_shaft,1,0.0646,12.0,12.0,estimate,"precision shaft 15 h6, CF53, both ends tapped M8 x 16",bought to length (e.g. MISUMI SFJW15-53-M8) or turned,,,,tip_shaft_R
+made,arm_journal,2,0.026,5.0,10.0,estimate,"precision shaft 15 h6, C45","cut to 14.7, drill 9",,,,arm_journal_F arm_journal_R
+made,guard,2,0.032,5.0,10.0,estimate,"clear polycarbonate sheet 2 mm, UL94 V-0",routed,,,,guard_L guard_R
+made,carrier,1,0.0307,9.0,9.0,estimate,PA12,MJF print,,,,carrier
+made,comp_cover,1,0.049,9.0,9.0,estimate,"clear polycarbonate sheet 1.5 mm, UL94 V-0",routed,,,,comp_cover
+made,skate_boss_F1,1,0.0067,8.0,8.0,estimate,7075-T6 bar 22,CNC turn,,,,skate_boss_F1
+made,tray_top,1,0.0109,7.0,7.0,estimate,PA12,MJF print,,,,tray_top_R
+made,arm_stop_post_F0,1,0.0127,6.0,6.0,estimate,7075-T6 bar 20,"turn with a 10 h9 x 4 spigot, tap M8 through",,,,arm_stop_post_F0
+made,arm_stop_post_F1,1,0.0127,6.0,6.0,estimate,7075-T6 bar 20,"turn with a 10 h9 x 4 spigot, tap M8 through",,,,arm_stop_post_F1
+made,arm_stop_post_R0,1,0.0127,6.0,6.0,estimate,7075-T6 bar 20,"turn with a 10 h9 x 4 spigot, tap M8 through",,,,arm_stop_post_R0
+made,arm_stop_post_R1,1,0.0127,6.0,6.0,estimate,7075-T6 bar 20,"turn with a 10 h9 x 4 spigot, tap M8 through",,,,arm_stop_post_R1
+made,heat_block,1,0.0389,6.0,6.0,estimate,6061-T6 45 x 40 x 8,"saw, face",,,,heat_block
+made,crown_pad0,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad0_L crown_pad0_R
+made,crown_pad1,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad1_L crown_pad1_R
+made,crown_pad2,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad2_L crown_pad2_R
+made,crown_pad3,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad3_L crown_pad3_R
+made,crown_pad4,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad4_L crown_pad4_R
+made,crown_pad5,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad5_L crown_pad5_R
+made,crown_pad6,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad6_L crown_pad6_R
+made,crown_pad7,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad7_L crown_pad7_R
+made,crown_pad8,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad8_L crown_pad8_R
+made,crown_pad9,2,0.128,2.6,5.2,estimate,"TPU 85A filament, black (rho 1.18)","FDM standing on its outer edge (cells upright), struts 4 lines of 0.45; blocks 4 walls + 25 % gyroid",,,,crown_pad9_L crown_pad9_R
+made,seam0,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam0_L seam0_R
+made,seam1,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam1_L seam1_R
+made,seam2,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam2_L seam2_R
+made,seam3,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam3_L seam3_R
+made,seam4,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam4_L seam4_R
+made,seam5,2,0.0097,2.2,4.4,estimate,PA12,MJF print,,,,seam5_L seam5_R
+made,side_pad0,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad0_L side_pad0_R
+made,side_pad1,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad1_L side_pad1_R
+made,side_pad2,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad2_L side_pad2_R
+made,side_pad3,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad3_L side_pad3_R
+made,side_pad4,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad4_L side_pad4_R
+made,side_pad5,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad5_L side_pad5_R
+made,side_pad6,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad6_L side_pad6_R
+made,side_pad7,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad7_L side_pad7_R
+made,side_pad8,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad8_L side_pad8_R
+made,side_pad9,2,0.0996,2.2,4.4,estimate,"TPU 85A filament, black (rho 1.18)","FDM flat on its back (developed shape), 0.45 mm lines, blocks 2 walls + 10 % gyroid; stretches < 3 % when pressed on",,,,side_pad9_L side_pad9_R
+made,light_lens_F0,1,0.0081,3.0,3.0,estimate,"opal polycarbonate rod 8 mm, one side milled flat","cut 88 mm, bond",,,,light_lens_F0
+made,light_lens_F1,1,0.0081,3.0,3.0,estimate,"opal polycarbonate rod 8 mm, one side milled flat","cut 88 mm, bond",,,,light_lens_F1
+made,light_lens_R0,1,0.0081,3.0,3.0,estimate,"opal polycarbonate rod 8 mm, one side milled flat","cut 88 mm, bond",,,,light_lens_R0
+made,light_lens_R1,1,0.0081,3.0,3.0,estimate,"opal polycarbonate rod 8 mm, one side milled flat","cut 88 mm, bond",,,,light_lens_R1
+made,servo_clip,1,0.003,3.0,3.0,estimate,PA12,MJF print,,,,servo_clip
+made,tip_spacer,1,0.0106,3.0,3.0,estimate,steel or aluminium tube 20 x 15,"turn, 10 long",,,,tip_spacer_R
+made,arm_detent_pin_F0,1,0.003,2.0,2.0,estimate,silver steel 8 h6 (115CrV3),"turn 7.6 long, 0.3 x 45 deg, harden the end",,,,arm_detent_pin_F0
+made,arm_detent_pin_F1,1,0.003,2.0,2.0,estimate,silver steel 8 h6 (115CrV3),"turn 7.6 long, 0.3 x 45 deg, harden the end",,,,arm_detent_pin_F1
+made,arm_detent_pin_R0,1,0.003,2.0,2.0,estimate,silver steel 8 h6 (115CrV3),"turn 7.6 long, 0.3 x 45 deg, harden the end",,,,arm_detent_pin_R0
+made,arm_detent_pin_R1,1,0.003,2.0,2.0,estimate,silver steel 8 h6 (115CrV3),"turn 7.6 long, 0.3 x 45 deg, harden the end",,,,arm_detent_pin_R1
+made,comb0,2,0.0011,1.0,2.0,estimate,PA12,MJF print,,,,comb0_L comb0_R
+made,comb1,2,0.0011,1.0,2.0,estimate,PA12,MJF print,,,,comb1_L comb1_R
+made,comb2,2,0.0029,1.0,2.0,estimate,PA12,MJF print,,,,comb2_L comb2_R
+made,comb3,2,0.0029,1.0,2.0,estimate,PA12,MJF print,,,,comb3_L comb3_R
+made,grommet_LF,2,0.0043,1.0,2.0,estimate,TPU 85A,print,,,,grommet_LF_F grommet_LF_R
+made,grommet_RF,2,0.0043,1.0,2.0,estimate,TPU 85A,print,,,,grommet_RF_F grommet_RF_R
+made,skate_cap_F0,1,0.0073,1.5,1.5,estimate,steel S235 3 mm,laser cut 21.8 / 9,,,,skate_cap_F0
+made,skate_cap_F1,1,0.0073,1.5,1.5,estimate,steel S235 3 mm,laser cut 21.8 / 9,,,,skate_cap_F1
+made,white_ring0,2,0.0266,0.7,1.4,estimate,"PA12 filament, natural white","FDM, 5 per wheel",,,,white_ring0_L white_ring0_R
+made,white_ring1,2,0.0266,0.7,1.4,estimate,"PA12 filament, natural white","FDM, 5 per wheel",,,,white_ring1_L white_ring1_R
+made,white_ring2,2,0.0266,0.7,1.4,estimate,"PA12 filament, natural white","FDM, 5 per wheel",,,,white_ring2_L white_ring2_R
+made,white_ring3,2,0.0266,0.7,1.4,estimate,"PA12 filament, natural white","FDM, 5 per wheel",,,,white_ring3_L white_ring3_R
+made,white_ring4,2,0.0266,0.7,1.4,estimate,"PA12 filament, natural white","FDM, 5 per wheel",,,,white_ring4_L white_ring4_R
+made,arm_stop_cup_F0,1,0.0067,1.0,1.0,estimate,TPU 95A,"FDM print, 100 % infill",,,,arm_stop_cup_F0
+made,arm_stop_cup_F1,1,0.0067,1.0,1.0,estimate,TPU 95A,"FDM print, 100 % infill",,,,arm_stop_cup_F1
+made,arm_stop_cup_R0,1,0.0067,1.0,1.0,estimate,TPU 95A,"FDM print, 100 % infill",,,,arm_stop_cup_R0
+made,arm_stop_cup_R1,1,0.0067,1.0,1.0,estimate,TPU 95A,"FDM print, 100 % infill",,,,arm_stop_cup_R1
+made,cable_clip,1,0.0009,1.0,1.0,estimate,PA12,MJF print,,,,cable_clip
+made,web0,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web0_L web0_R
+made,web1,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web1_L web1_R
+made,web2,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web2_L web2_R
+made,web3,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web3_L web3_R
+made,web4,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web4_L web4_R
+made,web5,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web5_L web5_R
+made,web6,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web6_L web6_R
+made,web7,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web7_L web7_R
+made,web8,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web8_L web8_R
+made,web9,2,0.0213,0.4,0.8,estimate,"PA12 filament, natural (Fiberlogy Nylon PA12)","FDM on its side, 4 lines of 0.4",,,,web9_L web9_R
+"wire, tape, glue","ready-made cables: USB 3 (4.5 mm), Ethernet 100 Mbit/s flat pairs, USB-C",5,0.0215,8.0,40.0,estimate,,,cable dealers,,usual diameters,cam_F usbc_lead eth_lead cam_R ant_lead
+"wire, tape, glue",loom,4,0.1155,9.0,36.0,estimate,"wires as in wiring.py, braided PET sleeve",made on a board,,,,loom_F_L loom_R_L loom_F_R loom_R_R
+"wire, tape, glue",harness,2,0.096,14.0,28.0,estimate,"wires as in wiring.py, braided PET sleeve",made on a board,,,,harness_F harness_R
+"wire, tape, glue","UHMW-PE film tape 0.5 mm, 100 wide",2,0.018,9.0,18.0,estimate,,,McMaster,,,slide_tape_F slide_tape_R
+"wire, tape, glue",tail_shoulder,2,0.0035,9.0,18.0,estimate,"wires as in wiring.py, braided PET sleeve",made on a board,,,,tail_shoulder_L tail_shoulder_R
+"wire, tape, glue",harness_bay,1,0.022,14.0,14.0,estimate,"wires as in wiring.py, braided PET sleeve",made on a board,,,,harness_bay
+"wire, tape, glue",lidar_cable,1,0.03,14.0,14.0,estimate,"wires as in wiring.py, braided PET sleeve",made on a board,,,,lidar_cable
+"wire, tape, glue","ready-made cables: USB 3 (4.5 mm), Ethernet 100 Mbit/s flat pairs, USB-C",7,0.0108,2.0,14.0,estimate,,,cable dealers,,usual diameters,patch dc_lead usb_can0 can_lead0 usb_can1 can_lead1 imu_lead
+"wire, tape, glue","gap pad 1 mm, 3 W/mK (sheet)",4,0.0173,2.0,8.0,estimate,silicone gap pad,,Mouser,,,clamp_pad dcdc24_pad dcdc12_pad nx_pad
+"wire, tape, glue",lead0,2,0.008,2.5,5.0,estimate,"silicone wire 10 AWG, 1050 x 0.08","cut, crimp",,,,lead0_L lead0_R
+"wire, tape, glue",lead1,2,0.008,2.5,5.0,estimate,"silicone wire 10 AWG, 1050 x 0.08","cut, crimp",,,,lead1_L lead1_R
+"wire, tape, glue",comp_gasket,1,0.003,3.0,3.0,estimate,"silicone sponge cord 2.4 mm, pressed to 1 mm","cut, glued to a ring in the groove",,,,comp_gasket
+"wire, tape, glue",minus,2,0.079,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,minus_L minus_R
+"wire, tape, glue",motor_plus,2,0.0358,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,motor_plus_L motor_plus_R
+"wire, tape, glue",pack_minus,2,0.0105,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,pack_minus_L pack_minus_R
+"wire, tape, glue",pack_plus,2,0.0077,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,pack_plus_L pack_plus_R
+"wire, tape, glue",tail_bus,2,0.0021,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,tail_bus_L tail_bus_R
+"wire, tape, glue",tail_minus,2,0.0016,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,tail_minus_L tail_minus_R
+"wire, tape, glue",tail_plus,2,0.0016,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,tail_plus_L tail_plus_R
+"wire, tape, glue",tail_res,2,0.0006,1.5,3.0,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,tail_res_L tail_res_R
+"wire, tape, glue",gland,2,0.0005,1.0,2.0,estimate,TPU 85A,print,,,,gland_F gland_R
+"wire, tape, glue","ready-made cables: USB 3 (4.5 mm), Ethernet 100 Mbit/s flat pairs, USB-C",2,0.006,1.0,2.0,estimate,,,cable dealers,,usual diameters,cam_lead_F cam_lead_R
+"wire, tape, glue",battery_plus,1,0.0205,1.5,1.5,estimate,"silicone wire, gauge as in wiring.py","cut, crimp",,,,battery_plus_L
+"wire, tape, glue",gland_A,1,0.0002,1.0,1.0,estimate,TPU 85A,print,,,,gland_A
+"wire, tape, glue","(front glass of the camera, same product)",2,0.002,0.0,0.0,estimate,,,-,,,camera_front_F camera_front_R
+fasteners,brass heat-set insert M4 x 7.9,100,0.13,0.15,15.0,estimate,,,,,,edge_L00_insert edge_L01_insert rim_L00_insert rim_L01_insert edge_L10_insert edge_L11_insert rim_L10_insert rim_L11_insert ...
+fasteners,PEM CLS-M4-1 (sheet 2.0 mm),24,0.036,0.45,10.8,estimate,,,,,,bulkhead_screw_Fa0_pem bulkhead_screw_Ra0_pem bulkhead_screw_Fa1_pem bulkhead_screw_Ra1_pem bulkhead_screw_Fa2_pem bulkhead_screw_Ra2_pem bulkhead_screw_Fb0_pem bulkhead_screw_Rb0_pem ...
+fasteners,ISO 4762 M5 x 12 10.9 (SHCS),46,0.1501,0.23,10.58,estimate,,,,,,disc_L0 disc_L1 disc_L2 disc_L3 disc_L4 shaft_L0 shaft_L1 shaft_L2 ...
+fasteners,PEM CLS-M4-1 (sheet 1.5 mm),20,0.03,0.45,9.0,estimate,,,,,,pan_screw_L0_pem pan_screw_R0_pem deck_screw_L0_pem deck_screw_R0_pem pan_screw_L1_pem pan_screw_R1_pem deck_screw_L1_pem deck_screw_R1_pem ...
+fasteners,ISO 4762 M4 x 65 8.8 (SHCS),20,0.1279,0.31,6.2,estimate,,,,,,arm_act_screw_F0 arm_act_screw_F1 arm_act_screw_F2 arm_act_screw_F3 arm_act_screw_F4 arm_act_screw_F5 arm_act_screw_F6 arm_act_screw_F7 ...
+fasteners,ISO 10642 M4 x 10 8.8 (FHCS),50,0.0669,0.09,4.5,estimate,,,,,,edge_L00 edge_L01 edge_L10 edge_L11 edge_L20 edge_L21 edge_L30 edge_L31 ...
+fasteners,ISO 4762 M4 x 14 8.8 (SHCS),40,0.0837,0.11,4.4,estimate,,,,,,rim_L00 rim_L01 rim_L10 rim_L11 rim_L20 rim_L21 rim_L30 rim_L31 ...
+fasteners,brass heat-set insert M3 x 6.4,29,0.0174,0.15,4.35,estimate,,,,,,pack_m3_L1_insert pack_m3_R1_insert pack_m3_L4_insert pack_m3_R4_insert j401_screw0_insert j401_screw1_insert j401_screw2_insert j401_screw3_insert ...
+fasteners,PEM CLS-M5-1 (sheet 5.0 mm),8,0.012,0.45,3.6,estimate,,,,,,pack_m5_L0_pem pack_m5_R0_pem pack_m5_L2_pem pack_m5_R2_pem pack_m5_L3_pem pack_m5_R3_pem pack_m5_L5_pem pack_m5_R5_pem
+fasteners,ISO 7380-1 M3 x 8 A2-70 (BHCS),46,0.0289,0.07,3.22,estimate,,,,,,tray_screw_eye_L0 tray_screw_eye_L1 tray_screw_eyeR_L0 tray_screw_eyeR_L1 shoulder_screw_L0 shoulder_screw_L1 cradle_screw_L0 cradle_screw_L1 ...
+fasteners,ISO 10642 M4 x 8 8.8 (FHCS),36,0.0421,0.08,2.88,estimate,,,,,,pan_screw_L0 pan_screw_R0 deck_screw_L0 deck_screw_R0 pan_screw_L1 pan_screw_R1 deck_screw_L1 deck_screw_R1 ...
+fasteners,ISO 4762 M5 x 14 10.9 (SHCS),12,0.0423,0.24,2.88,estimate,,,,,,hub_L0 hub_L1 hub_L2 hub_L3 hub_L4 hub_L5 hub_R0 hub_R1 ...
+fasteners,ISO 7380-1 M8 x 25 8.8 (BHCS),4,0.0498,0.45,1.8,estimate,,,,,,arm_journal_screw_F arm_journal_screw_R tip_end_screw_R0 tip_end_screw_R1
+fasteners,PEM CLS-M4-1 (sheet 3.0 mm),4,0.006,0.45,1.8,estimate,,,,,,rod_screw_L0_pem rod_screw_L1_pem rod_screw_R0_pem rod_screw_R1_pem
+fasteners,ISO 10642 M4 x 12 8.8 (FHCS),16,0.0241,0.1,1.6,estimate,,,,,,cap_L0 cap_L1 cap_L2 cap_L3 cap_L4 cap_R0 cap_R1 cap_R2 ...
+fasteners,ISO 10642 M4 x 10 10.9 (FHCS),8,0.0107,0.19,1.52,estimate,,,,,,arm_plug_screw_F0 arm_plug_screw_F1 arm_tipplug_screw_F0 arm_tipplug_screw_F1 arm_plug_screw_R0 arm_plug_screw_R1 arm_tipplug_screw_R0 arm_tipplug_screw_R1
+fasteners,ISO 7380-1 M8 x 16 8.8 (BHCS),4,0.0377,0.31,1.24,estimate,,,,,,arm_stop_screw_F0 arm_stop_screw_F1 arm_stop_screw_R0 arm_stop_screw_R1
+fasteners,ISO 4762 M5 x 16 8.8 (SHCS),8,0.0303,0.15,1.2,estimate,,,,,,pack_m5_L0 pack_m5_R0 pack_m5_L2 pack_m5_R2 pack_m5_L3 pack_m5_R3 pack_m5_L5 pack_m5_R5
+fasteners,ISO 7380-1 M3 x 45 A2-70 (BHCS),8,0.0191,0.15,1.2,estimate,,,,,,guard_screw_L0 guard_screw_L1 guard_screw_L2 guard_screw_L3 guard_screw_R0 guard_screw_R1 guard_screw_R2 guard_screw_R3
+fasteners,ISO 4762 M4 x 16 8.8 (SHCS),10,0.0226,0.11,1.1,estimate,,,,,,snout_L0 snout_L2 snout_L4 snout_L6 snout_L8 snout_R0 snout_R2 snout_R4 ...
+fasteners,ISO 7380-1 M8 x 25 10.9 (BHCS),2,0.0249,0.55,1.1,estimate,,,,,,tip_end_screw_F0 tip_end_screw_F1
+fasteners,ISO 4762 M5 x 20 A2-70 (SHCS),6,0.0259,0.17,1.02,estimate,,,,,,omni_screw_R00 omni_screw_R01 omni_screw_R02 omni_screw_R10 omni_screw_R11 omni_screw_R12
+fasteners,ISO 7380-1 M4 x 8 A2-70 (BHCS),12,0.0152,0.08,0.96,estimate,,,,,,guide_screw0 guide_screw1 guide_screw2 guide_screw3 bay_screw_F0 bay_screw_F1 bay_screw_F2 bay_screw_F3 ...
+fasteners,ISO 7380-1 M3 x 6 A2-70 (BHCS),8,0.0043,0.06,0.48,estimate,,,,,,face_screw_F0 face_screw_R0 face_screw_F1 face_screw_R1 face_screw_F2 face_screw_R2 face_screw_F3 face_screw_R3
+fasteners,ISO 7380-1 M4 x 12 A2-70 (BHCS),4,0.0064,0.1,0.4,estimate,,,,,,rod_screw_L0 rod_screw_L1 rod_screw_R0 rod_screw_R1
+fasteners,ISO 4762 M3 x 60 A2-70 (SHCS),2,0.0065,0.18,0.36,estimate,,,,,,comp_bolt0 comp_bolt1
+fasteners,ISO 10642 M3 x 5 A2-70 (FHCS),4,0.0018,0.06,0.24,estimate,,,,,,camera_screw_F0 camera_screw_R0 camera_screw_F1 camera_screw_R1
+fasteners,ISO 10642 M3 x 6 A2-70 (FHCS),4,0.002,0.06,0.24,estimate,,,,,,pack_m3_L1 pack_m3_R1 pack_m3_L4 pack_m3_R4
+fasteners,ISO 7380-1 M4 x 16 A2-70 (BHCS),2,0.0039,0.11,0.22,estimate,,,,,,tail_screw_L tail_screw_R
+fasteners,ISO 10642 M4 x 8 A2-70 (FHCS),2,0.0023,0.08,0.16,estimate,,,,,,contactor_screw0 contactor_screw1
+fasteners,ISO 10642 M3 x 10 A2-70 (FHCS),2,0.0014,0.07,0.14,estimate,,,,,,clip_screw0 clip_screw1
+fasteners,washer ISO 7089 8,2,0.0005,0.05,0.1,estimate,,,,,,tip_end_screw_R0_washer tip_end_screw_R1_washer
