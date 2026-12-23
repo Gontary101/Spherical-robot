@@ -3,6 +3,7 @@
 #   gpu.sh sync <name>              copies the present state of mk3/demo (without scans and output) to /content/w/<name>/mk3/demo
 #   gpu.sh run <name> '<command>'   runs it there in mk3/demo/world, waits, prints the end of its output; exit code as over there.
 #                                   python = /content/bpyenv/bin/python (Blender 5.0.1). At most 20 minutes.
+#                                   LANE=build: a line of its own beside the queue, for work of the processor on that machine (scenes, textures) and drafts of seconds.
 #   gpu.sh get <name> <path below mk3/demo> <local file>
 #   gpu.sh usage                    balance and rate
 D=/tmp/claude-0/s/525340786753/scratchpad; C="$D/colabcli/c.sh"; S=${GPU_SESSION:-speed}; W=/content/w; R=/home/user/Spherical-robot
@@ -20,7 +21,7 @@ print(s.run("""set -e; mkdir -p $W/$name; cd $W/$name; tar xzf /content/s_$name.
 P
   ex $t/a.py > $t/o; tail -2 $t/o; grep -q SYNCED $t/o && exit 0; echo "not synced, once more"; timeout 60 $C restart-kernel -s $S >/dev/null 2>&1; sleep 4; done; echo "NOT SYNCED: over there is the old state"; exit 4;;
 run)
-  q="$D/env/gpu.queue"; [ "$S" = speed ] || q="$q.$S"; exec 9>"$q"; flock 9 || exit 3
+  q="$D/env/gpu.queue"; [ "$S" = speed ] || q="$q.$S"; [ -z "$LANE" ] || q="$q.$LANE"; exec 9>"$q"; flock 9 || exit 3
   id=$name-$(date +%s); printf '%s\n' "$3" > $t/cmd
   python3 - "$t" "$id" "$W/$name/mk3/demo/world" <<'P'
 import sys

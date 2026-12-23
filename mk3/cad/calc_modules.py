@@ -363,8 +363,158 @@ def battery(h=7.0):
 R_FOOT, PRE_POST, C_MU = 4.5, 4000.0, .15                           # mm, core of a disc of 12 with the M6 in it; N; friction
 
 
+# ------------------------------------------------------------------------------------------------ everything above 50 g that hangs on screws, tape or glue
+NONE = "none stated"
+# name: parts that hang there; the screws that hold them; frequencies looked at (Hz, from ... to: nobody knows it, so the worst of a range); damping; the vendor's own shock rating
+HUNG = {
+    "drive L": (r"drive_L", r"(ring_screw|act)_L.*", (100, 1e4), L.BOLTED, "RS04: " + NONE),
+    "drive R": (r"drive_R", r"(ring_screw|act)_R.*", (100, 1e4), L.BOLTED, "RS04: " + NONE),
+    "arm F with its drive": (r"arm_act_F|arm_ring_F|@armF|@tipF", r"arm_act_screw_F.*", (50, 1e4), L.BOLTED, "RS04: " + NONE),
+    "arm R with its drive": (r"arm_act_R|arm_ring_R|@armR|@tipR", r"arm_act_screw_R.*", (50, 1e4), L.BOLTED, "RS04: " + NONE),
+    "LiDAR": (r"lidar|lidar_plug|lidar_cable", r"lidar_screw.*", (80, 1e4), L.BOLTED, "Livox Mid-360: " + NONE + "; manual: do not drop"),
+    "head of the mast": (r"lidar.*|mast_cap", r"rod_screw.*", (60, 1e4), L.BOLTED, ""),
+    "guide of the mast": (r"guide_block|servo|servo_clip|pinion|rod_pad.*|pad_spring.*|bushing.*", r"guide_screw.*", (80, 1e4), L.BOLTED, "servo: " + NONE),
+    "computer in its tray": (r"comp_tray|comp_cover|carrier|j401|orin_nx|heat_block|router|comp_fan|can_if.*|reg5.*|amp.*|coil_drv.*|plugs.*|cam_[FR]|ant_.*|usb.*|eth_lead|dc_lead|patch|can_lead.*", r"comp_(screw|bolt).*", (60, 1e4), L.BOLTED,
+                             "Orin NX: no figure found (data sheet DS-10712-001 not reachable); RUT241: tested after IEC 60068-2-27, level not published"),
+    "computer board": (r"j401|orin_nx|plugs", r"j401_screw.*", (60, 1e4), L.BOLTED, "as above"),
+    "carrier with router": (r"carrier|router|can_if.*|reg5.*|amp.*|coil_drv.*|comp_fan|plugs_top|ant_.*", r"carrier_screw.*", (60, 1e4), L.BOLTED, "as above"),
+    "contactor": (r"contactor|contactor_studs", r"contactor_screw.*", (80, 1e4), L.BOLTED, ""),
+    "tray with the contactor": (r"tray_main_L|contactor.*|guard_L|.*fuse.*(?<!pack)_L", r"guard_screw_L.*", (60, 1e4), L.BOLTED, ""),
+    "tray R": (r"tray_main_R|guard_R", r"guard_screw_R.*", (60, 1e4), L.BOLTED, ""),
+    "belt panel F": (r"belt_panel_F|camera_F|cam_plug_F|speaker_F|power_button.*|light_.*_F.*|led_.*F", r"panel_screw_F.*", (50, 1e4), L.BOLTED, "camera, speaker: " + NONE),
+    "belt panel R": (r"belt_panel_R|camera_R|cam_plug_R|speaker_R|charge_socket|light_.*_R.*|led_.*R", r"panel_screw_R.*", (50, 1e4), L.BOLTED, "camera, speaker: " + NONE),
+    "camera F": (r"camera_F|cam_plug_F", r"camera_screw_F.*", (80, 1e4), L.BOLTED, "RealSense D435i: none in the data sheet of March 2026"),
+    "camera R": (r"camera_R|cam_plug_R", r"camera_screw_R.*", (80, 1e4), L.BOLTED, "as above"),
+    "face of drawer F": (r"drawer_face_F", r"face_screw_F.*", (80, 1e4), L.BOLTED, ""),
+    "face of drawer R": (r"drawer_face_R", r"face_screw_R.*", (80, 1e4), L.BOLTED, ""),
+    "arch on the rim L": (r"rim_arch_L", r"arch_screw_L.*", (80, 1e4), L.BOLTED, ""),
+    "arch on the rim R": (r"rim_arch_R", r"arch_screw_R.*", (80, 1e4), L.BOLTED, ""),
+    "front bay with what is in it": (r"bay_F|console_lid|out_.*|estop.*|harness_bay|servo_if.*", r"bay_screw_F.*", (50, 1e4), L.BOLTED, "emergency stop, sockets: " + NONE),
+    "rear bay with 2 kg": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", (50, 1e4), L.BOLTED, ""),
+    "lid of the console": (r"console_lid|out_.*|estop.*", r"console_screw.*", (60, 1e4), L.BOLTED, ""),
+    "battery plug L": (r"sbs_body_L|sbs_pack_L|cradle_L", r"cradle_screw_L.*", (50, 1e4), L.BOLTED, ""),
+    "battery plug R": (r"sbs_body_R|sbs_pack_R|cradle_R", r"cradle_screw_R.*", (50, 1e4), L.BOLTED, ""),
+    "resistor for charging the capacitors": (r"precharge|tail_res.*", r"precharge_screw.*", (80, 1e4), L.BOLTED, ""),
+    "resistor for braking": (r"brake_res", r"brake_res_screw.*", (80, 1e4), L.BOLTED, ""),
+}
+FRAME = r"plate_[LR]|deck|belly_pan|mast_box|drive_ring|ring_shim|lug_pad.*"               # calc_drop.py, calc_landing.py
+PACK = r"cells_.*|cell_ends_.*|bms_.*|holder_.*|strips_.*|pack_(?!m4|top).*"               # battery()
+WHEEL = r"snout_.*"                                                 # calc_wheel.py, calc_room.py
+CLAMP = {"rod": "rods and rack: mast()", "drawer_[FR]|latch.*": "drawer()"}
+HEAD_D = {2.5: 4.5, 3: 5.5, 4: 7.0, 5: 8.5}
+AS = {2.5: 3.39, 3: 5.03, 4: 8.78, 5: 14.2}
+INS = {3: (4.0, 6.4, 500.0), 4: (5.6, 7.9, 900.0)}                  # heat-set insert: diameter, length, N of pull in PA12 or PC-ABS that it bears for sure (tables of the makers: 1.0 and 1.8 kN when it comes out)
+
+
+def strong(p):
+    """Yield (MPa) of what a part is made of"""
+    r = p.rho or ""
+    if re.fullmatch(r"deck|belly_pan|drawer_[FR]|mast_box", p.name):
+        return 193.0
+    return {"al": 276.0, "al7075": 503.0, "pa12": 42.0, "petg": 45.0, "asa": 40.0, "pc": 30.0, "steel": 235.0, "ss": 200.0, "tpu": 25.0}.get(r, 140.0 if not r else 30.0)        # bought parts: cast aluminium
+
+
+def screw_can(j, P):
+    """(N of pull, N across) that this screw, its thread and the walls under it bear at yield; no friction counted"""
+    d, i, a, b = j.d, j.info, P[j.members[0]], P[j.members[-1]]
+    hd, t, e = 2 * d if j.washer else HEAD_D.get(d, 1.7 * d), min(i["grip"], 2 * d), i["engagement"]
+    pull = [AS[d] * 640, .577 * strong(a) * math.pi * hd * min(i["grip"], 2 * d)]
+    side = [AS[d] * 640 * .577, 1.5 * strong(a) * d * t]
+    if j.end == "tap":
+        pull.append(.5 * .75 * math.pi * d * e * .577 * strong(b))
+        side.append(1.5 * strong(b) * d * min(e, 2 * d))
+    elif j.end == "insert":
+        D_, l, F = INS[int(d)]
+        pull.append(F)
+        side.append(1.5 * strong(b) * D_ * min(l, 2 * D_) / 2)      # half: the insert tips
+    else:                                                           # pressed nut in sheet: PEM, 1 mm steel sheet and up
+        pull.append({3: 1000.0, 4: 1500.0}[int(d)])
+        side.append(1.5 * strong(b) * d * 1.5)
+    return min(pull), min(side)
+
+
+class Histories:
+    """All landings of the empty robot, and of the one with 2 kg in the rear bay: what a part at a place feels."""
+    def __init__(self, cargo=None):
+        self.b, self.o = None, []
+        for st in L.STATES:
+            b = L.Landing(DATA, st, L.B_MODS(cargo), .22 if cargo is None else .20)
+            for a in L.PITCH:
+                self.o.append(np.stack([q[2] for q in b.run(a)]))
+                self.b, self.dt = b, 1e-4
+
+    def at(self, lump, p, f0, f1, zeta):
+        """Loads (g), as vectors: the hardest of every landing"""
+        j = 6 * self.b.names.index(lump)
+        a = np.stack([o[:, j:j + 3] + np.cross(o[:, j + 3:j + 6], np.array(p) - self.b.at[j // 6]) for o in self.o]) / G / 1e3
+        out = [-a] if f1 > 1e3 else []
+        F = np.array([f for f in (50, 58, 67, 77, 88, 102, 117, 135, 155, 178, 205, 236, 271, 312) if f0 <= f <= f1])
+        w, z = 2 * math.pi * F[:, None, None], zeta
+        x, v, c, r = *np.zeros((3, len(F), len(a), 3)), []
+        den, dt = 1 + z * w * self.dt + (w * self.dt) ** 2 / 4, self.dt
+        for i in range(a.shape[1]):
+            q, u = x + dt * v + dt * dt / 4 * c, v + dt / 2 * c
+            n = (-a[:, i] - 2 * z * w * u - w * w * q) / den
+            x, v, c = q + dt * dt / 4 * n, u + dt / 2 * n, n
+            r.append(w * w * x)
+        r = np.stack(r)
+        return np.concatenate([o.reshape(-1, 3) for o in out] + [r.reshape(-1, 3)])
+
+
+def lump_of(p, c):
+    """The piece of the frame that carries a part (as calc_drop.inertia)"""
+    if p.body.startswith(("arm", "tip")) or p.name.startswith(("arm_act", "arm_ring")):
+        return "plate_R" if (p.body[-1] if p.body.startswith(("arm", "tip")) else p.name[8 if p.name[4] == "a" else 9]) == "F" else "plate_L"
+    return "plate_R" if c.y < -40 else "plate_L" if c.y > 40 else D.hung(p, c)
+
+
+def table():
+    """Every group of HUNG as a rigid body on its screws; every part above 50 g must be in one of them or in one of the other calculations."""
+    import assemble
+    P, J, _ = assemble.build(verbose=False)
+    P = {p.name: p for p in P}
+    mp = {n: mass_props(p) for n, p in P.items()}
+    hist, turned = {c: Histories(c) for c in (None, "bay")}, np.diag([-1.0, -1.0, 1.0])
+    lines, seen = [], {}
+    print("\nHung parts: mass, screws; hardest landing; the weakest screw with its wall and thread, no friction counted; needs 1.15")
+    for name, (parts, screws, (f0, f1), zeta, shock) in HUNG.items():
+        is_ = lambda n: re.fullmatch(parts, n) or f"@{P[n].body}" in parts.split("|")
+        on, by = [n for n in P if is_(n) and P[n].kind != "fastener"], [j for j in J if re.fullmatch(screws, j.name)]
+        assert on and by, (name, on, len(by))
+        seen |= {n: name for n in on}
+        q = combine([mp[n] for n in on] + ([D.point(B.CARGO["bay"], (-100.0, 0, 90.0))] if "CARGO" in parts else []))
+        m, c = q["mass"], np.array(q["com_mm"])
+        k = max(on, key=lambda n: mp[n]["mass"])
+        lump, h = lump_of(P[k], P[k].shape.Center()), hist["bay" if "CARGO" in parts else None]
+        V = [h.at(lump, c, f0, f1, zeta), h.at({"plate_L": "plate_R", "plate_R": "plate_L"}.get(lump, lump), turned @ c, f0, f1, zeta) @ turned]      # the other wheel lands: half a turn
+        V = np.concatenate(V)
+        r, n = np.array([j.seat for j in by]) - c, np.array([unit(j.n).toTuple() for j in by])
+        K, X = [np.outer(a, a) + .4 * (np.eye(3) - np.outer(a, a)) for a in n], [L.skew(p) for p in r]      # stiff along the screw, softer across
+        S_ = sum(np.block([[k_, k_ @ x], [x.T @ k_, x.T @ k_ @ x]]) for k_, x in zip(K, X)) + np.diag([0.0] * 3 + [1e-3] * 3)
+        A = np.linalg.solve(S_, np.eye(6))[:, :3]                   # motion under 1 N in each direction at the centre
+        F = np.stack([k_ @ (A[:3] + x @ A[3:]) for k_, x in zip(K, X)])        # screws x 3 x 3
+        f = m * G * np.einsum("sij,vj->svi", F, V)
+        ax = np.einsum("svi,si->sv", f, n)
+        pull, side = np.clip(-ax, 0, None), np.linalg.norm(f - ax[..., None] * n[:, None], axis=2)
+        can = np.array([screw_can(j, P) for j in by])
+        use = pull / can[:, :1] + side / can[:, 1:]
+        i, v = np.unravel_index(use.argmax(), use.shape)
+        lines.append((name, m, len(by), by[i], V[v], pull[i, v], side[i, v], can[i], 1 / use[i, v], shock))
+        BAD.extend([name] * int(use[i, v] > 1 / 1.15))
+        print(f"   {name:36s}{m:6.3f} kg, {len(by):2d} x M{by[i].d:g} {by[i].end:6s} {np.hypot(V[v][0], V[v][2]):4.0f} g and {abs(V[v][1]):3.0f} g sideways: {pull[i, v]:5.0f} N of {can[i][0]:.0f} pull, {side[i, v]:5.0f} N of {can[i][1]:.0f} across ({by[i].name})   "
+              f"SF {1 / use[i, v]:.2f}{'' if use[i, v] < 1 / 1.15 else '   LOW'}{'   | ' + shock if shock else ''}", flush=True)
+    print("\nParts above 50 g and where they are proven")
+    for n in sorted((n for n in P if P[n].body in ("base", "mast") and mp[n]["mass"] > .05), key=lambda n: -mp[n]["mass"]):
+        w = seen.get(n) or ("the frame: calc_drop.py, calc_landing.py" if re.fullmatch(FRAME, n) else "battery" if re.fullmatch(PACK, n) else "calc_wheel.py, calc_room.py" if re.fullmatch(WHEEL, n) else None) or next((v for k, v in CLAMP.items() if re.match(k, n)), None)
+        BAD.extend([n] * (w is None))
+        print(f"   {n:16s}{mp[n]['mass'] * 1e3:6.0f} g   {w or 'NOWHERE   LOW'}")
+    print("   Wheels: calc_wheel.py. Each fastener is part of what it holds.")
+
+
 if __name__ == "__main__":
-    todo = [q for q in sys.argv[1:] if not q[0].isdigit()] or ["battery", "drawer"]
+    todo = [q for q in sys.argv[1:] if not q[0].isdigit()] or ["battery", "drawer", "table"]
     size = [float(q) for q in sys.argv[1:] if q[0].isdigit()]
     for q in todo:
-        globals()[q](*size)
+        globals()[q](*(size if q != "table" else ()))
+    print("\n" + (f"MODULES HOLD, lowest in its row: {min(ROWS, key=lambda r: r[2] / r[3])[:3]}" if not BAD else f"{len(BAD)} BELOW: " + ", ".join(BAD)))
+    sys.exit(1 if BAD else 0)

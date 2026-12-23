@@ -1,6 +1,6 @@
 """
-Second stage: raw renders -> pictures -> film. Applies the lens and film response (bloom, vignette, AgX, grain; exposure and look from
-world/layout.py), draws titles and telemetry, encodes. Changing words, colour or music of
+Second stage: raw renders -> pictures -> film. Applies the lens and film response (white balance, bloom, vignette, noise, AgX, full sensor;
+exposure and look from world/layout.py), draws titles and telemetry, encodes. Changing words, colour or music of
 the cut never needs a new render.
 
     $FPY finish.py frame <shot> <frame> [quality]     -> out/<shot>_<frame>.jpg          (FPY: python with numpy, OpenEXR, opencv, pillow, opencolorio)
@@ -32,6 +32,8 @@ if not os.path.isdir(FONTS): FONTS = os.path.join(HERE, "..", "..", "..", "rende
 BPY = place("BPY")
 OCIO_CONFIG = os.environ.get("OCIO_CONFIG") or next(iter(glob.glob(os.path.join(os.path.dirname(BPY), "..", "lib/python3*/site-packages/bpy/*/datafiles/colormanagement/config.ocio"))), "")    # Blender's own AgX
 _cpu = {}
+WHITE = dict(campus=(1.374, 1.178, .894), studio=(1, 1, 1))     # what the camera takes for white, scene-linear: the band of a bollard in the sun (getup, frame 0); the workshop is balanced as it is (paper on the wall 8 % warm, floor by the window 4 % cool)
+FULL = 1.8                                                      # scene-linear after the exposure: here the sensor is full, 3.3 stops above middle grey
 
 
 # ------------------------------------------------------------------------------------------------- pictures
@@ -59,19 +61,30 @@ def lens_effects(im):
     y, x = np.mgrid[0:h, 0:w].astype(np.float32); r2 = ((x - w / 2) ** 2 + (y - h / 2) ** 2) / (w * w / 4); return im * (1 / (1 + .16 * r2) ** 2)[..., None]
 
 
-def grain(im, k, amount=.010):
-    """Sensor noise: fine, softened, strongest in the mid tones, new on every frame."""
-    R = np.random.default_rng(977 + k); h, w = im.shape[:2]; n = cv2.GaussianBlur(R.standard_normal((h, w), np.float32), (0, 0), .7) * 2.1; c = cv2.GaussianBlur(R.standard_normal((h, w, 3), np.float32), (0, 0), 1.0) * 2.4
-    l = im.mean(-1, keepdims=True); return im + amount * (.35 + 2.6 * l * (1 - l)) * (n[..., None] + .35 * c)
+def balance(rgb, scene="campus"):
+    """White balance: what is white in the sun of this town comes out grey, at the same brightness. The shade is lit by the sky and stays a little cooler, lamps stay warm."""
+    w = np.array(WHITE[scene]); y = [.2126, .7152, .0722]; return rgb * (w @ y / w).astype(np.float32)
 
 
-def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True):
+def noise(im, k):
+    """Noise of a sensor at some ISO 800, on scene-linear light, new on every frame: photons (root of the light) and electronics. The curve after it makes it strongest in the shadows
+    and leaves nothing of it where the sensor is full. Colour is coarser than brightness, as a camera leaves it."""
+    R = np.random.default_rng(977 + k); h, w = im.shape[:2]; f = lambda c, s, up: cv2.GaussianBlur(R.standard_normal((h, w, c), np.float32), (0, 0), s).reshape(h, w, c) * up
+    c = f(3, 1.5, 5.3); return im + np.sqrt(1.2e-4 * np.maximum(im, 0) + 1.8e-3 ** 2) * (f(1, .55, 1.65) + .55 * (c - c.mean(-1, keepdims=True)))
+
+
+def full(d):
+    """The sensor is full at FULL: what AgX would still roll off above it is white. Below middle grey nothing changes."""
+    t = float(agx(np.full((1, 1, 3), FULL, np.float32))[0, 0, 0]); m = .46; u = np.clip((d - m) / (t - m), 0, None); return np.minimum(d + (1 - t) * u * u * d / t, 1)
+
+
+def grade(rgb, k=0, size=(1920, 1080), exposure=0.0, look=L.LOOK, film=True, scene="campus"):
     """exposure: stops on top of the light of the world (layout.EXPOSURE)."""
-    im = np.maximum(rgb, 0) * 2.0 ** (L.EXPOSURE + exposure); im = agx(lens_effects(im) if film else im, look)
-    if (im.shape[1], im.shape[0]) != tuple(size):
-        im = cv2.resize(im, size, interpolation=cv2.INTER_CUBIC if im.shape[1] < size[0] else cv2.INTER_AREA)
-        im = im + .45 * (im - cv2.GaussianBlur(im, (0, 0), 1.1 * size[0] / 1920 + .2))
-    return np.clip(grain(im, k) if film else im, 0, 1)
+    im = balance(np.maximum(rgb, 0), scene) * 2.0 ** (L.EXPOSURE + exposure); im = lens_effects(im) if film else im; same = (im.shape[1], im.shape[0]) == tuple(size)
+    if not same: im = np.maximum(cv2.resize(im, size, interpolation=cv2.INTER_CUBIC if im.shape[1] < size[0] else cv2.INTER_AREA), 0)
+    im = full(agx(noise(im, k) if film else im, look))
+    if not same: im = im + .45 * (im - cv2.GaussianBlur(im, (0, 0), 1.1 * size[0] / 1920 + .2))
+    return np.clip(im, 0, 1)
 
 
 def linear(F, s, k, qn):
@@ -154,7 +167,7 @@ def _robot():
 
 
 def compose(F, s, k, qn, with_hud=True):
-    im = grade(linear(F, s, k, qn), s["start"] + k, (F["width"], F["height"]), s.get("exposure", 0.0))
+    im = grade(linear(F, s, k, qn), s["start"] + k, (F["width"], F["height"]), s.get("exposure", 0.0), scene=s["scene"])
     im = (im * 255 + .5).astype(np.uint8)
     f = min(1.0, k / (F["fps"] * s["fade_in"])) if s.get("fade_in") else 1.0; f *= min(1.0, (s["n"] - 1 - k) / (F["fps"] * s["fade_out"])) if s.get("fade_out") else 1.0
     if f < 1: im = (im * f).astype(np.uint8)
@@ -187,7 +200,7 @@ def film(qn, out, ids="", crf=16, jobs=int(os.environ.get("JOBS", 4))):
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a[0] == "view":
-        im = exr(a[1]); o = a[2] if len(a) > 2 else a[1][:-4] + ".jpg"; Image.fromarray((grade(im, 0, (im.shape[1], im.shape[0]), float(os.environ.get("EV", 0))) * 255).astype(np.uint8)).save(o, quality=93); print(o, im.shape)
+        im = exr(a[1]); o = a[2] if len(a) > 2 else a[1][:-4] + ".jpg"; Image.fromarray((grade(im, 0, (im.shape[1], im.shape[0]), float(os.environ.get("EV", 0)), scene=os.environ.get("ROOM", "campus")) * 255).astype(np.uint8)).save(o, quality=93); print(o, im.shape)
     elif a[0] == "frame":
         F = FS.film(); s = FS.shot(F, a[1]); o = os.path.join(FS.OUT, f"{a[1]}_{int(a[2]):04d}.jpg"); Image.fromarray(compose(F, s, int(a[2]), a[3] if len(a) > 3 else "final")).save(o, quality=94); print(o)
     else: film(a[1] if len(a) > 1 else "final", a[2] if len(a) > 2 else os.path.join(FS.OUT, "film.mp4"), a[3] if len(a) > 3 else "")
