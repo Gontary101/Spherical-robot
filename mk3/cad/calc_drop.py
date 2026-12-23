@@ -625,16 +625,16 @@ def whole():
     loads(fr)
     R, G, M = Report(fr), C.G, C.M_R
     land = lambda q, a: R.hub("L", turn(np.array([0, q[1], q[0]]), np.array([q[2], 0, 0]), a))
-    for title, q in STATES.items():
-        cases = [(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH]
-        W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
+    for name in LEVEL:
+        cases = [(f"body pitched {a:+d} deg", level(fr, name, a)) for a in PITCH]
+        W = R.judge(f"level fall, both wheels at once, {name}: {LEVEL[name][0][0] / 1e3:.1f} and {LEVEL[name][1][0] / 1e3:.1f} kN on the treads", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
         R.feet(W, cases, NEED)
         R.tower(W, "mast and bays move at most")
-    for name in LEVEL:
-        cases = [(f"body pitched {a:+d} deg", level(fr, name, a)) for a in PITCH]
-        W = R.judge(f"level fall, both wheels at once, {name}: {LEVEL[name][0][0] / 1e3:.1f} and {LEVEL[name][1][0] / 1e3:.1f} kN on the treads", cases, NEED)
+    for title, q in STATES.items():
+        cases = [(f"body pitched {a:+d} deg", land(q, a)) for a in PITCH]
+        W = R.judge(f"{title}: {q[0] / 1e3:.1f} kN radial, {-q[1] / 1e3:.1f} kN inward, {-q[2]:.0f} N m, all of it at the hub", cases, NEED)
         R.screws(W, cases, NEED)
         R.axle(W, cases, NEED)
         R.feet(W, cases, NEED)

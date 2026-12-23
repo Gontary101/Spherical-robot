@@ -20,7 +20,7 @@ P
 )
     [ $m = speed ] && for i in 1 2 3; do [ ! -e $S/env/speed$i.lock ] || flock -n $S/env/speed$i.lock true || busy=1; done   # calculation jobs there
     [ "$busy" != 0 ] && { last[$m]=$(date +%s); continue; }
-    if [ $(( $(date +%s) - ${last[$m]} )) -gt $([ $m = speed ] && echo 1200 || echo 2400) ]; then echo "$(date -u +%T) stop $m"; timeout 90 $S/colabcli/c.sh stop -s $m 2>&1 | tail -1; last[$m]=""; fi
+    if [ $(( $(date +%s) - ${last[$m]} )) -gt $([ $m = speed ] && echo 1200 || echo 2400) ]; then echo "$(date -u +%T) stop $m"; timeout 90 $S/colabcli/c.sh stop -s $m 2>&1 | tail -1; last[$m]=$(date +%s); fi
   done
   [ $up = 0 ] && exit 0
 done
