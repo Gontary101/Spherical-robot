@@ -18,7 +18,7 @@ from scipy.sparse.csgraph import connected_components
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 GAP, LIES = 0.003, 0.00105                                    # m: for what is fixed by a bracket or screw; for what lies or stands on something
-GROUND = ("earth", "street", "setts", "pavement", "square", "lane", "yard", "park_wall", "drain", "ramp", "stairs", "kerb", "gutter", "gully", "manhole", "passage", "zebra", "brook")       # what carries everything else
+GROUND = ("earth", "street", "setts", "trace_sand", "pavement", "square", "lane", "yard", "park_wall", "drain", "ramp", "stairs", "kerb", "gutter", "gully", "manhole", "passage", "zebra", "brook")       # what carries everything else
 WALLS = ("house", "main_building", "church", "rampwall", "terrace_wall", "south_wall", "stair_cheek", "garden_wall", "gate_wall", "lobby", "passage_inside")            # their foot stands in the soil
 # hanging and lying leaves, grass, sand: thousands of thin bits that litter.py, green.py and wind.py laid down one by one with their own test; the distance
 LEAFY = re.compile(r"leaves$|^plant\d|^plant_|weed|ivy|moss|lawn|grass|lit_grit|cigarette|fly_|far_|flower|hedge|shrub|reed|_needles")

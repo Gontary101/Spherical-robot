@@ -171,7 +171,7 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 11:26 UTC)
+### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 12:44 UTC)
 Changed 23 December, 11:15 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
 - **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
 - **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. A metal rim takes 0.94 kN there; pan and deck do not bear it.

@@ -14,7 +14,7 @@ P
 )
 [ -n "$recs" ] && [ -n "$places" ] || no "no shot named $shots with a recording"
 for r in ${recs//,/ }; do cp "${REC:-../rec}/$r.json" $t/far/rec/ || no "no recording $r"; done
-cp $M/out/robot.glb $M/out/robot.json $M/out/pad_on_edge.json ${LEAVES:-../world/fall_out.json} $t/far/; "$C" sync $N $F/$t/far | tail -1
+cp ${ROBOT:-$M/out}/robot.glb ${ROBOT:-$M/out}/robot.json $M/out/pad_on_edge.json ${LEAVES:-../world/fall_out.json} $t/far/; "$C" sync $N $F/$t/far | tail -1
 up() { [ "$(GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh '?' "$2" | sed -n 's/^SIZES //p')" = "$(stat -c %s "$1")" ] || GPU_SESSION=$CPU_SESSION FILM_NAME=$N ./up.sh "$1" "$2"; }
 for x in ${places//,/ }; do
   w=$CAMPUS; [ $x = studio ] && w=$WORKSHOP; l=out/light/$x.$(python3 -c "import sys, filmspec as F; print(F.sha(sys.argv[1]))" "$w").blend

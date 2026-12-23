@@ -108,7 +108,7 @@ def arms(plan, body, r):
 def lock(plan, m, r):
     """A drawer's lock is opened by hand before the drawer moves: knob, shaft and crank turn by a quarter, the crank draws the bolts in."""
     k = m["lock"]; t = (plan["units"].get(k["of"]) or plan["pieces"].get(k["of"], {})).get("t", 1e9); e = ease(r, t - TURNED, t); one = np.tile([1.0, 0, 0, 0], (len(r), 1))
-    if "slide" in k: return np.outer(e, k["slide"]), one
+    if "slide" in k: return np.outer(1 - np.cos(math.pi / 2 * e), k["slide"]), one      # drawn by a pin of the crank in a slot of the bolt, as unlatch() in cad/sequence.py
     a = math.radians(k["turn"]) * e; q = np.stack([np.cos(a / 2), np.sin(a / 2), 0 * a, 0 * a], 1); c = np.tile(k["at"], (len(r), 1)); return c - qrot(q, c), q
 
 
@@ -159,7 +159,8 @@ TURN = np.diag([-1.0, -1, 1])                                    # the layout is
 WINDOW = re.compile(r"ring_screw_\w+").fullmatch                 # as in cad/sequence.py: screws in the windows of the ring between the drives go out of their thread, then sideways
 SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")                   # the same: what the CAD says about a link; for so long the two may touch
 FITS = .00012, .0002, .0003, .00045, .0006, .0008, .001           # m: two parts that the CAD links may overlap as deep as in their seat, 1 mm at most, all the way out (World.fit() in cad/sequence.py)
-SPRING = [(re.compile(r"arm_detent_plunger_(\w)\d"), r"arm_detent_pin_{}\d"), (re.compile(r"latch_ball_(\w)"), r"latch_{}")]      # a ball on a spring gives way: up to 1 mm deep in what it holds is its travel, not a fault
+SPRING = [(re.compile(r"latch_ball_(\w)"), r"latch_{}")]           # a ball on a spring gives way: up to 1 mm deep in what it holds is its travel, not a fault
+PLUNGER = re.compile(r"arm_detent_plunger_(\w)\d"), "arm_detent_pin_"      # a screw with such a ball in its end, and what the ball snaps behind: the ball goes back into the screw, the screw itself must not touch
 TOUCH = .0003                                                    # m: two parts that overlap by less than this on their way (threads, seals, press fits, the triangles of round surfaces) are listed, not counted as a fault
 ROTOR = .026                                                     # m: the middle of an arm's drive turns with the arm (radius 25.95 mm in cad/sweep.py)
 
@@ -192,6 +193,10 @@ class Build:
 
     def turning(self, n, m, by=THIN):
         """Body of n for a pair with m: an arm's drive without its middle when m is on that arm, for the middle turns with the arm."""
+        if (k := PLUNGER[0].fullmatch(n)) and m.startswith(PLUNGER[1] + k[1]):
+            if (n + "|", by) not in self.bvh:                    # without what stands out of its end
+                t = self.thin(n, by); y = t[..., 1] * np.sign(self.mid[n][1]); a = np.hypot(t[..., 0] - self.mid[n][0], t[..., 2] - self.mid[n][2]); self.bvh[n + "|", by] = self.mesh(t[(y <= y[a > .8 * a.max()].max() + 1e-5).all(1)])
+            return self.bvh[n + "|", by]
         if not (n in ("arm_act_F", "arm_act_R") and self.body[m][:3] in ("arm", "tip") and self.body[m][3] == n[-1]): return self.thinner(n, by)
         if (n + "|", by) not in self.bvh: t = self.thin(n, by); x = PIV if n[-1] == "F" else -PIV; self.bvh[n + "|", by] = self.mesh(t[(np.hypot(t[..., 0] - x, t[..., 2]) > ROTOR).all(1)])
         return self.bvh[n + "|", by]
@@ -628,7 +633,7 @@ def key(kind):
     """What a proof belongs to: these files and, for the plan, this way of reading it."""
     import inspect
     o = [str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "parts.json", "robot_layout.json")] + [json.dumps(json.load(open(f))) for f in [os.path.join(FS.ROBOT, "joined.json")] if os.path.exists(f)]
-    if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, lock, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, Build.pair, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT, FITS, TOUCH, TURNED, [(a.pattern, b) for a, b in SPRING])]
+    if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, lock, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, Build.pair, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT, FITS, TOUCH, TURNED, PLUNGER[0].pattern, [(a.pattern, b) for a, b in SPRING])]
     return sha(*o)
 
 

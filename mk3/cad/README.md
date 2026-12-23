@@ -153,11 +153,21 @@ rubber, the bending of the printed shell. `calc_wheel.py` compares it with the t
 
 | wheel upright on | once | 20,000 times | what gives first |
 |---|---|---|---|
-| an edge (nosing, kerb) | 820 N | 600 N | the side pads' rubber |
+| an edge (nosing, kerb) | 900 N, if every side pad has passed the test below; 820 N otherwise | 600 N | the side pads' rubber |
 | flat ground | 2180 N | 1440 N | the shell's corner beside the crown (strength; 1.15 on fatigue) |
 
-On an edge the rubber sets them, no longer the printed shell: at 820 N about 1 mm of the side pads' 4.5 mm is left between edge and skin, and the
-table ends near there. The shell's corner beside the crown sees 25 MPa at 820 N (strength 54: factor 2.1) and 17 MPa at 600 N (31.6 allowed for 20,000 loads: factor 1.9; 1.15 is asked).
+On an edge the rubber sets them, no longer the printed shell. At 900 N 0.9 mm of the side pads' 4.5 mm are left between edge and skin (0.7 asked: the pad's base alone; 820 N: 1.0 mm). The shell's corner beside the crown sees
+28 MPa then (strength 54: factor 1.9, 1.3 asked) and 17 MPa at 600 N (31.6 allowed for 20,000 loads: factor 1.9; 1.15 is asked). Webs, disc, hub and bearings carry 2180 N at the same place.
+900 N was calculated on 23 December (3D finite elements of the pad once more, 400 N/mm3 of contact, up to 3.1 mm of pressing; the last 0.3 to 0.5 mm are its curve drawn on). Rubber left at 900 N, by the force of the pad on the test stand at 3.0 mm:
+
+| pad on the stand | stone edge of R 4 | sharper, R 2 (27 % less force) |
+|---|---|---|
+| 633 N, as calculated | 1.4 mm | 1.0 mm |
+| 538 N | 1.2 mm | 0.8 mm |
+| 475 N | 1.0 mm | 0.7 mm |
+
+So 560 N is asked on the stand. That keeps some reserve for a warm day, on which TPU is softer; how much softer has not been looked up. At the bonded corner of the rib the rubber is stretched by some 120 % (a corner in the
+mesh, so only a hint): whether printed TPU tears there only the bench test can say.
 At 600 N the rib is stretched by 27 %, 0.45 kJ/m2 at a flaw of 0.1 mm; moulded TPU grows a crack by less than 1 nm per load below 1.0 kJ/m2 (Scetta et al., Polymer Testing 97 (2021) 107140). Printed TPU
 is not tested, hence the bench test. Upright on flat ground the corner sees 6.5 MPa at the daily 415 N: factor 3.1 after 20,000 km.
 
@@ -170,10 +180,13 @@ scale, and read the way with a caliper from the first touch. Wait 10 s at each s
 | crown | flat plate | 2.0: 69 (62 ... 89); 3.5: 130 (117 ... 169); 5.0: 202 (182 ... 263) |
 | crown | edge | 2.0: 44 (39 ... 57); 3.5: 68 (61 ... 88); 5.0: 88 (79 ... 114) |
 | side, on its rib | flat plate | 0.5: 131 (98 ... 177); 1.0: 485 (364 ... 655); 1.3: 870 (652 ... 1170) |
-| side, on its rib | edge | 1.0: 55 (41 ... 75); 2.0: 250 (188 ... 338); 3.0: 660 (495 ... 890) |
+| side, on its rib | edge | 1.0: 55 (41 ... 75); 2.0: 250 (188 ... 338); 3.0: 660 (**560** ... 890; 495 is enough for 820 N) |
 
 Too soft: too few lines in the cells' walls, or the rib is not solid. Too stiff: another TPU than 85A, or cells fused to each other. Do not print the rest before both pads pass; if only the hardness is off,
 send the measured values into `tyre.CROWN` and `tyre.SIDE` and run `tyre.py` again.
+**For 900 N on an edge, every one of the 20 side pads:** once on the edge at 3.0 mm, 10 s, 20 to 25 C: 560 to 890 N, two minutes each. And one pad of each spool ten times to 3.6 mm (some 0.9 to 1.1 kN, a press, not a bathroom scale):
+no crack longer than 1 mm at the foot of the rib, 3.0 mm again within 10 % of the first force.
+
 Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second or slower (six hours; the crank of a wiper motor does it), a look at 100, 1,000 and 5,000. Pass: no crack longer than
 1 mm under a magnifier and less than 20 % loss of force at 2 mm.
 

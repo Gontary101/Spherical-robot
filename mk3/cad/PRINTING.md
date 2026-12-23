@@ -47,6 +47,7 @@ Times are estimates from volume and flow, not from a slicer.
 height it survives drops by about 0.01 m.
 
 **First print one crown pad, one side pad and `mk3/out/wheel_pad_saddle.stl`, and test them** (README.md, "The tyre", table with pass marks). Print the other pads only when both pass.
+Then press **every** side pad once on the edge, 3.0 mm for 10 s: 560 to 890 N. Write the force on its back. A softer one goes back to the printer: on it 900 N on a stone edge are not proven.
 Then the rebound: drop a steel ball of 20 to 30 mm from 1.0 m onto the block of a pad that lies on a stone floor, five times, on three pads. It may come back to 0.80 m at most (film it in front of a
 rule). The landing loads count on a tread that gives back no more than 80 % of a blow's energy (`calc_landing.py`). A pad that springs higher: another filament of the same hardness.
 
@@ -84,8 +85,8 @@ the other side. The heads of the ring's screws sit in the strip's holes, below i
   Best estimate: 43,000 turns or 80 km (nine smooth test bars of MJF PA11). With a factor of 1.57 on stress for the few bars, surface and moisture: **one
   turn, 2 m**. The truth lies between, so the rule stays.
 - Crossing such an edge is fine: 27.8 MPa, at least 1,400 times on the same spot.
-- Stairs and kerbs, wheel upright on an edge: at most 820 N per wheel once, 600 N for 20,000 steps, and only with the side pads' rib printed solid. Table, origin and
-  test: README.md, "The tyre".
+- Stairs and kerbs, wheel upright on an edge: at most 900 N per wheel once, 600 N for 20,000 steps, and only with the side pads' rib printed solid and every side pad tested
+  (560 to 890 N at 3.0 mm on the edge; not tested: 820 N). Table, origin and test: README.md, "The tyre".
 - Driving upright (crown and the ribs of the side pads): factor 3.1 on stress after 20,000 km.
 - Driving on the shoulder, counted for 5 % of the way (an assumption): factor 1.28 after 20,000 km, 1.15 is asked (four times the life).
 - Wheel upright on flat ground: at most 2180 N per wheel once, 1440 N for 20,000 times.

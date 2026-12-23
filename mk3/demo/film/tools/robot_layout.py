@@ -134,7 +134,7 @@ def items():
         if m and "R" in o[m]:                                    # the right one lies as the left one's mirror image, the rear one as the front one turned
             a = v; b = np.concatenate([t.reshape(-1, 3) for t in G[m].values()])
             for M, P in ((np.diag([1.0, -1, 1]), far), (np.diag([-1.0, -1, 1]), np.eye(3))):
-                if cKDTree(b).query(a @ M)[0].max() < 4e-4: R = P @ o[m]["R"] @ M; tip = o[m]["tip"]; break
+                if cKDTree(b).query(a @ M)[0].max() < 4e-4 and cKDTree(a @ M).query(b)[0].max() < 4e-4: R = P @ o[m]["R"] @ M; tip = o[m]["tip"]; break
         r = v @ R.T; o[n] = dict(parts=list(parts), R=R, size=np.ptp(r, 0), mid=(r.min(0) + r.max(0)) / 2 * [1, 1, 0] + [0, 0, r[:, 2].min()], tip=tip, com=com)
     return o, G, J
 

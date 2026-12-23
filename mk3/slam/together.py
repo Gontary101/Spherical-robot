@@ -192,7 +192,7 @@ class Together:
             at = was[0] * p["pos"][0] - was[1] * p["pos"][1] + was[2], was[1] * p["pos"][0] + was[0] * p["pos"][1] + was[3]
         self.rows.append((p["t"], *at, *s["pos"][:2], s["v"], s["w"], nav.cmd["v"], nav.cmd["w"], nav.number if hasattr(nav, "number") else 0, {True: 2, False: 0}.get(M.sure, 1), *p["pos"], p["yaw"]))
         g = nav._goal_odom()[0] if nav.goal is not None else (np.nan, np.nan)
-        self.told_by.append((nav.stopped_by or "", nav.why["state"] if getattr(nav, "why", None) else "", *map(float, g), nav.terrain.ramps is not None))
+        self.told_by.append((nav.stopped_by or "", nav.why["state"] if getattr(nav, "why", None) else "", *map(float, g), getattr(getattr(nav, "terrain", None), "ramps", None) is not None))
         return p
 
     def result(self):
