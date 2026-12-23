@@ -32,8 +32,8 @@ autonomy's own closed cells of the last 5 s carried over, `jams` thrown away whe
 
 **The three states of `sure`** (asked for by the coordinator on 23 Dec)
 - `False`: put down or carried and not found yet. As above: it stands.
-- `"provisional"`: joined to the old map by one loop only, which says the same as the odometry's guess across the cut. There is a `p2m`. The robot drives at most 0.5 m/s and uses nothing of the old map that is a drop, a stair or a closed way
-  without seeing it itself. `prior["own"]` marks the cells seen since the cut: those hold whatever becomes of the joining. NOTE: the word counts as true in Python; ask `sure is True`.
+- `"provisional"`: joined to the old map by one loop only, which says the same as the odometry's guess across the cut. There is a `p2m`. The robot drives at most 0.5 m/s and crosses no edge and no ramp on purpose (they never come from the old
+  map anyway: it must have seen them itself). A cell closed in the old map STAYS closed, seen again or not (autonomy's reading, agreed). `prior["own"]` marks the cells seen since the cut; not used by autonomy so far. NOTE: the word counts as true in Python; ask `sure is True`.
 - `True`: a second look, only with what was seen after the joining, says the same (tuning drive 151: after 2 to 3.5 m more). If it says something else the joining is taken back: `sure` = False again, `p2m` = None, `number` counts up, and only three
   loops can join it then. Tried with a joining put 1 m wrong on purpose: taken back after 3.2 m of way.
 

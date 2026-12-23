@@ -233,10 +233,10 @@ def crossing(coll):
                 Rm = bl.ry(s["pitch"])
                 h = (np.linalg.norm(tops(s, u1, v0) - tops(s, u0, v0)) / 2, abs(v1 - v0) * s["size"][1] / 2, 0.03)
                 b.box(c - Rm @ np.array([0, 0, 0.03]), h, "kerbstone", r=0.003, R=Rm, tint=float(b.r.uniform(-1, 1)))
-        t = np.linspace(-1, 1, 60)                            # sand in the joints between them, 2.5 mm below the stones
+        t = np.linspace(-0.988, 0.988, 60)                            # sand in the joints between them, 2.5 mm below the stones
         for j in range(1, m):
             d = 0.0023 / s["size"][1]
-            P = np.array([[tops(s, u, -1 + 2 * j / m + q * d) - (0, 0, 0.0025 + 0.0004 * math.sin(41 * u + 7 * j)) for q in (-1, 0, 1)] for u in t[1:-1]])
+            P = np.array([[tops(s, u, -1 + 2 * j / m + q * d) - (0, 0, 0.0025 + 0.0004 * math.sin(41 * u + 7 * j)) for q in (-1, 0, 1)] for u in t])
             b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0])[2] < 0)
         for j in range(m):
             v = np.linspace(-1 + 2 * j / m + 0.0026 / s["size"][1], -1 + 2 * (j + 1) / m - 0.0026 / s["size"][1], 12)

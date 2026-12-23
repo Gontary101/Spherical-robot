@@ -3,6 +3,7 @@ Resumable render queue on rented graphics cards. Every shot stands alone: any or
 
     [GPU_SESSION=card2] python3 render.py --shots kerb                 one shot (a list a,b also works); the same command continues after a stop, a crash or on a new machine
     [GPU_SESSION=card2] python3 render.py                              takes one ready shot after the other that no other queue has; start it once for each machine
+    tools/cards.sh "speed speed2 speed3" [options]                    one queue for each of these machines
                         --quality q | --frames a:b:step | --slice s (a card of its own: 3600 for the film, about 50 frames, so that loading stays under 4 %; the shared one: 1050) | --scene <path of the packed town over there>
                         --studio <path of the workshop over there>, for home, inside, end | --any-scene: drafts from a scene file that is not the one in scenes.json
                         --pack <folder with the packed world, *.tar.*>: sets up a bare machine first (Blender, world); on later calls it finds everything there

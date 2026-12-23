@@ -93,7 +93,7 @@ def loops():
         leak[n] = [a + (c - a) * i / k for i in range(k + 1)]
     top = lambda x, z=L.WALLS[0][6] - h: np.full(np.shape(x), z)                               # noqa: E731
     four = lambda x0, x1, y0, y1: [(x0, y1), (x0, y0), (x1, y0), (x1, y1)]                      # noqa: E731
-    for n, tight in (("terrace_wall1", (0, 3)), ("south_wall", ())):
+    for n, tight in (("terrace_wall1", (0, 3)), ("south_wall", (0,))):
         _, x0, x1, y0, y1, *_ = W[n]
         out.append(Loop(n, four(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001), top, ([], leak[n]) if n[0] == "t" else (leak[n], []), tight))
     # the walls of the ramp are bonded into the terrace wall: one outline, stones that go round the corner, no straight joint between the two
@@ -372,9 +372,7 @@ def _place(w, S, D, R):
     i = w.side(s)
     p = w.C[i] + w.t[i] * (s - w.at[i])[..., None]
     n = w.n[i].copy()
-    for k in range(w.m):
-        if w.t[k - 1] @ w.n[k] > 0:                          # a corner that points inwards
-            continue
+    for k in range(w.m):                                      # (at a corner that points inwards this carries the stone on behind the face of the next side)
         d = np.mod(S - w.at[k] + w.P / 2, w.P) - w.P / 2
         m = np.abs(d) < R
         if not m.any():
@@ -514,13 +512,13 @@ def mortar(B, w, at, high):
     z = np.linspace(min(COURSES), 0.0, 40)                      # as parts of the height
     z = np.linspace(0, 1, 46)
     for i in range(w.m):
-        s = np.unique(np.round(np.concatenate([S[i], w.at[i] + np.array([0.004, 0.008, 0.012]), w.at[i + 1] - np.array([0.004, 0.008, 0.012])]), 6))
+        s = np.unique(np.round(np.concatenate([S[i], w.at[i] + np.array([0.004, 0.009, 0.014, 0.0205]), w.at[i + 1] - np.array([0.004, 0.009, 0.014, 0.0205])]), 6))
         SS = np.repeat(s[:, None], len(z), 1)
         ZZ = COURSES[-1] + z[None] * (w.ztop(np.clip(s, w.at[i] + 1e-6, w.at[i + 1] - 1e-6)) + 0.0002 - COURSES[-1])[:, None]
         D = 0.0125 + 0.0030 * _grid(SS / 0.30, ZZ / 0.20, w.at[i] + 3) + 0.0022 * _grid(SS / 0.05, ZZ / 0.04, w.at[i] + 9)
         mid = np.clip(SS, w.at[i] + 1e-5, w.at[i + 1] - 1e-5)
         D = D + w.back(mid, ZZ - np.asarray(w.ground(mid, i), float))[0]
-        P, _ = _place(w, SS, D, np.full(SS.shape, 0.012))
+        P, _ = _place(w, SS, D, np.full(SS.shape, 0.020))
         x, y = at[w.name, i]
         nj = len(z)
         a, e = np.meshgrid(np.arange(len(s) - 1), np.arange(nj - 1), indexing="ij")

@@ -258,23 +258,24 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - After that: bollards at night (at most 1.3 times), "lost ball" (6 seeds), lines for stack.py only if names bring something.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=180 TRACE=1 python trial.py follow out.jsonl with day 0-5 stops`, then `without` and `oracle`, then `trial.py table out.jsonl` (15 to 25 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 23 Dec, 04:51 UTC)
-23 December, 04:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
+### world (`mk3/handoff/world.md`, changed 23 Dec, 06:26 UTC)
+23 December, 06:30 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
 - Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
 - Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, 2 to 4 minutes later both scene files and Blender are there (first version run from a really empty machine; the present, faster one only rehearsed, twice, in an empty folder of a machine in use). Table and way: `handoff/tools/README.md`.
-- **In work since 01:20 UTC: J7, pictures only** (order: `blind_test.md`, five tells). No collision shape changes, every leaf and stone stays where it lies; J6 stays the pinned scene of the film until J7 is accepted. In code, not yet seen in a picture of the whole: stone by stone walls with real corners (`oldwall.py`, `prep.py walls`), ramp of broomed concrete, irregular shelves, damp margins of puddles, panes that lean each its own way, curtains, traces on posts, papers behind the desk, a leaning bicycle (`traces.py`), bushes in the park.
-- Cloth by simulation: `drape.py` computes, `drape.npz` (in the repository) keeps the shapes. Looked at alone and good: jacket on its loop, two car covers, cloth of stall 2. Still computing: scarf, cloths of stalls 1 and 3. The tote bag flew out of the simulation: it is left out. What is missing in `drape.npz` is left out of the scene (cars and stalls then keep their J6 shape).
-- Next: build and ten draft pictures (a T4 since 04:00, no L4 to be had), one sheet J6/J7 to the coordinator, then full build, all checks, second blind test.
+- **J7, pictures only, is built and being checked (06:30 UTC)**; J6 stays the pinned scene of the film until this line says otherwise. No collision shape changes, every leaf, stone and loose thing stays where it lies. New: walls stone by stone with real corners (`oldwall.py`), ramp of broomed concrete, irregular shelves, damp margins of puddles, panes that lean each its own way, curtains, traces on posts and papers behind the desk, a leaning bicycle, mortar in the wide joints (`traces.py`), bushes in the park, sand in the joints of the crossing, zebra worn in the wheel tracks, readable street name.
+- Cloth by simulation (`drape.py` computes, `drape.npz` keeps the shapes): jacket on its loop, two car covers, cloths of the three stalls. Scarf and tote bag did not come out well: left out for good.
+- New check `check_depth.py`: whole mesh against whole mesh for everything new or moved in J7, limit 1 mm apart from what is set in on purpose, each named with its reason in the file. Last run: 6 too deep, cured since, not run again yet.
+- Next: freeze J7 with its hash, twelve pictures for the second blind test.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4, a third of that on an L4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
 $P shots.py out/t 'zebra;2.2,-14.6,0.5;0.4,-18.0,0.45;32;4' 1920x1080 192      # name;camera;target;lens mm;f-stop   ->  out/t/zebra.exr
 BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
-```
+- (more in the note)
 
 ### town (`mk3/handoff/town.md`, changed 22 Dec, 23:38 UTC)
 State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unless another folder is named.
@@ -288,13 +289,13 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 23 Dec, 06:21 UTC)
+### film (`mk3/handoff/film.md`, changed 23 Dec, 06:25 UTC)
 23 December 2026, 06:25 UTC. No final frame exists yet.
 - **The checks got sharper on 23 December.** `verify.py` measured corners only; an edge through a thin part, and a part first met during a shot, went unseen. Closed (`touch.pierced`), and 8 known answers run before every check. The same for `tools/draw_apart.py` (`pierce.py`, triangles along the whole way). **"0 violations" from before 06:00 UTC proves nothing.**
 - **Found by it:** in `unfold` and `getup` the front and rear arm go through each other for 0.04 s (c6rc3 and older; tips' axles 57 to 59 mm apart, the CAD needs 84). Control changes it: unfold with c6, getup with c7. Also: the mast's pinion did not turn; it does now (`Actors.pinion`).
 - **Checked again** with c6rc3 on J6, every 6th frame: end 0. push, ramp, kerb, getup: see `out/verify_*.log`, running.
 - **Drawn apart (`inside`):** new ways with open packs and drives, look approved; the check of every pair at 1.5 mm runs. The owner's pictures `out/inside_final_*.jpg` are of the state before and get replaced. The film's robot section (about 24 s, at the start, replaces `inside`) is another job: `film_robot.md`.
-- **Length and hours:** 74.7 s now, 91.7 s = 2,201 frames with the robot section: 33 h on one T4 at 192 samples (town 56 to 69 s a frame, workshop 44 s), about half on an L4 (not measured). `render.py` hands out blocks of 24 frames to several machines (`speed`, `speed2`, `speed3`); a machine that vanishes costs its block. Tested with simulated machines (`tools/queue_test.py`), not with real ones. One shot stays on one kind of card until `tools/two_cards.sh` has shown that both give the same picture.
+- **Length and hours:** 74.7 s now, 91.7 s = 2,201 frames with the robot section: 33 h on one T4 at 192 samples (town 56 to 69 s a frame, workshop 44 s), about half on an L4 (not measured). `render.py` hands out blocks of 24 frames to several machines (`tools/cards.sh "speed speed2 speed3"`); a machine that vanishes costs its block. Tested with simulated machines (`tools/queue_test.py`), not with real ones. One shot stays on one kind of card until `tools/two_cards.sh` has shown that both give the same picture.
 - **Scene files:** `scenes.json` names the only town and workshop that may be rendered (sha1): town J6, workshop of 22 December. J7 comes: enter its sha1. Another file for drafts: `render.py --any-scene`.
 - **Controllers:** c6 for home, end, push, ramp and the mission; c7 for getup and kerb (120 mm). If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (its camera is not looked at yet).
 - **When c6 is out, one command:** `CAMPUS=.. WORKSHOP=.. FALL=.. tools/released.sh c6`: takes, leaves, contact and steps of every shot that has a recording, and what still stands against each.

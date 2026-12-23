@@ -126,6 +126,7 @@ def tube(line, r, n=12, ends=True):
     return np.concatenate(v), f
 
 
+THIN = .00012                                                    # m: so much thinner are pieces when they are held against each other (as SHRINK in cad/sequence.py)
 BEND = 12                                                        # steps in which the planner sees a cable straighten
 
 
@@ -149,7 +150,7 @@ class Build:
 
     def model(self, n, v=0):
         """Its mesh; of a cable the one that is straightened by v of BEND steps."""
-        if (n, v) not in self.bvh: self.bvh[n, v] = self.mesh(self.tri[n]) if not v else self.mesh((lambda p, f: p[f])(*tube(bent(self.wire[n][0], v / BEND, self.wire[n][2][0]), self.wire[n][1])))
+        if (n, v) not in self.bvh: self.bvh[n, v] = self.mesh(self.thin(n)) if n not in self.wire else self.mesh((lambda p, f: p[f])(*tube(bent(self.wire[n][0], v / BEND, self.wire[n][2][0]), self.wire[n][1] - THIN)))
         return self.bvh[n, v]
 
     def mesh(self, t): m = self.fcl.BVHModel(); m.beginModel(len(t), 3 * len(t)); m.addSubModel(t.reshape(-1, 3), np.arange(3 * len(t)).reshape(-1, 3)); m.endModel(); return m
@@ -179,9 +180,9 @@ class Build:
             j = m["what"]; m = m if "parts" in m else dict(m, parts=[j + x for x in ("", "_washer", "_nut", "_nwasher")]); main = self.of([m["what"]]); rest = [q for q in self.of(m["parts"]) if q not in main]; new = [q for q in main + rest if q not in seen]; seen |= set(new); o += [(q, dict(m, rider=q in rest)) for q in new]
         return o
 
-    def thin(self, n, by=.00015):
+    def thin(self, n, by=None):
         """A piece shrunk by this much, so that lying against something does not count as going through it."""
-        t = self.tri[n]; u, i = np.unique(t.reshape(-1, 3).round(6), axis=0, return_inverse=True); i = i.reshape(-1, 3); c = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); c /= np.maximum(np.linalg.norm(c, axis=1), 1e-15)[:, None]
+        by = THIN if by is None else by; t = self.tri[n]; u, i = np.unique(t.reshape(-1, 3).round(6), axis=0, return_inverse=True); i = i.reshape(-1, 3); c = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]); c /= np.maximum(np.linalg.norm(c, axis=1), 1e-15)[:, None]
         A, b = np.zeros((len(u), 3, 3)), np.zeros((len(u), 3)); f = np.unique(np.concatenate([np.concatenate([i[:, [k]], c.round(2)], 1) for k in range(3)]), axis=0); k = f[:, 0].astype(int); np.add.at(A, k, f[:, 1:, None] * f[:, None, 1:]); np.add.at(b, k, -by * f[:, 1:]); return (u + np.linalg.solve(A + .02 * np.eye(3), b[..., None])[..., 0])[i]
 
     def blockers(self, n, d, among, step=.003):
@@ -369,6 +370,53 @@ def schedule(B, free=False):
     plan["end"] = round(end, 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {o} at {r:.2f} s" for n, (r, o) in stuck[:40])); return plan
 
 
+# ------------------------------------------------------------------------------------------------- the proof
+def check(B, plan, step=.0015, share=(0, 1)):
+    """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other. Pieces are thinner by THIN all round, so that lying against
+    something is no fault. Two that hold each other in the finished robot (thread, press fit, clip, a cable and its holder) may do so until they have come apart once.
+    share (i, n): this program does every n-th piece. -> faults [(r, piece, piece)], number of pairs, number of looks"""
+    B.plan = plan; r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); f = B.fcl; rq = f.CollisionRequest(); X = {n: pose(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0
+    con = lambda q: q * [1, -1, -1, -1]
+
+    def rel(a, b, p, q, P, Q): return qrot(con(Q), p - P), qmul(con(Q), q)                    # piece a seen from piece b
+    for i in range(share[0], len(N), share[1]):
+        n = N[i]; near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step); p, q, v = X[n]
+        for j in np.flatnonzero(near.any(1)) + i + 1:
+            m = N[j]; P, Q, V = X[m]; a, b = rel(n, m, p, q, P, Q); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); turned = 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + turned * rad[i]
+            for w, x in ((n, v), (m, V)): d[1:] += np.abs(np.diff(x)) * B.rad[w] * 1.6 * (w in B.wire)
+            d[d < 1e-7] = 0; first = np.argmax(d > 0) if (d > 0).any() else None
+            if first is None: continue
+            ks = [k for k in np.flatnonzero(near[j - i - 1]) if d[k] > 0]; pairs += 1; hold = None; A, Z = {}, {}
+            for k in ks:
+                u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u
+                pa, qa, va = pose(plan, n, t); pb, qb, vb = pose(plan, m, t); aa, bb = rel(n, m, pa, qa, pb, qb)
+                if hold is None: hold = f.collide(f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()), rq, f.CollisionResult()) > 0 or frozenset((n, m)) in B.soft
+                hit = False
+                for y in range(u):
+                    e, g = (int(round(va[y] * BEND)) if n in B.wire else 0), (int(round(vb[y] * BEND)) if m in B.wire else 0); looks += 1
+                    if e not in A: A[e] = f.CollisionObject(B.model(n, e), f.Transform())
+                    if g not in Z: Z[g] = f.CollisionObject(B.model(m, g), f.Transform())
+                    A[e].setTransform(f.Transform(bb[y], aa[y])); hit = f.collide(A[e], Z[g], rq, f.CollisionResult()) > 0
+                    if not hit: hold = False
+                    elif not hold: bad.append((round(float(t[y]), 4), n, m)); break
+                if hit and not hold: break
+    return bad, pairs, looks
+
+
+def prove(step, cores):
+    from multiprocessing import get_context
+    global WORK
+    B = Build(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; low = min(float((pose(plan, n, t)[0][0] + qrot(np.tile(pose(plan, n, t)[1][0], (len(B.hull(n)), 1)), B.hull(n)))[:, 2].min()) for n in B.tri if n not in B.wire for t in np.arange(0, plan["end"], .1)); WORK = (B, plan, step, 4 * cores)
+    with get_context("fork").Pool(cores) as pool: o = pool.map(job, range(4 * cores), 1)
+    bad = sorted(b for x in o for b in x[0]); print(f"{len(bad)} faults in {sum(x[1] for x in o)} pairs, {sum(x[2] for x in o)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * low:.2f} mm above the floor")
+    for t, a, b in bad[:60]: print(f"  {t:.3f} s: {a} / {b}")
+    json.dump(bad, open(os.path.join(FS.ROBOT, "build_faults.json"), "w")); return not bad and low > -5e-4
+
+
+def job(i): B, plan, step, n = WORK; return check(B, plan, step, (i, n))
+
+
 if __name__ == "__main__":
+    if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, int(a[1]) if len(a) > 1 else 1) else 1)
     import time
     t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad)); plan = schedule(B, "free" in sys.argv); json.dump(plan, open(os.path.join(FS.ROBOT, OUT), "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units")
