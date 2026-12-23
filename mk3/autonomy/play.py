@@ -685,6 +685,8 @@ class Play:
     def run(self, until=1e9, rec=None, keep=None, every=10.0):
         """keep: folder for a state every so many seconds."""
         if rec and self.full:
+            if not (hasattr(self.sim.r, "sample_contacts") and hasattr(self.sim.r, "refined_samples")):
+                raise ValueError("this checkpoint cannot sample refined contacts, restart the full mission")
             with self._without_recorder():
                 return self._run(until, rec, keep, every)
         return self._run(until, rec, keep, every)

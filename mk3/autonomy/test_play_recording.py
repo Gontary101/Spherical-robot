@@ -1,6 +1,7 @@
 """Film observers are local to a take. Checkpointing must leave physics live."""
 from pathlib import Path
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -20,6 +21,7 @@ class Checkpoint(unittest.TestCase):
         p = play.Play.__new__(play.Play)
         r = campus.robot([ball])
         live = Recorder(r, [ball])
+        live.unpicklable = threading.Lock()  # keeping either bound method would fail the save
         p.sim = SimpleNamespace(r=r, tick=live.tick)
         r.step()
         p.sim.tick()
@@ -48,7 +50,7 @@ class Checkpoint(unittest.TestCase):
     def test_failed_save_restores_observers_and_take_ends_cleanly(self):
         p = play.Play.__new__(play.Play)
         p.full = True
-        p.sim = SimpleNamespace(r=SimpleNamespace(sample_contacts=None), tick=None)
+        p.sim = SimpleNamespace(r=SimpleNamespace(sample_contacts=None, refined_samples=[]), tick=None)
 
         def record(*args):
             p.sim.tick = p.sim.r.sample_contacts = callback = object()
@@ -62,6 +64,13 @@ class Checkpoint(unittest.TestCase):
         p.run(rec="unused")
         self.assertIsNone(p.sim.tick)
         self.assertIsNone(p.sim.r.sample_contacts)
+
+    def test_old_robot_without_substeps_cannot_issue_film_loads(self):
+        p = play.Play.__new__(play.Play)
+        p.full = True
+        p.sim = SimpleNamespace(r=SimpleNamespace(), tick=None)
+        with self.assertRaisesRegex(ValueError, "refined contacts"):
+            p.run(rec="unused")
 
 
 if __name__ == "__main__":
