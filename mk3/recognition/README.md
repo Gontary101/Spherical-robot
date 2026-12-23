@@ -18,9 +18,9 @@ in 40 m of longer ones. At night the network takes bollards for people. What a n
 | **where it is** | person and ball up to 3.5 m: 4 to 7 cm (median) | half hidden things: one in four metres too near |
 | dusk, night | person at dusk 45 of 53, at night 41 of 53 with the lower threshold; ball at night 9 of 33 | night: 8 false people in 20 m, nearly all bollards |
 | what a name does | only adds caution: in every drive `less` = 0 | |
-| what it costs in time | By day where no name is needed: 3 % more in all, 6 % at worst (five pairs of drives, "What the names cost"). Night past the bollards: 104 s instead of 72 s, and one of two drives stands 89 s | |
+| what it costs in time | By day where no name is needed: 3 % more in all, 6 % at worst (five pairs of drives, "What the names cost"). Night past the bollards: 104 s instead of 72 s in the only pair that can be compared ("The bollards at night") | |
 | "lost ball", by day | 2 of 6 found (6 and 7 cm off) | **3 of 6 report a ball that is not there** |
-| **not proven** | "follow me": **not reliable** (@@TABLE@@). A dog in the scene, a door, real pictures from this camera, the run time on the Orin NX (11 to 19 ms a picture is an estimate) | |
+| **not proven** | "follow me": **not reliable**, 2 of 6 fresh drives arrive, up to 8.3 s behind somebody else. A dog in the scene, a door, real pictures from this camera, the run time on the Orin NX (11 to 19 ms a picture is an estimate) | |
 
 **Names are off by default.** By day they may be switched on for caution. Not at night, not for "follow me", and not for "lost ball" before its report is made safe ("Missions").
 
@@ -251,7 +251,19 @@ Whether a drive arrives hangs on small things: from the same two states, 3 s bef
 Two more faults were found on the way and repaired; neither has shown a gain in a drive yet. The search judged the straight line to the last sure place in its first moment, before the planner has a way, so behind a rack it often never set out (`test_goes_round_what_stands_between`).
 And a parked bicycle got a person's distance from the planner, which closed the way to that place (`test_parked_bicycle`). At ten moments of the search in seeds 4 and 5 the planner's list of people within 3.5 m of the robot held 34 entries that were nobody, 1 to 6 at a time: 21 were bicycles and things that the LiDAR tracker follows as if they might walk (so also without names), 12 were parked bicycles added by the names (cured), one a false person.
 
-The table on one frozen copy, twelve seeds (0 to 5 all tuned on, 20 to 25 not looked at), is still to come: at least 10 of 12 and at least 5 of 6 in 20 to 25 must arrive. It only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
+**The last table: 2 of 6 arrive.** Seeds 20 to 25, never looked at before, one drive each, every drive to its end, on one machine, with the frozen navigation 37b8935d and the released controller c6 (time limit 180 s):
+
+| seed | right person | lost | longest behind somebody else | end | touches | smallest free distance |
+|---|---|---|---|---|---|---|
+| 20 | 88 % | 10 % | 0 s | lost the person at 85 s | 0 | 0.14 m |
+| 21 | 86 % | 9 % | 0 s | lost the person at 76 s | 0 | 0.48 m |
+| 22 | 63 % | 27 % | **8.3 s** | lost the person at 83 s | 0 | 0.14 m |
+| 23 | 99 % | 0 % | 0 s | arrived, 126 s | 0 | 0.42 m |
+| 24 | 92 % | 7 % | 0.1 s | still following at the limit of 180 s, guide 5.9 m away | 0 | 0.13 m |
+| 25 | 85 % | 11 % | 0 s | arrived, 147 s | 0 | 0.15 m |
+
+`less` = 0 in all. The mark was 5 of 6, so "follow me" is **not reliable and stays off**; it was not tuned any further. The same seeds without names were not driven, so this does not say whether names help here, and why seeds 20 to 22 lose the guide was not looked into.
+The counted seeds 10 to 17 have never been driven and are left untouched for whoever goes on.
 
 ### "Lost ball": 2 of 6 found, 3 of 6 report a ball that is not there
 
@@ -262,7 +274,7 @@ A ball of 22 cm lies somewhere in the quarter. The robot looks round at the stai
 |---|---|---|---|---|
 | 0 | not found: a place it took for a ball was not reached in 45 s, then three times "everything around it is closed" | 193 s, not back | 17.1 m | 420 s, not over (limit of the drive): two of three places looked at, 387 m driven |
 | 1 | **false ball** reported beside a flower tub of the café | 107 s | 19.2 m | 420 s, not over: "no progress" at all three places, 44 m driven; **somebody walks into the standing robot once** |
-| 2 | **false ball** reported without having reached it | 105 s | 20.0 m | @@W2@@ |
+| 2 | **false ball** reported without having reached it | 105 s | 20.0 m | 420 s, not over (limit): two of three places looked at, 409 m driven, passes the ball at 0.76 m without knowing it |
 | 3 | **false ball** reported between the café tables | 64 s | 36.8 m | 123 s, not back: "everything around it is closed" three times |
 | 4 | found, 0.06 m off | 24 s | 1.1 m | 270 s, not back ("everything around it is closed"); all three places looked at |
 | 5 | found, 0.07 m off, at 68 s; the way back failed ("everything around it is closed") | 87 s, not back | 1.2 m | 403 s, over: all three places looked at and back |
@@ -271,6 +283,19 @@ Why it goes wrong, from a second drive of seeds 1 to 3 with every find written d
 (1) For the search the threshold for a ball is 0.15 instead of 0.30. All 76 finds of a false ball in the three drives had a confidence of 0.16 to 0.25. In the 221 pictures by day from which the sensor model is made there are 6 false balls above 0.15 and none above 0.30.
 (2) The second look from close by is none: the robot already stands 1.2 m away and sees the same picture (seed 1), a ball once entered stays entered although the next pictures do not show it (seed 3), and one that was never reached is reported too (seed 2).
 **Proposal, not tried:** search with 0.15, but report only what is found again above 0.30 from at most 2.5 m and from another side. Of the balls in the test pictures up to 3.5 m away 29 of 35 pass 0.30, so it should cost few true ones. It needs new seeds, for these six have now been looked at.
+
+### The bollards at night
+
+`trial.py posts`, two goals along a row of twelve bollards and back (64 m), night, one drive each, 0 touches and `less` = 0 in all.
+
+| navigation, controller | seed | with names | without |
+|---|---|---|---|
+| 65b87257, c6rc3 | 0 | 104 s | 72 s |
+| 65b87257, c6rc3 | 1 | not arrived in 181 s, stands 89 s in one piece ("going round a person") | not arrived, ends at 133 s ("everything around it is closed") |
+| **37b8935d, c6 (frozen)** | 0 | 167 s, stands at most 5.9 s in one piece | not driven |
+| **37b8935d, c6 (frozen)** | 1 | **not over at the limit of 200 s**: the first goal reached after 116 s, stands at most 5.9 s in one piece | not driven |
+
+The long stand did not come again in the frozen version, but both drives are slow, and without the other column nobody can say how much of that is the names and how much the new navigation and controller. The aim (at most 1.3 times the time without names) is not shown. Names stay off at night.
 
 ### What the names cost by day where no name is needed
 

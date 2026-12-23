@@ -1,17 +1,16 @@
-# Object recognition (state 23 December, 10:55 UTC)
+# Object recognition (state 23 December, 12:45 UTC, frozen)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now
-- 23 December, 10:55 UTC. **Freezing; names are OFF by default.** "Follow me" is out of the film and off, whatever the last table says (order of the coordinator). No more tuning.
+- 23 December, 12:45 UTC. **FROZEN** (`cd mk3/recognition; LC_ALL=C cat *.py *.json | md5sum` = 7d925173). **Names are OFF by default**; "follow me" is out of the film. No run is open.
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
-- Costs by day where no name is needed: 3 % more time (5 pairs of drives, at worst 6 %), 0 touches, `less` = 0.
-- Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- **"Lost ball" is not safe to show as it is:** by day 2 of 6 found (6 and 7 cm off), 3 of 6 report a ball that is not there. Cause known (threshold 0.15 for the search and a second look that is none, README "Lost ball"), repair proposed there, not tried.
-- **Bollards at night are NOT solved** (64 m, autonomy 65b87257, one drive each, 0 touches). Seed 0: 104 s with names, 72 s without. Seed 1 arrives with neither; with names it stands 89 s in one piece ("going round a person").
-- **"Follow me" is not reliable.** 1 of 6 before the second round, 1 of 2 whole drives after it. Cause left: the guide stops right beside or behind a bicycle rack, and shape alone cannot tell them from it. Way out, not tried: README "How to make follow me robust".
-- RUNNING: "lost ball" without names (seeds 0 to 5, only for the time it takes).
-- NEXT, both wait for autonomy's frozen successor of cc95b16d: (1) the "follow me" table once, `python3 many.py <folder> with 20 21 22 23 24 25 0 1 2 3 4 5` on "speed" (stops by itself when 10 of 12 and 5 of 6 cannot be reached any more); (2) night seeds 0 and 1 with names. Then README and this note are final.
-- Seeds 10 to 17 have never been driven; they stay untouched for whoever goes on.
+- Costs by day where no name is needed: 3 % more time (5 pairs of drives, at worst 6 %), 0 touches, `less` = 0 (a name never took anything from the planner, in every drive).
+- **"Follow me" is not reliable: 2 of 6 fresh drives arrive** (seeds 20 to 25, navigation 37b8935d, controller c6), right person 63 to 99 %, up to 8.3 s behind somebody else, 0 touches. Not compared with "without names" on these seeds.
+- **"Lost ball" is not safe to show as it is:** by day 2 of 6 found (6 and 7 cm off), 3 of 6 report a ball that is not there (navigation cc95b16d, c6rc3). Cause known, repair proposed, not tried: README, "Lost ball".
+- **Bollards at night are not solved.** Frozen version with names: seed 0 arrives in 167 s, seed 1 is not over after 200 s, longest stand 5.9 s (it was 89 s), 0 touches; "without" was not driven with it. 8 false people in 20 m remain the published number.
+- Weak: 1 of 4 balls on the drives at night; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
+- NEXT, if somebody goes on: (1) the report of the ball: again above 0.30, from at most 2.5 m, from another side, on new seeds; (2) a mark for the guide (README, "How to make follow me robust": reflectivity, a scan of a real vest first); (3) why seeds 20 to 22 lose the guide (traces of the drives are not in git).
+- Seeds 10 to 17 have never been driven: keep them for the proof. 0 to 5 and 20 to 25 have been looked at.
 
 ## How to use it
 - Real robot: `detect.Detector(name, model.onnx)(picture)` -> `fuse.position(cls, box, depth, scan, pitch, ground, known=...)` -> `memory.take(m, pictures)` -> `p["objects"] = m.objects(t, z)`.
