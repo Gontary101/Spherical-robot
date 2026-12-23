@@ -217,26 +217,9 @@ def nut_boss():
 
 
 def rear_backing():
-    """Continuous land under the three rear M3 nuts, tangent to the 1.5 mm web.
-
-    At 197.5 deg the thicker region clears the oblique removal slot by
-    1.13 mm. A 5 mm taper leaves another 5.2 mm before the 200 deg bolt.
-    The extra 0.5 mm inside the web is only for the Boolean union.
-    """
-    f0, f1 = R_FLANGE
-    y = YP - H_BACKING
-    foot = (cq.Workplane("XY").moveTo(f0, y).lineTo(f1, y)
-            .bezier([(242., y), (245., YP), (250., YP)], includeCurrent=True)
-            .lineTo(250., YP + .5).lineTo(f0, YP + .5).close().revolve(360, (0, 0), (0, 1)).val())
-
-    # Taper from the panel end towards the first nut along the tangent.
-    a = 197.5
-    c, s = pxz(1., a)
-    wp = cq.Plane(origin=(220*c, 0, 220*s), xDir=(-s, 0, c), normal=(-c, 0, -s))
-    trim = (cq.Workplane(wp).moveTo(-20, YP).lineTo(0, YP)
-            .bezier([(2., YP), (3., y), (5., y)], includeCurrent=True)
-            .lineTo(5., y - 1).lineTo(-20., y - 1).close().extrude(-40).val())
-    return foot.intersect(sector(220, 255, a - 2, 180. - A_RIM, YP - 5, YO, 40)).cut(trim)
+    """PA12 rear support with one smooth taper into the web in both directions."""
+    from smooth_backing import backing
+    return backing(R_FLANGE, YP, H_BACKING, 180. - A_RIM)
 
 
 def rims():
