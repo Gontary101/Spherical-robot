@@ -8,7 +8,8 @@
 #   gpu.sh usage                    balance and rate
 D=/tmp/claude-0/s/525340786753/scratchpad; C="$D/colabcli/c.sh"; S=${GPU_SESSION:-speed}; W=/content/w; R=/home/user/Spherical-robot
 name=$2; [[ "$1" = usage || "$name" =~ ^[a-z0-9_-]+$ ]] || { echo "name: small letters, digits, - and _"; exit 2; }
-ex() { timeout "${T:-90}" $C exec -s $S -f "$1" 2>&1; }
+[[ "${T:-}" =~ ^[0-9]+$ ]] || T=90                             # T = seconds of one call; a caller's own T (a folder) once broke every copy
+ex() { timeout "$T" $C exec -s $S -f "$1" 2>&1; }
 t=$(mktemp -d -p $D gpu.XXXX); trap 'rm -rf $t' EXIT
 case "$1" in
 sync)

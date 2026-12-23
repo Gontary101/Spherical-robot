@@ -28,7 +28,7 @@ t=$(mktemp -d -p $D cpu.XXXX); trap 'rm -rf $t' EXIT
 last="$D/env/last.$name"
 if [ $S = any ]; then case "$1" in
   sync) rm -f "$D/env/on.speed.$name"
-    for m in sim cad speed; do { CPU_SESSION=$m "$0" "$@" > $t/$m.out 2>&1; sed "s/^/[$m] /" $t/$m.out | tail -2; [ $m = speed ] && grep -q '^SYNCED' $t/$m.out && touch "$D/env/on.speed.$name"; } & done; wait; exit;;
+    for m in sim cad speed; do [ -e "$D/env/closed.$m" ] && [ $m != cad ] && continue; { CPU_SESSION=$m "$0" "$@" > $t/$m.out 2>&1; sed "s/^/[$m] /" $t/$m.out | tail -2; [ $m = speed ] && grep -q '^SYNCED' $t/$m.out && touch "$D/env/on.speed.$name"; } & done; wait; exit;;
   get) S=$(cat $last 2>/dev/null) || { echo "no run of $name yet"; exit 2; };;
   jobs) for m in sim cad speed; do echo "== $m"; CPU_SESSION=$m "$0" jobs; done; exit;;
   run) : ;; *) S=sim;; esac; fi
