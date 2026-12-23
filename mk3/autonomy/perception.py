@@ -505,6 +505,7 @@ class Track:
         self.hits, self.moving, self.person, self.new = 1, False, False, 1.0       # new: share of its points where a moment ago nothing was
         self.r = 0.25
         self.still, self.spot = 0.0, (z[0], z[1], t)
+        self.far = 0.0                                                 # farthest it has been from where it was first seen
         Track.n_id += 1
         self.id = Track.n_id
 
@@ -547,13 +548,12 @@ class Track:
 
 
 class Tracker:
-    COAST = 1.2                    # s a track lives without being seen
-    FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map
+    COAST, STAND = 1.2, 20.0       # s a track lives without being seen; if it stood and the place has not been seen empty
+    FORGET = 5.0                   # s within 0.35 m of one spot after which an object becomes part of the map, unless it has been seen to walk
 
     def __init__(self):
         self.suspects = []                                             # compact new things that may turn out to walk
         self.tracks, self.settled = [], []                             # settled: (x, y, until) of what has just gone to the map
-        self.stood = []                                                # people who walked and now stand: things of the map, but still people
         self.t, self.own = None, 0.0                                   # own: height of the ground on which the robot stands
 
     def update(self, t, L, o, zr, inside, c, free, thru, hit, born, h, g, n, corner):
@@ -605,18 +605,20 @@ class Tracker:
         for j, z in enumerate(Z):
             if j not in used and all(np.linalg.norm(z - k.x[:2]) > 0.45 for k in T):
                 T.append(Track(z, t))
-        done = [k for k in T if k.still > self.FORGET or (not k.person and t - k.t0 > 2.5)]        # not moving (any more): the map's
-        self.settled += [(k.x[0], k.x[1], t + 1.5) for k in done]
-        self.tracks = [k for k in T if k not in done and t - k.seen < (self.COAST if k.person else 0.35)]
+        def proven(k):                                                 # it did walk: a person as long as it is there, however still it stands
+            return k.person and k.far > 0.5
 
-        def there(k):                                                  # until the place is seen empty or somebody sets off from it
+        def empty(k):                                                  # rays go through where it stood
             i, j = int((k.x[1] - corner[1]) / CELL), int((k.x[0] - corner[0]) / CELL)
-            w = slice(max(i - 3, 0), i + 4), slice(max(j - 3, 0), j + 4)
-            return (0 <= i < n and 0 <= j < n and not (hit[w].max() < t - 1.0 and (free[w] > t - 0.5).mean() > 0.7)
-                    and all(np.linalg.norm(q.x[:2] - k.x[:2]) > 0.45 for q in self.tracks))
-        for k in done:
-            k.x[2:], k.r = 0.0, max(k.r, 0.25)
-        self.stood = [k for k in self.stood + [k for k in done if k.person and np.linalg.norm(k.x[:2] - k.z0) > 0.5] if there(k)]
+            w = free[max(i - 2, 0):i + 3, max(j - 2, 0):j + 3]
+            return w.size == 0 or (w > t - 0.5).mean() > 0.7
+        for k in T:
+            k.far = max(k.far, float(np.hypot(*(k.x[:2] - k.z0))))
+            if t - k.seen > 0.35 and k.still > 1.0:                    # hidden for a moment, but they were standing
+                k.x[2:] = 0.0
+        done = [k for k in T if not proven(k) and (k.still > self.FORGET or (not k.person and t - k.t0 > 2.5))]        # not moving (any more): the map's
+        self.settled += [(k.x[0], k.x[1], t + 1.5) for k in done]
+        self.tracks = [k for k in T if k not in done and (t - k.seen < (self.COAST if k.person else 0.35) or proven(k) and k.still > 1.0 and t - k.seen < self.STAND and not empty(k))]
         return near_mask(L, self.tracks) | (cand & fresh)
 
     @staticmethod
@@ -699,8 +701,7 @@ class Tracker:
     def people(self, all=False):
         """Confirmed moving objects: (id, x, y, vx, vy, position sigma, speed sigma, radius, seconds since seen). all: also those
         not yet confirmed. The map leaves them out from the second sighting on, so whoever moves the robot must know of them."""
-        return [(k.id, *k.x, math.sqrt(k.P[0, 0]), math.sqrt(k.P[2, 2]), k.r, self.t - k.seen) for k in self.tracks if k.person or (all and k.hits >= 2)] + [
-            (k.id, *k.x, 0.05, 0.0, k.r, 0.0) for k in self.stood]
+        return [(k.id, *k.x, math.sqrt(k.P[0, 0]), math.sqrt(k.P[2, 2]), k.r, self.t - k.seen) for k in self.tracks if k.person or (all and k.hits >= 2)]
 
 
 def near_mask(P, tracks):

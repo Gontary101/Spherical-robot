@@ -437,6 +437,8 @@ class Atlas:
         self.shut, self.open = np.zeros(self.shape, bool), np.ones(self.shape, bool)
         self.grade = np.nan_to_num(np.array(prior.get("grade", np.zeros((2,) + self.shape)), np.float32))
         self.last = np.full(self.shape, -1e9, np.float32)            # when a cell was measured
+        self.narrow = np.full(self.shape, -np.inf, np.float32)       # until when the robot is taken not to fit there, though the map has room for it
+        self.tight, self.n_narrow = np.full(self.shape, np.inf, np.float32), 0         # since when that has been so
         self.jams, self.n_jams = [], 0                               # places where it did not get through: x, y, radius, until
         self.since = np.full(prior["occ"].shape, np.inf, np.float32)
         self.goal, self.G, self.dirty, self.t, self.t_forgot = None, None, True, -1e9, -1e9
@@ -465,11 +467,22 @@ class Atlas:
             self.grade[:, i, j] = g
         self.dirty |= bool((was & ~new).any() or (new & ~was & self.open[i, j]).any())       # beside a wall it changes nothing
 
+    def fits(self, x, y, seen, until, t):
+        """What the field around the robot knows of the cells it has seen: -inf the robot fits, else until when that counts as closed. The two have to
+        say the same, or the way turns round as soon as a closed gap is out of the smaller one, and round again when it is back."""
+        i, j, k = self.cells(x, y)
+        k &= seen
+        i, j, u = i[k], j[k], until[k]
+        no = u > t
+        self.tight[i, j] = np.where(no, np.minimum(self.tight[i, j], t), np.inf)
+        self.narrow[i, j] = np.where(no, np.where(t - self.tight[i, j] >= self.LASTS, u, self.narrow[i, j]), -np.inf)
+
     def field(self, goal, t):
         """Seconds to the goal (map frame) on the map's cells."""
         goal = tuple(np.round(goal, 2))
         self.jams = [q for q in self.jams if q[3] > t]
-        self.dirty |= len(self.jams) != self.n_jams
+        narrow = (self.narrow > t) & self.free if self.G is not None else self.narrow > t
+        self.dirty |= len(self.jams) != self.n_jams or abs(int(narrow.sum()) - self.n_narrow) > 3
         if goal != self.goal or (self.dirty and t - self.t > self.AGAIN):
             c = self.p["cell"]
             wall = self.p["occ"] | self.shut | (self.step > self.max_step) | self.p.get("closed", False)
@@ -478,7 +491,9 @@ class Atlas:
             self.n_jams = len(self.jams)
             D = np.minimum(ndi.distance_transform_edt(~wall) * c, 3.0) - 0.4 * c - BALL
             L = dict(sx=self.grade[0], sy=self.grade[1])
-            ok = (D > -0.05) & (np.hypot(L["sx"], L["sy"]) < Caps.long)
+            self.free = (D > -0.05) & (np.hypot(L["sx"], L["sy"]) < Caps.long)
+            narrow = (self.narrow > t) & self.free
+            ok, self.n_narrow = self.free & ~narrow, int(narrow.sum())
             S = slowness(D) + (0.0 if "seen" not in self.p else np.where(self.p["seen"], 0.0, 0.6)) + np.where(self.step > 0, 1.0 / Caps.v_climb + 1.2 + Caps.square_up / c / 2, 0.0)
             R = []
             for sa, sb, a, b, n, u, v in edges_of(self.shape):
@@ -498,8 +513,9 @@ class Atlas:
 
     def forget(self, t):
         """Shut in: what was found closed may have moved on. All of it is open again until it is seen."""
-        if self.shut.any() and t - self.t_forgot > 40.0:
+        if (self.shut.any() or self.n_narrow) and t - self.t_forgot > 40.0:
             self.shut[:], self.since[:], self.dirty, self.t_forgot = False, np.inf, True, t
+            self.narrow[:], self.tight[:] = -np.inf, np.inf
 
     def at(self, x, y):
         """Seconds to the goal at points: the best cell within one of them."""
@@ -525,6 +541,7 @@ class GlobalPlanner:
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
         self.goal = self.goal_h = None
         self.chosen = np.zeros((0, 2))       # the way it is on (odometry frame): it stays cheaper by KEEP, or two ways that cost the same send it to and fro
+        self.standing = []                   # people who have stood for a while: things in the way, but not of the map (x, y, radius, until)
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
 
@@ -620,7 +637,7 @@ class GlobalPlanner:
                 g = np.where(ins & ~known, g[:, iy.clip(0, g.shape[1] - 1), ix.clip(0, g.shape[2] - 1)], 0)
                 sx, sy = np.where(ins & ~known, c * g[0] + s * g[1], sx), np.where(ins & ~known, c * g[1] - s * g[0], sy)
         tall0 = tall.copy()                                         # without people and other passing things
-        for x, y, r, until in self.blocked:
+        for x, y, r, until in self.blocked + self.standing:
             if until > t:
                 tall |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < r * r
         crowd = np.zeros(tall.shape, bool)                          # somebody standing in the way: dear, not closed, or the robot goes round the block for a person who moves on
@@ -730,7 +747,9 @@ class GlobalPlanner:
         mine = self._mine(L)
         S = S * mine
         self._follow()
-        ok = (D > np.where(mine < 1.0, -0.08, -0.05)) & (t - self.closed[a[1]:b[1], a[0]:b[0]] > self.STALE)
+        room, shut = D > np.where(mine < 1.0, -0.08, -0.05), self.closed[a[1]:b[1], a[0]:b[0]] + self.STALE
+        ok = room & (t > shut)
+        L["until"] = np.where(room, shut, np.inf)
         rows, cols, wts = [], [], []
         cphi, sphi = np.cos(L["phi"]), np.sin(L["phi"])
         E = L["edge"] > 0
@@ -775,6 +794,7 @@ class GlobalPlanner:
         mx, my = to(L["X"][None, :], L["Y"][:, None])
         self.atlas.max_step = self.max_step
         self.atlas.learn(mx, my, L["seen"], L["solid"], t, (c * L["sx"] - s * L["sy"], s * L["sx"] + c * L["sy"]) if Caps.ramp_rules else None)
+        self.atlas.fits(np.broadcast_to(mx, ok.shape), np.broadcast_to(my, ok.shape), L["seen"], L["until"], t)
         self.atlas.field(to(*g), t)
         if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
             self.atlas.forget(t)

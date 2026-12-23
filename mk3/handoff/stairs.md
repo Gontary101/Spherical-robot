@@ -1,15 +1,15 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
-- **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
-- Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
-- Open: force along the arm at its root when the REAR tip lands: 35 of 97 climbs above 515 N at 100 Hz, worst 1,107 N. Cause found: the climber took the rear tip for standing while it was still 15 to 35 mm in the air, and the drive then swung the nose up and threw the tip onto the tread.
-- In work: a repair of that (12 tuning climbs: worst 484 N instead of 643, mean 329 instead of 450), then the climb that waited, then a new proof on seeds 14000 to 14199.
-- Standing: stopped on the stairs it stays 60 s, held (4 of 4) and with the motors off (5 of 5, moved at most 13 mm).
+23 Dec 2026, 01:10 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
+- **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in this folder are that state.
+- **`stairs/next/` is the working state, not proven.** Rehearsal on tuning seeds 15700 to 15919 with all limits, short blows included: B1 99 of 100 to the end, 97 inside; B2 28 of 30, B3 25 of 29 inside (mark 27 of 30); A 16 of 16 begun, 14 refused; C 9 of 9 stand; D (localisation jumps) 20 of 20 to the end, no fall.
+- **The second proof has not started,** because that rehearsal had 1 HARD stop (15778) and 1 climb that rolled back 5 steps (15855, it would have wrecked the robot). Both at friction .65, both decided in the last 20 deg of a step: the drive was cut because of the high nose, or the climber turned back although it was over the edge or fast enough.
+- In work: in the last 20 deg the wheels always carry the weight over the top, no going back except when it really rolls back. Both climbs then reach the end; five variants are being compared on slippery ground (.60 to .68).
+- Then: new rehearsal on fresh seeds. All marks met and no HARD stop: commit, proof on 14000 to 14219. Another HARD stop: talk with the coordinator before any more tuning.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Blocked by: nothing.
-- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
+- Blocked by: free lanes on the rented machine.
+- Go on with: `bash mk3/stairs/next/proof.sh /tmp/reh 4 16500` (all blocks A to D, about 230 climbs, 20 minutes with 1 process)
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.

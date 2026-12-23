@@ -291,7 +291,7 @@ def B_MODS(cargo=None):
     return q
 
 
-F_PACK, F_DRAWER, F_BAY = (90.0, 75.0, 90.0), (90.0, 150.0, 200.0), (150.0, 90.0, 200.0)
+F_PACK, F_DRAWER, F_BAY = (90.0, 75.0, 90.0), (215.0, 270.0, 440.0), (150.0, 90.0, 200.0)
 
 if __name__ == "__main__":
     sys.exit(1 if main(*[float(q) for q in sys.argv[1:]]) else 0)

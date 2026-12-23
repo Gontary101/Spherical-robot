@@ -28,7 +28,7 @@ DATA, BAD, ROWS = L.load(), [], []
 def row(part, what, val, allow, unit="MPa", need=1.15, note=""):
     sf = allow / max(abs(val), 1e-9)
     ROWS.append((part, what, sf, need))
-    BAD.extend([part] * (sf < need))
+    BAD.extend([part] * int(sf < need))
     print(f"   {part:12s}{what}: {val:.{3 if abs(val) < 1 else 1}f} {unit} of {allow:.{2 if allow < 10 else 0}f}{note}   SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}", flush=True)
 
 
@@ -172,7 +172,7 @@ def pack():
     up = lambda r, a, b: [cyl(r, (x, a, z), (x, b, z)) for x, z in at_]
 
     def slab(y, lip):                                               # to the wall of the housing, pockets 4 mm deep, lip 1 mm
-        s = B.prism(ol(1.6), y, y + 5).cut(box(-300, 300, y - 1, y + 6, -145.0, 0), *[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))])
+        s = B.prism(ol(1.6), y, y + 5).intersect(sector(161.9, 240, -150, -30, y - 1, y + 6, 48)).cut(*[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))])
         a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
         return max(s.cut(*up(B.CELL["d"] / 2, a, b), *up(8.6, y - 1, y + 6)).clean().Solids(), key=lambda q: q.Volume())
     a, b = yt - 5.3, yt - 2.2

@@ -26,4 +26,4 @@ The T4's numbers are from town J5, the L4's from J6. Kerb view: town without rob
 |---|---|---|
 | sending town and workshop | 418 s (1.4 GB, unpacked size) | 110 to 135 s (625 MB, compressed) |
 | installing Blender | 6 s, beside it | 6 s, beside it |
-| building the programs for the first workshop frame | 245 s | @KERN@ |
+| building the programs for the first workshop frame | 245 s | 0.4 s (stored programs, sent along; same card and driver only) |

@@ -57,6 +57,7 @@ class Autonomy:
         self.touch = None
         self.askew, self.start, self.careful = False, dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
         self.stopped_by, self.gave, self.slowed, self.walled, self.busy = "", -1e9, 0.0, 0, False      # what _gate did; seconds slowed to less than half for people
+        self.turned, self.far_was = [], math.inf                    # when the way became longer all at once; time to the goal a second ago
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
         self.loose = 2                                              # how badly the position is held here (perception.holding)
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
@@ -76,6 +77,7 @@ class Autonomy:
     def go_to(self, xy, heading=None, frame="map", r=0.25):
         """Goal in the prior map's frame (the start frame when there is no prior map) or in the odometry frame."""
         self.goal = dict(xy=np.asarray(xy, float), h=heading, frame=frame, r=r)
+        self.turned, self.far_was = [], math.inf
         self.t_far = self.t_near = -9.0
         self.arrived = False
         self.edge = self.escape = None
@@ -488,9 +490,17 @@ class Autonomy:
         # people standing still are in the way; walking ones are the local planner's business
         room = max(min(self._air(), self.SLOW) + 0.02, 0.0)           # (whoever has come nearer than that does not shut the robot in)
         still = [(q[1], q[2], q[7] + room, t + 1.0) for q in self.people if math.hypot(q[3], q[4]) < 0.2]
+        stay = {k.id for k in self.tracker.tracks if k.still > self.tracker.FORGET}
+        f.standing = [(q[1], q[2], q[7] + room, t + 1.0) for q in self.people if q[0] in stay]         # not going to move on: another way, if there is one
         if t - self.t_far >= 0.99 or f.G is None:
             f.far(self.pos[:2], self.p2m, t, still)
             self.t_far = t
+            far = f.far_at(self.pos[:2])
+            if far > self.far_was + 5.0:                            # turned round by what it found out. Again and again within a minute or two: a fault, to be seen in the log
+                self.turned = [q for q in self.turned if t - q < 120.0] + [t]
+                if len(self.turned) >= 4:
+                    self.log.append(dict(t=round(t, 1), state="fault", why=f"goes to and fro between two ways: {len(self.turned)} turns in 2 min, {self.far_was:.0f} s or {far:.0f} s"))
+            self.far_was = far
             if not math.isfinite(f.far_at(self.pos[:2])):                 # shut in: the jams that are older may have cleared
                 old = lambda q: q[2] == 0.3 and t < q[3] < t + self.JAM - self.AGAIN  # noqa: E731
                 for J in [f.blocked] + ([f.atlas.jams] if f.atlas is not None else []):
