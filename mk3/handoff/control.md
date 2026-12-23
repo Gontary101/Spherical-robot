@@ -8,9 +8,9 @@ State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `c
 2. A fall ends c6's run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
 3. Rule: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
    "never", people's safety, no number better than measured.
-4. c7 = c6 + jam detection + getting up + a milder reaction to the first blow of an edge. NOT released yet. Counted, once each (below): jam 48 of 48, getting up 24 of 24, falls 24 of 24.
-   Open, once each: 0.6 m/s on unknown ground (`edgespeed.py`, 240 runs, worst below 738 N or it stays at 0.5), c6's 340 runs again (0 falls, 0 above "never"), kerbs.
-   Then it is frozen as `autonomy/tools/c7`. What is not ready when the film records stays out.
+4. c7 = c6 + jam detection + getting up. Same speeds, same reaction to edges. NOT released yet. Counted, once each (below): jam 48 of 48, getting up 24 of 24, falls 24 of 24.
+   Open, once each: c6's 340 runs again (0 falls, 0 above "never", nothing worse), kerbs. Then it is frozen as `autonomy/tools/c7`. What is not ready when the film records stays out.
+   Missions and the film's drives stay with c6; only the film's getting up (and the kerb, if it holds) take c7.
 5. Then: all parts of the bench with it (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
 
 ## c6, the numbers of its release
@@ -37,7 +37,7 @@ One run of every block, map as the robot makes it in the town, noisy sensors 5 m
 Limits and missed marks, published as they are:
 - Slabs with edges of 20 mm: 0.35 m/s on average (its property, see below). Two wheel loads above 600 N in 305 m of slabs, largest 778 N (820 once). In the town by the count of its
   edges: one in about 37 km.
-- One hidden edge at 0.5 m/s, any angle, any height up to 30 mm: at most 703 N. At 0.6: 846 (24 mm). At 0.7: 807 (12 mm) to 1,119 N (30 mm). So 0.6 needs a wheel tested to 900 N.
+- One hidden edge at 0.5 m/s, any angle, any height up to 30 mm: at most 703 N. At 0.6: 628 (12 mm) to 913 N (30 mm). At 0.7: 807 to 1,119 N.
 - Town (two pairs of missions): slowed on 9.7 and 16.1 % of the way, without a true edge near on 7.6 and 8.0 %. A mission takes 1.3 to 2.5 times the planner's own time, 1.00 to 1.11 times
   the time at 0.5 m/s throughout.
 - Missed per 100 true edges crossed (`missed.py`): 85 of 14 mm, 60 of 16, 28 of 18, 11 of 20, none of 24 and 30 mm. 0.5 m/s holds without seeing any.
@@ -73,7 +73,7 @@ Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.2
 - JAM (`control/jam.py`, no extra sensor). Two balances of what the motors do beyond what is explained: of the body about the axle (tilt, its acceleration, the tips' forces) and of the
   wheels on the ground (the push the accelerometer feels). What rubs between wheel and frame shows in both with the same size, a kerb or a push in one only. The smaller one counts.
   More than 6 N m for 0.25 s: that wheel gets no torque any more, the other one stops the robot, it stands on its arms, `ll.blocked` "left / right wheel jammed", `ll.jammed` 0 / 1, until
-  `reset()` by a person. About 3 N m for 3 s: `ll.note` "wheel rubs", 0.2 m/s. A push that does not end (more than 10 N m, mean of 3 s): `ll.note` "held", it stands 3 s and tries again.
+  `reset()` by a person. About 3 N m for 3 s: `ll.note` "wheel rubs", 0.2 m/s. A push that does not end (more than 12 N m, mean of 3 s: slabs read up to 10.3, a leaning person 13.5 to 15.2): `ll.note` "held", it stands 3 s and tries again.
   Counted with `bench/tools/jams.py 7 out.json` (64 runs; left and right, 0 and 4 kg, standing / 0.3 / 1.0 m/s; the force is the one at the gap, radius 0.31 m):
   | what | runs | lets go and stands | force in the first 0.5 s, most | after 0.5 s, most | at the end | stands after | way |
   |---|---|---|---|---|---|---|---|
@@ -94,7 +94,10 @@ Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.2
 - FALLS (`release.py 7 falls 1900 out.json 12`): 0.22 m empty and 0.20 m with 4 kg, any attitude: 24 of 24 stand again by themselves, no contact. KNOWN LIMIT: the fall bounces. In the first 1.3 s after
   the first landing a wheel gets up to 6,099 N, above the 2,180 N of the wheel's page ("once") in 18 of 24, and it leans beyond 15 deg again in 19 of 24; one arm once at 1.18 of
   "never". Wheel and frame are calculated for 11,000 N in that drop, so it does not break, but after every fall wheels, tyres and bearings have to be looked at.
-- FIRST BLOW (`Ride.t_pull`): after the first wheel's blow on unknown ground both wheels pull back with 30 N m for 80 ms, so the second wheel lands before or behind the edge.
+- FASTER ON UNKNOWN GROUND: tried and NOT taken. If both wheels pull back with 30 N m for 80 ms right after the first wheel's blow, the second wheel lands before or behind the edge
+  instead of on it: at 0.6 m/s 120 of 120 runs (12 to 30 mm, 0 to 30 deg, 0 and 4 kg) stay below 738 N, worst 725 N (c6 has 913 there); at 0.7 up to 805 N. But on slabs the body
+  nodded 28 deg forward in 2 of 21 runs when both wheels were off the ground at that moment (c6: 6 deg). So c7 reacts as c6 and stays at 0.5 m/s. Who wants 0.6 has to
+  end the pull by the body's lean, or take a wheel tested to 900 N.
 - `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24.
 - Kerbs: 100 up 11/12, 150 up 9/12, 100 down 9/12, 150 down 12/12 over (a version of 23 Dec, 09:00).
 - The search behind the gentle rise: `bench/tools/cem3.py`, result `bench/tools/getup_gen8.json`; x[:14] is `recover.RISE`, the rest FAST, SOFT, NEAR.

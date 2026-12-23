@@ -102,12 +102,12 @@ def shots():
 
 
 def main():
-    if "shots" in sys.argv: return shots()
+    if "shots" in sys.argv: shots(); sys.exit(0)
     A = Apart(); at = A.unit("robot"); bad, seen = A.check(at); box = {n: [(A.dot[n].min(0) + v).round(4).tolist(), (A.dot[n].max(0) + v).round(4).tolist()] for n, v in at.items()}; b = np.array(list(box.values())); lo, hi = b[:, 0].min(0), b[:, 1].max(0)
     json.dump(dict(key=key(), size=[lo.round(4).tolist(), hi.round(4).tolist()], pieces={n: v.round(6).tolist() for n, v in at.items()}, boxes=box, faults=bad), open(os.path.join(FS.ROBOT, OUT), "w"))
     print(f"{len(at)} pieces drawn apart, {' x '.join(f'{x:.2f}' for x in hi - lo)} m; {seen} pairs near each other, {len(bad)} go through each other {bad[:8]}")
     if bad: sys.exit(1)
-    shots()
+    shots(); sys.exit(0)
 
 
 if __name__ == "__main__": FS.checked(main)
