@@ -40,14 +40,14 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             ("trace_posts", "sign"), ("trace_posts", "bollard"), ("trace_posts", "lamp"), ("stall1_cloth", "stall1_table"), ("stall2_cloth", "stall2_table"), ("stall3_cloth", "stall3_table")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
 # Taken out with J7 (build_scene.GONE), because a shape without a picture is an obstacle that nobody sees: desk_bag (stood on the floor at the desk), desk_apple and
-# desk_bell (on the desk), prop_scarf and prop_coat (on the pegs, where another jacket hangs now, 0.85 m and more above the floor: a picture only, over the robot).
-GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
+# desk_bell (on the desk), prop_scarf and prop_coat (on the pegs, where another jacket hangs now, with its own shape).
+GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, hung_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
-# the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
+# the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth, and the one on the peg, boxes round its folds; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
 # the open ends under the tables of the stalls, the air between the goods and the opening between the two boards of the fence, both too small for the robot;
 # heaps behind that fence.
-# how far (mm) something may stand out of its collision shape: 2 on the ground, 5 elsewhere, and these two, soft and above the robot
-PROUD = dict(hung_jacket=25.0, trace_papers=9.0)
+# how far (mm) something may stand out of its collision shape: 2 on the ground, 5 elsewhere, and this one, soft and above the robot
+PROUD = dict(trace_papers=9.0)
 JOB, PARTS = {}, 12                                         # what the parallel parts share
 ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
 # (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)

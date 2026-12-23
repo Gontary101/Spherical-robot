@@ -20,6 +20,24 @@ CELL, HALF, NEW = 0.1, 15.0, 8.0                                   # m: cell, ha
 N = int(2 * HALF / CELL)
 
 
+class Mounting:
+    """How the LiDAR is turned against its believed mounting: estimated by the filter only (LIO.C), read by autonomy (MAP.md). ok: 6 s after the robot has turned by half a turn, or 60 s after switching on, or from the start with the
+    calibration of an earlier drive. From then on its tilt was at most 0.33 deg wrong, 0.13 to 0.29 deg in 95 % of the time (9 drives); before that it can be worse than none. A blow that bends the mast is not noticed."""
+
+    def __init__(self):
+        self.yaw = self.lo = self.hi = self.since = None
+
+    def __call__(self, f):
+        yaw = math.atan2(f.R[1, 0], f.R[0, 0])
+        if self.yaw is None:
+            self.yaw = self.lo = self.hi = yaw
+        self.yaw += math.remainder(yaw - self.yaw, 2 * math.pi)
+        self.lo, self.hi = min(self.lo, self.yaw), max(self.hi, self.yaw)
+        if self.since is None and self.hi - self.lo > math.radians(170):
+            self.since = f.t
+        return f.C.copy(), f.cal is not None or f.t - f.t0 > 60 or self.since is not None and f.t - self.since > 6
+
+
 class Tile:
     def __init__(self, key):
         self.key = key

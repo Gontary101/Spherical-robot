@@ -10,6 +10,7 @@ A loop moves the pieces in `map` and gives a new `p2m`; nothing in `odom` moves.
 | | when | what |
 |---|---|---|
 | `odom` | 10 Hz | pose, vertical in the body, `lost` = `LIO.lost()`: no scan has fitted for 0.3 s, or it is in somebody's hands or falling. **Stop on it.** |
+| `mount`, `mount_ok` | 10 Hz, read only | 3 x 3 turn C of the LiDAR against its believed mounting (`mapper.Mounting`). While `mount_ok`, autonomy turns the LiDAR's points before anything else: x' = C (x - L) + L, L = optical centre in the body; the attitude in `odom` stays as it is. `mount_ok`: 6 s after half a turn on the spot, or after 60 s. From then on at most 0.33 deg wrong (tilt, 9 drives; half a turn at the start: 0.04 to 0.10 deg after 10 s). Estimated here and nowhere else. For the LiDAR only: the depth cameras' mounting is estimated by nobody |
 | `p2m` | with every change | (c, s, tx, ty) as in `stack.py`, a number that counts up, and `sure`, three states (below): False (then there is no map pose, `p2m` = None), `"provisional"`, True |
 | `prior` | when pieces moved more than half a cell (5 cm), at most every 3 s | the dict `stack.py` has already: `occ`, `cell` 0.1, `origin`, `step`, `closed`, `stairs`, `roads`, and new: `grade` (gx, gy per cell: rise over run in the map frame, mean over 0.5 m, nan where not seen), `t` (time of the newest scan in it) |
 

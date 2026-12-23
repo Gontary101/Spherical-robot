@@ -393,8 +393,10 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             lo, hi = lo + 0.006, hi - 0.006
             c = max(1, int(round((hi[2] - lo[2]) / 0.06))) if n.startswith(("prop_", "hung_")) else 1
             T = v[t[k]]
-            for a, b in zip(np.linspace(lo[2], hi[2], c + 1)[:-1], np.linspace(lo[2], hi[2], c + 1)[1:]):
+            ys = np.linspace(lo[1], hi[1], 1 + (max(1, int(round((hi[1] - lo[1]) / 0.08))) if n.startswith("hung_") else 1))      # hanging cloth has sleeves and folds: columns too
+            for a, b, c0, c1 in ((a, b, c0, c1) for a, b in zip(np.linspace(lo[2], hi[2], c + 1)[:-1], np.linspace(lo[2], hi[2], c + 1)[1:]) for c0, c1 in zip(ys[:-1], ys[1:])):
                 w = slab(T, a, b)
+                w = w[(w[:, 1] >= c0 - 0.008) & (w[:, 1] <= c1 + 0.008)] if len(ys) > 2 else w
                 if len(w):
                     l, h = w.min(0), w.max(0)
                     put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
@@ -450,8 +452,15 @@ def main():
     ap.add_argument("--only", default=",".join(ALL))
     ap.add_argument("--out", default=os.path.join(OUT, "campus.blend"))
     ap.add_argument("--dry", action="store_true", help="keep the last map of the drying ground")
+    ap.add_argument("--shapes", action="store_true", help="only measure the small shapes of dressing.json again, from the finished scene, and stamp the scene with them")
     a = ap.parse_args()
     parts, state = a.only.split(","), L.stamp()
+    if a.shapes:
+        bpy.ops.wm.open_mainfile(filepath=a.out, use_scripts=False, load_ui=False)
+        was = json.loads(bpy.context.scene["state"])
+        assert {k: v for k, v in was.items() if k != "dressing.json"} == {k: v for k, v in state.items() if k != "dressing.json"}, "the scene is from other files: build it again"
+        dressing()
+        return save(a.out, state)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     campus, studio = collection("campus"), collection("studio")
     settings()
@@ -475,17 +484,21 @@ def main():
     for n, (loc, at, f) in CAMS.items():
         cam("cam_" + n, loc, at, f)
     bpy.context.scene.camera = bpy.data.objects["cam_street"]
-    state["dressing.json"] = L.stamp()["dressing.json"]         # written by this run, the others were read
-    bpy.context.scene["state"] = json.dumps(state)
-    os.makedirs(os.path.dirname(a.out), exist_ok=True)
     for im in bpy.data.images:
         if im.users == 0:
             bpy.data.images.remove(im)
-    tmp = a.out + ".tmp.blend"
+    save(a.out, state)
+
+
+def save(out, state):
+    state["dressing.json"] = L.stamp()["dressing.json"]         # written by this run, the others were read
+    bpy.context.scene["state"] = json.dumps(state)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    tmp = out + ".tmp.blend"
     bpy.ops.wm.save_as_mainfile(filepath=tmp, compress=False)
-    os.replace(tmp, a.out)                                   # readers never see half a file
+    os.replace(tmp, out)                                   # readers never see half a file
     tris = sum(len(o.data.loop_triangles) if o.data.loop_triangles else len(o.data.polygons) * 2 for o in bpy.data.objects if o.type == "MESH")
-    print("saved", a.out, "triangles about", tris)
+    print("saved", out, "triangles about", tris)
 
 
 if __name__ == "__main__":

@@ -154,18 +154,17 @@ their conditions (how many runs, which seeds, which law). When something was wro
 
 ## 9. Live: the section "Now" of every note
 <!-- live:start -->
-### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 05:14 UTC)
-Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
-- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.7 kg and 39.7 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
-  (first yield 0.226 / 0.206 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
-- **Limit:** on both wheels at once only with the body upright within 30 deg; tumbled or switched off 0.05 m, because the rims of the side plates meet the ground. Decided, no metal (reasons below).
-- **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
-  landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
-  the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
-- **Waiting:** `calc_room.py`, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
-- **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
-- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
+### wheel (`mk3/handoff/wheel.md`, changed 23 Dec, 09:50 UTC)
+Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
+- **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. On today's stiff frame that gives 0.94 kN on the rim; pan and deck do not bear it.
+- **Way out, chosen and accepted:** a printed rim of its own (PA12, five segments a side) that bends aside; the metal ends at r 246. Body is drawing it (`body.rims()`), not in the repository's `body.py` yet.
+  First result on the drawn solids, fast model of the landing, full solid elements of the ring: 58 N instead of 940. Accepted limit 170 N. **Not proven on the full mesh of the frame yet.**
+- **Ways that are out:** cut-back rim, shims at the ends of pan and deck (factor 0.35 and 0.78), slots in the metal rim (435 N; only reserve). Reasons below.
+- **Running:** strain of the ring as it is really held (nuts, holes for the belt panel's lugs).
+- **Next:** put the ring into `calc_room.py` (its frame has no printed rim yet), then run it on the body's final solids. 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the body (`body.md`): drawing of the ring, strip of carbon as a part, belt panel behind the ring.
+- **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (25 minutes, 10 GB). Last line of both: `0 below their minimum`.
 
 ### body (`mk3/handoff/body.md`, changed 23 Dec, 08:43 UTC)
 Changed 23 December, 08:45 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.**

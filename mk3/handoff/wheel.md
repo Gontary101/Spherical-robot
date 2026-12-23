@@ -1,17 +1,16 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finished, its last check waits for the body.
-- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, 0 below their minimum, at 35.7 kg and 39.7 kg with cargo. Drop on any point without yield: 0.22 m empty, 0.20 m with 4 kg
-  (first yield 0.226 / 0.206 m, frame taken as rigid). Straps, rim and snout stand 1,000 such landings; bearings and printed shell repeated: not calculated.
-- **Limit:** on both wheels at once only with the body upright within 30 deg; tumbled or switched off 0.05 m, because the rims of the side plates meet the ground. Decided, no metal (reasons below).
-- **Room round the wheel** (`calc_room.py`, body as of 18:44, frame as of 19:30): 1.26 mm or more in use (1.0 asked), 0.68 in a side blow of 400 N (0.5 asked), battery 1.77 and arches 1.68 in the
-  landing (1.0 asked). That run had 2 items below their minimum: plate_L/R against the wheel's edge ring in the landing, 0.47 mm (0.5 asked). Cause: the check left out the bearings' play. Corrected;
-  the 4 worst landings repeated: 0.66 mm. Forces with the correction, all pitches, nominal shell: 683 N on the rim, 0.82 mm of the strip left (0.5 asked), inner bearings 20.1 of 20.4 kN.
-- **Waiting:** `calc_room.py`, because the body's plates change first. Adapted to the new body (mast box and bays hang on the ring between the drives); tried on a coarse mesh, it runs.
-- **Next:** when the body is final, `calc_room.py` on it, the first run of the corrected check over all landings. 0 below their minimum: write "wheel frozen" here.
-- **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
-- **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
+Changed 23 December, 09:55 UTC. **Not frozen:** the wheel is finished, its last check waits for the body's new printed rim.
+- **Works** (calculated, nothing measured): `calc_wheel.py` 111 checks, `calc_arm.py` 105 checks, 0 below their minimum (35.7 kg, 39.7 kg with cargo). Drop without yield 0.22 m empty, 0.20 m with 4 kg.
+- **The edge force:** in a tilted landing the wheel's edge comes in by up to 8 mm at the rim of the side plate, seam 3 mm. On today's stiff frame that gives 0.94 kN on the rim; pan and deck do not bear it.
+- **Way out, chosen and accepted:** a printed rim of its own (PA12, five segments a side) that bends aside; the metal ends at r 246. Body is drawing it (`body.rims()`), not in the repository's `body.py` yet.
+  First result on the drawn solids, fast model of the landing, full solid elements of the ring: 58 N instead of 940. Accepted limit 170 N. **Not proven on the full mesh of the frame yet.**
+- **Ways that are out:** cut-back rim, shims at the ends of pan and deck (factor 0.35 and 0.78), slots in the metal rim (435 N; only reserve). Reasons below.
+- **Running:** strain of the ring as it is really held (nuts, holes for the belt panel's lugs).
+- **Next:** put the ring into `calc_room.py` (its frame has no printed rim yet), then run it on the body's final solids. 0 below their minimum: write "wheel frozen" here.
+- **Blocked by:** the body (`body.md`): drawing of the ring, strip of carbon as a part, belt panel behind the ring.
+- **To go on:** `python3 mk3/cad/calc_ring.py` (ring alone, some minutes, 8 GB, needs pypardiso), then `python3 mk3/cad/calc_room.py` (25 minutes, 10 GB). Last line of both: `0 below their minimum`.
 
 ## What the next owner must know
 **Files:** `wheel.py` (parts), `calc_wheel.py` (strength, drop, life), `wheel_fe.py` (shell, finite elements), `wheel_crown.py` (crown pad on ground and nosing), `tyre.py` (load against compression, for
@@ -24,9 +23,18 @@ Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finis
 - Tread or shell: `wheel_crown.py`, `tyre.py`, `calc_wheel.py` (fails when `sim/model.py` differs by more than 10 %), `pad_shapes.py`. Then every simulation and film recording is void.
 - To use one build of the CAD for several checks: `freeze.py --tree --work DIR --prepare`, see `body.md`.
 
-**Loads the body must bear from the wheel** (hub, both sides of the frame): 11.0 kN / 6.31 kN / 674 N m (35.7 kg from 0.22 m) and 9.34 kN / 7.22 kN / 600 N m (39.7 kg from 0.20 m), and 700 N on the rim of a side plate. `calc_drop.py` holds them.
+**The printed rim of the side plates** (`calc_ring.py`, drawn in `body.py`; numbers by the fast model where not said otherwise)
+- Section: web r 238 to 279, |y| 60 to 61.5; lip r 279 to 287, |y| 60 to 65, light line behind it; strip of carbon 4 x 2 mm at r 280 to 282 through the joints; flange r 228 to 238 under the plate's end (milled to
+  |y| 61.6, end at r 246 rounded) and under the arch. Ends at -39 and 219 deg, joints 1.2 mm. 143 g a side, lowest mode 112 Hz.
+- Rule for a hand (replaces "no contact at 50 N, seam 2.4 mm"): touching the turning wheel is allowed, on rubber or round edges, and it springs back. It touches at some 40 N; at 50 N about 10 N rub on the wheel.
+- Behind it needs free: |y| 57 at r 257, 55 at r 267, 51.6 at r 284. Belt panel at 55.6 only up to r 276, further out 51.5; otherwise 162 N instead of 4.
+- Allowed strain 2.5 %, half of what HP bends its test bars to. The fatigue value (41 MPa at 100 loads) is a line extended beyond its tests: bench test in `cad/PRINTING.md`.
+- Fall on both wheels, tumbled: ring undamaged up to 0.06 m; above that segments are lost and nothing else of it, up to 0.22 m (0.6 kN on the plate's edge). The metal stays 34 mm off the ground.
+- Why not metal: with shims pan and deck get 0.35 and 0.78 of the asked 1.0 when upright; a slotted metal rim still takes 435 N and needs its corners shaped. A cut-back rim opens the seam to the eye.
+- How often (1,000 landings drawn at random, **assumed, not measured**; stiff rim as it was): upright within 30 deg 53 over 0.3 kN, 6 over 0.5, 0 over 0.7; any pitch 126, 73, 27.
+
+**Loads the body must bear from the wheel** (hub, both sides of the frame): 11.0 kN / 6.31 kN / 674 N m (35.7 kg from 0.22 m) and 9.34 kN / 7.22 kN / 600 N m (39.7 kg from 0.20 m), and 170 N from the printed rim on the end of a side plate or its arch (700 N on the old metal rim).
 On both wheels at once: 5.0 kN straight up at each hub (5.2 with cargo), at |y| 90 to 109, 36 g on the body for 12 ms.
-The wheel's own largest force on the rim is 683 N (all pitches, nominal shell; in the last full run the softer shell gave less).
 
 **Why things are as they are**
 - 0.22 m, no longer 0.29: the old number stood on a guessed give of the frame. The new one takes the frame as rigid, the hardest case, so no change of the body can make it wrong. The static rating

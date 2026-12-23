@@ -26,6 +26,7 @@ E_PA, E_COLD, E_CFK, NU = 1700.0, 2400.0, 130e3, .35               # MPa; at -10
 RHO_PA, RHO_CFK = 1.01e-9, 1.6e-9                                   # t/mm3
 ALLOW, RUB = 2.5, 1.0                                               # %, half of what the bars of the data sheet are bent to; friction of rubber on the ring (assumed, high)
 R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp ends; the plate ends; air between web and plate in between
+Y_PLATE, Y_ARCH, A_PLATE = 61.6, 65.0, 20.0                         # |y| of the metal over the flange: end of the plate; between A_PLATE and its mirror image (deg) the arch
 R_LIP, T_WEB = 287.0, 1.5
 FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)
 PULL, SPEED = 50.0, 1.0                                             # N by a hand at the lip; m/s of the wheel's edge
@@ -63,9 +64,10 @@ def lcp(M, q):
 
 
 class Ring:
-    """One side (the left one) as solid elements, fixed where it is clamped. shapes: name -> solid, "strip" in the name of the carbon."""
+    """One side (the left one) as solid elements. shapes: name -> solid, "strip" in the name of the carbon. screws: their (x, z); held there by the nuts, elsewhere the metal over it
+    can only press. Without screws: held everywhere up to R_ROOT, the stiffest it can be."""
 
-    def __init__(self, shapes, E=E_PA, h=4.0):
+    def __init__(self, shapes, E=E_PA, h=4.0, screws=()):
         import calc_drop as D
         self.D = D
         with tempfile.TemporaryDirectory(prefix="ring_") as tmp:
@@ -74,7 +76,18 @@ class Ring:
         self.cfk = np.isin(own, [k for k, n in enumerate(shapes) if "strip" in n])
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])
         self.mod = np.where(self.cfk, E_CFK, E)
-        k = (3 * np.flatnonzero(self.r > R_ROOT + .02)[:, None] + np.arange(3)).ravel()
+        f = np.sort(np.concatenate([self.T[:, list(q)] for q in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))]), 1)
+        f, n = np.unique(f, axis=0, return_counts=True)
+        f = f[n == 1]
+        n, y = np.cross(X[f[:, 1]] - X[f[:, 0]], X[f[:, 2]] - X[f[:, 0]]) / 2, X[f, 1].mean(1)
+        f = f[(abs(n[:, 1]) > .95 * np.linalg.norm(n, axis=1)) & (y > 61.0)]
+        self.tri, self.outer, fix = f, np.unique(f), self.r <= R_ROOT + .02
+        self.loose = len(screws) > 0
+        if self.loose:
+            fix[:] = False
+            m = f[(cKDTree(np.asarray(screws)).query(X[f].mean(1)[:, [0, 2]])[0] < 3.2) & (self.r[f].max(1) < R_PLATE)]
+            fix[m] = True
+        k = (3 * np.flatnonzero(~fix)[:, None] + np.arange(3)).ravel()
         self.free, self.dof = k, np.full(3 * len(X), -1)
         self.dof[k] = np.arange(len(k))
         c = np.zeros((6, 6))
@@ -84,12 +97,6 @@ class Ring:
         for q in self.parts():
             K = K + self.sum(sum(np.einsum("eki,kl,elj,e->eij", H, c, H, J / 24 * self.mod[q], optimize=True) for H, J in (D.strain(X, self.T[q], L) for L in D.GAUSS)), q)
         self.solve = solver(K)
-        f = np.sort(np.concatenate([self.T[:, list(q)] for q in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))]), 1)
-        f, n = np.unique(f, axis=0, return_counts=True)
-        f = f[n == 1]
-        n, y = np.cross(X[f[:, 1]] - X[f[:, 0]], X[f[:, 2]] - X[f[:, 0]]) / 2, X[f, 1].mean(1)
-        flat = abs(n[:, 1]) > .95 * np.linalg.norm(n, axis=1)
-        self.outer, self.inner = f[flat & (y > 61.0)], f[flat & (y < 60.2)]
 
     def parts(self, n=30000):
         return np.array_split(np.arange(len(self.T)), max(1, len(self.T) // n))
@@ -102,20 +109,26 @@ class Ring:
 
     def at(self, r0, r1, ang, half):
         """Nodes of the outer faces between two radii, ang +- half (rad)."""
-        n = np.unique(self.outer)
+        n = self.outer
         return n[(self.r[n] >= r0) & (self.r[n] <= r1) & (abs((self.a[n] - ang + math.pi) % (2 * math.pi) - math.pi) <= half)]
 
-    def move(self, sets):
-        """1 N inward (towards y = 0) on each set of nodes: motions (nodes x 3 x sets)."""
-        R, U = np.zeros((3 * len(self.X), len(sets))), np.zeros((3 * len(self.X), len(sets)))
-        for j, n in enumerate(sets):
-            R[3 * n + 1, j] = -1 / len(n)
-        for i in range(0, len(sets), 32):
-            U[self.free, i:i + 32] = self.solve(R[self.free, i:i + 32]).reshape(len(self.free), -1)
-        return U.reshape(len(self.X), 3, -1)
+    def motion(self, sets, F):
+        """Motion of all nodes (nodes x 3 x columns of F) by the forces F, N inward (towards y = 0) on each set of nodes."""
+        F = np.asarray(F, float).reshape(len(sets), -1)
+        R = np.zeros((3 * len(self.X), F.shape[1]))
+        for n, f in zip(sets, F):
+            R[3 * n + 1] -= f / len(n)
+        R[self.free] = self.solve(R[self.free]).reshape(len(self.free), -1)
+        R[self.dof < 0] = 0
+        return R.reshape(len(self.X), 3, -1)
+
+    def flex(self, sets):
+        """mm inward at one set from 1 N inward on another."""
+        E = np.eye(len(sets))
+        return np.hstack([[-u[n, 1].mean(0) for n in sets] for u in (self.motion(sets, E[:, i:i + 24]) for i in range(0, len(sets), 24))])
 
     def places(self, st):
-        """The places (r0, r1, angle, half width) that exist, the height of their faces, S: mm inward at one from 1 N on another."""
+        """The places (r0, r1, angle, half width) that exist, the height of their faces, S: their flexibility while all are pushed inward (some of the flange then lies on the metal, some not)."""
         self.sets, self.st, self.face = [], [], []
         for s in st:
             n = self.at(*s)
@@ -123,9 +136,28 @@ class Ring:
                 self.sets.append(n)
                 self.st.append((self.r[n].min(), self.r[n].max(), s[2], s[3]))
                 self.face.append(self.X[n, 1].max())
-        self.U = self.move(self.sets)
-        self.S = -np.stack([self.U[n, 1].mean(0) for n in self.sets])
+        self.metal, self.gap = [], []
+        for a in np.arange(-44, 226, 3.0) if self.loose else ():
+            for p, q in ((227, 231), (231, 235), (235, R_ROOT + .1), (R_ROOT + .1, 242), (242, R_PLATE)):
+                n = self.at(p, q, math.radians(a), math.radians(1.5))
+                if len(n) > 3:
+                    self.metal.append(n)
+                    self.gap.append(max(0.0, (Y_ARCH if A_PLATE < a < 180 - A_PLATE else Y_PLATE) - self.X[n, 1].max() - GAP * (self.r[n].mean() < R_ROOT) * (self.X[n, 1].max() < 62)))
+        self.gap = np.array(self.gap)
+        k, W = len(self.sets), self.flex(self.sets + self.metal)
+        self.W, on = W, self.press(np.ones(k), W) > 0
+        i = k + np.flatnonzero(on)
+        self.S = W[:k, :k] - W[:k, i] @ np.linalg.solve(W[np.ix_(i, i)], W[i, :k]) if len(i) else W[:k, :k]
         return self
+
+    def press(self, N, W):
+        """N of the metal on the flange under the forces N on the places."""
+        k = len(N)
+        return lcp(W[k:, k:], self.gap + W[k:, :k] @ N) if len(self.metal) else np.zeros(0)
+
+    def bent(self, N):
+        """Motion of all nodes under the forces N on the places."""
+        return self.motion(self.sets + self.metal, np.r_[N, self.press(N, self.W)])[:, :, 0]
 
     def strain(self, U):
         """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg."""
@@ -210,19 +242,17 @@ def line(what, val, allow, unit, need=1.0, low=True):
 
 # ------------------------------------------------------------------------------------------------ a hand, a strap, a branch
 def pulled(G, wheel, angles):
-    """The lip is pulled out against the wheel, 3 deg wide; the web leans on the plate's end meanwhile. For each angle: N at the touch, way, strain, where; mm at PULL if no wheel were there."""
-    half = math.radians(1.5)
-    grip = [G.at(281.0, 287.0, math.radians(a), half) for a in angles]
-    lean = [n for a in np.arange(-44, 226, 3.0) if len(n := G.at(R_ROOT + 1.0, R_PLATE, math.radians(a), half)) > 3]
-    U, g, out = G.move(grip + lean), len(grip), []
-    W = -np.stack([U[n, 1].mean(0) for n in grip + lean])           # mm inward at i from 1 N inward at j
+    """The lip is pulled out against the wheel, 3 deg wide; the web leans on the plate's end then. For each angle: N at the touch, way, strain, where; mm at PULL if no wheel were there."""
+    grip = [G.at(281.0, 287.0, math.radians(a), math.radians(1.5)) for a in angles]
+    g, out = len(grip), []
+    W = G.flex(grip + G.metal)
     for i, a in enumerate(angles):
-        press = lambda F: lcp(W[g:, g:], GAP - W[g:, i] * F)
+        press = lambda F: lcp(W[g:, g:], G.gap - W[g:, i] * F)
         way = lambda F, x: W[i, i] * F - W[i, g:] @ x
         room, F = wheel - G.X[grip[i], 1].max(), 30.0
         for _ in range(10):
             F *= room / way(F, press(F))
-        out.append((a, F, room, *G.strain(U[:, :, g:] @ press(F) - U[:, :, i] * F), way(PULL, press(PULL))))
+        out.append((a, F, room, *G.strain(G.motion([grip[i], *G.metal], np.r_[-F, press(F)])[:, :, 0]), way(PULL, press(PULL))))
     return out
 
 

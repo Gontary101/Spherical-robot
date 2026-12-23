@@ -25,7 +25,7 @@ import simworld  # noqa: E402
 sys.path.append(HERE)
 import loops as L  # noqa: E402
 from lio import LIO, log3  # noqa: E402
-from mapper import Mapper  # noqa: E402
+from mapper import Mapper, Mounting  # noqa: E402
 from slam import heading  # noqa: E402
 
 S.W["pattern"] = None                                             # scans.rays: its even pattern
@@ -129,7 +129,7 @@ class Together:
         rules = {k: prior[k] for k in ("closed", "stairs", "roads", "cell", "origin") if k in prior}
         c, s = math.cos(sim.s["yaw"]), math.sin(sim.s["yaw"])
         start = pose([*sim.s["pos"]], np.array([[c, -s, 0], [s, c, 0], [0, 0, 1.0]]))
-        self.M, self.S = Mapper(rules, start), Senses(sim, seed) if filtered else None
+        self.M, self.S, self.mounting = Mapper(rules, start), Senses(sim, seed) if filtered else None, Mounting()
         empty = {k: np.zeros_like(prior[k]) if k == "occ" or k == "step" else prior[k] for k in prior}
         self.nav.prior, self.nav.learner = empty, self.M.learn     # the first tick draws with it
         self.last, self.sent, self.number, self.cuts, self.told = None, -9.0, -1, 0, None
@@ -164,6 +164,7 @@ class Together:
             if self.S():
                 p["pos"], p["R"] = f.p.copy(), f.R.copy()
                 p["yaw"], p["lost"] = math.atan2(f.R[1, 0], f.R[0, 0]), f.lost()
+                p["mount"], p["mount_ok"] = self.mounting(f)
                 if len(f.anew) > self.cuts:
                     self.cuts = len(f.anew)
                     M.gap(*f.anew[-1][2:4])

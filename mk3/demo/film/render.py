@@ -97,7 +97,7 @@ def held(qn, s):
 
 def free(qn, s):
     """Blocks with missing frames that nobody renders. Two machines on one shot: the first goes on from the front, the other comes from the end."""
-    have, h = frames(qn, s["id"]), held(qn, s); return [b for b, k in blocks(s).items() if b not in h and set(k) - have]
+    have, h = set() if "--renew" in sys.argv and changed(qn, s) else frames(qn, s["id"]), held(qn, s); return [b for b, k in blocks(s).items() if b not in h and set(k) - have]
 
 
 def other_card(F, qn, s):
@@ -327,7 +327,7 @@ def main():
             lost = (qn == "final" or "--stay" in sys.argv) and any(held(qn, s) for s in rest)      # another machine may still give its blocks back
             if not rest or not lost and "--wait" not in sys.argv: break
             time.sleep(POLL)
-    F = FS.film(); left = {s["id"]: len(wanted(s) - frames(qn, s["id"])) for s in pick(F)}; left = {i: n for i, n in left.items() if n}; os.path.exists(STOP) and os.remove(STOP); say("all frames are here" if not left else "ends; frames still missing: " + ", ".join(f"{i} {n}" for i, n in left.items()))
+    F = FS.film(); old = {s["id"]: changed(qn, s) for s in pick(F) if "--keep" not in sys.argv}; left = {s["id"]: len(wanted(s) - (set() if old.get(s["id"]) else frames(qn, s["id"]))) for s in pick(F)}; left = {i: n for i, n in left.items() if n}; os.path.exists(STOP) and os.remove(STOP); say("all frames are here" if not left else "ends; frames still missing: " + ", ".join(f"{i} {n}" + (f" (here, but {', '.join(old[i])} changed since)" if old.get(i) else "") for i, n in left.items()))
     if "--film" in sys.argv and not left and (c := claim(qn, "film")): subprocess.run([FPY, os.path.join(HERE, "finish.py"), "film", qn], check=True, cwd=HERE)
 
 

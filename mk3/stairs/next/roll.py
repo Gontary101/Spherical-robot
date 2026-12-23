@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:42 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -210,9 +210,10 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                 for h,F_ in ((0,sens[q1+1]),(1,ez_*sens[q1]-ex_*sens[q1+2]),(2,ex_*sens[q]+ez_*sens[q+2])):
                     rt[j,h]+=al1*(F_-rt[j,h])
                     if k*dt>.3:
-                        if h==0 and abs(rt[j,0])>out[85]: out[90]=k*dt; out[91]=10*int(mem[1])+mem[0]; out[92]=j
                         out[82+h]=max(out[82+h],abs(F_)); out[85+h]=max(out[85+h],abs(rt[j,h]))
-                        if h==2: out[93+j]=max(out[93+j],abs(rt[j,2]))      # along, 100 Hz: front arm, rear arm
+                        if h==2:                                    # along, 100 Hz: front arm, rear arm; where the most of its limit: time, 10 x step + mode, arm
+                            if abs(rt[j,2])*(1. if j==0 else 600./570.)>max(out[93],out[94]*600./570.): out[90]=k*dt; out[91]=10*int(mem[1])+mem[0]; out[92]=j
+                            out[93+j]=max(out[93+j],abs(rt[j,2]))
             for j in range(2):
                 a=(aF,aR)[j]; sg=1. if j==0 else -1.; q=6+6*j
                 Fx,Fy,Fz=-(sens[q]+sens[q+3]),-(sens[q+1]+sens[q+4]),-(sens[q+2]+sens[q+5])

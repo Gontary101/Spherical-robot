@@ -1,6 +1,7 @@
 """The robot is put together from the parts that lie on the floor (shot `assembly`): which piece moves when and how, planned backwards and proven free of collisions.
 
     ROBOT=<folder with robot.glb, parts.json, robot_layout.json> SEQ=<sequence.json of the same CAD> python3 tools/robot_build.py [free]      -> robot_build.json;   free: plan without looking for collisions (seconds)
+    ... robot_build.py mend                                                             gives the pieces in build_faults.json (from `check`) another way; then check again
     ... robot_build.py check [step mm] [cores]                                          the proof alone: every pair, relative steps of at most `step` (1.5)
 
 Order and directions are those of cad/sequence.py: it takes the finished CAD apart one piece at a time and proves that every piece can slide out along a line while the pieces after it are
@@ -26,6 +27,7 @@ import filmspec as FS  # noqa: E402
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), dict(F=(.12, .9), R=(.3, 1.08)), .9                     # s: robot lifts off, arms swing out (one ahead: side by side their tips would meet halfway), the first part leaves
 OVER, NEXT, HOVER = 2.6, .10, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
+AWAY = .5                                                        # share of its line that a piece takes for a first small move (off a wall, out of a thread) before it leaves along the line
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
@@ -111,10 +113,10 @@ def pose(plan, n, r):
         else: p0, q0 = np.zeros((len(r), 3)), one
     if "t" not in m: return p0 + F, q0, np.zeros(len(r))
     if m.get("lay"): return p0 + F, q0, np.clip((r - m["t"]) / m["T"], 0, 1)                   # a cable is laid along its way in the robot: this share of its length still lies on the floor
-    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .84), ease(x, m["s"], .8); s = m["L"] * along(x, m["k"], m["s"], m.get("stop")); d = np.tile(m["dir"], (len(r), 1)); d = qrot(q0, d) if "on" in m else d      # middle of the piece: along its line, over into the fall on its place
-    h = p0 + qrot(q0, np.tile(c, (len(r), 1))) + F + s[:, None] * d + (np.outer(np.array(m["first"][1]) * ease(x, 0, m["s"] / 2), m["first"][0]) if m.get("first") else 0); f = np.array(m["floor"]) + np.outer(m["H"] * (1 - ease(x, m["s"], 1)) ** 1.0, [0, 0, 1.0])
+    c = np.array(m["mid"]); x = np.clip((r - m["t"]) / m["T"], 0, 1); S, V = ease(x, m["s"], .84), ease(x, m["s"], .8); x1 = AWAY * m["s"] if m.get("first") else 0; s = m["L"] * along(np.clip(x - x1, 0, None), m["k"], m["s"] - x1, m.get("stop")); o = ease(x, 0, x1) * m["first"][1] if x1 else s; d = np.tile(m["dir"], (len(r), 1)); d = qrot(q0, d) if "on" in m else d      # middle of the piece: along its line, over into the fall on its place
+    h = p0 + qrot(q0, np.tile(c, (len(r), 1))) + F + s[:, None] * d + (np.outer(o, m["first"][0]) if x1 else 0); f = np.array(m["floor"]) + np.outer(m["H"] * (1 - ease(x, m["s"], 1)) ** 1.0, [0, 0, 1.0])
     p = (1 - S)[:, None] * h + S[:, None] * f + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0])); q = slerp(q0, np.array(m["q"]), V)
-    if m.get("pitch"): w = -2 * np.pi * np.minimum(s, m["thread"]) / m["pitch"] * m["turn"]; ax = np.array(m["axis"]); q = qmul(q, np.concatenate([np.cos(w / 2)[:, None], np.sin(w / 2)[:, None] * ax], 1))
+    if m.get("pitch"): w = -2 * np.pi * np.minimum(o, m["thread"]) / m["pitch"] * m["turn"]; ax = np.array(m["axis"]); q = qmul(q, np.concatenate([np.cos(w / 2)[:, None], np.sin(w / 2)[:, None] * ax], 1))
     still = r < m["t"]; q = np.where(still[:, None], q0, q); return p - qrot(q, np.tile(c, (len(r), 1))), q, V
 
 
@@ -144,6 +146,11 @@ AXES = [np.array(a, float) for a in ((0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0
 TURN = np.diag([-1.0, -1, 1])                                    # the layout is written in the workshop's axes, the robot stands turned by 180 deg
 
 
+WINDOW = re.compile(r"ring_screw_\w+").fullmatch                 # as in cad/sequence.py: screws in the windows of the ring between the drives go out of their thread, then sideways
+SNAP = re.compile(r"\bsnaps over ([\d.]+) mm")                   # the same: what the CAD says about a link; for so long the two may touch
+ROTOR = .026                                                     # m: the middle of an arm's drive turns with the arm (radius 25.95 mm in cad/sweep.py)
+
+
 class Build:
     def __init__(self):
         import fcl
@@ -152,16 +159,28 @@ class Build:
         self.piece = {p.split("#")[0] if "#" not in p else p: n for n, x in self.L["pieces"].items() for p in x["parts"]}; self.cells = {}
         for p in self.piece: "#" in p and self.cells.setdefault(p.split("#")[0], []).append(self.piece[p])
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[n if n in P else x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
-        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2) for n, x in self.L["pieces"].items() if "R" not in x}
+        self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}
+        for n in self.tri:                                      # a screw turns about its own axis: its middle lies on it
+            if self.kind[n] == "fastener" and (j := self.joint(n)): a, x = np.array(j["n"]), np.array(j["seat"]); self.mid[n] = x + ((self.mid[n] - x) @ a) * a
+        self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2) for n, x in self.L["pieces"].items() if "R" not in x}
         for n, (c, r) in self.wire.items():                      # a cable is two bodies: in the robot (n) until it is all on the floor, on the floor (n~) as soon as its first bit is
             x = self.L["pieces"][n]; e = TURN @ [*x["along"], 0]; m = TURN @ [*x["mid"], r]; self.tri[n], self.tri[n + "~"] = ((lambda v, f: v[f])(*tube(k, r)) for k in (c, m + np.linspace(-.5, .5, 9)[:, None] * x["length"] * e))
             for k in (n, n + "~"): v = self.tri[k].reshape(-1, 3); self.mid[k] = (v.min(0) + v.max(0)) / 2; self.rad[k] = float(np.linalg.norm(v - self.mid[k], axis=1).max()); self.body[k] = self.body[n]
         C = {n for n, p in P.items() if p[3] == "consumable"}; self.soft = {frozenset((self.piece[a], self.piece[b])) for a, b, *_ in self.J["links"] if (a in C or b in C) and a in self.piece and b in self.piece}      # a cable and what the CAD says holds it (snap clip, terminal, plug, slit grommet)
+        self.snap = {frozenset((self.piece[l[0]], self.piece[l[1]])): float(SNAP.search(l[2])[1]) / 1e3 for l in self.J["links"] if len(l) > 2 and SNAP.search(l[2]) and l[0] in self.piece and l[1] in self.piece}
         self.plan = dict(z0=-float(min(t[..., 2].min() for t in self.tri.values())), units={}, pieces={n: dict({"in": "robot"}, body=self.body[n], mid=self.mid[n].round(6).tolist()) for n in self.tri if n[-1] != "~"})
+
+    def joint(self, n): return self.J["joints"].get(re.sub("_(nut|washer|nwasher)$", "", n), {})
 
     def model(self, n):
         if n not in self.bvh: self.bvh[n] = self.mesh(self.thin(n))
         return self.bvh[n]
+
+    def turning(self, n, m):
+        """Body of n for a pair with m: an arm's drive without its middle when m is on that arm, for the middle turns with the arm."""
+        if not (n in ("arm_act_F", "arm_act_R") and self.body[m][:3] in ("arm", "tip") and self.body[m][3] == n[-1]): return self.model(n)
+        if n + "|" not in self.bvh: t = self.thin(n); x = PIV if n[-1] == "F" else -PIV; self.bvh[n + "|"] = self.mesh(t[(np.hypot(t[..., 0] - x, t[..., 2]) > ROTOR).all(1)])
+        return self.bvh[n + "|"]
 
     def where(self, plan, n, r):
         """Places and turns of a body at the moments r; far away while it is not there."""
@@ -218,7 +237,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 6]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 7]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]}; return [tuple(x) for x in d["bad"]]
         bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -271,6 +290,7 @@ class Build:
                 clear()
                 for g in G:
                     if stay and not m.get("first"): hit |= self.blockers(g, d, [e for e in stay & E if self.meet(g, d, e)])
+                if m["how"] == "screw" and WINDOW(m["what"]) and self.blockers(n, d, R - {n} - C): j = self.joint(n); x = np.array([j["seat"][0], 0, j["seat"][2]]); m = dict(m, first=[d.tolist(), j["L"] + .5], dir=(x / np.linalg.norm(x)).tolist())
                 bad += [(n, e) for e in hit]; o.append((n, m)); R -= G
             for c in sorted(C): lay(c)
             clear(); o += [(n, dict(what=n, how="slide", dir=[0, math.copysign(1, self.mid[n][1]), 0], extra=True)) for n in sorted(E)]; bad += [("nothing frees", n) for n in E]; self.list[u] = o
@@ -324,9 +344,10 @@ ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 WATCH = os.environ.get("WATCH", "").split()
 
 
-def schedule(B, free=False):
+def schedule(B, free=False, faults=None):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
-    First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other."""
+    First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other.
+    faults: what check() has found in B.plan: the pieces that are on their way then get another moment or another way, which is held against everything as finely as check() does. -> pieces with a new way"""
     import time
     plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; now = time.time(); inside, stuckon, lines, seat, flat, stuck, late = {}, {}, {}, {}, {}, [], {}; talk = os.environ.get("TALK")
     for q, (h, _) in B.riders.items(): stuckon.setdefault(h, []).append(q); P[q]["on"] = h; B.soft.add(frozenset((q, h)))
@@ -364,12 +385,12 @@ def schedule(B, free=False):
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
         L = lines[n] + (.012 if screw else .02) + (min(.15, B.rad[n]) + .05 * (c // 9) if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
-        p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
+        p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3 * (1 - AWAY * bool(m.get("first"))))), 4))
         base = pose(plan, p["on"], t) if on else None; mid = frame(plan, u, np.array([t]))[0]; at = B.mid[n] + d * L + mid if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v))
-        p.update(T=round(.62 + .3 * far + L / 1.6, 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
+        p.update(T=round(.62 + .3 * far + L / 1.6 + (.15 if m.get("first") else 0), 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
         if u != "robot" and d[2] < -.3 and not on: p["stop"] = 1        # the floor is near: it slows down at the end of its line
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
-        if m["how"] == "screw": j = B.J["joints"].get(re.sub("_(nut|washer|nwasher)$", "", n), {}); x = pit(j.get("d", 4)); p.update(axis=d.tolist(), turn=1, pitch=x, thread=round(max(1, round(min(float(np.ptp(B.hull(n) @ d)), 2 * j.get("d", 4) / 1e3) / x)) * x, 6))      # whole turns
+        if m["how"] == "screw": j = B.joint(n); x = pit(j.get("d", 4)); p.update(axis=(np.array(m["first"][0]) if m.get("first") else d).tolist(), turn=1, pitch=x, thread=round(max(1, round(min(float(np.ptp(B.hull(n) @ d)), 2 * j.get("d", 4) / 1e3) / x)) * x, 6))      # whole turns
 
     def way(n, x, s):
         """Steps of this way, and who has his proof already: what leaves the same unit later stands still beside the line that sequence.py has proven."""
@@ -466,39 +487,68 @@ def schedule(B, free=False):
             for k in S: clock[k] = max(clock[k], t + g + min(w, .1) * (not same))
             if done % 50 == 0: print(f" {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
         return max(clock.values())
+    if faults is not None:
+        def fine(n):
+            for g in [n] + stuckon.get(n, []):
+                i = W.i[g]; near = np.linalg.norm(W.c - W.c[i][None], axis=2) < (W.rad + W.rad[i] + .004)[:, None]; X = W.p[i].astype(float), W.q[i].astype(float)
+                for j in np.flatnonzero(near.any(1)):
+                    if j == i or W.N[j] == g + "~" or W.N[j] + "~" == g: continue
+                    t, _ = meet(B, plan, g, W.N[j], W.r, near[j], .0015, X, (W.p[j].astype(float), W.q[j].astype(float)))
+                    if t is not None: return t, W.N[j]
+            return None
+
+        def again(n):
+            if bad := clash(n): return bad
+            W.put(n); [W.put(g) for g in stuckon.get(n, [])]; return fine(n)
+        new = []; last = lambda r, a, b: max((n for n in (a.rstrip("~"), b.rstrip("~")) if "t" in P[n] and P[n]["t"] - .01 <= r <= P[n]["t"] + P[n]["T"] + .01), key=lambda n: (n not in B.wire, "on" not in P[n], P[n]["t"]), default=None)
+        for r, a, b in sorted(faults):
+            n = last(r, a, b)
+            if n in new: continue
+            if n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
+            u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
+        plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return new
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
     while k < len(sub): n, t, x, no = sub[k]; seat.clear(); lines.clear(); apart_(n, max(T1 - OVER + x, t, *(P[q]["t"] for q, _ in B.items(n)[:no] if "t" in P.get(q, {}))), no); k += 1
     plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return plan
 
 
 # ------------------------------------------------------------------------------------------------- the proof
-def check(B, plan, step=.0015, share=(0, 1)):
+def check(B, plan, step=.0015, share=(0, 1), only=None):
     """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other, or by as much as they are apart. Pieces are thinner by THIN all round, so that lying against
     something is no fault. Two that hold each other in the finished robot (thread, press fit, clip, a cable and its holder) may do so until they have come apart once.
-    share (i, n): this program does every n-th piece. -> faults [(r, piece, piece)], number of pairs, number of looks"""
-    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); f = B.fcl; rq, dq = f.CollisionRequest(), f.DistanceRequest(); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; con = np.array([1, -1, -1, -1.0])
-    rel = lambda p, q, P, Q: (qrot(Q * con, p - P), qmul(Q * con, q))                          # the first piece seen from the second
+    share (i, n): this program does every n-th piece; only: pairs with one of these. -> faults [(r, piece, piece)], number of pairs, number of looks"""
+    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; only = set(only) if only else None
     for i in range(share[0], len(N), share[1]):
-        n = N[i]; near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step); p, q = X[n]
+        near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step)
         for j in np.flatnonzero(near.any(1)) + i + 1:
-            m = N[j]; a, b = rel(p, q, *X[m]); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * rad[i]; d[d < 1e-7] = 0; ks = [k for k in np.flatnonzero(near[j - i - 1]) if 0 < d[k] < 9]
-            if not ks: continue
-            A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; rub = next((peeled(plan["pieces"][x], frozenset((n, m, "rubber")) in B.soft) for x, y in ((n, m), (m, n)) if plan["pieces"].get(x, {}).get("on") == y), None); hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
-            gone = np.cumsum(d); K = len(r) - 1; go_ = near[j - i - 1]; moves = np.append((d[1:] > 0) & (d[1:] < 9) & (go_[1:] | go_[:-1]), False); k = 0
-            while k < K:
-                if not moves[k]: v = np.flatnonzero(moves[k:]); k = k + int(v[0]) if len(v) else K; continue
-                A.setTransform(f.Transform(b[k], a[k])); far = f.distance(A, Z, dq, f.DistanceResult()); looks += 1
-                if far > 2 * step:                               # nothing can meet before one of them has moved as far as they are apart
-                    hold = False; q_ = int(np.searchsorted(gone, gone[k] + far - step, "right")) - 1
-                    if q_ > k: k = q_; continue
-                k += 1; u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t)); hit = False
-                for y in range(u):
-                    A.setTransform(f.Transform(bb[y], aa[y])); looks += 1; hit = f.collide(A, Z, rq, f.CollisionResult()) > 0
-                    if rub and t[y] <= rub: hit = False; continue            # it is just being peeled off (a grommet: squeezed out of its wall)
-                    if not hit: hold = False
-                    elif not hold: bad.append((round(float(t[y]), 4), n, m)); break
-                if hit and not hold: break
+            if only and N[i].rstrip("~") not in only and N[j].rstrip("~") not in only: continue
+            t, k = meet(B, plan, N[i], N[j], r, near[j - i - 1], step, X[N[i]], X[N[j]]); pairs += k > 0; looks += k
+            if t is not None: bad.append((round(t, 4), N[i], N[j]))
     return bad, pairs, looks
+
+
+def meet(B, plan, n, m, r, near, step, X, Y):
+    """Follows two pieces over the moments r wherever they are `near` each other; X, Y: their places and turns then -> (first moment they go through each other or None, number of looks)"""
+    f = B.fcl; rq, dq = f.CollisionRequest(), f.DistanceRequest(); con = np.array([1, -1, -1, -1.0]); rel = lambda p, q, P, Q: (qrot(Q * con, p - P), qmul(Q * con, q))      # the first piece seen from the second
+    a, b = rel(*X, *Y); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * B.rad[n]; d[d < 1e-7] = 0
+    moves = np.append((d[1:] > 0) & (d[1:] < 9) & (near[1:] | near[:-1]), False); looks, k, K = 0, 0, len(r) - 1
+    if not moves.any(): return None, 0
+    A, Z = f.CollisionObject(B.turning(n, m), f.Transform()), f.CollisionObject(B.turning(m, n), f.Transform()); pair = frozenset((n, m)); P = plan["pieces"]; gone = np.cumsum(d)
+    rub = next((peeled(P[x], frozenset((n, m, "rubber")) in B.soft) for x, y in ((n, m), (m, n)) if P.get(x, {}).get("on") == y), None); hold = pair in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
+    if pair in B.snap: rub = float(r[np.searchsorted(gone, B.snap[pair]).clip(0, K)])
+    while k < K:
+        if not moves[k]: v = np.flatnonzero(moves[k:]); k = k + int(v[0]) if len(v) else K; continue
+        A.setTransform(f.Transform(b[k], a[k])); far = f.distance(A, Z, dq, f.DistanceResult()); looks += 1
+        if far > 2 * step:                                       # nothing can meet before one of them has moved as far as they are apart
+            hold = False; q = int(np.searchsorted(gone, gone[k] + far - step, "right")) - 1
+            if q > k: k = q; continue
+        k += 1; u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + (r[1] - r[0]) * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t))
+        for y in range(u):
+            A.setTransform(f.Transform(bb[y], aa[y])); looks += 1; hit = f.collide(A, Z, rq, f.CollisionResult()) > 0
+            if rub and t[y] <= rub: continue                     # it is just being peeled off (a grommet: squeezed out of its wall) or snaps out
+            if not hit: hold = False
+            elif not hold: return float(t[y]), looks
+    return None, looks
 
 
 def prove(step, cores):
@@ -515,6 +565,8 @@ def job(i): B, plan, step, n = WORK; return check(B, plan, step, (i, n))
 
 
 if __name__ == "__main__":
+    if "mend" in sys.argv:
+        B = Build(); B.extras(); q = os.path.join(FS.ROBOT, OUT); B.plan = json.load(open(q)); new = schedule(B, faults=json.load(open(os.path.join(FS.ROBOT, "build_faults.json")))); json.dump(B.plan, open(q, "w"), indent=0); sys.exit()
     if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, int(a[1]) if len(a) > 1 else 1) else 1)
     import time
     t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad)); plan = schedule(B, "free" in sys.argv); json.dump(plan, open(os.path.join(FS.ROBOT, OUT), "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units")

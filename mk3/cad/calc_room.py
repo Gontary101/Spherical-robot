@@ -4,9 +4,11 @@ Room round the wheel: every solid that stands still against every solid of the w
 Moves together: printed shell, edge ring and rim (finite elements round the axle), straps (second order), snout, bearings with their play, the whole frame in free flight
 (finite elements). Its stress and a hand on its rim: calc_drop.py.
 Demands, whatever the pitch of the body: FREE to every part under every load of use and in the drop that calc_wheel.py allows, but for the rim of the side plate. There the wheel's edge
-arrives in a tilted drop as soon as the body is pitched by more than some 5 deg, because the wheel itself bends by more than the seam. The rubber strip on the ring then lies on the
-rim: a guard, the load path of calc_wheel.py does without its help. Demanded: half of its millimetre is left, and METAL between the rim with all that is fixed to it and metal and shell of the wheel.
+arrives in a tilted drop as soon as the body is pitched by more than some 5 deg, because the wheel itself bends by more than the seam. The rubber strip on its ring then lies on the printed
+rim, which bends aside (calc_ring.py). Demanded: half of the strip's millimetre is left, METAL between the rim, the plate, all that is fixed to them and metal and shell of the wheel, and no more
+force on the rim than calc_drop.py puts on the frame. Behind the rim only the wheels of the folded arm may be touched.
 """
+import copy
 import math
 import multiprocessing
 import os
@@ -19,6 +21,7 @@ import scipy.sparse as sp
 from scipy.optimize import brentq
 from scipy.spatial import cKDTree
 
+import calc_ring
 import calc_wheel as C
 import iface as I
 import wheel as W
@@ -53,7 +56,7 @@ class Frame:
         T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         el = {n: T[own == k] for k, n in enumerate(names)}
         el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n in ("belly_pan", "deck")])]
-        self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
+        self.X, self.T, self.el, self.D, self.P = X, el["plate_L"], el, D, parts
         nu = D.NU
         C_ = np.zeros((6, 6))
         C_[:3, :3] = D.E_AL / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
@@ -89,9 +92,11 @@ class Frame:
                 B[:, k, i::3] = G[:, j]
         return B, abs(np.linalg.det(J))
 
-    def flex(self, st):
-        """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the outer face."""
+    def flex(self, st, ring=None):
+        """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the printed rim, handed over by its flange to the plate's end or the arch."""
         from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
+        ring = ring or calc_ring.Ring(calc_ring.segments(self.P))
+        ring.places(st)
         D, X = self.D, self.X
         tot = combine(list(self.G.values()))
         mt, ct, It = tot["mass"], np.array(tot["com_mm"]), np.array(tot["I_com_kgm2"]) * 1e6
@@ -121,25 +126,21 @@ class Frame:
             f = np.zeros((len(X), 3))
             f[top] = D.spread(X[top], np.ones(len(top)), w[:3], w[3:], O)
             R.append(fly(f))
-        q = np.sort(np.concatenate([self.T[:, list(f)] for f in ((0, 1, 2), (0, 1, 3), (0, 2, 3), (1, 2, 3))]), 1)
-        f, k = np.unique(q, axis=0, return_counts=True)
-        f = f[k == 1]                                               # free faces; of these the rim's outer face, in 144 equal parts each: a contact may be 1 mm wide
-        n, m = np.cross(X[f[:, 1]] - X[f[:, 0]], X[f[:, 2]] - X[f[:, 0]]) / 2, X[f].mean(1)
-        ok = (abs(n[:, 1]) > .95 * np.linalg.norm(n, axis=1)) & (m[:, 1] > 61.9) & (abs(np.hypot(m[:, 0], m[:, 2]) - 268) < 24)
+        f = ring.tri                                                # the rim's outer face, in 144 equal parts each: a contact may be 1 mm wide
         k = np.array([(i + d / 3, j + d / 3) for i in range(12) for j in range(12) for d in (1, 2) if i + j + d <= 12]) / 12
-        c = np.einsum("ka,nab->nkb", np.c_[1 - k.sum(1), k], X[f[ok]]).reshape(-1, 3)
-        self.fA, self.fr_, self.fa, self.fy = np.repeat(abs(n[ok, 1]) / len(k), len(k)), np.hypot(c[:, 0], c[:, 2]), np.arctan2(c[:, 2], c[:, 0]), c[:, 1]
-        pl = np.unique(f[ok])
-        self.st, self.sel, self.face = [], [], []
-        for s in st:
-            n = pl[(r[pl] >= s[0]) & (r[pl] <= s[1]) & (abs((a[pl] - s[2] + math.pi) % (2 * math.pi) - math.pi) <= s[3])]
-            if len(n) > 1:                                          # a spoke may have only a few nodes
-                self.st.append((r[n].min(), r[n].max(), s[2], s[3]))    # the face that is really there
-                self.sel.append(n)
-                self.face.append(X[n, 1].max())
-                f = np.zeros((len(X), 3))
-                f[n, 1] = -1 / len(n)
-                R.append(fly(f))
+        c = np.einsum("ka,nab->nkb", np.c_[1 - k.sum(1), k], ring.X[f]).reshape(-1, 3)
+        n = np.cross(ring.X[f[:, 1]] - ring.X[f[:, 0]], ring.X[f[:, 2]] - ring.X[f[:, 0]])[:, 1] / 2
+        self.fA, self.fr_, self.fa = np.repeat(abs(n) / len(k), len(k)), np.hypot(c[:, 0], c[:, 2]), np.arctan2(c[:, 2], c[:, 0])
+        self.ring, self.st, self.face = ring, ring.st, ring.face
+        end = pl[(r[pl] > calc_ring.R_PLATE - 18) & (r[pl] < calc_ring.R_PLATE + .5) & (X[pl, 1] > 59.9)]
+        at = np.array([((s[0] + s[1]) / 2 * math.cos(s[2]), y, (s[0] + s[1]) / 2 * math.sin(s[2])) for s, y in zip(self.st, self.face)])
+        self.push = []
+        for s, p in zip(self.st, at):
+            n = end[abs((a[end] - s[2] + math.pi) % (2 * math.pi) - math.pi) <= math.radians(6)]
+            f = np.zeros((len(X), 3))
+            f[n] = D.spread(X[n], np.ones(len(n)), np.array([0, -1.0, 0]), np.zeros(3), p)
+            self.push.append((n, f[n]))
+            R.append(fly(f))
         right, nl = np.unique(self.el["plate_R"]), len(R)            # upright both wheels land at once: forces x, z and moments x, z on the right hub
         right = right[(X[right, 1] > -45.01) & (r[right] < 59)]
         for w in np.eye(6)[[0, 2, 3, 5]]:
@@ -152,6 +153,7 @@ class Frame:
         U[self.fr] = ps.solve(self.K, np.asfortranarray(R[self.fr]))
         ps.free_memory(everything=True)
         self.C = (R.T @ U)[:nl, :nl]                                # flexibility between the loads, whatever holds the frame
+        self.C[5:, 5:] += ring.S
         self.K = None
         U = U.reshape(len(X), 3, -1)
 
@@ -166,7 +168,9 @@ class Frame:
         ref = motion(ends[X[ends, 1] > 45])
         H = motion(top) - ref                                       # motion of the snout's seat (6) x loads
         self.H, self.Hr, U, ref = H[:, :nl], H[:, nl:], U[:, :, :nl], ref[:, :nl]
-        self.Q = -np.array([U[n, 1].mean(0) - (ref[1] + ref[5] * (X[n, 0] - O[0]).mean() - ref[3] * (X[n, 2] - O[2]).mean()) for n in self.sel])       # stations x loads, inward
+        self.Qm = np.array([np.einsum("nk,nkj->j", f, U[n]) + ref[1] + ref[5] * (p - O)[0] - ref[3] * (p - O)[2] for (n, f), p in zip(self.push, at)])        # stations x loads, inward: what the metal does,
+        self.Q = self.Qm.copy()                                     # and with the rim's own bending
+        self.Q[:, 5:] += ring.S
         return self
 
 
@@ -516,8 +520,8 @@ def stop(H, pl, y, M, h, turn, o):
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
-    r = dict(H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
-             bend=pl.Q @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
+    r = dict(free=np.where(np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0, free0 + P * free1, 99.0), H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
+             bend=pl.Q @ q, metal=pl.Qm @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
     return r
 
 
@@ -544,8 +548,8 @@ class Landed:
 
 def strip(pl, r):
     """Largest pressure (MPa) on the strip, what is left of its millimetre, width of the contact. The rim bends away from the ring by SLOPE, so the strip is pressed as a wedge,
-    most at its outer edge; rubber of 20 MPa, 1 mm thick, that cannot get away sideways: 20 (1 + w^2 / 2) MPa on a width w."""
-    out, SLOPE, ang = (0.0, 1.0, 0.0), .05, np.array([s[2] for s in pl.st])
+    most at one edge; rubber of 20 MPa, 1 mm thick, that cannot get away sideways: 20 (1 + w^2 / 2) MPa on a width w."""
+    out, SLOPE, ang = (0.0, 1.0, 0.0), .20, np.array([s[2] for s in pl.st])
     for t in set(ang):
         J = np.flatnonzero((ang == t) & ~pl.tread)
         N = r["N"][J].sum()
@@ -604,16 +608,17 @@ def landings(pl, HH):
     return bad, keep
 
 
-ON_RIM = ("plate_", "rim_arch", "arch_screw", "belt_panel", "panel_screw", "led_line")        # bend with it
+ON_RING = ("plate_rim", "rim_strip", "led_line")                       # bend with the printed rim,
+ON_PLATE = ("plate_", "rim_arch", "arch_screw", "rim_screw", "rim_nut", "belt_panel", "panel_screw")        # with the plate's end
 
 
 def landed_room(res, pl, sol):
     """All parts that do not hang on the rim against the whole wheel; the bent rim and what is fixed to it against metal and shell of the wheel (rubber lies on it)."""
     name, S, X, K, soft = sol
     S = S[S[:, 0] != name.index(ARMS)]
-    own = np.isin(S[:, 0], [i for i, n in enumerate(name) if n.startswith(ON_RIM)])
+    own = np.array([2 if n.startswith(ON_RING) else n.startswith(ON_PLATE) for n in name])[S[:, 0].astype(int)]
     A, turns, ang = (np.round(S[:, 1] / 3) * 3 + 180) % 360 - 180, range(-180, 180, 3), np.array([s[2] for s in pl.st])
-    Q = {(a, k): np.unique(S[(A == a) & (own if k else ~own)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1)}
+    Q = {(a, k): np.unique(S[(A == a) & (own == k)][:, [0, 2, 3, 4]], axis=0) for a in turns for k in (0, 1, 2)}
     row_ = [np.array(sorted(np.flatnonzero((pl.rr >= p) & (pl.rr < q)), key=lambda i: ang[i])) for p, q in ((250, 262), (262, 275), (275, 290))]      # the three rows of places
 
     def one(r):
@@ -621,15 +626,71 @@ def landed_room(res, pl, sol):
         for a in turns:
             D, t = l.moved(math.radians(a), node, K, X[:, :2]), math.radians(a if a > -90 else a + 360)
             close(name, Q[a, 0], X, D, best, (l.name, a))
-            q = Q[a, 1].copy()
-            b = [np.interp(t, ang[i], np.maximum(r["bend"][i], 0)) for i in row_]
-            b = np.interp(q[:, 1], [150, *(pl.rr[i].mean() for i in row_)], [0, *b])
-            q[:, 2] -= b
-            q[:, 3] -= b
-            close([n + " " for n in name], q, X[~soft], D[~soft], best, (l.name, a))
+            m = np.array([np.interp(t, ang[i], np.maximum(r["metal"][i], 0)) for i in row_])
+            b, R_ = np.array([np.interp(t, ang[i], np.maximum(r["bend"][i], 0)) for i in row_]) - m, [pl.rr[i].mean() for i in row_]
+            for k in (1, 2):
+                q = Q[a, k].copy()
+                d = np.interp(q[:, 1], [150, *R_], [0, *m]) + (np.interp(q[:, 1], [calc_ring.R_ROOT, *R_], [0, *b]) if k == 2 else 0)
+                q[:, 2] -= d
+                q[:, 3] -= d
+                close([n + " " for n in name], q, X[~soft], D[~soft], best, (l.name, a))
         return best
     best = spread(one, res)
     return {n: v for n, v in best.items() if n[-1] != " "}, {n: v for n, v in best.items() if n[-1] == " "}
+
+
+def hardest(pl, H):
+    """Force on the printed rim when it is as stiff as it can be: cold, held everywhere up to calc_ring.R_ROOT, FIT further out than drawn, its web stretched; against what calc_drop.py puts on the frame."""
+    import calc_drop as D
+    c = calc_ring.Ring(calc_ring.segments(pl.P), E=calc_ring.E_COLD).places(STN)
+    v = copy.copy(pl)
+    v.Q, v.C, v.face = pl.Q.copy(), pl.C.copy(), list(np.array(pl.face) + calc_ring.FIT)
+    v.Q[:, 5:] += c.S - pl.ring.S
+    v.C[5:, 5:] += c.S - pl.ring.S
+    old, H.G, big = H.G, rim(H, v), (0.0,)
+    for y in (142.0, 155.0):
+        o = H.load(y, tuple(1500 * f for f in C.normal(y)), 0.0)
+        o = dict(o, U=H.m.U.copy(), pk=H.m.pk.copy())
+        for t in range(0, 360, 15):
+            q = stop(H, v, y, I.M_ROBOT, C.DROP, math.radians(t), o)
+            big = max(big, (float(q["N"].sum()), t, y, q["N"]), key=lambda b: b[0])
+    H.G = old
+    k, e, at = c.stretched(big[3])
+    ang = np.array([s[2] for s in pl.st])
+    part = max(big[3][abs((ang - a + math.pi) % (2 * math.pi) - math.pi) < math.radians(6.5)].sum() for a in ang)
+    F = k * big[0]
+    bad = F > D.RIM_F
+    print(f"\nthe rim as stiff as it can be ({calc_ring.E_COLD:.0f} MPa, {calc_ring.FIT} mm further out): {big[0]:.0f} N at pitch {big[1]} on |y| {big[2]:.0f}, {part:.0f} N on 13 deg; {k:.2f} times as much with its web stretched "
+          f"(strain {e:.1f} % at r {at[0]}, {at[1]} deg): {F:.0f} N, calc_drop.py puts {D.RIM_F:.0f} N on the frame{'   LOW' if bad else ''}", flush=True)
+    ROWS.append(("landing on the rim, every pitch", "printed rim", "force handed to the frame, cold and stretched", F, float(D.RIM_F), "N", D.RIM_F / F, 1.0))
+    return int(bad)
+
+
+TOUCH = (("arm", 520.0), ("", 10.0))     # N allowed on what stands behind the rim: wheels of the folded arm for a short time (calc_arm.py), everything else
+
+
+def behind(pl, res, sol):
+    """The rim bends aside and meets what stands behind it: with which force, the rim pressed between it and the wheel (rigid parts, soft rim)."""
+    name, S, *_ = sol
+    ang, S_ = np.array([s[2] for s in pl.st]), pl.ring.S
+    ok = np.array([not n.startswith((*ON_RING, "plate_", "rim_", "arch_")) and n != ARMS for n in name])[S[:, 0].astype(int)] & (S[:, 3] < 60.2) & (S[:, 2] > calc_ring.R_PLATE)
+    Q, near = S[ok], {}
+    for i, (p, q, a, h) in enumerate(pl.st):
+        m = (Q[:, 2] > p - 1) & (Q[:, 2] < q + 1) & (abs((Q[:, 1] - math.degrees(a) + 180) % 360 - 180) <= math.degrees(h) + 1.5)
+        for n in np.unique(Q[m, 0]):
+            near.setdefault(name[int(n)], {})[i] = 60.0 - Q[m & (Q[:, 0] == n), 3].max()
+    bad = 0
+    print("\nbehind the printed rim in a landing: gap at rest, force on the part")
+    for n, g in sorted(near.items(), key=lambda t: min(t[1].values())):
+        b, allow, worst = np.array(sorted(g)), next(f for k, f in TOUCH if n.startswith(k)), (0.0,)
+        for r in res:
+            M = np.block([[r["H"].G, -S_[:, b]], [-S_[b], S_[np.ix_(b, b)] + 1e-4 * np.eye(len(b))]])
+            x = calc_ring.lcp(M, np.r_[r["free"], np.array([g[i] for i in b]) - r["bend"][b] + S_[b] @ r["N"]])
+            worst = max(worst, (float(x[len(ang):].sum()), round(r["turn"]), r["y"]), key=lambda v: v[0])
+        bad += worst[0] > allow
+        print(f"  {n:28s}{min(g.values()):6.2f} mm, " + (f"{worst[0]:.0f} N of {allow:.0f} at pitch {worst[1]} on |y| {worst[2]:.0f}" if worst[0] > 0 else "not touched") + ("   LOW" if worst[0] > allow else ""), flush=True)
+        ROWS.append(("landing on the rim, every pitch", n, "force of the bent rim on it", worst[0], allow, "N", allow / max(worst[0], 1e-3), 1.0))
+    return bad
 
 
 def seam(pl, cases):
@@ -678,7 +739,8 @@ def main(pl=None, sol=None):
                         l.append(c)
     way = (.34, .67, 1.0)
     print(len(use), "loads of use,", len(fall), "drops", flush=True)
-    rim_ = [i for i, n in enumerate(sol[0]) if n.startswith("plate_")]
+    rim_ = [i for i, n in enumerate(sol[0]) if n.startswith(ON_RING)]
+    bad += hardest(pl, HH[0]) + behind(pl, res, sol)
     S_ = sol[1]
     off_rim = (sol[0], S_[~(np.isin(S_[:, 0], rim_) & (S_[:, 2] > 249) & (S_[:, 3] < 66))], *sol[2:])      # the rim itself: seam()
     for what, cs, need in (("use, body at any pitch", [c for c in use if not c.name.startswith("LC3")], FREE),

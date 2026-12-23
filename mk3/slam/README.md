@@ -209,6 +209,20 @@ At 3 % the parts of the way that are passed only once stay bent between the loop
 At rest the offset of the accelerometer and a tilt look the same (20 mg are 1.1 deg). Half a turn on the spot tells them apart. Four starts, tilt in deg without -> with the turn: after 20 s 0.50 -> 0.32, 1.19 -> 0.48, 0.95 -> 0.50,
 0.29 -> 0.22; largest between 20 and 60 s 1.62 -> 0.74, 1.33 -> 0.61, 1.28 -> 0.63, 1.75 -> 0.50. The calibration file of an earlier drive (`cal=`) does the same without a turn: 1.08 -> 0.23 after 20 s (one drive).
 
+### Tilt that turns with the robot (version 2, 9 known drives: the seven, 113 and 256)
+Whoever lays scans into a map sees level ground at two heights under two headings if the LiDAR stands otherwise than believed: 1 deg is 10 cm at 6 m. The filter estimates the mounting (`LIO.C`) and gives it to autonomy (`mapper.Mounting`, MAP.md). Split per minute, deg, median / 95 % (two groups of drives):
+| | turns with the robot | leans the whole map | rest, rms |
+|---|---|---|---|
+| points as the mounting is believed | 0.40 / 0.56 and 0.56 / 0.70 | 0.12 / 0.31, 0.11 / 0.17 | 0.25, 0.24 |
+| points turned by `LIO.C` | **0.09 / 0.21 and 0.09 / 0.18** | 0.12 / 0.31, 0.10 / 0.20 | 0.25, 0.24 |
+
+- Tilt of `LIO.C` still wrong: after half a turn on the spot at the start (213, 215, 217) 0.04 to 0.10 deg at 10 s, without the turn 0.08 to 0.53 deg at 10 s and 0.13 to 0.22 deg at 60 s. Right after the turn it is still 0.2 to 0.3 deg: it needs 6 s more. So half a turn belongs to the start of every drive.
+- What is left differs between two headings more than 120 deg apart within a minute by 0.5 deg (median of the worst pairs), 0.75 to 1.0 deg (95 %); without `LIO.C` 1.0 to 1.3 and 1.6 deg.
+- Height: off by 20 mm rms over 10 m of way, 41 to 44 mm over 30 m, 83 to 109 mm over 100 m, no preferred direction (mean -0.2 to -0.6 mm per metre). Back at the same place within 60 s (median 20 m of way): 9 to 15 mm median, 39 to 46 mm (95 %), at most 53 mm.
+- **Assumed, not measured: the play of the mast**, 0.2 deg each way about both level axes. The value is the largest one the body agent gave from the tolerances (0.1 typical); that it jumps over when the push exceeds 0.3 m/s2 and then rings at 30 Hz is a guess of mine. The rest of 0.24 deg is put down to it. The error of the mounting itself, 0.3 deg about each axis, is assumed too.
+  **To be measured first on the real robot:** the play at the LiDAR (push the mast's head by hand both ways, dial gauge, 0.2 deg are 1 mm at 290 mm), and the mounting angle after half a turn.
+- `LIO.C` holds for the LiDAR only. The mounting of the depth cameras is estimated by nobody. A mast bent by a fall is not noticed.
+
 ### Slip of the pose while creeping at 0.2 m/s
 How far a point 0.8 m away moves in the odometry frame although it stands still; largest of two drives of 245 s, mm:
 | | 2 s | 5 s | 10 s |
