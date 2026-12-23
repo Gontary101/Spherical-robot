@@ -44,6 +44,7 @@ class Autonomy:
         self.goal = None
         self.p2m = self.ramp_map = None
         self.adrift = False                                        # carried away: the next tick on firm ground starts anew
+        self.learner = None                                        # slam/mapper.py's learn (planner.GlobalPlanner.learner)
         self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
         self.k = 0
         self.log = []
@@ -213,6 +214,7 @@ class Autonomy:
             self.tracker = Tracker() if self.tracker is None else self.tracker
             self.terrain, self.askew = Terrain(self.map), False
             self.field = GlobalPlanner(self.terrain, self.prior)
+            self.field.learner = self.learner
         # LiDAR odometry lost: lay the scan on the map, to take out what the wheels have drifted since that part was drawn. Not otherwise: LiDAR
         # odometry matches against its own map already, and this one made it worse where little is in sight (a ledge, an open slope)
         if self.k > 0 and self.odo is not None and p["odom"] == "wheel":

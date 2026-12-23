@@ -567,6 +567,7 @@ class GlobalPlanner:
         self.typical = 1.0 / Caps.v_max      # s per metre that the ground seen so far takes on average
         self.goal = self.goal_h = None
         self.chosen = np.zeros((0, 2))       # the way it is on (odometry frame): it stays cheaper by KEEP, or two ways that cost the same send it to and fro
+        self.learner = None                  # f(x, y, seen, closed, step, grade, t), odometry frame: told once a second what has been measured
         self.standing = []                   # people who have stood for a while: things in the way, but not of the map (x, y, radius, until)
         self.blocked = []                    # places that turned out impassable: (x, y, radius, until)
         self.t_ms = {}
@@ -800,6 +801,8 @@ class GlobalPlanner:
                 wts.append((w + more * ln * flat)[keep])
         fj, fi = (g - o) / PC - a
         inside = 0 <= fj < nx and 0 <= fi < ny
+        if self.learner is not None:                                # slam/mapper.py keeps it in pieces that can still be moved (slam/MAP.md)
+            self.learner(np.broadcast_to(L["X"][None, :], ok.shape), np.broadcast_to(L["Y"][:, None], ok.shape), L["seen"], L["solid"], L["edge"], np.stack([L["sx"], L["sy"]]), t)
         src = 0 if self.atlas is None or pose2map is None else self._rim(L, ok, pose2map, t, g, (rows, cols, wts))        # one more node: beyond the rim
         A = csr_matrix((np.concatenate(wts), (np.concatenate(rows), np.concatenate(cols))), shape=(ny * nx + (src > 0),) * 2)
         jg, ig = int(np.clip(fj, 0, nx - 1)), int(np.clip(fi, 0, ny - 1))

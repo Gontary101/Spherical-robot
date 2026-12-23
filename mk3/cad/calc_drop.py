@@ -120,7 +120,7 @@ def point(m, c):
 def mesh(shapes, tmp, h=8.0, fine=()):
     """fine: (point, size of the elements within 16 mm of it)"""
     gmsh.initialize(["-nt", "1"], interruptible=False)
-    for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", 1.2), ("Mesh.MeshSizeFromCurvature", 10), ("Mesh.SecondOrderLinear", 1)):        # straight edges: thin sheets with small discs, curved elements would fold
+    for k, v in (("General.Terminal", 0), ("Mesh.MeshSizeMax", h), ("Mesh.MeshSizeMin", min([1.2, *(v for _, v in fine)])), ("Mesh.MeshSizeFromCurvature", 10), ("Mesh.SecondOrderLinear", 1)):        # straight edges: thin sheets with small discs, curved elements would fold
         gmsh.option.setNumber(k, v)
     tags = {}
     for n, s in shapes.items():

@@ -115,7 +115,7 @@ def _follow(full, paths, statics=(), T=32, **k):
         G.append(air(sim))
     sim, m = run(w, lambda m: m.follow(seconds=T), T + 8, full, look)
     print(f"  distance mean {np.mean(D):.2f} max {max(D):.2f}, at the end {D[-1]:.2f}; air least {min(G):.2f} m, below 0.8 m for {0.1 * sum(g < 0.8 for g in G):.1f} s")
-    return not sim.hits and min(G) >= 0.8 and np.mean(D) < 3.0 and D[-1] < 3.0
+    return not sim.hits and min(G) >= 0.8 and np.mean(D[80:]) < 3.0 and D[-1] < 3.0           # (the first 8 s it stands and turns once)
 
 
 def follow(full):

@@ -240,20 +240,20 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: nothing. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
 - Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131, 151, 153, 154 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217, 251 to 254 test).
 
-### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 01:32 UTC)
-- 23 December, 01:32 UTC.
+### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 04:11 UTC)
+- 23 December, 04:20 UTC. **Names are OFF by default in missions** until bollards at night are cured (order of the coordinator).
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- Bollards at night, 64 m, ONE seed (0): 84.9 s without names, 110.3 s with (1.30 times). Seed 1 arrived neither with nor without names (cause in the planner, since changed; not measured again).
-- The touch at 94.8 s (seed 1, with names) is EXPLAINED: "no progress: making room and looking again" (stack._escape) asked for up to 0.5 m/s towards a person 0.9 m ahead; it picks its direction from the map, which leaves people out. Not a name's doing in that moment. WITHDRAWN: "the tracker puts them 0.16 m too far away" was my mistake (odometry places compared with map places). Autonomy's cure is in the working tree: `stack._gate`, the last step before the controller, and slow walkers coming straight at the robot are tracked now. The touch itself has not been replayed with it.
-- VOID: every "follow me" figure with names before 23 December 00:29 (dev_f1, f3, f4: 45 to 70 %): the robot never turned while "looking around", stack.py ignored a new heading at the same place. Also everything with names before 20:50 on 22 December.
-- New, tested, not measured in full drives: lost = looks around 9 s, goes once to where the person was seen last (0.6 m/s, 15 m, seen ground only, no road), looks all round 12 s, says "lost", waits there.
-- New in every drive: `less` = how often the planner lacked somebody it would know without names, or could drive faster (must be 0); `near` = smallest free distance to a person, arms included; `crept` = metres the robot itself went nearer below 1 m; a touch is judged by who took off more of the distance in the last second.
-- "Follow me" with names, tuning seeds, first valid figures (code of 00:29, before autonomy's gate): seed 0 right 74 %, lost the person at 106 s; seed 1 right 84 %, arrived. 0 touches, `less` 0. Without names: waiting in the queue.
-- Repaired since, tested, not measured: search starts where the CAMERA saw them last (`follow.back`); a forgotten name does not return under its old number. In the queue (qA.txt, qB.txt): both seeds again with autonomy's gate, no_stairs seed 1, bollards.
-- Next: 1. "follow me" under 65 % right on seeds 0 and 1: stop there and write it down. 2. "lost ball", 6 seeds. 3. lines for stack.py, or keep the simpler way if names bring nothing.
-- Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
-- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
+- **Bollards at night are NOT solved** (64 m, autonomy 7b6d3c69): without names seed 0 through in 188 s, seed 1 fails ("no way there"); with names neither is through in 200 s, seed 1 stands 101 s, 85 s in one piece. The earlier "1.30 times" is void.
+  In part of that stand no name was near and none closed a place; autonomy has since cured a stand of this kind. The run is in the queue again (nw01), with the gate's reason printed.
+- "Follow me", old chain of rules: with names right 56 and 79 % (seeds 0, 1), without 74 and 71 %, nobody arrived by 130 s. It brought nothing and is thrown away.
+- "Follow me", new: ONE belief which person is the guide (`belief.py`, README "Whom to follow"). First version, seeds 0 and 1: right 89 % twice, both arrived, somebody else at most 0.6 s, 0 touches. Two seeds prove nothing.
+- Running: seeds 0 to 5 with names, without, and with the TRUE guide handed over (`oracle`, test only), all on one copy (autonomy 8e128b7c, recognition eeba667f; `cat *.py | md5sum`).
+- IN OR OUT, fixed before: at least 5 of these 6 arrive, right at least 80 %, 0 touches, at most 3 s behind somebody else in each. Else "follow me" stays out of the film. One round of repair is left. Counted seeds 10 to 17: not driven, wait for autonomy.
+- Limits known: people dressed alike (small worlds: 2.0 % of the time behind somebody else), nothing readable beyond 6 m, clothes measured on 7 artificial people only.
+- Every drive records `less` (what the planner lacked because of a name: must be 0), `near` (smallest free distance to a person), and who came nearer before a touch.
+- Next: 1. the table. 2. one repair at most. 3. bollards at night, at most 1.3 times. 4. "lost ball", 6 seeds. 5. lines for stack.py only if names bring something.
+- Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=180 TRACE=1 python trial.py follow out.jsonl with day 0-5 stops`, then `without` and `oracle`, then `trial.py table out.jsonl` (15 to 25 minutes a seed and core).
 
 ### world (`mk3/handoff/world.md`, changed 23 Dec, 04:03 UTC)
 23 December, 04:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**

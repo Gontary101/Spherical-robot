@@ -67,6 +67,7 @@ class Piece:
         self.free = (F >= 1) & ~self.wide & (V == 0)
         P = np.concatenate(P)
         self.cloud, self.tree = small_gicp.preprocess_points(P, 0.15, 12)
+        self.thin, self.thin_tree = small_gicp.preprocess_points(np.asarray(self.cloud.points())[:, :3], 0.3, 12)
         c = lambda m: (np.argwhere(m)[:, ::-1] + 0.5) * CELL - HALF  # noqa: E731
         self.cu, self.cf = c(self.up), c(self.free)
         self.hat = [fft.rfft2(m.astype(np.float32), (2 * N, 2 * N)) for m in (self.wide, self.free, self.up)]
@@ -179,8 +180,8 @@ def register(q, t, x, y, a):
     if len(d) < 20:
         return None
     M[2, 3] = np.median(d)
-    for r in (0.8, 0.3):
-        m = small_gicp.align(t.cloud, q.cloud, t.tree, M, registration_type="GICP", max_correspondence_distance=r, max_iterations=40)
+    for c, tree, r in ((t.thin, t.thin_tree, 0.8), (t.cloud, t.tree, 0.3)):        # the right place is found within 3 to 6 steps; a wrong one wanders for as long as it is let (measured: 95 % of the time)
+        m = small_gicp.align(c, q.thin, tree, M, registration_type="GICP", max_correspondence_distance=r, max_iterations=10)
         M = m.T_target_source
     n = q.cloud.normals()[:, :3]
     c = P @ M[:3, :3].T + M[:3, 3]
