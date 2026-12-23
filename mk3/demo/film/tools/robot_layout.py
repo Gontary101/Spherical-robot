@@ -291,9 +291,15 @@ def check(o, G, J, near=.0015):
     print(f"nearest: {least[1]} and {least[2]}, {1e3 * least[0]:.1f} mm"); return bad
 
 
-if __name__ == "__main__":
-    import pickle; C = os.path.join(FS.ROBOT, "items.pkl")
-    if not os.path.exists(C): pickle.dump(items(), open(C, "wb"))
-    I, G, J = pickle.load(open(C, "rb")); B, D = compose(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J); bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n")
-    if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
-    sys.exit(bool(bad))
+def main():
+    import pickle
+    if "check" in sys.argv: G, J = load(); o = json.load(open(FILE))["pieces"]
+    else:
+        C = os.path.join(FILM, "out", "items.pkl"); k = [FS.sha(os.path.join(FS.ROBOT, n)) for n in ("robot.glb", "parts.json")] + [FS.sha(os.path.abspath(__file__))]; have = pickle.load(open(C, "rb")) if os.path.exists(C) else (None, None)      # 1 minute saved when only a rule of the place changes
+        if have[0] != k: have = k, items(); os.makedirs(os.path.dirname(C), exist_ok=True); pickle.dump(have, open(C, "wb"))
+        I, G, J = have[1]; B, D = compose(I, J); print(f"{len(I)} pieces, {len(J['parts'])} parts, {B.w:.2f} x {B.h:.2f} m"); o = write(B, I, G, J)
+        if "draw" in sys.argv: draw(B, I, G, J, os.path.join(FILM, "out", "robot_layout.png"))
+    bad = check(o, G, J); print(*bad[:40], f"{len(bad)} faults", sep="\n"); RB.record("layout", dict(key=RB.key("layout"), faults=bad)); sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__": FS.checked(main)

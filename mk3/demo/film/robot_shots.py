@@ -109,10 +109,12 @@ def stage(until, bare=False):
         there |= set(of(m))
     if step is None: raise SystemExit(f"{until} is no step of sequence.json")
     if not bare: there |= step["parts"]
+    late = set(); plan = os.path.join(BF.ROBOT, RB.OUT)           # cables that are laid after this step in the assembly are not there yet
+    if os.path.exists(plan): Q = json.load(open(plan)); t = (Q["units"].get(until) or Q["pieces"].get(until) or {}).get("t", 0); late = {n for n, x in Q["pieces"].items() if x.get("lay") and x["in"] == "robot" and x["t"] < t}
     near = {}
     for a, b, *_ in J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
     for n, p in P.items():
-        if n in listed: continue
+        if n in listed or n in late: continue
         h = [p[8]] if p[8] else [J["joints"][j]["members"][-1] for j in [re.sub("_(insert|pem)$", "", n)] if j in J["joints"]] or near.get(n, ())
         if h and all(x in there or x not in listed for x in h) and any(x in there for x in h): there.add(n)
         if h and all(x in step["parts"] or x not in listed for x in h) and any(x in step["parts"] for x in h): step["parts"].add(n)
@@ -268,6 +270,8 @@ class Actors(BF.Actors):
         if "build" in show: self.build(k)
         if self.fade: self.fade(float(FS.val(show["clear"], u)))
         for e, v, x in self.glow: e.default_value = v * float(FS.val(x, u))
+        for i, l in enumerate(self.s.get("lamps", [])):          # "dim": keys 0 .. 1, a hand on the dimmer of the lamp
+            if "dim" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.energy = l["power"] * float(FS.val(l["dim"], u))
         if k == 0:
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
@@ -374,6 +378,11 @@ def clear(obs):
     return fade
 
 
+def proof(s):
+    """What tools/robot_layout.py (shots with "layout") and tools/robot_build.py check (with "build": the layout and all ways, in steps of 1.5 mm) have found: list of faults. Ends the program if there is no finished proof of these very files."""
+    return [f"{k}: {x if isinstance(x, str) else f'{x[1]} / {x[2]} {x[0]:.2f} s before the end'}" for k in ("layout", *(["build"] if "build" in s["show"] else [])) for x in RB.proven(k)]
+
+
 def main():
     """still, worker: as blender_film.py; verify <shot> [--every 6]: as verify.py (everything that moves against everything, for the shots with joints; "layout" and "build" have their own proof in tools/)"""
     a = sys.argv[sys.argv.index("--") + 1:]; film = FS.film; FS.film = lambda path=None: ready(film(path)); own, rub = BF.Actors, touch.Rubber
@@ -388,4 +397,4 @@ def main():
     BF.main()
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__": FS.checked(main) if "verify" in sys.argv else main()

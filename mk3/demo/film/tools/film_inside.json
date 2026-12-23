@@ -1,0 +1,168 @@
+{
+ "fps": 24,
+ "width": 1920,
+ "height": 1080,
+ "controller": "c6",
+ "test": true,
+ "note": "the exploded view, two pictures for the owner; not in the film (the section \"the robot\" shows the assembly)",
+ "shots": [
+  {
+   "id": "inside",
+   "rec": "unfold",
+   "from": 0.2,
+   "dur": 7.0,
+   "speed": 0,
+   "scene": "studio",
+   "needs": "final body",
+   "note": "exploded view of the real CAD",
+   "explode": {
+    "k": [
+     [
+      0,
+      0
+     ],
+     [
+      0.12,
+      0
+     ],
+     [
+      0.76,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "title": "Inside",
+   "lamps": [
+    {
+     "at": [
+      57.4,
+      1.4,
+      2.3
+     ],
+     "to": [
+      60,
+      0,
+      0.62
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 220,
+     "colour": [
+      1.0,
+      0.95,
+      0.88
+     ]
+    }
+   ],
+   "camera": {
+    "orbit": {
+     "az": {
+      "k": [
+       [
+        0,
+        228
+       ],
+       [
+        0.92,
+        212
+       ]
+      ]
+     },
+     "el": {
+      "k": [
+       [
+        0,
+        10
+       ],
+       [
+        0.92,
+        17
+       ]
+      ]
+     },
+     "dist": {
+      "k": [
+       [
+        0,
+        2.2
+       ],
+       [
+        0.54,
+        4.05
+       ],
+       [
+        0.92,
+        3.94
+       ]
+      ]
+     },
+     "off": {
+      "k": [
+       [
+        0,
+        [
+         0,
+         0,
+         0.08
+        ]
+       ],
+       [
+        0.62,
+        [
+         0,
+         -0.27,
+         0.315
+        ]
+       ],
+       [
+        0.92,
+        [
+         0,
+         -0.25,
+         0.315
+        ]
+       ]
+      ]
+     }
+    },
+    "off": {
+     "k": [
+      [
+       0,
+       [
+        0,
+        0,
+        0
+       ]
+      ],
+      [
+       0.62,
+       [
+        0,
+        -0.27,
+        0.315
+       ]
+      ],
+      [
+       0.92,
+       [
+        0,
+        -0.25,
+        0.315
+       ]
+      ]
+     ]
+    },
+    "lens": 50,
+    "fstop": 5.6,
+    "hand": 0
+   }
+  }
+ ]
+}

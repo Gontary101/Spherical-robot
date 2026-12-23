@@ -21,10 +21,10 @@ need() {                                                       # the python of s
 
 r=$("$FPY" - "$s" <<'P'
 import json, os, sys
-s = next((x for x in json.load(open(os.environ.get("FILM") or "film.json"))["shots"] if x["id"] == sys.argv[1]), None); s or sys.exit("no such shot in film.json")
-print(next((r for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}", s["rec"]) if os.path.exists(f"../rec/{r}.json")), s["rec"]), s["scene"])
+F = json.load(open(os.environ.get("FILM") or "film.json")); q = F.get("robot"); s = next((x for x in F["shots"] + (json.load(open(q["file"]))["shots"] if q else []) if x["id"] == sys.argv[1]), None); s or sys.exit("no such shot in film.json")
+print("robot_shots.py" if "show" in s else "blender_film.py", next((r for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}", s["rec"]) if os.path.exists(f"../rec/{r}.json")), s["rec"]), s["scene"])
 P
-); rec=${r% *} scene=${r#* }
+); prog=${r%% *}; r=${r#* }; rec=${r% *} scene=${r#* }
 if [ ! -e "../rec/$rec.json" ]; then
   grep -q "^    $rec=dict(" takes.py || stop "recording $rec comes from the autonomy or the stairs: mk3/handoff/autonomy.md, stairs.md"
   need mujoco,numba; say "recording $rec"; "$SIM" takes.py "$rec"
@@ -50,7 +50,7 @@ if [ "$scene" = campus ] && [ -s "$L" ]; then say "loose leaves that would touch
 
 say "$s, $q, ${FILM_DEVICE}: missing frames"
 compgen -G "out/raw/$q/$s/f*.exr" >/dev/null || rm -f "out/raw/$q/$s/inputs.json"      # nothing rendered yet: what an earlier try had noted down does not count
-"$B" blender_film.py -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "${THREADS:-$(nproc)}" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
+"$B" $prog -- worker "$s" --quality "$q" ${k:+--frames "$k"} --threads "${THREADS:-$(nproc)}" 2>&1 | grep -v "^[0-9:.]* *[a-z.]* *| \(INFO\|Read\)" || [ "${PIPESTATUS[0]}" = 0 ]
 f=$(ls "out/raw/$q/$s/" | grep -E '^f[0-9]{4}\.exr$' || true); n=$(wc -w <<<"$f"); [ "$n" -gt 0 ] || stop "no frame came out, see the lines above"
 if [ "$n" = 1 ]; then f=${f#f}; "$FPY" finish.py frame "$s" "${f%.exr}" "$q"
 elif command -v ffmpeg >/dev/null; then SKIP=1 "$FPY" finish.py film "$q" "out/${s}_$q.mp4" "$s"

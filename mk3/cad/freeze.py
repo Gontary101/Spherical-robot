@@ -42,7 +42,8 @@ PROVES = {
     "calc arm": "stresses and life in the load cases of iface.py by formulas | falls on stairs; that the load cases are the real ones",
     "calc body": "loads on frame, battery packs and trays; heat and energy, by formulas | falls on stairs; cooling by air is estimated, not measured",
     "calc wheel": "loads on wheel, hub and shaft, and the drop, by formulas and a shell model | strength of bonds and prints: from data sheets, not tested",
-    "room in the wheels": "how much room is left between the wheel and everything beside it, both bent, in use and in the drop at every pitch of the body; the strip keeps metal off metal | speed effects, wear, tolerances of the prints",
+    "printed rim": "it stands a hand that pulls it against the wheel, driving over edges and small tumbled falls | how often it bends without a crack (bench test in PRINTING.md), printed PA12 as delivered",
+    "room in the wheels": "how much room is left between the wheel and everything beside it, both bent, in use and in the drop at every pitch of the body; the printed rim bends aside, with which force and strain | speed effects, wear, tolerances of the prints",
     "tilted drop": "the frame bears the drop on one wheel, the wheel's edge on its rim, a hand on it, and the robot lying on its side | speed effects, contact inside the joints, falls on the arms or from higher up",
     "landing in time": "the frame's stresses with its own modes in the hardest landings, one wheel and both, empty and with cargo; what the things in it feel | damping (2 % frame, 3 and 5 % modules) is assumed, not measured",
     "modules in a landing": "battery, drawers, mast and every part above 50 g keep their places in the hardest landings | that bought parts work afterwards: most makers state no shock; glue and inserts by data sheets, not tested",
@@ -70,6 +71,7 @@ STEPS = [
     ("calc arm", ["calc_arm.py"], (), 20, r"lowest"),
     ("calc body", ["calc_body.py"], (), 60, r"lowest"),
     ("calc wheel", ["calc_wheel.py"], (), 60, r"lowest"),
+    ("printed rim", ["calc_ring.py"], ("build",), 60, None),
     ("room in the wheels", ["calc_room.py"], ("build",), 180, None),
     ("tilted drop", ["calc_drop.py"], (), 180, r"FRAME HOLDS|BELOW"),
     ("landing in time", ["calc_landing.py"], ("build",), 240, r"below their factor"),
@@ -87,7 +89,7 @@ STEPS = [
     ("to_sim", ["to_sim.py"], ("build",), 20, None),
     ("mesh", ["mesh.py"], ("build",), 30, r"triangles"),
 ]
-HEAVY = {"tilted drop": (4, 36), "landing in time": (4, 36), "modules in a landing": (2, 8), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
+HEAVY = {"tilted drop": (4, 36), "landing in time": (4, 36), "modules in a landing": (2, 8), "printed rim": (2, 8), "room in the wheels": (4, 14), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
 
 
 def run(tool, work):

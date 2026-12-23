@@ -227,13 +227,10 @@ class Ring:
         return k, *self.strain(U)
 
 
-def segments(P, s="L"):
-    """One side of the ring out of the drawn parts."""
+def segments():
+    """The left ring out of the drawing: its pieces before the holes of the screws are cut (their rims end 0.1 mm beside a fillet, which no mesh takes), the strip with its 0.1 mm of tape as carbon."""
     import body as B
-    q = {n: p.shape for n, p in P.items() if n.startswith(f"plate_rim_{s}")}
-    assert q, "body.py has no printed rim"
-    b = solid(B.strip(0.0, 0.0))                                    # its 0.1 mm of tape taken as carbon
-    return q | {f"rim_strip_{s}": b if s == "L" else B.c2(b)}
+    return {**{f"plate_rim_L{i}": q for i, q in enumerate(B.rims())}, "rim_strip_L": solid(B.strip(0.0, 0.0))}
 
 
 def screws(J, s="L"):
@@ -246,7 +243,7 @@ def screws(J, s="L"):
 def line(what, val, allow, unit, need=1.0, low=True):
     """low: val has to stay below allow"""
     sf = allow / max(val, 1e-9) if low else val / allow
-    ROWS.append(("printed rim", "rim_ring", what, float(val), float(allow), unit, float(sf), need))
+    ROWS.append(("printed rim", "plate_rim", what, float(val), float(allow), unit, float(sf), need))
     print(f"   {what}: {val:.2f} {unit}, {'at most' if low else 'at least'} {allow:g}    {sf:.2f}{'' if sf >= need else '   LOW'}", flush=True)
     return int(sf < need)
 
@@ -378,8 +375,7 @@ def main(P=None, J=None):
     if P is None:
         import calc_body
         P, J = calc_body.built(("wheel", "arm", "body"))[:2]
-    q = segments(P)
-    R = Ring(q, screws=screws(J))
+    R = Ring(segments(), screws=screws(J))
     f, m = R.modes()
     print(f"ring: {len(R.X)} nodes, {m:.0f} g a side, held by {len(screws(J))} screws, lowest modes {', '.join(f'{x:.0f}' for x in f)} Hz", flush=True)
     bad = line("moves in driving over edges (5 g, taken twice)", 2 * 5 * G * 1e3 / (2 * math.pi * f[0]) ** 2, 3.0, "mm")

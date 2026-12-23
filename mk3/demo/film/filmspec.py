@@ -72,12 +72,15 @@ def frozen():
     return None if want and want == have else f"robot.glb here is not the one of the frozen commit {z['commit']}"
 
 
+def posed(s): return s.get("explode") is not None or bool({"until", "bench", "layout"} & set(s.get("show") or ()))
+
+
 def fit(s):
     """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
     why = json.load(open(SCENES))["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
     why = why or frozen(); r = rec(s["rec"])
     if why: return why
-    if s.get("explode") is not None: return None                 # stands still and is drawn apart: the parts are what it shows, no controller and no motion
+    if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
     if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
     now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
@@ -195,6 +198,7 @@ def numbers(c):
 
 def film(path=None):
     F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
+    if q := F.pop("robot", None): T = {s["id"]: s for s in json.load(open(os.path.join(HERE, q["file"])))["shots"]}; F["shots"] = [T[i] for i in q["shots"]] + F["shots"]      # the section about the robot: its shots stand in a file of their own (handoff/film_robot.md)
     for s in F["shots"]: s["camera"] = numbers(s["camera"]); s.setdefault("controller", F.get("controller", "c6"))
     for s in F["shots"]:                                         # a recording made for this shot alone (rec/round_people.json), from the mission before one from takes.py, goes before the general one
         for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}"):
@@ -379,7 +383,7 @@ def proven(s):
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     if v["violations"]: return f"{v['violations']} violations (verify.py)"
-    if s.get("explode") is not None or {"until", "bench", "layout"} & set(s.get("show") or ()): return None      # no recording moves it
+    if posed(s): return None                                     # no recording moves it
     f = os.path.join(OUT, "joints.json"); j = json.load(open(f)).get(s["rec"]) if os.path.exists(f) else None      # between the pictures too: the robot's parts against each other, all the way
     if not j or j["rec"] != now.get("rec") or j["robot"] != now.get("robot"): return "the robot's moving parts not checked against each other for this recording (joints.py)"
     return f"the robot goes through itself: {j['bad'][0][0]}, {1e3 * j['bad'][0][1]:.0f} mm at {j['bad'][0][2]} s (joints.py)" if j["bad"] else "the arms go through each other (joints.py)" if j["air"] and j["air"][0] <= 0 else None
@@ -430,6 +434,9 @@ def pinned(s, have=None):
     return None if any(x.startswith(have) for x in w["sha1"]) else f"the scene file has sha1 {have}, the {w['name']}, has {w['sha1'][0][:16]} ({os.path.basename(SCENES)}): set {v} to the right file"
 
 
+SECTION = ("parts.json", "sequence.json", "robot_layout.json", "robot_build.json")      # what robot_shots.py reads beside robot.glb
+
+
 def inputs(s):
     """Checksums of everything a rendered frame of a shot depends on (not the words and numbers laid over it later)."""
     j = lambda *a: os.path.normpath(os.path.join(HERE, *a))
@@ -437,9 +444,10 @@ def inputs(s):
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
                                     wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=world(s)).items()}
     if s.get("explode") is not None: o["ways"] = moves_key()
+    if "show" in s: o["section"] = hashlib.sha1("".join(sha(p) or "-" for p in [j("robot_shots.py"), j("tools", "robot_build.py"), *(os.path.join(ROBOT, n) for n in SECTION)]).encode()).hexdigest()[:16]
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
-    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", *(("led",) if "led" in s else ()))} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
+    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", *(k for k in ("led", "lamps", "show", "turn") if k in s))} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 
 

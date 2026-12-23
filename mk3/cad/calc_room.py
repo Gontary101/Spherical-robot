@@ -56,7 +56,7 @@ class Frame:
         T, names = T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]], list(shapes)
         el = {n: T[own == k] for k, n in enumerate(names)}
         el["cross"] = T[np.isin(own, [k for k, n in enumerate(names) if n in ("belly_pan", "deck")])]
-        self.X, self.T, self.el, self.D, self.P = X, el["plate_L"], el, D, parts
+        self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
         nu = D.NU
         C_ = np.zeros((6, 6))
         C_[:3, :3] = D.E_AL / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
@@ -95,7 +95,7 @@ class Frame:
     def flex(self, st, ring=None):
         """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the printed rim, handed over by its flange to the plate's end or the arch."""
         from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
-        ring = ring or calc_ring.Ring(calc_ring.segments(self.P))
+        ring = ring or calc_ring.Ring(calc_ring.segments())
         ring.places(st)
         D, X = self.D, self.X
         tot = combine(list(self.G.values()))
@@ -642,7 +642,7 @@ def landed_room(res, pl, sol):
 def hardest(pl, H):
     """Force on the printed rim when it is as stiff as it can be: cold, held everywhere up to calc_ring.R_ROOT, FIT further out than drawn, its web stretched; against what calc_drop.py puts on the frame."""
     import calc_drop as D
-    c = calc_ring.Ring(calc_ring.segments(pl.P), E=calc_ring.E_COLD).places(STN)
+    c = calc_ring.Ring(calc_ring.segments(), E=calc_ring.E_COLD).places(STN)
     v = copy.copy(pl)
     v.Q, v.C, v.face = pl.Q.copy(), pl.C.copy(), list(np.array(pl.face) + calc_ring.FIT)
     v.Q[:, 5:] += c.S - pl.ring.S
@@ -669,7 +669,7 @@ def hardest(pl, H):
 def strained(pl, res):
     """Strain of the printed rim as it is really held, by its nuts and by the metal that it can only press on, under the forces of the landings."""
     import calc_body
-    R = calc_ring.Ring(calc_ring.segments(pl.P), screws=calc_ring.screws(calc_body.built(("wheel", "arm", "body"))[1])).places(STN)
+    R = calc_ring.Ring(calc_ring.segments(), screws=calc_ring.screws(calc_body.built(("wheel", "arm", "body"))[1])).places(STN)
     N = np.array([r["N"] for r in res])
     e = max(((*R.strain(R.bent(N[i])), i) for i in np.unique(np.r_[N.sum(1).argmax(), [j for j in N.argmax(0) if N[j].sum() > 5]])), key=lambda v: v[0])
     r, bad = res[e[2]], e[0] > calc_ring.ALLOW

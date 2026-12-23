@@ -1,7 +1,7 @@
 """The robot is put together from the parts that lie on the floor (shot `assembly`): which piece moves when and how, planned backwards and proven free of collisions.
 
     ROBOT=<folder with robot.glb, parts.json, robot_layout.json> SEQ=<sequence.json of the same CAD> python3 tools/robot_build.py [free]      -> robot_build.json;   free: plan without looking for collisions (seconds)
-    ... robot_build.py mend                                                             gives the pieces in build_faults.json (from `check`) another way; then check again
+    ... robot_build.py mend                                                             gives the pieces that `check` has found another way; then `check` again: it only holds those against all others
     ... robot_build.py check [step mm] [cores]                                          the proof alone: every pair, relative steps of at most `step` (1.5)
 
 Order and directions are those of cad/sequence.py: it takes the finished CAD apart one piece at a time and proves that every piece can slide out along a line while the pieces after it are
@@ -347,7 +347,7 @@ WATCH = os.environ.get("WATCH", "").split()
 def schedule(B, free=False, faults=None):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
     First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other.
-    faults: what check() has found in B.plan: the pieces that are on their way then get another moment or another way, which is held against everything as finely as check() does. -> pieces with a new way"""
+    faults: what check() has found in B.plan: the pieces that are on their way then get another moment or another way, which is held against everything as finely as check() does. -> pieces that found none"""
     import time
     plan, P, U = B.plan, B.plan["pieces"], B.plan["units"]; pit = lambda d: PITCH[min(PITCH, key=lambda k: abs(k - d))] / 1e3; now = time.time(); inside, stuckon, lines, seat, flat, stuck, late = {}, {}, {}, {}, {}, [], {}; talk = os.environ.get("TALK")
     for q, (h, _) in B.riders.items(): stuckon.setdefault(h, []).append(q); P[q]["on"] = h; B.soft.add(frozenset((q, h)))
@@ -511,12 +511,12 @@ def schedule(B, free=False, faults=None):
         for r, a, b in sorted(faults):
             n = last(r, a, b)
             if n in new: continue
-            if n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
+            if b == "floor~" or n is None or n in B.wire or "on" in P[n]: stuck.append((n or a, (r, b), None)); print(f"  {a} / {b} at {r:.3f} s: not one piece on its own way", flush=True); continue
             u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
-        plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return new
+        plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
     while k < len(sub): n, t, x, no = sub[k]; seat.clear(); lines.clear(); apart_(n, max(T1 - OVER + x, t, *(P[q]["t"] for q, _ in B.items(n)[:no] if "t" in P.get(q, {}))), no); k += 1
-    plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return plan
+    plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); plan["left"] = [n for n, *_ in stuck]; return plan
 
 
 # ------------------------------------------------------------------------------------------------- the proof
@@ -524,11 +524,11 @@ def check(B, plan, step=.0015, share=(0, 1), only=None):
     """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other, or by as much as they are apart. Pieces are thinner by THIN all round, so that lying against
     something is no fault. Two that hold each other in the finished robot (thread, press fit, clip, a cable and its holder) may do so until they have come apart once.
     share (i, n): this program does every n-th piece; only: pairs with one of these. -> faults [(r, piece, piece)], number of pairs, number of looks"""
-    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; only = set(only) if only else None
+    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; only = set(only) if only is not None else None
     for i in range(share[0], len(N), share[1]):
         near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step)
         for j in np.flatnonzero(near.any(1)) + i + 1:
-            if only and N[i].rstrip("~") not in only and N[j].rstrip("~") not in only: continue
+            if only is not None and N[i].rstrip("~") not in only and N[j].rstrip("~") not in only: continue
             t, k = meet(B, plan, N[i], N[j], r, near[j - i - 1], step, X[N[i]], X[N[j]]); pairs += k > 0; looks += k
             if t is not None: bad.append((round(t, 4), N[i], N[j]))
     return bad, pairs, looks
@@ -558,22 +558,70 @@ def meet(B, plan, n, m, r, near, step, X, Y):
     return None, looks
 
 
+# what is proven: robot_proof.json {"layout": {"key", "faults"}, "build": {"key", "step", "ways", "faults"}}
+PROOF = "robot_proof.json"
+sha = lambda *x: hashlib.sha1("|".join(x).encode()).hexdigest()[:16]
+
+
+def key(kind):
+    """What a proof belongs to: these files and, for the plan, this way of reading it."""
+    import inspect
+    o = [str(FS.sha(os.path.join(FS.ROBOT, n))) for n in ("robot.glb", "parts.json", "robot_layout.json")]
+    if kind == "build": o += [str(FS.sha(os.path.join(FS.ROBOT, "sequence.json")))] + [inspect.getsource(g) for g in (pose, frame, arms, ease, go, along, peeled, slerp, qrot, qmul, meet, check, Build.where, Build.turning, Build.thin, cut, middle, tube)] + [str(c) for c in (LIFT, SWING, PIV, RISE, OPEN, AWAY, THIN, ROTOR, DT)]
+    return sha(*o)
+
+
+def ways(plan):
+    """What the way of each piece follows from: its own entry, its host's, its units'."""
+    def chain(n): x = plan["pieces"][n]; u = x["in"]; o = [json.dumps(x, sort_keys=True)] + (chain(x["on"]) if "on" in x else []); return o + [json.dumps(y, sort_keys=True) for y in up(u)]
+    def up(u): return [] if u == "robot" else [plan["units"][u], *up(plan["units"][u]["in"])]
+    return {n: sha(str(plan["z0"]), *chain(n)) for n in plan["pieces"]}
+
+
+def record(kind=None, value=None):
+    """Reads what is proven, or writes one entry."""
+    p = os.path.join(FS.ROBOT, PROOF); o = json.load(open(p)) if os.path.exists(p) else {}
+    if kind: o[kind] = value; json.dump(o, open(p + ".new", "w"), indent=0); os.replace(p + ".new", p)
+    return o
+
+
+def proven(kind, step=.0015):
+    """Faults of the plan or of the layout as they lie in ROBOT. Ends the program if there is no finished proof or it is of other files."""
+    o = record().get(kind)
+    if not o: raise SystemExit(f"{kind}: there is no proof in {os.path.join(FS.ROBOT, PROOF)}")
+    if o["key"] != key(kind): raise SystemExit(f"{kind}: the proof is of another robot, another plan or another way of counting")
+    if kind == "build":
+        if o["step"] > step + 1e-9: raise SystemExit(f"build: proven in steps of {1e3 * o['step']} mm only, {1e3 * step} are asked for")
+        if o["ways"] != ways(json.load(open(os.path.join(FS.ROBOT, OUT)))): raise SystemExit("build: the plan has changed since its proof")
+    return o["faults"]
+
+
 def prove(step, cores):
+    """The proof of the whole plan. Is there one of the same files with the same step already, only the pieces whose ways have changed since are held against all others again."""
     from multiprocessing import get_context
     global WORK
-    B = Build(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; low = min(float((pose(plan, n, t)[0][0] + qrot(np.tile(pose(plan, n, t)[1][0], (len(B.hull(n)), 1)), B.hull(n)))[:, 2].min()) for n in B.tri if n not in B.wire and n[-1] != "~" for t in np.arange(0, plan["end"], .1)); WORK = (B, plan, step, 4 * cores)
-    with get_context("fork").Pool(cores) as pool: o = pool.map(job, range(4 * cores), 1)
-    bad = sorted(b for x in o for b in x[0]); print(f"{len(bad)} faults in {sum(x[1] for x in o)} pairs, {sum(x[2] for x in o)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * low:.2f} mm above the floor")
+    B = Build(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; W = ways(plan); k = key("build"); old = record().get("build", {}); only = None; kept = []
+    if old.get("key") == k and old["step"] <= step + 1e-9 and set(old["ways"]) == set(W): only = {n for n in W if W[n] != old["ways"][n]}; kept = [x for x in old["faults"] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only]; print(f"{len(only)} pieces have a new way since the last proof", flush=True)
+    low = [(float((p[0] + qrot(np.tile(q[0], (len(B.hull(n)), 1)), B.hull(n)))[:, 2].min()), n, float(t)) for n in B.tri if n not in B.wire and n[-1] != "~" for t in np.arange(0, plan["end"], .1) for p, q, _ in [pose(plan, n, t)]]; WORK = (B, plan, step, 6 * cores, only)
+    with get_context("fork").Pool(cores) as pool: o = pool.map(job, range(6 * cores), 1) if only is None or only else []
+    bad = sorted([list(b) for x in o for b in x[0]] + kept); under = {}
+    for z, n, t in sorted(low):
+        if z < -5e-4: under.setdefault(n, [round(t, 3), n, "floor~"])
+    bad += under.values(); print(f"{len(bad)} faults in {sum(x[1] for x in o)} pairs, {sum(x[2] for x in o)} looks, relative steps of at most {1e3 * step} mm; lowest point {1e3 * min(low)[0]:.2f} mm above the floor")
     for t, a, b in bad[:60]: print(f"  {t:.3f} s: {a} / {b}")
-    json.dump(bad, open(os.path.join(FS.ROBOT, "build_faults.json"), "w")); return not bad and low > -5e-4
+    record("build", dict(key=k, step=step, ways=W, faults=bad)); return not bad
 
 
-def job(i): B, plan, step, n = WORK; return check(B, plan, step, (i, n))
+def job(i): B, plan, step, n, only = WORK; return check(B, plan, step, (i, n), only)
 
 
-if __name__ == "__main__":
-    if "mend" in sys.argv:
-        B = Build(); B.extras(); q = os.path.join(FS.ROBOT, OUT); B.plan = json.load(open(q)); new = schedule(B, faults=json.load(open(os.path.join(FS.ROBOT, "build_faults.json")))); json.dump(B.plan, open(q, "w"), indent=0); sys.exit()
-    if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, int(a[1]) if len(a) > 1 else 1) else 1)
+def main():
     import time
-    t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad)); plan = schedule(B, "free" in sys.argv); json.dump(plan, open(os.path.join(FS.ROBOT, OUT), "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units")
+    if "check" in sys.argv: a = sys.argv[sys.argv.index("check") + 1:]; sys.exit(0 if prove(float(a[0]) / 1e3 if a else .0015, int(a[1]) if len(a) > 1 else 1) else 1)
+    q = os.path.join(FS.ROBOT, OUT); t = time.time(); B = Build(); bad = B.extras(); print(f"{len(bad)} in the way, {time.time() - t:.0f} s: " + "; ".join(f"{a} / {b}" for a, b in bad))
+    if "mend" in sys.argv: B.plan = json.load(open(q)); left = schedule(B, faults=proven("build", 1.0)); plan = B.plan
+    else: plan = schedule(B, "free" in sys.argv); left = plan.pop("left")
+    json.dump(plan, open(q, "w"), indent=0); print(f"{plan['end']:.2f} s, {len(plan['units'])} units, {time.time() - t:.0f} s of work"); sys.exit(1 if left else 0)
+
+
+if __name__ == "__main__": FS.checked(main)

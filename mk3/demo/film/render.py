@@ -137,6 +137,7 @@ def send(s):
     else: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
     files = {f"rec/{s['rec']}.json": j("..", "rec", s["rec"] + ".json")} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/out/film_now.json": os.environ.get("FILM", j("film.json"))}
+    if "show" in s: files |= {f"../out/{n}": os.path.join(FS.ROBOT, n) for n in FS.SECTION if os.path.exists(os.path.join(FS.ROBOT, n))}
     o = subprocess.run([UP, "?", *files], capture_output=True, text=True).stdout.split()[1:]; size = dict(zip(files, map(int, o)))      # a new machine is empty
     for there, here in files.items():
         k = f"{os.path.getsize(here)} {os.path.getmtime(here)}"
@@ -260,7 +261,7 @@ print('ANSWER clean')""")                                       # before anythin
         job = f"""export PATH={VENV}/bin:$PATH{CACHE}; {world}
 cd ../film; mkdir -p {o}; rm -f {o}/*.busy {o}/inputs.json; for k in {" ".join(f"{k:04d}" for k in sorted(left()))}; do [ -s {o}/f$k.json ] || rm -f {o}/f$k.json; done; echo "{todo}" > {o}/todo
 export FILM=$PWD/out/film_now.json FILM_DEVICE=GPU FPY=python{' FILM_STATS=1' if '--stats' in sys.argv else ''}; rc=0; P=""
-for i in $(seq 0 {N - 1}); do python blender_film.py -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 7200 if qn == "final" and CARD != "speed" else 1050)} --feed > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done
+for i in $(seq 0 {N - 1}); do python {'robot_shots.py' if 'show' in s else 'blender_film.py'} -- worker {s['id']} --quality {qn} --threads $(( ($(nproc) + {N - 1}) / {N} )) --seconds {opt("slice", 7200 if qn == "final" and CARD != "speed" else 1050)} --feed > out/worker$i.log 2>&1 & P="$P $!"; done; for p in $P; do wait $p || rc=$?; done
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; for i in $(seq 0 {N - 1}); do grep -vE "^Fra:|Saved:|^Time:|^$|INFO|WARN" out/worker$i.log | tail -{12 // N}; done; exit $rc"""
         t = time.time(); F_.start(); rc, out = gpu("run", NAME, job)
         while rc == 124 and "/content/" in out:                  # a long slice: gpu.sh has stopped waiting, the work over there goes on and Fetch brings every frame

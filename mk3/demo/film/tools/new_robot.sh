@@ -37,6 +37,7 @@ import json
 import filmspec as F
 w = F.moves(); p = w["proof"]; good = p["key"] == F.moves_key(w, True) and p["pairs"] == 0 and p["step"] <= .0015; print(f"   {len(w['parts'])} parts, {len(w['screws'])} screws: {p['pairs']} pairs in steps of {1e3 * p['step']:.1f} mm, proof {'belongs to these files' if good else 'is of other files'}"); raise SystemExit(not good)
 P
+export FILM=$F/tools/film_inside.json      # the exploded view is no shot of the film
 step "4. in the picture, above the floor"; python3 apart.py 2>&1 | tail -4 | tee -a $L; ok=$?; [ $ok = 0 ] || { [ $ok = 1 ] && end "apart.py: see above" || broke "apart.py, exit $ok"; }
 step "5. verify.py inside"; nice -n 15 $(p BPY) verify.py -- inside > out/verify_inside.log 2>&1; ok=$?; grep -E "FAIL|WRONG|violations|NOT CHECKED" out/verify_inside.log | tail -8 | tee -a $L; [ $ok = 0 ] || { [ $ok = 1 ] && end "verify.py: out/verify_inside.log" || broke "verify.py, exit $ok: out/verify_inside.log"; }
 if [ -n "${GPU_SESSION:-}" ] && [ -n "${STUDIO:-}" ]; then
