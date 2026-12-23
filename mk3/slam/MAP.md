@@ -37,7 +37,7 @@ autonomy's own closed cells of the last 5 s carried over, `jams` thrown away whe
   (they never come from the old map anyway: it must have seen them itself). A cell closed in the old map STAYS closed, seen again or not (autonomy's reading, agreed). `prior["own"]` marks the cells seen since the cut; not used by autonomy so far.
   NOTE: the word counts as true in Python; ask `sure is True`.
   **A provisional map may be used to drive locally, never to announce "arrived" at a place of the old map** (agreed with autonomy on 23 Dec). It can be wrong by a whole street where houses are alike (README: 30 m), and it can be replaced by a better
-  one: then `number` counts up and the goal moves by as much. Autonomy 37b8935d does not keep this line yet (stack.py says "arrived" without asking `sure`); its next version stands and says "unsure" instead.
+  one: then `number` counts up and the goal moves by as much. Autonomy 37b8935d does not keep this line yet (stack.py says "arrived" without asking `sure`); its next version (e22e7269, under test) stands and says "unsure" instead.
 - `True`: four loops that agree, their middles 25 m apart, each to a place that is there only once on all the ground known. Until then a joining gives way to one that has more loops for it: then `number` counts up and the map lies anew; if every joining loop is thrown out, `sure` = False again.
   From provisional to sure it took 20 to 45 m more of driving over ground of the old map (8 tries, ordinary streets); standing or new ground brings nothing. Where many houses look alike it can stay provisional, or not found, for a long time. That is meant so.
 

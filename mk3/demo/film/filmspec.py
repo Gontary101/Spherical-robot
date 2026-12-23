@@ -102,7 +102,7 @@ def fit(s):
     if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
     now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
-        if not r.get(k): return f"made before recordings kept their {what}"
+        if not r.get(k) and not (k == "control" and s.get("driver")): return f"made before recordings kept their {what}"
     if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
     if "scrapes" not in r: return "made before recordings kept whether the body touches anything"
@@ -119,12 +119,24 @@ def fit(s):
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
     bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
+    if s.get("driver"): return other_driver(s, r)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
     return f"made with another controller than {c}: " + ", ".join(bad) if bad or "lowlevel.py" not in r["control"] else None
 
 
+def other_driver(s, r):
+    """Why the recording of a shot that something else drives than the driving controller (film.json: "driver": folder in mk3, the stairs) was not made with the files that lie there, or None. A first line
+    "# not proven, .. state of .." is put before them when they are saved and does not count."""
+    d = os.path.join(MK3, s["driver"]); M = r["info"].get("md5") or {}; bad = [] if len(M) > 2 else ["the recording names no files"]
+    for n, h in M.items():
+        f = os.path.join(d, n); b = open(f, "rb").read() if os.path.exists(f) else b""
+        c = (b.split(b"\n", 1)[-1] if b.startswith(b"# not proven") else b).replace(b"os.path.dirname(os.path.dirname(HERE))", b"os.path.dirname(HERE)")      # and the line that finds mk3 from one folder deeper
+        if h not in (hashlib.md5(b).hexdigest(), hashlib.md5(c).hexdigest()): bad.append(n)
+    return f"driven by other files than those in mk3/{s['driver']}: " + ", ".join(bad) if bad or r["control"] else None
+
+
 def quantities(s, r, reach=(0.0,)):
-    """What a caption can be checked against, one value per frame of the shot. speed (m/s), pitch (deg), lean: axle against the horizontal (deg), height: climbed since the start of the shot (m),
+    """What a caption can be checked against, one value per frame of the shot. speed (m/s), pitch (deg), lean: axle against the horizontal (deg), height: climbed since the start of the shot (m), climbed: since the start of the recording (m),
     slope: of the robot's way over 0.4 m (deg), step: of the ground under the robot over 60 mm (m), stands: 1 when its arms are down and it drives or stands, sees: 1 when the recording has points at that moment."""
     import layout as L
     import quarter as Q
@@ -140,7 +152,7 @@ def quantities(s, r, reach=(0.0,)):
         for e in reach: a, b = ([float(np.interp(way[j] + e + d, way, xy[:, k])) for k in (0, 1)] for d in (-.03, .03)); o.append(ground(*b) - ground(*a))
         return max(o, key=abs) if len(o) > 1 else o[0]
     M = r["info"].get("modes", []); mode = [next((m for a, m in reversed(M) if a <= x), "") for x in t]
-    return dict(speed=np.interp(t, g, np.abs(r["v"])), pitch=np.interp(t, g, r["pitch"]), lean=lean, height=P[i, 2] - P[i[0], 2], slope=np.array([slope(j) for j in i]), step=np.array([step(j) for j in i]),
+    return dict(speed=np.interp(t, g, np.abs(r["v"])), pitch=np.interp(t, g, r["pitch"]), lean=lean, height=P[i, 2] - P[i[0], 2], climbed=P[i, 2] - P[0, 2], slope=np.array([slope(j) for j in i]), step=np.array([step(j) for j in i]),
                 stands=np.array([float(m == "drive") for m in mode]), sees=np.array([float(len(latest(r.get("points") or [], j) or []) > 0) for j in i]))
 
 
@@ -150,6 +162,7 @@ EDGE = ((.018, .53), (.037, .42))                                  # (from this 
 
 def hasty(s, r):
     """Why a shot shows an edge taken faster than the controller is proven for, or None. The edge is looked for under the robot and 0.35 m before and behind it, where its tips stand."""
+    if s.get("driver"): return None                               # the stairs' climber has its own proof and its own count of the loads ("loads": beyond, in fit)
     Q = quantities(s, r, (-.35, 0.0, .35)); e, v = np.abs(Q["step"]), Q["speed"]; most = np.select([e >= h for h, _ in EDGE[::-1]], [x for _, x in EDGE[::-1]], np.inf); k = np.flatnonzero(v > most)
     return f"frame {k[0]}: an edge of {1e3 * e[k[0]]:.0f} mm at {v[k[0]]:.2f} m/s, proven are {most[k[0]] - .02:.1f}" if len(k) else None
 
@@ -622,7 +635,7 @@ def telemetry(r, t, v, t0=0.0):
     i = int(np.clip(round(t * r["hz"]), 0, len(r["t"]) - 1)); m = r["v"]
     j0, j1 = max(0, i - 6), min(len(m), i + 7)
     return {"speed": lambda: abs(float(np.mean(m[j0:j1]))), "pitch": lambda: float(np.mean(r["pitch"][j0:j1])), "mast": lambda: 1000 * r["mast"][i],
-            "yaw": lambda: float(np.mean(r["w"][j0:j1])), "time": lambda: t, "height": lambda: float(r["B"]["base"][i, 2] - r["B"]["base"][int(np.clip(round(t0 * r["hz"]), 0, len(r["t"]) - 1)), 2]),
+            "yaw": lambda: float(np.mean(r["w"][j0:j1])), "time": lambda: t, "climbed": lambda: float(r["B"]["base"][i, 2] - r["B"]["base"][0, 2]), "height": lambda: float(r["B"]["base"][i, 2] - r["B"]["base"][int(np.clip(round(t0 * r["hz"]), 0, len(r["t"]) - 1)), 2]),
             "torque": lambda: float(np.max(np.abs(r["tau"][i]))), "travelled": lambda: float(np.hypot(*np.diff(r["B"]["base"][:i + 1, :2], axis=0).T).sum())}[v]()
 
 

@@ -212,17 +212,16 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 23 Dec, 13:55 UTC)
-State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
-1. Speeds: 0.5 m/s on ground it does not know (`LowLevel.V_OWN`), 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight (`ride.ONE`, `ride.ROW`),
-   2.0 only while the planner sets `ll.smooth = True` every tick ("floor known to be smooth"). Default off.
-2. A fall ends c6's run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
-3. Rule: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
-   "never", people's safety, no number better than measured.
-4. c7 = c6 + jam detection + getting up. Same speeds, same reaction to edges. NOT released yet. Counted, once each (below): jam 48 of 48, getting up 24 of 24, falls 24 of 24.
-   Open, once each: c6's 340 runs again (0 falls, 0 above "never", nothing worse), kerbs. Then it is frozen as `autonomy/tools/c7`. What is not ready when the film records stays out.
-   Missions and the film's drives stay with c6; only the film's getting up (and the kerb, if it holds) take c7.
-5. Then: all parts of the bench with it (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
+### control (`mk3/handoff/control.md`, changed 23 Dec, 15:08 UTC)
+State 23 Dec, 15:10 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.
+1. **c6** (`mk3/autonomy/tools/c6` = `mk3/control` + `mk3/sim`, b7a9c1faa81d): missions and all driving in the film.
+2. **c7** (`mk3/autonomy/tools/c7`, 4a44454372e4): c6 + jam detection + getting up after a fall. May be used for getting up and for what a jammed wheel does; the film's getting up takes it.
+   Same speeds and reaction to edges as c6. Not connected to the planner: "Interface of c7" says what the planner has to set and to read first.
+3. Speeds: 0.5 m/s on ground it does not know, 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight, 2.0 only while the planner sets `ll.smooth = True`
+   every tick ("floor known to be smooth"). Default off. The highest step that holds is 30 mm. No kerbs.
+4. A fall ends c6's run: it lies still and reports. c7 gets up again.
+5. What does not hold is under "Known limits"; it is published, not to be tuned again without a new decision.
+6. `mk3/out/bench_lowlevel.json` is OLD (22 Dec, before c6). The numbers that count are the two release tables here; `release.py` makes them again.
 
 ### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 14:43 UTC)
 23 Dec 14:26 UTC.
@@ -250,22 +249,24 @@ State 23 Dec, 13:30 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `c
 - OPEN, cause unknown or not cured: lost_ball (café door), follow_me (loses the person at the kerb), plant (back door of the library), to and fro at (5 to 7, 3 to 4.5).
 - Before every command: `cd mk3/autonomy; export GYRA_MK3_SNAPSHOT=$PWD/tools/c6`; `play.py <mission> --seed 30 [--full]`.
 
-### slam (`mk3/handoff/slam.md`, changed 23 Dec, 11:00 UTC)
-(23 Dec, 10:15 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
-- **Version 2 is accepted (coordinator, 23 Dec): the film and the missions use it.** FROZEN and counted (md5: lio 8b6e6002, odom c0b1afe7, slam 8ceac4da, loops 0e8715e4, faces 062baa57); do not change these five files in `mk3/slam/` before version 3 is accepted. Version 1 (commit d648a4a) is what the table "Counted test drives" says.
-- What counts for version 2: 251 (bench), 252 (yard), 253 (blocks), 256 (round); the seven drives and 113 ran again with it, "drives known". Drift over 100 m 0.13 to 0.25 %, end 0.05 to 0.71 m, with loops closed 0.02 to 0.08 m. In the drives through the town never a wrong place for the right one: 0 false of 429 loops in 21 runs.
-- **MARK MISSED in an artificial town of identical houses** (`alike.py`, seeds 31 to 36): false loops in 4 of 36 runs (2 of 6 towns), 12 m wrong while it said "sure". In two runs it threw them out after 50 to 55 m; in the other two the map stayed bent. With a cut: 0 of 36, but 23 of 36 did not find their place again.
-- **After being carried with the LiDAR covered it found its place in 2 of 12 cases within the drive, otherwise it says that it does not know.** With the LiDAR open: 8 of 12. While it says that it knows its place it was at most 0.46 m off (24 cases and 256). Carried 15 m and NOT noticed (the cut switched off): 1 false of 97 loops.
-- One false cut in 72 min of ordinary driving: 114 at 48 s, a smooth street front (x 21, y -25). After 20 s blind one more, when sight came back (213).
-- Put down anywhere in a known map: sure and right in 53 of 54 starts, never wrong, median 10 m and 13 to 17 s of driving.
-- `LIO.sure` is NOT how far the place is off (95 % radius 2 cm, covers 9 to 10 % of the true drift over 100 m). Use `slam.LIKELY` of version 3: 1 m + 1 % of the way, 4 deg + 0.3 deg per root metre.
-- **Mounting of the LiDAR** (new, agreed with autonomy, not yet run together): `mount`, `mount_ok` in `MAP.md`, from `mapper.Mounting`. Every drive should begin with half a turn on the spot and 6 s more; then the tilt is known to 0.04 to 0.10 deg. The play of the mast (0.2 deg each way) is assumed, nobody has measured it: first thing to measure on the real robot (README, "Tilt that turns with the robot").
-- VERSION 3 is being built in the scratch folder `slam/v3/` (constants and rules in `slam.py`): (1) a loop that moves the robot further than LIKELY needs four that agree over 25 m of way; (2) only a real contradiction counts against; after a cut three loops over 10 m give "provisional", four over 25 m "sure"; (3) the false cut: a direction in which the scan knows little must not outvote wheels and IMU; (4) faster filter, same poses to 1e-14 m.
-  So far in tuning on look-alike streets: 0 false loops, also in the four runs that version 2 got wrong; robots carried in towns with 0 or 1 thing per frontage still do not find their place. NOT yet shown: the 492 wrong guesses (a first run joined nothing, so it proves nothing). Tuned on 151, 153, 154, 113, 114 and look-alike 31 to 36. Counted on new ones, chosen beforehand: with hands 261 (bench), 262 (blocks), 263 (back); ordinary 271 (round), 272 (facades), 273 (blocks), 274 (back); look-alike 41 to 46. Before that: `stress.py` (492 tries with wrong guesses) again with 0 wrong.
-- Next: time per scan on a quiet machine; the round together with autonomy cc95b16d (`together.py`; before, one run stood still for good at (31.2, -22.2) after 82 s), with a loop 12 m wrong put in by hand (`--wrong 100,12,55`), and with the filter in full physics.
-- Recordings, keyframes and results that cannot be made again quickly: scratch folder `slam/keep/keep2.tar` (drives, IMU, wheels, truth, logs and loops of the seven counted drives; their scans and keyframes were deleted for space: `cast.py` and `odom.py` make them again) and `env/kept/slam/` (251 to 253, 256); the town they belong to (fingerprint 4b6fca2ecd38) is commit 9ee9379. Seeds used up: 0, 31 to 36, 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217, 251 to 256.
-- The town changed at 10:59 UTC (shapes f14735758857 / 034d62609b4b, 740 instead of 276). All numbers up to here and the new drives of version 3 belong to the old one (fingerprint 4b6fca2ecd38): a map or scan of the old town does not fit the new one at doorsteps, plinths, benches and covered cars. The rounds together with autonomy take the new one.
-- Blocked by: nothing.
+### slam (`mk3/handoff/slam.md`, changed 23 Dec, 15:07 UTC)
+(23 Dec, 15:15 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`, "Version 3".)
+- **Version 3 is the code in `mk3/slam/`, frozen.** md5: slam 65a07ba1, lio c932facf, loops 506ea29e, faces b2b91f37, mapper a7eb53ea, odom c0b1afe7, data d6666d30. No version 4 is planned: what is not met stands below as a limit.
+- **The map has three states, `sure`:** False (does not know where it is), "provisional" (three loops agree over 10 m of ground), True (four over 25 m, each to a place that is there only once on all the ground known). Agreed with autonomy: *a provisional map may be used to drive locally, never to announce "arrived" at a place of the old map.* The autonomy code in the tree (37b8935d) does not keep the second half yet: `stack.py` says "arrived" without asking `sure`. Their next version (e22e7269, under test) stands and says "unsure".
+- **FIRM MARK, never "sure" at a wrong place:** HELD in the last count: 0 times in 215 tries with a wrong guess made on purpose, new streets that look alike (seeds 51 to 56), once.
+- While "provisional" it can be wrong by a whole street where houses are alike: all 11 joinings of those 215 tries were 30 m wrong (0 things per 10 m of street: 8 of 120; 1 thing: 3 of 65; 3 things: 0 of 30), and stayed "provisional". Carried 20 m and noticed, it found its place with 3 things per 10 m in 18 of 18 runs, with 0 or 1 thing in 0 of 26, and said so. In ordinary streets 492 wrong guesses: 190 joined, none wrong.
+- The rule behind it (`Slam._lone`) came last, at 13:42 UTC: before it 4 of 4 wrong joinings became "sure", 30 m wrong. In ordinary streets it costs nothing: 8 of 8 tries became sure, 7 at the same metre as before, 1 after 55 instead of 50 m; from provisional to sure 20 to 45 m of driving.
+- The 72 runs in the towns 41 to 46 (1605 loops, 1 false: 0.63 m along a smooth street, not a wrong house) were counted before that rule. 6 of them again: the same to the last bit up to "provisional", 5 of 6 to the end.
+- New drives in the old town, once, never looked at before: ordinary 271 to 274 (30 min, 1.4 km): drift 0.20 to 0.23 % over 100 m, 0.07 m off at the end of all four, 0 false of 78 loops, **one false cut** (273, stuck with turning wheels; found again after 10 m). With hands 261 to 263: 0 false of 84 loops, every one of 12 events noticed within 0.8 s, but **its place found again in only 2 of 12** (version 2: 8 of 12 with the LiDAR open, on other drives). That is the price of never trusting one loop alone.
+- **After being carried it stands and waits for a person; it does not search by itself.** Slam needs at least 10 m of driving over ground it has seen before it can say "provisional" (measured: 10 to 125 m), and autonomy stands while `sure` is False. A search drive is not built on either side.
+  What a person has to do: DRIVE it by hand control about 10 m, better 35 m, over streets it already knows, until `sure` is True. Do not carry it: that cuts the track again. Never tried with a person or a hand control, and there is no way yet to tell it the place.
+- Time per scan, one thread: 21.9 ms median, 34.8 ms (99 %) on an EPYC 7B13 with other jobs beside it, an upper limit. Orin NX: estimated 31 to 53 ms and 49 to 84 ms, NOT measured.
+- Mounting of the LiDAR: `mount`, `mount_ok` in `MAP.md`. Every drive should begin with half a turn on the spot and 6 s more. **The play of the mast (0.2 deg each way) is assumed: first thing to measure on the real robot** (README, "Tilt that turns with the robot").
+- `LIO.sure` is NOT how far the place is off. Use `slam.LIKELY`: 1 m + 1 % of the way, 4 deg + 0.3 deg per root metre.
+- **Together with autonomy:** `mk3/slam/joint.sh round wrong full` (its head says what each run asks). My two runs with 37b8935d were cut off when the machine was lost (after 320 and 261 s of the mission, nothing evaluated): the stand at (31.2, -22.2) did not come back in the first. **No joint run with version 3 has been seen to the end.** Autonomy runs them with its frozen version in the tree, one line: `bash mk3/slam/joint.sh round wrong full` (one core each; results in `mk3/slam/run/joint/*.txt`, the last line is the summary).
+- Next, for whoever goes on: the joint runs with the frozen navigation; the search drive; a time per scan on the Orin itself; the mast's play.
+- Seeds used up: 0, 31 to 36, 41 to 46, 51 to 56 (streets that look alike), 101 to 104, 111 to 117, 120 to 122, 131, 142, 143, 151, 153, 154, 213 to 217, 251 to 256, 261 to 263, 271 to 274. All drives belong to the old town (fingerprint 4b6fca2ecd38, commit 9ee9379); it changed on 23 Dec at 10:59 UTC.
+- (more in the note)
 
 ### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 12:43 UTC)
 - 23 December, 12:45 UTC. **FROZEN** (`cd mk3/recognition; LC_ALL=C cat *.py *.json | md5sum` = 7d925173). **Names are OFF by default**; "follow me" is out of the film. No run is open.

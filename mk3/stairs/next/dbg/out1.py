@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 14:43 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
 import sys,numpy as np
 sys.path.insert(0,sys.path[0]+'/..')
 KIND=['side','root side','plane','inner wheel']

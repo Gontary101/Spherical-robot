@@ -96,7 +96,9 @@ def slerp(a, b, x):
 def frame(plan, u, r):
     """Where the middle of a unit's axes is at the moments r: robot, then every unit on the way to it."""
     if u == "robot": return np.outer(plan["z0"] + (LIFT - plan["z0"]) * ease(r, *RISE), [0, 0, 1.0])
-    m = plan["units"][u]; x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .3, 1); g = along(x, 2.0, .3, m.get("stop")); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * g / float(go(.6)), m["dir"])) + S[:, None] * np.array(m["at"]) + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0]))
+    m = plan["units"][u]
+    if m.get("stay"): return frame(plan, m["in"], r)             # what is left of a unit hovers where the unit does
+    x = np.clip((r - m["t"]) / m["T"], 0, 1); S = ease(x, .3, 1); g = along(x, 2.0, .3, m.get("stop")); return (1 - S)[:, None] * (frame(plan, m["in"], r) + np.outer(m["L"] * g / float(go(.6)), m["dir"])) + S[:, None] * np.array(m["at"]) + (4 * S * (1 - S))[:, None] * np.array(m.get("by", [0, 0, 0]))
 
 
 def arms(plan, body, r):
@@ -173,6 +175,9 @@ class Build:
         self.fcl = fcl; self.G, self.J = RL.load(); self.L = json.load(open(os.path.join(FS.ROBOT, "robot_layout.json"))); self.Q = json.load(open(os.environ.get("SEQ", os.path.join(FS.ROBOT, "sequence.json"))))["units"]; P = self.J["parts"]
         self.piece = {p.split("#")[0] if "#" not in p else p: n for n, x in self.L["pieces"].items() for p in x["parts"]}; self.cells = {}
         for p in self.piece: "#" in p and self.cells.setdefault(p.split("#")[0], []).append(self.piece[p])
+        for u in [u for u, L in self.Q.items() if L and u != "robot"]:      # a unit that is one piece here (a rim piece with its nuts) leaves as that piece
+            one = self.of([p for m in self.Q[u] for p in m.get("parts") or [m["what"]]])
+            if len(one) == 1: self.Q = {v: [dict(m, what=one[0]) if m["what"] == u else m for m in L] for v, L in self.Q.items() if v != u}
         self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[n if n in P else x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
         self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list, self.fits, self.grips = {}, {}, {}, {}, {}
         for n in self.tri:                                      # a screw turns about its own axis: its middle lies on it
@@ -414,7 +419,7 @@ ROOM, ASIDE = .1, ((0, 0), (-.15, 0), (.15, 0), (0, .2), (0, -.2), (-.3, 0), (.3
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 
 
-WATCH = os.environ.get("WATCH", "").split()
+WATCH = [n for n in os.environ.get("WATCH", "").split(";") if n]      # names, with ; between them: every try of these is printed; ONLY=units: the plan ends when the robot is in its units
 
 
 def schedule(B, free=False, faults=None):
@@ -494,7 +499,8 @@ def schedule(B, free=False, faults=None):
         """Tries moments and ways until one is free; keeps the first one if none is."""
         best, i, c = None, 0, 0
         for k in range(1 if free else TRY):
-            w = DELAY[i]; put(t + w, c); x = P if n in P else U; bad = None if free else test(); best = best or (dict(x[n]), bad)
+            w = DELAY[i]; put(t + w, c); x = P if n in P else U; bad = None if free else test()
+            if bad and (best is None or bad[0] - t - w > best[2]): best = dict(x[n]), bad, bad[0] - t - w      # the one that comes furthest, should none be free
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
@@ -502,7 +508,7 @@ def schedule(B, free=False, faults=None):
             c = c + 1 if not moving and c < (3 * len(ROUND) if n in P else 3 * len(ASIDE) - 1) else 0; i += (1 if moving else 2) * (c == 0)
             if i >= len(DELAY): break
         if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1], bad)); w = 0
-        if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, first in the way {best[1]}, last {bad}", flush=True)
+        if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, in the way {best and best[1]}, last {bad}", flush=True)
         return w
 
     def unit(n, u, m, t):
@@ -516,12 +522,13 @@ def schedule(B, free=False, faults=None):
         looks = []
 
         def put(t, c):
-            g = at + ([.12 * (c // 3 % 3 - 1) * (c > 2), 0, .15 * (c % 3)] if u == "robot" else [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]); f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
+            if u != "robot" and B.items(u)[-1][0] == n: U[n] = {"in": u, "t": round(t, 4), "T": .001, "dir": d.round(5).tolist(), "L": 0.0, "stay": 1}; return      # the last one stays where the unit hovers
+            g = at + [*ASIDE[c // 3 % len(ASIDE)], .15 * (c % 3)]; f = frame(plan, u, np.array([t]))[0]; U[n] = dict({"in": u}, t=round(t, 4), T=round(.8 + L / 2.5 + .1 * (c > 0), 3), dir=d.round(5).tolist(), L=round(L, 4), at=g.round(4).tolist(), **({"stop": 1} if u != "robot" and d[2] < -.3 else {}))
             if c: a = f + mid + d * L; w = g + mid - a; U[n]["by"] = round_(c, d, a, f, w, float(np.linalg.norm(w)))
 
         def test():
             p = frame(plan, n, W.r); q = np.tile([1.0, 0, 0, 0], (len(p), 1)); ks, free_ = way(n, U[n], .3); bad = W.hits(model, box, p + mid, rad, p, q, ks, own | free_); looks.append(bad)
-            if bad or u == "robot" or len(looks) > 3 * len(ASIDE): return bad
+            if bad or not U[n]["L"] or len(looks) > 3 * len(ASIDE): return bad
             for v_ in {P[q]["in"] for q in members(u) if q not in M and "t" not in P[q]} - {u}:      # room for the ways of the parts between it and the other units of the same whole that hover there
                 w_ = frame(plan, v_, W.r[-1:])[0]; T_ = np.concatenate([corners(q) for q in members(v_)]) + w_
                 if (np.maximum(T_.min(0) - box[1] - p[-1], box[0] + p[-1] - T_.max(0)) < ROOM).all(): return W.r[-1], "near " + v_
@@ -597,6 +604,7 @@ def schedule(B, free=False, faults=None):
             u = P[n]["in"]; m = dict(next(m for q, m in B.items(u) if q == n)); seat.clear(); lines.clear(); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: again(n), P[n]["t"]); W.put(n); pads(n, u); new.append(n)
         plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(new)} pieces have a new way, {len(stuck)} not mended: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); return [n for n, *_ in stuck]
     k = -1; T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
+    if os.environ.get("ONLY") == "units": raise SystemExit(f"{len(stuck)} not free: {stuck}")
     while k < len(sub): n, t, x, no = sub[k]; seat.clear(); lines.clear(); apart_(n, max(T1 - OVER + x, t, *(P[q]["t"] for q, _ in B.items(n)[:no] if "t" in P.get(q, {}))), no); k += 1
     plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b, _ in stuck)); plan["left"] = [n for n, *_ in stuck]; return plan
 

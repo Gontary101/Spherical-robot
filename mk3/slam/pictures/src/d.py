@@ -12,7 +12,7 @@ B,O,Fr=(80,165,240),(240,135,55),(38,48,58)
 pic([(q["p_cf"],Fr,1),(q["p_cu"],B,1.05)]).save("p1.png"); pic([(q["q_cf"],Fr,1),(q["q_cu"],O,1.05)]).save("p2.png")
 M=q["M"]; u=q["q_cu"]@M[:2,:2].T+M[:2,3]; pic([(q["p_cf"],Fr,1),(q["p_cu"],B,1.05),(u,(250,250,250),.6)]).save("p3.png")
 # oblique map with way, live scan, robot
-p=z["own"]; h=np.load("h.npy"); i=z["i"]; a=np.load("keep/out/t111n111_Lown.npz"); T=a["T"][:,:3,3]
+p=z["own"]; h=np.load("h.npy"); i=z["i"]; a=np.load("keep/out/t271_L.npz"); T=a["T"][:,:3,3]
 from importlib import import_module
 def ramp(h):
     c=np.array([[62,78,92],[70,100,118],[84,150,166],[150,205,206],[236,248,240]],np.float32); t=np.interp(h,[0,.08,.6,2.2,6],range(5)); j=np.minimum(t.astype(int),3); return c[j]+(c[j+1]-c[j])*(t-j)[:,None]

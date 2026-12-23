@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 14:43 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Fast rollouts: MuJoCo stepped from compiled code. One Sim per stair geometry; masses, friction, start are changed in place."""
 import sys,os,re,math,ctypes,glob
 HERE=os.path.dirname(os.path.abspath(__file__)); MK=os.path.join(HERE,'mk3') if os.path.isdir(os.path.join(HERE,'mk3')) else os.path.dirname(os.path.dirname(HERE))

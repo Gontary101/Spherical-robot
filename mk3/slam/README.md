@@ -6,7 +6,7 @@
 | `lio.py` | LiDAR-inertial-wheel odometry: Kalman filter carried on by the IMU (200 Hz), held by the wheels, corrected by registering each de-skewed scan (10 Hz); cuts the track when it is carried or lost |
 | `faces.py` | the voxel map: two Gaussians per cell, one for each side a surface was seen from, and the registration against it (numba) |
 | `loops.py` | recognises a place seen before, from either direction: pieces of 10 m of way seen from above, compared over all shifts and headings, then registered |
-| `slam.py` | takes loops only when two of them agree, balances the whole way (gtsam), throws out what does not fit |
+| `slam.py` | takes loops only when several of them agree (two to four, the more the odometry speaks against them), balances the whole way (gtsam), throws out what does not fit |
 | `reloc.py` | put down anywhere in a known map: where am I, or "not sure" |
 | `mapper.py`, `MAP.md` | the map in pieces for autonomy/, and the agreed interface |
 | `odom.py`, `score.py` | run it over a recording; score it. score.py is the only file that opens the truth |
@@ -23,7 +23,9 @@ Everything in simulation. The drives are full physics (`drives.py`), the scans a
 1 m/s2 rms, wheels 1 % bigger or smaller than believed, windows that let the beam through, mixed points at edges, IMU offsets as in the data sheet of the BMI088. Size of the mast play from its tolerances; clock, shaking, windows and mixed points are assumed.
 Only `score.py` reads the truth. Thresholds were chosen on the tuning drives; test drives are run once with frozen code.
 
-### Two versions of the filter
+### Three versions
+**Version 3 is the code in this folder** (next section). Versions 1 and 2 are here for comparison; what is said about them further down stays as it was counted.
+
 **Version 1** is what the seven counted drives below say (commit d648a4a). **Version 2** is version 1 with three things more: the track is cut when the robot was carried or has lost it (next section but one), two faces per map cell, and a
 faster registration of loops (first against thinned clouds, at most 10 steps each; same loops, a look into the whole map 1 to 3 s instead of 8 to 26 s of one core). The figures that count for version 2 come from the drives 251 to 254, which nobody
 had looked at before it was frozen. The seven drives run once more with it are marked "drives known".
@@ -54,6 +56,79 @@ are gone with two faces. Those that are left, largest movement of the pose again
 | 153, 162 to 202 s | 70 to 114 | 51, 3 | falling, getting up, or leaning 15 to 36 deg on the slope, nearly on the spot |
 
 The cause of the four slips of 51 to 63 mm is not known. Two of them lie at the same place in two drives, which points to the place; not looked into.
+
+### Version 3 (counted 23 Dec, frozen with what came out: the code in this folder)
+What is new:
+1. **A loop has to prove more, the more the odometry speaks against it.** Two loops that agree are enough only where the odometry can be off so far in earnest: 1 m + 1 % of the way since then and 4 deg + 0.3 deg per root metre (`slam.LIKELY`; 2.6 times the worst seen in 5549 pieces of 100 m).
+   Further away it takes four that agree, over 25 m of way, and more than contradict them.
+2. **After a cut** three agreeing loops that have seen 10 m of ground join the two sides: "provisional" (it may drive locally, at most 0.5 m/s, no edges, no stairs, and never says "arrived"). Four over 25 m: "sure". One loop alone is never enough any more, not even if it says the same as the odometry's guess across the cut: in a street of equal houses it would confirm a wrong guess.
+   Only a real contradiction counts against a loop, not one that cannot be compared (the fault of version 2).
+   **For "sure" only loops count whose piece fits nowhere else on all the ground known** (`Slam._lone`), and while it is provisional every piece is compared with the whole map. So a joining at the wrong place stays provisional, and gives way to three loops that agree elsewhere if one of them leads to a place that is there only once.
+   (This rule came last, on 23 Dec at 13:42 UTC: without it 4 of 4 wrong joinings became "sure" after 35 to 70 m, 30 m wrong, and stayed so.)
+3. **The false cut at the smooth street front is gone**: what the scans pull counts in full only along directions that the scan itself fixes to 5 cm.
+4. The filter needs less than half the time (below). Its poses are the same: on two whole drives, 116 and 154 (8218 scans), at most 3e-13 m apart.
+
+**Streets that look alike, 6 new towns (seeds 41 to 46), run once** (before the rule of `_lone`; what that changes and what not: below). As for version 2: 0, 1 or 3 things per 10 m of street, odometry error 0.3 or 2 % of the way.
+| | runs | loops taken | false | knew its place again |
+|---|---|---|---|---|
+| as it is | 36 | 1258 | **1** | - |
+| cut, carried 20 m after 330 m | 36 | 347 | 0 | with 3 things all 12, after 125 to 165 m, "sure" after 145 to 180 m; with 0 or 1 thing none of 24 |
+
+- The false one (seed 41, 1 thing, 0.3 %) is not a wrong house: it lies 0.63 m too far along the street (the limit is 0.5 m). The map was never more than 0.27 m off in that run. No loop led to a wrong house: version 2 had 8 such loops in 4 of 36 runs, on towns 31 to 36.
+- With 0 or 1 thing the robot says to the end that it does not know where it is. That is meant so: nothing there tells one house from the next.
+- "Sure" does not mean exact far from known ground: with 2 % error of the odometry (about ten times what was measured) it was up to 8.3 m off on new ground, without any false loop.
+
+**Wrong guesses on purpose, ordinary streets** (carried 0.5 to 8 m while IMU and wheels say it stood still; two tuning drives, a start every 7 m, 15 m driven on): 492 tries, 190 joined, **0 at a wrong place**; largest difference 0.38 m, none joined by fewer than three loops.
+
+**The table that matters most: how many things there must be to tell the houses apart** (bins, bushes, parked things per 10 m of street, both sides together; all equal houses, 8 m each, streets 30 m apart).
+| things per 10 m | carried 20 m, noticed, driven on to the end (about 300 m): found its place | wrong guess made on purpose, new towns 51 to 56: tries | joined within 15 m | of these at a wrong place | "sure" at a wrong place |
+|---|---|---|---|---|---|
+| 3 | **18 of 18**, after 120 to 165 m, "sure" after 135 to 250 m | 30 | 0 | 0 | **0** |
+| 1 | 0 of 12, and it says so | 65 | 3 | **3** | **0** |
+| 0 | 0 of 14, and it says so | 120 | 8 | **8** | **0** |
+
+- Carried and noticed: towns 41 to 46 and, with 3 things, once more 51 to 56 with the final rule (189 loops, 0 false; one of the six was sure only after 250 m).
+- Wrong guess: carried 4, 12 or 24 m while IMU and wheels say that it stood still. **All 11 joinings were wrong, by 30 m: the next street.** All 11 stayed "provisional" for the 100 to 150 m driven on. So the firm mark, never "sure" at a wrong place, holds in 215 tries; but
+  a provisional place in a street of equal houses is worth nothing.
+- On the tuning town 33 the same tries, a start every 14 m: with 3 things 220 tries, 44 joined, 0 wrong; without things 112 tries, 7 joined, 4 wrong by 30 m. These 4, driven on to the end (378 to 552 m): sure after 35 to 70 m before the rule of `_lone`, provisional to the end with it.
+- What the rule changes for ordinary streets (two tuning drives, 8 wrong guesses, both rules side by side): all 8 became sure with both, 7 at the same metre, 1 after 55 instead of 50 m. From provisional to sure 20 to 45 m of driving; provisional after 10 to 125 m, because new ground says nothing.
+- What it cannot change: 6 of the 72 runs above were done again with the final rule. All 6 are the same to the last bit up to "provisional", 5 to the very end; the sixth was sure after 230 instead of 165 m. So the table of the towns 41 to 46 stands.
+
+
+**New drives in the town, once, seeds never used** (town 4b6fca2ecd38, controller c5, all faults, nobody touches the robot):
+| | 271 round | 272 facades | 273 blocks | 274 back |
+|---|---|---|---|---|
+| way | 357 m | 274 m | 403 m | 360 m |
+| drift over 100 m, rms (95 %) | 0.20 (0.39) % | 0.23 (0.55) % | 0.21 (0.51) % | 0.20 (0.41) % |
+| drift over 10 m, rms | 0.37 % | 0.45 % | 0.43 % | 0.39 % |
+| heading over 100 m, rms / largest | 0.25 / 1.00 deg | 0.16 / 0.54 | 0.14 / 0.62 | 0.18 / 0.77 |
+| tilt after 20 s / largest later | 0.16 / 0.72 deg | 0.47 / 0.64 | 0.20 / 0.78 | 0.09 / 0.62 |
+| off at the end, before -> after closing loops | 0.26 -> 0.07 m | 0.10 -> 0.07 | 0.28 -> 0.07 | 0.40 -> 0.07 |
+| at places passed twice, median, before -> after | 0.15 -> 0.01 m | 0.16 -> 0.02 | 0.15 -> 0.01 | 0.17 -> 0.02 |
+| **false loops / loops taken** | **0 / 19** | **0 / 10** | **0 / 31** | **0 / 18** |
+| largest movement of the pose against the truth within 2 s | 52 mm | 40 mm | **116 mm** (a) | 52 mm |
+| false cuts | 0 | 0 | **1** (a) | 0 |
+
+(a) At 306 s the robot was stuck at (38.0, 6.7), its wheels turning, for about 15 s; the pose slipped by 116 mm and the filter began a new track although nobody had carried it. It had its place again after 10 m and 18 s, "sure" after 35 m and 49 s, at most 0.79 m off.
+So one false cut in 30 minutes of ordinary driving (version 2: one in 72); the one in drive 114, at the smooth street front, is gone.
+
+**Taken up, carried, let fall** (new drives 261, 262, 263; 12 events; LiDAR open, and the same with the LiDAR covered while in the hands):
+- Noticed every time, after 0.1 to 0.8 s, the pose at most 0.04 m off until then. 0 false loops of 84. While it says that it knows its place it is at most 0.76 m off.
+- **Found its place again in only 2 of 12, open and covered alike (after 25 and 45 m); in the others it says until the next event or the end (0 to 75 m of way) that it does not know.** With the LiDAR open that is a step back: version 2 found it in 8 of 12 (other drives), because one loop was enough for it.
+  That one loop is what goes wrong between equal houses. 263 ended early, stuck beside a tree; one of its events is followed by no more way at all.
+- So after a fall or after being carried the robot stands until a person drives it on: neither slam/ nor autonomy/ has a drive that searches by itself.
+
+
+**Time per scan**, 1500 scans of drive 112, by the clock, on an EPYC 7B13 (24 threads) on which other jobs ran at the same time (load as written): upper limits, not quiet figures.
+| | median | 95 % | 99 % | over 100 ms |
+|---|---|---|---|---|
+| version 3, 1 thread (load 7) | 21.9 ms | 29.4 | 34.8 | 0.2 % |
+| version 3, 4 threads (load 10) | 18.1 | 26.3 | 29.4 | 0.1 % |
+| version 3, 4 threads, 3 busy neighbours and other jobs (load 19) | 26.5 | 37.8 | 43.5 | 0.1 % |
+| version 2, 1 thread (load 22) | 40.3 | 63.7 | 73.5 | 0.6 % |
+
+Four threads gain little: use one. **Orin NX, estimated, not measured:** one thread of it is 1.4 to 2.4 times slower (Geekbench 6 single core, uploads of users: Orin NX about 710 to 913, EPYC 7B13 1240 to 1711), so about 31 to 53 ms (median) and 49 to 84 ms (99 %) of the 100 ms between two scans.
+Loops and map run beside it, in their own process: 4 to 5 % of one core of that machine in an ordinary drive, 15 % with one cut, 9 to 65 % in the drives with hands, because while it does not know its place it compares with the whole map. On an Orin core that is up to 1.6 cores by the same estimate: it may then be late, nobody waits for it.
 
 ### Counted test drives (version 1)
 Seven drives with seeds never used for tuning, frozen code, once. Which ones start with half a turn on the spot was decided before any result. No map given beforehand, people and slabs on the way, stairs left out.
@@ -86,7 +161,7 @@ result, but a job list ran its odometry all the same: 357 m, 0.18 % over 100 m, 
 
 ### The cut: carried, fallen, or lost
 The track is cut when the last map can no longer be trusted: a new piece of map begins and no loop may use points from both sides. From the cut on `Mapper.sure` is False and there is no place in the old map: the robot says that it does not know
-where it is, until the two sides are joined. That takes a place that fits by itself (score above 0.78 instead of 0.70) and better than every other place it can have got to since the last sound moment (2 m/s times the time), and besides either
+where it is, until the two sides are joined. That takes a place that fits by itself (score above 0.78 instead of 0.70) and better than every other place it can have got to since the last sound moment (2 m/s times the time). **Version 3 asks for three such loops that agree, and has no way with one loop any more (above).** Version 2, whose numbers follow in this section, asked besides for either
 - one witness that knows nothing of the scans' fit: IMU, wheels and scans had guessed the same movement across the cut, to 0.3 m + 1 % of the way and 3 deg (with half of that a share of 0.6 is enough instead of 0.7), or
 - three loops that tell the same story, two more than tell another one, after 10 m of way (4 m after a short lift).
 
@@ -237,7 +312,10 @@ How far a point 0.8 m away moves in the odometry frame although it stands still;
 RKO-LIO 1.1 to 3.0 % over 100 m on the older test drives 101 to 103 and a tilt of up to 11 deg on 104; KISS-ICP fails on them. Cause not found, not looked for further.
 
 ## What it cannot do
-- A copy of a street, with the real one never seen: it takes the copy (4 of 36 runs, above). Nothing in the scan speaks against it, only the odometry can. With both in the map it says that it is not sure (`test_slam.py`).
+- A copy of a street, with the real one never seen: version 2 took the copy (4 of 36 runs), version 3 did not in 36 new ones. After being carried it can still join at a wrong place in a town without anything to tell the houses apart (4 of 7 joinings there, above).
 - LiDAR mounting: turns about the two level axes are found well, the turn about the vertical weakly; a shift is not estimated at all.
 - No other town was tested: the same small quarter, never more than 20 m from the round.
-- Run time (version 2): 46 ms of processor time per scan (median; 95 %: 56 ms) on one core of an overloaded Xeon at 2.3 GHz, 300 scans. On the robot's Orin NX: not measured.
+- Run time on the robot's Orin NX: not measured, only estimated (version 3, above).
+- After being carried or a fall with a cut it finds its place only after 10 m of driving or more over ground it knows, in 2 of 12 cases within the drive (version 3, above), and nobody drives it there: it stands and waits for a person.
+- "Provisional" in a street of equal houses can be the wrong street, 30 m off (11 of 11 joinings after a wrong guess).
+- Stuck with turning wheels it can lose the track although nobody touched it (drive 273).

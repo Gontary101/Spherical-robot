@@ -47,6 +47,40 @@ def joined(a, b):
     return any((a.startswith(p) and b.startswith(q)) or (b.startswith(p) and a.startswith(q)) for p, q, _ in JOINED)
 
 
+def freed(a, b, deep):
+    """depth() follows edges: where one only grazes something round (a turned part in its bore, both drawn with facets) it says how long the edge is, not how deep it lies. So what looks too deep is measured by its meaning:
+    the shortest shift (m) of b, out of 13 ways, that leaves nothing crossing and nothing inside, as in joints.py. No such shift: what depth() said stays."""
+    ij = np.array(a.tree.overlap(b.tree))
+    if not len(ij): return deep
+    n = lambda m, i: (lambda x: x / np.maximum(np.linalg.norm(x, axis=1), 1e-15)[:, None])(np.cross(m.v[m.tri[i][:, 1]] - m.v[m.tri[i][:, 0]], m.v[m.tri[i][:, 2]] - m.v[m.tri[i][:, 0]]))
+    N = np.concatenate([n(a, ij[:, 0]), -n(b, ij[:, 1])]); W = [N.mean(0), *N[np.unique(np.linspace(0, len(N) - 1, 6).astype(int))], *np.eye(3), *-np.eye(3)]; W = [w / np.linalg.norm(w) for w in W if np.linalg.norm(w) > 1e-6]
+    lo, hi = np.maximum(a.lo, b.lo) - .03, np.minimum(a.hi, b.hi) + .03; t = b.v[b.tri]; t = b.tri[((t.min(1) < hi) & (t.max(1) > lo)).all(1)]
+    if not len(t): return deep
+    u, i = np.unique(t, return_inverse=True); v = b.v[u]; i = i.reshape(-1, 3).tolist(); pa, pb = np.unique(a.tri[ij[:, 0]])[:40], np.unique(b.tri[ij[:, 1]])[:40]
+    for d in (.00025, .0005, .001, .0015, .002, .003, .004, .006, .008, .012, .016, .024):
+        if d >= deep: break
+        for w in W:
+            if a.tree.overlap(touch.BVHTree.FromPolygons((v + w * d).tolist(), i, all_triangles=True)): continue
+            if not any(touch.inside_of(a, x) for x in b.v[pb] + w * d) and not any(touch.inside_of(b, x) for x in a.v[pa] - w * d): return d
+    return deep
+
+
+def test():
+    """Known answers for freed(), after those for depth()."""
+    import pierce
+    def M(name, tri): v, i = np.unique(tri.reshape(-1, 3), axis=0, return_inverse=True); return Mesh(name, name, v, i.reshape(-1, 3).astype(np.int32), "robot")
+    box, rod = pierce.box, pierce.rod; ax = int(np.ptp(rod(.001, -.1, .1).reshape(-1, 3), axis=0).argmax()); wrong = 0
+    def at(q, axis, *shift): return np.roll(q, axis - ax, axis=2) + np.array(shift or (0, 0, 0))      # a rod along x, y or z
+    low = lambda q: -q[:, :, 2].min()
+    for name, a, b, lo, hi in (                                    # mm
+        ("one arm 1.5 mm in the other, crossed", M("a", at(rod(.01, -.1, .1), 0)), M("b", at(rod(.01, -.1, .1), 1, 0, 0, .0085)), 1, 2),
+        ("a corner 3 mm in a floor", M("cube", box((0, 0, -.003), (.05, .05, .05))), M("floor", box((-1, -1, -.2), (1, 1, 0))), 2.9, 3.1),
+        ("a round bar grazes a flat along 40 mm, 0.05 mm deep", M("bar", (q := at(rod(.0122, -.02, .02, n=24), 0))), M("flat", box((-.03, -.03, -.03), (.03, .03, -low(q) + .00005))), 0, .3),
+        ("a peg through a plate of 10 mm", M("peg", at(rod(.002, -.05, .05), 2)), M("plate", box((-.04, -.04, -.005), (.04, .04, .005))), 4, 60)):
+        d0 = max(depth(a, b)[0], depth(b, a)[0]); d = 1e3 * (freed(a, b, d0) if d0 > .001 else d0); ok = lo <= d <= hi; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} freed: {name}: {d:.2f} mm (by its edges {1e3 * d0:.2f}), has to be {lo} to {hi}")
+    return wrong
+
+
 def displaced():
     """Materials that move the surface only while rendering: these meshes would not be what is checked here."""
     return sorted(m.name for m in bpy.data.materials if m.users and m.displacement_method != "BUMP" and m.node_tree and any(n.type == "OUTPUT_MATERIAL" and n.inputs["Displacement"].is_linked for n in m.node_tree.nodes))
@@ -162,6 +196,7 @@ def check(F, s, every, log):
             for b in R[:i]:
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue
                 d, at = depth(a, b); key = (a.name, b.name)
+                if d - home.get(key, 0.0) > LIMIT["default"] and not joined(*key): d = freed(a, b, d)
                 if k == 0:                                        # the CAD draws threads and flanges into each other (JOINED): what is there at the start is not counted again later, and what is not there is not excused later
                     home[key] = d
                     if d > LIMIT["default"] and not joined(*key): note(f"{a.name} / {b.name}", d, LIMIT["default"], at, k)
@@ -194,7 +229,7 @@ def check(F, s, every, log):
 
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"; F = FS.film(); log = dict(shots={}); bad = []
-    if (n := touch.test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
+    if (n := touch.test() + test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
     p = BF.opt("json", os.path.join(FS.OUT, "verify.json")); os.path.exists(p) and os.remove(p); FS.known(ids.split(",") if ids != "all" else [s["id"] for s in F["shots"]], [s["id"] for s in F["shots"]])      # the result of the last run is not the result of this one
     mine = [s for s in F["shots"] if ids == "all" or s["id"] in ids.split(",")]; R = sys.modules.get("robot_shots") or (sys.modules["__main__"] if "robot_shots" in getattr(sys.modules["__main__"], "__file__", "") else None)
     if any("show" in s for s in mine) and not R: sys.stdout.flush(); os.execv(sys.executable, [sys.executable, os.path.join(FS.HERE, "robot_shots.py"), "--", "verify", *a])      # the section about the robot has actors of its own

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 14:43 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 15:04 UTC, see ../../handoff/stairs.md; the released files are one folder up
 "marks.py folder: the marks of the second proof (handoff/stairs.md) against what proof.sh left in the folder; exit code 1 if one is missed"
 import sys,os,re,numpy as np; from cl import judge,why
 O=sys.argv[1]; H=[np.load('%s/%d.npy'%(O,k)) for k in (6,7)]; D={n:np.load('%s/%d.npy'%(O,k)) for n,k in (('A',4),('B1',1),('B2',2),('B3',3),('D',5))}; miss=0

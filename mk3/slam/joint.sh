@@ -5,7 +5,7 @@
 #                         full    full physics and the real filter (lio.py on its own scans), seed 1, UNTIL s (150): does mount_ok come, does it drive as before?
 # In the environment: GYRA_MK3_SNAPSHOT = the controller (autonomy/tools/c6), AUT = another autonomy/ (a frozen tree), OUT = folder of the results (slam/run/joint, not in git).
 # One core a run; round and wrong took more than 15 minutes on a loaded machine and were never seen to the end by me. The result is the last line of <run>.txt (JSON: what is in it stands at the head of together.py).
-S=$(cd "$(dirname "$0")" && pwd); export AUT=${AUT:-$S/../autonomy}; export GYRA_MK3_SNAPSHOT=${GYRA_MK3_SNAPSHOT:-$AUT/tools/c6}; O=${OUT:-$S/run/joint}; mkdir -p "$O"
+S=$(cd "$(dirname "$0")" && pwd); export AUT=$(realpath "${AUT:-$S/../autonomy}"); export GYRA_MK3_SNAPSHOT=$(realpath "${GYRA_MK3_SNAPSHOT:-$AUT/tools/c6}"); O=${OUT:-$S/run/joint}; mkdir -p "$O"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_NUM_THREADS=1
 W=home,passage_west,crossing_east,crossing_west,bakery,crossing_west,crossing_east,bookshop,cafe,library_desk,back_door,bridge,hill,culvert,market,lane_west,passage_west,home
 [ $# -gt 0 ] || { sed -n 2,8p "$0"; exit 2; }
