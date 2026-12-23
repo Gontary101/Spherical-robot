@@ -602,8 +602,14 @@ def prove(step, cores):
     global WORK
     B = Build(); plan = json.load(open(os.path.join(FS.ROBOT, OUT))); [B.model(n) for n in B.tri]; W = ways(plan); k = key("build"); old = record().get("build", {}); only = None; kept = []
     if old.get("key") == k and old["step"] <= step + 1e-9 and set(old["ways"]) == set(W): only = {n for n in W if W[n] != old["ways"][n]}; kept = [x for x in old["faults"] if len(x) > 2 and not {x[1].rstrip("~"), x[2].rstrip("~")} & only]; print(f"{len(only)} pieces have a new way since the last proof", flush=True)
-    low = [(float((p[0] + qrot(np.tile(q[0], (len(B.hull(n)), 1)), B.hull(n)))[:, 2].min()), n, float(t)) for n in B.tri if n not in B.wire and n[-1] != "~" for t in np.arange(0, plan["end"], .1) for p, q, _ in [pose(plan, n, t)]]; WORK = (B, plan, step, 6 * cores, only)
-    with get_context("fork").Pool(cores) as pool: o = pool.map(job, range(6 * cores), 1) if only is None or only else []
+    low, rs = [], np.arange(0, plan["end"], .02)                # lowest corner of every piece over the floor
+    for n in B.tri:
+        if n in B.wire or n[-1] == "~": continue
+        p, q, _ = pose(plan, n, rs); z = p[:, 2] + 2 * (np.stack([q[:, 1] * q[:, 3] - q[:, 0] * q[:, 2], q[:, 2] * q[:, 3] + q[:, 0] * q[:, 1], .5 - q[:, 1] ** 2 - q[:, 2] ** 2], 1) @ B.hull(n).T).min(1); low.append((float(z.min()), n, float(rs[z.argmin()])))
+    WORK = (B, plan, step, 6 * cores, only)
+    import time; o, t0, m = [], time.time(), 6 * cores
+    with get_context("fork").Pool(cores) as pool:
+        for x in pool.imap_unordered(job, range(m) if only is None or only else [], 1): o.append(x); print(f"  share {len(o)} of {m}, {time.time() - t0:.0f} s, {sum(len(y[0]) for y in o)} faults so far", flush=True)
     bad = sorted([list(b) for x in o for b in x[0]] + kept); under = {}
     for z, n, t in sorted(low):
         if z < -5e-4: under.setdefault(n, [round(t, 3), n, "floor~"])

@@ -1,0 +1,33 @@
+#!/bin/bash
+# The section about the robot after a new build of the CAD: list of parts, layout on the floor, plan of the assembly, its proof, its camera, in one go and without a hand.
+#   tools/robot_section.sh                  needs mk3/out/robot.glb, robot.json (tools/robot.sh) and sequence.json of the same CAD (cad/sequence.py); tools/new_robot.sh makes them and then calls this
+#   tools/robot_section.sh plan             begins at step 2, with the mk3/out/parts.json that is there
+#   ROBOT=<folder>                          other files than those in mk3/out (then nothing in the repository changes but the camera of the assembly; CUT=<list of shots>: that one instead of tools/film_robot.json)
+#   HERE=1: nothing on rented processors    CORES=<n> (4) for the proof       LINE=freeze_film: as in new_robot.sh
+# 1. robot_parts.py: which screw is which, joints, links, cables, masses                          2. robot_layout.py: everything on the floor: complete, stable, touching, nothing in anything else
+# 3. robot_build.py: a way for every piece, with the order from sequence.json; all of them free   4. robot_build.py check 1.5: every pair in steps of 1.5 mm; what still touches gets another way (mend), then again
+# 5. robot_cut.py: seconds and camera of the assembly, written into the list of shots             6. verify.py r_parts, r_assembly: do the proofs belong to these files
+# Seconds after every step. Log: out/robot_section.log. Exit 0: every step is good; 1: something is wrong with the robot, the layout or the ways; 3: a step broke off, nothing is known
+set -uo pipefail
+{                                                               # read as a whole before it starts: somebody may edit this file while it runs
+cd "$(dirname "$0")/.."; F=$PWD; M=$(cd ../.. && pwd); mkdir -p out; L=out/robot_section.log; : > $L; C=$(python3 paths.py CPU_SH); export ROBOT=$(cd "${ROBOT:-$M/out}" && pwd) || exit 3; export FILM=${CUT:-$F/tools/film_robot.json}; now=""; T0=$SECONDS; T=$SECONDS
+say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; took() { [ -z "$now" ] || echo "   step $now: $((SECONDS - T0)) s" | tee -a $L; }; step() { took; now=${1%%.*}; T0=$SECONDS; say "$1"; }
+end() { took; say "STOPPED: $*"; exit 1; }; broke() { took; say "NOT CHECKED: $*"; exit 3; }; far() { [ -z "${HERE:-}" ] && [ -x "$C" ]; }; verdict() { [ $1 = 0 ] || { [ $1 = 1 ] && end "$2: see above" || broke "$2, exit $1 (137: memory)"; }; }
+job() {                                                           # job <name> <cores> <files it brings back> <command>: on the rented processors, or here. ROBOT is set for the command in both cases; its last lines go to the log
+  local n=${LINE:+$LINE$1} k=$2 back=$3 t e f; n=${n:-section$1}
+  if ! far; then nice -n 5 bash -c "$4" > out/section_$1.log 2>&1; e=$?; tail -${TAIL:-4} out/section_$1.log | cut -c1-600 | tee -a $L; return $e; fi
+  t=$(mktemp -d -p out); mkdir $t/rob; for f in robot.glb robot.json sequence.json parts.json robot_layout.json robot_build.json order.json robot_proof.json; do [ -f $ROBOT/$f ] && cp $ROBOT/$f $t/rob/; done
+  [ -z "${CADTOO:-}" ] || { mkdir $t/top; (cd $M/.. && git ls-files cad/build | grep -vE '\.(step|stl|png|jpg)$' | tar cf - -T -) | tar xf - -C $t/top; }
+  export CPU_SESSION=${CPU_SESSION:-any}; "$C" sync $n $PWD/$t/rob ${CADTOO:+$PWD/$t/top} | tail -1; "$C" run $n $k "[ -d top ] && ln -sfn \$PWD/top/cad cad; export ROBOT=\$PWD/rob; python3 -c 'import fcl, trimesh' 2>/dev/null || pip install -q python-fcl trimesh 2>&1 | tail -1; cd mk3/demo/film; T0=\$(date +%s); { $4; } > \$ROBOT/log 2>&1; r=\$?; tail -${TAIL:-4} \$ROBOT/log | cut -c1-600; echo \"   computed \$(( \$(date +%s) - T0 )) s, without the waiting\"; exit \$r" 2>&1 | tee -a $L; e=$?
+  for f in $back; do "$C" get $n rob/$f $t/$f > /dev/null && [ -s $t/$f ] && cp $t/$f $ROBOT/$f || { [ $e != 0 ] || e=3; }; done; rm -rf $t; return $e; }
+[ -s $ROBOT/robot.glb ] && [ -s $ROBOT/sequence.json ] || broke "robot.glb or sequence.json is missing in $ROBOT"
+if [ "${1:-}" != plan ]; then step "1. list of parts from mk3/cad"; far && P=/content/venv_cad/bin/python || P=python3; CADTOO=1 job 1 2 parts.json "$P tools/robot_parts.py \$ROBOT"; e=$?; [ $e = 0 ] || broke "robot_parts.py, exit $e (137: memory)"; fi
+step "2. layout on the floor"; TAIL=3 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
+step "3. a way for every piece"; job 3 2 "robot_build.json order.json" "python3 -u tools/robot_build.py"; verdict $? robot_build.py
+for i in 1 2 3 4; do
+  step "4. every pair in steps of 1.5 mm, round $i"; TAIL=30 job 4 ${CORES:-4} robot_proof.json "python3 -u tools/robot_build.py check 1.5 ${CORES:-4}"; e=$?; [ $e = 1 ] && [ $i != 4 ] || { verdict $e "robot_build.py check"; break; }
+  step "4. another way for what touches, round $i"; job 5 2 robot_build.json "python3 -u tools/robot_build.py mend"; verdict $? "robot_build.py mend"; done
+step "5. seconds and camera of the assembly"; python3 tools/robot_cut.py "$FILM" 2>&1 | tail -2 | tee -a $L; e=$?; [ $e = 0 ] || broke "robot_cut.py, exit $e"
+step "6. do the proofs belong to these files"; nice -n 15 $(python3 paths.py BPY) verify.py -- r_parts,r_assembly --json out/verify_section.json 2>&1 | grep -E "FAIL|WRONG|violations|NOT CHECKED" | tail -4 | tee -a $L; verdict $? "verify.py r_parts,r_assembly"
+took; say "all good, $((SECONDS - T)) s"; exit 0
+}

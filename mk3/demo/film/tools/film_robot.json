@@ -3550,8 +3550,7 @@
       ],
       "ease": false
      },
-     "armF": 120,
-     "stand": true
+     "armF": 120
     },
     "led": 0
    },
