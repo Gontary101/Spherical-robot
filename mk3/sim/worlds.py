@@ -3,6 +3,7 @@ Test worlds shared by the benches, autonomy and the demo. Every function returns
 model.build_xml(world=...) and height(xs, ys) -> ground heights (m, vectorised, world coordinates) of the same terrain. The flat
 floor at z = 0 is build_xml's. Friction belongs to the robot's tyres and tips (build_xml(mu=...)), not to the world.
 """
+import functools
 import math
 import os
 import sys
@@ -219,6 +220,74 @@ class as_mapped:
         m = np.sin(i * 39.3467 + j * 11.135 + seed * 83.155) * 24634.6345
         e = ((n - np.floor(n)) + (m - np.floor(m)) - 1.0) * noise * 2.449             # standard deviation = noise
         return height((i + 0.5) * cell, (j + 0.5) * cell) + e
+
+
+@functools.lru_cache(4)
+def _seen(seed, n=512, cell=0.02):
+    """What the robot's own ground map (autonomy, 2 cm cells) is wrong by on level ground, m: an error that grows with the distance, seams where data of two moments
+    meet, and the cells' own noise. Measured against the true ground along four missions in the town, 260 m: steps over 2, 4, 8, 16 cm 1.0, 1.6, 2.4, 3.5 mm
+    (sd), largest edge in sight 5.6 mm (median), 11 (one place in ten), 14 (one in thirty). Here: 1.3, 1.8, 2.7, 4.0; 5.8, 11.5, 14.8."""
+    g, k, L, X = np.random.default_rng(seed), np.fft.fftfreq(n, cell), n * cell, np.arange(n) * cell
+    K = np.maximum(np.hypot(k[:, None], k[None, :]), 0.5)
+    z = np.fft.ifft2(np.fft.fft2(g.normal(size=(n, n))) * K ** -1.6).real
+    z *= 0.0016 / (np.roll(z, 4, 1) - z).std()
+    for _ in range(int(1.5 * L * L)):
+        cx, cy, r, t = g.uniform(0, L), g.uniform(0, L), g.uniform(0.15, 0.5), g.uniform(0, math.pi)
+        a, b = ((X - cx + L / 2) % L - L / 2)[None, :], ((X - cy + L / 2) % L - L / 2)[:, None]
+        d = np.maximum(np.abs(a * math.cos(t) + b * math.sin(t)) - r, np.abs(b * math.cos(t) - a * math.sin(t)) - r * g.uniform(0.3, 1))
+        z += g.normal(0, 0.0065) * np.clip(0.5 - d / (2 * g.uniform(0.01, 0.06)), 0, 1)
+    return z + g.normal(0, 0.0006, (n, n))
+
+
+@functools.lru_cache(16)
+def _told(seed, n=512, cell=0.05):
+    """What the planner's height of an edge (Terrain.tall_at, 5 cm cells, the mean of all looks) is wrong by, m: 4 mm (sd), alike over 0.2 m, and now and then a
+    place that is none. Where the town is level it shows more than 4, 8, 12, 16 mm in 14, 6, 2.5, 1.3 % of the cells (one look in six of two missions)."""
+    g = np.random.default_rng(seed + 10**6)
+    z = np.fft.ifft2(np.fft.fft2(g.normal(size=(n, n))) * np.exp(-0.5 * (2 * math.pi * SPREAD * np.hypot(*np.meshgrid(*[np.fft.fftfreq(n, cell)] * 2))) ** 2)).real
+    z *= TOLD / z.std()
+    X = np.arange(n) * cell
+    for _ in range(int(1.4 * (n * cell) ** 2)):
+        i, j = g.integers(0, n, 2)
+        z[np.ix_(np.arange(i, i + g.integers(2, 5)) % n, np.arange(j, j + g.integers(2, 5)) % n)] += abs(g.normal(0, 0.014))
+    return z
+
+
+TOLD, SPREAD, ALIKE = 0.004, 0.07, 0.3
+# m, what is left of a low edge in the planner's height (true, shown): it keeps the mean of all looks and counts from 15 to 20 mm on (240 drives over edges with all sensors)
+LOW = (0.0, 0.010, 0.014, 0.016, 0.018, 0.020, 0.024, 0.030, 0.040), (0.0, 0.0, 0.001, 0.003, 0.0065, 0.010, 0.017, 0.024, 0.037)
+
+
+class as_seen:
+    """The same terrain as the robot's own map shows it, the whole map shifted by shift (m). An edge is smeared over 8 cm there (along the four missions a step
+    of 21 mm rises over 8 to 10 cm)."""
+    def __init__(self, height, shift=(0.0, 0.0), seed=0):
+        self.a = height, shift, _seen(seed)
+        self.told = _told(seed)
+
+    def __call__(self, xs, ys):
+        height, shift, z = self.a
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        i, j = np.floor((x - shift[0]) / 0.02), np.floor((y - shift[1]) / 0.02)
+        smear = sum(height((i + 0.5) * 0.02 + a, (j + 0.5) * 0.02 + b) for a, b in ((-0.03, 0.01), (-0.01, -0.03), (0.01, 0.03), (0.03, -0.01))) / 4
+        return smear + z[j.astype(int) % len(z), i.astype(int) % len(z)]
+
+    def steps(self, xs, ys):
+        """The planner's height of the edge there: the change over 20 cm along x or y, less what the ground beside it rises by, and never below 0. It comes from the same
+        looks as the fine map and shares part of its error."""
+        height, shift, z = self.a
+        x, y = np.broadcast_arrays(np.asarray(xs, float), np.asarray(ys, float))
+        i, j = np.floor((x - shift[0]) / 0.05), np.floor((y - shift[1]) / 0.05)
+        x, y, top, m = (i + 0.5) * 0.05, (j + 0.5) * 0.05, 0.0, len(z)
+        at = lambda x, y: height(x, y) + ALIKE * z[np.floor(y / 0.02).astype(int) % m, np.floor(x / 0.02).astype(int) % m]
+        for a, b in ((1, 0), (0, 1)):
+            h = [at(x + a * d, y + b * d) for d in (-0.35, -0.15, -0.10, 0.10, 0.15, 0.35)]
+            l, r = h[1] - h[0], h[5] - h[4]
+            top = np.maximum(top, np.abs(h[3] - h[2] - np.where(l * r > 0, np.sign(l) * np.minimum(np.abs(l), np.abs(r)), 0.0)))
+        n = len(self.told)
+        less = 0.003 * np.clip(self.told[(j // 20).astype(int) % n, (i // 20).astype(int) % n] / TOLD, -2, 2)     # (one drive's looks keep less of it than another's)
+        top = np.where((top > 0.008) & (top < LOW[0][-1]), np.interp(top - less, *LOW), top)
+        return np.maximum(top + self.told[j.astype(int) % n, i.astype(int) % n], 0.0)
 
 
 def spot(height, lean=12.0):

@@ -1,44 +1,76 @@
 # Low-level control (mk3/control, mk3/bench/lowlevel.py, mk3/bench/tools, tyre law in mk3/sim/model.py)
-Everything here is simulation. The last RELEASED controller is c5 (`mk3/autonomy/tools/c5`). The candidate c6 is what lies in `mk3/control`; it is NOT released.
+Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), the same as `mk3/control` and `mk3/sim`. Older: c5.
 
 ## Now
-State 23 Dec, 09:30 UTC. Released: only c5. In work, NOT released: c6 = `autonomy/tools/c6rc4` (driving), c7 = `autonomy/tools/c7rc` (falls, getting up, kerbs). Both hold
-control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (c6rc3). Every block that drives is counted with the map as the robot makes it in the town.
-1. DECIDED: an edge counts where BOTH maps show it (`ride.seen`: my 2 cm map and `height.steps` = the planner's tall_at). By its own map outdoors at most `LowLevel.V_OWN`
-   (1.0 m/s, being checked, may become 0.8 or 0.7; below 0.7: stop, ask the coordinator); 2.0 only while the planner sets `ll.smooth = True` ("floor known to be smooth").
-2. OPEN: h = the largest edge both together miss more than once in 100 crossings (`missed.py`, 960 crossings, running). V_OWN = the highest speed at which the worst run stays under
-   738 N for one edge of h up to 30 deg askew AND for three of them 0.3 or 0.6 m apart with the reaction to the first blow (`Ride.feel`, BLOW). `ride.EDGE_V` (speed for what it sees)
-   is still a GUESS. Sweeps running: `edgespeed.py`.
-3. So far (edge load N, worst of 4, 30 deg askew): 1.0 m/s one edge 10 / 12 / 14 mm 651 / 686 / 749, three 0.3 m apart 838 / 939 / 1,148: too fast. 0.8 m/s: 669 / 698 / 745 and
-   736 / 752 / 767.
-4. New: above 0.35 m/s the front tip hovers 15 mm (unseen edges hit it with 460 N before). Stops: 0.12 / 0.25 / 0.81 m from 0.5 / 1.0 / 2.0 m/s at friction 0.5.
-5. Arms: 40/40 unfoldings, 24/24 with an arm that sticks, 61/61 foldings, 0 contacts, never less than 86 mm of way left before they could touch (6.6 mm beside each other: the CAD's).
-6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+pushes+slopes+still 700`, `townspeed.py` on two missions (at most 10 % slowed
-   without an edge, 40 % in all); when all pass, copy to `mk3/control`, `mk3/sim`, `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, film, SLAM.
+State 23 Dec, 11:35 UTC. c6 is released and frozen (fingerprint b7a9c1faa81d: `cd mk3/autonomy/tools/c6; cat control/*.py sim/*.py | md5sum`). Everybody uses it.
+1. Speeds: 0.5 m/s on ground it does not know (`LowLevel.V_OWN`), 0.4 over an edge both maps show, 0.40 to 0.25 where three edges or more are in sight (`ride.ONE`, `ride.ROW`),
+   2.0 only while the planner sets `ll.smooth = True` every tick ("floor known to be smooth"). Default off.
+2. A fall ends the run: it lies still and reports (`LowLevel.RISES = False`). Getting up is c7's.
+3. Rule since 11:25: ONE last round, then freeze; what is not met is published as a measured number, not tuned again. Firm stay: nothing inside anything else, no load above
+   "never", people's safety, no number better than measured.
+4. Next, c7 (`autonomy/tools/c7rc`, works, NOT released), each once, in this order: the wheels feel a jam and a hand in the gap (below); getting up gently; a milder reaction to the
+   first blow of an edge. What is not ready when the film records stays out.
+5. Then: all parts of the bench with c6 (`python3 mk3/bench/lowlevel.py --procs 4`): `mk3/out/bench_lowlevel.json` and `score_lowlevel.json` are OLD (Mk3 of 22 Dec) until then.
+
+## c6, the numbers of its release
+One run of every block, map as the robot makes it in the town, noisy sensors 5 ms late. "Inside": arrived and inside ALL limits (marks below). No fall, no load above
+"never", no contact of body or arms with anything, arms never touch each other, in any of the 340 runs.
+| block | runs | arrived | inside | 15 Hz: along N | side N | edge N | flat N | 100 Hz: share of "never" |
+|---|---|---|---|---|---|---|---|---|
+| slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 44 | 377 | 82 | 778 | 1502 | 0.66 |
+| edge up 30 mm | 12 | 12 | 12 | 92 | 14 | 429 | 620 | 0.38 |
+| edge down 30 mm | 12 | 12 | 12 | 107 | 17 | 228 | 1048 | 0.32 |
+| cable bridge, half of them with 4 kg | 12 | 10 | 10 | 141 | 51 | 409 | 1036 | 0.41 |
+| smooth floor and slopes of 5 and 8 deg | 24 | 24 | 24 | 128 | 21 | 17 | 870 | 0.37 |
+| stops from 0.5, 1, 2 (and twice 5) m/s, friction 0.9 and 0.5 | 38 | 36 | 36 | 136 | 31 | 0 | 620 | 0.40 |
+| turns, 1 rad/s standing | 12 | 12 | 12 | 73 | 61 | 0 | 620 | 0.42 |
+| turns, 2 rad/s standing | 12 | 12 | 6 | 86 | 73 | 0 | 620 | 0.58 |
+| turns while driving 0.5 to 1.5 m/s | 48 | 45 | 38 | 134 | 89 | 0 | 620 | 0.59 |
+| pushes of 50 N for 0.5 s, 0 / 0.5 / 1 m/s | 54 | 54 | 54 | 101 | 4 | 0 | 619 | 0.38 |
+| turn on the spot on 5 and 8 deg | 12 | 9 | 9 | 72 | 62 | 0 | 619 | 0.39 |
+| stand on 12 and 20 deg, across 5 | 24 | 24 | 24 | 82 | 7 | 0 | 661 | 0.28 |
+| climb 12 deg and stop | 6 | 5 | 5 | 122 | 5 | 0 | 586 | 0.28 |
+| climb 20 deg and stop (can, not may) | 6 | 0 | 0 | 149 | 5 | 0 | 529 | 0.32 |
+| stand still 20 s, flat, 5 deg, on an edge | 20 | 20 | 20 | 67 | 26 | 577 | 999 | 0.39 |
+(`cd mk3/bench/tools; python3 release.py 4 slabs 1100 out.json`, groups slabs 1200, edges+bridge 800, stops+turns+pushes+slopes+still 700, floor 1500; two rented machines, "speed" and "cad".)
+Limits and missed marks, published as they are:
+- Slabs with edges of 20 mm: 0.35 m/s on average (its property, see below). Two wheel loads above 600 N in 305 m of slabs, largest 778 N (820 once). In the town by the count of its
+  edges: one in about 37 km.
+- One hidden edge at 0.5 m/s, any angle, any height up to 30 mm: at most 703 N. At 0.6: 846 (24 mm). At 0.7: 807 (12 mm) to 1,119 N (30 mm). So 0.6 needs a wheel tested to 900 N.
+- Town (two pairs of missions): slowed on 9.7 and 16.1 % of the way, without a true edge near on 7.6 and 8.0 %. A mission takes 1.3 to 2.5 times the planner's own time, 1.00 to 1.11 times
+  the time at 0.5 m/s throughout.
+- Missed per 100 true edges crossed (`missed.py`): 85 of 14 mm, 60 of 16, 28 of 18, 11 of 20, none of 24 and 30 mm. 0.5 m/s holds without seeing any.
+- Turning at 2 rad/s (and at 1 to 1.5 rad/s while it drives 0.5 to 1.5 m/s): the tips pass "again and again" more than once in a run of 10 s in about one run of four. Better 1 rad/s.
+- Turning on the spot on 5 and 8 deg: drift 11 to 17 mm, in 3 of 12 runs 23 to 25 (20 asked). Climbing 20 deg: 0.35 to 0.40 m/s, on slippery ground (0.5) not at all; may: 12 deg.
+- Cable bridge with 4 kg: rolls down it at up to 1.03 m/s (1.0 asked), loads inside.
+- From before, not counted again: after a fall one main wheel gets up to 3,819 N (2,180 allowed) when it gets up, therefore RISES = False. Rolls away lying folded on a slope of
+  5 / 8 / 12 deg: caught in 13 of 20 / 14 of 24 / 6 of 27, because the second arm waits 0.1 s so that the arms never meet. A fall within the 0.5 s in which the arms
+  come out finds them half out. Folding is refused above 2 deg. The arms move only with the mast down (`arms.order` refuses).
+- It trusts the way it is given: what the planner sends it into, it drives into. It does not notice a jammed wheel or somebody leaning on its rim (c7).
+Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.21 / 0.26, 2.0 0.58 / 0.85; from 5 m/s 2.85 m (what it can, not what it may).
 
 ## c6 in detail
-- MARKS. A run counts only when inside ALL limits: tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 90; below 100 Hz tip sideways 260 / 520,
-  across the arm's plane 350 / 420; main wheel flat 1,440 / 2,180, on an edge 600 / 820; no contact of body or arms with anything. "Again and again" may be passed once a run.
-  Smooth floor and slopes of 5 and 8 deg with the town's map: at least 0.8 of the speed asked at 1.0 and 2.0 m/s. No edge of 20 mm missed. Town: at most 40 % of the way
-  slowed, at most 10 % of that without a true edge of 10 mm near. What the detector does not count is driven over at the speed for smooth ground, so THAT speed must
-  hold for the largest edge that can hide. If both cannot be had: show the trade-off to the coordinator, no third rule.
-- MAP NOISE (map against truth along 432 m in the town, seed 41): steps over 2 / 4 / 8 / 16 cm 1.0 / 1.6 / 2.4 / 3.5 mm (sd); largest edge in sight 5.5 mm (median), 11 (one
-  place in ten), 14 (one in thirty); an edge of 21 mm rises over 8 to 10 cm. `worlds.as_seen` has the same numbers. White noise of 5 mm a cell (used before) is 3 times too rough.
-  A slope of 8 deg is a step of 11 mm over 8 cm: therefore the median over 0.6 m is taken off.
-- DETECTOR. Share of the town's way slowed without a true edge near (four missions, 430 m), counted from 10 / 14 mm: tall_at alone 55 / 34 %, the 2 cm map alone 33 / 18 %, both 8 / 3 %.
-  My own (`ride.steps`): mean of 8 cm on each side, 2 cm left out on each side of the place. Recordings for this: `bench/tools/pavetown.py` (needs autonomy), read by `townspeed.py`.
-- LAW: `cd autonomy/tools/c6rc4/bench/tools; python3 edgespeed.py 4 out.json '(6,8,10,12,14,16,18,20,24)' '(.3,.4,.5,.7,1.,1.5,2.)'` (1,008 runs of about 25 s; 16 a cell; rows also in
-  out.jsonl). Per height the speed at which the WORST run stays within 90 % of "again and again" goes into `ride.EDGE_V`. Two edges in sight: that speed until 1 m after them.
+- MARKS. Tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 90; below 100 Hz tip sideways 260 / 520, across the arm's plane 350 / 420; main wheel flat
+  1,440 / 2,180, on an edge 600 / 820; no contact of body or arms with anything. "Again and again" may be passed once a run, "never" not at all.
+- WHY 0.5: the first wheel's blow (600 N) lifts and rolls the robot; the second wheel comes down on the edge itself when the way of the hop fits the angle (6 to 13 deg askew). Not our
+  torque (2 to 5 N m then) but the speed over the edge and the tread's spring. Locking the wheels takes 10 % off; pulling back with 100 N m for 50 ms 25 %, but tips and body
+  get too much. Table: `cd mk3/bench/tools; python3 edgespeed.py 18 out.json '(12,15,18,20,24,30)' '(.3,.4,.5,.6,.7)' one up feel 'yaws=(0,2,4,6,8,10,13,17,25,30)' rep=2`
+  (1,200 runs of 25 s, rows also in out.jsonl), then `python3 edgetab.py out.jsonl`.
+- DETECTOR `ride.seen`: my 2 cm map and `height.steps` (the planner's tall_at) must both show an edge (the lower one at least half of the higher; then their mean counts), from 12 mm on.
+  One map alone would slow 20 % of the way for nothing. Recordings: `bench/tools/pavetown.py` (needs autonomy), read by `townspeed.py`.
+- MAP NOISE (map against truth along 432 m in the town, seed 41): steps over 2 / 4 / 8 / 16 cm 1.0 / 1.6 / 2.4 / 3.5 mm (sd); an edge of 21 mm rises over 8 to 10 cm. `worlds.as_seen` has the
+  same numbers. A slope of 8 deg is a step of 11 mm over 8 cm: therefore the median over 0.6 m is taken off.
+- FRONT TIP: above 0.28 m/s it hovers 15 mm (unseen edges hit it with 460 N before); it comes down to brake.
 - `LowLevel.allowed(s, v, dt, height)`: the speed the robot would really go at, for the kinematic simulation (every 20 ms). There `ride.limit()` never changes, because only
   `feel()` refreshes it: mission times of c5 to c6rc3 are too good.
-- ARMS: they touch only when both stand between 0.44 and 0.88 rad; least air on the way 6.6 mm (side by side, the CAD's own). `arms.order` lets the second wait until the first is
-  through (0.1 s). `passing.py` counts (contacts, least air). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
-  Folding only on ground up to 2 deg, else `blocked = "slope"`. A fall within the 0.5 s in which the arms come out finds them half out: a limit.
-- PRICE of the interlock: falls caught on a slope of 5 deg 13 of 20 (before 18), 8 deg 14 of 24 (17 of 23), 12 deg 6 of 27 (7).
-- c6 does not get up: a fall ends the run (`LowLevel.RISES = False`), because getting up passes the wheel's mark (2,242 and 3,819 N, 2,180 allowed). It trusts the way it is given.
-- Missed marks that stay in the table: turning at 2 rad/s (16 of 24 inside), drift 26 and 24 mm on a slope (20 allowed), after a fall leaning again in 26 of 40.
+- ARMS: they touch only when both stand between 0.44 and 0.88 rad; least air on the way 6.6 mm (side by side, the CAD's own). `passing.py` counts (40 of 40 unfoldings, 24 of 24 with an arm
+  that sticks, 61 of 61 foldings, 0 contacts). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
 
 ## c7 in detail
+- JAM (new, to be built): two balances must agree: the body about the axle (motors against tilt, acceleration, tip forces) and the motors against the push the whole robot shows. Jams of
+  3 / 6 / 12 / 30 N m read 3.7 / 8.3 / 14 / 32; kerbs, bridge, pushes, slopes, stops at most 2.9 for 0.25 s. Two levels: 3 N m over 3 s "wheel rubs", stop and say so; 6 N m for
+  0.25 s: that wheel lets go, the robot sits down on its arms and waits for a person. Cases: jams at 0, 0.3, 1 m/s, left and right, 4 kg; somebody leaning on the rim with 50 N at
+  1 m/s (12 N m on one side). No false alarm in falls, stairs, kerbs, bridge, pushes.
 - `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24.
 - Fault to find: edge up 30 mm only 4 of 12 inside every limit (front tip up to 623 N, c6 has 79 N). Kerbs: 100 up 11/12, 150 up 9/12, 100 down 9/12, 150 down 12/12 over.
 - Getting up gently: search by `bench/tools/cem3.py`, best so far `bench/tools/getup_gen8.json` (cost 9.2, 32 at the start; go on
@@ -105,7 +137,6 @@ at 0.49 instead of 0.37 m/s, and one edge load reached 698 N (600 allowed again 
 ## Still to do after c6
 - 100 slab runs on fresh seeds (`sts.py 4 slabs20 'range(700,800)' 1.0 ''`), 30 each with `TREAD=low` and `TREAD=high`; from the edge loads over 600 N per km and
   20,000 repeats follow the km the wheel lasts.
-- All parts of the bench (`python3 mk3/bench/lowlevel.py --procs 4`), then with `--cargo`. `out/bench_lowlevel.json` and `out/score_lowlevel.json` are OLD until then.
 - c7, kerbs of 150 and 200 mm with a wrong map. Two causes, each seen in a traced run: (1) the wheels slip on the edge halfway up; the speed measured at the wheels
   says 0.18 m/s while the robot stands still, so the controller does not ask for more force. Take the real speed from the filter (position, IMU).
   (2) The front tip hits the face of the kerb when it is put up, and the robot is thrown back. Raise it before it can touch; place it from the first touch of the

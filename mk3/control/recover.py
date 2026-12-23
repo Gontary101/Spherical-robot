@@ -14,10 +14,10 @@ import math
 
 import numpy as np
 
+import arms as AM
 import wbc as W
 
 LEAN = math.radians(25)
-LEAD = 0.32                                # rad, front arm ahead of the rear one while they cross over the top (110 mm of tip)
 KP, KD, TB = 20.0, 4.0, 20.0               # each wheel, N m per rad and rad/s of the body on a slope, N m
 FOLD = 6.0                                 # rad/s, arms in
 
@@ -45,9 +45,7 @@ class GetUp:
         with one wheel higher (a slope, a step): it will not get any more level there. grad: slope of the ground (x, y), from the map."""
         self.t += dt
         f, b = self.q or (s["qF"], s["qR"])                    # arms in, the rear one first
-        b = max(b - FOLD * dt, 0.0)
-        r = max(b, s["qR"])
-        f = W.clamp(r + LEAD if r > 0.1 else 0.0, f - FOLD * dt, f + FOLD * dt)
+        f, b = AM.order(max(f - FOLD * dt, 0.0), max(b - FOLD * dt, 0.0), s["qF"], s["qR"], s.get("mast", 0.0))
         self.q = f, b
         T = [0.0, 0.0, *(W.clamp(90.0 * (r - s[q]) - 6.0 * s[dq], -40, 40) for r, q, dq in ((f, "qF", "dF"), (b, "qR", "dR")))]
         w = (s["wl"], s["wr"])

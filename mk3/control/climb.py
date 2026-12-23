@@ -13,6 +13,7 @@ import math
 import numpy as np
 
 import gait as P
+import ride as RD
 import wbc as W
 from wbc import clamp
 
@@ -76,6 +77,9 @@ class Footing:
 
     def reset(self):
         self.k, self.up, self.raw, self.fast = 0, [False, False], [None, None], False
+        self.high = False                                      # the tip ahead hovers 15 mm above the ground: what is lower need not lift it
+        self.joints, self.edge, self.gate = 0, 0.0, RD.GATE                       # edges in sight, the highest of them: two are rough paving
+        self.paved = False                                     # one edge after the other: the tip rises for the lower ones, too
         self.under, self.floor = [0.0, 0.0], [-9.0, -9.0]      # ground under each tip above that under the axle, above the axle
         self.zt, self.dist, self.low, self.edge_yaw = [None, None], None, None, 0.0
         self.felt, self.against, self.past, self.v1 = [0.0, 0.0], 0.0, 0.0, 0.0
@@ -89,7 +93,8 @@ class Footing:
             return
         c, sn = math.cos(s["yaw"]), math.sin(s["yaw"])
         X, Y = self.XS[None, :], self.YS[:, None]
-        h = height(s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y)
+        X, Y = s["pos"][0] + c * X - sn * Y, s["pos"][1] + sn * X + c * Y
+        h = height(X, Y)
         w = h[:4].max(0)
         n = len(w)
         pad = np.concatenate([np.full(14, w[0]), w, np.full(14, w[-1])])
@@ -111,6 +116,11 @@ class Footing:
             x = float(np.abs(self.XS[i]).min()) - self.DROP
             self.dist = x if self.dist is None else min(self.dist, x)
         self.low = self._low(h, d) if self.dist is None else None
+        # edges from 0.7 m behind to 1.5 m ahead
+        q = RD.seen(h, height, X, Y).max(0)
+        j = np.flatnonzero(q > self.gate)
+        self.edge = float(q.max())
+        self.joints = int((np.diff(j) > 2).sum()) + (len(j) > 0)
         if self.dist is not None or self.low is not None:
             self.edge_yaw = self._square(h, d)
         for k, (rows, (qk, fr)) in enumerate(((h[4:6], ("qF", True)), (h[6:8], ("qR", False)))):
@@ -138,7 +148,7 @@ class Footing:
                 if up.max() > (self.ROUGH if self.fast else self.BESIDE * (0.6 if self.up[k] else 1.0)):
                     step, high = 1.0, float(hb.max())
             # (the tip ahead hits a sharp edge of 10 mm with 300 N at 0.6 m/s and 450 N at 1.0 m/s, one of 5 mm with 110 and 150 N)
-            tip = clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
+            tip = self.TIP if self.high else self.LOW_TIP if self.paved else clamp(self.TIP - (abs(s["v"]) - 0.3) * (self.TIP - self.LOW_TIP) / 0.3, self.LOW_TIP, self.TIP)
             self.up[k] = step > (tip if fr == (d > 0) else self.TRAIL) * (0.6 if self.up[k] else 1.0)
             if self.fast and fr:
                 self.up[k] = step > self.ROUGH

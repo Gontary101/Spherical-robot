@@ -14,6 +14,7 @@ import math
 
 import numpy as np
 
+import arms as AM
 import climb as C
 import recover as RC
 import ride as RD
@@ -33,8 +34,22 @@ ACROSS = 0.255                             # side slope (14 deg) on which it sti
 
 
 class LowLevel:
+    # The switch for getting up. False: a fall ends the run. On the flat it lies still, on a slope the arms still catch it and it stands there; blocked
+    # says "fallen" and no command moves it until reset(). True: it gets up and goes on; but then a wheel takes up to 3,800 N (2,180 once is what it
+    # stands) and the robot leans beyond 15 deg again in two falls of three: for tests only.
+    # Lying still does not mean lying on its side: with the switch off its shape alone rolled it upright in 50 of 50 falls from 0.20 and 0.22 m, and the wheel
+    # that comes down then took up to 3,520 N (2,050 N below 15 Hz). After any fall the wheels, tyres and bearings have to be looked at before it goes on.
+    RISES = False
     V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
     V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
+    # Its own maps miss an edge of 18 mm 28 times in 100. The first wheel's blow lifts and rolls the robot, and 6 to 13 deg askew the second wheel comes down on the
+    # edge itself: 970 N at 0.7 m/s, 800 at 0.6, 675 at 0.5 (820 once; up to 30 mm: 703). So 0.5 holds whatever the maps miss (bench/tools/edgespeed.py). Faster
+    # only where the given map says "smooth floor, known": set smooth = True every tick
+    V_OWN, V_KNOWN = 0.5, 2.0              # m/s
+    N_PAVED = 3                            # edges in sight at once from which on it is rough paving and not one edge
+    M_PAVED = 1.0                          # m it goes on as on rough paving after the last edge in sight
+    V_DRAG = 0.15                          # m/s backwards where an edge above 10 mm lies or lay less than 1 m ago: dragged over it that foot is hit with
+                                           # 100 N per 0.1 m/s, for less than 5 ms
     ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
     P_AWAY = 250.0                         # N of a tip's push against the wobbling there
     BRAKE = (0.35, 0.45)                   # rad of lean up to which it brakes: beyond, no tip reaches the ground and the brakes would only turn the body over
@@ -57,6 +72,9 @@ class LowLevel:
         self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
         self.ride = RD.Ride(self.wbc.b)
 
+    def _back(self):
+        return self.V_DRAG if self.paved > 0 or self.ride.hit > 0 else self.V_BACK
+
     def _reckon(self, s, dt):
         """Adds what the robot knows of its movement without any map: way (m the wheels rolled), turned (rad), ground (x, y of both, m)."""
         n = self.gone
@@ -68,7 +86,7 @@ class LowLevel:
         return dict(s, way=n[0], turned=n[1], ground=n[2])
 
     def reset(self):
-        self.gone = None
+        self.gone, self.paved, self.rough, self.edge, self.fallen = None, 0.0, 0.0, 0.0, False
         self.ride.reset()
         self.wbc.reset()
         self.drive.reset()
@@ -82,14 +100,25 @@ class LowLevel:
         self.t_calm, self.retreat = 0.0, None
         self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
 
+    _smooth, _age_smooth = False, 9.0
+
+    @property
+    def smooth(self):
+        """This floor is known to have no edges (said by the given map, not by its own eyes). Older than 0.3 s it counts as unknown."""
+        return self._smooth and self._age_smooth < 0.3
+
+    @smooth.setter
+    def smooth(self, yes):
+        self._smooth, self._age_smooth = bool(yes), 0.0
+
     def limits(self):
         if self.mode == "drive":
             a, w, lat = self.drive.limits()
-            v = min(W.V_TOP, self.ride.limit())
+            v = min(W.V_TOP, self.ride.limit(), self._paving())
             down = -self.drive.slope
             if down * math.hypot(down, self.drive.roll) > self.NO_TURN and abs(self.drive.v) < 0.3 and down > 0:
                 w = 0.0                                        # the front foot carries the brake moment then, and its wheels do not roll sideways
-            return -min(v, self.V_BACK), v, min(w, lat / max(abs(self.drive.v), 0.05))
+            return -min(v, self._back()), v, min(w, lat / max(abs(self.drive.v), 0.05))
         if self.mode == "climb":
             return -self.climb.V, self.climb.V, 0.0
         if self.mode == "ball":
@@ -106,7 +135,7 @@ class LowLevel:
         """Where the LiDAR's mast belongs now: 1 up, 0 down. It folds only once s["mast"] (m, 0: down) says it is down."""
         return 1.0 if self.mode in ("drive", "climb") and self.want != "fold" else 0.0
 
-    _alpha, turning = 0.0, 0.0
+    _alpha, turning, swift = 0.0, 0.0, False
 
     def _enter(self, mode, s):
         self.mode = mode
@@ -121,13 +150,23 @@ class LowLevel:
             self.ride.reset()
 
     def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
+        if self.fallen:
+            v_cmd, w_cmd, hold, request = 0.0, 0.0, True, None
+        tau = self._step(s, v_cmd, w_cmd, dt, height, hold, request)
+        if self.fallen:
+            self.blocked = "fallen"
+        return tau
+
+    def _step(self, s, v_cmd, w_cmd, dt, height, hold, request):
         if request == "weigh":
             self.scale = WG.Weigh(self.wbc.b)
         elif request:
             self.want = request
         height = height or FLAT
+        self._age_smooth += dt
         s = self._reckon(s, dt)
         fallen = abs(s["lean"]) > (0.6 if self.caught else self.LOST) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        self.fallen = not self.RISES and (self.fallen or fallen)
         if self.mode is None:
             self.wbc.reset()
             self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
@@ -139,6 +178,8 @@ class LowLevel:
             g = self._grad(s, height)
             self.steep = math.hypot(*g) > 0.05
             self.w_away, self.caught = RC.steer(s, self.dlean, g), not self.steep
+            if self.fallen and not self.steep:                 # it lies still, arms as they are
+                return np.array([-2.0 * s["wl"], -2.0 * s["wr"], -6.0 * s["dF"], -6.0 * s["dR"]]).clip(-20, 20)
             tau, ok = self.get.step(s, dt, g, self.w_away if self.steep and abs(s["v"]) > RC.V_STEER else None)
             side = abs(g[1] * math.cos(s["yaw"]) - g[0] * math.sin(s["yaw"]))
             if math.hypot(*g) > 0.05 and side < ACROSS and abs(s["swing"]) < self.CATCH[0] and abs(s["lean"]) < self.CATCH[1]:
@@ -196,11 +237,40 @@ class LowLevel:
         h = height(np.array([x + a, x - a, x, x]), np.array([y, y, y + a, y - a]))
         return float(h[0] - h[1]) / (2 * a), float(h[2] - h[3]) / (2 * a)
 
+    def _paving(self, way=0.0):
+        """Speed limit (m/s) on rough paving, way (m) after the last call: as fast as its highest edge allows, all the way."""
+        foot = self.foot
+        if way:
+            self.paved = 1.0 if foot.joints else max(self.paved - way, 0.0)
+            if foot.joints >= (1 if self.rough else self.N_PAVED):
+                self.rough, self.edge = self.M_PAVED, foot.edge
+            else:
+                self.rough = max(self.rough - way, 0.0)
+            foot.paved = self.rough > 0
+        return min(float(RD.v_edge(self.edge, foot.gate, RD.ROW)) if self.rough else 9.0, self.V_KNOWN if self.smooth else self.V_OWN)
+
+    def allowed(self, s, v, dt, height):
+        """The speed (m/s) it would go at in this place when told to go at v, for a simulation without forces, every 20 ms: the same laws as in step(), but for the
+        slowing down when it rocks. s needs pos, yaw, v, qF, qR; height: the map the robot has, with its noise, not the true ground."""
+        d = 1 if v >= 0 else -1
+        self._age_smooth += dt
+        self.foot.gate = self.ride.gate = RD.GATE_KNOWN if self.smooth else RD.GATE
+        self.foot.k = self.ride.k = 0
+        self.foot.look(s, height, d)
+        self.ride.look(s, height, v)
+        self.ride.k = 5
+        self.ride.look(s, height, v)
+        lim = min(W.V_TOP, self.ride.v_near, self.ride.v_far, self._paving(max(abs(s["v"]) * dt, 1e-9)))
+        return W.clamp(v, -min(lim, self._back()), lim)
+
     # ---------------------------------------------------------------- arms on the ground
     def _drive(self, s, v_cmd, w_cmd, dt, height, hold):
         dr, foot = self.drive, self.foot
         d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
         foot.fast = abs(s["v"]) > max(abs(dr.v), 0.2) + foot.OVER          # (down a short flank: without the front tip it can hardly brake)
+        foot.gate = self.ride.gate = RD.GATE_KNOWN if self.smooth else RD.GATE
+        # (it hovers, or it is to stop: then the tip has to come down, also where the map shows an edge that may be none)
+        foot.high = self.swift and d > 0 and (self.wbc.hovering or v_cmd < 0.5 * s["v"])
         foot.look(s, height, d)
         back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
         if foot.dist is not None and not hold and v_cmd * d > 0.01:
@@ -237,7 +307,8 @@ class LowLevel:
             self.blocked = "slope"
         if foot.stop * v_cmd > 0:                              # it felt an edge it cannot see and did not get over it
             self.blocked, v_cmd = "unseen edge", 0.0
-        v_cmd = W.clamp(v_cmd, -min(lim, self.V_BACK), lim)
+        lim = min(lim, self._paving(abs(s["v"]) * dt))
+        v_cmd = W.clamp(v_cmd, -min(lim, self._back()), lim)
         # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
         # (with one tip lifted the other one stands only while it carries: the body may just be going over the lifted one)
         touch, f = self.wbc.touch, self.wbc.f
@@ -251,6 +322,9 @@ class LowLevel:
         self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
         if self.turning:
             r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
+        self.swift = (0.22 if self.swift else 0.28) < abs(r.v) < 2.5        # (at 4 m/s it needs both tips to stay upright)
+        if self.swift and r.hover is None:                     # an edge it does not see hits the front tip with 460 N (12 mm) at 0.5 m/s: it comes down to brake
+            r.hover = HOVER
         if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
             r.hover, r.n0 = HOVER, 2.0
         if r.hover is not None:                                # (over what lies there, if that is more than the slope)
@@ -308,8 +382,7 @@ class LowLevel:
         touch = [down, down]
         f, b = self.qr
         if self.mode == "unfold":
-            f = c(touch[0], f - r, f + r)
-            b = c(min(touch[1], f - RC.LEAD if f < Q_FREE else touch[1]), b - r, b + r)
+            f, b = AM.order(c(touch[0], f - r, f + r), c(touch[1], b - r, b + r), s["qF"], s["qR"], s.get("mast", 0.0))
             # there, or held up by ground that is higher than under the wheels
             held = min(s["qF"], s["qR"]) > 2.4 and max(abs(f - s["qF"]), abs(b - s["qR"])) > 0.06 and max(abs(s["dF"]), abs(s["dR"])) < 0.2
             self.t_held = self.t_held + dt if held else 0.0
@@ -317,8 +390,7 @@ class LowLevel:
             if there and (self.caught or not self.steep or abs(s["lean"]) < self.BRAKE[0]):
                 self._enter("drive", s)
         else:
-            b = c(0.0, b - r, b + r)
-            f = c(max(0.0, b + RC.LEAD if 0.1 < b < Q_FREE else 0.0), f - r, f + r) if b < Q_FREE else f
+            f, b = AM.order(c(0.0, f - r, f + r), c(0.0, b - r, b + r), s["qF"], s["qR"], s.get("mast", 0.0))
             if self.mode == "fold" and max(s["qF"], s["qR"]) < 0.06:
                 self._enter("ball", s)
         self.qr = [f, b]
