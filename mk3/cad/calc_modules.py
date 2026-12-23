@@ -172,7 +172,7 @@ def pack():
     up = lambda r, a, b: [cyl(r, (x, a, z), (x, b, z)) for x, z in at_]
 
     def slab(y, lip):                                               # to the wall of the housing, pockets 4 mm deep, lip 1 mm
-        s = B.prism(ol(1.6), y, y + 5).intersect(sector(161.9, 240, -150, -30, y - 1, y + 6, 48)).cut(*[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))])
+        s = B.prism(ol(1.6), y, y + 5).intersect(B.sector(161.9, 240, -150, -30, y - 1, y + 6, 48)).cut(*[cyl(4.5, (x, y - 1, z), (x, y + 6, z)) for x, z in map(B.thru, (1, -1))])
         a, b = (y + 1, y + 6) if lip < 0 else (y - 1, y + 4)
         return max(s.cut(*up(B.CELL["d"] / 2, a, b), *up(8.6, y - 1, y + 6)).clean().Solids(), key=lambda q: q.Volume())
     a, b = yt - 5.3, yt - 2.2

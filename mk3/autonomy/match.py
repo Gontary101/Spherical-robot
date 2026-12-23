@@ -63,18 +63,21 @@ class Matcher:
         return d
 
     @staticmethod
-    def _posts(k, h, free, low, rx, ry, at=0.20):
+    def _posts(k, h, g, free, thru, rx, ry, at=0.20):
         """Which of the cells k, that form no line, are proven to be posts and so tell the position in every direction. A wall through the cell,
         however it runs, has one end in the half that faces the robot: so in that half rays must have gone past all round, lower than what was
         hit. A wall far away is hit here and there only; such lone hits belong to the pattern of the rays, travel with the robot and would drag
         the position along the wall, a little with every scan."""
-        n, m = k.shape
+        n, w = k.shape
         i, j = np.nonzero(k)
         a, ok = np.arctan2(-ry[i, j], -rx[i, j]), np.ones(len(i), bool)
+        lo, hi = np.floor(g[i, j] * 10).astype(np.int64) + 1, np.floor(h[i, j] * 10).astype(np.int64)          # heights between ground and hit, as bits (fast.march)
+        m, r = (1 << np.clip(hi - lo, 0, 16)) - 1, lo & 15
+        m = (m << r | m >> 16 - r) & 0xFFFF
         for q in np.radians((-90, -45, 0, 45, 90)):
             y = np.clip(np.rint(i + at / CELL * np.sin(a + q)).astype(int), 0, n - 1)
-            x = np.clip(np.rint(j + at / CELL * np.cos(a + q)).astype(int), 0, m - 1)
-            ok &= (free[y, x] > 0) & (low[y, x] < h[i, j])
+            x = np.clip(np.rint(j + at / CELL * np.cos(a + q)).astype(int), 0, w - 1)
+            ok &= (free[y, x] > 0) & ((thru[y, x] | thru[y, x] >> 16) & m != 0)
         out = np.zeros_like(k)
         out[i[ok], j[ok]] = True
         return out
@@ -96,7 +99,7 @@ class Matcher:
         nx, ny, line = normals(obj, np.where(obj, rx, 0.0), np.where(obj, ry, 0.0))
         then, now = np.cos(a) * nx + np.sin(a) * ny, rx * nx + ry * ny
         obj &= np.where(line, then * now > 0, np.cos(a) * rx + np.sin(a) * ry > 0)        # a thin wall has two faces
-        obj &= line | self._posts(obj & ~line, h, emap.t_free[si, sj], emap.low[si, sj], rx, ry)
+        obj &= line | self._posts(obj & ~line, h, g, emap.t_free[si, sj], emap.thru[si, sj], rx, ry)
         if obj.sum() < 15:
             return None
         ni, nj = ndi.distance_transform_edt(~obj, return_distances=False, return_indices=True)
