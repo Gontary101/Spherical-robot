@@ -273,6 +273,12 @@ class Actors(BF.Actors):
         w, h, r = 14.0, 9.0, 3.0; P = [(9.0, 0), (-b["wall"], 0)] + [(-b["wall"] - r * math.sin(a), r - r * math.cos(a)) for a in np.linspace(.03, math.pi / 2, 48)] + [(-b["wall"] - r, h)]; m = bpy.data.materials.new("paper"); m.use_nodes = True; q = m.node_tree.nodes["Principled BSDF"]
         q.inputs["Base Color"].default_value = (*b["colour"], 1); q.inputs["Roughness"].default_value = .9; q.inputs["Specular IOR Level"].default_value = .2; o = BF.mesh_object("paper", [(x, y, z) for x, z in P for y in (-w, w)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(P) - 1)], m)
         o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); o.location = FS.STUDIO; o.rotation_euler = (0, 0, math.radians(b["facing"])); o.cycles.use_motion_blur = False; n = bpy.context.scene.world.node_tree.nodes["Background"]; n.inputs[0].default_value = (1, 1, 1, 1); n.inputs[1].default_value = b["sky"]
+        for pat, (sat, val) in b.get("dull", {}).items():        # parts (pattern of names) whose colour is taken back: share of its saturation, share of its brightness
+            for o in (o for n, o in self.parts.items() if re.fullmatch(pat, n)):
+                for t in o.material_slots:
+                    m = t.material.copy(); nt = m.node_tree; i = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"]; h = nt.nodes.new("ShaderNodeHueSaturation"); h.inputs["Saturation"].default_value, h.inputs["Value"].default_value = sat, val; h.inputs["Color"].default_value = i.default_value
+                    if i.is_linked: nt.links.new(i.links[0].from_socket, h.inputs["Color"])
+                    nt.links.new(h.outputs[0], i); t.material = m
 
     def slide(self):
         """A group on its line in or out ("way"). The mast's pinion turns by itself (blender_film.Actors.pinion)."""
@@ -295,7 +301,13 @@ class Actors(BF.Actors):
         if k == 0:
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
-                if l.get("flag") and (o := bpy.data.objects.get(f"lamp{i}")): o.light_linking.receiver_collection = self.col      # flags: this lamp reaches the robot, not the paper
+                if l.get("flag") and (o := bpy.data.objects.get(f"lamp{i}")):      # flags: this lamp reaches the robot, not the paper; "but": nor these parts (pattern of names): a small flag of their own
+                    c = o.light_linking.receiver_collection = bpy.data.collections.new(f"lit{i}") if "but" in l else self.col
+                    if "but" in l:
+                        c.children.link(self.col)
+                        for n, x in self.parts.items():
+                            if re.fullmatch(l["but"], n): c.objects.link(x)
+                        for x in c.collection_objects: x.light_linking.link_state = "EXCLUDE"
         super().goto(S, k)
         if "build" in show: self.tread(k)
         if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
@@ -342,7 +354,7 @@ def islands(me):
         l = m
 
 
-CUT = dict(rubber=(.055, .055, .058), tyre=(.05, .05, .052), nylon=(.085, .087, .092), foam=(.062, .063, .066), cap=(.05, .052, .056), alu_dark=(.80, .805, .81), alu=(.80, .805, .81), motor=(.80, .805, .81))
+CUT = dict(rubber=(.055, .055, .058), tyre=(.05, .05, .052), nylon=(.085, .087, .092), foam=(.062, .063, .066), cap=(.05, .052, .056), alu_dark=(.55, .555, .56), alu=(.55, .555, .56), motor=(.55, .555, .56), red=(.27, .022, .018))
 
 
 def face(look, name=""):
@@ -350,7 +362,7 @@ def face(look, name=""):
     glued = name.startswith("plug_"); key = "CUT_" + look + "_glued" * glued
     if key in bpy.data.materials: return bpy.data.materials[key]
     k = RM.LOOK.get(look, dict(c=(.35, .35, .36), m=0, r=.5)); m = bpy.data.materials.new(key); m.use_nodes = True; b = m.node_tree.nodes["Principled BSDF"]; metal = look in ("alu", "alu_dark", "steel", "brass")
-    b.inputs["Base Color"].default_value = (*CUT.get(look, k["c"]), 1); b.inputs["Metallic"].default_value = float(metal); b.inputs["Roughness"].default_value = .38 if metal else .55; b.inputs["Anisotropic"].default_value = .5 if metal else 0
+    b.inputs["Base Color"].default_value = (*CUT.get(look, k["c"]), 1); b.inputs["Metallic"].default_value = float(metal); b.inputs["Roughness"].default_value = .48 if metal else .55; b.inputs["Anisotropic"].default_value = .5 if metal else 0
     if look == "foam": beads(m.node_tree, b, SHEETS if glued else ())
     return m
 

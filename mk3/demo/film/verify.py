@@ -67,6 +67,25 @@ def sure(a, b):
     finally: touch.inside_of = one
 
 
+def uncounted(pad, need):
+    """m: how much further something reaches into a pad than has been calculated for its kind of contact where it is deepest. touch.Pad.last is the end of the table for an edge (600 N) only; on flat ground the table goes to 2,200 N.
+    Between the two kinds, as Pad.shape mixes them, the end is mixed too."""
+    i, j, n = int(np.argmax(need)), 8, len(need); bend = 2 * need[i] - need[max(i - j, 0)] - need[min(i + j, n - 1)]; flat = 2 * pad.FREE * (1 / np.cos(j * pad.STEP) - 1) * (1 + 2 * np.tan(pad.a[i]) ** 2)
+    phi = float(np.clip(1 - (bend - flat - .0005) / .004, 0, 1)); return float(need[i] - (1 - phi) * pad.edge[0][-1] - phi * pad.flat[0][-1])
+
+
+def beyond(act):
+    """act.rubber.beyond by the kind of contact (uncounted). bend() cuts the depths at 1.25 of the end of the table for an edge: where that has happened, what it says itself stays."""
+    seen, shape, dg = [], touch.Pad.shape, bpy.context.evaluated_depsgraph_get()
+    def ear(pad, need): seen.append((pad, need)); return shape(pad, need)
+    touch.Pad.shape = ear
+    try:
+        for b in set(act.rubber.wheel.values()):
+            c = np.array(act.bodies[b].evaluated_get(dg).matrix_world)[:3, 3]; act.rubber.bend(b, [e for e in act.rubber.env if (e.lo < c + .32).all() and (c - .32 < e.hi).all()])
+    finally: touch.Pad.shape = shape
+    return act.rubber.beyond if any(n.max() > 1.2499 * p.last for p, n in seen) else max([0.0] + [uncounted(p, n) for p, n in seen])
+
+
 def test():
     """Known answers for sure(), after those for depth(): it finds what is there."""
     import pierce
@@ -80,6 +99,11 @@ def test():
         ("a round bar grazes a flat along 40 mm, 0.05 mm deep", M("bar", (q := at(rod(.0122, -.02, .02, n=24), 0))), M("flat", box((-.03, -.03, -.03), (.03, .03, -low(q) + .00005))), 0, .3),
         ("a peg through a plate of 10 mm", M("peg", at(rod(.002, -.05, .05), 2)), M("plate", box((-.04, -.04, -.005), (.04, .04, .005))), 4, 60)):
         d = 1e3 * sure(a, b)[0]; ok = lo <= d <= hi; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} nine rays: {name}: {d:.2f} mm, has to be {lo} to {hi}")
+    J = json.load(open(touch.PAD)); A = touch.Pad.a
+    for name, pad in (("crown", touch.Pad(J)), ("rib", touch.Pad(J["rib"]))):
+        e, f = pad.edge[0][-1], pad.flat[0][-1]; plane = lambda d: pad.FREE - (pad.FREE - d) / np.cos(A); nose = lambda d: np.where(np.abs(A) < .01, d, -.03)
+        for what, need, has in ((f"flat ground at {1e3 * f - .5:.2f} mm", plane(f - .0005), -.5), (f"flat ground at {1e3 * f + .5:.2f} mm", plane(f + .0005), .5), (f"an edge at {1e3 * e + .5:.2f} mm", nose(e + .0005), .5)):
+            d = 1e3 * uncounted(pad, need); ok = abs(d - has) < .05; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} {name}, {what}: {d:.2f} mm beyond the calculation, has to be {has}")
     return wrong
 
 
@@ -169,7 +193,7 @@ def check(F, s, every, log):
     for k in [int(x) for x in BF.opt("only", "").split(",") if x] or range(min(s["n"], BF.opt("frames", s["n"]))):      # --only 0,58: to look at single frames; frame 0 first, it says what the CAD draws into each other
         forget(env); k % every or trim(); full = k % every == 0; R, C, P = meshes(k, full); near = lambda m: [e for e in env if (e.lo < m.hi).all() and (m.lo < e.hi).all()]
         if s["scene"] == "campus":
-            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
+            if act.rubber: tyre.append(act.rubber.crown); skin.append(act.rubber.skin); note("pad deeper than calculated", beyond(act) if act.rubber.beyond > 1e-4 else act.rubber.beyond, 1e-4, None, k); note("rubber laid on", act.rubber.laid, LIMIT["laid"], None, k)
             for i, m in enumerate(R + C):
                 for e in near(m) if m.kind != "clutter" or not np.array_equal(still.get(m.name), m.v[::50]) else []: d, at = depth(m, e); note(f"{m.name} / {e.name}", d, LIMIT["hull" if m.kind != "clutter" and m.group in ("base", "mast") else "default"], at, k) if d else None      # the body and the mast touch nothing at all
                 for o in C[: i - len(R)] if i >= len(R) else C:

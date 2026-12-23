@@ -417,6 +417,7 @@ TRY = 500                                                        # ways that are
 
 ROOM, ASIDE = .1, ((0, 0), (-.15, 0), (.15, 0), (0, .2), (0, -.2), (-.3, 0), (.3, 0), (0, .35), (0, -.35), (-.45, 0), (.45, 0))      # m, between two units that hover side by side; where else over the floor a unit may hover
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
+LAPS = (0, .5), (1, .8), (2, 1.1), (1, 1.6), (2, 2.1)             # every way round once more: longer along the line first, and a wider bend; the last two for large pieces only (a ring that has to go over its whole wheel)
 
 
 WATCH = [n for n in os.environ.get("WATCH", "").split(";") if n]      # names, with ; between them: every try of these is printed; ONLY=units: the plan ends when the robot is in its units
@@ -461,7 +462,7 @@ def schedule(B, free=False, faults=None):
     def round_(c, d, at, mid, v, far):
         """Way round what stands in the straight way: off the middle of its unit, or to one side, or over it, or under it."""
         x = at + v * np.clip((mid - at) @ v / max(v @ v, 1e-9), .2, .8); o = x - mid; o = o / np.linalg.norm(o) if np.linalg.norm(o) > .02 else d; side = np.cross(v, [0, 0, 1.0]); side = side / np.linalg.norm(side) if np.linalg.norm(side) > .02 else np.array([1.0, 0, 0])
-        w = dict(out=o, line=d, left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]]; return (w * (.5 + .3 * ((c - 1) // len(ROUND))) * min(1, .25 + .4 * far)).round(4).tolist()
+        w = dict(out=o, line=d, left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]]; return (w * LAPS[min((c - 1) // len(ROUND), len(LAPS) - 1)][1] * min(1, .25 + .4 * far)).round(4).tolist()
 
     def fly(n, u, m, t, c=0):
         """One piece out of unit u from moment t on; c: which way round (0: the straight one)."""
@@ -469,7 +470,7 @@ def schedule(B, free=False, faults=None):
         if m["how"] == "lay": p.update(lay=1, T=round(.12 + .3 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
-        L = lines[n] + (.012 if screw else .02) + (min(.15, B.rad[n]) + .05 * (c // 9) if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
+        L = lines[n] + (.012 if screw else .02) + (min(.15, B.rad[n]) + .05 * (c // 9) if on else 0 if screw else LAPS[max(0, c - 1) // len(ROUND)][0] * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
         p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3 * (1 - AWAY * bool(m.get("first"))))), 4))
         base = pose(plan, p["on"], t) if on else None; mid = frame(plan, u, np.array([t]))[0]; at = B.mid[n] + d * L + mid if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v))
         p.update(T=round(.62 + .3 * far + L / 1.6 + (.15 if m.get("first") else 0), 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
@@ -505,7 +506,7 @@ def schedule(B, free=False, faults=None):
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
             moving = moving and faults is None                   # mending: all ways round before it starts later, for what it held waits for it
-            c = c + 1 if not moving and c < (3 * len(ROUND) if n in P else 3 * len(ASIDE) - 1) else 0; i += (1 if moving else 2) * (c == 0)
+            c = c + 1 if not moving and c < (len(ROUND) * (len(LAPS) if B.rad[n] > .2 else 3) if n in P else 3 * len(ASIDE) - 1) else 0; i += (1 if moving else 2) * (c == 0)
             if i >= len(DELAY): break
         if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1], bad)); w = 0
         if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, in the way {best and best[1]}, last {bad}", flush=True)
@@ -606,7 +607,7 @@ def schedule(B, free=False, faults=None):
             """A unit goes round what is in its way to the place where it hovers: same moments, same place, so that nothing after it changes. -> is there such a way"""
             u, M, x = U[n]["in"], members(n), U[n]; T = np.concatenate([out(q) for q in M]); mid = (T.min((0, 1)) + T.max((0, 1))) / 2; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); d = np.array(x["dir"]); old = x.get("by"); f = frame(plan, u, np.array([x["t"]]))[0]; w = np.array(x["at"]) - f - d * x["L"]
             model = B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = np.array([q in set(M) for q in W.N])[:, None]; far = float(np.linalg.norm(w))
-            for c in range(1, 6 * len(ROUND)):
+            for c in range(1, len(LAPS) * len(ROUND) + 1):
                 x["by"] = round_(c, d, f + mid + d * x["L"], f, w, far); p = frame(plan, n, W.r); ks, free_ = way(n, x, .3); bad = W.hits(model, (T.min((0, 1)), T.max((0, 1))), p + mid, rad, p, np.tile([1.0, 0, 0, 0], (len(p), 1)), ks, own | free_)
                 if not bad: [W.put(q) for q in M]; bad = fine(M, (x["t"], x["t"] + x["T"]))
                 if n in WATCH: print(f"    {n} way {c}: {bad}", flush=True)
