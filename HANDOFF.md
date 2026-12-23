@@ -164,20 +164,19 @@ Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finis
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 23 Dec, 00:17 UTC)
-Changed 23 December, 00:20 UTC. Not frozen.
-- **Layout:** the mast box stands on four lugs of the ring between the drives (8 screws M4, 4 pins 8 mm), moves with the axle, touches neither plate and carries mast and both bays. There are no bulkheads any more.
-- **Corrected after a fine run of `calc_drop.py`** (it found 1.11 to 1.47 where 1.15 to 1.5 is asked): walls of the mast box doubled on the lugs, deck 3 mm, pan flange to x 150, window of the plate further from the arm's ring.
-- **Works on this shape:** `checks.py --full` with 0 problems (1,076 parts), 35.615 kg, centre of mass 20.7 mm below the axle. On the shape before: `sequence.py` (drives, ring, mast box, mast and bays are one unit from the bench).
-- **Running:** `calc_drop.py` (both arms on their plates and the landing of an arm's tip, LC8, are new in it), `fea.py body`, `sweep.py`, `service.py`; then `calc_plate.py` (writes `tilt.json`), `calc_arm.py`, `calc_drop.py --finer`.
-- **Does not hold, found by scaling the 5 g rows to a landing (31 g along the radius, 18 g sideways):** lugs of the battery pack 0.86, tooth of the mast's rack 0.84, latch and flange of a drawer with 2 kg 0.42.
-  **So 0.20 m with 4 kg is proven for wheel and frame only.** Decided: packs first (1.5 against yield, also for the hold of cells and bus bars), a rubber stop and a stronger rack for the mast,
-  a positive steel lock on both sides of each drawer (1.15, 2 kg and drawer), then a table by program over every part above 50 g (LC-M in `iface.py`).
-- **Level fall:** the tread's crown stays. The rims of the plates touch the floor only with the body pitched by more than about 36 deg; the control turns the belly down in a fall, tumbled or switched off the
-  limit is 0.05 m (`cad/README.md`). `calc_drop.py` has the case (both hubs at once, `LEVEL`); not run yet.
-- **`sweep.py` found 4 places** where an arm run into its stop (-93.3 deg) touches the end of the belly pan; pan and strips now end at x 157.5 (`X_END`). Drawn, not swept yet.
-- **Drawn after h8, not built as a whole yet:** the above, bends of pan and deck with real radii, two posts per battery pack, 17 teeth and rubber stops at the mast, `calc_modules.py` (battery: frame 1.23 of 1.5).
-- **To go on:** `python3 mk3/cad/calc_drop.py` (about 22 GB, 40 minutes on 4 cores; the last line must be `FRAME HOLDS`).
+### body (`mk3/handoff/body.md`, changed 23 Dec, 01:09 UTC)
+Changed 23 December, 01:15 UTC. Not frozen.
+- **Works (shape h8, before the changes below):** `checks.py --full` 0 problems (1,076 parts), `calc_drop.py` with rigid inertia: every row of the frame above its mark, rear arm on its plate too (lowest: edge of the wheel on the rim 1.18 of 1.15,
+  deck under LC7 1.51 of 1.5). In time (coarse mesh, 0.22 m, empty) the frame holds as well: pan 1.30, plate_R 1.68, deck 1.66 of 1.15.
+- **Found by the landing in time:** batteries, drawers, bays, mast and small modules feel 40 to 60 g and more, not the 31 g they were judged at. Table and how it was made: "Landing: what a module feels" below.
+- **Decided:** every module at its own frequency +- 15 %, battery 1.5, all others 1.15 against yield; drawers 1.5 kg each instead of 2, rear bay up to 2, 4 kg in all; cells bonded into both holders (a pack is
+  replaced as a whole); weight stays below 35.7 kg (drawing: 35.69).
+- **Drawn after h8, not built as a whole yet:** two posts per battery pack, 17 teeth and rubber stops at the mast, drawers held by two bolts in both side plates, bends of pan and deck with real radii, ends of the pan at x 157.5 (an arm run into its
+  stop touched them in `sweep.py`), radius at the foot of the battery's housing.
+- **In work:** `calc_modules.py` (battery and drawer by finite elements at the new loads, then one table over every part above 50 g with its fastening), `calc_landing.py` (writes `landing.npz`; the present file is from the coarse mesh of h8).
+- **Next:** build of everything as h9; `checks.py --full`, `sweep.py`, `service.py`, `sequence.py`, `packing.py`, `calc_drop.py` (level fall `LEVEL` is new in it), `calc_landing.py`, `calc_modules.py`, `calc_plate.py`, `calc_arm.py`, `calc_drop.py --finer`.
+- **Blocked by:** nothing.
+- **To go on:** `python3 mk3/cad/calc_modules.py` (4 GB, needs pypardiso and `landing.npz`).
 
 ### freeze (`mk3/handoff/freeze.md`, changed 23 Dec, 00:24 UTC)
 Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body frozen" (`body.md`) and "wheel frozen" (`wheel.md`).
@@ -207,16 +206,16 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
   180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 00:45 UTC)
-22 Dec 2026, 22:15 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.23".
-- **The proof of the way up on fresh seeds MISSED its mark by a little: 97 of 100 climbs to the end (98 wanted), 88 inside every limit (90 wanted).** Nobody rolled back, the body never touched. The refusal test passed: 14 of 30 refused, 16 of 30 to the end, nobody rolled back. Details in the next section.
-- Not to the end in the 100: 2 refused at the bottom (friction .61 and .62), 1 waited before step 1 and gave up.
-- Open: force along the arm at its root when the REAR tip lands: 35 of 97 climbs above 515 N at 100 Hz, worst 1,107 N. Cause found: the climber took the rear tip for standing while it was still 15 to 35 mm in the air, and the drive then swung the nose up and threw the tip onto the tread.
-- In work: a repair of that (12 tuning climbs: worst 484 N instead of 643, mean 329 instead of 450), then the climb that waited, then a new proof on seeds 14000 to 14199.
-- Standing: stopped on the stairs it stays 60 s, held (4 of 4) and with the motors off (5 of 5, moved at most 13 mm).
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 01:08 UTC)
+23 Dec 2026, 01:10 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
+- **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in this folder are that state.
+- **`stairs/next/` is the working state, not proven.** Rehearsal on tuning seeds 15700 to 15919 with all limits, short blows included: B1 99 of 100 to the end, 97 inside; B2 28 of 30, B3 25 of 29 inside (mark 27 of 30); A 16 of 16 begun, 14 refused; C 9 of 9 stand; D (localisation jumps) 20 of 20 to the end, no fall.
+- **The second proof has not started,** because that rehearsal had 1 HARD stop (15778) and 1 climb that rolled back 5 steps (15855, it would have wrecked the robot). Both at friction .65, both decided in the last 20 deg of a step: the drive was cut because of the high nose, or the climber turned back although it was over the edge or fast enough.
+- In work: in the last 20 deg the wheels always carry the weight over the top, no going back except when it really rolls back. Both climbs then reach the end; five variants are being compared on slippery ground (.60 to .68).
+- Then: new rehearsal on fresh seeds. All marks met and no HARD stop: commit, proof on 14000 to 14219. Another HARD stop: talk with the coordinator before any more tuning.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Blocked by: nothing.
-- Go on with: `bash mk3/stairs/proof.sh /tmp/proof 4 15000` (the same proof on other seeds, 4 processes, about 10 minutes on a free machine)
+- Blocked by: free lanes on the rented machine.
+- Go on with: `bash mk3/stairs/next/proof.sh /tmp/reh 4 16500` (all blocks A to D, about 230 climbs, 20 minutes with 1 process)
 
 ### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 00:57 UTC)
 23 Dec 01:05 UTC. Nothing is frozen; the final benchmark has not been run. ALL mission runs so far only served to find faults: they were driven without the gate below.
@@ -264,14 +263,14 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 23 Dec, 01:05 UTC)
+### world (`mk3/handoff/world.md`, changed 23 Dec, 01:11 UTC)
 23 December, 01:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
 - Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
-- Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, 2 to 4 minutes later both scene files and Blender are there (the first version of the script from a really empty machine, the present faster one rehearsed twice in an empty folder). Table and way: `handoff/tools/README.md`.
+- Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, 2 to 4 minutes later both scene files and Blender are there (first version run from a really empty machine; the present, faster one only rehearsed, twice, in an empty folder of a machine in use). Table and way: `handoff/tools/README.md`.
 - Next: nothing for the world; the film renders. Nobody changes a file that build_scene.py reads any more. Blocked by: nothing.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4, a third of that on an L4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
