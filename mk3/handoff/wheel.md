@@ -50,7 +50,7 @@ A allows 0.08 m (11.0 kN per wheel, 50 g). D allows 0.15 m (8.1 kN, 39 g), 0.18 
 D changes the tread's law above 1,000 N on flat ground and above some 400 N on edges: every counted run would have to be repeated. A rubber strip on the rims instead gives about 100 g or more: no.
 
 **Traps**
-- `mk3/out/pad_on_edge.json` (shape of the pressed tread, for the film) is made by `python3 mk3/cad/pad_shapes.py`, which needs CalculiX (6 minutes on 4 cores). Flat ground up to 1,440 N, edges up to 600 N: never stretch the
+- `mk3/out/pad_on_edge.json` (shape of the pressed tread, for the film) is made by `python3 mk3/cad/pad_shapes.py`, which needs CalculiX (6 minutes on 4 cores). The table goes up to 2,200 N on flat ground since 23 December (`mk3/cad/pad_shapes.py`, for the film; the limits of use below are unchanged), edges up to 600 N: never stretch the
   last shape, add a load in `LOADS` instead. After a change of the tread it has to run again.
 - Limits of the tyre: edge 820 N once, 600 N repeated; flat 2,180 N once, 1,440 N repeated. 0.29 m for the drop, 540, 838 and 1,148 N are older numbers: void.
 
