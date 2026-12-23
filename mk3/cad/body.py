@@ -287,8 +287,10 @@ def arch_points():
     return [pxz(R_ARCH, a) for a in (14.0, 90.0)] + [(m * u.x, u.y) for m in (1, -1)]
 
 
-def side_plate(trim=None):
+def side_plate(trim=None, *, blank_radius=None):
     """Left plate. Webs run between the screws of pan, deck, packs and arms; full metal where a converter or a resistor gives off its heat."""
+    if trim is not None and blank_radius is not None:
+        raise ValueError("specify one plate envelope")
     piv = arc(66.0, -60, 60, 20, (S.PIVOT_X, 0))
     core = hull2d(piv + [(-x, z) for x, z in piv] + [(sx * 176, S.BELLY_Z) for sx in (1, -1)] + [(sx * 72, 92) for sx in (1, -1)])
     s = extrude_xz(core, YP, YO).fuse(cyl(R_HEAT, (0, YP, 0), (0, YO, 0)).intersect(box(-100, 100, 0, 99, 90, 200)))      # a crown for the heat of the computer (left) and of the converters (right)
@@ -313,9 +315,11 @@ def side_plate(trim=None):
     if trim is not None:
         envelope = trim.envelope(YP, YP + T_WEB + .1, YO)
         return solid(s.cut(*w).intersect(envelope).clean())
+    # A study of the plate blank must not resize the separate rim's slots.
+    radius = R_PLATE if blank_radius is None else blank_radius
     h = 1.5                                                         # the web of the rim bends about this edge
-    e = [(R_PLATE - h + h * math.sin(math.radians(t)), YP + T_WEB + .1 + h - h * math.cos(math.radians(t))) for t in range(0, 91, 15)]
-    return solid(s.cut(*w).intersect(rot_y(revolve_y([(0, YP), (R_PLATE - h, YP)] + e + [(R_PLATE, YO), (0, YO)]), 90)).clean())      # turned: its seam falls where the plate is cut off, a face over the seam cannot be meshed
+    e = [(radius - h + h * math.sin(math.radians(t)), YP + T_WEB + .1 + h - h * math.cos(math.radians(t))) for t in range(0, 91, 15)]
+    return solid(s.cut(*w).intersect(rot_y(revolve_y([(0, YP), (radius - h, YP)] + e + [(radius, YO), (0, YO)]), 90)).clean())      # turned: its seam falls where the plate is cut off, a face over the seam cannot be meshed
 
 
 PAN_X = (-140.0, -120.0, -70.0, 0.0, 70.0, 120.0, 140.0)          # the last two share what the leaning plate pulls at the end of the flange

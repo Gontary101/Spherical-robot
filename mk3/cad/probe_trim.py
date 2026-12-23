@@ -1,4 +1,4 @@
-"""One nominal 45 degree drop. High-memory optional diagnostic, no release verdict."""
+"""Left plate against a loaded wheel. Use a separate mesh cache per profile. No release verdict."""
 import argparse
 import math
 from unittest.mock import patch
@@ -21,7 +21,6 @@ class Capture(C.Frame):
 
     def loaded(self,q):
         disp = self.responses@q
-        del self.responses
         ends = np.unique(self.el["cross"])
         n = ends[self.X[ends,1]>45]
         r = self.X[n]-C.O
@@ -66,23 +65,48 @@ def check(x,tet,f,tri,corner):
     return 0
 
 
-def main(variant):
-    print("diagnostic",variant,"left plate, pitch 45, |y| 155, nominal shell",flush=True)
-    draw = B.side_plate
-    trim = Trim(B.R_PLATE) if variant=="relief" else None
-    with patch.object(B,"side_plate",lambda:draw(trim)):
-        pl = Capture().flex(C.STN,capture_edge=True)
-    print("frame nodes",len(pl.X),"stations",len(pl.st),flush=True)
-    H, = C.wheels(nominal_only=True)
-    H.G = C.rim(H,pl)
-    y = 155.
-    o = H.load(y,tuple(1500*t for t in C.C.normal(y)),0.)
-    r = C.stop(H,pl,y,C.I.M_ROBOT,C.C.DROP,math.radians(45.),
-               dict(o,U=H.m.U.copy(),pk=H.m.pk.copy()))
-    r["c"].bend(r["ways"])
-    print("force N",r["P"],"rim sum",r["N"].sum(),flush=True)
-    x = pl.loaded(r["q"])
-    return check_wheel(H,r,x,pl.T)
+def cases(matrix):
+    """Two combinations of mass, height and shell. Offsets and pitches in mm and degrees."""
+    if not matrix:
+        return [(45, 155, False)]
+    pitch = (75, 60, 90, 105, 45, 120, 135, 30, 150, 15, 165, 0, 180)
+    return [(t, y, soft) for soft in (False, True) for y in (155, 142) for t in pitch]
+
+
+def profile(variant):
+    if variant == "stock":
+        return {}
+    if variant == "relief":
+        return dict(trim=Trim(B.R_PLATE))
+    if variant == "broad":
+        return dict(trim=Trim(B.R_PLATE, start=18., end=26.))
+    if variant == "uniform":
+        return dict(blank_radius=244.5)
+    raise ValueError(variant)
+
+
+def main(variant, matrix=False):
+    draw, options = B.side_plate, profile(variant)
+    print("diagnostic", variant, "left plate", flush=True)
+    with patch.object(B, "side_plate", lambda: draw(**options)):
+        pl = Capture().flex(C.STN, capture_edge=True)
+    print("frame nodes", len(pl.X), "stations", len(pl.st), flush=True)
+    wheels = C.wheels(nominal_only=not matrix)
+    for H in wheels:
+        H.G = C.rim(H, pl)
+    codes = []
+    for pitch, y, soft in cases(matrix):
+        H = wheels[int(soft)]
+        mass, height = (C.C.M_FULL, C.C.DROP_FULL) if soft else (C.I.M_ROBOT, C.C.DROP)
+        o = H.load(y, tuple(1500*t for t in C.C.normal(y)), 0.)
+        r = C.stop(H, pl, y, mass, height, math.radians(pitch), dict(o, U=H.m.U.copy(), pk=H.m.pk.copy()))
+        r["c"].bend(r["ways"])
+        print("plate", pitch, y, "soft", int(soft), flush=True)
+        print("force N", r["P"], "rim sum", r["N"].sum(), flush=True)
+        codes.append(check_wheel(H, r, pl.loaded(r["q"]), pl.T))
+        print("gap code", codes[-1], flush=True)
+    del pl.responses
+    return 2 if 2 in codes else max(codes)
 
 
 def check_wheel(H,r,x,tet):
@@ -101,5 +125,6 @@ def check_wheel(H,r,x,tet):
 
 if __name__=="__main__":
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("variant",choices=["stock","relief"])
-    raise SystemExit(main(p.parse_args().variant))
+    p.add_argument("variant",choices=["stock", "relief", "broad", "uniform"])
+    p.add_argument("--matrix", action="store_true", help="52 left-side cases instead of the nominal 45 degree drop")
+    raise SystemExit(main(**vars(p.parse_args())))

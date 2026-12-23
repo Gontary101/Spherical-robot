@@ -61,6 +61,10 @@ Recomputing the 480 wheel reactions on this geometry with the original contact l
 
 OpenCASCADE could not certify the tessellation of the long rational face at 0.05 or 0.10 mm. The clearance-only copy in 72bb8ea splits that face at exact parameter values and restores the pocket trims on the flat land. The original face remains in the CAD and finite element models. The drilled left and right volume differences are each below 0.00003 mm³. Both copies pass the 0.05 mm test without increasing the tolerance. The temporary face partitions are unsuitable for meshing solids.
 
+The independent V5 geometry run reports 1,232 parts, 458 joints and zero interference, joint, connectivity, envelope or mesh problems. The corresponding nominal Colab assembly check with the clearance copy gives 319 moves in its top-level sequence. The proof retains 17 groups that move as one and 25 permanent joints made in place. The two jobs have different source hashes. These are individual checks, separate from a release freeze.
+
+A further prototype combines the continuous ramp, the 27°–35° plate relief, the guided feed and the paired contact moments. Its 667,244-node frame uses a single 358,462-node rim for both contact and strain. The elastic transfer has maximum unit-force and unit-moment residuals 1.27 × 10⁻¹³ and 9.59 × 10⁻¹² mm. Across 480 drops the largest resultant is 79.32979 N at 300°, nominal, 35.7 kg, |y| 155 mm. No seat bin flagged for possible removal carries a reaction. Maximum strain is **1.39086%** at r 236, −20°, pitch 60°, |y| 142 mm, softest shell, 39.7 kg, 22.6756 N. The direct answer is 1.39085854%. The maximum has moved outside the previous six refinement foci. Recheck that region, joint compliance, the shifting footprint and the clearance envelope before drawing conclusions. Several variables changed together. This does not isolate a material benefit.
+
 ## Folded front skate and loaded wheel clearance
 
 A 1 mm inward shift of the entire skate reduces the housing gap from 1.4414 to 0.4462 mm. Instead the outboard PU shoulder alone is relieved. The 80 mm crown, r 26.5 cylindrical bond and inboard profile are unchanged. The two cubic sections leave a 0.6 mm bead land. Nominal volume drops from 54,682.82 to 46,039.76 mm³. Scaling the original assumed 57 g by the volume ratio gives 47.99 g. Actual tread width, bond area, runout, tyre life and remaining stock need measurement. Only the outer front wheel is modified.
@@ -78,6 +82,17 @@ An independent check of the left plate at 45°, 155 mm, 35.7 kg, nominal shell, 
 On the V4 guided-feed variant with the same 27°–35° relief, the 45° drop at |y| 142 gives a 1.36084 mm corrected lower bound. At 60° and |y| 155 mm the original angular start is too late. A node at the loaded edge has a 0.41083 mm witness to the wheel corner and only 0.09370 mm after correction. The absence of a strictly interior witness does not imply 0.50 mm of clearance. The next comparison translates both tangent arcs to 18°–26° to bring the −30° location onto the constant-radius part. The 1.50 mm depth and the 8° transition width are unchanged. Static CAD removes 1079.69 mm³ per plate, adds no volume and leaves at least 3.00 mm between the removed volume and all nine 6 mm radius bolt lands.
 
 A prototype routes a flexible feed to the inside through two 1.20 mm bores per plate. Unloaded separations were at least 1.641 mm to the arms and 7.932 mm to the wheels. The smaller plug fits inside the envelope tested. With 6.5 mm axial withdrawal, the wheel clearance exceeds 18 mm. At full stroke the preliminary bend radius is 10.12 mm against a 10 mm target and the tension margin is only 0.030 N. Verify fatigue and dynamic loads, the current limiter, the external connection, the contact resistance and retention. The body drawing on the branch still uses the original leads.
+
+On the V4 guided-feed variant, motion following the web gives a minimum corrected clearance of 1.50249 mm across five sampled guide and wire positions with the tyre included. Extra path length peaks at 0.73685 mm against 0.90 mm available. This is a geometric interpolation of web displacement, without cable stiffness, strain or slip dynamics. The fixed-guide failures in the original screen remain in the archive.
+
+For the V5 18°–26° relief, moving the transition clears the two 60° cases but leaves a witness at 75°, |y| 155. Below are corrected lower screens for the left side in mm, nominal shell, 35.7 kg. At 75° the raw upper witness is also just 0.34436 mm. A zero lower bound alone would be inconclusive. The witness rules out the required 0.50 mm even before the 0.40 mm sampling allowance.
+
+| Pitch | Offset 142 mm | Offset 155 mm |
+|---|---:|---:|
+| 30° | — | 2.50103 |
+| 45° | 1.67513 | 1.78005 |
+| 60° | 0.53293 | 0.64526 |
+| 75° | — | 0 |
 
 ## Arch and right plate under front-arm impact
 
@@ -128,3 +143,9 @@ python mk3/demo/film/preflight.py
 For the original geometry probes, use b95836b with unchanged frame and arm parts. Run `python mk3/cad/probe_landing_gaps.py` and `python mk3/cad/probe_arch.py --size 1.2 --bond 5000 1852`. For mesh comparisons replace loads.json by the archived torus-loads.json. Use the first four focus options for the comparison table.
 
 Only a complete successful freeze, a fresh matched controller and trajectory, the verified town and workshop assets, assembly proof, all-frame geometry and force checks can support the final shots.
+
+### Comparing plate outlines
+
+Use `python mk3/cad/probe_trim.py uniform --matrix` for the 244.5 mm plate blank. Replace `uniform` by `stock`, `relief` or `broad` for the original edge, the 27°–35° transition or the 18°–26° transition. Use a separate mesh cache for each design. The single-case default retains the 45°, 155 mm nominal comparison. A matrix contains 13 angles from 0° through 180°, two offsets (142 and 155 mm) and two paired conditions (35.7 kg nominal from 0.22 m and 39.7 kg soft from 0.20 m). Each case tests the loaded left plate against the PA11 and core sections. Exit 2 indicates a counterexample. Exit 3 indicates unresolved bounds. A passing subset cannot qualify all angles, offsets, shell/mass combinations, tyres or the right plate.
+
+Changing only the blank radius removes the angular transition entirely. The slots of the printed part stay fixed. A standalone CAD check gives 3143.79 mm³ removed, zero volume added, a minimum 3.00 mm between the cut and each 6 mm radius screw land, and no slivers. The nominal radial difference to the arch is now only 0.50 mm. The drilled part, adhesive edge, ledges and tolerances, arm interfaces, temperature and loaded plate strength require independent checks. The archived STEP is an undrilled comparison blank.
