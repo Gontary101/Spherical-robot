@@ -199,7 +199,13 @@ def omni(lc, F, word, need):
 
 def output_bearing():
     """61810 in the vendor's STEP file: C0 4.15 kN (SKF 2RZ), open 5.8 (Timken), 6.8 (SKF). Loads: tilt.json, the worst state that calc_plate.py finds, bearing rigid or with play."""
-    for lc, (P, H, eq, r, a, M) in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json"))).items():
+    from calc_plate import bearing_errors
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tilt.json")) as f:
+        table = json.load(f)
+    errors = bearing_errors(table)
+    if errors:
+        raise ValueError(f"stale or invalid tilt.json for {', '.join(errors)}. Run calc_plate.py again")
+    for lc, (P, H, eq, r, a, M) in table.items():
         if H > max(LC7["F_lateral"], 90.0) and lc == "LC5":
             BEYOND.append(f"beyond what is allowed, not judged: 61810 in the RS04, {P:.0f} N and {H:.0f} N sideways on a tip: {eq:.0f} N of 4150 N, factor {4150 / eq:.2f}. The control keeps the side force below 90 N; "
                           f"{H:.0f} N was a guess before any simulation. All other rows of LC5 take it")
@@ -507,7 +513,8 @@ def main():
         print(f"landing of the {'front' if a == 'F' else 'rear'} tip, limits for the controller: {v[0]:.2f} m/s towards the stair at the touch ({v[1]}, from {v[2]}), {f[0]:.0f} N along the arm at 100 Hz in the simulation ({f[1]}, from {f[2]})")
     h, r, m, M1, M2 = x["det"]
     print(f"detent: holds {h:.1f} N m without friction, opens at about {r:.0f} N m; front arm {m:.2f} kg without screws, {M1:.3f} kg m, {M2:.3f} kg m2 about the pivot")
-    print(f"{len(ROWS)} checks, {bad} below their minimum; lowest: " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))
+    below = sum(sf < need for *_, sf, need in ROWS)
+    print(f"{len(ROWS)} checks, {below} below their minimum ({below-bad} accepted exceptions, {bad} unresolved), {len(BEYOND)} outside scope. Five lowest factors by fraction of requirement  " + ", ".join(f"{r[1]} {r[2][:32]} {r[6]:.2f}" for r in sorted(ROWS, key=lambda r: r[6] / r[7])[:5]))
     return bad
 
 

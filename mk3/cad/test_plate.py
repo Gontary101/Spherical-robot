@@ -1,4 +1,6 @@
 """Known-answer checks of the plate load transfer and the tetrahedral mesh. No physical tests."""
+import json
+from pathlib import Path
 import tempfile
 import unittest
 
@@ -6,6 +8,25 @@ import gmsh
 import numpy as np
 
 import calc_plate as P
+
+
+class BearingTest(unittest.TestCase):
+    def setUp(self):
+        self.table = json.loads(Path(P.__file__).with_name("tilt.json").read_text())
+
+    def test_complete_table(self):
+        self.assertEqual(P.bearing_errors(self.table), [])
+
+    def test_missing_and_old_cases(self):
+        del self.table["LC8"]
+        self.table["LC7"][1] = 80.
+        self.assertEqual(P.bearing_errors(self.table), ["LC7", "LC8"])
+
+    def test_nonfinite_or_inconsistent(self):
+        self.table["slab A"][5] = float("nan")
+        self.table["slab B"][2] -= 50.
+        self.table["slab C"][3] *= -1.
+        self.assertEqual(P.bearing_errors(self.table), ["slab A", "slab B", "slab C"])
 
 
 class RingTest(unittest.TestCase):
