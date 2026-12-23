@@ -1,15 +1,17 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-23 Dec 2026, 01:10 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, friction .6 to .9, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
-- **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in this folder are that state.
-- **`stairs/next/` is the working state, not proven.** Rehearsal on tuning seeds 15700 to 15919 with all limits, short blows included: B1 99 of 100 to the end, 97 inside; B2 28 of 30, B3 25 of 29 inside (mark 27 of 30); A 16 of 16 begun, 14 refused; C 9 of 9 stand; D (localisation jumps) 20 of 20 to the end, no fall.
-- **The second proof has not started,** because that rehearsal had 1 HARD stop (15778) and 1 climb that rolled back 5 steps (15855, it would have wrecked the robot). Both at friction .65, both decided in the last 20 deg of a step: the drive was cut because of the high nose, or the climber turned back although it was over the edge or fast enough.
-- In work: in the last 20 deg the wheels always carry the weight over the top, no going back except when it really rolls back. Both climbs then reach the end; five variants are being compared on slippery ground (.60 to .68).
-- Then: new rehearsal on fresh seeds. All marks met and no HARD stop: commit, proof on 14000 to 14219. Another HARD stop: talk with the coordinator before any more tuning.
+23 Dec 2026, 07:55 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
+- **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in `mk3/stairs/` are that state.
+- **`stairs/next/` is the working state, not proven.** The second proof has not started. Last rehearsal with older code (23 Dec 00:44 UTC, seeds 15700 to 15919): 1 HARD stop (15778), 1 rolled back 5 steps (15855), both at friction .65.
+- **Rate at a true friction of .66 to .75: 3 bad climbs in 400** (1 fell sideways, 2 HARD stops), between about 1 in 50 and 1 in 600. No cure found; it stays beside the result of the proof.
+- Friction test new: climbs from a measured .66 on, only on ground below 1 deg, needs .3 m of free ground. See "Friction".
+- Arms: 622 climbs replayed, 0 touches, 329 mm of air at least. See "Arms". Go / no-go at the lift of the rear arm: tried and dropped. See "Go / no-go".
+- Stop for a person (`StairClimber.hold`), new 23 Dec: it finishes the crossing, stands in the next notch. 99 of 100 climbs with such a stop inside every limit. See "Stop".
+- In work: loads on the arm tips at the end of the friction test, stopping before the first riser, `test_stairs.py` with two new rules (not yet run once with this code).
+- Then a rehearsal on fresh seeds, all marks and 0 HARD stops: `bash mk3/stairs/next/proof.sh /tmp/reh 1 18500` (blocks A to D, about 300 climbs, 30 to 60 minutes with 1 process; ends with every mark as MET or MISSED).
+- The second proof needs: that rehearsal met, the marks for the new blocks C3 and C4 (stops) from the coordinator, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14799, nobody has looked at them.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
-- Blocked by: free lanes on the rented machine.
-- Go on with: `bash mk3/stairs/next/proof.sh /tmp/reh 4 16500` (all blocks A to D, about 230 climbs, 20 minutes with 1 process)
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
@@ -103,6 +105,20 @@ It comes back at .35 to .5 m/s, falls the last 30 mm into the notch, and in 1644
 | both arms brace, 150 N m/rad | 53 | - | 60 | 55 |
 | both arms brace, and more slowly (two versions) | 55, 52 | - | 58, 61 | 37, 31 |
 
+**Go / no-go at the lift of the rear arm (tried 23 Dec, not kept).** Idea: too slow, with the nose turning up, at the last moment before the arm lifts: keep both arms down, back into the notch, new run. On the crossings it was chosen on (2,339, 6 of them turned back) the best rule caught 4 of 6 and stopped .3 % of the good ones.
+What a false stop costs, forced once in 46 good climbs at a random step: 46 of 46 to the end, no HARD stop, no fall, but only 21 of 46 inside every limit (7 beyond a "never" line, body touched up to 2.5 mm in 7).
+With 6 to 10 crossings a climb that costs more than the 1 climb in 100 it can save. Held-out crossings (the bad climbs of the older rehearsals) were not opened; they are still free for another idea.
+
+**Stop, when somebody steps onto the stairs.** `StairClimber.hold = True` (new, 23 Dec). It never stops in the middle of a crossing: it finishes the step, stands in the next notch on both arms (`holding`), goes on when hold is False.
+| asked (seeds 15206 to 15289, 30300 to 30339; the second set 4 kg at .66 to .75) | climbs | to the end | inside every limit | stands after | moves on |
+|---|---|---|---|---|---|
+| in the last 20 deg of a crossing | 20 | 20 | 20 | 2.6 s, most 6.9 | .13 m, most .18 |
+| earlier in a crossing | 50 | 50 | 49 | 2.7 s, most 5.0 | .25 m, most .32, and one step up |
+| in a notch | 19 | 19 | 19 | 1.2 s, most 3.4 | most .06 m |
+
+So whoever plans keeps one whole step (.32 m along, .13 m up) and 7 s free ahead of the robot. In the crossing of the last step it does not stop but rolls onto the landing (11 of the 70 asked in a crossing). It moves 1 mm while it waits (10 s tried). Before the first riser it stopped only in the notch (up to .46 m further on); being changed to "there and then".
+The stop tests C1 and C2 of the proof never hit such a moment: they stop at rest in a notch, because the camera shows nothing. New blocks for that: C3 (any moment of the climb) and C4 (in the middle of a crossing), 20 climbs each, `dbg/hold.py`.
+
 **Known fast touches, not cured.** In about 5 of 160 climbs the front tip meets the tread just after a nosing at .7 to .9 m/s, mostly along the ground, while the axle still rolls at .4 m/s: overlap .16 to .4 mm over its formula, sometimes a blow above 515 N.
 
 **Friction.** `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration (.55) and from the torque (.45). It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
@@ -123,4 +139,4 @@ In a climb no arm goes above 72 deg. In the friction test one arm goes up to 83 
 tip 515 N, one tip wheel 383 N, sideways 80 N (15 Hz); body, arms and mast must not touch; overlap of a tip by its load formula + .15 mm.
 
 **Known.** A 340 mm tread is out of reach (the front tip needs 598 mm, has 583). numba's cache does not notice environment variables inside ctl.py: change constants in the file. Seeds already looked at, not for a
-proof: 700-719, 7000-12399, 13000-13199, 15000-16219, 16300-16449 (slippery ground, for the choice of a variant), 20000-30010. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
+proof: 700-719, 7000-12399, 13000-13199, 15000-16219, 16300-16499 (slippery ground, for the choice of a variant), 17000-18399 and 19400-19999 (friction test only), 20000-30010, 30100-30410. What is outside a limit now and then: the front tip touches the next riser or lands at about 1 m/s (overlap .2 to .9 mm beyond its formula, 7 of 105 climbs).
