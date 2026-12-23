@@ -189,13 +189,22 @@ def strip(da=0.0, dr=.1, y=YP):
     return revolve_y([(STRIP[0] + dr, y), (STRIP[1], y), (STRIP[1], q), (STRIP[0] + dr, q)]).intersect(sector(200, 300, STRIP_A[0] - da, STRIP_A[1] + da, y - 1, q + 1, 90))
 
 
+def arch_root(inner, root, run=11., rise=3.):
+    """Tangent transition from the arch land to the flexible annulus."""
+    w = YP + T_WEB
+    return (cq.Workplane("XY").moveTo(inner, YP).lineTo(inner, YO).lineTo(root, YO)
+            .lineTo(root, w + rise)
+            .bezier([(root, w + rise * .28), (root + run * .45, w), (root + run, w)], includeCurrent=True)
+            .lineTo(root + run, YP).close().revolve(360, (0, 0), (0, 1)).val())
+
+
 def rims():
     """Printed rim of the left plate, five pieces: the wheel's edge, which comes 9 mm inward in a hard tilted landing, bends its web aside instead of the plate."""
     y0, y1, (f0, f1) = YP - 9, YO + 1, R_FLANGE
     end = [cq.Wire.makePolygon([Vector(r * math.cos(math.radians(a)), y, r * math.sin(math.radians(a))) for r, y in rim_section(rim_face(a), False)], close=True) for a in np.linspace(A_LINE, A_RIM, 11)]
     q = cq.Solid.makeLoft(end, True)
     q = q.fuse(q.mirror("YZ"), revolve_y(rim_section(0, True)).intersect(sector(200, 300, A_LINE, 180 - A_LINE, y0, y1, 90)),
-               revolve_y([(f0 + 1, YP), (f0 + 1, YO), (f1, YO)] + [(f1 + 1.5 + 1.5 * math.cos(math.radians(t)), YP + T_WEB + 1.5 + 1.5 * math.sin(math.radians(t))) for t in (180, 210, 240, 270)] + [(f1 + 1.5, YP)]).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
+               arch_root(f0 + 1, f1).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
     q = q.fuse(*[at_polar(a, R_SCREW, RIM_BOSS[0], YP - RIM_BOSS[1], YP + T_WEB) for a in RIM_AT_PLATE])
     q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
