@@ -10,6 +10,7 @@ import numpy as np
 
 import bl
 import layout as L
+import oldwall
 import props
 from bl import MB, plain
 from street_things import tree_of
@@ -25,7 +26,7 @@ plain("board_grey", (0.36, 0.37, 0.36), 0.62, noise=0.2, scale=25)
 class Post:
     """An upright thing: its surface round the axis at (x, y), found by rays from outside."""
     def __init__(self, o, x, y):
-        self.T, self.x, self.y = tree_of([o]), x, y
+        self.T, self.x, self.y, self.on = tree_of([o]), x, y, []
 
     def at(self, a, z, far=0.6):
         d = np.array([math.cos(a), math.sin(a), 0.0])
@@ -44,6 +45,9 @@ def patch(b, P, a, z, w, name, turn=0.0, mat="print_out", lift=0.0006):
     h, r = w / k, P.r(a, z)
     if r is None:
         return False
+    big = math.hypot(w, h) / 2                                # where one sticks over another it lies on it
+    lift += 0.0003 * sum(math.hypot(((a - q + math.pi) % (2 * math.pi) - math.pi) * r, z - e) < big + g for q, e, g in P.on)
+    P.on.append((a, z, big))
     n, m = max(6, int(w / 0.008)), max(4, int(h / 0.012))
     G, U, R = np.zeros((n, m, 3)), np.zeros((n, m, 2)), np.zeros((n, m))
     for i, s in enumerate(np.linspace(-0.5, 0.5, n)):
@@ -193,19 +197,67 @@ def papers(coll):
         o, ht = np.array([x, y, z + h]), w / k
         u0, u1, v0, v1, _ = props.art(nm)
         i, j = np.meshgrid(np.linspace(0, 1, 16), np.linspace(0, 1, 16), indexing="ij")
-        curl = 0.016 * np.clip(0.55 - j, 0, 1) ** 2 * (0.5 + i) + 0.0012 * (1 + np.sin(7 * i + 3 * j + t * 90)) * np.sin(math.pi * j)
+        off = lambda i, j: 0.016 * np.clip(0.55 - j, 0, 1) ** 2 * (0.5 + i) + 0.0012 * (1 + np.sin(7 * i + 3 * j + t * 90)) * np.sin(math.pi * j)           # noqa: E731, B023
+        curl = off(i, j)
         G = o + (i * w)[..., None] * u + (j * ht)[..., None] * up - np.array([1.0, 0, 0]) * curl[..., None]
         b.sheet(G, "print", np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), uvoff=False)
         for a in (0.10, 0.88) if w > 0.16 else (0.5,):        # tape over the upper edge
-            c = o + u * (w * (a + float(r.normal(0, 0.02)))) + up * (ht - 0.004 + float(r.normal(0, 0.004))) - np.array([0.0010, 0, 0])
+            c = o + u * (w * (a + float(r.normal(0, 0.02)))) + up * (ht - 0.004 + float(r.normal(0, 0.004)))
             q = float(r.normal(0, 0.12)) + (0.5 if a > 0.8 else -0.35 if a < 0.2 else 0.0)
             e, f = u * math.cos(q) + up * math.sin(q), up * math.cos(q) - u * math.sin(q)
-            b.sheet(np.array([[c + e * m * 0.022 + f * n_ * 0.0095 for n_ in (-1, 1)] for m in (-1, -0.4, 0.4, 1)]), "tape_clear")
+            T = np.array([[c + e * m * 0.022 + f * n_ * 0.0095 for n_ in np.linspace(-1, 1, 5)] for m in np.linspace(-1, 1, 9)])
+            i, j = np.clip((T - o) @ u / w, 0, 1), np.clip((T - o) @ up / ht, 0, 1)
+            T[..., 0] -= off(i, j) + 0.0004                   # it follows the paper that it holds
+            b.sheet(T, "tape_clear")
     b.obj("trace_papers", coll)
+
+
+def joints(coll):
+    """Mortar in the wide joints beside the old stones, which stand back a few centimetres: between the ends of the steps and the cheeks, under the front edge of
+    the cheeks' coping, and in the corner between terrace wall and south wall. Always 4 mm and more behind what a wheel touches, and set into the stones."""
+    b, g, C = MB(633), L.WALL_IN, L.CHEEKS
+    r = np.random.default_rng(633)
+
+    def rough(P, d, k):                                       # moves the points along d, never outwards by more than 0.8 mm
+        q = P @ np.array([[91.0, 17.0], [23.0, 83.0], [67.0, 59.0]])
+        return P - (0.0011 * (0.3 + np.sin(q[..., 0] + k) * np.sin(q[..., 1] + 2 * k)) + 0.0007 * np.sin(2.7 * q[..., 0] - 1.9 * q[..., 1]))[..., None] * np.asarray(d, float)
+    for i in range(L.NSTEP):
+        x, z = L.X_STAIR + i * L.RUN, L.Z1 + i * L.RISE
+        far = x + L.RUN + (0.006 if i < L.NSTEP - 1 else -0.012)
+        for y, sg in ((L.STAIR_Y[0], -1), (L.STAIR_Y[1], 1)):
+            v = np.linspace(0, 1, 9)
+            front = x + 0.005 + (0.036 * v if i == 0 else 0 * v)       # at the first step it runs back to the corner of the head stone
+            top, R = z + L.RISE - 0.0045, 0.011
+            low = z - (0.05 if i == 0 else 0.0045)
+            rows = [[(f, y + sg * (-0.0024 + 0.0374 * a), low + (top - R - low) * t) for a, f in zip(v, front)] for t in np.linspace(0, 1, 16)]
+            rows += [[(f + R - R * math.cos(q), y + sg * (-0.0024 + 0.0374 * a), top - R + R * math.sin(q)) for a, f in zip(v, front)] for q in (0.4, 0.8, 1.2, math.pi / 2)]
+            rows += [[(f + R + (far - f - R) * t, y + sg * (-0.0024 + 0.0374 * a), top) for a, f in zip(v, front)] for t in np.linspace(0, 1, 28)[1:]]
+            P = rough(np.array(rows), (-0.7, 0, 0.7), float(r.uniform(0, 9)))
+            b.sheet(P, "bed_dry", np.stack([P[..., 1], P[..., 0] + P[..., 2]], -1), uvoff=False, flip=sg < 0)
+    a = math.atan((C["z1"] - C["z0"]) / (L.X_SQ - C["x0"]))
+    e, n = np.array([math.cos(a), math.sin(a)]), np.array([-math.sin(a), math.cos(a)])          # along the sloping coping, up from it
+    under = np.array([C["x0"], C["z0"]]) - n * L.COPING + e * 0.002                             # its lower front edge
+    zs = float(next(w for w in oldwall.loops() if w.name == "stair_cheek0").top(np.array(C["x0"] + g))) - 0.0008         # top of the head stone
+    for y0, y1 in C["y"]:
+        xf = C["x0"] + g + 0.009
+        prof = [(xf, zs - 0.004), (xf + 0.0005, zs + 0.0015), (xf + 0.003, (zs + under[1]) / 2 + 0.001), tuple(under + e * 0.007 - n * 0.0002), tuple(under + e * 0.030 - n * 0.0002)]
+        P = np.array([[(px, y, pz) for px, pz in prof] for y in np.linspace(y0 + g + 0.007, y1 - g - 0.007, 26)])
+        P[:, :3] = rough(P[:, :3], (-1, 0, 0), float(r.uniform(0, 9)))
+        b.sheet(P, "bed_dry", np.stack([P[..., 1], P[..., 2]], -1), uvoff=False)
+        for q in (P[0], P[-1]):                               # its ends
+            b.sheet(np.stack([q[:4], np.stack([np.full(4, q[3, 0] + 0.02), q[:4, 1], q[:4, 2]], 1)], 1), "bed_dry", uvoff=False)
+    W = {w[0]: w for w in L.WALLS}
+    x, y = W["south_wall"][1], W["south_wall"][4]             # the corner of the two walls
+    line = np.array([(x - 0.028, y + 0.013), (x - 0.010, y + 0.0105), (x + 0.008, y + 0.009), (x + 0.018, y + 0.001), (x + 0.028, y - 0.010), (x + 0.038, y - 0.030)])
+    P = np.array([[(*p, h) for p in line] for h in np.linspace(L.Z1 - 0.03, W["south_wall"][6] - L.COPING - 0.0008, 110)])
+    P = rough(P, (-0.7, -0.7, 0), 3.1)
+    b.sheet(P, "bed_dry", np.stack([P[..., 0] - P[..., 1], P[..., 2]], -1), uvoff=False)
+    b.obj("trace_joints", coll)
 
 
 def build(coll):
     bpy.context.view_layer.update()
     posts(coll)
     papers(coll)
+    joints(coll)
     bicycle(coll)

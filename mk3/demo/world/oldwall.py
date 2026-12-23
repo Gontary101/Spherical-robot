@@ -80,7 +80,8 @@ class Loop:
     def ground(self, s, i=None):
         """height of the ground in front of the wall"""
         q = self.xy(s) + self.n[self.side(s) if i is None else np.full(np.shape(s), i)] * (L.WALL_IN + 0.035)
-        return L.ground(q[..., 0], q[..., 1])
+        g = L.ground(q[..., 0], q[..., 1])                    # that is the ground of the square; south of the terrace, in front of the pink house, the pavement goes on
+        return np.where((q[..., 1] < L.WALLS[5][3] + 0.24 - 0.001) & (q[..., 0] < L.WALLS[5][2]), L.Z1, g)
 
 
 def loops():
@@ -553,7 +554,7 @@ def rim(coll):
                 continue
             s = np.arange(0.02, w.ln[i] - 0.02, 0.012)
             q = w.C[i] + w.t[i] * s[:, None]
-            g = np.asarray(L.ground(*(q + w.n[i] * 0.05).T), float)
+            g = np.asarray(w.ground(s + w.at[i], i), float)
             top = w.ztop(s + w.at[i])
             sd = float(sum(map(ord, w.name)) + 31 * i)
             a = 0.5 + 0.5 * _grid(s / 0.55, 0 * s, sd) + 0.35 * _grid(s / 0.14, 0 * s + 5, sd)

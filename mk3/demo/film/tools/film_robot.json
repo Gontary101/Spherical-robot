@@ -1,0 +1,374 @@
+{
+ "fps": 24,
+ "width": 1920,
+ "height": 1080,
+ "test": true,
+ "note": "drafts of the section \"the robot\"",
+ "shots": [
+  {
+   "id": "r_drive",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "show": {
+    "hide": [
+     "(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_L",
+     "fasteners_wheel_wheelL.*"
+    ],
+    "bench": {
+     "wheelL": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      "ease": false
+     },
+     "wheelR": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        4
+       ]
+      ],
+      "ease": false
+     }
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 235,
+     "el": 12,
+     "dist": 1.1,
+     "off": [
+      0,
+      0,
+      0
+     ]
+    },
+    "lens": 50,
+    "fstop": 4,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      58.2,
+      -1.6,
+      1.5
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 60,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_arm",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "show": {
+    "hide": [
+     "(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_L",
+     "disc_L",
+     "star_L",
+     "fasteners_wheel_wheelL.*"
+    ],
+    "bench": {
+     "armF": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        194
+       ]
+      ]
+     },
+     "armR": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        194
+       ]
+      ]
+     }
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 225,
+     "el": 20,
+     "dist": 1.2,
+     "off": [
+      0,
+      0,
+      0.1
+     ]
+    },
+    "lens": 50,
+    "fstop": 4,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      58.2,
+      -1.6,
+      1.5
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 60,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_clear",
+   "rec": "unfold",
+   "from": 2.0,
+   "dur": 4,
+   "scene": "studio",
+   "show": {
+    "clear": {
+     "k": [
+      [
+       0,
+       0
+      ],
+      [
+       0.25,
+       1
+      ],
+      [
+       0.75,
+       1
+      ],
+      [
+       1,
+       0
+      ]
+     ]
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 216,
+     "el": 12,
+     "dist": 1.7,
+     "off": [
+      0,
+      0,
+      0.05
+     ]
+    },
+    "lens": 45,
+    "fstop": 4,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      58.2,
+      -1.6,
+      1.5
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 60,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_section",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "show": {
+    "section": {
+     "n": [
+      1,
+      0,
+      0
+     ],
+     "d": {
+      "k": [
+       [
+        0,
+        0.33
+       ],
+       [
+        1,
+        0
+       ]
+      ]
+     }
+    },
+    "bench": {}
+   },
+   "camera": {
+    "orbit": {
+     "az": 195,
+     "el": 10,
+     "dist": 1.5,
+     "off": [
+      0,
+      0,
+      0.02
+     ]
+    },
+    "lens": 60,
+    "fstop": 8,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      57.6,
+      -1.0,
+      1.6
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.4,
+      1.0
+     ],
+     "power": 60,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  },
+  {
+   "id": "r_mast",
+   "rec": "unfold",
+   "dur": 2.5,
+   "scene": "studio",
+   "show": {
+    "hide": [
+     "(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_L",
+     "(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring)\\d*_R",
+     "belt_panel.*",
+     "disc_.",
+     "star_.",
+     "fasteners_wheel_wheel.*"
+    ],
+    "bench": {
+     "mast": {
+      "k": [
+       [
+        0,
+        0
+       ],
+       [
+        1,
+        0.12
+       ]
+      ],
+      "ease": false
+     },
+     "armF": 40,
+     "armR": 40
+    }
+   },
+   "camera": {
+    "orbit": {
+     "az": 205,
+     "el": 22,
+     "dist": 1.0,
+     "off": [
+      0,
+      0,
+      0.2
+     ]
+    },
+    "lens": 50,
+    "fstop": 4,
+    "hand": 0
+   },
+   "lamps": [
+    {
+     "at": [
+      58.2,
+      -1.6,
+      1.5
+     ],
+     "to": [
+      60,
+      0,
+      0.3
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 60,
+     "colour": [
+      1,
+      0.95,
+      0.88
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -488,10 +488,15 @@ def marks():
             dirt, gum, rust = 0 * X, 0 * X, 0 * X
         z = (T.ground(X, Y) - dict(pave=T.Z1, square=T.Z2, street=0.0)[name]) * 1e3 + (0.16 * small + 0.22 * mid if name == "street" else 0)
         wet = np.full(X.shape, -9.0)
+        pave = [s for s in T.slabs() if s["region"] == "pave"] if name == "pave" else []
         for px, py, R, lev in T.POOLS:
             if not x0 < px < x1:
                 continue
             q = np.hypot(X - px, (Y - py) * 1.25) / R
+            for s in pave:                                    # a slab holds water as a whole or not at all, so that the outline follows the joints for a stretch
+                if np.hypot(s["x"] - px, s["y"] - py) < 1.6 * R + 0.6:
+                    k = (np.abs(X - s["x"]) <= s["lx"] / 2 + 0.004) & (np.abs(Y - s["y"]) <= s["ly"] / 2 + 0.004)
+                    q[k] = 0.68 * q[k] + 0.32 * float(np.hypot(s["x"] - px, (s["y"] - py) * 1.25) / R) - 0.01
             if lev is None:
                 lev = float(np.percentile(z[q < 0.6], 33)) + 0.8
             wet = np.where(q < 1.4, np.maximum(wet, lev - z - 9.0 * np.clip(q - 0.62 + 0.20 * big + 0.030 * mid + 0.004 * small, 0, 1)), wet)

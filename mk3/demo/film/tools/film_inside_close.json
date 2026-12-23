@@ -1,0 +1,83 @@
+{
+ "fps": 24,
+ "width": 1920,
+ "height": 1080,
+ "controller": "c6",
+ "choice": {
+  "kerb": "kerb"
+ },
+ "shots": [
+  {
+   "id": "inside_close",
+   "rec": "unfold",
+   "from": 0.2,
+   "dur": 7.0,
+   "speed": 0,
+   "scene": "studio",
+   "needs": "final body",
+   "note": "the middle of the exploded view, seen from the last camera position of \"inside\"",
+   "explode": {
+    "k": [
+     [
+      0,
+      0
+     ],
+     [
+      0.12,
+      0
+     ],
+     [
+      0.76,
+      1
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "title": "Inside",
+   "lamps": [
+    {
+     "at": [
+      57.4,
+      1.4,
+      2.3
+     ],
+     "to": [
+      60,
+      0,
+      0.62
+     ],
+     "size": [
+      1.0,
+      0.7
+     ],
+     "power": 220,
+     "colour": [
+      1.0,
+      0.95,
+      0.88
+     ]
+    }
+   ],
+   "camera": {
+    "pos": [
+     56.8047,
+     -2.2467,
+     1.7618
+    ],
+    "aim": [
+     59.9503,
+     -0.1219,
+     0.4891
+    ],
+    "lens": 105,
+    "fstop": 11,
+    "focus": 3.95,
+    "hand": 0
+   }
+  }
+ ],
+ "test": true
+}

@@ -88,7 +88,7 @@ def _paint(m):
     u = n.math("ABSOLUTE", n.math("SUBTRACT", u, n.math("ROUND", u)))                                               # from the middle of its stripe
     e = n.math("MINIMUM", n.math("SUBTRACT", 0.25, u), n.math("SUBTRACT", Q.ZEBRA["w"] / 2, n.math("ABSOLUTE", n.math("SUBTRACT", y, Q.ZEBRA["y"]))))
     w = n.math("ADD", n.math("MULTIPLY", n.ramp(fine, 0.3, 0.7), 0.55), n.math("MULTIPLY", n.ramp(mid, 0.3, 0.7), 0.85))
-    w = n.math("ADD", n.math("ADD", w, n.math("MULTIPLY_ADD", track, 0.34, -0.30)), n.math("ADD", n.ramp(e, 0.0, 0.009, 0.55, 0.0), n.ramp(slow, 0.35, 0.65, -0.08, 0.10)))
+    w = n.math("ADD", n.math("ADD", w, n.math("MULTIPLY_ADD", track, 0.78, -0.50)), n.math("ADD", n.ramp(e, 0.0, 0.009, 0.55, 0.0), n.ramp(slow, 0.35, 0.65, -0.08, 0.10)))
     left = n.ramp(w, 0.62, 0.92, 1.0, 0.0)
     along = n.new("ShaderNodeCombineXYZ", {0: n.math("MULTIPLY", x, 24.0), 1: n.math("MULTIPLY", y, 0.7)}).outputs[0]
     dark = n.math("MULTIPLY", n.ramp(n.noise(1.0, along, 4, 0.6), 0.42, 0.66), n.math("MULTIPLY_ADD", track, 0.34, 0.07))       # rubber of the tyres, lengthwise
@@ -232,14 +232,17 @@ def crossing(coll):
                 c = (tops(s, u0, v0) + tops(s, u1, v1)) / 2
                 Rm = bl.ry(s["pitch"])
                 h = (np.linalg.norm(tops(s, u1, v0) - tops(s, u0, v0)) / 2, abs(v1 - v0) * s["size"][1] / 2, 0.03)
-                b.box(c - Rm @ np.array([0, 0, 0.03]), h, "slab_old", r=0.003, R=Rm, tint=float(b.r.uniform(-1, 1)))
+                b.box(c - Rm @ np.array([0, 0, 0.03]), h, "kerbstone", r=0.003, R=Rm, tint=float(b.r.uniform(-1, 1)))
     s = S["zebra_gutter"]
-    b.abox(L.GUT_X, L.X_KERB, ya, yb, -0.1, 0.0, "slab_old", r=0.003)
+    b.abox(L.GUT_X, L.X_KERB, ya, yb, -0.1, 0.0, "kerbstone", r=0.003)
     g = 0.002                                                # where the pavement stays up a stone lies along the slope, as deep as the pavement is there
     for x0, x1 in ((L.X_KERB, L.X_KERB + 0.8), (L.X_OPP - 0.8, L.X_OPP)):
         for y0, y1 in ((ya - g - RETURN, ya - g), (yb + g, yb + g + RETURN)):
             b.abox(x0, x1, y0, y1, -0.05, L.Z1, "kerbstone", r=0.005, tint=float(b.r.uniform(-1, 1)))
         y0, y1 = ya - g - RETURN - 0.003, yb + g + RETURN + 0.003
+        e, sg = (x1, 1) if x0 == L.X_KERB else (x0, -1)       # the seam towards the paving that stays: filled up to 3 mm below the stones
+        P = np.array([[(e + sg * d, y, L.Z1 - 0.0030 + 0.0006 * math.sin(37 * y + 90 * d) * math.sin(11 * y)) for d in (0.0002, 0.0010, 0.0018)] for y in np.linspace(y0 + 0.003, y1 - 0.003, 160)])
+        b.sheet(P, "sett_sand", P[..., :2], uvoff=False, flip=sg > 0)
         b.quad([(x0, y0, -0.052), (x1, y0, -0.052), (x1, y1, -0.052), (x0, y1, -0.052)], "pit")           # dark ground in the joints
     b.obj("zebra_kerbs", coll)
 
