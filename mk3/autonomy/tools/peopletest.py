@@ -56,7 +56,7 @@ for k in range(first,first+n):
             if what=='edge': au.go_to((4.5,0))
             if what=='rim': au.go_to((.6,4.) if r.random()<.5 else (3.,0.))
             if what=='raw': au.go_to(4.5*g); au._behave=lambda p: au._out(V,O)
-        new=m.step(sim.sense()) if what=='follow' else au.step(sim.sense()); sim.height=au.map.height
+        new=m.step(sim.sense()) if what=='follow' else au.step(sim.sense()); sim.height,sim.free,sim.arms_free=au.map.height,new['free'],new['arms_free']
         for cc in (c,new):
             p0,q0=pose(),pw.dyn[0]['p'].copy(); sim.advance(cc['v'],cc['w'],.05,hold=cc['hold'],request=cc['request']); p1=pw.robot=pose()
             x,y=air(*p0,q0),air(*p1,q0); low=min(low,air(*p1,pw.dyn[0]['p'])); ran+=abs(sim.s['v'])*.05

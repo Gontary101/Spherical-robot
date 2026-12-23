@@ -49,7 +49,7 @@ class Autonomy:
         self.state, self.why = "idle", {}
         self.ms = {}
         self.t_far = self.t_near = -9.0
-        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None)
+        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False)
         self.people_seen = self.people_near = -1e9
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
@@ -449,7 +449,28 @@ class Autonomy:
         self.stopped_by = self.stopped_by if abs(v) + abs(w) > 0.01 else ""
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b
-        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
+        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request, free=self._free(), arms_free=self._arms_free())
+
+    def _free(self, far=0.5):
+        """(ahead, behind): how far (m) the low level may move by itself, straight on or back: to a wall, a rim, unseen ground, SLOW before people."""
+        out, V, (x, y) = [], self.view, self.pos[:2]
+        if V is None or self.k <= self.STAND:
+            return 0.0, 0.0
+        c, s = math.cos(self.yaw), math.sin(self.yaw)
+        for sg in (1, -1):
+            d, end = 0.0, min(far, max(V.unseen_foot(x, y, self.yaw, 0.1 * sg, 0.0) - UNSEEN, 0.0))
+            while d + CELL <= end:
+                q = x + sg * (d + CELL) * c, y + sg * (d + CELL) * s, self.yaw
+                if V.clearance(*q) < 0.02 or V.feet(*q) < RESERVE or self._air(*q, ahead=(0.0, 0.5, 1.0)) < self.SLOW:
+                    break
+                d += CELL
+            out.append(round(d, 2))
+        return tuple(out)
+
+    def _arms_free(self):
+        """Nobody within SLOW of the circle that the arms sweep whichever way they lie, and nothing where they come down."""
+        near = min((math.hypot(q[0] + t * q[2] - self.pos[0], q[1] + t * q[3] - self.pos[1]) - q[4] for q in self._crowd() for t in (0.0, 0.5, 1.0)), default=9.0)
+        return bool(self.view is not None and near > self.SWEEP + self.SLOW and self.view.clearance(self.pos[0], self.pos[1], self.yaw) > 0.0)
 
     def _air(self, x=None, y=None, th=None, ahead=(0.0,)):
         """Air between the robot's outline at a pose (where it is) and whoever is nearest, now or in so many seconds."""

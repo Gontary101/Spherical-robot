@@ -74,7 +74,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
         if sim.t >= len(track):
             track.append(sim.plane_xy().round(2).tolist())
         new = au.step(sim.sense())
-        sim.height = au.map.height
+        sim.height, sim.free, sim.arms_free = au.map.height, new["free"], new["arms_free"]
         if hook:
             hook(w, sim, au)
         dead = {"depth front", "depth rear"} if w.faults["depth_blackout"] else set()

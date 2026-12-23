@@ -591,7 +591,7 @@ class Tracker:
         up = self._stands_out(L, h, corner, n)
         Z = [q for q in self._clusters(L, np.flatnonzero(cand), o, corner, n, 1.3) if up(*q)]
         Z, new = [q[0] for q in Z], [float(fresh[q[1]].mean()) for q in Z]
-        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, born, up)
+        self._suspect(t, dt, L, body & ~cand, o, corner, n, c, born, up, thru)
         T = self.tracks
         used = set()
         if Z and T:
@@ -659,9 +659,10 @@ class Tracker:
             return len(w) > 10 and top > np.percentile(w, 85) + TALL
         return test
 
-    def _suspect(self, t, dt, L, body, o, corner, n, c, born, up):
+    def _suspect(self, t, dt, L, body, o, corner, n, c, born, up, thru):
         """Whoever walks straight away from the robot stays in their own shadow, which nobody has seen free. So: a compact thing
-        of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty. Seen as
+        of its own, on ground where nothing stood two seconds ago, that moves on while the place it left is seen to be empty. And whoever comes straight
+        at the robot has what they left behind them: there it is the place where they are now that rays went through, at their height, seconds ago. Seen as
         large as a person at that distance: the few points between other things are a new thing at every step."""
         b, q = born.ravel(), 0.3 * 1900.0 * len(L) / (360 * 59)
         person = lambda z, k: len(k) > q / max(float(np.sum((z - o[:2]) ** 2)), 1.0) and np.ptp(L[k, 2]) > 0.4  # noqa: E731
@@ -682,6 +683,10 @@ class Tracker:
                 k = a > r + 0.25
                 e = r / a[k]
                 s.left = bool((np.hypot(o[0] + d[k, 0] * e - s.z0[0], o[1] + d[k, 1] * e - s.z0[1]) + 0.5 * np.abs(o[2] + d[k, 2] * e - s.mid) < 0.10).any())
+                i, j, q = int((s.x[1] - corner[1]) / CELL), int((s.x[0] - corner[0]) / CELL), int(math.floor(s.mid * 10))
+                if 0 < i < n - 1 and 0 < j < n - 1:
+                    m = thru[i - 1:i + 2, j - 1:j + 2]
+                    s.left |= bool((((m | m >> 16) & (1 << (q - 1 & 15) | 1 << (q & 15) | 1 << (q + 1 & 15))) != 0).sum() >= 7) and np.linalg.norm(s.x[:2] - s.z0) > 0.5
             s.person = s.moving = s.hits >= 5 and s.left and np.linalg.norm(s.x[:2] - s.z0) > max(0.5, 0.6 * math.hypot(*s.x[2:]) * (t - s.t0)) and math.hypot(*s.x[2:]) > 0.3
             if s.person and all(np.linalg.norm(s.x[:2] - k.x[:2]) > 0.45 for k in self.tracks):
                 go.append(s)

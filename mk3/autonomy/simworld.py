@@ -314,9 +314,12 @@ class Sim:
         """Travel of the mast now (m); its shape and its mass go with it (sim/model.py). Models older than that: up while on its feet."""
         return getattr(self.r, "mast", S.MAST_TRAVEL * 1e-3 * (self.ll.mode in ("drive", "climb")))
 
+    free, arms_free = (0.0, 0.0), False                             # what the low level may do by itself (stack.Autonomy.cmd): set with every new command
+
     def advance(self, v, w, T, hold=False, request=None):
         """Run T seconds under a constant command. Returns True when the episode ended (contact or fall)."""
         r, wd = self.r, self.w
+        self.ll.free, self.ll.arms_free = self.free, self.arms_free
         for i in range(int(round(T / DT))):
             if self.k % 10 == 0:
                 self._peds(0.02)
