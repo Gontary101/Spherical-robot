@@ -1,0 +1,47 @@
+"""Geometry invariants and exact stress-envelope checks for Mk3."""
+import math
+import unittest
+
+import numpy as np
+import body as B
+import scan_deck
+
+
+class LoadPaths(unittest.TestCase):
+    def test_arch_pocket_ligaments(self):
+        for a in B.RIM_AT_ARCH:
+            pocket = B.nut_at(a, B.R_RIM_NUT, B.YP, .1)
+            radii = [math.hypot(v.X, v.Z) for v in pocket.Vertices()]
+            self.assertGreaterEqual(B.R_FLANGE[1] - max(radii), 1.2)
+            # Reverse triangle inequality also covers minima between vertices.
+            self.assertGreaterEqual(B.R_RIM_NUT - 3.275 - (B.R_FLANGE[0] + 1), 1.2)
+
+    def test_rails(self):
+        deck = B.deck()
+        self.assertTrue(deck.isValid())
+        self.assertEqual(len(deck.Solids()), 1)
+        self.assertAlmostEqual(deck.BoundingBox().xlen, 300., places=4)
+        self.assertAlmostEqual(deck.Volume(), 138597.9264, places=2)
+        for x in B.DECK_X:
+            for side in (-1, 1):
+                hole = B.cyl(1.65, (x, side * B.YP, -79), (x, side * (B.YP - B.RAIL), -79))
+                self.assertAlmostEqual(deck.intersect(hole).Volume(), hole.Volume(), places=4)
+
+    def test_peak_matches_direct(self):
+        rng = np.random.default_rng(591)
+        for n in (3, 73):
+            W = rng.normal(size=(8, n))
+            W[6] = 2 * W[2]
+            response = rng.normal(size=(1031, 4, 6, 8))
+            response[123] *= 50.
+            def stress(ids, loads):
+                return np.linalg.norm(response[ids] @ loads, axis=2).max(1)
+            ids = np.arange(len(response))
+            direct = stress(ids, W)
+            p, i, j = scan_deck.peak(stress, ids, W)
+            self.assertAlmostEqual(p, direct.max())
+            self.assertAlmostEqual(p, direct[i, j])
+
+
+if __name__ == "__main__":
+    unittest.main()

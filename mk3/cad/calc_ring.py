@@ -75,11 +75,11 @@ class Ring:
     """One side (the left one) as solid elements. shapes: name -> solid, "strip" in the name of the carbon. screws: their (x, z); held there by the nuts, elsewhere the metal over it
     can only press. Without screws: held everywhere up to R_ROOT, the stiffest it can be."""
 
-    def __init__(self, shapes, E=E_PA, h=4.0, screws=()):
+    def __init__(self, shapes, E=E_PA, h=4.0, screws=(), fine=()):
         import calc_drop as D
         self.D = D
         with tempfile.TemporaryDirectory(prefix="ring_") as tmp:
-            X, T, own = D.mesh(shapes, tmp, h)
+            X, T, own = D.mesh(shapes, tmp, h, fine)
         self.X, self.T = X, T[:, [0, 1, 2, 3, 4, 5, 6, 7, 9, 8]]
         self.cfk = np.isin(own, [k for k, n in enumerate(shapes) if "strip" in n])
         self.r, self.a = np.hypot(X[:, 0], X[:, 2]), np.arctan2(X[:, 2], X[:, 0])

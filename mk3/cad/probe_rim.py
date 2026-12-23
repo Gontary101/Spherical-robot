@@ -39,7 +39,12 @@ def transfer(st, source):
 
 def main(args):
     screws = [B.pxz(B.R_RIM_NUT, a) for a in B.RIM_AT_ARCH] + [B.pxz(B.R_SCREW, a) for a in B.RIM_AT_PLATE]
-    ring = R.Ring(R.segments(), screws=screws, h=args.h).places(C.STN)
+    fine = []
+    for r, a in args.focus:
+        x, z = B.pxz(r, a)
+        fine.append(((x, B.YP + B.T_WEB, z), args.local))
+    ring = R.Ring(R.segments(), screws=screws, h=args.h, fine=fine).places(C.STN)
+    print(f"local mesh targets {fine}")
     print(f"nut radius {B.R_RIM_NUT}, h {args.h}, {len(ring.X)} nodes, {len(ring.st)} stations")
     N = transfer(ring.st, args.log)
     peak, where = ring.strain(ring.bent(N))
@@ -53,4 +58,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--h", type=float, default=4.)
     p.add_argument("--log")
+    p.add_argument("--focus", type=float, nargs=2, action="append", default=[], metavar=("R_MM", "DEG"))
+    p.add_argument("--local", type=float, default=.75)
     raise SystemExit(main(p.parse_args()))
