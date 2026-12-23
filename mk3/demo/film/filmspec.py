@@ -217,6 +217,8 @@ def when(r, w):
     v (m/s), pitch (deg), mast (m), t (s); several conditions joined by "and". "after": s skips the start. So a cut follows
     the event when the run is recorded again. {"when": .., "hit": 21}: the ball meets the robot just after the exposure of frame 21, so that the few milliseconds in
     which it is pressed in fall between two exposures."""
+    if "mode" in w:                                              # {"mode": "drive", "lead": 4.6}: so long before the controller first goes into that mode
+        t = [a for a, m in r["info"].get("modes", []) if m == w["mode"] and a > 0]; return max(0.0, t[0] - w.get("lead", 0.0)) if t else None
     if "hit" in w and "hit" in r["info"]: return r["info"]["hit"] - 0.0114 - w["hit"] / 24
     P = r["B"]["base"]; q = dict(x=P[:, 0], y=P[:, 1], z=P[:, 2], v=np.array(r["v"]), pitch=np.array(r["pitch"]), mast=np.array(r["mast"]), t=np.arange(len(P)) / r["hz"])
     ok = q["t"] >= w.get("after", 0)

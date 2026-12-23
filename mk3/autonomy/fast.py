@@ -412,16 +412,17 @@ def apart(x0, U, P, lead, free, quick, slow, D, cx, cy, cell, n, ball, arms):
                 continue
             moves = P[p, 2] != 0 or P[p, 3] != 0
             for q in range(4 if moves else 1):
-                until = (0.0, 0.5, 1.0, 9.0)[q]
+                until, clear = (0.0, 0.5, 1.0, 9.0)[q], False
                 for i in range(N):
                     t = min((i + 1) * dt + lead, until + lead) if q else 0.0
                     px, py = P[p, 0] + P[p, 2] * t, P[p, 1] + P[p, 3] * t
                     g0, _ = gap(S[i, 0], S[i, 1], np.cos(S[i, 2]), np.sin(S[i, 2]), px, py, r, ball, arms)
-                    if g0 < 0.02:
-                        break
                     g, off = gap(X[i, 0], X[i, 1], np.cos(X[i, 2]), np.sin(X[i, 2]), px, py, r, ball, arms)
                     if g < g0 - 0.004 and g < (free if (X[i, 3] ** 2 + (off * X[i, 4]) ** 2) ** 0.5 > quick else slow):
                         return 1, p
+                    clear |= g0 > 0.02
+                    if g0 < 0.02 and q and (clear or i > 10):
+                        break
     return 0, -1
 
 

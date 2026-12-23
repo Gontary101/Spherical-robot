@@ -12,7 +12,6 @@ t0=$(date +%s); say() { echo "[$(( $(date +%s) - t0 )) s] $*"; }; t=$(mktemp -d)
 echo "before: $($E/gpu.sh usage | tr '\n' ' ')"
 printf 'import os\nos.makedirs("%s/in", exist_ok=True); os.makedirs("%s", exist_ok=True); print("machine", os.popen("nvidia-smi --query-gpu=name,memory.total --format=csv,noheader; nproc; free -g | sed -n 2p").read().split())\n' $B $SC > $t/m.py
 for k in 1 2 3; do timeout 90 $C exec -s $S -f $t/m.py 2>&1 | grep machine && break; [ $k = 3 ] && { echo "no answer from the machine"; exit 3; }; sleep 4; done
-$E/gpu.sh sync $N > $t/sync || { tail -2 $t/sync; exit 4; }; say "code sent"
 cat > $t/job <<J
 set -e; b=\$(date +%s); at() { echo "[machine \$(( \$(date +%s) - b )) s] \$*"; }
 MK3_VENV=$PY bash ../cloud/setup.sh python > $B/setup.log 2>&1 && at "Blender installed" & w=\$!
@@ -21,11 +20,11 @@ cd $B/in; sha256sum -c --quiet all.sha256; cat j6.tar.* | tar x -C $B; mv $B/pac
 echo "$SHA  $SC/campus_j6.blend" | sha1sum -c; at "scene in place"; cd - >/dev/null
 wait \$w || { tail -5 $B/setup.log; exit 5; }
 $PY/bin/python shots.py out/bare '$V' 1920x1080 192 $SC/campus_j6.blend > $B/shots.log 2>&1 || { tail -5 $B/shots.log; exit 6; }
-grep 'device\|graphics memory' $B/shots.log; at "frames done"
+grep 'device\|graphics memory' $B/shots.log; nvidia-smi --query-gpu=name,memory.total,power.limit,driver_version --format=csv,noheader; at "frames done"
 J
-$E/gpu.sh run $N "$(cat $t/job)" > $t/out 2>&1 & job=$!
+{ $E/gpu.sh sync $N > $t/sync || { tail -2 $t/sync; exit 4; }; say "code sent"; $E/gpu.sh run $N "$(cat $t/job)" > $t/out 2>&1; } & job=$!        # code and scene go up side by side
 send() { for k in 1 2 3 4; do timeout 150 $C upload -s "$1" "$2" "$3/$(basename "$2")" 2>&1 | grep -q Uploaded && exit 0; sleep 2; done; echo "not sent: $2"; exit 255; }; export -f send; export C
-ls $E/pack/j6/j6.tar.* $E/pack/ws/*.blend 2>/dev/null | xargs -P ${LINES_UP:-4} -I{} bash -c "send $S {} $B/in" || { touch $t/stop; bash -c "send $S $t/stop $B/in"; echo "parts missing: stop"; wait $job; exit 7; }
+ls $E/pack/j6/j6.tar.* $E/pack/ws/*.blend 2>/dev/null | xargs -P ${LINES_UP:-6} -I{} bash -c "send $S {} $B/in" || { touch $t/stop; bash -c "send $S $t/stop $B/in"; echo "parts missing: stop"; wait $job; exit 7; }
 cp $E/pack/j6.sha256 $t/all.sha256; bash -c "send $S $t/all.sha256 $B/in" || exit 7; say "scene sent, $(du -shc $E/pack/j6 $E/pack/ws 2>/dev/null | tail -1 | cut -f1)"
 wait $job; r=$?; cat $t/out; say "done, exit $r"; echo "after: $($E/gpu.sh usage | tr '\n' ' ')"
 [ $r = 0 ] && for n in $(tr '|' '\n' <<<"$V" | cut -d';' -f1); do $E/gpu.sh get $N world/out/bare/$n.exr $E/pack/${N}_$n.exr | tail -1; done; exit $r

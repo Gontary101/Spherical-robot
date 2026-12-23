@@ -1121,7 +1121,7 @@ Y_FACE = (-54.0, 33.0)                 # the belt panels leave the strip of the 
 X_BOLT, Y_KNOB, Z_KNOB, R_CRANK, Y_TIP = 144.0, -10.0, -113.0, 8.5, 64.0        # two bolts across the drawer go 4 mm into the side plates; a quarter turn of the knob draws them in by R_CRANK
 X_LATCH = 232.0                        # floor of the recess with the knob
 SPEC.update({
-    "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", price=29.0, qty_note="front and rear equal, for cargo"),
+    "drawer": dict(SHEET, material="5052-H32 sheet 1 mm", process="laser cut, bend, tabs of the corners bonded (epoxy) and held by two blind rivets 2.4 each, press PEM nuts", price=36.0, qty_note="front and rear equal, for cargo"),
     "drawer_face": dict(PRINT, price=38.0),
     "latch": dict(PRINT, price=6.0, qty_note="knob, 34 mm wide"),
     "latch_shaft": dict(material="EN AW-6061-T6 rod 6 h9", process="turn one end 4 x 1.5, file a flat, M3 x 9 in the other", finish="none", price=6.0),
@@ -1141,11 +1141,14 @@ X_FL = DX[1] + 6.5
 
 
 def drawer():
-    """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose below the bolts, for cargo."""
-    x0, x1 = DX
-    s = box(x0, x1, -DY, DY, DZ[0], DZ[1] - TS).cut(box(x0 + TS, x1 - TS, -DY + TS, DY - TS, DZ[0] + TS, 0))
-    s = s.fuse(box(x1 - 1, x1 + 12, -DY, 31, DZ[0], DZ[0] + TS), box(x1 - 1, x1 + 12, -DY, 31, DZ[1] - 2 * TS, DZ[1] - TS))
-    s = s.cut(box(x0 + 30, x1 - 30, -DY - 1, DY + 1, -126, 0))                     # low sides: easy to reach into
+    """Floor and top edge of the front wall end in 12 mm flanges that carry the face; the wall is open toward the nose below the bolts, for cargo. All top edges are turned over, the corners have tabs
+    outside: in a hard landing 2 kg lean on one wall (calc_modules.py)."""
+    (x0, x1), (z0, z1), y, t = DX, (DZ[0], DZ[1] - TS), DY, TS
+    s = box(x0, x1, -y, y, z0, z1).cut(box(x0 + t, x1 - t, -y + t, y - t, z0 + t, 0))
+    s = s.fuse(*[box(x1 - t, b, *v, a, a + t) for a in (z0, z1 - t) for b, v in ((x1 + 12, (-y, 31)), (x1 + 8, (30, y)))])        # the arm passes in front of the short part
+    s = s.fuse(box(x0, x0 + 10, -y, y, z1 - t, z1), box(x1 - 8, x1, -y, y, z1 - t, z1), *[box(*q, *sorted((m * y, m * (y - 6))), z1 - t, z1) for q in ((x0, x0 + 30), (x1 - 30, x1)) for m in (1, -1)])
+    s = s.fuse(*[box(*q, *sorted((m * y, m * (y - 10))), z0 + t, z1 - t) for q in ((x0 - t, x0), (x1, x1 + t)) for m in (1, -1)])
+    s = s.cut(box(x0 + 30, x1 - 30, -y - 1, y + 1, -126, 0))                       # low sides: easy to reach into
     return solid(s.cut(extrude_yz(rrect(-12.0, -148.5, 76, 35, 8), x1 - 3, x1 + .5), cyl(3.05, (X_BOLT, -60, Z_KNOB), (X_BOLT, 60, Z_KNOB)), cyl(3.3, (x1 - 2, Y_KNOB, Z_KNOB), (x1 + 1, Y_KNOB, Z_KNOB))).clean())
 
 
@@ -1170,6 +1173,7 @@ def drawer_face():
     s = s.fuse(box(X_LATCH - 2.4, X_LATCH, y0, y1, -168, -92).intersect(cyl(285, (0, -70, 0), (0, 70, 0))))
     s = s.fuse(cyl(20.0, (X_LATCH - 1, Y_KNOB, Z_KNOB), (300, Y_KNOB, Z_KNOB)).intersect(cyl(285.5, (0, -70, 0), (0, 70, 0))), cyl(6.0, (X_LATCH - 10, Y_KNOB, Z_KNOB), (X_LATCH, Y_KNOB, Z_KNOB)), cyl(3.5, (X_LATCH - 7, Y_KNOB + 12, Z_KNOB), (X_LATCH, Y_KNOB + 12, Z_KNOB)))
     s = s.cut(cyl(18.5, (X_LATCH, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(3.1, (X_LATCH - 11, Y_KNOB, Z_KNOB), (320, Y_KNOB, Z_KNOB)), cyl(2.0, (X_LATCH - 6, Y_KNOB + 12, Z_KNOB), (X_LATCH + 1, Y_KNOB + 12, Z_KNOB)))
+    s = s.cut(box(DX[1] - 1, DX[1] + 1.2, -60, 0.4 - DY + 10, -200, 0))         # tab at the corner of the drawer
     room = box(0, 400, y0, y1, -181, 0)
     for y, up in FACE_SCREWS:                                       # pads for the flanges of the drawer
         z0, z1 = (DZ[1] - 2 * TS - 10, DZ[1] - 2 * TS) if up > 0 else (DZ[0] + TS, DZ[0] + TS + 10)
@@ -1227,6 +1231,7 @@ def drawers(k):
     k.link2("latch_shaft_{s}", "latch_crank_{s}", "riveted over")
     k.link2("latch_shaft_{s}", "drawer_face_{s}", "turns in it")
     k.link2("latch_crank_{s}", "latch_case_{s}", "turns between its stops")
+    k.link2("latch_case_{s}", "drawer_{s}", "ends bonded to the side walls with structural epoxy, 0.2 mm")
     k.link2("latch_ball_{s}", "drawer_face_{s}", "press fit")
     k.link2("latch_ball_{s}", "latch_{s}", "holds it shut")
     for i in (0, 1):

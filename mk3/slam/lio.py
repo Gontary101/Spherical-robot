@@ -106,7 +106,7 @@ class LIO:
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
-        self.pulls, self.air, self.up_ = [], False, False
+        self.pulls, self.air, self.agree, self.up_ = [], False, 0, False
         self.felt, self.rise, self.pull = np.zeros((0, 3)), [], np.zeros(2)
 
     def _new_map(self):
@@ -169,12 +169,13 @@ class LIO:
 
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
-        than 0.8 m or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.52 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down without driving (`_lifted`). All that needs
-        nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
+        than 0.8 m or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.52 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
+        without driving (`_lifted`). All that needs nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
         self.P[3:6, 3:6] += np.eye(3)                              # its speed has to be found anew
         self.anew.append((self.t, why))
+        self.air, self.agree = False, 0
 
     def _lifted(self, I, p0):
         """Falls: less than 2.5 m/s2 felt over 0.12 s (ordinary drives: 1600 s, least 2.7 over 0.1 s). Lifted or set down: within a second 0.12 m more up or down than a slope of 0.35 gives for that way."""
@@ -187,8 +188,10 @@ class LIO:
         why = "falls" if falls else "goes up or down without driving" if abs(z) - 0.35 * h > 0.12 else None
         if why:
             self.rise, self.felt = [], np.zeros((0, 3))
-            if self.key is not None and self._calm():
+            if not self.air and not self.up_ and self.key is not None and self._calm():
                 self.cut(why)
+                self.air = True
+            self.agree = 0
 
     def _calm(self):
         """Its speed is not known at first, neither after switching on nor after a cut: for a second the signs of a jump mean nothing."""
@@ -259,22 +262,25 @@ class LIO:
         v = ROLL * ((W[-1, 1:] - a[1:]).mean() / dt + w[1])        # the wheels turn against the body, and the body turns too
         u = self.R.T @ self.v - np.cross(w, self.at)
         z = np.array([(1 + self.k) * v, 0, 0]) - u
+        if self.air:                                               # in somebody's hands, or falling: the wheels say nothing, until they agree with the scans again for half a second
+            self.agree = self.agree + 1 if np.abs(z).max() < 0.15 + 0.05 * abs(v) else 0
+            if self.agree >= 5:
+                self.cut("wheels carry again")
+            return
         J = np.zeros((3, NS))
         J[:, 3:6], J[:, 6:9], J[0, 21] = self.R.T, skew(self.R.T @ self.v), -v
         S = np.diag([0.03 ** 2 + (0.02 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.05 * v) ** 2 + (0.03 * w[2]) ** 2, 0.05 ** 2 + (0.1 * v) ** 2])
         if z @ np.linalg.solve(J @ self.P @ J.T + S, z) > 14:
             self.slips, self.refused = self.slips + 1, self.refused + 1
-            if self.refused == 3 and abs(v) < 0.05 and not self.air and self.key is not None:
+            if self.refused == 3 and abs(v) < 0.05 and self.key is not None:
                 self.cut("moves while the wheels stand")
                 self.air = True
+                return
             if self.refused < 5:
                 return
             S = S * 100                                            # half a second: rather the filter is wrong than the wheels
         else:
             self.refused = 0
-            if self.air:                                           # down again
-                self.cut("wheels carry again")
-                self.air = False
         self._correct(z, J, S)
 
     def _T(self):

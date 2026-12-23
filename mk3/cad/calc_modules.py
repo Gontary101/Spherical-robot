@@ -95,12 +95,23 @@ class Solid:
             w[pads] = nnls(L.T, -np.linalg.solve(L, P @ w), maxiter=5000)[0]
         return W
 
-    def stress(self, name, W):
+    def stress(self, name, W, over=0.0):
+        """von Mises stress of each element and case, the largest of its points; over > 0: of the mean of all six stresses within that distance (mm). At a sharp inner corner and at the edge of a harder
+        part the first grows with every finer mesh, the second does not."""
         T, C = self.el[name], self.C[self.names.index(name)]
         u, out = (self.U[T] @ W).reshape(len(T), 30, -1), 0
+        mises = lambda s: np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1))
+        if over:
+            from scipy.spatial import cKDTree
+            s = sum(np.einsum("ij,ejk,ekw->eiw", C, D.strain(self.X, T, L)[0], u, optimize=True) for L in D.GAUSS) / 4
+            t = cKDTree(self.X[T[:, :4]].mean(1))
+            A = sp.csr_matrix(t.sparse_distance_matrix(t, over, output_type="coo_matrix"))
+            A.data[:] = 1
+            A = (A - sp.diags(A.diagonal()) + sp.eye(len(T))).tocsr() @ sp.diags(D.volumes(self.X, T))
+            return mises((sp.diags(1 / np.asarray(A.sum(1)).ravel()) @ A @ s.reshape(len(T), -1)).reshape(s.shape))
         for L in D.GAUSS:
             s = np.einsum("ij,ejk,ekw->eiw", C, D.strain(self.X, T, L)[0], u, optimize=True)
-            out = np.maximum(out, np.sqrt(.5 * ((s[:, 0] - s[:, 1]) ** 2 + (s[:, 1] - s[:, 2]) ** 2 + (s[:, 2] - s[:, 0]) ** 2) + 3 * (s[:, 3:] ** 2).sum(1)))
+            out = np.maximum(out, mises(s))
         return out
 
     def reaction(self, near, W):
@@ -139,6 +150,9 @@ def interp2(T, r, a):
     return np.interp(a, list(T[1]), [np.interp(r, T[0], q) for q in T[1].values()])
 
 
+OVER = {"frame": 1.6, "holder_in": 1.6, "holder_out": 1.6}         # printed parts, tough: mean over the thickness of a wall
+
+
 def pack():
     """Battery: floor, housing and window grown together, the holders as plates that carry the cells, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
     P = {p.name: p.shape for p in B_PARTS()}
@@ -175,7 +189,9 @@ CARGO = B.CARGO["drawer"]
 def drawer(h=3.5):
     """One belly drawer with its limit of cargo: the cargo leans on one wall with all its weight, the drawer hangs on its two bolts, stands on the pan and leans on the flanges of the pan."""
     L = B.latch()
-    S_ = Solid({"drawer": (B.drawer(), "al5052"), "latch_case": (L["latch_case"], "pa12"), "latch_cover": (L["latch_cover"], "pa12")},
+    x, z = B.X_BOLT, B.Z_KNOB
+    glue = [box(x - 3.2, x + 5, *sorted((m * 54.5, m * 55.0)), z - 5, z + 5).cut(box(x - 4, x + 3.2, -60, 60, z - 3.15, z + 3.15)) for m in (1, -1)]
+    S_ = Solid({"drawer": (B.drawer(), "al5052"), "latch_case": (solid(L["latch_case"].fuse(*glue).clean()), "pa12"), "latch_cover": (L["latch_cover"], "pa12")},
                lambda x, y, z: np.stack([(m := (abs(np.hypot(x - B.X_BOLT, z - B.Z_KNOB) - 3.05) < .02) & (abs(y) > B.DY - B.TS - .01)), (abs(x - 77) < 4) & (abs(y) < 4) & (z < B.DZ[0] + .01), m]), h)
     X, T = S_.X, S_.el["drawer"]
     n = np.zeros(len(X), bool)
@@ -260,7 +276,7 @@ def battery(h=7.0):
     lab = lambda i: f"{np.linalg.norm(C[i][1][[0, 2]]):.0f} g at {C[i][0]} deg, {C[i][1][1]:+.0f} g sideways"
     d = np.hypot(X[S_.T[:, :4]].mean(1)[:, 0][:, None] - np.array([p[0] for p in th + lg]), X[S_.T[:, :4]].mean(1)[:, 2][:, None] - np.array([p[1] for p in th + lg])).min(1)
     for n in S_.names:
-        s = S_.stress(n, W)
+        s = S_.stress(n, W, OVER.get(n, 0.0))
         dd = d[S_.own == S_.names.index(n)]
         T = S_.el[n]
         ok = dd > 6.0 if n in ("floor", "frame") else X[T[:, :4], 1].mean(1) > y0 + 2.0 if n[:4] in ("post", "line") else dd > -1      # discs under the screws' heads; foot of the post: below

@@ -264,7 +264,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 23 Dec, 00:30 UTC)
+### world (`mk3/handoff/world.md`, changed 23 Dec, 00:33 UTC)
 23 December, 00:40 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
@@ -272,7 +272,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
 - Next: from a bare rented machine to a picture with the packed J6 (`handoff/tools/bare.sh <session>`), then the coordinator changes the card. Nobody changes a file that build_scene.py reads any more.
-- Blocked by: nothing.
+- Blocked by: the new card (the coordinator starts it).
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
@@ -292,16 +292,16 @@ State 22 December 2026, 23:39 UTC. All paths below are in `mk3/demo/world/` unle
 - **Blocked by:** nothing.
 - **Go on:** `python3 workshop_prep.py; <bpy python> workshop.py out/workshop_new.blend; <bpy python> check_workshop.py out/workshop_new.blend; <bpy python> tools/pack.py out/workshop_new.blend out/workshop.blend` (needs the scans: `python3 assets.py; python3 prep.py`)
 
-### film (`mk3/handoff/film.md`, changed 22 Dec, 23:42 UTC)
-22 December 2026, 23:45 UTC. No final frame exists yet and none may be made on town J5 (a hole in the paving: J6 follows, same collision shapes).
-- **Works:** 15 shots, 74.3 s, 1,783 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop about 20 at 64 samples, not measured at 192).
-- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Workshop: final, entered. Town: J5 is entered as a draft; when J6 is out, put its sha1 there and take out `"draft"`.
+### film (`mk3/handoff/film.md`, changed 23 Dec, 00:35 UTC)
+23 December 2026, 00:35 UTC. No final frame exists yet.
+- **Works:** 15 shots, 74.7 s, 1,793 frames; 31 to 36 hours on one T4 (70 s a frame with the sun behind the camera, up to 77 with mist, workshop about 20 at 64 samples, not measured at 192).
+- **Scene files:** `scenes.json` names the only town and the only workshop that may be rendered (sha1). Another file: `SCENE=any` or `render.py --any-scene`, for drafts. Both are final and entered: town J6 (commit 8b5924b), workshop of 22 December.
 - **Controllers:** c6 for all shots, c7 for `kerb` (120 mm), rendered last. If c7 is not proven in time: `"choice": {"kerb": "kerb_low"}` in `film.json` (lowered kerb of the zebra, 30 mm; its camera is not looked at yet).
-- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. `getup` also waits for tyre law 2.5 (the crown is being made stiffer).
-- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; inside passed steps on 22:36, since then lift and camera are new and pass `apart.py`; getup 8, all "pad deeper than calculated" (up to 1.8 mm beyond the last shape in `mk3/out/pad_on_edge.json`): needs shapes for higher load, or law 2.5; home and kerb 0 with the old check. All again on J6 with the takes of c6.
-- **Drafts accepted:** kerb, ramp, push, getup (its camera has changed since: 17 % closer from frame 48 on, not looked at). Inside and home in the final workshop are in the line for the rented card.
-- **Next:** those drafts, `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
-- **Blocked by:** J6 (`world.md`), c6 and c7 (`control.md`), frozen body and law 2.5 (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
+- **Takes** (kerb, ramp, push, unfold, getup) are for drafts only until c6 is out; `render.py` refuses them at quality final. A recording with a contact of body, core or mast is refused (`scrapes`, written by `record.py` since 23 December: older ones must be made again, the mission too).
+- **Contact and steps** (`verify.py`) on J5: push and ramp 0 violations; home and inside 0 in the final workshop; getup 8, all "pad deeper than calculated" (up to 1.8 mm beyond the last shape in `mk3/out/pad_on_edge.json`): needs shapes for higher load or a softer take. All again on J6 with the takes of c6.
+- **Drafts accepted:** kerb, ramp, push, getup. Inside and home in the final workshop looked at whole, sheet `out/sheet_inside_getup.jpg`, not judged by the coordinator yet.
+- **Next:** `tools/robot.sh` once. When c6 is out and the CAD frozen: `python3 takes.py ramp,push,unfold,getup`, `python3 leaves.py <fall.npz of J6>`, `verify.py`, then home, inside, push, ramp, getup, the mission's shots, kerb last.
+- **Blocked by:** c6 and c7 (`control.md`), frozen body (`body.md`, `freeze.md`), recordings of the mission (`autonomy.md`), proof of the stairs (`stairs.md`). "inside" needs only the frozen CAD.
 - **To go on, without Colab:** `bash mk3/demo/film/here.sh <shot> [first:last:step] [quality]`; what is missing it makes first. Worked on 22 December from an empty folder on the T4 (`tools/bare_clone.py`; robot.glb was given) and on 4 cores without a card. Its part for the workshop is new and has not run yet.
 
 ### nature (`mk3/handoff/nature.md`, changed 23 Dec, 00:29 UTC)

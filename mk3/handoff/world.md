@@ -8,7 +8,7 @@
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
 - Next: from a bare rented machine to a picture with the packed J6 (`handoff/tools/bare.sh <session>`), then the coordinator changes the card. Nobody changes a file that build_scene.py reads any more.
-- Blocked by: nothing.
+- Blocked by: the new card (the coordinator starts it).
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world
@@ -38,6 +38,7 @@ BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 - check_overlap compares lane and passage with `quarter.solids()` up to 1.1 m over the ground (the robot is 0.64 m high). All missions are still possible. The ramp of the loading dock is solid down to the yard (`dock_ramp_core*`), its surface is unchanged.
 
 ## Open
+- Limit for the camera: the cheese shop is good as background only. Its jars and cheeses are too regular for a close view.
 - Yard, dock, workshop and park have collision shapes but no picture beyond ground, trees and rear walls. No film camera sees them.
 - `town.walls(coll)`: smaller stones, gaps under the coping of the stair cheeks; `ground.walls` stays.
 - Open ground that no film camera sees (check_holes names each with its reason on every run): behind the garden wall across the street, back yards north and south, bed of the brook in the park, corridor behind the lobby, 1 to 15 mm behind some wall faces. People who walk there would see some of them. A new camera: run check_holes again. The pumpkins of stall 2 have their corners in the wrong order (right in the picture).

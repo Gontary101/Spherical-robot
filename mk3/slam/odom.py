@@ -64,7 +64,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
     if cal:
         z = np.load(cal)
         o["cal"] = dict(mount=z["mount"][-1], ba=z["ba"], bg=z["bg"], roll=z["roll"][-1])
-    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[], refused=[], pull=[])
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[], refused=[], pull=[], share=[])
     r, last, keys, clouds, air = np.random.default_rng(5), None, [], [], False
     W = log.wheels if wheels else None
     if snatch:
@@ -99,7 +99,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
             T = [f.levelled @ q for q in T] if f.whole else T
             extra["level_at"].append(f.t)
-        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure()), extra["refused"].append(f.refused), extra["pull"].append(f.pull)
+        T.append(f.pose()), t.append(f.t), extra["up"].append(f.up()), extra["upR"].append(f.R[2].copy()), extra["lost"].append(f.lost()), extra["roll"].append(f.k), extra["sure"].append(f.sure()), extra["refused"].append(f.refused), extra["pull"].append(f.pull), extra["share"].append(f.info.get("inliers", 0) / max(f.info.get("n", 1), 1))
         extra["mount"].append(LOG3(f.C))
         if kf and not off and f.info.get("ok", True) and (last is None or np.linalg.norm(T[-1][:3, 3] - T[last][:3, 3]) > kf or np.linalg.norm(LOG3(T[-1][:3, :3].T @ T[last][:3, :3])) > 0.26):
             last = len(T) - 1
