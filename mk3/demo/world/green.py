@@ -1021,6 +1021,38 @@ def park(coll):
             e.location, e.rotation_euler = loc, (0, 0, yaw)
         wind.store(c, wind.rig(W, F, lib[k]["poses"], loc, yaw, 1.0, 19 * SPECIES[k]["size"] ** 2 * 0.62, 200 + i, move_wood=near))
         c["wood"] = t.name
+    undergrowth(coll)
+
+
+def undergrowth(coll):
+    """Bushes behind the park wall and between the trees, never cut in a line: they stand before the ground floors of the houses at the back."""
+    from props import Refit
+    kinds = [o for n, o in sorted(bl.gltf("shrub_02").items())]
+    for o in kinds:
+        v, _ = bl.arrays(o.data)
+        lo, hi = v.min(0), v.max(0)
+        bl.move(o.data, bl.EYE, (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, -lo[2]))
+        for m in o.data.materials:                            # less fresh: it is September
+            n = Refit(m)
+            c = n.take("Base Color")
+            old = n.ramp(n.noise(1.3, n.pos(), 5), 0.40, 0.66)
+            c = n.mix(n.hsv(c, h=0.485, s=0.80, v=0.62), n.hsv(c, h=0.445, s=0.85, v=0.80), old)
+            n.give(Base_Color=n.hsv(c, v=n.ramp(n.new("ShaderNodeObjectInfo").outputs["Random"], 0, 1, 0.62, 1.12)))
+    r = np.random.default_rng(471)
+    n = 0
+    for x0, spread, step, keep in ((-8.75, 0.25, 0.95, 0.80), (-13.6, 0.9, 1.7, 0.60), (-21.2, 1.0, 1.5, 0.70), (-28.0, 0.5, 1.3, 0.85)):
+        y = -4.9
+        while y > -46:
+            y -= step * float(r.uniform(0.6, 1.5))
+            x, a, s, k = x0 + float(r.normal(0, spread * 0.5)), float(r.uniform(0, 6.28)), float(np.clip(r.normal(1.05, 0.28), 0.55, 1.65)), int(r.integers(len(kinds)))
+            if r.random() > keep or min(math.hypot(x - q[0], y - q[1]) for q in PARK) < 0.75:
+                continue
+            o = bpy.data.objects.new(f"undergrowth{n}", kinds[k].data)
+            o.location, o.rotation_euler = (min(x, L.X_WEST - 0.36 - 0.75 * s), y, L.Z1 - 0.05), (float(r.normal(0, 0.05)), float(r.normal(0, 0.05)), a)
+            o.scale = (s, s, s * float(r.uniform(0.85, 1.2)))
+            coll.objects.link(o)
+            n += 1
+    print("  undergrowth:", n, "bushes")
 
 
 

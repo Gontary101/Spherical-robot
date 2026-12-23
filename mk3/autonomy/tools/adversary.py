@@ -84,7 +84,7 @@ for k in [int(os.environ["K"])] if "K" in os.environ else range(FIRST, FIRST + i
             v, om = [(2.0 * s, -2.5 * e), (0.8 * s, -2.5 * e), (0.0, 2.0), (1.0 * s, r.choice([-2.0, 2.0]))][mode]
             au._out(v, om)
             new = dict(au.cmd)
-        sim.height, sim.free, sim.arms_free = au.map.height, new["free"], new["arms_free"]
+        sim.let(au, new)
         sim.advance(cmd["v"], cmd["w"], bench.LATENCY, hold=cmd["hold"], request=cmd["request"])
         cmd = new
         sim.advance(cmd["v"], cmd["w"], bench.TICK - bench.LATENCY, hold=cmd["hold"], request=cmd["request"])

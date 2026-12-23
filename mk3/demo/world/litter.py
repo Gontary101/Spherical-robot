@@ -222,6 +222,14 @@ def fallen(coll, D, F, X, used):
             b.tube(V[len(P):], np.linspace(0.00065, 0.0010, 5), "leaf_stalk", 5)
         used.setdefault(c, []).append((x, y, size))
         n += 1
+    x, y = 10.435, -0.443                                     # two of a kind lay side by side in the view down the stairs: one of them turned and smaller
+    near = [i for i, v in enumerate(b.V) if math.hypot(v[:, 0].mean() - x, v[:, 1].mean() - y) < 0.07]
+    if near:
+        c = b.V[near[0]].mean(0) * (1, 1, 0)
+        for i in near:
+            b.V[i] = (b.V[i] - c) * (0.78, 0.78, 1.0) @ bl.rz(2.1).T + c
+            b.N[i] = b.N[i] @ bl.rz(2.1).T
+        print("  turned:", len(near), "pieces of a leaf at", c.round(3))
     b.obj("fallen_leaves", coll)
     print("  leaves", n)
 

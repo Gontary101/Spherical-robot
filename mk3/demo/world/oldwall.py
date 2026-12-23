@@ -41,21 +41,22 @@ def unit(v):
 class Loop:
     """Outline of a wall: corners against the clock seen from above, s the way round it, starting at the corner (x0, y1)."""
 
-    def __init__(self, name, x0, x1, y0, y1, top, leaks, tight=()):
+    def __init__(self, name, C, top, leaks, tight=()):
         self.name, self.top = name, top
-        self.C = np.array([(x0, y1), (x0, y0), (x1, y0), (x1, y1)], float)
+        self.C = np.array(C, float)
+        self.m = len(C)
         d = np.roll(self.C, -1, 0) - self.C
         self.ln = np.linalg.norm(d, axis=1)
         self.t = d / self.ln[:, None]
         self.n = np.stack([self.t[:, 1], -self.t[:, 0]], 1)
         self.at = np.concatenate([[0], np.cumsum(self.ln)])  # corners along s, the last one is the first again
         self.P = float(self.at[-1])
-        self.leaks = leaks                                   # joints of the coping: coordinate along the wall
+        self.leaks = leaks                                   # joints of the coping: coordinates on the sides along x, on the sides along y
         self.tight = tight                                   # corners that meet the mortar of the next wall: little worn
         self.r = np.random.default_rng(sum(map(ord, name)) + 9000)
 
     def side(self, s):
-        return np.clip(np.searchsorted(self.at, np.mod(s, self.P), "right") - 1, 0, 3)
+        return np.clip(np.searchsorted(self.at, np.mod(s, self.P), "right") - 1, 0, self.m - 1)
 
     def xy(self, s):
         s = np.mod(s, self.P)
@@ -73,24 +74,36 @@ class Loop:
 
 def loops():
     out, g, h = [], L.WALL_IN, L.COPING
-    tight = dict(terrace_wall1=(0, 3), terrace_wall2=(0, 1, 2, 3), terrace_wall3=(1, 2), rampwall3=(0, 1), rampwall5=(0, 1))
+    W, leak = {w[0]: w for w in L.WALLS}, {}
     for n, x0, x1, y0, y1, _z0, z1 in L.WALLS:
         a, c = (y0, y1) if y1 - y0 > x1 - x0 else (x0, x1)
         k = max(1, int(round((c - a) / 1.15)))               # as ground.walls lays the coping
-        out.append(Loop(n, x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, lambda x, z=z1 - h: np.full(np.shape(x), z), [a + (c - a) * i / k for i in range(k + 1)], tight.get(n, ())))
+        leak[n] = [a + (c - a) * i / k for i in range(k + 1)]
+    top = lambda x, z=L.WALLS[0][6] - h: np.full(np.shape(x), z)                               # noqa: E731
+    four = lambda x0, x1, y0, y1: [(x0, y1), (x0, y0), (x1, y0), (x1, y1)]                      # noqa: E731
+    for n, tight in (("terrace_wall1", (0, 3)), ("south_wall", ())):
+        _, x0, x1, y0, y1, *_ = W[n]
+        out.append(Loop(n, four(x0 + g, x1 - g, y0 + 0.001, y1 - 0.001), top, ([], leak[n]) if n[0] == "t" else (leak[n], []), tight))
+    # the walls of the ramp are bonded into the terrace wall: one outline, stones that go round the corner, no straight joint between the two
+    _, x0, x1, y0, _y, *_ = W["terrace_wall2"]
+    _, _x, X1, Y0, Y1, *_ = W["rampwall3"]
+    out.append(Loop("terrace_wall2", [(x0 + g, Y1 - 0.001), (x0 + g, y0 + 0.001), (x1 - g, y0 + 0.001), (x1 - g, Y0 + 0.001), (X1 - g, Y0 + 0.001), (X1 - g, Y1 - 0.001)], top, (leak["rampwall3"], leak["terrace_wall2"]), (1, 2)))
+    _, x0, x1, _y, y1, *_ = W["terrace_wall3"]
+    _, _x, X1, Y0, Y1, *_ = W["rampwall5"]
+    out.append(Loop("terrace_wall3", [(x0 + g, y1 - 0.001), (x0 + g, Y0 + 0.001), (X1 - g, Y0 + 0.001), (X1 - g, Y1 - 0.001), (x1 - g, Y1 - 0.001), (x1 - g, y1 - 0.001)], top, (leak["rampwall5"], leak["terrace_wall3"])))
     C = L.CHEEKS
     x0, xs, x1, z0, z1 = C["x0"], L.X_SQ, C["x1"], C["z0"], C["z1"]
     k = (z1 - z0) / (xs - x0)
     f = lambda x: np.minimum(z1 - h, z0 + (x - x0) * k - h / math.cos(math.atan(k)))           # noqa: E731
     for j, (y0, y1) in enumerate(C["y"]):
-        out.append(Loop(f"stair_cheek{j}", x0 + g, x1 - g, y0 + g, y1 - g, f, [x0 + 0.03, (x0 + xs) / 2, xs]))
+        out.append(Loop(f"stair_cheek{j}", four(x0 + g, x1 - g, y0 + g, y1 - g), f, ([x0 + 0.03, (x0 + xs) / 2, xs], [])))
     return out
 
 
 def plan(w):
     """[(course, from s, to s)] of one wall, s may run below 0 or beyond the length: the stone goes round the corner there."""
     r, out, above = np.random.default_rng(sum(map(ord, w.name)) + 500), [], []
-    long = [i for i in range(4) if w.ln[i] >= 0.5]
+    long = [i for i in range(w.m) if w.ln[i] >= 0.5]
     for c, (z1, z0) in enumerate(zip(COURSES[:-1], COURSES[1:])):
         cuts = []
         ends = {}                                             # how far the corner stones reach into the long sides
@@ -125,7 +138,7 @@ def strips(W):
     """Where each face lies in walls.png: {(wall, side): (column, row of the lowest place)}, height of the picture. Rows counted from below."""
     high, at, x, y = int((ZT - ZB) / PX) + 6, {}, 3, 3
     for w in W:
-        for i in range(4):
+        for i in range(w.m):
             n = int(w.ln[i] / PX) + 8
             m = 0
             while m < n:                                      # longer than the picture is wide: never the case with these walls
@@ -152,7 +165,7 @@ def stains():
     sun = np.array([math.cos(math.radians(L.SUN["az"])), math.sin(math.radians(L.SUN["az"]))])
     for w in W:
         B = plan(w)
-        for i in range(4):
+        for i in range(w.m):
             r = np.random.default_rng(sum(map(ord, w.name)) * 7 + i)
             n = int(w.ln[i] / PX) + 4
             rows = int((ZT - ZB) / PX) + 2
@@ -169,7 +182,7 @@ def stains():
             ax = 0 if abs(w.t[i][0]) > 0.5 else 1
             src = []
             if w.ln[i] > 0.5:
-                for p in w.leaks:
+                for p in w.leaks[ax]:
                     k = (p - w.C[i][ax]) * w.t[i][ax]
                     if -0.02 < k < w.ln[i] + 0.02:
                         src.append((k, r.lognormal(0.0, 0.55)))
@@ -348,7 +361,9 @@ def _place(w, S, D, R):
     i = w.side(s)
     p = w.C[i] + w.t[i] * (s - w.at[i])[..., None]
     n = w.n[i].copy()
-    for k in range(4):
+    for k in range(w.m):
+        if w.t[k - 1] @ w.n[k] > 0:                          # a corner that points inwards
+            continue
         d = np.mod(S - w.at[k] + w.P / 2, w.P) - w.P / 2
         m = np.abs(d) < R
         if not m.any():
@@ -384,7 +399,7 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
     """One stone from s0 to s1 in course c: a skin of 20 mm depth, its faces with relief, its arrises worn, open behind."""
     r = w.r
     J = r.uniform(0.0026, 0.0052, 4)                            # half a joint: left, right, below, above
-    marks = [k for k in np.concatenate([w.at[:4] - w.P, w.at[:4], w.at[:4] + w.P]) if s0 < k < s1]
+    marks = [k for k in np.concatenate([w.at[:w.m] - w.P, w.at[:w.m], w.at[:w.m] + w.P]) if s0 < k < s1]
     za, zb = COURSES[c + 1] + J[2], COURSES[c] - J[3]
     S = _lines(s0 + J[0], s1 - J[1], step, marks)
     top = np.minimum(zb, w.ztop(S) - 0.0008)
@@ -479,13 +494,13 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
               extra=dict(wu=(x + 1.5 + su / PX) / WIDE, wv=(y + 1.5 + (ZZ2[i] - ZB) / PX) / high, wear=wear[i]))
 
 
-def mortar(b, w, at, high):
+def mortar(B, w, at, high):
     """Mortar between the stones, washed out here and there."""
     r = w.r
-    S = [np.linspace(w.at[i], w.at[i + 1], max(3, int(w.ln[i] / 0.03))) for i in range(4)]
+    S = [np.linspace(w.at[i], w.at[i + 1], max(3, int(w.ln[i] / 0.03))) for i in range(w.m)]
     z = np.linspace(min(COURSES), 0.0, 40)                      # as parts of the height
     z = np.linspace(0, 1, 46)
-    for i in range(4):
+    for i in range(w.m):
         s = np.unique(np.round(np.concatenate([S[i], w.at[i] + np.array([0.004, 0.008, 0.012]), w.at[i + 1] - np.array([0.004, 0.008, 0.012])]), 6))
         SS = np.repeat(s[:, None], len(z), 1)
         ZZ = COURSES[-1] + z[None] * (w.ztop(np.clip(s, w.at[i] + 1e-6, w.at[i + 1] - 1e-6)) + 0.0002 - COURSES[-1])[:, None]
@@ -496,19 +511,21 @@ def mortar(b, w, at, high):
         a, e = np.meshgrid(np.arange(len(s) - 1), np.arange(nj - 1), indexing="ij")
         F = np.stack([a * nj + e, (a + 1) * nj + e, (a + 1) * nj + e + 1, a * nj + e + 1], -1).reshape(-1, 4)
         P = np.concatenate([P, ZZ[..., None]], -1)
+        b = B(w.xy(np.array([(w.at[i] + w.at[i + 1]) / 2]))[0])
         b.raw(P, F, "wall_old_j", np.stack([SS, ZZ], -1), None, float(r.uniform(-0.3, 0.3)),
               extra=dict(wu=(x + 1.5 + (SS - w.at[i]) / PX) / WIDE, wv=(y + 1.5 + (ZZ - ZB) / PX) / high, wear=np.ones(SS.shape)))
 
 
-def wall(b, w, at, high, H):
+def wall(B, w, at, high, H):
+    """B(point): the mesh that what stands there goes into"""
     last = []
     for c, s0, s1 in plan(w):
         m = w.xy(np.array([(s0 + s1) / 2]))[0]
         g = float(np.max(w.ground(np.linspace(s0 + 0.01, s1 - 0.01, 9))))
         if COURSES[c] < float(np.min(w.ground(np.linspace(s0 + 0.01, s1 - 0.01, 9)))) - 0.02:      # below the ground: nobody sees it
             continue
-        stone(b, w, at, high, c, s0, s1, H, last, 0.013 if m[1] > -8 and g < 1.5 else 0.022)
-    mortar(b, w, at, high)
+        stone(B(m), w, at, high, c, s0, s1, H, last, 0.013 if m[1] > -8 and g < 1.5 else 0.022)
+    mortar(B, w, at, high)
 
 
 def rim(coll):
@@ -517,7 +534,7 @@ def rim(coll):
     from bl import MB
     b, out = MB(655), []
     for w in loops():
-        for i in range(4):
+        for i in range(w.m):
             if w.ln[i] < 0.5:
                 continue
             s = np.arange(0.02, w.ln[i] - 0.02, 0.012)

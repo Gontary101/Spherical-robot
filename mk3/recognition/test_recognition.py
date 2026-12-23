@@ -495,9 +495,20 @@ def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.
                 B.begin(g[0]["id"])
             continue
         a, b = B.state()
-        if search and a == "search":                         # stands and turns where the look is worth most
+        if search and a == "search":                         # goes to the last sure place, then stands and turns where a look is worth most
             S = S or belief.Search(B, t, me)
-            yaw = S.step(t, me, lambda P: False, (), np.c_[C, C[:, :1]]).get("heading") or yaw
+            q = S.step(t, me, lambda P: not any((np.hypot(*(np.asarray(P) - d).T) < .7).any() for d in D), (), np.c_[C, C[:, :1]])
+            u = q["xy"] - me
+            if q["state"] == "going":
+                me += .06 * u / np.linalg.norm(u)
+                yaw = math.atan2(u[1], u[0])
+            yaw = yaw if q["heading"] is None else q["heading"]
+        elif search and b is not None:                      # turns to them and comes nearer, as the robot does
+            u = b["x"] - me
+            yaw, n = math.atan2(u[1], u[0]), np.linalg.norm(u)
+            if n > 1.8 and all(np.linalg.norm(me + .06 * u / n - d) > .9 for d in D):
+                me += .06 * u / n
+            S = None
         out.append((t, a, None if b is None else b["x"].copy(), B.out))
         assert abs(B.out + sum(b["b"] for b in B.B.values()) - 1) < 1e-9
     return out, B
@@ -526,7 +537,7 @@ def test_belief_follows():
 def test_belief_clock():
     """23 December, seed 0: the track slides off onto a shelf while the camera does not see them (from 6 s); they walk on behind the shelf and stand 4.5 m farther on. Found again there, since the time counts
     from the last picture, not from the loss."""
-    g = walk((0, 2, 0), (2, 2, 0), (6, 4.8, 1.3), (11.5, 5.6, 5.4))
+    g = walk((0, 2, 0), (2, 2, 0), (6, 4.8, 1.3), (8, 5.9, 2.4), (11.5, 5.8, 5.4))
     shelf, good = [(4.6, 2.2), (4.9, 2.9), (4.2, 1.9)], []
     for seed in range(6):
         out, B = drive_belief(dict(guide=g), 24, shelf, slide=dict(guide=(6, 10, walk((6, 4.8, 1.3), (10, 7.3, 1.2)))), wear=dict(guide=0), seed=seed, search=True)
@@ -538,10 +549,13 @@ def test_belief_clock():
 def test_belief_furniture():
     """The same evening: lost, and then a false name on a shelf where they were last. It is not followed, and nor is the passer-by who walks past it."""
     g = lambda t: walk((0, 2, 0), (2, 2, 0), (5, 4, 1))(t) if t < 5 else None                  # noqa: E731
-    for seed in range(6):
-        out, B = drive_belief(dict(guide=g, other=walk((0, 30, -3), (12, 9, -3), (22, 3, 1.5), (26, 1, 3))), 26, [(4.4, 1.6), (3.9, 1.7)], false=[(8, 12, 3.9, 1.5), (14, 15, 4.3, 1.3)],
+    bad = []
+    for seed in range(8):
+        out, B = drive_belief(dict(guide=g, other=walk((0, 40, -3), (18, 9, -3), (28, 3, 1.5), (32, 1, 3))), 32, [(4.4, 1.6), (3.9, 1.7)], false=[(18, 21, 3.9, 1.5), (24, 26, 4.3, 1.3)],
                               wear=dict(guide=0, other=5), seed=seed, search=True)
-        assert right(out, lambda t: (99, 99), 7, 26)[1] < .15, (seed, right(out, lambda t: (99, 99), 7, 26))
+        bad.append(right(out, lambda t: (99, 99), 7, 32)[1] * 25)
+        assert not any(q[1] == "follow" and math.dist(q[2], (4.1, 1.5)) < 1 for q in out if q[0] > 7), seed
+    assert np.mean(bad) < 2.5, bad
 
 
 def test_belief_two_numbers():

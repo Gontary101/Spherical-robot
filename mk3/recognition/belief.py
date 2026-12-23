@@ -13,15 +13,15 @@ import math
 import numpy as np
 
 FOLLOW, KEEP_ON = .8, .5                                    # share from which one is followed; share down to which the one followed stays it
-STRANGERS = .01                                             # people who turn up anew, per m2 (assumed: one on 100 m2; the quarter has 4 to 6 walkers on its 600 m2 of pavement)
+OTHERS = (.01, .03, .02, .06)                               # what else turns up anew like that, per m2 (assumed; the quarter has 4 to 6 walkers on 600 m2 of pavement): a track; a track, a name, a name where ... (as PRIOR)
 N, REACH = 500, .7                                          # places in the cloud; m round a place that count as there
-WALK, STAND = (.4, 1.4), .3                                 # m/s; share that stands
+WALK, STAND, AHEAD = (.4, 1.4), .3, .5                      # m/s; share that stands; share that walks on as before (assumed: who gets lost has mostly turned off)
 HIT = dict(day=((3.5, .96), (6.0, .93), (10.5, .80)), dusk=((3.5, .93), (6.0, .85), (10.5, .60)), night=((3.5, .90), (6.0, .75), (10.5, .40)))          # a single picture finds a person who is free to be seen (README, rounded down)
 FALSE = dict(day=.03, dusk=.06, night=.15)                  # ... or gives that name to a thing (assumed from the false alarms; at night bollards)
 VIEW, NEAR, FAR = math.radians(19), .9, 9.0                 # rad off the axis, m: where a picture would show somebody
 VIEWS, TIME = 1.0, 20.0                                     # m, s: a new picture says only as much as the view has changed (measured: hits and misses last about 1 m of way; false names stay as well; how long a miss lasts while nothing moves is assumed)
 PRIOR = (.3, .1, .1, .02)                                   # is it a person, before any picture: a track; a track where the map has something tall; a name; a name where the map has something tall
-SLIP = (.02, .05, .5)                                       # per s: the track has left the person; seen by camera and LiDAR, by LiDAR only, by neither
+SLIP = (.02, .05, .25, .5)                                  # per s (assumed): it is no longer the person; seen by camera and LiDAR, a track without the camera, points without a track and without the camera, seen by neither
 LEARN, FEW = 6, 2                                           # looks that make the memory of the clothes; from how many on it counts
 MET, SWAP = .6, .15                                         # m; share exchanged when two people come that near and the tracker may mix them up
 
@@ -40,8 +40,8 @@ class Belief:
     # ------------------------------------------------------------------ what there is
     def _new(self, x, v, track, tall):
         self.n += 1
-        p = PRIOR[2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))]
-        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(p), b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, first=self.density(np.array(x, float)))
+        k = 2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))
+        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, first=self.density(np.array(x, float)))
         return b
 
     def _bodies(self, tracks, cloud, dt, tall):
@@ -63,7 +63,7 @@ class Belief:
             if b["track"] is None:
                 m = C[np.hypot(*(C - b["x"]).T) < .40] if len(C) else C
                 b["v"] = np.zeros(2)
-                if len(m) >= 3:
+                if len(m) >= 3 and (b["cam"] is None or np.linalg.norm(m.mean(0) - b["cam"][0]) < .6):
                     u = m.mean(0) - self.me
                     b["x"] = b["x"] + min(1.0, 2 * dt) * np.clip(m.mean(0) + .12 * u / max(np.linalg.norm(u), 1e-6) - b["x"], -.2, .2)
                     b["seen"] = self.t
@@ -111,22 +111,22 @@ class Belief:
             x = b["x"] - b["v"] * (self.t - q["t"]) - q["xy"]
             d = float(np.hypot(*x))
             f = hit.get(i)
-            if f is None and not (NEAR < d < FAR and abs(math.remainder(math.atan2(x[1], x[0]) - axis, 2 * math.pi)) < VIEW and self._free(R, b["x"])):
+            if f is None and not (NEAR < d < FAR and abs(math.remainder(math.atan2(x[1], x[0]) - axis, 2 * math.pi)) < VIEW and self._free(R, b["x"], -.45 if b["track"] is not None else -.7)):
                 continue
             H, F = next((h for lim, h in HIT[self.light] if d < lim), .3), FALSE[self.light]
             a = 1.0 if b["view"] is None else 1 - math.exp(-float(np.linalg.norm(x - b["view"])) / VIEWS - (q["t"] - b["shot"]) / TIME)
-            b["view"] = x.copy()
-            b["shot"], p = q["t"], 1 / (1 + math.exp(-b["p"]))
+            if f:
+                b["cam"] = (np.array(f["at"], float), b["v"].copy(), q["t"])
+            b["missed"] = f is None
+            if a < .12:
+                continue                                      # the same view once more
+            b["view"], b["shot"], p = x.copy(), q["t"], self.person(b)
             h, g = (H, F) if f else (1 - H, 1 - F)
             if f and i == self.on and b["b"] > .5:
                 self.out *= (.2 + .8 * F / H) ** a            # a track that slips off goes to a thing four times in five (assumed): a person here speaks against that
             b["b"] *= (h / (p * h + (1 - p) * g)) ** a        # the guide is a person: somebody else only with p
             b["p"] = float(np.clip(b["p"] + a * math.log(h / g), -5, 5))
-            b["missed"] = f is None
-            if f is None:
-                continue
-            b["cam"] = (np.array(f["at"], float), b["v"].copy(), q["t"])
-            look = f.get("look")
+            look = f and f.get("look")
             if look is None or self.like is None:
                 continue
             if b["id"] == self.on and b["b"] > .9:
@@ -135,7 +135,8 @@ class Belief:
                         m.append(part)
             else:
                 m = [np.median(m, 0) if len(m) >= FEW else None for m in self.mem]
-                b["b"] *= math.exp(a * self.like(m, look, self.light))
+                k = a * self.like(m, look, self.light)
+                b["b"], b["same"] = b["b"] * math.exp(k), 0.0 if b["was"] else b["same"] + k
 
     def _ranges(self, cloud):
         """The nearest thing in every direction (2 degrees)."""
@@ -175,7 +176,7 @@ class Belief:
         n = len(i)
         a = self.rng.uniform(-math.pi, math.pi, n)
         if v is not None and np.hypot(*v) > .25:
-            a = np.where(self.rng.random(n) < .75, math.atan2(v[1], v[0]) + self.rng.normal(0, .6, n), a)
+            a = np.where(self.rng.random(n) < AHEAD, math.atan2(v[1], v[0]) + self.rng.normal(0, .6, n), a)
         s = np.where(self.rng.random(n) < STAND, 0.0, self.rng.uniform(*WALK, n))
         self.P[i, 2], self.P[i, 3] = s * np.cos(a), s * np.sin(a)
 
@@ -213,7 +214,7 @@ class Belief:
             gone = t - b["seen"] > (1.0 if b["track"] is None else 1.5)
             if b["b"] > 0:                                   # the track may have left the person
                 sure = b["cam"] and t - b["cam"][2] < 1.5
-                m = b["b"] if gone or b["p"] < -1.5 else b["b"] * min(SLIP[2 if t - b["seen"] > .3 else 0 if sure else 1] * dt, 1.0)
+                m = b["b"] if gone or b["p"] < -1.5 else b["b"] * min(SLIP[3 if t - b["seen"] > .3 else 0 if sure else 1 if b["track"] is not None else 2] * dt, 1.0)
                 c = b["cam"] if b["cam"] and b["missed"] and t - b["cam"][2] < 8.0 else (b["x"] - b["v"] * (t - b["seen"]), b["v"], b["seen"])
                 b["b"] -= m
                 self._loose(m, *c, tall)
@@ -221,15 +222,15 @@ class Belief:
                 del self.B[b["id"]]
         for b in self.B.values():                            # somebody turns up, or turns out to be a person: the guide, or a stranger?
             if b["p"] > 0:
-                r = max(self.density(b["x"]), 0.0 if b["was"] else b["first"]) / STRANGERS          # (where and when it was first seen, if it took a while to know that it is a person)
-                b["b"] += self.out * (r if not b["was"] else .05 * dt * min(r, 1.0))
+                r = max(self.density(b["x"]), 0.0 if b["was"] else b["first"]) / b["others"]          # (where and when it was first seen, if it took a while to know that it is a person)
+                b["b"] += self.out * (r * math.exp(b["same"]) if not b["was"] else .05 * dt * min(r, 1.0))
                 b["was"] = True
             elif b["p"] < -1.5:
                 b["was"], b["first"] = False, 0.0
         self._sum()
         if self.on is not None:
             b = max(self.B.values(), key=lambda b: b["b"], default=None)
-            if b is not None and b["b"] >= FOLLOW:
+            if b is not None and b["b"] >= FOLLOW and self.person(b) > .8:
                 self.on = b["id"]
             b = self.B.get(self.on)
             if b is not None and b["b"] >= KEEP_ON and not (b["missed"] and b["cam"]):
@@ -257,7 +258,7 @@ class Belief:
 
     def state(self):
         b = max(self.B.values(), key=lambda b: b["b"], default=None)
-        if b is not None and (b["b"] >= FOLLOW or b["id"] == self.on and b["b"] >= KEEP_ON):
+        if b is not None and self.person(b) > .8 and (b["b"] >= FOLLOW or b["id"] == self.on and b["b"] >= KEEP_ON):
             return "follow", b
         return ("search", None) if b is None or self.out >= b["b"] else ("unsure", b)
 
@@ -275,7 +276,8 @@ class Belief:
             for b in self.B.values():
                 u = b["x"] - self.me
                 if NEAR < np.hypot(*u) < FAR and abs(math.remainder(math.atan2(u[1], u[0]) - a, 2 * math.pi)) < VIEW:
-                    s += b["b"] * (1 - b["b"])
+                    k = max(self.density(b["x"]), b["first"]) * math.exp(b["same"]) / b["others"] * self.out
+                    s += b["b"] * (1 - b["b"]) if b["was"] else self.person(b) * k / (1 + k)        # not yet known to be a person: what it would take over if it is one
         return s
 
 

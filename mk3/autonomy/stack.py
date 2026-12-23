@@ -49,7 +49,7 @@ class Autonomy:
         self.state, self.why = "idle", {}
         self.ms = {}
         self.t_far = self.t_near = -9.0
-        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False)
+        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False, around=0.0)
         self.people_seen = self.people_near = -1e9
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
@@ -467,7 +467,7 @@ class Autonomy:
         self.stopped_by = self.stopped_by if abs(v) + abs(w) > 0.01 else ""
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b
-        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request, free=self._free(), arms_free=self._arms_free())
+        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request, free=self._free(), arms_free=self._arms_free(), around=self._around())
 
     def _free(self, far=0.5):
         """(ahead, behind): how far (m) the low level may move by itself, straight on or back: to a wall, a rim, unseen ground, SLOW before people."""
@@ -484,6 +484,15 @@ class Autonomy:
                 d += CELL
             out.append(round(d, 2))
         return tuple(out)
+
+    def _around(self, far=3.0):
+        """Metres from the axle centre to whatever is nearest on any side: wall, thing, edge, drop, unseen ground, or 0.25 m before a person."""
+        V, (x, y) = self.view, self.pos[:2]
+        if V is None or self.k <= self.STAND:
+            return 0.0
+        i, j = [int(np.clip((q - o) / CELL, 0, V.n - 1)) for q, o in ((y, V.c[1]), (x, V.c[0]))]
+        near = min((math.hypot(q[0] + t * q[2] - x, q[1] + t * q[3] - y) - q[4] for q in self._crowd() for t in (0.0, 0.5)), default=9.0) - self.SLOW
+        return round(float(np.clip(min(V.Dw[i, j], V.Dl[i, j] + V.BEYOND, V.unseen[i, j], near), 0.0, far)), 2)
 
     def _arms_free(self):
         """Nobody within SLOW of the circle that the arms sweep whichever way they lie, and nothing where they come down."""

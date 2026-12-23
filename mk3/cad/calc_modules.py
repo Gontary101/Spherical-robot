@@ -465,7 +465,7 @@ HUNG = {
     "arch on the rim L": (r"rim_arch_L", r"arch_screw_L.*", 80, L.BOLTED, ""),
     "arch on the rim R": (r"rim_arch_R", r"arch_screw_R.*", 80, L.BOLTED, ""),
     "front bay with what is in it": (r"bay_F|console_lid|out_.*|estop.*|harness_bay|servo_if.*", r"bay_screw_F.*", 50, L.BOLTED, "emergency stop, sockets: " + NONE),
-    "rear bay with 2 kg": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", 50, L.BOLTED, ""),
+    "rear bay with its cargo": (r"bay_R|bay_lid|CARGO", r"bay_screw_R.*", 50, L.BOLTED, ""),
     "lid of the console": (r"console_lid|out_.*|estop.*", r"console_screw.*", 60, L.BOLTED, ""),
     "battery plug L": (r"sbs_body_L|sbs_pack_L|cradle_L", r"cradle_screw_L.*", 50, L.BOLTED, ""),
     "battery plug R": (r"sbs_body_R|sbs_pack_R|cradle_R", r"cradle_screw_R.*", 50, L.BOLTED, ""),

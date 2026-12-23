@@ -1,14 +1,15 @@
 # Demo world: state on 23 December, 01:05 UTC (lead of the environment)
 
 ## Now
-23 December, 01:05 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
+23 December, 03:20 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).
 - Also new: wet paper on the ground, label on the parcel, notice at the desk, print on the market's bags, concert poster on its wall, darker trees behind the lane.
 - Unchanged against J5, compared by checksum: every leaf, stone, cigarette end and loose thing, all collision shapes but the poster (1 row of dressing.json). Two recorded drives, computed again with J6's shapes, are equal to the last digit.
 - Football: until 22 Dec 21:55 a spinning ball wobbled in flight and gained energy while rolling. Cured in campus.py. Older recordings and trials with a rolling ball do not count.
 - Graphics card: an L4 replaces the T4 (23 s a town frame instead of 62 s, a quarter fewer units). Tested from an empty machine: `colab new -s speed --gpu L4`, `handoff/tools/bare.sh speed ready`, 2 to 4 minutes later both scene files and Blender are there (first version run from a really empty machine; the present, faster one only rehearsed, twice, in an empty folder of a machine in use). Table and way: `handoff/tools/README.md`.
-- Next: nothing for the world; the film renders. Nobody changes a file that build_scene.py reads any more. Blocked by: nothing.
+- **In work since 01:20 UTC: J7, pictures only** (order: `blind_test.md`, five tells). No collision shape changes, every leaf and stone stays where it lies; J6 stays the pinned scene of the film until J7 is accepted. Done in code, not all seen yet: stone by stone walls with real corners (`oldwall.py`, `prep.py walls`), ramp of broomed concrete, cloth by simulation (`drape.py` makes `drape.npz`; without that file `build_scene.py` stops at the lobby), car covers, irregular shelves, wet margins of puddles, window panes each with its own lean and curtains, traces on posts and a leaning bicycle (`traces.py`), bushes in the park.
+- Next: draft pictures on the L4, one sheet J6/J7 to the coordinator, then glass and houses, full build, checks. Blocked by: a free L4.
 - From a clone to one finished picture (Linux; NVIDIA card with 6 GB or, much slower, the processor; 1.8 GB of scans; then 2 min for the textures, 6 to 9 min for the scene, 65 to 85 s a picture on a T4, a third of that on an L4). Not run on a bare machine as one piece yet, each step by itself:
 ```bash
 export MK3_VENV=~/bpyenv P=~/bpyenv/bin/python; cd mk3/demo && bash cloud/setup.sh && cd world

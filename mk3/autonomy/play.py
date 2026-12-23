@@ -625,7 +625,7 @@ class Play:
             p = sim.sense()
             self.stage.step(sim, nav, sim.t)
             new = mis.step(p)
-            sim.height, sim.free, sim.arms_free = nav.map.height, new["free"], new["arms_free"]
+            sim.let(nav, new)
             self.scan = p["lidar"]
             self._judge_follow(0.1)
             self._judge_hands()

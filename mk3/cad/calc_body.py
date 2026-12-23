@@ -65,7 +65,7 @@ def frame():
     T = 3 * M_R * G / 2 * 90.0
     Am = 125.0 * (B.ZD[0] - B.ZB[1])
     row("LC1", "pan and deck", "shear in the closed box, torsion from one wheel (deck windows: a third of the width left)", T / (2 * Am * B.TP) * 3, SY["al5052"] / math.sqrt(3))
-    # mast box with bays, mast and 2 kg on the lugs of the ring (landing, blow on the head: calc_drop.py)
+    # mast box with bays, mast and the bay's cargo on the lugs of the ring (landing, blow on the head: calc_drop.py)
     P, _, m = built()
     q = [(v, P[n].shape.Center()) for n, v in m.items() if B._mast(n) or n.startswith(("bay_", "console", "estop", "out_", "usb_port", "eth_switch", "servo_if"))]
     kg = sum(v for v, _ in q) + B.CARGO["bay"]
@@ -384,16 +384,7 @@ def fea_cases():
     for n, F, at in (("LC1", (0, 0, 3 * M_R * G), "down"), ("LC2", (-1000.0, 0, 0), "front"), ("LC3 out", (0, 400.0, .7 * M_R * G), "down"), ("LC3 in", (0, -400.0, .7 * M_R * G), "down")):
         out.append(dict(name=f"side plate {n}", shape=s1, mat="al", fixed=fixed, loads=on_hub(*contact(F, at=at)), h=9.0, skip=skip))
     out.append(dict(name="side plate LC6 axial", shape=s1, mat="al", fixed=fixed, loads=[(face, (0, -I.LOADS["LC6 fall on the side"]["F"], 0))], h=9.0, skip=skip))
-    # far plate alone, everything on the actuator's ring as if there were no trunnion, at the worst of all arm angles: calc_plate.py finds it (LC7b: the state of LC7, less severe)
-    import calc_plate as CP
-    c = (-S.PIVOT_X, 0)
-    s2 = solid(pl.intersect(box(-400, 30, 0, 100, -400, 400)).fuse(tube(44.0, 59.0, (c[0], 45, 0), (c[0], 60, 0))))
-    top, ft = lambda x, y, z: (y < 45.01) & (np.hypot(x - c[0], z) < 60), lambda x, y, z: fixed(x, y, z) | ((np.hypot(x, z) < 58) & (y < 60.01))
-    sk = lambda x, y, z: near(x, z, 9.0) | (np.hypot(x, z) < 62) | (np.hypot(x - c[0], z) < 60.0)
-    for n, a, t in (("LC5", -35.0, 1.0), ("LC7", 5.0, 0.0)):
-        v = next(CP.on_ring(F, at) for F, at, tag, _ in CP.states(n, [a]) if tag[1:] == (t, -46.0, -1))
-        ld = [(top, tuple(v[:3]))] + [(top, ("torque", (c[0], 45, 0), tuple(d), 1000 * m)) for d, m in zip(np.eye(3), v[3:]) if abs(m) > .01]
-        out.append(dict(name=f"far plate {n}, arm at {a:.0f} deg, no trunnion", shape=s2, mat="al", fixed=ft, loads=ld, h=7.0, skip=sk))
+    # the plate that carries an arm, alone and held rigidly at its screws, is not here: calc_plate.py prints it for every arm angle as information, calc_drop.py judges it with pan and deck giving way as they do
     # near plate: force on the seat of the trunnion's bearing
     Fr = climbing()
     s0 = solid(pl.fuse(*m3))

@@ -34,7 +34,7 @@ for name, st, go in CASES:
         cmd, far = dict(v=0.0, w=0.0, hold=True, request=None), -9.0
         while sim.t < 45 and not au.arrived and not (far > 0.05 and not go):
             new = au.step(sim.sense())
-            sim.height, sim.free, sim.arms_free = au.map.height, new["free"], new["arms_free"]
+            sim.let(au, new)
             sim.advance(cmd["v"], cmd["w"], bench.LATENCY, hold=cmd["hold"], request=cmd["request"])
             cmd = new
             sim.advance(cmd["v"], cmd["w"], bench.TICK - bench.LATENCY, hold=cmd["hold"], request=cmd["request"])

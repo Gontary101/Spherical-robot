@@ -918,13 +918,14 @@ def walls(coll, old=False):
         at, high = oldwall.strips(list(W.values()))
         with np.load(os.path.join(DER, "relief.npz")) as q:
             H = {k: q[k].astype(float) for k in q.files}
+        B = {n: MB(sum(map(ord, n))) for n, *_ in L.WALLS}
+        for n, twin in (("terrace_wall1", None), ("south_wall", None), ("terrace_wall2", "rampwall3"), ("terrace_wall3", "rampwall5")):
+            oldwall.wall(lambda p, n=n, t=twin: B[t if t and p[0] > L.WALLS[1][2] else n], W[n], at, high, H)
     for n, x0, x1, y0, y1, z0, z1 in L.WALLS:
-        b = MB(sum(map(ord, n)))
+        b = MB(sum(map(ord, n))) if old else B[n]
         if old:
             g = L.WALL_IN
             masonry(b, x0 + g, x1 - g, y0 + 0.001, y1 - 0.001, z0, z1 - L.COPING, "wall_old")
-        else:
-            oldwall.wall(b, W[n], at, high, H)
         along = 1 if y1 - y0 > x1 - x0 else 0
         a, c = (y0, y1) if along else (x0, x1)
         k = max(1, int(round((c - a) / 1.15)))
@@ -951,7 +952,7 @@ def walls(coll, old=False):
                 u = sorted((sg * (y0 + g), sg * (y1 - g)))
                 coursed(b, (0, sg), xx, [(u[0], L.Z1 - 0.05), (u[1], L.Z1 - 0.05), (u[1], zt), (u[0], zt)], z1 - h, "wall_old")
         else:
-            oldwall.wall(b, W[f"stair_cheek{j}"], at, high, H)
+            oldwall.wall(lambda p: b, W[f"stair_cheek{j}"], at, high, H)
         # coping: two sloping stones and a level one
         ln = (xs - x0) / math.cos(a)
         for i in range(2):

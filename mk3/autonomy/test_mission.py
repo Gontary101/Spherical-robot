@@ -65,7 +65,7 @@ def run(w, orders, T, full=False, hook=None):
         if hook:
             hook(sim, p, m)
         new = m.step(p)
-        sim.height, sim.free, sim.arms_free = nav.map.height, new["free"], new["arms_free"]
+        sim.let(nav, new)
         e = m.explain()
         if e["text"] != text:
             text = e["text"]
