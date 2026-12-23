@@ -39,6 +39,16 @@ Added 14:29 UTC, before any set was complete (coordinator): if the two machines 
 
 Changed since 11:02: the front tip waits above the nosing while it comes down until it is over its tread; no lift of the front arm without room (it gives up instead). Not better on the whole, but without the blind lift. Worse in single values: most overlap of a tip beyond its formula .73 mm (30157; before .40; allowed .15); landing after the stall in 30387 2,146 N on a tread (before 1,522; 2,180 allowed once): that is only 34 N below the line that may be reached once. **After a HARD stop the robot has to be inspected before it climbs again**. Better: most force along an arm at its root 737 N (16586; before 1,039; 600 allowed).
 
+## Two larger stairs, written down BEFORE the start
+23 Dec 14:43 UTC, asked for by the coordinator, to be run after the proof with the same frozen code; nothing tuned for these sizes, the result is published as it is. Command: `bash geo35.sh <folder> 2`.
+| stairs (7 steps) | friction | cargo | seeds upward from | climbs begun |
+|---|---|---|---|---|
+| 150 x 300 mm | .66 to .75 | as drawn (0/2/4 kg); 4 kg | 35000; 35100 | 20 + 20 |
+| 170 x 290 mm | .66 to .75 | as drawn (0/2/4 kg); 4 kg | 35200; 35300 | 20 + 20 |
+
+170 x 290 counts as climbed only if none of the 40 falls and at least 38 (95 %) get to the end without passing a line "never" (along an arm at its root 600 / 570 N, short blows, main wheel 820 N on an edge, 2,180 N on a tread). The share inside every limit is shown beside it.
+Known before the start: the climber does **not** check the size. It gets the rise and the place of the first two risers from the map when it is called and climbs whatever it is given; there is no refusal by rise or tread in it.
+
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
 | block | seeds | climbs | pass mark |
