@@ -9,6 +9,8 @@ now, for drafts only (render.py refuses it at quality final). GYRA_MK3_SNAPSHOT=
 
 For a diagnostic run on a rebuilt CAD, GYRA_MK3_MASSES=<mass_properties.json from to_sim.py>.
 The snapshot keeps its own battery, sensors and controller. Such takes are separate from release recordings.
+GYRA_MK3_MAPPED=1 with GYRA_MK3_MASSES runs the cold-start recovery diagnostic with wheel odometry and
+simulated depth images. Output goes to demo/rec/candidate/mapped/. It has no valid pre-fall map.
 
 Nothing here moves the robot by hand. Outside causes are written into the recording (info.outside): the kick that sends the football.
 """
@@ -100,6 +102,13 @@ def run(name, k):
         info["release_height_m"] = side_release(m, d, float(h(x, y)))
         print(f"{name}: axle {1000 * info['release_height_m']:.4f} mm above ground at release", flush=True)
     c = LL.LowLevel(); W = Loads(r); kick = k.get("kick"); R = Recorder(r, G, info=info); t0 = time.time(); modes = []; lean = pitch = speed = 0.0; hit = None
+    observer = None
+    if os.environ.get("GYRA_MK3_MAPPED") == "1" and "roll" in k:
+        if not candidate or k.get("people"):
+            raise ValueError("mapped recovery is a static-town diagnostic requiring GYRA_MK3_MASSES")
+        from mapped import Mapped
+        observer = Mapped(r, c)
+        info["mapped"] = observer.logs
     for i in range(int(k["T"] / DT)):
         t = i * DT; s = r.state()
         if kick and i == round(kick["t"] / DT):                  # the kick: the ball leaves the foot of somebody out of the picture
@@ -119,15 +128,19 @@ def run(name, k):
             if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
             k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
             speed = float(v[:2] @ u[:2])
-        # Isolated low-level test. No range map here. The bollards invalidate an
-        # open-space recovery assumption even when no pedestrians are present.
-        near = min((math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
-                    for q in (f(t) for f in k.get("people", []))), default=9.0)
-        c.free, c.arms_free, c.around = (9.0, 9.0), near > 1.2, near
-        tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step(); W.step(r, t, d.xpos[m.body("base").id], c.mode)      # what the parts carry, below 15 Hz, by the rule of every other run
+        if observer:
+            tau = observer.control(i, s)
+        else:
+            # Isolated low-level test. No range map here. The bollards invalidate an
+            # open-space recovery assumption even when no pedestrians are present.
+            near = min((math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1])
+                        for q in (f(t) for f in k.get("people", []))), default=9.0)
+            c.free, c.arms_free, c.around = (9.0, 9.0), near > 1.2, near
+            tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None)
+        r.apply(tau, c.mast); r.step(); W.step(r, t, d.xpos[m.body("base").id], c.mode)      # what the parts carry, below 15 Hz, by the rule of every other run
         if kick and r.deepest > .0005 and "deep" not in k:
             x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")
-        if c.mode == "getup":
+        if c.mode == "getup" and not observer:
             info["assumed_recovery_clearance"] = True
         if not modes or modes[-1][1] != c.mode: modes.append((round(t, 2), c.mode))
         for f in k.get("people", []):
@@ -137,6 +150,8 @@ def run(name, k):
         R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
     p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", "candidate" if candidate else "", name + ".json"); why = []
+    if observer:
+        f = os.path.join(os.path.dirname(f), "mapped", name + ".json")
     os.makedirs(os.path.dirname(f), exist_ok=True)
     if R.out["scrapes"]: why.append(f"the body touches: {R.out['scrapes']}")
     if reason := FS.load_limits(R.out): why.append(reason)
