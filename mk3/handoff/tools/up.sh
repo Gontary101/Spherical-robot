@@ -10,5 +10,5 @@ PYTHONPATH=/content/same_any python3 -c 'import sys,mujoco,numpy,numba,scipy;pri
 print(r.stdout[-900:],r.stderr[-900:])
 P
 o=$(timeout 200 $C exec -s $S -f $H/d.py 2>&1 | tail -8); echo "$o"
-# lanes of 2 threads for cpu.sh: none on 2 threads (T4), 3 beside an L4 that renders (12), 10 of 24
-if [ $S = speed ]; then n=$(grep -xE '[0-9]+' <<<"$o" | tail -1); l=0; grep -q READY <<<"$o" && { [ "${n:-0}" -ge 12 ] && l=3; [ "${n:-0}" -ge 20 ] && l=10; }; echo $l > $D/env/lanes.speed; echo "lanes on speed: $l"; fi
+# lanes of 2 threads for cpu.sh: none on 2 threads (T4), 3 of 8 or beside an L4 that renders (12), 6 of 24, 14 of 44; beside them the card's and the missions' lanes, see cpu.sh
+if [ $S = speed ]; then n=$(grep -xE '[0-9]+' <<<"$o" | tail -1); l=0; grep -q READY <<<"$o" && { [ "${n:-0}" -ge 8 ] && l=3; [ "${n:-0}" -ge 20 ] && l=6; [ "${n:-0}" -ge 40 ] && l=14; }; echo $l > $D/env/lanes.speed; echo "lanes on speed: $l"; fi

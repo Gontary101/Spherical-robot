@@ -16,7 +16,7 @@
 #   first (a job already waiting there goes first) and says which; get fetches from the machine of this name's last run. For runs that do not need files
 #   a former run left on the machine. 'speed' only gets jobs of a name synced there since 23 Dec 01:40 UTC, and none that name venv_cad.
 #   A new graphics machine: env/more/up.sh once, then sync again.
-#   env/lanes.speed holds the number of its lanes (0 on a T4 with its 2 threads, 3 beside an L4, 10 on the machine with 24 threads); more/up.sh writes it. No job goes there before up.sh has run on that very machine.
+#   env/lanes.speed holds the number of its common lanes (0 on a T4 with its 2 threads, 3 with 8 or beside an L4, 6 on the machine with 24 threads, 14 on 44); more/up.sh writes it. No job goes there before up.sh has run on that very machine.
 # env/closed.<machine> (one line: why, and where to go instead): no new jobs there, running ones go on.
 # CPU_FIRST=1 (design of body and wheel only, set by itself for names body*, wheel*, wroom*, wcalc*, freeze*): waits in its own line, and nobody
 #   else gets one of the lanes 1 to 4 on that machine as long as one of these waits; lanes 5 and 6 stay for the others.
@@ -47,7 +47,7 @@ run)
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 16
   # Six lanes on 8 cores: jobs seldom use all they ask for (measured load 4 with all lanes given out). CPU_FIRST jobs use lanes 1 to 4 only and are
   # served there before the others; lanes 5 and 6 always stay for the others.
-  take() { local l="5 6 1 2 3 4"; if [ $S = speed ] && [ -n "$CPU_CARD" ]; then l="21 22 23 24 25"; elif [ $S = speed ] && [ -n "$CPU_NAV" ]; then l="31 32 33"; elif [ $S = speed ]; then l=$(seq -s " " $(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)); elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
+  take() { local l="5 6 1 2 3 4"; if [ $S = speed ] && [ -n "$CPU_CARD" ]; then l="21 22 23"; [ "$(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)" -ge 6 ] && l="$l 24 25"; elif [ $S = speed ] && [ -n "$CPU_NAV" ]; then l="31"; [ "$(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)" -ge 6 ] && l="$l 32 33"; elif [ $S = speed ]; then l=$(seq -s " " $(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)); elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
   if [ $S = any ]; then                                       # never keeps part of the lanes; after 10 minutes it waits in the line of one machine
     M="sim cad"; [ -z "$CPU_FIRST" ] && [ -e "$D/env/on.speed.$name" ] && [[ "$4" != *venv_cad* ]] && [ "$(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)" -gt 0 ] && timeout 30 $C ls -s speed /content 2>/dev/null | grep -q same_any && timeout 30 $C ls -s speed $W/$name 2>/dev/null | grep -q mk3 && M="speed sim cad"
     for m in $M; do [ -e "$D/env/closed.$m" ] && M=$(tr ' ' '\n' <<<"$M" | grep -vx $m | tr '\n' ' '); done; [ -n "${M// }" ] || { echo "no machine takes new jobs"; exit 5; }
