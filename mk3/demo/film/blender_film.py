@@ -19,8 +19,8 @@ import sys
 import time
 import types
 
-import bmesh
 import bpy
+import bmesh  # after bpy: it is there only then
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
 

@@ -1,8 +1,9 @@
-"""python test_slam.py [folder with scans]      quick checks (about a minute on one core). Without a folder only 3 and 5, which need no recorded drive; run.sh makes one.
+"""python test_slam.py [folder with scans]      quick checks (about a minute on one core). Without a folder only 3, 5 and 6, which need no recorded drive; run.sh makes one.
 1. the estimator opens no truth: every file opened while it runs is watched    2. same poses in a folder that holds no truth at all
 3. the IMU part of the filter alone follows a known motion    4. a late scan leaves the filter in step with time
 5. loops: in a street of equal houses (alike.py) the same place is found again, driven in the opposite direction, and with a copy of that street in the map as well
-   it says that it is not sure. (With ONLY the copy in the map it takes the copy: nothing in the scan speaks against it. Only the odometry can.)"""
+   it says that it is not sure. (With ONLY the copy in the map it takes the copy: nothing in the scan speaks against it. Only the odometry can.)
+6. faces.py: with one face per cell the same registration as small_gicp's own; with two, a wall of 23 cm seen from the other side does not pull the pose over"""
 import json
 import os
 import sys
@@ -99,7 +100,32 @@ def test_loops():
     print(f"ok  the same place from the other direction: {100 * e:.1f} cm off; with a copy of the street in the map too: refused (lead {both['lead']:.2f})")
 
 
+def test_faces():
+    import faces
+    import small_gicp
+    r = np.random.default_rng(1)
+    flat = lambda n, **k: np.stack([np.full(n, k[a]) if a in k else r.uniform(-6, 6, n) for a in "xyz"], 1) + r.normal(0, 0.01, (n, 3))  # noqa: E731
+    room = [flat(9000, z=-1.0), flat(5000, x=6.0), flat(5000, x=-6.0)]                  # ground and two walls that say nothing about y; the wall at y = 0 is 23 cm thick
+    near, far = np.concatenate([*room, flat(9000, y=0.0)]), np.concatenate([*room, flat(9000, y=0.23)])
+    T, U = np.eye(4), np.eye(4)
+    T[1, 3], U[1, 3] = -4, 4
+    c, _ = small_gicp.preprocess_points(near - T[:3, 3], 0.2, 10)                       # from the one side, and then from the other
+    d, _ = small_gicp.preprocess_points(far - U[:3, 3], 0.2, 10)
+    a, b, f = small_gicp.GaussianVoxelMap(0.3), faces.Map(0.3, False), faces.Map(0.3)
+    for m in (a, b, f):
+        m.insert(c, T)
+    X = T.copy()
+    X[:3, 3] += [0.05, -0.06, 0.04]
+    m, n = small_gicp.align(a, c, X, max_correspondence_distance=0.4), faces.align(b, c, X, 0.4)
+    e = np.abs(m.T_target_source - n.T_target_source).max()
+    assert e < 1e-6 and m.num_inliers == n.num_inliers and np.abs(m.H - n.H).max() < 1e-6 * np.abs(m.H).max(), e
+    one, two = [faces.align(k, d, U, 0.4).T_target_source[1, 3] - 4 for k in (b, f)]
+    assert abs(two) < 0.02 < 0.1 < abs(one), (one, two)
+    print(f"ok  registration as small_gicp's ({1e3 * e:.1e} mm apart); the far side of a wall pulls the pose {100 * one:.1f} cm with one face per cell, {100 * two:.1f} cm with two")
+
+
 if __name__ == "__main__":
+    test_faces()
     test_propagate()
     test_loops()
     if len(sys.argv) > 1:

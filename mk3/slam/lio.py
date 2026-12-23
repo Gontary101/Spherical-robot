@@ -17,6 +17,8 @@ import numba as nb
 import numpy as np
 import small_gicp
 
+import faces
+
 G = 9.81
 
 
@@ -94,11 +96,11 @@ NS, ROLL = 22, 0.295                                               # states; rol
 
 class LIO:
     def __init__(self, T_bi=None, T_bl=None, voxel=0.3, down=0.2, neighbours=10, corr=0.4, span=15.0, min_range=0.35, max_range=40.0, scale=0.05, floor_t=0.003, floor_r=0.1, threads=1,
-                 q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, cal=None, **_):
-        """mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated.
+                 q=(0.05, 0.004, 3e-4, 5e-5), bend=0.005, move=0.05, level=1, mount=0.5, cal=None, faces=1, **_):
+        """faces: the two sides of a wall are kept apart in the map (faces.py). mount: how far (deg, 1 sigma) the LiDAR may be turned against its believed mounting; 0: not estimated.
         cal: what `calibration` gave at the end of an earlier drive: mounting angles, offsets of the IMU, rolling radius.
         bend: the map bends as it grows, so its vertical may walk (m/s2 per root second)."""
-        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, span=span)
+        self.o = dict(voxel=voxel, down=down, k=int(neighbours), corr=corr, rmin=min_range, rmax=max_range, scale=scale, threads=int(threads), move=move, level=level, span=span, faces=faces)
         self.floor = np.diag([math.radians(floor_r) ** 2] * 3 + [floor_t ** 2] * 3)
         self.at = np.zeros(3) if T_bi is None else np.asarray(T_bi)[:3, 3].copy()
         self.l = (np.zeros(3) if T_bl is None else np.asarray(T_bl)[:3, 3]) - self.at        # the LiDAR seen from the IMU
@@ -110,9 +112,7 @@ class LIO:
         self.felt, self.rise, self.pull, self.share = np.zeros((0, 3)), [], np.zeros(2), collections.deque([1.0], maxlen=10)
 
     def _new_map(self):
-        m = small_gicp.GaussianVoxelMap(self.o["voxel"])
-        m.set_lru(10 ** 9, 10 ** 9)                                # nothing is forgotten by time; see _insert
-        return m
+        return faces.Map(self.o["voxel"], bool(self.o["faces"]))   # nothing is forgotten by time; see _insert
 
     def _insert(self, c, T):
         """The map holds the last `span` to 2 * `span` metres of way and no more: every scan goes into two maps, and when the younger one has `span` metres in it, it takes over. Kept longer, the
@@ -232,7 +232,7 @@ class LIO:
         T1, ok = self._T(), True
         if self.key is not None:
             sp = math.sqrt(max(np.linalg.eigvalsh(self.P[:3, :3])[-1], 0))
-            m = small_gicp.align(self.map, c, T1, max_correspondence_distance=float(np.clip(3 * sp, self.o["corr"], 1.5)), num_threads=self.o["threads"], max_iterations=20)
+            m = faces.align(self.map, c, T1, float(np.clip(3 * sp, self.o["corr"], 1.5)))
             ok = self._update(m.T_target_source, m.H, m.num_inliers / max(c.size(), 1))
             self.info = dict(n=c.size(), inliers=m.num_inliers, it=m.iterations, err=m.error, ok=ok)
             self.bad = 0 if ok else self.bad + 1

@@ -408,6 +408,8 @@ def shelve(b, S, a, c, z, room, depth, r):
                 break
             x = float(r.uniform(x0, x1 - h))
             on = [q for q in tall if q[1] > x and q[0] < x + h]
+            if not on:
+                continue
             top = max(q[2] for q in on)
             hit = [(max(q[0], x) + min(q[1], x + h)) / 2 for q in on if q[2] > top - 0.0012]
             if top + t < room - 0.012 and min(hit) < x + 0.42 * h and max(hit) > x + 0.58 * h:

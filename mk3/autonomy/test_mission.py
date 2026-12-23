@@ -85,6 +85,26 @@ def patrol(full):
     return [r["result"] for r in m.results] == ["done", "done"] and not sim.hits and np.linalg.norm(sim.plane_xy() - [-5, 0]) < 0.5
 
 
+def carried(full):
+    """Picked up on patrol: stands until it is told where it is, and finishes the round (what the frame of the odometry does: tools/carrytest.py)."""
+    held = []
+
+    def hook(sim, p, m):
+        t, n = sim.t, m.nav
+        if 9.95 < t < 10.05:
+            hook.p2m = n.p2m
+            n.new_map(None, None, 1, False)
+        p["lost"] = 9.95 < t < 13.0
+        if t > 9.95:
+            p["map_pose"] = None
+        if 17.95 < t < 18.05:
+            n.new_map(None, hook.p2m or (1.0, 0.0, 0.0, 0.0), 1, True)
+        if 10.1 < t < 17.9:
+            held.append(n.cmd["hold"] and n.cmd["v"] == 0.0 and m.state == "lost")
+    sim, m = run(world([(0, 0, 0.1, 2), (2, -4, 0.4, 0.4)]), lambda m: m.patrol([(-2, 3), (4, 3)], rounds=1), 90, full, hook)
+    return [r["result"] for r in m.results] == ["done"] and not sim.hits and all(held)
+
+
 def _follow(full, paths, statics=(), T=32, **k):
     """Good: always 0.8 m of air to everybody, on average within 3 m of the right person, and still with them at the end."""
     w = world(statics, Walker(*paths, **k), start=(-5, 0))
@@ -138,7 +158,7 @@ def fall(full):
 
 
 if __name__ == "__main__":
-    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery"]
+    A = [a for a in sys.argv[1:] if not a.startswith("-")] or ["patrol", "follow", "turn", "cross", "closed", "battery", "carried"]
     for a in A:
         print(a)
         print("  ->", "ok" if globals()[a]("--full" in sys.argv) else "FAILED", flush=True)

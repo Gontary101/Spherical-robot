@@ -27,13 +27,24 @@ def _key(x, y, z, size):
 
 
 @nb.njit(cache=True)
+def _mul(R, p, t):
+    return (R[0, 0] * p[0] + R[0, 1] * p[1] + R[0, 2] * p[2] + t[0], R[1, 0] * p[0] + R[1, 1] * p[1] + R[1, 2] * p[2] + t[1], R[2, 0] * p[0] + R[2, 1] * p[1] + R[2, 2] * p[2] + t[2])
+
+
+@nb.njit(cache=True)
+def _turned(R, C):
+    """R C R^T for a symmetric C: 00, 01, 02, 11, 12, 22."""
+    a0, a1, a2 = [(R[i, 0] * C[0, 0] + R[i, 1] * C[0, 1] + R[i, 2] * C[0, 2], R[i, 0] * C[0, 1] + R[i, 1] * C[1, 1] + R[i, 2] * C[1, 2], R[i, 0] * C[0, 2] + R[i, 1] * C[1, 2] + R[i, 2] * C[2, 2]) for i in (0, 1, 2)]
+    d = lambda a, i: a[0] * R[i, 0] + a[1] * R[i, 1] + a[2] * R[i, 2]  # noqa: E731
+    return d(a0, 0), d(a0, 1), d(a0, 2), d(a1, 1), d(a1, 2), d(a2, 2)
+
+
+@nb.njit(cache=True)
 def _insert(keys, V, P, C, D, R, t, size, faces):
     """Adds points P with covariances C and directions D, seen at (R, t). V rows: number, 3 mean, 6 covariance (sums), 3 direction, for the one face and then for the other. Returns new cells."""
-    new = 0
+    new, o = 0, np.zeros(3)
     for n in range(len(P)):
-        p = R @ P[n] + t
-        d = R @ D[n]
-        A = R @ C[n] @ R.T
+        p, d, A = _mul(R, P[n], t), _mul(R, D[n], o), _turned(R, C[n])
         i = _find(keys, _key(p[0], p[1], p[2], size))
         if keys[i] == -1:
             keys[i] = _key(p[0], p[1], p[2], size)
@@ -49,12 +60,8 @@ def _insert(keys, V, P, C, D, R, t, size, faces):
         for j in range(3):
             v[f + 1 + j] += p[j]
             v[f + 10 + j] += d[j]
-        v[f + 4] += A[0, 0]
-        v[f + 5] += A[0, 1]
-        v[f + 6] += A[0, 2]
-        v[f + 7] += A[1, 1]
-        v[f + 8] += A[1, 2]
-        v[f + 9] += A[2, 2]
+        for j in range(6):
+            v[f + 4 + j] += A[j]
     return new
 
 
@@ -71,15 +78,15 @@ def _grow(keys, V):
 @nb.njit(cache=True)
 def _match(keys, V, P, C, D, R, t, size, far, faces, q, M):
     """For every point the mean it belongs to (q) and the weight matrix (M). Returns which have one."""
-    ok = np.zeros(len(P), np.bool_)
+    ok, o = np.zeros(len(P), np.bool_), np.zeros(3)
     for n in range(len(P)):
-        p = R @ P[n] + t
+        p = _mul(R, P[n], t)
         i = _find(keys, _key(p[0], p[1], p[2], size))
         if keys[i] == -1:
             continue
         v, f = V[i], 0
         if faces:
-            d, best = R @ D[n], -2.0
+            d, best = _mul(R, D[n], o), -2.0
             for g in (0, 13):
                 if v[g] > 0:
                     a = (d[0] * v[g + 10] + d[1] * v[g + 11] + d[2] * v[g + 12]) / max(math.sqrt(v[g + 10] ** 2 + v[g + 11] ** 2 + v[g + 12] ** 2), 1e-9)
@@ -94,8 +101,8 @@ def _match(keys, V, P, C, D, R, t, size, far, faces, q, M):
             s += (q[n, j] - p[j]) ** 2
         if s > far * far:
             continue
-        B = R @ C[n] @ R.T
-        a, b, c, e, g_, h = B[0, 0] + v[f + 4] * w, B[0, 1] + v[f + 5] * w, B[0, 2] + v[f + 6] * w, B[1, 1] + v[f + 7] * w, B[1, 2] + v[f + 8] * w, B[2, 2] + v[f + 9] * w
+        B = _turned(R, C[n])
+        a, b, c, e, g_, h = B[0] + v[f + 4] * w, B[1] + v[f + 5] * w, B[2] + v[f + 6] * w, B[3] + v[f + 7] * w, B[4] + v[f + 8] * w, B[5] + v[f + 9] * w
         A0, A1, A2 = e * h - g_ * g_, c * g_ - b * h, b * g_ - c * e
         u = 1.0 / (a * A0 + b * A1 + c * A2)
         M[n, 0, 0], M[n, 0, 1], M[n, 0, 2] = A0 * u, A1 * u, A2 * u
@@ -110,8 +117,9 @@ def _error(P, q, M, ok, R, t):
     s = 0.0
     for n in range(len(P)):
         if ok[n]:
-            r = q[n] - (R @ P[n] + t)
-            s += 0.5 * (r @ (M[n] @ r))
+            p, m = _mul(R, P[n], t), M[n]
+            x, y, z = q[n, 0] - p[0], q[n, 1] - p[1], q[n, 2] - p[2]
+            s += 0.5 * (m[0, 0] * x * x + m[1, 1] * y * y + m[2, 2] * z * z) + m[0, 1] * x * y + m[0, 2] * x * z + m[1, 2] * y * z
     return s
 
 
@@ -132,7 +140,7 @@ def _align(keys, V, P, C, D, R, t, size, far, faces, most, eps_r, eps_t):
     for it in range(most):
         ok = _match(keys, V, P, C, D, R, t, size, far, faces, q, M)
         H[:] = 0.0
-        b, J, n_in = np.zeros(6), np.zeros((3, 6)), 0
+        b, J, W, n_in = np.zeros(6), np.zeros((3, 6)), np.zeros((6, 3)), 0
         J[:, 3:] = -R
         for n in range(len(P)):
             if ok[n]:
@@ -140,10 +148,16 @@ def _align(keys, V, P, C, D, R, t, size, far, faces, most, eps_r, eps_t):
                 x, y, z = P[n]
                 for j in range(3):
                     J[j, 0], J[j, 1], J[j, 2] = R[j, 1] * z - R[j, 2] * y, R[j, 2] * x - R[j, 0] * z, R[j, 0] * y - R[j, 1] * x
-                r = q[n] - (R @ P[n] + t)
-                W = J.T @ M[n]
-                H += W @ J
-                b += W @ r
+                p, m = _mul(R, P[n], t), M[n]
+                for i in range(6):
+                    for j in range(3):
+                        W[i, j] = J[0, i] * m[0, j] + J[1, i] * m[1, j] + J[2, i] * m[2, j]
+                    b[i] += W[i, 0] * (q[n, 0] - p[0]) + W[i, 1] * (q[n, 1] - p[1]) + W[i, 2] * (q[n, 2] - p[2])
+                    for j in range(i + 1):
+                        H[i, j] += W[i, 0] * J[0, j] + W[i, 1] * J[1, j] + W[i, 2] * J[2, j]
+        for i in range(6):
+            for j in range(i):
+                H[j, i] = H[i, j]
         e, good = _error(P, q, M, ok, R, t), False
         for _ in range(10):
             d = np.linalg.solve(H + lam * np.eye(6), -b)

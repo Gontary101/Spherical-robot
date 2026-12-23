@@ -72,10 +72,11 @@ def run(sc, ep, seed0):
     ok = not end and taken is not None and np.linalg.norm(sim.plane_xy() - w.goal) < w.goal_r
     print(f"{sc}/{ep}: {'collision' if end else 'arrived' if ok else 'NOT ARRIVED' if taken else 'never carried'} at {sim.t:.1f} s; picked up at {taken}, stood {stood}, moved {100 * moved:.0f} cm "
           f"while not sure | {[(q['t'], q['state'], q['why'][:60]) for q in au.log if q['t'] >= (taken or 0) - 0.1][:7]}", flush=True)
-    return ok and stood and moved < 0.1
+    return None if taken is None else ok and stood and moved < 0.1
 
 
 if __name__ == "__main__":
     sc, a, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     good = [run(sc, k, int(sys.argv[4]) if len(sys.argv) > 4 else 500) for k in range(a, a + n)]
+    good = [q for q in good if q is not None]                      # (shorter ways than 6 m: never picked up)
     print(f"{sum(good)} of {len(good)}")

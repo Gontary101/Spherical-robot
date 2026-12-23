@@ -199,11 +199,18 @@ class Mission:
             elif self.state != "getting up":
                 self._to("getting up", "fell over" if nav.fell else "arms are being put down")
             return cmd
+        if nav.state == "lost":
+            self._to("lost", nav.why["why"])
+            self.person = None                                     # where they were means nothing any more
+            return cmd
         if nav.wait and self.task is not None:
             self._to("at the road", nav.wait)
             return cmd
-        if self.state in ("getting up", "at the road") and self.task is not None:
-            self._to(self._moving(), "on its feet again, going on" if self.state == "getting up" else "the road is free")
+        if self.state in ("getting up", "at the road", "lost") and self.task is not None:
+            self._to(self._moving(), {"getting up": "on its feet again, going on", "lost": "knows where it is again"}.get(self.state, "the road is free"))
+            if nav.goal is None and self.task["kind"] != "follow":
+                self._finish("failed", "it was carried away, and the goal was a place beside it, not in the map")
+                return cmd
         self.t_down = None
         if self.home is not None and not self.low and (nav.p2m is not None or nav.prior is None) and self.soc - RESERVE < 1.3 * self.need_m(self._home_dist()):
             self.low = True

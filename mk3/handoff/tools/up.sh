@@ -9,4 +9,6 @@ r=s.run("""cd /content && cat up_part.* > same_any.tgz && echo "$(cat $H/sum)  s
 PYTHONPATH=/content/same_any python3 -c 'import sys,mujoco,numpy,numba,scipy;print(sys.version.split()[0],mujoco.__version__,numpy.__version__,numba.__version__,scipy.__version__,"READY")'; nproc; uptime""",shell=True,capture_output=True,text=True)
 print(r.stdout[-900:],r.stderr[-900:])
 P
-timeout 200 $C exec -s $S -f $H/d.py 2>&1 | tail -8
+o=$(timeout 200 $C exec -s $S -f $H/d.py 2>&1 | tail -8); echo "$o"
+# lanes of 2 threads for cpu.sh: none on 2 threads (T4), 3 beside an L4 that renders (12), 10 of 24
+if [ $S = speed ]; then n=$(grep -xE '[0-9]+' <<<"$o" | tail -1); l=0; grep -q READY <<<"$o" && { [ "${n:-0}" -ge 12 ] && l=3; [ "${n:-0}" -ge 20 ] && l=10; }; echo $l > $D/env/lanes.speed; echo "lanes on speed: $l"; fi

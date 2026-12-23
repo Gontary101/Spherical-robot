@@ -290,39 +290,30 @@ class Belief:
 
 
 # ---------------------------------------------------------------------- what the robot does while it has nobody
-PERHAPS, APART = .1, 2.5                                     # share from which somebody is worth going nearer; m it keeps from them
 SLOW, FAR_OFF, OFF, HOLD, GIVE_UP = .6, 15.0, .2, 2.5, 30.0     # m/s, m of way, m before the place (from farther off a corner still hides them), s per look, s without the guide until it says "lost"
 
 
 class Search:
-    """Out of sight: once to the last sure place (slowly, only over ground seen before, no road), then look round where a look is worth most. If somebody might be the guide, it goes nearer
-    for a better look, once to each, and keeps APART: who stands still learns nothing new from the same view. Nothing after GIVE_UP: lost, and wait there.
+    """Out of sight: once to the last sure place (slowly, only over ground seen before, no road), then look round where a look is worth most; nothing after GIVE_UP: lost, and wait there.
     step(t, me, free, path, cloud) -> dict(xy, heading, v, state "going" | "looking" | "lost", n)"""
 
     def __init__(self, belief, t, me):
         self.b, self.t0, self.me = belief, belief.last[2], np.asarray(me, float)
         d = self.me - belief.last[0]
         self.to = belief.last[0] + d * min(OFF / max(np.linalg.norm(d), 1e-6), 1.0)
-        self.way, self.phase, self.n, self.since, self.seen, self.asked = 0.0, "go", 0, -9.0, [], set()
+        self.way, self.phase, self.n, self.since, self.seen = 0.0, "go", 0, -9.0, []
 
     def step(self, t, me, free=lambda P: True, path=(), cloud=None):
         me = np.asarray(me, float)
         self.way, self.me = self.way + float(np.linalg.norm(me - self.me)), me.copy()
         if t - self.t0 > GIVE_UP:
             return dict(xy=me, heading=None, v=0.0, state="lost", n=-1)
-        if self.phase == "look" and t - self.since > HOLD:
-            c = max((b for b in self.b.B.values() if b["id"] not in self.asked and b["b"] >= PERHAPS and self.b.person(b) > .5), key=lambda b: b["b"], default=None)
-            if c is not None and (len(self.seen) >= 3 or c["b"] >= RIVAL):
-                d = me - c["x"]
-                self.asked.add(c["id"])
-                if np.linalg.norm(d) > APART + .5:
-                    self.to, self.phase, self.n = c["x"] + d * APART / np.linalg.norm(d), "go", self.n + 1
         if self.phase == "go":
             n = float(np.linalg.norm(self.to - me))
             line = me + np.linspace(0, 1, max(int(n / .1), 2))[:, None] * (self.to - me)
             if n > .35 and self.way < FAR_OFF and (free(np.asarray(path)[:, :2]) if len(path) else free(line)):
-                return dict(xy=self.to, heading=None, v=SLOW, state="going", n=self.n)
-            self.phase, self.stand, self.since = "look", me.copy(), -9.0
+                return dict(xy=self.to, heading=None, v=SLOW, state="going", n=0)
+            self.phase, self.stand = "look", me.copy()
         if t - self.since > HOLD:
             H = np.arange(0, 2 * math.pi, math.pi / 9)
             g = [self.b.worth(h, cloud, self.seen[-3:]) - .01 * abs(math.remainder(h - self.b.yaw, 2 * math.pi)) for h in H]

@@ -10,11 +10,11 @@
 #   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
 #   cpu.sh jobs                               what runs there
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
-# CPU_SESSION=any: sync copies to both and to the graphics machine 'speed' (three lanes of its 12 cores); run takes the machine that has free cores
+# CPU_SESSION=any: sync copies to both and to the graphics machine 'speed' (see lanes.speed); run takes the machine that has free cores
 #   first (a job already waiting there goes first) and says which; get fetches from the machine of this name's last run. For runs that do not need files
 #   a former run left on the machine. 'speed' only gets jobs of a name synced there since 23 Dec 01:40 UTC, and none that name venv_cad.
 #   A new graphics machine: env/more/up.sh once, then sync again.
-#   env/lanes.speed holds the number of its lanes (3 beside a card; 10 when 'speed' is the machine with 24 threads and no card).
+#   env/lanes.speed holds the number of its lanes (0 on a T4 with its 2 threads, 3 beside an L4, 10 on the machine with 24 threads); more/up.sh writes it. No job goes there before up.sh has run on that very machine.
 # CPU_FIRST=1 (design of body and wheel only, set by itself for names body*, wheel*, wroom*, wcalc*, freeze*): waits in its own line, and nobody
 #   else gets one of the lanes 1 to 4 on that machine as long as one of these waits; lanes 5 and 6 stay for the others.
 # numba, numpy, scipy: exactly our versions (/content/same on 'sim', /content/same_any on 'cad' for jobs started with 'any'; used by itself). The machine's own: 'export PYTHONPATH=; ...'.
@@ -43,9 +43,9 @@ run)
   need=$(( n == 4 ? 3 : n )); got=0; have=""                  # lanes of 2 cores each, descriptors 11 to 16
   # Six lanes on 8 cores: jobs seldom use all they ask for (measured load 4 with all lanes given out). CPU_FIRST jobs use lanes 1 to 4 only and are
   # served there before the others; lanes 5 and 6 always stay for the others.
-  take() { local l="5 6 1 2 3 4"; if [ $S = speed ]; then l=$(seq -s " " $(cat "$D/env/lanes.speed" 2>/dev/null || echo 3)); elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
+  take() { local l="5 6 1 2 3 4"; if [ $S = speed ]; then l=$(seq -s " " $(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)); elif [ -n "$CPU_FIRST" ]; then l="1 2 3 4"; else ( flock -n 7 ) 7>"$D/env/$S.first" || l="5 6"; fi; for i in $l; do [ $got -lt $n ] || break; [[ " $have " = *" $i "* ]] && continue; eval "exec 1$i>\"$D/env/$S$i.lock\""; if flock -n 1$i; then have="$have $i"; got=$((got+1)); else eval "exec 1$i>&-"; fi; done; [ $got -ge $need ]; }
   if [ $S = any ]; then                                       # never keeps part of the lanes; after 10 minutes it waits in the line of one machine
-    M="sim cad"; [ -z "$CPU_FIRST" ] && [ -e "$D/env/on.speed.$name" ] && [[ "$4" != *venv_cad* ]] && timeout 30 $C ls -s speed $W/$name 2>/dev/null | grep -q mk3 && M="speed sim cad"
+    M="sim cad"; [ -z "$CPU_FIRST" ] && [ -e "$D/env/on.speed.$name" ] && [[ "$4" != *venv_cad* ]] && [ "$(cat "$D/env/lanes.speed" 2>/dev/null || echo 0)" -gt 0 ] && timeout 30 $C ls -s speed /content 2>/dev/null | grep -q same_any && timeout 30 $C ls -s speed $W/$name 2>/dev/null | grep -q mk3 && M="speed sim cad"
     any=1; for try in $(seq 200); do for S in $M; do exec 6>"$D/env/$S.queue"; flock -n 6 && take && break 2; for i in $have; do eval "exec 1$i>&-"; done; got=0; have=""; exec 6>&-; done; sleep 3; done; [ -n "$have" ] || { S=$(printf '%s\n' $M | shuf -n 1); any=""; }; echo "[on $S]"; fi
   [ -n "$any" ] || { exec 6>"$D/env/$S.queue${CPU_FIRST:+1}"; [ -z "$CPU_FIRST" ] || { exec 7>"$D/env/$S.first"; flock -s 7; }; flock 6; while ! take; do sleep 3; done; }      # waiting line
   exec 6>&- 7>&-; echo $S > $last
