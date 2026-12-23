@@ -2,7 +2,7 @@
 
     ROBOT=<folder with robot_build.json> python3 tools/robot_cut.py [tools/film_robot.json] [shot]      prints seconds, pace and how near the parts come to the camera
 
-The plan runs in its own seconds r (before the end); the pace says how many of them pass in one second of film: quick while the units build themselves over the floor, slow when the hemispheres close.
+The plan runs in its own seconds r (before the end); WAY ties its moments to seconds of the film: quick while the units build themselves over the floor, slow when the hemispheres close.
 The camera is one glide through the points WAY, each tied to a moment of the plan; between them it runs on a smooth curve (no stop at a point)."""
 import json
 import os
@@ -15,30 +15,23 @@ HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE);
 import filmspec as FS  # noqa: E402
 import robot_build as RB  # noqa: E402
 
-SECONDS = 9.0                                                     # s, as long as the shot may be: the first three paces grow by one factor until it fits
-STAND, HOLD = .45, .10                                            # s of the recording at the end; s everything lies still at the start
-# moment of the plan -> (pace, camera from the middle of the workshop, looks at, lens mm)
+STAND = .45                                                       # s of the recording at the end
+# moment of the plan -> (s of the shot, camera from the middle of the workshop, looks at, lens mm). The rhythm is the one the owner has approved on 23 December: a new plan keeps these seconds
 WAY = [
-    ("end", 1.35, (-.05, 0, 3.75), (0, 0, 0), 29.5),
-    ("units", 1.3, (-1.05, -1.35, 2.75), (0, 0, .55), 29),
-    ("middle", 2.3, (-1.45, -1.70, 1.95), (0, 0, 1.03), 34),
-    ("left", 1.15, (-1.55, -1.75, 1.45), (0, -.03, 1.16), 42),
-    ("last", 1.0, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47),
-    ("stand", 1.0, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47)]
+    ("end", .10, (-.05, 0, 3.75), (0, 0, 0), 29.5),
+    ("units", 2.10, (-1.05, -1.35, 2.75), (0, 0, .55), 29),
+    ("middle", 3.14, (-1.45, -1.70, 1.95), (0, 0, 1.03), 34),
+    ("left", 4.70, (-1.55, -1.75, 1.45), (0, -.03, 1.16), 42),
+    ("last", 7.64, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47),
+    ("touch", 8.54, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47),
+    ("stand", 9.0, (-1.45, -1.75, 1.30), (0, 0, 1.15), 47)]
 DOWN = .68, .82                                                   # m, how far camera and aim go down with the robot
 
 
 def cut(plan, n=97):
-    """The slowest paces that fit into SECONDS -> cut_"""
-    f = 1.0
-    while cut_(plan, f, n)[0] > SECONDS and f < 2: f += .01
-    print(f"paces of the first half times {f:.2f}"); return cut_(plan, f, n)
-
-
-def cut_(plan, f, n):
     """-> seconds, keys of the plan, of the camera's place, of its aim, of its lens over the shot (0 .. 1)"""
-    U = plan["units"]; first = min(x["t"] for x in plan["pieces"].values() if "t" in x); at = dict(end=plan["end"], units=plan["units_from"], left=U["hemisphere L"]["t"] + .5, last=first, stand=-STAND); at["middle"] = (at["units"] + at["left"]) / 2; R = np.array([at[w[0]] for w in WAY])
-    r = np.linspace(R[0], R[-1], 2001); p = PchipInterpolator(-R, [w[1] * (f if i < 3 else 1) for i, w in enumerate(WAY)])(-r); t = np.concatenate([[0], np.cumsum(-np.diff(r) * 2 / (p[1:] + p[:-1]))]) + HOLD; T = float(np.ceil(t[-1] * FS.film()["fps"]) / FS.film()["fps"]); t[-1] = T; tw = np.interp(-R, -r, t); tw[0] = 0
+    U = plan["units"]; first = min(x["t"] for x in plan["pieces"].values() if "t" in x); at = dict(end=plan["end"], units=plan["units_from"], left=U["hemisphere L"]["t"] + .5, last=first, touch=0, stand=-STAND); at["middle"] = (at["units"] + at["left"]) / 2; R = np.array([at[w[0]] for w in WAY]); tw = np.array([w[1] for w in WAY]); T = tw[-1]
+    t = np.linspace(tw[0], T, 2001); r = PchipInterpolator(tw, R)(t); r = np.where(t > tw[-2], -(t - tw[-2]) * STAND / (T - tw[-2]), r); tw = np.r_[0, tw[1:]]      # smooth from moment to moment, never back; after the touch the recording runs at its own speed
     x = np.linspace(0, T, n); o = np.array([np.subtract(w[2], w[3]) for w in WAY]); ball = np.c_[np.arctan2(o[:, 0], -o[:, 1]), np.arctan2(o[:, 2], np.hypot(o[:, 0], o[:, 1])), np.linalg.norm(o, axis=1)]      # round the place it looks at: angle, height, distance; so it turns evenly when it leaves the place straight above
     V = np.c_[ball, np.array([[*w[3], w[4]] for w in WAY])]; C = PchipInterpolator([tw[0] - .5, *tw, tw[-1] + .5], np.r_[V[:1], V, V[-1:]])(x);      # never beyond the points; at rest at both ends
     C[:, :3] = C[:, 3:6] + C[:, 2:3] * np.c_[np.sin(C[:, 0]) * np.cos(C[:, 1]), -np.cos(C[:, 0]) * np.cos(C[:, 1]), np.sin(C[:, 1])]; q = np.interp(x, t, r)[:, None] + np.linspace(-.1, .1, 9); down = 1 - ((RB.frame(plan, "robot", q.ravel())[:, 2] - plan["z0"]) / (RB.LIFT - plan["z0"])).reshape(q.shape).mean(1); C[:, 2] -= DOWN[0] * down; C[:, 5] -= DOWN[1] * down      # it goes down with the robot

@@ -26,7 +26,7 @@ import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), dict(F=(.12, .9), R=(.3, 1.08)), .9                     # s: robot lifts off, arms swing out (one ahead: side by side their tips would meet halfway), the first part leaves
-OVER, NEXT, HOVER = 2.6, .10, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
+OVER, NEXT, HOVER, CROWD = 2.6, .10, .22, 120                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor; so many pieces on their way at the same time
 AWAY = .5                                                        # share of its line that a piece takes for a first small move (off a wall, out of a thread) before it leaves along the line
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
@@ -468,6 +468,12 @@ def schedule(B, free=False, faults=None):
         if i is None or v["in"] == before["in"] or (n, v["in"]) in late: return None
         late[n, v["in"]] = 1; stuck.pop(); P[n].clear(); P[n].update(before); return i
 
+    def room(t):
+        """First moment from t on at which not too many are on their way already."""
+        A = np.array([(x["t"], x["t"] + x["T"]) for x in P.values() if "t" in x and not x.get("lay")]).reshape(-1, 2)
+        while (n := (A[:, 0] <= t) & (A[:, 1] > t) | (A[:, 0] > t) & (A[:, 0] < t + .5)).sum() >= CROWD: t = float(np.sort(A[n, 1])[max(0, int(n.sum()) - CROWD)]) + DT
+        return t
+
     def apart_(u, t0, start=0):
         """All of unit u, from the moment t0 on, or what is left of it -> when it is done"""
         nonlocal done
@@ -477,6 +483,7 @@ def schedule(B, free=False, faults=None):
             M = members(n) if B.Q.get(n) else [n] + stuckon.get(n, []); y0, y1 = min(B.tri[q][..., 1].min() for q in M), max(B.tri[q][..., 1].max() for q in M); S = "LR" if u != "robot" or y0 < -.02 and y1 > .02 else "L" if y1 > .02 else "R"
             kind = (m["how"], m.get("step"), tuple(np.round(m["dir"], 3)), S) if m["how"] != "slide" else (m["what"], S); same = last and last[0] == kind; t = last[1] if same else max(clock[k] for k in S)      # screws of one step go together
             t = max([t] + [P[c]["t"] + P[c]["T"] for q in M for c in after.get(q, []) if "t" in P[c] and c not in M]); seat.clear(); lines.clear(); done += 1
+            if u != "robot": t = room(t)
             if B.Q.get(n): w = unit(n, u, m, t); sub.append((n, U[n]["t"] + .45 * U[n]["T"], NEXT * len(sub) if u == "robot" else 0, 0)); size = 1
             else:
                 before = dict(P[n], **{"in": u}); w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: clash(n), t); size = B.rad[n]

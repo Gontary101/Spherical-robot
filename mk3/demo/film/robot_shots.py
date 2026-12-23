@@ -12,7 +12,8 @@ A shot of this kind has "show" in film.json:
            not list (cables, pads) are there with the part they are linked to. "way": keys (m): the step's own piece is that far out on its line; "bare": without that piece
   led      keys 0 .. 1      the light lines; dark where nothing feeds them (the 12 V converter hangs on the battery bus: one pack is enough, cad/wiring.py)
   bench    {wheelL, wheelR, armF, armR, mast: keys over the shot}    the mechanism is moved by its joints alone: rad for the wheels, deg from the stowed pose for the arms, m for the mast;
-           "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg). Joints stay inside spec.py and below SPEED (checked)
+           "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg), "stand": true: it rests on a black steel stand (class Actors, stand), LIFT higher than
+           on its wheels, so that they turn freely. Joints stay inside spec.py and below SPEED (checked)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
   layout   true             every part on the floor as tools/robot_layout.py puts it
   build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball, a few mm above the floor); below 0 the recording
@@ -45,6 +46,7 @@ SHELL = r"(shell|web|side_pad|crown_pad|stop_strip|cap|plug|white_ring|edge_ring
 WHOLE = r"drive_[LR]|arm_act_.|cells_.|cell_ends_.|lidar|servo|camera_.|bearing\d_.|contactor|router|speaker_.|estop|fasteners.*"
 MANY = r"cells_.|cell_ends_.|fasteners.*"
 HZ = 96
+LIFT = .020                                                      # m: so much higher than on its wheels is the robot on the stand
 SMALL = .07                                                      # m: parts below this size are "small" while the robot is put together
 
 
@@ -67,7 +69,7 @@ def bench(F, s):
         v = np.abs(np.gradient(x, 1 / HZ)).max()
         if v > SPEED[k]: raise SystemExit(f"{s['id']}: {k} moves at {v:.2f}, the robot does at most {SPEED[k]}")
         if k.startswith("arm") and (x.min() < -1e-6 or x.max() > math.radians(SP.STOW_DEG - SP.MIN_DEG)) or k == "mast" and (x.min() < 0 or x.max() > SP.MAST_TRAVEL / 1e3 + 1e-6): raise SystemExit(f"{s['id']}: {k} leaves its range")
-    p0 = FS.STUDIO + np.array(b.get("at", [0, 0, SP.R / 1e3])); q0 = quat([0, 0, 1], math.radians(b.get("yaw", 180))); y = np.array([0, 1.0, 0]); B = {}; H = {k: np.array(v, float) for k, v in r["home"].items()}
+    p0 = FS.STUDIO + np.array(b.get("at", [0, 0, SP.R / 1e3 + (LIFT if b.get("stand") else 0)])); q0 = quat([0, 0, 1], math.radians(b.get("yaw", 180))); y = np.array([0, 1.0, 0]); B = {}; H = {k: np.array(v, float) for k, v in r["home"].items()}
     pose = lambda p, q: np.array([[*(p0 + turn(q0, a)), *mul(q0, c)] for a, c in zip(p, q)]); at = lambda v: np.repeat(np.asarray(v, float)[None], n, 0); still = at([1, 0, 0, 0])
     B["base"] = pose(at([0, 0, 0]), still)
     for w in ("wheelL", "wheelR"): B[w] = pose(at([0, 0, 0]), [quat(y, a) for a in J[w]])
@@ -138,6 +140,31 @@ class Actors(BF.Actors):
         self.whole = {n: o.data for n, o in self.parts.items()} if "section" in show else None
         self.glow = [(e, v, show["led"]) for e, v in self.led(1)] if "led" in show else []
         self.slide()
+        if show.get("bench", {}).get("stand"): self.stand()
+
+    def stand(self):
+        """Two forks on feet, black steel: the lower edges of the two side plates lie on them, a tongue between the plates keeps them from sliding off sideways. Its place follows from the CAD; it is
+        checked that both plates lie flat on both forks and that the weight stays between them in every pose of the shot."""
+        from mathutils.bvhtree import BVHTree
+        R = FS.shot_rec(self.s); home = {k: np.array(v, float) for k, v in FS.rec(self.s["rec"])["home"].items()}; J = json.load(open(os.path.join(BF.ROBOT, "parts.json")))["parts"]; plates = [BVHTree.FromObject(self.parts[f"plate_{t}"], bpy.context.evaluated_depsgraph_get()) for t in "LR"]; ys = [np.linspace(J[f"plate_{t}"][5][1], J[f"plate_{t}"][5][4], 9)[1:-1] for t in "LR"]
+        edge = lambda x: [min(h[0].z if (h := b.ray_cast(Vector((x, y, -1)), Vector((0, 0, 1))))[0] else 9 for y in Y) for b, Y in zip(plates, ys)]; low = min(min(edge(x)) for x in np.linspace(-.25, .25, 101)); w = .015
+        X = next((x for x in np.arange(.200, .230, .002) if all(abs(z - low) < 1e-4 for sg in (1, -1) for a in np.linspace(-w, w, 7) for z in edge(sg * x + a))), None)
+        if X is None: raise SystemExit(f"{self.s['id']}: no place for the forks of the stand under the plates")
+        z0 = -float(R["B"]["base"][0][2]); top = low - 2e-5; outer = max(max(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") + 4e-4; inner = min(min(abs(J[f"plate_{t}"][5][1]), abs(J[f"plate_{t}"][5][4])) for t in "LR") - .001; B = [(-X + .025, X - .025, -.02, .02, z0, z0 + .010)]
+        for x in (-X, X): B += [(x - .025, x + .025, -.21, .21, z0, z0 + .010), (x - w, x + w, -w, w, z0 + .010, top - .010), (x - w, x + w, -outer, outer, top - .010, top), (x - w, x + w, -inner, inner, top, top + .0035)]
+        b = bmesh.new()
+        for a in B:
+            v = bmesh.ops.create_cube(b, size=1)["verts"]
+            for q in v: q.co = [a[2 * i] if q.co[i] < 0 else a[2 * i + 1] for i in range(3)]
+            bmesh.ops.bevel(b, geom=list({e for q in v for e in q.link_edges}), offset=.0008, segments=2, affect="EDGES", profile=.5)
+        m = bpy.data.meshes.new("stand"); b.to_mesh(m); b.free(); m.materials.append(RM.material("battery", "stand")); o = bpy.data.objects.new("stand", m); self.col.objects.link(o); p, q = R["B"]["base"][0][:3], R["B"]["base"][0][3:7]; o.location = p; o.rotation_mode = "QUATERNION"; o.rotation_quaternion = q; self.parts["stand"] = o; self.meta["stand"] = dict(self.meta["plate_L"], body="stand", look="battery")
+        P = [(J[n][6], np.array(J[n][7]), self.meta[n]["body"]) for n in self.parts if n in J and J[n][6]] + [(J[n][6], np.array(J[n][7]), J[n][1]) for n in {k.split("#")[0] for k in self.parts} if n in J and n not in self.parts and J[n][6]]; far = []
+        for k in range(0, len(R["t"]), 8):
+            c = np.zeros(3); u = np.array(R["B"]["base"][0][3:7]) * [1, -1, -1, -1]
+            for g, x, body in P: e = body if body in R["B"] else "base"; c += g * turn(u, np.array(R["B"][e][k][:3]) + turn(np.array(R["B"][e][k][3:7]), x - (home.get(e, np.zeros(3)) if e != "base" and not e.startswith("wheel") else 0)) - np.array(p))
+            far.append(c / sum(g for g, *_ in P))
+        far = np.abs(far).max(0); print(f"stand: forks at x = {X:.3f} m, {sum(g for g, *_ in P):.1f} kg, its middle at most {1e3 * far[0]:.0f} mm along and {1e3 * far[1]:.0f} mm across from the middle of the forks (they reach {1e3 * X:.0f} and {1e3 * outer:.0f})", flush=True)
+        if far[0] > X - .02 or far[1] > outer - .01: raise SystemExit(f"{self.s['id']}: this would tip off the stand")
 
     def singles(self):
         """Every part an object of its own; it lies as robot_layout.json says."""

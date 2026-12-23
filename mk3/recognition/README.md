@@ -18,7 +18,7 @@ in 40 m of longer ones. At night the network takes bollards for people. What a n
 | **where it is** | person and ball up to 3.5 m: 4 to 7 cm (median) | half hidden things: one in four metres too near |
 | dusk, night | person at dusk 45 of 53, at night 41 of 53 with the lower threshold; ball at night 9 of 33 | night: 8 false people in 20 m, nearly all bollards |
 | what a name does | only adds caution: in every drive `less` = 0 | |
-| what it costs in time | @@DAY@@ Night past the bollards: 104 s instead of 72 s, and one of two drives stands 89 s | |
+| what it costs in time | By day where no name is needed: 3 % more in all, 6 % at worst (five pairs of drives, "What the names cost"). Night past the bollards: 104 s instead of 72 s, and one of two drives stands 89 s | |
 | **not proven** | "follow me": **not reliable** (@@TABLE@@). A dog in the scene, a door, real pictures from this camera, the run time on the Orin NX (11 to 19 ms a picture is an estimate) | |
 
 **Names are off by default.** Who switches them on: by day, for "lost ball" and for caution. Not at night, not for "follow me".
@@ -251,6 +251,22 @@ Two more faults were found on the way and repaired; neither has shown a gain in 
 And a parked bicycle got a person's distance from the planner, which closed the way to that place (`test_parked_bicycle`). At ten moments of the search in seeds 4 and 5 the planner's list of people within 3.5 m of the robot held 34 entries that were nobody, 1 to 6 at a time: 21 were bicycles and things that the LiDAR tracker follows as if they might walk (so also without names), 12 were parked bicycles added by the names (cured), one a false person.
 
 The table on one frozen copy, twelve seeds (0 to 5 all tuned on, 20 to 25 not looked at), is still to come: at least 10 of 12 and at least 5 of 6 in 20 to 25 must arrive. It only decides whether the counted seeds 10 to 17 are driven, and only those are proof. They have not been driven.
+
+### What the names cost by day where no name is needed
+
+`trial.py no_stairs` (to the bookshop and the library desk without stairs) and `first_aid`, seeds 0 to 2, one drive each with and without names, all on one machine (autonomy cc95b16d, c6rc3). 0 touches and `less` = 0 in all twelve.
+
+| mission, seed | with names | without | |
+|---|---|---|---|
+| no_stairs 0 | 114.7 s | **not arrived** (110.5 s, "tried 8 times, did not get through") | not compared |
+| no_stairs 1 | 49.9 s | 49.0 s | + 2 % |
+| no_stairs 2 | 47.0 s | 44.2 s | + 6 % |
+| first_aid 0 | 59.6 s | 58.8 s | + 1 % |
+| first_aid 1 | 61.6 s | 61.5 s | + 0 % |
+| first_aid 2 | 61.8 s | 58.9 s | + 5 % |
+| the five that arrive both times | 279.9 s | 272.4 s | **+ 3 %** |
+
+That seed 0 arrives only with names is one drive, and no proof that names helped.
 
 ### How to make "follow me" robust (an idea, NOT tried)
 
