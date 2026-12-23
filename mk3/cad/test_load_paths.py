@@ -27,6 +27,23 @@ class LoadPaths(unittest.TestCase):
                 hole = B.cyl(1.65, (x, side * B.YP, -79), (x, side * (B.YP - B.RAIL), -79))
                 self.assertAlmostEqual(deck.intersect(hole).Volume(), hole.Volume(), places=4)
 
+    def test_tap_stops_at_first_rail(self):
+        parts = {"deck": B.Part("deck", B.deck(), "base", "alu_dark", rho="al7075")}
+        joints = []
+        for side, sign in zip("LR", (1, -1)):
+            name = "plate_" + side
+            limits = sorted([sign * B.YP, sign * B.YO])
+            parts[name] = B.Part(name, B.box(-155, 155, *limits, -100, -60), "base", "alu_dark", rho="al")
+            for i, x in enumerate(B.DECK_X):
+                joints.append(B.Joint(f"deck_screw_{side}{i}", 4, (x, sign * B.YO, -79.), (0, -sign, 0),
+                                      [name, "deck"], head="FHCS", grade="8.8", L=12, tap_first_wall=True))
+        B.kernel.apply_joints(parts, joints)
+        for j in joints:
+            self.assertTrue(j.info["through_tapped"])
+            self.assertEqual(j.info["engagement"], 7.)
+            self.assertEqual(j.info["tapped_depth"], 7.)
+        self.assertAlmostEqual(parts["deck"].shape.Volume(), 137759.73377, places=2)
+
     def test_peak_matches_direct(self):
         rng = np.random.default_rng(591)
         for n in (3, 73):

@@ -146,11 +146,15 @@ extended below the lives that were tested (De Biasi and others, 2026: 41 MPa at 
 3. 200 times, about once a second. Then 10 times with a segment that was in the freezer over night, taken out at once.
 4. Passed: no white line and no crack at the web's root, at the nuts, at the lip; after 10 minutes the lip stands within 1 mm of where it was. Not passed: do not use the batch, ask for fresh powder or another service.
 
-## The deck: bend it soft, then age it
+## Load-path prototypes only
 
-The deck is the one sheet that is not 5052. For the order: "6061-T4, 3 mm, laser cut and deburred. Bend as delivered (T4), inner radius 3 mm; press in the PEM nuts; then age 8 h at 175 C to T6, 240 MPa yield
-at least, with a certificate of it. Do not bend 6061-T6: it cracks." Afterwards lay it on a flat table: it may rock by 0.5 mm at most, else press it flat by hand. A workshop without an oven buys the ageing from a heat treater, it is a standard cycle.
-Anodise last.
+The numerical examples above predate the change of flange, fastener circle and root. Keep the tests but measure the forces and strains again. In particular, keep the 18 through-arch holes on **233.5 mm radius**. The square tube stays centred at 236.5. Using its centre for the holes opens the nut pockets into the flexible web. Inspect the printed ligaments and pocket floors, and check radial runout with the ring assembled. Test the arch wall, nut retention and polymer creep under sustained preload before relying on these joints.
+
+### Machined deck
+
+Do not use the former sheet-metal drawing for this candidate. Mill the channel from stress-relieved 7075-T651 plate. Require certified minima of 430 MPa yield and 490 MPa tensile for the relevant stock thickness and directions. Check through-thickness properties and corrosion protection. Rough both faces in stages and measure flatness and rail spacing unclamped before finishing. The 300 × 120 mm channel has a 4 mm web, 7 mm rails, inside R4, outside R7. Keep the IMU datum and four windows.
+
+Tap 14 M4 × 0.7 holes through the rails. Preserve the countersinks in the side plates. Use M4 × 12 flat-head 8.8 screws, no clinch nuts here. Mask threads during anodising. Measure the installed length, effective engagement, torque–tension scatter, thread stripping load and clearance to the moving drawer. Check that removing the short ears does not expose a path for loose payload. The nominal assembly and linear calculations cannot qualify these details.
 
 ## Service
 

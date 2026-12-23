@@ -341,6 +341,7 @@ class Joint:
     T: float | None = None          # tightening torque (N m) where the thread allows less than the screw (soft thread of a bought part)
     # filled in by apply()
     info: dict = field(default_factory=dict)
+    tap_first_wall: bool = False   # channel or tube, tap only the first wall pierced by the screw
 
 
 def _member_interval(shape, seat, n):
@@ -403,8 +404,12 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
         mat = thread_m.rho if thread_m is not None else None
         if j.end == "tap":
             eng_min = ENGAGE.get(mat, 1.5) * d
-            avail = max(b for a, b in ivs[-1]) - t_enter_thread
-            blind = avail > 0 and True
+            far = max(b for a, b in ivs[-1])
+            if j.tap_first_wall:
+                far = min(b for a, b in ivs[-1] if b > 0)
+                if any(far < a < far + 1.0 for a, b in ivs[-1]):
+                    raise RuntimeError(f"joint {j.name}: insufficient drill clearance behind first wall")
+            avail = far - t_enter_thread
             grip = t_enter_thread
             need = grip + eng_min
             Ls = [L for L in LEN[j.head] if L >= need - 1e-6]
@@ -415,6 +420,8 @@ def apply_joints(parts: dict, joints: list[Joint]) -> list[Part]:
                 Ls = Ls[::-1]
             L = j.L or (Ls[0] if Ls else LEN[j.head][-1])
             eng = L - grip
+            if j.tap_first_wall and not eng_min - 1e-6 <= eng <= avail + 1e-6:
+                raise RuntimeError(f"joint {j.name}: engagement {eng:g} outside {eng_min:g} ... {avail:g} mm")
             # tapped depth: engagement + 2 pitches, never deeper than the member
             depth = min(eng + 2 * PITCH[d] + 1.0, avail)
             cuts.setdefault(thread_m.name, []).append(cyl(TAPDRILL[d] / 2, seat + n * (t_enter_thread - 1.0), seat + n * (t_enter_thread + depth)))

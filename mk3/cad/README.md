@@ -244,10 +244,9 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
-- **Ends of pan and deck** (8 places) stand off the plates by 1.5 mm. The flanges go on to |x| 150, with screws at 140 and 120 (pan), 138 and 120 (deck); beyond a round relief the sheet is only there as an ear that carries
-  the side of the drawer's room. So in a landing the plate leans on flange and screws, never on the edge of a sheet. Letting the ends bear was tried, with shims chosen by feeler gauge: the plate comes in at an
-  angle, the last band of the sheet beside the bend took it all and yielded (deck 0.53, pan 0.24 of 1.15); no fit cures that. What made it possible to leave them off is the rim that gives way.
-- **Deck** of 6061, bent while soft (T4) and aged afterwards (T6): the ends of its flanges take some 190 MPa in a hard tilted landing, 5052 yields at 193, this at 240. How to order it: PRINTING.md.
+- **Pan ends** retain the four reliefs and 1.5 mm stand-off. The pan screws and flanges carry load. The projecting sheet edges must stay free under load.
+- **Deck candidate** is one machined 7075-T651 channel, ending with both rails at |x| 150. It has no bend reliefs or overhanging ears. The M4 screws at |x| 138, 120, 70 and the centre engage the rails directly. See PRINTING.md for build assumptions. Earlier strength, access and clearance numbers in this guide are historical until repeated on this geometry.
+- **Printed rim candidate** keeps the 1.5 mm web and the 3 mm seam. Its through-arch nuts move to r 233.5. A tangent curve spreads bending from r 238 to 249. Rerun the wheel contact calculation after changing its stiffness.
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the
