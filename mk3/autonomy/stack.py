@@ -239,6 +239,8 @@ class Autonomy:
     def step(self, p):
         t0 = time.process_time()
         self.t = t = p["t"]
+        if p.get("mount") is not None:                              # LiDAR against IMU, found by slam/lio.py: a turn about its optical centre
+            p["lidar"] = (p["lidar"] - [0, 0, LIDAR_Z]) @ np.asarray(p["mount"]).T + [0, 0, LIDAR_Z]
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
         if p.get("lost") and self.map is not None:                  # slam/lio.py: no scan fits any more, or in somebody's hands, or falling
@@ -270,7 +272,10 @@ class Autonomy:
         self.acc = tuple(min(max(10 * (a - b), -m), m) for a, b, m in ((p["v"], self.v, 4.0), (p["w"], self.w, 10.0)))
         self.pos, self.yaw, self.v, self.w = pos, yaw, p["v"], p["w"]
         self.low = p.get("mast", UP) < UP - 0.003                    # still on its way up: its scans are not used, and the robot stands
-        self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"][:0] if self.low else p["lidar"], np.concatenate(p["depth"]), self.tracker)
+        if not self.low:
+            self.map.level(pos, R, p["lidar"])
+        self.map.update(t, pos, R, np.array([0, 0, LIDAR_Z]), p["lidar"][:0] if self.low else p["lidar"], np.concatenate(p["depth"]), self.tracker,
+                        stands=p.get("stands", False) and bool(self.sure))
         if self.low or p.get("mode") in ("getup", "ball", "unfold"): # judged on its feet only
             self.health = Health()
         else:

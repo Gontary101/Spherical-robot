@@ -55,6 +55,7 @@ class ElevationMap:
         self.votes, self.t_hole = f(0.0), f(NEVER)                  # rays that went through the floor stored there (fast.seen_through); when that took it out of the map
         self.t = 0.0
         self.fine = FineMap()
+        self.spot0 = True                                          # the first _guess
         self.spot = self.before = None                             # where the robot was put down (_guess); what an earlier map knew to be plain ground: f(X, Y)
 
     # ---------------------------------------------------------------- indexing
@@ -115,9 +116,41 @@ class ElevationMap:
         self.org += [dj * CELL, di * CELL]
 
     # ---------------------------------------------------------------- update
-    def update(self, t, pose, R, lidar_o, lidar, depth, tracker=None):
+    def level(self, pose, R, lidar, least=80):
+        """Moves the map, as one piece, onto the ground of this scan, before that is laid down. The height of the pose wanders by centimetres while the robot goes to and
+        fro in one place, and what is left of its tilt turns with it (the mast has play; before slam/lio.py knows the mounting it is 0.5 deg, 5 cm at 6 m): laid on
+        top of each other as they come, two looks at level ground make steps of it, and it is closed. The scan itself is not changed, so nothing creeps after the
+        map, and steps within map or scan stay what they are. Only small moves, and only where most of the ground that both know agrees."""
+        P = lidar @ R.T
+        r = np.hypot(P[:, 0], P[:, 1])
+        P = P[(r > 0.6) & (r < 6.0)]
+        i, j = self.idx(P[:, 0] + pose[0], P[:, 1] + pose[1])
+        k = (i >= 0) & (j >= 0) & (i < self.N) & (j < self.N)
+        q = i.clip(0, self.N - 1) * self.N + j.clip(0, self.N - 1)
+        d = P[:, 2] + pose[2] - self.h.ravel()[q]
+        k &= (np.abs(d) < 0.15) & (self.t_hit.ravel()[q] < 0)      # ground, not things
+        _, q, n = np.unique(q[k], return_inverse=True, return_counts=True)
+        if len(n) < least:
+            return
+        mean = lambda a: np.bincount(q, a[k]) / n  # noqa: E731
+        d, X = mean(d), np.c_[np.ones(len(n)), mean(P[:, 0]), mean(P[:, 1])]
+        f = np.array([np.median(d), 0.0, 0.0])
+        for tol in (0.08, 0.05, 0.03):
+            ok = np.abs(d - X @ f) < tol
+            if ok.sum() < least:
+                return
+            f = np.linalg.solve(X[ok].T @ X[ok] + np.diag([0.0, 5.0, 5.0]), X[ok].T @ d[ok])
+        if ok.mean() < 0.6:
+            return
+        f = np.clip(f, [-0.03, -0.012, -0.012], [0.03, 0.012, 0.012])                 # (3 cm and 0.7 deg from one scan to the next: the mast jumps by 0.57 deg)
+        x, y = [(self.org[a] + (np.arange(self.N) + 0.5) * CELL - pose[a]).astype(np.float32) for a in (0, 1)]
+        self.h += (f[0] + f[1] * x)[None, :].astype(np.float32) + (f[2] * y)[:, None].astype(np.float32)
+        self.fine.shift(f, pose)
+
+    def update(self, t, pose, R, lidar_o, lidar, depth, tracker=None, stands=True):
         """pose: x, y, z of the axle centre. R: body attitude in the odometry frame. lidar_o: optical centre, body frame. lidar,
-        depth: points in the body frame."""
+        depth: points in the body frame. stands: both wheels carry load, and slam knows where that is: the only proof that there is ground under the robot, which no
+        sensor sees (_guess)."""
         self.t = t
         self._recentre(pose[:2])
         if t - self.t_thru > 2.0:
@@ -203,7 +236,13 @@ class ElevationMap:
         with np.errstate(invalid="ignore"):
             wrong = outline(X, Y, ch, sh, -0.03) & (h[a, b] > pose[2] - AXLE + 0.22 + 0.3 * np.hypot(X, Y))
         h[a, b][wrong], hit[a, b][wrong], born[a, b][wrong] = np.nan, NEVER, NEVER
-        if self.spot != ():
+        # and under it there is ground, whatever took its height out of the map (a thing forgotten, _stuck): from where it stands no sensor sees it again, and it
+        # does not move onto ground nobody has seen: it would stand there for good
+        if self.spot == () and stands:
+            a, b = [int((pose[k] - corner[k]) / CELL) for k in (1, 0)]
+            if np.isnan(h[a - 2:a + 3, b - 2:b + 3]).any() and self.t_hole[sl_i, sl_j][a - 8:a + 9, b - 8:b + 9].max() < t - 20.0:
+                self.spot = None
+        if self.spot != () and (self.spot is not None or stands):
             self._guess(pose, h, var, seen, corner, n)
         for a, b in zip(layers, win):
             a[sl_i, sl_j] = b
@@ -319,6 +358,8 @@ class ElevationMap:
             x, y = [corner[k] + (np.arange(n) + 0.5) * CELL for k in (0, 1)]
             X, Y = np.meshgrid(x, y)
             m = np.hypot(X - pose[0], Y - pose[1])
+            r = r if self.spot0 else 0.45                          # later: no further than a foot at rest may stand from an edge (0.32 + 0.20 m), or it fills a drop
+            self.spot0 = False
             m = ((m < r) | (m < 2 * r) & self.before(X, Y) if self.before is not None else m < r) & np.isnan(h)
             self.spot, self.before = (np.c_[X[m], Y[m]], self.t, pose[:2].copy(), pose[2] - AXLE), None
         Q, t0, xy, zc = self.spot
@@ -391,6 +432,14 @@ class FineMap:
         self.T, self.W, self.S, self.F = np.full((n, n), -1.0), np.zeros((n, n)), np.zeros((n, n)), np.zeros((n, n))
         self.lo = None
         self.out = None
+
+    def shift(self, g, xy):
+        """Raise the map by g[0] and turn it by the slopes g[1:] about xy (ElevationMap.level)."""
+        if self.lo is not None:
+            x, y = [(self.lo[a] + (np.arange(self.N) - self.lo[a]) % self.N + 0.5) * self.CELL - xy[a] for a in (0, 1)]
+            up = g[0] + g[1] * x[None, :] + g[2] * y[:, None]
+            self.H += up
+            self.G += up
 
     def _move(self, xy):
         """Forget the cells that leave the window."""
@@ -550,6 +599,7 @@ class Track:
         self.r = 0.25
         self.still, self.spot = 0.0, (z[0], z[1], t)
         self.far = 0.0                                                 # farthest it has been from where it was first seen
+        self.trail = [[t, z[0], z[1], False]]                          # where it has been, every 10 cm; have rays gone through there since?
         Track.n_id += 1
         self.id = Track.n_id
 
@@ -589,6 +639,22 @@ class Track:
         if math.hypot(self.x[0] - self.spot[0], self.x[1] - self.spot[1]) > 0.35:
             self.spot = (self.x[0], self.x[1], t)
         self.still = t - self.spot[2]
+        if math.hypot(self.x[0] - self.trail[-1][1], self.x[1] - self.trail[-1][2]) > 0.10:
+            self.trail = self.trail[-59:] + [[t, self.x[0], self.x[1], False]]
+
+    def left_open(self, o, L):
+        """Do rays go through at least half of the places it has left (0.45 m and more from where it is now), at its height? Things that come into view piece by piece
+        as the robot drives by, or a wall behind a door that is ajar, move as well, but the pieces seen first are still there, or hidden again."""
+        far = [q for q in self.trail if math.hypot(q[1] - self.x[0], q[2] - self.x[1]) > 0.45]
+        for q in far:
+            if not q[3]:
+                u, w = q[1] - o[0], q[2] - o[1]
+                r = max(math.hypot(u, w), 0.1)
+                a = ((L[:, 0] - o[0]) * u + (L[:, 1] - o[1]) * w) / r                 # how far each ray goes in that direction
+                k = L[a > r + 0.25]
+                e = r / a[a > r + 0.25]
+                q[3] = bool((np.hypot(o[0] + (k[:, 0] - o[0]) * e - q[1], o[1] + (k[:, 1] - o[1]) * e - q[2]) + 0.5 * np.abs(o[2] + (k[:, 2] - o[2]) * e - self.mid) < 0.10).any())
+        return 2 * sum(q[3] for q in far) >= len(far) > 0
 
 
 class Tracker:
@@ -626,7 +692,7 @@ class Tracker:
         for x, y, _ in self.settled:
             fresh &= np.hypot(L[:, 0] - x, L[:, 1] - y) > 0.5
         near, b = np.zeros(len(L), bool), born.ravel()[c]
-        stood = (b > 0) & (b < t - 2.0)                                # where something has been for more than 2 s: not somebody who walks past it
+        stood = (b > NEVER / 2) & (b < t - 2.0)                                # where something has been for more than 2 s: not somebody who walks past it
         for k in self.tracks:
             if k.hits >= 3:
                 d = np.hypot(L[:, 0] - k.x[0], L[:, 1] - k.x[1])
@@ -712,7 +778,7 @@ class Tracker:
         large as a person at that distance: the few points between other things are a new thing at every step."""
         b, q = born.ravel(), 0.3 * 1900.0 * len(L) / (360 * 59)
         person = lambda z, k: len(k) > q / max(float(np.sum((z - o[:2]) ** 2)), 1.0) and np.ptp(L[k, 2]) > 0.4  # noqa: E731
-        C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > 0) & (b[c[k]] < t - 2.0))).mean() > 0.6 and person(z, k) and up(z, k)]
+        C = [(z, k) for z, k in self._clusters(L, np.flatnonzero(body), o, corner, n, 0.8) if (~((b[c[k]] > NEVER / 2) & (b[c[k]] < t - 2.0))).mean() > 0.6 and person(z, k) and up(z, k)]
         for s in self.suspects:
             s.predict(t)
             q = min(C, key=lambda a: np.linalg.norm(a[0] - s.x[:2]), default=None)
@@ -721,14 +787,10 @@ class Tracker:
                 C = [a for a in C if a is not q]
         go = []
         for s in self.suspects:
-            if s.hits >= 3 and not s.left:                           # a ray right through the middle of where it was (not above or below)
-                u = s.z0 - o[:2]
-                r = max(float(np.hypot(*u)), 0.1)
-                d = L - o
-                a = (d[:, 0] * u[0] + d[:, 1] * u[1]) / r
-                k = a > r + 0.25
-                e = r / a[k]
-                s.left = bool((np.hypot(o[0] + d[k, 0] * e - s.z0[0], o[1] + d[k, 1] * e - s.z0[1]) + 0.5 * np.abs(o[2] + d[k, 2] * e - s.mid) < 0.10).any())
+            if s.seen < t:                                           # where it is thought to be by now proves nothing
+                continue
+            if s.hits >= 3 and not s.left:
+                s.left = s.left_open(o, L)
                 i, j, q = int((s.x[1] - corner[1]) / CELL), int((s.x[0] - corner[0]) / CELL), int(math.floor(s.mid * 10))
                 if 0 < i < n - 1 and 0 < j < n - 1:
                     m = thru[i - 1:i + 2, j - 1:j + 2]

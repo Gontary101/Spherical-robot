@@ -20,7 +20,8 @@ import fast
 import paths  # noqa: F401
 import spec
 from fast import HAVE, sweep
-from perception import AXLE, CELL, outline
+from lowlevel import LowLevel
+from perception import AXLE, CELL, NEVER, outline
 
 # outline of the deployed robot seen from above, from spec.py: the ball, and the arms' tips fore and aft (offset along the
 # heading, radius of a disc around them)
@@ -52,7 +53,7 @@ class Caps:
     flight = 0.56                           # (with stairs) steepest staircase, rise over tread: 150 / 300 mm is climbed, 160 / 290 is not
     landing = 0.80                          # (without) m of flat ground before and behind an edge: longer than the robot's stance
     second = 0.06                           # m, a change of height there that counts as another edge; lower ones are rolled over
-    v_max, w_max = 2.0, fast.W_MAX                 # m/s, rad/s
+    v_max, w_max = min(2.0, getattr(LowLevel, "V_OWN", 2.0)), fast.W_MAX      # m/s, on ground that only its own map calls smooth (control/lowlevel.py); rad/s
     v_climb = 0.35
     v_dark = 0.3                            # ground of which nobody can tell: as fast as the robot can stop inside what it knows
     v_guess = 0.35                          # onto ground whose height is only filled in: a step of 30 mm there tips the robot over at 1 m/s
@@ -115,7 +116,7 @@ class Terrain:
     LAYERS = dict(tall=(bool, False), low_t=(np.float32, -1e9), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
                   rough=(np.float32, 0.0), known=(bool, False), close=(bool, False), look=(np.uint8, 0), tw0=(np.float32, 0.0), tw45=(np.float32, 0.0), felt=(bool, False),
                   tall_at=(np.float32, 0.0), sure=(np.float32, 0.0), what=(np.uint8, 0), looked=(np.float32, -1e9), line_up=(np.float32, 0.0), doubt=(bool, False), turns=(np.uint8, 0), z1=(np.float32, 0.0), ramp=(bool, False), ramp_way=(np.float32, 0.0),
-                  drop=(bool, False), rim=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
+                  drop=(bool, False), rim=(bool, False), again=(bool, False), stood=(bool, False), low=(bool, False), steep=(bool, False), sx=(np.float32, 0.0), sy=(np.float32, 0.0))
     CLOSE = 2.0                             # m from which the shape of an edge can be told
     PIT, PROVEN = 4, 20.0                   # cells in a quarter of a metre; s
     VOID = (1.30, 5)                        # m, looks: in view that close that often and still without a height: a drop. From 1.3 m a flight that
@@ -155,6 +156,20 @@ class Terrain:
                         a[tuple(sl)] = v
                 setattr(self, k, a)
             self.org = self.m.org.copy()
+
+    def forget(self, xy, r=3.0):
+        """No way left: what was closed from afar and is farther off than r has to be seen again, once for every place. Not drops, nor what may be one."""
+        self._follow()
+        m, n = self.m, self.m.N
+        X, Y = [m.org[k] + (np.arange(n) + 0.5) * CELL - xy[k] for k in (0, 1)]
+        low = ndi.binary_dilation(self.drop | self.rim | self.low | (self.look > 0), iterations=6)
+        k = ndi.binary_dilation(self.tall | self.steep | (self.edge > 0), iterations=2) & (X[None, :] ** 2 + Y[:, None] ** 2 > r * r) & ~low & ~self.close & ~self.again
+        self.again |= k
+        m.h[k], m.var[k], m.ev[k], m.hb[k], m.up[k] = np.nan, 1.0, 0.0, 0, 0.0
+        m.t_hit[k] = m.born[k] = NEVER
+        for q in ("tall", "steep", "edge", "tall_at", "line_up", "known", "close", "doubt", "rough"):
+            getattr(self, q)[k] = 0
+        return int(k.sum())
 
     def update(self, xy, half=96):
         self._follow()
@@ -554,6 +569,8 @@ class Atlas:
         if (self.shut.any() or self.n_narrow) and t - self.t_forgot > 40.0:
             self.shut[:], self.since[:], self.dirty, self.t_forgot = False, np.inf, True, t
             self.narrow[:], self.tight[:] = -np.inf, np.inf
+            return True
+        return False
 
     def at(self, x, y):
         """Seconds to the goal at points: the best cell within one of them."""
@@ -841,7 +858,8 @@ class GlobalPlanner:
         self.atlas.fits(np.broadcast_to(mx, ok.shape), np.broadcast_to(my, ok.shape), L["seen"], L["until"], t)
         self.atlas.field(to(*g), t)
         if not np.isfinite(self.atlas.at(*[np.array([q]) for q in to(*self.here)])).any():
-            self.atlas.forget(t)
+            if self.atlas.forget(t):                                # (its own window too, or it closes the same places again in the next moment, unseen)
+                self.T.forget(self.here)
         n, rim = ok.size, np.ones(ok.shape, bool)
         rim[1:-1, 1:-1] = False
         i, j = np.nonzero(rim & ok)

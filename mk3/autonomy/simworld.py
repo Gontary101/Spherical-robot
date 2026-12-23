@@ -7,6 +7,7 @@ What the autonomy may know leaves through sense(): LiDAR and depth points, a dri
 state. Ground truth stays in here.
 """
 import math
+import os
 
 import mujoco
 import numpy as np
@@ -80,16 +81,24 @@ class Glass:
         return z * self.scale[0 if front else 1] + self.K * z * z * math.sqrt(0.5) * (m + r.normal(0, 1, n)), ok
 
 
+CAM_OFF = float(os.environ.get("CAM_OFF", 0.3))                      # deg per axis: assumed, like the LiDAR's before slam/lio.py finds it; nobody estimates this one
+MOUNT = [float(q) for q in os.environ.get("MOUNT", "0.354,0.08").split(",")]      # tilt of the LiDAR, deg per axis: before and after slam/lio.py has found it
+AMP, HURST = 0.254e-3, 0.88                 # height error that belongs to the place: waves of 12 to 1200 m, amplitude AMP * length^HURST (m)
+
+
 class Odometry:
     """Pose estimate in the odometry frame. "lio": LiDAR-inertial odometry with the error measured on mk3/slam's own filter
     (README there, test drives 101 to 104, the worse end): a share of the way fixed to the body (it cancels on a round), a heading that
-    wanders for good and bends the way after it, and a fast error that does not grow. Creeping or standing it also slides (SLIDE): straight on,
+    wanders for good and bends the way after it, and a fast error that does not grow. Height and tilt as measured on version 2 of the filter (SLAM agent, 23 Dec, 9
+    drives in full physics): the height is off by a random walk with the way (13 mm median after 20 m) and by an error that belongs to the place (14, 34, 84 mm rms between
+    places 10, 30, 100 m apart); the LiDAR is tilted against the body, fixed (0.5 deg; 0.08 per axis once the filter has found its mounting: 6 s after half a turn on the
+    spot, or 60 s) and by the play of its mast (0.17 deg per axis, to the side it is pushed to by more than 0.3 m/s^2: assumed, not measured). Creeping or standing it also slides (SLIDE): straight on,
     with a slow swing on top, which together give the largest slips measured within 2, 5 and 10 s. "wheel": LiDAR odometry lost, encoders and a biased gyro; whoever builds the map registers the
     scans against it and hands the correction back (correct())."""
 
     def __init__(self, mode, rng, x, y, z, yaw):
         self.mode, self.r = mode, rng
-        self.bias = rng.choice([-1, 1], 3) * [0.0015, 0.006, 0.0065]                        # ahead, sideways, up; per metre driven
+        self.bias = rng.choice([-1, 1], 2) * [0.0015, 0.006]       # ahead, sideways; per metre driven
         self.zb = rng.normal(0, 0.003)
         self.fast = np.zeros((2, 4))
         self.scale, self.gyro = 1 + rng.normal(0, 0.02), 0.01 + rng.normal(0, 0.01)
@@ -97,10 +106,33 @@ class Odometry:
         self.jit = np.zeros(4)
         self.p = np.array([x, y, z, yaw], float)                   # dead reckoning (wheel)
         self.c = np.zeros(3)                                       # correction: rotation about the origin, then shift
-        self.tilt = rng.normal(0, math.radians(0.5), 2)            # per axis; standing after switching on 0.6 to 0.75 deg in total, 0.42 to 0.55 once it has driven (SLAM agent)
+        self.mount, self.found = [rng.normal(0, math.radians(q), 2) for q in MOUNT]
+        self.play, self.push, self.turned, self.settled, self.age, self.was = rng.choice([-1.0, 1.0], 2), np.zeros(2), 0.0, 0.0, 0.0, (yaw, 0.0)
+        a, lam = rng.uniform(0, 2 * math.pi, 12), np.geomspace(12, 1200, 12)
+        self.waves = 2 * math.pi / lam * np.array([np.cos(a), np.sin(a)]), rng.uniform(0, 2 * math.pi, 12), AMP * lam ** HURST
+        self.walk, self.high = 0.0, self._place(x, y)
         self.loose, self.slid, self.way = 2, rng.uniform(0, 60), None                      # what holds it (perception.holding); s of sliding; fixed direction (odometry frame)
         self.last = np.array([x, y])
         self.truth = np.array([x, y, z, yaw], float)
+
+    def _place(self, x, y):
+        (kx, ky), f, a = self.waves
+        return float((a * np.cos(kx * x + ky * y + f)).sum())
+
+    @property
+    def tilt(self):
+        """Of the LiDAR against the body, about its x and y (rad)."""
+        return (self.found if self.settled > 6.0 or self.age > 60.0 else self.mount) + math.radians(0.17) * self.play
+
+    def _mast(self, s, dt):
+        w = (yaw := s["yaw"]) - self.was[0]
+        w = (w + math.pi) % (2 * math.pi) - math.pi
+        a = np.array([-s["v"] * w / dt, (s["v"] - self.was[1]) / dt])                       # about x: pushed sideways; about y: lengthwise
+        self.push += min(dt / 0.1, 1.0) * (a - self.push)
+        self.play = np.where(np.abs(self.push) > 0.3, np.sign(self.push), self.play)
+        self.turned += abs(w) if abs(s["v"]) < 0.1 else 0.0
+        self.settled += dt if self.turned > 0.95 * math.pi else 0.0
+        self.age, self.was = self.age + dt, (yaw, s["v"])
 
     SLIDE = np.array([[0.0035, 0.005], [0.0072, 0.0124], [0.016, 0.0196]])                  # m/s and m of swing in 10 s: between walls, beside one, in the open
 
@@ -113,13 +145,15 @@ class Odometry:
         self.last = pos[:2].copy()
         self.truth[:] = pos[0], pos[1], pos[2], yaw
         r = self.r
+        self._mast(s, dt)
         if self.mode == "lio":
             c, s_ = math.cos(yaw), math.sin(yaw)
             ahead = c * d[0] + s_ * d[1]
             q = d + ahead * (self.bias[0] * np.array([c, s_]) + self.bias[1] * np.array([-s_, c]))
             c, s_ = math.cos(self.e[3]), math.sin(self.e[3])
             self.e[:2] += np.array([c * q[0] - s_ * q[1], s_ * q[0] + c * q[1]]) - d
-            self.e[2] += ahead * self.bias[2]
+            self.walk += math.sqrt(ds) * r.normal(0, 0.0045)
+            self.e[2] = self.walk + self._place(*pos[:2]) - self.high
             self.e[3] += math.sqrt(ds) * r.normal(0, math.radians(0.032))
             g = 0.35 if ds < 0.03 * dt else min(max((0.8 - ds / dt) / 0.4, 0.0), 1.0)        # standing a third of it, driving: in the errors above
             if g > 0.0:
@@ -172,6 +206,7 @@ class Sim:
         self.w = w = world
         self.seed = seed
         self.rng = np.random.default_rng(world.seed * 7 + seed + 17)
+        self.cam_off = np.radians(CAM_OFF) * np.random.default_rng([world.seed, seed, 5]).normal(0, 1, (2, 2))       # mounting of the depth cameras: front, rear; about x, y
         x, y = w.start
         if hasattr(w, "model"):
             r = w.model(M, MAST)
@@ -487,11 +522,13 @@ class Sim:
         D = np.stack([sg * (ct * c[:, 0] + st * c[:, 2]), sg * c[:, 1], -st * c[:, 0] + ct * c[:, 2]], 1) / L[:, None]
         o = np.array([sg * CAM_X, CAM_Y, CAM_Z])
         s = self.s
-        dist, ok = self._cast(s["pos"] + s["R"] @ o, D @ s["R"].T, n, 6.0, self.r.bid["base"])      # (its glass is flush with the hull, whose shape for contacts is coarser)
+        a, b = self.cam_off[0 if front else 1]                     # its axis is not quite where the software takes it to be
+        T = D @ np.array([[1, 0, b], [0, 1, -a], [-b, a, 1]]).T
+        dist, ok = self._cast(s["pos"] + s["R"] @ o, T @ s["R"].T, n, 6.0, self.r.bid["base"])      # (its glass is flush with the hull, whose shape for contacts is coarser)
         if f.get("mirror") and not f["mirror"].get("camera", True):          # still water: the camera has nothing to match on
-            P, b = s["pos"] + s["R"] @ o + D @ s["R"].T * dist[:, None], f["mirror"]["box"] or (0, 0, 99, 99)
+            P, b = s["pos"] + s["R"] @ o + T @ s["R"].T * dist[:, None], f["mirror"]["box"] or (0, 0, 99, 99)
             ok &= ~((np.abs(P[:, 2]) < 0.03) & (np.abs(P[:, 0] - b[0]) < b[2]) & (np.abs(P[:, 1] - b[1]) < b[3]))
-        z, ok = self.glass(front, np.where(ok, dist / L, 9.0), D @ s["R"].T * L[:, None], s)
+        z, ok = self.glass(front, np.where(ok, dist / L, 9.0), T @ s["R"].T * L[:, None], s)
         return D[ok] * (z * L)[ok, None] + o
 
     def sense(self):
@@ -499,19 +536,20 @@ class Sim:
         s = self.s
         self.odo.scan_noise()
         p = self.odo.pose()
-        # attitude: gravity from the IMU (0.15 deg of misalignment), heading from the estimator
+        # attitude: heading from the estimator; the LiDAR is tilted against it (Odometry)
         cr, sr = math.cos(p[3] - s["yaw"]), math.sin(p[3] - s["yaw"])
         tx, ty = self.odo.tilt
-        Rz, E = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]), np.array([[1, 0, ty], [0, 1, -tx], [-ty, tx, 1]])
+        Rz, E, eye = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]), np.array([[1, 0, ty], [0, 1, -tx], [-ty, tx, 1]]), np.array([0, 0, LIDAR_Z])
         loc = None
         if self.w.prior is not None and (self.odo.mode == "lio" or self.k == 0):    # LiDAR odometry lost: only the start is known
             loc = np.array([s["pos"][0], s["pos"][1], s["yaw"]]) + self.loc_err
         L = self.lidar()
         if self.k % 100 == 0 and len(L) and self.odo.way is None:
             self.odo.loose = holding(L @ s["R"].T)
-        return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"] @ E, v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
-                    lidar=L, depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
-                    mast=self.mast, mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode)
+        return dict(t=self.t, pos=p[:3].copy(), yaw=float(p[3]), R=Rz @ s["R"], v=s["v"] + self.rng.normal(0, 0.03), w=s["w"] + self.rng.normal(0, 0.02),
+                    lidar=(L - eye) @ E.T + eye, depth=[self.depth(True), self.depth(False)], map_pose=loc, soc=self.soc, lean=s["lean"], pitch=s["pitch"],
+                    mast=self.mast, mode=self.ll.mode, busy=self.ll.busy, blocked=getattr(self.ll, "blocked", None), limits=self.ll.limits(), odom=self.odo.mode,
+                    stands=not any(self.ll.wbc.air) and getattr(self.ll, "blocked", None) != "fallen")       # both wheels carry load, as the low level knows it
 
 
 class KinSim(Sim):
@@ -543,9 +581,13 @@ class KinSim(Sim):
             self._peds(dt)
             s = self.s
             if self.height is not None:                            # the low level's own speed limit for bumps, from the map it gets
-                ride.k = 0
-                ride.look(self.est_state(), self.height, v if abs(v) > 0.01 else self.v)
-                v = float(np.clip(v, -ride.limit(), ride.limit()))
+                e = self.est_state()
+                if hasattr(self.ll, "allowed"):                    # from c6 on: all its laws of speed in one
+                    v = float(self.ll.allowed(e, v, dt, self.height)) if abs(v) > 0.01 or abs(self.v) > 0.01 else v
+                else:
+                    ride.k = 0
+                    ride.look(e, self.height, v if abs(v) > 0.01 else self.v)
+                    v = float(np.clip(v, -ride.limit(), ride.limit()))
             # its limits on slopes: hardly any turning with the front downhill, none further across a steep slope
             p, c_, s_ = wd.to_plane(s["pos"]), math.cos(s["yaw"]), math.sin(s["yaw"])
             q = np.array([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]])

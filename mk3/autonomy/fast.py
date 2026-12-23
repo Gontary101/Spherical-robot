@@ -846,10 +846,10 @@ def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unsee
             ramp = min(max((g - ACROSS[0]) / (ACROSS[1] - ACROSS[0]), 0.0), 1.0)
             if ramp > 0:
                 rise, off = (a * c + b * s) / g, (b * c - a * s) / g         # front uphill, and how fast a turn to the left brings it there
-                if abs(off) > ALONG:
-                    cost += DT * ramp * (ASKEW[0] + ASKEW[1] * (abs(off) - ALONG)) * av
+                if abs(off) > ALONG:                                 # less than the field asks for the same way, or standing still would pay
+                    cost += DT * ramp * 0.7 * (ASKEW[0] + ASKEW[1] * (abs(off) - ALONG)) * av
                     if off * w * (1.0 if rise > -0.2 else -1.0) < 0:
-                        cost += DT * ramp * 0.7 * SPIN * abs(w)      # less than the field asks for the same turn, or standing still would pay
+                        cost += DT * ramp * 0.7 * SPIN * abs(w)
                 else:
                     cost += DT * ramp * 0.7 * SPIN * max(abs(w) - 0.35, 0.0)
             # people: a line walked at constant speed, blurred by what is not known; the half second in front of somebody

@@ -92,7 +92,7 @@ class Matcher:
         x0, y0 = emap.org[0] + sj.start * CELL - pose[0], emap.org[1] + si.start * CELL - pose[1]      # relative to the robot
         g = emap.g
         with np.errstate(invalid="ignore"):
-            obj = (h - g > TALL) & (b > 0) & (b < emap.t - age) & (emap.mn[si, sj] > 0)
+            obj = (h - g > TALL) & (b >= 0) & (b < emap.t - age) & (emap.mn[si, sj] > 0)
         if obj.sum() < 15:
             return None
         rx, ry = emap.mx[si, sj] - pose[0], emap.my[si, sj] - pose[1]
