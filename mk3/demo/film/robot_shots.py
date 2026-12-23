@@ -24,6 +24,7 @@ import math
 import os
 import re
 import sys
+import types
 
 import bpy
 import bmesh
@@ -193,6 +194,18 @@ class Actors(BF.Actors):
         for i in np.flatnonzero(r < 0): b, v = FS.pose(B, R["hz"], -r[i]); d = RB.qmul(v, u * w); p[i], q[i] = b + RB.qrot(d, p[i] - a), RB.qmul(d, q[i])
         return p, q
 
+    def soles_(self, rub, *x):
+        """The treads give way under the ball that has been put down, as in the shots that play a recording. -> None: blender_film.py itself has nothing to press"""
+        wheels = {n: o for n, o in self.parts.items() if self.meta[n]["body"].startswith("wheel")}; axles = {b: bpy.data.objects.new(b + "_axle", None) for b in {self.meta[n]["body"] for n in wheels}}
+        for o in axles.values(): self.col.objects.link(o)
+        self.soles = rub(types.SimpleNamespace(parts=wheels, meta=self.meta, bodies=axles), *x)
+
+    def tread(self, k):
+        r = float(FS.val(self.s["show"]["build"], min(1, max(0, k / max(1, self.s["n"] - 1))))); R = FS.shot_rec(self.s)
+        if r > 0 or not getattr(self, "soles", None): return
+        for b, o in self.soles.act.bodies.items(): p, q = FS.pose(R["B"][b], R["hz"], -r); o.rotation_mode = "QUATERNION"; o.location, o.rotation_quaternion = p, q
+        bpy.context.view_layer.update(); d = self.soles.press(); print(f"tread pressed in by {1e3 * d:.2f} mm", flush=True)
+
     def lay(self, o, piece, V, x):
         """A cable is laid along its way in the robot from one end to the other, already bent; the share V of its length still lies on the floor. o moves with the robot, its other bit stays."""
         if piece not in self.floor:
@@ -232,6 +245,7 @@ class Actors(BF.Actors):
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
         super().goto(S, k)
+        if "build" in show: self.tread(k)
         if self.whole: self.cut(np.array(show["section"]["n"], float), float(FS.val(show["section"]["d"], u)))
 
     def cut(self, n, d):
@@ -337,7 +351,7 @@ def main():
     """still, worker: as blender_film.py; verify <shot> [--every 6]: as verify.py (everything that moves against everything, for the shots with joints; "layout" and "build" have their own proof in tools/)"""
     a = sys.argv[sys.argv.index("--") + 1:]; film = FS.film; FS.film = lambda path=None: ready(film(path)); own, rub = BF.Actors, touch.Rubber
     BF.Actors = lambda F, s, studio: (Actors if "show" in s else own)(F, s, studio)
-    touch.Rubber = lambda act, *x: None if "show" in act.s and "clear" not in act.s["show"] else rub(act, *x)
+    touch.Rubber = lambda act, *x: act.soles_(rub, *x) if "build" in act.s.get("show", {}) else None if "show" in act.s and "clear" not in act.s["show"] else rub(act, *x)
     if any("clear" in s.get("show", {}) for s in FS.film()["shots"] if a[1] in ("all", s["id"])):
         up = BF.setup
 

@@ -24,7 +24,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); FILM = os.path.dirname(HERE);
 import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
-RISE, OPEN, FIRST = (.0, 1.1), (.15, 1.0), .9                     # s: robot lifts off, arms swing out, the first part leaves
+RISE, OPEN, FIRST = (.0, 1.1), dict(F=(.12, .9), R=(.3, 1.08)), .9                     # s: robot lifts off, arms swing out (one ahead: side by side their tips would meet halfway), the first part leaves
 OVER, NEXT, HOVER = 2.6, .10, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
@@ -98,7 +98,7 @@ def frame(plan, u, r):
 def arms(plan, body, r):
     """The arm's swing: from stowed to the pose of the assembly."""
     if body[:3] not in ("arm", "tip"): return None
-    e = body[3]; a = math.radians(SWING) * (1 if e == "F" else -1) * ease(r, *OPEN); return np.array([PIV if e == "F" else -PIV, 0, 0]), np.stack([np.cos(a / 2), 0 * a, np.sin(a / 2), 0 * a], 1)
+    e = body[3]; a = math.radians(SWING) * (1 if e == "F" else -1) * ease(r, *OPEN[e]); return np.array([PIV if e == "F" else -PIV, 0, 0]), np.stack([np.cos(a / 2), 0 * a, np.sin(a / 2), 0 * a], 1)
 
 
 def pose(plan, n, r):
