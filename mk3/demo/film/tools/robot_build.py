@@ -303,7 +303,7 @@ class World:
 
 
 DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
-TRY = 140                                                        # ways that are tried for one piece
+TRY = 260                                                        # ways that are tried for one piece
 
 
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
@@ -343,7 +343,7 @@ def schedule(B, free=False):
     def round_(c, d, at, mid, v, far):
         """Way round what stands in the straight way: off the middle of its unit, or to one side, or over it, or under it."""
         x = at + v * np.clip((mid - at) @ v / max(v @ v, 1e-9), .2, .8); o = x - mid; o = o / np.linalg.norm(o) if np.linalg.norm(o) > .02 else d; side = np.cross(v, [0, 0, 1.0]); side = side / np.linalg.norm(side) if np.linalg.norm(side) > .02 else np.array([1.0, 0, 0])
-        w = dict(out=o, line=d, left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]]; return (w * (.5 + .22 * ((c - 1) // len(ROUND))) * min(1, .25 + .4 * far)).round(4).tolist()
+        w = dict(out=o, line=d, left=side, right=-side, up=np.array([0, 0, 1.0]), down=np.array([0, 0, -1.0]), leftup=(side + [0, 0, 1]) / 1.4, rightup=([0, 0, 1] - side) / 1.4)[ROUND[(c - 1) % len(ROUND)]]; return (w * (.5 + .3 * ((c - 1) // len(ROUND))) * min(1, .25 + .4 * far)).round(4).tolist()
 
     def fly(n, u, m, t, c=0):
         """One piece out of unit u from moment t on; c: which way round (0: the straight one)."""
@@ -351,7 +351,8 @@ def schedule(B, free=False):
         if m["how"] == "lay": p.update(lay=1, T=round(.12 + .3 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
-        L = lines[n] + (.012 if screw else .02) + .04 * c * on; p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
+        L = lines[n] + (.012 if screw else .02) + (.04 * c if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
+        p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
         base = pose(plan, p["on"], t) if on else None; mid = frame(plan, u, np.array([t]))[0]; at = B.mid[n] + d * L + mid if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v))
         p.update(T=round(.62 + .3 * far + L / 1.6, 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
         if m.get("first"): p["first"] = [m["first"][0], m["first"][1] / 1e3]
@@ -382,7 +383,7 @@ def schedule(B, free=False):
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
-            c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i += (1 if moving else 3) * (c == 0)
+            c = c + 1 if not moving and c < 3 * len(ROUND) else 0; i += (1 if moving else 3) * (c == 0)
             if i >= len(DELAY): break
         if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1])); w = 0
         if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, first in the way {best[1]}, last {bad}", flush=True)

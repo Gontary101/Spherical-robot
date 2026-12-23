@@ -53,7 +53,7 @@ class Robot:
         (l, h), (l2, h2) = self.box[a], self.box[b]; c, e = (l2 + h2) / 2 @ R.T + t, (h2 - l2) / 2 @ np.abs(R).T; near = ((l[:, None] < c + e) & (h[:, None] > c - e)).all(2); P, o = {}, {}
         for i, j in zip(*np.nonzero(near)):
             x, y = self.G[a][i], self.G[b][j]
-            if (x.name, y.name) in self.home and not deep: continue      # what is in each other at home (bearings, threads) only when it is asked for: that is most of the work
+            if self.home.get((x.name, y.name), 0) > 1e-4 and not deep: continue      # what is in each other at home (bearings, threads) only when it is asked for: that is most of the work
             x.ob.setTransform(fcl.Transform()); y.ob.setTransform(X); d = fcl.CollisionResult()      # x too: it may stand where an earlier pair of groups left it
             if fcl.collide(x.ob, y.ob, self.all, d): P[x.name, y.name] = x, y, [(c.b1, c.b2) for c in d.contacts]
         for k, (x, y, ij) in P.items():
