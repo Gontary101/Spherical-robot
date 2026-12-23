@@ -47,26 +47,28 @@ def joined(a, b):
     return any((a.startswith(p) and b.startswith(q)) or (b.startswith(p) and a.startswith(q)) for p, q, _ in JOINED)
 
 
-def freed(a, b, deep):
-    """depth() follows edges: where one only grazes something round (a turned part in its bore, both drawn with facets) it says how long the edge is, not how deep it lies. So what looks too deep is measured by its meaning:
-    the shortest shift (m) of b, out of 13 ways, that leaves nothing crossing and nothing inside, as in joints.py. No such shift: what depth() said stays."""
-    ij = np.array(a.tree.overlap(b.tree))
-    if not len(ij): return deep
-    n = lambda m, i: (lambda x: x / np.maximum(np.linalg.norm(x, axis=1), 1e-15)[:, None])(np.cross(m.v[m.tri[i][:, 1]] - m.v[m.tri[i][:, 0]], m.v[m.tri[i][:, 2]] - m.v[m.tri[i][:, 0]]))
-    N = np.concatenate([n(a, ij[:, 0]), -n(b, ij[:, 1])]); W = [N.mean(0), *N[np.unique(np.linspace(0, len(N) - 1, 6).astype(int))], *np.eye(3), *-np.eye(3)]; W = [w / np.linalg.norm(w) for w in W if np.linalg.norm(w) > 1e-6]
-    lo, hi = np.maximum(a.lo, b.lo) - .03, np.minimum(a.hi, b.hi) + .03; t = b.v[b.tri]; t = b.tri[((t.min(1) < hi) & (t.max(1) > lo)).all(1)]
-    if not len(t): return deep
-    u, i = np.unique(t, return_inverse=True); v = b.v[u]; i = i.reshape(-1, 3).tolist(); pa, pb = np.unique(a.tri[ij[:, 0]])[:40], np.unique(b.tri[ij[:, 1]])[:40]
-    for d in (.00025, .0005, .001, .0015, .002, .003, .004, .006, .008, .012, .016, .024):
-        if d >= deep: break
-        for w in W:
-            if a.tree.overlap(touch.BVHTree.FromPolygons((v + w * d).tolist(), i, all_triangles=True)): continue
-            if not any(touch.inside_of(a, x) for x in b.v[pb] + w * d) and not any(touch.inside_of(b, x) for x in a.v[pa] - w * d): return d
-    return deep
+WAYS = np.random.default_rng(5).normal(size=(9, 3)); WAYS /= np.linalg.norm(WAYS, axis=1)[:, None]
+
+
+def inside_by_nine(o, p):
+    """touch.inside_of() with nine rays that vote: one ray that runs along an edge of the mesh counts wrong."""
+    n = 0
+    for w in WAYS:
+        w = Vector(w); q, k = Vector(p), 0
+        while k < 60 and (h := o.tree.ray_cast(q, w))[0] is not None: k += 1; q = h[0] + w * 1e-5
+        n += k % 2
+    return n > 4
+
+
+def sure(a, b):
+    """depth() once more with nine rays: what looks too deep between two parts of the robot, whose surfaces are closed (not for the ground and other open surfaces: there rays sideways hit nothing)."""
+    one = touch.inside_of; touch.inside_of = inside_by_nine
+    try: return depth(a, b)
+    finally: touch.inside_of = one
 
 
 def test():
-    """Known answers for freed(), after those for depth()."""
+    """Known answers for sure(), after those for depth(): it finds what is there."""
     import pierce
     def M(name, tri): v, i = np.unique(tri.reshape(-1, 3), axis=0, return_inverse=True); return Mesh(name, name, v, i.reshape(-1, 3).astype(np.int32), "robot")
     box, rod = pierce.box, pierce.rod; ax = int(np.ptp(rod(.001, -.1, .1).reshape(-1, 3), axis=0).argmax()); wrong = 0
@@ -77,7 +79,7 @@ def test():
         ("a corner 3 mm in a floor", M("cube", box((0, 0, -.003), (.05, .05, .05))), M("floor", box((-1, -1, -.2), (1, 1, 0))), 2.9, 3.1),
         ("a round bar grazes a flat along 40 mm, 0.05 mm deep", M("bar", (q := at(rod(.0122, -.02, .02, n=24), 0))), M("flat", box((-.03, -.03, -.03), (.03, .03, -low(q) + .00005))), 0, .3),
         ("a peg through a plate of 10 mm", M("peg", at(rod(.002, -.05, .05), 2)), M("plate", box((-.04, -.04, -.005), (.04, .04, .005))), 4, 60)):
-        d0 = max(depth(a, b)[0], depth(b, a)[0]); d = 1e3 * (freed(a, b, d0) if d0 > .001 else d0); ok = lo <= d <= hi; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} freed: {name}: {d:.2f} mm (by its edges {1e3 * d0:.2f}), has to be {lo} to {hi}")
+        d = 1e3 * sure(a, b)[0]; ok = lo <= d <= hi; wrong += not ok; print(f"{'ok   ' if ok else 'WRONG'} nine rays: {name}: {d:.2f} mm, has to be {lo} to {hi}")
     return wrong
 
 
@@ -196,7 +198,7 @@ def check(F, s, every, log):
             for b in R[:i]:
                 if a.group == b.group or (a.lo > b.hi).any() or (b.lo > a.hi).any(): continue
                 d, at = depth(a, b); key = (a.name, b.name)
-                if d - home.get(key, 0.0) > LIMIT["default"] and not joined(*key): d = freed(a, b, d)
+                if d - home.get(key, 0.0) > LIMIT["default"] and not joined(*key): d, at = sure(a, b)
                 if k == 0:                                        # the CAD draws threads and flanges into each other (JOINED): what is there at the start is not counted again later, and what is not there is not excused later
                     home[key] = d
                     if d > LIMIT["default"] and not joined(*key): note(f"{a.name} / {b.name}", d, LIMIT["default"], at, k)
@@ -227,6 +229,15 @@ def check(F, s, every, log):
     log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), body_above_ground_mm=round(1e3 * gap[0], 1), body_lowest=gap[1:], displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
 
 
+def amend(s, new, log):
+    """verify.py <shot> --only 0,58 --amend: a whole run found something in these frames only, and a measure of this file has been corrected since. The same frames looked at again take the place of what that run says about
+    them, all else of it stays. Refused when anything the picture is made of has changed, or when that run found something in other frames too."""
+    f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)); v = V[s["id"]]; old = json.load(open(os.path.join(FS.OUT, f"verify_{s['id']}.json"))); had = [x for x in old["violations"] if x["shot"] == s["id"]]; k = [int(x) for x in BF.opt("only", "").split(",")]
+    now = {a: b for a, b in FS.inputs(s).items() if a != "world"}; odd = [a for a in now if now[a] != v["made_of"].get(a)]; left = [x for x in had if x["frame"] not in k]
+    if odd or old["world"] != log["world"] or v.get("world") != log["world"] or len(had) != v["violations"] or v["every"] != 1 or left: sys.exit(f"not amended: changed since that run: {odd}; violations in other frames: {left[:3]}; worlds {old['world']}, {v.get('world')}, {log['world']}")
+    v["violations"] = len(new); v["again"] = dict(frames=k, before=had, now=new); json.dump(V, open(f, "w"), indent=1, default=float); print(f"{s['id']}: {len(had)} violations of the whole run, frames {k} looked at again: {len(new)}")
+
+
 def main():
     a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]; ids = a[0] if a and not a[0].startswith("--") else "all"; F = FS.film(); log = dict(shots={}); bad = []
     if (n := touch.test() + test()): sys.exit(f"{n} known answers are wrong: nothing is checked with a check that does not see them (touch.test)")
@@ -235,6 +246,7 @@ def main():
     if any("show" in s for s in mine) and not R: sys.stdout.flush(); os.execv(sys.executable, [sys.executable, os.path.join(FS.HERE, "robot_shots.py"), "--", "verify", *a])      # the section about the robot has actors of its own
     for s in mine:
         log["world"] = None; b = R.proof(s) if {"layout", "build"} & set(s.get("show", ())) else check(F, s, BF.opt("every", 6), log); bad += b      # laid out and put together: every pair was held against each other by tools/robot_layout.py and robot_build.py, proof() asks whether that belongs to these files
+        if "--amend" in sys.argv: amend(s, b, log)
         if "--frames" in sys.argv or "--only" in sys.argv: continue                      # a part of a shot proves nothing
         f = os.path.join(FS.OUT, "verified.json"); V = json.load(open(f)) if os.path.exists(f) else {}; V[s["id"]] = dict(violations=len(b), steps=True, every=BF.opt("every", 6), world=log["world"], unseen=unseen.key(s) if s["scene"] == "campus" else None, made_of={k: v for k, v in FS.inputs(s).items() if k != "world"}); json.dump(V, open(f, "w"), indent=1)      # render.py renders the film only from what is in here
     log["violations"] = bad; json.dump(log, open(p, "w"), indent=1, default=float)

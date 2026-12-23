@@ -2,11 +2,9 @@
 "key": "4e76cdd618b7",
 "names": [],
 "why": {},
-"shots": 10,
+"shots": 12,
 "missing": {
 "kerb": "not chosen: film.json takes kerb_low (\"choice\")",
-"stairs": "no recording stairs",
-"top": "no recording stairs",
 "lane": "no recording round"
 }
 }

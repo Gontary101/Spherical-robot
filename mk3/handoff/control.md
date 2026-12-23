@@ -80,14 +80,14 @@ Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.2
   that sticks, 61 of 61 foldings, 0 contacts). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
 
 ## c7, the numbers of its release
-The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"). The robot never fell, body and arms touched nothing, no jam was reported where none was.
+The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"; the bridge row again on the first one, with the final files). The robot never fell, body and arms touched nothing, no jam was reported where none was.
 "Held" and "rubs" were read once by mistake: set down on an edge of 20 mm and told to stand (seed 717); it stood anyway.
 | block | runs | arrived | inside | 15 Hz: along N | side N | edge N | flat N | 100 Hz: share of "never" |
 |---|---|---|---|---|---|---|---|---|
 | slabs, edges of 20 mm, seeds 1100 to 1123 and 1200 to 1223 | 48 | 48 | 43 | 508 | 62 | 696 | 1549 | 1.06 |
 | edge up 30 mm | 12 | 12 | 12 | 102 | 15 | 430 | 621 | 0.38 |
 | edge down 30 mm | 12 | 12 | 12 | 105 | 17 | 226 | 1029 | 0.38 |
-| cable bridge, half of them with 4 kg, not asked for: refused | 12 | 1 | 1 | 144 | 34 | 284 | 791 | 0.40 |
+| cable bridge, half of them with 4 kg, not asked for | 12 | 2 | 2 | 144 | 34 | 332 | 827 | 0.40 |
 | smooth floor and slopes of 5 and 8 deg | 24 | 24 | 24 | 129 | 20 | 28 | 818 | 0.41 |
 | stops from 0.5, 1, 2 (and twice 5) m/s, friction 0.9 and 0.5 | 38 | 34 | 34 | 136 | 30 | 0 | 620 | 0.40 |
 | turns, 1 rad/s standing | 12 | 12 | 12 | 70 | 62 | 0 | 620 | 0.41 |
@@ -99,14 +99,21 @@ The same 340 runs as c6 had, same seeds, all on one rented machine ("speed"). Th
 | climb 12 deg and stop | 6 | 5 | 5 | 121 | 5 | 0 | 586 | 0.28 |
 | climb 20 deg and stop (can, not may) | 6 | 1 | 1 | 153 | 5 | 0 | 529 | 0.28 |
 | stand still 20 s, flat, 5 deg, on an edge | 20 | 20 | 20 | 67 | 27 | 580 | 1001 | 0.39 |
+(`cd mk3/bench/tools; GYRA_MK3_SNAPSHOT=../../autonomy/tools/c7 python3 release.py 4 slabs 1100 out.json`, the other groups as for c6. Without the variable every tool here takes `mk3/control`, which is c6;
+`jams.py` and the groups `lying` and `falls` need c7.)
+Time for one step (500 a second, so 2 ms are there; processor time on a busy machine): mean 0.89 ms on slabs, 0.56 turning, 0.31 getting up, 0.59 on a kerb; 99 % below 5.6, 2.5, 2.5 and 3.6 ms, the steps
+that read the map. c6: 0.70 and 5.0 on slabs. On the crowded rented machine 1.5 ms mean over all 340 runs, 10.6 ms at 99 %. On the robot the map has to be read beside the 500 Hz loop, not in it.
 What is worse than c6, or different:
 - One blow above "never": slabs, seed 1104, 601 N on a tip at 1.06, while it reverses off a slab's edge. No tuning; it became the rule "not backwards over an edge of 20 mm".
 - One front tip at 508 N along the arm (seed 1102; 383 again and again, 515 once).
-- The cable bridge (45 mm) is refused unless the planner sets `climb_to`; asked for it, 10 of 12 as c6 (below).
+- The cable bridge (45 mm) is meant to be refused unless the planner sets `climb_to`. Not asked for, 9 of 12 stopped before or on it and 3 went over all the same: probably where its map reads
+  the bridge too low, it does not refuse. Asked for it, 10 of 12 as c6 (below).
 - Stopping from 5 m/s counts 0 of 2 because it never reaches 5 m/s: the simulated battery's voltage now sags. The stop itself is 2.06 m.
 - Turning on the spot on 5 and 8 deg drifts up to 23 mm (20 asked), climbing 20 deg goes at 0.22 to 0.40 of 0.5 m/s: as c6.
 
 ## c7, what it adds, counted once each
+Jam table, getting up and falls were counted on 23 Dec before the last three changes: no pull-back of the wheels, "held" from 12 instead of 10 N m, silent on kerbs. None of them touches those manoeuvres;
+rim, light rub, kerbs and the 340 were counted after them (the 340 but for the last one), and one getting up repeated with the final files gives the same digits.
 - JAM (`control/jam.py`, no extra sensor). Two balances of what the motors do beyond what is explained: of the body about the axle (tilt, its acceleration, the tips' forces) and of the
   wheels on the ground (the push the accelerometer feels). What rubs between wheel and frame shows in both with the same size, a kerb or a push in one only. The smaller one counts.
   More than 6 N m for 0.25 s: that wheel gets no torque any more, the other one stops the robot, it stands on its arms, `ll.blocked` "left / right wheel jammed", `ll.jammed` 0 / 1, until
@@ -135,7 +142,7 @@ What is worse than c6, or different:
   instead of on it: at 0.6 m/s 120 of 120 runs (12 to 30 mm, 0 to 30 deg, 0 and 4 kg) stay below 738 N, worst 725 N (c6 has 913 there); at 0.7 up to 805 N. But on slabs the body
   nodded 28 deg forward in 2 of 21 runs when both wheels were off the ground at that moment (c6: 6 deg). So c7 reacts as c6 and stays at 0.5 m/s. Who wants 0.6 has to
   end the pull by the body's lean, or take a wheel tested to 900 N.
-- `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24. Kerbs of 100 mm nobody asked for are refused too, up and down (3 of 3).
+- `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24. Kerbs of 100 mm nobody asked for are refused too, up and down (4 of 4).
 - KERBS (`release.py 7 kerbs 2100 out.json 12`, the map as the robot makes it, 20 mm off, asked for with `climb_to`): not released.
   | kerb | runs | over | inside every limit | edge N | flat N | |
   |---|---|---|---|---|---|---|
@@ -146,7 +153,7 @@ What is worse than c6, or different:
   No fall. All older counts of kerbs (11 of 12, 9 of 12, the 200 mm of 22 Dec) are void for a robot with its own map: their map had sharp edges, the real one smears an edge over 8 cm.
   Typical failure: both wheels are up, then it waits for its rear arm. That the smeared map is the cause is likely, not proven (with the sharp map 2 of 3 of the same tries got over).
   Next step for whoever goes on: find the edge by the tyres' touch instead of the map.
-- CABLE BRIDGE, 45 mm: refused unless the planner sets `climb_to` (1 of 12 went over it without). Set to 0.045: 10 of 12, all 10 inside every limit, as c6. The other two, with 4 kg, get over but
+- CABLE BRIDGE, 45 mm, with `climb_to` set to 0.045: 10 of 12, all 10 inside every limit, as c6. The other two, with 4 kg, get over but
   roll down at 1.00 and 1.01 m/s (1.0 asked). `release.py 1 bridge_asked 800 out.json`.
 - INTERFACE OF C7, beyond c6's. To set every tick (what is older than 0.3 s counts as not said): `ll.free = (m ahead, m behind)`, `ll.arms_free` (nobody within reach of the arms),
   `ll.around` (m to the nearest person), optionally `ll.rooms` (m of free way per direction). Without them it stays lying after a fall, "no room for the arms". To read: `ll.jammed`, `ll.note`,
@@ -154,15 +161,14 @@ What is worse than c6, or different:
 - The search behind the gentle rise: `bench/tools/cem3.py`, result `bench/tools/getup_gen8.json`; x[:14] is `recover.RISE`, the rest FAST, SOFT, NEAR.
 
 ## What the kerb work of 22 Dec taught
-- State of commit e8026d8 (19:40): with a TRUE map kerbs of 100 to 150 mm, up and down, 9 of 9 inside every limit (tips up to 217 N, side 62 N, edge 369 N, no body
+- (Its counts with a map are void, see c7.) State of commit e8026d8 (19:40): with a TRUE map kerbs of 100 to 150 mm, up and down, 9 of 9 inside every limit (tips up to 217 N, side 62 N, edge 369 N, no body
   contact). With a map 20 mm off it still gets over, but the front tip hits the face (up to 1,900 N) and the rear arm touches the edge (2 mm).
 - So the front tip now waits high in the air until the tyres touch the step (`gait.seen`, `_hover`), and the rear arm keeps 45 mm from the edge (`gait.arm_clear`).
   That broke the end of the climb: with only the front tip down nothing can hold against it, pressing or pulling with it drives the wheels backwards. There the body
   hangs, and its lean sets the speed (`self.lean` in `_follow`).
 - With the front tip in the air the robot cannot brake either, so it has to come to the edge slowly (`TOUCH`): the raised arm moves the centre of mass forwards.
 - A noisy map (5 mm) gives contact angles up to 0.27 rad on a level floor; the plan takes them for steps.
-
-- That change is in c7 (`autonomy/tools/c7/control/climb.py`), not in c6.
+- The change for the end of the climb is in c7 (`autonomy/tools/c7/control/climb.py`), not in c6.
 
 ## Property of the robot: about 0.5 m/s at most on slabs with edges of 20 mm
 Its own limit for an edge that one wheel meets before the other (it must not be thrown over sideways: `Ride.KICK_E`) sets 0.3 to 0.4 m/s. Without that limit course 705 went

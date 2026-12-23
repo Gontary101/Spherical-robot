@@ -212,7 +212,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 23 Dec, 15:11 UTC)
+### control (`mk3/handoff/control.md`, changed 23 Dec, 15:18 UTC)
 State 23 Dec, 15:10 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.
 1. **c6** (`mk3/autonomy/tools/c6` = `mk3/control` + `mk3/sim`, b7a9c1faa81d): missions and all driving in the film.
 2. **c7** (`mk3/autonomy/tools/c7`, 4a44454372e4): c6 + jam detection + getting up after a fall. May be used for getting up and for what a jammed wheel does; the film's getting up takes it.

@@ -67,9 +67,9 @@ def after(L,seed,lie=None):
     ya=np.unwrap(L['yaw']); up=int(np.argmax(l<5))                 # (turned: until it is upright for the first time)
     return dict(turned=float(D(np.abs(ya[:max(up,1)]-ya[0]).max())),lean0=float(l[0]),pitch0=float(D(np.arctan2(2*(w*y-x*z),1-2*(x*x+y*y)))),wheels=[float(v) for v in N[e:].max(0)],wheels15=[float(v) for v in F[e:].max(0)],fall_N=[float(N[:i].max(initial=0.)),float(N[i:e].max(initial=0.)),float(F[:e].max(initial=0.))],back=float(l[j:].max()))
 # how near did it come to taking something for a jam: longest time above STICK (s), largest means of 3 s (N m: jam, held; its limits 0.25, 3, 10), said it
-NEAR=[0.,0.,0.,False]; look_=B.LL.JM.Jam.look
+NEAR=[0.,0.,0.,False]; JM=getattr(B.LL,'JM',None); look_=JM and JM.Jam.look      # (c6 has no jam detection)
 def look(self,*q): o=look_(self,*q); m=np.abs(self.tenths.mean(0)); NEAR[:]=max(NEAR[0],self.t),max(NEAR[1],m[0]),max(NEAR[2],m[1]),NEAR[3] or o; return o
-B.LL.JM.Jam.look=look
+if JM: JM.Jam.look=look
 def job(x):
     name,f,p,k=x; H.clear(); NEAR[:]=0.,0.,0.,False; r=getattr(B,f)('release',name,*p,**k); L=H[-1]; F,w,q=r['loads'],r['wheel'],L.blows()
     return dict(case=name,seed=k.get('seed',p[0] if f=='street' else p[2] if f=='still' else 0),ok=r['ok'],value=r['value'],flat=w['flat'][0],flat15=F[0],front=F[1],rear=F[2],side=F[3],edge=w['edge'][0],over=w['edge_n'][0],km=w['km'],body=r['pen_mm'][2],meet=r['meet_mm'],tyre=r['pen_mm'][0],tip=r['tip'][3],pitch=float(D(np.abs(L['pitch']).max())),lean=float(D(np.abs(L['roll']).max())),num=r['num'],ms=[r['ms'],r['ms99']],
