@@ -17,13 +17,14 @@ from health import Health
 from local_planner import FOOT, LocalPlanner, View
 from match import Matcher
 from perception import AXLE, CELL, ElevationMap, Tracker, holding
-from planner import BALL, Caps, GlobalPlanner, Terrain
+from planner import ARMS, BALL, Caps, GlobalPlanner, Terrain
 
 UP = spec.MAST_TRAVEL * 1e-3                                       # the LiDAR's mast: up, except as a ball, unfolding and getting up
 LIDAR_Z = spec.LIDAR_Z0 * 1e-3 + UP
 RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.03 by which the map can still be wrong, 0.07 for what
                                               # the feet went on beyond the law in the worst of 75 runs (body rocking, position jitter)
 UNSEEN = 0.10                                 # m before ground that has not been seen: where a rim may be
+_ARMS = np.array(ARMS)
 REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
@@ -55,6 +56,7 @@ class Autonomy:
         self.trail, self.n_stuck, self.stuck_at, self.falls = [], 0, [], 0
         self.touch = None
         self.askew, self.start, self.careful = False, dict(), -1e9                    # the half turn before the first metre (_first_turn); time until which it drives slower
+        self.stopped_by, self.gave, self.slowed, self.walled, self.busy = "", -1e9, 0.0, 0, False      # what _gate did; seconds slowed to less than half for people
         self.guessing = 0                                          # ticks slowed down because the ground ahead was not measured closely
         self.loose = 2                                              # how badly the position is held here (perception.holding)
         self.no_go = self.kept = 0                                 # ticks: refused by the low level, stopped by _guard
@@ -223,6 +225,7 @@ class Autonomy:
             c, s = math.cos(d), math.sin(d)
             self.p2m = (c, s, m[0] - (c * pos[0] - s * pos[1]), m[1] - (s * pos[0] + c * pos[1]))
         self.k += 1
+        self.busy = bool(p.get("busy")) and not mode_climb(p)
         self.on_edge = p.get("busy") or mode_climb(p) or (self.edge is not None and self.edge_phase == "climb")
         if self.news is not None:
             i, j = self.map.idx(pos[0], pos[1])
@@ -386,7 +389,40 @@ class Autonomy:
             q["out"], q["near"] = False, m
         return q["line"]
 
-    def _out(self, v, w, hold=False, request=None):
+    FREE, QUICK, SLOW = 0.45, 0.3, 0.25           # m of air to people for whatever part moves faster than QUICK (m/s), and at any speed
+
+    def _crowd(self):
+        """Everybody and everything that moves or has just moved: x, y, vx, vy, radius. Below 0.2 m/s the speed is the tracker's noise."""
+        return np.array([(q[1], q[2], *((q[3], q[4]) if math.hypot(q[3], q[4]) > 0.2 else (0.0, 0.0)), q[7]) for q in self.movers], float).reshape(-1, 5)
+
+    def _gate(self, v, w, way=None):
+        """The last step before the controller, for every command of every behaviour: it knows people, map and drops, and it can only slow down, stop
+        or refuse. way: what the planner means to do after this command; without it the command is taken to go on. The largest share of it
+        that fast.apart lets pass is given, else turning alone, else nothing."""
+        V, P, x0 = self.view, self._crowd(), self._x0()
+        U = np.array([[v, w]]) if way is None else np.array(way[:20])
+        if way is not None:                                        # as it goes on from what the drops and the ground have left of the command
+            U *= [min(abs(v) / max(abs(U[0, 0]), 1e-6), 1.0), min(abs(w) / max(abs(U[0, 1]), 1e-6), 1.0)]
+            U[0] = v, w
+        ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, V.D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
+        self.stopped_by = ""
+        for a, b in [(k, k) for k in (1.0, 0.75, 0.5, 0.3, 0.15)] + [(0.0, 1.0), (0.0, 0.5)]:
+            if a == 0.0 and abs(w) < 0.05:
+                break
+            why, _ = ask(U * [a, b])
+            if not why:
+                break
+            self.stopped_by = self.stopped_by or ("person" if why == 1 else "wall")
+        else:
+            a = b = 0.0
+        a, b = (0.0, 0.0) if why else (a, b)
+        if self.stopped_by == "person":
+            self.gave, self.slowed = self.t, self.slowed + 0.1 * (a < 0.5)
+        elif self.stopped_by:
+            self.walled += 1
+        return a * v, b * w
+
+    def _out(self, v, w, hold=False, request=None, way=None):
         if self.local.rate < 2.0:
             u = self.cmd["v"]
             if all(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) > 0.7 + 0.4 * abs(self.v) for q in self.people):        # else: whatever it takes
@@ -396,15 +432,29 @@ class Autonomy:
             if self.t - self.back["t"] > 1.5 or np.linalg.norm(self.pos[:2] - self.back["p"]) > 0.30:
                 self.back = None
             else:
-                v, w, hold, request = self.back["v"], self.back["w"], False, None
+                v, w, hold, request, way = self.back["v"], self.back["w"], False, None, None
         if self.k <= self.STAND:
             v, w, hold = 0.0, 0.0, True
         if self.t < self.careful:
             v = min(max(v, -0.8), 0.8)
         a, b = self._feet(self._guard(v, w), w)
+        if self.view is not None:
+            if abs(a) + abs(b) > 0.01:
+                a, b = self._gate(a, b, way)
+            near = self._air()
+            if self.busy and near < 0.6 and self._gate(-0.25, 0.0) != (-0.25, 0.0):    # the low level backs off by itself, but not without a command
+                a, b = 0.0, 0.0
+            if near < self.SLOW:                                   # nobody's hand between the arms
+                request = None
+        self.stopped_by = self.stopped_by if abs(v) + abs(w) > 0.01 else ""
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b
         self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request)
+
+    def _air(self, x=None, y=None, th=None, ahead=(0.0,)):
+        """Air between the robot's outline at a pose (where it is) and whoever is nearest, now or in so many seconds."""
+        x, y, th = (*self.pos[:2], self.yaw) if x is None else (x, y, th)
+        return min((fast.gap(x, y, math.cos(th), math.sin(th), q[0] + t * q[2], q[1] + t * q[3], q[4], BALL, _ARMS)[0] for q in self._crowd() for t in ahead), default=9.0)
 
     def _plan_field(self, t):
         """Far field once a second, near field twice, in the background on the robot."""
@@ -415,7 +465,8 @@ class Autonomy:
         if f.goal is None or np.linalg.norm(g - f.goal) > 0.05 or turned:       # (another heading at the same place is another goal)
             f.set_goal(g, h, self.goal["r"])
         # people standing still are in the way; walking ones are the local planner's business
-        still = [(q[1], q[2], q[7] + 0.10, t + 1.0) for q in self.people if math.hypot(q[3], q[4]) < 0.2]
+        room = max(min(self._air(), self.SLOW) + 0.02, 0.0)           # (whoever has come nearer than that does not shut the robot in)
+        still = [(q[1], q[2], q[7] + room, t + 1.0) for q in self.people if math.hypot(q[3], q[4]) < 0.2]
         if t - self.t_far >= 0.99 or f.G is None:
             f.far(self.pos[:2], self.p2m, t, still)
             self.t_far = t
@@ -487,7 +538,7 @@ class Autonomy:
             if self._cross(p):
                 return
         self._narrate(v, w, d)
-        self._out(v, w)
+        self._out(v, w, way=self.local.U)
 
     def _narrate(self, v, w, d):
         """Names what the trajectory optimiser is doing, from its own numbers."""
@@ -699,8 +750,8 @@ class Autonomy:
                     return True
                 return self._cross_drive(e, info, up)
         # over the edge
-        if al > self.edge_best + 0.04:
-            self.edge_best, self.edge_t = al, self.t
+        if al > self.edge_best + 0.04 or self.t - self.gave < 0.15:
+            self.edge_best, self.edge_t = max(al, self.edge_best), self.t
         ahead = self._next_edge(e, al)
         if al > 0.62 and not on and not ahead:
             self.edge, self.trail = None, []                         # the slow way over it is no sign of being stuck
@@ -737,7 +788,7 @@ class Autonomy:
             e["t_field"], e["p0"] = self.t_near, e["p"].copy()
             e["field"] = self.field.stand(e["p"], math.atan2(e["n"][1], e["n"][0]), (self.RUN_UP - 0.12, self.RUN_UP + 0.3))
         v, w = self.local.plan(self._x0(), self.view, e["field"], self.movers, lim=(-0.5, 1.0, 1.5))
-        self._out(v, w)
+        self._out(v, w, way=self.local.U)
         return True
 
     def _next_edge(self, e, al):
@@ -861,7 +912,8 @@ class Autonomy:
             e["p0"] = self.pos[:2].copy()
             best = (-9.0, 0.0, None)
             for a in np.linspace(-math.pi, math.pi, 25)[:-1]:
-                c = min(self.view.clearance(self.pos[0] + r * math.cos(self.yaw + a), self.pos[1] + r * math.sin(self.yaw + a), self.yaw + a, edges=True) for r in (0.25, 0.5, 0.75))
+                Q = [(self.pos[0] + r * math.cos(self.yaw + a), self.pos[1] + r * math.sin(self.yaw + a), self.yaw + a) for r in (0.25, 0.5, 0.75)]
+                c = min(min(self.view.clearance(*q, edges=True), 0.5 * (self._air(*q, ahead=(0.0, 1.0)) - self.FREE)) for q in Q)
                 q = c + 0.10 * math.cos(2 * a) - 0.10 * math.cos(a)            # straight back or ahead rather than sideways, back rather than ahead
                 if q > best[0]:
                     best = (q, a, None)
@@ -874,5 +926,5 @@ class Autonomy:
             self._out(-0.3 if go else 0.0, 0.0, hold=not go)
             return True
         v, w = self.local.plan(self._x0(), self.view, self.field.along(e["p0"], h, -e["d"] if back else e["d"]), self.movers, lim=(-0.5, 0.5, 1.5))
-        self._out(v, w)
+        self._out(v, w, way=self.local.U)
         return True

@@ -264,7 +264,7 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Counted once, only after autonomy's gate is in, seeds 0 and 1 are without a touch, and a freeze: "follow me" seeds 10 to 17. Wanted: 0 touches, at most 3 s in all with a wrong person per run, right at least 80 % of the time, 7 of 8 arrive.
 - Go on with: `cd mk3/recognition && python test_recognition.py && GYRA_MK3_SNAPSHOT=../autonomy/tools/c6rc2 UNTIL=130 TRACE=1 python trial.py follow out.jsonl with day 0-1 stops` (then `without`; 5 to 17 minutes a seed and core).
 
-### world (`mk3/handoff/world.md`, changed 23 Dec, 00:29 UTC)
+### world (`mk3/handoff/world.md`, changed 23 Dec, 00:30 UTC)
 23 December, 00:40 UTC. "J5", "J6" are built states of the whole town. J5 (commit e562170, packed scene sha1 bffe251d...) is good for drafts only. **J6 replaces it: commit 8b5924b, packed scene sha1 ce800897e80c4f71414fbb81e2e5800b00904d91.**
 - Every check passes on J6: overlaps 0, hanging things 0, surfaces outside their collision shape 0, cuts 0, openings seen by a film camera 0.
 - J6 closes every opening in the ground that a film camera can see (J5 had 16, found by one look from straight above every 3 cm) and everything that hung in the air: every single piece touches what carries it (1 mm lying, 3 mm fixed; new `check_pieces.py`).

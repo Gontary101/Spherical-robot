@@ -40,5 +40,5 @@ BPY=$P $P tools/grade.py out/t/zebra.jpg 1920 out/t/zebra.exr
 ## Open
 - Yard, dock, workshop and park have collision shapes but no picture beyond ground, trees and rear walls. No film camera sees them.
 - `town.walls(coll)`: smaller stones, gaps under the coping of the stair cheeks; `ground.walls` stays.
-- Two spots of open soil in the park, 26 m behind its wall, and one 19 m beyond the east end of the lane; ground behind the houses west of the street (y -3 to 48) and 47 m north and south; 1 to 6 mm behind some wall faces (lobby, corridor, cafe, passage): seen by no film camera, listed by check_holes on every run. A new camera there: run it again. The pumpkins of stall 2 have their corners in the wrong order (right in the picture).
-- Wind clip with the cost per frame. `wind.py check` on J5's leaves: 124 loose leaves, none left out for the 4 recordings that exist; again when the others exist.
+- Open ground that no film camera sees (check_holes names each with its reason on every run): behind the garden wall across the street, back yards north and south, bed of the brook in the park, corridor behind the lobby, 1 to 15 mm behind some wall faces. People who walk there would see some of them. A new camera: run check_holes again. The pumpkins of stall 2 have their corners in the wrong order (right in the picture).
+- Wind clip with the cost per frame. `wind.py check` on J5's leaves (J6's are the same): 124 loose leaves, none left out for the 4 recordings that exist; again when the others exist.

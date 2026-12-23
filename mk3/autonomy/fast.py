@@ -360,6 +360,72 @@ def clearance(D, x, y, c, s, cx, cy, cell, n, ball, arms):
 
 
 @njit(cache=True)
+def gap(x, y, c, s, px, py, r, ball, arms):
+    """Air between the robot's outline and a round thing, and how far from the axle the nearest part is."""
+    d, off = ((x - px) ** 2 + (y - py) ** 2) ** 0.5 - ball, 0.0
+    for q in range(len(arms)):
+        e = ((x + arms[q, 0] * c - px) ** 2 + (y + arms[q, 0] * s - py) ** 2) ** 0.5 - arms[q, 1]
+        if e < d:
+            d, off = e, abs(arms[q, 0])
+    return d - r, off
+
+
+@njit(cache=True)
+def _roll(x0, U, dt, go, X):
+    """What the robot does with the commands U (every tick s), of which only those before `go` s are given and then "stop": the brakes as weak
+    as the weakest measured, the drive as strong as the strongest."""
+    x, y, th, v, w = x0
+    for i in range(len(X)):
+        t = i * dt
+        k = min(int(t / 0.1), len(U) - 1)
+        uv, uw = (U[k, 0], U[k, 1]) if t < go - 1e-6 else (0.0, 0.0)
+        up, dn = (4.5, 2.5) if v >= 0 else (2.5, 4.5)
+        v += min(max((uv - v) / 0.12, -dn), up) * dt
+        up, dn = (12.0, 4.0) if w >= 0 else (4.0, 12.0)
+        w += min(max((uw - w) / 0.12, -dn), up) * dt
+        a = th + 0.5 * w * dt
+        x, y, th = x + v * np.cos(a) * dt, y + v * np.sin(a) * dt, th + w * dt
+        X[i, 0], X[i, 1], X[i, 2], X[i, 3], X[i, 4] = x, y, th, v, w
+
+
+@njit(cache=True)
+def apart(x0, U, P, lead, free, quick, slow, D, cx, cy, cell, n, ball, arms):
+    """May the commands U be given? P (people and moving things): x, y, vx, vy, radius, seen `lead` s ago. Two ways of the robot are looked at, that
+    of the commands over 2 s and that of stopping again after the first, against four of each person: walking on, standing, stopping short
+    after half a second and after one. free: air to be kept (m) by what moves faster than `quick`, and by everything (`slow`). Nearer than that only
+    what is not nearer than a robot that stops now. After a standing robot would have been walked into, nothing is asked any more: they will stop.
+    Returns 0 (yes), 1 (somebody), 2 (the map: the way of stopping ends at a wall), and who."""
+    dt, N = 0.05, 40
+    S, X = np.empty((N, 5)), np.empty((N, 5))
+    zero = np.zeros((1, 2))
+    _roll(x0, zero, dt, 0.0, S)
+    c0 = clearance(D, x0[0], x0[1], np.cos(x0[2]), np.sin(x0[2]), cx, cy, cell, n, ball, arms)
+    for way in range(2):
+        _roll(x0, U, dt, 0.2 if way == 0 else 9.0, X)
+        if way == 0:
+            for i in range(N):
+                if clearance(D, X[i, 0], X[i, 1], np.cos(X[i, 2]), np.sin(X[i, 2]), cx, cy, cell, n, ball, arms) < min(0.005, c0 - 0.005):
+                    return 2, -1
+        for p in range(len(P)):
+            r = P[p, 4]
+            if (P[p, 0] - x0[0]) ** 2 + (P[p, 1] - x0[1]) ** 2 > 49.0:
+                continue
+            moves = P[p, 2] != 0 or P[p, 3] != 0
+            for q in range(4 if moves else 1):
+                until = (0.0, 0.5, 1.0, 9.0)[q]
+                for i in range(N):
+                    t = min((i + 1) * dt + lead, until + lead) if q else 0.0
+                    px, py = P[p, 0] + P[p, 2] * t, P[p, 1] + P[p, 3] * t
+                    g0, _ = gap(S[i, 0], S[i, 1], np.cos(S[i, 2]), np.sin(S[i, 2]), px, py, r, ball, arms)
+                    if g0 < 0.02:
+                        break
+                    g, off = gap(X[i, 0], X[i, 1], np.cos(X[i, 2]), np.sin(X[i, 2]), px, py, r, ball, arms)
+                    if g < g0 - 0.004 and g < (free if (X[i, 3] ** 2 + (off * X[i, 4]) ** 2) ** 0.5 > quick else slow):
+                        return 1, p
+    return 0, -1
+
+
+@njit(cache=True)
 def value(V, ang, x, y, th, ox, oy, pc, vmax):
     """Time to go at a pose: bilinear over reachable cells, linear in heading."""
     K, n, m = V.shape
