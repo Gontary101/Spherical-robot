@@ -4,7 +4,7 @@
     m.keyframe(T, x, t)                 pose of the odometry (4 x 4), points in the body frame; True: the map has moved
     m.learn(x, y, seen, closed, step, grade, t)       cells measured, in the frame of the odometry
     m.p2m(), m.prior(), m.number, m.sure
-    m.gap()                             it was carried or has lost its track
+    m.gap(sound, far)                   it was carried or has lost its track (LIO.anew says since when, and how far it can have got)
 What comes in is taken over a second later (slam.LATE): a jump is noticed only after some scans, and what came in since then is thrown away."""
 import collections
 import math
@@ -60,12 +60,14 @@ def cells(x, near=10.0, c=0.2):
 class Mapper:
     def __init__(self, rules=None, start=None, loops=True):
         self.S, self.tiles, self.rules, self.number, self.sure = Slam(loops), [], rules, 0, True
-        self.start, self.t, self.queue = start, -np.inf, collections.deque()
+        self.start, self.t, self.queue, self.times = start, -np.inf, collections.deque(), []
 
-    def gap(self):
+    def gap(self, sound=None, far=math.inf):
+        """sound, far: from LIO.anew: time of the last sound moment, metres it can have got away since then at most."""
         self.queue = collections.deque(q for q in self.queue if q[1] <= self.queue[-1][1] - LATE)
         self.flush()
-        self.S.gap()
+        k = None if sound is None else int(np.searchsorted(self.times, sound, "right")) - 1
+        self.S.gap(*((k, far) if k is not None and k >= 0 else ()))
         self.sure = False
 
     def pose(self, k):
@@ -99,6 +101,7 @@ class Mapper:
         first = len(G.odo) in G.gaps
         moved = self.S.add(T, x)
         k = len(G.odo) - 1
+        self.times.append(t)
         if not self.tiles or first or np.linalg.norm(T[:2, 3] - G.odo[self.tiles[-1].key][:2, 3]) > NEW:
             self.tiles.append(Tile(k))
         self.sure = G.joined(0, k)

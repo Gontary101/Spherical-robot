@@ -212,7 +212,7 @@ class Touching:
     """Contacts on a mission do not end it: they are counted, and what they were."""
 
     def start(self):
-        self.touches, self.last_touch, self.push, self.free = [], {}, {}, None
+        self.touches, self.last_touch, self.push, self.clear = [], {}, {}, None
 
     def _contacts(self):
         d, s = self.r.d, self.s
@@ -375,15 +375,15 @@ class PlayKin(Touching, KinSim):
     def _stop(self, hit):
         """The surrogate knows no forces: what it runs into stops it where it was."""
         d = self.r.d
-        if hit and self.free is not None:
+        if hit and self.clear is not None:
             import mujoco
-            d.qpos[:] = self.free
+            d.qpos[:] = self.clear
             d.qvel[:] = 0
             self.v = self.om = self.a = 0.0
             mujoco.mj_forward(self.r.m, d)
             self.s = self.r.state()
         elif not hit:
-            self.free = d.qpos.copy()
+            self.clear = d.qpos.copy()
         return False
 
 

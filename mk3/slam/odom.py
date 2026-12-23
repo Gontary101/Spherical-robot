@@ -108,7 +108,8 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
         i = j
     if snatch:                                                     # stamps of the recording again, for the scoring
         t = [q + snatch if q >= at else q for q in t]
-    extra.update(slips=f.slips, ba=f.ba, bg=f.bg, anew=[q + snatch if q >= at else q for q, _ in f.anew], why=[w for _, w in f.anew])
+    extra.update(slips=f.slips, ba=f.ba, bg=f.bg, anew=[q[0] + snatch if q[0] >= at else q[0] for q in f.anew], why=[q[1] for q in f.anew], sound=[np.nan if q[2] is None else q[2] for q in f.anew],
+                 far=[np.inf if snatch else q[3] for q in f.anew])     # (snatch: time stood still, so how long it was away says nothing)
     if clouds:
         extra.update(kf=keys, kf_n=[len(c) for c in clouds], kf_x=np.concatenate(clouds))
     return t, T, ms, extra

@@ -91,6 +91,7 @@ def deskew(x, s, T, X, Q, p, R):
     return y
 
 
+FAST = 2.0                                                         # m/s: nobody carries it faster (assumed)
 NS, ROLL = 22, 0.295                                               # states; rolling radius of the main wheels (m): measured on the tuning drive (the ball is 0.3145, it stands on its two crowns)
 
 
@@ -108,7 +109,7 @@ class LIO:
         self.q, self.k, self.slips, self.refused = np.r_[q, bend], 0.0, 0, 0
         self.map, self.next, self.gone, self.n_kept, self.older = self._new_map(), self._new_map(), 0.0, 0, collections.deque(maxlen=int(span / 0.25))
         self.t, self.info, self.key, self.kept, self.levelled, self.level_at, self.bad, self.anew = None, {}, None, collections.deque(maxlen=20), None, None, 0, []
-        self.pulls, self.air, self.agree, self.up_ = [], False, 0, False
+        self.pulls, self.air, self.agree, self.up_, self.sound = [], False, 0, False, None
         self.felt, self.rise, self.pull, self.share = np.zeros((0, 3)), [], np.zeros(2), collections.deque([1.0], maxlen=10)
 
     def _new_map(self):
@@ -170,11 +171,12 @@ class LIO:
     def cut(self, why):
         """The track ends here and a new one begins, with a map of its own: nobody may conclude from what was before where it is now. By itself when no scan fits for a second, when the scans pull it more
         than 0.8 m (0.5 m if meanwhile a tenth of a scan has not fitted) or 10 deg away from IMU and wheels within a second (ordinary drives: at most 0.54 m and 4.8 deg), when it moves while the wheels stand, when it falls, and when it goes up or down
-        without driving (`_lifted`). All that needs nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`."""
+        without driving (`_lifted`). All that needs nothing but LiDAR, IMU and wheel angles. The low level could say it better, see `hands`.
+        Kept in `anew`: time, why, the last moment when everything was sound, and how far (m) it can have got since then at most."""
         self.map, self.next, self.gone, self.key, self.bad, self.pulls = self._new_map(), self._new_map(), 0.0, None, 0, []
         self.kept.clear(), self.older.clear()
         self.P[3:6, 3:6] += np.eye(3)                              # its speed has to be found anew
-        self.anew.append((self.t, why))
+        self.anew.append((self.t, why, self.sound, FAST * (self.t - self.sound) + 1.5 if self.sound is not None else math.inf))
         self.air, self.agree = False, 0
 
     def _lifted(self, I, p0):
@@ -245,6 +247,8 @@ class LIO:
             elif self._calm() and (self.pull[0] > (0.8 if min(self.share) > 0.9 else 0.5) or self.pull[1] > math.radians(10)):
                 self.cut("scans pull it away")
             self._lifted(I, p0)
+            if ok and self.bad == 0 and self.key is not None and not self.air and not self.up_ and self.pull[0] < 0.3 and self.pull[1] < 0.1 and self.t - max([-math.inf] + [q[0] for q in self.anew[-1:]]) > 3.0:
+                self.sound = self.t
             ok |= self.key is None                                 # a new map from here, where IMU and wheels say it is
         if ok and (self.key is None or np.linalg.norm(self.p - self.key[0]) > self.o["move"] or np.linalg.norm(log3(self.key[1].T @ self.R)) > 0.05 or self.t - self.key[2] > 1.0):
             self._insert(c, T1)

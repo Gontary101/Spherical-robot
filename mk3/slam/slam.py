@@ -4,10 +4,11 @@ The pieces come one after the other as on the robot. For each new one: where in 
   2. no other place within reach may fit nearly as well (LEAD),
   3. a second loop, from the piece before or after or near it, must tell the same story; until then it waits and nothing is moved.
 Where the track was cut (`gap`: carried, or lost), no piece holds points from both sides, nothing is concluded from the odometry across the cut, and the two sides are joined only by JOIN loops that tell the same story, JOIN - 1 more than tell another one,
-after at least one whole piece (10 m) of way.
+after at least one whole piece (10 m) of way. If it is known how far it can have got at most since the last sound moment (LIO.anew: 2 m/s times the time), only places within that reach count, and after a short
+lift (reach up to NEAR) 4 m of way are enough: a street that looks alike elsewhere is then out of the question.
 Then all poses are balanced again (gtsam), and every loop that afterwards does not sit in its place is thrown out again.
 Options: worse = 0.01, 0.03: the odometry made worse on purpose by that share of the way, with heading to match; seed; cut = a, carry = b: between way a and a + b (m) the robot is
-carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none."""
+carried and sees nothing; known = 1: it noticed that (then it looks everywhere until it has found itself), 0: it believes it stood still; loops = 0: none; bound = 0: does not use how far it can have got."""
 import math
 import sys
 
@@ -20,6 +21,7 @@ SCORE, SHARE, AGAINST, LEAD, RIVALS, APART = 0.70, 0.70, 0.12, 0.10, 6, 12.0    
 OLD = 25.0                                                         # m of way that must lie between
 LATE = 1.0                                                         # s: keyframes are handed over so much later, because a jump is noticed only after some scans; what came in between is thrown away
 JOIN = 3                                                           # loops that must agree before two sides of a cut are joined
+NEAR = 8.0                                                         # m
 REACH = (1.5, 0.05, 10.0, 0.8)                                     # looked for within 1.5 m + 5 % of the way between, 10 deg + 0.8 deg per root metre: always, the robot does not know how good its odometry is
 
 
@@ -122,9 +124,9 @@ def same_story(a, b, G):
     return np.linalg.norm(E[:3, 3]) < 0.15 + 0.03 * w and abs(heading(E)) < math.radians(2 + 0.6 * math.sqrt(w))
 
 
-def look(q, old, place, reach):
+def look(q, old, place, reach, can=lambda t, A: True):
     """The best place of piece q on the pieces `old`. place(t): level pose of an old piece in the map. reach(t): where to look on it (as in loops.fit), None: everywhere, False: not at all.
-    Returns None if nothing fits at all, else the loop with all its marks; ok: it has passed the single test."""
+    can(t, A): is it possible at all that q stands there, at A, in the map of t? Returns None if nothing fits at all, else the loop with all its marks; ok: it has passed the single test."""
     found = []
     for t in old:
         near = reach(t)
@@ -133,7 +135,8 @@ def look(q, old, place, reach):
         for f in L.fit(q, t, near, best=3):
             A = place(t) @ turn(f[3])
             A[:3, 3] = (place(t) @ [f[1], f[2], 0, 1])[:3]
-            found.append((f[0], t, f, A))                          # A: where q would then stand in the map
+            if can(t, A):
+                found.append((f[0], t, f, A))                      # A: where q would then stand in the map
     found.sort(key=lambda z: -z[0])
     other = lambda A, B, d, h: np.linalg.norm((A - B)[:2, 3]) > d or abs(wrap(heading(A) - heading(B))) > math.radians(h)  # noqa: E731
     some, tried = [], []
@@ -142,7 +145,7 @@ def look(q, old, place, reach):
             some.append(x)
     for _, t, f, _ in some:                                        # all of them registered, so that the fine detail decides
         m = L.register(q, t, f[1], f[2], f[3])
-        if m is not None:
+        if m is not None and can(t, place(t) @ m[0]):
             tried.append((m[2] * m[3], t, m, place(t) @ m[0]))
     if not tried:
         return None
@@ -159,16 +162,19 @@ class Slam:
     def __init__(self, loops=True):
         self.taken = []
         self.G, self.X, self.way, self.P, self.wait, self.log, self.events, self.loops, self.next, self.first = Graph(), [], [], [], [], [], [], loops, L.PIECE / 2, 0
-        self.early = []
+        self.early, self.reach = [], {}
 
-    def gap(self):
+    def gap(self, sound=None, far=math.inf):
         """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3, 6 and 8 m of way, and first of all it
-        may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too, laid about the last place before the cut."""
+        may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too, laid about the last place before the cut.
+        sound: number of the last keyframe at which everything was right, far: how many metres it can have got away from there until the next keyframe (LIO.anew); left out: unknown."""
         k = [i for i in range(self.first, len(self.X)) if self.way[i] >= self.way[-1] - L.PIECE]
         if len(k) > 5:
             self.P.append(self._piece(k, len(k) - 1))
         self.G.gaps.append(len(self.X))
-        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [3.0, 6.0, 8.0]
+        self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [1.5, 3.0, 4.5, 6.0, 8.0] if far <= NEAR else [3.0, 6.0, 8.0]
+        if sound is not None and math.isfinite(far):
+            self.reach[len(self.G.gaps)] = min(sound, len(self.X) - 1), far        # by the number of the new part
 
     def _piece(self, k, m):
         q = L.Piece([self.G.odo[i] for i in k], [self.X[i] for i in k], m, float(self.way[k[m]]))
@@ -204,7 +210,16 @@ class Slam:
             if np.linalg.norm(D[:2, 3]) > r + 9.0:                 # they would hardly overlap
                 return False
             return D[0, 3], D[1, 3], heading(D), r, math.radians(REACH[2] + REACH[3] * math.sqrt(w))
-        lp = look(q, [t for t in self.P if t is not q and q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach)
+        lp, can, (ref, far) = None, lambda t, A: True, self.reach.get(G.part(q.key), (None, math.inf))
+        if ref is not None and not G.joined(ref, q.key):           # first where it can be at all
+            at, D = G.T[ref][:2, 3], L.inv(L.flat(G.T[q.key])) @ G.T[G.gaps[G.part(q.key) - 1]]
+            r = far + np.linalg.norm(D[:2, 3]) + L.HALF
+            can = lambda t, A: not G.joined(ref, t.key) or np.linalg.norm((A @ D)[:2, 3] - at) < far  # noqa: E731
+            lp = look(q, [t for t in self.P if t is not q and G.joined(ref, t.key) and np.linalg.norm(G.T[t.key][:2, 3] - at) < r], lambda t: L.flat(G.T[t.key]), lambda t: None, can)
+            if lp is not None and not lp["ok"]:
+                self.log.append(lp)
+                lp = None
+        lp = lp or look(q, [t for t in self.P if t is not q and q.at - t.at > OLD or not G.joined(t.key, q.key)], lambda t: L.flat(G.T[t.key]), reach, can)
         q.rot, q.hrot = {}, None                                   # large, and not needed again
         if lp is None:
             return False
@@ -216,7 +231,8 @@ class Slam:
             enough = mates or any(same_story(lp, g, G) for g in G.loops[-6:])
         else:                                                      # across a cut
             rest = [w for w in self.wait if w not in mates and G.part(w["q"]) == G.part(lp["q"]) and not G.joined(w["t"], w["q"])]
-            enough = len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= L.PIECE - 0.5
+            near = ref is not None and far <= NEAR and G.joined(ref, lp["t"])
+            enough = len(mates) - len(rest) >= JOIN - 1 and self.way[-1] - self.way[self.first] >= (4.0 if near else L.PIECE - 0.5)
         if not enough:
             self.wait.append(lp)
             return False
@@ -250,10 +266,16 @@ def main():
         way = np.r_[0, np.cumsum(np.linalg.norm(np.diff(T[:, :3, 3], axis=0), axis=1))]
         gaps = {a} if o.get("known") else gaps
     gaps |= {int(np.searchsorted(t, a - 1e-6)) for a in cuts} - {0}   # where the filter had to begin a new map
+    bound = {}
+    for a, s, r in zip(cuts, z["sound"], z["far"]) if "sound" in z.files and o.get("bound", 1) else ():
+        i = int(np.searchsorted(t, a - 1e-6))
+        j = int(np.searchsorted(t, s, "right")) - 1 if np.isfinite(s) else -1
+        if i not in bound or r > bound[i][1]:                      # several cuts before the next keyframe: the longest reach
+            bound[i] = (j, r) if j >= 0 else (None, math.inf)
     S, live, sure = Slam(o.get("loops", 1)), [], []
     for i in range(len(T)):
         if i in gaps:
-            S.gap()
+            S.gap(*bound.get(i, (None, math.inf)))
         S.add(T[i], X[i])
         live.append(S.G.T[-1])                                     # the pose the robot had at that time
         sure.append(S.G.joined(0, i))                              # and whether it knew where it is

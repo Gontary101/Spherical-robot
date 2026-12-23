@@ -24,7 +24,7 @@ import apart  # noqa: E402
 import filmspec as FS  # noqa: E402
 
 H, DEEP, REACH, FEW = .002, .0004, .002, 5          # m: cell; how far behind a surface counts; how far from it is looked; so many points must be behind it
-Y, OUT, LATE = (0.0, .6), (.35, .5), (.6, .4); FIRST = [(0, .1), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
+Y, OUT, LATE = (.08, .52), (.35, .5), (.6, .4); FIRST = [(0, .1), (.38, .14), (.5, .1), (.6, .15)]      # when (start, length, of the whole movement): along the axle; what then has room to leave between the wheels; what opens at the end
 
 # group: parts, moves. s: 1 on the left, -1 on the right side; the first pattern that fits counts
 GROUPS = [
@@ -37,7 +37,7 @@ GROUPS = [
     ("shaft", r"shaft_[LR]", lambda s: [(0, .53 * s, 0, *Y)]),
     ("hub", r"(hub|bearing\d|circlip|shim\d|snout|vring)_[LR]", lambda s: [(0, .33 * s, 0, *Y)]),
     ("pack", r"(pack_(floor|window|frame|fuse)|strips_(in|out)|bms|holder_(in|out)|cells|cell_ends|lead0|lead1)_[LR]", lambda s: [(0, .22 * s, 0, *Y), (0, 0, -.24, *LATE)]),
-    ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L", lambda s: [(0, .22, 0, *Y)]),
+    ("computer", r"comp_.*|orin_nx|nx_pad|heat_block|j401|carrier|plugs.*|amp.*|router|reg5.*|coil_drv.*|can_(if|lead)\d.*|ant_plugs|ant_lead|gland_.|usb.*_lead|usb_can\d|eth_lead|patch|dc_lead|cam_[FR]|loom_[FR]_L|(motor|battery)_plus_L|guard_L|comb[23]_L", lambda s: [(0, .22, 0, *Y)]),
     ("wiring", r"led_drv\d.*|cradle_.|sbs_.*|ptc_12v.*|comb\d_.|tray_.*|wago_.*|dcdc\d+.*|guard_.|dc_fuse\d.*|brake_res|bus_cap|clamp.*|relay_.*|rc_.*|precharge|contactor.*|loom_[FR]_R|tail_.*|(minus|motor_plus|battery_plus|pack_plus|pack_minus)_[LR]", lambda s: [(0, .125 * s, 0, *Y)]),
     ("half", r"plate_[LR]|drive_[LR]|led_line_[LR]|rim_arch_[LR]|arm_(stop_(post|cup)_.1|detent_pin_..)|arm_trunnion_.|grommet_.*|arm_(act|ring)_.", lambda s: [(0, .10 * s, 0, *Y)]),
     ("drawer", r"drawer_[FR]|cargo_label_[FR]", lambda x: [(.13 * x, 0, 0, .2, .5)]),
@@ -147,8 +147,10 @@ class Robot:
     def hold(self, n):
         """A screw: the way that it can take without going through anything. It rides with one of the parts it sits in, or first leaves along its own axis."""
         c = self.parts[n]; near = next(x for d in (.001, .003, .01, 1.0) if (x := [m for m in self.names if touch(c, self.parts[m], d)])); best = None; v = c.q - c.q.mean(0); ax = np.linalg.svd(v[::max(1, len(v) // 400)], full_matrices=False)[2][0] @ c.R; L = float(np.ptp(c.q @ c.R @ ax)) + .004
-        for own in [[]] + [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]:
-            for w in {json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values():
+        ride = list({json.dumps(self.W[m]): self.W[m] for m in sorted(near, key=lambda m: -max(np.abs(FS.along(self.W[m], 1.0))))}.values()); side = 1 if sum(self.centre[m][1] for m in near) > 0 else -1
+        own = [[[*(k * L * ax).round(4).tolist(), *w]] for w in FIRST for k in (1, -1)]; far = [[[0, side * v, 0, *Y]] for v in (.17, .3, .36, .43, .5, .56, .65, .8, .9)]      # far: on its own along the axle, before the parts it holds
+        for own, ways in [([], ride), ([], far), *((o, ride) for o in own)]:
+            for w in ways:
                 A = self.path(n, w + own); bad = []
                 for m in near + [m for m in self.names if m not in near]:
                     if (c := self.pair(n, m, A, self.P[m], .003, True)[0]): bad.append((c, m))
@@ -159,6 +161,10 @@ class Robot:
         return best
 
     def path(self, n, w=None): return np.array([FS.along(self.W[n] if w is None else w, x) for x in self.X]) @ self.parts[n].R.T
+
+    def slack(self, n):
+        """What two parts overlap at home already (threads, press fits, as the CAD draws them) does not count, nor the chance in counting it: the points on the surfaces are random."""
+        return int(1.3 * n + 2 * n ** .5)
 
     def pair(self, a, b, A, B, step, first_=False):
         """Worst count on the common way, and the first and last moment. A, B: where both are at the moments self.X. first_: the first moment is enough."""
@@ -173,10 +179,10 @@ class Robot:
             for j in range(1, n + 1):
                 e = rel[i] + d * j / n
                 if (e < lo).any() or (e > hi).any() or np.abs(e).max() < .0008: continue
-                c = deep(a_, b_, e) - int(1.3 * self.home[k])
+                c = deep(a_, b_, e) - self.slack(self.home[k])
                 if c >= FEW:
                     if (k, 1) not in self.home: self.home[k, 1] = deep(a_, b_, np.zeros(3), True)
-                    c = deep(a_, b_, e, True) - int(1.3 * self.home[k, 1])
+                    c = deep(a_, b_, e, True) - self.slack(self.home[k, 1])
                 if c >= FEW and first_: return c, self.X[i], self.X[i], 1
                 if c >= FEW: worst = max(worst, c); x = self.X[i] + (self.X[i + 1] - self.X[i]) * j / n; first, last = min(first, x), max(last, x); much += 1
         return worst, first, last, much

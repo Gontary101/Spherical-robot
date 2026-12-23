@@ -37,7 +37,7 @@ SPEC = {
     "plate": dict(material="6061-T6 plate 5 mm", process="waterjet, mill the rim (groove, rounded lip, ramps at its ends) and the pockets on the inner face, countersink M4, tap M3, press PEM nuts", finish="black anodise", price=135.0, fit="2 x 8 N7 for the arms' detent pins", qty_note="left and right have the same outline but not the same holes"),
     "belly_pan": dict(SHEET, material="5052-H32 sheet 1.5 mm", price=32.0), "deck": dict(SHEET, material="5052-H32 sheet 3 mm", price=29.0),
     "lug_pad": dict(material="5052-H32 plate 52 x 29 x 2", process="saw, bond, then drill 2 x 4.3 through wall and pad", finish="black anodise", price=2.0),
-    "sheet_strip": dict(material="5052-H32 strip 38 x 28 x 2", process="saw, bond, file the ends flush with the sheet", finish="black anodise", price=2.0),
+    "sheet_strip": dict(material="5052-H32 sheet 2 mm, 34 x 28", process="laser cut; roughen and wipe strip and sheet, bond with 3M DP8410NS, clamp for an hour", finish="black anodise, ground off under the glue", fit="ends flush with the sheet towards the plate", price=2.0),
 }
 
 
@@ -215,21 +215,22 @@ def side_plate():
     return solid(s.cut(*w).clean())
 
 
-PAN_X = (-132.0, -70.0, 0.0, 70.0, 132.0)
+PAN_X = (-132.0, -112.0, -70.0, 0.0, 70.0, 112.0, 132.0)          # the last two share what the plate, leaning on the ear, pulls at the sheet: one alone was too much for its flange
 DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 
 DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
-FLANGE = {"pan": 144.0, "deck": DECK_F}
+FLANGE = {"pan": 141.0, "deck": DECK_F}
 BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
-RELIEF = 2.5
+RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
+EAR = {"pan": (32.0, 6.0), "deck": (20.0, 10.0)}                     # beyond |x| 150 a sheet is there only from this |y| outwards, beside the plates, which lean on it; radius of the inner corner
 
 
 def relief(n, more=0.0):
     """Round relief beside the end of a flange (at +x, +y), without which the brake would tear the sheet: it ends in a half circle inside the bend line. more: wider by this, for what lies under the sheet."""
-    end, ro, z = FLANGE[n], BEND[n][0] + BEND[n][1], BEND[n][2]
-    c, y = end + RELIEF, YP - ro
-    return fuse(box(end - more, end + 2 * RELIEF + more, y, YP + 1, z - 9, z + 9), cyl(RELIEF + more, (c, y, z - 9), (c, y, z + 9)))
+    end, ro, z, r = FLANGE[n], BEND[n][0] + BEND[n][1], BEND[n][2], RELIEF[n]
+    c, y = end + r, YP - ro
+    return fuse(box(end - more, end + 2 * r + more, y, YP + 1, z - 9, z + 9), cyl(r + more, (c, y, z - 9), (c, y, z + 9)))
 
 
 def bent(n, top):
@@ -247,29 +248,29 @@ def bent(n, top):
 
 
 def belly_pan():
-    return solid(bent("pan", -161.0).cut(*_ends()).clean())        # ends as at the deck
+    return solid(bent("pan", -161.0).cut(*_ends("pan")).clean())        # ends as at the deck
 
 
-def _ends():
-    """The last 12 mm of pan and deck are there only beside the plates, which lean on them; round inner corners."""
-    y = STRIP[2]
-    c = fuse(box(156, 170, -y, y, -200, -70), box(150, 170, 6 - y, y - 6, -200, -70), *[cyl(6.0, (156, m * (y - 6), -200), (156, m * (y - 6), -70)) for m in (1, -1)])
+def _ends(n):
+    y, r = EAR[n]
+    c = fuse(box(150 + r, 170, -y, y, -200, -70), box(150, 170, r - y, y - r, -200, -70), *[cyl(r, (150 + r, m * (y - r), -200), (150 + r, m * (y - r), -70)) for m in (1, -1)])
     return [c, c.mirror("YZ")]
 
 
 def deck():
     """At its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too."""
     s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
-    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
+    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
 
 
 STRIP = (124.0, 2.0, 32.0)             # x, thickness, |y| from
 
 
-def end_strips(n):
-    """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a wedge and peel."""
-    (a, t, y), b, z, end = STRIP, X_END[n], BEND[n][2], FLANGE[n]
-    s = fuse(box(a, b, y, YP - sum(BEND[n][:2]) - 2, z - t, z), box(end + 2 * RELIEF, b, y, YP, z - t, z)).cut(relief(n, .5))
+def end_strips():
+    """Bonded under the ends of the pan: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with 1 kN (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a
+    wedge and peel. The deck, 3 mm thick, needs none."""
+    (a, t, y), b, z, end = STRIP, X_END["pan"], BEND["pan"][2], FLANGE["pan"]
+    s = fuse(box(a, b, y, YP - sum(BEND["pan"][:2]) - 2, z - t, z), box(end + 2 * RELIEF["pan"], b, y, YP, z - t, z)).cut(relief("pan", .5))
     r = s.mirror("XZ")
     return s, c2(s), r, c2(r)
 
@@ -343,10 +344,9 @@ def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
-    for n, sheet in (("pan", "belly_pan"), ("deck", "deck")):
-        for t, q in zip(("FL", "RR", "FR", "RL"), end_strips(n)):
-            k.add(f"{n}_strip_{t}", q, key="sheet_strip", rho="al")
-            k.link(f"{n}_strip_{t}", sheet, "structural acrylic")
+    for t, q in zip(("FL", "RR", "FR", "RL"), end_strips()):
+        k.add(f"pan_strip_{t}", q, key="sheet_strip", rho="al")
+        k.link(f"pan_strip_{t}", "belly_pan", "structural acrylic")
     k.both("rim_arch", arch(), "LR", rho="al")
     k.link2("rim_arch_{s}", "plate_{s}", "structural acrylic", "LR")
     for i, (x, z) in enumerate(arch_points()):
