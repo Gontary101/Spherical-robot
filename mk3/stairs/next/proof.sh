@@ -1,5 +1,5 @@
 #!/bin/bash
-# not proven, work in progress: state of 23 Dec 09:00 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:42 UTC, see ../../handoff/stairs.md; the released files are one folder up
 # proof.sh out-folder [processes] [first seed]: the proof of the way up. Seeds that nobody has looked at, code frozen (commit written down) before the start. About 330 climbs, 2 to 10 s each.
 # Seeds are drawn upward until 100 (B1), 30 (B2, B3) and 20 (D, C3, C4) climbs have BEGUN; none is left out, every refusal is counted. Uses seeds first to first+829. marks.py checks the marks at the end.
 # Counted apart for each block: to the end, inside every limit, refused at the bottom, stopped safely on the stairs, rolled back. cl.py prints one line per climb.

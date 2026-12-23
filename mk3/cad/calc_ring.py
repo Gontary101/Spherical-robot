@@ -29,6 +29,8 @@ R_ROOT, R_PLATE, GAP = 238.0, 246.0, 0.1                            # the clamp 
 R_LIP, T_WEB = 287.0, 1.5
 FIT = 0.5                                                           # mm that the ring stands further out than drawn: print, plate, clamp (assumed)
 PULL, SPEED = 50.0, 1.0                                             # N by a hand at the lip; m/s of the wheel's edge
+LAW = (0, .5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14), (0, 14, 30, 47, 106, 231, 375, 725, 1129, 1566, 2507, 3536, 4610, 5774)          # mm, N: tread on flat ground, axle level (calc_wheel.flat_law())
+SOFT = 1 / 19741 + 1 / 35000                                        # mm/N of rim and hub there (calc_wheel.stretch(), K_HUB)
 ROWS = []
 
 
@@ -127,7 +129,7 @@ class Ring:
 
     def strain(self, U):
         """Largest principal strain (%, pulled or pressed) in the PA12, and where: r, deg."""
-        big, T = (0.0, None), self.T[~self.cfk]
+        big, T = (0.0, np.zeros(3)), self.T[~self.cfk]
         for q in np.array_split(T, max(1, len(T) // 40000)):
             for L in self.D.GAUSS:
                 e = np.einsum("eki,ei->ek", self.D.strain(self.X, q, L)[0], U[q].reshape(len(q), 30))
@@ -227,11 +229,9 @@ def pulled(G, wheel, angles):
 # ------------------------------------------------------------------------------------------------ ground on the rim, body tumbled
 def ground(h, M, tilt):
     """Radius at which flat ground ends up beside the rim, |y| 64, in a fall from h (m) on both wheels, the axle `tilt` deg off level. Law of the tread: calc_wheel.py."""
-    import calc_wheel as C
-    law, soft = C.pads(90.0, True), 1 / 19741 + 1 / C.K_HUB         # mm/N of rim and hub: calc_wheel.py, "corner beside the crown"
     x = np.linspace(0, 20, 801)
-    f = np.array([law(v) for v in x])
-    d, m, Jr = x + f * soft, M * 1e-3, 1.003e3 * M / I.M_ROBOT      # t mm2: about the roll axis, sim/model.py
+    f = np.interp(x, *LAW) + np.maximum(x - LAW[0][-1], 0) * (LAW[1][-1] - LAW[1][-2]) / (LAW[0][-1] - LAW[0][-2])
+    d, m, Jr = x + f * SOFT, M * 1e-3, 1.003e3 * M / I.M_ROBOT      # t mm2: about the roll axis, sim/model.py
     ph, v, w, dt, low = math.radians(tilt), math.sqrt(2 * G * h) * 1e3, 0.0, 2e-5, 0.0
     z = -90 * math.sin(ph)
     while v > 0 or z + 90 * abs(math.sin(ph)) > .3:
@@ -242,48 +242,62 @@ def ground(h, M, tilt):
     return 297.0 - low
 
 
-N_ = 41                                                             # pieces of 1 mm from the clamp to the lip
+N_, L_ = 41, 1.0                                                    # pieces and their length (mm) from the clamp to the lip
+CORNER = np.array(((8., 4.25), (8., -.75), (0., 4.25), (0, -.75)))  # of the stiff lip, from the web's end
 
 
-def section(x):
-    """Elastic line of the web and the four corners of the stiff lip behind it: r, y from the web's middle."""
-    th, e = x[:N_], x[N_:]
-    r, y, a = R_ROOT + np.r_[0, np.cumsum((1 + e) * np.cos(th))], np.r_[0, np.cumsum((1 + e) * np.sin(th))], th[-1]
-    return r, y, np.array([(r[-1] + u * math.cos(a) - v * math.sin(a), y[-1] + u * math.sin(a) + v * math.cos(a)) for u, v in ((8., 4.25), (8., -.75), (0., 4.25), (0, -.75))])
-
-
-def pressed(rg, sticks, out, k=2e3):
-    """Flat ground at the radius rg presses on the lip, which slides along y or sticks: N per mm of arc, strain (%), |y| over which web and lip are spread. out: way to the wheel's rubber."""
+def pressed(RG, sticks, out, k=2e3):
+    """Flat ground at the radii RG, one after the other further in, presses on the lip, which slides along y or sticks: elastic line of 1 mm of the arc, large motions, material stays elastic (it does not above some 3 %: then
+    the force is too high, the shape about right). N per mm of arc, strain (%), |y| over which web and lip are spread. out: way to the wheel's rubber."""
     EI, EA, mid = E_PA * T_WEB ** 3 / 12, E_PA * T_WEB, 60 + T_WEB / 2
 
+    def line_(x):
+        th, e = x[:N_], x[N_:]
+        r, y, a = R_ROOT + np.r_[0, np.cumsum((1 + e) * L_ * np.cos(th))], np.r_[0, np.cumsum((1 + e) * L_ * np.sin(th))], th[-1]
+        c, s = math.cos(a), math.sin(a)
+        return r, y, np.array([r[-1], y[-1]]) + CORNER @ np.array([[c, s], [-s, c]]), CORNER @ np.array([[-s, c], [-c, -s]])       # corners, and what turning the lip does to them
+
     def energy(x, g):
-        r, y, c = section(x)
-        d = np.r_[2 * x[0], np.diff(x[:N_])]
-        return (EI / 2 * ((d ** 2).sum() - d[0] ** 2 / 2) + EA / 2 * (x[N_:] ** 2).sum() + k / 2 * (np.maximum(c[:, 0] - g, 0) ** 2).sum() + k / 10 * (np.maximum(y[:9] - GAP, 0) ** 2).sum()
-                + k / 2 * (np.maximum(c[:, 1] - 4.25 - out, 0) ** 2).sum() + sticks * k / 2 * (c[:2, 1].mean() - 1.75) ** 2)
-    x = np.r_[.02 * np.linspace(0, 1, N_), np.zeros(N_)]
-    for g in np.linspace(R_LIP, rg, 5)[1:]:
-        x = minimize(energy, x, args=(g,), method="L-BFGS-B", options=dict(maxiter=1500, maxfun=300000)).x
-    r, y, c = section(x)
-    d = np.r_[2 * x[0], np.diff(x[:N_])]
-    return k * np.maximum(c[:, 0] - rg, 0).sum(), 100 * abs(d).max() * T_WEB / 2, min(c[:, 1].min(), y.min()) + mid, max(c[:, 1].max(), y.max()) + mid
+        th, e = x[:N_], x[N_:]
+        r, y, c, dc = line_(x)
+        d, p, q, w = np.diff(th), np.maximum(c[:, 0] - g, 0), np.maximum(y[:9] - GAP, 0), np.maximum(c[:, 1] - 4.25 - out, 0)
+        m = sticks * (c[:2, 1].mean() - 1.75)
+        U = EI / 2 / L_ * ((d ** 2).sum() + 2 * th[0] ** 2) + EA * L_ / 2 * (e ** 2).sum() + k / 2 * ((p ** 2).sum() + (w ** 2).sum() + m ** 2) + k / 10 * (q ** 2).sum()
+        fr, fy = k * p, k * w + k * m * np.array([.5, .5, 0, 0])
+        Sr, Sy = np.full(N_, fr.sum()), np.full(N_, fy.sum())
+        Sy[:9] += k / 5 * np.cumsum(np.r_[q[1:], 0][::-1])[::-1]
+        t = L_ * (1 + e) * (np.cos(th) * Sy - np.sin(th) * Sr)
+        t[-1] += fr @ dc[:, 0] + fy @ dc[:, 1]
+        t += EI / L_ * (np.r_[2 * th[0], d] - np.r_[d, 0])
+        return U, np.r_[t, EA * L_ * e + L_ * (np.cos(th) * Sr + np.sin(th) * Sy)]
+    u, v = math.sqrt(EI / L_), math.sqrt(EA * L_)                   # in these unknowns the web's own stiffness is 1
+
+    def scaled(z, g):
+        U, t = energy(np.r_[np.cumsum(z[:N_]) / u, z[N_:] / v], g)
+        return U, np.r_[np.cumsum(t[:N_][::-1])[::-1] / u, t[N_:] / v]
+    z = np.r_[np.full(N_, .02 / N_) * u, np.zeros(N_)]
+    res, last = [], R_LIP
+    for rg in RG:
+        for g in np.linspace(last, rg, 2 + int(last - rg))[1:]:
+            z = minimize(scaled, z, args=(g,), jac=True, method="L-BFGS-B", options=dict(maxiter=20000, maxfun=40000, ftol=1e-13, gtol=1e-4)).x
+        last, th = rg, np.cumsum(z[:N_]) / u
+        r, y, c, _ = line_(np.r_[th, z[N_:] / v])
+        res.append((k * np.maximum(c[:, 0] - rg, 0).sum(), 100 * abs(np.r_[2 * th[0], np.diff(th)]).max() / L_ * T_WEB / 2, min(c[:, 1].min(), y.min()) + mid, max(c[:, 1].max(), y.max()) + mid))
+    return res
 
 
 def tumbled(out):
     print(f"\nfall on both wheels, body pitched so that the rim is below: ground beside the rim (r {R_LIP:g}), axle level to 5 deg off, {I.M_ROBOT} kg", flush=True)
-    safe = 0.0
-    for h in (.05, .06, .07, .08, .10, .15, .22):
-        rg = min(ground(h, I.M_ROBOT, t) for t in (0, 2, 5))
-        if rg >= R_LIP - .05:
-            safe = h
-            print(f"   {h:.2f} m: ground at r {rg:.1f}, not touched")
-            continue
-        q = [pressed(rg, s, out) for s in (0, 1)]
-        arc = 2 * R_LIP * math.acos(rg / R_LIP)
-        safe = h if max(v[1] for v in q) <= ALLOW and safe > h - .011 else safe
-        print(f"   {h:.2f} m: ground at r {rg:.1f}; the lip slides / sticks: strain {q[0][1]:.1f} / {q[1][1]:.1f} %, at most {max(v[0] for v in q) * arc:.0f} N towards the axle on {arc:.0f} mm, spread over |y| {min(v[2] for v in q):.0f} ... {max(v[3] for v in q):.0f}; "
-              f"to the plate's end {rg - R_PLATE:.0f} mm", flush=True)
-    print(f"   no damage up to {safe:.2f} m ({ALLOW} %)")
+    HT = (.05, .06, .07, .08, .10, .15, .22)
+    RG = [min(R_LIP, *(ground(h, I.M_ROBOT, t) for t in (0, 2, 5))) for h in HT]
+    safe, on = 0.0, True
+    for h, rg, *q in zip(HT, RG, *(pressed(RG, s, out) for s in (0, 1))):
+        arc, e = 2 * R_LIP * math.acos(rg / R_LIP), max(v[1] for v in q)
+        on = on and e <= ALLOW
+        safe = h if on else safe
+        print(f"   {h:.2f} m: ground at r {rg:.1f}; the lip slides / sticks: strain {q[0][1]:.1f} / {q[1][1]:.1f} %, at most {max(v[0] for v in q) * arc:.0f} N towards the axle on {arc:.0f} mm, "
+              f"spread over |y| {min(v[2] for v in q):.0f} ... {max(v[3] for v in q):.0f}; to the plate's end {rg - R_PLATE:.0f} mm", flush=True)
+    print(f"   no damage up to {safe:.2f} m ({ALLOW} %); above that segments of the ring are lost, nothing else")
     return safe
 
 

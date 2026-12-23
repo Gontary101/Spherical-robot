@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:00 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:42 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs down, nose first, from rest to rest: the way up mirrored and run backwards. Rest at the foot of the riser behind; the nose goes down 30-50 degrees, the rear
 leg on the level above; over the edge; the front leg lands two levels below; both legs together carry a planned share of the weight and set the sinking speed, their
 split keeps the pitch, the wheels brake as long as the edge gives them grip. Same layout of parameters as ctl.py."""

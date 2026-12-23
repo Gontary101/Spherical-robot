@@ -1,4 +1,4 @@
-"""Many drives of trial.py, two at a time, for a decision with a fixed mark: it ends as soon as the mark cannot be reached any more. Drives that are there already are not repeated.
+"""Many drives of trial.py, two at a time (AT_ONCE=<n> for more), for a decision with a fixed mark: it ends as soon as the mark cannot be reached any more. Drives that are there already are not repeated.
     python3 many.py <folder> <mode> <seeds ...>       "follow me", day, the person stops on the way
 The mark (set by the coordinator before the table was driven): a drive is good if the person arrives with the robot, it followed the right one at least 80 % of the time, was at most 3 s in one piece behind somebody else and
 touched nobody while it moved. At least 10 of 12 must be good, and at least 5 of 6 of the seeds 20 to 25, on which nothing was tuned."""
@@ -9,6 +9,7 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+AT_ONCE = int(os.environ.get("AT_ONCE", 2))
 BAD, BAD_NEW = 2, 1                                         # so many drives may fail: of all, of the seeds from 20 on
 
 
@@ -43,7 +44,7 @@ def main(folder, mode, *seeds):
                 print(time.strftime("%X"), mode, s, "no result, see the text" if r is None else (good(r) or "good", r["seconds"], r["share"], "touches", len(r["touches"]), [q[2] for q in r["steps"]], r["machine"]), flush=True)
         if mode == "with" and over(done):                    # the drives under way go on to their end, no new one starts
             todo = []
-        while todo and len(runs) < 2:
+        while todo and len(runs) < AT_ONCE:
             s = todo.pop(0)
             r = read(folder, mode, s)
             if r is not None:

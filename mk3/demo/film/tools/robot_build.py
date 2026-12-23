@@ -473,10 +473,10 @@ def schedule(B, free=False):
 
 # ------------------------------------------------------------------------------------------------- the proof
 def check(B, plan, step=.0015, share=(0, 1)):
-    """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other. Pieces are thinner by THIN all round, so that lying against
+    """Every pair of pieces from the closed robot to the floor, looked at whenever one has moved by at most `step` against the other, or by as much as they are apart. Pieces are thinner by THIN all round, so that lying against
     something is no fault. Two that hold each other in the finished robot (thread, press fit, clip, a cable and its holder) may do so until they have come apart once.
     share (i, n): this program does every n-th piece. -> faults [(r, piece, piece)], number of pairs, number of looks"""
-    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); f = B.fcl; rq = f.CollisionRequest(); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; con = np.array([1, -1, -1, -1.0])
+    r = np.arange(0, plan["end"] + DT, DT); N = list(B.tri); f = B.fcl; rq, dq = f.CollisionRequest(), f.DistanceRequest(); X = {n: B.where(plan, n, r) for n in N}; C = np.array([X[n][0] + qrot(X[n][1], np.tile(B.mid[n], (len(r), 1))) for n in N]); rad = np.array([B.rad[n] for n in N]); bad, pairs, looks = [], 0, 0; con = np.array([1, -1, -1, -1.0])
     rel = lambda p, q, P, Q: (qrot(Q * con, p - P), qmul(Q * con, q))                          # the first piece seen from the second
     for i in range(share[0], len(N), share[1]):
         n = N[i]; near = np.linalg.norm(C[i + 1:] - C[i][None], axis=2) < (rad[i + 1:, None] + rad[i] + 2 * step); p, q = X[n]
@@ -484,8 +484,14 @@ def check(B, plan, step=.0015, share=(0, 1)):
             m = N[j]; a, b = rel(p, q, *X[m]); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * rad[i]; d[d < 1e-7] = 0; ks = [k for k in np.flatnonzero(near[j - i - 1]) if 0 < d[k] < 9]
             if not ks: continue
             A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; rub = next((peeled(plan["pieces"][x], frozenset((n, m, "rubber")) in B.soft) for x, y in ((n, m), (m, n)) if plan["pieces"].get(x, {}).get("on") == y), None); hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
-            for k in ks:
-                u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t)); hit = False
+            gone = np.cumsum(d); K = len(r) - 1; go_ = near[j - i - 1]; moves = np.append((d[1:] > 0) & (d[1:] < 9) & (go_[1:] | go_[:-1]), False); k = 0
+            while k < K:
+                if not moves[k]: v = np.flatnonzero(moves[k:]); k = k + int(v[0]) if len(v) else K; continue
+                A.setTransform(f.Transform(b[k], a[k])); far = f.distance(A, Z, dq, f.DistanceResult()); looks += 1
+                if far > 2 * step:                               # nothing can meet before one of them has moved as far as they are apart
+                    hold = False; q_ = int(np.searchsorted(gone, gone[k] + far - step, "right")) - 1
+                    if q_ > k: k = q_; continue
+                k += 1; u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t)); hit = False
                 for y in range(u):
                     A.setTransform(f.Transform(bb[y], aa[y])); looks += 1; hit = f.collide(A, Z, rq, f.CollisionResult()) > 0
                     if rub and t[y] <= rub: hit = False; continue            # it is just being peeled off (a grommet: squeezed out of its wall)

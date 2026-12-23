@@ -43,7 +43,7 @@ LOOK = {
     "polycarb":    dict(c=(.96, .97, .98), m=0, r=.03, clear=True, bevel=0),
 }
 # The light line at the most the body allows (3.4 W/m): strip of 576 lm/m at 8 W/m (vendor), 0.8 through the milky silicone, 3 mm wide, even in all directions: 20,800 cd/m2. In town one unit of light is 7,600 lux
-# (sky.TOTAL = 6.1 on open ground, 46,000 lux with the sun 27 degrees high), so 2.7 units, divided by the brightness of its colour (.81). In the workshop (taken as 1,000 lux, 60 times darker) the robot dims it: 9 there is about 0.15 W/m.
+# (sky.TOTAL = 6.1 on open ground, 46,000 lux with the sun 27 degrees high), so 2.7 units, divided by the brightness of its colour (.81). In the workshop (taken as 1,000 lux, 60 times darker) the line is DIMMED, a real setting of the robot: 9 there is about 0.15 W/m.
 GLOW = dict(campus=3.4, studio=9.0)
 TURNED = re.compile(r"hub|shaft|snout|ring|flange|bearing|spacer|pin|axle|pulley|bush")
 

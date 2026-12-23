@@ -9,6 +9,20 @@ Ready-made network, nothing trained. Every number here is measured unless it say
 hardly ever. Dusk halves the balls, night nearly ends it.** A single picture gives a false alarm in every eighth picture; with true size, the map and a second look none was left by day, neither in 13 short drives nor
 in 40 m of longer ones. At night the network takes bollards for people. What a name changes for the robot: "What a name changes"; what it brings in the missions: "Missions".
 
+### State at the freeze (23 December): what may be relied on
+
+| | proven in rendered pictures and in the fast simulation, never on a real robot | how often wrong |
+|---|---|---|
+| **what it names by day** | person up to 10 m, also from the legs alone; ball lying free up to 6 m; bicycle up to 10 m | single picture: 5 of 113 people missed, a false alarm in every 8th picture. With size, map and second look over 40 m: 1 of 10 people missed, 0 false entries |
+| less surely | car (under a cover) 17 of 27, chair 44 of 89, suitcase 13 of 28 and hardly beyond 3.5 m | what it misses stays an obstacle |
+| **where it is** | person and ball up to 3.5 m: 4 to 7 cm (median) | half hidden things: one in four metres too near |
+| dusk, night | person at dusk 45 of 53, at night 41 of 53 with the lower threshold; ball at night 9 of 33 | night: 8 false people in 20 m, nearly all bollards |
+| what a name does | only adds caution: in every drive `less` = 0 | |
+| what it costs in time | @@DAY@@ Night past the bollards: 104 s instead of 72 s, and one of two drives stands 89 s | |
+| **not proven** | "follow me": **not reliable** (@@TABLE@@). A dog in the scene, a door, real pictures from this camera, the run time on the Orin NX (11 to 19 ms a picture is an estimate) | |
+
+**Names are off by default.** Who switches them on: by day, for "lost ball" and for caution. Not at night, not for "follow me".
+
 ### Picture alone, by class and distance (test pictures; hits of things present, by day)
 
 | | all | 1-2 m | 2-3.5 m | 3.5-6 m | 6-10 m | dusk (10 lux) | night (2 lux) | real photographs |

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 09:00 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 09:42 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Is the ground slippery? Asked before the first step, with the robot's own signals only: IMU, motor torque (current), wheel speed. The robot stands before the stairs, arms anywhere. Both wheels drive forward and back in
 turn, NPU pulses of about .08 s, so hard that the tyres slip on anything below about .78; the drive then keeps the slip small. While a tyre slips it pushes with friction x load, and the robot answers with the acceleration
 friction x g, whatever its mass. So the friction is read from the acceleration of its centre of mass (speed of the axle plus the rocking of the body, ZC), forward and backward apart, their mean: the slope of the ground drops
@@ -7,11 +7,34 @@ The length of a pulse is chosen at its start so that the robot comes back to its
 import math, numpy as np
 from numba import njit
 from ctl import clamp, wheels, ends, arms, R, SINK, G, FRIC, ARM_G, STOW, TR, PX, L
-FRICT=2.; ARMS=.6; MUT=.78; TSK=.024; IWH=.528; HALF=2.; MUMIN=.66; NG=42      # friction in the drive, arms, friction it tries for, left out at the start of a pulse (slip has to turn round), inertia of both wheels with their drives, half the cargo, lowest friction it climbs on
+FRICT=2.; ARMS=.6; MUT=.78; TSK=.024; IWH=.528; HALF=2.; MUMIN=.66; NG=90      # friction in the drive, arms, friction it tries for, left out at the start of a pulse (slip has to turn round), inertia of both wheels with their drives, half the cargo, lowest friction it climbs on
 NPU=11; VPU=.29; MUP=.64; TPMIN=.066; TPMAX=.120; ZC=.0232; ACC=.55; KB=.10; SWING=1.0; KA=3.1; SCA=.988; SCF=.988                       # pulses, speed at the end of one, friction expected, shortest and longest time, centre of mass below the axle, share of the acceleration, scales
 # g: 0 phase (0 comes to rest, 1 pulses, 2 comes to rest, 3 done) 1 time in it 2 pulse 3 time in the pulse 4 friction measured 5 share of the time with slip 6, 7 arms 8 place 9-11 last torques 12 speed, smoothed 13 torque x time 14 time counted
 # 15 wheel speed when counting began 16-20 n, t, tt, y, ty (straight line through the speed) 19->21 bouncing 22, 23 arms at the start 24-27 slope x weight, weight: forward, back 28-31 force x time, time: forward, back 32 friction from the acceleration 33 from the force
 # 34 set from outside: error of the torque (simulation only) 35 length of the pulse 36 torque against the slope of the ground 37 time it has been calm 38 time when the arms began to swing out 39 turning speed of the body, smoothed 40 tests broken off 41 not measured: the body swung too far, twice
+# 42-47 smoothed: speed, body's turning speed, the same times cos, force x time, torque x time, gravity's lever x time 48-53 their values at the start of the window 54-61 sums of the first fit, 62-69 of the second 70 windows 71 steps in this one 72 raw force x time, 73 torque x time, 74 lever x time, 75 wheels
+# 76-79 what the robot finds out about itself in the pulses: 1 / mass, height of its centre of mass, inertia of the body, first moment (weight x lever) of the body
+CAL=np.array([.56334,.30293,.4566,-8.1926,2.528,-.21267,-.0099382]); SELF=np.array([[.01,.09,.0408],[-.05,.25,.0872],[.5,1.6,1.026],[-10.,25.,4.55]])      # friction from: 1, acceleration, force and those four; bounds of the four and the usual
+@njit(cache=True,error_model='numpy')
+def sol3(a,b,c,d,e,f,x,y,z,g,i):
+    "least squares, three unknowns: matrix a b c / b d e / c e f, right side x y z; the first two unknowns to g[i], g[i+1]"
+    D=a*(d*f-e*e)-b*(b*f-c*e)+c*(b*e-c*d)
+    if abs(D)<1e-14: return False
+    g[i]=(x*(d*f-e*e)-b*(y*f-e*z)+c*(y*e-d*z))/D; g[i+1]=(a*(y*f-e*z)-x*(b*f-c*e)+c*(b*z-c*y))/D; return True
+@njit(cache=True,error_model='numpy')
+def self_(g,v,phi,om,w,T,dt):
+    """What the robot is, from the shaking of the pulses: how much torque and force it takes to change its speed (mass), how much the axle gives way when the body swings below it (height of the centre of mass), how much torque it takes to turn the body
+    (inertia, first moment). All of it goes into the friction: a low centre of mass bounces the robot differently, and the tyres slip less."""
+    tq=T-FRICT*math.tanh(w/.3); c=math.cos(phi)
+    if g[71]==0. and g[70]==0.: g[42]=v; g[43]=om; g[44]=om*c; g[75]=w; g[45]=g[46]=g[47]=g[72]=g[73]=g[74]=0.
+    g[73]+=tq*dt; g[72]=(g[73]-IWH*(w-g[75]))/(R-SINK); g[74]+=G*math.sin(phi)*dt
+    for i,q in ((42,v),(43,om),(44,om*c),(45,g[72]),(46,g[73]),(47,g[74])): g[i]+=.33*(q-g[i])      # all smoothed alike: then the equations still hold
+    if g[71]==0. and g[70]==0.: g[48:54]=g[42:48]
+    g[71]+=1.
+    if g[71]>=10.:
+        q=dt*10.; dv,dw,dc,F,Tq,gs=g[42]-g[48],g[43]-g[49],g[44]-g[50],g[45]-g[51],g[46]-g[52],g[47]-g[53]+c*(g[42]-g[48]); g[48:54]=g[42:48]; g[70]+=1.; g[71]=0.
+        g[54]+=F*F; g[55]+=F*dc; g[56]+=F*q; g[57]+=dc*dc; g[58]+=dc*q; g[59]+=F*dv; g[60]+=dc*dv; g[61]+=q*dv                  # speed = force / mass - height x turning of the body + slope
+        g[62]+=dw*dw; g[63]+=dw*gs; g[64]+=dw*q; g[65]+=gs*gs; g[66]+=gs*q; g[67]+=dw*Tq; g[68]+=gs*Tq; g[69]+=q*Tq         # torque = inertia x turning + first moment x (gravity + acceleration) + slope
 @njit(cache=True,error_model='numpy')
 def grip(s,g,M,dt,tau):
     v,phi,om=s[3],s[6],s[7]; w=.5*(s[16]+s[17])-om; m=M+HALF
@@ -42,15 +65,20 @@ def grip(s,g,M,dt,tau):
             for q in (3,13,14,16,17,18,19,20): g[q]=0.
             g[2]+=1.; k+=1; sg=-sg; g[35]=clamp(((0. if k==NPU-1 else VPU)-sg*clamp(3.*(s[0]-g[8]),-.15,.15)-sg*g[12])/(MUP*G),TPMIN,TPMAX)
             if far and k<6:
-                g[0]=g[1]=g[2]=g[38]=g[39]=0.; g[40]+=1.; g[24:34]=0.; g[8]=s[0]
+                g[0]=g[1]=g[2]=g[38]=g[39]=0.; g[40]+=1.; g[24:34]=0.; g[42:80]=0.; g[8]=s[0]
                 if g[40]>1.: g[0]=2; g[4]=0.; g[41]=1.          # not measured: not climbed
             elif k==NPU or far:
                 g[2]=k=NPU
                 g[32]=.5*(g[24]/max(g[25],1e-9)+g[26]/max(g[27],1e-9))/G*SCA; g[33]=.5*(g[28]/max(g[29],1e-9)+g[30]/max(g[31],1e-9))/(m*G)*SCF*(1.+g[34])
-                g[4]=ACC*g[32]+(1.-ACC)*g[33]; g[0]=2; g[1]=0.
+                n_=g[70]*(10.*dt)**2; ok=sol3(g[54],g[55],g[56],g[57],g[58],n_,g[59],g[60],g[61],g,76) and sol3(g[62],g[63],g[64],g[65],g[66],n_,g[67],g[68],g[69],g,78); g[77]=-g[77]
+                if not ok or g[70]<15.: g[76:80]=SELF[:,2]      # too short a shaking: the usual robot
+                g[4]=CAL[0]+CAL[1]*g[32]+CAL[2]*g[33]
+                for j in range(4): g[76+j]=clamp(g[76+j],SELF[j,0],SELF[j,1]); g[4]+=CAL[3+j]*g[76+j]
+                g[0]=2; g[1]=0.
         if k<NPU and g[0]==1:
             g[39]+=dt/.15*(om-g[39]); e_=sg*(g[39]+2.5*phi)      # this pulse turns the body further away (e_ > 0) or back: less or more torque. While the tyre slips the acceleration does not depend on it
             T0=(MUT*m*G*(R-SINK)+MUT*G*IWH/(R-SINK))*clamp(1.-KB*e_,.88,1.2); T=sg*T0; g[3]+=dt
+            self_(g,v,phi,om,w,.5*(g[10]+g[11]),dt)
             if g[3]>TSK:
                 if g[14]==0.: g[15]=w
                 g[13]+=.5*(g[10]+g[11])*dt-math.copysign(FRICT,w)*dt; g[14]+=dt; y=v+ZC*math.cos(phi)*om; t=g[3]; g[16]+=1.; g[17]+=t; g[18]+=t*t; g[19]+=y; g[20]+=t*y
