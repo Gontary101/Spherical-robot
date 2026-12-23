@@ -25,7 +25,7 @@ from base import *
 
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
-RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 750.0, 6.0         # deg; N (calc_room.py: at most 690 on this rim); half width of the place, deg
+RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 1100.0, 6.0         # deg; N (calc_room.py on this frame, see handoff/wheel.md); half width of the place, deg
 NEED, PUSH, SEAM, OWN, LIFT, OVER = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest

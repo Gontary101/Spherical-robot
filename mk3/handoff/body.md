@@ -6,7 +6,7 @@ Changed 23 December, 08:45 UTC. Not frozen. **The frame does not pass the hard l
   frame (`cad/README.md`, "Ends of pan and deck"). Two versions are being calculated on a coarse mesh, each with 0 and 0.10 mm of gap: the pan alone bears; pan and the strip under it bear together. 1.20 is asked before the full mesh runs.
 - **The force there went up:** 0.94 kN with the ends off and long flanges (wheel's calculation, was 0.69 on the old frame); with ends that bear it is still being calculated, 1.1 kN is a guess used until then. A stiffer frame meets more
   force. In reserve: a slot behind the rim, which lets the rim give way (wheel's owner has it).
-- **Shape:** flanges of pan and deck to |x| 146 (longer ones cure the falls: 1.25 against 0.99), last screws at 136 and 134 (were 141 and 138; 132 and 126). The plate's window beside the deck's end moved out by some 6 mm, because its
+- **Shape:** flanges of pan and deck to |x| 146 (were 141 and 138; the longer ones cure the falls), last screws at 136 and 134 (were 132 and 126). The plate's window beside the deck's end moved out by some 6 mm, because its
   corner had 224 MPa; nothing passes through that window.
 - **What an error in the contact model was worth** (force taken at the sheet's underside): deck at the edge 0.55, corrected 1.00; pan 1.06; the falls do not change, there the short flanges were really too weak (1.13).
 - **Assembly proven on the shape before** (h9i with two corrections): `sequence.py` everything comes apart, `service.py` 16 jobs, 0 problems. To repeat on the present shape, with `sweep.py` (clear with flanges to 150, screws at 140 and 138).

@@ -293,8 +293,9 @@ def weather(coll, hours=2.0, step=0.08):
 # and a shape without a picture is an obstacle that nobody sees.
 GONE = ("desk_bag", "desk_apple", "desk_bell", "prop_scarf", "prop_coat")
 # Shapes that things of the picture got with J7, because the robot can reach them (check_reach.py), and those that stand in the file as they are: fronts of houses,
-# down-pipes, doorsteps, measured by check_reach.py --give.
-GIVEN, FRONTS = ("prop_cushion", "prop_fleece", "trace_bicycle"), "front_"
+# down-pipes, doorsteps, measured by check_reach.py with a copy
+# of dressing.json as second argument.
+GIVEN, FRONTS = ("prop_cushion", "prop_fleece", "hung_jacket", "trace_bicycle"), "front_"
 
 
 def dressing(path=os.path.join(bl.HERE, "dressing.json")):
@@ -367,7 +368,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             w = p[(p[:, 2] >= a - 1e-6) & (p[:, 2] <= b + 1e-6)]
             l, h = w.min(0), w.max(0)
             put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
-    for n in ("prop_stand", "prop_umbrellas", "prop_extinguisher", "prop_scarf", "prop_coat", "prop_cushion0", "prop_cushion1", "prop_cushion2", "prop_fleece", "lobby_fittings", "lobby_signs", "lobby_pegs", "posters"):       # what stands or hangs at the walls of the lobby, piece by piece
+    for n in ("prop_stand", "prop_umbrellas", "prop_extinguisher", "prop_scarf", "prop_coat", "prop_cushion0", "prop_cushion1", "prop_cushion2", "prop_fleece", "hung_jacket", "lobby_fittings", "lobby_signs", "lobby_pegs", "posters"):       # what stands or hangs at the walls of the lobby, piece by piece
         o = bpy.data.objects.get(n)
         if o is None:
             continue
@@ -390,7 +391,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
         i = 0
         for lo, hi, k in B:
             lo, hi = lo + 0.006, hi - 0.006
-            c = max(1, int(round((hi[2] - lo[2]) / 0.06))) if n.startswith("prop_") else 1
+            c = max(1, int(round((hi[2] - lo[2]) / 0.06))) if n.startswith(("prop_", "hung_")) else 1
             T = v[t[k]]
             for a, b in zip(np.linspace(lo[2], hi[2], c + 1)[:-1], np.linspace(lo[2], hi[2], c + 1)[1:]):
                 w = slab(T, a, b)

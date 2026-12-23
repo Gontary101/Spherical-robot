@@ -133,6 +133,13 @@ def fit(name, p, at, c=0.03):
     return B
 
 
+def patch(name, p):
+    """One box for a small place: round the place, 4 mm larger."""
+    lo, hi = p.min(0) - 0.004, p.max(0) + 0.004
+    lo, hi = np.minimum(lo, (lo + hi) / 2 - 0.008), np.maximum(hi, (lo + hi) / 2 + 0.008)
+    return [name, "box", ((hi - lo) / 2).round(4).tolist(), ((hi + lo) / 2).round(4).tolist(), [1.0, 0.0, 0.0, 0.0]]
+
+
 GIVE = ("house_", "main_building", "car", "bench", "fence_", "passage_inside")
 
 
@@ -178,8 +185,8 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), give=""):
             for i in np.unique(lab):
                 p = X[lab == i]
                 h = p[:, 2] - W.ground(p[:, 0], p[:, 1])
-                if give and n.startswith(GIVE) and len(p) > 20:
-                    boxes += fit(f"front_{n}", p, at)
+                if give and n.startswith(GIVE):
+                    boxes += len(p) > 20 and fit(f"front_{n}", p, at) or [patch(f"front_{n}", p)]
                 rows.append((n, len(p), (p.min(0) + p.max(0)) / 2, np.ptp(p, axis=0), h.min(), h.max(), float(np.minimum(d[lab == i], 0.1).max()), float(at(p).min())))
     if give:                                                  # into dressing.json, after those that are there
         with open(give) as f_:

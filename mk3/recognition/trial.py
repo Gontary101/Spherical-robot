@@ -652,7 +652,7 @@ def posts(mode, light, seed):
             x = n.pos[:2]
             print(int(P.sim.t), "at", x.round(1).tolist(), "v", round(P.sim.s["v"], 2), "limit", round(n.local.v_max, 2), n.why.get("state"), "|", n.why.get("why"), "| tracks", len(n.tracker.people(all=True)), "movers", sorted((round(math.dist(q[1:3], x), 1), S.name(q[0])) for q in getattr(S, "movers", []))[:4],
                   "gate", n.stopped_by, n.walled, "cmd", [round(float(n.cmd.get(q, 0.0)), 2) for q in ("v", "w")], "yaw", round(math.degrees(n.yaw)), "walls", _walls(n),
-                  "closed", len(getattr(S, "closed", [])), "near", sorted((round(math.dist(k["xy"], x), 1), k["cls"], "post" if k["cls"] == "person" and S._post(k) else "", round(float(np.hypot(*k["v"])), 1), k["track"]) for k in S.K.values())[:5], flush=True)
+                  "closed", len(getattr(S, "closed", [])), "near", sorted((round(math.dist(k["xy"], x), 1), k["cls"], "post" if k["cls"] == "person" and S._post(k) else "", round(float(np.hypot(*k["v"])), 1), str(k["track"])) for k in S.K.values())[:5], flush=True)
         if mode != "without":
             log["named"] = max(log["named"], sum(k["cls"] == "person" for k in P.nav.seen.K.values()))
         return order(p)
