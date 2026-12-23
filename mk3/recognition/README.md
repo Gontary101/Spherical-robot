@@ -151,9 +151,26 @@ gets the obstacle map, returns no point and no track to be taken out, and its li
 - Nothing is closed ahead of or behind a car: its middle is off by about 1.4 m (above), a guess about where it will go would block free road.
 - Moved things: the memory takes a thing to its new place when it is found more than 15 cm away from the old one.
 
-**Whom to follow** (`follow.py`): only somebody with the name of a person. If they are lost, the robot stands still and looks around for 9 s, goes once to where it saw them last (at most 0.6 m/s and 15 m, only over ground it has seen, never into a road),
-looks all round there for 12 s, says that it lost them and waits. It goes on only with a person who is where the
-lost one can have stayed or walked on to, if nobody else is there, and never with somebody it saw beside them before. It never knows WHO somebody is. The name decides on the person, never on where it is safe to drive.
+**Whom to follow** (`belief.py`): one probability for everybody who is there and one for "out of sight", together 1. Only two things move it.
+- *Where they are:* from the last sure place and moment 500 possible places walk on at 0.4 to 1.4 m/s (30 % stand), round walls; places seen empty drop out. Who turns up where they are dense may be the guide, elsewhere it is a stranger.
+- *How they look:* is it a person at all (the camera's measured hits and false names; a new picture counts only as much as the view has changed), and do upper and lower clothes match (`clothes.py`: brightness and two colour ratios at 0.95 to
+  1.40 m and 0.18 to 0.75 m height, learned from the first six looks beside the guide, forgotten with the mission). No face, no knowledge WHO it is. Things that are no person hold no share.
+- Followed from 0.8 on; below that the robot goes slowly (0.6 m/s) to where the belief lies; if somebody else has 0.3 or more it follows nobody and looks. Out of sight: once to the last sure place (at most 15 m, only over ground it has seen,
+  never into a road), then it turns where a look is worth most; after 30 s it says that it lost them and waits.
+- The belief decides on the person, never on where it is safe to drive.
+
+**How far to trust the clothes.** Measured on 550 looks at 7 artificial people, judged on people left out of the fit: one look puts the same person before another in 89 % by day, 80 % at dusk, 77 % at night; nothing is readable beyond 6 m.
+The simulation draws from the same looks, so this is an upper bound. Therefore one look weighs half of what was measured, and all looks of one person together count 4 to 1 at most. Height is not used: the simulation's people are all equally tall.
+`worlds.py`, 64 random small worlds (points and tracks, no driving software), share of the time:
+
+| clothes | guide | nobody | somebody else | surely somebody else, longest | worlds below 80 % |
+|---|---|---|---|---|---|
+| as measured (one look right in 87 %) | 97.4 % | 2.1 % | 0.6 % | 8.8 s | 3 |
+| one look right in 65 % | 87.9 % | 11.3 % | 0.8 % | 8.5 s | 17 |
+| all three people dressed alike | 91.8 % | 6.2 % | **2.0 %** | 8.5 s | 10 |
+
+Limits: people dressed alike are told apart by place alone. In one world of 64 the robot surely followed somebody else for 8.8 s: they stepped out of the only corner left unseen, and nothing asks for a look at the clothes before it is sure.
+If the robot stands, every picture shows the same view and a found guide can stay at 0.3 to 0.5 (3 of 24 runs of one of the tests).
 
 ## Missions
 
@@ -209,8 +226,8 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 
 ## Files
 
-`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `follow.py` whom to follow ·
-`trial.py` missions with and without names · `test_recognition.py` 33 tests (6 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
+`trial.py` missions with and without names · `test_recognition.py` 36 tests (30 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light
