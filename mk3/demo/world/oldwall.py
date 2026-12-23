@@ -54,6 +54,8 @@ class Loop:
         self.leaks = leaks                                   # joints of the coping: coordinates on the sides along x, on the sides along y
         self.tight = tight                                   # corners that meet the mortar of the next wall: little worn
         self.r = np.random.default_rng(sum(map(ord, name)) + 9000)
+        # how far every side stands behind the shape that a wheel touches (layout.WALLS, CHEEKS): the ends and the walls along x stand flush under their coping
+        self.near = np.where((np.abs(self.n[:, 1]) > 0.5) & (not name.startswith("stair")), 0.001, L.WALL_IN)
 
     def side(self, s):
         return np.clip(np.searchsorted(self.at, np.mod(s, self.P), "right") - 1, 0, self.m - 1)
@@ -62,6 +64,15 @@ class Loop:
         s = np.mod(s, self.P)
         i = self.side(s)
         return self.C[i] + self.t[i] * (s - self.at[i])[..., None]
+
+    def back(self, s, high):
+        """Nothing that is seen lies in front of what is touched: (how far the stones are pushed back at s, high above the ground; the most they may come out).
+        On flush sides 8.5 mm, less at the corners, where the next side goes on without a step, and at the foot, where the paving meets the wall."""
+        s = np.mod(s, self.P)
+        near = self.near[self.side(s)]
+        c = np.min([np.abs(np.mod(s - a + self.P / 2, self.P) - self.P / 2) for a in self.at[:-1]], 0)
+        soft = lambda x: (lambda t: t * t * (3 - 2 * t))(np.clip(x, 0, 1))                      # noqa: E731
+        return np.where(near < 0.01, 0.0085, 0.0) * soft(c / 0.045) * soft((high - 0.02) / 0.12), -(near - 0.0004)
 
     def ztop(self, s):
         return self.top(self.xy(s)[..., 0])
@@ -473,8 +484,10 @@ def stone(b, w, at, high, c, s0, s1, H, last, step):
     D = np.clip((back + tilt - rel) * calm + 0.0012 * (1 - calm), -0.0095, 0.0075) + D * (1 - 0.6 * snug)
     hg = ZZ - np.asarray(w.ground(np.repeat(np.clip(S, S[1] + 0.002, S[-1] - 0.002)[:, None], len(Q), 1)), float)
     D = np.maximum(D, -0.0095 * np.clip((hg - 0.035) / 0.05, 0, 1))                       # not in front of the plane near the ground: leaves lie there
-    D[[0, -1]] = 0.0215
-    D[:, [0, -1]] = 0.0215
+    push, least = w.back(SS, hg)
+    D = np.maximum(D + push, least)
+    D[[0, -1]] = 0.030
+    D[:, [0, -1]] = 0.030
     P2, n2 = _place(w, SS2, D, R)
     P = np.concatenate([P2, ZZ2[..., None]], -1)
     core = P[1:-1, 1:-1]
@@ -504,6 +517,8 @@ def mortar(B, w, at, high):
         SS = np.repeat(s[:, None], len(z), 1)
         ZZ = COURSES[-1] + z[None] * (w.ztop(np.clip(s, w.at[i] + 1e-6, w.at[i + 1] - 1e-6)) + 0.0002 - COURSES[-1])[:, None]
         D = 0.0125 + 0.0030 * _grid(SS / 0.30, ZZ / 0.20, w.at[i] + 3) + 0.0022 * _grid(SS / 0.05, ZZ / 0.04, w.at[i] + 9)
+        mid = np.clip(SS, w.at[i] + 1e-5, w.at[i + 1] - 1e-5)
+        D = D + w.back(mid, ZZ - np.asarray(w.ground(mid, i), float))[0]
         P, _ = _place(w, SS, D, np.full(SS.shape, 0.012))
         x, y = at[w.name, i]
         nj = len(z)

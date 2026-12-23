@@ -144,10 +144,10 @@ def bicycle(coll):
     if o0 is None or wall is None or floor is None:
         print("  traces: no bicycle", o0, wall, floor)
         return
-    v, _ = bl.arrays(o0.data)
-    y, z0 = 9.55, L.Z2
+    v, tri = bl.arrays(o0.data)
+    y, z0 = 10.22, L.Z2                                       # the end of its handlebar against the stone beside the window, clear of the sill
     T, G = tree_of([wall]), tree_of([floor])
-    lean, yaw = math.radians(8.5), math.radians(91.5)
+    lean, yaw = math.radians(9.0), math.radians(91.5)
     best = None
     for sg in (1, -1):                                        # its upper part towards the wall (+x)
         R = np.array(mathutils.Matrix.Rotation(yaw, 3, "Z")) @ np.array(mathutils.Matrix.Rotation(sg * lean, 3, "X"))
@@ -157,21 +157,27 @@ def bicycle(coll):
     R, _, w = best
     tyre = w[w[:, 2] < w[:, 2].min() + 0.02]
     loc = np.array([18.0, y, 0.0])
+
+    def cuts(x):
+        q = w + (x, loc[1], loc[2])
+        return bool(BVHTree.FromPolygons([tuple(p) for p in q], tri.tolist()).overlap(T))
     for _ in range(3):
         d = min((loc[2] + p[2] - h[0].z) for p in tyre[::3] for h in [G.ray_cast(mathutils.Vector((loc[0] + p[0], loc[1] + p[1], z0 + 0.5)), mathutils.Vector((0, 0, -1)), 1.0)] if h[0])
         loc[2] -= d - 2e-4
-        out = w[w[:, 0] > w[:, 0].max() - 0.12]
-        g = [h[3] for p in out[::2] for h in [T.ray_cast(mathutils.Vector(p + loc), mathutils.Vector((1, 0, 0)), 3.0)] if h[0]]
-        if not g:
-            print("  traces: no wall behind the bicycle")
-            return
-        loc[0] += min(g) - 6e-4
+        a, c = 18.0, 20.6                                     # free, inside the wall
+        assert not cuts(a) and cuts(c)
+        while c - a > 2e-4:
+            m = (a + c) / 2
+            a, c = (a, m) if cuts(m) else (m, c)
+        loc[0] = a - 1e-4
+    q = w + loc
+    near = [(T.find_nearest(mathutils.Vector(p))[3], *p) for p in q[q[:, 0] > q[:, 0].max() - 0.35][::4]]
     o = bpy.data.objects.new("trace_bicycle", o0.data)
     o.rotation_mode = "QUATERNION"
     o.rotation_quaternion = mathutils.Matrix(R.tolist()).to_quaternion()
     o.location = loc
     coll.objects.link(o)
-    print("  traces: bicycle at", loc.round(3), "distance to the wall 0.6 mm")
+    print("  traces: bicycle at", loc.round(3), "touches the wall (gap, place):", np.round(min(near), 4), "cuts it:", cuts(loc[0]))
 
 
 def papers(coll):

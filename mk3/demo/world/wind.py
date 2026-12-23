@@ -584,8 +584,14 @@ def build(coll):
 
 
 def clear_sprays(coll, d=0.05):
-    """Shoots of the trees that stand inside or closer than d to something built are taken away (size nought). Returns their number."""
+    """Shoots of the trees that stand inside or closer than d to something built are taken away (size nought). Returns their number. Of the ones between the
+    sun and the library's glass front most go as well: the gardener has cut the crown there, and the panes' bars stand on the floor of the lobby."""
     import mathutils
+
+    import layout as L
+    a, e = math.radians(L.SUN["az"]), math.radians(L.SUN["el"])
+    sun = np.array([math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e)])
+    r = np.random.default_rng(77)
     things = []
     for o in coll.all_objects:
         if o.type == "MESH" and len(o.data.polygons) and "rig" not in o and not o.name.startswith(("tree", "park_tree", "plant", "ivy", "fly_", "far", "lawn")):
@@ -607,6 +613,13 @@ def clear_sprays(coll, d=0.05):
                 if ok:
                     e = mathutils.Vector(P[i]) - M @ c
                     bad[i] = e.length < d or (e.length < 0.6 and e.dot(M.to_3x3() @ nn) < 0)
+        if t.name.startswith("tree"):
+            w = P - sun * ((P[:, 0] - L.X_WALL) / sun[0])[:, None]                       # where the way of the light goes through the front
+            cut = (P[:, 0] < L.X_WALL) & (w[:, 1] > L.PORTAL["y0"] - 0.1) & (w[:, 1] < L.PORTAL["y1"] + 0.1) & (w[:, 2] > L.Z2 + 0.1) & (w[:, 2] < L.Z2 + L.PORTAL["h"] + 0.1)
+            cut &= (r.random(len(P)) < 0.80) & ~bad
+            if cut.any():
+                print("  wind: %s: %d of %d shoots cut out of the light of the entrance" % (t.name, cut.sum(), len(P)))
+            bad |= cut
         if bad.any():
             a = t.data.attributes["size"].data
             s = np.empty(len(P), np.float32)
