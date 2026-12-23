@@ -35,33 +35,28 @@ def mat(p, q=None):
 
 class Robot:
     def __init__(self, folder=None, bodies=()):
-        folder = folder or FS.ROBOT; N = json.load(open(os.path.join(folder, "robot.json")))["nodes"]; self.G, self.s = {}, {}
+        folder = folder or FS.ROBOT; N = json.load(open(os.path.join(folder, "robot.json")))["nodes"]; self.G = {}
         for n, t in apart.meshes(os.path.join(folder, "robot.glb"), triangles=True).items():
             b = N[n]["body"]; b += "i" if n.endswith("1") and b.startswith("tip") and b + "i" in bodies else ""
             if n == "pinion" or n.startswith(SOFT): continue      # the pinion turns with the rack: film/blender_film.py, known answers there
             self.add(n, b, t)
 
-    def add(self, n, b, t): s = pierce.Surface(t); pierce.solid(s); s.name = n; s.ob = fcl.CollisionObject(s.fcl); self.s[id(s.fcl)] = s; self.G.setdefault(b, []).append(s)
+    def add(self, n, b, t): s = pierce.Surface(t); pierce.solid(s); s.name = n; s.ob = fcl.CollisionObject(s.fcl); self.G.setdefault(b, []).append(s)
 
     def ready(self):
-        self.m, self.reach = {}, {}
-        for b, L in self.G.items(): m = fcl.DynamicAABBTreeCollisionManager(); m.registerObjects([s.ob for s in L]); m.setup(); self.m[b] = m; v = np.concatenate([[s.lo, s.hi] for s in L]); self.reach[b] = v.min(0), v.max(0)
-        self.home, self.seen = {}, {}
-        return self
+        self.box = {b: (np.array([s.lo for s in L]), np.array([s.hi for s in L])) for b, L in self.G.items()}; self.reach = {b: (l.min(0), h.max(0)) for b, (l, h) in self.box.items()}
+        self.home, self.seen, self.all = {}, {}, fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True); return self
 
     def look(self, a, b, M, deep=False):
         """Pairs of parts of the groups a and b that are in each other when b stands at M (4 x 4, in the axes of a; both as in the CAD: the unit matrix): {(part, part): (m, place)}. deep: also those that are so at home, with their depth."""
         R, t = M[:3, :3], M[:3, 3]; X = fcl.Transform(R, t)
-        for g, Y in ((a, fcl.Transform()), (b, X)):                # a too: it may stand where an earlier pair of groups left it
-            for s in self.G[g]: s.ob.setTransform(Y)
-            self.m[g].update()
-        d = fcl.CollisionData(request=fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True)); self.m[a].collide(self.m[b], d, fcl.defaultCollisionCallback); P, o = {}, {}
-        for c in d.result.contacts:
-            x, y, i, j = self.s[id(c.o1)], self.s[id(c.o2)], c.b1, c.b2
-            if x in self.G[b]: x, y, i, j = y, x, j, i
-            P.setdefault((x.name, y.name), (x, y, []))[2].append((i, j))
+        (l, h), (l2, h2) = self.box[a], self.box[b]; c, e = (l2 + h2) / 2 @ R.T + t, (h2 - l2) / 2 @ np.abs(R).T; near = ((l[:, None] < c + e) & (h[:, None] > c - e)).all(2); P, o = {}, {}
+        for i, j in zip(*np.nonzero(near)):
+            x, y = self.G[a][i], self.G[b][j]
+            if (x.name, y.name) in self.home and not deep: continue      # what is in each other at home (bearings, threads) only when it is asked for: that is most of the work
+            x.ob.setTransform(fcl.Transform()); y.ob.setTransform(X); d = fcl.CollisionResult()      # x too: it may stand where an earlier pair of groups left it
+            if fcl.collide(x.ob, y.ob, self.all, d): P[x.name, y.name] = x, y, [(c.b1, c.b2) for c in d.contacts]
         for k, (x, y, ij) in P.items():
-            if k in self.home and not deep: continue
             ij = np.array(ij); y_ = pierce.Surface.__new__(pierce.Surface); y_.tri, y_.n, y_._rim = y.tri[ij[:, 1]] @ R.T + t, y.n[ij[:, 1]] @ R.T, False; z = np.arange(len(ij)); w = max(pierce.out(x, y_, ij[:, 0], z), pierce.out(y_, x, z, ij[:, 0]), key=lambda e: e[0]); d = float(w[0])
             if d > LIMIT and not deep: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n])))       # (edges that only graze something round make it look deeper than it is)
             o[k] = d, None if w[1] is None else np.round(w[1], 3).tolist()
@@ -135,7 +130,7 @@ def test():
             ("two arms through each other", dict(base=far, armF=rod(0), armR=rod(.002) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), LIMIT, 1),
             ("two arms 2 mm beside each other", dict(base=far, armF=rod(0), armR=rod(.005) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), 0, .0001),
             ("a bar pressed 0.4 mm into a round one", dict(base=pierce.rod(.034, -.1, .1, n=96), mast=pierce.box((-.004, -.05, .018), (.004, .05, .022))), dict(mast=-.0014), .0002, .0006)):
-        R = Robot.__new__(Robot); R.G, R.s = {}, {}; [R.add(b, b, t) for b, t in parts.items()]; R.ready(); m = ways.pop("mast", 0.0)
+        R = Robot.__new__(Robot); R.G = {}; [R.add(b, b, t) for b, t in parts.items()]; R.ready(); m = ways.pop("mast", 0.0)
         bad, looks = check(dict(hz=60, t=list(range(n)), home={b: [0, 0, 0] for b in parts}, mast=[m * i / (n - 1) for i in range(n)], bodies=dict(dict(base=still), **ways)), R); d = max([x[0] for x in bad.values()] or [0]); ok = lo <= d <= hi; wrong += not ok
         print(f"{'ok   ' if ok else 'WRONG'} {name}: {1e3 * d:.2f} mm in {looks} looks, {f'has to be {1e3 * lo:.1f} mm or more' if hi == 1 else f'has to be {1e3 * lo:.1f} to {1e3 * hi:.1f} mm'}")
     return wrong

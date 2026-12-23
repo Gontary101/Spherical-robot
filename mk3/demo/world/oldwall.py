@@ -54,8 +54,9 @@ class Loop:
         self.leaks = leaks                                   # joints of the coping: coordinates on the sides along x, on the sides along y
         self.tight = tight                                   # corners that meet the mortar of the next wall: little worn
         self.r = np.random.default_rng(sum(map(ord, name)) + 9000)
-        # how far every side stands behind the shape that a wheel touches (layout.WALLS, CHEEKS): the ends and the walls along x stand flush under their coping
-        self.near = np.where((np.abs(self.n[:, 1]) > 0.5) & (not name.startswith("stair")), 0.001, L.WALL_IN)
+        # how far the plain outline of every side stands behind the shape that a wheel touches (campus.py: WALL_IN behind the coping, as the outline here): the ends
+        # and the walls along x 1 mm, the others not at all
+        self.near = np.where((np.abs(self.n[:, 1]) > 0.5) & (not name.startswith("stair")), 0.001, 0.0)
 
     def side(self, s):
         return np.clip(np.searchsorted(self.at, np.mod(s, self.P), "right") - 1, 0, self.m - 1)
@@ -67,12 +68,12 @@ class Loop:
 
     def back(self, s, high):
         """Nothing that is seen lies in front of what is touched: (how far the stones are pushed back at s, high above the ground; the most they may come out).
-        On flush sides 8.5 mm, less at the corners, where the next side goes on without a step, and at the foot, where the paving meets the wall."""
+        8.5 mm, less at the corners, which are dressed true, and at the foot, where the paving meets the wall."""
         s = np.mod(s, self.P)
         near = self.near[self.side(s)]
         c = np.min([np.abs(np.mod(s - a + self.P / 2, self.P) - self.P / 2) for a in self.at[:-1]], 0)
         soft = lambda x: (lambda t: t * t * (3 - 2 * t))(np.clip(x, 0, 1))                      # noqa: E731
-        return np.where(near < 0.01, 0.0085, 0.0) * soft(c / 0.045) * soft((high - 0.02) / 0.12), -(near - 0.0004)
+        return 0.0085 * soft(c / 0.045) * soft((high - 0.02) / 0.12), -(near - 0.0004)
 
     def ztop(self, s):
         return self.top(self.xy(s)[..., 0])

@@ -804,6 +804,9 @@ def wall_more(coll, W, N, S, E, z, h):
     if drape.has("jacket"):
         b = MB(481)
         drape.soft(b, "jacket", "jacket", 0.0016, 1, at)
+        q = np.linspace(-0.9, math.pi + 0.9, 28)              # the loop itself, a cord round the peg, sewn to the collar with both ends
+        C = np.array([(0.0, 0.0044, -0.0112), *((0.0, 0.0095 * math.cos(k), 0.0095 * math.sin(k)) for k in q), (0.0, -0.0044, -0.0112)])
+        b.tube(C + (0.937 - 0.0010 + 25.0, at[1], at[2]), 0.0009, "jacket", 8)
         b.obj("hung_jacket", coll)
     b = MB(483)
     for F in (W, N, S, E):

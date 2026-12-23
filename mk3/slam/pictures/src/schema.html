@@ -1,0 +1,28 @@
+<meta charset=utf8><link rel=stylesheet href=css.css><style>
+body{width:1500px;padding:48px 52px 44px}.sub{font-size:21px;margin:8px 0 34px}
+.sens{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.s{border:1.5px solid #33414d;border-radius:12px;padding:16px 20px;background:#141b22}.s h2{font-size:20px}
+.dn{height:46px;display:flex;justify-content:center;align-items:center}.dn svg{display:block}
+.st{border-radius:14px;padding:24px 28px;background:#17222b;border:1.5px solid #2d4452;display:grid;grid-template-columns:54px 1fr 330px;gap:6px 20px;align-items:start}
+.n{width:44px;height:44px;border-radius:50%;background:#5fb0b8;color:#0d1116;font-weight:600;font-size:23px;display:grid;place-items:center}
+.out{width:330px;border-left:1.5px solid #33505f;padding-left:24px;align-self:center}.out .k{color:#5fb0b8;font-weight:500;font-size:17px}
+.th{display:flex;gap:18px;align-items:center;margin-top:16px}.th figure{width:232px}.th img{width:232px;height:232px;border-radius:8px;display:block}.th figcaption{font-size:16px;color:#b9c4cd;margin-top:6px;line-height:1.3;white-space:nowrap}.op{font-size:34px;color:#8b99a5;margin-bottom:26px}
+</style>
+<h1>Comment le robot sait où il est</h1><p class=sub>SLAM : il construit la carte et s'y repère en même temps, sans GPS ni plan fourni.</p>
+<div class=sens>
+<div class=s><h2>LiDAR</h2><p>200 000 tirs laser par seconde, tout autour&nbsp;: les murs, le sol, les objets.</p></div>
+<div class=s><h2>Centrale inertielle</h2><p>200 fois par seconde : rotation, accélération, et où est le bas.</p></div>
+<div class=s><h2>Roues</h2><p>Leur rotation donne la distance parcourue, utile devant un long mur lisse.</p></div></div>
+<div class=dn><svg width=26 height=34><path d="M13 0v24M4 17l9 12 9-12" stroke="#8b99a5" stroke-width=2.5 fill=none /></svg></div>
+<div class=st><div class=n>1</div><div><h2>Où suis-je maintenant ?</h2><p>La centrale suit le mouvement. <b>10 fois par seconde</b>, le nuage de points du LiDAR est posé sur ceux d'avant, comme une pièce de puzzle, et corrige l'erreur. Les roues prennent le relais quand le décor n'aide pas.</p></div>
+<div class=out><div class=k>Résultat</div><p>Une position fluide, qui guide la conduite. Elle dérive de <b>18&nbsp;à&nbsp;29&nbsp;cm par&nbsp;100&nbsp;m</b>.</p></div></div>
+<div class=dn><svg width=26 height=34><path d="M13 0v24M4 17l9 12 9-12" stroke="#8b99a5" stroke-width=2.5 fill=none /></svg></div>
+<div class=st><div class=n>2</div><div><h2>Suis-je déjà passé ici ?</h2><p>Chaque morceau de 10 m, vu du dessus, est comparé à tous les anciens, dans toutes les directions. Un mur ne doit jamais tomber sur un sol libre. Il faut <b>deux lieux reconnus qui racontent la même histoire</b>.</p>
+<div class=th><figure><img src=p1.png><figcaption>Après 60 m</figcaption></figure><div class=op>+</div><figure><img src=p2.png><figcaption>Après 300 m, dans l'autre sens</figcaption></figure><div class=op>=</div><figure><img src=p3.png><figcaption>Même lieu&nbsp;: les murs collent</figcaption></figure></div></div>
+<div class=out><div class=k>Résultat</div><p>Un lieu reconnu, ou rien. En cas de doute, il s'abstient : <b>0&nbsp;erreur sur&nbsp;785</b> lieux reconnus.</p></div></div>
+<div class=dn><svg width=26 height=34><path d="M13 0v24M4 17l9 12 9-12" stroke="#8b99a5" stroke-width=2.5 fill=none /></svg></div>
+<div class=st><div class=n>3</div><div><h2>Je corrige toute ma carte</h2><p>Tout le trajet est rééquilibré d'un coup pour que les lieux reconnus coïncident. Une reconnaissance qui ne colle pas avec le reste est retirée.</p></div>
+<div class=out><div class=k>Résultat</div><p>L'erreur à l'arrivée tombe à <b>2&nbsp;à&nbsp;12&nbsp;cm</b>, sans à-coup dans la conduite.</p></div></div>
+<div class=dn><svg width=26 height=34><path d="M13 0v24M4 17l9 12 9-12" stroke="#8b99a5" stroke-width=2.5 fill=none /></svg></div>
+<div class=sens style="grid-template-columns:1fr 1fr">
+<div class=s><h2>La carte sert à choisir le chemin</h2><p>Les vides et les marches, eux, viennent toujours de ce qu'il voit à l'instant, jamais d'une ancienne carte.</p></div>
+<div class=s style="border-color:#8a5a34"><h2 style="color:#f0955a">S'il est porté ou perdu</h2><p>Il s'en rend compte en moins d'une seconde, s'arrête et cherche où il est, au lieu de deviner.</p></div></div>

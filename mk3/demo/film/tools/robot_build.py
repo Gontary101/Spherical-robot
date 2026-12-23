@@ -207,9 +207,9 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 4]).encode()).hexdigest()
-        if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; return [tuple(x) for x in d["bad"]]
-        bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "bad": bad}, open(f, "w")); return bad
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 5]).encode()).hexdigest()
+        if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]}; return [tuple(x) for x in d["bad"]]
+        bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
     def order(self):
         """Puts what sequence.py does not list into the order: each leaves as soon as one of its lines is free. -> pairs of a listed piece and an extra in its way that nothing solves"""
@@ -219,7 +219,10 @@ class Build:
         for a, b, *_ in self.J["links"]: near.setdefault(a, set()).add(b); near.setdefault(b, set()).add(a)
         for n, j in self.J["joints"].items(): near[n] = set(j["members"])
         for n in sorted(set(lone) - set(new)):                   # pads, labels, tapes, seals: stuck on a part before it is mounted; on the one from which they come off along a line
-            H = [self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have] + self.touching(n, 9); h, d = next(((h, D) for h in H if h in have and (D := [d for d in AXES if not self.blockers(n, d, [h])])), (next(h for h in H if h in have), AXES[4:5])); self.riders[n] = [h, [x.tolist() for x in d]]
+            H = [h for h in [self.piece[x] for x in near.get(n, ()) if self.piece.get(x) in have] + self.touching(n, 9) if self.kind[h] != "fastener"]
+            if near.get(n, set()) & set(C):                      # a rubber grommet for a cable: it is squeezed out of the wall it grips, on the side where nothing else is in the way
+                h = next(h for h in H if h in have); self.riders[n] = [h, sorted((x.tolist() for x in AXES), key=lambda x: len(self.blockers(n, np.array(x), have - {h})))]; self.soft.add(frozenset((n, h, "rubber"))); continue
+            h, d = next(((h, D) for h in H if h in have and (D := [d for d in AXES if not self.blockers(n, d, [h])])), (next(h for h in H if h in have), AXES[4:5])); self.riders[n] = [h, [x.tolist() for x in d]]
         home, left = {}, list(new)
         while left:                                              # the smallest unit that holds everything an extra is fixed to
             found = []
@@ -306,6 +309,9 @@ TRY = 140                                                        # ways that are
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
 
 
+WATCH = os.environ.get("WATCH", "").split()
+
+
 def schedule(B, free=False):
     """Fills B.plan, from the finished robot to the last part on the floor. free: without looking for collisions.
     First the robot comes apart into its units and single parts, left and right side at the same time; the units hover over the places of their parts. Then the units come apart, one after the other."""
@@ -361,7 +367,7 @@ def schedule(B, free=False):
         x = P[n]
         if x.get("lay"):                                         # only the bit on the floor is new
             p, q = B.where(plan, n + "~", W.r); ks = np.arange(int(x["t"] / DT) + 1, len(W.r), 8); own = np.array([m in (n, n + "~") for m in W.N])[:, None] | np.zeros((1, len(ks)), bool); return W.hits(B.model(n + "~"), (W.lo[W.i[n + "~"]], W.hi[W.i[n + "~"]]), p + B.mid[n + "~"], B.rad[n + "~"], p, q, ks, own)
-        on = "on" in x; ks, free = way(n, x, x["s"]); team = [n] + stuckon.get(n, []); own = np.array([m in team for m in W.N])[:, None]; free = own | (free if not on else False)
+        on = "on" in x; ks, free = way(n, x, x["s"]); rub = on and frozenset((n, x["on"], "rubber")) in B.soft; team = [n] + stuckon.get(n, []); own = np.array([m in team for m in W.N])[:, None]; free = own | (free if not on else np.array([rub and m == x["on"] for m in W.N])[:, None] & (W.r[ks] <= x["t"] + x["s"] * x["T"])[None])
         for g in team:
             p, q = B.where(plan, g, W.r); h = B.hull(g); K = ks[::3]; w = np.stack([q[K, 1] * q[K, 3] - q[K, 0] * q[K, 2], q[K, 2] * q[K, 3] + q[K, 0] * q[K, 1], .5 - q[K, 1] ** 2 - q[K, 2] ** 2], 1); z = p[K, 2] + 2 * (w @ h.T).min(1)
             if z.min() < -2e-4: return 0, f"floor {1e3 * z.min():.0f} mm"
@@ -374,6 +380,7 @@ def schedule(B, free=False):
         for k in range(1 if free else TRY):
             w = DELAY[i]; put(t + w, c); x = P if n in P else U; bad = None if free else test(); best = best or (dict(x[n]), bad)
             if not bad: break
+            if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
             c = c + 1 if not moving and c < 2 * len(ROUND) else 0; i += (1 if moving else 3) * (c == 0)
             if i >= len(DELAY): break
@@ -407,7 +414,7 @@ def schedule(B, free=False):
             if W: W.put(g)
     step = {True: ((.1, .13), (.045, .07), (0, .035)), False: ((.1, .06), (.045, .035), (0, .02))}; after = {}; sub = []; done = 0
     for s_ in B.soft:
-        for c, g in (list(s_), list(s_)[::-1]) if len(s_) == 2 else ():
+        for c, g in (list(s_), list(s_)[::-1]) if len(s_) == 2 else ():      # a cable goes before what holds it
             if c in B.wire: after.setdefault(g, []).append(c)
 
     def apart_(u, t0):
@@ -444,11 +451,12 @@ def check(B, plan, step=.0015, share=(0, 1)):
         for j in np.flatnonzero(near.any(1)) + i + 1:
             m = N[j]; a, b = rel(p, q, *X[m]); c = a + qrot(b, np.tile(B.mid[n], (len(r), 1))); d = np.zeros(len(r)); d[1:] = np.linalg.norm(np.diff(c, axis=0), axis=1) + 2 * np.arccos(np.clip(np.abs((b[1:] * b[:-1]).sum(1)), 0, 1)) * rad[i]; d[d < 1e-7] = 0; ks = [k for k in np.flatnonzero(near[j - i - 1]) if 0 < d[k] < 9]
             if not ks: continue
-            A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
+            A, Z = f.CollisionObject(B.model(n), f.Transform()), f.CollisionObject(B.model(m), f.Transform()); pairs += 1; rub = next((plan["pieces"][x] for x, y in ((n, m), (m, n)) if frozenset((n, m, "rubber")) in B.soft and plan["pieces"].get(x, {}).get("on") == y), None); hold = frozenset((n, m)) in B.soft or f.collide(A, Z, rq, f.CollisionResult()) > 0
             for k in ks:
                 u = max(1, math.ceil(d[k] / step)); t = r[k - 1] + DT * np.arange(1, u + 1) / u; aa, bb = rel(*B.where(plan, n, t), *B.where(plan, m, t)); hit = False
                 for y in range(u):
                     A.setTransform(f.Transform(bb[y], aa[y])); looks += 1; hit = f.collide(A, Z, rq, f.CollisionResult()) > 0
+                    if rub and t[y] <= rub["t"] + rub["s"] * rub["T"]: hit = False; continue      # a grommet is squeezed out of its wall
                     if not hit: hold = False
                     elif not hold: bad.append((round(float(t[y]), 4), n, m)); break
                 if hit and not hold: break

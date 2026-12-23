@@ -31,14 +31,23 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             ("gate_wall", "yard_bed"), ("brook_water", "park_ground"), ("brook_water", "gate_wall"), ("bridge", "park_ground"), ("culvert", "park_ground"), ("yard_bed", "park_ground"), ("house_ln0", "pavement_far"), ("house_se0", "passage"),
             # the soil at the bottom of the kerb joints, 50 mm down: the stones of the crossing stand 48 mm deep in it
             ("kerb_joints", "zebra_kerbs"),
-            # mortar in the wide joints beside the old stones: set into its neighbours
-            ("trace_joints", "stairs"), ("trace_joints", "stair_cheek"), ("trace_joints", "terrace_wall"), ("trace_joints", "south_wall")]
+            # mortar in the wide joints beside the old stones: set into its neighbours. rampwall and terrace_wall are one wall, its stones go round the corner
+            ("trace_joints", "stairs"), ("trace_joints", "stair_cheek"), ("trace_joints", "terrace_wall"), ("trace_joints", "south_wall"), ("trace_joints", "square"),
+            ("trace_joints", "pavement"), ("wall_joints", "terrace_wall"), ("wall_joints", "rampwall"), ("wall_joints", "stair_cheek"), ("rampwall", "terrace_wall"),
+            # bushes: rooted in the soil of the park, twigs among twigs
+            ("undergrowth", "undergrowth"), ("undergrowth", "park_wall"),
+            # glued on or lying on: check_depth.py measures that none of these goes deeper than 1 mm
+            ("trace_posts", "sign"), ("trace_posts", "bollard"), ("trace_posts", "lamp"), ("stall1_cloth", "stall1_table"), ("stall2_cloth", "stall2_table"), ("stall3_cloth", "stall3_table")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
-GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
+# J7 changed pictures only, so that recorded drives stay valid: three shapes of J6 have no picture any more. Coat (another jacket hangs there now) and scarf: 0.68 m and
+# more above the floor, over the robot (0.64 m). Bag: on the floor at the desk, 1.2 m behind the goal "library_desk", the nearest place where the robot has to go.
+GHOST = dict(prop_coat=140.0, prop_scarf=90.0, desk_bag=275.0, tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
 # the open ends under the tables of the stalls, the air between the goods and the opening between the two boards of the fence, both too small for the robot;
 # heaps behind that fence.
+# how far (mm) something may stand out of its collision shape: 2 on the ground, 5 elsewhere, and these two, soft and above the robot
+PROUD = dict(hung_jacket=25.0, trace_papers=9.0)
 JOB, PARTS = {}, 12                                         # what the parallel parts share
 ROOMS = ("lobby_shell", "main_building", "house", "passage_inside")          # hollow: things may stand in them
 # (church: a building with its foundations in the soil 180 m away; far_: photographs of the distance)
@@ -406,7 +415,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz"), full=""):
         print(f"3 physics   {zone['name']}: visible surface against collision shapes near the route, mm (+ sticks out, - lies behind)")
         for n, p99, mx, p1, med, at in sorted(rows, key=lambda q: -q[1]):
             ground = n in ("pavement_slabs", "square_slabs", "stairs", "ramp", "kerb", "street", "gutter", "lobby_floor", "street_patch", "manhole", "setts", "lane", "passage", "zebra_kerbs", "zebra_stripes", "kerb_opposite", "pavement_far")
-            flag = p99 > (2.0 if ground else 5.0)
+            flag = p99 > (2.0 if ground else PROUD.get(n, 5.0))
             out += flag
             if flag or full or ground:
                 print(f"    {n:18s} 99 % below {p99:6.1f}  largest {mx:6.1f}  median {med:5.1f}  1 % {p1:7.1f} {f'  largest at {at}' if mx > 5 else ''}{' <-- sticks out' if flag else ''}")

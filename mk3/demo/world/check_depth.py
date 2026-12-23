@@ -28,6 +28,7 @@ ROOMS = re.compile(r"lobby_shell|main_building|house|passage_inside|earth|far_")
 PURPOSE = [
     (r"(wall\d?|cheek\d)\[wall_old_j", r"(wall\d?|cheek\d)\[(wall_old_|coping|wholly)", 99, "mortar: the stones are bedded in it"),
     (r"wall_joints|trace_joints|stairs_mortar", r"wall|cheek|stairs|joints|kerb|setts|square_|pavement_", 45, "mortar of the wide joints, it grips round the stones"),
+    (r"hung_jacket", r"hung_jacket", 5, "the loop is sewn to the collar"),
     (r"zebra_kerbs", r"kerb_joints|pavement_bed|earth|zebra_kerbs", 99, "stones and sand of the lowered kerbs, laid in their bed"),
     (r"weed_rim", r"wall|cheek|stairs|joints", 45, "earth packed against the foot of the wall"),
     (r"weed\d+\[", r"wall|cheek|joints", 45, "a weed that grows out of the joint between wall and ground; its leaves give way"),
