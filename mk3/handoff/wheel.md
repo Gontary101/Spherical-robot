@@ -1,7 +1,7 @@
 # Wheel module (`mk3/cad/wheel.py`): two treaded half-spheres with hub, snout and drive shaft
 
 ## Now
-**Verification branch.** The corrected load geometry in `calc_room.py` requires a new full clearance run. The older clearance below is historical. See `mk3/handoff/verification.md`.
+**Verification branch, release blocked.** The loaded wheel check found 4.52% strain against 2.50% allowed at the root of the PA12 rim, r 239 mm at 157°. The old results below concern different loads. Repeat all 480 landing patterns and verify loaded clearances. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 15:05 UTC (only the controller's speed, below). **Wheel frozen in shape, everything calculated, nothing measured on a real part.** One check has not run on this shape: `calc_room.py`, see "Open".
 - **Marks, N on one wheel:** edge 600 again and again, 738 for one hidden edge, 820 never; flat ground 1,440 again and again, 2,180 once.
