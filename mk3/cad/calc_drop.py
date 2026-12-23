@@ -682,17 +682,19 @@ def one_arm(real):
 
 
 def main():
-    """--arms: only the arms on their plates; --finer: these with a finer mesh as well."""
-    bad, only = 0, "--arms" in sys.argv or "--finer" in sys.argv
-    for real in "LR":                                               # rear arm on the left plate, front arm on the right one; one after the other, for the memory
+    """--arms: only the arms on their plates; --finer: these with a finer mesh as well; --only=frame, rear or front: one of the three jobs of 40 to 70 minutes."""
+    bad, job = 0, next((a[7:] for a in sys.argv if a.startswith("--only=")), "")
+    only = "--arms" in sys.argv or "--finer" in sys.argv or job in ("rear", "front")
+    for real in {"rear": "L", "frame": "L", "front": "R"}.get(job, "LR"):                 # rear arm on the left plate, front arm on the right one; one after the other, for the memory
         R = None
         R = one_arm(real) if only or real == "R" else whole()
-        arms(R)
+        if job != "frame":
+            arms(R)
         bad += R.bad
         if "--finer" in sys.argv:
             R.fr.U = None
             bad += finer(R, real)
-    print(("\nARMS HOLD" if only else "\nFRAME HOLDS") if not bad else f"\n{bad} BELOW ITS FACTOR")
+    print((f"\n{'ARMS' if only else 'FRAME'} HOLD{'' if only else 'S'}" + (f", only: {job}" if job else "")) if not bad else f"\n{bad} BELOW ITS FACTOR")
     return bad
 
 

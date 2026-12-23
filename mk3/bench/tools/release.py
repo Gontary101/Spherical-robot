@@ -53,7 +53,7 @@ def job(x):
 def worst(r,once=False): return [k for k in LIM if not (r['fall'] and k in ('flat','edge','again')) and r[k]>LIM[k][once]]
 if __name__=='__main__':
     G,s0,n=a[2].split('+'),int(a[3]),int(a[5]) if len(a)>5 else 0
-    with mp.Pool(int(a[1]),maxtasksperchild=8) as P: R=P.map(job,cases(G,s0,n),chunksize=1)
+    with mp.Pool(int(a[1]),maxtasksperchild=8) as P: R=[(r,open(a[4]+'l','a').write(json.dumps(r,default=float)+'\n'))[0] for r in P.imap(job,cases(G,s0,n),chunksize=1)]      # (line by line as well: a machine can vanish)
     json.dump(dict(tyre=B.M.tread_name(),mast=B.MAST,first_seed=s0,limits=LIM,runs=R),open(a[4],'w'),default=float)
     print(B.M.tread_name(),'| seeds from',s0,'| mast',B.MAST)
     print('%-46s %8s %7s %7s | %5s %5s %5s %5s %5s %5s | %6s %6s %5s %5s | %5s %5s %4s'%('case','arrived','inside','safe','front','rear','side','edge','flat','body','side*','acr.*','again','never','pitch','lean','>600'))

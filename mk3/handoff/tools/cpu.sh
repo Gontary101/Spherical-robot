@@ -5,6 +5,8 @@
 #   cpu.sh run <name> <cores> '<command>'     cores 2, 4, 6 or 8; runs in /content/w/<name>, waits for free cores, waits for the end (at most
 #                                             2 hours), prints the end of the output, returns its exit code. Start it as a background command.
 #                                             8 cores: starts as soon as 6 are free, so that one straggler does not stop the whole line. Prefer 2 to 4.
+#                                             KEEP='out/a.json b.csv' cpu.sh run ...: these files (below /content/w/<name>) and the output so far are copied to
+#                                             env/kept/<name>/ every 7 minutes. Write results line by line, so that a run can go on after a machine is lost.
 #   cpu.sh get <name> <path below /content/w/<name>> <local file>       a folder arrives as .tgz
 #   cpu.sh jobs                               what runs there
 # Two machines: CPU_SESSION=sim (default: stairs, kerbs, autonomy) and CPU_SESSION=cad (design checks, finite elements), 8 cores each.
@@ -57,9 +59,11 @@ P
   # Start: a try can never start a job twice; when the machine's command channel (its kernel) hangs it is restarted, jobs go on (setsid).
   # Waiting: over the file channel, which works without the kernel.
   for k in 1 2 3 4; do timeout 45 $C exec -s $S -f $t/a.py 2>&1 | grep -q job-started && break; [ $k = 2 ] && timeout 60 $C restart-kernel -s $S >/dev/null 2>&1; sleep 4; [ $k -lt 4 ]; done || { echo "no connection to the machine"; exit 3; }
+  # Every 7 minutes the output so far (and the file or files named in KEEP) come here: a machine can vanish, as 'sim' did on 23 Dec 01:35 UTC.
+  o="$D/env/kept/$name"; save() { mkdir -p $o; local q; timeout 60 $C download -s $S /content/$id.log $o/new >/dev/null 2>&1 && mv $o/new $o/$id.log; for q in $KEEP; do timeout 90 $C download -s $S $W/$name/$q $o/new >/dev/null 2>&1 && mv $o/new $o/$(basename $q); done; }
   f=0; for k in $(seq 720); do sleep $((k < 10 ? 4 : 12)); l=$(timeout 40 $C ls -s $S /content 2>/dev/null)
-    grep -qF "$id.sh" <<<"$l" || { f=$((f+1)); [ $f -lt 5 ] && continue; grep -q '\.sh' <<<"$l" && { echo "the job is not on the machine: it is a new one"; exit 97; }; echo "machine lost"; exit 3; }; f=0
-    grep -qF "$id.rc" <<<"$l" || continue
+    grep -qF "$id.sh" <<<"$l" || { f=$((f+1)); [ $f -lt 5 ] && continue; grep -q '\.sh' <<<"$l" && { echo "the job is not on the machine: it is a new one"; exit 97; }; echo "machine lost; what was kept: $(ls $o 2>/dev/null | tr '\n' ' ')in $o"; exit 3; }; f=0
+    grep -qF "$id.rc" <<<"$l" || { [ $((k % 30)) = 29 ] && save; continue; }
     timeout 40 $C download -s $S /content/$id.rc $t/rc >/dev/null 2>&1; timeout 120 $C download -s $S /content/$id.log $t/log >/dev/null 2>&1
     [ -s $t/rc ] && [ -e $t/log ] && { tail -40 $t/log | cut -c1-400; exit "$(tr -d '[:space:]' < $t/rc)"; }
   done; echo "still running after the longest wait: /content/$id.log"; exit 124;;
