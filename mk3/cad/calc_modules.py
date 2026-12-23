@@ -550,9 +550,13 @@ def table():
         use = pull / can[:, :1] + side / can[:, 1:]
         i, v = np.unravel_index(use.argmax(), use.shape)
         ROWS.append((name, "its screws", 1 / use[i, v], 1.15))
+        if "CARGO" in parts:
+            wall = abs(V[:, 0]).max() + 1, 2 * (B.YW - B.T_BAY)
         BAD.extend([name] * int(use[i, v] > 1 / 1.15))
         print(f"   {name:36s}{m:6.3f} kg, {len(by):2d} x M{by[i].d:g} {by[i].end:6s} {np.hypot(V[v][0], V[v][2]):4.0f} g and {abs(V[v][1]):3.0f} g sideways: {pull[i, v]:5.0f} N of {can[i][0]:.0f} pull, {side[i, v]:5.0f} N of {can[i][1]:.0f} across ({by[i].name})   "
               f"SF {1 / use[i, v]:.2f}{'' if use[i, v] < 1 / 1.15 else '   LOW'}{'   | ' + shock if shock else ''}", flush=True)
+    p = wall[0] * G * B.CARGO["bay"] / wall[1] / 198                # cargo lies on the whole wall
+    row("rear bay", f"its wall, {B.T_BAY:g} mm, bends between the side walls under {B.CARGO['bay']:g} kg at {wall[0]:.0f} g", .5 * p * wall[1] ** 2 / B.T_BAY ** 2, 45.0)
     print("\nParts above 50 g and where they are proven")
     for n in sorted((n for n in P if P[n].body in ("base", "mast") and mp[n]["mass"] > .05), key=lambda n: -mp[n]["mass"]):
         w = seen.get(n) or ("the frame: calc_drop.py, calc_landing.py" if re.fullmatch(FRAME, n) else "battery" if re.fullmatch(PACK, n) else "calc_wheel.py, calc_room.py" if re.fullmatch(WHEEL, n) else None) or next((v for k, v in CLAMP.items() if re.match(k, n)), None)

@@ -131,9 +131,6 @@ def printed_heads():
     c4 = crept(4, "BHCS")
     mb = max(m["bay_F"], m["bay_R"] + B.CARGO["bay"])
     row("5 g", "bay on the mast box, 6 x M4", f"{mb:.1f} kg with its cargo: slip", 5 * G * mb, 6 * MU * c4, "N")
-    row("35 g, landing", "bay on the mast box, 6 x M4", "pull on one of the lower pair, load at z 20", 35 * G * mb * (81 - 20) / 143 / 2, c4, "N", need=1.15)
-    p = 35 * G * B.CARGO["bay"] / (2 * (B.YW - B.T_BAY) * 198)      # hardest landing (calc_drop.py), cargo lies on the whole wall
-    row("35 g, landing", f"wall of the bay, PA12 {B.T_BAY:g} mm", "bending between the side walls, 2 kg of cargo against it", .5 * p * (2 * (B.YW - B.T_BAY)) ** 2 / B.T_BAY ** 2, SY["pa12"], need=1.15)
     Fs = SERVO_F
     row("lift", "rack on the rods, 2 x M4", "down with the servo's full stall force: pull on one screw", Fs / 2, c4, "N")
     row("5 g", "contactor, 2 x M4 countersunk in PA12", "pull on one screw", 5 * .22 * G * (21 / 12.7 + .5), crept(4, "FHCS"), "N")
