@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """stay.py table seed0 n seconds: a climb is stopped on purpose on a tread (no camera from step 3 on); does the robot stay there? seconds < 0: with all motors off, only friction and the clutch of the front tip"""
 import sys,os; os.environ['STAY']=sys.argv[4]; os.environ['BLIND']=os.environ.get('BLIND','3'); sys.path.insert(0,sys.path[0]+'/..')
 from roll import *

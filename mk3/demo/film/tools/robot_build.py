@@ -352,7 +352,7 @@ def schedule(B, free=False):
         if m["how"] == "lay": p.update(lay=1, T=round(.12 + .3 * float(np.linalg.norm(np.diff(B.wire[n][0], axis=0), axis=1).sum()), 3)); return
         R, f = F[n]; d = np.array(m["dir"], float); d /= np.linalg.norm(d); screw = B.kind[n] == "fastener"; k, h = 2.0 + .5 * (c % 3), (1.0, 1.4, 1.9)[c % 3]; on = "on" in p
         if n not in lines: lines.clear(); lines[n] = past(B.hull(n), [B.hull(p["on"])], d) if on else past(corners(n), [corners(q) for q in members(u) if q != n and at_[u][q] > at_[u][n]], d)
-        L = lines[n] + (.012 if screw else .02) + (.04 * c if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
+        L = lines[n] + (.012 if screw else .02) + (.05 * (c // 9) if on else 0 if screw else max(0, (c - 1) // len(ROUND)) * min(.15, .5 * B.rad[n]))      # later tries: further out along the line before it turns
         p.update(s=.3, k=k, dir=d.round(5).tolist(), q=quat(R).round(7).tolist(), floor=(R @ B.mid[n] + f).round(6).tolist(), L=round(L / float(go(k * .3)), 4))
         base = pose(plan, p["on"], t) if on else None; mid = frame(plan, u, np.array([t]))[0]; at = B.mid[n] + d * L + mid if base is None else (base[0] + qrot(base[1], (B.mid[n] + d * L)[None]))[0]; v = np.array(p["floor"]) - at; far = float(np.linalg.norm(v))
         p.update(T=round(.62 + .3 * far + L / 1.6, 3), H=round(min(.6, h * (.18 + .25 * far)), 3), by=[0, 0, 0] if not c else round_(c, d if base is None else qrot(base[1], d[None])[0], at, mid, v, far))
@@ -410,8 +410,9 @@ def schedule(B, free=False):
         """Takes pads and labels off their host, on its way or on the floor."""
         for g in stuckon.get(n, []):
             best, h = None, P[n]
-            for w, d, c in ((w, d, c) for w in (.4, .5, RIDE, .7, .8, .9, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in range(0, 2 * len(ROUND) + 1)):
+            for w, d, c in ((w, d, c) for w in (.4, .5, RIDE, .7, .8, .9, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in range(18)):
                 lines.clear(); fly(g, u, dict(how="slide", dir=d), h["t"] + w * h["T"], c); seat.clear(); bad = None if free else clash(g); best = best or (dict(P[g]), bad)
+                if g in WATCH: print(f"    {g} at {w} of its host's way, along {d}, way {c}: {bad}")
                 if not bad: break
             if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1])); talk and print(f"  {g} on {n}: NOT FREE, first in the way {best[1]}, last {bad}", flush=True)
             if W: W.put(g)

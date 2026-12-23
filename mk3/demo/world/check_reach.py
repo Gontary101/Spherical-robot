@@ -2,6 +2,7 @@
 collision shape. The other direction (a shape without a picture) is part 4 of check_overlap.py.
 
     <system python> check_reach.py [out/visible.npz]        after export_visible.py; exit code 1 if something has none
+    <system python> check_reach.py out/visible.npz <copy of dressing.json>        writes boxes for what stands out of the fronts of houses, cars, benches into it
 
 Where the robot gets to: every place of square, quarter and hall that is connected with the start by steps of at most 0.205 m, with room for a body of 0.25 m radius;
 REACH from there. The visible surfaces are sampled (one point per 2 cm2); a point counts when it is more than 20 mm outside every shape. Points next to each other
@@ -81,7 +82,56 @@ def places(W, solid, c=0.04):
     return ndi.distance_transform_edt(~ok) * c, c
 
 
-def main(path=os.path.join(HERE, "out", "visible.npz")):
+def fit(name, p, at, c=0.03):
+    """Boxes over one place: its outermost surface as a map of cells, equally deep ones together, from there back to the shape behind."""
+    a = int(np.argmin(np.ptp(p, axis=0)))                     # the direction in which it stands out
+    u, w = [i for i in range(3) if i != a]
+    e = np.zeros(3)
+    e[a] = 0.25
+    m = p.mean(0)[None]
+    sg = 1.0 if a == 2 or at(m + e)[0] < at(m - e)[0] else -1.0
+    o = p[:, a] * sg
+    i, j = [np.floor((p[:, k] - p[:, k].min()) / c).astype(int) for k in (u, w)]
+    M, back = np.full((i.max() + 1, j.max() + 1), -np.inf), o.min() - OUT - 0.002
+    np.maximum.at(M, (i, j), o)
+    full = ndi.binary_closing(np.pad(np.isfinite(M), 2), np.ones((3, 3)))[2:-2, 2:-2]
+    N = ndi.maximum_filter(M, 3)
+    M = np.where(np.isfinite(M), M, np.where(full, N, -np.inf))
+    B, near = [], lambda A, v: ((A > v - 0.020) & (A < v + 0.006)).mean() > 0.85                                                                             # noqa: E731
+    while np.isfinite(M).any():
+        i0, j0 = np.unravel_index(int(np.argmax(M)), M.shape)
+        v, i1, j1 = M[i0, j0], i0 + 1, j0 + 1
+        X = np.zeros(3)
+        X[a], X[u], X[w] = sg * v, p[:, u].min() + (i0 + 0.5) * c, p[:, w].min() + (j0 + 0.5) * c
+        if any((np.abs(X - q[3]) < np.array(q[2]) + 0.017).all() for q in B):                   # near enough to a box that is there
+            M[i0, j0] = -np.inf
+            continue
+        grow = True
+        while grow:                                           # one row or column at a time, on all four sides
+            grow = False
+            for q in ("i1", "j1", "i0", "j0"):
+                if q == "i1" and i1 < M.shape[0] and near(M[i1, j0:j1], v):
+                    i1, grow = i1 + 1, True
+                if q == "j1" and j1 < M.shape[1] and near(M[i0:i1, j1], v):
+                    j1, grow = j1 + 1, True
+                if q == "i0" and i0 > 0 and near(M[i0 - 1, j0:j1], v):
+                    i0, grow = i0 - 1, True
+                if q == "j0" and j0 > 0 and near(M[i0:i1, j0 - 1], v):
+                    j0, grow = j0 - 1, True
+        M[i0:i1, j0:j1] = -np.inf
+        lo, hi = np.zeros(3), np.zeros(3)
+        lo[a], hi[a] = sorted((sg * back, sg * v))
+        for k, x0, x1 in ((u, i0, i1), (w, j0, j1)):
+            lo[k], hi[k] = p[:, k].min() + x0 * c, min(p[:, k].min() + x1 * c, p[:, k].max())
+        if min(i1 - i0, j1 - j0) * c > 0.05 or v - back > 0.05 and max(i1 - i0, j1 - j0) > 1:
+            B.append([name, "box", ((hi - lo) / 2).round(4).tolist(), ((hi + lo) / 2).round(4).tolist(), [1.0, 0.0, 0.0, 0.0]])
+    return B
+
+
+GIVE = ("house_", "main_building", "car", "bench", "fence_", "passage_inside")
+
+
+def main(path=os.path.join(HERE, "out", "visible.npz"), give=""):
     W = QW.Quarter((L.START[0], L.START[1]), 0.0)
     D, c = places(W, [g for g in W.G if g["name"] not in W.ground_names])
     G = []
@@ -89,18 +139,18 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         R, s = L._mat(C.quat(g)), np.array(g["size"], float)
         r = np.abs(R) @ s if g["type"] == "box" else np.full(3, s.sum())
         G.append((np.array(g["pos"], float), R, r, s, g["type"]))
-    Z = np.load(path)
+    Z, boxes = np.load(path), []
     soft, rows, total = set(map(str, Z["soft"])), [], 0
     F = np.pad(D, 1, constant_values=99.0)                     # beyond the map: out of reach
-    at = lambda X: F[tuple(np.clip(np.floor((X[:, i] - W.o[1 - i]) / c).astype(int) + 1, 0, F.shape[1 - i] - 1) for i in (1, 0))]                          # noqa: E731
-    h = W.q["heightfield"]
-    park = lambda X: ndi.map_coordinates(W.park, [(X[:, 0] - h["x0"]) / h["d"], (X[:, 1] - h["y0"]) / h["d"]], order=1, cval=-9.0) - X[:, 2]              # noqa: E731
+    at = lambda X: F[tuple(np.clip(np.floor((X[:, i] - W.o[i]) / c).astype(int) + 1, 0, F.shape[1 - i] - 1) for i in (1, 0))]                          # noqa: E731
+    hf = W.q["heightfield"]
+    park = lambda X: ndi.map_coordinates(W.park, [(X[:, 0] - hf["x0"]) / hf["d"], (X[:, 1] - hf["y0"]) / hf["d"]], order=1, cval=-9.0) - X[:, 2]              # noqa: E731
     for n in map(str, Z["names"]):
         v, f = Z[n + "|v"].astype(float), Z[n + "|f"]
         t = v[f]
         half, mid = np.linalg.norm(t.max(1) - t.min(1), axis=1) / 2, t.mean(1)
         k = at(mid) < REACH + half
-        if not k.any():
+        if not k.any() or give and not n.startswith(GIVE):
             continue
         t = t[k]
         r = np.random.default_rng(sum(map(ord, n)))
@@ -110,7 +160,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
             X = np.einsum("nk,nkc->nc", r.dirichlet((1, 1, 1), len(o)), t[o])
             X = X[at(X) < REACH]
             h = X[:, 2] - W.ground(X[:, 0], X[:, 1])
-            X = X[(h > LOW) & (h < HIGH)]
+            X = X[(h > LOW) & (h < (1.1 if give else HIGH))]
             total += len(X)
             if not len(X):
                 continue
@@ -123,7 +173,20 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
             for i in np.unique(lab):
                 p = X[lab == i]
                 h = p[:, 2] - W.ground(p[:, 0], p[:, 1])
+                if give and n.startswith(GIVE) and len(p) > 20:
+                    boxes += fit(f"front_{n}", p, at)
                 rows.append((n, len(p), (p.min(0) + p.max(0)) / 2, np.ptp(p, axis=0), h.min(), h.max(), float(np.minimum(d[lab == i], 0.1).max()), float(at(p).min())))
+    if give:                                                  # into dressing.json, instead of those that are there
+        with open(give) as f_:
+            old = [q for q in json.load(f_) if not q[0].startswith("front_")]
+        k = {}
+        for q in boxes:
+            k[q[0]] = k.get(q[0], -1) + 1
+            q[0] += f"_{k[q[0]]}"
+        with open(give, "w") as f_:
+            f_.write("[" + ",\n".join(json.dumps(q) for q in old + boxes) + "]\n")
+        print(f"{len(boxes)} boxes for {len({q[0].rsplit('_', 1)[0] for q in boxes})} objects into {give}")
+        return False
     why = lambda n: next((w for k, w in SOFT.items() if n.startswith(k)), "gives way: leaves, stalks, litter" if n in soft else None)          # noqa: E731
     bad = [q for q in rows if why(q[0]) is None]
     print(f"picture without a shape: {total} points of visible surface between {1e3 * LOW:.0f} and {1e3 * HIGH:.0f} mm above the ground within reach")

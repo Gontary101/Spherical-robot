@@ -1,0 +1,406 @@
+"""
+Low-level control of GYRA Mk3, one class used by everything above it (autonomy, benches, demo):
+
+    ll = LowLevel(); ll.reset()
+    tau = ll.step(s, v_cmd, w_cmd, dt, height, hold=False, request=None)     # wheelL, wheelR, armF, armR (N m)
+
+s: Robot.state() or the estimator's version of it. height(xs, ys): ground heights in world coordinates (vectorised).
+request: None, "fold", "unfold" or "weigh" (next time the arms are folded: shakes itself for 5 s and learns where its centre of mass
+is, see weigh.py; needs level ground). Nothing below the planner may hold a place in the map: the localisation creeps and jumps, and the
+robot would drive after it. What stands still or backs up is held against the wheels, the gyro and gravity (`_reckon`). Attributes: mode ("ball", "weigh", "getup", "unfold", "drive", "climb", "fold"), busy (do not
+interrupt), limits() -> (v_min, v_max, w_max) allowed now, blocked (reason, when an edge ahead cannot be climbed).
+"""
+import math
+
+import numpy as np
+
+import arms as AM
+import climb as C
+import recover as RC
+import ride as RD
+import wbc as W
+import weigh as WG
+
+Q_FREE = 2.0                              # beyond this arm angle both tips are past the crossing
+HOVER = 0.015                              # m the front tip is held above the ground while the robot turns
+
+
+def FLAT(x, y):
+    return np.zeros(np.broadcast(np.asarray(x, float), np.asarray(y, float)).shape)
+
+
+SAFE = 0.035                               # slope (2 deg) on which a folded robot certainly stays where it is
+ACROSS = 0.255                             # side slope (14 deg) on which it still stands on its arms
+
+
+class LowLevel:
+    # The switch for getting up. False: a fall ends the run. On the flat it lies still, on a slope the arms still catch it and it stands there; blocked
+    # says "fallen" and no command moves it until reset(). True: it gets up and goes on; but then a wheel takes up to 3,800 N (2,180 once is what it
+    # stands) and the robot leans beyond 15 deg again in two falls of three: for tests only.
+    # Lying still does not mean lying on its side: with the switch off its shape alone rolled it upright in 50 of 50 falls from 0.20 and 0.22 m, and the wheel
+    # that comes down then took up to 3,520 N (2,050 N below 15 Hz). After any fall the wheels, tyres and bearings have to be looked at before it goes on.
+    RISES = False
+    V_BALL = 0.5                           # m/s with the arms folded: friction alone turns the hanging body by 30 deg
+    V_BACK = 0.5                           # m/s backwards: the front foot carries the drive's moment then, and its wheels do not turn that way
+    M_PAVED = 1.0                          # m it goes on as on rough paving after the last edge in sight
+    V_DRAG = 0.15                          # m/s backwards where an edge above 10 mm lies or lay less than 1 m ago: dragged over it that foot is hit with
+                                           # 100 N per 0.1 m/s, for less than 5 ms
+    ARM_RATE, FAST = 2.4, 6.0             # rad/s of the folding arms; on a slope, where it would roll away
+    P_AWAY = 250.0                         # N of a tip's push against the wobbling there
+    BRAKE = (0.35, 0.45)                   # rad of lean up to which it brakes: beyond, no tip reaches the ground and the brakes would only turn the body over
+    LOST = 1.2                             # rad it may lean while it brakes there before it counts as fallen again
+    NO_TURN = 0.0207                       # rad^2, slope down to the front times slope: from 8 deg straight down, 12 deg at 120 deg from uphill
+    COAST = False
+    CATCH = (0.8, 0.45)                    # rad the body and the axle may lean when the arms go down there
+
+    def __init__(self, mass=None, up=0.0):
+        """mass (kg), up (m): the robot's own mass and how much higher its centre of mass is than in the table, where known."""
+        self.body(mass, up)
+        self.reset()
+
+    def body(self, mass=None, up=0.0):
+        """Everything that depends on the robot's mass and centre of mass."""
+        self.up = up
+        self.wbc = W.WBC(mass, up)
+        self.drive = W.Drive(self.wbc)
+        self.foot = C.Footing()
+        self.climb = C.Climber((self.wbc.b.M, self.wbc.b.zc))
+        self.ride = RD.Ride(self.wbc.b)
+
+    def _back(self):
+        return self.V_DRAG if self.paved > 0 else self.V_BACK
+
+    def _reckon(self, s, dt):
+        """Adds what the robot knows of its movement without any map: way (m the wheels rolled), turned (rad), ground (x, y of both, m)."""
+        n = self.gone
+        if n is None:
+            n = self.gone = [0.0, 0.0, np.zeros(2), s["swing"]]
+        d = W.R * (0.5 * (s["wl"] + s["wr"]) * dt + math.remainder(s["swing"] - n[3], 2 * math.pi))
+        c, sn = math.cos(n[1]), math.sin(n[1])
+        n[0], n[1], n[2], n[3] = n[0] + d, n[1] + s["w"] * dt, n[2] + (c * d - sn * s["vy"] * dt, sn * d + c * s["vy"] * dt), s["swing"]
+        return dict(s, way=n[0], turned=n[1], ground=n[2])
+
+    def reset(self):
+        self.gone, self.paved, self.rough, self.edge, self.fallen = None, 0.0, 0.0, 0.0, False
+        self.ride.reset()
+        self.wbc.reset()
+        self.drive.reset()
+        self.foot.reset()
+        self.climb.reset()
+        self.get = RC.GetUp()
+        self.mode, self.busy, self.blocked = None, False, None
+        self.qr = [0.0, 0.0]
+        self.want, self.scale, self.vb, self.along = "unfold", None, 0.0, 0.0
+        self.k_fold, self.t_held, self.steep = 0, 0.0, False
+        self.t_calm, self.retreat = 0.0, None
+        self.caught, self.lean0, self.dlean, self.w_away = True, 0.0, 0.0, 0.0
+
+    def limits(self):
+        if self.mode == "drive":
+            a, w, lat = self.drive.limits()
+            v = min(W.V_TOP, self.ride.limit(), self._paving())
+            down = -self.drive.slope
+            if down * math.hypot(down, self.drive.roll) > self.NO_TURN and abs(self.drive.v) < 0.3 and down > 0:
+                w = 0.0                                        # the front foot carries the brake moment then, and its wheels do not roll sideways
+            return -min(v, self._back()), v, min(w, lat / max(abs(self.drive.v), 0.05))
+        if self.mode == "climb":
+            return -self.climb.V, self.climb.V, 0.0
+        if self.mode == "ball":
+            return -self.V_BALL, self.V_BALL, 0.0              # it turns on its feet
+        return 0.0, 0.0, 0.0
+
+    @property
+    def alpha(self):
+        """Slope of the wheels' path now (rad), for the estimator."""
+        return self._alpha
+
+    @property
+    def mast(self):
+        """Where the LiDAR's mast belongs now: 1 up, 0 down. It folds only once s["mast"] (m, 0: down) says it is down."""
+        return 1.0 if self.mode in ("drive", "climb") and self.want != "fold" else 0.0
+
+    _alpha, turning = 0.0, 0.0
+
+    def _enter(self, mode, s):
+        self.mode = mode
+        self.busy = mode in ("getup", "unfold", "fold", "weigh")
+        if mode in ("unfold", "fold"):
+            self.qr = [s["qF"], s["qR"]]
+        if mode == "getup":
+            self.get = RC.GetUp()
+        if mode == "drive":
+            self.drive.reset(s)
+            self.foot.reset()
+            self.ride.reset()
+
+    def step(self, s, v_cmd, w_cmd, dt, height, hold=False, request=None):
+        if self.fallen:
+            v_cmd, w_cmd, hold, request = 0.0, 0.0, True, None
+        tau = self._step(s, v_cmd, w_cmd, dt, height, hold, request)
+        if self.fallen:
+            self.blocked = "fallen"
+        return tau
+
+    def _step(self, s, v_cmd, w_cmd, dt, height, hold, request):
+        if request == "weigh":
+            self.scale = WG.Weigh(self.wbc.b)
+        elif request:
+            self.want = request
+        height = height or FLAT
+        s = self._reckon(s, dt)
+        fallen = abs(s["lean"]) > (0.6 if self.caught else self.LOST) or (abs(s["swing"]) > 1.35 and self.mode != "climb")
+        self.fallen = not self.RISES and (self.fallen or fallen)
+        if self.mode is None:
+            self.wbc.reset()
+            self._enter("getup" if fallen else "drive" if min(s["qF"], s["qR"]) > Q_FREE else "ball", s)
+        if fallen and self.mode != "getup":
+            self._enter("getup", s)
+        self.dlean += min(dt / 0.010, 1.0) * ((s["lean"] - self.lean0) / dt - self.dlean)
+        self.lean0 = s["lean"]
+        if self.mode == "getup":
+            g = self._grad(s, height)
+            self.steep = math.hypot(*g) > 0.05
+            self.w_away, self.caught = RC.steer(s, self.dlean, g), not self.steep
+            if self.fallen and not self.steep:                 # it lies still, arms as they are
+                return np.array([-2.0 * s["wl"], -2.0 * s["wr"], -6.0 * s["dF"], -6.0 * s["dR"]]).clip(-20, 20)
+            tau, ok = self.get.step(s, dt, g, self.w_away if self.steep and abs(s["v"]) > RC.V_STEER else None)
+            side = abs(g[1] * math.cos(s["yaw"]) - g[0] * math.sin(s["yaw"]))
+            if math.hypot(*g) > 0.05 and side < ACROSS and abs(s["swing"]) < self.CATCH[0] and abs(s["lean"]) < self.CATCH[1]:
+                self.want = "unfold"                           # it would roll away: arms down at once, rolling or not; they and the wheels brake it
+                self._enter("unfold", s)
+            elif ok:
+                self._enter("ball", s)
+            return tau
+        if self.mode == "ball" and self.scale and abs(s["swing"]) < 0.05 and abs(s["pitch_rate"]) < 0.1 and abs(s["v"]) < 0.03:
+            self._enter("weigh", s)
+        # folded, only the hanging body holds the robot, on 4 deg along its heading at most: it folds only where it cannot start to roll, and a ball that comes
+        # onto such a slope turns across it and stands up
+        if self.mode in ("ball", "fold", "unfold") or self.want == "fold":
+            gx, gy = self._grad(s, height)
+            self.steep = math.hypot(gx, gy) > 0.05
+            self.w_away = RC.steer(s, self.dlean, (gx, gy)) if min(s["qF"], s["qR"]) < 3.0 else 0.0
+            self.along = gx * math.cos(s["yaw"]) + gy * math.sin(s["yaw"])
+            along = abs(self.along)
+            side = abs(gy * math.cos(s["yaw"]) - gx * math.sin(s["yaw"]))      # (lying across more than it can stand on: getting up starts with a turn)
+            if self.mode == "ball" and (along > 0.08 or (along > 0.03 or side > ACROSS) and self.want == "unfold" and not self.scale):
+                self._enter("getup", s)
+                self.want = "unfold"
+            elif self.mode == "ball" and self.want == "unfold" and not self.scale:
+                self._enter("unfold", s)
+            elif self.mode == "drive" and self.want == "fold" and abs(s["v"]) < 0.1 and s.get("mast", 0.0) < 0.003:
+                self.k_fold = (self.k_fold + 1) % 50
+                if self.k_fold == 1 and self._level(s, height):
+                    self._enter("fold", s)
+        if self.mode == "drive" and not self.caught and abs(s["lean"]) > self.BRAKE[1]:
+            self._enter("unfold", s)                           # (the arms stay out, the wheels hold the body upright until it swings back)
+        if self.mode in ("ball", "unfold", "fold", "weigh"):
+            return self._arms_free(s, v_cmd, w_cmd, dt)
+        if self.retreat:                                       # it got stuck on an edge: back, then once more
+            x, go = self.retreat
+            if v_cmd * go <= 0 or hold or abs(s["way"] - x) > C.Climber.BACK:
+                self.retreat = None
+            else:
+                v_cmd, w_cmd = -0.2 * go, 0.0
+        if self.mode == "climb":
+            return self._climb(s, 0.0 if hold else v_cmd, dt, height)
+        return self._drive(s, v_cmd, w_cmd, dt, height, hold)
+
+    @staticmethod
+    def _level(s, height):
+        """Nowhere within 5 m, as far as the map reaches, does the ground fall by more than 2 deg over a metre, nor does it rise so here."""
+        a, r = np.arange(16)[:, None] * math.pi / 8, np.arange(-0.5, 5.01, 0.25)[None, :]
+        h = height(s["pos"][0] + r * np.cos(a), s["pos"][1] + r * np.sin(a))
+        fall = h[:, :-4] - h[:, 4:]                            # (metre by metre away from the robot, all around)
+        return bool(fall.max() < SAFE)
+
+    @staticmethod
+    def _grad(s, height, a=0.3):
+        """Slope of the ground over 2 a (m) around the robot."""
+        x, y = s["pos"][:2]
+        h = height(np.array([x + a, x - a, x, x]), np.array([y, y, y + a, y - a]))
+        return float(h[0] - h[1]) / (2 * a), float(h[2] - h[3]) / (2 * a)
+
+    def _paving(self, way=0.0):
+        """Speed limit (m/s) on rough paving, way (m) after the last call: as fast as its highest edge allows, all the way."""
+        foot = self.foot
+        if way:
+            self.paved = 1.0 if foot.joints else max(self.paved - way, 0.0)
+            if foot.joints > (self.rough == 0):
+                self.rough, self.edge = self.M_PAVED, foot.edge
+            else:
+                self.rough = max(self.rough - way, 0.0)
+            foot.paved = self.rough > 0
+        return float(RD.v_edge(self.edge)) if self.rough else 9.0
+
+    def allowed(self, s, v, dt, height):
+        """The speed (m/s) it would go at in this place when told to go at v, for a simulation without forces, every 20 ms: the same laws as in step(), but for the
+        slowing down when it rocks. s needs pos, yaw, v, qF, qR; height: the map the robot has, with its noise, not the true ground."""
+        d = 1 if v >= 0 else -1
+        self.foot.k = self.ride.k = 0
+        self.foot.look(s, height, d)
+        self.ride.look(s, height, v)
+        self.ride.k = 5
+        self.ride.look(s, height, v)
+        lim = min(W.V_TOP, self.ride.v_near, self.ride.v_far, self._paving(max(abs(s["v"]) * dt, 1e-9)))
+        return W.clamp(v, -min(lim, self._back()), lim)
+
+    # ---------------------------------------------------------------- arms on the ground
+    def _drive(self, s, v_cmd, w_cmd, dt, height, hold):
+        dr, foot = self.drive, self.foot
+        d = 1 if (v_cmd if abs(v_cmd) > 0.01 else dr.v) >= 0 else -1
+        foot.fast = abs(s["v"]) > max(abs(dr.v), 0.2) + foot.OVER          # (down a short flank: without the front tip it can hardly brake)
+        foot.look(s, height, d)
+        back = foot.dist is not None and d < 0 and v_cmd < -0.01 and foot.dist < 0.55      # it climbs front first only
+        if foot.dist is not None and not hold and v_cmd * d > 0.01:
+            # arrive slowly at an edge that has to be climbed, then hand over
+            near, skew = foot.dist - 0.30, foot.edge_yaw
+            v_cmd = d * min(abs(v_cmd), math.sqrt(0.2 ** 2 + 2 * 1.0 * max(near - 0.25, 0.0)))
+            if near < 0.6:                                     # square to it
+                w_cmd = W.clamp(2.5 * skew, -0.6, 0.6)
+            if near < 0.25 and (abs(skew) > 0.03 or d < 0):
+                v_cmd = 0.0
+            elif near < 0.25:
+                self._enter("climb", s)
+                self.climb.start(s, d, foot.edge_yaw)
+                return self._climb(s, v_cmd, dt, height)
+        elif foot.low is not None and not hold and abs(v_cmd) > 0.01 and foot.low < 0.45:
+            skew = foot.edge_yaw                               # a low edge is rolled over, but square to it as well
+            if abs(skew) > 0.06:
+                w_cmd = W.clamp(2.5 * skew, -0.8, 0.8)
+                v_cmd = d * min(abs(v_cmd), max(foot.low - 0.05, 0.0))
+        m = self.wbc.b.M + self.wbc.b.Iw / W.R ** 2             # (the wheels spin up, too)
+        if foot.feel(s, dr.v if abs(dr.slope) < 0.15 and not hold else 0.0, float(sum(self.wbc.tw)) / W.R, m, self.wbc.touch, dt):
+            dr.v = 0.0                                         # it stands, whatever the wheels say
+        lift = foot.lifts(s, -0.9 * dr.slope) if abs(s["v"]) > 0.03 or abs(v_cmd) > 0.03 else [None, None]
+        for k, q in enumerate(("qF", "qR")):                   # back from an unseen edge until the tip is free of it: pressed against it, it cannot rise
+            if foot.felt[k] and lift[k] is not None and s[q] - lift[k] > 0.05:
+                v_cmd = -0.15 * (1 - 2 * k)
+        self.busy = bool(self.retreat) or any(f > 0 and x is not None for f, x in zip(foot.felt, lift))      # (above, nobody takes the pause for a wedged robot)
+        self.ride.look(s, height, v_cmd if abs(v_cmd) > 0.01 else dr.v)
+        push = self.ride.feel(s, dt, None if self.caught else self.P_AWAY)
+        self.wbc.roll_acc = self.ride.acc
+        lim = self.ride.limit()
+        self.blocked = "side slope" if self.ride.wall and v_cmd * d > 0.01 else "edge behind" if back else None
+        if self.want == "fold" and abs(s["v"]) < 0.1:
+            self.blocked = "slope"
+        if foot.stop * v_cmd > 0:                              # it felt an edge it cannot see and did not get over it
+            self.blocked, v_cmd = "unseen edge", 0.0
+        lim = min(lim, self._paving(abs(s["v"]) * dt))
+        v_cmd = W.clamp(v_cmd, -min(lim, self._back()), lim)
+        # (only a tip that stands measures the slope: otherwise the pitch would follow its own error)
+        # (with one tip lifted the other one stands only while it carries: the body may just be going over the lifted one)
+        touch, f = self.wbc.touch, self.wbc.f
+        slope = dr.slope_from_tips(s, dt, (lift[0] is None and touch[0] and not self.wbc.hovering and s["dF"] < 0.9 and (lift[1] is None or f[2] > 5.0),
+                                           lift[1] is None and touch[1] and s["dR"] < 0.9 and (lift[0] is None or f[4] > 5.0)))
+        r = dr.update(s, v_cmd, w_cmd, dt, hold)
+        r.alpha, r.th, r.tip_alpha, r.lift = slope, -0.9 * slope, [slope, slope], lift
+        r.damp, r.coast, r.floor = push, self.ride.out, foot.floor
+        self._alpha = slope
+        # (0.4 s longer than needed, and not for what bumps do to the heading: the tip must not hop)
+        self.turning = 0.4 if abs(r.w) > 0.12 or self.turning and abs(s["w"]) > 0.25 else max(self.turning - dt, 0.0)
+        if self.turning:
+            r.hover = HOVER * (1 + min(abs(s["w"]), 6.0) / 4)  # (touching the ground sideways at 2 m/s hurts)
+        if lift[1] is not None and abs(r.v) < 0.6:             # with the rear tip in the air the body hangs: nothing holds against the front one
+            r.hover, r.n0 = HOVER, 2.0
+        if r.hover is not None:                                # (over what lies there, if that is more than the slope)
+            r.hover += max(foot.under[0] - W.tip_xz(s["qF"], True)[0] * math.tan(slope) - 0.006, 0.0)
+        if self.turning:                                       # the front tip's wheels do not roll sideways: no more load than needed
+            r.n0 = 2.0
+        if not self.caught:                                    # still rolling down a slope after a fall, on its arms again: it brakes and balances
+            g = self._grad(s, height)
+            calm = abs(s["v"]) < 0.3 and abs(s["lean"]) < 0.3 and abs(self.dlean) < 0.6
+            self.t_calm = self.t_calm + dt if calm else 0.0
+            self.caught = self.t_calm > 0.2
+            r.yaw, r.w, r.aw, r.hover = None, 0.0, 0.0, None                  # (steering as well: the tips and it work against each other)
+            dr.yaw, dr.w = s["yaw"], 0.0
+            slope = dr.slope = math.atan(g[0] * math.cos(s["yaw"]) + g[1] * math.sin(s["yaw"]))
+            r.coast, r.alpha, r.th, r.tip_alpha, r.lift = r.coast and self.COAST, slope, -0.9 * slope, [slope, slope], [None, None]
+        self.wbc.brake = not self.caught
+        return self.wbc.step(s, r, dt)
+
+    def _free(self, s, d, height):
+        """Is the ground flat as far as the tip on that side gets when it backs up (d = -1: backwards)? What stands there only the caller knows:
+        busy and retreat say that it is about to happen, v_cmd = 0 stops it."""
+        a = d * np.arange(0.04, 0.56 + C.Climber.BACK + 0.1, 0.03)
+        z = height(s["pos"][0] + a * math.cos(s["yaw"]), s["pos"][1] + a * math.sin(s["yaw"]))
+        return bool(np.abs(z[2:] - z[:-2]).max() < 0.035)
+
+    def _climb(self, s, v_cmd, dt, height):
+        c = self.climb
+        f = self.wbc.f
+        self.wbc.roll_acc = 0.0
+        c.f_wheel = float(f[0] + f[1] + f[6] + f[7]) / (self.wbc.b.M * W.G)
+        c.touch = self.wbc.touch
+        r = c.update(s, v_cmd, dt, height)
+        self._alpha = r.alpha
+        self.busy = bool(self.retreat) or c.gap or not (c.on[0] and c.on[1])
+        self.blocked = c.why if c.blocked else None
+        tau = self.wbc.step(s, r, dt)
+        if c.again:
+            go = 1 if v_cmd > 0 else -1
+            self.retreat = (s["way"], go) if self._free(s, -go, height) else None
+        if c.clear(s, dt) and not self._edge(s, height, c.d):
+            self._enter("drive", s)
+            self.drive.slope = self.drive.slope_ahead(s)       # (the pitch still says nothing about the ground)
+        return tau
+
+    def _edge(self, s, height, d):
+        """Would driving hand over to the climber again at once? (On a noisy map the two judge an edge of 30 mm differently.)"""
+        self.foot.look(s, height, d)
+        return self.foot.dist is not None and self.foot.dist < 0.65
+
+    # ---------------------------------------------------------------- arms off the ground
+    def _arms_free(self, s, v_cmd, w_cmd, dt):
+        """The body hangs between the wheels; they keep it upright and still."""
+        r, c = (self.FAST if self.steep and self.mode == "unfold" else self.ARM_RATE) * dt, W.clamp
+        down = W.STOW + math.asin(c((W.R - W.TR) / W.L, 0, 0.97))
+        touch = [down, down]
+        f, b = self.qr
+        if self.mode == "unfold":
+            f, b = AM.order(c(touch[0], f - r, f + r), c(touch[1], b - r, b + r), s["qF"], s["qR"])
+            # there, or held up by ground that is higher than under the wheels
+            held = min(s["qF"], s["qR"]) > 2.4 and max(abs(f - s["qF"]), abs(b - s["qR"])) > 0.06 and max(abs(s["dF"]), abs(s["dR"])) < 0.2
+            self.t_held = self.t_held + dt if held else 0.0
+            there = abs(s["qF"] - touch[0]) < 0.08 and abs(s["qR"] - touch[1]) < 0.08 or self.t_held > 0.3
+            if there and (self.caught or not self.steep or abs(s["lean"]) < self.BRAKE[0]):
+                self._enter("drive", s)
+        else:
+            f, b = AM.order(c(0.0, f - r, f + r), c(0.0, b - r, b + r), s["qF"], s["qR"])
+            if self.mode == "fold" and max(s["qF"], s["qR"]) < 0.06:
+                self._enter("ball", s)
+        self.qr = [f, b]
+        v = 0.5 * (s["wl"] + s["wr"]) * W.R
+        vref = c(v_cmd, -self.V_BALL, self.V_BALL) if self.mode == "ball" else 0.0
+        T = c(9.0 * s["swing"] + 1.6 * s["pitch_rate"] - 6.0 * v, -9, 9)
+        if self.steep and self.mode == "unfold":               # (rolling away: the arms need an upright body, whatever that does to the speed)
+            T = c(RC.KP * s["swing"] + RC.KD * s["pitch_rate"], -RC.TB, RC.TB)
+        if self.mode == "ball":                                # standing: the body leans against the slope
+            pg = W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
+            ref = c(0.25 * v / W.R - math.asin(c(self.wbc.b.M * W.G * W.R * self.along / pg, -0.8, 0.8)), -0.9, 0.9)
+            T = c(9.0 * (s["swing"] - ref) + 1.6 * s["pitch_rate"] - pg * math.sin(ref), -9, 9)
+        up, dn = 0.15 * dt, 0.35 * dt
+        self.vb += c(vref - self.vb, -dn if self.vb > 0 else -up, dn if self.vb < 0 else up)
+        if abs(self.vb) > 0.01:                                # rolling: the hanging body is all the wheels can push against
+            hang = 0.75 * W.G * max(self.wbc.b.p1_folded - self.up * self.wbc.b.M, 0.3)
+            acc = math.copysign(0.15, vref - self.vb) if abs(vref - self.vb) > 0.01 else 0.0
+            T = c(1.9 * math.tanh(self.vb / 0.05) + 0.5 * self.wbc.b.M * W.R * acc + 6.0 * (self.vb - v), -0.5 * hang, 0.5 * hang) + 0.8 * s["pitch_rate"]
+        Td = c(-8.0 * s["w"], -7, 7)
+        if self.steep and self.mode == "unfold":
+            Td = c(RC.KW * (self.w_away - s["w"]), -RC.TB, RC.TB)
+        if self.mode == "weigh":
+            T, done = self.scale.step(s, dt)
+            T *= 0.5
+            if done:
+                w, self.scale = self.scale, None
+                if w.up is not None:
+                    self.body(w.mass or self.wbc.b.M, w.up)
+                self._enter("ball", s)
+        tau = [T - Td, T + Td]
+        g = W.G * self.wbc.b.arm_g
+        for q, qd, ref in ((s["qF"], s["dF"], f), (s["qR"], s["dR"], b)):
+            tau.append(c(90.0 * (ref - q) - 6.0 * qd - g * math.cos(W.STOW - q), -40, 40))
+            if self.steep and self.mode == "unfold" and abs(q - down) < 0.35:      # over to the other side: while the raised tyre comes down, both tips push
+                x, a = -s["lean"] * math.copysign(1.0, self.dlean), W.STOW - q
+                if 0.02 < x < 0.6 and abs(self.dlean) > 0.5:
+                    tau[-1] = W.L * math.cos(a) * min(self.P_AWAY, 150.0 * abs(self.dlean)) - 3.0 * qd - g * math.cos(a) - 200.0 * max(q - down - 0.25, 0.0)
+        return np.array(tau)

@@ -2,20 +2,46 @@
 Everything here is simulation. The last RELEASED controller is c5 (`mk3/autonomy/tools/c5`). The candidate c6 is what lies in `mk3/control`; it is NOT released.
 
 ## Now
-- State 23 Dec, 00:15 UTC. Tyre law 2.4 (stays), masses "cad 22 Dec 35.52". c6 = driving: flat ground, slabs 20 mm, edges up to 30 mm, cable bridge, slopes. NOT released.
-  Kerbs from 50 mm are c7. Candidate, not counted: `autonomy/tools/c6rc2` (= `mk3/control`); c6rc is older and has both faults below.
-- FIRST COUNT, seeds from 700, older state (inside every limit): edge up 30 mm 12/12, down 10/12, bridge 12/12 (6 with 4 kg), stops 24/24, turning 84/84, slopes 48/48.
-  Slabs 0/24: all cross safely and inside every load, but at 0.29 to 0.43 m/s instead of 0.8 of 1.0.
-- Cured since: (1) before an edge down driving and climber handed over to each other for ever (`LowLevel._edge`, `Climber.t_hang`); (2) standing, the robot held its place
-  in the MAP: when the localisation jumped it drove after it, 0.6 m for 0.6 m, at 0.25 m/s (`Drive.JUMP`, `LEASH`, `Estimator.JUMP`; c5 has the same code).
-- RULE: nothing below the planner may hold a place in the map. Being checked: slow creeping of the localisation, stopping in the climber, backing up.
-- COUNTS to come: `cd mk3/bench/tools && python3 release.py 2 edges+bridge+slabs+stops+turns+slopes+still 700 out.json` (tip loads below 15 and 100 Hz, `BLOW` in
-  bench/lowlevel.py) and `release.py 2 edges+bridge 800 out.json` (fresh). If both hold: copy control/, sim/, spec.py to `autonomy/tools/c6`.
-- FALLS, first count: body on the floor in 4 of 40 (up to 3 mm; level landing, pitched 47 to 72 deg: rim of the side plates 10 mm behind the crown, the tyres give 13 to
-  16 mm), #703 with 4 kg 522 N sideways below 100 Hz (520 never allowed). To be listed by pitch at the start, up to 30 deg and above; only the first group may be quoted.
-- c7 in this order: (1) "the wheels carry nothing" (true within 0.3 s, from torque, speed, IMU; wheels calm when lifted) and belly down in free fall, as a sweep pitch 0 to
-  180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
-- FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
+State 23 Dec, 08:00 UTC. Released: only c5. In work, NOT released: c6 = `autonomy/tools/c6rc4` (driving), c7 = `autonomy/tools/c7rc` (falls, getting up, kerbs). Both hold
+control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (c6rc3); arms.py and arm_air.npz already lie there. Details of each point below, "c6 in detail".
+1. c6 with the EXACT map passed: slabs 48/48, edges 30 mm + bridge 72/72, stops, turns, slopes, still 42/42. By order of the coordinator that no longer counts: every block that
+   drives is counted with the map as the robot makes it in the town (`worlds.as_seen`; `release.py` does it by itself).
+2. OPEN, holds the release: how fast over low edges it cannot tell from the map's noise. The old rule crept (0.3 m/s on 77 % of the town's way). New: one detector
+   (`ride.steps`, `ride.GATE`) and one law from measured loads (`ride.v_edge`). The law's table is a GUESS until the load sweep is read (`edgespeed.py`).
+3. First results of the sweep: at 1.0 m/s already an edge of 8 mm taken 30 deg askew gives up to 770 N on the tread's edge (600 again and again, 820 once).
+4. The detector misses its marks: 1 of 100 edges of 20 mm missed costs 19 invented ones per 100 m. Being checked instead: `planner.Terrain.tall_at` (autonomy).
+5. Arms can no longer pass through each other: contact in the model, `control/arms.py` lets one wait. 40/40 unfoldings, 24/24 with an arm that sticks, 0 contacts; foldings 29 of 40.
+6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+slopes+still 700`; when all pass, copy to `mk3/control`, `mk3/sim`,
+   `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, recognition, film, SLAM.
+
+## c6 in detail
+- MARKS. A run counts only when inside ALL limits: tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 90; below 100 Hz tip sideways 260 / 520,
+  across the arm's plane 350 / 420; main wheel flat 1,440 / 2,180, on an edge 600 / 820; no contact of body or arms with anything. "Again and again" may be passed once a run.
+  Smooth floor and slopes of 5 and 8 deg with the town's map: at least 0.8 of the speed asked at 1.0 and 2.0 m/s. No edge of 20 mm missed. Town: at most 40 % of the way
+  slowed, at most 10 % of that without a true edge of 10 mm near. What the detector does not count is driven over at the speed for smooth ground, so THAT speed must
+  hold for the largest edge that can hide. If both cannot be had: show the trade-off to the coordinator, no third rule.
+- MAP NOISE (map against truth along 432 m in the town, seed 41): steps over 2 / 4 / 8 / 16 cm 1.0 / 1.6 / 2.4 / 3.5 mm (sd); largest edge in sight 5.5 mm (median), 11 (one
+  place in ten), 14 (one in thirty); an edge of 21 mm rises over 8 to 10 cm. `worlds.as_seen` has the same numbers. White noise of 5 mm a cell (used before) is 3 times too rough.
+  A slope of 8 deg is a step of 11 mm over 8 cm: therefore the median over 0.6 m is taken off.
+- DETECTOR, trade-off (mean of 8 cm on each side, 2 cm left out on each side of the place), missed edges of 16 / 18 / 20 / 24 mm in 100 crossed, invented per 100 m:
+  counted from 12 mm: 9 / 2 / 1 / 0, 28; 14 mm: 35 / 11 / 1 / 0, 19; 16 mm: 69 / 38 / 10 / 1, 11; 18 mm: 85 / 73 / 36 / 7, 7.
+- LAW: `cd autonomy/tools/c6rc4/bench/tools; python3 edgespeed.py 4 out.json '(6,8,10,12,14,16,18,20,24)' '(.3,.4,.5,.7,1.,1.5,2.)'` (1,008 runs of about 25 s; 16 a cell; rows also in
+  out.jsonl). Per height the speed at which the WORST run stays within 90 % of "again and again" goes into `ride.EDGE_V`. Two edges in sight: that speed until 1 m after them.
+- `LowLevel.allowed(s, v, dt, height)`: the speed the robot would really go at, for the kinematic simulation (every 20 ms). There `ride.limit()` never changes, because only
+  `feel()` refreshes it: mission times of c5 to c6rc3 are too good.
+- ARMS: they touch only when both stand between 0.44 and 0.88 rad; least air on the way 6.6 mm (side by side, the CAD's own). `arms.order` lets the second wait until the first is
+  through (0.1 s). `passing.py` counts (contacts, least air). Table and hulls are made from the CAD by `clearance.py` (needs python-fcl and mk3/out/robot.glb).
+  Folding only on ground up to 2 deg, else `blocked = "slope"`. A fall within the 0.5 s in which the arms come out finds them half out: a limit.
+- PRICE of the interlock: falls caught on a slope of 5 deg 13 of 20 (before 18), 8 deg 14 of 24 (17 of 23), 12 deg 6 of 27 (7).
+- c6 does not get up: a fall ends the run (`LowLevel.RISES = False`), because getting up passes the wheel's mark (2,242 and 3,819 N, 2,180 allowed). It trusts the way it is given.
+- Missed marks that stay in the table: turning at 2 rad/s (16 of 24 inside), drift 26 and 24 mm on a slope (20 allowed), after a fall leaning again in 26 of 40.
+
+## c7 in detail
+- `ll.climb_to` (default 30 mm, set by the planner every tick): higher edges are refused, "not passable"; 45 and 60 mm refused 48 of 48, 30 mm driven 24 of 24.
+- Fault to find: edge up 30 mm only 4 of 12 inside every limit (front tip up to 623 N, c6 has 79 N). Kerbs: 100 up 11/12, 150 up 9/12, 100 down 9/12, 150 down 12/12 over.
+- Getting up gently: search by `bench/tools/cem3.py`, best so far `bench/tools/getup_gen8.json` (cost 9.2, 32 at the start; go on
+  with `SN=<absolute path of c7rc> python3 cem3.py 5 8 20 out.json 8 getup_gen8.json`; x[:14] is `recover.RISE`, the rest FAST, SOFT, NEAR). Marks: 1,440 N on a wheel, 15 deg leaning again, yaw 90 deg.
+- Then: falls on fresh seeds, listed by pitch at the start, body contact as a mark; same detector and law as c6; which arm goes first when it rolls away.
 
 ## What the kerb work of 22 Dec taught
 - State of commit e8026d8 (19:40): with a TRUE map kerbs of 100 to 150 mm, up and down, 9 of 9 inside every limit (tips up to 217 N, side 62 N, edge 369 N, no body
@@ -78,8 +104,6 @@ at 0.49 instead of 0.37 m/s, and one edge load reached 698 N (600 allowed again 
 - 100 slab runs on fresh seeds (`sts.py 4 slabs20 'range(700,800)' 1.0 ''`), 30 each with `TREAD=low` and `TREAD=high`; from the edge loads over 600 N per km and
   20,000 repeats follow the km the wheel lasts.
 - All parts of the bench (`python3 mk3/bench/lowlevel.py --procs 4`), then with `--cargo`. `out/bench_lowlevel.json` and `out/score_lowlevel.json` are OLD until then.
-- Rolling away after a fall: state "falls on slopes up to x deg are caught within y m in z of 24". So far, 34 pushes of 40 to 100 N s per slope, mast up:
-  5 deg 18 of 20 falls caught (90 % within 11 m), 8 deg 17 of 23, 12 deg 7 of 27.
 - c7, kerbs of 150 and 200 mm with a wrong map. Two causes, each seen in a traced run: (1) the wheels slip on the edge halfway up; the speed measured at the wheels
   says 0.18 m/s while the robot stands still, so the controller does not ask for more force. Take the real speed from the filter (position, IMU).
   (2) The front tip hits the face of the kerb when it is put up, and the robot is thrown back. Raise it before it can touch; place it from the first touch of the
@@ -93,7 +117,7 @@ at 0.49 instead of 0.37 m/s, and one edge load reached 698 N (600 allowed again 
 - Without 5 mm of progress for 1.5 s at a kerb (by position, not by the wheels, which may slip) it backs up 0.25 m and tries again, at most 4 times (`ll.retreat` is
   set), then stops and says "stuck". It refuses to back up if the ground map shows an edge behind.
   People behind it only the caller can see: v = 0 stops it.
-- Speed over uneven ground is v = c * sqrt(20 mm / height), slow where nothing was measured. Slopes: across at most 5 deg, straight up or down at most 12 deg.
+- Speed over edges: `ride.v_edge` (see above). Slopes: across at most 5 deg, straight up or down at most 12 deg.
 - Mast in sideways falls: its head meets the ground in 9 of 48 falls, at 0.4 to 1.6 m/s; without the mast's shape it would dip 7 to 76 mm (median 39).
 - Never change `solref`/`solimp` of the tip contacts to pass a test. Do not tune on the "rough" street. The tread part of `sim/model.py` belongs to wheel and stairs.
 - Helper scripts run inside `bench/tools`; their first line says how. Different machines give the same digits only with the versions in `requirements.txt`.

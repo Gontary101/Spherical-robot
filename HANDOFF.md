@@ -194,21 +194,18 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 23 Dec, 00:01 UTC)
-- State 23 Dec, 00:15 UTC. Tyre law 2.4 (stays), masses "cad 22 Dec 35.52". c6 = driving: flat ground, slabs 20 mm, edges up to 30 mm, cable bridge, slopes. NOT released.
-  Kerbs from 50 mm are c7. Candidate, not counted: `autonomy/tools/c6rc2` (= `mk3/control`); c6rc is older and has both faults below.
-- FIRST COUNT, seeds from 700, older state (inside every limit): edge up 30 mm 12/12, down 10/12, bridge 12/12 (6 with 4 kg), stops 24/24, turning 84/84, slopes 48/48.
-  Slabs 0/24: all cross safely and inside every load, but at 0.29 to 0.43 m/s instead of 0.8 of 1.0.
-- Cured since: (1) before an edge down driving and climber handed over to each other for ever (`LowLevel._edge`, `Climber.t_hang`); (2) standing, the robot held its place
-  in the MAP: when the localisation jumped it drove after it, 0.6 m for 0.6 m, at 0.25 m/s (`Drive.JUMP`, `LEASH`, `Estimator.JUMP`; c5 has the same code).
-- RULE: nothing below the planner may hold a place in the map. Being checked: slow creeping of the localisation, stopping in the climber, backing up.
-- COUNTS to come: `cd mk3/bench/tools && python3 release.py 2 edges+bridge+slabs+stops+turns+slopes+still 700 out.json` (tip loads below 15 and 100 Hz, `BLOW` in
-  bench/lowlevel.py) and `release.py 2 edges+bridge 800 out.json` (fresh). If both hold: copy control/, sim/, spec.py to `autonomy/tools/c6`.
-- FALLS, first count: body on the floor in 4 of 40 (up to 3 mm; level landing, pitched 47 to 72 deg: rim of the side plates 10 mm behind the crown, the tyres give 13 to
-  16 mm), #703 with 4 kg 522 N sideways below 100 Hz (520 never allowed). To be listed by pitch at the start, up to 30 deg and above; only the first group may be quoted.
-- c7 in this order: (1) "the wheels carry nothing" (true within 0.3 s, from torque, speed, IMU; wheels calm when lifted) and belly down in free fall, as a sweep pitch 0 to
-  180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
-- FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
+### control (`mk3/handoff/control.md`, changed 23 Dec, 07:54 UTC)
+State 23 Dec, 08:00 UTC. Released: only c5. In work, NOT released: c6 = `autonomy/tools/c6rc4` (driving), c7 = `autonomy/tools/c7rc` (falls, getting up, kerbs). Both hold
+control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (c6rc3); arms.py and arm_air.npz already lie there. Details of each point below, "c6 in detail".
+1. c6 with the EXACT map passed: slabs 48/48, edges 30 mm + bridge 72/72, stops, turns, slopes, still 42/42. By order of the coordinator that no longer counts: every block that
+   drives is counted with the map as the robot makes it in the town (`worlds.as_seen`; `release.py` does it by itself).
+2. OPEN, holds the release: how fast over low edges it cannot tell from the map's noise. The old rule crept (0.3 m/s on 77 % of the town's way). New: one detector
+   (`ride.steps`, `ride.GATE`) and one law from measured loads (`ride.v_edge`). The law's table is a GUESS until the load sweep is read (`edgespeed.py`).
+3. First results of the sweep: at 1.0 m/s already an edge of 8 mm taken 30 deg askew gives up to 770 N on the tread's edge (600 again and again, 820 once).
+4. The detector misses its marks: 1 of 100 edges of 20 mm missed costs 19 invented ones per 100 m. Being checked instead: `planner.Terrain.tall_at` (autonomy).
+5. Arms can no longer pass through each other: contact in the model, `control/arms.py` lets one wait. 40/40 unfoldings, 24/24 with an arm that sticks, 0 contacts; foldings 29 of 40.
+6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+slopes+still 700`; when all pass, copy to `mk3/control`, `mk3/sim`,
+   `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, recognition, film, SLAM.
 
 ### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 07:51 UTC)
 23 Dec 2026, 07:55 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".

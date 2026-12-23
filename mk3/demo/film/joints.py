@@ -45,20 +45,26 @@ class Robot:
 
     def ready(self):
         self.box = {b: (np.array([s.lo for s in L]), np.array([s.hi for s in L])) for b, L in self.G.items()}; self.reach = {b: (l.min(0), h.max(0)) for b, (l, h) in self.box.items()}
-        self.home, self.seen, self.all = {}, {}, fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True); return self
+        self.home, self.raw, self.seen, self.all = {}, {}, {}, fcl.CollisionRequest(num_max_contacts=200000, enable_contact=True); return self
 
-    def look(self, a, b, M, deep=False):
-        """Pairs of parts of the groups a and b that are in each other when b stands at M (4 x 4, in the axes of a; both as in the CAD: the unit matrix): {(part, part): (m, place)}. deep: also those that are so at home, with their depth."""
+    def look(self, a, b, M=np.eye(4), deep=False, first=False):
+        """Pairs of parts of the groups a and b that are in each other when b stands at M (4 x 4, in the axes of a; both as in the CAD: the unit matrix): {(part, part): (m more than at home, place)}.
+        deep: also those that are deep in each other at home already. first: at home itself, writes down what is so there"""
         R, t = M[:3, :3], M[:3, 3]; X = fcl.Transform(R, t)
         (l, h), (l2, h2) = self.box[a], self.box[b]; c, e = (l2 + h2) / 2 @ R.T + t, (h2 - l2) / 2 @ np.abs(R).T; near = ((l[:, None] < c + e) & (h[:, None] > c - e)).all(2); P, o = {}, {}
         for i, j in zip(*np.nonzero(near)):
             x, y = self.G[a][i], self.G[b][j]
-            if self.home.get((x.name, y.name), 0) > 1e-4 and not deep: continue      # what is in each other at home (bearings, threads) only when it is asked for: that is most of the work
+            if self.home.get((x.name, y.name), 0) > LIMIT and not deep: continue      # what the CAD draws into each other (shafts in bearings) only when it is asked for: that is most of the work
             x.ob.setTransform(fcl.Transform()); y.ob.setTransform(X); d = fcl.CollisionResult()      # x too: it may stand where an earlier pair of groups left it
             if fcl.collide(x.ob, y.ob, self.all, d): P[x.name, y.name] = x, y, [(c.b1, c.b2) for c in d.contacts]
         for k, (x, y, ij) in P.items():
             ij = np.array(ij); y_ = pierce.Surface.__new__(pierce.Surface); y_.tri, y_.n, y_._rim = y.tri[ij[:, 1]] @ R.T + t, y.n[ij[:, 1]] @ R.T, False; z = np.arange(len(ij)); w = max(pierce.out(x, y_, ij[:, 0], z), pierce.out(y_, x, z, ij[:, 0]), key=lambda e: e[0]); d = float(w[0])
-            if d > LIMIT and not deep: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n])))       # (edges that only graze something round make it look deeper than it is)
+            if first: self.raw[k] = d
+            if first or self.home.get(k, 0) <= LIMIT:
+                if d > LIMIT: d = min(d, self.apart(x, y, R, t, np.concatenate([x.n[ij[:, 0]], -y_.n])))      # (edges that only graze something round, or lie on it, make it look deeper than it is)
+                if first: self.home[k] = d
+                d -= self.home.get(k, 0)
+            else: d -= self.raw[k]
             o[k] = d, None if w[1] is None else np.round(w[1], 3).tolist()
         return o
 
@@ -82,7 +88,7 @@ def check(r, robot, t0=0.0, t1=1e9):
         return M @ h
     names = [b for b in ("base", "mast", "wheelL", "wheelR", "armF", "tipF", "tipFi", "armR", "tipR", "tipRi") if b in B and b in robot.G]; pairs = [(a, b) for i, a in enumerate(names) for b in names[i + 1:] if not (a[:5] == b[:5] == "wheel")]
     for a, b in pairs:
-        if (a, b) not in robot.seen: robot.seen[a, b] = np.zeros((0, 24)); o = robot.look(a, b, np.eye(4), True); robot.home.update({k: v[0] for k, v in o.items()})
+        if (a, b) not in robot.seen: robot.seen[a, b] = np.zeros((0, 24)); robot.look(a, b, first=True)
     f0, f1 = max(0, int(t0 * hz)), min(n - 1, int(math.ceil(t1 * hz)))
     for a, b in pairs:
         lo, hi = robot.reach[b]; S = robot.seen[a, b]; f, last, step, free = float(f0), None, .25, 0.0
@@ -99,7 +105,6 @@ def check(r, robot, t0=0.0, t1=1e9):
             if free <= 0 and (not len(S) or np.linalg.norm((S - key).reshape(-1, 3, 8), axis=1).max(1).min() > STEP / 2):
                 S = robot.seen[a, b] = np.concatenate([S, key[None]]); looks += 1
                 for k, (d, at) in robot.look(a, b, M, len(S) % 10 == 0).items():
-                    d -= robot.home.get(k, 0.0)
                     if d > bad.get(k, (0,))[0]: bad[k] = d, f / hz, at, a, b
             f += step
     return bad, looks
@@ -123,12 +128,13 @@ def air(r):
 def test():
     """What is known beforehand: a rod on an arm that goes through a wall and out again within a sixtieth of a second has to be found, however fast it is; 5 mm beside it, not. Two arms that go through each other
     likewise, also where each of them has been looked at against the body before. A bar pressed 0.4 mm into a round one is 0.4 mm deep, not what its end is behind the round one's surface."""
-    turn = lambda q: [0, 0, 0, math.cos(q / 2), 0, math.sin(q / 2), 0]; n = 30; go, wrong = np.linspace(-3, 3, n), 0; still = [0, 0, 0, 1, 0, 0, 0] * n; rod = lambda y: pierce.rod(.003, 0, .4, y=y); post = lambda y: pierce.box((.3, y - .001, .05), (.302, y + .001, .1)); far = pierce.box((-.1, -.1, .5), (.1, .1, .51))
+    turn = lambda q: [0, 0, 0, math.cos(q / 2), 0, math.sin(q / 2), 0]; n = 30; go, wrong = np.linspace(-3, 3, n), 0; still = [0, 0, 0, 1, 0, 0, 0] * n; rod = lambda y: pierce.rod(.003, 0, .4, y=y); post = lambda y: pierce.box((.3, y - .001, .05), (.302, y + .001, .1)); far = pierce.box((-.1, -.1, .5), (.1, .1, .51)); ring = lambda y: pierce.rod(.04, y - .01, y + .01, n=48)[..., [1, 0, 2]]
     for name, parts, ways, lo, hi in (
             ("an arm at 20 rad/s through a wall", dict(base=post(0), armF=rod(0)), dict(armF=sum(map(turn, go), [])), LIMIT, 1),
             ("the same arm 5 mm beside it", dict(base=post(.0085), armF=rod(0)), dict(armF=sum(map(turn, go), [])), 0, .0001),
             ("two arms through each other", dict(base=far, armF=rod(0), armR=rod(.002) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), LIMIT, 1),
             ("two arms 2 mm beside each other", dict(base=far, armF=rod(0), armR=rod(.005) * [-1, 1, 1]), dict(armF=sum(map(turn, go), []), armR=sum(map(turn, -go * .7), [])), 0, .0001),
+            ("a ring that turns between two others and lies on them", dict(base=np.concatenate([ring(.01), ring(.05)]), wheelL=ring(.03)), dict(wheelL=sum(map(turn, go), [])), 0, .0003),
             ("a bar pressed 0.4 mm into a round one", dict(base=pierce.rod(.034, -.1, .1, n=96), mast=pierce.box((-.004, -.05, .018), (.004, .05, .022))), dict(mast=-.0014), .0002, .0006)):
         R = Robot.__new__(Robot); R.G = {}; [R.add(b, b, t) for b, t in parts.items()]; R.ready(); m = ways.pop("mast", 0.0)
         bad, looks = check(dict(hz=60, t=list(range(n)), home={b: [0, 0, 0] for b in parts}, mast=[m * i / (n - 1) for i in range(n)], bodies=dict(dict(base=still), **ways)), R); d = max([x[0] for x in bad.values()] or [0]); ok = lo <= d <= hi; wrong += not ok

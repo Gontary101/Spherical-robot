@@ -1,16 +1,16 @@
-# not proven, work in progress: state of 23 Dec 01:36 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 07:51 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
 import ctl as C
 from ctl import control, clamp, SEEDU, GN
 from ctld import control_down, SEEDD, GD
-from grip import grip,NG,MUMIN
+from grip import grip,stand,NG,MUMIN
 from ctlb import control_back, control_climb, control_tail, SEEDB, GB, NB
 _b=[f for f in (os.path.join(HERE,'back.npy'),os.path.join(HERE,'tables','back.npy')) if os.path.exists(f)]
 BACK=np.load(_b[0]) if _b else SEEDB[None]; BACK=np.hstack([BACK,np.repeat(SEEDB[None,BACK.shape[1]:],len(BACK),0)])      # the way down, tail first: also the way back from a step that failed
 OUT=['steps','time','phi_max','phi_min','lean','rmsL','rmsR','rmsF','rmsB','tyre','reason','repeats','prog','hop','yaw','t_last','tip_depth','body_depth','tipF_N','tipR_N','alongF','alongR','acrossF','acrossR','sideF','sideR','rawF','rawR','wheel_N','wheel_raw','tipwheel_N','link','rawside','peak','over_rule','over_loading','over_time','v_land','landings']
-WHY=['','fell sideways','turned over','stuck','fell back','time','','','','nan','gave up, safe','back on its tread','refused']
+WHY=['','fell sideways','turned over','stuck','fell back','time','','','','nan','gave up, safe','back on its tread','refused','arms touch']
 
 VIEW=float(os.environ.get('VIEW','1'))                      # factor on the errors of the edges as the map gives them (0: the old way, every edge +-10 mm once and for all)
 TYREC=os.environ.get('TYREC','')                       # folder for the recordings of the tyres at the nosings
@@ -66,7 +66,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
     # sensors and map (22 Dec, one climb, 20 looks; normal distribution, drawn anew every time): next riser -24, 18 mm, the one after -19, 20 mm, the difference 19 mm; next tread against the axle -1, 10 mm; the rise
     # after it 0, 4 mm. Before the first step (its table and dbg/see2.py): riser 1 -4, 16 mm, riser 2 24 mm; heights 13, their difference 5 mm. BIAS=0: the mean is taken out in the map.
     # The robot's own place comes from the wheels, whose speed is wrong by nb[2]. What it feels at rest it keeps (ctl.look, felt). nb[13]: from this step on the camera shows nothing
-    view=nb[10]>0. and way==0; est=np.zeros(14); nan=np.nan; mem=np.zeros(110); x00=qpos[0]; kx_=1.+nb[2] if view else 1.; ger=nb[10]; bi_=nb[14]; tv_=0.; own=np.zeros(12); jx_=ox_=xj_=0.; tj_=-1.
+    view=nb[10]>0. and way==0; est=np.zeros(14); nan=np.nan; mem=np.zeros(110); x00=qpos[0]; kx_=1.+nb[2] if view else 1.; ger=nb[10]; bi_=nb[14]; tv_=0.; own=np.zeros(12); jx_=ox_=xj_=0.; tj_=-1.; th_=hs_=-1.; tg_=xh_=hq_=0.
     if view:
         Xk=Xk.copy(); Hk=Hk.copy(); a=(np.random.normal()*.012-.004*bi_)*ger; b=np.random.normal()*.013*ger; c=(x00+(Xr[1]-x00)*kx_); d=(Xr[min(2,n)]-Xr[1])*kx_
         C.first(Xk,Hk,n,c+a+np.random.normal()*.011*ger,c+d+a+np.random.normal()*.021*ger,Hr[1]+b,Hr[min(2,n)]+b+np.random.normal()*.005*ger,est)
@@ -74,7 +74,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
             for j in range(1,i0): Xk[j]=x00+(Xr[j]-x00)*kx_+np.random.normal()*.002; Hk[j]=Hr[j]
             est[0]=(Xr[i0-1]-Xr[1])/(i0-2)*kx_ if i0>2 else .32*kx_+np.random.normal()*.008; est[1]=1/.005**2; est[2]=Hr[i0-1]/(i0-1); est[3]=1/.004**2; est[4]=Xk[i0-1]; est[5]=0.; est[6]=0.; est[9]=-.02*bi_*ger; est[10]=1/.009**2
             for j in range(i0,n+1): Xk[j]=Xk[j-1]+est[0]; Hk[j]=Hk[j-1]+est[2]
-    gr=np.zeros(NG); low_=stay=xs_=zs_=0.; down=way==1; back=way==2      # 0 up, 1 down nose first, 2 down tail first
+    gs_=np.zeros(NG); gr=np.zeros(NG); gr[34]=nb[16]; low_=stay=xs_=zs_=0.; down=way==1; back=way==2      # 0 up, 1 down nose first, 2 down tail first
     mem[96:110]=est; est=mem[96:110]; mem[81]=1. if i0>1 else 0.; mem[1]=i0; mem[19]=Xk[i0-1]-Xr[i0-1] if i0>1 and way==0 and not view else 0.; mem[20]=Xk[i0-2]-Xr[i0-2] if i0>2 and way==0 and not view else 0.; mo_=0.; tau=np.zeros(4); s=np.zeros(19); N=int(T/dt); sq=np.zeros(4); tq=np.zeros((16,4)); nr=0; ff=np.zeros((2,3)); fw=np.zeros(4); fm=np.zeros(2)
     nt=0; pk=np.zeros(n+2); el=np.zeros(2); xe=np.zeros(2); dpo=np.zeros(4); air=np.ones(4); tdt=np.full(4,-9.); dv=np.zeros(4); vl_=np.zeros(4); tp=np.zeros((2,3,2))       # touch-downs of the tip wheels: time in the air, when, compression by the speed; last places of the tips
     out[:]=0; out[3]=9; out[31]=9; prog=0.; fd_=0.; still=0.; tlast=0.; iold=i0; al=dt/ns*2*math.pi*15; al=al/(1+al); al1=dt/ns*2*math.pi*100; al1=al1/(1+al1); rt=np.zeros((2,3)); fq=np.zeros((2,6)); blow=np.zeros(2); u=np.zeros(4)
@@ -107,12 +107,23 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
         if down and not (nb[15]>0. and gr[0]<3): control_down(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
         elif nb[15]>0. and gr[0]<3:                           # is the ground slippery? 1: asks and refuses, 2: asks and climbs all the same
             grip(s,gr,M,dt,tau); tlast=k*dt
-            out[66]=max(out[66],abs(qpos[0]-x00)); out[67]=max(out[67],abs(phi)); out[68]=k*dt; out[64]=gr[4]*(1+nb[16]); out[65]=gr[5]      # nb[16]: the torque is only known to 3 % (1 sigma)
+            out[66]=max(out[66],abs(qpos[0]-x00)); out[67]=max(out[67],abs(phi)); out[68]=k*dt; out[64]=gr[4]; out[65]=gr[5]
             if gr[0]>=3 and nb[15]<2. and out[64]<MUMIN: out[10]=12; break
         elif back:
             if P.shape[1]>NB: control_tail(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
             else: control_back(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
         else:
+            if nb[30]>0. and mem[1]<=n:                          # asked to stop, for nb[30] s: nb[29] s after the friction test, or (nb[29] = -step.u) in the middle of that crossing, at a share u of its contact angle
+                tg_+=dt
+                if th_<0. and (nb[29]>0. and tg_>=nb[29] or nb[29]<0. and mem[0]==1 and mem[12]==0. and int(mem[1])==int(-nb[29]) and mem[14]<=(-nb[29]-int(-nb[29]))*C.notch(Xk,Hk,int(mem[1]))[1]):
+                    th_=k*dt; xh_=qpos[0]; mem[68]=1.; out[88]=10*mem[1]+mem[0]; out[80]=-1.
+                if th_>=0. and mem[68]>0.:
+                    if hs_<0.:
+                        hq_=hq_+dt if mem[0]==0 and (mem[25]>0. and mem[2]+mem[3]>3. or mem[69]!=0.) and abs(qvel[0])<.03 else 0.
+                        if hq_>.3: hs_=k*dt; out[80]=hs_-.3-th_; out[81]=qpos[0]-xh_; xh_=qpos[0]      # it stands: how long and how far that took
+                    else:
+                        out[89]=max(out[89],abs(qpos[0]-xh_)); tlast=k*dt
+                        if k*dt-hs_>nb[30]: mem[68]=0.
             if nb[8]>0. and fd_==0. and mem[0]==1 and int(mem[1])==int(nb[8]) and mem[14]<nb[9] and mem[5]>.05: mem[12]=1.; mem[9]+=1; mem[18]+=1; fd_=1e-6
             if view:
                 j=int(mem[1])
@@ -124,7 +135,7 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                            Hr[min(j,n)]-Hr[j-1]+h+(np.random.normal()*.010-.001*bi_)*ger,Hr[min(j+1,n)]-Hr[min(j,n)]+h1+np.random.normal()*.0045*ger if j+1<=n else nan)
                     if rec.shape[0]>0: print('look',k*dt,j,'own place',int(1e3*(s[0]-Xk[j])),'errors: riser felt',int(1e3*(Xk[j]-x00-(Xr[j]-x00)*kx_)),'next',int(1e3*(Xk[min(j+1,n)]-x00-(Xr[min(j+1,n)]-x00)*kx_)),'tread',int(1e3*(est[0]-.32)),'rise',int(1e3*(est[2]-Hr[n]/n)),'bias',int(1e3*est[9]))
             t81=mem[81]; t84=mem[84]
-            control_climb(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
+            if not stand(s,gs_,gr,M,dt,tau,mem,C.notch(Xk,Hk,1)[0]): control_climb(s,P[cl],mem,Xk,Hk,n,M,dt,tau)
             if view and rec.shape[0]>0 and (t81!=mem[81] or t84!=mem[84]): print('touched' if t81!=mem[81] else 'fell short',k*dt,'riser 1',int(1e3*(Xk[1]-x00-(Xr[1]-x00)*kx_)),'2',int(1e3*(Xk[2]-x00-(Xr[2]-x00)*kx_)))
             if view:
                 if mo_==0. and mem[0]==1 and mem[1]<=n:      # how wrong the place of the next edge was when the front tip stood on it (mm, + too far): first step, largest of the others; the riser it felt
@@ -224,6 +235,9 @@ def rollout(ma,da,qpos,qvel,ctrl,damp,sens,ix,tl,P,Xk,Hk,Xr,Hr,n,M,T,dt,nb,rec,o
                 Fw=math.sqrt(sens[3*j]**2+sens[3*j+1]**2+sens[3*j+2]**2); fm[j]+=al*(Fw-fm[j]); out[28]=max(out[28],fm[j]); out[29]=max(out[29],Fw)
                 for h in range(2):
                     fw[2*j+h]+=al*(math.sqrt(sens[q+3*h]**2+sens[q+3*h+1]**2+sens[q+3*h+2]**2)-fw[2*j+h]); out[30]=max(out[30],fw[2*j+h])
+        # the arms against the body: below 90 deg they are free of each other, mast and bays (cad/sweep.py), whatever they do; above it, or with the tips' axles nearer than 84 mm (control/arms.py), the climb has failed
+        bF=C.STOW-qpos[ix[2]]; bR=C.STOW-qpos[ix[3]]; d_=math.hypot(2.*C.PX+C.L*(math.cos(bF)+math.cos(bR)),C.L*(math.sin(bF)-math.sin(bR))); out[111]=d_ if k==0 else min(out[111],d_)
+        if d_<.084 or max(bF,bR)>.5*math.pi: out[10]=13; break
         for fr in (.35,.5,.65,.8,.93):
             out[31]=min(out[31],gap(qpos[0]+C.PX*cph+fr*C.L*math.cos(aF),qpos[2]+C.PX*sph+fr*C.L*math.sin(aF),Xr,Hr,n,down)-.014,gap(qpos[0]-C.PX*cph-fr*C.L*math.cos(aR),qpos[2]-C.PX*sph+fr*C.L*math.sin(aR),Xr,Hr,n,down)-.014)
         out[2]=max(out[2],phi); out[3]=min(out[3],phi); out[4]=max(out[4],abs(lean)); out[14]=max(out[14],abs(yaw))
@@ -307,7 +321,7 @@ class Flight(Sim):
         if ex:
             s.Xk[1:]+=rng.uniform(-ex,ex,s.n); s.Xm=s.Xk.copy()
             if not os.environ.get('RAW'): s.Xk=C.regular(s.Xk)      # RAW=1: every edge as measured
-        s.nb=np.array([pitch,lean,vs,vn,lag,z,seed,CLUTCH,0.,0.,VIEW,0.,0.,float(os.environ.get('BLIND','0')),float(os.environ.get('BIAS','1')),float(os.environ.get('GRIP','1')),float(rng.normal()*.03 if rng is not None else 0.),float(os.environ.get('STAY','0'))]+[float(os.environ.get(k,v)) for k,v in (('RECK','1'),('JX','0'),('JY','0'),('JW','0'),('JK','4'),('JC','0'),('STALE','0'),('JS','0'),('CX','0'),('CY','0'))],float); 
+        s.nb=np.array([pitch,lean,vs,vn,lag,z,seed,CLUTCH,0.,0.,VIEW,0.,0.,float(os.environ.get('BLIND','0')),float(os.environ.get('BIAS','1')),float(os.environ.get('GRIP','1')),float(rng.normal()*.03 if rng is not None else 0.),float(os.environ.get('STAY','0'))]+[float(os.environ.get(k,v)) for k,v in (('RECK','1'),('JX','0'),('JY','0'),('JW','0'),('JK','4'),('JC','0'),('STALE','0'),('JS','0'),('CX','0'),('CY','0'),('NOGO','0'),('HOLDAT','0'),('HOLD','0'))],float); 
         if os.environ.get('JUMP'):                            # block D of the proof: one jump of the localisation at any moment, creeping all the time
             g=np.random.default_rng([seed,7]); a,b=g.uniform(0,2*math.pi,2); q=g.uniform(.05,.5); s.nb[19:28]=[q*math.cos(a),math.radians(g.uniform(-5,5)),g.uniform(0,30),0,0,2.,q*math.sin(a),.01*math.cos(b),.01*math.sin(b)]
         return s      # last two: step and contact angle at which it is made to give up (tests of the way back)

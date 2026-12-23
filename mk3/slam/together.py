@@ -214,11 +214,20 @@ def main():
     ap.add_argument("--leg"), ap.add_argument("--until", type=float, default=1e9), ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
     P = play.Play(a.mission, a.full, a.seed, leg=a.leg and a.leg.split(","))
-    W = Together(P, a.filter, a.seed)
-    r = P.run(a.until)
+    W, wall, kept = Together(P, a.filter, a.seed), 0.0, 0
+    while True:
+        r = P.run(min(P.sim.t + 10, a.until))
+        wall, bad = wall + r["wall"], [e for e in P.done if not e["ok"]]
+        q = np.array(W.rows)[-600:]
+        if len(q) == 600 and np.ptp(q[:, 3:5], axis=0).max() < 0.5 and kept < 2:      # a minute on one spot: what it was decided on, for autonomy/tools/standview.py
+            kept += 1
+            f = P.nav._keep_stand(os.path.dirname(os.path.abspath(a.out)), "a minute on one spot", P.sim.t)
+            print("a minute on one spot, kept in", f, "commands v, w (least, most):", q[:, 7:9].min(0).round(2), q[:, 7:9].max(0).round(2), "sure", set(q[:, 10]), P.nav.why, flush=True)
+        if P.i >= len(P.steps) or P.sim.t >= a.until - 1e-6 or len(bad) >= 2:         # two steps given up: the rest would only wait
+            break
     out, keep = W.result()
     out = dict(mission=a.mission, seed=a.seed, physics=r["physics"], pose="filter" if a.filter else "model", finished=r["finished"], seconds=r["seconds"], driven=r["driven"], shortest=r["shortest_way"], falls=r["falls"], touches=len(r["touches"]),
-               robot_moved_people=r["people"]["robot_moved"], steps=f"{sum(e['ok'] for e in r['steps'])}/{len(P.steps)}", arrived_off=[e["off"] for e in r["steps"]], wall=r["wall"], **out)
+               robot_moved_people=r["people"]["robot_moved"], steps=f"{sum(e['ok'] for e in r['steps'])}/{len(P.steps)}", arrived_off=[e["off"] for e in r["steps"]], wall=round(wall), **out)
     print(json.dumps(out))
     np.savez_compressed(a.out, **keep, out=json.dumps(out))
 
