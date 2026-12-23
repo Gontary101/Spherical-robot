@@ -279,13 +279,13 @@ def swing(arms):
     return np.argwhere(out) * .2
 
 
-def solids():
+def solids(parts=None, behind_only=False):
     from assemble import build
     wh, st, arms = [], [], []
-    P = build(verbose=False)[0]
+    P = build(verbose=False)[0] if parts is None else parts
     for p in P:
         b = p.shape.BoundingBox()
-        if p.body[:3] in ("arm", "tip"):
+        if not behind_only and p.body[:3] in ("arm", "tip"):
             arms.append((p.body, *tri(p.shape, .1)))
         if p.body == "wheelR" or p.name.startswith(OWN) or max(abs(b.ymin), abs(b.ymax)) < 48:
             continue
@@ -299,6 +299,10 @@ def solids():
         if len(q):
             S.append(np.unique(np.c_[np.full(len(q), len(name)), np.round(a / 3) * 3, np.round(q / .2) * .2], axis=0))
             name.append(n)
+    if behind_only:
+        # behind() uses only the first four fields, and excludes the synthetic
+        # swept volume ARMS. Actual stowed arm parts are still in st.
+        return name, np.vstack(S)
     q = swing(arms)
     S.append(np.c_[np.full(len(q), len(name)), np.zeros(len(q)), q])
     name.append(ARMS)
