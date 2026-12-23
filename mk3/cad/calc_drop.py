@@ -33,7 +33,7 @@ TUMBLE, TUM_F, TUM_M = (-32, -15, 5, 20, 34, 48, 69, 90, 111, 132, 146, 160, 180
 NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
-LIFE_AL = {"al": (310.0, 97.0), "al_aged": (290.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
+LIFE_AL = {"al": (310.0, 97.0), "deck7075": (490.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
 R_DISC, SLIT = 4.5, 0.1
 LAST, FINER = 2.0, 1.2                                              # mm, elements at the deck's outer screws on the plate that carries the arm, as in calc_plate.py; and for the check with a finer mesh
 STATION = (-37, -30, -18, -6, 6, 17, 28, 38, 48, 58, 68, 79, 90, 101, 112, 122, 132, 142, 152, 163, 174, 186, 198, 210, 217)
@@ -53,7 +53,7 @@ def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
     q = [(n, 1, m * x, u) for n, k, zs in (("belly_pan", "pan", (-173.5, -161.0)), ("deck", "deck", (-81.5, -74.5))) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
     if not B.OFF:                                                   # the sheets' own ends: the edge is broken, so the force is at most a quarter of the thickness beside its middle; the solution picks where
-        q += [(n, 1, m * x, B.BEND[k][2] + B.BEND[k][0] * u) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in ear(k) for m in (1, -1) for u in (.25, .75)]
+        q += [(n, 1, m * x, B.BEND[k][2] + B.BEND[k][0] * u) for n, k in (("belly_pan", "pan"),) for x in ear(k) for m in (1, -1) for u in (.25, .75)]
     return q + [(n, -sg, -x, z) for n, sg, x, z in q]
 
 
@@ -64,17 +64,18 @@ def ear(k):
 
 
 def metal(n):
-    return "al" if n.startswith(("plate", "drive")) else "al_aged" if n.startswith("deck") else "al5052"
+    return "al" if n.startswith(("plate", "drive")) else "deck7075" if n.startswith("deck") else "al5052"
 
 
 def ends():
-    """Edges of pan and deck beyond their flanges: they stand B.OFF from the plates and must never touch them."""
-    return [(n, sg, m * x, B.BEND[k][2]) for n, k in (("belly_pan", "pan"), ("deck", "deck")) for x in np.linspace(B.FLANGE[k] + 2 * B.RELIEF[k] + 1, B.X_END[k] - .5, 3).tolist() for m in (1, -1) for sg in (1, -1)]
+    """Edges of the pan beyond their flanges: they stand B.OFF from the plates and must never touch them."""
+    return [(n, sg, m * x, B.BEND[k][2]) for n, k in (("belly_pan", "pan"),) for x in np.linspace(B.FLANGE[k] + 2 * B.RELIEF[k] + 1, B.X_END[k] - .5, 3).tolist() for m in (1, -1) for sg in (1, -1)]
 
 
 def reliefs():
-    """The eight round reliefs beside the flanges' ends, where the sheet's end hangs on the rest."""
-    return [(m * (B.FLANGE[n] + B.RELIEF[n]), s * (B.YP - sum(B.BEND[n][:2]) - 1), B.BEND[n][2]) for n in B.BEND for m in (1, -1) for s in (1, -1)]
+    """Pan reliefs and the tangent zone of the machined rails."""
+    return [(m * (B.FLANGE[n] + B.RELIEF[n]), s * (B.YP - sum(B.BEND[n][:2]) - 1), B.BEND[n][2]) for n in B.BEND for m in (1, -1) for s in (1, -1)] + [
+        (m * B.FLANGE["deck"], s * (B.YP - B.RAIL - 2), B.ZD[1]) for m in (1, -1) for s in (1, -1)]
 
 
 def pieces(real="L"):
@@ -636,7 +637,7 @@ class Report:
         return W
 
     def clear(self, W, cases):
-        """What is left between the plates and the ends of pan and deck when all have bent."""
+        """What is left between the plates and the ends of the pan when all have bent."""
         fr, X, low = self.fr, self.fr.X, (9e9,)
         if not hasattr(self, "edge"):
             self.edge = []
@@ -696,7 +697,16 @@ class Report:
         for what, k, allow, name in (("pull", 1, p4, f"the preload of {p4:.0f} N"), ("across", 2, 370 * 8.78, "yield of the shank in shear, 3249 N")):
             n = max(out, key=lambda t: t[k].max())
             self.line(f"M4 8.8 of the sheets, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
-        for sheet, t in (("pan", B.TP), ("deck", B.TD)):
+        # Through thread, discount two pitches for the entrance and screw end.
+        # Half circumference shear-area screen. Add full external pull to preload.
+        le, d, sy = B.RAIL - 2 * .7, 3.3, C.SY[metal("deck")]
+        for what, k, allow, pre in (("thread shear", 1, .5 * math.pi * d * le * sy / math.sqrt(3), p4),
+                                    ("bearing", 2, d * le * sy, 0.)):
+            n = max((q for q in out if q[0].startswith("deck")), key=lambda q: q[k].max())
+            demand = pre + max(n[k].max(), 0.)
+            self.line(f"deck M4 {what} screen, {n[0]}: {demand:.0f} N including {pre:.0f} N preload against {allow:.0f} N",
+                      allow / max(demand, 1e-9), need)
+        for sheet, t in (("pan", B.TP),):
             own, y = [q for q in out if q[0].startswith(sheet)], C.SY[metal(sheet)]
             for what, k, allow, name in (("across on the wall of the press nut's hole", 2, NUT[0] * t * y, f"{NUT[0]} x {t:g} mm at the yield of the sheet"),
                                          ("pull of the press nut through the sheet", 1, min(math.pi / 4 * (NUT[1] ** 2 - NUT[0] ** 2), math.pi * NUT[1] * t / 3 ** .5) * y, "yield under its head and round it")):
