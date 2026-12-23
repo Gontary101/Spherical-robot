@@ -1,5 +1,30 @@
 # Tools for the shared machines
 
+## Independent CPU calculations from a new machine
+
+Install the official `google-colab-cli` (tested locally with 0.8.1), then authorize it with
+`colab usage`. Check the balance and `colab sessions` before allocating a machine.
+`colab.sh` now calls the CLI on PATH or the executable specified by `COLAB_BIN`.
+The historical queue scripts below refer to a separate scratch directory and are not needed for these jobs.
+
+From the repository root, run one command per high-memory CPU runtime. The commit must be on GitHub.
+Use a different log file for each concurrent job and keep the original exit status.
+
+```bash
+set -o pipefail
+rev=$(git rev-parse HEAD)
+job=room   # room, front, rear, frame, finer or ring
+mk3/handoff/tools/colab.sh run --high-mem --timeout 7200 mk3/handoff/tools/colab_cad.py "$rev" "$job" 2>&1 | tee "../$rev-$job.log"
+```
+
+The runtime fetches the CAD sources and the common kernel at that revision. Only console output
+returns. `--timeout` is the maximum silence in seconds. By default the CLI requests shutdown when
+the job finishes. Check `colab sessions` afterwards and stop only the runtime created for that job if
+shutdown failed. An interrupted or incomplete calculation is inconclusive. These are isolated simulation
+checks. A release still needs the entire [freeze](../freeze.md) on one commit and physical tests remain open.
+
+## Historical queues
+
 Here: `slot.sh` renders, `work.sh` Blender without rendering, `big.sh` large calculations, `room.sh` waits for memory. Rented: `cpu.sh` processors, `gpu.sh` graphics card, one queue each. The first lines of every script say how it is called.
 `LANE=build gpu.sh run ...` goes into a second line beside the render queue: work of the processor on the rented machine (building the town, checks, textures) while the card renders for somebody else. `gpu.sh sync` overwrites everything in that name's folder with the state here, `dressing.json` too.
 
