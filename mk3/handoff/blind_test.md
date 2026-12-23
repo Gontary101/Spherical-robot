@@ -22,4 +22,4 @@
 4. A set without life: nothing left lying by accident, no stickers, cable ties, cigarette ends, repairs.
 5. Glass, water and light behave like effects: panes all alike, puddles without a damp margin, one brownish grade and one even grain over bright and dark alike.
 
-**To repeat it:** `mk3/demo/blind/get.py <folder>` fetches the panoramas, `mix.py <work folder> <picture folder> <folder with our f_*.jpg>` cuts, shuffles and writes the key OUTSIDE the picture folder; the reviewer opens only the pictures. Always a fresh reviewer. Limits of the test: pictures of one place come in groups, so one that is found out helps to find the others; no person has judged yet.
+**To repeat it:** `mk3/demo/blind/get.py <folder>` fetches the panoramas, `mix.py <work folder> <picture folder> <folder with our pictures and nothing else>` (fourteen photographs of the second test; add `first` for the twelve of the first) cuts, shuffles and writes the key OUTSIDE the picture folder; the reviewer opens only the pictures. Always a fresh reviewer. Limits of the test: pictures of one place come in groups, so one that is found out helps to find the others; no person has judged yet.
