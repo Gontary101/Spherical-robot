@@ -26,7 +26,7 @@ from base import *
 STATES = {"drop on |y| 142": (11000.0, -6310.0, -674.0), "drop on |y| 190": (9335.0, -7215.0, -600.0)}      # 35.7 kg from 0.22 m, 39.7 kg from 0.20 m, half a percent above what calc_wheel.py asks; N radial (away from the ground), N along y (- towards the middle), N m at the hub
 PITCH = range(-180, 180, 15)                                        # deg, body against the ground
 RIM_AT, RIM_F, RIM_W = (-30, -24, -18, 186, 192, 198, 204, 210, 216, 222), 700.0, 6.0         # deg; N (calc_room.py: at most 680 on this rim); half width of the place, deg
-NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.5              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
+NEED, PUSH, SEAM, OWN, LIFT, OVER, FREE, MADE = 1.15, 50.0, 3.0, 0.6, 1.5, 1.2, 0.3, 0.25              # OWN: mm the wheel itself comes nearer under its share of the weight, with its play
 E_AL, NU = 70.0e3, .33
 N_LAND, SWINGS, BLOWS = 1000, 10, 40000                                           # life of the wheel in hard landings; full swings of the frame after each, it rings down; blows of LC8 on one arm (calc_arm.py), all taken as hard as the hardest
 LIFE_AL = {"al": (310.0, 97.0), "al5052": (228.0, 117.0)}           # MPa, tensile and fatigue strength (5e8 turns); line through 0.9 of the first at 1,000 (Shigley), mean stress after Goodman
@@ -621,12 +621,12 @@ class Report:
                 assert len(e) == 6 and np.hypot(X[p, 0] - x, X[p, 2] - z).max() < 12, (n, sg, x, z)
                 self.edge.append((n, sg, x, p, e))
         for n, sg, x, p, e in self.edge:
-            g = B.OFF + sg * (fr.U[p, 1] @ W).min(0) - sg * (fr.U[e, 1] @ W).max(0) if sg > 0 else B.OFF - (fr.U[p, 1] @ W).max(0) + (fr.U[e, 1] @ W).min(0)
+            g = B.OFF - MADE + sg * (fr.U[p, 1] @ W).min(0) - sg * (fr.U[e, 1] @ W).max(0) if sg > 0 else B.OFF - MADE - (fr.U[p, 1] @ W).max(0) + (fr.U[e, 1] @ W).min(0)
             low = min(low, (float(g.min()), n, sg, x, cases[int(g.argmin())][0]))
         g, n, sg, x, c = low
         self.bad += g < FREE
         self.least = min(getattr(self, "least", low), low)
-        print(f"   smallest gap between a plate and the end of a sheet, {B.OFF:g} mm as drawn: {g:.2f} mm at {n}, x {x:.0f}, side {'LR'[sg < 0]}, {c} (needs {FREE}){'' if g >= FREE else '   LOW'}", flush=True)
+        print(f"   smallest gap between a plate and the end of a sheet, {B.OFF:g} mm as drawn, {MADE} mm of it for making: {g:.2f} mm at {n}, x {x:.0f}, side {'LR'[sg < 0]}, {c} (needs {FREE}){'' if g >= FREE else '   LOW'}", flush=True)
 
     def tower(self, W, what):
         """How far mast box and bays, which stand on the axle, move against pan and deck: at the corners of the bays and at the LiDAR's head."""

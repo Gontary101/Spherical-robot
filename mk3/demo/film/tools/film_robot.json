@@ -439,7 +439,8 @@
        ]
       ]
      }
-    }
+    },
+    "led": 0
    },
    "camera": {
     "orbit": {
@@ -527,7 +528,8 @@
     "bench": {
      "armF": 120,
      "armR": 120
-    }
+    },
+    "led": 0
    },
    "camera": {
     "orbit": {
@@ -616,7 +618,8 @@
       "ease": false
      },
      "armF": 120
-    }
+    },
+    "led": 0
    },
    "camera": {
     "orbit": {

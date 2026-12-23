@@ -133,7 +133,22 @@ now climbs only where the planner allows the height). Seed 255 gave the same cou
 - Cuts that belong to no event, the same in all four runs of a drive: 252 at 43 and 45 s, getting up from its fall at the loading ramp (38 s, leaning 83 deg; not one of the 12 events); 253 at 269 s, hanging with one wheel on a kerb for 5 s, leaning 10 deg, that wheel turning backwards while the robot moved.
 - 251 to 253 were driven by the older controller (c5) in the town of commit 9ee9379.
 
-RESULTS_OF_THE_60_MIN
+**Ordinary driving with version 2 (drives known: version 1 was counted on them, and their results had been seen; none of the limits of version 2 comes from them).** Same recordings, same faults, not told anything.
+| version 1 -> 2 | 112 round | 215 blocks | 116 bench | 213 back | 217 yard | 111 round | 114 both | 113 back |
+|---|---|---|---|---|---|---|---|---|
+| **false cuts** | 0 | 0 | 0 | 0 | 0 (a) | 0 | **1** (b) | 0 |
+| drift over 10 m, rms, % | 0.46 -> 0.44 | 0.50 -> 0.42 | 0.50 -> 0.42 | 0.39 -> 0.37 | 0.57 -> 0.42 | 0.39 -> 0.38 | 0.44 -> 0.40 | 0.41 -> 0.40 |
+| over 100 m, rms, % | 0.20 -> 0.20 | 0.25 -> 0.19 | 0.28 -> 0.21 | **0.22 -> 0.25** | 0.18 -> 0.13 | 0.18 -> 0.18 | 0.20 -> 0.18 | 0.18 -> 0.19 |
+| over 100 m, 95 %, % | 0.44 -> 0.44 | 0.50 -> 0.44 | 0.53 -> 0.54 | **0.42 -> 0.54** | 0.31 -> 0.39 | 0.38 -> 0.42 | 0.40 -> 0.36 | 0.40 -> 0.45 |
+| slip within 2 s, 99 % / largest, mm | 35 / 113 -> 28 / 46 | 89 / 175 -> 37 / 60 | 131 / 215 -> 29 / 43 | 36 / 70 -> 29 / 68 | 185 / 211 -> 38 / 53 | 40 / 129 -> 29 / 53 | 42 / 104 -> 30 / 71 | 36 / 80 -> 28 / 78 |
+| places with more than 50 mm | 1 -> 0 | 6 -> 3 | 2 -> 0 | 3 -> 2 | 3 -> 2 | 2 -> 1 | 3 -> 1 | 2 -> 1 |
+| version 2: off at the end, before -> after closing loops, m | 0.54 -> 0.02 | 0.37 -> 0.02 | 0.21 -> 0.08 | 0.34 -> 0.02 | 0.05 -> 0.03 | 0.39 -> 0.07 | 0.71 -> 0.02 | 0.06 -> 0.07 |
+| version 2: false loops / taken | 0 / 20 | 0 / 25 | 0 / 20 | 0 / 19 | 0 / 12 | 0 / 16 | 0 / 80 | 0 / 15 |
+
+One false cut in 64.6 min (3874 s, 2975 m; both versions scored here with the same function, `score.py calm`); the mark was at most one in 60 min. The new drive 256 is to be added. The large slips (100 to 215 mm) of version 1 are gone in all eight drives; over 100 m version 2 is better in four, the same in two, and worse in 213 and a little in 113.
+(a) Cuts at 50 and 54 s belong to its fall at the loading ramp. (b) 114 at 48 s, x 21, y -25: straight on at 1 m/s along a smooth street front, wheels right to the centimetre. The scans fitted well (95 %) and still pulled 0.9 m along the street within a second; the filter did not follow them, because it knew that a smooth
+front says nothing along the street, but the test for the cut adds up the pull without asking that. The place was joined again after 295 m and 372 s, when the robot came back to ground it knew; until then it said that it does not know where it is. In use that means standing or turning back for nothing. Cure for a version 3: count
+the pull only along directions that the scan fixes. The slips near x 25, y -26 lie in the same street.
 
 ### Tuning drives (373 m daily round there and back; 274 m other streets)
 | | round | other streets |

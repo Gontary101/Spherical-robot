@@ -3,6 +3,7 @@ turned clear, cut open. Everything is the CAD's own geometry (ROBOT: robot.glb, 
 
     FILM=tools/film_robot.json $BPY robot_shots.py -- still <shot> <frame> [--scale .667] [--samples 64]        as blender_film.py, for drafts      -> out/still_<shot>_<frame>.exr
     FILM=tools/film_robot.json $BPY robot_shots.py -- worker <shot> ...                                        as blender_film.py
+    FILM=tools/film_robot.json $BPY robot_shots.py -- verify <shot> [--every 6]                                as verify.py: nothing goes through anything
 
 A shot of this kind has "show" in film.json:
   hide     [pattern, ..]    parts that are left out (as on a robot that is open for service); patterns match the whole name
@@ -201,7 +202,7 @@ class Actors(BF.Actors):
         for g in self.slides:
             d = np.array([float(FS.val(g["d"], x)) for x in u]); a = np.array(g["dir"], float); a /= np.linalg.norm(a)
             for n, o in self.parts.items():
-                if n.split("#")[0] in g["parts"]: at = np.array(o.location); add = BF.channels(o); [add("location", i, k, at[i] + a[i] * d) for i in range(3)]
+                if n.split("#")[0] in g["parts"]: self.meta[n] = dict(self.meta[n], body="out"); at = np.array(o.location); add = BF.channels(o); [add("location", i, k, at[i] + a[i] * d) for i in range(3)]
 
     def goto(self, S, k):
         u = min(1, max(0, k / max(1, self.s["n"] - 1))); show = self.s["show"]
@@ -282,6 +283,7 @@ def clear(obs):
 
 
 def main():
+    """still, worker: as blender_film.py; verify <shot> [--every 6]: as verify.py (everything that moves against everything, for the shots with joints; "layout" and "build" have their own proof in tools/)"""
     a = sys.argv[sys.argv.index("--") + 1:]; film = FS.film; FS.film = lambda path=None: ready(film(path)); own, rub = BF.Actors, touch.Rubber
     BF.Actors = lambda F, s, studio: (Actors if "show" in s else own)(F, s, studio)
     touch.Rubber = lambda act, *x: None if "show" in act.s and "clear" not in act.s["show"] else rub(act, *x)
@@ -290,6 +292,7 @@ def main():
 
         def setup(q, threads): S = up(q, threads); S.cycles.transparent_max_bounces = 64; S.cycles.max_bounces = 16; return S
         BF.setup = setup
+    if a[0] == "verify": import verify; sys.argv = [sys.argv[0], "--", *a[1:]]; return verify.main()
     BF.main()
 
 
