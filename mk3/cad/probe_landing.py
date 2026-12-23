@@ -10,7 +10,7 @@ import numpy as np
 import calc_room as C
 
 
-def main(output, interfaces=False):
+def main(output, interfaces=False, clearance=False):
     pl = C.Frame().flex(C.STN)
     print(f"frame {len(pl.X)} nodes, {len(pl.st)} stations", flush=True)
     wheels = C.wheels()
@@ -20,10 +20,17 @@ def main(output, interfaces=False):
     if output:
         data = dict(stations=np.asarray(pl.st).tolist(), cases=[dict(r, N=r["N"].tolist()) for r in loads])
         Path(output).write_text(json.dumps(data, allow_nan=False, default=lambda x: x.item()))
-    if interfaces:
+    if interfaces or clearance:
         import calc_body
         parts = list(calc_body.built(("wheel", "arm", "body"))[0].values())
-        bad += C.behind(pl, extreme, C.solids(parts, behind_only=True))
+        sol = C.solids(parts, behind_only=not clearance)
+        bad += C.behind(pl, extreme, sol)
+        if clearance:
+            other, plate = C.landed_room(extreme, pl, sol)
+            bad += C.report("landing, other parts", other, where="deg on the body")
+            bad += C.report("landing, rim and plate versus wheel", plate, C.METAL, where="deg on the body")
+            print(f"including loaded clearance, {bad} below minimum")
+            return int(bool(bad))
         print(f"landing sweep and rear contact, {bad} below minimum", flush=True)
         bad += C.hardest(pl, wheels[0])
         print(f"including cold transfer to the frame, {bad} below minimum")
@@ -36,6 +43,8 @@ def main(output, interfaces=False):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output")
-    p.add_argument("--interfaces", action="store_true", help="check rear contact and cold force instead of nominal strain")
+    check = p.add_mutually_exclusive_group()
+    check.add_argument("--clearance", action="store_true", help="check rear contact and loaded clearances instead of nominal strain")
+    check.add_argument("--interfaces", action="store_true", help="check rear contact and cold force instead of nominal strain")
     args = p.parse_args()
-    raise SystemExit(main(args.output, args.interfaces))
+    raise SystemExit(main(args.output, args.interfaces, args.clearance))

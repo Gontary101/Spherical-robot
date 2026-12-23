@@ -735,6 +735,13 @@ def behind(pl, res, sol):
             worst = max(worst, (float(x[len(ang):].sum()) + LIP * (allow == 20), round(r["turn"]), r["y"]), key=lambda v: v[0])
         bad += worst[0] > allow
         print(f"  {n:28s}{min(g.values()):6.2f} mm, " + (f"{worst[0]:.0f} N of {allow:.0f} at pitch {worst[1]} on |y| {worst[2]:.0f}" if worst[0] > 0 else "not touched") + ("   LOW" if worst[0] > allow else ""), flush=True)
+        if worst[0] > allow:
+            # At zero obstacle reaction the lower block's slack reduces
+            # to clearance minus the original loaded station displacement.
+            # Move only the obstacle in this diagnostic, keeping the loads
+            # and station footprint unchanged.
+            short = max(float(np.max(r["bend"][b] - np.array([g[i] for i in b]))) for r in res)
+            print(f"    extra clearance to avoid contact on this footprint, selected loads: {max(short, 0.):.3f} mm")
         ROWS.append(("landing on the rim, every pitch", n, "force of the bent rim on it", worst[0], allow, "N", allow / max(worst[0], 1e-3), 1.0))
     return bad
 
