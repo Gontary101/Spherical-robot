@@ -144,4 +144,4 @@ if __name__ == "__main__":
             print(f"{kind} {d:4.1f} mm: {lo['F']:5.0f} / {q['F']:5.0f} / {hi['F']:5.0f} N, side pads {100 * (1 - q['crown'] / q['F']):3.0f} %, to |y| {q['y']:.0f}, rubber left {q['left']:.1f}, shell bends {q['sink']:.2f} mm, {T.stress():.1f} MPa", flush=True)
     for s, k in BEHIND.items():
         print(f"axle {s} mm behind the edge: " + ", ".join(f"{P} N at {T.sink(P, 'flat', *k):.2f} mm" for P in (172, 400)))
-    print("on the edge: " + ", ".join(f"{P} N at {T.sink(P, 'edge'):.2f} mm" for P in (172, 400, 540, 820)))
+    print("on the edge: " + ", ".join(f"{P} N at {T.sink(P, 'edge'):.2f} mm" for P in (172, 400, 600, 820, 900)))

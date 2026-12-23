@@ -41,12 +41,14 @@ Limits and missed marks, published as they are:
   the time at 0.5 m/s throughout.
 - Missed per 100 true edges crossed (`missed.py`): 85 of 14 mm, 60 of 16, 28 of 18, 11 of 20, none of 24 and 30 mm. 0.5 m/s holds without seeing any.
 - Turning at 2 rad/s (and at 1 to 1.5 rad/s while it drives 0.5 to 1.5 m/s): the tips pass "again and again" more than once in a run of 10 s in about one run of four. Better 1 rad/s.
-- Turning on the spot on 5 and 8 deg: drift 11 to 17 mm, in 3 of 12 runs 23 to 25 (20 asked). Climbing 20 deg: 0.35 to 0.40 m/s, on slippery ground (0.5) not at all; may: 12 deg.
+- Turning on the spot on 5 and 8 deg: drift 11 to 17 mm, in 3 of 12 runs 23 to 25 (20 asked). Climbing 20 deg: 0.35 to 0.40 of 0.5 m/s, once in six not at all (it takes the map's noise for an edge there); may: 12 deg.
 - Cable bridge with 4 kg: rolls down it at up to 1.03 m/s (1.0 asked), loads inside.
 - From before, not counted again: after a fall one main wheel gets up to 3,819 N (2,180 allowed) when it gets up, therefore RISES = False. Rolls away lying folded on a slope of
   5 / 8 / 12 deg: caught in 13 of 20 / 14 of 24 / 6 of 27, because the second arm waits 0.1 s so that the arms never meet. A fall within the 0.5 s in which the arms
   come out finds them half out. Folding is refused above 2 deg. The arms move only with the mast down (`arms.order` refuses).
 - It trusts the way it is given: what the planner sends it into, it drives into. It does not notice a jammed wheel or somebody leaning on its rim (c7).
+- It has no limit for the height of an edge: proven up to 30 mm. Higher ones it would try with the old kerb code (below), not proven with a wrong map. The planner keeps it away
+  (`GYRA_KERB_MM`, 35).
 Stopping (longest of 6; friction 0.9 / 0.5): from 0.5 m/s 0.08 / 0.09 m, 1.0 0.21 / 0.26, 2.0 0.58 / 0.85; from 5 m/s 2.85 m (what it can, not what it may).
 
 ## c6 in detail

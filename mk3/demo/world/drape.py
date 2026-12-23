@@ -204,9 +204,13 @@ def tailor(b, V, T, U, mat):
     for i in range(3):
         np.add.at(n, T[:, i], f)
     n = bl.unit(n)
+    e = np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]])                              # at the seams the pattern jumps from one part to the other: not from there
+    jump = np.linalg.norm(U[e[:, 0]] - U[e[:, 1]], axis=1) > 2.0 * np.linalg.norm(V[e[:, 0]] - V[e[:, 1]], axis=1) + 0.004
+    good = np.ones(len(V), bool)
+    good[e[jump].ravel()] = False
     P = {}
     for k, (lo, hi) in dict(back=(-1.0, 1.0), left=(1.2, 2.8), right=(3.2, 4.8)).items():
-        m = np.flatnonzero((U[:, 0] > lo) & (U[:, 0] < hi))
+        m = np.flatnonzero((U[:, 0] > lo) & (U[:, 0] < hi) & good)
         q, x = U[m] - (dict(back=0, left=2, right=4)[k], 0), np.hstack([V[m], n[m]])
         a, c = LinearNDInterpolator(q, x), NearestNDInterpolator(q, x)
         P[k] = lambda p, a=a, c=c: np.where(np.isfinite(r := a(p)), r, c(p))

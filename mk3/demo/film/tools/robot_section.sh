@@ -7,7 +7,8 @@
 #   HERE=1: nothing on rented processors    CORES=<n> (4) for the proof       LINE=freeze_film: as in new_robot.sh    PARTS=<n> (1): the proof as so many jobs of CORES processors at the same time
 # robot_of.json holds the checksums of the CAD and of the four files made from it (tools/robot_of.py). They are compared before step 2 and at the end; the script stops when a file is not from the same run or the CAD has changed meanwhile.
 # 1. robot_parts.py: which screw is which, joints, links, cables, masses                          2. robot_layout.py: everything on the floor: complete, stable, touching, nothing in anything else
-# 3. robot_build.py: a way for every piece, with the order from sequence.json; all of them free   4. robot_build.py check 1.5: every pair in steps of 1.5 mm; what still touches gets another way (mend), then again
+# 3. robot_build.py: a way for every piece, with the order from sequence.json   4. robot_build.py check 1.5: every pair in steps of 1.5 mm; deeper than 0.3 mm counts as a fault, less is listed. Faults: another way (mend), once;
+#    what then still goes through something comes in joined to its neighbour (join: joined.json), and 2 to 4 once more
 # 5. robot_cut.py: seconds and camera of the assembly, written into the list of shots             6. verify.py r_parts, r_assembly: do the proofs belong to these files
 # Seconds after every step. Log: out/robot_section.log. Exit 0: every step is good; 1: something is wrong with the robot, the layout or the ways; 3: a step broke off, nothing is known
 set -uo pipefail
@@ -18,7 +19,7 @@ end() { took; say "STOPPED: $*"; exit 1; }; broke() { took; say "NOT CHECKED: $*
 job() {                                                           # job <name> <cores> <files it brings back> <command>: on the rented processors, or here. ROBOT is set for the command in both cases; its last lines go to the log
   local n=${LINE:+$LINE$1} k=$2 back=$3 t e f; n=${n:-section$1}
   if ! far; then nice -n 5 bash -c "$4" > out/section_$1.log 2>&1; e=$?; tail -${TAIL:-4} out/section_$1.log | cut -c1-600 | tee -a $L; return $e; fi
-  t=$(mktemp -d -p out); mkdir $t/rob; for f in robot.glb robot.json sequence.json parts.json robot_of.json robot_layout.json robot_build.json order.json robot_proof.json; do [ -f $ROBOT/$f ] && cp $ROBOT/$f $t/rob/; done
+  t=$(mktemp -d -p out); mkdir $t/rob; for f in robot.glb robot.json sequence.json parts.json robot_of.json robot_layout.json robot_build.json order.json robot_proof.json joined.json; do [ -f $ROBOT/$f ] && cp $ROBOT/$f $t/rob/; done
   [ -z "${CADTOO:-}" ] || { mkdir $t/top; (cd $M/.. && git ls-files cad/build | grep -vE '\.(step|stl|png|jpg)$' | tar cf - -T -) | tar xf - -C $t/top; }
   export CPU_SESSION=${CPU_SESSION:-any}; "$C" sync $n $PWD/$t/rob ${CADTOO:+$PWD/$t/top} | tail -1; "$C" run $n $k "[ -d top ] && ln -sfn \$PWD/top/cad cad; export ROBOT=\$PWD/rob; python3 -c 'import fcl, trimesh' 2>/dev/null || pip install -q python-fcl trimesh 2>&1 | tail -1; cd mk3/demo/film; T0=\$(date +%s); { $4; } > \$ROBOT/log 2>&1; r=\$?; tail -${TAIL:-4} \$ROBOT/log | cut -c1-600; echo \"   computed \$(( \$(date +%s) - T0 )) s, without the waiting\"; exit \$r" 2>&1 | tee -a $L; e=$?
   for f in $back; do "$C" get $n rob/$f $t/$f > /dev/null && [ -s $t/$f ] && cp $t/$f $ROBOT/$f || { [ $e != 0 ] || e=3; }; done; rm -rf $t; return $e; }
@@ -36,18 +37,24 @@ plan) [ -s $ROBOT/robot_of.json ] && same check $ROBOT || say "   no robot_of.js
   step "1. list of parts from mk3/cad"; CADTOO=1 job 1 2 parts.json "$P tools/robot_parts.py \$ROBOT"; e=$?; [ $e = 0 ] || broke "robot_parts.py, exit $e (137: memory)"; same gather $ROBOT;;
 esac
 [ -s $ROBOT/robot.glb ] && [ -s $ROBOT/sequence.json ] && [ -s $ROBOT/parts.json ] || broke "robot.glb, parts.json or sequence.json is missing in $ROBOT"
-step "2. layout on the floor"; TAIL=3 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
-step "3. a way for every piece"; job 3 2 "robot_build.json order.json" "python3 -u tools/robot_build.py"; verdict $? robot_build.py
 proof() {                                                         # every pair: as one job, or as PARTS jobs at the same time
   local c=${CORES:-4} n=${PARTS:-1} k e=0 p=""; [ $n -gt 1 ] || { job 4 $c robot_proof.json "python3 -u tools/robot_build.py check 1.5 $c"; return; }
   for k in $(seq 0 $((n - 1))); do rm -f $ROBOT/proof_${k}of$n.json; (TAIL=2 job 4p$k $c proof_${k}of$n.json "python3 -u tools/robot_build.py check 1.5 $c $k $n") & p="$p $!"; done
   for k in $p; do wait $k || e=3; done; [ $e = 0 ] || return 3
   nice -n 5 python3 tools/robot_build.py total 1.5 $n > out/section_4.log 2>&1; e=$?; tail -${TAIL:-4} out/section_4.log | cut -c1-900 | tee -a $L; rm -f $ROBOT/proof_*of$n.json; return $e; }
-for i in 1 2 3 4; do
-  step "4. every pair in steps of 1.5 mm, round $i"; TAIL=70 proof; e=$?; [ $e = 1 ] && [ $i != 4 ] || { verdict $e "robot_build.py check"; break; }
-  step "4. another way for what touches, round $i"; job 5 2 robot_build.json "python3 -u tools/robot_build.py mend"; verdict $? "robot_build.py mend"; done
+known() { [ $1 = 0 ] || [ $1 = 1 ] || broke "$2, exit $1 (137: memory)"; }      # 1 is no end here: the proof decides
+[ "${1:-}" = plan ] || rm -f $ROBOT/joined.json                   # a new build begins with every piece by itself
+for i in 1 2; do                                                  # the second time with what could not come in cleanly already joined to its neighbour
+  step "2. layout on the floor, time $i"; TAIL=3 job 2 2 "robot_layout.json robot_proof.json" "python3 tools/robot_layout.py draw"; verdict $? robot_layout.py
+  step "3. a way for every piece, time $i"; job 3 2 "robot_build.json order.json" "python3 -u tools/robot_build.py"; known $? robot_build.py
+  step "4. every pair in steps of 1.5 mm, time $i"; TAIL=70 proof; e=$?; known $e "robot_build.py check"; [ $e = 1 ] || break
+  step "4. another way for what goes through something, time $i"; job 5 2 robot_build.json "python3 -u tools/robot_build.py mend"; known $? "robot_build.py mend"
+  step "4. every pair again, time $i"; TAIL=70 proof; e=$?; known $e "robot_build.py check"; [ $e = 1 ] && [ $i = 1 ] || break
+  step "4. joined to a neighbour: what still goes through something"; nice -n 5 python3 tools/robot_build.py join 2>&1 | tail -2 | tee -a $L; known $? "robot_build.py join"; done
+rest=$e; [ $rest = 0 ] || say "   PARTS STILL GO THROUGH EACH OTHER: the list is above and in $ROBOT/robot_proof.json"
 step "5. seconds and camera of the assembly"; python3 tools/robot_cut.py "$FILM" 2>&1 | tail -2 | tee -a $L; e=$?; [ $e = 0 ] || broke "robot_cut.py, exit $e"
-step "6. do the proofs belong to these files"; nice -n 15 $(python3 paths.py BPY) verify.py -- r_parts,r_assembly --json out/verify_section.json 2>&1 | grep -E "FAIL|WRONG|violations|NOT CHECKED" | tail -4 | tee -a $L; verdict $? "verify.py r_parts,r_assembly"
+step "6. do the proofs belong to these files"; nice -n 15 $(python3 paths.py BPY) verify.py -- r_parts,r_assembly --json out/verify_section.json 2>&1 | grep -E "FAIL|WRONG|violations|NOT CHECKED" | tail -4 | tee -a $L; e=$?; [ $rest = 1 ] && [ $e = 1 ] || verdict $e "verify.py r_parts,r_assembly"
 [ ! -s $ROBOT/robot_of.json ] || same check $ROBOT $([ $ROBOT = $M/out ] && echo cad)
-took; say "all good, $((SECONDS - T)) s"; exit 0
+took; [ $rest = 0 ] || end "$((SECONDS - T)) s; everything is there, but parts still go through each other: see step 4"
+say "all good, $((SECONDS - T)) s"; exit 0
 }

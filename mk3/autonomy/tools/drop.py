@@ -63,7 +63,7 @@ for k in range(first,first+n):
             for x in (.45,-.45): M[1]=min(M[1],e(s['pos'][0]+c*x,s['pos'][1]+sn*x))
         vm[0]=max(vm[0],abs(s['v']))
     def hook(w_,sim,au):
-        au.local.v_max=var['v']; NAV[0]=au
+        au.local.v_max=min(var['v'],bench.Caps.v_max); NAV[0]=au
         GL[0]=sim.glass; sim.odo.loose,sim.odo.way=var['loose'],var['way']; LO.append(getattr(au,"loose",2)); v=sim.s['v']; RV[0]+=abs(v)>.08 and v*RV[1]<0; RV[1]=v if abs(v)>.08 else RV[1]
         p_=sim.s['pos']; DI.append(min(LX-abs(p_[0]*u[0]+p_[1]*u[1]),LY-abs(p_[0]*t[0]+p_[1]*t[1])))
         if var['sun'] is not None: sim.glass.sun=var['sun']

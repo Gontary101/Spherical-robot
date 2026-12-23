@@ -15,7 +15,8 @@ import numpy as np
 import filmspec as FS
 
 SR, C, LEAD = 48000, 343.0, 0.25                                 # Hz; m/s; s of sound made before a shot begins, so that delays and echoes are filled
-LOUD = dict(roll=47, whirr=40, gears=38, stone=56, tip=60, body=62, ball=80, bounce=66, wind=38, leaves=33, town=36, room=27, hum=21, step=48)
+LOUD = dict(roll=47, whirr=40, gears=38, stone=56, tip=60, body=62, ball=80, bounce=66, wind=38, leaves=33, town=36, room=27, hum=21, step=46, far=33, bird=27, crate=30, bell=29)
+EARLY, LATE = 8, 5                                               # frames the sound of a place comes before its picture, and stays after it
 FOLD = (-28, .6)                                                 # dBFS of 45 dB SPL, and by how much louder things get louder: a room with a film in it has no 60 dB between wind and football
 R = 0.32; TRACK = 0.2                                            # m: crown radius; half distance of the crowns
 
@@ -81,9 +82,9 @@ def turning(r, body):
 
 def motor(S, w, tau, big):
     """Whirr of an RS04 at w rad/s of its output under tau N m: torque ripple at 6 and 12 times the electric frequency (21 pole pairs, 9:1), rough by the gears."""
-    w = smooth(S.rec(w), 960); tau = smooth(np.abs(S.rec(tau)), 960); f = np.abs(w) / (2 * np.pi) * 9 * 21 * 6; ph = 2 * np.pi * np.cumsum(f) / SR; on = np.minimum(np.abs(w) / .25, 1)
+    w = smooth(S.rec(w), 2400); tau = smooth(np.abs(S.rec(tau)), 2400); f = np.abs(w) / (2 * np.pi) * 9 * 21 * 6; ph = 2 * np.pi * np.cumsum(f) / SR; on = np.minimum(np.abs(w) / 2, 1.5) ** 1.2      # as loud as it is fast: it runs up as the recorded speed does
     j = 1 + .25 * band(S.n, S.rng, 2, 25); x = pa(LOUD["whirr"] + big) * np.minimum(.35 + tau / 25, 2) * on * j * (np.sin(ph) + .45 * np.sin(2 * ph + 1) + .15 * np.sin(4 * ph))
-    return x + pa(LOUD["gears"] + big) * np.minimum(np.abs(w) / 1.5, 3) ** .8 * (.7 + .3 * np.sin(ph / 6 / 21 * 8)) * band(S.n, S.rng, 350, 2600, -3)      # (the planets pass 8 times a turn of the sun, near enough)
+    return x + pa(LOUD["gears"] + big) * np.minimum(np.abs(w) / 1.5, 3) ** 1.2 * (.7 + .3 * np.sin(ph / 6 / 21 * 8)) * band(S.n, S.rng, 350, 2600, -3)      # (the planets pass 8 times a turn of the sun, near enough)
 
 
 def robot(S):
@@ -135,57 +136,93 @@ def ball(S):
 def feet(S):
     """People's steps: when and where verify.py saw a foot come down (out/verified.json). Heel, then the ball of the foot; louder when faster, every person another pair of shoes."""
     if not max((len(p) for p in S.r.get("people") or []), default=0): return
-    f = os.path.join(FS.OUT, "verified.json"); v = (json.load(open(f)) if os.path.exists(f) else {}).get(S.s["id"], {}); now = FS.inputs(S.s)
-    if v.get("feet") is None or any(v["made_of"].get(k) != now[k] for k in now if k.startswith("rec")): S.lacks.append("the steps of the people (verify.py has to look at this recording first)"); return
+    f = os.path.join(FS.OUT, "verified.json"); v = (json.load(open(f)) if os.path.exists(f) else {}).get(S.s["id"], {})
+    if v.get("feet") is None or v["made_of"].get("rec") != FS.inputs(S.s)["rec"]: S.lacks.append("the steps of the people (verify.py has to look at this recording first)"); return
     for t, x, y, z, go, who in v["feet"]:
         a = S.when(t)
         if not -LEAD < a < S.t[-1]: continue
         g = np.random.default_rng(who * 97 + 5); hard = g.uniform(.3, 1); o = np.zeros(S.n); db = LOUD["step"] + 14 * np.log10(max(go, .3) / 1.3) + g.uniform(-3, 3) + S.rng.uniform(-2, 2); m = g.uniform(.85, 1.15)
         S.blow(o, a, ring([(95 * m, .018, .8), (240 * m, .012, .6), (900 * m, .006, .5 * hard), (2100 * m, .003, .35 * hard)], .12, S.rng, .5 + .5 * hard, .0006), db)
-        S.blow(o, a + .13 / max(go, .5), .7 * ring([(80 * m, .02, .7), (190 * m, .012, .5)], .12, S.rng, .9, .004), db - 6); S.place(o, (x, y, z))
+        S.blow(o, a + .13 / max(go, .5), ring([(80 * m, .02, .7), (190 * m, .012, .5)], .12, S.rng, .9, .004), db - 9); S.place(o, (x, y, z))
 
 
-def place(S):
-    """What the place itself sounds like, without the robot."""
-    n, g = S.n, S.rng
-    if S.studio:
-        h = sum(w * np.sin(2 * np.pi * f * S.t + p) for f, w, p in ((50, .5, 0), (100, 1, 1), (150, .3, 2), (300, .2, 3))); [S.around(*(pa(LOUD["hum"]) * h for _ in "LR"))]; S.around(*(pa(LOUD["room"]) * band(n, g, 60, 700, -5) for _ in "LR")); return
-    import wind
-    tt = S.s["wind"] + S.kt; e = S.eye.mean(0); G = np.array([float(np.ravel(wind.gust(np.array([[e[0] + d, e[1] + 3, 3.0]]), t))[0]) for d in (-4, 4) for t in tt]).reshape(2, -1); G = [np.interp(S.t, S.kt, smooth(q, 5)) for q in G]      # left and right of the camera do not get a gust at the same moment
-    S.around(*(pa(LOUD["wind"]) * q ** 3 * band(n, g, 45, 380, -5) for q in G)); S.around(*(pa(LOUD["leaves"]) * np.maximum(q, .3) ** 4 * (1 + .5 * np.abs(band(n, g, 1, 14))) * band(n, g, 1800, 7500, -2) for q in G))
-    both = band(n, g, 35, 190, -4); S.around(*(pa(LOUD["town"]) * (.8 * both + .6 * band(n, g, 35, 260, -4)) for _ in "LR"))      # streets further off
-
-
-def echo(S):
-    """The place answers: the workshop with half a second of reverberation, the square with its house fronts."""
-    g = np.random.default_rng(7 if S.studio else 8); m = int((.6 if S.studio else 1.0) * SR); t = np.arange(m) / SR; H = np.zeros((2, m))
-    if S.studio: H = np.stack([band(m, g, 120, 5000, -2) for _ in "LR"]) * np.exp(-t / .075) * (t > .006) * .012
+def answer(x, studio):
+    """x (2, n) with the echo of the place: the workshop with half a second of reverberation, the square with its house fronts."""
+    g = np.random.default_rng(7 if studio else 8); m = int((.6 if studio else 1.0) * SR); t = np.arange(m) / SR; n = x.shape[1]
+    if studio: H = np.stack([band(m, g, 120, 5000, -2) for _ in "LR"]) * np.exp(-t / .075) * (t > .006) * .012
     else:
         H = np.stack([band(m, g, 150, 2500, -4) for _ in "LR"]) * np.exp(-t / .16) * (t > .045) * .0016
         for d, a in ((.048, .10), (.071, .08), (.093, .06), (.118, .05), (.163, .035)): H[g.integers(2), int(d * SR)] += a; H[:, int(d * SR) + 9] += a / 2
-    k = 1 << int(np.ceil(np.log2(S.n + m))); dry = S.out.copy(); S.out = dry + np.fft.irfft(np.fft.rfft(dry.sum(0) / 2, k) * np.fft.rfft(H, k), k)[:, : S.n]
+    k = 1 << int(np.ceil(np.log2(n + m))); return x + np.fft.irfft(np.fft.rfft(x.sum(0) / 2, k) * np.fft.rfft(H, k), k)[:, :n]
 
 
 def make(F, s):
+    """What the robot, the ball and the people do in a shot. The place lies under all shots, see bed()."""
     S = Shot(F, s)
     if S.r is not None: robot(S); ball(S) if not S.studio else None; feet(S)
-    echo(S); place(S); return S
+    S.out = answer(S.out, S.studio); return S
 
 
-def fold(x):
-    """From Pa to the file: 45 dB SPL lies at FOLD, what is louder comes up by its share only; fast up, slow down; never over -1 dBFS."""
-    k = SR // 200; m = x.shape[1] // k; L = np.sqrt(np.mean(x[:, : m * k].reshape(2, m, k) ** 2, (0, 2)) + 1e-14); L = np.maximum.reduce([np.roll(L, i) for i in (-1, 0, 1)]); db = 20 * np.log10(L / 2e-5); e = db.copy()
+def far(n, g, bell):
+    """Town out of sight, n samples: something with wheels goes by in another street, sparrows, a crate on the market is set down, once a bell. Nobody speaks. All made here."""
+    x = np.zeros((2, n)); T = n / SR; t = np.arange(n) / SR
+
+    def put(y, at, db, side):
+        i = int(at * SR); m = min(len(y), n - i); a = (side + 1) * np.pi / 4
+        if m > 0: x[:, i: i + m] += np.outer([np.cos(a), np.sin(a)], pa(db) * y[:m])
+    for k in range(int(T / 13 + .7)):                             # goes by
+        c, w, d = (k + g.uniform(.2, .8)) * 13, g.uniform(1.6, 2.6), g.choice([-1, 1]); a = np.exp(-.5 * ((t - c) / w) ** 2); q = (np.tanh((t - c) / w) * .7 * d + 1) * np.pi / 4; x += np.stack([np.cos(q), np.sin(q)]) * a * pa(LOUD["far"]) * band(n, g, 70, 520, -5)
+    for k in range(int(T / 4.5)):                                 # sparrows: a few chirps, up and down again
+        at = (k + g.uniform(0, 1)) * 4.5; f0, side, db = g.uniform(3300, 4300), g.uniform(-.9, .9), LOUD["bird"] + g.uniform(-5, 2)
+        for _ in range(g.integers(2, 6)):
+            m = int(g.uniform(.035, .07) * SR); u = np.arange(m) / m; f = f0 * (1 + g.uniform(.1, .28) * np.sin(np.pi * u ** g.uniform(.6, 1.6)) - .08 * u); ph = 2 * np.pi * np.cumsum(f) / SR; put(np.sin(np.pi * u) ** 1.5 * (np.sin(ph) + .12 * np.sin(2 * ph)) * 1.4, at, db + g.uniform(-3, 0), side); at += g.uniform(.11, .3)
+    for k in range(int(T / 9)): m = g.uniform(.8, 1.3); put(ring([(165 * m, .03, 1), (390 * m, .018, .7), (820 * m, .009, .3)], .25, g, .3, .003), (k + g.uniform(.1, .9)) * 9, LOUD["crate"] + g.uniform(-6, 0), g.uniform(-.8, .8))
+    if bell:
+        u = np.arange(int(7 * SR)) / SR; b = sum(w * np.sin(2 * np.pi * 262 * h * (1 + e) * u) * np.exp(-u / d) for h, d, w, e in ((.5, 3.4, .5, 0), (1, 2.2, .7, .001), (1.2, 1.6, .8, 0), (1.5, 1.0, .3, .002), (2, 1.3, .7, 0), (2, 1.2, .3, .0015), (3.0, .5, .15, 0))) * (1 - np.exp(-u / .012)); b /= np.sqrt(np.mean(b[: SR] ** 2))
+        for at in (0, 2.3): put(b, bell + at, LOUD["bell"], .45)
+    return answer(answer(x, False), False)
+
+
+def bed(F, shots, N):
+    """One bed under all shots of a place, whatever the robot does: wind and leaves with the gusts of the picture, town; or the workshop's hum. It comes EARLY frames before the picture of its place and is gone LATE after it."""
+    import wind
+    X = np.zeros((2, N)); fps = F["fps"]; runs, at = [], 0
+    for s in shots:
+        st = s["scene"] == "studio"
+        if not runs or runs[-1][0] != st: runs.append((st, at, []))
+        runs[-1][2].append((s, at)); at += s["n"]
+    long = [sum(s["n"] for s, _ in q) * (not st) for st, _, q in runs]; long = int(np.argmax(long))
+    for j, (st, a, q) in enumerate(runs):
+        b = q[-1][1] + q[-1][0]["n"]; g = np.random.default_rng(50 + j); early, late = EARLY if a else 0, LATE if b < at else 0; i0 = int((a - early) / fps * SR); n = min(N, int((b + late) / fps * SR)) - i0; t = np.arange(n) / SR
+        if st: h = sum(w * np.sin(2 * np.pi * f * t + p) for f, w, p in ((50, .5, 0), (100, 1, 1), (150, .3, 2), (300, .2, 3))); y = np.stack([pa(LOUD["hum"]) * h + pa(LOUD["room"]) * band(n, g, 60, 700, -5) for _ in "LR"])
+        else:
+            G = []                                                # left and right of the camera do not get a gust at the same moment
+            for d in (-4, 4): G += [np.concatenate([[float(np.ravel(wind.gust(np.array([[c[0] + d, c[1] + 3, 3.0]]), s.get("wind", 0) + k / fps))[0]) for k in range(s["n"])] for s, _ in q for c in [np.asarray(FS.camera(F, s, s["n"] / 2)["pos"])]])]
+            G = [np.interp(t, (np.arange(b - a) + early) / fps, smooth(np.pad(x, 12, mode="edge"), 25)[12:-12]) for x in G]      # a cut takes the wind a second to follow
+            both = band(n, g, 35, 190, -4); y = np.stack([pa(LOUD["wind"]) * x ** 3 * band(n, g, 45, 380, -5) + pa(LOUD["leaves"]) * np.maximum(x, .3) ** 4 * (1 + .5 * np.abs(band(n, g, 1, 14))) * band(n, g, 1800, 7500, -2) + pa(LOUD["town"]) * (.8 * both + .6 * band(n, g, 35, 260, -4)) for x in G])
+            y += far(n, g, .35 * n / SR if j == long and n > 9 * SR else 0)
+        L = 20 * np.log10(np.sqrt(np.mean(y ** 2)) / 2e-5); y *= 10 ** ((L - 45) * (FOLD[1] - 1) / 20); w = np.ones(n)      # a quiet place is brought nearer to the loud one, as in fold(), but once for the whole place
+        if early: m = int(early / fps * SR); w[:m] = np.sin(np.linspace(0, np.pi / 2, m)) ** 2
+        if late: m = int(late / fps * SR); w[-m:] = np.cos(np.linspace(0, np.pi / 2, m)) ** 2
+        X[:, i0: i0 + n] += y * w
+    return X
+
+
+def fold(x, under):
+    """From Pa to the file: 45 dB SPL lies at FOLD, what is louder comes up by its share only; fast up, slow down. The bed keeps one gain: nothing the robot does makes the wind quieter. Never over -1 dBFS."""
+    k = SR // 200; m = x.shape[1] // k; L = np.sqrt(np.mean(x[:, : m * k].reshape(2, m, k) ** 2, (0, 2)) + 1e-14); L = np.maximum.reduce([np.roll(L, i) for i in (-1, 0, 1)]); db = np.maximum(20 * np.log10(L / 2e-5), 20); e = db.copy()
     for i in range(1, m): e[i] = db[i] if db[i] > e[i - 1] else e[i - 1] + (db[i] - e[i - 1]) * .035
-    a, b = FOLD; gain = np.interp(np.arange(x.shape[1]), (np.arange(m) + .5) * k, a + (e - 45) * b - (e - 20 * np.log10(1 / 2e-5))); y = x * 10 ** (gain / 20); top = 10 ** (-1 / 20); return np.where(np.abs(y) > .6, np.sign(y) * (.6 + (top - .6) * np.tanh((np.abs(y) - .6) / (top - .6))), y)
+    a, b = FOLD; full = 20 * np.log10(2e-5); gain = np.interp(np.arange(x.shape[1]), (np.arange(m) + .5) * k, a + (e - 45) * b - e - full); y = x * 10 ** (gain / 20) + under * 10 ** ((a - 45 - full) / 20)
+    top = 10 ** (-1 / 20); return np.where(np.abs(y) > .6, np.sign(y) * (.6 + (top - .6) * np.tanh((np.abs(y) - .6) / (top - .6))), y)
 
 
 def write(F, out, shots=None):
-    """The track for these shots, one after the other as finish.py cuts them; 40 ms from one place into the next."""
-    N = int(round(sum(s["n"] for s in shots) / F["fps"] * SR)); X = np.zeros((2, N + SR)); at = 0; f = int(.02 * SR)
+    """The track for these shots, one after the other as finish.py cuts them; 60 ms from one into the next."""
+    N = int(round(sum(s["n"] for s in shots) / F["fps"] * SR)); X = np.zeros((2, N + SR)); at = 0; f = int(.03 * SR); U = bed(F, shots, N); dB = lambda y: 20 * np.log10(np.sqrt(np.mean(y ** 2)) / 2e-5 + 1e-9)
     for s in shots:
         S = make(F, s); m = int(round(s["n"] / F["fps"] * SR)); i0 = int(LEAD * SR) - f; w = np.ones(m + 2 * f); r = np.sin(np.linspace(0, np.pi / 2, 2 * f)); w[: 2 * f] = r; w[-2 * f:] = r[::-1]; y = S.out[:, i0: i0 + m + 2 * f] * w
-        a = at - f; lo = max(0, -a); X[:, a + lo: a + y.shape[1]] += y[:, lo:]; at += m; L = 20 * np.log10(np.sqrt(np.mean(y ** 2)) / 2e-5); print(f"  {s['id']:10s} {m / SR:5.2f} s, {L:4.0f} dB SPL at the camera" + "".join(f"; WITHOUT {x}" for x in S.lacks), flush=True)
-    y = fold(X[:, :N]); e = int(.4 * SR); y[:, -e:] *= np.linspace(1, 0, e); y[:, : e // 4] *= np.linspace(0, 1, e // 4); os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); wav = os.path.splitext(out)[0] + ".wav"
+        a = at - f; lo = max(0, -a); X[:, a + lo: a + y.shape[1]] += y[:, lo:]; print(f"  {s['id']:10s} {m / SR:5.2f} s, at the camera {dB(y):4.0f} dB SPL, the place {dB(U[:, at: at + m]):3.0f}" + "".join(f"; WITHOUT {x}" for x in S.lacks), flush=True); at += m
+    y = fold(X[:, :N], U); e = int(.4 * SR); y[:, -e:] *= np.linspace(1, 0, e); y[:, : e // 4] *= np.linspace(0, 1, e // 4); os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True); wav = os.path.splitext(out)[0] + ".wav"
     with wave.open(wav, "wb") as h: h.setnchannels(2); h.setsampwidth(2); h.setframerate(SR); h.writeframes((np.clip(y.T, -1, 1) * 32767 + np.random.default_rng(0).uniform(-.5, .5, y.T.shape)).round().astype("<i2").tobytes())
     if not out.endswith(".wav"): subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", wav, "-b:a", "256k", out], check=True); os.remove(wav)
     print(f"wrote {out}: {N / SR:.1f} s, peak {20 * np.log10(np.abs(y).max()):.1f} dBFS, mean {20 * np.log10(np.sqrt(np.mean(y ** 2))):.1f} dBFS"); return out

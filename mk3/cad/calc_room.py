@@ -738,7 +738,7 @@ def main(pl=None, sol=None):
     for H in HH:
         for off in (0.0, 18.0):
             use += [Case(H, y, C.normal(y), off, C.F_FALL, pl, name=f"1500 N on |y| {y:.0f}") for y in (107.5, 130.0, 155.0, 190.0, 217.0, 250.0)]
-            for n, a, u in (("LC1", 0, C.F1[2]), ("LC3 inward", -abs(C.F3[1]), C.F3[2]), ("LC3 outward", abs(C.F3[1]), C.F3[2]), ("stairs' edge 820 N, 80 N inward", -80.0, 820.0), ("stairs' edge 820 N, 80 N outward", 80.0, 820.0)):
+            for n, a, u in (("LC1", 0, C.F1[2]), ("LC3 inward", -abs(C.F3[1]), C.F3[2]), ("LC3 outward", abs(C.F3[1]), C.F3[2]), ("stairs' edge 900 N, 88 N inward", -88.0, 900.0), ("stairs' edge 900 N, 88 N outward", 88.0, 900.0)):
                 p = math.hypot(a, u)
                 use += [Case(H, y, (-u / p, a / p), off, p, pl, crown=y < W.Y_STEP, flat=True, name=f"{n} at |y| {y:.0f}") for y in (90.0, C.RIB)]
             for M, h in ((I.M_ROBOT, C.DROP), (C.M_FULL, C.DROP_FULL)):

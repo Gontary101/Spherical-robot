@@ -23,6 +23,7 @@ import numpy as np
 
 H = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [os.path.join(H, ".."), os.path.join(H, "..", "sim"), os.path.join(H, "..", "control")]
+import arms as A  # noqa: E402
 import estimator as E  # noqa: E402
 import lowlevel as LL  # noqa: E402
 import model as M  # noqa: E402
@@ -42,12 +43,12 @@ NOT_POSSIBLE = ["stand on 20°, heading 90° (across it): past its tip-over line
 # N below 100 Hz on one arm's tip, (again and again, never): sideways; across the arm in its plane while its motor holds with more, less than 60 N m;
 # in the arm's plane on the inner wheel, together with side (share + share < 1). Wheel calculation, 22 Dec: bearing of the trunnion, tube, flange
 BLOW = dict(side=(260.0, 520.0), hard=(350.0, 420.0), soft=(480.0, 570.0), inner=570.0)
-TIP_GAP = 52.0                                 # mm between the tips' axles: wheel radius, the other axle and some air
+NARROW = 10.0                                  # mm a tip would still have to go on its way before the arms could touch (beside each other they have 6.7 mm, by the CAD)
 MAST = float(os.environ.get("MAST", 1))        # 0: the mast stays down, for comparison only
 P_COMP = 38.0                                  # W: computer, LiDAR, cameras, drives idling
 SEEDS = 20
 STEP10, FLIGHTS = (45, 80, 120, 160, 200), ((130, 320), (150, 300), (170, 290))
-C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean fa fs fc ra rs rc ia is ic ja js jc".split())}
+C = {k: i for i, k in enumerate("t x y z v w pitch roll yaw vz speed tl tr tf tb qF qR mode pw pt pb gap lim ms fw ff fr fy tx to tf1 tn vl ml fe eL eR gL gR lean fa fs fc ra rs rc ia is ic ja js jc air meet".split())}
 _b = M.load_masses()["base"]["mass"]
 BASE, TOTAL = _b, M.Robot(M.build_xml()).mass
 CARGO = dict(drawers=((2.0, (0.09, 0, -0.1395)), (2.0, (-0.09, 0, -0.1395))), bay=((2.0, (-0.08, 0, 0.068)),))       # limits of use; kg, m
@@ -213,18 +214,26 @@ def weighed(mass, scale, payload, com, cg):
     return ll.wbc.b.M, ll.up
 
 
+SEEN = False                               # every run with the map as the robot makes it in the town, 20 mm off
+
+
 def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, mass=None, scale=1.0, payload=0.0, com=0.0, hmap=None,
-        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None):
+        push=None, until=None, standing=True, drop=None, cg=0.0, on=False, blind=False, cargo=None, doubt=None, late=None, seen=None, smooth=0.0):
     """prog: list of (seconds, v, w[, hold[, request]]). mass: kg, known to the controller; scale, payload, com (body's centre of
     mass, m): not known. noise: the estimator on noisy, late sensors instead of the true state; hmap: the height map the controller
     sees; push: (t, seconds, Fx, Fy); drop: seed of a fall from FALL in any attitude;
     cg: centre of mass of the whole robot higher than in the controller's tables (m), it weighs itself before unless blind;
     doubt: fix -> fix, what the localisation makes of the true pose (t, position, yaw), with noise;
-    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too."""
+    on: go on after a fall. cargo: key of CARGO, the robot weighs itself too. seen: (m, seed), the map is one as
+    the robot makes it in the town, shifted by that. smooth: m/s, the given map says "smooth floor, known" (above 2.0: what it can, not what it may). late: ("armF" or "armR", rad/s it can do at most[, rad where it sticks, seconds])."""
     payload = CARGO[cargo] if cargo else payload
     xml, h = world or WD.flat()
     if mass:
         scale = mass / M.Robot(M.build_xml()).mass
+    if SEEN and not seen and hmap is None:
+        seen = (-0.02, 0.02)[seed % 2], seed
+    if seen:
+        hmap = WD.as_seen(h, (seen[0], 0.0), seen[1])
     r = M.Robot(M.build_xml(xml, mu=mu, scale=scale, payload=payload, com_shift=(com, 0, cg * TOTAL / BASE)))
     if drop is None:
         WD.place(r, h, x, y, yaw, standing)
@@ -236,8 +245,9 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
     if not MAST:
         r.set_mast(0.0)
     ll = LL.LowLevel(*weighed(mass, scale, payload, com, cg)) if (cg or cargo) and not blind else LL.LowLevel(mass)
+    ll.RISES = drop is not None                                # (elsewhere a fall ends the run)
     est, sen = (E.Estimator(), M.Sensors(r, seed)) if noise else (None, None)
-    rows, base, tau, sub = [], r.bid["base"], r.tau, 1
+    rows, base, tau, sub, stuck = [], r.bid["base"], r.tau, 1, late[3] if late and len(late) > 2 else 0.0
     for p in prog:
         T, v, w, hold, req = (*p, *(False, None)[len(p) - 3:]) if len(p) < 5 else p
         for k in range(int(T / DT)):
@@ -247,6 +257,8 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
                 s = est.update(dict(z, fix=doubt(z["fix"])) if doubt and z["fix"] is not None else z, ll.alpha)
             else:
                 s = q
+            if smooth:
+                ll.smooth, ll.V_KNOWN = True, smooth
             a = time.thread_time()
             tau = ll.step(s, v, w, DT, hmap or h, hold=hold, request=req if k == 0 else None)
             ms = 1e3 * (time.thread_time() - a)
@@ -255,11 +267,16 @@ def run(prog, world=None, x=0.0, y=0.0, yaw=0.0, mu=0.9, noise=False, seed=0, ma
             if replay and sub == 1 and q["t"] > replay[0] - 0.06:
                 sub, r.m.opt.timestep, start = 2, DT / 2, len(rows)
             touch = []
+            if late:
+                i, can = r.jv[late[0]], late[1]
+                if len(late) > 2 and stuck > 0 and abs(r.d.qpos[r.jq[late[0]]] - late[2]) < 0.04:
+                    can, stuck = 0.0, stuck - DT
+                r.d.qfrc_applied[i] = -min(max(abs(r.d.qvel[i]) - can, 0.0) * 200.0, 60.0) * math.copysign(1, r.d.qvel[i])
             for _ in range(sub):
                 r.step()
                 touch.append(r.tip_sink())
             rows.append([q["t"], *q["pos"], q["v"], q["w"], q["pitch"], q["roll"], q["yaw"], q["vz"], float(np.linalg.norm(r.d.qvel[:3])), *r.tau,
-                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], *wheels(r), q["lean"], *arms(r)])
+                         q["qF"], q["qR"], MODES.index(ll.mode), *r.depth(), r.tip_gap(), ll.limits()[1], ms, *r.loads(), *max(touch)[:3], *np.max(touch, 0)[3:], *wheels(r), q["lean"], *arms(r), float(A.air(q["qF"], q["qR"])), r.arms_meet()])
             if replay and q["t"] > replay[0] + 0.03:
                 raise Replayed(max(x[C["tn"]] for x in rows[start:]))
             if until and until(q) or abs(q["lean"]) > 1.2 and drop is None and not on:
@@ -272,7 +289,7 @@ def row(part, name, ok, value, L, limit="", drop=False, **num):
     (d, rest), tip, F, wh = L.depth(), L.tip(), L.loads(), L.wheel()
     tq = L.a[:, C["tl"]:C["tb"] + 1]
     return dict(part=part, name=name, tyre=M.tread_name(), ok=bool(ok), value=value, limit=limit, pen_mm=[round(float(v), 1) for v in d], pen_rest_mm=round(rest, 1),
-                pen_ok=bool(d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), wheel=wh, half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and wh["edge"][0] <= EDGE[0] and wh["flat"][0] <= FLAT[0], tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
+                meet_mm=round(1e3 * float(L["meet"].max()), 1), pen_ok=bool(L["meet"].max() <= 0 and d[0] <= PEN[1] and rest <= PEN[0] and tip[3] <= PEN_TIP and (d[2] <= PEN_BODY or drop)), tip=tip, tip_t=L.a[150 + int(np.argmax(L["tn"][150:])), 0], loads=F, edge=L.edge(), wheel=wh, half=None, load_ok=all(x <= y for x, y in zip(F, LOADS)) and wh["edge"][0] <= EDGE[0] and wh["flat"][0] <= FLAT[0], tau_rms=[round(float(v)) for v in np.sqrt((tq ** 2).mean(0))],
                 tau_peak=round(float(np.abs(tq).max())), ms=round(float(L["ms"].mean()), 2), ms99=round(float(np.percentile(L["ms"], 99)), 2),
                 cap_mm=round(1e3 * float(L.r.cap_max.max()), 2), num={k: None if v is None else round(float(v), 4) for k, v in num.items()})
 
@@ -290,6 +307,15 @@ def stop(part, name, v0, lim, **kw):
     ok = abs(v[0]) > 0.95 * v0 and 0 < d[k] < lim and pitch < 12 and dyaw < 8
     return row(part, name, ok, f"{d[k]:.2f} m in {k * DT:.2f} s, creep {creep * 1e3:.0f} mm, surge {surge:.2f} m/s, pitch {pitch:.1f}°, yaw {dyaw:.1f}°", L,
                f"< {lim:.2f} m", dist=d[k], surge=surge, creep=creep)
+
+
+def cruise(part, name, a, v, T=16.0, **kw):
+    """How much of the speed asked, or of the most it may by its own map, does it go on smooth ground? From v / 1.5 s after the start."""
+    asked, v = v, v if kw.get("smooth") else math.copysign(min(abs(v), LL.LowLevel.V_OWN), v)
+    L = run([(0.5, 0, 0), (T, asked, 0), (2.0, 0, 0)], WD.slope(a) if a else None, **kw)
+    k = (L["t"] > 0.5 + abs(v) / 1.5) & (L["t"] < 0.5 + T)
+    vm, lim = float(np.abs(L["v"][k]).mean()), L["lim"][k]
+    return row(part, name, vm > 0.8 * abs(v) and len(L.a) > (T + 2) / DT, f"{vm:.2f} m/s, slowest {np.abs(L['v'][k]).min():.2f}", L, f"> {0.8 * abs(v):.2f} m/s", v=vm, slow=float((lim < 0.95 * abs(v)).mean()))
 
 
 def spin(part, name, v, w, wmin, **kw):
@@ -380,7 +406,7 @@ def ramble(part, name, seed, family, T=60.0, **kw):
                wh=(L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6))
 
 
-def street(part, name, seed, kind, v=1.5, n=3, mapped=None, **kw):
+def street(part, name, seed, kind, v=1.5, n=3, mapped=None, least=0.8, **kw):
     """Paving, cobbles, asphalt with edges at walking pace and above: n stretches forwards in gentle curves with a stop after each, then 1.2 m
     back. The speed counts from a second after each start."""
     rng, w = np.random.default_rng(2000 + seed), 0.0
@@ -391,7 +417,7 @@ def street(part, name, seed, kind, v=1.5, n=3, mapped=None, **kw):
     prog += [(2.4, -0.5, 0), (1.0, 0, 0)]
     W = WD.street(kind, seed, half=(12.0, 6.0))
     if mapped:
-        kw["hmap"] = WD.as_mapped(W[1], mapped[0], (mapped[1], 0.0), seed=seed)
+        kw["hmap"] = WD.as_mapped(W[1], mapped[0], (mapped[1], 0.0), *mapped[2:], seed=seed)
     L = run(prog, W, x=-11.0, seed=seed, mu=0.7, on=True, **kw)
     go = np.concatenate([np.full(int(p[0] / DT), p[1]) for p in prog])[:len(L.a)]
     go = np.concatenate([go, np.zeros(len(L.a) - len(go))]) > 0
@@ -399,7 +425,7 @@ def street(part, name, seed, kind, v=1.5, n=3, mapped=None, **kw):
     (over, lost), dist = fell(L), float(np.abs(L["v"]).sum() * DT)
     vm, lim = float(np.abs(L["v"][go & late]).mean()), L["lim"][go]
     wh = (L.r.energy + P_COMP * len(L.a) * DT) / 3600 / max(dist * 1e-3, 1e-6)
-    return row(part, name, not over and not lost and vm > 0.8 * v, f"cruises at {vm:.2f} m/s, tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, f"{v} m/s", v=vm,
+    return row(part, name, not over and not lost and vm > least * v, f"cruises at {vm:.2f} m/s, tilt {deg(max(np.abs(L['pitch']).max(), np.abs(L['roll']).max())):.0f}°", L, f"{v} m/s", v=vm,
                lim=np.median(lim), lim10=np.percentile(lim, 10), over=over, lost=lost, wh=wh)
 
 
@@ -459,15 +485,22 @@ def flight(part, name, rise, tread, n=6, up=True, rev=False, turn=0.0, v=0.35, j
     return r
 
 
+def passing(a):
+    """How far (mm) one tip would have to go on its way, the other one standing, or both, before the arms touch: the least over the run."""
+    i = np.argwhere(A.AIR <= 0)
+    t = np.stack([A.Q[i[:, 0]], A.Q[i[:, 1]]], 1)
+    return min(float(np.abs(a[k:k + 500, None, C["qF"]:C["qR"] + 1] - t).max(2).min()) for k in range(0, len(a), 500)) * LL.W.L * 1e3
+
+
 def modes(part, name, prog, **kw):
     """Folding, unfolding, driving, getting up after a fall."""
     L = run(prog, standing=False, **kw)
     m = L["mode"].astype(int)
     seq = [MODES[m[0]]] + [MODES[b] for a, b in zip(m, m[1:]) if a != b]
     free = L.a[np.isin(m, [MODES.index(k) for k in ("unfold", "fold", "ball", "getup")])]
-    gap, drive = float(free[:, C["gap"]].min()) * 1e3, np.flatnonzero(m == MODES.index("drive"))
-    ok = seq[-1] == "drive" and abs(L["roll"][-1]) < 0.1 and L["speed"][-1] < 0.05 and gap > TIP_GAP
-    return row(part, name, ok, f"{' > '.join(seq)}; stands after {L['t'][drive[0]] if len(drive) else math.nan:.1f} s, tips {gap:.0f} mm apart", L, f"tips > {TIP_GAP:.0f} mm", drop="drop" in kw, gap=gap)
+    air, way, drive = float(free[:, C["air"]].min()) * 1e3, passing(free), np.flatnonzero(m == MODES.index("drive"))
+    ok = seq[-1] in ("drive", "ball") and abs(L["roll"][-1]) < 0.1 and L["speed"][-1] < 0.05 and way > NARROW
+    return row(part, name, ok, f"{' > '.join(seq)}; stands after {L['t'][drive[0]] if len(drive) else math.nan:.1f} s, arms {air:.1f} mm beside each other, {way:.0f} mm of way before they could touch", L, f"way > {NARROW:.0f} mm", drop="drop" in kw, air=air, way=way)
 
 
 def away(part, name, a, yaw, **kw):

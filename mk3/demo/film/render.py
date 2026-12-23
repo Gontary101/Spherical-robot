@@ -137,6 +137,7 @@ def send(s):
     else: sys.exit("sync failed: " + o[-400:])
     sent = json.load(open(SENT)) if os.path.exists(SENT) else {}; j = lambda *a: os.path.join(HERE, *a)
     files = {f"rec/{s['rec']}.json": j("..", "rec", s["rec"] + ".json")} | {f"film/assets/{n}": j("assets", n) for n in ("people.blend", "gaits.npz")} | {"../spec.py": j("..", "..", "spec.py"), "film/out/film_now.json": os.environ.get("FILM", j("film.json"))}
+    if os.path.realpath(FS.ROBOT) != os.path.realpath(j("..", "..", "out")): files |= {f"../out/{n}": os.path.join(FS.ROBOT, n) for n in ("robot.glb", "robot.json")}      # another build of the robot (ROBOT), for drafts; "sync" brings the one of mk3/out
     if "show" in s: files |= {f"../out/{n}": os.path.join(FS.ROBOT, n) for n in FS.SECTION if os.path.exists(os.path.join(FS.ROBOT, n))}
     o = subprocess.run([UP, "?", *files], capture_output=True, text=True).stdout.split()[1:]; size = dict(zip(files, map(int, o)))      # a new machine is empty
     for there, here in files.items():

@@ -34,6 +34,8 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             # mortar in the wide joints beside the old stones: set into its neighbours. rampwall and terrace_wall are one wall, its stones go round the corner
             ("trace_joints", "stairs"), ("trace_joints", "stair_cheek"), ("trace_joints", "terrace_wall"), ("trace_joints", "south_wall"), ("trace_joints", "square"),
             ("trace_joints", "pavement"), ("wall_joints", "terrace_wall"), ("wall_joints", "rampwall"), ("wall_joints", "stair_cheek"), ("rampwall", "terrace_wall"),
+            # sand and moss in the joints between slabs and setts, up to their edges: check_depth.py measures what stands or lies in it
+            ("trace_sand", "*"),
             # bushes: rooted in the soil of the park, twigs among twigs
             ("undergrowth", "undergrowth"), ("undergrowth", "park_wall"),
             # glued on or lying on: check_depth.py measures that none of these goes deeper than 1 mm

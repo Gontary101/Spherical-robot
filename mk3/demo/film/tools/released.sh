@@ -11,14 +11,19 @@ cd "$(dirname "$0")/.."; . tools/verdict.sh; c=${1:?controller, for example c6};
 say() { echo "[$(date -u +%T)] $*" | tee -a $L; }; judge() { verdict "$1" "$2" > out/verdict.txt; say "   $(cat out/verdict.txt)"; }      # not in a pipe: RESULT would be lost
 [ -d "../../autonomy/tools/$c/control" ] || { say "$c is not released: mk3/autonomy/tools/$c/control is missing"; exit 2; }
 for f in "$CAMPUS" "$WORKSHOP" "${FALL:=$(dirname "$CAMPUS")/../fall.npz}"; do [ -s "$f" ] || { say "missing: $f"; exit 2; }; done
-read -r takes shots < <($FPY - "$c" <<'P'
-import re, sys
-import filmspec as F
-T = re.findall(r"^    (\w+)=dict\(T=", open("takes.py").read(), re.M); S = [s for s in F.film()["shots"] if s["controller"] == sys.argv[1]]
-print(",".join(dict.fromkeys(s["rec"] for s in S if s["rec"] in T)) or "-", ",".join(s["id"] for s in S if s["rec"] in T or F.recorded(s)) or "-")
+takes=${2:-$($FPY - "$c" <<'P'
+import json, os, re, sys
+T = re.findall(r"^    (\w+)=dict\(T=", open("takes.py").read(), re.M); F = json.load(open(os.environ.get("FILM") or "film.json")); no = {s.get("instead_of", s["id"]) for s in F["shots"] if F.get("choice", {}).get(s.get("instead_of", s["id"]), s["id"]) != s["id"]}
+print(",".join(dict.fromkeys(s["rec"] for s in F["shots"] if s.get("controller", F.get("controller")) == sys.argv[1] and s["rec"] in T and s["id"] not in no)) or "-")
 P
-); [ -n "$takes" ] && [ -n "$shots" ] || { say "NOT CHECKED: the list of shots could not be made"; exit 3; }; takes=${2:-$takes}; say "$c: takes $takes; shots $shots"
+)}; [ -n "$takes" ] || { say "NOT CHECKED: the list of takes could not be made"; exit 3; }; say "$c: takes $takes"
 if [ "$takes" != - ]; then $SIM takes.py "$takes" 2>&1 | tee -a $L || { say "a take has failed or broke off: see above"; RESULT=1; }; fi
+shots=$($FPY - "$c" <<'P'
+import sys
+import filmspec as F
+f = F.film(); print(",".join(s["id"] for s in f["shots"] if s["controller"] == sys.argv[1] and F.recorded(s)) or "-"); print("   without a recording:", "; ".join(f"{k}: {v}" for k, v in f["missing"].items()) or "none", file=sys.stderr)
+P
+); [ -n "$shots" ] || { say "NOT CHECKED: the list of shots could not be made"; exit 3; }; say "$c: shots $shots"; [ "$shots" != - ] || { say "NOT CHECKED: no shot of $c has a recording"; exit 3; }
 $FPY leaves.py "$FALL" 2>&1 | tail -3 | tee -a $L; judge ${PIPESTATUS[0]} "leaves"
 recs=$($FPY -c "import sys, filmspec as F; print(*dict.fromkeys(s['rec'] for s in F.film()['shots'] if s['id'] in sys.argv[1].split(',') and F.recorded(s)))" "$shots"); say "the robot's parts against each other, between the pictures too: $recs"
 nice -n 12 $SIM joints.py $recs 2>&1 | grep -vE "^ok " | tee -a $L; judge ${PIPESTATUS[0]} "the robot against itself"
