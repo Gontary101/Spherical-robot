@@ -37,8 +37,14 @@ $FPY - "$shots" <<'P' | tee -a $L
 import sys
 import filmspec as F
 f = F.film()
+refused = False
 for s in f["shots"]:
-    if s["id"] in sys.argv[1].split(","): print(f"  {s['id']:9s}", F.fit(s) or "may be rendered")
+    if s["id"] in sys.argv[1].split(","):
+        reason = F.fit(s)
+        print(f"  {s['id']:9s}", reason or "may be rendered")
+        refused |= bool(reason)
+sys.exit(int(refused))
 P
+judge ${PIPESTATUS[0]} "film eligibility"
 case $RESULT in 0) say "all checks passed";; 1) say "NOT all passed, see above";; *) say "NOTHING FOUND, BUT NOT EVERYTHING CHECKED, see above";; esac; exit $RESULT
 }

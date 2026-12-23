@@ -7,6 +7,9 @@ planner (crossing, people, cafe, desk, lane, sensors) is recorded by autonomy/pl
 Drives with the released controller of the shot ("controller" in film.json, a folder in autonomy/tools). Not released yet: with mk3/control as it is
 now, for drafts only (render.py refuses it at quality final). GYRA_MK3_SNAPSHOT=<folder with control/, sim/, spec.py>: with that one.
 
+For a diagnostic run on a rebuilt CAD, GYRA_MK3_MASSES=<mass_properties.json from to_sim.py>.
+The snapshot keeps its own battery, sensors and controller. Such takes are separate from release recordings.
+
 Nothing here moves the robot by hand. Outside causes are written into the recording (info.outside): the kick that sends the football.
 """
 import math
@@ -47,12 +50,55 @@ TAKES = dict(
     getup=dict(T=8.0, at=(L.X_BAND + 1.0, -8.6, 0.0), stowed=True, roll=math.radians(100), v=lambda t: 0.0))
 
 
+def side_release(m, d, ground):
+    """Release the folded robot from rest at first contact, without preload or a free fall.
+    Solve for the height only. Unrelated contacts in the town must not support the robot.
+    """
+    import mujoco
+    mine = m.body_rootid[m.geom_bodyid] == m.body("base").id
+
+    def support(z):
+        d.qpos[2] = z
+        mujoco.mj_forward(m, d)
+        pair = d.contact.geom
+        external = mine[pair[:, 0]] ^ mine[pair[:, 1]]
+        return pair[external & (d.contact.dist <= 0.)]
+
+    # Bracket the support of the convex wheel near the full sphere radius.
+    lo, hi = ground + model.S.R_FREE * .001, ground + model.S.WIDTH * .001
+    if len(support(hi)) or not len(support(lo)):
+        raise ValueError("side release needs open ground under a folded wheel")
+    while hi - lo > 1e-7:
+        mid = (lo + hi) / 2
+        if len(support(mid)):
+            lo = mid
+        else:
+            hi = mid
+    pairs = support(lo)
+    names = {m.geom(g).name for g in pairs[mine[pairs]]}
+    if not names or not names <= {"wheelL", "wheelR", "capL", "capR"}:
+        raise ValueError(f"side release would rest on {names}")
+    support(hi)   # free side of the bracket, less than 0.1 micrometre above first touch
+    return hi - ground
+
+
 def run(name, k):
     import mujoco
-    G = C.geoms(); h = C.height(G); x, y, yaw = k["at"]; r = C.robot(G, pos=(x, y, .4)); worlds.place(r, h, x, y, yaw, standing=not k.get("stowed")); m, d = r.m, r.d
+    G = C.geoms(); h = C.height(G); x, y, yaw = k["at"]
+    candidate = os.environ.get("GYRA_MK3_MASSES")
+    r = C.robot(G, pos=(x, y, .4), masses=model.load_masses(candidate))
+    worlds.place(r, h, x, y, yaw, standing=not k.get("stowed"))
+    m, d = r.m, r.d
+    info = dict(take=name)
+    if candidate:
+        info["candidate_mass_file"] = FS.sha(candidate)
     if "roll" in k:                                              # lies on its side: turned about the way it looks, resting on the ball's outline
-        a = k["roll"] / 2; q = np.array([math.cos(yaw / 2) * math.cos(a), math.cos(yaw / 2) * math.sin(a), math.sin(yaw / 2) * math.sin(a), math.sin(yaw / 2) * math.cos(a)]); d.qpos[3:7] = q; d.qpos[2] = float(h(x, y)) + .3165; mujoco.mj_forward(m, d)
-    c = LL.LowLevel(); W = Loads(r); info = dict(take=name); kick = k.get("kick"); R = Recorder(r, G, info=info); t0 = time.time(); modes = []; lean = pitch = speed = 0.0; hit = None
+        a = k["roll"] / 2
+        cy, sy = math.cos(yaw / 2), math.sin(yaw / 2)
+        d.qpos[3:7] = [cy * math.cos(a), cy * math.sin(a), sy * math.sin(a), sy * math.cos(a)]
+        info["release_height_m"] = side_release(m, d, float(h(x, y)))
+        print(f"{name}: axle {1000 * info['release_height_m']:.4f} mm above ground at release", flush=True)
+    c = LL.LowLevel(); W = Loads(r); kick = k.get("kick"); R = Recorder(r, G, info=info); t0 = time.time(); modes = []; lean = pitch = speed = 0.0; hit = None
     for i in range(int(k["T"] / DT)):
         t = i * DT; s = r.state()
         if kick and i == round(kick["t"] / DT):                  # the kick: the ball leaves the foot of somebody out of the picture
@@ -83,10 +129,11 @@ def run(name, k):
         lean, pitch = max(lean, abs(s["lean"])) if t > 1 else 0, max(pitch, abs(s["pitch"])) if t > 1 else 0
         R.tick(mast=r.mast, people=[f(t) for f in k["people"]] if "people" in k else None, s=s)
     if kick and hit is None: raise SystemExit(f"{name}: the ball missed")
-    p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", name + ".json"); why = []
+    p = d.xpos[m.body("base").id]; W_ = W.result(); info.update(modes=modes, loads=W_); f = os.path.join(HERE, "..", "rec", "candidate" if candidate else "", name + ".json"); why = []
+    os.makedirs(os.path.dirname(f), exist_ok=True)
     if R.out["scrapes"]: why.append(f"the body touches: {R.out['scrapes']}")
-    if hard := {a: x for a, x in R.out["press"].items() if x[1] > FS.FLAT[1]}: why.append(f"a wheel is pressed harder than it may be once, {FS.FLAT[1]} N: {hard}")
-    if W_["beyond"]: why.append(f"beyond what the parts may carry: {', '.join(W_['beyond'])}")
+    if reason := FS.load_limits(R.out): why.append(reason)
+    if name == "getup" and modes[-1][1] != "drive": why.append("did not return to drive after the fall")
     if k.get("ends") and (modes[-1][1] != "drive" or p[0] < k["ends"]): why.append(f"not over it: ends in mode {modes[-1][1]} at x {p[0]:.2f}, wanted driving beyond {k['ends']:.2f}")
     R.save(f + ".new"); st = [x for x in steps.recording(FS.load(f + ".new")) if x[1] > x[2]]
     why += [f"{w}: {a:.4f} (limit {lim}) at {t:.2f} s does not fit its speed" for w, a, lim, t in st]; os.replace(f + ".new", f if not why else f[:-5] + "_failed.json")
@@ -100,8 +147,12 @@ def run(name, k):
 if __name__ == "__main__":
     names = sys.argv[1].split(",") if len(sys.argv) > 1 else list(TAKES)
     if os.environ.get("GYRA_MK3_SNAPSHOT"): sys.exit(0 if all([run(n, TAKES[n]) for n in names]) else 1)
-    F, by, ok = FS.film(), {}, True
-    for n in names: by.setdefault(next((s["controller"] for s in F["shots"] if s["rec"] == n), F.get("controller", "c6")), []).append(n)
+    F, by, ok = FS.plan(), {}, True
+    for n in names:
+        choices = {s["controller"] for s in F["shots"] if s["rec"] == n}
+        if len(choices) > 1:
+            raise SystemExit(f"{n}: conflicting controllers {sorted(choices)}")
+        by.setdefault(next(iter(choices), F.get("controller", "c6")), []).append(n)
     for c, L_ in by.items():                                     # a controller each, a process each
         home = os.path.join(FS.RELEASED, c); there = os.path.isdir(os.path.join(home, "control")); print(f"{', '.join(L_)}: controller {c}" if there else f"{', '.join(L_)}: {c} IS NOT RELEASED YET, takes for drafts with mk3/control as it is now", flush=True)
         ok &= subprocess.run([sys.executable, os.path.abspath(__file__), ",".join(L_)], env={**os.environ, "GYRA_MK3_SNAPSHOT": home if there else MK3}).returncode == 0

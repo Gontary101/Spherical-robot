@@ -51,6 +51,60 @@ def masses(m, z=None):
     return o
 
 
+class FilmLoads:
+    """Simulated loads of this take, before sampling for the camera. No measurements on real parts.
+
+    The mission log can cover a different interval and the stairs' compiled check is a different run.
+    Keep the peaks without rounding. A short blow can pass the 15 Hz check in autonomy/play.py.
+    """
+    def __init__(self):
+        self.fast = np.zeros((4, 3))       # both tips, then their inner wheels, in arm axes
+        self.slow = np.zeros((2, 3))       # resultant in the arm plane, sideways, across in the plane
+        self.edges = np.zeros(2)
+        self.on = {}
+        self.elapsed = 0.
+        self.result = dict(peaks={}, over={}, events=[])
+
+    def _count(self, name, ratios):
+        # bench/lowlevel.often: each arm or wheel separately, back below 80% between blows.
+        old = self.on.get(name, np.bool_(False))
+        on = self.on[name] = ratios > np.where(old, .8, 1.)
+        counts = self.result["over"]
+        started = on & ~old
+        counts[name] = counts.get(name, 0) + int(np.count_nonzero(started))
+        if started.any():
+            for i in np.flatnonzero(started):
+                part = ("wheelL", "wheelR") if name in ("wheel", "edge") else ("armF", "armR")
+                self.result["events"].append(dict(kind=name, part=part[i], recording_s=round(self.elapsed, 6),
+                                                  ratio=float(ratios[i])))
+
+    def step(self, dt, forces, torque, edge, wheels):
+        if not (math.isfinite(dt) and dt > 0 and np.isfinite(forces).all() and np.isfinite(torque).all()
+                and np.isfinite(edge).all() and np.isfinite(wheels).all()):
+            raise ValueError("invalid physics step for film loads")
+        self.elapsed += dt
+        a = 1 - math.exp(-2 * math.pi * 100 * dt)
+        self.fast += a * (forces - self.fast)
+        self.edges += a * (edge - self.edges)
+        x, y, z = forces[:2].T
+        self.slow += (1 - math.exp(-2 * math.pi * 15 * dt)) * (np.stack([np.hypot(x, z), abs(y), z], 1) - self.slow)
+        tip, side, across = np.abs(self.slow).T
+        along, lateral, transverse = np.abs(self.fast[:2]).T
+        hard = np.abs(torque) > 60.
+        peaks = self.result["peaks"]
+        for k, v in dict(front15=tip[0], rear15=tip[1], sideF15=side[0], sideR15=side[1], across15=max(across),
+                         alongF100=along[0], alongR100=along[1], side100=max(lateral), edge100=max(self.edges),
+                         hard100=transverse[hard].max(initial=0.), soft100=transverse[~hard].max(initial=0.)).items():
+            peaks[k] = max(peaks.get(k, 0.), float(v))
+        # bench/lowlevel.Log.blows, including simultaneous loads on the inner wheel.
+        u, s, c = np.abs(self.fast[2:]).T
+        inner = s / 250. + np.hypot(u, c) / 570.
+        self._count("blow", np.maximum.reduce([lateral / 250., transverse / np.where(hard, 350., 480.), inner]))
+        self._count("tip", tip / 383.)
+        self._count("edge", self.edges / 600.)
+        self._count("wheel", wheels / 1440.)
+
+
 class Recorder:
     def __init__(self, robot, geoms=(), hz=60, info=None):
         self.r, self.hz, self.geoms = robot, hz, list(geoms)
@@ -97,6 +151,15 @@ class Recorder:
         for i, (w, c) in enumerate((("wheelL", "capL"), ("wheelR", "capR"))):
             for n in (w, c):
                 if (g := mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)) >= 0: self._tyre[g] = i
+        import model
+        angle = math.radians(model.S.STOW_DEG)
+        self._arms = []
+        for arm, sign in (("armF", 1), ("armR", -1)):
+            u = sign * math.cos(angle), 0., math.sin(angle)
+            self._arms.append((m.body(arm).id, np.column_stack((u, (0., 1., 0.), (-u[2], 0., u[0])))))
+        self._tips = {m.geom(n).id: i for i, n in enumerate(("tipF", "tipR", "tipFi", "tipRi"))}
+        self._forces = FilmLoads()
+        self.out["forces"] = self._forces.result
 
     def _axle(self, b, i):
         d, o = self.now, self.omni[b]; arm = d.xquat[self.r.m.body_parentid[i]].copy(); q = _mul(arm * [1, -1, -1, -1], d.xquat[i])
@@ -141,10 +204,24 @@ class Recorder:
         for j in np.flatnonzero((self._tyre[e.contact.geom] >= 0).any(1)) if e.ncon else ():
             x, y = e.contact.geom[j] if self._tyre[e.contact.geom[j, 0]] >= 0 else e.contact.geom[j][::-1]
             if not self._mine[m.geom_bodyid[y]]: mujoco.mj_contactForce(m, e, j, f); now[self._tyre[x]] += f[0]
-        self._load += (1 - np.exp(-2 * np.pi * 100 * max(d.time - self._at, 0.0))) * (now - self._load); self._at = d.time
+        dt = d.time - self._at
+        self._load += (1 - np.exp(-2 * np.pi * 100 * dt)) * (now - self._load); self._at = d.time
         for q, x, y in zip(self.out["press"].values(), self._load, now):
-            if x > q[1]: q[:2] = round(d.time - self.t0, 3), round(float(x))
-            q[2] = max(q[2], round(float(y)))
+            if x > q[1]: q[:2] = round(d.time - self.t0, 3), float(x)
+            q[2] = max(q[2], float(y))
+        # Use the attitude at the contact (e), before the motion to the next picture (d).
+        forces = np.zeros((4, 3))
+        for j, (g1, g2) in enumerate(e.contact.geom):
+            if g1 not in self._tips and g2 not in self._tips: continue
+            mujoco.mj_contactForce(m, e, j, f)
+            force = e.contact.frame[j].reshape(3, 3).T @ f[:3]
+            if g1 in self._tips: forces[self._tips[g1]] -= force
+            if g2 in self._tips: forces[self._tips[g2]] += force
+        forces[:2] += forces[2:]
+        for k, (b, axes) in enumerate(self._arms):
+            forces[k::2] = forces[k::2] @ e.xmat[b].reshape(3, 3) @ axes
+        if dt > m.opt.timestep + 1e-8: self.out.pop("forces", None)  # missed a physics step, usable only as a draft
+        if dt != 0: self._forces.step(dt, forces, self.r.tau[2:4], self.r.edge_loads(), self._load)
         going = {}
         for b, g in self.balls.items():
             j = list(self.out["way"]).index(b); k = i[j]; now = [round(d.time - self.t0, 4), *[round(float(x), 5) for x in (*d.xpos[k], *d.xquat[k], *self._way[j])]]

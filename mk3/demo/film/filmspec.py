@@ -55,7 +55,7 @@ def _released(home, stamp):
     r = subprocess.run([sys.executable, "-c", f"""
 import sys; sys.path[:0] = {[os.path.join(home, "sim"), home, os.path.join(HERE, "..")]!r}
 import json, mujoco, model, record
-print(json.dumps(dict(law=record.law(), control=record.controller({os.path.join(home, "control")!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
+print(json.dumps(dict(table=model.MASS, law=record.law(), control=record.controller({os.path.join(home, "control")!r}), masses=record.masses(mujoco.MjModel.from_xml_string(model.build_xml())))))"""], capture_output=True, text=True)
     if r.returncode: raise RuntimeError("cannot read the released controller: " + r.stderr[-600:])
     return json.loads(r.stdout.splitlines()[-1])
 
@@ -70,7 +70,11 @@ def released(s):
 def frozen():
     """Why the robot that is here is not the proven one, or None."""
     if not os.path.exists(FROZEN): return "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)"
-    z = json.load(open(FROZEN)); bad = [k for k, v in z["steps"].items() if v["result"] != "passed"]; g = os.path.join(ROBOT, "robot.glb")
+    with open(FROZEN) as source:
+        z = json.load(source)
+    if not z.get("commit") or z.get("verdict") != f"FROZEN: commit {z['commit']}" or z.get("missing"):
+        return "CAD freeze incomplete: " + (z.get("verdict") or "no final verdict")
+    bad = [k for k, v in z["steps"].items() if v["result"] != "passed"]; g = os.path.join(ROBOT, "robot.glb")
     if bad: return f"the freeze run of {z['commit']} has not passed: " + ", ".join(bad)
     if not z.get("margins"): return f"the freeze run of {z['commit']} has no margins"
     low = sorted({f"{c}, {p}, {q} ({a:.2f})" for a, _, _, _, c, p, q in z["margins"] if a < 1 and (c, p, q.split(",")[0]) not in ACCEPTED})
@@ -90,25 +94,60 @@ TIP_GIVES = .0025                                                # m: the arms' 
 def posed(s): return s.get("explode") is not None or bool({"until", "bench", "layout"} & set(s.get("show") or ()))
 
 
+def load_limits(r):
+    """Require the actual simulated take's loads, even if a separate run passed or release.json names this shot."""
+    earlier = r["info"].get("loads") or {}
+    if earlier.get("beyond"): return f"the parts carry more than they may: {', '.join(earlier['beyond'])}"
+    def valid(v):
+        return type(v) in (float, int) and math.isfinite(v) and v >= 0
+    press = r.get("press")
+    if not isinstance(press, dict) or set(press) != {"wheelL", "wheelR"}:
+        return "missing loads on the main wheels (record.py)"
+    for k, x in press.items():
+        # cutrec.py keeps the parent run's maximum. Its time can precede the cut.
+        if (not isinstance(x, list) or len(x) != 3 or type(x[0]) not in (float, int)
+                or not math.isfinite(x[0]) or not all(map(valid, x[1:]))):
+            return f"invalid load on {k}"
+        if x[1] > FLAT[1]: return f"{k} pressed harder than a wheel may be once ({FLAT[1]:,} N): {x[1]:,} N at {x[0]:.2f} s"
+    forces = r.get("forces")
+    if not isinstance(forces, dict) or not all(isinstance(forces.get(k), dict) for k in ("peaks", "over")):
+        return "record again with record.py for loads at 15 and 100 Hz"
+    # handoff/control.md, bench/lowlevel.BLOW. hard: arm motor above 60 N m, soft: at most 60 N m.
+    limits = dict(front15=515, rear15=383, sideF15=80, sideR15=90, across15=300,
+                  alongF100=600, alongR100=570, side100=500, edge100=820, hard100=420, soft100=570)
+    for k, limit in limits.items():
+        v = forces["peaks"].get(k)
+        if not valid(v): return f"missing or invalid load: {k}"
+        if v > limit: return f"{k}: {v} N exceeds {limit} N"
+    for k in ("tip", "blow", "edge", "wheel"):
+        n = forces["over"].get(k)
+        if type(n) is not int or n < 0: return f"missing or invalid count above the repeated limit: {k}"
+        if n > 1: return f"{k}: above the repeated limit {n} times"
+    return None
+
+
 def fit(s):
     """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
-    why = json.load(open(SCENES))["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
+    with open(SCENES) as f: scenes = json.load(f)
+    why = scenes["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
     why = why or (released(s) and frozen()); r = rec(s["rec"])
     if why: return why
     if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
-    W = json.load(open(SCENES))["campus"]
+    W = scenes["campus"]
     if s["scene"] == "campus" and W.get("solids") and (k := solids(r["geoms"])) not in W["solids"]: return f"made in another town than the picture shows ({W['name']}): solids {k}, not {' or '.join(W['solids'])}"
     c = s["controller"]; home = os.path.join(RELEASED, c); f = sorted(p for d in ("control", "sim", ".") for p in glob.glob(os.path.join(home, d, "*.py")))
     if not f: return f"controller {c} is not released yet ({os.path.relpath(home, MK3)})"
     now = _released(home, tuple((p, os.path.getmtime(p)) for p in f))
     for k, what in (("law", "tyre law"), ("masses", "robot's masses"), ("control", "controller")):
         if not r.get(k) and not (k == "control" and s.get("driver")): return f"made before recordings kept their {what}"
-    if r["info"].get("loads", {}).get("beyond"): return f"the parts carry more than they may: {', '.join(r['info']['loads']['beyond'])}"
+    if why := load_limits(r): return why
+    active = os.path.join(MK3, "sim", "model.py")
+    if now["table"] != _released(MK3, ((active, os.path.getmtime(active)),))["table"]:
+        return f"{c} was tested with a different mass table from the current CAD simulation"
+    if r["info"].get("candidate_mass_file"):
+        return "diagnostic recording with an external mass table"
     if not r.get("way"): return "made before recordings kept their speeds (steps.py)"
     if "scrapes" not in r: return "made before recordings kept whether the body touches anything"
-    if "press" not in r: return "made before recordings kept how hard the wheels are pressed"
-    hard = [f"{k} {x[1]:,} N at {x[0]:.2f} s" for k, x in r["press"].items() if x[1] > FLAT[1]]
-    if hard: return f"pressed harder than a wheel may be once ({FLAT[1]:,} N): " + ", ".join(hard)
     if r["scrapes"]: return "the body touches: " + ", ".join(f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["scrapes"].items())
     if "touch" not in r: return "made before recordings kept everything the robot touches at every physics step"
     deep = [f"{k}, {1e3 * v[2]:.1f} mm, {v[0]:.2f} to {v[1]:.2f} s" for k, v in r["touch"].items() if v[2] > (TIP_GIVES if k.startswith("tip") else .001) and not k.startswith(("wheel", "cap"))]      # tyres and pads give way (touch.py), nothing else does
@@ -117,7 +156,9 @@ def fit(s):
     w = claims(s, r) or hasty(s, r)
     if w: return w
     if r["law"] != now["law"]: return OLD_LAWS.get(r["law"]) or f"made with tyre law {r['law']}, {c} has {now['law']}"
-    bad = [b for b in now["masses"] if b not in r["masses"] or max(abs(x - y) for x, y in zip(r["masses"][b], now["masses"][b])) > 5e-4]
+    bad = [b for b, expected in now["masses"].items()
+           if b not in r["masses"] or len(r["masses"][b]) != len(expected)
+           or not all(math.isclose(x, y, rel_tol=0, abs_tol=5e-4) for x, y in zip(r["masses"][b], expected))]
     if bad: return "made with other masses, inertia or centre of mass than {c}: ".format(c=c) + ", ".join(bad)
     if s.get("driver"): return other_driver(s, r)
     bad = [n for n, h in r["control"].items() if now["control"].get(n) != h]
@@ -247,10 +288,23 @@ def numbers(c):
     return [numbers(v) for v in c] if isinstance(c, list) else number(c)
 
 
+def plan(path=None):
+    """Shot definitions before recording availability, substitutions or editing decisions."""
+    with open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")) as source:
+        F = json.load(source)
+    if q := F.pop("robot", None):
+        with open(os.path.join(HERE, q["file"])) as source:
+            shots = {s["id"]: s for s in json.load(source)["shots"]}
+        F["shots"] = [shots[i] for i in q["shots"]] + F["shots"]
+    for s in F["shots"]:
+        s.setdefault("controller", F.get("controller", "c6"))
+    return F
+
+
 def film(path=None):
-    F = json.load(open(path or os.environ.get("FILM") or os.path.join(HERE, "film.json")))
-    if q := F.pop("robot", None): T = {s["id"]: s for s in json.load(open(os.path.join(HERE, q["file"])))["shots"]}; F["shots"] = [T[i] for i in q["shots"]] + F["shots"]      # the section about the robot: its shots stand in a file of their own (handoff/film_robot.md)
-    for s in F["shots"]: s["camera"] = numbers(s["camera"]); s.setdefault("controller", F.get("controller", "c6"))
+    F = plan(path)
+    for s in F["shots"]:
+        s["camera"] = numbers(s["camera"])
     for s in F["shots"]:                                         # a recording made for this shot alone (rec/round_people.json), from the mission before one from takes.py, goes before the general one
         for r in (f"round_{s['id']}", f"{s['rec']}_{s['id']}"):
             if os.path.exists(os.path.join(REC, r + ".json")): s["rec"] = r; break
