@@ -205,7 +205,7 @@ def calm(folder, files):
             big.append(f"{t1[m] - t[0]:.0f} s {1e3 * a[m]:.0f}")
             left[np.abs(t1 - t1[m]) < 5] = 0
         print(f"{os.path.basename(n):26s} {', '.join(out)}; slip within 2 s, 50 / 95 / 99 % / largest {' / '.join('%.0f' % (1e3 * v) for v in (*np.percentile(a, [50, 95, 99]), a.max()))} mm; above 50 mm: {', '.join(big) or 'none'}; "
-              f"ms per scan {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f}")
+              f"ms per scan {np.median(z['ms']):.0f} / {np.percentile(z['ms'], 99):.0f}" + (f", of one core {np.median(z['cpu']):.0f} / {np.percentile(z['cpu'], 99):.0f}" if "cpu" in z.files else ""))
 
 
 def events(folder, files):

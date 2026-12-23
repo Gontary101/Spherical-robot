@@ -4,7 +4,7 @@
     lio    lio.py: small_gicp against a voxel map, IMU in a Kalman filter
     kissd  KISS-ICP on scans de-skewed by lio.py (a test, not a candidate)
 Options lag, turn, shift, gain, mast, height, shake, tread: faults, see data.Log.disturb.
-Written: t (time of each pose), T (4 x 4, body in the map; lio: levelled afterwards too), up (lio: the vertical in the body as it was given at the time), ms (computing time per scan, one core of the machine used)."""
+Written: t (time of each pose), T (4 x 4, body in the map; lio: levelled afterwards too), up (lio: the vertical in the body as it was given at the time), ms (time per scan by the clock, one core used), lio: cpu (the same without the time others had the core)."""
 import argparse
 import sys
 import time
@@ -64,7 +64,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
     if cal:
         z = np.load(cal)
         o["cal"] = dict(mount=z["mount"][-1], ba=z["ba"], bg=z["bg"], roll=z["roll"][-1])
-    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[], refused=[], pull=[], share=[])
+    f, T, t, ms, i, I, extra = LIO(log.T_bi, log.T_bl, **o), [], [], [], 0, log.imu, dict(up=[], upR=[], level_at=[], mount=[], lost=[], roll=[], sure=[], refused=[], pull=[], share=[], cpu=[])
     r, last, keys, clouds, air = np.random.default_rng(5), None, [], [], False
     W = log.wheels if wheels else None
     if snatch:
@@ -82,7 +82,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
             i = int(np.searchsorted(I[:, 0], s.max() + 1e-4))
             continue
         e, off = s.max(), r.random() < skip or blind > 0 and at <= s.max() < at + blind
-        a, j = time.perf_counter(), int(np.searchsorted(I[:, 0], e + 1e-4))
+        a, u, j = time.perf_counter(), time.process_time(), int(np.searchsorted(I[:, 0], e + 1e-4))
         if side and at <= e < at + blind:
             off, k_ = False, (x[:, 2] < -0.2) | (x[:, 1] > 0) & (side == 1)
             x, s = x[k_], s[k_]
@@ -95,6 +95,7 @@ def lio(log, skip=0.0, blind=0.0, at=0.0, side=0, kf=0.0, cal=None, wheels=1, be
             if feel:
                 f.hands(air)
         f(None if off else x, s, I[i:j], None if W is None or n < 10 else W[max(n - 12, 0):n])
+        extra["cpu"].append(1e3 * (time.process_time() - u))
         ms.append(1e3 * (time.perf_counter() - a))
         if f.levelled is not None:                                 # what was driven so far turns with the map; what was said at the time stays in `up`
             T = [f.levelled @ q for q in T] if f.whole else T
