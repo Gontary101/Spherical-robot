@@ -25,6 +25,20 @@ The 9b64d52 assembly weighs 35.6127 kg and the 3.3 mm version with its alternati
 
 The mass and height envelope remains 35.7 kg from 0.22 m and 39.7 kg from 0.20 m. Recomputing the contact for each drawing moves the global force maximum from 53.20 N on f92753b to 96.84 N for 9b64d52 and 159.68 N for c8a8028. At the same pitch of 300°, nominal shell, |y| 155 mm, 35.7 kg, the first value was 46.91 N. The additional reaction acts mainly in the inner 252–262 mm band. At 9b64d52 the nominal strain instead peaks at 255° and 44.06 N total. Do not equate the global reaction maximum with the maximum of the bending strain.
 
+The six isolated CAD tasks for b9630ee passed. Full checks found zero problems in 1,232 solids and 458 joints. The separate sequence test admitted assembly and disassembly, including the front detents. The CAD to dynamics comparison is within its tolerance, with 0.475 kg instead of 0.484 kg on the front tip. The c8a8028 sequence trial left six pieces stuck. Its full geometry check was stopped early.
+
+### Refined PA12 under each assembly's own contact loads
+
+Replace the entire vector of 87 reactions for every case when the rim changes. The standard contact solve fixes the inside of the rim through r = 238 mm. The refined structural replay holds it at the nuts and permits unilateral contact with the metal. This distinction matters because increasing the stiffness can increase the imposed load. Each row has an independent direct solve of its critical case after the retained-response sweep.
+
+| Design | Local mesh nodes | Peak strain | Load at peak | Location and state |
+|---|---:|---:|---:|---|
+| 9b64d52 | 283,524 | 3.90924% | 77.5729 N | r 236, 201°, 285° pitch, nominal, 35.7 kg, lateral offset 155 mm |
+| c8a8028 | 308,113 | 3.38373% | 100.2445 N | r 248, 198°, 285° pitch, softest shell, 39.7 kg, lateral offset 142 mm |
+| b9630ee | 362,016 | 3.38095% | 100.3360 N | r 248, 198°, 285° pitch, softest shell, 39.7 kg, lateral offset 142 mm |
+
+The 3.3 mm version adds the local focus at r 248, 198°. The rear-only b9630ee also refines r 239, −19.5°. Its greatest normal reaction across all cases is 159.788 N. The worst strain was recovered independently as 3.38095236%. The front change clears the detents but leaves the rear concentration. All three rows exceed the 2.94% development allowance. Changing both the contact set and the mesh in one comparison does not isolate a mesh effect. The tapered 1.3 mm version uses the same four targets as the reference replay above.
+
 ## Folded front skate and loaded wheel clearance
 
 A 1 mm inward shift of the entire skate reduces the housing gap from 1.4414 to 0.4462 mm. Instead the outboard PU shoulder alone is relieved. The 80 mm crown, r 26.5 cylindrical bond and inboard profile are unchanged. The two cubic sections leave a 0.6 mm bead land. Nominal volume drops from 54,682.82 to 46,039.76 mm³. Scaling the original assumed 57 g by the volume ratio gives 47.99 g. Actual tread width, bond area, runout, tyre life and remaining stock need measurement. Only the outer front wheel is modified.
@@ -34,6 +48,12 @@ On the reference frame, evaluating this new footprint in all 480 coupled landing
 The reference plate at the 45° landing has a sampled raw separation of 0.38025 mm. The centre of the angular bin lies beyond the active stations. The closest actual plate node to the loaded shell corner at −47.1703° is 0.39061 mm away. This is below the 0.5 mm minimum even before the sampling correction. These are unsigned distances. Zero corrected distance cannot be interpreted as measured penetration.
 
 The two original LED leads give corrected distances of 0 / 0 mm when stationary, 0 / 0.30809 mm when stretched between supports, and 0 / 0 mm when following the web. The required distance is 1 mm. All three hypotheses keep the rubber in the search. Extra chord length across the three spans is 0.04349 / 0.12411 mm. Assuming the wire follows the web is insufficient. Verify controlled slack, capture, minimum bend radius, slip, current and service access before routing on the protected inner face.
+
+The b9630ee contact sweep gives no secondary reaction on the new tread. Four clearance screens remain below their limits. Both plates give a conservative zero at 45°, lateral offset 142 mm. The right LED lead is critical at 255°, the left at 30°, both at 155 mm.
+
+An independent check of the left plate at 45°, 155 mm, 35.7 kg, nominal shell, uses quadratic element bounds and a 0.025° angular grid. On the stock b9630ee plate the corner witness is 0.39012 mm before deductions. With the optional tangent relief (1.5 mm maximum removal) the corrected lower bound is 1.43949 mm, and the corrected corner witness is 1.76028 mm. Reproduce with `python mk3/cad/probe_trim.py stock` and `python mk3/cad/probe_trim.py relief` in separate caches. This is a local result. Check the 142 mm offset and both sides, the bolts, the thermal path and the strength of the relieved plate.
+
+A prototype routes a flexible feed to the inside through two 1.20 mm bores per plate. Unloaded separations were at least 1.641 mm to the arms and 7.932 mm to the wheels. The smaller plug fits inside the envelope tested. With 6.5 mm axial withdrawal, the wheel clearance exceeds 18 mm. At full stroke the preliminary bend radius is 10.12 mm against a 10 mm target and the tension margin is only 0.030 N. Verify fatigue and dynamic loads, the current limiter, the external connection, the contact resistance and retention. The body drawing on the branch still uses the original leads.
 
 ## Arch and right plate under front-arm impact
 
@@ -52,7 +72,11 @@ The illustrative layer has E = 1,000 MPa, ν = 0.35 and assumed thickness 0.2 mm
 
 Machine the arch and plate from one stress-relieved 7075-T651 blank per side. The channel floor and two walls are 1 mm thick. Three 3.2 mm bridges at the spokes and two lands at the panel screws interrupt the open channel. The two candidate end tapers are 14 mm and 12 mm. A 5 mm end mill with 0.4 mm corner radius opens the channel axially. The root has a 0.6 mm fillet. The plate in this study has explicit clearance holes and no arch joint. Use the same certified 430 MPa minimum yield assumption as for the deck.
 
-The first 14 mm runout check used a 1.2 mm local target, 756,868 nodes and 155,036 right-side elements. LC7 and LC7b at 60° gave arch maxima of 272.09 and 315.26 MPa. Plate maxima were 240.88 and 278.90 MPa. Minimum calculated factors were 1.580 and 1.364 against 1.5 and 1.2. Run `probe_monoblock.py --runout 14 --size 1.2` for the one-sided comparison. The equations retain the original attached inertia and the simplified opposite plate. The archived runs used the f92753b baseline. Newer checkouts use their own attached masses. The test judges the arch even inside the former seat mask. The root and the spoke need local refinement. The open channel loses torsional rigidity. Check cross-section warping, service access, pack fasteners, distortion and impact response before selecting the part.
+The first 14 mm runout check used a 1.2 mm local target, 756,868 nodes and 155,036 right-side elements. LC7 and LC7b at 60° gave arch maxima of 272.09 and 315.26 MPa. Plate maxima were 240.88 and 278.90 MPa. Minimum calculated factors were 1.580 and 1.364 against 1.5 and 1.2. Run `probe_monoblock.py --runout 14 --size 1.2` for the one-sided comparison. Use `--size 0.75 --extra-focus` with runouts 12 and 14 for the local refinements. The equations retain the original attached inertia and the simplified opposite plate. The archived runs used the f92753b baseline. Newer checkouts use their own attached masses. The test judges the arch even inside the former seat mask. The root and the spoke need local refinement. The open channel loses torsional rigidity. Check cross-section warping, service access, pack fasteners, distortion and impact response before selecting the part.
+
+The one-sided 14 mm runout reaches **303.273 MPa** on LC7 at −10° at the 0.75 mm local target (1,003,453 nodes). Its factor drops to 1.418 against the required 1.5. Reducing the runout to 12 mm avoids several short edges but gives **343.581 MPa** on LC7 and **399.191 MPa** on LC7b at 60° (1,004,464 nodes). The corresponding factors are 1.252 and 1.077. Both comparisons use an additional local target near (148, −79, 176) mm. Do not select either design from the coarse results alone.
+
+The separate two-sided prototype removes both tube joints, changes the upper rim screws and uses tapped battery seats. It weighs 35.650 kg. The ten unloaded rim sectors have zero common volume with their plates, and all 36 upper tool paths clear. Lowering the proposed battery torque to 1.1 N m gives 28.8 MPa nominal washer pressure. Pullout, preload loss and slip under impact remain open. The sustained 25 W processor test at 40°C still air gives 105.6°C at the junction against 99°C. At 15 W it gives 80.4°C, with 67.7°C housing air. Also check the carrier board rating. Neither thermal calculation is a hardware measurement. Complete service access and all load cases remain mandatory.
 
 ## Simulation and film checks
 
