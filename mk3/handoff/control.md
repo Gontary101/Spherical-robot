@@ -2,17 +2,19 @@
 Everything here is simulation. The last RELEASED controller is c5 (`mk3/autonomy/tools/c5`). The candidate c6 is what lies in `mk3/control`; it is NOT released.
 
 ## Now
-State 23 Dec, 08:00 UTC. Released: only c5. In work, NOT released: c6 = `autonomy/tools/c6rc4` (driving), c7 = `autonomy/tools/c7rc` (falls, getting up, kerbs). Both hold
-control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (c6rc3); arms.py and arm_air.npz already lie there. Details of each point below, "c6 in detail".
-1. c6 with the EXACT map passed: slabs 48/48, edges 30 mm + bridge 72/72, stops, turns, slopes, still 42/42. By order of the coordinator that no longer counts: every block that
-   drives is counted with the map as the robot makes it in the town (`worlds.as_seen`; `release.py` does it by itself).
-2. OPEN, holds the release: how fast over low edges it cannot tell from the map's noise. The old rule crept (0.3 m/s on 77 % of the town's way). New: one detector
-   (`ride.steps`, `ride.GATE`) and one law from measured loads (`ride.v_edge`). The law's table is a GUESS until the load sweep is read (`edgespeed.py`).
-3. First results of the sweep: at 1.0 m/s already an edge of 8 mm taken 30 deg askew gives up to 770 N on the tread's edge (600 again and again, 820 once).
-4. The detector misses its marks: 1 of 100 edges of 20 mm missed costs 19 invented ones per 100 m. Being checked instead: `planner.Terrain.tall_at` (autonomy).
-5. Arms can no longer pass through each other: contact in the model, `control/arms.py` lets one wait. 40/40 unfoldings, 24/24 with an arm that sticks, 0 contacts; foldings 29 of 40.
-6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+slopes+still 700`; when all pass, copy to `mk3/control`, `mk3/sim`,
-   `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, recognition, film, SLAM.
+State 23 Dec, 09:30 UTC. Released: only c5. In work, NOT released: c6 = `autonomy/tools/c6rc4` (driving), c7 = `autonomy/tools/c7rc` (falls, getting up, kerbs). Both hold
+control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (c6rc3). Every block that drives is counted with the map as the robot makes it in the town.
+1. DECIDED: an edge counts where BOTH maps show it (`ride.seen`: my 2 cm map and `height.steps` = the planner's tall_at). By its own map outdoors at most `LowLevel.V_OWN`
+   (1.0 m/s, being checked, may become 0.8 or 0.7; below 0.7: stop, ask the coordinator); 2.0 only while the planner sets `ll.smooth = True` ("floor known to be smooth").
+2. OPEN: h = the largest edge both together miss more than once in 100 crossings (`missed.py`, 960 crossings, running). V_OWN = the highest speed at which the worst run stays under
+   738 N for one edge of h up to 30 deg askew AND for three of them 0.3 or 0.6 m apart with the reaction to the first blow (`Ride.feel`, BLOW). `ride.EDGE_V` (speed for what it sees)
+   is still a GUESS. Sweeps running: `edgespeed.py`.
+3. So far (edge load N, worst of 4, 30 deg askew): 1.0 m/s one edge 10 / 12 / 14 mm 651 / 686 / 749, three 0.3 m apart 838 / 939 / 1,148: too fast. 0.8 m/s: 669 / 698 / 745 and
+   736 / 752 / 767.
+4. New: above 0.35 m/s the front tip hovers 15 mm (unseen edges hit it with 460 N before). Stops: 0.12 / 0.25 / 0.81 m from 0.5 / 1.0 / 2.0 m/s at friction 0.5.
+5. Arms: 40/40 unfoldings, 24/24 with an arm that sticks, 61/61 foldings, 0 contacts, never less than 86 mm of way left before they could touch (6.6 mm beside each other: the CAD's).
+6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+pushes+slopes+still 700`, `townspeed.py` on two missions (at most 10 % slowed
+   without an edge, 40 % in all); when all pass, copy to `mk3/control`, `mk3/sim`, `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, film, SLAM.
 
 ## c6 in detail
 - MARKS. A run counts only when inside ALL limits: tip along the arm 383 N again and again / 515 once (below 15 Hz), tip sideways 90; below 100 Hz tip sideways 260 / 520,
@@ -23,8 +25,8 @@ control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (
 - MAP NOISE (map against truth along 432 m in the town, seed 41): steps over 2 / 4 / 8 / 16 cm 1.0 / 1.6 / 2.4 / 3.5 mm (sd); largest edge in sight 5.5 mm (median), 11 (one
   place in ten), 14 (one in thirty); an edge of 21 mm rises over 8 to 10 cm. `worlds.as_seen` has the same numbers. White noise of 5 mm a cell (used before) is 3 times too rough.
   A slope of 8 deg is a step of 11 mm over 8 cm: therefore the median over 0.6 m is taken off.
-- DETECTOR, trade-off (mean of 8 cm on each side, 2 cm left out on each side of the place), missed edges of 16 / 18 / 20 / 24 mm in 100 crossed, invented per 100 m:
-  counted from 12 mm: 9 / 2 / 1 / 0, 28; 14 mm: 35 / 11 / 1 / 0, 19; 16 mm: 69 / 38 / 10 / 1, 11; 18 mm: 85 / 73 / 36 / 7, 7.
+- DETECTOR. Share of the town's way slowed without a true edge near (four missions, 430 m), counted from 10 / 14 mm: tall_at alone 55 / 34 %, the 2 cm map alone 33 / 18 %, both 8 / 3 %.
+  My own (`ride.steps`): mean of 8 cm on each side, 2 cm left out on each side of the place. Recordings for this: `bench/tools/pavetown.py` (needs autonomy), read by `townspeed.py`.
 - LAW: `cd autonomy/tools/c6rc4/bench/tools; python3 edgespeed.py 4 out.json '(6,8,10,12,14,16,18,20,24)' '(.3,.4,.5,.7,1.,1.5,2.)'` (1,008 runs of about 25 s; 16 a cell; rows also in
   out.jsonl). Per height the speed at which the WORST run stays within 90 % of "again and again" goes into `ride.EDGE_V`. Two edges in sight: that speed until 1 m after them.
 - `LowLevel.allowed(s, v, dt, height)`: the speed the robot would really go at, for the kinematic simulation (every 20 ms). There `ride.limit()` never changes, because only

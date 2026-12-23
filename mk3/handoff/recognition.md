@@ -1,19 +1,19 @@
-# Object recognition (state 23 December, 08:55 UTC)
+# Object recognition (state 23 December, 09:35 UTC)
 Everything is in mk3/recognition; results, licences, sources and what is assumed: recognition/README.md. Raw counts: results.json (picture alone), confirm.json (with size, map, second look), way.json (long drives), way_after.json
 (the same after a fix made because of them: not an untouched number).
 ## Now
-- 23 December, 08:55 UTC. **Names are OFF by default in missions** until bollards at night are cured (order of the coordinator).
+- 23 December, 09:35 UTC. **Names are OFF by default in missions** until bollards at night are cured (order of the coordinator).
 - Works, measured: network D-FINE-S (Apache-2.0). Day: person 108 of 113 single pictures; 40 m of driving with 0 false entries, 9 of 10 people, 7 of 7 balls. Place of person and ball up to 3.5 m: 4 to 7 cm (median).
 - Weak, measured: night 20 m with 8 false people (nearly all bollards) and 1 of 4 balls; ball half hidden 1 of 11; one half hidden thing in four placed up to metres too near.
-- Bollards at night (64 m, autonomy 65b87257, c6rc3, one drive each, 0 touches). Seed 0: through in 104 s with names, 72 s without = 1.45 times (aim 1.3: missed). Seed 1: fails WITHOUT names too (133 s, "everything around it is closed": driving); with names it is being driven again (a fault in the trace print ended it).
-- "Follow me" with ONE belief which person is the guide (`belief.py`, README "Whom to follow"), after the first repair, six drives on one copy (autonomy d5d9e26a, new walkers): **1 of 6 arrives**, right person 52 to 76 %, at most 3.0 s behind somebody else, 0 touches. Not good enough.
-- Where it is lost: seeds 0, 3, 4, 5 at the same place; the guide waits behind two racks of bicycles, 5 m away, almost hidden from the LiDAR.
-- SECOND ROUND (one cause, opened once): what stood at a place before the guide came is not the guide; who leads and is not followed waits; a parked bicycle is no person for the planner. On what the robot saw in the six drives the belief sticks to a thing for 1.7 instead of 11.6 s.
-  Going on from 3 s before the loss: seed 4 arrives (79 % right), seed 5 finds the guide again but loses them once more. Whole drives of 4 and 5 are running.
+- **Bollards at night are NOT solved** (64 m, autonomy 65b87257, c6rc3, one drive each, 0 touches). Seed 0: 104 s with names, 72 s without = 1.45 times (aim 1.3). Seed 1 arrives with neither: with names it stands 89 s in one piece ("going round a person"), without names it ends at 133 s "everything around it is closed" (driving).
+- "Follow me" with ONE belief which person is the guide (`belief.py`, README "Whom to follow"), after the first repair, six drives on one copy (autonomy d5d9e26a, new walkers): **1 of 6 arrives**, right person 52 to 76 %, at most 3.0 s behind somebody else, 0 touches.
+- SECOND ROUND, OVER (one cause, opened once): what stood at a place before the guide came is not the guide. On what the robot saw in the six drives the belief sticks to a thing for 1.7 instead of 11.6 s. Two whole drives: seed 5 arrives (88 % right), **seed 4 does not** (68 %).
+- Why it still fails: the guide waits right beside or behind two bicycle racks (6.4, 9 to 10.6), 5 m away, with a few LiDAR points; in seed 4 the new rule itself takes them for the rack. The robot gets no better view within the 30 s of its search.
+- For autonomy: during that search about 2 in 3 of the "people" near the robot in the planner's list are bicycles and things the LiDAR tracker follows (README, "Missions"). My share of them (parked bicycles by name) is gone.
 - NEXT: the table, one frozen copy, names first: `python3 many.py <folder> with 20 21 22 23 24 25 0 1 2 3 4 5` (ends by itself when the mark is missed). It waits for autonomy's word. IN: at least 10 of 12 AND 5 of 6 of 20 to 25 good (arrived, right 80 %, 0 touches while the robot moves, at most 3 s behind somebody else), then better than without names. OUT: not in the film, README says "not reliable". No third round.
 - **Proof is seeds 10 to 17 alone; not driven.** 0 to 5 were tuned on. One drive per seed contains chance (another processor, another drive after 30 s).
 - Limits known: people dressed alike, nothing readable beyond 6 m, clothes measured on 7 artificial people only; somebody who steps out from behind the guide can take the belief (seed 1, 4 s).
-- After that: "lost ball" (6 seeds), lines for stack.py only if names bring something.
+- After that: "lost ball" (6 seeds, being driven), lines for stack.py only if names bring something.
 
 ## How to use it
 - Real robot: `detect.Detector(name, model.onnx)(picture)` -> `fuse.position(cls, box, depth, scan, pitch, ground, known=...)` -> `memory.take(m, pictures)` -> `p["objects"] = m.objects(t, z)`.
