@@ -157,7 +157,7 @@ RIM_AT_ARCH = (22.6, 27.6, 35.5, 43.5, 53.5, 63.5, 68.5, 77.5, 86.0, 94.0, 102.5
 RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.5), 234.0        # and through the plate's end: none beside the arm's actuator, where the lugs of the belt panel hold it, nor where its detent balls pass by
 RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
 PANEL_AT, R_BUSH = ((194.0, 238.0, 158.0), (165.0, 235.0, 158.0), (150.0, 235.0, 134.5)), 3.7    # there bushes of the belt panel's screws pass through the flange to the metal, in slots along that way: a rim is changed without opening the body
-RIM_BOSS, H_NUT = (5.0, 1.3), 1.8                                   # round the nuts behind the plate's end: radius, height above the flange
+RIM_BOSS, H_NUT = (4.3, 1.3), 1.8                                   # round the nuts behind the plate's end: radius, height above the flange
 STRIP, STRIP_A = (285.0, 286.5), (-11.0, 191.0)  # behind the lip, outside the light line, 0.5 mm shy of the edge
 LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
 
@@ -198,6 +198,17 @@ def arch_root(inner, root, run=11., rise=3.):
             .lineTo(root + run, YP).close().revolve(360, (0, 0), (0, 1)).val())
 
 
+def nut_boss():
+    """Quarter round from the nut land to the web, revolved around the bolt.
+    Leave 0.4 mm radially between the tangent circle and the inner edge.
+    """
+    r, h = RIM_BOSS
+    mid = h / math.sqrt(2)
+    return (cq.Workplane("XY").moveTo(0, YP - h).lineTo(r, YP - h)
+            .threePointArc((r + h - mid, YP - h + mid), (r + h, YP))
+            .lineTo(0, YP).close().revolve(360, (0, 0), (0, 1)).val())
+
+
 def rims():
     """Printed rim of the left plate, five pieces: the wheel's edge, which comes 9 mm inward in a hard tilted landing, bends its web aside instead of the plate."""
     y0, y1, (f0, f1) = YP - 9, YO + 1, R_FLANGE
@@ -205,7 +216,8 @@ def rims():
     q = cq.Solid.makeLoft(end, True)
     q = q.fuse(q.mirror("YZ"), revolve_y(rim_section(0, True)).intersect(sector(200, 300, A_LINE, 180 - A_LINE, y0, y1, 90)),
                arch_root(f0 + 1, f1).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
-    q = q.fuse(*[at_polar(a, R_SCREW, RIM_BOSS[0], YP - RIM_BOSS[1], YP + T_WEB) for a in RIM_AT_PLATE])
+    boss = nut_boss()
+    q = q.fuse(*[boss.translate(Vector(x, 0, z)) for x, z in (pxz(R_SCREW, a) for a in RIM_AT_PLATE)])
     q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
