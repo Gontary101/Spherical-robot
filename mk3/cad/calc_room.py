@@ -1,6 +1,6 @@
 """
 Room round the wheel: every solid that stands still against every solid of the wheel, the wheel deformed by its loads.
-    python3 mk3/cad/calc_room.py            # some twenty minutes on four cores (JOBS=n: n of them), 10 GB; needs pypardiso
+    python3 mk3/cad/calc_room.py            # JOBS=n for n workers, budget 40 GB for the frame, needs pypardiso
 Moves together: printed shell, edge ring and rim (finite elements round the axle), straps (second order), snout, bearings with their play, the whole frame in free flight
 (finite elements). Its stress and a hand on its rim: calc_drop.py.
 Demands, whatever the pitch of the body: FREE to every part under every load of use and in the drop that calc_wheel.py allows, but for the rim of the side plate. There the wheel's edge
@@ -16,9 +16,7 @@ import sys
 from unittest import mock
 
 import numpy as np
-import scipy.sparse as sp
 from scipy.optimize import brentq
-from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import calc_ring
@@ -50,51 +48,21 @@ class Frame:
         import calc_drop as D
         with mock.patch.dict(D.B.CARGO, {k: 0.0 for k in D.B.CARGO}):       # empty: the higher drop
             F = D.Frame()
-        X, self.G, el = F.X, F.G, dict(F.el)
-        T = np.vstack(list(el.values()))
-        g = connected_components(sp.csr_matrix((np.ones(len(T) * 9), (np.repeat(T[:, 0], 9), T[:, 1:].ravel())), shape=(len(X),) * 2), False)[1]
-        loose = {n: X[np.unique(t[g[t[:, 0]] != np.bincount(g).argmax()])].mean(0).round(1).tolist() for n, t in el.items() if (g[t[:, 0]] != np.bincount(g).argmax()).any()}
-        assert not loose and len(np.unique(T)) == len(X), f"not joined to the rest: {loose}, nodes without an element: {len(X) - len(np.unique(T))}"
-        el["cross"] = np.vstack([el["belly_pan"], el["deck"]])
-        self.X, self.T, self.el, self.D = X, el["plate_L"], el, D
-        nu = D.NU
-        C_ = np.zeros((6, 6))
-        C_[:3, :3] = D.E_AL / (1 + nu) / (1 - 2 * nu) * (nu * np.ones((3, 3)) + (1 - 2 * nu) * np.eye(3))
-        C_[3:, 3:] = np.eye(3) * D.E_AL / 2 / (1 + nu)
-        far = np.unique(el["plate_R"])
-        a, b, c = (far[np.argmin(np.linalg.norm(X[far] - q, axis=1))] for q in ((-170, -60, -170), (170, -60, -170), (0, -60, 200)))
-        fr = np.setdiff1d(np.arange(3 * len(X)), [3 * a, 3 * a + 1, 3 * a + 2, 3 * b + 1, 3 * b + 2, 3 * c + 1])
-        new = np.full(3 * len(X), -1)
-        new[fr] = np.arange(len(fr))
-        K = sp.csr_matrix((len(fr), len(fr)))
-        for q in np.array_split(T, max(1, len(T) // 40000)):
-            k = 0
-            for L in np.full((4, 4), .1381966011) + np.eye(4) * (.5854101966 - .1381966011):
-                B, J = self.B(L, q)
-                k = k + np.einsum("eki,kl,elj,e->eij", B, C_, B, J / 24, optimize=True)
-            dof = new[(3 * q[:, :, None] + np.arange(3)).reshape(len(q), 30)]
-            i, j = np.repeat(dof, 30, 1).ravel(), np.tile(dof, (1, 30)).ravel()
-            m = (i >= 0) & (j >= i)                                 # upper half
-            K = K + sp.coo_matrix((k.ravel()[m], (i[m], j[m])), shape=K.shape).tocsr()
-        self.K, self.fr = K, fr
+        self.frame, self.G, self.X, self.D = F, F.G, F.X, D
+        self.T = F.el["plate_L"]
+        self.el = dict(F.el, cross=np.vstack([F.el["belly_pan"], F.el["deck"]]))
 
-    def B(self, L, T):
-        """Strain matrix of the elements T at the barycentric point L (gmsh's order of nodes), and det J."""
-        a, b, c, d = 4 * np.asarray(L)
-        g = np.array([[a - 1, 0, 0, 0], [0, b - 1, 0, 0], [0, 0, c - 1, 0], [0, 0, 0, d - 1], [b, a, 0, 0], [0, c, b, 0], [c, 0, a, 0], [d, 0, 0, a], [0, 0, d, c], [0, d, 0, b]])
-        d = (g[:, 1:] - g[:, :1]).T
-        J = np.einsum("ab,ebc->eac", d, self.X[T])
-        G = np.einsum("eab,bc->eac", np.linalg.inv(J), d)
-        B = np.zeros((len(J), 6, 30))
-        for k, (i, j) in enumerate(((0, 0), (1, 1), (2, 2), (0, 1), (1, 2), (2, 0))):
-            B[:, k, j::3] = G[:, i]
-            if i != j:
-                B[:, k, i::3] = G[:, j]
-        return B, abs(np.linalg.det(J))
+    def response(self, loads, nl):
+        """Nodal motions for all loads and flexibility for the first nl (left hub and rim)."""
+        # calc_drop assembles the same stiffness matrix, factors it once and solves in batches of 32 loads.
+        self.frame.R = loads
+        U = self.frame.solved()
+        self.frame.R = []
+        R = np.stack([q.ravel() for q in loads[:nl]], 1)
+        return U, R.T @ U.reshape(-1, len(loads))[:, :nl]
 
     def flex(self, st, ring=None):
         """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the printed rim, handed over by its flange to the plate's end or the arch."""
-        from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
         ring = ring or calc_ring.Ring(calc_ring.segments())
         ring.places(st)
         D, X = self.D, self.X
@@ -147,15 +115,9 @@ class Frame:
             f = np.zeros((len(X), 3))
             f[right] = D.spread(X[right], np.ones(len(right)), w[:3], w[3:], -O)
             R.append(fly(f))
-        R = np.stack([q.ravel() for q in R], 1)
-        U = np.zeros_like(R)
-        ps = PyPardisoSolver(mtype=2)
-        U[self.fr] = ps.solve(self.K, np.asfortranarray(R[self.fr]))
-        ps.free_memory(everything=True)
-        self.C = (R.T @ U)[:nl, :nl]                                # flexibility between the loads, whatever holds the frame
+        U, self.C = self.response(R, nl)
         self.C[5:, 5:] += ring.S
-        self.K = None
-        U = U.reshape(len(X), 3, -1)
+        del R
 
         def motion(n):
             q = X[n] - O
@@ -224,7 +186,9 @@ class Case:
         o = o or H.load(y, tuple(1500 * f for f in F), off, crown=crown)
         self.y = y
         self.H, self.U, self.name, self.off = H, o.get("U", H.m.U) * (P / 1500), f"{name}, {H.lab}, straps {off:.0f}", math.radians(off)
-        rc = C.R if flat else math.sqrt(W.RO ** 2 - y * y)
+        # On the spherical side, y and C.normal(y) refer to the skin under the pad (wheel_fe.Hemisphere.load).
+        # The same normal reaches the tread at a different y. Its moment about the sphere centre is zero.
+        rc = C.R if flat else W.sph(W.RS, y)
         Fr, Fa = -P * F[0], -P * F[1]                              # on the hub: up, inward
         r2 = (Fr * (y - yb[0]) - Fa * rc) / LB
         self.a, self.sl = shaft(Fr - r2, r2)
@@ -271,7 +235,7 @@ class Case:
         d[kind == 4] = edge(self.H, u)(X[kind == 4])
         c = math.cos(th)
         for w, ax, ra in self.seat:
-            yield d + np.stack([c * (ra - self.a - self.sl * (X[:, 1] - yb[0]) - w * (X[:, 1] - O[1])) - PLAY[0], c * ((self.sl + w) * X[:, 0] + ax) - PLAY[1]], 1)
+            yield d + np.stack([c * (ra - self.a - self.sl * (X[:, 1] - yb[0]) - w * (X[:, 1] - O[1])) - PLAY[0], c * (self.sl + w) * X[:, 0] + ax - PLAY[1]], 1)
 
 
 # ------------------------------------------------------------------------------------------------ solids
@@ -469,6 +433,25 @@ def rim(H, pl):
     return G
 
 
+def rim_forces(G, free, meets):
+    """Compressive contact at stations that overlap radially. A failed solve cannot certify clearance."""
+    act = np.zeros(len(free), bool)
+    for _ in range(300):
+        N = np.zeros(len(free))
+        if act.any():
+            N[act] = np.linalg.solve(G[np.ix_(act, act)], -free[act])
+        gap = free + G @ N
+        if not (np.isfinite(N).all() and np.isfinite(gap).all()):
+            raise RuntimeError("nonfinite rim contact solution")
+        if N.min() < -1e-6:
+            act[N.argmin()] = False
+        elif (meets & ~act & (gap < -1e-3)).any():
+            act[np.where(meets & ~act, gap, 9).argmin()] = True
+        else:
+            return N
+    raise RuntimeError("rim contact did not converge")
+
+
 def stop(H, pl, y, M, h, turn, o):
     """Drop on |y|, the body pitched by `turn` (rad): forces between the wheel's edge and the rim. Complementarity: gap >= 0, force >= 0.
     The force on the ground follows from the way of the contact point with the rim's help; the straps then bend in that state."""
@@ -484,7 +467,7 @@ def stop(H, pl, y, M, h, turn, o):
     L1 = lean(pl, one.Fr * up, w1, q1)
     snout = lambda P, w: shift((*lean(pl, P * one.Fr * up, w, np.zeros(nl))[:2], np.zeros(6)), pc, one.rc, y) @ F
     rigid = snout(1.0, w1) + q1 @ pl.C @ q1                         # mm/N of snout, bearings and frame; calc_wheel.py takes 1 / K_HUB
-    P0 = C.impact(y, o["give"] / 1500 + rigid - 1 / C.K_HUB, h, M)[0]
+    P0, ground0 = C.impact(y, o["give"] / 1500 + rigid - 1 / C.K_HUB, h, M)
     ed, hub = [edge(H, section(one.U, t)) for t in ang], np.array([shift(L1, t, R_EDGE, W.Y_E - 1) for t in a])
     at = lambda r: np.array([e(np.array([[v, W.Y_E]]))[0] for e, v in zip(ed, r)]) + hub
     lo, hi = np.where(pl.tread, 290.0, W.R_E + .5), np.where(pl.tread, 297.0, W.SEAT - .5)
@@ -493,18 +476,8 @@ def stop(H, pl, y, M, h, turn, o):
     s0, s1 = np.array([s[0] for s in pl.st]), np.array([s[1] for s in pl.st])
 
     def touch(P):
-        meets, free, act = np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0, free0 + P * free1, np.zeros(n, bool)
-        for _ in range(300):
-            N = np.zeros(n)
-            if act.any():
-                N[act] = np.linalg.solve(H.G[np.ix_(act, act)], -free[act])
-            gap = free + H.G @ N
-            if N.min() < -1e-6:
-                act[N.argmin()] = False
-            elif (meets & ~act & (gap < -1e-3)).any():
-                act[np.where(meets & ~act, gap, 9).argmin()] = True
-            else:
-                break
+        meets = np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0
+        N = rim_forces(H.G, free0 + P * free1, meets)
         q, w = P * q1, P * w1 - R_EDGE * sum(k * e_(t) for k, t in zip(N, a))
         q[:5] += pl.G5.T @ N
         q[5:] = N
@@ -514,13 +487,13 @@ def stop(H, pl, y, M, h, turn, o):
     PP = np.r_[0:22e3:1e3]
     d = np.array([way(P, *touch(P)) for P in PP])
     assert (np.diff(d) > 0).all(), d
-    P = C.impact(y, o["give"] / 1500, h, M, curve=(d, PP))[0]
+    P, tread = C.impact(y, o["give"] / 1500, h, M, curve=(d, PP))
     N, q, w = touch(P)
     c = Case(H, y, F, 0.0, P, o=o)
     n_ = np.arange(len(H.stop))
     T = np.array([[[math.cos(k * t), math.cos(k * t), math.sin(k * t), math.cos(k * t)] for k in n_] for t in np.radians(36.0 * np.arange(10))[:, None].repeat(n, 1).ravel() - np.tile(ang, 10)])
     ways = o["rim"] * P / 1500 + np.einsum("j,ijm->im", N, np.einsum("tkm,km->tm", T, H.stop @ H.P.T).reshape(10, n, 4))
-    r = dict(free=np.where(np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0, free0 + P * free1, 99.0), H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
+    r = dict(free=np.where(np.minimum(hi + P * rad, s1) - np.maximum(lo + P * rad, s0) > 1.0, free0 + P * free1, 99.0), H=H, M=M, h=h, y=y, turn=math.degrees(turn), P=P, P0=P0, ground=tread, ground0=ground0, soft=(o["give"] / 1500, rigid), N=N, q=q, q1=q1, L=lean(pl, c.Fr * up, w, q), r1=c.Fr * up - w / LB, r2=w / LB, r0=np.array([one.Fr * up - w1 / LB, w1 / LB]),
              bend=pl.Q @ q, metal=pl.Qm @ q, c=c, pc=pc, ph=a, rad=P * rad, ways=ways, way=way(P, N, q, w), pair=H.pair.P_cr / max(1e-9, -min(H.pair.hub(u)[2] for u in ways)))
     return r
 
@@ -597,8 +570,8 @@ def landings(pl, HH):
         keep += [r] if t is r else [r, t]
         tr = max((q["N"][pl.tread].sum(), q["y"]) for q in R)
         i = [i for i in np.argsort(-r["N"])[:4] if r["N"][i] > 1]
-        big = np.maximum(big, (r["N"].sum(), max(q["P"] for q in R), s, *br))
-        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and frame {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
+        big = np.maximum(big, (r["N"].sum(), max(q["ground"] for q in R), s, *br))
+        print(f"  {turn:3d} deg, {r['H'].lab}, {r['M']:.0f} kg |y| {r['y']:.0f}: ground {r['ground'] / 1e3:.1f} kN (without the rim {r['ground0'] / 1e3:.1f}), disc and star {r['P'] / 1e3:.1f} kN (without the rim {r['P0'] / 1e3:.1f}; wheel {1 / r['soft'][0]:.0f}, snout and frame {1 / r['soft'][1]:.0f} N/mm), on the rim {r['N'].sum():.0f} N (" + ", ".join(f"{r['N'][i]:.0f} at {math.degrees(pl.st[i][2]):.0f} deg r {pl.st[i][0]:.0f}" for i in i)
               + f"; tread {tr[0]:.0f}), strip {p:.1f} MPa on {w:.1f} mm width, {left:.2f} mm left; rim gives {r['bend'].max():.1f} mm, bearings {br[0]:.1f} / {br[1]:.1f} kN, straps {s:.0f} MPa, pairs buckle at {pair:.2f} x; load of the frame at O (N, N m) {(r['q'][:3]).round(0).tolist()} {(r['q'][3:5] / 1e3).round(0).tolist()}{'' if ok else '   < BROKEN'}", flush=True)
     print("  largest of all: on the rim {:.0f} N, ground {:.0f} N, straps {:.0f} MPa, bearings {:.1f} / {:.1f} kN".format(*big) + f"; allowed for the bearings {W.BRG['C0'] / C.SHARE[0] / 1e3:.1f} / {W.BRG['C0'] / C.SHARE[1] / 1e3:.1f}")
     for part, what, val, allow, unit, sf in (("rubber strip", "mm left of its millimetre, 0.5 asked", low[0], .5, "mm", low[0] / .5), ("straps of the wheel", "stress against yield", big[2], C.SY["al7075"], "MPa", C.SY["al7075"] / big[2]),
