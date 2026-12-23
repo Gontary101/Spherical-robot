@@ -31,6 +31,11 @@ PURPOSE = [
     (r"hung_jacket", r"hung_jacket", 5, "the loop is sewn to the collar"),
     (r"zebra_kerbs", r"kerb_joints|pavement_bed|earth|zebra_kerbs", 99, "stones and sand of the lowered kerbs, laid in their bed"),
     (r"weed_rim", r"wall|cheek|stairs|joints", 45, "earth packed against the foot of the wall"),
+    (r"weed_(rim|packed)", r"square_slabs|pavement_|ramp\[ramp|stairs|weed_packed", 5, "earth, grit and leaves trodden into the corner at the foot of the wall (as in J6)"),
+    (r"weed_packed\[grit", r"ramp\[wholly", 99, "grains of the same rim under the surface of the ramp, not to be seen (as in J6)"),
+    (r"bookshelf\[book", r"bookshelf\[pages", 5, "a book: its pages between its covers"),
+    (r"stall1_bananas0", r"stall1_bananas0", 12, "bananas of one hand, grown together (one scan)"),
+    (r"prop_cushion\d", r"prop_cushion\d", 3, "buttons and piping sewn into the cushion"),
     (r"weed\d+\[", r"wall|cheek|joints", 45, "a weed that grows out of the joint between wall and ground; its leaves give way"),
     (r"undergrowth", r"park_wall\[(lawn|earth|soil)|park_ground|earth", 99, "bushes, rooted in the soil"),
     (r"undergrowth", r"undergrowth", 60, "twigs of bushes, they give way"),
@@ -200,7 +205,7 @@ def main(blend, *only):
             if (k, n) in done or k.startswith("far_") or not ((lo <= O[n][2]) & (hi >= O[n][1])).all():
                 continue
             done.add((n, k))
-            compare(thing(n), thing(k), rows, 400)
+            compare(thing(n), thing(k), rows, 9999 if only else 400)      # with objects named: every pair of pieces is measured
         if len(keep) > 60:
             keep = {k: t for k, t in keep.items() if len(t.t) > 200000}
         print("  ", n, flush=True)
