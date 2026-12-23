@@ -131,12 +131,33 @@ class Ring:
         R[self.dof < 0] = 0
         return R.reshape(len(self.X), 3, -1)
 
-    def flex(self, sets):
-        """mm inward at one set from 1 N inward on another."""
-        E = np.eye(len(sets))
-        return np.hstack([[-u[n, 1].mean(0) for n in sets] for u in (self.motion(sets, E[:, i:i + 24]) for i in range(0, len(sets), 24))])
+    def flex(self, sets, retain=False):
+        """Compliance of each set under a unit force on every set.
 
-    def places(self, st):
+        Optional displacement columns cost 24 bytes per (node, set).
+        Reuse them only for this linear ring and these exact nodal loads.
+        Contact reactions still have to be solved separately for every case.
+        """
+        E = np.eye(len(sets))
+        W = np.empty_like(E)
+        self.basis = np.empty((len(sets), 3 * len(self.X))) if retain else None
+        for i in range(0, len(sets), 24):
+            u = self.motion(sets, E[:, i:i + 24])
+            W[:, i:i + 24] = [-u[n, 1].mean(0) for n in sets]
+            if retain:
+                self.basis[i:i + 24] = u.reshape(-1, u.shape[-1]).T
+        return W
+
+    def responses(self, F):
+        """Displacements after the active set has been determined."""
+        if getattr(self, "basis", None) is None:
+            return self.motion(self.sets + self.metal, F)
+        # Few stations carry a nonzero force. Never truncate a small one.
+        n = len(self.sets) + len(self.metal)
+        w = sp.csr_matrix(np.asarray(F, float).reshape(n, -1).T)
+        return (w @ self.basis).T.reshape(len(self.X), 3, -1)
+
+    def places(self, st, retain=False):
         """The places (r0, r1, angle, half width) that exist, the height of their faces, S: their flexibility while all are pushed inward (some of the flange then lies on the metal, some not)."""
         self.sets, self.st, self.face = [], [], []
         for s in st:
@@ -153,7 +174,7 @@ class Ring:
                     self.metal.append(n)
                     self.gap.append(max(0.0, (Y_ARCH if A_PLATE < a < 180 - A_PLATE else Y_PLATE) - self.X[n, 1].max() - GAP * (self.r[n].mean() < R_ROOT) * (self.X[n, 1].max() < 62)))
         self.gap = np.array(self.gap)
-        k, W = len(self.sets), self.flex(self.sets + self.metal)
+        k, W = len(self.sets), self.flex(self.sets + self.metal, retain)
         self.W, on = W, self.press(np.ones(k), W) > 0
         i = k + np.flatnonzero(on)
         self.S = W[:k, :k] - W[:k, i] @ np.linalg.solve(W[np.ix_(i, i)], W[i, :k]) if len(i) else W[:k, :k]

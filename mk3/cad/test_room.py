@@ -46,6 +46,31 @@ def synthetic_rim():
 
 
 class Room(unittest.TestCase):
+    def test_response_basis(self):
+        ring = R.calc_ring.Ring.__new__(R.calc_ring.Ring)
+        rng = np.random.default_rng(42)
+        ring.X = np.zeros((70, 3))
+        ring.sets = [np.arange(i, i + 2) for i in range(29)]
+        ring.metal = [np.arange(30, 34)]
+        ring.free = np.arange(4, 210)
+        ring.dof = np.arange(210) - 4
+        a = rng.normal(size=(206, 206))
+        c = a @ a.T
+        ring.solve = lambda b: c @ b
+        stations = ring.sets + ring.metal
+        f = rng.normal(size=(30, 5))
+        f[::2] = 0.
+        f[:, 2] *= 1e-15
+        f[:, 4] = 0.
+        expected = ring.responses(f)
+        W = ring.flex(stations)
+        self.assertIsNone(ring.basis)
+        np.testing.assert_allclose(ring.flex(stations, retain=True), W)
+        np.testing.assert_allclose(ring.responses(f), expected, atol=1e-12)
+        np.testing.assert_allclose(ring.responses(f[:, 2])[:, :, 0], expected[:, :, 2], atol=1e-24)
+        self.assertEqual(ring.flex(stations).shape, W.shape)
+        self.assertIsNone(ring.basis)
+
     def test_normal_through_centre(self):
         for y in (107.5, 142., 190., 250.):
             H = rigid_wheel()
@@ -143,6 +168,7 @@ class Room(unittest.TestCase):
     def test_batched_frame_against_dense_solve(self):
         # One quadratic tetrahedron in gmsh order, six rigid modes held, over one batch of loads.
         f = D.Frame.__new__(D.Frame)
+        f.interface = None
         f.X = tetrahedron()
         T = np.arange(10)[None, :]
         f.el = {"test": T}

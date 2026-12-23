@@ -62,7 +62,7 @@ class Frame:
         R = np.stack([q.ravel() for q in loads[:nl]], 1)
         return U, R.T @ U.reshape(-1, len(loads))[:, :nl]
 
-    def flex(self, st, ring=None):
+    def flex(self, st, ring=None, capture_edge=False):
         """Loads: force x, y, z and moment x, z at O, then 1 N inward on each station (r0, r1, angle, half width) of the printed rim, handed over by its flange to the plate's end or the arch."""
         ring = ring or calc_ring.Ring(calc_ring.segments())
         ring.places(st)
@@ -131,6 +131,13 @@ class Frame:
         ref = motion(ends[X[ends, 1] > 45])
         H = motion(top) - ref                                       # motion of the snout's seat (6) x loads
         self.H, self.Hr, U, ref = H[:, :nl], H[:, nl:], U[:, :, :nl], ref[:, :nl]
+        if capture_edge:
+            # Diagnostic only. Sample the true left plate near the bottom
+            # corner. Subtract the same rigid-body fit as in the hub motion.
+            n = pl[(r[pl] >= 242) & (X[pl, 0] > 0) & (X[pl, 2] < -150)
+                   & (X[pl, 1] > 62) & (X[pl, 1] < 65.01)]
+            rel = np.cross(ref[3:].T[:, None, :], (X[n] - O)[None, :, :])
+            self.edge_nodes = X[n], U[n] - ref[:3] - rel.transpose(1, 2, 0)
         self.Qm = np.array([np.einsum("nk,nkj->j", f, U[n]) + ref[1] + ref[5] * (p - O)[0] - ref[3] * (p - O)[2] for (n, f), p in zip(self.push, at)])        # stations x loads, inward: what the metal does,
         self.Q = self.Qm.copy()                                     # and with the rim's own bending
         self.Q[:, 5:] += ring.S
@@ -147,9 +154,11 @@ def shaft(r1, r2):
     return a, (b - a) / LB
 
 
-def wheels():
+def wheels(nominal_only=False):
     out = []
     for lab, E in (("nominal", None), ("softest shell", W.E_LOW)):
+        if nominal_only and E is not None:
+            continue
         H = wheel_fe.Hemisphere(W, E=E)
         X = H.m.X
         H.lab, H.tree = lab, cKDTree(X)
@@ -279,7 +288,7 @@ def swing(arms):
     return np.argwhere(out) * .2
 
 
-def solids(parts=None, behind_only=False):
+def solids(parts=None, behind_only=False, wheel_names=None):
     from assemble import build
     wh, st, arms = [], [], []
     P = build(verbose=False)[0] if parts is None else parts
@@ -315,6 +324,8 @@ def solids(parts=None, behind_only=False):
         k[q[:, 0] < 62] = 3
         k[(q[:, 1] < 80) & n.startswith("crown_pad")] = 4
         X.append(q)
+        if wheel_names is not None:
+            wheel_names.extend([n] * len(q))
         K.append(k)
         soft.append(np.full(len(q), n.startswith(RUBBER)))
     print(f"{len(P)} parts: {len(wh)} of the left wheel, {len(st)} that do not turn with it (both sides, |y| above 48); {len(S)} points near the wheel, {sum(map(len, X))} on it", flush=True)
@@ -679,7 +690,7 @@ def peak_strain(R, N, batch=24):
         # The flange can lift off the metal. Solve that contact problem separately for every force pattern
         # before batching the linear solves, just as Ring.bent does for one pattern.
         F = np.column_stack([np.r_[N[i], R.press(N[i], R.W)] for i in group])
-        U = R.motion(R.sets + R.metal, F)
+        U = R.responses(F)
         bound = strain_bounds(R, U)
         for j in np.argsort(-bound):
             if bound[j] + 1e-10 < peak[0]:
