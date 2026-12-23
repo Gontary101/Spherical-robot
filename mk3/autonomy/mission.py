@@ -307,7 +307,7 @@ class Mission:
         only who starts from the very place where they stood, or who is alone where they must have got to within the last 3 s. And nobody
         who was seen somewhere else at the same time."""
         dt, start = self.t - q["t"], {k.id: k.z0 for k in self.nav.tracker.tracks}
-        there = [a for a in self.nav.people if a[0] not in q["others"]]
+        there = [a for a in self.nav.people if a[8] == 0 and a[0] not in q["others"]]
         c = [a for a in there if a[0] in start and self._from(q["x"], start[a[0]], a)]
         if len(c) != 1 and dt < 3.0 and np.linalg.norm(q["v"]) >= 0.25:
             c = [a for a in there if np.linalg.norm(np.array(a[1:3]) - q["x"] - q["v"] * min(dt, 1.5)) < 0.5 + 0.6 * dt]
@@ -338,15 +338,19 @@ class Mission:
         q = self.person
         if q is None:
             ref = me if k["near"] is None else np.asarray(k["near"])
-            c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people]
+            c = [(float(np.hypot(a[1] - ref[0], a[2] - ref[1])), a) for a in nav.people if a[8] == 0]
             if c and min(c)[0] < (3.0 if k["near"] is None else 1.5):  # who wants to be followed stands close by; somebody farther off is on their own way
                 a = min(c, key=lambda x: x[0])[1]
                 self.person = q = dict(id=a[0], x=np.array(a[1:3]), v=np.array(a[3:5]), t=self.t, others=set(), was=[], trail=[np.array(a[1:3])])
         else:
             same = [a for a in nav.people if a[0] == q["id"]]
-            if same:
+            # Keep coasted tracks in collision avoidance. A prediction cannot
+            # refresh the guide's sighting, add trail points or justify a new ID.
+            if same and same[0][8] != 0:
+                same = []
+            elif same:
                 start = {k.id: k.z0 for k in nav.tracker.tracks}     # (whoever turned up right beside them may be them: the number can stay behind on a post)
-                q["others"] |= {a[0] for a in nav.people if math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8
+                q["others"] |= {a[0] for a in nav.people if a[8] == 0 and math.hypot(a[1] - same[0][1], a[2] - same[0][2]) > 0.8
                                 and np.linalg.norm(start.get(a[0], np.full(2, 1e3)) - q["x"]) > 1.5}
             else:
                 same = self._again(q)
@@ -364,10 +368,14 @@ class Mission:
             return cmd
         gone = self.t - q["t"]
         still = np.linalg.norm(q["v"]) < 0.25 and not self._empty(q)
-        if gone > self.GIVE_UP and not still:
+        if gone > self.GIVE_UP:
             self._finish("failed", "lost the person")
             return cmd
-        if gone > self.LOST and not still:                            # go and look where they were heading
+        if gone > self.LOST and still:
+            nav.stop()
+            self._to("searching", "waiting for a fresh sighting of the stationary person", seconds=round(gone))
+            return cmd
+        if gone > self.LOST:                            # go and look where they were heading
             self._to("searching", "lost sight of the person: going where they were heading", seconds=round(gone))
             g = q["x"] + q["v"] * 1.5
         else:
