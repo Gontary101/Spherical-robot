@@ -10,7 +10,7 @@ import numpy as np
 import calc_room as C
 
 
-def main(output, interfaces=False, clearance=False):
+def main(output, interfaces=False, clearance=False, combined=False):
     pl = C.Frame().flex(C.STN)
     print(f"frame {len(pl.X)} nodes, {len(pl.st)} stations", flush=True)
     wheels = C.wheels()
@@ -20,6 +20,10 @@ def main(output, interfaces=False, clearance=False):
     if output:
         data = dict(stations=np.asarray(pl.st).tolist(), cases=[dict(r, N=r["N"].tolist()) for r in loads])
         Path(output).write_text(json.dumps(data, allow_nan=False, default=lambda x: x.item()))
+    if combined:
+        bad += C.strained(pl, loads)
+        print(f"landing sweep and strain, {bad} below minimum", flush=True)
+        clearance = True
     if interfaces or clearance:
         import calc_body
         parts = list(calc_body.built(("wheel", "arm", "body"))[0].values())
@@ -44,7 +48,8 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output")
     check = p.add_mutually_exclusive_group()
+    check.add_argument("--combined", action="store_true", help="check nominal strain and loaded clearance in the same landing solution")
     check.add_argument("--clearance", action="store_true", help="check rear contact and loaded clearances instead of nominal strain")
     check.add_argument("--interfaces", action="store_true", help="check rear contact and cold force instead of nominal strain")
     args = p.parse_args()
-    raise SystemExit(main(args.output, args.interfaces, args.clearance))
+    raise SystemExit(main(args.output, args.interfaces, args.clearance, args.combined))
