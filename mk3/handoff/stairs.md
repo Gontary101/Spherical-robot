@@ -1,16 +1,42 @@
 # Stairs (mk3/stairs): climbing step by step, full MuJoCo
 
 ## Now
-23 Dec 2026, 09:15 UTC.
-- **NO VALID COUNT OF CLIMBS EXISTS AT THE MOMENT.** A bug in the fast loop (`roll.py`, used by `cl.py`, `proof.sh`, `dbg/hold.py`) put the body's centre of mass back to its nominal height before the first step: the cargo's weight was simulated, but not its place (140 mm below the axle), and the random height was lost. Seed 20001, 4 kg: whole robot 22 mm below the axle instead of 41.
-- It is in every number since 22 Dec 19:40 UTC: the first proof (~~97 of 100 to the end, 88 inside~~, seeds 13000 to 13199), the rehearsals, "3 bad climbs in 400 at .66 to .75", and in this file the tables under "Friction", "Go / no-go", "Stop" and "Arms". They stay as what was measured with the wrong robot. The files in `mk3/stairs/` still have the bug.
-- Cured 23 Dec 08:57 UTC in `stairs/next/roll.py`. New there: `Flight.check()` reads everything a seed draws back from the model before the first step of every climb (mass, centre of mass, inertia, friction, treads, risers, nosing, tyre law, start) and stops with an error; `test_stairs.py` calls it too.
-- `test_stairs.py` steps `sim/model.py` directly and never had the bug: that is how it came out. It ends with exit code 1 now: the friction test reads .06 to .14 too low with the right centre of mass and has to be calibrated again.
-- In work: (a) the first proof, corrected: same code, same seeds, only this cure. (b) friction test, calibrated over 0 to 4 kg and all heights of the centre of mass. (c) the 400 climbs at .66 to .75 and the 60 stops again, then `python3 mk3/stairs/next/test_stairs.py`, then the rehearsal: `bash mk3/stairs/next/proof.sh /tmp/reh 1 18500` (about 330 climbs; ends with every mark as MET or MISSED).
-- The second proof needs: that rehearsal met, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14829 and 18500 to 19329: nobody has looked at them.
-- Setting of all numbers: simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
-- New in the code since the first proof: friction test before step 1 ("Friction"), start .8 to 1.0 m before the first riser, `hold` for a person and the contract with the autonomy ("Stop"), folded arms refused ("Arms"). Go / no-go: tried and dropped.
+23 Dec 14:26 UTC.
+- **The code is frozen (`mk3/stairs/next/`) and the one proof runs** on seeds from 33000: see the next section, written before its start. Its number is published as it is. No tuning afterwards, no second proof.
+- Until it is back no valid count on unseen seeds exists. The files directly in `mk3/stairs/` are still the old ones with the wrong centre of mass; their numbers (~~97 of 100~~) are not valid. Everything marked *[wrong centre of mass]* below likewise.
+- The design's 400 climbs with the frozen code: 396 to the end, 388 inside every limit, 2 HARD stops, 2 gave up safely, 0 falls. 60 stops for a person: 60 to the end, 59 inside.
+- Known limits, not cured: (1) with a speed scale about 3 % wrong the crossing can stall just below the top and the robot drops back one step, beyond what its parts stand (2 in 400). (2) With 4 kg a tip now and then lands harder than its overlap limit (7 in 270). (3) From below 26 deg a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged.
+- `python3 mk3/stairs/next/test_stairs.py` ends with exit code 0 (7 rules, the two stalls as a known limit; about 2 minutes).
+- Setting of all numbers: simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52". Two climbs with the released control c6 (`autonomy/tools/c6`) gave the same values in all 115 columns.
+- After the proof: files of `next/` to `mk3/stairs/`, test on a fresh clone, message to the autonomy (contract below), one climb inside every limit for the film.
 - Down: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Not usable. Nose first never works.
+
+## The one proof of 23 Dec, written down BEFORE the start
+Rule since 23 Dec 11:22 UTC (coordinator, after the owner's word that the project must not go in circles): one last round, the design's 400 once more, freeze, then ONE proof on seeds nobody has looked at. No rehearsal, no second proof, no tuning afterwards. The number is published as it is. This replaces "Second proof: marks" below.
+**Stairs count as proven with 0 falls and at least 95 % of the climbs begun to the end.** A climb that gives up safely counts as NOT to the end. HARD stops get a line of their own whatever their number. Shares inside every limit are published by mass class. If one class is clearly worse, the robot refuses it (a line in the contract), no new rule.
+Command: `bash proof33.sh <folder> 2` in a copy of `next/` beside the released files of the control c6 (`autonomy/tools/c6`: spec.py, sim/, control/). Written here 23 Dec 14:26 UTC, before the start. md5: ctl.py 8a0fdaea67b2, ctlb.py e9218df7da25, ctld.py abfdc5d417cd, grip.py 3bcb18a7c569, roll.py 827ad066d413, fast.py 3968686a0396, cl.py 4772a7a932bb, stairs.py 56ebd8c74372, cma1.npy 0755b37f033e, back.npy bbeb7391835c, dbg/hold.py 7c75d5f9f633, mk3/spec.py 1f05ef43dca0, mk3/sim/model.py 144d8de6c464
+| set | what | seeds upward from | climbs begun |
+|---|---|---|---|
+| p1, p3 | friction .66 to .75, cargo 0/2/4 kg as drawn | 33000, 33400 | 100 + 100 |
+| p2, p4 | friction .66 to .75, cargo 4 kg | 33200, 33600 | 100 + 100 |
+| n | friction .6 to .9, cargo as drawn | 33800 | 100 |
+| ht, hc | asked to stop at any moment, or in a crossing; 10 s; go on | 34000, 34100 | 30 + 30 |
+| j | the pose jumps once, .05 to .5 m, up to 5 deg, and creeps | 34200 | 20 |
+
+"0 falls and 95 %" is counted over p1 to p4 and n together (500 begun) and shown for each set. All: 7 steps of 128.6 x 320 mm, tyre law 2.4 middle, all errors of the real map. No seed is left out; refusals before step 1 are counted apart.
+Run on the rented machine and at the same time here: both give the same values to 1e-16 (checked on 230 climbs), so the first one back counts and the other is the check.
+
+**The design's 400 once more with the frozen code** (seeds 30100, 30300, 16300, 16500 upward, known to the design, so this is no proof):
+| | begun | to the end | inside every limit | HARD stops | gave up safely | falls |
+|---|---|---|---|---|---|---|
+| before the last changes (11:02) | 400 | 397 | 389 | 2 (30169, 30387) | 1 | 0 |
+| frozen: total below 36.5 kg | 62 | 60 | 60 | 0 | 2 | 0 |
+| frozen: 36.5 to 38 kg | 68 | 67 | 67 | 1 (30169) | 0 | 0 |
+| frozen: above 38 kg | 270 | 269 | 261 | 1 (30387) | 0 | 0 |
+| **frozen: all** | **400** | **396** | **388** | **2** | **2** | **0** |
+| 60 stops for a person (before: 60, 60, 60) | 60 | 60 | 59 | 0 | 0 | 0 |
+
+Changed since 11:02: the front tip waits above the nosing while it comes down until it is over its tread; no lift of the front arm without room (it gives up instead). Not better on the whole, but without the blind lift. Worse in single values: most overlap of a tip beyond its formula .73 mm (30157; before .40; allowed .15); landing after the stall in 30387 2,146 N on a tread (before 1,522; 2,180 allowed once). Better: most force along an arm at its root 737 N (16586; before 1,039; 600 allowed).
 
 ## Proof of the way up, written down BEFORE the start
 Commit: d571fa5a321ecc3d41915e32e377bf397ce592d0, written here 22 Dec 21:52 UTC, before the start (code from an export of it, nothing changed in between). Command: `bash proof.sh <folder> 1 13000`. Every block counts apart: to the end, inside every limit, refused at the bottom, safe stop on the stairs, rolled back.
@@ -39,7 +65,7 @@ A robot refused at the bottom counts in B as NOT to the end. "Inside every limit
 Outside a limit in B1, 9 climbs: overlap of a tip .15 to .33 mm beyond its formula (8), one tip wheel 411 N (1; 383 allowed). In B3 one: sideways 80 N, on the limit. The hard stop in B2 (seed 13113): it turned back at 80 % of step 3 and dropped into the notch below: tip wheel 817 N, tread 1,782 N (1,440 repeated, 2,180 once), body not touched. It ended standing, but the arm would have to be inspected.
 Seeds 13000 to 13199 are used up now.
 
-## Second proof: marks, fixed 22 Dec 22:12 UTC by the coordinator, before any result
+## (NEVER RUN, replaced by "The one proof of 23 Dec") Second proof: marks, fixed 22 Dec 22:12 UTC by the coordinator, before any result
 Same blocks, new code (the commit is written here before the start). Seeds: see 7, which replaces 14000 to 14199.
 1. B1, inside every limit: at least 90 of 100. Stricter than before: the force along the arm at its root, 100 Hz, at most 515 N, now belongs to the limits. Reason: the first proof showed up to 1,107 N there.
 2. B1, to the end: refusals are counted apart. At most 5 of 100 refused, and of the climbs BEGUN at most 2 not to the end. Reason: the old mark is older than the friction test; with true friction from .60 on and the scatter of the test (.025), 1 to 3 refusals in 100 are to be expected, and a refusal near the limit is right. Giving up before step 1 without a reason counts as not to the end. The first proof would have missed under these marks too.
@@ -136,15 +162,24 @@ With 6 to 10 crossings a climb that costs more than the 1 climb in 100 it can sa
 2. Somebody comes during a climb: `hold = True`, until nobody is on the stairs or nearer than 1 m. The robot then stands within 8 s and .37 m along the stairs. Asked on the last step it rolls onto the landing instead: that is why the landing has to be free.
 3. In the notch it is something that people walk round. It can stand there for hours (see above); 10 min is what has been tried. Whether somebody is called before that is for the autonomy to decide.
 4. Start: axle .8 to 1.0 m before the first riser, square to it (+-.1 m sideways, +-5 deg), arms unfolded, .8 m free ahead of and behind the axle, ground flatter than 1 deg.
-5. This holds only if blocks C3 and C4 of the proof meet their marks. If they do not, the robot climbs only with nobody in sight.
+5. This holds only if all stops of the proof (sets ht and hc) end without a fall, a HARD stop or a step rolled back. If not, the robot climbs only with nobody in sight.
+6. (4b.) **Speed scale:** the distance the wheels count has to be right within +-2.5 % when a climb begins. A sensible line, not a proven one: in the 400 climbs of 23 Dec 11:02 UTC both that stalled below the top (30169, 30387) had +2.9 and +3.0 %, the end of what is simulated (+-3 %); 31 climbs had +2.5 % or more, none of the other 369 stalled. Tried and dropped: correcting the place of the nosing behind by 9 mm always (the rear arm touched a step in 3 of 27 heavy climbs), or by 12 or 18 mm only when the arm lifts early (cures one of the two and not the other).
+   For later, not built: on the way to the stairs the localisation measures the ground covered against the wheels' (metres of flat ground, 20 poses a second), so the robot can learn its own scale before step 1, to well below 1 %.
+7. **It may give up on a tread.** If the front tip has no room to rise past the next nosing, the robot waits 1.5 s, stands 12 mm further back with the nose higher, tries twice, then says so (`gave_up`) and stands on both arms. It never lifts the arm without that room (until 23 Dec it did after 1.5 s). The autonomy has to call somebody: a robot must never wait for ever on a stair.
+8. **From below 26 deg of contact angle a crossing must not fail; if it does, the robot arrives at the bottom of the step damaged.** It has to be inspected after a HARD stop before it climbs again.
 
-**Friction.** *[wrong centre of mass, see "Now": to be measured again]* `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration (.55) and from the torque (.45). It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
-| ground, 200 tests each (seeds 19400 to 19999, 0/2/4 kg; measured again 23 Dec 08:12 UTC with the new start, below) | mean error by cargo | spread by cargo | moves at most | nose at most | refused from .75 on |
-|---|---|---|---|---|---|
-| level | .001 .001 .005 | .023 .020 .021 | .11 m | 37 deg | 0 of 80 |
-| up to 1 deg | .005 -.007 .003 | .028 .029 .022 | .16 m | 55 deg | 0 of 85 |
-| up to 1 deg, rough up to .5 mm | -.007 .001 .010 | .046 .044 .036 | .16 m | 65 deg | 4 of 90 |
-| 1 to 2 deg, rough (100 tests, seeds from 18160, older code) | - | up to .044 | .22 m | - | - |
+**Friction.** `grip.py`, before step 1, about 3 s (at most 8): arms spread like wings, eleven pulses of .1 s, wheels slipping, friction from the acceleration and from the torque. It climbs from a measured .66 on: dry stone, concrete, wood; not wet polished stone.
+Calibrated and measured again 23 Dec with the right centre of mass (new seeds, 0/2/4 kg):
+| ground | mean error | spread | refused with true friction from .75 on |
+|---|---|---|---|
+| level | -.005 | .022 | 0 of 115 |
+| up to 1 deg | -.001 | .023 | 0 of 125 |
+| up to 1 deg, rough up to .5 mm | +.001 | .038 | 5 of 136 |
+
+All three together: let through with true friction below .60: 0 of 204; .60 to .66: 13 of 122. Most load of the test: 165 N along an arm, 68 N sideways at 100 Hz, 22 N at 15 Hz.
+**A cheap look at the first step?** (asked 23 Dec) Possible but coarse, not built: standing in the notch of step 2 on both tips, a short pulse of the wheels gives the friction of that tread from the torque at which they slip, to about +-.08 by estimate (not simulated), about 1 s. That tells wet (.4) from dry (.8), not .62 from .70.
+
+*Older numbers, wrong centre of mass:*
 
 Marks of 23 Dec: moves less than .10 m, spread below .035, mean errors 0 to 4 kg less than .02 apart. Missed by a little below 1 deg (the spread on rough ground, the way in 14 of 600 tests). The coordinator accepted that openly on 23 Dec for a spread up to .040; on rough ground it is .046 in this set, one robot in 52 below .60 was let through there.
 Above 1 deg it is not good enough: the ground's slope comes from the map (`floor=`), above 1 deg "not measured, not climbed". It measures the ground in FRONT of the stairs. If the steps are of another material or wet, it does not know.

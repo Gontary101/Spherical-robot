@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 13:48 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 14:26 UTC, see ../../handoff/stairs.md; the released files are one folder up
 "tr7.py seed[:high] ...: every way back: what the crossing before it was like, from 1.2 s before the turn"
 import sys; import os
 from roll_p import *
