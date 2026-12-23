@@ -87,7 +87,7 @@ STEPS = [
     ("to_sim", ["to_sim.py"], ("build",), 20, None),
     ("mesh", ["mesh.py"], ("build",), 30, r"triangles"),
 ]
-HEAVY = {"tilted drop": (4, 22), "landing in time": (4, 22), "modules in a landing": (2, 8), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
+HEAVY = {"tilted drop": (4, 36), "landing in time": (4, 36), "modules in a landing": (2, 8), "room in the wheels": (4, 11), "plate under load": (4, 6), "fea body": (1, 5)}         # cores, GB; every other step: 1 core, 3 GB
 
 
 def run(tool, work):

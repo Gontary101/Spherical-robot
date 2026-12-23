@@ -4,6 +4,7 @@
 import json
 import os
 import struct
+import subprocess
 import sys
 
 import numpy as np
@@ -64,7 +65,15 @@ def check(F, s, say=False):
     return o
 
 
+def pairs():
+    """Parts that go through each other on their ways: counted by tools/draw_apart.py, all parts and screws in steps of 1.5 mm; again if the robot, the ways or the counting have changed."""
+    ok = lambda: FS.moves().get("proof", {}).get("key") == FS.moves_key()
+    if not ok(): subprocess.run([sys.executable, os.path.join(FS.HERE, "tools", "draw_apart.py"), "check"]); FS.moves.cache_clear()
+    if not ok(): raise SystemExit("tools/draw_apart.py check did not finish")
+    return [("pairs of parts that go through each other", FS.moves()["proof"]["pairs"], 0, None, None)]
+
+
 if __name__ == "__main__":
-    F = FS.film(); s = FS.shot(F, (sys.argv[1:] or ["inside"])[0]); bad = [x for x in check(F, s, True) if x[1] > x[2]]
+    F = FS.film(); s = FS.shot(F, (sys.argv[1:] or ["inside"])[0]); bad = [x for x in check(F, s, True) + pairs() if x[1] > x[2]]
     for x in bad: print("BAD", *x)
     print("all parts above the floor, inside the picture, at rest at the end" if not bad else f"{len(bad)} faults"); sys.exit(bool(bad))

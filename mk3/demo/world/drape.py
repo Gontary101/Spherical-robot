@@ -358,7 +358,42 @@ def cover(k):
     return out, T, P[:, :2].copy(), dict(hem=np.array(hem))
 
 
-THINGS = dict(scarf=scarf, jacket=jacket, bag=bag, cover0=lambda: cover(0), cover1=lambda: cover(1))
+TABLES = dict(table1=(1.150, 0.612, 0.9, 0.018), table2=(1.050, 0.597, -1.3, -0.030), table3=(1.050, 0.556, 0.5, 0.026))       # stalls.py: depth of the stand, length in front, laid askew (deg, m)
+
+
+def cloth(name):
+    """Cloth over the boards of a stall, 2.2 m wide: u along the front, v from the front face of the stand (0) to its rear, z = 0 the top. It lies flat where goods stand on it
+    and hangs over three edges; then the posts and the way through (plates that come in slowly) press the folds of the corners back into the stand."""
+    D, front, skew, shift = TABLES[name]
+    W, U0, V0, side, step = 2.2, 0.047, 0.028, 0.225, 0.0125
+    seed = int(name[-1])
+    r = np.random.default_rng(60 + seed)
+    box("boards", (U0 + 0.002, V0 + 0.002, -0.070), (W - U0 - 0.002, D - 0.038, -0.0022), gap=0.0018, rub=10.0)
+    for nm, lo, hi, d in (("front", (-0.6, -0.034, -1.0), (W + 0.6, 0.0035, 0.06), (0, -1.15, 0)), ("left", (-0.034, -0.9, -1.0), (0.0335, D + 0.4, 0.06), (-0.75, 0, 0)),
+                          ("right", (W - 0.0335, -0.9, -1.0), (W + 0.034, D + 0.4, 0.06), (0.75, 0, 0))):
+        o = box(nm, lo, hi, gap=0.0015, rub=2.0)
+        for t, k in ((1, 1.0), (50, 1.0), (75, 0.22), (150, 0.0)):
+            o.location = [q * k for q in d]
+            o.keyframe_insert("location", frame=t)
+    nu, nv = int(round((W - 2 * U0 + 2 * side) / step)) + 1, int(round((D - 0.036 - V0 + front) / step)) + 1
+    u, v = np.meshgrid(np.linspace(U0 - side, W - U0 + side, nu), np.linspace(V0 - front, D - 0.036, nv), indexing="ij")
+    a = math.radians(skew)
+    x = W / 2 + (u - W / 2) * math.cos(a) - (v - D / 2) * math.sin(a) + shift
+    y = D / 2 + (u - W / 2) * math.sin(a) + (v - D / 2) * math.cos(a)
+    y = np.where(y > D - 0.036, D - 0.036, y)                 # the rear edge is tucked straight along the wall
+    V = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3)
+    lies = (V[:, 0] > U0 + 0.018) & (V[:, 0] < W - U0 - 0.018) & (V[:, 1] > V0 + 0.018)
+    f = r.uniform(0, 6.28, 4)
+    V[:, 2] = np.where(lies, 0.0, 0.002 * np.sin(V[:, 0] * 11 + f[0]) * np.sin(V[:, 1] * 9 + f[1]) + 0.0015 * np.sin(V[:, 0] * 23 + f[2]))
+    o = new(name, V, grid(nu, nv))
+    P = run(o, 5.0, mass=0.09, tension=35, shear=9, bend=0.55, own=0.0016, gap=0.0018, air=1.4, quality=7, pin=[(i, 1.0) for i in np.flatnonzero(lies)])
+    P[lies, 2] = 0.0
+    P[:, 2] = np.minimum(P[:, 2], 0.0)
+    print("  %s: u %.4f .. %.4f, v from %.4f, longest %.3f" % (name, P[:, 0].min(), P[:, 0].max(), P[:, 1].min(), P[:, 2].min()))
+    return P, grid(nu, nv), np.stack([u, v], -1).reshape(-1, 2), {}
+
+
+THINGS = dict(table1=lambda: cloth("table1"), table2=lambda: cloth("table2"), table3=lambda: cloth("table3"), scarf=scarf, jacket=jacket, bag=bag, cover0=lambda: cover(0), cover1=lambda: cover(1))
 
 
 def pack(F):

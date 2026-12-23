@@ -46,8 +46,8 @@ def displaced():
 def check(F, s, every, log):
     q = dict(BF.Q["draft"]); S, act = BF.load_shot(F, s, q, 1); r = act.r; log["world"] = act.world; bad = []; home = {}; worst = {}
     ways = [np.array(p["anim"]["loc"][:: max(1, len(p["anim"]["loc"]) // 200)]) + [0, 0, .9] for p in act.people]; env = surroundings(act, np.concatenate(ways) if ways else ())
-    if s.get("explode") is not None:                             # drawn apart on purpose, nothing touches; but nothing may jump either
-        L = steps.film(F, s, S, act) + apart.check(F, s); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
+    if s.get("explode") is not None:                             # drawn apart on purpose; but nothing may jump, and no part may go through another one
+        L = steps.film(F, s, S, act) + apart.check(F, s) + apart.pairs(); bad = [dict(shot=s["id"], frame=k, pair=w, depth=round(float(d), 5), limit=lim, at=at) for w, d, lim, at, k in L if d > lim]
         log["shots"][s["id"]] = dict(worst={w: dict(depth=round(float(d), 5), limit=lim, at=at, frame=k) for w, d, lim, at, k in sorted(L, key=lambda x: -x[1] / max(x[2], 1e-9))[:25]}); return bad
     print(s["id"], len(env), "world meshes,", sum(len(m.tri) for m in env), "triangles", flush=True)
 

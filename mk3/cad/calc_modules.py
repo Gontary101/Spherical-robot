@@ -423,7 +423,9 @@ def battery(h=7.0):
             i = (mo + np.clip(p, 0, None) * R_FOOT / 1e3).argmax()
             row(q, f"foot must not open at its edge: {mo[i]:.1f} N m with {p[i]:.0f} N of pull, {a[i]:.0f} N across; {lab(i)}", mo[i] + max(p[i], 0) * R_FOOT / 1e3, PRE_POST * R_FOOT / 1e3, "N m", 1.15)
             row(q, f"M6 of 7075 in the plate, preload and pull ({p.max():.0f} N)", (PRE_POST + max(p.max(), 0)) / 20.1, MAT["al7075"][2], need=1.5)
-            row(q, "its thread in the plate (6061, 4.6 mm)", PRE_POST + max(p.max(), 0), .5 * math.pi * 6 * 4.0 * .75 * 276 * .577, "N", 1.5)
+            row(q, "its thread (7075, 4 mm bear) in the steel insert", PRE_POST + max(p.max(), 0), .5 * math.pi * 6 * 4.0 * .75 * 503 * .577, "N", 1.5)
+            row(q, "flange of the insert, 11 on a bore of 8, on the plate (6061)", PRE_POST + max(p.max(), 0), math.pi / 4 * (11 ** 2 - 8 ** 2) * 276, "N", 1.5)
+            row(q, "the plate under that flange, 2.6 mm, shear", PRE_POST + max(p.max(), 0), math.pi * 8 * 2.6 * 276 * .577, "N", 1.5)
         else:
             i = (a / 1.3 / .15 / 2 + p).argmax()                    # M4 8.8 through frame and floor into the plate's nut
             j = 4

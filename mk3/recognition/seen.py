@@ -78,7 +78,7 @@ class Seen:
                 old = [(np.linalg.norm(k["xy"] - new), j) for j, k in self.K.items() if k["cls"] == o["cls"]]
                 if old and min(old)[0] < .35 + 2 * min(o["sd"], .3):
                     i = min(old)[1]
-                elif o["id"] in self.done or o["id"] in self.K:          # was forgotten: whoever comes back gets a new number, so that follow.py asks whether it can be the same one
+                elif o["id"] in self.done or o["id"] in self.K:          # was forgotten: whoever comes back gets a new number, so that nobody takes it for the same one unasked
                     self.extra += 1
                     i = 10 ** 6 + self.extra
                 else:
@@ -219,14 +219,6 @@ class Seen:
     def rows(self, tracks):
         by = {k["track"]: k["id"] for k in self.K.values() if k["track"] is not None and k["cls"] == "person"}
         return [(by.get(r[0], r[0]), *r[1:]) for r in tracks] + self.movers
-
-    def persons(self, near=None):
-        """For follow.py only, never for the planner: everybody with the name of a person, at any distance (movers ends at REACH, and somebody 6.4 m ahead is not lost) and also with a track
-        that the tracker has not confirmed yet. The caller leaves out whom rows() has already.
-        near: who is seen for a second within 0.8 m of this place counts before the second look from elsewhere, for the robot stands still while it looks for somebody."""
-        return [(k["id"], *k["xy"], *k["v"], k["sd"], .3, RADIUS["person"], self.t - k["seen"]) for k in self.K.values()
-                if k["cls"] == "person" and k["measured"] and not self._post(k) and self.t - max(k["seen"], k["body"]) < GONE
-                and (k["sure"] or near is not None and self.t - k["born"] > 1.0 and math.dist(k["xy"], near) < .8)]
 
     def name(self, i):
         c = [k for k in self.K.values() if i in (k["track"], k["id"])]

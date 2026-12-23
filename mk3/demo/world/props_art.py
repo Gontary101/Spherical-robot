@@ -316,6 +316,72 @@ def pieces():
     S["move"] = s
     for i, (k, s) in enumerate(S.items()):
         P["st_" + k] = ragged(s.done(fade=0.18, grain=0.03), 60 + i, (0.62, 0.80, 0.42, 0.55, 0.30)[i], 5.0, (5, 2, 7, 4, 6)[i])
+    # behind the desk: a child has drawn the robot in front of the library; the week's rota, filled in by three hands; a postcard
+    s, r = Sheet(297, 210, 2.0, (246, 244, 236), 91), np.random.default_rng(91)
+
+    def crayon(P_, c, w=2.2, loose=1.1):
+        P_ = np.asarray(P_, float)
+        t = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(P_, axis=0).T))])
+        q = np.arange(0, t[-1], 0.55)
+        wob = nd.gaussian_filter1d(r.normal(0, 1, (len(q), 2)), 6, axis=0) * loose * 3.2
+        X = np.column_stack([np.interp(q, t, P_[:, i]) for i in (0, 1)]) + wob
+        for x, y in X:                                        # wax on rough paper: grains, not a line
+            for _ in range(5):
+                a, b = r.normal(0, w * 0.36, 2)
+                if r.random() < 0.72:
+                    k = r.uniform(0.18, 0.46)
+                    s.disc(x + a, y + b, k, tuple(int(np.clip(v + r.normal(0, 9), 0, 255)) for v in c))
+
+    def fill(x0, x1, y0, y1, c, step=3.4):
+        q = []
+        for i, y in enumerate(np.arange(y0, y1, step)):
+            q += [(x0, y), (x1, y + step * 0.6)][::1 if i % 2 else -1]
+        crayon(q, c, 2.0, 1.4)
+    red, blue, green_, brown, yellow, grey_ = (196, 52, 40), (44, 92, 170), (66, 140, 62), (120, 78, 44), (240, 190, 40), (92, 92, 98)
+    crayon([(60, 165), (60, 84), (158, 82), (160, 166), (60, 165)], brown)
+    fill(62, 157, 86, 164, (222, 170, 96), 5.2)
+    crayon([(52, 86), (108, 44), (168, 84), (52, 86)], red, 2.6)
+    fill(74, 146, 66, 84, red, 4.4)
+    for x in (72, 128):
+        crayon([(x, 100), (x + 18, 100), (x + 18, 120), (x, 120), (x, 100)], blue)
+    crayon([(100, 165), (100, 128), (118, 128), (118, 165)], blue, 2.4)
+    a = np.linspace(0, 6.9, 40)
+    crayon(np.column_stack([222 + 21 * np.cos(a), 140 + 21 * np.sin(a)]), grey_, 2.6)
+    fill(207, 238, 126, 156, (170, 172, 178), 4.0)
+    for x in (214, 230):
+        crayon(np.column_stack([x + 3 * np.cos(a), 134 + 3 * np.sin(a)]), blue, 1.8, 0.4)
+    crayon([(212, 147), (220, 151), (232, 146)], red, 1.8, 0.5)
+    crayon([(201, 138), (188, 122), (184, 112)], grey_)
+    crayon([(243, 138), (258, 150)], grey_)
+    crayon([(8, 168), (120, 171), (290, 167)], green_, 3.0)
+    fill(8, 288, 172, 196, green_, 6.0)
+    crayon(np.column_stack([262 + 15 * np.cos(a), 32 + 15 * np.sin(a)]), yellow, 3.0)
+    for q in np.linspace(0, 6.28, 11)[:-1]:
+        crayon([(262 + 20 * math.cos(q), 32 + 20 * math.sin(q)), (262 + 31 * math.cos(q), 32 + 31 * math.sin(q))], yellow, 2.4, 0.6)
+    s.text(20, 14, "Für die Bücherei", 17, "Hand", (40, 60, 130), rot=2)
+    P["drawing"] = s.done(fold=((1, 0.5),), grain=0.02, stain=0.10)
+    s, r = Sheet(210, 297, 1.6, (247, 246, 241), 92), np.random.default_rng(92)
+    s.text(16, 14, "Dienst am Tresen", 17, "SemiBold")
+    s.text(16, 38, "Woche 38", 10, "Regular", (90, 90, 90))
+    for i in range(8):
+        s.line([(16, 58 + 27 * i), (194, 58 + 27 * i)], (120, 120, 120), 0.35)
+    for x in (16, 62, 106, 150, 194):
+        s.line([(x, 58), (x, 247)], (120, 120, 120), 0.35)
+    for i, d in enumerate(("", "Di", "Mi", "Do", "Fr", "Sa")):
+        s.text(21, 66 + 27 * i, d, 11, "Medium")
+    for i, d in enumerate(("10 – 12", "12 – 15", "15 – 18")):
+        s.text(66 + 44 * i, 67, d, 9.5, "Medium")
+    for i, t in enumerate(("J.", "M. + R.", "J.", "", "Ada", "R.", "J.", "M.", "tauschen?", "Ada", "Ada", "M.", "R.", "R.", "zu!")):
+        s.text(68 + 44 * (i % 3) + r.uniform(-2, 5), 92 + 27 * (i // 3) + r.uniform(-3, 3), t, 13.5, "Hand", ((30, 50, 140), (30, 30, 34), (170, 40, 40))[i % 3], rot=float(r.uniform(-5, 5)))
+    s.text(20, 256, "Schlüssel hängt hinten links", 12.5, "Hand", (30, 30, 34), rot=1.5)
+    P["rota"] = s.done(fold=((0, 0.5),), grain=0.02, stain=0.14, fade=0.05)
+    s = Sheet(148, 105, 2.4, (120, 160, 190), 93)
+    for i in range(60):
+        s.rect(0, i, 148, i + 1.2, tuple(int(v) for v in np.array([96, 146, 190]) * (1 - i / 60) + np.array([224, 214, 196]) * i / 60))
+    s.poly([(0, 62), (26, 40), (48, 55), (70, 34), (96, 56), (120, 44), (148, 60), (148, 80), (0, 80)], (74, 92, 104))
+    s.poly([(0, 78), (60, 70), (148, 77), (148, 105), (0, 105)], (56, 104, 120))
+    s.text(8, 84, "Grüße vom See", 13, "SemiBold", (246, 244, 236))
+    P["postcard"] = s.done(fade=0.18, grain=0.03)
     # small ones for posts; two scrawls of a marker; what is left of a poster and of a sticker
     s = Sheet(70, 70, 3.0, (236, 234, 226), 55)
     s.poly([(4, 35), (18, 20), (35, 14), (52, 20), (66, 35), (52, 50), (35, 56), (18, 50)], (22, 22, 24))

@@ -442,8 +442,14 @@ def table(S, G, coll, cloth, seed):
             t = 0.17 + (0.049 - 0.17) * (0.17 / (z1 - zg + 0.17))
             b.box((u + s * (t - 0.027), S.D / 2, zg), (0.009, S.D / 2 - 0.105, 0.022), "trestle", r=0.002, grain=1, tint=float(r.normal(0, 1)))
     o1 = S.add(b, f"{S.name}_table", coll)
-    # cloth: flat on the boards, over the edge, down in folds
     b = MB(seed + 1)
+    import drape
+    if drape.has("table" + S.name[-1]):                       # hung in the cloth solver
+        V, _, _ = drape.soft(b, "table" + S.name[-1], cloth, 0.0007, 1, (0, 0, zt))
+        lo, hi = V.min(0), V.max(0)
+        assert lo[0] > 0.031 and hi[0] < S.W - 0.031 and lo[1] > 0.001 and hi[1] < S.D - 0.030 and hi[2] < zt + 1e-4, (S.name, lo, hi, S.W, S.D, zt)
+        return o1, S.add(b, f"{S.name}_cloth", coll), float(lo[2])
+    # cloth: flat on the boards, over the edge, down in folds
     rad = 0.012
     U0, U1, V0 = IN_U, S.W - IN_U, IN_F
     side = S.D - 0.034 - V0 - rad

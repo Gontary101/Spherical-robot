@@ -287,10 +287,11 @@ class Frame:
 
     def solve(self):
         from pypardiso import PyPardisoSolver                      # MKL; pip install pypardiso
-        R = np.stack([f.ravel() for f in self.R], 1)
-        U = np.zeros_like(R)
+        U = np.zeros((3 * len(self.X), len(self.R)))
         ps = PyPardisoSolver(mtype=2)
-        U[self.free] = ps.solve(self.K, np.asfortranarray(R[self.free]))
+        ps.factorize(self.K)
+        for i in range(0, len(self.R), 32):                         # all loads at once took 41 GB
+            U[self.free, i:i + 32] = ps.solve(self.K, np.asfortranarray(np.stack([f.ravel()[self.free] for f in self.R[i:i + 32]], 1)))
         ps.free_memory(everything=True)
         self.K, self.U = None, U.reshape(len(self.X), 3, -1)
 
@@ -517,6 +518,15 @@ class Report:
                 self.bad += lf < 1
                 life = f"; {blows:,} such {'landings' if blows == N_LAND else 'blows'} {lf:.2f}{'' if lf >= 1 else '   LOW'}"
             print(f"   {n:14s}{v[q[e], w]:6.1f} MPa of {self.SY[n]:.0f} at {self.c[q[e]].round(0).astype(int).tolist()}, {cases[w][0]}    SF {min(sf, 999):.2f} (needs {need}){'' if sf >= need else '   LOW'}{life}", flush=True)
+            if sf < need:                                           # one bad element or a place that really bears it? its neighbours, and its shape: 1 is a regular tetrahedron
+                top, far, x = v[q].max(1), [], self.fr.X[self.T[q[e], :4]]
+                for o in np.argsort(-top)[:4000]:
+                    if len(far) < 6 and all(np.linalg.norm(self.c[q[o]] - self.c[q[u]]) > 6 for u in far):
+                        far.append(o)
+                edge = np.array([np.linalg.norm(x[g] - x[h]) for g in range(4) for h in range(g)])
+                near = np.linalg.norm(self.c[q] - self.c[q[e]], axis=1)
+                print(f"      shape of that element {math.sqrt(2) * abs(np.linalg.det(x[1:] - x[0])) / (edge ** 2).mean() ** 1.5:.3f}, mean edge {edge.mean():.1f} mm; next to it within 3 mm: median {np.median(top[near < 3]):.0f}, 90 % below "
+                      f"{np.quantile(top[near < 3], .9):.0f} MPa; other places: " + ", ".join(f"{top[o]:.0f} at {self.c[q[o]].round(0).astype(int).tolist()}" for o in far[1:]), flush=True)
         return W
 
     def tower(self, W, what):

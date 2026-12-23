@@ -38,10 +38,10 @@ FPY = place("FPY")
 DIET = os.environ.get("FILM_DEVICE") != "GPU"                    # on the processor: small textures for what is far, nothing out of sight
 MERGE = True                                                     # leave out the robot's hidden parts and join the rest per body and material
 SUB = 4                                                          # keys per film frame for the robot and clutter
-# every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. check: every 12th frame before a shot is rendered (--frames ::12); draft: for a look on the processor
+# every frame is rendered whole; spp: at most, noise: where a pixel stops earlier. measure: as final, for its time and noise, never in the film; check: every 12th frame before a shot is rendered (--frames ::12); draft: for a look on the processor
 # noise .03 instead of .015: 54 s instead of 77 s a frame, and no further from the reference than a second reference with another seed (1.18 against 1.09 of 255).
 # Tried and refused (tools/cost_find.py, J3, kerb): no light tree (a quarter faster, 2.4 times the noise), hiding things out of the picture (3 % brighter: they throw shade)
-Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.03), check=dict(w=1920, h=1080, spp=64, noise=.03), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
+Q = dict(final=dict(w=1920, h=1080, spp=192, noise=.03), check=dict(w=1920, h=1080, spp=64, noise=.03), measure=dict(w=1920, h=1080, spp=192, noise=.03), preview=dict(w=960, h=540, spp=64, noise=.03), draft=dict(w=640, h=360, spp=24, noise=.05))
 
 
 # ------------------------------------------------------------------------------------------------- small helpers
@@ -225,7 +225,7 @@ class Actors:
     def single_screws(self):
         """Drawn apart every screw goes its own way (ways.json); in robot.glb all the screws of a group are one mesh."""
         want = {}
-        for n, x in FS.ways()["at"].items(): want.setdefault(n.split("#")[0], []).append((n, x))
+        for n, x in FS.moves()["at"].items(): want.setdefault(n.split("#")[0], []).append((n, x))
         for name in [n for n in self.parts if n.startswith("fasteners")]:
             o, m = self.parts.pop(name), self.meta[name]; me = o.data; me.calc_loop_triangles(); M = np.array(o.matrix_basis); left = want[name]
             co = np.empty(3 * len(me.vertices)); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]

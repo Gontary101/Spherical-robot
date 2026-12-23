@@ -43,6 +43,7 @@ class Autonomy:
         self.map = self.tracker = None
         self.goal = None
         self.p2m = self.ramp_map = None
+        self.adrift = False                                        # carried away: the next tick on firm ground starts anew
         self.sure, self.number, self.news = True, 0, None          # does it know its place in the map; the map's number; one that waits to be taken
         self.k = 0
         self.log = []
@@ -127,6 +128,15 @@ class Autonomy:
         i, j = i.clip(0, n - 1), j.clip(0, m - 1)
         return k & P["ramp"][i, j], (P["ramp_way"][i, j] - math.atan2(s, c)).astype(np.float32)
 
+    def _anew(self, pos):
+        """Set down somewhere: what it knew lies elsewhere now. It looks round again and stands until it is told where this place is in the map."""
+        self.adrift, self.askew, self.k, self.start, self.p2m, self.tracker = False, True, 0, None, None, None
+        self.edge = self.escape = self.look = self.looked = self.line = self.touch = self.shy = self.back = None
+        self.trail, self.n_stuck, self.stuck_at, self.turned, self.far_was, self.touches = [], 0, [], [], math.inf, []
+        self.local.reset()
+        if self.goal is not None and self.goal["frame"] == "odom":     # a place beside the robot, not in the map: it means nothing any more
+            self.goal = None
+
     def new_map(self, prior, p2m, number, sure):
         """From slam/mapper.py: a new map (None: the same one), where the odometry frame lies in it (c, s, x, y) and whether it is sure of that. Taken
         at the next tick at which nothing is going on that must not change its mind."""
@@ -138,7 +148,7 @@ class Autonomy:
         self.news = None
         if not self.sure or p2m is None:
             return
-        g = self._goal_odom()[0] if self.goal is not None else None
+        g = self._goal_odom()[0] if self.goal is not None and self.p2m is not None else None
         was, self.p2m = self.p2m, p2m
         if prior is not None:
             self.prior = prior
@@ -188,6 +198,14 @@ class Autonomy:
         self.t = t = p["t"]
         pos, yaw = p["pos"].copy(), p["yaw"]
         R = p["R"]
+        if p.get("lost") and self.map is not None:                  # slam/lio.py: no scan fits any more, or in somebody's hands, or falling
+            self.pos, self.yaw, self.v, self.w, self.sure, self.adrift, self.view = pos, yaw, 0.0, 0.0, False, True, None
+            self.people, self.movers = [], []
+            self._say("lost", "carried, or nothing fits what it has seen: standing")
+            self._out(0.0, 0.0, hold=True)
+            return self.cmd
+        if self.adrift:
+            self._anew(pos)
         if self.map is None or self.askew:
             self.map, self.match = ElevationMap(pos[:2]), Matcher()
             self.tracker = Tracker() if self.tracker is None else self.tracker
@@ -594,24 +612,25 @@ class Autonomy:
         if self._edge_ahead():
             if self._cross(p):
                 return
-        if self._look(v, w):
+        if self._look():
             return
         self._narrate(v, w, d)
         self._out(v, w, way=self.local.U)
 
     CAMERA = math.radians(35)                                      # to either side of straight ahead: seen by the front depth camera from 0.45 m on
 
-    def _look(self, v, w):
+    def _look(self):
         """The ground its way leads over has never been seen, and it stands before it: turn until a part of the LiDAR that works, or the front camera,
         looks there. Waiting shows nothing new."""
         q, (x, y, th) = self.look, self._x0()[:3]
         if q is None:
-            d, a, b = (9.0, 0.0, 0.0) if abs(v) < 0.05 or abs(self.v) > 0.08 else self.view.unseen_foot(x, y, th, v, w, where=True)
-            if d > UNSEEN + 0.03 or self.looked is not None and self.t - self.looked[2] < 20.0 and math.hypot(a - self.looked[0], b - self.looked[1]) < 0.3:
+            at = self.view.unseen_on(self.local.path) if self.k > self.STAND and abs(self.v) < 0.08 and abs(self.w) < 0.3 and all(math.hypot(u[1] - x, u[2] - y) > 1.5 for u in self.people) else None
+            if at is None or self.looked is not None and self.t - self.looked[2] < 20.0 and math.hypot(at[0] - self.looked[0], at[1] - self.looked[1]) < 0.3:
                 self.t_look = self.t
                 return False
             if self.t - self.t_look < 0.5:
                 return False
+            a, b = at
             eyes, n = self.terrain.eyes, len(self.terrain.eyes)
             to, far = wrap(math.atan2(b - y, a - x) - th), math.hypot(a - x, b - y)
             best = None

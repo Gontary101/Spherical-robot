@@ -41,7 +41,7 @@ class Belief:
     def _new(self, x, v, track, tall):
         self.n += 1
         k = 2 * (track is None) + bool(tall is not None and np.any(tall(np.array(x, float) + np.array([(0, 0), (.15, 0), (-.15, 0), (0, .15), (0, -.15)]))))
-        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, first=self.density(np.array(x, float)))
+        self.B[self.n] = b = dict(id=self.n, x=np.array(x, float), v=np.array(v, float), track=track, seen=self.t, born=self.t, x0=np.array(x, float), p=logit(PRIOR[k]), others=OTHERS[k], same=0.0, b=0.0, cam=None, shot=-9.0, missed=False, walked=False, was=False, near=0.0, view=None, miss=None, stood=np.array(x, float), first=self.density(np.array(x, float)))
         return b
 
     def _bodies(self, tracks, cloud, dt, tall):
@@ -52,7 +52,7 @@ class Belief:
         have = {b["track"]: b for b in B.values()}
         for i, r in T.items():
             b = have.get(i) or self._new(r[1:3], r[3:5], i, tall)
-            b.update(x=np.array(r[1:3], float), v=np.array(r[3:5], float), seen=max(b["seen"], self.t - r[8]))
+            b.update(x=np.array(r[1:3], float), stood=np.array(r[1:3], float), v=np.array(r[3:5], float), seen=max(b["seen"], self.t - r[8]))
             if not b["walked"] and np.linalg.norm(b["v"]) > .4 and np.linalg.norm(b["x"] - b["x0"]) > 1.0 and r[8] < .2:
                 b["walked"], b["p"] = True, b["p"] + 2.0      # things do not walk
         C = np.zeros((0, 2)) if cloud is None else np.asarray(cloud, float).reshape(-1, 3)[:, :2]
@@ -61,9 +61,9 @@ class Belief:
             C = C[np.hypot(C[:, None, 0] - X[None, :, 0], C[:, None, 1] - X[None, :, 1]).min(1) > .35]
         for b in B.values():
             if b["track"] is None:
-                m = C[np.hypot(*(C - b["x"]).T) < .40] if len(C) else C
+                m = C[np.hypot(*(C - b["x"]).T) < .35] if len(C) else C
                 b["v"] = np.zeros(2)
-                if len(m) >= 3 and (b["cam"] is None or np.linalg.norm(m.mean(0) - b["cam"][0]) < .6):
+                if len(m) >= 3 and np.linalg.norm(m.mean(0) - b["stood"]) < .35:         # who walks off has a track again: points farther away are something else
                     u = m.mean(0) - self.me
                     b["x"] = b["x"] + min(1.0, 2 * dt) * np.clip(m.mean(0) + .12 * u / max(np.linalg.norm(u), 1e-6) - b["x"], -.2, .2)
                     b["seen"] = self.t
@@ -116,7 +116,9 @@ class Belief:
             H, F = next((h for lim, h in HIT[self.light] if d < lim), .3), FALSE[self.light]
             a = 1.0 if b["view"] is None else 1 - math.exp(-float(np.linalg.norm(x - b["view"])) / VIEWS - (q["t"] - b["shot"]) / TIME)
             if f:
-                b["cam"] = (np.array(f["at"], float), b["v"].copy(), q["t"])
+                b["cam"], b["seen"] = (np.array(f["at"], float), b["v"].copy(), q["t"]), max(b["seen"], q["t"])
+                if b["track"] is None:
+                    b["stood"] = b["stood"] + .3 * (b["cam"][0] - b["stood"])
             b["missed"] = f is None
             if f and b["miss"] and a < b["miss"][0]:         # a view counts as a hit if one of its pictures shows them: the miss is taken back
                 a, k, s = b["miss"]

@@ -2,6 +2,7 @@
 no part goes through another one.
 
     python3 tools/draw_apart.py write      LAYOUT below -> ways.json (read by filmspec.explode_offset)
+    python3 tools/draw_apart.py parts .002 "computer|console"      a quick look while working on LAYOUT: without screws, coarser, only these groups against everything
     python3 tools/draw_apart.py check      every pair of parts all the way, in steps of 1.5 mm: prints who goes through whom; exit 1 if any does
 
 What is one piece in reality moves as one piece (GROUPS) and opens only when it hangs free (OPEN). The robot is built like a sandwich across its axle: along the axle whatever comes
@@ -175,7 +176,7 @@ class Robot:
         return worst, first, last, much
 
     def row(self, i, P, step):
-        P = self.P; N = [*self.names, *self.screws]; a = N[i]; return [((a, b), c) for b in N[i + 1:] if (c := self.pair(a, b, P[a], P[b], step))[0]]
+        P = self.P; N = [*self.names, *self.screws]; a = N[i]; return [((a, b), c) for b in N[i + 1:] if (not self.only or any(re.fullmatch(self.only, self.G.get(x, "screw")) for x in (a, b))) and (c := self.pair(a, b, P[a], P[b], step))[0]]
 
     def all(self, step):
         self.P = {n: self.path(n) for n in [*self.names, *self.screws]}; return dict(x for r in self.run("row", [(i, None, step) for i in range(len(self.P))]) for x in r)
@@ -188,6 +189,12 @@ class Robot:
 
 
 
+def keep_(w):
+    """One line for each part, so that git shows what changed."""
+    json.dump(w["proof"], sys.stdout) if "proof" in w else None; print(flush=True)
+    open(FS.WAYS, "w").write("{" + ",\n".join(f'"{k}": ' + (json.dumps(v) if k == "proof" else "{\n" + ",\n".join(f" {json.dumps(n)}: {json.dumps(x, separators=(',', ':'))}" for n, x in v.items()) + "}") for k, v in w.items()) + "}\n")
+
+
 def screws(name, tri):
     """The single screws, nuts and pins of a merged node: (name#number, triangles), sorted by place."""
     return [(f"{name}#{i}", tri[k]) for i, (_, k) in enumerate(FS.pieces(tri))]
@@ -197,7 +204,7 @@ if __name__ == "__main__":
     t0 = time.time(); keep = os.path.join(tempfile.gettempdir(), f"draw_apart_{FS.sha(os.path.join(FS.ROBOT, 'robot.glb'))[:12]}.pkl")      # the points on the parts, made once for each robot.glb
     if os.path.exists(keep): R = pickle.load(open(keep, "rb"))
     else: R = Robot(); pickle.dump(R, open(keep, "wb"))
-    R.W, R.G = layout(R.names, R.centre); print(f"{len(R.names)} parts, {len(R.screws)} screws, {time.time() - t0:.0f} s", flush=True); step = float(sys.argv[2]) if len(sys.argv) > 2 else .0015
+    R.W, R.G = layout(R.names, R.centre); print(f"{len(R.names)} parts, {len(R.screws)} screws, {time.time() - t0:.0f} s", flush=True); step = float(sys.argv[2]) if len(sys.argv) > 2 else .0015; R.only = sys.argv[3] if len(sys.argv) > 3 else ""
 
     def tell(bad):
         by = {}
@@ -210,5 +217,8 @@ if __name__ == "__main__":
         got = dict(zip(R.screws, R.run("hold", [(n,) for n in R.screws]))); print(f"screws: {sum(g[1] in R.W.values() for g in got.values())} ride with a part, {time.time() - t0:.0f} s")
         for n, g in got.items():
             if g[2]: print(f"  {n}: no free way; best {g[1]} through {g[2][:4]}")
-        json.dump(dict(robot=FS.sha(os.path.join(FS.ROBOT, "robot.glb")), parts=R.W, screws={n: g[1] for n, g in got.items()}), open(FS.WAYS, "w"), separators=(",", ":")); FS.ways.cache_clear()
-    R.W = {**FS.ways()["parts"], **FS.ways()["screws"]}; bad = R.all(step); tell(bad); sys.exit(1 if bad else 0)
+        at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
+        keep_(dict(parts=R.W, screws={n: g[1] for n, g in got.items()}, at=at)); FS.moves.cache_clear()
+    w = FS.moves(); R.W = {**w["parts"], **w["screws"]}; bad = R.all(step); tell(bad)
+    if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w), pairs=len(bad), step=step)})      # verify.py asks for it
+    sys.exit(1 if bad else 0)

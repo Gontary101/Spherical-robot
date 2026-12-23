@@ -409,7 +409,7 @@ def inputs(s):
     o = {n: sha(p) for n, p in dict(rec=os.path.join(REC, s["rec"] + ".json"), robot=os.path.join(ROBOT, "robot.glb"), people=j("assets", "people.blend"), pads=j("..", "..", "out", "pad_on_edge.json"),
                                     **{f: j(f) for f in ("blender_film.py", "people.py", "robot_materials.py", "touch.py")},
                                     wind=j("..", "world", "wind.py"), air=j("..", "world", "air.py"), leaves=j("..", "world", "fall_out.json"), world=world(s)).items()}
-    if s.get("explode") is not None: o["ways"] = sha(WAYS)
+    if s.get("explode") is not None: o["ways"] = moves_key()
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
     o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full")} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
@@ -468,7 +468,7 @@ LIFT = .22                                                       # m: the whole 
 
 
 @functools.lru_cache(None)
-def ways(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
+def moves(): return json.load(open(WAYS)) if os.path.exists(WAYS) else {}
 
 
 def pieces(tri):
@@ -482,6 +482,11 @@ def pieces(tri):
     return sorted(o, key=lambda x: tuple(x[0].round(4)))
 
 
+def moves_key(w=None):
+    """What the proof in ways.json is about: this robot.glb, these ways, this way of counting."""
+    w = w or moves(); return hashlib.sha1((sha(os.path.join(ROBOT, "robot.glb")) + json.dumps([w.get(k) for k in ("parts", "screws")], sort_keys=True) + sha(os.path.join(HERE, "tools", "draw_apart.py"))).encode()).hexdigest()
+
+
 def soft(u): u = min(1.0, max(0.0, u)); return u * u * (3 - 2 * u)
 
 
@@ -492,7 +497,7 @@ def along(w, X):
 
 def explode_offset(m, X, name=""):
     """Displacement of a part in the exploded view (robot axes); m: entry of mk3/out/robot.json nodes."""
-    w = ways().get("parts", {}).get(name, ways().get("screws", {}).get(name))
+    w = moves().get("parts", {}).get(name, moves().get("screws", {}).get(name))
     if w is None: raise KeyError(f"{name} has no way in ways.json: tools/draw_apart.py")
     return along(w, X) + [0, 0, LIFT * X]
 

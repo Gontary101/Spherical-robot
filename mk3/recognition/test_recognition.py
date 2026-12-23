@@ -434,9 +434,9 @@ def test_things_of_the_scene():
 
 
 # ---------------------------------------------------------------------- whom to follow: belief.py
-def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0):
+def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0, pace=.06):
     """A small world: people: name -> f(t) -> (x, y) or None. things: discs of 0.4 m radius, tall. slide: {name: (t0, t1, f(t))}: their track runs along f instead. false: (t0, t1, x, y) false names.
-    Every person who is not hidden and has moved has a track. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
+    Every person who is not hidden and has moved has a track. pace: m per tick the robot drives by itself. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
     import belief
     import clothes
     r, B, me = np.random.default_rng([seed, 5]), belief.Belief(clothes.Like() if wear else None, seed=seed), np.array(me, float)
@@ -500,14 +500,14 @@ def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.
             q = S.step(t, me, lambda P: not any((np.hypot(*(np.asarray(P) - d).T) < .7).any() for d in D), (), np.c_[C, C[:, :1]])
             u = q["xy"] - me
             if q["state"] == "going":
-                me += .06 * u / np.linalg.norm(u)
+                me += pace * u / np.linalg.norm(u)
                 yaw = math.atan2(u[1], u[0])
             yaw = yaw if q["heading"] is None else q["heading"]
         elif search and b is not None:                      # turns to them and comes nearer, as the robot does
             u = b["x"] - me
             yaw, n = math.atan2(u[1], u[0]), np.linalg.norm(u)
-            if n > 1.8 and all(np.linalg.norm(me + .06 * u / n - d) > .9 for d in D):
-                me += .06 * u / n
+            if n > 1.8 and all(np.linalg.norm(me + pace * u / n - d) > .9 for d in D):
+                me += pace * u / n
             S = None
         out.append((t, a, None if b is None else b["x"].copy(), B.out))
         assert abs(B.out + sum(b["b"] for b in B.B.values()) - 1) < 1e-9
@@ -540,7 +540,7 @@ def test_belief_clock():
     g = walk((0, 2, 0), (2, 2, 0), (6, 4.8, 1.3), (8, 5.9, 2.4), (11.5, 5.8, 5.4))
     shelf, good = [(4.6, 2.2), (4.9, 2.9), (4.2, 1.9)], []
     for seed in range(6):
-        out, B = drive_belief(dict(guide=g), 24, shelf, slide=dict(guide=(6, 10, walk((6, 4.8, 1.3), (10, 7.3, 1.2)))), wear=dict(guide=0), seed=seed, search=True)
+        out, B = drive_belief(dict(guide=g), 24, shelf, slide=dict(guide=(6, 10, walk((6, 4.8, 1.3), (10, 7.3, 1.2)))), wear=dict(guide=0), seed=seed, search=True, pace=0.0)
         good.append(right(out, g, 16, 24)[0])
         assert right(out, g, 10, 24)[1] < .1, (seed, right(out, g, 10, 24))
     assert sum(q > .8 for q in good) >= 5, good
@@ -553,9 +553,10 @@ def test_belief_furniture():
     for seed in range(8):
         out, B = drive_belief(dict(guide=g, other=walk((0, 40, -3), (18, 9, -3), (28, 3, 1.5), (32, 1, 3))), 32, [(4.4, 1.6), (3.9, 1.7)], false=[(18, 21, 3.9, 1.5), (24, 26, 4.3, 1.3)],
                               wear=dict(guide=0, other=5), seed=seed, search=True)
-        bad.append(right(out, lambda t: (99, 99), 7, 32)[1] * 25)
-        assert not any(q[1] == "follow" and math.dist(q[2], (4.1, 1.5)) < 1 for q in out if q[0] > 7), seed
-    assert np.mean(bad) < 2.5, bad
+        bad.append(sum(q[1] == "follow" for q in out if q[0] > 7) * .1)
+        slow = sum(q[1] == "unsure" for q in out if q[0] > 7) * .1
+        assert slow < 12, (seed, slow)                       # goes slowly nearer and has a look, 0.6 m/s at most
+    assert np.mean(bad) < 1.0 and sorted(bad)[-2] < 2, bad
 
 
 def test_belief_two_numbers():

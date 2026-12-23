@@ -30,6 +30,18 @@ def world(k):
     w=navworlds.World('drop',navworlds._wall_specs(house),s,yaw,g,steps=st,mu=float(r.uniform(.5,.9)),seed=S0*100+k,tmax=T)
     # how fast it may go; a low sun straight ahead in half of the runs, otherwise as the sensor model draws it
     return w,u,t,ang,dict(v=float(r.uniform(.8,2.)),sun=yaw if k%2==0 else None,amp=amp,loose=k%3,way=a+math.pi if k//3%3==0 else float(r.uniform(-math.pi,math.pi)))
+def approaches(D,far=1.2,back=.25):
+    """How often it came to within 1.2 m of a rim and went 0.25 m back from there: once is right (it has seen the drop), again and again is not. (Until
+    23 Dec 03 h UTC every change between forwards and backwards counted, also those while turning in the middle of the platform.)"""
+    n,lo,hi=0,9.,9.; down=False
+    for d in D:
+        if down:
+            lo=min(lo,d)
+            if d>lo+back: n+=lo<far; down,hi=False,d
+        else:
+            hi=max(hi,d) if hi<9 else d
+            if d<hi-back: down,lo=True,d
+    return n
 R=[]; GL=[None]; NAV=[None]; BACK=[]; FLIP=[]
 for k in range(first,first+n):
     w,u,t,ang,var=world(k); navworlds.NEW['drop']=lambda ep,s0=0: w
@@ -53,6 +65,7 @@ for k in range(first,first+n):
     def hook(w_,sim,au):
         au.local.v_max=var['v']; NAV[0]=au
         GL[0]=sim.glass; sim.odo.loose,sim.odo.way=var['loose'],var['way']; LO.append(getattr(au,"loose",2)); v=sim.s['v']; RV[0]+=abs(v)>.08 and v*RV[1]<0; RV[1]=v if abs(v)>.08 else RV[1]
+        p_=sim.s['pos']; DI.append(min(LX-abs(p_[0]*u[0]+p_[1]*u[1]),LY-abs(p_[0]*t[0]+p_[1]*t[1])))
         if var['sun'] is not None: sim.glass.sun=var['sun']
         global TY,TI
         if sim.k==0 or not hasattr(sim,'_wrapped'):
@@ -64,7 +77,7 @@ for k in range(first,first+n):
                 if sim.k%5==0 or not full: look(sim)
             sim._after=after
             if k==first: print('tyres',[nm[i] for i in TY],'tips',[nm[i][0] for i in TI],flush=True)
-    REC=[]; SIM=[None]; TR=[]; LO=[]; RV=[0,0.]
+    REC=[]; SIM=[None]; TR=[]; LO=[]; RV=[0,0.]; DI=[]
     if os.environ.get('REC'):
         ep_make=bench.make_run
         def make_run(*q,**kk):
@@ -92,7 +105,7 @@ for k in range(first,first+n):
             np.savez_compressed('%s/drop_%d_%d_%d.npz'%(os.environ['REC'],1000*H,S0,k),cmd=np.array([q[:4] for q in REC],float),req=np.array([str(q[4]) for q in REC]),idx=idx,err=np.array([q[6] for q in REC]),jit=np.array([q[7] for q in REC]),patch=np.array([q[0] for q in P_]),org=np.array([q[1:] for q in P_]),
                 steps=np.array([tuple(q)+((-0.05,) if len(q)<7 else ()) for q in w.steps]),start=w.start,yaw=w.yaw,mu=w.mu,seed=w.seed,ep=k,trace=np.array(TR),names='t x y z yaw pitch lean v w wl wr qF qR mode edge')
     R.append((M[0],M[1],vm[0],r['lean'])); why=[(q['t'],q['state'],q['why'][:50]) for q in r['log'][-3:]]
-    T_=NAV[0].terrain; X_,Y_=np.meshgrid(*[T_.m.org[q]+(np.arange(T_.m.N)+.5)*.05 for q in (0,1)]); J=np.where(np.minimum(LX-abs(X_*u[0]+Y_*u[1]),LY-abs(X_*t[0]+Y_*t[1]))>.5,T_.turns,0); BACK.append(RV[0]); FLIP.append(int(J.max()))      # how often the map changed its mind about one place: an edge or not (more than 0.5 m inside the rim: the rim itself is only seen from close by, and shut then)
-    print('scene %d taken for %s way %+4.0f turns back %d judged anew %d x at most, %d places |'%(k%3,''.join(str(LO.count(q)*9//max(len(LO),1)) for q in(0,1,2)),math.degrees(math.remainder(var['way']-math.atan2(*u[::-1]),2*math.pi)),RV[0],J.max(),ndi.label(J>1)[1]),end=' ')
+    T_=NAV[0].terrain; X_,Y_=np.meshgrid(*[T_.m.org[q]+(np.arange(T_.m.N)+.5)*.05 for q in (0,1)]); J=np.where(np.minimum(LX-abs(X_*u[0]+Y_*u[1]),LY-abs(X_*t[0]+Y_*t[1]))>.5,T_.turns,0); BACK.append(approaches(DI)); FLIP.append(int(J.max()))      # how often the map changed its mind about one place: an edge or not (more than 0.5 m inside the rim: the rim itself is only seen from close by, and shut then)
+    print('scene %d taken for %s way %+4.0f turns back %d (forwards and backwards %d) judged anew %d x at most, %d places |'%(k%3,''.join(str(LO.count(q)*9//max(len(LO),1)) for q in(0,1,2)),math.degrees(math.remainder(var['way']-math.atan2(*u[::-1]),2*math.pi)),BACK[-1],RV[0],J.max(),ndi.label(J>1)[1]),end=' ')
     print('%3d H %4d ang %4.0f  tyre to edge %6.2f m  tip %6.2f  vmax %.1f of %.1f mu %.2f slabs %2.0f mm sun %d missing %.0f %% lean %2.0f falls %d  %s %.0fs wall %.0f %s %s'%(k,1000*H,ang,M[0],M[1],vm[0],var['v'],w.mu,1000*var['amp'],GL[0].sun is not None,100*GL[0].gone,r['lean'],r['falls'],r['failure'] or 'reached',r['time'],time.time()-t0,'OVER at %s'%M[2] if M[0]<0 else '',why if M[0]<.1 else ''),flush=True)
 R=np.array(R); print('came within 1.5 m of the edge: %d'%(R[:,0]<1.5).sum()); print('H %d mm %s: over the edge %d of %d, closest tyre contact %.2f m (median %.2f), tips over %d, closest %.2f; lean max %.0f'%(1000*H,sys.argv[4],(R[:,0]<0).sum(),len(R),R[:,0].min(),np.median(R[:,0]),(R[:,1]<0).sum(),R[:,1].min(),R[:,3].max())); print('foot nearer than 0.20 m: %d; turns back: median %d, most %d, over 3 in %d; judged anew: most %d, at most once in %d of %d'%((R[:,1]<.2).sum(),np.median(BACK),max(BACK),(np.array(BACK)>3).sum(),max(FLIP),(np.array(FLIP)<2).sum(),len(R)))

@@ -17,6 +17,7 @@ UP = np.array([0, 0, 1.0])
 plain("tie_black", (0.012, 0.012, 0.013), 0.42)
 plain("tie_white", (0.42, 0.41, 0.37), 0.50, noise=0.15, scale=60)
 plain("tape_brown", (0.20, 0.125, 0.060), 0.30, noise=0.2, scale=30)
+plain("tape_clear", (0.56, 0.53, 0.45), 0.22, noise=0.1, scale=40)
 plain("board_grey", (0.36, 0.37, 0.36), 0.62, noise=0.2, scale=25)
 
 
@@ -173,7 +174,30 @@ def bicycle(coll):
     print("  traces: bicycle at", loc.round(3), "distance to the wall 0.6 mm")
 
 
+def papers(coll):
+    """On the slats behind the desk: a child's drawing, the week's rota and a postcard, held by strips of tape, none of them straight"""
+    b = MB(611)
+    r = np.random.default_rng(611)
+    x, z = L.LOBBY["x1"] - 0.042 - 0.0006, L.Z2
+    for nm, y, h, w, t in (("drawing", -2.10, 1.42, 0.297, 0.022), ("rota", -2.50, 1.38, 0.210, -0.013), ("postcard", -2.13, 1.71, 0.148, -0.045)):
+        k = props.art(nm)[4]
+        u, up = np.array([0, -math.cos(t), math.sin(t)]), np.array([0, math.sin(t), math.cos(t)])
+        o, ht = np.array([x, y, z + h]), w / k
+        u0, u1, v0, v1, _ = props.art(nm)
+        i, j = np.meshgrid(np.linspace(0, 1, 16), np.linspace(0, 1, 16), indexing="ij")
+        curl = 0.016 * np.clip(0.55 - j, 0, 1) ** 2 * (0.5 + i) + 0.0012 * (1 + np.sin(7 * i + 3 * j + t * 90)) * np.sin(math.pi * j)
+        G = o + (i * w)[..., None] * u + (j * ht)[..., None] * up - np.array([1.0, 0, 0]) * curl[..., None]
+        b.sheet(G, "print", np.stack([u0 + i * (u1 - u0), v0 + j * (v1 - v0)], -1), uvoff=False)
+        for a in (0.10, 0.88) if w > 0.16 else (0.5,):        # tape over the upper edge
+            c = o + u * (w * (a + float(r.normal(0, 0.02)))) + up * (ht - 0.004 + float(r.normal(0, 0.004))) - np.array([0.0010, 0, 0])
+            q = float(r.normal(0, 0.12)) + (0.5 if a > 0.8 else -0.35 if a < 0.2 else 0.0)
+            e, f = u * math.cos(q) + up * math.sin(q), up * math.cos(q) - u * math.sin(q)
+            b.sheet(np.array([[c + e * m * 0.022 + f * n_ * 0.0095 for n_ in (-1, 1)] for m in (-1, -0.4, 0.4, 1)]), "tape_clear")
+    b.obj("trace_papers", coll)
+
+
 def build(coll):
     bpy.context.view_layer.update()
     posts(coll)
+    papers(coll)
     bicycle(coll)
