@@ -22,6 +22,7 @@ VIEW, NEAR, FAR = math.radians(19), .9, 9.0                 # rad off the axis, 
 VIEWS, TIME = 1.0, 20.0                                     # m, s: a new picture says only as much as the view has changed (measured: hits and misses last about 1 m of way; false names stay as well; how long a miss lasts while nothing moves is assumed)
 PRIOR = (.3, .1, .1, .02)                                   # is it a person, before any picture: a track; a track where the map has something tall; a name; a name where the map has something tall
 SLIP = (.02, .05, .25, .5)                                  # per s (assumed): it is no longer the person; seen by camera and LiDAR, a track without the camera, points without a track and without the camera, seen by neither
+CLOTHES = .5                                                # weight of the looks: half of what was measured, for that comes from 7 artificial people and is an upper bound
 LEARN, FEW = 6, 2                                           # looks that make the memory of the clothes; from how many on it counts
 MET, SWAP = .6, .15                                         # m; share exchanged when two people come that near and the tracker may mix them up
 
@@ -140,7 +141,7 @@ class Belief:
                         m.append(part)
             else:
                 m = [np.median(m, 0) if len(m) >= FEW else None for m in self.mem]
-                k = a * self.like(m, look, self.light)
+                k = a * CLOTHES * self.like(m, look, self.light)
                 b["b"], b["same"] = b["b"] * math.exp(k), 0.0 if b["was"] else b["same"] + k
 
     def _ranges(self, cloud):

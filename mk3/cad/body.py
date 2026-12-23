@@ -251,8 +251,10 @@ def belly_pan():
 
 
 def _ends():
-    """The last 12 mm of pan and deck are there only beside the plates, which lean on them."""
-    return [box(*sorted((m * 150.0, m * 170.0)), -STRIP[2], STRIP[2], -200, -70) for m in (1, -1)]
+    """The last 12 mm of pan and deck are there only beside the plates, which lean on them; round inner corners."""
+    y = STRIP[2]
+    c = fuse(box(156, 170, -y, y, -200, -70), box(150, 170, 6 - y, y - 6, -200, -70), *[cyl(6.0, (156, m * (y - 6), -200), (156, m * (y - 6), -70)) for m in (1, -1)])
+    return [c, c.mirror("YZ")]
 
 
 def deck():

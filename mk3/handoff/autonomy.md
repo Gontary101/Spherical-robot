@@ -1,16 +1,21 @@
 # Autonomy (mk3/autonomy/): perception, map, planner, missions
 
 ## Now
-23 Dec 01:05 UTC. Nothing is frozen; the final benchmark has not been run. ALL mission runs so far only served to find faults: they were driven without the gate below.
-- THE GATE (`stack.Autonomy._gate`, `fast.apart`): last step before the controller for every command of every behaviour; can only slow down, stop or refuse. People: along the ways of robot and person over 2 s (person walking on, standing, stopping short) 0.45 m of air above 0.3 m/s, 0.25 m at any speed, nearer only what moves away. Walls: stopping must end before them. Cause: on 22 Dec "making room" drove into a person who came nearer.
-- Its test: `python tools/peopletest.py 200` (every behaviour, people at 0.5 / 0.9 / 1.5 m, 25 min on two cores). Mark: 0 cases in which the robot's own motion takes air away below 0.25 m. First run is going.
-- The test found a second fault: somebody who comes slowly (under 0.7 m/s) straight at the standing robot was not seen as a person at all (`Tracker._suspect` asked for the place they left to be seen empty; it lies behind them). Cured.
-- `tools/gatecost.py`: what the gate costs in time, same episodes with and without.
-- People who walked and now stand stay people (`Tracker.stood`); somebody who never moved in sight is a post to the LiDAR: only mk3/recognition can name them.
-- New since yesterday: the cable bridge is ground with a speed limit, not an edge; gaps measured on the 5 cm grid; a thing seen well is not erased by single rays (chairs of the cafe); follow_me goes behind the person on their own way.
-- Next: 1. the 200 cases; 2. all seven missions kinematic in one table; 3. daily_round in full physics with c6; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (candidate tools/c6rc3, being counted) for steps 3 to 6.
-- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
+23 Dec 03:45 UTC. Nothing is frozen; the final benchmark has not been run. Mission runs before the gate (22 Dec) only served to find faults.
+- GATE (`stack.Autonomy._gate`, `fast.apart`, last step before the controller, can only slow down, stop or refuse): 200 people cases (`tools/peopletest.py`), 0 in which the robot's own motion took air away below 0.25 m, 0 touched. What it costs in time: `tools/gatecost.py`, +1.1 s per episode with 6 pedestrians.
+- "GROUND IS MISSING" and "NOTHING IS KNOWN" are two things now (next section). Sensor-fault worlds, seed 500, kinematic: 16 of 16 arrive (before: 6); drops with the same code: nothing over the edge, but the foot came to 0.11 m of a 1 m drop in 2 of 6 (wanted 0.20). Being repeated.
+- Circling in daily_round (19 min) cured: traces of people who had long gone stayed closed at the border of the window (`Terrain.update`, `gone`).
+- Planning limits: 1.5 rad/s, 0.30 m/s over 20 mm steps, 0.3 m/s on rough paving; stairs closed.
+- LOST: `p["lost"]` (slam LIO.lost) or `new_map(..., sure=False)`: it stands, keeps nothing of the old place, plans anew when told where it is. `tools/carrytest.py` (carried 5 m, set down turned): 4 of 4.
+- Next: 1. sensor faults and drops together until the marks hold; 2. all seven missions kinematic in one table; 3. with controller c6: daily_round in full physics, the other six; 4. drops counted (60 or more per height); 5. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (candidate `tools/c6rc3`, not released) for steps 3 to 5.
+- Go on with: `cd mk3/autonomy/tools && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python quick.py "LiDAR 60 deg blind sector/0" "dust: spurious returns 3 %/1" && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python drop.py 72 6 1000 kin`
+
+## Missing ground and unknown ground (planner.Terrain.update)
+- MISSING = drop, closed: the ray should have come back from there and did not, or came back from lower ground of at least 4 cells in 5 x 5. It counts only for directions in which the LiDAR has returned anything at all within 20 s (`eyes`, 72 sectors): a covered sector proves nothing.
+- UNKNOWN: a price (0.6 s/m; up to 5 s/m next to a known drop, where it is most likely the same drop), stop 0.10 m before it (0.20 m where a ray is already missing), turning over it at 0.3 m/s at the foot when the sector is covered, and `stack._look`: when it stands before it, it turns until a working sector or the front camera looks there.
+- Single deep returns (dust, reflections) used to pull down the ground reference of a whole tile; the true ground round them then passed for something in the air and was never taken in: a doorway became a pit (`fast.alone`, and the lone deep cells at the end of `perception.ElevationMap.update`).
+- The wheel encoders stood still in the kinematic simulator until 23 Dec 01:20 UTC: all kinematic results before that for "LiDAR odometry lost" are void.
 
 ## Void
 `fast.rollout` (what the local planner predicts for each candidate) overwrote its own variable `up` (how fast the speed may grow) as soon as one candidate touched ground steeper than 5 deg; all candidates after it were priced with a wrong acceleration, off by up to hundreds of seconds.
@@ -21,7 +26,7 @@ The test that finds it: `python tools/ordertest.py`: the same candidates in anot
 
 ## What the next owner must know
 - Files: perception.py (elevation map, fine map, tracker), planner.py (Terrain; GlobalPlanner = far + near field; Atlas = whole given map), local_planner.py + fast.py (MPPI, numba), stack.py (behaviour, 10 Hz), mission.py (orders), play.py (missions in the quarter), bench.py (Mk2's 13 scenarios plus kerbs, slopes, rubble, crowd), simworld.py (simulated sensors, odometry; `KinSim` = no forces).
-- Controller: always set `GYRA_MK3_SNAPSHOT=mk3/autonomy/tools/c5`; mk3/control is work in progress until "c6" is announced.
+- Controller: always set `GYRA_MK3_SNAPSHOT=mk3/autonomy/tools/c6rc3` (candidate; last released one: tools/c5); mk3/control is work in progress until "c6" is announced.
 - `play.py <mission> [--full] [--until s] [--keep folder] [--go-on file] [--rec file]`. `--keep` writes the whole state every 10 s (needs `pip install cloudpickle`), `--go-on` drives on from one; identical in the kinematic simulation, not checked in full physics. Full physics runs about 20 times slower than real time on a loaded core.
 - `test_mission.py` (patrol, follow, turn, cross, closed, battery, fall; kinematic) takes 11 min on a loaded machine (4 min of CPU); one name at a time is quicker: `python test_mission.py patrol`.
 - How well the map knows an edge: table in mk3/README.md, measured with tools/edgelook.py. A drop never waits for the 95 %: over 60 mm down, or no ground seen, closes at once.

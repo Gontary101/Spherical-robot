@@ -45,8 +45,11 @@ def drive_housing():
 
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
-    X = [m * x for x in (56, 85, 104, 120, B.DECK_F - 1, 143.5, 148, 159) for m in (1, -1)]
-    q = [("belly_pan", 1, x, z) for x in X if abs(x) < B.DECK_F + 12 for z in (-173.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 156) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < B.DECK_F for z in (-81.5, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > B.DECK_F]
+    q = []
+    for n, k, zs in (("belly_pan", "pan", (-173.5, -163.5)), ("deck", "deck", (-81.5, -74.5))):
+        e0, e1, z = B.FLANGE[k] + 2 * B.RELIEF + 1.5, B.X_END[k] - 1.5, B.BEND[k][2]
+        q += [(n, 1, m * x, u) for x in (56, 85, 104, 120, B.FLANGE[k] - 1) for m in (1, -1) for u in zs]
+        q += [(n, 1, m * x, z) for x in np.linspace(e0, e1, 2 if e1 - e0 < 10 else 3).tolist() for m in (1, -1)]           # ends beyond the flange, with their strip
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
     return q
 
@@ -201,7 +204,7 @@ ELAST[3:, 3:] = np.eye(3) * E_AL / 2 / (1 + NU)
 class Frame:
     """Displacements for any number of loads with one factorization."""
 
-    def __init__(self, h=8.0, real="L", fine=(), last=LAST):
+    def __init__(self, h=14.0 if "--coarse" in sys.argv else 8.0, real="L", fine=(), last=LAST):          # --coarse: a third of the memory, to compare two drawings, not to judge
         shapes, self.scr, parts = pieces(real)
         self.real, self.sg = real, 1 if real == "L" else -1
         fine = [*fine, *((j.seat, last) for n, j in self.scr if n.startswith("deck") and j.seat[1] * self.sg > 0 and abs(j.seat[0]) > 105)]
@@ -503,6 +506,13 @@ class Report:
         W = np.stack([self.comb(w) for _, w in cases], 1)
         v = self.fr.stress(self.T, W)
         print(f"\n{title}")
+        for n in ("belly_pan", "deck"):                             # what the end of the sheet alone is tried with
+            big = {}
+            for k, (m, _, x, z) in enumerate(pads()):
+                if m == n and abs(x) > 104:
+                    p, u = W[self.fr.key[f"pad {k}"]].max(), (round(abs(x), 1), z)
+                    big[u] = max(big.get(u, 0), p)
+            print(f"   the plate leans on the {n} at |x|, z with at most " + ", ".join(f"{p:.0f} N at {a:.0f}, {b:.0f}" for (a, b), p in big.items()))
         for k, n in enumerate([*self.fr.names, "drive housing"]):
             q = np.flatnonzero((self.own == k) & self.judged)
             if not len(q):

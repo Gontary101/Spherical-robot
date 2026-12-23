@@ -216,34 +216,29 @@ Changed 23 December, 00:28 UTC. **Not run yet as a whole:** it waits for "body f
 - Blocked by: free lanes on the rented machine.
 - Go on with: `bash mk3/stairs/next/proof.sh /tmp/reh 4 16500` (all blocks A to D, about 230 climbs, 20 minutes with 1 process)
 
-### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 00:57 UTC)
-23 Dec 01:05 UTC. Nothing is frozen; the final benchmark has not been run. ALL mission runs so far only served to find faults: they were driven without the gate below.
-- THE GATE (`stack.Autonomy._gate`, `fast.apart`): last step before the controller for every command of every behaviour; can only slow down, stop or refuse. People: along the ways of robot and person over 2 s (person walking on, standing, stopping short) 0.45 m of air above 0.3 m/s, 0.25 m at any speed, nearer only what moves away. Walls: stopping must end before them. Cause: on 22 Dec "making room" drove into a person who came nearer.
-- Its test: `python tools/peopletest.py 200` (every behaviour, people at 0.5 / 0.9 / 1.5 m, 25 min on two cores). Mark: 0 cases in which the robot's own motion takes air away below 0.25 m. First run is going.
-- The test found a second fault: somebody who comes slowly (under 0.7 m/s) straight at the standing robot was not seen as a person at all (`Tracker._suspect` asked for the place they left to be seen empty; it lies behind them). Cured.
-- `tools/gatecost.py`: what the gate costs in time, same episodes with and without.
-- People who walked and now stand stay people (`Tracker.stood`); somebody who never moved in sight is a post to the LiDAR: only mk3/recognition can name them.
-- New since yesterday: the cable bridge is ground with a speed limit, not an edge; gaps measured on the 5 cm grid; a thing seen well is not erased by single rays (chairs of the cafe); follow_me goes behind the person on their own way.
-- Next: 1. the 200 cases; 2. all seven missions kinematic in one table; 3. daily_round in full physics with c6; 4. the other six; 5. drops 30 + 30 counted; 6. freeze, benchmark seed 7000, Mk2 on the same seeds.
-- Blocked by: controller c6 (candidate tools/c6rc3, being counted) for steps 3 to 6.
-- Go on with: `cd mk3/autonomy && GYRA_MK3_SNAPSHOT=$PWD/tools/c5 python play.py follow_me` (kinematic, prints every decision; 5 to 15 min)
+### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 03:43 UTC)
+23 Dec 03:45 UTC. Nothing is frozen; the final benchmark has not been run. Mission runs before the gate (22 Dec) only served to find faults.
+- GATE (`stack.Autonomy._gate`, `fast.apart`, last step before the controller, can only slow down, stop or refuse): 200 people cases (`tools/peopletest.py`), 0 in which the robot's own motion took air away below 0.25 m, 0 touched. What it costs in time: `tools/gatecost.py`, +1.1 s per episode with 6 pedestrians.
+- "GROUND IS MISSING" and "NOTHING IS KNOWN" are two things now (next section). Sensor-fault worlds, seed 500, kinematic: 16 of 16 arrive (before: 6); drops with the same code: nothing over the edge, but the foot came to 0.11 m of a 1 m drop in 2 of 6 (wanted 0.20). Being repeated.
+- Circling in daily_round (19 min) cured: traces of people who had long gone stayed closed at the border of the window (`Terrain.update`, `gone`).
+- Planning limits: 1.5 rad/s, 0.30 m/s over 20 mm steps, 0.3 m/s on rough paving; stairs closed.
+- LOST: `p["lost"]` (slam LIO.lost) or `new_map(..., sure=False)`: it stands, keeps nothing of the old place, plans anew when told where it is. `tools/carrytest.py` (carried 5 m, set down turned): 4 of 4.
+- Next: 1. sensor faults and drops together until the marks hold; 2. all seven missions kinematic in one table; 3. with controller c6: daily_round in full physics, the other six; 4. drops counted (60 or more per height); 5. freeze, benchmark seed 7000, Mk2 on the same seeds.
+- Blocked by: controller c6 (candidate `tools/c6rc3`, not released) for steps 3 to 5.
+- Go on with: `cd mk3/autonomy/tools && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python quick.py "LiDAR 60 deg blind sector/0" "dust: spurious returns 3 %/1" && GYRA_MK3_SNAPSHOT=$PWD/c6rc3 python drop.py 72 6 1000 kin`
 
-### slam (`mk3/handoff/slam.md`, changed 23 Dec, 01:28 UTC)
-(22 Dec, 23:30 UTC. Everything in simulation. "Tuning" = drives the thresholds were chosen on.)
-- Works, tuning: odometry 0.15 and 0.24 % over 100 m (over 10 m 0.40 and 0.41 %; 2 drives, 373 and 274 m, all faults on, one IMU unit each), heading 0.13 and 0.28 deg/100 m, tilt against gravity 0.31 and 0.10 deg after 20 s, at most 0.70.
-- Works, tuning: loop closure without a false loop in 8 runs (2 drives, each odometry as it is, 1 % and 3 % worse, carried 20 m and noticed): way at places passed twice 1.6 m -> 0.03 m (1 %), 4.7 -> 0.05 m (3 %).
-  12 to 25 loops a run, none of them false at any moment (after a rule was changed: before that one false one was in for 5 m of way and was thrown out again).
-- Standing start: an IMU at rest cannot tell its own offset from a tilt: 0.3 to 1.2 deg after 20 s. With half a turn on the spot 0.22 to 0.50 deg after 20 s (4 starts), single moments up to 0.74 later. Limit 0.5 after 20 s: met.
-- Slip of the pose while creeping, 2 s / 10 s, largest of 2 drives: street 18 / 35 mm, one wall only 29 / 72 mm, open ground 55 / 160 mm.
-- COUNTED so far, 3 of 7 (112 round 358 m, 215 blocks 404 m, 116 bench 247 m): over 100 m 0.20 / 0.25 / 0.29 %, heading 0.27 / 0.22 / 0.12 deg/100 m, tilt after 20 s 0.18 / 0.31 / 0.19 deg, at most 0.79, above 0.5 deg in 4.1 / 3.3 / 2.6 % of the time; off at the end 0.57 / 0.39 / 0.20 m,
-  with loops closed 0.06 / 0.12 / 0.08 m. False loops: 0 of 255 in 12 runs (as it is, 1 %, twice 3 % worse). Carried 15 m and noticed: found itself in 2 of 3; the third was a fault of the test set-up (below). Carried and NOT noticed: 1 false loop in 3 runs.
-- Running (on "cad", one lane): the seven counted test drives, frozen, once. Decided 22 Dec, 20:55, before any result: 215 blocks, 213 back, 217 yard WITH the turn at the start (and without added shaking while the
-  wheels hold still); 112 round, 116 bench, 111 round, 114 both WITHOUT it. (115 and 117 were recorded, never scanned; dropped. 113 was dropped too, but its odometry ran by a slip of the job list: 0.18 % over 100 m, tilt 0.44 after 20 s; an extra row. The odometry of 111 had been run before, with version 2 of the filter.)
-- Being built (written, first short checks only): the track is CUT when it is lifted (`LIO.hands`, told by the low level: the wheels carry nothing for 0.3 s), when the scans pull it more than 0.5 m or 10 deg away within 1 s, or when no scan fits for 1 s.
-  No loop uses points from both sides of a cut; the sides are joined only by three loops that tell the same story. Test: `LIFT=` in `drives.py` (hands lift it, carry it 15 m, let it fall 0.2 m, in full physics), then odom.py, slam.py, `score.py loops`.
-- Next: those tests, look-alike streets (false loops), 20 s blind, finding itself in a known map (`reloc.py`, never scored yet), run time on a quiet machine, the map for autonomy (`mapper.py`).
-- Blocked by: nothing; the shared machines are full, so everything takes its turn. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
-- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217 test).
+### slam (`mk3/handoff/slam.md`, changed 23 Dec, 03:39 UTC)
+(23 Dec, 03:45 UTC. Everything in simulation. All numbers with their conditions: `mk3/slam/README.md`.)
+- Works, COUNTED (test drives, frozen, once), 6 of 7 drives through (112, 215, 116, 213, 217, 111): drift over 100 m 0.18 to 0.29 %; off at the end 0.11 to 0.56 m, with loops closed 0.02 to 0.12 m; false loops 0 of 472 in 24 runs;
+  tilt after 20 s 0.15 to 0.45 deg, later above 0.5 deg in 1.7 to 5.4 % of the time. The seventh (114): odometry 0.20 % over 100 m, 718 m; its loops are being worked out.
+- Known fault of the version counted there: carried 15 m WITHOUT noticing gave 1 false loop in 6 drives. Remedy built: the track is CUT (`LIO.cut`), see "Fields to stop on". On tuning drives every lift, fall and carry of 3 m or more was noticed
+  within 0.7 s (wheels, IMU and LiDAR only) and no false cut fell in 13.6 min of ordinary driving. Joining the two sides again: two tuning drives (151, 154) are running.
+- Next, in this order: freeze; COUNT of the cut (12 events in the drives bench 251, yard 252, blocks 253, each told / not told and LiDAR open / covered; marks written down in the README before the first run); false cuts in at least 60 min of ordinary
+  driving (the eight recorded drives and 254 with three pushes of 150 N); look-alike streets; 20 s blind with the cut; finding itself in a known map (`reloc.py`; first tuning run is on); run time on a quiet machine.
+- The rented machine "cad" was lost on 23 Dec at about 02:00 UTC with all raw scans. What cannot be made again quickly is in the scratch folder `slam/keep/keep1.tar` (recordings of the eight drives, keyframes, results, logs). Scans are cast again from the
+  recordings; the town they belong to (fingerprint 4b6fca2ecd38) is commit 9ee9379.
+- Blocked by: nothing. `nav.new_map` and `learn` on autonomy's side are not there yet (agreed in `slam/MAP.md`).
+- Go on with: `bash mk3/slam/run.sh round 201` (whole chain on one machine, hours on 2 cores; seeds 0, 104, 120, 121, 131, 151, 153, 154 are tuning; 101 to 103, 122, 142, 143 used up; 111 to 116, 213 to 217, 251 to 254 test).
 
 ### recognition (`mk3/handoff/recognition.md`, changed 23 Dec, 01:32 UTC)
 - 23 December, 01:32 UTC.

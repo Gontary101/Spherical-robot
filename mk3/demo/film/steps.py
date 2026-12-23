@@ -94,7 +94,8 @@ def film(F, s, S, act):
         if np.ptp(P, 0).max() < 5e-4: continue
         if b in Z: (d, i), (a, j) = follows(P[:, :3], P[:, 3:], FS.ways(r, b, t), not b.startswith("tip")); o += [(f"step {b}", d, FIT, at(P[i]), fr(i)), (f"turn {b} (rad)", a, SPIN, at(P[j]), fr(j))]
         else: d, i, _ = alone(P[:, None, :3], T); o.append((f"step {b} alone", d, SMALL, at(P[i]), fr(i)))
-    for j, H in enumerate(bones): H = np.array(H); d, i, p = alone(H, T); o.append((f"step person{j} limb alone", d, SMALL, at(H[i, p]), fr(i)))
+    for j, H in enumerate(bones):                                # a few bones of the scans have their far end 17 m up in the air, where nothing of the person is
+        H = np.array(H); H = H[:, (np.linalg.norm(H - np.median(H, 1, keepdims=True), axis=2) < 1.5).all(0)]; d, i, p = alone(H, T); o.append((f"step person{j} limb alone", d, SMALL, at(H[i, p]), fr(i)))
     for m, P in leaf.items():
         if len(P) > 3: P = np.array(P).reshape(len(P), 1, 3); d, i, p = alone(P, T[: len(P)]); o.append((f"step leaf {m} alone", d, SMALL, at(P[i, p]), fr(i)))
     if B:

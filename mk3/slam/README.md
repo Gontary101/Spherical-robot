@@ -49,6 +49,28 @@ before, half after the jump. Both led to the rule in the next section; the numbe
 213 had 20 s without any scan at 1 m/s in a further run: farthest off 0.40 m (0.40 without), 0.13 m at the end, 19 loops, none false. Extra row, outside of the seven and of every mean: 113 (back, without the turn) had been dropped before any
 result, but a job list ran its odometry all the same: 357 m, 0.18 % over 100 m, 0.18 m off at the end, tilt 0.44 deg after 20 s, at most 0.68.
 
+### The cut: carried, fallen, or lost
+The track is cut when the last map can no longer be trusted: a new piece of map begins, no loop may use points from both sides, and the two sides are joined only by three loops that tell the same story, at the earliest after 10 m of way. From the cut
+until then `Mapper.sure` is False and there is no place in the old map: the robot says that it does not know where it is.
+
+| what cuts | with what | on the real robot |
+|---|---|---|
+| no scan fits the map for 1 s | LiDAR | there |
+| the scans pull the pose more than 0.8 m (0.5 m if meanwhile a tenth of a scan did not fit) or 10 deg away from IMU and wheels within 1 s | LiDAR, IMU, wheel angles | there |
+| it moves while the wheels stand | LiDAR, IMU, wheel angles | there |
+| it falls: less than 2.5 m/s2 felt over 0.12 s | IMU | there |
+| within 1 s it goes 0.12 m more up or down than a slope of 0.35 gives for that way | LiDAR, IMU | there |
+| `LIO.hands`: the wheels have carried nothing for 0.3 s | load of the wheels | **only if the low level works it out** (from torque and wheel speed); in the runs marked "told" the signal is taken from the simulation |
+
+Known limit from tuning: a jump of 4 m that the IMU did not feel (time cut out of a recording, as if the robot had been switched off meanwhile) was not noticed. After switching on, the robot has to find its place anew.
+
+**Count, fixed before any run.** Three drives with new seeds (bench 251, yard 252, blocks 253), 12 events: 3 times dropped from 0.2 m; 6 times carried 3, 5, 8, 15, 20 and 30 m, some set down turned; 3 times lifted, held for 3 s and put back on the same
+spot turned. Each with the LiDAR open and covered: 24 cases without any word from the low level (run first), and the same 24 told. Marks: no false loop; cut within 1 s when told, within 3 s when not told and the LiDAR open; at most one false cut in
+60 min of ordinary driving with kerbs, slabs and a cable bridge; after joining right to 0.5 m; a case that cannot be joined must say that it does not know where it is, and is counted by itself, not as a failure. Not told AND covered may fail; then it is
+written down as a limit. A drive in which the robot gets stuck is noted and the next seed taken.
+
+RESULTS_OF_THE_CUT
+
 ### Tuning drives (373 m daily round there and back; 274 m other streets)
 | | round | other streets |
 |---|---|---|

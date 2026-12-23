@@ -434,9 +434,10 @@ def test_things_of_the_scene():
 
 
 # ---------------------------------------------------------------------- whom to follow: belief.py
-def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0, pace=.06):
+def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.0), yaw=0.0, wear=None, tracked=(), hit=.95, search=False, n0=1.0, pace=.06, mixed=0.0):
     """A small world: people: name -> f(t) -> (x, y) or None. things: discs of 0.4 m radius, tall. slide: {name: (t0, t1, f(t))}: their track runs along f instead. false: (t0, t1, x, y) false names.
-    Every person who is not hidden and has moved has a track. pace: m per tick the robot drives by itself. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
+    Every person who is not hidden and has moved has a track. pace: m per tick the robot drives by itself. mixed: share of the looks that are
+    those of anybody. -> list of (t, state, place of the one followed or None, share out of sight), and the belief."""
     import belief
     import clothes
     r, B, me = np.random.default_rng([seed, 5]), belief.Belief(clothes.Like() if wear else None, seed=seed), np.array(me, float)
@@ -483,7 +484,7 @@ def drive_belief(people, T, things=(), slide=None, false=(), seed=0, me=(0.0, 0.
                 if shows(X[n]) and r.random() < hit:
                     f = dict(cls="person", conf=.8, at=tuple(X[n] + r.normal(0, .05, 2)), sd=.05, fit=True)
                     if wear:
-                        L = [q for q in looks if q[0] == wear[n] and q[1] == "day"]
+                        L = [q for q in looks if (q[0] == wear[n] if r.random() >= mixed else q[0] >= 0) and q[1] == "day"]
                         f["look"] = L[r.integers(len(L))][3:]
                     F.append(f)
             F += [dict(cls="person", conf=.6, at=(x, y), sd=.05, fit=True, look=no[r.integers(len(no))][3:]) for a, b, x, y in false if a <= t < b and shows((x, y))]
