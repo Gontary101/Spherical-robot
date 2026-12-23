@@ -1,7 +1,7 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-**Verification branch.** The rebuild at `6cbfab2` weighs 35.4580 kg. Check the final plates and the front and rear drops before accepting the frame. See `mk3/handoff/verification.md`.
+**Verification branch, release blocked.** Front deck and right plate fail the unsupported load cases on the 35.4580 kg rebuild. Replaying LC5 with the common-area contact model gives a deck factor of 1.027 against 1.50 on the nominal mesh. Earlier whole-frame results below used the old contact transfer. Repeat after any design change. See `mk3/handoff/load_path.md`.
 
 Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.
 - **Shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside. Ends of pan and deck stand 1.5 mm off the

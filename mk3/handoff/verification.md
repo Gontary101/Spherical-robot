@@ -3,7 +3,7 @@
 ## Now
 - 23 December 2026. **CAD and simulation only. Nothing has been built or measured. No design freeze or final film release.** This note supersedes the older release assumptions.
 - Assembly at `6cbfab2` weighs 35.4580 kg stowed. The old working body's inertia missed the 3% tolerance. `sim/model.py` now uses `cad 6cbfab2 35.458`. The c6 and c7 snapshots retain their historical models. Earlier scores apply to those versions only.
-- **Open mechanical checks** include the full room in the wheels with corrected bearing reactions, the front and rear drops and the coupled landing. Run the independent high-memory checks from a published revision using `mk3/handoff/tools/README.md` before the complete freeze.
+- **Mechanical release blocked.** `mk3/handoff/load_path.md` records the front deck and right plate failures and the rim strain of 4.52% against 2.50% allowed. The common contact area still gives a deck factor of 1.027 against 1.50 in the nominal LC5 replay. The full front and rear envelopes, loaded wheel clearances, frame and coupled landing need current evidence.
 - In the low-level recovery scene, 99° hit a bollard, 100° and 101° missed the 8 s window. At 100° drive resumed at 8.25 s in a separate trace. The scene assumes free space. Before filming recovery use mapped obstacle clearances from the autonomy stack.
 - Existing film archives lack the required force summaries. Revalidate the controllers on the matching model before recording again. Keep the historical snapshots and never promote diagnostic recordings.
 - The previous stairs proof still missed its target (one fall in 500). No new proof seeds used here. See the calculations and commands in `mk3/handoff/verification.md`.
@@ -30,6 +30,8 @@ For the body including the stowed mast, compare rotational energy at any fixed a
 The new table passes the existing CAD tolerances. An independent check of the compiled MuJoCo model gave 35.458 kg, centre (0.0328, 2.0085, −20.6816) mm and a worst relative body inertia error of 0.000111% or less against the exported tensor. This checks unit conversion, orientation and rounding. The rear omni wheels still use simplified spherical inertias and the raised mast changes the model's centre without recomputing its full inertia. Contact stiffness, friction and strength have no hardware calibration.
 
 ### Mechanical checks
+
+The numerical runs on two 50 GiB CPU Colab machines and the Cloud are documented in [the load path report](load_path.md). The Cloud reconstruction on `b7a5db0` matched 35.4580 kg. Full geometry checks reported zero nominal interferences, faulty joints, floating pieces, envelope or meshing problems. Seventeen simulated maintenance jobs completed without a reported problem. These checks cover nominal CAD geometry and motion. The initial eight-step run correctly reported 19 unrun steps. The table below describes the earlier, separate component checks.
 
 | Local calculation | Outcome | Limitation |
 |---|---|---|
