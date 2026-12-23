@@ -410,6 +410,7 @@ def beside(G, P):
     """At rest: the wheel's face opposite the lip, and the smallest distance of everything that stands behind the ring."""
     from calc_room import RUBBER, fine
     from tri import tri
+    from clearance_copy import for_mesh
     tree, near, face = cKDTree(G.X[G.r > R_PLATE + 1]), {}, {}
     for n, p in P.items():
         if n.startswith(("rim_", "led_l", "arch_")) or p.body == "wheelR":
@@ -417,7 +418,7 @@ def beside(G, P):
         b = p.shape.BoundingBox()
         if max(abs(b.ymin), abs(b.ymax)) < 45 or max(b.xmax, -b.xmin, b.zmax, -b.zmin) < 170:
             continue
-        q = fine(*tri(p.shape, .1), 1.5)[2]
+        q = fine(*tri(for_mesh(p), .1), 1.5)[2]
         for s in (1, -1):                                           # the right side is the left one turned about the vertical axis
             v = q[q[:, 1] * s > 40] * (s, s, 1)
             r = np.hypot(v[:, 0], v[:, 2])
