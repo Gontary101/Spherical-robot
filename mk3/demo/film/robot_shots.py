@@ -14,6 +14,7 @@ A shot of this kind has "show" in film.json:
   bench    {wheelL, wheelR, armF, armR, mast: keys over the shot}    the mechanism is moved by its joints alone: rad for the wheels, deg from the stowed pose for the arms, m for the mast;
            "at": place of the axle's middle in the workshop (m from its middle), "yaw" (deg), "stand": true: it rests on a black steel stand (class Actors, stand), LIFT higher than
            on its wheels, so that they turn freely. Joints stay inside spec.py and below SPEED (checked)
+  backdrop paper behind the robot and nothing of the workshop (tools/robot_apart.py)
   clear    keys 0 .. 1      the outer shell (SHELL) turns from what it is to clear sheet
   layout   true             every part on the floor as tools/robot_layout.py puts it
   build    keys (s)         the parts come together as tools/robot_build.py has planned and proven it: seconds before the end of the plan, from "end" (everything on the floor) to 0 (closed ball, a few mm above the floor); below 0 the recording
@@ -265,6 +266,14 @@ class Actors(BF.Actors):
     def drop(self, n):
         o = self.parts.pop(n); self.meta.pop(n, None); o in self.dynamic and self.dynamic.remove(o); bpy.data.objects.remove(o)
 
+    def paper(self, b):
+        """Not the workshop but a seamless sheet of paper that bends up behind the robot ("backdrop": linear colour, m to the bend, strength of the light from all around, deg from which the camera looks): for single pictures, not for the film."""
+        mine = {o.name for o in self.col.all_objects}
+        for o in bpy.data.collections["studio"].all_objects: o.hide_render = o.name not in mine
+        w, h, r = 14.0, 9.0, 3.0; P = [(9.0, 0), (-b["wall"], 0)] + [(-b["wall"] - r * math.sin(a), r - r * math.cos(a)) for a in np.linspace(.03, math.pi / 2, 48)] + [(-b["wall"] - r, h)]; m = bpy.data.materials.new("paper"); m.use_nodes = True; q = m.node_tree.nodes["Principled BSDF"]
+        q.inputs["Base Color"].default_value = (*b["colour"], 1); q.inputs["Roughness"].default_value = .9; q.inputs["Specular IOR Level"].default_value = .2; o = BF.mesh_object("paper", [(x, y, z) for x, z in P for y in (-w, w)], [(2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2) for i in range(len(P) - 1)], m)
+        o.data.polygons.foreach_set("use_smooth", [True] * len(o.data.polygons)); o.location = FS.STUDIO; o.rotation_euler = (0, 0, math.radians(b["facing"])); o.cycles.use_motion_blur = False; n = bpy.context.scene.world.node_tree.nodes["Background"]; n.inputs[0].default_value = (1, 1, 1, 1); n.inputs[1].default_value = b["sky"]
+
     def slide(self):
         """A group on its line in or out ("way"). The mast's pinion turns by itself (blender_film.Actors.pinion)."""
         k = self.k; u = np.clip(k / max(1, self.s["n"] - 1), 0, 1)
@@ -282,6 +291,7 @@ class Actors(BF.Actors):
             if "dim" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.energy = l["power"] * float(FS.val(l["dim"], u))
         for n, v in self.s["show"].get("house", {}).items():     # a net before one of the workshop's own lights, out of the picture: share of its light that comes through
             d = bpy.data.objects[n].data; d["full"] = d.get("full", d.energy); d.energy = d["full"] * float(FS.val(v, u))
+        if k == 0 and "backdrop" in show and not bpy.data.objects.get("paper"): self.paper(show["backdrop"])
         if k == 0:
             for i, l in enumerate(self.s.get("lamps", [])):                  # a honeycomb in front of the panel: the light stays off the floor beside the robot
                 if "spread" in l and (d := bpy.data.lights.get(f"lamp{i}")): d.spread = float(np.radians(l["spread"]))
@@ -403,8 +413,8 @@ def main():
 
         def setup(q, threads): S = up(q, threads); S.cycles.transparent_max_bounces = 64; S.cycles.max_bounces = 16; return S
         BF.setup = setup
-    if size := next((s["size"] for s in FS.film()["shots"] if s["id"] == a[1] and "size" in s), None):       # a picture larger than the film's
-        plain = BF.setup; BF.setup = lambda q, threads: plain(dict(q, w=size[0] * q["w"] // 1920, h=size[1] * q["h"] // 1080), threads)
+    if big := next((s for s in FS.film()["shots"] if s["id"] == a[1] and "size" in s), None):       # a picture larger than the film's, with samples of its own when it is no draft
+        plain = BF.setup; BF.setup = lambda q, threads: plain(dict(q, w=big["size"][0] * q["w"] // 1920, h=big["size"][1] * q["h"] // 1080, spp=big.get("spp", q["spp"]) if q["w"] >= 1920 else q["spp"]), threads)
     if a[0] == "verify": import verify; sys.argv = [sys.argv[0], "--", *a[1:]]; return verify.main()
     BF.main()
 

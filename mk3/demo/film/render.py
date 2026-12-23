@@ -268,6 +268,7 @@ def shot(F, s, qn, first):
     if ch: say(f"{s['id']}: {', '.join(ch)} changed, starts again"); shutil.rmtree(d, ignore_errors=True)
     os.makedirs(d, exist_ok=True); whole and json.dump(now, open(f, "w")); whole and whole.close(); here = claim(qn, s["id"], fcntl.LOCK_SH)
     if not here or json.load(open(f)) != now and "--keep" not in sys.argv: say(f"{s['id']}: another machine renders it from other files"); return False
+    if qn == "final": json.dump({k: json.load(open(p)).get(s[a]) for k, a in (("verified", "id"), ("joints", "rec")) if os.path.exists(p := os.path.join(FS.OUT, k + ".json"))}, open(os.path.join(d, "proof.json"), "w"), indent=1)      # what the checks said about just these files; their sums are in inputs_here.json and with every frame
     send(s); fails = 0; room = s["scene"] == "studio"; scene = opt("studio", "") if room else furnish(opt("pack", "")) if "--pack" in sys.argv else opt("scene", ""); N = opt("workers", 1); left = lambda: {k for b in mine for k in B[b]} - frames(qn, s["id"])
     exec_there(f"""import glob, json, os, shutil
 d = '{THERE}/film/out/raw/{qn}/{s['id']}'; now = json.loads({json.dumps(now)!r})

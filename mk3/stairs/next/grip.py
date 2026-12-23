@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 14:29 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 14:43 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Is the ground slippery? Asked before the first step, with the robot's own signals only: IMU, motor torque (current), wheel speed. The robot stands before the stairs, arms anywhere. Both wheels drive forward and back in
 turn, NPU pulses of about .08 s, so hard that the tyres slip on anything below about .78; the drive then keeps the slip small. While a tyre slips it pushes with friction x load, and the robot answers with the acceleration
 friction x g, whatever its mass. So the friction is read from the acceleration of its centre of mass (speed of the axle plus the rocking of the body, ZC), forward and backward apart, their mean: the slope of the ground drops

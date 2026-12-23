@@ -60,6 +60,13 @@ print(json.dumps(dict(law=record.law(), control=record.controller({os.path.join(
     return json.loads(r.stdout.splitlines()[-1])
 
 
+def released(s):
+    """Outside shots go out before the whole CAD is frozen (rule of the coordinator, 23 December 14:50 UTC): release.json names the robot file, how far its outside is proven, and the shots that show no inside. None: this shot may; else why not."""
+    f = os.path.join(HERE, "release.json"); z = json.load(open(f)) if os.path.exists(f) else {}; g = sha(os.path.join(ROBOT, "robot.glb"))
+    if s["id"] not in z.get("shots", {}): return "not released by itself (release.json)"
+    return None if g and z["robot"].startswith(g) else f"robot.glb here ({g}) is not the released one, {z['name']}"
+
+
 def frozen():
     """Why the robot that is here is not the proven one, or None."""
     if not os.path.exists(FROZEN): return "the CAD is not frozen yet (mk3/out/freeze.json, handoff/freeze.md)"
@@ -83,7 +90,7 @@ def posed(s): return s.get("explode") is not None or bool({"until", "bench", "la
 def fit(s):
     """Why a shot may not go into the final film as far as robot and recording go, or None: frozen robot; tyre law, controller and masses of the released controller."""
     why = json.load(open(SCENES))["studio" if s["scene"] == "studio" else "campus"]; why = f"{why['name']}: {why['draft']}" if why.get("draft") else None if why["sha1"] else f"no checksum of the {why['name']} in scenes.json yet"
-    why = why or frozen(); r = rec(s["rec"])
+    why = why or (released(s) and frozen()); r = rec(s["rec"])
     if why: return why
     if posed(s): return None                                     # stands still or is moved by hand: the parts are what it shows, no controller and no motion
     W = json.load(open(SCENES))["campus"]
@@ -416,9 +423,10 @@ def mist(s):
 
 def proven(s):
     """None when verify.py found nothing in this shot, for the present recording and robot (out/verified.json)."""
-    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "touch.py", "pads", "ways")}
+    f = os.path.join(OUT, "verified.json"); v = json.load(open(f)).get(s["id"]) if os.path.exists(f) else None; now = {k: v_ for k, v_ in inputs(s).items() if k in ("rec", "robot", "pads", "ways", "shot", "touch.py", "blender_film.py", "robot_materials.py", *(("people.py", "people") if s["scene"] == "campus" else ()))}
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
+    if v.get("every", 9) != 1: return "verified, but people and moving parts not in every frame: verify.py .. --every 1"
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     if s["scene"] == "campus" and v.get("unseen") != __import__("unseen").key(s): return "its camera was not checked for what must not be seen (unseen.py): verify.py again"
     if v["violations"]: return f"{v['violations']} violations (verify.py)"

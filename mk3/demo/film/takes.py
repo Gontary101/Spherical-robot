@@ -72,6 +72,7 @@ def run(name, k):
             if hit is not None and t > hit + .15 and "left" not in k: k["left"] = 1; info["outside"] += f", hits the robot at t = {hit:.2f} s with {came:.1f} m/s, 0.15 s later it rolls away with {np.hypot(*v[:2]):.1f} m/s, {1e3 * k.get('ball', 0):.1f} mm deep at most"
             k["ball"] = max(k.get("ball", 0), -min((float(x.dist) for x in d.contact[:d.ncon] if b in (m.geom_bodyid[x.geom1], m.geom_bodyid[x.geom2])), default=0.0))
             speed = float(v[:2] @ u[:2])
+        near = min([math.hypot(q[0] - d.qpos[0], q[1] - d.qpos[1]) for q in (f(t) for f in k.get("people", []))], default=9.0); c.free, c.arms_free, c.around = (9.0, 9.0), near > 1.2, near      # c7 moves its arms and gets up only where somebody says there is room: here nothing stands within 9 m but the people of the take (c6 does not ask)
         tau = c.step(s, k["v"](t), 0.0, DT, h, request=k["request"](t) if "request" in k else None); r.apply(tau, c.mast); r.step(); W.step(r, t, d.xpos[m.body("base").id], c.mode)      # what the parts carry, below 15 Hz, by the rule of every other run
         if kick and r.deepest > .0005 and "deep" not in k:
             x = min(d.contact[:d.ncon], key=lambda x: x.dist); k["deep"] = 1; print(f"  {name}: something sinks in at t = {t:.3f} s: {m.geom(x.geom1).name} / {m.geom(x.geom2).name} {1e3 * x.dist:.1f} mm at {np.round(x.pos, 2)}")

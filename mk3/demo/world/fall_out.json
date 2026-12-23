@@ -2,15 +2,12 @@
 "key": "4e76cdd618b7",
 "names": [],
 "why": {},
-"shots": 5,
+"shots": 8,
 "missing": {
-"wide": "no recording round",
 "kerb_low": "not chosen: film.json takes kerb (\"choice\")",
 "people": "no recording round",
-"sense": "no recording round",
 "stairs": "no recording stairs",
 "top": "no recording stairs",
-"cafe": "no recording round",
 "desk": "no recording round",
 "lane": "no recording round"
 }

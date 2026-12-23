@@ -23,7 +23,7 @@ done
 for a in people.blend gaits.npz; do up assets/$a film/assets/$a || no "$a did not reach the machine"; done
 one() {
   "$C" run $N 2 "(flock 9; /content/bpyenv/bin/python -c 'import bpy' > /dev/null 2>&1 || bash mk3/demo/cloud/setup.sh python | tail -1) 9> /content/bpyenv.lock; /content/bpyenv/bin/python -c 'import bpy' || { echo no Blender; exit 3; }; mkdir -p mk3/demo/rec mk3/out; cp far/rec/*.json mk3/demo/rec/; cp far/robot.* far/pad_on_edge.json mk3/out/; cp far/fall_out.json mk3/demo/world/; rm -rf v_$1; mkdir -p v_$1; cd mk3/demo/film; unset PYTHONPATH
-    export LIGHT=1 SCENE='${SCENE:-}' CAMPUS=\$PWD/out/campus.blend WORKSHOP=\$PWD/out/studio.blend FILM_OUT=/content/w/$N/v_$1; /content/bpyenv/bin/python verify.py -- $1 --every $every --json \$FILM_OUT/verify_$1.json > \$FILM_OUT/verify_$1.log 2>&1; r=\$?; tail -3 \$FILM_OUT/verify_$1.log; exit \$r" > out/far_$1.log 2>&1; r=$?
+    export LIGHT=1 SCENE='${SCENE:-}' CAMPUS=\$PWD/out/campus.blend WORKSHOP=\$PWD/out/studio.blend FILM_OUT=/content/w/$N/v_$1 OMP_NUM_THREADS=2; n=\$(nproc); k=\$(shuf -i 0-\$((n / 2 - 1)) -n 1); k=\$((2 * k)); [ \$n -gt 16 ] && two=\"taskset -c \$k,\$((k + 1))\" || two=; \$two /content/bpyenv/bin/python verify.py -- $1 --every $every --json \$FILM_OUT/verify_$1.json > \$FILM_OUT/verify_$1.log 2>&1; r=\$?; tail -3 \$FILM_OUT/verify_$1.log; exit \$r" > out/far_$1.log 2>&1; r=$?
   "$C" get $N v_$1 $PWD/$t/$1.tgz > /dev/null 2>&1; mkdir -p $t/$1; tar xzf $t/$1.tgz -C $t/$1 --strip-components=1 && cp $t/$1/verify_$1.* out/ || { [ $r -gt 1 ] || r=3; echo "  nothing came back: out/far_$1.log"; }
   echo "  $1: $([ -s $t/$1/verify_$1.log ] && tail -1 $t/$1/verify_$1.log)"; return $r
 }

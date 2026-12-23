@@ -318,7 +318,10 @@ class Actors:
         try:
             import layout as L; ground = L.ground
         except Exception: ground = None
+        gone = FS.unseen_people(self.F, self.s)
+        if gone: print("people: not on stage, never in the picture: " + ", ".join(f"{i} ({d:.0f} m away)" for i, d in gone.items()), flush=True)
         for i in range(n):
+            if i in gone: continue
             tr = [p[i] for p in r["people"]]; src = bpy.data.collections[names[i]]; cast = PP.CAST[i % len(PP.CAST)]; mp = {}
             for o in src.objects: c = o.copy(); self.col.objects.link(c); mp[o] = c
             for o, c in mp.items():
@@ -339,7 +342,7 @@ class Actors:
                 pb = arm.pose.bones[b]; pb.rotation_mode = "QUATERNION"
                 if v.ndim == 1: pb.rotation_quaternion = v; continue
                 for k in range(4): add(f'pose.bones["{b}"].rotation_quaternion', k, fr, v[ii, k])
-            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms + ([strands] if strands else []); out.append(dict(arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
+            ms = [c for c in mp.values() if c.type == "MESH"]; self.dynamic += ms + ([strands] if strands else []); out.append(dict(i=i, arm=arm, meshes=ms, walker=w, anim=A, rest_matrix=rest))
         return out
 
 

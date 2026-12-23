@@ -1,15 +1,25 @@
 {
 "key": "4e76cdd618b7",
 "shots": {
+"wide": [
+"2d868d51c7843fe7",
+"b2e7ecf6b069fdfb",
+"9908e30619c0e6bf from 0.000 s"
+],
 "zebra": [
-"0a949741be14df08",
-"0e6edadbff9b9e55",
+"06a61c04666f3b29",
+"82065173e21d782e",
 "9908e30619c0e6bf from 7.000 s"
 ],
 "kerb": [
 "4955cea9982d3b3a",
 "19a196e54ed6fd09",
 "9908e30619c0e6bf from 15.000 s"
+],
+"sense": [
+"43ff993f5979edeb",
+"5452219b30b76f17",
+"9908e30619c0e6bf from 26.000 s"
 ],
 "ramp": [
 "8a26c25bc5a7a921",
@@ -23,8 +33,13 @@
 ],
 "getup": [
 "7a65673edf9c28de",
-"b54463d7b26e389f",
+"204e2de62b34faca",
 "9908e30619c0e6bf from 45.000 s"
+],
+"cafe": [
+"1b6b6812eb33e584",
+"ae5c9e7238b82356",
+"9908e30619c0e6bf from 49.000 s"
 ]
 }
 }
