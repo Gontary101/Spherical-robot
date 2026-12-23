@@ -468,7 +468,8 @@ def build(coll):
         b.abox(D["x0"] + 0.015, D["x0"] + 0.035, a + 0.0015, c - 0.0015, z + 0.081, zt - 0.0405, "oak_front", r=0.0025, tint=float(b.r.uniform(-1.6, 1.6)))
     for y, s in ((D["y0"] + 0.015, 1), (D["y1"] - 0.035, 1)):
         b.abox(D["x0"] + 0.0355, D["x1"] - 0.015, y, y + 0.02, z + 0.081, zt - 0.0405, "oak_front", r=0.0025)
-    b.abox(D["x0"] + 0.0352, D["x0"] + 0.0532, D["y0"] + 0.0353, D["y1"] - 0.0353, z + 0.0802, zt - 0.0403, "oak", r=0.001)      # the carcass that stands on the plinth and carries the fronts
+    b.abox(D["x0"] + 0.0352, D["x0"] + 0.0372, D["y0"] + 0.0353, D["y1"] - 0.0353, z + 0.0802, zt - 0.0403, "oak", r=0.0005)     # hardboard that carries the fronts,
+    b.abox(D["x0"] + 0.0373, D["x0"] + 0.0600, D["y0"] + 0.0460, D["y1"] - 0.0460, z + 0.0802, z + 0.0822, "oak", r=0.0005)      # with its foot on the plinth
     props.sheet(b, ((D["x0"] + D["x1"]) / 2 + 0.1485, D["y1"] - 0.0145, z + 0.52), (-1, 0, 0), (0, 0, 1), 0.297, "return", "print", wave=0.0003, n=(4, 3))         # on the end that faces the door
     b.obj("desk", coll)
     base = [bpy.data.objects["desk"]]

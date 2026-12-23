@@ -116,6 +116,20 @@ class Solid:
         return f
 
 
+    def moment(self, T, near, about, W):
+        """Moment (N mm) that the held nodes with near() give to the elements T."""
+        n = self.held[near(*self.X[self.held].T)]
+        T = T[np.isin(T, n).any(1)]
+        C, f = self.C[self.own[np.flatnonzero((self.T == T[0]).all(1))[0]]], 0
+        u, m, x = (self.U[T] @ W).reshape(len(T), 30, -1), np.isin(T, n), self.X[T] - np.array(about)
+        for L in D.GAUSS:
+            H, J = D.strain(self.X, T, L)
+            f = f + np.einsum("eji,jk,ekl,elw,e->eiw", H, C, H, u, J / 24, optimize=True)
+        f = f.reshape(len(T), 10, 3, -1)
+        q = lambda i, j: np.einsum("en,enw,en->w", x[..., i], f[:, :, j], m)
+        return np.stack([q(1, 2) - q(2, 1), q(2, 0) - q(0, 2), q(0, 1) - q(1, 0)])
+
+
 def pack():
     """Battery: floor, housing and window grown together, the holders as plates that carry the cells, the two posts with their liners; it hangs on four lugs and two posts and leans on the plate."""
     P = {p.name: p.shape for p in B_PARTS()}
@@ -125,11 +139,11 @@ def pack():
     q = lambda c, r, u, v: cyl(r, (c[0], u, c[1]), (c[0], v, c[1]))
     pc = {"floor": (P["pack_floor_L"], "g10"), "frame": (P["pack_frame_L"], "pa12fr"), "window": (P["pack_window_L"], "pc"), "holder_in": (slab(Y - 1), "pcabs"), "holder_out": (slab(Y + B.CELL["h"] - 4), "pcabs")}
     for i, c in enumerate(map(B.thru, (1, -1))):
-        pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 3.75, y0, y0 + B.T_G10)).clean()), "al7075"          # gaps of 0.2 mm closed
+        pc[f"post{i}"] = solid(q(c, 3.5, y0, a).fuse(q(c, 6.05, y0, y0 + B.T_G10)).clean()), "al7075"          # gaps closed
         pc[f"liner{i}"] = solid(q(c, 4.5, y0 + B.T_G10, b).fuse(q(c, 7.2, b, yt)).cut(q(c, 3.5, y0, a))), "peek"
     th, lg = [B.thru(s) for s in (1, -1)], [B.lug(sg, r, d) for sg in (1, -1) for r, d, _ in B.LUG]
     at = lambda x, z, c: np.min([np.hypot(x - u, z - v) for u, v in c], axis=0)
-    held = lambda x, y, z: (abs(y - y0) < .01) & (at(x, z, th) < 3.51) | (abs(y - y0 - B.H_LUG) < .01) & (at(x, z, lg) < 4.51)
+    held = lambda x, y, z: (abs(y - y0) < .01) & (at(x, z, th) < 6.01) | (abs(y - y0 - B.H_LUG) < .01) & (at(x, z, lg) < 4.51)
     return pc, held, th, lg
 
 
@@ -169,7 +183,7 @@ def battery(h=7.0):
     at = [(x, z) for x in np.arange(-168, 169, 14.0) for z in np.arange(-178, -100, 11.0) if pl.isInside(Vector(x, 62.5, z)) and r.isInside(Vector(x, .5, z)) and min(np.hypot(x - u, z - v) for u, v in th + lg) > 9]
     pads = []
     for x, z in at:                                                 # where the plate lies behind the floor
-        i = fl[np.argsort(np.hypot(X[fl, 0] - x, X[fl, 2] - z))[:5]]
+        i = fl[np.hypot(X[fl, 0] - x, X[fl, 2] - z) < 9]
         w = np.zeros(len(X))
         w[i] = 1
         pads.append(S_.add(w, (0, 1, 0)))
@@ -184,19 +198,27 @@ def battery(h=7.0):
     for n in S_.names:
         s = S_.stress(n, W)
         dd = d[S_.own == S_.names.index(n)]
-        if n in ("floor", "frame"):
-            s = s[dd > 6.0]
+        T = S_.el[n]
+        ok = dd > 6.0 if n in ("floor", "frame") else X[T[:, :4], 1].mean(1) > y0 + 2.0 if n[:4] in ("post", "line") else dd > -1      # discs under the screws' heads; foot of the post: below
+        s, T = s[ok], T[ok]
         e, i = np.unravel_index(s.argmax(), s.shape)
-        T = S_.el[n][dd > 6.0] if n in ("floor", "frame") else S_.el[n]
         y = MAT[S_.mat[S_.names.index(n)]][2]
         print(f"   {n:11s}{s[e, i]:7.1f} MPa of {y:.0f} at {X[T[e, :4]].mean(0).round(0).astype(int).tolist()}, {lab(i)}   SF {y / s[e, i]:.2f}")
     t = np.unique(S_.el["window"])
     dy = S_.U[t, 1] @ W
     i = dy.max(0).argmax()
+    for n in ("holder_in", "holder_out"):
+        t = np.unique(S_.el[n])
+        q = np.stack([S_.U[t, e] @ W for e in range(3)])
+        print(f"   {n}: mean motion up to " + ", ".join(f"{abs(v).max():.2f} mm along {a}" for v, a in zip(q.mean(1), "xyz")))
     print(f"   window moves out by {dy.max():.2f} mm, {lab(i)}; everything at most {np.linalg.norm(np.einsum('ndk,kw->ndw', S_.U, W), axis=1).max():.2f} mm")
     for q, c in [("post", c) for c in th] + [("lug", c) for c in lg]:
-        f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 5, W)
+        f = S_.reaction(lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, W)
         a, p = np.hypot(f[0], f[2]), -f[1]
+        if q == "post":                                             # what its M5 has to take: moment at the foot
+            n = S_.el[f"post{th.index(c)}"]
+            m = S_.moment(n, lambda x, y, z: np.hypot(x - c[0], z - c[1]) < 7, (c[0], y0, c[1]), W)
+            print(f"      moment at its foot {np.hypot(m[0], m[2]).max() / 1e3:.2f} N m")
         print(f"   {q} {np.round(c, 0)}: across {a.max():.0f} N ({lab(a.argmax())}), pull {p.max():.0f} N ({lab(p.argmax())})")
     return S_, W
 

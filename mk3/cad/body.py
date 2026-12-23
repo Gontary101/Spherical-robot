@@ -24,7 +24,7 @@ TP, TD = 1.5, 3.0                      # pan, deck: the ends of the deck take th
 ZB = (-178.0, -176.5)                  # belly pan, 3 mm above the lower edges of the plates: those slide on the ground, the pan does not
 ZD = (-88.5, -85.5)                    # deck
 XB = (64.0, 66.0)                      # end walls of the mast box; behind them the bays
-X_END = 161.5                          # pan and deck: beyond it the arms pass on their way under the robot
+X_END = {"pan": 157.5, "deck": 161.5}   # beyond it the arms pass, down to -93 deg when they run into their stops (sweep.py)
 R_RIM = (252.0, 276.0, 283.0, 287.0)   # rim of the side plates: inside at front and rear, inside over the top, floor of the light line's groove, top of the 2 mm lip in front of that groove
 A_LINE, A_RAMP, A_WIDE = -26.0, -36.0, 36.0            # polar, front (rear: the mirror image): the light line starts; the face has fallen back, down to the belly; end of the wide part
 R_HEAT = 123.0                         # top of the closed middle of the side plates
@@ -210,7 +210,7 @@ def side_plate():
     w += [cyl(42.0, (-S.PIVOT_X, YP - 1, 0), (-S.PIVOT_X, YO + 1, 0))]                                       # behind the arm actuator: cable, air
     w += [kidney(S.PIVOT_X, 36, 56, a, 38) for a in (0, 120, 240)]
     w += [win([(104, -9), (126, -9), (122, 24), (104, 24)])]
-    w += [cyl(2.1, (x, YP - 1, z), (x, YO + 1, z)) for x, z in map(thru, (1, -1))]                           # M5 of the posts of the pack
+    w += [cyl(2.5, (x, YP - 1, z), (x, YO + 1, z)) for x, z in map(thru, (1, -1))]                           # M6 of the posts of the pack
     w += [window(-X_CAM, Z_KNOB - 5.6, 9.0, 25.8, 4.0)]             # strike of the rear drawer's latch: its cam (4 thick, down to z -139.6 in the plate) swings down out of it; the rim bends below it
     return solid(s.cut(*w).clean())
 
@@ -219,29 +219,38 @@ PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
 DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 
+def bent(n, t, z0, top, end, ri):
+    """Sheet z0 ... z0 + t between the plates with a flange up to `top` on both sides, |x| to `end`; bends with the inner radius ri, and beside each a notch, without which the brake would tear the sheet."""
+    a, ro, w = X_END[n], ri + t, 1.2 * t
+    c = lambda r: cyl(r, (-end, YP - ro, z0 + ro), (end, YP - ro, z0 + ro))
+    f = box(-end, end, YP - ro, YP, z0, z0 + ro).intersect(c(ro)).cut(c(ri)).fuse(box(-end, end, YP - t, YP, z0 + ro, top))
+    gap = [box(-end, end, YP - ro, YP + 1, z0 - 1, z0 + t + 1)] + [box(*sorted((m * end, m * (end + w))), YP - ro + w / 2, YP + 1, z0 - 1, z0 + t + 1).fuse(cyl(w / 2, (m * (end + w / 2), YP - ro + w / 2, z0 - 1), (m * (end + w / 2), YP - ro + w / 2, z0 + t + 1))) for m in (1, -1)]
+    s = box(-a, a, -YP, YP, z0, z0 + t).cut(*gap, *map(c2, gap))
+    return s.fuse(f, c2(f))
+
+
 def belly_pan():
-    y = YP - TP
-    return fuse(box(-X_END, X_END, -YP, YP, *ZB), box(-DECK_F - 12, DECK_F + 12, y, YP, ZB[0], -161), box(-DECK_F - 12, DECK_F + 12, -YP, -y, ZB[0], -161)).cut(*_ends())        # ends as at the deck
+    return solid(bent("pan", TP, ZB[0], -161.0, DECK_F + 12, 1.5).cut(*_ends()).clean())        # ends as at the deck
 
 
 def _ends():
     """The last 12 mm of pan and deck are there only beside the plates, which lean on them."""
-    return [box(*sorted((m * 150.0, m * (X_END + 1))), -STRIP[3], STRIP[3], -200, -70) for m in (1, -1)]
+    return [box(*sorted((m * 150.0, m * 170.0)), -STRIP[2], STRIP[2], -200, -70) for m in (1, -1)]
 
 
 def deck():
-    f = box(-DECK_F, DECK_F, YP - TD, YP, ZD[0], -72)                    # at its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too
-    s = fuse(box(-X_END, X_END, -YP, YP, *ZD), f, c2(f))                          # the windows leave 28 mm at the ends
+    """At its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too."""
+    s = bent("deck", TD, ZD[0], -72.0, DECK_F, 2.5)                 # the windows leave 28 mm at the ends
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
 
 
 DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
-STRIP = (124.0, X_END, 2.0, 32.0)      # x, thickness, |y| from
+STRIP = (124.0, 2.0, 32.0)             # x, thickness, |y| from
 
 
-def end_strips(z):
+def end_strips(n):
     """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with up to 2 kN (calc_drop.py)."""
-    a, b, t, y = STRIP
+    (a, t, y), b, z = STRIP, X_END[n], (ZB if n == "pan" else ZD)[0]
     s = box(a, b, y, YP, z - t, z)
     r = box(a, b, -YP, -y, z - t, z)
     return s, c2(s), r, c2(r)
@@ -316,8 +325,8 @@ def frame(k):
     k.both("plate", side_plate(), "LR", rho="al")
     k.add("belly_pan", belly_pan(), rho="al")
     k.add("deck", deck(), rho="al")
-    for n, sheet, z in (("pan", "belly_pan", ZB[0]), ("deck", "deck", ZD[0])):
-        for t, q in zip(("FL", "RR", "FR", "RL"), end_strips(z)):
+    for n, sheet in (("pan", "belly_pan"), ("deck", "deck")):
+        for t, q in zip(("FL", "RR", "FR", "RL"), end_strips(n)):
             k.add(f"{n}_strip_{t}", q, key="sheet_strip", rho="al")
             k.link(f"{n}_strip_{t}", sheet, "structural acrylic")
     k.both("rim_arch", arch(), "LR", rho="al")
@@ -353,8 +362,8 @@ SPEC.update({
     "pack_window": dict(material="clear polycarbonate sheet 1.5 mm, UL94 V-0 (Tuffak FI)", process="routed", finish="none, bonded into the rebate (clear neutral silicone)", price=14.0,
                         source="maker: Tuffak FI is V-0 at 1.52 mm; Exolon FR only from 2 mm, too thick here"),
     "holder": dict(material="PC-ABS FR", process="FDM print, 5 mm", finish="none", price=9.0),
-    "pack_post": dict(material="7075-T6 rod 7 h9", process="turn, M5 x 4.6 outside, M4 x 12 inside, cross hole 2.5 for a pin to turn it", finish="clear anodise", price=9.0, note="stays on the plate, with thread lock; guides the pack when it goes on"),
-    "pack_liner": dict(material="PEEK rod 14", process="turn", finish="none", price=11.0, fit="bonded into floor and window with structural epoxy; 0.2 longer than the post, so that the screw clamps the pack"),
+    "pack_post": dict(material="7075-T6 rod 12", process="turn, foot 12 x 1 with M6 x 4.6 outside, M4 x 12 inside, cross hole 2.5 for a pin to turn it", finish="clear anodise", price=9.0, note="stays on the plate, with thread lock; guides the pack when it goes on"),
+    "pack_liner": dict(material="PEEK rod 14", process="turn", finish="none", price=11.0, fit="bonded into window and outer holder with structural epoxy; 0.2 longer than the post, so that the screw clamps the pack"),
     "strips": dict(material="copper 0.3 mm + nickel 0.2 mm", process="laser cut (ladder with a slot at every weld), spot welded to the cells", finish="none", price=11.0),
     "sbs": dict(pn="Anderson SBS50 (housing with contacts)", supplier="Mouser / TE dealers", price=9.0, verified=True, source="Anderson data sheet: 55.9 x 36.1 x 16.5, 84.8 mated, 50 A, hot plug, touch safe, genderless"),
 })
@@ -439,8 +448,9 @@ H_LUG = 8.2                            # lugs of the pack with its floor: an M4 
 def packs(k):
     y0, yt, tw = YO, 141.3, 1.5                                     # top: 1.1 mm and more under the straps of the wheel's disc in the hardest tilted drop (calc_room.py)
     ol = lambda o, l=False: pack_outline(o, l)
-    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).cut(*[cyl(3.75, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
+    k.both("pack_floor", solid(prism(ol(0, True), y0, y0 + T_G10).cut(*[cyl(6.05, (x, y0 - 1, z), (x, y0 + 3, z)) for x, z in map(thru, (1, -1))])), "LR", render="nylon_light", rho="gfrp")
     c = prism(ol(0), y0 + T_G10, yt).fuse(prism(ol(0, True), y0 + T_G10, y0 + H_LUG)).cut(prism(ol(1.6), y0 + 1, yt - 2.7), prism(ol(4.0), yt - 4, yt + 1), prism(ol(0.8), yt - tw, yt + 1))
+    c = c.fuse(*[sector(231.0, 235.0, *sorted((-90 + sg * 33, -90 + sg * 48.5)), y0 + T_G10, y0 + 6, 10) for sg in (1, -1)])          # foot where the housing crosses the lower edge of the plate
     P = [thru(1), thru(-1)]                                         # posts between the cells: the lugs alone let the middle of the pack swing out in a hard landing (calc_modules.py)
     c = c.cut(*[cyl(7.2, (x, yt - 4, z), (x, yt + 1, z)) for x, z in P])
     n = pxz(4.0, LEAD_OUT[1] + 90)                                  # grommets of the leads in the end wall
@@ -468,11 +478,11 @@ def packs(k):
     a, b = yt - 5.3, yt - 2.2                                       # shoulder of the liner under the screw's cone; its flange lies on the outer holder
     for i, (x, z) in enumerate(P):
         q = lambda r, u, v, r0=None: cyl(r, (x, u, z), (x, v, z)) if r0 is None else tube(r0, r, (x, u, z), (x, v, z))
-        k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(2.5, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
-        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
-        k.link2(f"pack_post{i}_{{s}}", "plate_{s}", "M5 thread with thread lock", "LR")
+        k.both(f"pack_post{i}", solid(q(3.5, y0, a - .2).fuse(q(6.0, y0, y0 + T_G10), q(3.0, y0 - 4.6, y0)).cut(cyl(1.25, (x - 9, 110, z), (x + 9, 110, z))).clean()), "LR", key="pack_post", rho="al7075")
+        k.both(f"pack_liner{i}", solid(q(4.5, y0 + T_G10, b).fuse(q(7.0, b, yt), q(6.0, y0 + T_G10, y0 + T_G10 + .4)).cut(q(3.6, y0, a)).clean()), "LR", key="pack_liner", render="nylon_light", rho="peek")
+        k.link2(f"pack_post{i}_{{s}}", "plate_{s}", "M6 thread with thread lock", "LR")
         k.link2(f"pack_liner{i}_{{s}}", "pack_window_{s}", "bonded", "LR")
-        k.link2(f"pack_liner{i}_{{s}}", "pack_floor_{s}", "bonded", "LR")
+        k.link2(f"pack_liner{i}_{{s}}", "holder_in_{s}", "slides through", "LR")
         k.link2(f"pack_liner{i}_{{s}}", "holder_out_{s}", "its flange lies on it", "LR")
         k.screw2(f"pack_top_{{s}}{i}", 4, (x, yt, z), (0, -1, 0), [f"pack_liner{i}_{{s}}", f"pack_post{i}_{{s}}"], tags="LR", head="FHCS", L=12, T=.8, tool_len=60, step="B6 packs")
 
@@ -1220,7 +1230,8 @@ SPEC.update({
     "rod": dict(material="7075-T6 rod 10 h9", process="cut, two flats with cross holes, M4 in the lower end", finish="hard anodise", price=11.0, qty=2,
                 qty_note="two built in, two spare", note="the LiDAR's head gives 21 mm and comes back; bent after a fall: change both"),
     "rack": dict(PRINT, price=17.0, qty_note="rack, eye and tail in one print, teeth m 1.5"),
-    "pinion": dict(material="POM-C", process="gear m 1.5 z 20, 11.5 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
+    "mast_stop": dict(material="polyurethane sheet 90 Shore A, 6 mm", process="waterjet, sand its lower side round (r 58), bond", finish="none", price=3.0, note="the lowered mast rests on the ring with them; the servo presses it down with 40 N"),
+    "pinion": dict(material="POM-C", process="gear m 1.5 z 17, 11.5 wide, screwed to the servo horn (4 x M2.5)", finish="none", price=14.0),
     "servo": dict(pn="Feetech ST3215-C047 (12 V, 1:345)", supplier="Feetech / Waveshare", price=25.0, verified=True, source="maker's drawing: 45.2 x 24.7 x 35 with horn, 55 g, stall 30 kg cm at 12 V"),
     "lidar": dict(pn="Livox Mid-360", supplier="Livox / DJI", price=559.0, verified=True, source="Livox drawing: 65 x 65 x 60, 265 g, 4 x M3 on 48 x 36, M12 plug"),
     "lidar_plug": dict(pn="M12-A 12 pin angled splitter cable for Mid-360, 0.3 m", supplier="Livox dealers", price=35.0, verified=False, source="size of a usual angled M12 plug"),
@@ -1278,11 +1289,15 @@ def rod_pads():
     return out, tube(1.9, 2.4, (a[0], -8, a[1]), (a[0], 8, a[1]))
 
 
+Z_PIN = 17                             # teeth of m 1.5: with 20 the servo held the mast in a hard landing with no more than its stall torque (calc_modules.py)
+R_PIN = .75 * Z_PIN
+
+
 def rack():
     zp = 1.5 * math.pi
-    xt = PIN[0] - 15.0
+    xt = PIN[0] - R_PIN
     z0, z1 = 57.0, 219.5
-    pts = [(-35.0, z0), (-35.0, z1), (xt - 1.9, z1)]
+    pts = [(-34.0, z0), (-34.0, z1), (xt - 1.9, z1)]
     n = int((215.0 - z0) / zp)
     q = [(xt - 1.9, z1)]
     zc = PIN[1] + zp / 2                                              # a gap of the rack faces the pinion at its axis
@@ -1291,7 +1306,7 @@ def rack():
         if z0 + 2 < c - 2 and c + 2 < z1 - 8:
             q += [(xt - 1.9, c + 1.8), (xt + 1.4, c + .60), (xt + 1.4, c - .60), (xt - 1.9, c - 1.8)]
     q += [(xt - 1.9, z0)]
-    s = extrude_xz(pts[:2] + q, 9.0, 19.0)
+    s = extrude_xz(pts[:2] + q, 8.3, 19.8)
     eye = box(-52, -34, 9, 28, 216.6, 221).cut(cyl(5.0, (X_ROD, Y_ROD, 200), (X_ROD, Y_ROD, 240)))
     tail = box(-50.5, -38, -26, 26, 50, 59).fuse(box(-40, -30, 9, 19, 52, 58.9))
     k_ = cyl(62.3, (0, -40, 0), (0, 40, 0))
@@ -1300,9 +1315,10 @@ def rack():
 
 def pinion():
     pts = []
-    for i in range(20):
-        for da, r in ((-6.6, 13.1), (-2.2, 16.5), (2.2, 16.5), (6.6, 13.1)):
-            pts.append((PIN[0] + r * math.cos(math.radians(18 * i + da)), PIN[1] + r * math.sin(math.radians(18 * i + da))))
+    a = 360 / Z_PIN
+    for i in range(Z_PIN):
+        for da, r in ((-.367 * a, R_PIN - 1.9), (-.122 * a, R_PIN + 1.5), (.122 * a, R_PIN + 1.5), (.367 * a, R_PIN - 1.9)):
+            pts.append((PIN[0] + r * math.cos(math.radians(a * i + da + 180)), PIN[1] + r * math.sin(math.radians(a * i + da + 180))))
     return extrude_xz(pts, 8.3, 19.8).fuse(cyl(10.0, (PIN[0], 5.0, PIN[1]), (PIN[0], 8.4, PIN[1])))
 
 
@@ -1366,6 +1382,10 @@ def mast(k):
     k.link("pinion", "servo", "screwed to the horn")
     k.link("pinion", "rack", "teeth")
     k.add("rack", rack(), body="mast", render="nylon", rho="pa12")
+    for m in (1, -1):                                               # in a hard landing the lowered mast pushes with 200 N: into the ring, not into teeth and servo
+        k.add(f"mast_stop_{'LR'[m < 0]}", solid(max(box(-48.0, -38.5, *sorted((m * 15.2, m * 20.5)), 36, 54).cut(rack(), drive_ring()).Solids(), key=lambda q: q.Center().z)), key="mast_stop", body="mast", render="tpu", rho="tpu")
+        k.link(f"mast_stop_{'LR'[m < 0]}", "rack", "bonded")
+        k.link(f"mast_stop_{'LR'[m < 0]}", "drive_ring", "the lowered mast rests on it")
     # ---- LiDAR, hanging
     f = box(-32.5, 32.5, -32.5, 32.5, 220.5, Z_LID).fuse(cyl(26.0, (0, 0, 207), (0, 0, 221)))
     f = f.fuse(sphere(28.0, (0, 0, 228)).intersect(box(-40, 40, -40, 40, 200, 221)), cyl(6.0, (32.0, 0, 245.7), (40.5, 0, 245.7)))

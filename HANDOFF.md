@@ -185,19 +185,20 @@ Changed 22 December, 22:06 UTC. **Not run yet as a whole:** it waits for "body f
 - **Next:** the order of the day below. **Blocked by:** body and wheel.
 - **To go on:** `python3 mk3/cad/freeze.py --jobs 8` (8 cores, 40 GB: about 70 minutes, estimated from the single times; 2 cores: 2.5 hours, and 22 GB of memory all the same).
 
-### control (`mk3/handoff/control.md`, changed 22 Dec, 23:51 UTC)
-- State 22 Dec, 23:55 UTC. Tyre law 2.4, masses "cad 22 Dec 35.52". c6 = driving: flat ground, slabs 20 mm, edges up to 30 mm, cable bridge, slopes. NOT released.
-  Falls, unfolding, getting up follow later (c6.1 or c7), kerbs from 50 mm are c7. Candidate, not counted: `autonomy/tools/c6rc2` (= `mk3/control`); c6rc is older.
-- FIRST COUNT, seeds from 700 (inside every limit): edge up 30 mm 12/12, edge down 10/12, bridge 12/12 (6 with 4 kg), stops 24/24, turning 84/84, slopes 48/48.
+### control (`mk3/handoff/control.md`, changed 23 Dec, 00:01 UTC)
+- State 23 Dec, 00:15 UTC. Tyre law 2.4 (stays), masses "cad 22 Dec 35.52". c6 = driving: flat ground, slabs 20 mm, edges up to 30 mm, cable bridge, slopes. NOT released.
+  Kerbs from 50 mm are c7. Candidate, not counted: `autonomy/tools/c6rc2` (= `mk3/control`); c6rc is older and has both faults below.
+- FIRST COUNT, seeds from 700, older state (inside every limit): edge up 30 mm 12/12, down 10/12, bridge 12/12 (6 with 4 kg), stops 24/24, turning 84/84, slopes 48/48.
   Slabs 0/24: all cross safely and inside every load, but at 0.29 to 0.43 m/s instead of 0.8 of 1.0.
-- FALLS OF THAT COUNT ARE VOID (20/20 empty, 19/20 with 4 kg): the body touched the floor in 4 of 40. Rim of the side plates 10 mm behind the crown, the tyres give
-  13 to 16 mm in a level fall. The tread becomes progressive (law 2.5, wheel calculation), then new seeds. #703: 522 N sideways below 100 Hz, 520 never allowed.
-- Edge down: driving and climber handed over to each other three times a second and each start reset the watch. Cured (`LowLevel._edge`, `Climber.t_hang`), 12 of 12 on
-  the same seeds, now tuning.
-- COUNTS RUNNING: `cd mk3/bench/tools && python3 release.py 2 edges+bridge+slabs+stops+turns+slopes 700 out.json` (same seeds, tip loads below 15 and 100 Hz,
-  `BLOW` in bench/lowlevel.py) and `release.py 2 edges+bridge 800 out.json` (fresh). If both hold: copy control/, sim/, spec.py to `autonomy/tools/c6`.
-- Then c7 in this order: (1) set down on an edge it creeps although it should stand (slab course 711: 14 cm in the first second); (2) a signal "the wheels carry nothing"
-  (true within 0.3 s, from torque, speed, IMU only; the wheels calm down when lifted); (3) kerbs of 100 mm and more.
+- Cured since: (1) before an edge down driving and climber handed over to each other for ever (`LowLevel._edge`, `Climber.t_hang`); (2) standing, the robot held its place
+  in the MAP: when the localisation jumped it drove after it, 0.6 m for 0.6 m, at 0.25 m/s (`Drive.JUMP`, `LEASH`, `Estimator.JUMP`; c5 has the same code).
+- RULE: nothing below the planner may hold a place in the map. Being checked: slow creeping of the localisation, stopping in the climber, backing up.
+- COUNTS to come: `cd mk3/bench/tools && python3 release.py 2 edges+bridge+slabs+stops+turns+slopes+still 700 out.json` (tip loads below 15 and 100 Hz, `BLOW` in
+  bench/lowlevel.py) and `release.py 2 edges+bridge 800 out.json` (fresh). If both hold: copy control/, sim/, spec.py to `autonomy/tools/c6`.
+- FALLS, first count: body on the floor in 4 of 40 (up to 3 mm; level landing, pitched 47 to 72 deg: rim of the side plates 10 mm behind the crown, the tyres give 13 to
+  16 mm), #703 with 4 kg 522 N sideways below 100 Hz (520 never allowed). To be listed by pitch at the start, up to 30 deg and above; only the first group may be quoted.
+- c7 in this order: (1) "the wheels carry nothing" (true within 0.3 s, from torque, speed, IMU; wheels calm when lifted) and belly down in free fall, as a sweep pitch 0 to
+  180 deg x height 0.05 to 0.22 m with and without; then falls again on new seeds; (2) kerbs of 100 mm and more.
 - FAILS: turning on the spot on 12 and 15 deg; standing across 16 deg (24 mm drift); pushes across a 12 deg slope (5 of 12 topple it, 1 of the 5 caught).
 
 ### stairs (`mk3/handoff/stairs.md`, changed 22 Dec, 23:46 UTC)

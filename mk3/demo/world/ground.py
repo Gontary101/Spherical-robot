@@ -625,6 +625,10 @@ def ends(coll):
     for x0, x1, y0, y1 in [*left_over(L.X_SQ + g, 13.528, -14.0, S - 0.001, standing() + laid), (13.5105, 13.528, S - 11.5 + g, -14.002)]:
         p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
         b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
+    for x0, x1 in ((L.X_KERB + 0.152, L.X_NSIDE - g), (L.X_WEST + g, L.X_OPP - 0.152)):       # and the last metre of the street, as far as its kerbs go
+        for y0, y1 in ((-48.0, -46.993), (46.993, 48.0)):
+            p = np.array([(x0, y0, L.Z1 - 0.0005), (x1, y0, L.Z1 - 0.0005), (x1, y1, L.Z1 - 0.0005), (x0, y1, L.Z1 - 0.0005)])
+            b.quad(p, "pave", p[:, :2] / 2.5, uvoff=False)
     b.obj("pavement_ends", coll)
     b = MB(20)                                               # between the first row of slabs and the walls; one stone behind the head of each cheek
     beds = [(L.X_SQ + 0.24 + g, L.X_NOSE, y0, y1) for y0, y1 in ((ya, L.STAIR_Y[0] - 0.2), (L.STAIR_Y[1] + 0.2 + g, L.RAMP["y0"] - L.RWALL - g), (L.RAMP["y1"] + L.RWALL + g, yb))]

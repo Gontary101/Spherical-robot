@@ -45,8 +45,8 @@ def drive_housing():
 
 def pads():
     """Where the flanges of the sheets can press on the plates beside their screws: (sheet, side of y, x, z)."""
-    X = [m * x for x in (56, 85, 104, 120, B.DECK_F - 1, 141, 148, 159) for m in (1, -1)]
-    q = [("belly_pan", 1, x, z) for x in X if abs(x) < B.DECK_F + 12 for z in (-175.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 159) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < B.DECK_F for z in (-85.0, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > B.DECK_F]
+    X = [m * x for x in (56, 85, 104, 120, B.DECK_F - 1, 143.5, 148, 159) for m in (1, -1)]
+    q = [("belly_pan", 1, x, z) for x in X if abs(x) < B.DECK_F + 12 for z in (-173.5, -163.5)] + [("belly_pan", 1, m * x, B.ZB[0] - .2) for x in (148.5, 156) for m in (1, -1)] + [("deck", 1, x, z) for x in X if abs(x) < B.DECK_F for z in (-81.5, -74.5)] + [("deck", 1, x, B.ZD[0]) for x in X if abs(x) > B.DECK_F]
     q += [(n, -sg, -x, z) for n, sg, x, z in q]
     return q
 
@@ -64,7 +64,7 @@ def pieces(real="L"):
             f = max((f for f in q.intersect(box(-400, 400, *sorted((sg * 62.8, sg * 62.9)), -400, 400)).Faces() if f.Center().y * sg > 62.89), key=lambda f: f.Area())
             q = cq.Solid.extrudeLinear(f.outerWire(), [w for w in f.innerWires() if cq.Face.makeFromWires(w).Area() > 200], Vector(0, -5 * sg, 0)).translate(Vector(0, sg * (65 - 62.9), 0))
         out[f"plate_{s}"] = solid(q.fuse(tube(26.0, 58.0, (0, sg * 45, 0), (0, sg * 60, 0)), B.arch() if sg > 0 else B.c2(B.arch()), *fill).clean())
-    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips(B.ZB[0]))), ("deck", fuse(B.deck(), *B.end_strips(B.ZD[0])))):
+    for n, q in (("belly_pan", fuse(B.belly_pan(), *B.end_strips("pan"))), ("deck", fuse(B.deck(), *B.end_strips("deck")))):
         on = {sg: [cyl(R_DISC, (j.seat[0], sg * 50, j.seat[2]), (j.seat[0], sg * 70, j.seat[2])) for _, j in scr if n in j.members and j.seat[1] * sg > 0] for sg in (1, -1)}
         slit = [box(-400, 400, *sorted((sg * (B.YP - SLIT), sg * (B.YP + 1))), -200, 200).cut(*c) for sg, c in on.items() if c]
         out[n] = solid(q.cut(*slit).clean())

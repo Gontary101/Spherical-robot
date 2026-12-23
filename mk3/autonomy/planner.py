@@ -569,7 +569,9 @@ class GlobalPlanner:
         T = self.T
         si, sj = slice(2 * a[1], 2 * b[1]), slice(2 * a[0], 2 * b[0])
         blk = lambda x: x.reshape(x.shape[0] // 2, 2, x.shape[1] // 2, 2)  # noqa: E731
-        tall = blk(T.tall[si, sj] | T.steep[si, sj]).any((1, 3))
+        fine = T.tall[si, sj] | T.steep[si, sj]
+        tall = blk(fine).any((1, 3))
+        own = tall.copy()
         known = blk(T.known[si, sj]).any((1, 3))
         X = T.m.org[0] + (np.arange(a[0], b[0]) + 0.5) * PC
         Y = T.m.org[1] + (np.arange(a[1], b[1]) + 0.5) * PC
@@ -622,7 +624,8 @@ class GlobalPlanner:
         crowd = np.zeros(tall.shape, bool)                          # somebody standing in the way: dear, not closed, or the robot goes round the block for a person who moves on
         for x, y, r, until in extra:
             crowd |= (X[None, :] - x) ** 2 + (Y[:, None] - y) ** 2 < (r + BALL) ** 2
-        return dict(ramp=ramp, way=way, step=step, tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
+        fine = fine | np.kron(tall & ~own, np.ones((2, 2), bool))    # at the map's resolution, except what only the planning grid knows
+        return dict(fine=fine, ramp=ramp, way=way, step=step, tall=tall, tall0=tall0, crowd=crowd, edge=edge, phi=phi, rough=rough, gx=gx, gy=gy, sx=sx, sy=sy, known=near, trust=trust, X=X, Y=Y, tw0=tw0, tw45=tw45, felt=felt, solid=solid, seen=seen)
 
     @staticmethod
     def _go_on(edge, phi, close, shut, z, far=40):
@@ -659,10 +662,10 @@ class GlobalPlanner:
                 edge[q[0][new], q[1][new]], phi[q[0][new], q[1][new]] = h[new], f[new]
 
     @staticmethod
-    def _clear(block):
+    def _clear(block, cell=PC):
         if not block.any():
             return np.full(block.shape, 3.0, np.float32)
-        return (np.minimum(ndi.distance_transform_edt(~block) * PC, 3.0) - 0.4 * PC).astype(np.float32)
+        return (np.minimum(ndi.distance_transform_edt(~block) * cell, 3.0) - 0.4 * cell).astype(np.float32)
 
     def _bumps(self, S, L, a=None):
         """Slowness with the speed that bumps allow: for heading a, or on average over the headings. Ground whose shape is not
@@ -798,14 +801,15 @@ class GlobalPlanner:
         b = a + 2 * H
         L = self._layers(a, b, pose2map, t, extra)
         n = 2 * H
-        D0 = self._clear(L["tall"])
+        # on the planning grid a gap reads up to 20 cm narrower than it is, and to let the robot through where it fits, gaps would pass in which it gets stuck
+        D0 = self._clear(L["fine"], CELL)
         has_edge = bool((L["edge"] > 0).any())
         unk = np.where(L["trust"], 0.0, 0.6).astype(np.float32) + np.where(L["rough"] > 0, 0.6, 0.0) + self.PERSON * L["crowd"]
         S = np.empty((NH, n, n), np.float32)
         C = np.empty((NH, n, n), np.float32)
         slow, on = self._edge_zone(np.zeros((n, n), np.float32), L["edge"] > 0)
         mine = self._mine(L)
-        tight = np.where(mine < 1.0, -0.09, -0.06)                   # a gap it is on its way through does not close for a return more or less at its side
+        tight = np.where(mine < 1.0, -0.05, -0.03)                   # a gap it is on its way through does not close for a return more or less at its side
         grad, away = np.hypot(L["gx"], L["gy"]), np.empty((NH, n, n), bool)
         deg, down = np.degrees(np.arctan(grad)), np.empty((NH, n, n), bool)
         mean = np.hypot(L["sx"], L["sy"])
@@ -818,11 +822,11 @@ class GlobalPlanner:
                 al = np.abs(np.cos(L["phi"]) * u[0] + np.sin(L["phi"]) * u[1])
                 mis = (L["edge"] > 0) & (al < math.cos(Caps.align))
                 if mis.any():
-                    Dk = np.minimum(D0, self._clear(mis))
+                    Dk = np.minimum(D0, np.kron(self._clear(mis), np.ones((2, 2), np.float32)))
             c = Dk - BALL
             for off, r in ARMS:
-                dx, dy = off * u[0] / PC, off * u[1] / PC
-                c = np.minimum(c, _shift(D0, dx, dy) - r)
+                c = np.minimum(c, _shift(D0, off * u[0] / CELL, off * u[1] / CELL) - r)
+            c = c.reshape(n, 2, n, 2).max((1, 3))
             gr = L["gx"] * u[0] + L["gy"] * u[1]
             cr = -L["gx"] * u[1] + L["gy"] * u[0]
             C[k] = c
@@ -1040,6 +1044,6 @@ def _shift(D, dx, dy):
     n, m = D.shape
     j0, i0 = math.floor(dx), math.floor(dy)
     u, v = dx - j0, dy - i0
-    p = np.pad(D, 8, mode="edge")
-    s = lambda i, j: p[8 + i:8 + i + n, 8 + j:8 + j + m]  # noqa: E731
+    p = np.pad(D, 12, mode="edge")
+    s = lambda i, j: p[12 + i:12 + i + n, 12 + j:12 + j + m]  # noqa: E731
     return (1 - v) * ((1 - u) * s(i0, j0) + u * s(i0, j0 + 1)) + v * ((1 - u) * s(i0 + 1, j0) + u * s(i0 + 1, j0 + 1))
