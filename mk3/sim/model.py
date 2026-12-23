@@ -400,7 +400,10 @@ def tip_sink(load, v=0.0, m=0.0):
 
 def load_masses(path=None):
     """The fixed table, or another one of the same form from a file."""
-    return json.load(open(path)) if path else MASS
+    if not path:
+        return MASS
+    with open(path) as source:
+        return json.load(source)
 
 
 def _inertial(m, com, I):
@@ -445,7 +448,8 @@ def arm_shapes():
     nothing else: with the ground it is the simpler arm and the tips' wheels that count. No other pair of moving groups can meet at any angle its joints allow
     (clearance.py: arms and tips to the frame at least 1 mm, to the wheels 9; the wheels to the frame, the mast to the frame 1; the drawers and the rear bay open only
     while it stands). What touches there are joints, stops, detents and the mast's rack on its pinion."""
-    q = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "arm_shapes.json")))
+    with open(os.path.join(HERE, "arm_shapes.json")) as source:
+        q = json.load(source)
     hull, tip = ("hub", "tube", "strip", "boss"), (S.ARM_L * MM * math.cos(math.radians(S.STOW_DEG)), S.ARM_L * MM * math.sin(math.radians(S.STOW_DEG)))
     f, r = q["round"], q["round_R"]                             # (y from, y to, radius) of the wheels on each side and of what lies between them
     rounds = dict(F=dict(wheel0=f["skate_tread_F0"], wheel1=f["skate_tread_F1"], axle=[f["skate_boss_F1"][0], f["tip_shaft_F"][1], f["tip_shaft_F"][2]]),
