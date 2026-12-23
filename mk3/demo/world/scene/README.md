@@ -2,8 +2,14 @@
 
 The finished scene, so that nobody has to build it: square, streets, library lobby, river front, plants, clutter. No people and no robot are in it, the film adds both. The workshop is another file.
 
-1. Download this folder (`git clone --depth 1` of the repository is the quickest way).
-2. `python3 join.py` puts the parts together to `town_j7.blend` (0.5 GB packed, 1.75 GB open; half a minute) and checks that nothing is missing.
+1. Download only this folder (0.5 GB, tried on 23 December):
+   ```
+   git clone --depth 1 --filter=blob:none --sparse https://github.com/gontary101/spherical-robot.git
+   cd spherical-robot
+   git sparse-checkout set mk3/demo/world/scene
+   cd mk3/demo/world/scene
+   ```
+2. `python3 join.py` (Windows: `py join.py`) puts the parts together to `town_j7.blend` (0.5 GB packed, 1.75 GB open; half a minute) and checks that nothing is missing.
 3. Open it with **Blender 5.0.1** (made with that version, not tried with another). Scene "Scene", start with the camera `cam_street`; eleven more: `cam_square`, `cam_stairs`, `cam_kerb`, `cam_cafe`, `cam_lobby`, `cam_door`, `cam_low`, `cam_along`, `cam_back`, `cam_patch`, `cam_top`. All pictures are inside.
 
 It needs about 8 GB of free memory and a graphics card with 8 GB (6.2 to 7.1 GB measured at 1920x1080); 70 to 110 s a picture on an Nvidia T4 with 192 samples.
