@@ -1,23 +1,21 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
-Changed 23 December, 01:15 UTC. Not frozen.
-- **Works (shape h8, before the changes below):** `checks.py --full` 0 problems (1,076 parts), `calc_drop.py` with rigid inertia: every row of the frame above its mark, rear arm on its plate too (lowest: edge of the wheel on the rim 1.18 of 1.15,
-  deck under LC7 1.51 of 1.5). In time (coarse mesh, 0.22 m, empty) the frame holds as well: pan 1.30, plate_R 1.68, deck 1.66 of 1.15.
-- **Found by the landing in time:** batteries, drawers, bays, mast and small modules feel 40 to 60 g and more, not the 31 g they were judged at. Table and how it was made: "Landing: what a module feels" below.
-- **Decided:** every module at its own frequency +- 15 %, battery 1.5, all others 1.15 against yield; drawers 1.5 kg each instead of 2, rear bay up to 2, 4 kg in all; cells bonded into both holders (a pack is
-  replaced as a whole); weight stays below 35.7 kg (drawing: 35.69).
-- **Drawn after h8, not built as a whole yet:** two posts per battery pack, 17 teeth and rubber stops at the mast, drawers held by two bolts in both side plates, bends of pan and deck with real radii, ends of the pan at x 157.5 (an arm run into its
-  stop touched them in `sweep.py`), radius at the foot of the battery's housing.
-- **In work:** `calc_modules.py` (battery and drawer by finite elements at the new loads, then one table over every part above 50 g with its fastening), `calc_landing.py` (writes `landing.npz`; the present file is from the coarse mesh of h8).
-- **Next:** build of everything as h9; `checks.py --full`, `sweep.py`, `service.py`, `sequence.py`, `packing.py`, `calc_drop.py` (level fall `LEVEL` is new in it), `calc_landing.py`, `calc_modules.py`, `calc_plate.py`, `calc_arm.py`, `calc_drop.py --finer`.
-- **Blocked by:** nothing.
-- **To go on:** `python3 mk3/cad/calc_modules.py` (4 GB, needs pypardiso and `landing.npz`).
+Changed 23 December, 03:45 UTC. Not frozen.
+- **Build h9a:** 1,122 parts, 35.692 kg, centre of mass 20.6 mm below the axle, `checks.py body` 0 problems (`--full` and `sweep.py` not yet run on it).
+- **h9a FAILED the level fall (`calc_drop.py`, `LEVEL`), at the bend notches:** where the flange of pan or deck ends beside its notch, over the bonded strip. Pan 799 MPa with the axle level, 1,388 with it 2 deg off; deck 266 MPa 2 deg off
+  (193 allowed / 1.15). The one-wheel falls and the rim's edge are low at the same places (1,414 and 540 MPa). Everything else in the level fall with the axle level: plates 9.7, ring 7.9, drive housing 5.7, mast box 4.4.
+- **In work:** new ends of the sheets (`body.bent`, `body.end_strips`): round relief of 2.5 mm radius or more, strip clear of the bend. Tried on the end piece alone first, refined until two meshes differ by less than 5 %;
+  a frame run only when the end piece holds 1.5 times the force the frame puts there.
+- **Holds on h9a (landing of the coarse mesh):** all modules, `calc_modules.py table`, judged at 80 % rebound of the tread and the same at 100 and 64 %; lowest: rear belt panel 1.20, wall of the rear bay 1.29, mast servo 1.32 of 1.15.
+- **Not yet proven:** battery rows with the steel inserts, drawer at the new loads, landing on the fine mesh, arms on their plate and `--finer`, `calc_plate.py`, `calc_arm.py`, `calc_body.py` after its last edits.
+- **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
+- **To go on:** `calc_drop.py --only=frame` (needs 41 GB if all loads are solved at once; it now solves them in blocks).
 
 ## What the next owner must know
-**Limits agreed:** robot 35.7 kg as built (`iface.M_ROBOT`), cargo at most 4 kg (2 per drawer, 2 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else
-1.5, only LC7b 1.2. Seam between wheel and plate 3 mm, the wheel itself uses 0.6 of it: no contact at 50 N. Nothing may touch in any load case. Centre of mass at least 15 mm below the axle with 2 kg in the
-rear bay (15.9 now).
+**Limits agreed:** robot 35.7 kg as built (`iface.M_ROBOT`), cargo at most 4 kg (1.5 per drawer, 1 in the rear bay). Landing 0.22 m empty, 0.20 m with 4 kg: factor 1.15 against yield at every pitch. Everything else
+1.5, only LC7b 1.2. Seam between wheel and plate 3 mm, the wheel itself uses 0.6 of it: no contact at 50 N. Nothing may touch in any load case. Centre of mass at least 15 mm below the axle with 1 kg in the
+rear bay (`calc_body.py` prints it).
 
 **Runs on the final build, each must end well:** `checks.py --full`, `calc_body.py`, `calc_plate.py` (5 GB, half an hour), `calc_drop.py`, `calc_arm.py`, `calc_room.py` (wheel), `fea.py body`,
 `fea.py arm`, `sweep.py`, `sequence.py`, `service.py`, `packing.py`, `bom.py`. `cad/freeze.py` runs all of them on one commit; to work on a copy with one build for many runs:

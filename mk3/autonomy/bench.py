@@ -101,6 +101,7 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
     if res == "collision":
         rec["hit"] = sim.hits[-1]
         rec["at_fault"] = sim.hits[-1]["at_fault"]
+        rec["ran_into_it"] = sim.hits[-1]["kind"] == "pedestrian" and not rec["at_fault"]      # it stood or gave way; a collision all the same
     return rec
 
 
@@ -123,7 +124,7 @@ def summary(E):
     low = float(beta.ppf(0.05, len(ok), n - len(ok) + 1)) if ok else 0.0        # one-sided, exact: what the number of episodes proves
     f = [e["failure"] for e in E]
     spl = [e["spl"] for e in E if "spl" in e]
-    return dict(n=len(E), success=round(len(ok) / n, 4), success_95=round(low, 4), collisions=f.count("collision"), at_fault=sum(bool(e.get("at_fault")) for e in E), timeouts=f.count("timeout"),
+    return dict(n=len(E), success=round(len(ok) / n, 4), success_95=round(low, 4), collisions=f.count("collision"), at_fault=sum(bool(e.get("at_fault")) for e in E), ran_into_it=sum(bool(e.get("ran_into_it")) for e in E), timeouts=f.count("timeout"),
                 errors=f.count("error"), falls=sum(e.get("falls", 0) for e in E), leans=sum(e.get("leans", 0) for e in E), t_lean=round(sum(e.get("t_lean", 0) for e in E), 1), shoulder_m_per_km=round(1000 * sum(e.get("shoulder", 0) for e in E) / max(sum(e.get("path", 0) for e in E), 1e-3), 1), time=round(float(np.mean([e["time"] for e in ok])), 1) if ok else None,
                 v_mean=round(float(np.mean([e["v_mean"] for e in ok])), 2) if ok else None, spl=round(float(np.mean(spl)), 3) if spl else None)
 

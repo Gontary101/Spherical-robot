@@ -215,22 +215,39 @@ def side_plate():
     return solid(s.cut(*w).clean())
 
 
-PAN_X = (-138.0, -70.0, 0.0, 70.0, 138.0)
+PAN_X = (-132.0, -70.0, 0.0, 70.0, 132.0)
 DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
 
 
-def bent(n, t, z0, top, end, ri):
-    """Sheet z0 ... z0 + t between the plates with a flange up to `top` on both sides, |x| to `end`; bends with the inner radius ri, and beside each a notch, without which the brake would tear the sheet."""
-    a, ro, w = X_END[n], ri + t, 1.2 * t
+DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
+FLANGE = {"pan": 144.0, "deck": DECK_F}
+BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
+RELIEF = 2.5
+
+
+def relief(n, more=0.0):
+    """Round relief beside the end of a flange (at +x, +y), without which the brake would tear the sheet: it ends in a half circle inside the bend line. more: wider by this, for what lies under the sheet."""
+    end, ro, z = FLANGE[n], BEND[n][0] + BEND[n][1], BEND[n][2]
+    c, y = end + RELIEF, YP - ro
+    return fuse(box(end - more, end + 2 * RELIEF + more, y, YP + 1, z - 9, z + 9), cyl(RELIEF + more, (c, y, z - 9), (c, y, z + 9)))
+
+
+def bent(n, top):
+    """Sheet between the plates with a flange up to `top` on both sides, |x| to FLANGE; bends with the inner radius ri."""
+    (t, ri, z0), a, end = BEND[n], X_END[n], FLANGE[n]
+    ro = ri + t
     c = lambda r: cyl(r, (-end, YP - ro, z0 + ro), (end, YP - ro, z0 + ro))
     f = box(-end, end, YP - ro, YP, z0, z0 + ro).intersect(c(ro)).cut(c(ri)).fuse(box(-end, end, YP - t, YP, z0 + ro, top))
-    gap = [box(-end, end, YP - ro, YP + 1, z0 - 1, z0 + t + 1)] + [box(*sorted((m * end, m * (end + w))), YP - ro + w / 2, YP + 1, z0 - 1, z0 + t + 1).fuse(cyl(w / 2, (m * (end + w / 2), YP - ro + w / 2, z0 - 1), (m * (end + w / 2), YP - ro + w / 2, z0 + t + 1))) for m in (1, -1)]
+    corner = [box(*sorted((m * (end - 4), m * (end + 1))), YP - t - 1, YP + 1, top - 4, top + 1).cut(cyl(4.0, (m * (end - 4), YP - t - 1, top - 4), (m * (end - 4), YP + 1, top - 4))) for m in (1, -1)]
+    f = f.cut(*corner)
+    r = relief(n)
+    gap = [box(-end, end, YP - ro, YP + 1, z0 - 1, z0 + t + 1), r, r.mirror("YZ")]
     s = box(-a, a, -YP, YP, z0, z0 + t).cut(*gap, *map(c2, gap))
     return s.fuse(f, c2(f))
 
 
 def belly_pan():
-    return solid(bent("pan", TP, ZB[0], -161.0, DECK_F + 12, 1.5).cut(*_ends()).clean())        # ends as at the deck
+    return solid(bent("pan", -161.0).cut(*_ends()).clean())        # ends as at the deck
 
 
 def _ends():
@@ -240,19 +257,18 @@ def _ends():
 
 def deck():
     """At its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too."""
-    s = bent("deck", TD, ZD[0], -72.0, DECK_F, 2.5)                 # the windows leave 28 mm at the ends
+    s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
     return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends()).clean())
 
 
-DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
 STRIP = (124.0, 2.0, 32.0)             # x, thickness, |y| from
 
 
 def end_strips(n):
-    """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet with up to 2 kN (calc_drop.py)."""
-    (a, t, y), b, z = STRIP, X_END[n], (ZB if n == "pan" else ZD)[0]
-    s = box(a, b, y, YP, z - t, z)
-    r = box(a, b, -YP, -y, z - t, z)
+    """Bonded under both ends of a sheet: when the wheel's edge lands on the rim, the plate leans on the last few mm of the sheet (calc_drop.py). They end 2 mm before the bend: over it the bond would end in a wedge and peel."""
+    (a, t, y), b, z, end = STRIP, X_END[n], BEND[n][2], FLANGE[n]
+    s = fuse(box(a, b, y, YP - sum(BEND[n][:2]) - 2, z - t, z), box(end + 2 * RELIEF, b, y, YP, z - t, z)).cut(relief(n, .5))
+    r = s.mirror("XZ")
     return s, c2(s), r, c2(r)
 
 

@@ -1,7 +1,8 @@
 """Every behaviour of the stack by itself, with somebody close by: 0.5, 0.9 or 1.5 m of air to the robot, in front, behind or beside, standing there
 or walking up to it at 0.5 to 1.3 m/s, just when the behaviour begins. Mark: no case in which the robot's own motion takes air away from
 the person while there is less than 0.25 m of it (person held still, robot moved, summed over the time it is below; 10 mm for the noise of standing).
-    peopletest.py <n> [first] [behaviour]      NOGATE=1: without stack._gate, to see that the test finds what it is there for"""
+    peopletest.py <n> [first] [behaviour]      NOGATE=1: without stack._gate, to see that the test finds what it is there
+    for; FRONT=1: they all walk up from the front"""
 import sys; import os; sys.path.insert(0,os.environ.get('AUT',os.path.join(os.path.dirname(os.path.abspath(__file__)),'..')))
 import numpy as np, math, time, navworlds, fast
 from planner import ARMS,BALL,Caps
@@ -28,6 +29,7 @@ class Walker:
 R=[]; t0=time.time()
 for k in range(first,first+n):
     r=np.random.default_rng(9000+k); what=only or WHAT[k%len(WHAT)]; d=(.5,.9,1.5)[k//len(WHAT)%3]; side=(0,math.pi,math.pi/2,-math.pi/2)[r.integers(4)]+r.uniform(-.35,.35); up=bool(k//(3*len(WHAT))%3) or what=='start'
+    if 'FRONT' in os.environ: side,up=float(r.uniform(-.35,.35)),True
     v=float(r.uniform(.5,1.3)); u=np.array([math.cos(side),math.sin(side)]); s=.5
     while air(0,0,0,u*s)<d: s+=.01
     t1={'start':2.6}.get(what,3.6); t1=max(t1,2.5/v+.3); B=9.7; W=[(-B,0,.1,B,3.2,0),(B,0,.1,B,3.2,0),(0,B,B,.1,3.2,0),(0,-B,B,.1,3.2,0)]; st=[]
