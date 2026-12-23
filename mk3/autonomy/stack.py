@@ -16,18 +16,16 @@ import paths  # noqa: F401
 import fast
 import spec
 from health import Health
-from local_planner import FOOT, LocalPlanner, View
+from local_planner import A_STOP, FOOT, REACT, W_STOP, LocalPlanner, View
 from match import Matcher
 from perception import AXLE, CELL, ElevationMap, Tracker, holding
-from planner import ARMS, BALL, Caps, GlobalPlanner, Terrain
+from planner import ARMS, BALL, RESERVE, Caps, GlobalPlanner, Terrain
 
 UP = spec.MAST_TRAVEL * 1e-3                                       # the LiDAR's mast: up, except as a ball, unfolding and getting up
 LIDAR_Z = spec.LIDAR_Z0 * 1e-3 + UP
-RESERVE = 0.20                                # m before a rim on the map: the 0.10 wanted in the world, 0.03 by which the map can still be wrong, 0.07 for what
-                                              # the feet went on beyond the law in the worst of 75 runs (body rocking, position jitter)
 UNSEEN = 0.10                                 # m before ground that has not been seen: where a rim may be
 _ARMS = np.array(ARMS)
-REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
+PARTS = np.array([(a, b) for a in (-FOOT, FOOT) for b in (-0.05, 0.05)] + [(0.0, -0.11), (0.0, 0.11)])       # corners of the feet, tyres, from the axle
 LATENCY = 0.05                                # s from scan to command (measured compute time plus transport)
 wrap = lambda a: math.remainder(a, 2 * math.pi)  # noqa: E731
 
@@ -71,7 +69,8 @@ class Autonomy:
         self.v = self.w = self.v_was = 0.0
         self.held_w, self.went = 0, 1                             # ticks it was told to turn and did not; the way it last drove
         self.look, self.looked, self.t_look = None, None, 0.0      # turning to see unseen ground (_look); the last such place
-        self.shy = None                                            # the rim it has turned away from (_shy)
+        self.at_rim, self.rim_at, self.way_out = 0, None, None          # ticks for which the drops have let nothing through, where, and the way out (_off_the_rim)
+        self.since = None                                          # where and since when it has been standing (_stands_for_good)
         self.back = None                                           # going back because the robot did not follow (_touched)
         self.acc = (0.0, 0.0)                                      # how speed and turn rate changed since the last tick, per second
         self.held, self.touches = 0, []                            # ticks without moving although told to; where that was
@@ -136,7 +135,7 @@ class Autonomy:
     def _anew(self, pos):
         """Set down somewhere: what it knew lies elsewhere now. It looks round again and stands until it is told where this place is in the map."""
         self.adrift, self.map, self.k, self.start, self.p2m, self.tracker = False, None, 0, None, None, None
-        self.edge = self.escape = self.look = self.looked = self.line = self.touch = self.shy = self.back = None
+        self.edge = self.escape = self.look = self.looked = self.line = self.touch = self.back = self.way_out = self.since = None
         self.trail, self.n_stuck, self.stuck_at, self.turned, self.far_was, self.touches = [], 0, [], [], math.inf, []
         self.local.reset()
         if self.goal is not None and self.goal["frame"] == "odom":     # a place beside the robot, not in the map: it means nothing any more
@@ -180,9 +179,26 @@ class Autonomy:
         if not math.isfinite(self.field.far_at(self.pos[:2])):
             j = [q for q in self.field.atlas.jams if q[3] > self.t] if self.field.atlas is not None else []
             return f"the way is too narrow at ({j[-1][0]:.1f}, {j[-1][1]:.1f}), and there is no other" if j else "no way there: everything around it is closed"
+        if self.given_up or self.state == "unsure" and self.t - self.there > 30.0:
+            return self.given_up or self.UNSURE
         if self.n_stuck >= 8:
             return f"tried {self.n_stuck} times, did not get through"
         return None
+
+    given_up, UNSURE = "", "I think I am there, but I am not sure of my place"
+
+    def _stands_for_good(self, t, after=30.0):
+        """It stands, has somewhere to go, waits for nobody: after 30 s it says so and why, instead of trying in silence."""
+        x, y, a = *self.pos[:2], self.yaw
+        s = self.since
+        if (s is None or self.arrived or self.wait or self.on_edge or self.low or self.state == "unsure" or math.dist((x, y), s[1:3]) > 0.15 or abs(wrap(a - s[3])) > 0.6
+                or any(math.dist((x, y), q[1:3]) < 1.5 for q in self.movers)):
+            self.since, self.given_up = (t, x, y, a), ""
+        elif t - s[0] > after:
+            if not self.given_up:
+                why = "the ground falls away beside me, and no motion leads away from it" if self.at_rim > 10 else {"wall": "something is in the way", "person": "somebody is in the way"}.get(self.stopped_by, self.why["why"])
+                self.given_up = f"I cannot get out by myself at ({x:.1f}, {y:.1f}): {why}"
+            self._say("stuck", self.given_up)
 
     def _shut_in(self, t, after=10.0):
         """There has been no way for 10 s: keeps, once in a run, everything that was decided on, so that the stand can be explained from the file
@@ -289,7 +305,9 @@ class Autonomy:
         self.terrain.update(pos[:2], 96 if self.k % 4 == 0 else 56)
         if self.k % 10 == 0 and len(p["lidar"]) and not self.low:
             self.loose = holding(p["lidar"] @ R.T)
-        self.view = View(self.terrain, self.map, pos[:2], t, loose=self.loose)
+        self.terrain.loose = self.loose
+        self.terrain.passes(t, self.v, self.w)
+        self.view = View(self.terrain, self.map, pos[:2], t)
         t2 = time.process_time()
         if p["map_pose"] is not None:
             m = p["map_pose"]
@@ -299,6 +317,7 @@ class Autonomy:
         self.k += 1
         self.busy = bool(p.get("busy")) and not mode_climb(p)
         self.on_edge = p.get("busy") or mode_climb(p) or (self.edge is not None and self.edge_phase == "climb")
+        self.view.rims &= not self.on_edge
         if self.news is not None:
             i, j = self.map.idx(pos[0], pos[1])
             if not self.news[3] or not self.on_edge and math.hypot(self.terrain.sx[i, j], self.terrain.sy[i, j]) < fast.ACROSS[0]:
@@ -337,6 +356,7 @@ class Autonomy:
         t3 = time.process_time()
         if not turning:
             self._behave(p)
+            self._stands_for_good(t)
         # the edge being crossed, or, until the robot is off it again, the one it has given up
         if self.edge is not None and self.edge_phase == "climb":
             self.line = (*self.edge["p"], *self.edge["n"])
@@ -418,8 +438,8 @@ class Autonomy:
         if self.view.Dl.min() > 2.9:
             return v, w
         x, y, th, v0, w0 = self._x0()
-        room, need, rim = self._rims(x, y, th)
-        room = room - self._shy(room, rim)
+        room, need = self._rims(x, y, th)
+        room = room - RESERVE
         on = need(v0 + 0.1 * self.acc[0], w0 + 0.1 * self.acc[1], REACT)      # to stop from what it does now: the speed it takes up goes on for a moment
         best = (0.0, 0.0, 0.0)
         for a, b in ((v, w), (v, 0.0), (0.0, w)):
@@ -448,14 +468,14 @@ class Autonomy:
 
     def _rims(self, x, y, th):
         """Room of each foot and tyre to the next drop, and what they need of it to stop from a speed and turn rate."""
-        P = np.array([(a, b) for a in (-FOOT, FOOT) for b in (-0.05, 0.05)] + [(0.0, -0.11), (0.0, 0.11)])
+        P = PARTS
 
         def towards(h):
             c, s = math.cos(h), math.sin(h)
             r = np.c_[c * P[:, 0] - s * P[:, 1], s * P[:, 0] + c * P[:, 1]]
             d, g = self.view.rim(x + r[:, 0], y + r[:, 1])             # room, direction in which it grows
-            return d, -(g[:, 0] * c + g[:, 1] * s), g[:, 0] * r[:, 1] - g[:, 1] * r[:, 0], [x, y] + r - g * d[:, None]
-        d, A, B, rim = towards(th)
+            return d, -(g[:, 0] * c + g[:, 1] * s), g[:, 0] * r[:, 1] - g[:, 1] * r[:, 0]
+        d, A, B = towards(th)
 
         def need(v, w, react):
             a, b = A, B
@@ -465,31 +485,71 @@ class Autonomy:
             p, q = np.maximum(a * v, 0.0), np.maximum(b * w, 0.0)
             s = p * (react + abs(v) / 2 / A_STOP) + q * (react + abs(w) / 2 / W_STOP)
             return s if s.ndim == 1 else s.max(0)
-        return d, need, rim
+        return d, need
 
-    AWAY, MORE, TURNS = 0.10, 0.15, 3
+    CREEP, SAME = (0.2, 0.4), 0.02                                # m/s, rad/s on the way out from a rim; m by which the map differs from tick to tick
+    OUT = [(math.radians(q), d, 0.0) for q in (0, 8, -8, 15, -15, 25, -25, 40, -40, 60, -60, 90, -90) for d in (0.8, -0.8)] + [
+        (math.radians(q), d, k) for q in (0, 2, -2) for d in (2.4, -2.4) for k in (0.05, -0.05, 0.1, -0.1, 0.2, -0.2, 0.4, -0.4)]      # turn on the spot, then m, 1/m
 
-    def _shy(self, d, rim):
-        """What to keep from a rim: RESERVE, and once the robot has turned away from it MORE than where that was, or it goes to and fro between a
-        planner that wants past and a limit that stops it. After TURNS of them the place is closed to the planner for a minute."""
-        i, q = int(np.argmin(d)), self.shy
-        m, at = float(d[i]), rim[i]
-        if q is not None and (math.hypot(*(at - q["p"])) > 1.0 or self.t - q["t"] > 60.0):
-            q = self.shy = None
-        if q is None:
-            if m < RESERVE + 0.25:
-                self.shy = dict(p=at.copy(), near=m, out=False, n=0, line=RESERVE, t=self.t)
-            return RESERVE
-        if not q["out"]:
-            q["near"] = min(q["near"], m)
-            if m > q["near"] + self.AWAY:
-                q["out"], q["n"], q["t"], q["line"] = True, q["n"] + 1, self.t, min(max(RESERVE, q["near"] + self.MORE), RESERVE + 0.35)
-                if q["n"] == self.TURNS:
-                    self.field.blocked.append((float(at[0]), float(at[1]), 0.6, self.t + 60.0))
-                    self._say("drive", "turned back from this rim three times: closed", rim=[round(float(a), 2) for a in at])
-        elif m < q["line"] + 0.05:                                  # there again
-            q["out"], q["near"] = False, m
-        return q["line"]
+    def _off_the_rim(self, v, w, a, b):
+        """Nearer to a drop than the law of the feet allows (a map that has moved by some centimetres is enough), hardly any command passes it, and the planner
+        does not know which. After 1.5 s there: a turn and a slow piece of an arc on which no part that is over the line comes nearer to the drop, or to
+        ground that has not been seen, than it was, no other comes over it, and which ends farther away."""
+        V = self.view
+        if V is None or self.on_edge or not V.rims or self.goal is None or self.arrived or self.wait:
+            self.at_rim, self.way_out = 0, None
+            return a, b
+        x0 = self._x0()[:3]
+        near = self._parts(np.array([x0]), V.Dl)[0]
+        if near.min() > RESERVE + (0.02 if self.way_out else -0.02):
+            self.at_rim, self.way_out = 0, None
+            return a, b
+        self.at_rim += 1
+        if self.way_out is None or (near >= self._parts(np.array([self.rim_at]), V.Dl)[0]).all():
+            self.rim_at = x0
+        if self.at_rim <= 15:
+            return a, b
+        way = self.way_out
+        if way is None or self._frees(wrap(way[0] - x0[2]) if way[3] else 0.0, *way[1:3])[1] < 0.02:
+            best = max((self._frees(*q)[0] - 0.02 * abs(q[0]) - 0.005 * abs(q[1]), q) for q in self.OUT)
+            way = (wrap(x0[2] + best[1][0]), *best[1][1:], True) if best[0] > 0.005 else None
+        self.way_out = way
+        if way is None:
+            return a, b
+        self._say("recover", "too near to a drop: slowly away from it")
+        q = wrap(way[0] - x0[2]) if way[3] else 0.0
+        if abs(q) > 0.03:
+            return 0.0, math.copysign(min(self.CREEP[1], max(3.0 * abs(q), 0.15)), q)
+        self.way_out = (*way[:3], False)
+        u = math.copysign(self.CREEP[0], way[1])
+        return u, u * way[2]
+
+    def _parts(self, poses, D):
+        """What the map D says at each corner of the feet and tyre, for every pose (x, y, heading)."""
+        c, s = np.cos(poses[:, 2:]), np.sin(poses[:, 2:])
+        return self.view.rim(poses[:, :1] + c * PARTS[:, 0] - s * PARTS[:, 1], poses[:, 1:2] + s * PARTS[:, 0] + c * PARTS[:, 1], D)
+
+    def _frees(self, turn, d, k=0.0):
+        """A turn on the spot and then d m on an arc of curvature k (1/m): how much farther from the rim (m) that brings the nearest part, up to where the
+        rule of _off_the_rim ends it: at the end and at the best."""
+        V, D = self.view, np.minimum(self.view.Dl, self.view.unseen + RESERVE - UNSEEN)
+        G, W = V.beside_rims(RESERVE - UNSEEN)
+        x, y, th = self._x0()[:3]
+        r, q = np.arange(0.05, abs(d) + 0.01, 0.05) * math.copysign(1.0, d), np.linspace(0.0, turn, 2 + int(abs(turn) / 0.08))
+        h, l = th + turn + k * r, th + turn + 0.5 * k * r
+        P = np.r_[[self.rim_at], np.c_[np.full(len(q), x), np.full(len(q), y), th + q], np.c_[x + r * np.cos(l), y + r * np.sin(l), h]]
+        m = self._parts(P, G)
+        ok = ((self._parts(P[1:], D) >= RESERVE) | (m[1:] >= np.maximum(m[0], m[1]) - self.SAME)).all(1)
+        n = len(ok) if ok.all() else int(np.argmin(ok))
+        if n <= len(q):                                             # the turn alone brings nothing
+            return 0.0, 0.0
+        g = m[1:n + 1].min(1) - m[1].min()
+        if g[len(q):].max() < 0.02:
+            return 0.0, 0.0
+        free = np.array([V.clearance(*p, D=W) for p in P[1:n + 1]])
+        ok = free >= min(free[0], 0.02) - self.SAME
+        n = n if ok.all() else int(np.argmin(ok))
+        return (float(min(g[len(q):n].max(), 0.4)), float(g[:n].max())) if n > len(q) else (0.0, 0.0)
 
     FREE, QUICK, SLOW = 0.45, 0.3, 0.25           # m of air to people for whatever part moves faster than QUICK (m/s), and at any speed
 
@@ -504,11 +564,12 @@ class Autonomy:
         or refuse. way: what the planner means to do after this command; without it the command is taken to go on. The largest share of it
         that fast.apart lets pass is given, else turning alone, else nothing."""
         V, P, x0 = self.view, self._crowd(), self._x0()
+        D = V.D if self.way_out is None else V.beside_rims(RESERVE - UNSEEN)[1]
         U = np.array([[v, w]]) if way is None else np.array(way[:20])
         if way is not None:                                        # as it goes on from what the drops and the ground have left of the command
             U *= [min(abs(v) / max(abs(U[0, 0]), 1e-6), 1.0), min(abs(w) / max(abs(U[0, 1]), 1e-6), 1.0)]
             U[0] = v, w
-        ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, 0.06, V.D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
+        ask = lambda U: fast.apart(x0, U, P, LATENCY, self.FREE, self.QUICK, self.SLOW, 0.06, D, V.c[0], V.c[1], CELL, V.n, BALL, _ARMS)  # noqa: E731
         self.stopped_by = ""
         for a, b in [(k, k) for k in (1.0, 0.75, 0.5, 0.3, 0.15)] + [(0.0, 1.0), (0.0, 0.5)]:
             if a == 0.0 and abs(w) < 0.05:
@@ -546,7 +607,9 @@ class Autonomy:
             v = min(max(v, -0.8), 0.8)
         if self.sure is not True:
             v = min(max(v, -0.5), 0.5)
-        a, b = self._feet(self._guard(v, w), w)
+        a, b = self._off_the_rim(v, w, *self._feet(self._guard(v, w), w))
+        if self.way_out is not None:
+            v, w, hold, request, way = a, b, False, None, None
         if self.view is not None:
             if abs(a) + abs(b) > 0.01:
                 a, b = self._gate(a, b, way)
@@ -589,7 +652,7 @@ class Autonomy:
             return 0.0
         i, j = [int(np.clip((q - o) / CELL, 0, V.n - 1)) for q, o in ((y, V.c[1]), (x, V.c[0]))]
         near = min((math.hypot(q[0] + t * q[2] - x, q[1] + t * q[3] - y) - q[4] for q in self._crowd() for t in (0.0, 0.5)), default=9.0) - self.SLOW
-        return round(float(np.clip(min(V.Dw[i, j], V.Dl[i, j] + V.BEYOND, V.unseen[i, j], near), 0.0, far)), 2)
+        return round(float(np.clip(min(V.Dw[i, j], V.Dl[i, j] + Terrain.BEYOND, V.unseen[i, j], near), 0.0, far)), 2)
 
     def _rooms(self, far=2.0, r=0.32):
         """Metres that the folded robot (a disc) can roll straight from here in the directions k * 22.5 deg of the odometry frame. Where it already is
@@ -600,7 +663,7 @@ class Autonomy:
         d, a = np.arange(0.0, far + 1e-6, CELL), np.arange(16) * math.pi / 8
         X, Y = self.pos[0] + np.outer(np.cos(a), d), self.pos[1] + np.outer(np.sin(a), d)
         i, j = [np.clip(((q - o) / CELL).astype(int), 0, V.n - 1) for q, o in ((Y, V.c[1]), (X, V.c[0]))]
-        room = np.minimum(np.minimum(V.Dw[i, j], V.Dl[i, j] + V.BEYOND), V.unseen[i, j])
+        room = np.minimum(np.minimum(V.Dw[i, j], V.Dl[i, j] + Terrain.BEYOND), V.unseen[i, j])
         for q in self._crowd():
             for t in (0.0, 0.5):
                 room = np.minimum(room, np.hypot(X - q[0] - t * q[2], Y - q[1] - t * q[3]) - q[4] - self.SLOW)
@@ -696,6 +759,11 @@ class Autonomy:
         if mode == "climb":
             return self._carried()
         if d < self.goal["r"] + 0.05 and (h_goal is None or abs(wrap(h_goal - self.yaw)) < 0.12):
+            if self.sure is not True:                              # by a provisional map it can be the same place in another street
+                self.there = self.there if self.state == "unsure" else self.t
+                self._say("unsure", self.UNSURE)
+                self._out(0, 0, hold=True)
+                return
             self.arrived = True
             self._say("arrived", "at the goal", error=round(d, 2))
             self._out(0, 0, hold=True)

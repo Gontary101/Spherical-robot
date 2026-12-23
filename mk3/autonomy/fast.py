@@ -12,9 +12,9 @@ except ImportError:
 
 
 @njit(cache=True, fastmath=False)
-def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
+def sweep(V, F, B, R, Rb, arc, DX, DY, maxit, tol):
     """Value iteration on (heading, y, x) with in-place updates in four alternating orders. V: (K, n, m), inf where unknown;
-    F, B: cost of one step forward / back from each state; R: turning on the spot from k to k + 1 (same place); arc: extra for
+    F, B: cost of one step forward / back from each state; R, Rb: turning on the spot from k to k + 1 and back (same place); arc: extra for
     turning by one while driving. Returns the number of sweeps."""
     K, n, m = V.shape
     for it in range(maxit):
@@ -45,7 +45,7 @@ def sweep(V, F, B, R, arc, DX, DY, maxit, tol):
                                     w = min(V[k, ii, jj], V[kp, ii, jj] + arc[k], V[km, ii, jj] + arc[km]) + f
                                     if w < v:
                                         v = w
-                        w = min(V[kp, i, j] + R[k, i, j], V[km, i, j] + R[km, i, j])
+                        w = min(V[kp, i, j] + R[k, i, j], V[km, i, j] + Rb[km, i, j])
                         if w < v:
                             v = w
                         if v < v0:
@@ -755,11 +755,13 @@ W_SPEED, W_NEAR, W_HIT, W_TIP, W_BLIND, W_CORNER, W_PERSON, W_BUMP, W_BACK, W_ST
 
 
 @njit(cache=True)
-def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
+def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unseen, hidden, low, rim, cx, cy, cell, n, ball, arms, V, ang, ox, oy, pc, vmax, P, brake, react, prev,
             watch, v_climb, dt_people, X, up=4.0, down=4.5):
     """Roll the candidates U (K, T, 2) out and price them. x0: x, y, heading, v, w. D: distance to obstacles; E, Ephi: distance
     to edges and their normals; vstep: speed over low steps; tw0, tw45, bump: twist of the ground and what speed it allows (planner.Terrain, Caps); unseen / hidden: distance to unseen ground / to where somebody may stand unseen; V: time-to-go;
     up, down: how fast the speed may grow and fall, m/s^2.
+    low: distance to drops (one cell: none near); rim: of a foot or tyre from the axle, what it keeps from them, below what it costs, s/m there, s and
+    m/s^2 to stop with: as the last limit has it (stack._feet), or the plan is one that is not let through.
     sx, sy: slope of the ground, mean over a metre (gx, gy: over 0.4 m).
     P (people): x, y, vx, vy, position sigma, speed sigma, radius. X (K, T, 6) receives x, y, heading, v, w, gap to people.
     Returns the costs (s)."""
@@ -768,8 +770,15 @@ def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unsee
     r_ped, vp, G = 0.25, 1.0, 9.81
     c0 = clearance(D, x0[0], x0[1], np.cos(x0[2]), np.sin(x0[2]), cx, cy, cell, n, ball, arms)
     lim = min(0.01, c0 - 0.005)                                       # closer than that already: anything not worse is allowed
-    np_ = len(P)
+    np_, rims = len(P), len(low) > 1
+    d0, dp = np.full(4, 9.0), np.full(4, 9.0)
+    if rims:
+        c, s = np.cos(x0[2]), np.sin(x0[2])
+        for q in range(4):
+            a, b = (rim[0] * (1 - 2 * q), 0.0) if q < 2 else (0.0, rim[1] * (5 - 2 * q))
+            d0[q] = _lin(low, x0[0] + a * c - b * s, x0[1] + a * s + b * c, cx, cy, cell, n)
     for k in range(K):
+        dp[:] = d0
         x, y, th, v, w = x0[0], x0[1], x0[2], x0[3], x0[4]
         cost, blind, trav, seen = 0.0, -1.0, 0.0, 9.0
         pv, pw = prev[0], prev[1]
@@ -805,6 +814,20 @@ def rollout(x0, U, DT, D, E, Ephi, vstep, tw0, tw45, bump, gx, gy, sx, sy, unsee
                     cost += DT * W_HIT * (1.0 + 10.0 * (0.015 - cl))
             if av > vb:
                 cost += DT * 0.8 * (av - vb)
+            if rims:                                                 # drops: near them is dear, over the line no nearer than it is
+                m = 9.0
+                for q in range(4):
+                    a, b = (rim[0] * (1 - 2 * q), 0.0) if q < 2 else (0.0, rim[1] * (5 - 2 * q))
+                    d = _lin(low, x + a * c - b * s, y + a * s + b * c, cx, cy, cell, n)
+                    r = (dp[q] - d) / DT
+                    if r > 0.01:
+                        over = rim[2] + r * (rim[5] + r / 2 / rim[6]) - d
+                        if over > 0:
+                            cost += DT * (10.0 * r + 20.0 * min(over, 0.3))
+                    dp[q], m = d, min(m, d)
+                if m < rim[3]:
+                    q = min((rim[3] - m) / (rim[3] - rim[2]), 1.0)
+                    cost += DT * rim[4] * q * q * (0.1 + av)
             # edges: only square on and slowly
             if _near(E, x, y, cx, cy, cell, n, 9.0) < 0.36:
                 al = abs(np.cos(th - _near(Ephi, x, y, cx, cy, cell, n, 0.0)))

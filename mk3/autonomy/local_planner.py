@@ -15,35 +15,26 @@ from scipy import ndimage as ndi
 
 import fast
 from perception import CELL
-from planner import ANG, ARMS, BALL, PC, Caps, close_gaps
+from planner import ANG, ARMS, BALL, FOOT, PC, RESERVE, SHY, Caps, _dist, close_gaps
 
 DT = 0.1
 T = 30
 A_BRAKE = 3.5                      # planned full braking on level ground, m/s^2
 T_REACT = 0.15                     # command latency plus the jerk limit
 R_PED = 0.25
-FOOT = 0.50                                   # m from the axle to the far end of a foot
 _ARMS = np.array(ARMS)
+NONE = np.full((1, 1), 9.0, np.float32)
+REACT, A_STOP, W_STOP = 0.15, 2.0, 4.0        # s, m/s^2, rad/s^2: no stop took more than this and the settling (tools/stoptest.py)
+RIM = np.array([FOOT, 0.11, RESERVE + 0.01, SHY[0], SHY[1], REACT + 0.1, A_STOP])
 BUMP = np.array([Caps.kick, Caps.kick_free, Caps.kick_gain, Caps.tip, Caps.v_side])
-
-
-# How far the believed position may have slipped (m) since the rim of a drop was last seen (s): the largest values the SLAM agent measured in two
-# drives for a point 0.8 m from the robot, creeping. Rows: things standing upright on both sides, on one side, nowhere (perception.holding)
-SEEN, SLIP = (0.0, 2.0, 5.0, 10.0, 60.0), np.array([[0.010, 0.018, 0.023, 0.035, 0.155], [0.015, 0.029, 0.057, 0.072, 0.36], [0.030, 0.055, 0.123, 0.160, 0.53]])
-
-
-def _dist(m):
-    if not m.any():
-        return np.full(m.shape, 3.0, np.float32)
-    return (np.minimum(ndi.distance_transform_edt(~m) * CELL, 3.0) - 0.4 * CELL).astype(np.float32)
 
 
 class View:
     """Clearances around the robot at the map's resolution, recomputed with every scan."""
 
-    def __init__(self, terrain, emap, xy, t, half=80, loose=2):
+    def __init__(self, terrain, emap, xy, t, half=80):
         si, sj, self.c = emap.window(xy, half)
-        self.n = si.stop - si.start
+        self.n, self.G = si.stop - si.start, None
         tall, edge, known = terrain.tall[si, sj], terrain.edge[si, sj], terrain.known[si, sj]
         e = edge > 0
         self.D = _dist(tall)
@@ -55,13 +46,9 @@ class View:
         maybe = out & (terrain.look[si, sj] > 0)                     # a ray should have shown it and did not: a drop, unless the next looks say otherwise
         if maybe.any():
             self.unseen = np.minimum(self.unseen, _dist(maybe) - self.MAYBE)
-        low = terrain.held(si, sj, terrain.low[si, sj] | maybe, t)   # for feet and tyres a rim already
-        self.Dl = _dist(low) - self.BEYOND
-        if low.any():                                               # nearer than a metre the robot's own body hides the rim: from then on only odometry carries it
-            ts = ndi.maximum_filter(np.where(known, emap.t_seen[si, sj], -1e9), 5)
-            i, j = ndi.distance_transform_edt(~low, return_distances=False, return_indices=True)
-            age = np.clip(t - ts[i, j], 0.0, 60.0)
-            self.Dl -= np.where(age < 0.35, 0.0, np.interp(age, SEEN, SLIP[loose])).astype(np.float32)
+        self.Dl = terrain.room(si, sj, t, maybe)                     # for feet and tyres a rim already
+        self.rims = bool(self.Dl.min() < 1.6)
+        self.lows, self.solid = terrain.lows, tall & ~terrain.rim[si, sj] & ~terrain.drop[si, sj]
         self.edges = bool(e.any())
 
         def far(e, phi):
@@ -151,21 +138,28 @@ class View:
         return d
 
     MAYBE = 0.10                            # m more to keep from what may be a drop than from what is only not seen (stack.RESERVE - UNSEEN)
-    BEYOND = 0.034                          # m by which the map shows a rim too far out: a cell with one return from the ground counts as ground to its far end
-                                            # (tools/rimbias.py: median; 95 % below 0.056, most 0.061)
 
-    def rim(self, x, y):
-        """Distance of points to the nearest drop or lower ground behind an edge, and the unit vector in which it grows."""
-        def at(x, y):
+    def rim(self, x, y, D=None):
+        """Distance of points to the nearest drop or lower ground behind an edge, and the unit vector in which it grows; or only what a map D says there."""
+        def at(x, y, D=self.Dl if D is None else D):
             u, v = np.clip((x - self.c[0]) / CELL - 0.5, 0, self.n - 1.001), np.clip((y - self.c[1]) / CELL - 0.5, 0, self.n - 1.001)
-            i, j, D = v.astype(int), u.astype(int), self.Dl
+            i, j = v.astype(int), u.astype(int)
             p, q = v - i, u - j
             return (1 - p) * ((1 - q) * D[i, j] + q * D[i, j + 1]) + p * ((1 - q) * D[i + 1, j] + q * D[i + 1, j + 1])
+        if D is not None:
+            return at(x, y)
         g = np.c_[at(x + CELL, y) - at(x - CELL, y), at(x, y + CELL) - at(x, y - CELL)]
         return at(x, y), g / np.maximum(np.hypot(g[:, 0], g[:, 1]), 1e-6)[:, None]
 
-    def clearance(self, x, y, th, edges=False):
-        return fast.clearance(self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
+    def beside_rims(self, margin):
+        """For the way out from a rim: distance to it (or, plus margin, to unseen ground) without the raggedness of the cells and the age of its parts, over
+        0.15 m; and to what stands there, without the strips along rims that nothing drives on."""
+        if self.G is None:
+            self.G = ndi.gaussian_filter(np.minimum(_dist(self.lows), self.unseen + margin), 3.0, truncate=2.0), _dist(self.solid)
+        return self.G
+
+    def clearance(self, x, y, th, edges=False, D=None):
+        return fast.clearance(D if D is not None else self.Dw if edges else self.D, x, y, math.cos(th), math.sin(th), self.c[0], self.c[1], CELL, self.n, BALL, _ARMS)
 
     def slope(self, x, y):
         i, j = [min(max(int((a - b) / CELL), 0), self.n - 1) for a, b in ((y, self.c[1]), (x, self.c[0]))]
@@ -256,7 +250,7 @@ class LocalPlanner:
         X = np.empty((len(U), T, 6))
 
         def price(U, X):
-            return fast.rollout(x0, U, DT, view.Dw, view.S, view.Sphi, view.vstep, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.c[0], view.c[1], CELL, view.n,
+            return fast.rollout(x0, U, DT, view.Dw, view.S, view.Sphi, view.vstep, view.tw0, view.tw45, BUMP, view.gx, view.gy, view.sx, view.sy, view.unseen, view.hidden, view.Dl if view.rims else NONE, RIM, view.c[0], view.c[1], CELL, view.n,
                                 BALL, _ARMS, field.V, ANG, o[0], o[1], PC, field.vmax, P, brake, T_REACT, self.last, watch, Caps.v_climb, dt_people, X, *((self.rate, self.rate) if self.rate < 4.0 else (4.0, 4.5)))
         J = price(U, X)
         b = int(np.argmin(J))

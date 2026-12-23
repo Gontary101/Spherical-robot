@@ -513,7 +513,13 @@ class FineMap:
             d = (np.where(u[a, b] > 0, 0.09, -0.09) - u[a, b]) / self.CELL
             p = p.copy()
             p[a, b] = self.out[0][np.rint(a + d * line[3]).astype(int).clip(0, self.N - 1), np.rint(b + d * line[2]).astype(int).clip(0, self.N - 1)]
-        m |= tall[k]
+        # Tall things, and what belongs to them: 6 cm round them, where returns from the foot of a wall reach into the floor's last cells here, and holes that were
+        # filled with their height. Left in, `gentle` made a hill of them that reached under the robot, up to 0.2 m high (23 Dec)
+        T = ndi.binary_dilation(tall[k], iterations=3) if tall[k].any() else tall[k]
+        if T.any() and self.sure.any():
+            a, b = ndi.distance_transform_edt(~self.sure, return_distances=False, return_indices=True)
+            T |= ~self.sure & T[a, b]
+        m |= tall[k] | T & ~way
         if m.any():
             p = fast.hold(p, m, (xy[1] - y0) / self.CELL - 0.5, (xy[0] - x0) / self.CELL - 0.5)
         p = fast.gentle(p, way, self.GENTLE * self.CELL)

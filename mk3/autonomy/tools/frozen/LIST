@@ -4,3 +4,4 @@
 2026-12-23 11:36 UTC | 37b8935d | controller c6 | commit 469a39a | big count of drops, missions, slopes; last round
 2026-12-23 14:58 UTC | e22e7269 | controller c6 | commit 686b667 | candidate for the last count, under test since 14:47
 2026-12-23 14:58 UTC | c150fe45 | controller c6 | commit 686b667 | fallback for e22e7269: no cure of the false hill beside walls
+2026-12-23 15:31 UTC | e22e7269 | controller c6 | commit 5ab0c22 | FROZEN, the last version: all counts, controller c6

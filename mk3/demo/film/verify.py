@@ -125,7 +125,7 @@ def check(F, s, every, log):
     def note(pair, d, lim, where, k):
         w = worst.get(pair)
         if w is None or d > w["depth"]: worst[pair] = dict(depth=round(float(d), 5), limit=lim, at=where, frame=k)
-        if d > lim: bad.append(dict(shot=s["id"], frame=k, pair=pair, depth=round(float(d), 5), limit=lim, at=where))
+        if d > lim: bad.append(dict(shot=s["id"], frame=k, pair=pair, depth=round(float(d), 5), limit=lim, at=where)); print(f"  {s['id']} {k} FOUND {pair} {d:.5f} (limit {lim}) at {where}", flush=True)
 
     sink = BF.opt("sink", 0.0)                                   # known answer: press everything that moves this far into the ground
     if sink:
@@ -226,7 +226,7 @@ def check(F, s, every, log):
     if gap[1]: print(f"  the body comes down to {1e3 * gap[0]:.0f} mm above the ground ({gap[1]}, frame {gap[2]})")
     if tyre: print(f"  pads folded by {1e3 * min(tyre):.1f} to {1e3 * max(tyre):.1f} mm (out/pad_on_edge.json; on flat ground 2.3 mm at rest)")
     if skin: print(f"  under the rib of the side pads the printed shell gives by up to {1e3 * max(skin):.1f} mm (calculated)")
-    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), body_above_ground_mm=round(1e3 * gap[0], 1), body_lowest=gap[1:], displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / x[1]["limit"])[:25])); return bad
+    log["shots"][s["id"]] = dict(tyre_mm=[round(1e3 * f(tyre), 2) for f in (min, max)] if tyre else None, shoulder_skin_mm=round(1e3 * max(skin, default=0), 2), body_above_ground_mm=round(1e3 * gap[0], 1), body_lowest=gap[1:], displaced=displaced(), worst=dict(sorted(worst.items(), key=lambda x: -x[1]["depth"] / max(x[1]["limit"], 1e-9))[:25])); return bad
 
 
 def amend(s, new, log):

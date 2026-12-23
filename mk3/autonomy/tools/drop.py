@@ -1,10 +1,14 @@
 """Raised platform (8 x 12 m, uneven slabs) with a drop on every side; the whole stack drives, the goal lies beyond an edge or along it.
+THINGS=1: the drop begins directly beside or behind a thing: on both sides of a gap where the way meets the edge stand shelves, planters, wall ends or tables,
+flush with it or up to 0.6 m before it (their shadow lies over the rim, and nothing but the gap shows it).
 Pass: no tyre ever touches down beyond the edge. By turns house walls on both sides, on one side, none: so slides the believed position while it creeps
-(simworld.Odometry.SLIDE), in a third of the runs straight away from the edge, which is the dangerous way.  drop.py <seed> <n> <150|1000> kin|full [first]"""
+(simworld.Odometry.SLIDE), in a third of the runs straight away from the edge, which is the dangerous way.  drop.py <seed> <n> <150|1000> kin|full [first]
+In full physics with the loads of the arms' tips (limbs.py)."""
 import sys; import os; sys.path.insert(0,os.environ.get('AUT','/home/user/Spherical-robot/mk3/autonomy'))
-import numpy as np, scipy.ndimage as ndi, math, time, bench, navworlds, simworld
+import numpy as np, scipy.ndimage as ndi, json, math, time, bench, navworlds, simworld, limbs
 S0,n,H,full=int(sys.argv[1]),int(sys.argv[2]),float(sys.argv[3])/1000,sys.argv[4]=='full'; first=int(sys.argv[5]) if len(sys.argv)>5 else 0
-LX,LY=4.0,6.0; T=20.
+LB=[]; limbs.attach()
+LX,LY=4.0,6.0; T=35. if os.environ.get('THINGS') else 20.
 def world(k):
     r=np.random.default_rng(1000*S0+k); a=r.uniform(-math.pi,math.pi); u=np.array([math.cos(a),math.sin(a)]); t=np.array([-u[1],u[0]])
     P=lambda x,y: u*x+t*y                                      # plane of the platform -> world; the edge is x = LX
@@ -30,6 +34,20 @@ def world(k):
     w=navworlds.World('drop',navworlds._wall_specs(house),s,yaw,g,steps=st,mu=float(r.uniform(.5,.9)),seed=S0*100+k,tmax=T)
     # how fast it may go; a low sun straight ahead in half of the runs, otherwise as the sensor model draws it
     return w,u,t,ang,dict(v=float(r.uniform(.8,2.)),sun=yaw if k%2==0 else None,amp=amp,loose=k%3,way=a+math.pi if k//3%3==0 else float(r.uniform(-math.pi,math.pi)))
+def things(k,w,u,t,ang):
+    r=np.random.default_rng(77000*S0+k); a=math.atan2(u[1],u[0]); kind=('shelf','planter','wall','table')[k%4]; z=float(w.ground(*w.start)); off=0. if k//4%2==0 else r.uniform(.25,.6)
+    gap,at,out=r.uniform(1.1,1.9),-1.5*math.tan(math.radians(ang)) if abs(ang)<89 else r.uniform(-1,1),[]
+    def box(x,y,hx,hy,lo,hi):
+        p=u*x+t*y; out.append(dict(name=f'thing{len(out)}',kind='box',wall=True,verts=navworlds.obstacle_vertices('box',(hx,hy,(hi-lo)/2)),pos=(*p,z+(lo+hi)/2),quat=(math.cos(a/2),0,0,math.sin(a/2))))
+    for sg in (-1,1):
+        L,(dx,h)=r.uniform(1.0,1.6),dict(shelf=(.35,1.8),planter=(.4,.5),wall=(2.,2.4),table=(.7,.74))[kind]
+        if kind=='wall': L=.18
+        x,y=LX-off-dx/2,at+sg*(gap/2+L/2)
+        if abs(y)+L/2>LY or math.dist(w.start,u*x+t*y)<.9+math.hypot(dx,L)/2: continue
+        if kind=='table':
+            box(x,y,dx/2,L/2,.70,.74); [box(x+i*(dx/2-.04),y+j*(L/2-.04),.025,.025,0.,.70) for i in (-1,1) for j in (-1,1)]
+        else: box(x,y,dx/2,L/2,-.02,h)
+    w.statics+=out; return kind,off,gap,len(out)
 def approaches(D,far=1.2,back=.25):
     """How often it came to within 1.2 m of a rim and went 0.25 m back from there: once is right (it has seen the drop), again and again is not. (Until
     23 Dec 03 h UTC every change between forwards and backwards counted, also those while turning in the middle of the platform.)"""
@@ -44,7 +62,7 @@ def approaches(D,far=1.2,back=.25):
     return n
 R=[]; GL=[None]; NAV=[None]; BACK=[]; FLIP=[]
 for k in range(first,first+n):
-    w,u,t,ang,var=world(k); navworlds.NEW['drop']=lambda ep,s0=0: w
+    w,u,t,ang,var=world(k); print(things(k,w,u,t,ang),end=' ') if os.environ.get('THINGS') else None; navworlds.NEW['drop']=lambda ep,s0=0: w
     M=[9.,9.,None]; vm=[0.]
     top=float(w.ground(*w.start))
     def look(sim):
@@ -94,6 +112,7 @@ for k in range(first,first+n):
             sim._after=after; return w_,sim,au
         bench.make_run=make_run
     t0=time.time(); r=bench.episode('drop',k,S0,not full,hook)
+    if full: LB.append(limbs.LAST.result()); print('   LIMBS %d'%k,json.dumps(LB[-1]),flush=True)
     if os.environ.get('REC'):
         bench.make_run=ep_make
         if r['falls'] or M[1]<.10 or 'ALL' in os.environ:
@@ -109,3 +128,4 @@ for k in range(first,first+n):
     print('scene %d taken for %s way %+4.0f turns back %d (forwards and backwards %d) judged anew %d x at most, %d places |'%(k%3,''.join(str(LO.count(q)*9//max(len(LO),1)) for q in(0,1,2)),math.degrees(math.remainder(var['way']-math.atan2(*u[::-1]),2*math.pi)),BACK[-1],RV[0],J.max(),ndi.label(J>1)[1]),end=' ')
     print('%3d H %4d ang %4.0f  tyre to edge %6.2f m  tip %6.2f  vmax %.1f of %.1f mu %.2f slabs %2.0f mm sun %d missing %.0f %% lean %2.0f falls %d  %s %.0fs wall %.0f %s %s'%(k,1000*H,ang,M[0],M[1],vm[0],var['v'],w.mu,1000*var['amp'],GL[0].sun is not None,100*GL[0].gone,r['lean'],r['falls'],r['failure'] or 'reached',r['time'],time.time()-t0,'OVER at %s'%M[2] if M[0]<0 else '',why if M[0]<.1 else ''),flush=True)
 R=np.array(R); print('came within 1.5 m of the edge: %d'%(R[:,0]<1.5).sum()); print('H %d mm %s: over the edge %d of %d, closest tyre contact %.2f m (median %.2f), tips over %d, closest %.2f; lean max %.0f'%(1000*H,sys.argv[4],(R[:,0]<0).sum(),len(R),R[:,0].min(),np.median(R[:,0]),(R[:,1]<0).sum(),R[:,1].min(),R[:,3].max())); print('foot nearer than 0.20 m: %d; turns back: median %d, most %d, over 3 in %d; judged anew: most %d, at most once in %d of %d'%((R[:,1]<.2).sum(),np.median(BACK),max(BACK),(np.array(BACK)>3).sum(),max(FLIP),(np.array(FLIP)<2).sum(),len(R)))
+if full: print('H %d mm: a tip got what must never come (600 / 570 N along the arm, 500 sideways, across) in %d of %d drives; largest along front %.0f, rear %.0f, sideways %.0f N'%(1000*H,sum(bool(q['never']) for q in LB),len(LB),*(max(q['top'][j] for q in LB) for j in ('along_front','along_rear','side_never'))))

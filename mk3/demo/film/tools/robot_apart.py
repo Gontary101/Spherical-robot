@@ -3,9 +3,10 @@
     ROBOT=<folder with robot_layout.json, robot_build.json> python3 tools/robot_apart.py [shots]      -> robot_apart.json and film_apart.json there; exit 0: no part in another; 1: some are, listed. shots: only the cameras once more
     then, with the same ROBOT and FILM=$ROBOT/film_apart.json: render.py --shots r_apart_front,r_apart_rear
 
-Rule: the drives, the mast and its bays stay in the middle, everything else goes away from the axle's middle along the axle, up or down, in the order of the plan. Each next group (equal parts, or a whole module, drawn
-apart itself before) stops GAP before the first thing that lies on its line. The pieces of a ring (tyre, rim) all go the same way out along their own radius. Screws, washers and nuts stand in line with their hole, HEAD before it
-(up to 28 mm more where another screw is in the way). A few modules go off the axle first, so that air is round them (ASIDE). Cables go to the side they are on. Labels and pads stay on their part.
+Rule: every module slides out along its own mounting direction only and stays whole, or is drawn apart itself along the axle. On the axle, from the middle outwards on both sides: trunk, drive with arm, side plate with its rim,
+everything that is mounted on the plate's outer face (one layer, as it sits there, with its cables, inside the ring of light), hub, shaft, wheel; STEP between one and the next. Straight up: console and bay lid, belt panels,
+mast, computer. Straight down: deck, drawers, belly pan, packs. The pieces of a ring (tyre, rim) all go the same way out along their own radius. Screws stand in full rows of at least ROW, HEAD before their holes; all others, and every
+cable, stay with the part they hold on to. Labels and pads stay on their part.
 Then every pair is held against each other where it hangs, with the meshes of the CAD. It is a drawing: no order of time is shown and nothing moves; the lines are not all those of the assembly."""
 import hashlib
 import json
@@ -26,13 +27,20 @@ DOT = .0016                                                       # m between th
 GAP = .008, .08, .03                                              # m: at least, share of the group's size across its line, at most
 HEAD = .012                                                       # m from the tip of a screw to its hole (a washer: half of that)
 Y, Z = np.array([0, 1.0, 0]), np.array([0, 0, 1.0])
-# What the plan does not say, because a drawing has all of it at once. Left and right are the same.
-FIRST = "axle with mast and bays", r"(left|right) half.*", "rim", r"rim_strip_.", r"led_line_."      # stands in the middle; the halves of the body go left and right; the rims stand before their plates, light line and its strip before the rims. Then the order of the plan
-LAST = r"hemisphere .|(cap|plug|shaft|white_ring\d)_."             # the wheels: beyond every cable
-WHOLE = r"rim|rim_strip_.|led_line_.|hemisphere .|(cap|white_ring\d)_."      # rings and what closes them: nothing hangs in their opening, they stand beyond all that came before
+STEP = .042                                                       # m of air between two modules on the axle
+ROW = 8                                                           # so many equal screws on one part are drawn as a row
+WHOLE = r"rim|(cap|white_ring\d)_."                               # rings and what closes them: nothing hangs in their opening, they stand beyond all that came before
 RING = [("tyre", r"(shell|crown_pad|side_pad)\d+_([LR])", dict(shell=.045, crown_pad=.085, side_pad=.085)), ("rim", r"(plate_rim)_([LR])\d", dict(plate_rim=.04))]      # equal pieces round the axle: each this far (m) out along its own radius, together one group on the axle
-ALONG = [(r"right half", -Y), (r"mast|front bay|bay_R|console|bay_lid|belt panel .", Z), (r"deck.*|belly_pan|.* drawer", -Z), (r"rod_L|rod_R|guide_.*", None)]      # another line than the plan's: up from the axle, down from it, or (None) to the side they are on
-ASIDE = [(r"battery pack .|pack_(top|minus|plus|post\d)_.|lead\d_.", (0, 0, -.10)), (r"computer|comp_(cover|gasket)|clamp", (0, 0, .12)), (r"front drawer", (.12, 0, 0)), (r"rear drawer", (-.12, 0, 0)), (r"belt panel F", (.24, 0, .30)), (r"belt panel R", (-.24, 0, .30)), (r"front bay|console", (.09, 0, 0)), (r"bay_R|bay_lid", (-.09, 0, 0))]      # m: off the axle first, so that each module has air round it
+# module: (what the unit is called that a piece leaves the robot with, or the piece itself). The first that fits; what is left is "gear": it sits on the outer face of a side plate. S: left or right, by the unit's own side
+ARM = r"arm_(tube|tip|hub|ring|act|plug_screw|tipplug_screw|hub_screw|detent_plunger|act_screw)_.\d*|(tip|skate|omni)_\w+"
+MODULES = [("wheel", r"hemisphere .|(cap|plug|white_ring\d)_."), ("hub", r"hub core .|shaft_."), ("pack", r"battery pack .|pack_post\d_."), ("computer", r"computer|comp_\w+|dc_lead|ant_lead"), ("light", r"rim_strip_.|led_\w+_[LR]"), ("plate", r"(left|right) half.*|plate_rim_.\d|grommet_.*|post_insert\d_."),
+           ("mast", r"mast|lidar_cable"), ("trunk", r"axle.*|harness_bay"), ("console", r"console"), ("bay lid", r"bay_lid"), ("panel F", r"belt panel F"), ("panel R", r"belt panel R"), ("deck", r"deck.*|harness_.*"), ("drawer F", r"front drawer"), ("drawer R", r"rear drawer"), ("belly", r"belly_pan")]
+AXLE = "drive", "arm", "plate", "light", "hub", "wheel"             # from the middle outwards; the gear goes with the light, both sit as they do in the robot
+FAR = dict(drive=.115)                                            # m, instead of STEP: the middle has the most to show
+NEAR = dict(arm=.07)                                              # m beyond the module before, though it surrounds it: no STEP
+OFF = {"console": (0, 0, .07), "bay lid": (0, 0, .07), "mast": (0, 0, .36), "panel F": (.10, 0, .41), "panel R": (-.10, 0, .41), "deck": (0, 0, -.06), "drawer F": (.03, 0, -.14), "drawer R": (-.03, 0, -.14), "belly": (0, 0, -.21)}      # m, up and down from the trunk
+BESIDE = dict(pack=-.16, computer=.33)                            # m: these hang so far below or above the gear of their side
+TIGHT = dict(hub=.012)                                            # m, instead of the last one of GAP
 
 
 def dots(t, rng):
@@ -56,9 +64,33 @@ class Apart:
     def __init__(self):
         self.B = RB.Build(); self.plan = json.load(open(os.path.join(FS.ROBOT, RB.OUT))); self.P, self.U = self.plan["pieces"], self.plan["units"]; rng = np.random.default_rng(1); gone = set(self.P) ^ {n for n in self.B.tri if n[-1] != "~"}
         if gone: raise SystemExit(f"NOT CHECKED: plan and layout are not of the same pieces: {sorted(gone)[:6]}")
-        [(x.pop("on", None), x.update({"in": "robot"})) for n, x in self.P.items() if re.fullmatch(r"rim_strip_.|led_line_.", n)]; self.dot = {n: dots(self.B.tri[n], rng) for n in self.P}; self.on = {}; [self.on.setdefault(x["on"], []).append(n) for n, x in self.P.items() if "on" in x]; self.B.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.B.tri.items()}; self.held = self.screws()
+        [(x.pop("on", None), x.update({"in": "robot"})) for n, x in self.P.items() if re.fullmatch(r"rim_strip_.|led_line_.", n)]; self.dot = {n: dots(self.B.tri[n], rng) for n in self.P}; self.on = {}; [self.on.setdefault(x["on"], []).append(n) for n, x in self.P.items() if "on" in x]; self.B.box = {n: (t.min((0, 1)), t.max((0, 1))) for n, t in self.B.tri.items()}; self.of = {n: self.module(n) for n in self.P}; self.held = self.screws(); self.tie()
 
     def family(self, n): return [n, *(q for m in self.on.get(n, []) for q in self.family(m))]
+
+    def module(self, n):
+        """-> (module, side) of a piece"""
+        while "on" in self.P[n]: n = self.P[n]["on"]
+        u, k = self.P[n]["in"], n; S = "L" if self.B.mid[n][1] > 0 else "R"
+        while u != "robot": k, u = u, self.U[u]["in"]
+        if "half" in k: S = "L" if "left" in k else "R"
+        m = next((m for m, p in MODULES if re.fullmatch(p, k)), "gear")
+        if m == "plate" and re.fullmatch(ARM, n): m = "arm"
+        if m == "trunk" and self.chain(n, "mast"): m = "mast"
+        if m == "trunk" and re.fullmatch("drive_[LR]", n): m = "drive"
+        return m, S if m in AXLE or m in BESIDE or m == "gear" else ""
+
+    def chain(self, n, u):
+        """Is this piece in this unit, or in one of its units"""
+        v = self.P[n]["in"]
+        while v not in (u, "robot"): v = self.U[v]["in"]
+        return v == u
+
+    def tie(self):
+        """A cable stays with the largest part of its own module that it is plugged or clamped to"""
+        for n in self.B.wire:
+            L = [m for l in self.B.J["links"] if n in l[:2] for m in [self.B.piece.get(l[0] if l[1] == n else l[1])] if m in self.P and m != n and m not in self.B.wire and self.of[m] == self.of[n]]
+            if L and "on" not in self.P[n]: h = max(L, key=lambda m: self.B.rad[m]); self.P[n]["on"] = h; self.on.setdefault(h, []).append(n)
 
     def screws(self):
         """-> {screw, washer or nut: (part it sits on, line away from it, how far)}: a screw stays before its own hole"""
@@ -68,10 +100,13 @@ class Apart:
             j = B.joint(n) or nut.get(n); below = re.search("_(nut|nwasher)$", n) or n in nut; M = [B.piece[m] for m in j["members"] if m in B.piece] if j else []; M = [m for m in M if B.kind[m] != "fastener"]; h = (M[-1] if below else M[0]) if M else next((m for m in B.touching(n, 9) if B.kind[m] != "fastener"), None)
             if h is None: continue
             d = np.array(j["n"], float) * (1 if below else -1) if j else np.array(self.P[n]["dir"], float); d /= np.linalg.norm(d); v = B.tri[n].reshape(-1, 3) @ d; o[n] = h, d, (HEAD / 2 if "washer" in n else HEAD if below else float(np.ptp(v)) + HEAD)
-        return o
+        kin = lambda n: (re.sub(r"\d+", "#", n), o[n][0].rstrip("0123456789"), tuple(np.round(o[n][1], 1))); many = {}
+        for n in o: many.setdefault(kin(n), []).append(n)
+        for n, (h, d, s) in o.items(): self.of[n] = self.of[h]
+        return {n: (h, d, s if len(many[kin(n)]) >= ROW else 0.0) for n, (h, d, s) in o.items()}
 
-    def unit(self, u):
-        """-> {piece: way from its place in the robot (m)} for everything in unit u"""
+    def unit(self, u, most=GAP[2]):
+        """-> {piece: way from its place in the unit (m)} for everything in unit u"""
         G, B = {}, self.B; side = lambda n: math.copysign(1, B.mid[n][1]) * Y
         for kind, pat, far in RING:                              # the pieces of a ring, out of whichever unit they are in
             for S in "LR":
@@ -84,16 +119,53 @@ class Apart:
         for n, x in self.P.items():
             if x["in"] == u and "on" not in x and n not in self.held and n not in ringed: d = x.get("dir"); G.setdefault((re.sub(r"\d+", "#", n), None if d is None else tuple(np.round(d, 2))), []).append((x.get("t", 1e9), {q: np.zeros(3) for q in self.family(n)}, d, False, n))
         for n, x in self.U.items():
-            if x["in"] == u and (w := self.unit(n)): G[n, None] = [(x["t"], w, x["dir"], True, n)]
+            if x["in"] == u and (w := self.unit(n, most)): G[n, None] = [(x["t"], w, x["dir"], True, n)]
         at, Q = {}, []
-        for _, L in sorted(G.items(), key=lambda g: (next((i for i, p in enumerate(FIRST) if re.fullmatch(p, g[1][0][4])), 10 if re.fullmatch(LAST, g[1][0][4]) else 9), -min(x[0] for x in g[1]))):
-            w = {k: v for x in L for k, v in x[1].items()}; name = L[0][4]; w.update({q: w[h] + d * s for q, (h, d, s) in self.held.items() if h in w and q not in w})
-            w = {k: v + next((np.array(a) for p, a in ASIDE if re.fullmatch(p, name)), np.zeros(3)) for k, v in w.items()}; c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); best = None; line = next(((d if d is not None else side(name)) for p, d in ALONG if re.fullmatch(p, name)), L[0][2])
-            for d in [line] if line is not None else [side(name)] if u == "robot" else [side(name), Z, -Z]:
-                d = np.array(d, float); d /= np.linalg.norm(d); one = c if L[0][3] else self.dot[name]; flat = one - np.outer(one @ d.astype(np.float32), d); s = max((float((b @ d).max()) for _, b in Q), default=0.0) - float((c @ d).min()) if re.fullmatch(WHOLE, name) else out(c, Q, d) if Q else -1.0; s = max(s, 0) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], GAP[2])) if s > 0 else 0.0; best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
-            for n, v in w.items(): at[n] = v + best[0] * best[1]; q = self.dot[n] + at[n].astype(np.float32); a, b = q.min(0), q.max(0); Q.append((q, np.array([[(a, b)[i][0], (a, b)[j][1], (a, b)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])))
+        for _, L in sorted(G.items(), key=lambda g: (g[1][0][4] != "rim", -min(x[0] for x in g[1]))):      # in the order of the plan, backwards: what goes in first stays in the middle
+            w = {k: v for x in L for k, v in x[1].items()}; name = L[0][4]; self.put(at, Q, w, [L[0][2]] if L[0][2] is not None else [side(name), Z, -Z], None if L[0][3] else name, name, most)
         if not Q: return at
         q = np.concatenate([b for _, b in Q]); lo, hi = q.min(0), q.max(0); print(f"  {u}: {len(at)} pieces, {'  '.join(f'{x:.2f}' for x in hi - lo)} m", flush=True); return at
+
+    def put(self, at, Q, w, lines, one=None, name="", most=GAP[2]):
+        """Takes a group (piece: way so far) along the shortest of these lines until it is past all that is there (Q: clouds and boxes), with its screws. one: the piece that says how wide the gap is; at, Q: take it up"""
+        w = dict(w); w.update({q: w[h] + d * s for q, (h, d, s) in self.held.items() if h in w and q not in w}); c = np.concatenate([self.dot[n] + v.astype(np.float32) for n, v in w.items()]); best = None
+        for d in lines:
+            d = np.array(d, float); d /= np.linalg.norm(d); o = c if one is None else self.dot[one]; flat = o - np.outer(o @ d.astype(np.float32), d); s = max((float((b @ d).max()) for _, b in Q), default=0.0) - float((c @ d).min()) if re.fullmatch(WHOLE, name) else out(c, Q, d) if Q else -1.0
+            s = max(s, 0) + float(np.clip(GAP[1] * np.linalg.norm(np.ptp(flat, axis=0)), GAP[0], most)) if s > 0 else 0.0; best = min(best or (9e9, 0), (s, d), key=lambda x: x[0])
+        for n, v in w.items(): at[n] = v + best[0] * best[1]; q = self.dot[n] + at[n].astype(np.float32); a, b = q.min(0), q.max(0); Q.append((q, np.array([[(a, b)[i][0], (a, b)[j][1], (a, b)[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])))
+
+    def robot(self):
+        """-> {piece: way from its place in the robot (m)}: the modules in one row on the axle, above the trunk and below it"""
+        L, at, new = {}, {}, {}
+        for n, m in self.of.items(): L.setdefault(m, []).append(n)
+        for (m, S), N in L.items():                              # every module by itself
+            o = {"L": Y, "R": -Y}.get(S); w = {}; u = {"wheel": "hemisphere ", "hub": "hub core ", "pack": "battery pack "}.get(m, "") + (S if m != "computer" else m); most = TIGHT.get(m, GAP[2])
+            if u in self.U:
+                w = self.unit(u, most); q = [self.dot[n] + v.astype(np.float32) for n, v in w.items()]; Q = [(x, np.array([[(x.min(0), x.max(0))[i][0], (x.min(0), x.max(0))[j][1], (x.min(0), x.max(0))[k][2]] for i in (0, 1) for j in (0, 1) for k in (0, 1)])) for x in q]; rest = {}
+                for n in N:
+                    if n not in w and n not in self.held and "on" not in self.P[n]: rest.setdefault(re.sub(r"\d+", "#", n), []).append(n)
+                for k, M in sorted(rest.items(), key=lambda x: -max(self.late(n) for n in x[1])): self.put(w, Q, {q: np.zeros(3) for n in M for q in self.family(n)}, [o], None, M[0], most)
+            else:
+                for n in N:
+                    if n not in self.held: r = re.fullmatch(RING[1][1], n); c = self.B.mid[n] * [1, 0, 1]; w[n] = RING[1][2]["plate_rim"] * c / np.linalg.norm(c) if r else np.zeros(3)
+                for n in N:
+                    x = n
+                    while "on" in self.P[x]: x = self.P[x]["on"]; w[n] = w[x]
+            w.update({q: w[h] + d * s for q, (h, d, s) in self.held.items() if h in w and q not in w}); new[m, S] = w
+        lost = set(self.P) - {n for w in new.values() for n in w}
+        if lost: raise SystemExit(f"NOT CHECKED: pieces of no module: {sorted(lost)[:9]}")
+        wide = lambda w, o: (min(float((self.dot[n] @ o).min() + v @ o) for n, v in w.items()), max(float((self.dot[n] @ o).max() + v @ o) for n, v in w.items()))
+        for (m, S), w in new.items():
+            if not S: at.update({n: v + np.array(OFF.get(m, (0, 0, 0))) for n, v in w.items()})
+        for S, o in (("L", Y), ("R", -Y)):
+            end = wide(new["trunk", ""], o)[1]; go = 0.0; new["light", S].update(new.pop(("gear", S), {}))
+            for m in AXLE:
+                if (m, S) not in new: continue
+                lo, hi = wide(new[m, S], o); go = go + NEAR[m] if m in NEAR else end + FAR.get(m, STEP) - lo; end = max(end, hi + go); at.update({n: v + o * go for n, v in new[m, S].items()}); print(f"  {m} {S}: {len(new[m, S])} pieces, {go:.3f} m out, to {end:.3f}")
+                if m == "light": mid = go + (lo + hi) / 2
+            for m, z in BESIDE.items():
+                if (m, S) in new: lo, hi = wide(new[m, S], o); at.update({n: v + o * (mid - (lo + hi) / 2) + Z * z for n, v in new[m, S].items()})
+        return at
 
     def late(self, n):
         """When a piece leaves the robot in the plan (s before the end)"""
@@ -122,13 +194,15 @@ def key(): return hashlib.sha256("".join(str(FS.sha(os.path.join(FS.ROBOT, n))) 
 
 
 VIEWS = {"r_apart_front": 27.0, "r_apart_rear": 180.0 - 27.0}      # deg between the robot's front and the camera, seen from above: the axle runs across the picture
-CAMERA = 225.0, 13.0, 90.0                                        # deg from +x, deg over the horizontal, mm of lens: long, so that near and far wheel keep their sizes
-SIZE = 3840, 1650                                                 # pixels
-FILL = .90, .90                                                   # share of the picture's width and height
-FLOOR = .30                                                       # m between the lowest piece and the paper
-PAPER = dict(colour=[.080, .072, .064], wall=4.5, sky=.08)        # a seamless sheet: linear colour; m from the middle to where it bends up; strength of the even light from all around
-LIGHTS = [((-52, 3.4, 3.1), (0, 0, .75), (2.8, 2.2), 260, (1, .965, .92), 110, True), ((158, 3.6, 2.5), (0, 0, .8), (3.4, .35), 330, (.93, .97, 1), 100, True), ((-155, 3.4, 1.9), (0, 0, .8), (.35, 2.4), 220, (.93, .97, 1), 100, True), ((48, 4.2, 1.6), (0, 0, .7), (2.6, 2.0), 80, (.95, .97, 1), 120, True),
-          ((180, 1.5, 7.0), (0, 0, 0), (10, 10), 900, (1, .98, .95), 180, False)]      # deg from the camera's direction (minus: to its left), m from the middle, m high; what it looks at; m; W; colour; deg of its honeycomb; flags keep it off the paper: soft key from the upper left, a narrow edge light from behind on both sides, a weak fill; a large cloth over all of it, the only one that lights the paper: it makes the one even tone and the soft shadow
+CAMERA = 225.0, 6.0, 90.0                                         # deg from +x, deg over the horizontal, mm of lens: long, so that near and far wheel keep their sizes; low, so that the axle runs nearly level
+SIZE = 3840, 1440                                                 # pixels
+FILL = .91, .84, .035                                              # share of the picture's width and height; how much higher than the middle (of the height): room for the shadow below
+FLOOR = .12                                                       # m between the lowest piece and the paper
+PAPER = dict(colour=[.105, .106, .109], wall=4.5, sky=.08)        # a seamless sheet: linear colour; m from the middle to where it bends up; strength of the even light from all around
+LIGHTS = [((-52, 3.4, 3.1), (0, 0, .75), (2.8, 2.2), 180, (1, .97, .93), 110, True), ((152, 3.6, 2.5), (0, 0, .7), (3.0, .9), 520, (.95, .98, 1), 100, True), ((-152, 3.6, 2.1), (0, 0, .7), (3.0, .9), 460, (.95, .98, 1), 100, True), ((48, 4.2, 1.6), (0, 0, .7), (2.6, 2.0), 80, (.96, .98, 1), 120, True),
+          ((180, 1.5, 7.0), (0, 0, 0), (10, 10), 420, (1, 1, 1), 180, False), ((180, .2, 4.5), (0, 0, 0), (2.2, 2.2), 150, (1, 1, 1), 180, False), ((180, 1.6, 4.2), (-5.0, 0, .2), (1.2, 1.2), 420, (1, 1, 1), 100, False)]
+# deg from the camera's direction (minus: to its left), m from the middle, m high; what it looks at (x: towards the camera); m; W; colour; deg of its honeycomb; flags keep it off the paper. Soft key from the upper left, an edge light from behind on both
+# sides, a weak fill; then what lights the paper: a large cloth over all of it, a panel straight above (the soft shadow under the robot) and one that looks at the paper behind the robot: brighter there than in the corners
 
 
 def shots():
@@ -140,8 +214,8 @@ def shots():
     for name, off in VIEWS.items():
         turn = CAMERA[0] - off; w = c @ turned(turn) + [0, 0, up]; a, e = np.radians(CAMERA[:2]); d = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)]); right = np.cross(-d, [0, 0, 1.0]); right /= np.linalg.norm(right); high = np.cross(right, -d); aim, far = (w.min(0) + w.max(0)) / 2, 8.0
         for _ in range(60):
-            q = w - aim - d * far; z = -q @ d; x, y = q @ right / z, q @ high / z; aim = aim + far * ((x.min() + x.max()) / 2 * right + (y.min() + y.max()) / 2 * high); far *= CAMERA[2] / min(FILL[0] * 18 / np.abs(x).max(), FILL[1] * 18 * SIZE[1] / SIZE[0] / np.abs(y).max())
-        pos = aim + d * far; lamps = [dict(at=(FS.STUDIO + np.array([m * np.cos(a + np.radians(g)), m * np.sin(a + np.radians(g)), h])).round(3).tolist(), to=(FS.STUDIO + np.array(to)).tolist(), size=list(size), power=p, colour=list(col), spread=comb, **({"flag": True} if flag else {})) for (g, m, h), to, size, p, col, comb, flag in LIGHTS]
+            q = w - aim - d * far; z = -q @ d; x, y = q @ right / z, q @ high / z; aim = aim + far * ((x.min() + x.max()) / 2 * right + ((y.min() + y.max()) / 2 - FILL[2] * 36 * SIZE[1] / SIZE[0] / CAMERA[2]) * high); far *= CAMERA[2] / min(FILL[0] * 18 / np.abs(x).max(), FILL[1] * 18 * SIZE[1] / SIZE[0] / (np.ptp(y) / 2))
+        pos = aim + d * far; lamps = [dict(at=(FS.STUDIO + np.array([m * np.cos(a + np.radians(g)), m * np.sin(a + np.radians(g)), h])).round(3).tolist(), to=(FS.STUDIO + np.array([to[0] * np.cos(a), to[0] * np.sin(a), to[2]])).round(3).tolist(), size=list(size), power=p, colour=list(col), spread=comb, **({"flag": True} if flag else {})) for (g, m, h), to, size, p, col, comb, flag in LIGHTS]
         out.append(dict(id=name, rec="unfold", dur=round(1 / 24, 4), speed=0, scene="studio", size=list(SIZE), spp=512, note="every part drawn apart from the axle outwards", show=dict(layout=True, backdrop=dict(PAPER, facing=CAMERA[0]), apart=dict(key=D["key"], up=round(float(up), 4), turn=turn, ways=D["pieces"])),
                         camera=dict(pos=(pos + FS.STUDIO).round(4).tolist(), aim=(aim + FS.STUDIO).round(4).tolist(), lens=CAMERA[2], fstop=32, focus=round(float(far), 3), hand=0), lamps=lamps)); print(f"{name}: camera at {pos.round(2)}, {far:.2f} m away, nearest part {z.min():.2f} m, furthest {z.max():.2f} m, fills {np.ptp(x) * CAMERA[2] / 36:.2f} of the width, {np.ptp(y) * CAMERA[2] / 36 * SIZE[0] / SIZE[1]:.2f} of the height")
     json.dump(dict(fps=24, width=1920, height=1080, test=True, note="made by tools/robot_apart.py", shots=out), open(os.path.join(FS.ROBOT, "film_apart.json"), "w"))
@@ -149,7 +223,7 @@ def shots():
 
 def main():
     if "shots" in sys.argv: shots(); sys.exit(0)
-    A = Apart(); at = A.unit("robot"); bad, seen = A.check(at); box = {n: [(A.dot[n].min(0) + v).round(4).tolist(), (A.dot[n].max(0) + v).round(4).tolist()] for n, v in at.items()}; b = np.array(list(box.values())); lo, hi = b[:, 0].min(0), b[:, 1].max(0)
+    A = Apart(); at = A.robot(); bad, seen = A.check(at); box = {n: [(A.dot[n].min(0) + v).round(4).tolist(), (A.dot[n].max(0) + v).round(4).tolist()] for n, v in at.items()}; b = np.array(list(box.values())); lo, hi = b[:, 0].min(0), b[:, 1].max(0)
     json.dump(dict(key=key(), size=[lo.round(4).tolist(), hi.round(4).tolist()], pieces={n: v.round(6).tolist() for n, v in at.items()}, boxes=box, faults=bad), open(os.path.join(FS.ROBOT, OUT), "w"))
     print(f"{len(at)} pieces drawn apart, {' x '.join(f'{x:.2f}' for x in hi - lo)} m; {seen} pairs near each other, {len(bad)} go through each other {bad[:8]}")
     if bad: sys.exit(1)

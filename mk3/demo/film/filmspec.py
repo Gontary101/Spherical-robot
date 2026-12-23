@@ -221,7 +221,7 @@ def unseen_people(F, s, reach=6.0):
         for k in [*range(0, s["n"], 4), s["n"] - 1]:
             c = camera(F, s, k); t = float(rec_time(F, s, k)); p = np.array(P[min(int(round(t * r["hz"])), len(P) - 1)][i][:3], float); d = (p + D - c["pos"]) @ c["R"]; z = -d[:, 2]; ok = z > .05
             here |= bool((ok & (np.abs(d[:, 0]) < z * 18 / c["lens"] * 1.15) & (np.abs(d[:, 1]) < z * 10.125 / c["lens"] * 1.15)).any()) or np.hypot(*(p - pose(r["B"]["base"], r["hz"], t)[0])[:2]) < 3; far = min(far, float(np.linalg.norm(p - c["pos"])))
-        if not here: out[i] = far
+        if not here or i in s.get("leave_out", ()): out[i] = far      # "leave_out" in film.json: persons far in the background who are not put on stage, with the reason in the note
     return out
 
 
@@ -450,6 +450,7 @@ def proven(s):
     if not v: return "not verified (verify.py)"
     if not v.get("steps"): return "verified without the steps (steps.py): verify.py again"
     if v.get("every", 9) != 1: return "verified, but people and moving parts not in every frame: verify.py .. --every 1"
+    if v["made_of"].get("shot") == inputs({k: x for k, x in s.items() if k not in ("led", "lamps")})["shot"]: now["shot"] = v["made_of"]["shot"]      # light only: nothing stands or moves otherwise than in the shot that was checked
     if any(v["made_of"].get(k) != x for k, x in now.items()): return "verified with another " + ", ".join(k for k, x in now.items() if v["made_of"].get(k) != x)
     if s["scene"] == "campus" and v.get("unseen") != __import__("unseen").key(s): return "its camera was not checked for what must not be seen (unseen.py): verify.py again"
     if v["violations"]: return f"{v['violations']} violations (verify.py)"
@@ -518,7 +519,7 @@ def inputs(s):
     if "show" in s: o["section"] = hashlib.sha1("".join(sha(p) or "-" for p in [j("robot_shots.py"), j("tools", "robot_build.py"), *(os.path.join(ROBOT, n) for n in SECTION)]).encode()).hexdigest()[:16]
     if s.get("scene") == "studio": o["wind"] = o["leaves"] = o["air"] = None
     else: o["wind"] = f"{o['wind']} from {s.get('wind', 0):.3f} s"
-    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", *(k for k in ("led", "lamps", "show", "turn") if k in s))} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
+    o["shot"] = hashlib.sha1(json.dumps({k: s.get(k) for k in ("camera", "from", "n", "speed", "scene", "explode", "overlays", "full", *(k for k in ("led", "lamps", "show", "turn", "leave_out") if k in s))} | {"air": {a: b for a, b in s["air"].items() if a != "gain"} or None if isinstance(s.get("air"), dict) else s.get("air")}, sort_keys=True).encode()).hexdigest()[:16]
     return o
 
 

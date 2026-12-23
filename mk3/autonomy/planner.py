@@ -111,6 +111,25 @@ def close_gaps(a, r):
     return ndi.minimum_filter(ndi.maximum_filter(p, 2 * r + 1), 2 * r + 1)[r:-r, r:-r].astype(bool)
 
 
+# How far the believed position may have slipped (m) since the rim of a drop was last seen (s): the largest values the SLAM agent measured in two
+# drives for a point 0.8 m from the robot, creeping. Rows: things standing upright on both sides, on one side, nowhere (perception.holding)
+SEEN, SLIP = (0.0, 2.0, 5.0, 10.0, 60.0), np.array([[0.010, 0.018, 0.023, 0.035, 0.155], [0.015, 0.029, 0.057, 0.072, 0.36], [0.030, 0.055, 0.123, 0.160, 0.53]])
+FOOT = 0.50                             # m from the axle to the far end of a foot
+RESERVE = 0.20                          # m before a rim on the map: the 0.10 wanted in the world, 0.03 by which the map can still be wrong, 0.07 for what
+                                        # the feet went on beyond the law in the worst of 75 runs (body rocking, position jitter)
+SHY = (0.55, 3.0)                       # m from a rim, below which it costs, and s/m more at RESERVE: a wish, never a ban
+
+
+def shy(d):
+    return np.clip((SHY[0] - d) / (SHY[0] - RESERVE), 0.0, 1.0) ** 2
+
+
+def _dist(m):
+    if not m.any():
+        return np.full(m.shape, 3.0, np.float32)
+    return (np.minimum(ndi.distance_transform_edt(~m) * CELL, 3.0) - 0.4 * CELL).astype(np.float32)
+
+
 class Terrain:
     """Traversability layers at the map's resolution. update() refreshes the window around the robot."""
     LAYERS = dict(tall=(bool, False), low_t=(np.float32, -1e9), edge=(np.float32, 0.0), phi=(np.float32, 0.0), gx=(np.float32, 0.0), gy=(np.float32, 0.0),
@@ -125,11 +144,36 @@ class Terrain:
     HOLD = 1.0                              # s
     OPENED = 3.0                            # s for which a floor that was seen through counts as gone, if nothing else is seen there
 
+    STILL = 0.35                            # standing, the odometry slips a third as fast (mk3/slam's filter, measured)
+    spent = None                            # times, and the seconds of driving that they are worth
+
+    def passes(self, t, v, w):
+        a, b = self.spent if self.spent is not None else (np.array([t - 0.1]), np.array([0.0]))
+        k = (1.0 if abs(v) > 0.03 or abs(w) > 0.05 else self.STILL) * (t - a[-1])
+        self.spent = np.r_[a[-900:], t], np.r_[b[-900:], b[-1] + k]
+
     def held(self, si, sj, rim, t):
         """Cells that are, or were within the last second, a drop or what may be one. Seen from another angle in a turn, or from near at speed, the layer
         loses a rim for up to half a second, and a gate that looks tick by tick lets the foot go on meanwhile."""
         q = self.low_t[si, sj] = np.where(rim, t, self.low_t[si, sj])
         return q > t - self.HOLD
+
+    BEYOND = 0.034                          # m by which the map shows a rim too far out: a cell with one return from the ground counts as ground to its far end
+                                            # (tools/rimbias.py: median; 95 % below 0.056, most 0.061)
+
+    def room(self, si, sj, t, maybe=None):
+        """Distance (m) of every cell to the nearest drop, lower ground behind an edge, or what may be one."""
+        known = self.known[si, sj]
+        if maybe is None:
+            maybe = ~close_gaps(known, 3) & (self.look[si, sj] > 0) & (_dist(self.tall[si, sj]) > 0.10)
+        low = self.lows = self.held(si, sj, self.low[si, sj] | maybe, t)
+        D = _dist(low) - self.BEYOND
+        if low.any():                                               # nearer than a metre the robot's own body hides the rim: from then on only odometry carries it
+            ts = ndi.maximum_filter(np.where(known, self.m.t_seen[si, sj], -1e9), 5)
+            i, j = ndi.distance_transform_edt(~low, return_distances=False, return_indices=True)
+            age = np.clip(self.spent[1][-1] - np.interp(ts[i, j], *self.spent, left=self.spent[1][0] - 60.0) if self.spent is not None else t - ts[i, j], 0.0, 60.0)
+            D -= np.where(age < 0.35, 0.0, np.interp(age, SEEN, SLIP[self.loose])).astype(np.float32)
+        return D
 
     RIM = 0.15                              # m of ground along a drop that neither wheel nor foot uses: it may crumble, and the map is not exact
 
@@ -139,6 +183,7 @@ class Terrain:
         for k, (dt, v) in self.LAYERS.items():
             setattr(self, k, np.full((n, n), v, dt))
         self.org = emap.org.copy()
+        self.loose = 2                                              # row of SLIP
         self.eyes = np.ones(emap.AZ, bool)                          # directions, from its front, in which the LiDAR is known to see
         self.ramps = None                                           # x, y (odometry frame) -> small ramps of the given map there, and their direction
         self.line = None                                            # the edge being crossed: point and normal. What it is has been settled
@@ -188,11 +233,6 @@ class Terrain:
         # belongs to the nearest ground
         old = nan | (ts < ndi.maximum_filter(np.where(nan, -1e9, ts), 5) - 2.0)
         apart = 0.003 * np.clip(ndi.maximum_filter(np.where(old, -1e9, ts), 3) - ndi.minimum_filter(np.where(old, 1e9, ts), 3), 0, 15)
-        hs, sig2, gap = h, self.m.var[si, sj], nan
-        if old.any() and not old.all():
-            d, (a, b) = ndi.distance_transform_edt(old, return_indices=True)
-            gap = nan & (d > 3.2)
-            hs, sig2 = [np.where(d > 3.2, q, q[a, b]) for q in (h, sig2)]
         lo_ = np.where(nan, np.inf, h)
         ring = ndi.minimum_filter(lo_, footprint=RING)               # a single deep cell is not a pit
         lo_ = np.where(lo_ < ring - 0.08, ring, lo_)
@@ -201,6 +241,13 @@ class Terrain:
         with np.errstate(invalid="ignore"):
             # higher than an edge that can be climbed; within 0.3 and 0.6 m, higher than three and four steps of a staircase
             tall = ~nan & ((h - lo3 > Caps.kerb + 0.02) | (h - lo5 > Caps.kerb + 0.10) | (h - ndi.minimum_filter(lo_, 13) > 0.53) | (h - ndi.minimum_filter(lo_, 25) > 0.70))
+        # (not what stands there: beside a shelf seen just now the floor seen before would get its height, up to 0.15 m before it, and every passage closes by as much)
+        hs, sig2, gap = h, self.m.var[si, sj], nan
+        if old.any() and not old.all():
+            d, (a, b) = ndi.distance_transform_edt(old, return_indices=True)
+            thing = tall[a, b]
+            gap = nan & (d > 3.2)
+            hs, sig2 = [np.where((d > 3.2) | thing & ~nan & ~tall, q, q[a, b]) for q in (h, sig2)]
         # slope of the ground at the robot's own scale, objects left out
         ok = (~nan & ~ndi.binary_dilation(tall, iterations=1)).astype(np.float32)
         z0 = float(np.median(h[ok > 0])) if ok.any() else 0.0
@@ -899,8 +946,14 @@ class GlobalPlanner:
         mean = np.hypot(L["sx"], L["sy"])
         ramp = np.clip((mean - fast.ACROSS[0]) / (fast.ACROSS[1] - fast.ACROSS[0]), 0, 1)
         face = np.where(deg > fast.FACE[0, 0], np.cos(np.radians(np.interp(deg, *fast.FACE))), -1.1)
+        low = T.room(slice(2 * a[1], 2 * b[1]), slice(2 * a[0], 2 * b[0]), t)
+        low = np.pad(low, 12, constant_values=3.0) if low.min() < SHY[0] + FOOT else None
+        R = np.full((NH, n, n), 9.0, np.float32)                     # room of the foot or tyre nearest to a rim
         for k in range(NH):
             u = (math.cos(ANG[k]), math.sin(ANG[k]))
+            if low is not None:
+                q = np.min([_shift(low, x / CELL, y / CELL)[12:-12, 12:-12] for x, y in ((FOOT * u[0], FOOT * u[1]), (-FOOT * u[0], -FOOT * u[1]), (-0.11 * u[1], 0.11 * u[0]), (0.11 * u[1], -0.11 * u[0]))], 0)
+                R[k] = q.reshape(n, 2, n, 2).max((1, 3))
             Dk = D0
             if has_edge:                                            # edges not square to this heading are walls
                 al = np.abs(np.cos(L["phi"]) * u[0] + np.sin(L["phi"]) * u[1])
@@ -918,7 +971,7 @@ class GlobalPlanner:
             steep = ~on & ((np.abs(gr) > Caps.pitch) | (np.abs(cr) > Caps.cross))
             s[(c < tight) | steep] = np.inf
             away[k] = ~on & (gr < face * grad)                      # front too far from uphill (fast.FACE)
-            S[k] = (s + 4.0 * away[k] + askew(L, u) * ~on) * mine
+            S[k] = (s + 4.0 * away[k] + askew(L, u) * ~on + SHY[1] * shy(R[k]) * ~on) * mine
             down[k] = L["sx"] * u[0] + L["sy"] * u[1] < 0
         self.C, self.Vo = C, o + a * PC
         self._follow()
@@ -962,8 +1015,15 @@ class GlobalPlanner:
         # not on a slope: before it or behind it. Whoever stands there askew all the same may turn, but from 8 deg on only with the front uphill
         stuck = (down | np.roll(down, -1, 0)) & (mean > math.tan(math.radians(8.5))) | (away | np.roll(away, -1, 0)) & (deg > 11.0)
         Rt = (np.where(np.isfinite(S + np.roll(S, -1, 0)) & ~stuck, dth / 1.4 + 0.12 + fast.SPIN * dth * ramp, np.inf) + 6.0 * np.clip(0.05 - C1, 0, 0.2)).astype(np.float32)
-        Rt = np.pad(Rt, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf)
-        self.moves = F, Bk, Rt, 0.35 * dth
+        Rb = Rt.copy()                                              # the way back, from k + 1 to k
+        if low is not None:                                         # the law of the feet (stack._feet): inside the line only away from the rim
+            Rp, nearer = np.pad(R, ((0, 0), (2, 2), (2, 2)), constant_values=9.0), lambda p, q: ~on & (q < np.minimum(p, RESERVE) - 0.01)  # noqa: E731
+            for k, (dx, dy) in enumerate(HEADS):
+                F[k][nearer(R[k], Rp[k, 2 + dy:n + 2 + dy, 2 + dx:n + 2 + dx])] = np.inf
+                Bk[k][nearer(R[k], Rp[k, 2 - dy:n + 2 - dy, 2 - dx:n + 2 - dx])] = np.inf
+            q = np.roll(R, -1, 0)
+            Rt[nearer(R, q)], Rb[nearer(q, R)] = np.inf, np.inf
+        self.moves = F, Bk, Rt, Rb, 0.35 * dth
         self.V, self.free = self._solve(V), np.isfinite(S)
         self.L, self.vt = L, t
         self._top()
@@ -1028,19 +1088,20 @@ class GlobalPlanner:
 
     def _solve(self, V, sweeps=160):
         """Value iteration from the values in V (two cells of margin all round) down to the time to go at every pose."""
-        (F, Bk, Rt, arc), n, I = self.moves, V.shape[1] - 4, slice(2, -2)
+        (F, Bk, Rt, Rb, arc), n, I = self.moves, V.shape[1] - 4, slice(2, -2)
         if HAVE:
             W, hd = V[:, I, I].copy(), np.array(HEADS)
-            self.sweeps = sweep(W, F, Bk, Rt[:, I, I].copy(), arc.ravel(), hd[:, 0], hd[:, 1], 40, 0.01)
+            self.sweeps = sweep(W, F, Bk, Rt, Rb, arc.ravel(), hd[:, 0], hd[:, 1], 40, 0.01)
             return W
         up, dn = np.empty_like(V), np.empty_like(V)
+        Rt, Rb = [np.pad(q, ((0, 0), (2, 2), (2, 2)), constant_values=np.inf) for q in (Rt, Rb)]
         for it in range(sweeps):
             chk = it % 10 == 9
             if chk:
                 old = V[:, 2:-2:4, 2:-2:4].copy()
             for _ in range(2):                                       # turns: two steps per sweep
                 up[:-1], up[-1] = V[1:], V[0]
-                dn[1:], dn[0] = V[:-1] + Rt[:-1], V[-1] + Rt[-1]
+                dn[1:], dn[0] = V[:-1] + Rb[:-1], V[-1] + Rb[-1]
                 np.minimum(V, up + Rt, out=V)
                 np.minimum(V, dn, out=V)
             up[:-1], up[-1] = V[1:], V[0]

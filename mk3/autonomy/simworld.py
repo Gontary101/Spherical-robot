@@ -592,7 +592,10 @@ class KinSim(Sim):
             p, c_, s_ = wd.to_plane(s["pos"]), math.cos(s["yaw"]), math.sin(s["yaw"])
             q = np.array([[0.3, 0], [-0.3, 0], [0, 0.3], [0, -0.3]])
             x_, y_ = p[0] + q[:, 0] * c_ - q[:, 1] * s_, p[1] + q[:, 0] * s_ + q[:, 1] * c_
-            z_ = wd.to_world(np.c_[x_, y_, wd.ground(x_, y_)])[:, 2]
+            h_, h0 = wd.ground(x_, y_), float(wd.ground(p[0], p[1]))
+            off = np.abs(h_ - h0) > 0.15                            # beyond a rim or on a kerb, where no wheel of it stands: not a slope
+            h_ = np.where(off, np.where(off[[1, 0, 3, 2]], h0, 2 * h0 - h_[[1, 0, 3, 2]]), h_)
+            z_ = wd.to_world(np.c_[x_, y_, h_])[:, 2]
             al, cr = (z_[0] - z_[1]) / 0.6, (z_[2] - z_[3]) / 0.6
             g, w_ = math.degrees(math.atan(math.hypot(al, cr))), w
             down = math.degrees(math.atan2(abs(cr), -al))           # angle between heading and downhill
