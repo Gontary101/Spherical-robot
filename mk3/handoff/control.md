@@ -2,7 +2,7 @@
 Everything here is simulation. RELEASED for driving: c6 = `mk3/autonomy/tools/c6` (control/, sim/, spec.py), the same as `mk3/control` and `mk3/sim`. Older: c5.
 
 ## Now
-State 23 Dec, 15:10 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.
+State 23 Dec, 15:20 UTC. Two controllers are released and frozen; nobody works on either any more. Fingerprint: `cd mk3/autonomy/tools/c7; cat control/*.py sim/*.py | md5sum`.
 1. **c6** (`mk3/autonomy/tools/c6` = `mk3/control` + `mk3/sim`, b7a9c1faa81d): missions and all driving in the film.
 2. **c7** (`mk3/autonomy/tools/c7`, 4a44454372e4): c6 + jam detection + getting up after a fall. May be used for getting up and for what a jammed wheel does; the film's getting up takes it.
    Same speeds and reaction to edges as c6. Not connected to the planner: "Interface of c7" says what the planner has to set and to read first.
@@ -20,6 +20,7 @@ State 23 Dec, 15:10 UTC. Two controllers are released and frozen; nobody works o
 - It takes about 2 s to notice somebody who holds it by the rim with 50 N, and goes up to 2.0 m meanwhile (at 1.0 m/s). A light rub (3 N m) goes unnoticed in half of the runs.
 - After a fall wheels, tyres and bearings have to be looked at: a wheel gets up to 6,099 N in the bounces (its page allows 2,180 once).
 - Down the flanks of the cable bridge (17 deg) and ramps of 7 to 11 deg it gets faster than told: up to 1.03 m/s where 0.5 is asked.
+- It once leaned 31 deg on slabs with edges of 7 mm and did not fall (c6, one of 64 drives of autonomy: `autonomy/tools/drop.py`, seed 75, case 26). Cause not looked for.
 - No kerbs: up 100 mm fails in half of the tries, down 150 mm passes "never" on a wheel.
 - Stopping from 5 m/s is what it can, not what it may.
 
