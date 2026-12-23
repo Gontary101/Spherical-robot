@@ -309,7 +309,7 @@ def comfort(coll):
             b = MB(230 + i)
             props.cushion(b, 0.355, "cushion", seed=i)
             q = o.rotation_quaternion
-            p = o.location + q @ mathutils.Vector((0.035, 0, 0.60))
+            p = o.location + q @ mathutils.Vector((0.097, 0, 0.60))           # clear of the back, whose lowest slat overhangs the seat
             put(coll, f"prop_cushion{i}", b.mesh(f"cushion{i}"), p.x, p.y, p.z, 2 * math.atan2(q.z, q.w) + 0.05 * (i - 1), tree_of([o]), normal=q @ mathutils.Vector((0, 0, 1)))
     o = bpy.data.objects.get("chair50")
     if o:

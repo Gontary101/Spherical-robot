@@ -39,9 +39,9 @@ EMBEDDED = [("tree", "planter"), ("plant", "planter"), ("plant", "tree"), ("plan
             # glued on or lying on: check_depth.py measures that none of these goes deeper than 1 mm
             ("trace_posts", "sign"), ("trace_posts", "bollard"), ("trace_posts", "lamp"), ("stall1_cloth", "stall1_table"), ("stall2_cloth", "stall2_table"), ("stall3_cloth", "stall3_table")]
 FLOOR = ("pavement_slabs", "square_slabs", "kerb", "setts", "street", "gutter", "drain", "lobby_floor", "lobby_mat", "street_patch", "manhole", "pavement_far", "pavement_bed", "square_bed", "kerb_opposite", "kerb_joints")
-# J7 changed pictures only, so that recorded drives stay valid: three shapes of J6 have no picture any more. Coat (another jacket hangs there now) and scarf: 0.68 m and
-# more above the floor, over the robot (0.64 m). Bag: on the floor at the desk, 1.2 m behind the goal "library_desk", the nearest place where the robot has to go.
-GHOST = dict(prop_coat=140.0, prop_scarf=90.0, desk_bag=275.0, tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
+# Taken out with J7 (build_scene.GONE), because a shape without a picture is an obstacle that nobody sees: desk_bag (stood on the floor at the desk), desk_apple and
+# desk_bell (on the desk), prop_scarf and prop_coat (on the pegs, where another jacket hangs now, 0.85 m and more above the floor: a picture only, over the robot).
+GHOST = dict(tubplant=180.0, armchair=60.0, coffeetable=65.0, wetsign=50.0, crate=35.0, bin=80.0, desk_=80.0, table_=50.0, lobby_=200.0, prop_=60.0, chair21=50.0, stall1_goods=355.0, stall2_goods=355.0, stall3_goods=355.0, stall=215.0, site_fence=235.0, site_heap_setts=235.0, site_heap_sand=185.0)
 # how far (mm) a collision shape may stand off the visible surface; 25 for everything else. Foliage in tubs; the lounge corner of the lobby, 2 m off
 # the route; the inner side of the folded sign; the jacket over chair21, two boxes round soft cloth; the grips of the crate; the mouth of the bin; hollow things on tables; outer faces of lobby walls;
 # the open ends under the tables of the stalls, the air between the goods and the opening between the two boards of the fence, both too small for the robot;

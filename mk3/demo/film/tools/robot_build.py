@@ -25,7 +25,7 @@ import filmspec as FS  # noqa: E402
 
 OUT = "robot_build.json"; LIFT = 1.18; SWING = 120.0; PIV = .185  # m: height of the axle while it is put together; deg: arms out while it is put together; m: arm pivots
 RISE, OPEN, FIRST = (.0, 1.1), (.15, 1.0), .9                     # s: robot lifts off, arms swing out, the first part leaves
-OVER, NEXT = 2.0, .12                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units
+OVER, NEXT, HOVER = 2.0, .12, .32                                            # s: the units come apart one after the other, the first of them this long before the robot is in its units; m, height of their lowest point over the floor
 RIDE = .6                                                        # share of its host's way that a label or pad surely rides along
 DT = 1 / 400                                                     # s: planning looks at the ways in these steps
 PITCH = {2: .4, 2.5: .45, 3: .5, 4: .7, 5: .8, 6: 1.0, 8: 1.25}  # mm
@@ -141,7 +141,7 @@ class Build:
         self.fcl = fcl; self.G, self.J = RL.load(); self.L = json.load(open(os.path.join(FS.ROBOT, "robot_layout.json"))); self.Q = json.load(open(os.environ.get("SEQ", os.path.join(FS.ROBOT, "sequence.json"))))["units"]; P = self.J["parts"]
         self.piece = {p.split("#")[0] if "#" not in p else p: n for n, x in self.L["pieces"].items() for p in x["parts"]}; self.cells = {}
         for p in self.piece: "#" in p and self.cells.setdefault(p.split("#")[0], []).append(self.piece[p])
-        self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
+        self.tri = {n: np.concatenate([self.G[n][p] for p in x["parts"]]) for n, x in self.L["pieces"].items()}; self.body = {n: P[x["parts"][0].split("#")[0]][1] for n, x in self.L["pieces"].items()}; self.kind = {n: P[n if n in P else x["parts"][0].split("#")[0]][3] for n, x in self.L["pieces"].items()}
         self.mid = {n: (t.min((0, 1)) + t.max((0, 1))) / 2 for n, t in self.tri.items()}; self.rad = {n: float(np.linalg.norm(t.reshape(-1, 3) - self.mid[n], axis=1).max()) for n, t in self.tri.items()}; self.bvh, self.hulls, self.list = {}, {}, {}; self.wire = {n: (np.array(self.J["cables"][n][0])[::2], self.J["cables"][n][1] / 2) for n, x in self.L["pieces"].items() if "R" not in x}
         for n, (c, r) in self.wire.items():                      # a cable is two bodies: in the robot (n) until it is all on the floor, on the floor (n~) as soon as its first bit is
             x = self.L["pieces"][n]; e = TURN @ [*x["along"], 0]; m = TURN @ [*x["mid"], r]; self.tri[n], self.tri[n + "~"] = ((lambda v, f: v[f])(*tube(k, r)) for k in (c, m + np.linspace(-.5, .5, 9)[:, None] * x["length"] * e))
@@ -208,7 +208,7 @@ class Build:
 
     def extras(self):
         """As order(), read from order.json when that is of the same CAD."""
-        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 5]).encode()).hexdigest()
+        f = os.path.join(FS.ROBOT, "order.json"); key = hashlib.sha256(json.dumps([self.Q, self.J["links"], sorted(self.tri), 6]).encode()).hexdigest()
         if os.path.exists(f) and (d := json.load(open(f)))["of"] == key: self.list, self.riders = {u: [tuple(x) for x in L] for u, L in d["list"].items()}, d["riders"]; self.soft |= {frozenset(x) for x in d["rubber"]}; return [tuple(x) for x in d["bad"]]
         bad = self.order(); json.dump({"of": key, "list": self.list, "riders": self.riders, "rubber": [sorted(x) for x in self.soft if "rubber" in x], "bad": bad}, open(f, "w")); return bad
 
@@ -303,8 +303,8 @@ class World:
         return None
 
 
-DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .4, .52, .68, .88, 1.1, 1.4, 1.8, 2.3)      # s: how much later a piece tries again
-TRY = 260                                                        # ways that are tried for one piece
+DELAY = (0, .02, .045, .08, .12, .17, .23, .3, .38, .47, .57, .68, .8, .95, 1.1, 1.3, 1.5, 1.8, 2.1, 2.4, 2.8, 3.2)      # s: how much later a piece tries again
+TRY = 400                                                        # ways that are tried for one piece
 
 
 ROUND = ("out", "line", "down", "left", "right", "up", "leftup", "rightup")
@@ -384,7 +384,7 @@ def schedule(B, free=False):
             if not bad: break
             if n in WATCH: print(f"    {n} t + {w:.3f} way {c}: {bad}")
             o = bad[1].rstrip("~"); y = P.get(o); moving = y and leaves(o) - .05 < bad[0] < leaves(o) + y.get("T", 1)      # something on its way: wait; something that stands: go round it
-            c = c + 1 if not moving and c < 3 * len(ROUND) else 0; i += (1 if moving else 3) * (c == 0)
+            c = c + 1 if not moving and c < 3 * len(ROUND) else 0; i += (1 if moving else 2) * (c == 0)
             if i >= len(DELAY): break
         if bad: x[n].clear(); x[n].update(best[0]); stuck.append((n, best[1])); w = 0
         if talk: print(f"  {n}: {'NOT FREE' if bad else 'free'} at r = {x[n]['t']:.2f}, asked {t:.2f}, try {k + 1}, first in the way {best[1]}, last {bad}", flush=True)
@@ -392,7 +392,8 @@ def schedule(B, free=False):
 
     def unit(n, u, m, t):
         """A whole unit goes to hover over the floor places of its parts."""
-        M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if q in F], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([out(q) for q in M]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; at = np.array([at[0], at[1], 0]) - mid * [1, 1, 0] + [0, 0, .32 - box[0][2]]
+        M = members(n); at = np.mean([F[q][0] @ B.mid[q] + F[q][1] for q in M if q in F], 0); d = np.array(m["dir"], float); d /= np.linalg.norm(d); T = np.concatenate([out(q) for q in M]); box = T.min((0, 1)), T.max((0, 1)); mid = (box[0] + box[1]) / 2; at = np.array([at[0], at[1], 0]) - mid * [1, 1, 0] 
+        low = [past(corners(q), [corners(o) for o in M if at_[n][o] > at_[n][q]], np.array(k["dir"]) / np.linalg.norm(k["dir"])) * -k["dir"][2] / np.linalg.norm(k["dir"]) - corners(q)[:, 2].min() for q, k in B.items(n) if q in P and k["how"] != "lay" and k["dir"][2] < -.3]; at = at + [0, 0, max([HOVER - box[0][2]] + [x + .08 for x in low])]      # high enough for what comes out at the bottom
         for q in M: P[q]["in"] = n
         v = np.concatenate([corners(q) for q in M]); L = past(v, [corners(q) for q in members(u) if at_[u][q] > at_[u][M[0]]], d) + .03; rad = float(np.linalg.norm(T.reshape(-1, 3) - mid, axis=1).max()); model = None if free else B.mesh(np.concatenate([out(q, B.thin(q)) for q in M])); own = None if free else np.array([q in set(M) for q in W.N])[:, None]
 
@@ -409,10 +410,10 @@ def schedule(B, free=False):
         """Takes pads and labels off their host, on its way or on the floor."""
         for g in stuckon.get(n, []):
             best, h = None, P[n]
-            for w, d, c in ((w, d, c) for w in (.4, .5, RIDE, .7, .8, .9, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in (0, 1, 3, 4, 5, 6)):
+            for w, d, c in ((w, d, c) for w in (.4, .5, RIDE, .7, .8, .9, 1.0, 1.1, 1.3, 1.6, 2.0) for d in B.riders[g][1] for c in range(0, 2 * len(ROUND) + 1)):
                 lines.clear(); fly(g, u, dict(how="slide", dir=d), h["t"] + w * h["T"], c); seat.clear(); bad = None if free else clash(g); best = best or (dict(P[g]), bad)
                 if not bad: break
-            if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1]))
+            if bad: P[g].clear(); P[g].update(best[0]); stuck.append((g, best[1])); talk and print(f"  {g} on {n}: NOT FREE, first in the way {best[1]}, last {bad}", flush=True)
             if W: W.put(g)
     step = {True: ((.1, .13), (.045, .07), (0, .035)), False: ((.1, .06), (.045, .035), (0, .02))}; after = {}; sub = []; done = 0
     for s_ in B.soft:
@@ -427,7 +428,7 @@ def schedule(B, free=False):
             M = members(n) if B.Q.get(n) else [n] + stuckon.get(n, []); y0, y1 = min(B.tri[q][..., 1].min() for q in M), max(B.tri[q][..., 1].max() for q in M); S = "LR" if u != "robot" or y0 < -.02 and y1 > .02 else "L" if y1 > .02 else "R"
             kind = (m["how"], m.get("step"), tuple(np.round(m["dir"], 3)), S) if m["how"] != "slide" else (m["what"], S); same = last and last[0] == kind; t = last[1] if same else max(clock[k] for k in S)      # screws of one step go together
             t = max([t] + [P[c]["t"] + P[c]["T"] for q in M for c in after.get(q, []) if "t" in P[c] and c not in M]); seat.clear(); lines.clear(); done += 1
-            if B.Q.get(n): w = unit(n, u, m, t); sub.append((n, U[n]["t"] + .45 * U[n]["T"])); size = 1
+            if B.Q.get(n): w = unit(n, u, m, t); sub.append((n, U[n]["t"] + .45 * U[n]["T"], NEXT * len(sub) if u == "robot" else 0)); size = 1
             else:
                 w = try_(n, lambda t, c: fly(n, u, m, t, c), lambda: clash(n), t); size = B.rad[n]
                 if W: W.put(n)
@@ -437,7 +438,7 @@ def schedule(B, free=False):
             if done % 50 == 0: print(f" {done} moves, r = {t:.2f} s, {len(stuck)} not free, {time.time() - now:.0f} s", flush=True)
         return max(clock.values())
     T1 = apart_("robot", FIRST); plan["units_from"] = round(T1, 3); print(f" the robot is in its units at r = {T1:.2f} s", flush=True); k = 0
-    while k < len(sub): n, t = sub[k]; apart_(n, max(T1 - OVER + k * NEXT, t)); k += 1
+    while k < len(sub): n, t, x = sub[k]; apart_(n, max(T1 - OVER + x, t)); k += 1
     plan["end"] = round(max(x["t"] + x["T"] for x in P.values() if "t" in x), 3); print(f"{len(stuck)} not free: " + "; ".join(f"{n} meets {b[1]} at {b[0]:.2f} s" for n, b in stuck)); return plan
 
 

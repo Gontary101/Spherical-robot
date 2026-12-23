@@ -27,6 +27,7 @@ from lio import LIO, log3  # noqa: E402
 from mapper import Mapper  # noqa: E402
 from slam import heading  # noqa: E402
 
+S.W["pattern"] = None                                             # scans.rays: its even pattern
 KF, EVERY, STAND = 0.4, 3.0, 2.5                                   # m between keyframes; s between two maps when nothing has moved; s it stands after switching on (--filter)
 
 

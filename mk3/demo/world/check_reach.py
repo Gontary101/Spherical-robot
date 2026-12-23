@@ -57,6 +57,9 @@ def places(W, solid, c=0.04):
     H = W.H[:W.H.shape[0] // n * n, :W.H.shape[1] // n * n].reshape(W.H.shape[0] // n, n, W.H.shape[1] // n, n)
     low, lo = H.max((1, 3)), H.min((1, 3))
     occ = lo < -0.5
+    e = int(round(1.5 / c))                                   # the edge of the world is no way round the end of a wall
+    occ[:e] = occ[-e:] = True
+    occ[:, :e] = occ[:, -e:] = True
     for g in solid:
         w, x, y = W._window(g, occ.shape, c)
         if x.size:
@@ -88,7 +91,10 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
         G.append((np.array(g["pos"], float), R, r, s, g["type"]))
     Z = np.load(path)
     soft, rows, total = set(map(str, Z["soft"])), [], 0
-    at = lambda X: D[np.clip(((X[:, 1] - W.o[1]) / c).astype(int), 0, D.shape[0] - 1), np.clip(((X[:, 0] - W.o[0]) / c).astype(int), 0, D.shape[1] - 1)]     # noqa: E731
+    F = np.pad(D, 1, constant_values=99.0)                     # beyond the map: out of reach
+    at = lambda X: F[tuple(np.clip(np.floor((X[:, i] - W.o[1 - i]) / c).astype(int) + 1, 0, F.shape[1 - i] - 1) for i in (1, 0))]                          # noqa: E731
+    h = W.q["heightfield"]
+    park = lambda X: ndi.map_coordinates(W.park, [(X[:, 0] - h["x0"]) / h["d"], (X[:, 1] - h["y0"]) / h["d"]], order=1, cval=-9.0) - X[:, 2]              # noqa: E731
     for n in map(str, Z["names"]):
         v, f = Z[n + "|v"].astype(float), Z[n + "|f"]
         t = v[f]
@@ -108,7 +114,7 @@ def main(path=os.path.join(HERE, "out", "visible.npz")):
             total += len(X)
             if not len(X):
                 continue
-            d = sdf(X, G)
+            d = np.minimum(sdf(X, G), np.maximum(-park(X), 0))
             X, d = X[d > OUT], d[d > OUT]
             if not len(X):
                 continue

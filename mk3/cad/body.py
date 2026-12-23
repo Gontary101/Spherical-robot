@@ -216,12 +216,11 @@ def side_plate():
     return solid(s.cut(*w).clean())
 
 
-PAN_X = (-132.0, -112.0, -70.0, 0.0, 70.0, 112.0, 132.0)          # the last two share what the leaning plate pulls at the end of the flange
-DECK_X = (-126.0, -110.0, -70.0, 0.0, 70.0, 110.0, 126.0)
+PAN_X = (-140.0, -120.0, -70.0, 0.0, 70.0, 120.0, 140.0)          # the last two share what the leaning plate pulls at the end of the flange
+DECK_X = (-138.0, -120.0, -70.0, 0.0, 70.0, 120.0, 138.0)
 
 
-DECK_F = 138.0                         # end of its flanges: 12 mm past the last screw, as at the pan; 8 mm were not enough for the plate that carries an arm (calc_drop.py)
-FLANGE = {"pan": 141.0, "deck": DECK_F}
+FLANGE = {"pan": 150.0, "deck": 150.0}   # |x| of its ends: the plates lean on them in a landing, further out with less force (calc_drop.py)
 BEND = {"pan": (TP, 1.5, ZB[0]), "deck": (TD, 2.5, ZD[0])}          # thickness, inner radius, underside
 RELIEF = {"pan": 2.5, "deck": 3.5}       # radius
 OFF = 1.5                              # mm between the plates and the sheets beyond their flanges. In a hard landing the plates lean over: on these ends they pushed with 1 kN and bent the last band of sheet beside the bend (calc_drop.py)

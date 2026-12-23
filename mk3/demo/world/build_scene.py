@@ -292,6 +292,9 @@ def weather(coll, hours=2.0, step=0.08):
 # Taken out with J7, picture and shape together: the bag on the floor, apple and bell on the desk, scarf and coat on their pegs. J7 has other things there or nothing,
 # and a shape without a picture is an obstacle that nobody sees.
 GONE = ("desk_bag", "desk_apple", "desk_bell", "prop_scarf", "prop_coat")
+# Shapes that things of the picture got with J7, because the robot can reach them (check_reach.py), and those that stand in the file as they are: fronts of houses,
+# down-pipes, doorsteps, measured by check_reach.py --give.
+GIVEN, FRONTS = ("prop_cushion", "prop_fleece", "trace_bicycle"), "front_"
 
 
 def dressing(path=os.path.join(bl.HERE, "dressing.json")):
@@ -364,7 +367,7 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
             w = p[(p[:, 2] >= a - 1e-6) & (p[:, 2] <= b + 1e-6)]
             l, h = w.min(0), w.max(0)
             put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
-    for n in ("prop_stand", "prop_umbrellas", "prop_extinguisher", "prop_scarf", "prop_coat", "lobby_fittings", "lobby_signs", "lobby_pegs", "posters"):       # what stands or hangs at the walls of the lobby, piece by piece
+    for n in ("prop_stand", "prop_umbrellas", "prop_extinguisher", "prop_scarf", "prop_coat", "prop_cushion0", "prop_cushion1", "prop_cushion2", "prop_fleece", "lobby_fittings", "lobby_signs", "lobby_pegs", "posters"):       # what stands or hangs at the walls of the lobby, piece by piece
         o = bpy.data.objects.get(n)
         if o is None:
             continue
@@ -395,6 +398,12 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
                     l, h = w.min(0), w.max(0)
                     put(f"{n}_{i}", "box", [max(5e-4, (h[0] - l[0]) / 2), max(5e-4, (h[1] - l[1]) / 2), max(5e-4, (b - a) / 2)], [(l[0] + h[0]) / 2, (l[1] + h[1]) / 2, (a + b) / 2], o)
                     i += 1
+    o = bpy.data.objects.get("trace_bicycle")                # a second bicycle of the same make: its shapes, where it leans
+    if o is not None:
+        R, t, q, _ = world(o)
+        for i, (ty, c, size, a, _) in enumerate(L.SHAPES["bike_b"]):
+            a = mathutils.Quaternion(q) @ mathutils.Quaternion(a or (1.0, 0.0, 0.0, 0.0))
+            out.append([f"trace_bicycle_{i}", dict(box="box", cyl="cylinder", ball="sphere")[ty], [round(float(v), 5) for v in size], [round(float(v), 5) for v in R @ np.array(c) + t], [round(float(v), 6) for v in a]])
     for i, (x, y) in enumerate(L.PLANTERS):
         o = bpy.data.objects.get(f"tree{i}")
         if o is None:
@@ -422,12 +431,13 @@ def dressing(path=os.path.join(bl.HERE, "dressing.json")):
     if os.path.exists(path) and not os.environ.get("NEW_SHAPES"):
         old, now = json.load(open(path)), {q[0]: q for q in out}
         out_ = [q[0] for q in old if q[0].startswith(GONE)]
-        old = [q for q in old if not q[0].startswith(GONE)]
+        old = [q for q in old if not q[0].startswith((*GONE, *GIVEN))]
+        now.update({q[0]: q for q in old if q[0].startswith(FRONTS)})
         gone = [q[0] for q in old if q[0] not in now]
         assert not gone, f"solid things that are no longer in the picture: {gone}"
-        new = sorted({n.rsplit("_", 1)[0] for n in now} - {q[0].rsplit("_", 1)[0] for q in old})
-        out = [now[q[0]] for q in old]
-        print(f"dressing: {len(out_)} shapes taken out, changed: {[q[0] for q in old if now[q[0]] != q]}, picture only: {new}")
+        new = sorted({n.rsplit("_", 1)[0] for n in now} - {q[0].rsplit("_", 1)[0] for q in old} - {n.rsplit("_", 1)[0] for n in now if n.startswith((*GONE, *GIVEN))})
+        out = [now[q[0]] for q in old] + [q for q in out if q[0].startswith(GIVEN)]
+        print(f"dressing: {len(out_)} shapes taken out, {sum(q[0].startswith(GIVEN) for q in out)} given, changed: {[q[0] for q in old if now[q[0]] != q]}, picture only: {new}")
     with open(path + ".tmp", "w") as f:
         f.write("[" + ",\n".join(json.dumps(q) for q in out) + "]\n")
     os.replace(path + ".tmp", path)

@@ -136,7 +136,7 @@ class ElevationMap:
             L = L[~through_floor(o, L, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j])]
             V = np.maximum(self.votes[sl_i, sl_j], 0.0) * 0.7
             G = self.gone[sl_i, sl_j].copy()
-            c, held = seen_through(o, L, D, corner[0], corner[1], CELL, self.h[sl_i, sl_j], self.hb[sl_i, sl_j], V, G, self.t_hole[sl_i, sl_j], t, self.RAYS)
+            c, held = seen_through(o, L, D, corner[0], corner[1], CELL, self.h[sl_i, sl_j], pose[2] - AXLE, self.hb[sl_i, sl_j], V, G, self.t_hole[sl_i, sl_j], t, self.RAYS)
             L, self.gone[sl_i, sl_j] = L[~held], G
             self.votes[sl_i, sl_j] = V
             i, j = c // n + sl_i.start, c % n + sl_j.start

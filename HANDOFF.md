@@ -165,21 +165,20 @@ Changed 23 December, 00:20 UTC. **Not frozen:** the design of the wheel is finis
 - **Blocked by:** the body (`body.md`). It is changing how the mast box is held; that changes holes, pockets and stiffness of the plates, and the check takes all of that from the body's files.
 - **To go on:** `python3 mk3/cad/calc_room.py` (25 minutes on 4 cores, 10 GB); the last line must be `0 below their minimum`.
 
-### body (`mk3/handoff/body.md`, changed 23 Dec, 06:30 UTC)
-Changed 23 December, 06:30 UTC. Not frozen. **The level fall on this shape is not through yet: do not call the frame proven.**
-- **Build h9g:** 35.683 kg, centre of mass 20.6 mm below the axle, `checks.py body` 0 problems. Its level fall was solved once and lost: the new check of the glue under the pan broke off, because the mesh had no face between pan and strips.
-  Repaired; in work again on the full mesh (`calc_drop.py --only=frame`), at the same time `calc_landing.py`.
-- **Changed after h9g, nothing of it in the frame's proof (build h9i):** computer's housing: windows that the plugs of the looms pass, an open slot for the antennas' lead, its cover goes on after the leads; battery: the sleeve round each long screw
-  had a flange at both ends and could not be put in, one is now a loose ring (`pack_ring`); drawer's lock: bolts 0.7 mm shorter, so that it can be lowered in as one unit. `sequence.py`, `service.py`, `checks.py --full`, `sweep.py` on it are in work.
-- **`sequence.py` found these on h9e (31 pieces stuck).** On h9h everything came apart but the two locks, for which the bolts were then shortened.
-- **h9a failed the level fall at narrow bend notches** (pan 799 to 1,388 MPa of 193, deck 266), because a strip was bonded under the bend and the notch had square corners. New: round reliefs, strips only under the pan and clear of the
-  bend, wider ears on the deck, two more pan screws per side at x +-112. On a coarse mesh the first new shape had 1.22 for the pan with the axle 2 deg off, and too weak a last screw (0.85) under the wheel's edge; hence the two more.
-- **The end of a sheet alone** (true pressure on it, two meshes within 5 %): holds 1.6 times the largest force the frame gave there (1.04 kN on the pan's ear, 1.53 kN on the deck's).
-- **Proven on h9e** (same but for the corners of the pan's strips): `checks.py --full` 0 problems, `sweep.py` clear, `service.py` every job possible. The drawers' runners would have hit the press nuts of the pan's screws; they now slide
-  above them, and `service.py` takes the runners along with the drawer.
+### body (`mk3/handoff/body.md`, changed 23 Dec, 07:47 UTC)
+Changed 23 December, 07:50 UTC. Not frozen. **The frame does not pass the hard landing yet: do not call it proven.**
+- **h9g failed** (35.683 kg; mesh of 543,000 nodes, asked 1.15): pan 1.13 with the axle 2 deg off, deck 0.55 where the wheel's edge lands on the rim. The deck's number is not to be trusted: the contact model put the force on a
+  sheet's end at its underside, not near the middle of its thickness. That run is being repeated with the force within a quarter of the thickness; what the error was worth is not known yet.
+- **Three variants with the ends of pan and deck 1.5 mm off the plates** (mesh of 440,000 nodes). A: ends off. B: A with the screws 3 mm higher. C: A with the flanges to |x| 150 and their last screws 12 mm further out.
+  Falls (level, 2 deg off, |y| 142, |y| 190): A 0.99, B 0.85, **C 1.25**, each time the deck. Wheel's edge on the rim (0.70 kN): **all three fail**, pan 0.24 to 0.30, deck 0.34 to 0.41. The plates move at most 0.72 mm towards the ends.
+- **C is the base now** (`body.py`). Room of its flanges against belt panels, drawers and locks as they stand: free, at least 0.5 mm. Against the moving arms (`sweep.py`): in work.
+- **Which way out for the edge on the rim, agreed before the numbers.** Way 2, the rim cut back at -36 ... -15 and 195 ... 216 deg so that the force does not arise, if the wheel keeps its factors without it, everything behind has 1.0 mm
+  and light line and ramp end cleanly. Else way 1: the ends bear on their own plates as a designed fit, checked at both ends of its tolerance; on the coarse mesh it has to reach 1.20 to count.
+- **Assembly:** on h9i `checks.py --full` 0 problems and `sweep.py` clear. `sequence.py` left the two drawer locks stuck (way out found since: back 102 mm, then up, tried on the front lock only) and `service.py` could not take the battery
+  pack out (the text of a loose ring read as a bond; changed). Both are running again.
 - **Holds with the loads of the fine mesh (`landing.npz`, from h9a),** judged at 80 % rebound of the tread: battery with its steel inserts 1.75 of 1.5 (lug 1.39 of 1.15), all modules and the drawer; lowest: rear belt panel 1.19, wall of
   the rear bay 1.26, mast servo and its teeth 1.27 of 1.15. Servo and teeth would be at 1.11 if the tread gave everything back: the rebound test in `cad/PRINTING.md` has to show at most 80 %.
-- **Not yet proven:** landing in time on the new shape, arms on their plate and `--finer`, `calc_plate.py`, `calc_arm.py`, the assembly order with the shorter bolts.
+- **Not yet proven on the new shape:** all of the hard landing on the full mesh and `--finer`, landing in time, arms on their plate, `calc_plate.py`, `calc_arm.py`.
 - **Decided:** cargo 1.5 kg per drawer and 1 kg in the rear bay; battery 1.5, all other modules 1.15 against yield; robot at most 35.70 kg; bench test of the arm's root 80 N m.
 - **To go on:** `python3 mk3/cad/calc_drop.py --only=frame` (about 30 GB of memory; `--coarse` to compare two drawings, `--finer` for the second mesh).
 
