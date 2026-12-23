@@ -317,12 +317,12 @@ def beads(nt, b, joints):
 
 
 def clear(obs):
-    """-> function(x) that turns these parts from their own material (0) to clear sheet (1): thin, bright where one looks along it, a faint grey tint."""
+    """-> function(x) that turns these parts from their own material (0) to clear sheet (1): thin and coated against reflections (there are up to eight walls behind one another), bright only where one looks along it, a trace of grey."""
     dials = []
     for m in {s.material for o in obs for s in o.material_slots}:
         c = m.copy(); c.name = m.name + "_clear"; nt = c.node_tree; N, L = nt.nodes, nt.links; out = next(n for n in N if n.type == "OUTPUT_MATERIAL" and n.is_active_output); own = out.inputs["Surface"].links[0].from_socket
-        t, g, fr, a, b, v = (N.new("ShaderNode" + x) for x in ("BsdfTransparent", "BsdfGlossy", "LayerWeight", "MixShader", "MixShader", "Value")); t.inputs[0].default_value = (.93, .94, .95, 1); g.inputs["Color"].default_value = (1, 1, 1, 1); g.inputs["Roughness"].default_value = .12
-        fr.inputs["Blend"].default_value = .22; q = N.new("ShaderNodeMath"); q.operation = "MULTIPLY"; q.inputs[1].default_value = .45; L.new(fr.outputs["Fresnel"], q.inputs[0])
+        t, g, fr, a, b, v = (N.new("ShaderNode" + x) for x in ("BsdfTransparent", "BsdfGlossy", "LayerWeight", "MixShader", "MixShader", "Value")); t.inputs[0].default_value = (.975, .98, .982, 1); g.inputs["Color"].default_value = (1, 1, 1, 1); g.inputs["Roughness"].default_value = .05
+        fr.inputs["Blend"].default_value = .10; q = N.new("ShaderNodeMath"); q.operation = "MULTIPLY"; q.inputs[1].default_value = .25; L.new(fr.outputs["Fresnel"], q.inputs[0])
         L.new(q.outputs[0], a.inputs[0]); L.new(t.outputs[0], a.inputs[1]); L.new(g.outputs[0], a.inputs[2]); L.new(v.outputs[0], b.inputs[0]); L.new(own, b.inputs[1]); L.new(a.outputs[0], b.inputs[2]); L.new(b.outputs[0], out.inputs["Surface"]); dials.append(v.outputs[0])
         for o in obs:
             for s in o.material_slots:

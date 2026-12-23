@@ -270,7 +270,7 @@ Assumed: each camera 5 pictures a second, 0.15 s from the picture to the name.
 ## Files
 
 `camera.py` place, lens and sensor of the colour camera · `detect.py` network -> boxes · `fuse.py` box + depth + LiDAR -> place on the ground, check of size and map · `memory.py` seen again before it counts · `seen.py` what a name changes · `sensor.py`, `sensor.json` camera of the fast simulation · `belief.py` whom to follow · `clothes.py`, `clothes.json` do they wear the same · `worlds.py` small random worlds for the belief ·
-`trial.py` missions with and without names · `test_recognition.py` 42 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
+`trial.py` missions with and without names · `many.py` many drives for a decision, ends when the mark cannot be reached any more · `worlds.py` small random worlds for belief.py · `test_recognition.py` 42 tests (75 s) · `way.json`, `way_after.json` the long drives before and after the fix for bollards ·
 `plan.py`, `poses.py`, `scenes.py`, `convert.py` the test pictures · `truth.py` what is really in them · `run.py`, `measure.py` first table, `confirm.py` second table · `photos.json` the photographs with address, licence and labels
 
     python3 plan.py poses.npz plan.json 48 156                                      # places, things, light

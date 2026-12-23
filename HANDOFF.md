@@ -208,18 +208,17 @@ control/, sim/, bench/, spec.py and run where they lie. `mk3/control` is older (
 6. Then: `release.py 4 floor 1500`, `slabs 1100`, `slabs 1200`, `edges+bridge 700` and `800`, `stops+turns+slopes+still 700`; when all pass, copy to `mk3/control`, `mk3/sim`,
    `mk3/bench` and `autonomy/tools/c6`, run the film's `released.sh`, tell stairs, autonomy, recognition, film, SLAM.
 
-### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 08:41 UTC)
-23 Dec 2026, 07:55 UTC. All numbers are simulation: 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
-- **Proven so far: nothing better than the first proof, which MISSED its mark (22 Dec, seeds 13000 to 13199): 97 of 100 to the end, 88 inside every limit.** The files in `mk3/stairs/` are that state.
-- **`stairs/next/` is the working state, not proven.** The second proof has not started. Last rehearsal with older code (23 Dec 00:44 UTC, seeds 15700 to 15919): 1 HARD stop (15778), 1 rolled back 5 steps (15855), both at friction .65.
-- **Rate at a true friction of .66 to .75: 3 bad climbs in 400** (1 fell sideways, 2 HARD stops), between about 1 in 50 and 1 in 600. No cure found; it stays beside the result of the proof.
-- Friction test new: climbs from a measured .66 on, only on ground below 1 deg, start .8 to 1.0 m before the first riser. See "Friction".
-- Arms: 622 climbs replayed, 0 touches, 329 mm of air at least. See "Arms". Go / no-go at the lift of the rear arm: tried and dropped. See "Go / no-go".
-- Stop for a person (`StairClimber.hold`), new 23 Dec: it finishes the crossing, stands in the next notch. 99 of 100 climbs with such a stop inside every limit. See "Stop".
-- In work: loads on the arm tips at the end of the friction test, stopping before the first riser, `test_stairs.py` with two new rules (not yet run once with this code).
-- Then a rehearsal on fresh seeds, all marks and 0 HARD stops: `bash mk3/stairs/next/proof.sh /tmp/reh 1 18500` (blocks A to D, about 300 climbs, 30 to 60 minutes with 1 process; ends with every mark as MET or MISSED).
-- The second proof needs: that rehearsal met, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14829, nobody has looked at them.
-- Down: tail first 8 of 10 to the end, 1 of 10 inside the limits. Not usable. Nose first never works.
+### stairs (`mk3/handoff/stairs.md`, changed 23 Dec, 08:59 UTC)
+23 Dec 2026, 09:15 UTC.
+- **NO VALID COUNT OF CLIMBS EXISTS AT THE MOMENT.** A bug in the fast loop (`roll.py`, used by `cl.py`, `proof.sh`, `dbg/hold.py`) put the body's centre of mass back to its nominal height before the first step: the cargo's weight was simulated, but not its place (140 mm below the axle), and the random height was lost. Seed 20001, 4 kg: whole robot 22 mm below the axle instead of 41.
+- It is in every number since 22 Dec 19:40 UTC: the first proof (~~97 of 100 to the end, 88 inside~~, seeds 13000 to 13199), the rehearsals, "3 bad climbs in 400 at .66 to .75", and in this file the tables under "Friction", "Go / no-go", "Stop" and "Arms". They stay as what was measured with the wrong robot. The files in `mk3/stairs/` still have the bug.
+- Cured 23 Dec 08:57 UTC in `stairs/next/roll.py`. New there: `Flight.check()` reads everything a seed draws back from the model before the first step of every climb (mass, centre of mass, inertia, friction, treads, risers, nosing, tyre law, start) and stops with an error; `test_stairs.py` calls it too.
+- `test_stairs.py` steps `sim/model.py` directly and never had the bug: that is how it came out. It ends with exit code 1 now: the friction test reads .06 to .14 too low with the right centre of mass and has to be calibrated again.
+- In work: (a) the first proof, corrected: same code, same seeds, only this cure. (b) friction test, calibrated over 0 to 4 kg and all heights of the centre of mass. (c) the 400 climbs at .66 to .75 and the 60 stops again, then `python3 mk3/stairs/next/test_stairs.py`, then the rehearsal: `bash mk3/stairs/next/proof.sh /tmp/reh 1 18500` (about 330 climbs; ends with every mark as MET or MISSED).
+- The second proof needs: that rehearsal met, `next/` copied to `mk3/stairs/` and committed, commit written into this file, then `bash mk3/stairs/proof.sh <folder> 1 14000` from an export of the commit. Seeds 14000 to 14829 and 18500 to 19329: nobody has looked at them.
+- Setting of all numbers: simulation, 7 steps of 128.6 x 320 mm, robot 35.3 kg + 0/2/4 kg cargo that the controller does not know, mast up, errors of the real map, tyre law 2.4, masses "cad 22 Dec 35.52".
+- New in the code since the first proof: friction test before step 1 ("Friction"), start .8 to 1.0 m before the first riser, `hold` for a person and the contract with the autonomy ("Stop"), folded arms refused ("Arms"). Go / no-go: tried and dropped.
+- Down: tail first 8 of 10 to the end, 1 of 10 inside the limits (older code). Not usable. Nose first never works.
 
 ### autonomy (`mk3/handoff/autonomy.md`, changed 23 Dec, 08:12 UTC)
 23 Dec 08:11 UTC. The final benchmark has not been run. Code of today: `cat mk3/autonomy/*.py | md5sum` = cc95b16d (kept in tools/frozen). Controller: `tools/c6rc3`, a candidate; c6 is not released.

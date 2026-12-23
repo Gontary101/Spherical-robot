@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:57 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Compiled whole-flight rollouts: controller, actuator limits, delay, sensor errors, MuJoCo, and what the hardware has to stand."""
 import os
 from fast import *
@@ -314,7 +314,8 @@ class Flight(Sim):
     def tread_(s):
         "the edge law's view of this model (fast.tread_step)"
         if not hasattr(s,'_tr'):
-            q=s.d.qpos.copy(); v=s.d.qvel.copy(); mujoco.mj_resetData(s.m,s.d); WD.place(s.r,s.h,.5,0,0); s.d.qpos[2]-=.004; s._tr=tread_args(s.r); mujoco.mj_resetData(s.m,s.d); s.d.qpos[:]=q; s.d.qvel[:]=v
+            q=s.d.qpos.copy(); v=s.d.qvel.copy(); p=s.m.body_ipos.copy(); g=s.m.geom_pos.copy(); mujoco.mj_resetData(s.m,s.d); WD.place(s.r,s.h,.5,0,0); s.d.qpos[2]-=.004; s._tr=tread_args(s.r); mujoco.mj_resetData(s.m,s.d); s.d.qpos[:]=q; s.d.qvel[:]=v
+            s.m.body_ipos[:]=p; s.m.geom_pos[:]=g; mujoco.mj_setConst(s.m,s.d); mujoco.mj_resetData(s.m,s.d); s.d.qpos[:]=q; s.d.qvel[:]=v      # place() puts the mast up and with it the body's centre of mass to its nominal height: until 23 Dec 2026, 08:57 UTC every climb of cl.py lost the random height and the cargo's place here
         s._tr[15][:]=[-s.m.geom_solref[s.r.gid[n],0]/M.TYRE['K'] for n in ('wheelL','wheelR')]; return s._tr
     def know(s,ex=0.,eh=0.,z=0.,pitch=0.,lean=0.,vs=0.,vn=0.,lag=0,seed=0,rng=None):
         "what the controller gets wrong: edges +-ex, the rest see rollout"

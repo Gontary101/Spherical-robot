@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:57 UTC, see ../../handoff/stairs.md; the released files are one folder up
 """Stairs up: from rest to rest, one nosing at a time. Planar references over the contact angle of the wheel on the nosing it climbs."""
 import math, numpy as np
 from numba import njit

@@ -1,4 +1,4 @@
-# not proven, work in progress: state of 23 Dec 08:32 UTC, see ../../handoff/stairs.md; the released files are one folder up
+# not proven, work in progress: state of 23 Dec 08:57 UTC, see ../../handoff/stairs.md; the released files are one folder up
 import sys,numpy as np
 for a in sys.argv[1:]:
     f,s0=a.split(':'); o=np.load(f)
