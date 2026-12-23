@@ -260,7 +260,7 @@ def _ends(n):
 def deck():
     """At its ends only the sheet itself pushes on the plate, in its plane: on the flange it would be a lever; the screws of the battery connector end there too."""
     s = bent("deck", -72.0)                 # the windows leave 28 mm at the ends
-    return solid(s.cut(*[box(a, b, -38, 38, -99, -70) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
+    return solid(s.cut(*[extrude_xz(rrect((a + b) / 2, 0, b - a, 76, 6.0), 70, 99).rotate(Vector(0, 0, 0), Vector(1, 0, 0), -90) for a, b in ((-122, -96), (-78, -8), (8, 78), (96, 122))], *_ends("deck")).clean())
 
 
 STRIP = (124.0, 2.0, 32.0)             # x, thickness, |y| from

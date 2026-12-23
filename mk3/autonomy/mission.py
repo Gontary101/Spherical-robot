@@ -191,6 +191,11 @@ class Mission:
             nav.wait = next((w for w in [r.step(p, nav) for r in self.roads] if w), None)
         cmd = nav.step(p)
         # the robot itself first: on its feet, and able to get home
+        if nav.state == "fallen":
+            self.tasks.clear()
+            if self.state != "failed":
+                self._finish("failed", "fallen: somebody has to stand it up")
+            return cmd
         if nav.state == "getting up":
             self.t_down = self.t if self.t_down is None else self.t_down
             if self.t - self.t_down > self.DOWN:

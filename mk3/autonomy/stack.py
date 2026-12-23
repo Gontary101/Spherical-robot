@@ -51,7 +51,7 @@ class Autonomy:
         self.state, self.why = "idle", {}
         self.ms = {}
         self.t_far = self.t_near = -9.0
-        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False, around=0.0, rooms=(0.0,) * 16)
+        self.cmd = dict(v=0.0, w=0.0, hold=True, request=None, free=(0.0, 0.0), arms_free=False, around=0.0, rooms=(0.0,) * 16, climb_to=self.ROLL)
         self.people_seen = self.people_near = -1e9
         self.edge, self.escape, self.line = None, None, None
         self.no_edge_until = self.t_escape = -1e9
@@ -261,6 +261,12 @@ class Autonomy:
             self.people_seen = t
             if any(math.hypot(q[1] - self.pos[0], q[2] - self.pos[1]) < 3.0 for q in self.people):
                 self.people_near = t
+        if p.get("blocked") == "fallen":                             # the low level does not get up by itself: nothing moves until somebody has stood it up (LowLevel.reset)
+            self.falls += self.state != "fallen"
+            self.fell, self.edge = True, None
+            self._say("fallen", "fallen over: somebody has to stand it up")
+            self._out(0, 0, hold=True)
+            return self.cmd
         if self.goal is None:
             up = self.low or p.get("mode") in ("getup", "ball", "unfold")
             if up:
@@ -333,7 +339,8 @@ class Autonomy:
         x, y, th = self._x0()[:3]
         if not self.on_edge:
             d = self.view.unseen_foot(x, y, th, v, w) - UNSEEN
-            lim = min(lim, max(math.sqrt((REACT * A_STOP) ** 2 + 2 * A_STOP * max(d, 0.0)) - REACT * A_STOP, 0.0))
+            stop = lambda d: max(math.sqrt((REACT * A_STOP) ** 2 + 2 * A_STOP * max(d, 0.0)) - REACT * A_STOP, 0.0)  # noqa: E731
+            lim = min(lim, max(stop(d - RESERVE + UNSEEN), min(stop(d), Caps.v_dark)))       # what it is shows only close by: until then it may be a rim
         d = self.map.fine.guessed(x, y, math.cos(th), math.sin(th), v, w)
         slow = math.sqrt(Caps.v_guess ** 2 + 2 * 1.5 * max(d - 0.15, 0.0))
         self.guessing += slow < min(abs(v), lim)
@@ -490,7 +497,13 @@ class Autonomy:
         self.stopped_by = self.stopped_by if abs(v) + abs(w) > 0.01 else ""
         hold = hold or (a == b == 0.0 and abs(v) + abs(w) > 0.01 and abs(self.v) < 0.15)      # speed 0 alone creeps on at 2 to 4 cm/s
         v, w = a, b
-        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request, free=self._free(), arms_free=self._arms_free(), around=self._around(), rooms=self._rooms())
+        self.cmd = dict(v=float(v), w=float(w), hold=hold, request=request, free=self._free(), arms_free=self._arms_free(), around=self._around(), rooms=self._rooms(), climb_to=self._climb_to())
+
+    ROLL = 0.030                                                   # m: edges that may turn up on any way (control/); higher ones only when chosen
+
+    def _climb_to(self):
+        """The highest edge that the low level may climb now: that of the kerb which this way goes over on purpose, and what its measured height can be wrong by."""
+        return self.ROLL if self.edge is None else max(self.ROLL, min(abs(float(self.edge["h"])) + 0.01, Caps.kerb))
 
     def _free(self, far=0.5):
         """(ahead, behind): how far (m) the low level may move by itself, straight on or back: to a wall, a rim, unseen ground, SLOW before people."""
@@ -997,7 +1010,7 @@ class Autonomy:
         """Speed the low level allows now. It does not drive onto a side slope on which it could hardly stand, nor backwards over an edge:
         the other way is free, and after a second the place is closed for a while."""
         lim = p.get("limits")
-        if p.get("blocked") not in ("side slope", "edge behind") or lim is None:
+        if p.get("blocked") not in ("side slope", "edge behind", "not passable") or lim is None:
             self.no_go = 0
             return lim
         s = 1 if self.cmd["v"] > 0 else -1

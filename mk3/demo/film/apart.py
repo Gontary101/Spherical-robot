@@ -67,7 +67,7 @@ def check(F, s, say=False):
 
 def pairs():
     """Parts that go through each other on their ways: counted by tools/draw_apart.py, all parts and screws in steps of 1.5 mm; again if the robot, the ways or the counting have changed."""
-    ok = lambda: FS.moves().get("proof", {}).get("key") == FS.moves_key()
+    ok = lambda: FS.moves().get("proof", {}).get("key") == FS.moves_key(proof=True)
     if not ok(): subprocess.run([sys.executable, os.path.join(FS.HERE, "tools", "draw_apart.py"), "check"]); FS.moves.cache_clear()
     if not ok(): raise SystemExit("tools/draw_apart.py check did not finish")
     return [("pairs of parts that go through each other", FS.moves()["proof"]["pairs"], 0, None, None)]

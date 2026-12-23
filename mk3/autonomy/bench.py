@@ -89,6 +89,8 @@ def episode(scenario, ep, seed0=0, kin=False, hook=None, prior=True):
             res = "collision"
         elif np.linalg.norm(q - w.goal) < w.goal_r:
             res = "success"
+        elif getattr(sim.ll, "blocked", None) == "fallen":          # it does not get up by itself
+            res = "fall"
         elif sim.t >= w.tmax - 1e-6:
             res = "timeout"
     rec = dict(scenario=scenario, code=CODE, kerb_mm=Caps.kerb_mm, ramp_rules="GYRA_NORULES" not in os.environ, camera="final" if CAM_FINAL else "provisional", physics="kinematic" if kin else "full", prior=prior, world=w.name, ep=ep, seed0=seed0, success=res == "success", failure=None if res == "success" else res, time=round(sim.t, 1),

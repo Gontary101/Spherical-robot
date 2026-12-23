@@ -486,7 +486,7 @@ def marks():
             dirt += s * np.exp(-np.abs(q / 0.075) ** 6) * np.clip(0.8 + 0.5 * mid, 0, 1.3) * np.clip(np.minimum(h - h0, h1 - h) / 0.25, 0, 1)
         if name == "street":                                  # its dirt, cracks and paint are in street.png
             dirt, gum, rust = 0 * X, 0 * X, 0 * X
-        z = (T.ground(X, Y) - dict(pave=T.Z1, square=T.Z2, street=0.0)[name]) * 1e3 + (0.45 * small + 0.25 * mid if name == "street" else 0)
+        z = (T.ground(X, Y) - dict(pave=T.Z1, square=T.Z2, street=0.0)[name]) * 1e3 + (0.16 * small + 0.22 * mid if name == "street" else 0)
         wet = np.full(X.shape, -9.0)
         for px, py, R, lev in T.POOLS:
             if not x0 < px < x1:
@@ -494,7 +494,7 @@ def marks():
             q = np.hypot(X - px, (Y - py) * 1.25) / R
             if lev is None:
                 lev = float(np.percentile(z[q < 0.6], 33)) + 0.8
-            wet = np.where(q < 1.4, np.maximum(wet, lev + 0.15 * mid - z - 9.0 * np.clip(q - 0.62 + 0.20 * big + 0.10 * mid + 0.03 * small, 0, 1)), wet)
+            wet = np.where(q < 1.4, np.maximum(wet, lev - z - 9.0 * np.clip(q - 0.62 + 0.20 * big + 0.030 * mid + 0.004 * small, 0, 1)), wet)
         wet = np.where(X > 2.64, -9.0, wet) if name == "street" else wet
         if (wet > 0).any():
             print("  water: %.2f m2, deepest %.1f mm" % ((wet > 0).sum() * d * d, wet.max()))

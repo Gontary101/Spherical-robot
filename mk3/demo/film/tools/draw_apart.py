@@ -237,5 +237,5 @@ if __name__ == "__main__":
         at = {n: [*(q := t.reshape(-1, 3)).min(0).round(5).tolist(), *q.max(0).round(5).tolist()] for name, tri in apart.meshes(os.path.join(FS.ROBOT, "robot.glb"), triangles=True).items() if name.startswith("fasteners") for n, t in screws(name, tri)}      # the box of each screw at home: blender_film.py finds it by that
         keep_(dict(parts=R.W, screws={n: g[1] for n, g in got.items()}, at=at)); FS.moves.cache_clear()
     w = FS.moves(); R.W = {**w["parts"], **w["screws"]}; bad = R.all(step); tell(bad)
-    if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w), pairs=len(bad), step=step)})      # verify.py asks for it
+    if step <= .0015 and not R.only: keep_({**w, "proof": dict(key=FS.moves_key(w, True), pairs=len(bad), step=step)})      # verify.py asks for it
     sys.exit(1 if bad else 0)

@@ -228,6 +228,9 @@ Then the same edge on the rib, 20,000 strokes from 0 to 3 mm at one per second o
     measure the plates' inner distance on the screwed frame without the drives; put in shims (`ring_shim`, 0.1 and 0.2 mm) until the axle is 0 ... 0.1 mm shorter than that distance.
   - No solid stop between the bearings: ring, housings, plates and sheets are a closed loop that does not pass the drives' output bearings. What stays of wrong length and heat (50 K) is in calc_drop.py.
   - With mast and bays on it the axle goes sideways onto the right half. Changing a drive: both wheels with their hubs off, left half off, then the axle comes out the same way and the rest is done on the bench; the deck stays (service.py).
+- **Ends of pan and deck**: beyond the last screw the flange ends in a round relief (radius 2.5 and 3.5 mm, down to the bend line), and only the flat end of the sheet goes on to the plate. It takes the push of the plate,
+  1 to 1.5 kN when the wheel's edge lands on the rim: no lever there, no sharp corner. The pan, 1.5 mm, has a 2 mm strip bonded under each end; the strip stays 2 mm clear of the bend, because over it the bond would
+  end in a wedge and peel. Two screws side by side hold the plate against that lever. Narrow notches with the strip running under the bend failed in calc_drop.py.
 - **Arch** (`rim_arch`): square tube 15 x 15 x 1 on the outer face of each plate, 10 ... 170 deg. It holds the top of the rim, which stands free (the arms sweep the strip between the plates there):
   50 N at the worst place moved it by 5 mm, more than the seam; now see calc_drop.py.
 - The plate that carries an arm is judged on the whole frame, where pan and deck give, for both arms (calc_drop.py). calc_plate.py holds the same plate rigidly at its screws, which makes the stress beside the

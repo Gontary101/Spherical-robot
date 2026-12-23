@@ -50,8 +50,9 @@ def water(n, c, r, nn, depth):
     """depth in mm: a film of water where it is positive, its edge drawn in by the grain; round it a margin that is dark and still shines a little at the
     water and dries out over 10 to 30 cm; silt on the bottom, thickest where it is deep, a line of it where the water stood before."""
     slow, fine = n.math("SUBTRACT", n.noise(5.0, detail=3), 0.5), n.math("SUBTRACT", n.noise(38, detail=4), 0.5)
-    d = n.math("ADD", depth, n.math("MULTIPLY_ADD", slow, 0.9, n.math("MULTIPLY", fine, 0.55)))
-    film = n.ramp(d, 0.0, 0.28)
+    grit = n.math("SUBTRACT", n.noise(300, detail=3, rough=0.7), 0.5)
+    d = n.math("ADD", depth, n.math("MULTIPLY_ADD", slow, 0.16, n.math("MULTIPLY_ADD", fine, 0.16, n.math("MULTIPLY", grit, 0.75))))          # the edge is as rough as the grain, not as clouds
+    film = n.ramp(d, -0.04, 0.26)
     wide = n.math("ADD", depth, n.math("MULTIPLY_ADD", n.math("SUBTRACT", n.noise(2.3, detail=6, rough=0.62), 0.5), 3.4, n.math("MULTIPLY", fine, 0.9)))
     damp = n.math("MAXIMUM", film, n.math("POWER", n.ramp(wide, -4.6, 0.1), 1.6))
     c = n.mix(c, n.hsv(c, s=1.12, v=0.44), damp)

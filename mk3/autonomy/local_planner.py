@@ -75,7 +75,9 @@ class View:
         self.unseen = _dist(out)
         maybe = out & (terrain.look[si, sj] > 0)                     # a ray should have shown it and did not: a drop, unless the next looks say otherwise
         if maybe.any():
-            self.unseen = np.minimum(self.unseen, _dist(maybe) - self.MAYBE)
+            d = _dist(maybe)
+            self.unseen = np.minimum(self.unseen, d - self.MAYBE)
+            self.Dl = np.minimum(self.Dl, d - self.BEYOND)           # for feet and tyres a rim already: the drop layer loses it for a second when the robot comes near fast
         self.bad, self.bad_e = ~known | tall, ~known | tall | e            # where no wheel may go: without / with edges
         # where somebody could step out from: not looked into for a second, room for a person, larger than a gap between rays
         hid = ~close_gaps(emap.t_free[si, sj] > t - 1.0, 2) & (self.D > R_PED)

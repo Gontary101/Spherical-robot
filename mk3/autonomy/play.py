@@ -523,6 +523,9 @@ class Play:
     def _advance(self):
         """Looks whether the present step is finished."""
         o, t, sim = self.steps[self.i], self.sim.t, self.sim
+        if self.nav.state == "fallen":
+            self.mis.results.clear()
+            return self._end(False, "fallen: somebody has to stand it up")
         if self.phase == "going":
             if o["do"] == "follow":
                 g = self.stage.actors.find("guide")
@@ -559,6 +562,10 @@ class Play:
         self.done.append(e)
         self.say(f"--- step {self.i + 1}/{len(self.steps)} {o['do']} {o['place']}: {'done' if ok else 'FAILED: ' + why}  ({e['took']} s, {e['path']} m, {e['off']} m off)")
         self.help += not ok
+        if self.nav.state == "fallen":                              # the end of the mission: what is left has not been done either
+            self.done += [dict(e, step=k, do=o["do"], place=o["place"], took=0.0, path=0.0) for k, o in enumerate(self.steps) if k > self.i]
+            self.i = len(self.steps)
+            return
         self._begin()
 
     def say(self, text):
