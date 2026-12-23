@@ -157,7 +157,7 @@ RIM_AT_ARCH = (22.6, 27.6, 35.5, 43.5, 53.5, 63.5, 68.5, 77.5, 86.0, 94.0, 102.5
 RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.5), 234.0        # and through the plate's end: none beside the arm's actuator, where the lugs of the belt panel hold it, nor where its detent balls pass by
 RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
 PANEL_AT, R_BUSH = ((194.0, 238.0, 158.0), (165.0, 235.0, 158.0), (150.0, 235.0, 134.5)), 3.7    # there bushes of the belt panel's screws pass through the flange to the metal, in slots along that way: a rim is changed without opening the body
-RIM_BOSS, H_NUT = (4.3, 1.3), 1.8                                   # round the nuts behind the plate's end: radius, height above the flange
+H_BACKING, H_NUT, L_RIM_PLATE = 1.3, 1.8, 6    # backing height, thin nut thickness and plate screw length (mm)
 STRIP, STRIP_A = (285.0, 286.5), (-11.0, 191.0)  # behind the lip, outside the light line, 0.5 mm shy of the edge
 LEAD, LED_PLUG = {"L": -24.0, "R": 197.0}, {"L": (-26.0, 218.0), "R": (201.0, 204.5)}          # where the leads of the light lines leave the rims, both holes in every rim; their plugs in the bowls: polar, inner radius
 
@@ -198,15 +198,29 @@ def arch_root(inner, root, run=11., rise=3.):
             .lineTo(root + run, YP).close().revolve(360, (0, 0), (0, 1)).val())
 
 
-def nut_boss():
-    """Quarter round from the nut land to the web, revolved around the bolt.
-    Leave 0.4 mm radially between the tangent circle and the inner edge.
+def lower_backing():
+    """Continuous lands under the lower M3 nuts, tangent to the 1.5 mm web.
+
+    At 197.5 deg the thicker region clears the oblique removal slot by
+    1.13 mm. A 5 mm taper leaves another 5.2 mm before the 200 deg bolt.
+    The extra 0.5 mm inside the web is only for the Boolean union.
     """
-    r, h = RIM_BOSS
-    mid = h / math.sqrt(2)
-    return (cq.Workplane("XY").moveTo(0, YP - h).lineTo(r, YP - h)
-            .threePointArc((r + h - mid, YP - h + mid), (r + h, YP))
-            .lineTo(0, YP).close().revolve(360, (0, 0), (0, 1)).val())
+    f0, f1 = R_FLANGE
+    y = YP - H_BACKING
+    foot = (cq.Workplane("XY").moveTo(f0, y).lineTo(f1, y)
+            .bezier([(242., y), (244., YP), (248., YP)], includeCurrent=True)
+            .lineTo(248., YP + .5).lineTo(f0, YP + .5).close().revolve(360, (0, 0), (0, 1)).val())
+
+    def end(a, side, stop):
+        # x along the tangent from the free end, positive towards the nearest nut.
+        c, s = pxz(1., a)
+        wp = cq.Plane(origin=(220*c, 0, 220*s), xDir=(-side*s, 0, side*c), normal=(-side*c, 0, -side*s))
+        trim = (cq.Workplane(wp).moveTo(-20, YP).lineTo(0, YP)
+                .bezier([(2., YP), (3., y), (5., y)], includeCurrent=True)
+                .lineTo(5., y - 1).lineTo(-20., y - 1).close().extrude(-side*40).val())
+        return foot.intersect(sector(220, 255, *sorted((a - side*2, stop)), YP - 3, YO, 40)).cut(trim)
+
+    return end(12., -1, A_RIM), end(197.5, 1, 180. - A_RIM)
 
 
 def rims():
@@ -216,13 +230,12 @@ def rims():
     q = cq.Solid.makeLoft(end, True)
     q = q.fuse(q.mirror("YZ"), revolve_y(rim_section(0, True)).intersect(sector(200, 300, A_LINE, 180 - A_LINE, y0, y1, 90)),
                arch_root(f0 + 1, f1).intersect(sector(200, 300, 20.4, 159.6, y0, y1, 60)))
-    boss = nut_boss()
-    q = q.fuse(*[boss.translate(Vector(x, 0, z)) for x, z in (pxz(R_SCREW, a) for a in RIM_AT_PLATE)])
+    q = q.fuse(*lower_backing())
     q = q.fuse(*[rot_y(box(r - 1.5, r + 1.5, YP + 1, YP + T_WEB + 1.6, *sorted((m * 1.5, m * 2.7))), -a) for a in LEAD.values() for r in (249.5, 272.0) for m in (1, -1)])      # cleats of the leads
     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
     q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), *[no_hand(a) for a in (75.0, 105.0)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
-              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - RIM_BOSS[1], .1) for a in RIM_AT_PLATE])
+              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - H_BACKING, .1) for a in RIM_AT_PLATE])
     w = math.degrees(G_CUT / 2 / 285)
     e = (-60.0, *RIM_CUTS, 240.0)
     return [solid(max(q.intersect(sector(200, 300, a + w, b - w, y0, y1, 40)).Solids(), key=lambda v: v.Volume()).clean()) for a, b in zip(e, e[1:])]
@@ -438,9 +451,9 @@ def frame(k):
         top, p = i < len(RIM_AT_ARCH), sum(a > c for c in RIM_CUTS)
         r = R_RIM_NUT if top else R_SCREW
         x, z = pxz(r, a)
-        k.both(f"rim_nut{i}", nut_at(a, r, YP - (0 if top else RIM_BOSS[1])), "LR", key="rim_nut", render="steel", rho="steel", kind="fastener")
+        k.both(f"rim_nut{i}", nut_at(a, r, YP - (0 if top else H_BACKING)), "LR", key="rim_nut", render="steel", rho="steel", kind="fastener")
         k.link2(f"rim_nut{i}_{{s}}", f"plate_rim_{{s}}{p}", "pressed into its pocket, a drop of glue", "LR")
-        k.screw2(f"rim_screw_{{s}}{i}", 3, (x, YO + (H_ARCH if top else 0), z), (0, -1, 0), ["rim_arch_{s}" if top else "plate_{s}", f"plate_rim_{{s}}{p}", f"rim_nut{i}_{{s}}"], head="BHCS" if top else "FHCS", L=20 if top else 6, max_engage=H_NUT, T=.3, **kw)      # 0.3 N m: 28 MPa on the print under a nut
+        k.screw2(f"rim_screw_{{s}}{i}", 3, (x, YO + (H_ARCH if top else 0), z), (0, -1, 0), ["rim_arch_{s}" if top else "plate_{s}", f"plate_rim_{{s}}{p}", f"rim_nut{i}_{{s}}"], head="BHCS" if top else "FHCS", L=20 if top else L_RIM_PLATE, max_engage=H_NUT, T=.3, **kw)      # 0.3 N m: 28 MPa on the print under a nut
     for i, (x, z) in enumerate(arch_points()):
         k.screw2(f"arch_screw_{{s}}{i}", 3, (x, YO + H_ARCH, z), (0, -1, 0), ["rim_arch_{s}", "plate_{s}"], tags="LR", head="BHCS", L=18, max_engage=3.4, T=.6, tool_len=60, step="B1 frame")
     kw = dict(end="pem", head="FHCS", grade="8.8", step="B1 frame", tool_len=60)
