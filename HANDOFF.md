@@ -1,6 +1,8 @@
 # HANDOFF: how to go on with this project
 
-**Start with the [deck and rim redesign](mk3/handoff/redesign.md) on `codex/mk3-load-paths`. Mechanical release blocked.**
+**Start with the [pre-render evidence](mk3/handoff/pre_render.md) on `codex/mk3-film`. No release.**
+
+**Previous [deck and rim redesign](mk3/handoff/redesign.md) on `codex/mk3-load-paths`. Mechanical release blocked.**
 The machined deck meets the calculated stress limits in the states screened. The right plate and loaded clearances remain open. Nothing has been built or tested on hardware.
 
 The [verification report](mk3/handoff/verification.md) and [original frame and rim failures](mk3/handoff/load_path.md) describe the earlier branch. Historical inertias, costs and recordings apply to their original models.

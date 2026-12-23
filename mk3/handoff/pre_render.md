@@ -1,0 +1,78 @@
+# Mk3 checks before filming
+
+Branch `codex/mk3-film`. Engineering candidate. **No hardware built or measured. No film frames rendered.** Keep the original [load-path study](redesign.md) for the calculation of the machined 7075-T651 deck. Its most severe refined rear-arm case was 156.01 MPa on f92753b. The revised rim and outer skate change inertia slightly.
+
+## Two different jobs for the lower rim
+
+The rear sector carries the peak tilted impact. The sector near the arm has to let two spring plungers pass between the nuts. A single uniform reinforcement across both groups satisfies neither requirement reliably. Dimensions below refer to one side before the C2 copy. Angular coordinates are those of body.py.
+
+The development allowance agreed with the owner is the 2.94% result as reported for the tilted landing. The unrounded result was 2.94119%. This concerns that exceptional load only. The original 2.50% engineering screen remains visible along with failed exit codes. There is no new PA12 material data and no change to the repeated-use criteria, cold tests, arm clearances or force limits.
+
+| Design | Local mesh nodes | Peak strain | Finding |
+|---|---:|---:|---|
+| f92753b round lands | 315,710 | 3.59822% | Concentration at the lower nut near 200° |
+| Straight-ended backing | 283,797 | 2.94119% | Overlap with panel lugs, discard |
+| 9b64d52 tapered backing, 1.3 mm | 283,524 | 2.91252% | Static panel screen passed. Four detent conflicts during motion |
+| c8a8028 deep backing, 3.3 mm, rim alone | 295,717 | 2.52269% | Peak moved to r 248 at 198°. Recheck there |
+
+All four rows use **the same 480 f92753b force vectors**. The first three changes are comparisons of rim geometry. The critical vector totals 41.6738 N at 285°, |y| 155 mm, nominal shell, 35.7 kg, 0.22 m. The web is 1.5 mm thick throughout the bending span. Local mesh targets are 0.75 mm at (r, angle) = (286, 191), (286, −11), (241, 159), (241, 200). The two retained-basis maxima were independently recovered by solving directly at the selected load, giving 2.91251989% and 2.52268730%. That checks linear superposition at the controlling vector. Mesh sensitivity, bolt compliance and excluded elements next to the clamps and carbon remain separate questions.
+
+At b9630ee the six front lands retain the round transition and M3 × 6 screws of f92753b. The last three at 200°, 208.5° and 216.5° share a continuous 3.3 mm backing. The radial section runs from r 238 to 250, with Bézier controls at 242 and 245 mm on the two tangents. The angular transition starts at 197.5° and rises in 5 mm of tangential travel. The new floor under each rear nut is 3.0 mm. M3 × 8 preserves nominal engagement of 1.5 mm in a 1.8 mm nut. Each nut still has a full 8 mm diameter supporting land before cutting its pocket. Preserve the 0.3 N m torque assumption pending creep and pull-through tests.
+
+### Rebuilding and resolving the contacts
+
+The 9b64d52 assembly weighs 35.6127 kg and the 3.3 mm version with its alternative skate weighs 35.6243 kg. The deep front reinforcement and its longer screws produce 32 unproven motion clearances. Remove this version from consideration. On b9630ee the 1,232-part assembly with 458 screwed joints weighs 35.6026 kg. The complete kinematic sweep passed, including all 409 tested arm to body pairs. This only establishes unloaded clearance.
+
+The mass and height envelope remains 35.7 kg from 0.22 m and 39.7 kg from 0.20 m. Recomputing the contact for each drawing moves the global force maximum from 53.20 N on f92753b to 96.84 N for 9b64d52 and 159.68 N for c8a8028. At the same pitch of 300°, nominal shell, |y| 155 mm, 35.7 kg, the first value was 46.91 N. The additional reaction acts mainly in the inner 252–262 mm band. At 9b64d52 the nominal strain instead peaks at 255° and 44.06 N total. Do not equate the global reaction maximum with the maximum of the bending strain.
+
+## Folded front skate and loaded wheel clearance
+
+A 1 mm inward shift of the entire skate reduces the housing gap from 1.4414 to 0.4462 mm. Instead the outboard PU shoulder alone is relieved. The 80 mm crown, r 26.5 cylindrical bond and inboard profile are unchanged. The two cubic sections leave a 0.6 mm bead land. Nominal volume drops from 54,682.82 to 46,039.76 mm³. Scaling the original assumed 57 g by the volume ratio gives 47.99 g. Actual tread width, bond area, runout, tyre life and remaining stock need measurement. Only the outer front wheel is modified.
+
+On the reference frame, evaluating this new footprint in all 480 coupled landings gives **1.62833 mm minimum free slack** at station 71, pitch 225°, |y| 130 mm, softer shell, 39.7 kg from 0.20 m. This screen uses the original skate mass and no reaction on a separated surface. The original footprint gave 73 N against a 10 N limit.
+
+The reference plate at the 45° landing has a sampled raw separation of 0.38025 mm. The centre of the angular bin lies beyond the active stations. The closest actual plate node to the loaded shell corner at −47.1703° is 0.39061 mm away. This is below the 0.5 mm minimum even before the sampling correction. These are unsigned distances. Zero corrected distance cannot be interpreted as measured penetration.
+
+The two original LED leads give corrected distances of 0 / 0 mm when stationary, 0 / 0.30809 mm when stretched between supports, and 0 / 0 mm when following the web. The required distance is 1 mm. All three hypotheses keep the rubber in the search. Extra chord length across the three spans is 0.04349 / 0.12411 mm. Assuming the wire follows the web is insufficient. Verify controlled slack, capture, minimum bend radius, slip, current and service access before routing on the protected inner face.
+
+## Arch and right plate under front-arm impact
+
+Separate the two aluminium parts at y = −65 before meshing. The 6060-T66 tube uses 160 MPa nominal yield pending verification after forming. The 6061 plate uses 276 MPa. Both use E = 70 GPa. The four unsupported cases are LC7 and LC7b at −10° and 60°, motor at zero, wheel y −46 mm, side −1. A seat mask in the plate does not justify omitting adjoining tube material. The newer probe reports the additional region separately. Here the 60° cases control.
+
+| Model, 1.2 mm local target | LC7 tube / plate, MPa | LC7b tube / plate, MPa |
+|---|---:|---:|
+| Allowable | 106.67 / 184.00 | 133.33 / 230.00 |
+| Tied, original seat mask | 290.90 / 219.15 | 337.45 / 254.62 |
+| Elastic layer | 193.97 / 212.13 | 225.06 / 245.58 |
+| Elastic layer with R11.5 relief on end walls | 234.25 / 213.36 | 271.45 / 246.99 |
+
+The illustrative layer has E = 1,000 MPa, ν = 0.35 and assumed thickness 0.2 mm. The corresponding stiffnesses are 5,000 and 1,852 N/mm³. Matching quadratic triangular faces use a consistent interface matrix. Sampled and Bernstein upper bounds are in the logs. The relief reduces peak interface compression but increases peak metal stress. Reject it. These runs fill the arch bores, omit screw preload and allow tensile traction indefinitely. They cannot establish adhesive strength, fatigue or the response after debonding.
+
+### One-piece alternative
+
+Machine the arch and plate from one stress-relieved 7075-T651 blank per side. The channel floor and two walls are 1 mm thick. Three 3.2 mm bridges at the spokes and two lands at the panel screws interrupt the open channel. The two candidate end tapers are 14 mm and 12 mm. A 5 mm end mill with 0.4 mm corner radius opens the channel axially. The root has a 0.6 mm fillet. The plate in this study has explicit clearance holes and no arch joint. Use the same certified 430 MPa minimum yield assumption as for the deck.
+
+The first 14 mm runout check used a 1.2 mm local target, 756,868 nodes and 155,036 right-side elements. LC7 and LC7b at 60° gave arch maxima of 272.09 and 315.26 MPa. Plate maxima were 240.88 and 278.90 MPa. Minimum calculated factors were 1.580 and 1.364 against 1.5 and 1.2. Run `probe_monoblock.py --runout 14 --size 1.2` for the one-sided comparison. The equations retain the original attached inertia and the simplified opposite plate. The archived runs used the f92753b baseline. Newer checkouts use their own attached masses. The test judges the arch even inside the former seat mask. The root and the spoke need local refinement. The open channel loses torsional rigidity. Check cross-section warping, service access, pack fasteners, distortion and impact response before selecting the part.
+
+## Simulation and film checks
+
+The simulation using the 35.6027 kg mass table is a diagnostic on 9ff2d14. It predates the new hardware candidates. The archived c6/c7 snapshots and the planned shots are preserved. Unfold, push and ramp have new diagnostic recordings with maximum filtered wheel loads of 678.73, 806.69 and 610.81 N. The separate high kerb test ended at x 2.27 m instead of beyond 4 m. The planned shot uses a lowered kerb.
+
+With the mast stowed at a cold start, the perception stack has no verified exit direction. Three releases at 99°, 100° and 101° reached 2,795, 2,953 and 2,925 N on the left wheel. None returned to drive. In a separate test with an earlier survey, braking the body against an airborne wheel lowered the 100° peak from 2,282 to 1,551 N. Two excursions exceeded the repeated 1,440 N limit, position error reached 3.64 m and drive did not resume by 8 s. Keep the experimental controller out of the release. The previous stair proof also recorded a fall.
+
+The planned silent sequence is 2,659 frames at 24 fps. Omitting recovery and stairs would give 94 s. Omitting the optional lane as well would give 88 s. These are duration estimates only. No replacement edit was approved. The historical archives resolve 2,515 frames with lane absent. The old motion takes lack full substep force evidence. The archived café and desk door poses also differed in length from their velocity tracks. New cuts preserve synchronized tracks and the full source load history. A cut cannot clear an overload earlier in its source.
+
+## Reproduction
+
+Run these in the project environments. A coupled frame solve needs a high-memory host. Use a fresh cache per design. A nonzero result may be a measured failure. Inspect the final line and complete logs before interpreting it.
+
+```sh
+python mk3/cad/freeze.py --rev b9630ee --work /tmp/gyra-rear --only build sweep bom to_sim sequence 'checks --full'
+python mk3/cad/probe_landing.py --output loads.json --clearance
+python mk3/cad/probe_rim.py --retain --sweep loads.json --focus 286 191 --focus 286 -11 --focus 241 159 --focus 241 200 --focus 248 198 --focus 239 -19.5
+python mk3/demo/film/preflight.py
+```
+
+For the original geometry probes, use b95836b with unchanged frame and arm parts. Run `python mk3/cad/probe_landing_gaps.py` and `python mk3/cad/probe_arch.py --size 1.2 --bond 5000 1852`. For mesh comparisons replace loads.json by the archived torus-loads.json. Use the first four focus options for the comparison table.
+
+Only a complete successful freeze, a fresh matched controller and trajectory, the verified town and workshop assets, assembly proof, all-frame geometry and force checks can support the final shots.
