@@ -152,6 +152,7 @@ def rim_section(d, groove):
 
 
 A_RIM, RIM_CUTS, G_CUT = -39.0, (25.0, 66.0, 114.0, 155.0), 1.2     # ends (and mirrored) and joints of the pieces, polar; mm between them
+R_RIM_NUT = 233.5   # centre of the 229 to 238 mm thick flange. An arch-centred pocket cuts through the flexible web.
 RIM_AT_ARCH = (22.6, 27.6, 35.5, 43.5, 53.5, 63.5, 68.5, 77.5, 86.0, 94.0, 102.5, 111.5, 116.5, 126.5, 136.5, 143.5, 152.6, 157.4)      # its screws through the arch
 RIM_AT_PLATE, R_SCREW = (-36.5, -28.5, -19.5, -6.5, 0.0, 6.5, 200.0, 208.5, 216.5), 234.0        # and through the plate's end: none beside the arm's actuator, where the lugs of the belt panel hold it, nor where its detent balls pass by
 RIM_OFF = (22.0, 45.5, 90.0, 134.5, 158.0)                          # polar direction in which each piece slides off, past plate, spokes and its neighbours
@@ -200,7 +201,7 @@ def rims():
     slot = lambda a, u, v: rot_y(box(200, R_PLATE + .4, YP + T_WEB, 70, u, v), -a)
     o = 237 * math.sin(math.radians(SPOKE_A - RIM_OFF[1]))           # the spokes at the sides are not radial
     q = q.cut(slot(90.0, -8.5, 4.5), slot(RIM_OFF[1], o - 7.6, o + 7.6), slot(RIM_OFF[3], -o - 7.6, 7.6 - o), strip(.3, 0.0, YP - 1), *[no_hand(a) for a in (75.0, 105.0)], *[at_polar(a, sum(STRIP) / 2, 1.0, YP - 1, YO - T_LIP) for a in (STRIP_A[0] - .3, STRIP_A[1] + .3)], box(-8.5, 8.5, y0, y1, 200, 231.0), cyl(60.3, (-S.PIVOT_X, y0, 0), (-S.PIVOT_X, y1, 0)),
-              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_ARCH, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - RIM_BOSS[1], .1) for a in RIM_AT_PLATE])
+              *[rot_y(box(278.0, 283.5, YP + T_WEB, YP + T_WEB + 1.6, -1.7, 1.7), -a) for a in LEAD.values()], *[at_polar(a, r, R_BUSH + .3, y0, y1).fuse(rot_y(box(-25, 0, y0, y1, -R_BUSH - .3, R_BUSH + .3), -u).translate(Vector(pxz(r, a)[0], 0, pxz(r, a)[1]))) for a, r, u in PANEL_AT], *[nut_at(a, R_RIM_NUT, YP, .1) for a in RIM_AT_ARCH], *[nut_at(a, R_SCREW, YP - RIM_BOSS[1], .1) for a in RIM_AT_PLATE])
     w = math.degrees(G_CUT / 2 / 285)
     e = (-60.0, *RIM_CUTS, 240.0)
     return [solid(max(q.intersect(sector(200, 300, a + w, b - w, y0, y1, 40)).Solids(), key=lambda v: v.Volume()).clean()) for a, b in zip(e, e[1:])]
@@ -402,7 +403,7 @@ def frame(k):
     kw = dict(tags="LR", tool_len=60, step="B11 rims")                                                    # held by thin nuts in the print, reached from outside with the wheel off
     for i, a in enumerate((*RIM_AT_ARCH, *RIM_AT_PLATE)):
         top, p = i < len(RIM_AT_ARCH), sum(a > c for c in RIM_CUTS)
-        r = R_ARCH if top else R_SCREW
+        r = R_RIM_NUT if top else R_SCREW
         x, z = pxz(r, a)
         k.both(f"rim_nut{i}", nut_at(a, r, YP - (0 if top else RIM_BOSS[1])), "LR", key="rim_nut", render="steel", rho="steel", kind="fastener")
         k.link2(f"rim_nut{i}_{{s}}", f"plate_rim_{{s}}{p}", "pressed into its pocket, a drop of glue", "LR")
