@@ -1,6 +1,8 @@
 # Body module (`mk3/cad/body.py`), with the frame's proof in a hard landing
 
 ## Now
+**Verification branch.** The rebuild at `6cbfab2` weighs 35.4580 kg. Check the final plates and the front and rear drops before accepting the frame. See `mk3/handoff/verification.md`.
+
 Changed 23 December, 13:20 UTC. **The new shape is in the repository and its frame holds the hard landing on the full mesh** (`calc_drop.py --only=frame`, 662,055 nodes, 23 minutes on 4 cores, about 25 GB). Not frozen yet.
 - **Shape:** the side plate ends at r 246. The rim is a part of its own (`plate_rim_L0` ... `_R4`: five pieces a side, printed in PA12, web 1.5 mm), which the wheel's edge pushes aside. Ends of pan and deck stand 1.5 mm off the
   plates. No window in the front of the side plate. Deck of 6061, bent as T4 and aged to T6 (order text in `cad/PRINTING.md`). Behind the rim the belt panels end at |y| 48.7, a printed lip of 0.6 mm closes the seam.
