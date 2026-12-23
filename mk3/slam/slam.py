@@ -163,10 +163,10 @@ class Slam:
 
     def gap(self):
         """The track was cut: the next keyframe has nothing to do with the last one. It looks for itself everywhere until it is joined again: already with the first 3, 6 and 8 m of way, and first of all it
-        may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too."""
+        may be where it was a moment ago (a fall, a hard kerb), so the way up to the cut becomes a piece too, laid about the last place before the cut."""
         k = [i for i in range(self.first, len(self.X)) if self.way[i] >= self.way[-1] - L.PIECE]
         if len(k) > 5:
-            self.P.append(self._piece(k, len(k) // 2))
+            self.P.append(self._piece(k, len(k) - 1))
         self.G.gaps.append(len(self.X))
         self.first, self.next, self.early = len(self.X), self.way[-1] + L.PIECE / 2, [3.0, 6.0, 8.0]
 
