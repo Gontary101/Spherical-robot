@@ -214,7 +214,7 @@ class ElevationMap:
         seen_ = np.where(np.isnan(h), np.inf, h)
         lone = (h < ndi.minimum_filter(seen_, footprint=AROUND) - 0.05) & (ndi.uniform_filter(np.isfinite(seen_).astype(np.float32), 3) * 9 > 4.5)
         h[lone], var[lone], ev[lone], hb[lone] = np.nan, 1.0, 0.0, 0
-        if HAVE:
+        if HAVE and k:
             E = L if len(L) <= 3000 else L[np.random.default_rng(int(t * 1000)).choice(len(L), 3000, replace=False)]
             gone = march(o, E, corner[0], corner[1], CELL, n, g, 1, h, free, thru, up, hit, hb, ev, t, 0.05, 6.0, 0.12)
             born.ravel()[gone], hb.ravel()[gone], ev.ravel()[gone] = NEVER, 0, 0.0
