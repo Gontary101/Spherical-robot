@@ -19,11 +19,16 @@ from base import *
 FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "landing.npz")
 G, M_RIM, K_HUB = 9.81, 3.9e-3, 35e3                                # m/s2; t, rim of the wheel; N/mm: both as in calc_wheel.impact()
 ZETA, BOLTED, SOFT, OFF = .02, .03, .05, 1.15
+# the tread is not without loss: of the energy of a blow TPU gives back 63 ... 65 % (rebound, BASF Ultrasint TPU01 and TPU 90A LT; ASSUMED for the 85A filament of the pads, no figure found for it):
+# damping -ln(.65) / 2 pi, taken as viscous at the frequency with which the rim swings on the tread. Without it (Z_TREAD = 0) rim and tread go on chattering at 170 Hz
+Z_TREAD, W_TREAD = .0686, 2 * math.pi * 170
 HUB = {"L": np.array([0, 60.0, 0]), "R": np.array([0, -60.0, 0])}
 # how the wheels meet the ground: (hub, |y| of the contact, mm it comes later); force on the tread that a rigid frame must see: calc_wheel.py, calc_drop.STATES
-STATES = {"one wheel, |y| 142": ((("L", 142.0, 0.0),), 12681.0, "hub"), "one wheel, |y| 190": ((("L", 190.0, 0.0),), 11798.0, "hub"),
+STATES = {"left wheel, |y| 142": ((("L", 142.0, 0.0),), 12681.0, "hub"), "left wheel, |y| 190": ((("L", 190.0, 0.0),), 11798.0, "hub"),
           "both wheels, crowns": ((("L", 90.0, 0.0), ("R", 90.0, 0.0)), 6500.0, "tread"), "both wheels, shoulders": ((("L", 109.0, 0.0), ("R", 109.0, 0.0)), 6500.0, "tread"),
-          "both wheels, axle 2 deg off": ((("L", 109.0, 0.0), ("R", 90.0, 6.9)), 6500.0, "same")}
+          "both wheels, left one 2 deg low": ((("L", 109.0, 0.0), ("R", 90.0, 6.9)), 6500.0, "both wheels, shoulders"),
+          "right wheel, |y| 142": ((("R", 142.0, 0.0),), 12681.0, "left wheel, |y| 142"), "right wheel, |y| 190": ((("R", 190.0, 0.0),), 11798.0, "left wheel, |y| 190"),
+          "both wheels, right one 2 deg low": ((("L", 90.0, 6.9), ("R", 109.0, 0.0)), 6500.0, "both wheels, shoulders")}
 PITCH = range(-180, 180, 30)
 FREQ = (1e4, 200.0, 140.0, 100.0, 80.0, 65.0, 50.0)
 
@@ -93,10 +98,10 @@ class Landing:
         return lambda x: c * max(x, 0.0) ** 2 if x < 2.5 else c * (6.25 + 5 * (x - 2.5))
 
     def run(s, pitch, give=None, rigid=False, dt=2e-5):
-        """Steps of 0.1 ms: time (s), force on each tread (N), acceleration (6 of each piece, mm/s2), force on each piece (its load less its inertia)"""
+        """Steps of 0.1 ms: time (s), force on each tread (N), acceleration (6 of each piece, mm/s2), force on each piece (its load less its inertia), force on the hubs (12)"""
         give, con, a = soft(s.data, s.state) if give is None else give, STATES[s.state][0], math.radians(pitch)
         turn, gs = np.array([[math.cos(a), 0, -math.sin(a)], [0, 1, 0], [math.sin(a), 0, math.cos(a)]]), []
-        tilt = math.atan2(con[1][2], con[0][1] + con[1][1]) if len(con) > 1 else 0.0
+        tilt = math.atan2(con[1][2] - con[0][2], con[0][1] + con[1][1]) if len(con) > 1 else 0.0
         for h, y, _ in con:
             sg, side = (1 if h == "L" else -1), y >= W.Y_STEP and len(con) == 1
             nr, ny, r = (math.sqrt(1 - (y / W.RS) ** 2), -sg * y / W.RS, W.RS * math.sqrt(1 - (y / W.RS) ** 2)) if side else (math.cos(tilt), -math.sin(tilt), 297.0)
@@ -116,6 +121,8 @@ class Landing:
             hub, hv = -(gr @ r_ + (0 if rigid else gf @ f_)) + x0, -(gr @ rv + (0 if rigid else gf @ fv))
             N = k * (hub - x) + c * (hv - xv)
             pf = np.array([p(q) for p, q in zip(pad, x)])
+            kt = np.array([(p(q + .01) - p(q)) / .01 for p, q in zip(pad, x)])
+            pf = np.clip(pf + 2 * Z_TREAD / W_TREAD * kt * xv, 0, None)
             xv = xv + dt * (N - pf) / M_RIM
             x = x + dt * xv
             ra = gr.T @ N
@@ -127,8 +134,22 @@ class Landing:
             r_ = r_ + dt * rv
             if i % round(1e-4 / dt) == 0:
                 acc = s.Vr @ ra + (0 if rigid else s.V @ fa)
-                out.append((i * dt, pf, acc, g.T @ N - s.M @ acc))
+                out.append((i * dt, pf, acc, g.T @ N - s.M @ acc, (g.T @ N)[s.hub("L"):s.hub("R") + 6]))
         return out
+
+    def follow(self, H, name, dt=1e-4):
+        """Acceleration (landings x steps x 6; g, rad/s2) of a piece or module under known forces on the hubs (landings x steps x 12): what is light does not change them"""
+        j, h = 6 * self.names.index(name), slice(self.hub("L"), self.hub("R") + 6)
+        P, w, z = H @ self.V[h], self.w, self.z
+        x, v, c, out = *np.zeros((3, len(H), len(w))), []
+        den = 1 + z * w * dt + (w * dt) ** 2 / 4
+        for i in range(H.shape[1]):
+            q, u = x + dt * v + dt * dt / 4 * c, v + dt / 2 * c
+            c = (P[:, i] - w * w * q - 2 * z * w * u) / den
+            x, v = q + dt * dt / 4 * c, u + dt / 2 * c
+            out.append(c)
+        a = np.stack(out, 1) @ self.V[j:j + 6].T + H @ self.Vr[h] @ self.Vr[j:j + 6].T
+        return a / ([G * 1e3] * 3 + [1.0] * 3)
 
     def part(self, o, name, p, f, zeta):
         """What a light part of the frequency f feels that sits at the place p of a piece: pseudo-acceleration (g; steps x 3), a load on the part in its support"""
@@ -153,8 +174,8 @@ GIVE = {}
 def soft(data, state):
     """mm/N of the wheel with which a rigid, empty frame sees the force of the wheel's own calculation"""
     _, F, where = STATES[state]
-    if where == "same":
-        return soft(data, "both wheels, shoulders")
+    if where in STATES:
+        return soft(data, where)
     if state not in GIVE:
         b, lo, hi = Landing(data, state), 0.0, 4e-3
         for _ in range(11):
@@ -240,7 +261,7 @@ def main(h=8.0):
     print(f"{len(fr.X)} nodes", flush=True)
     old = load() if os.path.exists(FILE) else None
     mods = B_MODS()
-    b = Landing(data, "one wheel, |y| 142", mods)
+    b = Landing(data, "left wheel, |y| 142", mods)
     print("modes, robot free, batteries and bays on their own springs, Hz: " + ", ".join(f"{w / 2 / math.pi:.0f}" for w in b.w[:10]))
     R = D.Report(fr)
     for drop, cargo in ((.22, None), (.20, "full"), (.20, "bay")):

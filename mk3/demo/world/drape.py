@@ -373,6 +373,15 @@ def load(name):
 
 
 def main(names):
+    global OUT
+    if names[:1] == ["join"]:                                # drape.py join a.npz b.npz: one file of several
+        old = dict(np.load(OUT)) if os.path.exists(OUT) else {}
+        for p in names[1:]:
+            new_ = dict(np.load(p))
+            old = {k: v for k, v in old.items() if k.split("|")[0] not in {q.split("|")[0] for q in new_}} | new_
+        np.savez_compressed(OUT, **old)
+        return
+    OUT = os.environ.get("DRAPE", OUT)                       # several at once: each its own file
     old = dict(np.load(OUT)) if os.path.exists(OUT) else {}
     for n in names:
         bpy.ops.wm.read_factory_settings(use_empty=True)

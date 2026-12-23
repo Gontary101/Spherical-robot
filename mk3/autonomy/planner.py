@@ -158,6 +158,8 @@ class Terrain:
         si, sj, corner = self.m.window(xy, half)
         self._fresh_rim(xy, si, sj, corner)
         h = self.m.h[si, sj].astype(np.float32)
+        around = np.where(np.isnan(h), np.inf, h)                   # one deep cell in the middle of ground is no pit but a return from below it (dust, reflections)
+        h[(h < ndi.minimum_filter(around, footprint=RING) - 0.05) & (ndi.uniform_filter(np.isfinite(around).astype(np.float32), 3) * 9 > 4.5)] = np.nan
         nan = np.isnan(h)
         ts = self.m.t_seen[si, sj]                                  # neighbours seen at different times have the drift between them
         # for steps: beside new heights old ones have no say, and the shadow without returns behind the rim of a drop (up to 0.3 m)

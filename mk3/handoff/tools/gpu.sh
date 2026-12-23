@@ -22,7 +22,7 @@ P
   ex $t/a.py > $t/o; tail -2 $t/o; grep -q SYNCED $t/o && exit 0; echo "not synced, once more"; timeout 60 $C restart-kernel -s $S >/dev/null 2>&1; sleep 4; done; echo "NOT SYNCED: over there is the old state"; exit 4;;
 run)
   q="$D/env/gpu.queue"; [ "$S" = speed ] || q="$q.$S"; [ -z "$LANE" ] || q="$q.$LANE"; exec 9>"$q"; flock 9 || exit 3
-  id=$name-$(date +%s); printf '%s\n' "$3" > $t/cmd
+  id=$name-$(date +%s)-$$; printf '%s\n' "$3" > $t/cmd
   python3 - "$t" "$id" "$W/$name/mk3/demo/world" <<'P'
 import sys
 t, i, w = sys.argv[1:]; cmd = open(t + "/cmd").read()
