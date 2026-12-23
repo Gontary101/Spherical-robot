@@ -570,6 +570,14 @@ def modes(fr, up=0.0):
     return [(1 / math.sqrt(e[i].real) / 2 / math.pi, k[int(np.argmax(abs(np.sqrt(np.diag(G)) * v[:, i].real)))]) for i in o]
 
 
+def bolt_vm(preload, pull, shear, factor, area=8.78):
+    """MPa on an M4 stress area. Keep preload fixed, factor external actions,
+    take all positive opening load on the screw and give friction no credit.
+    This screens shank yield, not the countersunk head or installation torque.
+    """
+    return np.hypot(preload + factor * np.maximum(pull, 0.), math.sqrt(3) * factor * shear) / area
+
+
 class Report:
     def __init__(self, fr):
         X, self.fr, self.bad, self.top = fr.X, fr, 0, {}            # top: {(title, piece): (factor, needed, place)}
@@ -697,12 +705,19 @@ class Report:
         for what, k, allow, name in (("pull", 1, p4, f"the preload of {p4:.0f} N"), ("across", 2, 370 * 8.78, "yield of the shank in shear, 3249 N")):
             n = max(out, key=lambda t: t[k].max())
             self.line(f"M4 8.8 of the sheets, {what}: {n[k].max():.0f} N in {n[0]}, {cases[int(n[k].argmax())][0]}, against {name}", allow / max(n[k].max(), 1e-9), need)
+        deck = [q for q in out if q[0].startswith("deck")]
+        # Align the force components by screw and case, including after slip.
+        vm = np.array([bolt_vm(p4, t, v, need) for _, t, v in deck])
+        i, j = np.unravel_index(vm.argmax(), vm.shape)
+        self.line(f"deck M4 8.8 combined, {deck[i][0]}, {cases[j][0]}, external loads x{need:g}, "
+                  f"nominal preload {p4:.0f} N: {vm[i, j]:.1f} MPa of 640",
+                  640. / max(vm[i, j], 1e-9), 1.)
         # Through thread, discount two pitches for the entrance and screw end.
         # Half circumference shear-area screen. Add full external pull to preload.
         le, d, sy = B.RAIL - 2 * .7, 3.3, C.SY[metal("deck")]
         for what, k, allow, pre in (("thread shear", 1, .5 * math.pi * d * le * sy / math.sqrt(3), p4),
                                     ("bearing", 2, d * le * sy, 0.)):
-            n = max((q for q in out if q[0].startswith("deck")), key=lambda q: q[k].max())
+            n = max(deck, key=lambda q: q[k].max())
             demand = pre + max(n[k].max(), 0.)
             self.line(f"deck M4 {what} screen, {n[0]}: {demand:.0f} N including {pre:.0f} N preload against {allow:.0f} N",
                       allow / max(demand, 1e-9), need)
